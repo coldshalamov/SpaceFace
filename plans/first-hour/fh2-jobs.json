@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"director-1222-seven-ships","scope":"foundation","direction":"Seven ships that move like nobody else, each a different way to earn the throw.","parts":["FX-MULE-RIGHT-OF-WAY","PLAY-SAUCER-TEST-FLIGHT","PLAY-SAUCER-CHASE-AXES","PLAY-SHIP-DEMO-AT-DOOR","PLAY-TRY-ANOTHER-SHIP","FX-STERN-SECOND-FACE"]},
     {"id":"first-swing-and-flight","scope":"foundation","direction":"Get a repeatable physical result in Foundry and carry the same skill through the first Helios shift. Leave authored destinations to the world PR.","parts":["SIM-DART-MASS","SIM-HAUL-RETENTION","PLAY-INDEPENDENT-AIM","FX-ALIEN-SIGHT","SIM-ADVENTURE-HEIGHT","SIM-PLOW-CLEARS-A-LANE"]},
     {"id":"director-1222-tool-speed","scope":"foundation","direction":"Proof tools that no longer make everyone wait.","parts":["STRUCT-PICTURES-IN-SECONDS"]},
     {"id":"director-1222-speed-followups","scope":"foundation","direction":"What the first speed batch turned up and left.","parts":["LOAD-TITLE-WARMS-UNDER-A-MOVING-MOUSE","LOAD-EARLY-SETTINGS-KEEPS-SWARM-WARM","LOAD-ADVENTURE-COMPILE-WAITS-FOR-SWARM","FX-ROUND-CRUSHER-NO-EMPTY-SLAM","FX-HITCH-FLANGE-NOT-A-DISC"]},
@@ -68199,7 +68200,7 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 27,
+      "priority": 1,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -68241,7 +68242,7 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 45,
+      "priority": 1,
       "seat": "deepseek",
       "budgetMin": 30,
       "parallelSafe": true,
@@ -68376,7 +68377,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 70,
+      "priority": 16,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
@@ -68417,7 +68418,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 45,
+      "priority": 1,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -68458,7 +68459,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 28,
+      "priority": 1,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -68502,7 +68503,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 52,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -68524,7 +68525,7 @@
         "test/break-seam.test.mjs"
       ],
       "player": "An Ironback pilot rams a big rock at speed and a chunk of it flies out of the far side as a thrown body: a rock field is an ammunition belt, and the chunk is also ore to haul.",
-      "design": "No BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id. Numbers are `sig.chip`: minSpeed 40, minMass 30, share 0.15, minBite 6, maxBite 40, speed 220, rearmS 0.5.\n1. src/systems/mining.js `init`: beside `bus.on('entity:killed', ...)` (:310) add `bus.on('physics:impact', (p) => this._onSignatureChip(p));` (no wakeQuiet here: every impact of every hull arrives on this event). Inside, the first lines return unless one side is the player and its `derived.signature.chip` is set; call `wakeQuiet` semantics (`this._miningQuiet = null`) only once a bite is committed.\n2. New method `_onSignatureChip(p)` next to `_fractureAsteroid` (~:2849): resolve `a = this.state.entities.get(p.aId)`, `b = this.state.entities.get(p.bId)`; `player` is whichever has `id === this.state.playerId`, `rock` the other; return unless `rock?.type === 'asteroid' && rock.alive !== false`. `const chip = player?.data?.derived?.signature?.chip;` return unless chip. Return unless `Number(p.preSolveClosingSpeed) >= chip.minSpeed`. `const mass = rock.physicsBody?.mass || rock.mass || 0;` return unless `mass >= chip.minMass`. Return while `(rock.data?.chipReadyAt ?? -1) > this.state.simTime`.\n3. The bite: `const def = AST_BY_ID.get(rock.data.typeId) || AST_BY_ID.get('ast_common_rock');` (as :1236); `const parentHp = Math.max(1, rock.data.oreHPMax || rock.hullMax || rock.hull || 1); const parentYield = Math.max(1, rock.data.yieldU || this._defaultYield(def, parentHp)); const parentSeams = Array.isArray(rock.data.seams) ? rock.data.seams : [];` (the first lines of `_fractureAsteroid`, :2853-2854 and :2861). `const bite = Math.min(chip.maxBite, Math.max(chip.minBite, mass * chip.share));` The chunk leaves on the far side of the rock, away from the ship: `const dx = rock.pos.x - player.pos.x, dz = rock.pos.z - player.pos.z; const dirLen = Math.hypot(dx, dz) || 1; const dir = { x: dx / dirLen, z: dz / dirLen };` `const parentRadius = Math.max(1, rock.radius || rock.data.size || 6); const radius = parentRadius * Math.cbrt(bite / mass);` Reserve with `const admission = reserveFracture(this.state, 1, { removals: 0 }); if (!admission) return;`. Build ONE spec the way `_fractureAsteroid` builds a non-core chunk (~:2883-2907: same typeId, tier, commodityId, basePrice, fieldId, respawnSec, isChunk true, bulkCore false, `inheritChunkSeams(parentSeams, 1, radius, 0)`), with `pos = rock.pos + dir * (parentRadius + radius + 2)`, `mass: bite`, `physicsBody: { radius: asteroidColliderRadius(rock.data.typeId, radius), mass: bite }`, `oreHP = Math.max(4, Math.round(parentHp * bite / mass))`, `yieldU = Math.max(1, Math.round(parentYield * bite / mass))`. `admission.commit(this.helpers, [spec], pieces => inheritFractureCredit(this.state, rock, pieces))`.\n4. For the committed chunk: `queuePhysicsImpulse(chunk, { x: bite * ((rock.vel?.x || 0) + dir.x * chip.speed), y: 0, z: bite * ((rock.vel?.z || 0) + dir.z * chip.speed) })` (already imported :38), then `stampPlayerThrow(this.state, chunk)` (import it from ./collisionConsequences.js). Shrink the parent: subtract `bite` from `rock.mass` and from `rock.physicsBody.mass` when present, then `rock.physicsBody.revision = (rock.physicsBody.revision || 0) + 1` so physics rebuilds the body at its new mass (src/core/AGENTS.md:27), subtract the chunk's yieldU from `rock.data.yieldU` (floor 1), and set `rock.data.chipReadyAt = this.state.simTime + chip.rearmS`. Emit `this.bus.emit('asteroid:chunked', { parentId: rock.id, chunkId: chunk.id, minerId: player.id, massU: chunk.data.yieldU, bulkCore: false, commodityId: chunk.data.commodityId })` so the chunk voice and mining counters hear it.\n5. New test test/hull-sig-chip.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. Use the mining harness of test/break-seam.test.mjs (:260): `createSimulation({ seed: 71, systems: [mining] })`, then emit the physics:impact receipt. An Ironback impact on a 100 t rock at closing speed 60 spawns exactly one chunk of 15 t moving away from the ship at about 220 relative to the rock, with `data.thrownByPlayerUntil` set and the rock now 85 t; a second impact 0.2 s later spawns nothing; the same impact from the Hitch spawns nothing; a 20 t rock spawns nothing.\nLast: add 'ship_ironback' to SWARM_READY_HULLS in src/data/survivalUnlocks.js, and prove in this row's test that unlockReady is true for its queue row. Otherwise nobody is ever given the Ironback.",
+      "design": "PARKED 22 December 2026 by the director: becomes a mining head any hull can fit, not a hull rule.\n\nNo BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id. Numbers are `sig.chip`: minSpeed 40, minMass 30, share 0.15, minBite 6, maxBite 40, speed 220, rearmS 0.5.\n1. src/systems/mining.js `init`: beside `bus.on('entity:killed', ...)` (:310) add `bus.on('physics:impact', (p) => this._onSignatureChip(p));` (no wakeQuiet here: every impact of every hull arrives on this event). Inside, the first lines return unless one side is the player and its `derived.signature.chip` is set; call `wakeQuiet` semantics (`this._miningQuiet = null`) only once a bite is committed.\n2. New method `_onSignatureChip(p)` next to `_fractureAsteroid` (~:2849): resolve `a = this.state.entities.get(p.aId)`, `b = this.state.entities.get(p.bId)`; `player` is whichever has `id === this.state.playerId`, `rock` the other; return unless `rock?.type === 'asteroid' && rock.alive !== false`. `const chip = player?.data?.derived?.signature?.chip;` return unless chip. Return unless `Number(p.preSolveClosingSpeed) >= chip.minSpeed`. `const mass = rock.physicsBody?.mass || rock.mass || 0;` return unless `mass >= chip.minMass`. Return while `(rock.data?.chipReadyAt ?? -1) > this.state.simTime`.\n3. The bite: `const def = AST_BY_ID.get(rock.data.typeId) || AST_BY_ID.get('ast_common_rock');` (as :1236); `const parentHp = Math.max(1, rock.data.oreHPMax || rock.hullMax || rock.hull || 1); const parentYield = Math.max(1, rock.data.yieldU || this._defaultYield(def, parentHp)); const parentSeams = Array.isArray(rock.data.seams) ? rock.data.seams : [];` (the first lines of `_fractureAsteroid`, :2853-2854 and :2861). `const bite = Math.min(chip.maxBite, Math.max(chip.minBite, mass * chip.share));` The chunk leaves on the far side of the rock, away from the ship: `const dx = rock.pos.x - player.pos.x, dz = rock.pos.z - player.pos.z; const dirLen = Math.hypot(dx, dz) || 1; const dir = { x: dx / dirLen, z: dz / dirLen };` `const parentRadius = Math.max(1, rock.radius || rock.data.size || 6); const radius = parentRadius * Math.cbrt(bite / mass);` Reserve with `const admission = reserveFracture(this.state, 1, { removals: 0 }); if (!admission) return;`. Build ONE spec the way `_fractureAsteroid` builds a non-core chunk (~:2883-2907: same typeId, tier, commodityId, basePrice, fieldId, respawnSec, isChunk true, bulkCore false, `inheritChunkSeams(parentSeams, 1, radius, 0)`), with `pos = rock.pos + dir * (parentRadius + radius + 2)`, `mass: bite`, `physicsBody: { radius: asteroidColliderRadius(rock.data.typeId, radius), mass: bite }`, `oreHP = Math.max(4, Math.round(parentHp * bite / mass))`, `yieldU = Math.max(1, Math.round(parentYield * bite / mass))`. `admission.commit(this.helpers, [spec], pieces => inheritFractureCredit(this.state, rock, pieces))`.\n4. For the committed chunk: `queuePhysicsImpulse(chunk, { x: bite * ((rock.vel?.x || 0) + dir.x * chip.speed), y: 0, z: bite * ((rock.vel?.z || 0) + dir.z * chip.speed) })` (already imported :38), then `stampPlayerThrow(this.state, chunk)` (import it from ./collisionConsequences.js). Shrink the parent: subtract `bite` from `rock.mass` and from `rock.physicsBody.mass` when present, then `rock.physicsBody.revision = (rock.physicsBody.revision || 0) + 1` so physics rebuilds the body at its new mass (src/core/AGENTS.md:27), subtract the chunk's yieldU from `rock.data.yieldU` (floor 1), and set `rock.data.chipReadyAt = this.state.simTime + chip.rearmS`. Emit `this.bus.emit('asteroid:chunked', { parentId: rock.id, chunkId: chunk.id, minerId: player.id, massU: chunk.data.yieldU, bulkCore: false, commodityId: chunk.data.commodityId })` so the chunk voice and mining counters hear it.\n5. New test test/hull-sig-chip.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. Use the mining harness of test/break-seam.test.mjs (:260): `createSimulation({ seed: 71, systems: [mining] })`, then emit the physics:impact receipt. An Ironback impact on a 100 t rock at closing speed 60 spawns exactly one chunk of 15 t moving away from the ship at about 220 relative to the rock, with `data.thrownByPlayerUntil` set and the rock now 85 t; a second impact 0.2 s later spawns nothing; the same impact from the Hitch spawns nothing; a 20 t rock spawns nothing.\nLast: add 'ship_ironback' to SWARM_READY_HULLS in src/data/survivalUnlocks.js, and prove in this row's test that unlockReady is true for its queue row. Otherwise nobody is ever given the Ironback.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/mining.js,test/hull-sig-chip.test.mjs,src/data/survivalUnlocks.js -- node --test test/hull-sig-chip.test.mjs test/swarm-cover-fracture.test.mjs test/inf-asteroid-chunk-voice.test.mjs. Then node scripts/test-kit/own-tree.mjs --own=src/systems/mining.js,src/data/survivalUnlocks.js -- npm run -s check:sim:quick and node scripts/test-kit/own-tree.mjs --own=src/systems/mining.js,src/data/survivalUnlocks.js -- node scripts/engine/behaviour-lock.mjs check --jobs=1. No replay may move: the rule is read only for the player's hull and no replay flies this hull. A replay that is already red with no --own files is not yours: name it and go on.",
       "deletes": [],
       "firmness": "direct",
@@ -68545,7 +68546,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 52,
+      "priority": 14,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -68589,7 +68590,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 52,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
@@ -68615,7 +68616,7 @@
         "test/night-x07.test.mjs"
       ],
       "player": "The Ranger swings wide enough to hit the ships waiting at your side, and its Rope still catches from farther off.",
-      "design": "No BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id.\n1. src/combat/attachments.js `tetherReachScale(state, owner)` (:230): after the player check, return `(1 + effectivePilotRank(...) * SWARM_RANK_LONG_REEL_PER_RANK) * Math.max(1, Number(owner.data?.derived?.signature?.reachMult) || 1)`. `effectiveTetherMaxLength` (:236) already multiplies the standard line and the twin bridle by this scale (the standard line's product is bounded by `clampTetherRatingMult`, cap 6, :77), so the preview, the latch and the joint agree.\n2. New test test/hull-sig-reach.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. With the same `state` and pilot record: `tetherReachScale(state, rangerPlayer)` is 1.6 and the Hitch's is 1; with two Long Reel ranks on the pilot record (`SWARM_RANK_LONG_REEL_PER_RANK` 0.25) the Ranger's is 2.4 (1.5 x 1.6); `effectiveTetherMaxLength(<the tether_standard def from src/data/combatDefs.js :424>, rangerPlayer, state)` is 1.6 times the Hitch's; an owner whose id is not `state.playerId`, flying a Ranger, gets scale 1.\n3. In Swarm everything winds in to 90, so reach alone gives this ship nothing. The Ranger's signature (src/data/ships.js, and its line in docs/worldbuilding/sheets/ships/hull-sheets.md) gains swingMult 1.25. The automatic wind-in (this._autoWind in src/systems/tetherGameplay.js, from PLAY-ROPE-SWING-LENGTH) stops at Math.floor(90 x swingMult), 112 for the Ranger, so a bare crate reaches 130, past the 120 where the pack waits, and stays on the glass. Test: the same crate settles at 112 on the Ranger and 90 on the Hitch.\nLast: add 'ship_ranger' to SWARM_READY_HULLS in src/data/survivalUnlocks.js, and prove in this row's test that unlockReady is true for its queue row. Otherwise nobody is ever given the Ranger.",
+      "design": "PARKED 22 December 2026 by the director: becomes a winch fitting, not a hull rule.\n\nNo BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id.\n1. src/combat/attachments.js `tetherReachScale(state, owner)` (:230): after the player check, return `(1 + effectivePilotRank(...) * SWARM_RANK_LONG_REEL_PER_RANK) * Math.max(1, Number(owner.data?.derived?.signature?.reachMult) || 1)`. `effectiveTetherMaxLength` (:236) already multiplies the standard line and the twin bridle by this scale (the standard line's product is bounded by `clampTetherRatingMult`, cap 6, :77), so the preview, the latch and the joint agree.\n2. New test test/hull-sig-reach.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. With the same `state` and pilot record: `tetherReachScale(state, rangerPlayer)` is 1.6 and the Hitch's is 1; with two Long Reel ranks on the pilot record (`SWARM_RANK_LONG_REEL_PER_RANK` 0.25) the Ranger's is 2.4 (1.5 x 1.6); `effectiveTetherMaxLength(<the tether_standard def from src/data/combatDefs.js :424>, rangerPlayer, state)` is 1.6 times the Hitch's; an owner whose id is not `state.playerId`, flying a Ranger, gets scale 1.\n3. In Swarm everything winds in to 90, so reach alone gives this ship nothing. The Ranger's signature (src/data/ships.js, and its line in docs/worldbuilding/sheets/ships/hull-sheets.md) gains swingMult 1.25. The automatic wind-in (this._autoWind in src/systems/tetherGameplay.js, from PLAY-ROPE-SWING-LENGTH) stops at Math.floor(90 x swingMult), 112 for the Ranger, so a bare crate reaches 130, past the 120 where the pack waits, and stays on the glass. Test: the same crate settles at 112 on the Ranger and 90 on the Hitch.\nLast: add 'ship_ranger' to SWARM_READY_HULLS in src/data/survivalUnlocks.js, and prove in this row's test that unlockReady is true for its queue row. Otherwise nobody is ever given the Ranger.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/combat/attachments.js,test/hull-sig-reach.test.mjs,src/data/ships.js,src/systems/tetherGameplay.js,docs/worldbuilding/sheets/ships/hull-sheets.md,src/data/survivalUnlocks.js -- node --test test/rope-swing-length.test.mjs test/hull-sig-reach.test.mjs test/ovh-01c2-rope-power-effects.test.mjs test/pkg3-swarm-shop-tree-pacing.test.mjs. Then node scripts/test-kit/own-tree.mjs --own=src/combat/attachments.js,src/data/ships.js,src/systems/tetherGameplay.js,docs/worldbuilding/sheets/ships/hull-sheets.md,src/data/survivalUnlocks.js -- npm run -s check:sim:quick and node scripts/test-kit/own-tree.mjs --own=src/combat/attachments.js,src/data/ships.js,src/systems/tetherGameplay.js,docs/worldbuilding/sheets/ships/hull-sheets.md,src/data/survivalUnlocks.js -- node scripts/engine/behaviour-lock.mjs check --jobs=1. No replay may move: the rule is read only for the player's hull and no replay flies this hull. A replay that is already red with no --own files is not yours: name it and go on.",
       "deletes": [],
       "firmness": "direct",
@@ -68636,7 +68637,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 52,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -68659,7 +68660,7 @@
         "test/night-p08.test.mjs"
       ],
       "player": "An Atlas pilot ropes a wreck four times their weight and it does not slow them: the drive scales with what is on the line, so they haul a whole derelict across a lane at cruise.",
-      "design": "No BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id. Numbers are `sig.haul.maxMult` 5. Top speed is unchanged; only forward acceleration scales.\n1. src/systems/flightV3.js, the player branch (`if (isPlayer) {` ~:783, before the orbit assist lines): set `input.haulScale = 1;` then, when `sig?.haul` and `tether?.active === true` and the tether phase is `loaded` or `overload` (the phases of `LOAD_BASE_BY_PHASE`, tetherGameplay.js:187), read the target `const load = state.entities.get(tether.targetId)` and set `input.haulScale = Math.min(sig.haul.maxMult, 1 + Math.max(0, Number(load?.mass) || 0) / Math.max(1, Number(entity.mass) || 1));`.\n2. src/core/flight/propulsionKernel.js: in the input packet builder (the block that copies `o.orbitDrive = input.orbitDrive || null;` ~:1756) add `o.haulScale = Number.isFinite(input.haulScale) && input.haulScale > 1 ? input.haulScale : 1;` In `stepReaction` (~:499), directly after `const limits = reactionLimits(profile, boostMult);` add `if (input.haulScale > 1) limits.forward *= input.haulScale;`. The speed governor and the orbit headroom ceiling stay as they are.\n3. New test test/hull-sig-haul.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. Unit: `input.haulScale` is 5 (the cap) for the Atlas (mass 200) on a loaded line to a 1,200 t body, 2 on a loaded line to a 200 t body, 1 on a slack line, 1 for the Hitch. Live: step the real flight system with full forward thrust for 60 steps in a straight tow (no orbit) of that body: the Atlas's speed gain is within 15 percent of its unroped gain over the same 60 steps and never passes its unroped top speed, while the Hitch towing the same body gains under half its unroped gain. The orbit branch (`if (orbit)` ~:516) keeps its `headroom / .38` ceiling.\nLast: add 'ship_atlas' to SWARM_READY_HULLS in src/data/survivalUnlocks.js, and prove in this row's test that unlockReady is true for its queue row. Otherwise nobody is ever given the Atlas.",
+      "design": "PARKED 22 December 2026 by the director: it abolishes the pleasure of moving something heavy.\n\nNo BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id. Numbers are `sig.haul.maxMult` 5. Top speed is unchanged; only forward acceleration scales.\n1. src/systems/flightV3.js, the player branch (`if (isPlayer) {` ~:783, before the orbit assist lines): set `input.haulScale = 1;` then, when `sig?.haul` and `tether?.active === true` and the tether phase is `loaded` or `overload` (the phases of `LOAD_BASE_BY_PHASE`, tetherGameplay.js:187), read the target `const load = state.entities.get(tether.targetId)` and set `input.haulScale = Math.min(sig.haul.maxMult, 1 + Math.max(0, Number(load?.mass) || 0) / Math.max(1, Number(entity.mass) || 1));`.\n2. src/core/flight/propulsionKernel.js: in the input packet builder (the block that copies `o.orbitDrive = input.orbitDrive || null;` ~:1756) add `o.haulScale = Number.isFinite(input.haulScale) && input.haulScale > 1 ? input.haulScale : 1;` In `stepReaction` (~:499), directly after `const limits = reactionLimits(profile, boostMult);` add `if (input.haulScale > 1) limits.forward *= input.haulScale;`. The speed governor and the orbit headroom ceiling stay as they are.\n3. New test test/hull-sig-haul.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. Unit: `input.haulScale` is 5 (the cap) for the Atlas (mass 200) on a loaded line to a 1,200 t body, 2 on a loaded line to a 200 t body, 1 on a slack line, 1 for the Hitch. Live: step the real flight system with full forward thrust for 60 steps in a straight tow (no orbit) of that body: the Atlas's speed gain is within 15 percent of its unroped gain over the same 60 steps and never passes its unroped top speed, while the Hitch towing the same body gains under half its unroped gain. The orbit branch (`if (orbit)` ~:516) keeps its `headroom / .38` ceiling.\nLast: add 'ship_atlas' to SWARM_READY_HULLS in src/data/survivalUnlocks.js, and prove in this row's test that unlockReady is true for its queue row. Otherwise nobody is ever given the Atlas.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/flightV3.js,src/core/flight/propulsionKernel.js,test/hull-sig-haul.test.mjs,src/data/survivalUnlocks.js -- node --test test/hull-sig-haul.test.mjs test/rope-larger-than-life.test.mjs test/pq-140-swing-heavy.test.mjs. Then node scripts/test-kit/own-tree.mjs --own=src/systems/flightV3.js,src/core/flight/propulsionKernel.js,src/data/survivalUnlocks.js -- npm run -s check:sim:quick and node scripts/test-kit/own-tree.mjs --own=src/systems/flightV3.js,src/core/flight/propulsionKernel.js,src/data/survivalUnlocks.js -- node scripts/engine/behaviour-lock.mjs check --jobs=1. No replay may move: the rule is read only for the player's hull and no replay flies this hull. A replay that is already red with no --own files is not yours: name it and go on.",
       "deletes": [],
       "firmness": "direct",
@@ -68680,7 +68681,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 52,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
@@ -68699,7 +68700,7 @@
         "test/mothlight.test.mjs"
       ],
       "player": "A Bastion pilot stops in the lane and after a second every gun fires 1.6 times as fast; they hear the rhythm jump. Moving off unplants it at once.",
-      "design": "No BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id. Numbers are `sig.digIn`: plantSpeed 15, liftSpeed 25, plantS 1.0, fireRateMult 1.6.\n1. src/systems/weapons.js `_serviceShip` (~:1548), directly after the `gunnerSpinHeldS` block (~:1558-1561) and following its pattern (plain sim data on the ship's own data bag): `if (isPlayer) { const dig = e.data?.derived?.signature?.digIn; if (dig) { const v = Math.hypot(e.vel?.x || 0, e.vel?.z || 0); e.data.digInS = v < dig.plantSpeed ? (e.data.digInS || 0) + dt : v > dig.liftSpeed ? 0 : (e.data.digInS || 0); } }`.\n2. `playerShotInterval(ship, w, def, state)` (:554): divide the result by `const dig = ship.data?.derived?.signature?.digIn; const planted = dig && (ship.data.digInS || 0) >= dig.plantS ? dig.fireRateMult : 1;`.\n3. New test test/hull-sig-dig-in.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. Use the gun harness of test/ovh-01c3-gun-effects.test.mjs. A Bastion held at 10 wu/s for 0.5 s fires at the authored interval; at 1.1 s the interval is authored / 1.6; at 20 wu/s it stays planted; at 30 wu/s it unplants on the next step; a Hitch held still never changes interval.",
+      "design": "PARKED 22 December 2026 by the director: seven ships that move like nobody else come first.\n\nNo BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id. Numbers are `sig.digIn`: plantSpeed 15, liftSpeed 25, plantS 1.0, fireRateMult 1.6.\n1. src/systems/weapons.js `_serviceShip` (~:1548), directly after the `gunnerSpinHeldS` block (~:1558-1561) and following its pattern (plain sim data on the ship's own data bag): `if (isPlayer) { const dig = e.data?.derived?.signature?.digIn; if (dig) { const v = Math.hypot(e.vel?.x || 0, e.vel?.z || 0); e.data.digInS = v < dig.plantSpeed ? (e.data.digInS || 0) + dt : v > dig.liftSpeed ? 0 : (e.data.digInS || 0); } }`.\n2. `playerShotInterval(ship, w, def, state)` (:554): divide the result by `const dig = ship.data?.derived?.signature?.digIn; const planted = dig && (ship.data.digInS || 0) >= dig.plantS ? dig.fireRateMult : 1;`.\n3. New test test/hull-sig-dig-in.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. Use the gun harness of test/ovh-01c3-gun-effects.test.mjs. A Bastion held at 10 wu/s for 0.5 s fires at the authored interval; at 1.1 s the interval is authored / 1.6; at 20 wu/s it stays planted; at 30 wu/s it unplants on the next step; a Hitch held still never changes interval.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js,test/hull-sig-dig-in.test.mjs -- node --test test/hull-sig-dig-in.test.mjs test/ovh-01c3-gun-effects.test.mjs. Then node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js -- npm run -s check:sim:quick and node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js -- node scripts/engine/behaviour-lock.mjs check --jobs=1. No replay may move: the rule is read only for the player's hull and no replay flies this hull. A replay that is already red with no --own files is not yours: name it and go on.",
       "deletes": [],
       "firmness": "direct",
@@ -68720,7 +68721,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 52,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
@@ -68739,7 +68740,7 @@
         "test/mothlight.test.mjs"
       ],
       "player": "A Bailiff pilot ropes an enemy gunship and its guns go quiet for as long as the line holds: a seized ship is a silent shield and a club.",
-      "design": "No BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id.\n1. src/systems/weapons.js: add `function npcSeizedByPlayer(e, state) { const t = state.player?.tether; if (!t || t.active !== true || t.targetId !== e.id) return false; const p = state.entities?.get(state.playerId); return p?.data?.derived?.signature?.seize === true; }` beside `armedCooldown` (~:548). The `active` and `targetId` reads are the ones practiceYard.js:415 uses.\n2. The NPC fire gate in `_serviceShip` (~:1551): `if (firing && !isPlayer && (this.helpers?.canStartCombatAction?.(e) === false || !npcFireTargetVisibleOnPlayerRadar(e, state) || npcSeizedByPlayer(e, state))) firing = false;`.\n3. New test test/hull-sig-seize.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. A raider on the Bailiff's active line with a target in range fires no round over 120 steps; cut the line and it fires again; the same raider on the Hitch's line fires.",
+      "design": "PARKED 22 December 2026 by the director: becomes a Rope card, not a hull rule.\n\nNo BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id.\n1. src/systems/weapons.js: add `function npcSeizedByPlayer(e, state) { const t = state.player?.tether; if (!t || t.active !== true || t.targetId !== e.id) return false; const p = state.entities?.get(state.playerId); return p?.data?.derived?.signature?.seize === true; }` beside `armedCooldown` (~:548). The `active` and `targetId` reads are the ones practiceYard.js:415 uses.\n2. The NPC fire gate in `_serviceShip` (~:1551): `if (firing && !isPlayer && (this.helpers?.canStartCombatAction?.(e) === false || !npcFireTargetVisibleOnPlayerRadar(e, state) || npcSeizedByPlayer(e, state))) firing = false;`.\n3. New test test/hull-sig-seize.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. A raider on the Bailiff's active line with a target in range fires no round over 120 steps; cut the line and it fires again; the same raider on the Hitch's line fires.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js,test/hull-sig-seize.test.mjs -- node --test test/hull-sig-seize.test.mjs test/ovh-01c3-gun-effects.test.mjs. Then node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js -- npm run -s check:sim:quick and node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js -- node scripts/engine/behaviour-lock.mjs check --jobs=1. No replay may move: the rule is read only for the player's hull and no replay flies this hull. A replay that is already red with no --own files is not yours: name it and go on.",
       "deletes": [],
       "firmness": "direct",
@@ -68760,7 +68761,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 52,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -68782,7 +68783,7 @@
         "test/mothlight.test.mjs"
       ],
       "player": "A Colossus pilot reels a rock into the bow until it locks in the breech; the next pull of the trigger fires the rock out of the spinal bore at 900 as a thrown body and the whole ship kicks back.",
-      "design": "No BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id. The Colossus `signature.bowLock` (maxMass 400) already chambers the body through PLAY-HULL-SPIKE; this row fires it with `sig.feed`: launchSpeed 900, recoilShare 0.25.\n1. src/systems/tetherGameplay.js: add the method `fireChambered(state)`: return false unless `sig?.feed` and `this._bowLocked === true` (PLAY-HULL-SPIKE's lock). Read the target (`state.entities.get(state.player.tether.targetId)`); cut the line through the ordinary cut path with no let-go kick: give `_cutActive(attachments, state, player, now, lineActionFields = null)` (:2345) a sixth parameter `options = null`, make its launch line (~:2386) `cutPayload.launchDv = !options?.noLaunch && (phase === 'loaded' || phase === 'overload') ? this._launchOffLine(...) : 0;`, and call it with `{ noLaunch: true }`, reaching `attachments`, `player` and `now` the way `letGo(state)` (~:2334) does; then `queuePhysicsImpulse(target, { x: m * (player.vel.x + fx * sig.feed.launchSpeed - target.vel.x), y: 0, z: ... })` where `(fx, fz) = (Math.cos(player.rot), Math.sin(player.rot))` is the hull's forward and `m` the target mass (`target.physicsBody?.mass || target.mass`), both read BEFORE the cut; `queuePhysicsImpulse(player, { x: -fx * m * sig.feed.launchSpeed * sig.feed.recoilShare, y: 0, z: ... })`; `stampPlayerThrow(state, target)` (import from ./collisionConsequences.js); emit `this.bus.emit('hull:fed', { targetId: target.id, mass: m })`; return true.\n2. src/systems/weapons.js `_serviceShip`: directly BEFORE the line `if (isPlayer) e.data._triggerHeld = !!firing;` (~:1562; after it the fresh-press test can never pass) add `if (isPlayer && firing && !e.data._triggerHeld && this.ctx?.registry?.get?.('tetherGameplay')?.fireChambered?.(state)) { e.data._triggerHeld = true; return; }` (weapons keeps `ctx` from `init`, :701): a fresh trigger press with a chambered body fires the body instead of the guns that step; holding the trigger then fires the guns as usual.\n3. New test test/hull-sig-feed.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. Drive the real latch and reel (as test/hull-sig-spike.test.mjs) on a Colossus and a 300 t rock until it locks, then a trigger press: the rock leaves along the bow at the ship's speed plus 900 (within 1 percent), carries `thrownByPlayerUntil`, the line is gone, and the ship's velocity change is `-0.25 * 900 * 300 / shipMass` along the bow. A press with nothing chambered fires the guns.",
+      "design": "PARKED 22 December 2026 by the director: revisit as late Drifter equipment once seven ships are great.\n\nNo BUILD_RECIPES chain covers a hull rule: follow 'How any job goes' (docs/BUILD_RECIPES.md:30). The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id. The Colossus `signature.bowLock` (maxMass 400) already chambers the body through PLAY-HULL-SPIKE; this row fires it with `sig.feed`: launchSpeed 900, recoilShare 0.25.\n1. src/systems/tetherGameplay.js: add the method `fireChambered(state)`: return false unless `sig?.feed` and `this._bowLocked === true` (PLAY-HULL-SPIKE's lock). Read the target (`state.entities.get(state.player.tether.targetId)`); cut the line through the ordinary cut path with no let-go kick: give `_cutActive(attachments, state, player, now, lineActionFields = null)` (:2345) a sixth parameter `options = null`, make its launch line (~:2386) `cutPayload.launchDv = !options?.noLaunch && (phase === 'loaded' || phase === 'overload') ? this._launchOffLine(...) : 0;`, and call it with `{ noLaunch: true }`, reaching `attachments`, `player` and `now` the way `letGo(state)` (~:2334) does; then `queuePhysicsImpulse(target, { x: m * (player.vel.x + fx * sig.feed.launchSpeed - target.vel.x), y: 0, z: ... })` where `(fx, fz) = (Math.cos(player.rot), Math.sin(player.rot))` is the hull's forward and `m` the target mass (`target.physicsBody?.mass || target.mass`), both read BEFORE the cut; `queuePhysicsImpulse(player, { x: -fx * m * sig.feed.launchSpeed * sig.feed.recoilShare, y: 0, z: ... })`; `stampPlayerThrow(state, target)` (import from ./collisionConsequences.js); emit `this.bus.emit('hull:fed', { targetId: target.id, mass: m })`; return true.\n2. src/systems/weapons.js `_serviceShip`: directly BEFORE the line `if (isPlayer) e.data._triggerHeld = !!firing;` (~:1562; after it the fresh-press test can never pass) add `if (isPlayer && firing && !e.data._triggerHeld && this.ctx?.registry?.get?.('tetherGameplay')?.fireChambered?.(state)) { e.data._triggerHeld = true; return; }` (weapons keeps `ctx` from `init`, :701): a fresh trigger press with a chambered body fires the body instead of the guns that step; holding the trigger then fires the guns as usual.\n3. New test test/hull-sig-feed.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. Drive the real latch and reel (as test/hull-sig-spike.test.mjs) on a Colossus and a 300 t rock until it locks, then a trigger press: the rock leaves along the bow at the ship's speed plus 900 (within 1 percent), carries `thrownByPlayerUntil`, the line is gone, and the ship's velocity change is `-0.25 * 900 * 300 / shipMass` along the bow. A press with nothing chambered fires the guns.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js,src/systems/tetherGameplay.js,test/hull-sig-feed.test.mjs -- node --test test/hull-sig-feed.test.mjs test/hull-sig-spike.test.mjs test/ovh-01c3-gun-effects.test.mjs. Then node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js,src/systems/tetherGameplay.js -- npm run -s check:sim:quick and node scripts/test-kit/own-tree.mjs --own=src/systems/weapons.js,src/systems/tetherGameplay.js -- node scripts/engine/behaviour-lock.mjs check --jobs=1. No replay may move: the rule is read only for the player's hull and no replay flies this hull. A replay that is already red with no --own files is not yours: name it and go on.",
       "deletes": [],
       "firmness": "direct",
@@ -68803,7 +68804,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 52,
+      "priority": 100,
       "seat": "astra-high",
       "budgetMin": 30,
       "parallelSafe": true,
@@ -68823,7 +68824,7 @@
         "test/ring-loose-load.test.mjs"
       ],
       "player": "A Leviathan pilot pulls and the whole room drifts toward the flagship: the Pull well reaches twice as far as any other hull's.",
-      "design": "Recipe 8, power on keys 1-5 (docs/BUILD_RECIPES.md:261), for where Pull's numbers live. The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id.\n1. src/core/fields/fieldReadModel.js `playerFieldRadius(kind, player, state, shape)` (:125): for `kind === 'well'` (Pull) and `player?.id === state?.playerId`, multiply the returned radius by `Math.max(1, Number(player.data?.derived?.signature?.pullRadiusMult) || 1)`. `playerFieldSpec` (:137) and the row-493 preview both read this function, so the press and the preview agree.\n2. New test test/hull-sig-gather.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. `playerFieldRadius('well', leviathan, state)` is twice the Hitch's for the same pilot record; `'repulsor'` (Shove) and `'cone'` are unchanged.",
+      "design": "PARKED 22 December 2026 by the director: seven ships that move like nobody else come first.\n\nRecipe 8, power on keys 1-5 (docs/BUILD_RECIPES.md:261), for where Pull's numbers live. The rule reads `const sig = player.data?.derived?.signature;` (CONTENT-HULL-SIGNATURES passes the authored object through computeDerivedStats) and only for the entity whose `id === state.playerId`. Never compare a hull id.\n1. src/core/fields/fieldReadModel.js `playerFieldRadius(kind, player, state, shape)` (:125): for `kind === 'well'` (Pull) and `player?.id === state?.playerId`, multiply the returned radius by `Math.max(1, Number(player.data?.derived?.signature?.pullRadiusMult) || 1)`. `playerFieldSpec` (:137) and the row-493 preview both read this function, so the press and the preview agree.\n2. New test test/hull-sig-gather.test.mjs builds the player with `getDerivedStats(<defId>)` from src/systems/ships.js as `player.data.derived` (the live producer of derived stats), and a control player with `getDerivedStats('ship_kestrel')`. `playerFieldRadius('well', leviathan, state)` is twice the Hitch's for the same pilot record; `'repulsor'` (Shove) and `'cone'` are unchanged.",
       "check": "node scripts/test-kit/own-tree.mjs --own=src/core/fields/fieldReadModel.js,test/hull-sig-gather.test.mjs -- node --test test/hull-sig-gather.test.mjs test/progression-node-effects.test.mjs test/pkg3-swarm-shop-tree-pacing.test.mjs. Then node scripts/test-kit/own-tree.mjs --own=src/core/fields/fieldReadModel.js -- npm run -s check:sim:quick and node scripts/test-kit/own-tree.mjs --own=src/core/fields/fieldReadModel.js -- node scripts/engine/behaviour-lock.mjs check --jobs=1. No replay may move: the rule is read only for the player's hull and no replay flies this hull. A replay that is already red with no --own files is not yours: name it and go on.",
       "deletes": [],
       "firmness": "direct",
@@ -68844,7 +68845,7 @@
       "lane": "fx",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 52,
+      "priority": 12,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
@@ -77656,7 +77657,7 @@
       "lane": "play",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 33,
+      "priority": 3,
       "seat": "astra-high",
       "budgetMin": 90,
       "parallelSafe": true,
@@ -78777,7 +78778,7 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 27,
+      "priority": 1,
       "seat": "astra-high",
       "budgetMin": 75,
       "parallelSafe": true,
@@ -78819,7 +78820,7 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 45,
+      "priority": 1,
       "seat": "astra-high",
       "budgetMin": 45,
       "parallelSafe": true,
@@ -78860,7 +78861,7 @@
       "lane": "content",
       "phase": "checkpoint",
       "wave": 40,
-      "priority": 73,
+      "priority": 14,
       "seat": "astra-high",
       "budgetMin": 60,
       "parallelSafe": true,
@@ -95460,6 +95461,230 @@
       ],
       "leadNotes": [],
       "outcome": "I scoop the near edge of a rock bed, turn it across a patrol and drive through the opening before it closes."
+    },
+    {
+      "id": "FX-MULE-RIGHT-OF-WAY",
+      "board": "art",
+      "title": "The Mule is a ram truck",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 1,
+      "seat": "opus",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "tools/blender/forge/ships/mule.py",
+        "assets/ships/parts/wholeships/mule_production_v1.glb"
+      ],
+      "tests": [],
+      "player": "The Mule carries a steel wedge wider than itself: three huge teeth, piston arms, half a spray grin on each cheek. You see its tips from behind while you drive it.",
+      "design": "10.4 m shallow wedge on the present 6.45 m saddle, tips at X 6.8, centre tooth X 9.2, 2.6 m high, truss yokes, sliding rams, ivory face, acid-green diagonal, one bare steel tooth. Sinks 0.35 m on contact and returns over 0.22 s. The collision matches the tips. Replaces FX-MULE-KICKPLATE.",
+      "check": "Render top, fight and low chase views and open them. Collision tips match the picture.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-MULE-RIGHT-OF-WAY"
+      ],
+      "leadNotes": [
+        "Director and Astra council, 22 December 2026: seven ships that move like nobody else, in this order: Hitch, Mule, Shiv, Pelican, Hornet, Drifter, Saucer."
+      ],
+      "outcome": "The Mule carries a steel wedge wider than itself: three huge teeth, piston arms, half a spray grin on each cheek. You see its tips from behind while you drive it."
+    },
+    {
+      "id": "PLAY-SAUCER-TEST-FLIGHT",
+      "board": "design",
+      "title": "One illegal test flight",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "astra",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/data/swarmCrossover.js",
+        "src/ui/screens/crucible.js",
+        "src/data/saucer.js"
+      ],
+      "tests": [
+        "test/swarm-depth.test.mjs",
+        "test/inherit-route.test.mjs",
+        "test/swarm-win.test.mjs",
+        "test/arcade-retire.test.mjs"
+      ],
+      "player": "After your first run that beats round five, Run Over offers ONE ILLEGAL TEST FLIGHT. The Foundry goes dark and for thirty seconds you fly the Saucer into one dense pack. Clear round ten and it is yours in Swarm, and your first one in Adventure is free.",
+      "design": "No score, progress, refit or unlock from the trial, straight back to Again. The offer waits until taken. The Saucer is not listed or described before that; afterwards the door shows its outline and the round-ten rule. Round 30 no longer gates it. 1.5 million stays the price of a replacement. Its records are kept apart from the starter ships.",
+      "check": "Unit route for the unlock and the offer, plus the bench stills of Run Over and the door in both states.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-SAUCER-TEST-FLIGHT"
+      ],
+      "leadNotes": [
+        "Director and Astra council, 22 December 2026: seven ships that move like nobody else, in this order: Hitch, Mule, Shiv, Pelican, Hornet, Drifter, Saucer."
+      ],
+      "outcome": "After your first run that beats round five, Run Over offers ONE ILLEGAL TEST FLIGHT. The Foundry goes dark and for thirty seconds you fly the Saucer into one dense pack. Clear round ten and it is yours in Swarm, and your first one in Adventure is free."
+    },
+    {
+      "id": "PLAY-SAUCER-CHASE-AXES",
+      "board": "engine",
+      "title": "The Saucer goes where the glass says",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 2,
+      "seat": "opus",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/core/flight/saucerControl.js",
+        "src/systems/input.js",
+        "src/systems/flightV3.js"
+      ],
+      "tests": [
+        "test/saucer-flight.test.mjs",
+        "test/flight-fleet-response.test.mjs",
+        "test/haul.test.mjs",
+        "test/night-x26.test.mjs"
+      ],
+      "player": "In the behind view as well as from above, pressing up sends the Saucer up the glass, at once, on keys, stick and touch.",
+      "design": "Manual input is world-relative today, so a turned chase camera steers it the wrong way. Project it through the displayed camera basis once per tick from the recorded view heading, never from a live renderer read. Keep analogue magnitude and the dead stop.",
+      "check": "node --test on the saucer kit with a turned view heading for keys, pad and touch.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-SAUCER-CHASE-AXES"
+      ],
+      "leadNotes": [
+        "Director and Astra council, 22 December 2026: seven ships that move like nobody else, in this order: Hitch, Mule, Shiv, Pelican, Hornet, Drifter, Saucer."
+      ],
+      "outcome": "In the behind view as well as from above, pressing up sends the Saucer up the glass, at once, on keys, stick and touch."
+    },
+    {
+      "id": "PLAY-SHIP-DEMO-AT-DOOR",
+      "board": "ui",
+      "title": "The door shows what a ship does",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 6,
+      "seat": "astra",
+      "budgetMin": 120,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/screens/crucible.js",
+        "src/ui/shipPreviewMount.js"
+      ],
+      "tests": [
+        "test/swarm-win.test.mjs",
+        "test/arcade-retire.test.mjs",
+        "test/one-tone-curve.test.mjs",
+        "test/dynamic-light-pool.test.mjs"
+      ],
+      "player": "Rest on a ship at the Swarm door and it stops spinning and shows its trick: the Mule parts three Wasps, the Shiv shoots backwards, the Hornet lets go and is gone.",
+      "design": "After two seconds the idle spin becomes a looping four-second move against the same three enemies and one crate, played from recorded motion on the preview stage already there. No new renderer and no video files. Reduced motion keeps the still.",
+      "check": "Bench stills at two moments of the loop for each of the first four ships.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-SHIP-DEMO-AT-DOOR"
+      ],
+      "leadNotes": [
+        "Director and Astra council, 22 December 2026: seven ships that move like nobody else, in this order: Hitch, Mule, Shiv, Pelican, Hornet, Drifter, Saucer."
+      ],
+      "outcome": "Rest on a ship at the Swarm door and it stops spinning and shows its trick: the Mule parts three Wasps, the Shiv shoots backwards, the Hornet lets go and is gone."
+    },
+    {
+      "id": "PLAY-TRY-ANOTHER-SHIP",
+      "board": "ui",
+      "title": "Same fight, another ship",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 7,
+      "seat": "opus",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/screens/crucible.js",
+        "src/systems/survivalRun.js"
+      ],
+      "tests": [
+        "test/swarm-win.test.mjs",
+        "test/arcade-retire.test.mjs",
+        "test/night-t12.test.mjs",
+        "test/night-x21.test.mjs"
+      ],
+      "player": "In Practice one press restarts the same pack, the same crate and the same spot in the next ship.",
+      "design": "Keep seed, formation and crate position; swap only the hull. The ship name stamps on for a second.",
+      "check": "The two starts have equal enemy and crate rows and a different player hull.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-TRY-ANOTHER-SHIP"
+      ],
+      "leadNotes": [
+        "Director and Astra council, 22 December 2026: seven ships that move like nobody else, in this order: Hitch, Mule, Shiv, Pelican, Hornet, Drifter, Saucer."
+      ],
+      "outcome": "In Practice one press restarts the same pack, the same crate and the same spot in the next ship."
+    },
+    {
+      "id": "FX-STERN-SECOND-FACE",
+      "board": "art",
+      "title": "Every ship has a face from behind",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 8,
+      "seat": "opus",
+      "budgetMin": 180,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "tools/blender/forge/ships/hornet.py",
+        "tools/blender/forge/ships/drifter.py",
+        "tools/blender/forge/ships/wasp.py",
+        "tools/blender/forge/ships/kestrel.py"
+      ],
+      "tests": [],
+      "player": "In the behind view you know a ship by its stern: the Hitch is a turning drum and one dirty bell, the Shiv one huge burner between two pinpricks, the Hornet a split launch collar that springs open.",
+      "design": "One exhaust arrangement, real height and one large moving mechanism per stern. Shell apart from machinery: black wells, heat-stained steel, lacquer on chosen plates. Half the small seams and light strips go. Light belongs to the part doing the work. Same triangle and draw budgets.",
+      "check": "Low chase renders of all seven, side by side in flat black: a stranger can tell them apart.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-STERN-SECOND-FACE"
+      ],
+      "leadNotes": [
+        "Director and Astra council, 22 December 2026: seven ships that move like nobody else, in this order: Hitch, Mule, Shiv, Pelican, Hornet, Drifter, Saucer."
+      ],
+      "outcome": "In the behind view you know a ship by its stern: the Hitch is a turning drum and one dirty bell, the Shiv one huge burner between two pinpricks, the Hornet a split launch collar that springs open."
     }
   ]
 }

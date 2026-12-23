@@ -158,7 +158,7 @@
 
 ### SHIP-14 Do ships fly the same in both doors?
 
-**Decision.** Yes: same physics, mounts and base hull. The Pit lends you stronger plate and guns as house gear, and shows the real totals. Work ships outside each add one move with the Rope: drop pods, lock a crate at the nose, tie a second tow, plant and hold, reach further. None gets its own haul rules, and none ever adds speed to a load on F.
+**Decision.** Yes: same physics, mounts and base hull. The Pit lends you stronger plate and guns as house gear, and shows the real totals. Each ship's own rule is in SHIP-16. None gets its own haul rules, and none ever adds speed to a load on F.
 
 **Why.** What your hands learned in one door is true in the other.
 
@@ -177,5 +177,17 @@
 **Check.** Pick yours out at 50 pixels.
 
 **Now.** Partly — paints and decals are live. Row CONTENT-EARNED-PAINTS open.
+
+**Picture.** Yes: P16
+
+### SHIP-16 How are the ships different to fly?
+
+**Decision.** Seven ships, each with one rule you feel in five seconds, and each a different way to earn the throw. **Hitch**: the winch bites and swings you. **Mule**: a steel wedge; the centre tooth fires ships down the lane, the cheeks peel them into their friends. **Shiv**: the burn locks your course while the nose turns, so you shoot backwards. **Pelican**: kicks out a pod and jumps ahead. **Hornet**: letting go launches you. **Drifter**: clamps what it caught to its nose. **Saucer**: goes where you point and stops dead. Rules hang on `derived.signature`, never on a ship's id. Nobody adds speed to the haul on F.
+
+**Why.** A ship that differs by three numbers is a paint job.
+
+**Check.** Black out the model. Five seconds of footage still tells you which ship it is.
+
+**Now.** Being built, in that order. Later hulls keep their old handling until these seven are great.
 
 **Picture.** Yes: P16
