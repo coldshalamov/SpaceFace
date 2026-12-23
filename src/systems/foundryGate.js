@@ -273,6 +273,90 @@ function segmentHitsBox(ax, az, bx, bz, loX, hiX, loZ, hiZ) {
   return t1 > t0 + 1e-6;
 }
 
+// ---- no free parking ---------------------------------------------------------------------------
+//
+// A pilot who stops between two machines sits where a ship circling outside has no line to him. A
+// small ship with its gun ready then flies round to a place in the opening, and dives from there.
+const PARKED_SPEED_WU_S = 60;
+const PARK_CELL_WU = 16;
+const PARK_HULL_WU = 14;
+const PARK_LOOK_WU = 380;
+const PARK_STANDS = 24;
+/** A pilot with fewer open places round him than this is parked in a pocket. */
+const PARK_OPEN_MIN = 17;
+const POCKETS = new WeakMap();
+
+/**
+ * The openings round one square of floor: places to dive from, and the machine corners on the way to
+ * them with the length still to fly. Null on open floor. A pure function of the hall and the square.
+ */
+function parkingPocket(hall, px, pz) {
+  const boxes = hallBoxes(hall).solids;
+  let cache = POCKETS.get(boxes);
+  if (!cache) POCKETS.set(boxes, cache = { x: NaN, z: NaN, pocket: null });
+  const x = Math.round(px / PARK_CELL_WU) * PARK_CELL_WU;
+  const z = Math.round(pz / PARK_CELL_WU) * PARK_CELL_WU;
+  if (cache.x === x && cache.z === z) return cache.pocket;
+  cache.x = x; cache.z = z; cache.pocket = null;
+  const near = boxes.filter((b) => Math.abs(b.x - x) - b.hx < PARK_LOOK_WU && Math.abs(b.z - z) - b.hz < PARK_LOOK_WU);
+  const free = (ax, az, pad) => foundryHallContains(hall, ax, az, PARK_HULL_WU, 0) && !onMachine(near, ax, az, pad);
+  const stands = [];
+  for (let i = 0; i < PARK_STANDS; i++) {
+    const a = (i / PARK_STANDS) * Math.PI * 2;
+    // The shape of the picture: wide to the side, short above and below.
+    const at = { x: x + Math.cos(a) * 110, z: z + Math.sin(a) * 64, left: 0 };
+    if (free(at.x, at.z, PARK_HULL_WU) && segmentClearOfSolids(at.x, at.z, x, z, PARK_HULL_WU, near)) stands.push(at);
+  }
+  if (stands.length === 0 || stands.length >= PARK_OPEN_MIN) return null;
+  const corners = [];
+  for (const b of near) {
+    for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      const at = { x: b.x + sx * (b.hx + PARK_HULL_WU + 12), z: b.z + sz * (b.hz + PARK_HULL_WU + 12), left: Infinity };
+      if (free(at.x, at.z, PARK_HULL_WU + 2)) corners.push(at);
+    }
+  }
+  const stops = [...stands];
+  // Two rounds of corners are enough to come round a machine and its neighbour.
+  for (let round = 0; round < 2; round++) {
+    const reached = [];
+    for (const c of corners) {
+      if (c.left < Infinity) continue;
+      for (const s of stops) {
+        const left = s.left + Math.hypot(s.x - c.x, s.z - c.z);
+        if (left < c.left && segmentClearOfSolids(c.x, c.z, s.x, s.z, PARK_HULL_WU, near)) c.left = left;
+      }
+      if (c.left < Infinity) reached.push(c);
+    }
+    stops.push(...reached);
+  }
+  cache.pocket = { near, stops };
+  return cache.pocket;
+}
+
+/**
+ * Where a small ship with its gun ready flies when the pilot has parked in a pocket: the next stop on
+ * its shortest way to a place it can dive from. False on open floor, for a pilot on the move, and once
+ * the ship has a clear run (`ready`: it is close enough to dive).
+ */
+export function foundryParkingLine(state, entity, pilot, ready, out) {
+  if (Math.hypot(pilot.vel?.x || 0, pilot.vel?.z || 0) > PARKED_SPEED_WU_S) return false;
+  const hall = activeFoundryHall(state);
+  const pocket = hall && parkingPocket(hall, pilot.pos.x, pilot.pos.z);
+  if (!pocket) return false;
+  const { x, z } = entity.pos;
+  if (ready && segmentClearOfSolids(x, z, pilot.pos.x, pilot.pos.z, PARK_HULL_WU - 4, pocket.near)) return false;
+  let best = Infinity;
+  for (const s of pocket.stops) {
+    const gap = Math.hypot(s.x - x, s.z - z);
+    if (gap < 24 && s.left > 0) continue;
+    const length = gap + s.left;
+    if (length < best && segmentClearOfSolids(x, z, s.x, s.z, PARK_HULL_WU - 2, pocket.near)) {
+      best = length; out.x = s.x; out.z = s.z;
+    }
+  }
+  return best < Infinity;
+}
+
 function segmentClearOfSolids(ax, az, bx, bz, radius, boxes) {
   for (const b of boxes) {
     const nx = Math.max(b.x - b.hx, Math.min(b.x + b.hx, ax));

@@ -17,7 +17,7 @@ import { queryStepCraft } from '../core/spatialQuery.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 import { foundryHallRoute } from '../data/foundryHall.js';
-import { foundryCapitalSeat, foundryGateHold, foundryPressApproachPoint } from './foundryGate.js';
+import { foundryCapitalSeat, foundryGateHold, foundryParkingLine, foundryPressApproachPoint } from './foundryGate.js';
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
 import { kilnbackDecision } from '../ai/kilnback.js';
 import { palletJackDecision } from '../ai/palletJack.js';
@@ -438,6 +438,10 @@ export function createTacticalAISystem({
     const live = ctxRef && ctxRef.state;
     return live ? foundryGateHold(live, entity, out, ctxRef.bus) : false;
   }
+  function levelLine(entity, pilot, ready, out) {
+    const live = ctxRef && ctxRef.state;
+    return live ? foundryParkingLine(live, entity, pilot, ready, out) : false;
+  }
   let brain = null;
   // The run this system last served: that run's state.meta object. resetRunState (newGameBoot.js)
   // gives every replacement run a fresh meta, so identity — not tick order, and not whether the
@@ -482,7 +486,7 @@ export function createTacticalAISystem({
     restoredDecisionLives.delete(entity.id);
   }
   const packCtx = {
-    bus: null, levelRoute, levelHold, publishDoctrine, shapeCapitalMotion, refreshFire: effects.fire, sensors: null, doctrines: null, restoredFighters: null,
+    bus: null, levelRoute, levelHold, levelLine, publishDoctrine, shapeCapitalMotion, refreshFire: effects.fire, sensors: null, doctrines: null, restoredFighters: null,
     isLineDart: e => ctxRef?.registry?.get?.('impulseCharges')?.isLineDart?.(e),
   };
 

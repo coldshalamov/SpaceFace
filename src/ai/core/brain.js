@@ -543,6 +543,7 @@ export class AICoreBrain {
     this.choice = { x: 1, z: 0, danger: 0, interest: 0 };
     this.routePoint = { x: 0, z: 0 };
     this.holdPoint = { x: 0, z: 0 };
+    this.linePoint = { x: 0, z: 0 };
     this.screenPoint = { x: 0, z: 0 };
     this.lastStats = { units: 0, thinks: 0, hazardQueries: 0 };
 
@@ -1762,9 +1763,14 @@ export class AICoreBrain {
     const formation = zealot && this.screens.get(rec.wing);
     const peel = zealot && rec.peel?.until > tick ? rec.peel : null;
     const waiting = formation?.second === rec && formation.wait;
+    // The pilot has parked between machines (ctx.levelLine is null elsewhere): go round for a line
+    // before diving, never at him through a wall.
+    const round = !!pairs && !dart && rec.phase === PACK_PHASE.APPROACH && !held && !fleeing && !searching
+      && tick >= rec.cooldownUntil && typeof ctx.levelLine === 'function'
+      && ctx.levelLine(e, player, pairReach(toPx, toPz, pairs.dive) <= 1, this.linePoint);
     if (decide && !arch.useDoctrine) switch (rec.phase) {
       case PACK_PHASE.APPROACH: {
-        const armed = !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil
+        const armed = !round && !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil
           && (pairs ? pairReach(toPx, toPz, pairs.dive) <= (inComb ? 1.2 : 1) : dist <= arch.ingressWU);
         // Retry is deferred ONLY when an authorization attempt was actually made and denied:
         // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
@@ -2045,6 +2051,17 @@ export class AICoreBrain {
       aim = false;
       routed = true;
     }
+    if (!routed && round && !screen && rec.phase === PACK_PHASE.APPROACH) {
+      const lx = this.linePoint.x - ex; const lz = this.linePoint.z - ez;
+      const ll = Math.sqrt(lx * lx + lz * lz) || 1;
+      clearMap(interest);
+      goalX = lx / ll; goalZ = lz / ll;
+      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.2);
+      speed = cruise * clamp(ll / 60, 0.35, 1);
+      holdGap = ll;
+      aim = true;
+      routed = true;
+    }
     // Flight flow and cohesion as interest terms: the river's shape. A hunt approach is a
     // direct line and must not be bent by the flight's old orbit.
     if (!routed && !screen && !wingPass && !huntingApproach && hasFlight && rec.phase !== PACK_PHASE.STRIKE && !inComb && !pass?.exitSide) {
@@ -2062,7 +2079,7 @@ export class AICoreBrain {
     // A hull settling on a hold point looks no further than the point, and lies closer to a crate or a
     // rock than one at speed.
     const reach = Math.max(1, Math.min(holdGap, Math.max(speed, Math.sqrt(evx * evx + evz * evz)) * 1.2));
-    const berth = held ? HOLD_CLEARANCE : HAZARD_CLEARANCE;
+    const berth = holdGap < Infinity ? HOLD_CLEARANCE : HAZARD_CLEARANCE;
     // One observer at a time. Reuse the gap workspace after the shortlist is final.
     const surface = this.hazardGaps;
     let ttc = Infinity;

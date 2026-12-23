@@ -7,6 +7,8 @@ import { AICoreBrain, PACK_PHASE } from '../src/ai/core/brain.js';
 import { captureFighterRows, resumeFighter } from '../src/ai/core/save.js';
 import { PACK_ARCHETYPES, SWARM_FIGHT_PAIRS, SWARM_PACK_ARCHETYPES, packArchetypeFor, pairRadius, pairReach, waitPairFor } from '../src/data/aiBehaviours.js';
 import { createBus } from '../src/core/eventBus.js';
+import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { bootFoundrySwarm, DT } from './helpers/foundryHallRuntime.mjs';
 
 const { fire, leash, dive } = SWARM_FIGHT_PAIRS;
@@ -126,4 +128,29 @@ test('a ship outside its leash comes back on the same tick after a save', () => 
   const fresh = (farTick) => { const r = { ...rec, farTick: -7 }; resumeFighter(r, { ...JSON.parse(JSON.stringify(row)), farTick }, w.state, { byEntity: new Map() }); return r.farTick; };
   assert.equal(fresh(row.farTick), rec.farTick);
   for (const bad of [undefined, null, 1.5, -3, w.state.tick + 1]) assert.equal(fresh(bad), -1);
+});
+
+test('nobody parks for free: a pilot who stops between machines is found and shot at', { timeout: 300_000 }, async () => {
+  // Hall-local: inside the gatehouse, two slots between a press line and a wall, two between slabs.
+  for (const [x, z] of [[-400, 220], [2160, 180], [-2280, 180], [-160, 1260], [560, -980]]) {
+    const { runtime, state, player } = await bootFoundrySwarm({ startWave: 2 });
+    try {
+      const { at } = activeFoundryHall(state);
+      let hits = 0;
+      let last = null;
+      let quiet = 0;
+      for (let i = 0; i < 32 * 60; i++) {
+        player.pos.x = at.x + x; player.pos.z = at.z + z;
+        player.vel.x = 0; player.vel.z = 0;
+        if (i === 20) noteSwarmPilotAction(state);
+        const before = player.hull + (player.shield || 0);
+        runtime.step(DT);
+        if (player.hull + (player.shield || 0) < before - 0.01) { hits += 1; last = i; }
+        if (last != null) quiet = Math.max(quiet, i - last);
+        player.hull = player.hullMax;
+      }
+      assert.ok(hits >= 6, `parked at ${x},${z}: hit ${hits} times in half a minute`);
+      assert.ok(quiet <= 12 * 60, `parked at ${x},${z}: left alone for ${(quiet / 60).toFixed(1)} s`);
+    } finally { runtime.dispose(); }
+  }
 });
