@@ -46,6 +46,7 @@ import {
   dyingMassOf,
   dyingWindowS,
 } from '../combat/lifecycle.js';
+import { ownBodyOf } from '../combat/haulState.js';
 import { aftermathForSector } from './aftermathWrecks.js';
 import { spawnCollisionTearOff } from './hullFracture.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
@@ -452,7 +453,7 @@ export const dyingHull = {
         count,
         ...(pieceCap > 0 ? { pieceCap } : {}),
         tick: state.tick | 0,
-        mass: Math.max(0.1, finite(wreck.physicsBody && wreck.physicsBody.mass, finite(wreck.mass, rec.mass))),
+        mass: Math.max(0.1, finite(ownBodyOf(state, wreck)?.mass, finite(wreck.mass, rec.mass))),
         radius: Math.max(1, finite(wreck.radius, rec.radius)),
         momentum: rec.mass * 40,
         sectorId: (state.world && state.world.currentSectorId) || null,

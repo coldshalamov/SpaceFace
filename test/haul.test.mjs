@@ -17,6 +17,7 @@ import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { mining } from '../src/systems/mining.js';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { haul } from '../src/systems/haul.js';
+import { dyingHull } from '../src/systems/dyingHull.js';
 import { impulseCharges } from '../src/systems/impulseCharges.js';
 import { heroBeat } from '../src/systems/heroBeat.js';
 import { combat } from '../src/systems/combat.js';
@@ -48,10 +49,10 @@ import { createFreightTalk } from '../src/ui/freightTalk.js';
 import { FREIGHT_SAYINGS } from '../src/data/freightTalk.js';
 
 /** `from` starts the pilot that far from the hall's own start; `walls` stands the hall's real plates; `ship` is what he flies.
- *  `blasts` adds what makes a small ship go off as it dies. */
-async function boot(t, spawn, { ruleset = 'swarm', hall = ruleset === 'swarm', walls = false, from = null, ship = 'ship_kestrel', blasts = false } = {}) {
+ *  `also` is more systems of the live run, for the few tests that ask about them. */
+async function boot(t, spawn, { ruleset = 'swarm', hall = ruleset === 'swarm', walls = false, from = null, ship = 'ship_kestrel', also = [] } = {}) {
   const sim = createSimulation({ seed: 4, systems: [...(walls ? [survivalArena] : []), input, actions, tumbleStates, collisionConsequences,
-    physics, combat, aftermathWrecks, tetherGameplay, masslineImpacts, masslineThrow, masslineImpactDamage, survivalRewards, mining, haul, heroBeat, ...(blasts ? [impulseCharges] : [])] });
+    physics, combat, aftermathWrecks, tetherGameplay, masslineImpacts, masslineThrow, masslineImpactDamage, survivalRewards, mining, haul, heroBeat, ...also] });
   const { state, registry, bus } = sim;
   const system = registry.get('physics');
   t.after(() => { system._disableSg02DynamicAuthority(); sim.dispose(); });
@@ -1832,6 +1833,24 @@ test('a ship killed on the Rope leaves its own weight and no more, whatever the 
   assert.ok(halved >= 2);
 });
 
+test('the wreck of a big ship on the Rope sheds pieces of its own size when it ruptures', async t => {
+  for (const ship of ['ship_kestrel', 'ship_ironback', 'ship_saucer']) {
+    const h = await stillHaul(t, 3, { alive: 'reaver_pirate', hall: false, ship, also: [dyingHull] });
+    const own = h.state.haul.coreMass, shed = [];
+    h.bus.on('collision:tearOff', p => shed.push(...p.pieceIds.map(h.body)));
+    h.shootDead(h.core, 30);
+    h.step();
+    const wreck = h.body(h.state.haul.coreId), felt = wreck.mass;
+    assert.ok(wreck.type === 'wreck' && h.state.haul.coreMass === own);
+    for (let i = 0; i < 300 && !shed.length; i++) h.step();
+    h.step();
+    const total = shed.reduce((sum, piece) => sum + piece.mass, h.state.haul.coreMass);
+    t.diagnostic(`${ship}: ${shed.map(piece => piece.mass.toFixed(2)).join(' + ')} off ${own}, felt ${felt.toFixed(1)}`);
+    assert.ok(shed.length > 0 && h.state.haul.coreId === wreck.id && h.state.haul.ships.length === 3);
+    assert.ok(Math.abs(total - own) < 1e-6 && shed.every(piece => piece.mass <= 0.12 * own), `${total} of ${own}`);
+  }
+});
+
 test('a rock that breaks on the Rope with ships aboard breaks into its own weight of rock', async t => {
   const h = await boot(t, ({ enemy, rock }) => ({ core: rock(170, -70, { x: 0, z: 120 }), wasps: wasps(enemy, [0, 32]) }), { ship: 'ship_ironback' });
   swing(h, () => h.state.haul.ships.length === 2);
@@ -1848,8 +1867,8 @@ test('a rock that breaks on the Rope with ships aboard breaks into its own weigh
 
 test('a small ship still goes off as it dies when it carries a haul, and a bigger one still does not', async t => {
   const fly = async (what, { kind = 'wasp_swarmer', ship = 'ship_kestrel', count = 3, thrown = false }) => {
-    const h = count ? await stillHaul(t, count, { alive: true, hall: false, ship, blasts: true })
-      : await boot(t, ({ enemy }) => ({ core: enemy(kind, 170, -110) }), { hall: false, ship, blasts: true });
+    const h = count ? await stillHaul(t, count, { alive: true, hall: false, ship, also: [impulseCharges] })
+      : await boot(t, ({ enemy }) => ({ core: enemy(kind, 170, -110) }), { hall: false, ship, also: [impulseCharges] });
     if (!count) h.wake();
     if (thrown) { h.tap(h.core); h.run(5); }
     assert.equal(!!h.state.haulFlying, thrown);

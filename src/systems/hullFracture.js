@@ -1267,7 +1267,9 @@ export function spawnCollisionTearOff(ctx, note, reserved = null) {
   const pieceCap = Math.max(1, Math.trunc(finite(note.pieceCap, TEAROFF_PIECE_CAP)));
   const wreckMass = victim?.type === 'wreck' && victim.alive !== false
     ? finite(victim.physicsBody?.mass, finite(victim.mass, victimMass)) : null;
-  const affordable = wreckMass == null ? pieceCap : Math.floor((wreckMass - 0.4) / 0.4);
+  // One that carries a haul pays out of its own mass, not out of what the whole weighs in at.
+  const purse = wreckMass == null ? null : Math.min(wreckMass, finite(ownMassOf(state, victim), wreckMass));
+  const affordable = purse == null ? pieceCap : Math.floor((purse - 0.4) / 0.4);
   if (affordable < 1) return null;
   const count = Math.min(affordable, pieceCap, Math.max(1, Math.trunc(finite(note.count, 1))));
   const admission = reserved ?? reserveFracture(state, count, { plating: note.hullPlating });
@@ -1305,7 +1307,7 @@ export function spawnCollisionTearOff(ctx, note, reserved = null) {
     const ruptureSlab = note.dyingHullRupture === true;
     const massFrac = ruptureSlab ? 0.075 : TEAROFF_MASS_FRAC;
     const desired = Math.max(0.4, victimMass * massFrac * (0.6 + rng() * 0.9));
-    const mass = wreckMass == null ? desired : Math.min(desired, (wreckMass - 0.4) / count);
+    const mass = purse == null ? desired : Math.min(desired, (purse - 0.4) / count);
     const radius = ruptureSlab
       ? Math.min(Math.max(3.2, victimRadius * 0.34), Math.max(2.2, victimRadius * Math.cbrt(mass / victimMass)))
       : Math.min(TEAROFF_RADIUS_MAX,
