@@ -97,6 +97,17 @@ const AUTOPILOT_BACKOUT_TICKS = 45;
 // A hull that has closed this many wu since it last made progress is not stalled, whatever its
 // speed reads — the check must never fire on a slow creep that is actually arriving.
 const AUTOPILOT_STALL_PROGRESS = 12;
+// Progress stall: the resolve-side escape above only fires under AUTOPILOT_STALL_SPEED, so a hull
+// grinding along a big body at creep speed (the berth servo paces it at ~18 WU/s into the rock)
+// never trips it and pushes for seconds. Guidance therefore also watches closing progress itself:
+// no progress for this many calls while not closing and not already bending round something means
+// the straight course is being eaten by contact, so bend the course round it (steer round) instead
+// of shoving. The bend holds for AUTOPILOT_STEER_ROUND_TICKS calls, ends early on resumed progress,
+// and a re-trigger with still no progress flips to the other side.
+const AUTOPILOT_PROGRESS_STALL_TICKS = 90;
+const AUTOPILOT_STEER_ROUND_TICKS = 180;
+const AUTOPILOT_STEER_ROUND_ANGLE = Math.PI / 4;
+const AUTOPILOT_PROGRESS_CLOSING_MAX = 10;
 // The last stretch of a station run is flown as a velocity servo (stationApproachVelocity): brisk to
 // the corridor mouth, then a speed that shrinks with the distance left, reaching the berth's dock
 // gate just under its authored speed limit.
@@ -2193,6 +2204,10 @@ function stopAutopilot(host, state, reason) {
   autopilot._stallTicks = 0;
   autopilot._backoutTicks = 0;
   autopilot._stallDist0 = null;
+  autopilot._progressDist0 = null;
+  autopilot._progressTicks = 0;
+  autopilot._steerRoundTicks = 0;
+  autopilot._steerRoundSide = 0;
   if (autopilot.active !== true) return;
   clearAutopilotAvoidance(autopilot, true);
   autopilot.active = false;
@@ -2270,6 +2285,30 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
   let steerX = baseX;
   let steerZ = baseZ;
   let avoiding = false;
+  let nearestBlockerLateral = null;
+  let nearestBlockerProjection = Infinity;
+  // Progress-stall watch (AUTOPILOT_PROGRESS_STALL_TICKS): anchor on the closest distance seen
+  // since progress last resumed. Closing past the anchor by AUTOPILOT_STALL_PROGRESS re-anchors
+  // and clears any steer-round bend; while a bend is held the anchor stays put even if distance
+  // grows (the turn round a body starts wide), so only resumed closing ends the bend early.
+  let steerRoundSide = 0;
+  if (autopilot) {
+    if (!Number.isFinite(autopilot._progressDist0)) autopilot._progressDist0 = distance;
+    if (distance <= autopilot._progressDist0 - AUTOPILOT_STALL_PROGRESS) {
+      autopilot._progressDist0 = distance;
+      autopilot._progressTicks = 0;
+      autopilot._steerRoundTicks = 0;
+      autopilot._steerRoundSide = 0;
+    } else if (!(autopilot._steerRoundTicks > 0)
+      && distance > autopilot._progressDist0 + AUTOPILOT_STALL_PROGRESS) {
+      autopilot._progressDist0 = distance;
+      autopilot._progressTicks = 0;
+    } else {
+      autopilot._progressTicks = (autopilot._progressTicks | 0) + 1;
+    }
+    steerRoundSide = autopilot._steerRoundSide === -1 || autopilot._steerRoundSide === 1
+      ? autopilot._steerRoundSide : 0;
+  }
   // A committed terminal berth stage holds the authored lane: the manifest corridor is the
   // collision-free path, and lateral dodging inside it is what steers the hull across a spar or
   // ring primitive and gets it expelled from the dock envelope. The stage only arms when the hull
@@ -2365,10 +2404,52 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
         const oz = finite(obstacle.pos && obstacle.pos.z) - pz;
         const projection = ox * baseX + oz * baseZ;
         if (projection <= 0 || projection > holdProjection) continue;
-        const lateral = Math.abs(ox * perpX + oz * perpZ);
+        const signedLateral = ox * perpX + oz * perpZ;
+        const lateral = Math.abs(signedLateral);
         if (lateral <= positive(player.radius, 0) + positive(obstacle.radius, 0) + 20) {
           trafficHold = trafficHold == null ? projection : Math.min(trafficHold, projection);
+          if (projection < nearestBlockerProjection) {
+            nearestBlockerProjection = projection;
+            nearestBlockerLateral = signedLateral;
+          }
         }
+      }
+    }
+  }
+  if (autopilot) {
+    // Steer round a progress stall: straight course, no closing, no progress for
+    // AUTOPILOT_PROGRESS_STALL_TICKS calls. Bend the course by the same quarter-turn bound the
+    // obstacle sidestep uses, to the side away from the nearest lane blocker (or the other side
+    // when a previous bend round the same body made no progress). The resolve-side speed stall
+    // escape stays as the backstop for a hull fully pressed to a stop.
+    const closingSpeed = finite(player.vel && player.vel.x) * baseX
+      + finite(player.vel && player.vel.z) * baseZ;
+    if (!(autopilot._steerRoundTicks > 0) && !avoiding && distance > arrivalRadius * 2
+      && (autopilot._progressTicks | 0) >= AUTOPILOT_PROGRESS_STALL_TICKS
+      && closingSpeed < AUTOPILOT_PROGRESS_CLOSING_MAX) {
+      let side = steerRoundSide ? -steerRoundSide : 0;
+      if (!side) {
+        side = nearestBlockerLateral != null && Math.abs(nearestBlockerLateral) > 1
+          ? -Math.sign(nearestBlockerLateral)
+          : deterministicAvoidanceSide(baseX, baseZ);
+      }
+      autopilot._steerRoundSide = side;
+      autopilot._steerRoundTicks = AUTOPILOT_STEER_ROUND_TICKS;
+      steerRoundSide = side;
+    }
+    if (autopilot._steerRoundTicks > 0 && steerRoundSide) {
+      const turn = steerRoundSide * AUTOPILOT_STEER_ROUND_ANGLE;
+      const cos = Math.cos(turn), sin = Math.sin(turn);
+      const bentX = steerX * cos - steerZ * sin;
+      const bentZ = steerX * sin + steerZ * cos;
+      steerX = bentX;
+      steerZ = bentZ;
+      avoiding = true;
+      autopilot._steerRoundTicks -= 1;
+      if (autopilot._steerRoundTicks <= 0) {
+        autopilot._steerRoundTicks = 0;
+        autopilot._progressDist0 = distance;
+        autopilot._progressTicks = 0;
       }
     }
   }
@@ -2385,7 +2466,13 @@ function syncAutopilotAvoidanceContext(autopilot, target) {
   const pointZ = entityId ? null : finite(target.z);
   const changed = autopilot._avoidanceTargetEntityId !== entityId ||
     (!entityId && (autopilot._avoidanceTargetX !== pointX || autopilot._avoidanceTargetZ !== pointZ));
-  if (changed) clearAutopilotAvoidance(autopilot, false);
+  if (changed) {
+    clearAutopilotAvoidance(autopilot, false);
+    autopilot._progressDist0 = null;
+    autopilot._progressTicks = 0;
+    autopilot._steerRoundTicks = 0;
+    autopilot._steerRoundSide = 0;
+  }
   autopilot._avoidanceTargetEntityId = entityId;
   autopilot._avoidanceTargetX = pointX;
   autopilot._avoidanceTargetZ = pointZ;
