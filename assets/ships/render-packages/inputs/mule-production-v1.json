@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/mule-production-v1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/mule-production-v1",
     "releaseAssetId": "wholeship_mule_production_v1",
-    "releaseBytes": 732768,
-    "releaseSha256": "2996dab62a5d52715cb127436dda3446893257b5e4d2dd52e25f4e3bc9e8afd7",
+    "releaseBytes": 732860,
+    "releaseSha256": "f2b8ef1ebacdc02f327d5770b80329c124a24002369423da48a0fe840b4a2d39",
     "runtimeAssetId": "SF_MULE_PRODUCTION_V1",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,19 +61,19 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 70,
     "release": "assets/ships/release/parts/wholeships/mule_production_v1.glb",
-    "releaseBytes": 732768,
-    "releaseSha256": "2996dab62a5d52715cb127436dda3446893257b5e4d2dd52e25f4e3bc9e8afd7",
+    "releaseBytes": 732860,
+    "releaseSha256": "f2b8ef1ebacdc02f327d5770b80329c124a24002369423da48a0fe840b4a2d39",
     "source": "assets/ships/parts/wholeships/mule_production_v1.glb",
-    "sourceBytes": 1999996,
-    "sourceSha256": "a0e4b41787d8e96eeca311fe93001d3a5deff3e7326cd9455cf6799024d9de71",
+    "sourceBytes": 2000212,
+    "sourceSha256": "8ce294b2db1ef8b4f38605c630c1a8a3c6cdb69696c41a173f6e0db3551b66a8",
     "textures": 6
   },
   "runtime": {
     "assetId": "SF_MULE_PRODUCTION_V1",
     "motionBank": {
-      "bytes": 17084,
+      "bytes": 17028,
       "rigId": "hull",
-      "sha256": "ac27549ecd858d04198c63a5e05d23c96c2aaa515e7137dc7ac754f3eb5989fd",
+      "sha256": "9f957207c2c08e337e1b58711f80b01b73f33d2d8612880acd0356fc5e59d209",
       "uri": "assets/ships/motions/mule-production-v1.motion.json"
     },
     "slot": "hull",
@@ -588,8 +588,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 732768,
-    "sha256": "2996dab62a5d52715cb127436dda3446893257b5e4d2dd52e25f4e3bc9e8afd7",
+    "bytes": 732860,
+    "sha256": "f2b8ef1ebacdc02f327d5770b80329c124a24002369423da48a0fe840b4a2d39",
     "uri": "assets/ships/release/parts/wholeships/mule_production_v1.glb"
   }
 }

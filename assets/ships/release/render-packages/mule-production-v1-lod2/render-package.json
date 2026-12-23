@@ -565,7 +565,7 @@
     "name": "spaceface-render-package-compiler",
     "version": "1.0.0"
   },
-  "contentHash": "8c2098335594022da061cc574ecb02fceba97bd72ac427ad7cca67f409488138",
+  "contentHash": "a19eccbfcf534622288e7ae98afb95d67d8cb0e6458891901c4e914b6cd8a6c9",
   "dynamicGroups": [
     {
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-hook-drive-core.dynamic",
@@ -598,7 +598,7 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "ac3ad8149bed36c24b441498061e7b56f7e44bd1b687402c9526cf0514f3fb76",
+      "geometryHash": "e3208dda5a89a01e2fc9d510b19ec03ad9dec6efeb356f589a454841a5657fdc",
       "id": "sf.render.mule-production-v1-lod2.node.collision-hull.primitive.0",
       "indexCount": 522,
       "indexed": true,
@@ -607,7 +607,7 @@
       "meshName": "COLLISION_HULL.002",
       "nodeId": "sf.render.mule-production-v1-lod2.node.collision-hull",
       "primitiveIndex": 0,
-      "vertexCount": 476
+      "vertexCount": 473
     },
     {
       "bounds": {
@@ -623,16 +623,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "21badea6630b1baabe84d7686ebbf950f11a1a7aede3a4a7f4cf82d14c6393ac",
+      "geometryHash": "44d0c084c1010df0d1510af01bf339cf532df0ffd7faca0817f849315c6e0ce3",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-brushedmetal-heat.primitive.0",
-      "indexCount": 810,
+      "indexCount": 804,
       "indexed": true,
-      "materialHash": "a1c131b30552e1020d7060e0d1cab578d94f5383e25d6f4e7e430d0b8456ffae",
+      "materialHash": "00f0e447ed580b4371dc642fecac4cafbf16b7109469f02c58afb92155cadd5a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_BrushedMetal_heat",
       "nodeId": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-brushedmetal-heat",
       "primitiveIndex": 0,
-      "vertexCount": 347
+      "vertexCount": 343
     },
     {
       "bounds": {
@@ -698,16 +698,16 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "7931efd8566565c2bd085acd5c917b8e56fd87a0bdc93746add03f4e1c24f7e0",
+      "geometryHash": "f05d111b391608bc76d83e6519e2e9e51e9c3ce645e0dda696d7b99e0426bcfe",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-hull.primitive.0",
-      "indexCount": 1125,
+      "indexCount": 1137,
       "indexed": true,
-      "materialHash": "4c9a93e5d7af45d6d061123c5578fa06e30c7d360e04712154252a3b4f50645d",
+      "materialHash": "d49ccbdd1a5e303ff320458bdc739c3049f019d9719e176b290b7b68fd7756e7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Hull",
       "nodeId": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-hull",
       "primitiveIndex": 0,
-      "vertexCount": 671
+      "vertexCount": 683
     },
     {
       "bounds": {
@@ -723,36 +723,36 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "c4df86c87126b1714932b2109e772d7ba2ce90ecae30e76ed83519f17a15726e",
+      "geometryHash": "fbb5425e95de99b27c444d90958c70a395407c81f0c3bbba86403b2a9bfd7379",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-mechanical.primitive.0",
-      "indexCount": 4458,
+      "indexCount": 4452,
       "indexed": true,
-      "materialHash": "ff95f78d2726244d516f50dc2baa378128aafaaa8fffc188143671ef39943206",
+      "materialHash": "99a6f34a00ff20f78b0f7027a1c6e085a54d3b7165d5a2efc70f35b0af1c33a9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
       "nodeId": "sf.render.mule-production-v1-lod2.node.lod0-motion-hull-core-mechanical",
       "primitiveIndex": 0,
-      "vertexCount": 2460
+      "vertexCount": 2459
     },
     {
       "bounds": {
         "max": [
           9.182474195376908,
-          2.412930650055767,
+          2.4129673665169484,
           5.226558685302734
         ],
         "min": [
           3.319642961605513,
-          -1.3517483895424611,
+          -1.3517116730812795,
           -5.226558685302734
         ]
       },
       "drawMode": 4,
-      "geometryHash": "1d06139bc5591e09655bc228a34222d08f74f6d97d649c1313cadf48d6103a73",
+      "geometryHash": "ee4f2126e7c10719358e6d33bff14401d7816655d52fa42a4b0f5212f38ab5fb",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-mule-blade-brushedmetal-heat.primitive.0",
       "indexCount": 759,
       "indexed": true,
-      "materialHash": "a1c131b30552e1020d7060e0d1cab578d94f5383e25d6f4e7e430d0b8456ffae",
+      "materialHash": "00f0e447ed580b4371dc642fecac4cafbf16b7109469f02c58afb92155cadd5a",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_MULE_BLADE_BrushedMetal_heat",
       "nodeId": "sf.render.mule-production-v1-lod2.node.lod0-motion-mule-blade-brushedmetal-heat",
@@ -823,11 +823,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "eb62c2417537f003e7369b956cbba2f821994e91c5624597b10513d6087fe9ed",
+      "geometryHash": "43c5aae911fd4a94b3039983cac0bddfec994a40d253d5132e728011a8a54efe",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-mule-blade-hull.primitive.0",
       "indexCount": 1716,
       "indexed": true,
-      "materialHash": "4c9a93e5d7af45d6d061123c5578fa06e30c7d360e04712154252a3b4f50645d",
+      "materialHash": "d49ccbdd1a5e303ff320458bdc739c3049f019d9719e176b290b7b68fd7756e7",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_MULE_BLADE_Hull",
       "nodeId": "sf.render.mule-production-v1-lod2.node.lod0-motion-mule-blade-hull",
@@ -852,7 +852,7 @@
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-mule-blade-mechanical.primitive.0",
       "indexCount": 1626,
       "indexed": true,
-      "materialHash": "ff95f78d2726244d516f50dc2baa378128aafaaa8fffc188143671ef39943206",
+      "materialHash": "99a6f34a00ff20f78b0f7027a1c6e085a54d3b7165d5a2efc70f35b0af1c33a9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_MULE_BLADE_Mechanical",
       "nodeId": "sf.render.mule-production-v1-lod2.node.lod0-motion-mule-blade-mechanical",
@@ -873,11 +873,11 @@
         ]
       },
       "drawMode": 4,
-      "geometryHash": "64a298081fa634eb84f6806148cd7841202d53366f368993fede5157d99ec320",
+      "geometryHash": "c0756c760987afe3f53c37e59cb5baeb1c15dd5fba841c4f78a56d5526963aeb",
       "id": "sf.render.mule-production-v1-lod2.node.lod0-motion-mule-towers-mechanical.primitive.0",
       "indexCount": 858,
       "indexed": true,
-      "materialHash": "ff95f78d2726244d516f50dc2baa378128aafaaa8fffc188143671ef39943206",
+      "materialHash": "99a6f34a00ff20f78b0f7027a1c6e085a54d3b7165d5a2efc70f35b0af1c33a9",
       "materialPipelineKey": "opaque",
       "meshName": "LOD0_MOTION_MULE_TOWERS_Mechanical",
       "nodeId": "sf.render.mule-production-v1-lod2.node.lod0-motion-mule-towers-mechanical",
@@ -890,54 +890,8 @@
   "lods": [],
   "materials": [
     {
-      "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
-      "id": "material:1ee807a3355d83d28693fa8c",
-      "name": "Material_Canopy",
-      "pipelineKey": "opaque:double",
-      "textures": []
-    },
-    {
-      "hash": "4c9a93e5d7af45d6d061123c5578fa06e30c7d360e04712154252a3b4f50645d",
-      "id": "material:4c9a93e5d7af45d6d061123c",
-      "name": "Material_Hull",
-      "pipelineKey": "opaque:front",
-      "textures": [
-        {
-          "colorSpace": "srgb",
-          "name": "forge_panel_albedo",
-          "slot": "baseColor",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "metallicRoughness",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_normal",
-          "slot": "normal",
-          "uri": null
-        },
-        {
-          "colorSpace": "linear",
-          "name": "forge_panel_orm",
-          "slot": "occlusion",
-          "uri": null
-        }
-      ]
-    },
-    {
-      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
-      "id": "material:6a5417b004bdbc8e05e1f1ee",
-      "name": "Material_Emissive_NavRed",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "a1c131b30552e1020d7060e0d1cab578d94f5383e25d6f4e7e430d0b8456ffae",
-      "id": "material:a1c131b30552e1020d7060e0",
+      "hash": "00f0e447ed580b4371dc642fecac4cafbf16b7109469f02c58afb92155cadd5a",
+      "id": "material:00f0e447ed580b4371dc642f",
       "name": "Material_BrushedMetal_heat",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -968,22 +922,22 @@
       ]
     },
     {
-      "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
-      "id": "material:cec17a80b2afb25553594f50",
-      "name": "Material_Emissive_NavGreen",
+      "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+      "id": "material:1ee807a3355d83d28693fa8c",
+      "name": "Material_Canopy",
+      "pipelineKey": "opaque:double",
+      "textures": []
+    },
+    {
+      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "id": "material:6a5417b004bdbc8e05e1f1ee",
+      "name": "Material_Emissive_NavRed",
       "pipelineKey": "opaque:front",
       "textures": []
     },
     {
-      "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
-      "id": "material:f64dcbc7e999cc81995955b9",
-      "name": "Material_Thruster",
-      "pipelineKey": "opaque:front",
-      "textures": []
-    },
-    {
-      "hash": "ff95f78d2726244d516f50dc2baa378128aafaaa8fffc188143671ef39943206",
-      "id": "material:ff95f78d2726244d516f50dc",
+      "hash": "99a6f34a00ff20f78b0f7027a1c6e085a54d3b7165d5a2efc70f35b0af1c33a9",
+      "id": "material:99a6f34a00ff20f78b0f7027",
       "name": "Material_Mechanical",
       "pipelineKey": "opaque:front",
       "textures": [
@@ -1012,6 +966,52 @@
           "uri": null
         }
       ]
+    },
+    {
+      "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "id": "material:cec17a80b2afb25553594f50",
+      "name": "Material_Emissive_NavGreen",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "d49ccbdd1a5e303ff320458bdc739c3049f019d9719e176b290b7b68fd7756e7",
+      "id": "material:d49ccbdd1a5e303ff320458b",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
+      "id": "material:f64dcbc7e999cc81995955b9",
+      "name": "Material_Thruster",
+      "pipelineKey": "opaque:front",
+      "textures": []
     }
   ],
   "nodes": [
@@ -1330,7 +1330,7 @@
         5.226558685302734,
         0,
         -0.7489414215087891,
-        0.5305911302566528,
+        0.5306278467178345,
         0,
         1
       ],
@@ -1360,7 +1360,7 @@
         5.226558685302734,
         0,
         6.251058578491211,
-        0.5305911302566528,
+        0.5306278467178345,
         0,
         1
       ]
@@ -2411,18 +2411,18 @@
       "sha256": "186353b6fe9144bf4a2bd130872e333dbb6eada68bb5e1dc50e12408aa7f9eed"
     },
     "sourceGlb": {
-      "bytes": 429856,
-      "sha256": "95d53323b3bee5fcc3742d948861eb5451216e7b6e3f565b7af94fe6dcc18d52",
+      "bytes": 429968,
+      "sha256": "3814399456074930d27f24ef05034f68c8a6073f08434869e072cbb60c40011e",
       "uri": "mule_production_v1_lod2.glb"
     },
     "sourceManifest": {
       "bytes": 22284,
-      "sha256": "3fff8d8076a7d0c4efdcba4dc3686e4cd01be325723b9382fac5b227625ccb00",
+      "sha256": "3a87442a1bb43fd8e069848c11e11aa7fc274d95a9b87408bb24e4804b033a84",
       "uri": "assets/ships/render-packages/inputs/mule-production-v1-lod2.json"
     }
   },
   "render": {
-    "bytes": 142076,
+    "bytes": 142212,
     "resources": [
       {
         "bytes": 5381,
@@ -2461,7 +2461,7 @@
         "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
       }
     ],
-    "sha256": "9ee985ab5e04f5c7afa91dce42ad49318604ab09723616f6ae846564406da947",
+    "sha256": "cf4f0603c0a310f394cd269ff22fc95ec182de7e7f6f33885bc3b78695145274",
     "uri": "render.glb"
   },
   "runtime": {
@@ -3488,9 +3488,9 @@
       }
     ],
     "motionBank": {
-      "bytes": 17084,
+      "bytes": 17028,
       "rigId": "hull",
-      "sha256": "ac27549ecd858d04198c63a5e05d23c96c2aaa515e7137dc7ac754f3eb5989fd",
+      "sha256": "9f957207c2c08e337e1b58711f80b01b73f33d2d8612880acd0356fc5e59d209",
       "uri": "assets/ships/motions/mule-production-v1.motion.json"
     },
     "nodeCount": 32,
@@ -3539,7 +3539,7 @@
           5.226558685302734,
           0,
           6.251058578491211,
-          0.5305911302566528,
+          0.5306278467178345,
           0,
           1
         ],
@@ -4351,6 +4351,15 @@
           "level": "lod0",
           "materials": [
             {
+              "hash": "00f0e447ed580b4371dc642fecac4cafbf16b7109469f02c58afb92155cadd5a",
+              "indexCount": 1563,
+              "name": "Material_BrushedMetal_heat",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 521,
+              "vertexCount": 772
+            },
+            {
               "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
               "indexCount": 108,
               "name": "Material_Canopy",
@@ -4358,15 +4367,6 @@
               "primitives": 1,
               "triangleCount": 36,
               "vertexCount": 72
-            },
-            {
-              "hash": "4c9a93e5d7af45d6d061123c5578fa06e30c7d360e04712154252a3b4f50645d",
-              "indexCount": 2841,
-              "name": "Material_Hull",
-              "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 947,
-              "vertexCount": 1494
             },
             {
               "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
@@ -4378,13 +4378,13 @@
               "vertexCount": 24
             },
             {
-              "hash": "a1c131b30552e1020d7060e0d1cab578d94f5383e25d6f4e7e430d0b8456ffae",
-              "indexCount": 1569,
-              "name": "Material_BrushedMetal_heat",
+              "hash": "99a6f34a00ff20f78b0f7027a1c6e085a54d3b7165d5a2efc70f35b0af1c33a9",
+              "indexCount": 6936,
+              "name": "Material_Mechanical",
               "pipelineKey": "opaque",
-              "primitives": 2,
-              "triangleCount": 523,
-              "vertexCount": 776
+              "primitives": 3,
+              "triangleCount": 2312,
+              "vertexCount": 3649
             },
             {
               "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
@@ -4396,6 +4396,15 @@
               "vertexCount": 24
             },
             {
+              "hash": "d49ccbdd1a5e303ff320458bdc739c3049f019d9719e176b290b7b68fd7756e7",
+              "indexCount": 2853,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 2,
+              "triangleCount": 951,
+              "vertexCount": 1506
+            },
+            {
               "hash": "f64dcbc7e999cc81995955b9945a85665edbb8518348303e66429350fe96c1b2",
               "indexCount": 282,
               "name": "Material_Thruster",
@@ -4403,15 +4412,6 @@
               "primitives": 1,
               "triangleCount": 94,
               "vertexCount": 100
-            },
-            {
-              "hash": "ff95f78d2726244d516f50dc2baa378128aafaaa8fffc188143671ef39943206",
-              "indexCount": 6942,
-              "name": "Material_Mechanical",
-              "pipelineKey": "opaque",
-              "primitives": 3,
-              "triangleCount": 2314,
-              "vertexCount": 3650
             }
           ],
           "nodeIds": [
@@ -4441,7 +4441,7 @@
             ]
           },
           "triangleCount": 3938,
-          "vertexCount": 6140
+          "vertexCount": 6147
         },
         "lod1": {
           "drivenParts": [],
@@ -4470,7 +4470,7 @@
     "slot": "hull",
     "url": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb"
   },
-  "runtimeHash": "a7cd610485c8b61350352624903579e4aecbee0c87a6e8c4b47574eacc36e6c0",
+  "runtimeHash": "71e95d8465dc86141359c44018723a5ad6dd69251b6c310bdb3ded07eecbb044",
   "schema": "spaceface.renderPackage.v1",
   "spatialClusters": [
     {

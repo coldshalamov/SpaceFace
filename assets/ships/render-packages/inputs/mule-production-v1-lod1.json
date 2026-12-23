@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/mule-production-v1-lod1/render-package.json",
     "outputDir": "assets/ships/release/render-packages/mule-production-v1-lod1",
     "releaseAssetId": "wholeship_mule_production_v1_lod1",
-    "releaseBytes": 522304,
-    "releaseSha256": "4ed738a9d743da7c4ddf4543ef030a689420badb3b70a36ce97ccf03fa2aa233",
+    "releaseBytes": 522480,
+    "releaseSha256": "60318041b684f85929e7b1a7da11e72c996e8a0001c3ef8121b97ac4061690a3",
     "runtimeAssetId": "SF_MULE_PRODUCTION_V1",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,19 +61,19 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 60,
     "release": "assets/ships/release/parts/wholeships/mule_production_v1_lod1.glb",
-    "releaseBytes": 522304,
-    "releaseSha256": "4ed738a9d743da7c4ddf4543ef030a689420badb3b70a36ce97ccf03fa2aa233",
+    "releaseBytes": 522480,
+    "releaseSha256": "60318041b684f85929e7b1a7da11e72c996e8a0001c3ef8121b97ac4061690a3",
     "source": "assets/ships/parts/wholeships/mule_production_v1_lod1.glb",
-    "sourceBytes": 1021976,
-    "sourceSha256": "7f5ac760f73b185764cd6863f9f620a04e46a4241eb8b586bc8872465485192c",
+    "sourceBytes": 1020928,
+    "sourceSha256": "150a370859f57e1f8784fee5fcc4774ff886937afb6211ce7d6d0ce7ac6c4737",
     "textures": 6
   },
   "runtime": {
     "assetId": "SF_MULE_PRODUCTION_V1",
     "motionBank": {
-      "bytes": 17084,
+      "bytes": 17028,
       "rigId": "hull",
-      "sha256": "ac27549ecd858d04198c63a5e05d23c96c2aaa515e7137dc7ac754f3eb5989fd",
+      "sha256": "9f957207c2c08e337e1b58711f80b01b73f33d2d8612880acd0356fc5e59d209",
       "uri": "assets/ships/motions/mule-production-v1.motion.json"
     },
     "slot": "hull",
@@ -554,8 +554,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 522304,
-    "sha256": "4ed738a9d743da7c4ddf4543ef030a689420badb3b70a36ce97ccf03fa2aa233",
+    "bytes": 522480,
+    "sha256": "60318041b684f85929e7b1a7da11e72c996e8a0001c3ef8121b97ac4061690a3",
     "uri": "assets/ships/release/parts/wholeships/mule_production_v1_lod1.glb"
   }
 }

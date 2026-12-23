@@ -2,7 +2,7 @@
  "schema": "spaceface.rigidMotionBank.v1",
  "rigId": "hull",
  "sourceAssetId": "SF_MULE_PRODUCTION_V1",
- "sourceGlbSha256": "896818e6eae542edb6720397f1cf8433144afee437905247d37f86eaffa3d5fa",
+ "sourceGlbSha256": "e7e7a10b30fb25084ae9935a01ca4d58dab3c62b5941d244ee413a40d4829d24",
  "fps": 60,
  "bindings": [
   {
@@ -456,7 +456,7 @@
   },
   {
    "name": "blade_arm",
-   "durationS": 0.85,
+   "durationS": 0.65,
    "loop": false,
    "endMode": "rest",
    "channels": [
@@ -466,8 +466,8 @@
      "times": [
       0.0,
       0.06666666666666667,
-      0.6166666666666667,
-      0.85
+      0.55,
+      0.65
      ],
      "values": [
       0.0,
@@ -491,8 +491,8 @@
      "times": [
       0.0,
       0.06666666666666667,
-      0.6166666666666667,
-      0.85
+      0.55,
+      0.65
      ],
      "values": [
       0.0,
@@ -520,8 +520,8 @@
      "times": [
       0.0,
       0.06666666666666667,
-      0.6166666666666667,
-      0.85
+      0.55,
+      0.65
      ],
      "values": [
       0.0,
@@ -545,8 +545,8 @@
      "times": [
       0.0,
       0.06666666666666667,
-      0.6166666666666667,
-      0.85
+      0.55,
+      0.65
      ],
      "values": [
       0.0,

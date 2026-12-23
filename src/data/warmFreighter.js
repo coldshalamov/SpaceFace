@@ -10,8 +10,8 @@ export const WARM_FREIGHTER_HOST = Object.freeze({
   markerId: 'aft_site_warm_freighter', center: Object.freeze({ x: -2200, z: 900 }),
   defId: mule.id, radius: mule.collisionRadius, mass: mule.mass, rot: 0,
   assetId: 'SF_MULE_PRODUCTION_V1', file: 'wholeships/mule_production_v1.glb',
-  assetCenter: Object.freeze({ x: 0.49363615250941795, y: 0.7934447155455506, z: 0 }),
-  assetSize: Object.freeze({ x: 17.387331051356725, y: 4.513906788437804, z: 10.543079944635858 }),
+  assetCenter: Object.freeze({ x: 0.493833065032959, y: 0.7935398309403323, z: 0 }),
+  assetSize: Object.freeze({ x: 17.387743949890137, y: 4.514097019227368, z: 10.542014122009277 }),
 });
 
 export function warmFreighterWorldScale(radius = WARM_FREIGHTER_HOST.radius) {

@@ -5520,8 +5520,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_mule_production_v1",
       "sourceUrl": "assets/ships/release/parts/wholeships/mule_production_v1.glb",
-      "releaseSha256": "2996dab62a5d52715cb127436dda3446893257b5e4d2dd52e25f4e3bc9e8afd7",
-      "releaseBytes": 732768,
+      "releaseSha256": "f2b8ef1ebacdc02f327d5770b80329c124a24002369423da48a0fe840b4a2d39",
+      "releaseBytes": 732860,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -5549,8 +5549,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_mule_production_v1_lod1",
       "sourceUrl": "assets/ships/release/parts/wholeships/mule_production_v1_lod1.glb",
-      "releaseSha256": "4ed738a9d743da7c4ddf4543ef030a689420badb3b70a36ce97ccf03fa2aa233",
-      "releaseBytes": 522304,
+      "releaseSha256": "60318041b684f85929e7b1a7da11e72c996e8a0001c3ef8121b97ac4061690a3",
+      "releaseBytes": 522480,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",
@@ -5578,8 +5578,8 @@
       "slot": "hull",
       "releaseAssetId": "wholeship_mule_production_v1_lod2",
       "sourceUrl": "assets/ships/release/parts/wholeships/mule_production_v1_lod2.glb",
-      "releaseSha256": "95d53323b3bee5fcc3742d948861eb5451216e7b6e3f565b7af94fe6dcc18d52",
-      "releaseBytes": 429856,
+      "releaseSha256": "3814399456074930d27f24ef05034f68c8a6073f08434869e072cbb60c40011e",
+      "releaseBytes": 429968,
       "dynamicNameIncludes": [
         "HOOK_DRIVE",
         "HOOK_NAV",

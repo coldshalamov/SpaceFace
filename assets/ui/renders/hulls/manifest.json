@@ -1359,12 +1359,12 @@
   },
   "ship_mule": {
    "sourceGlb": "assets/ships/parts/wholeships/mule_production_v1.glb",
-   "sourceGlbSha256": "A0E4B41787D8E96EECA311FE93001D3A5DEFF3E7326CD9455CF6799024D9DE71",
+   "sourceGlbSha256": "8CE294B2DB1EF8B4F38605C630C1A8A3C6CDB69696C41A173F6E0DB3551B66A8",
    "hero": {
     "file": "ship_mule.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 168346,
+    "bytes": 169418,
     "hullSize": [
      17.387,
      10.542,
@@ -1458,7 +1458,7 @@
     "file": "ship_mule.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 77702,
+    "bytes": 78790,
     "hullSize": [
      17.387,
      10.542,
@@ -1552,7 +1552,7 @@
     "file": "ship_mule.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 66308,
+    "bytes": 65462,
     "hullSize": [
      17.387,
      10.542,

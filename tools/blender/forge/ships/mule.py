@@ -6,8 +6,8 @@ pilot's view): two tall ram towers rocking over the pods, a recessed cab between
 sticking out past both shoulders, and a stern with a scowl.
 
 The blade is a rigid part of its own (motion group `mule_blade`): a real contact (`blade:struck`)
-drives it back into its rams, and the towers (`mule_towers`) rock with it. Its plan is the shape the
-pilot's hull collides with (`signature.blade.shape` in src/data/ships.js): tooth 9.2, tips 6.8 / 5.2.
+drives it back into its rams, and the towers (`mule_towers`) rock with it. Its plan is measured into
+the pilot's collision (tooth 9.2, tips 6.8 / 5.2); `blade.halfWidth` in src/data/ships.js is the 5.2.
 """
 import math
 import os
@@ -182,7 +182,7 @@ def build_blade(s):
                   bevel=0.05, rot_z=math.atan2(-(b.x - a.x), (b.y - a.y)))
     tooth(s, 'ToothCentre', 0.0, 9.2, 1.5, 'stripe')
     tooth(s, 'ToothPort', 2.9, 8.22, 1.4, 'stripe')
-    tooth(s, 'ToothStarboard', -2.9, 8.22, 1.4, 'bare')     # the replacement
+    tooth(s, 'ToothStarboard', -2.9, 8.22, 1.85, 'bare')     # the replacement, off a bigger truck
     # Half a grin on each cheek; the centre tooth is the nose.
     for sgn in (1, -1):
         arc = [(sgn * (0.42 + 2.75 * k), 0.40 + 0.27 * k ** 2.2) for k in (i / 10 for i in range(11))]
@@ -305,7 +305,7 @@ def build_truck(s):
     s.hook('HOOK_DRIVE_CORE', (-8.2, 0.0, -0.12))
     F.nozzle(s, 'PodNozzle', (-6.15, PY, 0.42), 0.55, 1.15, material='bare.heat', mirror=True, bell=1.28)
     # Brows over the two upper bells, inner ends down: it scowls at whatever is behind it.
-    F.box(s, 'Brow', (-5.75, PY - 0.05, 1.36), (1.5, 2.2, 0.2), material='paint', bevel=0.06, rot=(0.24, 0.0, 0.0),
+    F.box(s, 'Brow', (-5.8, PY - 0.05, 1.42), (1.7, 2.4, 0.38), material='paint2', bevel=0.08, rot=(0.36, 0.0, 0.0),
           mirror=True, mirror_flip=True)
     # Shell cheeks either side of the bell, a tail bar, and the clevis the haul drags from.
     F.box(s, 'EngineCheek', (-6.2, 1.36, 0.0), (1.9, 0.24, 1.7), material='paint', bevel=0.08, mirror=True, rot_z=0.0)
@@ -341,7 +341,8 @@ def build_truck(s):
 
 # Clip, length, and its keys: (seconds, blade travel in metres, yaw toward port in radians).
 BLADE_CLIPS = (
-    ('blade_arm', 0.85, ((0.0, 0.0, 0.0), (0.07, 0.24, 0.0), (0.62, 0.20, 0.0), (0.85, 0.0, 0.0))),
+    # Out for exactly as long as the charge can throw (`armS` in src/data/ships.js).
+    ('blade_arm', 0.65, ((0.0, 0.0, 0.0), (0.07, 0.24, 0.0), (0.55, 0.20, 0.0), (0.65, 0.0, 0.0))),
     ('blade_hit', 0.22, ((0.0, 0.0, 0.0), (0.034, -0.35, 0.0), (0.17, 0.05, 0.0), (0.22, 0.0, 0.0))),
     ('blade_hit_port', 0.22, ((0.0, 0.0, 0.0), (0.034, -0.17, 0.035), (0.17, 0.03, -0.006), (0.22, 0.0, 0.0))),
     ('blade_hit_starboard', 0.22, ((0.0, 0.0, 0.0), (0.034, -0.17, -0.035), (0.17, 0.03, 0.006), (0.22, 0.0, 0.0))),
