@@ -58,9 +58,16 @@ async function boot(t) {
     assert.deepEqual(['run:waveCleared', 'run:wavePlanned', 'run:waveStarted'].map(name => heard[name].length), [1, 1, 1]);
     assert.equal(state.run.wave, 2);
   };
+  /** Plan a round in `arenaId` as the run does. Is the Rope still up after it? */
+  const plan = (wave, arenaId) => {
+    state.run.arenaId = arenaId;
+    bus.emit('run:wavePlanned', { wave, plan: planWave({ seed: state.run.seed, arenaId, wave, ruleset: 'swarm' }) });
+    step(2);
+    return state.player.tether.active;
+  };
   const crate = state.entityList.find(e => e.alive !== false && e.data?.propRole === 'spill_crate');
   step(30);
-  return { runtime, state, bus, player, heard, step, fire, rope, push, rock, gather, nextRound, crate };
+  return { runtime, state, bus, player, heard, step, fire, rope, push, rock, gather, nextRound, plan, crate };
 }
 
 /** Cross into round two swinging `core`, and hold its speed up against each of the two stops a round makes. */
@@ -148,13 +155,7 @@ test('a haul in the air as the round ends flies on until it bursts', async t => 
 });
 
 test('the Rope lets go at a new round only of what would hold the pilot still, or is in the room he left', async t => {
-  const h = await boot(t), { state, player, heard } = h;
-  const plan = (wave, arenaId) => {
-    state.run.arenaId = arenaId;
-    h.bus.emit('run:wavePlanned', { wave, plan: planWave({ seed: state.run.seed, arenaId, wave, ruleset: 'swarm' }) });
-    h.step(2);
-    return state.player.tether.active;
-  };
+  const h = await boot(t), { state, player, heard, plan } = h;
   const light = HAUL.roundMassRatio * player.mass - 1;
   for (const [name, mass, options, stays] of [['a rock he can just swing', light, {}, true],
     ['one five times his weight', 5 * player.mass, {}, false], ['a fixed one', 30, { dynamic: false }, false]]) {
@@ -173,4 +174,15 @@ test('the Rope lets go at a new round only of what would hold the pilot still, o
   h.gather(core, 1);
   assert.equal(plan(2, CRYO_ARENA_ID), false, 'the old room is behind him');
   assert.deepEqual([heard['haul:dropped'].map(p => p.count), heard['haul:burst'], heard['haul:launched']], [[1], [], []]);
+});
+
+test('what a dead ship left behind goes with its round, but not off the Rope', async t => {
+  const h = await boot(t), { state, player } = h;
+  for (const x of [110, -140]) h.bus.emit('swarm:broodRemains', { wave: 1, familyId: 'swarm_sprat', kind: 'splash', mass: 10, radius: 6,
+    pos: { x: player.pos.x + x, z: player.pos.z + 40 }, vel: { x: 0, z: 0 } });
+  const [held, loose] = state.entityList.filter(e => e.alive !== false && e.data?.payloadType === 'brood_remains');
+  h.step();
+  h.rope(held);
+  assert.equal(h.plan(2, 'helios_core'), true);
+  assert.deepEqual([held.alive, loose.alive, state.player.tether.targetId], [true, false, held.id]);
 });
