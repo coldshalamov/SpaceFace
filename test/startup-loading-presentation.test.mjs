@@ -310,7 +310,7 @@ test('opening readiness owns the exact first-picture plan and never invokes the 
   const nativeRenderer = {
     compile() { assert.fail('readiness must not compile the whole installed scene'); },
   };
-  const plan = { complete: true, firstPlayablePipelineSet: { complete: true } };
+  const plan = { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [] };
   const state = {
     mode: 'loading',
     contextRestoreSeq: 0,
@@ -322,7 +322,13 @@ test('opening readiness owns the exact first-picture plan and never invokes the 
       waitForAuthoredGpuResidency() { assert.fail('readiness must not wait on moving authored residency'); },
       prepareOpeningFirstPicture: async () => { calls.push('seal'); return true; },
       captureOpeningSubmissionPlan: () => { calls.push('capture-plan'); return plan; },
-      drainOpeningSubmissionPlan: async () => { calls.push('drain-plan'); return { ok: true }; },
+      drainOpeningSubmissionPlan: async (drained, { originatingRequirement } = {}) => {
+        calls.push('drain-plan');
+        getLoadSession(state.render).picture.plan = drained;
+        const epoch = originatingRequirement?.snapshot?.().key?.contextEpoch ?? 0;
+        originatingRequirement?.completeUnit?.('shadow', { contextEpoch: epoch });
+        return { ok: true };
+      },
       prepareOpeningGpuResources: async () => { calls.push('gpu-resources'); return { skipped: false }; },
     },
   };
@@ -760,10 +766,12 @@ for (const restoring of [false, true]) test(restoring
       return true;
     },
   };
+  const laid = [];
+  const instruments = { frame(dt) { laid.push([dt, overlay.style.display]); } };
   const phase = { state, render, bus, vfx: { update() { calls.push('vfx'); } },
     feel: { frame() { calls.push('feel'); } }, ui: { frame() { calls.push('hud'); } } };
   const registry = {
-    get(name) { return name === 'render' ? render : null; },
+    get(name) { return name === 'render' ? render : name === 'ui' ? instruments : null; },
     renderUpdate(presentationFrame) {
       return runRenderUpdatePhase({ ...phase, presentationFrame });
     },
@@ -811,6 +819,7 @@ for (const restoring of [false, true]) test(restoring
     pump();
     assert.equal(loop.getDiagnostics().lastFrameError, null);
     assert.equal(load.veil.openingSubmitted, true);
+    assert.deepEqual(laid, [[0, 'flex']], 'the HUD is built once, under the cover, with no time passing');
     if (restoring) assert.equal(restore.submittedFrame, 1, 'the first matching draw owns the receipt');
     const interrupted = afterPaint;
     pump();
@@ -1790,7 +1799,7 @@ test('real unit steps paint immediately and a stalled actor replaces the waiting
     req.setStage('shader-compile');
     req.completeUnit('c');
     assert.equal(f.parts['[data-loading-label]'].textContent, 'Compiling shaders');
-    assert.match(detail.textContent, /Compiling shaders.*3 of 3/);
+    assert.equal(detail.textContent, 'Compiling shaders');
     assert.deepEqual(steps, ['0', '1', '2', '3']);
     assert.equal(track.getAttribute('aria-valuenow'), '100');
     assert.equal(f.overlay.getAttribute('aria-busy'), 'true', 'count alone cannot lift');
