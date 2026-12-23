@@ -109,12 +109,6 @@ function stopClock(state, entity) {
   return at == null ? null : at - state.simTime;
 }
 
-/** Cut what is left of a carrier on the Rope, weighed with its haul aboard, to its own share of that weight. */
-function lighten(body, share) {
-  body.mass *= share;
-  body.physicsBody = ownBody(body, body.physicsBody, share);
-}
-
 function startClock(state, entity, left) {
   if (left != null && entity.data) entity.data.despawnAt = state.simTime + left;
 }
@@ -203,9 +197,7 @@ export const haul = {
       if (piece && piece.alive !== false && !(wreck && wreck.mass >= piece.mass)) wreck = piece;
     }
     if (!wreck) return;
-    // A core that died was weighing in as the whole haul. Its wreck counts as the ship it was.
-    const was = this._rebound && this._rebound.from === p.victimId ? this._rebound.coreMass : null;
-    stampHaulWreck(state, wreck, { mass: was ?? p.mass, victimId: p.victimId });
+    stampHaulWreck(state, wreck, { mass: p.mass, victimId: p.victimId });
     if (!this._takeBroken(p, wreck)) this._loose.push(wreck);
   },
 
@@ -225,14 +217,9 @@ export const haul = {
 
   /** The Rope moved to another body, usually the wreck of the ship it held. */
   _onRebound(p) {
-    const { haul: now, entities, playerId } = this.state;
+    const { haul: now, playerId } = this.state;
     if (!p || p.ownerId !== playerId || now.coreId == null || p.previousTargetId !== now.coreId) return;
-    const old = entities.get(now.coreId);
-    // The remainder was weighed from a core that carried the whole haul's weight.
-    this._rebound = {
-      from: now.coreId, to: p.targetId, coreMass: now.coreMass,
-      share: old && old.mass > 0 ? now.coreMass / old.mass : 1,
-    };
+    this._rebound = { from: now.coreId, to: p.targetId };
   },
 
   /** The haul with something aboard that this body carries, on the Rope or in the air, or null. */
@@ -461,7 +448,7 @@ export const haul = {
     if (old && old.alive !== false && lifeOf(old) === now.coreGen) {
       this._keepAskedSpeed(state, old, now.coreBody.mass);
       this._freeCore(state, now, old);
-    } else if (hop.share !== 1) lighten(next, hop.share);
+    }
     const ships = now.ships;
     now.ships = [];
     this._begin(state, next);

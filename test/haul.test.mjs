@@ -1016,9 +1016,9 @@ function startPress(h) {
   return { ram, strokeTicks: Math.round(ram.cycle.surgeS / SIM_DT), stroke: () => { room._tickToys(SIM_DT, h.state); h.step(); } };
 }
 
-/** A wreck, or a living Wasp, on the Rope that has broken `count` more, brought to a stop. */
+/** A wreck, or a living Wasp (or the kind that `alive` names), on the Rope that has broken `count` more, brought to a stop. */
 async function stillHaul(t, count, { wave = 1, alive = false, ...where } = {}, more = () => ({})) {
-  const h = await boot(t, spawn => ({ core: alive ? spawn.enemy('wasp_swarmer', 170, -110) : spawn.wreck(170, -110),
+  const h = await boot(t, spawn => ({ core: alive ? spawn.enemy(alive === true ? 'wasp_swarmer' : alive, 170, -110) : spawn.wreck(170, -110),
     wasps: PACK[5].slice(0, count).map(([x, z]) => spawn.enemy('wasp_swarmer', count === 1 ? 170 : x, z)), ...more(spawn) }), where);
   h.state.run.wave = wave;
   h.wake();
@@ -1821,30 +1821,33 @@ test('a ship that dies carrying a throw leaves its own weight and no more, count
 
 test('a ship killed on the Rope leaves its own weight and no more, whatever the pilot flies', async t => {
   // A heavy pilot's haul weighs more on the line than the ship that carries it. The Hitch adds nothing to it.
-  const left = {}, wrong = [];
-  for (const ship of ['ship_kestrel', 'ship_ironback', 'ship_saucer']) for (const end of ['shot', 'splat', 'frozen']) {
-    const h = await stillHaul(t, 3, { alive: true, ship, ...BY_THE_WALL });
-    const own = h.state.haul.coreMass, felt = h.core.mass, born = [];
-    assert.ok(ship === 'ship_kestrel' ? felt === own : felt > 2 * own, `${ship} feels ${felt}`);
-    if (end !== 'shot') { readyToSplat(h); h.step(); }
+  const wrong = [];
+  let halved = 0;
+  for (const ship of ['ship_kestrel', 'ship_ironback', 'ship_saucer']) for (const end of ['shot', 'splat', 'frozen', 'blown in two']) {
+    const h = await stillHaul(t, 3, { alive: end === 'blown in two' ? 'reaver_pirate' : true, ship, ...BY_THE_WALL });
+    const own = h.state.haul.coreMass, felt = h.core.mass, born = [], told = [];
+    assert.ok(ship === 'ship_kestrel' ? felt === own : felt > own + 1, `${ship} feels ${felt} of ${own}`);
+    if (end === 'splat' || end === 'frozen') { readyToSplat(h); h.step(); }
     if (end === 'frozen') telekinesis._freezeThrown(h.state, h.core, h.ctx.registry.get('combat').kernel);
-    if (end !== 'shot') { drive(h, 0, 150); h.step(); }
-    h.bus.on('entity:spawned', p => { if (p.entity.type === 'wreck') born.push(p.entity); });
+    // Weighed as it is born, and again once the Rope has the piece it keeps.
+    h.bus.on('entity:spawned', ({ entity }) => { if (entity.type === 'wreck') { born.push(entity); told.push(entity.mass); } });
     if (end === 'shot') h.shootDead(h.core);
-    else meet(h);
-    assert.equal(h.core.alive, false);
-    const told = born.map(piece => piece.mass);
+    else if (end === 'blown in two') { h.core.angVel = 2; h.shootDead(h.core, 2000); }
+    else { drive(h, 0, 150); meet(h); }
     h.run(3);
+    assert.equal(h.core.alive, false);
     const kept = h.body(h.state.haul.coreId);
     assert.ok(born.includes(kept), 'the Rope keeps a piece, and the ships on it');
     const weights = born.map(piece => (piece === kept ? h.state.haul.coreMass : piece.mass));
     const total = weights.reduce((sum, mass) => sum + mass, 0);
     const fastest = Math.max(...born.map(speed));
     t.diagnostic(`${ship}, ${end}: ${weights.map(mass => mass.toFixed(2)).join(' + ')} of ${own}, felt ${felt.toFixed(1)}, up to ${fastest.toFixed(0)} WU/s`);
-    left[end] ??= born.length;
-    if (born.length !== left[end] || Math.abs(total - own) > 1e-6 || told.some((mass, i) => mass !== weights[i])) wrong.push([ship, end, told, weights]);
+    if (end === 'blown in two' && born.length === 2) halved++; // one whole wreck when the pilot is in the way
+    // The halves turn with the spin of the ship they were, not of everything that hung on it.
+    if ((end === 'blown in two' && fastest > 40) || Math.abs(total - own) > 1e-6 || told.some((mass, i) => mass !== weights[i])) wrong.push([ship, end, told, weights, fastest]);
   }
   assert.deepEqual(wrong, []);
+  assert.ok(halved >= 2);
 });
 
 test('a rock that breaks on the Rope with ships aboard breaks into its own weight of rock', async t => {

@@ -4,6 +4,7 @@
 // Primed sympathetic chains stay on the impulse-charge owner.
 
 import { THROW_CLASS_MAX_MASS } from '../data/survivalWaves.js';
+import { ownMassOf } from './haulState.js';
 import {
   ASSIST_CHAIN_MAX_HOPS,
   isPlayerOwnedActor,
@@ -54,7 +55,7 @@ export function lightCookoffEligible(state, victim, opts = null) {
   // two explosions.
   if (data.detonator) return false;
   if (data.shipClass && HEAVY_CLASSES.has(data.shipClass)) return false;
-  const mass = Number(victim.mass);
+  const mass = Number(ownMassOf(state, victim)); // the ship's own, whatever it was carrying
   if (!Number.isFinite(mass) || mass <= 0 || mass > LIGHT_COOKOFF.massAtMost) return false;
   if (opts && opts.requirePlayerRoot === true) {
     return resolveLightCookoffChain(state, victim, opts.killerId) !== null;

@@ -59,7 +59,7 @@ import { describeEntity } from './interactionDescriptors.js';
 import { isHostileToPlayer, isWreckLike, wreckScanned } from './scanner.js';
 import { SECTOR_IMPULSE_DANGER_CAP } from './sectorSim.js';
 import { resolveBeamVerb, spawnPayloadEntity, BEAM_CUE_IDS } from '../combat/industrialBeam.js';
-import { announceWreckSettled, ownMassOf, settleFacts } from '../combat/haulState.js';
+import { announceWreckSettled, ownBodyOf, ownMassOf, settleFacts } from '../combat/haulState.js';
 import { actionForWreck, poolForAction } from '../data/salvageActions.js';
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardPhase } from '../data/anvilOrchard.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
@@ -2863,7 +2863,8 @@ export const mining = {
     const admission = reserveFracture(this.state, count, { removals: 1 });
     if (!admission) return false;
     const specs = [];
-    const mass = ast.physicsBody?.mass || ast.mass || 200;
+    const body = ownBodyOf(this.state, ast); // one on the Rope may weigh in with ships aboard
+    const mass = body?.mass || ast.mass || 200;
     const parentSeams = Array.isArray(ast.data.seams) ? ast.data.seams : [];
     const seamCount = Math.max(1, parentSeams.length - 1);
     // A large first chunk keeps enough ore for a tether haul to the refinery.
@@ -2919,7 +2920,7 @@ export const mining = {
         chunk.data.scanOreGlyph = ast.data.scanOreGlyph;
       }
     }
-    balanceFracture(ast, specs);
+    balanceFracture(ast, specs, body);
     const chunks = admission.commit(this.helpers, specs, pieces => {
       inheritFractureCredit(this.state, ast, pieces);
       this.registry?.get?.('tetherGameplay')?.carryRadialSockets(ast, pieces);

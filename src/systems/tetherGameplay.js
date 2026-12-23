@@ -43,7 +43,7 @@ import {
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { isSwarmRun } from '../core/runState.js';
 import { HAUL } from '../data/haul.js';
-import { ropeKeepsBody } from '../combat/haulState.js';
+import { ownMassOf, ropeKeepsBody } from '../combat/haulState.js';
 import { isHostileToPlayer } from './scanner.js';
 import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { isMassSeedTetherEligible, massSeedLatchPreview } from './massSeed.js';
@@ -689,18 +689,6 @@ export const tetherGameplay = {
       ...attachWorlds,
     });
     if (!result || !result.ok || !result.attachment) {
-      // Row 484 ROCK-FLAIL: a second catch past the line's per-owner limit is offered to the
-      // flail chain before it denies — chained wrecks on the Line ARE the endgame weapon.
-      // rockCore owns the chain and stamps offer.accepted when the link takes.
-      if (result && result.reason === 'owner_attachment_limit'
-          && def && def.massline && target && target.id != null) {
-        const offer = { targetId: target.id, ownerId: player.id, accepted: false };
-        this.bus.emit('massline:flailOffer', offer);
-        if (offer.accepted === true) {
-          this.bus.emit('tether:latched', { attachmentId: null, targetId: target.id, flail: true, ...lineActionFields });
-          return;
-        }
-      }
       // Passthrough of the attachment authority's existing result.reason (e.g. owner_attachment_limit).
       this.bus.emit('tether:latchDenied', {
         reason: (result && result.reason) || 'create_failed',
@@ -1466,7 +1454,7 @@ export const tetherGameplay = {
   // Transfer during the kill event while the victim still occupies its ID.
   carryWreckSocket(victim, remainder, seam = null) {
     return this.carryBreakSockets(victim, face =>
-      seam && seamAtContact(hullClassForMass(victim.mass), face)?.id === seam.data.fractureSeamId ? seam : remainder);
+      seam && seamAtContact(hullClassForMass(ownMassOf(this.state, victim)), face)?.id === seam.data.fractureSeamId ? seam : remainder);
   },
   // A radial break has no authored seam. Match the outward bearing in the old hull's frame.
   carryRadialSockets(victim, pieces) {

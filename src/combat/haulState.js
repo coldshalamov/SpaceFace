@@ -177,18 +177,18 @@ export function haulTouched(state, test) {
 }
 
 /**
- * What this body weighs by itself. One that carries a throw through the air weighs in as all of it, so
- * whoever makes the wreck of a ship that dies carrying one asks here.
+ * What this body weighs by itself. One that carries a haul weighs in as more: in the air as all of it, on
+ * the Rope as what the pilot swings. Whoever breaks one, or asks how big a ship it was, asks here.
  */
 export function ownMassOf(state, body) {
-  const flying = haulInAir(state, body.id, generationOf(body));
-  return flying ? flying.coreMass : body.mass;
+  const haul = haulCarriedBy(state, body.id, generationOf(body));
+  return haul ? haul.coreMass : body.mass;
 }
 
 /** The same for its physics body: its own, not the one that stands for the whole lump. */
 export function ownBodyOf(state, body) {
-  const flying = haulInAir(state, body.id, generationOf(body));
-  return flying ? flying.coreBody : body.physicsBody;
+  const haul = haulCarriedBy(state, body.id, generationOf(body));
+  return haul ? haul.coreBody : body.physicsBody;
 }
 
 /** Does the pilot's Rope keep this body into the next round? It has to move, and not outweigh him too far. */

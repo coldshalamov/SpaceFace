@@ -818,7 +818,7 @@ export function spawnFracturePieces(ctx, note, options = {}) {
   // in intrinsic inertia is available for orbital motion about the socket.
   let tangent = finite(note.angVel) * gap * reducedMass;
   if (options.carrySocket) {
-    const original = finite(victim?.physicsBody?.inertiaY, 0.5 * hullMass * note.radius ** 2);
+    const original = finite(victim && ownBodyOf(state, victim)?.inertiaY, 0.5 * hullMass * note.radius ** 2);
     const intrinsic = 0.5 * (seamMass * seamRadius ** 2 + remMass * remRadius ** 2);
     tangent = finite(note.angVel) * (original - intrinsic) / gap;
   }
