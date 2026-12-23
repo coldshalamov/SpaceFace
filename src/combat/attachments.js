@@ -701,14 +701,14 @@ export function createAttachmentService(context) {
     }
   }
 
-  function cut(attachmentId, actorId, reason = 'cut', options = null) {
+  function cut(attachmentId, actorId, reason = 'cut') {
     const attachment = get(attachmentId);
     if (!attachment || attachment.state !== 'active') return fail('attachment_missing');
     if (actorId != null && !actorControlsAttachment(attachment, actorId)) return fail('not_attachment_owner');
-    return breakAttachment(attachment, reason, actorId, null, options);
+    return breakAttachment(attachment, reason, actorId);
   }
 
-  function breakAttachment(attachmentOrId, reason = 'break', actorId = null, telemetry = null, options = null) {
+  function breakAttachment(attachmentOrId, reason = 'break', actorId = null, telemetry = null) {
     const attachment = typeof attachmentOrId === 'string' ? get(attachmentOrId) : attachmentOrId;
     const physics = combatPhysics();
     if (!attachment || attachment.state !== 'active') return fail('attachment_missing');
@@ -721,11 +721,6 @@ export function createAttachmentService(context) {
           physicsHandle: attachment.physicsHandle,
           reason,
           tick: state.tick,
-          // FLOOR-GRAVITY-1 continue #3: the staged proof scene supplies the released body's own
-          // speed (the swing's would-be velocity) so the release path runs with real numbers. No
-          // gameplay caller passes this. A throw aimed at a craft also carries the aim so the
-          // floor law can land the arc on the hull instead of on its keel column.
-          ...(options && options.loftAim ? { loftAim: options.loftAim } : {}),
         });
       } catch (error) {
         // Do NOT leave the record 'active' when the physics cut throws (typically a stale body

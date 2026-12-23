@@ -5,7 +5,7 @@
 //   rateRelease's readCadencePair (delta, distance hypot, radial/tangential speed,
 //   omega, reduced mass; systems/masslineControlLaw.js) and then _launchOffLine's
 //   delta + relative-velocity cross + omega, with attachments.cut between them.
-//   The cut can rewrite velocity (elastic-whip spend / floor loft in
+//   The cut can rewrite velocity (elastic-whip spend in
 //   core/physics/attachmentSprings.js cutAttachment), so reuse is only valid
 //   against a snapshot of the eight pos/vel fields. Those eight Object.is
 //   checks alone prove reuse: launch consumes only them plus live player

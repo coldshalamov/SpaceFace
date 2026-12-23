@@ -79,7 +79,7 @@ import {
 } from './physics/contactResponse.js';
 import {
   floorLawLooseEligible, floorSpawnY, floorSpawnQuat, buildFloorBodyColliderDesc,
-  buildKeelColliderDesc, launchFloorThrow, endFloorThrow, boundFloorBodyMotion, applyFloorLift,
+  buildKeelColliderDesc, launchFloorThrow, flyLevelOnRelease, endFloorThrow, boundFloorBodyMotion, applyFloorLift,
 } from './physics/floorLaw.js';
 import {
   freeNativeHandles, initializeSg02NativeWorld, retireSg02Bodies, normalizeFrameOriginSeq,
@@ -1599,6 +1599,7 @@ export class Sg02DynamicBodyOwner {
     if (stepReceipts.length > 0) {
       for (const rec of this.contactResponse.touched) {
         if (rec.entity.isPlayer === true) this.contactResponse.distributeAppliedPlayerDeltaV(rec.stepContacts, rec);
+        if (rec._floorThrow) this.floorPhysics.meetInFlight(rec);
       }
       // The island manager already reported physical wakes. Re-waking both
       // ends for every force receipt prevents gravity-loaded piles settling.
@@ -1768,7 +1769,7 @@ export class Sg02DynamicBodyOwner {
   _captureExpectedKinematics(rec, row = this._ensureRow(rec)) {
     if (rec.floorBody === true) {
       this.floorPhysics.captureFloorExpected(rec, row);
-      if (this._bodyTable.hasRestingRows && (this._restoredSleep || rec.ccdEnabled || rec._hadCommand || rec._floorCarried)) {
+      if (this._bodyTable.hasRestingRows && (this._restoredSleep || rec.ccdEnabled || rec._hadCommand || rec._floorCarried || rec._floorThrow?.released)) {
         wakeSweptContacts(this, rec, rec.expected.vx * this.fixedDt, rec.expected.vz * this.fixedDt);
       }
       return;
@@ -2194,6 +2195,9 @@ export class Sg02DynamicBodyOwner {
     if (preparation) plugins.custody.retain(this, record, preparation);
     for (const ownedCollider of colliders) this._colliderOwners.set(ownedCollider.handle, { rec: record, collider: ownedCollider });
     this._syncBodyPlugins(record);
+    // Aboard a haul it had no floor body to let go of. This is the first one it has had since, so it
+    // starts its flight here (`_haulFreed`, src/systems/haul.js).
+    if (floorBody && entity._haulFreed) flyLevelOnRelease(record, this.fixedDt);
     return record;
   }
 

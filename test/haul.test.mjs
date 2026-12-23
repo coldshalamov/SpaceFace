@@ -314,8 +314,8 @@ test('a haul that has just broken a ship is still stopped by wreckage it did not
 });
 
 test('let go with F it still breaks a Wasp, 30 ticks later and where a full throw lands', async t => {
-  // Over the hall floor a fast cut lofts the body above the ships near you and lands it far out, so
-  // 30 ticks after the cut is flown without the floor and the landing with it.
+  // Over the hall floor it flies on level (flyLevelOnRelease), so it meets the far Wasp as it would the
+  // near one. test/floor-gravity-1.test.mjs has the near ones.
   for (const { hall, wasp, after } of [
     { hall: false, wasp: 62, after: [28, 34] },
     { hall: true, wasp: 154, after: [70, 89] },
