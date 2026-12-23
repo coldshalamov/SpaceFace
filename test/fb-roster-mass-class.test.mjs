@@ -19,8 +19,8 @@ const VALID_CLASSES = new Set(['ammunition', 'terrain', 'specialist']);
 
 test('FB-121: every roster row declares a physical class', () => {
   // W-COLOSSI (61bd6689ff9) grew the fleet to 32; the Iron Kraken pair landed 34 (a4d85e9a6dce);
-  // SWARM-BOSSES-1 added the Pit's stationary Anvil (35).
-  assert.equal(ENEMY_TYPES.length, 35);
+  // SWARM-BOSSES-1 added the Pit's stationary Anvil (35), then the Swarm's Tug (36).
+  assert.equal(ENEMY_TYPES.length, 36);
   for (const def of ENEMY_TYPES) {
     assert.ok(VALID_CLASSES.has(def.physicalClass),
       `${def.id} physicalClass '${def.physicalClass}' — must be ammunition|terrain|specialist`);
@@ -29,8 +29,8 @@ test('FB-121: every roster row declares a physical class', () => {
 
 test('FB-121: every roster row provides non-null counter hint prose', () => {
   // W-COLOSSI (61bd6689ff9) grew the fleet to 32; the Iron Kraken pair landed 34 (a4d85e9a6dce);
-  // SWARM-BOSSES-1 added the Pit's stationary Anvil (35).
-  assert.equal(ENEMY_TYPES.length, 35);
+  // SWARM-BOSSES-1 added the Pit's stationary Anvil (35), then the Swarm's Tug (36).
+  assert.equal(ENEMY_TYPES.length, 36);
   for (const def of ENEMY_TYPES) {
     const hint = hintTextFor(def.id);
     assert.ok(typeof hint === 'string' && hint.length > 0,
@@ -64,6 +64,7 @@ test('FB-121: the specialist set is exactly the functional-identity rows', () =>
     'field_anchor_controller',
     'forge_regent',
     'kilnback',
+    'load_tug',
     'mine_layer_jackal',
     'mirrorjaw_foreman',
     'mothlight',

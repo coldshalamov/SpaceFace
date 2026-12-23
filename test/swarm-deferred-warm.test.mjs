@@ -69,7 +69,7 @@ test('Foundry prepares the next cast and its champion once, two rounds ahead', (
   assert.deepEqual(prepared, []);
   advance(2);
   advance(2);
-  assert.deepEqual(prepared, ['bruiser_brawler']);
+  assert.deepEqual(prepared, ['bruiser_brawler', 'load_tug']);
   advance(3);
   assert.ok(prepared.includes('dreadnought_boss'));
   for (let wave = 4; wave <= 30; ++wave) {
@@ -111,7 +111,7 @@ test('the exemplar set covers the whole run (content manifest); a scope is still
   // A scoped request can ask for just the new bodies.
   const fresh = new Set([...swarmEligibleEnemyIds(4)]
     .filter((id) => !swarmEligibleEnemyIds(3).has(id)));
-  assert.deepEqual([...fresh].sort(), ['bruiser_brawler']);
+  assert.deepEqual([...fresh].sort(), ['bruiser_brawler', 'load_tug']);
   const deferred = swarmRosterShipExemplarSpecs('test:ship:', { enemyIds: fresh });
   assert.deepEqual(new Set(deferred.map((spec) => spec.data.lootTableId)), fresh);
 });

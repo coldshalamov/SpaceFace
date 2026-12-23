@@ -27,7 +27,7 @@ export const SWARM_SPECIALIST_BRIEFS = Object.freeze({
     threat: 'A field spool precedes one short snare cycle; its field drops while the hull recovers.',
     counter: 'Displace the hull during its spool or active field, then attack while the field is down or stay outside the ring.',
   }),
-  tug: Object.freeze({ name: 'Tug', threat: 'It pushes a loose wreck between you and its pack as cover.', counter: 'Rope its barge: the Tug lets go, and the barge is yours to throw back.' }),
+  load_tug: Object.freeze({ name: 'Tug', threat: 'It hides behind a loose rock or wreck, then shoves it at you.', counter: 'Rope its load: the Tug lets go, and the load is yours to throw back.' }),
   stamp: Object.freeze({ name: 'Stamp', threat: 'It stamps one ship VALID; that ship\'s guns hit twice as hard for ten seconds.', counter: 'Rope the Stamp and it stamps you instead.' }),
   scale: Object.freeze({ name: 'Scale', threat: 'It hangs ballast on a packmate, making it too heavy to throw.', counter: 'Hold the Scale and it gains weight; throw it when it is heavy.' }),
   welder: Object.freeze({ name: 'Welder', threat: 'It repairs the most damaged ship near it.', counter: 'Kill the medic first, or rope it and it repairs you.' }),
@@ -43,11 +43,12 @@ export function swarmSpecialistKind(enemyId) {
   if (enemyId === 'warden_escort') return 'warden';
   if (enemyId === 'mine_layer_jackal') return 'jackal';
   if (enemyId === 'field_anchor_controller') return 'anchor';
-  if (enemyId === 'tug' || enemyId === 'stamp' || enemyId === 'scale' || enemyId === 'welder') return enemyId;
+  if (enemyId === 'load_tug') return 'tug';
+  if (enemyId === 'stamp' || enemyId === 'scale' || enemyId === 'welder') return enemyId;
   return null;
 }
 
-const BRIEF_KEY_BY_KIND = Object.freeze({ warden: 'warden_escort', jackal: 'mine_layer_jackal', anchor: 'field_anchor_controller', tug: 'tug', stamp: 'stamp', scale: 'scale', welder: 'welder' });
+const BRIEF_KEY_BY_KIND = Object.freeze({ warden: 'warden_escort', jackal: 'mine_layer_jackal', anchor: 'field_anchor_controller', tug: 'load_tug', stamp: 'stamp', scale: 'scale', welder: 'welder' });
 
 export function swarmSpecialistBriefForEnemy(enemyId) {
   const key = BRIEF_KEY_BY_KIND[swarmSpecialistKind(enemyId)] || null;

@@ -51,7 +51,7 @@ import {
 const ROPE_REACH_WU = OPENING_POCKET_FLY_WU;
 const ROUNDS = [1, 2, 3, 4, 5];
 const ROUND_VERBS = ['rope', 'rope', 'throw', 'throw'];
-const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['lancer_sniper', 'corsair_raider'], 3: ['detonator_dart', 'reaver_pirate'], 4: ['bruiser_brawler'], 5: [] };
+const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['lancer_sniper', 'corsair_raider'], 3: ['detonator_dart', 'reaver_pirate'], 4: ['bruiser_brawler', 'load_tug'], 5: [] };
 
 test('Foundry from launch through the Maw to round six uses the earned hand, real hits and one bank', t => {
   const seed = 99;

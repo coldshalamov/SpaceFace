@@ -438,6 +438,8 @@ export function createTacticalAISystem({
     const live = ctxRef && ctxRef.state;
     return live ? foundryGateHold(live, entity, out, ctxRef.bus) : false;
   }
+  // A pack ship that works a tool instead of a gun (the Tug's load).
+  function workTool(entity, state, tick) { applySpecialistTools(entity, state, null, tick, ctxRef); }
   function levelLine(entity, pilot, ready, out) {
     const live = ctxRef && ctxRef.state;
     return live ? foundryParkingLine(live, entity, pilot, ready, out) : false;
@@ -486,7 +488,7 @@ export function createTacticalAISystem({
     restoredDecisionLives.delete(entity.id);
   }
   const packCtx = {
-    bus: null, levelRoute, levelHold, levelLine, publishDoctrine, shapeCapitalMotion, refreshFire: effects.fire, sensors: null, doctrines: null, restoredFighters: null,
+    bus: null, levelRoute, levelHold, levelLine, workTool, publishDoctrine, shapeCapitalMotion, refreshFire: effects.fire, sensors: null, doctrines: null, restoredFighters: null,
     isLineDart: e => ctxRef?.registry?.get?.('impulseCharges')?.isLineDart?.(e),
   };
 

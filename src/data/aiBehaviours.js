@@ -102,6 +102,15 @@ export const PACK_ARCHETYPES = Object.freeze({
     interest: { goal: 0.7, flow: 0.4, cohesion: 1, side: 0.2 },
     danger: { hazard: 1, body: 0.9 },
   }),
+  // Unarmed (attack 'tow'): it never dives. It stands behind its load; src/ai/kinds/tug.js works that.
+  load_tug: row({
+    doctrineId: 'escort_screen', windupPhase: 'screen_deploy', windupKind: 'engine_flare', strikePhase: 'screen_hold',
+    attack: 'tow', tool: true, speed: 90, strikeSpeedMult: 1, ringWU: 170, ingressWU: 0,
+    windupTicks: 36, strikeMinTicks: 30, strikeMaxTicks: 60, recoverTicks: 60, cooldownTicks: 120,
+    separationWU: 90, dodgeTier: 'medium',
+    interest: { goal: 1.1, flow: 0.2, cohesion: 0.1, side: 0.1 },
+    danger: { hazard: 1, body: 0.9 },
+  }),
   // Arena law hulls only (no adventure flag: Adventure keeps the tactical patrol stack).
   // The prow lamps go white for 48 ticks before the committed pass; get behind the plate.
   patrol_lawman: row({
@@ -164,6 +173,7 @@ export const SWARM_PACK_ARCHETYPES = Object.freeze({
   // It stands almost still while its fuse burns.
   detonator_dart: onTheGlass('detonator_dart', { windupSpeedMult: 0.15 }),
   choir_zealot: onTheGlass('choir_zealot'),
+  load_tug: onTheGlass('load_tug'),
 });
 
 export function packArchetypeFor(enemyId, swarm = false) {

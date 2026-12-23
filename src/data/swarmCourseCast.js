@@ -216,12 +216,14 @@ export const SWARM_COURSE_CAST = Object.freeze([
   }),
   recipeRound(4, [W('wasp_swarmer', 10)], {
     // Wasps on the diagonals are the room's ammunition. The one Bruiser, its bow plated against
-    // guns, closes the round (SWARM_ROUND_CLOSERS), when there is a haul to hit it with.
+    // guns, closes the round (SWARM_ROUND_CLOSERS), when there is a haul to hit it with. The Tug
+    // brings the haul: it shoves loose rocks at you until you rope one.
     groups: [
       { cast: [{ enemyId: 'wasp_swarmer', count: 5 }],
         entrance: { gate: 'diagonal_a', atTick: 0 }, formation: 'river' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 5 }],
+      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }],
         entrance: { gate: 'diagonal_b', atTick: 12 }, formation: 'river' },
+      { cast: [{ enemyId: 'load_tug', count: 1 }], entrance: { gate: 'front', atTick: 24 }, formation: 'solo' },
     ],
   }, 'Throw rocks at the armored Bruiser', {
     answerVerb: 'throw',

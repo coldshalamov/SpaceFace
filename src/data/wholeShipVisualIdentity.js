@@ -149,6 +149,7 @@ const WHOLE_SHIP_FILE_BY_HOSTILE_ID = Object.freeze({
   corsair_raider: 'wholeships/ashline_rig_corsair_blade.glb',
   tether_control_raider: 'wholeships/ashline_rig.glb',
   mule_trader: 'wholeships/helios_span.glb',
+  load_tug: 'wholeships/yard_tug.glb',
 });
 const WHOLE_SHIP_ASSET_ID_BY_HOSTILE_ID = Object.freeze({
   wasp_swarmer: 'SF_WHOLESHIP_ASHLINE_DART',
@@ -167,6 +168,7 @@ const WHOLE_SHIP_ASSET_ID_BY_HOSTILE_ID = Object.freeze({
   corsair_raider: 'SF_WHOLESHIP_ASHLINE_RIG_CORSAIR_BLADE',
   tether_control_raider: 'SF_WHOLESHIP_ASHLINE_RIG',
   mule_trader: 'SF_WHOLESHIP_HELIOS_SPAN',
+  load_tug: 'SF_WHOLESHIP_YARD_TUG',
 });
 const WHOLE_SHIP_FILE_BY_SILHOUETTE = Object.freeze({
   drone_swarm: 'wholeships/ashline_dart.glb',

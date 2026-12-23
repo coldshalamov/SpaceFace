@@ -1768,9 +1768,10 @@ export class AICoreBrain {
     const round = !!pairs && !dart && rec.phase === PACK_PHASE.APPROACH && !held && !fleeing && !searching
       && tick >= rec.cooldownUntil && typeof ctx.levelLine === 'function'
       && ctx.levelLine(e, player, pairReach(toPx, toPz, pairs.dive) <= 1, this.linePoint);
+    if (decide && arch.tool && !held) ctx.workTool?.(e, state, tick);
     if (decide && !arch.useDoctrine) switch (rec.phase) {
       case PACK_PHASE.APPROACH: {
-        const armed = !round && !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil
+        const armed = arch.attack !== 'tow' && !round && !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil
           && (pairs ? pairReach(toPx, toPz, pairs.dive) <= (inComb ? 1.2 : 1) : dist <= arch.ingressWU);
         // Retry is deferred ONLY when an authorization attempt was actually made and denied:
         // bumping while the retry gate itself is closed pushes the deadline 14 ticks further

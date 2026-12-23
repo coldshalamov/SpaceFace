@@ -165,7 +165,7 @@ export const SPECIALIST_PLANS = Object.freeze([
     verb: 'ward_screen',
     telegraphKind: 'engine_flare',
   }),
-  Object.freeze({ id: 'wrecker', enemyId: 'tug', doctrineId: 'escort_screen', silhouette: 'push_plate', playerPlan: 'rope its barge and swing it back', verb: 'tow', telegraphKind: 'reel_spin' }),
+  Object.freeze({ id: 'wrecker', enemyId: 'load_tug', doctrineId: 'escort_screen', silhouette: 'push_plate', playerPlan: 'rope its barge and swing it back', verb: 'tow', telegraphKind: 'reel_spin' }),
   // The kamikaze dart is deliberately NOT a row here. These plans are counterplay VERBS the
   // applySpecialistCounterplay dispatcher owns (cut_line / disrupt_field / snare_field /
   // ward_screen) — the dart has no verb to dispatch: its counterplay is physical (shove it,

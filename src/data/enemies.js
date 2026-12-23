@@ -48,6 +48,26 @@ export const ENEMY_TYPES = [
     },
   },
   {
+    // Unarmed: what it shoves is the attack, and roping that takes it away (src/ai/kinds/tug.js).
+    id: 'load_tug', name: 'Tug', kind: 'Tug', shipId: 'ship_hawser',
+    silhouette: 'trader_haul', factionId: 'faction_reach',
+    aiArchetype: 'pirate', levelRange: [2, 5],
+    combatDoctrineId: 'escort_screen',
+    hull: 90, armor: 16, armorFlat: 1, shield: 30, shieldRegen: 5, cap: 80, capRegen: 20,
+    maxSpeed: 100, accel: 80, turnRate: 1.6, collisionRadius: 16, mass: 40,
+    weapons: [],
+    aiDoctrine: { defaultActivity: 'escort', roe: 'weapons_free', preferredRange: 120, leashRadius: 2400 },
+    physicalClass: 'specialist',
+    telegraph: { bark: 'warn', line: 'That Tug is pushing a load at you. Rope the load.', cue: 'weapon_charge' },
+    counterHint: 'Rope what it pushes — it lets go, and the load is yours to throw back.',
+    behavior: 'pushes loose wreckage ahead of itself as cover, then shoves it at you',
+    bountyCr: 240, shipClass: 'gunship',
+    loot: {
+      creditsRange: [50, 130],
+      drops: [{ id: 'cmdty_scrap_metal', chance: 0.6, qtyRange: [2, 5] }],
+    },
+  },
+  {
     id: 'lancer_sniper', name: 'Lancer Sniper', kind: 'Lancer', shipId: 'ship_wasp',
     silhouette: 'sniper_lance', factionId: 'faction_reach',
     aiArchetype: 'sniper', levelRange: [2, 5],

@@ -485,19 +485,19 @@ test('the Foundry intro uses its remaining preparation slot for the first schedu
   assert.equal(owner.scene.children.length, 0);
 });
 
-// SWARM-ONE-ROUND-AUTHORITY-1 (389eacfba1b): round 4 is one course entry in every room, a gun-proof Bruiser with nine
-// Wasps; the old Foundry round 4 (Wasps + a Choir) is gone. The reserve still stages the round's opening bodies first.
+// SWARM-ONE-ROUND-AUTHORITY-1 (389eacfba1b): round 4 is one course entry in every room, a gun-proof Bruiser, a Tug and
+// nine Wasps; the old Foundry round 4 (Wasps + a Choir) is gone. The reserve still stages the round's opening bodies first.
 test('round four prepares the opening Bruiser and Wasps before deepening the Wasp reserve', async () => {
   const run = { ruleset: 'swarm', seed: 73311, arenaId: FOUNDRY_ARENA_ID, modifiers: [], telemetry: {} };
   const wave = planOrdinarySwarmRound(run, 4);
   assert.deepEqual(wave.schedule.map(row => [row.enemyId, row.count, row.atTick]), [
-    ['wasp_swarmer', 5, 0], ['bruiser_brawler', 1, 0], ['wasp_swarmer', 5, 12],
+    ['wasp_swarmer', 5, 0], ['bruiser_brawler', 1, 0], ['wasp_swarmer', 4, 12], ['load_tug', 1, 24],
   ]);
   const plan = planFoundryVisualReserve(wave, { arenaId: run.arenaId, seed: run.seed });
   const rows = withFoundryStowawayReserve(plan.rows);
   const wasp = rows.find(row => row.enemyId === 'wasp_swarmer');
   assert.equal(wasp.openingCount, 5);
-  assert.equal(wasp.scheduled, 10);
+  assert.equal(wasp.scheduled, 9);
   const bruiser = rows.find(row => row.enemyId === 'bruiser_brawler');
   assert.equal(bruiser.openingCount, 1);
 
@@ -524,9 +524,9 @@ test('round four prepares the opening Bruiser and Wasps before deepening the Was
     const result = await prepare.call(owner, rows, () => true, 4);
     const earlyWasps = Array(wasp.openingCount - openingWaspsAlreadyStaged).fill(wasp.enemyId);
     // Every opening body is staged before the Wasp reserve deepens (their order among themselves is the reserve's).
-    const opening = [...earlyWasps, bruiser.enemyId];
+    const opening = [...earlyWasps, bruiser.enemyId, 'load_tug'];
     assert.deepEqual(attempted.slice(0, opening.length).sort(), [...opening].sort(),
-      'the round-4 opening bodies (the Bruiser and the unstaged opening Wasps) are prepared first');
+      'the round-4 opening bodies (the Bruiser, the Tug and the unstaged opening Wasps) are prepared first');
     assert.equal(attempted[opening.length], wasp.enemyId, 'then the Wasp reserve deepens');
     assert.equal(result.shipMissing, 0);
     assert.equal(owner.scene.children.length, 0);

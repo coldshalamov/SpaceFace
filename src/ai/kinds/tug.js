@@ -1,6 +1,6 @@
 // FND-PLAY-TUG-BARGE — the Tug fetches the nearest loose wreck and pushes it ahead as cover
-// between itself and the player. The moment the pilot ropes or lifts that barge, the Tug lets
-// go and stalls into recovery, handing the pilot a ready-made throw aimed back at it.
+// between itself and the player, then draws it in and shoves it at him. The moment the pilot ropes
+// or lifts that barge, the Tug lets go and stalls into recovery, handing him a throw back at it.
 // Runs through the one specialist dispatcher (applySpecialistCounterplay) on think ticks only,
 // so every rate scales by the ticks elapsed since the last call — the Warden's route.
 // Sim folder: no three.js, no DOM, no Math.random. State is run-only on entity.data.swarmSpecialist.
@@ -8,7 +8,7 @@ import { isHeldBody } from '../../combat/heldBodyGrip.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { queryLane } from '../../core/entityQuery.js';
 
-export const TUG = Object.freeze({ enemyId: 'tug', acquireWU: 260, minMass: 20, maxMass: 400, maxBargeSpeed: 60, coverWU: 80, gain: 2, maxSpeed: 90, pushShare: 0.08, windupTicks: 48, activeTicks: 600, recoveryTicks: 90, cooldownTicks: 240, retryTicks: 60 });
+export const TUG = Object.freeze({ enemyId: 'load_tug', acquireWU: 400, minMass: 14, maxMass: 400, maxBargeSpeed: 60, coverWU: 80, gain: 2, maxSpeed: 90, pushShare: 0.08, windupTicks: 48, activeTicks: 210, drawTicks: 42, drawWU: 44, shoveWU: 240, shoveSpeed: 190, recoveryTicks: 90, cooldownTicks: 60, retryTicks: 60 });
 
 const scratchA = [];
 const scratchB = [];
@@ -88,7 +88,6 @@ export function updateTug({ state, specialist, tick, bus, disabled }) {
     view.targetId = best.id;
     view.targetX = best.pos.x;
     view.targetZ = best.pos.z;
-    bus?.emit('swarm:tugReel', { entityId: specialist.id, targetId: best.id, pos: { x: specialist.pos.x, z: specialist.pos.z } });
     return result();
   }
 
@@ -108,26 +107,53 @@ export function updateTug({ state, specialist, tick, bus, disabled }) {
     return result();
   }
 
-  // (d) Active: keep the barge on the cover point between the Tug and the player.
+  // (d) Active: keep the barge on the cover point between the Tug and the player. Draw: the warning,
+  // the barge pulled in close, then the shove.
   // If the pilot takes the barge (Rope or lift), let go at once and stall into recovery.
-  if (view.phase === 'active') {
+  if (view.phase === 'active' || view.phase === 'draw') {
+    const player = state.entities?.get(state.playerId);
     const barge = state.entities?.get(view.targetId);
-    if (!barge?.pos || barge.alive === false || disabled || tick >= view.phaseEndsAt) {
+    if (!barge?.pos || barge.alive === false || disabled) {
       toRecovery(view, tick);
       return result();
     }
     if (held(state, barge)) {
       toRecovery(view, tick);
-      bus?.emit('swarm:tugBargeLost', { entityId: specialist.id, targetId: view.targetId, pos: { x: specialist.pos.x, z: specialist.pos.z } });
+      if (!view.toldLost) bus?.emit('swarm:announce', { kind: 'firstbeat', text: 'It let go. Throw it back.', count: 1 });
+      view.toldLost = true;
       return result();
     }
-    const player = state.entities?.get(state.playerId);
+    if (tick >= view.phaseEndsAt) {
+      const dx = (player?.pos?.x ?? Infinity) - barge.pos.x;
+      const dz = (player?.pos?.z ?? Infinity) - barge.pos.z;
+      const range = Math.hypot(dx, dz);
+      const near = range <= TUG.shoveWU
+        && Math.hypot(barge.pos.x - specialist.pos.x, barge.pos.z - specialist.pos.z) <= TUG.coverWU * 1.5;
+      if (near && view.phase === 'active') {
+        view.phase = 'draw';
+        view.phaseStartedAt = tick;
+        view.phaseEndsAt = tick + TUG.drawTicks;
+        bus?.emit('ai:telegraph', { entityId: specialist.id, targetId: player.id, doctrineId: 'escort_screen',
+          phase: 'draw', kind: 'weapon_charge', durationTicks: TUG.drawTicks, attackLine: null, bossStage: 0, turretEdge: 0, tick });
+        return result();
+      }
+      if (near) {
+        const m = bargeMass(barge);
+        queuePhysicsImpulse(barge, {
+          x: m * (dx / (range || 1) * TUG.shoveSpeed - (barge.vel?.x || 0)),
+          z: m * (dz / (range || 1) * TUG.shoveSpeed - (barge.vel?.z || 0)),
+        });
+      }
+      toRecovery(view, tick);
+      return result();
+    }
     if (player?.pos && specialist.pos) {
       const dx = player.pos.x - specialist.pos.x;
       const dz = player.pos.z - specialist.pos.z;
       const len = Math.hypot(dx, dz) || 1;
-      const coverX = specialist.pos.x + (dx / len) * TUG.coverWU;
-      const coverZ = specialist.pos.z + (dz / len) * TUG.coverWU;
+      const reach = view.phase === 'draw' ? TUG.drawWU : TUG.coverWU;
+      const coverX = specialist.pos.x + (dx / len) * reach;
+      const coverZ = specialist.pos.z + (dz / len) * reach;
       let dvx = (coverX - barge.pos.x) * TUG.gain - (barge.vel?.x || 0);
       let dvz = (coverZ - barge.pos.z) * TUG.gain - (barge.vel?.z || 0);
       const dvLen = Math.hypot(dvx, dvz);

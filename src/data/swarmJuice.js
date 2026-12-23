@@ -352,6 +352,7 @@ export const SWARM_NEWCOMER_COUNTERS = Object.freeze({
   choir_zealot: 'It packs. Keep the room moving.',
   detonator_dart: 'It explodes. Throw it.',
   mine_layer_jackal: 'It salts lanes. Shove it back.',
+  load_tug: 'It shoves rocks. Rope one.',
   lancer_sniper: 'It lines long shots. Break them.',
   warden_escort: 'It shields a friend. Pop it.',
   corsair_raider: 'It duels. Throw mass, not shots.',

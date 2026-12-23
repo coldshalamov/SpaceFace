@@ -77,6 +77,14 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     counter: 'Pull its mines into the pack — turn its own wake on it.',
   }),
   Object.freeze({
+    enemyId: 'load_tug', name: 'Tug', tier: 'light', dodgeTier: 'medium',
+    silhouette: 'plow', scale: 1.2, hue: 0xe8c46a,
+    radius: 16, mass: 40, speed: 90,
+    protection: Object.freeze(['hull', 'armor']),
+    abilityId: 'push_barge', tellId: 'load_draw',
+    counter: 'Rope what it pushes — it lets go, and the load is yours to throw back.',
+  }),
+  Object.freeze({
     enemyId: 'lancer_sniper', name: 'Lancer Sniper', tier: 'light', dodgeTier: 'medium',
     silhouette: 'needle', scale: 1.3, hue: 0xff5c33,
     radius: 14, mass: 24, speed: 60,

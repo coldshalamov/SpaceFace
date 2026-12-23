@@ -396,6 +396,7 @@ export const SWARM_ROSTER = Object.freeze([
   { enemyId: 'detonator_dart', role: 'pressure', weight: 4, name: 'Detonator Dart' },
   { enemyId: 'mine_layer_jackal', role: 'disruptor', weight: 2, name: 'Mine-Layer Jackal' },
   { enemyId: 'lancer_sniper', role: 'reach', weight: 3, name: 'Lancer Sniper' },
+  { enemyId: 'load_tug', role: 'disruptor', weight: 2, name: 'Tug' },
   // The warden is the roster's bodyguard: it picks a packmate and screens it, so the pack
   // stops reading as disposable chaff exactly when the rooms start throwing it.
   { enemyId: 'warden_escort', role: 'support', weight: 2, name: 'Warden Escort' },
