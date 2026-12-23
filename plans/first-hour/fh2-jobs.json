@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"director-1222-evening","scope":"foundation","direction":"Each ship's signature must be felt: seen, heard and reachable on the default keys.","parts":["PLAY-LAUNCH-SHIP-LEAVES","SIM-MAW-CHARGE-SPEED","PLAY-REEL-ON-THE-WHEEL","PLAY-FLY-TO-FLIES","FX-SHIP-RELEASES","SIM-SHIV-BURN-ENDS"]},
     {"id":"hit-the-release","scope":"foundation","direction":"plans/first-hour/briefs/dir.hit-game.md","parts":["SIM-THROW-FLIES-LEVEL","SIM-PILOT-KILLS-ARE-WHOLE"]},
     {"id":"director-1222-engine","scope":"foundation","direction":"Smooth fights on an ordinary laptop. WebGPU waits until the frame trial blames the number of draw calls.","parts":["SIM-COMPILE-FLAGS","SIM-WALLS-ARE-NOT-SHIPS","SIM-PILOTS-STEER-EVERY-STEP-DECIDE-LESS","LOAD-SEATS-HONEST","GATE-FRAME-WAIT-TRIAL"]},
     {"id":"director-1222-seen-by-playing","scope":"foundation","direction":"What a new player trips over in the first ten minutes of either door.","parts":["PLAY-FIRST-DOCK-HAS-WORK","PLAY-FIRST-ROPE-CANNOT-MISS","PLAY-ADVENTURE-ONE-ASK","PLAY-DOCK-FINISHES","FX-RUN-OVER-FITS","FX-LOADING-KEEPS-THE-PICTURE","FX-NO-BLACK-SMEAR","PLAY-NOTHING-INVISIBLE-STOPS-YOU","FX-HELIOS-FIRST-BODIES","SIM-NO-SAFE-PARKING","PLAY-MENU-SNAGS","FX-CHART-IS-A-MAP"]},
@@ -96468,6 +96469,242 @@
         "Found on 22 December while the haul was being built."
       ],
       "outcome": "A ship knocked into another ship, splatted on a wall or run down by Freight Train dies when the game says it dies."
+    },
+    {
+      "id": "PLAY-LAUNCH-SHIP-LEAVES",
+      "board": "ui",
+      "title": "Your ship leaves the pad",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 3,
+      "seat": "astra",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/ui/loadingPresenter.js",
+        "src/ui/orrery/cruciblePreparation.js"
+      ],
+      "tests": [
+        "test/veil-preroll.test.mjs",
+        "test/release-docket.test.mjs",
+        "test/swarm-first-run-1.test.mjs",
+        "test/rig-no-old-screens.test.mjs"
+      ],
+      "player": "Press Launch and the ship you picked lifts off the pad, runs down the rails and out through the furnace doors while the game loads.",
+      "design": "The loading picture is an empty pad and the door ship vanishes. Carry the same ship picture over, lift it, light its engine, send it down the rails with the push-in; it holds at the doors until the first real frame. Reduced motion: it only fades. No new model draw during the load.",
+      "check": "Three stills: start, middle, handover.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-LAUNCH-SHIP-LEAVES"
+      ],
+      "leadNotes": [
+        "From the reviewers of the 22 December evening wave."
+      ],
+      "outcome": "Press Launch and the ship you picked lifts off the pad, runs down the rails and out through the furnace doors while the game loads."
+    },
+    {
+      "id": "SIM-MAW-CHARGE-SPEED",
+      "board": "engine",
+      "title": "The Iron Maw charges at the speed it shows",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 4,
+      "seat": "opus",
+      "budgetMin": 40,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/systems/capitalBossEncounters.js",
+        "src/data/encounters/capital-boss/iron-maw.js"
+      ],
+      "tests": [
+        "test/night-x19.test.mjs",
+        "test/boss-record.test.mjs",
+        "test/recap-verbs.test.mjs",
+        "test/w2-maw-feed.test.mjs"
+      ],
+      "player": "A charge you can read and dodge, and one hit never deletes your hull.",
+      "design": "Seen at round 5: Keelbreaker went from still to 3,480 units a second in one step though it is written as 1,120, then a wall took most of the Mule. Find the cause; cap what the shove hands the player.",
+      "check": "A test through the real encounter that reads the speed one step after launch.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-MAW-CHARGE-SPEED"
+      ],
+      "leadNotes": [
+        "From the reviewers of the 22 December evening wave."
+      ],
+      "outcome": "A charge you can read and dodge, and one hit never deletes your hull."
+    },
+    {
+      "id": "PLAY-REEL-ON-THE-WHEEL",
+      "board": "ui",
+      "title": "The mouse wheel is the winch",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 3,
+      "seat": "opus",
+      "budgetMin": 60,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/data/inputBindingLabels.js",
+        "src/ui/input.js",
+        "src/systems/input.js"
+      ],
+      "tests": [
+        "test/travel-latch.test.mjs",
+        "test/cam-ui-truth-1.test.mjs",
+        "test/night-l06.test.mjs",
+        "test/night-x16.test.mjs"
+      ],
+      "player": "With something on your Rope, the wheel winds it in and lets it out. With nothing on it, the wheel zooms as before.",
+      "design": "Reel in and out have no default key, so keyboard players never feel the winch, which is the Hitch's best trait. Loaded Rope: wheel reels with a ratchet tick; Ctrl and wheel always zooms. Pad and touch keep theirs. Show the wheel in the first Rope lesson slot only if a slot is free.",
+      "check": "Input test in both states; the zoom still works mid-swing with Ctrl.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-REEL-ON-THE-WHEEL"
+      ],
+      "leadNotes": [
+        "From the reviewers of the 22 December evening wave."
+      ],
+      "outcome": "With something on your Rope, the wheel winds it in and lets it out. With nothing on it, the wheel zooms as before."
+    },
+    {
+      "id": "PLAY-FLY-TO-FLIES",
+      "board": "ui",
+      "title": "Fly to the sample flies there",
+      "domain": "PLAY",
+      "lane": "play",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 5,
+      "seat": "sonnet",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/ui/station/screens/contracts.js",
+        "src/ui/input.js"
+      ],
+      "tests": [
+        "test/tier2-why.test.mjs",
+        "test/type-stacks.test.mjs",
+        "test/night-l06.test.mjs",
+        "test/night-x16.test.mjs"
+      ],
+      "player": "The big key on your first job takes you there. Touch the stick and you have it back.",
+      "design": "Today it marks the sample and undocks. Start the same autopilot Fly to berth uses.",
+      "check": "Unit route: press, undock, arrive; any manual input cancels.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:PLAY-FLY-TO-FLIES"
+      ],
+      "leadNotes": [
+        "From the reviewers of the 22 December evening wave."
+      ],
+      "outcome": "The big key on your first job takes you there. Touch the stick and you have it back."
+    },
+    {
+      "id": "FX-SHIP-RELEASES",
+      "board": "art",
+      "title": "Every ship's trick looks and sounds like its own",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 3,
+      "seat": "sonnet",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/vfx/shipManeuverVfx.js",
+        "src/audio/combatVerbCues.js",
+        "src/features/shipbreakingYard/audio.js"
+      ],
+      "tests": [
+        "test/fb-light-director-wired.test.mjs",
+        "test/tumble-read-presentation.test.mjs",
+        "test/audio-rank-cues.test.mjs",
+        "test/lock-audio-cues.test.mjs"
+      ],
+      "player": "The Shiv burn is a torch with a hard shut-off, the Hornet's let-go cracks like a whip, the Hitch's catch yanks the picture.",
+      "design": "They still use the ordinary boost and let-go effects. One big readable event each, budget of the present effects, reduced motion honoured. Sounds come from the project's own recipes, with captions.",
+      "check": "Clip of each through the real event, and the sounds rendered and listened to by astra-sense.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-SHIP-RELEASES"
+      ],
+      "leadNotes": [
+        "From the reviewers of the 22 December evening wave."
+      ],
+      "outcome": "The Shiv burn is a torch with a hard shut-off, the Hornet's let-go cracks like a whip, the Hitch's catch yanks the picture."
+    },
+    {
+      "id": "SIM-SHIV-BURN-ENDS",
+      "board": "engine",
+      "title": "The Shiv's burn ends where you meant it to",
+      "domain": "SIM",
+      "lane": "sim",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 5,
+      "seat": "opus",
+      "budgetMin": 30,
+      "parallelSafe": true,
+      "movesReplays": true,
+      "serialOn": [
+        "replays"
+      ],
+      "dependsOn": [],
+      "files": [
+        "src/data/ships.js",
+        "src/systems/flightV3.js"
+      ],
+      "tests": [
+        "test/night-l07.test.mjs",
+        "test/r2-crt-03.test.mjs",
+        "test/ilex-ark.test.mjs",
+        "test/night-p08.test.mjs"
+      ],
+      "player": "A clean pass through the pack instead of the far wall every time.",
+      "design": "It leaves the burn at 1,380 and still does 1,250 a second and a half later; the hall is about 2,000 across. Bleed to normal top speed in about half a second unless the pilot holds the throttle along the burn.",
+      "check": "Physics lab pass across the Foundry.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:SIM-SHIV-BURN-ENDS"
+      ],
+      "leadNotes": [
+        "From the reviewers of the 22 December evening wave."
+      ],
+      "outcome": "A clean pass through the pack instead of the far wall every time."
     }
   ]
 }
