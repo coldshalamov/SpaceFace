@@ -2618,7 +2618,7 @@ export const ships = {
     // refit doesn't silently refill or reset boost.
     const boostFrac = (e.boost && e.boost.max) ? clamp01(e.boost.energy / e.boost.max) : 1;
     const prevDashCdT = (e.boost && e.boost.dashCdT) || 0;
-    const { _burnCdT: prevBurnCdT = 0, _burnT: prevBurnT = 0, _burnDir: prevBurnDir = null } = e.boost || {};
+    const { _burnCdT: prevBurnCdT = 0, _burnT: prevBurnT = 0, _burnDir: prevBurnDir = null, _burnBleed: prevBurnBleed = null } = e.boost || {};
     e.boost = {
       energy: derived.boost.max * boostFrac,
       max: derived.boost.max,
@@ -2633,6 +2633,7 @@ export const ships = {
     };
 
     if (prevBurnDir != null) e.boost._burnDir = prevBurnDir;
+    if (prevBurnBleed != null) e.boost._burnBleed = prevBurnBleed;
 
     // snapshot the appearance signature BEFORE we overwrite weapons/fittings so we can detect a
     // visible change (hull def or loadout) and ask the render track to rebuild the mesh.

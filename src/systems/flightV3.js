@@ -98,10 +98,14 @@ const AUTOPILOT_BACKOUT_TICKS = 45;
 // A hull that has closed this many wu since it last made progress is not stalled, whatever its
 // speed reads — the check must never fire on a slow creep that is actually arriving.
 const AUTOPILOT_STALL_PROGRESS = 12;
-// The governed settle creep inside the berth lane runs at 0.9x the authored dock gate (see the
-// creepCap below). The dock-envelope brake has to open under that ceiling or the two laws meet
-// exactly at the gate and the hull hovers on it instead of docking (DEMO-BERTH-1).
+// A berth run is held to one speed-for-distance curve (berthApproachSpeed): brisk down the lane and
+// under the authored dock gate for the last stretch. The plan, the brake and the throttle governor
+// all read it, so none of them fights another. The floor sits under the gate so the hull never
+// hovers on it (DEMO-BERTH-1).
 const AUTOPILOT_BERTH_BRAKE_FRACTION = 0.8;
+const AUTOPILOT_BERTH_FINAL_ROOM = 12;
+const AUTOPILOT_BERTH_SHED_FRACTION = 0.3;
+const AUTOPILOT_BERTH_MAX_SPEED = 70;
 // Arrive INSIDE a berth's dock gate, not on it. See resolveAutopilotArrivalRadius. The old 0.85
 // kept the hull off the deck; the hold below still parks it, gate up, so the same gate margin is
 // the right place to stop — deeper terminal aims made the approach lap the station.
@@ -1750,7 +1754,6 @@ function commandedTranslationSpeed(input, profile) {
   return fraction * governed * boostMult;
 }
 
-/** World heading the stick is asking the hull to move along; the nose when it asks for nothing. */
 /** What a locked burn leaves behind drains back to the hull's own top speed in about half a second, so
  * the burn ends where the pilot ended it. Holding the throttle along the path keeps it. A Rope, a new
  * boost or an ordinary speed settles the account. */
@@ -1765,6 +1768,7 @@ function stepBurnBleed(entity, body, input, top, claimed, dt) {
   queuePhysicsImpulse(entity, { x: -vx * m, y: 0, z: -vz * m });
 }
 
+/** World heading the stick is asking the hull to move along; the nose when it asks for nothing. */
 function commandedHeading(entity, input) {
   const offset = Math.hypot(input.throttle, input.strafe) > 0.025 ? Math.atan2(input.strafe, input.throttle) : 0;
   return wrapAngle(finite(entity.rot) + offset);
@@ -1833,6 +1837,13 @@ function approachScalar(current, target, maxDelta) {
   const delta = target - current;
   if (Math.abs(delta) <= maxDelta) return target;
   return current + Math.sign(delta) * maxDelta;
+}
+
+/** The most speed a hull `room` wu short of its berth may carry and still be parked there. */
+function berthApproachSpeed(target, room, brakeAccel) {
+  const final = positive(target.dockSpeedGate, 12) * AUTOPILOT_BERTH_BRAKE_FRACTION;
+  const shed = 2 * brakeAccel * AUTOPILOT_BERTH_SHED_FRACTION * Math.max(0, room - AUTOPILOT_BERTH_FINAL_ROOM);
+  return Math.min(AUTOPILOT_BERTH_MAX_SPEED, Math.sqrt(final * final + shed));
 }
 
 function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile) {
@@ -1956,16 +1967,10 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     1,
   );
   let desiredSpeed = Math.sqrt(Math.max(0, 2 * brakeAccel * Math.max(0, dist - arrivalRadius)));
-  // A berth run plans to ARRIVE at the berth's own dock gate, never faster. The berth pocket is a
-  // 20 wu disc with a 12 wu/s gate; a plan that aims the hull at it at cruise speed relies on the
-  // brake to make up the difference in the last few wu, and the counter-burn cannot: measured on
-  // the after-throw seat, the hull crossed the berth line at 10-12 wu/s while the plan still read
-  // "cruise", sailed 43 wu past the berth to 22 wu from the station centre, and the aim fell out
-  // of the berth stage behind it (DEMO-BERTH-1). Capping the plan at the gate makes the whole last
-  // stretch a controlled crawl that can stop inside the pocket.
-  if (target && target.dockingProxyId && target.dockingStage === 'berth') {
-    desiredSpeed = Math.min(desiredSpeed, positive(target.dockSpeedGate, 12));
-  }
+  const arrivalRoom = Math.max(0, dist - arrivalRadius);
+  const berthSpeed = target && target.dockingProxyId && target.dockingStage === 'berth'
+    ? berthApproachSpeed(target, arrivalRoom, brakeAccel) : null;
+  if (berthSpeed != null) desiredSpeed = Math.min(desiredSpeed, berthSpeed);
   // Lane-locked berth runs report the distance to a blocker squarely ahead as a virtual arrival
   // point: pace to ~30 WU behind it rather than ram. Below ~20 WU/s the hold releases — a slow
   // contact is bounded, and parking forever behind a static hull in the lane is worse.
@@ -2002,12 +2007,14 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     autopilot.brakeSettled = true;
   }
   if (autopilot.brakeSettled && dist > approachMargin * 1.6) autopilot.brakeSettled = false;
-  const brakeFloor = autopilot.brakeSettled ? Math.min(30, Math.max(6, desiredSpeed)) : 4;
+  const governed = autopilot.brakeSettled || berthSpeed != null;
+  const brakeFloor = berthSpeed != null ? Math.max(6, desiredSpeed)
+    : autopilot.brakeSettled ? Math.min(30, Math.max(6, desiredSpeed)) : 4;
   // While latched the engage edge carries a 3 wu/s deadband: desiredSpeed itself jitters at
   // stage boundaries (the resolved aim can hop between corridor points), so a hull parked at
   // plan speed would otherwise flick the brake flag on a 0.2 wu/s overshoot. The governed
   // settle creep (~0.8 * floor) always parks inside the (floor-3, floor+3) band.
-  const engageEdge = autopilot.brakeSettled ? brakeFloor + 3 : brakeFloor;
+  const engageEdge = governed ? brakeFloor + 3 : brakeFloor;
   const terminalBrake = speed > engageEdge && (
     dist <= stoppingDistance + approachMargin ||
     (halfway && closingSpeed > desiredSpeed * 0.92)
@@ -2024,19 +2031,11 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
   const guidanceMisaligned = guidanceClosingSpeed < speed * AUTOPILOT_CAPTURE_ALIGNMENT;
   const headingCapture = speed > captureSpeed && guidanceMisaligned;
   // Dock-envelope overshoot guard: once the corridor resolution owns the berth, the ship must
-  // never carry more than the berth's dock-legal speed. Avoidance can hold a fast hull on a
+  // never carry more than the approach curve allows. Avoidance can hold a fast hull on a
   // tangential orbit inside the capture volume — aligned with the avoidance vector, so neither
   // terminalBrake (approach-half only) nor headingCapture (needs misalignment) sustains the
-  // stop. Sustain the counter-burn until under the berth gate instead of flickering at it.
-  //
-  // The trigger sits BELOW the gate, not at it. The governed settle creep is capped at 0.9x the
-  // gate; a brake that only bites above 1.0x can never hold a hull that is already creeping at
-  // that cap, so the two laws left the hull oscillating either side of the gate while it drifted
-  // straight through the berth pocket at ~12 wu/s (measured: 24.5 wu was the closest it ever got
-  // to a 20 wu dock gate, on a 70 s run). Braking at the creep's own ceiling keeps the approach
-  // monotone and under the gate instead of hovering on it (DEMO-BERTH-1).
-  const dockEnvelopeBrake = target && target.dockingProxyId && target.dockingStage === 'berth'
-    && speed > positive(target.dockSpeedGate, 12) * AUTOPILOT_BERTH_BRAKE_FRACTION;
+  // stop. Sustain the counter-burn until under the curve.
+  const dockEnvelopeBrake = berthSpeed != null && speed > berthSpeed;
   const trafficBrake = trafficHold != null && speed > 20 && closingSpeed > 4
     && trafficHold <= stoppingDistance + 45;
   let shouldBrake = terminalBrake || headingCapture || dockEnvelopeBrake || trafficBrake;
@@ -2103,27 +2102,12 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     // so the command vector is scaled to ~0.8 * brakeFloor / combatSpeed. A flat damp
     // leaves creep governed above the floor (0.3 * 195 ~ 59 > 30) and the latch's own
     // edge would flicker brake on/off for the whole margin transit.
-    if (autopilot.brakeSettled) {
+    if (governed) {
       const combatSpeed = positive(profile.combatSpeed, 150);
-      // HARMONY-FIX 6: the corridor's capture tug no longer helps the autopilot park, so the creep
-      // must sit under the berth's own dock-speed gate too, or the dock-envelope brake duty-cycles
-      // at that gate for the whole last stretch.
-      //
-      // The creep also TAPERS into the pocket. A flat cap is fine at 45 wu out and far too fast at
-      // 15: the berth's own dock prompt is a 20 wu disc, so a constant 9 wu/s crawl carries the
-      // hull straight through the aim point, out the far side, and back — measured as a 19 wu
-      // closest approach that then swung out to 51 wu and had to re-approach twice before it
-      // parked (DEMO-BERTH-1). Scaling the cap by how much room is left makes the last stretch a
-      // proper arrival: full creep while there is distance to cover, a crawl inside it.
-      const berthCreepTarget = target && target.dockingProxyId && target.dockingStage === 'berth'
-        ? positive(target.dockSpeedGate, 12) * 0.9
-        : Infinity;
-      const creepCapBase = Math.min(brakeFloor, berthCreepTarget);
-      const arrivalRoom = Math.max(0, dist - arrivalRadius);
-      const creepCap = Number.isFinite(berthCreepTarget)
-        ? Math.max(1.5, Math.min(creepCapBase, arrivalRoom * 0.55))
-        : creepCapBase;
-      const settleFraction = Math.min(0.3, (creepCap * 0.8) / combatSpeed);
+      // The last few wu taper: a flat cap at the gate carries the hull through the berth's 20 wu
+      // prompt disc and out the far side (DEMO-BERTH-1).
+      const creepCap = berthSpeed != null ? Math.min(brakeFloor, 4 + arrivalRoom) : brakeFloor;
+      const settleFraction = Math.min(berthSpeed != null ? 1 : 0.3, (creepCap * 0.8) / combatSpeed);
       const commanded = Math.hypot(Math.max(0, throttle), strafe);
       if (commanded > settleFraction) {
         const k = settleFraction / commanded;

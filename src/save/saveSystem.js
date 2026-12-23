@@ -5781,7 +5781,7 @@ function sanitizeEntityFlagsForSave(flags, isPlayer = false) {
 // boost thrust exists — a save mid-window must resume inside the same window or the replay
 // diverges). Gesture fields (_boostHoldT, _dashCandidate, _burnActive) stay transient:
 // a double-tap may not span a save, and _burnActive is re-derived every tick anyway.
-const BOOST_SIM_STATE_KEYS = new Set(['_burnT', '_burnCdT', '_burnDir', '_boostArmed']);
+const BOOST_SIM_STATE_KEYS = new Set(['_burnT', '_burnCdT', '_burnDir', '_burnBleed', '_boostArmed']);
 
 function sanitizeBoostForSave(boost) {
   if (!boost || typeof boost !== 'object' || Array.isArray(boost)) return clonePlain(boost);

@@ -11,19 +11,19 @@ function mark(owner, view, x, z, a, length, width, life, color, drift = 0, dx = 
     dx * v, dz * v, Math.cos(a), Math.sin(a), PRIORITY);
 }
 
-/** Hitch: the catch. A run of gear teeth cut on the swing it is being flung round, ticking away ahead. */
+/** Hitch: the catch. The arc of a gear wheel cut on the swing it is flung round, teeth out, ticking away ahead. */
 export function presentCatch(owner, view, ship, anchor, dv) {
   const x = ship.pos.x - anchor.pos.x, z = ship.pos.z - anchor.pos.z;
   const radius = Math.hypot(x, z);
   if (!(radius > 1) || !dv) return;
   const side = Math.sign(dv), from = Math.atan2(z, x);
-  const teeth = 6 + Math.round(Math.min(1, Math.abs(dv) / 60) * 6);
-  const step = Math.min(0.2, 14 / radius);
+  const teeth = 6 + Math.round(Math.min(1, Math.abs(dv) / 60) * 4);
+  const step = Math.min(0.3, 19 / radius);
   for (let i = 0; i < teeth; i++) {
-    const a = from + side * step * (i + 1.4), tall = i % 3 === 0;
-    const r = radius + (tall ? 2 : 0);
-    mark(owner, view, anchor.pos.x + Math.cos(a) * r, anchor.pos.z + Math.sin(a) * r, a,
-      tall ? 26 : 15, tall ? 6 : 4.2, 0.24 + i * 0.045, tall ? BRASS : CYAN);
+    const a = from + side * step * (i + 1.2), x0 = Math.cos(a), z0 = Math.sin(a), life = 0.26 + i * 0.05;
+    mark(owner, view, anchor.pos.x + x0 * radius, anchor.pos.z + z0 * radius, a + Math.PI / 2,
+      step * radius * 1.12, 3.4, life, CYAN);
+    mark(owner, view, anchor.pos.x + x0 * (radius + 7), anchor.pos.z + z0 * (radius + 7), a, 13, 10, life, BRASS);
   }
 }
 
@@ -68,10 +68,13 @@ export function presentBowl(owner, view, at, nx, nz, side, stopped) {
     }
     return;
   }
-  // The mouldboard's edge goes with them, broadside on.
-  mark(owner, view, at.x + dx * 6, at.z + dz * 6, heading + Math.PI / 2, 58, 7, 0.28, HOT, 190, dx, dz);
+  // The plough's own V goes with them, point first.
+  for (const half of [-1, 1]) {
+    const a = heading + half * 2.2;
+    mark(owner, view, at.x + dx * 14 + Math.cos(a) * 19, at.z + dz * 14 + Math.sin(a) * 19, a, 42, 8, 0.3, HOT, 190, dx, dz);
+  }
   for (let i = -1; i <= 1; i++) {
-    const a = heading + (side || 0) * 0.4 + i * 0.42, ax = Math.cos(a), az = Math.sin(a);
-    mark(owner, view, at.x + ax * 16, at.z + az * 16, a, 34, 8, 0.4, i ? BRASS : HOT, 230, ax, az);
+    const a = heading + (side || 0) * 0.4 + i * 0.5, ax = Math.cos(a), az = Math.sin(a);
+    mark(owner, view, at.x + ax * 34, at.z + az * 34, a + Math.PI / 2, 20, 13, 0.4, BRASS, 230, ax, az);
   }
 }

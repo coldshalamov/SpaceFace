@@ -192,6 +192,8 @@ test('a burn saved mid-flight keeps its clock and its line, and flies on when th
   const saved = save.serializeData().entities.player;
   assert.equal(saved.boost._burnDir, f.player.boost._burnDir);
   assert.equal(saved.boost._burnT, f.player.boost._burnT);
+  f.key('ShiftLeft', false); f.key('KeyW', false); f.run(0.05);
+  assert.ok(save.serializeData().entities.player.boost._burnBleed > 0, 'a save while it bleeds still stops the ship');
 
   const owner = { ownedShips: [{ defId: 'ship_wasp', fittings: [] }], activeShipIndex: 0 };
   const back = await flight(t, 'ship_wasp');

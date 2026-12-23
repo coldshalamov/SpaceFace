@@ -32,7 +32,7 @@ async function chargeFrom(standOff, run) {
     }
     assert.ok(launched, 'the Maw charges');
     assert.ok(massScale < 0.5, 'the Maw is lightened at launch');
-    run({ runtime, boss, player });
+    run({ runtime, state, boss, player });
   } finally { runtime.dispose(); }
 }
 
@@ -40,6 +40,17 @@ test('the Keelbreaker leaves at its written speed even while the Maw is lightene
   chargeFrom(170, ({ boss }) => {
     const at = speedOf(boss);
     assert.ok(at > CHARGE * 0.8 && at <= CHARGE * 1.02, `left at ${Math.round(at)}`);
+  }));
+
+test('the Keelbreaker runs its lane until something stops it, and a wall opens its jaw', { timeout: 60_000 }, () =>
+  chargeFrom(170, ({ runtime, boss, state }) => {
+    const from = { ...boss.pos };
+    const fight = Object.values(state.capitalBossEncounters.fights).find((f) => f.bossId === boss.id);
+    for (let i = 0; i < 40; i++) runtime.step(DT);
+    const ran = Math.hypot(boss.pos.x - from.x, boss.pos.z - from.z);
+    assert.ok(ran > IRON_MAW.swarmMouth.keelbreakerLunge.distance * 0.75 || fight.mawStunUntil > fight.clock,
+      `ran ${Math.round(ran)}`);
+    assert.equal(fight.mawLunge, undefined, 'and the engines let go of it');
   }));
 
 test('a pilot the Keelbreaker catches is knocked away, not fired at the wall', { timeout: 60_000 }, () =>
