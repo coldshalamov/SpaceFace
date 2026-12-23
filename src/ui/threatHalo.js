@@ -1191,7 +1191,7 @@ export function createThreatHalo(root, bus) {
     return false;
   }
 
-  function resolvePlacement(projectedX, projectedY, missile, wide) {
+  function resolvePlacement(projectedX, projectedY, missile, wide, price = false) {
     if (!Number.isFinite(projectedX) || !Number.isFinite(projectedY)) return false;
 
     const centerX = viewportW * 0.5;
@@ -1222,8 +1222,8 @@ export function createThreatHalo(root, bus) {
     // A live countermeasure read adds the effect word beside the chevron ALONG the edge, so the
     // occupancy/reserved-rect solver must see that footprint, not just the 22px glyph.
     const alongGrow = missile && wide ? CM_LABEL_ALONG_PX : 0;
-    const width = missile ? MISSILE_SIZE_PX + (horizontal ? alongGrow : 0) : (horizontal ? ARC_SPAN_PX : ARC_DEPTH_PX);
-    const height = missile ? MISSILE_SIZE_PX + (horizontal ? 0 : alongGrow) : (horizontal ? ARC_DEPTH_PX : ARC_SPAN_PX);
+    const width = price ? 46 : missile ? MISSILE_SIZE_PX + (horizontal ? alongGrow : 0) : (horizontal ? ARC_SPAN_PX : ARC_DEPTH_PX);
+    const height = price ? 22 : missile ? MISSILE_SIZE_PX + (horizontal ? 0 : alongGrow) : (horizontal ? ARC_DEPTH_PX : ARC_SPAN_PX);
     const halfAlong = horizontal ? width * 0.5 : height * 0.5;
     const halfCross = horizontal ? height * 0.5 : width * 0.5;
 
@@ -1793,7 +1793,7 @@ export function createThreatHalo(root, bus) {
     rec._bossCastId = null;
   }
 
-  function applySlots(cmState) {
+  function applySlots(cmState, shop) {
     let shown = 0;
     let labelled = 0;
     const publicationAt = performance.now();
@@ -1893,6 +1893,13 @@ export function createThreatHalo(root, bus) {
       shown++;
     }
 
+    records.price = 0;
+    if (shop && resolvePlacement(shop.x, shop.y, false, false, true)) {
+      records.price = shop.price;
+      records.priceX = placement.x;
+      records.priceY = placement.y;
+      shown++;
+    }
     records.visible = shown > 0;
     writeAccessibleName();
   }
@@ -1907,7 +1914,7 @@ export function createThreatHalo(root, bus) {
       return rect ? { x: rect.x, y: rect.y, width: rect.width, height: rect.height } : null;
     },
     update(player, state, worldToScreen, obstacles = null, scheduled = false,
-      selected = state?.player?.targetId, gun = null, projections = null) {
+      selected = state?.player?.targetId, gun = null, projections = null, shop = null) {
       if (state) refreshWardScreenPublication(state);
       applyWardScreenMark(layer, state);
       if (!player || !state || typeof worldToScreen !== 'function' || !player.pos) {
@@ -1952,7 +1959,7 @@ export function createThreatHalo(root, bus) {
       // seeker holds a halo slot AND a CM is fitted (countermeasureReadiness → null otherwise),
       // so it is a contextual instrument over the exact threat the verb answers.
       const cmState = countermeasureSlotState(countermeasureReadiness(player), missileCount > 0);
-      applySlots(cmState);
+      applySlots(cmState, shop);
       return reranked;
     },
     destroy() {

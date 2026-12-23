@@ -4602,7 +4602,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     if (!massTagShown) setClass(lockMassTag, 'visible', markStillLive(lockMassTag));
     // Project on every displayed frame. An urgent change bypasses the scheduled ranking pass.
     const reranked = threatHalo.update(p, state, helpers.worldToScreen, getFlightTextObstacles(),
-      rankContacts, truth.selectedId, truth.effectiveGunTargetId, projections);
+      rankContacts, truth.selectedId, truth.effectiveGunTargetId, projections, floatingText.floorPadDots?.shop);
     if (rankContacts || reranked || contactMarkLifeLost()) solveContactMarks();
     rankContacts = false;
     if (overlayTick) updateSensePips(p);

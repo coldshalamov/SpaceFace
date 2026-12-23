@@ -966,6 +966,18 @@ export function drawThreatHaloRecords(ctx, layer, halo, now, reduced) {
     const rec = halo.missiles[i];
     if (rec && rec.show) drawHaloMissileRecord(ctx, layer, rec, now, reduced);
   }
+  if (halo.price) {
+    const x = Math.round(halo.priceX), y = Math.round(halo.priceY);
+    ctx.save();
+    ctx.fillStyle = layer.colors.amber;
+    ctx.beginPath();
+    ctx.moveTo(x - 23, y - 11); ctx.lineTo(x + 17, y - 11); ctx.lineTo(x + 23, y - 5);
+    ctx.lineTo(x + 23, y + 11); ctx.lineTo(x - 23, y + 11); ctx.closePath(); ctx.fill();
+    layer.inkText(ctx, String(halo.price), x, y, {
+      fill: '#17110a', family: '"SpaceFace Stencil", sans-serif', size: 14, weight: 800, align: 'center', shadow: 'none',
+    });
+    ctx.restore();
+  }
 }
 
 /** Far Foundry floor pads: the 8 px lit till dot (.sf-fp--far), from floatingText.js lean records. */
