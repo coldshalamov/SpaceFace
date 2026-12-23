@@ -137,9 +137,7 @@ import {
   buyCrucibleHangarHull,
   crucibleSwarmDepthView,
   SWARM_CHALLENGE_DAILY_WAVES,
-  SWARM_CHALLENGE_DAILY_BOUNTY,
   SWARM_CHALLENGE_WEEKLY_WAVES,
-  SWARM_CHALLENGE_WEEKLY_BOUNTY,
   overconfidenceStreak,
   runWhatKilledYouOffer,
   grudgeLedgerFor,
@@ -694,7 +692,7 @@ export const DAILY_CARD = Object.freeze({
   label: 'Daily',
   verb: 'Play today',
   blurb: 'The same seed for everyone, today.',
-  sub: `Your score goes on the daily board. Clear ${SWARM_CHALLENGE_DAILY_WAVES} rounds for a one-time ${SWARM_CHALLENGE_DAILY_BOUNTY} cr bonus.`,
+  sub: `Your score goes on the daily board. Clear ${SWARM_CHALLENGE_DAILY_WAVES} rounds for a one-time bonus.`,
 });
 
 export const GHOST_CARD = Object.freeze({
@@ -718,7 +716,7 @@ function weeklyDoorCard() {
     blurb: `${name}. ${blurb}`,
     sub: `${name}. ${blurb} Locked for this UTC week. Your Adventure save stays separate.`,
     // Only the Swarm ruleset pays it (challengePayoutFor), so only the Swarm card may promise it.
-    bonus: `Clear ${SWARM_CHALLENGE_WEEKLY_WAVES} rounds for a one-time ${SWARM_CHALLENGE_WEEKLY_BOUNTY} cr bonus.`,
+    bonus: `Clear ${SWARM_CHALLENGE_WEEKLY_WAVES} rounds for a one-time bonus.`,
   };
 }
 
@@ -814,8 +812,8 @@ export const crucibleScreen = {
     // the tuning baseline — an absent or unknown stake normalizes to it, never silently higher.
     // First-timers start on House Rules, the standard stake; after that, the stake last used.
     let stake = previous && previous.swarmStake ? normalizeSwarmStake(previous.swarmStake) : defaultSwarmStakeId();
-    // SWARM-06 §6.4: the Threat wager — opt-in cards that stack, each paying a Bounty
-    // multiplier for the honestly harder run. A retry restores the wager it flew; a daily
+    // SWARM-06 §6.4: the Threat wager — opt-in cards that stack for the honestly harder
+    // run. A retry restores the wager it flew; a daily
     // never carries one (shared challenge, shared purse — same law as the stake).
     const threatPicks = new Set(normalizeThreatIds(previous && previous.swarmThreats));
     let depthView = null;
@@ -1640,7 +1638,7 @@ export const crucibleScreen = {
     zoneBody.appendChild(zoneSentence);
     zoneLi.hidden = true;
 
-    // Only hulls carry over. This bay spends the profile’s banked Bounty.
+    // Only hulls carry over. This bay spends what the arena banked.
     const hangarBody = settingRow('Hangar', 'sf-crd-row--hangar');
     const hangarLi = hangarBody.parentNode;
     const hangarNote = el('p', 'k-sentence sf-crd-hangar', '');
@@ -1852,9 +1850,8 @@ export const crucibleScreen = {
       if (!on) return;
       try { doorProfile = loadCrucibleMeta(); } catch { /* keep the prior read */ }
       const hangar = (doorProfile && doorProfile.hangar) || emptyHangar();
-      const bounty = Math.max(0, Math.round(Number(hangar.bounty) || 0));
       const hulls = Array.isArray(hangar.ownedHulls) ? hangar.ownedHulls : [];
-      els.hangarNote.textContent = `Bounty ${bounty} cr — banked across runs. Buys permanent bay hulls; every run starts on an even footing.`
+      els.hangarNote.textContent = `Banked across runs. Buys permanent bay hulls; every run starts on an even footing.`
         + (hulls.length ? ` ${counted(hulls.length, 'hull', 'hulls')} in the bay.` : '');
       els.hangarHulls.innerHTML = '';
       for (const row of hangarHullRackView(hangar)) {
@@ -1875,7 +1872,7 @@ export const crucibleScreen = {
             cue('confirm');
           } else {
             els.hangarHint.textContent = res && res.reason === 'short'
-              ? 'The bounty cannot stand it yet — bank more in the arena.'
+              ? 'Not yet — bank more in the arena.'
               : res && res.reason === 'owned'
                 ? `${row.name} is already in the bay.`
                 : 'That hull did not land.';
