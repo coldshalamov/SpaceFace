@@ -663,7 +663,7 @@ export function createBroodEngine(deps = {}) {
     wave: 0,
     px, pz, vx, vz, heading, family, hp, alive, phase, timer, seedPhase,
     teleX, teleZ, teleDir,
-    lobX, lobZ, lobT, lobTotal, lobAlive,
+    lobX, lobZ, lobTX, lobTZ, lobT, lobTotal, lobAlive, lobTurned,
     lobCount: 0,
     poolX, poolZ, poolAge, poolTtl,
     poolCount: 0,

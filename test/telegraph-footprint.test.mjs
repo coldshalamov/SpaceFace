@@ -142,11 +142,11 @@ test('charger: the lane is as wide as the pass that hurts, and exactly that far'
   assert.ok(rows.length === 2);
 });
 
-test('the presentation mounts the lane footprint beside the hairline and disposes it', () => {
+test('the presentation mounts the lane footprint and disposes it', () => {
   const calls = [];
   const scene = { add: (o) => calls.push(['add', o.name]), remove: (o) => calls.push(['remove', o.name]) };
   const pres = createBroodPresentation(scene, 16);
-  assert.ok(pres.lanes && pres.lines && pres.lanes.name === 'sf-swarm-brood-lanes');
+  assert.equal(pres.lanes?.name, 'sf-swarm-brood-lanes');
   pres.dispose();
   assert.ok(calls.some((c) => c[0] === 'remove' && c[1] === 'sf-swarm-brood-lanes'));
 });
@@ -175,9 +175,8 @@ test('live charger telegraph and shield link join their true endpoints on either
     const owner = Object.create(vfx); owner.state = h.state; owner._broodPresentation = pres;
     try {
       assert.equal(owner._updateBroodPresentation(DT), true);
-      for (const mesh of [pres.lines, pres.lanes, pres.mlinks]) assert.equal(mesh.parent, scene);
-      assert.equal(pres.lines.count, 1); assert.equal(pres.lanes.count, 1); assert.equal(pres.mlinks.count, 1);
-      const line = endpoints(pres.lines); closePoint(line[0], x0, z0); closePoint(line[1], x1, z1);
+      for (const mesh of [pres.lanes, pres.mlinks]) assert.equal(mesh.parent, scene);
+      assert.equal(pres.lanes.count, 1); assert.equal(pres.mlinks.count, 1);
       const lane = endpoints(pres.lanes), len = Math.hypot(x1 - x0, z1 - z0);
       const reach = chargerLane(view, SWARM_BROOD_FAMILIES.find(f => f.id === 'charger').radius).reach;
       closePoint(lane[0], x0, z0);
@@ -185,4 +184,32 @@ test('live charger telegraph and shield link join their true endpoints on either
       const link = endpoints(pres.mlinks); closePoint(link[0], 20, -z); closePoint(link[1], 80, z);
     } finally { pres.dispose(); }
   }
+});
+
+test('acid keeps its landing mark in the air and its pool on the floor after the last spitter is dead', () => {
+  const h = boot();
+  const i = isolate(h.engine, 'spitter');
+  const body = h.engine.census().body;
+  body.px[i] = 120; body.pz[i] = 0;
+  stepSeconds(h, BROOD_SPITTER_WINDUP_S + 0.1);
+  assert.equal(h.engine.view.lobCount, 1, 'the acid is in the air');
+  const x = body.teleX[i], z = body.teleZ[i];
+  h.engine._killDirectForTest(i, 'terrain');
+  const pres = createBroodPresentation(new THREE.Scene(), 400);
+  const owner = Object.create(vfx); owner.state = h.state; owner._broodPresentation = pres;
+  const m = new THREE.Matrix4(), rim = new THREE.Vector3();
+  try {
+    stepSeconds(h, DT);
+    assert.equal(h.engine.view.aliveCount, 0);
+    assert.equal(owner._updateBroodPresentation(DT), true);
+    assert.equal(pres.rings.count, 1); pres.rings.getMatrixAt(0, m);
+    rim.set(1, 0, 0).applyMatrix4(m);
+    assert.ok(Math.abs(rim.x - x - spitterFootprintRadius(h.engine.view)) < 1e-3 && Math.abs(rim.z - z) < 1e-3, 'on the true splash');
+    stepSeconds(h, 1.6);
+    assert.equal(h.engine.view.poolCount, 1);
+    owner._updateBroodPresentation(DT);
+    assert.deepEqual([pres.rings.count, pres.pools.count, pres.pools.visible], [0, 1, true]);
+    pres.pools.getMatrixAt(0, m); rim.setFromMatrixScale(m);
+    assert.ok(Math.abs(rim.x - poolFootprintRadius(h.engine.view)) < 1e-3);
+  } finally { pres.dispose(); }
 });

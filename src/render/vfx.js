@@ -309,6 +309,7 @@ import {
 } from './vfx/gpuParticlePool.js';
 import {
   VFX_WAKE_PHASE_AFTER,
+  broodProbe,
   buildVfxWakeTable,
   createVfxWakeRegistry,
   indexMembershipEpoch,
@@ -7971,7 +7972,7 @@ export const vfx = {
     if (!pres) return false;
     const state = this.state;
     const view = state && state.swarmBrood;
-    if (!view || !(view.aliveCount > 0)) return pres.update(null, dt, {});
+    if (!broodProbe(state)) return pres.update(null, dt, {});
     const settings = state.settings || null;
     const video = settings && settings.video;
     const access = settings && settings.accessibility;

@@ -8088,7 +8088,9 @@ function consolidateStaticGroupDrawCalls(g) {
 // Small, flat and irregular — the lightest read on the field.
 function buildRemainHuskShards(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
-  const flake = () => new THREE.TetrahedronGeometry(0.52, 0).scale(1, 0.26, 0.7);
+  // Each flake peaks off centre, so its faces take the light differently.
+  const flake = () => new THREE.ConeGeometry(0.54, 0.44, 5).scale(1, 1, 0.6)
+    .applyMatrix4(new THREE.Matrix4().makeShear(0.5, 0, 0, 0, 0, 0));
   const poses = [
     { p: [0.14, 0.02, 0.10], ry: 0.5, s: [1.0, 1.0, 1.0] },
     { p: [-0.16, 0.07, -0.10], ry: 2.4, s: [0.8, 0.8, 0.8] },
@@ -8190,19 +8192,34 @@ function buildRemainGlassShards(g, kind, family) {
   }
 }
 
-// eel_body — the wake eel dead and slack: a long tapered body, blunt head, paddle tail.
-// The longest silhouette on the field — held on the line it reads as the whip it is.
+// eel_body — the wake eel dead and slack: a jointed body caught mid-coil, blunt head, paddle tail, its
+// lamps still lit down the spine. The longest silhouette on the field — held on the line it reads as
+// the whip it is.
+const eelCoil = x => 0.17 * Math.sin((x + 1.08) * 2.9);
+function eelJoints() {
+  const rows = [];
+  for (let i = 0; i <= 26; i++) {
+    const t = i / 26, joint = i % 3 === 0 ? 0.62 : i % 3 === 1 ? 1.12 : 0.92;
+    rows.push(new THREE.Vector2((0.25 - 0.17 * t) * joint, -1.1 + 2.2 * t));
+  }
+  const body = new THREE.LatheGeometry(rows, 9).rotateZ(-Math.PI / 2);
+  const p = body.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, p.getZ(i) + eelCoil(p.getX(i)));
+  body.computeVertexNormals();
+  return body;
+}
 function buildRemainEelBody(g, kind, family) {
   const shell = remainShellMaterial(kind, family);
-  remainMesh(g, 'remain:eel_body:body', () =>
-    new THREE.CylinderGeometry(0.09, 0.24, 2.2, 9).rotateZ(-Math.PI / 2),
-    shell, 'BroodRemain_EelBody_Body');
+  remainMesh(g, 'remain:eel_body:body', () => mergeCompatibleGeometries([eelJoints(),
+    new THREE.ConeGeometry(0.17, 0.5, 4).rotateZ(-Math.PI / 2).scale(1, 0.5, 1.6).translate(1.26, 0, eelCoil(1.1))]),
+  shell, 'BroodRemain_EelBody_Body');
   remainMesh(g, 'remain:eel_body:head', () =>
     new THREE.SphereGeometry(0.24, 9, 7).scale(1.35, 0.75, 0.85),
     shell, 'BroodRemain_EelBody_Head', [-1.08, 0, 0]);
-  remainMesh(g, 'remain:eel_body:fin', () =>
-    new THREE.ConeGeometry(0.15, 0.46, 4).rotateZ(-Math.PI / 2).scale(1, 0.5, 1.4),
-    shell, 'BroodRemain_EelBody_Fin', [1.24, 0, 0]);
+  remainMesh(g, 'remain:eel_body:lamps', () => mergeCompatibleGeometries([0, 1, 2, 3, 4, 5, 6].map((i) => {
+    const x = -0.86 + i * 0.27, r = 0.25 - 0.17 * (x + 1.1) / 2.2;
+    return new THREE.SphereGeometry(r * 0.3, 6, 4).scale(1.7, 0.7, 1).translate(x, r * 0.98, eelCoil(x));
+  })), remainGlowMaterial(kind, family, 1.6), 'BroodRemain_EelBody_Lamps');
 }
 
 // cracked_shell — the burrower's burst-open carapace: a shallow bowl split into two

@@ -231,9 +231,9 @@ const SMELTER_IDLE_HEX = 0x6c231b;
 function grateGlowRow(grate) {
   const across = grate.depth * (1 - SLAT_TOP_RAIL - SLAT_BOTTOM_RAIL);
   const centre = grate.depth * (SLAT_BOTTOM_RAIL - SLAT_TOP_RAIL) / 2;
-  // Each gap has one hot centre, cooling against both rails.
+  // A bed of coals: each gap burns unevenly along its length and cools against both rails.
   const positions = [], gains = [], index = [];
-  const bands = [.12, 1.16, .14];
+  const bands = [.08, .55, .95, 1, .95, 1, .9, .5, .08];
   const columns = 2 * grate.gaps + 1;
   for (let j = 0; j < bands.length; j++) {
     const v = centre + across * (j / (bands.length - 1) - .5);
@@ -241,8 +241,8 @@ function grateGlowRow(grate) {
       const u = grate.length * (i / (columns - 1) - .5);
       const k = gains.length;
       positions.push(grate.x + (grate.alongX ? u : v), GRATE_GLOW_Y, grate.z + (grate.alongX ? v : -u));
-      const seam = i % 2 ? 1.35 : .09;
-      gains.push(seam * bands[j] * (.94 + .17 * Math.sin(i * 5.1 + j * 3.7)));
+      const coal = .5 + .5 * Math.sin(i * 5.1 + j * 1.7) * Math.sin(i * 2.3 - j * 2.6);
+      gains.push((i % 2 ? 1.5 : .05) * bands[j] * (.1 + .9 * coal * coal));
       if (i && j) index.push(k - columns - 1, k - 1, k, k, k - columns, k - columns - 1);
     }
   }
@@ -839,10 +839,10 @@ function buildDropStencil() {
     for (let step = 0; step <= 18; step++) {
       const k = positions.length / 3;
       for (const side of [-1, 1]) {
-        const flake = Math.sin(31 * line + 17 * step + 2 * side);
-        const across = u + side * (.052 + .004 * flake - (flake < -.88 ? .038 : 0));
+        const flake = Math.sin((line * 12.9 + step * 78.2 + side * 37.7) * 437.5);
+        const across = u + side * (.056 - (flake > .72 ? .03 : 0));
         const along = (step / 9 - 1) * Math.sqrt(1 - across * across);
-        const wear = .44 + .13 * flake + .12 * Math.sin(step * 2.8 + line);
+        const wear = .56 + .08 * flake;
         vertex(.8 * across - .6 * along, .6 * across + .8 * along, .84, .16, .012, wear);
       }
       if (step) strip(k);

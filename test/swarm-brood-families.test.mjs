@@ -418,12 +418,12 @@ test('the renderer speaks the attack language: markers, lines, pools, lobs, fami
   const scene = { objects: [], add(o) { this.objects.push(o); }, remove(o) { const i = this.objects.indexOf(o); if (i >= 0) this.objects.splice(i, 1); } };
   const pres = createBroodPresentation(scene, 400);
   pres.update(engine.view, DT, { simTime: 0 });
-  assert.equal(scene.objects.length, 10, 'bodies + marks + pools + lines + lanes + lobs + tendril segs + machine links/beams/auras');
-  const [mesh, rings, pools, lines, lanes, lobs, segs] = scene.objects;
+  assert.equal(scene.objects.length, 9, 'bodies + marks + pools + lanes + lobs + tendril segs + machine links/beams/auras');
+  const [mesh, rings, pools, lanes, lobs, segs] = scene.objects;
   assert.equal(segs.count, 0, 'no champion wave, no worm — the chain mesh stays empty');
   assert.equal(mesh.count, engine.census().alive);
 
-  // A winding spitter draws its marker ring; a winding charger draws its line.
+  // A winding spitter draws its marker ring; a winding charger draws its lane.
   const si = familySlot(engine, 'spitter');
   const ci = familySlot(engine, 'charger');
   for (let k = 0; k < SWARM_BROOD_MAX; k++) {
@@ -438,8 +438,7 @@ test('the renderer speaks the attack language: markers, lines, pools, lobs, fami
   assert.equal(engine.census().body.phase[ci], BROOD_PHASE_WINDUP);
   pres.update(engine.view, DT, { simTime: 0.1 });
   assert.ok(rings.count >= 1, 'the spitter marker is drawn');
-  assert.ok(lines.count >= 1, 'the charger line is drawn');
-  assert.equal(lanes.count, lines.count, 'every committed line carries its damage-query lane (packet 02)');
+  assert.ok(lanes.count >= 1, 'the charger lane is drawn');
   // The lob lands and leaves its pool: the instruments follow the facts.
   h.player.pos.x = engine.census().body.teleX[si];
   h.player.pos.z = engine.census().body.teleZ[si];

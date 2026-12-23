@@ -422,13 +422,14 @@ export function createLivingPointer() {
       const side = j & 1 ? 1 : -1, n = j >> 1;
       const r = m.radius * (m.ready ? .88 : 1);
       if (hostile || m.scout) {
-        const bank = m.scout ? 0 : Math.floor(n / 18);
-        const t = m.scout ? n / 3 - 1 : (n % 18) / 8.5 - 1;
-        const x = .77 + .16 * bank + .2 * Math.abs(t);
-        plane(m.x, 0, m.z, side * r * x, r * t * .34 - m.r * .19, m.r * t);
-        lay(side * Math.sign(t) * r * .013, r * .022, m.r * .062);
-        W = bank || m.scout ? .85 : 1.32;
-        A = bank ? .58 : .98; HEAT = bank ? .08 : .45;
+        // A bent rack, and on it six teeth of three grains biting at the hull.
+        const tooth = !m.scout && n >= 18, k = (n - 18) % 3;
+        const t = m.scout ? n / 3 - 1 : tooth ? Math.floor((n - 18) / 3) / 2.5 - 1 : n / 8.5 - 1;
+        const x = (tooth ? .87 - .055 * k : .92) + .2 * Math.abs(t);
+        plane(m.x, 0, m.z, side * r * x, r * t * .34 - m.r * .19, m.r * t * .65);
+        if (tooth) lay(side * r * .03, 0, 0); else lay(side * Math.sign(t) * r * .013, r * .022, m.r * .04);
+        W = tooth ? 1.5 - .4 * k : m.scout ? .85 : 1.32;
+        A = .98; HEAT = tooth ? .15 : .45;
       } else if (friendly) {
         const t = (Math.floor(n / 4) - 2) * .18;
         plane(m.x, 0, m.z, side * r * (.89 + (n % 4) * .034), r * t - m.r * .19, t * m.r * 2);
