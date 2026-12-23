@@ -11,8 +11,10 @@ import { HAUL } from '../src/data/haul.js';
 import { CRYO_ARENA_ID, cryoZoneAt } from '../src/systems/cryoDriftArena.js';
 
 const speed = body => Math.hypot(body.vel.x, body.vel.z);
+// Just too slow for a wall to knock a ship off the haul.
+const PACE = 0.95 * HAUL.knockSpeed;
 const HEARD = ['run:waveCleared', 'run:wavePlanned', 'run:waveStarted', 'haul:launched', 'haul:dropped', 'haul:burst',
-  'swarmArena:debrisCarried', 'alert'];
+  'swarmArena:debrisCarried', 'wreck:settled', 'alert'];
 
 async function boot(t, options = {}) {
   const { runtime, state, bus, player } = await bootFoundrySwarm({ hullId: 'ship_kestrel', ...options });
@@ -37,15 +39,15 @@ async function boot(t, options = {}) {
     pos: { x: player.pos.x + x, z: player.pos.z + z }, vel, radius: 9, mass, hull: 1e6, hullMax: 1e6,
     physicsBody: { mass, dynamic }, data: { typeId: 'ast_common_rock' } });
   const ships = () => state.entityList.filter(e => e.alive !== false && e.type === 'ship' && e.id !== player.id && e.data?.runCohort === 'survival');
-  /** Swing the thing on the Rope into one ship after another until `count` are aboard. */
+  /** Swing the thing on the Rope into one ship after another until `count` are aboard, or one more if two break at once. */
   const gather = (core, count) => {
     for (let i = 0; i < 1500 && state.haul.ships.length < count; i++) {
       const far = ship => Math.hypot(ship.pos.x - core.pos.x, ship.pos.z - core.pos.z);
       const next = ships().sort((a, b) => far(a) - far(b))[0];
-      if (next && i % 10 === 0) push(core, 140 * (next.pos.x - core.pos.x) / far(next), 140 * (next.pos.z - core.pos.z) / far(next));
+      if (next && i % 10 === 0) push(core, PACE * (next.pos.x - core.pos.x) / far(next), PACE * (next.pos.z - core.pos.z) / far(next));
       step();
     }
-    assert.equal(state.haul.ships.length, count, 'they are aboard');
+    assert.ok(state.haul.ships.length >= count, `${state.haul.ships.length} of ${count} are aboard`);
   };
   const shoot = ship => runtime.getSystem('combat').kernel.routeDamage({ attackerId: player.id, targetId: ship.id,
     packet: scalarHitToDamagePacket({ damage: 400, damageType: 'kinetic', pos: { ...ship.pos } }), origin: { kind: 'weapon', id: 'wpn_autocannon_m' } });
@@ -84,10 +86,10 @@ function crossSwinging(t, h, core) {
     speeds.set(state.tick, speed(core));
     // The pilot goes on swinging it through the break, and leaves it alone as each stop comes.
     const planned = heard['run:wavePlanned'][0]?.tick;
-    if (state.run.phase !== 'cleanup' && !(state.tick > planned + 2 && state.tick < planned + 80)) return;
+    if (state.run.phase !== 'cleanup' && !(state.tick > planned + 2 && state.tick < planned + 87)) return;
     if (speed(core) < 45) way = -way; // a wall in the way: swing it back
     const x = core.pos.x - player.pos.x, z = core.pos.z - player.pos.z, d = Math.hypot(x, z) / way;
-    h.push(core, -90 * z / d, 90 * x / d);
+    h.push(core, -PACE * z / d, PACE * x / d);
   });
   h.step();
   speeds.set(state.tick, speed(core));
@@ -107,13 +109,17 @@ test('three ships on the Rope come along into round two, and one press throws th
   assert.equal(crate.data.roomOwner, 'survival-arena', 'in round one the crate is the room\'s');
   crossSwinging(t, h, crate);
   assert.equal(state.player.tether.active && state.player.tether.attachmentId, line, 'the same line');
-  assert.deepEqual(state.haul.ships.map(ship => ship.id), aboard);
-  assert.ok(aboard.every(id => state.entities.get(id)?.alive && state.entities.get(id)._haul === 'aboard'));
+  // Swung through the break it also sweeps up wrecks of the ships he shot, and nothing else.
+  const now = state.haul.ships.map(ship => ship.id), swept = now.slice(aboard.length);
+  const shot = heard['wreck:settled'].filter(p => p.sticks && p.coreId == null).flatMap(p => p.pieceIds);
+  t.diagnostic(`${swept.length} more swept up in the break`);
+  assert.deepEqual([now.slice(0, aboard.length), swept.filter(id => !shot.includes(id))], [aboard, []]);
+  assert.ok(now.every(id => state.entities.get(id)?.alive && state.entities.get(id)._haul === 'aboard'));
   assert.deepEqual([crate.alive, crate.data.roomOwner, crate.data.roomSolidId], [true, undefined, undefined], 'the crate is nobody\'s but his');
   assert.deepEqual(heard.alert.filter(p => p.key === 'swarm-throw-carried'), [], 'nobody has to tell him what is on his own Rope');
   assert.deepEqual([heard['haul:dropped'], heard['haul:burst']], [[], []]);
   h.fire();
-  assert.deepEqual(heard['haul:launched'].map(p => p.count), [3], 'round two opens with all of them in the air');
+  assert.deepEqual(heard['haul:launched'].map(p => p.count), [now.length], 'round two opens with all of them in the air');
 });
 
 test('a crate with nothing aboard comes along too', async t => {
@@ -147,17 +153,30 @@ test('a rock on the Rope keeps its speed as well, and only the one he threw is a
 });
 
 test('a haul in the air as the round ends flies on until it bursts', async t => {
-  const h = await boot(t), { state, heard, crate } = h;
+  const h = await boot(t), { state, player, heard, crate } = h;
   h.rope(crate);
   h.gather(crate, 3);
+  const x = crate.pos.x - player.pos.x, z = crate.pos.z - player.pos.z, d = Math.hypot(x, z);
+  h.push(crate, PACE * x / d, PACE * z / d);
+  h.step();
   h.fire();
-  assert.equal(heard['haul:launched'].length, 1);
+  const [{ count }] = heard['haul:launched'], speeds = new Map();
+  assert.ok(count >= 3);
   let flew = 0;
-  h.nextRound(() => { if (heard['run:waveCleared'].length > 0 && state.haulFlying) flew++; });
-  t.diagnostic(`in the air for ${flew} ticks after the round was cleared`);
-  assert.ok(flew > 10, 'the end of the round does not take it out of the air');
+  const watch = () => {
+    if (!state.haulFlying || heard['run:waveCleared'].length === 0) return;
+    flew++;
+    speeds.set(state.tick, speed(crate));
+  };
+  h.nextRound(watch);
   assert.deepEqual([crate.alive, crate.data.roomOwner], [true, undefined]);
-  assert.equal(heard['haul:burst'].length, 1);
+  // It may still be up as round two starts.
+  for (let i = 0; i < HAUL.flightTicks && state.haulFlying; i++) { h.step(); watch(); }
+  const { tick } = heard['run:wavePlanned'][0], [before, after] = [tick - 1, tick + 1].map(at => speeds.get(at));
+  t.diagnostic(`in the air for ${flew} ticks after the round was cleared, ${before?.toFixed(0)} to ${after?.toFixed(0)} WU/s as the next is planned`);
+  assert.ok(flew > 10, 'the end of the round does not take it out of the air');
+  assert.ok(before > 20 && Math.abs(after - before) < 0.05 * before, `nor does the next one stop it: ${before} to ${after}`);
+  assert.deepEqual(heard['haul:burst'].map(p => p.count), [count], 'it bursts once, with all of them');
 });
 
 test('a haul that bursts just before a round, or just before the card, is stopped nowhere', async t => {
@@ -173,6 +192,9 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
       const x = crate.pos.x - player.pos.x, z = crate.pos.z - player.pos.z, d = Math.hypot(x, z);
       h.push(crate, v * x / d, v * z / d);
     };
+    // None of them about to knock another: that takes speed too, and it is the room which must not.
+    const apart = () => ships.every((a, i) => ships.every((b, j) => j <= i || a.alive === false || b.alive === false
+      || Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) > a.radius + b.radius + 10));
     const ready = () => (stop === 'run:waveStarted' ? state.tick >= heard['run:wavePlanned'][0]?.tick + 10 : state.run.phase === 'draft');
     h.nextRound(() => {
       note();
@@ -182,7 +204,8 @@ test('a haul that bursts just before a round, or just before the card, is stoppe
       out(200);
       h.step();
       h.fire();
-    }, () => stop === 'run:waveStarted' || state.tick >= heard['haul:burst'][0]?.tick + 8);
+    }, () => stop === 'run:waveStarted' || (state.tick >= heard['haul:burst'][0]?.tick + 8 && apart())
+      || state.tick >= heard['haul:burst'][0]?.tick + 40);
     h.step();
     note();
     const { tick } = heard[stop][0], [before, after] = [tick - 1, tick + 1].map(at => speeds.get(at));
