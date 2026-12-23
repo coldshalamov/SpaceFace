@@ -946,7 +946,7 @@ export const bombs = {
   // displaced rounds return to the existing stock bag through the normal fitting operation.
   grantSwarmPayloadMagazine({ socketIndex, payloadId } = {}) {
     if (this._preparationInFlight || this.state?.run?.ruleset !== 'swarm'
-      || this.state.run.phase !== 'draft') return false;
+      || !['draft', 'refit'].includes(this.state.run.phase)) return false;
     const def = BOMB_DEFS[payloadId];
     const rt = ensureRuntime(this.state), i = Number(socketIndex);
     if (!def || !Number.isSafeInteger(i) || i < 0 || i >= rt.rack.sockets) return false;
