@@ -25,7 +25,6 @@ test('the audio tape loads the worklet by URL in a separate realm', () => {
 });
 
 test('lab pages, tools and tests have consumers independent of the shipping closures', () => {
-  assert.ok(live.closures.authoring.has('src/ui/kit/lab.js'));
   assert.ok(live.closures.tool.has('src/render/thruster/textures/encodePng.js'));
   assert.ok(live.closures.test.has('src/testing/bots/harness.js'));
   assert.deepEqual(live.leaks, []);

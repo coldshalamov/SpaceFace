@@ -18,7 +18,6 @@
     "src/features/towjaw/runtime.test.mjs": "test",
     "src/localization/fiveLocales.js": "test",
     "src/localization/gameLocalization.js": "tool",
-    "src/observability/sessionSamplers.js": "tool",
     "src/render/thruster/textures/encodePng.js": "tool",
     "src/render/thruster/textures/sample.js": "tool",
     "src/runtime/createAuthoritativeRuntime.js": "tool",
@@ -73,8 +72,7 @@
     "src/testing/playerTruth/packedRows.js": "tool",
     "src/testing/playerTruth/reader.js": "tool",
     "src/testing/policies/masslinePolicies.js": "tool",
-    "src/testing/simTestHost.js": "test",
-    "src/ui/kit/lab.js": "authoring"
+    "src/testing/simTestHost.js": "test"
   },
   "pageEdges": [
     "src/ai/core/brain.js -> src/render/tabletopPolicy.js",

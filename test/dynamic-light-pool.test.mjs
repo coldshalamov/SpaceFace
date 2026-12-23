@@ -112,7 +112,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const ALLOWED = new Set([
   'src/render/shipPreviewMount.js', 'src/ui/shipPreviewMount.js', 'src/render/uiStage.js',
   'src/render/asteroidInteriorPreview.js', 'src/render/partsLibrary.js',
-  'src/ui/asteroid/asteroidRenderer3d.js', 'src/ui/orrery/pipSpannerPreview.js',
+  'src/ui/asteroid/asteroidRenderer3d.js',
   // Scene setup: the sector key/rim + hemisphere, the pool's fixed two points, and the two player cones.
   'src/render/renderer.js', 'src/render/dynamicLightPool.js', 'src/render/heroRig.js', 'src/render/nocturne/runtime.js',
   // Director fixtures that adopt no lights build their own only in unit harnesses.
