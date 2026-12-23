@@ -73,6 +73,9 @@ const POSTER_PX = 480;
 const OUTLINE = 11;
 /** Where the light comes from, as a unit vector from the upper left. */
 const LIGHT = [0.62, 0.78];
+/** How much of the flood is left in the two dot screens: the fine one over the whole sheet, the deep one in a corner. */
+const FINE = [0.96, 0.87, 0.97];
+const DEEP = [0.88, 0.72, 0.9];
 
 const n1 = (v) => Math.round(v * 10) / 10;
 const list = (points) => points.map(([x, y]) => `${n1(x)},${n1(y)}`).join(' ');
@@ -95,17 +98,17 @@ function noise(seed) {
   };
 }
 
-/** The deeper shade of an ink: the dot field, and the shadow sides that are not navy. */
-function shadeOf(ink) {
+/** The ink, deeper: the dot screens, and every shadow that is not navy. `k` is how much of each channel is left. */
+function shadeOf(ink, k) {
   const n = parseInt(ink.slice(1), 16);
-  const channel = (shift, k) => Math.min(255, Math.round(((n >>> shift) & 255) * k));
-  return `rgb(${channel(16, 0.88)},${channel(8, 0.72)},${channel(0, 0.9)})`;
+  const channel = (shift, at) => Math.min(255, Math.round(((n >>> shift) & 255) * k[at]));
+  return `rgb(${channel(16, 0)},${channel(8, 1)},${channel(0, 2)})`;
 }
 
 /** One sheet on the press. Every call prints at once, in the order it is made. */
 function sheet(ink, seed) {
   const random = noise(seed);
-  const shade = shadeOf(ink);
+  const shade = shadeOf(ink, DEEP);
   const defs = [];
   const body = [];
   let count = 0;
@@ -135,15 +138,21 @@ function sheet(ink, seed) {
     body.push(`<polygon points="${list([corner(reach, 0), corner(-reach, 0), corner(-reach, reach), corner(reach, reach)])}" fill="${ink}" clip-path="url(#${clip})"/>`);
   }
 
-  /** The dot field behind the subject: one corner of the sheet, in the ink's deeper shade, its edge sprayed ragged. */
+  /**
+   * The dot field behind the subject, as the later sheets print it: the whole sheet in a fine screen a
+   * shade under the flood, then one corner in a coarser screen of the deeper shade, its edge sprayed ragged.
+   */
   function field(corner) {
+    const screen = (pitch, dot, colour, turn) => {
+      const id = next('d');
+      defs.push(`<pattern id="${id}" width="${pitch}" height="${pitch}" patternUnits="userSpaceOnUse" patternTransform="rotate(${turn})"><circle cx="${pitch / 2}" cy="${pitch / 2}" r="${dot}" fill="${colour}"/></pattern>`);
+      return `url(#${id})`;
+    };
+    body.push(`<rect width="${POSTER_PX}" height="${POSTER_PX}" fill="${screen(10, 2.2, shadeOf(ink, FINE), 18)}"/>`);
     const [x, y] = { nw: [0, 0], ne: [POSTER_PX, 0], sw: [0, POSTER_PX], se: [POSTER_PX, POSTER_PX] }[corner];
     const [dx, dy] = [x ? -1 : 1, y ? -1 : 1];
-    const dots = next('d');
-    const pitch = 13;
-    defs.push(`<pattern id="${dots}" width="${pitch}" height="${pitch}" patternUnits="userSpaceOnUse" patternTransform="rotate(18)"><circle cx="${pitch / 2}" cy="${pitch / 2}" r="4.2" fill="${shade}"/></pattern>`);
     const [a, b, c] = [[x, y], [x + dx * 360, y], [x, y + dy * 360]];
-    body.push(`<polygon points="${list([a, b, c])}" fill="url(#${dots})"/>`);
+    body.push(`<polygon points="${list([a, b, c])}" fill="${screen(13.5, 4, shade, -11)}"/>`);
     // Dry brush along the hypotenuse: short strokes that thin the field out instead of a ruled edge.
     for (let i = 0; i < 26; i += 1) {
       const t = 0.04 + random() * 0.92;
