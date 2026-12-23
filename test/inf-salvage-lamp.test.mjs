@@ -133,6 +133,17 @@ test('capacity holds: an eleventh hour furball cannot overflow the pool', () => 
   assert.ok(quads <= out.quadCapacity, 'emission stops at capacity instead of overrunning');
 });
 
+test('a wreck with no collider hangs on a haul in Swarm, and anywhere else keeps the lamp that warns of its reactor', () => {
+  const wreck = { id: 2, type: 'wreck', pos: { x: 40, z: 20 }, radius: 10, collides: false,
+    data: { salvagePool: { scrap: 2 }, unstableReactor: { dueAt: 9 } } };
+  const lit = run => {
+    const state = { playerId: 1, entities: new Map([[1, { id: 1, pos: { x: 0, z: 0 } }], [2, wreck]]), entityList: [wreck], settings: {}, run };
+    return Object.assign(Object.create(vfx), { state, _scene: new THREE.Scene() })._updateSalvageLamp(1);
+  };
+  assert.equal(lit(null), true);
+  assert.equal(lit({ kind: 'survival', ruleset: 'swarm' }), false);
+});
+
 test('a live lamp follows its moving wreck until stripped, distant or gone', () => {
   const player = { id: 1, pos: { x: 0, z: 0 } };
   const wreck = { id: 2, type: 'wreck', pos: { x: 40, z: 20 }, radius: 10,

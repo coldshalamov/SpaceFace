@@ -28,6 +28,7 @@ import { createNpcJobSignatureMethods } from './vfx/npcJobSignatureMethods.js';
 import { createPresentedSockets, buildPresentedSockets } from './vfx/presentedSockets.js';
 import { StatusMatterVfx, collectHeatedMaterialBodies } from './vfx/statusMatterVfx.js';
 import { hash32 } from '../core/rng.js';
+import { isSwarmRun } from '../core/runState.js';
 import { poolCoverBudgetForPreset } from '../core/videoSettingsDefaults.js';
 import {
   CombatContactVfx, emitCombatShatter, emitHaulBurst, emitHaulGrew, emitHaulLost, emitHaulShed, spawnCollisionSparks,
@@ -2519,6 +2520,7 @@ export const vfx = {
     this._freightLaneState = null;
     this._apronFlood = null;
     this._salvageLamp = null;
+    this._haulThrownId = null;
     this._stormPresence = {};
     this._stormTypes = [];
     this._stormStaticLastStep = null;
@@ -3110,6 +3112,11 @@ export const vfx = {
         emit(p, this._leanEffects, this._weaponPresenterLocalizer, flash, light,
           { reduced: this._isReduced(), pilot: this._playerPos(), core: this._ent(p.coreId)?.pos });
       });
+    }
+    // The wreck that carries a throw stays dark until it has burst (_isHauled).
+    add('haul:launched', (p) => { this._haulThrownId = p.coreId; });
+    for (const end of ['haul:burst', 'haul:caught', 'haul:dropped']) {
+      add(end, (p) => { if (p.coreId === this._haulThrownId) this._haulThrownId = null; });
     }
     add('collision:tearOff', (p) => this._onCollisionTearOff(p));
     add('combat:statusApplied', (p) => {
@@ -9572,6 +9579,21 @@ export const vfx = {
   // -------------------------------------------------------------------------
   _salvageLamp: null,
   _salvageLampIdleCadence: 0,
+  _haulThrownId: null,
+
+  /**
+   * Is this wreck part of the haul, on the Rope or thrown and not yet burst? A haul reads as a pile of
+   * painted ships, so nothing on one of these glows. A ship aboard has no collider of its own; what carries
+   * the others is on the Rope, or was the last thing thrown. Swarm only: elsewhere a wreck without a
+   * collider belongs to a mission, and its lamp warns of its reactor.
+   */
+  _isHauled(wreck) {
+    const { run, player } = this.state;
+    if (!isSwarmRun(run)) return false;
+    const line = player && player.tether;
+    return wreck.collides === false || wreck.id === this._haulThrownId
+      || !!(line && line.active && line.targetId === wreck.id);
+  },
 
   _initSalvageLamp() {
     if (!this._scene) return;
@@ -9644,7 +9666,7 @@ export const vfx = {
     for (let i = 0; i < wrecks.length && live < SALVAGE_LAMP_CAP; i++) {
       const e = wrecks[i];
       if (!e || e.alive === false || e.type !== 'wreck' || !e.pos) continue;
-      if (!salvageLampLive(e.data && e.data.salvagePool)) continue;
+      if (!salvageLampLive(e.data && e.data.salvagePool) || this._isHauled(e)) continue;
       const dx = px - e.pos.x, dz = pz - e.pos.z;
       if (dx * dx + dz * dz > range2) continue;
       writeSalvageLampQuads(scratch, e.pos.x, e.pos.z,
@@ -12588,7 +12610,8 @@ export const vfx = {
         bx, 0.5, bz,
         1.6, 0.9, 3.6, 0.20, 0.0, '#cfe8ff',
         ca * 1.6 + wobble(), sa * 1.6 + wobble());
-      if (pic.burn > 0.02) {
+      // The fire of one aboard a haul is out while it hangs there.
+      if (pic.burn > 0.02 && !this._isHauled(e)) {
         // Open flame: a combustion body licking out along the breach azimuth. SPR_COMBUSTION
         // carries its own accessibility scaling inside _spawnSprite — no extra dimming here.
         this._spawnSprite(SPR_COMBUSTION,
