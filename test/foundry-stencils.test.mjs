@@ -34,7 +34,7 @@ test('Foundry stencils: every quad is flat and faces up', () => {
     assert.ok(e1[1] * e2[0] - e1[0] * e2[1] > 0, 'triangle faces +y');
   }
   const ys = new Set(); for (let i = 0; i < p.count; i++) ys.add(p.getY(i));
-  assert.equal(ys.size, 1);
+  assert.equal(ys.size, 2, 'the deck, and the sawn column tops');
 });
 
 test('Foundry stencils: the wall tag is the smiley cell, flush on the camera-facing gatehouse wall, hash-stable, facing the camera', () => {
@@ -70,7 +70,7 @@ test('Foundry stencils: every BAY label is whole, reads toward -x, and spells it
     const n = digits[0].cell * 10 + digits[1].cell;
     assert.ok(n >= 1 && n <= 42);
   }
-  assert.equal(rows.filter(r => r.cell < 10).length, bays.length * 2, 'no lone digits');
+  assert.equal(rows.filter(r => r.cell < 10 && r.y === undefined).length, bays.length * 2, 'no lone digits');
 });
 
 test('Foundry hazard paint: every live machine is ringed on its open sides, cut to the footprint the plan authors, and the work-light matches', async () => {

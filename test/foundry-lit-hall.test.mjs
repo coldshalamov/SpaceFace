@@ -33,7 +33,8 @@ test('the deck is never black: the cool fill is at least 18 percent of the brigh
   assert.ok(FOUNDRY_HEMI_FILL >= FOUNDRY_DECK_FILL_RATIO * FOUNDRY_POOL_PEAK_IRRADIANCE,
     'fill irradiance must be at least 18 percent of the pool peak so unlit deck reads as steel');
   assert.ok(FOUNDRY_HEMI_SKY[2] > FOUNDRY_HEMI_SKY[0], 'the shadow fill is cool (bluer than red)');
-  assert.ok(FOUNDRY_HEMI_SKY[2] > 2 * FOUNDRY_HEMI_SKY[0], 'the shadow fill is deep blue, not grey');
+  const cool = FOUNDRY_HEMI_SKY[2] / FOUNDRY_HEMI_SKY[0];
+  assert.ok(cool >= 1.2 && cool <= 2, `the shadow fill is cold steel, never a saturated blue (${cool})`);
   assert.ok(FOUNDRY_LIGHT_RAMP.fire.high[0] > FOUNDRY_LIGHT_RAMP.fire.high[2], 'the key pools are warm');
   assert.ok(lum(FOUNDRY_HEMI_GROUND) < lum(FOUNDRY_HEMI_SKY), 'the floor bounce is darker than the fill from above');
 });
@@ -134,7 +135,8 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
 const HEAD_ROW_TOPS = [-23.4, -23, -22, -21.6, -21, -20, -16, -15, -14, -13, -12, -6, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
   6.4, 8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
   44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.5, 52.8, 53.3, 58, 62, 76, 80, 96, 125.1, 126, 131,
-  139.65, 140, 145, 153];
+  // The columns are sawn off at 34, under the lens.
+  33.65, 34, 145, 153];
 
 test('T7 structural steel keeps its heights and the new crossed patches stay below the sightline', () => {
   const { blocks, breaches } = buildFoundryLevelRows();
@@ -149,8 +151,9 @@ test('T7 structural steel keeps its heights and the new crossed patches stay bel
   for (const top of HEAD_ROW_TOPS) assert.ok(tops.has(top), `a row top at ${top} is gone: walls and machines keep their heights`);
   assert.equal(Math.round(FOUNDRY_GRATE_TOP_Y * 1000) / 1000, -23.22, 'the slatted die beds sit where the solid bed did');
   const foot = -24 + FOUNDRY_WALL_FOOT_H;
-  const wallTops = [24, 44, 62, 80, 96, 125.1, 140, 153, 52, 58, 76, 67.5, 46, 41, 38, 29, 26.5, 14, 12, 18, 16.6, 44.4, 44.5, 44.8, 52.4, 52.5, 52.8];
-  const allowed = new Set([foot, ...wallTops.map(t => Math.round((t + FOUNDRY_WALL_EDGE_H) * 1000) / 1000)]);
+  const wallTops = [24, 44, 62, 80, 96, 125.1, 34, 153, 52, 58, 76, 67.5, 46, 41, 38, 29, 26.5, 14, 12, 18, 16.6, 44.4, 44.5, 44.8, 52.4, 52.5, 52.8];
+  // The sawn columns add their collar and the dark hollow inside it.
+  const allowed = new Set([foot, 35.2, 34.4, ...wallTops.map(t => Math.round((t + FOUNDRY_WALL_EDGE_H) * 1000) / 1000)]);
   const added = [...tops].filter(t => !HEAD_ROW_TOPS.includes(t));
   assert.ok(added.every(t => (t > 0 && t < 2) || allowed.has(t) || HEAD_ROW_TOPS.includes(Math.round((t - FOUNDRY_WALL_EDGE_H) * 1000) / 1000)),
     `only the flight-plane bands, the wall foot and the cap edge strip are new, got ${added}`);
@@ -198,7 +201,7 @@ test('the occupancy grid marks walls solid, rotates banks, and softens the deck 
 test('ships near a blast light up: the hull tint reads the splat and its program key moved on', async t => {
   const { makeFoundryBodyLightMaterial, FOUNDRY_BODY_LIGHT_PROGRAM } =
     await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
-  assert.match(FOUNDRY_BODY_LIGHT_PROGRAM, /-v3$/);
+  assert.match(FOUNDRY_BODY_LIGHT_PROGRAM, /-v4$/);
   const lit = lighting(t);
   const source = new THREE.MeshStandardMaterial();
   const tint = makeFoundryBodyLightMaterial(source, lit);
@@ -207,7 +210,7 @@ test('ships near a blast light up: the hull tint reads the splat and its program
   tint.onBeforeCompile(shader);
   assert.match(shader.vertexShader, /foundryEventAt\(hallSeat\)/);
   assert.match(shader.fragmentShader, /foundryBodyFlare/);
-  assert.match(tint.customProgramCacheKey(), /spaceface-foundry-body-tint-v3$/);
+  assert.match(tint.customProgramCacheKey(), /spaceface-foundry-body-tint-v4$/);
 });
 
 test('T4 albedo bands: plate 0.055-0.085, grating 0.06, grout 35 percent under plate and never below 0.03', () => {

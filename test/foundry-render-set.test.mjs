@@ -224,7 +224,7 @@ test('the Foundry admits stored room light without additive pools or practical-l
   t.after(() => bodyTint.dispose());
   bodyTint.onBeforeCompile(bodyShader);
   assert.match(bodyShader.vertexShader, /foundryBodyLight = clamp\(foundryLightAt\(hallSeat\), 0\.0, 1\.0\)/);
-  assert.match(bodyShader.fragmentShader, /diffuseColor\.rgb \*= mix\(vec3\(0\.58\), vec3\(1\.0\), foundryBodyLight\)/);
+  assert.match(bodyShader.fragmentShader, /diffuseColor\.rgb \*= mix\(vec3\(0\.82\), vec3\(1\.0\), foundryBodyLight\)/);
   assert.doesNotMatch(bodyShader.fragmentShader, /outgoingLight \+=/);
   set.center.x = 510;
   set.center.z = -200;

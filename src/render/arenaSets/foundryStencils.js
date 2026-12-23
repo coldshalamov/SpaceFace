@@ -360,6 +360,17 @@ export function foundryStencilRows(plan) {
   // on the pillars with the lowest hash, on the side a worker would stand.
   const pillars = plan.solids.filter(piece => piece.obstacle === 'pillar')
     .map(piece => ({ piece, h: hash32(piece.local.x, piece.local.z, 77) })).sort((a, b) => a.h - b.h);
+  // The nearest bay's number, stencilled in each sawn column's hollow, read the same way as the BAY labels.
+  for (const { piece } of pillars) {
+    const { x, z } = piece.local;
+    let n = 0, near = Infinity;
+    FOUNDRY_BAYS.forEach((bay, i) => {
+      const d = (bay.x - x) ** 2 + (bay.z - z) ** 2;
+      if (d < near) { near = d; n = i + 1; }
+    });
+    const cap = { z, y: piece.top + 0.7, size: 20, ux: 0, uz: 1, hex: BONE };
+    rows.push({ ...cap, cell: Math.floor(n / 10), x: x + 6 }, { ...cap, cell: n % 10, x: x - 6 });
+  }
   let tags = 0;
   for (const { piece, h } of pillars) {
     if (tags >= MAX_SMILEY_TAGS) break;
@@ -434,7 +445,7 @@ export function buildFoundryStencilGeometry(rows) {
     color.setHex(hex).multiplyScalar(STENCIL_GAIN * (row.k ?? 1));
     corners.forEach(([cx, cz], k) => {
       const o = i * 12 + k * 3;
-      positions[o] = cx; positions[o + 1] = STENCIL_Y; positions[o + 2] = cz;
+      positions[o] = cx; positions[o + 1] = row.y ?? STENCIL_Y; positions[o + 2] = cz;
       normals[o + 1] = 1;
       colors[o] = color.r; colors[o + 1] = color.g; colors[o + 2] = color.b;
       uvs[i * 8 + k * 2] = uv[k][0]; uvs[i * 8 + k * 2 + 1] = uv[k][1];

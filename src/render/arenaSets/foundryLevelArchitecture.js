@@ -222,6 +222,9 @@ function obstacleRows(o, rows, hot, lamps, props) {
       rows.push([x, FLOOR + 5, z, hx * 2 + 10, 10, hz * 2 + 10, LEVEL_COLORS.hazard]);
       rows.push([x, FLOOR + 11, z, hx * 2 + 11, 2, hz * 2 + 11, LEVEL_COLORS.hazardDark]);
       rows.push([x, top - 3, z, hx * 2 + 8, 6, hz * 2 + 8, LEVEL_COLORS.pillarCap]);
+      // Sawn off: a bright collar round a dark hollow, where the bay number is stencilled.
+      edgeRim(rows, x, top, z, hx + 4, hz + 4);
+      rows.push([x, top + 0.2, z, hx * 1.1, 0.4, hz * 1.1, LEVEL_COLORS.hazardDark]);
       break;
     }
     case 'smelter': {

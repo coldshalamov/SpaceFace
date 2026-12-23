@@ -322,12 +322,14 @@ function onGatehouse(x, z, pad = 0) {
 // give way to the routes. At the fight camera (about 650 x 400 WU) a bay shows three to six
 // machines at once.
 
+// Nothing a pilot can fly beside is drawn higher. The lens is at 154 at rest.
+export const ROOM_TALLEST_Y = 64;
 /** Fixed obstacle kinds: half extents (WU) and visible top (world y). One table for sim and render. */
 export const FOUNDRY_OBSTACLE_KINDS = Object.freeze({
   // The full machine footprint. Only its two ends are solid.
   press: Object.freeze({ hx: 62, hz: 38, top: 12 }),
-  // A structural column carrying the roof trusses; it rises past the camera's reach.
-  pillar: Object.freeze({ hx: 22, hz: 22, top: 140 }),
+  // A structural column, cut off for the camera like the roof.
+  pillar: Object.freeze({ hx: 22, hz: 22, top: 34 }),
   // A smelter: a heavy hot block with a glowing mouth.
   smelter: Object.freeze({ hx: 46, hz: 46, top: 14 }),
   // A long, low machine bed (conveyor housing / lathe bed).
@@ -724,15 +726,15 @@ export function foundryGatehouseBay(hall, x, z, radius = 0) {
   return lx >= lo && lx <= hi && Math.abs(lz - g.z) <= g.hz - g.wall - r;
 }
 
-/** Doors nearer than this read as "just off the edge of the fight"; beyond it, distance costs. */
-export const FOUNDRY_DOOR_NEAR_WU = 1000;
+/** A door this near opens on, or just off, the glass: only among these does the asked side choose. */
+export const FOUNDRY_DOOR_NEAR_WU = 600;
 
 /**
- * Door candidates for an arrival, best first: the doors whose bearing from the pilot best
- * matches the bearing the caller proposed (the gate's side), with distance beyond the near
- * band costing as much as a wrong bearing — so packs come in through a nearby door on the right
- * side and travel to the fight. Pure ordering; the seat search owns admission (and skips a door
- * the pilot is standing too close to).
+ * Door candidates for an arrival, best first, the gatehouse included: doors that face the pilot
+ * within the near band, by turn from the bearing the caller asked for; then the other facing
+ * doors, nearest first; then the rest (a mouth that opens away from the pilot is behind steel),
+ * nearest first. Pure ordering; the seat search owns admission (and skips a door the pilot is
+ * standing too close to).
  */
 export function rankFoundryDoors(hall, from, toward) {
   if (!hall || !Array.isArray(hall.doors)) return [];
@@ -740,17 +742,17 @@ export function rankFoundryDoors(hall, from, toward) {
   const fz = from && Number.isFinite(from.z) ? from.z : hall.at.z;
   let want = Math.atan2((toward?.z ?? fz) - fz, (toward?.x ?? fx) - fx);
   if (!Number.isFinite(want)) want = 0;
-  const ranked = hall.doors.filter((door) => door.opening !== true).map((door, index) => {
+  const ranked = hall.doors.map((door, index) => {
     const dx = door.pos.x - fx;
     const dz = door.pos.z - fz;
-    const a = Math.atan2(dz, dx);
-    const turn = Math.abs(Math.atan2(Math.sin(a - want), Math.cos(a - want)));
-    // A door that faces away from the pilot (its mouth opens the other way) is behind steel.
-    const facing = -(dx * door.normal.x + dz * door.normal.z) >= 0 ? 0 : 4;
-    const far = Math.max(0, Math.hypot(dx, dz) - FOUNDRY_DOOR_NEAR_WU) / 500;
-    return { door, index, score: turn + far + facing };
+    const far = Math.hypot(dx, dz);
+    const facing = -(dx * door.normal.x + dz * door.normal.z) >= 0;
+    const group = !facing ? 2 : far <= FOUNDRY_DOOR_NEAR_WU ? 0 : 1;
+    const turn = Math.atan2(dz, dx) - want;
+    const score = group === 0 ? Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))) : far;
+    return { door, index, group, score };
   });
-  ranked.sort((p, q) => (p.score - q.score) || (p.index - q.index));
+  ranked.sort((p, q) => (p.group - q.group) || (p.score - q.score) || (p.index - q.index));
   return ranked.map((row) => row.door);
 }
 
@@ -781,6 +783,13 @@ export function foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) {
   const fz = fromZ - hall.at.z;
   const tx = toX - hall.at.x;
   const tz = toZ - hall.at.z;
+  // Out of the gatehouse bay there is one way: its door, not the shed's side wall.
+  const gate = hall.gateDoor;
+  if (gate && foundryGatehouseBay(hall, fromX, fromZ, 0) && !foundryGatehouseBay(hall, toX, toZ, 0)) {
+    out.x = gate.pos.x + 60 * gate.normal.x;
+    out.z = Math.max(gate.pos.z - 40, Math.min(gate.pos.z + 40, fromZ));
+    return true;
+  }
   if (!(Math.abs(fx) <= HX && Math.abs(fz) <= HZ)) return false;
   const from = routeRoom(fx);
   const to = routeRoom(tx);
