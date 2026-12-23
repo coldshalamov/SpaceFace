@@ -319,15 +319,17 @@ function rowDigests(row, source) {
 
 function evaluate(row, source, manifestRows, head) {
   const d = rowDigests(row, source);
+  const entry = manifestRows[row.id];
+  const outputsStale = !entry || entry.outputs !== d.outputs;
+  // A browser row's inputs change shape whenever shaders do, and only a browser bake can
+  // verify a new output — so the check flags a changed/missing output and otherwise
+  // reports BROWSER. --write adopts a rebaked output as the new baseline.
   let status;
-  if (row.browser) status = 'browser';
-  else if (d.missingInputs.length && head) status = 'skipped';
-  else if (d.missingInputs.length || d.missingOutputs.length) status = 'stale';
-  else {
-    const entry = manifestRows[row.id];
-    status = (!entry || entry.inputs !== d.inputs || entry.outputs !== d.outputs) ? 'stale' : 'fresh';
-  }
-  if (row.header && status === 'fresh') {
+  if (d.missingOutputs.length) status = 'stale';
+  else if (d.missingInputs.length) status = (head && !row.browser) ? 'skipped' : 'stale';
+  else if (row.browser) status = outputsStale ? 'stale' : 'browser';
+  else status = (!entry || entry.inputs !== d.inputs || outputsStale) ? 'stale' : 'fresh';
+  if (row.header && (status === 'fresh' || status === 'browser')) {
     const first = d.outputPaths[0];
     if (!first || !source.readText(first).startsWith(row.header)) status = 'stale';
   }
@@ -386,9 +388,11 @@ async function runProduct(row, rootDir) {
   if (result.stderr) process.stderr.write(result.stderr);
 }
 
-const fixLine = row => row.header
-  ? 'restore from ' + row.source
-  : 'node scripts/fresh.mjs --write --only=' + row.id;
+const fixLine = row => row.browser
+  ? 'node scripts/fresh.mjs --write --only=' + row.id + ' (adopt a rebake) or restore from ' + row.source
+  : row.header
+    ? 'restore from ' + row.source
+    : 'node scripts/fresh.mjs --write --only=' + row.id;
 
 function report(ev, { quietFresh = false } = {}) {
   const { row, status } = ev;
@@ -429,6 +433,12 @@ async function writeWorkTree(rootDir, { only, cheap }) {
     const ev = evaluate(row, source, manifestRows, false);
     if (ev.status === 'fresh') { console.log('[fresh] ' + row.id + ' OK'); continue; }
     if (ev.status === 'browser') { report(ev); continue; }
+    if (row.browser && !ev.missingInputs.length && !ev.missingOutputs.length) {
+      manifestRows[row.id] = { inputs: ev.inputs, outputs: ev.outputs };
+      changed = true;
+      console.log('[fresh] ' + row.id + ' adopted current bake');
+      continue;
+    }
     if (cheap && row.seconds > CHEAP_SECONDS) {
       console.error('[fresh] ' + row.id + ' stale; rebuild over ' + CHEAP_SECONDS + 's skipped: node scripts/fresh.mjs --write --only=' + row.id);
       continue;

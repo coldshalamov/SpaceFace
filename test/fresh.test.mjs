@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import test from 'node:test';
+import { products } from '../scripts/fresh.mjs';
+
+const ROOT = resolve(import.meta.dirname, '..');
+
+function freshIn(cwd, ...args) {
+  const result = spawnSync(process.execPath, ['scripts/fresh.mjs', ...args], {
+    cwd, windowsHide: true, encoding: 'utf8',
+  });
+  assert.ifError(result.error);
+  return result;
+}
+
+test('editing a declared source in a temp copy is reported stale and repairs with --write', () => {
+  const tmp = mkdtempSync(join(tmpdir(), 'sf-fresh-cas-'));
+  try {
+    // Mirror just the cas-headers row: the checker, its manifest, the generator,
+    // the vendored shader headers it reads and the generated module.
+    for (const rel of ['scripts/fresh.mjs', 'scripts/fresh-manifest.json', 'scripts/build-cas-shader.mjs',
+      'vendor/fidelityfx-cas/ffx_a.h', 'vendor/fidelityfx-cas/ffx_cas.h', 'src/render/casHeaders.generated.js']) {
+      cpSync(join(ROOT, rel), join(tmp, rel), { recursive: true });
+    }
+
+    // Baseline the temp copy first (the shared tree may have moved since the manifest).
+    const baseline = freshIn(tmp, '--write', '--only=cas-headers');
+    assert.equal(baseline.status, 0, baseline.stderr);
+    const clean = freshIn(tmp, '--check', '--only=cas-headers');
+    assert.equal(clean.status, 0, clean.stderr);
+
+    const source = join(tmp, 'vendor/fidelityfx-cas/ffx_cas.h');
+    writeFileSync(source, readFileSync(source, 'utf8') + '\n// fresh-test edit\n');
+
+    const stale = freshIn(tmp, '--check', '--only=cas-headers');
+    assert.equal(stale.status, 1, stale.stdout);
+    assert.match(stale.stderr, /\[fresh\] cas-headers \(src\/render\/casHeaders\.generated\.js\) stale/);
+    assert.match(stale.stderr, /node scripts\/fresh\.mjs --write --only=cas-headers/);
+
+    const touched = freshIn(tmp, '--stale-for=vendor/fidelityfx-cas/ffx_cas.h');
+    assert.equal(touched.status, 0);
+    assert.equal(touched.stdout.trim(), 'cas-headers');
+
+    const repair = freshIn(tmp, '--write', '--only=cas-headers');
+    assert.equal(repair.status, 0, repair.stderr);
+    const after = freshIn(tmp, '--check', '--only=cas-headers');
+    assert.equal(after.status, 0, after.stderr);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('every declared output exists', () => {
+  for (const row of products) {
+    for (const pattern of row.outputs) {
+      const found = globSync(pattern, { cwd: ROOT });
+      assert.ok(found.length > 0, `${row.id}: declared output ${pattern} matches nothing`);
+      if (!pattern.includes('*')) {
+        assert.ok(existsSync(join(ROOT, pattern)), `${row.id}: declared output ${pattern} is missing`);
+      }
+    }
+    assert.ok(row.inputs.length > 0, `${row.id}: no declared inputs`);
+  }
+});

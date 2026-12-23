@@ -29,7 +29,9 @@ const gatePaths = {
     'assets/ships/release/render-packages', 'assets/ui/generated/title', 'assets/ui/brand',
     'assets/background/foundry-light-bake.bin', 'assets/background/foundry-light-bake.json',
     'assets/background/env/deep_space_2k.hdr', 'assets/background/env/deep_space_2k.f16.bin',
-    'assets/background/env/deep_space_2k.f16.json'],
+    'assets/background/env/deep_space_2k.f16.json',
+    'assets/ships/parts/parts_manifest.json',
+    'tools/blender/forge/pickups/pickup_kit.py', 'tools/blender/forge/forge.py'],
   release: [...headless, ...BUNDLE_INPUTS, 'server.js', 'vercel.json'],
 };
 
