@@ -218,7 +218,7 @@ function haulStage(settings = { video: {} }, pool = null) {
     return { lamps: mesh.visible ? scratch.indexCount / 6 / SALVAGE_LAMP_QUADS_PER_WRECK : 0,
       flames: take(flashes).filter(flash => flash.color === '#ff8a3c').length, embers: take(embers).length };
   };
-  return { state, settle, look, emit(name, over = {}) {
+  return { state, system, settle, look, emit(name, over = {}) {
     const p = { ...HAUL_EVENTS[name], ...over };
     for (const { fn } of handlers.get(name) ?? []) fn(p);
     return { sparks: take(sparks), flashes: take(flashes), lights: take(lights), sent: take(sent), fireballs: take(fireballs) };
@@ -289,7 +289,37 @@ test('any other wreck still blows up, once', () => {
   assert.equal(now(h.emit('entity:destroyed', wreck)) + h.settle(), 1, 'gone any other way');
 });
 
-test('a throw that hits lights the room and sprays sparks all round; one that hits nothing only comes apart', () => {
+test('release peels off the moving core and a hit cuts through a hull or back off steel', () => {
+  for (const reduced of [false, true]) {
+    const h = haulStage({ video: { motionReduce: reduced } });
+    h.state.entities.set(9, { id: 9, occupantGeneration: 4, vel: { x: 0, z: 240 } });
+    h.emit('haul:launched');
+    const pool = h.system._combatContactVfx;
+    pool.update(h.state);
+    assert.equal(pool.batch.count, reduced ? 2 : 6);
+    assert.equal(pool.slots[0].angle, Math.PI / 2);
+    assert.deepEqual(data(pool).slice(0, 3).map(Math.round), [40, 2, 0]);
+    h.state.entities.delete(9);
+    h.state.simTime += .35;
+    const hit = h.emit('haul:burst');
+    h.state.simTime += .08;
+    pool.update(h.state);
+    assert.equal(pool.batch.count, reduced ? 2 : 8);
+    assert.ok(data(pool).every(Number.isFinite));
+    assert.equal(hit.sparks.length, reduced ? 24 : 48);
+    assert.ok(hit.sparks.filter(s => s.vx > 0).length >= hit.sparks.length * .7);
+    h.state.simTime += .45;
+    pool.update(h.state);
+    assert.equal(pool.batch.count, 0);
+    h.emit('haul:launched');
+    const wall = h.emit('haul:burst', { reason: 'wall', struck: 0 });
+    assert.ok(wall.sparks.filter(s => s.vx < 0).length >= wall.sparks.length * .7);
+    assert.equal(pool.live, 1, 'missing carrier still has a flight chord, but no guessed launch');
+    pool.dispose();
+  }
+});
+
+test('a hit with no known bearing sprays all round; one that hits nothing only comes apart', () => {
   const h = haulStage(), hit = h.emit('haul:burst');
   assert.deepEqual([hit.lights.length, hit.sparks.length, hit.flashes.length], [1, 48, 0]);
   const [light] = hit.lights;

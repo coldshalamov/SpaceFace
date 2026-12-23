@@ -2413,6 +2413,7 @@ export const vfx = {
     this._freightLaneState = null;
     this._salvageLamp = null;
     this._haulThrownId = null;
+    this._haulLaunch = null;
     this._haulRims = null;
     this._stormPresence = {};
     this._stormTypes = [];
@@ -2995,12 +2996,11 @@ export const vfx = {
     });
     const flash = (...args) => this._spawnSprite(SPR_FLASH, ...args);
     const light = (...args) => this._flashLight(...args);
-    for (const [event, emit] of [['haul:grew', emitHaulGrew], ['haul:shed', emitHaulShed],
-      ['haul:lost', emitHaulLost], ['haul:burst', emitHaulBurst]]) {
+    for (const [event, emit] of [['haul:grew', emitHaulGrew], ['haul:shed', emitHaulShed], ['haul:lost', emitHaulLost]]) {
       add(event, (p) => {
         if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return;
         emit(p, this._leanEffects, this._weaponPresenterLocalizer, flash, light,
-          { reduced: this._isReduced(), pilot: this._playerPos(), core: this._ent(p.coreId)?.pos });
+          { reduced: this._isReduced(), pilot: this._playerPos() });
       });
     }
     add('haul:grew', (p) => this._onHaulSlam(p));
@@ -3011,13 +3011,31 @@ export const vfx = {
       });
     }
     for (const event of ['run:started', 'sector:enter', 'game:newGame', 'save:loaded']) {
-      add(event, () => { if (this._masslineSwingTrace) clearSwingHaul(this._masslineSwingTrace.haul); });
+      add(event, () => {
+        this._haulThrownId = this._haulLaunch = null;
+        if (this._masslineSwingTrace) clearSwingHaul(this._masslineSwingTrace.haul);
+      });
     }
     add('run:started', () => this._slamVictims?.clear());
     // The wreck that carries a throw stays dark until it has burst (_isHauled).
-    add('haul:launched', (p) => { this._haulThrownId = p.coreId; });
+    add('haul:launched', (p) => {
+      this._haulThrownId = p.coreId;
+      const core = this._ent(p.coreId), v = core?.vel;
+      const angle = v && (p.coreGeneration == null || core.occupantGeneration === p.coreGeneration)
+        && Math.hypot(v.x, v.z) > 1 ? Math.atan2(v.z, v.x) : null;
+      this._haulLaunch = { x: p.x, z: p.z, angle };
+      if (angle != null) this._emitCombatContact('haul:launched', { pos: p, otherId: p.coreId, angle });
+    });
+    add('haul:burst', (p) => {
+      if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return;
+      const angle = emitHaulBurst(p, this._leanEffects, this._weaponPresenterLocalizer, flash, light, {
+        reduced: this._isReduced(), pilot: this._playerPos(), core: this._ent(p.coreId)?.pos,
+        launch: p.coreId === this._haulThrownId ? this._haulLaunch : null,
+      });
+      if (Number.isFinite(angle)) this._emitCombatContact('haul:burst', { pos: p, otherId: p.coreId, angle });
+    });
     for (const end of ['haul:burst', 'haul:caught', 'haul:dropped']) {
-      add(end, (p) => { if (p.coreId === this._haulThrownId) this._haulThrownId = null; });
+      add(end, (p) => { if (p.coreId === this._haulThrownId) this._haulThrownId = this._haulLaunch = null; });
     }
     add('collision:tearOff', (p) => this._onCollisionTearOff(p));
     add('combat:statusApplied', (p) => {
