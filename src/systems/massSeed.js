@@ -46,7 +46,7 @@ const PIN_V2_OMEGA = 18;        // 1/s: stiff enough that a ram is under 2 WU
 const PIN_V2_MAX_ACCEL = 12000; // wu/s²: how hard the ballast fights a displacement
 
 /** Make a staked body immovable in practice; returns what has to be restored, or null. */
-function ballastStakedBody(target) {
+export function ballastStakedBody(target) {
   const body = target && target.physicsBody;
   if (!body || !target.pos) return null;
   const keep = {
@@ -71,7 +71,7 @@ function ballastStakedBody(target) {
 }
 
 /** Give a body its own motion back when its stake ends (expiry, cut, boundary, save). */
-function unballastStakedBody(target, keep) {
+export function unballastStakedBody(target, keep) {
   if (!target || !keep) return;
   const body = target.physicsBody;
   if (body) {
