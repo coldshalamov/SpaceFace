@@ -5,7 +5,8 @@ import { resolveShot } from './uiBenchCatalog.mjs';
 // Reuse the context (viewport, phone/touch and media preferences) and the exact fixture URL.
 export async function createBenchArrival(page, url, { timeoutMs }) {
   const { origin, pathname, searchParams } = new URL(url);
-  const workedClaim = Boolean(resolveShot(searchParams.get('screen'))?.drill);
+  const shot = resolveShot(searchParams.get('screen'));
+  const workedClaim = Boolean(shot?.drill);
   // A walk can persist settings or records. Clear the cell's private web storage before each
   // bench document seeds itself, including the first arrival. Never run this on another page.
   await page.addInitScript(({ origin, pathname }) => {
@@ -27,6 +28,13 @@ export async function createBenchArrival(page, url, { timeoutMs }) {
       page.emit?.('spaceface:bench-navigation-end', { ...marker, committed });
     }
     await page.waitForFunction(() => window.__BENCH_READY === true, null, { timeout: timeoutMs });
+    // Settings can take input before the lazy flight instruments are painted.
+    if (shot?.screen === 'settings') {
+      await page.waitForFunction(() => {
+        const preview = document.querySelector('.orr-set-preview[data-mode="hud"]');
+        return !preview?.offsetWidth || !!preview.querySelector('.orr-cluster__key');
+      }, null, { timeout: timeoutMs });
+    }
     if (!workedClaim) return;
     // A mounted Works shell can still be waiting on WebGL and the authored rig. Use the same
     // readiness signal that enables steering before handing the bench a board to photograph.

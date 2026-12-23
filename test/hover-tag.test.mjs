@@ -258,7 +258,7 @@ test('Settings keeps its miniature separate and returns to one anchored tag, rop
     settings = add('div', 'settings');
     settingsScreen.mount(settings, ctx);
     settings.querySelector('#sf-settings-tab-access').click();
-    await new Promise(resolve => setImmediate(resolve)); // lazy flightCluster import
+    await new Promise(resolve => setImmediate(resolve)); // lazy HUD adapter import
     interaction.presentLinePointer(tow.id);
     assert.equal(root.querySelector('.sf-woi').hidden, true);
     const preview = settings.querySelector('.orr-set-preview');
@@ -267,6 +267,10 @@ test('Settings keeps its miniature separate and returns to one anchored tag, rop
     assert.equal(preview.querySelectorAll('.orr-cluster').length, 1);
     assert.equal(preview.querySelector('.orr-set-hud__frame').querySelector('.orr-cluster'), preview.querySelector('.orr-cluster'));
     assert.equal(preview.querySelector('.orr-cluster').hasAttribute('inert'), true);
+    const tools = preview.querySelectorAll('.orr-cluster__key');
+    assert.deepEqual([...tools].map(tool => tool.getAttribute('data-power')), ['line'], 'the opening round shows Rope');
+    assert.ok(tools[0].querySelector('.has-arsenal'), 'the fight supplies the authored Rope mark');
+    assert.ok(preview.querySelector('.orr-visor__more'));
     assert.equal(settings.querySelector('.orr-hud-cluster'), null);
     assert.equal(root.querySelector('.orr-set-preview'), null);
     assert.equal(doc.querySelectorAll('.orr-hud-cluster').length, 1);

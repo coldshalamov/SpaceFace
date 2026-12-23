@@ -588,6 +588,45 @@ function bindTouchInstruments(root) {
   };
 }
 
+// Settings shares the instrument and its bindings without mounting a second
+// flight host, owning the document skin or subscribing to game events.
+export function createPilotCluster(state, { onActivateSocket, onOpenMore } = {}) {
+  const player = state?.entities?.get?.(state.playerId);
+  const shipId = player?.data?.defId || player?.data?.shipId || 'ship_kestrel';
+  const def = SHIP_BY_ID.get(shipId);
+  return createFlightCluster({
+    shipId,
+    name: customNameForActiveHull(state) || def?.name || 'Hull',
+    classLine: `${def?.role || 'hull'} · tier ${Number.isFinite(def?.tier) ? def.tier : 0}`,
+    groups: buildOrdnanceGroups(readClusterBindings(state)),
+    restSlot: String(REST_SLOT_INDEX),
+    onActivateSocket,
+    onOpenMore,
+  });
+}
+
+export function unseenToolSlots(wave, seen, met, unmet = new Set()) {
+  if (wave === null) return null;
+  const record = { seen, wave };
+  unmet.clear();
+  for (const tool of SWARM_TOOLS) {
+    if (!met?.has(tool) && !swarmToolShown(record, tool)) {
+      unmet.add(tool === 'tk' ? TK_SLOT_INDEX : VERB_TO_SLOT[tool]);
+    }
+  }
+  return unmet;
+}
+
+export function readFlightDisplay(state, player, ordnance, root) {
+  const model = readClusterModel(state, player, { ordnance });
+  if (!model) return null;
+  const device = state?.input?.promptDevice || getPromptDevice();
+  model.moreKey = device === 'touch' ? 'TAP' : device === 'gamepad'
+    ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(state, 'contextWheel') || 'Q';
+  if (fightGlassOn(state, root)) model.speed = null;
+  return model;
+}
+
 /**
  * Mount the ORRERY Cluster into the live HUD root. Returns { update(state, p, slow), dispose }.
  * `slow` gates the ordnance read (it scans charges) to the HUD's slow clock; everything else is
@@ -597,12 +636,6 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   if (!root || typeof document === 'undefined') return null;
   injectOrrery();
   ensureStyle(document, 'sf-orrery-hud-host', HOST_CSS);
-  const player = state && state.entities && typeof state.entities.get === 'function' ? state.entities.get(state.playerId) : null;
-  const defId = (player && player.data && (player.data.defId || player.data.shipId)) || 'ship_kestrel';
-  const def = SHIP_BY_ID.get(defId);
-  const defName = (def && def.name) || 'Hull';
-  const classLine = `${def && def.role ? def.role : 'hull'} · tier ${def && Number.isFinite(def.tier) ? def.tier : 0}`;
-  const customName = customNameForActiveHull(state);
   const host = document.createElement('div');
   host.className = 'orr-hud-cluster';
 
@@ -734,16 +767,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
     }
   };
 
-  const cluster = createFlightCluster({
-    shipId: defId,
-    name: customName || defName,
-    classLine,
-    groups: buildOrdnanceGroups(readClusterBindings(state)),
-    // before anything is engaged the Hand rests on the Line: the game's signature verb
-    restSlot: String(REST_SLOT_INDEX),
-    onActivateSocket,
-    onOpenMore,
-  });
+  const cluster = createPilotCluster(state, { onActivateSocket, onOpenMore });
   cluster.el.setAttribute('data-why-above', '');
   host.appendChild(cluster.el);
   // The visor layout names itself on the host and on #hud (the rules that used :has() to find it
@@ -779,14 +803,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   const readUnmet = liveState => {
     lastWave = teachingWave(liveState);
     if (lastWave === null) return null;
-    const record = { seen: readProfileForRun(liveState)?.toolsSeen, wave: lastWave };
-    unmet.clear();
-    for (const tool of SWARM_TOOLS) {
-      if (!met.has(tool) && !swarmToolShown(record, tool)) {
-        unmet.add(tool === 'tk' ? TK_SLOT_INDEX : VERB_TO_SLOT[tool]);
-      }
-    }
-    return unmet;
+    return unseenToolSlots(lastWave, readProfileForRun(liveState)?.toolsSeen, met, unmet);
   };
   const ORDNANCE_LIVE_MS = 100; // 10 Hz refresh while a flash or aimed grip is live; edges rebuild at once
   let lastOrdnanceWall = -Infinity;
@@ -892,9 +909,8 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
         lastOrdnanceWall = nowWall;
         lastClaimedDigits = claimedDigits;
       }
-      const model = readClusterModel(liveState, p, { ordnance });
+      const model = readFlightDisplay(liveState, p, ordnance, root);
       if (model) {
-        const device = liveState?.input?.promptDevice || getPromptDevice();
         model.simTime = liveState.simTime;
         if (painted !== ordnance) {
           if (painted && lastWave !== null) {
@@ -913,11 +929,8 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
         }
         model.arrivalLive = arrivingUntil !== -Infinity;
         if (model.simTime >= arrivingUntil) arrivingUntil = -Infinity;
-        model.moreKey = device === 'touch' ? 'TAP' : device === 'gamepad'
-          ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(liveState, 'contextWheel') || 'Q';
         model.powerCaption = liveState?._uiBenchPowerCaption || activeCaption;
         model.struck = liveState.simTime - struckAt < STRUCK_S ? struck : 0;
-        if (fightGlassOn(liveState, root)) model.speed = null;
         cluster.update(model, p, step, motionReduced, flashReduced);
         if (document.documentElement?.dataset?.sfMobileFlight === '1') {
           if (!touch || touch.root.isConnected === false) {
