@@ -6278,6 +6278,9 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       setClass(arrow, 'sf-objarrow--edge', false);
       setClass(arrow, 'sf-objarrow--compact', true);
       setDataEdge(arrow, x > w * 0.62 ? 'right' : (y < 62 ? 'top' : 'left'));
+      // The first Rope: its key rides on the rock it takes, for whichever device is in the hand.
+      setAttr(arrow, 'data-key', waypoint.markerId === 'onboarding:tether' && !state.player?.tether?.active
+        && getPromptDevice() !== 'touch' ? taughtLatchKey(state) || '' : '');
       setArrowAngle(arrow, null);
       setStyle(arrow, 'transform', `translate3d(${x}px,${y}px,0)`);
       setDisplay(arrow, true);
