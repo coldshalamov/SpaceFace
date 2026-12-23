@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"director-1222-the-fight-looks-like-the-door","scope":"foundation","direction":"What you see in the fight is as good as what the door promises.","parts":["FX-FOUNDRY-NIGHT-SHIFT","FX-ROPE-ONE-TAUT-LINE"]},
     {"id":"director-1222-seven-ships","scope":"foundation","direction":"Seven ships that move like nobody else, each a different way to earn the throw.","parts":["FX-MULE-RIGHT-OF-WAY","PLAY-SAUCER-TEST-FLIGHT","PLAY-SAUCER-CHASE-AXES","PLAY-SHIP-DEMO-AT-DOOR","PLAY-TRY-ANOTHER-SHIP","FX-STERN-SECOND-FACE"]},
     {"id":"first-swing-and-flight","scope":"foundation","direction":"Get a repeatable physical result in Foundry and carry the same skill through the first Helios shift. Leave authored destinations to the world PR.","parts":["SIM-DART-MASS","SIM-HAUL-RETENTION","PLAY-INDEPENDENT-AIM","FX-ALIEN-SIGHT","SIM-ADVENTURE-HEIGHT","SIM-PLOW-CLEARS-A-LANE"]},
     {"id":"director-1222-tool-speed","scope":"foundation","direction":"Proof tools that no longer make everyone wait.","parts":["STRUCT-PICTURES-IN-SECONDS"]},
@@ -95685,6 +95686,88 @@
         "Director and Astra council, 22 December 2026: seven ships that move like nobody else, in this order: Hitch, Mule, Shiv, Pelican, Hornet, Drifter, Saucer."
       ],
       "outcome": "In the behind view you know a ship by its stern: the Hitch is a turning drum and one dirty bell, the Shiv one huge burner between two pinpricks, the Hornet a split launch collar that springs open."
+    },
+    {
+      "id": "FX-FOUNDRY-NIGHT-SHIFT",
+      "board": "art",
+      "title": "The Foundry looks like its own poster",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 1,
+      "seat": "opus",
+      "budgetMin": 240,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/arenaSets/foundrySet.js",
+        "src/render/arenaSets/foundryLevelArchitecture.js",
+        "src/render/arenaSets/foundryStoredLightMaterial.js",
+        "src/render/arenaSets/foundryLightBake.js",
+        "src/render/arenaSets/foundryStencils.js"
+      ],
+      "tests": [
+        "test/crowd-draw.test.mjs",
+        "test/hall-shafts.test.mjs",
+        "test/hit-feel-1.test.mjs",
+        "test/backbeat-crane.test.mjs"
+      ],
+      "player": "The fight happens in the furnace hall the door promised: a dark worn deck, fire below the grate, a red press that looks like it weighs forty tons, brass-shouldered wheel teeth. Your pale ship and the hot-edged enemies stand out against all of it.",
+      "design": "Build to the picture. Deck dark and quiet in the middle, heat and wear at the machines. One shared worn-steel sheet replaces flat colour on press, wheel, hearth and wall feet. The light comes from the fire, not from a white pool on the floor. No more draw calls or materials than before.",
+      "check": "Real stills at the same two cameras beside the picture, and at 320 px wide.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-FOUNDRY-NIGHT-SHIFT"
+      ],
+      "leadNotes": [
+        "Target picture and numbers: .devshots/fleet/dir-1222/foundry-look/ (14-A-night-shift.png, BUILD.md). The picture also lives in design/bible/pictures."
+      ],
+      "outcome": "The fight happens in the furnace hall the door promised: a dark worn deck, fire below the grate, a red press that looks like it weighs forty tons, brass-shouldered wheel teeth. Your pale ship and the hot-edged enemies stand out against all of it."
+    },
+    {
+      "id": "FX-ROPE-ONE-TAUT-LINE",
+      "board": "art",
+      "title": "The Rope is one thin taut line",
+      "domain": "FX",
+      "lane": "fx",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 1,
+      "seat": "opus",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/vfx.js",
+        "src/render/lineVisualProfile.js",
+        "src/render/masslinePresentation.js",
+        "src/render/masslineCableSurface.js",
+        "src/render/energy/energyMaterials.js"
+      ],
+      "tests": [
+        "test/action-vfx.test.mjs",
+        "test/vanquish-1.test.mjs",
+        "test/fh1-fight-read-rope.test.mjs",
+        "test/rope-larger-than-life.test.mjs"
+      ],
+      "player": "Slack, the Rope hangs in one lazy arc. Loaded, it snaps straight and thin, a nick of light runs to the catch, and it turns red and frays as you overload it.",
+      "design": "No permanent wave, beads or fat glow. Drawn under the ships. Fewer draws than before. Reduced motion and colour settings keep working.",
+      "check": "Stills at rest, latch, taut, overload and with three wrecks aboard, at full size and 320 px wide.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:FX-ROPE-ONE-TAUT-LINE"
+      ],
+      "leadNotes": [
+        "Target picture and numbers: .devshots/fleet/dir-1222/foundry-look/ (14-A-night-shift.png, BUILD.md). The picture also lives in design/bible/pictures."
+      ],
+      "outcome": "Slack, the Rope hangs in one lazy arc. Loaded, it snaps straight and thin, a nick of light runs to the catch, and it turns red and frays as you overload it."
     }
   ]
 }

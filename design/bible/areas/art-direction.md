@@ -119,3 +119,15 @@
 **Now.** Partly — rooms and card posters landed (bd4a0cddc6). Rows FX-PUNK-PIT-TALLY and FX-PUNK-DECAL-ATLAS open.
 
 **Picture.** Yes: P13
+
+### ART-11 What does a fight look like?
+
+**Decision.** Like [this picture](../pictures/foundry-night-shift.webp). The open floor is dark, worn and quiet. Heat, brass and wear gather at the machines, and fire sits below things, never painted on top. Your ship is the one pale thing. Enemies are dark with one hot edge. The Rope is a thin taut line. Every other place gets its own picture before it gets its own art, with its own colour and its own floor.
+
+**Why.** The door shows a furnace hall. The fight must not be a grey box.
+
+**Check.** Real frame beside the picture, then both at 320 pixels wide.
+
+**Now.** Being built, rows FX-FOUNDRY-NIGHT-SHIFT and FX-ROPE-ONE-TAUT-LINE.
+
+**Picture.** Yes: foundry-night-shift
