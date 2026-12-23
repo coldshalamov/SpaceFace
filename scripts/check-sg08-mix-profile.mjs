@@ -65,7 +65,6 @@ for (const cueId of CRITICAL_SLICE_EVENT_IDS) {
 }
 
 assertOneShotEnvelopeIsFinite('sfx_ui_alert');
-assertOneShotEnvelopeIsFinite('sfx_jump_charge');
 assert.equal(
   applyEnvelope(fakeAudioParam(), 0, 0.1, AUDIO_RECIPE_BY_ID.sfx_wpn_beam_laser.gainEnvelope, true).stopAt,
   Infinity,

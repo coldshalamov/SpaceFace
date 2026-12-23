@@ -4363,8 +4363,7 @@ export const audio = {
     const mixFamily = mixVoiceFamily(recipeId, recipe, busName, opts, klass);
     const mixRank = mixVoiceRank(mixFamily, opts);
     if (!deferred && !this._admitMixVoice(recipeId, recipe, busName, opts, klass, mixFamily, mixRank,
-      recipeId === 'sfx_wpn_flak' && opts.position != null && heardDist <= 180
-        && !opts.primary && !opts.playerOwned && !noDistanceCull)) return null;
+      opts.position != null && !noDistanceCull ? heardDist : Infinity)) return null;
 
     // AUDIO-AUDIT-1 / CX-066: repeated one-shots take a small ±4% detune so a long burst or
     // repeated impact is not the same waveform stamped twice. UI, voice and authored-pitch
@@ -4605,10 +4604,10 @@ export const audio = {
     (rt._dyingVoices || (rt._dyingVoices = [])).push(v);
   },
 
-  _admitMixVoice(recipeId, recipe, busName, opts, klass, mixFamily, mixRank, nearFlak = false) {
+  _admitMixVoice(recipeId, recipe, busName, opts, klass, mixFamily, mixRank, dist = Infinity) {
     const check = klass && mixFamily !== 'hero' ? admitOneShot(this.rt.voices, recipeId, recipe, {
       primary: opts.primary === true, critical: opts.critical === true, warning: opts.warning === true,
-      refusalSource: opts.refusalSource, nearFlak,
+      refusalSource: opts.refusalSource, dist,
     }) : null;
     if (check && !check.admit) return false;
     const protect = mixRank >= 3 || busName === 'ui' || busName === 'comms' || klass === 'tick'
@@ -4641,7 +4640,10 @@ export const audio = {
         sameLow = rank; sameOldest = start; same = i;
       }
     }
-    for (const v of rt.loopVoices || []) if (!v._stopped && v.mixFamily === mixFamily) used++;
+    // Beams may fill half a family's seats and no more, or ten held cuts would silence every hit.
+    let held = 0;
+    for (const v of rt.loopVoices || []) if (!v._stopped && v.mixFamily === mixFamily) held++;
+    used += Math.min(held, cap >> 1);
     if (used >= cap) {
       if (same < 0 || sameLow > mixRank) return false;
       victim = same;

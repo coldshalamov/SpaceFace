@@ -69,7 +69,6 @@ test('SHIFT-13: the spool voice itself stays caption-silent so the named line ne
     assert.equal(h.host.rt.voices.length, 1, 'the spool voice still plays');
     assert.equal(h.captions.length, 0, 'no generic spool caption stacks on the named one');
     assert.equal(JUMP_SPOOL_CAPTION_TEXT, 'Drive winding up.');
-    assert.equal(captionForGameplayRecipe('sfx_jump_charge', { category: 'cue' }).text, 'Drive winding up.');
     assert.equal(captionForGameplayRecipe('sfx_travel_gate_align', { category: 'cue' }).text, 'Drive winding up.');
   } finally { h.host.destroy(); }
 });

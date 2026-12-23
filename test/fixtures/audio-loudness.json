@@ -640,16 +640,6 @@
     "delta": -8.6
   },
   {
-    "id": "jump_charge",
-    "file": "assets/audio/engine/jump_charge.wav",
-    "family": "combat",
-    "seconds": 1.7,
-    "lufs": -14.9,
-    "truePeakDb": -0.2,
-    "target": -15,
-    "delta": 0.1
-  },
-  {
     "id": "jump_arrive",
     "file": "assets/audio/engine/jump_arrive.wav",
     "family": "combat",

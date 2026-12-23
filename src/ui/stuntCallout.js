@@ -77,8 +77,7 @@ function calloutRarity(value) {
 
 /**
  * Four event seams that were emitted and never subscribed by a player sense.
- * Open release-window already speaks through audio:cue massline.solutionLock;
- * the close did not. A ride, a cleared snag, and a throw named themselves
+ * The release window closing, a ride, a cleared snag, and a throw named themselves
  * nowhere this event could reach.
  * Returns null when the edge should stay quiet.
  */

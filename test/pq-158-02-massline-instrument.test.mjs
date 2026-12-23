@@ -104,7 +104,6 @@ test('release snap is distinct from break: recipe, caption, and pitch contour', 
   assert.equal(breakRecipe.type, 'layered');
   assert.ok(AUDIO_CUE_TO_RECIPE['massline.release'] === 'sfx_massline_release');
   assert.ok(AUDIO_CUE_TO_RECIPE['massline.reel'] === 'sfx_massline_reel_whine');
-  assert.ok(AUDIO_CUE_TO_RECIPE['massline.bridle'] === 'sfx_massline_bridle_chord');
 });
 
 test('reel, bridle, attach, strain, and break all speak on the instrument', () => {
@@ -130,7 +129,7 @@ test('_onMasslineInstrument plays all six events and captions them', () => {
   host.play = (recipeId, opts) => { plays.push({ recipeId, opts }); return { recipeId }; };
   host.bus = { emit(ev, p) { captions.push({ ev, p }); } };
   host.state = { tick: 40, player: { tether: { active: true, load: 0.6, strain: 0.4 } } };
-  host.rt = { _masslineReelLastTick: -1e9 };
+  host.rt = { _masslineReelLastTick: -1e9, voices: [], loopVoices: [] };
   host._onMasslineInstrument('attach', {});
   host._onMasslineInstrument('strain', {});
   host._onMasslineInstrument('reel', { before: 50, after: 30 });
@@ -160,7 +159,7 @@ test('a player cut is not voiced as a cable break', () => {
   host.play = (recipeId, opts) => { plays.push({ recipeId, opts }); return { recipeId }; };
   host.bus = { emit() {} };
   host.state = { tick: 40, player: { tether: { active: true, load: 0.6, strain: 0.4 } } };
-  host.rt = { _masslineReelLastTick: -1e9 };
+  host.rt = { _masslineReelLastTick: -1e9, voices: [], loopVoices: [] };
   const bus = {
     handlers: Object.create(null),
     on(ev, fn) { (this.handlers[ev] ||= []).push(fn); },

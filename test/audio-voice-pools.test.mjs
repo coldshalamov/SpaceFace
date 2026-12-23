@@ -46,18 +46,20 @@ test('the preset pools are the authored 48/32/24 tables', () => {
   assert.equal(MAX_AUDIO_VOICES, VOICE_POOLS.medium.oneShot);
 });
 
-test('class shares are the authored shots 10, hits 8, blasts 4', () => {
-  assert.equal(VOICE_CAPS.fire, 10);
-  assert.equal(VOICE_CAPS.hit, 8);
-  assert.equal(VOICE_CAPS.explosion, 4);
+test('class shares are the authored shots 5, hits 4, blasts 3', () => {
+  assert.equal(VOICE_CAPS.fire, 5);
+  assert.equal(VOICE_CAPS.hit, 4);
+  assert.equal(VOICE_CAPS.explosion, 3);
   const fire = { category: 'weapon' };
   const voices = [];
-  for (let i = 0; i < 10; i++) {
-    voices.push({ recipeId: i % 2 ? 'sfx_wpn_autocannon' : 'sfx_wpn_pulse_laser', recipe: fire, loop: false });
+  for (let i = 0; i < 5; i++) {
+    voices.push({ dist: 300 + i, recipeId: i % 2 ? 'sfx_wpn_autocannon' : 'sfx_wpn_pulse_laser', recipe: fire, loop: false });
   }
-  assert.equal(countClassVoices(voices, 'fire'), 10);
-  assert.equal(admitOneShot(voices, 'sfx_wpn_flak', fire, {}).admit, false,
-    'an eleventh unprotected shot waits: the class share is full even across different guns');
+  assert.equal(countClassVoices(voices, 'fire'), 5);
+  assert.equal(admitOneShot(voices, 'sfx_wpn_flak', fire, { dist: 290 }).admit, false,
+    'a sixth unprotected shot waits: the class share is full even across different guns');
+  assert.deepEqual(admitOneShot(voices, 'sfx_wpn_flak', fire, { dist: 60 }),
+    { admit: true, stealIndex: 4, cap: 5, klass: 'fire' }, 'a gun at your elbow takes the farthest seat');
   const protectedVerdict = admitOneShot(voices, 'sfx_wpn_flak', fire, { primary: true });
   assert.equal(protectedVerdict.admit, true, 'the player\'s own shot always finds a slot');
   assert.ok(protectedVerdict.stealIndex >= 0);
@@ -183,10 +185,10 @@ test('High caps repeated UI cues at six, steals the oldest and keeps a separate 
   assert.equal(h.rt.voices.length, MIX_VOICE_CAPS.other);
   assert.ok(!h.rt.voices.includes(first));
   for (let i = 0; i < 16; i++) {
-    assert.ok(audio._startLoopVoice('sfx_mining_beam', null, 0.6), `loop ${i} admitted`);
+    assert.ok(audio._startLoopVoice(i < 8 ? 'sfx_mining_beam' : 'sfx_station_hum', null, 0.6), `loop ${i} admitted`);
   }
   assert.equal(h.rt.loopVoices.length, 16, 'High holds 16 loops');
-  assert.equal(audio._startLoopVoice('sfx_mining_beam', null, 0.6), null);
+  assert.equal(audio._startLoopVoice('sfx_station_hum', null, 0.6), null);
 });
 
 // ---------------------------------------------------------------------------------------------
@@ -199,16 +201,17 @@ test('one-shots hold the preset pool; the classed world share leaves voice/UI sl
   assert.equal(worldLimit, 18);
 
   // The world mix saturates before the hardware ceiling.
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < VOICE_CAPS.fire; i++) {
     h.ctx.currentTime += 1 / 60;
     assert.ok(audio.play('sfx_wpn_autocannon', { position: { x: 5, z: 0 }, gain: 0.75 }), `shot ${i} admitted`);
   }
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < VOICE_CAPS.hit; i++) {
     h.ctx.currentTime += 1 / 60;
     assert.ok(audio.play('sfx.hullHit', { position: { x: 5, z: 0 }, gain: 0.7 }), `hit ${i} admitted`);
   }
   const worldLive = h.rt.voices.filter((v) => !v.loop).length;
-  assert.equal(worldLive, MIX_VOICE_CAPS.hits, 'mixed shots and hits stop at the shared cap');
+  assert.equal(worldLive, VOICE_CAPS.fire + VOICE_CAPS.hit);
+  assert.ok(worldLive <= MIX_VOICE_CAPS.hits, 'mixed shots and hits stop at the shared cap');
   assert.ok(worldLive < worldLimit, 'the rest remain available to the pilot');
   h.ctx.currentTime += 1 / 60;
   assert.ok(audio.play('sfx_ui_click', { gain: 0.8 }), 'UI still answers while the world share is full');
@@ -221,17 +224,17 @@ test('one-shots hold the preset pool; the classed world share leaves voice/UI sl
 
 test('500 bolt and impact cues cannot steal the hands, warnings or player response', () => {
   const { bus, rt } = boot('high');
-  assert.equal(Object.values(MIX_VOICE_CAPS).reduce((a, b) => a + b), 48);
+  assert.equal(Object.values(MIX_VOICE_CAPS).reduce((a, b) => a + b), 42);
   for (let i = 0; i < 8; ++i) bus.emit('run:pilotOffered', { cards: ['wide'] });
   for (let i = 0; i < 500; ++i) {
     audio.play(i % 2 ? 'sfx_wpn_autocannon' : 'sfx.hullHit', { position: { x: i + 5, z: 0 } });
   }
   assert.equal(rt.voices.filter(v => v.mixFamily === 'hero').length, 8);
-  assert.equal(rt.voices.filter(v => v.mixFamily === 'hits').length, 16);
+  assert.equal(rt.voices.filter(v => v.mixFamily === 'hits').length, VOICE_CAPS.fire + VOICE_CAPS.hit);
   const alert = audio.play('sfx_ui_click', { warning: true });
   assert.ok(alert && rt.voices.includes(alert));
   for (let i = 0; i < 12; ++i) assert.ok(audio.play('sfx_wpn_pulse_laser', { primary: true }));
-  assert.equal(rt.voices.filter(v => v.mixFamily === 'player').length, 10);
+  assert.equal(rt.voices.filter(v => v.mixFamily === 'player').length, VOICE_CAPS.fire);
   assert.ok(rt.voices.includes(alert));
   for (let i = 0; i < 20; i++) audio.play('sfx_ui_click', { gain: 0.8 });
   assert.equal(rt.voices.filter(v => v.mixFamily === 'other').length, MIX_VOICE_CAPS.other);
@@ -437,6 +440,32 @@ test('a 500-cue burst: old refused 9 loops and dropped player shots; now both ar
     `loop pool ${h.rt.loopVoices.length} must stay inside ${VOICE_POOLS.medium.loop}`);
 });
 
+test('forty ships fighting stay a handful of voices, and the ear keeps the nearest', () => {
+  const h = boot();
+  const ships = Array.from({ length: 40 }, (_, i) => ({ x: 30 + i * 22, next: (i % 11) / 24 }));
+  let peak = 0, sum = 0, frames = 0, nearShots = 0, nearHeard = 0, mine = 0;
+  for (let frame = 0; frame < 240; ++frame) {
+    const now = h.ctx.currentTime = 1 + frame / 60;
+    audio._gcVoices(now);
+    for (const [i, ship] of ships.entries()) {
+      if (frame / 60 < ship.next) continue;
+      ship.next += 1 / 2.2;
+      const position = { x: ship.x, z: 0 };
+      const heard = audio.play(i % 3 ? 'sfx_wpn_autocannon' : 'sfx_wpn_pulse_laser', { position, gain: 0.7 });
+      if (i < 3) { nearShots++; if (heard) nearHeard++; }
+      if (i % 3 === 0) audio.play('sfx.hullHit', { position, gain: 0.7 });
+    }
+    if (frame % 15 === 0) audio.play('sfx.killSmall', { position: { x: 60 + frame, z: 0 }, gain: 0.8 });
+    if (frame % 20 === 0) audio.play('sfx_explosion_small', { position: { x: 80 + frame, z: 0 }, gain: 0.8 });
+    if (frame % 8 === 0) { assert.ok(audio.play('sfx_wpn_pulse_laser', { primary: true, gain: 0.8 })); mine++; }
+    const live = h.rt.voices.filter(v => !v._stopped).length;
+    peak = Math.max(peak, live); sum += live; frames++;
+  }
+  console.log(`[forty ships] peak=${peak} mean=${(sum / frames).toFixed(1)} near=${nearHeard}/${nearShots} mine=${mine}`);
+  assert.ok(peak <= 12, `${peak} voices at once`);
+  assert.ok(nearHeard >= nearShots * 0.75, `the three nearest guns are heard ${nearHeard}/${nearShots}`);
+});
+
 test('steal fades are the authored 10 ms', () => {
   assert.equal(STEAL_FADE_S, 0.01);
 });
@@ -561,7 +590,6 @@ test('a close flak intercept can replace a distant thump, preserving the player 
   }
   const intercept = (shipId, x) => bus.emit('pds:intercept', { shipId, weaponId: 'wpn_flak_turret_s', pos: { x, z: 0 } });
   const flak = () => rt.voices.filter(v => v.recipeId === 'sfx_wpn_flak');
-  intercept(1, 70);
   intercept(2, 250);
   assert.equal(flak().length, 0);
   intercept(2, 70);

@@ -187,10 +187,8 @@ const UI_BLIP_IDS = new Set([
   'sfx_ui_open', 'sfx_ui_back', 'sfx_ui_tab', 'sfx_ui_confirm', 'sfx_ui_error', 'sfx_ui_hover',
 ]);
 
-// SHIFT-13: the jump spool's one short caption. Both spool voices carry it — the live
-// gate-align voice (presentation.travel.gate_align -> sfx_travel_gate_align) and the
-// ui_charge_start-mapped dive charge (sfx_jump_charge) — so whichever voice plays, the
-// words are the spool's, never a countdown.
+// SHIFT-13: the jump spool's one short caption, on its one voice (presentation.travel.gate_align ->
+// sfx_travel_gate_align). The words are the spool's, never a countdown.
 export const JUMP_SPOOL_CAPTION_TEXT = 'Drive winding up.';
 
 const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
@@ -265,7 +263,6 @@ const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
   sfx_wanted_clear: Object.freeze({ text: 'The warrant clears.', urgency: 'normal', event: 'heat.clear' }),
   'sfx.shieldBreak': Object.freeze({ text: 'Shields down.', urgency: 'high', event: 'shield.break' }),
   sfx_shield_blowout_discharge: Object.freeze({ text: 'Shields blow out.', urgency: 'high', event: 'shield.blowout' }),
-  sfx_reactor_overload: Object.freeze({ text: 'The reactor runs away.', urgency: 'high', event: 'kill.overload' }),
   'sfx.tetherLatch': Object.freeze({ text: "Line's on.", urgency: 'normal', event: 'massline.attach' }),
   sfx_tether_latch_lock: Object.freeze({ text: 'The latch locks.', urgency: 'normal', event: 'massline.latch' }),
   sfx_tether_strain_creak: Object.freeze({ text: "Easy — she's straining.", urgency: 'warn', event: 'massline.strain' }),
@@ -284,7 +281,6 @@ const EXPLICIT_RECIPE_CAPTIONS = Object.freeze({
   sfx_encounter_escalation: Object.freeze({ text: 'Incoming telegraph.', urgency: 'high', event: 'encounter.telegraph' }),
   sfx_cash_register: Object.freeze({ text: 'Credits received.', urgency: 'normal', event: 'money.register' }),
   sfx_mission_accept: Object.freeze({ text: 'Mission accepted.', urgency: 'normal', event: 'mission.accept' }),
-  sfx_jump_charge: Object.freeze({ text: JUMP_SPOOL_CAPTION_TEXT, urgency: 'normal', event: 'jump.spool' }),
   sfx_travel_gate_align: Object.freeze({ text: JUMP_SPOOL_CAPTION_TEXT, urgency: 'normal', event: 'jump.spool' }),
   sfx_mission_complete: Object.freeze({ text: 'Mission complete.', urgency: 'normal', event: 'mission.complete' }),
   'sfx.cruiseEngaged': Object.freeze({ text: 'Cruise engaged.', urgency: 'normal', event: 'cruise' }),

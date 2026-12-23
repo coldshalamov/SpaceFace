@@ -91,7 +91,6 @@ export const SAMPLE_MANIFEST = Object.freeze(new Map([
   ['engine_thrust_loop', { file: 'assets/audio/engine/engine_thrust_loop.wav', tier: 0, loop: true, seconds: 3.0 }],
   ['boost_whoosh', { file: 'assets/audio/engine/boost_whoosh.wav', tier: 1, loop: false, seconds: 0.7 }],
   ['dash_punch', { file: 'assets/audio/engine/dash_punch.wav', tier: 1, loop: false, seconds: 0.4 }],
-  ['jump_charge', { file: 'assets/audio/engine/jump_charge.wav', tier: 1, loop: false, seconds: 1.7 }],
   ['jump_arrive', { file: 'assets/audio/engine/jump_arrive.wav', tier: 1, loop: false, seconds: 1.0 }],
   ['travel_lock', { file: 'assets/audio/engine/travel_lock.wav', tier: 1, loop: false, seconds: 0.5 }],
   ['travel_gate', { file: 'assets/audio/engine/travel_gate.wav', tier: 1, loop: false, seconds: 1.5 }],

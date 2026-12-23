@@ -26,8 +26,6 @@ test('INST-24: primary cue table resolves all 5 field deploy kinds', () => {
     const expected = EXPECTED_RECIPES[kind];
     assert.equal(fieldDeployRecipe(kind), expected, `${kind} must resolve to ${expected}`);
     assert.equal(resolveAudioCueRecipeId(`fields:deployed:${kind}`), expected);
-    assert.equal(resolveAudioCueRecipeId(`fields.deployed.${kind}`), expected);
-    assert.equal(resolveAudioCueRecipeId(`field.deploy.${kind}`), expected);
     assert.equal(resolveAudioCueRecipeId(kind), expected);
   }
 });

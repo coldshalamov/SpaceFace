@@ -35,21 +35,7 @@ export const SECOND_RINSE_AUDIO_RECIPES = Object.freeze([
     filterQ: 0.6,
     gainMult: 0.4,
   }),
-  // U-08 texture rows: the wash's smaller witnesses — drain tick, stall creak, runoff hiss.
-  Object.freeze({
-    id: 'sfx.secondRinse.drainTick',
-    category: 'world',
-    type: 'oscillator',
-    wave: 'square',
-    baseFreq: 940,
-    freqSweep: [940, 620],
-    sweepTimeS: 0.03,
-    gainEnvelope: { attack: 0.002, decay: 0.03, sustain: 0, release: 0.04 },
-    filterType: 'bandpass',
-    filterFreq: 1900,
-    filterQ: 3.2,
-    gainMult: 0.28,
-  }),
+  // U-08 texture rows: the wash's smaller witnesses — stall creak, runoff hiss.
   Object.freeze({
     id: 'sfx.secondRinse.stallCreak',
     category: 'world',

@@ -339,7 +339,6 @@ const EMITTED_CUES = {
   ui_tick: { distinct: true }, ui_deny: { distinct: true }, ui_alert: { distinct: true },
   ui_dock: { distinct: true }, ui_confirm: { distinct: true }, ui_click: { distinct: false },
   ui_accept: { distinct: true }, ui_undock: { distinct: true },
-  ui_charge_start: { distinct: true }, ui_charge_abort: { distinct: true },
   click: { distinct: false }, hover: { distinct: true }, ui_hover: { distinct: true },
   confirm: { distinct: true },
   deny: { distinct: true }, alert: { distinct: true }, warning: { distinct: true }, error: { distinct: true },
@@ -349,7 +348,7 @@ const EMITTED_CUES = {
   sfx_power_slot_ready: { distinct: true }, sfx_shield_regen_start: { distinct: true },
   sfx_room_kill_punch: { distinct: true },
   // Gameplay
-  loot_collect: { distinct: true }, mining_core_fizzle: { distinct: true },
+  mining_core_fizzle: { distinct: true },
   shield_break: { distinct: true }, cm_chaff: { distinct: true }, cm_ecm: { distinct: true },
   sfx_explosion_small: { distinct: true },
   // Berth & station lifecycle: the shift bell is the stationLife / forge-karaoke wake (emitted
@@ -379,7 +378,7 @@ const EMITTED_CUES = {
   'combat.status.burning': { distinct: true },
   'combat.status.goo': { distinct: true },
   // Massline Physics Identity (Wave M2): throw/sling/tumble/bullet-time/cloak/jettison semantics.
-  'massline.throw': { distinct: true }, 'massline.solutionLock': { distinct: true },
+  'massline.throw': { distinct: true },
   'massline.sling': { distinct: true }, 'massline.tumble': { distinct: true },
   'massline.bulletTimeIn': { distinct: true }, 'massline.bulletTimeOut': { distinct: true },
   'massline.cloakOn': { distinct: true }, 'massline.cloakOff': { distinct: true },

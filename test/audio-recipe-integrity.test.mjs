@@ -5,6 +5,7 @@
 // while the thing the gate exists to catch walks straight through.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
 
 import { RECIPES, SAMPLE_BINDINGS } from '../src/data/audioRecipes.js';
 import { SAMPLE_MANIFEST, resolveSampleBinding } from '../src/audio/sampleLibrary.js';
@@ -142,4 +143,22 @@ test('no sample binding names a sample that is not in the manifest', () => {
     .filter((b) => !SAMPLE_MANIFEST.has(b.id))
     .map((b) => b.id);
   assert.deepEqual(missing, [], `bindings name absent samples: ${missing.join(', ')}`);
+});
+
+test('every recipe is played by something', () => {
+  // A sound nobody asks for is weight in the catalog and a lie to whoever reads it. Families whose ids
+  // are built at run time are named by the string that builds them.
+  const built = [/^ambient_(machine|fauna)_/, /^sfx_(morrow_bell|vesper_resonator|arrival|bracket|ruckus)_/, /^bolus_/];
+  const root = new URL('../src/', import.meta.url);
+  const quoted = new Set();
+  for (const file of readdirSync(root, { recursive: true })) {
+    if (!/\.m?js$/.test(file) || file.includes('generated')) continue;
+    const text = readFileSync(new URL(file.replaceAll('\\', '/'), root), 'utf8')
+      // Neither its own definition nor a sample or caption row filed under its name is a caller.
+      .replace(/\bid: '[\w.]+',(?=\s*(\/\/.*\s*)*(category|type|twin|share)\b)/g, '');
+    for (const [, id] of text.matchAll(/['"`]([\w.]{4,})['"`]/g)) quoted.add(id);
+  }
+  const silent = RECIPES.map((recipe) => recipe.id)
+    .filter((id) => !quoted.has(id) && !built.some((family) => family.test(id)));
+  assert.deepEqual(silent, []);
 });

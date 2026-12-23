@@ -1562,18 +1562,6 @@ export const RECIPES = [
     lfoRate: 7, lfoDepth: 0.04,
   },
 
-  // --- Jump/warp charge (rising energy buildup) ---
-  {
-    id: 'sfx_jump_charge',
-    category: 'engine',
-    type: 'oscillator',
-    baseFreq: 80, freqSweep: [80, 800], sweepTimeS: 1.5,
-    wave: 'sawtooth',
-    gainEnvelope: { attack: 0.1, sustain: 0.8, release: 0.3 },
-    filterType: 'lowpass', filterFreq: 600, filterQ: 3.0,
-    lfoRate: 12, lfoDepth: 0.15,
-  },
-
   // --- Jump/warp arrival (decompression whoosh + shimmer) ---
   {
     id: 'sfx_jump_arrive',
@@ -1766,14 +1754,6 @@ export const RECIPES = [
       { type: 'oscillator', wave: 'sine', baseFreq: 130, freqSweep: [130, 42], sweepTimeS: 0.18, gainEnvelope: { attack: 0.005, decay: 0.16, sustain: 0.2, release: 0.14 }, delayS: 0.02, gain: 1.8 },
       { type: 'noise_burst', filterType: 'highpass', filterFreq: 3000, filterQ: 0.7, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0, release: 0.02 }, delayS: 0.015, repeatCount: 3, repeatIntervalS: 0.034, gain: 1.6 },
     ],
-  },
-  {
-    // Electrical blowout pop for player shield collapse: sharp capacitive discharge + violent snap
-    id: 'sfx_shield_blowout_pop',
-    category: 'explosion',
-    type: 'layered',
-    layers: ['sfx_shield_blowout_discharge', 'sfx_shield_break_crack'],
-    gainMult: 1.56,
   },
   {
     id: 'sfx_shield_blowout_discharge',
@@ -2221,22 +2201,8 @@ export const RECIPES = [
     layers: ['sfx_kill_capital_sub', 'sfx_kill_capital_noise', 'sfx_kill_crackle'],
     gainMult: 2.56,
   },
-  // Reactor-overload tell (feature 13): a rising whine under a stressed shudder, ~0.4 s, that
-  // resolves into the delayed boom. Same window the audio kill path already holds for capitals.
   {
-    id: 'sfx_reactor_overload_whine',
-    category: 'explosion',
-    type: 'oscillator',
-    wave: 'sawtooth',
-    baseFreq: 220,
-    freqSweep: [220, 920],
-    sweepTimeS: 0.38,
-    gainEnvelope: { attack: 0.03, sustain: 0.18, release: 0.1 },
-    filterType: 'bandpass', filterFreq: 1100, filterQ: 3.2,
-  },
-  {
-    // Low stressed body under the whine; the whine's sweep drags across its harmonics, which is
-    // where the "machinery running away" beating comes from.
+    // A causal reaction building: a low stressed shudder before the delayed boom.
     id: 'sfx_reactor_overload_shudder',
     category: 'explosion',
     type: 'oscillator',
@@ -2246,13 +2212,6 @@ export const RECIPES = [
     sweepTimeS: 0.36,
     gainEnvelope: { attack: 0.02, sustain: 0.12, release: 0.12 },
     filterType: 'lowpass', filterFreq: 240, filterQ: 1.1,
-  },
-  {
-    id: 'sfx_reactor_overload',
-    category: 'explosion',
-    type: 'layered',
-    layers: ['sfx_reactor_overload_whine', 'sfx_reactor_overload_shudder'],
-    gainMult: 0.64,
   },
   // Docking cradle capture (feature 14): the magnetic guide takes hold — a short servo seat under
   // a soft confirm blip. Quieter than the final dock clunk; this is the approach, not the latch.
@@ -3103,15 +3062,6 @@ export const RECIPES = [
   // Journey family: a restrained A/E harmonic language. Every recipe is finite; the sustained
   // cruise bed remains exclusively owned by the engine-hum cruise tier.
   {
-    id: 'sfx_travel_lane_lock',
-    category: 'engine',
-    type: 'oscillator',
-    wave: 'triangle',
-    baseFreq: 98, freqSweep: [98, 147], sweepTimeS: 0.24,
-    gainEnvelope: { attack: 0.015, sustain: 0.04, release: 0.24 },
-    filterType: 'lowpass', filterFreq: 760, filterQ: 1.0,
-  },
-  {
     id: 'sfx_travel_gate_approach',
     category: 'engine',
     type: 'oscillator',
@@ -3154,16 +3104,6 @@ export const RECIPES = [
       { type: 'noise_burst', filterType: 'bandpass', filterFreq: 3200, filterQ: 1.2, gainEnvelope: { attack: 0.002, decay: 0.055, sustain: 0.08, release: 0.05 }, gain: 2.6 },
       { type: 'oscillator', wave: 'sawtooth', baseFreq: 350, freqSweep: [350, 1700], sweepTimeS: 0.07, gainEnvelope: { attack: 0.002, decay: 0.07, sustain: 0, release: 0.03 }, filterType: 'lowpass', filterFreq: 3800, distortionAmount: 0.35, distortionCurve: 'tanh', gain: 1.2 },
     ],
-  },
-  // Solution lock: one clean rising blip when the release window first opens (indicator goes hot).
-  {
-    id: 'sfx_massline_solution',
-    category: 'ui',
-    type: 'oscillator',
-    wave: 'sine',
-    baseFreq: 660, freqSweep: [660, 990], sweepTimeS: 0.06,
-    gainEnvelope: { attack: 0.002, sustain: 0.0, release: 0.08 },
-    gainMult: 0.65,
   },
   // Self-sling: a deep swelling whoosh as the anchor flings the ship out.
   // (type was 'noise', which the synth does not render — corrected to 'noise_filtered' so the
@@ -3242,17 +3182,6 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.005, sustain: 0.02, release: 0.16 },
     filterType: 'bandpass', filterFreq: 700, filterQ: 1.4,
     gainMult: 0.55,
-  },
-  // Jettison kick: a blunt rear-quarter thud (reaction mass leaving the hold).
-  // (type was 'noise' — corrected to 'noise_filtered'; intent unchanged.)
-  {
-    id: 'sfx_massline_jettison',
-    category: 'engine',
-    type: 'noise_filtered',
-    baseFreq: 90,
-    gainEnvelope: { attack: 0.004, sustain: 0.02, release: 0.18 },
-    filterType: 'lowpass', filterFreq: 420,
-    gainMult: 0.75,
   },
   // FB-073 — cargo jettison: pods leaving the hold. Same blunt rear-quarter thud register as the
   // massline kick (its dash_punch sample binding is shared at rate 0.8), a touch lower and longer
@@ -5363,7 +5292,6 @@ export const SAMPLE_BINDINGS = {
   sfx_shield_break_crystal: { id: 'shield_break', share: 0.6 },
   sfx_shield_break_crack: { id: 'shield_blowout', share: 0.45, rate: 1.4 },
   'sfx.shieldBreak': { id: 'shield_break', share: 0.62 },
-  sfx_shield_blowout_pop: { id: 'shield_blowout', share: 0.62 },
   sfx_shield_blowout_discharge: { id: 'shield_blowout', share: 0.5 },
   sfx_shield_blowout_alarm: { id: 'ui_alert', share: 0.55, rate: 1.2 },
 
@@ -5465,12 +5393,10 @@ export const SAMPLE_BINDINGS = {
   'sfx.cruiseCharging': { id: 'travel_gate', share: 0.55 },
   'sfx.cruiseEngaged': { id: 'engine_thrust_loop', share: 0.55 },
   'sfx.cruiseSnared': { id: 'travel_fail', share: 0.55 },
-  sfx_jump_charge: { id: 'jump_charge', share: 0.55 },
   sfx_jump_arrive: { id: 'jump_arrive', share: 0.6 },
 
   // travel family
   sfx_travel_motif: { id: 'travel_lock', share: 0.5, rate: 0.8 },
-  sfx_travel_lane_lock: { id: 'travel_lock', share: 0.6 },
   sfx_travel_gate_approach: { id: 'travel_gate', share: 0.5, rate: 1.2 },
   sfx_travel_gate_align: { id: 'travel_gate', share: 0.55 },
   sfx_travel_commit_window: { id: 'travel_lock', share: 0.5, rate: 1.4 },
@@ -5496,14 +5422,12 @@ export const SAMPLE_BINDINGS = {
 
   // massline / tether
   sfx_massline_throw: { id: 'massline_throw', share: 0.62 },
-  sfx_massline_solution: { id: 'ui_lock', share: 0.5, rate: 0.9 },
   sfx_massline_sling: { id: 'massline_sling', share: 0.62 },
   sfx_massline_tumble: { id: 'massline_tumble', share: 0.6 },
   sfx_massline_bt_in: { id: 'massline_bt', share: 0.6 },
   sfx_massline_bt_out: { id: 'massline_bt', share: 0.6, rate: 1.35 },
   sfx_massline_cloak_on: { id: 'massline_cloak', share: 0.6 },
   sfx_massline_cloak_off: { id: 'massline_cloak', share: 0.6, rate: 1.4 },
-  sfx_massline_jettison: { id: 'dash_punch', share: 0.5, rate: 0.8 },
   // FB-073: the cargo jettison voice shares the massline kick's punch recording at the same rate.
   sfx_cargo_jettison: { id: 'dash_punch', share: 0.5, rate: 0.8 },
   // Aft rack ejector: the massline release recording a register down — ordnance

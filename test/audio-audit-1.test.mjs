@@ -225,7 +225,7 @@ function lcg(seed) {
 function busySwarmSecond({ perRecipeCaps }) {
   const GLOBAL_CAP = perRecipeCaps ? VOICE_POOLS.medium.oneShot : 12;
   const LIFE = { fire: 0.16, hit: 0.25, kill: 1.2, explosion: 1.5, overload: 0.45, ui: 0.1 };
-  const RECIPE = { fire: 'sfx_wpn_autocannon', hit: 'sfx.hullHit', kill: 'sfx.killSmall', explosion: 'sfx_explosion_small', overload: 'sfx_reactor_overload', ui: 'sfx_ui_confirm' };
+  const RECIPE = { fire: 'sfx_wpn_autocannon', hit: 'sfx.hullHit', kill: 'sfx.killSmall', explosion: 'sfx_explosion_small', overload: 'sfx_reactor_overload_shudder', ui: 'sfx_ui_confirm' };
   const RECIPE_DEF = { fire: { category: 'weapon' }, hit: { category: 'impact' }, kill: { category: 'explosion' }, explosion: { category: 'explosion' }, overload: { category: 'explosion' }, ui: { category: 'ui' } };
   const random = lcg(20261201);
   const events = [];

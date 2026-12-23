@@ -31,7 +31,7 @@ The game starts unmuted with a mid-level master. The first click, touch or key p
 
 **Radio and barks.**
 - `src/systems/barkDirector.js` (`barkDirector`) observes AI and world state, picks lines from `src/data/barks.js`, and writes only `state.barkDirector` receipts. It sends lines through `src/ui/voiceArbiter.js` (`voiceArbiter`, `CHANNEL_PRIORITY`). It reads `settings.audio.voice` and `comms` as the speech gate, and emits `barkDirector:silence`, which the audio system listens to.
-- `src/audio/barkVoice.js`: `FACTION_VOICE_REGISTERS`, `resolveBarkVoice`, `radioBandForDistance`, `BARK_RECIPE_ID` (`sfx_bark_radio`); `barkPcmCache.js` caches speech PCM.
+- `src/audio/barkVoice.js`: `FACTION_VOICE_REGISTERS`, `resolveBarkVoice`, `radioBandForDistance`, `BARK_RECIPE_ID` (`sfx_bark_radio`); `barkPcmCache.js` caches the rendered line bodies.
 - `src/systems/bandRadio.js` (`bandRadio`) is the deterministic radio-band state; `bandBeds.js` (`createBandBedRuntime`) is its cosmetic carrier sound.
 
 **Captions.** `recipeCaptions.js` and `src/ui/captions.js` (`resolveAccessibilityCue`) give essential cues a visible caption with a clock bearing, so the game reads with sound off.
@@ -43,7 +43,7 @@ The game starts unmuted with a mid-level master. The first click, touch or key p
 ## 3. Rules and numbers in force
 
 - Default mix: master 0.55, sfx 0.7, music 0.32, other buses 0.7, voice 1; `muted` false (`AUDIO_DEFAULT_MUTE_VERSION` = 2).
-- Voice pools are fixed per picture preset at boot (`VOICE_POOLS`): High 48 = 32 one-shot + 16 loop, Medium 32 = 22 + 10, Low/phone 24 = 16 + 8 (iGPU 60 uses Medium, Integrated uses Low). One-shot class shares `VOICE_CAPS`: fire 10, hit 8, kill 3, explosion 4, tick 4, with four one-shot slots kept clear for voice/UI/warnings. `MAX_AUDIO_VOICES` is the Balanced one-shot half (22). A stolen voice fades 10 ms and disposes at `stopAt`; loops rank by a live audibility score refreshed in the 20 Hz loop-position pass. Repeat pitch spread `PITCH_SPREAD_PERCENT` = 4 (about 68 cents).
+- Voice pools are fixed per picture preset at boot (`VOICE_POOLS`): High 48 = 32 one-shot + 16 loop, Medium 32 = 22 + 10, Low/phone 24 = 16 + 8 (iGPU 60 uses Medium, Integrated uses Low). One-shot class shares `VOICE_CAPS`: fire 5, hit 4, kill 3, explosion 3, tick 4 (a much closer sound takes the farthest one's seat), with four one-shot slots kept clear for voice/UI/warnings. `MAX_AUDIO_VOICES` is the Balanced one-shot half (22). A stolen voice fades 10 ms and disposes at `stopAt`; loops rank by a live audibility score refreshed in the 20 Hz loop-position pass. Repeat pitch spread `PITCH_SPREAD_PERCENT` = 4 (about 68 cents).
 - Bake: `BAKE_MAX_SECONDS` 12, `BAKE_MAX_INFLIGHT` 2, `BAKE_CACHE_CAP` 64, `BAKE_CACHE_MAX_BYTES` 24 MiB. Sample residency `DEFAULT_SAMPLE_BYTE_BUDGET` 24 MiB, `SAMPLE_DECODE_CONCURRENCY` 3.
 - Music: `XFADE_S` 2.5, `XFADE_COMBAT_S` 1.0, `STATE_HOLD_S` 1.5 (state hysteresis), `IN_COMBAT_WINDOW` 6 s, `MUSIC_RECOMPUTE_S` 0.1. Score phases: `ARRIVAL_S` 12, `DEPARTURE_S` 8, `AFTERMATH_S` 16, `FIGHT_THREAT` 0.6, `THREAT_ENTER` 0.3, `THREAT_EXIT` 0.18; `STEM_BPM` A 122, B 124, C 128, D 116, E 100. Authored theme tempo is `MUSIC_STEMS.bpm`, a different number on purpose.
 - `PRESSURE_MIX`: combat lift 0.14, music duck 0.30, pressure bed gain 0.075 at full threat, sub growl above threat 0.55.

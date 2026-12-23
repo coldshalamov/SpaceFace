@@ -144,7 +144,7 @@ test('PQ-158.06 default-route receipts request a voice on the same tick', () => 
   assert.ok(ids.includes('sfx_mining_drill_contact'), 'valid drill');
   assert.ok(ids.includes('sfx_mining_drill_abort'), 'invalid drill');
   assert.ok(
-    ids.includes('sfx.shieldBreak') || ids.includes('sfx_shield_blowout_pop'),
+    ids.includes('sfx.shieldBreak'),
     `shield in ${ids.join(',')}`,
   );
   assert.ok(ids.includes('sfx_vent_chime') || ids.some((id) => id.includes('vent')), `vent in ${ids.join(',')}`);

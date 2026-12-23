@@ -497,8 +497,6 @@ const SAMPLES = [
   { id: 'dash_punch', family: 'engine', tier: 1, dur: 0.4,
     noise: [{ f0: 600, f1: 240, decay: 0.12, amp: 0.7, q: 1.0 }],
     tone: [{ f0: 55, f1: 40, decay: 0.14, amp: 0.85 }] },
-  { id: 'jump_charge', family: 'engine', tier: 1, dur: 1.7, drive: 1.6,
-    tone: [{ f0: 80, f1: 800, decay: 1.4, amp: 0.6, sweepDur: 1.5, attack: 0.1, trem: 0.3, tremHz: 12 }] },
   { id: 'jump_arrive', family: 'engine', tier: 1, dur: 1.0,
     noise: [{ f0: 2200, f1: 500, decay: 0.6, amp: 0.75, q: 0.7, attack: 0.005, sweepDur: 0.5 }],
     modals: [{ base: 1400, count: 5, stretch: 1.6, decay: 0.4, amp: 0.3, at: 0.02 }],
