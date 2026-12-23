@@ -3142,7 +3142,11 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
     // Even a retry can run between two presented frames. Borrow the target
     // at issue time and put it back before the queue visits another owner.
     const previous = renderer.getRenderTarget?.() ?? null;
+    // Before the reflection map is baked, a program built without one is a program no fight ever
+    // draws with: the title linked a dozen of those, and Launch then linked the real ones.
+    const pendingReflections = scene?.environment === null ? scene.userData?.sfPendingReflections : null;
     try {
+      if (pendingReflections) scene.environment = pendingReflections;
       renderer.setRenderTarget?.(target);
       if (native) renderer.compile(chunk, camera, scene, programs);
       else {
@@ -3153,6 +3157,7 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
         }
       }
     } finally {
+      if (pendingReflections) scene.environment = null;
       renderer.setRenderTarget?.(previous);
     }
     return !draws || first === draws.length;

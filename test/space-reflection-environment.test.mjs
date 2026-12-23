@@ -4,6 +4,7 @@ import * as THREE from 'three';
 
 import {
   createSpaceReflectionEnvironment,
+  pendingReflectionMap,
   SPACE_REFLECTION_PMREM_CUBE_SIZE,
   SPACE_REFLECTION_PMREM_SIGMA_RADIANS,
 } from '../src/render/spaceReflectionEnvironment.js';
@@ -37,4 +38,14 @@ test('PBR reflection convolution stays inside the live PMREM sample ceiling', ()
   const requestedSamples = 1 + Math.floor(3 * SPACE_REFLECTION_PMREM_SIGMA_RADIANS / radiansPerPixel);
 
   assert.ok(requestedSamples <= 20, `reflection PMREM requests ${requestedSamples} samples`);
+});
+
+test('the stand-in asks for the same program as the baked reflection map', () => {
+  // A program sees three things of the map: that there is one, its layout and its height.
+  const pending = pendingReflectionMap(THREE, 16384);
+  const baked = new THREE.WebGLCubeRenderTarget(SPACE_REFLECTION_PMREM_CUBE_SIZE);
+  assert.equal(pending.mapping, THREE.CubeUVReflectionMapping);
+  assert.equal(pending.image.height, 4 * baked.width);
+  assert.equal(pendingReflectionMap(THREE, 1024).image.height, 1024);
+  baked.dispose();
 });

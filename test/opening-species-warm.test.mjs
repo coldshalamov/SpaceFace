@@ -1346,6 +1346,32 @@ test('the Swarm title warm compiles nothing once the pilot has left the title', 
   assert.equal(compiled.length, 0);
 });
 
+test('the title also builds the shaders a crowd of each hull is drawn with, once', async () => {
+  const { createCrowdDraw, crowdProgramLayouts } = await import('../src/render/instanceLayer/bodyArchetypes.js');
+  const scene = new THREE.Scene(), warmRoot = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ map: new THREE.Texture(), normalMap: new THREE.Texture() });
+  const hulls = [0, 1].map(() => {
+    const hull = new THREE.Group();
+    hull.userData.kind = 'ship';
+    hull.add(new THREE.Mesh(new THREE.BoxGeometry(5, 2, 4), paint));
+    warmRoot.add(hull);
+    return hull;
+  });
+  const issued = [];
+  const owner = {
+    scene, cam: { obj: {} }, _renderGraph: {}, _crowdDraw: createCrowdDraw(scene),
+    _compilePostRoute: async (_route, subject) => { subject.traverse(draw => issued.push(draw.material)); },
+  };
+  const warm = { root: warmRoot };
+  for (const hull of hulls) await renderSystem._compileCrowdLayouts.call(owner, warm, hull, () => true);
+  assert.equal(issued.length, 2, 'one batched and one instanced shader for the two of them');
+  // The launch walks the whole warm root and must land on the very materials the title linked.
+  const launch = crowdProgramLayouts([warmRoot], { lease: owner._crowdDraw.surfaceLease });
+  assert.deepEqual(new Set(launch.draws.map(draw => draw.material)), new Set(issued));
+  launch.dispose();
+  owner._crowdDraw.dispose();
+});
+
 // Six units from the live exemplar build (the late-combat group, the site fixture, two spawnables,
 // two ships), one body per build slice, on the live title lanes and the live dwell runner. Only the packaged bodies, the
 // census and the driver link are stood in for.

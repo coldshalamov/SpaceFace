@@ -157,6 +157,7 @@ import {
 import {
   createSpaceReflectionEnvironment,
   SPACE_REFLECTION_PMREM_CUBE_SIZE,
+  pendingReflectionMap,
   SPACE_REFLECTION_PMREM_SIGMA_RADIANS,
 } from './spaceReflectionEnvironment.js';
 import {
@@ -301,7 +302,7 @@ import {
   warmAsteroidInstanceKeys,
   warmAsteroidInstanceVariants,
 } from './instanceLayer/instanceLayer.js';
-import { createCrowdDraw, crowdBodyType } from './instanceLayer/bodyArchetypes.js';
+import { createCrowdDraw, crowdBodyType, crowdProgramLayouts } from './instanceLayer/bodyArchetypes.js';
 import { applyLocalMotionPose } from './instanceLayer/poseOffsets.js';
 import { createScrapClearFlight } from './scrapClearFlight.js';
 import { clearFoundryTapPreparation } from './foundryTapPreparation.js';
@@ -9345,6 +9346,7 @@ export const render = {
     // a driver/GPU hiccup.
     this._envMap = null;
     this._envMapTarget = null;
+    scene.userData.sfPendingReflections = pendingReflectionMap(THREE, renderer.capabilities?.maxTextureSize);
     // Three registers WebGLEnvironments.onCubemapDispose lazily when an equirectangular
     // environment source is first rendered. Keep only callbacks added by this renderer's bake
     // delta; the loss handler merges these exact identities with the normal generation probe.
@@ -16580,6 +16582,8 @@ export const render = {
     lifecycle.listen(document, 'visibilitychange', this._resizeHandler);
     // Apply persisted video and post settings to the graph.
     this._syncPostOptions();
+    // The picture chain's own shaders, too: a launch then only draws with them.
+    this._renderGraph?.issuePrograms();
   },
 
   destroy() {
@@ -17430,6 +17434,25 @@ export const render = {
     }
   },
 
+  // A crowd is drawn in shared batches, and a batch has its own shaders. The launch asks for them on
+  // the whole warm root; asking body by body here means the driver builds them while the title is up.
+  // The surface lease keeps each batch material, so the launch finds the same one already linked.
+  async _compileCrowdLayouts(warm, unit, isActive) {
+    if (!this._crowdDraw || !this._renderGraph) return;
+    const seen = warm.crowdLayouts || (warm.crowdLayouts = new Set());
+    // The launch walks bodies as children of the warm root, never as actors of their own.
+    const crowd = crowdProgramLayouts([{ userData: {}, children: [unit] }],
+      { lease: this._crowdDraw.surfaceLease, seen });
+    try {
+      if (!crowd.draws.length) return;
+      const visit = each => { for (const draw of crowd.draws) each(draw); };
+      await this._compilePostRoute(POST_PROCESS_ROUTE.GRAPH,
+        { draws: crowd.draws, traverse: visit, traverseVisible: visit }, this.cam.obj, this.scene, { isActive });
+    } finally {
+      crowd.dispose();
+    }
+  },
+
   // Reads the warm root as the build fills it and compiles each unit once: one new unit per runner
   // tick, a few in flight (one when no dwell is pacing it). It returns when the build is done and
   // every unit is, or, after the press, when the compiles already issued have ended. A unit built
@@ -17491,6 +17514,7 @@ export const render = {
         });
       } catch (_) { /* program warm is best-effort */ }
       const ended = Promise.resolve(link)
+        .then(() => (onTitle() ? this._compileCrowdLayouts(warm, unit, owned) : null))
         .catch(() => { /* program warm is best-effort */ })
         .then(() => {
           inFlight.delete(ended);
@@ -27742,7 +27766,15 @@ export const render = {
 
   _touchPostRoute(route, subject, camera, lightingScene, options) {
     const target = this._renderGraph?.sceneTarget;
-    return touchSubjectOnExactTarget(this.renderer, target ?? null, subject, camera, lightingScene, options);
+    // The title's private draws come before the reflection map is baked. Without the stand-in each one
+    // built a shader no fight uses, and the last of them were still building when Launch wanted its own.
+    const pendingReflections = lightingScene?.environment === null ? lightingScene.userData?.sfPendingReflections : null;
+    if (pendingReflections) lightingScene.environment = pendingReflections;
+    try {
+      return touchSubjectOnExactTarget(this.renderer, target ?? null, subject, camera, lightingScene, options);
+    } finally {
+      if (pendingReflections) lightingScene.environment = null;
+    }
   },
 
   _warmPostProcess(scene, camera) {
