@@ -260,7 +260,7 @@ function craftCosmeticSettled(rec, entity, options, speed, isBoosting) {
   if (rec.inHazard || rec.jumpCharging || rec.jumpKick) return false;
   if (rec.deathSlideT >= 0 || rec.dockClampAt > 0) return false;
   if (rec.swingDashT0 >= 0 || rec.rebootT0 >= 0) return false;
-  if (rec.breakRollT0 >= 0 || rec.windupT0 >= 0) return false;
+  if (rec.breakRollT0 >= 0 || rec.windupT0 >= 0 || rec.setDownT0 >= 0) return false;
   if (rec.latchAt >= 0 || rec.squirm) return false;
   if (rec.materializeT0 >= 0 || rec.cloakWaveT0 >= 0 || rec.shieldBreathT0 >= 0) return false;
   if (rec.subTumbleT >= 0 || rec.strike.active) return false;
@@ -380,6 +380,94 @@ const MOUNT_SCAN_NODE_CAP = 192;
 // Materialize ramp (spawn/respawn): settle from ~55% scale with one overshoot breath.
 const MATERIALIZE_S = 0.55;
 const MATERIALIZE_OVERSHOOT = 0.05;
+// Boss arrival choreography (FX-BOSS-SETDOWN): bosses hang briefly above the deck (larger and
+// slightly lifted), drop nose-first under gravity to contact compression, play the existing slam
+// thud on contact, and settle through family-tuned clockwork catches. Corsair Wing has no
+// capitalBoss:start (flies in with materialize); Iron Maw enters through the furnace door.
+const SET_DOWN_BOUNCE = Object.freeze([0.03, 0.012, 0.005]);
+const SET_DOWN_CATCH_S = 0.09;
+const SET_DOWN_DEFAULT_THUD_GAIN = 0.9;
+const DEG_TO_RAD = Math.PI / 180;
+
+const setDownSpec = (dropS, catches, opts = {}) => Object.freeze({
+  dropS,
+  catches,
+  startScale: opts.startScale ?? 1.10,
+  contactScale: opts.contactScale ?? 0.97,
+  pitchDeg: opts.pitchDeg ?? 3,
+  rollDeg: opts.rollDeg ?? 0,
+  liftWu: opts.liftWu ?? 5,
+  thudGain: opts.thudGain ?? SET_DOWN_DEFAULT_THUD_GAIN,
+});
+
+export const BOSS_SET_DOWN = Object.freeze({
+  capital_boss_foreman: setDownSpec(0.36, 1, { liftWu: 4.5, rollDeg: 1.2, thudGain: 0.8 }),
+  capital_boss_regent: setDownSpec(0.48, 2, { liftWu: 5.5, thudGain: 0.9 }),
+  capital_boss_crane: setDownSpec(0.52, 2, { liftWu: 7, thudGain: 0.9 }),
+  capital_boss_anvil: setDownSpec(0.60, 3, { liftWu: 8, thudGain: 1.0 }),
+  capital_boss_brood_queen: setDownSpec(0.50, 2, { startScale: 1.11, contactScale: 0.96, pitchDeg: 3.5, rollDeg: 1.8, liftWu: 6, thudGain: 0.92 }),
+  capital_boss_tendril: setDownSpec(0.34, 1, { startScale: 1.09, contactScale: 0.975, pitchDeg: 4, rollDeg: 2.2, liftWu: 4, thudGain: 0.78 }),
+  capital_boss_casket_worm: setDownSpec(0.38, 1, { startScale: 1.09, contactScale: 0.97, pitchDeg: 3.5, rollDeg: 2, liftWu: 4.5, thudGain: 0.82 }),
+  capital_boss_nest_carrier: setDownSpec(0.54, 2, { startScale: 1.12, contactScale: 0.965, pitchDeg: 2.5, rollDeg: 1.5, liftWu: 7, thudGain: 0.95 }),
+  capital_boss_furnace_maw: setDownSpec(0.46, 2, { startScale: 1.11, contactScale: 0.965, pitchDeg: 3.5, liftWu: 6, thudGain: 0.92 }),
+  capital_boss_yardmaster: setDownSpec(0.50, 2, { pitchDeg: 2, rollDeg: 1.5, liftWu: 6.5, thudGain: 0.92 }),
+  capital_boss_adjudicator: setDownSpec(0.44, 2, { pitchDeg: 2, liftWu: 5, thudGain: 0.88 }),
+  capital_boss_hive_hulk: setDownSpec(0.58, 3, { startScale: 1.12, contactScale: 0.96, rollDeg: 1.2, liftWu: 8, thudGain: 1.0 }),
+  capital_boss_tollman: setDownSpec(0.40, 1, { liftWu: 5, thudGain: 0.85 }),
+  capital_boss_ala: setDownSpec(0.36, 1, { pitchDeg: 3.5, rollDeg: 1.5, liftWu: 4.5, thudGain: 0.8 }),
+  default: setDownSpec(0.40, 1, { liftWu: 5, thudGain: 0.9 }),
+});
+
+/**
+ * Sample a boss's set-down pose `age` seconds after drop start.
+ * Drop eases in quadratically from hover (`startScale`, `liftWu`) down to contact (`contactScale`,
+ * `lift = 0`) with nose down `pitchDeg` and optional `rollDeg`; catches rebound grounded on the
+ * deck over 90 ms beats while pitch and roll level linearly. Reduced motion holds rest geometry.
+ */
+export function bossSetDownSample(age, row, reduced, out, hand = 1) {
+  out.scale = 1;
+  out.pitch = 0;
+  out.roll = 0;
+  out.lift = 0;
+  out.done = false;
+  if (!(age >= 0) || !row || !(row.dropS > 0)) {
+    out.done = true;
+    return out;
+  }
+  const startScale = row.startScale ?? 1.10;
+  const contactScale = row.contactScale ?? 0.97;
+  const pitchRad = (row.pitchDeg ?? 3) * DEG_TO_RAD;
+  const rollRad = (row.rollDeg ?? 0) * DEG_TO_RAD * (hand < 0 ? -1 : 1);
+  const liftWu = row.liftWu ?? 0;
+  const catches = row.catches ?? 1;
+  if (age < row.dropS) {
+    const u = age / row.dropS;
+    const drop = u * u;
+    if (!reduced) {
+      out.scale = startScale - (startScale - contactScale) * drop;
+      out.pitch = -pitchRad * drop;
+      out.roll = rollRad * drop;
+      out.lift = liftWu * (1 - drop);
+    }
+    return out;
+  }
+  const t = age - row.dropS;
+  const i = Math.floor(t / SET_DOWN_CATCH_S);
+  if (i < catches) {
+    if (!reduced) {
+      const f = (t - i * SET_DOWN_CATCH_S) / SET_DOWN_CATCH_S;
+      const base = i === 0 ? contactScale : 1;
+      const bounce = SET_DOWN_BOUNCE[i] ?? SET_DOWN_BOUNCE[SET_DOWN_BOUNCE.length - 1];
+      out.scale = base + (1 - base) * f + bounce * Math.sin(Math.PI * f);
+      const level = 1 - t / (catches * SET_DOWN_CATCH_S);
+      out.pitch = -pitchRad * level;
+      out.roll = rollRad * level;
+    }
+    return out;
+  }
+  out.done = true;
+  return out;
+}
 // Cloak ripple: three-field-wobble decaying envelope.
 const CLOAK_WAVE_S = 0.6;
 const CLOAK_WAVE_AMP = 0.045;
@@ -984,6 +1072,7 @@ export function createShipMicroMotionTracker() {
   };
   const deathPopPayload = { x: 0, z: 0, radius: 6, shipId: 0, seam: 0 };
   const contactSquashPayload = { entityId: null, dv: 0, mass: 0, normal: { x: 1, z: 0 }, pos: null };
+  const setDownScratch = { scale: 1, pitch: 0, roll: 0, lift: 0, done: true };
 
   // feel.js classifies these receipts in a DEFERRED presentation listener, so a burst of
   // emissions queues before any listener runs — every queued tail must read the fields its
@@ -1183,6 +1272,11 @@ export function createShipMicroMotionTracker() {
 
         // Materialize ramp + hull-scale capture (base scale restored multiplicatively)
         materializeT0: -1,
+        setDownT0: -1,
+        setDownRow: null,
+        setDownThud: false,
+        setDownSeen: false,
+        setDownHeld: false,
         hullScaleX: 1,
         hullScaleY: 1,
         hullScaleZ: 1,
@@ -1710,6 +1804,24 @@ export function createShipMicroMotionTracker() {
     rec.breakRollDir = payload.dir < 0 ? -1 : 1;
   }
 
+  function onCapitalBossStart(p) {
+    if (!p || p.bossId == null) return;
+    // Iron Maw enters through the furnace blast door instead of being dropped onto the deck.
+    if (p.encounterId === 'capital_boss_hulk') return;
+    const prior = craftMotion.get(p.bossId);
+    // Keep an already-presented boss from popping back up on save-load re-emits or duplicate starts.
+    if (prior && prior.presented && !(prior.materializeT0 >= 0) && !(prior.setDownT0 >= 0)) return;
+    if (prior && prior.setDownT0 >= 0) return;
+    const rec = prior || getRecord(p.bossId);
+    rec.setDownT0 = lastSimTime;
+    rec.setDownRow = (Object.hasOwn(BOSS_SET_DOWN, p.encounterId) && BOSS_SET_DOWN[p.encounterId])
+      || BOSS_SET_DOWN.default;
+    rec.setDownThud = false;
+    rec.setDownSeen = false;
+    rec.setDownHeld = false;
+    rec.materializeT0 = -1;
+  }
+
   // An enemy's attack is winding up. A pending cue is sent again with the ticks it has left; the
   // pose already running is the honest one.
   function onTelegraph(payload) {
@@ -1904,6 +2016,8 @@ export function createShipMicroMotionTracker() {
     // A recycled id is a fresh hull: no beat, no precession, no stale pose from the old body.
     // Existing records only — spawning an asteroid/prop must not fabricate a craft record.
     const existing = craftMotion.get(id);
+    const freshSetDown = !!(existing && existing.setDownT0 >= 0
+      && lastSimTime >= existing.setDownT0 && lastSimTime - existing.setDownT0 < 0.1);
     if (existing) {
       existing.strike.active = false;
       existing.fragmentPose = false;
@@ -1913,10 +2027,20 @@ export function createShipMicroMotionTracker() {
       existing.subTumbleSpool = 0;
       existing.subTumbleRcs = 0;
       existing.tumbleReadUntil = -1;
+      if (!freshSetDown) {
+        existing.setDownT0 = -1;
+        existing.setDownRow = null;
+        existing.setDownThud = false;
+        existing.setDownSeen = false;
+        existing.setDownHeld = false;
+      }
     }
     // Ships and drones materialize on arrival instead of popping in mid-frame.
     if (type === 'ship' || type === 'drone') {
-      (existing || getRecord(id)).materializeT0 = lastSimTime;
+      const r = existing || getRecord(id);
+      if (!(r.setDownT0 >= 0 && lastSimTime >= r.setDownT0 && lastSimTime - r.setDownT0 < 0.1)) {
+        r.materializeT0 = lastSimTime;
+      }
     }
   }
 
@@ -2275,6 +2399,7 @@ export function createShipMicroMotionTracker() {
     busSubscribers.push(bus.on('cloak:dropped', onCloakDropped));
     busSubscribers.push(bus.on('ship:swingDash', onSwingDash));
     busSubscribers.push(bus.on('ship:breakRoll', onBreakRoll));
+    busSubscribers.push(bus.on('capitalBoss:start', onCapitalBossStart));
     busSubscribers.push(bus.on('ai:telegraph', onTelegraph, { committedPresentation: true }));
     busSubscribers.push(bus.on('ai:doctrinePhase', onDoctrinePhase, { committedPresentation: true }));
     busSubscribers.push(bus.on('ship:breakDenied', onBreakDenied));
@@ -3127,6 +3252,49 @@ export function createShipMicroMotionTracker() {
         rec.windupCharge = windupCharge(age, rec.windupS);
       }
     }
+    let setDownActive = false;
+    if (rec.setDownT0 >= 0 && !isPlayer) {
+      const setDownVisible = mesh.visible !== false && wreckMeshPresenting(mesh);
+      if (!rec.setDownSeen) {
+        if (!setDownVisible) {
+          // Hold the drop until the authored hull is actually visible (never burn it behind a cold load).
+          rec.setDownT0 = simTime;
+          rec.setDownHeld = true;
+        } else {
+          // Re-anchor if the start stamp came from before a clock reset or a hidden wait.
+          if (simTime < rec.setDownT0 || rec.setDownHeld) rec.setDownT0 = simTime;
+          rec.setDownHeld = false;
+          rec.setDownSeen = true;
+        }
+      }
+      if (rec.setDownSeen) {
+        const age = simTime - rec.setDownT0;
+        const row = rec.setDownRow || BOSS_SET_DOWN.default;
+        const hand = Math.sin(rec.idlePhase) < 0 ? -1 : 1;
+        const s = bossSetDownSample(age, row, reducedMotion, setDownScratch, hand);
+        if (s.done) {
+          rec.setDownT0 = -1;
+          rec.setDownRow = null;
+          rec.setDownSeen = false;
+          rec.setDownHeld = false;
+        } else {
+          setDownActive = true;
+          motion.rz += s.pitch;
+          motion.rx += s.roll;
+          if (!reducedMotion) motion.y += s.lift;
+          if (!rec.setDownThud && age >= row.dropS) {
+            rec.setDownThud = true;
+            if (busRef) {
+              busRef.emit('audio:cue', {
+                id: 'combat.impact.slam',
+                gain: row.thudGain ?? SET_DOWN_DEFAULT_THUD_GAIN,
+                importance: 0.9,
+              });
+            }
+          }
+        }
+      }
+    }
 
     // Hull-scale channels: materialize ramp, cloak ripple, swing stretch, shield breath.
     // hull.scale is set-once-at-build everywhere, so this tracker owns it multiplicatively
@@ -3145,6 +3313,11 @@ export function createShipMicroMotionTracker() {
           * (1 + (reducedMotion ? 0 : Math.sin(k * Math.PI) * MATERIALIZE_OVERSHOOT));
         scaleX *= f; scaleY *= f; scaleZ *= f;
       }
+    }
+    if (setDownActive) {
+      scaleX *= setDownScratch.scale;
+      scaleY *= setDownScratch.scale;
+      scaleZ *= setDownScratch.scale;
     }
     if (rec.cloakWaveT0 >= 0) {
       const k = (simTime - rec.cloakWaveT0) / CLOAK_WAVE_S;
@@ -3714,6 +3887,7 @@ export function createShipMicroMotionTracker() {
     onCloakDropped,
     onSwingDash,
     onBreakRoll,
+    onCapitalBossStart,
     onTelegraph,
     onDoctrinePhase,
     onBreakDenied,
