@@ -439,6 +439,9 @@ export function isHostileForAI(state, self, other) {
   const selfAi = selfData ? selfData.ai : null;
   const otherAi = otherData ? otherData.ai : null;
 
+  // A flare drum alight (systems/strangeCargo.js): nobody with a gun can leave it alone.
+  if (otherData && otherData.strangeLit === true) return self.id !== (state && state.playerId);
+
   // The pilot said it on the hail and is stopping: the law holds its fire until that hold ends.
   if (state?.lawSecurity?.playerSurrender?.asked === true
     && state.lawSecurity.playerSurrender.phase === 'holding'

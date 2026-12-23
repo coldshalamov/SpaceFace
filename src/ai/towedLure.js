@@ -5,7 +5,10 @@
 // claim/release vocabulary carried on data.combat so the mark survives doctrine re-selection
 // and the save boundary. A pursuer never gets a second steering path: the claim re-points the
 // ordinary combat/activity targetId, and the ordinary contact->intercept path flies the ship.
+// A flare drum that has been let go (systems/strangeCargo.js) is the same lure with nobody holding it:
+// it claims every gun in its reach, whoever that ship was fighting.
 import { ambushSignatureForShape } from '../data/ambushSignatures.js';
+import { STRANGE_KINDS } from '../data/strangeCargo.js';
 import { queryLane } from '../core/entityQuery.js';
 import { effectiveActivityForAI, setEntityDoctrine } from './doctrine.js';
 
@@ -26,14 +29,32 @@ export function towedLureSignature(towed) {
 
 /**
  * The payload currently riding the PLAYER's Massline plus its signature standing —
- * { towed, lure } or null. The caller supplies the current player tether; omitting it means
- * no tow. An NPC dragging a loud payload does not pull your pursuers.
+ * { towed, lure } or null, or else a flare drum burning loose ({ towed, lure, reach }). The caller
+ * supplies the current player tether; omitting it means no tow. An NPC dragging a loud payload
+ * does not pull your pursuers.
  */
 export function playerTowedLure(state, tether = null) {
   const towedId = tether && tether.active === true ? tether.targetId : null;
   const towed = towedId != null ? entityById(state, towedId) : null;
   const lure = towedLureSignature(towed);
+  if (lure && lure.hot) return { towed, lure };
+  const drum = burningDrum(state);
+  if (drum) return { towed: drum, lure: { hot: true, signature: 1 }, reach: STRANGE_KINDS.drum.reach };
   return lure ? { towed, lure } : null;
+}
+
+/** The flare drum that is alight right now, or null. */
+export function burningDrum(state) {
+  const lit = state && state.player && state.player.strange && state.player.strange.lit;
+  if (!lit || !(state.simTime < lit.until)) return null;
+  const drum = entityById(state, lit.id);
+  return drum && drum.alive !== false && drum.pos && drum.data?.strangeLit === true ? drum : null;
+}
+
+/** Whether a lure reaches this body: a towed one has no edge of its own, a loose drum does. */
+export function lureReaches(pair, pos) {
+  if (!pair || !(pair.reach > 0)) return true;
+  return !!pos && Math.hypot(pos.x - pair.towed.pos.x, pos.z - pair.towed.pos.z) <= pair.reach;
 }
 
 /**
@@ -93,8 +114,8 @@ function refreshPursuerClaim(state, entity, hot) {
     }
     // Still claimed: keep the pursuit on the signature. A doctrine re-selection that wandered
     // back to the hull gets claimed again; any other foreign target stands and the mark lifts.
-    if (combat.targetId === state.playerId || combat.targetId === towedId) {
-      repointAtLure(state, entity, combat, ai, hot.towed);
+    if (hot.reach || combat.targetId === state.playerId || combat.targetId === towedId) {
+      repointAtLure(state, entity, combat, ai, hot.towed, !!hot.reach);
       return;
     }
     clearLureClaim(combat);
@@ -103,22 +124,24 @@ function refreshPursuerClaim(state, entity, hot) {
 
   // Acquire: only a hull actively prosecuting the towing hull answers a newly hot lure, the
   // same gate the seeker divert uses. A ship aiming at anything else keeps its own fight.
-  if (!hot || combat.targetId !== state.playerId || !hot.towed.pos) return;
+  // Nobody holds a loose drum, so everything with a gun in its reach falls for it.
+  if (!hot || !hot.towed.pos) return;
+  if (hot.reach ? !lureReaches(hot, entity.pos) : combat.targetId !== state.playerId) return;
   combat.lureDiverted = true;
   combat.lureHullId = combat.targetId;
   combat.lureTowedId = hot.towed.id;
   combat.lureActivityTargetId = null;
-  repointAtLure(state, entity, combat, ai, hot.towed);
+  repointAtLure(state, entity, combat, ai, hot.towed, !!hot.reach);
 }
 
-function repointAtLure(state, entity, combat, ai, towed) {
+function repointAtLure(state, entity, combat, ai, towed, anyTarget = false) {
   combat.targetId = towed.id;
   // An authoritative assignment bound to the hull (an ambush's marked prey, a predation
   // attack run, a retaliation) re-points at the signature so its fire gate and its intercept
   // destination stay coherent — the activity's own targetId is what doctrine honors.
   const activity = ai && effectiveActivityForAI(ai);
   if (activity && activity.targetId != null && activity.targetId !== towed.id
-    && (activity.targetId === state.playerId || activity.targetId === combat.lureTowedId)) {
+    && (anyTarget || activity.targetId === state.playerId || activity.targetId === combat.lureTowedId)) {
     if (combat.lureActivityTargetId == null) combat.lureActivityTargetId = activity.targetId;
     setEntityDoctrine(entity, { activity: { ...activity, targetId: towed.id } });
   }

@@ -1641,6 +1641,7 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
   await use('shipMarkers', async () => (await R('vfx/kit/shipMarkers.js')).createMarkerMaterial());
   await use('fireHazard', async () => (await R('vfx/hazardFireVfx.js')).createFireHazardPrewarmGroup());
   await use('heatHazard', async () => (await R('vfx/hazardHeatVfx.js')).createHeatHazardPrewarmGroup());
+  await use('strangeCargo', async () => (await R('vfx/strangeCargoLook.js')).createStrangeCargoPrecompileMesh());
   await use('gravityHazard', async () => (await R('vfx/hazardGravityVfx.js')).createGravityHazardPrewarmGroup());
   await use('statusMatter', async () => (await R('vfx/statusMatterVfx.js')).createStatusMatterPrewarmGroup());
   await use('foundryEventLight', async () => {

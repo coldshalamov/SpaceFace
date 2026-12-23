@@ -60,4 +60,6 @@
 // settings.gameplay.pursuitSlotAssist is dropped by the migration (STRUCT-SAVE-SHAPE-MIGRATION).
 // v38: player.pointerBond says whether the pilot has the living pointer yet. A pilot from before it
 //      existed already has it; only a New Game goes and finds it.
-export const CURRENT_VERSION = 38;
+// v39: player.strange says where the pilot has left each piece of strange cargo. An older save has
+//      touched none of it.
+export const CURRENT_VERSION = 39;

@@ -55,7 +55,7 @@ import {
 import { isHostileToPlayer } from './scanner.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { cloakHidesEntityFrom } from './cloak.js';
-import { towedLureSignature } from '../ai/towedLure.js';
+import { lureReaches, playerTowedLure } from '../ai/towedLure.js';
 import { temperamentFor } from '../ai/temperament.js';
 import { lockLineageSuppressed } from './countermeasures.js';
 import { targetIdentityGeneration } from '../ai/perception.js';
@@ -1385,7 +1385,7 @@ export const weapons = {
       // RW-02 towed lure: a hot payload on the player's Massline re-acquires seekers that
       // are homing on the cold hull. Refresh the lure claim BEFORE the decoy read so the
       // aim below follows the live lure while the claim holds, and the hull once released.
-      refreshTowedLureDivert(this.helpers, state, d);
+      refreshTowedLureDivert(state, d, p.pos);
       const lureDecoy = missileDecoyAim(d);
       let tgt = (decoy || lureDecoy)
         ? null
@@ -3545,19 +3545,16 @@ function missileDecoyAim(d) {
 // she tolls); the threshold is the authored contract on the towed_lure signature row.
 // The claim is revocable: a severed line, a consumed payload, or a cooled lure clears
 // ONLY a lure-owned divert (chaff and cloak breaks keep their authority), so acquisition
-// returns to the hull. No active player tether, or no signature at all, means this
+// returns to the hull. No active player tether and no flare drum alight, or no signature at all, means this
 // function returns before touching the round — the no-lure seeker path is byte-identical.
-function refreshTowedLureDivert(helpers, state, d) {
+function refreshTowedLureDivert(state, d, at) {
   if (!d || d.kind !== 'missile') return;
   // Another owner already holds this round (chaff, decoy buoy, cloak break): the lure
   // never fights it. Our own claim is the one exception — it needs its per-tick refresh.
   if (d.diverted === true && d.lureDiverted !== true) return;
-  const tether = state && state.player && state.player.tether;
-  const towedId = tether && tether.active === true ? tether.targetId : null;
-  const towed = towedId != null && helpers && typeof helpers.getEntity === 'function'
-    ? helpers.getEntity(towedId)
-    : null;
-  const lure = towedLureSignature(towed);
+  const pair = playerTowedLure(state, state && state.player && state.player.tether);
+  const towed = pair && pair.towed;
+  const lure = pair && pair.lure;
   // Release: the line is gone, the payload is consumed, it cooled below the authored
   // threshold, or the round is no longer answering the hull it stole. Clear only the
   // lure's own divert so a chaff steal or a finished cloak break survives the release.
@@ -3583,7 +3580,7 @@ function refreshTowedLureDivert(helpers, state, d) {
   // Acquire: only a round still homing on the towing hull answers a newly hot lure.
   if (!lure || lure.hot !== true) return;
   if (d.targetId !== (state && state.playerId)) return;
-  if (!towed.pos) return;
+  if (!towed.pos || !lureReaches(pair, at)) return;
   d.lureDiverted = true;
   d.lureHullId = d.targetId;
   d.lureTowedId = towed.id;

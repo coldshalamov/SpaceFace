@@ -53,6 +53,8 @@ export function defaultPlayer() {
     massSeed: { cooldownUntil: 0 },
     // The living pointer: a New Game starts with a plain dot (systems/pointerBond.js wakes it).
     pointerBond: { awake: false },
+    // Strange cargo: where each odd thing the pilot has moved is now (systems/strangeCargo.js).
+    strange: { rows: {}, told: {}, held: null, lit: null, deafUntil: 0, bodies: [] },
   };
 }
 

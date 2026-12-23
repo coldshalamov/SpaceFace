@@ -13,6 +13,7 @@ import { nestPosition } from '../../../src/data/nestVisit.js';
 import { hazardTotemSpawnSpec } from '../../../src/systems/hazardTotems.js';
 import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
 import { queuePhysicsImpulse } from '../../../src/core/physicsAuthority.js';
+import { STRANGE_KINDS } from '../../../src/data/strangeCargo.js';
 
 const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
 
@@ -993,6 +994,7 @@ export const STAGES = Object.freeze({
   'station-fuel-tank': stationFuelTank(false),
   'station-fuel-tank-wreck': stationFuelTank(true),
   'kelp-focus': kelpFocus,
+  'strange-cargo': strangeCargoRow,
   'totem-gravity': totemRead('gravity', false), 'totem-gravity-charged': totemRead('gravity', true),
   'totem-heat': totemRead('heat', false), 'totem-heat-charged': totemRead('heat', true),
   'totem-crucible': crucibleRead(false), 'totem-crucible-charged': crucibleRead(true),
@@ -1009,6 +1011,22 @@ export const STAGES = Object.freeze({
   'totem-radiation': radiationRead(false), 'totem-radiation-charged': radiationRead(true),
   'totem-bell': shieldBellRead(false), 'totem-bell-charged': shieldBellRead(true),
 });
+
+/** The three pieces of strange cargo beside the pilot, each doing what it does before and after it is let go. */
+function strangeCargoRow({ state, spawn }) {
+  const pl = state.entities.get(state.playerId), bodies = [];
+  const put = (kind, x, z, data = {}, vel = { x: 0, z: 0 }) => {
+    const k = STRANGE_KINDS[kind];
+    const e = spawn({ type: 'payload', name: k.name, team: 2, pos: { x: pl.pos.x + x, z: pl.pos.z + z }, vel, radius: k.radius, mass: k.mass,
+      hull: 1, hullMax: 1, collides: true, physicsBody: { dynamic: true, radius: k.radius, mass: k.mass }, flags: { invuln: true },
+      data: { strangeKind: kind, masslineTetherable: true, packagedPropFile: k.file, packagedPropSlot: 'place', packagedPropRadius: k.radius, ...data } });
+    if (e) bodies.push(e.id);
+  };
+  put('heartstone', -72, -30); put('seed', -36, 38, {}, { x: 14, z: -6 }); put('seed', 30, 44, { strangeRooted: true });
+  put('drum', 40, -34); put('drum', 88, 6, { strangeLit: true });
+  state.player.strange = { ...state.player.strange, bodies };
+  return { events: [], holdFrames: 40, focus: { x: pl.pos.x, z: pl.pos.z } };
+}
 
 /** The flown hull's own trick on the frame it lands, from the receipt the simulation publishes for it. */
 function shipTrick({ state, spawn }) {

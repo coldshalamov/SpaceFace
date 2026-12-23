@@ -3,7 +3,7 @@
 // pilot left it; `gone` is when another will have grown. This system is the only writer of
 // `state.player.strange`, and moves its bodies only by impulse.
 //   { rows: { [spotId]: {s:'out', sectorId, x, z} | {s:'gone', at} }, told: {[kind]: true},
-//     held: spotId|null, lit: {id, until}|null, deafUntil }
+//     held: spotId|null, lit: {id, until}|null, deafUntil, bodies: ids in the world now, for the renderer }
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { tickTowedLurePursuits } from '../ai/towedLure.js';
 import { ballastStakedBody, unballastStakedBody } from './massSeed.js';
@@ -18,7 +18,7 @@ const CATCH_S = 1.4;                           // how long the dock hands take t
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const num = (v) => (Number.isFinite(v) ? v : 0);
 
-export const freshStrange = () => ({ rows: {}, told: {}, held: null, lit: null, deafUntil: 0 });
+export const freshStrange = () => ({ rows: {}, told: {}, held: null, lit: null, deafUntil: 0, bodies: [] });
 
 export function createStrangeCargo() {
   return {
@@ -39,7 +39,7 @@ export function createStrangeCargo() {
         const off = this.bus?.on?.(event, forget);
         if (typeof off === 'function') this._unsubs.push(off);
       }
-      const off = this.bus?.on?.('save:loaded', () => { forget(); this._strange().lit = null; });
+      const off = this.bus?.on?.('save:loaded', () => { forget(); Object.assign(this._strange(), { lit: null, bodies: [] }); });
       if (typeof off === 'function') this._unsubs.push(off);
     },
     destroy() {
@@ -52,6 +52,7 @@ export function createStrangeCargo() {
       if (!player.strange || typeof player.strange !== 'object') player.strange = freshStrange();
       return player.strange;
     },
+    _list() { this._strange().bodies = Array.from(this._live.values(), (live) => live.entity.id); },
     _body(spotId) {
       const live = this._live.get(spotId);
       if (!live) return null;
@@ -78,6 +79,7 @@ export function createStrangeCargo() {
       if (!entity) return null;
       const live = { entity, still: 0, root: null, grip: null, keep: null, catchAt: null };
       this._live.set(spot.id, live);
+      this._list();
       return live;
     },
     _remove(spot) {
@@ -87,6 +89,7 @@ export function createStrangeCargo() {
       this._loose(live);
       const drop = this.helpers.removeEntity || this.helpers.despawnEntity;
       if (typeof drop === 'function') drop(live.entity.id); else live.entity.alive = false;
+      this._list();
     },
     _gone(spot, strange, now) {
       this._remove(spot);
@@ -120,9 +123,8 @@ export function createStrangeCargo() {
       const get = (id) => this.registry?.get?.(id)?.kernel;
       return (get('actions') || get('combat'))?.attachments || null;
     },
-    /** Put the ship's own line back on it. The Rope adopts it on its next tick. */
-    _relatch(live, ship, now) {
-      live.settle = now + 0.5;
+    /** Put the ship's own line back on it. The Rope adopts it when it next looks. */
+    _relatch(live, ship) {
       const lines = this._lines();
       if (!lines?.create || (lines.listForEntity?.(ship.id, true) || []).some((a) => a.ownerId === ship.id && a.targetId === live.entity.id)) return;
       lines.create({ defId: 'tether_standard', ownerId: ship.id, targetId: live.entity.id });
@@ -153,8 +155,8 @@ export function createStrangeCargo() {
         live = this._body(spot.id);
         if (!live) return;
         strange.rows[spot.id] = { s: 'out', sectorId, x: live.entity.pos.x, z: live.entity.pos.z };
-        this._relatch(live, ship, now);
-      } else if (wasHeld && back) this._relatch(live, ship, now);
+        live.settle = now + 1;
+      } else if (wasHeld && back) live.settle = now + 1;
       const lies = row ? row : spot;
       if (!live) {
         const at = row || spot.pos;
@@ -179,7 +181,9 @@ export function createStrangeCargo() {
         if (e.data.homeSectorId !== sectorId) { e.data.homeSectorId = sectorId; e.homeSectorId = sectorId; }
         if (!row) row = strange.rows[spot.id] = { s: 'out', sectorId, x: e.pos.x, z: e.pos.z };
         if (spot.kind === 'heartstone') this._pull(e, sectorId, k.linePull, k, dt, s, true);
-      } else if (wasHeld && !(live.settle && now < live.settle)) {
+      } else if (wasHeld && live.settle && now < live.settle) {
+        this._relatch(live, ship); // a new body takes a tick to be something a line can hold
+      } else if (wasHeld) {
         strange.held = null;
         live.settle = null;
         if (this._atBuyer(spot, e, sectorId)) live.catchAt = now + CATCH_S;
@@ -265,13 +269,15 @@ export function createStrangeCargo() {
         const host = live.grip && s.entities.get(live.grip.id);
         if (now >= live.root.until || (live.grip && (!host || host.alive === false || host !== live.grip.entity))) {
           this._loose(live);
+          live.tired = true; // it takes hold again only once somebody has moved it
           this.bus?.emit?.('audio:cue', { id: 'sfx_undock_release', position: { x: e.pos.x, z: e.pos.z }, gain: 0.5 });
           return;
         }
         this._hold(e, host ? gripPoint(live.grip, host) : live.root, HOLD_OMEGA, HOLD_MAX_ACCEL, dt, s, num(host?.vel?.x), num(host?.vel?.z));
         return;
       }
-      if (held) { live.grip = null; return; }
+      if (held) { live.grip = null; live.tired = false; return; }
+      if (live.tired) return;
       if (strangeMouths(sectorId).some((m) => dist(m, e.pos) < k.clearOf)) { live.still = 0; live.grip = null; return; }
       if (!live.grip) live.grip = this._feelForHull(e, k, s);
       const host = live.grip && s.entities.get(live.grip.id);
