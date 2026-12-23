@@ -68,6 +68,8 @@ public static class SpaceFaceGameJob
                 Math.Min(8192UL, Math.Max(1024UL, ToMiB(memory.PhysicalTotal, memory.PageSize) / 4));
             ulong safeCommit = Math.Min(availableCommit - CommitReserveMiB,
                 ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB);
+            bool isGame = commitLimitMiB <= 0;
+            safeCommit = LeaveRoomToGrow(jobPath, safeCommit, isGame);
             requested = Math.Min(requested, 8192UL);
             // A Swarm fight commits 4.5 to 5.5 GiB. Started on the scraps the tests left over it dies
             // halfway and wastes its turn, so wait a while for room; a run of tests waits for its
@@ -86,8 +88,8 @@ public static class SpaceFaceGameJob
                 memory = ReadHostMemory();
                 pressure = HostPressure(memory, volumes);
                 if (pressure != null) return ReportHostPressure(pressure);
-                safeCommit = Math.Min(AvailableCommitMiB(memory) - CommitReserveMiB,
-                    ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB);
+                safeCommit = LeaveRoomToGrow(jobPath, Math.Min(AvailableCommitMiB(memory) - CommitReserveMiB,
+                    ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB), isGame);
             }
             if (safeCommit < Math.Min(1024UL, requested))
                 return ReportHostPressure("only " + safeCommit + " MiB of job commit above the host reserve");
@@ -185,6 +187,36 @@ public static class SpaceFaceGameJob
     {
         return new FileStream(Path.Combine(Path.GetDirectoryName(jobPath), RoomPrefix + nonce),
             FileMode.Create, FileAccess.Write, FileShare.Read, 1, FileOptions.DeleteOnClose);
+    }
+
+    // Free memory still counts what a loading game was promised and has not used yet. Tests let in on that
+    // number met the game as it grew, and the host reserve ended it in round two (23 Dec).
+    private static ulong LeaveRoomToGrow(string jobPath, ulong safeMiB, bool isGame)
+    {
+        if (isGame) return safeMiB;
+        const string prefix = "game-job-";
+        foreach (string marker in Directory.EnumerateFiles(Path.GetDirectoryName(jobPath), prefix + "*"))
+        {
+            string id = Path.GetFileName(marker).Substring(prefix.Length);
+            Guid parsed;
+            if (!Guid.TryParseExact(id, "D", out parsed)) continue;
+            IntPtr other = OpenJobObjectW(JobObjectQuery, false, JobName(id));
+            if (other == IntPtr.Zero) continue;
+            try
+            {
+                LimitInformation limits;
+                if (!QueryJobLimits(other, ExtendedLimitInformation, out limits,
+                    Marshal.SizeOf(typeof(LimitInformation)), IntPtr.Zero)) continue;
+                ulong promised = limits.JobMemory.ToUInt64() / MiB;
+                ulong used = limits.PeakJobMemory.ToUInt64() / MiB;
+                if (promised < 4096 || used >= promised) continue; // a test run rarely uses its whole share
+                ulong owed = promised - used;
+                if (owed >= safeMiB) return 0;
+                safeMiB -= owed;
+            }
+            finally { CloseHandle(other); }
+        }
+        return safeMiB;
     }
 
     private static ulong RemainingBudget(string jobPath, ulong remaining, bool isWaitingGame)
