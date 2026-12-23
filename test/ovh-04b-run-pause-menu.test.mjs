@@ -7,8 +7,8 @@ import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
 // The Pilot Tree joins the run's entries (2026-11-20): this run so far, read-only.
 // Photo joins too (fh2-converge-photo-mode-way-in): framing a held moment works in a run
 // exactly as it does in Adventure — it advances neither the sim nor its RNG.
-const RUN = ['Resume flight', 'Settings', 'More', 'End run'];
-const BANNED = /^(Save|Load|Mission Log|My Ship|Operations|Physics|Sandbox|Codex|Achievements|Replay|Clips|Main Menu|Quit)/i;
+const RUN = ['Resume flight', 'Settings', 'More', 'Save session note', 'End run'];
+const BANNED = /^(Save(?! session note)|Load|Mission Log|My Ship|Operations|Physics|Sandbox|Codex|Achievements|Replay|Clips|Main Menu|Quit)/i;
 
 async function pauseView(page, base, run) {
   await page.goto(`${base}tools/ui-bench.html?screen=pause&chrome=0`, { waitUntil: 'domcontentloaded' });
@@ -76,7 +76,7 @@ test('Swarm pause lists exactly the run entries; Adventure pause keeps Save, Loa
     }
 
     const adv = await pauseView(page, server.baseUrl, null);
-    assert.deepEqual(adv.labels, ['Resume flight', 'Chart', 'My Ship', 'Save and load', 'Settings', 'More', 'Main Menu']);
+    assert.deepEqual(adv.labels, ['Resume flight', 'Chart', 'My Ship', 'Save and load', 'Settings', 'More', 'Save session note', 'Main Menu']);
     assert.ok(adv.keys.includes('F5') && adv.keys.includes('F9'));
 
     // A resize used to replace the list with a dial and lose the selected action.

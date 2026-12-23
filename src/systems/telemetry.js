@@ -36,6 +36,7 @@ import {
   CONTINUOUS_TELEGRAPH_KINDS,
 } from '../ui/threatHalo.js';
 import { projectStorySoFar } from './shipLedger.js';
+import { compactKillCausality } from '../combat/killCausality.js';
 import { pageProfile } from '../save/store/saveFileStore.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
@@ -118,6 +119,18 @@ function emptyAggregates() {
     },
 
     deathLog: [],   // [{ atMs, simTime, cause, killerId, killerType, killerFaction, killerName, pos:{x,z}, lifespanMs }]
+
+    // GATE-STRANGER-LOG: firsts and counts a stranger playtest is read from. Times are ms
+    // from the first game:new; -1 = never. launches is filled at serialize time.
+    stranger: {
+      firstShotAt: -1, firstRopeAt: -1, firstSwingKillAt: -1, haulThreeAt: -1, haulMax: 0,
+      tools: { rope: -1, telekinesis: -1, shove: -1, pull: -1, bomb: -1, pin: -1, plow: -1 },
+      longestDry: { ms: 0, round: null },
+      refusals: { telekinesis: 0, bomb: 0, pin: 0, beam: 0, countermeasure: 0 },
+      failedLaunches: [],
+      quit: null,
+      launches: [],
+    },
   };
 }
 
@@ -161,6 +174,32 @@ export function createTelemetry(bus, state, options) {
     if (session.funnel && session.funnel[key] < 0) {
       session.funnel[key] = Math.max(0, now() - session.startedSimMark);
     }
+  }
+
+  // GATE-STRANGER-LOG clocks: ms from the first game:new on this page.
+  let strangerAnchor = null;
+  let dryWindow = null; // { round, lastKillAt } between wavePlanned and waveCleared/death
+  const lastRefusalAt = new Map();
+  function strangerNow() {
+    return strangerAnchor == null ? 0 : Math.max(0, now() - strangerAnchor);
+  }
+  function markStranger(key) {
+    const s = session.stranger;
+    if (s && s[key] < 0) s[key] = strangerNow();
+  }
+  function markTool(name) {
+    const t = session.stranger && session.stranger.tools;
+    if (t && t[name] < 0) t[name] = strangerNow();
+  }
+  function countRefusal(tool, p) {
+    const owner = p && (p.ownerId != null ? p.ownerId : p.minerId != null ? p.minerId : p.shipId);
+    if (owner != null && state && state.playerId != null && owner !== state.playerId) return;
+    const t = strangerNow();
+    const last = lastRefusalAt.get(tool);
+    if (last != null && t - last < 1000) return;
+    lastRefusalAt.set(tool, t);
+    session.stranger.refusals[tool] += 1;
+    scheduleSave();
   }
 
 
@@ -219,6 +258,11 @@ export function createTelemetry(bus, state, options) {
       navigation: s.navigation, verbs: s.verbs || {}, funnel: s.funnel,
       exposure: s.exposure,
       deathLog: s.deathLog,
+      stranger: {
+        ...(s.stranger || {}),
+        launches: (state && state.hitchRecorder && typeof state.hitchRecorder.launches === 'function')
+          ? state.hitchRecorder.launches() : (s.stranger && s.stranger.launches) || [],
+      },
     };
   }
 
@@ -348,6 +392,7 @@ export function createTelemetry(bus, state, options) {
   function rebaseToPlayStart() { session.startedSimMark = now(); lastSpawnMark = now(); }
   sub('game:started', rebaseToPlayStart);
   sub('save:loaded', rebaseToPlayStart);
+  sub('game:new', () => { if (strangerAnchor == null) strangerAnchor = now(); });
   sub('player:respawn', () => { lastSpawnMark = now(); });
 
   // FLIGHT & PROPULSION VERBS (PQ-167)
@@ -408,9 +453,10 @@ export function createTelemetry(bus, state, options) {
     bump(session.verbs, 'latch');
     scheduleSave();
   });
-  sub('tether:attached', () => {
+  sub('tether:attached', (p) => {
     markFunnel('firstSwingAt');
     bump(session.verbs, 'latch');
+    if (p && state && state.playerId != null && p.actorId === state.playerId) markTool('rope');
     scheduleSave();
   });
   sub('tether:reel', () => {
@@ -468,9 +514,11 @@ export function createTelemetry(bus, state, options) {
     if (!isPlayer) return;
     if (p.kind === 'repulsor') {
       markFunnel('firstShoveAt');
+      markTool('shove');
       bump(session.verbs, 'shove');
       scheduleSave();
     } else if (p.kind === 'well') {
+      markTool('pull');
       bump(session.verbs, 'well');
       scheduleSave();
     }
@@ -563,6 +611,17 @@ export function createTelemetry(bus, state, options) {
   sub('entity:killed', (p) => {
     if (!p) return;
     if (state && state.playerId != null && p.killerId !== state.playerId) return; // NPC-vs-NPC: ignore
+    if (compactKillCausality(p, state && state.playerId).throwKind != null) markStranger('firstSwingKillAt');
+    if (dryWindow) {
+      const at = simNow();
+      if (dryWindow.lastKillAt != null) {
+        const gapMs = Math.round((at - dryWindow.lastKillAt) * 1000);
+        if (gapMs > session.stranger.longestDry.ms) {
+          session.stranger.longestDry = { ms: gapMs, round: dryWindow.round };
+        }
+      }
+      dryWindow.lastKillAt = at;
+    }
     session.kills.total += 1;
     bump(session.kills.byVictimClass, p.victimClass || p.type);
     bump(session.kills.byFaction, p.factionId);
@@ -575,6 +634,7 @@ export function createTelemetry(bus, state, options) {
   sub('combat:fire', (p) => {
     p = p || {};
     if (state && state.playerId != null && p.ownerId != null && p.ownerId !== state.playerId) return;
+    markStranger('firstShotAt');
     bump(session.verbs, 'fire');
     const wId = String(p.weaponId || '');
     if (wId.includes('concussion') || wId.includes('vector_mine') || wId.includes('lance') || p.shove) {
@@ -588,6 +648,7 @@ export function createTelemetry(bus, state, options) {
   // The telegraph pairing happens HERE, at the death site, against the recent ai:telegraph cues.
   sub('player:death', (p) => {
     p = p || {};
+    dryWindow = null;
     const c = deriveDeathCause(p.killerId);
     const telegraph = telegraphMatchForDeath(p);
     session.deaths.total += 1;
@@ -596,7 +657,7 @@ export function createTelemetry(bus, state, options) {
     else session.deaths.unannounced += 1;
     const atMs = now() - session.startedSimMark;
     const entry = {
-      atMs, simTime: simNow(), cause: c.cause,
+      atMs, simTime: simNow(), cause: c.cause, round: state && state.run ? (state.run.wave ?? null) : null,
       killerId: p.killerId == null ? null : p.killerId,
       killerType: c.type, killerFaction: c.faction, killerName: c.name,
       telegraphed: !!telegraph,
@@ -610,6 +671,47 @@ export function createTelemetry(bus, state, options) {
     pushRing('player:death', entry);
     persist();   // deaths are rare + important — flush immediately, don't debounce
   });
+
+  // GATE-STRANGER-LOG firsts, refusals, dry stretches and quits.
+  sub('telekinesis:cast', (p) => { if (p && p.thrown > 0) markTool('telekinesis'); });
+  sub('bombs:dropped', (p) => {
+    if (p && state && state.playerId != null && p.ownerId === state.playerId) markTool('bomb');
+  });
+  sub('massSeed:stakeCast', (p) => {
+    if (p && state && state.playerId != null && p.ownerId === state.playerId) markTool('pin');
+  });
+  sub('fields:plowCaptured', () => markTool('plow'));
+  sub('haul:grew', (p) => {
+    const count = p && Number.isInteger(p.count) ? p.count : 0;
+    if (count > session.stranger.haulMax) session.stranger.haulMax = count;
+    if (count >= 3) markStranger('haulThreeAt');
+  });
+  sub('run:wavePlanned', (p) => {
+    dryWindow = { round: p && p.wave != null ? p.wave : (state && state.run ? (state.run.wave ?? null) : null), lastKillAt: null };
+  });
+  sub('run:waveCleared', () => { dryWindow = null; });
+  sub('telekinesis:refused', (p) => {
+    if (p && p.reason === 'orbit_mass_cap') return;
+    countRefusal('telekinesis', p);
+  });
+  sub('bombs:denied', (p) => countRefusal('bomb', p));
+  sub('massSeed:deployDenied', (p) => countRefusal('pin', p));
+  sub('beam:denied', (p) => countRefusal('beam', p));
+  sub('countermeasure:denied', (p) => countRefusal('countermeasure', p));
+  sub('game:startFailed', (p) => {
+    session.stranger.failedLaunches.push({ atMs: strangerNow(), stage: (p && p.stage) || null });
+    if (session.stranger.failedLaunches.length > 50) session.stranger.failedLaunches.splice(0, session.stranger.failedLaunches.length - 50);
+    scheduleSave();
+  });
+  const markQuit = () => {
+    session.stranger.quit = {
+      atMs: strangerNow(),
+      round: state && state.run ? (state.run.wave ?? null) : null,
+    };
+    scheduleSave();
+  };
+  sub('game:exitToMenu', markQuit);
+  sub('game:sessionNoteSaved', markQuit);
 
   // MINING — player ore release (qty-bearing). mining.js:213 / 335. Drones emit mining:tick (no qty)
   // and are intentionally excluded from "ore mined".

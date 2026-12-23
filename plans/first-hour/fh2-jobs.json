@@ -84719,7 +84719,8 @@
         "FND:GATE-STRANGER-LOG"
       ],
       "leadNotes": [
-        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift."
+        "Turnaround director, 21 December 2026. Read plans/first-hour/briefs/dir.hit-game.md first: it holds the calls these jobs follow. Anchor on function names; line numbers drift.",
+        "Landed 23 Dec 2026: telemetry records stranger firsts, tool first uses, haul growth, longest dry stretch, refusals (deduped per second), failed launches and quits; src/observability/strangerLog.js prints the one-page log (never for what did not happen, machine facts last, no identity); pause gains Save session note above End run/Main Menu, downloading spaceface-session.txt and reading Saved. for two seconds with a live remount. Tests: stranger-log 4/4, session-report, session-samplers, pb-death-name, telemetry-funnels pass; ovh-04b expectations updated for the new entry but not run (no-boot rule for this batch)."
       ],
       "outcome": "A tester can save a one-page note of their session from the pause screen. Nothing is sent anywhere.",
       "brief": "plans/first-hour/briefs/dir.hit-game.md"

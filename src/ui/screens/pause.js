@@ -30,6 +30,8 @@ import { createHeldRanksStrip, heldRanksLine, paintHeldRanksStrip } from '../pil
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { runToastAction } from '../toastAction.js';
 import { swarmResumeFor } from '../../systems/survivalRecords.js';
+import { strangerLogText } from '../../observability/strangerLog.js';
+import { detectGpu } from '../../core/videoSettingsDefaults.js';
 import { focusFirstControl, trapOverlayTab } from '../overlayFocusTrap.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
 import {
@@ -948,6 +950,8 @@ function cancelPauseSettle() {
   stopMechanical(els?.title);
   stopMechanical(els?.stage);
 }
+let sessionNoteSavedUntil = 0;
+
 export const pauseScreen = {
   id: 'pause',
 
@@ -1089,6 +1093,42 @@ export const pauseScreen = {
     // Main Menu discards the current session entirely — confirm with the live run context first.
     this._retireAtMount = inRun;
     page = 'home';
+    mk(sessionNoteSavedUntil > Date.now() ? 'Saved.' : 'Save session note', async () => {
+      ctx.bus.emit('game:sessionNoteSaved', { source: 'pause' });
+      const telemetry = typeof window !== 'undefined' ? window.__SF_TELEMETRY__ : null;
+      const sessions = telemetry && typeof telemetry.getAllSessions === 'function' ? telemetry.getAllSessions() : [];
+      const current = sessions.at(-1) || null;
+      const previous = sessions.at(-2) || null;
+      const frames = state.hitchRecorder && typeof state.hitchRecorder.ringReport === 'function'
+        ? state.hitchRecorder.ringReport('session-note') : null;
+      let platformVersion = null;
+      try {
+        const nav = typeof navigator !== 'undefined' ? navigator : null;
+        if (nav && nav.userAgentData && typeof nav.userAgentData.getHighEntropyValues === 'function') {
+          const high = await nav.userAgentData.getHighEntropyValues(['platformVersion']);
+          platformVersion = high && high.platformVersion != null ? Number(String(high.platformVersion).split('.')[0]) : null;
+        }
+      } catch (_) { platformVersion = null; }
+      const machine = {
+        gpu: detectGpu(state.render?.renderer).renderer,
+        memoryGb: typeof navigator !== 'undefined' ? navigator.deviceMemory : null,
+        platformVersion,
+      };
+      const text = strangerLogText(current, frames, machine, previous);
+      const doc = pauseRootEl.ownerDocument || document;
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = doc.createElement('a');
+      a.href = url;
+      a.download = 'spaceface-session.txt';
+      doc.body.append(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      sessionNoteSavedUntil = Date.now() + 2000;
+      this.mount(pauseRootEl, ctx);
+      setTimeout(() => { if (pauseRootEl.isConnected) this.mount(pauseRootEl, ctx); }, 2100);
+    });
     mk(this._retireAtMount ? 'End run' : coreText('mainMenu'), async () => {
       const showToken = pauseShowToken;
       const token = pauseRetireToken(ctx && ctx.state);
