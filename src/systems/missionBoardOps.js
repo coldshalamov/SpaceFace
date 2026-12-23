@@ -43,7 +43,7 @@ import { actAdvancingTypes, currentAct, offerAdvancesAct } from '../story/campai
 import { hasAshCacheStoryClearance } from '../story/campaign47a/ashCacheAccess.js';
 import { deepReachBriefing } from '../story/campaign47a/deepReachBriefing.js';
 import { activeOwnedShip, firstBoardActive, FIRST_BOARD_TICKETS, nextStarterStep, openingTicketSettled, starterEpisodeOfferIdsReady, starterJobStepsDone } from '../data/starterJobs.js';
-import { capFirstHourFactionIds } from '../data/factionPresence.js';
+import { capFirstHourFactionIds, firstHourFactionAllowed } from '../data/factionPresence.js';
 import { ADVENTURE_EPISODES, validateEpisode } from '../data/adventureEpisodes.js';
 import { episodeRewardQuote } from './adventureEpisodes.js';
 import { raceCourseForSector } from '../data/raceCourses.js';
@@ -97,6 +97,22 @@ export const missionBoardOps = {
     return !!(ob && ob.active === true && ob.finished !== true);
   },
 
+  /** Hour-one faction cap (factionPresence): while the first board is up, the Helios board
+   *  shows only first-hour factions. Every posting path into a board runs through
+   *  ensureBoard — retained rows, rolled offers and each _sync injector — so this one
+   *  prune at the ensureBoard exits is the single seam: a row from a fifth faction is
+   *  dropped before the board is published, and its injector re-posts it once the
+   *  window closes. Rows with no factionId (starter episodes) are not faction rows. */
+  _pruneFirstHourFactionRows(info, board) {
+    if (!info || info.id !== 'station_helios' || !board || !Array.isArray(board.slots)) return false;
+    if (!firstBoardActive(this.state)) return false;
+    const kept = board.slots.filter((offer) => !offer || !offer.factionId
+      || firstHourFactionAllowed(offer.factionId));
+    if (kept.length === board.slots.length) return false;
+    board.slots = kept;
+    return true;
+  },
+
   /** Build (or refresh) a station's board iff missing or its epoch advanced. Stable within an epoch
    *  so accepted/expired offers don't reappear mid-visit. */
   ensureBoard(stationId) {
@@ -129,7 +145,8 @@ export const missionBoardOps = {
       const trailChanged = this._syncBlackLineRecovery(info, board);
       // The hull's own easy ticket hangs beside it, so a pilot who would rather work than tow can.
       const starterChanged = this._syncStarterJobOffer(info, board);
-      if (storyChanged || trailChanged || starterChanged) this.bus.emit('mission:updated', { missionId: null, stationId });
+      const factionPruned = this._pruneFirstHourFactionRows(info, board);
+      if (storyChanged || trailChanged || starterChanged || factionPruned) this.bus.emit('mission:updated', { missionId: null, stationId });
       return board;
     }
     if (board && board.refreshEpoch === epoch && board.slots && !this._boardNeedsStoryBranchIntro(info, board)
@@ -159,7 +176,8 @@ export const missionBoardOps = {
       const captainChanged = syncCaptainStandingOrders(this, info, board);
       const reyChanged = syncColdburnBid(this, info, board);
       const worksChanged = syncWorksContractOffers(this, info, board);
-      if (retiredIndex >= 0 || worksChanged || storyChanged || trailChanged || setPieceChanged || heistChanged || breakawayChanged
+      const factionPruned = this._pruneFirstHourFactionRows(info, board);
+      if (retiredIndex >= 0 || factionPruned || worksChanged || storyChanged || trailChanged || setPieceChanged || heistChanged || breakawayChanged
         || counterweightChanged || yardChanged || cylinderChanged || warmCargoChanged || quietPassageChanged || tenderChanged || authoredChanged || megaHeistChanged || capitalChanged || speedChanged || shortageChanged || starterChanged || rankContractChanged || captainChanged || reyChanged) {
         this.bus.emit('mission:updated', { missionId: null, stationId });
       }
@@ -337,6 +355,7 @@ export const missionBoardOps = {
     syncCaptainStandingOrders(this, info, board);
     syncColdburnBid(this, info, board);
     syncWorksContractOffers(this, info, board);
+    this._pruneFirstHourFactionRows(info, board);
     this.bus.emit('mission:updated', { missionId: null });
     return board;
   },
