@@ -975,7 +975,7 @@ try {
     await page.keyboard.press('KeyN').catch(() => {});
     if (!await TRAVEL_PUBLIC_HELPERS.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 8000)) return false;
     await TRAVEL_PUBLIC_HELPERS.searchAndSelect(page, gate.name, /gate/i).catch(() => {});
-    const setWaypoint = page.getByRole('button', { name: 'Set Waypoint', exact: true }).first();
+    const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ }).first();
     if (!await setWaypoint.isVisible().catch(() => false)) return false;
     await TRAVEL_PUBLIC_HELPERS.clickPersistentButton(page, setWaypoint).catch(() => {});
     const armed = await page.waitForFunction(() => {

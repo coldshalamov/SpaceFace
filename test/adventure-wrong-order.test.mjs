@@ -1,5 +1,6 @@
 // Adventure's first five minutes for a pilot who does things in the wrong order: docks before roping
 // the rock, presses F with a hauler in the way, ropes the hauler on purpose, flies off instead.
+import { emitGalaxyMapPrimaryAction, resolveGalaxyMapPrimaryAction } from '../src/ui/chart/chartScreen.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { openingQuiet } from '../src/onboarding/openingQuiet.js';
@@ -118,7 +119,10 @@ test('one press of Fly to berth ends docked', (t) => {
   const docks = [];
   bus.on('dock:docked', (receipt) => { docks.push(receipt.stationId); });
   bus.on('ui:setCourse', (course) => { state.nav.autopilot = { active: true, targetEntityId: course.targetEntityId, status: 'enroute' }; });
-  bus.emit('nav:flyToBerth', { stationId: port.id });
+  // The chart's station card is the same press.
+  const card = resolveGalaxyMapPrimaryAction(state, { kind: 'station', id: HELIOS, stationId: HELIOS, name: 'Helios Station', x: 1400, z: 200 });
+  assert.equal(card.label, 'Fly to berth');
+  assert.equal(emitGalaxyMapPrimaryAction(bus, card), true);
   input.tick(1 / 60);
   assert.deepEqual(docks, [], 'not until it arrives');
   state.nav.autopilot.status = 'arrived';

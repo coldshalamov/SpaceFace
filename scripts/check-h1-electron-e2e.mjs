@@ -188,7 +188,7 @@ try {
   await page.locator('.gm-search-item-name', { hasText: 'Helios Station' })
     .first().waitFor({ state: 'visible', timeout: 10_000 });
   await page.keyboard.press('Enter');
-  const waypointButton = page.getByRole('button', { name: 'Set Waypoint', exact: true });
+  const waypointButton = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
   await waypointButton.waitFor({ state: 'visible', timeout: 10_000 });
   assert.match(await page.locator('.gm-inspector-content').innerText(), /Helios Station/i,
     'Galaxy Map must visibly identify Helios Station');

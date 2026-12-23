@@ -1483,7 +1483,7 @@ async function dockAtHelios(page) {
   await page.getByRole('button', { name: 'Browse', exact: true }).click();
   const station = page.locator('#gm-place-results .gm-search-item').filter({ hasText: 'Helios Station' }).first();
   await station.click();
-  const waypoint = page.getByRole('button', { name: 'Set Waypoint', exact: true });
+  const waypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
   await waypoint.waitFor({ state: 'visible' });
   await waypoint.click();
   const prompt = await waitForPq024DockPrompt(page, { timeoutMs: 120_000 });

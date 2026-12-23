@@ -386,7 +386,7 @@ export async function runBrowserPublicRoute({
           await page.keyboard.type('Helios Station');
           await page.locator('.gm-search-item-name', { hasText: 'Helios Station' }).first().waitFor({ state: 'visible', timeout: 10_000 });
           await page.keyboard.press('Enter');
-          const setWaypointButton = page.getByRole('button', { name: 'Set Waypoint', exact: true });
+          const setWaypointButton = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
           await setWaypointButton.waitFor({ state: 'visible', timeout: 10_000 });
           const inspectorText = await page.locator('.gm-inspector-content').innerText();
           assert.match(inspectorText, /Helios Station/i, 'map inspector must visibly identify Helios Station');

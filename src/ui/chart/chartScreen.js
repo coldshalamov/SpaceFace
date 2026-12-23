@@ -96,6 +96,7 @@ import { onUiAnimation, uiAnimationNow, uiFrameNow } from '../uiFrameClock.js';
 import {
   sectorTokenUrl, retrySectorTokens, factionCrestUrl,
 } from './chartInstruments.js';
+import { stationByStationId } from '../berthOffer.js';
 import { ChartMarks, ASTEROID_GLYPH_CACHE_LIMIT, CHART_LINE_HOLD_MS, CHART_LOCK_MS, INK, LEVEL_LOCAL_AT, LEVEL_SYSTEM_AT, clampMapLabelX, clusterMapPlaces, commodityMapLabel, compassOctant, drawAsteroidMark, drawObjectiveEdge, drawSurveyStation, factionColorOf, factionNameOf, floorPx, humanizeId, levelForZoom, localMemoryBand, mapLabelPriority, mapOperatorLabel, memoryTint, setMapCanvasAriaLabel, surveyGridStep, visibleGalaxyPresence } from './chartMarks.js';
 import { injectChartSheet } from './chartSheet.js';
 import { mountChartHub, enhanceInspectorSections } from './chartHub.js';
@@ -2760,7 +2761,8 @@ export function isOneHopNeighbor(state, targetSectorId) {
  * kind:
  *   'jump'     — one-hop intentional gate jump (emits world:requestJump + course)
  *   'route'    — multi-hop / non-neighbor sector course plot
- *   'waypoint' — local autopilot fix (station/gate/zone/contact)
+ *   'berth'    — a dockable station in this sector: fly there and dock (nav:flyToBerth)
+ *   'waypoint' — local autopilot fix (gate/zone/contact)
  */
 export function resolveGalaxyMapPrimaryAction(state, target) {
   if (!target) return null;
@@ -2823,6 +2825,11 @@ export function resolveGalaxyMapPrimaryAction(state, target) {
       targetSectorId: coursePayload.sectorId,
       coursePayload,
     };
+  }
+
+  // A berth in this sector: the same one-press run as E on the glass. Docked, there is no helm to hand over.
+  if (target.kind === 'station' && !state?.ui?.docked && stationByStationId(state, target.stationId || target.id)) {
+    return { kind: 'berth', label: 'Fly to berth', stationId: target.stationId || target.id, coursePayload };
   }
 
   let label = 'Track Target';
@@ -3089,6 +3096,7 @@ export function emitGalaxyMapPrimaryAction(bus, action) {
     }
     return true;
   }
+  if (action.kind === 'berth') { bus.emit('nav:flyToBerth', { stationId: action.stationId }); return true; }
   if (!action.coursePayload) return false;
   if (action.coursePayload.type === 'sector' && action.coursePayload.sectorId) {
     bus.emit('world:requestRoute', { targetSectorId: action.coursePayload.sectorId, mode: 'fuel' });
@@ -3893,7 +3901,7 @@ function esc1(value) { return escapeMapHtml(value); }
 /** The one word a double-click does for this mark (the card's hint). */
 function shortVerb(action) {
   if (!action) return 'go';
-  return action.kind === 'jump' ? 'jump' : action.kind === 'route' ? 'plot' : action.kind === 'waypoint' ? 'track' : 'go';
+  return action.kind === 'jump' ? 'jump' : action.kind === 'route' ? 'plot' : action.kind === 'waypoint' ? 'track' : action.kind === 'berth' ? 'dock' : 'go';
 }
 function escapeMapHtml(value) {
   return String(value == null ? '' : value)
@@ -9301,7 +9309,7 @@ _onCanvasDblClick(ev) {
       return false;
     }
     const keepOpen = !!action && action.kind === 'route';
-    if (action && action.kind === 'jump') {
+    if (action && (action.kind === 'jump' || action.kind === 'berth')) {
       emitGalaxyMapPrimaryAction(this._ctx.bus, action);
     } else {
       if (payload.type === 'sector' && payload.sectorId) {

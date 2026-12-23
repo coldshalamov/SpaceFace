@@ -3810,7 +3810,7 @@ async function armHeliosWaypoint(page, { log = () => {} } = {}) {
       lastError = new Error(`search row selected ${JSON.stringify(selected)} instead of Helios Station: ${JSON.stringify(await readArmDiag())}`);
       continue;
     }
-    const button = page.getByRole('button', { name: 'Set Waypoint', exact: true });
+    const button = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
     const buttonVisible = await button.waitFor({ state: 'visible', timeout: 10_000 })
       .then(() => true).catch(() => false);
     if (!buttonVisible) {

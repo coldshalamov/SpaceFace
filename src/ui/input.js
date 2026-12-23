@@ -44,7 +44,7 @@ import { createPointerLeash, stepPointerLeash, movePointerLeash, resetPointerLea
 import { contextUiAllowed, inputContextFor, topScreenId } from '../data/inputContexts.js';
 import { shouldFreezeFlightSubmit } from '../core/presentationFreeze.js';
 import { nearestSwarmFloorPad, swarmFloorPadQuote, SWARM_FLOOR_ARM_REQUEST } from '../data/swarmFloor.js';
-import { berthAutopilotStation, berthOfferStation, berthAnchorFor, isDockableStation, stationDisplayName } from './berthOffer.js';
+import { berthAutopilotStation, berthOfferStation, berthAnchorFor, isDockableStation, stationByStationId, stationDisplayName } from './berthOffer.js';
 
 const DRILL_MASSLINE_DEF_IDS = new Set(['tether_standard', 'attachment_massline']);
 
@@ -511,8 +511,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   // The chart's place card asks for the same thing by station id: bus 'nav:flyToBerth' { stationId }.
   unsubscribers.push(bus.on('nav:flyToBerth', (p) => {
     const id = p && p.stationId;
-    const station = id != null && state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
-    if (!flyToBerth(station)) bus.emit('toast', { text: 'No berth to fly to from here', kind: 'warn', ttl: 2 });
+    if (!flyToBerth(stationByStationId(state, id))) bus.emit('toast', { text: 'No berth to fly to from here', kind: 'warn', ttl: 2 });
   }));
 
   function matchesBinding(ev, binding) {

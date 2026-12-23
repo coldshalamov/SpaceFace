@@ -7282,7 +7282,7 @@ async function travelThroughOrdinaryGate(page, {
   const map = page.locator('[data-screen="galaxyMap"]');
   await map.waitFor({ state: 'visible', timeout: 20_000 });
   await searchAndSelect(page, gate.name, /gate/i);
-  const waypoint = page.getByRole('button', { name: 'Set Waypoint', exact: true });
+  const waypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
   await waypoint.waitFor({ state: 'visible', timeout: 10_000 });
   await clickPersistentButton(page, waypoint);
   await page.waitForFunction((gateId) => {

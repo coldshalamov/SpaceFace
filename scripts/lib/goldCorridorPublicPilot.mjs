@@ -856,7 +856,7 @@ export async function runGoldCorridorPublicPilot({
     dockTarget = await readNearestStation(page);
     if (!dockTarget?.name) throw new Error('no dockable station entity visible from the public map');
     await searchAndSelectOnMap(page, dockTarget.name, act);
-    const setWaypoint = page.getByRole('button', { name: 'Set Waypoint', exact: true });
+    const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
     await setWaypoint.waitFor({ state: 'visible', timeout: 10_000 });
     act('click', 'Set Waypoint', dockTarget.name);
     await setWaypoint.click({ timeout: 8_000 }).catch(async () => {
