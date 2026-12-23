@@ -346,13 +346,23 @@ test('round one\'s own answer — a Wasp thrown into a Wasp — is acknowledged 
     'only a hostile wave-one hull counts as thrown ammunition');
 });
 
-test('the one-enemy opening names the rock as ammunition without teaching a Rope throw', () => {
-  const line = waveOpeningLine(1, {
-    packages: [{ enemyId: 'wasp_swarmer', role: 'mass', count: 1, gateGroup: 'east' }],
-    swarm: {}, openingLesson: { holdTicks: 2700 },
-  });
-  assert.match(line, /Throw the rock beside you before the pack arrives/);
-  assert.doesNotMatch(line, /\bline it\b|\bF\b/, 'the Rope is never taught as a throw; the round card names the control');
+test('the one-enemy opening asks for the swing the glass teaches, with what the room has to swing', () => {
+  const plan = { packages: [{ enemyId: 'wasp_swarmer', role: 'mass', count: 1, gateGroup: 'east' }],
+    swarm: {}, openingLesson: { holdTicks: 2700 } };
+  for (const [arenaId, load] of [[undefined, 'the crate'], ['helios_core', 'the crate'],
+    ['lagrange_crucible', 'the rock beside you'], ['cryo_drift', 'the rock beside you']]) {
+    const line = waveOpeningLine(1, plan, null, arenaId);
+    assert.ok(line.endsWith(`One hostile. Swing ${load} into it before the pack arrives.`), line);
+    assert.doesNotMatch(line, /\bbox\b|throw|telekinesis/i, 'round 1 teaches the Rope');
+    assert.doesNotMatch(line, /\bline it\b|\bF\b/, 'the line beside the crate names the control');
+  }
+
+  // The pack's own line comes while "rope the crate" is up. It says nothing the page would take back.
+  const h = harness();
+  h.bus.emit('run:openingLessonReleased', { wave: 1, tick: 100 });
+  const pack = h.voices().find((said) => said.id === 'survival:w1:pack');
+  assert.match(pack.text, /^The pack is inbound\./);
+  assert.doesNotMatch(pack.text, /throw|rope|tether|hook|swing|crate|box/i);
 });
 
 test('round one does not repeat its banner question on the floor; later rounds still ask theirs', () => {

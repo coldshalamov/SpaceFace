@@ -16,7 +16,7 @@ import { flightWarningByState } from '../src/ui/hudAvoidRects.js';
 import { SWARM_COURSE_CAST, swarmCastFor, swarmRoundBudget } from '../src/data/swarmCourseCast.js';
 import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import {
-  mountSwarmTeaching, resetSwarmTeachingSession, swarmLessonLine, swarmLessonParts, LESSON_PIN_ID,
+  mountSwarmTeaching, queueSwarmRetryCounter, resetSwarmTeachingSession, swarmLessonLine, swarmLessonParts, LESSON_PIN_ID,
 } from '../src/ui/swarmTeaching.js';
 import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
 import { setPromptDevice } from '../src/ui/bindings.js';
@@ -24,6 +24,9 @@ import { bindFirstHourVerbs, loadCrucibleMeta, saveCrucibleMeta, useCrucibleMeta
 import { bootFoundrySwarm, DT } from './helpers/foundryHallRuntime.mjs';
 
 afterEach(() => setPromptDevice('kbm'));
+
+/** The size the small DOM gives the words. */
+const PIN = { w: 180, h: 30 };
 
 // ── a small DOM: enough for the lane and the lesson pin ─────────────────────────────────────────
 function installDom() {
@@ -41,7 +44,8 @@ function installDom() {
     appendChild(c) { if (c.parentNode) c.parentNode.removeChild(c); c.parentNode = this; this.children.push(c); return c; }
     removeChild(c) { this.children = this.children.filter((x) => x !== c); c.parentNode = null; return c; }
     querySelector() { return null; }
-    getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, width: 180, height: 30 }; }
+    // As in a browser, what is hidden has no size.
+    getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, width: this.hidden ? 0 : PIN.w, height: this.hidden ? 0 : PIN.h }; }
   }
   const html = new El('html');
   const head = new El('head');
@@ -140,6 +144,8 @@ const words = (pin) => pin.attributes.get('aria-label');
 const quiet = (h) => !h.pin() || h.pin().hidden;
 const px = (pin) => Number(/translate3d\((-?\d+)px/.exec(pin.style.transform)?.[1]);
 const py = (pin) => Number(/translate3d\(-?\d+px,(-?\d+)px/.exec(pin.style.transform)?.[1]);
+/** Do the words lie over the box `half` pixels round this point of the glass? */
+const over = (pin, x, y, half) => px(pin) < x + half && px(pin) + PIN.w > x - half && py(pin) < y + half && py(pin) + PIN.h > y - half;
 
 // ── the table ───────────────────────────────────────────────────────────────────────────────────
 
@@ -256,7 +262,7 @@ test('round 1: nothing for two seconds, then the crate, then the swing, and at t
     assert.ok(quiet(h), 'nothing is said in the first two seconds');
     frames(12);
     assert.equal(words(h.pin()), 'F — rope the crate.');
-    assert.ok(px(h.pin()) > 640 - 95 && px(h.pin()) < 640, 'beside the crate, not the Wasps');
+    assert.equal(px(h.pin()) + PIN.w, 640 - 95 - 30, 'beside the crate, on the side away from the ship');
     h.rope(20);
     frames();
     assert.equal(words(h.pin()), 'Swing it into them.');
@@ -272,7 +278,7 @@ test('round 1: nothing for two seconds, then the crate, then the swing, and at t
     assert.equal(h.pin().hidden, true, 'the word beside the ball has its moment first');
     frames(12);
     assert.equal(words(h.pin()), 'F lets go.');
-    assert.equal(px(h.pin()), 640 - 95 + 40 + 30, 'thirty pixels off the edge of the ball, not off its middle');
+    assert.equal(px(h.pin()) + PIN.w, 640 - 95 - 40 - 30, 'thirty pixels off the edge of the ball, not off its middle');
     h.bus.emit('massline:throw', { cut: { accepted: false } });
     assert.equal(h.pin().hidden, false, 'a refused throw is not a throw');
     h.bus.emit('massline:throw', { cut: { accepted: true } });
@@ -312,7 +318,8 @@ test('with the crate gone or off the glass the line stands beside whatever the R
     h.state.entities.get(20).pos.x = -3000;
     frames();
     assert.equal(words(h.pin()), 'F — rope it.');
-    assert.ok(px(h.pin()) > 640 + 150);
+    assert.equal(py(h.pin()) + PIN.h / 2, 360 + 60, 'level with the rock');
+    assert.equal(px(h.pin()) + PIN.w, 640 + 150 - 30, 'and beside it');
     h.state.entities.get(20).pos.x = -95;
     frames();
     assert.equal(words(h.pin()), 'F — rope the crate.');
@@ -474,11 +481,11 @@ test('zoomed in, the words stand off the ball as it is drawn', () => {
   try {
     h.wave(1);
     frames(48);
-    assert.ok(px(h.pin()) >= 640 - 190 + 36, 'clear of the crate, twice the size on the glass');
+    assert.ok(px(h.pin()) + PIN.w <= 640 - 190 - 36, 'clear of the crate, twice the size on the glass');
     h.grew(1); h.grew(2); h.grew(3);
     frames(24);
     assert.equal(words(h.pin()), 'F lets go.');
-    assert.equal(px(h.pin()), 640 - 190 + 80 + 30);
+    assert.equal(px(h.pin()) + PIN.w, 640 - 190 - 80 - 30);
   } finally { h.close(); }
 });
 
@@ -498,9 +505,139 @@ test('the words never cover a danger tell', () => {
     assert.equal(py(h.pin()), 360 + 20 + 8, 'the tell has both sides: the words go under it');
     tell.placement = null;
     frames();
-    assert.equal(h.pin().dataset.side, 'right');
+    assert.equal(h.pin().dataset.side, 'left', 'and stay on the side they had');
     assert.equal(py(h.pin()), 360 - 15);
   } finally { flightWarningByState.delete(h.state); h.close(); }
+});
+
+test('the words never cover the ship while the crate goes round it, and do not flicker from side to side', () => {
+  const h = rig(1, [crate(20, 120, 0)]);
+  h.state.entities.get(1).radius = 14;
+  try {
+    h.wave(1);
+    h.rope(20);
+    frames(8);
+    assert.equal(words(h.pin()), 'Swing it into them.');
+    let turns = 0, was = h.pin().dataset.side;
+    for (const long of [120, 60, 200]) {
+      for (let i = 0; i < 240; i++) { // two turns
+        Object.assign(h.state.entities.get(20).pos, { x: Math.cos(i * Math.PI / 60) * long, z: Math.sin(i * Math.PI / 60) * long });
+        frames(1);
+        assert.equal(over(h.pin(), 640, 360, 14), false, `clear of the ship at ${long}, step ${i}`);
+        if (h.pin().dataset.side !== was) { turns++; was = h.pin().dataset.side; }
+      }
+    }
+    assert.ok(turns <= 14, `two changes of side a turn, no more: ${turns} in six turns`);
+  } finally { h.close(); }
+});
+
+test('the words follow the pilot from keys to a pad to a phone, and a new key, while they stay up', () => {
+  const h = rig(1, [crate(20, -95, -12)]);
+  try {
+    h.wave(1);
+    frames(48);
+    assert.equal(words(h.pin()), 'F — rope the crate.');
+    setPromptDevice('touch');
+    frames(6);
+    assert.equal(words(h.pin()), 'Tap Rope — rope the crate.');
+    setPromptDevice('gamepad');
+    frames(6);
+    assert.equal(words(h.pin()), 'LT — rope the crate.');
+    setPromptDevice('kbm');
+    h.state.settings.controls.bindings = { tether: ['KeyQ'] };
+    frames(6);
+    assert.equal(words(h.pin()), 'Q — rope the crate.');
+    assert.equal(h.pin().hidden, false);
+  } finally { h.close(); }
+});
+
+test('"rope it" stays by one body while the Rope’s aim jumps about, and follows the aim once it rests', () => {
+  const h = rig(2, [rock(21, 150, 60), rock(22, -200, 90), rock(23, 60, -150)]);
+  const aim = (id) => { h.state.masslineAcquisition = { selected: id == null ? null : { status: 'ready', targetId: id } }; };
+  const at = () => [21, 22, 23].find((id) => {
+    const p = h.state.entities.get(id).pos;
+    return Math.abs(py(h.pin()) + PIN.h / 2 - 360 - p.z) < 1
+      && (px(h.pin()) === 640 + p.x + 30 || px(h.pin()) + PIN.w === 640 + p.x - 30);
+  });
+  try {
+    aim(21);
+    h.wave(2);
+    frames(48);
+    assert.equal(words(h.pin()), 'F — rope it.');
+    assert.equal(at(), 21);
+    for (let i = 0; i < 40; i++) { aim([22, 23, null, 21][i % 4]); frames(10); assert.equal(at(), 21, `half a second on another body, ${i}`); }
+    aim(22);
+    frames(28);
+    assert.equal(at(), 22, 'the pilot is aiming at that one: so do the words');
+    aim(23);
+    frames(28);
+    assert.equal(at(), 22, 'two seconds beside a body at the least');
+    frames(20);
+    assert.equal(at(), 23);
+    aim(21);
+    h.state.entities.get(23).pos.x = 5000;
+    frames(6);
+    assert.equal(at(), 21, 'out of the Rope’s reach: at once');
+    aim(22);
+    h.state.entities.get(21).alive = false;
+    frames(6);
+    assert.equal(at(), 22);
+  } finally { h.close(); }
+});
+
+test('a beaten pilot reads what killed him, once, before the Rope’s line, however slow the picture', () => {
+  for (const slow of [false, true]) {
+    const h = rig(1, [crate(20, -95, -12)]);
+    try {
+      const veil = h.env.doc.createElement('div'); veil.id = 'boot-overlay';
+      veil.style.display = slow ? '' : 'none';
+      h.env.doc.body.appendChild(veil);
+      h.state.run.seed = 7;
+      queueSwarmRetryCounter({ ruleset: SWARM_RULESET, outcome: 'defeat', arenaId: FOUNDRY_ARENA_ID,
+        defeat: { source: { kind: 'contact', label: 'Tether-Control Raider' } } }, { arenaId: FOUNDRY_ARENA_ID, seed: 7 });
+      h.bus.emit('run:started', { ruleset: SWARM_RULESET, seed: 7 });
+      h.wave(1);
+      // Another card is waiting too. It is not this one, and does not go first.
+      h.lane.offer({ id: 'swarm:teach:test', kicker: 'New contact', line: 'Hook it.' });
+      if (slow) {
+        frames(80);
+        assert.equal(h.lane.visibleId(), null);
+        veil.style.display = 'none';
+      }
+      frames(8);
+      assert.equal(h.lane.visibleId(), 'swarm:round:1', `slow ${slow}`);
+      frames(100);
+      assert.ok(quiet(h), 'one instruction at a time');
+      h.lane.retire('swarm:round:1'); // its read is over
+      assert.equal(h.lane.visibleId(), null, 'the Rope’s line is next, not another card');
+      frames(6);
+      assert.equal(words(h.pin()), 'F — rope the crate.');
+      h.wave(2);
+      frames(60);
+      assert.ok(!h.lane.liveIds().includes('swarm:round:1'), 'once');
+    } finally { h.close(); }
+  }
+});
+
+test('the haul’s own word has the ball to itself: "F lets go." gives way to it and comes back', () => {
+  const h = rig(13, [rock(20, -95, -12)]);
+  try {
+    h.wave(13);
+    let n = 0;
+    const next = () => { h.grew(++n); return haulWordAt(n); };
+    while (n < 3) next();
+    frames(24);
+    assert.equal(words(h.pin()), 'F lets go.');
+    while (!next()) assert.equal(h.pin().hidden, false, 'a ship more with no word changes nothing');
+    assert.equal(h.pin().hidden, true, `the word at ${n}`);
+    h.lane.offer({ id: 'swarm:teach:test', kicker: 'New contact', line: 'Hook it.' });
+    frames(10);
+    assert.equal(h.pin().hidden, true);
+    assert.equal(h.lane.visibleId(), null, 'and no card slips in');
+    frames(14);
+    assert.equal(h.pin().hidden, false);
+    assert.equal(words(h.pin()), 'F lets go.');
+  } finally { h.close(); }
 });
 
 test('the real round 1: the crate on the floor, a real F press, and a real Wasp stuck to it', { timeout: 180_000 }, async () => {

@@ -49,6 +49,7 @@ import {
 import { playerBearingName } from '../core/playerCompass.js';
 import { CRYO_ARENA_ID } from './cryoDriftArena.js';
 import { GATE_BEARINGS } from './waveMaterialization.js';
+import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { rankFoundryDoors } from '../data/foundryHall.js';
 import { ensureFoundryHall } from './foundryHallRuntime.js';
 import { isSwarmSpecialistRun, swarmSpecialistBriefForEnemy } from '../data/swarmSpecialists.js';
@@ -399,11 +400,13 @@ export function waveOpeningLine(wave, plan, bearingWordFor = null, arenaId = nul
     const course = circuit ? null : swarmCourseFor(wave, arenaId);
     const heading = course ? `ROUND ${wave} — ${course.name}.` : `Wave ${wave}.`;
     const closing = swarmCircuitClosingLine(circuit);
-    // The first-run lesson names what is on the field, not the held pack: one hull, one rock
-    // worth throwing, and the pack still on its way. How to throw is the round card's job: it
-    // names the live control for the pilot's device (owner rulings 12-07 and 12-13).
+    // The first-run lesson names what is on the field, not the held pack: one hull, the first thing
+    // to rope, and the pack still on its way. The control is the round's own line beside that body: it
+    // names the live key for the pilot's device (owner rulings 12-07 and 12-13). Only the Foundry
+    // spills a crate; the other rooms set a rock beside the pilot.
     if (plan.openingLesson) {
-      return `${heading} One hostile. Throw the rock beside you before the pack arrives.`;
+      const load = arenaId == null || arenaId === FOUNDRY_ARENA_ID ? 'the crate' : 'the rock beside you';
+      return `${heading} One hostile. Swing ${load} into it before the pack arrives.`;
     }
     const namecheck = newcomer ? ` ${newcomer} is new.` : '';
     if (swarm.boss) {
@@ -1156,7 +1159,9 @@ export const survivalAnnounce = {
     if (!liveSurvivalRun(this.state)) return;
     const wave = payload && payload.wave;
     if (!Number.isInteger(wave) || wave !== this._wave) return;
-    this._say('objective', `survival:w${wave}:pack`, 'The pack is inbound. Anything you can throw is ammunition.', 4);
+    // It names no control and nothing to rope: the Rope's own line may be on the glass, and the page
+    // takes back a floor line that repeats it. This one must be heard.
+    this._say('objective', `survival:w${wave}:pack`, 'The pack is inbound. Anything loose is ammunition.', 4);
   },
 
   /**

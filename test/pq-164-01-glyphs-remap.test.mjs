@@ -312,6 +312,31 @@ test('PQ-164.01: UI tick routes captured presses and flips the prompt device on 
   setPromptDevice('kbm');
 });
 
+test('a new game builds a new input module and keeps the device the pilot has in hand', () => {
+  const screens = { isOpen: () => false, top: () => null };
+  for (const device of ['touch', 'gamepad', 'kbm']) {
+    installedPad = device === 'gamepad' ? makePad() : null;
+    const state = padState();
+    state.ui = {}; state.timeScale = 1;
+    const bus = createBus();
+    const gp = createGamepad({ bus, state });
+    setPromptDevice(device); // what the last game, or the title, left
+    const input = createUiInput({ bus, state, gamepad: gp, registry: null }, screens);
+    for (let i = 0; i < 5; i++) { state.tick += 1; input.tick(0.016); }
+    assert.equal(getPromptDevice(), device, `${device}: not touched yet, and still the one in hand`);
+    // The pad is found, then unplugged: the keys are what is left.
+    if (device === 'gamepad') {
+      gp.tick(0.016, state); input.tick(0.016);
+      assert.equal(getPromptDevice(), 'gamepad');
+      installedPad = null;
+      gp.tick(0.016, state); input.tick(0.016);
+      assert.equal(getPromptDevice(), 'kbm');
+    }
+    input.dispose();
+  }
+  setPromptDevice('kbm');
+});
+
 test('PQ-164.01: pad remap persists through the settings profile and an old save load', () => {
   const first = createGameState(11);
   const firstBus = createBus();
