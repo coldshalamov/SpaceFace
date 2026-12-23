@@ -536,10 +536,6 @@ console.log(`Check 6 PASSED: ${Object.keys(EMITTED_CUES).length} semantic cues r
 // ==========================================
 console.log('\nRunning Check 7: Continuous layers / priority wiring / place recipes...');
 const audioSrc = fs.readFileSync(path.join(__dirname, '../src/audio/audioSystem.js'), 'utf8');
-assert.match(audioSrc, /_ensureContinuousSources\s*\(/, 'audioSystem must own _ensureContinuousSources');
-assert.match(audioSrc, /this\._ensureEngineHum\s*\(\)/, 'ensure path must call _ensureEngineHum');
-assert.match(audioSrc, /this\._ensureBrakeHiss\s*\(\)/, 'ensure path must call _ensureBrakeHiss');
-assert.match(audioSrc, /this\._ensureTetherHum\s*\(\)/, 'ensure path must call _ensureTetherHum');
 assert.match(audioSrc, /createCuePriorityBus/, 'live graph must import createCuePriorityBus');
 assert.match(audioSrc, /comms:popup/, 'comms squelch must subscribe to comms:popup');
 assert.equal(PRESENTATION_AUDIO_CUE_BY_ID['mining.survey.pulse'], 'presentation.mining.scan_pulse',
@@ -579,7 +575,7 @@ for (const rid of placeRecipes) {
   assert(AUDIO_RECIPE_BY_ID[rid], `First-hour place/identity recipe ${rid} must be defined`);
 }
 
-// Live continuous ensure: the reusable engine graph exists, but idle output remains hard-silent.
+// A live mix for the beam check below. The engine and Rope are measured in test/hull-engine-notes.test.mjs.
 const engState = {
   playerId: 'p1',
   entities: new Map([
@@ -620,37 +616,6 @@ audio.rt = {
   sidechainDuck: 1,
 };
 audio.rt._priorityBus = createCuePriorityBus();
-audio._ensureContinuousSources();
-assert(audio.rt.engineOsc1, 'Engine osc1 must exist after ensure');
-assert(audio.rt.engineOsc2, 'Engine osc2 must exist after ensure');
-assert(audio.rt.engineNoiseGain, 'Engine noise layer must exist after ensure');
-assert(audio.rt.brakeGain, 'Brake hiss must exist after ensure');
-assert(audio.rt.tetherOsc, 'Tether hum must exist after ensure');
-
-// Tier frequencies: idle → thrust → boost → cruise.
-const tiers = [
-  { moveZ: 0, boosting: false, cruise: 'idle', expect: 55, name: 'idle', sector: 'sector_helios_prime' },
-  { moveZ: 0, boosting: false, cruise: 'idle', expect: 55, name: 'idle', sector: 'sector_ceres_belt' },
-  { moveZ: 1, boosting: false, cruise: 'idle', expect: 78, name: 'thrust', sector: 'sector_helios_prime' },
-  { moveZ: 1, boosting: true, cruise: 'idle', expect: 110, name: 'boost', sector: 'sector_helios_prime' },
-  { moveZ: 0, boosting: false, cruise: 'cruising', expect: 65, name: 'cruise', sector: 'sector_helios_prime' },
-];
-for (const row of tiers) {
-  engState.world.currentSectorId = row.sector;
-  engState.input.moveZ = row.moveZ;
-  engState.entities.get('p1').flags.boosting = row.boosting;
-  engState.player.cruise = { phase: row.cruise };
-  audio._updateEngineHum();
-  // setTargetAtTime on mock may not update .value — read telemetry
-  const tel = audio.rt._engineTelemetry;
-  assert(tel && tel.tier === row.name, `Engine tier must resolve to ${row.name}, got ${tel && tel.tier}`);
-  assert(Math.abs(tel.f1 - row.expect) < 0.01, `Engine ${row.name} f1 must be ${row.expect} in ${row.sector}, got ${tel.f1}`);
-  if (row.name === 'idle') {
-    assert.equal(tel.humG, 0, 'idle engine identity must be informational, not audible');
-  } else {
-    assert.ok(tel.humG > 0, `Engine ${row.name} must keep an audible bed, got humG=${tel.humG}`);
-  }
-}
 // Loop voices must share the same bus routing as one-shots (no sfxBus bypass).
 assert.match(
   audioSrc,
@@ -691,6 +656,6 @@ assert(
   `positional beam refresh must retain priority duck, got ${beamGainTarget.val}`,
 );
 
-console.log('Check 7 PASSED: continuous ensures, priority wiring, place recipes, thrust tiers.');
+console.log('Check 7 PASSED: priority wiring, place recipes, loop routing and duck.');
 
 console.log('\n--- ALL AUDIO IDENTITY CHECKS PASSED SUCCESSFULLY ---');
