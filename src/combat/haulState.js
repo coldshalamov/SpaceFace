@@ -211,6 +211,11 @@ export function haulKeepIds(state) {
   return ids;
 }
 
+/** Did the pilot throw this body in the last four seconds, off the Rope or out of a haul that burst (stampPlayerThrow)? */
+export function pilotJustThrew(state, body) {
+  return Number(body.data?.thrownByPlayerUntil) >= state.simTime;
+}
+
 /** May this body be a haul at all? Not the pilot, a boss or anything the solver cannot move. */
 export function canBeHauled(state, body) {
   return !!body && body.alive !== false && body.id !== state.playerId
