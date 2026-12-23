@@ -541,7 +541,7 @@ export function createSwarmLegendaryDirector(ctx) {
         route({
           attackerId: state.playerId,
           targetId: body.id,
-          packet: { channels: { thermal: SECOND_SUN_BURN }, statuses: [{ id: 'burn', stacks: 1 }], hit: { pos: { x: body.pos.x, z: body.pos.z } } },
+          packet: { channels: { thermal: SECOND_SUN_BURN }, statuses: [{ id: 'status_burning', stacks: 1 }], hit: { pos: { x: body.pos.x, z: body.pos.z } } },
           origin: { kind: 'weapon', id: 'swarm_second_sun' },
         });
       }
