@@ -113,6 +113,20 @@ const BEAM_BY_ID = new Map(BEAMS.map((b) => [b.id, b]));
 // any fittable def (weapon OR module) by id
 function defById(id) { return MODULE_BY_ID.get(id) || WEAPON_BY_ID.get(id) || null; }
 
+/** Validate a player savings target ({ kind: 'module' | 'ship', id }) against the catalogs. */
+export function normalizeShopGoal(input) {
+  if (!input || typeof input !== 'object') return null;
+  const id = typeof input.id === 'string' && input.id.trim() ? input.id.trim() : null;
+  if (!id) return null;
+  const rawKind = input.kind;
+  const kind = rawKind === 'module' || rawKind === 'ship'
+    ? rawKind
+    : defById(id) ? 'module' : SHIP_BY_ID.get(id) ? 'ship' : null;
+  if (kind === 'module') return defById(id) ? { kind, id } : null;
+  if (kind === 'ship') return SHIP_BY_ID.get(id) ? { kind, id } : null;
+  return null;
+}
+
 /** A station's shop listing on a fittable def or hull: docked there, the shop stocks it at the
  *  listed price and the catalog research gate does not apply at the counter. `exclusive` marks
  *  the hull a single yard builds — it is absent from every other ledger. Returns null elsewhere. */
@@ -2169,6 +2183,8 @@ export const ships = {
         operationId: p.operationId, reason: 'station_unavailable',
       });
     }));
+    // Saving target preference (not a physical yard service): ships owns state.player.shopGoal.
+    bus.on('ui:setShopGoal', (p) => this.setShopGoal(p || {}));
     bus.on('ui:sellModule', (p) => this.sellModule({ instanceId: p?.instanceId, quote: p?.quote, operationId: p?.operationId }));
     bus.on('ui:fitModule', withShipworksAccess('outfit', (p) => {
       // Inventory identity is the only UI fitting authority. A catalog defId is intentionally
@@ -2924,6 +2940,7 @@ export const ships = {
     }
     // Charge only after an explicit Buy & Fit has succeeded, so a rejected fit cannot spend credits.
     if (price > 0) this.bus.emit('economy:chargeCredits', { amount: price, reason: 'buyModule:' + defId });
+    this._clearShopGoalIfMatches('module', defId);
     this.bus.emit('module:purchased', { defId, price, fitSlotIndex: equipped ? fitSlotIndex : null,
       instanceId: item.instanceId, shipIndex: equipped ? shipIndex : null, ...(operationId ? { operationId } : {}) });
     this.bus.emit('toast', { text: (equipped ? 'Purchased and equipped ' : 'Purchased ') + def.name, kind: 'success', ttl: 3 });
@@ -3077,6 +3094,7 @@ export const ships = {
     p.ownedShips.push(owned);
     delete this.state.lossLedger.impound;
     this.bus.emit('economy:chargeCredits', { amount: price, reason: 'buyShip:' + def.id });
+    this._clearShopGoalIfMatches('ship', def.id);
     this.bus.emit('ship:purchased', {
       defId: def.id,
       ...purchasedHullNameField(def),
@@ -3120,6 +3138,7 @@ export const ships = {
       livingHull: defaultLivingHull(this.state.simTime || 0),
     });
     const newIndex = p.ownedShips.length - 1;
+    this._clearShopGoalIfMatches('ship', defId);
     this.bus.emit('ship:purchased', { defId, ...purchasedHullNameField(def), price: grant ? 0 : price, free: offer?.free === true });
     if (setActive) this.setActiveShip(newIndex);
     return true;
@@ -3405,6 +3424,34 @@ export const ships = {
       if (entity) this.bus.emit('ship:appearanceChanged', { id: entity.id, appearance: normalized });
     }
     this.bus.emit('ship:appearanceSaved', { shipIndex: index, appearance: normalized });
+    return true;
+  },
+
+  /** Sole writer of state.player.shopGoal. Passing id: null (or empty) clears the pinned target. */
+  setShopGoal({ kind = null, id = null } = {}) {
+    const p = this.state && this.state.player;
+    if (!p) return false;
+    const current = normalizeShopGoal(p.shopGoal);
+    if (id == null || id === '') {
+      if (!current && p.shopGoal === null) return true;
+      p.shopGoal = null;
+      this.bus.emit('shopGoal:changed', { shopGoal: null });
+      return true;
+    }
+    const next = normalizeShopGoal({ kind, id });
+    if (!next) return false;
+    if (current && current.kind === next.kind && current.id === next.id) return true;
+    p.shopGoal = next;
+    this.bus.emit('shopGoal:changed', { shopGoal: next });
+    return true;
+  },
+
+  _clearShopGoalIfMatches(kind, id) {
+    const p = this.state && this.state.player;
+    const current = p && normalizeShopGoal(p.shopGoal);
+    if (!current || current.kind !== kind || current.id !== id) return false;
+    p.shopGoal = null;
+    this.bus.emit('shopGoal:changed', { shopGoal: null });
     return true;
   },
 

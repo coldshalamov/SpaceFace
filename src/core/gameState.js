@@ -22,6 +22,9 @@ export function defaultPlayer() {
     heatZone: { active: false, center: { x: 0, z: 0 }, radius: 0, level: 0, outsideS: 0, clearAfterS: 0, sectorId: null },
     ownedShips: [], activeShipIndex: 0,
     moduleInventory: [], researchedNodes: [],
+    // Pinned shipyard or Rig purchase target: { kind: 'module' | 'ship', id } | null.
+    // Owned exclusively by systems/ships.js; older saves load over this default as null.
+    shopGoal: null,
     droneTierCap: 1,
     efficiencyMods: { miningYieldMult: 1, shieldRegenMult: 1, energyRegenMult: 1, cargoCapMult: 1, tradeFeeMult: 1 },
     researchPoints: 0,

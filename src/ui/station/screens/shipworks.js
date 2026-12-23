@@ -195,6 +195,73 @@ const SLOT_LABEL = { weapon: 'Weapon', shield: 'Shield', engine: 'Drive', cargo:
 
 const fmt = (n) => Math.round(Number(n) || 0).toLocaleString('en-US');
 
+/** One concise countdown line for the Rig, dock arrival, and sale receipts. */
+export function shopGoalLine(def, price, credits) {
+  if (!def) return '';
+  const name = def.name || def.id || '';
+  const target = Math.max(0, Math.round(Number(price) || 0));
+  const held = Math.max(0, Math.round(Number(credits) || 0));
+  if (held >= target) return `${name}: in reach`;
+  return `${name}: ${fmt(target - held)} to go`;
+}
+
+/** Resolve state.player.shopGoal against the catalog and the docked yard's live offer price. */
+export function resolveShopGoal(state, stationId = null) {
+  const raw = state && state.player && state.player.shopGoal;
+  if (!raw || typeof raw !== 'object' || typeof raw.id !== 'string' || !raw.id) return null;
+  const kind = raw.kind === 'ship' ? 'ship' : raw.kind === 'module' ? 'module' : null;
+  if (!kind) return null;
+  const def = kind === 'ship' ? SHIP_BY_ID.get(raw.id) : FITTABLE_BY_ID.get(raw.id);
+  if (!def) return null;
+  const activeStationId = stationId != null
+    ? stationId
+    : (state.ui && state.ui.docked === true ? state.ui.dockedStationId : null);
+  const offer = stationShopOffer(def, activeStationId, state);
+  const rawPrice = offer ? offer.price : (kind === 'ship' ? Number(def.price) : moduleSimPrice(def));
+  const price = Math.max(0, Math.round(Number(rawPrice) || 0));
+  const credits = Math.max(0, Math.round(Number(state.player && state.player.credits) || 0));
+  return {
+    kind,
+    id: def.id,
+    def,
+    name: def.name,
+    price,
+    credits,
+    remaining: Math.max(0, price - credits),
+    inReach: credits >= price,
+    offer: !!offer,
+    line: shopGoalLine(def, price, credits),
+  };
+}
+
+function shopGoalSig(goal) {
+  return goal ? `${goal.kind}|${goal.id}|${goal.price}|${goal.credits}` : '';
+}
+
+function shopGoalBannerHtml(goal) {
+  if (!goal) return '';
+  const pct = goal.price > 0 ? Math.max(0, Math.min(100, Math.round((goal.credits / goal.price) * 100))) : 100;
+  return `<div class="sx-goal${goal.inReach ? ' is-reach' : ''}" role="status" aria-live="polite" data-shop-goal="${escapeHtml(goal.id)}" data-shop-goal-kind="${escapeHtml(goal.kind)}">` +
+    `<div class="sx-goal__row">` +
+      `<span class="sx-goal__mark" aria-hidden="true"></span>` +
+      `<span class="sx-goal__copy">` +
+        `<span class="sx-goal__line">${escapeHtml(goal.line)}</span>` +
+        `<span class="sx-goal__meta">${fmt(goal.price)} cr · purse ${fmt(goal.credits)} cr</span>` +
+      `</span>` +
+      `<button type="button" ${stationControlAttrs('clear-goal')} class="sx-goal__clear" data-clear-goal aria-label="Clear saved goal ${escapeHtml(goal.name)}">Clear</button>` +
+    `</div>` +
+    `<span class="sx-goal__meter" aria-hidden="true"><i style="width:${pct}%"></i></span>` +
+  `</div>`;
+}
+
+function shopGoalToggleHtml(kind, id, activeGoal, detailName) {
+  const pinned = !!(activeGoal && activeGoal.kind === kind && activeGoal.id === id);
+  const label = pinned
+    ? `Saving for ${detailName}. Activate to clear goal`
+    : `Save for ${detailName}`;
+  return `<button type="button" ${stationControlAttrs('save-goal')} class="sx-goal__toggle${pinned ? ' is-pinned' : ''}" data-save-goal-kind="${escapeHtml(kind)}" data-save-goal-id="${escapeHtml(id)}" data-save-goal-name="${escapeHtml(detailName)}" aria-pressed="${pinned ? 'true' : 'false'}" aria-label="${escapeHtml(label)}">${pinned ? 'Saving for this' : 'Save for this'}</button>`;
+}
+
 // fh2 first buy — one "Start here" tag on the cheapest affordable Line head (the Coupler the
 // first-purchase job priced for Helios), only while the pilot owns no Line head and no power
 // rank. Ownership is read where the Shipworks rows read it: fitted fittings on any owned hull
@@ -1305,6 +1372,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   let appearanceSavedUnsub = null;
   let presetRejectedUnsub = null;
   let presetAppliedUnsub = null;
+  let shopGoalChangedUnsub = null;
+  let lastGoalSig = null;
   let pendingPresetRejection = null;
   let stageShown = false;
   let chooserEpoch = 0;
@@ -1392,6 +1461,63 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       if (Number.isFinite(index) && index !== owned().indexOf(viewed)) return;
       refreshPaintedPreview();
     });
+  }
+
+  function currentShopStationId() {
+    return ctx.state && ctx.state.ui && ctx.state.ui.docked === true ? ctx.state.ui.dockedStationId : null;
+  }
+
+  function syncShopGoalUi() {
+    if (host !== 'dock') return;
+    const goal = resolveShopGoal(ctx.state, currentShopStationId());
+    const nextSig = shopGoalSig(goal);
+    const html = shopGoalBannerHtml(goal);
+    const sigChanged = nextSig !== lastGoalSig;
+    lastGoalSig = nextSig;
+    if (sigChanged) {
+      for (const slotNode of el.querySelectorAll('.sx-goal-slot')) {
+        if (slotNode.innerHTML !== html) slotNode.innerHTML = html;
+      }
+    }
+    for (const btn of el.querySelectorAll('[data-save-goal-id]')) {
+      const kind = btn.getAttribute('data-save-goal-kind');
+      const id = btn.getAttribute('data-save-goal-id');
+      const name = btn.getAttribute('data-save-goal-name') || id;
+      const pinned = !!(goal && goal.kind === kind && goal.id === id);
+      btn.classList.toggle('is-pinned', pinned);
+      btn.setAttribute('aria-pressed', pinned ? 'true' : 'false');
+      btn.setAttribute('aria-label', pinned ? `Saving for ${name}. Activate to clear goal` : `Save for ${name}`);
+      btn.textContent = pinned ? 'Saving for this' : 'Save for this';
+    }
+    for (const row of railListEl.querySelectorAll('.sx-sw-row[data-buy]')) {
+      row.classList.toggle('is-goal', !!(goal && goal.kind === 'ship' && goal.id === row.getAttribute('data-buy')));
+    }
+  }
+
+  function handleGoalClick(ev) {
+    const clearBtn = ev.target.closest('[data-clear-goal]');
+    if (clearBtn) {
+      if (ctx.bus) ctx.bus.emit('ui:setShopGoal', { kind: null, id: null });
+      emitUiCue(UI_SWITCH_DETENT_CUE);
+      syncShopGoalUi();
+      return true;
+    }
+    const toggleBtn = ev.target.closest('[data-save-goal-id]');
+    if (toggleBtn) {
+      const kind = toggleBtn.getAttribute('data-save-goal-kind');
+      const id = toggleBtn.getAttribute('data-save-goal-id');
+      const pinned = toggleBtn.getAttribute('aria-pressed') === 'true';
+      if (ctx.bus) ctx.bus.emit('ui:setShopGoal', pinned ? { kind: null, id: null } : { kind, id });
+      emitUiCue(UI_SWITCH_DETENT_CUE);
+      syncShopGoalUi();
+      return true;
+    }
+    return false;
+  }
+
+  function ensureShopGoalHandler() {
+    if (shopGoalChangedUnsub || !ctx.bus || typeof ctx.bus.on !== 'function') return;
+    shopGoalChangedUnsub = ctx.bus.on('shopGoal:changed', () => syncShopGoalUi());
   }
 
   // ship:loadoutPresetApplyRejected already toasts. The instrument still has to say the
@@ -4295,10 +4421,12 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     } else {
       // FB-062 — the rail is this yard's ledger, not the whole catalog: a hull another yard
       // builds exclusively is absent here, and a yard offer price is the price on the row.
+      const railGoal = host === 'dock' ? resolveShopGoal(ctx.state, currentShopStationId()) : null;
       railListEl.innerHTML = SHIPS.filter((s) => (s.price || 0) >= 0).map((s) => {
         const yard = shipyardPurchaseQuote(ctx.state, s.id);
         if (!yard.listed) return '';
         const on = s.id === buyId ? ' is-active' : '';
+        const goalCls = railGoal && railGoal.kind === 'ship' && railGoal.id === s.id ? ' is-goal' : '';
         const roleLabel = describeHullRole(s.id)?.roleLabel || roleLabelFor(s.role);
         // the roster row's glue (see the fleet rail): every middot glues to the word before it,
         // so a wrap ends a line on the separator and never opens one with it
@@ -4309,7 +4437,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         const priceWord = price > 0 ? fmt(price) + ' credits' : yard.free ? 'free' : 'owned';
         const hullThumb = itemThumbHtml({ hullId: s.id, kind: 'hull' }, { size: 'sm', showPips: false, className: 'sx-sw-row__thumb' });
         return (
-          `<button type="button" ${stationControlAttrs('preview-hull')} class="k-row sx-sw-row${on}" data-buy="${escapeHtml(s.id)}" data-why="${escapeHtml(s.name)} · ${escapeHtml(roleLabel)}" aria-label="Preview ${escapeHtml(hullLabel)}, ${escapeHtml(roleLabel)}, ${escapeHtml(priceWord)}" aria-pressed="${s.id === buyId}" aria-selected="${s.id === buyId}">` +
+          `<button type="button" ${stationControlAttrs('preview-hull')} class="k-row sx-sw-row${on}${goalCls}" data-buy="${escapeHtml(s.id)}" data-why="${escapeHtml(s.name)} · ${escapeHtml(roleLabel)}" aria-label="Preview ${escapeHtml(hullLabel)}, ${escapeHtml(roleLabel)}, ${escapeHtml(priceWord)}" aria-pressed="${s.id === buyId}" aria-selected="${s.id === buyId}">` +
             hullThumb +
             `<span class="k-row__name sx-sw-row__body"><span class="sx-sw-row__name">${escapeHtml(hullLabel)}</span>` +
               `<span class="k-row__sub sx-sw-row__sub">${escapeHtml(subLabel)}</span></span>` +
@@ -4404,7 +4532,16 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const mine = activeOwnedDef();
       const mineFacts = railCompare.current || (mine ? catalogHullFacts(mine.id) : null);
       const compare = !!(mine && mine.id !== def.id);
-      const sideClass = describeHullRole(def.id)?.roleLabel || roleLabelFor(def.role);
+      const sideRole = describeHullRole(def.id);
+      const sideClass = sideRole?.roleLabel || roleLabelFor(def.role);
+      const sideWhy = sideRole?.shortWhy || def.roleSpec?.shortWhy || '';
+      const sideSig = def.signature && def.signature.line
+        ? `<span class="sx-sw-side__sig"><b>${escapeHtml(def.signature.verb || 'Trait')}:</b> ${escapeHtml(def.signature.line)}</span>`
+        : '';
+      const activeGoal = host === 'dock' ? resolveShopGoal(ctx.state, currentShopStationId()) : null;
+      const shipGoalToggle = host === 'dock' && !isOwned && yard.listed && price > 0
+        ? `<li>${shopGoalToggleHtml('ship', def.id, activeGoal, def.name)}</li>`
+        : '';
       const reading = (label, value, ownValue, unit, lowerIsBetter = false) => {
         const v = Number(value) || 0; const o = Number(ownValue) || 0;
         let ghost = '';
@@ -4417,7 +4554,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       sideEl.innerHTML =
         `<h3 class="k-t-sub sx-sw-side__name">${entitySpanHtml('hull:' + def.id, escapeHtml(hullLabel))}${usedHull?.callsign ? `<span class="sx-sw-side__callsign">${escapeHtml(usedHull.callsign)}</span>` : ''}</h3>` +
         `<p class="sx-sw-side__class">${escapeHtml(sideClass)}</p>` +
+        ((sideWhy || sideSig) ? `<p class="sx-sw-side__why">${escapeHtml(sideWhy)}${sideSig}</p>` : '') +
         `<div class="k-hero sx-sw-side__hero"><span class="k-hero__n">${price > 0 ? fmt(price) : yard.free ? 'Free' : 'Starter'}</span><span class="k-hero__w">${price > 0 ? (usedHull ? 'credits · used hull' : yard.offer ? 'credits · yard offer' : 'credits') : 'hull'}</span></div>` +
+        (host === 'dock' ? `<div class="sx-goal-slot">${shopGoalBannerHtml(activeGoal)}</div>` : '') +
         (usedHull ? `<p class="k-sentence sx-muted">${escapeHtml(usedHull.scarSentence)} ${escapeHtml(usedHull.deedLine)} Thrusters bored out; pulls harder than stock.</p>` : '') +
         // Engineering readings do not lead the buy decision; they are one press away.
         `<details class="sx-sw-side__details">` +
@@ -4436,9 +4575,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           (isOwned
             ? `<li><span class="k-word k-word--emph k-38 sx-btn-ghost">In your fleet</span></li>`
             : `<li><button type="button" ${stationControlAttrs('buy-ship')} class="k-word k-word--emph k-word--primary sx-btn-primary" data-buyship="${escapeHtml(def.id)}" ${usedHull ? `data-listing-id="${escapeHtml(usedHull.listingId)}"` : ''} ${canBuy ? '' : 'disabled'} aria-label="${escapeHtml(buyAria)}">${buyLabel}${canBuy ? ` <small>${fmt(price)} cr</small>` : ''}</button></li>` +
-              (canBuy ? '' : `<li class="sx-buybar__why" aria-hidden="true">${escapeHtml(whyNot)}</li>`)) +
+              (canBuy ? '' : `<li class="sx-buybar__why" aria-hidden="true">${escapeHtml(whyNot)}</li>`) +
+              shipGoalToggle) +
         `</ul>` +
         (usedHull ? lotDeskHtml(credits) : '');
+      if (host === 'dock') lastGoalSig = shopGoalSig(activeGoal);
       dressSide();
       syncCompactLotDesk(hullLabel);
       drawBuyRim();
@@ -4615,7 +4756,15 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         if (model.lead) model.best.rows = model.best.rows.filter(row => row.id !== model.lead.id || row.held > 0);
         panel.appendChild(bestSwarmRunBlock(model.best, openRig));
       }
+      const fleetGoal = host === 'dock' ? resolveShopGoal(ctx.state, currentShopStationId()) : null;
+      if (host === 'dock') lastGoalSig = shopGoalSig(fleetGoal);
       sideEl.querySelector('.sx-sw-circuit')?.prepend(panel);
+      if (host === 'dock') {
+        const slotEl = document.createElement('div');
+        slotEl.className = 'sx-goal-slot';
+        slotEl.innerHTML = shopGoalBannerHtml(fleetGoal);
+        sideEl.querySelector('.sx-sw-circuit')?.prepend(slotEl);
+      }
     }
     dressSide();
     syncCompactLotDesk(s.name || def.name);
@@ -4928,6 +5077,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const purchaseByDefId = prices.byId;
     const firstBuyDefId = firstBuyLineHeadDefId(ctx.state.player || {},
       compat.map((d) => ({ d, purchase: purchaseByDefId.get(d.id) })));
+    const activeGoal = host === 'dock' ? resolveShopGoal(ctx.state, shopStationId) : null;
+    if (host === 'dock') lastGoalSig = shopGoalSig(activeGoal);
     const list = intentGroupedHtml(compat, (d) => {
       const headConflict = findMasslineHeadConflict(fittings, slotIndex, d);
       const equipped = d.id === fittedId;
@@ -4990,10 +5141,17 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const equippedIconHtml = equippedMark
         ? `<span class="sx-provmark" data-mark="${escapeHtml(equippedMark)}" tabindex="0" role="img" aria-label="${escapeHtml(equippedMark)} rim" data-why="${escapeHtml(equippedMark)} rim">${thumbHtml}</span>`
         : thumbHtml;
+      const whyLine = facts && facts.sentence
+        ? `<span class="k-row__sub sx-modrow__why">${escapeHtml(facts.sentence)}</span>`
+        : '';
+      const canPinGoal = host === 'dock' && !equipped && purchase.price > 0
+        && purchase.state !== 'locked' && purchase.state !== 'standing' && purchase.state !== 'missing';
+      const goalBtn = canPinGoal ? shopGoalToggleHtml('module', d.id, activeGoal, detailName) : '';
       return (
         `<li data-rig-word="${escapeHtml(rigWord)}" class="k-row sx-modrow${equipped ? ' is-eq' : ''}${purchase.disabled || headConflict ? ' is-locked' : ''}" ${headConflict ? '' : `data-preview-module="${escapeHtml(d.id)}" data-preview-slot="${slotIndex}"`} tabindex="0">` +
           `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${equippedIconHtml}<span class="sx-modrow__name">${entitySpanHtml('module:' + d.id, escapeHtml(facts ? facts.name : d.name))}</span></span>` +
             `<span class="k-row__sub sx-modrow__role">${metaFallback}</span>` +
+            whyLine +
             `<span class="k-row__sub sx-modrow__metrics">${chips}${fitOfferChipHtml(d, ctx.state.player && ctx.state.player.hints, purchase, equipped, ctx.state.player && ctx.state.player.credits, firstBuyDefId)}</span>` +
             `<span class="k-row__sub sx-modrow__meta">${equippedInstText ? `<span class="sx-modrow__instance">This unit: ${escapeHtml(equippedInstText)}</span> ` : ''}${riskChips ? `<span class="sx-modrow__chips">${riskChips}</span>` : ''}</span>` +
             `<span class="sx-modrow__long">${readingHtml([
@@ -5003,7 +5161,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
               ['note', actionDetailFull],
               ['note is-advice', advice],
             ])}</span></span>` +
-          `<span class="k-row__num sx-modrow__act">${sableTrialButton(d)}${btn}</span>` +
+          `<span class="k-row__num sx-modrow__act">${sableTrialButton(d)}${btn}${goalBtn}</span>` +
         `</li>`
       );
     });
@@ -5059,6 +5217,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           // the head reads the same on a host that has not seated it (the in-flight Ship screen).
           `<h3 class="k-caps sx-chooser__kicker sx-chooser__title">${SLOT_LABEL[slot.type] || slot.type}\u00a0· ${escapeHtml(slot.size || '')}${hardpoint === 'ring' ? `\u00a0· ring` : (slot.facing ? `\u00a0· ${escapeHtml(slot.facing)}` : '')}` +
           `${compat.length ? `<span class="sx-chooser__count">${compat.length}\u00a0parts</span>` : ''}</h3>` +
+          (host === 'dock' ? `<div class="sx-goal-slot">${shopGoalBannerHtml(activeGoal)}</div>` : '') +
         `</header>` +
         (hardpoint === 'ring'
           ? `<p class="k-sentence sx-muted" data-ring-law>The ring aims for you. An aimed gun keeps ${ringPct} % of its output here; launchers and spinal guns need a fixed hardpoint.</p>`
@@ -5842,6 +6001,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   });
 
   sideEl.addEventListener('click', (ev) => {
+    if (handleGoalClick(ev)) return;
     const rackCell = ev.target.closest('[data-rack-socket]');
     if (rackCell) { openPayloadChooser(Number(rackCell.getAttribute('data-rack-socket')), rackCell); return; }
     const rackRestock = ev.target.closest('[data-rack-restock]');
@@ -6176,6 +6336,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
 
   let buyConfirmBusy = false;
   chooserEl.addEventListener('click', async (ev) => {
+    if (handleGoalClick(ev)) return;
     const trial = ev.target.closest('[data-sable-demo]');
     if (trial) {
       if (!sableVennServiceAvailable(ctx.state)) { clearSableDemo(); ctx.bus?.emit('toast',{text:'Patchwork is unavailable. Your current fit is unchanged.',kind:'info',ttl:3}); return; }
@@ -6502,7 +6663,13 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         preview: hover >= 0 ? hover : focus,
       });
     }
-    if (periodicCtx === ctx) return;
+    if (periodicCtx === ctx) {
+      if (host === 'dock') {
+        const nextSig = shopGoalSig(resolveShopGoal(ctx.state, currentShopStationId()));
+        if (nextSig !== lastGoalSig) syncShopGoalUi();
+      }
+      return;
+    }
     renderRail();
     // Periodic station refreshes must not erase a pointer/focus after-fittings preview.
     if (!(ghostActive && ghostSource === 'module')) renderCenter();
@@ -6519,6 +6686,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       ensureRangeIntentHandler();
       ensureAppearanceSavedHandler();
       ensurePresetRejectedHandler();
+      ensureShopGoalHandler();
       refresh();
       if (mount) mount.setActive(true);
       powerBeam.setActive(true);
@@ -6556,6 +6724,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       if (appearanceSavedUnsub) { try { appearanceSavedUnsub(); } catch (_) {} appearanceSavedUnsub = null; }
       if (presetRejectedUnsub) { try { presetRejectedUnsub(); } catch (_) {} presetRejectedUnsub = null; }
       if (presetAppliedUnsub) { try { presetAppliedUnsub(); } catch (_) {} presetAppliedUnsub = null; }
+      if (shopGoalChangedUnsub) { try { shopGoalChangedUnsub(); } catch (_) {} shopGoalChangedUnsub = null; }
       if (stageResizeObserver) stageResizeObserver.disconnect();
       if (typeof window !== 'undefined') window.removeEventListener('resize', onWindowResize);
       if (seatWatchFrame) { cancelUiFrame(seatWatchFrame); seatWatchFrame = 0; }

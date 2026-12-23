@@ -106,6 +106,8 @@ export const STATION_CONTROLS = Object.freeze({
   'inspect-hull': { label: 'Inspect' },
   'preview-hull': { label: 'Preview' },
   'buy-ship': { label: 'Buy ship', role: 'primary' },
+  'save-goal': { label: 'Save for this' },
+  'clear-goal': { label: 'Clear goal' },
   restock: { label: 'Restock' },
   'upgrade-rack': { label: 'Upgrade' },
   'make-active': { label: 'Make active' },
