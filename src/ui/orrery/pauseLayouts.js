@@ -36,7 +36,7 @@ body.k-photo #screens > .sf-photo-bar {
 body.k-photo .sf-photo-control { display:inline-flex; align-items:center; gap:8px; margin:0; white-space:nowrap; }
 body.k-photo .sf-photo-control input { width:clamp(90px, 12vw, 144px); margin:0; }
 
-html[data-sf-mobile="1"] ${P} { ${MENU_PRINT_TOKENS} }
+${P} { ${MENU_PRINT_TOKENS} }
 @layer screens {
 ${P} {
   --pause-title:min(8vw,12vh);
