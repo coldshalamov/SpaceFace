@@ -51,6 +51,12 @@ export function initializeSg02NativeWorld(owner, RAPIER, options, createRecord) 
   // One row per record: the pose Rapier last returned, the proxy selector cache, flags and the
   // per-sync roster stamp live in columns (physicsBodyTable.js). Rows follow the record sets.
   owner._bodyTable = new PhysicsBodyTable();
+  // The one coincident-spawn query in flight, and its callback for the record walk.
+  owner._coincident = {
+    posX: 0, posZ: 0, ladderEnd: 0, entity: null, exclude: null,
+    dynamic: false, member: 0, filter: 0, hit: false, partners: [],
+  };
+  owner._notePartnerOf = (other) => owner._notePartner(other);
   owner._activeAnchoredRecoilRecords = new Set();
   owner._anchoredRecoilRosterDirty = true;
   owner._anchoredImpulseRevision = -1;

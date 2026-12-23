@@ -38,6 +38,7 @@
 // its view and hands them to the row it is adopted into.
 
 import { PLANAR_QY, PLANAR_TX, PLANAR_TZ, PLANAR_VX, PLANAR_VZ, PLANAR_WY } from './rapierBodyIO.js';
+import { articulatedColliderRadius } from './articulatedColliderBounds.js';
 import { watchSleepingCommands, unwatchSleepingCommands } from './physicsAuthority.js';
 
 export const ROW_FLAG_POSE_KNOWN = 1;       // poseX/poseZ mirror the body's f32 translation
@@ -122,6 +123,10 @@ export class PhysicsBodyTable {
     this._stepRows = new Int32Array(0);
     this._stepDirty = true;
     this._restingHandles = new Map();
+    // The resting rows packed at the front, with each row's place in that list.
+    this._restRows = new Int32Array(0);
+    this._restAt = new Int32Array(0);
+    this._restCount = 0;
     this._acceptActive = handle => {
       const row = this._restingHandles.get(handle);
       if (row !== undefined) this.activate(row);
@@ -188,6 +193,8 @@ export class PhysicsBodyTable {
     this.outMasks = copy(Uint8Array, this.outMasks);
     this.rosterRows = copy(Int32Array, this.rosterRows);
     this._ordinal = copy(Int32Array, this._ordinal);
+    this._restRows = copy(Int32Array, this._restRows);
+    this._restAt = copy(Int32Array, this._restAt);
     this._stepRows = copy(Int32Array, this._stepRows);
     const bits = new Uint32Array(Math.ceil(next / 32));
     bits.set(this._stepBits);
@@ -363,6 +370,18 @@ export class PhysicsBodyTable {
   get hasRestingRows() { return this._restingHandles.size !== 0; }
   restingRows() { return this._restingHandles.values(); }
 
+  // False only when no resting body's bounding circle can reach the box, so a native contact or
+  // sweep query around it could not name a sleeper. An unknown pose or shape answers true.
+  restingNear(x, z, halfX, halfZ) {
+    for (let i = 0; i < this._restCount; i++) {
+      const row = this._restRows[i];
+      if (!this.poseKnown(row)) return true;
+      const reach = articulatedColliderRadius(this.records[row]);
+      if (!(Math.abs(this.poseX[row] - x) > halfX + reach || Math.abs(this.poseZ[row] - z) > halfZ + reach)) return true;
+    }
+    return false;
+  }
+
   bindSleepingCommands(inbox) {
     this._commandWakes = inbox;
     for (const row of this.restingRows()) watchSleepingCommands(this.entities[row], inbox);
@@ -374,6 +393,8 @@ export class PhysicsBodyTable {
     if (inbox) watchSleepingCommands(this.entities[row], inbox);
     this.flags[row] |= ROW_FLAG_RESTING;
     this._restingHandles.set(this.handle[row], row);
+    this._restAt[row] = this._restCount;
+    this._restRows[this._restCount++] = row;
     const i = this._ordinal[row];
     this._stepBits[i >>> 5] &= ~(1 << (i & 31));
     this._stepDirty = true;
@@ -384,6 +405,9 @@ export class PhysicsBodyTable {
     if (this._commandWakes) unwatchSleepingCommands(this.entities[row], this._commandWakes);
     this.flags[row] &= ~ROW_FLAG_RESTING;
     this._restingHandles.delete(this.handle[row]);
+    const last = this._restRows[--this._restCount];
+    this._restRows[this._restAt[row]] = last;
+    this._restAt[last] = this._restAt[row];
     const i = this._ordinal[row];
     this._stepBits[i >>> 5] |= 1 << (i & 31);
     this._stepDirty = true;

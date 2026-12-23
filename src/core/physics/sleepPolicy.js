@@ -208,6 +208,13 @@ export function prepareRestoredSleep(owner) {
 export function wakeLoads(owner, rec) {
   const table = owner._bodyTable;
   if (!owner._floorLaw || !table.hasRestingRows || owner._restoredSleep) return;
+  // Colliders keep their last solved place until the next step, so the box allows for the small
+  // corrections the pose mirror has already taken.
+  const row = rec._row;
+  if (table.owns(row, rec) && table.poseKnown(row)) {
+    const reach = articulatedColliderRadius(rec) + 4;
+    if (!table.restingNear(table.poseX[row], table.poseZ[row], reach, reach)) return;
+  }
   for (const collider of rec.colliders) {
     owner.world.contactPairsWith(collider, other => {
       const load = owner._colliderOwners.get(other.handle)?.rec;
@@ -244,6 +251,7 @@ export function wakeSweptContacts(owner, rec, dx, dz) {
   half.x = radius + Math.abs(dx) * 0.5;
   half.y = radius + Math.abs(dy) * 0.5;
   half.z = radius + Math.abs(dz) * 0.5;
+  if (!owner._restoredSleep && !table.restingNear(center.x, center.z, half.x + 0.25, half.z + 0.25)) return;
   delta.x = dx; delta.y = dy; delta.z = dz;
   const candidates = owner._sweepCandidates ??= [];
   candidates.length = 0;

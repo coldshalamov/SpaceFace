@@ -30,6 +30,7 @@ import {
   PIN_REASON,
 } from './activityClassification.js';
 import { occupantLifeOf } from '../core/entity.js';
+import { ColumnVec3 } from '../core/transformTable.js';
 import { hasNearWorkSlot, shouldOwnerThink } from '../core/activityScheduler.js';
 import { isPlainBoundBullet } from '../core/projectileFlight.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
@@ -41,6 +42,7 @@ import {
   upsertRecord,
 } from './worldRecords.js';
 import { registerEntityWorldRecordId } from './livingWorldViews.js';
+import { ActivityFactLedger } from './activityFactLedger.js';
 
 const RUNTIMES = new WeakMap();
 // entityIndex -> state, so core's type-lane sync (which holds only the index) can
@@ -109,8 +111,13 @@ function dueAt(value, simTime) {
   return Number.isFinite(value) && value >= 0 && simTime >= value ? value : null;
 }
 
+// A predicate, not the value: returning the deadline boxes a number per body per pass.
+function isDue(value, simTime) {
+  return Number.isFinite(value) && value >= 0 && simTime >= value;
+}
+
 function durableWakeDue(record, simTime) {
-  return record && dueAt(record.nextEventAtT, simTime) != null;
+  return record && isDue(record.nextEventAtT, simTime);
 }
 
 function liveWakeDue(entity, simTime) {
@@ -184,6 +191,7 @@ function emptyPinFacts() {
     damagedPlayerUntil: new Map(),
     _intentPinsScratch: { dockId: null, hailId: null, targetId: null },
     _setMatchScratch: new Set(),
+    _last: { tether: [], aggro: [], projectileThreat: [], tracked: [], fieldDriven: [] },
   };
 }
 
@@ -364,12 +372,15 @@ function authoritativeCollisionIds(state) {
     || null;
 }
 
-function imminentCollisionFor(pass, entity, rpx, rpz, d2) {
+// Reads the body offset measureBody just wrote. Numbers handed through a call that is not inlined
+// are boxed on the heap, and this runs for every body in the room, every step.
+function imminentCollisionFor(pass, entity) {
   if (!pass.player?.pos || entity.id === pass.playerId || !entity.pos) return false;
   const ids = pass.collisionIds;
   if (ids && (typeof ids.has === 'function' ? ids.has(entity.id) : Array.isArray(ids) && ids.includes(entity.id))) {
     return true;
   }
+  const rpx = pass.dx, rpz = pass.dz, d2 = pass.d2;
   const radius = Math.max(0, finite(entity.radius)) + pass.playerRadius;
   const c = d2 - radius * radius;
   if (c <= 0) return true;
@@ -674,7 +685,14 @@ function advanceDamagePins(state, facts, playerId, simTime) {
   facts.damageTail = tail;
 }
 
-function syncPinSet(set, ids, scratch) {
+// `last` is the list the set was last checked against. Pins rarely move between steps, and an
+// unchanged list needs no set work at all.
+function syncPinSet(set, ids, scratch, last) {
+  let same = last.length === ids.length;
+  for (let i = 0; same && i < ids.length; i++) same = last[i] === ids[i];
+  if (same) return false;
+  last.length = 0;
+  for (let i = 0; i < ids.length; i++) last.push(ids[i]);
   if (setMatchesList(set, ids, scratch)) return false;
   set.clear();
   for (const id of ids) set.add(id);
@@ -822,29 +840,27 @@ function rebuildPinFacts(state, player, facts, simTime) {
   for (const id of facts.damagedByPlayerUntil.keys()) aggroScratch.push(id);
   for (const id of facts.damagedPlayerUntil.keys()) aggroScratch.push(id);
   const scratch = facts._setMatchScratch;
-  if (syncPinSet(facts.tether, tetherScratch, scratch)) changed = true;
-  if (syncPinSet(facts.aggro, aggroScratch, scratch)) changed = true;
-  if (syncPinSet(facts.projectileThreat, threatScratch, scratch)) changed = true;
-  if (syncPinSet(facts.tracked, trackedScratch, scratch)) changed = true;
-  if (syncPinSet(facts.fieldDriven, fieldScratch, scratch)) changed = true;
+  if (syncPinSet(facts.tether, tetherScratch, scratch, facts._last.tether)) changed = true;
+  if (syncPinSet(facts.aggro, aggroScratch, scratch, facts._last.aggro)) changed = true;
+  if (syncPinSet(facts.projectileThreat, threatScratch, scratch, facts._last.projectileThreat)) changed = true;
+  if (syncPinSet(facts.tracked, trackedScratch, scratch, facts._last.tracked)) changed = true;
+  if (syncPinSet(facts.fieldDriven, fieldScratch, scratch, facts._last.fieldDriven)) changed = true;
   if (changed) facts._revision = (facts._revision | 0) + 1;
 }
 
 function countTier(counts, tier, d = 1) {
-  const bump = (key) => { counts[key] = d >= 0 ? counts[key] + d : Math.max(0, counts[key] + d); };
-  if (tier === SIM_TIER.S0_EXACT) bump('s0');
-  else if (tier === SIM_TIER.S1_NEAR) bump('s1');
-  else if (tier === SIM_TIER.S2_ABSTRACT) bump('s2');
-  else if (tier === SIM_TIER.S4_AGGREGATE) bump('s4');
-  else bump('s3');
+  if (tier === SIM_TIER.S0_EXACT) counts.s0 = Math.max(0, counts.s0 + d);
+  else if (tier === SIM_TIER.S1_NEAR) counts.s1 = Math.max(0, counts.s1 + d);
+  else if (tier === SIM_TIER.S2_ABSTRACT) counts.s2 = Math.max(0, counts.s2 + d);
+  else if (tier === SIM_TIER.S4_AGGREGATE) counts.s4 = Math.max(0, counts.s4 + d);
+  else counts.s3 = Math.max(0, counts.s3 + d);
 }
 
 function countPresentation(counts, tier, d = 1) {
-  const bump = (key) => { counts[key] = d >= 0 ? counts[key] + d : Math.max(0, counts[key] + d); };
-  if (tier === PRESENTATION_TIER.R0_GLASS) bump('r0');
-  else if (tier === PRESENTATION_TIER.R1_RUNWAY) bump('r1');
-  else if (tier === PRESENTATION_TIER.R2_METADATA) bump('r2');
-  else bump('r3');
+  if (tier === PRESENTATION_TIER.R0_GLASS) counts.r0 = Math.max(0, counts.r0 + d);
+  else if (tier === PRESENTATION_TIER.R1_RUNWAY) counts.r1 = Math.max(0, counts.r1 + d);
+  else if (tier === PRESENTATION_TIER.R2_METADATA) counts.r2 = Math.max(0, counts.r2 + d);
+  else counts.r3 = Math.max(0, counts.r3 + d);
 }
 
 // SIM-WASTE-1: a dormant body that cannot move under its own power because it has no dynamic
@@ -1064,11 +1080,12 @@ if (CLASSIFY_VERIFY && typeof process.on === 'function') {
 }
 
 // Shared local pins. Both the worker and the presentation mirror watch in-place edits.
+const NAMED_SLOT = /[a-z]/i;
 function bodyMissionCritical(entity, data, runtime) {
   return !!(data.jobId || data.missionId || data.missionTag || data.missionPinned
     || entity === runtime.tallyClearanceBody
     || data.activityActorSlotId
-    || (typeof data.activityObjectSlotId === 'string' && /[a-z]/i.test(data.activityObjectSlotId))
+    || (typeof data.activityObjectSlotId === 'string' && NAMED_SLOT.test(data.activityObjectSlotId))
     || (entity.flags && entity.flags.missionPinned)
     || data.transitCritical === true
     || data.predationRole || data.freightCustodyPersistence || data.freightCustody);
@@ -1104,8 +1121,28 @@ function bodyLocalBits(entity, data, runtime, ai = null, sector = undefined) {
 // box separate from the prefetch disc (an off-screen ship can be in just the disc),
 // and test both hysteresis edges so an S1 exit and an S2 entry stay distinct.
 const GLASS = 1, SUBMIT = 2, PREFETCH = 4, ENTER_NEAR = 8, EXIT_NEAR = 16;
-function activityBands(pass, dx, dz, d2, visual) {
-  const x = Math.abs(dx), z = Math.abs(dz);
+function measureBody(pass, entity, visual) {
+  const pos = entity.pos;
+  const columns = ColumnVec3.tableOf(pos);
+  let x, z;
+  if (columns !== null) {
+    const slot = ColumnVec3.slotOf(pos);
+    x = columns.pos.x[slot];
+    z = columns.pos.z[slot];
+  } else {
+    x = pos?.x;
+    z = pos?.z;
+  }
+  const dx = (Number.isFinite(x) ? x : 0) - pass.origin.x;
+  const dz = (Number.isFinite(z) ? z : 0) - pass.origin.z;
+  pass.dx = dx;
+  pass.dz = dz;
+  pass.d2 = dx * dx + dz * dz;
+  pass.visual = visual;
+}
+
+function activityBands(pass) {
+  const x = Math.abs(pass.dx), z = Math.abs(pass.dz), d2 = pass.d2, visual = pass.visual;
   const radius = pass.prefetchR + visual;
   return (x <= pass.glass.halfX + visual && z <= pass.glass.halfZ + visual ? GLASS : 0)
     | (x <= pass.submit.halfX + visual && z <= pass.submit.halfZ + visual ? SUBMIT : 0)
@@ -1126,19 +1163,11 @@ function verifyFail(entity, what, got, want) {
  */
 function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCraft, ai) {
   const eid = entity.id;
-  const origin = pass.origin;
   const facts = pass.facts;
   const simTime = pass.simTime;
-  const pos = entity.pos;
-  const dx = finite(pos?.x) - origin.x;
-  const dz = finite(pos?.z) - origin.z;
-  const d2 = dx * dx + dz * dz;
-  ctx.distanceSquared = pos ? d2 : Infinity;
-  const visual = entityPresenceRadius(entity);
-  const bands = activityBands(pass, dx, dz, d2, visual);
-  pass.dx = dx;
-  pass.dz = dz;
-  pass.visual = visual;
+  measureBody(pass, entity, entityPresenceRadius(entity));
+  ctx.distanceSquared = entity.pos ? pass.d2 : Infinity;
+  const bands = activityBands(pass);
   pass.bands = bands;
   const onGlass = !!(bands & GLASS);
   ctx.visibleOnGlass = ctx.onGlass = onGlass;
@@ -1176,7 +1205,7 @@ function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCra
   ctx.missionCriticalResolved = true;
   // With no collision authority the lookahead is computed from the two bodies, so this is
   // never skipped on an empty id set.
-  ctx.imminentCollision = imminentCollisionFor(pass, entity, dx, dz, d2);
+  ctx.imminentCollision = imminentCollisionFor(pass, entity);
   ctx.aggregateOnly = entityType === 'ship'
     && !onGlass
     && !(bands & SUBMIT)
@@ -1234,7 +1263,9 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
     hasTether: false, hasTracked: false, hasDmgBy: false, hasDmgPlayer: false,
     hasDockId: false, hasHailId: false, hasMiningId: false,
     // Per-body scratch written by fillClassifyContext.
-    dx: 0, dz: 0, visual: 0, bands: 0,
+    dx: 0, dz: 0, d2: 0, visual: 0, bands: 0,
+    // This pass's time and pilot place, shared by every record it checks.
+    epoch: null,
     worldRec: null, scheduledWakeDue: false,
   });
   // One coherent pilot sample for the pass. Reading a live ColumnVec3
@@ -1252,6 +1283,10 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
   pass.exit2 = (Math.max(0, finite(reach)) + NEAR_EXIT_PAD_WU) ** 2;
   pass.simTime = simTime;
   pass.facts = facts;
+  const epoch = pass.epoch;
+  if (epoch === null || epoch.t !== simTime || epoch.x !== pass.origin.x || epoch.z !== pass.origin.z) {
+    pass.epoch = { t: simTime, x: pass.origin.x, z: pass.origin.z };
+  }
   pass.player = player;
   pass.playerId = player && player.id;
   // Normalize once per pass: an array authority would otherwise pay an O(ids) includes
@@ -1540,6 +1575,10 @@ function newActivityOwner() {
     sectorId: undefined,
     listRef: null,
     records: new Map(),
+    // The same records in the map's own order, walked by index. A departed record is unlisted at
+    // once and leaves the array when the pass ends; one admitted mid-walk is reached later in it.
+    order: [],
+    unlisted: 0,
     owners: new Map(),
     // Ordered producer journal: every membership/life cause keyed by the actual
     // body reference plus its occupant life, drained in append order at the next
@@ -1557,13 +1596,9 @@ function newActivityOwner() {
     // flight, so classifying them would only re-evaluate every moving row.
     // Single ownership path: a body is in records XOR shotOnly, never both.
     shotOnly: new Set(),
-    factBits: new Map(),
-    prevFactBits: new Map(),
-    factUntilBy: new Map(),
-    prevFactUntilBy: new Map(),
-    factUntilPlayer: new Map(),
-    prevFactUntilPlayer: new Map(),
+    facts: new ActivityFactLedger(),
     collisionPrev: new Set(), collisionNext: new Set(), forceParts: new Set(),
+    touched: new Set(), candidates: [],
     lastMembership: null,
     sourceIndex: null,
     sourceEpoch: null,
@@ -1575,10 +1610,9 @@ function newActivityOwner() {
     // classifyVisits owns seed); totalVisits = traversal charged at the
     // measured sites only: pin-fact roster scans in rebuildPinFacts (aiShips/
     // entityList, projectiles, Gyre hulls), fact-set collection
-    // (collectLeanFactBits) and fact-map comparison (markChangedFacts) in owner
+    // (collectFacts) and fact comparison (ActivityFactLedger.markChanged) in owner
     // passes and seed, removeActive indexOf searches (charged at full list
-    // length), the shotOnly sweep, the occupancy pre-retire (snapshot
-    // materialization + follow loop = 2x records), the producer settled-bit
+    // length), the shotOnly sweep, the occupancy pre-retire, the producer settled-bit
     // examination, the discovery candidate scan, lane compaction, plus every
     // sweep visit recordVisits counts. A clean journal pass can therefore show
     // small recordVisits while totalVisits includes its roster pin scan.
@@ -1770,13 +1804,36 @@ function removeActive(list, entity, stats) {
   if (index >= 0) list.splice(index, 1);
 }
 
+function listOwnerRecord(owner, rec) {
+  owner.records.set(rec.entity, rec);
+  rec.listed = true;
+  owner.order.push(rec);
+}
+
+function unlistOwnerRecord(owner, entity) {
+  const held = owner.records.get(entity);
+  if (held === undefined) return;
+  held.listed = false;
+  owner.unlisted++;
+  owner.records.delete(entity);
+}
+
+function compactOwnerOrder(owner) {
+  if (owner.unlisted === 0) return;
+  const order = owner.order;
+  let write = 0;
+  for (let i = 0; i < order.length; i++) if (order[i].listed) order[write++] = order[i];
+  order.length = write;
+  owner.unlisted = 0;
+}
+
 function ownerRetire(runtime, owner, rec, idReused) {
   if (rec._aiTick === owner.lastTick) removeActive(runtime.activeAiEntities, rec.entity, owner.stats);
   if (rec._trafficTick === owner.lastTick) removeActive(runtime.activeTrafficEntities, rec.entity, owner.stats);
   const occupant = owner.owners.get(rec.id);
   const reused = idReused === true || (occupant !== undefined && occupant !== rec);
   ownerUnpublish(runtime, rec);
-  owner.records.delete(rec.entity);
+  unlistOwnerRecord(owner, rec.entity);
   if (owner.owners.get(rec.id) === rec) owner.owners.delete(rec.id);
   if (!reused) {
     runtime.activityRecordsById.delete(rec.id);
@@ -1814,10 +1871,10 @@ function ownerEnsureRec(runtime, owner, entity) {
     bodyRef: entity.physicsBody, published: false, simTier: null, presentationTier: null,
     partition: 0, s3Mobile: false, settled: false, bands: 0, t: 0,
     untilT: Infinity, wakeAtT: Infinity, visual: 0, radius: 0, localBits: 0,
-    seenT: 0, seenOriginX: 0, seenOriginZ: 0,
+    seen: null, listed: false,
     forcePartition: false, _aiTick: -999999, _trafficTick: -999999,
   };
-  owner.records.set(entity, rec);
+  listOwnerRecord(owner, rec);
   owner.owners.set(entity.id, rec);
   owner.stats.spawns++;
   return rec;
@@ -1846,23 +1903,21 @@ function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
   rec.visual = visual;
   rec.radius = entity.radius;
   rec.localBits = pass.localBits;
-  rec.seenT = pass.simTime;
-  rec.seenOriginX = pass.origin.x;
-  rec.seenOriginZ = pass.origin.z;
+  rec.seen = pass.epoch;
   marginRetainStats.armed++;
   rec.settled = true;
 }
 
 /**
- * Shared retained-stamp inputs both lanes re-read at every required boundary:
- * the unversioned local bits, the unversioned due fields (live data, stamp and
+ * Shared retained-stamp inputs both lanes re-read at every required boundary (each caller has
+ * already compared the unversioned local bits): the unversioned due fields (live data, stamp and
  * durable record), envelope sizes, and the spatial bands. True when any shared
  * input moved since the stamp was armed, so the class may have moved.
  * A player rebase or a span of skipped epochs since the previous check
  * invalidates outright; otherwise the exact band bits and the collision
  * lookahead decide.
  */
-function settleSharedInvalidated(runtime, pass, rec, entity, simTime, ai, data, wake) {
+function settleSharedInvalidated(pass, rec, entity, simTime, wake) {
   if (!rec.settled) return true;
   const stamp = entity.activity;
   if (!stamp || stamp !== rec.stamp) return true;
@@ -1872,27 +1927,22 @@ function settleSharedInvalidated(runtime, pass, rec, entity, simTime, ai, data, 
   if (stamp.nextEventAtT !== rec.wakeAtT || simTime < rec.t) return true;
   // Skipped epochs and rebases are judged between consecutive checks of this
   // stamp, never since arming: a body that stays settled stays cheap.
-  const origin = pass.origin;
-  const gapT = simTime - rec.seenT;
-  const opx = origin.x - rec.seenOriginX;
-  const opz = origin.z - rec.seenOriginZ;
-  rec.seenT = simTime;
-  rec.seenOriginX = origin.x;
-  rec.seenOriginZ = origin.z;
-  if (gapT > SETTLED_EPOCH_GAP_S) return true;
-  if (opx * opx + opz * opz > BAND_REBASE_WU * BAND_REBASE_WU) return true;
+  const epoch = pass.epoch;
+  const seen = rec.seen;
+  if (seen !== epoch) {
+    rec.seen = epoch;
+    if (simTime - seen.t > SETTLED_EPOCH_GAP_S) return true;
+    const opx = epoch.x - seen.x;
+    const opz = epoch.z - seen.z;
+    if (opx * opx + opz * opz > BAND_REBASE_WU * BAND_REBASE_WU) return true;
+  }
   if (Number.isFinite(wake) && wake !== rec.wakeAtT) return true;
   // Sweep threat: the threat corridor names this body now.
   if (pass.hasProjThreat && pass.facts.projectileThreat.has(entity.id)) return true;
   if (entityPresenceRadius(entity) !== rec.visual) return true;
   if (entity.radius !== rec.radius) return true;
-  if (bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId) !== rec.localBits) return true;
-  const pos = entity.pos;
-  const dx = finite(pos && pos.x) - origin.x;
-  const dz = finite(pos && pos.z) - origin.z;
-  const d2 = dx * dx + dz * dz;
-  return activityBands(pass, dx, dz, d2, rec.visual) !== rec.bands
-    || imminentCollisionFor(pass, entity, dx, dz, d2);
+  measureBody(pass, entity, rec.visual);
+  return activityBands(pass) !== rec.bands || imminentCollisionFor(pass, entity);
 }
 
 /**
@@ -1907,19 +1957,19 @@ function settleSharedInvalidated(runtime, pass, rec, entity, simTime, ai, data, 
  */
 function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared) {
   const stamp = entity.activity;
-  if (stamp && dueAt(stamp.nextEventAtT, simTime) != null) return true;
-  if (dueAt(rec.wakeAtT, simTime) != null || simTime > rec.untilT) return true;
+  if (stamp && isDue(stamp.nextEventAtT, simTime)) return true;
+  if (isDue(rec.wakeAtT, simTime) || simTime > rec.untilT) return true;
   const data = entity.data || EMPTY_FACT_BAG;
-  if (dueAt(data.nextEventAtT, simTime) != null) return true;
+  if (isDue(data.nextEventAtT, simTime)) return true;
   const ai = ownerAiRecord(entity);
   if (ai !== null) {
-    if (dueAt(ai.nextEventAtT, simTime) != null) return true;
+    if (isDue(ai.nextEventAtT, simTime)) return true;
     const aiActivity = ai.activity && typeof ai.activity === 'object' ? ai.activity : null;
-    if (aiActivity && dueAt(aiActivity.nextEventAtT, simTime) != null) return true;
+    if (aiActivity && isDue(aiActivity.nextEventAtT, simTime)) return true;
   }
   const recId = data.worldRecordId;
   const worldWake = recId && pass.recordBag ? pass.recordBag[recId]?.nextEventAtT : null;
-  if (dueAt(worldWake, simTime) != null) return true;
+  if (isDue(worldWake, simTime)) return true;
   // Local pin bits (escort/follow, tether, mission, itinerary, combat flags)
   // are not in the centrally diffed fact maps. A settled record whose bits
   // moved is dirty even when the shared retained-stamp recheck is gated off,
@@ -1927,7 +1977,7 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared) {
   if (rec.settled && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId) !== rec.localBits) return true;
   if (!checkShared) return false;
   if (entity.physicsBody !== rec.bodyRef) return true;
-  return settleSharedInvalidated(runtime, pass, rec, entity, simTime, ai, data, recId ? worldWake : recId);
+  return settleSharedInvalidated(pass, rec, entity, simTime, recId ? worldWake : recId);
 }
 
 /**
@@ -1939,10 +1989,11 @@ function presentationBodyInvalidated(runtime, pass, rec, entity, simTime) {
   const data = entity.data || EMPTY_FACT_BAG;
   if (data.trafficRole) return true;
   if (ownerAiRecord(entity) !== null) return true;
-  if (dueAt(data.nextEventAtT, simTime) != null
-    || dueAt(rec.wakeAtT, simTime) != null || simTime > rec.untilT) return true;
+  if (isDue(data.nextEventAtT, simTime)
+    || isDue(rec.wakeAtT, simTime) || simTime > rec.untilT) return true;
+  if (rec.settled && bodyLocalBits(entity, data, runtime, null, pass.currentSectorId) !== rec.localBits) return true;
   const wake = data.worldRecordId && pass.recordBag?.[data.worldRecordId]?.nextEventAtT;
-  return settleSharedInvalidated(runtime, pass, rec, entity, simTime, null, data, wake);
+  return settleSharedInvalidated(pass, rec, entity, simTime, wake);
 }
 
 /** SF_CLASSIFY_VERIFY: re-run the full evaluation (no writes) for a settled body and compare. */
@@ -2048,19 +2099,9 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const journalSink = { add: journalAdd };
 
   // Pin facts naming bodies: only ids whose fact entry moved need a fresh evaluation.
-  let swap = owner.prevFactBits;
-  owner.prevFactBits = owner.factBits;
-  owner.factBits = swap;
-  swap = owner.prevFactUntilBy;
-  owner.prevFactUntilBy = owner.factUntilBy;
-  owner.factUntilBy = swap;
-  swap = owner.prevFactUntilPlayer;
-  owner.prevFactUntilPlayer = owner.factUntilPlayer;
-  owner.factUntilPlayer = swap;
-  collectLeanFactBits(runtime, inputs.facts, pass.playerId, owner.factBits, owner.factUntilBy, owner.factUntilPlayer, owner.stats);
-  markChangedFacts(journalSink, owner.factBits, owner.prevFactBits, owner.stats);
-  markChangedFacts(journalSink, owner.factUntilBy, owner.prevFactUntilBy, owner.stats);
-  markChangedFacts(journalSink, owner.factUntilPlayer, owner.prevFactUntilPlayer, owner.stats);
+  collectFacts(runtime, inputs.facts, pass.playerId, owner.facts, owner.stats);
+  owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.facts.entries + owner.facts.priorEntries;
+  owner.facts.markChanged(journalSink);
   if (collisionIds) {
     const curCollision = owner.collisionNext;
     curCollision.clear();
@@ -2123,7 +2164,8 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   // runs the full candidate list. Resolving after the drain — not per exit —
   // covers retirement and stale-life exits too, while a later entry that
   // explains the occupant (the normal death-then-spawn order) still counts.
-  const touchedIds = new Set();
+  const touchedIds = owner.touched;
+  touchedIds.clear();
   for (const entry of pendingJournal) {
     const { body, id, life, cause } = entry;
     if (!body || id == null) { journalUncovered = true; continue; }
@@ -2234,11 +2276,11 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   // accounts the current occupant in this pass — never another boundary.
   let occupancyMismatch = false;
   if (entities && (boundary || membershipChanged || journalUncovered)) {
-    // Charged honestly at 2x: materializing [...records.values()] traverses
-    // the map once and the follow loop traverses the snapshot again.
-    owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.records.size * 2;
-    for (const rec of [...owner.records.values()]) {
-      if (owner.records.get(rec.entity) !== rec) continue;
+    owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.records.size;
+    const order = owner.order;
+    for (let i = 0, n = order.length; i < n; i++) {
+      const rec = order[i];
+      if (!rec.listed) continue;
       if (entities.get(rec.id) !== rec.entity) {
         ownerRetire(runtime, owner, rec, entities.get(rec.id) !== undefined);
         occupancyMismatch = true;
@@ -2383,7 +2425,9 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     // Charged honestly to totalVisits; the sweep below still visits only
     // candidates (recordVisits).
     owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.records.size;
-    for (const rec of owner.records.values()) {
+    for (let i = 0; i < owner.order.length; i++) {
+      const rec = owner.order[i];
+      if (!rec.listed) continue;
       const entity = rec.entity;
       if (!entity || entity.alive === false || entity.id !== rec.id) continue;
       if (entities && entities.get(rec.id) !== entity) continue;
@@ -2391,28 +2435,33 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     }
   }
   if (cleanJournalPass) {
-    const candidateIds = new Set(journal.keys());
-    for (const id of forcePartIds) candidateIds.add(id);
     // Candidates visit in record-map order — the same relative order the
     // full walk (and the pre-journal owner) evaluates them in. Sorting by
     // admission seq would reorder evaluations and move replays.
-    const candidates = [];
-    for (const rec of owner.records.values()) {
-      if (candidateIds.has(rec.id) && owner.owners.get(rec.id) === rec) candidates.push(rec);
+    const candidates = owner.candidates;
+    candidates.length = 0;
+    for (let i = 0; i < owner.order.length; i++) {
+      const rec = owner.order[i];
+      if (rec.listed && (journal.has(rec.id) || forcePartIds.has(rec.id)) && owner.owners.get(rec.id) === rec) candidates.push(rec);
     }
-    for (const rec of candidates) {
+    for (let i = 0; i < candidates.length; i++) {
+      const rec = candidates[i];
       if (owner.owners.get(rec.id) !== rec) continue;
       owner.stats.recordVisits++;
       owner.stats.totalVisits = (owner.stats.totalVisits | 0) + 1;
       visitRecord(rec, true);
     }
+    candidates.length = 0;
   } else {
-    for (const rec of owner.records.values()) {
+    for (let i = 0; i < owner.order.length; i++) {
+      const rec = owner.order[i];
+      if (!rec.listed) continue;
       owner.stats.recordVisits++;
       owner.stats.totalVisits = (owner.stats.totalVisits | 0) + 1;
       visitRecord(rec, false);
     }
   }
+  compactOwnerOrder(owner);
 
   // Every lane removal requested during this sweep lands now, before any post-pass reader
   // (counts, published scalars, physics layers) samples the lanes.
@@ -2429,6 +2478,8 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
 // order. Replays are order-sensitive, so seeding must not reorder it.
 function seedActivityOwner(state, runtime, owner) {
   owner.records.clear();
+  owner.order.length = 0;
+  owner.unlisted = 0;
   owner.owners.clear();
   owner.shotOnly.clear();
   owner.journal = [];
@@ -2451,6 +2502,8 @@ function seedActivityOwner(state, runtime, owner) {
     ids.sort((a, b) => a - b);
   }
   owner.records.clear();
+  owner.order.length = 0;
+  owner.unlisted = 0;
   for (const ids of [runtime.exactIds, runtime.nearIds, runtime.abstractIds, runtime.dormantIds]) {
     for (const id of [...ids]) {
       const rec = owner.owners.get(id);
@@ -2466,11 +2519,12 @@ function seedActivityOwner(state, runtime, owner) {
         owner.shotOnly.add(rec.entity);
         continue;
       }
-      owner.records.set(rec.entity, rec);
+      listOwnerRecord(owner, rec);
     }
   }
   const pass = runtime._classifyPass;
-  collectLeanFactBits(runtime, pass.facts, pass.playerId, owner.factBits, owner.factUntilBy, owner.factUntilPlayer, owner.stats);
+  owner.facts.clear();
+  collectFacts(runtime, pass.facts, pass.playerId, owner.facts, owner.stats);
   owner.collisionPrev = new Set();
 }
 
@@ -2724,13 +2778,8 @@ function newLeanActivity() {
     glassCount: 0,
     runwayCount: 0,
     s3Mobile: 0,
-    // id -> the pin-fact bits naming it, and its two damage-pin expiries, this pass and last.
-    factBits: new Map(),
-    prevFactBits: new Map(),
-    factUntilBy: new Map(),
-    prevFactUntilBy: new Map(),
-    factUntilPlayer: new Map(),
-    prevFactUntilPlayer: new Map(),
+    // The ids this pass's pin facts name, and what moved since last pass.
+    facts: new ActivityFactLedger(),
     dirtyIds: new Set(),
     stats: { passes: 0, reseeds: 0, evaluated: 0, settled: 0, spawns: 0, despawns: 0 },
   };
@@ -2850,12 +2899,7 @@ function leanResetMembership(lean, runtime) {
   lean.dormant.clear();
   lean.statics.clear();
   lean.dynamics.clear();
-  lean.factBits.clear();
-  lean.prevFactBits.clear();
-  lean.factUntilBy.clear();
-  lean.prevFactUntilBy.clear();
-  lean.factUntilPlayer.clear();
-  lean.prevFactUntilPlayer.clear();
+  lean.facts.clear();
   lean.glassCount = 0;
   lean.runwayCount = 0;
   lean.s3Mobile = 0;
@@ -2874,16 +2918,12 @@ function addId(set, id) {
   if (id != null) set.add(id);
 }
 
-function orBits(map, id, bit) {
-  if (id != null) map.set(id, (map.get(id) | 0) | bit);
-}
-
 /**
  * Every id this pass's pin facts name, with the fact bits that name it (small: pins, not bodies).
  * A body whose bits and damage expiries match last pass reads the same facts; only the ids whose
  * entry moved need a fresh evaluation (an expiring damage pin is caught by its armed untilT).
  */
-function collectLeanFactBits(runtime, facts, playerId, bits, untilBy, untilPlayer, stats) {
+function collectFacts(runtime, facts, playerId, ledger, stats) {
   // Charge every fact-set/map entry the loops below iterate (owner passes and
   // seed pass their stats; the lean lane passes none and stays unmeasured).
   if (stats) {
@@ -2893,39 +2933,24 @@ function collectLeanFactBits(runtime, facts, playerId, bits, untilBy, untilPlaye
       + facts.damagedByPlayerUntil.size + facts.damagedPlayerUntil.size
       + (facts._gyreThreatScratch ? facts._gyreThreatScratch.length : 0);
   }
-  bits.clear();
-  untilBy.clear();
-  untilPlayer.clear();
-  orBits(bits, facts.targetId, PIN_REASON_BIT[PIN_REASON.CURRENT_TARGET]);
-  orBits(bits, facts.miningId, PIN_REASON_BIT[PIN_REASON.PLAYER_MINING_TARGET]);
-  orBits(bits, facts.dockId, PIN_REASON_BIT[PIN_REASON.DOCKING_OR_LANDING]);
-  orBits(bits, facts.hailId, PIN_REASON_BIT[PIN_REASON.HAIL_OR_SCRIPTED_CONVERSATION]);
-  orBits(bits, playerId, PIN_REASON_BIT[PIN_REASON.PLAYER]);
-  for (const id of facts.tether) orBits(bits, id, PIN_REASON_BIT[PIN_REASON.TETHER_OR_ATTACHMENT_COMPONENT]);
-  for (const id of facts.aggro) orBits(bits, id, PIN_REASON_BIT[PIN_REASON.HOSTILE_AGGRO]);
-  for (const id of facts.projectileThreat) orBits(bits, id, PIN_REASON_BIT[PIN_REASON.PROJECTILE_THREAT]);
-  for (const id of facts.tracked) orBits(bits, id, PIN_REASON_BIT[PIN_REASON.PLAYER_SCANNED_AND_TRACKED]);
-  for (const id of facts.fieldDriven) orBits(bits, id, PIN_REASON_BIT[PIN_REASON.FIELD_DRIVEN]);
-  for (const id of facts.physicalInterest) orBits(bits, id, PIN_REASON_BIT[PIN_REASON.PHYSICAL_INTEREST]);
-  for (const [id, until] of facts.damagedByPlayerUntil) {
-    orBits(bits, id, PIN_REASON_BIT[PIN_REASON.RECENTLY_DAMAGED_BY_PLAYER]);
-    if (id != null) untilBy.set(id, until);
-  }
-  for (const [id, until] of facts.damagedPlayerUntil) {
-    orBits(bits, id, PIN_REASON_BIT[PIN_REASON.RECENTLY_DAMAGED_PLAYER]);
-    if (id != null) untilPlayer.set(id, until);
-  }
+  ledger.begin();
+  ledger.add(facts.targetId, PIN_REASON_BIT[PIN_REASON.CURRENT_TARGET]);
+  ledger.add(facts.miningId, PIN_REASON_BIT[PIN_REASON.PLAYER_MINING_TARGET]);
+  ledger.add(facts.dockId, PIN_REASON_BIT[PIN_REASON.DOCKING_OR_LANDING]);
+  ledger.add(facts.hailId, PIN_REASON_BIT[PIN_REASON.HAIL_OR_SCRIPTED_CONVERSATION]);
+  ledger.add(playerId, PIN_REASON_BIT[PIN_REASON.PLAYER]);
+  ledger.addSet(facts.tether, PIN_REASON_BIT[PIN_REASON.TETHER_OR_ATTACHMENT_COMPONENT]);
+  ledger.addSet(facts.aggro, PIN_REASON_BIT[PIN_REASON.HOSTILE_AGGRO]);
+  ledger.addSet(facts.projectileThreat, PIN_REASON_BIT[PIN_REASON.PROJECTILE_THREAT]);
+  ledger.addSet(facts.tracked, PIN_REASON_BIT[PIN_REASON.PLAYER_SCANNED_AND_TRACKED]);
+  ledger.addSet(facts.fieldDriven, PIN_REASON_BIT[PIN_REASON.FIELD_DRIVEN]);
+  ledger.addSet(facts.physicalInterest, PIN_REASON_BIT[PIN_REASON.PHYSICAL_INTEREST]);
+  ledger.addDamagedByPlayer(facts.damagedByPlayerUntil, PIN_REASON_BIT[PIN_REASON.RECENTLY_DAMAGED_BY_PLAYER]);
+  ledger.addDamagedPlayer(facts.damagedPlayerUntil, PIN_REASON_BIT[PIN_REASON.RECENTLY_DAMAGED_PLAYER]);
   // Not pin bits, but pass-wide inputs a body reads: the Gyre corridor and the tally obstacle.
   const gyre = facts._gyreThreatScratch;
-  if (gyre) for (let i = 0; i < gyre.length; i++) orBits(bits, gyre[i], 1 << 30);
-  if (runtime.tallyClearanceBody) orBits(bits, runtime.tallyClearanceBody.id, 1 << 29);
-}
-
-/** Mark every id whose fact entry differs between cur and prev (appeared, vanished, changed). */
-function markChangedFacts(dirty, cur, prev, stats) {
-  if (stats) stats.totalVisits = (stats.totalVisits | 0) + cur.size + prev.size;
-  for (const [id, v] of cur) if (prev.get(id) !== v) dirty.add(id);
-  for (const id of prev.keys()) if (!cur.has(id)) dirty.add(id);
+  if (gyre) for (let i = 0; i < gyre.length; i++) ledger.add(gyre[i], 1 << 30);
+  if (runtime.tallyClearanceBody) ledger.add(runtime.tallyClearanceBody.id, 1 << 29);
 }
 
 function leanEvaluate(state, runtime, lean, pass, ctx, rec, entity, canWriteWorld) {
@@ -3040,21 +3065,10 @@ function runLeanActivityPass(state, runtime, lean, reseed) {
   // Pass-wide state changes, named by id: a pin fact that appeared, vanished or changed for a body
   // since last pass, owner reclassify requests, physics withdrawals, and the collision authority's
   // imminent ids.
-  let swap = lean.prevFactBits;
-  lean.prevFactBits = lean.factBits;
-  lean.factBits = swap;
-  swap = lean.prevFactUntilBy;
-  lean.prevFactUntilBy = lean.factUntilBy;
-  lean.factUntilBy = swap;
-  swap = lean.prevFactUntilPlayer;
-  lean.prevFactUntilPlayer = lean.factUntilPlayer;
-  lean.factUntilPlayer = swap;
-  collectLeanFactBits(runtime, inputs.facts, pass.playerId, lean.factBits, lean.factUntilBy, lean.factUntilPlayer);
+  collectFacts(runtime, inputs.facts, pass.playerId, lean.facts);
   const dirty = lean.dirtyIds;
   dirty.clear();
-  markChangedFacts(dirty, lean.factBits, lean.prevFactBits);
-  markChangedFacts(dirty, lean.factUntilBy, lean.prevFactUntilBy);
-  markChangedFacts(dirty, lean.factUntilPlayer, lean.prevFactUntilPlayer);
+  lean.facts.markChanged(dirty);
   const requestedPass = runtime._reclassifyPassIds || (runtime._reclassifyPassIds = new Set());
   requestedPass.clear();
   if (runtime.requestedReclassifyIds.size) {
@@ -3085,19 +3099,19 @@ function runLeanActivityPass(state, runtime, lean, reseed) {
       const prior = lean.owners.get(entity.id);
       if (prior !== undefined && prior.entity !== entity) leanRetire(lean, runtime, prior, true);
       rec = {
-        entity, id: entity.id, seen: 0, stamp: null, data: null, flags: null,
+        entity, id: entity.id, passNo: 0, stamp: null, data: null, flags: null,
         published: false, simTier: null, presentationTier: null, partition: 0, s3Mobile: false,
         settled: false, bands: 0, t: 0, untilT: 0, wakeAtT: 0,
         radius: 0, visual: 0, localBits: 0, type: null,
-        seenT: 0, seenOriginX: 0, seenOriginZ: 0,
+        seen: null,
       };
       lean.records.set(entity, rec);
       lean.owners.set(entity.id, rec);
       stats.spawns++;
       evaluate = true;
     }
-    if (rec.seen === passNo) continue; // the same row listed twice
-    rec.seen = passNo;
+    if (rec.passNo === passNo) continue; // the same row listed twice
+    rec.passNo = passNo;
     seen++;
     if (!evaluate && (dirty.has(rec.id)
       || presentationBodyInvalidated(runtime, pass, rec, entity, simTime))) evaluate = true;
@@ -3116,7 +3130,7 @@ function runLeanActivityPass(state, runtime, lean, reseed) {
   }
   if (seen !== lean.records.size) {
     for (const rec of lean.records.values()) {
-      if (rec.seen !== passNo) leanRetire(lean, runtime, rec, false);
+      if (rec.passNo !== passNo) leanRetire(lean, runtime, rec, false);
     }
   }
   leanMaterializeLists(runtime, lean);

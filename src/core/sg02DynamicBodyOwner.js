@@ -2212,81 +2212,32 @@ export class Sg02DynamicBodyOwner {
     const candidateMember = (candidateGroups >>> 16) & 0xffff;
     const candidateFilter = candidateGroups & 0xffff;
     const candidateDynamic = candidateSpec && candidateSpec.dynamic === true;
-    // Eligible partner windows, lazily built from the first full scan: every filter below
-    // except the two position tests is nudge-invariant, so they are harvested once and the
-    // ladder only re-tests the +x window overlap. The verdict per attempt is identical to
-    // re-running the full scan — a co-located corpse pile used to pay O(records) per nudge.
-    let partners = null;
-    for (let attempts = 0; attempts < COINCIDENT_SPAWN_MAX_NUDGES; attempts++) {
-      if (partners == null) {
-        let coincident = false;
-        partners = [];
-        // The ladder only ever walks +x to posX + NUDGE*MAX, and posZ is constant — so a
-        // partner can matter only when its reach square touches that corridor. Harvesting
-        // on the corridor (not just the start point) keeps partners AHEAD of the walk that
-        // a later nudge approaches; every filter above the position tests is also evaluated
-        // once, exactly as the per-attempt rescan did.
-        const ladderEnd = posX + COINCIDENT_SPAWN_NUDGE * COINCIDENT_SPAWN_MAX_NUDGES;
-        const scan = candidateDynamic ? this.records.values() : this.dynamicRecords;
-        const table = this._bodyTable;
-        const poseX = table.poseX;
-        const poseZ = table.poseZ;
-        const flags = table.flags;
-        const reachOf = table.reach;
-        const reachSpines = table.reachSpines;
-        // Every test below is a pure filter, so the cheap column tests (pose, reach window) run
-        // before the record/entity reads; the verdict is "any eligible partner", order-free.
-        for (const other of scan) {
-          if (!other || other === exclude) continue;
-          const row = other._row;
-          const owned = table.owns(row, other);
-          let partnerX;
-          let partnerZ;
-          if (owned && (flags[row] & ROW_FLAG_POSE_KNOWN) !== 0) {
-            partnerX = poseX[row];
-            partnerZ = poseZ[row];
-          } else {
-            // A record the table does not hold yet (swapped in outside the owner) or whose mirror
-            // is unknown: read the body's f32 pose, the value the mirror would hold.
-            if (!other.body) continue;
-            const pose = this._bodyPose(other);
-            partnerX = pose.x;
-            partnerZ = pose.z;
-          }
-          if (!Number.isFinite(partnerX) || !Number.isFinite(partnerZ)) continue;
-          let reach;
-          const spines = other.coincidentSpines;
-          if (!owned) {
-            reach = coincidentPartnerReach(other);
-          } else if (this._bodyPlugins.articulated(other) || reachSpines[row] !== spines) {
-            reach = coincidentPartnerReach(other);
-            if (!this._bodyPlugins.articulated(other)) {
-              reachSpines[row] = spines;
-              reachOf[row] = reach;
-            }
-          } else {
-            reach = reachOf[row];
-          }
-          if (Math.abs(posZ - partnerZ) > reach) continue;
-          if (partnerX + reach < posX || partnerX - reach > ladderEnd) continue;
-          if (!candidateDynamic && !(other.spec && other.spec.dynamic)) continue;
-          if (!other.entity || other.entity.alive === false) continue;
-          const otherMaterial = contactMaterialFor(other.entity, other.spec);
-          if (otherMaterial.ghost) continue;
-          const otherGroups = computeCollisionGroups(other.entity, other.spec, otherMaterial);
-          const otherMember = (otherGroups >>> 16) & 0xffff;
-          if ((candidateMember & (otherGroups & 0xffff)) === 0 || (otherMember & candidateFilter) === 0) continue;
-          if (lanternWardOpenWellPair(candidateEntity, other.entity)) continue;
-          partners.push({ rec: other, x: partnerX, z: partnerZ, reach });
-          if (!coincident && pointHitsCoincidentWindow(other, partnerX, partnerZ, posX, posZ)) {
-            coincident = true;
-          }
-        }
-        if (!coincident) { partners = null; return posX; }
-        partners.sort((a, b) => (a.x - a.reach) - (b.x - b.reach));
-        posX += COINCIDENT_SPAWN_NUDGE;
-        continue;
-      }
+    // Eligible partner windows, built from one full scan: every filter in _notePartner except the
+    // position tests is nudge-invariant, so the ladder only re-tests the +x window overlap.
+    // The ladder only ever walks +x to posX + NUDGE*MAX, and posZ is constant, so a partner can
+    // matter only when its reach square touches that corridor. Harvesting on the corridor (not
+    // just the start point) keeps partners ahead of the walk that a later nudge approaches.
+    const query = this._coincident;
+    query.posX = posX;
+    query.posZ = posZ;
+    query.ladderEnd = posX + COINCIDENT_SPAWN_NUDGE * COINCIDENT_SPAWN_MAX_NUDGES;
+    query.entity = candidateEntity;
+    query.exclude = exclude;
+    query.dynamic = candidateSpec && candidateSpec.dynamic === true;
+    query.member = (candidateGroups >>> 16) & 0xffff;
+    query.filter = candidateGroups & 0xffff;
+    query.hit = false;
+    const partners = query.partners;
+    partners.length = 0;
+    // The verdict is "any eligible partner", order-free. A callback walk leaves no garbage where
+    // an iterator over two kinds of collection made a result object per body.
+    if (query.dynamic) this.records.forEach(this._notePartnerOf);
+    else this.dynamicRecords.forEach(this._notePartnerOf);
+    query.entity = query.exclude = null;
+    if (!query.hit) { partners.length = 0; return posX; }
+    partners.sort((a, b) => (a.x - a.reach) - (b.x - b.reach));
+    posX += COINCIDENT_SPAWN_NUDGE;
+    for (let attempts = 1; attempts < COINCIDENT_SPAWN_MAX_NUDGES; attempts++) {
       // Sorted by (x - reach); the ladder only walks +x, so a two-pointer window covers
       // every partner whose canReach square could still contain posX. The |posZ - z| test
       // completes the square bound — both halves together equal canReachCoincidentWindow.
@@ -2311,6 +2262,57 @@ export class Sg02DynamicBodyOwner {
   // Returns false when a live attachment refuses the remove: the body stays in the world and
   // this record stays managed, so the caller must not create a replacement — that would leave
   // an orphaned body still stepped and colliding but invisible to every records-map consumer.
+  // One body of the coincident-spawn scan. The cheap column tests (pose, reach window) run before
+  // the record and entity reads.
+  _notePartner(other) {
+    const query = this._coincident;
+    const table = this._bodyTable;
+    if (!other || other === query.exclude) return;
+    const row = other._row;
+    const owned = table.owns(row, other);
+    let partnerX;
+    let partnerZ;
+    if (owned && (table.flags[row] & ROW_FLAG_POSE_KNOWN) !== 0) {
+      partnerX = table.poseX[row];
+      partnerZ = table.poseZ[row];
+    } else {
+      // A record the table does not hold yet (swapped in outside the owner) or whose mirror
+      // is unknown: read the body's f32 pose, the value the mirror would hold.
+      if (!other.body) return;
+      const pose = this._bodyPose(other);
+      partnerX = pose.x;
+      partnerZ = pose.z;
+    }
+    if (!Number.isFinite(partnerX) || !Number.isFinite(partnerZ)) return;
+    let reach;
+    const spines = other.coincidentSpines;
+    if (!owned) {
+      reach = coincidentPartnerReach(other);
+    } else if (this._bodyPlugins.articulated(other) || table.reachSpines[row] !== spines) {
+      reach = coincidentPartnerReach(other);
+      if (!this._bodyPlugins.articulated(other)) {
+        table.reachSpines[row] = spines;
+        table.reach[row] = reach;
+      }
+    } else {
+      reach = table.reach[row];
+    }
+    if (Math.abs(query.posZ - partnerZ) > reach) return;
+    if (partnerX + reach < query.posX || partnerX - reach > query.ladderEnd) return;
+    if (!query.dynamic && !(other.spec && other.spec.dynamic)) return;
+    if (!other.entity || other.entity.alive === false) return;
+    const otherMaterial = contactMaterialFor(other.entity, other.spec);
+    if (otherMaterial.ghost) return;
+    const otherGroups = computeCollisionGroups(other.entity, other.spec, otherMaterial);
+    const otherMember = (otherGroups >>> 16) & 0xffff;
+    if ((query.member & (otherGroups & 0xffff)) === 0 || (otherMember & query.filter) === 0) return;
+    if (lanternWardOpenWellPair(query.entity, other.entity)) return;
+    query.partners.push({ rec: other, x: partnerX, z: partnerZ, reach });
+    if (!query.hit && pointHitsCoincidentWindow(other, partnerX, partnerZ, query.posX, query.posZ)) {
+      query.hit = true;
+    }
+  }
+
   retireEntity(entity, destructionReceipt = null) {
     const rec = this.records.get(entity?.id);
     if (!rec || rec.entity !== entity || entity.alive !== false || !this._bodyPlugins.custody.mutationReady(this)) return false;
