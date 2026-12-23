@@ -531,6 +531,8 @@ import {
   presentShipRcsPulse,
   tumblePlumeStutterOn,
 } from './vfx/shipManeuverVfx.js';
+import { presentBowl, presentBurn, presentCatch, presentFling } from './vfx/shipTrickVfx.js';
+import { shipTrickOf } from '../data/ships.js';
 import {
   createMonofilamentBlade,
   hideMonofilamentBlade,
@@ -3052,6 +3054,8 @@ export const vfx = {
 
     add('tether:attached', (p) => this._onTetherLatch(p));
     add('tether:cut', (p) => this._onRopeLaunch(p));
+    add('tether:latched', (p) => this._onRopeCatch(p));
+    add('blade:struck', (p) => this._onBladeStruck(p));
     add('tether:released', (p) => this._onTetherRelease(p));
     add('tether:releaseRated', (p) => this._onTetherReleaseRated(p));
     add('tether:broken', (p) => { this._onTetherSnap(p); this._onArcadeCausalReceipt('tether:broken', p); });
@@ -7459,10 +7463,31 @@ export const vfx = {
   },
 
   // -------------------------------------------------------------------------
+  // Which pilot ship is flying, and how loudly its trick may be drawn. Null when it is not `verb`.
+  _trickView(verb) {
+    const ship = this._ent(this.state.playerId);
+    if (!ship?.alive || !ship.pos || shipTrickOf(ship) !== verb) return null;
+    const policy = resolveMasslineAccessibilityPolicy(this.state.settings);
+    return { ship, still: !policy.animateMotion, opacity: policy.opacityScale };
+  },
+
+  _onRopeCatch(p) {
+    const view = p?.catchDv ? this._trickView('Reel') : null;
+    const anchor = view && this._ent(p.targetId);
+    if (anchor?.pos) presentCatch(this, view, view.ship, anchor, p.catchDv);
+  },
+
+  _onBladeStruck(p) {
+    const view = p?.pos && p.impactNormal ? this._trickView('Bowl') : null;
+    if (view) presentBowl(this, view, p.pos, p.impactNormal.x, p.impactNormal.z, p.side, p.stopped);
+  },
+
   // The launch impulse follows pilot velocity, even when the nose is pointed
   // across the orbit. The streak quad is centred, so put its head at the stern.
   _onRopeLaunch(p) {
     if (!(p?.launchDv > 0) || !this._leanEffects) return;
+    const trick = this._trickView('Fling');
+    if (trick) return presentFling(this, trick, trick.ship, p.velocity?.x, p.velocity?.z, p.launchDv);
     const policy = resolveMasslineAccessibilityPolicy(this.state.settings);
     if (!policy.animateMotion) return;
     const ship = this._ent(this.state.playerId);
@@ -11283,6 +11308,8 @@ export const vfx = {
     if (!on || !this._scene || !p || p.shipId !== this.state.playerId) return presented;
     const entity = this._ent(p.shipId);
     if (!entity || !this._usesProductionThruster(entity)) return presented;
+    const burn = Number.isFinite(p.burnDir) ? this._trickView('Burn') : null;
+    if (burn) presentBurn(this, burn, entity, p.burnDir);
     const cf = Math.cos(entity.rot || 0);
     const sf = Math.sin(entity.rot || 0);
     const row = this._presentedRowFor(entity);

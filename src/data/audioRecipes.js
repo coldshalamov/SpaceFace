@@ -2365,6 +2365,47 @@ export const RECIPES = [
       { type: 'noise_burst', filterType: 'bandpass', filterFreq: 1800, filterQ: 1, gainEnvelope: { attack: 0.002, decay: 0.11, sustain: 0.05, release: 0.06 }, gain: 1.3 },
     ],
   },
+  // Three ships' own voices for the moment their trick pays. Clockwork first, then the machine.
+  {
+    // Hitch: the winch runs its whole wheel in one go, teeth crowding together, and the swing bell answers.
+    id: 'sfx_trick_catch', category: 'weapon', type: 'oscillator', wave: 'triangle',
+    baseFreq: 392, freqSweep: [392, 784], sweepTimeS: 0.26,
+    gainEnvelope: { attack: 0.16, decay: 0.08, sustain: 0.35, release: 0.34 },
+    reverbMix: 0.12, reverbDecay: 0.4,
+    parts: [0, 0.062, 0.114, 0.157, 0.193, 0.223, 0.248].map((delayS, i) => (
+      { type: 'noise_burst', filterType: 'bandpass', filterFreq: 1250 + i * 260, filterQ: 4.5, gainEnvelope: { attack: 0.001, decay: 0.012, sustain: 0.1, release: 0.026 }, delayS, gain: 3 + i * 0.35 }
+    )).concat([
+      { type: 'oscillator', wave: 'sine', baseFreq: 128, freqSweep: [128, 52], sweepTimeS: 0.09, gainEnvelope: { attack: 0.002, decay: 0.09, sustain: 0.2, release: 0.12 }, delayS: 0.25, gain: 1.8 },
+      { type: 'oscillator', wave: 'triangle', baseFreq: 1174, gainEnvelope: { attack: 0.001, decay: 0.06, sustain: 0.3, release: 0.3 }, delayS: 0.25, gain: 0.55 },
+    ]),
+  },
+  {
+    // Shiv: a blade drawn down a steel rule. The strike, the climbing edge, the burner under it.
+    id: 'sfx_trick_burn', category: 'engine', type: 'oscillator', wave: 'sawtooth',
+    baseFreq: 196, freqSweep: [196, 880], sweepTimeS: 0.42,
+    gainEnvelope: { attack: 0.012, decay: 0.12, sustain: 0.45, release: 0.5 },
+    filterType: 'bandpass', filterFreq: 1500, filterQ: 1.1,
+    distortionAmount: 0.3, distortionCurve: 'tanh', transientClick: { gain: 0.4 },
+    parts: [
+      { type: 'noise_burst', filterType: 'highpass', filterFreq: 4200, filterQ: 0.8, gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.12, release: 0.32 }, gain: 1.1 },
+      { type: 'noise_burst', filterType: 'bandpass', filterFreq: 620, filterQ: 0.7, gainEnvelope: { attack: 0.02, decay: 0.16, sustain: 0.4, release: 0.42 }, gain: 2 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 110, freqSweep: [110, 44], sweepTimeS: 0.16, gainEnvelope: { attack: 0.002, decay: 0.12, sustain: 0.2, release: 0.12 }, gain: 1.6 },
+    ],
+  },
+  {
+    // Hornet: the catch lets go, the slug leaves the barrel and the wasp in it opens up.
+    id: 'sfx_trick_fling', category: 'weapon', type: 'oscillator', wave: 'sawtooth',
+    baseFreq: 148, freqSweep: [148, 440], sweepTimeS: 0.24,
+    gainEnvelope: { attack: 0.004, decay: 0.1, sustain: 0.5, release: 0.42 },
+    lfoRate: 34, lfoDepth: 0.4, filterType: 'lowpass', filterFreq: 2100, filterQ: 2.2,
+    distortionAmount: 0.24, distortionCurve: 'tanh',
+    reverbMix: 0.12, reverbDecay: 0.42,
+    parts: [
+      { type: 'noise_burst', filterType: 'highpass', filterFreq: 2400, filterQ: 0.8, gainEnvelope: { attack: 0.001, decay: 0.014, sustain: 0, release: 0.012 }, gain: 1.5 },
+      { type: 'oscillator', wave: 'sine', baseFreq: 170, freqSweep: [170, 42], sweepTimeS: 0.11, gainEnvelope: { attack: 0.002, decay: 0.14, sustain: 0.25, release: 0.14 }, gain: 2.2 },
+      { type: 'noise_burst', filterType: 'bandpass', filterFreq: 1500, filterQ: 0.9, gainEnvelope: { attack: 0.004, decay: 0.14, sustain: 0.12, release: 0.2 }, delayS: 0.03, gain: 1.4 },
+    ],
+  },
   {
     id: 'sfx_rope_drop', category: 'weapon', type: 'oscillator', wave: 'sine',
     baseFreq: 218, freqSweep: [218, 88], sweepTimeS: 0.07,

@@ -217,6 +217,7 @@ import { pickupHoldIsFull, successfulPickupAmount } from '../core/pickupAcceptan
 import { slotUnitsFit, unitsPerSlotForDef } from '../data/cargoSlots.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
+import { shipTrickOf } from '../data/ships.js';
 import { CombatDoctrineId } from '../ai/combatDoctrine.js';
 import { createBandBedRuntime } from './bandBeds.js';
 import {
@@ -2915,7 +2916,9 @@ export const audio = {
     bus.on('ship:boostStart', (p) => {
       // Boost activation: a dedicated breathy whoosh, distinct from explosions.
       // Player-only (NPCs spam this).
-      if (p && p.shipId === this.state.playerId) this.play('sfx_boost_whoosh', { gain: 0.35 });
+      if (!p || p.shipId !== this.state.playerId) return;
+      if (Number.isFinite(p.burnDir)) this.play('sfx_trick_burn', { gain: 0.6, playerOwned: true });
+      else this.play('sfx_boost_whoosh', { gain: 0.35 });
     });
     bus.on('ship:boostStop', (p) => {
       // Boost release (fh2-refvid-03 §6): the boost sample slowed well under unity is a short
@@ -3039,6 +3042,7 @@ export const audio = {
     // Rope one-shots with no instrument owner use the verb table.
     // Yield and seam reward stay off this route: presentation already plays them.
     bus.on('tether:latched', (p) => {
+      if (p?.catchDv && this._pilotTrick() === 'Reel') this.play('sfx_trick_catch', { gain: 0.6, playerOwned: true });
       const id = combatVerbRecipe('tether:latched');
       if (!id) return;
       // The attachment service emits tether:attached first on this same tick, and the
@@ -3071,7 +3075,7 @@ export const audio = {
     });
     bus.on('tether:cut', (p) => {
       this._clearReelSeatBout();
-      const id = combatVerbRecipe('tether:cut', p);
+      const id = combatVerbRecipe('tether:cut', p, this._pilotTrick());
       if (!id) return;
       if (p?.slackDrop) return this.play(id, { gain: 0.24, captionOwned: true });
       const twang = resolveLineReleaseTwang(p || {});
@@ -6253,6 +6257,8 @@ export const audio = {
   },
 
   _updateAnomalyEvidence() { return fieldVoiceUpdates._updateAnomalyEvidence(this); },
+
+  _pilotTrick() { return shipTrickOf(this.state?.entities?.get?.(this.state.playerId)); },
 
   _clearReelSeatBout() { return elementary.clearReelSeatBout(this); },
   _maybeReelCompleteClick() { return elementary.maybeReelCompleteClick(this); },

@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { audio } from '../src/audio/audioSystem.js';
+import { emitAdmittedRecipeCaption } from '../src/audio/recipeCaptions.js';
+import { RECIPES } from '../src/data/audioRecipes.js';
 import { vfx } from '../src/render/vfx.js';
 import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED, masslineCableScreenWidthPx } from '../src/render/masslinePresentation.js';
 import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
@@ -407,3 +409,25 @@ test('F detaches at once mid-reel, in slow time, and after a pause', async (t) =
   assert.equal(paused.state.player.tether.active, false, 'F detaches at once after the pause');
 });
 
+
+// FX-SHIP-RELEASES: a hull's trick has its own voice, words and mark on the frame it really happens.
+for (const [hull, voice, words] of [
+  ['ship_kestrel', 'sfx_trick_catch', /throws you round/],
+  ['ship_wasp', 'sfx_trick_burn', /locks its line/],
+  ['ship_hornet', 'sfx_trick_fling', /fires you out/],
+]) {
+  test(`${hull} speaks and draws its own trick once, and the other two hulls' never`, async t => {
+    const f = await flightFixture(t, { hull, speed: 90, tethered: hull === 'ship_hornet', mooring: true });
+    const { fx, plays, streaks } = presentFlight(t, f);
+    f.key('KeyW', true);
+    for (let n = 0; n < 30; n++) { f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT); }
+    plays.length = streaks.length = 0;
+    if (hull === 'ship_wasp') { f.key('ShiftLeft', true); f.sim.step(SIM_DT); f.sim.step(SIM_DT); } else f.pressF();
+    assert.deepEqual(plays.filter(p => /^sfx_trick_/.test(p.id)).map(p => p.id), [voice]);
+    assert.ok(!plays.some(p => p.id === 'sfx_rope_launch' || p.id === 'sfx_boost_whoosh'), 'it replaces the plain voice');
+    assert.ok(streaks.length >= 6 && streaks.length <= 24, `one readable mark inside the pool (${streaks.length} streaks)`);
+    f.state.settings.accessibility = { ...f.state.settings.accessibility, captions: true };
+    const owner = { state: f.state, rt: {}, _emitPresentationCaption() {} };
+    assert.match(emitAdmittedRecipeCaption(owner, voice, RECIPES.find(r => r.id === voice), {}, 'sfx').baseText, words);
+  });
+}

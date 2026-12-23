@@ -710,7 +710,7 @@ export const tetherGameplay = {
       targetId: target.id,
       type: TETHER_DEF_ID,
     };
-    this._contactKick(player, target);
+    const catchDv = this._contactKick(player, target);
     this._resetPhaseMirror();
     this._lastStrainT = -Infinity;
     // Publish before any latch listener runs. The next press, first solved
@@ -734,6 +734,7 @@ export const tetherGameplay = {
       targetGeneration: result.attachment.targetGeneration,
       targetId: target.id,
       ...lineActionFields,
+      catchDv,
       massRatio,
       type: TETHER_DEF_ID,
       selectionReceiptId: (selectionReceipt && selectionReceipt.id) || null,
@@ -2279,23 +2280,24 @@ export const tetherGameplay = {
   // uses. Sized from the relative tangential speed: 12%, clamped [8, 30] m/s.
   // No kick at (near) relative rest, where there is no tangent of travel, and
   // none when the anchor is the lighter body (arm share under 0.5: the load
-  // swings and the pilot tows). Mass still decides who moves (R12).
+  // swings and the pilot tows). Mass still decides who moves (R12). Returns the kick, signed by the
+  // way round the anchor it went; 0 for none.
   _contactKick(player, anchor) {
-    if (!player?.pos || !player?.vel || !anchor?.pos || !anchor?.vel) return;
+    if (!player?.pos || !player?.vel || !anchor?.pos || !anchor?.vel) return 0;
     const anchorMass = positive(anchor.physicsBody?.mass, positive(anchor.mass, 0));
     const playerMass = positive(player.physicsBody?.mass, positive(player.mass, 1));
     const armShare = anchor.physicsBody?.dynamic === false || !anchorMass
       ? 1 : anchorMass / (anchorMass + playerMass);
-    if (!(armShare >= 0.5)) return;
+    if (!(armShare >= 0.5)) return 0;
     const rx = finite(player.pos.x) - finite(anchor.pos.x);
     const rz = finite(player.pos.z) - finite(anchor.pos.z);
     const radius = Math.hypot(rx, rz);
-    if (!(radius > 1e-6)) return;
+    if (!(radius > 1e-6)) return 0;
     const rvx = finite(player.vel.x) - finite(anchor.vel.x);
     const rvz = finite(player.vel.z) - finite(anchor.vel.z);
     const cross = rx * rvz - rz * rvx;
     const tangentialSpeed = Math.abs(cross) / radius;
-    if (!(tangentialSpeed > CONTACT_KICK_MIN_TANGENTIAL)) return;
+    if (!(tangentialSpeed > CONTACT_KICK_MIN_TANGENTIAL)) return 0;
     const sign = Math.sign(cross);
     const dv = Math.min(CONTACT_KICK_MAX_DV,
       Math.max(CONTACT_KICK_MIN_DV, CONTACT_KICK_SHARE * tangentialSpeed)) * hullRule(this.state, player, 'latchKickMult');
@@ -2304,6 +2306,7 @@ export const tetherGameplay = {
       y: 0,
       z: playerMass * dv * (rx / radius * sign),
     });
+    return dv * sign;
   },
 
   // Use the relative orbit, not hull yaw or cruise speed. Release along

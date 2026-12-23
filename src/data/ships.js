@@ -1212,6 +1212,11 @@ export const SHIPS = [
  */
 export const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 
+/** The one-word trick of the hull an entity flies ('Reel', 'Burn', 'Bowl', 'Fling'), or null. */
+export function shipTrickOf(entity) {
+  return SHIP_BY_ID.get(entity?.data?.defId)?.signature?.verb ?? null;
+}
+
 const PER_INSTANCE_FIELDS = Object.freeze([
   'fittings', 'weapons', 'apparatus', 'alive', 'entityId', 'pos', 'rot', 'data', 'entity',
 ]);

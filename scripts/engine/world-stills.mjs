@@ -80,6 +80,10 @@ export const STILLS = [
   { id: 'godship-rank6', replay: 'swarm-r1', tick: 100, stage: 'godship-rank6', covers: 'Player ship at 6 total ranks: barrel heat halfway, running lights x1.5' },
   { id: 'godship-rank12', replay: 'swarm-r1', tick: 100, stage: 'godship-rank12', covers: 'Player ship at 12 total ranks (god): white-orange barrels, running lights x2' },
   // Ships against the Foundry deck: the pilot and a Wasp, a Reaver and a Bruiser, from the fight camera and in the chase view.
+  { id: 'trick-hitch', replay: 'swarm-r1', hull: { hullId: 'ship_kestrel', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Hitch catch: gear teeth cut on the swing ahead of the ship' },
+  { id: 'trick-shiv', replay: 'swarm-r1', hull: { hullId: 'ship_wasp', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Shiv burn: the ruled rail down the locked course' },
+  { id: 'trick-hornet', replay: 'swarm-r1', hull: { hullId: 'ship_hornet', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Hornet let-go: hazard chevrons left where it stood' },
+  { id: 'trick-mule', replay: 'swarm-r1', hull: { hullId: 'ship_mule', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Mule bowl: plates sheared off the bow with the thrown ship' },
   { id: 'ships-read-hornet', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', covers: 'Hornet, Wasp, Reaver and Bruiser at fight distance' },
   { id: 'ships-read-hornet-chase', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', look: { steeringView: 'racing' }, covers: 'The same line-up in the chase view' },
   { id: 'ships-read-hitch', replay: 'swarm-r1', hull: { hullId: 'ship_kestrel', loadout: [{ slotIndex: 0, defId: 'wpn_pulse_laser_s' }] }, tick: 1, stage: 'ship-lineup', covers: 'Hitch, Wasp, Reaver and Bruiser at fight distance' },

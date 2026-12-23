@@ -23,6 +23,9 @@ const ROPE_CAPTIONS = Object.freeze({
   sfx_rope_launch: 'The Rope flings you clear.',
   sfx_rope_snag_clear: 'The Rope slips free.',
   sfx_rope_ratchet: 'The winch catches.',
+  sfx_trick_catch: 'The catch throws you round.',
+  sfx_trick_burn: 'The burn locks its line.',
+  sfx_trick_fling: 'The let-go fires you out.',
 });
 
 // fh2-feel-verbs-hero-sound-recipes: the hero voices read for a sound-off player. Each row's `event`

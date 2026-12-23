@@ -853,6 +853,7 @@ function shipLineup({ state, spawn }) {
 
 export const STAGES = Object.freeze({
   'ship-lineup': shipLineup,
+  'ship-trick': shipTrick,
   'nest-baffle': nestBaffle,
   gunhit,
   'rock-interior-bay': (c) => rockInteriorHero(c, 'place_rockint_bay_frame'),
@@ -882,6 +883,23 @@ export const STAGES = Object.freeze({
   'totem-radiation': radiationRead(false), 'totem-radiation-charged': radiationRead(true),
   'totem-bell': shieldBellRead(false), 'totem-bell-charged': shieldBellRead(true),
 });
+
+/** The flown hull's own trick on the frame it lands, from the receipt the simulation publishes for it. */
+function shipTrick({ state, spawn }) {
+  const pl = state.entities.get(state.playerId);
+  const h = Number(pl.rot) || 0, cos = Math.cos(h), sin = Math.sin(h);
+  const at = (ahead, side) => ({ x: pl.pos.x + cos * ahead - sin * side, z: pl.pos.z + sin * ahead + cos * side });
+  const foe = (ahead, side) => spawn({ ...makeEnemySpawnSpec('reaver_pirate', 1, at(ahead, side)), rot: h + 2.4 });
+  const speed = 180, velocity = { x: cos * speed, z: sin * speed };
+  const events = {
+    ship_kestrel: () => [['tether:latched', { sourceId: pl.id, targetId: foe(0, 110).id, catchDv: 60 }]],
+    ship_wasp: () => [['ship:boostStart', { shipId: pl.id, burnDir: h }]],
+    ship_hornet: () => [['tether:cut', { targetId: null, launchDv: 70, velocity }]],
+    ship_mule: () => [['blade:struck', { shipId: pl.id, targetId: foe(34, 10).id, stopped: false, side: 1, count: 1,
+      speed: 300, mass: 40, pos: at(22, 4), tick: state.tick, impactNormal: { x: -cos, z: -sin } }]],
+  }[pl.data.defId]();
+  return { events, holdFrames: 4 };
+}
 
 /** Apply the named stage to a live run; returns { events, holdFrames, ... }. An unknown name throws, so a typo cannot ship a plain still. */
 export function applyStage(name, ctx) {
