@@ -23,9 +23,11 @@ import assert from 'node:assert/strict';
 
 import { ContactKind, ManeuverKind, ObjectiveKind } from '../src/ai/contracts.js';
 import { ActivityKind, RulesOfEngagement } from '../src/ai/doctrine.js';
-import { CombatDoctrineId, CombatDoctrineRuntime } from '../src/ai/combatDoctrine.js';
+import { CombatDoctrineId, CombatDoctrineRuntime, DOCTRINE_TELEGRAPH_TICKS } from '../src/ai/combatDoctrine.js';
 
 const SEED = 4242;
+/** The ticks below were written for a 30-tick tell; each tell already shown moves what follows. */
+const after = (tells, tick) => tick + tells * (DOCTRINE_TELEGRAPH_TICKS - 30);
 
 function perception(contactsValue, selfOverrides = {}) {
   return {
@@ -109,35 +111,35 @@ const chargeIn = () => perception([shipContact(1, { x: 180, vx: -90, mobilityBan
   result = update(runtime, 45, standoff);
   assert.equal(result.phase, 'charge_cue');
   assert.equal(result.telegraphStarted, true, 'the opening volley is telegraphed');
-  result = update(runtime, 75, standoff);
+  result = update(runtime, after(1, 75), standoff);
   assert.equal(result.phase, 'fire_window');
   assert.equal(result.fireWindow, true);
-  result = update(runtime, 93, standoff);
+  result = update(runtime, after(1, 93), standoff);
   assert.equal(result.phase, 'reset', 'post-shot dwell before the next cycle');
-  result = update(runtime, 111, standoff);
+  result = update(runtime, after(1, 111), standoff);
   assert.equal(result.phase, 'outer_standoff', 'the cycle re-arms at standoff');
 
   // B — a hard charge trips the closing interrupt: the panic leg, guns dark.
-  result = update(runtime, 112, chargeIn);
+  result = update(runtime, after(1, 112), chargeIn);
   assert.equal(result.phase, 'retreat');
   assert.equal(result.fireWindow, false, 'the break closes the guns');
   assert.equal(result.maneuverKind, ManeuverKind.RETREAT);
 
   // C — the kite: a lazy chase (press 30, 400 WU) can never satisfy the old
   // `distance >= 520 && press < 10` exit. The leg must still be bounded.
-  for (let tick = 113; tick <= 291; tick++) {
+  for (let tick = after(1, 113); tick <= after(1, 291); tick++) {
     result = update(runtime, tick, lazyChase);
   }
   assert.equal(result.phase, 'retreat', 'one tick before the clock the hull is still breaking off');
-  result = update(runtime, 292, lazyChase);
+  result = update(runtime, after(1, 292), lazyChase);
   assert.equal(result.phase, 'outer_standoff', 'RANGED_RETREAT_MAX_TICKS re-arms the cycle');
   assert.equal(result.maneuverKind, ManeuverKind.ORBIT, 'the re-armed hull resumes its standoff ring');
 
   // D — the re-commit is a real, telegraphed beat: the fight resumes, not a silent reset.
-  result = update(runtime, 337, lazyChase);
+  result = update(runtime, after(1, 337), lazyChase);
   assert.equal(result.phase, 'charge_cue');
   assert.equal(result.telegraphStarted, true, 'the re-armed volley announces itself');
-  result = update(runtime, 367, lazyChase);
+  result = update(runtime, after(2, 367), lazyChase);
   assert.equal(result.phase, 'fire_window');
   assert.equal(result.fireWindow, true, 'the pressed patrol answers a lazy chase with a volley');
   assert.equal(result.allowedActionId, 'action_burst');
@@ -153,12 +155,12 @@ const chargeIn = () => perception([shipContact(1, { x: 180, vx: -90, mobilityBan
   const runtime = new CombatDoctrineRuntime({ seed: SEED });
   update(runtime, 0, standoff);
   update(runtime, 45, standoff);
-  update(runtime, 75, standoff);
-  update(runtime, 93, standoff);
-  update(runtime, 111, standoff);
-  let result = update(runtime, 112, chargeIn);
+  update(runtime, after(1, 75), standoff);
+  update(runtime, after(1, 93), standoff);
+  update(runtime, after(1, 111), standoff);
+  let result = update(runtime, after(1, 112), chargeIn);
   assert.equal(result.phase, 'retreat');
-  for (let tick = 113; tick <= 712; tick++) {
+  for (let tick = after(1, 113); tick <= after(1, 712); tick++) {
     result = update(runtime, tick, hardChase);
     assert.ok(result.phase === 'retreat' || result.phase === 'outer_standoff',
       `hard press must deny the re-commit; got ${result.phase} at tick ${tick}`);
@@ -174,12 +176,12 @@ const chargeIn = () => perception([shipContact(1, { x: 180, vx: -90, mobilityBan
   const runtime = new CombatDoctrineRuntime({ seed: SEED });
   update(runtime, 0, standoff);
   update(runtime, 45, standoff);
-  update(runtime, 75, standoff);
-  update(runtime, 93, standoff);
-  update(runtime, 111, standoff);
-  let result = update(runtime, 112, chargeIn);
+  update(runtime, after(1, 75), standoff);
+  update(runtime, after(1, 93), standoff);
+  update(runtime, after(1, 111), standoff);
+  let result = update(runtime, after(1, 112), chargeIn);
   assert.equal(result.phase, 'retreat');
-  for (let tick = 113; tick <= 512; tick++) {
+  for (let tick = after(1, 113); tick <= after(1, 512); tick++) {
     result = update(runtime, tick, pointBlank);
     assert.ok(result.phase === 'retreat' || result.phase === 'outer_standoff',
       `point-blank chase must keep the panic leg pinned; got ${result.phase} at tick ${tick}`);
@@ -214,7 +216,7 @@ const chargeIn = () => perception([shipContact(1, { x: 180, vx: -90, mobilityBan
   assert.equal(result.phase, 'charge_cue');
   assert.equal(result.telegraphStarted, true, 'the re-committed volley announces itself');
   assert.equal(result.flightPoint, null, 'the telegraph steers on its own maneuver');
-  result = update(runtime, 388, lazyChase);
+  result = update(runtime, after(1, 388), lazyChase);
   assert.equal(result.phase, 'fire_window');
   assert.equal(result.allowedActionId, 'action_burst');
   assert.equal(result.flightPoint, null, 'the volley flies on its own maneuver');

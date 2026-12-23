@@ -13,11 +13,11 @@ import { input } from '../src/systems/input.js';
 import { swarmPilotHasActed } from '../src/systems/swarmSafety.js';
 import { SWARM_FORTIFY_COMMAND, SWARM_FORTIFY_RECEIPT } from '../src/data/swarmFortify.js';
 
-function openingFixture(deviceId) {
+async function openingFixture(deviceId) {
   const state = createGameState(1818);
   state.run = Object.assign(createRunState({ kind: 'survival', ruleset: 'swarm', seed: 1818 }),
     { phase: 'draft', wave: 1, credits: 500 });
-  state.settings.gameplay.physicsBackend = 'custom';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   const sim = createSimulation({ seed: 1818, state, systems: [runSession, fields, swarmFortify, weapons, combat, physics] });
   sim.state.mode = 'flight';
   const player = sim.spawn({ type: 'ship', team: 0, factionId: 'faction_player',
@@ -42,6 +42,7 @@ function openingFixture(deviceId) {
     armorHp: 0, shield: 0, collides: true, data: { runCohort: 'survival', runWave: 1,
       combatProfileId: 'combat_profile_standard_ship', ai: { forcePlayerTarget: true } } });
   sim.state.run.phase = 'active';
+  await sim.registry.get('physics').prepareBackend(sim.state);
   const tick = () => {
     owner.update();
     sim.registry.get('physics').update(1 / 60, sim.state);
@@ -60,8 +61,8 @@ function openingFixture(deviceId) {
 }
 
 for (const deviceId of ['kinetic_turret', 'tesla_pair']) {
-  test(`${deviceId} holds its opening volley through the protected wait and fires on the first act`, () => {
-    const h = openingFixture(deviceId);
+  test(`${deviceId} holds its opening volley through the protected wait and fires on the first act`, async () => {
+    const h = await openingFixture(deviceId);
     try {
       const ammo = h.structures[0].data.swarmFortify.ammo;
       for (let i = 0; i < 1001; i++) h.tick();

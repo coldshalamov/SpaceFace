@@ -120,6 +120,7 @@ test('each specialist negates only its own plan', () => {
   const warden = specialist(13, 100, { enemyTypeId: 'warden_escort' });
   player.pos.x = 0;
   state.entityList.push(mule, warden);
+  for (const ship of [mule, warden]) entities.set(ship.id, ship);
   const ward = applySpecialistCounterplay({
     state, specialist: warden, enemyId: 'warden_escort',
     doctrinePhase: 'hold', tick: 100, attachments, fields: fieldsPort,
