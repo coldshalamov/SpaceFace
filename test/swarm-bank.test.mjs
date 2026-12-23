@@ -238,7 +238,13 @@ test('a pilot leaving the staged second Charger does not silence nearby unrelate
     const engine = arena._brood, b = engine.census().body;
     assert.equal(b.liveFamilyId[b.family[0]], 'charger', 'the Bank is admitted on actual seeded terrain');
     assert.equal(b.alive.reduce((sum, alive) => sum + alive, 0) + engine.view.pendingCount, swarmBroodPopulation(7));
-    let unrelatedWindup = false;
+    const attacker = j => b.alive[j] && ['charger', 'spitter'].includes(b.liveFamilyId[b.family[j]]);
+    // The closed hall lets the rest of the round's attackers in by one door, behind this pilot. Stand
+    // them as far off on the side it flies to, so there is somebody near it to be silenced.
+    let ahead = 0;
+    for (let j = 3; j < b.alive.length; j++) if (attacker(j)) { b.px[j] = Math.abs(b.px[j]); ahead++; }
+    assert.ok(ahead > 0, 'the round brings attackers the opening does not use');
+    let unrelatedWhileStaged = false, secondWindup = false;
     for (let i = 0; i < 720; i++) {
       f.state.tick++; f.state.simTime += 1 / 60; f.player.pos.x += 100 / 60;
       engine.step(f.state);
@@ -246,15 +252,14 @@ test('a pilot leaving the staged second Charger does not silence nearby unrelate
         && (b.phase[j] === BROOD_PHASE_WINDUP || b.phase[j] === BROOD_PHASE_DASH) ? 1 : 0), 0)
         + engine.census().lobLanes.alive.reduce((sum, alive) => sum + alive, 0);
       assert.ok(concurrent <= broodAttackLimit(7), 'other attackers still use the shared attack cap');
-      if (f.state.simTime < 1.25) continue;
+      if (b.phase[2] === BROOD_PHASE_WINDUP) secondWindup = true;
+      if (!engine.census().bank) continue;
       for (let j = 3; j < b.alive.length; j++) {
-        const family = b.liveFamilyId[b.family[j]];
-        if (b.alive[j] && (family === 'charger' || family === 'spitter') && b.phase[j] === BROOD_PHASE_WINDUP) {
-          unrelatedWindup = true;
-        }
+        if (attacker(j) && b.phase[j] === BROOD_PHASE_WINDUP) unrelatedWhileStaged = true;
       }
     }
     assert.ok(attacks.some(row => row.family === 'charger' && row.at < 1.3), 'the opening Charger still speaks first');
-    assert.ok(unrelatedWindup, 'other attackers use normal attack slots while the opening plays');
+    assert.equal(secondWindup, false, 'the pilot really left the second Charger behind');
+    assert.ok(unrelatedWhileStaged, 'other attackers use normal attack slots while the opening plays');
   } finally { arena.destroy(); }
 });
