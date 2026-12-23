@@ -170,9 +170,9 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-14 When does it burst?
 
-**Decision.** At the first of: a wall, machine, boss or ship too heavy for it; on its way out, 300 to the side or 190 above or below the pilot, tested as `Math.hypot(dx / 300, dz / 190) >= 1` (let go further out than that and flying in, it keeps its flight); 150 ticks; or, once it has broken at least one ship, the moment it drops under break speed. Wrecks leave along their seats at the haul's speed plus 90, using the speed from before a hard contact. Use the current threshold even if it is tuned down to 30. A slow miss gets the ordinary flight.
+**Decision.** At the first of: a wall, machine, boss or ship too heavy for it; on its way out, 300 to the side or 190 above or below the pilot, tested as `Math.hypot(dx / 300, dz / 190) >= 1` (let go further out than that and flying in, it keeps its flight); 150 ticks; or, once it has broken at least one ship, the moment it drops under break speed. **A throw of two or more goes off among the enemy instead:** after its first 12 ticks, once nobody is left ahead for the whole of it to run into, it bursts at the spot on its path from which its ships reach the most enemies soonest. Every ship within reach of an enemy goes for that enemy, one each, at the haul's speed plus 150, leading it as it moves and turning at most 60 degrees off its seat. The others leave along their seats at the haul's speed plus 90. All of it uses the speed from before a hard contact. Use the current threshold even if it is tuned down to 30. A slow miss gets the ordinary flight.
 
-**Why.** Without it, a good throw goes harmless in about a second and drifts. Plow, plow, plow, spray is the ending the throw earned.
+**Why.** Without it, a good throw goes harmless in about a second and drifts. Plow, plow, plow, spray is the ending the throw earned. Bursting only at the edge of the picture sprayed empty floor: over 18 flown throws the ships of the burst broke one enemy between them.
 
 **Check.** Throw left, right, up, down and diagonally. Every burst lands inside the picture.
 
