@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { createStage, STAGE_SLOTS, stagePriority } from '../src/ui/stage.js';
+import { publishSeat } from '../src/ui/hudSeat.js';
 import { createAlerts } from '../src/ui/alerts.js';
 import { createToasts } from '../src/ui/toasts.js';
 import { createPromptDeck } from '../src/ui/promptDeck.js';
@@ -528,6 +529,8 @@ test('G16-03: the prompt deck claims the prompt seat — a rival queues behind i
     });
     // A rival panel on the prompt slot first — contactHailPrompt's real call shape.
     stage.show('prompt', 'PIRATE DEMAND — pay or be boarded', { id: 'contact-hail', severity: 'info' });
+    publishSeat('--sf-rightdock-left', '940px');
+    assert.equal(stage.slotEl('prompt').style['--sf-rightdock-left'], '940px', 'the rival clears the right dock too');
     assert.deepEqual(stage.visible('prompt'), ['contact-hail']);
     // A live decision claims the seat — the hail is demoted and waits, never drawn over.
     deck.offerDecision({

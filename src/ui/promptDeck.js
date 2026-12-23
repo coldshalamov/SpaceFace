@@ -398,7 +398,7 @@ export function createPromptDeck(ctx = {}) {
   root.setAttribute('role', 'group');
   root.setAttribute('aria-label', 'Flight decisions');
   root.hidden = true;
-  takeSeat('--sf-rightdock-left', root);
+  if (!ctx.stage) takeSeat('--sf-rightdock-left', root); // the Stage's prompt slot sits there itself
 
   const live = doc.createElement('div');
   live.id = 'sf-prompt-deck-live';
