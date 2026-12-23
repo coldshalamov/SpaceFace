@@ -13,6 +13,13 @@ export {
 };
 
 const FALLBACK_CORES = 4;
+
+// A load opens a worker for every spare core, and each one keeps its own heap and the largest
+// scratch it ever needed: twenty of them on a 14-thread laptop. Once decoding has been quiet for
+// this long, each pool goes back to two. Those two stay, so the next asset that streams into a
+// fight never waits for a worker to start.
+export const DECODER_IDLE_TRIM_MS = 20_000;
+export const DECODERS_KEPT_WARM = 2;
 // Floor of 2 keeps decode parallel on tiny hosts while still leaving the present thread a core.
 const MIN_LIMIT = 2;
 

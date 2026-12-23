@@ -18,7 +18,7 @@ import {
   disposeAssetResidency,
   getAssetResidency,
 } from './residencyManager.js';
-import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTasks.js';
+import { activeDecodeClass, deadlineDecodeActive, DECODE_CLASS_RANK, DECODER_IDLE_TRIM_MS, DECODERS_KEPT_WARM, regradeGltfCompile, regradeGltfParse, resolveDecodeTaskBudgetLimit, scheduleGltfCompile, scheduleGltfParse, sharedDecodeTaskBudget, withDeadlineDecodeClass, withVisibleDecodeClass } from './decodeTasks.js';
 import { pinTextureBankForSector, textureBankStats } from './textureBank.js';
 import { enforceCanonicalMaterialContract } from './canonicalMaterials.js';
 import { cloneMaterialPreservingUserData, projectUserDataForClone, restoreProjectedUserData } from './userDataClone.js';
@@ -572,10 +572,9 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
       return worker;
     });
   }
-  // The pre-warmed workers live for the session. An idle trim would retire them during a menu
-  // dwell and make the next texture decode pay start-up on a presented frame, which is the stall
-  // this pre-warm exists to remove. Hosts that explicitly want the old trim pass idleTrimMs.
-  const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : 0;
+  // Each Basis worker keeps a wasm heap as big as the largest picture it ever unpacked. When the
+  // load goes quiet the pool returns to DECODERS_KEPT_WARM, never to none.
+  const idleTrimMs = Number.isFinite(options.idleTrimMs) ? options.idleTrimMs : DECODER_IDLE_TRIM_MS;
   const setIdleTimer = options.setTimer || setTimeout;
   const clearIdleTimer = options.clearTimer || clearTimeout;
   let idleTrimTimer = null;
@@ -584,7 +583,7 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
     if (idleTrimTimer !== null) clearIdleTimer(idleTrimTimer);
     idleTrimTimer = setIdleTimer(() => {
       idleTrimTimer = null;
-      if (!disposed) pool.trimIdleWorkers();
+      if (!disposed) pool.trimIdleWorkers(DECODERS_KEPT_WARM);
     }, idleTrimMs);
     idleTrimTimer?.unref?.();
   };
@@ -698,12 +697,6 @@ function installWorkerFailureDrain(worker, MessageEventImpl) {
 
 /** Module-lifetime shared KTX2 owner used by every authored-asset runtime in this process. */
 const sharedKtx2LoaderOwner = createSharedKtx2LoaderOwner();
-
-/** Release this realm's idle decoders while keeping its decoded asset leases. */
-export function trimIdleKtx2Workers() {
-  return sharedKtx2LoaderOwner.peek()?.loader?.workerPool?.trimIdleWorkers?.()
-    ?? { instantiated: 0, retired: 0 };
-}
 
 /**
  * Warm the shared Basis workers during title dwell without blocking the first frame. The

@@ -174,9 +174,10 @@ export class WorkerPool {
 	/**
 	 * SpaceFace patch (not upstream). Caller: src/render/assetLoader.js trimIdleKtx2Workers.
 	 * Retire idle workers without changing capacity, queued jobs or active jobs.
-	 * A later post creates a fresh worker in the released slot.
+	 * A later post creates a fresh worker in the released slot. The first `keep` slots, which a
+	 * post fills first, stay.
 	 */
-	trimIdleWorkers() {
+	trimIdleWorkers( keep = 0 ) {
 
 		let instantiated = 0;
 		let retired = 0;
@@ -185,7 +186,7 @@ export class WorkerPool {
 			const worker = this.workers[ i ];
 			if ( ! worker ) continue;
 			instantiated ++;
-			if ( this.workerStatus & ( 1 << i ) ) continue;
+			if ( i < keep || this.workerStatus & ( 1 << i ) ) continue;
 
 			worker.terminate();
 			delete this.workers[ i ];

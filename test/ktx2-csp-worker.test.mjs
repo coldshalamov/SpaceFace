@@ -265,7 +265,7 @@ test('CSP-safe KTX2 pool trims idle transcoder workers after a burst', async () 
     postMessage(message) { this.posts.push(message); }
     terminate() { this.terminated = true; }
   }
-  const pool = new WorkerPool(1);
+  const pool = new WorkerPool(3);
   const loader = {
     transcoderPath: ASSET_RUNTIME_DECODER_CONTRACT.ktx2TranscoderPath,
     workerConfig: Object.freeze({ dxtSupported: true }),
@@ -279,19 +279,21 @@ test('CSP-safe KTX2 pool trims idle transcoder workers after a burst', async () 
     clearTimer,
   });
   await loader.init();
-  const work = pool.postMessage({ type: 'transcode', id: 1 });
+  const reply = (worker, id) => worker.dispatchEvent(new MessageEvent('message', { data: { type: 'transcode', id, data: {} } }));
+  const burst = [1, 2, 3].map((id) => pool.postMessage({ type: 'transcode', id }));
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(created.length, 1);
-  created[0].dispatchEvent(new MessageEvent('message', { data: { type: 'transcode', id: 1, data: {} } }));
-  await work;
+  assert.equal(created.length, 3);
+  created.forEach((worker, i) => reply(worker, i + 1));
+  await Promise.all(burst);
   fireIdleTimers();
-  assert.equal(created[0].terminated, true, 'an idle Basis isolate is retired after the burst');
-  const next = pool.postMessage({ type: 'transcode', id: 2 });
+  assert.deepEqual(created.map((worker) => worker.terminated), [false, false, true],
+    'a quiet pool keeps two Basis workers and retires the rest');
+  const next = pool.postMessage({ type: 'transcode', id: 4 });
   await Promise.resolve();
   await Promise.resolve();
-  assert.equal(created.length, 2, 'later texture demand recreates the worker slot');
-  created[1].dispatchEvent(new MessageEvent('message', { data: { type: 'transcode', id: 2, data: {} } }));
+  assert.equal(created.length, 3, 'the next texture finds a warm worker');
+  reply(created[0], 4);
   await next;
   loader.dispose();
 });
