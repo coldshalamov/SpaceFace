@@ -7,7 +7,8 @@ import { loadPlaywright } from '../scripts/lib/load-playwright.mjs';
 // The Pilot Tree joins the run's entries (2026-11-20): this run so far, read-only.
 // Photo joins too (fh2-converge-photo-mode-way-in): framing a held moment works in a run
 // exactly as it does in Adventure — it advances neither the sim nor its RNG.
-const RUN = ['Resume flight', 'Settings', 'More', 'Save session note', 'End run'];
+// The bench seeds a kept checkpoint for this seed, so leaving without losing the run is offered too.
+const RUN = ['Resume flight', 'Settings', 'More', 'Save session note', 'Leave, keep the run', 'End run'];
 const BANNED = /^(Save(?! session note)|Load|Mission Log|My Ship|Operations|Physics|Sandbox|Codex|Achievements|Replay|Clips|Main Menu|Quit)/i;
 
 async function pauseView(page, base, run) {

@@ -1667,9 +1667,9 @@ export function createThreatHalo(root, bus) {
       const mines = slot.mineLayer ? countArmedOwnerMines(state, entity.id) : 0;
       if (rank) {
         slot.rankedBand = slot.band;
-        // Swarm order: bosses first, then those winding up, then the standing order.
+        // Swarm order: whoever is winding up, then bosses, then the standing order.
         const tierBoost = isSwarmControls(state)
-          ? (bossOf(entity) ? 200 : 0) + (slot.tele ? 100 : 0) : 0;
+          ? (slot.tele ? 200 : 0) + (bossOf(entity) ? 100 : 0) : 0;
         pushHostileCandidate(slot.x, slot.y, slot.tier + tierBoost, slot.tele ? 1 : 0, slot.bucket, slot.band,
           slot.opacity, slot.role, slot.token, slot.faction, entity.id, slot.life ?? null, slot.behind, mines, slot.side);
       } else {

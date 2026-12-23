@@ -1,7 +1,7 @@
 // FX-THREATS-OFF-GLASS — in Swarm the closer view never hides who is about to hit you:
-// a winding-up hostile's edge arrow goes solid (no blink, full plate, grown), a boss's
-// arrow is bigger and leads the order, a boss keeps its arrow even unarmed, and eight
-// arrows fly while Adventure keeps four with no solid tell.
+// each side of the glass has one arrow with a count. A winding-up hostile leads its side and
+// turns the arrow solid (no blink, full plate, grown), a boss leads the idle ones and is drawn
+// bigger even unarmed. Adventure keeps four arrows with no solid tell.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThreatHalo, TELEGRAPH_CUE_TICKS } from '../src/ui/threatHalo.js';
@@ -83,8 +83,8 @@ test('a winding-up Lancer off the glass goes solid until the tell ends; on the g
     f.state.tick = 10 + TELEGRAPH_CUE_TICKS + 5;
     f.state.simTime = f.state.tick / 60;
     f.halo.update(f.player, f.state, offGlass);
-    const after = f.recOf('lancer');
-    assert.ok(after, 'the arrow stays once the tell ends');
+    const after = f.recOf('boss');
+    assert.ok(after, 'the boss leads the side again once the tell ends');
     assert.equal(after.solidTell, false, 'no longer solid');
   } finally { f.restore(); }
 
@@ -151,19 +151,17 @@ function nineHostiles(f) {
   return idles;
 }
 
-test('nine hostiles: Swarm shows eight with the farthest idle dropped and the boss kept; Adventure shows four, none solid', () => {
+test('nine hostiles: Swarm shows one arrow a side and counts them all; Adventure shows four, none solid', () => {
   const f = boot();
   try {
-    const idles = nineHostiles(f);
+    nineHostiles(f);
     f.bus.emit('capitalBoss:telegraph', { fightId: 'swarm:w1', castId: 'cast-a', tick: 10 });
     f.bus.emit('ai:telegraph', { entityId: 'lancer', kind: 'engine_flare', durationTicks: TELEGRAPH_CUE_TICKS * 4, tick: 10 });
     f.halo.update(f.player, f.state, offGlass);
     const shown = f.halo.records.hostiles.filter((r) => r.show);
-    assert.equal(shown.length, 8, `eight arrows in Swarm (shown: ${shown.map((r) => r.id).join(',')})`);
-    assert.ok(f.recOf('boss'), 'the boss has an arrow');
-    assert.ok(f.recOf('lancer'), 'the winding-up Lancer has an arrow');
-    const farthest = idles[idles.length - 1];
-    assert.equal(f.recOf(farthest.id), undefined, 'the farthest idle one has no arrow');
+    assert.equal(shown.length, 4, `one arrow a side (shown: ${shown.map((r) => r.id).join(',')})`);
+    assert.equal(shown.reduce((n, r) => n + Number(r.tagKind.slice(1)), 0), 9, 'the counts add up to all nine');
+    assert.ok(f.recOf('boss')?.solidTell, 'the casting boss leads its side');
   } finally { f.restore(); }
 
   const g = boot({ swarm: false });
