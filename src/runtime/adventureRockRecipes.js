@@ -1,6 +1,7 @@
 import { environmentSurfaceData, ENVIRONMENT_MATERIALS } from '../data/environmentMaterials.js';
 import { applyRockSubstance, authoredRockPlaceId, ROCK_SIZE_CLASSES, ROCK_SUBSTANCES } from '../data/rockSubstances.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
+import { RESCUE_ROCK_RADIUS } from '../onboarding/rescueOpening.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 
 export const FIRST_ADVENTURE_ROCK_KEY = 1_120_000_000;
@@ -12,14 +13,14 @@ const heliosStarterField = SECTOR_BY_ID.get(HELIOS_SECTOR_ID)
   .fields.find(field => field.id === 'f_helios_starter');
 const rescueRockData = {
   typeId: 'ast_rescue_rock', onboarding: true, rescue: true, rescueRole: 'rock',
-  size: 12,
+  size: RESCUE_ROCK_RADIUS,
   authoredGeologySkin: true,
-  placeId: authoredRockPlaceId('silicate', 12),
-  placeTargetRadius: 12,
+  placeId: authoredRockPlaceId('silicate', RESCUE_ROCK_RADIUS),
+  placeTargetRadius: RESCUE_ROCK_RADIUS,
 };
 applyRockSubstance(rescueRockData, 'silicate');
 const rescueRock = Object.freeze({
-  key: ADVENTURE_RESCUE_ROCK_KEY, type: 'asteroid', isPlayer: false, factionId: null, radius: 12,
+  key: ADVENTURE_RESCUE_ROCK_KEY, type: 'asteroid', isPlayer: false, factionId: null, radius: RESCUE_ROCK_RADIUS,
   data: Object.freeze(rescueRockData),
 });
 const types = ['ast_common_rock', 'ast_metallic', 'ast_crystalline'];

@@ -1380,7 +1380,7 @@ export const ui = {
     // carrier — causeLedger's market tooltip generalised (whyReveal.js). Hover AND keyboard focus,
     // never a click. Mounted at document level so station workspace and modal screens share it.
     if (this.whyReveal && typeof this.whyReveal.destroy === 'function') this.whyReveal.destroy();
-    this.whyReveal = mountWhyReveal(() => openingQuiet(this.state));
+    this.whyReveal = mountWhyReveal(() => openingQuiet(this.state) && this.state.ui?.docked !== true);
 
     // How every screen answers the pointer: a quiet, rate-limited tick, paint flecks off a commit key,
     // and the lean of a card. One delegate for all of them (uiFeel.js).

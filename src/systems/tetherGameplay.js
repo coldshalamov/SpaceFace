@@ -10,7 +10,7 @@
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
 // already carried is never severed because a rock crosses it.
 import { stampPlayerThrow } from './collisionConsequences.js';
-import { openingBeforeClaim } from "../onboarding/openingQuiet.js";
+import { openingLessonRock } from '../onboarding/openingQuiet.js';
 import { lockedBody, lockedKind } from '../combat/aimPoint.js';
 import { entityIndexLane, entityIndexReady } from '../core/entityIndexRead.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
@@ -573,6 +573,7 @@ export const tetherGameplay = {
         if (lock && marked.targetId !== lock.id && withinLatchReach(player.pos, ledgerAwarePos(lock, state), lock, reach)) marked = null;
       }
     }
+    if (marked && def && !retry && lessonRockForPress(this, player, def, state, captured.aim, marked.targetId)) marked = null;
     let selectionReceipt = marked ? captured : null;
     const tickNow = Math.trunc(finite(state.tick));
     const publishedReceipt = nearestOnly ? null : selectionReceipt || state.masslineAcquisition;
@@ -667,8 +668,6 @@ export const tetherGameplay = {
       this._sayRoverRefused(drillIntent, denial.reason);
       return;
     }
-    // The opening never retargets the press: the rescue marks and seats its rock (waypoint and
-    // placement in onboarding), and the Line goes where the pilot aimed.
     if (target.fieldResident) {
       target = promoteAsteroidFieldRock(state, target.id, this.helpers, 'tether') || target;
     }
@@ -1367,6 +1366,8 @@ export const tetherGameplay = {
   // Explicit nearest commands measure from the ship. A missed F measures
   // from the pointer, without the hover hit radius.
   _acquireCommandTarget(player, def, state, fallback = null) {
+    const lessonRock = lessonRockForPress(this, player, def, state, fallback?.aim);
+    if (lessonRock) return { entity: lessonRock, targetWorld: surfacePointToward(lessonRock, player.pos) };
     const maxLength = effectiveTetherMaxLength(def, player, state);
     const entities = acquireCandidates(state, player.pos, maxLength + COMMAND_ACQUIRE_PAD,
       this._targetScratch ||= []);
@@ -3398,10 +3399,37 @@ export function pickTetherPointerTarget(candidates, point, player, state, projec
   return best;
 }
 
+/**
+ * The first F of the game takes the rock the lesson marks, wherever the mouse happens to rest: a
+ * passing hauler near the cursor never steals it. A cursor squarely on another body the Rope can take
+ * still means that body, and so does a Shift-Tab pick in reach. Null once the lesson is over, or when
+ * the rock is out of reach or behind something.
+ */
+export function lessonRockForPress(host, player, def, state, pointer, pickedId = pointer?.pickId) {
+  const rock = openingLessonRock(state);
+  if (!rock || !player?.pos) return null;
+  const maxLength = effectiveTetherMaxLength(def, player, state);
+  const wanted = (body) => body && body !== rock && body.pos
+    && !validateAcquisitionTarget(host, player, body, def, state, null, null, 'named', maxLength);
+  if (state.player?.targetKind === 'object' && wanted(lockedBody(state))) return null;
+  if (pointer?.active === true && Number.isFinite(pointer.x) && Number.isFinite(pointer.z)) {
+    const picked = pickedId !== undefined ? lineTarget(state, pickedId)
+      : pickTetherPointerTarget(acquireCandidates(state, pointer, maxLength, host._targetScratch ||= []),
+        pointer, player, state, host.helpers?.worldToScreen);
+    if (picked?.pos && distance2d(pointer, picked.pos) <= Math.max(0, finite(picked.radius)) && wanted(picked)) return null;
+  }
+  return validateAcquisitionTarget(host, player, rock, def, state, null, null, 'named', maxLength) ? null : rock;
+}
+
 export function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSource = null, capturedAim = null) {
   const maxLength = effectiveTetherMaxLength(def, player, state);
   const aimPoint = aimWorldFor(player, state, maxLength);
   const pointer = capturedAim || liveTetherPointer(state);
+  const lessonRock = admissionSource ? null : lessonRockForPress(host, player, def, state, pointer);
+  if (lessonRock) {
+    return pointerAcquisitionSnapshot(host, player, lessonRock, state, { maxLength, intent,
+      aim: { x: lessonRock.pos.x, z: lessonRock.pos.z, active: true } });
+  }
   const aimSample = pointer || { active: false };
   const pointerActive = !admissionSource && aimSample.active === true
     && Number.isFinite(aimSample.x) && Number.isFinite(aimSample.z);

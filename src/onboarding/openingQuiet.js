@@ -1,7 +1,8 @@
-// OPENING-1b — the first minutes carry one guidance voice (design/game/20, rule 2). While the
-// opening rail is live and the pilot has not yet docked, ambient notices (landmark IDs, crew
-// chatter) stay off the screen: the objective line says what is next, the aim tag says the verb.
-// Pure read of onboarding state; never mutates, never touches the RNG.
+// The first minutes ask one thing at a time (design/game/20, rule 2). Until the pilot has handed in
+// the first job, ambient notices, offers and receipts stay off the screen: the objective line says
+// what is next, the aim tag says the verb. Pure reads; never mutates, never touches the RNG.
+import { CONTRACT_47A_B0_TAG } from '../data/contractTitle.js';
+
 // The opening's first consequence is the claimed-salvage choice (after the raid), not a police
 // report: until the raid is done, latching a hauler's loose cargo must not open a theft case.
 export function openingBeforeClaim(state) {
@@ -9,11 +10,28 @@ export function openingBeforeClaim(state) {
   return openingQuiet(state) && !(ob.beatDoneAt && ob.beatDoneAt.raider != null);
 }
 
+// A pilot who leaves the berth without the sample retires the rail with the first job still open.
+// The harbour stays calm for this much flight after that, so an explorer is not kept waiting forever.
+export const OPENING_FIRST_JOB_CALM_S = 600;
+const OPENING_SECTOR_ID = 'sector_helios_prime';
+
+/** The first job, while it is still owed: the 47-A sample every New Game starts with. */
+export function openingJob(state) {
+  const active = state && state.missions && state.missions.active;
+  return Array.isArray(active)
+    ? active.find((job) => job && job.storyTag === CONTRACT_47A_B0_TAG && job.status === 'active') || null : null;
+}
+
 export function openingQuiet(state) {
   const ob = state && state.onboarding;
-  if (!ob || ob.active !== true || ob.finished === true) return false;
-  if (ob.beatDoneAt && ob.beatDoneAt.dock != null) return false;
-  return true;
+  if (!ob) return false;
+  const live = ob.active === true && ob.finished !== true;
+  const docked = ob.beatDoneAt?.dock;
+  if (live && docked == null) return true;
+  // finishedAt is runtime only: a loaded save past the rail starts settled.
+  const since = live ? docked : ob.finishedAt;
+  return Number.isFinite(since) && (Number(state.simTime) || 0) - since < OPENING_FIRST_JOB_CALM_S
+    && state.world?.currentSectorId === OPENING_SECTOR_ID && openingJob(state) != null;
 }
 
 // The five-beat rail's current beat key (FND-PLAY-ONE-OPENER folded the old
@@ -31,11 +49,9 @@ export function openingBeatKey(state) {
 // every New Game carries in the background). The pilot never took it, so it never ends the grace.
 export const STORY_INSTALLED_MISSION_SOURCE = 'storyInstalled';
 
-// Opening grace (W1, 2026-12-07; fair start 2026-12-13): until the pilot takes a job or the dock
-// beat ends, no lawful hunter and no hostile encounter is admitted and a contact is never a crime.
-// The rail already ends when a contract is accepted, so `openingQuiet` is the one gate; the
-// accepted-work read below only makes the same fact hold for a job taken off the board before the
-// rail has noticed. A contract the story installed is not a job the pilot accepted.
+// Opening grace (W1, 2026-12-07; fair start 2026-12-13): until the pilot takes a job off a board or
+// hands the first one in, no lawful hunter and no hostile encounter is admitted and a contact is
+// never a crime. A contract the story installed is not a job the pilot accepted.
 export function openingFirstJobAccepted(state) {
   const active = state && state.missions && state.missions.active;
   if (!Array.isArray(active)) return false;
@@ -62,7 +78,9 @@ const OPENING_CONTACT_ORIGINS = new Set(['collision', 'throw', 'thrown_mass']);
  * Pure read: no RNG, no mutation.
  */
 export function openingContactGrace(state, originKind) {
-  return OPENING_CONTACT_ORIGINS.has(originKind) && openingHostileQuiet(state);
+  // The words stay quiet past the first dock; the law does not.
+  return OPENING_CONTACT_ORIGINS.has(originKind) && openingHostileQuiet(state)
+    && state.onboarding.beatDoneAt?.dock == null;
 }
 
 // Demo route (2026-11-23): the game's first instruction is the loose rock. Until it has been latched
@@ -70,14 +88,10 @@ export function openingContactGrace(state, originKind) {
 // (the E key itself still flies to the berth; a pilot who docks early is credited the berth). Once
 // the throw lands, the berth is the instruction and the chip returns with it.
 export function openingHoldsBerthOffer(state) {
-  if (!openingQuiet(state)) return false;
-  const ob = state.onboarding;
+  const ob = state && state.onboarding;
+  if (!ob || ob.active !== true || ob.finished === true) return false;
   const done = ob.beatDoneAt || {};
-  if (done.dock != null) return false;
-  if (done.rope == null) return true;
-  // The swing folded into the rope beat: once the rope beat is DONE the
-  // throw has landed and the berth chip returns with the next instruction.
-  return openingBeatKey(state) === 'rope' && done.rope == null;
+  return done.dock == null && done.rope == null;
 }
 
 // DEMO-ADV-2 (opening speaks with one voice): the swing lesson is the opening's throw — the authored
@@ -93,6 +107,15 @@ export function openingThrowLessonCurrent(state) {
   // the rope beat's DONE lands.
   return openingBeatKey(state) === 'rope'
     && !(ob.beatDoneAt && ob.beatDoneAt.rope != null);
+}
+
+/** The rock the live rope lesson marks, or null. The Rope prefers it while the lesson lasts, unless
+ *  the pilot took the 47-A job off the board and is going for the sample instead. */
+export function openingLessonRock(state) {
+  if (!openingThrowLessonCurrent(state) || state.onboarding.sampleLed === true) return null;
+  const id = state.onboarding.openingCast && state.onboarding.openingCast.rock;
+  const rock = id != null && state.entities && state.entities.get ? state.entities.get(id) : null;
+  return rock && rock.alive !== false && rock.pos ? rock : null;
 }
 
 // DEMO-ADV-2 (item 2, review): a payoff waits for the whole moment, not only the beat flag. The
@@ -117,8 +140,7 @@ export function openingThrowPayoffWait(state) {
 // within reach of the pilot's line (a passing hauler must not steal the first rock or the swing).
 export const OPENING_NPC_TOW_KEEPOUT_WU = 420;
 export function npcTowAllowedInOpening(state, target) {
-  if (!openingBeforeClaim(state) && !(state && state.onboarding && state.onboarding.finished !== true
-      && !(state.onboarding.beatDoneAt && state.onboarding.beatDoneAt.raider != null))) return true;
+  if (!openingBeforeClaim(state)) return true;
   if (!target) return true;
   const held = state.player && state.player.tether && state.player.tether.targetId;
   if (held != null && held === target.id) return false;

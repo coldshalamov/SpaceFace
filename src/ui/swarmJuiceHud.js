@@ -17,6 +17,7 @@
 // intents; the only outbound traffic is its own DOM.
 
 import { ensureStyle } from './kit/style.js';
+import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { bindCalloutVoice, claimCalloutVoice, resetCalloutVoice, unbindCalloutVoice } from './calloutVoice.js';
 import { flightWarningByState, invalidateAvoidRects } from './hudAvoidRects.js';
 import { subjectHullScreenRect } from './masslineHud.js';
@@ -992,6 +993,8 @@ export const swarmJuiceHud = {
    */
   _onLineTechniqueNear(p) {
     if (!p || typeof p.id !== 'string' || !p.id || typeof p.text !== 'string' || !p.text) return;
+    // The first lesson has its own words. The card is not spent, so it still teaches later.
+    if (openingQuiet(this.state)) return;
     if (!this._techCardsSeen) this._techCardsSeen = new Set();
     if (!this._learnedTechniques) this._learnedTechniques = readLearnedLineTechniques();
     if (this._learnedTechniques.has(p.id) || this._techCardsSeen.has(p.id)) return;

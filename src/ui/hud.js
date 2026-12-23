@@ -69,7 +69,7 @@ import { CINDER_TAG, isCinderObjectiveContact } from '../missions/cinderRoute.js
 import { PERSISTENT_CARGO } from '../data/narrative.js';
 import { SHIPS } from '../data/ships.js';
 import { formatDistance, travelFromPose } from './units.js';
-import { BINDINGS, promptLabel } from './bindings.js';
+import { BINDINGS, getPromptDevice, promptLabel } from './bindings.js';
 import { plottedRouteEngageTeach, episodeRingMarkers } from './chart/chartObjective.js';
 import { resolveEpisodeGoal } from './mapAuthority.js';
 import { coreText } from './localizedCoreCopy.js';
@@ -5489,7 +5489,10 @@ export function createHud(ctx, alerts) {
     // Arcade fights and temporary circuits carry their own flight context.
     {
       const swarmRadioOff = !!(state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive');
-      const want = swarmRadioOff || temporaryCircuit ? 'none' : '';
+      // Until the first job is handed in the row waits too: its keys work, the glass asks one thing.
+      // A touch pilot has only the buttons, so theirs stay.
+      const lessonGlass = openingQuiet(state) && getPromptDevice() !== 'touch';
+      const want = swarmRadioOff || temporaryCircuit || lessonGlass ? 'none' : '';
       if (commsTape.style.display !== want) commsTape.style.display = want;
       if (utilityRow.style.display !== want) utilityRow.style.display = want;
       // SWARM-GLANCE: a Swarm fight's first glance is the round and the instruments, not a row

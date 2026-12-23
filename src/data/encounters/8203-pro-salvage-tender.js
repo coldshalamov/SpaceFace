@@ -21,7 +21,7 @@ export default defineEncounter(trigger, {
   title: 'Morrowlight · a light left on',
   primaryLine: 'A battered service barge is still answering its own berth lamp. '
     + 'The pump, repair bench and cargo fairlead could work again. '
-    + 'Inspect it, use the Massline to bring it into the marked berth, then decide whether to claim it. '
+    + 'Inspect it, use the Rope to bring it into the marked berth, then decide whether to claim it. '
     + 'The first restoration needs one salvage electronics unit or 45 cr. Looking costs nothing.',
   verbs: ['inspect', 'latch', 'tow', 'salvage', 'return'],
   choices: [

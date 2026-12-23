@@ -37,6 +37,7 @@ import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { activeFieldSnapshot } from './fields.js';
 import { STARTER_TICKET_OFFERED } from '../data/starterJobs.js';
 import { CONTRACT_47A_B0_TAG } from './missionShared.js';
+import { openingJob } from '../onboarding/openingQuiet.js';
 import { isThrowableRock } from './masslineThrow.js';
 import { WHIP_IMPACT_SOLID } from './masslineImpacts.js';
 import { MODULES } from '../data/modules.js';
@@ -162,7 +163,7 @@ export function damageIsHostileFire(state, p) {
 }
 import {
   RESCUE_ROCK_HIT_MIN_SPEED_WU,
-  PRACTICE_LINE_REACH, loosePracticeMass, trackedOpeningTicket,
+  PRACTICE_GOAL_LEASH_WU, loosePracticeMass, trackedOpeningTicket,
   makeRescueCastSpecs,
   rescuePlayerLatchedTo,
   rescueRockHitDerelict,
@@ -359,6 +360,8 @@ export const BEATS = [
     done: 'finished',
   },
 ];
+// The marked rock moves to the pilot at most this often, so a fast ship never trails a string of them.
+const ROCK_MOVE_COOLDOWN_S = 6;
 // The ticket beat is the last one the pilot acts on: accepting its offer hands them the ship.
 const DOCK_BEAT_INDEX = BEATS.findIndex((beat) => beat.key === 'dock');
 const TICKET_BEAT_INDEX = BEATS.findIndex((beat) => beat.key === 'ticket');
@@ -481,12 +484,6 @@ function hasPlayerSelectedNavWaypoint(state) {
 
 function practiceRock(owner, body) {
   return !!body && owner.state?.onboarding?.openingCast?.rock === body.id;
-}
-
-function practiceRockOutOfReach(state, rock) {
-  const pilot = state.entities.get(state.playerId);
-  return !!(rock?.pos && pilot?.pos)
-    && Math.hypot(rock.pos.x - pilot.pos.x, rock.pos.z - pilot.pos.z) > PRACTICE_LINE_REACH;
 }
 
 function validTrainingDerelict(owner) {
@@ -673,6 +670,15 @@ export const onboarding = {
     this._unsubs.push(bus.on('economy:grantCredits', () => this._maybeSpeakFitOffer()));
     this._unsubs.push(bus.on('mining:start', (p) => this._onBeatEvent('mining:start', p || {})));
     this._unsubs.push(bus.on('mission:accepted', (p) => this._onMissionAccepted(p || {})));
+    // Taking the 47-A job from the board or the chart makes the sample the thing to rope: the goal
+    // leads there, and the first Rope lands on it.
+    this._unsubs.push(bus.on('ui:trackMission', (p) => {
+      const ob = this.state && this.state.onboarding;
+      const job = p && p.missionId != null ? openingJob(this.state) : null;
+      if (!job || job.id !== p.missionId || !ob || !ob.active || ob.finished || BEATS[ob.currentBeat]?.key !== 'rope') return;
+      ob.sampleLed = true;
+      this._setObjectiveWaypoint(true);
+    }));
     this._unsubs.push(bus.on('mission:completed', (p) => this._onMissionCompleted(p || {})));
     this._unsubs.push(bus.on('encounter:telegraph', (p) => {
       if (!p || p.kind !== 'first_haul_ambush') return;
@@ -1745,6 +1751,8 @@ export const onboarding = {
     ob.oreCollected = d.oreCollected | 0;
     ob.trainingOre = d.trainingOre | 0;
     ob.tetherReeled = d.tetherReeled === true;
+    delete ob.sampleLed;
+    delete ob.rockMoveAt;
     ob.castStaged = d.castStaged === true;
     // Older ordinary saves did not retain the first-pull site; that opening began in Helios.
     ob.tetherSectorId = typeof d.tetherSectorId === 'string' ? d.tetherSectorId
@@ -2273,9 +2281,15 @@ export const onboarding = {
         // The line has already admitted this mass, even a large mineable rock
         // that would be too heavy for automatic throw practice.
         const body = this.state.entities.get(payload.targetId);
-        if (!ob.openingCast || payload.flail || !loosePracticeMass(body)
-          || !(body.type === 'asteroid' || isThrowableRock(body))
-          || !rescuePlayerLatchedTo(this.state, this.state.playerId, body.id)) return;
+        if (payload.flail || !rescuePlayerLatchedTo(this.state, this.state.playerId, payload.targetId)) return;
+        if (!ob.openingCast || !loosePracticeMass(body) || !(body.type === 'asteroid' || isThrowableRock(body))) {
+          // Anything else on the end of the line (a hauler, a pod, the 47-A sample) is the
+          // first Rope just the same: the pilot has done it, so the lesson is over.
+          this._stampStoreClause('swing');
+          this._beatDone(beat);
+          this._refreshBeatPanel();
+          return;
+        }
         this._adoptPracticeRock(body);
       }
       if (payload.targetId !== this._derelictId) return;
@@ -2679,11 +2693,17 @@ export const onboarding = {
     const player = this.state.entities.get(this.state.playerId);
     if (!player || !player.pos) return;
     const current = validTrainingDerelict(this);
-    // Flying away is a choice. Only replace a missing body, never chase the
-    // pilot through the sector by deleting and respawning an intact one.
-    if (!current) {
+    // The goal stays beside the pilot. A rock left far behind hands the lesson to one near the ship:
+    // a loose one already there, or a fresh one on the ship's course. Not while a line is out, and not
+    // for a pilot who chose the 47-A sample as the thing to rope.
+    const now = this.state.simTime || 0;
+    const leftBehind = !!current && practiceRock(this, current) && !this.state.player?.tether?.active
+      && ob.sampleLed !== true && now >= (ob.rockMoveAt || 0)
+      && Math.hypot(current.pos.x - player.pos.x, current.pos.z - player.pos.z) > PRACTICE_GOAL_LEASH_WU;
+    if (!current || leftBehind) {
+      ob.rockMoveAt = now + ROCK_MOVE_COOLDOWN_S;
       const oldId = this._derelictId;
-      if (ob.openingCast && !this._borrowPracticeRock(player.pos, PRACTICE_LINE_REACH)) {
+      if (ob.openingCast && !this._borrowPracticeRock(player.pos, PRACTICE_GOAL_LEASH_WU)) {
         this._respawnOpeningRock();
       }
       this._spawnDerelict();
@@ -3180,13 +3200,6 @@ export const onboarding = {
     }
   },
 
-  // The rope beat's out-of-reach line: the folded swing asks for a nearer rock.
-  _openingRockInstruction() {
-    const device = this.state.input?.promptDevice || getPromptDevice();
-    const latch = device === 'touch' ? null : taughtLatchKey(this.state, device);
-    return latch ? `Fly closer or rope another loose rock with ${latch}.` : 'Fly closer or rope another loose rock.';
-  },
-
   // ── Range pointer & funnel (PQ-163.01 — "The Range is the door") ─────────────────────
   _onLatchPointer(payload) {
     const ob = this.state && this.state.onboarding;
@@ -3319,8 +3332,14 @@ export const onboarding = {
     }
     const specs = makeRescueCastSpecs(player.pos, () => onboardingRandom(st));
     makeRescueRockTowable(specs.rock);
+    const speed = Math.hypot(Number(player.vel?.x) || 0, Number(player.vel?.z) || 0);
+    const clearance = (specs.rock.radius || 0) + 30;
     const placement = rescueSlotRespawnTransform('rock', player.pos, {
       derelict: this._openingActor('derelict'),
+      course: speed > 20 ? Math.atan2(player.vel.z, player.vel.x) : player.rot,
+      speed,
+      isClear: (seat) => !(st.entityList || []).some((e) => e && e.alive !== false && e.pos && e.collides !== false
+        && Math.hypot(e.pos.x - seat.x, e.pos.z - seat.z) < clearance + (Number(e.radius) || 0)),
     }, () => onboardingRandom(st));
     if (placement && specs.rock) {
       specs.rock.pos = placement.pos;
@@ -4198,7 +4217,7 @@ export const onboarding = {
       // objective slot until the first latch; the mission itself stays pinned.
       const teachingLatch = ob.beatDoneAt.rope == null
         && tracked?.storyTag === CONTRACT_47A_B0_TAG && tracked.params?.sampleRecovered !== true
-        && practiceRock(this, this._liveTrainingDerelict());
+        && ob.sampleLed !== true && practiceRock(this, this._liveTrainingDerelict());
       // A job taken mid-rail waits in deferredMissionId and its arrow is cleared on accept
       // (_onMissionAccepted), so yielding to it would leave the slot empty. Yield to a deferred job
       // only once a Track click has put its own arrow up; the 47-A path is unchanged.
@@ -4301,9 +4320,7 @@ export const onboarding = {
     // plainly; the 47-A contract stays tracked underneath and takes the slot back after the latch.
     st.nav.waypoint = buildOnboardingObjectiveWaypoint({
       ...beat,
-      line: beat.key === 'rope' && practiceRock(this, this._liveTrainingDerelict())
-        && practiceRockOutOfReach(st, this._derelictBody)
-        ? this._openingRockInstruction() : ob.beatAction || beat.line,
+      line: ob.beatAction || beat.line,
     }, target);
   },
 
