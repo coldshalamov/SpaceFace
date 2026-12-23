@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "a406fc41ef130e927ccc113fed047bdec70441384bea119594b20159c6df6e0e",
+  "inventoryDigest": "fd1bfdfa1a2aada3c6582f12f887aee1eaa7d0bbe834cef024bdd791d320f5af",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.template.text.12f9c963d733": "SpaceFace",
@@ -5966,7 +5966,7 @@
     "loc.src.data.nemesisrival.field.title.c035bb2cd41c": "The cost of certainty",
     "loc.src.data.nestvisit.field.label.d3b786e35e60": "The Nest — visit record unavailable",
     "loc.src.data.newgamedefaults.field.blurb.3b6ed34ed10f": "Boost into a pack and its bow throws ships into their friends. Heavy ones stop it cold. Slow to turn.",
-    "loc.src.data.newgamedefaults.field.blurb.630c28a56af2": "Strong Rope. Catch something heavy and it flings you round it. Easy to fly, hard to kill.",
+    "loc.src.data.newgamedefaults.field.blurb.a039f3429d78": "Strong Rope. Catch something heavy and it flings you round it. Easy to fly.",
     "loc.src.data.newgamedefaults.field.blurb.e1d5777b72aa": "Fast light fighter. Boost locks your course, so you can fly past and shoot backwards. Easy to hurt.",
     "loc.src.data.newgamedefaults.field.line.28e9ed5dbbba": "A balanced starter frame with a forgiving helm, a real shield, and versatile outfitting for salvage, mining, or a first dogfight. The deck plate under the pilot seat is replacement stock — the first one went out with the crew before yours.",
     "loc.src.data.newgamedefaults.field.line.69cf95e6e735": "A heavy armored starter with a ram plate, a hard bow dash, and enough mass to hold a line through the first brawl. It answers late and arrives all at once. The bow plate is second-hand — the original is still on someone else’s hull.",
