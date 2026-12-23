@@ -678,14 +678,9 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   // and an act round's stream keeps the loose-mass lesson supplied the same way.
   // Build pressure still wins when it is live — the read on the run's build outranks either.
   if (!cast && (massGapBlock || bossWave || (act && act.streamBias === 'fodder')) && !biasedRoster) {
-    swarm.roster = swarmRosterFor(w).map((entry) => ({
-      enemyId: entry.enemyId,
-      role: entry.role,
-      weight: SWARM_FODDER_ROLES.includes(entry.role)
-        ? entry.weight * SWARM_MASS_GAP_FODDER_SCALE
-        : entry.weight,
-      fromWave: entry.fromWave,
-    }));
+    // Bent from the block's own shares, so the round's named twist stays in them.
+    swarm.roster = swarm.roster.map((entry) => (SWARM_FODDER_ROLES.includes(entry.role)
+      ? { ...entry, weight: entry.weight * SWARM_MASS_GAP_FODDER_SCALE } : entry));
   }
   if (heaviesOnly) {
     swarm.roster = HEAVIES_ONLY_ROSTER.map((entry) => ({

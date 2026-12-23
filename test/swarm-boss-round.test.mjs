@@ -14,12 +14,12 @@ import {
   SWARM_FODDER_ROLES,
   SWARM_RULESET,
   swarmBossFor,
-  swarmCastStreamFor,
   swarmConcurrent,
   swarmCourseQuota,
   swarmQuota,
   swarmRosterFor,
 } from '../src/data/swarmMode.js';
+import { swarmCastFor } from '../src/data/swarmCourseCast.js';
 import { SURVIVAL_ENDLESS_TWISTS } from '../src/data/survivalWaves.js';
 
 const SEED = 4242;
@@ -113,12 +113,16 @@ test('the stream keeps feeding light bodies on a boss wave — fodder share bend
   const stream = plan.swarm.roster;
   const legal = swarmRosterFor(40);
   assert.equal(stream.length, legal.length, 'every unlocked role keeps its seat');
+  // The round's named twist multiplies its own ships first, champion or no champion.
+  const twists = plan.swarm.endlessTwists.map(({ id }) => SURVIVAL_ENDLESS_TWISTS.find((row) => row.id === id));
+  assert.ok(twists.length > 0);
   for (const entry of stream) {
     const base = legal.find((e) => e.enemyId === entry.enemyId);
+    const named = twists.reduce((weight, twist) => weight * (twist.bias[entry.enemyId] ?? 1), base.weight);
     if (SWARM_FODDER_ROLES.includes(entry.role)) {
-      assert.ok(entry.weight > base.weight, `${entry.enemyId} fodder share should bend up`);
+      assert.ok(entry.weight > named, `${entry.enemyId} fodder share should bend up`);
     } else {
-      assert.equal(entry.weight, base.weight, `${entry.enemyId} share should be untouched`);
+      assert.equal(entry.weight, named, `${entry.enemyId} bends only as the named twist says`);
     }
   }
 });
@@ -140,7 +144,7 @@ test('a non-boss wave keeps the plain roster, and heavies_only owns its room out
     if (swarm.boss) continue;
     assert.equal(swarm.endlessTwists, undefined, `wave ${wave} carries no deep twist`);
     assert.deepEqual(swarm.roster.map((e) => [e.enemyId, e.weight]),
-      swarmCastStreamFor(wave).map((e) => [e.enemyId, e.weight]), `wave ${wave} streams its cast as written`);
+      swarmCastFor(wave, ARENA).stream.map((e) => [e.enemyId, e.weight]), `wave ${wave} streams its cast as written`);
   }
 
   // Past the course the only thing that bends a share is the twist the round announces.
