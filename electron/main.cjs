@@ -513,7 +513,7 @@ if (softwareEvidenceGraphics) {
 }
 // V8 young-gen pacing: the flight loop holds near-zero steady-state allocation, so
 // scavenges fire almost only on admission/decode bursts — each is a ~1ms pause that
-// can land inside a presented frame. Pinning the nursery at 64MB per semi-space
+// can land inside a presented frame. Pinning the nursery at 128MB per semi-space
 // (V8's own controller settles at ~16MB under its mutator-utilization model) makes
 // burst scavenges ~4-10x rarer at equal throughput — a `--max-` cap alone is a
 // no-op because the utilization controller, not the ceiling, picks the size
@@ -527,6 +527,8 @@ const SEMI_SPACE_MB = Number(String(process.env.SPACEFACE_SEMI_SPACE_MB || '128'
   if (Number.isInteger(SEMI_SPACE_MB) && SEMI_SPACE_MB >= 8 && SEMI_SPACE_MB <= 512) {
     jsFlags.push(`--min-semi-space-size=${SEMI_SPACE_MB}`, `--max-semi-space-size=${SEMI_SPACE_MB}`);
   }
+  // --always-sparkplug and --no-lazy-feedback-allocation stay out: they steady the headless bench, but in
+  // this shell Launch was slower with them in four of five paired runs (22 Dec 2026) and fights no smoother.
   // Isolated evidence only: a garbage-collector trace on stdout (every isolate, the sim worker
   // included) so a probe can price collector pauses. Never on a player launch.
   if (launchConfig.isolatedEvidence === true && process.env.SPACEFACE_EVIDENCE_TRACE_GC === '1') jsFlags.push('--trace-gc');
