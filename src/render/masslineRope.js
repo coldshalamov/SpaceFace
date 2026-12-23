@@ -68,7 +68,7 @@ const FRAGMENT = /* glsl */`
       float away = (vAlong - uRopeNick) / 0.022;
       float nick = uRopeNick < 0.0 ? 0.0 : exp(-away * away);
       light = mix(uColor * edge, uRopeCore, core) * uIntensity * lay
-        + uRopeCore * nick * edge * 0.9;
+        + vec3(1.0) * nick * edge * 2.6;
       cover = mix(rim * 0.62, 1.0, edge);
       // The rim itself: near-black navy, never pure black.
       light += vec3(0.006, 0.019, 0.028) * rim * 0.62 * (1.0 - edge);
