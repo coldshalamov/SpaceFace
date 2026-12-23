@@ -515,6 +515,23 @@ export function clampFocusToCentralView(
   return dst;
 }
 
+/**
+ * Camera distance that shows the whole circle of `reach` (the Rope and the ball's radius) round the
+ * pilot, with the look point resting `lookDown` below him. The lowest and the highest point decide the
+ * height of the picture, and the point that sits widest in perspective decides its width.
+ */
+function requiredHaulLapZoom(reach, lookDown, fovDeg, aspect, tiltDeg, safeNdc) {
+  const tilt = tiltDeg * Math.PI / 180;
+  const cosTilt = Math.cos(tilt);
+  const ky = safeNdc * Math.tan(fovDeg * Math.PI / 360);
+  const slope = Math.sin(tilt) / ky;
+  return Math.max(
+    (reach - lookDown) * (slope + cosTilt),
+    (reach + lookDown) * (slope - cosTilt),
+    reach * Math.hypot(1 / (ky * aspect), cosTilt) - cosTilt * lookDown,
+  );
+}
+
 /** Allocation-free solver state owned by the chase camera controller. */
 export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, initialZoom = DEFAULT_ZOOM) {
   const threatPoolSize = CAMERA_FRAMING_CONFIG.threatBias.maxThreatsConsidered;
@@ -566,12 +583,13 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     throwX: 0,
     throwZ: 0,
     throwRadius: 0,
-    throwVelX: 0, // the lump's drawn speed past the pilot
-    throwVelZ: 0,
-    // The haul on the Rope: ships aboard and the lump's radius, and how long its look point still
-    // moves at its own pace.
+    lumpVelX: 0, // the lump's drawn speed past the pilot, on the Rope and in the air
+    lumpVelZ: 0,
+    // The haul on the Rope: ships aboard and the lump's radius, how far the swing has lately stretched
+    // the Rope, and how long its look point still moves at its own pace.
     haulAboard: 0,
     haulRadius: 0,
+    haulStretch: 0,
     haulLookRemainS: 0,
     // Gyre Snare subject memory (fh2-feel-frame-09): the last live subject's player-relative
     // disc and payload id, held through the authored release window after the beam drops and
@@ -620,6 +638,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
       zoomMultiplier: 1,
       clampedToSafeZone: false,
       targetOffFrame: false,
+      haulZoom: 0, // what the haul's shot asks for whatever the wheel says, 0 when it is not the shot
       lockFit: false,
       largeSubject: false,
       throwTailActive: false,
@@ -691,6 +710,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.zoomMultiplier = 1;
   framingState.output.clampedToSafeZone = false;
   framingState.output.targetOffFrame = false;
+  framingState.output.haulZoom = 0;
   framingState.output.lockFit = false;
   framingState.output.largeSubject = false;
   framingState.output.throwTailActive = false;
@@ -879,8 +899,6 @@ export function noteHaulLaunched(framingState, { coreId, x, z, radius }, config 
   framingState.throwX = x;
   framingState.throwZ = z;
   framingState.throwRadius = radius;
-  framingState.throwVelX = 0;
-  framingState.throwVelZ = 0;
 }
 
 /** haul:burst: hold the place for a moment. The burst of any other haul changes nothing. */
@@ -905,6 +923,13 @@ export function noteHaulDropped(framingState, { coreId }) {
   else framingState.haulAboard = 0;
 }
 
+/** How fast the lump is drawn moving past the pilot. */
+function readLumpSpeed(framingState, core, player, dt, worldDt) {
+  const drawnRate = core && dt > 0 ? worldDt / dt : 0;
+  framingState.lumpVelX = drawnRate * (finiteOr(core?.vel?.x, 0) - finiteOr(player.vel?.x, 0));
+  framingState.lumpVelZ = drawnRate * (finiteOr(core?.vel?.z, 0) - finiteOr(player.vel?.z, 0));
+}
+
 /** One frame of a flying haul's shot. It runs whatever owns the frame, so an old burst never comes back. */
 function stepHaulTail(framingState, state, player, dt, worldDt) {
   // The flight is counted in the world's time, like the haul's own; the look at the burst in the pilot's.
@@ -916,9 +941,7 @@ function stepHaulTail(framingState, state, player, dt, worldDt) {
     framingState.throwX = _presented.x;
     framingState.throwZ = _presented.z;
   }
-  const drawnRate = core && dt > 0 ? worldDt / dt : 0;
-  framingState.throwVelX = drawnRate * (finiteOr(core?.vel?.x, 0) - finiteOr(player.vel?.x, 0));
-  framingState.throwVelZ = drawnRate * (finiteOr(core?.vel?.z, 0) - finiteOr(player.vel?.z, 0));
+  readLumpSpeed(framingState, core, player, dt, worldDt);
 }
 
 /**
@@ -1008,6 +1031,7 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
       framingState.lineLastRelZ = tz - playerLocalZ;
       framingState.lineLastRadius = radius;
       framingState.lineLastTargetId = targetEntity.id;
+      readLumpSpeed(framingState, targetEntity, player, dt, worldDt);
       out.active = true;
       out.latched = true;
       out.x = tx;
@@ -1325,17 +1349,10 @@ export function stepCameraFraming(
   const line = resolveLineTargetLocal(
     state, player, px, pz, frameOriginX, frameOriginZ, framingState, step, finiteOr(view.worldDt, step), cfg, framingState._line,
   );
-  // A haul on the Rope is framed as a ball hanging straight below the pilot at the full Rope, and its
-  // look point rests below him: neither moves with the lap.
   const haulCfg = cfg.haulFraming;
   const rope = state && state.player && state.player.tether;
   const haulHeld = line.latched && !!rope && rope.active === true && view.ropeZoomCap > 0
     && framingState.haulAboard >= haulCfg.fromCount;
-  if (haulHeld) {
-    line.x = px;
-    line.z = pz - finiteOr(rope.restLength, 0);
-    line.radius = framingState.haulRadius;
-  }
   const haulShot = haulHeld || line.haul;
   const lockFit = line.active && line.selection && !line.tk;
   const flybyFit = line.active && line.flyby === true;
@@ -1362,6 +1379,20 @@ export function stepCameraFraming(
   const ordinaryRope = line.active && !lockFit && !flybyFit && !gyreFit && !line.tk;
   const ropeCap = !(ordinaryRope && view.ropeZoomCap > 0) ? Infinity
     : haulShot ? Math.max(view.ropeZoomCap, SWARM_ZOOM.open) : view.ropeZoomCap;
+  // A haul on the Rope is framed for the whole circle it swings through, and its look point rests below
+  // the pilot: neither moves with the lap. Where the ceiling cannot show that circle the look point
+  // leans to the ball instead, the more the further it falls short, so a Rope wound in or out glides.
+  let haulLapZoom = 0;
+  if (haulHeld) {
+    // A fast swing stretches the Rope, all the way round: take it at once and forget it slowly, over
+    // more than a lap, so that the picture holds still.
+    const restLength = finiteOr(rope.restLength, 0);
+    framingState.haulStretch = Math.max(0, Math.hypot(line.x - px, line.z - pz) - restLength,
+      framingState.haulStretch * Math.exp(-step / haulCfg.stretchFadeS));
+    haulLapZoom = requiredHaulLapZoom(restLength + framingState.haulStretch + framingState.haulRadius,
+      haulCfg.lookDownWu, fov, aspect, tiltDeg, haulCfg.safeNdc);
+  } else framingState.haulStretch = 0;
+  const haulLean = clamp01((haulLapZoom / ropeCap - haulCfg.leanFrom) / (haulCfg.leanFull - haulCfg.leanFrom));
   // The throw tail's ceiling is the same minimum-hull ceiling (frame-02): the smaller of the
   // ship and the thrown body may not shrink below the readable size while the shot follows it.
   let throwCeilingZoom = CAMERA_ZOOM_CEILING;
@@ -1392,10 +1423,11 @@ export function stepCameraFraming(
   }
   const lineSettleS = motionReduced
     ? cfg.springs.lineSettleS * cfg.springs.reducedMotionLineSettleScale : cfg.springs.lineSettleS;
+  // The resting look point comes and goes at its own pace, a leaning one keeps up with the ball.
+  const haulSettleS = haulCfg.lookSettleS + (lineSettleS - haulCfg.lookSettleS) * haulLean;
   let targetLineBiasX = 0;
   let targetLineBiasZ = 0;
-  if (haulHeld) targetLineBiasZ = -haulCfg.lookDownWu;
-  else if (line.active) {
+  if (line.active) {
     let ldx = line.x - px;
     let ldz = line.z - pz;
     if (line.tk) {
@@ -1414,12 +1446,12 @@ export function stepCameraFraming(
     const wz = wzBase * lockScale * line.blend;
     targetLineBiasX = ldx * wx;
     targetLineBiasZ = ldz * wz;
-    if (line.haul && !framingState.throwBurst) {
+    if (haulHeld || (line.haul && !framingState.throwBurst)) {
       // The look point trails a moving target by its spring's own lag, so aim that far ahead of the
       // lump: the picture then keeps level with it, with reduced motion too.
-      const lagS = 2 * lineSettleS / CRITICAL_SETTLE_90;
-      targetLineBiasX += framingState.throwVelX * lagS * wx;
-      targetLineBiasZ += framingState.throwVelZ * lagS * wz;
+      const lagS = 2 * (haulHeld ? haulSettleS : lineSettleS) / CRITICAL_SETTLE_90;
+      targetLineBiasX += framingState.lumpVelX * lagS * wx;
+      targetLineBiasZ += framingState.lumpVelZ * lagS * wz;
     }
     if (ropeCap < Infinity) {
       // A capped Rope stops opening while its body flies on. Hold the full pull to what the capped
@@ -1431,6 +1463,10 @@ export function stepCameraFraming(
       );
       targetLineBiasX = (shown.x - px) * line.blend;
       targetLineBiasZ = (shown.z - pz) * line.blend;
+    }
+    if (haulHeld) {
+      targetLineBiasX *= haulLean;
+      targetLineBiasZ = targetLineBiasZ * haulLean - haulCfg.lookDownWu * (1 - haulLean);
     }
     if (lockFit) {
       // Clamp before the spring so it never winds up past what is shown (no pump when the Line
@@ -1453,8 +1489,8 @@ export function stepCameraFraming(
   if (flybyFit) framingState.flybyReturnRemainS = Math.max(0, finiteOr(flybyCfgS.returnS, 0.6));
   else if (framingState.flybyReturnRemainS > 0) framingState.flybyReturnRemainS = Math.max(0, framingState.flybyReturnRemainS - step);
   const flybyReturning = !flybyFit && framingState.flybyReturnRemainS > 0;
-  // The look point under a held haul comes and goes at its own pace, but never once the haul flies.
-  if (haulHeld) framingState.haulLookRemainS = haulCfg.lookSettleS;
+  // The resting look point goes back at its own pace too, but never once the haul flies.
+  if (haulHeld) framingState.haulLookRemainS = haulCfg.lookSettleS * (1 - haulLean);
   else framingState.haulLookRemainS = line.haul ? 0 : Math.max(0, framingState.haulLookRemainS - step);
   track(
     framingState.lineSpring,
@@ -1463,6 +1499,7 @@ export function stepCameraFraming(
     tkReturning ? tkCfgS.returnSettleS
       : flybyFit ? Math.max(1e-3, finiteOr(flybyCfgS.settleS, 0.45))
       : flybyReturning ? Math.max(1e-3, finiteOr(flybyCfgS.returnS, 0.6))
+      : haulHeld ? haulSettleS
       : framingState.haulLookRemainS > 0 ? haulCfg.lookSettleS
       : lineSettleS,
     step,
@@ -1858,9 +1895,6 @@ export function stepCameraFraming(
   // its fit is the stronger containment and it owns the frame unclamped.)
   const targetFocusX = groupGatePass ? clampedTarget.x : line.active && !flybyFit ? rawFocusX : clampedTarget.x;
   const targetFocusZ = groupGatePass ? clampedTarget.z : line.active && !flybyFit ? rawFocusZ : clampedTarget.z;
-  // A held haul is measured from where its look point comes to rest, not from the springs on the way.
-  const fitFocusX = haulHeld ? px : targetFocusX;
-  const fitFocusZ = haulHeld ? pz - haulCfg.lookDownWu : targetFocusZ;
 
   // The pack fit drops the lead, threat and Line pulls and every other shot drops the pack's, so the
   // focus cuts when one takes over from the other. From close up, with no director shot easing a
@@ -1885,7 +1919,7 @@ export function stepCameraFraming(
   const proj = framingState._proj;
 
   const includeActorInExtent = (ax, az, ar) => {
-    projectGroundPointNdc(ax, az, fitFocusX, fitFocusZ, baseZoom, fov, aspect, tiltDeg, proj);
+    projectGroundPointNdc(ax, az, targetFocusX, targetFocusZ, baseZoom, fov, aspect, tiltDeg, proj);
     if (!(proj.depth > 1)) return;
     const rNdcX = ar / (proj.depth * tanHalf * aspect);
     const rNdcY = ar / (proj.depth * tanHalf);
@@ -1915,7 +1949,7 @@ export function stepCameraFraming(
   const fightExtent = Math.max(maxAbsNdc, spanX, spanY);
 
   let zoomMultiplier = 1.0;
-  if (zoomBand > 0) {
+  if (zoomBand > 0 && !haulHeld) {
     if (fightExtent > cfg.extentZoom.triggerViewFraction) {
       const desired = fightExtent / Math.max(0.1, cfg.extentZoom.targetViewFraction);
       zoomMultiplier = clamp(desired, 1 - zoomBand, 1 + zoomBand);
@@ -1924,16 +1958,21 @@ export function stepCameraFraming(
     }
   }
   let targetOffFrame = false;
-  if (line.active) {
+  let haulZoom = 0;
+  if (haulHeld) {
+    haulZoom = haulLapZoom;
+    zoomMultiplier = Math.max(1, Math.min(haulLapZoom, ropeCap) / baseZoom);
+  } else if (line.active) {
     const lineZoom = requiredLineSwingZoom(
       px, pz, playerRadius, line.x, line.z, line.radius,
-      fitFocusX, fitFocusZ, baseZoom, fov, aspect, tiltDeg,
-      haulHeld ? haulCfg.safeNdc : cfg.lineFraming.safeNdc,
-      (lockFit || flybyFit || haulHeld) ? 0 : cfg.lineFraming.arcMarginFraction,
-      lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom : gyreFit ? gyreCeilingZoom : line.throwTail ? throwCeilingZoom : haulHeld ? ropeCap : Math.min(ropeCap, baseZoom * line.maxMult), framingState._lineZoom,
+      targetFocusX, targetFocusZ, line.haul ? CAMERA_ZOOM_FLOOR : baseZoom, fov, aspect, tiltDeg,
+      cfg.lineFraming.safeNdc,
+      (lockFit || flybyFit) ? 0 : cfg.lineFraming.arcMarginFraction,
+      lockFit ? lockCeilingZoom : flybyFit ? flybyCeilingZoom : gyreFit ? gyreCeilingZoom : line.throwTail ? throwCeilingZoom : Math.min(ropeCap, baseZoom * line.maxMult), framingState._lineZoom,
       (lockFit || flybyFit) ? getFrameInsets() : null,
     );
     if (lockFit || flybyFit || gyreFit) targetOffFrame = lineZoom.fitsAtMax === false;
+    if (line.haul) haulZoom = lineZoom.zoom;
     zoomMultiplier = Math.max(zoomMultiplier, lineZoom.zoom / baseZoom);
   }
   // Group fit floor (section 2b): the pack fit may exceed the ±band ceiling up to its cap;
@@ -2041,6 +2080,7 @@ export function stepCameraFraming(
   out.zoomMultiplier = zoomMultiplier;
   out.clampedToSafeZone = finalClamp.clamped;
   out.targetOffFrame = targetOffFrame;
+  out.haulZoom = Math.min(haulZoom, SWARM_ZOOM.open);
   out.lockFit = lockFit;
   out.largeSubject = line.largeSubject === true;
   out.hailHold = lockFit && line.hailHold === true;

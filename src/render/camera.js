@@ -1195,7 +1195,10 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         if (_racingBlend.mix === 0 && Number.isFinite(currentBaseZoom) && currentBaseZoom > 0
           && Number.isFinite(_lastBaseZoom) && _lastBaseZoom > 0
           && currentBaseZoom !== _lastBaseZoom) {
-          const manualRatio = currentBaseZoom / _lastBaseZoom;
+          // A haul has already opened the view to what it needs. Only the part of a turn past that moves
+          // the picture now; the rest is the distance it goes home to.
+          const haulZoom = _framing.output.haulZoom;
+          const manualRatio = Math.max(currentBaseZoom, haulZoom) / Math.max(_lastBaseZoom, haulZoom);
           if (Number.isFinite(manualRatio) && manualRatio > 0) {
             const zoomCeil = Math.max(COMPOSITION_ZOOM_MAX, currentBaseZoom * 1.25);
             _dynamicZoom = Math.max(CAMERA_ZOOM_MIN, Math.min(zoomCeil, _dynamicZoom * manualRatio));

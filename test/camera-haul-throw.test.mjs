@@ -5,7 +5,7 @@ import test from 'node:test';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
 import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
-import { HAUL, haulOffGlass, haulSeat } from '../src/data/haul.js';
+import { HAUL, haulLeavesGlass, haulOffGlass, haulSeat } from '../src/data/haul.js';
 import { CAMERA_FRAMING_CONFIG } from '../src/data/cameraFraming.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { createChaseCamera } from '../src/render/camera.js';
@@ -68,7 +68,7 @@ function flight({ width = 1280, height = 720 } = {}) {
     }
     return 1 - edge;
   };
-  const latch = () => { state.player.tether = { active: true, targetId: CORE, restLength: ROPE }; };
+  const latch = (restLength = ROPE) => { state.player.tether = { active: true, targetId: CORE, restLength }; };
   const letGo = () => {
     state.player.tether = { active: false, targetId: null, restLength: 0 };
     send('tether:released', { targetId: CORE, targetGeneration: null });
@@ -98,6 +98,42 @@ function lap(h, radius) {
 }
 
 const settle = (h, frames = 240) => { for (let i = 0; i < frames; i++) h.follow(); };
+
+/** Put the ball at an angle on a Rope of this length, moving round it at `speed`. */
+function ballAt(h, rope, angle, speed) {
+  h.place(h.core, Math.cos(angle) * rope, Math.sin(angle) * rope);
+  Object.assign(h.core.vel, { x: -Math.sin(angle) * speed, z: Math.cos(angle) * speed });
+}
+
+/** `count` aboard and a ball of `radius`, swung without a stop: what the second lap shows. A fast swing pulls the Rope out by `stretch`. */
+function swungLap({ rope, count, radius, stretch = 0, speed = 150, turn = 1, reduced = false, wheel = null, ...screen }) {
+  const h = flight(screen);
+  h.state.settings.video.motionReduce = reduced;
+  if (wheel) h.camera.setZoom(wheel);
+  h.latch(rope);
+  h.grow(count, radius);
+  const frames = Math.ceil(Math.PI * 2 * (rope + stretch) / speed / DT);
+  const seen = { cut: 0, lost: 0, ball: 1, pilot: 1, low: Infinity, high: 0, step: 0 };
+  let look = null;
+  for (let i = 0; i < frames * 2; i++) {
+    ballAt(h, rope + stretch, turn * i / frames * Math.PI * 2, turn * speed);
+    h.follow();
+    const { focus } = h.state.camera;
+    if (i >= frames) {
+      const ball = h.room(h.core.pos.x, h.core.pos.z, radius);
+      seen.ball = Math.min(seen.ball, ball);
+      seen.pilot = Math.min(seen.pilot, h.room(0, 0, h.player.radius));
+      if (ball < -1e-3) seen.cut += 1 / frames;
+      if (h.room(h.core.pos.x, h.core.pos.z, 0) < 0) seen.lost += 1 / frames;
+      seen.low = Math.min(seen.low, h.zoom());
+      seen.high = Math.max(seen.high, h.zoom());
+      seen.step = Math.max(seen.step, Math.hypot(focus.x - look.x, focus.z - look.z));
+    }
+    look = { x: focus.x, z: focus.z };
+  }
+  return seen;
+}
+const told = seen => `cut off for ${(seen.cut * 100).toFixed(0)}% of the lap, its middle for ${(seen.lost * 100).toFixed(0)}%, room ${seen.ball.toFixed(3)}, pilot ${seen.pilot.toFixed(3)}, zoom ${seen.low.toFixed(1)} to ${seen.high.toFixed(1)}, look ${seen.step.toFixed(2)} a frame`;
 
 test('eight ships swung round you are on the glass the whole way round, and the picture stands still', t => {
   const radius = lumpOf(8);
@@ -145,6 +181,114 @@ test('the view opens with every ship from the third, and closes again when a kno
   h.send('haul:dropped', { count: 3, coreId: CORE });
   settle(h);
   assert.ok(lap(h, 7).high <= SWARM_ZOOM.rope + 1e-6, 'and none, when it was put down');
+});
+
+test('on a short Rope the ball is whole above you too, and on a long one the third ship never shows less of it', t => {
+  for (const reduced of [false, true]) for (const [rope, stretch] of [[40, 0], [60, 0], [70, 0], [80, 0], [90, 0], [90, 17]]) {
+    const seen = swungLap({ rope, stretch, count: 3, radius: 28, reduced });
+    t.diagnostic(`${rope} pulled out by ${stretch}${reduced ? ' reduced' : ''}: ${told(seen)}`);
+    assert.ok(seen.ball >= 0 && seen.pilot >= 0 && seen.high / seen.low < 1.001 && seen.step < 0.01);
+  }
+  for (const reduced of [false, true]) for (const [rope, radius] of [[98, 53], [110, 48], [130, 28], [130, 48], [150, 28], [180, 28], [250, 28]]) {
+    const two = swungLap({ rope, count: 2, radius, reduced });
+    const three = swungLap({ rope, count: 3, radius, reduced });
+    t.diagnostic(`${rope}, lump ${radius}${reduced ? ' reduced' : ''}: three ${told(three)}`);
+    t.diagnostic(`${rope}, lump ${radius}${reduced ? ' reduced' : ''}: two ${told(two)}`);
+    assert.ok(three.cut <= two.cut && three.lost <= two.lost);
+    if (rope <= 180) assert.ok(three.cut === 0 && three.pilot >= 0, `a Rope of ${rope} still shows the whole ball`);
+    assert.ok(three.high <= SWARM_ZOOM.open + 1e-6 && three.high / three.low < 1.001, 'and the zoom stands still');
+  }
+});
+
+test('an upright phone or tablet leans to the ball instead of losing it at the sides', t => {
+  for (const [width, height] of [[390, 844], [768, 1024]]) for (const wheel of [null, 282]) {
+    for (const rope of [60, 90, 130]) {
+      const [two, three] = [2, 3].map(count => swungLap({ rope, count, radius: 28, width, height, wheel }));
+      t.diagnostic(`${width}x${height} on ${rope}, wheel ${wheel}: three ${told(three)}`);
+      t.diagnostic(`${width}x${height} on ${rope}, wheel ${wheel}: two ${told(two)}`);
+      assert.ok(three.cut <= two.cut && three.lost <= two.lost && three.pilot >= 0);
+      assert.ok(three.high <= SWARM_ZOOM.open + 1e-6);
+      if (rope === 90) assert.equal(three.lost, 0, 'the middle of the ball is always on the glass');
+    }
+  }
+});
+
+test('winding the Rope in and out moves the view without a cut', t => {
+  for (const [from, to] of [[180, 60], [60, 180]]) {
+    const h = flight();
+    h.latch(from);
+    h.grow(8, 48);
+    const seen = { step: 0, ball: 1, cut: 0 };
+    let look = null, angle = 0;
+    const frames = Math.abs(to - from) / 69 / DT;
+    for (let i = -240; i < frames + 120; i++) {
+      const rope = from + (to - from) * Math.min(1, Math.max(0, i / frames));
+      h.state.player.tether.restLength = rope;
+      angle += 150 / rope * DT;
+      ballAt(h, rope, angle, 150);
+      h.follow();
+      const { focus } = h.state.camera;
+      if (i >= 0) {
+        seen.step = Math.max(seen.step, Math.hypot(focus.x - look.x, focus.z - look.z));
+        const ball = h.room(h.core.pos.x, h.core.pos.z, 48);
+        seen.ball = Math.min(seen.ball, ball);
+        if (ball < 0) seen.cut += DT;
+      }
+      look = { x: focus.x, z: focus.z };
+    }
+    t.diagnostic(`${from} to ${to}: the look point moves ${seen.step.toFixed(2)} a frame at most, room ${seen.ball.toFixed(3)}, cut off for ${seen.cut.toFixed(2)} s`);
+    // The view opens over 0.8 s, so line paid out at the winch's full rate runs ahead of it for a moment.
+    assert.ok(seen.step < 4 && seen.cut < (to < from ? DT / 2 : 0.6));
+  }
+});
+
+test('the wheel turned under a haul asks for a distance and never kicks the view', t => {
+  const notch = (h, factor) => h.camera.applyZoomCommand({ delta: h.state.camera.zoom * (factor - 1) });
+  for (const [out, notches] of [[true, 1], [true, 4], [true, 6], [false, 1], [false, 3]]) {
+    const h = flight();
+    h.latch();
+    h.grow(8, 48);
+    settle(h);
+    const before = h.zoom();
+    const seen = { low: before, high: before };
+    for (let i = 0; i < notches; i++) {
+      notch(h, out ? 1.15 : 1 / 1.15);
+      for (let k = 0; k < 6; k++) { h.follow(); seen.low = Math.min(seen.low, h.zoom()); seen.high = Math.max(seen.high, h.zoom()); }
+    }
+    settle(h);
+    const asked = h.state.camera.zoom, rests = h.zoom();
+    t.diagnostic(`${notches} ${out ? 'out' : 'in'}: ${before.toFixed(1)}, between ${seen.low.toFixed(1)} and ${seen.high.toFixed(1)}, rests at ${rests.toFixed(1)}, asked for ${asked.toFixed(1)}`);
+    assert.ok(Math.abs(rests - Math.max(before, asked)) < 0.1, 'the wider of the two');
+    assert.ok(seen.low >= before - 0.1 && seen.high <= Math.max(before, asked) + 0.1, 'and nothing past it on the way');
+    // The distance he asked for is his once the haul has gone.
+    h.send('haul:dropped', { count: 8, coreId: CORE });
+    h.state.player.tether = { active: false, targetId: null, restLength: 0 };
+    settle(h, 400);
+    assert.ok(Math.abs(h.zoom() - asked) < 1, `${h.zoom()} for ${asked}`);
+  }
+  // In the air it is the same: the view stays with the lump.
+  const flown = flight();
+  flown.latch();
+  flown.grow(8, 48);
+  settle(flown);
+  Object.assign(flown.core.vel, { x: 150, z: 0 });
+  flown.letGo();
+  flown.send('haul:launched', { count: 8, coreId: CORE, coreGeneration: null, speed: 150, x: 0, z: -ROPE, radius: 48 });
+  for (let i = 0; i < 40; i++) {
+    flown.place(flown.core, flown.core.pos.x + 150 * DT, -ROPE);
+    if (i > 20 && i < 25) notch(flown, 1.15);
+    flown.follow();
+    assert.ok(flown.zoom() <= SWARM_ZOOM.open + 1e-6, `${flown.zoom()} in the air`);
+  }
+  // Past what the haul needs the view is his hand's again, at once.
+  const wide = flight();
+  wide.camera.setZoom(320);
+  wide.latch();
+  wide.grow(8, 48);
+  settle(wide);
+  notch(wide, 1.1);
+  wide.follow();
+  assert.ok(Math.abs(wide.zoom() - 352) < 0.1);
 });
 
 test('the look point glides to its place and back over 0.6 s', () => {
@@ -249,6 +393,35 @@ test('let go any way you like, the lump and your ship are both in the picture un
       assert.ok(seen.pilot >= 0, `${way} at ${speed}: the pilot left the glass`);
       assert.ok(seen.high <= SWARM_ZOOM.open + 1e-6);
     }
+  }
+});
+
+test('let go off a long Rope, at any point of the swing, the lump is whole from the first frame', t => {
+  const radius = 30;
+  for (const reduced of [false, true]) for (const rope of [130, 180]) {
+    const seen = { ball: 1, pilot: 1 };
+    for (const turn of [1, -1]) for (let k = 0; k < 24; k++) {
+      const h = flight();
+      h.state.settings.video.motionReduce = reduced;
+      h.latch(rope);
+      h.grow(4, radius);
+      for (let i = -200; i <= 0; i++) {
+        ballAt(h, rope, k / 24 * Math.PI * 2 + turn * i * 150 / rope * DT, turn * 150);
+        h.follow();
+      }
+      const { pos, vel } = h.core;
+      h.letGo();
+      h.send('haul:launched', { count: 4, coreId: CORE, coreGeneration: null, speed: 150, x: pos.x, z: pos.z, radius });
+      for (let tick = 0; tick < HAUL.flightTicks; tick++) {
+        h.place(h.core, pos.x + vel.x * DT, pos.z + vel.z * DT);
+        if (haulLeavesGlass(pos.x, pos.z, vel.x, vel.z)) break;
+        h.follow();
+        seen.ball = Math.min(seen.ball, h.room(pos.x, pos.z, radius));
+        seen.pilot = Math.min(seen.pilot, h.room(0, 0, h.player.radius));
+      }
+    }
+    t.diagnostic(`${rope}${reduced ? ' reduced' : ''}: room for the lump ${seen.ball.toFixed(3)}, the pilot ${seen.pilot.toFixed(3)}`);
+    assert.ok(seen.ball >= 0 && seen.pilot >= 0);
   }
 });
 
