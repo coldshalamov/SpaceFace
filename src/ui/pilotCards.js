@@ -553,6 +553,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     const card = make(doc, 'button', 'pc__card');
     card.type = 'button';
     card.dataset.index = String(index);
+    if (index === 0) card.dataset.padPrimary = 'true';
     card.dataset.nodeId = face.id;
     card.dataset.frame = face.frame;
     if (face.final) card.dataset.final = '1';
@@ -813,6 +814,12 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     if (k && k.length === 1 && index >= 0) {
       if (index < (current ? current.faces.length : 0)) { choose(index); return true; }
       return true; // a digit with no card is still this screen's, never flight's ordnance key
+    }
+    // Focus normally supplies the button's native Enter click. Cover the
+    // first frame while the screen manager is still seating opening focus.
+    if (k === 'Enter' && (!doc.activeElement || doc.activeElement === doc.body || doc.activeElement === host)) {
+      ev.preventDefault?.();
+      return choose(0);
     }
     if (k === 'r' || k === 'R') { doReroll(); return true; }
     if ((k === 'b' || k === 'B') && kilnOfferOf()) { takeKilnBet(); return true; }

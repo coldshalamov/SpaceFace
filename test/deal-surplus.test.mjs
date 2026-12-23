@@ -21,6 +21,7 @@ test('one payout keeps the same pause, updates the next hand and requires a fres
   const view = createPilotCardsView({ state, bus, host: doc.createElement('div'), doc, now: () => time });
   t.after(() => view.destroy());
   assert.match(view.elements.sub.textContent, /3 picks/);
+  assert.equal(view.elements.hand.dataset.generation, '1');
   const [old] = view.cards;
   const touch = (type, x) => old.listeners[type][0]({ pointerId: 1, pointerType: 'touch', clientX: x, clientY: 2 });
   touch('pointerdown', 100);
@@ -34,20 +35,30 @@ test('one payout keeps the same pause, updates the next hand and requires a fres
   view.tick(time);
   assert.equal(state.run.pilot.nodes.length, 1);
   assert.notEqual(old, view.cards[0]);
+  assert.equal(view.elements.hand.dataset.generation, '2');
   assert.equal(doc.activeElement, view.cards[0]);
   old.click();
   assert.equal(state.run.pilot.banked, 2, 'a late click on a retired card cannot take its replacement');
   assert.equal(view.hand.ids[0], state.run.pilot.nodes[0], 'the next hand can rank up the first committed attack');
   assert.match(view.elements.sub.textContent, /2 picks/);
   view.key({ key: '1', repeat: true });
-  view.key({ key: 'Enter', repeat: true });
+  // The browser supplies a focused button click unless keydown is cancelled.
+  const enter = repeat => {
+    let prevented = false;
+    view.key({ key: 'Enter', repeat, preventDefault() { prevented = true; } });
+    if (!prevented) doc.activeElement.click();
+  };
+  enter(true);
   assert.equal(state.run.pilot.banked, 2);
-  view.key({ key: '2' });
+  view.focusIndex(1);
+  enter(false);
   time += 48;
   view.tick(time);
   assert.equal(doc.activeElement, view.cards[1], 'a rapid second deal keeps the chosen column');
-  assert.match(view.elements.sub.textContent, /1 pick/);
-  view.key({ key: '1' });
+  assert.equal(view.elements.sub.textContent, '');
+  enter(true);
+  assert.equal(state.run.pilot.banked, 1);
+  enter(false);
   time += 400;
   view.tick(time);
   assert.equal(state.run.pilot.nodes.length, 3);

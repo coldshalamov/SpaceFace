@@ -67,9 +67,11 @@ button.pc__card { position:relative; min-width:0; min-height:0; padding:0; borde
 .pc__composes { font-size:15px; line-height:1.2; color:var(--pc); }
 .pc__foot { background:#1b2027; font:400 19px/1 var(--dp-face-stencil); text-transform:uppercase; }
 .pc__key, .pc__key2 kbd { padding:4px 7px; border:1px solid; font:700 14px/1 var(--dp-face-code,monospace); }
+html.sf-gamepad-focus .pc__hand .pc__card:focus .pc__foot,
 .pc__hand .pc__card:is(:hover,:focus-visible,[data-chosen]) .pc__foot { background:var(--pc-flood); color:#110f0a; }
+html.sf-gamepad-focus .pc__hand .pc__card:focus .pc__plate,
 .pc__hand .pc__card:focus-visible .pc__plate { outline:5px solid white; }
-.pc .pc__key2:focus-visible { outline:3px solid white; outline-offset:2px; }
+html.sf-gamepad-focus .pc .pc__key2:focus, .pc .pc__key2:focus-visible { outline:3px solid white; outline-offset:2px; }
 
 .pc > .sf-held-ranks, .pc > .pc__status { flex:none; }
 .pc > .sf-held-ranks { --dp-ink:#cbc7bd; padding:4px 10px; background:#0c0f13; }
