@@ -198,8 +198,8 @@ export function auditSpaceLevel({ levelPlan, planInstall, floorPlan, createStage
       }
     }
 
-    // 6. Primary lanes: authored `lanePairs` (or every landmark pair) must be clear, or an
-    // authored corridor must route the crossing. A channel lane may declare its own narrower
+    // 6. Primary lanes: authored `lanePairs` (or every landmark pair) must be clear, or a
+    // ship must be able to fly round what stands there. A channel lane may declare its own narrower
     // clear width; open-space lanes use the 420 WU standard.
     const landmarks = Array.isArray(level.landmarks) ? level.landmarks : [];
     const routeOut = { x: 0, z: 0 };
@@ -224,7 +224,7 @@ export function auditSpaceLevel({ levelPlan, planInstall, floorPlan, createStage
       const routed = spaceLevelRoute(level, a.x, a.z, b.x, b.z, routeOut);
       if (routed) metrics.routedLanes++;
       if (minClear < required && !routed) {
-        issues.push(`lane ${a.id || pair.id || '?'}->${b.id || '?'} is ${Math.round(minClear)} WU clear and has no corridor route`);
+        issues.push(`lane ${a.id || pair.id || '?'}->${b.id || '?'} is ${Math.round(minClear)} WU clear and has no way round`);
       }
     }
 
