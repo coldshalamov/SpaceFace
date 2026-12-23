@@ -474,7 +474,7 @@ KINDS.set('prompt-recovery', async (B) => {
   return card ? 'wreck recovery prompt up' : 'wreck recovery prompt did not open';
 });
 
-KINDS.set('prompt-rig-bench', async (B) => {
+for (const field of [false, true]) KINDS.set(field ? 'prompt-rig-field' : 'prompt-rig-bench', async (B) => {
   const { createPromptDeck } = await import('../src/ui/promptDeck.js');
   const { createRigWorkshopPresentation } = await import('../src/features/rigWorkshop/presentation.js');
   const deck = createPromptDeck(B.ctx);
@@ -489,9 +489,15 @@ KINDS.set('prompt-rig-bench', async (B) => {
   system.bus = B.bus;
   system._sequence = 0;
   system.state = { mode: 'flight', world: { currentSectorId: 'yard' }, playerId: 0, entities,
-    rigWorkshop: { bench: { pos, sectorId: 'yard' }, stock: 8, rigs: [{ id: 'loan', name: 'Tin Hand', partIds }] } };
-  system._showBench();
+    rigWorkshop: { bench: { pos: field ? { x: 900, z: 0 } : pos, sectorId: 'yard' }, stock: 8, jobs: {},
+      rigs: [{ id: 'loan', name: 'Tin Hand', partIds, connections: [] }] } };
+  if (field) system._showField(); else system._showBench();
   await raf();
+  if (field) {
+    const face = document.querySelector('#sf-prompt-deck .sf-prompt');
+    if (face) B.el(face);
+    return face ? 'rig field card up' : 'rig field card did not open';
+  }
   // Page 2 through the real keyboard route a player uses (MORE on 9), so the still photographs
   // what pressing 9 shows, not a hand-set UI field.
   document.dispatchEvent(new KeyboardEvent('keydown', { key: '9', code: 'Digit9', bubbles: true, cancelable: true }));
