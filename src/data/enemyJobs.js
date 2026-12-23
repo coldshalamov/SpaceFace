@@ -24,10 +24,10 @@ export const ENEMY_JOB = Object.freeze({
 /** Plain words for a job — the round card and contract card read these. */
 export const ENEMY_JOB_WORDS = Object.freeze({
   rush: Object.freeze({ one: 'a rushing pack', answer: 'Bowl a rock through the pack' }),
-  burst: Object.freeze({ one: 'darts that dive and blow', answer: 'Shove them back into their friends' }),
+  burst: Object.freeze({ one: 'darts that dive and blow', answer: 'Throw them back into their friends' }),
   reach: Object.freeze({ one: 'a sniper on the rim', answer: 'Break its line with a rock, or close on the Rope' }),
   wall: Object.freeze({ one: 'a plated heavy', answer: 'Swing around it and throw a wreck into its side' }),
-  skirmish: Object.freeze({ one: 'raiders on strafing passes', answer: 'Pin one mid-pass' }),
+  skirmish: Object.freeze({ one: 'raiders on strafing passes', answer: 'Catch one mid-pass with a thrown rock' }),
   deny: Object.freeze({ one: 'a ship that fills space with danger', answer: 'Use its mines and fields against its own side' }),
   seize: Object.freeze({ one: 'a ship that grabs you', answer: 'Cut the cable, or tow it into something' }),
   source: Object.freeze({ one: 'a carrier that makes more', answer: 'Kill the source first' }),

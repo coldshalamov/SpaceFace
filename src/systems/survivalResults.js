@@ -27,6 +27,7 @@ import { currentStuntRunRules, recordSimulationAssistProfile } from '../combat/s
 import { normalizeGameSpeed } from '../core/timeEffects.js';
 import { enemyTellJobFor, ENEMY_JOB_WORDS } from '../data/enemyJobs.js';
 import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
+import { haulWordFor } from '../data/haul.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { TRICK_DEFINITIONS, stuntRelay } from '../combat/stuntRecognition.js';
 import { captureKillReplay } from './killReplay.js';
@@ -44,7 +45,8 @@ const RECENT_KILLER_LABEL_MAX = 96;
 
 function killerAnswer(data) {
   const affix = SWARM_AFFIX_BY_ID[data?.swarmAffix];
-  return affix ? affix.name + ' · ' + affix.blurb : ENEMY_JOB_WORDS[enemyTellJobFor(data)]?.answer || null;
+  if (affix) return affix.answer || affix.name + ' · ' + affix.blurb;
+  return ENEMY_JOB_WORDS[enemyTellJobFor(data)]?.answer || null;
 }
 
 function relayLabel(state, id, fallback) {
@@ -381,7 +383,14 @@ export function hitSourceFallback(packet = {}, attackerName = null) {
 }
 
 /** The run's one best moment, structured: a room kill, else a chain, else a busy round. */
-export function bestMomentFor({ stuntKills = [], bestChain = 0, chainWave = null, waveStats = [] } = {}) {
+export function bestMomentFor({ stuntKills = [], bestChain = 0, chainWave = null, waveStats = [], bestHaul = null } = {}) {
+  const haulCount = bestHaul && Number.isFinite(bestHaul.count) ? bestHaul.count : 0;
+  if (haulCount >= 3) {
+    return {
+      kind: 'haul', count: haulCount, word: haulWordFor(haulCount),
+      wave: Number.isInteger(bestHaul.wave) && bestHaul.wave > 0 ? bestHaul.wave : null,
+    };
+  }
   let best = null;
   for (const row of Array.isArray(stuntKills) ? stuntKills : []) {
     if (!row || typeof row !== 'object') continue;
@@ -657,6 +666,13 @@ export const survivalResults = {
     }));
     this._unsubs.push(this.bus.on('stunt:trickDetected', (p) => this._onTrick(p)));
     this._unsubs.push(this.bus.on('stunt:trickAmended', (p) => this._onTrick(p)));
+    // The run's biggest haul, kept with its round: Run Over's best moment may answer with it.
+    this._unsubs.push(this.bus.on('haul:grew', (p) => {
+      const count = p && Number.isFinite(p.count) ? p.count : 0;
+      if (count > (this._bestHaul?.count || 0)) {
+        this._bestHaul = { count, wave: this._deepestWave || this.state?.run?.wave || 0 };
+      }
+    }));
     // PQ-174.06: the tells before a death. A death the player could not have read is a bug
     // report, not a story beat — so every telegraph aimed at the player is kept with its time.
     this._unsubs.push(this.bus.on('ai:telegraph', (p) => this._onTelegraph(p)));
@@ -776,6 +792,7 @@ export const survivalResults = {
     this._pendingResults = null;
     this._defeatReceipt = null;
     this._stuntKills = [];
+    this._bestHaul = null;
     this._hero = null;
     // The hero's detached clip lives and dies with the run slot: run:started
     // (Again) frees it here, and a stronger incident's clip replaces it whole.
@@ -1655,6 +1672,7 @@ export const survivalResults = {
       // Run Over's best moment (04_SWARM.md §8): the run's best room kill, else its best chain,
       // else its busiest round — structured, so the plate words it.
       bestMoment: this._hero || bestMomentFor({
+        bestHaul: this._bestHaul,
         stuntKills: this._stuntKills,
         bestChain: this._bestChain,
         chainWave: this._chainPeak && this._chainPeak.wave,

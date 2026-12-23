@@ -4922,12 +4922,15 @@ export const crucibleResultsScreen = {
     // First, Kiln's verdict in eight words or fewer (barks.js runOverLine). The receipt
     // rows below name the killer, the best moment and the build, in that order
     // (FND-PLAY-BETWEEN-RUNS); the best moment left this line for its own row.
+    let profile = null;
+    try { profile = loadCrucibleMeta(); } catch { profile = null; }
+    const newPilot = runOverIsNewPilot(profile);
     const lead = el('p', 'sf-runover__kiln');
     lead.appendChild(el('span', 'sf-runover__quote', runOverLine(result, kind)));
     const bestMomentLine = runOverBestMomentLine(result);
     // The best chain rides the same quiet line (it left the verdict, which stays four to six words).
     const chain = Number(result && result.bestChain) || 0;
-    if (chain >= 2) lead.appendChild(el('span', 'sf-runover__chain', `Best chain ${chain}`));
+    if (chain >= 2 && !newPilot) lead.appendChild(el('span', 'sf-runover__chain', `Best chain ${chain}`));
 
     const bet = result.kilnWager;
     const offer = bet && KILN_WAGERS.find(item => item.id === bet.id);
@@ -4942,8 +4945,7 @@ export const crucibleResultsScreen = {
 
     // The figures (round, kills, time) stand after the build row: the plate's order is
     // verdict, killer, best moment, build — the figures support them, never interrupt.
-    let profile = null;
-    try { profile = loadCrucibleMeta(); } catch { profile = null; }
+    // (The profile itself loaded above, before the verdict line it gates.)
     // Rooms earned by deed rather than cleared span — the Maw killed mid-round, round
     // 15 cleared by a run that then retired — stamp here off the live result, because
     // settlement never saw those runs whole. Idempotent: a stamped room saves nothing twice.
@@ -4976,10 +4978,10 @@ export const crucibleResultsScreen = {
     };
     if (kind === 'defeat') {
       const killer = runOverKiller(result);
-      row('Killed by', killer.name, killer.detail, result.teach);
+      row('Killed by', killer.name, newPilot ? '' : killer.detail, result.teach);
     }
     if (bestMomentLine) row('Best moment', bestMomentLine);
-    if (kind === 'defeat' && result.teach?.nextRound) {
+    if (kind === 'defeat' && result.teach?.nextRound && !newPilot) {
       row('Next round', pickWords(result.teach.nextRound), '', null, loadout, ' sf-runover__next');
     }
 
@@ -5039,7 +5041,7 @@ export const crucibleResultsScreen = {
       buildBody.appendChild(seller);
     }
     buildRow.appendChild(buildBody);
-    loadout.appendChild(buildRow);
+    if (!newPilot) loadout.appendChild(buildRow);
     if (result.clean?.length) row('Clean', result.clean.join(' '));
     // fh2-u-endless-twists — past round 30 Run Over reads the beaten-twist ledger back:
     // every named twist the run cleared, in order. After the build sentence, never
@@ -5766,6 +5768,12 @@ export function runOverTwistsLine(result) {
  * and the round; a chain and a busiest round name their numbers. No moment,
  * no line — the plate simply carries Kiln's line alone.
  */
+/** A pilot still in their first few Swarm runs: Run Over hides the build bookkeeping. Pure. */
+export function runOverIsNewPilot(profile) {
+  const runs = Number(profile?.records?.lifetime?.runs);
+  return Number.isFinite(runs) && runs <= 3;
+}
+
 export function runOverBestMomentLine(result) {
   const moment = result && result.bestMoment;
   if (!moment || typeof moment !== 'object') return '';
@@ -5779,6 +5787,13 @@ export function runOverBestMomentLine(result) {
     if (name) return `${name}${round}`;
     if (who) return `${who}${round}`;
     return '';
+  }
+  if (moment.kind === 'haul') {
+    const count = Number(moment.count) || 0;
+    const word = typeof moment.word === 'string' && moment.word ? moment.word : '';
+    if (count <= 0) return '';
+    const head = word ? `${word[0] + word.slice(1).toLowerCase()}` : `${count} aboard one Rope`;
+    return head + round + '.';
   }
   if (moment.kind === 'chain') {
     const count = Number(moment.count) || 0;

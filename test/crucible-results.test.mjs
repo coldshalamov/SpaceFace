@@ -851,8 +851,18 @@ function findButtons(node, out = []) {
   return out;
 }
 
+/** These plates are read as a veteran's: at three runs or fewer Run Over hides the build rows. */
+function seedVeteranProfile() {
+  const profile = loadCrucibleMeta();
+  if (profile?.records?.lifetime) {
+    profile.records.lifetime.runs = Math.max(Number(profile.records.lifetime.runs) || 0, 4);
+    saveCrucibleMeta(profile);
+  }
+}
+
 /** Mount the results plate against the stub and hand back what a player would read. */
 function mountResults(result) {
+  seedVeteranProfile();
   const previousDocument = globalThis.document;
   const doc = fakeDom();
   globalThis.document = doc;
@@ -1349,6 +1359,7 @@ function findByClass(node, cls, out = []) {
 
 /** mountResults plus a ctx.state — the combo band only renders when the meter is visible. */
 function mountResultsWithState(result, state) {
+  seedVeteranProfile();
   const previousDocument = globalThis.document;
   const doc = fakeDom();
   globalThis.document = doc;
@@ -1933,6 +1944,7 @@ test('survivalResults stamps the standing champion on a Swarm defeat and forgets
 /** Mount the live plate on a page with a recording animate(), after the run earned `feats`. */
 function mountRunOverPlate(t, { feats = [], reduce = null } = {}) {
   resetCrucibleMetaForTests();
+  seedVeteranProfile();
   const dom = installDom();
   const { document } = dom;
   document.addEventListener = () => {};

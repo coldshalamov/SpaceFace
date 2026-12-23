@@ -1,7 +1,7 @@
 {
   "schema": "spaceface.localizationCatalog.v1",
   "locale": "en-US",
-  "inventoryDigest": "722b3e5c98a076f6aa7ab00b07102fc6c19848b004f8fcb21dcaa4f6478e41f4",
+  "inventoryDigest": "63783859bc2fc2b56ebae8dd898fbc039bf1969abbd3a4ff5cbd5ca3d8b99362",
   "messages": {
     "loc.index.attr.aria.label.d84e46f91e0e": "Flight controls",
     "loc.index.attr.aria.label.fd0cfe721c8b": "Loading",
@@ -9288,7 +9288,7 @@
     "loc.src.data.starterjobs.field.brief.9d34eb0589df": "Cover the glass hauler back to Helios. Cutter to port. Dock after the hauler. Broken glass and hull damage both come out of your pay.",
     "loc.src.data.starterjobs.field.brief.a8ec8b5259fb": "Joss Wire’s hiding behind a hauler outside Helios. Ram or shoot when he clears the stern. Hit the hauler and somebody’ll talk.",
     "loc.src.data.starterjobs.field.line.914bf86c0b23": "One Concussion Cannon hit sets him spinning. Ram him before he straightens.",
-    "loc.src.data.starterjobs.field.line.d9a9c7d08eec": "Boost while the Rope is tight and the Swing Drive whips you round the tooth.",
+    "loc.src.data.starterjobs.field.line.b6727ef8bb7d": "Boost on a tight Rope and the Swing Drive whips you round the boulder.",
     "loc.src.data.starterjobs.field.line.e06e2ce6d167": "Web them together first and one run of the bow takes the lot.",
     "loc.src.data.starterjobs.field.title.07ecdd1c55b0": "Recover the loose 44-C lane buoy",
     "loc.src.data.starterjobs.field.title.174cdd225b67": "Rope the drifting claim buoy home",
