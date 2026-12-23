@@ -120,6 +120,9 @@ const SURFACE_MARGIN_WU = 10;
 const FIRE_RECHECK_TICKS = 6;
 const HAZARD_CLEARANCE = 22;
 const HOLD_CLEARANCE = 6;
+// A small Swarm ship flying back to the pilot looks this far ahead, so it threads loose rocks
+// instead of milling behind them.
+const RETURN_LOOK_WU = 90;
 // S11 last-few hunt: outside its own ring the hull stops orbiting and flies at the player.
 // The request flags boost, so the physics ceiling is the hull's real boosted top speed; this
 // multiplier is only the desired-velocity line the controller tracks.
@@ -545,7 +548,7 @@ export class AICoreBrain {
     this.holdPoint = { x: 0, z: 0 };
     this.linePoint = { x: 0, z: 0 };
     this.screenPoint = { x: 0, z: 0 };
-    this.lastStats = { units: 0, thinks: 0, hazardQueries: 0 };
+    this.lastStats = { units: 0, thinks: 0, hazardQueries: 0, decides: 0, steers: 0 };
 
     this.cast = cast ?? new FighterCast();
     this.releasePilot = (entity, firstRole) => {
@@ -741,7 +744,7 @@ export class AICoreBrain {
     if (pilotTurn && this.units.length) {
       this.planFighters(turn.ctx.state, turn.pilot, tick);
       if (profiling) {
-        profiler.record('tacticalAI.brain.plan', nowNs() - phaseStart);
+        profiler.record('tacticalAI.brain.planFighters', nowNs() - phaseStart);
         phaseStart = nowNs();
       }
     }
@@ -1178,6 +1181,7 @@ export class AICoreBrain {
     if (!units.length) {
       this.dodgers.length = 0;
       this.lastStats.units = this.lastStats.thinks = this.lastStats.hazardQueries = this.lastStats.sensorRows = 0;
+      this.lastStats.decides = this.lastStats.steers = 0;
       return 0;
     }
     this.ctx = ctx;
@@ -1227,12 +1231,18 @@ export class AICoreBrain {
     for (let i = 0; i < units.length; i++) {
       const rec = units[i];
       const e = rec.entity;
-      const dx = e.pos.x - px;
-      const dz = e.pos.z - pz;
-      const d2 = dx * dx + dz * dz;
-      const period = !playerLive ? 6 : d2 < NEAR_WU * NEAR_WU ? 1 : d2 < MID_WU * MID_WU ? 2 : 6;
-      const decide = rec.arch.useDoctrine ? !!rec.frame
-        : period === 1 || ((tick + Math.floor(rec.hash * period)) % period) === 0 || rec.req == null;
+      // Decide every second or third tick, staggered by this pilot's hash; steering below
+      // runs every step regardless. A hit, a lit fuse, an expiring tell, a lost target or a
+      // threat on the Rope decides at once (decideUrgentNow), so warnings and shot timing
+      // keep their exact tick while the standing cadence costs a third of the old near rate.
+      const hashPeriod = 2 + Math.floor(rec.hash * 2);
+      const hashOffset = Math.floor(rec.hash * hashPeriod);
+      let decide = rec.arch.useDoctrine ? !!rec.frame
+        : ((tick + hashOffset) % hashPeriod) === 0 || rec.req == null || rec.decideHull === undefined;
+      const urgentHit = Number.isFinite(e.hull) && Number.isFinite(rec.decideHull) && e.hull < rec.decideHull;
+      if (!decide && (urgentHit || decideUrgentNow(rec, state, ctx, tick))) decide = true;
+      rec.planNow = urgentHit;
+      if (decide) rec.decideHull = Number.isFinite(e.hull) ? e.hull : (rec.decideHull ?? 0);
       decides[i] = decide;
       // A wave often enters on one tick. Sense immediately, then spread its
       // solid shortlist refresh across stable admission slots. Steering never waits.
@@ -1255,6 +1265,8 @@ export class AICoreBrain {
     }
     this.lastStats.units = units.length;
     this.lastStats.thinks = thinks;
+    this.lastStats.decides = thinks;
+    this.lastStats.steers = units.length;
     this.lastStats.hazardQueries = hazardQueries;
     return units.length;
   }
@@ -1542,6 +1554,69 @@ export class AICoreBrain {
     rec.hzCount = count;
   }
 
+  // The decide half of a pack pilot's tick: role-script phase transitions, lane locks and
+  // strike exits. Runs only on this pilot's decide tick (planFighters owns the cadence and
+  // the urgent triggers); _think's steer half reads the decided phase every step.
+  _decidePackPhase(d) {
+    const { state, ctx, rec, tick, player, arch, pairs, held, round, waiting, peel, holdFire, cover,
+      panicked, fleeing, searching, inComb, dist, toPx, toPz, laneX, laneZ, radius,
+      zealot, formation, dart, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, px, pz, pvx, pvz, ex, ez } = d;
+    const age = tick - rec.phaseTick;
+    switch (rec.phase) {
+      case PACK_PHASE.APPROACH: {
+        const armed = arch.attack !== 'tow' && !round && !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil
+          && (pairs ? pairReach(toPx, toPz, pairs.dive) <= (inComb ? 1.2 : 1) : dist <= arch.ingressWU);
+        // Retry is deferred ONLY when an authorization attempt was actually made and denied:
+        // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
+        // every think, so a wasp denied once inside its no-fire response window never attacks.
+        if (armed && tick >= rec.authRetryAt && this._authorized(state, rec, player, tick)) {
+          // The first spark is the pilot's cue to sidestep. The lane itself is fixed later,
+          // at the fuse transition, on the last visible lead (see WINDUP below).
+          if (zealot && !formation) this._deployScreen(rec, player);
+          this._beginWindup(ctx, rec, tick, player);
+        } else if (armed && tick >= rec.authRetryAt) {
+          rec.authRetryAt = tick + AUTH_RETRY_TICKS;
+        }
+        break;
+      }
+      case PACK_PHASE.WINDUP: {
+        const tell = packTellTicks(arch);
+        if (age >= tell) {
+          // The fuse transition fixes the lane on the last visible lead: the live fix while
+          // seen, this row's own last seen pose when cloaked (dartPx above), so a Dart
+          // commits blind instead of tracking through cloak.
+          if (dart) lockRunBearing(rec, ex, ez, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, 0, 0);
+          else lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed, laneX, laneZ);
+          rec.closest = dist;
+          this._setPhase(ctx, rec, PACK_PHASE.STRIKE, tick, player);
+        }
+        break;
+      }
+      case PACK_PHASE.STRIKE: {
+        rec.closest = Math.min(rec.closest, dist);
+        const passed = rec.closest < 140 && dist > rec.closest + 45;
+        const done = arch.attack === 'gun_hold'
+          ? age >= arch.strikeMaxTicks || (pairs ? pairReach(toPx, toPz, pairs.dive) > 1.4 : dist > arch.ingressWU * 1.4)
+          : (age >= arch.strikeMinTicks && passed) || age >= arch.strikeMaxTicks;
+        if (done) {
+          this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
+          if (rec.pass && rec.closest > radius + finite(player.radius, 12)) {
+            rec.pass.exitSide = rec.strikeX * toPz - rec.strikeZ * toPx > 0 ? -1 : 1;
+          }
+        }
+        break;
+      }
+      case PACK_PHASE.RECOVER: {
+        if (age >= arch.recoverTicks && !panicked && !fleeing) {
+          rec.cooldownUntil = tick + Math.floor(arch.cooldownTicks * (0.7 + rec.hash * 0.6));
+          this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
+        }
+        break;
+      }
+      default: break;
+    }
+  }
+
   _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, decide = true) {
     const e = rec.entity;
     const arch = rec.arch;
@@ -1644,12 +1719,14 @@ export class AICoreBrain {
     let hunting = ai.swarmHunt === true;
     const lastStand = hunting || ai.swarmLastStand === true;
     const mind = rec.mind;
-    if (mind && !lastStand && !orderedExit && !searching && !holdFire && tick >= mind.nextTick
+    if (mind && !lastStand && !orderedExit && !searching && !holdFire
+        && (tick >= mind.nextTick || rec.planNow === true)
         && (rec.flight >= 0 || e.hull < e.hullMax)
         && this.planBudget > 0) {
       this.planBudget--;
       planPackPilot(rec, this.flightHeads[rec.flight], player, tick, dist);
     }
+    rec.planNow = false;
     const order = !lastStand && !searching && !holdFire && mind?.order?.validUntil >= tick * SIM_DT
       ? mind.order : null;
     // A broken pilot gets one finite bail-out. The wave's last stand preempts
@@ -1769,59 +1846,11 @@ export class AICoreBrain {
       && tick >= rec.cooldownUntil && typeof ctx.levelLine === 'function'
       && ctx.levelLine(e, player, pairReach(toPx, toPz, pairs.dive) <= 1, this.linePoint);
     if (decide && arch.tool && !held) ctx.workTool?.(e, state, tick);
-    if (decide && !arch.useDoctrine) switch (rec.phase) {
-      case PACK_PHASE.APPROACH: {
-        const armed = arch.attack !== 'tow' && !round && !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil
-          && (pairs ? pairReach(toPx, toPz, pairs.dive) <= (inComb ? 1.2 : 1) : dist <= arch.ingressWU);
-        // Retry is deferred ONLY when an authorization attempt was actually made and denied:
-        // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
-        // every think, so a wasp denied once inside its no-fire response window never attacks.
-        if (armed && tick >= rec.authRetryAt && this._authorized(state, rec, player, tick)) {
-          // The first spark is the pilot's cue to sidestep. The lane itself is fixed later,
-          // at the fuse transition, on the last visible lead (see WINDUP below).
-          if (zealot && !formation) this._deployScreen(rec, player);
-          this._beginWindup(ctx, rec, tick, player);
-        } else if (armed && tick >= rec.authRetryAt) {
-          rec.authRetryAt = tick + AUTH_RETRY_TICKS;
-        }
-        break;
-      }
-      case PACK_PHASE.WINDUP: {
-        const tell = packTellTicks(arch);
-        if (age >= tell) {
-          // The fuse transition fixes the lane on the last visible lead: the live fix while
-          // seen, this row's own last seen pose when cloaked (dartPx above), so a Dart
-          // commits blind instead of tracking through cloak.
-          if (dart) lockRunBearing(rec, ex, ez, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, 0, 0);
-          else lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed, laneX, laneZ);
-          rec.closest = dist;
-          this._setPhase(ctx, rec, PACK_PHASE.STRIKE, tick, player);
-        }
-        break;
-      }
-      case PACK_PHASE.STRIKE: {
-        rec.closest = Math.min(rec.closest, dist);
-        const passed = rec.closest < 140 && dist > rec.closest + 45;
-        const done = arch.attack === 'gun_hold'
-          ? age >= arch.strikeMaxTicks || (pairs ? pairReach(toPx, toPz, pairs.dive) > 1.4 : dist > arch.ingressWU * 1.4)
-          : (age >= arch.strikeMinTicks && passed) || age >= arch.strikeMaxTicks;
-        if (done) {
-          this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
-          if (pass && rec.closest > radius + finite(player.radius, 12)) {
-            pass.exitSide = rec.strikeX * toPz - rec.strikeZ * toPx > 0 ? -1 : 1;
-          }
-        }
-        break;
-      }
-      case PACK_PHASE.RECOVER: {
-        if (age >= arch.recoverTicks && !panicked && !fleeing) {
-          rec.cooldownUntil = tick + Math.floor(arch.cooldownTicks * (0.7 + rec.hash * 0.6));
-          this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
-        }
-        break;
-      }
-      default: break;
-    }
+    if (decide && !arch.useDoctrine) this._decidePackPhase({
+      state, ctx, rec, tick, player, arch, pairs, held, round, waiting, peel, holdFire, cover,
+      panicked, fleeing, searching, inComb, dist, toPx, toPz, laneX, laneZ, radius,
+      zealot, formation, dart, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, px, pz, pvx, pvz, ex, ez,
+    });
 
     if (dart && (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE)) {
       this._holdFire(e);
@@ -1846,7 +1875,7 @@ export class AICoreBrain {
       return;
     }
 
-    // ---- interest ---------------------------------------------------------------------------
+    // ---- steer (every step): interest, danger, motor ------------------------------------------
     const interest = this.interest; const danger = this.danger;
     clearMap(interest); clearMap(danger);
     const w = arch.interest;
@@ -2026,7 +2055,7 @@ export class AICoreBrain {
     // A closed level (the Foundry): when the straight line to the player runs into a partition,
     // the goal becomes the gap that makes the shortest path (ctx.levelRoute is null elsewhere).
     let routed = false;
-    let holdGap = Infinity;
+    let holdGap = pairs && huntingApproach ? RETURN_LOOK_WU : Infinity;
     if (held) {
       // Hold the gate point, nose on the pilot: visible, menacing, close enough to read.
       const hx = this.holdPoint.x - ex; const hz = this.holdPoint.z - ez;
@@ -2608,6 +2637,25 @@ function sortRosterRows(rows, decisions = false, keys = null) {
 
 const FAR_DOCTRINE_WU = 1200;
 const FAR_DOCTRINE_WU_SQ = FAR_DOCTRINE_WU * FAR_DOCTRINE_WU;
+
+// Urgent decide triggers (planFighters): events whose reaction must land on this exact tick
+// instead of waiting out the pilot's hash-staggered cadence. Shot timing and warnings stay
+// exact because the tell expiry and the lit fuse force the decide that consumes them.
+function decideUrgentNow(rec, state, ctx, tick) {
+  const arch = rec.arch;
+  const e = rec.entity;
+  if (arch.attack === 'ram_fuse' && rec.phase === PACK_PHASE.WINDUP) return true;
+  if (!arch.useDoctrine && rec.phase === PACK_PHASE.WINDUP && tick - rec.phaseTick >= packTellTicks(arch)) return true;
+  if (arch.attack === 'ram_fuse' && (e.data?.detonatorLineRelease || ctx?.isLineDart?.(e))) return true;
+  if (arch.useDoctrine) {
+    const targetId = rec.fire?.combatDoctrine?.targetId;
+    if (targetId != null) {
+      const live = state.entities?.get(targetId);
+      if (!live || live.alive === false || live !== rec.target || live.occupantGeneration !== rec.targetGeneration) return true;
+    }
+  }
+  return false;
+}
 
 function doctrineRefreshDue(member, tick, farOrigin = null, fromTick = tick, period = DOCTRINE_REFRESH_TICKS) {
   const id = member.id;
