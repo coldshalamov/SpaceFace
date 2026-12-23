@@ -844,8 +844,11 @@ function skipWhatLiesLow(state, half) {
   for (let i = 0; i < bodies.length; i++) {
     const e = bodies[i];
     if (!e || !e.pos || !FLOOR_LAW_LOOSE_TYPES.has(e.type)) continue;
+    const clear = Math.abs(finite(e.pos.y) - law.hoverY) - half;
+    if (!(clear > 0)) continue;
     _size.radius = e.radius;
-    if (Math.abs(finite(e.pos.y) - law.hoverY) >= half + floorBodyHalfExtents(e, _size).hy) _skipIds.add(e.id);
+    // No box is taller than its radius, so only the few in between are measured.
+    if (clear >= e.radius || clear >= floorBodyHalfExtents(e, _size).hy) _skipIds.add(e.id);
   }
 }
 
