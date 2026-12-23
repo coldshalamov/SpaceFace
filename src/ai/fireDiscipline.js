@@ -70,20 +70,6 @@ const OPTIC_HEADINGS = opticHeadings(OPTIC_RAY_COUNT);
 export const OPTIC_SPLINTER_RETURN_REASON = 'optic_splinter_return';
 
 /**
- * Does this mount's volley contain an energy bolt? Mirrors weapons.js's resolution
- * (`w.damageType || def.damageType || 'kinetic'`). A defensive-only mount cannot be part of an
- * offensive salvo, and hitscan/continuous beams never spawn a bolt entity, so neither can light
- * the lattice. Kinetic/explosive ships are unaffected by the gate — their rounds do not prism.
- */
-export function firesEnergyVolley(weapons) {
-  if (!Array.isArray(weapons)) return false;
-  for (const w of weapons) {
-    if (isOpticVolleyWeapon(w)) return true;
-  }
-  return false;
-}
-
-/**
  * Does this mount's hold contain an energy beam? A continuous beam prisms a diamond exactly
  * like a bolt — weapons.js stamps the burst's opticFamilyId and the lattice throws the ring
  * once per burst — so a beam-only battery belongs inside the awareness layer. Fixed beams
@@ -120,17 +106,6 @@ function isOpticVolleyWeapon(w) {
   if (tracking === 'hitscan' || (def && def.continuous) || w.continuous === true) return false;
   const type = w.damageType || (def && def.damageType) || 'kinetic';
   return type === 'energy';
-}
-
-/**
- * The resolved tracking mode of an optic-capable mount ('fixed', 'auto_turret', 'homing', …),
- * or null when the mount cannot field an energy bolt. Aims-side callers use it to tell mounts
- * that follow the ship's aim angle from mounts that solve their own.
- */
-export function opticVolleyMountTracking(w) {
-  if (!isOpticVolleyWeapon(w)) return null;
-  const def = WEAPON_DEF_BY_ID.get(w.defId || w.id || w.weaponId);
-  return w.tracking || (def && def.tracking) || 'fixed';
 }
 
 /**

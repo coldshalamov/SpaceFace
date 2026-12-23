@@ -276,5 +276,3 @@ export const pl341RestringBuoys = {
     }
   },
 };
-
-export const pl341RestringBuoysPlant = pl341RestringBuoys;

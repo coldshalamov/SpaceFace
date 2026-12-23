@@ -9,6 +9,32 @@ import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js'
 import { articulatedColliderRadius } from '../src/core/articulatedColliderBounds.js';
 import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
+import { HAUL } from '../src/data/haul.js';
+import { createSimulation, SIM_DT } from '../src/core/sim.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { createRunState } from '../src/core/runState.js';
+import { physics } from '../src/core/physics.js';
+import { input } from '../src/systems/input.js';
+import { actions } from '../src/systems/actions.js';
+import { tumbleStates } from '../src/systems/tumbleStates.js';
+import { collisionConsequences } from '../src/systems/collisionConsequences.js';
+import { tetherGameplay } from '../src/systems/tetherGameplay.js';
+import { masslineImpacts } from '../src/systems/masslineImpacts.js';
+import { masslineThrow } from '../src/systems/masslineThrow.js';
+import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
+import { mining } from '../src/systems/mining.js';
+import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
+import { haul } from '../src/systems/haul.js';
+import { combat } from '../src/systems/combat.js';
+import { survivalArena } from '../src/systems/survivalArena.js';
+import { ensureFoundryHall } from '../src/systems/foundryHallRuntime.js';
+import { planFoundryHall } from '../src/data/foundryHall.js';
+import { swarmFeel } from '../src/data/swarmFeelProfile.js';
+import { WEAPONS } from '../src/data/weapons.js';
+import { buildWeaponDamagePacket } from '../src/systems/weapons.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
 
 const DT = 1 / 60;
 const LAW = Object.freeze({ ...FOUNDRY_FLOOR_LAW, at: { x: 0, z: 0 }, halfX: 2600, halfZ: 2000 });
@@ -209,27 +235,26 @@ test('a hovering hull clears a crate whose top stays below the belly', async (t)
   } finally { owner.dispose(); }
 });
 
-async function throwAt(law, speed, distance, aimed = true) {
+async function throwAt(law, speed, distance, { ownerId = 62, reason = 'tether_cut' } = {}) {
   // A rope throw is a release: the body rides the line at the swing's speed, then the line is cut.
   const thrown = rock(60, 10, 0, 0);
   thrown.pos.y = 0.5; // a carried load rides at the line's height until it is let go
-  const holder = ship(62, -60, 0);
+  const holder = ship(ownerId, -60, 0);
   const target = ship(61, distance, 0);
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
   try {
     owner.setFloorLaw(law);
     owner.syncFromEntities([thrown, holder, target]);
     owner.step(DT);
-    const made = owner.createAttachment({ attachmentId: 'throw', ownerId: 62, targetId: 60, defId: 'tether_standard',
+    const made = owner.createAttachment({ attachmentId: 'throw', ownerId, targetId: 60, defId: 'tether_standard',
       sourceWorld: { x: -60, z: 0 }, targetWorld: { x: 0, z: 0 }, restLength: 60 });
     assert.ok(made, 'line attached');
     owner.records.get(60).body.setLinvel({ x: speed, y: 0, z: 0 }, true);
     thrown.vel.x = speed;
-    // The game releases an aimed throw with the target's distance, so the arc lands on the hull.
-    assert.ok(owner.cutAttachment({ attachmentId: 'throw', reason: 'tether_cut',
-      ...(aimed ? { loftAim: { distance, radius: target.radius } } : {}) }), 'line cut');
+    assert.ok(owner.cutAttachment({ attachmentId: 'throw', reason }), 'line cut');
     let arrival = null;
     let apex = -Infinity;
+    let lowest = Infinity;
     let hit = false;
     let hitY = null;
     const reach = 10 + 14;
@@ -239,63 +264,37 @@ async function throwAt(law, speed, distance, aimed = true) {
       }
       if (arrival) return;
       apex = Math.max(apex, thrown.pos.y ?? 0);
-      if (target.pos.x - thrown.pos.x <= reach + 6) arrival = { t, speed: Math.hypot(thrown.vel.x, thrown.vel.z), apex, y: thrown.pos.y };
+      lowest = Math.min(lowest, thrown.pos.y ?? 0);
+      if (target.pos.x - thrown.pos.x <= reach + 6) arrival = { t, speed: Math.hypot(thrown.vel.x, thrown.vel.z), apex, lowest, y: thrown.pos.y };
     });
     return arrival ? { ...arrival, hit, hitY } : null;
   } finally { owner.dispose(); }
 }
 
-test('throws still work as weapons: speed at the target, law vs zero-g', async (t) => {
+test('what leaves a line fast flies level into the hull, near or far, at the speed it had', async (t) => {
   const rows = [];
-  for (const speed of [200, 350, 500]) {
-    for (const distance of [160, 240, 300]) {
+  for (const [speed, distances] of [[60, [60, 100]], [90, [60, 100, 160]], [120, [100, 160, 240]], [200, [160, 240, 300]], [500, [160, 240, 300]]]) {
+    for (const distance of distances) {
       const zeroG = await throwAt(null, speed, distance);
       const floor = await throwAt(LAW, speed, distance);
-      rows.push({ speed, distance, zeroG: zeroG && +zeroG.speed.toFixed(0), floor: floor && +floor.speed.toFixed(0),
-        frac: floor && zeroG ? +(floor.speed / zeroG.speed).toFixed(2) : 0, apex: floor && +floor.apex.toFixed(1) });
+      rows.push({ speed, distance, frac: +(floor.speed / zeroG.speed).toFixed(3), high: +floor.apex.toFixed(2), low: +floor.lowest.toFixed(2),
+        hit: floor.hit, hitY: +(floor.hitY ?? NaN).toFixed(2) });
     }
   }
-  // Continue #3 (lead ruling): THROW_LOFT_FULL 150 -> 90, so a slow live release keeps its zero-g
-  // reach. These are the release speeds the live hook actually saw (49-148 WU/s); below 60 a
-  // release is a set-down, and 70 still lands short of 100 WU. The distances each speed holds at
-  // the bar's +-10 % are pinned here; the ones that cannot (90 at 240, 120 at 240) are measured
-  // in the diagnostic rather than asserted.
-  const medium = [];
-  for (const [speed, distance] of [[90, 100], [90, 160], [120, 160], [150, 240]]) {
-    const zeroG = await throwAt(null, speed, distance);
-    const floor = await throwAt(LAW, speed, distance);
-    medium.push({ speed, distance, zeroG: zeroG && +zeroG.speed.toFixed(0), floor: floor && +floor.speed.toFixed(0),
-      frac: floor && zeroG ? +(floor.speed / zeroG.speed).toFixed(2) : 0, apex: floor && +floor.apex.toFixed(1) });
-  }
-  const shortRows = [];
-  for (const [speed, distance] of [[90, 240], [120, 240]]) {
-    const zeroG = await throwAt(null, speed, distance);
-    const floor = await throwAt(LAW, speed, distance);
-    shortRows.push({ speed, distance, floor: floor && +floor.speed.toFixed(0), frac: floor && zeroG ? +(floor.speed / zeroG.speed).toFixed(2) : 0 });
-  }
-  t.diagnostic(`throw ${JSON.stringify(rows)}`);
-  t.diagnostic(`medium throws ${JSON.stringify(medium)}; beyond reach ${JSON.stringify(shortRows)}`);
+  t.diagnostic(`level throws ${JSON.stringify(rows)}`);
   for (const row of rows) {
-    assert.ok(row.floor != null, `throw ${row.speed} WU/s never reached ${row.distance} WU`);
-    // Throws still work as weapons: within 10 % of the zero-g speed at the target out to 300 WU.
-    assert.ok(row.frac >= 0.9, `throw ${row.speed} WU/s keeps only ${row.frac} of its speed at ${row.distance} WU`);
+    const what = `${row.speed} WU/s at ${row.distance} WU`;
+    assert.ok(row.hit && Math.abs(row.hitY) < 2, `${what} meets the hull at its own height (${row.hitY})`);
+    assert.ok(row.high < 2 && row.low > -2, `${what} neither climbs nor sinks on the way (${row.low} to ${row.high})`);
+    assert.ok(row.frac >= 0.95 && row.frac <= 1.05, `${what} keeps ${row.frac} of its zero-g speed`);
   }
-  for (const row of medium) {
-    assert.ok(row.floor != null, `medium throw ${row.speed} WU/s never reached ${row.distance} WU`);
-    assert.ok(row.frac >= 0.9, `medium throw ${row.speed} WU/s keeps only ${row.frac} of its speed at ${row.distance} WU`);
+});
+
+test('an enemy\'s line and a line that snaps let go the same way', async () => {
+  for (const release of [{ ownerId: 88 }, { reason: 'threshold' }, { ownerId: 88, reason: 'specialist_cut' }]) {
+    const flown = await throwAt(LAW, 120, 160, release);
+    assert.ok(flown.hit && Math.abs(flown.hitY) < 2 && flown.apex < 2 && flown.lowest > -2, JSON.stringify({ release, flown }));
   }
-  // An unaimed slow release still takes the full carry arc (~40 WU) for distance; the keel's top is
-  // the hull's own top, so it meets a hull at that roof, never 39 WU overhead (the Continue #3
-  // phantom). An aimed one lands on the hull at its own height.
-  const unaimed = await throwAt(LAW, 90, 100, false);
-  const aimed = await throwAt(LAW, 90, 100, true);
-  t.diagnostic(`90 WU/s at 100 WU: unaimed apex ${unaimed && unaimed.apex.toFixed(1)} hit ${unaimed && unaimed.hit} at y ${unaimed && (unaimed.hitY ?? -1).toFixed(1)}; aimed apex ${aimed && aimed.apex.toFixed(1)} hit ${aimed && aimed.hit} at y ${aimed && (aimed.hitY ?? -1).toFixed(1)}`);
-  assert.ok(unaimed && unaimed.apex > 30, `an unaimed 90 WU/s release should arc ~40 WU, saw ${unaimed && unaimed.apex}`);
-  // The rock's own half-height is 8: a centre below 34 means its belly meets the 24-WU roof.
-  assert.ok(unaimed && unaimed.hit === true && unaimed.hitY < 18, `an unaimed lob must meet the hull at its roof, never overhead (hit y ${unaimed && unaimed.hitY})`);
-  assert.ok(aimed && aimed.apex < 25, `an aimed 90 WU/s release should arc low, saw ${aimed && aimed.apex}`);
-  assert.ok(aimed && Math.abs(aimed.y) < 12, `an aimed throw should meet the hull near its own height, saw y ${aimed && aimed.y}`);
-  assert.ok(aimed && aimed.hit === true && aimed.hitY < 12, 'an aimed throw must hit the hull at its own height');
 });
 
 test('a pile settles and stays put: no explosion, no creep, all asleep', async (t) => {
@@ -503,8 +502,7 @@ async function throwHit(law, speed, distance) {
       sourceWorld: { x: -60, z: 0 }, targetWorld: { x: 0, z: 0 }, restLength: 60 }), 'line attached');
     owner.records.get(60).body.setLinvel({ x: speed, y: 0, z: 0 }, true);
     thrown.vel.x = speed;
-    assert.ok(owner.cutAttachment({ attachmentId: 'throw', reason: 'tether_cut',
-      loftAim: { distance, radius: target.radius } }), 'line cut');
+    assert.ok(owner.cutAttachment({ attachmentId: 'throw', reason: 'tether_cut' }), 'line cut');
     let hit = null;
     run(owner, [thrown, holder, target], 4, (i, t) => {
       if (hit) return;
@@ -598,7 +596,7 @@ test('nothing falls out of the world: far past the hall there is still a deck, a
 // Continue #2: after the hit-height fix, round 3 still threw two tiny wrecks (mass 0.4-1.2) off
 // the deck at 243-269 WU/s, one tumbling at 79 rad/s: a far blast's yaw kick on a tilted tiny body
 // became a tumble the deck turned into a launch. A free body now has the sanity bound a planar body
-// always had: it never rises faster than 120 WU/s (a blast's lift is 100, a throw's loft 110) and
+// always had: it never rises faster than 120 WU/s (a blast's lift is 100) and
 // never spins faster than 24 rad/s.
 test('tiny debris on the deck under a far blast and a hard spin: bounded rise, bounded tumble', async (t) => {
   const bits = [];
@@ -631,7 +629,7 @@ test('tiny debris on the deck under a far blast and a hard spin: bounded rise, b
 // Continue #3: bench --floor-stats found what still reaches the 120 rise cap in rounds 1-4. A tiny
 // flat wreck at rest on the deck (no hit, no throw, no line; its last contact receipt 30 s old)
 // took 216-326 WU/s of upward speed from its floor contact alone — the solver resolving a deep
-// overlap. A gameplay rise (a hit's lift, a throw's loft, a carry) may use the full bound; a
+// overlap. A gameplay rise (a hit's lift, a carry) may use the full bound; a
 // contact-only rise is held to a hop that stays under the flight plane.
 test('a rest body the solver throws upward hops, while a blast lift still pops it', async (t) => {
   const popped = rock(600, 10, 0, 0);
@@ -650,4 +648,286 @@ test('a rest body the solver throws upward hops, while a blast lift still pops i
     assert.ok(poppedPeak <= 80.5, `a contact-only rise kept ${poppedPeak} WU/s`);
     assert.ok(liftedVy > 80, `a weapon hit's lift was held to ${liftedVy} WU/s`);
   } finally { owner.dispose(); }
+});
+
+// ---- F over the hall floor, in an ordinary Swarm run -------------------------------------------
+
+/** Swarm in the Foundry with the pilot, whatever `spawn` puts there and the real F key. */
+async function hallRun(t, spawn, { walls = false } = {}) {
+  const sim = createSimulation({ seed: 4, systems: [input, actions, tumbleStates, collisionConsequences,
+    physics, combat, aftermathWrecks, tetherGameplay, masslineImpacts, masslineThrow, masslineImpactDamage, mining, haul] });
+  const { state, registry, bus } = sim;
+  const system = registry.get('physics');
+  t.after(() => { system._disableSg02DynamicAuthority(); sim.dispose(); });
+  state.mode = 'flight';
+  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: 4 });
+  Object.assign(state.run, { arenaId: 'helios_core', wave: 1, phase: 'active' });
+  const { start } = planFoundryHall({ at: { x: 700, z: -650 } });
+  const pilot = sim.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, team: 0, pos: start, player: state.player }));
+  state.playerId = pilot.id;
+  const hall = ensureFoundryHall(state);
+  if (walls) Object.assign(Object.create(survivalArena), { state, ctx: { helpers: { spawnEntity: spec => sim.spawn(spec) } } })._materializeHall(hall);
+  const crate = (x, z, vel) => sim.spawn({ type: 'payload', pos: { x: start.x + x, z: start.z + z }, vel,
+    radius: 7, mass: 10, hull: 200, hullMax: 200,
+    physicsBody: { schemaVersion: 1, mass: 10, radius: 7, inertiaY: 245, material: 'payload', dynamic: true, ccd: true, revision: 0 },
+    data: { payloadType: 'freight' } });
+  // One of the hall's own rocks.
+  const stone = (x, z, vel, radius = 12) => sim.spawn({ ...rock(undefined, radius, start.x + x, start.z + z), vel, mass: 18, hull: 200, hullMax: 200,
+    physicsBody: { schemaVersion: 1, mass: 18, radius, dynamic: true, ccd: true, revision: 0 }, data: { typeId: 'ast_common_rock' } });
+  const plate = (x, z, hx, hz, rot) => sim.spawn({ ...wall(undefined, start.x + x, start.z + z, hx, hz), rot });
+  const enemy = (kind, x, z) => {
+    const spec = makeEnemySpawnSpec(kind, 1, { x: start.x + x, z: start.z + z });
+    Object.assign(spec.data, { runCohort: 'survival', runWave: 1 });
+    Object.assign(spec.data.ai, { spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true });
+    return sim.spawn(applySwarmFeelSpec(spec, kind, swarmFeel(state)));
+  };
+  const bodies = spawn({ crate, enemy, stone, plate });
+  assert.ok(await system.prepareBackend(state, { reset: true }));
+  assert.ok(system._sg02._floorLaw, 'the hall has its floor');
+  const send = event => registry.get('input').ingestLaneDomEvent(event);
+  const h = { state, pilot, start, ...bodies, hits: [],
+    step: () => sim.step(SIM_DT),
+    native: body => system._sg02.records.get(body.id),
+    blast: (body, impulse) => registry.ctx.helpers.combatPhysics.applyImpulse({ entityId: body.id, impulse, reason: 'bomb_blast' }),
+    /** One tap of F with the pointer on `body`: the press lands on the first step. */
+    tap(body) {
+      const point = { ...body.pos, active: true, screenX: 750, screenY: 320 };
+      send({ type: 'cursorProjection', ...point, tetherPointer: point });
+      send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => point));
+      h.step();
+      send(flightKeyUpDescriptor({ code: 'KeyF' }));
+    },
+    /** One round of the pilot's from this gun, fired at `body` from close by on his side of it. Returns what it struck. */
+    shoot(body, weaponId) {
+      const gun = WEAPONS.find(w => w.id === weaponId), struck = [];
+      const off = bus.on('projectile:hit', p => struck.push(p.targetId));
+      const x = body.pos.x - pilot.pos.x, z = body.pos.z - pilot.pos.z, far = Math.hypot(x, z), near = (far - body.radius - 12) / far;
+      const round = sim.spawn({ type: 'projectile', team: pilot.team, ownerId: pilot.id, radius: 1, ttl: 1, collides: true,
+        pos: { x: pilot.pos.x + near * x, z: pilot.pos.z + near * z }, vel: { x: 900 * x / far, z: 900 * z / far },
+        data: { kind: 'bullet', damage: gun.dmg, damageType: gun.damageType, damagePacket: buildWeaponDamagePacket(gun, gun, gun.dmg, gun.damageType) } });
+      for (let i = 0; i < 4 && round.alive; i++) h.step();
+      h.step();
+      off();
+      return struck;
+    },
+    met: (a, b) => h.hits.filter(p => (p.aId === a.id && p.bId === b.id) || (p.aId === b.id && p.bId === a.id)),
+    /** Rope the crate with F and let it swing until it has come this far up the hall. */
+    swing(z) {
+      h.step();
+      h.tap(h.core);
+      assert.equal(state.player.tether.active && state.player.tether.targetId, h.core.id, 'F puts the crate on the Rope');
+      for (let i = 0; i < 150 && h.core.pos.z - start.z < z; i++) h.step();
+    },
+    /** Let go with F and report the step before the press, the press and the step after. */
+    letGo() {
+      const before = planar(h.core);
+      h.tap(h.core);
+      assert.equal(state.player.tether.active, false, 'F cuts the Rope');
+      const at = { ...h.core.pos }, cut = planar(h.core);
+      h.step();
+      return { before, cut, after: planar(h.core), at };
+    },
+  };
+  bus.on('physics:impact', p => h.hits.push({ tick: p.tick, aId: p.aId, bId: p.bId, closing: p.preSolveClosingSpeed }));
+  return h;
+}
+
+const planar = body => Math.hypot(body.vel.x, body.vel.z);
+const travelled = (body, at) => Math.hypot(body.pos.x - at.x, body.pos.z - at.z);
+const onDeck = body => Math.abs(body.pos.y - (FLOOR + halfHeight(body.radius))) < 1;
+
+test('F at 116 WU/s: the crate goes 300 WU at the height of a Wasp, then lies on the deck', async t => {
+  const h = await hallRun(t, ({ crate, enemy }) => ({ core: crate(170, -130, { x: 0, z: 120 }), wasp: enemy('wasp_swarmer', -400, 200) }));
+  h.swing(-14);
+  const { before, cut, after, at } = h.letGo();
+  t.diagnostic(`speed along the deck: ${before.toFixed(2)} before F, ${cut.toFixed(2)} on it, ${after.toFixed(2)} after`);
+  assert.ok(Math.abs(cut - 116) < 4, `it leaves at ${cut} WU/s`);
+  assert.ok(Math.abs(after / before - 1) < 0.01, 'letting go is never a push');
+  // The keel is the solid a loose body meets, so its half height is the Wasp's.
+  const hull = h.native(h.wasp).colliders.at(-1).shape.halfExtents.y;
+  let high = -Infinity, low = Infinity, fell = null, landed = null;
+  for (let i = 0; i < 360; i++) {
+    h.step();
+    const y = h.core.pos.y, gone = travelled(h.core, at);
+    if (gone <= 300) { high = Math.max(high, y); low = Math.min(low, y); }
+    if (fell === null && y < -hull) fell = gone;
+    if (landed === null && onDeck(h.core)) landed = gone;
+  }
+  t.diagnostic(`a Wasp is ${hull.toFixed(1)} WU above and below its middle; over 300 WU the crate stays between ${low.toFixed(2)} and ${high.toFixed(2)}, is under the hulls at ${fell?.toFixed(0)} WU and lands at ${landed?.toFixed(0)}`);
+  assert.ok(high < hull && low > -hull, `${low} to ${high}`);
+  assert.ok(fell > 300 && landed > fell && landed < 400);
+  assert.ok(onDeck(h.core) && planar(h.core) < 1, 'and there it lies');
+});
+
+test('F at three Wasps in a row, 40, 90 and 140 WU away: the crate meets all three', async t => {
+  const h = await hallRun(t, ({ crate, enemy }) => ({
+    core: crate(170, -130, { x: 0, z: 120 }), wasps: [40, 90, 140].map(z => enemy('wasp_swarmer', 170, z - 14)) }));
+  h.swing(-14);
+  const { at } = h.letGo();
+  const seen = [];
+  for (let i = 0; i < 150; i++) {
+    h.step();
+    for (const wasp of h.wasps) if (!seen.includes(wasp) && h.met(h.core, wasp).length) {
+      seen.push(wasp);
+      t.diagnostic(`Wasp ${seen.length} met ${travelled(h.core, at).toFixed(0)} WU out at ${h.met(h.core, wasp)[0].closing.toFixed(1)} WU/s and height ${h.core.pos.y.toFixed(2)}, ${wasp.alive ? 'still alive' : 'broken'}`);
+      assert.ok(Math.abs(h.core.pos.y) < 2);
+    }
+  }
+  assert.deepEqual(seen, h.wasps);
+});
+
+test('a ship too heavy to break stops the crate, and then it drops', async t => {
+  const h = await hallRun(t, ({ crate, enemy }) => ({ core: crate(170, -130, { x: 0, z: 120 }), ship: enemy('bruiser_brawler', 170, 60) }));
+  h.swing(-14);
+  h.letGo();
+  for (let i = 0; i < 90 && !h.met(h.core, h.ship).length; i++) h.step();
+  assert.ok(h.met(h.core, h.ship).length && h.ship.alive);
+  assert.ok(planar(h.core) < HAUL.breakSpeed, `${planar(h.core)}`);
+  for (let i = 0; i < 60; i++) h.step();
+  assert.ok(onDeck(h.core), `it lies at ${h.core.pos.y}`);
+});
+
+test('F below the break speed is a set-down: the crate falls at once', async t => {
+  const h = await hallRun(t, ({ crate }) => ({ core: crate(120, -60, { x: 0, z: 30 }) }));
+  h.swing(-20);
+  const { cut } = h.letGo();
+  assert.ok(cut > 25 && cut < 35, `let go at ${cut}`);
+  let steps = 0, high = h.core.pos.y;
+  while (!onDeck(h.core) && steps < 120) { h.step(); steps++; high = Math.max(high, h.core.pos.y); }
+  t.diagnostic(`let go at ${cut.toFixed(1)} WU/s it is on the deck ${steps} steps later and never rose past ${high.toFixed(2)}`);
+  assert.ok(steps < 40 && high < 0.5);
+});
+
+test('F into the steel: it drops at the foot of it and lies still within two seconds', async t => {
+  const h = await hallRun(t, ({ crate }) => ({ core: crate(130, -130, { x: 0, z: 120 }) }), { walls: true });
+  const steel = [...h.state.entities.values()].find(e => e.data?.roomToyId === 'foundry_start_ingots_4');
+  assert.ok(steel, 'the ingots by the start stand in the way');
+  h.swing(-20);
+  h.letGo();
+  for (let i = 0; i < 120 && !h.met(h.core, steel).length; i++) h.step();
+  const [hit] = h.met(h.core, steel);
+  assert.ok(hit.closing > HAUL.breakSpeed && Math.abs(h.core.pos.y) < 2, `it meets the steel at ship height, ${h.core.pos.y}`);
+  const foot = { ...h.core.pos };
+  let still = null;
+  for (let i = 1; i <= 120; i++) {
+    h.step();
+    if (onDeck(h.core) && planar(h.core) < 1) still ??= i; else still = null;
+  }
+  t.diagnostic(`met the steel at ${hit.closing.toFixed(1)} WU/s; still on the deck ${still} steps later, ${travelled(h.core, foot).toFixed(1)} WU from where it hit`);
+  assert.ok(still !== null && still <= 120);
+});
+
+test('F catches it again in flight and the Rope carries it as before', async t => {
+  const h = await hallRun(t, ({ crate }) => ({ core: crate(170, -130, { x: 0, z: 120 }) }));
+  h.swing(-14);
+  const { at } = h.letGo();
+  for (let i = 0; i < 40; i++) h.step();
+  assert.ok(h.native(h.core)._floorThrow, 'it is still flying');
+  const out = travelled(h.core, at);
+  h.tap(h.core);
+  assert.equal(h.state.player.tether.active && h.state.player.tether.targetId, h.core.id, 'and F has it back');
+  let furthest = 0;
+  // Longer than any flight lasts, so it is the Rope that holds it up.
+  for (let i = 0; i < 240; i++) { h.step(); furthest = Math.max(furthest, Math.abs(h.core.pos.y)); }
+  assert.ok(furthest < 2, `it strayed ${furthest} WU from the line's height`);
+  assert.equal(h.native(h.core)._floorThrow, null);
+  t.diagnostic(`caught ${out.toFixed(0)} WU out; four seconds on the Rope it stays within ${furthest.toFixed(2)} WU of its height`);
+});
+
+test('F with a broken ship aboard: the crate under it flies on level too', async t => {
+  const h = await hallRun(t, ({ crate, enemy }) => ({ core: crate(170, -130, { x: 0, z: 120 }), wasp: enemy('wasp_swarmer', 170, -60) }));
+  h.swing(-14);
+  assert.equal(h.state.haul.ships.length, 1, 'the Wasp it broke is aboard');
+  const { cut, at } = h.letGo();
+  assert.ok(cut > HAUL.breakSpeed);
+  let furthest = 0;
+  for (let i = 0; i < 90; i++) { h.step(); furthest = Math.max(furthest, Math.abs(h.core.pos.y)); }
+  t.diagnostic(`let go at ${cut.toFixed(1)} WU/s with one aboard, ${travelled(h.core, at).toFixed(0)} WU later it has strayed ${furthest.toFixed(2)} WU from ship height`);
+  assert.ok(furthest < 2);
+  // It stays up until the haul bursts, and the crate has a flight of its own after that.
+  for (let i = 90; i < HAUL.flightTicks; i++) h.step();
+  assert.equal(h.state.haulFlying, null, 'it has burst');
+  for (let i = 0; i < 200; i++) h.step();
+  assert.ok(onDeck(h.core));
+});
+
+test('the pilot\'s own round does not bring down what he has just let go of, and a blast does', async t => {
+  const h = await hallRun(t, ({ stone, enemy }) => ({ core: stone(170, -130, { x: 0, z: 120 }), wasp: enemy('wasp_swarmer', 170, 126) }));
+  h.swing(-14);
+  const { at } = h.letGo();
+  const was = { ...h.core.vel };
+  assert.deepEqual(h.shoot(h.core, 'wpn_bank_stream_m'), [h.core.id], 'a Bank Stream round strikes the rock');
+  const nudge = Math.hypot(h.core.vel.x - was.x, h.core.vel.z - was.z);
+  assert.ok(nudge > 0.3 && nudge < 2, `and changes its speed by ${nudge}`);
+  for (let i = 0; i < 120 && !h.met(h.core, h.wasp).length; i++) {
+    h.step();
+    assert.ok(Math.abs(h.core.pos.y) < 2, `at ${h.core.pos.y}, ${travelled(h.core, at).toFixed(0)} WU out`);
+  }
+  const [hit] = h.met(h.core, h.wasp);
+  assert.ok(hit && !h.wasp.alive, 'it still meets the Wasp, and breaks it');
+  t.diagnostic(`met the Wasp ${travelled(h.core, at).toFixed(0)} WU out at ${hit.closing.toFixed(1)} WU/s`);
+  for (let i = 0; i < 4; i++) h.step();
+  assert.ok(h.native(h.core)._floorThrow, 'and flies on');
+  const { mass } = h.core;
+  h.blast(h.core, { x: 60 * mass, z: 0 });
+  assert.equal(h.native(h.core)._floorThrow, null, 'a push of 60 WU/s knocks it down');
+  for (let i = 0; i < 120; i++) h.step();
+  assert.ok(onDeck(h.core));
+});
+
+test('F at three Wasps 200 WU away: a crate and a rock break all three, as they do near by', async t => {
+  for (const kind of ['crate', 'stone']) {
+    const h = await hallRun(t, spawn => ({
+      core: spawn[kind](170, -130, { x: 0, z: 120 }), wasps: [200, 230, 260].map(z => spawn.enemy('wasp_swarmer', 170, z - 14)) }));
+    h.swing(-14);
+    const { at, cut } = h.letGo();
+    const row = [];
+    for (let i = 1; i <= 170; i++) {
+      h.step();
+      for (const wasp of h.wasps) if (!wasp.alive && !row.some(r => r.wasp === wasp)) {
+        row.push({ wasp, tick: i + 1, out: Math.round(travelled(h.core, at)), y: +h.core.pos.y.toFixed(2), closing: +h.met(h.core, wasp)[0].closing.toFixed(1) });
+      }
+    }
+    t.diagnostic(`${kind} at ${cut.toFixed(1)}: ${JSON.stringify(row.map(({ wasp, ...r }) => r))}`);
+    assert.equal(row.length, 3, `the ${kind} breaks ${row.length} of 3`);
+    for (let i = 0; i < 240; i++) h.step();
+    assert.ok(onDeck(h.core) && planar(h.core) < 1, 'and then it lies on the deck');
+  }
+});
+
+test('F on the very step a ship breaks on it: the crate flies on at the next', async t => {
+  const swung = () => hallRun(t, ({ crate, enemy }) => ({
+    core: crate(170, -130, { x: 0, z: 102 }), wasp: enemy('wasp_swarmer', 170, 0), next: enemy('wasp_swarmer', 170, 130) }));
+  const rope = h => { h.step(); h.tap(h.core); };
+  const first = await swung();
+  let steps = 0;
+  for (rope(first); steps < 150 && !first.met(first.core, first.wasp).length; steps++) first.step();
+  assert.ok(!first.wasp.alive);
+
+  const h = await swung();
+  rope(h);
+  for (let i = 1; i < steps; i++) h.step();
+  assert.ok(h.wasp.alive);
+  const { before, cut, after, at } = h.letGo();
+  assert.ok(!h.wasp.alive && cut < HAUL.breakSpeed, `the Wasp has stopped it for this step: ${cut}`);
+  t.diagnostic(`${before.toFixed(1)} WU/s before F, ${cut.toFixed(1)} on it, ${after.toFixed(1)} after`);
+  let furthest = 0;
+  for (let i = 0; i < 150 && !h.met(h.core, h.next).length; i++) { h.step(); furthest = Math.max(furthest, Math.abs(h.core.pos.y)); }
+  t.diagnostic(`${travelled(h.core, at).toFixed(0)} WU on it has strayed ${furthest.toFixed(2)} WU from ship height`);
+  assert.ok(furthest < 2 && h.met(h.core, h.next).length && !h.next.alive);
+});
+
+test('F along a wall it grazes hard: it drops there too, with speed to spare', async t => {
+  const h = await hallRun(t, ({ crate, plate }) => ({ core: crate(170, -130, { x: 0, z: 120 }), steel: plate(200, 110, 90, 10, Math.PI / 4) }));
+  h.swing(-14);
+  h.letGo();
+  for (let i = 0; i < 120 && !h.met(h.core, h.steel).length; i++) h.step();
+  const [hit] = h.met(h.core, h.steel), left = planar(h.core);
+  t.diagnostic(`met the steel at ${hit.closing.toFixed(1)} WU/s, height ${h.core.pos.y.toFixed(2)}, and leaves along it at ${left.toFixed(1)}`);
+  assert.ok(hit.closing >= HAUL.breakSpeed && left > HAUL.breakSpeed + 5, 'its own speed would keep it flying');
+  assert.equal(h.native(h.core)._floorThrow, null, 'the steel ends the flight on that step');
+  let steps = 0;
+  while (!onDeck(h.core) && steps < 120) { h.step(); steps++; }
+  assert.ok(steps < 40, `on the deck ${steps} steps later`);
 });

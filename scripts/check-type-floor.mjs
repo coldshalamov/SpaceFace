@@ -53,7 +53,6 @@ const UNDER_14 = Object.freeze([
   'src/ui/map/mapWorkbenchCss.js',
   'src/ui/masslineHud.js',
   'src/ui/orrery/achievementsLayouts.js',
-  'src/ui/orrery/arcRail.js',
   'src/ui/orrery/archiveCssSource.js',
   'src/ui/orrery/barReplyDial.js',
   'src/ui/orrery/baseLayouts.js',

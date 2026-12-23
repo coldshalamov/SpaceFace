@@ -20,16 +20,16 @@
  "hulls": {
   "ship_kestrel": {
    "sourceGlb": "assets/ships/parts/wholeships/kestrel.glb",
-   "sourceGlbSha256": "E538F48B11BD5E7EEABB31E785F0D179112C102D478D7082AA3FB7C6085CDED5",
+   "sourceGlbSha256": "5C046B50B92C4BDE9C43820F640D411A893E2312AAC3FA860EB99065AB5781DA",
    "hero": {
     "file": "ship_kestrel.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 129162,
+    "bytes": 135094,
     "hullSize": [
      27.52,
      13.261,
-     6.818
+     6.82
     ],
     "longAxis": 0,
     "marks": {
@@ -40,8 +40,8 @@
      ],
      "MOTION_KESTREL_ARMOR_CAP": [
       0.537,
-      0.5727,
-      67.711
+      0.5728,
+      67.712
      ],
      "MOTION_KESTREL_CANOPY": [
       0.452,
@@ -50,13 +50,13 @@
      ],
      "MOTION_KESTREL_DISH": [
       0.5085,
-      0.352,
-      72.387
+      0.3521,
+      72.388
      ],
      "MOTION_KESTREL_DISH_STEM": [
       0.5085,
-      0.352,
-      72.387
+      0.3521,
+      72.388
      ],
      "MOTION_KESTREL_DISH_FEED": [
       0.5141,
@@ -75,23 +75,23 @@
      ],
      "MOTION_KESTREL_IRIS_2": [
       0.6503,
-      0.2805,
+      0.2806,
       82.002
      ],
      "MOTION_KESTREL_IRIS_3": [
       0.649,
-      0.3484,
-      82.705
+      0.3485,
+      82.706
      ],
      "MOTION_KESTREL_IRIS_4": [
       0.6788,
-      0.3955,
-      82.272
+      0.3956,
+      82.273
      ],
      "MOTION_KESTREL_IRIS_5": [
       0.7107,
       0.3753,
-      81.135
+      81.136
      ],
      "MOTION_KESTREL_MINING": [
       0.2787,
@@ -105,22 +105,22 @@
      ],
      "MOTION_KESTREL_POD_ARM_ELBOW": [
       0.6381,
-      0.455,
+      0.4551,
       70.689
      ],
      "MOTION_KESTREL_POD_HATCH": [
       0.618,
-      0.4606,
+      0.4607,
       69.491
      ],
      "MOTION_KESTREL_STRUT_F": [
       0.4195,
-      0.6868,
+      0.6869,
       68.759
      ],
      "MOTION_KESTREL_STRUT_P": [
       0.5887,
-      0.5674,
+      0.5675,
       74.458
      ],
      "MOTION_KESTREL_STRUT_S": [
@@ -130,13 +130,13 @@
      ],
      "SOCKET_Camera_Focus": [
       0.4944,
-      0.5062,
-      71.286
+      0.5063,
+      71.287
      ],
      "SOCKET_Cargo_Ventral": [
       0.5067,
       0.5996,
-      72.881
+      72.882
      ],
      "SOCKET_Engine_Main": [
       0.6839,
@@ -145,12 +145,12 @@
      ],
      "SOCKET_Mining_Front": [
       0.2755,
-      0.8043,
-      62.693
+      0.8044,
+      62.694
      ],
      "SOCKET_RCS_Port": [
       0.625,
-      0.6095,
+      0.6096,
       66.59
      ],
      "SOCKET_RCS_Starboard": [
@@ -160,13 +160,13 @@
      ],
      "SOCKET_Trail_Main": [
       0.6863,
-      0.3214,
+      0.3215,
       81.943
      ],
      "SOCKET_Utility_Dorsal": [
       0.6042,
       0.4539,
-      69.729
+      69.73
      ],
      "SOCKET_Weapon_Front": [
       0.2642,
@@ -179,17 +179,17 @@
     "file": "ship_kestrel.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 68416,
+    "bytes": 73010,
     "hullSize": [
      27.52,
      13.261,
-     6.818
+     6.82
     ],
     "longAxis": 0,
     "marks": {
      "KESTREL_V4_LOD0_ROOT": [
       0.5111,
-      0.5241,
+      0.5242,
       82.56
      ],
      "MOTION_KESTREL_ARMOR_CAP": [
@@ -204,37 +204,37 @@
      ],
      "MOTION_KESTREL_DISH": [
       0.4433,
-      0.3326,
+      0.3327,
       81.66
      ],
      "MOTION_KESTREL_DISH_STEM": [
       0.4433,
-      0.3326,
+      0.3327,
       81.66
      ],
      "MOTION_KESTREL_DISH_FEED": [
       0.4323,
-      0.2836,
+      0.2837,
       81.66
      ],
      "MOTION_KESTREL_IRIS_0": [
       0.0938,
-      0.466,
+      0.4661,
       84.058
      ],
      "MOTION_KESTREL_IRIS_1": [
       0.0938,
-      0.4079,
+      0.408,
       82.56
      ],
      "MOTION_KESTREL_IRIS_2": [
       0.0938,
-      0.466,
+      0.4661,
       81.062
      ],
      "MOTION_KESTREL_IRIS_3": [
       0.0938,
-      0.5822,
+      0.5823,
       81.062
      ],
      "MOTION_KESTREL_IRIS_4": [
@@ -244,7 +244,7 @@
      ],
      "MOTION_KESTREL_IRIS_5": [
       0.0938,
-      0.5822,
+      0.5823,
       84.058
      ],
      "MOTION_KESTREL_MINING": [
@@ -264,7 +264,7 @@
      ],
      "MOTION_KESTREL_POD_HATCH": [
       0.4649,
-      0.3951,
+      0.3952,
       86.91
      ],
      "MOTION_KESTREL_STRUT_F": [
@@ -284,47 +284,47 @@
      ],
      "SOCKET_Camera_Focus": [
       0.5111,
-      0.5006,
+      0.5007,
       82.56
      ],
      "SOCKET_Cargo_Ventral": [
       0.4865,
-      0.6652,
+      0.6653,
       82.56
      ],
      "SOCKET_Engine_Main": [
       0.0846,
-      0.5241,
+      0.5242,
       82.56
      ],
      "SOCKET_Mining_Front": [
       0.8886,
-      0.5967,
+      0.5968,
       82.56
      ],
      "SOCKET_RCS_Port": [
       0.5604,
-      0.4939,
+      0.494,
       89.16
      ],
      "SOCKET_RCS_Starboard": [
       0.5604,
-      0.4939,
+      0.494,
       75.96
      ],
      "SOCKET_Trail_Main": [
       0.0784,
-      0.5241,
+      0.5242,
       82.56
      ],
      "SOCKET_Utility_Dorsal": [
       0.4664,
-      0.3931,
+      0.3932,
       86.36
      ],
      "SOCKET_Weapon_Front": [
       0.8997,
-      0.428,
+      0.4281,
       82.56
      ]
     }
@@ -333,153 +333,153 @@
     "file": "ship_kestrel.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 48012,
+    "bytes": 51582,
     "hullSize": [
      27.52,
      13.261,
-     6.818
+     6.82
     ],
     "longAxis": 0,
     "marks": {
      "KESTREL_V4_LOD0_ROOT": [
       0.5,
       0.4889,
-      82.919
+      82.92
      ],
      "MOTION_KESTREL_ARMOR_CAP": [
       0.3953,
       0.4196,
-      82.299
+      82.3
      ],
      "MOTION_KESTREL_CANOPY": [
       0.5,
       0.4088,
-      81.299
+      81.3
      ],
      "MOTION_KESTREL_DISH": [
       0.5277,
       0.5567,
-      80.069
+      80.07
      ],
      "MOTION_KESTREL_DISH_STEM": [
       0.5277,
       0.5567,
-      80.069
+      80.07
      ],
      "MOTION_KESTREL_DISH_FEED": [
       0.5277,
       0.5677,
-      79.339
+      79.34
      ],
      "MOTION_KESTREL_IRIS_0": [
       0.4539,
       0.9062,
-      82.054
+      82.055
      ],
      "MOTION_KESTREL_IRIS_1": [
       0.5,
       0.9062,
-      81.189
+      81.19
      ],
      "MOTION_KESTREL_IRIS_2": [
       0.5461,
       0.9062,
-      82.054
+      82.055
      ],
      "MOTION_KESTREL_IRIS_3": [
       0.5461,
       0.9062,
-      83.784
+      83.785
      ],
      "MOTION_KESTREL_IRIS_4": [
       0.5,
       0.9062,
-      84.649
+      84.65
      ],
      "MOTION_KESTREL_IRIS_5": [
       0.4539,
       0.9062,
-      83.784
+      83.785
      ],
      "MOTION_KESTREL_MINING": [
       0.5,
       0.1163,
-      83.969
+      83.97
      ],
      "MOTION_KESTREL_POD_ARM_SHOULDER": [
       0.366,
       0.5413,
-      81.369
+      81.37
      ],
      "MOTION_KESTREL_POD_ARM_ELBOW": [
       0.366,
       0.5782,
-      81.369
+      81.37
      ],
      "MOTION_KESTREL_POD_HATCH": [
       0.366,
       0.5351,
-      80.999
+      81
      ],
      "MOTION_KESTREL_STRUT_F": [
       0.5,
       0.3473,
-      84.819
+      84.82
      ],
      "MOTION_KESTREL_STRUT_P": [
       0.4507,
       0.6121,
-      85.069
+      85.07
      ],
      "MOTION_KESTREL_STRUT_S": [
       0.5493,
       0.6121,
-      85.069
+      85.07
      ],
      "SOCKET_Camera_Focus": [
       0.5,
       0.4889,
-      82.569
+      82.57
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
       0.5135,
-      85.019
+      85.02
      ],
      "SOCKET_Engine_Main": [
       0.5,
       0.9154,
-      82.919
+      82.92
      ],
      "SOCKET_Mining_Front": [
       0.5,
       0.1114,
-      83.999
+      84
      ],
      "SOCKET_RCS_Port": [
       0.2968,
       0.4396,
-      82.469
+      82.47
      ],
      "SOCKET_RCS_Starboard": [
       0.7032,
       0.4396,
-      82.469
+      82.47
      ],
      "SOCKET_Trail_Main": [
       0.5,
       0.9216,
-      82.919
+      82.92
      ],
      "SOCKET_Utility_Dorsal": [
       0.383,
       0.5336,
-      80.969
+      80.97
      ],
      "SOCKET_Weapon_Front": [
       0.5,
       0.1003,
-      81.489
+      81.49
      ]
     }
    }
@@ -1359,88 +1359,98 @@
   },
   "ship_mule": {
    "sourceGlb": "assets/ships/parts/wholeships/mule_production_v1.glb",
-   "sourceGlbSha256": "52009BCA2E3B73E82B9377767FE361BD5A19B31031F84410B431228E6129FCE5",
+   "sourceGlbSha256": "8CE294B2DB1EF8B4F38605C630C1A8A3C6CDB69696C41A173F6E0DB3551B66A8",
    "hero": {
     "file": "ship_mule.hero.webp",
     "width": 2400,
     "height": 1350,
-    "bytes": 127104,
+    "bytes": 169418,
     "hullSize": [
-     16.15,
-     6.925,
-     3.324
+     17.387,
+     10.542,
+     4.514
     ],
     "longAxis": 0,
     "marks": {
      "MULE_PRODUCTION_V1_LOD0_ROOT": [
-      0.4988,
-      0.547,
-      42.205
+      0.512,
+      0.5422,
+      45.898
      ],
      "MOTION_HULL_CORE": [
-      0.4988,
-      0.547,
-      42.205
+      0.512,
+      0.5422,
+      45.898
+     ],
+     "MOTION_MULE_BLADE": [
+      0.3215,
+      0.7459,
+      40.66
+     ],
+     "MOTION_MULE_TOWERS": [
+      0.4555,
+      0.531,
+      43.815
      ],
      "SOCKET_Camera_Focus": [
-      0.4649,
-      0.5363,
-      41.023
+      0.4812,
+      0.5322,
+      44.716
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6194,
-      42.646
+      0.513,
+      0.6088,
+      46.339
      ],
      "SOCKET_Engine_Main": [
-      0.6843,
-      0.3433,
-      48.151
+      0.6824,
+      0.3672,
+      51.934
      ],
      "SOCKET_Mining_Front": [
-      0.2678,
-      0.7528,
-      36.382
+      0.3013,
+      0.6167,
+      39.49
      ],
      "SOCKET_RCS_Port": [
-      0.5809,
-      0.541,
-      40.901
+      0.5877,
+      0.5365,
+      44.594
      ],
      "SOCKET_RCS_Starboard": [
-      0.4232,
-      0.4611,
-      43.079
+      0.4421,
+      0.4631,
+      46.772
      ],
      "SOCKET_Tether_Massline": [
-      0.5892,
-      0.3706,
-      44.435
+      0.5948,
+      0.3795,
+      48.128
      ],
      "SOCKET_Trail_Main": [
-      0.6887,
-      0.3386,
-      48.316
+      0.6865,
+      0.3627,
+      52.098
      ],
      "SOCKET_Trail_Port": [
-      0.7193,
-      0.3517,
-      47.862
+      0.7149,
+      0.375,
+      51.645
      ],
      "SOCKET_Trail_Starboard": [
       0.6587,
-      0.3258,
-      48.77
+      0.3506,
+      52.552
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.3768,
-      41.334
+      0.5132,
+      0.4581,
+      45.444
      ],
      "SOCKET_Weapon_Front": [
-      0.2638,
-      0.7439,
-      36.247
+      0.2977,
+      0.604,
+      39.334
      ]
     }
    },
@@ -1448,83 +1458,93 @@
     "file": "ship_mule.side.webp",
     "width": 2400,
     "height": 1100,
-    "bytes": 52152,
+    "bytes": 78790,
     "hullSize": [
-     16.15,
-     6.925,
-     3.324
+     17.387,
+     10.542,
+     4.514
     ],
     "longAxis": 0,
     "marks": {
      "MULE_PRODUCTION_V1_LOD0_ROOT": [
-      0.5024,
-      0.5701,
-      48.45
+      0.4759,
+      0.5843,
+      52.161
      ],
      "MOTION_HULL_CORE": [
-      0.5024,
-      0.5701,
-      48.45
+      0.4759,
+      0.5843,
+      52.161
+     ],
+     "MOTION_MULE_BLADE": [
+      0.8171,
+      0.5843,
+      52.161
+     ],
+     "MOTION_MULE_TOWERS": [
+      0.5851,
+      0.478,
+      52.161
      ],
      "SOCKET_Camera_Focus": [
-      0.5678,
-      0.5,
-      48.45
+      0.5367,
+      0.5193,
+      52.161
      ],
      "SOCKET_Cargo_Ventral": [
-      0.5,
-      0.6846,
-      48.45
+      0.4738,
+      0.6907,
+      52.161
      ],
      "SOCKET_Engine_Main": [
-      0.0826,
-      0.5586,
-      48.45
+      0.086,
+      0.5971,
+      52.161
      ],
      "SOCKET_Mining_Front": [
-      0.8975,
-      0.5172,
-      48.45
+      0.843,
+      0.3823,
+      52.161
      ],
      "SOCKET_RCS_Port": [
-      0.5,
-      0.5,
-      50.528
+      0.4738,
+      0.5193,
+      54.239
      ],
      "SOCKET_RCS_Starboard": [
-      0.5,
-      0.5,
-      46.372
+      0.4738,
+      0.5193,
+      50.084
      ],
      "SOCKET_Tether_Massline": [
-      0.3136,
-      0.4399,
-      48.45
+      0.3006,
+      0.4634,
+      52.161
      ],
      "SOCKET_Trail_Main": [
-      0.071,
-      0.5586,
-      48.45
+      0.0753,
+      0.5971,
+      52.161
      ],
      "SOCKET_Trail_Port": [
-      0.071,
-      0.5586,
-      49.316
+      0.0753,
+      0.5971,
+      53.027
      ],
      "SOCKET_Trail_Starboard": [
-      0.071,
-      0.5586,
-      47.584
+      0.0753,
+      0.5971,
+      51.296
      ],
      "SOCKET_Utility_Dorsal": [
-      0.5,
-      0.3154,
-      48.45
+      0.4738,
+      0.4567,
+      52.161
      ],
      "SOCKET_Weapon_Front": [
-      0.9027,
-      0.5,
-      48.45
+      0.8478,
+      0.361,
+      52.161
      ]
     }
    },
@@ -1532,83 +1552,93 @@
     "file": "ship_mule.top.webp",
     "width": 1024,
     "height": 1024,
-    "bytes": 48428,
+    "bytes": 65462,
     "hullSize": [
-     16.15,
-     6.925,
-     3.324
+     17.387,
+     10.542,
+     4.514
     ],
     "longAxis": 0,
     "marks": {
      "MULE_PRODUCTION_V1_LOD0_ROOT": [
       0.5,
-      0.4976,
-      49.062
+      0.5241,
+      52.954
      ],
      "MOTION_HULL_CORE": [
       0.5,
-      0.4976,
-      49.062
+      0.5241,
+      52.954
+     ],
+     "MOTION_MULE_BLADE": [
+      0.5,
+      0.1829,
+      52.954
+     ],
+     "MOTION_MULE_TOWERS": [
+      0.5,
+      0.4149,
+      51.954
      ],
      "SOCKET_Camera_Focus": [
       0.5,
-      0.4322,
-      48.45
+      0.4633,
+      52.342
      ],
      "SOCKET_Cargo_Ventral": [
       0.5,
-      0.5,
-      50.062
+      0.5262,
+      53.954
      ],
      "SOCKET_Engine_Main": [
       0.5,
-      0.9174,
-      48.962
+      0.914,
+      53.074
      ],
      "SOCKET_Mining_Front": [
       0.5,
-      0.1025,
-      48.6
+      0.157,
+      51.054
      ],
      "SOCKET_RCS_Port": [
-      0.391,
-      0.5,
-      48.45
+      0.3987,
+      0.5262,
+      52.342
      ],
      "SOCKET_RCS_Starboard": [
-      0.609,
-      0.5,
-      48.45
+      0.6013,
+      0.5262,
+      52.342
      ],
      "SOCKET_Tether_Massline": [
       0.5,
-      0.6864,
-      47.925
+      0.6994,
+      51.817
      ],
      "SOCKET_Trail_Main": [
       0.5,
-      0.929,
-      48.962
+      0.9247,
+      53.074
      ],
      "SOCKET_Trail_Port": [
-      0.4546,
-      0.929,
-      48.962
+      0.4578,
+      0.9247,
+      53.074
      ],
      "SOCKET_Trail_Starboard": [
-      0.5454,
-      0.929,
-      48.962
+      0.5422,
+      0.9247,
+      53.074
      ],
      "SOCKET_Utility_Dorsal": [
       0.5,
-      0.5,
-      46.838
+      0.5262,
+      51.754
      ],
      "SOCKET_Weapon_Front": [
       0.5,
-      0.0973,
-      48.45
+      0.1522,
+      50.854
      ]
     }
    }

@@ -1,5 +1,6 @@
 // THROW-01 PLOUGH - a thrown body is a club that carries through a pack. From the moment the line lets
-// go until it slows below PLOUGH_MIN_SPEED (or PLOUGH_FLIGHT_TICKS pass) the body takes the hammer-rule
+// go until it slows below PLOUGH_MIN_SPEED (or PLOUGH_FLIGHT_TICKS pass and it no longer flies level
+// over an arena's floor, see src/core/physics/floorLaw.js) the body takes the hammer-rule
 // self-damage reduction so it survives its own impacts, and each kill it makes costs it a share of its
 // speed, so a good throw through a pack takes a few hulls and a heavy body more. Struck bodies keep
 // their normal bowling-pin fling. Deterministic: ticks and entity fields only; the record lives in the
@@ -251,14 +252,38 @@ export function ploughKill(state, body, hit = null) {
   }
 }
 
-/** True while a released body is still ploughing (fast enough, inside the flight window). */
+/** Did this body go into the present step in its level flight? The floor law stamps it each step it flies. */
+function fliesLevel(state, body) {
+  return state.tick - body._levelTick <= 1;
+}
+
+/** True while a released body is still ploughing (fast enough, inside the flight window or still flying level). */
 export function isPloughing(state, body) {
   if (!body || body.alive === false || !state || !state.massline2 || !state.massline2.plough) return false;
   const rec = state.massline2.plough;
   const at = rec.released[body.id];
   if (at == null) return false;
   if (generationMismatch(rec, body.id, body)) { forgetPlough(rec, body.id); return false; }
-  if (state.tick - at > PLOUGH_FLIGHT_TICKS) { forgetPlough(rec, body.id); return false; }
+  if (state.tick - at > PLOUGH_FLIGHT_TICKS && !fliesLevel(state, body)) { forgetPlough(rec, body.id); return false; }
   const vx = Number(body.vel && body.vel.x) || 0, vz = Number(body.vel && body.vel.z) || 0;
   return Math.hypot(vx, vz) >= PLOUGH_MIN_SPEED;
+}
+
+/** Visit each released body that is still ploughing. `fn` gets (body, state). */
+export function forEachPloughing(state, fn) {
+  const rec = state && state.massline2 && state.massline2.plough;
+  if (!rec) return;
+  for (const id in rec.released) {
+    const body = entityById(state, id);
+    if (isPloughing(state, body)) fn(body, state);
+  }
+}
+
+/**
+ * Another owner has just given this body its speed back, so the hand-back in trackPloughReleases
+ * stands down for the rest of the throw. The recorded speed stays: ploughKill still reads it.
+ */
+export function spendPloughCarry(state, body) {
+  const rec = state && state.massline2 && state.massline2.plough;
+  if (rec && body && rec.released[body.id] != null) rec.spent[body.id] = true;
 }

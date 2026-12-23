@@ -75,11 +75,11 @@ export const NEW_GAME_STARTERS = Object.freeze([
     shipId: 'ship_kestrel',
     swarmProfile: SWARM_STARTER_PROFILES.ship_kestrel,
     name: 'Hitch',
-    tag: 'Balanced',
-    blurb: 'Balanced chassis. Forgiving helm, steady shield, no weak corner.',
+    tag: 'Pickpocket',
+    blurb: 'Strong Rope. Catch something heavy and it flings you round it. Easy to fly.',
     // TRAITS-UI-1: the one-line strength/weakness under the six trait bars on both doors.
-    summary: 'Steady at everything.',
-    line: 'A balanced starter frame with a forgiving helm, a real shield, and versatile outfitting for salvage, mining, or a first dogfight. The deck plate under the pilot seat is replacement stock — the first one went out with the crew before yours.',
+    summary: 'Best winch flying. One small gun.',
+    line: 'A small frame built round a winch too big for it. Forgiving helm, a real shield, and room for salvage, mining, or a first dogfight. The deck plate under the pilot seat is replacement stock — the first one went out with the crew before yours.',
     fittedModules: Object.freeze(NEW_GAME.fittedModules.slice()),
   }),
   Object.freeze({
@@ -88,8 +88,8 @@ export const NEW_GAME_STARTERS = Object.freeze([
     swarmProfile: SWARM_STARTER_PROFILES.ship_mule,
     name: 'Mule',
     tag: 'Juggernaut',
-    blurb: 'Armored battering ram. Slow to answer, impossible to shove aside.',
-    summary: 'Rams through anything, slow to turn.',
+    blurb: 'Boost into a pack and its bow throws ships into their friends. Heavy ones stop it cold. Slow to turn.',
+    summary: 'Its bow throws ships. Slow to turn.',
     line: 'A heavy armored starter with a ram plate, a hard bow dash, and enough mass to hold a line through the first brawl. It answers late and arrives all at once. The bow plate is second-hand — the original is still on someone else’s hull.',
     fittedModules: Object.freeze([
       'wpn_autocannon_s',     // weapon slot S (front) — the shove gun
@@ -103,9 +103,9 @@ export const NEW_GAME_STARTERS = Object.freeze([
     id: 'starter_wasp',
     shipId: 'ship_wasp',
     swarmProfile: SWARM_STARTER_PROFILES.ship_wasp,
-    name: 'Wasp',
+    name: 'Shiv',
     tag: 'Light',
-    blurb: 'Fast light fighter. Quick to accelerate, quick to dash, easy to hurt.',
+    blurb: 'Fast light fighter. Boost locks your course, so you can fly past and shoot backwards. Easy to hurt.',
     summary: 'Fastest, can’t take a hit.',
     line: 'A light strike frame with rapid acceleration, a short dash clock, and very little plating. Built for pilots who win by not being there when the answer arrives.',
     fittedModules: Object.freeze([
@@ -113,7 +113,7 @@ export const NEW_GAME_STARTERS = Object.freeze([
       'wpn_pulse_laser_s',    // second weapon slot S (front) — fragile, but it bites
       'mod_shield_liner_s',   // shield slot M (S def, S fits M) — thin on purpose
       'mod_engine_ion_m',     // engine slot M
-      'mod_ram_plate',        // utility slot S — the Wasp's first job is a ram, so the plate is aboard
+      'mod_ram_plate',        // utility slot S — the Shiv's first job is a ram, so the plate is aboard
     ]),
   }),
 ]);

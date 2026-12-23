@@ -418,28 +418,6 @@ export function screenNdcToParallaxAnchor(camera, ndcX, ndcY, cameraPos, metrics
   };
 }
 
-/** Project a world-space sphere (center + radius) into NDC and return edge margins in [0,1] of viewport. */
-export function projectSphereViewportMargins(camera, worldCenter, radiusWorld) {
-  if (!camera || !worldCenter) return null;
-  const center = worldCenter.clone();
-  center.project(camera);
-  // Approximate screen radius via a world-offset point along camera right.
-  const right = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0).normalize();
-  const edge = worldCenter.clone().addScaledVector(right, Math.max(1e-3, radiusWorld));
-  edge.project(camera);
-  const rNdc = Math.hypot(edge.x - center.x, edge.y - center.y);
-  return {
-    ndcX: center.x,
-    ndcY: center.y,
-    radiusNdc: rNdc,
-    // Positive = fully inside; negative = clipped past that edge.
-    marginLeft: (center.x - rNdc) - (-1),
-    marginRight: 1 - (center.x + rNdc),
-    marginBottom: (center.y - rNdc) - (-1),
-    marginTop: 1 - (center.y + rNdc),
-  };
-}
-
 export function buildSignatureHeroAnchor(composition, cameraPos, metrics, seed, sectorId) {
   const signature = composition && composition.signatureHero;
   if (!signature) return null;
@@ -4436,41 +4414,6 @@ export function createSpaceBackground(scene, state, opts = {}) {
 
 
 export { mulberry32, hash32, PALETTES, LAYER_DEFS, PLANET_PAR, HERO_DEPTH, STAR_DEPTH };
-
-/** Deterministic star-field sample for unit tests (no WebGL). */
-export function generateStarFieldSample(seed, count, opts = {}) {
-  const rnd = mulberry32((seed >>> 0) || 1);
-  const clusterRnd = mulberry32(((seed >>> 0) + 202) || 1);
-  const cell = opts.cell || 1000;
-  const H = opts.H || 96;
-  const voidFloor = opts.voidFloor ?? 0.1;
-  const clusterCount = opts.clusterCount ?? 6;
-  const clusterStrength = opts.clusterStrength ?? 1;
-  const clusters = [];
-  for (let i = 0; i < clusterCount; i++) {
-    clusters.push({
-      x: (clusterRnd() - 0.5) * cell,
-      z: (clusterRnd() - 0.5) * cell,
-      r: H * (0.5 + clusterRnd() * 1.6),
-      strength: (0.55 + clusterRnd() * 0.65) * clusterStrength,
-    });
-  }
-  const stars = [];
-  let attempts = 0;
-  while (stars.length < count && attempts < count * 10) {
-    attempts++;
-    const x = (rnd() - 0.5) * cell;
-    const z = (rnd() - 0.5) * cell;
-    let density = voidFloor;
-    for (const cl of clusters) {
-      const d2 = (x - cl.x) ** 2 + (z - cl.z) ** 2;
-      density += cl.strength * Math.exp(-d2 / (2 * cl.r * cl.r));
-    }
-    if (rnd() > Math.min(1, density)) continue;
-    stars.push({ x, z, par: 0.10 + Math.pow(rnd(), 1.4) * 0.35 });
-  }
-  return { stars, clusters, accepted: stars.length };
-}
 
 /** Closed-form layer UV offset (no time term) — used by parallax stability tests. */
 export function layerUvOffset(camX, camZ, par, tile) {

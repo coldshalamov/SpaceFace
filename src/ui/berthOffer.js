@@ -55,7 +55,8 @@ function dockableStationsList(state) {
   return out;
 }
 
-function stationByStationId(state, stationId) {
+/** The dockable station with this catalogue id in the sector the ship is in, or null. */
+export function stationByStationId(state, stationId) {
   if (!stationId || !state) return null;
   const byId = state.entityIndex && state.entityIndex.byStationId;
   const indexed = byId && typeof byId.get === 'function' ? byId.get(stationId) : null;

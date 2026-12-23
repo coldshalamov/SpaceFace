@@ -15,8 +15,6 @@ import { CRYO_ARENA_ID } from '../systems/cryoDriftArena.js';
 import { LAGRANGE_ARENA_ID } from '../systems/lagrangeCrucible.js';
 import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 
-export const SURVIVAL_ARENA_SCHEMA_VERSION = 1;
-
 /** Every arena a Survival run may launch in. Identity is owned by combatLabSetups.js. */
 export const SURVIVAL_ARENAS = COMBAT_LAB_ARENAS;
 

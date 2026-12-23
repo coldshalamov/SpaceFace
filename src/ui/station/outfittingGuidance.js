@@ -14,6 +14,7 @@ import { MODULES } from '../../data/modules.js';
 import { TECH_NODES } from '../../data/tech.js';
 import { FACTION_BY_ID } from '../../data/factions.js';
 import { HULL_BURST_TYPES } from '../../data/hullBurst.js';
+import { ACCELERATOR_NO_GUN, acceleratorHasGun } from '../ship/fitReadout.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
@@ -269,10 +270,22 @@ export function outfittingWorkDirection(state, shortfall, opts = {}) {
   return 'Sell salvage and ore at the Market, or take a haul, bounty or survey from the board.';
 }
 
+/** The line for an Accelerator bought for a flown hull that carries nothing it can change. */
+function acceleratorNoGunNote(state, def) {
+  if (!(Number(def.mods && def.mods.weaponProjSpeedPct) > 0)) return '';
+  const player = state.player;
+  const owned = player && Array.isArray(player.ownedShips)
+    ? player.ownedShips[player.activeShipIndex || 0] : null;
+  const shipDef = owned && SHIP_BY_ID.get(owned.defId);
+  return shipDef && !acceleratorHasGun(shipDef, activeFittings(state)) ? ACCELERATOR_NO_GUN : '';
+}
+
 /**
- * Starter-progression: what fitting `def` (replacing `replacedDefId`, if any) does to the jobs the
- * player holds or is offered here. Jobs gate on params.requiredModule; this names the job that
- * pauses when its tool leaves the hull, and the job this fit qualifies for.
+ * What the price does not say about fitting `def` (replacing `replacedDefId`, if any): an
+ * Accelerator with no gun to speed up, and what the fit does to the jobs the player holds or is
+ * offered here. Jobs gate on params.requiredModule; this names the job that pauses when its tool
+ * leaves the hull, and the job this fit qualifies for. Shipworks shows a non-empty answer in the
+ * part's reading and asks again before the purchase.
  */
 export function outfittingJobImpact(state, def, replacedDefId = null, opts = {}) {
   if (!state || !def) return '';
@@ -299,7 +312,7 @@ export function outfittingJobImpact(state, def, replacedDefId = null, opts = {})
     }
     if (lines.length >= 2) break;
   }
-  return lines.join(' ');
+  return [acceleratorNoGunNote(state, def), ...lines].filter(Boolean).join(' ');
 }
 
 export function masslineHeadOutcome(def) {

@@ -95,9 +95,9 @@ const TYPE_FLOOR_PX = 12;
 
 export const floorPx = (px) => Math.max(TYPE_FLOOR_PX, Number.isFinite(px) ? px : TYPE_FLOOR_PX);
 
-const FONT_MONO = (weight, px) => `${weight} ${floorPx(px)}px "Instrument Sans", system-ui, sans-serif`;
+const FONT_MONO = (weight, px) => `${weight} ${floorPx(px)}px "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif`;
 
-const FONT_UI = (weight, px) => `${weight} ${floorPx(px)}px "Instrument Sans", system-ui, sans-serif`;
+const FONT_UI = (weight, px) => `${weight} ${floorPx(px)}px "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif`;
 
 /** Stable 0..1 hash for cosmetic phase offsets (deterministic, never fed into sim). */
 function cosmeticHash01(text) {

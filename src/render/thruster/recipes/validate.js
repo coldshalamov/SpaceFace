@@ -279,25 +279,6 @@ export function validateRecipe(recipe) {
   };
 }
 
-/**
- * Parse JSON text and validate.
- * @param {string} jsonText
- */
-export function parseAndValidateRecipe(jsonText) {
-  let data;
-  try {
-    data = JSON.parse(jsonText);
-  } catch (e) {
-    return {
-      ok: false,
-      errors: [{ severity: 'error', path: '', message: `JSON parse error: ${e.message}` }],
-      warnings: [],
-      recipe: null,
-    };
-  }
-  return validateRecipe(data);
-}
-
 function isNum(v, min, max) {
   return typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
 }

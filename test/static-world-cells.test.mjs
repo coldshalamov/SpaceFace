@@ -84,7 +84,7 @@ test('one carrier draws twelve visible copies in authored order across bitset bo
   assert.deepEqual(colors(), Array.from({ length: 70 }, (_, i) => 100 + i));
 });
 
-test('Foundry applies the shipped palette to a rebased preview and restores the other plates on reentry', async t => {
+test('Foundry keeps the colour of every plate through the light bake and restores the other plates on reentry', async t => {
   t.mock.method(globalThis, 'fetch', async path => {
     if (!/^\/assets\/background\/foundry-light-bake\.(json|bin)$/.test(path)) return new Response(null, { status: 404 });
     return new Response(readFileSync(new URL('..' + path, import.meta.url)));
@@ -94,7 +94,7 @@ test('Foundry applies the shipped palette to a rebased preview and restores the 
     renderer: { initTexture() {} }, loadPart: async () => null, loadDeckTexture: async () => new THREE.Texture(),
   });
   t.after(() => hall.dispose());
-  const fixed = ['steel plating', 'floor paint', 'furnace cores', 'work-lamp lenses']
+  const fixed = ['steel plating', 'floor paint', 'work-lamp lenses']
     .map(name => hall.root.getObjectByName('Foundry ' + name));
   const [tiles, paint] = fixed;
   const authored = tiles.instanceMatrix.array.slice();
@@ -115,10 +115,8 @@ test('Foundry applies the shipped palette to a rebased preview and restores the 
   const cold = colors.array.slice(0, tiles.count * 3);
   await hall.ready;
   const baked = colors.array.slice(0, tiles.count * 3);
-  assert.notDeepEqual(baked, cold);
+  assert.deepEqual(baked, cold, 'the map and the light land in the material, never in the plates');
   assert.equal(tiles.instanceMatrix.version, poseVersion);
-  assert.ok(colors.updateRanges.length > 0);
-  assert.ok(colors.updateRanges.every(({ start, count }) => start + count <= baked.length), 'no spare palette upload');
   assertStationary(fixed, () => hall.applyStaticSectorVisibility(preview));
 
   hall.applyStaticSectorVisibility(placeView(20000));

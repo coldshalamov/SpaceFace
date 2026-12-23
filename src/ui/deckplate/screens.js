@@ -885,7 +885,7 @@ const CRD = 'html body #screens .of-crucible-door';
 /* The door's tiles have to outweigh the FH bridge's tile rule, which carries two :not() classes:
    the door adds .k-screen to tie it and wins by order. */
 const CRD_TILE = 'html body #screens .of-crucible-door.k-screen .fh-tile';
-const CR = 'html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results)';
+const CR = 'html body #screens > .k-screen.sf-crucible-results';
 const CRUCIBLE = `
 ${CRD} .fh-key.fh-key--hazard {
   --dpk-fill:var(--dp-danger); --dpk-rule:none; --dpk-cut:none;
@@ -942,80 +942,6 @@ ${CR} .sf-cru-row .k-word { min-height:36px; font-size:12px; }
 /* the keyboard key a verb answers to, printed inside the verb: a hairline glyph from a manual */
 ${CR} .sf-cru-kbd { ${HINT} margin-left:4px; height:22px; min-width:22px; padding:0 5px; font-size: 12px; }
 ${CR} .k-word--primary .sf-cru-kbd { border-color:rgb(12 12 13 / .38); color:var(--dp-metal-0); }
-/* the refit: the field hugs its hardpoints and stops at a readable width */
-${CR} .sf-cru-stage.k-stage--scroll {
-  box-sizing:border-box; padding:8px 16px; border:14px solid transparent; ${SURFACE} --sf-fade-edge:14px;
-  align-self:start; max-height:100%; width:min(100%, 1040px);
-}
-${CR} .sf-cru-row { align-items:center; min-height:54px; }
-${CR} .sf-cru-row .k-row__sub { display:block; width:max-content; max-width:100%; }
-/* a module's name is a link to its codex entry; it keeps the row's sub size, not the link's own */
-${CR} .sf-cru-row .k-row__sub.sf-entity-link { font-size:14px; line-height:1.4; color:var(--dp-ink-dim); }
-${CR} .sf-cru-slottag {
-  margin-left:12px; font-family:var(--dp-face-read, "Instrument Sans"); font-variation-settings:normal; font-size:12px;
-  letter-spacing:0; text-transform:none; color:var(--dp-ink-mute);
-}
-/* the foot: each key with what it does printed beneath it */
-${CR} .sf-cru-foot .k-words--row { align-items:flex-start; gap:12px 28px; }
-${CR} .sf-cru-foot .k-words--row > li { display:flex; flex-direction:column; align-items:flex-start; gap:8px; max-width:40ch; }
-${CR} .sf-cru-keynote { margin:0; color:var(--dp-ink-dim); line-height:1.4; text-shadow:var(--dp-text-legible); }
-${CR} .sf-cru-keynote[hidden] { display:none; }
-/* offers: a printed card (the ghost ink field, so the card and its cut are visible over the
-   arena), the focused or hovered one lit at the cut; a sold-out card drops to the quiet tier */
-${CR} .sf-cru-card {
-  --dpk-fill:var(--dp-field-ink); --dpk-cut:none; --dpk-bracket:none;
-  box-sizing:border-box; text-align:left; border:14px solid transparent; border-image:none; box-shadow:none; color:var(--dp-ink);
-  background:var(--dpk-cut) border-box, var(--dpk-bracket) border-box, ${CUT_FILL} border-box;
-}
-${CR} .sf-cru-card:hover:not(:disabled) { --dpk-cut:var(--dp-cut-lit); --dpk-fill:var(--dp-field-ink-hi); }
-${CR} .sf-cru-card:focus-visible:not(:disabled) { outline:0 solid transparent !important; --dpk-cut:var(--dp-cut-lit); --dpk-fill:var(--dp-field-ink-hi); --dpk-bracket:var(--dp-bracket); }
-${CR} .sf-cru-card:disabled { --dpk-fill:rgb(255 255 255 / .04); cursor:default; }
-${CR} .sf-cru-card:disabled :is(.sf-cru-name, .sf-cru-blurb, .sf-cru-activation) { color:var(--dp-ink-mute); }
-${CR} .sf-cru-card:is(:hover, :focus-visible):not(:disabled) .sf-cru-verb { color:var(--dp-lamp-hot); }
-${CR} .sf-cru-verb { font-family:var(--dp-face-read, "Instrument Sans"); font-variation-settings:normal; letter-spacing:0; color:var(--dp-ink-mute); }
-${CR} .sf-cru-name { font-family:var(--dp-face-read, "Instrument Sans"); font-variation-settings:normal; text-transform:none; letter-spacing:0; color:var(--dp-ink); }
-${CR} .sf-cru-cardhead { display:flex; align-items:center; gap:10px; min-height:22px; }
-${CR} .sf-cru-cardhead > * { margin:0; }
-${CR} .sf-cru-cardhead .sf-cru-price { margin-left:auto; }
-${CR} .sf-cru-key { ${HINT} height:22px; min-width:22px; font-size: 12px; }
-${CR} .sf-cru-key:empty { display:none; }
-/* the armory scrolls: its last visible row fades into the edge, which is the cue to scroll */
-${CR}.sf-crucible-armory .sf-cru-stage {
-  -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 56px), rgb(0 0 1 / .15));
-  mask-image:linear-gradient(180deg, #000 calc(100% - 56px), rgb(0 0 1 / .15));
-}
-/* a price and the wallet are readings: phosphor */
-${CR} :is(.sf-cru-price, .sf-cru-wallet) { color:var(--dp-phos); font-variant-numeric:tabular-nums; text-shadow:var(--dp-text-legible); }
-${CR} .sf-cru-afford { color:var(--dp-ink-dim); }
-/* the armory's category filter: words on a rail, the open one lit by a lamp bar beneath it */
-${CR} .sf-cru-filters { display:inline-flex; gap:0 22px; width:max-content; max-width:100%; background:${RAIL}; }
-${CR} .sf-cru-filters .k-word {
-  padding:0 0 8px; border:0; background:none; box-shadow:none; cursor:pointer;
-  font-family:var(--dp-face-read, "Instrument Sans"); font-variation-settings:normal; font-size:13px; letter-spacing:0;
-  text-transform:none; color:var(--dp-ink-dim);
-}
-${CR} .sf-cru-filters .k-word::after { display:none; }
-${CR} .sf-cru-filters .sf-cru-count { margin-left:6px; color:var(--dp-ink-mute); font-variant-numeric:tabular-nums; }
-${CR} .sf-cru-filters .k-word:hover { color:var(--dp-ink); }
-${CR} .sf-cru-filters .k-word[aria-pressed='true'] { color:var(--dp-ink); background:${LAMP_UNDER}; }
-${CR} .sf-cru-filters .k-word:focus-visible { outline:0 solid transparent !important; color:var(--dp-ink); background:var(--dp-bracket); }
-${CR} .sf-cru-filters .k-word[aria-pressed='true']:focus-visible { background:var(--dp-bracket), ${LAMP_UNDER}; }
-/* the shelf search rides the filter row — one rail under the text, no box around it */
-${CR} .sf-cru-search {
-  margin-left:auto; align-self:center; width:min(240px, 34vw);
-  font:inherit; color:var(--dp-ink); background:${INPUT_RAIL};
-  border:0; padding:2px 4px 5px; outline:none;
-}
-${CR} .sf-cru-search:focus-visible { outline:0 solid transparent !important; background:${INPUT_RAIL_LIT}; }
-${CR} .sf-cru-search::placeholder { color:var(--dp-ink-mute); opacity:.7; }
-${CR} .sf-cru-search[hidden] { display:none; }
-@media (forced-colors:active) {
-  ${CR} :is(.sf-cru-stage, .sf-cru-card) { border:1px solid CanvasText; background:Canvas; box-shadow:none; }
-  ${CRD} .fh-key.fh-key--hazard { background:ButtonFace; color:ButtonText; }
-  ${CRD_TILE} { background:Canvas; }
-  ${CRD_TILE}[aria-selected='true'] { outline:2px solid Highlight; }
-  ${CR} .sf-cru-filters .k-word[aria-pressed='true'] { background:none; border-bottom:2px solid Highlight; }
-}
 `;
 
 /* PQ-210.05: the results -- two printed fields over the held arena, the run's number as the hero

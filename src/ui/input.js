@@ -37,13 +37,14 @@ import { dedupError } from '../core/warnDedup.js';
 import { createDockIntent } from '../core/dockIntent.js';
 import { dockBiohazardCargo, BIOHAZARD_DECLARATION_FEE, BIOHAZARD_DECLARATION_HOLD_MS } from '../core/dockAccess.js';
 import { laneInputWrite } from '../core/simLaneCommands.js';
+import { sendWheelVerb } from './contextWheel.js';
 import { activeAuthoredRace } from '../systems/racingSteer.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { createPointerLeash, stepPointerLeash, movePointerLeash, resetPointerLeash, leashBreakPx } from './pointerLeash.js';
 import { contextUiAllowed, inputContextFor, topScreenId } from '../data/inputContexts.js';
 import { shouldFreezeFlightSubmit } from '../core/presentationFreeze.js';
 import { nearestSwarmFloorPad, swarmFloorPadQuote, SWARM_FLOOR_ARM_REQUEST } from '../data/swarmFloor.js';
-import { berthOfferStation, berthAnchorFor, isDockableStation, stationDisplayName } from './berthOffer.js';
+import { berthAutopilotStation, berthOfferStation, berthAnchorFor, isDockableStation, stationByStationId, stationDisplayName } from './berthOffer.js';
 
 const DRILL_MASSLINE_DEF_IDS = new Set(['tether_standard', 'attachment_massline']);
 
@@ -446,6 +447,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
 
   function doFlightInteract() {
     if (isUiInteractionFenced(state) || state.mode !== 'flight' || state.ui?.docked) return false;
+    const quote = swarmFloorPadQuote(nearestSwarmFloorPad(state));
+    if (quote) {
+      bus.emit(SWARM_FLOOR_ARM_REQUEST, quote);
+      return true;
+    }
     if (dockInRange) { doDock(); return true; }
     // Capture-bot finding (2026-11-20): a stranger could not dock by flying at the ring. Near a
     // station, the interact key hands the approach to the autopilot, which flies the corridor
@@ -457,17 +463,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // Mid-run, the interact key does not hand the ship to the autopilot for a station nobody
     // picked: the HUD does not offer it then either (flightHelm.resolveBerthOffer).
     if (offer && (offer.chosen || !activeAuthoredRace(state))) return flyToBerth(offer.station);
-    const quote = swarmFloorPadQuote(nearestSwarmFloorPad(state));
-    if (!quote) return false;
-    const terms = document.querySelector(`#sf-floorpads [data-floor-quote="${quote.entityId}"]`);
-    if (!terms?.getClientRects().length || Number(getComputedStyle(terms).opacity) < 0.5) return false;
-    bus.emit(SWARM_FLOOR_ARM_REQUEST, quote);
-    return true;
+    return false;
   }
 
   // The berth autopilot (2026-11-20): from the station's marker at any distance in the sector.
   // The flight computer cruises there (it owns the boost while it flies), slows for the corridor
-  // mouth, rides the lane and parks at the berth; any steering or the brake takes the helm back.
+  // mouth, rides the lane and docks (finishBerthRun); any steering or the brake takes the helm back.
   function flyToBerth(berth) {
     if (!isDockableStation(berth) || state.mode !== 'flight' || state.ui?.docked) return false;
     // DEMO-ADV-2: the course carries its own provenance. The opening rail retires only the berth
@@ -489,7 +490,18 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     bus.emit('audio:cue', { id: 'ui_confirm' });
     state.ui = state.ui || {};
     state.ui.berthAutopilotStationId = berth.id;
+    berthRunAsked = false;
     return true;
+  }
+  // One press is the whole trip: the run asks for the berth the moment the dock gate opens. It asks
+  // once, so a refusal speaks once and leaves E on the glass; taking the helm back ends the run.
+  let berthRunAsked = false;
+  function finishBerthRun() {
+    if (berthRunAsked || !dockInRange || isUiInteractionFenced(state)) return;
+    const berth = berthAutopilotStation(state);
+    if (!berth || ((berth.data && berth.data.stationId) || berth.id) !== dockStationId) return;
+    berthRunAsked = true;
+    doDock();
   }
   // The berth run's marker is retired when the autopilot lets go (steer, brake, arrival) or the
   // ship docks, so nothing downstream can read a finished run as live.
@@ -499,8 +511,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   // The chart's place card asks for the same thing by station id: bus 'nav:flyToBerth' { stationId }.
   unsubscribers.push(bus.on('nav:flyToBerth', (p) => {
     const id = p && p.stationId;
-    const station = id != null && state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
-    if (!flyToBerth(station)) bus.emit('toast', { text: 'No berth to fly to from here', kind: 'warn', ttl: 2 });
+    if (!flyToBerth(stationByStationId(state, id))) bus.emit('toast', { text: 'No berth to fly to from here', kind: 'warn', ttl: 2 });
   }));
 
   function matchesBinding(ev, binding) {
@@ -1361,13 +1372,21 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (isUiInteractionFenced(state) || screenManager.isOpen() || (state.ui && state.ui.docked) || state.mode !== 'flight') return;
     if (!isPinch && wheelTargetScrolls(ev.target)) return;
 
+    // Chrome turns Shift+wheel sideways, and Shift is Boost: read it as the same roll.
+    const dy = Number(ev.deltaY) || (ev.shiftKey ? Number(ev.deltaX) : 0) || 0;
+    if (dy === 0) return;
+    // With something on the Rope the wheel is the winch. Ctrl+wheel (or a pinch) still zooms.
+    if (!isPinch && state.player?.tether?.active) {
+      const steps = Math.abs(dy) / (ev.deltaMode === 1 ? 3 : ev.deltaMode === 2 ? 1 : 100);
+      if (sendWheelVerb(ctx, { action: dy < 0 ? 'reelIn' : 'reelOut', phase: 'notch', steps })) return;
+    }
+
     let delta = 0;
     if (isPinch) {
       // Proportional smooth zoom for trackpad pinch/expand gestures. Exponential in the
       // wheel delta so the feel matches the per-notch multiplicative step below: equal
       // finger travel always buys the same zoom ratio, and small deltas stay precise.
-      const rawY = Number(ev.deltaY) || 0;
-      const clampedY = Math.max(-100, Math.min(100, rawY));
+      const clampedY = Math.max(-100, Math.min(100, dy));
       const currentPinchZoom = (state.camera && state.camera.zoom) || 144;
       delta = currentPinchZoom * (Math.exp(clampedY * 0.002) - 1);
     } else {
@@ -1376,7 +1395,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       // linear max(16, 8%) step felt stiff far out and jumpy close in, then spent ~1s
       // easing through ZOOM_LERP — that double lag was the molasses.
       const currentZoom = (state.camera && state.camera.zoom) || 144;
-      const factor = ev.deltaY > 0 ? 1.15 : 1 / 1.15;
+      const factor = dy > 0 ? 1.15 : 1 / 1.15;
       delta = currentZoom * (factor - 1);
     }
     if (delta !== 0) {
@@ -1793,12 +1812,14 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // underneath it. Use the same focus graph as screens and native buttons.
     const dossier = ctx.entityLinks?.padDialog;
     const find = ctx.globalFind?.padDialog;
-    const popup = dossier || find || ctx.registry?.get?.('ui')?.comms?.padDialog;
+    // A failed launch covers everything, so its two buttons come before any other popup.
+    const launchFailed = document.querySelector('.sf-launch-failed');
+    const popup = launchFailed || dossier || find || ctx.registry?.get?.('ui')?.comms?.padDialog;
     if (popup) {
       cancelPadVerbs();
       if (gp.actions.cancel?.pressed) {
-        if (dossier) ctx.entityLinks.close();
-        else if (find) ctx.globalFind.close();
+        if (!launchFailed && dossier) ctx.entityLinks.close();
+        else if (!launchFailed && find) ctx.globalFind.close();
         else popup.querySelector('[data-pad-back]')?.click();
         return;
       }
@@ -2122,6 +2143,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     _seenPadSeq = padSeq;
     _seenTouchSeq = touchSeq;
     syncPromptDevice();
+    finishBerthRun();
     // The host samples through loading, including the callback that attempts
     // reveal. Consume edges without opening a menu behind the opaque shell.
     if (pads.blurred || state.render?.loadSession?.veil?.opaque) {

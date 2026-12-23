@@ -21,8 +21,8 @@ const DEFS = new Map([...WEAPONS, ...MODULES].map((d) => [d.id, d]));
 test('B031: every starter fits a damaging gun plus its tag verb hardware — nothing drops silently', () => {
   const EXPECTED_VERB = {
     starter_hitch: ['wpn_pulse_laser_s', 'mod_mining_laser_s'],           // gun + work
-    starter_pelican: ['wpn_pulse_laser_s', 'mod_winch_hd'],               // gun + rope
-    starter_wasp: ['wpn_pulse_laser_s', 'wpn_autocannon_s', 'mod_ram_plate'], // gun + shove-gun + ram
+    starter_mule: ['wpn_autocannon_s', 'mod_ram_plate'],                  // shove-gun + ram
+    starter_wasp: ['wpn_pulse_laser_s', 'mod_ram_plate'],                 // two guns + ram
   };
   for (const starter of NEW_GAME_STARTERS) {
     const shipDef = SHIPS.find((s) => s.id === starter.shipId);

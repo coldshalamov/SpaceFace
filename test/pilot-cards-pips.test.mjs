@@ -89,8 +89,8 @@ function runState({ nodes = [], cards = ['gunner_plus_shot', 'gunner_bounce', 'l
 }
 
 test('rank pips read the cap from the card, and the composes line names the held partner', () => {
-  // Shot's cap is its own smaller number; every other ranked card reads its own maxRank. Nothing
-  // on the face hard-codes 3, so a cap-5 ladder (job 26) changes no screen code.
+  // Shot and Wide Mind stop below the shared cap; every ranked card reads its own maxRank. Nothing
+  // on the face hard-codes a number, so a cap change changes no screen code.
   for (const id of swarmRankCardIds()) {
     const face = pilotCardFace(runState({ nodes: times(id, 1) }), id);
     if (getPilotCard(id).maxRank === 1) {
@@ -109,7 +109,7 @@ test('rank pips read the cap from the card, and the composes line names the held
   // Hold +1 Shot, and Bounce's face teaches the pair in job 01's own line — both ways round.
   const held = runState({ nodes: ['gunner_plus_shot'] });
   const bounce = pilotCardFace(held, 'gunner_bounce');
-  assert.deepEqual(bounce.rank, { held: 0, max: 5 }, 'Bounce ladder is five (fh2-feel-swarm-curve-26)');
+  assert.deepEqual(bounce.rank, { held: 0, max: 3 }, 'Bounce ladder is three (dir.card-set.md Part A)');
   assert.match(bounce.text, /bounce once/, 'Bounce delta is rank 1');
   assert.deepEqual(bounce.composes, { id: 'gunner_plus_shot', name: '+1 Shot', line: 'Every bolt in the spread bounces.' });
   const shot2 = pilotCardFace(runState({ nodes: ['gunner_bounce'] }), 'gunner_plus_shot');
@@ -121,7 +121,7 @@ test('rank pips read the cap from the card, and the composes line names the held
   const wide = pilotCardFace(runState({ nodes: ['conjurer_strong_mind'] }), 'conjurer_wide_mind_rank');
   assert.deepEqual(wide.composes, { id: 'conjurer_strong_mind', name: 'Strong Mind', line: 'More boxes, each thrown harder.' });
 
-  // The stylesheet sizes a cap-4 and cap-5 pip row instead of clipping it.
+  // The stylesheet sizes deeper pip rows instead of clipping them.
   assert.match(PILOT_CARDS_CSS, /\.pc__pips\[data-rank\$="\/4"\] \.pc__pip \{ width:14px; \}/);
   assert.match(PILOT_CARDS_CSS, /\.pc__pips\[data-rank\$="\/5"\] \.pc__pip \{ width:12px; \}/);
   assert.match(PILOT_CARDS_CSS, /\.pc__card\[data-frame="legendary"\]/, 'the rare frame is styled');
@@ -155,8 +155,8 @@ test('the dealt hand prints pips to each cap, one composes line, and the legenda
   const pipsOf = (card) => card.all((n) => n.className === 'pc__pips')[0];
   assert.equal(pipsOf(shotCard).children.length, 3, 'Shot pips stop at its own cap of 3 (fh2-feel-swarm-curve-26b)');
   assert.equal(pipsOf(shotCard).dataset.rank, '2/3', 'held 1 of 3: this pick buys rank 2');
-  assert.equal(pipsOf(bounceCard).children.length, 5, 'Bounce pips read its cap of 5');
-  assert.equal(pipsOf(bounceCard).dataset.rank, '2/5');
+  assert.equal(pipsOf(bounceCard).children.length, 3, 'Bounce pips read its cap of 3');
+  assert.equal(pipsOf(bounceCard).dataset.rank, '2/3');
   assert.equal(pipsOf(dominoCard), undefined, 'a legendary prints no pips');
 
   const composesOf = (card) => card.all((n) => n.className === 'pc__composes').map((n) => n.textContent);

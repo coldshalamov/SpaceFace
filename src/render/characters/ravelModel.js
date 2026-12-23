@@ -4,7 +4,6 @@ import * as THREE from 'three';
 import { mergeCompatibleGeometries } from '../geometryMerge.js';
 import { RAVEL as C } from '../../data/ravel.js';
 const TAU=Math.PI*2, sat=x=>Math.max(0,Math.min(1,x));
-const smooth=x=>{x=sat(x);return x*x*(3-2*x);};
 function materials(){
  const m={
   shell:new THREE.MeshPhysicalMaterial({color:0xd1c2a4,metalness:0.24,roughness:0.43,clearcoat:0.3}),

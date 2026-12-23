@@ -35,8 +35,8 @@ test('the rescue rock is forward-abeam so Helios stands behind the first lesson'
     const dx = specs.rock.pos.x - 100;
     const dz = specs.rock.pos.z - 200;
     assert.ok(dz > 30, `rock is ahead of the nose-facing seat (dz ${dz})`);
-    assert.ok(Math.abs(dx) > 55, `rock stays readably to one side (dx ${dx})`);
-    assert.ok(Math.hypot(dx, dz) > 74 && Math.hypot(dx, dz) < 76, 'rock keeps the authored 75 m lesson range');
+    assert.ok(Math.abs(dx) > 35, `rock stays readably to one side (dx ${dx})`);
+    assert.ok(Math.hypot(dx, dz) > 50 && Math.hypot(dx, dz) < 66, 'rock sits a short reach from the nose');
   }
 });
 

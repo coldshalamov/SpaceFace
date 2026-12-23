@@ -7,7 +7,6 @@ import { modelTruthRow } from './modelTruth.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 
 export const LATCH_NINE_PLACE_ID = 'place_latch_nine';
-export const LATCH_NINE_PART_ID = 'latch-nine';
 export const LATCH_NINE_ROLE = 'latch_nine';
 // Editable Forge body, compressed release and native paddles are published on the default route.
 // Source identity, scene admission and live native ownership still decide service readiness.

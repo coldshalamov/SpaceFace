@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { applyAuthoredMaterialProfile, configureAuthoredMaterialProfiles } from './authoredMaterialProfiles.js';
 import { rockTriplanarFamilyForAsset } from './rockTriplanar.js';
 import { calibrateWaspTrimEmission } from './waspTrimEmission.js';
+import { registerReaverTrim } from './ships/reaverPirate.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { installAuthoredPackedOrmOnPrimitives } from './packedOrmShader.js';
 import { prepareHullLayoutGeometry } from './illustratedHullLayout.js';
@@ -1546,8 +1547,9 @@ async function createRuntime(renderer) {
     residency,
     counters: boundPerfCountersForRenderer(renderer),
     fetchImpl: fetchAuthoredAsset,
-    configureGltfLoader: async (loader) => {
+    configureGltfLoader: async (loader, metadata) => {
       await attachRuntimeDecoders(loader, renderer, decoders, disposableDecoders);
+      registerReaverTrim(loader, metadata);
     },
     prepareDecoded(decoded, packageMetadata, renderUrl, plan) {
       const pilot = lookupAsset(packageMetadata.assetId);

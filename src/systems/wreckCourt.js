@@ -890,7 +890,6 @@ export function createWreckCourtSystem() {
       const on = (event, fn) => { const off = ctx.bus?.on?.(event, fn); if (typeof off === 'function') this.off.push(off); };
       on('mission:accepted', (p) => { const m = ctx.state.missions?.active?.find((m) => m.id === p?.missionId) || p;
         if (m?.params?.wreckCourtCaseId) this.open({ caseId: m.params.wreckCourtCaseId, seed: m.params.seed, origin: m.params.wreckCourtOrigin || m.params.wreckPos, missionId: m.id }); });
-      on('wreckCourt:open', (p) => this.open(p));
       on('wreckCourt:action', (p) => { const result = this.action(p); ctx.bus.emit('wreckCourt:result', { ...result, requestId: p?.requestId }); });
       on('scan:pulse', (p) => { if (p?.source !== 'player-scanner' || !this.session) return;
         this.observe(); for (const b of this.session.bodies) for (const mode of SCAN_MODES) this.action({ verb: 'scan', targetId: b.id, mode }); });

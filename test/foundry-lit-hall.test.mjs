@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import * as THREE from 'three';
 import { FOUNDRY_BILLET } from '../src/data/foundryArenaPlan.js';
 import { createVisualFactory } from '../src/render/visualFactory.js';
+import { foundryCoreColor } from '../src/render/look.js';
 import {
   FOUNDRY_GRATE_TOP_Y, FOUNDRY_LEVEL_PLAN, FOUNDRY_WALL_EDGE_H, FOUNDRY_WALL_FOOT_H, LEVEL_COLORS, buildFoundryLevelRows,
   foundryOccupancyBoxes,
@@ -33,7 +34,8 @@ test('the deck is never black: the cool fill is at least 18 percent of the brigh
   assert.ok(FOUNDRY_HEMI_FILL >= FOUNDRY_DECK_FILL_RATIO * FOUNDRY_POOL_PEAK_IRRADIANCE,
     'fill irradiance must be at least 18 percent of the pool peak so unlit deck reads as steel');
   assert.ok(FOUNDRY_HEMI_SKY[2] > FOUNDRY_HEMI_SKY[0], 'the shadow fill is cool (bluer than red)');
-  assert.ok(FOUNDRY_HEMI_SKY[2] > 2 * FOUNDRY_HEMI_SKY[0], 'the shadow fill is deep blue, not grey');
+  const cool = FOUNDRY_HEMI_SKY[2] / FOUNDRY_HEMI_SKY[0];
+  assert.ok(cool >= 1.03 && cool <= 1.5, `the shadow fill is cold steel, never a saturated blue (${cool})`);
   assert.ok(FOUNDRY_LIGHT_RAMP.fire.high[0] > FOUNDRY_LIGHT_RAMP.fire.high[2], 'the key pools are warm');
   assert.ok(lum(FOUNDRY_HEMI_GROUND) < lum(FOUNDRY_HEMI_SKY), 'the floor bounce is darker than the fill from above');
 });
@@ -48,14 +50,14 @@ test('structure the pilot steers around is authored a step above the deck, hazar
   }
 });
 
-test('deck albedo reads as dark steel: plating 0.10 to 0.14 linear once the worn map multiplies it', () => {
+test('deck albedo reads as night steel: plating 0.055 to 0.085 linear once the worn map multiplies it', () => {
   const finishes = foundryDeckAlbedoFinishes();
   const mean = finishes.reduce((sum, hex) => {
     const c = new THREE.Color(hex);
     return sum + lum([c.r, c.g, c.b]);
   }, 0) / finishes.length;
   const plate = mean * FOUNDRY_WORN_STEEL_MEAN;
-  assert.ok(plate >= 0.10 && plate <= 0.14, `plate luminance ${plate} stays within 0.10 to 0.14 of ${FOUNDRY_DECK_ALBEDO_LINEAR}`);
+  assert.ok(plate >= 0.055 && plate <= 0.085, `plate luminance ${plate} stays within 0.055 to 0.085 of ${FOUNDRY_DECK_ALBEDO_LINEAR}`);
 });
 
 test('Foundry work lights sit below warnings and the crane hands off the same hot-edged billet', async t => {
@@ -65,7 +67,7 @@ test('Foundry work lights sit below warnings and the crane hands off the same ho
   const find = name => set.root.getObjectByName('Foundry ' + name);
   const work = find('work-lamp lenses').material.color;
   const warning = find('blast door lamps').material.color;
-  const core = find('furnace cores').material.color;
+  const core = foundryCoreColor();
   assert.ok(work.r < 1 && warning.r > 1 && core.r > warning.r);
   assert.equal(find('billet drop zone').material, find('blast door lamps').material);
   const factory = createVisualFactory();
@@ -127,14 +129,15 @@ test('the shader keeps its contract: hemisphere, ramp, event, no rig, no fixed a
   assert.equal(a.customProgramCacheKey(), b.customProgramCacheKey());
 });
 
-// Every row top of the level at HEAD before the edge bands (recorded with a one-off node one-liner). The start
-// press's solid die bed (top -23.22) left the steel rows for the slat grates, which keep that top. The top wall's cap
+// Every row top of the level at HEAD before the edge bands (recorded with a one-off node one-liner). The hearth's
+// bars stand 2.4 over the deck. The start press's solid die bed (top -23.22) left the steel rows for the slat grates, which keep that top. The top wall's cap
 // lost its catwalk (67.5), rail posts (78), rail (79) and amber marker housings (52.1): the far works skyline stands
 // there now, and they cut across it.
-const HEAD_ROW_TOPS = [-23.4, -23, -22.1, -22, -21, -20, -16, -15, -14, -13, -12, -6, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
+const HEAD_ROW_TOPS = [-23.4, -23, -22, -21.6, -21, -20, -16, -15, -14, -13, -12, -6, -3.4, 0.5, 2, 3, 3.2, 4, 5.2,
   6.4, 8, 9.2, 12, 12.5, 13.65, 14, 14.4, 14.5, 14.8, 16.6, 18, 23.65, 24, 26.5, 26.6, 29, 38, 38.5, 41, 43.65, 44, 44.1,
   44.4, 44.5, 44.8, 46, 51.35, 51.65, 52, 52.4, 52.5, 52.8, 53.3, 58, 62, 76, 80, 96, 125.1, 126, 131,
-  139.65, 140, 145, 153];
+  // The columns are sawn off at 34, under the lens.
+  33.65, 34, 145, 153];
 
 test('T7 structural steel keeps its heights and the new crossed patches stay below the sightline', () => {
   const { blocks, breaches } = buildFoundryLevelRows();
@@ -149,8 +152,9 @@ test('T7 structural steel keeps its heights and the new crossed patches stay bel
   for (const top of HEAD_ROW_TOPS) assert.ok(tops.has(top), `a row top at ${top} is gone: walls and machines keep their heights`);
   assert.equal(Math.round(FOUNDRY_GRATE_TOP_Y * 1000) / 1000, -23.22, 'the slatted die beds sit where the solid bed did');
   const foot = -24 + FOUNDRY_WALL_FOOT_H;
-  const wallTops = [24, 44, 62, 80, 96, 125.1, 140, 153, 52, 58, 76, 67.5, 46, 41, 38, 29, 26.5, 14, 12, 18, 16.6, 44.4, 44.5, 44.8, 52.4, 52.5, 52.8];
-  const allowed = new Set([foot, ...wallTops.map(t => Math.round((t + FOUNDRY_WALL_EDGE_H) * 1000) / 1000)]);
+  const wallTops = [24, 44, 62, 80, 96, 125.1, 34, 153, 52, 58, 76, 67.5, 46, 41, 38, 29, 26.5, 14, 12, 18, 16.6, 44.4, 44.5, 44.8, 52.4, 52.5, 52.8];
+  // The sawn columns add their collar and the dark hollow inside it.
+  const allowed = new Set([foot, 35.2, 34.4, ...wallTops.map(t => Math.round((t + FOUNDRY_WALL_EDGE_H) * 1000) / 1000)]);
   const added = [...tops].filter(t => !HEAD_ROW_TOPS.includes(t));
   assert.ok(added.every(t => (t > 0 && t < 2) || allowed.has(t) || HEAD_ROW_TOPS.includes(Math.round((t - FOUNDRY_WALL_EDGE_H) * 1000) / 1000)),
     `only the flight-plane bands, the wall foot and the cap edge strip are new, got ${added}`);
@@ -166,7 +170,7 @@ test('T6 a source on one side of a wall contributes nothing on the far side, and
   assert.equal(occ.segmentBlocked(-30, 60, 30, 60), false, 'past the wall end the way is open');
   const light = eventPass();
   light.setOccupancy(occ);
-  light.setSustained([{ x: -30, z: 0, radius: 80, colorHex: 0xffffff, intensity: 1, steady: true }]);
+  light.setSustained([{ x: -30, z: 0, radius: 80, colorHex: 0xffffff, intensity: 1 }]);
   light.update(0.016, { sources: [] }, { position: { x: 0, z: 0 } }, null);
   const read = (x, z) => {
     const col = Math.floor((x - light.rect.x) * light.rect.z * 96);
@@ -198,7 +202,7 @@ test('the occupancy grid marks walls solid, rotates banks, and softens the deck 
 test('ships near a blast light up: the hull tint reads the splat and its program key moved on', async t => {
   const { makeFoundryBodyLightMaterial, FOUNDRY_BODY_LIGHT_PROGRAM } =
     await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
-  assert.match(FOUNDRY_BODY_LIGHT_PROGRAM, /-v3$/);
+  assert.match(FOUNDRY_BODY_LIGHT_PROGRAM, /-v4$/);
   const lit = lighting(t);
   const source = new THREE.MeshStandardMaterial();
   const tint = makeFoundryBodyLightMaterial(source, lit);
@@ -207,11 +211,11 @@ test('ships near a blast light up: the hull tint reads the splat and its program
   tint.onBeforeCompile(shader);
   assert.match(shader.vertexShader, /foundryEventAt\(hallSeat\)/);
   assert.match(shader.fragmentShader, /foundryBodyFlare/);
-  assert.match(tint.customProgramCacheKey(), /spaceface-foundry-body-tint-v3$/);
+  assert.match(tint.customProgramCacheKey(), /spaceface-foundry-body-tint-v4$/);
 });
 
-test('T4 albedo bands: plate 0.10-0.14, grating 0.06, grout 35 percent under plate and never below 0.03', () => {
-  assert.ok(FOUNDRY_DECK_ALBEDO_LINEAR >= 0.10 && FOUNDRY_DECK_ALBEDO_LINEAR <= 0.14);
+test('T4 albedo bands: plate 0.055-0.085, grating 0.06, grout 35 percent under plate and never below 0.03', () => {
+  assert.ok(FOUNDRY_DECK_ALBEDO_LINEAR >= 0.055 && FOUNDRY_DECK_ALBEDO_LINEAR <= 0.085);
   assert.equal(FOUNDRY_GRATING_ALBEDO_LINEAR, 0.06);
   assert.ok(FOUNDRY_GROUT_ALBEDO_LINEAR >= 0.03);
   assert.ok(FOUNDRY_GROUT_ALBEDO_LINEAR <= FOUNDRY_DECK_ALBEDO_LINEAR * 0.65 + 1e-9, 'grout is at least 35 percent darker than plate');

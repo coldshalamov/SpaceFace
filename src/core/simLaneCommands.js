@@ -191,10 +191,6 @@ export function laneSetNavWaypoint(state, waypoint) {
   if (_sink) { _sink({ kind: 'nav', waypoint }); return true; }
   return applyLaneNav(state, { waypoint });
 }
-export function laneClearNavWaypoint(state) {
-  if (_sink) { _sink({ kind: 'nav', clear: true }); return true; }
-  return applyLaneNav(state, { clear: true });
-}
 
 // Wall-clock keepalive — registry.keepalive(0, frameDt) is sim-owned under the
 // lane, so the worker's registry must receive the frame dt explicitly. The
@@ -221,11 +217,6 @@ export function laneRemoveEntity(id, opts) {
   const token = nextLaneToken('remove');
   _sink({ kind: 'remove', token, id, opts: opts || null });
   return token;
-}
-export function lanePromote(p) {
-  if (!_sink || !p || p.id == null) return false;
-  _sink({ kind: 'promote', id: p.id, source: p.source || 'actor', reason: p.reason || '' });
-  return true;
 }
 
 // ---------------------------------------------------------------------------

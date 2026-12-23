@@ -46,10 +46,10 @@ export function tareFragmentSpec(mass, spot, robotId, simTime) {
     data: {
       tareFragment: true, parentType: 'story_prop',
       callsign: 'MEASURE FRAGMENT',
-      scanLabel: 'Measure Engine fragment — weighed, Line-trial currency',
+      scanLabel: 'Measure Engine fragment — weighed. Rope it: your Rope goes up a Class',
       scannerSignalKind: 'anomaly',
       homeSectorId: TARE.sectorId,
-      // The Class-trial contract (src/systems/faction_verge.js _tickLineTrial): a
+      // The Class-trial contract (src/systems/lineProgression.js _takeTrial): a
       // fragment on the player's Line whose mass a weighing machine has recorded.
       typeId: VERGE_LINE_TRIAL.fragmentTypeId,
       weighedMass: mass, weighedBy: robotId, weighedAt: simTime,
@@ -258,9 +258,6 @@ export function createTare() {
           e.data.weighedMass = e.mass;
           e.data.weighedBy = robot.id;
           e.data.weighedAt = Number(s.simTime) || 0;
-          this.bus?.emit('verge:massWeighed', {
-            engineId: robot.id, entityId: e.id, mass: e.mass, tick: s.tick,
-          });
         }
         if (e.data.tareRead !== true) {
           e.data.tareRead = true;

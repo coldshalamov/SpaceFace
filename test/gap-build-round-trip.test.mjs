@@ -304,6 +304,9 @@ test('one shared profile: a Swarm build reaches the Adventure rig screen priced,
   assert.ok(cleared(), 'round 1 calls itself cleared');
   for (let i = 0; i < 600 && state.run.phase !== 'draft'; i++) step();
   assert.equal(state.run.phase, 'draft', 'the cleared round returns to the pause');
+  // Round 1's breath deals one card; this build wants the two hands a later breath deals.
+  state.run.wave = 2;
+  runSession._handLimit = state.run.pilot.banked;
   for (let take = 0; take < 2; take++) {
     const index = state.run.pilot.offer.cards.indexOf(SWARM_RANK_SHOT_ID);
     assert.ok(index >= 0, 'the live hand deals +1 Shot');
@@ -379,7 +382,7 @@ test('one shared profile: a Swarm build reaches the Adventure rig screen priced,
   const launch = launchSwarm(SEED + 1);
   const hull = activeShip(state);
   assert.equal(hull.defId, HULL, 'the run flies the hull the door launched');
-  assert.ok(hull.fittings.includes(launch.retryOpeningEquipment.gun.defId), 'the free opening gun is fitted');
+  assert.ok(hull.fittings.includes(launch.loadout[0].defId), 'the free opening gun is fitted');
   assert.equal(hull.fittings.includes(RIG), false, 'the Adventure purchase is not on the Swarm hull');
   assert.deepEqual(attackModifiersFromFit({ data: { fittings: hull.fittings } }, gun), [],
     'the Swarm hull compiles bare: nothing from the hangar crosses');

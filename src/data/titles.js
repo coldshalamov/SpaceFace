@@ -86,10 +86,6 @@ export const AURA_TITLES = Object.freeze([THUNDERCHILD, ...COUNTER_TITLES]);
 
 export const TITLE_DEFS_BY_ID = new Map(AURA_TITLES.map((def) => [def.id, def]));
 
-export function titleDefFor(titleId) {
-  return TITLE_DEFS_BY_ID.get(titleId) || null;
-}
-
 export const TITLES = Object.freeze([THUNDERCHILD, ...COUNTER_TITLES]);
 
 /** Live titlesSeen ids are authoredId:succession:holder or authoredId:holder:tick. */

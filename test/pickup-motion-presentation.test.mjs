@@ -1,8 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {
-  resolvePickupHaloPose,
-} from '../src/render/pickupMotionPresentation.js';
 import { createPickupMotionTracker } from './helpers/pickupMotionHarness.mjs';
 
 function createMockPickupMesh() {
@@ -122,35 +119,6 @@ test('renderer reduced-motion setting controls pickup motion and overrides the l
   assert.equal(mesh.userData.pickupHalo.visible, false);
   assert.equal(mesh.userData.pickupHalo.material.opacity, 0);
   assert.ok(mesh.userData.gem.position.x !== 0 || mesh.userData.gem.position.z !== 0);
-});
-
-test('pickup halo: precesses with sim time and kicks on the double-flash beat', () => {
-  const a = resolvePickupHaloPose(10, 0.3, false);
-  const b = resolvePickupHaloPose(10.5, 0.3, false);
-  assert.notEqual(a.spinX, b.spinX, 'ring precesses around X');
-  assert.notEqual(a.spinY, b.spinY, 'ring precesses around Y');
-  // Deterministic: the same inputs produce the same pose (no wall clock, no Math.random).
-  assert.deepEqual(resolvePickupHaloPose(10, 0.3, false), a, 'pose is pure');
-  // Somewhere on the 1.613 s beat cycle the flash fires, and the glow always carries the kick
-  // (the sine breath modulates around it, it never cancels it).
-  let sawKick = false;
-  for (let t = 0; t < 4; t += 1 / 120) {
-    const pose = resolvePickupHaloPose(t, 0.3, false);
-    if (pose.kick > 0.5) sawKick = true;
-    assert.ok(pose.glow >= 0.55 - 0.18 + pose.kick * 0.45 - 1e-9, 'flash drives the glow');
-    assert.ok(pose.glow > 0 && pose.glow <= 1.2, `glow stays bounded: ${pose.glow}`);
-  }
-  assert.ok(sawKick, 'the double-flash beat fires inside one cycle window');
-});
-
-test('pickup halo: reduced motion holds the plane and softens the flash', () => {
-  const still1 = resolvePickupHaloPose(10, 0.3, true);
-  const still2 = resolvePickupHaloPose(14, 0.3, true);
-  assert.equal(still1.spinX, still2.spinX, 'ring plane frozen under motionReduce');
-  assert.equal(still1.spinY, still2.spinY, 'ring plane frozen under motionReduce');
-  const moving = resolvePickupHaloPose(10, 0.3, false);
-  const calm = resolvePickupHaloPose(10, 0.3, true);
-  assert.ok(calm.kick <= moving.kick, 'flash softened under motionReduce');
 });
 
 test('CX-093 pickup halo: tracker suppresses any legacy ring/halo so 0 rims/rings draw on pickups', () => {

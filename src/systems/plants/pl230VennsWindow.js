@@ -44,8 +44,6 @@ export const VENNS_WINDOW_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-export const VENN_SALT = 'plantsPl230Venn';
-
 /** Fixed crescent layout off the live station body. */
 export function crescentFor(origin, t = VENNS_WINDOW_TUNING) {
   const h = hash32(t.bearingSalt, t.stationId);

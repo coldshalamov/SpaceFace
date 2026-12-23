@@ -11,6 +11,7 @@
 // visit position instead of a hand-copied point, and the hazard owner's spawn spec for display totems.
 import { nestPosition } from '../../../src/data/nestVisit.js';
 import { hazardTotemSpawnSpec } from '../../../src/systems/hazardTotems.js';
+import { makeEnemySpawnSpec } from '../../../src/systems/enemySpawnSpec.js';
 
 const dist2 = (a, b) => (a.pos.x - b.pos.x) ** 2 + (a.pos.z - b.pos.z) ** 2;
 
@@ -834,7 +835,25 @@ function nestBaffle(ctx) {
     nestBaffleSpawned: made.length, nestBaffleIds: made };
 }
 
+/** Three hostile hulls (light, medium, heavy) ahead of the pilot at fight distance, side-on enough to read
+ *  their form in both views. Real spawn specs, so paint, rim and shadow are the ones a fight draws. */
+function shipLineup({ state, spawn }) {
+  const pl = state.entities.get(state.playerId);
+  if (!pl || typeof spawn !== 'function') return { events: [], holdFrames: 3 };
+  const h = Number(pl.rot) || 0;
+  const rows = [['wasp_swarmer', 48, -34, 2.6], ['reaver_pirate', 62, 6, 2.2], ['bruiser_brawler', 72, 58, -2.5]];
+  const placed = [];
+  for (const [id, ahead, side, turn] of rows) {
+    const pos = { x: pl.pos.x + Math.cos(h) * ahead - Math.sin(h) * side, z: pl.pos.z + Math.sin(h) * ahead + Math.cos(h) * side };
+    const e = spawn({ ...makeEnemySpawnSpec(id, 1, pos), rot: h + turn });
+    if (e) placed.push(id);
+  }
+  return { events: [], holdFrames: 3, placed };
+}
+
 export const STAGES = Object.freeze({
+  'ship-lineup': shipLineup,
+  'ship-trick': shipTrick,
   'nest-baffle': nestBaffle,
   gunhit,
   'rock-interior-bay': (c) => rockInteriorHero(c, 'place_rockint_bay_frame'),
@@ -864,6 +883,23 @@ export const STAGES = Object.freeze({
   'totem-radiation': radiationRead(false), 'totem-radiation-charged': radiationRead(true),
   'totem-bell': shieldBellRead(false), 'totem-bell-charged': shieldBellRead(true),
 });
+
+/** The flown hull's own trick on the frame it lands, from the receipt the simulation publishes for it. */
+function shipTrick({ state, spawn }) {
+  const pl = state.entities.get(state.playerId);
+  const h = Number(pl.rot) || 0, cos = Math.cos(h), sin = Math.sin(h);
+  const at = (ahead, side) => ({ x: pl.pos.x + cos * ahead - sin * side, z: pl.pos.z + sin * ahead + cos * side });
+  const foe = (ahead, side) => spawn({ ...makeEnemySpawnSpec('reaver_pirate', 1, at(ahead, side)), rot: h + 2.4 });
+  const speed = 180, velocity = { x: cos * speed, z: sin * speed };
+  const events = {
+    ship_kestrel: () => [['tether:latched', { sourceId: pl.id, targetId: foe(0, 110).id, catchDv: 60 }]],
+    ship_wasp: () => [['ship:boostStart', { shipId: pl.id, burnDir: h }]],
+    ship_hornet: () => [['tether:cut', { targetId: null, launchDv: 70, velocity }]],
+    ship_mule: () => [['blade:struck', { shipId: pl.id, targetId: foe(34, 10).id, stopped: false, side: 1, count: 1,
+      speed: 300, mass: 40, pos: at(22, 4), tick: state.tick, impactNormal: { x: -cos, z: -sin } }]],
+  }[pl.data.defId]();
+  return { events, holdFrames: 4 };
+}
 
 /** Apply the named stage to a live run; returns { events, holdFrames, ... }. An unknown name throws, so a typo cannot ship a plain still. */
 export function applyStage(name, ctx) {

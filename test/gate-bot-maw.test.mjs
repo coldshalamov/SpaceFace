@@ -66,11 +66,11 @@ test('the pilot pre-latches a Detonator and throws it into the open Maw mouth', 
   const movedMouth = { ...mouth, z: 4 };
   const releasing = bot.decide(snapshotFor({ attached: true, mouth: movedMouth, throwWindowOpen: true }));
   assert.equal(releasing.verbPress, undefined);
-  assert.equal(releasing.keys.has('KeyF'), true, 'one decision is one press: F stays down one more tick');
+  assert.equal(releasing.keys.has('KeyF'), false, 'one decision is one press: the bridge holds the tap, the pilot adds nothing');
   assert.equal(releasing.verb, 'throw-release-wait');
   assert.deepEqual(releasing.aim, { x: 369, z: 4 }, 'keep following the mouth through F release');
   const blink = bot.decide(snapshotFor({ attached: true }));
-  assert.equal(blink.keys.has('KeyF'), false, 'then F is let go');
+  assert.equal(blink.keys.has('KeyF'), false);
   assert.deepEqual(blink.aim, { x: 369, z: 0 }, 'a closing cue still must not snap aim back to the payload');
 });
 
@@ -139,6 +139,25 @@ test('the bridge sends the browser Line descriptor with the displayed target at 
   assert.equal(edge.tetherPreview.id, 'displayed');
   assert.equal(edge.tetherPreview.selected.targetId, 44);
   assert.equal(edge.tetherPreview.selected.occupantGeneration, 3);
+});
+
+// F lets go of what F caught, so a tap that reached the game as two presses roped a load and dropped it
+// two ticks later: the Foundry billet fell off the line and slammed the deck.
+test('a one-shot tap is one press of the key, held for its ticks and then let up', (t) => {
+  const { host, bridge } = makeLineBridge(t);
+  const sent = [];
+  const ingest = host.ingestLaneDomEvent;
+  host.ingestLaneDomEvent = function (event) {
+    if (event.type === 'keydown' || event.type === 'keyup') sent.push(`${bridge.frame} ${event.type} ${event.code}`);
+    return ingest.call(this, event);
+  };
+  const flying = () => bridge.apply({ keys: new Set(['KeyW']), aim: { x: 369, z: 0 }, fire: false });
+  flying();
+  sent.length = 0;
+  bridge.pressOneShot('KeyF', 2);
+  bridge.pressOneShot('Digit2', 1);
+  for (let i = 0; i < 5; i++) flying();
+  assert.deepEqual(sent, ['1 keydown KeyF', '1 keydown Digit2', '2 keyup Digit2', '3 keyup KeyF']);
 });
 
 // Owner ruling 2026-12-13: the Line key has no hold and no throw. A press on a live line lets go on

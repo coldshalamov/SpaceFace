@@ -1,7 +1,6 @@
 // Twelve-event solo circuit. Each solution is a ship-thrust trace on the XZ stepper.
 // The numbers are the deliveries that the fixed-seed tests reproduce.
 
-import { ARENAS } from './arenas.js';
 
 export const WIN_KINDS = Object.freeze({
   keeper: 'swept-goal',
@@ -169,12 +168,4 @@ export const EVENTS = Object.freeze([
 
 export function eventById(id) {
   return EVENTS.find((event) => event.id === id) || null;
-}
-
-export function eventsInArena(arenaId) {
-  return EVENTS.filter((event) => event.arena === arenaId);
-}
-
-export function arenaList() {
-  return Object.values(ARENAS);
 }

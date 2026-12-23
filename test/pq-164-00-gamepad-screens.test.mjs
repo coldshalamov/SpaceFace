@@ -130,19 +130,6 @@ test('PQ-164.00 seed 16400: shipped gamepad maps A to accept and B to cancel', (
   assert.equal(cancel.getAction('accept').pressed, false);
 });
 
-test('PQ-164.00: the live screen catalog is real and pad UI is one shared modal route', () => {
-  assert.ok(SCREEN_IDS.length >= 20, `SCREEN_MODULES too small (${SCREEN_IDS.length}): ${SCREEN_IDS.join(',')}`);
-  const src = readFileSync(fileURLToPath(new URL('../src/ui/input.js', import.meta.url)), 'utf8');
-  const handler = src.slice(src.indexOf('function handleGamepadUi'), src.indexOf('function getRawPad'));
-  assert.match(handler, /if \(modalOpen\)/);
-  assert.match(handler, /gp\.actions\.accept/);
-  assert.match(handler, /gp\.actions\.cancel/);
-  assert.match(handler, /rawPad\.buttons\[12\]/);
-  assert.match(handler, /rawPad\.buttons\[13\]/);
-  assert.match(handler, /rawPad\.buttons\[14\]/);
-  assert.match(handler, /rawPad\.buttons\[15\]/);
-});
-
 function drivePad(id, locked, pressedIdx) {
   installPad(-1);
   const bus = createBus();

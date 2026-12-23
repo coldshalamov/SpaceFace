@@ -4,9 +4,9 @@
 // Before this module no screen in the game had a world behind it. `presentationFreeze.js` stops the
 // flight scene from submitting whenever a screen is open, so the canvas under every menu was the
 // last flight frame — or, at the title, nothing at all. The only 3D that ever appeared under a menu
-// came from `src/ui/shipPreviewMount.js`, which opens a SECOND WebGLRenderer; that context is
-// refused outright on Intel GPUs (`secondaryPreviewWebGlBlocked`) and TDR'd the live one when it
-// was not.
+// came from `src/ui/shipPreviewMount.js`, which opened a SECOND WebGLRenderer; that context was
+// refused outright on Intel GPUs and TDR'd the live one where it was not. The mount now hands its
+// scene to the scoped preview view below and draws in the same context.
 //
 // The freeze exists for a good reason: a map that lets an off-screen enemy keep killing the player
 // is an ambush. That reason is kept exactly. **The simulation stays frozen; the picture does not.**
@@ -446,6 +446,53 @@ export function worksBufferRect(bounds, logical, buffer) {
 
 const boardsByRenderer = new WeakMap();
 
+// ---------------------------------------------------------------------------------------------
+// The scoped preview view (FX-7-MOUNT). A ship preview (the Shipworks refit pad, the New Game and
+// Save Load hull) owns its scene, camera, lighting and host element. It borrows the shared renderer
+// for one scissored rectangle a frame and never opens a context of its own.
+
+/** id -> preview view. One per live mount; the mount withdraws it when it stops or is disposed. */
+const previews = new Map();
+
+/**
+ * The renderer previews borrow, and the epoch of its GPU state. It is whatever the stage last
+ * presented with. The epoch moves when that state is invalidated — a context loss, a renderer
+ * swap — and a view submitted under an older epoch is handed the new surface before it draws again.
+ */
+let previewRenderer = null;
+let previewEpoch = 0;
+let previewFrameCount = 0;
+
+/**
+ * The surface a preview loads and compiles against: { renderer, epoch }. Null until the stage has
+ * presented once, and while the context is lost.
+ */
+export function uiStagePreviewSurface() {
+  if (!previewRenderer || contextLostRenderers.has(previewRenderer)) return null;
+  return { renderer: previewRenderer, epoch: previewEpoch };
+}
+
+/**
+ * Register a preview view, or refresh one already registered under the same id:
+ *   { id, epoch, scene, camera, hostRect, clear, onSurface, onFrame }
+ * `hostRect()` answers the host's box in CSS pixels of the window; `clear` is the view's own ground
+ * ({ color, alpha }), and a view without one is see-through and draws over the picture beneath its
+ * rectangle. `onSurface(surface)` takes a new epoch and re-submits; `onFrame()` follows each draw.
+ */
+export function submitUiStagePreview(view) {
+  if (!view || typeof view.id !== 'string') return null;
+  previews.set(view.id, view);
+  return view;
+}
+
+/** Withdraw a view. An epoch only withdraws a view submitted under that same epoch. */
+export function releaseUiStagePreview(id, epoch) {
+  const view = previews.get(id);
+  if (!view || (epoch != null && view.epoch !== epoch)) return false;
+  previews.delete(id);
+  return true;
+}
+
 export function releaseWorksBoard(state, board) {
   if (!board) return;
   if (state.ui.worksBoard === board) delete state.ui.worksBoard;
@@ -493,7 +540,7 @@ function presentWorksBoard(render, state, board) {
  * Draw Works or the requested frozen stage before any flight submission.
  * Returns true when a stage frame was submitted.
  */
-export function presentUiStage({ render, state, frameDt = 0 } = {}) {
+function presentStageWorld({ render, state, frameDt = 0 } = {}) {
   if (state?.ui?.worksBoard) return presentWorksBoard(render, state, state.ui.worksBoard);
   const request = uiStageRequestFor(state);
   if (logbookCapture || state?.ui?.logbookStillRequest) presentLogbookCapture(rendererFrom(render, state), state);
@@ -594,7 +641,8 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
 
   try {
     if (stage.warmupPending === true && stage.id !== BERTH_SCENE) warmupStage(stage, renderer);
-    drawStage(stage, renderer, state, dt);
+    if (contentSettled(stage)) drawStage(stage, renderer, state, dt);
+    else clearToGround(stage, renderer);
   } catch (error) {
     dedupWarn('uiStage.stage-draw', '[uiStage] stage draw failed', error);
     publishStatus(request, 'unavailable');
@@ -611,11 +659,95 @@ export function presentUiStage({ render, state, frameDt = 0 } = {}) {
   return true;
 }
 
+/**
+ * Present one frozen frame: the stage's picture, then every scoped preview over it. A preview draws
+ * last so no stage scene paints over its rectangle, and on every return path — a held canvas, a
+ * covered berth, a live Works board — because a preview's host is its own screen, not the request.
+ * Returns true when a stage frame was submitted.
+ */
+export function presentUiStage({ render, state, frameDt = 0 } = {}) {
+  const renderer = rendererFrom(render, state);
+  // A preview's GPU state belongs to the renderer it adopted. A swap invalidates all of it.
+  if (renderer && renderer !== previewRenderer) {
+    previewRenderer = renderer;
+    previewEpoch++;
+  }
+  try {
+    return presentStageWorld({ render, state, frameDt });
+  } finally {
+    presentStagePreviews(renderer, render, state);
+  }
+}
+
+const _previewPixels = new THREE.Vector2();
+
+/**
+ * Draw every live preview into its host rectangle with the shared renderer. The rectangle is
+ * `worksBufferRect` of the host's box: the canvas fills the window, so CSS pixels map onto the
+ * logical size and scale to the drawing buffer. `withSceneViewport` scopes the clear and the draw to
+ * that one rectangle and hands the renderer's target, viewport, scissor and shadow state back.
+ */
+function presentStagePreviews(renderer, render, state) {
+  if (previews.size === 0) return false;
+  if (!renderer || contextLostRenderers.has(renderer) || canvasIsProtectedDuringFreeze(state)) return false;
+  // Flight normally defers resize to prepareFrame. This frame has no flight submit.
+  if (render?._windowResizePending || (render?._frameExtent && render._frameExtent.dpr !== (globalThis.devicePixelRatio || 1))) {
+    render._applySize?.();
+  }
+  const size = renderer.getSize(_stageSize);
+  const logical = { width: size.x, height: size.y };
+  const pixels = renderer.getDrawingBufferSize(_previewPixels);
+  const buffer = { width: pixels.x, height: pixels.y };
+  let drew = false;
+  for (const registered of previews.values()) {
+    let view = registered;
+    // A view from before a loss or a swap holds GPU state that is gone: its owner re-arms itself and
+    // submits again under the new epoch before anything draws it.
+    if (view.epoch !== previewEpoch) {
+      view.onSurface?.({ renderer, epoch: previewEpoch });
+      view = previews.get(view.id);
+      if (!view || view.epoch !== previewEpoch) continue;
+    }
+    const rect = worksBufferRect(view.hostRect(), logical, buffer);
+    if (!rect) continue;
+    try {
+      withSceneViewport(renderer, view.scene, rect, () => {
+        const autoClearColor = renderer.autoClearColor;
+        try {
+          // A see-through view keeps the colour beneath it and clears depth alone, the way its
+          // transparent canvas used to composite over its screen.
+          if (view.clear) renderer.setClearColor(view.clear.color, view.clear.alpha);
+          renderer.autoClearColor = !!view.clear;
+          renderer.render(view.scene, view.camera);
+        } finally {
+          renderer.autoClearColor = autoClearColor;
+        }
+      });
+    } catch (error) {
+      dedupWarn(`uiStage.preview.${view.id}`, '[uiStage] preview draw failed', error);
+      continue;
+    }
+    drew = true;
+    view.frames = (view.frames || 0) + 1;
+    previewFrameCount++;
+    try { view.onFrame?.(); }
+    catch (error) { dedupWarn(`uiStage.preview-frame.${view.id}`, '[uiStage] preview frame listener failed', error); }
+  }
+  if (drew && state?.render) state.render.uiStageFrames = (state.render.uiStageFrames || 0) + 1;
+  return drew;
+}
+
+/** The canvas goes back to a world picture on these releases: neither a stage nor a preview may cover it. */
+const WORLD_PICTURE_REASONS = Object.freeze(['flight-resumed', 'loading-started', 'photo-entered']);
+
 /** Drop the stage's scene graph. Geometry and materials belong to the asset cache, not to us. */
 export function releaseUiStage(reason = 'release') {
-  if (logbookCapture && ['flight-resumed', 'loading-started', 'photo-entered'].includes(reason)) {
+  if (logbookCapture && WORLD_PICTURE_REASONS.includes(reason)) {
     finishLogbookCapture(logbookCapture, 'interrupted');
   }
+  // A preview is a screen's, not the stage's, so a scene swap leaves it alone. Only drop them when
+  // the canvas must hand its whole picture back; a mount that is still live re-submits on its next frame.
+  if (WORLD_PICTURE_REASONS.includes(reason)) previews.clear();
   if (!stage) { resident = false; return false; }
   const dying = stage;
   stage = null;
@@ -641,6 +773,9 @@ export function releaseUiStagePrewarm(reason = 'release') {
 export function retireUiStageForContextLoss(renderer) {
   if (!renderer || (typeof renderer !== 'object' && typeof renderer !== 'function')) return 0;
   contextLostRenderers.add(renderer);
+  // Every preview's GPU state died with its context. Nothing draws while it is lost, and each view
+  // is handed the restored surface, and re-arms, before its next draw (presentStagePreviews).
+  if (renderer === previewRenderer) previewEpoch++;
   let retired = 0;
   const board = boardsByRenderer.get(renderer);
   if (board) {
@@ -865,6 +1000,9 @@ export function uiStageReport() {
     } : null,
     lastError: lastError ? String(lastError).slice(0, 300) : null,
     contexts: 1,
+    // Scoped previews registered with the stage, and how many times one has drawn.
+    previews: previews.size,
+    previewFrames: previewFrameCount,
   };
 }
 
@@ -900,6 +1038,43 @@ function canvasIsVisible(renderer, stage) {
       && Number(style.opacity) > 0.01;
   } catch (_) { /* a host without layout keeps the optimistic answer */ }
   return stage.canvasVisible;
+}
+
+/** The set is whole (or will never be): everything it draws has been through prepareForFirstDraw. */
+const contentSettled = built => built.phase === 'live' || built.phase === 'no-hull';
+
+/**
+ * Until then the screen's own plate is the picture, so the canvas only has to be blank. Drawing the
+ * sky and floor of a set still being prepared built their shaders inside that draw: opening the Swarm
+ * door stood still for one and a half to three seconds.
+ */
+function clearToGround(built, renderer) {
+  const previousTarget = renderer.getRenderTarget();
+  const previousClear = renderer.getClearColor(_stageClear);
+  const previousClearAlpha = renderer.getClearAlpha();
+  try {
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(built.spec.sky.ground, 1);
+    renderer.clear?.();
+  } finally {
+    renderer.setRenderTarget(previousTarget);
+    renderer.setClearColor(previousClear, previousClearAlpha);
+  }
+}
+
+/** Ask for the set's own shaders now, so the driver builds them while the authored parts load. */
+function issueSetPrograms({ renderer, rig, scene, camera, captureOnly, prewarm }) {
+  if (captureOnly || prewarm || typeof renderer?.compile !== 'function') return;
+  const previousTarget = renderer.getRenderTarget();
+  const previousShadows = renderer.shadowMap.enabled;
+  try {
+    renderer.setRenderTarget(null);
+    renderer.shadowMap.enabled = rig.shadows;
+    renderer.compile(scene, camera);
+  } finally {
+    renderer.setRenderTarget(previousTarget);
+    renderer.shadowMap.enabled = previousShadows;
+  }
 }
 
 function motionAllowed(state) {
@@ -991,6 +1166,7 @@ function buildStage(id, renderer, request, hullFile, options = {}) {
   };
 
   applyCamera(built, 0);
+  issueSetPrograms(built);
   // The painted backdrop is admitted with the rest of the set: the first frame that shows the
   // hull also shows the painting, never a gradient that pops to a picture.
   if (spec.sky.plate) built.skyPlateLoad = loadSkyPlate(built, sky, spec);

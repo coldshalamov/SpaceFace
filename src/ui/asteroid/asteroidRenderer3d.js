@@ -34,6 +34,7 @@
 // the same. Math.random only feathers cosmetic particle bursts, as the shipped 2D screen did.
 import * as THREE from 'three';
 import { hash32 } from '../../core/rng.js';
+import { canvasFont, canvasFamily } from '../canvasFonts.js';
 import { DRILL_CONST, tileIndex, avatarDrawPos, drillTierReqForOre } from '../../systems/drill.js';
 import { connectivityMask, storeTotal } from '../../systems/siteLogistics.js';
 import { contactKind, contactProfile } from '../../systems/siteProduction.js';
@@ -1173,7 +1174,7 @@ function injectOverlayStyle() {
   const s = document.createElement('style');
   s.id = STYLE_ID;
   s.textContent = `
-.ast3d-overlay { position:absolute; inset:0; pointer-events:none; overflow:hidden; font-family:"Spline Sans Mono", ui-monospace, Consolas, monospace; }
+.ast3d-overlay { position:absolute; inset:0; pointer-events:none; overflow:hidden; font-family:var(--dp-face-code, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace); }
 .ast3d-floater { position:absolute; transform:translate(-50%,-50%); font-size:13px; font-weight:500; color:#ffb648; text-shadow:0 1px 3px rgba(0,0,0,.8); white-space:nowrap; }
 /* Law §9 "Damage: edge vignette + camera kick, never a modal". These are EDGE vignettes: the
    centre of the glass — where the rock, the rig and the cut are — stays completely clear, and the
@@ -3155,7 +3156,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     g.fillStyle = '#7d7263'; rr(10, 8, W - 20, H - 16, 12); g.fill();
     g.fillStyle = '#3b332a'; rr(30, 26, W - 60, H - 52, 9); g.fill();   // recessed pane
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '600 62px "Spline Sans Mono", ui-monospace, Consolas, monospace';
+    g.font = canvasFont(600, 62, 'num');
     g.fillStyle = 'rgba(255,244,222,0.20)';                    // chisel highlight on the lower edge
     g.fillText(`MK${tier}`, W / 2, H / 2 + 4);
     g.fillStyle = '#221c15';                                   // the cut itself
@@ -3189,7 +3190,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     const g = cv.getContext('2d');
     g.clearRect(0, 0, W, H);
     g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = '600 72px "Spline Sans Mono", ui-monospace, Consolas, monospace';
+    g.font = canvasFont(600, 72, 'num');
     // Engraved read at play size: a dark shadow pocket first (the groove), then the bone-light
     // cut with its chisel highlight — review R2 wanted +10-15% contrast on the tier line.
     g.fillStyle = 'rgba(20,14,8,0.85)';                        // the groove's shadow pocket
@@ -7268,7 +7269,7 @@ export function createAsteroidRenderer3d({ canvas, wrapEl, drillSys, getDrill, g
     if (rec) return rec;
     const cv = document.createElement('canvas');
     const g0 = cv.getContext('2d');
-    const font = `500 ${CHIP_TEXT_PX * CHIP_SS}px "Spline Sans Mono", ui-monospace, Consolas, monospace`;
+    const font = `500 ${CHIP_TEXT_PX * CHIP_SS}px ${canvasFamily('code')}`;
     g0.font = font;
     const tw = g0.measureText(label).width;
     const padX = 8 * CHIP_SS;

@@ -9,8 +9,7 @@ import { createCommittedLineView, fillCommittedLine } from '../src/runtime/comba
 import { COMBAT_DRAW_ATTACHMENT } from '../src/runtime/combatDrawPacket.js';
 import { vfx } from '../src/render/vfx.js';
 import {
-  MASSLINE_LINE_COLOR, masslineCableScreenWidthPx, resolveForceNeonScale,
-  resolveMasslineCableRadiance, resolveTetherCableView, tetherEndpointIsStale,
+  MASSLINE_LINE_COLOR, masslineCableScreenWidthPx, resolveTetherCableView, tetherEndpointIsStale,
 } from '../src/render/masslinePresentation.js';
 import { worldSizeForPixels } from '../src/render/weapons/pixelFloor.js';
 import {
@@ -41,6 +40,7 @@ test('a held rope stays thin and blue until its rated load warns, then turns red
   };
   const owner = Object.assign(Object.create(vfx), {
     state, helpers: { player: () => ship }, _scene: new THREE.Scene(), _ctmp: new THREE.Color(),
+    _c0: new THREE.Color(), _c1: new THREE.Color(), _spawnParticle() {},
     _spawnLocalXZ: {}, _entityLocalXZ: {}, _renderInterpolationAlpha: () => 1,
     _toLocalXZ: (x, z, out) => Object.assign(out, { x, z }),
   });
@@ -58,18 +58,12 @@ test('a held rope stays thin and blue until its rated load warns, then turns red
     assert.ok(combatLine.tether);
     if (mirrorOnly) delete state.combat.attachments.byId[link.id];
     owner._updateTetherCable(1 / 60);
-    const { mesh, glow, core } = owner._tetherCable;
+    const { mesh, profile } = owner._tetherCable;
     assert.ok(mesh.visible);
-    const p = core.positions;
-    const halfWidth = Math.hypot(p[0] - p[3], p[2] - p[5]) / 2;
+    const halfWidth = profile.coreHalfWidth;
     const pixelSize = worldSizeForPixels(144, 1, 50, 1080);
     assert.ok(Math.abs(masslineCableScreenWidthPx(halfWidth, pixelSize) - 2.5) < 0.001);
-    const uniforms = mesh.material.uniforms;
-    assert.equal(uniforms.uSheath.value, 1, 'keep the authored colour through the travelling pulse');
-    assert.equal(uniforms.uOverload.value, 0, 'the shader must not mix amber into the warning');
-    const color = uniforms.uColor.value.getHex();
-    assert.equal(glow.material.uniforms.uColor.value.getHex(), color);
-    return color;
+    return mesh.material.uniforms.uColor.value.getHex();
   }
 
   assert.equal(draw(0, 0, 'slack'), 0x39d0ff);
@@ -80,42 +74,6 @@ test('a held rope stays thin and blue until its rated load warns, then turns red
   assert.equal(draw(100, 0), 0xff3030);
   assert.equal(draw(0, 100), 0xff3030, 'stored reaction alone can reach the limit');
   assert.equal(draw(0, 130, 'loaded', true), 0xff3030, 'the matching HUD mirror carries the same envelope');
-});
-
-test('row 492: strain raises the cable emissive (core filament and sheath halo)', () => {
-  const quiet = resolveMasslineCableRadiance({ load: 0, taut: false, whip: 0, reel: 0 });
-  const strained = resolveMasslineCableRadiance({ load: 1, taut: true, whip: 0, reel: 0 });
-
-  // The internal neon energy is the same force-neon law vfx.js multiplies by.
-  assert.equal(strained.energy, resolveForceNeonScale('taut', { load: 1 }).energy);
-  assert.ok(strained.energy > 2 && strained.energy <= 2.5);   // 1.15 + 1.35·load, taut
-  assert.ok(quiet.core > 0 && strained.core < 2, 'the pulse has headroom without a white-hot beam');
-  assert.ok(strained.sheath < 1, 'the glow stays faint at full load');
-
-  // Monotone in load; strain, whip and reel each add light, never remove it.
-  let previousCore = 0;
-  let previousSheath = 0;
-  for (let load = 0; load <= 1.0001; load += 0.1) {
-    const r = resolveMasslineCableRadiance({ load, taut: true });
-    assert.ok(r.core >= previousCore && r.sheath >= previousSheath);
-    previousCore = r.core;
-    previousSheath = r.sheath;
-  }
-  assert.ok(resolveMasslineCableRadiance({ load: 0.5, whip: 0.4, taut: true }).core
-    > resolveMasslineCableRadiance({ load: 0.5, taut: true }).core);
-  assert.ok(resolveMasslineCableRadiance({ load: 0.5, reel: 0.6, taut: true }).sheath
-    > resolveMasslineCableRadiance({ load: 0.5, taut: true }).sheath);
-
-  // The rope carries no heat: a stale heat input adds no light. Load is the only strain read.
-  const cool = resolveMasslineCableRadiance({ load: 0.5, taut: true });
-  const stale = resolveMasslineCableRadiance({ load: 0.5, taut: true, heat: 0.8 });
-  assert.deepEqual(stale, cool);
-
-  // Reduced-motion/flash damp the neon energy toward hull-neutral, exactly as the force-neon law.
-  const reduced = resolveMasslineCableRadiance({ load: 1, taut: true, motionReduce: true });
-  const plain = resolveMasslineCableRadiance({ load: 1, taut: true });
-  assert.ok(reduced.core < plain.core);
-  assert.ok(reduced.energy > 1);   // reduced, not dark
 });
 
 test('the cable alone shows a hold until a predictor or release grade arrives', () => {

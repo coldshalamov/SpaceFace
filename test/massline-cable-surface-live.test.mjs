@@ -14,12 +14,11 @@ import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
-import { modelTruthRopeEnd } from '../src/data/modelTruth.js';
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { beginFrameRecord, sealFrameRecord } from '../src/render/presentedFrameRecord.js';
 import { createDisplaySample } from '../src/render/snapshotFence.js';
 import { vfx } from '../src/render/vfx.js';
-import { createCommittedLineView, fillCommittedLine } from '../src/runtime/combatLineFrames.js';
+import { createCommittedLineView, fillCommittedLine, visualLineMount } from '../src/runtime/combatLineFrames.js';
 import { save } from '../src/save/saveSystem.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 
@@ -72,11 +71,12 @@ function reload(state, rock) {
   assert.equal(state.player.tether.targetId, rock.id);
 }
 
-// Read the centre of the first/last vertex pair actually submitted, in world units.
-function drawnEnd(mesh, last, origin) {
+// Read the centre of the cord's first/last vertex pair actually submitted, in world units.
+// The grains and the bite follow the cord in the same draw.
+function drawnEnd({ mesh, core }, last, origin) {
   const geo = mesh.geometry;
-  assert.ok(mesh.visible && mesh.parent && geo.drawRange.count > 0);
-  const i = geo.drawRange.start + (last ? geo.drawRange.count - 2 : 0);
+  assert.ok(mesh.visible && mesh.parent && geo.drawRange.start === 0 && geo.drawRange.count > core.segments * 6);
+  const i = last ? core.segments * 6 - 2 : 0;
   const p = geo.attributes.position;
   assert.equal(geo.attributes.aAlong.getX(geo.index.getX(i)), last ? 1 : 0);
   assert.equal(geo.attributes.aAlong.getX(geo.index.getX(i + 1)), last ? 1 : 0);
@@ -85,7 +85,7 @@ function drawnEnd(mesh, last, origin) {
     .applyMatrix4(mesh.matrixWorld).add(new THREE.Vector3(origin.x, 0, origin.z));
 }
 
-test('six seconds of a latched swing stay bolted to the displayed tow fitting and stone through a jump and Continue', t => {
+test('six seconds of a latched swing stay bolted to the displayed bow fairlead and stone through a jump and Continue', t => {
   const { state, ship, rock, bus, helpers } = latch();
   const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 5000);
   camera.position.set(0, 250, 0);
@@ -131,24 +131,32 @@ test('six seconds of a latched swing stay bolted to the displayed tow fitting an
     const cable = fx._tetherCable;
     assert.ok(cable.wasActive && cable.mesh.visible, 'latched frame ' + i);
     const vertices = cable.mesh.geometry.attributes.position;
-    const left = new THREE.Vector3().fromBufferAttribute(vertices, 0);
-    const right = new THREE.Vector3().fromBufferAttribute(vertices, 1);
-    const across = right.clone().sub(left);
-    const ray = camera.position.clone().sub(left.lerp(right, 0.5)).normalize();
-    assert.ok(Math.abs(across.length() - 2 * cable.profile.coreHalfWidth) < 0.001);
-    assert.ok(Math.abs(across.dot(ray)) < 0.001, 'the ribbon faces the eye even in Chase');
+    const widthAt = station => {
+      const left = new THREE.Vector3().fromBufferAttribute(vertices, station * 2);
+      const right = new THREE.Vector3().fromBufferAttribute(vertices, station * 2 + 1);
+      const across = right.clone().sub(left);
+      const ray = camera.position.clone().sub(left.lerp(right, 0.5));
+      assert.ok(Math.abs(across.dot(ray.clone().normalize())) < 0.001, 'the ribbon faces the eye even in Chase');
+      return { world: across.length(), angular: across.length() / ray.length() };
+    };
+    const { segments } = cable.core;
+    assert.ok(Math.abs(widthAt(segments >> 1).world - 2 * cable.profile.coreHalfWidth) < 0.001);
+    const ends = [widthAt(0).angular, widthAt(segments).angular];
+    assert.ok(Math.max(...ends) / Math.min(...ends) < 1.7,
+      'the near end stays about as fine on screen as the far one, even in Chase');
     const a = frame.presented(ship.id, {}), b = frame.presented(rock.id, {});
-    const socket = modelTruthRopeEnd({ ...ship, pos: a, rot: a.rot });
-    const tow = new THREE.Vector3(socket.x, socket.y, socket.z);
+    // The pilot pays the Line out through the fairlead at the bow. The drawn end sits
+    // under the keel, a quarter of the way in, so the hull covers it.
+    const fairlead = visualLineMount(ship, null, true);
+    const tow = new THREE.Vector3(fairlead.x, 0, fairlead.z).multiplyScalar(0.75)
+      .applyAxisAngle(new THREE.Vector3(0, 1, 0), -a.rot).add(new THREE.Vector3(a.x, -6, a.z));
     const joint = state.combat.attachments.byId[state.player.tether.attachmentId];
     const bite = new THREE.Vector3(joint.targetAnchorLocal.x, 0, joint.targetAnchorLocal.z)
       .applyAxisAngle(new THREE.Vector3(0, 1, 0), -b.rot).add(new THREE.Vector3(b.x, 0, b.z));
-    for (const mesh of [cable.mesh, cable.glow]) {
-      const da = drawnEnd(mesh, false, frame.origin).distanceTo(tow);
-      const db = drawnEnd(mesh, true, frame.origin).distanceTo(bite);
-      assert.ok(da <= 2 && db <= 0.01, 'frame ' + i + ' ship ' + da + ' rock ' + db);
-      maxShip = Math.max(maxShip, da); maxRock = Math.max(maxRock, db);
-    }
+    const da = drawnEnd(cable, false, frame.origin).distanceTo(tow);
+    const db = drawnEnd(cable, true, frame.origin).distanceTo(bite);
+    assert.ok(da <= 2 && db <= 0.01, 'frame ' + i + ' ship ' + da + ' rock ' + db);
+    maxShip = Math.max(maxShip, da); maxRock = Math.max(maxRock, db);
   }
   t.diagnostic('360/360 drawn, max distance in WU, ship ' + maxShip + ', rock ' + maxRock);
 
@@ -156,9 +164,9 @@ test('six seconds of a latched swing stay bolted to the displayed tow fitting an
   // display row. Bridge three frames, then use today's committed body.
   const gap = createDisplaySample();
   t.after(() => gap.dispose());
-  const view = state.render.combatLine, mesh = fx._tetherCable.mesh;
+  const view = state.render.combatLine, line = fx._tetherCable;
   const origin = state.world.frameOrigin;
-  const last = drawnEnd(mesh, true, origin);
+  const last = drawnEnd(line, true, origin);
   rock.mesh = new THREE.Group();
   state.render.scene.add(rock.mesh);
   Object.assign(rock.mesh.userData, { presentationEntityId: rock.id,
@@ -169,17 +177,17 @@ test('six seconds of a latched swing stay bolted to the displayed tow fitting an
     view.applyTable(reader.latest({}).slot, 2);
     beginFrameRecord(state, 1, gap, 0, dt);
     fx.update(0);
-    const end = drawnEnd(mesh, true, origin);
+    const end = drawnEnd(line, true, origin);
     const want = i <= 3 ? last : view.tether.targetAnchor;
     assert.ok(end.distanceTo(want) <= 2, 'missing display frame ' + i);
   }
-  const beforeCut = drawnEnd(mesh, false, origin);
+  const beforeCut = drawnEnd(line, false, origin);
   state.player.tether.active = false;
   writer.writeTick(state, ++state.tick, state.simTime += dt, state.tick * dt * 1000);
   view.applyTable(reader.latest({}).slot, 2);
   fx.update(dt);
   assert.ok(!fx._tetherCable.wasActive && fx._tetherCable.fade < 1);
-  assert.ok(drawnEnd(mesh, false, origin).distanceTo(beforeCut) <= 2, 'release stays at the stern');
+  assert.ok(drawnEnd(line, false, origin).distanceTo(beforeCut) <= 2, 'release stays at the bow');
 });
 
 
@@ -236,14 +244,15 @@ test('a loaded cut hands the stuck charge and one wake to the first shield conta
   swing();
   charges._tickCharges(dt, state);
   const cable = fx._tetherCable, origin = { x: 0, z: 0 };
-  const ends = [false, true].map(last => drawnEnd(cable.mesh, last, origin));
+  const ends = [false, true].map(last => drawnEnd(cable, last, origin));
   step(true);
   const wake = fx._apexFlare, chain = fx._masslineChainReadout.record;
   assert.deepEqual(events, ['attached', 'latched', 'broken', 'released', 'releaseRated']);
   assert.equal(wake.ending, 'loaded');
   assert.ok(!cable.mesh.visible && wake.active && wake.chain === chain);
   for (const [i, end] of ends.entries()) {
-    assert.ok(Math.hypot(wake.ends[i].x - end.x, wake.ends[i].z - end.z) < .001);
+    // The wake starts at the hull's edge; the drawn end was tucked a little further in, under the keel.
+    assert.ok(Math.hypot(wake.ends[i].x - end.x, wake.ends[i].z - end.z) < (i ? .001 : ship.radius * .3));
   }
   assert.equal(bomb.data.hostId, rock.id);
   assert.ok(bomb.data.armed);
@@ -331,11 +340,13 @@ for (const [name, settings, motion, flash] of [
     const { fx, state, rock, step, swing } = flight(t, settings);
     const cable = fx._tetherCable;
     rock.pos.x = state.player.tether.restLength * .6;
-    step();
-    const slack = cable.profile.collarCrownFraction;
-    assert.ok(Math.abs(cable.curveFrame.slackBow) > 1);
+    for (let i = 0; i < 40; i++) step();
+    assert.ok(Math.abs(cable.bow) > 6, 'slack hangs in an arc');
+    const grains = cable.ropeFrame.travel;
     swing();
-    assert.ok(cable.anchorCore.visible && cable.profile.collarCrownFraction > slack);
+    assert.ok(cable.mesh.visible && Math.abs(cable.bow) < 1.2, `load pulls it straight (${cable.bow})`);
+    assert.equal(cable.ropeFrame.travel > grains, !!motion, 'the loose grains hang still when motion is reduced');
+    assert.equal(cable.mesh.material.uniforms.uRopeNick.value, -1, 'no light runs down it in either mode');
     step(true);
     fx._t += .06;
     fx._updateApexFlare(.06);

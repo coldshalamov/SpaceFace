@@ -53,7 +53,6 @@ export const MASSLINE_HUM_BASE_HZ = 90;
 export const MASSLINE_HUM_STRAIN_HZ = 220;
 export const MASSLINE_PITCH_RATE_MIN = 0.82;
 export const MASSLINE_PITCH_RATE_SPAN = 0.70;
-export const MASSLINE_REEL_COOLDOWN_TICKS = 12;
 
 // fh2-mix-heavy-tow-attach — mass AT ATTACH only (never later strain): a heavy capture's
 // latch lands lower and fuller than a fighter's, before any creak begins. Same 200-mass
@@ -353,10 +352,6 @@ export function resolveMasslineInstrument(input = {}) {
     play: audible && !owned,
     seed: MASSLINE_INSTRUMENT_SEED,
   });
-}
-
-export function masslineInstrumentCaption(event) {
-  return MASSLINE_CAPTIONS[event] || null;
 }
 
 export function masslineEventsAreDistinct() {

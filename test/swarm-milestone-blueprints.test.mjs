@@ -57,7 +57,7 @@ test('the live settle producer earns each blueprint at its round, never in pract
     emptyCrossover(),
     crossoverFactsFor({ ruleset: 'swarm', startWave: 1, wavesCleared: 10 }),
   );
-  assert.deepEqual(atRound10.earned.map((row) => row.id), ['blueprint:bank_shot']);
+  assert.deepEqual(atRound10.earned.map((row) => row.id), ['hull:ship_saucer', 'blueprint:bank_shot']);
 
   const atRound30 = applyCrossoverResult(
     atRound10.crossover,
@@ -65,7 +65,7 @@ test('the live settle producer earns each blueprint at its round, never in pract
   );
   assert.deepEqual(
     atRound30.earned.map((row) => row.id),
-    ['hull:ship_saucer', 'permit:yard_chit', 'blueprint:incendiary_payload', 'blueprint:strong_mind'],
+    ['permit:yard_chit', 'blueprint:incendiary_payload', 'blueprint:strong_mind'],
   );
 
   const again = applyCrossoverResult(

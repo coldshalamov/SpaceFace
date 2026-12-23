@@ -254,7 +254,6 @@ const VITAL_FIELDS = [
   'rot', 'bank', 'pitch', 'angVel', 'radius', 'mass', 'team', 'collides', 'alive', 'ttl',
   'isPlayer', 'physicsSleeping',
 ];
-const VITAL_ROT_INDEX = VITAL_FIELDS.indexOf('rot');
 const SWARM_SHADOW_INDEX = VITAL_FIELDS.length + 7;
 const RIDER_SHADOW_INDEX = SWARM_SHADOW_INDEX + 1;
 const AUTHORED_MOTION_FRAME_FIELDS = Object.freeze([
@@ -396,6 +395,7 @@ function vitalFieldsFromCapture(e, krakenFrame, state, capture) {
   if (capture.boostPresent) {
     if (capture.boostEnergy !== undefined) fields.boostEnergy = capture.boostEnergy;
     if (capture.boostMax !== undefined) fields.boostMax = capture.boostMax;
+    if (capture.boostBurn) fields.boostBurn = capture.boostBurn;
   }
   if (capture.dataPresent) {
     if (capture.machinePresent) {
@@ -614,6 +614,8 @@ function writeColdVitals(e, krakenFrame, state, set, previous = null) {
   if (krakenFrame !== VITAL_SHADOW_MISSING) set('ironKrakenMotionFrame', krakenFrame);
   const shove = externalShoveValue(e, state);
   if (shove !== VITAL_SHADOW_MISSING) set('externalShoveReceipt', shove);
+  const burn = boostBurnValue(e, previous?.boostBurn);
+  if (burn) set('boostBurn', burn);
 }
 
 // The table already visits each live body. Keep just the rare presentation
@@ -801,6 +803,19 @@ function phaseBlinkPublicValue(entity, previous) {
   return aim;
 }
 
+// The burner's clock and locked line: the gauge winds down and back with it, and the flame
+// leaves along it. An unfitted burner keeps publishing zeros so the drawn hull lets go of it.
+function boostBurnValue(entity, previous) {
+  const boost = entity?.boost;
+  if (!boost || (!(boost.burnDurS > 0) && !previous)) return null;
+  const durS = finite(boost.burnDurS), cdS = finite(boost.burnCdS);
+  const t = finite(boost._burnT), cd = finite(boost._burnCdT);
+  const dir = Number.isFinite(boost._burnDir) ? boost._burnDir : null;
+  if (previous && previous.durS === durS && previous.cdS === cdS && previous.t === t
+      && previous.cd === cd && previous.dir === dir) return previous;
+  return { durS, cdS, t, cd, dir };
+}
+
 // Ship discrete rig controls. The render clock supplies the in-between phase and pulse age.
 function ruckusVisualPoseValue(entity, previous) {
   const pose = entity.data?.ruckusPose;
@@ -851,6 +866,12 @@ function syncVitalShadow(e, record, hasPrev, krakenFrame, state, retired, captur
     record.phaseBlink = blinkPose;
     changed = true;
     if (!blinkPose) retired.phaseBlink = true;
+  }
+  const burn = boostBurnValue(e, record.boostBurn);
+  capture.boostBurn = burn;
+  if (burn && burn !== record.boostBurn) {
+    record.boostBurn = burn;
+    changed = true;
   }
   const faunaLife = type === 'fauna' && data && data.ecology ? faunaVisualLife(e) : null;
   const machineLife = type === 'machine' && data && data.machine ? machineVisualLife(e) : null;
@@ -2056,12 +2077,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       host.draftReadRun = null;
       return;
     }
-    if (host.draftReadBus !== host.bus) {
-      host.draftReadUnsubscribe?.();
-      host.draftReadBus = host.bus;
-      host.draftReadUnsubscribe = host.bus.on('run:draftLockChanged', () => { host.draftReadDirty = true; });
-      host.draftReadDirty = true;
-    }
     const owned = state.player.ownedShips?.[state.player.activeShipIndex];
     const preparation = owner.preparationReceipt();
     const notice = owner.lastNotice();
@@ -2070,15 +2085,14 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     const key = JSON.stringify([run.phase, run.wave, run.credits, owner.preparationGeneration(),
       owner.rerollCount(), notice, preparation, owned?.defId, owned?.fittings,
       (state.player.moduleInventory || []).map(row => [row.instanceId, row.defId])]);
-    if (host.draftReadRun === run && host.draftReadKey === key && !host.draftReadDirty) return;
+    if (host.draftReadRun === run && host.draftReadKey === key) return;
     state.survivalDraftPublic = structuredClone({
       offers: owner.currentOffers(), wave: owner.currentWave(), notice,
-      reroll: owner.rerollState(), recommended: owner.recommendedOffers(),
+      reroll: owner.rerollState(),
       preparation, generation: owner.preparationGeneration(), refitRows: owner.refitRows(),
     });
     host.draftReadRun = run;
     host.draftReadKey = key;
-    host.draftReadDirty = false;
   }
 
   function refreshResultsReadView(state) {
@@ -2298,7 +2312,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // the complete current run snapshot urgent before that reply's domain diff.
     // Generic run awards are intentionally excluded: combat emits those often.
     const runShopResultEvents = [
-      'run:draftOffered',       // opening shop / reroll stock snapshot
+      'run:draftOffered',       // Block hand
       'run:refitOffered',       // opening refit screen
       'run:shopPurchased',      // successful armory purchase
       'run:draftRerolled',      // paid or Hangar/Gambler re-deal
@@ -2306,7 +2320,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       'run:pilotOffered',       // first or replacement hand
       'run:pilotOfferRerolled', // paid re-roll: new hand and lower purse in the same reply
       'run:pilotCardChosen',    // taken rank and banked count for the confirmation
-      'run:partialBanked',      // successful extraction bank from the refit panel
       'run:draftPickRejected',
       'run:draftRerollRejected',
       'run:refitChanged',       // fit, strip, or sell receipt (including refusal)
@@ -2318,8 +2331,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     // Only the shop/refit rejection and refund receipts can change a paused purchase.
     const offSpendRejected = bus.on('run:spendRejected', (payload) => {
       if (host.state?.run?.kind === 'survival'
-          && (payload?.reason === 'crucible:purchase' || payload?.reason === 'crucible:draftReroll'
-            || payload?.reason === 'partial_bank')) {
+          && (payload?.reason === 'crucible:purchase' || payload?.reason === 'crucible:draftReroll')) {
         host.domainDiffer?.invalidateSubtree('run');
       }
     });
@@ -2330,8 +2342,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         return;
       }
       if (host.state?.run?.kind === 'survival'
-          && (payload?.reason === 'crucible:purchaseRefund' || payload?.reason === 'swarm:sellBack'
-            || payload?.reason === 'partial_bank_refund')) {
+          && (payload?.reason === 'crucible:purchaseRefund' || payload?.reason === 'swarm:sellBack')) {
         host.domainDiffer?.invalidateSubtree('run');
       }
     });
@@ -2358,6 +2369,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       }
     });
     const offAccepted = bus.on('mission:accepted', () => host.domainDiffer.invalidateLeaf('missions'));
+    // The bar's waiting lines are picked at the dock, just before the worker pauses.
+    const offCastBar = bus.on('cast:barLines', () => host.domainDiffer.invalidateLeaf('missions'));
     // Terminal settlement mutates the receipt/history root before its canonical event;
     // a paused worker may have no later tick on which the cold root could publish.
     const offTerminal = ['mission:completed', 'mission:failed', 'mission:expired']
@@ -2423,7 +2436,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       }));
     const offModuleSold = bus.on('module:sold', () => host.domainDiffer.invalidateLeaf('player.moduleInventory'));
     host.missionBoardMirrorUnsubscribe = () => {
-      offBoardUpdate(); offAccepted();
+      offBoardUpdate(); offAccepted(); offCastBar();
       for (const off of offTerminal) off();
       offRep();
       offCraftFitting(); offFitFitting();
@@ -3871,8 +3884,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     host.missionBoardMirrorUnsubscribe = null;
     host.runShopMirrorUnsubscribe?.();
     host.runShopMirrorUnsubscribe = null;
-    host.draftReadUnsubscribe?.();
-    host.draftReadUnsubscribe = null;
     host.playerTruthImpulseObserver.dispose();
     // Quit drains the active run before its channel is released. Teardown never writes.
     host.playerPort?.close();

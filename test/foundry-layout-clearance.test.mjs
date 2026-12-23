@@ -87,8 +87,7 @@ test('the opening cook seats the live banks and gate pack, and a retry restores 
       state.mode = 'loading';
       let install;
       bus.on('survivalArena:installed', payload => { install = payload; });
-      bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, arenaId: FOUNDRY_ARENA_ID,
-        openArmoryBeforeRound1: false });
+      bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, arenaId: FOUNDRY_ARENA_ID });
       bus.emit('run:loadoutReady', {});
       bus.emit('run:openingPrepareRequested', {});
       const hall = activeFoundryHall(state);

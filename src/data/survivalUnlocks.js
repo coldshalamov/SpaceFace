@@ -7,12 +7,8 @@
 //
 // Pure frozen data. No bus, no storage, no RNG.
 
-import { SURVIVAL_ARC_LENGTH } from './survivalActs.js';
 
-export const SURVIVAL_UNLOCK_SCHEMA_VERSION = 1;
-export const SURVIVAL_DEFAULT_STARTER_ID = 'starter_hitch_pulse';
 export const SURVIVAL_DEFAULT_HULL_ID = 'ship_kestrel';
-export const SURVIVAL_DEFAULT_WEAPON_ID = 'wpn_pulse_laser_s';
 
 /** Axes a returning account is forbidden to raise over a fresh one. */
 export const SURVIVAL_POWER_AXES = Object.freeze([
@@ -115,7 +111,18 @@ export const DOOR_PUBLIC_STARTERS = Object.freeze([
   'mirror_demonstrator',
 ]);
 
+// Positions in the Swarm between-run queue (Part B). Each hull spends the
+// same single grant as a kit or rule, including when catching up an old save.
+export const SWARM_HULL_UNLOCKS = freezeDeep([
+  [2, 'Hornet'], [8, 'Drifter'], [13, 'Hawser'], [18, 'Ironback'],
+  [21, 'Atlas'], [27, 'Pelican'], [32, 'Ranger'],
+].map(([position, label]) => entry({
+  id: 'unlock_hull_' + label.toLowerCase(), label, kind: 'hull',
+  earn: { kind: 'finished_run', position }, grants: { hulls: ['ship_' + label.toLowerCase()] },
+})));
+
 export const SURVIVAL_UNLOCK_CATALOG = freezeDeep([
+  ...SWARM_HULL_UNLOCKS,
   entry({
     id: 'unlock_kit_ricochet',
     kind: 'starter',
@@ -327,5 +334,3 @@ export const SURVIVAL_FIRST_EIGHT_UNLOCKS = Object.freeze([
   'unlock_mutator_shutter',
   'unlock_trial_one_hull',
 ]);
-
-export const SURVIVAL_AUTHORED_VICTORY_WAVES = SURVIVAL_ARC_LENGTH;

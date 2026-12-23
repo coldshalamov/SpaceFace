@@ -15,7 +15,6 @@ import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 import { spaceGateForBearing, spaceGateSeat } from '../data/swarmSpaceLevels.js';
 import { gateBearing } from '../data/swarmArenaLayout.js';
 
-export const SWARM_ARRIVAL_GRACE_S = 2.5;
 export const SWARM_SPAWN_LOOKAHEAD_S = 0.75;
 export const SWARM_SPAWN_RETRY_TICKS = 30;
 const SOLIDS = new Set(['asteroid', 'wreck', 'station', 'ship', 'drone']);
@@ -271,6 +270,8 @@ export function findSpaceGateArrival(state, level, radius, options = {}) {
 
 /** How deep into the room a door's arrivals may be seated, beyond their own radius. */
 export const FOUNDRY_DOOR_SEAT_DEPTH_WU = 190;
+/** A pack arrives as one knot in a box this wide and this deep at the door, hulls included. */
+export const FOUNDRY_DOOR_KNOT_WU = 120;
 /** Hulls this big (capital bosses) arrive at the door nearest the pilot. */
 export const FOUNDRY_CAPITAL_ARRIVAL_RADIUS = 40;
 /** A capital comes through the gatehouse when the pilot is within this of its door. */
@@ -278,8 +279,8 @@ export const FOUNDRY_CAPITAL_GATE_REACH_WU = 900;
 const DOOR_SEAT_SAMPLES = 96;
 
 /**
- * FOUNDRY-HALL-1 — seat an arriving body at a blast door. The door is the one whose bearing
- * from the pilot best matches the bearing the caller proposed (the gate's side of the room),
+ * FOUNDRY-HALL-1 — seat an arriving body at a blast door: the nearest that faces the pilot, or
+ * of several close ones the one on the side the caller proposed (rankFoundryDoors),
  * skipping any door the pilot is too close to (E4: nothing materialises inside 1.3 screens).
  * Seats fill the door's mouth: inside the room, inside the doorway's width, outward-in.
  * Deterministic (no RNG); null when every door is blocked — the caller defers as it would
@@ -330,15 +331,27 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
         - Math.hypot(b.pos.x - pilot.x, b.pos.z - pilot.z))
       : rankFoundryDoors(hall, from, proposed));
   for (const door of doors) {
+    // The gatehouse opens from its bay: the pack is lifted in behind the shut door and bursts out
+    // together. Full bay, mates still in it: wait half a second and follow them, never a far door.
+    if (door.opening === true && !capital && !options.foundryDoorId) {
+      const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat);
+      if (seat) return seat;
+      if (packInGatehouseBay(state, hall)) return null;
+      continue;
+    }
     const mouthX = door.pos.x + door.normal.x * (r + 10);
     const mouthZ = door.pos.z + door.normal.z * (r + 10);
     if (pilot && Math.hypot(mouthX - pilot.x, mouthZ - pilot.z) < pilotFloor + r) continue;
-    // Across the doorway first (a pack fans out of the door), then deeper into the room.
-    const across = Math.max(0, door.halfWidth + 30 - r);
-    for (let sample = 0; sample < DOOR_SEAT_SAMPLES; sample++) {
-      const t = sample / (DOOR_SEAT_SAMPLES - 1);
-      const depth = FOUNDRY_DOOR_SEAT_DEPTH_WU * t * t;
-      const lane = ((sample * 0.6180339887498949) % 1) * 2 - 1;
+    // Across the doorway first, then deeper into the room. A pack stands in one tight knot; a hull
+    // that finds no room in it takes the wider fan. A capital and a named door keep the fan alone.
+    const tight = capital || options.foundryDoorId ? 0 : DOOR_SEAT_SAMPLES;
+    for (let sample = 0; sample < tight + DOOR_SEAT_SAMPLES; sample++) {
+      const knot = sample < tight;
+      const k = knot ? sample : sample - tight;
+      const t = k / (DOOR_SEAT_SAMPLES - 1);
+      const across = Math.max(0, knot ? FOUNDRY_DOOR_KNOT_WU / 2 - r : door.halfWidth + 30 - r);
+      const depth = (knot ? Math.max(0, FOUNDRY_DOOR_KNOT_WU - 2 * r) : FOUNDRY_DOOR_SEAT_DEPTH_WU) * t * t;
+      const lane = ((k * 0.6180339887498949) % 1) * 2 - 1;
       const pos = {
         x: mouthX + door.normal.x * depth + door.along.x * lane * across,
         z: mouthZ + door.normal.z * depth + door.along.z * lane * across,
@@ -350,6 +363,15 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
     }
   }
   return null;
+}
+
+/** A living ship of the round still stands in the gatehouse bay. */
+function packInGatehouseBay(state, hall) {
+  for (const e of state?.entityList || []) {
+    if (e && e.type === 'ship' && e.alive !== false && e.data?.runCohort === 'survival' && e.pos
+      && foundryGatehouseBay(hall, e.pos.x, e.pos.z, 0)) return true;
+  }
+  return false;
 }
 
 function findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, openingBay = false) {
@@ -654,8 +676,35 @@ export function swarmPilotHasActed(state) {
 
 export function noteSwarmPilotAction(state) {
   const run = liveFirstActFight(state);
-  if (!run || isCurrentPilotAct(pilotActs.get(state), run)) return;
-  pilotActs.set(state, { runToken: run.retireToken, wave: run.wave });
+  if (!run) return;
+  let act = pilotActs.get(state);
+  if (!isCurrentPilotAct(act, run)) {
+    act = { runToken: run.retireToken, wave: run.wave, at: Number(state.simTime) || 0, fought: false };
+    pilotActs.set(state, act);
+  }
+  // Marked here, every tick: the pack asks only on the ticks it thinks and would miss a quick press.
+  if (!act.fought && pilotGunOrPower(state.input)) act.fought = true;
+}
+
+function pilotGunOrPower(input) {
+  const a = input?.actions;
+  return input?.fire === true || !!(a && (a.chargeThrow || a.chargeDetonate || a.dropBomb || a.gyreSnare
+    || a.throwArm || a.throwTap || a.touchThrow || a.deployWell || a.deployRepulsor || a.deployMassSeed));
+}
+
+/** How long a pilot who has only touched the stick or the Rope has before round one's pack comes (s). */
+export const SWARM_FEEL_IT_OUT_S = 6;
+
+/**
+ * True once the pilot has picked the fight: at once on a gun or a power, else a few seconds after the
+ * first act of any other kind, so tapping a key to see what it does is not answered with fire.
+ */
+export function swarmPilotHasEngaged(state) {
+  const run = liveFirstActFight(state);
+  if (!run) return true;
+  const act = pilotActs.get(state);
+  return isCurrentPilotAct(act, run)
+    && (act.fought || (Number(state.simTime) || 0) - act.at >= SWARM_FEEL_IT_OUT_S);
 }
 
 /**

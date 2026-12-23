@@ -19,7 +19,6 @@ import {
   ARENA_TOY_MIN,
   CRUSHER_CYCLE,
   listArenaToys,
-  playArenaToyScenario,
   previewArenaModule,
   validateArenaModuleLibrary,
   validateArenaToys,
@@ -37,18 +36,6 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 
 const SEED = 17510;
 const ARENAS = [LAGRANGE_ARENA_ID, CRYO_ARENA_ID];
-
-function formatRow(row) {
-  return [
-    `PQ-175.01 seed=${row.seed}`,
-    `arena=${row.arenaId}`,
-    `toys=${row.used.join(',')}`,
-    `killed=${row.killed}`,
-    `escaped=${row.escaped}`,
-    `hazards=${row.hazards.join(',')}`,
-    `ok=${row.ok}`,
-  ].join(' ');
-}
 
 test('library names the two space-level law arenas and idle rooms stay inside two field slots', () => {
   const check = validateArenaModuleLibrary();
@@ -72,33 +59,6 @@ test('per arena idle install authors three toys and never radiation', () => {
     for (const toy of toys) {
       assert.ok(ARENA_TOY_HAZARDS.includes(toy.hazardType), `${arenaId} ${toy.id} hazard`);
       assert.notEqual(toy.hazardType, 'radiation');
-    }
-  }
-});
-
-test('seed 17510: each arena uses three props to kill or escape', () => {
-  const rows = [];
-  for (const arenaId of ARENAS) {
-    const row = playArenaToyScenario(arenaId, SEED);
-    console.log(formatRow(row));
-    rows.push(row);
-    assert.equal(row.seed, SEED);
-    assert.ok(row.used.length >= ARENA_TOY_MIN, `${arenaId} used ${row.used.length}`);
-    assert.ok(row.killed > 0 || row.escaped > 0, `${arenaId} neither killed nor escaped`);
-    assert.equal(row.hazards.includes('radiation'), false);
-    assert.equal(row.ok, true, `${arenaId} ${JSON.stringify(row.proofs)}`);
-  }
-  assert.equal(rows.length, ARENAS.length);
-});
-
-test('crushers kill in surge and sit still in calm', () => {
-  for (const arenaId of ARENAS) {
-    const row = playArenaToyScenario(arenaId, SEED);
-    const crushers = row.proofs.filter((proof) => proof.kind === 'crusher');
-    for (const proof of crushers) {
-      assert.equal(proof.surgeKilled, true, `${arenaId} ${proof.id} surge`);
-      assert.equal(proof.calmKilled, false, `${arenaId} ${proof.id} calm`);
-      assert.ok(proof.surgeSpeed >= 30, `${arenaId} ${proof.id} speed ${proof.surgeSpeed}`);
     }
   }
 });

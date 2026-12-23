@@ -85,13 +85,13 @@ test('the line reads the run record through swarmRunRank, family-ordered and cap
   };
   assert.equal(
     heldRanksLine(run),
-    'Shot 3  Bounce 2  Pierce 1  Flame 2  Knockback 1  Long Reel 1  Strong Mind 2  Wide Mind 2  Plating 5  Shield 1',
+    'Shot 3  Bounce 2  Pierce 1  Flame 2  Knockback 1  Long Reel 1  Strong Mind 2  Wide Mind 2  Plating 3  Shield 1',
     'gun family first (hand order inside it), then line, mind, body; non-ranked picks never print',
   );
   const byId = Object.fromEntries(heldRankEntries(run).map((e) => [e.id, e]));
   assert.deepEqual([byId.gunner_plus_shot.rank, byId.gunner_plus_shot.max], [3, 3], 'Shot stops at its own cap');
   assert.deepEqual([byId.conjurer_wide_mind_rank.rank, byId.conjurer_wide_mind_rank.max], [2, 2], 'Wide Mind stops at two');
-  assert.deepEqual([byId.juggernaut_plating.rank, byId.juggernaut_plating.max], [5, 5], 'sixth Plating node cannot sell a sixth rank');
+  assert.deepEqual([byId.juggernaut_plating.rank, byId.juggernaut_plating.max], [3, 3], 'sixth Plating node cannot sell a fourth rank');
   assert.equal(heldRanksLine({ pilot: { nodes: [] } }), '');
   assert.equal(heldRanksLine(null), '');
   assert.deepEqual(heldRankEntries(undefined), []);
@@ -107,9 +107,9 @@ test('the strip element shows pips at each cap, hides empty, and appears from th
   assert.equal(items.length, 2);
   assert.equal(items[0].dataset.rankId, 'gunner_plus_shot');
   assert.equal(itemPips(items[0]).filter((p) => p.dataset.held === '1').length, 3, 'Shot fills all three of its pips');
-  assert.equal(itemPips(items[0]).length, 3, 'Shot pip total is its cap, not the global five');
+  assert.equal(itemPips(items[0]).length, 3, 'Shot pip total is its cap');
   assert.equal(itemPips(items[1]).filter((p) => p.dataset.held === '1').length, 2);
-  assert.equal(itemPips(items[1]).length, 5);
+  assert.equal(itemPips(items[1]).length, 3, 'Bounce pip total is its cap of three');
 
   const empty = createHeldRanksStrip(doc, { pilot: { nodes: ['gunner_steady_hands'] } });
   assert.equal(empty.hidden, true, 'nothing ranked held: no strip');

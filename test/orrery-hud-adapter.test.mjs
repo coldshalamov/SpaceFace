@@ -153,7 +153,7 @@ test('the Line Ratchet winds from the progression owner: a released hold clicks 
   assert.equal(state.lineProgression.tonnageLoggedT, 1_000);
   assert.equal(r.teeth, Math.floor(1_000 / 2_000 * LINE_RATCHET.teeth), 'half the tonnage to II is half the teeth');
   assert.equal(r.color, '#7bd7ff', 'the teeth light in class I cable colour');
-  assert.match(lineRatchetValueText(r), /^Line class I, Thread; 1,000 tonnes held to class II$/);
+  assert.match(lineRatchetValueText(r), /^Rope class I, Thread; 1,000 tonnes held to class II$/);
 
   // a second hold carries the line over the class II mark: the wheel starts again in II's colour
   bus.emit('tether:latched', { targetId: rock.id });
@@ -216,14 +216,14 @@ test('the mounted Cluster follows live rebinds, prompt key ownership, and an int
     mounted.update(state, player, true);
     assert.equal(key(), 'P');
     // Owner ruling 2026-12-13: the Rope key only latches and lets go; reeling is the bound reel keys.
-    assert.match(socket().getAttribute('data-why'), /Press P again to let go · I REEL IN · K PAY OUT/);
+    assert.match(socket().getAttribute('data-why'), /Press P again to let go · ROLL THE WHEEL TO REEL · I REEL IN · K PAY OUT/);
     assert.match(socket().getAttribute('aria-label'), /Press P again to let go/);
     assert.equal(socket().getAttribute('tabindex'), '0', 'the contextual controls remain focusable');
     state.settings.controls.bindings.tether = ['KeyU'];
     state.settings.controls.bindings.reelIn = [];
     mounted.update(state, player, true);
     assert.equal(key(), 'U', 'a rebind after mount updates the visible key as well as its tip');
-    assert.match(socket().getAttribute('data-why'), /Press U again to let go · K PAY OUT/);
+    assert.match(socket().getAttribute('data-why'), /Press U again to let go · ROLL THE WHEEL TO REEL · K PAY OUT/);
     assert.doesNotMatch(socket().getAttribute('data-why'), /I REEL|\(Space · F\)/, 'an unbound reel key is never named');
     const settled = socket();
     mounted.update(state, player, false);

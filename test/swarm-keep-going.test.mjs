@@ -153,6 +153,7 @@ function beginAtRound(h, target) {
   assert.equal(h.state.run.phase, 'draft', `draft expected before round ${target}`);
   h.state.run.wave = target - 1;
   h.bus.emit('run:draftPickRequested', { offerId: null });
+  h.bus.emit('run:breathEndRequested', {});
   // A pick on a refit gate (the decade marks) benches first — the draft->refit hop lands
   // inside the update ticks, then the armory's close walks it on to the intro.
   step(h, 4);
@@ -236,14 +237,11 @@ test('Keep going resumes the course at round 31 — the deep water opens', () =>
   // The win purse is spent home — what the deep run earns settles under its own ending.
   assert.equal(h.state.run.credits, 0, 'the banked purse left the wallet');
 
-  // The ordinary draft pick launches round 31 — the wave-30 bench sits between the card
-  // and the launch on a refit gate, so the armory's close walks it onward.
-  h.bus.emit('run:draftPickRequested', { offerId: null });
+  // Round 30 has no Bench: put any hand down, then accept round 31 from the floor.
   step(h, 4);
-  for (let i = 0; i < 4 && h.state.run.phase === 'refit'; i++) {
-    h.bus.emit('run:refitClosed', {});
-    step(h, 4);
-  }
+  h.bus.emit('run:breathEndRequested', { later: true });
+  h.bus.emit('run:breathEndRequested', {});
+  step(h, 4);
   step(h, SURVIVAL_WAVE_INTRO_TICKS + 8);
   assert.equal(h.state.run.phase, 'active');
   assert.equal(h.state.run.wave, 31);

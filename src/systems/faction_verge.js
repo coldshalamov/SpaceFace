@@ -1,55 +1,23 @@
-// faction_verge.js — W-VERGE (build_map §34.5 row 529, bible 02 §14).
+// faction_verge.js — the Verge machines' border (build_map §34.5 row 529, bible 02 §14).
 //
-// "PRESENT. WITNESS. APPEAL." Done-when:
-//   · machine bodies: the row's eight kinds carry bodies (VERGE_MACHINE_BODIES data)
-//   · directives land on the glass as one capitalized word (`verge:directive`)
-//   · the Appeal (E-30): break a directive and a court convenes at the Appeals
-//     Clerk; carry the right object at the right mass into the chamber and the
-//     appeal is granted — otherwise the directive holds and a law zone grows
-//   · the Sleeping Jury (E-34): twelve dormant jurors; one weighed piece of
-//     testimony wakes one juror
-//   · the Line-site Class trial: a weighed Measure Engine fragment on your Line
-//     records the next Class
-//   · machines never destroy: nothing here kills; violations and appeals persist
+// The Verge own the gate web. Their law reads like a border patrol that never raises a weapon:
+//   · rings: auditors, surveyor prisms and executors log and weigh every hull that crosses;
+//     a clean crossing is waved on, five in a row earn a standing note
+//   · a marked hull is challenged, then scanned (patrol:proximity → economy.runScan), then chased
+//   · permits: hold still at a clerk's or auditor's counter and buy the highest tier your
+//     standing and credit can pay for
+//   · escorts: a flagged hull is walked to the boundary; riding it out strikes the oldest mark
+//   · pursuit: an executor leaves its post. Outrun it, jump, or hold still by a ring and pay
 //
-// The border-authority expansion keeps the same grammar. The Verge own the gate
-// web, so their law reads like a border patrol that never raises a weapon:
-//   · checkpoints: auditors, surveyor prisms and executors post a crossing zone;
-//     crossing is logged, the hull is weighed, and repeat challenged crossings
-//     escalate from a spoken warning to a manifest scan to an escort to a pursuit
-//   · transit permits: an Appeals Clerk sells route authority in three tiers —
-//     dwell in the counter ring and the highest tier your standing, record and
-//     credit can pay for is written; a violation suspends the permit until the
-//     court clears you
-//   · manifest scans: a challenged crossing orders the real customs machinery
-//     (patrol:proximity → economy.runScan — fines, confiscation and rep land on
-//     their own seam); the verdict is logged here as a border incident
-//   · border incidents: a bounded, age-faded ledger the treatment level reads —
-//     the record fades but never lies
-//   · reputation-gated treatment: Unread / Noticed / Measured / Kept drive how
-//     the checkpoints answer you, which permits are written, whether escorts are
-//     demanded and how far a pursuit will run
-//   · escort demands: a flagged hull inside a checkpoint too long is walked to
-//     the boundary; riding it out expunges the oldest mark, breaking it opens a
-//     pursuit
-//   · hot pursuit: an executor leaves its post and chases past the checkpoint
-//     edge where ordinary machines hold; outrun it and the crossing is posted as
-//     woken law, jump the boundary and the flight is filed so any checkpoint can
-//     re-acquire you on return
-//
-// Deterministic: windows and clocks read simTime; weighing stamps true mass.
-// State is plain JSON under state.verge; ensureVergeState normalizes absent or
-// malformed input (save:loaded re-runs it). Money and standing only move through
-// economy:chargeCredits / economy:grantCredits / faction:repDelta, each guarded
-// by a durable receipt key so a tick or a restore can never apply one twice.
+// Deterministic: windows read simTime; weighing stamps true mass. State is plain JSON under
+// state.verge; ensureVergeState heals absent or malformed input. Money and standing move only
+// through economy:chargeCredits / economy:grantCredits / faction:repDelta, each behind a durable
+// receipt key so a tick or a restore can never apply one twice.
 
 import {
   VERGE_MACHINE_BODIES,
-  VERGE_DIRECTIVE_WORDS,
-  VERGE_APPEAL,
-  VERGE_SLEEPING_JURY,
-  VERGE_LINE_TRIAL,
   VERGE_BARKS,
+  VERGE_LAW_ZONE_RADIUS,
 } from '../data/factions/vergelayers.js';
 import { MACHINE_SITES } from '../data/precursorMachines.js';
 import { rankForState } from './factions.js';
@@ -98,14 +66,11 @@ export const VERGE_BORDER = Object.freeze({
   incidentCap: 32,              // bounded border-incident ledger
   incidentFreshS: 300,          // an incident weighs full for this long
   incidentStaleS: 2400,         // then half until this age; the record remains either way
-  permitLogCap: 24,
   receiptCap: 128,              // dedupe keys for once-only money/standing effects
   lawZoneCap: 96,               // shared bag with worldPressure's own cap; never grow past this
-  violationCap: 32,             // the court's docket is bounded too
-  appealCap: 32,
+  violationCap: 32,
   cleanStreakForRep: 5,         // this many clean crossings in a row earns a standing note
   watchEscalateAt: 3,           // challenged crossings sector-wide before the Line watches you
-  honoredForMeasured: 3,        // this many honored directives reads as proven compliance
 });
 
 // Route authority tiers. minRankStep is the factions rank step (0 Unread … 3 Kept);
@@ -118,9 +83,8 @@ export const VERGE_PERMIT_TIERS = Object.freeze([
 ]);
 
 // Severity weights for the incident ledger; a negative weight is a record that
-// reads in the player's favor (supervised passage expunges, an appeal won).
+// reads in the player's favor (supervised passage expunges).
 export const VERGE_INCIDENT_KINDS = Object.freeze({
-  directive_violation: 2,
   unauthorized_crossing: 2,
   overweight_manifest: 2,
   mass_drift: 1,
@@ -134,20 +98,18 @@ export const VERGE_INCIDENT_KINDS = Object.freeze({
   submitted: 1,
   pursuit_cold: 1,          // the trail went cold — mild, and not the hull's doing
   escorted: -2,
-  appeal_won: -1,
 });
 
 // Machine voice, same register as VERGE_BARKS: one procedural line per beat.
 export const VERGE_BORDER_LINES = Object.freeze({
   logged: 'TRANSIT LOGGED.',
-  unauthorized: 'ROUTE AUTHORITY REQUIRED.',
   scanOrder: 'HOLD FOR MANIFEST READING.',
   massFined: 'UNLOGGED MASS. THE SCALE FILES THE DIFFERENCE.',
   massDrift: 'HULL MASS DISAGREES WITH THE RECORD.',
   permitGranted: 'ROUTE AUTHORITY GRANTED.',
   permitDenied: 'TRANSIT AUTHORITY WITHHELD.',
   permitLapsed: 'THE WINDOW CLOSES.',
-  permitSuspended: 'AUTHORITY SUSPENDED PENDING THE COURT.',
+  permitSuspended: 'AUTHORITY SUSPENDED. RIDE OUT AN ESCORT.',
   permitReinstated: 'AUTHORITY REINSTATED.',
   escortDemand: 'FOLLOW THE WARDEN.',
   escortRelease: 'SUPERVISED PASSAGE COMPLETE.',
@@ -163,7 +125,7 @@ export const VERGE_BORDER_LINES = Object.freeze({
   cleanStreak: 'PATTERN OF COMPLIANCE NOTED.',
 });
 
-// Machine kinds that post a checkpoint ring when no authored ring says otherwise.
+// Machine kinds that post a checkpoint ring.
 const VERGE_CHECKPOINT_KINDS = new Set(['auditor', 'surveyor_prism', 'executor']);
 // Machines that write route authority at their counter.
 const VERGE_PERMIT_KINDS = new Set(['appeals_clerk', 'auditor']);
@@ -229,59 +191,26 @@ function vergeCheckpointFor(e) {
   const d = e && e.data;
   if (!d || !e.pos || isPassiveSurvey(e)) return null;
   const kind = vergeMachineKind(e);
-  const authored = d.vergeCheckpoint && typeof d.vergeCheckpoint === 'object' ? d.vergeCheckpoint : null;
-  if (authored && authored.enabled === false) return null;
-  if (!authored && !VERGE_CHECKPOINT_KINDS.has(kind)) return null;
-  const radius = Number(authored && authored.radius) || VERGE_BORDER.checkpointRadius;
-  if (!(radius > 0)) return null;
+  if (!VERGE_CHECKPOINT_KINDS.has(kind)) return null;
   return {
     // An authored checkpointId keys the record to the site, not the body — a
     // respawned warden inherits the same ledger entry and its strikes.
     key: typeof d.checkpointId === 'string' && d.checkpointId ? `cp:${d.checkpointId}` : `cp:m${e.id}`,
-    radius,
-    tier: Number.isFinite(authored && authored.tier) ? authored.tier : 0,
+    radius: VERGE_BORDER.checkpointRadius,
   };
 }
 
-/** Fresh serializable Verge record: violations, the court, the jury, law zones, grants. */
+/** The Verge record: violations, law zones, rings, permit, scans, escort, pursuit, owed posts. */
 export function ensureVergeState(state) {
-  if (!state.verge || typeof state.verge !== 'object') {
-    state.verge = {
-      violations: [], court: null, lawZones: [],
-      jurors: Array(VERGE_SLEEPING_JURY.jurorCount).fill(false),
-      jurorsAwake: 0, appeals: [], lineClassGrants: 0,
-    };
-  }
+  if (!state.verge || typeof state.verge !== 'object') state.verge = {};
   const v = state.verge;
-  // Active records (docket, court, zones) keep their content — the writers cap
+  // The appeal court, the sleeping jury and the Class trial left this record; an old save sheds them.
+  for (const key of ['court', 'jurors', 'jurorsAwake', 'appeals', 'lineClassGrants']) delete v[key];
+  // Active records (docket, zones) keep their content — the writers cap
   // them; normalize repairs shape only. Ledgers that self-describe as bounded
   // history (incidents, receipts, checkpoints, permitLog) splice on load.
   if (!Array.isArray(v.violations)) v.violations = [];
-  if (v.court === undefined) v.court = null;
-  else if (v.court !== null) {
-    // Only a sitting court survives normalize — convened on a safe-int clerk
-    // id. A malformed bench wedges the docket: _recordViolation refuses to
-    // convene over a truthy court and _tickAppeal cannot seat a garbage id.
-    const c = v.court;
-    if (typeof c !== 'object' || Array.isArray(c) || c.convened !== true
-        || !Number.isSafeInteger(c.clerkId)) {
-      v.court = null;
-    } else {
-      if (!Number.isFinite(c.clerkGen) || c.clerkGen < 0) c.clerkGen = 0;
-      if (!Number.isFinite(c.at)) c.at = 0;
-    }
-  }
   if (!Array.isArray(v.lawZones)) v.lawZones = [];
-  if (!Array.isArray(v.jurors) || v.jurors.length !== VERGE_SLEEPING_JURY.jurorCount) {
-    v.jurors = Array(VERGE_SLEEPING_JURY.jurorCount).fill(false);
-  } else {
-    for (let i = 0; i < v.jurors.length; i++) v.jurors[i] = v.jurors[i] === true;
-  }
-  // Awake count is derived, never stored truth — a malformed record cannot
-  // disagree with the seats.
-  v.jurorsAwake = v.jurors.reduce((n, j) => n + (j ? 1 : 0), 0);
-  if (!Array.isArray(v.appeals)) v.appeals = [];
-  if (!Number.isFinite(v.lineClassGrants)) v.lineClassGrants = 0;
 
   // ── Border-authority expansion: every field normalized the same way — absent,
   //    malformed or hostile input degrades to the empty record, never throws.
@@ -307,10 +236,7 @@ export function ensureVergeState(state) {
   if (v.receipts.length > VERGE_BORDER.receiptCap) {
     v.receipts.splice(0, v.receipts.length - VERGE_BORDER.receiptCap);
   }
-  if (!Array.isArray(v.permitLog)) v.permitLog = [];
-  if (v.permitLog.length > VERGE_BORDER.permitLogCap) {
-    v.permitLog.splice(0, v.permitLog.length - VERGE_BORDER.permitLogCap);
-  }
+  delete v.permitLog;
   if (v.permit === undefined) v.permit = null;
   else if (v.permit !== null) {
     const p = v.permit;
@@ -327,7 +253,6 @@ export function ensureVergeState(state) {
     v.scans = {
       seq: 0, pendingPatrol: null, pendingKey: null, lastAt: -1e9,
       lastPatrol: null, lastResult: null, lastResultAt: -1e9,
-      total: 0, clean: 0, found: 0, evaded: 0,
     };
   } else {
     const s = v.scans;
@@ -339,9 +264,7 @@ export function ensureVergeState(state) {
     if (typeof s.lastResult !== 'string') s.lastResult = null;
     if (!Number.isFinite(s.lastResultAt)) s.lastResultAt = -1e9;
     if (!Number.isFinite(s.lastAt)) s.lastAt = -1e9;
-    for (const k of ['total', 'clean', 'found', 'evaded']) {
-      if (!Number.isSafeInteger(s[k]) || s[k] < 0) s[k] = 0;
-    }
+    for (const k of ['total', 'clean', 'found', 'evaded']) delete s[k];
   }
   if (v.escort === undefined) v.escort = null;
   else if (v.escort !== null) {
@@ -403,10 +326,11 @@ export function ensureVergeState(state) {
     }
   }
   if (!v.watch || typeof v.watch !== 'object' || Array.isArray(v.watch)) {
-    v.watch = { unauthorized: 0, cleanStreak: 0, cleanTotal: 0, directivesHonored: 0, level: 0 };
+    v.watch = { unauthorized: 0, cleanStreak: 0, cleanTotal: 0, level: 0 };
   } else {
     const w = v.watch;
-    for (const k of ['unauthorized', 'cleanStreak', 'cleanTotal', 'directivesHonored', 'level']) {
+    delete w.directivesHonored;
+    for (const k of ['unauthorized', 'cleanStreak', 'cleanTotal', 'level']) {
       if (!Number.isSafeInteger(w[k]) || w[k] < 0) w[k] = 0;
     }
   }
@@ -458,6 +382,12 @@ export const vergeCourt = {
       try { off && off(); } catch { /* listener hygiene */ }
     }
     this._unsubs = [];
+  },
+
+  /** The last pilot's marks are not this one's. */
+  newGame() {
+    this.state.verge = null;
+    ensureVergeState(this.state);
   },
 
   // ── persistence: the whole record rides the save as one plain-JSON bag ──────
@@ -568,9 +498,6 @@ export const vergeCourt = {
     };
     v.incidents.push(incident);
     while (v.incidents.length > VERGE_BORDER.incidentCap) v.incidents.shift();
-    this.bus.emit('verge:incident', {
-      incident: { ...incident }, weight: incident.weight, tick: state.tick,
-    });
     return incident;
   },
 
@@ -609,12 +536,8 @@ export const vergeCourt = {
     this.bus.emit('comms:log', { text, speaker: speaker || 'Verge machine' });
   },
 
-  _sayDirective(state, machine, directive) {
-    const word = VERGE_DIRECTIVE_WORDS[directive] || `${directive}.`;
-    this.bus.emit('verge:directive', {
-      machineId: machine.id, directive, word, tick: state.tick,
-    });
-    this._log(state, word);
+  _sayDirective(state, directive) {
+    this._log(state, `${directive}.`);
   },
 
   // ── treatment: Unread / Noticed / Measured / Kept as border posture ───────────
@@ -638,9 +561,7 @@ export const vergeCourt = {
     } else if ((rank.step >= 3 && violations === 0) || (permitLive && permit.tier >= 3)) {
       level = 3; // kept: route authority is assumed
     } else if ((rank.step >= 2 && violations === 0)
-        || (permitLive && permit.tier >= 2)
-        || (v.watch.directivesHonored >= VERGE_BORDER.honoredForMeasured
-            && violations === 0 && severity <= 1)) {
+        || (permitLive && permit.tier >= 2)) {
       level = 2; // measured: a proven-compliant or paid-up hull reads lighter
     } else {
       level = 1; // watched: the default border answer
@@ -653,10 +574,8 @@ export const vergeCourt = {
     const { level, watch } = this._treatmentTarget(state, v);
     if (watch !== v.watch.level) v.watch.level = watch;
     if (level !== v.treatment.level) {
-      const from = v.treatment.level;
       v.treatment.level = level;
       v.treatment.sinceAt = state.simTime;
-      this.bus.emit('verge:treatmentChanged', { from, to: level, tick: state.tick });
       if (level === 0) this._log(state, VERGE_BORDER_LINES.treatmentHostile, 'Verge checkpoint');
       else if (level === 3) this._log(state, VERGE_BORDER_LINES.treatmentKept, 'Verge checkpoint');
     }
@@ -699,9 +618,6 @@ export const vergeCourt = {
     player.data.weighedMass = player.mass;
     player.data.weighedBy = m.id;
     player.data.weighedAt = state.simTime;
-    this.bus.emit('verge:massWeighed', {
-      engineId: m.id, entityId: player.id, mass: player.mass, tick: state.tick,
-    });
     return priorMass;
   },
 
@@ -726,23 +642,16 @@ export const vergeCourt = {
     if (overMass > 0 && this._receipt(state, `massfine:${cp.key}:${rec.crossings}`)) {
       const fine = Math.max(1, Math.round(overMass * VERGE_BORDER.massFinePerUnit));
       this.bus.emit('economy:chargeCredits', { amount: fine, reason: 'verge:manifest_fine' });
-      this.bus.emit('verge:manifestFined', {
-        key: cp.key, machineId: m.id, amount: fine, overMass: Math.round(overMass * 10) / 10,
-        tick: state.tick,
-      });
       this._fileIncident(state, 'overweight_manifest', m, `over ${Math.round(overMass)} mass`);
-      this._sayDirective(state, m, 'ISOLATE');
+      this._sayDirective(state, 'ISOLATE');
       this._log(state, VERGE_BORDER_LINES.massFined, 'Checkpoint');
     }
 
     const permit = v.permit;
     const permitLive = !!(permit && !permit.suspended && state.simTime < permit.expiresAt);
     const marked = v.violations.length > 0 || level === 0;
-    const needsPermit = cp.tier > 0;
     // On the watchlist every ring reads strict; a live permit answers the watch.
-    const cleared = !marked && (needsPermit
-      ? (permitLive && permit.tier >= cp.tier)
-      : (v.watch.level < 2 || permitLive));
+    const cleared = !marked && (v.watch.level < 2 || permitLive);
 
     if (cleared) {
       rec.strikes = 0;
@@ -761,12 +670,7 @@ export const vergeCourt = {
     v.watch.unauthorized += 1;
     v.watch.cleanStreak = 0;
     rec.strikes += 1;
-    this.bus.emit('verge:checkpointChallenged', {
-      key: cp.key, machineId: m.id, strikes: rec.strikes,
-      permitted: permitLive, tier: cp.tier, tick: state.tick,
-    });
-    if (needsPermit && !permitLive) this._log(state, VERGE_BORDER_LINES.unauthorized, 'Checkpoint');
-    else this._log(state, VERGE_BORDER_LINES.scanOrder, 'Checkpoint');
+    this._log(state, VERGE_BORDER_LINES.scanOrder, 'Checkpoint');
 
     if (!(marked || rec.strikes >= VERGE_BORDER.unauthorizedToScan)) return;
 
@@ -816,9 +720,7 @@ export const vergeCourt = {
     s.pendingPatrol = m.id;
     s.pendingKey = key;
     s.lastAt = state.simTime;
-    s.total += 1;
-    this.bus.emit('verge:checkpointScan', { key, machineId: m.id, seq: s.seq, tick: state.tick });
-    this._sayDirective(state, m, 'HOLD');
+    this._sayDirective(state, 'HOLD');
     this._log(state, VERGE_BORDER_LINES.scanOrder, 'Checkpoint');
     // economy.runScan answers synchronously: player:scannedByPatrol always and
     // contraband:scanned when the read finds cargo — the listeners below close
@@ -840,12 +742,6 @@ export const vergeCourt = {
     s.lastPatrol = out.patrolId;
     s.lastResult = result;
     s.lastResultAt = state.simTime;
-    if (result === 'clean') s.clean += 1;
-    else if (result === 'evaded') s.evaded += 1;
-    else if (result === 'found') s.found += 1;
-    this.bus.emit('verge:scanLogged', {
-      key: out.key, patrolId: out.patrolId, result, tick: state.tick,
-    });
     return out;
   },
 
@@ -896,7 +792,7 @@ export const vergeCourt = {
     const d = e && e.data;
     if (!d) return null;
     const kind = vergeMachineKind(e);
-    if (d.permitIssuer !== true && !VERGE_PERMIT_KINDS.has(kind)) return null;
+    if (!VERGE_PERMIT_KINDS.has(kind)) return null;
     const radius = Number(d.permitRadius) || VERGE_BORDER.permitRadius;
     return { radius };
   },
@@ -912,7 +808,6 @@ export const vergeCourt = {
       const tier = VERGE_PERMIT_TIERS.find((t) => t.tier === permit.tier);
       const expired = permit;
       v.permit = null;
-      this.bus.emit('verge:permitLapsed', { tierId: expired.tierId, tier: expired.tier, tick: state.tick });
       this._log(state, VERGE_BORDER_LINES.permitLapsed, 'Permit counter');
       // A sealed window closed clean: the bond rides home. Once per permit.
       if (tier && tier.bondReturnCr && v.violations.length === 0
@@ -981,11 +876,6 @@ export const vergeCourt = {
     }
 
     const receiptId = this._nextId(state, 'per');
-    v.permitLog.push({
-      id: receiptId, result, at: state.simTime,
-      tierId: grant ? grant.id : null, issuerId: m.id,
-    });
-    while (v.permitLog.length > VERGE_BORDER.permitLogCap) v.permitLog.shift();
 
     if (result === 'granted') {
       // The fee leaves through the sole writer's seam — receipt-guarded so no
@@ -998,16 +888,9 @@ export const vergeCourt = {
         issuerKey: typeof m.data.checkpointId === 'string' ? m.data.checkpointId : `m${m.id}`,
         suspended: false, receiptId,
       };
-      this.bus.emit('verge:permitGranted', {
-        tier: grant.tier, tierId: grant.id, fee: grant.feeCr,
-        expiresAt: v.permit.expiresAt, issuerId: m.id, tick: state.tick,
-      });
       this._log(state, `${VERGE_BORDER_LINES.permitGranted} ${grant.id.toUpperCase()} CLASS.`, 'Permit counter');
     } else {
-      this.bus.emit('verge:permitDenied', {
-        reason: result, issuerId: m.id, rankStep: rank.step, tick: state.tick,
-      });
-      const reason = result === 'record' ? 'OUTSTANDING VIOLATION. THE COURT ANSWERS FIRST.'
+      const reason = result === 'record' ? 'OUTSTANDING VIOLATION. RIDE OUT AN ESCORT FIRST.'
         : result === 'credit' ? 'CREDIT INSUFFICIENT FOR THE WINDOW.'
           : result === 'served' ? 'AUTHORITY ALREADY WRITTEN.'
             : 'STANDING UNREAD.';
@@ -1062,11 +945,7 @@ export const vergeCourt = {
       vergeDrive(m);
       this._upsertReturnOwed(state, m);
     }
-    this.bus.emit('verge:escortDemanded', {
-      escortId: v.escort.id, machineId: m.id, mode: v.escort.mode,
-      holdR: v.escort.holdR, tick: state.tick,
-    });
-    this._sayDirective(state, m, 'HOLD');
+    this._sayDirective(state, 'HOLD');
     this._log(state, VERGE_BORDER_LINES.escortDemand, 'Verge warden');
   },
 
@@ -1092,7 +971,7 @@ export const vergeCourt = {
     if (!inside) {
       esc.graceUsed += dt;
       if (esc.graceUsed >= VERGE_BORDER.escortGraceS) {
-        this._breakEscort(state, v, esc, machine, player);
+        this._breakEscort(state, v, esc, machine, 'left the warden\'s radius');
         return;
       }
     } else {
@@ -1123,11 +1002,8 @@ export const vergeCourt = {
     machine.data = machine.data || {};
     machine.data.escortUntil = state.simTime + VERGE_BORDER.escortCooldownS;
     this._markReturnToPost(state, machine);
-    if (v.violations.length) v.violations.shift();
+    this._strikeViolations(state, v, 1);
     this._fileIncident(state, 'escorted', machine, 'supervised passage complete');
-    this.bus.emit('verge:escortReleased', {
-      escortId: esc.id, machineId: machine.id, mode: esc.mode, tick: state.tick,
-    });
     if (this._receipt(state, `escort_rel:${esc.id}`)) {
       this.bus.emit('faction:repDelta', {
         factionId: VERGE_FACTION_ID, delta: 2, reason: 'verge:escort_complied',
@@ -1136,25 +1012,25 @@ export const vergeCourt = {
     this._log(state, VERGE_BORDER_LINES.escortRelease, 'Verge warden');
   },
 
-  _breakEscort(state, v, esc, machine, player) {
+  /** The one way an escort breaks: out of the radius, by jump, or over a sector edge. The warden
+   *  may already be unloaded; then its absence still files, and the caller owns the chase. */
+  _breakEscort(state, v, esc, machine, reason) {
     v.escort = null;
-    vergeReleaseDrive(machine);
-    machine.data = machine.data || {};
-    machine.data.escortUntil = state.simTime + VERGE_BORDER.escortCooldownS;
-    this._markReturnToPost(state, machine);
-    this._fileIncident(state, 'escort_broken', machine, 'left the warden\'s radius');
-    this.bus.emit('verge:escortBroken', {
-      escortId: esc.id, machineId: machine.id, tick: state.tick,
-    });
+    if (machine) {
+      vergeReleaseDrive(machine);
+      machine.data = machine.data || {};
+      machine.data.escortUntil = state.simTime + VERGE_BORDER.escortCooldownS;
+      this._markReturnToPost(state, machine);
+    }
+    this._fileIncident(state, 'escort_broken', machine, reason);
     if (this._receipt(state, `escort_brk:${esc.id}`)) {
       this.bus.emit('faction:repDelta', {
         factionId: VERGE_FACTION_ID, delta: -6, reason: 'verge:escort_broken',
       });
     }
     this._log(state, VERGE_BORDER_LINES.escortBroken, 'Verge warden');
-    // Breaking escort records a violation on the same docket the directives use.
-    this._recordViolation(state, machine, player, 'ESCORT');
-    this._openPursuit(state, v, machine, 'escort_broken');
+    this._recordViolation(state, machine);
+    if (machine) this._openPursuit(state, v, machine, 'escort_broken');
   },
 
   // ── pursuit: the warden runs past the ring where ordinary law stops ───────────
@@ -1189,9 +1065,6 @@ export const vergeCourt = {
     machine.data.pursuitId = v.pursuit.id;
     // A posted pursuit drives a mobile body — the precursor loop yields it.
     if (vergeMachineIsMobile(machine)) vergeDrive(machine);
-    this.bus.emit('verge:pursuitOpened', {
-      pursuitId: v.pursuit.id, machineId: machine.id, cause, tick: state.tick,
-    });
     this._log(state, VERGE_BORDER_LINES.pursuitOpen, 'Verge warden');
     return v.pursuit;
   },
@@ -1424,7 +1297,6 @@ export const vergeCourt = {
         p.submitS = 0;                                        // stillness does not bank across a re-acquire
         m.data.pursuitId = p.id;
         if (vergeMachineIsMobile(m)) vergeDrive(m);
-        this.bus.emit('verge:pursuitResumed', { pursuitId: p.id, machineId: m.id, tick: state.tick });
         this._log(state, VERGE_BORDER_LINES.pursuitResumed, 'Verge warden');
         break;
       }
@@ -1447,16 +1319,12 @@ export const vergeCourt = {
       p.crossedAt = state.simTime;
       this._fileIncident(state, 'boundary_flight', null,
         `flight to ${state.world.currentSectorId}`);
-      this._pushLawZone(state, player.pos.x, player.pos.z, VERGE_APPEAL.lawZoneRadius);
+      this._pushLawZone(state, player.pos.x, player.pos.z, VERGE_LAW_ZONE_RADIUS);
       if (this._receipt(state, `pursuit_flight:${p.id}`)) {
         this.bus.emit('faction:repDelta', {
           factionId: VERGE_FACTION_ID, delta: -8, reason: 'verge:border_flight',
         });
       }
-      this.bus.emit('verge:pursuitCrossed', {
-        pursuitId: p.id, from: p.sectorId || null, to: state.world.currentSectorId,
-        tick: state.tick,
-      });
       this._log(state, VERGE_BORDER_LINES.pursuitCrossed, 'Verge warden');
       return;
     }
@@ -1481,9 +1349,6 @@ export const vergeCourt = {
             amount: Math.max(1, Math.round(p.fine)), reason: 'verge:pursuit_fine',
           });
         }
-        this.bus.emit('verge:pursuitIntercepted', {
-          pursuitId: p.id, machineId: machine.id, fine: Math.round(p.fine), tick: state.tick,
-        });
         this._log(state, VERGE_BORDER_LINES.intercepted, 'Verge warden');
         this._closePursuit(state, v);
         return;
@@ -1497,18 +1362,14 @@ export const vergeCourt = {
       this._fileIncident(state, escaped ? 'pursuit_escape' : 'pursuit_cold', machine,
         escaped ? 'crossed the leash' : 'pursuit went cold');
       if (escaped) {
-        this._pushLawZone(state, player.pos.x, player.pos.z, VERGE_APPEAL.lawZoneRadius);
+        this._pushLawZone(state, player.pos.x, player.pos.z, VERGE_LAW_ZONE_RADIUS);
         if (this._receipt(state, `pursuit_esc:${p.id}`)) {
           this.bus.emit('faction:repDelta', {
             factionId: VERGE_FACTION_ID, delta: -8, reason: 'verge:border_flight',
           });
         }
-        this.bus.emit('verge:pursuitEscaped', {
-          pursuitId: p.id, at: { x: player.pos.x, z: player.pos.z }, tick: state.tick,
-        });
         this._log(state, VERGE_BORDER_LINES.pursuitEscaped, 'Verge warden');
       } else {
-        this.bus.emit('verge:pursuitCold', { pursuitId: p.id, tick: state.tick });
       }
       this._closePursuit(state, v);
       return;
@@ -1527,14 +1388,12 @@ export const vergeCourt = {
       p.submitS += dt;
       if (p.submitS >= VERGE_BORDER.pursuitSubmitS) {
         this._fileIncident(state, 'submitted', m, 'voluntary submission accepted');
+        this._strikeViolations(state, v, v.violations.length);
         if (this._receipt(state, `pursuit_fine:${p.id}`)) {
           this.bus.emit('economy:chargeCredits', {
             amount: Math.max(1, Math.round(p.fine)), reason: 'verge:pursuit_fine',
           });
         }
-        this.bus.emit('verge:pursuitSubmitted', {
-          pursuitId: p.id, machineId: m.id, fine: Math.round(p.fine), tick: state.tick,
-        });
         this._log(state, VERGE_BORDER_LINES.pursuitSubmitted, 'Verge warden');
         this._closePursuit(state, v);
         return;
@@ -1575,27 +1434,10 @@ export const vergeCourt = {
     // foreign jump packet touching these events must not write the record.
     if (p.playerId != null && state.playerId != null && p.playerId !== state.playerId) return;
     const v = ensureVergeState(state);
-    const player = state.entities.get(state.playerId);
     // Jumping with a warden on your wing breaks the escort on the way out.
     if (v.escort) {
-      const esc = v.escort;
-      v.escort = null;
-      const machine = vergeEntityCurrent(state, esc.machineId, esc.gen);
-      vergeReleaseDrive(machine);
-      if (machine) this._markReturnToPost(state, machine);
-      this._fileIncident(state, 'escort_broken', machine, 'jumped with the warden posted');
-      this.bus.emit('verge:escortBroken', {
-        escortId: esc.id, machineId: esc.machineId, tick: state.tick,
-      });
-      if (this._receipt(state, `escort_brk:${esc.id}`)) {
-        this.bus.emit('faction:repDelta', {
-          factionId: VERGE_FACTION_ID, delta: -6, reason: 'verge:escort_broken',
-        });
-      }
-      if (machine && player && player.pos) {
-        this._recordViolation(state, machine, player, 'ESCORT');
-        this._openPursuit(state, v, machine, 'escort_broken');
-      }
+      this._breakEscort(state, v, v.escort, vergeEntityCurrent(state, v.escort.machineId, v.escort.gen),
+        'jumped with the warden posted');
     }
     // Jumping with a pursuit posted files boundary flight — the crossing is the record.
     if (v.pursuit && v.pursuit.status === 'hot') {
@@ -1612,16 +1454,13 @@ export const vergeCourt = {
       }
       this._fileIncident(state, 'boundary_flight', null, `flight to ${p.to || 'the far side'}`);
       if (p.fromPos && Number.isFinite(p.fromPos.x) && Number.isFinite(p.fromPos.z)) {
-        this._pushLawZone(state, p.fromPos.x, p.fromPos.z, VERGE_APPEAL.lawZoneRadius);
+        this._pushLawZone(state, p.fromPos.x, p.fromPos.z, VERGE_LAW_ZONE_RADIUS);
       }
       if (this._receipt(state, `pursuit_flight:${pu.id}`)) {
         this.bus.emit('faction:repDelta', {
           factionId: VERGE_FACTION_ID, delta: -8, reason: 'verge:border_flight',
         });
       }
-      this.bus.emit('verge:pursuitCrossed', {
-        pursuitId: pu.id, from: p.from || pu.sectorId, to: p.to || null, tick: state.tick,
-      });
       this._log(state, VERGE_BORDER_LINES.pursuitCrossed, 'Verge warden');
     }
   },
@@ -1648,43 +1487,20 @@ export const vergeCourt = {
         vergeReleaseDrive(oldWarden);
         if (oldWarden) this._markReturnToPost(state, oldWarden);
       } else {
-        v.escort = null;
         const machine = vergeEntityCurrent(state, esc.machineId, esc.gen);
-        vergeReleaseDrive(machine);
-        if (machine) this._markReturnToPost(state, machine);
-        this._fileIncident(state, 'escort_broken', machine,
-          'crossed the boundary with the warden posted');
-        this.bus.emit('verge:escortBroken', {
-          escortId: esc.id, machineId: esc.machineId, tick: state.tick,
-        });
-        if (this._receipt(state, `escort_brk:${esc.id}`)) {
-          this.bus.emit('faction:repDelta', {
-            factionId: VERGE_FACTION_ID, delta: -6, reason: 'verge:escort_broken',
-          });
-        }
-        if (player && player.pos) {
-          this._recordViolation(state, machine, player, 'ESCORT');
-          if (machine) {
-            // The warden is still in the cast (a contiguous corridor keeps both
-            // sectors live) — the chase continues as an ordinary pursuit.
-            this._openPursuit(state, v, machine, 'escort_broken');
-          } else if (!v.pursuit) {
-            // The warden unloaded with the sector — post the pursuit hot at the
-            // escort's sector so the crossing block below files the same flight
-            // a jump would: the record lands identical either way over the edge.
-            const severity = this._incidentWeight(state);
-            v.pursuit = {
-              id: (v.seq += 1), machineId: esc.machineId, gen: esc.gen,
-              originX: esc.originX, originZ: esc.originZ,
-              openedAt: state.simTime, lastSeenAt: state.simTime,
-              status: 'hot', sectorId: esc.sectorId, crossedAt: 0, submitS: 0,
-              fine: Math.max(1, Math.round(VERGE_BORDER.pursuitFineCr * (1 + Math.max(0, severity) * 0.25))),
-            };
-            this.bus.emit('verge:pursuitOpened', {
-              pursuitId: v.pursuit.id, machineId: esc.machineId,
-              cause: 'escort_broken', tick: state.tick,
-            });
-          }
+        this._breakEscort(state, v, esc, machine, 'crossed the boundary with the warden posted');
+        if (!machine && player && player.pos && !v.pursuit) {
+          // The warden unloaded with the sector — post the pursuit hot at the
+          // escort's sector so the crossing block below files the same flight
+          // a jump would: the record lands identical either way over the edge.
+          const severity = this._incidentWeight(state);
+          v.pursuit = {
+            id: (v.seq += 1), machineId: esc.machineId, gen: esc.gen,
+            originX: esc.originX, originZ: esc.originZ,
+            openedAt: state.simTime, lastSeenAt: state.simTime,
+            status: 'hot', sectorId: esc.sectorId, crossedAt: 0, submitS: 0,
+            fine: Math.max(1, Math.round(VERGE_BORDER.pursuitFineCr * (1 + Math.max(0, severity) * 0.25))),
+          };
         }
       }
     }
@@ -1707,116 +1523,37 @@ export const vergeCourt = {
       }
       this._fileIncident(state, 'boundary_flight', null, `flight to ${p.sectorId}`);
       if (player && player.pos) {
-        this._pushLawZone(state, player.pos.x, player.pos.z, VERGE_APPEAL.lawZoneRadius);
+        this._pushLawZone(state, player.pos.x, player.pos.z, VERGE_LAW_ZONE_RADIUS);
       }
       if (this._receipt(state, `pursuit_flight:${pu.id}`)) {
         this.bus.emit('faction:repDelta', {
           factionId: VERGE_FACTION_ID, delta: -8, reason: 'verge:border_flight',
         });
       }
-      this.bus.emit('verge:pursuitCrossed', {
-        pursuitId: pu.id, from: pu.sectorId || null, to: p.sectorId, tick: state.tick,
-      });
       this._log(state, VERGE_BORDER_LINES.pursuitCrossed, 'Verge warden');
     }
     if (v.scans.pendingPatrol !== null) this._resolvePendingScan(state, 'void');
   },
 
-  // ── Directives: one capitalized word on the glass, a window, a verdict ──────────
-  _tickDirectives(state, dt) {
-    const v = ensureVergeState(state);
-    const player = state.entities.get(state.playerId);
-    if (!player || player.alive === false || !player.pos) return;
-    // The border does not board: a docked hull cannot comply, so its window
-    // waits at the pier instead of running out under it.
-    const docked = !!(player.flags && player.flags.docked === true);
-    for (const m of state.entityList) {
-      if (!m || m.alive === false || !m.pos || typeof m.data?.vergeDirective !== 'string') continue;
-      const d = m.data;
-      if (docked) {
-        if (Number.isFinite(d.directiveIssuedAt)) d.directiveIssuedAt += dt;
-        continue;
-      }
-      const radius = Number(d.directiveRadius) || 400;
-      const inside = dist2(player.pos, m.pos) <= radius * radius;
-      if (inside && !Number.isFinite(d.directiveIssuedAt)) {
-        d.directiveIssuedAt = state.simTime;
-        const word = VERGE_DIRECTIVE_WORDS[d.vergeDirective] || `${d.vergeDirective}.`;
-        this.bus.emit('verge:directive', {
-          machineId: m.id, directive: d.vergeDirective, word, tick: state.tick,
-        });
-        this.bus.emit('comms:log', { text: word, speaker: 'Verge machine' });
-      }
-      if (!inside && Number.isFinite(d.directiveIssuedAt)) {
-        // Left inside the window: only a leave-grammar word counts the honor —
-        // stepping out of a HOLD or a WITNESS window is nobody's compliance.
-        d.directiveIssuedAt = undefined;
-        if (d.vergeDirective === 'VACATE') {
-          d.directiveHonored = true;
-          v.watch.directivesHonored += 1;
-        }
-      }
-      // VACATE is the timed directive: still inside past the window is a violation.
-      if (inside && d.vergeDirective === 'VACATE' && Number.isFinite(d.directiveIssuedAt)
-          && state.simTime >= d.directiveIssuedAt + (Number(d.directiveWindowS) || 8)) {
-        d.directiveIssuedAt = undefined;
-        this._recordViolation(state, m, player);
-      }
-    }
-  },
-
-  _recordViolation(state, machine, player, directive) {
-    if (!player || !player.pos) return;
+  /** Breaking an escort is a mark on the docket, and it suspends written route authority. */
+  _recordViolation(state, machine) {
     const v = ensureVergeState(state);
     // machine may be null — a boundary break can outlive the warden's entity.
-    const machineId = machine ? machine.id : null;
-    const dir = directive !== undefined
-      ? directive
-      : (machine && machine.data ? machine.data.vergeDirective : undefined);
     if (v.violations.length < VERGE_BORDER.violationCap) {
-      v.violations.push({
-        directive: dir, machineId,
-        violatorId: player.id, at: state.simTime,
-      });
+      v.violations.push({ machineId: machine ? machine.id : null, at: state.simTime });
     }
-    player.data = player.data || {};
-    player.data.directiveViolated = true;
-    // A violation suspends written route authority until the court answers.
     if (v.permit && !v.permit.suspended && state.simTime < v.permit.expiresAt) {
       v.permit.suspended = true;
-      this.bus.emit('verge:permitSuspended', { tierId: v.permit.tierId, tick: state.tick });
       this._log(state, VERGE_BORDER_LINES.permitSuspended, 'Verge checkpoint');
-    }
-    // An escort break already filed its own incident; the docket records once.
-    if (dir !== 'ESCORT') {
-      this._fileIncident(state, 'directive_violation', machine, String(dir || 'order'));
-    }
-    this.bus.emit('verge:directiveViolated', {
-      directive: dir, machineId, tick: state.tick,
-    });
-    // The court convenes at the nearest living Appeals Clerk. A malformed or
-    // dead-seated court record must not lock the bench — only a sitting court
-    // blocks a new convening.
-    const clerk = this._nearestMachine(state, player.pos, 'appeals_clerk');
-    if (clerk && !(v.court && v.court.convened === true)) {
-      v.court = {
-        convened: true, clerkId: clerk.id,
-        clerkGen: clerk.occupantGeneration || 0, at: state.simTime,
-      };
-      this.bus.emit('verge:courtConvened', { clerkId: clerk.id, tick: state.tick });
-      this.bus.emit('comms:log', { text: VERGE_BARKS.appealHeard, speaker: 'Appeals Clerk' });
     }
   },
 
-  _nearestMachine(state, pos, kind) {
-    let best = null, bestD = Infinity;
-    for (const e of state.entityList) {
-      if (!e || e.alive === false || vergeMachineKind(e) !== kind) continue;
-      if (!e.pos) continue;
-      const d = dist2(e.pos, pos);
-      if (d < bestD) { bestD = d; best = e; }
-    }
-    return best;
+  /** A served escort strikes the oldest mark, a paid fine strikes them all; a clean docket reinstates the permit. */
+  _strikeViolations(state, v, count) {
+    v.violations.splice(0, count);
+    if (v.violations.length || !v.permit || !v.permit.suspended || state.simTime >= v.permit.expiresAt) return;
+    v.permit.suspended = false;
+    this._log(state, VERGE_BORDER_LINES.permitReinstated, 'Verge checkpoint');
   },
 
   // ── Measure Engines weigh everything: true mass is the only testimony ──────────
@@ -1838,132 +1575,15 @@ export const vergeCourt = {
         e.data.weighedMass = e.mass;
         e.data.weighedBy = m.id;
         e.data.weighedAt = state.simTime;
-        this.bus.emit('verge:massWeighed', {
-          engineId: m.id, entityId: e.id, mass: e.mass, tick: state.tick,
-        });
-        this.bus.emit('comms:log', { text: VERGE_BARKS.massCorrect, speaker: 'Measure Engine' });
+        // It weighs everything and speaks only to the pilot: one line a visit, not one a rock.
+        if (e.id === state.playerId) this.bus.emit('comms:log', { text: VERGE_BARKS.massCorrect, speaker: 'Measure Engine' });
       }
     }
-  },
-
-  // ── E-30: the Appeal — weighed evidence in the Exception Chamber ───────────────
-  _tickAppeal(state) {
-    const v = ensureVergeState(state);
-    if (!v.court || v.court.convened !== true) return;
-    const player = state.entities.get(state.playerId);
-    let clerk = vergeEntityCurrent(state, v.court.clerkId, v.court.clerkGen);
-    if (!clerk || !clerk.pos || vergeMachineKind(clerk) !== 'appeals_clerk') {
-      // The seated clerk is dead, unloaded, or the id recycled under a new
-      // occupant — the court adjourns to the nearest living clerk, and with no
-      // clerk at all it stands down; the next violation convenes a fresh one.
-      const next = player && player.pos
-        ? this._nearestMachine(state, player.pos, 'appeals_clerk') : null;
-      if (!next) { v.court = null; return; }
-      clerk = next;
-      v.court.clerkId = clerk.id;
-      v.court.clerkGen = clerk.occupantGeneration || 0;
-    }
-    if (!player || player.alive === false || !player.pos) return;
-    if (player.flags && player.flags.docked === true) return; // the chamber is stood in, not docked through
-    const chamberR2 = VERGE_APPEAL.chamberRadius ** 2;
-    if (dist2(player.pos, clerk.pos) > chamberR2) return; // you must stand in the chamber
-    for (const e of state.entityList) {
-      if (!e || e.alive === false || !e.pos || e.data?.evidence !== true) continue;
-      if (Number.isFinite(e.data.judgedAt)) continue;
-      if (dist2(e.pos, clerk.pos) > chamberR2) continue;
-      e.data.judgedAt = state.simTime;
-      const diff = Math.abs(e.mass - VERGE_APPEAL.evidenceMass);
-      if (diff <= VERGE_APPEAL.evidenceMassTolerance) {
-        v.violations.shift(); // the oldest charge is struck
-        if (v.appeals.length < VERGE_BORDER.appealCap) {
-          v.appeals.push({ result: 'granted', evidenceId: e.id, at: state.simTime });
-        }
-        v.court = null;
-        player.data = player.data || {};
-        player.data.directiveViolated = false;
-        // A granted appeal reinstates suspended route authority — same verdict,
-        // but never speaks for a window the lapse already closed this tick.
-        if (v.permit && v.permit.suspended && state.simTime < v.permit.expiresAt) {
-          v.permit.suspended = false;
-          this.bus.emit('verge:permitReinstated', { tierId: v.permit.tierId, tick: state.tick });
-          this._log(state, VERGE_BORDER_LINES.permitReinstated, 'Appeals Clerk');
-        }
-        this._fileIncident(state, 'appeal_won', clerk, 'the court weighed and granted');
-        this.bus.emit('verge:appealGranted', {
-          clerkId: clerk.id, evidenceId: e.id, mass: e.mass, tick: state.tick,
-        });
-        this.bus.emit('comms:log', { text: VERGE_BARKS.massCorrect, speaker: 'Appeals Clerk' });
-      } else {
-        if (v.appeals.length < VERGE_BORDER.appealCap) {
-          v.appeals.push({ result: 'denied', evidenceId: e.id, mass: e.mass, at: state.simTime });
-        }
-        this._pushLawZone(state, clerk.pos.x, clerk.pos.z, VERGE_APPEAL.lawZoneRadius);
-        this.bus.emit('verge:appealDenied', {
-          clerkId: clerk.id, evidenceId: e.id, mass: e.mass,
-          wanted: VERGE_APPEAL.evidenceMass, tick: state.tick,
-        });
-        this.bus.emit('comms:log', { text: VERGE_BARKS.massIncorrect, speaker: 'Appeals Clerk' });
-      }
-      return; // the court weighs one object per beat
-    }
-  },
-
-  // ── E-34: the Sleeping Jury — one weighed testimony per juror ──────────────────
-  _tickJury(state) {
-    const v = ensureVergeState(state);
-    // R036 lookup: jurors flip only false->true inside this tick (this file
-    // is their sole writer), so the first-false seat never moves backwards.
-    // One cursor replaces the per-testimony indexOf(false) rescan of the
-    // awake prefix; the seat is still allocated lazily at the same point —
-    // after every testimony filter passes, before jurors[seat] flips true.
-    let seat = v.jurors.indexOf(false);
-    for (const jury of state.entityList) {
-      if (!jury || jury.alive === false || vergeMachineKind(jury) !== 'sleeping_jury') continue;
-      const r2 = VERGE_SLEEPING_JURY.testimonyRadius ** 2;
-      for (const e of state.entityList) {
-        if (!e || e.alive === false || !e.pos || e.data?.testimony !== true) continue;
-        if (e.data.testimonyConsumed === true) continue;
-        if (VERGE_SLEEPING_JURY.requiresWeighedObject && !Number.isFinite(e.data.weighedMass)) continue;
-        if (dist2(e.pos, jury.pos) > r2) continue;
-        while (seat >= 0 && seat < v.jurors.length && v.jurors[seat] !== false) seat += 1;
-        if (seat < 0 || seat >= v.jurors.length) break; // all twelve are awake
-        v.jurors[seat] = true;
-        v.jurorsAwake += 1;
-        e.data.testimonyConsumed = true;
-        e.data.testimonyFor = jury.id;
-        this.bus.emit('verge:jurorWoke', {
-          juryId: jury.id, juror: seat, awake: v.jurorsAwake, tick: state.tick,
-        });
-        this.bus.emit('comms:log', { text: VERGE_SLEEPING_JURY.wakeLine, speaker: 'Sleeping Jury' });
-      }
-    }
-  },
-
-  // ── The Line-site Class trial: a weighed Measure fragment records a Class ───────
-  _tickLineTrial(state) {
-    const v = ensureVergeState(state);
-    const player = state.entities.get(state.playerId);
-    if (!player) return;
-    const tether = player.tether || state.player?.tether;
-    const held = tether && tether.active ? state.entities.get(tether.targetId) : null;
-    if (!held || held.alive === false) return;
-    held.data = held.data || {};
-    const hd = held.data;
-    if (hd.typeId !== VERGE_LINE_TRIAL.fragmentTypeId) return;
-    if (!Number.isFinite(hd.weighedMass)) return; // the engine must have weighed it first
-    if (hd.trialConsumed === true) return;
-    hd.trialConsumed = true;
-    v.lineClassGrants += VERGE_LINE_TRIAL.trialClassStep;
-    this.bus.emit('verge:lineTrialPassed', {
-      holderId: player.id, fragmentId: held.id,
-      grant: VERGE_LINE_TRIAL.trialClassStep, tick: state.tick,
-    });
-    this.bus.emit('comms:log', { text: VERGE_LINE_TRIAL.trialLine, speaker: 'Measure Engine' });
   },
 
   /**
-   * Swarm dormancy: no court, docket, zone, permit, escort, pursuit, return or pending patrol,
-   * and no Verge machine, checkpoint, issuer, directive or line-trial fragment alive. Reads the
+   * Swarm dormancy: no docket, zone, permit, escort, pursuit, return or pending patrol,
+   * and no Verge machine alive. Reads the
    * ledger raw (normalized at init, deserialize and by every writer); a ledger that is not in
    * normalized shape is not dormant, so update() heals it as before.
    */
@@ -1972,12 +1592,10 @@ export const vergeCourt = {
     if (state.run?.kind !== 'survival' || !v || typeof v !== 'object'
         || !Array.isArray(v.violations) || !Array.isArray(v.lawZones) || !Array.isArray(v.returns)
         || !v.scans || typeof v.scans !== 'object') return false;
-    if (v.court || v.violations.length || v.lawZones.length || v.permit || v.escort || v.pursuit
+    if (v.violations.length || v.lawZones.length || v.permit || v.escort || v.pursuit
         || v.returns.length || v.scans.pendingPatrol != null) return false;
     return !state.entityList.some((e) => e && e.alive !== false
-      && (vergeMachineKind(e) != null || e.data?.vergeCheckpoint || e.data?.permitIssuer === true
-        || typeof e.data?.vergeDirective === 'string'
-        || e.data?.typeId === VERGE_LINE_TRIAL.fragmentTypeId));
+      && vergeMachineKind(e) != null);
   },
 
   /**
@@ -1990,11 +1608,10 @@ export const vergeCourt = {
     if (!this._dormant(state)) return true;
     const v = state.verge;
     if (!v.treatment || typeof v.treatment !== 'object' || !v.watch || typeof v.watch !== 'object'
-        || !Array.isArray(v.incidents) || !Array.isArray(v.jurors) || !Array.isArray(v.appeals)
+        || !Array.isArray(v.incidents)
         || !v.checkpoints || typeof v.checkpoints !== 'object' || Array.isArray(v.checkpoints)
-        || !Array.isArray(v.receipts) || !Array.isArray(v.permitLog)
-        || !Number.isFinite(v.seq) || !Number.isFinite(v.lineClassGrants)
-        || v.court === undefined || v.permit === undefined
+        || !Array.isArray(v.receipts)
+        || !Number.isFinite(v.seq) || v.permit === undefined
         || v.escort === undefined || v.pursuit === undefined) return true;
     const t = this._treatmentTarget(state, v);
     return t.level !== v.treatment.level || t.watch !== v.watch.level;
@@ -2006,17 +1623,13 @@ export const vergeCourt = {
     if (admitted === undefined ? !this.hasWork(state) : !admitted) return;
     ensureVergeState(state);
     // Keep border posture current even without a machine. Dormant arenas need
-    // no repeated machine/evidence walks; live authority and pending work do.
+    // no repeated machine walks; live authority and pending work do.
     if (this._dormant(state)) {
       this._tickTreatment(state);
       return;
     }
-    this._tickDirectives(state, dt);
     // Mass weigh-ins are an O(machines x bodies) census of stamps that only change on refit.
     if ((scans?.measure ?? dt) > 0) this._tickMeasureEngines(state);
-    this._tickAppeal(state);
-    this._tickJury(state);
-    this._tickLineTrial(state);
     // Border authority: posture first so the rings answer with the standing in hand.
     this._tickTreatment(state);
     this._tickCheckpoints(state, dt);
@@ -2027,50 +1640,4 @@ export const vergeCourt = {
   },
 };
 
-/** Read model for glass, tests and neighbors: posture, permit, ledger, live marks. */
-export function vergeBorderStatus(state) {
-  const v = ensureVergeState(state);
-  const permitLive = !!(v.permit && !v.permit.suspended
-    && Number.isFinite(v.permit.expiresAt) && (state.simTime || 0) < v.permit.expiresAt);
-  const fresh = [];
-  const now = Number(state.simTime) || 0;
-  // The same fade the treatment posture reads: full weight while fresh, half
-  // while stale, and a future-dated or shelf-worn record reads nothing at all.
-  let incidentWeight = 0;
-  for (const inc of v.incidents) {
-    const age = now - (Number(inc.at) || 0);
-    if (age < 0) continue;
-    if (age <= VERGE_BORDER.incidentStaleS) fresh.push(inc);
-    if (age <= VERGE_BORDER.incidentFreshS) incidentWeight += Number(inc.weight) || 0;
-    else if (age <= VERGE_BORDER.incidentStaleS) incidentWeight += (Number(inc.weight) || 0) * 0.5;
-  }
-  const lastPermit = v.permitLog.length ? v.permitLog[v.permitLog.length - 1] : null;
-  return {
-    treatment: v.treatment.level,
-    rank: rankForState(state, VERGE_FACTION_ID),
-    watchLevel: v.watch.level,
-    unauthorizedCrossings: v.watch.unauthorized,
-    cleanStreak: v.watch.cleanStreak,
-    directivesHonored: v.watch.directivesHonored,
-    permit: v.permit ? {
-      tier: v.permit.tier, tierId: v.permit.tierId,
-      live: permitLive, suspended: v.permit.suspended === true,
-      expiresAt: v.permit.expiresAt,
-    } : null,
-    lastPermitDecision: lastPermit ? { result: lastPermit.result, tierId: lastPermit.tierId } : null,
-    checkpoints: Object.keys(v.checkpoints).length,
-    incidents: v.incidents.length,
-    freshIncidents: fresh.length,
-    incidentWeight,
-    scans: { total: v.scans.total, clean: v.scans.clean, found: v.scans.found, evaded: v.scans.evaded },
-    escort: v.escort ? { id: v.escort.id, machineId: v.escort.machineId, mode: v.escort.mode } : null,
-    pursuit: v.pursuit ? {
-      id: v.pursuit.id, machineId: v.pursuit.machineId, status: v.pursuit.status,
-      sectorId: v.pursuit.sectorId, crossedAt: v.pursuit.crossedAt,
-    } : null,
-    violations: v.violations.length,
-  };
-}
-
-export { VERGE_MACHINE_BODIES };
 export default vergeCourt;

@@ -254,14 +254,14 @@ test('a pack tag is written once as Wasp ×N, demo review 2026-11-23', () => {
       return out;
     };
     // The halo now publishes plain records the marker canvas paints. A pack is one tag carrying
-    // the count, still on the lead arrow's distance, beside both of the pack's arrows.
+    // the count beside both arrows.
     const tags = () => halo.records.hostiles
       .filter((rec) => rec.show && rec.tagShow)
-      .map((rec) => `${rec.tagKind}|${rec.tagDist}`);
+      .map((rec) => rec.tagKind);
     halo.update(player, state, offRight);
-    assert.deepEqual(tags(), ['Wasp ×2|900 m'], `one pack count, got ${JSON.stringify(tags())}`);
+    assert.deepEqual(tags(), ['Wasp ×2'], `one pack count, got ${JSON.stringify(tags())}`);
     halo.update(player, state, offRight);
-    assert.deepEqual(tags(), ['Wasp ×2|900 m'],
+    assert.deepEqual(tags(), ['Wasp ×2'],
       `the second pass writes no duplicate tag, got ${JSON.stringify(tags())}`);
     assert.equal(halo.records.hostiles.filter((rec) => rec.show).length, 2,
       'both wasp arrows stay on the edge under the one pack tag');

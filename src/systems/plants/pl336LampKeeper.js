@@ -249,5 +249,3 @@ export const pl336LampKeeper = {
     }
   },
 };
-
-export const pl336LampKeeperPlant = pl336LampKeeper;

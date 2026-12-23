@@ -18,10 +18,7 @@ import {
   simTimeOf,
 } from './ladderShared.js';
 import {
-  clearLadderDefinitions,
-  createCareerLaddersSystem,
-  ensureCareerLaddersState,
-  getLadderDefinition,
+  createCareerLaddersSystem, ensureCareerLaddersState, getLadderDefinition,
   registerLadderDefinition,
 } from './careerLadders.js';
 import { getLadderLeaf } from './ladderSchema.js';
@@ -757,29 +754,6 @@ export function createHaulerLadderSystem(opts = {}) {
 
 /** Singleton candidate instance (mirrors origin export style). */
 export const haulerLadder = createHaulerLadderSystem();
-
-/**
- * Test helper: clear framework defs (call carefully — shared process registry).
- * Prefer per-test clearLadderDefinitions from careerLadders in harnesses.
- */
-export function _testOnlyClearHaulerRegistration() {
-  clearLadderDefinitions();
-}
-
-export function isHaulerLadderActive(state) {
-  const own = leafOf(state);
-  return !!(own && own.status === LADDER_STATUS.ACTIVE);
-}
-
-export function getHaulerLadderLeaf(state) {
-  return leafOf(state);
-}
-
-export function getHaulerStepStatus(state, stepId) {
-  const own = leafOf(state);
-  const rt = stepRuntime(own, stepId);
-  return rt ? rt.status : null;
-}
 
 // Re-export step status constants for tests.
 export { LADDER_STATUS, STEP_STATUS, CAREER_LADDER_EVENTS };

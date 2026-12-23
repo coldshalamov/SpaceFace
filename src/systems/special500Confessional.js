@@ -34,7 +34,6 @@ import { SECTOR_BY_ID } from '../data/sectors.js';
 
 
 export const CONFESSIONAL_TITHE_CR = 40;
-export const CONFESSIONAL_CHOICE_EVENT = 'ui:confessionalChoose';
 export const CONFESSIONAL_RECORD_TEXT_MAX = 40000;
 
 const label = (value) => String(value || '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 80);

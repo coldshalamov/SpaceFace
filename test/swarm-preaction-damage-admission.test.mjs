@@ -253,8 +253,7 @@ for (const ruleset of ['swarm']) {
         assert.equal((await drain(1)).stepsExecuted, 1);
         assert.equal(swarmPilotHasActed(state), true);
       }
-      const setup = crucibleSetupFor({ starterId: 'ricochet_runner', seed: 4242, ruleset,
-        openArmoryBeforeRound1: false }).value;
+      const setup = crucibleSetupFor({ starterId: 'ricochet_runner', seed: 4242, ruleset }).value;
       await launch(setup, ruleset);
       assert.equal(swarmPilotHasActed(state), false);
       await fly();

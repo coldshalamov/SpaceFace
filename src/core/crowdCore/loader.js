@@ -9,20 +9,8 @@
 
 import { compilePhysicsAsset, PHYSICS_ASSETS } from '../physicsModules.js';
 
-export const FAMILY_SHIP = 0;
-export const FAMILY_ROCK = 1;
-export const FAMILY_BULLET = 2;
-export const FAMILY_PICKUP = 3;
-export const FLAG_CONTINUE = 1;
-export const FLAG_SKIP_SHIPS = 2;
-export const FLAG_SKIP_ROCKS = 4;
 export const FLAG_LIMITED = 8;
 export const DEATH_HIT = 1;
-export const DEATH_TTL = 2;
-export const DEATH_LIMIT_RETIRE = 3;
-export const DEATH_LIMIT_END = 4;
-export const NO_FAMILY = 255;
-const XF_COLUMNS = 10;
 
 const DEFAULTS = {
   maxXf: 16384, maxShips: 128, maxRocks: 512, maxBullets: 4096, maxPickups: 1024, maxHits: 4096,

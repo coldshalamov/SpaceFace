@@ -30,6 +30,7 @@ import { TALLY_THREE, tallyThreeSource } from '../data/tallyThree.js';
 import { ILEX_ARK, validIlexOutcome } from '../data/ilexArk.js';
 import { ECONOMY_BALANCE as BALANCE } from '../data/economyDerived.js';
 
+import { counterLine } from '../data/counterLines.js';
 import { stationInfo, toleratesContraband } from '../economy/stationMarketProfile.js';
 import { contaminationSurveyOffer } from '../data/alienEcology.js';
 export { salvageBaySaleAllowsIllicit } from '../economy/stationMarketProfile.js';
@@ -78,21 +79,13 @@ import {
   BRIBE_FRAC,
 } from '../economy/customsRisk.js';
 import {
-  CONVOY_SHARE_LAW,
-  FORWARD_SLIP_LAW,
   POD_INTAKE_LAW,
   MARKET_AUDIT_LAW,
   COLD_CHAIN_LAW,
-  stableShareId,
-  stableSlipId,
-  quoteConvoyShare,
-  quoteForwardSlip,
-  settleForwardSlip,
   podIntakeValueCr,
   auditorScanMultiplier,
   coldChainSpoilQty,
   isColdChainCommodity,
-  inboundFreightLanes,
 } from '../economy/freightCausality.js';
 import { exposedDeadDropStacks, takeExposedDeadDrop } from './boreDeadDrop.js';
 import { pressureRecipesForRegion } from '../economy/regionalSupply.js';
@@ -130,7 +123,6 @@ const FRONTIER_SPREAD_BONUS = 0.06;
 // driven listeners (achievements, contracts, broadcast, wrecks) keep the receipt
 // they were built around.
 const MARKET_SWEEP_S = 5;
-const MAX_EVENTS_PER_STATION = 3;
 // Event types are persisted in saves and later rendered by the market chart. The canonical
 // set lives in the market model (scheduled types plus the legacy injected ones).
 export { ECONOMY_EVENT_TYPES };
@@ -150,15 +142,6 @@ const EVENT_DENT_FRAC = Object.freeze({
   piracy: -0.50, piracy_spike: -0.50, war_front: -0.50,
   boom: 0.80, new_mine: 0.90, strike: 0.70,
 });
-// The chart samples every 15 seconds and keeps roughly sixteen minutes. A new campaign is
-// pre-seeded from the live formula, so the first dock reads like a market with a past rather than
-// a blank instrument waiting for the player to stand around.
-const HISTORY_SAMPLE_S = 15;
-const HISTORY_POINT_LIMIT = 64;
-const HISTORY_SPAN_S = HISTORY_SAMPLE_S * (HISTORY_POINT_LIMIT - 1);
-const HISTORY_REGIME_AGE_MIN_S = HISTORY_SPAN_S + HISTORY_SAMPLE_S * 4;
-const HISTORY_REGIME_AGE_MAX_S = HISTORY_SPAN_S + HISTORY_SAMPLE_S * 18;
-const BASE_SCAN = 0.25;            // p_scan = clamp(BASE_SCAN*(1+security) - cloak, 0.02, 0.95)
 const SCAN_LO = 0.02, SCAN_HI = 0.95;
 const DEBT_STALE_DAYS = 2;          // unpaid debt older than this starts converting to bounty
 const DEBT_TO_BOUNTY_DAILY_FRAC = 0.25; // posted bounty grows by this fraction of debt per stale day
@@ -1063,23 +1046,11 @@ function ensureMarketPlayState(state) {
   const economyState = state && state.economy;
   if (!economyState || typeof economyState !== 'object') {
     return {
-      convoyShares: { open: [], settled: [] },
-      forwardSlips: { open: [], settled: [] },
       coldChain: {},
       auditorPenn: { byStation: {} },
       podIntakeReceipts: [],
     };
   }
-  if (!economyState.convoyShares || typeof economyState.convoyShares !== 'object') {
-    economyState.convoyShares = { open: [], settled: [] };
-  }
-  if (!Array.isArray(economyState.convoyShares.open)) economyState.convoyShares.open = [];
-  if (!Array.isArray(economyState.convoyShares.settled)) economyState.convoyShares.settled = [];
-  if (!economyState.forwardSlips || typeof economyState.forwardSlips !== 'object') {
-    economyState.forwardSlips = { open: [], settled: [] };
-  }
-  if (!Array.isArray(economyState.forwardSlips.open)) economyState.forwardSlips.open = [];
-  if (!Array.isArray(economyState.forwardSlips.settled)) economyState.forwardSlips.settled = [];
   if (!economyState.coldChain || typeof economyState.coldChain !== 'object') {
     economyState.coldChain = {};
   }
@@ -1093,30 +1064,13 @@ function ensureMarketPlayState(state) {
   return economyState;
 }
 
-function trimSettledBook(book, cap) {
-  if (!book || !Array.isArray(book.settled)) return;
-  const limit = Number.isSafeInteger(cap) && cap >= 0 ? cap : 0;
-  if (book.settled.length > limit) book.settled.splice(0, book.settled.length - limit);
-}
-
 /**
- * Restore the R480 market-play slice. A pre-feature save (no `marketPlay` key) replaces every
- * contract book, cold chain, auditor tally, and chute receipt with empty defaults — a replaced
- * timeline must never pay a contract the restored save does not know about.
+ * Restore the R480 market-play slice. A pre-feature save (no `marketPlay` key) replaces the
+ * cold chain, auditor tally, and chute receipts with empty defaults.
  */
 function restoreMarketPlayState(state, raw) {
   const econ = ensureMarketPlayState(state);
   const data = raw && typeof raw === 'object' ? raw : {};
-  const shares = data.convoyShares && typeof data.convoyShares === 'object' ? data.convoyShares : {};
-  const slips = data.forwardSlips && typeof data.forwardSlips === 'object' ? data.forwardSlips : {};
-  econ.convoyShares = {
-    open: cloneSaveTree(Array.isArray(shares.open) ? shares.open : []),
-    settled: cloneSaveTree(Array.isArray(shares.settled) ? shares.settled : []),
-  };
-  econ.forwardSlips = {
-    open: cloneSaveTree(Array.isArray(slips.open) ? slips.open : []),
-    settled: cloneSaveTree(Array.isArray(slips.settled) ? slips.settled : []),
-  };
   econ.coldChain = data.coldChain && typeof data.coldChain === 'object' && !Array.isArray(data.coldChain)
     ? cloneSaveTree(data.coldChain) : {};
   const penn = data.auditorPenn && typeof data.auditorPenn === 'object' ? data.auditorPenn : {};
@@ -1780,17 +1734,11 @@ export const economy = {
     this._unsubs.push(bus.on('cargo:delivered', (p) => { this.applyFreightDelivery(p); }));
 
     // ---- market play (R480) --------------------------------------------------------------
-    // Shares and slips are fantasy contracts on real freight. The buyer names a live inbound
-    // freighter; only that hull's real `freight:arrival` pays. Settlement is idempotent because
-    // the settled row leaves the open book. The Dump Chute is the player's own pod intake: it
-    // commits under the shared journal, pays the documented discount, and adds the goods to the
-    // receiving market through the ordinary stock authority.
-    this._unsubs.push(bus.on('ui:convoyShareBuy', (p) => { if (p && typeof p === 'object') p.result = this.buyConvoyShare(p); }));
-    this._unsubs.push(bus.on('ui:forwardSlipBuy', (p) => { if (p && typeof p === 'object') p.result = this.buyForwardSlip(p); }));
+    // The Dump Chute is the player's own pod intake: it pays the documented discount and adds the
+    // goods to the receiving market through the ordinary stock authority.
     this._unsubs.push(bus.on('cargo:podIntake', (p) => { if (p && typeof p === 'object') p.result = this.applyPodIntake(p); }));
     this._unsubs.push(bus.on('tether:releaseRated', (p) => { if (p && typeof p === 'object') this._routeDeliberateReleaseToChute(p); }));
-    this._unsubs.push(bus.on('freight:arrival', (p) => { if (p && typeof p === 'object') this._settleFreightArrival(p); }));
-    this._unsubs.push(bus.on('freight:loss', (p) => { if (p && typeof p === 'object') this._settleFreightLoss(p); }));
+    this._unsubs.push(bus.on('freight:loss', (p) => { if (p && p.stationId && (p.freighterId ?? p.freighterKey) != null) this._armColdChain(p.stationId, p); }));
     // Player cargo-ship kill → salvage → sale. Economy remembers the hull and, once those goods
     // are sold, moves the destination price. Missions owns the board opportunity that follows.
     this._unsubs.push(bus.on('entity:killed', (p) => this._openCargoKillChain(p)));
@@ -3415,6 +3363,12 @@ export const economy = {
     return covered > 0 ? cost / covered : (def && Number(def.basePrice) || 0);
   },
 
+  /** The clerk's words for a purse that does not reach `price`; `plain` where the counter has none. */
+  shortAtCounter(price, item, plain) {
+    const short = (Number(price) || 0) - normalizeCredits(this.state.player && this.state.player.credits);
+    return (short > 0 && counterLine(this.dockedStationId(), 'short', { short, item }, item)) || plain;
+  },
+
   /** UI/NPC entry: validate against the docked station context then execute. */
   handleTrade(commodityId, side, qty, opts = null) {
     const state = this.state;
@@ -3435,7 +3389,7 @@ export const economy = {
     if (!res.ok) {
       // INF-084: a stale quote explains itself — the market moved past the stated terms,
       // so nothing settled and the screen should ask for fresh confirmation.
-      const msg = res.reason === 'credits' ? 'Insufficient credits'
+      const msg = res.reason === 'credits' ? this.shortAtCounter(res.need, CMDTY_BY_ID.get(commodityId)?.name, 'Insufficient credits')
         : res.reason === 'cargo_full' ? 'Cargo hold full'
         : res.reason === 'no_cargo' ? 'Nothing to sell'
         : res.reason === 'mission_cargo_locked'
@@ -3450,7 +3404,7 @@ export const economy = {
           ? (res.policyNote || 'This berth refuses contaminated goods — the lot stays in your hold')
         : res.reason === 'load_changed' ? 'The load changed since the quote — review and confirm again'
         : res.reason === 'credits_cap' ? 'Sale refused — the proceeds would overflow the ledger'
-        : res.reason === 'untraded' ? 'This berth does not trade that good'
+        : res.reason === 'untraded' ? counterLine(stationId, 'refusal', {}, commodityId) || 'This berth does not trade that good'
         : 'Trade failed';
       this.bus.emit('toast', { text: msg, kind: 'error', ttl: 3 });
       this.bus.emit('economy:tradeFailed', {
@@ -3666,124 +3620,9 @@ export const economy = {
   },
 
   // -------------------------------------------------------------------------------------------
-  // MARKET PLAY (R480) — Convoy Shares, Forward Slips, Dump Chute, Auditor Penn, Cold Chain.
-  // Every credit and every stock unit here still moves through chargeCredits/grantCredits and
-  // applyStockPressure, so the single-writer contract is unchanged. Freight arrivals already move
-  // their own stock in traffic.js — settlement only pays the contract, never the goods again.
+  // MARKET PLAY (R480) — Dump Chute, Auditor Penn, Cold Chain. Every credit and every stock unit
+  // here still moves through grantCredits and applyStockPressure.
   // -------------------------------------------------------------------------------------------
-
-  /** Live inbound lanes the berth can quote against (read-only; the market screen renders these). */
-  convoyShareLanes(stationId) {
-    const state = this.state;
-    const sid = stationId || this.dockedStationId();
-    if (!sid) return [];
-    const market = state.economy.markets[sid] || null;
-    const unitPriceFor = (commodityId) => {
-      const entry = market && market[commodityId];
-      const live = Number(entry && (entry.lastBuy != null ? entry.lastBuy : entry.buy));
-      return Number.isFinite(live) ? live : 0;
-    };
-    return inboundFreightLanes(state, sid, { limit: 6, unitPriceFor });
-  },
-
-  /** Stake on one named freighter's lot. Pays only when that hull's arrival intent lands. */
-  buyConvoyShare(payload) {
-    const state = this.state;
-    const econ = ensureMarketPlayState(state);
-    const p = payload || {};
-    const stationId = typeof p.stationId === 'string' && p.stationId ? p.stationId : this.dockedStationId();
-    if (!stationId) return { ok: false, reason: 'not_docked' };
-    const freighterKey = String(p.freighterKey || p.freighterId || '');
-    if (!freighterKey) return { ok: false, reason: 'no_freighter' };
-    const dockSeq = Number.isSafeInteger(p.dockSeq) ? p.dockSeq : null;
-    if (dockSeq == null) return { ok: false, reason: 'no_dock_seq' };
-    const seed = (state.meta && state.meta.seed) || 1;
-    const shareId = stableShareId(seed, stationId, freighterKey, dockSeq);
-    const book = econ.convoyShares;
-    const prior = book.open.find((row) => row && row.id === shareId)
-      || book.settled.find((row) => row && row.id === shareId);
-    if (prior) return { ok: true, duplicate: true, share: { ...prior } };
-    if (book.open.length >= CONVOY_SHARE_LAW.maxOpen) return { ok: false, reason: 'book_full' };
-    const lane = this.convoyShareLanes(stationId)
-      .find((row) => row.freighterKey === freighterKey && row.dockSeq === dockSeq);
-    if (!lane) return { ok: false, reason: 'lane_unknown' };
-    const quote = quoteConvoyShare({ manifestValueCr: lane.cargoValueCr });
-    if (!(quote.stakeCr > 0)) return { ok: false, reason: 'no_value' };
-    if (normalizeCredits(state.player.credits) < quote.stakeCr) return { ok: false, reason: 'credits' };
-    const now = Number(state.simTime) || 0;
-    const row = {
-      id: shareId,
-      stationId,
-      freighterId: lane.freighterKey,
-      freighterKey: lane.freighterKey,
-      manifestId: lane.manifestId,
-      dockSeq,
-      stakeCr: quote.stakeCr,
-      payoutCr: quote.payoutCr,
-      manifestValueCr: lane.cargoValueCr,
-      boughtAt: now,
-      expiresAt: now + CONVOY_SHARE_LAW.windowS,
-    };
-    this.chargeCredits(row.stakeCr, 'market:convoy-share');
-    book.open.push(row);
-    const result = { ok: true, duplicate: false, share: { ...row } };
-    this.bus.emit('economy:convoyShareBought', { ...row, credits: normalizeCredits(state.player.credits) });
-    return result;
-  },
-
-  /** Buy a locked price for a quantity riding one named freighter's lot. */
-  buyForwardSlip(payload) {
-    const state = this.state;
-    const econ = ensureMarketPlayState(state);
-    const p = payload || {};
-    const stationId = typeof p.stationId === 'string' && p.stationId ? p.stationId : this.dockedStationId();
-    if (!stationId) return { ok: false, reason: 'not_docked' };
-    const freighterKey = String(p.freighterKey || p.freighterId || '');
-    if (!freighterKey) return { ok: false, reason: 'no_freighter' };
-    const commodityId = typeof p.commodityId === 'string' ? p.commodityId : '';
-    if (!commodityId) return { ok: false, reason: 'no_commodity' };
-    const dockSeq = Number.isSafeInteger(p.dockSeq) ? p.dockSeq : null;
-    if (dockSeq == null) return { ok: false, reason: 'no_dock_seq' };
-    const seed = (state.meta && state.meta.seed) || 1;
-    const slipId = stableSlipId(seed, stationId, `${freighterKey}:${dockSeq}`, commodityId);
-    const book = econ.forwardSlips;
-    const prior = book.open.find((row) => row && row.id === slipId)
-      || book.settled.find((row) => row && row.id === slipId);
-    if (prior) return { ok: true, duplicate: true, slip: { ...prior } };
-    if (book.open.length >= FORWARD_SLIP_LAW.maxOpen) return { ok: false, reason: 'book_full' };
-    const lane = this.convoyShareLanes(stationId)
-      .find((row) => row.freighterKey === freighterKey && row.dockSeq === dockSeq);
-    if (!lane) return { ok: false, reason: 'lane_unknown' };
-    const line = lane.lines.find((row) => row.commodityId === commodityId) || null;
-    if (!line) return { ok: false, reason: 'commodity_not_aboard' };
-    const qty = Math.min(Math.max(0, Math.floor(Number(p.qty) || 0)), line.qty);
-    if (qty < FORWARD_SLIP_LAW.qtyMin) return { ok: false, reason: 'qty' };
-    const market = state.economy.markets[stationId] || this.ensureMarket(stationId);
-    const entry = market && market[commodityId];
-    const lockedBuyCr = Math.max(0, Math.round(Number(entry && (entry.lastBuy != null ? entry.lastBuy : entry.buy)) || 0));
-    const quote = quoteForwardSlip({ lockedBuyCr, qty });
-    if (!(quote.feeCr > 0)) return { ok: false, reason: 'no_value' };
-    if (normalizeCredits(state.player.credits) < quote.feeCr) return { ok: false, reason: 'credits' };
-    const now = Number(state.simTime) || 0;
-    const row = {
-      id: slipId,
-      stationId,
-      freighterKey: lane.freighterKey,
-      manifestId: lane.manifestId,
-      dockSeq,
-      commodityId,
-      qty: quote.qty,
-      lockedBuyCr: quote.lockedBuyCr,
-      feeCr: quote.feeCr,
-      boughtAt: now,
-      expiresAt: now + FORWARD_SLIP_LAW.windowS,
-    };
-    this.chargeCredits(row.feeCr, 'market:forward-slip');
-    book.open.push(row);
-    const result = { ok: true, duplicate: false, slip: { ...row } };
-    this.bus.emit('economy:forwardSlipBought', { ...row, credits: normalizeCredits(state.player.credits) });
-    return result;
-  },
 
   /**
    * The Dump Chute: one jettisoned pod becomes credits at the documented discount and real stock
@@ -3969,118 +3808,6 @@ export const economy = {
     return clamp01(scanChance({ security: opts.security, cloak: opts.cloak, hot: opts.hot }) * mult);
   },
 
-  /** One real arrival: settle every open share and slip pinned to that hull and berth. */
-  _settleFreightArrival(intent) {
-    const state = this.state;
-    const econ = ensureMarketPlayState(state);
-    const stationId = intent && intent.stationId;
-    if (!stationId) return;
-    const keys = new Set([intent.freighterId, intent.freighterKey].filter((v) => v != null).map(String));
-    if (!keys.size) return;
-    const dockSeq = Number.isSafeInteger(intent.dockSeq) ? intent.dockSeq : null;
-    const at = Number(state.simTime) || 0;
-    const trades = Array.isArray(intent.trades) ? intent.trades : [];
-    const market = state.economy.markets[stationId] || null;
-    // The purchased lot, not just the hull: a different manifest riding the same freighter is
-    // not the lot the contract named. Lenient only when either side never stamped one.
-    const intentManifestId = intent.manifestId != null ? String(intent.manifestId) : null;
-    const manifestMatch = (row) => !intentManifestId || !row || row.manifestId == null
-      || String(row.manifestId) === intentManifestId;
-    // A position past its deadline is already worthless: an arrival that lands between the
-    // deadline and the next 5 s sweep must settle it as expired (the sweep's own rule), not pay it.
-    const overdue = (row) => !(Number(row.expiresAt) > at);
-    const expireOverdue = (book, row, label) => {
-      book.settled.push({ ...row, outcome: 'expired', settledAt: at, payoutCr: 0 });
-      this.bus.emit('economy:marketContractExpired', { kind: label, id: row.id, stationId: row.stationId });
-    };
-    const stillOpen = [];
-    for (const row of econ.convoyShares.open) {
-      if (!row || row.stationId !== stationId || dockSeq == null || row.dockSeq !== dockSeq
-        || (!keys.has(row.freighterId) && !keys.has(row.freighterKey)) || !manifestMatch(row)) {
-        stillOpen.push(row);
-        continue;
-      }
-      if (overdue(row)) { expireOverdue(econ.convoyShares, row, 'convoy-share'); continue; }
-      const settled = { ...row, outcome: 'arrived', settledAt: at, intentId: intent.intentId || null };
-      econ.convoyShares.settled.push(settled);
-      if (settled.payoutCr > 0) this.grantCredits(settled.payoutCr, 'market:convoy-share:arrival');
-      this.bus.emit('economy:convoyShareSettled', {
-        shareId: settled.id, stationId, freighterKey: settled.freighterKey,
-        outcome: 'arrived', stakeCr: settled.stakeCr, payoutCr: settled.payoutCr,
-      });
-    }
-    econ.convoyShares.open = stillOpen;
-    const slipsOpen = [];
-    for (const row of econ.forwardSlips.open) {
-      if (!row || row.stationId !== stationId || dockSeq == null || row.dockSeq !== dockSeq
-        || !keys.has(row.freighterKey) || !manifestMatch(row)) {
-        slipsOpen.push(row);
-        continue;
-      }
-      const trade = trades.find((t) => t && t.commodityId === row.commodityId) || null;
-      if (!trade) { slipsOpen.push(row); continue; }
-      if (overdue(row)) { expireOverdue(econ.forwardSlips, row, 'forward-slip'); continue; }
-      const entry = market && market[row.commodityId];
-      const arrivalBuyCr = Number(entry && (entry.lastBuy != null ? entry.lastBuy : entry.buy)) || 0;
-      const payoutCr = settleForwardSlip({ lockedBuyCr: row.lockedBuyCr, arrivalBuyCr, qty: row.qty });
-      const settled = { ...row, outcome: 'landed', settledAt: at, arrivalBuyCr, payoutCr, intentId: intent.intentId || null };
-      econ.forwardSlips.settled.push(settled);
-      if (payoutCr > 0) this.grantCredits(payoutCr, 'market:forward-slip:landed');
-      this.bus.emit('economy:forwardSlipSettled', {
-        slipId: settled.id, stationId, freighterKey: settled.freighterKey,
-        commodityId: settled.commodityId, qty: settled.qty,
-        lockedBuyCr: settled.lockedBuyCr, arrivalBuyCr, payoutCr,
-      });
-    }
-    econ.forwardSlips.open = slipsOpen;
-    trimSettledBook(econ.convoyShares, CONVOY_SHARE_LAW.maxSettled);
-    trimSettledBook(econ.forwardSlips, FORWARD_SLIP_LAW.maxSettled);
-  },
-
-  /** One real loss: no arrival payout, and a cold manifest starts spoiling at the berth. */
-  _settleFreightLoss(intent) {
-    const state = this.state;
-    const econ = ensureMarketPlayState(state);
-    const stationId = intent && intent.stationId;
-    const keys = new Set([intent && intent.freighterId, intent && intent.freighterKey]
-      .filter((v) => v != null).map(String));
-    if (!stationId || !keys.size) return;
-    const at = Number(state.simTime) || 0;
-    const intentManifestId = intent.manifestId != null ? String(intent.manifestId) : null;
-    const manifestMatch = (row) => !intentManifestId || !row || row.manifestId == null
-      || String(row.manifestId) === intentManifestId;
-    const lost = [];
-    econ.convoyShares.open = econ.convoyShares.open.filter((row) => {
-      if (!row || row.stationId !== stationId
-        || (!keys.has(row.freighterId) && !keys.has(row.freighterKey)) || !manifestMatch(row)) return true;
-      lost.push({ ...row, outcome: 'lost', settledAt: at, payoutCr: 0 });
-      return false;
-    });
-    for (const row of lost) {
-      econ.convoyShares.settled.push(row);
-      this.bus.emit('economy:convoyShareSettled', {
-        shareId: row.id, stationId, freighterKey: row.freighterKey,
-        outcome: 'lost', stakeCr: row.stakeCr, payoutCr: 0,
-      });
-    }
-    const lostSlips = [];
-    econ.forwardSlips.open = econ.forwardSlips.open.filter((row) => {
-      if (!row || row.stationId !== stationId || !keys.has(row.freighterKey) || !manifestMatch(row)) return true;
-      lostSlips.push({ ...row, outcome: 'lost', settledAt: at, payoutCr: 0 });
-      return false;
-    });
-    for (const row of lostSlips) {
-      econ.forwardSlips.settled.push(row);
-      this.bus.emit('economy:forwardSlipSettled', {
-        slipId: row.id, stationId, freighterKey: row.freighterKey,
-        commodityId: row.commodityId, qty: row.qty, payoutCr: 0, outcome: 'lost',
-      });
-    }
-    trimSettledBook(econ.convoyShares, CONVOY_SHARE_LAW.maxSettled);
-    trimSettledBook(econ.forwardSlips, FORWARD_SLIP_LAW.maxSettled);
-    this._armColdChain(stationId, intent);
-  },
-
   /** A lost cold manifest spoils this berth's perishables for the documented window. */
   _armColdChain(stationId, intent) {
     const state = this.state;
@@ -4130,30 +3857,11 @@ export const economy = {
     }
   },
 
-  /** The 5 s market-play sweep: expire contracts, rot cold stock, cool Penn's lead. */
+  /** The 5 s market-play sweep: rot cold stock, cool Penn's lead. */
   _sweepMarketPlay(state) {
     const econ = ensureMarketPlayState(state);
     const now = Number(state.simTime) || 0;
-    // 1) contracts the named hull never landed lapse worthless
-    const expire = (book, label) => {
-      const open = [];
-      for (const row of book.open) {
-        // A malformed row (not an object) carries no stake we can name: discard it.
-        if (!row || typeof row !== 'object') continue;
-        // A contract stays open while its deadline is still ahead; one with no usable deadline
-        // is settled as expired rather than held open forever.
-        if (Number(row.expiresAt) > now) { open.push(row); continue; }
-        const settled = { ...row, outcome: 'expired', settledAt: now, payoutCr: 0 };
-        book.settled.push(settled);
-        this.bus.emit('economy:marketContractExpired', { kind: label, id: row.id, stationId: row.stationId });
-      }
-      book.open = open;
-    };
-    expire(econ.convoyShares, 'convoy-share');
-    expire(econ.forwardSlips, 'forward-slip');
-    trimSettledBook(econ.convoyShares, CONVOY_SHARE_LAW.maxSettled);
-    trimSettledBook(econ.forwardSlips, FORWARD_SLIP_LAW.maxSettled);
-    // 2) cold chain: perishable stock spoils while the chain is broken
+    // cold chain: perishable stock spoils while the chain is broken
     const market = state.economy.markets || {};
     for (const stationId of Object.keys(econ.coldChain)) {
       const row = econ.coldChain[stationId];
@@ -4177,64 +3885,12 @@ export const economy = {
         if (oldest) delete econ.coldChain[oldest];
       }
     }
-    // 3) Penn's lead cools once his window has passed
+    // Penn's lead cools once his window has passed
     const byStation = econ.auditorPenn.byStation;
     for (const stationId of Object.keys(byStation)) {
       const row = byStation[stationId];
       if (!row || now - Number(row.lastDumpAt) > MARKET_AUDIT_LAW.tallyWindowS) delete byStation[stationId];
     }
-  },
-
-  /** Read model the market screen prints: live shares, slips, chute pods, cold chain, Penn. */
-  marketPlayBoard(stationId) {
-    const state = this.state;
-    const econ = ensureMarketPlayState(state);
-    const sid = stationId || this.dockedStationId();
-    if (!sid) return null;
-    const cold = econ.coldChain[sid] || null;
-    const now = Number(state.simTime) || 0;
-    const lanes = this.convoyShareLanes(sid);
-    // The board prints one berth, so each book is partitioned to that berth in a single
-    // pass (no all-stations grouping); settled and pod rows keep only their printed tail.
-    const shares = [];
-    for (const row of econ.convoyShares.open) {
-      if (row && row.stationId === sid) shares.push({ ...row });
-    }
-    const slips = [];
-    for (const row of econ.forwardSlips.open) {
-      if (row && row.stationId === sid) slips.push({ ...row });
-    }
-    const settledRows = [];
-    for (const book of [econ.convoyShares.settled, econ.forwardSlips.settled]) {
-      for (const row of book) {
-        if (!row || row.stationId !== sid) continue;
-        settledRows.push(row);
-        if (settledRows.length > 4) settledRows.shift();
-      }
-    }
-    const podRows = [];
-    for (const row of econ.podIntakeReceipts) {
-      if (!row || row.stationId !== sid) continue;
-      podRows.push(row);
-      if (podRows.length > 6) podRows.shift();
-    }
-    const tally = this.auditorTally(sid);
-    return {
-      stationId: sid,
-      lanes,
-      shares,
-      slips,
-      settled: settledRows.map((row) => ({ ...row })),
-      podIntake: podRows.map((row) => ({ ...row })),
-      coldChain: cold ? {
-        commodityIds: (Array.isArray(cold.commodityIds) ? cold.commodityIds : []).slice(),
-        remainingS: Math.max(0, (Number(cold.untilSimTime) || 0) - now),
-      } : null,
-      auditor: {
-        tally,
-        scanMult: auditorScanMultiplier(tally),
-      },
-    };
   },
 
   quoteTallyThreeCrate(source) {
@@ -5109,7 +4765,7 @@ export const economy = {
     }
     const credits = normalizeCredits(state.player.credits);
     if (credits < SURVEY_FIX_PRICE) {
-      this.bus.emit('toast', { text: 'Not enough credits for a survey fix', kind: 'error', ttl: 3 });
+      this.bus.emit('toast', { text: this.shortAtCounter(SURVEY_FIX_PRICE, 'Survey fix', 'Not enough credits for a survey fix'), kind: 'error', ttl: 3 });
       return;
     }
     const charge = {
@@ -5365,7 +5021,7 @@ export const economy = {
         return;
       }
       if (normalizeCredits(player.credits) < HULL_WASH_CR) {
-        this.bus.emit('toast', { text: 'Not enough credits for a hull wash', kind: 'error', ttl: 2 });
+        this.bus.emit('toast', { text: this.shortAtCounter(HULL_WASH_CR, 'Hull wash', 'Not enough credits for a hull wash'), kind: 'error', ttl: 2 });
         return;
       }
       this.chargeCredits(HULL_WASH_CR, 'service:hull_wash');
@@ -5386,7 +5042,7 @@ export const economy = {
         return;
       }
       const cost = round(units * AMMO_UNIT_CR);
-      if (normalizeCredits(state.player.credits) < cost) { this.bus.emit('toast', { text: 'Not enough credits for munitions', kind: 'error', ttl: 2 }); return; }
+      if (normalizeCredits(state.player.credits) < cost) { this.bus.emit('toast', { text: this.shortAtCounter(cost, 'Munitions', 'Not enough credits for munitions'), kind: 'error', ttl: 2 }); return; }
       // ammo is tracked as a cargo commodity (cmdty_munitions) so it integrates with the hold.
       const added = this.addToCargo(this.registryGet && this.registryGet('cargo'), state, 'cmdty_munitions', units);
       if (added <= 0) { this.bus.emit('toast', { text: 'Cargo hold full', kind: 'error', ttl: 2 }); return; }
@@ -5439,7 +5095,7 @@ export const economy = {
       if (enable) {
         if (ins.insuredModules) { this.bus.emit('toast', { text: 'Hull insurance already active', kind: 'info', ttl: 2 }); return; }
         const cost = Math.max(0, Math.round(ins.deductibleCr || 0));
-        if (normalizeCredits(state.player.credits) < cost) { this.bus.emit('toast', { text: 'Not enough credits for insurance', kind: 'error', ttl: 2 }); return; }
+        if (normalizeCredits(state.player.credits) < cost) { this.bus.emit('toast', { text: this.shortAtCounter(cost, 'Insurance', 'Not enough credits for insurance'), kind: 'error', ttl: 2 }); return; }
         if (cost) this.chargeCredits(cost, 'service:insurance');
         ins.insuredModules = true;
         ins.lastStationId = (state.ui && state.ui.dockedStationId) || this._lastDockedStation || ins.lastStationId;
@@ -5521,7 +5177,7 @@ export const economy = {
         return;
       }
       if (normalizeCredits(player.credits) < quote.premiumCr) {
-        this.bus.emit('toast', { text: 'Not enough credits for a cargo policy', kind: 'error', ttl: 2 });
+        this.bus.emit('toast', { text: this.shortAtCounter(quote.premiumCr, 'Cargo policy', 'Not enough credits for a cargo policy'), kind: 'error', ttl: 2 });
         return;
       }
       this.chargeCredits(quote.premiumCr, 'service:cargo_insurance');
@@ -6086,8 +5742,6 @@ export const economy = {
     delete state.economy.cargoKillChains;
     delete state.economy.stationOutages;
     delete state.economy.stationConditions;
-    delete state.economy.convoyShares;
-    delete state.economy.forwardSlips;
     delete state.economy.coldChain;
     delete state.economy.auditorPenn;
     delete state.economy.podIntakeReceipts;
@@ -6160,18 +5814,9 @@ export const economy = {
     const split = splitStationConditionsForSave(this.state, this.state.simTime);
     if (split.outages) data.stationOutages = split.outages;
     if (split.conditions) data.stationConditions = split.conditions;
-    // R480 market play: only live contracts, live cold chains, live auditor leads, and the chute
+    // R480 market play: only live cold chains, live auditor leads, and the chute
     // receipts a berth still remembers. An untouched run writes no key at all.
     const playData = {};
-    for (const key of ['convoyShares', 'forwardSlips']) {
-      const book = econ[key];
-      if (!book?.open?.length && !book?.settled?.length) continue;
-      playData[key] = {
-        seq: book.seq,
-        open: cloneSaveTree(book.open || []),
-        settled: cloneSaveTree(book.settled || []),
-      };
-    }
     if (econ.coldChain && Object.keys(econ.coldChain).length) playData.coldChain = cloneSaveTree(econ.coldChain);
     if (econ.auditorPenn?.byStation && Object.keys(econ.auditorPenn.byStation).length) {
       playData.auditorPenn = { byStation: cloneSaveTree(econ.auditorPenn.byStation) };

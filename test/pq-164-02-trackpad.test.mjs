@@ -52,7 +52,7 @@ function trackpadFlight(t) {
   state.input.autoFire = false;
   (state.camera ||= {}).zoom = 144;
   const screenManager = { isOpen: () => false, pushScreen() {}, popScreen() {}, top: () => null, getActiveScreenDef: () => null };
-  const ui = createUiInput({ state, bus, gamepad: host.gamepad }, screenManager);
+  const ui = createUiInput({ state, bus, gamepad: host.gamepad, registry: { get: (id) => (id === 'input' ? host : null) } }, screenManager);
   t.after(() => ui.dispose());
   const zooms = [];
   bus.on('camera:zoom', ({ delta }) => zooms.push(delta));
@@ -137,6 +137,7 @@ for (const [type, onCanvas] of [['blur', false], ['pointercancel', false], ['los
 
 test('PQ-164.02 two-finger scroll and pinch zoom the camera and press no flight key', (t) => {
   const { state, step, zooms, glide, wheel } = trackpadFlight(t);
+  state.player.tether.active = false; // on a loaded Rope the wheel is the winch
   glide(900, 300);
   step();
   const out = wheel({ deltaY: 100 });
@@ -152,6 +153,37 @@ test('PQ-164.02 two-finger scroll and pinch zoom the camera and press no flight 
   assert.ok(!state.input.moveX && !state.input.moveZ, 'a scroll is not thrust');
   assert.ok(!state.input.fire, 'a scroll is not a shot');
   assertNoLineOrThrow(state, acts, 'scroll and pinch');
+});
+
+test('with a catch on the Rope the wheel is the winch, and Ctrl+wheel still zooms', (t) => {
+  const { state, step, zooms, wheel } = trackpadFlight(t);
+  const tether = { active: false };
+  state.player.tether = tether;
+  wheel({ deltaY: -100 });
+  assert.equal(zooms.length, 1, 'an empty Rope leaves the wheel on the camera');
+  assert.equal(step().reelDelta, 0);
+
+  tether.active = true;
+  wheel({ deltaY: -100 });
+  assert.equal(zooms.length, 1, 'the reel notch does not also zoom');
+  let turns = 0;
+  for (let i = 0; i < 60; i++) if (step().reelDelta < 0) turns += 1;
+  assert.ok(turns >= 11 && turns <= 13, `one notch turns the winch for a fifth of a second (${turns} ticks)`);
+
+  for (let i = 0; i < 9; i++) wheel({ deltaY: -100 });
+  step();
+  wheel({ deltaY: 100, shiftKey: false });
+  assert.equal(step().reelDelta, 1, 'rolling back pays out at once');
+  wheel({ deltaY: 0, deltaX: -100, shiftKey: true });
+  assert.equal(step().reelDelta, -1, 'boosting (Shift) does not take the wheel away');
+
+  wheel({ deltaY: -100, ctrlKey: true });
+  assert.equal(zooms.length, 2, 'Ctrl+wheel zooms mid-swing');
+
+  tether.active = false;
+  assert.equal(step().reelDelta, 0, 'a let-go line stops the winch');
+  tether.active = true;
+  assert.equal(step().reelDelta, 0, 'and nothing is left over for the next catch');
 });
 
 test('PQ-164.02 settings names the Deck and the trackpad route', () => {

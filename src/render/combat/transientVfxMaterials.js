@@ -52,35 +52,6 @@ const INSTANCE_DECLARATIONS = /* glsl */`
   }
 `;
 
-const SURFACE_VERTEX = /* glsl */`
-  ${INSTANCE_DECLARATIONS}
-  attribute vec2 aSurfaceSection;
-  varying vec2 vUv;
-  varying vec3 vWorld;
-  varying float vSection;
-  void main() {
-    vec3 p = position;
-    // A material front travels along the fold; the sheet itself opens and shears with age.
-    float time = aSpritePhase.x;
-    float phase = aSurfaceSection.x + aSpritePhase.y;
-    float rollup=uv.x*7.5-time*5.2+phase*6.28318;
-    p.y += (0.075*sin(rollup)+0.025*sin(rollup*1.7+uv.y*4.0))*aSurfaceSection.y;
-    // Independent reach, curl and cooling per sheet: repeated explosions share a material,
-    // not a stamped silhouette. Seed is fixed for the lifetime, never position-hashed.
-    p.xz *= (0.88+0.16*sin(phase*17.3))*(0.89+0.11*sin(uv.x*3.0-time*2.2+phase));
-    p.z += 0.045*sin(time*4.0+phase*9.0)*aSurfaceSection.y;
-    p = rotateHeading(p * instanceScale(), aSpriteAxis);
-    vec4 world = modelMatrix * vec4(aSpritePosition + p, 1.0);
-    vWorld = world.xyz;
-    vUv = uv;
-    vSection = aSurfaceSection.x;
-    vPhase = aSpritePhase;
-    vSpriteColor = aSpriteColor;
-    vSpriteOpacity = aSpriteOpacity;
-    gl_Position = projectionMatrix * viewMatrix * world;
-  }
-`;
-
 const SURFACE_FRAGMENT = /* glsl */`
   uniform float uRadiance;
   varying vec2 vUv;

@@ -40,6 +40,7 @@ import {
 } from '../combat/bombDynamics.js';
 import { bumpCollidesFlipEpoch, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
+import { counterLine } from '../data/counterLines.js';
 
 
 export const BOMB_TYPE = 'bomb';
@@ -929,7 +930,8 @@ export const bombs = {
     const credits = Number(this.state.player && this.state.player.credits) || 0;
     if (credits < cost) {
       this.bus.emit('bombs:denied', { reason: 'credits', payloadId, cost });
-      this.bus.emit('toast', { text: `Not enough credits — ${n}× ${def.name} is ${cost} cr (${def.price} each).`, kind: 'info', ttl: 1.8 });
+      this.bus.emit('toast', { text: counterLine(this.state.ui?.dockedStationId, 'short', { short: cost - credits, item: def.name }, payloadId)
+        || `Not enough credits — ${n}× ${def.name} is ${cost} cr (${def.price} each).`, kind: 'info', ttl: 1.8 });
       return false;
     }
     this.bus.emit('economy:chargeCredits', { amount: cost, reason: `ordnance:${payloadId}` });
@@ -944,7 +946,7 @@ export const bombs = {
   // displaced rounds return to the existing stock bag through the normal fitting operation.
   grantSwarmPayloadMagazine({ socketIndex, payloadId } = {}) {
     if (this._preparationInFlight || this.state?.run?.ruleset !== 'swarm'
-      || this.state.run.phase !== 'draft') return false;
+      || !['draft', 'refit'].includes(this.state.run.phase)) return false;
     const def = BOMB_DEFS[payloadId];
     const rt = ensureRuntime(this.state), i = Number(socketIndex);
     if (!def || !Number.isSafeInteger(i) || i < 0 || i >= rt.rack.sockets) return false;
@@ -1973,8 +1975,3 @@ export const bombs = {
     normalizeChargeChoice(this.state, rt);
   },
 };
-
-/** Allocating convenience for tooling/HUD, never used inside the sim hot path. */
-export function listBombs(state) {
-  return [...liveBombList(state)].filter(e => e?.alive && e.type === BOMB_TYPE);
-}

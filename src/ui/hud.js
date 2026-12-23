@@ -69,7 +69,7 @@ import { CINDER_TAG, isCinderObjectiveContact } from '../missions/cinderRoute.js
 import { PERSISTENT_CARGO } from '../data/narrative.js';
 import { SHIPS } from '../data/ships.js';
 import { formatDistance, travelFromPose } from './units.js';
-import { BINDINGS, promptLabel } from './bindings.js';
+import { BINDINGS, getPromptDevice, promptLabel } from './bindings.js';
 import { plottedRouteEngageTeach, episodeRingMarkers } from './chart/chartObjective.js';
 import { resolveEpisodeGoal } from './mapAuthority.js';
 import { coreText } from './localizedCoreCopy.js';
@@ -108,7 +108,7 @@ import { ensureStuntCallout, releaseStuntCallout } from './stuntCallout.js';
 import { ensureFirstBeatCentre, releaseFirstBeatCentre } from './firstBeatCentre.js';
 import { settle as kitSettle, cue as kitCue, reducedMotion as kitReducedMotion } from './kit/index.js';
 import { createThreatHalo } from './threatHalo.js';
-import { isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
+import { inSwarmRun, isSwarmGlass, isSwarmHudActive } from './swarmGlass.js';
 import { fightGlassOn, RANGE_PIP_CLOSING_FAST, gunRangeWu, ropeReachWu, rangePipCount } from './fightGlass.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { createScreenProjectionMemo, clampSelectedTargetMarkerY, flightBearingAngle, resolveFlightEdgePlacement, resolveSelectedTargetMarker, resolveTargetEdgeLockClass } from './flightViewProjection.js';
@@ -1012,10 +1012,11 @@ function journeyActTrackerFullLine(state) {
 
 /** True while a Swarm run (any phase but inactive) owns the screen: the campaign tracker stays out of it. */
 export function swarmOwnsObjective(state) {
+  if (inSwarmRun(state)) return true;
   const run = state && state.run;
   if (!run || typeof run !== 'object') return false;
   if (run.phase === 'inactive') return false;
-  return run.ruleset === 'swarm' || run.kind === 'survival' || isRunSealed(state);
+  return run.ruleset === 'swarm' || isRunSealed(state);
 }
 
 /**
@@ -1632,6 +1633,7 @@ const DOCTRINE_TELL_HINT = Object.freeze({
   CHARGE: 'Get behind cover',
   LAUNCH: 'Move, mass incoming',
   INCOMING: 'Send it back',
+  LOAD: 'Rope the load',
   CALL: 'Kill the caller',
   MINES: 'Keep one flank',
   ANCHOR: 'Stay outside it',
@@ -1793,6 +1795,8 @@ export function doctrineTellKind(payload) {
   // releases are different player decisions, so they carry different tells.
   if (payload.phase === 'body_launch') return 'LAUNCH';
   if (payload.phase === 'incoming_mass') return 'INCOMING';
+  // The Tug's load is a thing to take, not a shot to hide from.
+  if (payload.phase === 'load_draw') return 'LOAD';
   // CW-TELLS (INV-21 item 5): an Enemy Mind fact rides the same chip family through the pure
   // presentation mapper — the mind's decisions are player-facing tells, not debug output.
   if (payload.kind === 'mind_decision' || payload.kind === 'mind_mistake') {
@@ -2020,7 +2024,7 @@ export function resolveDoctrineTellPlacement(
     })).filter((candidate) => reserved.every((anchor) => !rectsOverlap(asRect(candidate.x, candidate.y), anchor)));
     if (!candidates.length) {
       // A corner can require moving on both axes at once. Try the bounded set of
-      // obstacle edges before falling back to the visible, viewport-clamped cue.
+      // obstacle edges before giving up this frame.
       const xs = [x], ys = [y];
       for (const anchor of reserved) {
         xs.push(anchor.x - halfW - TELL_LAYOUT_GAP, anchor.x + anchor.width + halfW + TELL_LAYOUT_GAP);
@@ -2031,7 +2035,7 @@ export function resolveDoctrineTellPlacement(
           y: Math.max(halfH + TELL_LAYOUT_GAP, Math.min(h - halfH - TELL_LAYOUT_GAP, cy)) };
         if (reserved.every(anchor => !rectsOverlap(asRect(candidate.x, candidate.y), anchor))) candidates.push(candidate);
       }
-      if (!candidates.length) break;
+      if (!candidates.length) return null;
     }
     candidates.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
     x = candidates[0].x;
@@ -2130,7 +2134,7 @@ export function projectPresentedHudAnchor(state, projections, entity, world, scr
   return projections.project(world, screen, entity, offsetX);
 }
 
-export function createHud(ctx, alerts) {
+export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}) {
   const { state, helpers } = ctx;
   const projections = createScreenProjectionMemo(helpers.worldToScreen);
   const root = document.getElementById('hud');
@@ -2728,30 +2732,31 @@ export function createHud(ctx, alerts) {
   }
 
   // ---- G19-02: in-flight cargo bar (HOLD 12/40 · ≈ 3,480 cr) ----
+  // The line is on the glass only while the hold carries something, and never in a Swarm run (uiDoors.js).
   const elCargoBar = document.createElement('div');
   elCargoBar.className = 'sf-cargo-bar mono';
   elCargoBar.id = 'sf-cargo-bar';
   elCargoBar.setAttribute('role', 'status');
   elCargoBar.setAttribute('aria-label', 'Cargo hold worth');
-  leftContext.appendChild(elCargoBar);
 
+  let adventure = false;
+  let cargoBarUp = false;
   let lastCargoBarText = '';
   function updateFlightCargoBar() {
-    // Lead review (G19-02): the hold line is for a pilot carrying something. An empty hold, or a Swarm run
-    // (the round panel owns that corner and the hold means nothing there), shows no bar at all.
-    const inSwarmRun = !!(state.run && state.run.kind === 'survival');
-    const holdInfo = inSwarmRun ? null : calculateHoldWorth(state, ctx);
+    const holdInfo = adventure ? calculateHoldWorth(state, ctx) : null;
     const show = !!holdInfo && (holdInfo.used > 0 || holdInfo.towedCount > 0);
-    if (elCargoBar.hidden === show) elCargoBar.hidden = !show;
     if (show && holdInfo.text !== lastCargoBarText) {
       lastCargoBarText = holdInfo.text;
       elCargoBar.textContent = holdInfo.text;
     }
+    if (cargoBarUp === show) return;
+    cargoBarUp = show;
+    if (show) leftContext.appendChild(elCargoBar);
+    else elCargoBar.remove();
   }
-  updateFlightCargoBar();
 
   // One light answers one accepted haul: it runs from the ship to the hold line that counts it.
-  // Swarm's rewards belong to its own banner, so a run lights nothing here. Later listeners write
+  // Swarm's rewards belong to its own banner, and it has no hold line to light. Later listeners write
   // a pickup's accepted amount, so receipts are read on the next frame, once they are settled.
   const awardLight = createAwardLight();
   const awardReceipts = [];
@@ -2762,16 +2767,14 @@ export function createHud(ctx, alerts) {
   awardLightEl.setAttribute('aria-hidden', 'true');
   awardLightEl.style.cssText = 'position:absolute;left:0;top:0;width:5px;height:11px;pointer-events:none;'
     + 'background:var(--dp-lamp-hot,#ffd98c);box-shadow:0 0 0 1px #07131b;';
-  root.appendChild(awardLightEl);
-  setDisplay(awardLightEl, false);
   on('pickup:collected', (p) => {
-    if (!p || p.collectorId !== state.playerId || (state.run && state.run.kind === 'survival')) return;
+    if (!adventure || !p || p.collectorId !== state.playerId) return;
     if (COMMODITY_BY_ID.get(p.commodityId) && awardReceipts.length < 32) awardReceipts.push(p);
   });
   function dropAwardLight() {
     awardReceipts.length = 0;
     clearAwardLight(awardLight);
-    setDisplay(awardLightEl, false);
+    awardLightEl.remove();
   }
   function updateAwardLight(p, motionReduced, flashReduced) {
     if (!awardReceipts.length && awardLight.openedAt === null) return;
@@ -2779,13 +2782,13 @@ export function createHud(ctx, alerts) {
     for (const receipt of awardReceipts) noteAward(awardLight, successfulPickupAmount(receipt), now);
     awardReceipts.length = 0;
     const waiting = awardLight.startedAt === null;
-    const hold = waiting && !elCargoBar.hidden ? plateBox(elCargoBar) : null;
+    const hold = waiting && cargoBarUp ? plateBox(elCargoBar) : null;
     const travel = stepAwardLight(awardLight, now, {
       outranked: awardOutranked({ seat: lastVoiceSeat, tell: anyLiveTell(), lowHull: lowHullActive,
         lineNearLimit: threatRing.tether === 'strain', lastHitAt: lastPlayerHitAt, now }),
       ready: !waiting || (!!hold && !!p && typeof helpers.worldToScreen === 'function'),
     });
-    if (travel < 0) { setDisplay(awardLightEl, false); return; }
+    if (travel < 0) { awardLightEl.remove(); return; }
     if (waiting) {
       const ship = projections.project(presentedEntityAnchor(p) || p.pos, undefined, p);
       awardTo.x = hold.left + 4;
@@ -2798,7 +2801,7 @@ export function createHud(ctx, alerts) {
     setHudScreenTransform(awardLightEl, awardFrom.x + (awardTo.x - awardFrom.x) * along,
       awardFrom.y + (awardTo.y - awardFrom.y) * along);
     setOpacity(awardLightEl, (flashReduced ? .45 : .9) * Math.min(1, (1 - travel) * 4));
-    setDisplay(awardLightEl, true);
+    if (!awardLightEl.parentNode) root.appendChild(awardLightEl);
   }
 
   const arrow = document.createElement('div');
@@ -3935,10 +3938,12 @@ export function createHud(ctx, alerts) {
       if (!TELL_OBSTACLE_OWNERS.has(row.owner)) continue;
       reserved.push(tellBlockerAt(reserved.length, row.left, row.top, row.width, row.height));
     }
-    const measuredLeft = objectiveEdgeObstacles().left;
-    if (measuredLeft) reserved.push(measuredLeft);
+    const plates = objectiveEdgeObstacles();
+    if (plates.left) reserved.push(plates.left);
+    if (plates.rail) reserved.push(plates.rail);
+    if (plates.right) reserved.push(plates.right);
     if (targetEdge.style.display !== 'none') reserved.push(targetMarkerRecord.bounds);
-    // The marker canvas paints off-screen threat tags (e.g. "Wasp ×3 · 780 m") after this pass;
+    // The marker canvas paints off-screen threat tags after this pass;
     // reserve their screen boxes so a FLYBY chip sits clear of them instead of over the words.
     const haloRecords = threatHalo.records;
     if (haloRecords && Array.isArray(haloRecords.hostiles)) {
@@ -4082,10 +4087,28 @@ export function createHud(ctx, alerts) {
   // Expose toggle/close for the input system
   // CARGO-BAG-UI: the cargo key opens the bag (cargoBag.js) — a compact slot grid at the side of
   // the screen that never pauses flight. The old full-screen manifest no longer opens from flight.
-  const cargoBag = createCargoBag({ root, state, bus: ctx.bus, ctx });
-  on('ui:toggleCargo', () => cargoBag.toggle());
-  on('ui:closeCargo', () => cargoBag.close());
-  hudUnsubscribers.push(() => cargoBag.destroy());
+  let cargoBag = null;
+  on('ui:toggleCargo', () => cargoBag?.toggle());
+  on('ui:closeCargo', () => cargoBag?.close());
+
+  function mountAdventure() {
+    if (adventure) return;
+    adventure = true;
+    cargoBag = createCargoBag({ root, state, bus: ctx.bus, ctx });
+    flightHelm.seatBerths(true);
+    updateFlightCargoBar();
+  }
+  function unmountAdventure() {
+    adventure = false;
+    flightHelm.seatBerths(false);
+    updateFlightCargoBar();
+    dropAwardLight();
+    cargoBag?.destroy();
+    cargoBag = null;
+  }
+  hudUnsubscribers.push(unmountAdventure);
+  if (startAdventure) mountAdventure();
+  else unmountAdventure();
 
   // WANTED indicator (V2 §20b / cut-list #15): a persistent red alert when the player's heat is
   // above the lawful-engagement threshold. Event-driven from the heat system's heat:changed.
@@ -5156,6 +5179,13 @@ export function createHud(ctx, alerts) {
     _overviewIdScratch = _knownContactIds;
     _knownContactIds = curIds;
 
+    // The target panel already identifies the selection and the ship under fire.
+    if (targetPanel.el.style.display !== 'none') {
+      for (let i = contacts.length - 1; i >= 0; i--) {
+        const id = contacts[i].e.id;
+        if (id === frameContact.subjectId || id === frameContact.engaged?.id) contacts.splice(i, 1);
+      }
+    }
     const pinned = state.settings?.ui?.overviewOpen === true;
     const fight = root.getAttribute('data-hud-attention') === 'fight';
     const visible = contactRosterVisible({
@@ -5496,7 +5526,10 @@ export function createHud(ctx, alerts) {
     // Arcade fights and temporary circuits carry their own flight context.
     {
       const swarmRadioOff = !!(state.run && state.run.kind === 'survival' && state.run.phase !== 'inactive');
-      const want = swarmRadioOff || temporaryCircuit ? 'none' : '';
+      // Until the first job is handed in the row waits too: its keys work, the glass asks one thing.
+      // A touch pilot has only the buttons, so theirs stay.
+      const lessonGlass = openingQuiet(state) && getPromptDevice() !== 'touch';
+      const want = swarmRadioOff || temporaryCircuit || lessonGlass ? 'none' : '';
       if (commsTape.style.display !== want) commsTape.style.display = want;
       if (utilityRow.style.display !== want) utilityRow.style.display = want;
       // SWARM-GLANCE: a Swarm fight's first glance is the round and the instruments, not a row
@@ -6265,6 +6298,9 @@ export function createHud(ctx, alerts) {
       setClass(arrow, 'sf-objarrow--edge', false);
       setClass(arrow, 'sf-objarrow--compact', true);
       setDataEdge(arrow, x > w * 0.62 ? 'right' : (y < 62 ? 'top' : 'left'));
+      // The first Rope: its key rides on the rock it takes, for whichever device is in the hand.
+      setAttr(arrow, 'data-key', waypoint.markerId === 'onboarding:tether' && !state.player?.tether?.active
+        && getPromptDevice() !== 'touch' ? taughtLatchKey(state) || '' : '');
       setArrowAngle(arrow, null);
       setStyle(arrow, 'transform', `translate3d(${x}px,${y}px,0)`);
       setDisplay(arrow, true);
@@ -8060,7 +8096,7 @@ export function createHud(ctx, alerts) {
   return {
     frame, frameTasks, projections, flushReceiptLane, flushReceiptLaneAfterLayout, tickHidden, forceRefresh, setVisible, arrive,
     registerExternalFlightCaption, refreshExternalFlightCaption, releaseExternalFlightCaption,
-    getFlightTextObstacles, cargoBag,
+    getFlightTextObstacles, mountAdventure, unmountAdventure, get cargoBag() { return cargoBag; },
     getFloorPadLabelRects: floatingText.getFloorPadLabelRects,
     getWorldMarkerState: () => ({ canvas: markerCanvas, source: flightMarkerSource }),
     getGLagOffset: () => ({ x: opticalGLag.x, y: opticalGLag.y }),

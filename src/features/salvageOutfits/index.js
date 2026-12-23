@@ -31,7 +31,6 @@ export const salvageOutfits = {
       const off = this.bus.on(event, fn);
       this._subs.push(typeof off === 'function' ? off : () => this.bus.off?.(event, fn));
     };
-    on('salvageOutfits:start', p => this.start(p));
     on('salvageOutfits:choose', p => {
       const result = this.choose(p);
       if (!result.ok && p?.meetingId && this._row.meetings[p.meetingId]) {
@@ -122,7 +121,6 @@ export const salvageOutfits = {
       : situation(m.variant).line;
     this._say('keel', sceneLine);
     this.offer(id);
-    this.bus.emit('salvageOutfits:started', { meetingId: id, variant: m.variant, sectorId: m.sectorId });
     return { ok: true, meetingId: id };
   },
 

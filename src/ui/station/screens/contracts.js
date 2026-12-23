@@ -56,6 +56,7 @@ import {
   boardRecommendedOfferId,
   boardLeadOfferId,
   boardOpeningOfferId,
+  heldOpeningJob,
   isFinalDispositionFiling,
   isPilotStarterLeadOffer,
 } from '../stationMissionModel.js';
@@ -63,6 +64,7 @@ import { acceptMissionOnLane, chooseAdventureDecision, presentSurfaceDecisions }
 import { objectiveText } from '../../screens/missionLog.js';
 import { playerFacingContractTitle } from '../../sim/missionRecap.js';
 import { closedFileRead } from '../closedFileRead.js';
+import { formatDistance } from '../../units.js';
 import {
   dressState,
   ensureInteriorStyle,
@@ -790,46 +792,46 @@ export function contractSelectionIsLive(selectedId, postedOffers, activeMissions
       || String(mission && mission.sourceOfferId || '') === id);
 }
 
-/** The receipt a player sees after Accept: the same dossier seat, but no fresh Accept key. */
+/** How far the sample waits from this berth, or '' when it is not placed. */
+function openingJobRange(job, state) {
+  const at = job?.params?.sampleBodyPos || job?.params?.samplePos;
+  const ship = state?.entities?.get?.(state.playerId);
+  if (!ship?.pos || !Number.isFinite(at?.x) || !Number.isFinite(at?.z)) return '';
+  return formatDistance(Math.hypot(at.x - ship.pos.x, at.z - ship.pos.z));
+}
+
+/** The receipt a player sees after Accept: the same dossier seat, but no fresh Accept key. A job the
+ *  pilot can leave for right now (`options.fly`) carries the key that goes there. */
 export function acceptedMissionDossierHtml(m, state, options = {}) {
   const origin = options.origin || 'This station';
   const title = playerFacingContractTitle(m) || m.title || typeLabel(m.type, m);
   const objective = objectiveText(m) || 'Deliver the contract.';
   const time = contractTimeLabel(m);
+  const range = options.fly ? openingJobRange(m, state) : '';
   return bindStationMarkup(
     `<div class="sx-dossier sx-dossier--taken">` +
-      `<p class="k-caps">Job taken</p>` +
+      `<p class="k-caps">${options.fly ? 'Your job' : 'Job taken'}</p>` +
       `<h2 class="k-display k-t-title sx-dossier__title">${entitySpanHtml('contract:' + String(mid(m)), escapeHtml(title))}</h2>` +
-      `<p class="k-sentence k-sentence--emph">${clientEntityHtml(m)}</p>` +
+      (options.fly ? '' : `<p class="k-sentence k-sentence--emph">${clientEntityHtml(m)}</p>`) +
       `<div class="k-hero k-hero--hero sx-dossier__reward"><span class="k-hero__n">${reward(m).toLocaleString('en-US')}</span><span class="k-hero__w">cr on completion</span></div>` +
       `<p class="k-sentence sx-dossier__summary">${escapeHtml(objective)}</p>` +
-      `<p class="k-sentence">${escapeHtml(origin)} → ${destEntityHtml(m)} · route marked on your chart</p>` +
+      (options.fly ? '' : `<p class="k-sentence">${escapeHtml(origin)} → ${destEntityHtml(m)} · route marked on your chart</p>`) +
       `<ul class="k-rows sx-dossier__terms">` +
-        termRow('Status', 'Active', 'already in your log') +
-        termRow('Destination', destEntityHtml(m), escapeHtml(destName(m))) +
+        (options.fly
+          ? (range ? termRow('Sample', escapeHtml(range), 'from this berth') : '')
+          : termRow('Status', 'Active', 'already in your log')) +
+        termRow(options.fly ? 'Bring it to' : 'Destination', destEntityHtml(m), options.fly ? '' : escapeHtml(destName(m))) +
         termRow('Time', escapeHtml(time)) +
       `</ul>` +
+      (options.fly
+        ? `<ul class="k-words k-words--row sx-dossier__foot"><li><button type="button" ${stationControlAttrs('fly-job')} class="k-word k-word--emph k-word--primary sx-ct-commit" data-fly="${escapeHtml(String(mid(m)))}"><span>Fly to the sample</span></button></li></ul>`
+        : '') +
     `</div>`
   );
 }
 
 function cleanText(value) {
   return typeof value === 'string' ? value.trim() : '';
-}
-
-/** The opening recovery is installed, not accepted. Its receipt keeps the offer id and drops the tag. */
-const COLD_START_OFFER_ID = 'contract_47a_b0_recovery';
-
-/** A campaign beat installed at the start is not the player pressing Accept. */
-function isPlayerDeskJob(mission) {
-  if (!mission) return false;
-  const tag = typeof mission.storyTag === 'string' ? mission.storyTag : '';
-  if (tag.startsWith('campaign47a:')) return false;
-  const offerId = typeof mission.sourceOfferId === 'string' ? mission.sourceOfferId : '';
-  if (offerId === COLD_START_OFFER_ID) return false;
-  const id = typeof mission.id === 'string' ? mission.id : '';
-  if (id === COLD_START_OFFER_ID || id.startsWith(`${COLD_START_OFFER_ID}:`)) return false;
-  return true;
 }
 
 /** The word under Accept: 'hold' when collateral is at risk, otherwise nothing. Accept is a press;
@@ -944,9 +946,9 @@ export function createContractsScreen(ctx) {
   const acceptedOfferById = new Map();
   const acceptedContractMatches = (job, id) => String(mid(job)) === String(id)
     || String(job && job.sourceOfferId || '') === String(id);
-  const acceptedHere = (state) => [...acceptedThisVisit].map((id) => (
+  const acceptedHere = (state) => [heldOpeningJob(state), ...[...acceptedThisVisit].map((id) => (
     activeJobs(state).find((job) => acceptedContractMatches(job, id)) || acceptedOfferById.get(id)
-  )).filter(Boolean);
+  ))].filter(Boolean);
   /** @type {null|{ focusMissionId?: string, kind?: string, reason?: string, title?: string, surface?: string }} */
   let attention = null;
   boardEl.setAttribute('role', 'tablist');
@@ -1008,7 +1010,7 @@ export function createContractsScreen(ctx) {
     for (const row of dossier.querySelectorAll('.k-row')) paintRow(row, false);
     pinKeyrack(dossier.querySelector('.sx-dossier__foot'));
     pinKeyrack(dossier.querySelector('.sx-dossier__clauses'));
-    const accept = dossier.querySelector('.sx-ct-commit[data-accept]');
+    const accept = dossier.querySelector('.sx-ct-commit[data-accept], .sx-ct-commit[data-fly]');
     if (accept) paintKey(accept, 'primary');
     for (const tag of dossier.querySelectorAll('.sx-tag')) paintCap(tag);
     syncKeys(dossier);
@@ -1092,19 +1094,20 @@ export function createContractsScreen(ctx) {
   function renderBoard(state) {
     const list = sortBoardOffers(offers(state), state, focusId());
     const stationId = state && state.ui && state.ui.dockedStationId;
-    if (list.length && !contractSelectionIsLive(selectedId, list, acceptedHere(state))) {
+    const opening = heldOpeningJob(state);
+    if ((list.length || opening) && !contractSelectionIsLive(selectedId, list, acceptedHere(state))) {
       // The board opens on the row it leads with (the same row the dock's attention names and the
       // badge marks), so the dossier beside it is the job to take and Accept is the one obvious press.
-      selectedId = boardOpeningOfferId(list, state) || String(mid(list[0]));
+      selectedId = opening ? String(mid(opening)) : boardOpeningOfferId(list, state) || String(mid(list[0]));
     }
     if (postedHereEl) postedHereEl.textContent = boardPostedHereLabel(state);
-    const dispatch = missionBoardDispatchLabel(state, stationId, list.length);
+    const dispatch = opening ? 'YOUR JOB' : missionBoardDispatchLabel(state, stationId, list.length);
     const standing = [replayStandingLines(state).join(' '), standingOrderProgressLines(state, stationId).join(' ')].filter(Boolean).join(' ');
     if (dispatchEl.textContent !== dispatch) dispatchEl.textContent = dispatch;
-    const line = standing || (stationId === 'station_helios' ? swarmHint : '');
+    const line = standing || (stationId === 'station_helios' && !opening ? swarmHint : '');
     standingEl.textContent = line;
     standingEl.hidden = !line;
-    if (!list.length) {
+    if (!list.length && !opening) {
       mountDataState(boardEl, 'empty', {
         code: 'BOARD_EMPTY',
         headline: 'The board is blank tonight.',
@@ -1122,7 +1125,7 @@ export function createContractsScreen(ctx) {
     // delivery). It is the loud row: a lit plate, the mark in the Hand's amber, the pay at emphasis,
     // and the dossier beside it already open so Accept is the next press. Every other offer stays
     // posted, quieter, in its own place.
-    const leadId = boardLeadOfferId(list, state);
+    const leadId = opening ? null : boardLeadOfferId(list, state);
     // ORRERY: the dispatch's choice hangs off the jobs it names, as flagged sub-rows on the same
     // ladder; only an option that names no posted job keeps its own section under the list.
     const decisions = presentSurfaceDecisions(state, stationId, 'contracts');
@@ -1162,9 +1165,19 @@ export function createContractsScreen(ctx) {
       )).join('')
       : '';
     // While the receipt shows, no posted row is selected; the first row keeps the board in the Tab order.
-    const anySelected = list.some((o) => String(mid(o)) === selectedId);
+    const openingSelected = !!opening && String(mid(opening)) === selectedId;
+    const anySelected = openingSelected || list.some((o) => String(mid(o)) === selectedId);
+    const openingTitle = opening ? playerFacingContractTitle(opening) : '';
     boardEl.innerHTML = decisionHtml +
       `<ul class="k-rows sx-ct__rows">` +
+      (opening
+        ? `<li><button type="button" ${stationControlAttrs('mission-row')} class="sx-ct-row k-row is-pick${openingSelected ? ' is-active' : ''}" data-mid="${escapeHtml(String(mid(opening)))}" role="tab" aria-selected="${openingSelected}" tabindex="${openingSelected ? 0 : -1}"` +
+            ` aria-label="${escapeHtml(`Your job. ${openingTitle}, ${reward(opening).toLocaleString('en-US')} cr`)}">` +
+            `<span class="sx-ct-row__crest" aria-hidden="true">${crestHtml(opening.factionId)}</span>` +
+            `<span class="k-row__name sx-ct-row__title">${missionTypeChipHtml(opening.type, { label: typeLabel(opening.type, opening) })}${escapeHtml(openingTitle)}</span>` +
+            `<span class="k-row__num sx-ct-row__rew">${cr(reward(opening))}</span>` +
+          `</button></li>`
+        : '') +
       list.map((m, index) => {
         const id = String(mid(m));
         const selected = id === selectedId;
@@ -1177,7 +1190,7 @@ export function createContractsScreen(ctx) {
         const episode = filing ? null : episodeBoardPresentation(m, {
           rows: (ctx && ctx.episodeRows) || ADVENTURE_EPISODES, state,
         });
-        const firstHour = firstHourBoardOfferPresentation(state, m);
+        const firstHour = opening ? null : firstHourBoardOfferPresentation(state, m);
         // The one recommended job needs only its word: its title already names where it goes (the
         // tag ran "RECOMMENDED → TETHYS TRADE HUB · TETH…" off the row). Choice rows keep theirs.
         const destTag = episode ? '' : (firstHour && firstHour.kind !== 'recommended' ? firstHourOfferDestinationTag(state, m) : '');
@@ -1187,7 +1200,7 @@ export function createContractsScreen(ctx) {
         const badge = episode
           ? `${episode.clearedAt != null ? 'CLEARED' : 'EPISODE'} · ${episode.placeName}`
           : (firstHour ? firstHour.label
-            : (recommendedBadge(recommended, id) || (m.featured ? 'FEATURED' : '')));
+            : opening ? '' : (recommendedBadge(recommended, id) || (m.featured ? 'FEATURED' : '')));
         const badgePrefix = badge ? `${badge}${destTag ? ' ' + destTag : ''} · ` : '';
         const rowAria = filing
           ? `${m.title || `Choice ${filing.choiceId}`}, final disposition from ${filing.issuerName}, separate irreversible confirmation required`
@@ -1553,6 +1566,8 @@ export function createContractsScreen(ctx) {
     } else if (accept) {
       dressLampKey(accept);
     }
+    const flyKey = dossier.querySelector('.sx-ct-commit[data-fly]');
+    if (flyKey) dressLampKey(flyKey);
     // a short screen takes the smaller key
     if (accept && typeof globalThis.matchMedia === 'function' && globalThis.matchMedia('(max-height:800px)').matches) accept.classList.add('orr-lampkey--small');
   }
@@ -1808,6 +1823,7 @@ export function createContractsScreen(ctx) {
         endHold();
         dossierEl.innerHTML = acceptedMissionDossierHtml(taken, state, {
           origin: (ctx.station && ctx.station.name) || 'This station',
+          fly: taken === heldOpeningJob(state),
         });
         dressDossier();
         composeDossier(taken, state, false);
@@ -1876,7 +1892,12 @@ export function createContractsScreen(ctx) {
   }
 
   function renderActive(state) {
-    const jobs = sortFocusFirst(activeJobs(state), focusId());
+    // The board is already leading with the opening's job, so this column does not say it twice.
+    const opening = heldOpeningJob(state);
+    const jobs = sortFocusFirst(activeJobs(state), focusId()).filter((job) => job !== opening);
+    const heading = el.querySelector('.sx-ct__yours');
+    if (heading) heading.style.setProperty('display', !jobs.length && opening ? 'none' : '', 'important');
+    if (!jobs.length && opening) { activeEl.innerHTML = ''; return; }
     const trackedId = state && state.ui && state.ui.trackedMissionId;
     const sid = state && state.ui && state.ui.dockedStationId;
     activeEl.innerHTML = jobs.length
@@ -2169,6 +2190,13 @@ export function createContractsScreen(ctx) {
       const t = holdClock();
       if (t - pointerAt < 1500 || t - keyAt < 1500) return;
       startHold(acceptNeedsHold && padHeld() ? 'pad' : 'auto');
+      return;
+    }
+    const fly = ev.target.closest('[data-fly]');
+    if (fly) {
+      ctx.bus?.emit('ui:trackMission', { missionId: fly.getAttribute('data-fly'), flyOnUndock: true });
+      // The press is the answer: a full hold does not stop a pilot who asked to go.
+      ctx.bus?.emit('dock:undocked', { intent: 'explicit', source: 'job-board', held: true });
       return;
     }
     const trk = ev.target.closest('[data-track]');

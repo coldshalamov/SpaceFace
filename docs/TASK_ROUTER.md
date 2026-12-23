@@ -9,15 +9,15 @@ The [build map](../build_map.md) explains the [production plan](../plans/first-h
 
 | Question | Existing tool | What it answers |
 |---|---|---|
-| Can this commit land? | The lead runs `npm run gate` per job. | Checks committed HEAD against its last green ancestor, runs contracts, compares the quick 47-A replay to its golden and checks deletions for jobs tagged since the base. No build, boot or game-lock. See `.devshots/fleet/gate-last.txt`. |
-| Can this batch ship? | The lead runs `npm run gate -- --release` per batch. | Repeats landing on the same commit, builds or reuses verified retail bytes, flies both doors on D3D11 under game-lock and rechecks the digest. Play stays pinned. At either depth `CI=true` writes the record under `.devshots/fleet/gate/artifacts/` only. |
+| Is committed HEAD healthy? | The verifier runs `npm run gate` once per batch. | Checks committed HEAD against its last green ancestor, runs contracts, compares the quick 47-A replay to its golden and checks deletions for jobs tagged since the base. No build, boot or game-lock. See `.devshots/fleet/gate-last.txt`. |
+| Can this batch ship? | The verifier runs `npm run gate -- --release` per batch. | Repeats landing on the same commit, builds or reuses verified retail bytes, flies both doors on D3D11 under game-lock and rechecks the digest. Play stays pinned. At either depth `CI=true` writes the record under `.devshots/fleet/gate/artifacts/` only. |
 | Did the producer change its result? | `node scripts/test-kit/own-tree.mjs --own=src/file.js,test/file.test.mjs -- node --test test/file.test.mjs` with your exact paths | Behaviour with other dirty module imports served at HEAD. Raw filesystem reads still see the checkout. |
 | Did a source file lose its player route, or gain a test-only consumer? | `node scripts/check-src-reachability.mjs` | Counts src files reached by the page/workers against `test/src-reachability.baseline.json`; FAIL names each orphan, offline-only module or undeclared computed import. Deleting the last player importer of a module must update that baseline in the same change. |
 | Where does a crowded tick go? | `node scripts/bench-sim-fight.mjs --scene=swarm12 --warm=120 --steps=420 --profile --tail` | Simulation time, allocation and burst breakdown. No renderer or frame-rate claim. |
-| Did a replay move? | `npm run -s check:sim` and the affected `node scripts/engine/behaviour-lock.mjs check` scenarios | Deterministic gameplay changes. Follow root instructions for recording. |
+| Did a replay move? | Batch verifier: `npm run -s check:sim` and the affected `node scripts/engine/behaviour-lock.mjs check` scenarios | Deterministic gameplay changes. Recording steps are in `scripts/AGENTS.md`. |
 | Does the screen fit? | `node scripts/ui-bench.mjs --shot=<id>` and [UI iteration](UI_VISUAL_ITERATION.md) | Inspect the PNG at the target size. |
 | Does a ship or arena read? | `node scripts/engine/world-stills.mjs --help` to select a still | Art, pose and composition in one frame. Motion still needs a clip. |
-| Can a pilot enter both modes? | Lead batch only, `node scripts/fleet/game-lock.mjs run -- node scripts/probe-player-build.mjs --route-only --chromium-hardware` | Windows title, preparation card, flight, pause, retirement and new Adventure. A full launch is expensive. |
+| Can a pilot enter both modes? | Batch verifier, `node scripts/fleet/game-lock.mjs run -- node scripts/probe-player-build.mjs --route-only --chromium-hardware` | Windows title, preparation card, flight, pause, retirement and new Adventure. A full launch is expensive. |
 
 Use the matching tool before writing a new one. Add a fixture or scenario to its owner when the case is missing. Keep one-off traces and movies under ignored `.devshots/`. A long load needs the active work item and its progress, not another timer.
 

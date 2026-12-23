@@ -3,10 +3,6 @@
 import { getPromptDeck } from '../../ui/promptDeck.js';
 import { createSalvageOutfitsReadModel, writeSalvageOutfitsReadModel } from './readModel.js';
 
-export const SALVAGE_OUTFITS_MAIN_TO_SIM_EVENTS = Object.freeze(['salvageOutfits:choose']);
-export const SALVAGE_OUTFITS_PRESENTATION_EVENTS = Object.freeze([
-  'salvageOutfits:offer', 'salvageOutfits:offerClosed', 'salvageOutfits:radio',
-]);
 
 function listen(bus, name, handler, off) {
   const remove = bus.on(name, handler);

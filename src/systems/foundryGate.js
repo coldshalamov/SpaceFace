@@ -2,8 +2,8 @@
 //
 // Round one is lifted into the gatehouse bay beside the start pocket (swarmSafety seats it
 // there). The set spins the door's lamps up and grinds it open; then the pack moves out and
-// holds just inside the room, facing the pilot, until the pilot acts (the Swarm calm: no harm
-// lands before the first act) or the opening's twenty-second ceiling passes. Pure rule on the
+// waits round the spilled crate, facing the pilot, until the pilot picks the fight (a gun or a power
+// at once, any other key after a few seconds) or the opening's twenty-second ceiling passes. Pure rule on the
 // sim clock and entity ids: no RNG, no wall time. The pack brain asks it each think; the hold
 // fields on entity.data are written here and nowhere else.
 
@@ -13,41 +13,42 @@ import {
 } from '../data/foundryHall.js';
 import { capitalBossOrder } from '../ai/capitalBossOrders.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
-import { swarmPilotHasActed } from './swarmSafety.js';
+import { swarmPilotHasEngaged } from './swarmSafety.js';
 
 /** Lamps spin up, then the leaves grind open; the pack moves once the door stands open. */
 export { FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S };
 export const FOUNDRY_GATE_OPEN_S = FOUNDRY_GATE_LAMP_S + FOUNDRY_GATE_GRIND_S + 0.3;
 /** The opening's ceiling: past it the pack comes regardless (PRI-11a's twenty seconds). */
 export const FOUNDRY_GATE_HOLD_MAX_S = 20;
-/** How far inside the room the pack holds, fanned across the door mouth. */
-export const FOUNDRY_GATE_HOLD_WU = 95;
+/** How far inside the room a hull with no opening lane holds. */
+const FOUNDRY_GATE_HOLD_WU = 95;
 
 /**
  * CX-181 §6 — the door's own phase receipts, at the timing the hold already uses. `lamp` when
  * the warning starts, `grind` when the leaves move, `open` when they seat. One emit per phase
- * per run (see emitFoundryGateCues), never a per-tick stream.
+ * per round (see emitFoundryGateCues), never a per-tick stream.
  */
 export const FOUNDRY_GATE_CUE_PHASES = Object.freeze([
   Object.freeze({ phase: 'lamp', at: 0 }),
   Object.freeze({ phase: 'grind', at: FOUNDRY_GATE_LAMP_S }),
   Object.freeze({ phase: 'open', at: FOUNDRY_GATE_LAMP_S + FOUNDRY_GATE_GRIND_S }),
 ]);
-const GATE_CUE_PROGRESS = new WeakMap(); // state.run -> how many phase receipts have fired
+const GATE_CUE_PROGRESS = new WeakMap(); // state.run -> { wave, next }: phase receipts fired this round
 
 /**
- * Fire each crossed door phase exactly once per run. A hitch that skips a threshold still fires
+ * Fire each crossed door phase once a round, for its first pack through the door. A hitch that skips a threshold still fires
  * every phase in order, so the ear never loses the middle of the reveal.
  */
 function emitFoundryGateCues(run, door, held, bus) {
   if (!bus || typeof bus.emit !== 'function') return;
-  let next = GATE_CUE_PROGRESS.get(run) || 0;
+  const heard = GATE_CUE_PROGRESS.get(run);
+  let next = heard?.wave === run.wave ? heard.next : 0;
   const first = next;
   while (next < FOUNDRY_GATE_CUE_PHASES.length && held >= FOUNDRY_GATE_CUE_PHASES[next].at) {
     const phase = FOUNDRY_GATE_CUE_PHASES[next++].phase;
     bus.emit('foundry:gate', { phase, x: door.pos.x, z: door.pos.z });
   }
-  if (next > first) GATE_CUE_PROGRESS.set(run, next);
+  if (next > first) GATE_CUE_PROGRESS.set(run, { wave: run.wave, next });
 }
 
 // ---- LOOK-6: the start press is heard ------------------------------------------------------------
@@ -91,21 +92,58 @@ export function emitFoundryPressCues(toy, phase, bus) {
   bus.emit(FOUNDRY_PRESS_CUE_EVENT, { id, phase, x, z });
 }
 
-const GOLDEN = 0.6180339887498949;
+/**
+ * Where round one's three Wasps wait, off the pilot's start: fixed places round the spilled crate,
+ * inside its first swing and clear of the opening rocks. The far side of the start stays open.
+ */
+export const FOUNDRY_OPENING_LANES = Object.freeze([
+  Object.freeze({ x: -84, z: 33 }), Object.freeze({ x: -52, z: 49 }), Object.freeze({ x: -69, z: -48 }),
+]);
+
+/** The free opening lane nearest this hull's seat in the bay; -1 when all are taken. */
+function freeOpeningLane(state, hall, entity) {
+  let best = -1;
+  let bestOff = Infinity;
+  for (let i = 0; i < FOUNDRY_OPENING_LANES.length; i++) {
+    if (state.entityList.some((e) => e.alive !== false && e.data?.foundryGateLane === i)) continue;
+    const off = Math.abs(hall.start.z + FOUNDRY_OPENING_LANES[i].z - entity.data.foundryGateSeatZ);
+    if (off < bestOff) { best = i; bestOff = off; }
+  }
+  return best;
+}
 
 /**
- * Where a round-one gatehouse hull should be while the room waits for the pilot. Writes `out`
- * and returns true while it holds (in the bay until the door stands open, then just inside the
- * room); returns false once it is free, or if it never came through the gate.
+ * When the shut door's clock started for a hull just lifted into the bay: now, or with the mates
+ * already waiting there, so a pack fed in over two groups still bursts out as one. Null while
+ * round three's lone Dart lives: it opens the door itself and its file follows it straight in.
+ */
+function gateClockFor(state, now) {
+  let from = now;
+  for (const e of state.entityList || []) {
+    const data = e && e.alive !== false ? e.data : null;
+    if (!data) continue;
+    if (state.run.wave === 3 && data.dartLessonUntilTick > state.tick) return null;
+    if (data.foundryGateDone !== true && now - data.foundryGateFrom < FOUNDRY_GATE_OPEN_S) {
+      from = Math.min(from, data.foundryGateFrom);
+    }
+  }
+  return from;
+}
+
+/**
+ * Where a gatehouse hull should be while its door is shut. Writes `out` and returns true while it
+ * holds; returns false once it is free, or if it never came through the gate. In every round the
+ * pack stands at its seats until the door is open, then bursts out together. Round one also waits
+ * just inside the room for the pilot.
  *
- * `bus` is optional and only presentation hears it: the door's phase receipts (CX-181 §6) are
- * emitted here at the same clock the hold already runs, once per phase per run.
+ * `bus` is optional and only presentation hears it: the door's phase receipts (CX-181 §6)
+ * are emitted here at the same clock the hold already runs, once per phase per round.
  */
 export function foundryGateHold(state, entity, out, bus = null) {
   const data = entity && entity.data;
   if (!data || data.foundryGateDone === true || !entity.pos || !out) return false;
   const run = state && state.run;
-  if (!run || run.wave !== 1 || run.phase !== 'active') {
+  if (!run || run.kind !== 'survival' || run.phase !== 'active') {
     if (data.foundryGateFrom != null) data.foundryGateDone = true;
     return false;
   }
@@ -114,28 +152,31 @@ export function foundryGateHold(state, entity, out, bus = null) {
   if (!door) return false;
   const now = Number.isFinite(state.simTime) ? state.simTime : 0;
   if (data.foundryGateFrom == null) {
-    if (!foundryGatehouseBay(hall, entity.pos.x, entity.pos.z, 0)) {
+    const from = foundryGatehouseBay(hall, entity.pos.x, entity.pos.z, 0) ? gateClockFor(state, now) : null;
+    if (from == null) {
       data.foundryGateDone = true;
       return false;
     }
-    data.foundryGateFrom = now;
+    data.foundryGateFrom = from;
     data.foundryGateSeatX = entity.pos.x;
     data.foundryGateSeatZ = entity.pos.z;
   }
   const held = now - data.foundryGateFrom;
+  const opening = run.wave === 1;
   emitFoundryGateCues(run, door, held, bus);
-  if (held >= FOUNDRY_GATE_HOLD_MAX_S || (held >= FOUNDRY_GATE_OPEN_S && swarmPilotHasActed(state))) {
-    data.foundryGateDone = true;
-    return false;
-  }
   if (held < FOUNDRY_GATE_OPEN_S) {
     out.x = data.foundryGateSeatX;
     out.z = data.foundryGateSeatZ;
     return true;
   }
-  const lane = ((((Number(entity.id) || 0) * GOLDEN) % 1) * 2 - 1) * (door.halfWidth + 40);
-  out.x = door.pos.x + door.normal.x * FOUNDRY_GATE_HOLD_WU + door.along.x * lane;
-  out.z = door.pos.z + door.normal.z * FOUNDRY_GATE_HOLD_WU + door.along.z * lane;
+  if (!opening || data.ai?.swarmHunt === true || held >= FOUNDRY_GATE_HOLD_MAX_S || swarmPilotHasEngaged(state)) {
+    data.foundryGateDone = true;
+    return false;
+  }
+  if (data.foundryGateLane == null) data.foundryGateLane = freeOpeningLane(state, hall, entity);
+  const lane = FOUNDRY_OPENING_LANES[data.foundryGateLane];
+  out.x = lane ? hall.start.x + lane.x : door.pos.x + door.normal.x * FOUNDRY_GATE_HOLD_WU;
+  out.z = lane ? hall.start.z + lane.z : door.pos.z + door.normal.z * FOUNDRY_GATE_HOLD_WU;
   return true;
 }
 
@@ -231,6 +272,90 @@ function segmentHitsBox(ax, az, bx, bz, loX, hiX, loZ, hiZ) {
     if (t0 > t1) return false;
   }
   return t1 > t0 + 1e-6;
+}
+
+// ---- no free parking ---------------------------------------------------------------------------
+//
+// A pilot who stops between two machines sits where a ship circling outside has no line to him. A
+// small ship with its gun ready then flies round to a place in the opening, and dives from there.
+const PARKED_SPEED_WU_S = 60;
+const PARK_CELL_WU = 16;
+const PARK_HULL_WU = 14;
+const PARK_LOOK_WU = 380;
+const PARK_STANDS = 24;
+/** A pilot with fewer open places round him than this is parked in a pocket. */
+const PARK_OPEN_MIN = 17;
+const POCKETS = new WeakMap();
+
+/**
+ * The openings round one square of floor: places to dive from, and the machine corners on the way to
+ * them with the length still to fly. Null on open floor. A pure function of the hall and the square.
+ */
+function parkingPocket(hall, px, pz) {
+  const boxes = hallBoxes(hall).solids;
+  let cache = POCKETS.get(boxes);
+  if (!cache) POCKETS.set(boxes, cache = { x: NaN, z: NaN, pocket: null });
+  const x = Math.round(px / PARK_CELL_WU) * PARK_CELL_WU;
+  const z = Math.round(pz / PARK_CELL_WU) * PARK_CELL_WU;
+  if (cache.x === x && cache.z === z) return cache.pocket;
+  cache.x = x; cache.z = z; cache.pocket = null;
+  const near = boxes.filter((b) => Math.abs(b.x - x) - b.hx < PARK_LOOK_WU && Math.abs(b.z - z) - b.hz < PARK_LOOK_WU);
+  const free = (ax, az, pad) => foundryHallContains(hall, ax, az, PARK_HULL_WU, 0) && !onMachine(near, ax, az, pad);
+  const stands = [];
+  for (let i = 0; i < PARK_STANDS; i++) {
+    const a = (i / PARK_STANDS) * Math.PI * 2;
+    // The shape of the picture: wide to the side, short above and below.
+    const at = { x: x + Math.cos(a) * 110, z: z + Math.sin(a) * 64, left: 0 };
+    if (free(at.x, at.z, PARK_HULL_WU) && segmentClearOfSolids(at.x, at.z, x, z, PARK_HULL_WU, near)) stands.push(at);
+  }
+  if (stands.length === 0 || stands.length >= PARK_OPEN_MIN) return null;
+  const corners = [];
+  for (const b of near) {
+    for (const [sx, sz] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+      const at = { x: b.x + sx * (b.hx + PARK_HULL_WU + 12), z: b.z + sz * (b.hz + PARK_HULL_WU + 12), left: Infinity };
+      if (free(at.x, at.z, PARK_HULL_WU + 2)) corners.push(at);
+    }
+  }
+  const stops = [...stands];
+  // Two rounds of corners are enough to come round a machine and its neighbour.
+  for (let round = 0; round < 2; round++) {
+    const reached = [];
+    for (const c of corners) {
+      if (c.left < Infinity) continue;
+      for (const s of stops) {
+        const left = s.left + Math.hypot(s.x - c.x, s.z - c.z);
+        if (left < c.left && segmentClearOfSolids(c.x, c.z, s.x, s.z, PARK_HULL_WU, near)) c.left = left;
+      }
+      if (c.left < Infinity) reached.push(c);
+    }
+    stops.push(...reached);
+  }
+  cache.pocket = { near, stops };
+  return cache.pocket;
+}
+
+/**
+ * Where a small ship with its gun ready flies when the pilot has parked in a pocket: the next stop on
+ * its shortest way to a place it can dive from. False on open floor, for a pilot on the move, and once
+ * the ship has a clear run (`ready`: it is close enough to dive).
+ */
+export function foundryParkingLine(state, entity, pilot, ready, out) {
+  if (Math.hypot(pilot.vel?.x || 0, pilot.vel?.z || 0) > PARKED_SPEED_WU_S) return false;
+  const hall = activeFoundryHall(state);
+  const pocket = hall && parkingPocket(hall, pilot.pos.x, pilot.pos.z);
+  if (!pocket) return false;
+  const { x, z } = entity.pos;
+  if (ready && segmentClearOfSolids(x, z, pilot.pos.x, pilot.pos.z, PARK_HULL_WU - 4, pocket.near)) return false;
+  let best = Infinity;
+  for (const s of pocket.stops) {
+    const gap = Math.hypot(s.x - x, s.z - z);
+    if (gap < 24 && s.left > 0) continue;
+    const length = gap + s.left;
+    if (length < best && segmentClearOfSolids(x, z, s.x, s.z, PARK_HULL_WU - 2, pocket.near)) {
+      best = length; out.x = s.x; out.z = s.z;
+    }
+  }
+  return best < Infinity;
 }
 
 function segmentClearOfSolids(ax, az, bx, bz, radius, boxes) {

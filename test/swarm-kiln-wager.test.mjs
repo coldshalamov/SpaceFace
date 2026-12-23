@@ -9,7 +9,8 @@ import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
 import { createPromptDeck } from '../src/ui/promptDeck.js';
-import { createEncounterChoicePrompt } from '../src/ui/encounterChoicePrompt.js';
+import { createSwarmWagerPrompt } from '../src/ui/swarmWagerPrompt.js';
+import { KILN_WAGERS, kilnWagerIdForRound, kilnWagerRow } from '../src/data/swarmCourseCast.js';
 import { promptDeckDocument } from './helpers/prompt-deck.mjs';
 
 function play(t) {
@@ -21,7 +22,7 @@ function play(t) {
   const document = promptDeckDocument(1280, 720);
   const ctx = { state, bus, helpers: {}, document };
   const deck = createPromptDeck(ctx);
-  const adapter = createEncounterChoicePrompt(ctx);
+  const adapter = createSwarmWagerPrompt(ctx);
   const owner = Object.create(survivalRun);
   const session = Object.create(runSession);
   session.init(ctx);
@@ -35,7 +36,7 @@ function play(t) {
   }
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 4242, arenaId: 'helios_core', zeroScrapOpening: true });
   bus.emit('run:loadoutReady', {});
-  bus.emit('run:openingPrepareRequested', { retryEquipmentReady: true });
+  bus.emit('run:openingPrepareRequested', {});
   state.mode = 'flight';
   tick();
   assert.equal(state.run.phase, 'active', 'round 1 opens in flight');
@@ -72,8 +73,10 @@ function play(t) {
     return offer;
   }
   function nextRound() {
-    // No input: an unanswered bet never holds the breath (ignoring it is the default), so the
-    // ordinary cadence alone must carry the run into the next round.
+    assert.ok(untilPhase('draft'));
+    // Later puts a waiting hand down; accept then advances without answering Kiln.
+    bus.emit('run:breathEndRequested', { later: true, wave: state.run.wave, runToken: state.run.retireToken });
+    bus.emit('run:breathEndRequested', { wave: state.run.wave, runToken: state.run.retireToken });
     for (let i = 0; i < 2000 && state.run.phase !== 'active'; ++i) tick();
     assert.equal(state.run.phase, 'active', 'next round reaches flight');
   }
@@ -117,8 +120,30 @@ test('the round-1 breath carries the first card only; the first bet is after rou
   assert.equal(game.state.run.telemetry.kilnWager.paid, 120);
 });
 
+test('the course row picks the bet, and every line Kiln speaks is eight words or fewer', () => {
+  assert.equal(kilnWagerIdForRound(2, false), null, 'no bet before round 3');
+  assert.equal(kilnWagerIdForRound(3, false), 'clean', 'the first bet, after round 2');
+  assert.equal(kilnWagerIdForRound(4, false), 'clean');
+  assert.equal(kilnWagerIdForRound(5, true), 'sigil', 'a boss round takes the lock');
+  assert.equal(kilnWagerIdForRound(6, false), 'clean');
+  assert.equal(kilnWagerIdForRound(7, false), 'chain');
+  assert.equal(kilnWagerIdForRound(9, false), 'chain');
+  assert.equal(kilnWagerIdForRound(10, true), 'sigil');
+  assert.equal(kilnWagerIdForRound(12, false), 'clean');
+  assert.equal(kilnWagerIdForRound(3.5, false), null);
+  assert.deepEqual(KILN_WAGERS.map(row => row.id), ['clean', 'chain', 'sigil']);
+  for (const row of KILN_WAGERS) {
+    assert.equal(kilnWagerRow(row.id), row);
+    assert.ok(row.line.split(/\s+/).length <= 8, `Kiln's line fits eight words: ${row.line}`);
+  }
+  assert.equal(kilnWagerRow('clean').line, 'No hull hits next round. Double Scrap.');
+  assert.equal(kilnWagerRow('missing'), null);
+});
+
 test('a hull hit loses the bet and costs nothing; an explicit pass leaves no bet at all', t => {
   const lost = play(t);
+  const said = [];
+  lost.bus.on('swarm:announce', p => { if (p?.kind === 'kiln') said.push(p.text); });
   lost.breath(); // after round 1: no bet yet
   lost.nextRound();
   lost.breath(); // after round 2: the first bet, for round 3
@@ -130,6 +155,7 @@ test('a hull hit loses the bet and costs nothing; an explicit pass leaves no bet
   assert.equal(lost.state.run.credits - beforeLost, 120, 'the round still pays its own sweep');
   assert.equal(lost.state.run.telemetry.kilnWager.status, 'lost');
   assert.equal(lost.state.run.telemetry.kilnWager.paid, 0);
+  assert.ok(said.includes("That's coming out of your deposit."), 'Kiln names the loss, at no cost');
 
   const passed = play(t);
   passed.breath(); // after round 1: no bet yet

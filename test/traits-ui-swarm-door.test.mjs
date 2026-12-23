@@ -62,12 +62,13 @@ test('the role word comes from the starter data and follows a retuned field', ()
   assert.equal(swarmDoorRoleWord({ tag: 'Skater' }), 'Skater');
 });
 
-test('the Saucer stays the locked exotic, outside the trio', () => {
-  const exotic = swarmDoorExotic();
+test('the Saucer goal appears only after the flight', () => {
+  assert.equal(swarmDoorExotic(), null);
+  const exotic = swarmDoorExotic({ crossover: { saucerFlown: true } });
   assert.ok(exotic, 'the earned hull is the door goal');
   assert.equal(exotic.hullId, 'ship_saucer');
   assert.equal(exotic.name, 'Saucer');
   assert.equal(exotic.earned, false, 'a clean profile has not earned it');
-  assert.match(exotic.earnText, /^Clear Round 30 in Swarm\b/, 'the locked Saucer names its required clear');
+  assert.equal(exotic.earnText, 'Clear Round 10.');
   assert.ok(!swarmDoorStarterCards().some((card) => card.shipId === exotic.hullId));
 });

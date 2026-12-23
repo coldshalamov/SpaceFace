@@ -66,7 +66,7 @@ export function holdfastFragmentSpec(spot, robotId, simTime) {
     data: {
       holdfastFragment: true, runtimeOwner: 'holdfast', parentType: 'story_prop',
       callsign: 'MEASURE FRAGMENT',
-      scanLabel: 'Measure Engine fragment — held, Line-trial currency',
+      scanLabel: 'Measure Engine fragment — held. Rope it: your Rope goes up a Class',
       scannerSignalKind: 'anomaly',
       homeSectorId: HOLDFAST.sectorId,
       typeId: VERGE_LINE_TRIAL.fragmentTypeId,

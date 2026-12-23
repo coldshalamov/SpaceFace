@@ -100,10 +100,6 @@ function createMissClassifier(counts, record) {
   return { begin, observe, missing };
 }
 
-export function createPopInMeter(counts, record) {
-  return createSubmittedPictures(createMissClassifier(counts, record));
-}
-
 function markParents(object, stamp) {
   while (object && !object.isScene && object.__sfColourFrame !== stamp) {
     object.__sfColourFrame = stamp;

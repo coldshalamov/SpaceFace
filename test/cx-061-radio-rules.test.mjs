@@ -161,7 +161,7 @@ test('every runtime situation the director can speak is tagged, and untagged is 
   for (const situation of eventSituations) {
     assert.ok(barkModeForSituation(situation), `event situation '${situation}' has no mode tag`);
   }
-  assert.equal(barkModeForSituation('hauler-hail'), 'both', 'the pass-by hail family is contact chatter');
+  assert.equal(barkModeForSituation('hauler-hail'), 'adventure', 'the pass-by hail family is the open world\'s');
   assert.equal(barkModeForSituation('a-situation-nobody-tagged'), null);
   assert.equal(isWarningSituation('warn'), true);
   assert.equal(isWarningSituation('distress'), true);
@@ -170,7 +170,7 @@ test('every runtime situation the director can speak is tagged, and untagged is 
   assert.equal(isWarningSituation('law-step'), false, 'a receipt is not a warning');
 });
 
-test('a Swarm run refuses the open world and keeps contact chatter', () => {
+test('a Swarm run refuses every ship\'s radio', () => {
   const h = makeHarness({ run: { kind: 'survival', phase: 'round' } });
   const station = h.add({ id: 20, type: 'station', factionId: 'faction_scn', x: 120 });
   const enemy = h.add({
@@ -178,12 +178,13 @@ test('a Swarm run refuses the open world and keeps contact chatter', () => {
     data: { ai: { fsm: 'attack' }, combat: { targetId: 1 }, intent: { fire: true } },
   });
 
-  // Contact chatter is the Pit's own voice and still speaks.
-  assert.equal(barkDirector._speak(enemy, 'attack', 'test'), true,
-    'a combat bark is tagged both and must speak in Swarm');
-  assert.equal(ledger(h.state)[0].mode, 'both');
+  for (const situation of ['attack', 'taunt', 'demand-cargo', 'hauler-hail']) {
+    assert.equal(barkDirector._speak(enemy, situation, 'test'), false, `${situation} is not said in the Pit`);
+  }
+  const tags = [...barksModule.BARK_SITUATIONS, ...barksModule.BARK_EVENT_SITUATIONS]
+    .map(barkModeForSituation).concat(Object.values(BARK_CATALOG_MODES));
+  assert.ok(!tags.includes('both'), 'nothing is said in both doors');
 
-  // The three open-world radios SWARM-WORDS-1 caught are refused by tag alone now.
   assert.equal(barkDirector._speakStationPa({ stationId: station.id, kind: 'hauler_dock', eventId: 'pa-1' }), null,
     'station desk radio is Adventure-only');
   assert.equal(barkDirector._speakOreFlood({
@@ -193,7 +194,7 @@ test('a Swarm run refuses the open world and keeps contact chatter', () => {
     id: 40, entityId: 40, type: 'ship', factionId: 'faction_free', killerId: 1, targetHostileToPlayer: true,
   }, null), false, 'the dying hull mayday is Adventure-only');
 
-  assert.equal(h.says.length, 1, 'only the contact bark reached the voice');
+  assert.equal(h.says.length, 0, 'nothing reached the voice');
   assert.ok(h.state.barkDirectorRuntime.radioRefusals.some((row) => row.reason === 'wrong-mode'),
     'the refuse ledger names wrong-mode, so a silent channel is explainable');
 });
@@ -344,7 +345,7 @@ test('a law dispatch speaks once, from the responder nearest the player', () => 
 });
 
 test('ten minutes of radio holds all three targets', () => {
-  const h = makeHarness({ run: { kind: 'survival', phase: 'round' } });
+  const h = makeHarness({ run: { kind: 'adventure', phase: 'active' } });
   const speakers = [];
   for (let i = 0; i < 48; i++) {
     speakers.push(h.add({ id: 1000 + i, factionId: barksModule.BARK_FACTIONS[i % barksModule.BARK_FACTIONS.length], x: 120 + i }));
@@ -373,7 +374,7 @@ test('ten minutes of radio holds all three targets', () => {
   const lines = ledger(h.state);
   assert.ok(lines.length > 100, `the soak must actually speak; got ${lines.length} lines`);
   for (let i = 0; i < lines.length; i++) {
-    assert.ok(lines[i].mode === 'both' || lines[i].mode === 'swarm', `wrong mode: ${lines[i].mode}`);
+    assert.equal(lines[i].mode, 'adventure');
     for (let j = i + 1; j < lines.length; j++) {
       assert.ok(lines[j].text !== lines[i].text || lines[j].t - lines[i].t >= BARK_LINE_REPEAT_S,
         `line repeated inside ten minutes: ${lines[i].text}`);

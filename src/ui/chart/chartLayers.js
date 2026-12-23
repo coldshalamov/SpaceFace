@@ -41,21 +41,11 @@
 // and remembered positions from the model's own track projection. Rock marks
 // are validated with rockFieldRegion.js's isChartRockFeature.
 
-import {
-  bandForZoom,
-  chartBandRank,
-  kindsForBand,
-  normalizeChartBand,
-} from './chartLod.js';
+import { bandForZoom, chartBandRank, normalizeChartBand } from './chartLod.js';
 import { projectTrack } from './chartWorldModel.js';
 import { chartContactVisibility } from '../map/contactVisibility.js';
 import { isChartRockFeature } from '../map/rockFieldRegion.js';
-import {
-  CONTACT_JOB_PALETTE,
-  TACTICAL_MAP_PALETTE,
-  classifyContactGlyph,
-  contactStanceFor,
-} from '../map/tacticalMapGrammar.js';
+import { classifyContactGlyph, contactStanceFor } from '../map/tacticalMapGrammar.js';
 import { CHART_CONTAMINATION_LAYER, CHART_FACTION_FRONT_LAYER } from './chartObjective.js';
 import { frontierRumorRecords, TETHYS_BLACK_MARKET_DISCOVERY } from '../../data/frontierRumors.js';
 import { zonesForSector } from '../../data/sectorZones.js';
@@ -207,12 +197,6 @@ function contactReading(fields, opts) {
     stance: contactStanceFor({ hostile, friendly }),
     role: classifyContactGlyph(fields.entity || { type: 'ship', data: fields.data || {} }, hostile),
   };
-}
-
-function contactColour(reading) {
-  if (reading.stance === 'hostile') return CONTACT_JOB_PALETTE[reading.role] || TACTICAL_MAP_PALETTE.hostile;
-  if (reading.stance === 'friendly') return TACTICAL_MAP_PALETTE.friendly;
-  return TACTICAL_MAP_PALETTE.neutral;
 }
 
 const svgMark = (paths) =>
@@ -1678,23 +1662,10 @@ export const CHART_LAYERS = Object.freeze([
   }),
 ]);
 
-export const CHART_LAYER_IDS = Object.freeze(CHART_LAYERS.map((layer) => layer.id));
 export const CHART_LAYER_BY_ID = Object.freeze(Object.fromEntries(CHART_LAYERS.map((layer) => [layer.id, layer])));
 
 export function chartLayerById(id) {
   return CHART_LAYER_BY_ID[String(id)] || null;
-}
-
-/** Every mark kind any layer can emit, in layer-table order. */
-export function chartMarkKinds(layers = CHART_LAYERS) {
-  const out = [];
-  for (const layer of layers) for (const row of layer.legend) out.push(row.markKind);
-  return out;
-}
-
-/** Kinds the model puts on the chart at `band` (chartLod's cumulative bands). */
-export function chartKindsAtBand(band) {
-  return kindsForBand(band);
 }
 
 /**
@@ -1715,10 +1686,4 @@ export function collectChartMarks(model, band, camera, opts = {}) {
     out.push(...layer.marksFor(model, resolved, camera, opts));
   }
   return out;
-}
-
-/** Colour a contact mark wears (the glyph grammar's key) — exported for painters. */
-export function contactMarkColour(mark) {
-  if (!mark) return TACTICAL_MAP_PALETTE.neutral;
-  return contactColour({ stance: mark.stance, role: mark.role });
 }

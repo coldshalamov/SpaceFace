@@ -13,6 +13,7 @@ import { createScreenMemory } from '../src/ui/screenMemory.js';
 import { isMapScreenId, openGalaxyMap } from '../src/ui/mapAuthority.js';
 import { BENCH_HELIOS_BOARD } from './ui-bench-board.js';
 import { missions, stationInfoFor } from '../src/systems/missions.js';
+import { CAST } from '../src/data/cast/index.js';
 import { NEW_GAME } from '../src/data/newGameDefaults.js';
 import { lawSecurity } from '../src/systems/lawSecurity.js';
 import { buildDefeatReceipt } from '../src/combat/playerDefeat.js';
@@ -53,6 +54,8 @@ import { applyTextScaleFromSettings } from '../src/ui/accessibility.js';
 import { startBrowserFrameHost } from '../src/ui/uiFrameClock.js';
 import { installUiFeel, markArrival } from '../src/ui/uiFeel.js';
 import { hangRoom } from '../src/ui/screenRooms.js';
+import { readFactionDesk } from '../src/systems/factionDesk.js';
+import { pitbornCull } from '../src/systems/faction_pitborn.js';
 
 // Exercise the same shell clock as cold boot without loading the game graph.
 startBrowserFrameHost(window);
@@ -130,6 +133,7 @@ const HELIOS_STATION_NAME = WORST_CASE
   ? 'Helios Anchorage of the Outer Northern Reaches'
   : 'Helios Station';
 if (PHONE) {
+  (await import('../src/ui/bindings.js')).setPromptDevice('touch');
   document.documentElement.dataset.sfMobile = '1';
   document.documentElement.dataset.sfPhone = Math.min(window.innerWidth, window.innerHeight) <= 600 ? '1' : '0';
   await loadCssSidecar(document, { id: 'sf-mobile-style', path: MOBILE_CSS_PATH,
@@ -273,24 +277,24 @@ function unseedEpisodeBoard(state) {
 }
 
 /** FIRST-DOCK-BOARD-1: a New Game Hitch's first Helios dock. The onboarding is live, the hull wears
- *  the opening fit, and the board carries what the game's own owner posts there on a first dock:
- *  the speed race, the Ice Volatiles run and the pilot's own starter job (the real sync methods). */
+ *  the opening fit, and the game's own owner builds the board a pilot meets who docks before roping
+ *  the rock: Kessler's 47-A leads and the hull's starter ticket hangs under it. */
 let benchFirstDockSaved = null;
 function seedFirstDockBoard(state, board) {
-  if (!benchFirstDockSaved) benchFirstDockSaved = { onboarding: structuredClone(state.onboarding ?? null) };
+  if (!benchFirstDockSaved) benchFirstDockSaved = { onboarding: structuredClone(state.onboarding ?? null), board };
   state.onboarding = { ...(state.onboarding || {}), active: true, finished: false, choiceOfferIds: [] };
   // restoreBaseline() owns ownedShips: every shot after this one starts from the bench's own hull
   state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: [...NEW_GAME.fittedModules] }];
   const owner = benchMissionOwner;
   const info = owner && stationInfoFor(state, 'station_helios');
   if (!owner || !info) return;
-  owner._syncAdventureSpeedOffers(info, board);
-  owner._syncWarmCargoOffer(info, board);
-  owner._syncStarterJobOffer(info, board);
+  delete state.missions.boards.station_helios;
+  owner.ensureBoard('station_helios');
 }
 function unseedFirstDockBoard(state) {
   if (!benchFirstDockSaved) return;
   state.onboarding = benchFirstDockSaved.onboarding;
+  state.missions.boards.station_helios = benchFirstDockSaved.board;
   benchFirstDockSaved = null;
 }
 
@@ -431,6 +435,10 @@ function benchOwnerBus(gameState) {
     on: () => () => {},
     emit(event, payload) {
       const owner = benchDraftOwner;
+      if (['run:shopPurchased', 'run:draftPickRejected', 'run:refitChanged'].includes(event)) {
+        bus.emit(event, payload);
+        return;
+      }
       if (event === 'run:draftResolved' && benchOwnerLive) {
         bus.emit('ui:closeScreen', { id: 'crucibleDraft' });
         return;
@@ -452,29 +460,20 @@ function benchOwnerBus(gameState) {
  * A Crucible run the in-run surfaces can read: the door's default starter (Ricochet Runner on the
  * Hornet), a run envelope that passes validateRunState, and the REAL survivalDraft owner. The
  * owner draws the offers, prices the re-roll and lists the hardpoints exactly as it does in a run,
- * so the rearm, the armory and the refit are the screens a player sees. It fits through the real
- * ships owner and charges a bench wallet (benchOwnerBus), and it hears the screen's intents on the
- * bench bus, so --walk strips, fits, buys and re-rolls the way a run does.
- *
- * Shots: crucible-draft is the Swarm armory on a bench round (round 10; a shop
- * only opens every tenth round, so round 3 is an empty shelf); crucible-rearm is the Gauntlet's
- * three-card rearm after wave 3; crucible-refit is the Gauntlet's wave-30 refit (Continue and the
- * win both live); crucible-refit-swarm is the Swarm refit after round 10 (Extract live).
- * `?ruleset=` on the page URL still overrides the shot's ruleset.
+ * for the Block hand, walk-out and Bench.
  */
-function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fittings = null, spares = [], telemetry = null, bareHull = null }) {
+function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fittings = null, spares = [], telemetry = null }) {
   const starter = COMBAT_LAB_STARTER_PACKAGES.find((entry) => entry.id === 'ricochet_runner');
   const fitted = [];
   for (const slot of starter.loadout) fitted[slot.slotIndex] = slot.defId;
   for (const [slotIndex, defId] of Object.entries(fittings || {})) fitted[Number(slotIndex)] = defId;
   for (let i = 0; i < fitted.length; i++) if (!fitted[i]) fitted[i] = null;
-  gameState.player.ownedShips = [bareHull ? { defId: bareHull, fittings: [] } : { defId: starter.hullId, fittings: fitted }];
+  gameState.player.ownedShips = [{ defId: starter.hullId, fittings: fitted }];
   gameState.player.activeShipIndex = 0;
-  if (bareHull) gameState.player.combatProfile = 'crucible'; // what the free opening gun is offered to
-  // Crucible launch grants the ephemeral run its arsenal before the armory opens.
+  // Crucible launch grants the ephemeral run its arsenal before a stop.
   gameState.player.researchedNodes = TECH_NODES.map(node => node.id);
   gameState.player.moduleInventory = spares.map((defId, index) => ({ instanceId: 9100 + index, defId }));
-  // Mint the same process-local lifetime the live run owner gives every armory action.
+  // Mint the same process-local lifetime the live run owner gives each transaction.
   // A bare schema record intentionally cannot authorize a preparation receipt.
   gameState.run = createRunState();
   const runOwner = Object.create(runSession);
@@ -495,11 +494,16 @@ function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fitt
   owner._reset();
   benchDraftOwner = owner;
   if (phase === 'draft') owner._openDraft();
-  else if (phase === 'refit') owner._openRefit();
+  else if (phase === 'refit') {
+    const pilot = gameState.entities.get(gameState.playerId);
+    if (pilot) Object.assign(pilot, { hull: 60, hullMax: 100 });
+    owner._openRefit();
+  }
   benchOwnerUnsubs.push(
     bus.on('run:draftPickRequested', (p) => owner.resolvePick(p)),
     bus.on('run:draftRerollRequested', () => owner.requestReroll()),
     bus.on('run:refitFitRequested', (p) => owner.refitFit(p)),
+    bus.on('run:refitSellRequested', (p) => owner.refitSell(p)),
     bus.on('run:refitStripRequested', (p) => owner.refitStrip(p)),
   );
 }
@@ -676,6 +680,27 @@ function seedCrucibleShot(screenId, shot) {
     seedPilotCardsShot(shot);
     return;
   }
+  // The Swarm door is simple for a pilot with no finished run, which every fresh bench profile is.
+  // These two shots are of the full door, so their pilot has one run behind it; swarm-play stays new.
+  if (shot.id.startsWith('crucible-door') || shot.id === 'rig-swarm') {
+    try {
+      const meta = loadCrucibleMeta();
+      if (shot.firstDoor) meta.history = [];
+      meta.records.lifetime.runs = shot.firstDoor ? 0 : 1;
+      meta.records.lifetime.deepestWave = shot.firstDoor ? 0 : 3;
+      if (shot.demoHull === 'ship_hornet') meta.unlocks.unlock_hull_hornet = { condition: 'finished_run' };
+      if (shot.id === 'crucible-door-all-ships' || shot.sevenShips) {
+        for (const name of ['hornet', 'drifter', 'hawser', 'ironback', 'atlas', 'pelican', 'ranger']) {
+          if (shot.sevenShips && ['atlas', 'pelican', 'ranger'].includes(name)) continue;
+          meta.unlocks['unlock_hull_' + name] = { condition: 'finished_run' };
+        }
+      }
+      if (shot.id === 'crucible-door-saucer-outline') meta.crossover.saucerFlown = true;
+      if (shot.id === 'crucible-door-saucer-owned') meta.crossover.earned['hull:ship_saucer'] = { wave: 10 };
+      saveCrucibleMeta(meta);
+    } catch { /* a bench host without storage shows the first door */ }
+    return;
+  }
   // The demo end card reads the same transient the undock trigger writes (state.ui.demoEnd) and
   // the per-save earnings counter; seed both so the shot is the card a player sees, not a stub.
   if (screenId === 'demoEnd') {
@@ -729,6 +754,7 @@ function seedCrucibleShot(screenId, shot) {
       };
       const hash = ghostHash(tape);
       const meta = loadCrucibleMeta();
+      if (shot.id === 'run-over-test-flight') meta.crossover.saucerOffered = true;
       // CX-024: the ▲/▼ marks read against a player's own prior run, so the bench profile carries
       // one Swarm run: a round and a kill count this death beat, and a chain it fell short of —
       // both directions of the mark show in the one frame.
@@ -737,8 +763,16 @@ function seedCrucibleShot(screenId, shot) {
         wave: 4, deepestWave: 4, wavesCleared: 4, kills: 18, bestChain: 30, score: 620,
         recordRules: { mode: 'swarm', arenaId: 'helios_core', mutators: [], complete: true },
       };
+      const entries = ['ACE', 'B12', null].map((initials, i) => ({
+        id: 'bench-' + i, initials, recordedAt: '2026-09-24T21:05:00.000Z',
+        result: { ...prior, score: [1680, 920, BENCH_CRUCIBLE_RESULT.score][i],
+          highestRoundEntered: 4, lastRoundCleared: 3, roundThreatBudget: 24, roundThreatResolved: 18,
+          recordRules: { ...prior.recordRules, difficulty: 'authored', balanceRevision: 'bench',
+            physicsRevision: 'bench', scoringRevision: 'bench', loadoutRules: 'bench', simulationAssistProfile: 'assisted' } },
+      }));
       saveCrucibleMeta({
         ...meta,
+        ...(shot.heldRanks ? { cabinet: { nextId: 4, entries } } : {}),
         history: [...(Array.isArray(meta.history) ? meta.history : []), prior],
         ghosts: {
           byHash: {
@@ -761,13 +795,7 @@ function seedCrucibleShot(screenId, shot) {
   }
   const ruleset = params.get('ruleset') || shot.ruleset || null;
   if (screenId === 'crucibleDraft') {
-    seedCrucibleRun(state, shot.opening
-      ? { ruleset: 'swarm', phase: 'draft', wave: 0, credits: 0, score: 0, telemetry: { zeroScrapOpening: true }, bareHull: 'ship_kestrel' }
-      : ruleset === 'scored'
-      ? { ruleset: 'scored', phase: 'draft', wave: 3, credits: 64, score: 1180 }
-      : { ruleset: 'swarm', phase: 'draft', wave: 10, credits: 64, score: 1180 });
-    // FX-R-GAP-BETWEEN-ROUND-PLATE: the armory carries Kiln's standing bet for the next round.
-    if (shot.kiln && state.run) state.run.telemetry = { ...(state.run.telemetry || {}), kilnOffer: { id: 'chain', forWave: state.run.wave + 1 } };
+    seedCrucibleRun(state, { ruleset: 'block', phase: 'draft', wave: 3, credits: 64, score: 1180 });
     return;
   }
   if (screenId === 'crucibleRefit') {
@@ -778,7 +806,7 @@ function seedCrucibleShot(screenId, shot) {
       spares: ['wpn_railgun_m', 'wpn_autocannon_s', 'mod_engine_fusion_m'],
     };
     seedCrucibleRun(state, ruleset === 'swarm'
-      ? { ruleset: 'swarm', phase: 'refit', wave: 10, credits: 212, score: 3040, ...loadout }
+      ? { ruleset: 'swarm', phase: 'refit', wave: 10, credits: 1240, score: 3040, telemetry: { tally: { rounds: 10 } }, ...loadout }
       : { ruleset: 'scored', phase: 'refit', wave: 30, credits: 240, score: 4820, ...loadout });
   }
 }
@@ -1258,7 +1286,7 @@ async function mountLoadingShot(shot = {}) {
   // The presenter follows the game's mode: a launch is 'loading' (the bench state otherwise flies).
   const benchPriorMode = state.mode;
   if (kind !== 'boot') state.mode = 'loading';
-  if (kind === 'swarm') bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
+  if (kind === 'swarm' || kind === 'failed') bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
   // The live embark's payload (newGame.js onEmbark): the starter id and its hull, so the still carries
   // the release docket the game prints for that ship.
   else if (kind === 'adventure') bus.emit('game:new', { name: 'Wren', starter: 'starter_hitch', shipId: 'ship_kestrel', difficulty: 'standard' });
@@ -1286,6 +1314,7 @@ async function mountLoadingShot(shot = {}) {
   }
   // The bar chases each stage through the presenter's easing; hold the shot until it has settled.
   await sleep(1500);
+  if (kind === 'failed') bus.emit('game:startFailed', { code: 'SIM_WORKER_UNAVAILABLE', stage: 'render-pipelines', error: 'bench' });
   state.mode = benchPriorMode;
   note('— loading mounted (4 stages, ring at 62%)');
 }
@@ -1434,6 +1463,8 @@ const BENCH_CRUCIBLE_EARLY = Object.freeze({
 
 /** The results plate the shot asks for: the death (default), the early end, or the round-30 win. */
 function benchCrucibleResult(shot) {
+  if (shot?.walked) return { ...BENCH_CRUCIBLE_EARLY, outcome: 'extracted', stopReason: 'extracted',
+    wave: 10, roundsCleared: 10, wavesCleared: 10, bankedBounty: 212, cashOut: true };
   if (shot && shot.win) {
     // Exercise the three-action plate with a real encoded clip. The default
     // defeat shot still covers a result with no recorded relay.
@@ -1453,7 +1484,11 @@ function benchCrucibleResult(shot) {
   }
   if (shot && shot.early) return BENCH_CRUCIBLE_EARLY;
   const course = swarmCourseFor(7, BENCH_CRUCIBLE_RESULT.arenaId);
-  return { ...BENCH_CRUCIBLE_RESULT, teach: {
+  return { ...BENCH_CRUCIBLE_RESULT, ...(shot?.heldRanks ? {
+    cabinetEntryId: 'bench-2', bankedBounty: 261, unlocksEarned: [{ label: 'Physics Toolkit' }],
+    durationS: 4782, kills: 1248, bestChain: 112,
+    bestMoment: { kind: 'relay', source: 'Wrecking Ball', victim: 'Wasp Swarmer', line: 'Round 4' },
+  } : {}), teach: {
     killerAnswer: ENEMY_JOB_WORDS.skirmish.answer,
     nextRound: course ? 'Round 7, ' + course.name + ' · ' + (course.question || course.twist) : null,
   } };
@@ -1744,13 +1779,8 @@ async function goto(rawId) {
         if (entry) entry.stock = 0;
       }
       screensEl.appendChild(root);
-      // The armory's "Rearrange loadout" opens the refit over the SAME open draft; keep that run.
-      const sameRun = id === 'crucibleRefit' && current === 'crucibleDraft' && !!benchDraftOwner
-        && state.run?.phase === 'draft';
-      if (!sameRun) {
-        restoreBaseline();
-        seedCrucibleShot(id, shot);
-      }
+      restoreBaseline();
+      seedCrucibleShot(id, shot);
       // Restore a previous gameOver fixture before the seeds below snapshot state it dirtied
       // (cargo, career stats, save slots, the killer entity, telemetry, the receipt itself).
       unseedGameOverShot(state);
@@ -1758,6 +1788,13 @@ async function goto(rawId) {
       if (id === 'footprint') seedFootprintShot(state, shot.footprint || 'wanted'); else unseedFootprintShot(state);
       // Story-reward readers: a claimed Lost Ledger (bar buyer) or the Cassandra Treaty (faction link).
       seedStoryRewardShot(state, shot.story || null);
+      // `noticed: <cast key>`: that person has a line waiting about what the pilot did.
+      if (state.missions) {
+        state.missions.castSeen = shot.noticed ? { [shot.noticed]: { pending: CAST[shot.noticed].notices.wanted[0] } } : {};
+      }
+      // Who runs the berth, read by the same code the simulation publishes it with.
+      state.factionPresence = { ...state.factionPresence, desk: state.ui.docked
+        ? readFactionDesk(state, new Map([['pitbornCull', pitbornCull]]), state.ui.dockedStationId) : null };
       // A `lawFine` station shot docks a wanted pilot over the law owner's own fine on the counter.
       if (shot.lawFine) seedLawFineShot(state, bus); else unseedLawFineShot(state);
       // POLISH-2: a routine-tier offer for the risk-gauge shot. The board snapshot happens to post
@@ -1812,6 +1849,11 @@ async function goto(rawId) {
         const opponent = state.ui.manifestOpponent;
         bus.emit('ui:manifestStart', { stake: shot.manifestStake, opponentId: opponent.id, opponentName: opponent.name });
       }
+      if (shot.demoHull) {
+        root.querySelector(`.sf-play-ship [data-hull="${shot.demoHull}"]`).click();
+        screen._front.freezeDemo(shot.demoAt);
+      }
+      if (shot.bench) screen._stay.click();
       if (shot.rig === 'swarm') root.querySelector('[data-open-rig="swarm"]:not([hidden])').click();
       if (shot.record) screen._focus?.('record:deeds');
       // ...and opens the receipt list the way a player does, through its own Show toggle.
@@ -2028,7 +2070,9 @@ async function openOverlay(kind) {
   if (kind === 'swarm-card') {
     const { openSwarmRunCard } = await import('../src/ui/screens/mainMenu.js');
     const { SWARM_THREATS } = await import('../src/data/swarmThreats.js');
-    openSwarmRunCard(SWARM_THREATS);
+    const { dareOffer, eligibleDares } = await import('../src/data/swarmDares.js');
+    const { dareIsWatched } = await import('../src/systems/swarmDares.js');
+    openSwarmRunCard(SWARM_THREATS, [], dareOffer(eligibleDares('helios_core', 'ship_kestrel').filter(dareIsWatched), 0));
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const first = document.querySelector('.sf-swarm-card__threat');
     if (first) first.click();
@@ -2706,6 +2750,8 @@ async function mountFlightHud(opts = {}) {
   // Mount calm-state secondary controls in the exact uiRoot.js order: comms (+ its own hail prompt)
   // before createHud so hud.js adopts them into the top-right utility row, then bandHud, fieldBuild, and
   // racingHud AFTER createHud (since createHud resets #hud.innerHTML).
+  // A Swarm run builds none of Adventure's pieces (src/ui/uiDoors.js), so its frames do not either.
+  const adventure = opts.adventure !== false;
   let benchBand = null, benchFb = null, benchRace = null, benchComms = null;
   const mountAuxCalm = hudState === 'calm' || hudState === 'teach' || hudState === 'fight' || hudState === 'news-long' || hudState === 'world-prompt';
   let auxMods = null;
@@ -2724,9 +2770,9 @@ async function mountFlightHud(opts = {}) {
     document.querySelector('.fb-pill-btn')?.remove();
     document.getElementById('field-build-root')?.remove();
     document.getElementById('race-tape')?.remove();
-    benchComms = auxMods[0].createComms(ctx);
+    benchComms = auxMods[0].createComms(ctx, { adventure });
   }
-  const hud = createHud(ctx, null);
+  const hud = createHud(ctx, null, { adventure });
   // CARGO-BAG-UI: `?bag=empty|half|full|over|gear|salvage|picked|drag|split|sealed` opens the bag
   // in flight over a seeded hold (the real module, the real intents).
   const bagFixture = params.get('bag');
@@ -2762,7 +2808,7 @@ async function mountFlightHud(opts = {}) {
   }
   if (mountAuxCalm && auxMods) {
     benchBand = auxMods[1].createBandHud(ctx);
-    benchFb = auxMods[2].createFieldBuildMode({ state, bus, registry });
+    if (adventure) benchFb = auxMods[2].createFieldBuildMode({ state, bus, registry });
     benchRace = auxMods[3].mountRacingHud({ root: hudRoot, bus, state, screens: manager });
     if (hudState === 'calm') {
       bus.emit('contactHail:availability', { enabled: true, targetId: 11, kind: 'trader', label: 'Hail Relief-Freighter' });
@@ -2883,7 +2929,7 @@ async function mountFlightHud(opts = {}) {
 
 /** Flight HUD plus the Crucible run readout, in the swarm state the demo plays. */
 async function mountCrucibleHud() {
-  await mountFlightHud({ dockCue: false });
+  await mountFlightHud({ dockCue: false, adventure: false });
   document.body.classList.add('sf-swarm-flight');
   const run = state.run || (state.run = {});
   run.kind = 'survival';

@@ -202,13 +202,12 @@ function activeLineControlHint(state, claimedDigits, device) {
   };
   const key = label('tether');
   if (!key) return '';
-  // The Rope key only latches and lets go (owner 2026-12-13). Reeling lives on the dedicated reel
-  // keys, unbound by default: a pilot who bound them sees them named here.
+  // The Rope key only latches and lets go (owner 2026-12-13). Reeling lives on its own keys.
   const first = action => {
     const code = availableCodes(resolveActionCodes(state, action), claimedDigits)[0];
     return code ? formatBindingCode(code) : '';
   };
-  const parts = [`Press ${key} again to let go`];
+  const parts = [`Press ${key} again to let go`, 'ROLL THE WHEEL TO REEL'];
   const reelIn = first('reelIn');
   const reelOut = first('reelOut');
   if (reelIn) parts.push(`${reelIn} REEL IN`);
@@ -481,7 +480,7 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
     // Field Hardware: progress is the Line Ratchet's teeth, wound from the progression owner's bag
     // (systems/lineProgression.js; the worker view mirrors it). The ratchet reads it, never writes it.
     line: (state && state.lineProgression) || null,
-    boost: p.boost && p.boost.max > 0 ? Math.max(0, Math.min(1, p.boost.energy / p.boost.max)) : 0,
+    boost: boostReady(p.boost),
     boosting: !!(p.flags && p.flags.boosting),
     // burning, not recovering: the ratchet's DRIVE tag belongs to a spooling or engaged drive only
     driveActive: !!(drive && (drive.state === 'spooling' || drive.state === 'engaged')),
@@ -495,13 +494,22 @@ export function readClusterModel(state, p, { tracker = null, ordnance = null, bi
   };
 }
 
+/** The boost still to be had, 0-1. A hull with a burner runs it down while lit and winds it back while it cools. */
+function boostReady(b) {
+  if (!b || !(b.max > 0)) return 0;
+  const tank = Math.max(0, Math.min(1, b.energy / b.max));
+  if (!(b.burnDurS > 0)) return tank;
+  if (b._burnT > 0) return Math.min(tank, b._burnT / b.burnDurS);
+  return b._burnCdT > 0 && b.burnCdS > 0 ? Math.min(tank, 1 - b._burnCdT / b.burnCdS) : tank;
+}
+
 // The measured cluster and radar wrap (including the two chart controls) end
 // on the same baseline. The touch deck supplies its own corner anchors.
 const HOST_CSS = `
 #hud[data-hud-cluster="visor"] {
   --flight-gap:6px;
   --visor-chart-bottom:clamp(20px,3.6vh,44px);
-  --visor-chart-height:clamp(136px,18vh,184px);
+  --visor-chart-height:clamp(120px,16vh,164px);
 }
 #hud[data-hud-cluster="visor"] .orr-hud-cluster {
   position:absolute; left:calc(clamp(24px,2.6vw,60px) + var(--sf-safe-inset-x,0px));
@@ -525,7 +533,7 @@ const HOST_CSS = `
 }
 @media (min-height:600px) {
   :root:not([data-sf-mobile-flight="1"]) #hud[data-hud-cluster="visor"] .sf-rightdock:has(.sf-radar-wrap--chart) {
-    --visor-chart-width:min(calc(var(--visor-chart-height) * 1.92),calc((100vw - 2 * var(--sf-safe-inset-x,0px)) * .32));
+    --visor-chart-width:min(calc(var(--visor-chart-height) * 1.75),32vw);
   }
 }
 `;

@@ -46,6 +46,9 @@ export const SHIPS = [
     // Player-facing name is ALWAYS "Hitch". Internal id ship_kestrel is legacy (saves/assets/CI);
     // never surface "Kestrel" in UI copy — grep player strings for Hitch only.
     id: 'ship_kestrel', name: 'Hitch', role: 'starter', tier: 0,
+    signature: Object.freeze({
+      verb: 'Reel', line: 'Catch something heavy and it flings you round it', reelRateMult: 1.5, latchKickMult: 2,
+    }),
     hull: 170, shield: 40, baseShieldRegen: 8, cargo: 250, mass: 18, handling: 1.05,
     outfitSpace: 20, weaponCapacity: 4, engineCapacity: 9, designMass: 35,
     bankFactor: 0.55,   // how aggressively the hull rolls into a turn (0..1.2) — lower = less pin-spin
@@ -198,7 +201,11 @@ export const SHIPS = [
   {
     // FIRST HOUR (2026-11-21): the starter fighter is bought with credits alone — a research gate in
     // front of the first combat hull stood between a new pilot and the fight the game is about.
-    id: 'ship_wasp', name: 'Wasp', role: 'fighter', tier: 1,
+    id: 'ship_wasp', name: 'Shiv', role: 'fighter', tier: 1,
+    // Boost is one short burn whose thrust stays on the line it was lit on while the nose turns free.
+    signature: Object.freeze({
+      verb: 'Burn', line: 'Boost locks your course while the nose turns free', burnDurS: 1.5, burnCdS: 6, burnTopSpeedPct: 0.4, lockThrust: true,
+    }),
     hull: 90, shield: 60, baseShieldRegen: 9, cargo: 120, mass: 11, handling: 1.4,
     outfitSpace: 22, weaponCapacity: 7, engineCapacity: 9, designMass: 24,
     bankFactor: 1.00,
@@ -274,6 +281,16 @@ export const SHIPS = [
   },
   {
     id: 'ship_mule', name: 'Mule', role: 'juggernaut', tier: 1,
+    // The ram blade. A dash arms it for armS; every number the contact rule needs is here, in
+    // WU, seconds and degrees. The blade itself is the hull's own measured outline.
+    signature: Object.freeze({
+      verb: 'Bowl', line: 'Boost throws the bow through a pack',
+      blade: Object.freeze({
+        armS: 0.65, minClosing: 120, centreShare: 0.3, cheekDeg: 14, peelDeg: 35, maxMassRatio: 1.5,
+        throwMult: 1.25, speedCost: 0.12, recoil: 0.1,
+        halfWidth: 0.517, cheekX: 0.67,   // the cheek tip, in hull radii off the centre line and ahead of it
+      }),
+    }),
     hull: 560, shield: 55, baseShieldRegen: 9, cargo: 800, mass: 33, handling: 0.6,
     outfitSpace: 30, weaponCapacity: 4, engineCapacity: 9, designMass: 50,
     bankFactor: 0.35,
@@ -283,7 +300,7 @@ export const SHIPS = [
     shopOffers: { station_tethys: { price: 32000, exclusive: true } },
     boost: { max: 300, drainRate: 30, regenRate: 24, dashImpulse: 360, dashCooldown: 4.0 },  // ram dash: one heavy shove, then a long wait
     speedControl: { speedMult: 0.92, accelMult: 1.35 },
-    yawControl: { rateMult: 3.40, accelMult: 3.30, brakeMult: 7.00 },
+    yawControl: { rateMult: 2.60, accelMult: 2.40, brakeMult: 5.00 },
     // juggernaut: one bow gun and deep utility room; the hull itself is the weapon
     slots: { weapon: ['S'], shield: ['M'], engine: ['M'], cargo: ['M'], mining: [], utility: ['S'], thruster: ['S'] },
     thrusterId: 'mod_thruster_stock_s',   // PQ-176.01 stock manoeuvring set: exactly neutral until the bay is refitted
@@ -426,6 +443,9 @@ export const SHIPS = [
   },
   {
     id: 'ship_hornet', name: 'Hornet', role: 'interceptor', tier: 2, requiresTech: 'tech_strike_craft',
+    signature: Object.freeze({
+      verb: 'Fling', line: 'Let go of a loaded swing and it throws you, boost back in the tank', launchMult: 1.8, letGoBoost: 40,
+    }),
     hull: 260, shield: 240, baseShieldRegen: 16, cargo: 150, mass: 24, handling: 1.7,
     outfitSpace: 46, weaponCapacity: 24, engineCapacity: 18, designMass: 56,
     bankFactor: 1.15,
@@ -1192,6 +1212,11 @@ export const SHIPS = [
  */
 export const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 
+/** The one-word trick of the hull an entity flies ('Reel', 'Burn', 'Bowl', 'Fling'), or null. */
+export function shipTrickOf(entity) {
+  return SHIP_BY_ID.get(entity?.data?.defId)?.signature?.verb ?? null;
+}
+
 const PER_INSTANCE_FIELDS = Object.freeze([
   'fittings', 'weapons', 'apparatus', 'alive', 'entityId', 'pos', 'rot', 'data', 'entity',
 ]);
@@ -1246,6 +1271,11 @@ export function validateShipDefinitions(ships = SHIPS) {
     if (typeof ship.name !== 'string' || ship.name.length < 2) errors.push(`${id} missing name`);
     if (typeof ship.role !== 'string' || !ship.role) errors.push(`${id} missing role`);
     if (!Number.isFinite(ship.tier)) errors.push(`${id} missing tier`);
+    // One hull, one rule: the block is shared by every ship of the class, so it must be read-only.
+    if (ship.signature && (typeof ship.signature.verb !== 'string' || !Object.isFrozen(ship.signature)
+      || Object.values(ship.signature).some((v) => v && typeof v === 'object' && !Object.isFrozen(v)))) {
+      errors.push(`${id} signature needs a verb and must be frozen`);
+    }
     for (const field of PER_INSTANCE_FIELDS) {
       if (Object.hasOwn(ship, field)) errors.push(`${id} static catalogue carries per-instance field ${field}`);
     }

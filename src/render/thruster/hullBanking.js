@@ -35,7 +35,7 @@ const HULL_BANK_AUTHORITY = Object.freeze({
   ship_warden: 0.76,
   ship_colossus: 0.68,
   ship_leviathan: 0.62,
-  ship_saucer: 0.55,
+  ship_saucer: 0.06,
 });
 
 export function hullBankAuthorityFor(entity) {

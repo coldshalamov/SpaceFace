@@ -67,8 +67,6 @@ export function icon(name, size = 24) {
   return `<svg class="sx-ico" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" focusable="false">${inner}</svg>`;
 }
 
-export const ICON_NAMES = Object.keys(RAW);
-
 /** True when `name` resolves to a real glyph rather than falling back to `info`. */
 export function hasIcon(name) {
   return Object.prototype.hasOwnProperty.call(RAW, String(name || ''));

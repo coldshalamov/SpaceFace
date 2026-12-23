@@ -38,6 +38,12 @@ import {
   createCameraFramingState,
   hudSafeLeadScale,
   noteThrowImpact,
+  noteHaulAboard,
+  noteHaulBurst,
+  noteHaulCaught,
+  noteHaulDropped,
+  noteHaulLaunched,
+  noteHaulShed,
   noteThrowRelease,
   resetCameraFramingState,
   reprojectCameraFramingState,
@@ -72,6 +78,10 @@ import {
   LOOKAHEAD_LEAD_SMOOTHING_S,
   resolveDoorZoom,
   resolvePinchZoomTarget,
+  SWARM_ZOOM,
+  swarmPackCap,
+  swarmRopeCap,
+  swarmNearFloor,
 } from './tabletopPolicy.js';
 export {
   SWARM_CHASE_ZOOM,
@@ -205,7 +215,6 @@ export function applyChaseLookAt(cam, eyeX, eyeY, eyeZ, targetX, targetZ, cache 
 // (The general camera hold is gone: hero beats bend time through timeBeats.js, and nothing
 // holds the camera alone any more. The death hold below is the one deliberate exception.)
 export const DEATH_CAM_HOLD_S = 1.2;
-export const DEATH_CAM_PUSH_ZOOM = 0.22;
 
 const HERO_KICK_WU = 0.18;
 const HERO_KICK_DURATION_MS = 120;
@@ -374,12 +383,13 @@ export function stepPhotoFreeCamera(photo, input, dt) {
   return photo;
 }
 
-// ONE ZOOM (fh2-x-read-the-enemy). Each door has one default distance (SWARM_CHASE_ZOOM 184 for a
-// live Swarm run, DEFAULT_ZOOM 144 for Adventure; tabletopPolicy owns both so the sim lane derives
-// the same number). The camera alone installs it when the door changes or a run restarts; the
-// wheel, keys and pinch write the same request (state.camera.zoom) and the pilot's own choice in a
-// door sticks for the session. The fit, speed/boost opening, build view and the one readable-hull
-// floor compose into ONE target that ONE critically damped spring glides to (stepCameraFraming).
+// ONE ZOOM (fh2-x-read-the-enemy). Each door has one default distance (SWARM_CHASE_ZOOM, the rest
+// distance in SWARM_ZOOM, for a live Swarm run; DEFAULT_ZOOM 144 for Adventure; tabletopPolicy owns
+// both, and the Swarm floor and caps, so the sim lane derives the same numbers). The camera alone
+// installs it when the door changes or a run restarts; the wheel, keys and pinch write the same
+// request (state.camera.zoom) and the pilot's own choice in a door sticks for the session. The fit,
+// speed/boost opening, build view and the one readable-hull floor compose into ONE target that ONE
+// critically damped spring glides to (stepCameraFraming).
 // Flyable-ship remaster stills must use this pose: tools/blender/spaceface_chase_camera.py
 // (OVERHEAD_TILT_DEG, 50° vertical FOV, offset (0, D*sin(tilt), -D*cos(tilt))). Studio beauty cameras do not count.
 
@@ -391,10 +401,6 @@ function readPlayerEntity(state) {
   const entities = state && state.entities;
   if (!entities || typeof entities.get !== 'function') return null;
   return entities.get(state.playerId) || null;
-}
-
-function clamp01(value) {
-  return Math.max(0, Math.min(1, finiteOr(value, 0)));
 }
 
 export function applyMasslineReleaseCameraCue(cameraController, state, payload = {}) {
@@ -584,6 +590,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     dt: 0,
     wallDt: 0,
     worldRate: 1,
+    ropeInFraming: false,
   };
   // FOLLOW runs every rendered frame. Keep its temporary value records camera-owned so ordinary
   // flight does not manufacture garbage merely to pass the same numbers between pure calculations.
@@ -602,6 +609,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     tiltDeg: c.tilt,
     motionReduced: false,
     groupFitZoomCap: COMPOSITION_ZOOM_MAX,
+    ropeZoomCap: 0,
+    nearZoomFloor: 0,
   };
   const _centralClampScratch = { x: 0, z: 0, clampedX: false, clampedZ: false, clamped: false };
   const _screenOffsetClampScratch = { x: 0, z: 0, clamped: false, screenFraction: 0, projection: {} };
@@ -722,7 +731,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     // The zoom-chosen view belongs to one flight. A new game or a load opens on the saved view
     // (state.meta keeps its identity on the mirrored presentation lane, so syncDoorZoom cannot see it).
     for (const event of ['game:started', 'save:loaded']) {
-      eventBus.on(event, () => { c.zoomView = null; _viewPush = 0; });
+      eventBus.on(event, () => { c.zoomView = null; _viewPush = 0; noteHaulAboard(_framing, 0, 0); });
     }
     eventBus.on('run:started', (payload) => {
       if (payload?.swarmResumed) foundryOpening.dismiss({ retireToken: payload.runToken });
@@ -741,6 +750,14 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
     eventBus.on('combat:damage', (payload) => {
       noteThrowImpact(_framing, payload);
     }, { presentation: true });
+    // The haul (src/systems/haul.js): from three aboard the view shows the whole lap, and once it is
+    // let go the same throw tail follows the lump until it has burst.
+    eventBus.on('haul:grew', (payload) => noteHaulAboard(_framing, payload.count, payload.lumpRadius));
+    eventBus.on('haul:shed', (payload) => noteHaulShed(_framing, payload));
+    eventBus.on('haul:launched', (payload) => noteHaulLaunched(_framing, payload));
+    eventBus.on('haul:burst', (payload) => noteHaulBurst(_framing, payload));
+    eventBus.on('haul:caught', (payload) => noteHaulCaught(_framing, payload));
+    eventBus.on('haul:dropped', (payload) => noteHaulDropped(_framing, payload));
   }
 
   return {
@@ -1230,10 +1247,18 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _framingView.zoomOpening = _speedZoomFactor * _boostZoomFactor;
         _framingView.zoomFieldBuild = fbMult;
         // Group fit (fh2-feel-frame-07) spends the same combat-composition ceiling the legacy
-        // fit used: hull-size-aware, never past COMPOSITION_ZOOM_MAX.
-        _framingView.groupFitZoomCap = resolveCombatCompositionZoomCap(p, {
+        // fit used: hull-size-aware, never past COMPOSITION_ZOOM_MAX, and in a Swarm run never
+        // past the close fight distance.
+        _framingView.groupFitZoomCap = swarmPackCap(state, resolveCombatCompositionZoomCap(p, {
           fov: baseFov, aspect: cam.aspect, tiltDeg: c.tilt,
-        });
+        }), currentBaseZoom);
+        _framingView.ropeZoomCap = isSwarmControls(state)
+          ? swarmRopeCap(state, Infinity, currentBaseZoom) : 0;
+        // c.zoom is the request currentBaseZoom came from. The floor turns on at nearRangeWU and
+        // off only when nothing is within nearLeaveWU, so a ship on the line never pumps it.
+        _framingView.nearZoomFloor = swarmNearFloor(state, p, c.zoom,
+          _framing.nearZoomOn ? SWARM_ZOOM.nearLeaveWU : SWARM_ZOOM.nearRangeWU);
+        _framing.nearZoomOn = _framingView.nearZoomFloor > 0;
         _framingView.options = resolveCameraFramingOptions(state, _framingView.options);
         // Legacy compatibility: an explicit lookAhead of 0 disabled the old lead and is still
         // honoured by tests and any mode that wants a dead-centre frame. Production leaves it null.
@@ -1296,6 +1321,9 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _directorView.wallDt = wallDt;
         _directorView.worldRate = rate;
         _directorView.maxZoom = resolveCombatCompositionZoomCap(p, _directorView);
+        // One Rope camera in Swarm: the framing above owns it (its cap is SWARM_ZOOM.rope), so the
+        // director takes no pair shot of its own there.
+        _directorView.ropeInFraming = isSwarmControls(state);
         _directorView.manualZoomRevision = _industrialZoomRevision;
         _directorView.industrialBlocked = activeAttacker || _deathCam
           || resolveSteeringView(state, { death: _deathCam }) === 'racing';
@@ -1522,6 +1550,11 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
             c.focus.z = _playerLocalScratch.z + dz * scale;
           }
         }
+      }
+      if (p && p.pos) {
+        // What the glass really showed: the next pack hand-over starts from here.
+        _framing.shownRelX = c.focus.x - _playerLocalScratch.x;
+        _framing.shownRelZ = c.focus.z - _playerLocalScratch.z;
       }
       if (!directorOwnsComposition) {
         _directorFrame = cameraDirector.syncFollow(c.focus.x, c.focus.z, _dynamicZoom);

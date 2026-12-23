@@ -77,7 +77,3 @@ export function manifestSourceFn(kind) {
 export function manifestSourceRows(kind, ctx = {}) {
   return shared.rows(kind, ctx);
 }
-
-export function manifestRegistryFrozen() {
-  return shared.isFrozen();
-}

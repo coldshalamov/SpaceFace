@@ -381,17 +381,6 @@ function boundBests(bag) {
   return { ...bag, crucibleBestByKey: next };
 }
 
-/** The stored envelope's own savedAt, or null. */
-export function readStoredAchievementSavedAt(storage = liveStorage()) {
-  try {
-    const raw = storage && typeof storage.getItem === 'function' ? storage.getItem(ACHIEVEMENTS_STORAGE_KEY) : null;
-    const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed.savedAt === 'string' ? parsed.savedAt : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Write the bag after merging whatever the store already holds. Returns the merged bag or null.
  */
@@ -637,6 +626,7 @@ export const MASTERY_FEAT_EVENT_HANDLERS = Object.freeze({
   'swarm:chain': (p) => (Number(p && p.chain) >= 25 ? 'chain_25' : null),
   'economy:grantCredits': (p) => (p && p.reason === 'pl38_third_rope' ? 'tug_won' : null),
   'tug:won': () => 'tug_won',
+  'swarm:dareKept': (p) => `dare_${p.dareId}`,
 });
 
 /** The mastery feat one raw event just earned, or null. Read-only; never writes sim state. */
@@ -872,10 +862,6 @@ export function achievementRows(bag, crucible, defs = ACHIEVEMENTS) {
 /* ---------------------------------------------------------------------------------------------- */
 
 let activeLedger = null;
-
-export function getActiveAchievementLedger() {
-  return activeLedger;
-}
 
 function safeLoadCrucibleMeta() {
   try {

@@ -373,8 +373,3 @@ export function planLagrangeInstall({
   }
   return out;
 }
-
-/** Axis the pylons sit on for a given phase (tests use this to find the saddle). */
-export function lagrangeAxisForPhase(phase, lane, across) {
-  return phase === 'shutter_alternating' ? across : lane;
-}

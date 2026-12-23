@@ -11,6 +11,8 @@
 // reading laid beside the pointer while a course is laid. The chrome's DOM instruments (zoom lever,
 // tab scale) belong to the screen (chartScreen.js).
 
+import { canvasFamily } from '../canvasFonts.js';
+
 const BONE = '236,230,216';
 const LIT = '248,244,234';
 const HAND = '242,185,80';
@@ -30,10 +32,10 @@ export const CHART_INK = Object.freeze({
   glass: (a = 0.86) => `rgba(5,7,10,${a})`,
 });
 
-/** Chart type on canvas: Archivo for labels and names (the library's label voice), never below 12 px. */
+/** Chart type on canvas: the etched-label face (Archivo, from the same token the DOM labels read), never below 12 px. */
 export function chartFont(weight, px, { stretch = 'semi-expanded' } = {}) {
   const size = Math.max(12, Number.isFinite(px) ? px : 12);
-  return `${weight} ${stretch} ${size}px "Archivo", "Instrument Sans", system-ui, sans-serif`;
+  return `${weight} ${stretch} ${size}px ${canvasFamily('etch')}`;
 }
 
 /** Letter-spacing on a canvas that supports it (Chrome 99+); a no-op elsewhere. */
@@ -622,7 +624,7 @@ export function drawLineReadingLarge(g, x, y, { title = '', numerals = [], figur
   const parts = [];
   let nw = 0;
   for (const n of numerals) {
-    g.font = `250 ${NUM_PX}px "Archivo", "Instrument Sans", system-ui, sans-serif`;
+    g.font = `250 ${NUM_PX}px ${canvasFamily('etch')}`;
     setTracking(g, -0.01, NUM_PX);
     const vw = g.measureText(String(n.value)).width;
     g.font = chartFont(650, 12);
@@ -699,7 +701,7 @@ export function drawLineReadingLarge(g, x, y, { title = '', numerals = [], figur
     row += NUM_PX - 4;
     let cx = at.left;
     for (const pt of parts) {
-      ink(String(pt.value), `250 ${NUM_PX}px "Archivo", "Instrument Sans", system-ui, sans-serif`, rgbaOf(PHOS, 1), -0.01, NUM_PX, cx, row);
+      ink(String(pt.value), `250 ${NUM_PX}px ${canvasFamily('etch')}`, rgbaOf(PHOS, 1), -0.01, NUM_PX, cx, row);
       cx += pt.vw + 6;
       if (pt.unit) ink(String(pt.unit), chartFont(650, 12), rgbaOf(BONE, 0.82), 0.16, 12, cx, row);
       cx += pt.uw + 22;

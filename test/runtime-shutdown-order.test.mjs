@@ -279,7 +279,7 @@ test('VFX destroy retires owned roots once and is safe after renderer state disa
   };
   for (const resource of [
     particleGeometry, particleMaterial, trailGeometry, trailMaterial,
-    system._tetherCable.strandMat, ...system._tetherCable.strands.map(strand => strand.mesh.geometry),
+    system._tetherCable.mesh.material, system._tetherCable.mesh.geometry,
     system._leanEffects.fragments.atlas.albedo, system._leanEffects.fragments.atlas.surface,
     spriteGeometry, spriteMaterial, densityTexture,
     swingTraceGeometry, swingTraceMaterial, cradleGeometry, cradleMaterial,

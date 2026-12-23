@@ -823,11 +823,6 @@ export function setMaterialUniforms(material, values) {
   if (values.envelopeExpandU != null && u.uEnvelopeExpandU) u.uEnvelopeExpandU.value = values.envelopeExpandU;
 }
 
-/** @deprecated use setMaterialUniforms on hot path */
-export function updateFlowFlipbookMaterial(material, state = {}) {
-  setMaterialUniforms(material, state);
-}
-
 function num(v, d) {
   return typeof v === 'number' && Number.isFinite(v) ? v : d;
 }

@@ -112,14 +112,6 @@ export function allowRealtimeShadowCast({
   return Number.isFinite(distanceSq) && distanceSq <= threshold * threshold;
 }
 
-/** Squared XZ distance between a mesh local pose and the player local pose. */
-export function shadowCastDistanceSq(meshPos, playerLocalX, playerLocalZ) {
-  if (!meshPos) return Infinity;
-  const dx = meshPos.x - playerLocalX;
-  const dz = meshPos.z - playerLocalZ;
-  return dx * dx + dz * dz;
-}
-
 /** Chebyshev XZ distance — matches the square key-light ortho, not a circle. */
 export function shadowCastAxisDistance(meshPos, playerLocalX, playerLocalZ) {
   if (!meshPos) return Infinity;

@@ -57,7 +57,6 @@ const ARC_WHIP_HORIZON_S = 8;                        // s — beyond this the wh
 // the physical act of weighing it. The observer only measures — the economy-contract owner
 // revalidates and keeps the durable slip.
 const MASS_WEIGH_DWELL_S = 0.5;    // s of qualifying loaded motion the weigh needs
-const MASS_WEIGH_DWELL_TICKS = 30; // 30 ticks at the fixed 1/60 step (IEEE: 30/60 < 0.5)
 const MASS_WEIGH_MIN_TARGET_SPEED = 2; // wu/s — a parked line is not a scale
 
 const FALLBACK = Object.freeze({

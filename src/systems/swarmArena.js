@@ -1119,6 +1119,7 @@ export const swarmArena = {
       this._releaseBeatBrood();
     }
     if (this._brood) this._brood.step(state);
+    if (run?.telemetry?.saucerFlight) return;
     // Core's lifetime clock keeps moving through the short, still-visible inter-wave phases.
     // Preserve drawn debris there too; terminal runs keep their ordinary release deadlines.
     if (run && state.mode === 'flight' && run.phase !== 'ended' && run.phase !== 'victory') {
@@ -1236,6 +1237,11 @@ export const swarmArena = {
     if (wave <= 1) resetSwarmPressureState();
     this._pressureAlive = liveCohortCount(this.state);
     this._raiseCapacity();
+    if (run.telemetry?.saucerFlight) {
+      // The disc gets the entire cohort at first control, without the opener's lesson hold.
+      this._broodHeldUntil = this._lessonHoldS = null;
+      return;
+    }
     const carried = wave > 1
       ? this._pickCarriedThrows(this.state, this.state.tick || 0, SWARM_SETTLE_SPEED)
       : null;
@@ -1274,6 +1280,10 @@ export const swarmArena = {
   _onWaveStarted() {
     const run = liveSwarmRun(this.state);
     if (!run) return;
+    if (run.telemetry?.saucerFlight) {
+      this._brood?.spawnWave(this.state);
+      return;
+    }
     // SWARM-07 B1 — the fight goes live; the planned cohort arrives around the pilot. The
     // opening lesson holds the brood with the rest of the pack: one hull on the field means one.
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;

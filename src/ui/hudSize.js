@@ -57,9 +57,6 @@ export const HUD_SIZE_STEPS = Object.freeze([
 export const HUD_TEXT_FLOOR_PX = 14;
 export const HUD_TEXT_TIERS = Object.freeze({ body: 15, label: 14, small: 14, lead: 16, title: 18 });
 
-/** The CSS variable a tier is published as, e.g. hudTextVar('label') === 'var(--sf-hud-fs-label)'. */
-export const hudTextVar = (tier) => `var(--sf-hud-fs-${tier})`;
-
 /** Custom-property declarations for every tier: the tier's px x Text scale, never under the floor. */
 export const HUD_TEXT_VARS_CSS = Object.entries(HUD_TEXT_TIERS)
   .map(([tier, px]) => `--sf-hud-fs-${tier}:max(${HUD_TEXT_FLOOR_PX}px, calc(${px}px * var(--sf-text-scale, 1)));`)

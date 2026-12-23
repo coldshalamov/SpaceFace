@@ -10,7 +10,7 @@ test('fixed steel and fixtures keep every visible face on a translated hall, wit
   t.after(() => foundry.dispose());
   scene.position.set(4500, 25, -2000);
   scene.updateMatrixWorld(true);
-  const targets = ['Foundry steel plating', 'Foundry furnace cores', 'Foundry work-lamp lenses'].map(name => {
+  const targets = ['Foundry steel plating', 'Foundry work-lamp lenses'].map(name => {
     const mesh = foundry.root.getObjectByName(name);
     assert.equal(mesh.castShadow, false);
     assert.ok(mesh.count > 0);

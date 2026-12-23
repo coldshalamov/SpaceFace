@@ -2145,9 +2145,6 @@ export const SWITCHYARD_TUGS = Object.freeze([
     halfZ: SWITCHYARD_MAIN_LOOP.halfZ,
   });
 }));
-export const SWITCHYARD_TUG_BY_ID = Object.freeze(Object.fromEntries(
-  SWITCHYARD_TUGS.map((tug) => [tug.id, tug]),
-));
 
 export const SWITCHYARD_CARS = Object.freeze(TETHYS_SWITCHYARD_LOOPS.flatMap((loop) => (
   Array.from({ length: loop.carCount }, (_, i) => Object.freeze({

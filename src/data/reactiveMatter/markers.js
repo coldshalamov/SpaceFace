@@ -97,23 +97,6 @@ export const REACTIVE_MARKERS = Object.freeze({
   }),
 });
 
-export const REACTIVE_SILHOUETTES = Object.freeze({
-  ferro: Object.freeze([[-1, 0], [-0.2, 0.15], [1, 0], [-0.2, -0.15]]),
-  volatile: Object.freeze([[1, 0], [0.5, 0.86], [-0.5, 0.86], [-1, 0], [-0.5, -0.86], [0.5, -0.86]]),
-  'volatile-ferro': Object.freeze([[1, 0], [0.5, 0.86], [-0.5, 0.86], [-1, 0], [-0.5, -0.86], [0.5, -0.86]]),
-  brittle: Object.freeze([[-0.35, -1], [0.35, -1], [0.35, 1], [-0.35, 1]]),
-  elastic: Object.freeze([[-1, 0.4], [1, 0.4], [1, 0.15], [-1, 0.15], [-1, -0.15], [1, -0.15], [1, -0.4], [-1, -0.4]]),
-  debris: Object.freeze([[0, 1], [1, -0.6], [-1, -0.6]]),
-  machine: Object.freeze([[0, 1], [1, -0.4], [0.2, -0.4], [0.2, -1], [-0.2, -1], [-0.2, -0.4], [-1, -0.4]]),
-  ship: Object.freeze([[0, 1], [0.7, -0.8], [-0.7, -0.8]]),
-});
-
-export function markerById(id) {
-  const marker = REACTIVE_MARKERS[id] || Object.values(REACTIVE_MARKERS).find((row) => row.id === id);
-  if (!marker) throw new Error(`unknown reactive marker: ${id}`);
-  return marker;
-}
-
 /**
  * @param {'ferro-couple'|'volatile-blast'|'brittle-fracture'|'elastic-release'|'tow-retarget'|'tow-break'} kind
  */

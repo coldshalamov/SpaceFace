@@ -9,6 +9,7 @@ import { activeFoundryHall, ensureFoundryHall } from '../src/systems/foundryHall
 import { pl15BoxSeat, PL15_BOX_SEAT_EVENT } from '../src/systems/plants/pl15BoxSeat.js';
 import { pl69KilnsTip, PL69_CAUGHT_EVENT, PL69_WASTED_EVENT } from '../src/systems/plants/pl69KilnsTip.js';
 import { PL70_ESCAPED_EVENT } from '../src/systems/plants/pl70HadEnough.js';
+import { foundryHallFieldSpot } from '../src/data/foundryHall.js';
 import { pl93KilnSeven, PL93_SILENCED_EVENT, PL93_TUNING } from '../src/systems/plants/pl93KilnSeven.js';
 import plantsRuntime from '../src/systems/plants/plantsRuntime.js';
 import { runSession } from '../src/systems/runSession.js';
@@ -98,6 +99,7 @@ test('the first round planner fixes the hall before the Foundry plants take thei
   assert.ok(solids.some(e => e.data.foundryHallPiece === 'gatehouse'));
   assert.ok(swarmPlacementIsClear({ entityList: solids }, wreck.pos, clearanceFootprint(wreck)),
     'KILN 7 clears machines and walls by the Swarm arrival margin');
+  assert.ok(foundryHallFieldSpot(hall, wreck.pos.x, wreck.pos.z, wreck.radius), 'and stands in no door');
 
   impact();
   assert.equal(glass.length, 0, 'the world-origin box seat stays empty');

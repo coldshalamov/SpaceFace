@@ -65,7 +65,7 @@ export const FIT_FEEL = Object.freeze([
     verbId: 'accelerator',
     match: (def) => Number(mods(def).weaponProjSpeedPct) > 0,
     live: (derived) => !!(derived && Number(derived.weaponProjSpeedPct) > 0),
-    line: (key, def) => `${def.name} fitted \u2014 your shots now fly faster: less lead, longer reach.`,
+    line: (key, def) => `${def.name} fitted \u2014 your shots now fly faster: less lead, same reach. Beams reach further instead.`,
   }),
   Object.freeze({
     verbId: 'cargoScanner',

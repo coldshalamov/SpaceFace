@@ -18,7 +18,7 @@
 //   Long Reel -> tetherReachScale        (combat/attachments), +25% reach per rank
 //   Rapid Fire -> armedCooldown          (weapons), +12% rate per rank
 
-export const SWARM_RANK_MAX = 5;
+export const SWARM_RANK_MAX = 3;
 /** Hull each Plating rank adds. */
 export const SWARM_RANK_PLATING_HULL = 14;
 /** Impulse each Knockback rank adds to a gun's hit, as a fraction of the base. */
@@ -38,11 +38,8 @@ export const SWARM_RANK_SHIELD_ID = 'juggernaut_shield';
 export const SWARM_RANK_KNOCK_ID = 'bruiser_knockback';
 export const SWARM_RANK_PLATING_ID = 'juggernaut_plating';
 export const SWARM_RANK_MIND_ID = 'conjurer_strong_mind';
-/**
- * Strong Mind stops at rank 4: the telekinesis table has five levels and each rank climbs one,
- * so rank 4 reaches level 5 and a fifth rank would sell a throw that cannot launch harder.
- */
-export const SWARM_RANK_MIND_MAX = 4;
+/** Strong Mind stops at rank 3 with every other ranked card (dir.card-set.md Part A). */
+export const SWARM_RANK_MIND_MAX = 3;
 /**
  * Wide Mind stops at rank 2: the cast already holds four boxes and the most any cast can hold
  * is six (telekinesis TELEKINESIS_MAX_BOXES), so a third rank would sell a box it cannot lay.
@@ -96,49 +93,36 @@ export const SWARM_RANK_STEPS = Object.freeze({
     'Your shots bounce once off rock and walls.',
     'Your shots bounce twice.',
     'Your shots bounce three times.',
-    'Your shots bounce four times.',
-    'Your shots bounce five times.',
   ]),
   [SWARM_RANK_PIERCE_ID]: Object.freeze([
     'Your shots pass through one ship.',
     'Your shots pass through two ships.',
     'Your shots pass through three ships.',
-    'Your shots pass through four ships.',
-    'Your shots pass through five ships.',
   ]),
   [SWARM_RANK_FLAME_ID]: Object.freeze([
     'Your shots set ships alight.',
     'Burning ships burn twice as hard and light what they touch.',
     'Burning ships burn three times as hard, light what they touch, and leave a trail of fire.',
-    'Burning ships burn four times as hard, light what they touch, and leave a trail of fire.',
-    'Burning ships burn five times as hard, light what they touch, and leave a trail of fire.',
   ]),
   [SWARM_RANK_KNOCK_ID]: Object.freeze([
     'Your shots knock a third harder.',
     'Your shots knock two thirds harder.',
     'Your shots knock twice as hard.',
-    'Your shots knock well over twice as hard.',
-    'Your shots knock nearly three times as hard.',
   ]),
   [SWARM_RANK_PLATING_ID]: Object.freeze([
     `+${SWARM_RANK_PLATING_HULL} hull.`,
     `+${SWARM_RANK_PLATING_HULL} more hull.`,
     `+${SWARM_RANK_PLATING_HULL} more hull.`,
-    `+${SWARM_RANK_PLATING_HULL} more hull.`,
-    `+${SWARM_RANK_PLATING_HULL} more hull, the last plate.`,
   ]),
   [SWARM_RANK_SHIELD_ID]: Object.freeze([
     `+${SWARM_RANK_SHIELD_PER_RANK} shield.`,
     `+${SWARM_RANK_SHIELD_PER_RANK} more shield.`,
     `+${SWARM_RANK_SHIELD_PER_RANK} more shield.`,
-    `+${SWARM_RANK_SHIELD_PER_RANK} more shield.`,
-    `+${SWARM_RANK_SHIELD_PER_RANK} more shield, the last cell.`,
   ]),
   [SWARM_RANK_MIND_ID]: Object.freeze([
     'Throws launch 340 instead of 260. Recharge 7 s, down from 8.',
     'Throws launch 430 instead of 340. Recharge 6 s, down from 7.',
     'Throws launch 540 instead of 430. Recharge 5 s, down from 6.',
-    'Throws launch 680 instead of 540. Recharge 4 s, down from 5.',
   ]),
   [SWARM_RANK_WIDE_ID]: Object.freeze([
     'One more box in a cast: five.',
@@ -148,15 +132,11 @@ export const SWARM_RANK_STEPS = Object.freeze({
     'Your Line reaches a quarter farther.',
     'Your Line reaches a quarter farther again.',
     'Your Line reaches a quarter farther again.',
-    'Your Line reaches a quarter farther again.',
-    'Your Line reaches a quarter farther again, the last stretch.',
   ]),
   [SWARM_RANK_RAPID_ID]: Object.freeze([
     'Your guns fire an eighth faster.',
     'Your guns fire an eighth faster again.',
     'Your guns fire an eighth faster again.',
-    'Your guns fire an eighth faster again.',
-    'Your guns fire an eighth faster again, flat out.',
   ]),
 });
 
@@ -358,8 +338,7 @@ export function canRank(run, id) {
  * The build's sayable name (fh2-content-first-hour-build-name): skill made
  * identity. Families are the landed ranked families (gun, line, mind, body);
  * the line family joined when Long Reel landed ranked (curve-06). The picker
- * reads the live rank record — capped per card (Shot 3, Wide Mind 2, Strong
- * Mind 4, the rest 5) — sums each family, and names the top two families held. Ties
+ * reads the live rank record — capped per card (Shot 3, Wide Mind 2, the rest 3) — sums each family, and names the top two families held. Ties
  * settle gun > line > mind > body, stated here so every caller agrees.
  * ------------------------------------------------------------------------- */
 

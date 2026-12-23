@@ -61,7 +61,6 @@ const { lookupAsset } = await import('../src/render/assetIndex.js');
 const { SURVIVAL_ARENAS } = await import('../src/data/survivalArenas.js');
 const { planArenaInstall, SURVIVAL_ARENA_PHASES } = await import('../src/systems/survivalArena.js');
 const { getTitleDwellRunner, resetTitleDwellRunnerForTests } = await import('../src/core/titleDwellRunner.js');
-const { createEarlyPressCapture, OPENING_SCREEN_ID } = await import('../src/ui/gameGraphWaves.js');
 
 const RENDERER_SOURCE = readFileSync(
   new URL('../src/render/renderer.js', import.meta.url), 'utf8',
@@ -1347,6 +1346,32 @@ test('the Swarm title warm compiles nothing once the pilot has left the title', 
   assert.equal(compiled.length, 0);
 });
 
+test('the title also builds the shaders a crowd of each hull is drawn with, once', async () => {
+  const { createCrowdDraw, crowdProgramLayouts } = await import('../src/render/instanceLayer/bodyArchetypes.js');
+  const scene = new THREE.Scene(), warmRoot = new THREE.Group();
+  const paint = new THREE.MeshStandardMaterial({ map: new THREE.Texture(), normalMap: new THREE.Texture() });
+  const hulls = [0, 1].map(() => {
+    const hull = new THREE.Group();
+    hull.userData.kind = 'ship';
+    hull.add(new THREE.Mesh(new THREE.BoxGeometry(5, 2, 4), paint));
+    warmRoot.add(hull);
+    return hull;
+  });
+  const issued = [];
+  const owner = {
+    scene, cam: { obj: {} }, _renderGraph: {}, _crowdDraw: createCrowdDraw(scene),
+    _compilePostRoute: async (_route, subject) => { subject.traverse(draw => issued.push(draw.material)); },
+  };
+  const warm = { root: warmRoot };
+  for (const hull of hulls) await renderSystem._compileCrowdLayouts.call(owner, warm, hull, () => true);
+  assert.equal(issued.length, 2, 'one batched and one instanced shader for the two of them');
+  // The launch walks the whole warm root and must land on the very materials the title linked.
+  const launch = crowdProgramLayouts([warmRoot], { lease: owner._crowdDraw.surfaceLease });
+  assert.deepEqual(new Set(launch.draws.map(draw => draw.material)), new Set(issued));
+  launch.dispose();
+  owner._crowdDraw.dispose();
+});
+
 // Six units from the live exemplar build (the late-combat group, the site fixture, two spawnables,
 // two ships), one body per build slice, on the live title lanes and the live dwell runner. Only the packaged bodies, the
 // census and the driver link are stood in for.
@@ -1469,17 +1494,11 @@ for (const linkHeld of [false, true]) {
   });
 }
 
-test('a door pressed before its screen has loaded stops the dwell lanes, not the reader', async (t) => {
+test('with the dwell lanes down and the player still on the title, the reader finishes one link at a time', async (t) => {
+  // A starved dwell hands over while the mode is still the menu (a screen press no longer does).
   const { owner, runner, bodies, compiles, held, warm, pump } = liveSwarmTitle(t);
-  const handlers = {};
-  createEarlyPressCapture({
-    bus: { on: (name, fn) => { handlers[name] = fn; return () => {}; } },
-    runner, waves: { drainNow: async () => {} },
-  });
   await pump(() => compiles.length >= 1);
-  // The player is still on the title, waiting for the screen: the mode does not change.
-  handlers['game:loadingProgress']({ id: OPENING_SCREEN_ID });
-  assert.equal(runner.isAborted(), true);
+  runner.abortAndHandOver();
   held.at = compiles.length + 1;
   await warm().buildsReady;
   for (const { arrive } of bodies) arrive();

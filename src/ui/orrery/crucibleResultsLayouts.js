@@ -7,6 +7,7 @@
 // scrollers, rules each band title with a hairline, gives the share codes a field, lifts the
 // 1080p band and stacks the plate on a phone. Only dial layouts reserve the right-hand bay.
 import { ensureStyle } from '../kit/style.js';
+import { RUN_OVER_SHEET } from './runOverSheetLayouts.js';
 import { injectOrrery } from './tokens.js';
 import { runtimeAssetUrl } from '../../core/runtimeAssetUrl.js';
 import { playMechanical } from '../deckplate/transition.js';
@@ -23,7 +24,6 @@ const DESKTOP_PLATE = PLATE.replace('html body', 'html:not([data-sf-mobile="1"])
 // Keep the stencil voice through both the preparation type reset and the live type governor.
 const SECTION_TYPE = `font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", sans-serif) !important;
   font-variation-settings:normal !important; letter-spacing:.12em !important; text-transform:uppercase !important;`;
-const FADE = 'linear-gradient(180deg, #000 calc(100% - 28px), transparent)';
 /* FX-RESULTS-PLATE-SKIN: four 4px square rivets in the plate border colour, one at each corner. */
 const RIVETS = 'linear-gradient(#3a3631 0 0) left 2px top 2px / 4px 4px no-repeat,'
   + ' linear-gradient(#3a3631 0 0) right 2px top 2px / 4px 4px no-repeat,'
@@ -454,13 +454,7 @@ export function injectCrucibleResultsLayouts(doc = globalThis.document) {
   else ensureStyle(doc, STYLE_ID, CRUCIBLE_RESULTS_LAYOUT_CSS);
 }
 
-// RUN OVER (04_SWARM.md §8): the Swarm death plate. Six lines in one column at the left — Kiln's
-// line, what killed you, the best moment, three big figures (each with its ▲/▼ against your best),
-// the build — then Again (gold, Enter)
-// and the quiet keys; your hull stands in the empty service lift at the right as the still of the
-// blow. SpaceFace Stencil for the title; Archivo for the numerals only; Instrument Sans for every
-// word; Spline Sans Mono in the key cap.
-//
+// Run Over shares one sheet at every size. This file seats the ship and owns the controls.
 // THE LIFT (Codex Astra 12-13; master art/masters/run-over/service-lift.png): a top-down empty
 // service lift on the Pit's deck, the deck's dark left bare for the plate. Its floor between the two
 // hazard plates is art x 1290-1630, y 190-800 of the 1920x1080 picture, centred at 76% across and
@@ -473,7 +467,6 @@ const RO = `html ${RUN_OVER_SCREEN}`;
 // Beat crucible.css's five repetitions plus :first-child or the rows ancestor, only for the skin.
 const RO_SKIN_ROOT = `${RO}.sf-runover.sf-runover`;
 const RO_SKIN = `${RO_SKIN_ROOT} .sf-runover__plate`;
-const SHORT_PLATE = `${RO}[data-plate] > .sf-runover__plate`;
 export const RUN_OVER_CSS = `
 ${RO} { display:block !important; padding:0 !important; margin:0 !important; overflow:hidden !important;
   --lift-s:max(calc(100vw / 1920), calc(100vh / 1080));
@@ -482,62 +475,11 @@ ${RO} { display:block !important; padding:0 !important; margin:0 !important; ove
   color:var(--dp-ink, #ffffff); font-family:var(--dp-face-read, "Instrument Sans", system-ui, sans-serif);
   font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${RO}::before, ${RO}::after { display:none !important; }
-${RO} > .sf-runover__plate { position:absolute; left:clamp(24px, 5vw, 96px); top:50%; transform:translateY(-50%);
-  width:min(620px, calc(54vw - 24px)); max-height:calc(100% - 32px); overflow:auto; overscroll-behavior:contain;
-  --ro-rivets:${RIVETS}; border:2px solid #3a3631; border-radius:0;
-  display:flex; flex-direction:column; scrollbar-width:thin; z-index:2; }
-${RO} .sf-runover__title { margin:0; font:800 56px/.95 var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif); letter-spacing:.02em;
-  /* fh2 stencil run-over: the end-word is cut stencil lettering with the round-title spray
-     edge (2px offset, 2px blur, plate colour at 35%); every other line keeps its read face. */
-  text-shadow:0 2px 2px rgb(9 9 10 / .35);
-  text-transform:none; color:#ffffff; }
-/* styles/crucible.css lays the title at five .sf-runover repetitions (one class past RO) and the
-   Swarm preparation sheet pins display !important at two classes; the extra repetition plus
-   !important out-specifies both, so the cut face — not Archivo — reaches the plate. */
-${RO}.sf-runover .sf-runover__title { font-family:var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif) !important; letter-spacing:.02em !important; }
-/* SHIFT-56: killer line and best-moment counter read as one wrapping block, so a long
-   counter wraps whole under the quote instead of truncating at 720p. Sizes unchanged. */
-${RO} .sf-runover__kiln { margin:12px 0 0; display:block; }
-${RO} .sf-runover__quote { font:500 22px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-lamp-hot, #ffd98c); }
-${RO} .sf-runover__best { font:400 16px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); margin-left:10px; }
-${RO} .sf-runover__by { font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0;
-  text-transform:none; color:var(--dp-ink-mute, #aeafb4); }
-${RO} .sf-runover__note { margin:8px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
-${RO} .sf-runover__rows { margin-top:20px; display:flex; flex-direction:column; gap:12px; }
-${RO} .sf-runover__row { display:grid; grid-template-columns:112px minmax(0, 1fr); column-gap:16px; align-items:baseline; }
-${RO} .sf-runover__row--build { margin-top:16px; }
-${RO_SKIN} .sf-runover__label { margin:0; font-size:12px; line-height:1.4; font-weight:600;
-  ${SECTION_TYPE} color:#e9e2cf; }
-${RO} .sf-runover__body { min-width:0; }
-${RO} .sf-runover__main { margin:0; font:600 18px/1.35 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff; }
-${RO} .sf-runover__detail { margin:4px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
-${RO} .sf-runover__figures { margin-top:20px; display:flex; flex-wrap:wrap; gap:8px; }
-${RO_SKIN} .sf-runover__figure {
-  flex:1 1 132px; box-sizing:border-box;
-  margin:0; padding:12px 16px; display:flex; flex-direction:column; gap:4px;
-  /* the finish: each figure sits in a recessed well (shared --dp-fin-* vocabulary) on a
-     hall-shadow plate with a furnace-warm rim */
-  background:${RIVETS}, color-mix(in srgb, var(--hall-shadow, #2a190d) 88%, black); border:2px solid #3a3631; border-radius:0;
-  box-shadow:var(--dp-fin-well); }
-/* Time is the optional third figure. Give it the next line on narrow plates.
-   Size against the ink area after padding and borders; allow for hh:mm:ss. */
-${RO_SKIN} .sf-runover__figure:nth-child(3) { flex-basis:212px; }
-${RO} .sf-runover__fig-head { container-type:inline-size; display:flex; flex-direction:column; align-items:flex-start; gap:6px; min-width:0; }
-${RO} .sf-runover__n { font:800 40px/1 var(--dp-face-display, "Archivo", sans-serif); font-variant-numeric:tabular-nums;
-  color:#ffffff; white-space:nowrap; }
-${RO_SKIN} .sf-runover__n { font-size:clamp(12px, 26cqi, var(--ro-figure-cap, 60px)); }
-${RO_SKIN} .sf-runover__figure:nth-child(3) .sf-runover__n { font-size:clamp(12px, 17cqi, var(--ro-figure-cap, 60px)); }
-/* Keep the personal-best mark on its own line at the machine floor. */
+${RUN_OVER_SHEET}
 ${RO} .sf-runover__delta { flex:none; font:700 12px/1 var(--dp-face-read, "Instrument Sans", sans-serif);
   font-variant-numeric:tabular-nums; letter-spacing:0; white-space:nowrap; }
 ${RO} .sf-runover__delta.is-up { color:var(--dp-lamp-hot, #ffd98c); }
 ${RO} .sf-runover__delta.is-down { color:var(--dp-danger-hot, #ff8a70); }
-${RO} .sf-runover__w { font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0;
-  text-transform:none; color:var(--dp-ink-mute, #aeafb4); }
-${RO} .sf-runover__take { margin:12px 0 0; font:400 14px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-ink-dim, #b4b5ba); }
-/* fh2-content-first-hour-run-over-build-and-again: the build panel inside the build row — the
-   sayable name as the trophy line, then the draft reads quieter under it. Feats earned wear the
-   lamp; the last hits stay a dim fact. All inside the plate column, wrapping freely on a phone. */
 /* Final values are on the plate from its first frame: the shared arrival may move a block, never hide it. */
 ${RO} .k-in { opacity:1 !important; }
 /* An earned reward sits on a stencilled rule. The rule is steady; injectRunOverLayouts sprays it on
@@ -547,24 +489,10 @@ ${RO} :is(.sf-runover__feats, .sf-runover__delta.is-up)::after { content:""; pos
   pointer-events:none; transform-origin:0 50%;
   background:repeating-linear-gradient(90deg, currentColor 0 14px, transparent 14px 17px); }
 ${RO} .sf-runover__feats { width:fit-content; max-width:100%; margin:8px 0 4px; font:600 14px/1.45 var(--dp-face-read, "Instrument Sans", sans-serif); color:var(--dp-lamp-hot, #ffd98c); }
-/* fh2-feel-swarm-curve-31: the held-ranks strip (base face in pilotCards.js) sits under the
-   build row, left with the plate's column — never over the dial or the play area. */
-${RO} .sf-held-ranks { justify-content:flex-start; margin-top:14px; }
-/* The first-tap action stays in view while the report scrolls in its original reading order. */
-${RO} .sf-runover__foot { position:sticky; bottom:0; z-index:1; flex-shrink:0; margin-top:24px; padding:8px;
-  display:flex; flex-wrap:wrap; gap:8px; align-items:stretch;
-  background:color-mix(in srgb, var(--hall-shadow, #2a190d) 92%, black); border-top:1px solid color-mix(in srgb, var(--hall-warm, #ff8439) 26%, transparent); }
-${RO} .sf-runover__again { flex:1 1 240px; height:56px; margin:0; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; column-gap:16px; row-gap:4px;
-  cursor:pointer; border:0; border-radius:0; color:#121213; background:#f2b950;
-  font:700 20px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
-  /* a lit, outdented key: top-lit gold fill, bright lip, a 2px step down and one static warm cast.
-     Hover lifts it 1px and brightens the fill; press seats it. Transform only — no animated shadow or filter. */
-  background-image:var(--dp-fin-lit);
-  box-shadow:var(--dp-fin-key), 0 8px 24px rgb(242 185 80 / .24);
-  transition:transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out), background-color 140ms ease-out; }
-${RO} .sf-runover__again-readback { order:1; width:100%; min-width:0; overflow:hidden; text-overflow:ellipsis;
-  white-space:nowrap; font:600 12px/1.15 var(--dp-face-read, "Instrument Sans", sans-serif); color:rgb(18 18 19 / .8); }
-${RO} .sf-runover__again:has(.sf-runover__again-readback) { align-content:center; row-gap:2px; }
+${RO} .sf-runover__again { margin:0; cursor:pointer; border:0; align-items:center;
+  transition:transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out); }
+${RO} .sf-runover__again-readback { min-width:0; max-width:100%; overflow:hidden; text-overflow:ellipsis;
+  white-space:nowrap; color:rgb(18 18 19 / .8); }
 ${RO} .sf-runover__again:hover { background-color:#ffcf5c; transform:translateY(-1px); }
 ${RO} .sf-runover__again:focus-visible,
 html.sf-gamepad-focus ${RO} .sf-runover__again:focus { outline:2px solid #ffffff; outline-offset:2px; }
@@ -575,43 +503,21 @@ ${RO} .sf-runover__key { display:inline-flex; align-items:center; height:24px; p
   letter-spacing:0; text-transform:none;
   background:rgb(255 255 255 / .22); box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 0 rgb(18 18 19 / .35); }
 ${RO} .sf-runover__key::before { content:attr(data-keycap); }
-${RO} .sf-runover__quiet { height:56px; margin:0; padding:0 20px; cursor:pointer; background:rgb(17 17 18 / .86);
-  border:1px solid rgb(255 255 255 / .18); border-radius:0; color:var(--dp-ink, #ffffff);
-  background-image:var(--dp-fin-key-face); box-shadow:var(--dp-fin-key);
-  font:600 15px/1 var(--dp-face-read, "Instrument Sans", sans-serif); letter-spacing:0; text-transform:none;
-  transition:border-color 140ms ease-out, background-color 140ms ease-out, transform var(--dp-d-press, 80ms) var(--dp-ease-out, ease-out); }
-${RO} .sf-runover__quiet:hover { border-color:rgb(255 255 255 / .4); background-color:rgb(30 30 31 / .94); transform:translateY(-1px); }
 ${RO} .sf-runover__quiet:focus-visible,
 html.sf-gamepad-focus ${RO} .sf-runover__quiet:focus { outline:2px solid var(--dp-lamp, #f2b950); outline-offset:2px; }
 ${RO} .sf-runover__quiet:active { transform:translateY(1px); box-shadow:var(--dp-fin-key-down); }
 ${RO} .sf-runover__quiet[hidden] { display:none !important; }
-/* Arcade initials are part of the plate, not a floating dialog: title and helper at the
-   secondary-key size, the two actions as quiet plate keys, and a bare three-character rule. */
-${RO} .sf-cabinet-entry { margin-top:18px; padding-top:12px; border-top:1px solid rgb(255 255 255 / .16);
-  display:flex; flex-wrap:wrap; align-items:center; column-gap:8px; }
-${RO} .sf-cabinet-entry h2 { flex:0 0 100%; margin:0 0 8px; font:600 12px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
-  letter-spacing:.12em !important; text-transform:uppercase !important; color:#e9e2cf !important; }
-${RO} .sf-cabinet-entry label { flex:1 1 auto; display:flex; align-items:center; gap:10px; margin:0;
-  font:400 13px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif) !important; letter-spacing:0 !important;
-  text-transform:none !important; color:var(--dp-ink-dim, #b4b5ba) !important; }
 ${RO} .sf-cabinet-entry .k-input { width:3.6em; height:32px; box-sizing:border-box; padding:0 7px;
   border:1px solid rgb(255 255 255 / .32) !important; border-radius:0 !important; outline:none;
   background:transparent !important; box-shadow:none !important; color:#ffffff !important;
   font:700 16px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important;
   letter-spacing:.18em !important; text-transform:uppercase !important; text-align:center; }
 ${RO} .sf-cabinet-entry .k-input:focus-visible { border-color:var(--dp-lamp, #f2b950) !important; box-shadow:0 0 0 2px rgb(242 185 80 / .18) !important; }
-${RO} .sf-cabinet-entry__cells { flex:1 1 auto; display:none; gap:7px; margin:0; }
+${RO} .sf-cabinet-entry__cells { flex:none; display:none; gap:7px; margin:0; }
 ${RO} .sf-cabinet-entry.is-pad-entry .sf-cabinet-entry__cells { display:flex; }
 ${RO} .sf-cabinet-entry.is-pad-entry label { display:none; }
 ${RO} .sf-cabinet-entry__cell { width:38px; height:38px; box-sizing:border-box; padding:0; border:1px solid rgb(255 255 255 / .32) !important; border-radius:0 !important; background:transparent !important; color:#fff !important; font:700 18px/1 var(--dp-face-code, "Spline Sans Mono", ui-monospace, monospace) !important; }
 ${RO} .sf-cabinet-entry__cell:focus { border-color:var(--dp-lamp, #f2b950) !important; box-shadow:0 0 0 2px rgb(242 185 80 / .18) !important; outline:none !important; }
-${RO} .sf-cabinet-entry .k-words { flex:0 0 auto; display:flex; flex-wrap:wrap; gap:8px; margin:0; }
-${RO} .sf-cabinet-entry :is(.k-t-fine[role="status"], .sf-cabinet-board) { flex:0 0 100%; }
-${RO} .sf-cabinet-entry .k-word { min-height:32px; margin:0; padding:0 13px; display:inline-flex; align-items:center;
-  border:1px solid rgb(255 255 255 / .18) !important; border-radius:0 !important;
-  background:rgb(17 17 18 / .86) !important; box-shadow:none !important; cursor:pointer;
-  color:var(--dp-ink, #ffffff) !important; font:600 15px/1 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
-  letter-spacing:0 !important; text-transform:none !important; }
 ${RO} .sf-cabinet-entry .k-word:is(:hover, :focus-visible),
 html.sf-gamepad-focus ${RO} .sf-cabinet-entry .k-word:focus { border-color:var(--dp-lamp, #f2b950) !important; color:var(--dp-lamp-hot, #ffd98c) !important; outline:2px solid var(--dp-lamp, #f2b950) !important; outline-offset:2px !important; }
 ${RO} .sf-cabinet-entry .k-t-fine[role="status"] { margin:0 0 4px; font:400 12px/1.3 var(--dp-face-read, "Instrument Sans", sans-serif) !important;
@@ -619,12 +525,9 @@ ${RO} .sf-cabinet-entry .k-t-fine[role="status"] { margin:0 0 4px; font:400 12px
 ${RO} .sf-cabinet-entry .k-t-fine[role="status"]:empty { display:none; }
 /* DEMO-SWARM-UX-2: Share opens the run code / ghost register in place of the short rows, so the
    ordinary Run Over plate never carries internal codes and the panel still fits the frame. */
-${RO_SKIN} .sf-runover__share { margin-top:20px; padding:12px 16px; box-sizing:border-box; max-height:46vh; overflow:auto;
-  border-radius:0; background:${RIVETS}, var(--dp-fin-sheen), rgb(14 15 18 / .9); border:2px solid #3a3631;
-  box-shadow:var(--dp-fin-plate); }
+
+${RO} .sf-runover__share { min-height:0; overflow:auto; }
 ${RO} .sf-runover__share[hidden] { display:none !important; }
-${RO} .sf-runover__plate.is-sharing :is(.sf-runover__rows, .sf-runover__figures, .sf-runover__row--build, .sf-runover__take, .sf-held-ranks) {
-  display:none !important; }
 ${RO_SKIN} .sf-runover__share .sf-crres__band-title { margin:0 0 8px; font-size:12px; line-height:1.2; font-weight:600;
   ${SECTION_TYPE} color:#e9e2cf; }
 ${RO} .sf-runover__share .sf-crres__share-row { display:grid; grid-template-columns:86px minmax(0, 1fr) auto; align-items:center;
@@ -674,56 +577,9 @@ ${RO} .sf-runover__summary-picks { display:flex; flex-wrap:wrap; gap:4px 6px; ma
 ${RO} .sf-runover__summary-pick { margin:0; padding:3px 8px; border:1px solid rgb(255 255 255 / .14); border-radius:0;
   background:rgb(255 255 255 / .045); color:var(--dp-ink, #e8e2d4); font-size:12px; font-weight:600; }
 ${RO} .sf-runover__summary-rematch { margin:0; color:var(--dp-ink-dim, #b4b5ba); font-size:13px; line-height:1.4; }
-@media (max-height:700px) {
-  ${RO} .sf-runover__title { font-size:46px; }
-  ${RO} .sf-runover__quote { font-size:19px; }
-  ${RO} .sf-runover__rows { margin-top:16px; gap:8px; }
-  ${RO} .sf-runover__figures { margin-top:16px; --ro-figure-cap:44px; }
-  ${RO_SKIN} .sf-runover__figure { padding:8px 12px; }
-  ${RO} .sf-runover__row--build { margin-top:12px; }
-  ${RO} .sf-runover__foot { margin-top:16px; }
-  ${RO} :is(.sf-runover__again, .sf-runover__quiet) { height:48px; }
-}
 @media (max-width:760px) {
-  ${RO} { overflow:auto !important; background:rgb(9 9 10 / .95) !important; }
-  ${RO} > .sf-runover__plate { position:static; transform:none; width:auto; max-height:none; overflow:visible; padding:24px 16px; }
-  ${RO} .sf-runover__title { font-size:44px; }
-  ${RO} .sf-runover__row { grid-template-columns:minmax(0, 1fr); row-gap:4px; }
-  ${RO_SKIN} .sf-runover__figure { padding:8px 12px; }
-  ${RO} .sf-runover__figures { --ro-figure-cap:36px; }
-  ${RO} .sf-runover__key { display:none; }
-  ${RO} .sf-runover__again { flex-basis:100%; }
-  ${RO} .sf-runover__quiet { flex:1 1 0; padding:0 12px; }
-  /* a phone keeps its flat ground: the side card follows the plate in the page, the hull small */
-  ${RO} > .sf-runover__impact { margin:0 16px 16px; padding:12px 0; gap:10px; }
-  ${RO} .sf-runover__impact-stage { min-height:108px; --hull:68px; }
+  ${RO} > .sf-runover__impact { display:none; }
 }
-@media (orientation:landscape) and (max-height:600px) {
-  ${SHORT_PLATE} { box-sizing:border-box; scroll-padding-bottom:60px;
-    padding:10px max(14px, env(safe-area-inset-right, 0px)) 4px max(14px, env(safe-area-inset-left, 0px)); }
-  ${SHORT_PLATE} .sf-runover__head { gap:12px; }
-  ${SHORT_PLATE} .sf-runover__head .sf-mark--death { --sf-mark-size:56px; }
-  ${SHORT_PLATE} .sf-runover__title { font-size:30px; }
-  ${SHORT_PLATE} .sf-runover__quote { font-size:15px; }
-  ${SHORT_PLATE} .sf-runover__kiln { margin-top:6px; }
-  ${SHORT_PLATE} .sf-runover__figures { margin-top:8px; gap:6px; --ro-figure-cap:24px; }
-  ${RO_SKIN} .sf-runover__figure { padding:4px 8px; gap:0; }
-  ${SHORT_PLATE} .sf-runover__rows { margin-top:6px; gap:6px; }
-  ${SHORT_PLATE} .sf-runover__rows .sf-runover__row { padding:6px 10px; gap:1px; }
-  ${SHORT_PLATE} .sf-runover__detail { margin-top:2px; line-height:1.22; }
-  ${SHORT_PLATE} .sf-runover__row--build { flex-direction:column; align-items:stretch; gap:2px; padding:8px 12px; margin-top:6px; }
-  ${SHORT_PLATE} .sf-runover__row--build .sf-runover__body { text-align:left; }
-  ${SHORT_PLATE} .sf-runover__key { display:none; }
-  ${SHORT_PLATE} > .sf-runover__foot { gap:5px; margin-top:6px; padding:6px 0; }
-  /* the left 24px is the key's painted hazard stripe (styles/crucible.css): the words start past it */
-  ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__again { flex:4 1 200px; min-width:0; height:46px; padding:0 10px 0 30px; font-size:16px; }
-  ${SHORT_PLATE} > .sf-runover__foot > .sf-runover__quiet { flex:1 1 auto; min-width:max-content; height:46px; padding:0 6px; font-size:13px; }
-  ${SHORT_PLATE} .sf-runover__again-readback { display:flex; justify-content:center; }
-  ${SHORT_PLATE} .sf-runover__again-readback > :first-child { overflow:hidden; text-overflow:ellipsis; }
-  ${SHORT_PLATE} .sf-runover__again-readback > :nth-child(2) { flex:none; white-space:pre; }
-  ${SHORT_PLATE} .sf-cabinet-entry .k-word { min-height:44px; }
-}
-
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet) { transition:none; }
 html.sf-reduce-motion ${RO} :is(.sf-runover__again, .sf-runover__quiet):is(:hover, :active) { transform:none; }
 /* Only clear the scorecard once the recorded scene is visible. Leave Retry and

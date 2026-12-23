@@ -59,6 +59,7 @@ import { describeEntity } from './interactionDescriptors.js';
 import { isHostileToPlayer, isWreckLike, wreckScanned } from './scanner.js';
 import { SECTOR_IMPULSE_DANGER_CAP } from './sectorSim.js';
 import { resolveBeamVerb, spawnPayloadEntity, BEAM_CUE_IDS } from '../combat/industrialBeam.js';
+import { announceWreckSettled, ownMassOf, settleFacts } from '../combat/haulState.js';
 import { actionForWreck, poolForAction } from '../data/salvageActions.js';
 import { ANVIL_ORCHARD, normalizeOrchardRecord, orchardPhase } from '../data/anvilOrchard.js';
 import { isOrchardFrame, isOrchardPod } from '../data/anvilOrchardIdentity.js';
@@ -106,7 +107,6 @@ export { isSmallMagnetPickup } from '../core/pickupKind.js';
 export const PILOT_DEEP_BITE_MULT = 1.5;
 export const PILOT_STEADY_BEAM_WEIGHT = 2;
 export const PILOT_ORE_MAGNET_FLOOR = 240;
-export const SMALL_PICKUP_MAGNET_RANGE = SMALL_PICKUP_MAGNET_RANGE_WU;
 export const MAGNET_RANGE = SMALL_PICKUP_MAGNET_RANGE_WU; // CX-093: small pickups within 80 WU magnet-drift; bigger ones need the Line
 export const MAGNET_ACCEL = 2400; // wu/s² snappy authority toward the seek velocity
 // Relative approach speed while magnetized (added on top of the player's velocity so flybys collect).
@@ -1936,7 +1936,10 @@ export const mining = {
         if (e.type === 'payload') {
           // Flying past or inspecting another pilot's cargo is never consent.
           // F can unload this tow on release even if no witness saw the latch.
-          if (e !== releasedCargo && unclaimedCargoPodOwnerId(state, e, this.registry) != null) continue;
+          // The yard's outbound lot waits beside the berth: brushing it on the way in filled a new
+          // pilot's whole hold with somebody else's freight before the first dock.
+          if (e !== releasedCargo && (pickupData.yardTugLot === true
+            || unclaimedCargoPodOwnerId(state, e, this.registry) != null)) continue;
           const collected = this._collectPayload(e, player);
           if (collected) this._diag.pickupsCollected++;
         } else {
@@ -2134,6 +2137,7 @@ export const mining = {
     if (aftermathPlan?.deferred === true) return null;
     const line = heldBreakupBody(this.state, p.id) ? this.registry?.get?.('tetherGameplay') : null;
     const victim = this.state.entities?.get(p.id);
+    const ownMass = (victim && ownMassOf(this.state, victim)) ?? p.mass;
     const rackOwner = victim?.data?.cargoManifest ? this.registry?.get?.('lootShards') : null;
     // Reuse the live marker's wreck on a duplicate notification.
     if (aftermathPlan && aftermathPlan.entityId != null) {
@@ -2145,7 +2149,7 @@ export const mining = {
 
     const note = slamNote || (blow && overkillNoteForKill({ victim: victim || {
       id: p.id, type: 'ship', pos: p.pos, vel: p.vel, angVel: p.angVel, mass: p.mass, radius: 7,
-    }, blow }));
+    }, blow, mass: ownMass }));
 
     // A refused capital group leaves one wreck and cannot retry as a seam or plates.
     if (!p.swarmBreak && note && this.helpers && typeof this.helpers.spawnEntity === 'function') {
@@ -2169,6 +2173,7 @@ export const mining = {
         const main = pieces[pieces.length - 1], seam = pieces.length > 1 ? pieces[0] : null;
         line?.carryWreckSocket?.(victim, main, seam);
         rackOwner?.settleBrokenRack?.(p, victim, main, seam);
+        announceWreckSettled(this.bus, settleFacts(this.state, p), pieces);
         return pieces;
       }
     }
@@ -2182,7 +2187,7 @@ export const mining = {
     const rot = Number(victim?.rot ?? p?.rot) || 0;
     const pitch = Number(victim?.pitch ?? p?.pitch) || 0;
     const bank = Number(victim?.bank ?? p?.bank) || 0;
-    const rawMass = Number(victim?.mass ?? p?.mass);
+    const rawMass = Number(ownMass);
     const mass = Number.isFinite(rawMass) && rawMass > 0 ? rawMass : 24;
 
     const spec = aftermathPlan && aftermathPlan.spec || {
@@ -2235,6 +2240,7 @@ export const mining = {
         victimVisual: victimVisualFor(victim && victim.data),
       });
     }
+    if (wreck) announceWreckSettled(this.bus, settleFacts(this.state, p), [wreck]);
     return wreck;
   },
 
@@ -4032,4 +4038,3 @@ export function isMasslineLatchedPickup(state, player, entity) {
 
   return false;
 }
-

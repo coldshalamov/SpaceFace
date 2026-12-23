@@ -39,7 +39,7 @@ import { ENEMY_TYPES } from './enemies.js';
 import { CAPITAL_BOSS_ENCOUNTERS } from './encounters/capital-boss.js';
 import { hunterTrickById } from './hunterTricks.js';
 import { arenaBossIdentityFor } from './arenaBossIdentities.js';
-import { swarmCastFor, swarmCastIdsFor, swarmRoundBudget } from './swarmCourseCast.js';
+import { SWARM_CLOSER_AT_OWED, swarmCastFor, swarmCastIdsFor, swarmRoundBudget } from './swarmCourseCast.js';
 import { swarmCourseFor } from './swarmCourse.js';
 import { survivalEndlessTwistsFor } from './survivalWaves.js';
 
@@ -396,6 +396,7 @@ export const SWARM_ROSTER = Object.freeze([
   { enemyId: 'detonator_dart', role: 'pressure', weight: 4, name: 'Detonator Dart' },
   { enemyId: 'mine_layer_jackal', role: 'disruptor', weight: 2, name: 'Mine-Layer Jackal' },
   { enemyId: 'lancer_sniper', role: 'reach', weight: 3, name: 'Lancer Sniper' },
+  { enemyId: 'load_tug', role: 'disruptor', weight: 2, name: 'Tug' },
   // The warden is the roster's bodyguard: it picks a packmate and screens it, so the pack
   // stops reading as disposable chaff exactly when the rooms start throwing it.
   { enemyId: 'warden_escort', role: 'support', weight: 2, name: 'Warden Escort' },
@@ -862,15 +863,12 @@ export function isSwarmBossWave(wave) {
 }
 
 export function isSwarmDraftWave(wave) {
-  // Wave 0 is the opening stop before round 1: the setup screen's route still opens the armory there.
-  if (Number.isFinite(Number(wave)) && Number(wave) < 1) return true;
-  const w = swarmWaveOf(wave);
-  return w % SWARM_DRAFT_EVERY === 0;
+  return isSwarmRefitWave(wave);
 }
 
 export function isSwarmRefitWave(wave) {
   const w = swarmWaveOf(wave);
-  return w % SWARM_REFIT_EVERY === 0;
+  return w === SWARM_REFIT_EVERY || w === 2 * SWARM_REFIT_EVERY;
 }
 
 /**
@@ -1574,6 +1572,16 @@ export function swarmCastPackages(wave, bossOverride, cast = swarmCastFor(swarmW
         : (solo ? { distance: SWARM_DEBUT_DISTANCE } : {})),
     });
   });
+  const { closer } = cast;
+  if (closer) {
+    packages.push({
+      atTick: 0, gateGroup: 'front', enemyId: closer.enemyId, count: 1, batchSize: 1, batchGapTicks: 0,
+      role: closer.role || (SWARM_ROSTER.find((r) => r.enemyId === closer.enemyId) || {}).role || 'pressure',
+      staged: true, distance: SWARM_DEBUT_DISTANCE,
+      ...(Number.isFinite(closer.weaponDamageMult) ? { weaponDamageMult: closer.weaponDamageMult } : {}),
+      atOwedLeft: SWARM_CLOSER_AT_OWED, closerLine: closer.line,
+    });
+  }
   return packages;
 }
 
@@ -1845,7 +1853,8 @@ export function swarmOpeningCount(packages) {
   if (!Array.isArray(packages)) return 0;
   let total = 0;
   for (const pkg of packages) {
-    if (pkg && Number.isInteger(pkg.count) && pkg.count > 0) total += pkg.count;
+    // A round's closer waits for the end: it is no part of the opening.
+    if (pkg && Number.isInteger(pkg.count) && pkg.count > 0 && !Number.isInteger(pkg.atOwedLeft)) total += pkg.count;
   }
   return total;
 }

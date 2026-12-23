@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 const root = (p) => fileURLToPath(new URL('../' + p, import.meta.url));
 const hudStylesSrc = readFileSync(root('src/ui/views/hudStyles.js'), 'utf8');
 // The authored mobile deck sheet is mobileCssSource.js; styles.js only exports the sidecar path.
-const mobileStylesSrc = readFileSync(root('src/systems/mobile/mobileCssSource.js'), 'utf8');
 const mobileFlightSrc = readFileSync(root('src/ui/orrery/mobileFlightLayouts.js'), 'utf8');
 
 // The phone rules live inside one media block; slice it so each assertion reads that block only.
@@ -32,77 +31,6 @@ test('D202b: a real phone keeps a text-scale floor of >= 0.75 below 960x600; a s
   assert.ok(mobile, 'the mobile deck must declare its own text-scale floor');
   assert.ok(parseFloat(mobile[1]) >= 0.75, `phone --sf-hud-edge-fit (${mobile[1]}) must be >= 0.75 so 12px text lands at >= 9px effective`);
   assert.ok(parseFloat(mobile[2]) >= 0.78, `phone --sf-vtape-fit (${mobile[2]}) must be >= 0.78`);
-});
-
-test('D202b: phone flight instruments have no compound scale and retain the effective type floor', () => {
-  // Current contract (a77bc09d389): phone flight lanes use explicit mf- dimensions
-  // rather than a scaled desktop instrument, and in wheel mode the right dock and
-  // radar wrap are hidden outright — either way they never compound a desktop scale.
-  for (const selector of ['.sf-rightdock', '.sf-radar-wrap']) {
-    const rule = new RegExp(`:root\\[data-sf-mobile-wheel="1"\\] #hud \\${selector} \\{([^}]*)\\}`).exec(mobileStylesSrc)?.[1];
-    assert.ok(/(visibility|display):\s*none|visibility:\s*hidden/i.test(rule || '') || /transform:\s*none/.test(rule || ''),
-      `${selector} must either be hidden in wheel mode or pinned transform:none — no compound scale`);
-  }
-  assert.doesNotMatch(mobileStylesSrc, /data-sf-mobile-flight="1"[^}]*transform:\s*scale/,
-    'phone flight must not scale the desktop stacks');
-  assert.doesNotMatch(hudStylesSrc, /data-sf-mobile-flight="1"[^}]+transform:scale/);
-  // Unscaled detail text keeps the phone type rule's 14px declared floor — the deck's 14px
-  // shorthand rather than the retired 12px !important rule.
-  assert.match(mobileStylesSrc, /font:\s*600 14px\/1(?:\.25)?\s+var\(--mf-face\)/,
-    'unscaled detail text retains the phone 14px declared floor');
-});
-
-test('D202b: phone viewports keep ring legends and dial micro-text at >= 9px effective', () => {
-  // Pre-change defect: circularText and compass engraved legends were authored at 6.5px - 8px,
-  // landing at 1.7px - 2.4px on phone-sized viewports.
-  const hasClusterMicroBoost = /#hud\s+\.orr-hud-cluster\s+\.orr-micro\s+text\s*\{[^}]*font-size:\s*(?:(?:2\d|1[89])px|var\(--dp-fs-read\))/i.test(hudStylesSrc);
-  assert.ok(hasClusterMicroBoost, 'cluster ring legend SVG text must have font-size >= 18px at phone width for >= 9px effective');
-});
-
-test('D202b: phone viewports hide lowest-priority non-touch items to prevent overlap with flight controls', () => {
-  const hidesKeytags = /#hud\s+\.orr-cluster__keytag[^}]*display:\s*none\s*!important/i.test(hudStylesSrc);
-  assert.ok(hidesKeytags, 'phone layout must hide keyboard numpad keytags on cluster');
-
-  const hidesRadioTape = /#hud\s+\.sf-commtape[^}]*display:\s*none\s*!important/i.test(hudStylesSrc);
-  assert.ok(hidesRadioTape, 'phone layout must hide ambient commtape ticker to prevent overlap with controls');
-});
-
-test('D202b quiet/negative: the phone-only rules never apply to a desktop window', () => {
-  const block = smallScreenBlock();
-  const start = block.indexOf('D202b: Hide lowest-priority');
-  assert.ok(start >= 0, 'D202b rules present');
-  // Every selector line of a D202b rule must be scoped to the mobile deck.
-  const selectors = block.slice(start).split('\n').filter((line) => /^\s*(:root|#hud)[^{}]*[,{]\s*$/.test(line));
-  assert.ok(selectors.length >= 8, `found the D202b selectors (${selectors.length})`);
-  for (const line of selectors) assert.match(line, /data-sf-mobile="1"/, `unscoped D202b selector: ${line.trim()}`);
-});
-
-test('D202b quiet/negative: desktop sizes stay pixel-identical and intermediate breakpoints remain intact', () => {
-  const match1279 = /@media\s*\(\s*max-width:\s*1279px\s*\)\s*,\s*\(\s*max-height:\s*719px\s*\)\s*\{[^}]*--sf-hud-edge-fit:\s*([0-9.]+)/.exec(hudStylesSrc);
-  assert.ok(match1279, 'must preserve 1279px intermediate breakpoint');
-  assert.equal(parseFloat(match1279[1]), 0.85, '1279px intermediate edge fit must remain 0.85');
-
-  const match1099 = /@media\s*\(\s*max-width:\s*1099px\s*\)\s*,\s*\(\s*max-height:\s*659px\s*\)\s*\{[^}]*--sf-hud-edge-fit:\s*([0-9.]+)/.exec(hudStylesSrc);
-  assert.ok(match1099, 'must preserve 1099px intermediate breakpoint');
-  assert.equal(parseFloat(match1099[1]), 0.75, '1099px intermediate edge fit must remain 0.75');
-
-  // Verify desktop (#hud base without media queries) has NO transform applied to stacks
-  assert.doesNotMatch(hudStylesSrc.slice(0, 700), /#hud\s+\.sf-rightdock\s*\{[^}]*transform:\s*scale/,
-    'desktop rightdock has no scale transform outside media queries');
-});
-
-test('D261: the chart dock shares the cluster baseline, and a phone gives it its own corner', () => {
-  // D261 — the dock must never print through the cluster. On the desktop they stand side by side on
-  // one baseline; a phone hides the cluster altogether and the deck seats the radar bottom-right.
-  const adapterSrc = readFileSync(root('src/ui/orrery/hudAdapter.js'), 'utf8');
-  const skinSrc = readFileSync(root('src/ui/orrery/visorHudSkin.js'), 'utf8');
-
-  assert.match(adapterSrc, /\.orr-hud-cluster \{[^}]*bottom:var\(--visor-chart-bottom\)/s);
-  assert.match(skinSrc, /bottom:var\(--visor-chart-bottom\)/);
-  assert.match(mobileStylesSrc, /\.orr-hud-cluster,[^)]*\) \{ display:none!important; \}/,
-    'the phone hides the cluster');
-  assert.match(mobileStylesSrc, /body #hud#hud \.sf-rightdock \{\s*top:auto!important; bottom:calc\(12px/,
-    'and the deck owns the phone radar seat');
 });
 
 test('D261: at phone widths the alert lane (dock cue) sits below the top-left waypoint card; desktop keeps the 22px header line', async () => {

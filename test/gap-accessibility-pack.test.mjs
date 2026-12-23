@@ -256,8 +256,8 @@ test('Controls: Backspace reclaims a secondary slot and returns only a key the r
 
 test('Controls: a previously unbound action takes only its chosen key', (t) => {
   const { base, bind, check } = openControls(t);
-  bind('reel-the-line-in', base.yawLeft[1]);
-  check('reel-the-line-in', 'reelIn', [base.yawLeft[1]]);
+  bind('countermeasure', base.yawLeft[1]);
+  check('countermeasure', 'countermeasure', [base.yawLeft[1]]);
   check('steer-left-turn', 'yawLeft', [base.yawLeft[0]]);
 });
 

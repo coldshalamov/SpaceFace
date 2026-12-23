@@ -245,9 +245,11 @@ test('the wager popup shows at Launch: seeded with the setup picks, Fly resolves
   const seededChip = dom.document.querySelector('.sf-swarm-card__threat');
   assert.equal(seededChip.dataset.threat, seeded, 'the first chip is the seeded Threat');
   assert.equal(seededChip.getAttribute('aria-checked'), 'true', 'the popup starts from the setup screen picks');
-  assert.match(seededChip.textContent || '', /Bounty/, 'the chip names the credit it pays more of');
+  assert.match(seededChip.textContent || '', /Thick Pack/, 'the chip names the Threat');
+  assert.match(seededChip.textContent || '', /35% more enemies/, 'the chip says what the Threat does');
+  assert.doesNotMatch(seededChip.textContent || '', /Bounty/, 'no bounty number on the popup chip');
   const total = dom.document.querySelector('.sf-swarm-card__total');
-  assert.ok(total && (total.textContent || '').includes('×1.25'), 'the popup totals the stacked banked Bounty in plain numbers');
+  assert.equal(total, null, 'the popup no longer totals the stacked banked Bounty');
   assert.equal(dom.document.querySelector('.sf-swarm-card__more'), null, 'no button prompts toward a screen the player already visited');
   const { confirmGamepadNav, confirmGamepadAccept } = await import('../src/ui/confirm.js');
   fly.focus();
@@ -264,17 +266,33 @@ test('the wager popup shows at Launch: seeded with the setup picks, Fly resolves
   assert.deepEqual(answer, { play: true, threats: [seeded] }, 'Fly launches with the wager as shown');
 });
 
-test('a second Swarm press while the door is busy does not open the setup twice', async () => {
+test('a second Swarm press after the door opened does not open the setup twice', async () => {
   const { mainMenuScreen: menu } = await import('../src/ui/screens/mainMenu.js');
   memoryStorage();
   const bus = liveBus();
+  let shownMode = 'menu';
+  bus.on('ui:pushScreen', (payload) => { if (payload?.id === 'crucible') shownMode = 'crucible'; });
   const host = Object.create(menu);
-  host._swarmDoorBusy = false;
-  const ctx = { bus, screenManager: { mode: () => 'menu' }, state: { mode: 'menu' } };
-  const first = host._playSwarm(ctx);
-  const second = host._playSwarm(ctx);
-  await Promise.all([first, second]);
+  const ctx = { bus, screenManager: { mode: () => shownMode }, state: { mode: 'menu' } };
+  host._playSwarm(ctx);
+  host._playSwarm(ctx);
   const opens = bus.events.filter((e) => e.name === 'ui:pushScreen' && e.payload?.id === 'crucible');
-  assert.equal(opens.length, 1, 'the busy press is a no-op');
-  assert.equal(host._swarmDoorBusy, false, 'the door frees itself after the press');
+  assert.equal(opens.length, 1, 'the second press is a no-op once the setup is shown');
+});
+
+test('a dare taken off Kiln’s slip in the popup rides the launch', async (t) => {
+  const { document, root, bus, ctx, menu, screen } = mountSetupRoute(t);
+  await menu._playSwarm(ctx);
+  screen.mount(root, ctx);
+  root.querySelector('.orr-prep-continue').click();
+  root.querySelector('.sf-swarm-enter-key').click();
+  const fly = await waitFor(() => document.querySelector('#sf-confirm-root .sf-confirm__ok'));
+  const chip = document.querySelector('#sf-confirm-root .sf-swarm-card__dares .sf-swarm-card__threat');
+  assert.ok(chip, 'the popup offers a dare');
+  chip.click();
+  fly.click();
+  const sent = await waitFor(() => bus.events.find((e) => e.name === 'game:new'));
+  assert.ok(sent);
+  assert.deepEqual(lastCrucibleSetup().swarmTerms, { dare: chip.dataset.dare });
+  assert.match(JSON.stringify(sent.payload), new RegExp(`"dare":"${chip.dataset.dare}"`));
 });

@@ -10,6 +10,24 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { fieldBodyProfile } from '../src/systems/fields.js';
 
+import { createInputCommandHistory } from '../src/core/inputCommandSnapshot.js';
+import { flightViewYaw } from '../src/systems/racingSteer.js';
+
+test('worker chase pose travels with the command, including yaw zero and partial stick', () => {
+  const history = createInputCommandHistory();
+  const viewYaw = flightViewYaw({ camera: { quatX: 0, quatY: -Math.SQRT1_2, quatZ: 0, quatW: Math.SQRT1_2 } });
+  near(viewYaw, 0);
+  const commands = [{ up: true }, { right: true },
+    { source: 'touch', touch: { leftX: -.5, leftY: 0 } },
+    { source: 'gamepad', pad: { leftX: .3, leftY: -.4 } }, {}];
+  commands.forEach((cmd, i) => history.record(i, projectSaucerControls({ ...cmd, viewYaw })));
+  const expected = [[340, 0], [0, 340], [0, -170], [136, 102], [0, 0]];
+  for (const { input, tick } of history.toTape().frames) {
+    const v = saucerVelocity(input);
+    near(v.x, expected[tick][0]); near(v.z, expected[tick][1]);
+  }
+});
+
 const DT = 1 / 60;
 function craft(defId = 'ship_saucer') {
   return { ...makeShipEntitySpec(defId, { isPlayer: true }), id: 1, alive: true,

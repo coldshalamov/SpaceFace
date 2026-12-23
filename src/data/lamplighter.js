@@ -4,11 +4,16 @@
 // route. LL-6 keeps the relighting: tow a dead buoy into its arms and it plants the
 // relit lamp on the old lane path, one light per buoy, and the rim *stays* lit —
 // planted lamps are sector furniture that survives the save and the return trip.
+import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
+
+const RIM_SECTOR_ID = 'sector_sedna_dark';
+
 export const LAMPLIGHTER = Object.freeze({
-  sectorId: 'sector_sedna_dark',
+  sectorId: RIM_SECTOR_ID,
   // The relight post on the dark rim, south of the survey post and near the
   // unfinished route The Pin still points at (station_sedna -480,620; The Pin 700,-480).
-  post: Object.freeze({ x: 200, z: -800 }),
+  // Authored in Sedna's own coordinates and placed in the world once, here.
+  post: Object.freeze(sectorLocalToGlobalForSector({ x: 200, z: -800 }, RIM_SECTOR_ID)),
   // Its arms: a dead buoy parked inside this ring is accepted and consumed.
   armRadius: 60,
   // The dead stock: six dead buoys drifting the rim, at deterministic bearings out

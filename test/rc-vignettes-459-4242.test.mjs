@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { createSimulation } from '../src/core/sim.js';
 import { encounterDirector } from '../src/systems/encounterDirector.js';
-import { tickLivedVignettes } from '../src/systems/livedWorldDirector.js';
+import { __setStrangersForTest, tickLivedVignettes } from '../src/systems/livedWorldDirector.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
 import { createAttachmentService } from '../src/combat/attachments.js';
 import { createCombatCatalog, ensureCombatState } from '../src/combat/runtime.js';
@@ -21,6 +21,7 @@ import { ENCOUNTERS } from '../src/data/encounters.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { zonesForSector, zoneAt } from '../src/data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
+__setStrangersForTest([]); // this file measures the thirty curated scenes; strangers fire from their marks and have their own tests.
 
 const DIR = fileURLToPath(new URL('../src/data/encounters', import.meta.url));
 const CURATED_ORDERS = new Set([

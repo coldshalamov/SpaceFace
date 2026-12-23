@@ -38,10 +38,10 @@ test('registry names inherit the schedule of their owner, including init-only bi
 
 // The original production queues, one comma-separated list per tick. Init and update
 // order differ, and moving a calendar owner in the list can also change its phase.
-const flight = '60609fdfae78e9278fa8051ce35ff738bce0162496dde4a07d1cb557c6233160';
+const flight = 'a58bf0cbc9b32f2f7256d3a84e41aa32c82b280c2dd75befe5d355dff94d5eed';
 const before = {
   flight, shipbreakingYard: flight,
-  swarm: 'd1bb2fae2c1568cf4838defb9a1e6f3f04ccbb32c4e2f9810c7ec55b6b773343',
+  swarm: '913e44c8b7b49d9b6a33a37e90b622976a3b4efc2432511807552b946056d0c7',
 };
 
 for (const mode of ALL_SIM_MODES) {

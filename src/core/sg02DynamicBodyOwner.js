@@ -79,7 +79,7 @@ import {
 } from './physics/contactResponse.js';
 import {
   floorLawLooseEligible, floorSpawnY, floorSpawnQuat, buildFloorBodyColliderDesc,
-  buildKeelColliderDesc, launchFloorThrow, endFloorThrow, boundFloorBodyMotion, applyFloorLift,
+  buildKeelColliderDesc, launchFloorThrow, flyLevelOnRelease, endFloorThrow, boundFloorBodyMotion, applyFloorLift,
 } from './physics/floorLaw.js';
 import {
   freeNativeHandles, initializeSg02NativeWorld, retireSg02Bodies, normalizeFrameOriginSeq,
@@ -143,6 +143,11 @@ const BODY_POOL_RADIUS_QUANTUM = 0.5;        // WU
 // either ceiling use normal budgeted disposal.
 const SG02_BODY_POOL_PER_KEY = 32;
 const SG02_BODY_POOL_CAPACITY = 256;
+// Where a retired body waits: far above the flight plane, which no live body leaves by more than a
+// room's height, each at a height of its own so that two of them never touch.
+const PARKED_BASE_Y = 1e5;
+const PARKED_SPACING = 4096;                 // WU
+const PARKED_PLACES = 4096;
 // Sentinel returned by _createRecord when the per-sync mint budget is exhausted and the
 // caller opted into deferral. The entity stays logically alive and retries next sync.
 const BODY_MINT_DEFERRED = Symbol('sg02.bodyMintDeferred');
@@ -153,6 +158,8 @@ const BODY_MINT_DEFERRED = Symbol('sg02.bodyMintDeferred');
 const NATIVE_BODY_REBUILD_ATTEMPTS = 4;
 const PLAYER_NATIVE_BODY_REBUILD_ATTEMPTS = 8;
 const PLAYER_NATIVE_BODY_REBUILD_BACKOFF_CAP_TICKS = 60;
+// How long after a charge leaves its contact with the pilot is still the charge (its 0.5 s active window and a little).
+const CHARGE_SHOVE_TICKS = 45;
 function nativeBodyRebuildAttemptLimit(entity) {
   return entity && entity.isPlayer === true ? PLAYER_NATIVE_BODY_REBUILD_ATTEMPTS : NATIVE_BODY_REBUILD_ATTEMPTS;
 }
@@ -215,6 +222,12 @@ export function createSg02CombatPhysicsPort(owner) {
   });
 }
 
+/** Did this body come off the haul that made this scrap? */
+function cameOffHaul(body, scrap) {
+  const from = body._haulFrom;
+  return !!from && from.life === (body.occupantGeneration ?? null) && from.coreId === scrap.coreId && from.coreGen === scrap.coreGen;
+}
+
 export class Sg02DynamicBodyOwner {
   constructor(RAPIER, options = {}) {
     if (!RAPIER || !RAPIER.World) throw new Error('SG-02 dynamic body owner requires Rapier');
@@ -232,6 +245,7 @@ export class Sg02DynamicBodyOwner {
     this._worldPoseDrained = 0;
     this._worldPoseResynced = 0;
     this._posePendingRows = [];
+    this._parkedPlace = 0;
   }
 
   _initializeWorld(RAPIER, options) {
@@ -1044,7 +1058,6 @@ export class Sg02DynamicBodyOwner {
       applyBodyImpulse(rec.body, impulse, true);
     }
     if (rec.floorBody === true && this._floorLaw && input.reason !== 'swarm_round_settle') {
-      if (rec._floorThrow) endFloorThrow(rec);
       // FLOOR-GRAVITY-1: a hit on a body sitting on the floor kicks it up as well as out (the
       // floor takes the blast's downward half). Bounded, so nothing leaves the hall.
       applyFloorLift(rec, impulse, this._floorLaw);
@@ -1271,7 +1284,8 @@ export class Sg02DynamicBodyOwner {
         rec._ownedControlReceiptTick = -1;
         rec.maxSpeed = Infinity;
         rec._tumbling = false;
-        const hook = activeCarry && carry.pierce > 0 ? this.RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : 0;
+        const hook = (activeCarry && carry.pierce > 0) || (entity?._haulScrap && this._simTick <= entity._haulScrap.until)
+          ? this.RAPIER.ActiveHooks.FILTER_CONTACT_PAIRS : 0;
         if (rec._carryHook !== hook) {
           for (const collider of rec.colliders) collider.setActiveHooks(hook);
           rec._carryHook = hook;
@@ -1444,10 +1458,23 @@ export class Sg02DynamicBodyOwner {
     }
   }
 
+  // The haul goes through what is left of a ship it broke (noteHaulScrap in combat/haulState.js), and
+  // is solid to it again once the time is up and they have parted: never while one is inside the other.
+  // So does a ship that has come off that haul (shareHaulScrap), but two of its ships are solid to each other.
+  _passesScrap(body, piece) {
+    const scrap = piece._haulScrap;
+    if (!scrap || scrap.life !== (piece.occupantGeneration ?? null) || this._simTick == null || this._simTick > scrap.until) return false;
+    if (!(scrap.coreId === body.id && scrap.coreGen === (body.occupantGeneration ?? null))
+      && !(cameOffHaul(body, scrap) && !cameOffHaul(piece, scrap))) return false;
+    if (this._simTick === scrap.until) scrap.until++;
+    return true;
+  }
+
   _filterThrownContact(handleA, handleB) {
     const a = this._colliderOwners.get(handleA)?.rec;
     const b = this._colliderOwners.get(handleB)?.rec;
     if (!a || !b || a === b) return this.RAPIER.SolverFlags.COMPUTE_IMPULSE;
+    if (this._passesScrap(a.entity, b.entity) || this._passesScrap(b.entity, a.entity)) return null;
     for (let side = 0; side < 2; side++) {
       const thrown = side ? b : a, target = side ? a : b;
       const carry = thrown.entity?.carry;
@@ -1581,6 +1608,7 @@ export class Sg02DynamicBodyOwner {
     if (stepReceipts.length > 0) {
       for (const rec of this.contactResponse.touched) {
         if (rec.entity.isPlayer === true) this.contactResponse.distributeAppliedPlayerDeltaV(rec.stepContacts, rec);
+        if (rec._floorThrow) this.floorPhysics.meetInFlight(rec);
       }
       // The island manager already reported physical wakes. Re-waking both
       // ends for every force receipt prevents gravity-loaded piles settling.
@@ -1750,7 +1778,7 @@ export class Sg02DynamicBodyOwner {
   _captureExpectedKinematics(rec, row = this._ensureRow(rec)) {
     if (rec.floorBody === true) {
       this.floorPhysics.captureFloorExpected(rec, row);
-      if (this._bodyTable.hasRestingRows && (this._restoredSleep || rec.ccdEnabled || rec._hadCommand || rec._floorCarried)) {
+      if (this._bodyTable.hasRestingRows && (this._restoredSleep || rec.ccdEnabled || rec._hadCommand || rec._floorCarried || rec._floorThrow?.released)) {
         wakeSweptContacts(this, rec, rec.expected.vx * this.fixedDt, rec.expected.vz * this.fixedDt);
       }
       return;
@@ -2173,6 +2201,9 @@ export class Sg02DynamicBodyOwner {
     if (preparation) plugins.custody.retain(this, record, preparation);
     for (const ownedCollider of colliders) this._colliderOwners.set(ownedCollider.handle, { rec: record, collider: ownedCollider });
     this._syncBodyPlugins(record);
+    // Aboard a haul it had no floor body to let go of. This is the first one it has had since, so it
+    // starts its flight here (`_haulFreed`, src/systems/haul.js).
+    if (floorBody && entity._haulFreed) flyLevelOnRelease(record, this.fixedDt);
     return record;
   }
 
@@ -2194,81 +2225,32 @@ export class Sg02DynamicBodyOwner {
     const candidateMember = (candidateGroups >>> 16) & 0xffff;
     const candidateFilter = candidateGroups & 0xffff;
     const candidateDynamic = candidateSpec && candidateSpec.dynamic === true;
-    // Eligible partner windows, lazily built from the first full scan: every filter below
-    // except the two position tests is nudge-invariant, so they are harvested once and the
-    // ladder only re-tests the +x window overlap. The verdict per attempt is identical to
-    // re-running the full scan — a co-located corpse pile used to pay O(records) per nudge.
-    let partners = null;
-    for (let attempts = 0; attempts < COINCIDENT_SPAWN_MAX_NUDGES; attempts++) {
-      if (partners == null) {
-        let coincident = false;
-        partners = [];
-        // The ladder only ever walks +x to posX + NUDGE*MAX, and posZ is constant — so a
-        // partner can matter only when its reach square touches that corridor. Harvesting
-        // on the corridor (not just the start point) keeps partners AHEAD of the walk that
-        // a later nudge approaches; every filter above the position tests is also evaluated
-        // once, exactly as the per-attempt rescan did.
-        const ladderEnd = posX + COINCIDENT_SPAWN_NUDGE * COINCIDENT_SPAWN_MAX_NUDGES;
-        const scan = candidateDynamic ? this.records.values() : this.dynamicRecords;
-        const table = this._bodyTable;
-        const poseX = table.poseX;
-        const poseZ = table.poseZ;
-        const flags = table.flags;
-        const reachOf = table.reach;
-        const reachSpines = table.reachSpines;
-        // Every test below is a pure filter, so the cheap column tests (pose, reach window) run
-        // before the record/entity reads; the verdict is "any eligible partner", order-free.
-        for (const other of scan) {
-          if (!other || other === exclude) continue;
-          const row = other._row;
-          const owned = table.owns(row, other);
-          let partnerX;
-          let partnerZ;
-          if (owned && (flags[row] & ROW_FLAG_POSE_KNOWN) !== 0) {
-            partnerX = poseX[row];
-            partnerZ = poseZ[row];
-          } else {
-            // A record the table does not hold yet (swapped in outside the owner) or whose mirror
-            // is unknown: read the body's f32 pose, the value the mirror would hold.
-            if (!other.body) continue;
-            const pose = this._bodyPose(other);
-            partnerX = pose.x;
-            partnerZ = pose.z;
-          }
-          if (!Number.isFinite(partnerX) || !Number.isFinite(partnerZ)) continue;
-          let reach;
-          const spines = other.coincidentSpines;
-          if (!owned) {
-            reach = coincidentPartnerReach(other);
-          } else if (this._bodyPlugins.articulated(other) || reachSpines[row] !== spines) {
-            reach = coincidentPartnerReach(other);
-            if (!this._bodyPlugins.articulated(other)) {
-              reachSpines[row] = spines;
-              reachOf[row] = reach;
-            }
-          } else {
-            reach = reachOf[row];
-          }
-          if (Math.abs(posZ - partnerZ) > reach) continue;
-          if (partnerX + reach < posX || partnerX - reach > ladderEnd) continue;
-          if (!candidateDynamic && !(other.spec && other.spec.dynamic)) continue;
-          if (!other.entity || other.entity.alive === false) continue;
-          const otherMaterial = contactMaterialFor(other.entity, other.spec);
-          if (otherMaterial.ghost) continue;
-          const otherGroups = computeCollisionGroups(other.entity, other.spec, otherMaterial);
-          const otherMember = (otherGroups >>> 16) & 0xffff;
-          if ((candidateMember & (otherGroups & 0xffff)) === 0 || (otherMember & candidateFilter) === 0) continue;
-          if (lanternWardOpenWellPair(candidateEntity, other.entity)) continue;
-          partners.push({ rec: other, x: partnerX, z: partnerZ, reach });
-          if (!coincident && pointHitsCoincidentWindow(other, partnerX, partnerZ, posX, posZ)) {
-            coincident = true;
-          }
-        }
-        if (!coincident) { partners = null; return posX; }
-        partners.sort((a, b) => (a.x - a.reach) - (b.x - b.reach));
-        posX += COINCIDENT_SPAWN_NUDGE;
-        continue;
-      }
+    // Eligible partner windows, built from one full scan: every filter in _notePartner except the
+    // position tests is nudge-invariant, so the ladder only re-tests the +x window overlap.
+    // The ladder only ever walks +x to posX + NUDGE*MAX, and posZ is constant, so a partner can
+    // matter only when its reach square touches that corridor. Harvesting on the corridor (not
+    // just the start point) keeps partners ahead of the walk that a later nudge approaches.
+    const query = this._coincident;
+    query.posX = posX;
+    query.posZ = posZ;
+    query.ladderEnd = posX + COINCIDENT_SPAWN_NUDGE * COINCIDENT_SPAWN_MAX_NUDGES;
+    query.entity = candidateEntity;
+    query.exclude = exclude;
+    query.dynamic = candidateSpec && candidateSpec.dynamic === true;
+    query.member = (candidateGroups >>> 16) & 0xffff;
+    query.filter = candidateGroups & 0xffff;
+    query.hit = false;
+    const partners = query.partners;
+    partners.length = 0;
+    // The verdict is "any eligible partner", order-free. A callback walk leaves no garbage where
+    // an iterator over two kinds of collection made a result object per body.
+    if (query.dynamic) this.records.forEach(this._notePartnerOf);
+    else this.dynamicRecords.forEach(this._notePartnerOf);
+    query.entity = query.exclude = null;
+    if (!query.hit) { partners.length = 0; return posX; }
+    partners.sort((a, b) => (a.x - a.reach) - (b.x - b.reach));
+    posX += COINCIDENT_SPAWN_NUDGE;
+    for (let attempts = 1; attempts < COINCIDENT_SPAWN_MAX_NUDGES; attempts++) {
       // Sorted by (x - reach); the ladder only walks +x, so a two-pointer window covers
       // every partner whose canReach square could still contain posX. The |posZ - z| test
       // completes the square bound — both halves together equal canReachCoincidentWindow.
@@ -2288,6 +2270,57 @@ export class Sg02DynamicBodyOwner {
       posX += COINCIDENT_SPAWN_NUDGE;
     }
     return posX;
+  }
+
+  // One body of the coincident-spawn scan. The cheap column tests (pose, reach window) run before
+  // the record and entity reads.
+  _notePartner(other) {
+    const query = this._coincident;
+    const table = this._bodyTable;
+    if (!other || other === query.exclude) return;
+    const row = other._row;
+    const owned = table.owns(row, other);
+    let partnerX;
+    let partnerZ;
+    if (owned && (table.flags[row] & ROW_FLAG_POSE_KNOWN) !== 0) {
+      partnerX = table.poseX[row];
+      partnerZ = table.poseZ[row];
+    } else {
+      // A record the table does not hold yet (swapped in outside the owner) or whose mirror
+      // is unknown: read the body's f32 pose, the value the mirror would hold.
+      if (!other.body) return;
+      const pose = this._bodyPose(other);
+      partnerX = pose.x;
+      partnerZ = pose.z;
+    }
+    if (!Number.isFinite(partnerX) || !Number.isFinite(partnerZ)) return;
+    let reach;
+    const spines = other.coincidentSpines;
+    if (!owned) {
+      reach = coincidentPartnerReach(other);
+    } else if (this._bodyPlugins.articulated(other) || table.reachSpines[row] !== spines) {
+      reach = coincidentPartnerReach(other);
+      if (!this._bodyPlugins.articulated(other)) {
+        table.reachSpines[row] = spines;
+        table.reach[row] = reach;
+      }
+    } else {
+      reach = table.reach[row];
+    }
+    if (Math.abs(query.posZ - partnerZ) > reach) return;
+    if (partnerX + reach < query.posX || partnerX - reach > query.ladderEnd) return;
+    if (!query.dynamic && !(other.spec && other.spec.dynamic)) return;
+    if (!other.entity || other.entity.alive === false) return;
+    const otherMaterial = contactMaterialFor(other.entity, other.spec);
+    if (otherMaterial.ghost) return;
+    const otherGroups = computeCollisionGroups(other.entity, other.spec, otherMaterial);
+    const otherMember = (otherGroups >>> 16) & 0xffff;
+    if ((query.member & (otherGroups & 0xffff)) === 0 || (otherMember & query.filter) === 0) return;
+    if (lanternWardOpenWellPair(query.entity, other.entity)) return;
+    query.partners.push({ rec: other, x: partnerX, z: partnerZ, reach });
+    if (!query.hit && pointHitsCoincidentWindow(other, partnerX, partnerZ, query.posX, query.posZ)) {
+      query.hit = true;
+    }
   }
 
   // Returns false when a live attachment refuses the remove: the body stays in the world and
@@ -2343,9 +2376,9 @@ export class Sg02DynamicBodyOwner {
       return true;
     }
     if (this._poolRetirable(rec) && this.world.getRigidBody(rec.body.handle) === rec.body && typeof rec.body.setEnabled === 'function') {
-      // Retire, don't free: disabled bodies/colliders leave the broad phase and the solver.
+      // Retire, don't free.
       this._normalizePooledRetirement(rec);
-      rec.body.setEnabled(false);
+      this._parkBody(rec.body);
       let bucket = this._retiredBodyPool.get(rec.poolKey);
       if (!bucket) {
         bucket = [];
@@ -2362,7 +2395,7 @@ export class Sg02DynamicBodyOwner {
     }
     if ((options.deferDisposal || this._removeBudget === 0)
       && this.world.getRigidBody(rec.body.handle) === rec.body && typeof rec.body.setEnabled === 'function') {
-      rec.body.setEnabled(false);
+      this._parkBody(rec.body);
       this._retiredBodiesPendingDisposal.add(rec);
     } else {
       if (this._removeBudget > 0) this._removeBudget--;
@@ -2370,6 +2403,18 @@ export class Sg02DynamicBodyOwner {
     }
     if (this.records.get(id) === rec) this.records.delete(id);
     return true;
+  }
+
+  // Take a dead body out of the solve. Disabling alone does not: Rapier 0.19 keeps solving the
+  // contacts a disabled body already has and starts new ones where it lay, so whatever touches it or
+  // later flies through that spot is stopped by something nobody can see and no contact reports.
+  _parkBody(body) {
+    this._parkedPlace = (this._parkedPlace + 1) % PARKED_PLACES;
+    _vecWriteScratch.x = 0;
+    _vecWriteScratch.y = PARKED_BASE_Y + PARKED_SPACING * this._parkedPlace;
+    _vecWriteScratch.z = 0;
+    setBodyTranslation(body, _vecWriteScratch, false);
+    body.setEnabled(false);
   }
 
   _disposeRetiredBody(rec) {
@@ -3117,7 +3162,14 @@ export class Sg02DynamicBodyOwner {
     }
     for (const impulse of command.impulses || []) {
       const before = journalFor() ? bodyLinvel(rec.body) : null;
-      applyBodyImpulse(rec.body, planeForceInto(impulse, _planeForceScratch), true);
+      const push = planeForceInto(impulse, _planeForceScratch);
+      if (impulse.launch) {
+        const v = bodyLinvel(rec.body), m = positive(rec.effectiveMass, rec.spec.mass);
+        if (impulse.launch.shove > 0) this._charge = { rec, shove: impulse.launch.shove, until: this.tick + CHARGE_SHOVE_TICKS };
+        push.x = (push.x - finite(v.x)) * m;
+        push.z = (push.z - finite(v.z)) * m;
+      }
+      applyBodyImpulse(rec.body, push, true);
       if (rec.floorBody && this._floorLaw && impulse.kind === 'telekinesis' && !rec._floorCarried && !rec._craneHeld) {
         const aim = impulse.provenance?.throwAim;
         if (aim !== undefined) launchFloorThrow(rec, this._floorLaw, aim, this.fixedDt);

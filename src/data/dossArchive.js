@@ -164,10 +164,6 @@ export function dossArchiveEvidence(state) {
   return [vestaEvidence(state), obeliskEvidence(state), lungEvidence(state), lastShiftArchiveEvidence(state)].filter(Boolean);
 }
 
-export function dossArchiveSourceCount(state) {
-  return dossArchiveEvidence(state).length;
-}
-
 export function dossArchiveComplete(state) {
   const retained = new Set(dossArchiveEvidence(state).map(entry => entry.id));
   return DOSS_ARCHIVE_SOURCES.every(source => retained.has(source.id));

@@ -3,7 +3,7 @@
 // Mouth z and the cough anchor do not move.
 
 import { hash32, mulberry32 } from '../core/rng.js';
-import { BOLUS_SECTOR_ID, bolusIrisOpenAmount } from '../data/theBolus.js';
+import { BOLUS_SECTOR_ID } from '../data/theBolus.js';
 
 export const BOLUS_CANAL_COLORS = Object.freeze({
   bank: 0x3a0c10,
@@ -108,10 +108,6 @@ export function irisHoleAcross(openAmount) {
   const amount = openAmount > 0 ? (openAmount < 1 ? openAmount : 1) : 0;
   const inner = 16 + (260 - 16) * amount;
   return inner * 2;
-}
-
-export function bolusIrisOpenAmountAt(simTime) {
-  return bolusIrisOpenAmount(simTime);
 }
 
 function rngFor(seed) {

@@ -48,8 +48,6 @@ export const CALLOUT_TTL_MS = 2600;
 export const MAX_CALLOUT_LINES = 3;
 /** How many named acts of the open line the readout shows before it truncates to the newest. */
 export const MAX_LINE_NAMES = 3;
-/** Style-sheet id for the layer's namespaced sheet. */
-export const STUNT_CALLOUT_STYLE_ID = 'sf-stuntcall-css';
 export const LINE_RATCHET_SELECTOR = '.orr-ratchet';
 export const LINE_RATCHET_CLEARANCE_PX = 48;
 export const STABLE_LOAD_SELECTOR = '.sf-stableload--visible';

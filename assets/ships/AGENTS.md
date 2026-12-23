@@ -5,7 +5,7 @@ machine records (`assets/ships/parts/parts_manifest.json`, `assets/ships/release
 `assets/ships/render-packages/pilots.json`, the maps in `src/render/partsLibrary.js`) outrank prose
 inventories. Release packaging is described in `docs/systems/platforms.md`.
 
-## Ship bodies: Forge only
+## Ship bodies: use Forge
 
 Every whole-ship body — player, NPC, traffic, faction variant — is built and published with
 `tools/blender/forge/FORGE.md`:
@@ -41,9 +41,8 @@ is only known to look right after `scripts/fleet-look.mjs` at chase/close zoom.
    preserves every other row; a full regeneration churns float noise.
 
 The identity (`spacefaceAsset.assetId`) equals the pilot's `runtimeAssetId` and the
-`src/render/partsLibrary.js` maps. Generated release metadata is never hand-edited, and a check is
-never weakened to ship a body; a check pinning an old body (triangle bands, material names) is
-updated to the new body in the same change.
+`src/render/partsLibrary.js` maps. Generated release metadata is never hand-edited. A check pinning
+an old body (triangle bands, material names) is updated to the new body in the same change.
 
 ## Places, stations, props
 

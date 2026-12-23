@@ -196,13 +196,3 @@ function relationSummary(meta) {
     rivals: rivals.length ? rivals.join(', ') : 'none',
   };
 }
-
-function standingEffect(rep, meta) {
-  const short = meta.short || meta.name;
-  if (rep <= AGGRO_THRESHOLD) return short + ' forces may treat you as hostile on sight.';
-  if (rep >= 400) return short + ' stations regard you as a trusted operator.';
-  if (rep >= 150) return short + ' contract handlers are more likely to trust your work.';
-  if (rep <= -400) return short + ' crews are looking for a reason to escalate.';
-  if (rep < 0) return short + ' contacts are cold; small mistakes will travel.';
-  return short + ' remains neutral; contracts and trade can still move the needle.';
-}

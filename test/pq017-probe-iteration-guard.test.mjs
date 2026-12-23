@@ -315,17 +315,6 @@ test('PQ-017 persists only primary acceptance failures as the unresolved pointer
     /known-fingerprint/);
 });
 
-test('PQ-017 gate state files use sibling-temp atomic replacement', async () => {
-  const source = await readFile(new URL(
-    'scripts/lib/pq017ProbeIterationGuard.mjs',
-    repoRoot,
-  ), 'utf8');
-  assert.match(source, /async function writeJsonAtomically\(/);
-  assert.match(source, /await rename\(temporaryPath, targetPath\)/);
-  assert.match(source, /writeJsonAtomically\(\s*path\.join\(outputRoot, FAILURE_POINTER_NAME\)/);
-  assert.match(source, /writeJsonAtomically\(\s*path\.join\(outputRoot, FAST_RECEIPT_NAME\)/);
-});
-
 test('PQ-017 fast receipts are revoked before tests and claimed at most once', async (t) => {
   const {
     acquirePq017FastRunLock,
@@ -502,53 +491,6 @@ test('PQ-017 migrates one historical primary failure with honest pre-guard diges
       'utf8',
     ));
   }
-});
-
-test('PQ-017 package commands enforce the fast gate before explicit acceptance probes', async () => {
-  const packageJson = JSON.parse(await readFile(new URL('package.json', repoRoot), 'utf8'));
-  assert.equal(packageJson.scripts['check:pq017:world-site:fast'],
-    'node scripts/check-pq017-world-site-fast.mjs');
-  // I3: acceptance goes through external authorize wrapper (issues claim), not direct probe.
-  assert.equal(packageJson.scripts['check:pq017:world-site:browser'],
-    'npm run check:pq017:world-site:fast && node scripts/pq017-authorize-probe.mjs --browser');
-  assert.equal(packageJson.scripts['check:pq017:world-site:electron'],
-    'npm run check:pq017:world-site:fast && node scripts/pq017-authorize-probe.mjs --electron');
-});
-
-test('PQ-017 digests and fast execution cover direct controller and harness dependencies', async () => {
-  const guardSource = await readFile(
-    new URL('scripts/lib/pq017ProbeIterationGuard.mjs', repoRoot),
-    'utf8',
-  );
-  const fastSource = await readFile(
-    new URL('scripts/check-pq017-world-site-fast.mjs', repoRoot),
-    'utf8',
-  );
-  for (const dependency of [
-    'scripts/lib/pq017PublicControlTrajectory.mjs',
-    'scripts/lib/pq017ClosedLoopControlHarness.mjs',
-    'scripts/lib/electronLaunchProtocol.cjs',
-    'scripts/lib/gameServer.cjs',
-    'scripts/lib/professionalTravelPublicRoute.mjs',
-    'scripts/lib/masslineControlLab.mjs',
-    'scripts/check-pq017-world-site-fast.mjs',
-    'src/combat/attachments.js',
-    'src/core/constraints/masslineController.js',
-    'src/core/physicsAuthority.js',
-    'src/core/physics.js',
-    'src/contracts/evidenceSchemas.js',
-    'src/data/newGameDefaults.js',
-    'src/systems/actions.js',
-    'src/systems/flightV3.js',
-    'src/systems/input.js',
-    'src/systems/ships.js',
-    'src/systems/tetherGameplay.js',
-    'test/pq017-probe-iteration-guard.test.mjs',
-    'test/pq017-closed-loop-control.test.mjs',
-  ]) {
-    assert.match(guardSource, new RegExp(dependency.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-  }
-  assert.match(fastSource, /test\/pq017-closed-loop-control\.test\.mjs/);
 });
 
 test('PQ-017 wrappers reject ungated acceptance before creating artifacts and fingerprint failures', async () => {

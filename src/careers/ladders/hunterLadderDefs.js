@@ -112,7 +112,7 @@ const unlockPrereq = Object.freeze({
 /**
  * Data-driven ladder definition for CL-00 registerLadderDefinition().
  * Six embodied steps: lawful bounty intelligence → pursuit/escalation →
- * doctrine combat → capture/choice → ledger fork → Wasp ownership.
+ * doctrine combat → capture/choice → ledger fork → Shiv ownership.
  */
 export const HUNTER_LADDER_DEF = Object.freeze({
   careerId: HUNTER_LADDER_CAREER_ID,
@@ -484,7 +484,7 @@ export const HUNTER_LADDER_DEF = Object.freeze({
     Object.freeze({
       id: 'role_hull_capstone',
       index: 5,
-      title: 'Wasp Command',
+      title: 'Shiv Command',
       theme: 'physical_role_hull_ownership',
       prerequisites: Object.freeze([
         Object.freeze({
@@ -495,18 +495,18 @@ export const HUNTER_LADDER_DEF = Object.freeze({
       ]),
       eventsConsumed: Object.freeze([HUNTER_LADDER_LIVE_EVENTS.SHIP_PURCHASED]),
       objective: Object.freeze({
-        playerVisible: 'Own a Wasp. Carry the next warrant in it.',
+        playerVisible: 'Own a Shiv. Carry the next warrant in it.',
         teach: 'A career becomes physical when the right hull is yours.',
       }),
       dialogue: Object.freeze({
-        acceptLine: 'Own a Wasp. Carry the next warrant in it.',
-        successLine: 'Wasp registered. Warrant work is yours.',
-        failLine: 'No Wasp on the ownership ledger.',
-        recoveryLine: 'Register a Wasp. Warrants wait.',
+        acceptLine: 'Own a Shiv. Carry the next warrant in it.',
+        successLine: 'Shiv registered. Warrant work is yours.',
+        failLine: 'No Shiv on the ownership ledger.',
+        recoveryLine: 'Register a Shiv. Warrants wait.',
       }),
       recovery: Object.freeze({
         cooldownS: 0,
-        hint: 'Register a Wasp. Warrants wait.',
+        hint: 'Register a Shiv. Warrants wait.',
       }),
       rewards: Object.freeze({}),
       params: Object.freeze({ roleHullDefId: HUNTER_ROLE_HULL_DEF_ID }),

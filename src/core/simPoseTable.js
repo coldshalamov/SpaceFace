@@ -75,9 +75,6 @@ function bindViews(buffer, capacity, offset = 0, components = capacity * POSE_RO
   };
 }
 
-const sabAvailable = () => typeof SharedArrayBuffer === 'function'
-  && (typeof globalThis === 'undefined' || globalThis.crossOriginIsolated !== false);
-
 function bindSharedTable(buffer, capacity) {
   if (typeof SharedArrayBuffer !== 'function' || !(buffer instanceof SharedArrayBuffer)
     || !Number.isSafeInteger(capacity) || capacity < 1) return null;
@@ -101,14 +98,6 @@ function stampFormat(views) {
 function validFormat(views) {
   return views.header[H_MAGIC] === POSE_TABLE_MAGIC
     && views.header[H_VERSION] === POSE_TABLE_VERSION;
-}
-
-/** Main realm: mint the shared table (null when SharedArrayBuffer is unavailable). */
-export function createSharedPoseTable(capacity = POSE_TABLE_DEFAULT_CAPACITY) {
-  if (!sabAvailable() || !Number.isSafeInteger(capacity) || capacity < 1) return null;
-  const sab = new SharedArrayBuffer(SHARED_CONTROL_BYTES + 2 * poseTableByteLength(capacity));
-  for (const bank of bindSharedTable(sab, capacity).banks) stampFormat(bank);
-  return { sab, capacity };
 }
 
 const finiteOr = (value, fallback = 0) => (Number.isFinite(value) ? value : fallback);

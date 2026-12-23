@@ -38,18 +38,6 @@ export const NO_PAPERS_TUNING = Object.freeze({
 
 export const PL_151_DARK_SOLD_FLAG = 'plantsPl151DarkSold';
 
-export const JUNK_COMMODITIES = Object.freeze([
-  'cmdty_scrap_metal',
-  'cmdty_salvage_electronics',
-  'cmdty_alloys',
-  'cmdty_silicate',
-]);
-
-export function junkFor(podId) {
-  const h = hash32('plantsPl151Junk', String(podId));
-  return JUNK_COMMODITIES[h % JUNK_COMMODITIES.length];
-}
-
 export function darkPayFor(mass, podId, t = NO_PAPERS_TUNING) {
   const m = Math.max(0, Number(mass) || 0);
   const wobble = (hash32('plantsPl151Pay', String(podId)) % 25) / 100; // 0..0.24, deterministic

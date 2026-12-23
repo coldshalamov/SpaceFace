@@ -1,6 +1,6 @@
 import { getCombatKernel } from '../combat/kernel.js';
 import { usesMountedBurst } from '../combat/mountedBurst.js';
-import { ContactKind, ObjectiveKind, wrapAngle } from './contracts.js';
+import { ContactKind, ObjectiveKind } from './contracts.js';
 import {
   authorizeAIEngagement,
   isHostileForAI,
@@ -272,12 +272,6 @@ function authorizeOffensiveAction(state, actor, def, request) {
     wanted: isPlayerWanted(state),
     recentlyDamaged: false,
   });
-}
-
-export function escapeAlignment(self, target) {
-  if (!self || !target) return 0;
-  const desired = Math.atan2(self.pos.z - target.pos.z, self.pos.x - target.pos.x);
-  return Math.abs(wrapAngle(desired - self.rot));
 }
 
 function inferTargetKinds(target = {}) {

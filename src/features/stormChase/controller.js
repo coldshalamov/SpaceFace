@@ -150,13 +150,6 @@ export function forecastStorm(plan, simTime, horizon = 8) {
   return sampleStorm(plan, finite(simTime) + clamp(finite(horizon), 0, STORM_LIMITS.maxForecastHorizon));
 }
 
-/** Bounded trajectory read for HUD/planners; this is a forecast, never a second simulation. */
-export function stormForecastTrail(plan, simTime, { horizon = 12, samples = 5 } = {}) {
-  const count = clamp(Math.floor(finite(samples, 5)), 2, STORM_LIMITS.maxForecastSamples);
-  const span = clamp(finite(horizon, 12), 0, STORM_LIMITS.maxForecastHorizon);
-  return Array.from({ length: count }, (_, index) => forecastStorm(plan, simTime, span * index / (count - 1)));
-}
-
 function angularExposure(angle, front) {
   const distance = Math.abs(stormAngleDelta(angle, front.gapAngle));
   return smooth((distance - front.gapHalfAngle) / front.gapSoftAngle);

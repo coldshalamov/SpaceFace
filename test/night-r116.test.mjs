@@ -37,6 +37,7 @@ function boot(extra = []) {
 
 function tickOnce(h) {
   h.runtime._livedScanAt = null;
+  h.runtime._strangerScanAt = null;
   h.state.encounterDirector.stats = {};
   tickLivedVignettes(h.runtime);
 }
@@ -133,10 +134,15 @@ test('roster enumeration stops at the first match (populated fight, late raider)
   h.state.entityList = countingList(arr, counter);
   tickOnce(h);
   assert.equal(h.requests.length, 0);
-  assert.equal(counter.reads, 4, 'indices 0..3 only: first-match exit, no full walk');
-  // Mutant trace: a no-early-exit scan reads every index and fails the pin above.
+  // Two first-match walks per tick since the stranger lane: the 1 s stranger pass
+  // ahead of the 6 s zone scan repeats the fighting guard, so indices 0..3 are read
+  // once by each pass (4 + 4) and the walk still stops at the raider.
+  assert.equal(counter.reads, 8, 'indices 0..3 twice: first-match exit per pass, no full walk');
+  // Mutant trace: no-early-exit scans read every index on both passes and fail the pin above.
   let mutantReads = 0;
-  for (let i = 0; i < arr.length; i++) { mutantReads++; void arr[i]; }
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < arr.length; i++) { mutantReads++; void arr[i]; }
+  }
   assert.ok(counter.reads < mutantReads, 'live scan undercuts the full-scan mutant');
 });
 

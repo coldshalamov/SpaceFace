@@ -2,14 +2,22 @@
    SpaceFace · bundled type (self-hosted, offline-safe).
    The two faces of the frontend direction (design/frontend/direction/DIRECTION_SHEET.md §3):
    Bricolage Grotesque for display (names, screen titles, hero numbers) and Instrument Sans for
-   text and data numerals (tabular figures are in the vendored file). Spline Sans Mono stays for
+   text and data numerals (tabular figures are in the vendored file); each with its true italic.
+   Spline Sans Mono stays for
    Asteroid Works' numerals only (design/ASTEROID_WORKS_DESIGN_LAW.md §3.3). Saira SemiCondensed,
    the IBM Plex trio and the static Bricolage 600 instance retired with Frontend Task D — the
-   variable Bricolage file covers 200–800. All OFL; the licence text ships in styles/fonts/.
+   variable Bricolage file covers 200–800. All OFL; the licence text ships in styles/fonts/ beside
+   each family.
    ============================================================================ */
 
+/* Instrument Sans ships as the full-axis build of the same upstream release (wght 400–700,
+   wdth 75–100; glyph-for-glyph identical to the old weight-only file at default width) and
+   with its true italic. Before the italics landed, every `font-style: italic` in the frontend
+   was an upright the browser skewed. */
 @font-face { font-family:"Instrument Sans"; font-style:normal; font-weight:400 700;
-  font-display:swap; src:url("/styles/fonts/instrument-sans-var.woff2") format("woff2"); }
+  font-stretch:75% 100%; font-display:swap; src:url("/styles/fonts/instrument-sans-var.woff2") format("woff2"); }
+@font-face { font-family:"Instrument Sans"; font-style:italic; font-weight:400 700;
+  font-stretch:75% 100%; font-display:swap; src:url("/styles/fonts/instrument-sans-var-italic.woff2") format("woff2"); }
 @font-face { font-family:"Spline Sans Mono"; font-style:normal; font-weight:500;
   font-display:swap; src:url("/styles/fonts/spline-sans-mono-500.woff2") format("woff2"); }
 
@@ -22,6 +30,13 @@
   unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family:"Archivo"; font-style:normal; font-weight:100 900; font-stretch:62% 125%;
   font-display:swap; src:url("/styles/fonts/archivo-var-latin-ext-standard-normal.woff2") format("woff2");
+  unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+/* Archivo's true italic (10°), the same two subsets and ranges as the upright. */
+@font-face { font-family:"Archivo"; font-style:italic; font-weight:100 900; font-stretch:62% 125%;
+  font-display:swap; src:url("/styles/fonts/archivo-var-latin-standard-italic.woff2") format("woff2");
+  unicode-range:U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family:"Archivo"; font-style:italic; font-weight:100 900; font-stretch:62% 125%;
+  font-display:swap; src:url("/styles/fonts/archivo-var-latin-ext-standard-italic.woff2") format("woff2");
   unicode-range:U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 
 /* fh2: SpaceFace Stencil — Archivo variable instanced at wght 800 / wdth 112
@@ -45,3 +60,38 @@
   font-display: swap;
   src: url('/styles/fonts/bricolage-grotesque-var.woff2') format('woff2');
 }
+
+/* SpaceFace Symbols: the arrows, comparison signs and shape marks the text faces lack
+   (styles/fonts/vendor-symbol-faces.py builds and checks the four files). Every type stack names
+   it ahead of the system fonts, so a → beside Archivo or Instrument Sans is drawn to their weight
+   on every OS instead of by Segoe UI, Helvetica or DejaVu. The four ranges are disjoint: the
+   variable part is Inter 4.1 (weight and optical size, so it draws bold as real bold) and the
+   others are what Inter lacks, from Noto Sans Symbols 2, Noto Sans Symbols and Noto Sans Math.
+   Each is fetched only when one of its marks is on screen.
+   The rules carry the SAME descriptors on purpose: faces join into one composite face only when
+   their descriptors match. With a part declared at 400 alone, a 400-weight → was matched to that
+   face, found missing, and fell through to a system font without ever reaching the variable part. */
+@font-face { font-family:"SpaceFace Symbols"; font-style:normal; font-weight:100 900;
+  font-display:swap; src:url("/styles/fonts/spaceface-symbols-var.woff2") format("woff2");
+  unicode-range:U+00B1, U+00D7, U+00F7, U+2080-2089, U+2190-2199, U+21BB, U+21D2, U+2212, U+221E, U+2248, U+2260,
+    U+2264-2265, U+2295, U+2297-2298, U+23CF, U+24B6-24B7, U+24CD-24CE, U+25A0-25A2, U+25AA, U+25B2-25B3, U+25B6,
+    U+25BC-25BD, U+25C6-25C7, U+25CB, U+25CF, U+25EF, U+2600, U+2605-2606, U+26A0, U+2713; }
+@font-face { font-family:"SpaceFace Symbols"; font-style:normal; font-weight:100 900;
+  font-display:swap; src:url("/styles/fonts/spaceface-symbols-extra.woff2") format("woff2");
+  unicode-range:U+21AF, U+2299, U+2316, U+25A3-25A4, U+25AE-25AF, U+25B8, U+25BE, U+25C2, U+25C8-25C9, U+25CC-25CE,
+    U+25D0, U+25EC, U+25FE, U+2622, U+26A1, U+26CF, U+26D4, U+2714-2716, U+271A, U+2726-2727, U+27A4, U+2B1F, U+2B21-2B22; }
+@font-face { font-family:"SpaceFace Symbols"; font-style:normal; font-weight:100 900;
+  font-display:swap; src:url("/styles/fonts/spaceface-symbols-stations.woff2") format("woff2");
+  unicode-range:U+2301-2302, U+2692, U+2694, U+2696, U+2699, U+26E8; }
+@font-face { font-family:"SpaceFace Symbols"; font-style:normal; font-weight:100 900;
+  font-display:swap; src:url("/styles/fonts/spaceface-symbols-math.woff2") format("woff2");
+  unicode-range:U+21E2, U+2229-222A, U+224B, U+2261, U+2282-2283, U+2588, U+258C, U+2591-2593, U+27EA-27EB, U+29E1-29E2; }
+
+/* Atkinson Hyperlegible Next: the face the Readable font setting (html.sf-dyslexia) names in
+   its stacks. It was never bundled, so the setting fell through to Comic Sans or Verdana.
+   wght 200-800, with its italic. OpenDyslexic stays first in those stacks, unbundled: a
+   player who has it installed keeps it. */
+@font-face { font-family:"Atkinson Hyperlegible Next"; font-style:normal; font-weight:200 800;
+  font-display:swap; src:url("/styles/fonts/atkinson-hyperlegible-next-var.woff2") format("woff2"); }
+@font-face { font-family:"Atkinson Hyperlegible Next"; font-style:italic; font-weight:200 800;
+  font-display:swap; src:url("/styles/fonts/atkinson-hyperlegible-next-var-italic.woff2") format("woff2"); }

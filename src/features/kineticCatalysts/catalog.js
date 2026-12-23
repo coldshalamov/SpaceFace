@@ -9,7 +9,6 @@ function frozen(value) {
   return value;
 }
 
-export const CATALYST_IDS = Object.freeze(['orbital_magazine', 'aftershock_core', 'load_bridge']);
 export const CATALYST_EXCLUSIVE_GROUP = 'kinetic_catalyst';
 
 export const KINETIC_LIMITS = frozen({
@@ -100,7 +99,6 @@ export const KINETIC_CATALYSTS = frozen([
 ]);
 
 export const CATALYST_MODULES = Object.freeze(KINETIC_CATALYSTS.map(record => record.module));
-export const CATALYST_CATALOG = KINETIC_CATALYSTS;
 
 /** Unknown values stay unknown; an absent/invalid fitting never selects a default relic. */
 export function resolveCatalyst(id) {

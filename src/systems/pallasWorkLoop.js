@@ -3,7 +3,6 @@
 import { PALLAS_SHIFT as C, freshPallasShift, normalizePallasShift, pallasShiftActor, pallasShiftRecordId, pallasShiftMarks, pallasShiftSlot } from '../data/pallasWorkShift.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { resolveDockAnchor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
-export const PALLAS_WORK_SECTOR_ID = C.sectorId;
 // Retained export for callers; these are measured passage stages, not the obsolete cargo claims.
 export const PALLAS_HANDOFF_ORDER = Object.freeze(['escort_join', 'sker_marks', 'hollow_hub']);
 const terminal = new Set(['arrived', 'lost']);

@@ -138,10 +138,11 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // the HUD — Swarm's teaching card, chain and round words, stunt column and kill feed; the alert
   // pills, the jettison confirm, the sector postcard, the tutorial card, the two prompt-deck
   // adapters, the hold plates; and the station's trade strip.
-  { id: 'swarm-teach', screen: 'crucibleHud', overlay: 'teach', backdrop: 'foundry' },
-  // Round 1 as a player meets it: ONE verb card in the margin, no second surface naming the same verb.
+  // The Rope's lines, each beside the thing it names: three ships stuck to the haul, and round 1's crate.
+  { id: 'swarm-teach', screen: 'crucibleHud', overlay: 'teach-haul', backdrop: 'foundry' },
   { id: 'swarm-round1', screen: 'crucibleHud', overlay: 'teach', backdrop: 'foundry' },
   { id: 'swarm-chain', screen: 'crucibleHud', overlay: 'swarm-chain', backdrop: 'foundry' },
+  { id: 'swarm-freight', screen: 'crucibleHud', overlay: 'swarm-freight', backdrop: 'foundry' },
   { id: 'swarm-line-technique', screen: 'crucibleHud', overlay: 'swarm-line-technique', backdrop: 'foundry' },
   { id: 'swarm-combo', screen: 'crucibleHud', overlay: 'swarm-combo', backdrop: 'foundry' },
   { id: 'swarm-slam', screen: 'crucibleHud', overlay: 'swarm-slam', backdrop: 'foundry' },
@@ -237,8 +238,10 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'station-hub-first-dock', screen: 'station', tab: 'concourse', backdrop: 'shell', risk: 'firstDock' },
   { id: 'station-factions', screen: 'station', tab: 'factions', backdrop: 'shell' },
   { id: 'station-bar', screen: 'station', tab: 'bar', backdrop: 'shell' },
+  { id: 'station-bar-noticed', screen: 'station', tab: 'bar', backdrop: 'shell', noticed: 'kessler' },
   { id: 'station-bar-coreborn', screen: 'station', tab: 'bar', backdrop: 'shell', focus: 'Koda Craine' },
   { id: 'station-bar-beltborn', screen: 'station', tab: 'bar', backdrop: 'shell', dock: 'station_ceres' },
+  { id: 'station-bar-pitborn', screen: 'station', tab: 'bar', backdrop: 'shell', dock: 'station_forge' },
   { id: 'manifest', screen: 'manifest', backdrop: 'shell' },
   { id: 'manifest-hand', screen: 'manifest', backdrop: 'shell', manifestStake: 25 },
   // Story-reward readers (tools/ui-bench.js seedStoryRewardShot): the Concord docket officer for a
@@ -251,14 +254,22 @@ export const UI_BENCH_SHOTS = Object.freeze([
 
   { id: 'crucible', screen: 'crucible', backdrop: 'world' },
   { id: 'crucible-door', screen: 'crucible', backdrop: 'world' },
+  { id: 'crucible-door-first', screen: 'crucible', backdrop: 'world', firstDoor: true },
+  { id: 'crucible-door-seven', screen: 'crucible', backdrop: 'world', sevenShips: true },
+  ...[
+    ['hitch', 'ship_kestrel', 1.42, 2.24],
+    ['mule', 'ship_mule', 1.44, 2.42],
+    ['shiv', 'ship_wasp', 1.18, 2.12],
+    ['hornet', 'ship_hornet', 1.52, 1.88],
+  ].flatMap(([name, demoHull, before, after]) => [before, after].map((demoAt, index) => ({
+    id: `crucible-door-demo-${name}-${index + 1}`, screen: 'crucible', backdrop: 'world', demoHull, demoAt,
+  }))),
+  { id: 'crucible-door-all-ships', screen: 'crucible', backdrop: 'world' },
+  { id: 'crucible-door-saucer-outline', screen: 'crucible', backdrop: 'world' },
+  { id: 'crucible-door-saucer-owned', screen: 'crucible', backdrop: 'world' },
   { id: 'swarm-play', screen: 'swarmPlay', backdrop: 'world' },
   { id: 'rig-swarm', screen: 'swarmPlay', rig: 'swarm', backdrop: 'world' },
-  { id: 'crucible-draft', screen: 'crucibleDraft', backdrop: 'world' },
-  { id: 'crucibleDraft', screen: 'crucibleDraft', backdrop: 'world' },
-  // the armory Review equipment opens before round 1: one free gun, nothing in the purse
-  { id: 'crucible-draft-opening', screen: 'crucibleDraft', backdrop: 'world', opening: true },
-  { id: 'crucible-rearm', screen: 'crucibleDraft', backdrop: 'world', ruleset: 'scored' },
-  { id: 'crucible-draft-kiln', screen: 'crucibleDraft', backdrop: 'world', kiln: true },
+  { id: 'crucible-rearm', screen: 'crucibleDraft', backdrop: 'world', ruleset: 'block' },
   // OVH-01b: the Pilot Tree cards over the between-round draft (a seeded hand; `pilot` picks which).
   { id: 'pilot-cards', screen: 'pilotCards', backdrop: 'world' },
   { id: 'pilot-cards-short', screen: 'pilotCards', backdrop: 'world', pilot: 'short' },
@@ -274,15 +285,18 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'pilot-cards-kiln', screen: 'pilotCards', backdrop: 'world', pilot: 'kiln' },
   { id: 'crucible-refit', screen: 'crucibleRefit', backdrop: 'world' },
   { id: 'crucibleRefit', screen: 'crucibleRefit', backdrop: 'world' },
+  { id: 'crucible-refit-swarm-bench', screen: 'crucibleRefit', backdrop: 'world', ruleset: 'swarm', bench: true },
   { id: 'crucible-refit-swarm', screen: 'crucibleRefit', backdrop: 'world', ruleset: 'swarm' },
   { id: 'crucible-results', screen: 'crucibleResults', backdrop: 'world' },
   { id: 'crucibleResults', screen: 'crucibleResults', backdrop: 'world' },
   // CX-024: the run ended early (End run from pause) — no death, so the right half is the
   // "Your run" panel instead of the Fatal blow; the case the Director's review called thin.
+  { id: 'crucible-results-walked', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', walked: true },
   { id: 'crucible-results-early', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', early: true },
   // C01-03: the round-30 Swarm win (THE PIT IS YOURS / Take the win / Keep going).
   { id: 'crucible-results-win', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', win: true },
   // fh2-feel-swarm-curve-31: the Run Over plate carrying its held-ranks strip under the build.
+  { id: 'run-over-test-flight', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', heldRanks: true },
   { id: 'run-over', screen: 'crucibleResults', backdrop: 'world', ruleset: 'swarm', heldRanks: true },
 
   { id: 'asteroid-works', screen: 'drill', backdrop: 'world', drill: 'claimed' },
@@ -306,6 +320,8 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'loading', screen: 'bootOverlay', backdrop: 'title' },
   { id: 'runtime-failure', screen: 'bootOverlay', backdrop: 'space', loading: 'reconnecting' },
   { id: 'loading-swarm', screen: 'bootOverlay', backdrop: 'title', loading: 'swarm' },
+  // The same Swarm launch, then the simulation dies: one message over the dark.
+  { id: 'loading-failed', screen: 'bootOverlay', backdrop: 'title', loading: 'failed' },
   { id: 'loading-adventure', screen: 'bootOverlay', backdrop: 'title', loading: 'adventure' },
   // The late load's counted pass: `Warming the lights` with the texture upload complete, where the
   // shell used to print a finished count beside a 90 % bar (POLISH-2 / FRAME-QA-2 row 3).

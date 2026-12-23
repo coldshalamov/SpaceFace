@@ -193,7 +193,7 @@ test('Daily overrides a checkpoint and Retry keeps the original board date acros
     const original = launchDaily(match);
     assert.equal(original.crucibleSetup.survivalSetup.wave, 1);
     assert.equal(original.crucibleSetup.survivalSetup.seed, SEED_A);
-    assert.match(textLines(match.root).join(' '), /Clear 5 rounds for a one-time 150 cr bonus/);
+    assert.match(textLines(match.root).join(' '), /Clear 5 rounds for a one-time bonus/);
     const scenarioContract = JSON.parse(readFileSync(new URL('../src/data/scenarios/47a.scenario.json', import.meta.url)));
     const init = await lane.init({ profile: 'production', seed: SEED_A, scenarioContract });
     const { state, registry } = lane.host;

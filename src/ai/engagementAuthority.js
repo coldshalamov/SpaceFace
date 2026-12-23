@@ -439,6 +439,11 @@ export function isHostileForAI(state, self, other) {
   const selfAi = selfData ? selfData.ai : null;
   const otherAi = otherData ? otherData.ai : null;
 
+  // The pilot said it on the hail and is stopping: the law holds its fire until that hold ends.
+  if (state?.lawSecurity?.playerSurrender?.asked === true
+    && state.lawSecurity.playerSurrender.phase === 'holding'
+    && ((other.id === state.playerId && selfAi?.lawful) || (self.id === state.playerId && otherAi?.lawful))) return false;
+
   // X-02 v4: the Claim Jumper's wing is authorized against the player while its raid beat is
   // live — without this, engagementAuthority refuses every shot 'target_not_hostile'.
   if (selfData && selfData.onboardingRaidWing === true

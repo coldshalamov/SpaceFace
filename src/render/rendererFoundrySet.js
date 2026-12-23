@@ -37,6 +37,19 @@ export const rendererFoundrySet = {
     return true;
   },
 
+  // The sim speaks for a press (`audio:foundryPress`, one edge per phase) only on ticks it runs it.
+  // The install record remembers who has spoken, so a set built later starts in the same state.
+  _onFoundryPressCue(p) {
+    const install = this._foundryArenaToyInstall;
+    if (!install || typeof p?.id !== 'string') return;
+    (install.spoken || (install.spoken = new Set())).add(p.id);
+    this._foundrySet?.pressSpoke?.(p.id);
+  },
+
+  _replayFoundryPressCues(set) {
+    for (const id of this._foundryArenaToyInstall?.spoken ?? []) set.pressSpoke?.(id);
+  },
+
   _syncFoundrySet(event, run) {
     // Reconciled first and unconditionally: the non-Foundry stage arenas exist exactly where
     // the Foundry early-out below would otherwise return before ever reaching them. Optional
@@ -73,6 +86,7 @@ export const rendererFoundrySet = {
       else if (pos) Object.assign(set.center, foundryHallAnchorForStart(pos));
       const install = this._foundryArenaToyInstall;
       if (install) set.installArenaToys?.(install.toySpecs, install.installedAtSim, install.foundryMachineStartedAt, install.fieldSpecs);
+      this._replayFoundryPressCues?.(set);
       if (this._foundryTally) set.updateTally(this._foundryTally.wave, this._foundryTally.remaining);
       set.frame(0, this._frameMembrane, arenaStageFrameOptions(this));
       set.ready.then(() => {
@@ -182,6 +196,8 @@ export const rendererFoundrySet = {
     // the current room's actual collision poses, including any spawn relocation.
     if (set.installBanks(this.state.entityList, this.state.run?.wave)) this._shadowMapDirty = true;
     set.tintBodies(this._entityFrame?.shipAux, this._asteroidInstancePool);
+    options.saucerFlight = this.state.run?.telemetry?.saucerFlight === true;
+    options.discharge = this.state.run?.telemetry?.discharge === true;
     set.frame(dt, this._frameMembrane, options);
     updateIronMawFirebox(this, dt);
   },

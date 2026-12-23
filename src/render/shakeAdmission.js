@@ -64,6 +64,7 @@ export const CAMERA_CAUSE_CLASS = Object.freeze({
   perfectRelease: 'hero',
   ploughKill: 'hero',
   bossBreak: 'hero',
+  ramBlade: 'hero',
   // the player's own continuous textures: boost opening the camera, strain on the player's own
   // line, the gyre's hum, the jump drive - all on the player's own ship
   boost: 'own',

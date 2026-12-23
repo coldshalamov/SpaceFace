@@ -5,7 +5,7 @@ import * as THREE from 'three';
 // visual bounding box is exactly the authored collision slab (96 × 4.16 × 33.8 WU) and the
 // rigid-opaque batch keeps a single specimen. Value carries the finish instead of geometry:
 //
-//   - a light working deck and alternate hatch panels;
+//   - a worn mid-value working deck and alternate hatch panels;
 //   - two mid-value clamp rails down the deck (hold-downs, not decoration);
 //   - one dark recessed channel through the middle of the deck (the dark share the old
 //     flat slab never had under the gameplay key);
@@ -19,11 +19,11 @@ import * as THREE from 'three';
 export function createFoundryBankSurface() {
   const positions = [], normals = [], colors = [];
   const palette = {
-    // X1 style bible §3: three values. The deck is the light primary, the clamp rails are
-    // the mid secondary, the recessed channel and end margins are the dark mechanical share.
-    panel: new THREE.Color(0x9ba3ab),
-    panelAlternate: new THREE.Color(0x8e969e),
-    rail: new THREE.Color(0x6d7680),
+    // X1 style bible §3: three values. The deck is the primary, the clamp rails are
+    // the darker secondary, the recessed channel and end margins are the dark mechanical share.
+    panel: new THREE.Color(0x60666b),
+    panelAlternate: new THREE.Color(0x555c62),
+    rail: new THREE.Color(0x474e55),
     recess: new THREE.Color(0x262b31),
     margin: new THREE.Color(0x30363d),
     housing: new THREE.Color(0x4a525a),
@@ -32,8 +32,8 @@ export function createFoundryBankSurface() {
     end: new THREE.Color(0x3d444c),
     skirt: new THREE.Color(0x1e2328),
     bottom: new THREE.Color(0x14181d),
-    bevel: new THREE.Color(0xa7afb7),
-    endBevel: new THREE.Color(0x8f979f),
+    bevel: new THREE.Color(0x7f868c),
+    endBevel: new THREE.Color(0x6c7379),
     mark: new THREE.Color(0xd9a03a),
   };
   function quad(points, normal, color) {

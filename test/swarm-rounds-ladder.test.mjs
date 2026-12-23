@@ -51,7 +51,7 @@ import {
 const ROPE_REACH_WU = OPENING_POCKET_FLY_WU;
 const ROUNDS = [1, 2, 3, 4, 5];
 const ROUND_VERBS = ['rope', 'rope', 'throw', 'throw'];
-const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['lancer_sniper'], 3: ['detonator_dart'], 4: ['bruiser_brawler'], 5: [] };
+const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['lancer_sniper', 'corsair_raider'], 3: ['detonator_dart', 'reaver_pirate'], 4: ['bruiser_brawler', 'load_tug'], 5: [] };
 
 test('Foundry from launch through the Maw to round six uses the earned hand, real hits and one bank', t => {
   const seed = 99;
@@ -79,8 +79,7 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
   const phases = watch('ai:doctrinePhase'), results = watch('run:resultsReady');
   const gun = WEAPONS.find(w => w.id === 'wpn_pulse_laser_s');
   state.mode = 'loading';
-  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, arenaId: FOUNDRY_ARENA_ID,
-    openArmoryBeforeRound1: false });
+  bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed, arenaId: FOUNDRY_ARENA_ID });
   bus.emit('run:loadoutReady', {});
   bus.emit('run:openingPrepareRequested', {});
   state.mode = 'flight';
@@ -102,6 +101,7 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
       bolts = volley();
       continue;
     }
+    if (phase === 'draft') bus.emit('run:breathEndRequested', { wave, runToken: state.run.retireToken });
     if (phase !== 'active') continue;
     const pack = enemies();
     if (!pack.length) continue;
@@ -109,7 +109,9 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
     if (wave === 6) break;
     if (wave === 1 && !struckRock) {
       const attacking = new Set(phases.filter(p => p.fireWindow).map(p => p.entityId));
-      if (attacking.size < 2 && step < 600) continue;
+      // Nothing flies in this harness, and nobody shoots from outside the picture: bring the pack in.
+      if (step === 200) pack.forEach((e, i) => { e.pos.x = pilot.pos.x - 90; e.pos.z = pilot.pos.z + (i - 1) * 30; });
+      if (attacking.size < 2 && step < 1200) continue;
       assert.ok(attacking.size >= 2, 'two Wasps have committed in the opening pack');
       const rock = state.entityList.find(e => e.alive && e.data?.[SWARM_DEBRIS_TAG]);
       assert.ok(rock);
@@ -187,7 +189,7 @@ test('a pre-room-cut checkpoint keeps its build and seed and seats the Maw in th
   let install;
   bus.on('survivalArena:installed', payload => { install = payload; });
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: resume.ruleset, seed: resume.seed,
-    arenaId: resume.arenaId, resume, openArmoryBeforeRound1: false });
+    arenaId: resume.arenaId, resume });
   bus.emit('run:loadoutReady', {});
   bus.emit('run:openingPrepareRequested', {});
   assert.equal(state.run.wavePlanId, 'swarm:w5:63');
@@ -219,10 +221,10 @@ test('the planner gives every arena a file, a clear flank, a lone Dart, a plated
     const snipers = flank.schedule.find(e => e.enemyId === 'lancer_sniper');
     assert.equal(snipers.count, 2);
     assert.ok(flank.schedule.every(e => e === snipers || e.gateGroup !== snipers.gateGroup));
-    assert.deepEqual(volley.schedule.filter(e => e.atTick === 0).map(e => [e.enemyId, e.count, e.debut]),
+    assert.deepEqual(volley.schedule.filter(e => e.atTick === 0 && !e.atOwedLeft).map(e => [e.enemyId, e.count, e.debut]),
       [['detonator_dart', 1, true]]);
     const heavy = armor.schedule.find(e => e.enemyId === 'bruiser_brawler');
-    assert.ok(heavy.count === 1 && heavy.atTick === 0 && heavy.weaponDamageMult < 1);
+    assert.ok(heavy.count === 1 && heavy.atOwedLeft === 10 && heavy.weaponDamageMult < 1, 'the heaviest ship comes last');
     assert.equal(boss.objective.kind, 'boss');
     assert.ok(boss.swarm.bossLabel.includes(swarmCourseFor(5, arenaId).name));
     assert.ok(boss.schedule.some(e => e.champion && e.enemyId === boss.swarm.bossEnemyId));
@@ -263,7 +265,16 @@ test('the live round-four Bruiser presents its bow and pays off circling, deflec
   bus.emit('run:wavePlanned', { wave, plan });
   bus.emit('run:waveStarted', { wave });
   noteSwarmPilotAction(state);
-  const bruiser = [...state.entities.values()].find(e => e.data?.lootTableId === 'bruiser_brawler');
+  const ship = kind => [...state.entities.values()].find(e => e.alive && e.data?.lootTableId === kind);
+  assert.equal(ship('bruiser_brawler'), undefined, 'the heaviest ship comes last');
+  for (let i = 0; i < 60 * 60 && !ship('bruiser_brawler'); i++) {
+    if (i % 20 === 19 && ship('wasp_swarmer')) {
+      sim.registry.get('combat').onHit({ targetId: ship('wasp_swarmer').id, ownerId: pilot.id, pos: pilot.pos,
+        damagePacket: scalarHitToDamagePacket({ damage: 9999, damageType: 'kinetic' }) });
+    }
+    sim.step();
+  }
+  const bruiser = ship('bruiser_brawler');
   assert.ok(bruiser);
   const nose = { x: Math.cos(bruiser.rot), z: Math.sin(bruiser.rot) };
   const dx = pilot.pos.x - bruiser.pos.x, dz = pilot.pos.z - bruiser.pos.z;
@@ -382,7 +393,7 @@ for (const arenaId of ['helios_core', 'lagrange_crucible', 'cryo_drift']) {
       for (const id of cast) assert.ok(swarmCastFirstWaveFor(id) <= wave);
       if (wave === 6) {
         assert.ok(plan.schedule.some(p => p.enemyId === 'wasp_swarmer' && p.atTick === 0 && p.count >= 3));
-        assert.ok(plan.schedule.filter(p => p.enemyId === 'bruiser_brawler').every(p => p.atTick >= 240));
+        assert.ok(plan.schedule.filter(p => p.enemyId === 'bruiser_brawler' && !p.atOwedLeft).every(p => p.atTick >= 240));
       }
       if (wave === 11) {
         assert.ok(cast.has('warden_escort'));

@@ -249,5 +249,3 @@ export const pl338TowPost = {
     }
   },
 };
-
-export const pl338TowPostPlant = pl338TowPost;

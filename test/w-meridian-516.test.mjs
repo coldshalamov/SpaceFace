@@ -83,10 +83,7 @@ test('a thrown-rock-speed hit snaps the coupler — the whole tail goes loose', 
   assert.equal(c3.data.spineLoose, true);
   assert.equal(c1.data.lostFromSpineId, 'spineA');
   assert.equal(tug.data.spineLoose, undefined, 'the tug keeps the train stub');
-  const ev = bus.events.find((e) => e.name === 'meridian:couplerSnapped');
-  assert.ok(ev, 'the snap is an event');
-  assert.equal(ev.payload.atIndex, 1);
-  assert.deepEqual(ev.payload.tailIds, ['sp1', 'sp2', 'sp3']);
+  assert.ok(bus.events.some((e) => e.name === 'comms:log' && /3 containers loose/.test(e.payload.text)), 'the snap is called out');
 });
 
 test('a coupler stretched past its limit lets go; a dead tug spills the whole train', () => {
@@ -124,7 +121,6 @@ test('drift a loose container back to the tail and the joint closes — re-coupl
   assert.equal(c1.data.spineLoose, false, 'the box re-linked');
   assert.equal(c1.data.spineId, 'spineA');
   assert.equal(c1.data.spineIndex, 1, 'it chained on behind the tail');
-  assert.ok(bus.events.some((e) => e.name === 'meridian:containerRecoupled' && e.payload.id === 'sp1'));
 });
 
 // ── hull tickers ─────────────────────────────────────────────────────────────────────────
@@ -143,7 +139,6 @@ test('a drifting container’s ticker counts its value down to the salvage floor
   // Bleed to the floor: 51 s strips (5000-400)/90 ≈ 51.1 s.
   for (let i = 0; i < 60 * 55; i++) { state.simTime += 1 / 60; sys.update(1 / 60, state); }
   assert.equal(box.data.cargoValueCr, 400, 'the floor is wreck price, not zero');
-  assert.ok(bus.events.some((e) => e.name === 'meridian:tickerFloor'));
 });
 
 test('a linked container’s ticker holds — the bleed is for lost mass only', () => {

@@ -41,13 +41,14 @@ import { MAP_FOCUS, openGalaxyMap } from '../../mapAuthority.js';
 import { focusNamedStationControl } from '../../outfittingSpendConfirm.js';
 import { mountDataState } from '../../uiPrimitives.js';
 import { renderAdBoardNotice } from '../adBoard.js';
-import { lastMoveCause, marketQuoteValue, presentMarketDrivers, reputationFromQuotes } from '../../marketDriverPresenter.js';
+import { lastMoveCause, presentMarketDrivers, reputationFromQuotes } from '../../marketDriverPresenter.js';
 import { latestTradeReceipt } from '../../sim/tradeTruth.js';
 import { clearTradeExpectation, takeRepeatRemainder, MARKET_REPEAT_REMAINDER_KEY, TRADE_EXPECTATION_KEY } from '../tradeReceipt.js';
 import { presentCommodityIntel, presentInspectorRows } from '../../marketIntelPresenter.js';
 import { starvedNeedLine } from '../../worldNewsBeats.js';
 // Trade-route intel + course plotting reuse the canonical market logic (same waypoint/ui:setCourse
 // contract the legacy panel used) — never re-derive routes or nav here.
+import { counterLine } from '../../../data/counterLines.js';
 import { computeBestTrades, applyTradeNavigation, formatRouteCard, routeIsActionable, marketLimitingFactor } from '../../market/tradeLogic.js';
 import { chooseAdventureDecision, presentSurfaceDecisions } from '../../adventureDecisions.js';
 import {
@@ -704,9 +705,6 @@ export function sellDispositionText(state, commodityId, held) {
   return `${sentence.charAt(0).toUpperCase()}${sentence.slice(1)}.`;
 }
 
-// unit prices — station BUY (what you pay) / SELL (what station pays you)
-function unitBuy(entry, def) { return marketQuoteValue(entry, def, 'buy'); }
-function unitSell(entry, def) { return marketQuoteValue(entry, def, 'sell'); }
 function demandLevel(entry) {
   const multiplier = Number(entry && entry.demandMult) || 1;
   return multiplier > 1.08 ? 3 : multiplier < 0.94 ? 1 : 2;
@@ -2501,6 +2499,9 @@ export function createMarketScreen(ctx) {
     const sealedHold = mode === 'sell' && isUnsellableCargo(state, r.id) && freeSell <= 0;
     const sealedWithoutMarket = sealedUnits > 0 && entry == null && marketTable(state) !== null;
     const limiting = pendingTrade || sealedUnits > 0 ? null : marketLimitingFactor({ mode, qty, ...limitDetail });
+    // The purse is the clerk's business; every other limit is a plain fact.
+    const shortLine = mode === 'buy' && total > cr
+      ? counterLine(stationId(state), 'short', { short: total - cr, item: def.name }, r.id) : '';
     const note = pendingTrade && pendingTrade.status === 'pending' ? 'Trade sent. Waiting for the station to confirm what settled.'
       : retryPending ? 'The result is unknown. Retry the original confirmed order with the same terms and ID. If it already committed, the station returns its saved result without another charge.'
       : pendingTrade && !pendingAtOriginalStation ? 'The original order is still unresolved. Return to the original station to retry these same confirmed terms; do not place a fresh order.'
@@ -2513,10 +2514,10 @@ export function createMarketScreen(ctx) {
       : (appliedRepeat && appliedRepeat.requoteRequired
         && appliedRepeat.commodityId === r.id && appliedRepeat.side === mode && appliedRepeat.qty === qty)
         ? 'Quote changed since the partial fill — review the requoted total before confirming.'
-      : limiting ? limiting.sentence
+      : limiting ? (limiting.factor === 'credits' && shortLine) || limiting.sentence
       : qty < 1 ? ''
       : !quoteReady ? (quote && quote.partial ? 'The board cannot fill this quantity. Lower it before confirming.' : 'Live quote unavailable.')
-      : mode === 'buy' && quote && quote.total > cr ? 'Not enough credits for this quantity.'
+      : mode === 'buy' && quote && quote.total > cr ? shortLine || 'Not enough credits for this quantity.'
       : '';
     const goLabel = (side) => retryPending ? 'Retry order'
       : pendingTrade ? (pendingTrade.status === 'pending' ? 'Waiting for result' : 'Return to original station')

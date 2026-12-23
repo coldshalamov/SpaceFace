@@ -40,10 +40,10 @@ const FINAL_ROOTS = ['src/main.js', 'src/runtime/presentationRegistry.js'];
 const IMPORT_RE = /(?:^|[\n;])\s*(?:import|export)\s+(?:[^'"`;()]*?\s+from\s+)?['"]([^'"]+)['"]/g;
 const MODULE_EXT_RE = /\.(m?js)$/i;
 
+// One pass, strings kept: a line comment naming a folder with a star after its slash must not open a block comment.
 function stripComments(source) {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
-    .replace(/(^|[^:'"`\\])\/\/[^\n]*/g, '$1');
+  return source.replace(/(['"])(?:\\.|(?!\1)[^\\\n])*\1|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    (m) => (m[0] === '/' ? m.replace(/[^\n]/g, ' ') : m));
 }
 
 function importmap() {

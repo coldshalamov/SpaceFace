@@ -8,9 +8,9 @@ import {
 } from '../src/render/arenaSets/foundrySet.js';
 import { FOUNDRY_FAR_WORKS_STACKS_U, FOUNDRY_FAR_WORKS_TEXTURE_PATH } from '../src/render/arenaSets/foundryStencils.js';
 import { FOUNDRY_HALL_HALF_Z, FOUNDRY_WALL_HALF_DEPTH, FOUNDRY_WALL_TOP_Y } from '../src/data/foundryHall.js';
-import { SPEED_ZOOM_MAX, SWARM_CHASE_ZOOM } from '../src/render/tabletopPolicy.js';
+import { SPEED_ZOOM_MAX, SWARM_CHASE_ZOOM, SWARM_ZOOM } from '../src/render/tabletopPolicy.js';
 import { ensureLoadSession } from '../src/core/loadSession.js';
-import { buildFoundryLevelRows, FOUNDRY_LEVEL_PLAN } from '../src/render/arenaSets/foundryLevelArchitecture.js';
+import { buildFoundryLevelRows, FOUNDRY_HEARTH_LANES, FOUNDRY_LEVEL_PLAN } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { arenaStageRunForEntry } from '../src/render/arenaSets/arenaStageSet.js';
 import { disposeObjectNode, render, withFoundryStowawayReserve } from '../src/render/renderer.js';
 import { planFoundryVisualReserve } from './helpers/foundryStockForecast.mjs';
@@ -20,7 +20,8 @@ import { planFoundryHall } from '../src/data/foundryHall.js';
 import { FOUNDRY_SHOP_PRESS_IDS } from '../src/data/foundryArenaPlan.js';
 import { foundryPlateShape } from '../src/data/foundryPlate.js';
 import { bakeFoundryLight } from '../src/render/arenaSets/foundryLightBake.js';
-import { FOUNDRY_LIGHT_RAMP, FOUNDRY_WORN_STEEL_TEXTURE, makeFoundryBodyLightMaterial } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
+import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL } from '../src/render/arenaSets/foundrySteelSheet.js';
+import { FOUNDRY_LIGHT_RAMP, makeFoundryBodyLightMaterial } from '../src/render/arenaSets/foundryStoredLightMaterial.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 import { updatePresentedSceneMatrices } from '../src/render/presentedSceneMatrices.js';
@@ -57,13 +58,13 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const scene = new THREE.Scene();
   const warmed = [];
   const deck = new THREE.Texture();
-  const coldRolled = new THREE.Texture();
+  const steelSheet = new THREE.Texture();
   const farWorks = new THREE.Texture();
   const slats = new THREE.Texture();
   const slider = new THREE.Texture();
-  // Each image the hall asks for by its own path: the deck plates, the structure's cold-rolled grain, the far works,
+  // Each image the hall asks for by its own path: the deck plates, the machines' steel sheet, the far works,
   // the press slats and the ram's toothed rack.
-  const images = new Map([[FOUNDRY_DECK_TEXTURE, deck], [FOUNDRY_WORN_STEEL_TEXTURE, coldRolled], [FOUNDRY_FAR_WORKS_TEXTURE_PATH, farWorks],
+  const images = new Map([[FOUNDRY_DECK_TEXTURE, deck], [FOUNDRY_NIGHT_STEEL_TEXTURE, steelSheet], [FOUNDRY_FAR_WORKS_TEXTURE_PATH, farWorks],
     [FOUNDRY_PRESS_SLATS_TEXTURE, slats], [FOUNDRY_PRESS_SLIDER_TEXTURE, slider]]);
   for (const path of images.keys()) assert.ok(existsSync(new URL(`../${path}`, import.meta.url)), `${path} ships`);
   const propGeometry = new THREE.BoxGeometry(1, 0.6, 0.5);
@@ -161,14 +162,20 @@ test('the Foundry admits stored room light without additive pools or practical-l
   const openings = covered.slice(1).map(([x0], k) => x0 - covered[k][1]);
   assert.ok(openings.every(gap => gap > 0.35 * startBed.length / startBed.gaps), 'every gap between the slats is open to the glow under it');
   const heat = set.root.getObjectByName('Foundry live hearth and mouths');
-  const glowUnderBed = [];
   const pose = new THREE.Matrix4();
-  for (let i = 0; i < heat.count; i++) {
-    heat.getMatrixAt(i, pose);
-    if (Math.abs(pose.elements[12] - startBed.x) < 1e-6 && Math.abs(pose.elements[14] - startBed.z) < 2
-      && pose.elements[13] < FOUNDRY_DECK_Y + 0.78) glowUnderBed.push(i);
-  }
-  assert.equal(glowUnderBed.length, 1, 'live heat glows under the start press slats');
+  const glow = heat.geometry.attributes.position;
+  const under = Array.from({ length: glow.count }, (_, i) => i).filter(i => glow.getY(i) < FOUNDRY_DECK_Y + 0.78
+    && Math.abs(glow.getX(i) - startBed.x) <= startBed.length / 2 + 1e-3 && Math.abs(glow.getZ(i) - startBed.z) <= startBed.depth / 2);
+  assert.equal(new Set(under.map(i => glow.getX(i))).size, 2, 'live heat runs the whole length under the start press slats');
+  // The hearth burns below its bars: every fire vertex under the ribs' tops, dimmed where the two crossbeams run.
+  const { count, pitch, width, length, lift } = FOUNDRY_HEARTH_LANES;
+  const lane = Array.from({ length: glow.count }, (_, i) => i).filter(i => Math.abs(glow.getY(i) - FOUNDRY_DECK_Y - lift) < 1e-3
+    && Math.abs(glow.getX(i)) <= count / 2 * pitch && Math.abs(glow.getZ(i)) <= length / 2);
+  assert.equal(lane.length, count * 5 * 25);
+  const seam = heat.geometry.attributes.color;
+  const middle = lane.filter(i => Math.abs(glow.getX(i)) < width / 16);
+  const levels = middle.map(i => seam.getX(i));
+  assert.ok(Math.min(...levels) < 0.25 * Math.max(...levels), 'the crossbeams and the rims leave the fire dark');
   assert.notEqual(tiles.material.customProgramCacheKey(), machines.material.customProgramCacheKey());
   const { blocks, billetRanges, breaches } = buildFoundryLevelRows();
   const billetIndices = new Set();
@@ -189,13 +196,20 @@ test('the Foundry admits stored room light without additive pools or practical-l
   }
   const machineryShader = { ...THREE.ShaderLib.basic, uniforms: {} };
   machines.material.onBeforeCompile(machineryShader);
-  assert.equal(machineryShader.uniforms.foundrySteel.value, coldRolled, 'walls and machines keep the cold-rolled steel grain');
+  assert.equal(machineryShader.uniforms.foundrySteel.value, steelSheet, 'walls and machines wear the steel sheet');
   // Stock three defines USE_COLOR for instanced colour, so a tint lane gated on !USE_COLOR compiled out (gate 18);
   // the instance-tint program now owns the colour chunk and applies the tint once, unconditionally.
   assert.match(machineryShader.fragmentShader, /diffuseColor\.rgb \*= foundryInstanceTint;/);
   assert.doesNotMatch(machineryShader.fragmentShader, /#include <color_fragment>/);
   assert.equal(machineryShader.uniforms.foundryStructureFill.value, FOUNDRY_STRUCTURE_FILL,
     'standing structure takes the shop fill that stands it off the deck');
+  // Each row's islands ride with it: the right-hand cheek alone carries the grin, plain rows stay on rolled plate.
+  const islands = machines.geometry.attributes.foundryIsland;
+  for (let index = 0; index < blocks.length; index++) {
+    assert.equal(Math.round(islands.getX(index) * 255), blocks[index][8] ?? STEEL.rolled);
+    assert.equal(Math.round(islands.getY(index) * 255), blocks[index][9] ?? STEEL.rolled);
+  }
+  for (const { start } of breaches) assert.deepEqual([blocks[start][8], blocks[start + 2][8]], [STEEL.cheekTagged, STEEL.cheek]);
   for (const name of ['blast door leaves', 'press rams', 'bridge crane', 'escapement wheel']) {
     assert.equal(set.root.getObjectByName('Foundry ' + name).material, machines.material, `${name} is lit as the machines are`);
   }
@@ -210,7 +224,7 @@ test('the Foundry admits stored room light without additive pools or practical-l
   t.after(() => bodyTint.dispose());
   bodyTint.onBeforeCompile(bodyShader);
   assert.match(bodyShader.vertexShader, /foundryBodyLight = clamp\(foundryLightAt\(hallSeat\), 0\.0, 1\.0\)/);
-  assert.match(bodyShader.fragmentShader, /diffuseColor\.rgb \*= mix\(vec3\(0\.58\), vec3\(1\.0\), foundryBodyLight\)/);
+  assert.match(bodyShader.fragmentShader, /diffuseColor\.rgb \*= mix\(vec3\(0\.82\), vec3\(1\.0\), foundryBodyLight\)/);
   assert.doesNotMatch(bodyShader.fragmentShader, /outgoingLight \+=/);
   set.center.x = 510;
   set.center.z = -200;
@@ -233,8 +247,11 @@ test('the Foundry admits stored room light without additive pools or practical-l
     const slot = i + 2; // start and crusher stay in front
     const { local } = FOUNDRY_LEVEL_PLAN.presses.find(press => press.id === id);
     rams.getMatrixAt(slot, pose);
-    assert.deepEqual(pose.elements.slice(12, 15), [local.x, FOUNDRY_DECK_Y + 33, local.z], `${id} rests raised over its bed`);
-    assert.ok(Math.abs(rackY.getY(slot * 4) - ramTop) < 0.12 && rackY.getY(slot * 4) > ramTop, `${id} has teeth`);
+    assert.equal(pose.elements[0], 0, `${id} rests with its strike face put away`);
+    const rim = [0, 1, 2, 3].map(k => { rams.getMatrixAt(rams.count - 80 + i * 4 + k, pose); return pose.elements.slice(12, 15); });
+    assert.deepEqual([0, 1, 2].map(axis => rim.reduce((sum, at) => sum + at[axis], 0) / 4), [local.x, FOUNDRY_DECK_Y + 33, local.z],
+      `${id} rests as an open rim raised over its bed`);
+    assert.ok(rackY.getY(slot * 4) < FOUNDRY_DECK_Y - 100, `${id} shows no teeth across the opening`);
     const columns = FOUNDRY_LEVEL_PLAN.solids.filter(s => s.pressId === id);
     for (const side of [0, 1]) {
       const column = columns[side];
@@ -350,9 +367,9 @@ test('the far works band stands on the top wall where the Swarm chase camera mee
   assert.equal(seat.y, FOUNDRY_WALL_TOP_Y.south, 'the band stands on the top wall\'s cap');
   assert.ok(seat.z > FOUNDRY_HALL_HALF_Z && seat.z < FOUNDRY_HALL_HALF_Z + 12, 'just behind the cap\'s room-side edge');
   assert.ok(glow.renderOrder < far.renderOrder, 'the stack glow is drawn behind the skyline it backlights');
-  // The Swarm chase camera, 60 degrees down, framing a pilot 30 WU under the top wall. Parked at the wall (the chase
-  // zoom) the skyline rises from the cap to the top of the frame; at cruise (the zoom opened by speed) the whole skyline,
-  // stack tops included, stands in the frame over the cap.
+  // The Swarm chase camera, 60 degrees down, framing a pilot 30 WU under the top wall. Parked at the wall in a fight
+  // (the near distance; at rest only the skyline's foot is in frame) it rises from the cap to the top of the frame; at
+  // cruise (the rest zoom opened by speed) the whole skyline, stack tops included, stands in the frame over the cap.
   const chase = new THREE.PerspectiveCamera(50, 16 / 9, 1, 20000);
   const frameFocus = (focusZ, zoom = SWARM_CHASE_ZOOM) => {
     chase.position.set(0, zoom * Math.sin(Math.PI / 3), focusZ - zoom * Math.cos(Math.PI / 3));
@@ -368,7 +385,7 @@ test('the far works band stands on the top wall where the Swarm chase camera mee
     const foot = seatY - far.center.y * far.scale.y * ndcPerWu;
     return { seatY, foot, top: foot + far.scale.y * ndcPerWu };
   };
-  frameFocus(FOUNDRY_HALL_HALF_Z - 30);
+  frameFocus(FOUNDRY_HALL_HALF_Z - 30, SWARM_ZOOM.near);
   assert.equal(far.visible, true, 'the band is drawn while the camera looks at the top wall');
   assert.equal(glow.visible, true);
   const parked = band();
@@ -395,15 +412,15 @@ test('the far works band stands on the top wall where the Swarm chase camera mee
   assert.equal(glow.visible, false);
 });
 
-test('the stored-light ramp carries the plan colours: sodium house, white-orange fire', async t => {
-  // CX-181 §4.1: layer A is sodium `#ffb061`; layer B is `#ffd9a0` at the source falling to
-  // `#ff7a2a`. The stop table is the one owner the shader is built from, so this pin is the
+test('the stored-light ramp carries the plan colours: deep sodium house, white-orange fire', async t => {
+  // CX-181 §4.1: layer A is sodium `#ff7038`; layer B is `#ff9652` at the source falling to
+  // `#ff5e1c`. The stop table is the one owner the shader is built from, so this pin is the
   // colour contract a later tuning change must move deliberately, not by eye.
   const hex = (channels) => `#${channels
     .map((value) => Math.round(value * 255).toString(16).padStart(2, '0')).join('')}`;
-  assert.equal(hex(FOUNDRY_LIGHT_RAMP.house.high), '#ffb061');
-  assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.high), '#ffd9a0');
-  assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.low), '#ff7a2a');
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.house.high), '#ff662b');
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.high), '#ff7833');
+  assert.equal(hex(FOUNDRY_LIGHT_RAMP.fire.low), '#ff4d16');
 
   const source = new THREE.MeshBasicMaterial();
   const { createFoundryStoredLight, makeFoundryStoredLightMaterial } =
@@ -423,9 +440,9 @@ test('the stored-light ramp carries the plan colours: sodium house, white-orange
   const deckShader = { ...THREE.ShaderLib.standard, uniforms: {} };
   material.onBeforeCompile(shader);
   deck.onBeforeCompile(deckShader);
-  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.69, 0\.38\)/);
-  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.478, 0\.165\)/);
-  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.851, 0\.627\)/);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.4, 0\.17\)/);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.302, 0\.086\)/);
+  assert.match(shader.fragmentShader, /vec3\(1\.0, 0\.47, 0\.2\)/);
   assert.equal(deck.customProgramCacheKey(), material.customProgramCacheKey());
   assert.equal(deckShader.fragmentShader, shader.fragmentShader);
   assert.equal(deckShader.uniforms.foundryDials, shader.uniforms.foundryDials);
@@ -468,18 +485,18 @@ test('the Foundry intro uses its remaining preparation slot for the first schedu
   assert.equal(owner.scene.children.length, 0);
 });
 
-// SWARM-ONE-ROUND-AUTHORITY-1 (389eacfba1b): round 4 is one course entry in every room, a gun-proof Bruiser with nine
-// Wasps; the old Foundry round 4 (Wasps + a Choir) is gone. The reserve still stages the round's opening bodies first.
+// SWARM-ONE-ROUND-AUTHORITY-1 (389eacfba1b): round 4 is one course entry in every room, a gun-proof Bruiser, a Tug and
+// nine Wasps; the old Foundry round 4 (Wasps + a Choir) is gone. The reserve still stages the round's opening bodies first.
 test('round four prepares the opening Bruiser and Wasps before deepening the Wasp reserve', async () => {
   const run = { ruleset: 'swarm', seed: 73311, arenaId: FOUNDRY_ARENA_ID, modifiers: [], telemetry: {} };
   const wave = planOrdinarySwarmRound(run, 4);
   assert.deepEqual(wave.schedule.map(row => [row.enemyId, row.count, row.atTick]), [
-    ['bruiser_brawler', 1, 0], ['wasp_swarmer', 4, 0], ['wasp_swarmer', 5, 12],
+    ['wasp_swarmer', 5, 0], ['bruiser_brawler', 1, 0], ['wasp_swarmer', 4, 12], ['load_tug', 1, 24],
   ]);
   const plan = planFoundryVisualReserve(wave, { arenaId: run.arenaId, seed: run.seed });
   const rows = withFoundryStowawayReserve(plan.rows);
   const wasp = rows.find(row => row.enemyId === 'wasp_swarmer');
-  assert.equal(wasp.openingCount, 4);
+  assert.equal(wasp.openingCount, 5);
   assert.equal(wasp.scheduled, 9);
   const bruiser = rows.find(row => row.enemyId === 'bruiser_brawler');
   assert.equal(bruiser.openingCount, 1);
@@ -507,9 +524,9 @@ test('round four prepares the opening Bruiser and Wasps before deepening the Was
     const result = await prepare.call(owner, rows, () => true, 4);
     const earlyWasps = Array(wasp.openingCount - openingWaspsAlreadyStaged).fill(wasp.enemyId);
     // Every opening body is staged before the Wasp reserve deepens (their order among themselves is the reserve's).
-    const opening = [...earlyWasps, bruiser.enemyId];
+    const opening = [...earlyWasps, bruiser.enemyId, 'load_tug'];
     assert.deepEqual(attempted.slice(0, opening.length).sort(), [...opening].sort(),
-      'the round-4 opening bodies (the Bruiser and the unstaged opening Wasps) are prepared first');
+      'the round-4 opening bodies (the Bruiser, the Tug and the unstaged opening Wasps) are prepared first');
     assert.equal(attempted[opening.length], wasp.enemyId, 'then the Wasp reserve deepens');
     assert.equal(result.shipMissing, 0);
     assert.equal(owner.scene.children.length, 0);

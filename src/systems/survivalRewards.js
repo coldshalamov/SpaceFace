@@ -21,7 +21,6 @@ import { activeFoundryHall } from './foundryHallRuntime.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 
 export const KILL_XP_BASE = 2;
-export const KILL_SCORE_PER_LEVEL = 100; // compatibility name; levels do not multiply immutable threat pay
 export const WAVE_CLEAR_SCORE = 0;
 export const RUN_WALLET = 'run';
 export const killXpFor = level => KILL_XP_BASE + (Number.isInteger(level) && level >= 1 ? level : 1);

@@ -398,7 +398,7 @@ export const lawSecurity = {
     this._onDockedLawfulClearance = (payload) => this._handleDockedLawfulClearance(payload);
     this._onFineChoice = (payload) => this._chooseFine(payload || {});
     this._onLadderFineOffer = (payload) => this._materializeLadderFineOffer(payload || {});
-    this._onPlayerSurrender = (payload) => this._beginPlayerSurrender(payload || {});
+    this._onPlayerSurrender = () => this._beginPlayerSurrender({ asked: true });
     this._onRecordAudit = (payload) => this.auditBuiltRecord(payload || {});
     this._onHeatChanged = () => {
       this._syncWantedWarrant(this.state);
@@ -602,6 +602,7 @@ export const lawSecurity = {
     // A surrender hold names live hulls. The owed bill, if accepted, is in `composed`.
     delete own.playerSurrender;
     delete own.surrenderRearm;
+    delete own.surrenderOffer;
     // Heat-challenge stamps name live hull ids too, and entity ids re-bind on load. A stamp
     // left across the boundary would hold a recycled hull in a ring it never chose, so the
     // watch re-derives from durable truth (the live heat tier) the same way a cold session does.
@@ -7049,18 +7050,21 @@ export const lawSecurity = {
   },
 
   // A surrender at nets/impound opens one priced bill. It does not clear heat.
-  _beginPlayerSurrender(_payload = {}) {
+  // `asked` is the pilot saying so on the hail (law:playerSurrender): any lawful hull on the
+  // glass will take it, and the pilot gets time to stop.
+  _beginPlayerSurrender({ asked = false } = {}) {
     const state = this.state;
     if (!state || state.playerId == null) return { started: false, reason: 'no_state' };
     const own = ensureState(state);
     const existing = own.playerSurrender;
     if (existing && existing.phase === 'holding') {
+      if (asked && !existing.asked) Object.assign(existing, { asked: true, stopS: LAW_SURRENDER_STOP_S });
       return { started: true, phase: 'holding', priceCr: existing.priceCr, causeId: existing.causeId, already: true };
     }
     if (existing && existing.phase === 'accepted') {
       return { started: true, phase: 'accepted', priceCr: existing.priceCr, causeId: existing.causeId, already: true };
     }
-    const window = lawfulSurrenderWindow(state);
+    const window = lawfulSurrenderWindow(state, asked);
     if (!window.ok) {
       // The refusal voice: an explicit ask always says why. The auto-verb never reaches here —
       // a physical hold either exists or it does not.
@@ -7073,7 +7077,7 @@ export const lawSecurity = {
     const tier = window.tier;
     const responder = window.responder;
     const priceCr = surrenderPriceCr(state.player);
-    const causeId = `player-surrender:${state.meta && state.meta.seed || 1}`;
+    const causeId = `player-surrender:${state.meta && state.meta.seed || 1}${own.surrenderLot ? `:${own.surrenderLot}` : ''}`;
     own.playerSurrender = {
       phase: 'holding',
       responderId: responder.id,
@@ -7082,10 +7086,12 @@ export const lawSecurity = {
       causeId,
       heldS: 0,
       tier,
+      ...(asked ? { asked: true, stopS: LAW_SURRENDER_STOP_S } : {}),
     };
     this._emit('law:surrenderHold', { priceCr, causeId, responderId: responder.id, holdS: LAW_SURRENDER_HOLD_S });
     this._emit('toast', {
-      text: `HEAVE TO — engines cut. Custody accepts in ${LAW_SURRENDER_HOLD_S}s. Fire or move to break.`,
+      text: asked ? 'Holding fire. Stop dead.'
+        : `HEAVE TO — engines cut. Custody accepts in ${LAW_SURRENDER_HOLD_S}s. Fire or move to break.`,
       kind: 'warn', ttl: 3,
     });
     this._lawResponse('surrender_hold', { priceCr, causeId, responderId: responder.id });
@@ -7093,7 +7099,8 @@ export const lawSecurity = {
   },
 
   _cancelPlayerSurrender(reason) {
-    const own = this.state && this.state.lawSecurity;
+    const state = this.state;
+    const own = state && state.lawSecurity;
     const hold = own && own.playerSurrender;
     if (!hold || hold.phase !== 'holding') return false;
     hold.phase = 'cancelled';
@@ -7101,13 +7108,55 @@ export const lawSecurity = {
     // Suppress the auto-verb until the window actually breaks once — sitting still right after
     // breaking the hold is the argument, not a new surrender.
     own.surrenderRearm = true;
+    if (hold.asked) own.surrenderOffer = { open: false, nextT: (state.simTime || 0) + LAW_SURRENDER_OFFER_EVERY_S };
     this._emit('law:surrenderRefused', { reason, priceCr: hold.priceCr, causeId: hold.causeId });
     this._emit('toast', { text: surrenderRefusalLine(reason), kind: 'warn', ttl: 3 });
     this._lawResponse('surrender_refused', { reason, priceCr: hold.priceCr });
     return true;
   },
 
+  // The hail that carries the choice. It opens while a custody-tier pilot has a lawful hull on
+  // the glass, comes round again while the chase lasts, and closes when nobody is left to answer.
+  _updateSurrenderOffer(state) {
+    const own = state && state.lawSecurity;
+    if (!own || state.playerId == null) return;
+    const offer = own.surrenderOffer;
+    // Custody answers for the sheet it was taken on. Clear the sheet, or add to it, and the next
+    // stop is a new one with its own way out.
+    const taken = own.playerSurrender;
+    const heat = Number(state.player && state.player.heat) || 0;
+    if (taken && taken.phase === 'accepted' && (heat <= 0 || heat > taken.heat + 0.02)) {
+      delete own.playerSurrender;
+      own.surrenderLot = (Number(own.surrenderLot) || 0) + 1;
+    }
+    const tier = wantedTierFor(state.player && state.player.heat);
+    const custody = tier === WANTED_TIER.NETS || tier === WANTED_TIER.IMPOUND;
+    if (!custody && !(offer && offer.open)) return;
+    if ((Number(state.tick) || 0) % LAW_SURRENDER_OFFER_POLL_TICKS) return;
+    const phase = own.playerSurrender && own.playerSurrender.phase;
+    const free = custody && phase !== 'holding' && phase !== 'accepted'
+      && (!state.mode || state.mode === 'flight') && !(state.ui && state.ui.docked === true);
+    const responder = free ? lawfulPatrolOnGlass(state) : null;
+    if (!responder) {
+      if (offer && offer.open) {
+        offer.open = false;
+        this._emit('law:surrenderOfferClosed', {});
+      }
+      return;
+    }
+    const now = state.simTime || 0;
+    if (offer && now < offer.nextT) return;
+    own.surrenderOffer = { open: true, nextT: now + LAW_SURRENDER_OFFER_EVERY_S };
+    const data = responder.data || {};
+    this._emit('law:surrenderOffer', {
+      responderId: responder.id,
+      name: data.displayName || data.name || null,
+      priceCr: surrenderPriceCr(state.player),
+    });
+  },
+
   _updatePlayerSurrender(dt, state) {
+    this._updateSurrenderOffer(state);
     const own = state && state.lawSecurity;
     let hold = own && own.playerSurrender;
     // FB-119 — the surrender verb IS the act: engines cut inside a lawful responder's scan cone
@@ -7136,16 +7185,26 @@ export const lawSecurity = {
       this._cancelPlayerSurrender('no_ship');
       return;
     }
-    if (entitySpeed(player) > LAW_SURRENDER_MAX_SPEED) {
-      this._cancelPlayerSurrender('moving');
+    const step = Number(dt);
+    if (entitySpeed(player) > (hold.asked ? LAW_SURRENDER_ASKED_SPEED : LAW_SURRENDER_MAX_SPEED)) {
+      if (hold.asked && step > 0) hold.stopS -= step;
+      if (!hold.asked || hold.stopS <= 0) this._cancelPlayerSurrender('moving');
       return;
     }
-    const responder = incidentOccupant(state, hold.responderId, hold.responderGeneration);
-    if (!responder || responder.alive === false || !playerInLawfulCone(responder, player)) {
+    let responder = incidentOccupant(state, hold.responderId, hold.responderGeneration);
+    if (hold.asked && (!responder || responder.alive === false)) {
+      // The hull that took the call is gone: any other on the glass takes it over.
+      responder = lawfulPatrolOnGlass(state);
+      if (responder) {
+        hold.responderId = responder.id;
+        hold.responderGeneration = occupantGenerationOf(responder);
+      }
+    }
+    if (!responder || responder.alive === false
+      || (!hold.asked && !playerInLawfulCone(responder, player))) {
       this._cancelPlayerSurrender('no_responder');
       return;
     }
-    const step = Number(dt);
     if (!(step > 0)) return;
     hold.heldS = (Number(hold.heldS) || 0) + step;
     if (hold.heldS + 1e-9 < LAW_SURRENDER_HOLD_S) return;
@@ -7156,6 +7215,7 @@ export const lawSecurity = {
     const state = this.state;
     if (!hold || hold.phase !== 'holding') return null;
     hold.phase = 'accepted';
+    hold.heat = Number(state.player && state.player.heat) || 0;
     const noted = this.noteComposedObligation({
       kind: 'warrant',
       causeId: hold.causeId,
@@ -8529,6 +8589,11 @@ const LAW_FINE_WORK_S = 4;
 /** Engines cut, holding still, inside a lawful cone. Surrender is not instant and not free. */
 const LAW_SURRENDER_HOLD_S = 4;
 const LAW_SURRENDER_MAX_SPEED = 0.75;
+/** Asked for on the hail: a slow drift counts, and the pilot has this long to come to a stop. */
+const LAW_SURRENDER_ASKED_SPEED = 6;
+const LAW_SURRENDER_STOP_S = 15;
+const LAW_SURRENDER_OFFER_EVERY_S = 45;
+const LAW_SURRENDER_OFFER_POLL_TICKS = 15;
 
 // ── inf-patrol-challenge — the standing-heat challenge ─────────────────────────────────────
 // A wanted pilot used to be invisible to the ambient cast: the patrols on their routes kept
@@ -9252,7 +9317,7 @@ function surrenderPriceCr(player) {
 // FB-119 — the surrender window in one place. The explicit law:playerSurrender intent turns the
 // same checks into voiced refusals; the auto-verb in _updatePlayerSurrender reads `ok` silently
 // (a physical hold either exists or it does not, and nobody needs a toast for standing fast).
-function lawfulSurrenderWindow(state) {
+function lawfulSurrenderWindow(state, asked = false) {
   const tier = wantedTierFor(state.player && state.player.heat);
   if (tier !== WANTED_TIER.NETS && tier !== WANTED_TIER.IMPOUND) {
     return { ok: false, reason: 'not_in_custody_tier', tier };
@@ -9261,10 +9326,15 @@ function lawfulSurrenderWindow(state) {
   if (!player || player.alive === false || !player.pos) {
     return { ok: false, reason: 'no_ship', tier };
   }
-  if (entitySpeed(player) > LAW_SURRENDER_MAX_SPEED) {
+  if (!asked && entitySpeed(player) > LAW_SURRENDER_MAX_SPEED) {
     return { ok: false, reason: 'moving', tier };
   }
-  const responder = lawfulResponderInCone(state, player);
+  const own = state.lawSecurity;
+  if (asked && own && own.playerSurrender && own.playerSurrender.asked
+    && own.surrenderOffer && !own.surrenderOffer.open && (state.simTime || 0) < own.surrenderOffer.nextT) {
+    return { ok: false, reason: 'cooling', tier };
+  }
+  const responder = lawfulResponderInCone(state, player) || (asked ? lawfulPatrolOnGlass(state) : null);
   if (!responder) return { ok: false, reason: 'no_responder', tier };
   return { ok: true, tier, player, responder };
 }
@@ -9275,6 +9345,7 @@ function surrenderRefusalLine(reason) {
     case 'no_ship': return 'SURRENDER REFUSED — no live hull to take.';
     case 'moving': return 'SURRENDER BROKEN — engines burning. Cut them to be taken.';
     case 'no_responder': return 'SURRENDER REFUSED — no lawful cone holds you. Nobody to take the guns.';
+    case 'cooling': return 'SURRENDER REFUSED — you broke the last one. Give them a minute.';
     case 'fired': return 'SURRENDER BROKEN — you fired through the hold.';
     default: return `SURRENDER CLOSED — ${String(reason || 'window gone')}.`;
   }

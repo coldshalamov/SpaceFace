@@ -224,8 +224,7 @@ test('unversioned empty ledger slices wake the three owners to normalize', () =>
     f.sim.step();
     assert.ok(Array.isArray(f.state.archive.accessions) && !Array.isArray(f.state.archive.circulated));
     assert.ok(Array.isArray(f.state.frontier.justice) && Array.isArray(f.state.frontier.vendettas));
-    assert.ok(Array.isArray(f.state.verge.jurors) && Array.isArray(f.state.verge.incidents)
-      && Array.isArray(f.state.verge.appeals));
+    assert.ok(Array.isArray(f.state.verge.violations) && Array.isArray(f.state.verge.incidents));
   } finally { f.sim.dispose(); }
 });
 

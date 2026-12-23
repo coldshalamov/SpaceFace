@@ -4,7 +4,6 @@
 import { normalizeVonnFreightLoss } from './vonnFreightLoss.js';
 
 export const STATION_CONTACT_MEMORY_VERSION = 1;
-export const STATION_CONTACT_COUNTER_VERSION = 1;
 
 const counter = (contactId, min, max, label) => Object.freeze({ contactId, min, max, initial: 0, label });
 

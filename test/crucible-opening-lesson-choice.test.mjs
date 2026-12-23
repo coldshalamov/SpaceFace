@@ -21,6 +21,15 @@ function memoryStorage() {
   return { getItem: (key) => rows.get(key) ?? null, setItem: (key, value) => rows.set(key, String(value)), removeItem: (key) => rows.delete(key) };
 }
 
+async function waitFor(fn, tries = 60) {
+  for (let i = 0; i < tries; i += 1) {
+    const value = fn();
+    if (value) return value;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  return null;
+}
+
 test('ordinary first Swarm launch opens the generated horde; explicit training choice keeps the lesson', () => {
   useCrucibleMetaStorage(memoryStorage());
   clearCrucibleSetup();
@@ -76,7 +85,7 @@ test('training availability follows selected challenge state, not offer availabi
   assert.equal(canChooseSwarmOpeningLesson({ ruleset: 'swarm', weeklyOfferAvailable: true, ghostAvailable: true }), true);
 });
 
-test('the one-enemy start leaves checkpoint launches alone and restores the choice at Round 1', () => {
+test('the one-enemy start leaves checkpoint launches alone and restores the choice at Round 1', async () => {
   useCrucibleMetaStorage(memoryStorage());
   const profile = loadCrucibleMeta();
   profile.ladder.arenas.helios_core = { zones: { 0: { stars: 1 } }, checkpoint: 1, bestWave: 10 };
@@ -119,15 +128,22 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
     const purseTiles = () => [...root.querySelectorAll('.orr-prep-stake-number')].map(node => node.textContent);
     const zone = (label) => [...root.querySelectorAll('.sf-crd-zone-pick')]
       .find(node => label.test(node.textContent));
-    const launch = () => {
+    const launch = async () => {
+      // A landed launch latches the door until the next entry (onShow); release it the same way.
+      screen._resetLaunching?.();
       root.querySelector('.orr-prep-continue').click();
       assert.equal(root.dataset.prepStep, '1');
       const review = root.querySelector('.sf-swarm-enter-key');
       assert.match(review.textContent, /^Review equipment/);
+      const before = launches.length;
       review.click();
+      const fly = await waitFor(() => document.querySelector('#sf-confirm-root .sf-confirm__ok'), 600);
+      assert.ok(fly, 'the wager popup opens at Launch');
+      fly.click();
+      assert.ok(await waitFor(() => launches.length > before, 600), 'Fly launches the run');
     };
     assert.equal(toggle.disabled, false);
-    assert.equal(thinPurse.hidden, true);
+    assert.equal(thinPurse, undefined, 'Thin Purse is no longer offered in the picker');
     assert.match(summary.textContent, /0 Scrap to start/);
     assert.deepEqual(purseTiles(), ['', '', '', ''], 'a zero-Scrap opening headlines no reward on the tiles (shown only when above 0)');
     assert.equal(toggle.getAttribute('aria-pressed'), 'false');
@@ -135,26 +151,25 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
     assert.match(toggle.textContent, /then the wave/);
 
     zone(/Round 11/).click();
-    assert.equal(thinPurse.hidden, false);
-    thinPurse.click();
+    assert.equal(thinPurse, undefined);
     assert.match(summary.textContent, /cr to spend/);
     assert.ok(!purseTiles().some((tile) => /2,400/.test(tile)), 'no stake funds a run: every run starts at zero');
     assert.equal(toggle.disabled, true);
     assert.equal(toggle.getAttribute('aria-pressed'), 'false');
     assert.match(toggle.textContent, /Round 1 only/);
-    launch();
+    await launch();
     assert.equal(launches[0].survivalSetup.wave, 11);
     assert.equal(launches[0].zeroScrapOpening, undefined);
-    assert.deepEqual(launches[0].swarmThreats, ['thin_purse']);
+    assert.equal(launches[0].swarmThreats, undefined);
     assert.notEqual(launches[0].openingLesson, true);
 
     root.querySelector('#sf-prep-tab-0').click();
     zone(/^Round 1\b/).click();
-    assert.equal(thinPurse.hidden, true);
+    assert.equal(thinPurse, undefined);
     assert.match(summary.textContent, /0 Scrap to start/);
     assert.equal(toggle.disabled, false);
     assert.equal(toggle.getAttribute('aria-pressed'), 'true');
-    launch();
+    await launch();
     assert.equal(launches[1].survivalSetup.wave, 1);
     assert.equal(launches[1].zeroScrapOpening, true);
     assert.equal(launches[1].swarmThreats, undefined);
@@ -173,19 +188,21 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
 
     thickPack.click();
     toggle.click();
-    // The copied code was taken with the door's default bare hull, the Hitch — first of the New
-    // Game starters since 86877f75944 (SHIP-TRIAD-1: recast starter hull triad), and player-facing
-    // "Hitch" since the fresh root d5e6728ce2a (its legacy id stays ship_kestrel).
+    // The copied code was taken with the door's default starter, the Hitch.
     const wasp = [...root.querySelectorAll('.sf-crd-hull')].find(node => node.dataset.starterId === 'hull:ship_wasp');
     wasp.click();
     assert.equal(wasp.getAttribute('aria-pressed'), 'true');
     field.value = copied;
+    screen._resetLaunching?.();
     button('Use code').click();
+    // The summary names the loaded code's hull; duplicate hull cards (setup list and play
+    // front) sync their pressed state on different ticks, so the summary is the readout.
     assert.match(summary.textContent, /Hitch.*0 Scrap to start/);
     assert.equal(wasp.getAttribute('aria-pressed'), 'false');
     assert.equal(toggle.getAttribute('aria-pressed'), 'true');
     assert.equal(thickPack.getAttribute('aria-pressed'), 'true');
-    assert.equal(thinPurse.hidden, true);
+    assert.equal(thinPurse, undefined, 'Thin Purse stays out of the picker');
+    screen._resetLaunching?.();
     root.querySelector('.sf-swarm-enter-key').click();
     assert.deepEqual(launches[2].survivalSetup, launches[1].survivalSetup);
     assert.equal(launches[2].zeroScrapOpening, true);
@@ -193,21 +210,24 @@ test('the one-enemy start leaves checkpoint launches alone and restores the choi
     assert.deepEqual(launches[2].swarmThreats, ['thick_pack']);
     assert.deepEqual(launches[2].survivalSetup.loadout, [], 'the recipient picks manually in Equipment');
 
-    const locked = doorRunShareCode({ starterId: 'hull:ship_hornet', seed: 4242, arenaId: 'the_hive',
+    const locked = doorRunShareCode({ starterId: 'hull:ship_hornet', seed: 4242, arenaId: 'cryo_drift',
       ruleset: 'swarm', stake: 'exhibition', zeroScrapOpening: true });
     assert.equal(locked.ok, true);
     field.value = locked.code;
+    screen._resetLaunching?.();
     button('Use code').click();
-    assert.match(root.textContent, /Unlock The Hive to use this run code\./i);
+    assert.match(root.textContent, /Unlock Cryo Graveyard to use this run code\./i);
     assert.match(summary.textContent, /Madame Kiln’s Foundry.*0 Scrap to start/, 'a locked share cannot switch to a fallback room');
 
     const share = doorRunShareCode({ starterId: 'hull:ship_hornet', seed: 4242,
       arenaId: 'helios_core', ruleset: 'swarm', stake: 'exhibition' });
     assert.equal(share.ok, true);
     field.value = share.code;
+    screen._resetLaunching?.();
     button('Use code').click();
-    assert.equal(thinPurse.hidden, false);
+    assert.equal(thinPurse, undefined, 'Thin Purse stays out of the picker');
     assert.match(summary.textContent, /0 cr to spend/, 'every run starts at zero (04_SWARM.md §5)');
+    screen._resetLaunching?.();
     root.querySelector('.sf-swarm-enter-key').click();
     assert.equal(launches[3].survivalSetup.hullId, 'ship_hornet');
     assert.deepEqual(launches[3].survivalSetup.loadout, []);

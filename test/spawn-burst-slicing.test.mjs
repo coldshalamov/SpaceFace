@@ -128,3 +128,21 @@ test('a 12-hull wave is admitted in three ticks, counted alive while owed, and n
     assert.equal(hulls.length, 12);
   } finally { h.close(); }
 });
+
+test('a staged row that is both short of ledger and partly refused leaves two debts and drops nobody behind it', () => {
+  const h = waveHarness(6);
+  try {
+    const [row] = survivalWave._pending;
+    survivalWave._pending = [{ ...row, entry: { ...row.entry, staged: true } }, { entry: { ...row.entry, staged: true, count: 1 }, index: 1 }];
+    survivalWave._swarm = { killTarget: 7 };
+    survivalWave._concurrent = 40;
+    // Two seats left in the room and four hulls left in the tick.
+    const budget = h.helpers.spawnBudget;
+    budget.request(budget.max() - 2, 'crowd');
+    h.state.tick += 1;
+    survivalWave._cursor = 1;
+    survivalWave._dispatchDue();
+    assert.equal(survivalWave._admittedTotal, 2);
+    assert.deepEqual(survivalWave._pending.map(item => [item.index, item.entry.count]), [[0, 2], [0, 2], [1, 1]]);
+  } finally { h.close(); }
+});

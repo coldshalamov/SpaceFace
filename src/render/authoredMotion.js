@@ -543,6 +543,17 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
   const onBoostStop = (payload) => {
     dispatch('ship:boostStop', payload.shipId, payload, irisOpen);
   };
+  // The Mule's blade (tools/blender/forge/ships/mule.py): a dash shoves it out to full reach, a contact drives
+  // it back into its rams. The struck cheek sinks further, and a body too heavy to throw bottoms it out.
+  const onShipDash = (payload) => {
+    dispatch('ship:dash', payload && payload.shipId, payload, () => true);
+  };
+  const onBladeStruck = (payload) => {
+    if (!payload) return;
+    const type = payload.stopped ? 'blade:stopped'
+      : payload.side > 0 ? 'blade:struckStarboard' : payload.side < 0 ? 'blade:struckPort' : 'blade:struck';
+    dispatch(type, payload.shipId, payload, () => true);
+  };
   // ANI-06: the repair-pod service arm only unfolds for repair jobs — a refuel never cracks
   // the hatch, and the stow is gated on a deployed arm so a stray completion can't replay it.
   // Service payloads carry no entity id (yard jobs are always the player's) — the renderer
@@ -1232,6 +1243,8 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
     bus.on('ship:boostPreKick', onBoostPreKick),
     bus.on('ship:boostStart', onBoostStart),
     bus.on('ship:boostStop', onBoostStop),
+    bus.on('ship:dash', onShipDash),
+    bus.on('blade:struck', onBladeStruck),
     bus.on('service:started', onServiceStarted),
     bus.on('service:completed', onServiceDone),
     bus.on('service:aborted', onServiceAborted),

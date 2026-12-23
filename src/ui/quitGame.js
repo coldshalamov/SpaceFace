@@ -39,10 +39,6 @@ export function canQuit() {
   return hasDesktopQuit();
 }
 
-export function isDesktopQuitAvailable() {
-  return hasDesktopQuit();
-}
-
 export function requestQuit(ctx) {
   // 1) Electron — ask the shell to quit
   if (tryDesktopQuit()) return { handled: true, kind: 'desktop' };

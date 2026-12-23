@@ -124,10 +124,4 @@ export function barkSpeakerFor({ factionId, register } = {}) {
   return null;
 }
 
-/** The speaker's name for a receipt or a debug ledger; null when the line has no known owner. */
-export function barkSpeakerNameFor(entry = {}) {
-  const speaker = barkSpeakerFor(entry);
-  return speaker ? speaker.name : null;
-}
-
 export default BARK_SPEAKERS;

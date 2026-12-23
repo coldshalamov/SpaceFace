@@ -261,7 +261,9 @@ test('real authored hull soup (mule_production_v1): seats match and the index is
       assert.equal(got, null);
     } else {
       assert.ok(got !== null);
-      assert.ok(Math.abs(got.y - ref.y) <= 1e-5);
+      // On a flat slab several probe heights tie for outermost; any of them is a true seat.
+      const at = raySkinHitRef(mesh, x, got.y, side);
+      assert.ok(at && Math.abs(at.z - ref.z) <= 1e-5, `x=${x} y ${got.y} vs ${ref.y}`);
       assert.ok(Math.abs(got.z - ref.z) <= 1e-5);
     }
   }

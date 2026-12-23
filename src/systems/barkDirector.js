@@ -76,6 +76,7 @@ import { TUMBLE_RAKE_BARK_RANGE } from '../ai/tumbleRake.js';
 import {
   BARK_EVENT_WINDOW_S,
   BARK_LINE_REPEAT_S,
+  BARK_MODE_ADVENTURE,
   BARK_SPEAKER_GAP_S,
   BARK_TELEGRAPH_LULL_S,
   barkModeAllows,
@@ -83,6 +84,7 @@ import {
   isWarningSituation,
   runBarkMode,
 } from '../data/barkPolicy.js';
+import { isRunSealed } from '../core/runSeal.js';
 import { barkSpeakerFor } from '../data/barkSpeakers.js';
 import { ENEMY_TYPES } from '../data/enemies.js';
 import { isOpeningSettling } from '../onboarding/opportunityAdmission.js';
@@ -107,6 +109,14 @@ const _barkProjectileScratch = [];
 // freight manifests can carry ore ids as well as market commodity ids).
 const CARGO_NAME_BY_ID = new Map([...COMMODITIES, ...ORES].map((entry) => [entry.id, entry.name]));
 const PLAYER_TEAM = 0;
+
+// Adventure-tagged registers: the station desks and the lawful channel. Their corpora are
+// tagged adventure in barkPolicy (dock-deed, station-pa, law receipts, cargo-spill), and a
+// both-tagged situation spoken in one of these registers (lane-horn-dock) is still the open
+// world's apparatus, never a sealed run's voice.
+const ADVENTURE_BARK_REGISTERS = new Set([
+  'dock_control', 'yardmaster', 'gate_control', 'cargo_recovery', 'control',
+]);
 
 // ADVENTURE-3: the counter hint is an order to fight. It must never point a new pilot at the law
 // or at the lesson's own cast: the passive Helios Claims Cutter witnessing the claimed cargo, the
@@ -577,10 +587,6 @@ export const HULL_RECOGNITION_TTL_S = 3.0;
 /** No witness, no recognition: a hull is only known by somebody who was close enough to see it. */
 export const HULL_RECOGNITION_FALLBACK_RANGE_WU = 900;
 
-// PQ-146.02 stunt recognition: an NPC witness speaks the title of a witnessed trick.
-// Like hull recognition, exempt from post-combat silence.
-export const STUNT_RECOGNITION_GAP_S = 8.0;
-export const STUNT_RECOGNITION_TTL_S = 3.0;
 
 export const STUNT_BARKS = Object.freeze({
   faction_scn: Object.freeze([
@@ -1253,6 +1259,21 @@ export const barkDirector = {
     if (!barkModeAllows(mode, runMode)) {
       noteRadioRefusal(rt, request, now, mode == null ? 'untagged' : 'wrong-mode');
       return false;
+    }
+    // A sealed run (Swarm or lab) carries no adventure radio at all: lines tagged
+    // adventure, and lines spoken in an adventure-tagged register, are refused here,
+    // before the voice path, whichever emitter raised them (_speak, _speakFromEvent,
+    // the desk listeners). Both-tagged contact chatter keeps its CX-061 contract.
+    if (isRunSealed(state)) {
+      const register = request.register
+        || (barkSpeakerFor({ factionId: request.factionId, register: request.register }) || {}).register
+        || null;
+      if (mode === BARK_MODE_ADVENTURE
+        || ADVENTURE_BARK_REGISTERS.has(register)
+        || (typeof register === 'string' && register.startsWith('contact_'))) {
+        noteRadioRefusal(rt, request, now, 'sealed-adventure');
+        return false;
+      }
     }
     if (lineSpokenWithin(rt, request.text, now)) {
       noteRadioRefusal(rt, request, now, 'repeat-line');
@@ -3940,11 +3961,6 @@ function eligibleShip(entity, state) {
   const ai = data.ai || {};
   if (data.barkDirectorSuppressed || ai.barkDirectorSuppressed) return false;
   return !!(data.ai || data.combat || data.intent || data.barkSituation || data.radioSituation);
-}
-
-function humanizeId(value, fallback = 'Stunt') {
-  const s = String(value || fallback).replace(/^(?:trick_|title_)/, '').replace(/_/g, ' ').trim();
-  return s ? s.charAt(0).toUpperCase() + s.slice(1) : fallback;
 }
 
 // Custody acks name their berth when the authored geography knows the station id; unlisted or

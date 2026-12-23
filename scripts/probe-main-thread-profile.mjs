@@ -63,8 +63,8 @@ import { distribution, installGameCadenceProbe, summarizeGameCadence } from './l
 import { captureHostPowerState } from './lib/performancePowerState.mjs';
 import { digestSourcePaths, listSrcJsSourcePaths } from './lib/validationFingerprint.mjs';
 import {
-  armoryLaunchWord, bootToMenu, clickText, crucibleToArmory,
-  racingToFlight, readLaunchedRunSeed, waitForPreparationLaunch,
+   bootToMenu, clickText, launchCrucible as launchFromDoor,
+  racingToFlight, readLaunchedRunSeed,
 } from './player-truth/routes.mjs';
 import { pressNewGame } from './lib/titleRoute.mjs';
 import { startSimulationWorkerProfile } from './lib/workerCpuProfile.mjs';
@@ -1481,20 +1481,10 @@ async function launchCrucible(page) {
   if (SWARM_ROUND === 1 && PERF_ARMS.length > 0 && !baselineSourceOverlay) {
     const step = (name, ok, detail) => log(`public Swarm ${name} ${ok ? 'ok' : 'failed'} ${detail || ''}`);
     await bootToMenu(page, new URL('/', page.url()).href, step);
-    await crucibleToArmory(page, { ruleset: 'swarm', seed: 4242 }, step);
-    await waitForPreparationLaunch(page, { timeoutMs: 150_000 });
-    const launch = await armoryLaunchWord(page);
-    if (!launch) throw new Error('Swarm preparation has no round-one launch action');
-    await clickText(page, launch, { timeout: 30_000 });
+    await launchFromDoor(page, { ruleset: 'swarm', seed: 4242 }, step);
     return;
   }
   await page.waitForFunction(() => window.SF && window.SF.state && window.SF.bus, null, { timeout: 150_000 });
-  if (SWARM_ROUND !== null) {
-    await page.waitForFunction(() => {
-      const ui = window.SF.registry?.get?.('ui');
-      return (ui?.screenManager || ui?.manager)?.hasScreen?.('crucibleDraft');
-    }, null, { timeout: 150_000 });
-  }
   const launched = await page.evaluate(async ({ gauntlet, round }) => {
     const launch = await import('/src/ui/crucibleLaunch.js');
     const setup = launch.crucibleSetupFor({
@@ -1503,21 +1493,10 @@ async function launchCrucible(page) {
     if (!setup || !setup.ok) return false;
     const access = window.SF.state.settings?.accessibility;
     if (round !== null && access) access.firstLightOffered = true;
-    if (round == null || round === 1) {
-      window.__SF_PROFILE_DRAFT_ANSWER__ = setInterval(() => {
-        const st = window.SF && window.SF.state;
-        if (st && st.run && st.run.phase === 'draft') window.SF.bus.emit('run:draftPickRequested', { offerId: null });
-      }, 250);
-    }
     return launch.requestCrucibleRun(window.SF.bus, setup.value, setup.ruleset) !== false;
   }, { gauntlet: GAUNTLET, round: SWARM_ROUND });
   if (!launched) throw new Error('Crucible run did not launch');
   log(`Crucible run requested (seed 4242, default kit, round ${SWARM_ROUND ?? 1})`);
-  if (SWARM_ROUND > 1) {
-    await waitForPreparationLaunch(page, { round: SWARM_ROUND, timeoutMs: 150_000 });
-    await clickText(page, `Launch round ${SWARM_ROUND}`, { timeout: 30_000 });
-    log(`Crucible preparation accepted Launch round ${SWARM_ROUND} click`);
-  }
 }
 
 /** Rebind only the diagnostic recorder after flight is real; the one arm is the presented picture. */

@@ -175,11 +175,6 @@ export function refreshNearWorkAlwaysAwake(entity, state) {
   return awake;
 }
 
-export function invalidateNearWorkAlwaysAwake(entity) {
-  if (!entity) return;
-  entity._nearWorkAlwaysAwake = undefined;
-}
-
 function entityNearWorkAlwaysAwake(entity, state) {
   if (!entity) return false;
   const cached = entity._nearWorkAlwaysAwake;

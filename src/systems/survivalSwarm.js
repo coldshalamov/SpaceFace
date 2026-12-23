@@ -10,7 +10,6 @@
 // drag, or give an NPC a gyro. The roster in swarmMode.js is left alone; the overlay rides the
 // role the stream already stamped.
 
-import { resolveCollisionConsequence } from '../combat/impulseKernel.js';
 import { COHORT_RECIPE_RIVER } from '../data/squadChoreography.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 import {
@@ -30,8 +29,6 @@ import {
   survivalRoleProblem,
   waveHealthOverrideIssues,
 } from '../data/survivalWaves.js';
-import { WEAPONS } from '../data/weapons.js';
-import { SHOVE_WEAPON_ID } from './survivalStyle.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 
 export {
@@ -73,7 +70,6 @@ export function swarmWaveEndsInMenu(wave) {
   return isSwarmDraftWave(wave) || isSwarmRefitWave(wave);
 }
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((row) => [row.id, row]));
 const ANCHOR_FIELD = ENEMY_BY_ID.get('field_anchor_controller');
 
 const ENEMY_DEFAULT_ROLE = Object.freeze({
@@ -102,11 +98,6 @@ export function isSwarmProblemRole(role) {
 
 export function swarmRoleProblem(role) {
   return survivalRoleProblem(role);
-}
-
-export function swarmRoleEnemyId(role) {
-  const problem = swarmRoleProblem(role);
-  return problem ? problem.enemyId : null;
 }
 
 /** Distinct named counters, one per problem role. Empty array when the table is intact. */
@@ -298,79 +289,4 @@ export function preferRoleCounterOffers(offers, stateOrVerb) {
     (offerMatchesCounter(offer, verb) ? match : rest).push(offer);
   }
   return match.concat(rest);
-}
-
-function catalogCombatant(enemyId) {
-  const def = ENEMY_BY_ID.get(enemyId);
-  if (!def) return null;
-  return {
-    id: enemyId,
-    type: 'ship',
-    alive: true,
-    mass: def.mass,
-    hull: def.hull,
-    hullMax: def.hull,
-    armor: def.armor,
-    armorMax: def.armor,
-    armorFlat: def.armorFlat || 0,
-    shield: def.shield,
-    shieldMax: def.shield,
-    flags: { invuln: false },
-  };
-}
-
-function cloneCombatant(src) {
-  return {
-    ...src,
-    flags: { ...(src.flags || {}), invuln: false },
-  };
-}
-
-function applyHit(combatant, rawDamage) {
-  let dmg = Math.max(0, Number(rawDamage) || 0);
-  if (!(dmg > 0) || combatant.hull <= 0) return 0;
-  if (combatant.shield > 0) {
-    const absorbed = Math.min(combatant.shield, dmg);
-    combatant.shield -= absorbed;
-    dmg -= absorbed;
-  }
-  if (!(dmg > 0)) return rawDamage;
-  dmg = Math.max(0, dmg - Math.max(0, combatant.armorFlat || 0));
-  if (!(dmg > 0)) return rawDamage;
-  if (combatant.armor > 0) {
-    const absorbed = Math.min(combatant.armor, dmg);
-    combatant.armor -= absorbed;
-    dmg -= absorbed;
-  }
-  const hullHit = Math.min(combatant.hull, dmg);
-  combatant.hull -= hullHit;
-  if (combatant.hull <= 0) combatant.alive = false;
-  return rawDamage;
-}
-
-function thrownMassDamage(combatant) {
-  const receipt = resolveCollisionConsequence({
-    target: combatant,
-    other: { id: 'thrown_bank', type: 'asteroid', mass: 36000 },
-    exchangedMomentum: Math.max(1, (Number(combatant.mass) || 1) * 28),
-    tick: 0,
-    provenance: {
-      actorId: 1,
-      weaponId: SHOVE_WEAPON_ID,
-      tag: 'concussion',
-      appliedTick: 0,
-    },
-  });
-  return receipt && Number.isFinite(receipt.impactDamage) ? receipt.impactDamage : 0;
-}
-
-function gunInterval(weaponId) {
-  const def = WEAPON_BY_ID.get(weaponId);
-  const rof = def && Number.isFinite(def.rof) ? def.rof : 0;
-  return rof > 0 ? 1 / rof : 1;
-}
-
-function gunDamage(weaponId) {
-  const def = WEAPON_BY_ID.get(weaponId);
-  return def && Number.isFinite(def.dmg) ? def.dmg : 0;
 }

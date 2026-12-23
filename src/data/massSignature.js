@@ -149,13 +149,6 @@ export function signatureOf(entity) {
 
 // ── signature tiers ────────────────────────────────────────────────────────────────────
 
-/** How a signature presents on a sensor board, loudest label first:
- *  'massive' — shadow-caster scale (a hull this big IS terrain);
- *  'hot'     — drive burning / reactor lit, whatever the tonnage;
- *  'contact' — resolvable: over the detect threshold, nothing dramatic;
- *  'clutter'— under threshold: a sensor reads it as rock. */
-export const SIGNATURE_TIERS = freeze(['clutter', 'contact', 'hot', 'massive']);
-
 export function signatureTier(sig) {
   if (!sig) return 'clutter';
   if ((Number(sig.massT) || 0) >= MASS_SHADOW_MIN_T) return 'massive';
@@ -231,13 +224,6 @@ export function sweepRingFor(scanner, profile, simTime) {
     edgePeriodS: period,
     dwellS: Number(profile.dwellS) || 1,
   };
-}
-
-export function insideRing(ring, pos) {
-  if (!ring || !pos) return false;
-  const dx = pos.x - ring.origin.x;
-  const dz = pos.z - ring.origin.z;
-  return dx * dx + dz * dz <= ring.radius * ring.radius;
 }
 
 // ── readings ─────────────────────────────────────────────────────────────────────────────

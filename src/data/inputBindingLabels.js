@@ -73,9 +73,8 @@ export const DEFAULT_BINDINGS = {   // CLASSIC scheme (1.x) + the new verbs
   autoFire: [],
   countermeasure: [],          // deploy chaff/ECM (P1-7) — wheel tap by default, remappable
   bomb: ['Digit4'],            // the BOMB power's hotbar seat
-  // The winch rides the wheel latch slices (or the Line's own hold grammar); both stay rebindable.
-  reelIn:  [],
-  reelOut: [],
+  reelIn:  ['BracketLeft'],    // held: the winch (design/bible CTRL-01)
+  reelOut: ['BracketRight'],
   ...VERB_BINDINGS,
   // LMB fires; keyboard bindings are remappable.
 };
@@ -94,8 +93,8 @@ export const PILOT_BINDINGS = {     // PILOT (default): keyboard flies, mouse fi
   autoFire: [],
   countermeasure: [],
   bomb: ['Digit4'],                  // the BOMB power's hotbar seat
-  reelIn:  [],
-  reelOut: [],
+  reelIn:  ['BracketLeft'],          // held: the winch (design/bible CTRL-01)
+  reelOut: ['BracketRight'],
   ...VERB_BINDINGS,
 };
 

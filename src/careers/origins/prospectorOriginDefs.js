@@ -42,9 +42,6 @@ export const PROSPECTOR_REOFFER_COOLDOWN_S = 120;
 /** Max decline re-offers before the chain rests (still non-binding; never hard-locks). */
 export const PROSPECTOR_MAX_OFFERS = 4;
 
-/** Extraction risk: cargo mass fraction that triggers a strain warning (read-only mass). */
-export const PROSPECTOR_MASS_STRAIN_FRAC = 0.65;
-
 /** Step ids — fixed order; contract harness may key on these. */
 export const PROSPECTOR_STEP_IDS = Object.freeze([
   'appraise',

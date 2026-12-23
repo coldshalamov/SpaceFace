@@ -83,15 +83,16 @@ function begin(h, threats) {
 }
 
 /** The swarm's real opening: loadout leads straight into the armory stop. */
-function openingArmory(h, threats) {
+function draftlessBench(h, threats) {
   begin(h, threats);
   assert.equal(h.state.run.phase, 'loadout');
   transition(h, 'loadout', 'draft');
-  assert.equal(h.state.run.phase, 'draft');
+  h.state.run.wave = 10;
+  transition(h, 'draft', 'refit');
 }
 
 /** A between-rounds armory: fight, clean up, then the shelf opens on `wave`. */
-function waveArmory(h, threats, wave) {
+function waveBench(h, threats, wave) {
   begin(h, threats);
   transition(h, 'loadout', 'arena_intro');
   transition(h, 'arena_intro', 'wave_intro');
@@ -99,8 +100,8 @@ function waveArmory(h, threats, wave) {
   transition(h, 'active', 'cleanup');
   h.state.run.wave = wave;
   h.bus.emit('run:awardRequested', { credits: 4000, reason: 'round_loot' });
-  transition(h, 'cleanup', 'draft');
-  assert.equal(h.state.run.phase, 'draft');
+  transition(h, 'cleanup', 'refit');
+  assert.equal(h.state.run.phase, 'refit');
 }
 
 function patchRow(h) {
@@ -125,7 +126,7 @@ test('the quote prices the scar it closes and caps at the patch bound', () => {
 
 test('a hurt hull sees a buyable patch row priced under the weld', () => {
   const h = boot({ hull: HULL_MAX * 0.5 });
-  waveArmory(h, null, 10);
+  waveBench(h, null, 10);
   const row = patchRow(h);
   assert.ok(row, 'the patch is on the service counter');
   assert.equal(row.service, 'hull_patch');
@@ -135,14 +136,13 @@ test('a hurt hull sees a buyable patch row priced under the weld', () => {
   assert.equal(row.price, swarmHullPatchQuote(h.player.hull, HULL_MAX).price);
   assert.ok(row.price > 0 && row.price < SWARM_WELD_PRICE,
     `${row.price} cr stays under the flat ${SWARM_WELD_PRICE} cr weld`);
-  // The weld is still there for the pilot who can pay wholesale — a real either/or.
   const weld = survivalDraft.currentOffers().find((o) => o.service === 'weld');
-  assert.ok(weld && weld.available, 'the full weld sells beside it');
+  assert.equal(weld, undefined, 'the Bench sells the metered patch only');
 });
 
 test('buying the patch heals under the hullMax clamp and charges the wallet once', () => {
   const h = boot({ hull: HULL_MAX * 0.5 });
-  waveArmory(h, null, 10);
+  waveBench(h, null, 10);
   const credits = h.state.run.credits;
   const row = patchRow(h);
   const expected = swarmHullPatchQuote(HULL_MAX * 0.5, HULL_MAX);
@@ -166,14 +166,14 @@ test('buying the patch heals under the hullMax clamp and charges the wallet once
 
   // The clamp: a 30-point scar under the bound tops the hull to exactly max, never over.
   const h2 = boot({ hull: HULL_MAX - 30 });
-  waveArmory(h2, null, 10);
+  waveBench(h2, null, 10);
   assert.equal(survivalDraft.resolvePick({ offerId: SWARM_HULL_PATCH.offerId }), true);
   assert.equal(h2.player.hull, HULL_MAX);
 });
 
 test('a sound hull gets no sale — the row is blocked and the wallet is never asked', () => {
   const h = boot({ hull: HULL_MAX });
-  waveArmory(h, null, 10);
+  waveBench(h, null, 10);
   const row = patchRow(h);
   assert.ok(row, 'the counter still shows the row, plainly dead');
   assert.equal(row.available, false);
@@ -190,7 +190,7 @@ test('a sound hull gets no sale — the row is blocked and the wallet is never a
 
 test('a draftless threat run never stocks the patch — it is armory stock, not a birthright', () => {
   const h = boot({ hull: HULL_MAX * 0.5 });
-  openingArmory(h, ['draftless']);
+  draftlessBench(h, ['draftless']);
   assert.deepEqual(survivalDraft.currentOffers(), [], 'no armory dealt at all');
   assert.equal(named(h, 'run:draftOffered').length, 0);
   assert.equal(survivalDraft.resolvePick({ offerId: SWARM_HULL_PATCH.offerId }), false);
@@ -203,7 +203,6 @@ test('the authored arc has no service counter — the Gauntlet never sees the pa
     kind: 'survival', ruleset: 'scored', seed: SEED, arenaId: 'cinder_run',
   });
   transition(h, 'loadout', 'draft');
-  assert.equal(h.state.run.phase, 'draft');
   assert.ok(survivalDraft.currentOffers().length > 0, 'the gauntlet draft dealt');
   assert.ok(!survivalDraft.currentOffers().some((row) => row.id === SWARM_HULL_PATCH.offerId));
   assert.ok(!survivalDraft.currentOffers().some((row) => row.kind === 'service'));
@@ -211,7 +210,7 @@ test('the authored arc has no service counter — the Gauntlet never sees the pa
 
 test('No Re-rolls strikes the bench, not the counter: the patch still sells', () => {
   const h = boot({ hull: HULL_MAX * 0.5 });
-  waveArmory(h, ['no_rerolls'], 10);
+  waveBench(h, ['no_rerolls'], 10);
   const info = survivalDraft.rerollState();
   assert.equal(info.available, false);
   assert.equal(info.reason, 'no_reroll');

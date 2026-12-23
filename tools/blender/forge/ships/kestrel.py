@@ -129,6 +129,24 @@ def build():
     # the chase camera reads first (the Look: lamps are light, docs/visual-assets/LOOK.md).
     F.band(s, 'Spine', (-4.0, 0, 0), (0, 1, 0), 0.2, 'glow_cyan', facing=(0, 0, 1))
 
+    # --- the Rope drum: the Hitch's signature, across the spine behind the canopy -----------------
+    # What the hull does that no other does (hull-sheets §3.1, Reel) has to be visible from the chase
+    # camera: a fat gunmetal winch drum with a dark cable wrap between two cyan-lit flanges.
+    # No bevel on the drum or flanges: the drum's ends sit inside the flanges and the flanges are unlit
+    # lamps, so a bevel draws nothing and breaks the hull's triangle bands (check-kestrel-wholeship).
+    F.cylinder(s, 'RopeDrum', (-6.0, -1.0, 2.95), (-6.0, 1.0, 2.95), 0.6, material='gunmetal', segments=40,
+               bevel=0.0)
+    F.cylinder(s, 'RopeDrumFlange', (-6.0, 1.0, 2.95), (-6.0, 1.14, 2.95), 0.82, material='glow_cyan',
+               segments=40, bevel=0.0, mirror=True)
+    s.detail = 2  # the cable turns are close-zoom relief (6 cm proud of the drum): LOD0 only
+    for i in range(5):
+        y = -0.8 + i * 0.4
+        F.cylinder(s, f'RopeWrap{i}', (-6.0, y - 0.16, 2.95), (-6.0, y + 0.16, 2.95), 0.66, material='dark',
+                   segments=32, bevel=0.0)
+    s.detail = 0
+    F.box(s, 'RopeDrumCheek', (-6.0, 1.22, 2.55), (1.4, 0.12, 1.0), material='paint2', bevel=0.03,
+          mirror=True)
+
     # --- shoulder sponsons: charcoal armour, cyan top band, radiator combs outboard ------------
     sponson = [(6.3, 3.0), (4.6, 6.2), (-8.8, 6.2), (-10.2, 5.2), (-10.2, 3.1), (-4.0, 2.7)]
     F.plate(s, 'Sponson', sponson, z0=-0.55, thickness=1.2, material='paint2', chamfer=0.4, chamfer_bottom=0.2,
@@ -242,7 +260,7 @@ def build():
     F.vent(s, 'HullVent', (-8.8, 1.2, 2.05), (1.8, 0.55, 0.14), mirror=True)
     F.rcs(s, 'RCSFwd', (1.6, 6.45, 0.45), size=0.42, mirror=True)
     F.rcs(s, 'RCSAft', (-9.4, 6.0, 0.45), size=0.36, mirror=True)
-    F.antenna(s, 'Mast', (-6.0, -1.1, 2.1), 1.3, tip='glow_red')
+    F.antenna(s, 'Mast', (-7.4, -1.1, 2.1), 1.3, tip='glow_red')  # clear of the Rope drum's flange
     F.windows(s, 'Ports', 1.2, 4.8, 1.92, 0.75, 4, size=(0.4, 0.2), finish='glow_warm', mirror=True)
     F.box(s, 'Skid', (-4.0, 1.6, -2.15), (4.0, 0.25, 0.25), material='dark', mirror=True, bevel=0.03)
     F.box(s, 'NoseSkid', (4.6, 0.0, -1.9), (1.4, 0.28, 0.24), material='dark', bevel=0.03)

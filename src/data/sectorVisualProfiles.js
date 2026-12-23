@@ -732,11 +732,6 @@ export const NINER_BASTION = deepFreeze({
   reinforcementIntervalS: 25,
 });
 
-/** The bastion anchored in `sectorId`, or null when the sector has none. */
-export function ninerBastionForSector(sectorId) {
-  return sectorId === NINER_BASTION.sectorId ? NINER_BASTION : null;
-}
-
 // fh2-u-sector-landmarks — four named wreck POIs stop sharing the dead hulk.
 //
 // The four chosen POIs are the ones whose chart names already promise a shape, and each

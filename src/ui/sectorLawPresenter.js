@@ -13,7 +13,6 @@ import { isPlayerWanted } from '../systems/heat.js';
 import { classifyImpactResponsibility } from '../combat/killCausality.js';
 import { targetDisplayName } from './targetPanel.js';
 import { counted } from './numberFormat.js';
-import { isSwarmGlass } from './swarmGlass.js';
 import { requestUiFrame, cancelUiFrame } from './uiFrameClock.js';
 import { lawStandingFoldFor, STANDING_FOLD_WINDOW_S } from './lawStandingFold.js';
 
@@ -520,9 +519,6 @@ export function createSectorLawPresenter(ctx) {
   function showSector(sectorId) {
     const id = sectorId || state.world && state.world.currentSectorId;
     if (!id || state.mode !== 'flight' || state.ui && state.ui.docked) return false;
-    // A live Swarm round has no sector law to show: the arena is not a jurisdiction, and its
-    // "SECTOR LAW · HIGH SECURITY" line is open-world chrome (SWARM-LEAK-01).
-    if (isSwarmGlass(state)) return false;
     // Opening one-instruction rule (hudAttention): the jurisdiction paragraph is flavor beside
     // the first objective — the entry card retires while it owns the screen. Live incidents and
     // authority receipts still surface; danger is not an instruction.
@@ -538,13 +534,15 @@ export function createSectorLawPresenter(ctx) {
   }
 
   function renderIncident(payload) {
-    if (drillUiOpen() || isSwarmGlass(state)) return false;
-    // During the calm opening rail, unrelated NPC-on-NPC skirmishes stay off the flight HUD so
-    // an ambient Hornet/pirate brawl cannot hijack the opening with patrol intercept banners.
-    if (openingQuiet(state) && !incidentInvolvesPlayer(payload, state)) return false;
+    if (drillUiOpen()) return false;
+    // Until the first job is handed in, only a live warning about the pilot is worth the glass: no
+    // skirmish between other ships, and a settled case clears its card without a receipt.
+    const quiet = openingQuiet(state);
+    if (quiet && !incidentInvolvesPlayer(payload, state)) return false;
     const joined = incidentJoinsCollision(payload, story);
     const collisionLine = joined ? story.line : null;
-    const view = authorityIncidentReadout(payload, state, state.simTime, collisionLine);
+    let view = authorityIncidentReadout(payload, state, state.simTime, collisionLine);
+    if (quiet && view?.mode === 'receipt') view = null;
     // A player-ladder incident that falls back to the warning rung (heat settled, cooled) has no
     // authority card at that tier — clear the card if it is the one on screen rather than leaving
     // a stale hail up.
@@ -572,7 +570,7 @@ export function createSectorLawPresenter(ctx) {
   }
 
   function showDirectReceipt(receipt, storyLinked = false) {
-    if (drillUiOpen() || isSwarmGlass(state)) return false;
+    if (drillUiOpen() || (openingQuiet(state) && !receipt?.danger)) return false;
     const receiptText = directLawReceiptText(receipt);
     if (!receiptText) return false;
     active = { mode: 'receipt', storyLinked, hideAt: Number(state.simTime || 0) + RECEIPT_TTL_S };
@@ -611,7 +609,7 @@ export function createSectorLawPresenter(ctx) {
 
   function tick() {
     if (destroyed || !active) return;
-    if (state.mode !== 'flight' || state.ui && state.ui.docked || drillUiOpen() || isSwarmGlass(state)) { hide(); return; }
+    if (state.mode !== 'flight' || state.ui && state.ui.docked || drillUiOpen()) { hide(); return; }
     const now = Number(state.simTime || 0);
     if (active.mode === 'line' && active.hideAt <= now) {
       paintLaw(stepLawHud(active, null, now));

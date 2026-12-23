@@ -1126,7 +1126,6 @@ try {
           ? L.crucibleHullSetupFor({ hullId, seed: swarmArcadeSeedFor(arenaId) || L.freshSeed(), arenaId, ruleset: SWARM_RULESET, startWave: start.startWave,
             loadout: openingGun ? [{ slotIndex: openingGun.slotIndex, defId: openingGun.defId }] : [] })
           : L.crucibleSetupFor({ starterId: L.CRUCIBLE_DEFAULT_STARTER_ID, seed: swarmArcadeSeedFor(arenaId) || L.freshSeed(), arenaId, ruleset: SWARM_RULESET, startWave: start.startWave });
-        if (hullId && setup.ok) setup.value.openArmoryBeforeRound1 = false;
         if (!setup.ok) return { ok: false, issues: (setup.issues || []).map((x) => x.message) };
         const access = window.SF.state.settings && window.SF.state.settings.accessibility; if (access) access.firstLightOffered = true;
         L.requestCrucibleRun(window.SF.bus, setup, SWARM_RULESET);
@@ -1377,7 +1376,7 @@ try {
       await page.keyboard.press('KeyN').catch(() => {});
       if (!await TRAVEL_PUBLIC_HELPERS.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 8000)) return false;
       await TRAVEL_PUBLIC_HELPERS.searchAndSelect(page, gate.name, /gate/i).catch(() => {});
-      const setWaypoint = page.getByRole('button', { name: 'Set Waypoint', exact: true }).first();
+      const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ }).first();
       if (!await setWaypoint.isVisible().catch(() => false)) return false;
       await TRAVEL_PUBLIC_HELPERS.clickPersistentButton(page, setWaypoint).catch(() => {});
       const armed = await page.waitForFunction(() => {

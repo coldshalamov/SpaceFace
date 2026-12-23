@@ -581,21 +581,6 @@ export function rankIncomingBodyThreat(self, body, selfR, best) {
   return best;
 }
 
-/** Player threat policy: no NPC notice roll, reaction delay, or occlusion gate. */
-export function incomingBodyThreatFor(self, candidates) {
-  if (!self?.pos) return null;
-  let best = null;
-  const selfR = planarBodyRadius(self, 16);
-  for (const c of candidates || []) {
-    if (!c || c.alive === false || !c.pos || !c.vel) continue;
-    if (c.kind === ContactKind.SHIP) {
-      if (c.tumbling !== true && c.disabled !== true) continue;
-    } else if (c.kind !== ContactKind.HAZARD && c.kind !== ContactKind.OBJECTIVE) continue;
-    best = rankIncomingBodyThreat(self, c, selfR, best);
-  }
-  return best;
-}
-
 function segmentClearance(ax, az, bx, bz, px, pz) {
   const sx = bx - ax, sz = bz - az;
   const len2 = sx * sx + sz * sz;

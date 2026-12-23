@@ -564,9 +564,7 @@ export function createFloatingText(ctx, shared = null) {
     let underFire = null;
     const dockPromptLive = dockPromptInRange;
 
-    // HUD-2 Item 8: at most ONE priced pad expands to a readable card at a time — the closest
-    // eligible pad within tight proximity (115 wu). While under fire or showing a dock prompt,
-    // only an actively armed or just-denied pad expands; everything else stays as a quiet world dot.
+    // The selected till owns the card, including under fire. Only bystanders go quiet.
     let expandedPadId = null;
     let bestExpandDistSq = Infinity;
     let bestExpandPriority = -1;
@@ -592,11 +590,9 @@ export function createFloatingText(ctx, shared = null) {
       const reach = PAD_TAG_REACH * (prevNode?.near ? 1.15 : 1);
       const inRange = d2 <= reach * reach || selected;
       if (!inRange && !armed && !denied) continue;
-      if (!armed && !denied) {
-        if (underFire === null) underFire = isPlayerUnderFire(state, now, lastPlayerDamageAt);
-        if (underFire || dockPromptLive) continue;
-      }
-      const prio = denied ? 3 : armed ? 2 : selected ? 1 : 0;
+      if (underFire === null) underFire = isPlayerUnderFire(state, now, lastPlayerDamageAt);
+      if (!selected && !armed && !denied && (underFire || dockPromptLive)) continue;
+      const prio = selected ? 3 : denied ? 2 : armed ? 1 : 0;
       if (prio > bestExpandPriority || (prio === bestExpandPriority && d2 < bestExpandDistSq)) {
         bestExpandPriority = prio;
         bestExpandDistSq = d2;
@@ -635,15 +631,18 @@ export function createFloatingText(ctx, shared = null) {
       }
       node.seen = true;
       const formatted = formatFloorPadLabelCached(rec);
-      const text = formatted.title || (typeof rec.label === 'string' ? rec.label : '');
       const selected = e === selectedPad;
+      const compact = selected && underFire;
+      const title = formatted.title || (typeof rec.label === 'string' ? rec.label : '');
+      const text = compact && rec.kind === 'repair' && rec.stock > 0 ? `REPAIR RACK · ${rec.price}` : title;
       const armed = Number.isFinite(rec.armedUntil) && rec.armedUntil > now;
       const denied = Number.isFinite(rec.refusedUntil) && rec.refusedUntil > now;
-      const fit = (rec.kind === 'wall_gun' || rec.kind === 'crate') && typeof rec.fitPreview === 'string'
+      const fit = compact ? '' : (rec.kind === 'wall_gun' || rec.kind === 'crate') && typeof rec.fitPreview === 'string'
         ? rec.fitPreview
         : formatted.sub;
-      const hint = armed ? 'Cross pad to buy' : selected
-        ? (getPromptDevice() === 'touch' ? 'Tap Select' : `${promptLabel('dock')} Select`) : '';
+      const hint = armed ? (compact ? 'Fly over it.' : 'Cross pad to buy') : !selected ? ''
+        : getPromptDevice() === 'touch' ? 'Tap Select'
+        : compact ? `${promptLabel('dock')} — ready it` : `${promptLabel('dock')} Select`;
       if (node.lastText !== text || node.lastFit !== fit || node.lastHint !== hint) {
         node.lastText = text;
         node.lastFit = fit;
@@ -710,6 +709,11 @@ export function createFloatingText(ctx, shared = null) {
     if (padStatics.stale) refreshPadStatics();
     const padW = padStatics.w;
     collectPadHudObstacles();
+    if (selectedPad && player?.pos) {
+      readPresentedWorldPosition(state, player, _padWorld);
+      const pilot = projectionMemo.project(_padWorld, _padScreen, player);
+      padObstacles.push({ x: pilot.x - 16, y: pilot.y - 16, w: 32, h: 32 });
+    }
     const phoneDeck = padStatics.phoneDeck;
 
     for (const node of visiblePads) {

@@ -46,12 +46,6 @@ export function swarmChainTierCrossed(chain, previous) {
   return hit;
 }
 
-/** Index of a tier row in SWARM_CHAIN_TIERS, or -1. Used to scale punch by tier. */
-export function swarmChainTierIndex(tier) {
-  if (!tier || typeof tier !== 'object') return -1;
-  return SWARM_CHAIN_TIERS.indexOf(tier);
-}
-
 // --- Kill cause words (§5.2) -----------------------------------------------------
 
 /**
@@ -358,6 +352,7 @@ export const SWARM_NEWCOMER_COUNTERS = Object.freeze({
   choir_zealot: 'It packs. Keep the room moving.',
   detonator_dart: 'It explodes. Throw it.',
   mine_layer_jackal: 'It salts lanes. Shove it back.',
+  load_tug: 'It shoves rocks. Rope one.',
   lancer_sniper: 'It lines long shots. Break them.',
   warden_escort: 'It shields a friend. Pop it.',
   corsair_raider: 'It duels. Throw mass, not shots.',

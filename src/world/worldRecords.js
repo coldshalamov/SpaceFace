@@ -1320,13 +1320,6 @@ function appendRetentionReceipt(bag, receipt) {
   }
 }
 
-/** Runtime-only cap pressure report; protected records are never hidden by the cap. */
-export function getWorldRecordRetentionReport(bag) {
-  return bag && bag.retentionReport && typeof bag.retentionReport === 'object'
-    ? bag.retentionReport
-    : { sectors: {} };
-}
-
 /**
  * Mark a record as destroyed/defeated without removing identity.
  * If the bag lacks the id but opts.stub is provided, upserts the stub first.

@@ -20,7 +20,8 @@
 // Reads only: state.massline2.*, state.player.tether, entities, helpers.worldToScreen. Writes
 // nothing but its own DOM. Runs late in UPDATE_ORDER; updates exit immediately when the DOM is absent.
 import { ensureStyle } from './kit/style.js';
-import { setAttr, setClass, setStyle, setText } from './kit/bind.js';
+import { setAttr, setClass, setCssVar, setStyle, setText } from './kit/bind.js';
+import { TWIN_BRIDLE_SETUP_S } from '../systems/tetherGameplay.js';
 import { fightGlassOn } from './fightGlass.js';
 import { createSelectorRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
@@ -65,7 +66,7 @@ import { formatDistance, formatSpeed } from './units.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import { readPresentedWorldPosition } from '../render/objectHoverFeedback.js';
 import { capturePresentedCamera } from '../render/frameView.js';
-import { isSwarmGlass } from './swarmGlass.js';
+import { inSwarmRun, isSwarmGlass } from './swarmGlass.js';
 import { verbChip, verbChipKey } from './controlPrompts.js';
 import { throwActionCue } from './throwCue.js';
 import { lineRelationWord, lineBodyMassT, lineHandlingAdvice } from './lineRelation.js';
@@ -163,6 +164,7 @@ function isQuickThrowVerdict(state, verdict) {
 const VERDICT_GRADE_CLASSES = Object.freeze(['razor', 'clean', 'good', 'messy', 'break']);
 function resetPreviewStyles(dom, readyDetonator = false, visorLatch = false, cue = '') {
   if (!dom) return;
+  setClass(dom.previewEl, 'ml2-preview-bridle-timer', cue === 'bridle');
   setClass(dom.previewEl, 'ml2-ready-detonator', readyDetonator);
   setClass(dom.previewEl, 'ml2-visor-latch', visorLatch);
   setClass(dom.previewSvg, 'ml2-latch-leader', visorLatch);
@@ -501,7 +503,7 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-mark.ml2-offscreen { filter:drop-shadow(0 0 7px rgba(2,6,11,0.92)); }
 #sf-ml2 .ml2-mark-label { position:absolute; left:50%; top:calc(100% + 7px); transform:translateX(-50%);
   padding:2px 5px; border:1px solid currentColor; background:rgba(4,14,24,0.82); color:var(--ml2-c,var(--dp-lamp, #f2b950));
-  font:750 12px/1.2 system-ui,sans-serif; letter-spacing:.06em; text-shadow:0 1px 2px #02060b;
+  font:750 12px/1.2 var(--dp-face-label, "Archivo", "SpaceFace Symbols", system-ui, sans-serif); letter-spacing:.06em; text-shadow:0 1px 2px #02060b;
   white-space:nowrap; }
 #sf-ml2 .ml2-preview-link { position:absolute; inset:0; width:100%; height:100%; overflow:visible; }
 #sf-ml2 .ml2-preview-line { stroke:rgba(242,185,80,0.6); stroke-width:1.5; stroke-dasharray:4 6;
@@ -511,6 +513,10 @@ export const MASSLINE_HUD_CSS = `
 #sf-ml2 .ml2-latch-leader .ml2-preview-line { display:none; }
 #sf-ml2 .ml2-preview-link.ml2-snare-preview .ml2-preview-line { stroke:rgba(255,217,140,0.92);
   stroke-width:2.25; stroke-dasharray:10 5 2 5; filter:drop-shadow(0 0 5px rgba(242,185,80,0.72)); }
+#sf-ml2 .ml2-preview-bridle-timer::before {
+  content:''; display:block; width:96px; height:3px; margin:0 0 4px;
+  background:linear-gradient(90deg, currentColor calc(var(--ml2-bridle-left,1) * 100%), rgb(255 255 255 / .15) 0);
+}
 #sf-ml2 .ml2-preview-link.ml2-bridle-preview .ml2-preview-line { stroke:rgba(255,181,71,0.9);
   stroke-width:2; stroke-dasharray:7 5; filter:drop-shadow(0 0 4px rgba(242,185,80,0.55)); }
 #sf-ml2 .ml2-preview.ml2-preview-snare { border-style:solid; border-left-width:1px; }
@@ -842,7 +848,7 @@ function writeMasslineHudFields(fields, state, player) {
   fields[index++] = rideMirror && rideMirror.active === true
     ? Math.round(finite(rideMirror.anchorSpeed) * 2) / 2 : 0;
   fields[index++] = bridle.phase
-    ? Math.max(0, Math.ceil(Number(bridle.expiresAt) - Number(state.simTime)))
+    ? Math.max(0, Math.round((Number(bridle.expiresAt) - Number(state.simTime)) * 20))
     : '';
   fields[index++] = typeof window !== 'undefined' ? window.innerWidth : '';
   fields[index++] = typeof window !== 'undefined' ? window.innerHeight : '';
@@ -905,6 +911,15 @@ function paintFilament(dom, state, w2s) {
     }
   }
   setStyle(dom.filament, 'display', 'none');
+}
+
+// Cloak and Ride are on the glass only while they say something, and never in a Swarm run.
+function seatPill(dom, pill, on) {
+  if (!pill) return;
+  setStyle(pill, 'display', on ? 'flex' : 'none');
+  if (!dom.meters || (pill.parentNode === dom.meters) === on) return;
+  if (on) dom.meters.insertBefore(pill, pill === dom.ckPill ? dom.strainPill : null);
+  else pill.remove();
 }
 
 export const masslineHud = {
@@ -1272,9 +1287,9 @@ export const masslineHud = {
   _hideSwarmJargon(dom) {
     setStyle(dom.snagMark, 'display', 'none');
     if (this._lean) masslineMarkRecord.snag.show = false;
-    setStyle(dom.ckPill, 'display', 'none');
+    seatPill(dom, dom.ckPill, false);
     if (dom.strainPill) setStyle(dom.strainPill, 'display', 'none');
-    if (dom.ridePill) setStyle(dom.ridePill, 'display', 'none');
+    seatPill(dom, dom.ridePill, false);
   },
 
   // The pre-latch answer to "what will the Massline grab?" (PHYSICAL_PLAY_GRAMMAR §7.1, rule 2).
@@ -1861,13 +1876,13 @@ export const masslineHud = {
     } else if (hasTarget) {
       const targetLabel = worldEntityLabel(targetEntity);
       const status = previewStatusCopy(pairDenial ? 'invalid' : selected.status, pairDenial || selected.reason);
-      text = `${sourceLabel} A ↔ ${targetLabel} B · ${status} · ${remaining}S`;
+      text = pairDenial || selected.status !== 'ready'
+        ? `${targetLabel} · ${status}` : verbChip(state, 'tether', `Rope · tie to ${targetLabel}`);
       aria = pairDenial
         ? `Twin Bridle endpoint A ${sourceLabel}, endpoint B ${targetLabel}, cannot link: ${status.toLowerCase()}.`
         : `Twin Bridle endpoint A ${sourceLabel}, endpoint B ${targetLabel}, ${status.toLowerCase()}. Press ${ropeKey} to link.`;
     } else {
-      const denial = setup.lastDenial ? ` · ${previewStatusCopy('invalid', setup.lastDenial)}` : '';
-      text = `${sourceLabel} · A LOCKED · AIM ENDPOINT B · ${remaining}S${denial}`;
+      text = verbChip(state, 'tether', 'Rope · tie the second end');
       aria = `Twin Bridle endpoint A ${sourceLabel} locked. Aim at endpoint B and press ${ropeKey}. ${remaining} seconds remain.`;
     }
     const captionWidth = estimateCaptionWidth(text);
@@ -1881,7 +1896,8 @@ export const masslineHud = {
     setAttr(dom.previewEl, 'data-receipt-id', String((selected && receipt.id) || setup.sourceReceiptId || ''));
     setAttr(dom.previewEl, 'data-target-id', String((selected && selected.targetId) || ''));
     const visualStatus = pairDenial ? 'invalid' : selected?.status;
-    resetPreviewStyles(dom);
+    resetPreviewStyles(dom, false, false, 'bridle');
+    setCssVar(dom.previewEl, '--ml2-bridle-left', String(clamp01((finite(setup.expiresAt) - finite(state.simTime)) / TWIN_BRIDLE_SETUP_S)));
     for (const name of ['ready', 'blocked', 'protected', 'out-of-range', 'cooldown', 'invalid']) {
       setClass(dom.previewEl, `ml2-preview-${name}`, visualStatus === name);
     }
@@ -2028,8 +2044,8 @@ export const masslineHud = {
 
   _updateMeters(dom, ml2, state) {
     const ck = ml2.cloak;
-    const showCk = ck && ck.available;
-    setStyle(dom.ckPill, 'display', showCk ? 'flex' : 'none');
+    const showCk = ck && ck.available && !inSwarmRun(state);
+    seatPill(dom, dom.ckPill, !!showCk);
     if (showCk) {
       setStyle(dom.ckFill, 'transform', `scaleX(${clamp01(ck.energy)})`);
       setClass(dom.ckPill, 'ml2-on', !!ck.active);
@@ -2104,8 +2120,8 @@ export const masslineHud = {
     // player; the words stay in the pill grammar (FOCUS/CLOAK/LINE) with the numbers in the
     // reading. Exists only beside a live tether, so the quiescent gate already covers idle.
     const ride = active ? tether.ride : null;
-    const showRide = !!(ride && ride.active === true);
-    if (dom.ridePill) setStyle(dom.ridePill, 'display', showRide ? 'flex' : 'none');
+    const showRide = !!(ride && ride.active === true) && !inSwarmRun(state);
+    seatPill(dom, dom.ridePill, showRide);
     if (showRide) {
       const gained = finite(ride.speedGained);
       const anchorSpeed = Math.max(1, finite(ride.anchorSpeed));
@@ -2144,9 +2160,9 @@ export const masslineHud = {
     setStyle(dom.ringSvg, 'display', 'none');
     if (dom.orbitSvg) setStyle(dom.orbitSvg, 'display', 'none');
     this._hideAcquisitionPreview(dom);
-    setStyle(dom.ckPill, 'display', 'none');
+    seatPill(dom, dom.ckPill, false);
     if (dom.strainPill) setStyle(dom.strainPill, 'display', 'none');
-    if (dom.ridePill) setStyle(dom.ridePill, 'display', 'none');
+    seatPill(dom, dom.ridePill, false);
     this._lineLoad = null;
   },
 
@@ -2287,7 +2303,7 @@ export const masslineHud = {
       fill.appendChild(bar);
       pill.appendChild(text);
       pill.appendChild(fill);
-      meters.appendChild(pill);
+      if (extraClass === 'ml2-strain') meters.appendChild(pill);
       return { pill, bar, text };
     };
     const ck = makePill('CLOAK', 'ml2-cloak');
@@ -2298,7 +2314,7 @@ export const masslineHud = {
 
     host.appendChild(root);
     this._dom = {
-      root, filament, fork, previewEl, previewMark, previewSourceMark, previewSvg, previewLine, previewLatchStem,
+      meters, root, filament, fork, previewEl, previewMark, previewSourceMark, previewSvg, previewLine, previewLatchStem,
       ringSvg, ringCircle,
       orbitSvg, orbitCircle,
       threatMark, threatMarkLabel, snagMark, snagMarkLabel,

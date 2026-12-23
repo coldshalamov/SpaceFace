@@ -6124,6 +6124,8 @@ export const npcJobsRuntime = {
 
   _noteThreatened(entry, jobId, fromWing, escalated = false) {
     if (!entry || !entry.job || !this.bus || typeof this.bus.emit !== 'function') return;
+    // A bump in the first lesson is an accident; nobody shouts over the instruction about it.
+    if (!escalated && openingQuiet(this.state)) return;
     const now = Number(this.state && this.state.simTime) || 0;
     if (!escalated && Number.isFinite(entry.lastProtestT)
       && now - entry.lastProtestT < PLAYER_THREAT_PROTEST_COOLDOWN_S) return;

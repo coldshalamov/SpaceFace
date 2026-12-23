@@ -103,7 +103,6 @@ export async function decodeOpeningImages(renderer, jobs, configure, options = {
   }
 }
 
-export const TEXTURE_BANK_KEY_FIELD = 'spacefaceTextureBankKey';
 const TEXTURE_BANK_TRACKED = 'spacefaceTextureBankTracked';
 
 // The view registry and the source registry.
@@ -618,12 +617,6 @@ export function isBankTextureGpuResident(texture) {
   if (!entry || entry.disposed || entry.evicted) return false;
   return entry.gpuResidentGeneration >= 0
     && entry.gpuResidentGeneration === currentResidencyContextGeneration();
-}
-
-/** True when this texture is owned by the canonical texture bank. */
-export function isCanonicalBankTexture(texture) {
-  const entry = texture && entryByTexture.get(texture);
-  return !!entry && !entry.disposed && !entry.evicted;
 }
 
 /** Current live refcount for a canonical bank texture (0 if not bank-tracked). */
@@ -1220,22 +1213,6 @@ function mergeReceipts(target, source, packageKeys = null, preservePackages = fa
   } else {
     target.packages += Number(source.packages) || 0;
   }
-}
-
-/**
- * Refill one immutable source (one package manifest, one shared image content, or one static
- * URL). Concurrent callers join the same-generation refill; obsolete work from an older device
- * generation is rejected without touching newer state.
- */
-export async function refillBankSource(sourceOrKey, options = {}) {
-  const source = typeof sourceOrKey === 'string' ? sourceByKey.get(sourceOrKey) : sourceOrKey;
-  const receipt = emptyRefillReceipt();
-  if (!source) return receipt;
-  const packageKeys = new Set();
-  await runSourceProviders(source, options, receipt, packageKeys);
-  receipt.packages = Math.max(receipt.packages, packageKeys.size);
-  if (!receipt.packages && !receipt.errors.length) receipt.skipped = true;
-  return receipt;
 }
 
 /** Refill every detached source touched by `textures` (one refill per source). */

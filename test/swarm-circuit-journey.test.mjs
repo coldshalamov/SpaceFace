@@ -45,7 +45,7 @@ import {
 import { survivalResults } from '../src/systems/survivalResults.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { buildShareBand, resultHero } from '../src/ui/screens/crucible.js';
-import { circuitPanelLines, crucibleDraftScreen } from '../src/ui/screens/crucibleDraft.js';
+import { circuitPanelLines } from '../src/ui/screens/crucibleDraft.js';
 import { OBJECTIVE_WORDS, objectiveWord, waveCountdownClock } from '../src/ui/survivalHud.js';
 import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createSimCommandRing, pushLaneCommand } from '../src/sim/runtime/simCommandChannel.js';
@@ -214,12 +214,12 @@ function clearCohortRound(h) {
 }
 
 function reachDraft(h) {
-  assert.ok(tickUntil(h, () => h.state.run.phase === 'draft', 400), 'cleanup opens the armory');
+  assert.ok(tickUntil(h, () => h.state.run.phase === 'draft', 400), 'cleanup reaches the hand');
 }
 
-/** Resolve the armory and let the next round plan; wave ten also opens the ordinary refit bench. */
+/** Answer any hand before the next round or stage stop. */
 function advanceFromDraft(h) {
-  h.bus.emit('run:draftResolved', {});
+  if (h.state.run.pilot?.offer) assert.ok(runSession.choosePilotCard(h.state, 0));
   assert.ok(tickUntil(h, () => h.state.run.phase === 'wave_intro' || h.state.run.phase === 'refit'),
     'the draft advances the run');
   if (h.state.run.phase === 'refit') {
@@ -971,38 +971,6 @@ test('presentation names survive rounds, stages, route progress and the finale',
   assert.equal(route.stages[1].boss.label, circuitBossFor(CIRCUIT_BOSS_SEQUENCE[1]).label);
   assert.equal(route.wonAtWave, null);
 
-  // Route progress is drawn as ORRERY nodes, not a second kind of widget.
-  const host = { children: [], appendChild(child) { this.children.push(child); }, textContent: '' };
-  const oldDocument = globalThis.document;
-  globalThis.document = {
-    createElementNS(_ns, tag) {
-      return {
-        tag, attrs: {}, children: [], textContent: '',
-        setAttribute(name, value) { this.attrs[name] = value; },
-        appendChild(child) { this.children.push(child); },
-      };
-    },
-  };
-  try {
-    crucibleDraftScreen._paintCircuitRoute.call({ _circuit: { graphic: host } }, panel.stages);
-  } finally {
-    globalThis.document = oldDocument;
-  }
-  assert.equal(host.children.length, 1, 'one route graphic');
-  const svgRoot = host.children[0];
-  assert.equal(svgRoot.tag, 'svg');
-  assert.match(svgRoot.attrs.class, /\borr-svg\b/, 'route svg sits under the ORRERY stroke rules or its lines render invisible');
-  const flat = [];
-  const walk = (node) => {
-    flat.push(node);
-    for (const child of node.children || []) walk(child);
-  };
-  walk(svgRoot);
-  const labels = flat.filter((node) => node.tag === 'text').map((node) => node.textContent);
-  assert.equal(labels.length, 4);
-  assert.match(labels[0], /1 Helios Core/);
-  assert.equal(labels[1], '2 —', 'an unchosen stage is a placeholder, not an invented destination');
-
   const victory = resultHero({ ...circuitFixture(), outcome: 'victory' });
   assert.deepEqual(victory, { number: '16', word: 'rounds · Circuit cleared' });
   const overtime = resultHero({
@@ -1219,300 +1187,25 @@ test('choosing either alternative installs that room and its law before the next
 });
 
 // ── 11 — reset and repeated initialization cannot double-advance ─────────────
-test('New Game clears the journey and repeated initialization answers exactly once', () => {
+test('Circuit Bench refuses a missing or stale destination', t => {
   const h = makeHarness();
+  survivalDraft.init(h.ctx);
+  t.after(() => survivalDraft.destroy());
   const run = enterCircuit(h);
   run.telemetry.circuit = { ...circuitFor(run), status: 'route', clearedStages: 1, revision: 4 };
   run.wave = 4;
-  run.phase = 'draft';
-  survivalRun._waveIntroHandled = false;
-
-  // Repeated init must not leave two handlers behind: one request, one receipt, one revision.
-  survivalRun.init(h.ctx);
-  survivalWave.init(h.ctx);
-  survivalDraft.init(h.ctx);
-  const choice = circuitChoicesFor(h.state.run)[0];
-  const beforeRevision = circuitFor(h.state.run).revision;
-  const beforeReceipts = named(h.emitted, 'run:circuitChoiceApplied').length;
-  const applied = choose(h, choice.id);
-  assert.equal(applied.accepted, true, applied.reason);
-  assert.equal(circuitFor(h.state.run).revision, beforeRevision + 1, 'exactly one advance');
-  assert.equal(named(h.emitted, 'run:circuitChoiceApplied').length, beforeReceipts + 1);
-
-  // New Game discards the run; a stale replay writes nothing and answers nothing.
-  runSession.newGame();
-  const receipts = named(h.emitted, 'run:circuitChoiceApplied').length;
-  h.bus.emit('run:circuitChoiceRequested', { offerId: choice.id });
-  assert.equal(named(h.emitted, 'run:circuitChoiceApplied').length, receipts);
-  assert.equal(circuitFor(h.state.run), null, 'a fresh run carries no Circuit');
-  assert.equal(h.state.run.phase, 'inactive');
-});
-
-// ── 12 — finale controls, objective preview, and no false reproduction claim ──
-test('the panel shows finale controls and the coming objective without a share code', () => {
-  const run = {
-    ruleset: 'swarm', phase: 'draft', wave: CIRCUIT_TOTAL_ROUNDS, arenaId: 'the_hive',
-    telemetry: {
-      circuit: {
-        version: 1,
-        startArenaId: ARENA,
-        route: [
-          { stage: 1, arenaId: ARENA, nodeId: ARENA },
-          { stage: 2, arenaId: 'lagrange_crucible', nodeId: 'lagrange_crucible' },
-          { stage: 3, arenaId: 'cryo_drift', nodeId: 'cryo_drift' },
-          { stage: 4, arenaId: 'the_hive', nodeId: 'the_hive' },
-        ],
-        clearedStages: 4,
-        revision: 6,
-        status: 'finale',
-        wonAtWave: CIRCUIT_TOTAL_ROUNDS,
-      },
-    },
-  };
-  const finale = circuitPanelLines(run);
-  assert.match(finale.status, /Finish the Circuit/);
-  assert.equal(finale.next, null, 'the finale owes a choice, not a next-round preview');
-  assert.deepEqual(finale.choices.map((choice) => choice.kind), ['finish', 'overtime']);
-  assert.match(finale.choices[0].line, /Bank the run/);
-  assert.match(finale.choices[1].line, /endless Swarm/);
-
-  const survive = circuitPanelLines({
-    ...run,
-    wave: 5,
-    telemetry: { circuit: { ...run.telemetry.circuit, route: run.telemetry.circuit.route.slice(0, 2),
-      clearedStages: 1, status: 'running', wonAtWave: null } },
-  });
-  assert.match(survive.next, /survive sixty seconds/);
-  assert.equal(survive.choices.length, 0);
-
-  assert.equal(buildShareBand(circuitFixture()), null,
-    'a Circuit result makes no reproduction claim the run code cannot honour');
-});
-
-test('Circuit choice controls are native buttons and activate through the draft-pick intent', () => {
-  const makeNode = (tag) => ({
-    tag, className: '', textContent: '', title: '', hidden: false, type: '',
-    dataset: {}, attrs: {}, children: [], listeners: {},
-    setAttribute(name, value) { this.attrs[name] = String(value); },
-    appendChild(child) { this.children.push(child); child.parentElement = this; return child; },
-    addEventListener(name, fn) { this.listeners[name] = fn; },
-  });
-  const oldDocument = globalThis.document;
-  globalThis.document = { createElement: (tag) => makeNode(tag) };
-  const emitted = [];
-  try {
-    const list = makeNode('ul');
-    const screen = { _circuit: { choices: list } };
-    const choices = circuitChoicesFor({
-      ruleset: 'swarm', phase: 'draft', wave: 4, arenaId: ARENA,
-      telemetry: {
-        circuit: {
-          version: 1, startArenaId: ARENA,
-          route: [{ stage: 1, arenaId: ARENA, nodeId: ARENA }],
-          clearedStages: 1, revision: 4, status: 'route', wonAtWave: null,
-        },
-      },
-    });
-    crucibleDraftScreen._paintCircuitChoices.call(screen, {
-      bus: { emit: (event, payload) => emitted.push({ event, payload }) },
-    }, choices);
-    assert.equal(list.children.length, choices.length);
-    assert.equal(choices.filter((choice) => choice.kind === 'route' && !choice.fight && !choice.node).length, 2);
-    for (const [index, item] of list.children.entries()) {
-      const button = item.children[0];
-      assert.equal(button.tag, 'button');
-      assert.equal(button.type, 'button', 'a real button keeps native Enter/Space activation');
-      assert.equal(button.dataset.circuitChoice, choices[index].kind);
-      // 9b3b0f1930 moved the law line from a title tooltip to visible text + aria-describedby:
-      // the destination's physical law is readable on the glass and to a screen reader before
-      // commitment, not hidden in a hover-only attribute.
-      assert.equal(item.children[1].tag, 'p');
-      assert.equal(item.children[1].textContent, choices[index].line,
-        'the physical-law line is visible before commitment');
-      assert.equal(button.attrs['aria-describedby'], item.children[1].id,
-        'the button is described by its visible law line');
-      assert.ok(button.textContent.length > 0, 'the destination name is visible');
-      button.listeners.click();
-    }
-    assert.deepEqual(emitted.map((row) => row.event), choices.map(() => 'run:draftPickRequested'));
-    assert.deepEqual(emitted.map((row) => row.payload.offerId), choices.map((choice) => choice.id));
-  } finally {
-    globalThis.document = oldDocument;
-  }
-});
-
-// ── 8 — a living champion keeps its boss round open ─────────────────────────
-test('a living stage champion prevents completion; the round clears when it dies', () => {
-  const h = makeHarness();
-  enterCircuit(h);
-  reachActive(h);
-  clearCohortRound(h);
-  reachDraft(h);
-  advanceFromDraft(h);
-  reachActive(h);
-  step(h, CIRCUIT_SURVIVE_TICKS + 1);
-  reachDraft(h);
-  advanceFromDraft(h);
-  reachActive(h);
-  clearCohortRound(h);
-  reachDraft(h);
-  advanceFromDraft(h);
-  reachActive(h);
-  const plan = lastPlan(h);
-  assert.equal(plan.swarm.requireBoss, true);
-  assert.equal(h.state.run.wave, 4);
-  assert.ok(tickUntil(h, () => survivalWave._bossIds.size > 0, 400), 'the champion is on the board');
-  const bossId = [...survivalWave._bossIds][0];
-  const boss = h.state.entities.get(bossId);
-  assert.ok(boss, 'the champion body is live');
-  const before = clearedCount(h);
-  for (const entity of [...h.state.entities.values()]) {
-    if (entity.id === h.player.id || entity.id === boss.id || !entity.alive) continue;
-    entity.alive = false;
-    h.state.entities.delete(entity.id);
-    h.bus.emit('entity:destroyed', { id: entity.id });
-  }
-  step(h, 20);
-  assert.equal(clearedCount(h), before, 'chaff deaths cannot end the champion round');
-  boss.alive = false;
-  h.state.entities.delete(boss.id);
-  h.bus.emit('entity:destroyed', { id: boss.id });
-  clearCohortRound(h);
-  assert.ok(clearedCount(h) > before, 'the champion dies and the round clears');
-});
-
-// ── 11 — a route-owed launch and a wrong-wave id are refused ────────────────
-test('a null launch and a wrong-wave choice cannot skip the destination gate', () => {
-  const h = makeHarness();
-  survivalDraft.init(h.ctx);
-  const run = enterCircuit(h);
-  run.telemetry.circuit = { ...circuitFor(run), status: 'route', clearedStages: 1, revision: 4 };
-  run.wave = 4;
-  run.phase = 'draft';
-  survivalRun._waveIntroHandled = false;
-  const resolvedBefore = named(h.emitted, 'run:draftResolved').length;
-  h.bus.emit('run:draftPickRequested', { offerId: null });
-  assert.equal(h.state.run.phase, 'draft', 'a null pick cannot launch past an owed route');
-  assert.equal(named(h.emitted, 'run:draftResolved').length, resolvedBefore);
-  assert.match(survivalDraft._notice, /Choose a destination/);
+  run.phase = 'refit';
+  survivalDraft._openRefit();
+  assert.equal(survivalDraft.closeRefit(), false);
+  assert.equal(h.state.run.phase, 'refit');
+  assert.match(survivalDraft.lastNotice(), /Choose a destination/);
 
   const wrongWave = circuitChoiceId('route', { arenaId: 'lagrange_crucible', wave: 5, revision: 4 });
   h.bus.emit('run:draftPickRequested', { offerId: wrongWave });
-  assert.equal(h.state.run.phase, 'draft');
+  assert.equal(h.state.run.phase, 'refit');
   assert.equal(circuitFor(h.state.run).status, 'route');
   assert.equal(h.state.run.arenaId, ARENA, 'a wrong-wave id writes no destination');
-  assert.match(survivalDraft._notice, /no longer available/);
-});
-
-// Round 1 regressions: exercise the normal refresh path, not just the choice painter.
-function withDraftDom(h, callback) {
-  const oldDocument = globalThis.document;
-  const detach = child => {
-    const siblings = child.parentNode?.children;
-    const index = siblings?.indexOf(child) ?? -1;
-    if (index >= 0) siblings.splice(index, 1);
-  };
-  const node = (tag = 'div') => ({
-    tag, className: '', dataset: {}, attrs: {}, children: [], hidden: false, style: {}, listeners: {},
-    classList: { toggle() {}, add() {}, remove() {} },
-    set textContent(value) { this.text = value; this.children = []; },
-    get textContent() { return this.text || this.children.map(child => child.textContent).join(''); },
-    setAttribute(key, value) { this.attrs[key] = String(value); },
-    removeAttribute(key) { delete this.attrs[key]; },
-    appendChild(child) { detach(child); this.children.push(child); child.parentNode = this; return child; },
-    append(...children) { children.forEach(child => this.appendChild(child)); },
-    insertBefore(child, before) {
-      detach(child);
-      const index = this.children.indexOf(before);
-      assert.ok(index >= 0);
-      this.children.splice(index, 0, child);
-      child.parentNode = this;
-      return child;
-    },
-    addEventListener(key, fn) { this.listeners[key] = fn; },
-    querySelector() { return null; }, querySelectorAll() { return []; },
-    focus() {},
-  });
-  globalThis.document = { createElement: node };
-  const screen = Object.create(crucibleDraftScreen);
-  // A screen built without mount() still needs the nodes refresh updates.
-  for (const key of ['root', 'cards', 'title', 'filters', 'refitBtn', 'sub', 'preview',
-    'note', 'skip', 'rerollBtn', 'wallet', 'hint', 'briefing', 'armoryHeading', 'launchSummary']) screen[`_${key}`] = node();
-  screen._reading = null;
-  screen._visualArmory = null;
-  screen._category = 'All';
-  screen._clipRailToWholeRows = () => {};
-  screen._circuit = Object.fromEntries(['el', 'status', 'graphic', 'route', 'next', 'choices', 'stage', 'options']
-    .map(key => [key, node()]));
-  screen._circuit.stage.append(screen._circuit.el, screen._filters);
-  const ctx = { ...h.ctx, registry: { get: () => ({
-    currentOffers: () => [], currentWave: () => h.state.run.wave,
-    lastNotice: () => survivalDraft.lastNotice(),
-  }) } };
-  try { callback(screen, ctx); } finally { globalThis.document = oldDocument; }
-}
-
-test('optional Circuit entry leaves the equipment shelf open while an owed route stays visible', () => {
-  const h = makeHarness();
-  survivalDraft.init(h.ctx);
-  const run = openArmory(h);
-  withDraftDom(h, (screen, ctx) => {
-    screen.mount(screen._root, ctx);
-    try {
-      const { el: panel, options } = screen._circuit;
-      const stage = screen._regions.stage;
-      assert.equal(options.tag, 'details');
-      assert.equal(options.hidden, false);
-      assert.ok(!options.open, 'opening equipment keeps the optional challenge collapsed');
-      assert.equal(panel.parentNode, options);
-      assert.ok(!stage.children.includes(panel));
-      assert.match(panel.textContent, /Start Circuit/);
-      assert.equal(panel.className.split(' ').includes('k-stage'), false);
-      assert.equal(screen._root.children.filter(child => child.className.split(' ').includes('k-stage')).length, 1);
-      assert.ok(stage.children.includes(screen._cards), 'shopping remains in the same column');
-
-      h.bus.emit('run:draftPickRequested', { offerId: START_ID });
-      run.telemetry.circuit = { ...circuitFor(run), status: 'route', clearedStages: 1, revision: 4 };
-      run.wave = 4;
-      screen.refresh(ctx);
-      assert.equal(options.hidden, true);
-      assert.equal(panel.parentNode, stage);
-      assert.ok(stage.children.indexOf(panel) < stage.children.indexOf(screen._filters));
-      assert.equal(panel.style.maxHeight, '40%', 'Circuit choices reserve a bounded share of the shelf');
-      assert.equal(panel.style.overflow, 'auto', 'long destination choices remain scrollable');
-      assert.equal(panel.hidden, false);
-      assert.equal(screen._skip.attrs['aria-disabled'], 'true');
-      assert.ok(screen._circuit.choices.children.some(item => item.children[0]?.tag === 'button'),
-        'the required destination controls remain in the open panel');
-    } finally { screen.dispose(); }
-  });
-});
-
-test('normal opening screen refresh exposes Start Circuit and its button enters through draft-pick', () => {
-  const h = makeHarness();
-  survivalDraft.init(h.ctx);
-  const run = openArmory(h);
-  const before = JSON.stringify({ credits: run.credits, ships: h.state.player.ownedShips });
-  withDraftDom(h, (screen, ctx) => {
-    screen.refresh(ctx);
-    assert.equal(screen._circuit.el.hidden, false);
-    const [button, description] = screen._circuit.choices.children[0]?.children ?? [];
-    assert.ok(button, 'refresh renders the opening choice without Circuit telemetry');
-    assert.equal(button.tag, 'button');
-    assert.match(button.textContent, /Start Circuit/);
-    assert.equal(description?.tag, 'p');
-    assert.equal(button.attrs['aria-describedby'], description.id);
-    button.listeners.click();
-    assert.equal(named(h.emitted, 'run:draftPickRequested').at(-1).payload.offerId, START_ID);
-    assert.equal(circuitFor(run).status, 'running');
-    assert.equal(run.phase, 'draft');
-    assert.equal(JSON.stringify({ credits: run.credits, ships: h.state.player.ownedShips }), before);
-    screen.refresh(ctx);
-    assert.match(screen._circuit.status.textContent, /Stage 1/);
-    assert.equal(screen._circuit.choices.hidden, true, 'accepted entry is no longer offered');
-    assert.equal(screen._circuit.options.hidden, true);
-    assert.equal(screen._circuit.el.parentNode, screen._circuit.stage);
-  });
+  assert.match(survivalDraft._notice, /unavailable/);
 });
 
 test('Circuit record keys include the ordered route and remain identical when stamped repeatedly', () => {
@@ -1570,14 +1263,6 @@ test('malformed active Circuit visibly refuses entry and launch instead of falli
   h.bus.emit('run:draftPickRequested', { offerId: null });
   assert.match(survivalDraft.lastNotice(), /Circuit.*invalid/i);
   assert.equal(run.phase, 'draft');
-  withDraftDom(h, (screen, ctx) => {
-    screen.refresh(ctx);
-    assert.equal(screen._circuit.el.hidden, false);
-    assert.match(screen._circuit.status.textContent, /Circuit.*invalid/i);
-    assert.equal(screen._circuitGate(ctx), true);
-    assert.equal(screen._skip.attrs['aria-disabled'], 'true');
-    assert.equal(screen._preview.hidden, true, 'no ordinary preview for a damaged Circuit');
-  });
   h.bus.emit('run:draftResolved', {});
   step(h, 3);
   assert.equal(run.phase, 'draft', 'a direct resolution receipt cannot bypass the native guard');

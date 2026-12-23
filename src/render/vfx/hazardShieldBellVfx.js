@@ -27,7 +27,6 @@ let resources = null;
 let boundBus = null;
 let unsubs = [];
 let clock = 0;
-const WHITE = new THREE.Color(1, 1, 1);
 const pose = new THREE.Object3D();
 const tint = new THREE.Color();
 
@@ -346,9 +345,4 @@ function inScene(obj, scene) {
   let o = obj;
   while (o) { if (o === scene) return true; o = o.parent; }
   return false;
-}
-
-/** Test/diagnostic seam. */
-export function shieldBellVisualDiagnostics() {
-  return { bells: roots.size };
 }

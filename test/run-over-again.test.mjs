@@ -106,7 +106,7 @@ test('a rapid Again owns the plate once, starts a fresh run, and the next Menu r
     return { root, again: button('again'), menu: button('menu') };
   };
   const plate = mount();
-  assert.ok(plate.root.textContent.includes(`Banked +${results[0].bankedBounty.toLocaleString()} cr`));
+  assert.ok(!plate.root.textContent.includes(`Banked +${results[0].bankedBounty.toLocaleString()} cr`));
   bus.on('ui:pushScreen', p => titles.push(p.id));
   bus.on('game:new', p => { launches.push(p); plate.menu.click(); });
   for (const key of keys) key({ key: 'Enter', target: plate.again, preventDefault() {} });

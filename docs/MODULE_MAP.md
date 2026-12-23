@@ -16,10 +16,10 @@
 | `src/careers/` | `src/careers/ladders/careerLadders.js` | System page: `docs/systems/careers.md`. | `src/careers/AGENTS.md` |
 | `src/characters/` | `src/characters/bellhopRules.js` | Pure rules for Bracket, Ravel, Rubric, Ruckus, Solstice, and Red Kite. | `src/characters/AGENTS.md` |
 | `src/chronicler/` | `src/systems/chronicler.js` | Evidence archive for `state.chronicler`. `src/systems/chronicler.js` is the only writer. | `src/chronicler/AGENTS.md` |
-| `src/combat/` | `src/systems/combat.js` | The registered `src/systems/combat.js` system delegates shared mechanics to this library. Weapons, attachments/tether, damage, targeting, cues, and physics contacts cross several update-order seams. | `src/combat/AGENTS.md` |
+| `src/combat/` | `src/systems/combat.js` | The shared mechanics library behind the registered `src/systems/combat.js`: weapons, attachments, damage, targeting, cues and contacts. | `src/combat/AGENTS.md` |
 | `src/contracts/` | `src/contracts/combatLabBuildCode.js` | Not the mission board. | `src/contracts/AGENTS.md` |
 | `src/core/` | `src/core/gameState.js` | Core owns state creation, the event bus, fixed-step loop, system registry, lifetime/physics authority, and shared low-level contracts. | `src/core/AGENTS.md` |
-| `src/data/` | `src/data/factions/index.js` | This directory owns data-driven definitions and stable content IDs. Runtime systems consume it; avoid hiding gameplay control flow inside data files. | `src/data/AGENTS.md` |
+| `src/data/` | `src/data/factions/index.js` | Data-driven definitions and stable content ids. | `src/data/AGENTS.md` |
 | `src/economy/` | `src/systems/economy.js` | Pure market, customs, freight, and resource-budget math. `src/systems/economy.js` is the only credits writer and the only stock writer. | `src/economy/AGENTS.md` |
 | `src/features/` | `src/features/proExperiencesBrowser.js` | The production browser's existing UI and prepared-frame owners drive these adapters. | `src/features/proExperiencesBrowser.js` |
 | `src/gallery/` | `src/gallery/orbital/live.js` | Browser-safe Gallery entry on the already running production sim. | `src/gallery/orbital/live.js` |
@@ -42,8 +42,8 @@
 | `src/sports/` | `src/sports/kineticLeague/live.js` | Live circuit on the existing entity/physics/flight owners. | `src/sports/kineticLeague/live.js` |
 | `src/story/` | `src/systems/story.js` | Narrative libraries. `src/systems/story.js` is the registered overlay. | `src/story/AGENTS.md` |
 | `src/systems/` | `src/sim/schedule.js` | Registered systems run in the order declared in `src/sim/schedule.js`. | `src/systems/AGENTS.md` |
-| `src/testing/` | `src/render/diagnostics.js` | Offline lab harnesses and scenario fixtures; never loaded by the player bundle and not a registered gameplay system. | `src/testing/AGENTS.md` |
-| `src/ui/` | `src/ui/uiRoot.js` | DOM/CSS overlay. Reads state and emits gameplay intents. | `src/ui/AGENTS.md` |
+| `src/testing/` | `src/testing/lab/index.js` | Deterministic Gameplay Lab — public surface (Phase 3 + Phase 4). | `src/testing/lab/index.js` |
+| `src/ui/` | `src/ui/uiRoot.js` | DOM/CSS overlay. It reads state and emits gameplay intents; the one direct write is selection it owns, such as `state.player.targetId`. | `src/ui/AGENTS.md` |
 | `src/world/` | `src/world/livingWorldViews.js` | Records, catch-up, and activity class for the sim. | `src/world/AGENTS.md` |
 
 ## Read next

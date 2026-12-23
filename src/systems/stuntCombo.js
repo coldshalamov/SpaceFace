@@ -3,15 +3,8 @@
 import { allocateStyle, candidateStyle, executionFactor, PRIMARY_SCORING, threatReward } from '../combat/stuntScoring.js';
 import { TRICK_DEFINITIONS } from '../combat/stuntRecognition.js';
 
-export const STUNT_COMBO_SCHEMA_VERSION = 2;
-export const COMBO_WINDOW_TICKS = 300;
-export const COMBO_BANK_QUIET_TICKS = 120;
-export const MAX_CHAIN_MULT = 3;
-export const CHAIN_STEP = 0.35;
 export const GUN_KILL_SCORE = 100;
 export const PULSE_KILL_SCORE = GUN_KILL_SCORE;
-export const MASS_REFERENCE_TONNES = 20;
-export const MAX_MASS_MULT = 1.5;
 export const RARITY_MULT = Object.freeze({ common: 1, uncommon: 1.4, rare: 1.8, legendary: 2.2 });
 export const PULSE_WEAPON_IDS = Object.freeze(['wpn_pulse_laser_s', 'wpn_pulse_laser_m', 'unique_mirrorjaw_pulse']);
 export const STUNT_PAY_FACTION_ID = 'faction_pitborn';
@@ -26,9 +19,7 @@ const keyOf = x => x == null ? null : String(x);
 export const isPulseWeapon = id => PULSE_WEAPON_IDS.includes(id);
 export const killPoints = (_weaponId, threatClass = 'fodder') => threatReward(threatClass).baseScore;
 export const massFactor = executionFactor;
-export const rarityFactor = trick => RARITY_MULT[trick?.rarity] || 1;
 export const chainFactor = (n, d = 1, carry = 0) => Math.min(3, 1 + Math.min(.5, Math.max(0, carry)) + .35 * Math.max(0, Math.min(6, n) - 1) + .15 * Math.max(0, Math.min(6, d) - 1));
-export const trickPoints = trick => candidateStyle(trick);
 const ZERO_STUNT_PAY = Object.freeze({ reputation: 0, salvageRights: 0, credits: 0, factionId: STUNT_PAY_FACTION_ID });
 /** Only an authoritative detector recognition is entitled — a bare name or rarity label pays nothing. */
 export function trickPay(trick) {
@@ -325,7 +316,6 @@ export function resetRound(comboState, nowTick, { begin = false } = {}) {
   combo.nextRoundProtection = true;
   return amount;
 }
-export function comboTotal(comboState) { return ensureCombo(comboState).banked; }
 export function comboKills(comboState) { const c = ensureCombo(comboState); return c.trickKills + c.gunKills + c.pulseKills; }
 export function comboSummary(comboState) {
   if (!comboState) return null;

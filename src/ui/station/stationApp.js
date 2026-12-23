@@ -16,6 +16,7 @@ import { createKiteCornerScreen } from '../orrery/kiteCornerProgram.js';
 //   · Cargo hold manifest  → the Hold vital opens the manifest (qty + what the station pays).
 //   · First-dock handoff   → the opening docked route shows the 3-step guidance as a row of words.
 import { createCommandDock } from './dock.js';
+import { counterLine } from '../../data/counterLines.js';
 import { mountLawFineDesk } from './lawFineDesk.js';
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import { el } from '../kit/index.js';
@@ -143,10 +144,7 @@ export { ensureStylesheet };
 // (src/render/uiStage.js, packet P20) on the world canvas behind this screen, not by a second
 // WebGLRenderer inside the panel.
 //
-// The mount this used to open was refused outright on Intel GPUs while docked
-// (`secondaryPreviewWebGlBlocked`), which is the owner's own hardware: the berth simply did not
-// exist there, and where it did exist it compiled a second hangar against the live context. The
-// ScreenManager now asks for the `berth` scene while the station is the top screen and the game's
+// The ScreenManager now asks for the `berth` scene while the station is the top screen and the game's
 // own renderer draws it, so there is exactly one GL context on the default route.
 //
 // This keeps the old object's shape — `show`, `setActive`, `dispose` — because the app calls all
@@ -1434,7 +1432,8 @@ export function createStationApp(rootEl, ctx, opts = {}) {
   subscribe('module:purchased', (p = {}) => {
     if (isFailedReceiptPayload(p)) { app.dataset.acceptedOutcome = 'refused'; return; }
     app.dataset.acceptedOutcome = 'accepted';
-    showReceipt('Shipyard', 'Part bought', `−${fmtCr(p.price)} cr`);
+    const said = counterLine(state().ui?.dockedStationId, 'sale', {}, p.defId);
+    showReceipt('Shipyard', 'Part bought', `−${fmtCr(p.price)} cr${said && ` · ${said}`}`);
   });
   // inf-fit-milestone: a fit that teaches the hull a new verb names it on the receipt — the
   // capability vocabulary's own words — instead of a mechanical loadout line.
@@ -2233,7 +2232,7 @@ export function createStationApp(rootEl, ctx, opts = {}) {
       concourseScreen.refresh();
       return;
     }
-    if (options.periodic) return;
+    if (options.periodic) { screenCache.get(activeId)?.beat?.(); return; }
     const dest = DESTINATIONS.find((d) => d.id === activeId);
     if (dest) {
       const screen = screenCache.get(dest.id);

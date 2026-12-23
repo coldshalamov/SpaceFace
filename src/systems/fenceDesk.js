@@ -59,7 +59,6 @@ export class FenceDesk {
     // and no word from the fence about the run that died.
     bus.on('mission:expired', (p) => this.onSettled(p, 'failed'));
     bus.on('ui:talkContact', (p) => this.onTalk(p));
-    bus.on('fence:scrubAsk', (p) => this.scrubFor(p && p.fenceId, p && p.stationId));
     bus.on('survivorPod:ransomed', (p) => this.onRansomed(p));
   }
 
@@ -323,11 +322,6 @@ export class FenceDesk {
     if (!p || p.choiceId !== 'fence_scrub' || typeof p.contactId !== 'string') return;
     const fence = FENCES.find((f) => fenceContactId(f) === p.contactId);
     if (fence) this.scrub(fence, p.stationId || fence.stationId);
-  }
-
-  scrubFor(fenceId, stationId) {
-    const fence = FENCE_BY_ID.get(fenceId);
-    return fence ? this.scrub(fence, stationId || fence.stationId) : false;
   }
 
   /** Ask the fixer for a scrub. The heat owner decides whether (and how much) heat cools; the

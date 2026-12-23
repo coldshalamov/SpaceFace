@@ -1236,10 +1236,6 @@ export function heatClearSecondsForLevel(level) {
 }
 export const THRESHOLD = WANTED_THRESHOLD;
 
-function collisionBodyRadius(entity) {
-  return Math.max(0, Number(entity && entity.radius) || 0);
-}
-
 // WANTED heat is a crime ledger for attacking people and places, not for shooting your own
 // plates, mines, mass-seeds, or other deployed devices. Self-hits (impulse charges, whip recoil)
 // also must not mint a WANTED incident.

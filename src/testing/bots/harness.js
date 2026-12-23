@@ -10,7 +10,6 @@ export function swarmLaunchConfig({ seed = 73311, hullId = 'ship_hornet', loadou
   return {
     seed,
     survivalRuleset: 'swarm',
-    openArmoryBeforeRound1: false,
     zeroScrapOpening: true,
     survivalSetup: {
       schema: 'spaceface.combatLabSetup.v1',
@@ -121,7 +120,9 @@ export class BotInputBridge {
       this.oneShots.set(code, left - 1);
     }
     for (const [code, left] of [...this.oneShots.entries()]) {
-      if (left <= 0 && !intent?.keys?.has?.(code)) {
+      // A key still wanted this frame stays down: lifting it here pressed it a second time in the
+      // same frame, and a second F lets go of what the first one caught.
+      if (left <= 0 && !wanted.has(code)) {
         this.oneShots.delete(code);
         this._setKey(code, false);
       }

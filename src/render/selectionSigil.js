@@ -114,8 +114,6 @@ export function sigilLayerHeights(bodyRadius) {
 export const SIGIL_BREATH_SECONDS = 1.2;
 /** An object pick past the Line's reach: the clockwork runs at this fraction of its speed (near-stalled). */
 export const SIGIL_OUT_CLOCK = 0.2;
-/** Object circles are the same marker at low intensity. */
-export const SIGIL_OBJECT_ALPHA = 0.55;
 
 const _truth = createTargetTruth();
 const _drawn = { x: 0, z: 0 };

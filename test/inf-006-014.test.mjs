@@ -126,14 +126,7 @@ test('INF-006: the selected zoom changes the flight frame while keeping the pilo
 });
 
 // --- INF-007: first-boot motion choice -----------------------------------------------
-import {
-  MOTION_CHOICE_COPY,
-  hasExplicitMotionChoice,
-  maybePromptMotionChoice,
-  motionPromptSettled,
-  recordMotionChoice,
-  shouldPromptMotionChoice,
-} from '../src/ui/accessibility.js';
+import { hasExplicitMotionChoice, motionPromptSettled, recordMotionChoice, shouldPromptMotionChoice } from '../src/ui/accessibility.js';
 
 test('INF-007: fresh profile with OS reduced-motion is asked once', () => {
   const settings = {};
@@ -167,14 +160,6 @@ test('INF-007: explicit prior choices and migration are preserved', () => {
   const full = {};
   assert.equal(recordMotionChoice(full, 'full'), 'full');
   assert.equal(full.video.motionReduce, false);
-});
-
-test('INF-007: the choice explains both options and is headless-safe', () => {
-  for (const key of ['title', 'body', 'fullLabel', 'reduceLabel']) {
-    assert.ok(typeof MOTION_CHOICE_COPY[key] === 'string' && MOTION_CHOICE_COPY[key].length > 0, key);
-  }
-  // No document in this harness: the driver must decline instead of throwing.
-  assert.equal(maybePromptMotionChoice({}, null, true), false);
 });
 
 // --- INF-008: stunt wave-planning lifecycle ------------------------------------------

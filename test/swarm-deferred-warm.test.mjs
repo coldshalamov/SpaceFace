@@ -47,7 +47,7 @@ const ALL_ROSTER_IDS = [
 test('Foundry prepares the next cast and its champion once, two rounds ahead', () => {
   const run = { ruleset: 'swarm', seed: 73311, arenaId: 'helios_core', modifiers: [], telemetry: {} };
   const opening = swarmOpeningFamilies(1, run.arenaId);
-  assert.deepEqual([...opening].sort(), ['detonator_dart', 'lancer_sniper', 'wasp_swarmer']);
+  assert.deepEqual([...opening].sort(), ['corsair_raider', 'detonator_dart', 'lancer_sniper', 'reaver_pirate', 'wasp_swarmer']);
   const prepared = [];
   const host = {
     state: { run }, _swarmWarmCoveredEnemyIds: opening, _rosterPrewarmIds: new Set(),
@@ -69,7 +69,7 @@ test('Foundry prepares the next cast and its champion once, two rounds ahead', (
   assert.deepEqual(prepared, []);
   advance(2);
   advance(2);
-  assert.deepEqual(prepared, ['bruiser_brawler']);
+  assert.deepEqual(prepared, ['bruiser_brawler', 'load_tug']);
   advance(3);
   assert.ok(prepared.includes('dreadnought_boss'));
   for (let wave = 4; wave <= 30; ++wave) {
@@ -91,7 +91,7 @@ test('wave 1 fields only the wasp', () => {
 });
 
 test('eligibility is cumulative and boss packages join on their wave', () => {
-  assert.deepEqual([...swarmEligibleEnemyIds(2)].sort(), ['lancer_sniper', 'wasp_swarmer']);
+  assert.deepEqual([...swarmEligibleEnemyIds(2)].sort(), ['corsair_raider', 'lancer_sniper', 'wasp_swarmer']);
   // C01-01: the first champion is the wave-5 Iron Maw; wave 10 is the Corsair Wing's round.
   const wave5 = swarmEligibleEnemyIds(5);
   assert.ok(wave5.has('dreadnought_boss'), 'the first champion wave fields the dreadnought');
@@ -111,7 +111,7 @@ test('the exemplar set covers the whole run (content manifest); a scope is still
   // A scoped request can ask for just the new bodies.
   const fresh = new Set([...swarmEligibleEnemyIds(4)]
     .filter((id) => !swarmEligibleEnemyIds(3).has(id)));
-  assert.deepEqual([...fresh].sort(), ['bruiser_brawler']);
+  assert.deepEqual([...fresh].sort(), ['bruiser_brawler', 'load_tug']);
   const deferred = swarmRosterShipExemplarSpecs('test:ship:', { enemyIds: fresh });
   assert.deepEqual(new Set(deferred.map((spec) => spec.data.lootTableId)), fresh);
 });

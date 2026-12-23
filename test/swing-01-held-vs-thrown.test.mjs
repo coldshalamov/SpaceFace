@@ -16,6 +16,8 @@
 // releases (throws) at the release window — the last tick before first contact where the club is
 // aimed at the cluster — then steps 1.5 s with the club ballistic. Both cases share the seeded
 // layout, so the difference between A and B is only whether the line is still attached on contact.
+// Both fly outside a Swarm run, where a ship on the Line strikes like a thrown rock (R13-1). The last
+// test swings a crate, which has no such law, inside Swarm and outside it.
 //
 // FIXTURE (disclosed; not a game rule): the player hull is pinned (its SG-02 body is made static) so
 // the club's tangential speed and the release geometry are identical in both cases. The measurement
@@ -25,6 +27,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { bootRealPath } from '../scripts/lib/bench/realPath.mjs';
+import { readHaulHit } from '../src/combat/haulState.js';
+import { createRunState } from '../src/core/runState.js';
 import { ATTACHMENT_DEFS } from '../src/data/combatDefs.js';
 import { SHIPS } from '../src/data/ships.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
@@ -53,13 +57,18 @@ const WASP = SHIPS.find((def) => def.id === CLUB_HULL);
 const TETHER = ATTACHMENT_DEFS.find((def) => def.id === 'tether_standard');
 
 // One case: `mode` is 'held' (line stays on for all TICKS) or 'thrown' (line cut at the release
-// window, then TICKS more of ballistic flight).
-async function runCase(seed, mode) {
+// window, then TICKS more of ballistic flight). `crate` swings freight in place of the Wasp, at ships
+// that hunt the player as a round's own do, and `swarm` flies the case inside a Swarm run.
+async function runCase(seed, mode, { swarm = false, crate = false } = {}) {
   const host = await bootRealPath({
     seed,
     systems: ['physics', collisionConsequences, stuntGrammar, masslineImpacts, masslineImpactDamage, combat],
   });
   const { state, bus } = host;
+  if (swarm) {
+    state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed });
+    Object.assign(state.run, { arenaId: 'cryo_drift', wave: 1, phase: 'active' });
+  }
   try {
     const rng = state.rng;
     // The player is a pinned observer/damage author, not a participant in the swing (see FIXTURE).
@@ -68,8 +77,12 @@ async function runCase(seed, mode) {
     player.vel.x = 0;
     player.vel.z = 0;
 
-    // The club: one light hostile hull, already moving along the swing tangent.
-    const club = host.spawnShip({ hullId: CLUB_HULL, pos: { x: SWING_RADIUS, z: 0 }, team: 1 });
+    // The club: one light hostile hull or one crate, already moving along the swing tangent.
+    const club = crate
+      ? host.runtime.spawn({ type: 'payload', pos: { x: SWING_RADIUS, z: 0 }, vel: { x: 0, z: 0 }, radius: 7, mass: 10,
+        hull: 200, hullMax: 200, data: { payloadType: 'freight' },
+        physicsBody: { schemaVersion: 1, mass: 10, radius: 7, inertiaY: 245, material: 'payload', dynamic: true, ccd: true, revision: 0 } })
+      : host.spawnShip({ hullId: CLUB_HULL, pos: { x: SWING_RADIUS, z: 0 }, team: 1 });
     club.vel.x = 0;
     club.vel.z = SWING_SPEED;
 
@@ -89,6 +102,7 @@ async function runCase(seed, mode) {
       });
       victim.vel.x = 0;
       victim.vel.z = 0;
+      if (crate) victim.data.ai = { ...victim.data.ai, spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true };
       victims.push(victim);
     }
     assert.ok(WASP.mass < 150, 'the club is a light hull');
@@ -140,6 +154,11 @@ async function runCase(seed, mode) {
     const damageByOrigin = new Map();
     let whipHits = 0;
     let contacts = 0;
+    let brokenByHaul = 0;
+    bus.on('entity:killed', (payload) => {
+      const generation = state.entities.get(payload.id)?.occupantGeneration;
+      if (readHaulHit(state, payload.id, generation)?.coreId === club.id) brokenByHaul += 1;
+    });
     bus.on('combat:damage', (packet) => {
       if (!packet || !victimIds.has(packet.targetId)) return;
       const applied = Math.max(0, Number(packet.applied) || 0);
@@ -192,6 +211,7 @@ async function runCase(seed, mode) {
       damage: totalDamage,
       damageByOrigin: Object.fromEntries(damageByOrigin),
       kills,
+      brokenByHaul,
       clubAlive: club.alive !== false,
       clubHull: Math.max(0, Number(club.hull) || 0),
     };
@@ -277,16 +297,34 @@ test('SWING-01: a held swing lands, and the throw is the payoff (10 seeds)', { t
       + ` (${summary.held.killsTotal}) — ${JSON.stringify(summary)}`,
     );
     // THROW-01 plough: a thrown body ploughs a pack (it survives its own impacts and each kill only
-    // costs it a share of its speed); the held swing stays chip damage with no kills, unchanged.
+    // costs it a share of its speed). The held ship hits as hard as a rock (R13-1), so it kills too,
+    // but the Line stops it after two.
     assert.ok(summary.thrown.killsMean >= 2.0,
       `plough: a throw into five Wasps must kill >= 2.0 on average (got ${summary.thrown.killsMean}) — ${JSON.stringify(summary)}`);
-    assert.equal(summary.held.killsTotal, 0, 'a held swing still kills nothing');
-    assert.ok(Math.abs(summary.held.damageMean - 276.88) <= 276.88 * 0.05,
-      `held damage is unchanged (276.88 +/- 5%), got ${summary.held.damageMean}`);
+    assert.ok(held.every((row) => row.kills > 0 && row.brokenByHaul === 0),
+      `a held ship breaks what it meets, and not by the haul's rule — ${JSON.stringify(summary)}`);
+    assert.ok(Math.abs(summary.held.damageMean - 371) <= 371 * 0.05,
+      `held damage is unchanged (371 +/- 5%), got ${summary.held.damageMean}`);
     assert.ok(
       summary.held.damageMean > 0,
       `design shape: a held swing must not be limp (held damage ${summary.held.damageMean})`
       + ` — ${JSON.stringify(summary)}`,
     );
+  }
+});
+
+test('SWING-01: a crate swung on the Line breaks small ships in Swarm and only knocks them about outside it', { timeout: 600000 }, async () => {
+  for (const seed of SEEDS.slice(0, 4)) {
+    const swarm = await runCase(seed, 'held', { crate: true, swarm: true });
+    const adventure = await runCase(seed, 'held', { crate: true });
+    for (const [where, row] of [['Swarm', swarm], ['Adventure', adventure]]) {
+      console.log(`SWING-01 seed ${row.seed} CRATE ${where} contacts=${row.contacts} dmg=${row.damage.toFixed(1)}`
+        + ` kills=${row.kills} brokenByHaul=${row.brokenByHaul}`);
+    }
+    assert.ok(swarm.brokenByHaul >= 2, `Swarm: one swing breaks at least two (${swarm.brokenByHaul})`);
+    assert.equal(swarm.kills, swarm.brokenByHaul);
+    assert.ok(adventure.contacts > 0 && adventure.damage > 0, 'Adventure: the same swing lands');
+    assert.equal(adventure.kills, 0, 'and kills nothing');
+    assert.equal(adventure.brokenByHaul, 0);
   }
 });

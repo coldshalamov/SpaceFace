@@ -167,12 +167,6 @@ async function contentDigestHex(view) {
   return `fnv1a:${fnv1a64Hex(view)}`;
 }
 
-/** Synchronous FNV-1a key — kept for callers that cannot await (and as the no-subtle fallback). */
-export function imageSourceKey(bytes, byteLength, mimeType) {
-  const length = Number.isInteger(byteLength) ? byteLength : (bytes ? bytes.byteLength : 0);
-  return `fnv1a:${fnv1a64Hex(bytes)}:${length}:${String(mimeType || '')}`;
-}
-
 function keyMemoForBuffer(buffer) {
   if (!buffer) return null;
   let memo = keyMemoByBuffer.get(buffer);
@@ -532,11 +526,6 @@ export function sharedImageSourceUsers(texture) {
  */
 export function releaseSharedImageSource(texture, isResident, isDetachCovered) {
   return imageBankApi?.releaseSharedImageSource?.(texture, isResident, isDetachCovered) === true;
-}
-
-/** Test/diagnostic seam: undo a canonical release flag without refilling bytes. */
-export function noteSharedImageSourceRefilled(entry) {
-  if (entry && entry.sourceReleased === true) entry.sourceReleased = false;
 }
 
 export function imageSourceDedupeStats() {

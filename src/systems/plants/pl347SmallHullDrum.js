@@ -324,5 +324,3 @@ export const pl347SmallHullDrum = {
     }
   },
 };
-
-export const pl347SmallHullDrumPlant = pl347SmallHullDrum;

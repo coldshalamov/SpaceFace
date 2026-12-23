@@ -24,7 +24,7 @@ import {
   SWARM_EVENT_BOUNTY_REASON,
 } from '../src/systems/swarmEvents.js';
 import { isSwarmBossWave } from '../src/data/swarmMode.js';
-import { createEncounterChoicePrompt } from '../src/ui/encounterChoicePrompt.js';
+import { createSwarmWagerPrompt } from '../src/ui/swarmWagerPrompt.js';
 import { setPromptDeck } from '../src/ui/promptDeck.js';
 
 const SEED = 4242;
@@ -293,7 +293,7 @@ test('the deck adapter turns the telegraph into an ENGAGE/REFUSE card and one ve
     resolveDecision(id) { resolved.push(id); return true; },
     updateDecision() { return true; },
   });
-  const prompt = createEncounterChoicePrompt({ bus });
+  const prompt = createSwarmWagerPrompt({ bus });
   try {
     bus.emit('swarm:eventTelegraphed', {
       wave: 5, eventId: 'rock_rain', windupS: 4, deadlineAt: 4,
@@ -332,7 +332,7 @@ test('a wager-less telegraph never reaches the deck — ambient degrades quietly
   };
   const offers = [];
   setPromptDeck({ offerDecision(spec) { offers.push(spec); return true; }, resolveDecision() { return true; } });
-  const prompt = createEncounterChoicePrompt({ bus });
+  const prompt = createSwarmWagerPrompt({ bus });
   try {
     bus.emit('swarm:eventTelegraphed', { wave: 5, eventId: 'x', windupS: 4 });
     assert.equal(offers.length, 0, 'no wager terms, no card');

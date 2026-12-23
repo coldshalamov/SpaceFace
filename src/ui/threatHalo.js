@@ -19,7 +19,7 @@ import {
 } from '../data/palettes.js';
 import { pluralWord } from './numberFormat.js';
 import { flightHudSize } from './hudSize.js';
-import { formatDistance } from './units.js';
+import { edgeArrowLengthPx, gunRangeWu } from './fightGlass.js';
 import { ENEMY_KIND_WORD_BY_ID } from '../data/enemies.js';
 
 
@@ -165,12 +165,6 @@ export function haloKindWord(entity, role = '') {
 export function haloTagWord(entity, role = '') {
   const plate = championNameplateFor(entity);
   return plate ? plate.shortLabel : haloKindWord(entity, role);
-}
-
-export function haloDistanceText(distance) {
-  const d = Number(distance);
-  if (!Number.isFinite(d) || d < 0) return '';
-  return formatDistance(d >= 1000 ? Math.round(d / 100) * 100 : Math.round(d / 10) * 10);
 }
 
 export function hostileLabelFor(role, bucket, telegraphed, armedMines = 0) {
@@ -352,7 +346,6 @@ const TOTAL_LIMIT = HOSTILE_LIMIT + MISSILE_LIMIT;
 const HALO_RANGE = SCANNER_CONTACT_RANGE;
 const HALO_RANGE_SQ = HALO_RANGE * HALO_RANGE;
 
-const EDGE_BAND_PX = 24;
 // Inset: a chevron can sit rotated at any bearing, so its reach from centre is the half diagonal of
 // its 26 px box (13 * sqrt 2), and a clear strip of EDGE_CLEAR_PX must remain past that reach.
 const EDGE_CLEAR_PX = 6;
@@ -603,7 +596,7 @@ function createHostileRecord() {
   return {
     show: false, x: 0, y: 0, edge: EDGE_TOP, deg: 0, opacity: 0.72,
     telegraph: false, telegraphKind: null, color: '', boost: false, huntAt: 0, _sfHuntPulse: false,
-    mines: 0, ariaLabel: '', tagShow: false, tagSide: '', tagKind: '', tagDist: '',
+    mines: 0, ariaLabel: '', tagShow: false, tagSide: '', tagKind: '', arrowPx: 24,
     id: null, generation: null, role: 'unknown', token: null, faction: null,
     _sfShownAt: 0, _sfPlacementRead: null,
   };
@@ -692,19 +685,15 @@ export function createThreatHalo(root, bus) {
   // distance) instead of three stacked lines of text down the screen edge; the arrows stay.
   const tagSlot = new Array(HOSTILE_LIMIT);
   const tagKindWord = new Array(HOSTILE_LIMIT);
-  const tagDistText = new Array(HOSTILE_LIMIT);
   const tagCount = new Int32Array(HOSTILE_LIMIT);
-  // Another tag on the same edge this close is folded away (same kind: counted into one pack
-  // tag). The horizontal clear must cover the widest tag the type can produce — 'Wasp ×2 310 m'
-  // is ~180 px — or two counted labels seat side by side and read as one run-on line
-  // (DEMO-SWARM-UX-2, 'Wasp ×2 310 mWasp 320 m').
   const TAG_CLEAR_ALONG_H = 200;
   const TAG_CLEAR_ALONG_V = 64;
   function applyEdgeTag(slot, i, labelled) {
     const e = haloState && haloState.entities && typeof haloState.entities.get === 'function'
       ? haloState.entities.get(hostileId[i]) : null;
     const p = haloPlayer;
-    let show = !!(e && e.pos && p && p.pos);
+    let show = !!(e?.pos && p?.pos);
+    slot.arrowPx = show ? edgeArrowLengthPx(Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z), gunRangeWu(p)) : 24;
     const edge = placement.edge;
     const along = edge === EDGE_TOP || edge === EDGE_BOTTOM ? placement.x : placement.y;
     if (show) {
@@ -719,12 +708,11 @@ export function createThreatHalo(root, bus) {
       }
     }
     const kind = show ? haloTagWord(e, hostileRole[i]) : '';
-    const dist = show ? haloDistanceText(Math.hypot(e.pos.x - p.pos.x, e.pos.z - p.pos.z)) : '';
     // The tag never lands on the HUD: try the screen side of the arrow, then beside it along the
     // edge; a tag that fits nowhere drops its words (the arrow stays). Width is estimated from the
     // text so seating costs no layout read.
     // Three spare characters: a pack's count (' ×3') is written onto this tag after it is seated.
-    const side = show ? edgeTagSide(edge, placement.x, placement.y, kind.length + dist.length + 4) : '';
+    const side = show ? edgeTagSide(edge, placement.x, placement.y, kind.length + 4) : '';
     show = show && side !== '';
     slot.tagShow = show;
     if (!show) return labelled;
@@ -734,7 +722,6 @@ export function createThreatHalo(root, bus) {
     tagAlong[labelled] = along;
     tagSlot[labelled] = slot;
     tagKindWord[labelled] = kind;
-    tagDistText[labelled] = dist;
     tagCount[labelled] = 1;
     return labelled + 1;
   }
@@ -744,7 +731,6 @@ export function createThreatHalo(root, bus) {
       if (!slot) continue;
       const word = tagKindWord[k] || '';
       slot.tagKind = tagCount[k] > 1 ? `${word} ×${tagCount[k]}` : word;
-      slot.tagDist = tagDistText[k] || '';
     }
   }
   const TAG_ARROW_HALF_PX = 13;

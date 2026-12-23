@@ -139,10 +139,11 @@
         (tabular, warm bone). The reading face at numeral sizes is the display moment. Archivo is
         the width-axis family the etched legends are drawn for — wdth 62 is a real instance in the
         vendored file, and no fallback family has a width floor below 75. ── */
-  --dp-face-etch:"Archivo", "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
-  --dp-face-display:"Archivo", "Bricolage Grotesque", system-ui, sans-serif;
-  --dp-face-stencil:"SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif;
-  --dp-face-read:"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --dp-face-etch:"Archivo", "Bricolage Grotesque", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif;
+  --dp-face-display:"Archivo", "Bricolage Grotesque", "SpaceFace Symbols", system-ui, sans-serif;
+  --dp-face-stencil:"SpaceFace Stencil", "Archivo", "Bricolage Grotesque", "SpaceFace Symbols", system-ui, sans-serif;
+  --dp-face-read:"Instrument Sans", "SpaceFace Symbols", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --dp-face-body:var(--dp-face-read); /* the name a dozen sheets ask for; one face, so the two cannot drift */
 
   /* The scale, px at 1920. 14 px is the floor for every step (check-type-floor holds the flight HUD to it): a small
      window never shrinks a word under it. */
@@ -259,13 +260,13 @@
   --dp-stroke-live:1.5px;
   --dp-stroke-gauge:3px;
   /* type roles (Archivo is variable: width 62-125, weight 100-900) */
-  --dp-face-numeral:"Archivo", "Instrument Sans", system-ui, sans-serif;
-  --dp-face-label:"Archivo", "Instrument Sans", system-ui, sans-serif;
-  --dp-face-code:"Spline Sans Mono", ui-monospace, monospace;
+  --dp-face-numeral:"Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif;
+  --dp-face-label:"Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif;
+  --dp-face-code:"Spline Sans Mono", "SpaceFace Symbols", ui-monospace, monospace;
   /* STATION_STANDARD §2: the ledger face. Every money amount, price, quantity, percentage and
      coordinate reads in this, tabular, so figures align in a column and never change width as
      they tick. Declared on the global root so every screen inherits it, not only the station. */
-  --dp-face-num:"Spline Sans Mono", ui-monospace, Consolas, monospace;
+  --dp-face-num:"Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace;
   --dp-ease-out:cubic-bezier(.16, 1, .3, 1);
   --dp-ease-over:cubic-bezier(.34, 1.36, .64, 1);
   --dp-d-in:520ms;
@@ -2782,9 +2783,9 @@ html body #screens .of-crucible-door .sf-crd-anyhull-cap { margin:0 0 calc(6px *
 html body #screens .of-crucible-door .sf-crd-anyhull-tier { display:flex; align-items:baseline; gap:14px; margin:2px 0; }
 html body #screens .of-crucible-door .sf-crd-anyhull-mark { min-width:26px; }
 html body #screens .of-crucible-door .sf-crd-anyhull-ships { gap:6px 18px; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) { background:radial-gradient(130% 100% at 30% 30%, rgb(10 10 11 / .84), rgb(6 6 7 / .92) 70%, rgb(5 5 6 / .95)); }
+html body #screens > .k-screen.sf-crucible-results { background:radial-gradient(130% 100% at 30% 30%, rgb(10 10 11 / .84), rgb(6 6 7 / .92) 70%, rgb(5 5 6 / .95)); }
 
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word {
+html body #screens > .k-screen.sf-crucible-results .k-foot .k-word {
   --dpk-fill:var(--dp-field-ink); --dpk-cut:none; --dpk-bracket:none; --dpk-rule:none;
   box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:10px; position:relative; width:auto;
   min-height:var(--dp-key-h-2); padding:0 calc(var(--dp-cut) + 14px) 0 16px; border:0; border-image:none; border-radius:0;
@@ -2793,24 +2794,24 @@ html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-cr
   letter-spacing:.1em; text-transform:uppercase; color:var(--dp-ink); text-shadow:none;
   transition:color var(--dp-d-cut) var(--dp-ease-lamp), box-shadow var(--dp-d-cut) var(--dp-ease-lamp);
 }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word::after { display:none; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word:hover { --dpk-fill:var(--dp-field-ink-hi); --dpk-cut:var(--dp-cut-lit); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word:focus-visible { outline:0 solid transparent !important; --dpk-fill:var(--dp-field-ink-hi); --dpk-cut:var(--dp-cut-lit); --dpk-bracket:var(--dp-bracket); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word:active { --dpk-fill:rgb(232 226 212 / .05); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word[aria-pressed='true'] { --dpk-cut:var(--dp-cut-lit); color:var(--dp-lamp-hot); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word.k-word--primary { --dpk-fill:var(--dp-lamp); color:var(--dp-metal-0); font-variation-settings:"wght" 800, "wdth" 100; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word.k-word--primary:is(:hover, :focus-visible) { --dpk-fill:var(--dp-lamp-hot); --dpk-cut:none; box-shadow:var(--dp-lamp-glow); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word.k-word--danger { --dpk-rule:linear-gradient(0deg, var(--dp-danger) 2px, transparent 0); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word.k-word--danger:is(:hover, :focus-visible) { --dpk-fill:var(--dp-danger); --dpk-cut:none; color:var(--dp-metal-0); box-shadow:0 0 18px var(--dp-danger-bloom); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word:is([aria-disabled='true'], :disabled) { --dpk-fill:rgb(232 226 212 / .04); --dpk-cut:none; --dpk-bracket:none; color:var(--dp-ink-mute); box-shadow:none; opacity:1; cursor:default; }
- html.sf-reduce-motion html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word { transition:none; } 
+html body #screens > .k-screen.sf-crucible-results .k-foot .k-word::after { display:none; }
+html body #screens > .k-screen.sf-crucible-results .k-foot .k-word:hover { --dpk-fill:var(--dp-field-ink-hi); --dpk-cut:var(--dp-cut-lit); }
+html body #screens > .k-screen.sf-crucible-results .k-foot .k-word:focus-visible { outline:0 solid transparent !important; --dpk-fill:var(--dp-field-ink-hi); --dpk-cut:var(--dp-cut-lit); --dpk-bracket:var(--dp-bracket); }
+html body #screens > .k-screen.sf-crucible-results .k-foot .k-word:active { --dpk-fill:rgb(232 226 212 / .05); }
+html body #screens > .k-screen.sf-crucible-results .k-foot .k-word[aria-pressed='true'] { --dpk-cut:var(--dp-cut-lit); color:var(--dp-lamp-hot); }
+html body #screens > .k-screen.sf-crucible-results .k-foot .k-word.k-word--primary { --dpk-fill:var(--dp-lamp); color:var(--dp-metal-0); font-variation-settings:"wght" 800, "wdth" 100; }
+html body #screens > .k-screen.sf-crucible-results .k-foot .k-word.k-word--primary:is(:hover, :focus-visible) { --dpk-fill:var(--dp-lamp-hot); --dpk-cut:none; box-shadow:var(--dp-lamp-glow); }
+html body #screens > .k-screen.sf-crucible-results .k-foot .k-word.k-word--danger { --dpk-rule:linear-gradient(0deg, var(--dp-danger) 2px, transparent 0); }
+html body #screens > .k-screen.sf-crucible-results .k-foot .k-word.k-word--danger:is(:hover, :focus-visible) { --dpk-fill:var(--dp-danger); --dpk-cut:none; color:var(--dp-metal-0); box-shadow:0 0 18px var(--dp-danger-bloom); }
+html body #screens > .k-screen.sf-crucible-results .k-foot .k-word:is([aria-disabled='true'], :disabled) { --dpk-fill:rgb(232 226 212 / .04); --dpk-cut:none; --dpk-bracket:none; color:var(--dp-ink-mute); box-shadow:none; opacity:1; cursor:default; }
+ html.sf-reduce-motion html body #screens > .k-screen.sf-crucible-results .k-foot .k-word { transition:none; } 
 @media (forced-colors:active) {
-  html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word { border:1px solid ButtonText; background:ButtonFace; color:ButtonText; box-shadow:none; }
-  html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word:is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }
+  html body #screens > .k-screen.sf-crucible-results .k-foot .k-word { border:1px solid ButtonText; background:ButtonFace; color:ButtonText; box-shadow:none; }
+  html body #screens > .k-screen.sf-crucible-results .k-foot .k-word:is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }
 }
 
 
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word {
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word {
   --dpk-fill:var(--dp-field-ink); --dpk-cut:none; --dpk-bracket:none; --dpk-rule:none;
   box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; gap:10px; position:relative; width:auto;
   min-height:var(--dp-key-h-2); padding:0 calc(var(--dp-cut) + 14px) 0 16px; border:0; border-image:none; border-radius:0;
@@ -2819,100 +2820,26 @@ html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-cr
   letter-spacing:.1em; text-transform:uppercase; color:var(--dp-ink); text-shadow:none;
   transition:color var(--dp-d-cut) var(--dp-ease-lamp), box-shadow var(--dp-d-cut) var(--dp-ease-lamp);
 }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word::after { display:none; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word:hover { --dpk-fill:var(--dp-field-ink-hi); --dpk-cut:var(--dp-cut-lit); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word:focus-visible { outline:0 solid transparent !important; --dpk-fill:var(--dp-field-ink-hi); --dpk-cut:var(--dp-cut-lit); --dpk-bracket:var(--dp-bracket); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word:active { --dpk-fill:rgb(232 226 212 / .05); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word[aria-pressed='true'] { --dpk-cut:var(--dp-cut-lit); color:var(--dp-lamp-hot); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word.k-word--primary { --dpk-fill:var(--dp-lamp); color:var(--dp-metal-0); font-variation-settings:"wght" 800, "wdth" 100; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word.k-word--primary:is(:hover, :focus-visible) { --dpk-fill:var(--dp-lamp-hot); --dpk-cut:none; box-shadow:var(--dp-lamp-glow); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word.k-word--danger { --dpk-rule:linear-gradient(0deg, var(--dp-danger) 2px, transparent 0); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word.k-word--danger:is(:hover, :focus-visible) { --dpk-fill:var(--dp-danger); --dpk-cut:none; color:var(--dp-metal-0); box-shadow:0 0 18px var(--dp-danger-bloom); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word:is([aria-disabled='true'], :disabled) { --dpk-fill:rgb(232 226 212 / .04); --dpk-cut:none; --dpk-bracket:none; color:var(--dp-ink-mute); box-shadow:none; opacity:1; cursor:default; }
- html.sf-reduce-motion html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word { transition:none; } 
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word::after { display:none; }
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word:hover { --dpk-fill:var(--dp-field-ink-hi); --dpk-cut:var(--dp-cut-lit); }
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word:focus-visible { outline:0 solid transparent !important; --dpk-fill:var(--dp-field-ink-hi); --dpk-cut:var(--dp-cut-lit); --dpk-bracket:var(--dp-bracket); }
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word:active { --dpk-fill:rgb(232 226 212 / .05); }
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word[aria-pressed='true'] { --dpk-cut:var(--dp-cut-lit); color:var(--dp-lamp-hot); }
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word.k-word--primary { --dpk-fill:var(--dp-lamp); color:var(--dp-metal-0); font-variation-settings:"wght" 800, "wdth" 100; }
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word.k-word--primary:is(:hover, :focus-visible) { --dpk-fill:var(--dp-lamp-hot); --dpk-cut:none; box-shadow:var(--dp-lamp-glow); }
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word.k-word--danger { --dpk-rule:linear-gradient(0deg, var(--dp-danger) 2px, transparent 0); }
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word.k-word--danger:is(:hover, :focus-visible) { --dpk-fill:var(--dp-danger); --dpk-cut:none; color:var(--dp-metal-0); box-shadow:0 0 18px var(--dp-danger-bloom); }
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word:is([aria-disabled='true'], :disabled) { --dpk-fill:rgb(232 226 212 / .04); --dpk-cut:none; --dpk-bracket:none; color:var(--dp-ink-mute); box-shadow:none; opacity:1; cursor:default; }
+ html.sf-reduce-motion html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word { transition:none; } 
 @media (forced-colors:active) {
-  html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word { border:1px solid ButtonText; background:ButtonFace; color:ButtonText; box-shadow:none; }
-  html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word:is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }
+  html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word { border:1px solid ButtonText; background:ButtonFace; color:ButtonText; box-shadow:none; }
+  html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word:is(:hover, :focus-visible, .k-word--primary, [aria-pressed='true']) { outline:2px solid Highlight !important; }
 }
 
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-word { min-height:36px; font-size:12px; }
+html body #screens > .k-screen.sf-crucible-results .sf-cru-row .k-word { min-height:36px; font-size:12px; }
 /* the keyboard key a verb answers to, printed inside the verb: a hairline glyph from a manual */
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-kbd { display:inline-grid; place-items:center; min-width:var(--dp-hint-h); height:var(--dp-hint-h); padding:0 6px; box-sizing:border-box; border:1px solid var(--dp-rule-hi); border-radius:var(--dp-r-plate); border-image:none; background:none; box-shadow:none; font-family:var(--dp-face-etch); font-variation-settings:"wght" 700, "wdth" 86; font-size:12px; line-height:1; letter-spacing:.08em; text-transform:uppercase; color:var(--dp-ink-dim); text-shadow:none; margin-left:4px; height:22px; min-width:22px; padding:0 5px; font-size: 12px; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-word--primary .sf-cru-kbd { border-color:rgb(12 12 13 / .38); color:var(--dp-metal-0); }
-/* the refit: the field hugs its hardpoints and stops at a readable width */
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-stage.k-stage--scroll {
-  box-sizing:border-box; padding:8px 16px; border:14px solid transparent; border-image:none; background:var(--dp-field); box-shadow:none; --sf-fade-edge:14px;
-  align-self:start; max-height:100%; width:min(100%, 1040px);
-}
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row { align-items:center; min-height:54px; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-row__sub { display:block; width:max-content; max-width:100%; }
-/* a module's name is a link to its codex entry; it keeps the row's sub size, not the link's own */
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-row .k-row__sub.sf-entity-link { font-size:14px; line-height:1.4; color:var(--dp-ink-dim); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-slottag {
-  margin-left:12px; font-family:var(--dp-face-read, "Instrument Sans"); font-variation-settings:normal; font-size:12px;
-  letter-spacing:0; text-transform:none; color:var(--dp-ink-mute);
-}
-/* the foot: each key with what it does printed beneath it */
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-foot .k-words--row { align-items:flex-start; gap:12px 28px; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-foot .k-words--row > li { display:flex; flex-direction:column; align-items:flex-start; gap:8px; max-width:40ch; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-keynote { margin:0; color:var(--dp-ink-dim); line-height:1.4; text-shadow:var(--dp-text-legible); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-keynote[hidden] { display:none; }
-/* offers: a printed card (the ghost ink field, so the card and its cut are visible over the
-   arena), the focused or hovered one lit at the cut; a sold-out card drops to the quiet tier */
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card {
-  --dpk-fill:var(--dp-field-ink); --dpk-cut:none; --dpk-bracket:none;
-  box-sizing:border-box; text-align:left; border:14px solid transparent; border-image:none; box-shadow:none; color:var(--dp-ink);
-  background:var(--dpk-cut) border-box, var(--dpk-bracket) border-box, linear-gradient(225deg, transparent calc(var(--dp-cut) * .7071), var(--dpk-fill) 0) border-box;
-}
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card:hover:not(:disabled) { --dpk-cut:var(--dp-cut-lit); --dpk-fill:var(--dp-field-ink-hi); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card:focus-visible:not(:disabled) { outline:0 solid transparent !important; --dpk-cut:var(--dp-cut-lit); --dpk-fill:var(--dp-field-ink-hi); --dpk-bracket:var(--dp-bracket); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card:disabled { --dpk-fill:rgb(255 255 255 / .04); cursor:default; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card:disabled :is(.sf-cru-name, .sf-cru-blurb, .sf-cru-activation) { color:var(--dp-ink-mute); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card:is(:hover, :focus-visible):not(:disabled) .sf-cru-verb { color:var(--dp-lamp-hot); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-verb { font-family:var(--dp-face-read, "Instrument Sans"); font-variation-settings:normal; letter-spacing:0; color:var(--dp-ink-mute); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-name { font-family:var(--dp-face-read, "Instrument Sans"); font-variation-settings:normal; text-transform:none; letter-spacing:0; color:var(--dp-ink); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-cardhead { display:flex; align-items:center; gap:10px; min-height:22px; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-cardhead > * { margin:0; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-cardhead .sf-cru-price { margin-left:auto; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-key { display:inline-grid; place-items:center; min-width:var(--dp-hint-h); height:var(--dp-hint-h); padding:0 6px; box-sizing:border-box; border:1px solid var(--dp-rule-hi); border-radius:var(--dp-r-plate); border-image:none; background:none; box-shadow:none; font-family:var(--dp-face-etch); font-variation-settings:"wght" 700, "wdth" 86; font-size:12px; line-height:1; letter-spacing:.08em; text-transform:uppercase; color:var(--dp-ink-dim); text-shadow:none; height:22px; min-width:22px; font-size: 12px; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-key:empty { display:none; }
-/* the armory scrolls: its last visible row fades into the edge, which is the cue to scroll */
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results).sf-crucible-armory .sf-cru-stage {
-  -webkit-mask-image:linear-gradient(180deg, #000 calc(100% - 56px), rgb(0 0 1 / .15));
-  mask-image:linear-gradient(180deg, #000 calc(100% - 56px), rgb(0 0 1 / .15));
-}
-/* a price and the wallet are readings: phosphor */
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) :is(.sf-cru-price, .sf-cru-wallet) { color:var(--dp-phos); font-variant-numeric:tabular-nums; text-shadow:var(--dp-text-legible); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-afford { color:var(--dp-ink-dim); }
-/* the armory's category filter: words on a rail, the open one lit by a lamp bar beneath it */
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters { display:inline-flex; gap:0 22px; width:max-content; max-width:100%; background:linear-gradient(0deg, var(--dp-rule-hi) 1px, transparent 0); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters .k-word {
-  padding:0 0 8px; border:0; background:none; box-shadow:none; cursor:pointer;
-  font-family:var(--dp-face-read, "Instrument Sans"); font-variation-settings:normal; font-size:13px; letter-spacing:0;
-  text-transform:none; color:var(--dp-ink-dim);
-}
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters .k-word::after { display:none; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters .sf-cru-count { margin-left:6px; color:var(--dp-ink-mute); font-variant-numeric:tabular-nums; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters .k-word:hover { color:var(--dp-ink); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters .k-word[aria-pressed='true'] { color:var(--dp-ink); background:linear-gradient(0deg, var(--dp-lamp) 2px, transparent 0); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters .k-word:focus-visible { outline:0 solid transparent !important; color:var(--dp-ink); background:var(--dp-bracket); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters .k-word[aria-pressed='true']:focus-visible { background:var(--dp-bracket), linear-gradient(0deg, var(--dp-lamp) 2px, transparent 0); }
-/* the shelf search rides the filter row — one rail under the text, no box around it */
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-search {
-  margin-left:auto; align-self:center; width:min(240px, 34vw);
-  font:inherit; color:var(--dp-ink); background:linear-gradient(0deg, var(--dp-rule-hi) 2px, transparent 0);
-  border:0; padding:2px 4px 5px; outline:none;
-}
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-search:focus-visible { outline:0 solid transparent !important; background:linear-gradient(0deg, var(--dp-lamp) 2px, transparent 0); }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-search::placeholder { color:var(--dp-ink-mute); opacity:.7; }
-html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-search[hidden] { display:none; }
-@media (forced-colors:active) {
-  html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) :is(.sf-cru-stage, .sf-cru-card) { border:1px solid CanvasText; background:Canvas; box-shadow:none; }
-  html body #screens .of-crucible-door .fh-key.fh-key--hazard { background:ButtonFace; color:ButtonText; }
-  html body #screens .of-crucible-door.k-screen .fh-tile { background:Canvas; }
-  html body #screens .of-crucible-door.k-screen .fh-tile[aria-selected='true'] { outline:2px solid Highlight; }
-  html body #screens > .k-screen:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters .k-word[aria-pressed='true'] { background:none; border-bottom:2px solid Highlight; }
-}
+html body #screens > .k-screen.sf-crucible-results .sf-cru-kbd { display:inline-grid; place-items:center; min-width:var(--dp-hint-h); height:var(--dp-hint-h); padding:0 6px; box-sizing:border-box; border:1px solid var(--dp-rule-hi); border-radius:var(--dp-r-plate); border-image:none; background:none; box-shadow:none; font-family:var(--dp-face-etch); font-variation-settings:"wght" 700, "wdth" 86; font-size:12px; line-height:1; letter-spacing:.08em; text-transform:uppercase; color:var(--dp-ink-dim); text-shadow:none; margin-left:4px; height:22px; min-width:22px; padding:0 5px; font-size: 12px; }
+html body #screens > .k-screen.sf-crucible-results .k-word--primary .sf-cru-kbd { border-color:rgb(12 12 13 / .38); color:var(--dp-metal-0); }
 
 html body #screens > .k-screen.sf-crucible-results {
   background:

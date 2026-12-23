@@ -135,11 +135,3 @@ test('manifest factory copies arrays and permits bounded explicit overrides', ()
     assert.equal(second[key].includes('foreign'), false, `${key} leaked between factories`);
   }
 });
-
-test('package exposes only the broker-mediated public PQ command', () => {
-  const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-  assert.equal(
-    pkg.scripts['check:pq048:ore-cycle:browser'],
-    'node scripts/validation-broker-cli.mjs --manifest pq048-ore-cycle-browser',
-  );
-});

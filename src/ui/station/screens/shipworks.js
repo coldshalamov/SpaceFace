@@ -96,7 +96,6 @@ import { createRigShelf } from '../../screens/rig.js';
 import {
   createShipPreviewMount,
   dockInteriorIdForArchetype,
-  secondaryPreviewWebGlBlocked,
 } from '../../shipPreviewMount.js';
 import { createRouteBeam } from '../../effects/index.js';
 import { prefersReducedMotion } from '../../effects/effectRuntime.js';
@@ -1608,11 +1607,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       return mount;
     }
     if (previewMountFailed) return null;
-    if (secondaryPreviewWebGlBlocked(ctx && ctx.state)) {
-      canvas.dataset.previewReady = 'false';
-      canvas.dataset.previewBlocked = 'secondary-webgl';
-      return null;
-    }
     canvas.dataset.authoredRequired = 'true';
     canvas.dataset.fallbackAllowed = 'false';
     canvas.dataset.previewReady = 'false';
@@ -1642,7 +1636,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       canvas.dataset.previewAssetState = 'unavailable';
       stageEl.classList.remove('is-acquiring', 'is-revealing');
       // With a produced render the stage still has its picture: the render is the final image,
-      // the way it is on a device that refuses the second context. No error card over it.
+      // the way it is where WebGL never arrives. No error card over it.
       if (poster.has()) return null;
       stageEl.classList.add('is-preview-unavailable');
       mountDataState(acquiringEl, 'error', {
@@ -1685,17 +1679,18 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   }
 
   /**
-   * The blocked-mount preview. A second WebGL context is refused where it would TDR the live
-   * flight context (Intel/ANGLE — `secondaryPreviewWebGlBlocked`), so the stage window's picture
-   * is the authored berth-bay plate the sheet paints under `data-preview-blocked`: the same
-   * authored-fallback doctrine the screen manager grants every staged screen ("the authored plate
-   * is the final image"), never an empty bay. `previewReady` therefore means what it means there —
-   * the final picture is on screen — and `previewAssetState` says honestly that it is a plate.
+   * The no-mount preview. The pad draws in the UI stage's own context now, so this is only reached
+   * when the mount could not start: the stage window's picture is the authored berth-bay plate the
+   * sheet paints under `data-preview-blocked`, the same authored-fallback doctrine the screen manager
+   * grants every staged screen ("the authored plate is the final image"), never an empty bay.
+   * `previewReady` therefore means what it means there — the final picture is on screen — and
+   * `previewAssetState` says honestly that it is a plate.
    *
    * While docked the shared UI stage still draws the berth behind the panel (veiled); re-requesting
    * `state.ui.stageRequest` with the previewed def — the same seam the berth uses (stationApp's
    * createBerth.show) — seats the selected hull there, so the ghost behind the screen and the
-   * berth itself show the ship being fitted rather than a stale one.
+   * berth itself show the ship being fitted rather than a stale one. The in-flight host has no berth
+   * request: it stands on the held flight frame, and the plate is enough.
    */
   function sharedBerthRequest() {
     const ui = ctx && ctx.state && ctx.state.ui;
@@ -1741,7 +1736,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     expectedPreviewDefId = defId || null;
     if (!mount) {
       canvas.dataset.previewReady = 'false';
-      if (!canvas.dataset.previewBlocked) canvas.dataset.previewBlocked = 'secondary-webgl';
       previewThroughSharedStage(defId, appearance);
       return;
     }
@@ -3939,10 +3933,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     // The live hull pins the systems when it is on the glass: no render for this hull, or the
     // authored hull has drawn over the render. Otherwise the render pins them, on its own marks.
     const livePath = !!mount && !posterOn;
-    // No hull picture at all -- no preview mount (secondaryPreviewWebGlBlocked: a second hangar
-    // compile TDRs Intel/ANGLE, the owner's own laptop) and no render for this hull -- means no
-    // hull to pin the systems to. They lay out as a systems board: the same buttons, the same
-    // copy, as a wrapped row of chips at the foot of the stage.
+    // No hull picture at all -- no preview mount (it could not start) and no render for this hull --
+    // means no hull to pin the systems to. They lay out as a systems board: the same buttons, the
+    // same copy, as a wrapped row of chips at the foot of the stage.
     if (slotfieldEl) slotfieldEl.classList.toggle('is-board', !livePath && !posterOn);
     // The operation plate is bottom-anchored to the panel while the gauges rack lives at the
     // stage's top-right; CSS cannot express "start under the rack" across the two containing
@@ -4313,14 +4306,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           (yard.usedHull ? `\u00a0\u00b7 used\u00a0hull` : yard.offer ? `\u00a0\u00b7 yard\u00a0offer` : '');
         const hullLabel = yard.usedHull ? `Used ${s.name}${yard.usedHull.callsign ? ' \u00b7 ' + yard.usedHull.callsign : ''}` : s.name;
         const price = yard.price;
-        const priceWord = price > 0 ? fmt(price) + ' credits' : 'owned';
+        const priceWord = price > 0 ? fmt(price) + ' credits' : yard.free ? 'free' : 'owned';
         const hullThumb = itemThumbHtml({ hullId: s.id, kind: 'hull' }, { size: 'sm', showPips: false, className: 'sx-sw-row__thumb' });
         return (
           `<button type="button" ${stationControlAttrs('preview-hull')} class="k-row sx-sw-row${on}" data-buy="${escapeHtml(s.id)}" data-why="${escapeHtml(s.name)} · ${escapeHtml(roleLabel)}" aria-label="Preview ${escapeHtml(hullLabel)}, ${escapeHtml(roleLabel)}, ${escapeHtml(priceWord)}" aria-pressed="${s.id === buyId}" aria-selected="${s.id === buyId}">` +
             hullThumb +
             `<span class="k-row__name sx-sw-row__body"><span class="sx-sw-row__name">${escapeHtml(hullLabel)}</span>` +
               `<span class="k-row__sub sx-sw-row__sub">${escapeHtml(subLabel)}</span></span>` +
-            `<span class="k-row__num sx-sw-row__price">${price > 0 ? fmt(price) : 'Owned'}</span>` +
+            `<span class="k-row__num sx-sw-row__price">${price > 0 ? fmt(price) : yard.free ? 'Free' : 'Owned'}</span>` +
           `</button>`
         );
       }).join('');
@@ -4394,7 +4387,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // the title is set in a 229px column: the hull's name keeps the line and the callsign takes the
       // next one, where a joined label broke as "Used" / "Wasp ·" / "Marrow"
       const hullLabel = usedHull ? `Used ${def.name}` : def.name;
-      const buyLabel = usedHull ? 'Buy used hull' : 'Buy ship';
+      const buyLabel = yard.free ? 'Claim ship' : usedHull ? 'Buy used hull' : 'Buy ship';
       const price = yard.price;
       const afford = price <= credits;
       const isOwned = !usedHull && owned().some((s) => s.defId === def.id);
@@ -4424,7 +4417,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       sideEl.innerHTML =
         `<h3 class="k-t-sub sx-sw-side__name">${entitySpanHtml('hull:' + def.id, escapeHtml(hullLabel))}${usedHull?.callsign ? `<span class="sx-sw-side__callsign">${escapeHtml(usedHull.callsign)}</span>` : ''}</h3>` +
         `<p class="sx-sw-side__class">${escapeHtml(sideClass)}</p>` +
-        `<div class="k-hero sx-sw-side__hero"><span class="k-hero__n">${price > 0 ? fmt(price) : 'Starter'}</span><span class="k-hero__w">${price > 0 ? (usedHull ? 'credits · used hull' : yard.offer ? 'credits · yard offer' : 'credits') : 'hull'}</span></div>` +
+        `<div class="k-hero sx-sw-side__hero"><span class="k-hero__n">${price > 0 ? fmt(price) : yard.free ? 'Free' : 'Starter'}</span><span class="k-hero__w">${price > 0 ? (usedHull ? 'credits · used hull' : yard.offer ? 'credits · yard offer' : 'credits') : 'hull'}</span></div>` +
         (usedHull ? `<p class="k-sentence sx-muted">${escapeHtml(usedHull.scarSentence)} ${escapeHtml(usedHull.deedLine)} Thrusters bored out; pulls harder than stock.</p>` : '') +
         // Engineering readings do not lead the buy decision; they are one press away.
         `<details class="sx-sw-side__details">` +

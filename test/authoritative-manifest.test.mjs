@@ -508,6 +508,30 @@ test('both door registries retain full manifest order and every shared setup own
   }
 });
 
+test('the door filter applies on the presentation lane too, not only the worker lane', () => {
+  // FND-SIM-DOOR-SYSTEMS fix round: resolveRuntimeManifest used to apply the door
+  // filter only when nodeSafeOnly was set, so browser/deck prompt, HUD and platform
+  // rows for the other door still entered a non-worker manifest.
+  const canonical = new Set(SYSTEM_DECLARATIONS.map(d => d.id));
+  const cache = new Map();
+  const lookup = {
+    door: 'swarm',
+    get(id) {
+      if (!canonical.has(id)) return undefined;
+      if (!cache.has(id)) cache.set(id, { name: id });
+      return cache.get(id);
+    },
+  };
+  const resolved = resolveRuntimeManifest({ nodeSafeOnly: false, systemLookup: lookup });
+  const excluded = SYSTEM_DECLARATIONS.filter(d => d.door && d.door !== 'swarm').map(d => d.id);
+  assert.ok(excluded.length > 0, 'some declarations carry the other door');
+  for (const id of excluded) {
+    assert.equal(resolved.authoritativeSystemIds.includes(id), false, `${id} stays out of the Swarm presentation manifest`);
+    assert.equal(resolved.authoritativeUpdateOrderIds.includes(id), false, `${id} stays out of the Swarm update manifest`);
+  }
+  assert.ok(resolved.authoritativeSystemIds.includes('barkDirector'), 'shared owners still resolve');
+});
+
 test('neutral and hinted prepare leave the first seeded worker state identical to cold init', async () => {
   for (const door of ['flight', 'swarm']) {
     const hashes = [];

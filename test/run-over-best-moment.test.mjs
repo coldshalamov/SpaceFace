@@ -77,7 +77,7 @@ function findByClass(node, cls, out = []) {
   return out;
 }
 
-test('the plate mounts the best moment after the quote, and omits it when there is none', () => {
+test('the plate gives the best moment its own row, and omits it when there is none', () => {
   const { document: doc, restore } = installDom();
   try {
     const result = {
@@ -93,16 +93,14 @@ test('the plate mounts the best moment after the quote, and omits it when there 
 
     const root = doc.createElement('div');
     crucibleResultsScreen._mountRunOver(root, ctx, result, 'defeat');
-    const quote = findByClass(root, 'sf-runover__quote');
-    const best = findByClass(root, 'sf-runover__best');
-    assert.equal(quote.length, 1);
-    assert.equal(best.length, 1);
-    assert.equal(best[0].textContent, 'Kiln Press on a Wasp, round 4');
-    assert.equal(quote[0].nextSibling, best[0], 'its own element directly after the quote, never inside it');
+    const mains = (node) => findByClass(node, 'sf-runover__main').map(n => n.textContent);
+    const labels = (node) => findByClass(node, 'sf-runover__label').map(n => n.textContent);
+    assert.ok(mains(root).includes('Kiln Press on a Wasp, round 4'), 'the moment has its own row');
+    assert.ok(labels(root).includes('Best moment'));
 
     const bare = doc.createElement('div');
     crucibleResultsScreen._mountRunOver(bare, ctx, { ...result, bestMoment: null }, 'defeat');
-    assert.equal(findByClass(bare, 'sf-runover__best').length, 0, 'no moment, no line on the plate');
+    assert.ok(!labels(bare).includes('Best moment'), 'no moment, no row on the plate');
   } finally {
     restore();
   }

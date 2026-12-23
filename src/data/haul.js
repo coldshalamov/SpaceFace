@@ -1,0 +1,172 @@
+// The haul: what the body on the pilot's Rope does to the ships it meets, and how the ships it wrecks
+// stick to it (Swarm only). This is the only home of haul numbers. `src/combat/haulState.js` reads the
+// live haul, `src/systems/collisionConsequences.js` breaks ships at a contact and
+// `src/systems/haul.js` keeps the wrecks aboard.
+//
+// Speeds are WU/s, masses are the entity's own `mass`, times are 60 Hz ticks.
+
+export const HAUL = Object.freeze({
+  // One number for both speed tests: how fast the pair closes, and how fast the haul itself moves.
+  breakSpeed: 45,
+  // The core's mass counts for no less and no more than this toward strength.
+  coreStrengthMin: 24,
+  coreStrengthMax: 40,
+  // The share of the living mass aboard that counts, on the Rope and let go.
+  heldShare: 0.5,
+  freeShare: 1,
+  // The share of its speed the haul keeps when it breaks a ship.
+  carrySpeed: 0.85,
+  // How long the note of which body broke which ship is readable.
+  hitNoteTicks: 3,
+  // For this long, and until they have parted, the haul passes through what a ship it broke left behind.
+  scrapTicks: 30,
+
+  // The most wrecks one haul carries. Read it through haulCap().
+  cap: 8,
+  // How long a wreck nobody broke with the haul has to have been lying there before it sticks.
+  looseAgeTicks: 20,
+  // The lightest wreck that sticks.
+  looseMinMass: 4,
+  // How long a wreck that came off a haul stays off.
+  returnWaitTicks: 120,
+  // How far a wreck jumps to reach the haul, and the slack in calling two hulls touching.
+  climbRange: 0,
+  touchSkin: 2,
+  // A seat's distance from its neighbours, as a share of the summed radii: hulls bite into each other.
+  seatGap: 0.8,
+  // Where a wreck looks for a seat, in degrees off the side it hit.
+  seatTryDegrees: Object.freeze([0, 30, -30, 60, -60]),
+  // How long it takes from where it hit to its seat.
+  seatEaseTicks: 6,
+  // The haul weighs on the Rope like this share of the pilot's ship once `feltFullAt` wrecks are aboard.
+  feltPilotShare: 0.75,
+  feltFullAt: 6,
+  // The solid circle of the core and of each wreck, as a share of its own radius.
+  coreCollider: 0.9,
+  shipCollider: 0.8,
+
+  // Meeting a wall, a machine, a boss or a ship too big for it knocks ships off the haul: how hard it
+  // has to hit, how many come off, and how long before the next knock counts.
+  knockSpeed: 90,
+  knockCount: 3,
+  knockWaitTicks: 30,
+  // For this long nothing that has just come off hurts what came off beside it, and what was knocked
+  // off cannot be broken by the haul, by a wall, or by the ship that knocked it off.
+  partTicks: 30,
+  // From this round what a wall or a machine knocks off breaks up, this long after it came off.
+  lostFromRound: 3,
+  lostTicks: 20,
+
+  // Let go, the whole haul flies as one body and bursts once: on its way out past this ellipse round the
+  // pilot, which is the edge of the picture, after this long, or on a wall, a boss or a ship too heavy
+  // for it that it closes on at `burstMinClosing`. One that has broken a ship also bursts when it falls below
+  // `breakSpeed`; one that has met nothing flies on.
+  burstSide: 300,
+  burstAbove: 190,
+  flightTicks: 150,
+  burstMinClosing: 45,
+  // What the burst adds to each ship's speed, out along its seat.
+  burstPush: 90,
+  // From this many ships the burst holds the world for a breath (src/systems/heroBeat.js).
+  beatFrom: 3,
+
+  // What the room calls a haul the moment it reaches this many wrecks.
+  words: Object.freeze([
+    Object.freeze([3, 'LITTERING']), Object.freeze([5, 'LARCENY']),
+    Object.freeze([8, 'PIRACY']), Object.freeze([12, 'ACT OF GOD']),
+  ]),
+});
+
+/** The heaviest ship a haul can break. Pure. */
+export function haulStrength({ coreMass, livingMass = 0, released = false }) {
+  const core = Math.min(HAUL.coreStrengthMax, Math.max(HAUL.coreStrengthMin, coreMass));
+  return core + livingMass * (released ? HAUL.freeShare : HAUL.heldShare);
+}
+
+/** True when a haul moving at `coreSpeed` breaks the ship it closes on. Pure. */
+export function haulBreaks({ closing, coreSpeed, targetMass, strength }) {
+  return closing >= HAUL.breakSpeed && coreSpeed >= HAUL.breakSpeed && targetMass <= strength;
+}
+
+/**
+ * May nothing damage this body? A wreck has one point of hull, so a haul made of them stops shots,
+ * blasts and burns for good. A living ship on the Rope takes them as it always did. Pure.
+ */
+export function haulTakesNoDamage(body) {
+  return body._haul === 'aboard' || (body._haul === 'core' && body.type !== 'ship' && body.type !== 'drone');
+}
+
+/** How many wrecks this haul may carry. The only reader of HAUL.cap. */
+export function haulCap(state) {
+  return HAUL.cap;
+}
+
+/** What the haul weighs on the Rope: light things grow toward a share of the pilot's own ship. Pure. */
+export function haulFeltMass(coreMass, pilotMass, count) {
+  const full = Math.max(coreMass, HAUL.feltPilotShare * pilotMass);
+  return coreMass + (full - coreMass) * Math.min(count, HAUL.feltFullAt) / HAUL.feltFullAt;
+}
+
+/** The word for a haul that has just reached `count` wrecks, or ''. Pure. */
+export function haulWordAt(count) {
+  for (const [step, word] of HAUL.words) if (step === count) return word;
+  return '';
+}
+
+/** The biggest word a haul of `count` ships has earned, or ''. Pure. */
+export function haulWordFor(count) {
+  let earned = '';
+  for (const [step, word] of HAUL.words) if (count >= step) earned = word;
+  return earned;
+}
+
+/** True when a haul this far from the pilot has reached the edge of the picture. Pure. */
+export function haulOffGlass(dx, dz) {
+  return Math.hypot(dx / HAUL.burstSide, dz / HAUL.burstAbove) >= 1;
+}
+
+/**
+ * True when a haul out there is leaving the picture, not flying into it from a long line. `vx`, `vz` is
+ * its speed as the pilot sees it. Pure.
+ */
+export function haulLeavesGlass(dx, dz, vx, vz) {
+  return haulOffGlass(dx, dz) && dx * vx / HAUL.burstSide ** 2 + dz * vz / HAUL.burstAbove ** 2 > 0;
+}
+
+/** True when a wreck `gap` away from a hull, closing at `closing`, reaches it within `dt`. Pure. */
+export function haulTouches({ gap, closing, dt, climbRange = HAUL.climbRange }) {
+  return gap <= HAUL.touchSkin + closing * dt + climbRange;
+}
+
+/**
+ * Where a wreck that hit on bearing `angle` settles, in the core's own frame. Along each bearing it
+ * tries, the nearest place that clears the core and every seat; the nearest of those wins. Pure.
+ */
+export function haulSeat({ angle, radius, coreRadius, seats }) {
+  let best = null;
+  for (const degrees of HAUL.seatTryDegrees) {
+    const bearing = angle + degrees * Math.PI / 180;
+    const ux = Math.cos(bearing), uz = Math.sin(bearing);
+    let distance = HAUL.seatGap * (coreRadius + radius);
+    // Moving out past one seat can land on another, so look again until nothing pushes.
+    for (let pushed = true; pushed;) {
+      pushed = false;
+      for (const seat of seats) {
+        const clear = HAUL.seatGap * (seat.radius + radius);
+        const along = seat.x * ux + seat.z * uz;
+        const aside = seat.x * uz - seat.z * ux;
+        const reach = clear * clear - aside * aside;
+        if (!(reach > 0)) continue;
+        const half = Math.sqrt(reach);
+        if (distance > along - half && distance < along + half - 1e-9) {
+          distance = along + half;
+          pushed = true;
+        }
+      }
+    }
+    if (!best || distance < best.distance - 1e-9) {
+      best = { x: ux * distance, z: uz * distance, angle: bearing, distance };
+    }
+  }
+  return best;
+}

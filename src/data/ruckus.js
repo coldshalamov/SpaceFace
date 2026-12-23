@@ -57,7 +57,6 @@ export function normalizeRuckusMemory(raw) {
   if (out.destroyed) out.hull = 0;
   return out;
 }
-export const ruckusBond = memory => Math.min(RUCKUS.bondedAfter, memory?.returns || 0);
 
 // These feed the existing synthesized-audio recipe owner; there are no external audio downloads.
 export const RUCKUS_AUDIO_RECIPES = Object.freeze([

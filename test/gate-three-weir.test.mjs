@@ -4,6 +4,7 @@ import { createGateThreeWeir, gateThreeWeirSpec } from '../src/systems/gateThree
 import { GATE_THREE_WEIR } from '../src/data/gateThree.js';
 import { gateThreeEntered, gateThreeInWeir, gateThreeCargoBody, gateThreeCargoNear, gateThreeManifestT, gateThreeWeigh, gateThreeOutcome } from '../src/characters/gateThreeRules.js';
 import { createBus } from '../src/core/eventBus.js';
+import { sectorMembershipAtGlobal, sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { makeEntity } from '../src/core/entity.js';
 import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, getDeclaredSystemClock } from '../src/runtime/authoritativeSystemManifest.js';
 
@@ -52,6 +53,35 @@ test('the weir beacon waits at Tethys adventure and announces itself once ever',
   f.system._sync(); f.system._sync();
   assert.equal(f.beacon().length, 1, 're-entry cannot stack a second post');
   assert.equal(announces.length, 1, 'the post explains itself once ever');
+});
+
+test('the post is stored global in Tethys space, at the Customs Gate station anchor', () => {
+  assert.equal(sectorMembershipAtGlobal(GATE_THREE_WEIR.post), 'sector_tethys_junction');
+  assert.deepEqual(GATE_THREE_WEIR.post, sectorLocalToGlobalForSector({ x: -640, z: -1180 }, 'sector_tethys_junction'));
+});
+
+test('an old-save beacon at the sector-local spot is replaced at the global post on sync', () => {
+  const f = fixture();
+  f.beacon()[0].pos = { x: -640, z: -1180 };
+  f.system._sync();
+  assert.equal(f.beacon().length, 1);
+  assert.ok(Math.hypot(f.beacon()[0].pos.x - GATE_THREE_WEIR.post.x, f.beacon()[0].pos.z - GATE_THREE_WEIR.post.z) <= 1);
+});
+
+test('a beacon with a malformed pos is replaced on sync, not crashed on', () => {
+  const f = fixture();
+  f.beacon()[0].pos = { x: NaN, z: NaN };
+  f.system._sync();
+  assert.equal(f.beacon().length, 1);
+  assert.ok(Math.hypot(f.beacon()[0].pos.x - GATE_THREE_WEIR.post.x, f.beacon()[0].pos.z - GATE_THREE_WEIR.post.z) <= 1);
+});
+
+test('when removal cannot take, sync does not stack a second beacon', () => {
+  const f = fixture();
+  f.beacon()[0].pos = { x: -640, z: -1180 };
+  f.system.helpers.removeEntity = () => {};
+  f.system._sync();
+  assert.equal(f.beacon().length, 1, 'the unremovable post stays single');
 });
 
 test('no post in survival, lab, or another sector; leaving Tethys clears it', () => {

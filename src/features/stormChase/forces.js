@@ -172,10 +172,3 @@ export function sampleStormBodyIntent(frame, body, { dt = 1 / 60, state, covers 
   out.acceleration = { x: fx / out.effectiveMass, y: 0, z: fz / out.effectiveMass };
   return out;
 }
-
-/** Deterministic bounded batch for tests and adapters whose spatial owner already found bodies. */
-export function sampleStormBodyIntents(frame, bodies, options = {}) {
-  if (!Array.isArray(bodies)) return [];
-  return bodies.slice(0, STORM_LIMITS.maxBodies * 2).filter(Boolean).sort(idCompare)
-    .slice(0, STORM_LIMITS.maxBodies).map(body => sampleStormBodyIntent(frame, body, options));
-}

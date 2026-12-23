@@ -223,6 +223,15 @@ export default defineEncounter(trigger, {
     "actor": "faction_dmc"
   },
   "livedVignette": true,
+  "stranger": {
+    "sectorId": "sector_ceres_belt",
+    "at": {
+      "x": 1000,
+      "z": -540
+    },
+    "noticeR": 700,
+    "minSimS": 0
+  },
   "motive": "lane_courtesy",
   "engagementTrigger": "hailed",
   "title": "DARK CONES",

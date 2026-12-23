@@ -22,7 +22,10 @@ const toy = planFoundryToys({ phase: 'idle', at: hall.at, lane: { x: 1, z: 0 },
 test('the ram shares the opening delay and surge with the installed crusher and supports steady warnings', () => {
   const scratch = {};
   const at = (time, options) => sampleFoundryStartPressMotion(toy, time, options, scratch);
-  const dropAt = (time, expected) => assert.ok(Math.abs(at(time).dropWu - expected) < 1e-8);
+  const dropAt = (time, expected, why = `ram drop at ${time}s`) => {
+    const drop = at(time).dropWu;
+    assert.ok(Math.abs(drop - expected) < 1e-6, `${why}: ${drop}, expected ${expected}`);
+  };
 
   assert.equal(at(11.99).phase, 'calm');
   assert.equal(at(11.99).lamp, 'amber');
@@ -33,13 +36,23 @@ test('the ram shares the opening delay and surge with the installed crusher and 
   assert.equal(at(12.2, { motionReduce: true }).lamp, 'red');
   assert.equal(at(12.2, { motionReduce: true }).dropWu, 0);
 
-  dropAt(13.5, 0);
-  dropAt(13.56, 15);
+  // Through the warning the ram cocks up a tooth at 0, 1/3 and 2/3, and holds.
+  dropAt(12.2, -1);
+  dropAt(12.6, -2);
+  dropAt(13.4, -3);
+  // Then it drops from the top tooth under gravity in 50 ms and bounces once off the die.
+  dropAt(13.5, -3);
+  dropAt(13.525, 5.25);
+  dropAt(13.56, 29.4);
+  dropAt(13.58, 28.8);
   dropAt(13.62, 30);
   dropAt(13.9, 30);
   dropAt(14.2, 30);
   dropAt(14.5, 30);
   assert.equal(at(14.5).lamp, 'off');
+  dropAt(14.6, 22.5, 'the ratchet holds its first tooth; a straight lift would still be at 25');
+  dropAt(14.65, 22.5);
+  dropAt(14.75, 15, 'the ratchet holds its second tooth; a straight lift would still be at 17.5');
   dropAt(14.8, 15);
   dropAt(15.1, 0);
   assert.equal(at(15.11).lamp, 'amber');
@@ -184,6 +197,13 @@ test('the Round 4 press warns before the measured approach and keeps its seven-s
   }
 });
 
+/** An open press parks its strike face at zero size and shows the four rim boxes instead (row 22 on for the start press). */
+function faceParked(ram, index) {
+  const pose = new Matrix4();
+  ram.getMatrixAt(index, pose);
+  return pose.elements[0] === 0;
+}
+
 test('the ordinary Foundry round-one install drives the ram and warning lamps across the event bridge', async () => {
   const { install } = captureFoundryInstall(1);
   const ramToy = install.toySpecs.find(row => row.id === 'foundry_start_press_ram');
@@ -194,8 +214,9 @@ test('the ordinary Foundry round-one install drives the ram and warning lamps ac
     await set.ready;
     const ram = set.root.getObjectByName('Foundry press rams');
     const lamps = set.root.getObjectByName('Foundry press lamps');
+    const open = () => faceParked(ram, 0);
     const fixedLamps = set.root.getObjectByName('Foundry work-lamp lenses');
-    assert.equal(ram.count, 25, 'the open frame and adjacent crusher share the existing instanced draw');
+    assert.equal(open(), true, 'the open frame and adjacent crusher share the existing instanced draw');
     assert.equal(lamps.count, 44);
     const matrix = new Matrix4();
     const color = new Color();
@@ -229,12 +250,12 @@ test('the ordinary Foundry round-one install drives the ram and warning lamps ac
       return false;
     };
     set.frame(30, null, { simTime: 51.99, motionReduce: true, flashReduce: true });
-    assert.equal(seat(ram, 0).y - FOUNDRY_DECK_Y, 33, 'wall elapsed time cannot advance a paused ram');
+    assert.equal(seat(ram, 22).y - FOUNDRY_DECK_Y, 33, 'wall elapsed time cannot advance a paused ram');
     assert.equal(rayHitsRam(), false, 'the raised frame leaves the captured pilot sightline open');
     set.frame(0, null, { simTime: 53.2, motionReduce: true, flashReduce: true });
     assert.equal(rayHitsRam(), false, 'the same fly-through stays readable through the main warning');
     set.frame(0, null, { simTime: 53.4, motionReduce: true, flashReduce: true });
-    assert.equal(ram.count, 22, 'the full slab restores before the stroke, in the same draw');
+    assert.equal(open(), false, 'the full slab restores before the stroke, in the same draw');
     assert.equal(rayHitsRam(), true, 'the unchanged full strike face fills the formerly obstructed ray');
     set.frame(0, null, { simTime: 53.5, motionReduce: true, flashReduce: true });
     assert.deepEqual(ram.localToWorld(seat(ram, 0)).toArray(), [ramToy.anvil.x, FOUNDRY_DECK_Y + 3, ramToy.anvil.z]);
@@ -243,10 +264,10 @@ test('the ordinary Foundry round-one install drives the ram and warning lamps ac
     lamps.getColorAt(1, color);
     assert.equal(color.getHex(), 0xff3025);
     set.frame(0, null, { simTime: 54.5, motionReduce: true, flashReduce: true });
-    assert.equal(ram.count, 25);
+    assert.equal(open(), true);
     assert.equal(rayHitsRam(), false, 'the calm reopens the captured sightline');
     set.installArenaToys([], null);
-    assert.equal(seat(ram, 0).y - FOUNDRY_DECK_Y, 33);
+    assert.equal(seat(ram, 22).y - FOUNDRY_DECK_Y, 33);
     lamps.getColorAt(1, color);
     assert.equal(color.getHex(), 0);
   } finally { set.dispose(); }
@@ -265,6 +286,7 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
 
     const ram = set.root.getObjectByName('Foundry press rams');
     const lamps = set.root.getObjectByName('Foundry press lamps');
+    const open = () => faceParked(ram, 0);
     const matrix = new Matrix4();
     const color = new Color();
     const frameAt = machineElapsed => set.frame(0, null, {
@@ -275,11 +297,13 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
 
     frameAt(20.2);
     assert.equal(lampHex(0), 0xff3025, 'the short tell lights the press lamps');
-    assert.equal(ram.count, 25, 'the throat stays open through the readable part of the tell');
+    assert.equal(open(), true, 'the throat stays open through the readable part of the tell');
+    assert.ok(Math.abs((yOf(22) - FOUNDRY_DECK_Y) - 35) < 1e-4,
+      `the drawn ram has ratcheted up two teeth (height above deck ${(yOf(22) - FOUNDRY_DECK_Y).toFixed(3)})`);
     frameAt(20.3);
-    assert.equal(ram.count, 22, 'the strike face closes in the last beat before the drop');
+    assert.equal(open(), false, 'the strike face closes in the last beat before the drop');
     frameAt(20.47);
-    assert.equal(ram.count, 22, 'the strike face stays down into the trap surge');
+    assert.equal(open(), false, 'the strike face stays down into the trap surge');
     assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 3) < 1e-4,
       `the 0.6 s trap stroke meets the bed (height above deck ${(yOf(0) - FOUNDRY_DECK_Y).toFixed(3)})`);
     assert.equal(lampHex(0), 0xff3025, 'the lamps hold red through the drop');
@@ -287,9 +311,25 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
     frameAt(20.96);
     assert.equal(lampHex(0), 0, 'safe return begins with the danger lamps off');
     frameAt(21.56);
-    assert.equal(ram.count, 25, 'the frame reopens after the safe return');
-    assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 33) < 1e-4, 'the ram is raised again in calm');
+    assert.equal(open(), true, 'the frame reopens after the safe return');
+    assert.ok(Math.abs((yOf(22) - FOUNDRY_DECK_Y) - 33) < 1e-4, 'the ram is raised again in calm');
     assert.equal(lampHex(0), 0xffa13b, 'calm returns to the amber standby lamp');
+
+    // A second trap can trip while the ram is still climbing out of the stroke before it.
+    set.trapMachineClock(machineEpoch + 30, 0.35, 0.6, machineEpoch);
+    const heightAt = elapsed => { frameAt(elapsed); return yOf(open() ? 22 : 0) - FOUNDRY_DECK_Y; };
+    heightAt(30.5);
+    const climbing = heightAt(31.05);
+    assert.ok(climbing > 3 && climbing < 33, `the ram is part way up (${climbing.toFixed(3)})`);
+    set.trapMachineClock(machineEpoch + 31.06, 0.35, 0.6, machineEpoch);
+    const tripped = heightAt(31.06);
+    assert.ok(Math.abs(tripped - climbing) < 1e-4,
+      `a new trap does not jump the ram to the top (${climbing.toFixed(3)} to ${tripped.toFixed(3)})`);
+    assert.equal(open(), false, 'the face stays closed while the ram is still below its seat');
+    const hauling = heightAt(31.09);
+    assert.ok(hauling > tripped && hauling < 34, `the first tooth hauls it up (${hauling.toFixed(3)})`);
+    assert.ok(Math.abs(heightAt(31.06 + 0.35 / 3) - 34) < 0.01, 'it arrives on the first tooth and ratchets on from there');
+    assert.equal(open(), true, 'the throat opens once the ram is up');
   } finally { set.dispose(); }
 });
 
@@ -342,11 +382,12 @@ test('round ten binds the central press to its own crusher cycle in the shared b
     const yOf = index => { rams.getMatrixAt(index, matrix); return matrix.elements[13]; };
 
     set.installArenaToys(install.toySpecs, install.installedAtSim, install.installedAtSim - 12);
+    set.pressSpoke(crusher.pressId); // the sim has run it: it no longer waits for the room to open
     elapsed(1.75);
     assert.equal(yOf(0), FOUNDRY_DECK_Y + 3, 'the start press is already down');
     assert.equal(yOf(1), FOUNDRY_DECK_Y + 33, 'the central press is still warning');
     elapsed(2.75);
-    assert.equal(yOf(0), FOUNDRY_DECK_Y + 33, 'the start press is already calm');
+    assert.equal(yOf(22), FOUNDRY_DECK_Y + 33, 'the start press is already calm');
     rams.getMatrixAt(1, matrix);
     assert.deepEqual(rams.localToWorld(new Vector3().setFromMatrixPosition(matrix)).toArray(),
       [crusher.anvil.x, FOUNDRY_DECK_Y + 3, crusher.anvil.z]);
@@ -370,19 +411,17 @@ test('only the press about to fire heats its bed: static beds stay cold, the sta
     const machineEpoch = install.installedAtSim;
     set.installArenaToys(install.toySpecs, install.installedAtSim, machineEpoch);
     const heat = set.root.getObjectByName('Foundry live hearth and mouths');
-    const matrix = new Matrix4();
-    const color = new Color();
-    // The heat row under each press bed: the thin glow slab across the bed's open slats, just over the deck.
+    const { position, color: painted } = heat.geometry.attributes;
+    // The heat under each press bed: the thin glow slab across the bed's open slats, just over the deck.
     const bedRow = new Map();
     for (const press of hall.presses) {
-      for (let i = 0; i < heat.count; i++) {
-        heat.getMatrixAt(i, matrix);
-        if (Math.abs(matrix.elements[12] - press.local.x) < 2 && Math.abs(matrix.elements[14] - press.local.z) < 2
-          && matrix.elements[13] < FOUNDRY_DECK_Y + 0.78) bedRow.set(press.id, i);
+      for (let i = 0; i < position.count; i++) {
+        if (Math.abs(position.getX(i) - press.local.x) < 62 && Math.abs(position.getZ(i) - press.local.z) < 62
+          && position.getY(i) < FOUNDRY_DECK_Y + 0.3) { bedRow.set(press.id, i); break; }
       }
     }
     assert.equal(bedRow.size, 30, 'every one of the 30 press beds has its heat row');
-    const glowOf = id => { heat.getColorAt(bedRow.get(id), color); return color.clone(); };
+    const glowOf = id => new Color().fromBufferAttribute(painted, bedRow.get(id));
     const idle = [...bedRow.keys()].filter(id => id !== 'foundry_start_press');
     const cold = glowOf(idle[0]);
     assert.ok(cold.r < 0.03 && cold.g < 0.01 && cold.b < 0.01, 'a press at rest is cold steel: at most a faint seam in its gaps');

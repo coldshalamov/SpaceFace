@@ -63,16 +63,16 @@ test('SHIFT-27: stencil cell 14 is KEEP HANDS. / CLEAR., fitted inside the cell'
   const png = decodePng(readFileSync(new URL('../assets/background/foundry-stencils-v1.png', import.meta.url)));
   assert.equal(png.width, 1024);
   assert.equal(png.height, 1024);
-  // Cell 14 (row 3, col 2) of the 4x4 sheet of 256 px shipped cells.
-  const x0 = 512, y0 = 768, size = 256;
+  // Cell 14 (row 3, col 2): the 208 px square in the middle of its 256 x 224 cell.
+  const x0 = 536, y0 = 680, size = 208;
   const alpha = (x, y) => png.data[((y0 + y) * png.width + x0 + x) * 4 + 3];
   const painted = [];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (alpha(x, y) > 80) painted.push([x, y]);
-  assert.ok(painted.length > 4000, `cell 14 carries the stencil paint (${painted.length} px)`);
+  assert.ok(painted.length > 2600, `cell 14 carries the stencil paint (${painted.length} px)`);
   const minX = Math.min(...painted.map(p => p[0])), maxX = Math.max(...painted.map(p => p[0]));
   const minY = Math.min(...painted.map(p => p[1])), maxY = Math.max(...painted.map(p => p[1]));
   // Never print over a hazard edge: paint keeps a clear margin from every cell edge.
-  assert.ok(minX >= 16 && maxX <= size - 17 && minY >= 16 && maxY <= size - 17,
+  assert.ok(minX >= 12 && maxX <= size - 13 && minY >= 12 && maxY <= size - 13,
     `stencil fits inside the cell (x ${minX}..${maxX}, y ${minY}..${maxY})`);
 
   // Two text rows: row bands of paint separated by a clear gap.
@@ -95,7 +95,7 @@ test('SHIFT-27: stencil cell 14 is KEEP HANDS. / CLEAR., fitted inside the cell'
   const maxOf = xs => xs.reduce((m, v) => Math.max(m, v), -Infinity);
   const minOf = xs => xs.reduce((m, v) => Math.min(m, v), Infinity);
   const [first, second] = bands.map(bandWidth);
-  assert.ok(first.width > 180, `the long first line spans the cell (${first.width} px)`);
+  assert.ok(first.width > 146, `the long first line spans the cell (${first.width} px)`);
   assert.ok(first.width > second.width * 1.5,
     `KEEP HANDS. is far wider than CLEAR. (${first.width} vs ${second.width} px)`);
   assert.ok(Math.abs(first.centre - size / 2) < 25 && Math.abs(second.centre - size / 2) < 25,
@@ -106,10 +106,10 @@ test('SHIFT-27: the rest of the atlas is intact (hazard triangle cell still pain
   const png = decodePng(readFileSync(new URL('../assets/background/foundry-stencils-v1.png', import.meta.url)));
   // Cell 13 (row 3, col 1): hazard triangle.
   let count = 0;
-  for (let y = 768; y < 1024; y++) for (let x = 256; x < 512; x++) {
+  for (let y = 672; y < 896; y++) for (let x = 256; x < 512; x++) {
     if (png.data[(y * png.width + x) * 4 + 3] > 80) count++;
   }
-  assert.ok(count > 4000, `cell 13 still carries paint (${count} px)`);
+  assert.ok(count > 2600, `cell 13 still carries paint (${count} px)`);
 });
 
 test('foundry doors ratchet: three teeth open, two teeth and a drop shut', () => {

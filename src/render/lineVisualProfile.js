@@ -40,10 +40,15 @@ function cableWorldPerPixel(state, active, tether) {
   if (!(distance > 0)) return 0;
   const camera = state.render.camera;
   const fov = Number.isFinite(camera.fov) ? camera.fov : 50;
-  const viewportHeight = Number.isFinite(state.render.viewport?.height) && state.render.viewport.height > 0
-    ? state.render.viewport.height
-    : 1000;
-  return worldSizeForPixels(distance, 1, fov, viewportHeight);
+  return worldSizeForPixels(distance, 1, fov, drawnWorldHeight(state.render));
+}
+
+/** Rows of pixels the world is really drawn in. A 720-line picture stretched over a taller window
+ *  only has 720 lines to give a hairline, whatever the window says. */
+export function drawnWorldHeight(render) {
+  const shown = render.viewport?.height > 0 ? render.viewport.height : 1000;
+  const drawn = render.readWorldRaster?.()?.height;
+  return drawn > 0 ? Math.min(shown, drawn) : shown;
 }
 
 /** Presentation reads the saved class and the live line, never derives a new progression value. */

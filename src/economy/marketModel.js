@@ -410,17 +410,6 @@ export function appendDent(entry, goodId, t, qty) {
   return entry;
 }
 
-/** Fold every dent into one exact-residual row (migration + compaction helper). */
-export function flattenDents(entry, goodId, t) {
-  const dents = entry && entry.dents;
-  if (!dents || !dents.length) { if (entry) entry.dents = []; return entry; }
-  const halfS = dentHalfLifeS(goodId);
-  let residual = 0;
-  for (const d of dents) residual += dentResidual(d, halfS, t);
-  entry.dents = Math.abs(residual) >= DENT_EPSILON ? [{ t: Number(t) || 0, q: residual }] : [];
-  return entry;
-}
-
 // ── the price function ─────────────────────────────────────────────────────────
 /** Rest-fill price multiplier: the stock term evaluated at the listing's own
  *  equilibrium — produce rests cheap (~0.8), consume rests dear (~1.36). */

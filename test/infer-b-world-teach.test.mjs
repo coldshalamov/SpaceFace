@@ -367,7 +367,7 @@ test('TEACH-08 the death screen shows the swing offer and does not open the Rang
   assert.match(els.rangeOffer.textContent, /Swing, do not pull/);
   assert.equal(els.rangeOffer.textContent, deathRangeOfferText(receipt));
   assert.equal(els.cause.textContent, receipt.fatalSummary);
-  assert.ok(String(els.insurance.textContent).startsWith('Coverage:'));
+  assert.match(String(els.insurance.textContent), /^Insurance: .*500 cr deductible/i);
   assert.ok(!pushed.includes('range'));
 
   const combatState = defeatState();

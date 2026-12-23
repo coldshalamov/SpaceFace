@@ -33,7 +33,14 @@ import { physicalProblemFromPackages, shippedQuestionFor } from '../data/surviva
 import { SWARM_CHAMPION_LEAD_WAVES, swarmNextBossFor } from '../data/swarmMode.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
-import { liveSurvivalRun } from '../core/runState.js';
+import { liveSurvivalRun, liveSwarmRun, swarmLuckSeed } from '../core/runState.js';
+import { hash32 } from '../core/rng.js';
+import { KILN_LINES, kilnRowMatches } from '../data/kilnLines.js';
+import { pitPaLineAt } from '../data/pitLoudspeaker.js';
+import { kilnSilentFor } from '../data/swarmJuice.js';
+import { playerThrowKind } from '../combat/killCausality.js';
+import { KILN_DARE_LINES } from '../data/swarmDares.js';
+import { createDareWatch } from './swarmDares.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import {
   SURVIVAL_ARENA_INTRO_TICKS,
@@ -71,6 +78,10 @@ export const MAX_HINTS_PER_WAVE = 1;
 export const MAX_BROOD_TELEGRAPH_LINES_PER_WAVE = 2;
 /** Sim seconds before the same family may speak its tell again inside one wave. */
 export const BROOD_TELEGRAPH_GAP_S = 8;
+/** Madame Kiln keeps quiet this long at the start of a run, so a new pilot's first minute is theirs. */
+export const KILN_QUIET_S = 60;
+const KILN_ON = Object.freeze([...new Set(Object.values(KILN_LINES).map((row) => row.on))]);
+
 /** Reading time for a tell — short, since the attack lands a breath behind it. */
 const BROOD_TELEGRAPH_TTL_S = 3;
 
@@ -518,11 +529,28 @@ export const survivalAnnounce = {
     this._unsubs.push(this.bus.on('boss:defeated', (p) => this._onBossDefeated(p || {})));
     this._unsubs.push(this.bus.on('survivalArena:installed', (p) => this._onArenaInstalled(p)));
     this._unsubs.push(this.bus.on('survivalArena:plateTheft', (p) => this._onPlateTheft(p)));
+    this._unsubs.push(this.bus.on('run:draftResolved', (p) => this._onBreath(p)));
+    // The run's dare: watched by its own small owner, its verdict said by Kiln at the next breath.
+    this._dareWatch = createDareWatch({ bus: this.bus, state: this.state });
+    this._unsubs.push(this.bus.on('swarm:dareBroken', (p) => {
+      const lines = KILN_DARE_LINES.broke;
+      this._dareLine = lines[hash32('kiln', 'dare', Number(swarmLuckSeed(this.state.run)) >>> 0, p.dareId) % lines.length];
+    }));
+    this._unsubs.push(this.bus.on('swarm:dareKept', () => { this._dareLine = KILN_DARE_LINES.kept; }));
+    for (const event of KILN_ON) {
+      this._unsubs.push(this.bus.on(event, (p) => this._kilnReacts(event, p || {})));
+    }
+    this._unsubs.push(this.bus.on('swarm:bossHp', (p) => {
+      const frac = Number(p?.hp) / Number(p?.maxHp);
+      this._kilnBossLow = frac > 0 && frac < 0.25;
+    }));
   },
 
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
+    this._dareWatch?.destroy();
+    this._dareWatch = null;
     this._firstCourtRock = null;
     this._plateTheftStatus = null;
     this._plateTheftWarned = false;
@@ -548,6 +576,12 @@ export const survivalAnnounce = {
     this._mineThinAt = null;
     this._mineGoneAt = null;
     this._lastLockedHostileId = null;
+    this._paWave = null;
+    this._dareLine = null;
+    this._kilnSaid = new Set();
+    this._deedWave = null;
+    this._runStartedAt = Number(this.state?.simTime) || 0;
+    this._roundStartedAt = this._runStartedAt;
     this._resetWave(0);
   },
 
@@ -573,6 +607,62 @@ export const survivalAnnounce = {
     this._plateTheftWarned = false;
     this._lastClearLine = null;
     this._lastLockedHostileId = null;
+    this._kilnBossLow = false;
+  },
+
+  // ── Madame Kiln and the loudspeaker ──────────────────────────────────────────────────────────
+
+  /**
+   * One deed, one written line (src/data/kilnLines.js): at most one a round and one a row a run.
+   * A line that may not be said now is gone; she never queues and never catches up.
+   */
+  _kilnReacts(event, payload) {
+    if (this._muted || !liveSwarmRun(this.state)) return;
+    let thrown = null;
+    if (event === 'entity:killed') {
+      const by = playerThrowKind(payload, this.state.playerId);
+      if (by !== 'rope' && by !== 'telekinesis') return;
+      const body = this.state.entities?.get?.(payload.impactorId);
+      if (!body) return;
+      thrown = body.type === 'asteroid' ? 'rock'
+        : body.data?.propRole === 'spill_crate' ? 'crate' : body.data?.lootTableId;
+    }
+    const found = Object.entries(KILN_LINES).find(([, row]) => row.on === event
+      && kilnRowMatches(row, payload) && (!row.thrown || row.thrown === thrown));
+    if (!found) return;
+    const [key, row] = found;
+    const now = Number(this.state.simTime) || 0;
+    if (kilnSilentFor(this.state, this._wave) || this._deedWave === this._wave
+      || this._kilnSaid.has(key) || this.state.haul?.coreId != null || this._kilnBossLow
+      || now - this._roundStartedAt < row.afterS || now - this._runStartedAt < KILN_QUIET_S) return;
+    const seed = Number(swarmLuckSeed(this.state.run)) >>> 0;
+    const line = row.lines[hash32('kiln', key, seed) % row.lines.length];
+    if (!this._say('bark', `kiln:${key}`, line, 4)) return;
+    this._deedWave = this._wave;
+    this._kilnSaid.add(key);
+  },
+
+  /**
+   * The break between rounds. A Swarm break deals no shelf, so `run:draftResolved` is its one event.
+   * The dare's verdict first, since nothing about it is said over the fight; else, after every fourth
+   * round, the Pit's loudspeaker. Neither goes through _say: they spend none of a round's line budget.
+   */
+  _onBreath(p) {
+    if (this._muted || !this.bus) return;
+    const run = liveSwarmRun(this.state);
+    if (!run) return;
+    if (this._dareLine) {
+      this.bus.emit('voice:say', { channel: 'comms', id: 'kiln:dare', text: this._dareLine, ttl: 4 });
+      this._dareLine = null;
+      return;
+    }
+    const wave = Number(p?.wave);
+    if (!(wave > 0 && wave % 4 === 0) || wave === this._paWave) return;
+    this._paWave = wave;
+    const said = pitPaLineAt(run.arenaId, (Number(run.seed) >>> 0) + wave);
+    if (!said) return;
+    if (said.cue) this.bus.emit('audio:cue', { id: said.cue.id, gain: said.cue.gain });
+    this.bus.emit('voice:say', { channel: 'news', id: `pit-pa:${run.arenaId}:${wave}`, text: said.text, ttl: 4 });
   },
 
   // ── emit helpers ──────────────────────────────────────────────────────────────────────────────
@@ -592,6 +682,7 @@ export const survivalAnnounce = {
    * collapse a wave's whole announcement into one.
    */
   _say(channel, id, text, ttl, opts = null) {
+    if (this.state.run?.telemetry?.saucerFlight) return false;
     const forced = !!(opts && opts.force);
     if (!text) return false;
     if (forced) {
@@ -778,6 +869,7 @@ export const survivalAnnounce = {
     if (!liveSurvivalRun(this.state)) return;
     const wave = payload && payload.wave;
     if (!Number.isInteger(wave) || wave < 1) return;
+    this._roundStartedAt = Number(this.state.simTime) || 0;
     if (this._openedWave === wave) return;
 
     // Fallback for a wave whose plan this voice never saw (e.g. a direct waveStarted): it still

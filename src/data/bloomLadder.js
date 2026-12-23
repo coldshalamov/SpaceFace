@@ -200,29 +200,14 @@ export const BLOOM_LADDER = Object.freeze([
   },
 ]);
 
-const LADDER_BY_ID = new Map(BLOOM_LADDER.map((row) => [row.id, row]));
-
-/** The ladder row for a family id, or null. Pure. */
-export function bloomLadderFamily(id) {
-  return (typeof id === 'string' && LADDER_BY_ID.get(id)) || null;
-}
-
 /** The ladder row a swarm-brood family id maps to (mite → 'mite'), or null. Pure. */
 export function bloomLadderForBrood(broodId) {
   for (const row of BLOOM_LADDER) if (row.broodId === broodId) return row;
   return null;
 }
 
-/** The ladder row a fauna species id maps to (blind_shepherd → 'blind_shepherd'), or null. */
-export function bloomLadderForSpecies(speciesId) {
-  for (const row of BLOOM_LADDER) if (row.speciesId === speciesId) return row;
-  return null;
-}
-
 // ── Pathology tuning (03 §1.2), shared by both owners ──────────────────────────────────
 
-/** Faint green filaments join members within this radius; a node's death flares the web. */
-export const BLOOM_FILAMENT_RADIUS = 28;
 /** Flare window after a linked node dies — the pack's flinch reads on the filaments. */
 export const BLOOM_FILAMENT_FLARE_S = 0.7;
 
@@ -240,8 +225,6 @@ export const BLOOM_CASCADE_RADIUS = 220;
 
 /** Aggression cascade: a relay or the Queen taking a hit turns every linked member on you. */
 export const BLOOM_AGGRESSION_S = 4.0;
-/** Aggression speed multiplier over the member's cruise. */
-export const BLOOM_AGGRESSION_SPEED_MULT = 2.2;
 
 /** Grief loop: a Mother or Hive node death clusters linked members around the body. */
 export const BLOOM_GRIEF_S = 5.0;
@@ -346,37 +329,6 @@ export function bloomTidePlan(sectorId, record) {
 }
 
 // ── Host-shadow (03 §1.2): the colonised hull flies its dead crew's patterns ────────────
-
-/**
- * The dead crew's flight pattern by faction. 'passes' = Reach strafing runs (close, pass,
- * turn out, re-attack); 'lines' = Concord ordered line work (a slow weave around the
- * approach axis); 'hold' = anything else falls back to a circling hold. The husk's steering
- * reads this record — the player recognises the old faction in the new monster.
- */
-export const HOST_SHADOW_PATTERNS = Object.freeze({
-  faction_reach: Object.freeze({ pattern: 'passes', weaveRadS: 0, passSpeed: 1.35 }),
-  faction_concord: Object.freeze({ pattern: 'lines', weaveRadS: 1.1, passSpeed: 0.8 }),
-  faction_scn: Object.freeze({ pattern: 'passes', weaveRadS: 0, passSpeed: 1.35 }),
-  faction_helix: Object.freeze({ pattern: 'lines', weaveRadS: 1.4, passSpeed: 0.9 }),
-});
-
-/** The host-shadow record for a dead crew's faction id. Pure; 'hold' is the fallback. */
-export function hostShadowPattern(hostFactionId) {
-  const row = (typeof hostFactionId === 'string' && HOST_SHADOW_PATTERNS[hostFactionId]) || null;
-  return row || Object.freeze({ pattern: 'hold', weaveRadS: 0, passSpeed: 1.0 });
-}
-
-/** The transponder line LOG reads off a dying Husk — the old crew's callsign, flickering. */
-export function hostShadowTransponder(hostFactionId) {
-  const names = {
-    faction_reach: 'Reach',
-    faction_scn: 'SCN',
-    faction_concord: 'Concord',
-    faction_helix: 'Helix',
-  };
-  const name = names[hostFactionId] || 'unfiled';
-  return `Transponder echo — a dead ${name} callsign, repeating under the growth.`;
-}
 
 // ── Catalog check ──────────────────────────────────────────────────────────────────────
 

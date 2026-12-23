@@ -1,24 +1,12 @@
-# src/systems/ agent orientation
+# src/systems/
 
-Registered systems run in the order declared in `src/sim/schedule.js`. See `src/runtime/AGENTS.md` for registration and binding, `docs/SYSTEM_REGISTRY.md` for navigation, and `docs/systems/` for the system pages.
+Registered systems run in the order declared in `src/sim/schedule.js`. Binding is described in `src/runtime/AGENTS.md`; the index is
+`docs/SYSTEM_REGISTRY.md`.
 
-## Important routing
-
-- Flight: `src/systems/flightV3.js` + `src/core/flight/`; declared in `src/sim/schedule.js` as id `flightSlot`, registry name `flight`.
-- AI: `src/systems/tacticalAI.js` + `src/ai/`; `src/systems/aiPorts.js` executes decisions.
-- Hostility/fire authority: `src/ai/engagementAuthority.js` (see `docs/COMMON_BUGS.md`).
-- Combat: registered `src/systems/combat.js` plus shared `src/combat/` library.
-- Tether: `src/systems/tetherGameplay.js` coordinating combat attachments, weapons, physics, and focus/camera.
-- Economy/cargo/factions/heat/ships: honor the root single-writer contract.
-- Missions/story/onboarding: reachability and ordering are verified through the live producer, not only generated offers.
-- Presentation orchestrators consume presentation data; they do not replace render/UI ownership.
-
-## Imported helpers in this directory
-
-Some files are libraries rather than registered ticks. Importers are listed in `docs/SYSTEM_REGISTRY.md` or found with a source search before changing cadence or ownership. Examples include `src/systems/dangerModel.js`, `src/systems/economyCycles.js`, `src/systems/alphabet.js`, `src/systems/gamepad.js`, `src/systems/telemetry.js`, and `src/systems/touch.js`.
-
-## Verification
-
-Focused subsystem tests cover each system; `npm run -s check:sim:quick` replays the recorded flight twice across a save reload.
-
-See `docs/systems/` (system pages), `docs/SYSTEM_REGISTRY.md`, and `docs/systems/architecture-guard.md`.
+- Flight: `src/systems/flightV3.js` with `src/core/flight/`; id `flightSlot`, registry name `flight`.
+- AI: `src/systems/tacticalAI.js` with `src/ai/`; `src/systems/aiPorts.js` carries out the decisions.
+- Who may shoot whom: `src/ai/engagementAuthority.js` (see `docs/COMMON_BUGS.md`).
+- Combat: `src/systems/combat.js` with `src/combat/`. Rope: `src/systems/tetherGameplay.js`.
+- Presentation orchestrators consume presentation data; rendering and UI still own the picture.
+- Some files here are libraries, not ticks, for example `src/systems/dangerModel.js`, `src/systems/economyCycles.js`, `src/systems/alphabet.js`,
+  `src/systems/gamepad.js`, `src/systems/telemetry.js`, `src/systems/touch.js`. Check who imports a file before changing its cadence.

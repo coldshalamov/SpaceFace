@@ -13,7 +13,6 @@ const PUCK = modelById('inert_puck');
 const STEP = 1 / 60;
 const AHEAD = 42;
 const GAP = 6.6;
-const TOW = 110;
 const LOOSE = 30;
 const SERVICE_R = 22;
 const LEAVE_WU = 1800;

@@ -42,10 +42,6 @@ export function contaminationBand(c) {
   return 'C5';
 }
 
-// Entity contamination states (doc 01 §entity axis). Per-hull colonization level — the same
-// scale a wreck marker or recovered salvage speaks in.
-export const ALIEN_ENTITY_STATES = Object.freeze(['none', 'exposed', 'colonized', 'integrated', 'carrier']);
-
 // ── Regional baselines ──────────────────────────────────────────────────────────────────────
 // Zone-type priors: a derelict field reads higher than a mining belt before any site speaks.
 export const ZONE_CONTAMINATION_BASELINE = Object.freeze({
@@ -136,10 +132,6 @@ export function alienStrainById(id) {
 }
 
 // ── Machine protocol (doc 12 — Verge-Layer posture, NOT faction rep) ─────────────────────────
-// How the precursor machine body currently reads the human craft. Distinct from relations.
-export const ALIEN_MACHINE_PROTOCOLS = Object.freeze([
-  'unknown', 'observed', 'compliant', 'witnessed', 'exception', 'violation', 'revoked',
-]);
 
 // Reaction slot unlock gate (FLT-01 / V2 §4 / build_map §30).
 // The alphabet reaction slot is earned in the world through precursor machine protocol standing,
@@ -224,10 +216,6 @@ export const INFESTATION_MODULES = Object.freeze({
   dead_crown:      { radius: 11, mass: 0, glow: 0.0,  spread: 'cluster' },    // B09 burned-out marker
   false_cable:     { radius: 9,  mass: 0, glow: 0.2,  spread: 'ridge', scanGate: 2 },       // B10 reads as infrastructure
 });
-
-export function infestationModuleById(id) {
-  return INFESTATION_MODULES[id] || null;
-}
 
 // ── Site registry (doc 09 — the vertical slice owns the only entry) ──────────────────────────
 export const ALIEN_SITES = Object.freeze({
@@ -850,24 +838,6 @@ function zoneById(sectorId, zoneId) {
   return zones.find((zone) => zone && zone.id === zoneId) || null;
 }
 
-export function alienStrainAt(state, sectorId, zoneId = null) {
-  for (const site of alienSitesForSector(sectorId)) {
-    if (zoneId && site.zoneId === zoneId) return site.strainId;
-  }
-  const ae = state && state.world && state.world.alienEcology;
-  const sites = ae && ae.sites;
-  if (sites) {
-    for (const site of alienSitesForSector(sectorId)) {
-      if (sites[site.siteId]) return site.strainId;
-    }
-  }
-  // Sector-level heritage: Charon graveyard reads Charon Grave even outside the site.
-  if (sectorId === 'sector_charon_expanse') return 'charon_grave';
-  if (sectorId === 'sector_veil_nebula') return 'veil_glass';
-  if (sectorId === 'sector_ashfall_reach') return 'ashfall_choir';
-  return null;
-}
-
 /** encounterDirector-facing weight hook (doc 08): higher C zones bias anomaly/mystery pulls. */
 export function ecologyEncounterWeights(state, sectorId, zoneId) {
   const c = contaminationAt(state, sectorId, zoneId);
@@ -1164,11 +1134,6 @@ export const EVIDENCE_TABLE = Object.freeze({
     text: 'The chamber issues one verdict per epoch. The last verdict was "hold". The jury is still asleep — waiting.' }),
 });
 
-/** Look up an evidence row id. */
-export function evidenceById(id) {
-  return EVIDENCE_TABLE[id] || null;
-}
-
 // ── Phase 26/31 — unique relic grants ────────────────────────────────────────────────────
 // These four are relics, not modules: granted to the ledger with no slot
 // (src/data/relics.js, state.world.alienEcology.uniqueGrants). Where each one is
@@ -1191,11 +1156,6 @@ export const ALIEN_UNIQUE_GRANTS = Object.freeze([
     via: 'relay_severed',
     text: 'The severed relay\'s field coil — dead-matter signature, still tuned.' }),
 ]);
-
-/** Grant declaration by module id. */
-export function alienUniqueGrantById(id) {
-  return ALIEN_UNIQUE_GRANTS.find((g) => g.id === id) || null;
-}
 
 /**
  * Issue a declared unique grant to the player — once per save (ae.uniqueGrants is
@@ -1511,9 +1471,6 @@ export const LIVE_SPECIMEN_CMDTY = 'cmdty_live_specimen';
 // AE-124 (G10) — charge-thrown heat lures: a 60 s burn-flag that heat-sensitive drives
 // prefer over the player plume.
 export const LURE_BURN_S = 60;
-
-// AE-123 (G11) — Quiet Mask: emission damping cuts the stimulus the hull feeds fauna.
-export const STEALTH_BIO_DEFAULT_MULT = 0.45;
 
 // ── Phase 6/8 ecology mission offers (AE-067/068/069, AE-087/088/089) ────────────────────
 // These hang off site discovery like wreckMissions hang off salvage points: the site emits

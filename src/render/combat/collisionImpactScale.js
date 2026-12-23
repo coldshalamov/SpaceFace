@@ -9,10 +9,8 @@
 // Pure: no THREE, no DOM, no state, no RNG. Node-testable.
 
 // Flash size is resolveCollisionFeel. The old private 8→150 line is not a second scale.
-import { COLLISION_DELTA_V_FLOOR, COLLISION_DELTA_V_REF, resolveCollisionFeel } from '../feel.js';
+import { resolveCollisionFeel } from '../feel.js';
 
-export const COLLISION_DISPLAY_SPEED_TOUCH = COLLISION_DELTA_V_FLOOR;
-export const COLLISION_DISPLAY_SPEED_SLAM = COLLISION_DELTA_V_REF;
 
 /** The speed the presentation answers to: pre-solve closing speed when the receipt carries it. */
 export function collisionDisplayDeltaV(receipt) {

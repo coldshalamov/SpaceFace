@@ -862,44 +862,6 @@ export function makeGasVaporGeo() {
   return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 
-// Jagged crack strips that lie on a block face (z≈0): the "this cell is unstable" fissure language.
-export function makeCrackGeos() {
-  const geos = [];
-  for (let v = 0; v < 3; v++) {
-    const pos = [], nrm = [], uv = [];
-    const pts = [];
-    let y = (hash2(v, 1) - 0.5) * 0.34;
-    for (let i = 0; i <= 4; i++) {
-      pts.push([-0.32 + (i / 4) * 0.64, y]);
-      y += (hash2(v * 9 + i, 2) - 0.5) * 0.3;
-      y = Math.max(-0.3, Math.min(0.3, y));
-    }
-    // one branch off the middle segment (null = pen-stroke break)
-    const [bx, by] = pts[2];
-    pts.push(null);
-    pts.push([bx, by]);
-    pts.push([bx + (hash2(v, 5) - 0.5) * 0.22, by + 0.14 + hash2(v, 6) * 0.12]);
-    const w = 0.024;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const a = pts[i], b = pts[i + 1];
-      if (!a || !b) continue;
-      const dx = b[0] - a[0], dy = b[1] - a[1];
-      const len = Math.hypot(dx, dy) || 1;
-      const nx = (-dy / len) * w, ny = (dx / len) * w;
-      pushQuad(pos, nrm, uv,
-        [a[0] + nx, a[1] + ny, 0], [a[0] - nx, a[1] - ny, 0],
-        [b[0] - nx, b[1] - ny, 0], [b[0] + nx, b[1] + ny, 0],
-        [[0, 0], [1, 0], [1, 1], [0, 1]]);
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
-    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geos.push(geo);
-  }
-  return geos;
-}
-
 // ---------------------------------------------------------------- PQ-130.04 material identity kit
 // Design law §3.5: every material differs in THREE CHANNELS AT ONCE — hue, surface pattern and
 // INCLUSION SHAPE. Hue is the host material (makeRockMaterials) plus the cluster tint; surface
@@ -1291,95 +1253,6 @@ function boxSetGeo(specs) {
   return out;
 }
 
-// A TRACKED UNDERCARRIAGE, NOT WHEELS. Three fat road wheels under a box read as a toy truck at
-// play size; what says "mining machine" is a continuous track — a stadium-shaped frame, a drive
-// sprocket at each end, and tread plates marching around the loop. The plates are ONE
-// InstancedMesh whose matrices are re-laid along the loop path whenever the rig moves, so the
-// tread visibly crawls instead of a wheel spinning on the spot. Returns the loop-path writer so
-// the works renderer can drive it from the distance the body actually travels.
-function makeTrackUnit(S, mats, { L, R, w, lugCount, wheels, wheelZ }) {
-  const g = new THREE.Group();
-  const frame = new THREE.Mesh(new THREE.BoxGeometry(S * L, S * 2 * R, S * w), mats.frame);
-  frame.castShadow = true; frame.receiveShadow = true;
-  g.add(frame);
-  for (const sx of [-1, 1]) {
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(S * R, S * R, S * w, 14), mats.frame);
-    cap.rotation.x = Math.PI / 2;
-    cap.position.x = sx * S * L / 2;
-    cap.castShadow = true; cap.receiveShadow = true;
-    g.add(cap);
-  }
-  // tread plates on the loop path
-  const arc = Math.PI * R;
-  const P = 2 * L + 2 * arc;
-  const off = R + 0.019;
-  const lugGeo = new THREE.BoxGeometry(S * 0.052, S * 0.038, S * (w + 0.05));
-  const inst = new THREE.InstancedMesh(lugGeo, mats.tread, lugCount);
-  inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  inst.castShadow = true;
-  inst.frustumCulled = false;
-  g.add(inst);
-  const dummy = new THREE.Object3D();
-  const place = (phase) => {
-    for (let i = 0; i < lugCount; i++) {
-      let s = (phase + i * (P / lugCount)) % P;
-      if (s < 0) s += P;
-      let px, py, rot;
-      if (s < L) {                       // lower run, travelling +x
-        px = -L / 2 + s; py = -off; rot = 0;
-      } else if (s < L + arc) {          // front sprocket
-        const phi = -Math.PI / 2 + (s - L) / R;
-        px = L / 2 + off * Math.cos(phi); py = off * Math.sin(phi); rot = phi + Math.PI / 2;
-      } else if (s < 2 * L + arc) {      // upper run, travelling -x
-        px = L / 2 - (s - L - arc); py = off; rot = Math.PI;
-      } else {                           // rear sprocket
-        const phi = Math.PI / 2 + (s - 2 * L - arc) / R;
-        px = -L / 2 + off * Math.cos(phi); py = off * Math.sin(phi); rot = phi + Math.PI / 2;
-      }
-      dummy.position.set(S * px, S * py, 0);
-      dummy.rotation.set(0, 0, rot);
-      dummy.updateMatrix();
-      inst.setMatrixAt(i, dummy.matrix);
-    }
-    inst.instanceMatrix.needsUpdate = true;
-  };
-  place(0);
-  // sprockets + road wheels, hung outboard so they read as discs against the dark frame
-  const spinners = [];
-  if (wheels) {
-    const spokeGeo = boxSetGeo([
-      { w: S * 0.115, h: S * 0.021, d: S * 0.05 },
-      { w: S * 0.115, h: S * 0.021, d: S * 0.05, rz: Math.PI / 2 },
-    ]);
-    const sprGeo = new THREE.CylinderGeometry(S * 0.07, S * 0.07, S * 0.05, 12);
-    for (const sx of [-1, 1]) {
-      const wg = new THREE.Group();
-      wg.position.set(sx * S * L / 2, 0, S * wheelZ);
-      const disc = new THREE.Mesh(sprGeo, mats.wheel);
-      disc.rotation.x = Math.PI / 2; disc.castShadow = true;
-      const spokes = new THREE.Mesh(spokeGeo, mats.steel);
-      spokes.position.z = S * 0.028;
-      wg.add(disc, spokes);
-      g.add(wg);
-      spinners.push(wg);
-    }
-    const roadGeo = new THREE.CylinderGeometry(S * 0.044, S * 0.044, S * 0.044, 10);
-    const roadBar = new THREE.BoxGeometry(S * 0.068, S * 0.015, S * 0.048);
-    for (const fx of [-0.3, 0, 0.3]) {
-      const wg = new THREE.Group();
-      wg.position.set(S * L * fx, -S * (R - 0.05), S * wheelZ);
-      const disc = new THREE.Mesh(roadGeo, mats.wheel);
-      disc.rotation.x = Math.PI / 2;
-      const bar = new THREE.Mesh(roadBar, mats.steel);
-      bar.position.z = S * 0.024;
-      wg.add(disc, bar);
-      g.add(wg);
-      spinners.push(wg);
-    }
-  }
-  return { group: g, place, spinners };
-}
-
 function machineBase(group, x, y, z, envMap) {
   const g = new THREE.Group(); g.position.set(x, y, z); group.add(g);
   return g;
@@ -1631,29 +1504,6 @@ export function makeFlowDotGeo() {
   dome.rotateX(Math.PI / 2);
   dome.translate(0, 0, 0.015);
   parts.push(dome);
-  return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
-}
-
-/**
- * A cable junction: the bolted node where three or more runs meet. Slightly proud of the run so a
- * branch is legible as a fitting rather than a crossing of two painted lines.
- */
-export function makeJunctionNodeGeo() {
-  const parts = [];
-  const body = new THREE.CylinderGeometry(0.1, 0.115, 0.075, 8, 1);
-  body.rotateX(Math.PI / 2);
-  parts.push(body);
-  const cap = new THREE.CylinderGeometry(0.068, 0.068, 0.03, 8, 1);
-  cap.rotateX(Math.PI / 2);
-  cap.translate(0, 0, 0.05);
-  parts.push(cap);
-  for (let i = 0; i < 4; i++) {
-    const a = i * Math.PI / 2 + Math.PI / 4;
-    const bolt = new THREE.CylinderGeometry(0.014, 0.014, 0.02, 5, 1);
-    bolt.rotateX(Math.PI / 2);
-    bolt.translate(Math.cos(a) * 0.082, Math.sin(a) * 0.082, 0.045);
-    parts.push(bolt);
-  }
   return mergeCompatibleGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
 }
 

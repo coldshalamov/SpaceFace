@@ -159,10 +159,6 @@ export function shouldAdmitScar(last, scar) {
   return (BAND_RANK[scar.band] || 0) > (BAND_RANK[last.band] || 0);
 }
 
-export function scarBandRank(band) {
-  return BAND_RANK[band] || 0;
-}
-
 function damageDirection(payload, playerEntity) {
   const pos = payload.pos && typeof payload.pos === 'object' ? payload.pos : null;
   const origin = playerEntity && playerEntity.pos;

@@ -31,6 +31,8 @@ import {
   FLOOR_MARK_SHADOW_COLOR_HEX,
   FLOOR_MARK_SHADOW_EDGE_TIP_WU,
   FLOOR_MARK_SHADOW_MAX_DARKNESS,
+  SHIP_CONTACT_STRENGTH,
+  SHIP_SHADOW_MIN_STRENGTH,
   FLOOR_MARK_SHADOW_MAX_LEN_MULT,
   FLOOR_MARK_SHADOW_MAX_SHEAR,
   FLOOR_MARK_SHADOW_MAX_VEL_STRETCH,
@@ -497,7 +499,8 @@ test('light seam: the stored field decides direction and strength, a low fire de
   assert.ok(Math.abs(light.shear - FLOOR_MARK_SHADOW_MIN_SHEAR) < 1e-6, 'a flood lays 1.2');
   assert.ok(light.strength > 0.8, 'strong beside a lamp');
   // Near the hearth it points straight out from the fire and is laid far.
-  const hearthLamps = [hearth];
+  // A wide fire at the hearth's seat: the hall's own is tuned for looks.
+  const hearthLamps = [{ ...hearth, radius: 275, strength: 1 }];
   const hearthKey = { x: -200, y: 100, z: 0 };
   sampleLightDirectionField(null, 120, 0, hearthKey, light, hearthLamps);
   assert.ok(Math.abs(light.awayX - 1) < 1e-6 && Math.abs(light.awayZ) < 1e-6, 'points away from the hearth');
@@ -512,7 +515,7 @@ test('light seam: the stored field decides direction and strength, a low fire de
   }
   // With the field present the field decides direction and strength; the fire only lengthens.
   const hearthField = { sample(x, z, o) { o.awayX = 0; o.awayZ = 1; o.strength = 0.5; o.shear = 0; return o; } };
-  sampleLightDirectionField(hearthField, 120, 0, KEY_LIGHT, light, FOUNDRY_FLOOR_LAMPS);
+  sampleLightDirectionField(hearthField, 120, 0, KEY_LIGHT, light, hearthLamps);
   assert.ok(Math.abs(light.awayX) < 1e-6 && Math.abs(light.awayZ - 1) < 1e-6, 'direction from the field');
   assert.ok(Math.abs(light.strength - 0.5) < 1e-6, 'strength from the field');
   assert.ok(light.shear > FLOOR_MARK_SHADOW_MIN_SHEAR + 2, 'reach from the low fire');
@@ -828,23 +831,27 @@ test('laid shadows in the system: ships and pooled rocks share a draw with disti
   const waspBucket = fm.bucketList.find(bucket => bucket.key.startsWith('ship:wasp#'));
   const bruiserBucket = fm.bucketList.find(bucket => bucket.key.startsWith('ship:bruiser#'));
   const shadows = fm.shadowMesh;
-  assert.equal(shadows.count, 15);
+  assert.equal(shadows.count, 28, 'every craft also lays its contact shadow, in the same draw');
   assert.equal(shadows.material, warm);
   assert.ok(shadows.renderOrder > fm.marksMesh.renderOrder, 'marks first, then shadows over them');
   assert.equal(shadows.instanceMatrix.usage, THREE.DynamicDrawUsage);
-  assert.deepEqual(shadows.instanceMatrix.updateRanges, [{ start: 0, count: 15 * 16 }]);
+  assert.deepEqual(shadows.instanceMatrix.updateRanges, [{ start: 0, count: 28 * 16 }]);
 
-  // The pool writes its two rocks first, then the ships in presentation order.
+  // The pool writes its two rocks first, then the ships in presentation order: thrown shadow, then contact.
   const arr = shadows.instanceMatrix.array;
   const tile = i => [arr[i * 16 + 3], arr[i * 16 + 13]];
   const pool = fm.bucketList.find(bucket => bucket.key.startsWith('pool#'));
   assert.deepEqual(tile(0), baker.slotUniform(pool.slot).slice(0, 2));
   assert.deepEqual(tile(2), baker.slotUniform(waspBucket.slot).slice(0, 2));
-  assert.deepEqual(tile(11), tile(2));
-  assert.deepEqual(tile(12), baker.slotUniform(bruiserBucket.slot).slice(0, 2));
-  assert.notDeepEqual(tile(2), tile(12));
+  assert.deepEqual(tile(21), tile(2));
+  assert.deepEqual(tile(22), baker.slotUniform(bruiserBucket.slot).slice(0, 2));
+  assert.notDeepEqual(tile(2), tile(22));
   const tumbling = decodeInstance(arr, 2);
-  const resting = decodeInstance(arr, 3);
+  const resting = decodeInstance(arr, 4);
+  const contact = decodeInstance(arr, 5);
+  assert.ok(contact.strength > 0 && contact.strength <= SHIP_CONTACT_STRENGTH);
+  assert.ok(Math.hypot(arr[5 * 16 + 4], arr[5 * 16 + 5]) < 0.5 * Math.hypot(arr[4 * 16 + 4], arr[4 * 16 + 5]),
+    'the contact stays under the hull; the thrown shadow leaves it');
   const pose = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(0.6, 0, 1.1));
   const planShare = (i0, i1, i2) => Math.hypot(pose.elements[i0], pose.elements[i2])
     / Math.hypot(pose.elements[i0], pose.elements[i1], pose.elements[i2]);
@@ -1155,24 +1162,24 @@ test('a kind is measured between frames, never on the frame it first appears', a
   fm.dispose();
 });
 
-test("a kind's shadows fade in over 0.15 s once its footprint is published, and a body no light reaches lays none", async (t) => {
+test("a kind's shadows fade in over 0.15 s once its footprint is published; in the dark a wreck lays none and a ship still lays its own", async (t) => {
   const scene = new THREE.Scene();
   const baker = makeStubBaker(4);
   const fm = createFloorMarksSystem(scene, { footprintBaker: baker });
   t.after(() => fm.dispose());
   // Two bodies of one kind: they share a template, so one footprint and one draw.
   const template = makeShipMesh('wasp', 0);
-  const makeCaster = (id, x) => {
+  const makeCaster = (id, x, type = 'ship') => {
     const mesh = cloneShipMesh(template);
     mesh.position.set(x, 0, 0);
     scene.add(mesh);
-    return { visible: true, viewCulled: false, entity: { id, alive: true, type: 'ship', shipId: 'wasp', radius: 10, pos: mesh.position }, mesh };
+    return { visible: true, viewCulled: false, entity: { id, alive: true, type, shipId: 'wasp', radius: 10, pos: mesh.position }, mesh };
   };
   // The stored light: full east of the hall's centre, none west of it.
   const field = (strengthAt) => ({ sample(x, z, o) { o.awayX = 0; o.awayZ = 1; o.shear = 0; o.strength = strengthAt(x); return o; } });
   fm.setLightDirectionField(field((x) => (x < 0 ? 0 : 1)));
   const lit = makeCaster(1, 300);
-  const dark = makeCaster(2, -300);
+  const dark = makeCaster(2, -300, 'wreck');
   const ctx = { active: true, floorY: FOUNDRY_FLOOR_TOP_Y, hallCenter: { x: 0, z: 0 }, entityFrame: { records: [lit, dark] }, keyLightOffset: KEY_LIGHT };
   fm.update(1 / 60, ctx);
   assert.equal(fm.stats.shadowBodies, 0, 'a kind casts nothing before its footprint is baked');
@@ -1196,6 +1203,14 @@ test("a kind's shadows fade in over 0.15 s once its footprint is published, and 
   assert.ok(strengthOf() > 0 && strengthOf() < 0.2, `a new run fades its shadows in again (${strengthOf().toFixed(3)})`);
   for (let i = 0; i < 30; i++) fm.update(1 / 60, ctx);
   assert.equal(strengthOf(), 1, 'and they come back');
+
+  // A ship over the same dark deck keeps its shadow.
+  const darkShip = makeCaster(3, -300);
+  const alone = { ...ctx, entityFrame: { records: [darkShip] } };
+  fm.update(1 / 60, alone);
+  fm.flushPendingFootprints();
+  for (let i = 0; i < 30; i++) fm.update(1 / 60, alone);
+  assert.ok(Math.abs(strengthOf() - SHIP_SHADOW_MIN_STRENGTH) < 1e-6, `a ship in the dark lays ${strengthOf()}`);
 
   // The same body, with light under it, casts.
   fm.setLightDirectionField(field(() => 1));
@@ -1533,6 +1548,23 @@ test('event wiring lays real marks at real positions and clears on run start', (
   assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorchBefore + 1, 'an older death keeps its scorch');
   assert.equal(fm.ring.release(0), false, 'a mark that has been shown is never taken back');
 
+  // 8c) The haul: a small black mark under each slam, one big scorch where a throw went off, and none
+  //     where it only came apart.
+  const scorches = countKind(FLOOR_MARK_KIND.scorch);
+  const newestSize = () => fm.ring.sizeX[newestOf(FLOOR_MARK_KIND.scorch)] * FLOOR_MARK_SCORCH_FILL;
+  bus.emit('haul:grew', { x: 12, z: 40, radius: 12 });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorches + 1);
+  assert.ok(Math.abs(newestSize() - 12) < 1e-3, 'as wide as the wreck\'s radius');
+  bus.emit('haul:burst', { x: 30, z: 40, count: 6, struck: 1, reason: 'ship' });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorches + 2, 'one burst lays one mark');
+  assert.ok(Math.abs(newestSize() - (34 + 4 * 6) * 0.8 * 2) < 1e-3);
+  bus.emit('haul:burst', { x: 60, z: 40, count: 6, struck: 0, reason: 'time' });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorches + 2);
+  fm.setActive(false);
+  bus.emit('haul:grew', { x: 12, z: 40, radius: 12 });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorches + 2, 'and none in a room without this deck');
+  fm.setActive(true);
+
   // 9) Marks persist until a run boundary, then clear cleanly.
   bus.emit('run:started', {});
   assert.equal(fm.ring.activeCount, 0);
@@ -1598,7 +1630,7 @@ test('40 shadow casters and 512 marks reuse their buffers through a sustained wo
   const markStateVersion = markAttributes[2].version;
   const shadowBuffer = fm.shadowMesh.instanceMatrix.array;
   assert.equal(fm.stats.shadowBodies, 40, 'all warmed casters submit');
-  assert.equal(fm.shadowMesh.count, 40);
+  assert.equal(fm.shadowMesh.count, 80, 'a thrown shadow and a contact each');
   assert.equal(fm.stats.shadowDraws, 1, '40 ships of 2 kinds draw in 1 shadow call');
   assert.equal(fm.stats.marksDraws, 1, '512 marks draw in 1 call');
 

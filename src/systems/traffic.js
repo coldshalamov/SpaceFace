@@ -176,6 +176,7 @@ import { trafficRecoveryOps } from './trafficRecoveryOps.js';
 import { trafficCausalChainOps } from './trafficCausalChainOps.js';
 import { trafficNearMissOps, laneHornEligible, nearestTrafficShell } from './trafficNearMiss.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
+import { towRadioLineFor } from '../data/towRadio.js';
 import { roadRageOps } from './roadRage.js';
 import { tailgaterOps } from './tailgater.js';
 import { rubberneckersOps } from './rubberneckers.js';
@@ -208,8 +209,6 @@ import { wakeOps } from './plants/pl268WakeGift.js';
 import { scramblePlantOps } from './scramblePlant.js';
 
 export const FREIGHTER_SHIP = 'ship_mule'; // a freighter hull from data/ships.js (cargo-capable, slow)
-// Core pocket density (spec2/04 §4: core 6–9 concurrent). Cap keeps perf predictable.
-const SPEED = 28;              // wu/s — slow, reads as a heavy freighter
 export const DOCK_RANGE = 60;         // how close before "docking" (trading)
 export const TRADE_INTERVAL_S = 8;    // min seconds between trades per freighter (staggered)
 const POCKET_CLUSTER_R = 420;  // first freighters cluster near a pocket station for sensor density
@@ -1204,7 +1203,6 @@ const CERES_CAUSAL_CHAIN = Object.freeze([
     ]),
   }),
 ]);
-const CERES_CAUSAL_CHAIN_BY_ID = new Map(CERES_CAUSAL_CHAIN.map((entry) => [entry.id, entry]));
 
 // ── Per-sector chain registry ────────────────────────────────────────────────────────────────────
 // The choreography timer below is not Ceres-specific; the Ceres chain is just the first entry in a
@@ -1505,18 +1503,6 @@ export function leftoverSlotTargetsStation(entry, stationId) {
     }
   }
   return false;
-}
-
-function leftoverSlotDestStationId(entry) {
-  const marks = entry && entry.slot && entry.slot.route && entry.slot.route.marks;
-  if (!Array.isArray(marks)) return null;
-  for (const mark of marks) {
-    const ref = mark && mark.targetRef;
-    if (typeof ref !== 'string' || !ref.startsWith('dest:')) continue;
-    const dest = ref.slice(5);
-    if (dest) return dest;
-  }
-  return null;
 }
 
 export function leftoverNormalizeDisruptedStationIds(value, reuseLive = false) {
@@ -4390,8 +4376,16 @@ export const traffic = {
       // resolver below adds the collision guard: a different ship never
       // answers to a name voiced inside this town's last-12-hails window.
       let pickedCallsign = null;
+      // PLAY-TOW-RADIO: while the Rope holds a body, traffic remarks on the haul in its faction's
+      // voice (a town's bank and callsign wait). Not during the opening, which has one instruction.
+      const rope = state.player && state.player.tether;
+      if (rope && rope.active === true && rope.targetId != null && rope.targetId !== e.id
+        && !openingQuiet(state)) {
+        pickedText = towRadioLineFor(factionId, hash32(seed, 'tow-radio', factionId || '', seq),
+          radioLedgerRecentTexts(state.barkDirectorRuntime && state.barkDirectorRuntime.voiceLedger, now));
+      }
       const townKind = townRadioKindForRole(role);
-      if (townKind) {
+      if (townKind && !pickedText) {
         const townCtx = resolveTownRadioTownNearEntities({
           state,
           pos: e.pos,

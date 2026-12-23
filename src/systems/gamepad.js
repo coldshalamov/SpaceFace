@@ -142,6 +142,9 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   // The cargo bag is the one free D-pad seat: tap right to open it, tap again
   // (or B) to close — the keyboard's B row parity, rebindable like every verb.
   cargo: Object.freeze(['dRight']),
+  // The winch: LB shifts the D-pad's two sideways seats into reel in and pay out, both held.
+  reelIn: Object.freeze(['l1+dLeft']),
+  reelOut: Object.freeze(['l1+dRight']),
   // The Gyre Snare keeps its shipped seat: a hold-to-lash beam needs a button that can
   // express both edges — RB+Y holds the beam open and letting Y go bowls the clump.
   gyreSnare: Object.freeze(['r1+alt']),
@@ -208,11 +211,6 @@ export const GAMEPAD_BUTTON_GLYPHS = Object.freeze({
   dRight: '→',
 });
 
-/** The compact keycap token for one standard button (D-pad arrows, face letters, LT/RT/LB/RB). */
-export function gamepadGlyphLabel(name) {
-  return GAMEPAD_BUTTON_GLYPHS[name] || GAMEPAD_BUTTON_LABELS[name] || '';
-}
-
 /**
  * CONTROLLER-1: the compact keycap token for ONE binding name, honouring the player's face-button
  * register. A chord prints every button it holds ("RB + Y"); a D-pad binding prints its arrow.
@@ -273,7 +271,6 @@ export const GAMEPAD_FH_FACE_LABELS = Object.freeze({
   action: 'Ⓧ',
   alt: 'Ⓨ',
 });
-export const GAMEPAD_GLYPH_SETS = Object.freeze(['xb', 'ds', 'fh']);
 const FACE_LABEL_SETS = Object.freeze({ ds: GAMEPAD_DS_FACE_LABELS, fh: GAMEPAD_FH_FACE_LABELS });
 export function normalizeGamepadGlyphSet(set) {
   return set === 'ds' || set === 'fh' ? set : 'xb';
@@ -343,13 +340,11 @@ export function gamepadButtonLabels(action, map, { dual = false, glyphSet = 'xb'
 
 // FB-003: keyboard flight verbs whose pad route is a differently-named channel rather than a
 // binding of their own. The rope verb rides the Massline button; the combat stick is the auto-target
-// toggle; reel is the left stick while the Massline's line-control owns the axis. The help/test
+// toggle. The help/test
 // coverage check reads this so a named route is a route, not a hand-waved "the stick does it".
 export const GAMEPAD_VERB_ALIASES = Object.freeze({
   tether: 'massline',
   autoFire: 'autoTarget',
-  reelIn: 'lineControl',
-  reelOut: 'lineControl',
   // The five powers (owner 2026-10-22): an old power verb's pad route is its power's binding.
   ...POWER_VERB_ALIASES,
 });
@@ -398,6 +393,8 @@ const PAD_ACTION_CONTEXT = Object.freeze({
   deployShieldPylon: 'flight',
   jettisonLot: 'flight',
   gyreSnare: 'flight',
+  reelIn: 'flight',
+  reelOut: 'flight',
   cancel: 'modal',
   tabPrev: 'modal',
   tabNext: 'modal',
@@ -539,6 +536,9 @@ export const HAPTIC_VERB_PULSES = Object.freeze({
   // row — tumbles fire constantly and would buzz the pad flat.
   'hero:beat':              { strong: 1.00, weak: 0.50, ms: 80 },
   'massline:throw':         { strong: 0.60, weak: 0.40, ms: 100 },
+  // The Mule's ram blade: a crack for each ship it throws, one long dead slam when it is stopped.
+  'blade:struck':           { strong: 0.85, weak: 0.55, ms: 90 },
+  'blade:stopped':          { strong: 1.00, weak: 0.20, ms: 200 },
   'telekinesis:cast':       { strong: 0.50, weak: 0.50, ms: 140 },
   // Gyre Snare: the wake is a soft hum (the lash switching on), the snag a solid bite,
   // the bowl the hard crack, an absorb a small tap, a dropped clump a mid thud.
@@ -1170,6 +1170,11 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     unsubs.push(bus.on('massline:throw', () => {
       if (!hapticsAcceptingFeedback()) return;
       startPulse(HAPTIC_VERB_PULSES['massline:throw'], 'massline:throw');
+    }));
+    unsubs.push(bus.on('blade:struck', (payload) => {
+      if (!hapticsAcceptingFeedback()) return;
+      const row = payload?.stopped ? 'blade:stopped' : 'blade:struck';
+      startPulse(HAPTIC_VERB_PULSES[row], row);
     }));
     unsubs.push(bus.on('telekinesis:cast', (payload) => {
       if (!hapticsAcceptingFeedback()) return;

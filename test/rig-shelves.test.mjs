@@ -12,13 +12,13 @@ const hullId = 'ship_hornet';
 const slots = buildSlotList(SHIPS.find(s => s.id === hullId));
 const catalog = new Map(WEAPONS.map(d => [d.id, d]));
 
-test('Rig offers the free armory grant on its actual slot, without the paid tier-one flamethrower', () => {
+test('Rig offers the free starting gun on its actual slot, without the paid tier-one flamethrower', () => {
   const guns = swarmOpeningGuns(hullId);
   assert.deepEqual(guns.map(g => g.defId), ['wpn_autocannon_s', 'wpn_pulse_laser_s', 'wpn_concussion_cannon_s']);
   for (const gun of guns) {
     assert.ok(fits(slots[gun.slotIndex], catalog.get(gun.defId)));
     assert.ok(!('price' in gun));
-    const fitted = swarmPlaySetup({ hullId, gunDefId: gun.defId }).retryOpeningEquipment.gun;
+    const fitted = swarmPlaySetup({ hullId, gunDefId: gun.defId }).loadout[0];
     assert.equal(fitted.defId, gun.defId);
     assert.equal(fitted.slotIndex, gun.slotIndex);
   }

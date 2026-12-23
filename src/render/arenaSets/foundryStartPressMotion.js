@@ -1,10 +1,24 @@
-import { Color, Matrix4 } from 'three';
+import { Color, Matrix4, Vector3 } from 'three';
 import { CRUSHER_CYCLE, crusherPhase } from '../../data/arenaModuleLibrary.js';
 
 const TRAVEL_WU = 30;
-const DROP_S = 0.12;
+const DROP_S = 0.05;
 const RISE_S = 0.6;
 const WARNING_TOGGLES_PER_S = 6;
+// The ram is clockwork: teeth up through the warning, a drop, one bounce off the die, teeth back up.
+const COCK_TEETH = 3;
+const COCK_WU = 1;
+const COCK_TOOTH_S = 0.04;
+const BOUNCE_S = 0.06;
+const BOUNCE_WU = 1.2;
+const RISE_TEETH = 4;
+// The open frame closes its strike face this long before the stroke.
+const FACE_CLOSE_S = 0.12;
+
+const NOTHING = new Vector3(0, 0, 0);
+const PARKED_WU = 60;
+
+const easeOutCubic = (u) => 1 - (1 - u) ** 3;
 
 /**
  * Read the installed toy's simulation clock. Reuse `out` for the life of the visual slot.
@@ -14,6 +28,8 @@ const WARNING_TOGGLES_PER_S = 6;
  * hands down a new clock object, which resamples the phase at once.
  */
 export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, clock = null) {
+  // Where this slot last drew the ram, in case a new trap finds it still climbing.
+  const drawnDropWu = out.toy === toy ? out.dropWu : 0;
   out.dropWu = 0;
   out.returnGlint = 0;
   out.lamp = 'off';
@@ -31,6 +47,8 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
   // crusherPhase again; the frame loop has no independently advancing countdown.
   if (out.toy !== toy || out.clock !== clock || elapsedS < out.sampledAtS || elapsedS >= out.phaseEndsAtS) {
     const phase = crusherPhase(toy, elapsedS, clock);
+    // Only a new clock cuts a climb short; an ordinary phase boundary finds the ram already up.
+    out.liftFromWu = out.clock !== clock && drawnDropWu > 0 ? drawnDropWu : 0;
     out.toy = toy;
     out.clock = clock;
     out.phase = phase.phase;
@@ -47,7 +65,18 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
     out.heat = warningS > 0 ? Math.min(1, ageS / warningS) : 1;
     const steady = options?.motionReduce || options?.flashReduce;
     out.lamp = steady || Math.floor(ageS * WARNING_TOGGLES_PER_S) % 2 === 0 ? 'red' : 'off';
-    out.dropWu = options?.motionReduce ? 0 : 1.5 * (1 - Math.cos(ageS * Math.PI * WARNING_TOGGLES_PER_S));
+    // Cock up a tooth at 0, 1/3 and 2/3 of the warning, and hold between them.
+    if (options?.motionReduce) out.dropWu = 0;
+    else {
+      const toothS = warningS / COCK_TEETH;
+      const k = Math.min(COCK_TEETH - 1, Math.floor(ageS / toothS));
+      const f = Math.min(1, (ageS - k * toothS) / COCK_TOOTH_S);
+      out.dropWu = -COCK_WU * (k + easeOutCubic(f));
+      // Tripped mid-climb: the first tooth hauls the ram the rest of the way up instead of jumping there.
+      if (k === 0 && out.liftFromWu > 0) {
+        out.dropWu = out.liftFromWu - (out.liftFromWu + COCK_WU) * easeOutCubic(ageS / toothS);
+      }
+    }
   } else if (out.phase === 'surge') {
     const surgeS = out.trap && Number.isFinite(clock?.surgeS) ? clock.surgeS
       : toy.cycle?.surgeS ?? CRUSHER_CYCLE.surgeS;
@@ -55,7 +84,14 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
     // stepCrusher still crushes until the LAST tick of surge. Keep the die down.
     out.lamp = 'red';
     out.heat = 1;
-    out.dropWu = options?.motionReduce ? TRAVEL_WU : TRAVEL_WU * Math.min(1, ageS / DROP_S);
+    if (options?.motionReduce) out.dropWu = TRAVEL_WU;
+    else if (ageS < DROP_S) {
+      // Gravity, from the top tooth onto the die.
+      const u = ageS / DROP_S;
+      out.dropWu = -COCK_WU * COCK_TEETH + (TRAVEL_WU + COCK_WU * COCK_TEETH) * u * u;
+    } else if (ageS < DROP_S + BOUNCE_S) {
+      out.dropWu = TRAVEL_WU - BOUNCE_WU * Math.sin(Math.PI * (ageS - DROP_S) / BOUNCE_S);
+    } else out.dropWu = TRAVEL_WU;
   } else {
     out.lamp = 'amber';
     const start = clock?.originS ?? (toy.ram ? (toy.firstWarningDelayS || 0) : 0);
@@ -67,7 +103,11 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
         out.heat = 1 - age / RISE_S;
         if (!options?.motionReduce) {
           out.lamp = 'off';
-          out.dropWu = TRAVEL_WU * (1 - age / RISE_S);
+          // Back up in equal teeth: each moves for its first 60 % and holds for the rest.
+          const toothS = RISE_S / RISE_TEETH;
+          const k = Math.floor(age / toothS);
+          const f = Math.min(1, (age - k * toothS) / (toothS * 0.6));
+          out.dropWu = TRAVEL_WU * (1 - (k + easeOutCubic(f)) / RISE_TEETH);
           const travel = out.dropWu / TRAVEL_WU;
           out.returnGlint = options?.flashReduce ? 0 : 4 * travel * (1 - travel);
         }
@@ -77,7 +117,7 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
   return out;
 }
 
-/** Bind a seated ram, its optional four trailing frame boxes, and two lamp instances. */
+/** Bind a seated ram, its optional open rim (four boxes from `openFrameIndex`), and two lamp instances. */
 export function createFoundryStartPressMotion({
   ramMesh, ramIndex = 0, lampMesh, firstLampIndex = 0, openFrameIndex = null,
 }) {
@@ -98,22 +138,17 @@ export function createFoundryStartPressMotion({
   lampMesh.setColorAt(firstLampIndex + 1, colors.off);
   lampMesh.instanceColor.needsUpdate = true;
 
-  function place(index, pose, dropWu) {
+  // Every row owns its slot. The face and the open rim trade places: whichever is out waits below the deck at zero size.
+  function place(index, pose, dropWu, shown) {
     posed.copy(pose);
-    posed.elements[13] -= dropWu;
+    if (!shown) posed.scale(NOTHING);
+    posed.elements[13] -= shown ? dropWu : PARKED_WU;
     ramMesh.setMatrixAt(index, posed);
   }
 
   function seatRam(dropWu, fullFace) {
-    if (fullFace) {
-      place(ramIndex, raised, dropWu);
-      if (rim) ramMesh.count = openFrameIndex;
-    } else {
-      // The first rail takes the face's slot. The adjacent crusher keeps its slot in both poses.
-      place(ramIndex, rim[0], dropWu);
-      for (let i = 1; i < rim.length; i++) place(openFrameIndex + i - 1, rim[i], dropWu);
-      ramMesh.count = openFrameIndex + rim.length - 1;
-    }
+    place(ramIndex, raised, dropWu, fullFace);
+    rim?.forEach((pose, i) => place(openFrameIndex + i, pose, dropWu, !fullFace));
     ramMesh.instanceMatrix.needsUpdate = true;
   }
 
@@ -123,9 +158,8 @@ export function createFoundryStartPressMotion({
     update(toy, elapsedS, options, clock = null) {
       sampleFoundryStartPressMotion(toy, elapsedS, options, frame, clock);
       // Close the center in the last part of the warning, before the lethal stroke starts.
-      const fullFace = !rim || frame.phase === 'surge'
-        || (frame.phase === 'calm' && frame.dropWu > 0)
-        || (frame.phase === 'warning' && frame.phaseEndsAtS - elapsedS <= DROP_S);
+      const fullFace = !rim || frame.phase === 'surge' || frame.dropWu > 0
+        || (frame.phase === 'warning' && frame.phaseEndsAtS - elapsedS <= FACE_CLOSE_S);
       frame.fullFace = fullFace;
       if (frame.dropWu !== lastDropWu || fullFace !== lastFullFace) {
         seatRam(frame.dropWu, fullFace);

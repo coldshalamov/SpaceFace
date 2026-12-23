@@ -46,9 +46,6 @@ const RAKE_RAD = 0.52;             // face normal tilts from +X toward radial-ou
 const RAKE_SIN = Math.sin(RAKE_RAD);
 const RAKE_COS = Math.cos(RAKE_RAD);
 const PLATE_ROOT_Y_PHYS = -0.215;  // hinge trunnion pin local Y in entity-radius units
-const EMBER_RING_RADIUS_FRAC = 0.50;
-const EMBER_RING_TUBE_FRAC = 0.055;
-const HUB_DISC_RADIUS_FRAC = 0.24;
 const SEAT_SLIDE_FRAC = 0.012;     // ignition radial travel out of spoke root socket
 
 // --- choreography (seconds / rad·s⁻¹) ---

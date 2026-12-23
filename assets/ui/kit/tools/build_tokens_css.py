@@ -54,8 +54,10 @@ def main():
 
     add("")
     add("  /* type */")
-    add("  --fh-face-display: Archivo, system-ui, sans-serif;")
-    add("  --fh-face-text: 'Instrument Sans', system-ui, sans-serif;")
+    # Every stack names the bundled symbol face before it reaches an OS font (styles/fonts.css):
+    # arrows, comparison signs and shape marks are not in the text faces.
+    add('  --fh-face-display: Archivo, "SpaceFace Symbols", system-ui, sans-serif;')
+    add('  --fh-face-text: \'Instrument Sans\', "SpaceFace Symbols", system-ui, sans-serif;')
     for k, v in t["type"]["scale"].items():
         add("  --fh-size-%s: %dpx;" % (k, v))
     add("  --fh-track-display: %s;" % t["type"]["display"]["tracking"])

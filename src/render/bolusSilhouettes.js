@@ -4,9 +4,7 @@
 
 // Coral soft tissue, ivory cutting edges and cool nacre in the swimmers.
 const TISSUE = 0x8a5048;
-const TENDON = 0x5a2828;
 const SUTURE = 0xf4f1ea;
-const STONE = 0x6a5848;
 const PALE = 0xc4b59a;
 
 function quad(id, a, b, c, d, color, glow) {
@@ -52,12 +50,6 @@ function clonePart(part) {
     ...(part.uvs ? { uvs: part.uvs.slice() } : {}),
     ...(part.normals ? { normals: part.normals.slice() } : {}),
   };
-}
-
-function strap(id, color, length, thick, y) {
-  const h = length / 2;
-  const t = thick;
-  return quad(id, [-h, y, -t], [h, y, -t], [h, y, t], [-h, y, t], color);
 }
 
 function bulb(id, color, r, x) {

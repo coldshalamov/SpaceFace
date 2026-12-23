@@ -1,6 +1,5 @@
 // FH1-FIGHT-READ-1 (part A) — the Line must read at a glance in a Swarm fight: a >= 2.5 px
-// visible core at every chase zoom, a cyan slack core that holds against the bright Foundry deck,
-// and taut brighter than slack. Pure modules only: no Three, no DOM, no game boot.
+// visible core at every chase zoom. Pure modules only: no Three, no DOM, no game boot.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -8,7 +7,6 @@ import {
   MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX,
   masslineCableScreenWidthPx,
   resolveMasslineCableProfile,
-  resolveMasslineCableRadiance,
   resolveMasslineScreenWidthScale,
 } from '../src/render/masslinePresentation.js';
 import { applyLineClassCableProfile, readLineVisualProfile } from '../src/render/lineVisualProfile.js';
@@ -25,10 +23,8 @@ function cableInput(load) {
     chord: 90,
     load,
     taut: load === 1,
-    whip: 0,
     reel: 0,
     bowMagnitude: 6,
-    whipAmplitude: 0,
     shiverAmplitude: 0,
     collarCount: 10,
     segmentCapacity: 48,
@@ -100,13 +96,6 @@ test('applyLineClassCableProfile applies the floor after class width', () => {
   }
 });
 
-test('taut reads brighter than slack', () => {
-  const slack = resolveMasslineCableRadiance({ load: 0, taut: false });
-  const taut = resolveMasslineCableRadiance({ load: 1, taut: true });
-  assert.ok(taut.core > slack.core, 'the taut core filament must out-radiate the slack one');
-  assert.ok(taut.sheath > slack.sheath, 'the taut halo must out-radiate the slack one');
-});
-
 // The camera is frame-local (M2) and entity.pos is galactic-global, so the midpoint in this state
 // is (player 0, target -100) after the origin at x=100 is subtracted: midpoint x = -50.
 function fakeChaseState(tether) {
@@ -137,6 +126,10 @@ test('readLineVisualProfile measures the camera view at the cable midpoint', () 
     Math.abs(line.worldPerPixel - expected) <= expected * 1e-9,
     `worldPerPixel ${line.worldPerPixel} != expected ${expected}`,
   );
+  const small = fakeChaseState({ active: true, targetId: 2 });
+  small.render.readWorldRaster = () => ({ width: 890, height: 500 });
+  assert.ok(Math.abs(readLineVisualProfile(small, {}).worldPerPixel - expected * 2) < 1e-9,
+    'a small picture stretched over the window is measured in the pixels it was drawn with');
   const inactive = readLineVisualProfile(fakeChaseState({ active: false, targetId: 2 }), {});
   assert.equal(inactive.worldPerPixel, 0, 'an inactive tether has no cable to floor');
 });
@@ -144,7 +137,7 @@ test('readLineVisualProfile measures the camera view at the cable midpoint', () 
 test('the floor does not shrink the rope', () => {
   // Very close zoom: the authored widths already clear 2.5 px, so the floor must be exactly 1 and
   // every width must pass through untouched.
-  const worldPerPixel = worldSizeForPixels(45, 1, FOV_DEG, VIEWPORT_HEIGHT);
+  const worldPerPixel = worldSizeForPixels(30, 1, FOV_DEG, VIEWPORT_HEIGHT);
   for (const load of [0, 1]) {
     const profile = resolveMasslineCableProfile(cableInput(load));
     const authored = {

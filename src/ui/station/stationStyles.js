@@ -19,9 +19,6 @@ const STATION_STYLES = [
   { id: 'sx-station-workbench-css', href: '/styles/station-workbench.css' },
 ];
 
-/** The id deckplate/index.js anchors to when the deckplate sheet is injected after this set. */
-export const STATION_STYLES_FIRST_ID = STATION_STYLES[0].id;
-
 export function ensureStylesheet() {
   if (typeof document === 'undefined') return;
   let slot = null;

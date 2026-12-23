@@ -89,11 +89,6 @@ export function rackPointFor(station, t = COAT_RACK_TUNING) {
   return { x: station.pos.x + Math.cos(a) * r, z: station.pos.z + Math.sin(a) * r };
 }
 
-/** Day index of the shared plant clock. */
-export function rackDayOf(simTime, t = COAT_RACK_TUNING) {
-  return Math.floor((Number.isFinite(simTime) ? simTime : 0) / Math.max(1, t.dayLengthS));
-}
-
 /** The deterministic swap for a deposit: what you lack picks the label. */
 export function swapLabelFor(hullFrac, salt) {
   const pick = hash32(RACK_SALT, 'swap', String(salt));

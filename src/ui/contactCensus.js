@@ -105,8 +105,3 @@ export function contactCensus(state, playerRef) {
   }
   return census;
 }
-
-/** Drop a state's cached census (tests that mutate entities without advancing the clock). */
-export function invalidateContactCensus(state) {
-  censuses.delete(state);
-}

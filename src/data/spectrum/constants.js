@@ -25,7 +25,6 @@ export const REQUIRED_PINGS = 3;
 export const SCANNER_GATE_PINGS = 6;
 
 export const SAMPLE_CAP = 8;
-export const TRACK_CAP = 8;
 export const LOG_CAP = 24;
 
 // Cross-track tolerance of one clean bearing, in world units. The solver weighs
@@ -37,9 +36,7 @@ export const MIN_AREA_WU2 = 600;
 
 export const JAM_REJECT = 0.5;
 export const AUDIBLE = 0.08;
-export const BEARING_SPLIT_DEG = 14;
 export const ECHO_POWER = 0.55;
-export const SURVEY_SPEED_WU_S = 4000;
 export const RAY_TICK_WU = 160;
 
 export const DRIFT_SPEED_WU_S = 7;

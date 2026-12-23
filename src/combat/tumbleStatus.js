@@ -3,7 +3,6 @@ export const MASSLINE_TUMBLE_KIND = 'massline_tumble';
 export const COLLISION_TUMBLE_KIND = 'collision_tumble';
 export const WEAPON_TUMBLE_KIND = 'weapon_tumble';
 export const WELL_TUMBLE_KIND = 'well_tumble';
-export const RCS_DISRUPT_KIND = 'rcs_disrupt';
 
 // The hull points along local +X. Pitch throws its nose over the stern. A blow
 // through the centreline has no roll, while clipping either wing banks into

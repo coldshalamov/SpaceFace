@@ -291,10 +291,6 @@ export function forceSharedEnemyMotionEnvelope(scale = true) {
   return forcedSharedEnemyMotionScale;
 }
 
-export function isSharedEnemyMotionEnvelopeForced() {
-  return forcedSharedEnemyMotionScale != null;
-}
-
 function feelForEnemyHull(hullId) {
   if (hullId === 'ship_mule') return IDENTITY;
   const alias = hullId ? ENEMY_HULL_FEEL_ALIASES[hullId] : null;

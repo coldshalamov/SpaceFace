@@ -70,7 +70,7 @@ function playRoundOne(t, { credited }) {
     kind: 'survival', ruleset: SWARM_RULESET, seed, arenaId: 'helios_core', zeroScrapOpening: true,
   });
   bus.emit('run:loadoutReady', {});
-  bus.emit('run:openingPrepareRequested', { retryEquipmentReady: true });
+  bus.emit('run:openingPrepareRequested', {});
   state.mode = 'flight';
   assert.equal(state.run.phase, 'active');
   assert.equal(state.run.wave, 1);
@@ -124,7 +124,7 @@ test('a clear with zero credited kills deals the gun, rope and Mind hand and adv
   assert.deepEqual(planned, [1, 2]);
 });
 
-test('the hand opens over the clear and round two resumes as soon as the owner accepts the last pick', (t) => {
+test('the hand opens over the clear and round two resumes as soon as the owner accepts one pick', (t) => {
   const { state, bus, tick, planned, juiceHud } = playRoundOne(t, { credited: true });
   assert.equal(state.run.pilot.banked, 2);
   const first = state.run.pilot.offer;
@@ -202,7 +202,15 @@ test('the hand opens over the clear and round two resumes as soon as the owner a
   assert.equal(focusMoves.length, 1, 'the first visible hand receives focus exactly once');
   assert.deepEqual(focusMoves[0].options, { preventScroll: true });
   assert.equal(doc.activeElement, findButtons(screens)[0]);
-  assert.ok(!findButtons(screens).some((button) => button.dataset.action === 'later'));
+  assert.equal(findButtons(screens).length, 3);
+  assert.ok(findButtons(screens).every(button => button.dataset.nodeId));
+  assert.equal(findAll(screens, node => /picks? waiting|Scrap/.test(node.textContent)).length, 0);
+  let redraws = 0;
+  bus.on('run:pilotRerollRequested', () => redraws++);
+  pilotCardsScreen.onKey({ key: 'r' });
+  pilotCardsScreen.onPadButton('x', { pressed: true });
+  assert.equal(redraws, 0);
+  assert.ok(!state.run.telemetry.kilnOffer);
   assert.equal(pilotCardsScreen.onEscape(), true);
   backdrop.click();
   assert.equal(manager.top(), pilotCardsScreen.id, 'the first hand stays visible after a dismissal attempt');
@@ -222,30 +230,26 @@ test('the hand opens over the clear and round two resumes as soon as the owner a
   assert.equal(shot.dataset.chosen, '1');
   assert.ok(otherCards.every((card) => card.dataset.dimmed === '1'));
   assert.equal(state.run.pilot.banked, 1);
-  assert.ok(state.run.pilot.offer, 'the second pick is dealt immediately');
-  assert.notEqual(state.run.pilot.offer, first);
+  assert.equal(state.run.pilot.offer, null, 'the surplus pick waits');
   bus.emit('run:pilotCardRequested', press);
-  assert.equal(state.run.pilot.banked, 1, 'a repeated press cannot spend the new hand');
-  tick(2 * SWARM_BREATH_TICKS);
-  assert.deepEqual(planned, [1], 'the second hand also holds the break');
-
+  assert.equal(state.run.pilot.banked, 1);
   pumpUiFrame(pickAt + 16);
-  const second = findButtons(screens).find(button => button.dataset.nodeId === SWARM_RANK_SHOT_ID);
-  assert.ok(second && second !== shot, 'the next rank can be taken on the first frame after the deal');
-  assert.equal(doc.activeElement, findButtons(screens)[0], 'the keyboard and pad keep their column on a redeal');
-  assert.ok(findAll(second, node => node.dataset.held === '1').length, 'the newly dealt card shows its earned rank');
-  const lastPickAt = performance.now();
-  assert.equal(pilotCardsScreen.onKey({ key: '1' }), true);
-  assert.equal(state.run.pilot.offer, null);
-  assert.equal(state.run.pilot.banked, 0);
-  pumpUiFrame(lastPickAt + 16);
   assert.equal(manager.isOpen(), false);
   assert.ok(state.timeScale > 0, 'the celebration holds no input or pause');
   tick();
   assert.deepEqual(planned, [1, 2], 'round two begins on resume without waiting out the paused tick floor');
+  bus.emit('run:waveIntroComplete', {});
+  tick();
+  assert.ok(!state.run.telemetry.kilnOffer);
+  bus.emit('run:waveCleared', { wave: 2, runWave: 2, killed: 0 });
+  tick(SWARM_CLEANUP_TICKS + 1);
+  assert.equal(state.run.telemetry.kilnOffer.forWave, 3);
+  assert.ok(state.run.pilot.offer.cards.includes(SWARM_RANK_SHOT_ID));
+  bus.emit('run:pilotCardRequested', { index: 0 });
+  assert.equal(state.run.pilot.banked, 0);
 });
 
-test('empty cleanup offers the next room without stealing a waiting hand, and pad confirm advances at once', t => {
+for (const device of ['keyboard', 'pad', 'pointer']) test(`the floor waits for ${device} accept after round two`, t => {
   const { state, bus, tick, planned } = playRoundOne(t, { credited: false });
   const document = promptDeckDocument(1280, 720);
   const deck = createPromptDeck({ state, bus, document });
@@ -263,9 +267,16 @@ test('empty cleanup offers the next room without stealing a waiting hand, and pa
   tick();
   assert.equal(state.run.phase, 'cleanup');
   assert.equal(state.run.pilot.banked, 0);
+  tick(SWARM_CLEANUP_TICKS + 720);
+  assert.equal(state.run.phase, 'draft');
   ctl.tick();
   assert.equal(deck.raisedId, 'swarm:next-round');
-  assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+  document.dispatch('keydown', { key: 'f', code: 'KeyF' });
+  tick();
+  assert.equal(state.run.phase, 'draft');
+  if (device === 'keyboard') document.dispatch('keydown', { key: 'Enter', code: 'Enter' });
+  else if (device === 'pad') assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+  else assert.equal(deck.choose('swarm:next-round', 'next'), true);
   tick(2);
   ctl.tick();
   assert.deepEqual(planned, [1, 2, 3]);

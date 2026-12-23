@@ -20,6 +20,10 @@ export function computeFlightTelemetry({ body, profile, control = null, target =
   const velocityHeading = speed > EPS ? Math.atan2(b.vel.z, b.vel.x) : b.rot;
   const driftAngle = speed > EPS ? wrapAngle(velocityHeading - b.rot) : 0;
   const braking = estimateBrakingSolution(b, p);
+  // A locked burn pushes along its own line, so its nozzles are read there, not on the nose:
+  // full main thrust with the hull turned around is still main thrust, never retro.
+  const thrustHeading = control && control.telemetry && control.telemetry.thrustHeading;
+  const drive = Number.isFinite(thrustHeading) ? localAxes(thrustHeading) : axes;
   const result = {
     speed,
     forwardSpeed,
@@ -34,8 +38,8 @@ export function computeFlightTelemetry({ body, profile, control = null, target =
       : { x: 0, z: 0 },
     actuators: computeActuatorDemand(
       control,
-      axes,
-      { forward: forwardSpeed, lateral: lateralSpeed },
+      drive,
+      { forward: b.vel.x * drive.fx + b.vel.z * drive.fz, lateral: b.vel.x * drive.rx + b.vel.z * drive.rz },
       control && control.authority,
     ),
     braking,
@@ -95,79 +99,6 @@ export function resolveThrusterCap(profile, fallback = 0) {
   if (Number.isFinite(top) && top > 0) return top;
   const fb = Number(fallback);
   return Number.isFinite(fb) && fb > 0 ? fb : 0;
-}
-
-/**
- * INST-35 — earned-speed predicate: true only while the hull moves faster than its thrusters
- * could have taken it. A sling, a shove, a well fling or a leftover burn coasts above the cap;
- * at or below the cap the speed is thruster-bought. Strictly greater, so riding the cap itself
- * reads as thruster speed. Accepts a speed number or a body with `vel`, and a cap number or a
- * profile — the HUD model passes entities, tests pass numbers, same rule either way.
- */
-export function isEarnedSpeed(bodyOrSpeed, profileOrCap) {
-  const speed = typeof bodyOrSpeed === 'number'
-    ? bodyOrSpeed
-    : Math.hypot(
-      finite(bodyOrSpeed && bodyOrSpeed.vel && bodyOrSpeed.vel.x),
-      finite(bodyOrSpeed && bodyOrSpeed.vel && bodyOrSpeed.vel.z),
-    );
-  const cap = typeof profileOrCap === 'number' ? profileOrCap : resolveThrusterCap(profileOrCap);
-  return cap > 0 && Number.isFinite(speed) && speed > cap;
-}
-
-/**
- * Decide whether a manually-flown ship should be told to BRAKE NOW for an arrival (D5 / W1-9).
- *
- * Pure and advisory: it reports, it never commands. **This must never be wired to actually apply
- * the brake in manual flight** — D9.8 explicitly rejects auto-magic arrival, and the product
- * direction wants overshoot to remain possible. Ignoring this cue and sailing past the station is
- * the gameplay, not a bug. The route follower auto-brakes because that is its job; a hand-flown
- * burn does not.
- *
- * `brakeNow` goes true when the stopping distance the ship can still achieve has grown to meet the
- * remaining distance to the arrival ring — i.e. the last moment a stop is still free. `overshoot`
- * reports that the moment has already passed, which is information the pilot has earned the right
- * to see rather than be rescued from.
- */
-export function evaluateArrivalCue(body, profile = {}, arrival = null) {
-  const b = normalizeBody(body);
-  const braking = estimateBrakingSolution(b, profile);
-  const speed = braking.speed;
-  if (!arrival || !Number.isFinite(arrival.x) || !Number.isFinite(arrival.z) || speed <= EPS) {
-    return {
-      active: false, brakeNow: false, overshoot: false,
-      distance: INF, stopDistance: braking.directDistance, margin: INF,
-      bestMode: braking.bestMode, projectedStop: braking.projectedStop, closing: false,
-    };
-  }
-
-  const radius = Math.max(0, finite(arrival.radius));
-  const dx = arrival.x - b.pos.x;
-  const dz = arrival.z - b.pos.z;
-  const distance = Math.max(0, Math.hypot(dx, dz) - radius);
-  // Only cue when actually heading at the thing. Drifting past a station you are not aimed at must
-  // not scream BRAKE NOW — that is the alarm-fatigue failure that makes pilots ignore real cues.
-  const closingRate = distance > EPS ? (dx * b.vel.x + dz * b.vel.z) / Math.hypot(dx, dz) : 0;
-  const closing = closingRate > EPS;
-  // Use the mode the ship would actually fly. `bestMode` already accounts for the flip turn cost.
-  const stopDistance = Math.min(braking.directDistance, braking.flipBurnDistance);
-  const margin = distance - stopDistance;
-
-  return {
-    active: closing,
-    brakeNow: closing && margin <= 0,
-    overshoot: closing && margin < -Math.max(radius, stopDistance * 0.15),
-    distance,
-    stopDistance,
-    margin,
-    closingRate,
-    closing,
-    bestMode: braking.bestMode,
-    projectedStop: braking.projectedStop,
-    // Seconds of grace left before the stop stops being free, at the current closing rate. The tape
-    // uses this to fade the cue in rather than pop it, so it reads as an approach, not an alarm.
-    timeToBrakeS: closing && closingRate > EPS ? Math.max(0, margin / closingRate) : INF,
-  };
 }
 
 // SF-012 (PB-HAND-A) swept-hull advisory defaults. Numeric targets are proposed tuning, not
@@ -429,39 +360,6 @@ export function computeRelativeTargetTelemetry(body, target, horizonS = 12, prof
       ? safeStop.directDistance < Math.max(0, distance - positive(target.radius, 0) - positive(body.radius, 0))
       : false,
   };
-}
-
-export class FlightTelemetryBuffer {
-  constructor(capacity = 240) {
-    this.capacity = Math.max(2, Math.trunc(capacity));
-    this.samples = new Array(this.capacity);
-    this.index = 0;
-    this.count = 0;
-  }
-
-  push(tick, telemetry) {
-    this.samples[this.index] = Object.freeze({ tick: Math.trunc(finite(tick)), ...telemetry });
-    this.index = (this.index + 1) % this.capacity;
-    this.count = Math.min(this.capacity, this.count + 1);
-  }
-
-  latest() {
-    if (!this.count) return null;
-    return this.samples[(this.index - 1 + this.capacity) % this.capacity] || null;
-  }
-
-  toArray() {
-    const out = [];
-    const start = (this.index - this.count + this.capacity) % this.capacity;
-    for (let i = 0; i < this.count; i++) out.push(this.samples[(start + i) % this.capacity]);
-    return out;
-  }
-
-  clear() {
-    this.samples.fill(undefined);
-    this.index = 0;
-    this.count = 0;
-  }
 }
 
 /**

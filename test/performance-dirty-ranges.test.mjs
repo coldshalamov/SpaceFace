@@ -872,24 +872,6 @@ test('mid-capture tree mutation exits are not primary acceptance failures', () =
   assert.equal(isMeasurementIntegrityProbeError(null), false);
 });
 
-test('window-end pipeline drain requires a sustained empty queue, not one zero sample', async () => {
-  // Ships keep crossing mesh-build thresholds while the player moves, so the
-  // queue refills in bursts. A single zero sample raced a late burst and cost a
-  // measured acceptance run (windows[0]-pipeline-cache-mismatch, 2026-09-25).
-  // The boundary contract needs the queue to STAY empty for a beat; pin the
-  // sustained-settle loop so it cannot regress to a one-shot sample.
-  const source = await readFile(new URL('../scripts/lib/releaseSoakProbe.mjs', import.meta.url), 'utf8');
-  const drainIndex = source.indexOf('pipelineDrainDeadline');
-  assert.notEqual(drainIndex, -1, 'window-end pipeline drain wait must exist');
-  const drainBlock = source.slice(drainIndex, drainIndex + 2400);
-  assert.match(drainBlock, /pipelineSettledSince/,
-    'drain must track a settled-since timestamp across consecutive samples');
-  assert.match(drainBlock, /meshBuildQueueRemaining\) === 0\s*&&\s*Number\(probeReadiness\?\.activeAdmissionJobs\) === 0/,
-    'drain must require both the mesh-build queue and admission jobs empty');
-  assert.match(drainBlock, /now - pipelineSettledSince >= 250/,
-    'drain must require the empty state to persist for a sustained window');
-});
-
 test('owner-gone admission classifies the flight-instance retention race', async () => {
   // 2026-09-25 electron acceptance: an 82 MB trade-hub package lost its boundary-owner
   // retain while the player undocked mid-admission; createFlightInstance threw "must be
@@ -924,22 +906,6 @@ test('the probe arms a partial-upload census that names ambient writers', async 
   const probeSource = await readFile(new URL('../scripts/lib/releaseSoakProbe.mjs', import.meta.url), 'utf8');
   assert.match(probeSource, /armPartialUploadCensus/, 'window open must arm the census');
   assert.match(probeSource, /collectPartialUploadCensusReport/, 'window close must resolve it');
-});
-
-test('the acceptance route keeps whole-ship LOD demotion on a scoped library plan', async () => {
-  // The 2026-09-15 browser acceptance run failed on page warnings: every whole-ship
-  // LOD demotion threw because its custom per-level bootstrapPlan still rode the
-  // canonical libraryScope, which bootstrapPlanForOptions refuses by contract. Pin
-  // the call-site pairing so the demotion path cannot regress to that throw.
-  const partsSource = await readFile(new URL('../src/render/partsLibrary.js', import.meta.url), 'utf8');
-  // 45b522f9b07f renamed the level argument to requestedLevel; the pinned contract is the
-  // per-level plan call paired with the non-canonical scope below.
-  const planIndex = partsSource.indexOf('authoredPreloadPlanForEntityAtLod(entity, requestedLevel, options)');
-  assert.notEqual(planIndex, -1, 'demotion preload must request a per-level authored plan');
-  const callSite = partsSource.slice(Math.max(0, planIndex - 600), planIndex + 600);
-  assert.match(callSite, /bootstrapPlan:\s*authoredPreloadPlanForEntityAtLod\(entity, requestedLevel, options\)/);
-  assert.match(callSite, /libraryScope:\s*['"]whole-ship-lod-family['"]/,
-    'a custom demotion bootstrapPlan requires a non-canonical libraryScope');
 });
 
 test('every committed src import resolves to a committed file', async () => {

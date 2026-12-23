@@ -43,7 +43,7 @@ function fixture() {
 const relicOf = (state) => state.entityList.find((e) => e.alive && e.data?.relicId === 'relic_counterweight');
 const says = (popups, id) => popups.filter((p) => p.id === id);
 const heavyOnPlate = () => ({
-  id: 60, alive: true, type: 'wreck', pos: { x: 640, z: 40 }, vel: { x: 0, z: 0 },
+  id: 60, alive: true, type: 'wreck', pos: { x: TARE.post.x + 20, z: TARE.post.z }, vel: { x: 0, z: 0 },
   mass: 300, data: { oneOffId: 'oneoff_dione_scale_barge' },
 });
 
@@ -51,7 +51,7 @@ test('a Dione sync spawns the relic resting in the pit, registers the pit box, a
   const { state, bus } = fixture();
   const relic = relicOf(state);
   assert.ok(relic, 'the sync spawns the counterweight body');
-  assert.deepEqual(relic.pos, { x: 620, y: -140, z: 40 });
+  assert.deepEqual(relic.pos, { x: TARE.post.x, y: -140, z: TARE.post.z });
   const boxes = (state.depthBoxes || []).filter((b) => b.id === 'dione_scale_pit');
   assert.equal(boxes.length, 1, 'the pit box is registered once');
   assert.equal(boxes[0].floorY, -180);

@@ -23,7 +23,25 @@ import { shipStatSheet } from './ship/shipStats.js';
 import { starterAirCard } from './starterAirCard.js';
 import { SWARM_DEFAULT_GUN_ID, crucibleHullChoices, swarmOpeningGuns } from './crucibleLaunch.js';
 
-const STARTER_BY_ID = new Map(NEW_GAME_STARTERS.map((starter) => [starter.id, starter]));
+export const SWARM_DOOR_HULLS = Object.freeze([
+  Object.freeze({ shipId: 'ship_hornet', name: 'Hornet', role: 'Gunship', summary: 'Light and quick. Three gun mounts to fill.' }),
+  Object.freeze({ shipId: 'ship_drifter', name: 'Drifter', role: 'Middleweight', summary: 'Two gun mounts. Swings light ships, tows heavy ones.' }),
+  Object.freeze({ shipId: 'ship_hawser', name: 'Hawser', role: 'Tug', summary: 'One gun mount. Built to tow what it catches.' }),
+  Object.freeze({ shipId: 'ship_ironback', name: 'Ironback', role: 'Brawler', summary: 'One gun mount, thick plate. Hits like a dropped crate.' }),
+  Object.freeze({ shipId: 'ship_atlas', name: 'Atlas', role: 'Hauler', summary: 'Two gun mounts. Drags whatever it catches.' }),
+  Object.freeze({ shipId: 'ship_pelican', name: 'Pelican', role: 'Carrier', summary: 'One gun mount. Wide hold, steady in a crowd.' }),
+  Object.freeze({ shipId: 'ship_ranger', name: 'Ranger', role: 'Long gun', summary: 'Three gun mounts. Heavy enough to stand its ground.' }),
+]);
+
+const DISC = { shipId: 'ship_saucer', name: 'Saucer', role: 'Exotic', summary: 'Turns square. Stops dead.' };
+const EXTRAS = [...SWARM_DOOR_HULLS, DISC]
+  .filter(row => !NEW_GAME_STARTERS.some(starter => starter.shipId === row.shipId))
+  .map(row => ({ ...row, id: 'door_' + row.shipId, line: row.summary }));
+const STARTER_BY_ID = new Map([...NEW_GAME_STARTERS, ...EXTRAS].map(starter => [starter.id, starter]));
+
+export function swarmDoorStarterById(id) {
+  return STARTER_BY_ID.get(id) || null;
+}
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 
 /** The starter's own role word, falling back to the authored tag the list has always carried. */
@@ -84,13 +102,9 @@ export function swarmDoorStarterSheet(starter, gunDefId = SWARM_DEFAULT_GUN_ID) 
   });
 }
 
-/**
- * One card per starter, in the list's own order. Each carries the six-stat sheet for the default
- * opening gun, the role word, and the mass the yard ring answers with. The trio is exactly the
- * starters: no other hull joins them.
- */
-export function swarmDoorStarterCards() {
-  return NEW_GAME_STARTERS.map((starter) => {
+export function swarmDoorStarterCards(hullIds = []) {
+  const open = new Set(hullIds);
+  return [...NEW_GAME_STARTERS, ...EXTRAS.filter(row => open.has(row.shipId))].map((starter) => {
     const card = starterAirCard(starter);
     return Object.freeze({
       starterId: starter.id,
@@ -108,19 +122,9 @@ export function swarmDoorStarterCards() {
   });
 }
 
-/** The door's one card for a hull id, or null. */
-export function swarmDoorCardForHull(hullId, cards = swarmDoorStarterCards()) {
-  return (Array.isArray(cards) ? cards : []).find((card) => card.shipId === hullId) || null;
-}
-
-/** The starter definition behind a door card id, or null. */
-export function swarmDoorStarterById(starterId) {
-  return STARTER_BY_ID.get(starterId) || null;
-}
-
 /** The sheet for a card id at the currently chosen gun; null for an unknown id. */
 export function swarmDoorSheetForStarterId(starterId, gunDefId = SWARM_DEFAULT_GUN_ID) {
-  return swarmDoorStarterSheet(STARTER_BY_ID.get(starterId) || null, gunDefId);
+  return swarmDoorStarterSheet(swarmDoorStarterById(starterId), gunDefId);
 }
 
 /**
@@ -134,19 +138,14 @@ export function swarmDoorComparisonSheets(gunDefId = SWARM_DEFAULT_GUN_ID) {
     .filter(Boolean);
 }
 
-/**
- * The locked exotic the owner wants kept as a goal: the Saucer, which a Swarm run earns. It is not
- * part of the trio and never becomes a fourth ring choice; its plate says whether this pilot has
- * the earn and, if not, what opens it.
- */
-export function swarmDoorExotic() {
-  const choice = crucibleHullChoices().find((entry) => entry && entry.swarmEarned);
+export function swarmDoorExotic(profile) {
+  const choice = crucibleHullChoices(profile).find(entry => entry.swarmEarned && !entry.earned);
   if (!choice) return null;
   return Object.freeze({
     hullId: choice.hullId,
     name: choice.name || 'Saucer',
     earned: !!choice.earned,
-    earnText: choice.earnText || 'Earned in a Swarm run.',
+    earnText: 'Clear Round 10.',
     earnId: choice.swarmEarned || null,
   });
 }

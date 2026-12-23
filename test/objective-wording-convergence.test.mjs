@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { objectiveText } from '../src/ui/screens/missionLog.js';
+import { acceptedMissionDossierHtml } from '../src/ui/station/screens/contracts.js';
 
 const expressDelivery = {
   type: 'cargo_delivery',
@@ -40,7 +41,7 @@ const miningQuota = {
 };
 
 test('the projection names the concrete action and target for the previously-diverging shapes', () => {
-  assert.match(objectiveText(expressDelivery), /EXPRESS · Deliver 40u Iron Ore to Helios Station/, 'express variant survives');
+  assert.match(objectiveText(expressDelivery), /EXPRESS · Deliver 40 units Iron Ore to Helios Station/, 'express variant survives');
   assert.match(objectiveText(surveySampleRecon), /Mine sample 0\/2 Iron Ore/, 'survey-sample recon says what to actually do');
   assert.equal(objectiveText(miningQuota), 'Mine 3/10 Iron Ore', 'quota names the commodity, not bare units');
 });
@@ -69,7 +70,8 @@ test('the HUD and station board delegate to the one projection — no second inf
   assert.match(hud, /function mtObjectiveText\(m\) \{\s*\n\s*return objectiveText\(m\);/);
   assert.ok(!/Mine \$\{prog\}\/\$\{tgt\}/.test(hud), 'the HUD copy must be gone, not just shadowed');
 
-  const contracts = readFileSync(new URL('../src/ui/station/screens/contracts.js', import.meta.url), 'utf8');
-  assert.match(contracts, /import \{ objectiveText \} from '\.\.\/\.\.\/screens\/missionLog\.js';/);
-  assert.match(contracts, /objectiveText\(m\), status\]/, 'the station job row carries the objective line');
+  // Behaviour, not source wording: the station surface renders the one projection.
+  const html = acceptedMissionDossierHtml(expressDelivery, {}, { origin: 'Helios Station' });
+  assert.ok(html.includes(objectiveText(expressDelivery)),
+    'the station job row carries the objective line (same projection, rendered)');
 });

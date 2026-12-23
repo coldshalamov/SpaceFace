@@ -258,18 +258,18 @@ html body #screens > .k-screen.of-saveload.orr-saveload .sf-save-ledger.sf-save-
   background:var(--sf-face); border-radius:2px;
   box-shadow:var(--sf-edge), var(--sf-drop); }
 
-/* E1 — the crucible cards: the armory, refit and results lists are the game's densest data and
+/* E1 — the crucible cards: the results lists are the game's densest data and
    they were zeroed to bare hairlines; as lit cards they finally sit in front of the world. */
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card.sf-cru-card {
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-card.sf-cru-card {
   background:var(--sf-face) !important;
   box-shadow:var(--sf-edge), var(--sf-drop-raised) !important;
   border:1px solid rgb(236 230 216 / .1) !important; border-radius:2px;
 }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card.sf-cru-card::before { content:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card.sf-cru-card::after { content:""; position:absolute; left:0; top:10px; bottom:10px; width:2px;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-card.sf-cru-card::before { content:none !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-card.sf-cru-card::after { content:""; position:absolute; left:0; top:10px; bottom:10px; width:2px;
   background:rgb(236 230 216 / .28); }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card.is-active::after,
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card.is-selected::after {
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-card.is-active::after,
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-card.is-selected::after {
   background:var(--dp-lamp, #f2b950); box-shadow:0 0 8px rgb(242 185 80 / .35); }
 
 /* data rows: a floor, so any list without its own hover still answers the pointer */

@@ -218,16 +218,6 @@ html.sf-reduce-motion .orr-counter__digit > span { transition:none; }
     outline-offset:-1px !important;
     border-radius:4px !important;
   }
-  /* A sideways phone's Swarm door pins Launch over a dark band so the list scrolls under it; the band
-     rides under the key's own finish. */
-  @media (orientation:landscape) and (max-height:500px) {
-    html[data-sf-mobile="1"] [data-door-view="play"] .sf-play__go.sf-play__go.sf-play__go {
-      box-shadow:var(--dp-fin-lamp), 0 0 0 12px #0c0c0d, 0 -16px 16px 4px #0c0c0d !important; }
-    html[data-sf-mobile="1"] [data-door-view="play"] .sf-play__go.sf-play__go.sf-play__go:is(:hover, :focus-visible) {
-      box-shadow:var(--dp-fin-lamp-hot), 0 0 0 12px #0c0c0d, 0 -16px 16px 4px #0c0c0d !important; }
-    html[data-sf-mobile="1"] [data-door-view="play"] .sf-play__go.sf-play__go.sf-play__go:active {
-      box-shadow:var(--dp-fin-lamp-down), 0 0 0 12px #0c0c0d, 0 -16px 16px 4px #0c0c0d !important; }
-  }
   html.sf-reduce-motion :is(${FIN_GOLD}, ${FIN_QUIET}) { transition:none !important; }
 }
 `;

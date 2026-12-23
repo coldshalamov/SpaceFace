@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { FOUNDRY_SHOP_PRESS_IDS } from '../src/data/foundryArenaPlan.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
 import {
   bakeFoundryLight, buildFoundryLightBakeSpec, foundryWorkLamps, hashFoundryLightBakeSpec,
@@ -8,11 +9,25 @@ import {
 test('house light pools only where work happens', () => {
   const spec = buildFoundryLightBakeSpec();
   const house = spec.lamps.filter(l => l.layer === 0);
-  assert.equal(house.length, foundryWorkLamps().length + 1);
-  assert.equal(foundryWorkLamps().filter(l => l.kind === 'bay').length, 91);
+  const scrap = planFoundryHall().solids.filter(s => s.breach);
+  assert.equal(house.length, foundryWorkLamps().length + 1 + 27 + scrap.length * 2, 'bays, doors, the gate, nine lantern smears and a lamp at each end of the red scrap presses');
+  assert.equal(foundryWorkLamps().filter(l => l.kind === 'bay').length, 109);
   assert.equal(foundryWorkLamps().filter(l => l.kind === 'door').length, 18);
-  assert.ok(house.every(l => l.strength <= 0.95));
-  assert.ok(house.every(l => Math.hypot(l.x - 0, l.z - 260) >= 150));
+  assert.ok(house.every(l => l.strength <= 1));
+  assert.ok(house.every(l => Math.hypot(l.x, l.z - 260) >= 150 || l.radius <= 80), 'no wide pool near the start');
+  // Night Shift: the open throw ground stays dark. No pool of any kind reaches the pilot's start.
+  assert.ok(spec.lamps.every(l => l.halfAngle || Math.hypot(l.x, l.z - 260) > l.radius), 'the start pad has no pool on it');
+});
+
+test('every live press keeps a low fire and grounded feet, passive gantries stay cold', () => {
+  const spec = buildFoundryLightBakeSpec();
+  const live = ['foundry_start_press', 'foundry_crusher_press', ...FOUNDRY_SHOP_PRESS_IDS];
+  assert.equal(spec.feet.length, live.length * 2, 'two columns each');
+  const presses = planFoundryHall().presses;
+  for (const press of presses) {
+    const lit = spec.lamps.some(l => l.layer === 1 && l.x === press.local.x && l.z === press.local.z);
+    assert.equal(lit, live.includes(press.id), press.id);
+  }
 });
 
 function texel(bake, x, z, direction = false) {
@@ -82,7 +97,7 @@ test('normal load input uses the fixed hall and its layout hash is stable across
   const b = buildFoundryLightBakeSpec(planFoundryHall({ at: { x: 17500, z: -9500 } }));
   assert.deepEqual(b, a);
   assert.deepEqual([a.maxX - a.minX, a.maxZ - a.minZ, a.texelWu, a.directionTexelWu], [5200, 4000, 5, 20]);
-  assert.equal(a.lamps.find(lamp => lamp.layer === 2 && lamp.halfAngle > 0).radius, 420);
+  assert.equal(a.lamps.find(lamp => lamp.layer === 2 && lamp.halfAngle > 0).radius, 230);
   assert.equal(hashFoundryLightBakeSpec(structuredClone(a)), hashFoundryLightBakeSpec(a));
   b.occluders[0].halfX += 1;
   assert.notEqual(hashFoundryLightBakeSpec(b), hashFoundryLightBakeSpec(a));

@@ -45,7 +45,6 @@
 import { faction as HELIX } from '../data/factions/helix.js';
 import { hash32 } from '../core/rng.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { counted } from '../core/numberFormat.js';
 import { queryLane, queryTagged, queryTypes, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
 
 
@@ -421,7 +420,7 @@ export function ensureHelixState(state) {
   if (!isObj(hx.paid)) hx.paid = {};
   if (!isObj(hx.precedents)) hx.precedents = {};
   if (!isObj(hx.desks)) hx.desks = {};
-  for (const k of ['notices', 'fines', 'warrants', 'assessors', 'writCrew', 'ledger']) {
+  for (const k of ['notices', 'fines', 'warrants', 'assessors', 'writCrew']) {
     if (!Array.isArray(hx[k])) hx[k] = [];
   }
   if (hx.manifest === undefined) hx.manifest = null;
@@ -467,8 +466,7 @@ export function ensureHelixState(state) {
   if (hx.writCrew.length > (HELIX_WARRANT.writMax + 1) * 2) {
     hx.writCrew.splice(0, hx.writCrew.length - (HELIX_WARRANT.writMax + 1) * 2);
   }
-  hx.ledger = hx.ledger.filter((r) => isObj(r) && typeof r.id === 'string' && typeof r.kind === 'string');
-  if (hx.ledger.length > 32) hx.ledger.splice(0, hx.ledger.length - 32);
+  delete hx.ledger; // an old save's verdict log, never shown anywhere
   // droppedPacks gates re-drops and liensFiled only carries historical totals —
   // evicting surplus keys harms nothing, and a hostile save cannot be allowed to
   // carry an unbounded stamp bag into every serialize.
@@ -488,38 +486,11 @@ export function ensureHelixState(state) {
   for (const f of hx.fines) lift(f.id);
   for (const w of hx.warrants) lift(w.id);
   for (const r of hx.assessors) lift(r.auditId);
-  for (const r of hx.ledger) lift(r.id);
   for (const k of Object.keys(hx.desks)) lift(k);
   // Paid stamps embed the instrument id they spent ('jumped:ntc:7') — a stale
   // stamp must not mute the consequence of a fresh filing that re-mints it.
   for (const k of Object.keys(hx.paid)) lift(k);
   return hx;
-}
-
-/** The pilot's Bureau standing: current tier row plus the deed count behind it. */
-export function helixStanding(state) {
-  const hx = ensureHelixState(state);
-  const row = helixTierFor(hx.deeds);
-  return { tier: row.tier, id: row.id, label: row.label, payMult: row.payMult, deeds: hx.deeds };
-}
-
-/** The whole docket for a HUD/board surface — copies, never live rows. */
-export function helixDocket(state) {
-  const hx = ensureHelixState(state);
-  const now = num(state.simTime);
-  return {
-    standing: helixStanding(state),
-    variance: hx.variance,
-    manifest: hx.manifest ? { ...hx.manifest, valid: now < hx.manifest.expiresAt } : null,
-    desks: Object.keys(hx.desks).map((k) => ({ ...hx.desks[k], pos: { ...hx.desks[k].pos } })),
-    notices: hx.notices.map((n) => ({ ...n, pos: { ...n.pos } })),
-    fines: hx.fines.map((f) => ({ ...f, overdue: f.status === 'open' && now >= f.dueAt })),
-    warrants: hx.warrants.map((w) => ({ ...w })),
-    assessors: hx.assessors.map((r) => ({ ...r })),
-    writCrew: hx.writCrew.length,
-    ledger: hx.ledger.map((r) => ({ ...r })),
-    precedents: Object.keys(hx.precedents).length,
-  };
 }
 
 export const factionHelix = {
@@ -662,34 +633,13 @@ export const factionHelix = {
     const hx = ensureHelixState(state);
     hx.deeds = (hx.deeds | 0) + 1;
     const row = helixTierFor(hx.deeds);
-    this.bus && this.bus.emit('helix:deed', {
-      kind, ref: refId ?? null, deeds: hx.deeds, tier: row.tier, tick: state.tick,
-    });
     if (row.tier > (hx.tier | 0)) {
       hx.tier = row.tier;
-      this.bus && this.bus.emit('helix:tier', {
-        tier: row.tier, id: row.id, label: row.label, deeds: hx.deeds, tick: state.tick,
-      });
       this.bus && this.bus.emit('toast', {
         text: `BUREAU STANDING — ${row.label.toUpperCase()}`, kind: 'good', tone: 'info', ttl: 4,
       });
       this._log(state, row.line);
     }
-  },
-
-  /** File a docket verdict — the ledger is bounded and serializable. */
-  _fileVerdict(state, kind, subject, detail) {
-    const hx = ensureHelixState(state);
-    const rec = {
-      id: `V${hx.seq++}`,
-      kind, subject: subject ?? null, detail: detail ?? null, at: num(state.simTime),
-    };
-    hx.ledger.push(rec);
-    while (hx.ledger.length > 32) hx.ledger.shift();
-    this.bus && this.bus.emit('helix:verdictFiled', {
-      verdictId: rec.id, kind, subject: rec.subject, tick: state.tick,
-    });
-    return rec;
   },
 
   /** A precedent: the first of each instrument pays for new law, once only. */
@@ -700,9 +650,7 @@ export const factionHelix = {
     const bonus = Math.round(HELIX_PRECEDENTS.bonusCr * this._tierMult(hx));
     this._grant(state, bonus, `helix_precedent:${kind}`);
     this._rep(state, HELIX_PRECEDENTS.rep, 'helix_precedent');
-    this.bus && this.bus.emit('helix:precedent', { kind, bonusCr: bonus, tick: state.tick });
     this.bus && this.bus.emit('toast', { text: 'PRECEDENT FILED', kind: 'good', tone: 'info', ttl: 3 });
-    this._fileVerdict(state, 'precedent', kind, 'The Bureau pays for new law');
     this._log(state, HELIX_BARKS.precedent);
     return true;
   },
@@ -813,10 +761,6 @@ export const factionHelix = {
       // copy so a listener mutating it cannot rewrite the retained receipt.
       const memberIds = members.map((m) => m.id);
       hx.droppedPacks[packId] = { breakerId: breaker.id, t: now, memberIds };
-      this.bus && this.bus.emit('helix:flagsDropped', {
-        packId, breakerId: breaker.id, memberIds: memberIds.slice(),
-        maskFactionId: breaker.data.wasMaskedFaction, t: now,
-      });
       this.bus && this.bus.emit('comms:log', {
         from: 'HELIX ADJUDICATOR',
         text: 'Lawful interdiction. Read the invoice first.',
@@ -828,8 +772,6 @@ export const factionHelix = {
 
   /** The docket reads an unmasking: a verdict, a precedent, a verified notice. */
   _onFlagsDropped(state, hx, packId, breaker, members) {
-    this._fileVerdict(state, 'pack_unmasked', packId,
-      `${counted(members.length, 'hull', 'hulls')} unmasked by ${breaker && breaker.id}`);
     this._precedent(state, 'unmasked');
     this._deed(state, 'unmasked', packId);
     for (const n of hx.notices) {
@@ -854,11 +796,9 @@ export const factionHelix = {
       // a recycled id holding somebody else's lien is dead paperwork here too.
       if (drone && drone.alive !== false && drone.data && drone.data.lienDrone === true
           && drone.data.lienOn === ship.id) continue;
-      const staleId = sd.lienStuck;
       delete sd.lienStuck;
       delete sd.lienMassT;
       syncEntityTags(state, ship);
-      this.bus && this.bus.emit('helix:lienScraped', { shipId: ship.id, droneId: staleId, t: now });
     }
     if (stamped === stuckRows) stuckRows.length = 0;
 
@@ -1001,10 +941,6 @@ export const factionHelix = {
         nextAuditAt: now + HELIX_AUDIT.firstAuditS
           + frac('helix-audit-first', key, hx.seq) * HELIX_AUDIT.auditJitterS,
       };
-      this.bus && this.bus.emit('helix:deskFiled', {
-        deskKey: key, entityId: e.id, clerkId: clerk.id, clerkRef: clerk.ref,
-        clerkName: clerk.name, sectorId: rec.sectorId, tick: state.tick,
-      });
       this._log(state, `${clerk.name}, ${clerk.ref} — ${clerk.line}`, clerk.name);
     } else {
       rec.entityId = e.id;
@@ -1032,16 +968,8 @@ export const factionHelix = {
         n.state = 'lapsed';
         n.closedAt = num(state.simTime);
         this._clearNoticeTags(state, n);
-        this.bus && this.bus.emit('helix:noticeLapsed', {
-          noticeId: n.id, kind: n.kind, deskKey: n.deskKey, cause: 'desk_lost', tick: state.tick,
-        });
       }
     }
-    this._fileVerdict(state, 'desk_lost', rec.key,
-      `${clerkById(rec.clerkId).ref}'s desk went quiet${cause ? ` (${cause})` : ''}`);
-    this.bus && this.bus.emit('helix:deskLost', {
-      deskKey: rec.key, clerkId: rec.clerkId, cause, byPlayer: byPlayer === true, tick: state.tick,
-    });
     if (byPlayer) {
       this._addVariance(hx, HELIX_VARIANCE.desk);
       this._postWarrant(state, hx, 'desk_wrecked');
@@ -1146,6 +1074,7 @@ export const factionHelix = {
 
   /** The pilot's service point, or a refusal toast + null. */
   _svc(state, hx, toastText) {
+    if (this._atBerth) return { kind: 'berth', clerkId: null };
     const player = ent(state, state.playerId);
     if (player && player.pos) {
       const svc = this._servicePointNear(state, hx, player.pos);
@@ -1168,10 +1097,6 @@ export const factionHelix = {
       ...(extra || {}),
     };
     hx.notices.push(n);
-    this.bus && this.bus.emit('helix:noticePosted', {
-      noticeId: n.id, kind, deskKey: rec.key, clerkId: rec.clerkId,
-      sectorId: rec.sectorId, pos: { ...n.pos }, expiresAt: n.expiresAt, tick: state.tick,
-    });
     this._log(state, this._pickLine(NOTICE_LINES[kind], n.id), clerkById(rec.clerkId).name);
     return n;
   },
@@ -1290,9 +1215,6 @@ export const factionHelix = {
         // The desk's own row was reaped from the ledger — the wire is orphaned.
         n.state = 'lapsed'; n.closedAt = now;
         this._clearNoticeTags(state, n);
-        this.bus && this.bus.emit('helix:noticeLapsed', {
-          noticeId: n.id, kind: n.kind, deskKey: n.deskKey, cause: 'desk_reaped', tick: state.tick,
-        });
         continue;
       }
       const desk = this._deskEnt(state, rec);
@@ -1305,9 +1227,6 @@ export const factionHelix = {
         if (rec.gone === true) {
           n.state = 'lapsed'; n.closedAt = now;
           this._clearNoticeTags(state, n);
-          this.bus && this.bus.emit('helix:noticeLapsed', {
-            noticeId: n.id, kind: n.kind, deskKey: n.deskKey, cause: 'desk_lost', tick: state.tick,
-          });
         }
         continue;
       }
@@ -1341,9 +1260,6 @@ export const factionHelix = {
           // slot until TTL; the kill wire's own lapse lands first when it can.
           n.state = 'lapsed'; n.closedAt = now;
           this._clearNoticeTags(state, n);
-          this.bus && this.bus.emit('helix:noticeLapsed', {
-            noticeId: n.id, kind: n.kind, deskKey: n.deskKey, cause: 'wreck_lost', tick: state.tick,
-          });
           continue;
         }
         // The notice tag is the hulk's identity — a re-stamped occupant heals
@@ -1358,7 +1274,6 @@ export const factionHelix = {
           this.helpers.removeEntity && this.helpers.removeEntity(w.id, { reason: 'helix_claim_titled' });
           this._verifyNotice(state, hx, n, 'salvage_titled');
           this._precedent(state, 'salvage_titled');
-          this._fileVerdict(state, 'salvage_titled', n.deskKey, 'Untitled mass entered the register');
           this._log(state, HELIX_BARKS.titled);
         }
       } else if (n.kind === 'collect') {
@@ -1379,9 +1294,6 @@ export const factionHelix = {
           // every other closed wire, never silently.
           n.state = 'lapsed'; n.closedAt = now;
           this._clearNoticeTags(state, n);
-          this.bus && this.bus.emit('helix:noticeLapsed', {
-            noticeId: n.id, kind: n.kind, deskKey: n.deskKey, cause: 'target_lost', tick: state.tick,
-          });
           continue;
         }
         // Same heal: the collect tag is the debt, the generation is the stamp.
@@ -1405,9 +1317,6 @@ export const factionHelix = {
         helixPackScratch.length = 0;
         if (maskedLive < 2) {
           n.state = 'lapsed'; n.closedAt = now;
-          this.bus && this.bus.emit('helix:noticeLapsed', {
-            noticeId: n.id, kind: n.kind, deskKey: n.deskKey, cause: 'pack_dissolved', tick: state.tick,
-          });
           continue;
         }
       }
@@ -1418,11 +1327,7 @@ export const factionHelix = {
         this._clearNoticeTags(state, n);
         if (this._paidOnce(hx, `nvlapse:${n.id}`)) {
           this._addVariance(hx, HELIX_NOTICES.lapseVariance);
-          this._fileVerdict(state, 'notice_lapsed', n.id, `An unanswered ${n.kind} variance`);
         }
-        this.bus && this.bus.emit('helix:noticeLapsed', {
-          noticeId: n.id, kind: n.kind, deskKey: n.deskKey, tick: state.tick,
-        });
         this._log(state, HELIX_BARKS.noticeLapsed, clerkById(rec.clerkId).name);
       }
     }
@@ -1446,10 +1351,6 @@ export const factionHelix = {
     }
     this._grant(state, pay, `helix_notice:${n.id}`);
     this._rep(state, HELIX_NOTICES.verifyRep, 'helix_notice_verified');
-    this.bus && this.bus.emit('helix:noticeVerified', {
-      noticeId: n.id, kind: n.kind, deskKey: n.deskKey, how, payCr: pay, tick: state.tick,
-    });
-    this._fileVerdict(state, 'notice_verified', n.id, `${n.kind} closed: ${how}`);
     this._log(state, HELIX_BARKS.noticeVerified, clerkById(hx.desks[n.deskKey]?.clerkId).name);
     this._precedent(state, 'notice_verified');
     this._deed(state, `notice_${n.kind}`, n.id);
@@ -1469,11 +1370,6 @@ export const factionHelix = {
       settledAt: 0, surcharges: 0,
     };
     hx.fines.push(fine);
-    this.bus && this.bus.emit('helix:finePosted', {
-      fineId: fine.id, amount: fine.amount, cause: fine.cause,
-      dueAt: fine.dueAt, subjectId: fine.subjectId, tick: state.tick,
-    });
-    this._fileVerdict(state, 'fine_posted', fine.id, `${fine.cause} instrument — ${fine.amount} cr`);
     this._log(state, `${HELIX_BARKS.finePosted} (${fine.amount} cr)`);
     return fine;
   },
@@ -1484,8 +1380,6 @@ export const factionHelix = {
       if (!f.overdueStamped) {
         f.overdueStamped = true;      // latch before emit — one overdue filing each
         this._addVariance(hx, HELIX_FINES.overdueVariance);
-        this.bus && this.bus.emit('helix:fineOverdue', { fineId: f.id, amount: f.amount, tick: state.tick });
-        this._fileVerdict(state, 'fine_overdue', f.id, 'The grace clock ran out');
         this._log(state, HELIX_BARKS.fineOverdue);
       }
       if (now >= num(f.dueAt) + HELIX_FINES.garnishAfterS) this._garnish(state, hx, f);
@@ -1503,11 +1397,6 @@ export const factionHelix = {
     f.garnishedCr = take;
     if (take > 0) this._charge(state, take, `helix_garnish:${f.id}`);
     this._addVariance(hx, HELIX_FINES.garnishVariance);
-    this.bus && this.bus.emit('helix:garnished', {
-      fineId: f.id, wantedCr: want, takenCr: take, tick: state.tick,
-    });
-    this._fileVerdict(state, 'garnished', f.id,
-      take > 0 ? `Garnished ${take} of ${want} cr` : 'Garnish returned empty');
     this._log(state, take > 0 ? HELIX_BARKS.garnished : HELIX_BARKS.garnishEmpty);
     this._gcClosed(hx.fines, HELIX_FINES.keepClosed);
   },
@@ -1530,7 +1419,6 @@ export const factionHelix = {
     this._charge(state, f.amount, `helix_fine:${f.id}`);
     this._rep(state, 2, 'helix_fine_paid');
     this.bus && this.bus.emit('helix:finePaid', { fineId: f.id, amount: f.amount, tick: state.tick });
-    this._fileVerdict(state, 'lien_paid', f.id, `Instrument settled — ${f.amount} cr`);
     this._log(state, HELIX_BARKS.finePaid);
     this._precedent(state, 'lien_paid');
     this._deed(state, 'fine_paid', f.id);
@@ -1555,21 +1443,12 @@ export const factionHelix = {
       f.status = 'void';              // latch before emits
       f.settledAt = num(state.simTime);
       this._rep(state, 2, 'helix_appeal_won');
-      this.bus && this.bus.emit('helix:appealHeard', {
-        fineId: f.id, outcome: 'void', clerkId: clerk.id, clerkRef: clerk.ref, tick: state.tick,
-      });
-      this._fileVerdict(state, 'appeal_voided', f.id, `${clerk.ref} voided the instrument`);
       this._log(state, `${clerk.name}: ${HELIX_BARKS.appealVoid}`, clerk.name);
       this._precedent(state, 'appeal_won');
       this._deed(state, 'appeal_won', f.id);
     } else {
       f.amount += HELIX_FINES.courtCostCr;
       f.surcharges += HELIX_FINES.courtCostCr;
-      this.bus && this.bus.emit('helix:appealHeard', {
-        fineId: f.id, outcome: 'upheld', clerkId: clerk.id, clerkRef: clerk.ref, tick: state.tick,
-      });
-      this._fileVerdict(state, 'appeal_upheld', f.id,
-        `${clerk.ref} upheld the instrument — costs added`);
       this._log(state, `${clerk.name}: ${HELIX_BARKS.appealUpheld}`, clerk.name);
     }
     this._gcClosed(hx.fines, HELIX_FINES.keepClosed);
@@ -1602,7 +1481,6 @@ export const factionHelix = {
       filedAt: hx.manifest.filedAt, expiresAt: hx.manifest.expiresAt,
       serviceKind: svc.kind, tick: state.tick,
     });
-    this._fileVerdict(state, 'manifest_filed', null, 'The hold reads on the register');
     this._log(state, HELIX_BARKS.manifestFiled);
     this._precedent(state, 'manifest_filed');
     this._deed(state, 'manifest_filed', null);
@@ -1632,9 +1510,6 @@ export const factionHelix = {
     hx.assessors.push({
       entityId: e.id, gen: e.occupantGeneration ?? null,
       deskKey: rec.key, auditId, spawnedAt: now, holdT: 0, beganRead: false,
-    });
-    this.bus && this.bus.emit('helix:auditBegun', {
-      auditId, assessorId: e.id, deskKey: rec.key, tick: state.tick,
     });
     this._log(state, HELIX_BARKS.auditOut, clerkById(rec.clerkId).name);
     return e;
@@ -1671,38 +1546,27 @@ export const factionHelix = {
       openFine.surcharges += HELIX_AUDIT.findingsSurchargeCr;
       this._addVariance(hx, HELIX_AUDIT.findingsVariance);
       this._rep(state, HELIX_AUDIT.findingsRep, 'helix_audit_findings');
-      this._fileVerdict(state, 'audit_findings', row.auditId,
-        `Open instrument found — surcharge on ${openFine.id}`);
       this._log(state, HELIX_BARKS.auditFindings);
     } else if (!manifestValid) {
       outcome = 'undeclared';
       this._addVariance(hx, HELIX_AUDIT.undeclaredVariance);
       this._postFine(state, hx, 'unlogged_transit', HELIX_FINES.undeclaredFineCr,
         { subjectId: state.playerId });
-      this._fileVerdict(state, 'audit_undeclared', row.auditId, 'No manifest on file');
       this._log(state, HELIX_BARKS.auditUndeclared);
     } else {
       outcome = 'clean';
       const rebate = Math.round(HELIX_AUDIT.rebateCr * this._tierMult(hx));
       this._grant(state, rebate, `helix_audit:${row.auditId}`);
       this._rep(state, HELIX_AUDIT.cleanRep, 'helix_audit_clean');
-      this._fileVerdict(state, 'audit_clean', row.auditId, `Read clean — rebate ${rebate} cr`);
       this._log(state, HELIX_BARKS.auditClean);
       this._precedent(state, 'audit_clean');
       this._deed(state, 'audit_clean', row.auditId);
     }
-    this.bus && this.bus.emit('helix:auditRuled', {
-      auditId: row.auditId, deskKey: row.deskKey, outcome, tick: state.tick,
-    });
     this._closeAssessor(state, hx, row, outcome);
   },
 
   _evadeAudit(state, hx, row, why) {
     this._addVariance(hx, HELIX_AUDIT.evadedVariance);
-    this._fileVerdict(state, 'audit_evaded', row.auditId, why);
-    this.bus && this.bus.emit('helix:auditEvaded', {
-      auditId: row.auditId, deskKey: row.deskKey, tick: state.tick,
-    });
     this._log(state, HELIX_BARKS.auditEvaded);
     const rec = hx.desks[row.deskKey];
     if (rec) rec.nextAuditAt = num(state.simTime) + HELIX_AUDIT.retryS;
@@ -1758,6 +1622,8 @@ export const factionHelix = {
   },
 
   // ── 7. warrants & writ cutters ───────────────────────────────────────────────────
+  _remitCr(w) { return Math.round(HELIX_WARRANT.settleBaseCr + w.heat * HELIX_WARRANT.settlePerHeatCr); },
+
   _openWarrant(hx) { return hx.warrants.find((w) => w.state === 'open') || null; },
 
   /** File or escalate the warrant on the pilot's name. Latch before emits. */
@@ -1767,9 +1633,6 @@ export const factionHelix = {
     if (w) {
       w.heat += add;
       w.expiresAt = Math.max(num(w.expiresAt), num(state.simTime) + HELIX_WARRANT.windowS);
-      this.bus && this.bus.emit('helix:warrantEscalated', {
-        warrantId: w.id, cause, heat: w.heat, tick: state.tick,
-      });
       return w;
     }
     const carry = Math.min(HELIX_WARRANT.dormantCarry, num(hx.lastDormantHeat));
@@ -1782,10 +1645,6 @@ export const factionHelix = {
       seized: 0, state: 'open', nextWritAt: num(state.simTime), settledAt: 0,
     };
     hx.warrants.push(w);
-    this.bus && this.bus.emit('helix:warrantPosted', {
-      warrantId: w.id, cause, heat: w.heat, expiresAt: w.expiresAt, tick: state.tick,
-    });
-    this._fileVerdict(state, 'warrant_posted', w.id, `Cause: ${cause} — heat ${Math.round(w.heat)}`);
     this._log(state, HELIX_BARKS.warrantPosted);
     this.bus && this.bus.emit('toast', { text: 'BUREAU WARRANT FILED', kind: 'warn', tone: 'warn', ttl: 4 });
     return w;
@@ -1821,9 +1680,6 @@ export const factionHelix = {
     });
     if (!e) return null;
     hx.writCrew.push({ entityId: e.id, gen: e.occupantGeneration ?? null, warrantId: w.id });
-    this.bus && this.bus.emit('helix:writSpawned', {
-      warrantId: w.id, cutterId: e.id, heat: w.heat, tick: state.tick,
-    });
     return e;
   },
 
@@ -1846,11 +1702,6 @@ export const factionHelix = {
     w.settledAt = num(state.simTime);
     if (how === 'dormant') hx.lastDormantHeat = Math.max(hx.lastDormantHeat, num(w.heat));
     this._recallWrit(state, hx, w.id, `helix_writ_${how}`);
-    this.bus && this.bus.emit('helix:warrantSettled', {
-      warrantId: w.id, cause: w.cause, how, seized: w.seized, tick: state.tick,
-    });
-    this._fileVerdict(state, how === 'dormant' ? 'warrant_dormant' : 'warrant_settled',
-      w.id, `${w.cause} — ${how}${w.seized ? `, ${w.seized} cr seized` : ''}`);
     this._log(state, how === 'dormant' ? HELIX_BARKS.warrantDormant : HELIX_BARKS.warrantSettled);
   },
 
@@ -1860,7 +1711,7 @@ export const factionHelix = {
     const w = this._openWarrant(hx);
     if (!w) return null;
     if (!this._svc(state, hx, 'NO DESK IN REACH — remittance is taken at the ring')) return null;
-    const cost = Math.round(HELIX_WARRANT.settleBaseCr + w.heat * HELIX_WARRANT.settlePerHeatCr);
+    const cost = this._remitCr(w);
     if (this._credits(state) < cost) {
       this.bus && this.bus.emit('toast', {
         text: 'INSUFFICIENT FUNDS — the account will not remit itself', kind: 'warn', ttl: 3,
@@ -1920,13 +1771,8 @@ export const factionHelix = {
           x: -num(vel.x) * mass * HELIX_WARRANT.clampBrakeFrac,
           z: -num(vel.z) * mass * HELIX_WARRANT.clampBrakeFrac,
         }, { tick: state.tick, provenance: 'helix_seizure_clamp', externalEffect: true });
-        this.bus && this.bus.emit('helix:writLevy', {
-          warrantId: w.id, cutterId: e.id, amountCr: levy,
-          heat: w.heat, seized: w.seized, tick: state.tick,
-        });
         if (w.heat < HELIX_WARRANT.serveHeat) {
           this._recallWrit(state, hx, w.id, 'helix_writ_served');
-          this._fileVerdict(state, 'writ_served', w.id, `The writ is served — ${w.seized} cr seized`);
         }
         break; // one clamp per tick — orderly
       }
@@ -1955,8 +1801,6 @@ export const factionHelix = {
       } else if (!rec && byPlayer) {
         this._addVariance(hx, HELIX_VARIANCE.desk);
         this._postWarrant(state, hx, 'desk_wrecked');
-        this._fileVerdict(state, 'desk_lost', vd.helixDeskId,
-          'An assessment desk went down before the ledger filed it');
         this._log(state, HELIX_BARKS.deskLost);
       }
       return;
@@ -1968,7 +1812,6 @@ export const factionHelix = {
       if (byPlayer) {
         this._addVariance(hx, HELIX_VARIANCE.assessor);
         this._postWarrant(state, hx, 'assessor_killed');
-        this._fileVerdict(state, 'assessor_killed', vd.helixAssessor, 'An audit hull was destroyed');
       }
       return;
     }
@@ -1982,7 +1825,6 @@ export const factionHelix = {
         // Resisting the writ escalates through the warrant path itself — the
         // heat lands, the window refreshes, and the escalation is heard.
         this._postWarrant(state, hx, 'writ_killed');
-        this._fileVerdict(state, 'writ_killed', p.id, 'A writ hull was resisted');
       }
       return;
     }
@@ -1995,14 +1837,6 @@ export const factionHelix = {
         n.closedAt = now;
         if (byPlayer && this._paidOnce(hx, `jumped:${n.id}`)) {
           this._addVariance(hx, HELIX_VARIANCE.jumped);
-          this._fileVerdict(state, 'salvage_jumped', n.id, 'A noticed title was stripped');
-          this.bus && this.bus.emit('helix:noticeJumped', {
-            noticeId: n.id, kind: n.kind, deskKey: n.deskKey, tick: state.tick,
-          });
-        } else if (!byPlayer) {
-          this.bus && this.bus.emit('helix:noticeLapsed', {
-            noticeId: n.id, kind: n.kind, deskKey: n.deskKey, cause: 'wreck_lost', tick: state.tick,
-          });
         }
       }
       return;
@@ -2017,9 +1851,6 @@ export const factionHelix = {
         } else {
           n.state = 'lapsed';
           n.closedAt = now;
-          this.bus && this.bus.emit('helix:noticeLapsed', {
-            noticeId: n.id, kind: 'collect', deskKey: n.deskKey, cause: 'target_lost', tick: state.tick,
-          });
         }
       }
       return;
@@ -2036,7 +1867,6 @@ export const factionHelix = {
           syncEntityTags(state, ship);
         }
         vd.lienOn = null;
-        this.bus && this.bus.emit('helix:lienScraped', { shipId: stuckId, droneId: p.id, t: now });
         return;
       }
       if (byPlayer && !vd.deathFined) {
@@ -2044,7 +1874,6 @@ export const factionHelix = {
         this._addVariance(hx, HELIX_VARIANCE.instrument);
         this._postFine(state, hx, 'instrument_destroyed', HELIX_FINES.instrumentFineCr,
           { subjectId: state.playerId });
-        this._fileVerdict(state, 'instrument_destroyed', p.id, 'A hunting lien was destroyed');
         this._log(state, HELIX_BARKS.instrumentDestroyed);
       }
       return;
@@ -2065,9 +1894,6 @@ export const factionHelix = {
       const w = this._postWarrant(state, hx, cause);
       // A hull that drew first files at half heat — self-defense mitigates, not excuses.
       if (w && hostile) w.heat = Math.max(0, w.heat - Math.round(num(WARRANT_HEAT[cause]) / 2));
-      this._fileVerdict(state, cause, p.id, hostile
-        ? 'A Bureau hull that drew first — filed at half heat'
-        : 'A Bureau instrument was broken');
     }
   },
 
@@ -2120,7 +1946,7 @@ export const factionHelix = {
       manifestFeeCr: HELIX_FINES.manifestFeeCr,
       warrant: w ? {
         heat: Math.round(num(w.heat)),
-        costCr: Math.round(HELIX_WARRANT.settleBaseCr + w.heat * HELIX_WARRANT.settlePerHeatCr),
+        costCr: this._remitCr(w),
       } : null,
     };
   },
@@ -2134,6 +1960,50 @@ export const factionHelix = {
     if (sig === (this._svcSig ?? null)) return;
     this._svcSig = sig;
     this.bus.emit('helix:serviceOffer', offer ? { open: true, ...offer } : { clear: true });
+  },
+
+  /** The block on the People screen where the Bureau runs the berth. */
+  berthDesk(state) {
+    const hx = ensureHelixState(state);
+    const short = (cr) => (this._credits(state) < cr ? 'The Bureau does not do partial settlements.' : null);
+    const w = this._openWarrant(hx);
+    if (w) {
+      const cr = this._remitCr(w);
+      return { line: HELIX_BARKS.warrantPosted, action: { id: 'remit', label: `Settle the warrant · ${cr} cr`, reason: short(cr) } };
+    }
+    const f = hx.fines.find((x) => x.status === 'open');
+    if (f) {
+      return { line: num(state.simTime) >= num(f.dueAt) ? HELIX_BARKS.fineOverdue : HELIX_BARKS.finePosted,
+        action: { id: 'pay', label: `Settle the fine · ${f.amount} cr`, reason: short(f.amount) } };
+    }
+    const n = this._openHaul(state, hx);
+    if (n) return { line: this._pickLine(NOTICE_LINES.salvage, n.id), action: { id: 'haul', label: 'Plot the hulk, tow it to the desk' } };
+    if (hx.manifest && num(state.simTime) < num(hx.manifest.expiresAt)) return { line: HELIX_BARKS.manifestFiled, idle: true };
+    const fee = HELIX_FINES.manifestFeeCr;
+    return { idle: true, line: helixTierFor(hx.deeds).line,
+      action: { id: 'manifest', label: `File a manifest · ${fee} cr`, reason: short(fee) } };
+  },
+
+  berthAct(state, actionId) {
+    const hx = ensureHelixState(state);
+    if (actionId === 'haul') {
+      const n = this._openHaul(state, hx);
+      const hulk = n && ent(state, n.wreckId);
+      const pos = (hulk && hulk.pos) || (n && n.pos);
+      if (pos) this.bus.emit('ui:setCourse', { pos: { x: pos.x, z: pos.z }, sectorId: n.sectorId, label: 'Untitled hulk', autopilot: false });
+      return;
+    }
+    this._atBerth = true; // the Bureau's own berth is a service ring
+    try {
+      if (actionId === 'remit') this.settleWarrant(state);
+      else if (actionId === 'pay') this.payFine(state, hx.fines.find((x) => x.status === 'open')?.id);
+      else if (actionId === 'manifest') this.fileManifest(state);
+    } finally { this._atBerth = false; }
+  },
+
+  _openHaul(state, hx) {
+    const sectorId = state.world && state.world.currentSectorId;
+    return hx.notices.find((n) => n.state === 'open' && n.kind === 'salvage' && n.sectorId === sectorId) || null;
   },
 
   _onDocketChoice(p) {

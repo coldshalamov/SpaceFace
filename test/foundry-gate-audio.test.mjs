@@ -90,6 +90,7 @@ function state() {
       ruleset: SWARM_RULESET, retireToken: 1, seed: 7,
     },
     entities: new Map([[1, player]]),
+    entityList: [player],
     playerId: 1,
     simTime: 0,
     input: {},
@@ -133,6 +134,17 @@ test('the gate emits lamp, grind and open once each at the shipped door timing',
     assert.equal(events[i].z, door.pos.z);
   }
   assert.ok(OPEN_PHASE_AT < FOUNDRY_GATE_OPEN_S, 'the leaves seat before the pack may move');
+
+  // The next round's first pack is heard coming too.
+  events.length = 0;
+  s.run.wave = 2;
+  const from = s.simTime;
+  const third = packEntity(door, 13);
+  for (let tick = 1; tick <= 60 * 2.5; tick++) {
+    s.simTime = from + tick * DT;
+    foundryGateHold(s, third, out, bus);
+  }
+  assert.deepEqual(events.map((event) => event.phase), ['lamp', 'grind', 'open']);
 
   // A bus-less caller (a headless sim harness) keeps the hold behaviour and emits nothing.
   const quiet = state();

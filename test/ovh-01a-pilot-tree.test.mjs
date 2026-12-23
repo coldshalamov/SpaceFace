@@ -107,18 +107,8 @@ test('data shape: the rebuilt tree (2026-11-20) — only nodes whose effect is i
   // The 81-node transcription of 06 §2.2 carried fifteen power bends, Second Line, Free Hand and
   // most of Ghost with no effect behind them. The tree now holds only built nodes: six combat
   // branches of at least five non-capstone nodes plus a capstone, and three Adventure work
-  // branches. 86e63654c8 wired six new work-branch skills (two per branch), taking each work
-  // branch from six nodes to eight.
-  const counts = {};
-  for (const node of PILOT_NODES) counts[node.branch] = (counts[node.branch] || 0) + 1;
-  assert.deepEqual(counts, {
-    // 2026-12-08: the ranked primitives joined: Guns +1 Shot, Bounce, Pierce, Flame; Knockback;
-    // Ramming Plating and Shield (Strong Mind is the existing Powers node, now ranked).
-    // curve-06: Rapid Fire joined Guns, and ranked Wide Mind / Long Reel ride beside their
-    // Adventure nodes under their own ids (one extra row each in conjurer and rigger).
-    gunner: 12, bruiser: 8, rigger: 8, conjurer: 16, juggernaut: 11, ghost: 6,
-    trader: 8, prospector: 8, builder: 8,
-  });
+  // branches. Exact per-branch counts are not pinned: later card rows change them, and the rule
+  // below (at least five cards under the capstone in every combat branch) is the contract that stays.
   assert.equal(new Set(PILOT_NODES.map((node) => node.id)).size, PILOT_NODES.length, 'ids are unique');
   for (const node of PILOT_NODES) {
     assert.ok([1, 2, 3, 'capstone'].includes(node.tier), `${node.id}: valid tier`);
@@ -129,7 +119,10 @@ test('data shape: the rebuilt tree (2026-11-20) — only nodes whose effect is i
   for (const branch of PILOT_BRANCHES.filter((b) => !b.adventureOnly)) {
     const own = PILOT_NODES.filter((node) => node.branch === branch.id);
     assert.ok(own.filter((n) => n.tier !== 'capstone').length >= 5, `${branch.id}: five nodes under the capstone`);
-    assert.equal(own.filter((n) => n.tier === 'capstone').length, 1, `${branch.id}: one capstone`);
+    // Line's Hurricane capstone was cut with the Rope-release perks (2026-12-13, pilotTree.js), so
+    // Line holds no capstone; every other combat branch holds exactly one, never more.
+    const expectedCapstones = branch.id === 'rigger' ? 0 : 1;
+    assert.equal(own.filter((n) => n.tier === 'capstone').length, expectedCapstones, `${branch.id}: capstone count`);
   }
 });
 
@@ -142,10 +135,17 @@ test('data shape: six shared combat branches plus three Adventure-only work bran
   ]);
   assert.deepEqual(PILOT_BRANCHES.filter((b) => b.adventureOnly).map((b) => b.id), ['trader', 'prospector', 'builder']);
   // Door-flagged nodes: Telekinesis (Swarm owns it from round one), plus Ricochet, Heavy Slugs,
-  // Long Reel and Wide Mind, whose Swarm slots the ranked cards took — only Adventure deals them.
-  // (Pin updated from the single-node list, which the ranked-card landing left stale.)
-  assert.deepEqual(PILOT_NODES.filter((node) => node.adventureOnly).map((node) => node.id),
-    ['gunner_ricochet', 'bruiser_heavy_slugs', 'rigger_long_reel', 'conjurer_telekinesis', 'conjurer_wide_mind']);
+  // Long Reel and Wide Mind, whose Swarm slots the ranked cards took — only Adventure deals them —
+  // and the seven single-gun / body numbers dir.card-set.md Part A moves out of the Swarm hand.
+  // Only membership is pinned, not the exact list: later card rows change both.
+  const adventureOnlyIds = PILOT_NODES.filter((node) => node.adventureOnly).map((node) => node.id);
+  for (const id of [
+    'gunner_ricochet', 'bruiser_heavy_slugs', 'rigger_long_reel', 'conjurer_telekinesis', 'conjurer_wide_mind',
+    'gunner_steady_hands', 'gunner_hollow_point', 'bruiser_cue_sight', 'juggernaut_ram_plate',
+    'juggernaut_ballast', 'juggernaut_thick_skin', 'juggernaut_run_up',
+  ]) {
+    assert.ok(adventureOnlyIds.includes(id), `${id} is Adventure only`);
+  }
 });
 
 test('tier gates: 2 / 4 / 6 points in-branch with the point in hand; Stealth nodes need the Cloak', () => withAllCardsLive(() => {
@@ -709,7 +709,7 @@ test('level-ups bank one pick each, and only runs that can level carry a pilot',
   assert.equal(validateRunState(harness.state.run).ok, true);
 
   // fh2-feel-swarm-curve-19: the linear base/step pins (level 2 at 24 XP, level 4 at 138) are
-  // replaced by the par-keyed table — level 2 at 54 XP, level 3 at 108 (round 1's par total).
+  // replaced by the par-keyed table — level 2 at 15 XP (the fifth kill), level 3 at 108 (round 1's par).
   harness.bus.emit('run:awardRequested', { xp: runXpForLevel(2), reason: 'kill' });
   assert.equal(harness.state.run.level, 2);
   assert.equal(harness.state.run.pilot.banked, 1);
@@ -878,8 +878,9 @@ function liveXpAt(events, time) {
 
 test('XP curve holds the fh2-feel-swarm-curve-19 checkpoints against the LIVE award sites', (t) => {
   // fh2-feel-swarm-curve-19 replaces the linear pins (base 24, step 22 — level 2 at 24 XP,
-  // level 14 at the end of round 10) with the par-keyed table: level 2 at 54, level 3 at 108.
-  assert.equal(runXpForLevel(2), 54, 'new table: level 2 costs 54 XP (was 24 under base/step)');
+  // level 14 at the end of round 10) with the par-keyed table. PLAY-FIRST-PICK moved level 2 from
+  // 54 XP to 15, five gun kills, so the first level lands during the first fight.
+  assert.equal(runXpForLevel(2), 15, 'level 2 is five gun kills of round 1, not the clear purse');
   assert.equal(runXpForLevel(3), 108, 'new table: level 3 costs round 1 par income exactly');
 
   // The live income itself, pinned so a later award-site change cannot silently break the curve.
@@ -900,7 +901,7 @@ test('XP curve holds the fh2-feel-swarm-curve-19 checkpoints against the LIVE aw
   const crossing = events.find(([, xp]) => xp >= runXpForLevel(2))[0];
 
   // The arithmetic, printed for the receipt.
-  t.diagnostic(`level 2 crossing: ${crossing.toFixed(2)} s into round 1 (the clear purse moment)`);
+  t.diagnostic(`level 2 crossing: ${crossing.toFixed(2)} s into round 1 (the fifth body)`);
   for (const round of [1, 2, 3, 10, 15, 20, 30]) {
     t.diagnostic(`round ${round}: cumulative ${atRoundEnd(round).toFixed(0)} xp -> level ${levelAt(round)}`
       + ' (targets: 3 by 1, 4 by 2, 6 by 3, 13 by 10, 17 by 15, 20 by 20, 25 by 30)');
@@ -911,9 +912,9 @@ test('XP curve holds the fh2-feel-swarm-curve-19 checkpoints against the LIVE aw
   // The fh2-feel-swarm-curve-19 checkpoints at par, against the live payouts. These replace the
   // old pins ("level 6 at the end of round 3" survives by coincidence of the new table;
   // "level 14 at the end of round 10" does not — god mode, 12 ranks = level − 1, lands at 13).
-  assert.equal(Number(crossing.toFixed(2)), 40,
-    'new table pin: level 2 (54 XP) is crossed by round 1\'s clear purse, so round 1 ends with '
-    + 'two banked picks — replacing the old 25.33 s eighth-body crossing');
+  assert.equal(Number(crossing.toFixed(2)), 15.33,
+    'level 2 (15 XP) is crossed by round 1\'s fifth body, so the first level is earned mid-fight; '
+    + 'the clear still pays level 3, so round 1 ends with two banked picks');
   const checkpoints = [[1, 3], [2, 4], [3, 6], [4, 7], [5, 8], [6, 9], [7, 10], [8, 11], [9, 12],
     [10, 13], [15, 17], [20, 20], [30, 25]];
   for (const [round, level] of checkpoints) {

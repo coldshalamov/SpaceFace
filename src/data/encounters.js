@@ -587,11 +587,6 @@ export function tollAmountFor(cargoValue) {
   return Math.max(50, Math.round(raw / 10) * 10);
 }
 
-/** All encounters whose tier matches, as an array (stable order = definition order). */
-export function encountersByTier(tier) {
-  return Object.values(ENCOUNTERS).filter((e) => e.tier === tier);
-}
-
 /** Encounters schedulable in a sector = those with at least one matching zone type present. */
 export function encountersForZoneTypes(zoneTypeSet, tier) {
   const out = [];

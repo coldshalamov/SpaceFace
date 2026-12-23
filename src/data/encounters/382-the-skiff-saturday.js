@@ -223,6 +223,15 @@ export default defineEncounter(trigger, {
     "actor": "mule_trader"
   },
   "livedVignette": true,
+  "stranger": {
+    "sectorId": "sector_tethys_junction",
+    "at": {
+      "x": -450,
+      "z": 980
+    },
+    "noticeR": 700,
+    "minSimS": 0
+  },
   "motive": "lane_courtesy",
   "engagementTrigger": "hailed",
   "title": "SKIFF SATURDAY",

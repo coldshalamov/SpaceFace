@@ -129,8 +129,3 @@ export function freshEventRecord() {
     paid: false, lastAttemptKey: null, lastResult: null,
   };
 }
-
-/** The 'next useful skill' line shown on records/results — authored per event. */
-export function nextSkillFor(def) {
-  return def.nextSkill || null;
-}

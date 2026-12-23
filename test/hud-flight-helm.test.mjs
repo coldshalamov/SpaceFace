@@ -205,11 +205,10 @@ test('an unrelated objective marker near a station does not make that berth "cho
 
 test('the opening asks one thing at a time: no berth chip until the loose rock is latched and thrown', () => {
   const st = station(10, 340, 0);
-  const opening = (beatDoneAt, rescue = null) => world({ stations: [st],
-    extra: { state: { onboarding: { active: true, finished: false, beatDoneAt, rescue } } } });
+  const opening = (beatDoneAt) => world({ stations: [st],
+    extra: { state: { onboarding: { active: true, finished: false, beatDoneAt } } } });
   assert.equal(resolveBerthOffer(opening({})), null, 'the rock is the first instruction');
-  assert.equal(resolveBerthOffer(opening({ rope: 5 }, { current: 'swing' })), null, 'and the throw is still owed');
-  assert.ok(resolveBerthOffer(opening({ rope: 5 }, { current: null })), 'the throw landed: the berth is next');
+  assert.ok(resolveBerthOffer(opening({ rope: 5 })), 'the throw landed: the berth is next');
   assert.ok(resolveBerthOffer(opening({ dock: 3 })), 'a pilot who already docked keeps the offer');
   const picked = world({ stations: [st], targetId: 10,
     extra: { state: { onboarding: { active: true, finished: false, beatDoneAt: {} } } } });

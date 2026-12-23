@@ -86,16 +86,3 @@ export function impactRadiusWU(targetRadius, amount, profile) {
   const force = impactForceScale(amount, profile);
   return clamp(body * 0.16 * (0.62 + force * 0.72), 0.65, 5.8);
 }
-
-/**
- * The gain/rate pair an impact voice should use for the same force. This is deliberately small
- * arithmetic shared by tests and the audio owner; it never decides WHICH material recipe speaks.
- */
-export function impactAudioForce(amount, profile, out = null) {
-  const target = out || {};
-  const force = impactForceScale(amount, profile);
-  target.force = force;
-  target.gainScale = clamp(0.68 + force * 0.34, 0.72, 1.28);
-  target.rateScale = clamp(1.16 - force * 0.22, 0.78, 1.12);
-  return target;
-}

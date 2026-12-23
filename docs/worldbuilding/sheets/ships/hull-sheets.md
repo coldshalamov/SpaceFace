@@ -40,9 +40,9 @@ The `signature` value per hull, exactly (the job that writes each reader is name
 
 | Hull (id) | `signature` | Reader |
 |---|---|---|
-| Hitch (`ship_kestrel`) | `{ verb: 'Reel', reelRateMult: 1.3, latchKickMult: 1.33 }` | CONTENT-HULL-VERBS |
+| Hitch (`ship_kestrel`) | `{ verb: 'Reel', reelRateMult: 1.5, latchKickMult: 2 }` | CONTENT-HULL-VERBS |
 | Pelican | `{ verb: 'Drop', podDrop: true }` | CONTENT-HULL-VERBS |
-| Shiv (`ship_wasp`) | `{ verb: 'Burn', afterburnS: 1.5, afterburnCdS: 6 }` | CONTENT-HULL-VERBS |
+| Shiv (`ship_wasp`) | `{ verb: 'Burn', burnDurS: 1.5, burnCdS: 6, burnTopSpeedPct: 0.4, lockThrust: true }` | CONTENT-HULL-VERBS |
 | Mule | `{ verb: 'Bowl', bowl: true }` | PLAY-HULL-BOWL |
 | Drifter | `{ verb: 'Spike', bowLock: { maxMass: 144, lockLength: 22, snapSpeed: 180 } }` | PLAY-HULL-SPIKE |
 | Hornet | `{ verb: 'Fling', launchMult: 1.8, letGoBoost: 40 }` | PLAY-HULL-FLING |
@@ -69,7 +69,7 @@ hour about a quarter earlier. Fight distance is the 60° chase at 144 WU.
 ### 3.1 Hitch · T0 · free at Helios · hour 0
 - **Fantasy.** A tug that thinks it is a fighter.
 - **Builder.** The Pit's survey slip, the repossessed "Borrowed Time" line Helios still keeps on its own slip. A long conical pressure hull on a drum drive, armoured shoulder sponsons, DIE LAUGHING stencilled on the port plate. Shape language: round pressure vessel, bolted-on armour, everything a little too big for the frame.
-- **Rule · Reel.** The Rope reels 30 % faster and the latch kick is a third stronger (CONTENT-HULL-VERBS).
+- **Rule · Reel.** The Rope reels half again as fast and the latch kick is twice as strong (built).
 - **Shows it.** A fat Rope drum on the spine behind the canopy, gunmetal with two cyan-lit flanges: the brightest lamp on the hull.
 - **Silhouette at fight distance.** A cone with two shoulders and a bright bump on its back.
 - **Fittings that show.** Winch drum (dorsal), mining head (chin), twin bow barrels.
@@ -294,7 +294,7 @@ Yard goods are existing commodities: Hull Plate `cmdty_comp_hullplate`, Composit
 
 ## 7 · Changes to existing rows (the lead applies)
 
-- **CONTENT-HULL-VERBS.** Write its four rules as the `signature` block in §2 (`signature: { verb: 'Reel', reelRateMult: 1.3, latchKickMult: 1.33 }`, `{ verb: 'Drop', podDrop: true }`, `{ verb: 'Burn', afterburnS: 1.5, afterburnCdS: 6 }`, `{ verb: 'Two lines', lines: 2 }`) and add the one pass-through `signature: shipDef.signature || null` to the `computeDerivedStats` return (`src/systems/ships.js:1778`). Its systems read `player.data.derived.signature`. The Wasp rule is the afterburner, not ships.md's no-collision dash.
+- **CONTENT-HULL-VERBS.** Write its four rules as the `signature` block in §2 (`signature: { verb: 'Reel', reelRateMult: 1.5, latchKickMult: 2 }`, `{ verb: 'Drop', podDrop: true }`, `{ verb: 'Burn', burnDurS: 1.5, burnCdS: 6, burnTopSpeedPct: 0.4, lockThrust: true }`, `{ verb: 'Two lines', lines: 2 }`) and add the one pass-through `signature: shipDef.signature || null` to the `computeDerivedStats` return (`src/systems/ships.js:1778`). Its systems read `player.data.derived.signature`. The Wasp rule is the afterburner, not ships.md's no-collision dash.
 - **CONTENT-HULL-VERBS** (card line). Its "each rule is one line on the ship's shop card" is the `shopLine` field written by CONTENT-HULL-SIGNATURES from §3; CONTENT-HULL-VERBS writes no shop card text of its own.
 - **CONTENT-HULL-VERBS** (art). Its "shown by something on the hull" is built by FX-HITCH-DRUM, FX-SHIV-BURNER, FX-HAWSER-TWIN-WINCH and FX-LOAD-SHOWS (the Pelican's pod racks); the row itself does no Forge work.
 - **PLAY-HULL-ROLLOUT.** No change: it reads `signatureLine`, and CONTENT-HULL-SIGNATURES gives every hull one.

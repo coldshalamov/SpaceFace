@@ -25,6 +25,7 @@ import { playerProfile } from '../save/store/playerProfile.js';
 import { hash32, wrapAngle } from '../core/rng.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { applyFirstHourDefaults, firstHourRowsFor } from '../data/firstHourProfileKeys.js';
+import { CAST_DEED_KEYS } from '../data/cast/index.js';
 import { SWARM_TOOL_CARDS, SWARM_TOOL_ROUNDS, swarmToolShown } from '../data/pilotRecord.js';
 import { evaluateUnlocks } from './survivalUnlocks.js';
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
@@ -53,13 +54,14 @@ import {
   circuitRecordIdentity,
   normalizeCircuitState,
 } from './survivalCircuit.js';
+import { SWARM_HULL_UNLOCKS } from '../data/survivalUnlocks.js';
 import {
   applyCrossoverResult,
   recordSwarmDiscovery,
   crossoverFactsFor,
   emptyCrossover,
   migrateCrossover,
-  registerCrossoverReader,
+  registerCrossoverReader, recoverSaucerProgress, saucerFlightAvailable,
 } from '../data/swarmCrossover.js';
 import { SWARM_RANK_TRAITS, swarmRunRank } from '../data/swarmRanks.js';
 import { KNOWN_TRICK_IDS, STUNT_VARIANT_NAMES, TRICK_DEFINITIONS } from '../combat/stuntRecognition.js';
@@ -1177,6 +1179,15 @@ function migrateProfile(raw) {
     lineMeta: migrateLineMeta(src.lineMeta),
     resume: normalizeSwarmResume(src.resume),
   };
+  for (const row of history) recoverSaucerProgress(profile.crossover, row);
+  // Older profiles recorded hulls on the manifest, in discoveries or in run builds.
+  const used = new Set([...profile.hangar.ownedHulls, ...Object.keys(profile.crossover.seenHulls)]);
+  for (const row of history) {
+    for (const id of [row.hullId, row.swarmBuild?.hullId, row.openingEquipment?.hullId]) if (id) used.add(id);
+  }
+  for (const entry of SWARM_HULL_UNLOCKS) {
+    if (used.has(entry.grants.hulls[0])) unlocks[entry.id] ??= { condition: 'previously_flown' };
+  }
   // V2 was previously a future version and may already contain fields this build does not own.
   if (version >= 2) {
     for (const key of Object.keys(src)) {
@@ -1392,6 +1403,29 @@ export function recordFirstHourVerb(verb) {
   const profile = loadCrucibleMeta();
   profile.verbsDone[verb] += 1;
   return saveCrucibleMeta(profile);
+}
+
+/** The six things the cast remembers a pilot for. One count, read by both doors. */
+export function recordPilotDeed(deed, storage = liveStorage()) {
+  if (!CAST_DEED_KEYS.includes(deed)) return false;
+  const profile = loadCrucibleMeta(storage);
+  profile.pilotDeeds[deed] += 1;
+  return saveCrucibleMeta(profile, storage);
+}
+
+export function readPilotDeeds(storage = liveStorage()) {
+  return loadCrucibleMeta(storage).pilotDeeds;
+}
+
+/** What Madame Kiln has already mentioned. Hers is one record on the profile, in both doors. */
+export function readKilnSeen(storage = liveStorage()) {
+  return loadCrucibleMeta(storage).kilnSeen;
+}
+
+export function writeKilnSeen(seen, storage = liveStorage()) {
+  const profile = loadCrucibleMeta(storage);
+  profile.kilnSeen = seen;
+  return saveCrucibleMeta(profile, storage);
 }
 
 /** Same receipts on both buses: the page reveals immediately, only the sim persists. */
@@ -1794,6 +1828,9 @@ export function mergeCrucibleProfiles(primary, secondary) {
   const crossA = migrateCrossover(a.crossover);
   const crossB = migrateCrossover(b.crossover);
   out.crossover = migrateCrossover({
+    saucerOffered: crossA.saucerOffered || crossB.saucerOffered,
+    saucerFlown: crossA.saucerFlown || crossB.saucerFlown,
+    saucerClaimed: crossA.saucerClaimed || crossB.saucerClaimed,
     earned: { ...crossB.earned, ...crossA.earned },
     seenHulls: { ...crossB.seenHulls, ...crossA.seenHulls },
     seenWeapons: { ...crossB.seenWeapons, ...crossA.seenWeapons },
@@ -1816,11 +1853,11 @@ export function mergeCrucibleProfiles(primary, secondary) {
   // First-hour additive counters are monotonic proof of use: preserve the higher side
   // instead of letting the empty-profile default reset a counter another shell advanced.
   out.runsStarted = mergeInt(a.runsStarted, b.runsStarted);
-  for (const bag of ['verbsDone', 'toolsSeen']) {
-    for (const key of new Set([...Object.keys(a[bag]), ...Object.keys(b[bag])])) {
-      out[bag][key] = mergeInt(a[bag][key], b[bag][key]);
-    }
-  }
+  const mergeCounts = (into, x, y) => {
+    for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) into[key] = mergeInt(x[key], y[key]);
+  };
+  for (const bag of ['verbsDone', 'toolsSeen', 'pilotDeeds']) mergeCounts(out[bag], a[bag], b[bag]);
+  for (const part of ['deeds', 'used']) mergeCounts(out.kilnSeen[part], a.kilnSeen[part], b.kilnSeen[part]);
   // Unknown top-level keys (a newer schema riding inside the bag) pass through; the imported
   // copy wins a conflict, matching migrateProfile's own passthrough rule.
   for (const key of Object.keys(b)) {
@@ -1847,6 +1884,8 @@ export function recordRulesFor(result = {}, run = {}) {
   else if (result.circuit != null || (run.telemetry && run.telemetry.circuit != null)
     || provided.circuit != null) rules.mode = 'swarm_circuit';
   else rules.mode ??= result.ruleset ?? run.ruleset ?? run.kind ?? null;
+  if (provided.saucer || [result.hullId, result.swarmBuild?.hullId, run.telemetry?.hullId,
+    result.openingEquipment?.hullId].includes('ship_saucer')) rules.saucer = true;
   rules.arenaId ??= result.arenaId ?? run.arenaId ?? null;
   rules.mutators = normalizeMutators(provided.mutators ?? result.mutators ?? run.mutators);
   const circuitSrc = result.circuit ?? run.telemetry?.circuit;
@@ -2347,6 +2386,7 @@ function hangarBankInput(result, run) {
 }
 
 export function settleCrucibleRun({ result, run, profile = null, storage = liveStorage() } = {}) {
+  if (run?.telemetry?.saucerFlight || result?.saucerFlight) return null;
   const loaded = profile ? migrateProfile(profile) : loadCrucibleMeta(storage);
   // RC-CRUCIBLE-DOOR (row 481): the drill's promise — "no records, no rewards, nothing carried
   // back". recordRulesFor is the one normalization: an explicit practice flag on either input
@@ -2451,7 +2491,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     compact.ladderDelta = ladderEval.delta;
   }
   // SWARM-06: the crossover ledger — a Swarm run whose cleared span covers an earn wave (the
-  // Zone 3 boss for the Saucer) writes the proof here. Practice runs and non-swarm rulesets
+  // Round 10 boss for the Saucer) writes the proof here. Practice runs and non-swarm rulesets
   // earn nothing; already-earned ids never re-fire (applyCrossoverResult owns both laws).
   // SWARM-08 B5 — a Circuit journey proves nothing on the ordinary Swarm crossover ledger.
   const crossEval = isCircuit
@@ -2460,6 +2500,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
       ...crossoverFactsFor(compact),
       at: recordedAt,
     });
+  if (!isCircuit && !isPractice) recoverSaucerProgress(crossEval.crossover, compact);
   if (crossEval.earned.length) {
     compact.crossoverEarned = crossEval.earned.map((entry) => entry.id);
   }
@@ -2486,8 +2527,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
       ...pickIds.filter((id) => typeof id === 'string' && id.startsWith('wpn_')),
     ])];
     const hullId = (run && run.telemetry && run.telemetry.hullId)
-      || (result && result.hullId)
-      || null;
+      || result?.swarmBuild?.hullId || result?.hullId || null;
     const discoveryWave = Number.isInteger(compact.deepestWave) && compact.deepestWave > 0 ? compact.deepestWave : 1;
     crossEval.crossover = recordSwarmDiscovery(crossEval.crossover, {
       weaponIds, hullId, wave: discoveryWave, at: recordedAt,
@@ -2583,28 +2623,6 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
   };
 }
 
-/** Restore a pre-packet player blob the way saveSystem._restorePlayer does (shallow-merge bags). */
-export function restorePlayerFromSaveBlob(livePlayer, savedPlayer) {
-  if (!savedPlayer || typeof savedPlayer !== 'object') return livePlayer;
-  const player = livePlayer;
-  const cargo = player.cargo;
-  for (const key of Object.keys(savedPlayer)) {
-    if (key === 'cargo') continue;
-    const incoming = savedPlayer[key];
-    const existing = player[key];
-    if (
-      incoming && typeof incoming === 'object' && !Array.isArray(incoming)
-      && existing && typeof existing === 'object' && !Array.isArray(existing)
-    ) {
-      player[key] = Object.assign({}, existing, incoming);
-      continue;
-    }
-    player[key] = incoming;
-  }
-  player.cargo = cargo;
-  return player;
-}
-
 // SWARM-06: the crossover read port — ships.js sits upstream of this module (survivalMutators
 // imports it), so the shipyard's buy gate cannot import survivalRecords without a cycle. The
 // port hands the gate the bag's own migrated read: no reader, empty ledger, never a guessed earn.
@@ -2614,7 +2632,20 @@ registerCrossoverReader(() => {
   } catch {
     return null;
   }
+}, () => {
+  const profile = loadCrucibleMeta();
+  const ledger = profile.crossover;
+  if (!ledger.earned['hull:ship_saucer'] || ledger.saucerClaimed) return false;
+  ledger.saucerClaimed = true;
+  return saveCrucibleMeta(profile);
 });
+
+export function takeSaucerFlight() {
+  const profile = loadCrucibleMeta();
+  if (!saucerFlightAvailable(profile)) return false;
+  profile.crossover.saucerFlown = true;
+  return saveCrucibleMeta(profile);
+}
 
 // Row 489: the same read port for the Line ledger — ships.js's buy gate reads
 // it without an import cycle; a missing reader is the empty ledger.

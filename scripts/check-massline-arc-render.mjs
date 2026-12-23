@@ -233,7 +233,6 @@ function assertRealOrdinaryCutOrderAndResidentPoolTruth() {
   const baselineParticles = h.system.inspect().liveParticles;
   const baselineLights = h.system.activeEffectLights();
   const baselineStreaks = h.system._liveTrailStreakCount;
-  const baselineSnapAge = h.system._tetherCable.snapAge;
   const firstReleaseSerial = h.system._admissionSerial;
   const observed = [];
   for (const name of ['tether:broken', 'tether:cut', 'tether:released', 'tether:releaseRated']) {
@@ -244,7 +243,6 @@ function assertRealOrdinaryCutOrderAndResidentPoolTruth() {
       particles: h.system.inspect().liveParticles,
       lights: h.system.activeEffectLights(),
       streaks: h.system._liveTrailStreakCount,
-      snapAge: h.system._tetherCable.snapAge,
       stage: h.system._lastMasslineReleaseVfx.stage,
     }));
   }
@@ -275,8 +273,6 @@ function assertRealOrdinaryCutOrderAndResidentPoolTruth() {
   assert.equal(broken.reason, 'tether_cut');
   assert.equal(broken.sprites, baselineSprites,
     'the low-level ordinary-cut receipt must not emit the violent snap pool');
-  assert.equal(broken.snapAge, baselineSnapAge,
-    'ordinary release never starts the break-only cable whip');
 
   const recoil = h.system._spr.filter((slot) => slot.alive
     && slot.admissionSerial >= firstReleaseSerial

@@ -35,10 +35,6 @@ export function bookIndexFor(simTime) {
   return book < 0 ? 0 : book >= WORLD_BOOK_COUNT ? WORLD_BOOK_COUNT - 1 : book;
 }
 
-export function bookStartTime(book) {
-  return Math.max(0, Math.floor(Number(book) || 0)) * WORLD_BOOK_SECONDS;
-}
-
 // ── W-TIDE ────────────────────────────────────────────────────────────────────
 export const TIDE = Object.freeze({
   max: 1,

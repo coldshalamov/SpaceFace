@@ -2,6 +2,7 @@
 // cells and stable variations from hash32(col,row). The 3D scene owns
 // machines, the rover and conduit networks.
 import { hash32 } from '../../core/rng.js';
+import { canvasFamily } from '../canvasFonts.js';
 import { SITE_MACHINE_BY_ID } from '../../data/sites.js';
 import { drillTierReqForOre } from '../../systems/drill.js';
 
@@ -218,7 +219,7 @@ function paintVein(g, x, y, c, r, ore, tierLocked) {
     g.lineWidth = 1.5;
     g.strokeRect(x + 3.5, y + 3.5, TILE - 7, TILE - 7);
     g.fillStyle = '#ff8a4a';
-    g.font = `bold 12px ${g._monoFamily || 'monospace'}`;
+    g.font = `bold 12px ${g._monoFamily || canvasFamily('code')}`;
     g.textAlign = 'center';
     g.fillText(`MK${tierLocked}`, x + TILE / 2, y + TILE / 2 + 4);
   }
@@ -301,7 +302,7 @@ export function createStrataCache({ cols, rows, isSurveyed, drillTier, monoFamil
     canvas.height = rows * TILE;
   }
   const g = canvas ? canvas.getContext('2d', { alpha: false }) : null;
-  if (g) g._monoFamily = monoFamily || 'monospace';
+  if (g) g._monoFamily = monoFamily || canvasFamily('code');
 
   function solidAtFactory(field) {
     return (c, r) => {

@@ -15,7 +15,6 @@ const C = 'html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-galax
 const W = `${P} :is(.sx-sw)`;
 const H = `${P}.orr-help`;
 const V = `${P}.orr-saveload`;
-const D = 'html:root[data-sf-mobile="1"] body #screens#screens > .k-screen.sf-crucible-door[data-door-view="play"]';
 const A = 'html:root[data-sf-mobile="1"] body #screens#screens#screens #sf-automation';
 /** The title on a phone, on its side or held upright. No data-sf-mobile and no phone class in the selectors (see
  *  the block's note); pointer:coarse is the touch deck's own test, so a short or narrow desktop window, touch screen
@@ -1141,16 +1140,6 @@ ${P}:is(#sf-techtree, #sf-pilottree).con-research > .k-foot .con-back.sf-back.k-
   ${P}.con-achievements > .con-medal-read { grid-area:read !important; align-self:start !important; }
   ${P}.con-achievements > .k-foot.con-foot { grid-area:foot !important; flex-wrap:wrap !important; row-gap:2px !important; column-gap:14px !important; }
   ${P}.con-achievements .k-hang.con-filters { margin:0 !important; }
-}
-/* The Swarm door's touch flag keeps the ship inline at every landscape height. */
-@media (orientation:landscape) {
-  ${D} > .sf-play .sf-play__alt { display:contents !important; }
-  ${D} > .sf-play .sf-play__back { order:-3 !important; position:sticky !important; top:6px !important; z-index:6 !important;
-    align-self:flex-end !important; margin:0 0 -44px auto !important; min-height:44px !important; min-width:88px !important;
-    background:rgb(12 12 13 / .96) !important; }
-  ${D} > .sf-play .sf-play__quiet { min-height:44px !important; margin-top:8px !important; }
-  ${D} > .sf-play .sf-play__key { display:none !important; }
-  ${D} > .sf-play .sf-play__pitch { display:block !important; }
 }
 /* Save / Load on a short landscape phone: Export, Import and Back are pinned in the header, top right (44px keys),
    and the slot's own Load / Save here / Delete row sits at the top of its card, above the facts, never below the fold. */

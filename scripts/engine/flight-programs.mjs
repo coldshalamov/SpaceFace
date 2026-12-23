@@ -4,7 +4,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { readFileSync, openSync, readSync, closeSync, existsSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { register } from 'node:module';
 import { CAS_FRAG } from '../../src/render/cas.js';
 import { spacefaceProgramSourceKey } from '../../vendor/three.module.js';
@@ -581,7 +581,7 @@ function createCaptureRenderer(THREE, profile, factory, options = {}) {
   return { renderer, gl, state };
 }
 
-function lightingScene(THREE, profile = {}) {
+export function lightingScene(THREE, profile = {}) {
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x000000, 0.0001);
   const env = new THREE.Texture();
@@ -653,14 +653,16 @@ function objectForScenario(THREE, scenario, layout = 'native', batchedGeometry =
       return g;
     })();
     const mesh = new THREE.BatchedMesh(1, 4, 6, material);
+    // The crowd's batches carry their finish in a palette, never a batch colour.
+    const coloured = scenario.layout !== 'instance';
     try {
       const gid = mesh.addGeometry(batchGeo);
       const iid = mesh.addInstance(gid);
       mesh.setMatrixAt(iid, new THREE.Matrix4());
-      mesh.setColorAt(iid, new THREE.Color(1, 1, 1));
+      if (coloured) mesh.setColorAt(iid, new THREE.Color(1, 1, 1));
     } catch { /* keep a bare batch object; the program key is still exercised */ }
     if (mesh.geometry === null || mesh.geometry === undefined) mesh.geometry = batchGeo;
-    if (mesh._colorsTexture === null) {
+    if (coloured && mesh._colorsTexture === null) {
       mesh._colorsTexture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     }
     return mesh;
@@ -712,7 +714,7 @@ function runCapturePass(THREE, profile, factory, scenarios, options = {}) {
       restoredVisibility.push(scenario.material);
       scenario.material.visible = true;
     }
-    const obj = objectForScenario(THREE, scenario, layout, batchedGeometry);
+    const obj = scenario.object || objectForScenario(THREE, scenario, layout, batchedGeometry);
     obj.position.set(0, 0, -5);
     obj.frustumCulled = false;
     if (obj.name === '') obj.name = scenario.label || scenario.source || '';
@@ -958,26 +960,168 @@ function createGltfMaterial(THREE, record, flags) {
   return material;
 }
 
-function createFoundryLightingStub(THREE) {
-  const uniforms = {
-    foundryLayers: { value: new THREE.Texture() },
-    foundryBounds: { value: new THREE.Vector4(0, 0, 1, 1) },
-    foundryWorldToHall: { value: new THREE.Matrix4() },
-    foundryDials: { value: new THREE.Vector3(0, 1, 0) },
-    foundryHousePulse: { value: 1 },
-    foundryRim: { value: new THREE.Color(0) },
-    foundryEvent: { value: new THREE.Texture() },
-    foundryEventRect: { value: new THREE.Vector4(0, 0, 1, 1) },
-    foundryOccupancy: { value: new THREE.Texture() },
+// The hulls a Swarm round can field and the Foundry's rocks, from the producers that draw them: the
+// release render packages through the composer, and the rock pool. A launch links a body's program
+// from what it is really wearing, so no stand-in material will do. Node-side: embedded textures are
+// blanks, since only their presence picks a program. Needs a canvas `document`.
+export async function buildSwarmCast(repoRoot = REPO_ROOT) {
+  const THREE = await import('three');
+  const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js');
+  const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js');
+  const { lookupAsset } = await import('../../src/render/assetIndex.js');
+  const { prepareRenderPackageBlueprint, assembleRenderPackageRecord } = await import('../../src/render/assetLoader.js');
+  const { createRenderPackageLoader } = await import('../../src/render/renderPackageLoader.js');
+  const { registerEmbeddedKtx2Textures } = await import('../../src/render/embeddedKtx2Textures.js');
+  const { buildComposedShip, authoredPreloadPlanForEntity } = await import('../../src/render/partsLibrary.js');
+  const { swarmRunEnemyIds } = await import('../../src/render/contentManifest.js');
+  const { makeEnemySpawnSpec } = await import('../../src/systems/enemySpawnSpec.js');
+  const { makeShipEntitySpec, fittingsFromDefaultModules } = await import('../../src/systems/ships.js');
+  const { NEW_GAME_STARTERS } = await import('../../src/data/newGameDefaults.js');
+  const { createVisualFactory } = await import('../../src/render/visualFactory.js');
+  const { createAsteroidInstancePool, registerAsteroidBaseLeaf, disposeAsteroidInstancePool } = await import(
+    '../../src/render/instanceLayer/instanceLayer.js');
+
+  const loaders = [];
+  const records = new Map();
+  const loadPackage = async file => {
+    const row = lookupAsset(file);
+    if (!row?.metadataUrl) throw new Error(`Swarm cast: no render package for ${file}`);
+    const url = pathToFileURL(resolve(repoRoot, row.metadataUrl));
+    const metadata = JSON.parse(await readFile(url, 'utf8'));
+    const bytes = await readFile(new URL(metadata.render.uri, url));
+    const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const blank = (_source, done) => done(new THREE.CompressedTexture([], 4, 4));
+    parser.setKTX2Loader({ parse: blank, load: blank });
+    parser.register(registerEmbeddedKtx2Textures);
+    const loader = createRenderPackageLoader({
+      loadGlb: () => parser.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), ''),
+      prepareDecoded: (decoded, meta, _, plan) => prepareRenderPackageBlueprint(row, decoded, meta, { plan }),
+    });
+    loaders.push(loader);
+    const pack = await loader.load(metadata, { baseUrl: new URL('.', url).href });
+    return assembleRenderPackageRecord(pack, row.sourceUrl, row.assetId, row);
   };
+  const record = file => {
+    if (!records.has(file)) records.set(file, loadPackage(file));
+    return records.get(file);
+  };
+
+  let entityId = 0;
+  const alive = spec => ({ ...spec, id: ++entityId, alive: true, occupantGeneration: 1 });
+  const cast = [];
+  for (const id of swarmRunEnemyIds()) {
+    cast.push({ label: id, entity: alive(makeEnemySpawnSpec(id, 1, { x: 0, z: 0 })) });
+  }
+  for (const starter of NEW_GAME_STARTERS) {
+    cast.push({ label: starter.id, entity: alive(makeShipEntitySpec(starter.shipId, {
+      isPlayer: true, team: 0, pos: { x: 0, z: 0 },
+      fittings: fittingsFromDefaultModules(starter.shipId, starter.fittedModules),
+    })) });
+  }
+
+  const scene = new THREE.Scene();
+  const ships = [];
+  const previousSelf = globalThis.self;
+  globalThis.self = previousSelf || globalThis;
+  try {
+    for (const { label, entity } of cast) {
+      const library = new Map();
+      const plan = authoredPreloadPlanForEntity(entity, { requiredWholeShip: true });
+      for (const [slot, files] of Object.entries(plan)) library.set(slot, await Promise.all(files.map(record)));
+      const root = new THREE.Group();
+      root.userData.kind = 'ship';
+      const built = buildComposedShip(entity, library, scene, root, { requiredWholeShip: true });
+      if (!built?.root) throw new Error(`Swarm cast: ${label} built no hull`);
+      root.add(built.root);
+      ships.push({ label, root });
+    }
+  } finally {
+    if (previousSelf === undefined) delete globalThis.self;
+  }
+
+  // Every rock a round can put on the floor: each common-rock bucket, the metal and crystal stones,
+  // fresh-broken chunks and the light lattice's four cells.
+  const rockData = [
+    ...Array.from({ length: 10 }, () => ({ typeId: 'ast_common_rock', material: 'rock' })),
+    { typeId: 'ast_common_rock' },
+    { typeId: 'ast_metallic', material: 'metal' },
+    { typeId: 'ast_crystalline', material: 'crystal' },
+    { typeId: 'ast_common_rock', isChunk: true },
+    { typeId: 'ast_metallic', material: 'metal', isChunk: true },
+    ...['stone', 'metal', 'diamond', 'spent'].map(opticMaterial => (
+      { typeId: 'ast_common_rock', opticMaterial, opticStructureId: 'bake' })),
+  ];
+  const factory = createVisualFactory();
+  const pool = createAsteroidInstancePool(new THREE.Scene());
+  for (const data of rockData) {
+    const entity = alive({ type: 'asteroid', radius: 12, data });
+    registerAsteroidBaseLeaf(pool, entity, factory.build(entity));
+  }
+
   return {
-    worldToHall: uniforms.foundryWorldToHall.value,
-    dials: uniforms.foundryDials.value,
-    housePulse: uniforms.foundryHousePulse,
-    uniforms,
-    eventLight: { texture: uniforms.foundryEvent.value },
-    occupancy: { texture: uniforms.foundryOccupancy.value },
+    ships,
+    rockPool: pool,
+    /** The pool's carriers, as the pool draws them. */
+    rockDraws: () => [...pool.variants, ...pool.keyed.values()].map(bucket => bucket.mesh).filter(Boolean),
+    dispose() {
+      disposeAsteroidInstancePool(pool);
+      for (const loader of loaders) loader.dispose();
+    },
   };
+}
+
+// The Foundry hall's body light as foundrySet.js tintBody hands it out, without building a hall.
+function createBakeHallTint(makeFoundryBodyLightMaterial, lighting) {
+  return {
+    tintExemplars(roots) {
+      // Cloned afresh each call: a source changes between calls when the sky is hung on it.
+      const lit = new Map();
+      const touched = [];
+      for (const root of roots) {
+        root.traverse(mesh => {
+          const source = mesh.material;
+          if (!mesh.isMesh || !source || source.transparent || source.wireframe
+              || (!source.isMeshStandardMaterial && !source.isMeshPhongMaterial && !source.isMeshLambertMaterial)) return;
+          if (!lit.has(source)) lit.set(source, makeFoundryBodyLightMaterial(source, lighting));
+          mesh.material = lit.get(source);
+          touched.push([mesh, source]);
+        });
+      }
+      return () => { for (const [mesh, source] of touched) mesh.material = source; };
+    },
+  };
+}
+
+// The carriers a Swarm crowd and rock field are really drawn with, under the Foundry's light. They go
+// to the capture pass as they are: rebuilding them would change their attributes and so their program.
+async function collectCrowdScenarios(repoRoot, { foundryLighting, disposables }) {
+  const THREE = await import('three');
+  const { makeFoundryBodyLightMaterial } = await import('../../src/render/arenaSets/foundryStoredLightMaterial.js');
+  const { crowdProgramLayouts } = await import('../../src/render/instanceLayer/bodyArchetypes.js');
+  const { bindEnvironmentToStandardMaterials } = await import('../../src/render/residencyManager.js');
+  const cast = await buildSwarmCast(repoRoot);
+  const hall = createBakeHallTint(makeFoundryBodyLightMaterial, foundryLighting);
+  const roots = cast.ships.map(ship => ship.root);
+  // A hull can reach the crowd before or after the renderer hangs the sky's reflection on it, and the
+  // two select different shared families.
+  const bare = crowdProgramLayouts(roots, { foundry: hall });
+  const sky = new THREE.Texture();
+  sky.mapping = THREE.CubeUVReflectionMapping;
+  sky.image = { height: 2048 };
+  for (const root of roots) bindEnvironmentToStandardMaterials(root, sky);
+  const reflective = crowdProgramLayouts(roots, { foundry: hall });
+  const rocks = cast.rockDraws();
+  const releaseRockLight = hall.tintExemplars(rocks);
+  disposables.push(bare.dispose, reflective.dispose, releaseRockLight, () => cast.dispose(), () => sky.dispose());
+  const scenario = (draw, label) => ({
+    object: draw, material: draw.material, geometry: draw.geometry, label,
+    layout: draw.isInstancedMesh ? 'instanced' : draw.isBatchedMesh ? 'batched' : 'native',
+    sourceKind: 'fitted', kind: 'mesh', pass: 'world',
+  });
+  return [
+    ...[...bare.draws, ...reflective.draws].map((draw, i) => scenario(draw, `crowd:hull:${i}`)),
+    ...rocks.map(draw => scenario(draw, `crowd:rock:${draw.name}`)),
+  ];
 }
 
 function materialHookKey(material) {
@@ -1637,6 +1781,8 @@ const SURFACE_LAYOUTS = Object.freeze({
   'illustrated-instance': ['instanced', 'batched'],
   'illustrated-instance-env': ['instanced', 'batched'],
   triplanar: ['instanced'],
+  'triplanar-instance': ['instanced'],
+  'triplanar-instance-env': ['instanced'],
   prism: ['instanced'],
   parallax: ['instanced'],
   diffuse: ['instanced'],
@@ -1646,6 +1792,23 @@ const SURFACE_LAYOUTS = Object.freeze({
   sprite: ['native'],
 });
 const INSTANCING_COLOR_SURFACES = new Set(['triplanar', 'prism', 'parallax', 'diffuse']);
+
+/** The vertex layouts a surface family is baked in. A family with no row would ship without its
+ *  programs and link each one mid-launch, so the bake stops and names it instead of guessing. */
+export function surfaceLayouts(family) {
+  if (!Object.hasOwn(SURFACE_LAYOUTS, family)) {
+    throw new Error(`Flight program bake: surface family "${family}" has no row in SURFACE_LAYOUTS`);
+  }
+  return SURFACE_LAYOUTS[family];
+}
+
+// Rows no Swarm room and no Helios place draws, left out so the table stays inside its budget. Only the
+// old rigid batcher tints a batch, and renderer.js arms it for `?rigidOpaqueBatch=1` alone: the
+// crowd's batches carry no batch colour.
+function drawnOnlyByRigidBench(descriptor) {
+  return !!(descriptor.batching && descriptor.batchingColor)
+    && (descriptor.shaderID === 'depth' || descriptor.surface === 'body' || descriptor.surface === 'illustrated');
+}
 
 function descriptorLayout(descriptor = {}) {
   if (descriptor.batching) return 'batched';
@@ -1673,20 +1836,25 @@ export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, 
     const profiles = programTable.FLIGHT_CAPABILITY_PROFILES;
     const desktop = programTable.resolveFlightCapabilityProfile('desktop');
     const phone = programTable.resolveFlightCapabilityProfile('phone');
-    const foundryLighting = createFoundryLightingStub(THREE);
-
     const disposables = [];
     try {
+    // A real stored light over a blank bake: the hall's own shader, registered as a hall light, so a
+    // tinted hull is accepted by the crowd's surface carriers exactly as it is in a round.
+    const { createFoundryStoredLight } = await import('../../src/render/arenaSets/foundryStoredLightMaterial.js');
+    const foundryLighting = createFoundryStoredLight(
+      { layers: new Uint8Array(4 * 4 * 4), width: 4, height: 4, minX: -1, maxX: 1, minZ: -1, maxZ: 1 },
+      resource => { disposables.push(() => resource?.dispose?.()); return resource; });
     const authored = await collectAuthoredScenarios(THREE, repoRoot, { places, foundryLighting, log });
     const preRenderer = createCaptureRenderer(THREE, desktop, programTable.flightProgramFactory).renderer;
     const procedural = await collectProceduralScenarios(THREE, repoRoot, {
       backgroundRenderer: preRenderer, foundryLighting, make2dCanvas, disposables, log,
     });
-    const scenarios = [...authored, ...procedural];
+    const crowd = await collectCrowdScenarios(repoRoot, { foundryLighting, disposables });
+    const scenarios = [...authored, ...procedural, ...crowd];
     if (log) {
       const counts = {};
       for (const sc of scenarios) { const pfx = String(sc.label || '').split(':')[0]; counts[pfx] = (counts[pfx] || 0) + 1; }
-      log(`scenario materials ${scenarios.length} (${authored.length} authored, ${procedural.length} procedural) ` + JSON.stringify(counts));
+      log(`scenario materials ${scenarios.length} (${authored.length} authored, ${procedural.length} procedural, ${crowd.length} crowd) ` + JSON.stringify(counts));
     }
     if (!scenarios.length) throw new Error('No flight program recipes were collected');
 
@@ -1730,17 +1898,16 @@ export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, 
       const hit = familyByMaterial.get(scenario.material);
       if (!hit || hit.kind !== 'surface') continue;
       const existing = representatives.get(hit.family);
-      if (!existing || (hit.family === 'prism' && Number(scenario.material.transmission) > 0 && !(Number(existing.material.transmission) > 0))) {
+      if (!existing || (existing.object && !scenario.object)
+          || (hit.family === 'prism' && Number(scenario.material.transmission) > 0 && !(Number(existing.material.transmission) > 0))) {
         representatives.set(hit.family, scenario);
       }
     }
     const layoutScenarios = [];
     for (const [family, scenario] of representatives) {
-      const layouts = SURFACE_LAYOUTS[family];
-      if (!layouts) continue;
-      for (const layout of layouts) {
+      for (const layout of surfaceLayouts(family)) {
         layoutScenarios.push({
-          ...scenario, layoutTarget: layout,
+          ...scenario, object: null, layoutTarget: layout,
           instancingColor: layout === 'instanced' && INSTANCING_COLOR_SURFACES.has(family),
           label: `${scenario.label}#${layout}`,
         });
@@ -1780,9 +1947,9 @@ export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, 
       const family = descriptor.surface || null;
       const effect = descriptor.effect || null;
       const layout = descriptorLayout(descriptor);
+      if (drawnOnlyByRigidBench(descriptor)) continue;
       if (family) {
-        const allowed = SURFACE_LAYOUTS[family] || ['native'];
-        if (!allowed.includes(layout)) continue;
+        if (!surfaceLayouts(family).includes(layout)) continue;
         // Prism always uses transmission glass in play.
         if (family === 'prism' && !descriptor.transmission) continue;
       } else if (effect) {

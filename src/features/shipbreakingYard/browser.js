@@ -53,11 +53,6 @@ export function createShipbreakingYardBrowser({ deckProvider } = {}) {
   };
 }
 
-/** Spread into the browser registry lookup only. Not imported by Node factory tables. */
-export function createShipbreakingYardBrowserEntries() {
-  return [['shipbreakingYardBrowser', createShipbreakingYardBrowser()]];
-}
-
 /** Call after render.prepareFrame and before drawPreparedFrame, beside bomb presentation. */
 export function presentShipbreakingYardFrame(state) {
   return PRESENTERS.get(state)?.frame(state) || false;

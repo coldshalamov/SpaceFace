@@ -70,6 +70,7 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { resolveWallImpact, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
+import { holdHaulKnock } from '../combat/haulState.js';
 import { deliverContinuousImpulseInto } from '../combat/physicalEffects.js';
 import { CRYO_LOCK_DURATION_TICKS, CRYO_LOCK_STATUS_ID } from '../combat/cryoLock.js';
 import { BURNING_STATUS_ID, resolveThermalShock } from '../combat/thermalShock.js';
@@ -207,6 +208,13 @@ function arenaDynamicBodies(state) {
 function arenaIndexedTypeRows(state, lane) {
   if (entityIndexFresh(state) && Array.isArray(state.entityIndex[lane])) return state.entityIndex[lane];
   return (state && state.entityList) || [];
+}
+/**
+ * May the room push this loose rock or wreck? Not a fixed one, and not one whose `physicsBody` is
+ * `false`, like a ship aboard a haul: another system moves it, and asking for its spec gives it a body.
+ */
+function roomMayPush(entity) {
+  return entity.physicsBody !== false && entity.physicsBody?.dynamic !== false;
 }
 // The Lagrange throat: a centre held inside the radius this long is consumed; the pilot pays a
 // fraction of max hull per second instead; a towed totem is shoved back out at this acceleration.
@@ -1275,7 +1283,7 @@ export const survivalArena = {
     for (const lane of ['asteroids', 'wrecks']) {
       for (const entity of arenaIndexedTypeRows(state, lane)) {
         if (!entity || entity.alive === false || !entity.pos || entity.data?.roomOwner === ARENA_ROOM_OWNER) continue;
-        if (!(entity.physicsBody?.dynamic !== false)) continue;
+        if (!roomMayPush(entity)) continue;
         const dx = entity.pos.x - level.at.x;
         const dz = entity.pos.z - level.at.z;
         const overX = Math.abs(dx) - level.halfX;
@@ -2043,7 +2051,8 @@ export const survivalArena = {
         // A cone-backed current is driven by the field kernel; only an uncovered one
         // loops the body snapshot below, on the same captured `fields` the loop reads.
         if (!coneFieldBacksCurrent(fields, toy)) needsBodies = true;
-      } else if (toy.kind === 'crane' || toy.kind === 'plate' || toy.kind === 'gate' || toy.kind === 'prop') {
+      } else if (toy.kind === 'crane' || toy.kind === 'plate' || toy.kind === 'gate' || toy.kind === 'prop'
+          || toy.kind === 'crate') {
         // No snapshot consumer in this pass: the crane keeps its own state, plates have
         // no room branch, gates mark geometry and props ride the cryo pass.
       } else {
@@ -2124,7 +2133,7 @@ export const survivalArena = {
             for (const rock of arenaIndexedTypeRows(state, lane)) {
               if (!rock || rock.type !== (lane === 'asteroids' ? 'asteroid' : 'wreck')
                 || rock.alive === false || !rock.pos || rock.data?.roomOwner === ARENA_ROOM_OWNER
-                || rock.physicsBody?.dynamic === false) continue;
+                || !roomMayPush(rock)) continue;
               all.push(rock);
             }
           }
@@ -2132,8 +2141,9 @@ export const survivalArena = {
         }
         const ramReachSq = ram ? (toy.radius + toy.anvilRadius) ** 2 : 0;
         for (const entity of candidates) {
-          if (ram && (!entity?.pos || entity.alive === false || entity.type === 'projectile'
-              || entity.type === 'fx' || entity.type === 'pickup'
+          // A ship aboard a haul has no body: asking for its spec would give it one.
+          if (ram && (!entity?.pos || entity.alive === false || entity.physicsBody === false
+              || entity.type === 'projectile' || entity.type === 'fx' || entity.type === 'pickup'
               || (entity.pos.x - toy.pos.x) ** 2 + (entity.pos.z - toy.pos.z) ** 2 > ramReachSq)) continue;
           const body = toyBodyOf(entity);
           if (nativePull) {
@@ -2504,6 +2514,18 @@ export const survivalArena = {
    */
   _crushBody(entity, toy, crush, state) {
     if (!entity || entity.alive === false) return false;
+    // A haul is knocked, never crushed (src/systems/haul.js), and the stroke that takes its last ship
+    // spares the bare core for as long as it presses on it, also from the scrap it drags onto it.
+    if (crush?.swallow !== true
+      && (entity._haul === 'core' || (toy.sparedId === entity.id && toy.sparedAt === state.tick - 1))) {
+      toy.sparedId = entity.id;
+      toy.sparedAt = state.tick;
+      if (entity._haul === 'core') {
+        const { x, z } = toy.anvil || toy.pos;
+        this._emit('haul:machine', { coreId: entity.id, coreGeneration: entity.occupantGeneration ?? null, x, z });
+      } else holdHaulKnock(state, entity);
+      return false;
+    }
     if (entity.type === 'wreck' && toy.ram && crush?.crushed && this.ctx) {
       return pressWreck(this.ctx, entity, toy, crush.speed);
     }
@@ -3046,7 +3068,7 @@ export const survivalArena = {
       const deferredMachine = this._deferredFields != null
         && (toy.kind === 'furnace' || toy.kind === 'shutter' || (toy.kind === 'crusher' && !toy.ram));
       const entity = this._spawnRoomSolid(toy, roomSolidId(w, toy.id),
-        { machineDormant: deferredMachine });
+        { machineDormant: deferredMachine, clearPilot: toy.propRole !== 'spill_crate' });
       if (entity && entity.id != null) {
         this._roomIds.push(entity.id);
         if (toy.id != null) this._roomSolids.set(String(toy.id), entity);
@@ -3128,6 +3150,9 @@ export const survivalArena = {
           masslineTetherable: true, combatProfileId: 'combat_profile_tether_anchor',
           // Keep the drop on the clock even when the pilot is in the opposite bay.
           foundryHallPiece: 'obstacle',
+        } : {}),
+        ...(toy.propRole === 'spill_crate' ? {
+          masslineTetherable: true, majorDebris: true, combatProfileId: 'combat_profile_tether_anchor',
         } : {}),
         ...(toy.craneClearance ? { craneHeld: true, craneClearance: toy.craneClearance } : {}),
         ...(toy.packagedPropFile ? { packagedPropFile: toy.packagedPropFile, packagedPropSlot: 'place', packagedPropRadius: radius } : {}),

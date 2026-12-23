@@ -9,7 +9,11 @@
 //     gainEnvelope:{attack,sustain,release}, filterType?, filterFreq?, filterQ?,
 //     lfoRate?, lfoDepth?, pitchRange?[lo,hi], layers?[ids], gainMult?, filterFreqMult?,
 //     distortionAmount?, distortionCurve?:'softclip'|'tanh', dopplerEnabled?,
-//     subBass?{startFreq,endFreq,dur,gain}, transientClick?{gain}, sampleMult? }
+//     subBass?{startFreq,endFreq,dur,gain}, transientClick?{gain}, sampleMult?, parts?[part] }
+//
+// A part is one more voice inside the same hit: a delayed knock, a run of ticks, a sub drop.
+// It names its own type, pitch, filter and envelope, plus delayS, gain (relative to its recipe)
+// and repeatCount/repeatIntervalS. It shares the recipe's pitch draw and inherits nothing else.
 //
 // Every gain applies once. A leaf's peak is the call's peak times the gainMult of each recipe
 // from the root down to it. Sub-bass and click gains are relative to that leaf's envelope, so a
@@ -351,14 +355,35 @@ export function playRecipe(ctx, recipe, dest, opts, caches) {
   const repeatCount = Math.max(0, Number(recipe.repeatCount) || 0);
   const repeatIntervalS = Math.max(0, Number(recipe.repeatIntervalS) || 0);
 
-  function addSubVoice(subRecipe, startTime, gainMult, freqMult, rateMult = 1) {
-    const rate = pickRate(subRecipe, opts) * rateMult;
-    const subPeak = Math.max(0.0001, peak * gainMult);
-    const sub = buildRecipeVoice(ctx, subRecipe, vGain, startTime, rate, detune, subPeak, freqMult, caches);
+  function keep(sub) {
     subVoices.push(sub);
     sources.push(...sub.sources);
     extra.push(...sub.extra);
     nodes.push(...sub.nodes);
+  }
+
+  function addParts(host, startTime, gainMult, freqMult, rate) {
+    for (const part of host.parts || []) {
+      const reps = Math.max(0, Number(part.repeatCount) || 0);
+      const every = Math.max(0, Number(part.repeatIntervalS) || 0);
+      const partPeak = Math.max(0.0001, peak * gainMult * (part.gain == null ? 1 : part.gain));
+      for (let n = 0; n <= reps; n++) {
+        const at = startTime + Math.max(0, Number(part.delayS) || 0) + every * n;
+        const sub = buildRecipeVoice(ctx, part, vGain, at, rate, detune, partPeak, freqMult, caches);
+        // A held voice never reaches the master stop, so its one-shot parts end themselves.
+        if (isLoop && sub.tail.stopAt !== Infinity) {
+          for (const s of sub.sources) { try { s.stop(sub.tail.stopAt); } catch (_) {} }
+        }
+        keep(sub);
+      }
+    }
+  }
+
+  function addSubVoice(subRecipe, startTime, gainMult, freqMult, rateMult = 1) {
+    const rate = pickRate(subRecipe, opts) * rateMult;
+    const subPeak = Math.max(0.0001, peak * gainMult);
+    keep(buildRecipeVoice(ctx, subRecipe, vGain, startTime, rate, detune, subPeak, freqMult, caches));
+    addParts(subRecipe, startTime, gainMult, freqMult, rate);
   }
 
   // `gainMult` is the product of the layers below the root; the root's own is already in `peak`.
@@ -371,6 +396,7 @@ export function playRecipe(ctx, recipe, dest, opts, caches) {
         const layerDelay = Math.max(0, Number(next.delayS) || 0);
         buildLayers(merged, gainMult * (next.gainMult || 1), freqMult * (layerRecipe.filterFreqMult || 1), startTime + layerDelay);
       }
+      if (layerRecipe.parts) addParts(layerRecipe, startTime, gainMult, freqMult, pickRate(layerRecipe, opts));
     } else {
       addSubVoice(layerRecipe, startTime, gainMult, freqMult);
     }
@@ -493,6 +519,12 @@ export function recipeBakeInfo(recipe, recipeById, _seen) {
     const r = Math.max(0.01, env.release || 0.05);
     seconds = a + d + r + 0.02;
     releaseS = r;
+  }
+  for (const part of recipe.parts || []) {
+    const info = recipeBakeInfo(part, recipeById, seen);
+    if (!info) return null;
+    seconds = Math.max(seconds, Math.max(0, Number(part.delayS) || 0) + info.seconds);
+    releaseS = Math.max(releaseS, info.releaseS);
   }
   const reps = Math.max(0, Number(recipe.repeatCount) || 0)
     * Math.max(0, Number(recipe.repeatIntervalS) || 0);

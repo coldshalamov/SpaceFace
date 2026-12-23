@@ -56,7 +56,7 @@ import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { dailySeedForDateKey, isUtcDateKey, loadCrucibleMeta, nextSwarmBankOrdinal } from './survivalRecords.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { SWARM_BOSS_FIRST, SWARM_WAVE_MAX } from '../data/swarmMode.js';
-import { bankableRunCredits, nonBankableRunCredits } from './survivalExtraction.js';
+import { nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
   SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
@@ -71,7 +71,7 @@ import {
   swarmLegendaryByOfferId,
 } from '../data/swarmDraft.js';
 
-const GAUNTLET_HANDS_PER_BREAK = 2;
+const HANDS_PER_BREAK = 2;
 
 // fh2-deal-reply — the trajectory pairs the second earned hand's partner slot answers: parallel
 // fire (+1 Shot) takes a bank (Bounce) or penetration (Pierce); a force pick (Knockback or
@@ -112,7 +112,6 @@ const REFUND_FOR_SPEND = new Map([
   ['circuit_derelict_salvage', 'circuit_derelict_refund'],
   ['circuit_repair', 'circuit_repair_refund'],
   ['circuit_treasure', 'circuit_treasure_refund'],
-  ['partial_bank', 'partial_bank_refund'],
 ]);
 const REFUND_REASONS = new Set(REFUND_FOR_SPEND.values());
 // Ephemeral identity survives the owner's immutable wallet/ledger commits. A new run or an
@@ -209,9 +208,9 @@ function livePilotFittings(state) {
   return out;
 }
 
-function debitCredits(run, amount, earnedOnly = false) {
+function debitCredits(run, amount) {
   const restricted = nonBankableRunCredits(run);
-  const restrictedSpent = earnedOnly ? 0 : Math.min(restricted, amount);
+  const restrictedSpent = Math.min(restricted, amount);
   run.credits -= amount;
   if (restrictedSpent > 0) run.telemetry.nonBankableCredits = restricted - restrictedSpent;
   return restrictedSpent;
@@ -273,9 +272,12 @@ export const runSession = {
         const carried = this._pilotRun(this.state);
         this._handsThisBreak = carried && carried.pilot.offer ? 1 : 0;
         // Deal one at a time from the bank the pilot brought to this break.
-        this._openingDraft = this._openingDraft && payload.previousPhase === 'loadout' && !!carried;
-        this._handLimit = carried && (this._openingDraft || isSwarmRuleset(carried.ruleset))
-          ? carried.pilot.banked : GAUNTLET_HANDS_PER_BREAK;
+        this._openingDraft = !!carried && isSwarmRuleset(carried.ruleset) && (payload.previousPhase === 'loadout'
+          || (this._checkpointStart != null && carried.wave === this._checkpointStart));
+        const firstBreak = carried?.wave === 1 && isSwarmRuleset(carried.ruleset)
+          && payload.previousPhase !== 'loadout';
+        this._handLimit = firstBreak ? 1 : this._openingDraft || (carried?.wave === 0 && isSwarmRuleset(carried.ruleset))
+          ? carried.pilot.banked : HANDS_PER_BREAK;
         this._refreshCarriedHandWildSlot(carried);
         this._dealPilotHand();
       } else if (payload && payload.phase !== 'loadout') {
@@ -367,7 +369,7 @@ export const runSession = {
     const startWave = !resume && isSwarmRuleset(ruleset)
       ? Math.min(requestedWave, SWARM_WAVE_MAX) : requestedWave;
     const zeroScrapOpening = kind === 'survival' && isSwarmRuleset(ruleset)
-      && request?.zeroScrapOpening === true && startWave <= 1 && request.openArmoryBeforeRound1 !== false
+      && request?.zeroScrapOpening === true && startWave <= 1
       && !request.practice && !request.dailyDateKey && !request.weeklyMutatorId && request.ghostHash == null;
     if (isSwarmRuleset(ruleset) && startWave > 1) {
       next.wave = startWave - 1;
@@ -437,12 +439,9 @@ export const runSession = {
     if (request && typeof request.swarmStake === 'string') {
       next.telemetry.swarmStake = normalizeSwarmStake(request.swarmStake);
     }
-    // S4 one-press Swarm: the quick-start's opt-out of the opening armory rides the begin
-    // request like the stake — schema-free, run-lifelong. The phase machine reads it once at
-    // the opening and enters round 1 in flight; absent means the armory opens as authored.
-    if (isSwarmRuleset(ruleset) && request && request.openArmoryBeforeRound1 === false) {
-      if (!next.telemetry || typeof next.telemetry !== 'object') next.telemetry = {};
-      next.telemetry.openArmoryBeforeRound1 = false;
+    // The dare the pilot took at the door; src/systems/swarmDares.js watches it.
+    if (typeof request?.swarmTerms?.dare === 'string') {
+      next.telemetry.swarmTerms = { dare: request.swarmTerms.dare.slice(0, 32) };
     }
     // OVH-01a: every run that can level — anything but Adventure — carries its own Pilot Tree
     // record (06 §2). Adventure and inactive envelopes stay pilot-free by contract; nothing
@@ -452,14 +451,15 @@ export const runSession = {
     // A new run has had no round break yet: the two-hands-per-break count starts at zero, never
     // carrying a previous run's count into this run's opening draft.
     this._handsThisBreak = 0;
-    this._handLimit = GAUNTLET_HANDS_PER_BREAK;
+    this._handLimit = HANDS_PER_BREAK;
     // Scope this to the fresh launch. A saved catchUpHands receipt is historical.
-    this._openingDraft = !resume && next.kind === 'survival' && isSwarmRuleset(ruleset);
+    this._openingDraft = false;
+    this._checkpointStart = !resume && isSwarmRuleset(ruleset) && startWave > 1 ? startWave : null;
     this._bossLegendaryPending = false;
     this._resetComboTracking();
     // fh2 checkpoint catch-up hands: a fresh Swarm run bought at a banked zone (startWave N > 1)
     // opens with the hands the rounds before N would have dealt, banked before the first round
-    // arms. The opening draft is the deal moment (the transitioned listener above deals the
+    // arms. The first breath after that round deals them (the transitioned listener above deals the
     // first hand and each pick deals the next while picks remain), drawn from state.rng by the
     // ordinary hand rules — first hand always carries +1 Shot. Capped at the picks the tree
     // still holds, exactly like a level-up bank, so a deep checkpoint never promises a pick
@@ -484,6 +484,14 @@ export const runSession = {
       // A resume keeps the interrupted run's own practice flag — the door's payload may not name it.
       next.practice = request?.practice === true
         || (resume != null && resume.run != null && resume.run.practice === true);
+      next.telemetry ??= {};
+      if (request?.hullId === 'ship_saucer') {
+        next.telemetry.hullId = request.hullId;
+        if (request.saucerFlight && next.practice && isSwarmRuleset(ruleset)) {
+          next.telemetry.saucerFlight = true;
+          next.credits = 0;
+        }
+      }
       this._retireSerial = (this._retireSerial || 0) + 1;
       next.retireToken = this._retireSerial;
       if (!next.telemetry || typeof next.telemetry !== 'object') next.telemetry = {};
@@ -588,7 +596,7 @@ export const runSession = {
   // shows up as a missing award instead of a silent drain.
   award(request) {
     const run = this._writableRun(request);
-    if (!run) return false;
+    if (!run || run.telemetry?.saucerFlight) return false;
     const credits = toNonNegativeInt(request && request.credits);
     const xp = toNonNegativeInt(request && request.xp);
     const reason = toReason(request && request.reason);
@@ -665,8 +673,7 @@ export const runSession = {
     const amount = toNonNegativeInt(request && request.credits);
     if (amount <= 0) return false;
     const reason = toReason(request && request.reason);
-    const earnedOnly = reason === 'partial_bank';
-    const available = earnedOnly ? bankableRunCredits(run) : run.credits;
+    const available = run.credits;
     if (available < amount) {
       this._emit('run:spendRejected', {
         credits: amount,
@@ -677,7 +684,7 @@ export const runSession = {
     }
     const next = forkRun(run, 'telemetry', 'pilot');
     if (!next) return false;
-    const restricted = debitCredits(next, amount, earnedOnly);
+    const restricted = debitCredits(next, amount);
     const refundReason = REFUND_FOR_SPEND.get(reason);
     const lifetime = isSwarmRuleset(run.ruleset) ? runLifetime(run) : null;
     // Known refunds occur inside the spend notification or immediately after it returns.
@@ -986,6 +993,7 @@ export const runSession = {
     if (state !== this.state) return false;
     const run = this._pilotRun(state);
     if (!run) return false;
+    if (isSwarmRuleset(run.ruleset) && run.wave === 1 && run.phase === 'draft') return false;
     if (!run.pilot.offer) {
       this._emit('run:pilotRerollRejected', { reason: 'no_offer' });
       return false;
@@ -1209,7 +1217,8 @@ export const runSession = {
     if (!run || !isSwarmRuleset(run.ruleset)) return !!run;
     // A redeal can use the very same three cards. Bind a queued press to the
     // hand that was on screen, including its remaining picks and paid rerolls.
-    return run.phase === 'draft' && (request?.wave == null || request.wave === run.wave)
+    return run.phase === 'draft' && run.telemetry?.deferredHandWave !== run.wave
+      && (request?.wave == null || request.wave === run.wave)
       && (request?.banked == null || request.banked === run.pilot?.banked)
       && (request?.rerolls == null || request.rerolls === run.pilot?.offer?.rerolls);
   },

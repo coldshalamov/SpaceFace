@@ -14,8 +14,8 @@
   --sf-refit-accent-rgb: 226 183 120;
   --sf-refit-danger: #ff8a76;
   --sf-refit-success: #a6d4ac;
-  --sf-refit-body: 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
-  --sf-refit-display: 'Bricolage Grotesque', 'Instrument Sans', 'Segoe UI', system-ui, sans-serif;
+  --sf-refit-body: 'Instrument Sans', "SpaceFace Symbols", 'Segoe UI', system-ui, sans-serif;
+  --sf-refit-display: 'Bricolage Grotesque', 'Instrument Sans', "SpaceFace Symbols", "Segoe UI", system-ui, sans-serif;
   --sf-refit-travel: 110ms;
   --sf-refit-settle: 150ms;
   --sf-refit-cut: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));

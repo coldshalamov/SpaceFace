@@ -16,21 +16,6 @@ export const FOOTAGE_VIDEO_CODEC_CANDIDATES = Object.freeze([
 const DEFAULT_BITRATE = 4_000_000;
 const DEFAULT_TIMEOUT_MS = 5000;
 
-function copyBuffer(value) {
-  if (value instanceof ArrayBuffer) return value.slice(0);
-  if (ArrayBuffer.isView(value)) {
-    return value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength);
-  }
-  return value ?? null;
-}
-function cloneConfig(config) {
-  if (!config || typeof config !== 'object') return null;
-  const copy = { ...config };
-  if (config.avc) copy.avc = { ...config.avc };
-  if (config.description) copy.description = copyBuffer(config.description);
-  return copy;
-}
-
 /**
  * Self-contained worker body.  It receives transferable VideoFrames, encodes every sample as an
  * intra frame for independent seeking, and returns transferable encoded bytes.  The hardware value

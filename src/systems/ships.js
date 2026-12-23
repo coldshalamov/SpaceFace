@@ -71,7 +71,7 @@ import {
   shouldAdmitScar,
 } from '../combat/hullScars.js';
 import { cleanShipName, hullNameForOwnedShip } from '../data/hullIdentity.js';
-import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned, swarmMilestoneFittingStocked } from '../data/swarmCrossover.js';
+import { SWARM_CROSSOVER_CATALOG, swarmRigLedger, claimFirstSaucer, swarmCrossoverEarned, swarmMilestoneFittingStocked } from '../data/swarmCrossover.js';
 import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { hash32 } from '../core/rng.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -241,6 +241,12 @@ function impoundOfferFor(state, defId) {
 /** The purchase screen and its intent quote the same concrete hull at the current dock. */
 export function shipyardPurchaseQuote(state, defId) {
   const yard = shipyardHullInfo(defId, dockedShopStationId(state));
+  if (defId === SAUCER_ID) {
+    const ledger = swarmRigLedger();
+    const listed = !!ledger.earned['hull:ship_saucer'];
+    const free = listed && !ledger.saucerClaimed;
+    return { ...yard, listed, free, price: free ? 0 : SHIP_BY_ID.get(defId).price, usedHull: null };
+  }
   const usedHull = impoundOfferFor(state, defId);
   return usedHull
     ? { ...yard, listed: true, price: usedHull.price, offer: false, usedHull }
@@ -548,7 +554,7 @@ function resaleJoinEnglish(bits) {
  * empty list and the plain half. Pure: same record in, same quote out, nothing mutated.
  */
 export function deedResaleQuote(owned, shipDef) {
-  const rawBase = shipDef && (shipDef.buyback != null ? shipDef.buyback : shipDef.price);
+  const rawBase = owned?.freeSaucer === true ? 0 : shipDef && (shipDef.buyback != null ? shipDef.buyback : shipDef.price);
   const base = Number.isFinite(Number(rawBase)) ? Math.max(0, Number(rawBase)) : 0;
   const hull = owned && owned.livingHull;
   const renown = livingHullRenown(hull);
@@ -987,7 +993,13 @@ function addFinitePositivePct(current, value) {
 }
 
 function fittedWeaponRange(def, rangeMult = 1, acceleratorMult = 1) {
-  return scaleWeaponRuntimeStat(def.range, def.continuous ? rangeMult * acceleratorMult : rangeMult);
+  // A sustained beam has no bolt speed to raise, so it converts HALF the fitted
+  // accelerator pct into reach (fh2-refvid-02: +25% speed -> +12.5% reach,
+  // +40% -> +20%, +65% -> +32.5%). Projectiles keep their authored range: a
+  // faster bolt crosses the same metres sooner, never farther.
+  const beamAccelMult = Number.isFinite(acceleratorMult) && acceleratorMult > 1
+    ? 1 + (acceleratorMult - 1) / 2 : 1;
+  return scaleWeaponRuntimeStat(def.range, def.continuous ? rangeMult * beamAccelMult : rangeMult);
 }
 
 /** Scale a runtime damage/range value from its immutable catalog base without overflow. */
@@ -1509,7 +1521,9 @@ function computeDerivedStats(defId, fittings = [], player = null) {
   let hullRepairOOC = 0;
   // FB-054 — afterburner burn envelope: top-speed gain, burn length, cooldown. Capability
   // ratings like jumpDriveTier/hullRepairOOC — a valid fitted slot is required, max wins.
-  let boostTopSpeedPct = 0, boostDurS = 0, boostCdS = 0;
+  // A hull can be born with a burner; a fitted one may outdo it, never shorten it.
+  const hullBurn = shipDef.signature || {};
+  let boostTopSpeedPct = hullBurn.burnTopSpeedPct || 0, boostDurS = hullBurn.burnDurS || 0, boostCdS = hullBurn.burnCdS || 0;
   // Every hull has its authored T1 drive. Fitted drive modules can only advance that capability;
   // the world owner resolves the canonical jump_tN key against its supported drive table.
   let jumpDriveTier = 1;
@@ -1795,6 +1809,8 @@ function computeDerivedStats(defId, fittings = [], player = null) {
     mass: totalMass, radius: shipDef.collisionRadius || 14,
     tetherSpoolMult, tetherReelRateMult, masslineHeadId, masslineLoadCapacityMult, magnetRange,
     lineHeadId,
+    // The hull's one rule (src/data/ships.js): the frozen authored block. Rules read this, never a hull id.
+    signature: shipDef.signature || null,
     lootMagnetRange, swingDrive, towFlail, phaseBlink, hullBurstKind, hullBurstRank,
     weaponRangePct,
     weaponDmgPct,
@@ -1834,11 +1850,6 @@ function computeDerivedStats(defId, fittings = [], player = null) {
     roleIdentity,
     roleBiases: biases,
   };
-}
-
-/** Public lattice read for UI/tests — ships remains derived-stat authority. */
-export function getShipRoleIdentity(defId) {
-  return describeHullRole(defId);
 }
 
 /** Resolve equipped weapon modules into the data.weapons[] runtime list (§ shared shape). */
@@ -1919,7 +1930,8 @@ function makeWeaponRuntime(def, slot, slotIndex, isPlayer = false, derivedStats 
     heatDissip: def.heatDissip,
     // Wave B accelerators: a PLAYER fit's projectile-speed pct scales the mount's own
     // projSpeed for lead and launch. Ordnance keeps its authored flight,
-    // and continuous beams convert the same pct into reach. NPC mounts keep authored stats.
+    // and continuous beams convert half the pct into reach (fittedWeaponRange).
+    // NPC mounts keep authored stats.
     projSpeed: isPlayer && Number.isFinite(def.projSpeed) && !usesOrdnance(def)
       ? scaleWeaponRuntimeStat(def.projSpeed, derivedStats && derivedStats.weaponProjSpeedMult)
       : def.projSpeed,
@@ -2606,7 +2618,7 @@ export const ships = {
     // refit doesn't silently refill or reset boost.
     const boostFrac = (e.boost && e.boost.max) ? clamp01(e.boost.energy / e.boost.max) : 1;
     const prevDashCdT = (e.boost && e.boost.dashCdT) || 0;
-    const prevBurnCdT = (e.boost && e.boost._burnCdT) || 0;
+    const { _burnCdT: prevBurnCdT = 0, _burnT: prevBurnT = 0, _burnDir: prevBurnDir = null, _burnBleed: prevBurnBleed = null } = e.boost || {};
     e.boost = {
       energy: derived.boost.max * boostFrac,
       max: derived.boost.max,
@@ -2617,7 +2629,11 @@ export const ships = {
       burnDurS: derived.boost.burnDurS, burnCdS: derived.boost.burnCdS,
       // a refit may not dodge a lit afterburner's cooldown
       _burnCdT: Math.min(prevBurnCdT, derived.boost.burnCdS),
+      _burnT: Math.min(prevBurnT, derived.boost.burnDurS),
     };
+
+    if (prevBurnDir != null) e.boost._burnDir = prevBurnDir;
+    if (prevBurnBleed != null) e.boost._burnBleed = prevBurnBleed;
 
     // snapshot the appearance signature BEFORE we overwrite weapons/fittings so we can detect a
     // visible change (hull def or loadout) and ask the render track to rebuild the mesh.
@@ -3031,7 +3047,8 @@ export const ships = {
     const p = this.state.player;
     if (!def) return false;
     // FB-062 — a yard's shopOffers price is the price on the chit, the same rule modules follow.
-    const offer = grant ? null : stationShopOffer(def, dockedShopStationId(this.state));
+    const offer = grant ? null : defId === SAUCER_ID
+      ? shipyardPurchaseQuote(this.state, defId) : stationShopOffer(def, dockedShopStationId(this.state));
     const price = offer ? offer.price : (def.price || 0);
     // grant=true: crafted ship — materials were the cost, tech already gated by the blueprint.
     if (!grant) {
@@ -3043,11 +3060,13 @@ export const ships = {
         this.bus.emit('toast', { text: purchaseFundingText(def, price, p.credits), kind: 'error', ttl: 3 });
         return false;
       }
+      if (offer?.free && !claimFirstSaucer()) return false;
       if (price) this.bus.emit('economy:chargeCredits', { amount: price, reason: 'buyShip:' + defId });
     }
     const slots = buildSlotList(def);
     p.ownedShips.push({
       defId,
+      ...(offer?.free ? { freeSaucer: true } : {}),
       starterHull: false,
       fittings: new Array(slots.length).fill(null),
       fittedInstances: {},
@@ -3055,7 +3074,7 @@ export const ships = {
       livingHull: defaultLivingHull(this.state.simTime || 0),
     });
     const newIndex = p.ownedShips.length - 1;
-    this.bus.emit('ship:purchased', { defId, ...purchasedHullNameField(def), price: grant ? 0 : price });
+    this.bus.emit('ship:purchased', { defId, ...purchasedHullNameField(def), price: grant ? 0 : price, free: offer?.free === true });
     if (setActive) this.setActiveShip(newIndex);
     return true;
   },

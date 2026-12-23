@@ -72,16 +72,6 @@ export function minBandForKind(kind) {
   return null;
 }
 
-/** Every kind visible at `band` (cumulative from the outermost band inward). */
-export function kindsForBand(band) {
-  const rank = chartBandRank(band);
-  const kinds = [];
-  for (const entry of CHART_BANDS) {
-    if (entry.rank <= rank) kinds.push(...entry.kinds);
-  }
-  return kinds;
-}
-
 export function bandAllowsKind(band, kind) {
   const min = minBandForKind(kind);
   return min != null && chartBandRank(band) >= chartBandRank(min);

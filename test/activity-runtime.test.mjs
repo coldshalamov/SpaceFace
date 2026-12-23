@@ -2090,9 +2090,7 @@ test('journal-pass totalVisits honestly includes the pin scan (aiShips fixture)'
     + facts.tracked.size + facts.fieldDriven.size + facts.physicalInterest.size
     + facts.damagedByPlayerUntil.size + facts.damagedPlayerUntil.size
     + (facts._gyreThreatScratch ? facts._gyreThreatScratch.length : 0);
-  const compareCharge = owner.factBits.size + owner.prevFactBits.size
-    + owner.factUntilBy.size + owner.prevFactUntilBy.size
-    + owner.factUntilPlayer.size + owner.prevFactUntilPlayer.size;
+  const compareCharge = owner.facts.entries + owner.facts.priorEntries;
   const minimum = aiShips.length + shots.length + owner.records.size + collectCharge + compareCharge + activeBefore;
   assert.ok(totalDelta >= minimum,
     `totalVisits delta ${totalDelta} includes pin scan + producer examination + fact collection/comparison + removeActive (>= ${minimum})`);

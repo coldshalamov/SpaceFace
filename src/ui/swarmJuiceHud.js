@@ -17,6 +17,7 @@
 // intents; the only outbound traffic is its own DOM.
 
 import { ensureStyle } from './kit/style.js';
+import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { bindCalloutVoice, claimCalloutVoice, resetCalloutVoice, unbindCalloutVoice } from './calloutVoice.js';
 import { flightWarningByState, invalidateAvoidRects } from './hudAvoidRects.js';
 import { subjectHullScreenRect } from './masslineHud.js';
@@ -26,7 +27,7 @@ import { swarmCourseFor } from '../data/swarmCourse.js';
 import { pickWords, verbChipKey } from './controlPrompts.js';
 import { getPromptDevice } from './bindings.js';
 import { TARGET_KEY_HOSTILE } from './targetKeys.js';
-import { resetSwarmChainBridge, swarmChainBridge, swarmStyleReadout } from './survivalHud.js';
+import { resetSwarmChainBridge, swarmChainBridge } from './survivalHud.js';
 import { getStage } from './stage.js';
 import { floatLedger, FT_PRIORITY } from './floatingTextRules.js';
 import { arcadeEffectsLevel, kilnMomentLine, kilnSilentFor } from '../data/swarmJuice.js';
@@ -36,6 +37,7 @@ import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { worldNowFor } from '../render/worldFrame.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { championNameplateCss, liveChampionNameplate } from './hudBrackets.js';
+import { createFreightTalk } from './freightTalk.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { readPageProfileItem, writePageProfileItem } from '../save/store/saveFileStore.js';
 
@@ -103,12 +105,10 @@ export function storeLearnedLineTechniques(learned, storage) {
       SWARM_LINE_TECHNIQUES_KEY, JSON.stringify([...(learned || [])].slice(0, 16)), storage);
   } catch { /* optional local record */ }
 }
-// Exactly one short headline at a time across calls, beats, and shatter — high enough not to cross the ship.
-const MAX_CALL_LINES = 1;
 // Higher speaks over lower. Boss beats outrank kill words; counted repeats and small receipts
 // (a close call, a pile-up tick) never talk over a bigger moment.
 const CALL_PRIORITY = Object.freeze({ bossdown: 5, bossact: 4, overdrive: 3, chainstar: 3,
-  firstbeat: 4, multikill: 3, callin: 2, revenge: 2, closecall: 2, pileup: 2, collateral: 1, discharge: 1,
+  firstbeat: 4, closer: 4, multikill: 3, callin: 2, revenge: 2, closecall: 2, pileup: 2, collateral: 1, discharge: 1,
   // A recovery word (SHIELD BACK, HULL PATCHED) is a receipt, never news over a fight word.
   recovery: 1 });
 const CALL_PRIORITY_DEFAULT = 2;
@@ -273,13 +273,6 @@ export function swarmSlamBanner({ wave = null, boss = null, newcomer = null, are
   });
 }
 
-/** Plain-language style tier label for the top-centre meter (never IGNITION/FLARE/NOVA). */
-export function swarmHeroTierText(chain, arenaId = null) {
-  const read = swarmStyleReadout(chain, { arenaId });
-  if (!read) return '';
-  return read.kilnTop ? `${read.mult} · ${read.kilnTop}` : read.mult;
-}
-
 function makeNode(doc, tag, cls, parent, text) {
   const node = doc.createElement(tag);
   if (cls) node.className = cls;
@@ -330,6 +323,10 @@ export const swarmJuiceHud = {
     this._dom = null;
     this._resetModel();
     this._unsubs = [];
+    // The pilots stuck to the haul: made here so it hears the first ship of a run.
+    this._freight = createFreightTalk({
+      bus: this.bus, state: this.state, helpers: this.helpers, registry: this.registry,
+    });
     // The one centre voice: this HUD binds the callout lane to the bus + sim clock so stunt,
     // first-beat and announcer claims ask the voice arbiter instead of a second wall clock.
     bindCalloutVoice({ bus: this.bus, state: this.state });
@@ -387,6 +384,8 @@ export const swarmJuiceHud = {
       this._dom.root.parentNode.removeChild(this._dom.root);
     }
     this._dom = null;
+    this._freight?.destroy();
+    this._freight = null;
     this.registry = null;
   },
 
@@ -435,6 +434,7 @@ export const swarmJuiceHud = {
       ...(this._learnedTechniques || []),
       ...readLearnedLineTechniques(),
     ]);
+    this._freight?.reset();
     this._boardOn = false;
     this._level = 'full';
     this._stageBannerBeat = '';
@@ -750,6 +750,8 @@ export const swarmJuiceHud = {
     if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
     else this._paintImpactPopups(worldNowFor(st), reduced);
     this._paintChampionPlate(st);
+    // A kill word is over in a second and stands elsewhere: the pilots talk through it.
+    this._freight?.update(bannerOwnsTop || !!this._stamp || !!this._techCard, dom.championPlate.parentNode);
   },
 
   /**
@@ -1006,6 +1008,8 @@ export const swarmJuiceHud = {
    */
   _onLineTechniqueNear(p) {
     if (!p || typeof p.id !== 'string' || !p.id || typeof p.text !== 'string' || !p.text) return;
+    // The first lesson has its own words. The card is not spent, so it still teaches later.
+    if (openingQuiet(this.state)) return;
     if (!this._techCardsSeen) this._techCardsSeen = new Set();
     if (!this._learnedTechniques) this._learnedTechniques = readLearnedLineTechniques();
     if (this._learnedTechniques.has(p.id) || this._techCardsSeen.has(p.id)) return;

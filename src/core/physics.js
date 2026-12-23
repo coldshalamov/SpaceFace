@@ -107,8 +107,6 @@ const SG02_PREPARE_SYNC_OPTIONS = Object.freeze({ budgetMints: false });
 // Activity owns the exact/near interaction roster. Exhausting the background
 // allocation budget cannot postpone an already-admitted dynamic body's solve.
 const SG02_LIVE_SYNC_OPTIONS = Object.freeze({ requireDynamicMints: true });
-/** The live-tick sync options object (identity-compared); exported for focused harnesses. */
-export const PHYSICS_LIVE_SYNC_OPTIONS = SG02_LIVE_SYNC_OPTIONS;
 // Exact (or sub-ulp) XZ overlap: hypot is 0 so dx/dist is {0,0} and pushApart is a no-op.
 // 1e-12 world units is far below gameplay contact scale; 47-A goldens never co-locate.
 // Scratch pos arg for emitPhysicsImpact: it copies x/z into the emitted payload, so the
@@ -148,6 +146,12 @@ function authoredOpticReceiver(target, projectile) {
 // the circle conservative for admission only; the shared exact query owns contact.
 function projectileProxyRadius(entity, manifest) {
   let radius = Number.isFinite(entity.radius) ? Math.max(0, entity.radius) : 0;
+  if (entity._haul === 'core' && Array.isArray(manifest?.primitives)) {
+    // The ships stuck to a haul hang well outside the body that carries them.
+    const scale = proxyScaleFor(entity, manifest);
+    for (const p of manifest.primitives) radius = Math.max(radius, (Math.hypot(p.x, p.z) + p.r) * scale);
+    return radius;
+  }
   if (!Array.isArray(manifest?.compactHull)) return radius;
   const scale = proxyScaleFor(entity, manifest);
   const measuredBound = measuredCompactHullRadius(manifest) * scale;
@@ -1852,9 +1856,15 @@ export const physics = {
         && (tgt.type === 'wreck' || tgt.type === 'debris');
       const orbitBlocks = orbitGate && ownerId !== orbitHolder.id
         && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
-      if (!orbitBlocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
+      // The pilot's haul is a shield the same way, on the Rope or in flight, whatever its core is made
+      // of. The pilot's own side shoots through the pile and meets only a living ship in the middle.
+      const isHaul = tgt._haul === 'core';
+      const haulBlocks = isHaul && orbitHolder && ownerId !== orbitHolder.id
+        && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
+      if (!orbitBlocks && !haulBlocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
       if (padReject >= 0 && !segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0) + padReject)) continue;
-      if (!projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02)) continue;
+      if (!(isHaul && !haulBlocks ? segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0))
+        : projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02))) continue;
       if (!bestTarget || hit.t < bestHit.t) {
         bestTarget = tgt;
         copySegmentHit(bestHit, hit);
@@ -2232,21 +2242,6 @@ function physicsMovableEntities(state) {
   const index = state && state.entityIndex;
   if (entityIndexMarked(index) && index.movables) return index.movables;
   return (state && state.entityList) || [];
-}
-
-function spatialCellSpanChanged(hash, entity, nextX, nextZ) {
-  if (!hash || !entity || !entity.pos) return true;
-  const cell = Number.isFinite(hash.cell) && hash.cell > 0 ? hash.cell : 64;
-  const radius = entity.radius || 0;
-  const beforeX0 = Math.floor((entity.pos.x - radius) / cell);
-  const beforeX1 = Math.floor((entity.pos.x + radius) / cell);
-  const beforeZ0 = Math.floor((entity.pos.z - radius) / cell);
-  const beforeZ1 = Math.floor((entity.pos.z + radius) / cell);
-  const afterX0 = Math.floor((nextX - radius) / cell);
-  const afterX1 = Math.floor((nextX + radius) / cell);
-  const afterZ0 = Math.floor((nextZ - radius) / cell);
-  const afterZ1 = Math.floor((nextZ + radius) / cell);
-  return beforeX0 !== afterX0 || beforeX1 !== afterX1 || beforeZ0 !== afterZ0 || beforeZ1 !== afterZ1;
 }
 
 function createDeferredSg02CombatPhysicsPort(host) {
@@ -2785,7 +2780,9 @@ function projectileSweepLimitInto(out, projectile, start, end) {
 // A proxy's broad circle can contain open mouths and corridors.
 function projectileHullHit(hit, proj, tgt, start, end, radius, owner, hullExit = false) {
   if (isFloorLawBody(tgt) && owner) return owner.sweepFloorBody(hit, tgt, start, end, radius);
-  const manifest = (!hullExit && tgt.shield > 0) || authoredOpticReceiver(tgt, proj) ? null : resolveCollisionProxyManifest(tgt);
+  // The shield of a living ship in a haul covers that ship, not the wrecks stuck to it.
+  const manifest = (!hullExit && tgt.shield > 0 && tgt._haul !== 'core') || authoredOpticReceiver(tgt, proj)
+    ? null : resolveCollisionProxyManifest(tgt);
   return segmentCircleHitInto(hit, start, end, tgt.pos, radius + projectileProxyRadius(tgt, manifest))
     && (!manifest || sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius));
 }

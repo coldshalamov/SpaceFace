@@ -1,6 +1,6 @@
 """Row 514 Fulfillment hospital-white barcode kit: the re-router hauler Mule in bone
 livery with stamp-red seals and a printed barcode band across each saddle pod — a
-requisition form that happens to fly (02 §11). Same hull as mule.py
+requisition form that happens to fly (02 §11). Same hull as mule_freight.py
 (tools/blender/forge/variant.py); the pod face is authored flat so the barcode stripes
 sit proud but seated."""
 import os
@@ -26,7 +26,7 @@ def extra(ship):
     """The barcode: thin dark stripes printed up each pod's outboard face and across its
     lid — the same marks a requisition crate would carry. Pod wall is authored flat at
     y=±(PY+POD_W/2) so the stripes sit 0.02 proud and cannot float."""
-    import mule
+    import mule_freight as mule
     py, w = mule.PY, mule.POD_W
     x0, x1 = mule.POD_X0 + 0.35, mule.POD_X1 - 0.35
     h = mule.POD_H
@@ -51,4 +51,4 @@ def extra(ship):
 
 
 if __name__ == '__main__':
-    main('mule', SHIP_ID, COLORS, extra)
+    main('mule_freight', SHIP_ID, COLORS, extra)

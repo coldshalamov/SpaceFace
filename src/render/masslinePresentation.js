@@ -154,10 +154,6 @@ function writeIdleControlLossPresentation(result) {
   return result;
 }
 
-function idleControlLossPresentation() {
-  return writeIdleControlLossPresentation({});
-}
-
 /**
  * Translational thrown-body trail intent. This remains separate from angular tumble body language:
  * its axis and carry are derived only from the craft's live velocity snapshot.
@@ -903,7 +899,7 @@ export function resolveMasslineCableRedMix(tether, attachment, mirror) {
 /** Below this a straight span is already pixel-exact: the shader's travel is a varying, not a mesh. */
 const CABLE_SEGMENT_FLOOR = 6;
 /**
- * Spans the resident cable buffer holds. Reached only by a whipping, shivering, deeply bowed line.
+ * Spans the resident cable buffer holds. Reached only by a shivering, deeply bowed line.
  * src/render/masslineCableSurface.js allocates against this exact number and re-exports it, so the
  * planner can never ask for a span the buffer does not have.
  */
@@ -959,8 +955,8 @@ export function resolveMasslineScreenWidthScale(profile, view = {}) {
  *
  * A sinusoid of amplitude A and k spatial cycles, sampled with n straight spans, departs from the
  * true curve by about A * (pi*k/n)^2 / 2. Solving that for the tolerance gives one rule that covers
- * the slack bow, the whip harmonic and the load shiver alike, instead of a sagitta guess for the
- * first and a samples-per-cycle guess for the other two. A term whose whole amplitude is already
+ * the slack bow and the load shiver alike, instead of a sagitta guess for the first and a
+ * samples-per-cycle guess for the other. A term whose whole amplitude is already
  * below the tolerance is invisible and buys no spans at all.
  */
 function spansForLateralTerm(amplitude, cycles, tolerance) {
@@ -980,11 +976,8 @@ const CABLE_COLLAR_LENGTH_REFERENCE = 24 * 3.2;
  * Inputs are all already-resolved presentation truth from the live cable:
  *   chord            world-unit distance between the two RENDERED attachment points
  *   load / taut      the presentation load read (tether.load, phase-floored) and its taut gate
- *   whip             the latch/snap recoil envelope, 0..1
  *   bowMagnitude     peak lateral slack bow, world units (already signed-away)
- *   whipAmplitude    peak lateral whip displacement, world units
  *   shiverAmplitude  peak lateral load shiver, world units
- *   whipCycles       spatial cycles of the whip harmonic across the span
  *   shiverCycles     spatial cycles of the fastest shiver term across the span
  *   segmentCapacity  the resident buffer's span capacity
  */
@@ -992,11 +985,8 @@ export function resolveMasslineCableProfile(input = {}, out = {}) {
   const chord = Math.max(0, finite(input.chord, 0));
   const load = clamp01(finite(input.load, 0));
   const taut = input.taut === true;
-  const whip = clamp01(finite(input.whip, 0));
-  const parting = input.parting === true;
   const collarCount = Math.max(1, Math.trunc(finite(input.collarCount, 10)));
   const bow = Math.abs(finite(input.bowMagnitude, 0));
-  const whipAmplitude = Math.abs(finite(input.whipAmplitude, 0));
   const shiverAmplitude = Math.abs(finite(input.shiverAmplitude, 0));
   const capacity = Math.max(
     CABLE_SEGMENT_FLOOR,
@@ -1011,19 +1001,16 @@ export function resolveMasslineCableProfile(input = {}, out = {}) {
   // motion zeroes these amplitudes upstream, so removing the motion also removes its cost.
   const tolerance = CABLE_SAGITTA_TOLERANCE_WU;
   const sagittaNeed = spansForLateralTerm(bow, CABLE_BOW_CYCLES, tolerance);
-  const waveNeed = Math.max(
-    spansForLateralTerm(whipAmplitude, finite(input.whipCycles, 0), tolerance),
-    spansForLateralTerm(shiverAmplitude, finite(input.shiverCycles, 0), tolerance),
-  );
-  const deviation = bow + whipAmplitude + shiverAmplitude;
+  const waveNeed = spansForLateralTerm(shiverAmplitude, finite(input.shiverCycles, 0), tolerance);
+  const deviation = bow + shiverAmplitude;
   const segments = Math.max(
     CABLE_SEGMENT_FLOOR,
     Math.min(capacity, Math.max(sagittaNeed, waveNeed)),
   );
 
   // Let the 2.5 px floor set the width at chase distance, even under load. At
-  // close range preserve a little tightening and recoil. Keep the glow tucked in.
-  const coreHalfWidth = (taut ? 0.14 : 0.15) - load * 0.035 + whip * 0.01;
+  // close range preserve a little tightening. Keep the glow tucked in.
+  const coreHalfWidth = (taut ? 0.14 : 0.15) - load * 0.035;
   const sheathHalfWidth = coreHalfWidth * 1.25;
 
   // Load ferrules. Length is deliberately keyed off the CHORD against a fixed reference, never off
@@ -1041,22 +1028,12 @@ export function resolveMasslineCableProfile(input = {}, out = {}) {
   // The cut itself is the load read. Slack: a rounded swell barely proud of the rope. Taut: the
   // lips undercut hard and the crown stands off, so the ferrule becomes a machined ring with a
   // real edge. Nothing in this relation is a colour.
-  //
-  // PARTING is the third state, and it is what keeps a snap distinct from a clean release without
-  // touching either one's timing or adding a single particle. A parting line is no longer gripped:
-  // the lips open back out toward the crown and the hard shoulder softens, so the hardware visibly
-  // lets go while the rope lashes. A clean release has no whip envelope at all, so its ferrules
-  // simply hold their shape and fade with the line while the released body carries the momentum —
-  // which is exactly where the energy is supposed to go.
-  const release = parting ? clamp01(whip) : 0;
-  const grip = 1 - release;
   const collarCrownHalfWidth = coreHalfWidth * (1.18 + load * 0.28);
-  const collarLipHalfWidth = coreHalfWidth * (0.94 - 0.34 * load * grip)
-    + (collarCrownHalfWidth - coreHalfWidth * 0.94) * release * 0.75;
+  const collarLipHalfWidth = coreHalfWidth * (0.94 - 0.34 * load);
   // Plateau fraction: how much of the ferrule's length is crown rather than ramp. A slack ferrule
   // is a soft dome (long ramps, almost no plateau); a loaded one is a hard-shouldered ring whose
   // crown fills its length and whose sides stand near-vertical.
-  const collarCrownFraction = (0.34 + load * 0.52) * grip + 0.18 * release;
+  const collarCrownFraction = 0.34 + load * 0.52;
 
   out.segments = segments;
   out.segmentCapacity = capacity;
@@ -1071,31 +1048,8 @@ export function resolveMasslineCableProfile(input = {}, out = {}) {
   out.collarCrownFraction = clamp01(collarCrownFraction);
   out.collarCount = collarCount;
   out.collarPitch = collarPitch;
-  out.parting = parting;
-  out.grip = grip;
   out.load = load;
   out.taut = taut;
-  return out;
-}
-
-/**
- * The shader adds a travelling pulse and a latch wave. Leave them headroom
- * so a working line keeps its colour through tone mapping and bloom.
- */
-export function resolveMasslineCableRadiance(input = {}, out = {}) {
-  const load = clamp01(finite(input.load, 0));
-  const whip = clamp01(finite(input.whip, 0));
-  const reel = clamp01(finite(input.reel, 0));
-  const neon = resolveForceNeonScale('taut', {
-    load,
-    motionReduce: input.motionReduce === true,
-    flashReduce: input.flashReduce === true,
-  });
-  const energy = input.taut === true ? neon.energy : 1 + (neon.energy - 1) * 0.35;
-  out.core = 1.35 + (energy - 1) * 0.18 + reel * 0.12 + whip * 0.2;
-  out.sheath = 0.48 + (energy - 1) * 0.08 + reel * 0.08 + whip * 0.1;
-  out.coreWhite = neon.coreWhite;
-  out.energy = energy;
   return out;
 }
 
@@ -1114,75 +1068,5 @@ export function resolveMasslineWebStrandProfile(input = {}, out = {}) {
   out.braidTurns = 3;
   out.braidAmplitude = 0.30 + 0.62 * slackNorm;
   out.liftAmplitude = 0.20 + 0.42 * slackNorm;
-  return out;
-}
-
-/** Load at which a rope starts to fray: the last fifth of its envelope. */
-export const MASSLINE_FRAY_LOAD = 0.8;
-/** Strands a frayed rope splits into. */
-export const MASSLINE_FRAY_STRANDS = 3;
-
-/**
- * The rope frays before it parts. At or above MASSLINE_FRAY_LOAD (or while the line is parting) the
- * rope unlays into three strands that peel off the axis; a master reads that fray and lets go at the
- * peak. Width, hue and emissive are NOT touched here - they keep their own laws; the strands only
- * brighten the rope's base hue.
- *
- *   count    0 (no fray) or MASSLINE_FRAY_STRANDS
- *   amount   0..1 ramp from the fray threshold to full load; 1 while parting
- *   offset   lateral peel amplitude as a fraction of the sheath half-width, from the existing strand
- *            lay law (resolveMasslineWebStrandProfile) with the fray amount standing in for slack
- *   turns    spatial turn count of the lay (fixed, so the lay never re-braids itself)
- */
-export function resolveMasslineFray(load, parting, out = {}) {
-  const l = clamp01(finite(load, 0));
-  const frayed = parting === true || l >= MASSLINE_FRAY_LOAD;
-  const amount = parting === true
-    ? 1
-    : clamp01((l - MASSLINE_FRAY_LOAD) / (1 - MASSLINE_FRAY_LOAD));
-  const lay = resolveMasslineWebStrandProfile({ slack: amount, maxSlack: 1 }, out.lay || {});
-  out.lay = lay;
-  out.count = frayed ? MASSLINE_FRAY_STRANDS : 0;
-  out.amount = frayed ? amount : 0;
-  out.offset = lay.braidAmplitude;
-  out.turns = lay.braidTurns;
-  return out;
-}
-
-/**
- * Lay one strand of a frayed rope beside the shared centreline. Strand `k` of `count` rides a
- * helix around the axis: lateral = amplitude * sin(2 pi turns t + phase + 2 pi k / count), pinched
- * to zero at both ends so the strands stay in the hitches and unravel mid-span. `src` and `out` are
- * centreline scratch objects (x, z, along, arc, segments, count, length); nothing is allocated.
- */
-export function writeMasslineFrayStrandLine(out, src, k, count, amplitude, turns, phase) {
-  if (!out || !src) return out;
-  out.ay = src.ay;
-  out.dy = src.dy;
-  const segments = Math.min(Math.max(0, Math.trunc(finite(src.segments, 0))), out.capacity || src.capacity);
-  const xs = src.x;
-  const zs = src.z;
-  const amp = Math.max(0, finite(amplitude, 0));
-  const spin = Math.PI * 2 * Math.max(0, finite(turns, 3));
-  const shift = finite(phase, 0) + (Math.PI * 2 * k) / Math.max(1, count);
-  let total = 0;
-  for (let i = 0; i <= segments; i += 1) {
-    const a = i > 0 ? i - 1 : 0;
-    const b = i < segments ? i + 1 : segments;
-    let tx = xs[b] - xs[a];
-    let tz = zs[b] - zs[a];
-    const tangent = Math.hypot(tx, tz);
-    if (tangent > 1e-6) { tx /= tangent; tz /= tangent; } else { tx = 1; tz = 0; }
-    const t = src.along[i];
-    const lateral = amp * Math.sin(spin * t + shift) * Math.sin(Math.PI * t);
-    out.x[i] = xs[i] - tz * lateral;
-    out.z[i] = zs[i] + tx * lateral;
-    out.along[i] = t;
-    if (i > 0) total += Math.hypot(out.x[i] - out.x[i - 1], out.z[i] - out.z[i - 1]);
-    out.arc[i] = total;
-  }
-  out.segments = segments;
-  out.count = segments + 1;
-  out.length = total;
   return out;
 }

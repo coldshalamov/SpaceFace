@@ -18,7 +18,6 @@
 //   fieldDepletion:changed → { fieldId, depleted, extractedU, … } (no refined)
 
 import { CLAIM_COST } from '../../data/claimableBodies.js';
-import { LADDER_REWARD_EVENTS } from './ladderShared.js';
 
 /** Stable career id — matches origin careerId and ladder leaf key. */
 export const PROSPECTOR_LADDER_ID = 'prospector';
@@ -439,13 +438,6 @@ export const PROSPECTOR_LADDER_EVENTS = Object.freeze({
   CLAIM: 'ladder:prospector:claim',
   CONFLICT: 'ladder:prospector:conflict',
   REFINE: 'ladder:prospector:refine',
-});
-
-/** Canonical reward intents this ladder may emit (owners elsewhere). */
-export const PROSPECTOR_LADDER_REWARD_EVENTS = Object.freeze({
-  GRANT: LADDER_REWARD_EVENTS.GRANT_CREDITS,
-  CHARGE: LADDER_REWARD_EVENTS.CHARGE_CREDITS,
-  REP: LADDER_REWARD_EVENTS.REP_DELTA,
 });
 
 /**

@@ -41,7 +41,6 @@ const AMBER = '242 185 80';
 const ICE = '#9edce9';
 const GOLD = '#e6ca8f';
 const LINE = '1px solid rgb(154 198 218 / .34)';
-const LINE_SOFT = '1px solid rgb(154 198 218 / .18)';
 const PANEL = 'linear-gradient(160deg, rgb(11 24 35 / .95) 0%, rgb(7 16 24 / .97) 100%)';
 const GUNMETAL_BG = 'linear-gradient(90deg, #f2b950 0 28px, rgb(158 220 233 / .48) 28px 140px, rgb(158 220 233 / .14) 140px 100%) top left / 100% 2px no-repeat, linear-gradient(180deg, rgb(25 36 47 / .96) 0%, rgb(14 21 29 / .98) 100%)';
 const GUNMETAL_SHADOW = 'inset 0 1px 0 rgb(215 238 248 / .20), inset 0 -2px 0 rgb(2 5 8 / .88), inset 0 0 0 1px rgb(14 28 40 / .75), 0 12px 30px rgb(0 0 0 / .62)';

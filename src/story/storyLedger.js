@@ -660,11 +660,3 @@ export function leftoverLedgerCard(state) {
     eventId: null,
   };
 }
-
-export function leftoverLedgerFor(state) {
-  const card = leftoverLedgerCard(state);
-  if (!card) {
-    return { line: null, card: null, visible: false };
-  }
-  return { line: card.body, card, visible: true };
-}

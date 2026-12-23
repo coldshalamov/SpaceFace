@@ -23,8 +23,6 @@ function deepFreeze(value) {
   return Object.freeze(value);
 }
 
-export const LOOK_VERSION = 'spaceface-look-v2';
-
 // The house look. "Arcade daylight": clean warm-white sun, electric cyan edge light,
 // ultramarine shadows, saturated paint under a clear coat.
 export const LOOK_BASE = deepFreeze({
@@ -226,7 +224,7 @@ export const LOOK_MOODS = deepFreeze({
     rig: { keyHex: 0xffc98f, rimHex: 0x2fe0d0, fillHex: 0xd0703a, ambientHex: 0x3a2c34 },
   },
 
-  // Swarm's Ricochet Foundry: dirty steel under a high warm shop key, with restrained cool fill.
+  // Swarm's Ricochet Foundry on the Night Shift: dirty steel under a high warm shop key, cool fill, and a hard cold rim.
   foundry: {
     surface: {
       shadowTint: [0.58, 0.72, 1.10],
@@ -244,7 +242,7 @@ export const LOOK_MOODS = deepFreeze({
       shadowTint: [0.90, 0.98, 1.06],
       bloomTint: [1.12, 0.95, 0.79],
     },
-    rig: { keyHex: 0xffddaf, rimHex: 0x82c7ff, fillHex: 0x84a9d2, ambientHex: 0x5b6b84 },
+    rig: { keyHex: 0xffe1bd, rimHex: 0x99e5ff, fillHex: 0x9ab9d0, ambientHex: 0x586574 },
   },
 
   // A boss round in the same Foundry (fh2-look-world-boss-arena-entry-look): foundry's numbers with
@@ -258,7 +256,7 @@ export const LOOK_MOODS = deepFreeze({
       // The lit side of every hull takes the furnace key: half way from the shop key to 0xff7a30,
       // the same move as `keyHex` below. The rig is resolved per sector profile, not per live mood,
       // so this is where a key tint reaches the screen during the round.
-      lightTint: [1.08, 0.79, 0.60],
+      lightTint: [1.08, 0.78, 0.58],
       rim: [0.34, 0.72, 1.00],
       rimStrength: 0.58,
       rockFill: 0.12,
@@ -271,7 +269,7 @@ export const LOOK_MOODS = deepFreeze({
       bloomTint: [1.12, 0.95, 0.79],
       saturation: 1.22,
     },
-    rig: { keyHex: 0xffac70, rimHex: 0x82c7ff, fillHex: 0x84a9d2, ambientHex: 0x5b6b84, ambientGain: 0.45 },
+    rig: { keyHex: 0xffae76, rimHex: 0x99e5ff, fillHex: 0x9ab9d0, ambientHex: 0x586574, ambientGain: 0.45 },
   },
 
   // The Rift's accretion glow is the key; the rim is the cool edge against it
@@ -560,7 +558,10 @@ export const FOUNDRY_LIGHT = deepFreeze({
   keyOffset: { x: -195, y: 425, z: -316 },
   shadowExtent: 515,
   shadowFar: 1050,
-  rig: { key: 1.55, rim: 0.72, fill: 0.32, ambient: 0.22 },
+  // The hall's own steel strips the directional lights, so this rig, cool rim and all, reaches only the bodies flying
+  // over it: ships and rocks lift off the deck and the room stays put.
+  rig: { key: 2.15, rim: 1.30, fill: 0.36, ambient: 0.18 },
+  post: { exposure: 0.98, bloomStrengthScale: 0.70, bloomThresholdBias: 0.10 },
   furnaceCore: 0xff8638,
   lampCore: 0xffd5a0,
   furnace: { color: 0xff8439, intensity: 4200, range: 118, priority: 3 },

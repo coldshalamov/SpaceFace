@@ -2341,17 +2341,6 @@ function* normalizeMemorySteps(input, entities = null) {
   return out;
 }
 
-/** Entity-id → pilot bindings describe live hulls only. Across a save/load the allocator
- *  recycles ids (cleared entities reissue from 1), so a binding survives normalize only while
- *  the record still owns that hull AND the live entity map confirms it still carries the
- *  pilot's tag — a stale row must never rebind an unrelated ship to a pilot's death. */
-function normalizeActiveReturns(input, memory, entities) {
-  const g = normalizeActiveReturnsSteps(input, memory, entities);
-  let r = g.next();
-  while (!r.done) r = g.next();
-  return r.value;
-}
-
 function* normalizeActiveReturnsSteps(input, memory, entities) {
   const out = {};
   if (!input || typeof input !== 'object' || !entities || typeof entities.get !== 'function') {

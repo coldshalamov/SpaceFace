@@ -249,7 +249,7 @@ test('worker owned Fit waits for its exact owner result and keeps retries truthf
   }
 });
 
-test('blocked Shipworks preview requests a bare stock Hitch and restores the berth on exit', () => {
+test('a lost main context refuses no Shipworks preview: the pad is built, submits nothing while the context is lost, and leaves the berth request alone', () => {
   const keys = ['document', 'window', 'requestAnimationFrame', 'cancelAnimationFrame', 'setTimeout', 'clearTimeout', 'getComputedStyle'];
   const previous = new Map(keys.map(key => [key, globalThis[key]]));
   let stage;
@@ -271,8 +271,16 @@ test('blocked Shipworks preview requests a bare stock Hitch and restores the ber
       read: (_screen, key, fallback) => ({ mode: 'buy', buyId: 'ship_kestrel' })[key] ?? fallback, set() {},
     } });
     stage.onShow();
+    // The pad draws in the game's one context (FX-7-MOUNT), so there is no second context to refuse
+    // while the first is lost. The mount is built and marked neither blocked nor unavailable; it
+    // submits nothing until the UI stage has a live surface; the plate is the picture meanwhile.
+    const canvas = stage.el.querySelector('.sx-sw__canvas');
+    assert.equal(canvas.dataset.previewBlocked, undefined, 'no gate marks the pad blocked');
+    assert.notEqual(canvas.dataset.previewAssetState, 'authored-plate', 'and no plate stands in for a pad');
+    assert.equal(globalThis.__SF_UI_STAGE__().previews, 0, 'nothing is submitted to a lost context');
+    // With a pad of its own the stage does not seat the previewed hull in the berth behind it.
     assert.equal(state.ui.stageRequest.hullDefId, 'ship_kestrel');
-    assert.equal(state.ui.stageRequest.shipworksPreviewDecalId, 'none');
+    assert.equal(Object.hasOwn(state.ui.stageRequest, 'shipworksPreviewDecalId'), false);
     stage.onHide();
     assert.equal(Object.hasOwn(state.ui.stageRequest, 'shipworksPreviewDecalId'), false);
     assert.equal(state.ui.stageRequest.hullDefId, 'ship_kestrel');

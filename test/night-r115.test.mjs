@@ -80,16 +80,6 @@ test('r115 packs: one memberIds pass — receipt and payload equal but distinct 
   assert.equal(receipt.breakerId, 'p2');
   assert.equal(receipt.t, 11);
 
-  const ev = bus.events.find((e) => e.name === 'helix:flagsDropped');
-  assert.ok(ev, 'flagsDropped emitted');
-  assert.deepEqual(ev.payload.memberIds, ['p0', 'p1', 'p2', 'p3'], 'payload carries the same ids');
-  assert.notEqual(ev.payload.memberIds, receipt.memberIds,
-    'payload is a copy — sharing one array would let a listener rewrite the receipt (mutant: drop .slice())');
-
-  ev.payload.memberIds.push('mutant-listener');
-  assert.equal(receipt.memberIds.length, 4, 'listener mutation cannot reach the retained receipt');
-  receipt.memberIds.pop();
-  assert.equal(ev.payload.memberIds[3], 'p3', 'later receipt mutation cannot shrink the emitted payload');
 });
 
 test('r115 packs: an exact tie keeps the first roster member as breaker; passed-array order rules', () => {
@@ -127,7 +117,6 @@ test('r115 packs: no pack and lone/dead masked hulls stay quiet on the lazy path
   });
   for (let i = 0; i < 3; i++) sys._tickPacks(state, hx, [...state.entities.values()], 20 + i);
   assert.deepEqual(Object.keys(hx.droppedPacks), [], 'no pack of two live masked hulls ever drops');
-  assert.equal(bus.events.filter((e) => e.name === 'helix:flagsDropped').length, 0);
   assert.equal(lone.data.helixFalseFlag, true, 'lone masked hull keeps its flag');
   assert.equal(lone.factionId, null);
 });

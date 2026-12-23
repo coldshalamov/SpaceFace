@@ -74,7 +74,7 @@ export const CRAFT_COLLISION_PROPORTIONS = Object.freeze({
   ship_drifter: Object.freeze({ length: 1.72, halfWidth: 0.37, height: 0.35 }),
   ship_kestrel: Object.freeze({ length: 1.72, halfWidth: 0.33, height: 0.31 }),
   ship_pelican: Object.freeze({ length: 1.72, halfWidth: 0.77, height: 0.25 }),
-  ship_mule: Object.freeze({ length: 1.72, halfWidth: 0.29, height: 0.33 }),
+  ship_mule: Object.freeze({ length: 1.72, halfWidth: 0.34, height: 0.44 }),
   ship_hawser: Object.freeze({ length: 1.72, halfWidth: 0.26, height: 0.38 }),
   ship_bastion: Object.freeze({ length: 1.72, halfWidth: 0.35, height: 0.41 }),
   ship_ironback: Object.freeze({ length: 1.72, halfWidth: 0.28, height: 0.33 }),

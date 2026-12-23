@@ -12,103 +12,12 @@ import {
   endRenderEntityFrame as endPoolRenderEntityFrame,
   rebaseRenderEntityFrame as rebasePoolRenderEntityFrame,
 } from './renderEntityFrame.js';
-import {
-  authoredInstancePoolProbeSeam as seam,
-  releaseOwnerInstances,
-  setAuthoredInstanceCameraCullExactCompare,
-  syncAuthoredInstancePools,
-} from './partsLibrary.js';
+import { authoredInstancePoolProbeSeam as seam, syncAuthoredInstancePools } from './partsLibrary.js';
 
 const {
   allocateInstance, sceneState, sceneStates, createPoolStats, primePoolStats, finalizePoolStats,
   nativeInstanceUpdateWorldMatrix,
 } = seam;
-
-export function runAuthoredInstanceCameraDirtyMicrobench(options = {}) {
-  const ownerCount = Math.max(2, Math.floor(Number(options.ownerCount) || 80));
-  const frames = Math.max(10, Math.floor(Number(options.frames) || 2000));
-  const jitterWu = Number.isFinite(Number(options.jitterWu)) ? Number(options.jitterWu) : 0.05;
-  const exact = options.exactCameraDirty === true;
-  const scene = new THREE.Scene();
-  const geometry = new THREE.BoxGeometry(1, 1, 1);
-  const material = new THREE.MeshStandardMaterial();
-  const owners = [];
-  for (let i = 0; i < ownerCount; i++) {
-    const owner = new THREE.Group();
-    const proxy = new THREE.Object3D();
-    owner.position.set((i % 20) * 40, 0, Math.floor(i / 20) * 40);
-    owner.add(proxy);
-    scene.add(owner);
-    allocateInstance(scene, owner, proxy, geometry, material, 'CameraDirtyMicrobench');
-    owners.push(owner);
-  }
-  const camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 8000);
-  camera.position.set(0, 120, 180);
-  camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld(true);
-  camera.updateProjectionMatrix();
-  const poolState = sceneStates.get(scene);
-  const frameFor = (frameId) => ({
-    frameId,
-    authored: owners.map((mesh) => ({
-      mesh,
-      visible: true,
-      viewCulled: false,
-      renderDirty: false,
-    })),
-  });
-  const priorExact = seam.cameraCullExact();
-  setAuthoredInstanceCameraCullExactCompare(exact);
-  try {
-    // Reset camera snapshot so the first capture matches the compare mode.
-    if (poolState && poolState.cameraState) {
-      poolState.cameraState.initialized = false;
-      poolState.cameraState.values.fill(0);
-      poolState.cameraState.projKey = null;
-    }
-    const prime = frameFor(0);
-    syncAuthoredInstancePools(scene, {
-      entityFrame: prime,
-      authoredRecords: prime.authored,
-      camera,
-    });
-    let dirtyFrames = 0;
-    let ownersVisited = 0;
-    const t0 = performance.now();
-    for (let f = 0; f < frames; f++) {
-      camera.position.x += jitterWu * Math.sin(f * 0.17);
-      camera.position.z += jitterWu * 0.5 * Math.cos(f * 0.13);
-      camera.updateMatrixWorld(true);
-      const entry = frameFor(f + 1);
-      const stats = syncAuthoredInstancePools(scene, {
-        entityFrame: entry,
-        authoredRecords: entry.authored,
-        camera,
-      });
-      if (poolState && poolState.cullContext && poolState.cullContext.cameraDirty) dirtyFrames++;
-      ownersVisited += stats && Number(stats.ownersVisited) || 0;
-    }
-    const ms = performance.now() - t0;
-    return {
-      ownerCount,
-      frames,
-      jitterWu,
-      exact,
-      ms,
-      dirtyFrames,
-      dirtyRate: dirtyFrames / frames,
-      ownersVisited,
-    };
-  } finally {
-    setAuthoredInstanceCameraCullExactCompare(priorExact);
-    for (const owner of owners) {
-      scene.remove(owner);
-      releaseOwnerInstances(owner);
-    }
-    geometry.dispose();
-    material.dispose();
-  }
-}
 
 export function runAuthoredInstanceFrameContractProbe() {
   const scene = new THREE.Scene();

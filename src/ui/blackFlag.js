@@ -139,7 +139,6 @@ export function createBlackFlagPrompt(ctx, { read = queryShipjack, deck = getPro
     const prompt = deck(); if (!prompt) { signature = ''; return; }
     if (!prompt.updateDecision(PANEL_ID, spec)) prompt.offerDecision(spec);
   };
-  on('shipjack:open', () => { dismissed = null; show(true); });
   on('scan:pulse',()=>{ dismissed = null; show(true); offerDistress(true); });
 
   on('shipjack:opportunity', payload => {

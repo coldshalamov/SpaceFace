@@ -151,10 +151,6 @@ export function readRacingGhost(storage,params,state,player=state?.entities?.get
   const meta=metadata(params,state,player);
   return meta?readRacingGhostTapes(storage).find(t=>matches(t.meta,meta))||null:null;
 }
-export function exportRacingGhost(storage,params,state,player) {
-  const tape=readRacingGhost(storage,params,state,player);
-  return tape?JSON.stringify(tape):null;
-}
 /** Menu-safe management uses a validated persisted key, without inventing a live fitted hull. */
 export function listRacingGhosts(storage) {
   return readRacingGhostTapes(storage).map(t=>({key:t.meta.key,courseId:t.meta.course,courseRevision:t.meta.revision,
@@ -172,11 +168,6 @@ export function clearRacingGhostByKey(storage,key) {
     storage.setItem(RACING_GHOST_STORAGE_KEY,JSON.stringify({version:VERSION,tapes}));
     storageRevision++;return {ok:true,reason:'cleared'};
   }catch{return {ok:false,reason:'storage_failed'};}
-}
-export function clearRacingGhost(storage,params,state,player) {
-  const meta=metadata(params,state,player);
-  if(!meta)return {ok:false,reason:'incompatible'};
-  return clearRacingGhostByKey(storage,meta.key);
 }
 export function rememberRacingGhost(storage,tape) {
   if(!validateRacingGhost(tape))return {ok:false,reason:'invalid_tape'};

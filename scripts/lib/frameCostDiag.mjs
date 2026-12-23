@@ -9,8 +9,11 @@
 //   ledger    (--frame-ledger) the accepted-picture ledger: one CPU profile split into the draw
 //             buckets of cpuProfileSummary, then a short census of renderer.info and the passes
 //   counters  (a separate run, --perf-counters) per-frame Tier-1 counter deltas beside frame time
+//   wait      (--frame-wait) what does the frame wait for? Trial 1 of design/bible/engine-target.md
+//             section 4: one fight in alternating blocks, with the verdict its table gives
 //
 // The census and hold wrappers distort timings, so they run after the profile has stopped.
+import { spawn } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { summarizeDrawCpuStages } from './cpuProfileSummary.mjs';
@@ -784,4 +787,167 @@ export async function runDrsAB({ page, out, log = () => {}, scales = [1, 0.6, 1,
   }
   log(`drs A/B: ${JSON.stringify(summary)}`);
   return { file: 'drs-ab.json', summary };
+}
+
+// ---- what does the frame wait for? (engine-target.md section 4, trial 1) ----------------------
+// A ordinary; B draw calls swallowed; C the world at 640x360; D ordinary with a spare thread burning
+// 5 ms of every 1/60 s. Each round is A B C D A, so each has two ordinary blocks to size the noise.
+export const WAIT_ROUND = Object.freeze(['A', 'B', 'C', 'D', 'A']);
+
+export function pageWaitInstall() {
+  const owner = window.SF.registry.get('render'); const S = window.SF.state; const R = S.render; const perf = S.perfRuntime;
+  if (!perf?.readFrameSample || !owner?.renderer || !owner._frameExtent) return { ok: false, why: 'no live renderer to read' };
+  const gl = owner.renderer.getContext(); const multi = gl.getExtension?.('WEBGL_multi_draw') || null;
+  const draws = [[gl, ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'drawRangeElements']],
+    [multi, ['multiDrawArraysWEBGL', 'multiDrawElementsWEBGL', 'multiDrawArraysInstancedWEBGL', 'multiDrawElementsInstancedWEBGL']]];
+  const swallowed = [];
+  const unswallow = () => { for (const [target, name, own, value] of swallowed.splice(0)) { if (own) target[name] = value; else delete target[name]; } };
+  const swallow = () => {
+    for (const [target, names] of draws) {
+      if (!target) continue;
+      for (const name of names) {
+        if (typeof target[name] !== 'function') continue;
+        swallowed.push([target, name, Object.prototype.hasOwnProperty.call(target, name), target[name]]);
+        target[name] = () => {};
+      }
+    }
+  };
+  const original = R.dynResScale; let pinned = original;
+  Object.defineProperty(R, 'dynResScale', { configurable: true, enumerable: true, get: () => pinned, set: () => { /* held for the trial */ } });
+  const burn = URL.createObjectURL(new Blob([
+    'let next=performance.now();(function beat(){const end=performance.now()+5;while(performance.now()<end);next=Math.max(next+1000/60,performance.now());setTimeout(beat,next-performance.now());})();',
+  ], { type: 'text/javascript' }));
+  let worker = null; let on = true; let lastFrame = null; let lastGpu = null; const sample = {};
+  const got = { renderMs: [], callbackMs: [], stepMs: [], gpuMs: [] };
+  const fighting = () => S.mode === 'flight' && (S.run ? S.run.phase === 'active' : true);
+  const loop = () => {
+    if (!on) return;
+    const frame = R.worldSubmittedFrames | 0;
+    if (frame !== lastFrame) {
+      lastFrame = frame;
+      if (fighting()) { const s = perf.readFrameSample(sample); got.renderMs.push(s.renderMs || 0); got.callbackMs.push(s.callbackMs || 0); }
+    }
+    const gpu = R.gpuTimers;
+    if (gpu?.enabled && gpu.frameTotalSeq() !== lastGpu) { lastGpu = gpu.frameTotalSeq(); if (lastGpu > 0 && fighting()) got.gpuMs.push(gpu.frameTotalMs()); }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  // Step time comes from the sim worker's last reply; a main-thread sim reports on the frame sample.
+  const steps = setInterval(() => {
+    if (!fighting()) return;
+    const work = window.SF.simLaneDiag?.()?.lastReplyWork;
+    if (work?.stepsExecuted > 0 && Number.isFinite(work.stepsMs)) { got.stepMs.push(work.stepsMs / work.stepsExecuted); return; }
+    const s = perf.readFrameSample(sample);
+    if (s.stepsThisFrame > 0) got.stepMs.push(s.simMs / s.stepsThisFrame);
+  }, 200);
+  const restore = () => { unswallow(); worker?.terminate(); worker = null; pinned = original; };
+  window.__fcWait = {
+    set(state) {
+      restore();
+      const extent = owner._frameExtent;
+      if (state === 'B') swallow();
+      // Content height is the plan's scale of the buffer, so this pins the world to 360 lines.
+      if (state === 'C') pinned = Math.min(1, 360 / (extent.scale * extent.bufferHeight));
+      if (state === 'D') worker = new Worker(burn);
+      owner._applySize();
+      const target = R.renderGraph?.sceneTarget;
+      return { state, world: target ? [target.width, target.height] : null };
+    },
+    reset() { for (const list of Object.values(got)) list.length = 0; },
+    collect() { return Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.slice()])); },
+    stop() {
+      restore(); on = false; clearInterval(steps); URL.revokeObjectURL(burn);
+      delete R.dynResScale; R.dynResScale = original; owner._applySize();
+      delete window.__fcWait;
+    },
+  };
+  return { ok: true, gpuTimer: R.gpuTimers?.enabled === true };
+}
+
+const median = (a) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); return s.length ? +s[Math.floor(s.length / 2)].toFixed(3) : null; };
+const mean = (a) => { const s = a.filter(Number.isFinite); return s.length ? s.reduce((x, y) => x + y, 0) / s.length : null; };
+
+/**
+ * The trial's table, applied to its blocks (`{ round, state, renderMs }`). A change counts only if it
+ * has the same sign every round and beats the gap between that round's two ordinary blocks. When two
+ * rows are true the one that explains more of the draw time wins; when none is, the default is pixels.
+ */
+export function readFrameWait(blocks) {
+  const rounds = [...new Set(blocks.map((b) => b.round))].map((round) => blocks.filter((b) => b.round === round));
+  const effect = (state) => {
+    const rows = rounds.map((round) => {
+      const ordinary = round.filter((b) => b.state === 'A').map((b) => b.renderMs);
+      const under = round.find((b) => b.state === state)?.renderMs;
+      const base = mean(ordinary);
+      if (ordinary.length < 2 || !(base > 0) || !Number.isFinite(under)) return null;
+      return { change: (under - base) / base, gap: Math.abs(ordinary[0] - ordinary[1]) / base };
+    }).filter(Boolean);
+    const changes = rows.map((r) => r.change);
+    const counts = rows.length === rounds.length && rows.length > 0
+      && (changes.every((c) => c > 0) || changes.every((c) => c < 0))
+      && rows.every((r) => Math.abs(r.change) > r.gap);
+    return { change: rows.length ? +mean(changes).toFixed(3) : null, counts, changes: changes.map((c) => +c.toFixed(3)), read: rows.length === rounds.length && rows.length > 0 };
+  };
+  const B = effect('B'), C = effect('C'), D = effect('D');
+  const cutB = B.counts && B.change <= -0.3, cutC = C.counts && C.change <= -0.3;
+  const flatB = B.read && B.changes.every((c) => c > -0.2);
+  const found = [];
+  if (cutB && cutC) found.push({ verdict: 'pixels', weight: Math.min(-B.change, -C.change), build: 'solid shader, light map, final image' });
+  if (cutB && !cutC) found.push({ verdict: 'number of calls', weight: -B.change, build: 'table of parts; trial 5 opens' });
+  if (flatB) found.push({ verdict: 'our own code', weight: 1 + Math.min(0, B.change), build: 'table of parts and the end of scene walks' });
+  if (D.counts && D.change >= 0.2) found.push({ verdict: 'threads fight for the chip', weight: D.change, build: 'simulation cost, then consider moving drawing to its own thread' });
+  found.sort((a, b) => b.weight - a.weight);
+  const pick = found[0] || { verdict: 'pixels', build: 'solid shader, light map, final image' };
+  return { verdict: pick.verdict, build: pick.build, unclear: !found.length, B, C, D };
+}
+
+// Package watts (processor and its built-in graphics) once a second from the Windows energy meter.
+function samplePackageWatts(log) {
+  const samples = [];
+  if (process.platform !== 'win32') return { mean: () => null, stop() {} };
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    "Get-Counter -Counter '\\Energy Meter(RAPL_Package0_PKG)\\Power' -SampleInterval 1 -Continuous | ForEach-Object { [Console]::Out.WriteLine($_.CounterSamples[0].CookedValue) }"],
+  { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] });
+  child.on('error', (error) => log(`watts unavailable: ${error.message}`));
+  let tail = '';
+  child.stdout.on('data', (chunk) => {
+    const lines = (tail + chunk).split(/\r?\n/); tail = lines.pop();
+    for (const line of lines) { const milliwatts = Number(line.replace(',', '.')); if (line && milliwatts > 0) samples.push([Date.now(), milliwatts / 1000]); }
+  });
+  return {
+    mean(from, to) { const w = mean(samples.filter(([t]) => t >= from && t <= to).map((r) => r[1])); return w == null ? null : +w.toFixed(1); },
+    stop() { child.kill(); },
+  };
+}
+
+export async function runFrameWait({ page, out, log = () => {}, rounds = 4, blockMs = 8000, settleMs = 1500 }) {
+  const installed = await page.evaluate(pageWaitInstall);
+  if (!installed.ok) { log(`wait: ${installed.why}`); return { ok: false, why: installed.why }; }
+  if (!installed.gpuTimer) log('wait: no GPU timer on this build or driver; graphics time will be empty');
+  const watts = samplePackageWatts(log);
+  const blocks = [];
+  try {
+    for (let round = 1; round <= rounds; round++) {
+      for (const state of WAIT_ROUND) {
+        const set = await page.evaluate((s) => window.__fcWait.set(s), state);
+        await sleep(settleMs);
+        await page.evaluate(() => window.__fcWait.reset());
+        const from = Date.now();
+        await sleep(blockMs - settleMs);
+        const to = Date.now();
+        const got = await page.evaluate(() => window.__fcWait.collect());
+        const block = { round, state, world: set.world, frames: got.renderMs.length, renderMs: median(got.renderMs),
+          callbackMs: median(got.callbackMs), stepMs: median(got.stepMs), gpuMs: median(got.gpuMs), watts: watts.mean(from, to) };
+        blocks.push(block);
+        log(`wait ${round} ${state}: draw ${block.renderMs} ms, page ${block.callbackMs} ms, step ${block.stepMs} ms, graphics ${block.gpuMs} ms, ${block.watts} W (${block.frames} frames, world ${block.world?.join('x')})`);
+      }
+    }
+  } finally {
+    watts.stop();
+    await page.evaluate(() => window.__fcWait?.stop()).catch(() => {});
+  }
+  const result = readFrameWait(blocks);
+  writeFileSync(path.join(out, 'frame-wait.json'), JSON.stringify({ ...result, blocks }, null, 1));
+  log(`wait: ${result.unclear ? 'UNCLEAR (repeat once, then take the default)' : 'result'}: ${result.verdict} -> build ${result.build}. Draw time under B ${result.B.change}, C ${result.C.change}, D ${result.D.change}`);
+  return { ok: true, file: 'frame-wait.json', verdict: result.verdict, unclear: result.unclear };
 }

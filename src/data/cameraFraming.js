@@ -139,6 +139,23 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     enabled: true,
     durationS: 1.6,       // hard cap on the throw tail, impact or slow body ends it sooner
     minSpeedWu: 40,       // below this speed the thrown body no longer owns the frame
+    // A whole haul (src/systems/haul.js) goes through ships on its way, so no hit and no speed ends
+    // its shot. Its burst does, haulHoldS later. The cap is its longest flight and that hold.
+    haulDurationS: 2.9,
+    haulHoldS: 0.4,
+    // A thrown lump is at the edge of the glass in under half a second, so the view opens at a lock's pace.
+    haulZoomOutSettleS: 0.30,
+  }),
+
+  // A haul on the Rope (Swarm): from `fromCount` ships aboard the view shows the whole lap. The
+  // distance is solved for the ball hanging straight below the pilot at the full Rope, never for where
+  // it is, so the picture does not breathe as it goes round, and the look point rests a fixed way down
+  // the glass, which shows more above the pilot than below. SWARM_ZOOM.open is the ceiling.
+  haulFraming: Object.freeze({
+    fromCount: 3,
+    lookDownWu: 20,
+    lookSettleS: 0.6,     // there, and back when fewer are aboard
+    safeNdc: 0.9,         // the ball needs nearly all of the glass
   }),
 
   // Flyby Focus lease (fh2-feel-frame-06): a live lease (state.player.flybyFocus, granted by

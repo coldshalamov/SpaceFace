@@ -807,14 +807,6 @@ export function acceptProspectorLadder(state, bus, opts = {}) {
   }, opts);
 }
 
-export function declineProspectorLadder(state, bus) {
-  return dispatchSignal(state, bus, { kind: 'decline' });
-}
-
-export function abandonProspectorLadder(state, bus) {
-  return dispatchSignal(state, bus, { kind: 'abandon' });
-}
-
 export function recoverProspectorLadder(state, bus, opts = {}) {
   return dispatchSignal(state, bus, { kind: 'recover', ...opts }, opts);
 }

@@ -136,35 +136,6 @@ export function createListControls(opts) {
   };
 }
 
-/**
- * Build a sortable column-header label. Clicking toggles asc/desc/active for that key.
- * @param {object} opts
- * @param {string} opts.key        - the sort key this header represents
- * @param {string} opts.label      - the visible label
- * @param {string} opts.activeKey  - the currently-active sort key (or '')
- * @param {'asc'|'desc'} opts.dir  - current direction
- * @param {function(string)} opts.onSort - called with the key when clicked
- * @returns {HTMLElement}
- */
-export function buildSortHeader({ key, label, activeKey, dir, onSort }) {
-  const active = activeKey === key;
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'sf-sort' + (active ? ' active' : '');
-  btn.setAttribute('data-sk', key);
-  btn.setAttribute('data-label', label);
-  btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-  btn.setAttribute('aria-label', sortHeaderAria(label, active, dir));
-  btn.textContent = label;
-  const arrow = document.createElement('span');
-  arrow.className = 'sf-sort__arrow';
-  arrow.setAttribute('aria-hidden', 'true');
-  arrow.textContent = active ? (dir === 'asc' ? '▲' : '▼') : '↕';
-  btn.appendChild(arrow);
-  btn.addEventListener('click', () => { if (typeof onSort === 'function') onSort(key); });
-  return btn;
-}
-
 export function sortHeaderAria(label, active, dir) {
   const current = active ? `currently sorted ${dir === 'asc' ? 'ascending' : 'descending'}` : 'not sorted';
   const next = active && dir === 'asc' ? 'descending' : 'ascending';

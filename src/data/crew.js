@@ -336,8 +336,3 @@ export const CREW_CANDIDATES = Object.freeze([
 export function crewCandidate(id) {
   return CREW_CANDIDATES.find((c) => c.id === id) || null;
 }
-
-export function crewRoleLabel(role) {
-  const def = CREW_ROLES[role];
-  return def ? def.label : String(role || 'crew');
-}

@@ -1,50 +1,14 @@
-# assets/ships/parts/places/ — place art and map proxies
+# assets/ships/parts/places/
 
-Place GLBs: the physical objects a player flies up to. Stations, gates, buoys, hulks, rocks.
+Models of the places a player flies up to: stations, gates, buoys, hulks, rocks. Export and promotion are in `assets/ships/AGENTS.md`;
+registering a place is in `src/data/PLACE_REGISTRATION.md`; hero candidates are in [`HERO_PLACES.md`](./HERO_PLACES.md).
 
-**Authority.** `assets/ships/AGENTS.md` owns promotion, export and evidence for this tree. This file
-covers only what is specific to *places*: gameplay art vs **map proxy**, and when bespoke Blender work
-is justified. Data registration: `src/data/PLACE_REGISTRATION.md`. Hero candidates:
-[`HERO_PLACES.md`](./HERO_PLACES.md).
-
-## A map proxy is not the place's art
-
-These are two objects with budgets three orders of magnitude apart:
-
-| | Gameplay asset (here) | Map marker |
-|---|---|---|
-| Seen at | 200 WU, filling the screen | chart range — a mark among dozens |
-| Job | read as architecture | read as *a place of this kind, there* |
-| Budget | up to 65 MB / 1.1 M tris for a hero landmark | **512 triangles**, often zero |
-| Count on screen | 1–2 | 50+ |
-
-**Never load a gameplay GLB to draw a distant map marker.** The proxy layer exists so that never
-happens by accident.
-
-## The tiers, cheapest first
-
-1. **`glb-derived`** — decimate existing place art (⅛ of source, capped at 512 tris).
-2. **`procedural`** — parametric geometry from authored numbers. Free at runtime.
-3. **`glyph`** — standardized glyph plus accessible text. **Cannot fail.**
-
-Tier 3 is why **a new place never needs art to ship**. `check:atlas-integrity` asserts
-`noPlaceRequiresBespokeArt`. Bespoke work is an **earned upgrade** for silhouette collision, not an
-entry requirement. Ordinary hulks, debris, and beacons *should* share silhouettes. Chart problems
-are glyph work in the map itself, not a new hero GLB.
-
-## Authoring
-
-```
-node scripts/author-place-archetype.mjs <place_id> [--blender=path/to/blender.exe]
-node scripts/promote-place-archetype.mjs <place_id>
-```
-
-Builder: `tools/art/blender/author_place_archetype.py`. Finalize through
-`tools/art/finalize_part.mjs`. Register in `assets/ships/parts/parts_manifest.json` as `archetypeGlb` or
-`landmarkGlb`. A hero that exceeds the ordinary part profile declares `budgetClass: "landmark"`.
-
-## Validating
-
-`npm run check:atlas-integrity`, `npm run check:parts-manifest`,
-`npm run check:asset-reachability`. Overweight proxy *sources* are findings for `check:parts-manifest`,
-not atlas-gate failures.
+- **The chart marker is a different object from the model.** The model fills the screen at 200 WU (up to 65 MB / 1.1 M triangles for a hero
+  landmark). A marker is at most 512 triangles, with 50 or more on screen. Loading a gameplay GLB to draw a marker is the mistake to avoid.
+- Markers come in three kinds, cheapest first: `glb-derived` (decimated from the model), `procedural`, `glyph` (cannot fail). Because of the
+  glyph, **a new place never needs art to ship**; `check:atlas-integrity` asserts it.
+- Ordinary hulks, debris and beacons can share silhouettes.
+- Author with `node scripts/author-place-archetype.mjs <place_id> [--blender=path/to/blender.exe]`, then
+  `node scripts/promote-place-archetype.mjs <place_id>`. Register as `archetypeGlb` or `landmarkGlb` in
+  `assets/ships/parts/parts_manifest.json`; a hero over the part profile declares `budgetClass: "landmark"`.
+- Checks: `check:atlas-integrity`, `check:parts-manifest`, `check:asset-reachability`.

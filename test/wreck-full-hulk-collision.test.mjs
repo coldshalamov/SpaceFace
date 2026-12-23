@@ -20,7 +20,7 @@ import { applySpawnInfos, createReadModel } from '../src/sim/runtime/simReadMode
 
 const sector = 'sector_helios_prime';
 const counts = { atlas: 1, bastion: 8, colossus: 8, drifter: 9, hawser: 10, hornet: 10,
-  ironback: 7, kestrel: 12, leviathan: 7, mule: 1, pelican: 6, ranger: 10, saucer: 1, warden: 1, wasp: 8 };
+  ironback: 7, kestrel: 12, leviathan: 7, mule: 4, pelican: 6, ranger: 10, saucer: 1, warden: 1, wasp: 8 };
 function marker(defId = 'ship_hawser') {
   const ship = SHIPS.find(s => s.id === defId);
   return { markerId: `aft_full_hulk_${defId}`, sectorId: sector, wreckClass: 'battlefield',
@@ -198,8 +198,8 @@ test('real typed Save with an actual old capsule/native cache uses authoritative
   assert.equal(await phys.prepareBackend(sim.state), true);
   assert.equal(phys._sg02.records.get(e.id).colliders.length, 1);
   const captured = saver.serialize('full-hulk-old-capsule');
-  assert.equal(captured.data.physics.schema, 4);
-  assert.ok(captured.data.physics.snapshot.length > 0);
+  assert.equal(captured.data.physics.schema, 5);
+  assert.ok(captured.data.physics.bodyOrder.length > 0);
   const { data, ...descriptor } = captured;
   const encoded = await encodeSavePayloadFinal({ descriptor, data }); assert.equal(encoded.ok, true);
   const prepared = await restorePrepareSaveJsonAsync(encoded.json, CURRENT_VERSION);
@@ -212,12 +212,12 @@ test('real typed Save with an actual old capsule/native cache uses authoritative
   const restored = cold.state.entityList.find(e => e.alive && e.data?.provenance?.markerId === value.markerId);
   assert.ok(restored); assert.equal(isPhysicsBoundWholeHulk(restored), true);
   assert.equal(coldPhys._sg02.records.get(restored.id).colliders.length, 10);
-  assert.equal(cold.state.physicsRuntime.nativeRestore.mode, 'scalar');
-  assert.equal(cold.state.physicsRuntime.nativeRestore.exact, false);
+  assert.equal(cold.state.physicsRuntime.nativeRestore.mode, 'body-records');
+  assert.equal(cold.state.physicsRuntime.nativeRestore.exact, true);
   assert.deepEqual([restored.rot,restored.pitch,restored.bank,restored.vel.x,restored.vel.z,restored.angVel,restored.mass],
     [e.rot,e.pitch,e.bank,e.vel.x,e.vel.z,e.angVel,e.mass]);
   assert.deepEqual(restored.data.salvagePool, { cmdty_scrap_metal: 3 });
-  assert.ok(coldSaver.serialize('full-hulk-after-fallback').data.physics.snapshot.length > 0);
+  assert.ok(coldSaver.serialize('full-hulk-after-fallback').data.physics.bodyOrder.length > 0);
   console.log('full-hulk old native restore:', JSON.stringify(cold.state.physicsRuntime.nativeRestore));
 });
 

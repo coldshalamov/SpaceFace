@@ -16,6 +16,8 @@ import {
   SITE_DIRECTIVES,
 } from '../../data/beltEmpireData.js';
 import { rotateCellOffset } from '../../systems/asteroidInteriorPuzzle.js';
+import { YARD_ALARM_WINDOW_S } from '../../systems/yardAlarm.js';
+import { YARD_RAID_DOWN_S, YARD_RAID_ROUNDS, crewSize } from '../../systems/yardRaid.js';
 import { commodityDisplayName } from '../commodityNames.js';
 import { rockName } from '../asteroid/rockNames.js';
 import { rockReportLines, rockReportSentence, rockHelpLines } from '../asteroid/rockReport.js';
@@ -287,9 +289,8 @@ function renderSiteTab({ panel, vm, sys, callbacks }) {
   if (site.report) {
     const repSec = el('div', 'fb-section fb-rock-report');
     repSec.appendChild(el('h4', 'fb-sec-title', 'What this rock is now'));
-    const raidPressure = Number(vm.empire?.raidStatus?.pressure) || 0;
     const reportLines = [
-      ...rockReportLines(site.report, { nameOf: rockName, raidPressure }),
+      ...rockReportLines(site.report, { nameOf: rockName }),
       // Which other claim could fix what this one lacks: the belt's puzzle, said out loud.
       ...rockHelpLines(site.report, vm.peerSites, { nameOf: rockName, siteId: site.siteId }),
     ];
@@ -736,7 +737,7 @@ function renderDoctrinesTab({ panel, vm, sys, callbacks }) {
 
 function renderChartersTab({ panel, vm, sys, callbacks }) {
   const { runSiteOp } = callbacks;
-  const empire = vm.empire || { activeCharters: [], completedCharters: [], raidStatus: {} };
+  const empire = vm.empire || { activeCharters: [], completedCharters: [] };
   const weather = vm.weather;
 
   const head = el('div', 'fb-card-head');
@@ -751,21 +752,12 @@ function renderChartersTab({ panel, vm, sys, callbacks }) {
     panel.appendChild(wCard);
   }
 
+  // What the yard alarm really does, in the numbers it runs on.
   const raidSec = el('div', 'fb-section');
   raidSec.appendChild(el('h4', 'fb-sec-title', 'Raids'));
-  const rating = vm.network.totals?.totalDefenseRating || 0;
-  const pressure = empire.raidStatus?.pressure || 0;
-  const rRow = el('div', 'fb-kv-row');
-  rRow.append(el('span', '', 'Guard, of what raiders test'), el('span', 'fb-kv-val', `${rating} of ${pressure}`));
-  raidSec.appendChild(rRow);
-  raidSec.appendChild(el('div', 'fb-tool-sub', pressure > 0
-    ? 'Every three minutes raiders test this belt. If the guard falls short they take up to a fifth of the stock at the worst-guarded rock, and less for every turret or patrol drone you add.'
-    : ((vm.network.totals?.siteCount || 0) >= 2
-      ? 'Raiders will test this belt within three minutes. Turrets and patrol drones are the guard.'
-      : 'One claim draws no raiders. A second one does.')));
-  if (empire.raidStatus?.lastMessage) {
-    raidSec.appendChild(el('div', 'fb-tool-sub', empire.raidStatus.lastMessage));
-  }
+  const turretsToHold = Math.ceil(Math.max(...YARD_RAID_ROUNDS.map(crewSize)) / 2);
+  raidSec.appendChild(el('div', 'fb-tool-sub', `Raiders go after an established claim worth taking while you are flying in its sector. The alarm gives you ${YARD_ALARM_WINDOW_S} seconds to get there and fight.`));
+  raidSec.appendChild(el('div', 'fb-tool-sub', `If the time runs out, ${turretsToHold} turrets on that claim send them home. With fewer, they take up to a fifth of its stock and switch its best machine off for ${Math.round(YARD_RAID_DOWN_S / 60)} minutes.`));
   panel.appendChild(raidSec);
 
   const actSec = el('div', 'fb-section');

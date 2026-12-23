@@ -14,6 +14,7 @@ import { shouldRunOnTick } from '../core/activityScheduler.js';
 import { normalizeFactionBehaviorProfile } from '../ai/factionBehavior.js';
 import { buildSlotList, makeShipEntitySpec } from './ships.js';
 import { isPersistentCargo, removeCargo } from './cargo.js';
+import { actOnFactionDesk, readFactionDesk } from './factionDesk.js';
 import { lossesFor } from './lossLedger.js';
 import { SHIPS } from '../data/ships.js';
 import {
@@ -504,14 +505,24 @@ export const factionPresence = {
       }),
       this.bus.on('sector:exit', (payload) => this._onSectorExit(payload || {})),
       this.bus.on('dock:docked', (payload) => this._onDocked(payload || {})),
-      this.bus.on('dock:undocked', () => { this._serviceBerth = null; }),
-      this.bus.on('sector:exit', () => { this._serviceBerth = null; }),
-      this.bus.on('save:loaded', () => { this._serviceBerth = null; }),
-      this.bus.on('game:started', () => { this._serviceBerth = null; }),
+      this.bus.on('dock:undocked', () => this._leaveBerth()),
+      this.bus.on('sector:exit', () => this._leaveBerth()),
+      this.bus.on('save:loaded', () => this._leaveBerth()),
+      this.bus.on('game:started', () => this._leaveBerth()),
       this.bus.on('lossLedger:recorded', (payload) => this._onLossRecorded(payload || {})),
       this.bus.on('combat:subsystemDisabled', (payload) => this._onSubsystemDisabled(payload || {})),
       this.bus.on('combat:subsystemEnabled', (payload) => this._onSubsystemEnabled(payload || {})),
       this.bus.on('combat:damage', (payload) => this._onCombatDamage(payload || {})),
+      this.bus.on('factionDesk:act', (p) => {
+        if (!p || p.stationId !== this._berth()) return;
+        actOnFactionDesk(this.state, this.registry, p.stationId, p.actionId);
+        this._readDesk();
+      }),
+      // Time stands still while docked, so no update pass follows: the desk is read again when
+      // a choice at the bar, the purse or the standing behind it changes.
+      ...['ui:talkContact', 'credits:changed', 'faction:repChanged'].map((event) => this.bus.on(event, () => {
+        if (this._berth()) this._readDesk();
+      })),
       this.bus.on('ui:factionPresenceService', (payload) => this._onServiceAction(payload || {})),
       // CR-BERTH-1 — a redeem_rights payout at a berth station is the desk receipt for the
       // consigned wreck that world.js then parks on the strip-line.
@@ -1421,6 +1432,7 @@ export const factionPresence = {
     const stationId = payload.stationId || payload.id || null;
     if (!stationId) return;
     this._serviceBerth = stationId;
+    this._readDesk();
     const service = presenceServiceForStation(stationId, factionReps(this.state), conductStances(this.state));
     if (!service) return;
     const own = ensureOwnState(this.state);
@@ -1431,15 +1443,29 @@ export const factionPresence = {
     this.bus.emit('factionPresence:service', receipt);
   },
 
+  /** The berth this hull stands in, in the game and on headless routes alike. */
+  _berth() {
+    return this.state.ui?.docked === true ? this.state.ui.dockedStationId : this._serviceBerth;
+  },
+
+  _leaveBerth() {
+    this._serviceBerth = null;
+    ensureOwnState(this.state).desk = null;
+  },
+
+  /** Publish who runs this berth for the People screen. Never saved: the next read rebuilds it. */
+  _readDesk() {
+    const stationId = this._berth();
+    ensureOwnState(this.state).desk = stationId ? readFactionDesk(this.state, this.registry, stationId) : null;
+  },
+
   _onServiceAction(payload) {
     const stationId = typeof payload.stationId === 'string' ? payload.stationId : null;
     const serviceId = typeof payload.serviceId === 'string' ? payload.serviceId : null;
     if (!stationId || !serviceId) return;
     // servicesByStation is durable discovery, not permission to operate a remote desk.
     // The world dock event owns this transient berth even in headless game routes.
-    const berth = this.state.ui?.docked === true
-      ? this.state.ui.dockedStationId : this._serviceBerth;
-    if (berth !== stationId) {
+    if (this._berth() !== stationId) {
       this.bus.emit('toast', { text: 'Dock at this berth to use its faction desk.', kind: 'warn', ttl: 3 });
       return;
     }

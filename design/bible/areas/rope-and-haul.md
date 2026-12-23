@@ -1,0 +1,325 @@
+# The Rope and the haul
+
+The body on your Rope is the core. The lump it grows into is the haul. Players never read "core", "member" or "combo".
+The [hit-game sheet](../../../plans/first-hour/briefs/dir.hit-game.md) owns the numbers. Build in this order: what it breaks, what sticks,
+letting go, keeping it through the breath. One builder, one job after another.
+
+### ROPE-01 What does F do?
+
+**Decision.** One press attaches. The next press lets go, on that simulation step, in every state: mid-hit, mid-roll, inside a telekinesis box, during a world stop. No hold, no charge, no third use, no throw. A press made during a world stop counts on the first live step. A press made in a menu never carries into flight.
+
+**Why.** Release is the game. It can never be late or refused.
+
+**Check.** Double-press fast, press on a dead target, press during a stop. The line is gone in the next picture each time.
+
+**Now.** Partly — attach and detach are live in `src/systems/tetherGameplay.js`. Row PLAY-ROPE-NO-SILENT-NO is open.
+
+**Picture.** No
+
+### ROPE-02 What can the Rope hold, and what if it is too heavy?
+
+**Decision.** Anything solid within 390. It never refuses. Lighter than you: TOW, it swings round you. Up to three times your mass: TUG, both move. Three times or more, or bolted down: ANCHOR, you swing round it. An overloaded line warns for 0.6 s, slips and pays out. It does not snap by itself.
+
+**Why.** One rule about weight teaches the whole universe.
+
+**Check.** Rope a crate, a Reaver, a Bruiser and a wall in a Hitch: TOW, ANCHOR, ANCHOR, ANCHOR.
+
+**Now.** Partly — TOW, TUG and ANCHOR are live, `src/ui/lineRelation.js`, owner ruling R12. Row PLAY-ROPE-NO-SILENT-NO-SLIP open.
+
+**Picture.** No
+
+### ROPE-03 Which body does F pick?
+
+**Decision.** First, what the pointer is on. Second, the nearest hull edge within 14 WU (start) of the pointer, on the side you are aiming. Third, the last thing the pointer crossed in the past 6 ticks (start). Ties go to a loose wreck, then a crate, then a small ship. Never through solid cover. The hint, the tag and the catch use one answer.
+
+**Why.** Forgive a hand that is a moment late. Never steal a grab.
+
+**Check.** Ten grabs in a round-8 crowd. Every wrong pick is a bug.
+
+**Now.** Partly — a preview, precise pick and nearest fallback are live in `src/systems/tetherGameplay.js`. The 14 WU and 6 tick rules are not.
+
+**Picture.** Yes: P4
+
+### ROPE-04 What if there is nothing to catch?
+
+**Decision.** A dry click, the drum kicks and settles, and the tag says why ("Too far" only when it was too far). No fake line flies out.
+
+**Why.** A silent no feels like a broken key.
+
+**Check.** Press F at empty floor, muted. You can see that it heard you.
+
+**Now.** Not built — row PLAY-ROPE-NO-SILENT-NO open.
+
+**Picture.** No
+
+### ROPE-05 How long is the swing?
+
+**Decision.** In Swarm a caught body of two pilot masses or less winds in to 90 at 69 WU/s, unless you touch reel. The Rope never lengthens a shorter line. The Ranger uses 112. Over eight ships, pay out 2.5 each, 30 at most. Adventure has no automatic wind.
+
+**Why.** The first crate must be swingable at once. A big ball should swing wide and slow.
+
+**Check.** A catch at 228 is at 90 in two seconds. A catch at 60 stays 60.
+
+**Now.** Not built — rows PLAY-ROPE-SWING-LENGTH and SIM-HAUL-LONG-ARM open.
+
+**Picture.** No
+
+### ROPE-06 What sticks?
+
+**Decision.** The heaviest piece of each dead hostile ship, one seat a ship. It sticks when the haul breaks the ship, or when the haul touches a loose wreck that is at least 20 ticks old and weighs 4 or more, whoever killed it. Never rocks, crates, shards, drones, bosses, mission or cargo bodies, or anything another tool holds. A wreck that just left a haul waits 120 ticks.
+
+**Why.** Only ships, so the ball is always made of the people who came for you.
+
+**Check.** A gun kill and a frozen kill both stick. A crate can start a ball and never joins one.
+
+**Now.** SIM-HAUL-STICK owns pickup. SIM-HAUL-HITS supplied the contact it needs.
+
+**Picture.** Yes: P2
+
+### ROPE-07 How is the lump built?
+
+**Decision.** One physical body. The core gains one round collider per wreck. No joints, springs or second bodies. A wreck sits at the nearest distance along its hit direction that clears everything aboard by 0.8 of their summed radii. Try the hit angle, then 30 and 60 degrees either side. The closest seat wins, ties to the first tried. It eases in over 6 ticks and keeps its own picture, paint and scars.
+
+**Why.** Joints trail, rattle and cost time. A lopsided fist of real ships is the look.
+
+**Check.** Eight aboard dragged past a crane pillar: no jitter, nothing left behind. Follow one broken fin through a full lap.
+
+**Now.** Not built — row SIM-HAUL-STICK open.
+
+**Picture.** Yes: P2
+
+### ROPE-08 How heavy does it feel?
+
+**Decision.** Felt mass is `core + (max(core, 0.75 × pilot) − core) × min(count, 6) / 6`. A 10 t crate on an 18 t Hitch feels 10, 11.75, 13.5 at none, three and six aboard. A core already heavier keeps its own mass. Past six, weight comes from a longer line, a lower hum, a slower ratchet and more sway, never from more drag on your ship.
+
+**Why.** The pilot must always be the one swinging.
+
+**Check.** The owner's hands at one, four and eight. If eight feels like four, change sway and sound before mass.
+
+**Now.** Not built — row SIM-HAUL-STICK open.
+
+**Picture.** No
+
+### ROPE-09 What does it break?
+
+**Decision.** A hostile that is not a boss, when they close at 45 or more, the haul moves at 45 or more, and the ship weighs no more than the haul's strength. Strength is the core, counted between 24 and 40, plus the living mass of every ship aboard: half of it on the Rope, all of it let go.
+
+| Aboard | On the Rope | Let go | What it teaches |
+|---|---|---|---|
+| Nothing, a crate | 24 | 24 | Breaks Wasps, Darts and Lancers. A Corsair bounces it. |
+| Two Wasps | 40 | 56 | Breaks a Corsair while held. |
+| Three Wasps | 48 | 72 | A Reaver (60) holds. Let go and it breaks. |
+| Corsair and two Wasps | 58 | 92 | Two short of a Reaver on the Rope. |
+| Eight Wasps | 88 | 152 | A Bruiser (150) breaks, but only let go. |
+
+**Why.** Letting go is stronger, so the best moment is also the best move. It is never exactly double.
+
+**Check.** The Corsair, Reaver and Bruiser at the ends of rounds 2, 3 and 4 each teach one line of the table without words.
+
+**Now.** SIM-HAUL-HITS landed the contact rule. A calculation alone cannot show how the impact feels.
+
+**Picture.** No
+
+### ROPE-10 What do ships weigh?
+
+**Decision.** In Swarm: Wasp 16, Dart 20, Lancer 24, Corsair 36, Reaver 60, Warden 96, Lawman 140, Bruiser 150, Anchor 420. One table, `src/data/swarmCharacter.js`. Settle the haul's break before the general rule that treats 150 and over as a wall. Do not change that rule for the rest of the game.
+
+**Why.** At 160 the advertised trick against the Bruiser fails by eight tonnes.
+
+**Check.** Spawn round 4's Bruiser, read its mass, hit it with eight aboard.
+
+**Now.** Partly. `src/data/swarmCharacter.js` gives the Bruiser 150 and the Dart 16. The target above is 20 for the Dart. SIM-DART-MASS checks the spawned body and corrects the Dart at its source.
+
+**Picture.** No
+
+### ROPE-11 How much speed does it keep after a break?
+
+**Decision.** On the Rope, 0.85 of its speed each time. Let go, the larger of 0.85 and its own true mass divided by its mass plus the ship it hit. Start with 0.85 in both cases. Introduce the released rule after the owner tries the first swing.
+
+**Why.** Under a flat 0.85 a throw at 150 breaks eight ships whether it carries three or twenty, and the wider ball stops sooner. Greed must pay at the moment it is cashed. By arithmetic the new rule gives about 8, 11, 16 and 26 breaks at 3, 8, 12 and 20 Wasps aboard.
+
+**Check.** Throw three, then twelve, into the same crowd at the same speed. The twelve goes visibly further.
+
+**Now.** SIM-HAUL-HITS uses 0.85. SIM-HAUL-RETENTION owns the second half.
+
+**Picture.** No
+
+### ROPE-12 What does greed cost?
+
+**Decision.** On the Rope, meeting a wall, machine, boss or too-heavy ship at 90 or more shakes off the three outermost wrecks: one on Matinee, four on Late Show, five on No Refunds. At most once every 30 ticks. Off a ship or boss they scatter and can be caught again. From round 3 a wall, a machine or a lit Dart takes them for good, and from round 7 a Lancer's shot takes one: they break up 20 ticks later and pay nothing.
+
+**Why.** The loss is always the pieces you can see hanging furthest out.
+
+**Check.** The player winces before the wall, not after.
+
+**Now.** Partly — three come off on every stake, and a wall or a machine takes them for good from round 3 (SIM-HAUL-KNOCKS). The other counts come with SIM-STAKES-KNOW-THE-HAUL. The Dart and Lancer half waits for the owner's yes (row SIM-ENEMIES-CONTEST-THE-HAUL).
+
+**Picture.** No
+
+### ROPE-13 What happens when I let go?
+
+**Decision.** The haul leaves with the speed it already has and takes its full true weight. Nothing is added to it. You get the usual small launch along your own path: up to 45 % of your speed, 130 at most, and none if you were not swinging. It breaks what its full strength allows and flies on. You can catch it again with F and carry on swinging.
+
+**Why.** The world does the throwing, so a hit is yours. A miss is a pass to yourself.
+
+**Check.** Pause at release and draw both paths. The next three pictures agree.
+
+**Now.** Live — the haul's flight and the catch in `src/systems/haul.js` (`_launch`, `_catch`), the pilot's launch in `src/systems/tetherGameplay.js` (`_launchOffLine`). Only F throws it: a Rope that breaks or a new round puts it down.
+
+**Picture.** No
+
+### ROPE-14 When does it burst?
+
+**Decision.** At the first of: a wall, machine, boss or ship too heavy for it; on its way out, 300 to the side or 190 above or below the pilot, tested as `Math.hypot(dx / 300, dz / 190) >= 1` (let go further out than that and flying in, it keeps its flight); 150 ticks; or, once it has broken at least one ship, the moment it drops under break speed. Wrecks leave along their seats at the haul's speed plus 90, using the speed from before a hard contact. Use the current threshold even if it is tuned down to 30. A slow miss gets the ordinary flight.
+
+**Why.** Without it, a good throw goes harmless in about a second and drifts. Plow, plow, plow, spray is the ending the throw earned.
+
+**Check.** Throw left, right, up, down and diagonally. Every burst lands inside the picture.
+
+**Now.** Live — `_fly` and `_burst` in `src/systems/haul.js`, numbers in `src/data/haul.js`. A burst of three or more that has hit a ship also holds the world for a breath (`src/systems/heroBeat.js`).
+
+**Picture.** Yes: P3
+
+### ROPE-15 How big can it get?
+
+**Decision.** Eight. After the owner's yes: two more for each boss beaten this run and two more for each rank of Long Reel, never above 20. At the cap the ratchet hits a stop, and the next ship is flung away instead of sticking.
+
+**Why.** A full ball stops collecting and starts bowling. The player hears it is full.
+
+**Check.** Ask "is it full?" with no number on screen.
+
+**Now.** Not built — rows SIM-HAUL-STICK and SIM-HAUL-GROWS open. Growth waits for the owner's yes.
+
+**Picture.** No
+
+### ROPE-16 What protects me, and what does it block?
+
+**Decision.** Your own haul never damages you, on the Rope or for 90 ticks after. The bump stays. Shots stop on the first wreck they meet, and pass through real gaps. Stuck wrecks cannot be damaged until the burst. A haul and a wreck that may stick to it never hurt each other. Your own shots leave through your haul.
+
+**Why.** A shield you built, with holes you can see.
+
+**Check.** Hide from a Lancer behind five aboard, then turn the gap toward it.
+
+**Now.** Partly — impact (SIM-HAUL-HITS), shots and all other damage (SIM-HAUL-KNOCKS). A beam stops on the core only and passes through what is stuck to it.
+
+**Picture.** No
+
+### ROPE-17 What can the other tools do to it?
+
+**Decision.** Your own box, Pull, Shove, Pin and Plow do nothing to a held haul. One exception: a telekinesis throw that touches it lets the Rope go and throws the whole lump as one body. A flying haul is an ordinary heavy body that every tool moves.
+
+**Why.** Tools should never take the ball apart by accident.
+
+**Check.** Box half a haul and throw: all of it goes, once.
+
+**Now.** Not built — row SIM-HAUL-TOOLS open.
+
+**Picture.** No
+
+### ROPE-18 What does it keep between rounds?
+
+**Decision.** The haul stays on the Rope through the breath, and you open the next round by throwing it. The round-start cut applies only to a line tied to the room or to something heavier than four pilots. A real cut, a new room or the end of the run drops it with no burst. It is never saved. A resumed run says "Rope starts clear."
+
+**Why.** The best opening shot is the one you built last round.
+
+**Check.** Carry five through a card pick. Same ships, same seats, same paint.
+
+**Now.** Not built — row SIM-HAUL-CARRIES-OVER open.
+
+**Picture.** No
+
+### ROPE-19 How does it read?
+
+**Decision.** The lump is the meter. No bar, number or ring. At 3, 5, 8 and 12 aboard a stencil word stamps beside it for 0.8 s: LITTERING, LARCENY, PIRACY, ACT OF GOD. A burst that hits stamps the biggest word it earned, once. A throw that hits nothing gets no word, no big sound and no stop. No words in Adventure, where those are real crimes.
+
+**Why.** Each word is what the pilot would be charged with, and it comes back on the sheet.
+
+**Check.** Freeze at two, three and five aboard. A stranger can say which is biggest without the words.
+
+**Now.** Not built — row PLAY-HAUL-WORDS open.
+
+**Picture.** Yes: P2
+
+### ROPE-20 What does letting go pay?
+
+**Decision.** 3 × count² Scrap and ten times that in score, for three or more unpaid wrecks, if the throw hits a hostile within 240 ticks. Half if you did not choose to let go. One claim a release. Catching it again cancels the open claim. A wreck pays once. So 3, 5 and 8 pay 27, 75 and 192.
+
+**Why.** The square is the temptation, in money.
+
+**Check.** Reuse six paid wrecks plus two new ones: no pay.
+
+**Now.** Not built — row SIM-HAUL-PAYS open, waits for the owner's yes.
+
+**Picture.** No
+
+### ROPE-21 What happens when it hits something it cannot break?
+
+**Decision.** The wrecks pile in one after another, nearest first, one every 3 ticks. A boss loses 4 % for each, 30 % at most and never past its current stage. A big ordinary ship loses strength divided by mass: 72 into a Bruiser is 48 %. The Maw's open mouth and the Wing have their own rules (BOSS-03, BOSS-04).
+
+**Why.** A train hitting a wall, carriage by carriage. Two throws of three leave the Bruiser on 4 % and one shot finishes the joke.
+
+**Check.** Eight aboard into a boss: eight separate blows, one world stop.
+
+**Now.** Not built — row SIM-HAUL-PILES-IN open, waits for the owner's yes.
+
+**Picture.** No
+
+### ROPE-22 What is the house ball?
+
+**Decision.** In the Foundry a ball of dead ships hangs by a chain from the roof near the start. Centre (142, 199) (start: move it if it meets a machine or a lane), radius 40, solid. Three links. Each let-go haul of three or more that hits it breaks one. On the third it drops 60 from you, away from the nearest wall, with eight aboard. F takes it. Once a run. Kiln: "That's mine. That's coming off the deposit." The near edge is about 114 WU from the start. Keep it outside the 108 WU first swing.
+
+**Why.** At (104, 188) its near edge is 86 from the start and the first swing reaches 108, so the trophy would hit the lesson. At (142, 199) the edge is 114.
+
+**Check.** From the start, swing a crate at 90 both ways with no contact. Then reach for it on purpose.
+
+**Now.** Not built — rows FX-HOUSE-BALL and SIM-HOUSE-BALL open, wait for the owner's yes.
+
+**Picture.** Yes: P8
+
+### ROPE-23 Whose ships are in it?
+
+**Decision.** Yours. The ball is made of the last eight ships you lost, newest on the side you can see from the start. The right hull first; the right paint if a small paint key is stored. Same strength for everyone.
+
+**Why.** After ten runs the thing hanging from the roof is your own history.
+
+**Check.** A player on run three points at their own wreck.
+
+**Now.** Not built — row CONTENT-BALL-IS-YOURS open.
+
+**Picture.** No
+
+### ROPE-24 Does the haul work in Adventure?
+
+**Decision.** Yes, the same law without the words. In the Pit you throw it. Out here you also drag it home and a dock buys it: hostile wrecks sell off the lump, and the mission crate stays yours. A sector jump drops the lump. The core crosses.
+
+**Why.** Same hand, new reason. Being slow, visible and rich is the risk.
+
+**Check.** Tow three wrecks and a crate into dock. Two kinds of pay on one slip.
+
+**Now.** Not built — rows SIM-HAUL-ADVENTURE and SIM-HAUL-HOME open.
+
+**Picture.** Yes: P20
+
+### ROPE-25 What happens to the old rope systems?
+
+**Decision.** Delete them in the change that lands the haul: the chained-wreck code, the old carry bonus after a throw (`src/combat/ploughFlight.js`), and any second record of what is on the Rope. A plain rock or crate still flies as it does now.
+
+**Why.** Two ideas of "wrecks on the Rope" would settle one hit twice.
+
+**Check.** One place in code answers "what is aboard?"
+
+**Now.** Not built — row SIM-ROPE-ONE-CATCH open at priority 60. It should ride with SIM-HAUL-STICK.
+
+**Picture.** No
+
+### ROPE-26 Does anything help me aim a throw?
+
+**Decision.** A dotted line, 4 on and 4 off at 35 %, starts at the load and shows where it leaves if you let go now. A ship that throw would really break warms at the rim. Below break speed there is no line. It never bends the throw, and shortens when a wall is in the way. If it looks like clutter in play, it goes.
+
+**Why.** Orbiting and letting go is a judgement you can learn, not a timing exam or an autopilot.
+
+**Check.** Let go wide on purpose. It misses.
+
+**Now.** Not built — row FX-THROW-READS-AIM open.
+
+**Picture.** Yes: P1

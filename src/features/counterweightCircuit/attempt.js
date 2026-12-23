@@ -94,31 +94,6 @@ function lineTo(obs, role) {
   return null;
 }
 
-function bodySpeed(obs, role, zoneVel) {
-  const body = roleBody(obs, role);
-  if (!body) return Infinity;
-  const vx = body.vel.x - (zoneVel ? zoneVel.x : 0);
-  const vz = body.vel.z - (zoneVel ? zoneVel.z : 0);
-  return Math.hypot(vx, vz);
-}
-
-function zoneOf(obs, def, roleKey) {
-  const spec = def.bodies.find((b) => b.role === roleKey);
-  if (!spec || !spec.zone) return null;
-  const body = roleBody(obs, roleKey);
-  if (!body) return null;
-  const zone = spec.zone;
-  const off = zone.offset || { x: 0, z: 0 };
-  return { x: body.pos.x + off.x, z: body.pos.z + off.z, radius: zone.radius, vel: body.vel };
-}
-
-function insideZone(obs, def, role, zoneRole) {
-  const body = roleBody(obs, role);
-  const zone = zoneOf(obs, def, zoneRole);
-  if (!body || !zone) return false;
-  return Math.hypot(body.pos.x - zone.x, body.pos.z - zone.z) <= zone.radius;
-}
-
 function bearingDelta(state, role, px, pz) {
   const prev = state.mem.lastBearing[role];
   state.mem.lastBearing[role] = Math.atan2(pz, px);

@@ -35,6 +35,9 @@ export const ELEMENTARY_WORKLET_PATH = 'vendor/elemaudio-deps/elementary-worklet
 /** Must equal pkgVersion in the installed package's dist bundle; the audio-worklet test pins it. */
 export const ELEMENTARY_WORKLET_VERSION = '4.0.3';
 
+/** Line the winch takes per ratchet tick (world units). */
+const REEL_TOOTH_WU = 8;
+
 /** Resolve the static worklet module beside the release (or dev server) like other vendor assets. */
 export function resolveElementaryWorkletUrl(moduleUrl = import.meta.url, options = {}) {
   return runtimeAssetUrl(ELEMENTARY_WORKLET_PATH, moduleUrl, options);
@@ -227,6 +230,10 @@ export function stepElementaryVoices(state, input = {}) {
   // Keep the drive's own register through slow motion without mounting a second synth.
   const hz = tier === 'idle' && command === 0 && !input.braking ? ENGINE_TIER_HZ.idle : effort.hz;
   out.engineHz = hz * pitch * (input.drive ? Math.pow(input.drive.harmonic, 0.25) : 1);
+  if (input.drive === DISC_VOICE) {
+    out.fieldPhase = ((out.fieldPhase || 0) + dt * (15 + 23 * command)) % (2 * Math.PI);
+    out.engineHz *= 1.48 + 0.047 * Math.sin(out.fieldPhase);
+  }
   out.ropeHz = ropePitchHz(load) * pitch;
   const reel = input.reel;
   const moving = reel?.active && reel.reeling && (reel.lineLengthRate || 0) !== 0;
@@ -324,13 +331,18 @@ export const ENGINE_FAMILY_AUDIO = Object.freeze({
   }),
 });
 
+const DISC_VOICE = Object.freeze({
+  family: 'saucer', osc1: 'sine', osc2: 'triangle', harmonic: 3.02,
+  detune: -9, noiseMult: 0, noiseHzMult: 1, subMult: 0.75, humMult: 0.92,
+});
+
 export function resolveEngineAudioIdentity(entity) {
   let profile = null;
   try { profile = resolvePropulsionProfile(entity); } catch (_) { profile = null; }
   const family = profile && ENGINE_FAMILY_AUDIO[profile.family]
     ? profile.family
     : DRIVE_FAMILIES.REACTION;
-  const voice = ENGINE_FAMILY_AUDIO[family];
+  const voice = entity?.data?.defId === 'ship_saucer' ? DISC_VOICE : ENGINE_FAMILY_AUDIO[family];
   const derived = entity && entity.data && entity.data.derived;
   const mass = Math.max(1, Number(entity && entity.mass) || Number(derived && derived.mass) || 1);
   const massClass = mass >= 110 ? 'heavy' : mass <= 32 ? 'light' : 'medium';
@@ -553,6 +565,9 @@ export function pushElementaryVoices(host, dt) {
   const player = host.state.entities?.get?.(host.state.playerId);
   const tier = host._resolveEngineTier(player);
   host._updateEngineTier(tier);
+  const leaving = host.state.run?.telemetry?.discharge === true;
+  if (leaving && !rt._discLeaving) host.play('sfx_saucer_departure', { gain: 0.84 });
+  rt._discLeaving = leaving;
   if (rt._elemFailed) return;
   const input = host.state.input || {};
   const tetherState = host.state.player?.tether;
@@ -729,6 +744,15 @@ export function onMasslineInstrument(host, event, payload) {
         host.rt._reelSeatArmed = bout.armed;
         host.rt._reelSeatTravelWU = bout.travelWU;
         host.rt._reelSeatLastTick = tick;
+        // The ratchet: one pawl tick for every tooth of line taken in, lower when it pays out.
+        const taken = Number(payload && payload.before) - Number(payload && payload.after);
+        if (Number.isFinite(taken) && taken !== 0) {
+          const teeth = (host.rt._reelToothWU || 0) + Math.abs(taken);
+          host.rt._reelToothWU = teeth % REEL_TOOTH_WU;
+          if (teeth >= REEL_TOOTH_WU) {
+            host.play('sfx_rope_ratchet', { gain: 0.4, rate: taken > 0 ? 1 : 0.72, captionOwned: true, playerOwned: true });
+          }
+        }
       }
     }
     const last = host.rt && host.rt._masslineReelLastTick;

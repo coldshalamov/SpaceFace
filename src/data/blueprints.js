@@ -160,10 +160,10 @@ const BLUEPRINT_DEFINITIONS = [
     desc: 'Build a Mule freighter — your own cargo empire, forged not bought.',
   },
   {
-    id: 'bp_ship_wasp', name: 'Manufacture Wasp (Fighter)', category: 'ship', tier: 4, stationType: 'fab', requiresTech: 'tech_combat_basics', timeS: 0,
+    id: 'bp_ship_wasp', name: 'Manufacture Shiv (Fighter)', category: 'ship', tier: 4, stationType: 'fab', requiresTech: 'tech_combat_basics', timeS: 0,
     inputs: { cmdty_alloys: 14, cmdty_comp_circuitry: 6, cmdty_microchips: 5, cmdty_weapons: 2 },
     outputs: { kind: 'ship', id: 'ship_wasp', qty: 1 },
-    desc: 'Build a Wasp fighter. A warship rolled in your own foundry.',
+    desc: 'Build a Shiv fighter. A warship rolled in your own foundry.',
   },
   {
     id: 'bp_ship_drifter', name: 'Manufacture Drifter (Multirole)', category: 'ship', tier: 4, stationType: 'fab', requiresTech: 'tech_long_range_survey', timeS: 0,

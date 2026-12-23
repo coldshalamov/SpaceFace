@@ -48,11 +48,7 @@ import { latestPlayerImpactFromTrace } from '../../combat/presentationImpact.js'
 import { recoveryOperationId } from '../../combat/recoveryOperation.js';
 import { initializePresentationAdmission } from '../../core/presentationAdmission.js';
 import { ASTEROID_FIELD_CELL } from '../../world/asteroidField.js';
-import {
-  timeToEnterRadiusSeconds,
-  TABLE_COLLECT_HORIZON_SECONDS,
-  TABLE_DECODE_RUNWAY_SECONDS,
-} from '../../render/tabletopPolicy.js';
+import '../../render/tabletopPolicy.js';
 
 // Same numeric cell encoding as the live grids (bijective for |cell| < 1,048,576).
 const CELL_KEY_OFFSET = 1048576;
@@ -87,10 +83,18 @@ function creatureVisualVitalsMatch(row, fields, life = row.occupantGeneration) {
 
 // The wire carries scalars; HUD readers use the live entity's nested boost reservoir.
 function foldBoostVitals(row, fields) {
-  if (fields.boostEnergy === undefined && fields.boostMax === undefined) return;
+  const burn = fields.boostBurn;
+  if (fields.boostEnergy === undefined && fields.boostMax === undefined && !burn) return;
   if (!row.boost || typeof row.boost !== 'object') row.boost = {};
   if (fields.boostEnergy !== undefined) row.boost.energy = fields.boostEnergy;
   if (fields.boostMax !== undefined) row.boost.max = fields.boostMax;
+  if (burn) {
+    row.boost.burnDurS = burn.durS;
+    row.boost.burnCdS = burn.cdS;
+    row.boost._burnT = burn.t;
+    row.boost._burnCdT = burn.cd;
+    row.boost._burnDir = burn.dir;
+  }
 }
 
 // Work flags change after spawn; keep the machine data object held by visuals.
@@ -1011,165 +1015,6 @@ export function applyAuxRemovals(readModel, ids) {
   }
 }
 
-// Mirror of resolveWorldPresentationEntity's precedence for read-model consumers
-// (entities → rock → dressing → far → live-fallback).
-export function readModelResolve(readModel, id) {
-  if (id == null || !readModel) return null;
-  const live = readModel.entities.get(id);
-  if (live && live.alive !== false) return live;
-  const aux = readModel.aux.get(id);
-  if (aux && aux.alive !== false) {
-    if (aux.kind === 'rock' && aux.liveEntityId == null) return aux;
-    if (aux.kind === 'dressing') return aux;
-    if (aux.kind === 'far') return aux;
-  }
-  return live && live.alive !== false ? live : null;
-}
-
-// Disc query over the aux grid — the "windowed query" the stage replaces
-// appendNearbyLedgerRows' live-table scans with. Mirrors queryAsteroidField's
-// cell walk + per-row disc filter (reach union: d2 <= (r + radius)^2 || d2 <= r2).
-// Far rows query the same grid — the live code's row-scan shortcut is a cost
-// decision, not a membership difference, so one windowed walk covers both.
-function auxQueryDisc(readModel, walkX, walkZ, walkRadius, out) {
-  out.length = 0;
-  const r = walkRadius;
-  const r2 = r * r;
-  const minC = Math.floor((walkX - r) / READ_MODEL_CELL);
-  const maxC = Math.floor((walkX + r) / READ_MODEL_CELL);
-  const minR = Math.floor((walkZ - r) / READ_MODEL_CELL);
-  const maxR = Math.floor((walkZ + r) / READ_MODEL_CELL);
-  for (let cx = minC; cx <= maxC; cx++) {
-    const rowBase = (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + CELL_KEY_OFFSET;
-    for (let cz = minR; cz <= maxR; cz++) {
-      const bucket = readModel.auxCells.get(rowBase + cz);
-      if (!bucket) continue;
-      for (const id of bucket) {
-        const row = readModel.aux.get(id);
-        if (!row) continue;
-        const dx = row.pos.x - walkX;
-        const dz = row.pos.z - walkZ;
-        const d2 = dx * dx + dz * dz;
-        const reach = r + finite(row.radius);
-        if (d2 <= reach * reach || d2 <= r2) out.push(row);
-      }
-    }
-  }
-  return out;
-}
-
-const _eff = { x: 0, z: 0 };
-function ledgerPredicted(row, simTime) {
-  const drift = Math.max(0, finite(simTime) - finite(row.lastExactT));
-  _eff.x = finite(row.pos.x) + finite(row.vel.x) * drift;
-  _eff.z = finite(row.pos.z) + finite(row.vel.z) * drift;
-  return _eff;
-}
-
-/**
- * Read-model twin of collectMeshPresentationEntities — returns an id SET (not
- * row objects) for digest comparison against the worker's live collect.
- *
- * `inputs` = the worker-shipped collectProbe block:
- *   { originX, originZ, collectRadius, scanRadius, glassCorner, simTime,
- *     pvx, pvz }
- * origin is the resolved tableLookAtOrigin (focus+frameOrigin math stays
- * worker-side; the resolved scalar crosses — the read model never sees
- * camera.focus directly).
- */
-export function readModelCollectIds(readModel, inputs, out = []) {
-  out.length = 0;
-  const seen = new Set();
-  for (const e of readModel.entities.values()) {
-    if (e && e.alive !== false && e._noMesh !== true && !seen.has(e.id)) {
-      seen.add(e.id);
-      out.push(e.id);
-    }
-  }
-  const {
-    originX, originZ, collectRadius, scanRadius, glassCorner, simTime,
-  } = inputs || {};
-  const pvx = finite(inputs && inputs.pvx);
-  const pvz = finite(inputs && inputs.pvz);
-  // Dressing rows: live collect pushes them via collectJournalPresentationEntities'
-  // dressing.rows loop (pushAlive semantics) — dedup against journaled ids.
-  for (const row of readModel.aux.values()) {
-    if (row.kind !== 'dressing') continue;
-    if (row.alive === false || row._noMesh || seen.has(row.id)) continue;
-    seen.add(row.id);
-    out.push(row.id);
-  }
-  if (!(collectRadius > 0)) return out;
-  // Quantized walk — identical lattice math to appendNearbyLedgerRows so the
-  // memo covers the same superset; per-row predicates still run every call.
-  const walkX = (Math.floor(finite(originX) / ASTEROID_FIELD_CELL) + 0.5) * ASTEROID_FIELD_CELL;
-  const walkZ = (Math.floor(finite(originZ) / ASTEROID_FIELD_CELL) + 0.5) * ASTEROID_FIELD_CELL;
-  const radiusPad = Math.ceil(ASTEROID_FIELD_CELL * Math.SQRT1_2);
-  const walkRadius = Math.ceil((finite(scanRadius) + radiusPad) / 500) * 500;
-  const key = readModel.meshKey;
-  if (!(key.walkX === walkX && key.walkZ === walkZ
-        && key.walkRadius === walkRadius && key.auxVersion === readModel.auxVersion)) {
-    auxQueryDisc(readModel, walkX, walkZ, walkRadius, readModel.meshScratch);
-    key.walkX = walkX;
-    key.walkZ = walkZ;
-    key.walkRadius = walkRadius;
-    key.auxVersion = readModel.auxVersion;
-  }
-  const radius2 = collectRadius * collectRadius;
-  for (let i = 0; i < readModel.meshScratch.length; i++) {
-    const row = readModel.meshScratch[i];
-    if (!row || seen.has(row.id)) continue;
-    if (row.kind === 'rock') {
-      // queryAsteroidField already filtered liveEntityId/alive at query time;
-      // the aux grid keeps them so the collect applies the same gates here.
-      if (row.alive === false || row.liveEntityId != null) continue;
-      const eff = ledgerPredicted(row, simTime);
-      const relX = eff.x - originX;
-      const relZ = eff.z - originZ;
-      if (relX * relX + relZ * relZ <= radius2) {
-        seen.add(row.id);
-        out.push(row.id);
-        continue;
-      }
-      const relVx = finite(row.vel.x) - pvx;
-      const relVz = finite(row.vel.z) - pvz;
-      const tEnter = timeToEnterRadiusSeconds(
-        relX, relZ, relVx, relVz,
-        glassCorner + finite(row.radius),
-        TABLE_COLLECT_HORIZON_SECONDS,
-      );
-      if (tEnter <= TABLE_COLLECT_HORIZON_SECONDS) {
-        seen.add(row.id);
-        out.push(row.id);
-      }
-    } else if (row.kind === 'far') {
-      if (row.alive === false) continue;
-      // Live: `live.has(rec.id)` — read model: journaled-entity membership.
-      if (readModel.entities.has(row.id)) continue;
-      const eff = ledgerPredicted(row, simTime);
-      const relX = eff.x - originX;
-      const relZ = eff.z - originZ;
-      if (relX * relX + relZ * relZ <= radius2) {
-        seen.add(row.id);
-        out.push(row.id);
-        continue;
-      }
-      const relVx = finite(row.vel.x) - pvx;
-      const relVz = finite(row.vel.z) - pvz;
-      const tEnter = timeToEnterRadiusSeconds(
-        relX, relZ, relVx, relVz,
-        glassCorner + finite(row.radius, 8),
-        TABLE_DECODE_RUNWAY_SECONDS,
-      );
-      if (tEnter <= TABLE_DECODE_RUNWAY_SECONDS) {
-        seen.add(row.id);
-        out.push(row.id);
-      }
-    }
-  }
-  return out;
-}
-
 /**
  * Set digest shared by both lanes: worker digests the live collect's ids, main
  * digests readModelCollectIds — equal digests prove the read-model collect
@@ -1338,6 +1183,9 @@ export const DOMAIN_MIRROR_KEYS = Object.freeze([
   'sites.empire',
   // The station desk needs the current fine and work progress, not the incident ledger.
   'lawSecurity.fineOffer',
+  // Who runs the berth you are docked at, and the fences' ledger behind the bar's fence.
+  'factionPresence.desk',
+  'encounterDirector.stats.fences',
 ]);
 
 // Per-key canonical-serialization ship cap (report-only): any single mirrored
@@ -1497,16 +1345,6 @@ const ILEX_GREENHOUSE_MIRROR_RULE = Object.freeze({ project: 'ilexGreenhouse' })
 const ORCHARD_EXPOSURE_MIRROR_RULE = Object.freeze({ project: 'orchardExposure' });
 const AFTERMATH_CAUSES_MIRROR_RULE = Object.freeze({ project: 'aftermathCauses' });
 
-// Named diagnostic wire profiles. The ordinary runtime installs the station
-// profile before the first differ is created and ships the same object to the
-// worker realm. The station profile projects listing history out of the live
-// mirror; the market UI backfills those authoritative rings through the
-// marketHistory RPC. The history-bearing commodity profile remains available
-// for diagnostics that keep inline history.
-export const DOMAIN_MIRROR_PROFILE_NAMES = Object.freeze([
-  'station', 'commodity', 'commodity-nohist',
-]);
-
 export function createDomainMirroringProfile(name = 'station') {
   const profile = String(name || 'station');
   if (profile === 'station') return {
@@ -1559,7 +1397,7 @@ function builtinDomainLeafViewFor(segs) {
     return { project: 'recoveryReport', hotPresentation: true };
   }
   if (segs.length === 1 && segs[0] === 'world.counterweightCircuit.discovered') return { hotPresentation: true };
-  if (segs.length === 1 && ['dockingPresentation', 'ceresWinchingOffer', 'ceresNinthMouthOffer', 'counterweightCircuitOffer', 'counterweightCircuitView', 'breakwaterSpurOffer', 'breakwaterSpurView', 'cinderglassJobView', 'cinderglassJobToken', 'cinderglassJobPresentationReady'].includes(segs[0])) return { hotPresentation: true };
+  if (segs.length === 1 && ['dockingPresentation', 'ceresWinchingOffer', 'ceresNinthMouthOffer', 'counterweightCircuitOffer', 'counterweightCircuitView', 'breakwaterSpurOffer', 'breakwaterSpurView', 'cinderglassJobView', 'cinderglassJobToken', 'cinderglassJobPresentationReady', 'factionPresence.desk'].includes(segs[0])) return { hotPresentation: true };
   if (segs.length === 1 && ['planet.active', 'planet.siteId'].includes(segs[0])) return { hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'planet.player') return { project: 'planetPlayer', hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'planet.center') return { project: 'planetCenter', hotPresentation: true };
@@ -1961,7 +1799,7 @@ function builtinExpandDepthFor(segs) {
   if (segs[0] === 'drill' || segs[0] === 'capitalBossEncounters' || segs[0] === 'planet.ships'
     || segs[0] === 'planet.orchardForecast' || segs[0] === 'ilexGreenhousePublic'
     || segs[0] === 'aftermathWrecks.causes' || segs[0] === 'lineProgression'
-    || segs[0] === 'stationServices' || segs[0] === 'factionPresence.servicesByStation'
+    || segs[0] === 'stationServices' || segs[0] === 'factionPresence.servicesByStation' || segs[0] === 'factionPresence.desk'
     || segs[0] === 'economyContracts.massScale.slips') return null;
   // One live cable changes every tick, while the bounded broken-line history is mostly static.
   // Keep the complete facade, but diff individual attachment records so that live tension does
@@ -2659,21 +2497,6 @@ export function deepAssignInPlace(target, source, touched) {
     }
   }
   return target;
-}
-
-// True when two shipped/facade values are the same container kind — the case
-// where mutate-in-place must hold (identity is not preserved across kind
-// changes by design; a kind change is a legitimate swap).
-export function sameDomainContainerKind(a, b) {
-  if (Array.isArray(a) || Array.isArray(b)) return Array.isArray(a) && Array.isArray(b);
-  if (a instanceof Map || b instanceof Map) return a instanceof Map && b instanceof Map;
-  if (a instanceof Set || b instanceof Set) return a instanceof Set && b instanceof Set;
-  if (a instanceof Date || b instanceof Date) return a instanceof Date && b instanceof Date;
-  const aView = ArrayBuffer.isView(a);
-  const bView = ArrayBuffer.isView(b);
-  if (aView || bView) return aView && bView && a.constructor === b.constructor;
-  return isContainer(a) && isContainer(b)
-    && !(a instanceof ArrayBuffer) && !(b instanceof ArrayBuffer);
 }
 
 // --- domain path differ -----------------------------------------------------

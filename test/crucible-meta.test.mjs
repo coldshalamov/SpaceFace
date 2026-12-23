@@ -4,7 +4,6 @@ import { test } from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { CURRENT_VERSION } from '../src/data/saveVersion.js';
 import { SURVIVAL_ARC_LENGTH } from '../src/data/survivalActs.js';
 import {
   SURVIVAL_FIRST_EIGHT_UNLOCKS,
@@ -73,11 +72,9 @@ import {
   ghostPlaybackContract,
   ghostPoseAt,
   loadCrucibleMeta,
-  parseCrucibleMeta,
   peekGhostTape,
   recordKey,
   resetCrucibleMetaForTests,
-  restorePlayerFromSaveBlob,
   sampleGhostPose,
   saveCrucibleMeta,
   settleCrucibleRun,
@@ -424,59 +421,6 @@ test('one-hull trial locks Hitch and does not change planner rewards or body cou
   assert.deepEqual(withTrial.packages, without.packages);
 });
 
-test('save compatibility: a profile saved without this packet still loads, and our bag is not a save slot', () => {
-  resetMeta();
-  const storage = memoryStorage();
-  useCrucibleMetaStorage(storage);
-
-  const missing = loadCrucibleMeta(storage);
-  assert.deepEqual(missing.unlocks, {});
-  assert.equal(missing.history.length, 0);
-
-  const state = createGameState(11);
-  state.player.credits = 1800;
-  const oldBlob = {
-    credits: 900,
-    heat: 0.2,
-    ownedShips: [{ defId: 'ship_kestrel', fittings: ['wpn_pulse_laser_s'] }],
-    stats: { kills: 3 },
-  };
-  restorePlayerFromSaveBlob(state.player, oldBlob);
-  assert.equal(state.player.credits, 900);
-  assert.equal(state.player.heat, 0.2);
-  assert.ok(state.player.hints);
-  assert.equal(state.player.hints.firstFlight, false);
-  assert.equal(state.player.stats.kills, 3);
-  assert.equal(state.player.stats.missionsDone, 0);
-  assert.equal(Object.prototype.hasOwnProperty.call(state.player, 'crucible'), false);
-  assert.equal(loadCrucibleMeta(storage).history.length, 0);
-
-  const future = {
-    fmt: CRUCIBLE_META_FMT,
-    schemaVersion: 2,
-    savedAt: '2026-08-23T00:00:00.000Z',
-    data: {
-      schemaVersion: 2,
-      unlocks: { unlock_starter_tag: { condition: 'pick_and_waves', seed: 1, wavesCleared: 10, outcome: 'defeat' } },
-      records: { byKey: {}, lifetime: { runs: 1, victories: 0, defeats: 1, aborted: 0, deepestWave: 10, bestScore: 10, bestKills: 2 } },
-      history: [],
-      futureField: { keep: true },
-    },
-  };
-  storage.setItem(CRUCIBLE_META_STORAGE_KEY, JSON.stringify(future));
-  const migrated = loadCrucibleMeta(storage);
-  assert.ok(migrated.unlocks.unlock_starter_tag);
-  assert.equal(migrated.futureField.keep, true);
-
-  const pretendSlot = {
-    fmt: CRUCIBLE_META_FMT,
-    schemaVersion: 1,
-    data: emptyCrucibleProfile(),
-  };
-  assert.notEqual(pretendSlot.fmt, 'spaceface-save');
-  assert.equal(CURRENT_VERSION >= 1, true);
-});
-
 test('settlement writes local history and records without touching campaign credits', () => {
   resetMeta();
   const storage = memoryStorage();
@@ -572,11 +516,17 @@ test('draftless auto-resolves the draft phase without a pick', () => {
   for (let i = 0; i < SURVIVAL_ARENA_INTRO_TICKS; i++) survivalRun.update(DT);
   for (let i = 0; i < SURVIVAL_WAVE_INTRO_TICKS; i++) survivalRun.update(DT);
   bus.emit(WAVE_CLEARED_SEAM, { wave: 1 });
-  survivalRun.update(DT);
-  for (let i = 0; i < 180; i++) survivalRun.update(DT);
-  assert.equal(state.run.phase, 'draft');
-  survivalRun.update(DT);
-  assert.equal(state.run.phase, 'wave_intro');
+  // Draftless resolves the draft on entry (survivalRun marks skipDraft drafts resolved), so
+  // it may last a single tick: step until the draft opens and then leaves for wave_intro
+  // with no pick ever made, instead of expecting it to still be sitting in draft.
+  let sawDraft = false;
+  for (let i = 0; i < 600; i++) {
+    survivalRun.update(DT);
+    if (state.run.phase === 'draft') sawDraft = true;
+    if (sawDraft && state.run.phase === 'wave_intro') break;
+  }
+  assert.equal(sawDraft, true, 'the draft phase opens');
+  assert.equal(state.run.phase, 'wave_intro', 'draftless auto-resolves the draft without a pick');
   survivalRun.destroy();
   runSession.destroy();
 });
@@ -1069,27 +1019,28 @@ test('same UTC week, two clocks, two storages yield the same weekly mutator id',
   console.log(`WEEKLY_EXAMPLE: ${keyA} -> ${idA}`);
 });
 
-test('four consecutive UTC weeks are a permutation of the four weekly mutators', () => {
+test('five consecutive UTC weeks are a permutation of the five weekly mutators', () => {
   resetMeta();
   const starts = [
     '2026-08-31T12:00:00.000Z',
     '2026-09-07T12:00:00.000Z',
     '2026-09-14T12:00:00.000Z',
     '2026-09-21T12:00:00.000Z',
+    '2026-09-28T12:00:00.000Z',
   ];
   const ids = [];
   for (const iso of starts) {
     useCrucibleMetaClock(() => iso);
     ids.push(weeklyMutatorForNow());
   }
-  assert.equal(new Set(ids).size, 4);
+  assert.equal(new Set(ids).size, CRUCIBLE_WEEKLY_ROTATION.length);
   for (const id of CRUCIBLE_WEEKLY_ROTATION) {
     assert.equal(ids.filter((row) => row === id).length, 1, id);
   }
   console.log(`ROTATION: ${ids.join(', ')}`);
 });
 
-test('weeklyTelemetry on seed 47 wave 1: four mutators, four strategy signatures', () => {
+test('weeklyTelemetry on seed 47 wave 1: five mutators, five strategy signatures', () => {
   resetMeta();
   const before = compileChallenge(SEED, [], 'swarm');
   assert.equal(before.wellCount, 0);
@@ -1154,7 +1105,8 @@ test('weeklyTelemetry on seed 47 wave 1: four mutators, four strategy signatures
     weaponLock: rows[id].weaponLock,
     reefLayoutId: rows[id].reefLayoutId,
   }));
-  assert.equal(new Set(signatures).size, 4);
+  assert.equal(new Set(signatures).size, CRUCIBLE_WEEKLY_ROTATION.length,
+    'every weekly mutator has a distinct strategy signature');
 
   console.log(
     'TELEMETRY: '

@@ -241,7 +241,7 @@ export const salvageTender = {
       detail = `A stranded repair barge with an intact fuel pump. Tow this original hull 60 m clear into its marked berth, slow below 8 m/s, then claim it with 1 salvage electronics or 45 cr. Tap thrust gently: the tender keeps coasting after you brake. The emergency locker contains enough parts; inspection costs nothing. ${availableLabel(tenderCostQuote(this.state, TENDER_STAGES[1].cost))}`;
       if (!row.rescueAccepted) choices.push(choice('accept', 'Take the recovery line'));
       else {
-        choices.push(choice('tow', 'Connect / resume Massline tow'));
+        choices.push(choice('tow', 'Rope the hull to tow it'));
         choices.push(choice('course', 'Mark the recovery berth', { destination: 'berth' }));
         const safe = this.physical.canSecure(row);
         const cost = tenderCostQuote(this.state, TENDER_STAGES[1].cost);
@@ -369,7 +369,7 @@ export const salvageTender = {
       }
       choices.push(choice('pods', 'Choose another original pod', { action: 'menu', page: 'restock' }));
     } else if (this._page === 'navigation') {
-      detail = 'Relocation moves this hull and its clamped cargo with your actual Massline. Release costs one scrap for the mooring brake; resuming an interrupted tow is free. Stop below 8 m/s to secure the new berth; scan the hull to inspect it at any time. Intersector relocation is not offered.';
+      detail = 'Relocation moves this hull and its clamped cargo on your own Rope. Release costs one scrap for the mooring brake; resuming an interrupted tow is free. Stop below 8 m/s to secure the new berth; scan the hull to inspect it at any time. Intersector relocation is not offered.';
       choices.push(choice('course', 'Mark Morrowlight on the chart', { destination: 'home' }));
       choices.push(choice('relocate', row.physical.mode === 'released' ? 'Resume the same tow · no extra cost' : 'Release & tow · 1 scrap', {}, this._near(TENDER_PHYSICAL.towRange)));
       choices.push(choice('secure', 'Secure at this physical location', {}, row.physical.mode === 'released' && this.physical.canSecure(row).ok));

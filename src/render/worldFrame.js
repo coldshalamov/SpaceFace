@@ -148,7 +148,6 @@ export function getWorldFrame() { return current; }
 export function worldTime() { return current.t; }
 export function worldDt() { return current.dt; }
 export function worldPhase() { return current.phase; }
-export function worldFrameNumber() { return current.frame; }
 
 /**
  * For a module that keeps its own running clock and may not be called every frame: returns the
@@ -248,12 +247,6 @@ export function worldNowFor(state) {
   if (current !== EMPTY) return current.t;
   const t = state && state.simTime; // one-clock: headless fallback, no frame has begun
   return Number.isFinite(t) ? t : 0;
-}
-
-/** Drawn-world seconds per wall second this frame (1 where the frame free-runs). For UI gauges. */
-export function worldAdvanceRatio() {
-  if (current === EMPTY || current.free || !(current.wallDt > 0)) return 1;
-  return Math.min(1.5, current.dt / current.wallDt);
 }
 
 // --- Presentation stamps --------------------------------------------------------------------

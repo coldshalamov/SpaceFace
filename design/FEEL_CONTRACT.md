@@ -117,7 +117,7 @@ before/after evidence.
    measurements can resolve a real feel defect. Missing scenarios or historical "capture owed" notes
    do not block implementation. Play the changed manoeuvre at the gameplay camera and iterate.
 7. **The gameplay camera is the only camera.** A number that is only visible zoomed in does not
-   exist (`docs/AGENT_LESSONS.md`).
+   exist.
 8. **Make existing features collide before adding one.** Part A's A12 is three missing listeners,
    not three missing systems.
 9. **Crucible first.** Combat and flight feel converge in a playable chasing pack with a known

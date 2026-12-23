@@ -96,6 +96,7 @@ import { onUiAnimation, uiAnimationNow, uiFrameNow } from '../uiFrameClock.js';
 import {
   sectorTokenUrl, retrySectorTokens, factionCrestUrl,
 } from './chartInstruments.js';
+import { stationByStationId } from '../berthOffer.js';
 import { ChartMarks, ASTEROID_GLYPH_CACHE_LIMIT, CHART_LINE_HOLD_MS, CHART_LOCK_MS, INK, LEVEL_LOCAL_AT, LEVEL_SYSTEM_AT, clampMapLabelX, clusterMapPlaces, commodityMapLabel, compassOctant, drawAsteroidMark, drawObjectiveEdge, drawSurveyStation, factionColorOf, factionNameOf, floorPx, humanizeId, levelForZoom, localMemoryBand, mapLabelPriority, mapOperatorLabel, memoryTint, setMapCanvasAriaLabel, surveyGridStep, visibleGalaxyPresence } from './chartMarks.js';
 import { injectChartSheet } from './chartSheet.js';
 import { mountChartHub, enhanceInspectorSections } from './chartHub.js';
@@ -1433,6 +1434,32 @@ export function buildClaimOwnershipMarkers(state, sectorId, claimsSystem = null)
       });
     }
   }
+  for (const site of Object.values(state?.sites?.byId || {})) {
+    if (!site || site.sectorId !== sid || !(site.alarmUntil > state.simTime)) continue;
+    const anchor = site.anchor;
+    if (!Number.isFinite(anchor?.x) || !Number.isFinite(anchor?.z)) continue;
+    const number = /(\d+)\s*$/.exec(site.id);
+    markers.push({
+      id: `yard:${site.id}`,
+      claimId: site.id,
+      targetEntityId: site.asteroidId,
+      stable: null,
+      kind: 'yard-alarm',
+      role: 'CLAIM',
+      glyph: '!',
+      color: '#ffb45e',
+      name: number ? `Claim ${Number(number[1])}` : 'Your claim',
+      status: 'RAID',
+      statusLine: 'Raiders',
+      playerVerb: 'Get there and it is a fight.',
+      consequence: 'Stay away and they help themselves.',
+      riskLine: '',
+      named: true,
+      x: anchor.x,
+      z: anchor.z,
+      drawPos: globalToSectorLocalForSector(anchor, sid),
+    });
+  }
   // One emission path for a constructed travel corridor: ring + relay markers and the charted
   // route line. Claim Throughlines and NXB-036 grown-station approach corridors share it — the
   // chart must not invent a second presentation for the same consumed record.
@@ -2734,7 +2761,8 @@ export function isOneHopNeighbor(state, targetSectorId) {
  * kind:
  *   'jump'     — one-hop intentional gate jump (emits world:requestJump + course)
  *   'route'    — multi-hop / non-neighbor sector course plot
- *   'waypoint' — local autopilot fix (station/gate/zone/contact)
+ *   'berth'    — a dockable station in this sector: fly there and dock (nav:flyToBerth)
+ *   'waypoint' — local autopilot fix (gate/zone/contact)
  */
 export function resolveGalaxyMapPrimaryAction(state, target) {
   if (!target) return null;
@@ -2797,6 +2825,11 @@ export function resolveGalaxyMapPrimaryAction(state, target) {
       targetSectorId: coursePayload.sectorId,
       coursePayload,
     };
+  }
+
+  // A berth in this sector: the same one-press run as E on the glass. Docked, there is no helm to hand over.
+  if (target.kind === 'station' && !state?.ui?.docked && stationByStationId(state, target.stationId || target.id)) {
+    return { kind: 'berth', label: 'Fly to berth', stationId: target.stationId || target.id, coursePayload };
   }
 
   let label = 'Track Target';
@@ -3063,6 +3096,7 @@ export function emitGalaxyMapPrimaryAction(bus, action) {
     }
     return true;
   }
+  if (action.kind === 'berth') { bus.emit('nav:flyToBerth', { stationId: action.stationId }); return true; }
   if (!action.coursePayload) return false;
   if (action.coursePayload.type === 'sector' && action.coursePayload.sectorId) {
     bus.emit('world:requestRoute', { targetSectorId: action.coursePayload.sectorId, mode: 'fuel' });
@@ -3838,11 +3872,6 @@ function dangerColor(v) {
   if (v < 0.72) return INK.warn;
   return INK.red;
 }
-function pressureColor(v) {
-  if (v > 0.08) return INK.warn;
-  if (v < -0.08) return INK.teal;
-  return INK.ink2;
-}
 
 function mapPercent(value, signed = false) {
   const n = Math.max(signed ? -1 : 0, Math.min(1, Number(value) || 0));
@@ -3872,7 +3901,7 @@ function esc1(value) { return escapeMapHtml(value); }
 /** The one word a double-click does for this mark (the card's hint). */
 function shortVerb(action) {
   if (!action) return 'go';
-  return action.kind === 'jump' ? 'jump' : action.kind === 'route' ? 'plot' : action.kind === 'waypoint' ? 'track' : 'go';
+  return action.kind === 'jump' ? 'jump' : action.kind === 'route' ? 'plot' : action.kind === 'waypoint' ? 'track' : action.kind === 'berth' ? 'dock' : 'go';
 }
 function escapeMapHtml(value) {
   return String(value == null ? '' : value)
@@ -9284,7 +9313,7 @@ _onCanvasDblClick(ev) {
       return false;
     }
     const keepOpen = !!action && action.kind === 'route';
-    if (action && action.kind === 'jump') {
+    if (action && (action.kind === 'jump' || action.kind === 'berth')) {
       emitGalaxyMapPrimaryAction(this._ctx.bus, action);
     } else {
       if (payload.type === 'sector' && payload.sectorId) {
@@ -9689,42 +9718,10 @@ function hazardTypeGlyph(type) {
 }
 
 /**
- * A faction hue is data, but a dark hue set as 12px text on the chart's ground does not read (the
- * Archive's indigo sat near 2:1). Lift the hue toward bone until it clears 4.5:1 on the ground; the
- * hue survives, only its lightness moves. Rings and fills keep the faction's own colour.
- */
-function legibleHue(hex) {
-  const s = String(hex || '').replace('#', '');
-  if (s.length !== 6) return hex;
-  const rgb = [0, 2, 4].map((i) => parseInt(s.slice(i, i + 2), 16));
-  if (!rgb.every(Number.isFinite)) return hex;
-  const lin = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-  const lum = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
-  const BONE = [232, 226, 212];
-  let out = rgb;
-  for (let t = 0; t <= 1.0001 && lum(out) < 0.19; t += 0.1) {
-    out = rgb.map((c, i) => Math.round(c + (BONE[i] - c) * t));
-  }
-  return '#' + out.map((c) => c.toString(16).padStart(2, '0')).join('');
-}
-
-/**
  * The chart camera may open a little wider than the whole lattice: the clear field between the rails is
  * narrower than the canvas the span is measured on, so fitting all of known space needs the headroom.
  */
 const CHART_SPAN_MAX_WU = MAP_SPAN_MAX_WU * 1.8;
-
-/** Blend a keyed hue toward the warm ink so classification survives without primary-color glare. */
-function mutedZoneColor(hex, amount = 0.45) {
-  const s = String(hex || '').replace('#', '');
-  if (s.length !== 6) return INK.ink1;
-  const r = parseInt(s.slice(0, 2), 16), gg = parseInt(s.slice(2, 4), 16), b = parseInt(s.slice(4, 6), 16);
-  if (![r, gg, b].every(Number.isFinite)) return INK.ink1;
-  const t = Math.max(0, Math.min(1, amount));
-  const mix = (c, d) => Math.round(c + (d - c) * t);
-  const toHex = (v) => v.toString(16).padStart(2, '0');
-  return '#' + toHex(mix(r, 179)) + toHex(mix(gg, 175)) + toHex(mix(b, 162));
-}
 
 function waypointMapLabel(wp) {
   const mapLabel = wp?.onboarding ? wp.label || wp.mapLabel : wp?.mapLabel;

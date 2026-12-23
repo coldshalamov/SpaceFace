@@ -98,6 +98,7 @@ import { bandRadio } from '../systems/bandRadio.js';
 import { plantsRuntime } from '../systems/plants/plantsRuntime.js';
 import { crew } from '../systems/crew.js';
 import { worldPressure } from '../systems/worldPressure.js';
+import { haul } from '../systems/haul.js';
 
 export function getNodeSystemFactoryTable(options = {}) {
   return createSystemFactoryTable({ ...options,
@@ -196,6 +197,7 @@ export function getNodeSystemFactoryTable(options = {}) {
     plants: plantsRuntime,
     crew: crew,
     worldPressure: worldPressure,
+    haul: haul,
   });
 }
 // </generated:system-bindings>

@@ -293,33 +293,23 @@ test('retained production owners discard the previous campaign before the openin
       assert.equal(owner._expungedWas, false);
     }],
     ['pitbornCull', owner => {
-      runtime.spawn({ type: 'ship', hull: 200, hullMax: 200, data: { yardmaster: true } });
-      owner.update(1 / 60, state);
-      owner._fileClaim(state, { x: 800, z: 900, financed: true });
-      owner._fileSuspicion(state, 'theft', 10);
-      assert.ok(state.pitborn.nextClaimPostAt > state.simTime && state.pitborn.nextQuotaAt > state.simTime);
-      assert.ok(state.pitborn.claims.length && state.pitborn.suspicion && owner._yardHull.size);
-    }, owner => {
-      assert.equal(state.pitborn.nextClaimPostAt, 0);
-      assert.equal(state.pitborn.nextQuotaAt, 0);
-      assert.deepEqual(state.pitborn.claims, []);
-      assert.equal(state.pitborn.suspicion, 0);
-      assert.equal(state.pitborn.blacklistedUntil, 0);
-      assert.equal(state.pitborn.debt, null);
-      assert.equal(owner._yardHull.size, 0);
+      owner.awardCrowdStyle(state, 50);
+      owner.berthAct(state, 'ballast');
+      assert.ok(state.pitborn.crowd.score > 0 && state.pitborn.match);
+    }, () => {
+      assert.equal(state.pitborn.crowd.score, 0);
+      assert.equal(state.pitborn.match, null);
     }],
     ['vergeCourt', owner => {
       const patrol = runtime.spawn({ type: 'ship', team: 1, factionId: 'faction_verge' });
       assert.ok(owner._orderScan(state, state.verge, patrol, 'border', true));
-      owner._recordViolation(state, patrol, pilot, 'HOLD');
+      owner._recordViolation(state, patrol);
       assert.equal(state.verge.scans.lastAt, state.simTime);
       assert.ok(state.verge.violations.length);
     }, () => {
       assert.equal(state.verge.scans.lastAt, -1e9);
       assert.equal(state.verge.scans.pendingPatrol, null);
-      assert.equal(state.verge.scans.total, 0);
       assert.deepEqual(state.verge.violations, []);
-      assert.equal(state.verge.court, null);
     }],
     ['vaelLiens', owner => {
       owner.update(1 / 60, state);

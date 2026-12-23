@@ -6,6 +6,9 @@ export function mountStartupFailurePresenter(t, bus, state) {
   const document = fakeDom();
   const createElement = document.createElement;
   const prepare = (node) => {
+    // A real DOM moves a node that already has a parent.
+    const append = node.appendChild;
+    node.appendChild = (child) => { child.parentNode?.removeChild?.(child); return append.call(node, child); };
     node.removeChild = (child) => {
       node.children = node.children.filter(item => item !== child);
       child.parentNode = null;

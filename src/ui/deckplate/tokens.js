@@ -167,10 +167,11 @@ export const DECKPLATE_TOKENS_CSS = `
         (tabular, warm bone). The reading face at numeral sizes is the display moment. Archivo is
         the width-axis family the etched legends are drawn for — wdth 62 is a real instance in the
         vendored file, and no fallback family has a width floor below 75. ── */
-  --dp-face-etch:"Archivo", "Bricolage Grotesque", "Instrument Sans", system-ui, sans-serif;
-  --dp-face-display:"Archivo", "Bricolage Grotesque", system-ui, sans-serif;
-  --dp-face-stencil:"SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif;
-  --dp-face-read:"Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --dp-face-etch:"Archivo", "Bricolage Grotesque", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif;
+  --dp-face-display:"Archivo", "Bricolage Grotesque", "SpaceFace Symbols", system-ui, sans-serif;
+  --dp-face-stencil:"SpaceFace Stencil", "Archivo", "Bricolage Grotesque", "SpaceFace Symbols", system-ui, sans-serif;
+  --dp-face-read:"Instrument Sans", "SpaceFace Symbols", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --dp-face-body:var(--dp-face-read); /* the name a dozen sheets ask for; one face, so the two cannot drift */
 
   /* The scale, px at 1920. 14 px is the floor for every step (check-type-floor holds the flight HUD to it): a small
      window never shrinks a word under it. */
@@ -287,13 +288,13 @@ export const DECKPLATE_TOKENS_CSS = `
   --dp-stroke-live:1.5px;
   --dp-stroke-gauge:3px;
   /* type roles (Archivo is variable: width 62-125, weight 100-900) */
-  --dp-face-numeral:"Archivo", "Instrument Sans", system-ui, sans-serif;
-  --dp-face-label:"Archivo", "Instrument Sans", system-ui, sans-serif;
-  --dp-face-code:"Spline Sans Mono", ui-monospace, monospace;
+  --dp-face-numeral:"Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif;
+  --dp-face-label:"Archivo", "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif;
+  --dp-face-code:"Spline Sans Mono", "SpaceFace Symbols", ui-monospace, monospace;
   /* STATION_STANDARD §2: the ledger face. Every money amount, price, quantity, percentage and
      coordinate reads in this, tabular, so figures align in a column and never change width as
      they tick. Declared on the global root so every screen inherits it, not only the station. */
-  --dp-face-num:"Spline Sans Mono", ui-monospace, Consolas, monospace;
+  --dp-face-num:"Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace;
   --dp-ease-out:cubic-bezier(.16, 1, .3, 1);
   --dp-ease-over:cubic-bezier(.34, 1.36, .64, 1);
   --dp-d-in:520ms;

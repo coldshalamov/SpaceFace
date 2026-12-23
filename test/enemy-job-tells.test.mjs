@@ -28,7 +28,7 @@ test('the planner, unlocks and warm reserve agree on every first sighting, inclu
       assert.equal(warm.has(enemyId), first.has(enemyId), `warm ${enemyId} at round ${wave}`);
     }
   }
-  assert.equal(first.get('corsair_raider'), 10);
+  assert.equal(first.get('corsair_raider'), 2);
   for (const row of SWARM_ROSTER) {
     assert.equal(row.fromWave, first.get(row.enemyId));
     assert.equal(swarmCastDebutWaveFor(row.enemyId, row.fromWave - 1 || 1), row.fromWave === 1 ? 1 : null);

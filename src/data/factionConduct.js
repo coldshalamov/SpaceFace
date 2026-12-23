@@ -14,8 +14,6 @@
 
 const freeze = Object.freeze;
 
-export const CONDUCT_STANCES = freeze(['kin', 'known', 'wary', 'grudge']);
-
 export const CONDUCT_ACTS = freeze([
   'struck', 'killed', 'berth_robbed', 'berth_returned',
   'berth_consign', 'berth_feed', 'berth_folio', 'berth_filing',

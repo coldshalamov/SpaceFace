@@ -1,7 +1,6 @@
 // Geometry authority: Forge red_kite measured COLLISION_ assemblies at source scale1.
 // OBBs are conservative query envelopes; native contacts use the nine exact projected convex parts.
 export const RED_KITE_RADIUS=11.81;
-export const RED_KITE_SOURCE_SCALE=1;
 const PROXY={
   "schemaVersion": 1,
   "id": "red-kite:authored-nine-assemblies:v1",

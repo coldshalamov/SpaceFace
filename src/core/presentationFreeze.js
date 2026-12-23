@@ -88,10 +88,6 @@ export function runHiddenKeepalive({
   }
 }
 
-export function isHiddenKeepaliveSystem(name) {
-  return HIDDEN_KEEPALIVE_SYSTEM_NAMES.includes(name);
-}
-
 /**
  * Map / station / pause / dock / sector-shell cook: skip physics, combat, AI, and the
  * clock. ScreenManager already zeros timeScale; this is the registry-side skip so a

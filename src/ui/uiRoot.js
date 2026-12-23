@@ -45,10 +45,6 @@ import { mountRacingHud } from './racingHud.js';
 import { installPhysicsVenueHooks, mountPhysicsVenueHud } from './physicsVenues.js';
 import { mountSpectrumOverlay } from '../render/spectrum/overlay.js';
 import { mountAgentFeedback } from './agentFeedback.js';
-import { createPhysicalJobsPrompt } from './physicalJobsPrompt.js';
-import { createBlackFlagPrompt } from './blackFlag.js';
-import { createLogbookRecap } from './logbookRecap.js';
-import { mountProExperiencesBrowser } from '../features/proExperiencesBrowser.js';
 // PORT-PRO-FIVE TOWJAW: the fight's warning geometry overlay. In the worker lane the
 // runtime lives sim-side, so the mount is driven from the mirrored towjawView root.
 import { getActiveTowjawRuntime, mountTowjawPresentation } from '../features/towjaw/index.js';
@@ -67,6 +63,7 @@ import { concealedFromPlayer, selectionIsRecycled, selectionRetired } from '../c
 import { flightCursorMode, installNativeFlightCursor } from './flightCursor.js';
 import { saveErrorText, saveRetryNotice, saveSlotLabel, shouldToastSaveError } from './saveFeedback.js';
 import { installWindowTitle, readWindowTitleView } from './windowTitle.js';
+import { createUiDoors } from './uiDoors.js';
 import { installStationExitGate } from './station/stationHubModel.js';
 
 export { saveErrorText };
@@ -265,33 +262,28 @@ import { resolveFlightEdgePlacement } from './flightViewProjection.js';
 import { createMarkerCanvas } from './markerCanvas.js';
 import { createBandHud } from './bandHud.js';
 import { createWorldObjectInteraction } from './worldObjectInteraction.js';
-import { createAftermathChoicePrompt } from './aftermathChoicePrompt.js';
-import { createLongBerthPrompt } from './longBerthPrompt.js';
-import { createCrewPrompt } from './crewPrompt.js';
-import { createEncounterChoicePrompt } from './encounterChoicePrompt.js';
-import { createLawfulInspectionPrompt } from './lawfulInspectionPrompt.js';
 import { createPromptDeck } from './promptDeck.js';
 import { createToasts } from './toasts.js';
 import { createStage } from './stage.js';
 import { installSwarmTeaching } from './swarmTeaching.js';
-import { createSwarmRunHud } from './swarmHudLayer.js';
-import { survivalHud } from './survivalHud.js';
 import { registerRootHudTasks } from './hudRates.js';
 import { createWatchlistHud } from './watchlistHud.js';
 import { createGlobalFind } from './globalFind.js';
 import { createDiscoveryPlate } from './discoveryPlate.js';
 import { createLineClassMoment } from './lineClassMoment.js';
-import { createMarketNews } from './marketNews.js'; // REVAMP 2.1 — economy news ticker + dock event cards
 import { createAlerts } from './alerts.js';
 import { createComms } from './comms.js';
-import { mountNemesisComms } from './nemesisComms.js';
-import { createWingmanRadial } from './wingmanRadial.js';
 import { restoredDefeatIntent } from './sim/restoredDefeatIntent.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
-import { createFieldBuildMode } from './fieldBuild/fieldBuildMode.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { getTitleDwellRunner } from '../core/titleDwellRunner.js';
 import { createScreenPrewarmLane } from '../render/titleDwellLanes.js';
+
+// Dev seams (the teach-lane probe, agent feedback) mount only in a dev build: SF_DEV resolves
+// __SPACEFACE_DEV__ when the bundler defines it (false in every player bundle), else the
+// NODE_ENV dev default. Never mounted on the undefined-is-fine old terms.
+const DEV_SEAMS_OPEN = SF_DEV === true
+  && (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__ === true);
 
 // id-of-export → { load, export }. Order matters only for nicer console logs.
 // Use literal dynamic-import call sites, not import(path): esbuild can rewrite these to bundled
@@ -383,6 +375,10 @@ const BOOT_SCREEN_EXPORTS = new Set([
 // GL context) which is itself shared with the dock shipworks host. 'achievements' mounts eager
 // medal-art fetches that page-error preflight checks when generated art is absent.
 const SCREEN_PREWARM_DEFER = new Set(['station', 'ship', 'achievements']);
+// What a Swarm run can open. Its launch prepares these and leaves the Adventure screens (the mission
+// log, the race board and the rest) for the title or a dock: they took a second out of the load.
+const SWARM_RUN_SCREENS = new Set(['pause', 'settings', 'help', 'saveLoad', 'gameOver', 'pilotTree', 'pilotCards',
+  'crucible', 'crucibleDraft', 'crucibleRefit', 'crucibleResults']);
 
 function yieldPresentationFrame() {
   if (typeof requestAnimationFrame === 'function') {
@@ -660,15 +656,7 @@ export function reconcileGameStartedScreens(owner) {
   invalidateDockedStationPresentation(owner);
   owner._cancelPendingScreenRetry?.();
   const screenManager = owner.screenManager;
-  const run = owner.state?.run;
-  if (run?.kind === 'survival' && run.phase === 'draft'
-      && screenManager?.top?.() === 'crucibleDraft') {
-    // The opening armory is the destination of this launch. Keep the mounted
-    // modal through handoff so an already-paused worker need not reopen it.
-    screenManager.closeAll?.({ keepTopId: 'crucibleDraft' });
-  } else {
-    screenManager?.closeAll?.();
-  }
+  screenManager?.closeAll?.();
   // Launch leaves the menu route for good, but closeAll only hides: the screens stay cached
   // with every WebGL context their mount built. The New Game / Load stage hulls each hold a
   // THREE.WebGLRenderer, its context and its hangar GLB — release them at this boundary.
@@ -715,21 +703,6 @@ function isCurrentScreenPushRequest(owner, request) {
   }
 }
 
-export function destroyMarketNewsOwner(owner) {
-  if (!owner) return;
-  const current = owner.marketNews;
-  owner.marketNews = null;
-  if (current && typeof current.destroy === 'function') current.destroy();
-}
-
-export function replaceMarketNewsOwner(owner, ctx) {
-  if (!owner) return null;
-  destroyMarketNewsOwner(owner);
-  const next = createMarketNews(ctx);
-  owner.marketNews = next;
-  return next;
-}
-
 export function destroyCommsOwner(owner) {
   if (!owner) return;
   const current = owner.comms;
@@ -740,7 +713,7 @@ export function destroyCommsOwner(owner) {
 export function replaceCommsOwner(owner, ctx, factory = createComms) {
   if (!owner) return null;
   destroyCommsOwner(owner);
-  const next = factory(ctx);
+  const next = factory(ctx, { adventure: false });
   owner.comms = next;
   return next;
 }
@@ -988,8 +961,8 @@ export const ui = {
   },
 
   init(ctx) {
-    this.proExperiences?.destroy();
-    this.proExperiences = null;
+    this.doors?.destroy();
+    this.doors = null;
     invalidateDockedStationPresentation(this);
     this._cancelPendingScreenRetry();
     this._cancelShipScreenOpenRequest({ cue: false });
@@ -1015,8 +988,6 @@ export const ui = {
     this.toasts = null;
     this.stage?.destroy?.();
     this.stage = null;
-    this.swarmRunHud?.destroy();
-    this.swarmRunHud = null;
     if (this.hud && typeof this.hud.destroy === 'function') this.hud.destroy();
     this.hud = null;
     if (this.markerCanvas && typeof this.markerCanvas.destroy === 'function') this.markerCanvas.destroy();
@@ -1024,24 +995,8 @@ export const ui = {
     if (this.ctx) delete this.ctx.markerCanvas;
     if (this.bandHud && typeof this.bandHud.destroy === 'function') this.bandHud.destroy();
     this.bandHud = null;
-    if (this.fieldBuild && typeof this.fieldBuild.destroy === 'function') this.fieldBuild.destroy();
-    this.fieldBuild = null;
-    if (typeof this._fieldBuildBusOff === 'function') { try { this._fieldBuildBusOff(); } catch (_) {} }
-    this._fieldBuildBusOff = null;
     if (this.promptDeck && typeof this.promptDeck.destroy === 'function') this.promptDeck.destroy();
     this.promptDeck = null;
-    if (this.aftermathChoicePrompt && typeof this.aftermathChoicePrompt.destroy === 'function') {
-      this.aftermathChoicePrompt.destroy();
-    }
-    this.aftermathChoicePrompt = null;
-    if (this.longBerthPrompt && typeof this.longBerthPrompt.destroy === 'function') {
-      this.longBerthPrompt.destroy();
-    }
-    this.longBerthPrompt = null;
-    if (this.crewPrompt && typeof this.crewPrompt.destroy === 'function') {
-      this.crewPrompt.destroy();
-    }
-    this.crewPrompt = null;
     destroyCommsOwner(this);
     if (this.input && typeof this.input.dispose === 'function') this.input.dispose();
     this.input = null;
@@ -1109,15 +1064,13 @@ export const ui = {
     this.swarmTeaching = installSwarmTeaching({ bus: ctx.bus, state: ctx.state, helpers: ctx.helpers });
     // Dev-only observer seam: a probe reading the lane's hold/queue state must not guess it from
     // DOM nodes — a card correctly held behind the loading veil has no node yet by design.
-    if ((typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && typeof window !== 'undefined') {
+    if (DEV_SEAMS_OPEN && typeof window !== 'undefined') {
       window.__sfTeachLane = () => this.swarmTeaching ? {
         visible: this.swarmTeaching.visibleId(),
         queued: this.swarmTeaching.queuedIds(),
         live: this.swarmTeaching.liveIds(),
       } : null;
     }
-    // The one Swarm run plate (boss, score, round, chapter, chain). It mounts on its first live view.
-    this.swarmRunHud = createSwarmRunHud({ bus: ctx.bus, readView: (st) => survivalHud.swarmRunView(st) });
     // toasts + alerts (transient UI feedback)
     this.toasts = createToasts(ctx);
     // PQ-183.01 the watch list: pinned readings render inside the receipts lane (#toasts), above
@@ -1127,7 +1080,6 @@ export const ui = {
     this.discoveryPlate = createDiscoveryPlate(ctx);
     // G19-01: a line class-up is a moment — the plate surface says it and the unlock cue plays.
     this.lineClassMoment = createLineClassMoment({ bus: ctx.bus, plate: this.discoveryPlate });
-    replaceMarketNewsOwner(this, ctx); // REVAMP 2.1 — economy headlines/ticker (read-only)
     this.alerts = createAlerts(ctx);
     wireSaveFeedback(this.bus, {
       receiptLane: document.getElementById('toasts'),
@@ -1175,7 +1127,7 @@ export const ui = {
     // carrier — causeLedger's market tooltip generalised (whyReveal.js). Hover AND keyboard focus,
     // never a click. Mounted at document level so station workspace and modal screens share it.
     if (this.whyReveal && typeof this.whyReveal.destroy === 'function') this.whyReveal.destroy();
-    this.whyReveal = mountWhyReveal(() => openingQuiet(this.state));
+    this.whyReveal = mountWhyReveal(() => openingQuiet(this.state) && this.state.ui?.docked !== true);
 
     // How every screen answers the pointer: a quiet, rate-limited tick, paint flecks off a commit key,
     // and the lean of a card. One delegate for all of them (uiFeel.js).
@@ -1193,12 +1145,6 @@ export const ui = {
     // boot installs nothing (the Practice room needs no hook of this kind).
     this._physicsVenueHooks?.();
     this._physicsVenueHooks = SF_DEV ? installPhysicsVenueHooks(this.bus, () => this.ctx) : null;
-    this.physicalJobsPrompt?.dispose();
-    this.physicalJobsPrompt = createPhysicalJobsPrompt(this.ctx);
-    this.blackFlagPrompt?.dispose();
-    this.blackFlagPrompt = createBlackFlagPrompt(this.ctx);
-    this.logbookRecap?.dispose();
-    this.logbookRecap = createLogbookRecap(this.ctx);
     if (typeof this._racingArmOff === 'function') {
       try { this._racingArmOff(); } catch (_) { /* previous init */ }
     }
@@ -1235,39 +1181,6 @@ export const ui = {
 
     // comms / graffiti / endgame narrative overlay (story system drives it via events)
     replaceCommsOwner(this, ctx);
-    // Nemesis packet (Counterexample): optional edge comms panel + surrender button, mounted into
-    // the flight UI layer like the comms backlog button. Fail-safe: a missing #ui-root (headless
-    // boot, test harness) or a mount error is contained and leaves the sim untouched.
-    if (this.nemesisComms && typeof this.nemesisComms.dispose === 'function') this.nemesisComms.dispose();
-    this.nemesisComms = null;
-    try {
-      this.nemesisComms = mountNemesisComms({
-        root: document.getElementById('ui-root'),
-        bus: this.bus,
-        state: this.state,
-        claimInput: (panel) => {
-          // Production input gate, documented: flight keys ignore any target inside #ui-root
-          // (systems/input.js isUiCommandTarget), and flight mouse buttons bind to the canvas
-          // element only (systems/input.js mousedown `e.target !== this._canvas` bail), so a
-          // panel inside #ui-root can never emit firing/steering input — the same exclusion the
-          // comms backlog button relies on. Pointer lock (auto-target assist) is released so the
-          // surrender button stays physically clickable. The gate is structural, so there is
-          // nothing to unregister, but the contract requires the exact unregister function.
-          if (!panel || typeof panel.closest !== 'function' || !panel.closest('#ui-root')) {
-            throw new Error('nemesis comms panel must mount inside #ui-root to fence flight input');
-          }
-          if (document.pointerLockElement && typeof document.exitPointerLock === 'function') {
-            try { document.exitPointerLock(); } catch (_) { /* best effort */ }
-          }
-          return () => {};
-        },
-      });
-      this.bus.on('game:newGame', () => {
-        if (this.nemesisComms && typeof this.nemesisComms.refresh === 'function') {
-          this.nemesisComms.refresh();
-        }
-      });
-    } catch (e) { console.warn('[ui] nemesis comms mount failed', e); }
     // Packet 09 (Three Capitals): authored attack-warning overlay. Renderer-only: the exact
     // world-space shapes the score evaluates, projected by the gameplay camera. Fail-safe like
     // every DOM mount here — a missing #ui-root (headless boot) or mount error leaves the sim
@@ -1298,18 +1211,6 @@ export const ui = {
     // ONE decision surface for the whole flight layer (promptDeck): the encounter/inspection/
     // parley/signal/recovery/customs adapters below subscribe to their events and render INTO it.
     this.promptDeck = createPromptDeck(ctx);
-    this.encounterChoicePrompt = createEncounterChoicePrompt(ctx);
-    this.aftermathChoicePrompt = createAftermathChoicePrompt(ctx);
-    this.longBerthPrompt = createLongBerthPrompt(ctx);
-    this.crewPrompt = createCrewPrompt(ctx);
-    this.lawfulInspectionPrompt = createLawfulInspectionPrompt(ctx);
-    this.proExperiences = mountProExperiencesBrowser({
-      ...ctx,
-      root: typeof document !== 'undefined' ? document.getElementById('ui-root') : null,
-    });
-
-    // Wingman command radial (Micro-Loops) — a quick fleet-command wheel on the Z key.
-    this.wingmanRadial = createWingmanRadial(ctx);
 
     // the always-mounted flight HUD
     const markerHost = typeof document !== 'undefined' ? document.getElementById('ui-root') : null;
@@ -1317,13 +1218,9 @@ export const ui = {
     this.markerCanvas = createMarkerCanvas(markerHost, { before: markerBefore });
     if (this.markerCanvas) ctx.markerCanvas = this.markerCanvas;
     else delete ctx.markerCanvas;
-    this.hud = createHud(ctx, this.alerts);
+    this.hud = createHud(ctx, this.alerts, { adventure: false });
     this._derelictTask = registerRootHudTasks(this);
     this.bandHud = createBandHud(ctx);
-    this.fieldBuild = createFieldBuildMode(ctx);
-    const offFieldToggle = this.bus.on('ui:toggleFieldBuild', () => this.fieldBuild?.toggle());
-    const offFieldClose = this.bus.on('ui:closeFieldBuild', () => this.fieldBuild?.setActive(false));
-    this._fieldBuildBusOff = () => { offFieldToggle?.(); offFieldClose?.(); };
     // Remount: same teardown destroy() uses — a failed re-mount below leaves nulls, not zombies.
     this.disposeHudOverlays();
     try {
@@ -1338,12 +1235,16 @@ export const ui = {
       // so a player boot mounts nothing here (same pattern as agentFeedback below).
       this.physicsVenueHud = SF_DEV ? mountPhysicsVenueHud({ root: uiRootEl, bus: this.bus, state: this.state, screens: this.screenManager }) : null;
       this.spectrumOverlay = mountSpectrumOverlay({ root: uiRootEl, state: this.state, helpers: this.helpers, screens: this.screenManager });
-      this.agentFeedback = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) ? mountAgentFeedback({ ...ctx, screens: this.screenManager }) : null;
+      this.agentFeedback = DEV_SEAMS_OPEN ? mountAgentFeedback({ ...ctx, screens: this.screenManager }) : null;
     } catch (e) { console.warn('[ui] racing tape mount failed', e); }
 
     this.worldObject = createWorldObjectInteraction(ctx, this.screenManager);
 
     this.windowTitle = installWindowTitle(document, { bus: this.bus, read: () => readWindowTitleView(this.state) });
+
+    // Everything that belongs to only one of the two games: built when that game opens, gone when
+    // it closes. Last, so each row finds the shared pieces it seats into.
+    this.doors = createUiDoors(this);
 
     // No DOM gunsight: the world pointer (render/targetReticle.js) is the one aiming mark.
     // This block only owns the native cursor's mode (mouse image, stick, or the world pointer
@@ -2013,10 +1914,21 @@ export const ui = {
     const wake = () => queueMicrotask(() => this._drainScreenPrewarmQueue(registrationCycle));  // re-offers the lane; the runner wakes
     const offMode = this.bus.on('mode:changed', wake);
     const offScreen = this.bus.on('ui:screenTop', wake);
+    const offNew = this.bus.on('game:new', opts => { this._swarmLaunch = opts?.crucibleLaunch === true; });
+    const offLoad = this.bus.on('game:load', () => { this._swarmLaunch = false; });
     this._screenPrewarmWakeOff = () => {
       offMode();
       offScreen();
+      offNew();
+      offLoad();
     };
+  },
+
+  _nextScreenPrewarm() {
+    const queue = this._screenPrewarmQueue;
+    if (!queue?.length) return null;
+    if (this._swarmLaunch !== true || this.state?.mode !== 'loading') return queue[0];
+    return queue.find(id => SWARM_RUN_SCREENS.has(id)) ?? null;
   },
 
   _canPrewarmScreens(screenManager) {
@@ -2040,8 +1952,8 @@ export const ui = {
     this._screenPrewarmLaneCycle = registrationCycle;
     const { screenManager } = registrationCycle;
     runner.registerLane(createScreenPrewarmLane({
-      peek: () => (isScreenRegistrationCycleCurrent(registrationCycle) ? this._screenPrewarmQueue?.[0] ?? null : null),
-      shift: () => { this._screenPrewarmQueue.shift(); },
+      peek: () => (isScreenRegistrationCycleCurrent(registrationCycle) ? this._nextScreenPrewarm() : null),
+      shift: () => { this._screenPrewarmQueue.splice(this._screenPrewarmQueue.indexOf(this._nextScreenPrewarm()), 1); },
       mount: (id) => {
         try { screenManager.prewarm(id); }
         catch (e) { dedupError('ui.screen-prewarm', '[ui] screen mount prewarm', e); }
@@ -2319,6 +2231,7 @@ export const ui = {
       if (this.worldObject && this.worldObject.tick) this.worldObject.tick(dt);
 
       const st = state || this.state;
+      this.doors?.sync();
       reconcileDockedStationPresentation(this);
       const modalOpen = !!(this.screenManager && this.screenManager.isOpen && this.screenManager.isOpen());
       const externalModalOpen = !!this._fulfillmentBlackoutActive || isConfirmOpen()
@@ -2436,12 +2349,8 @@ export const ui = {
   },
 
   destroy() {
-    this.proExperiences?.destroy();
-    this.proExperiences = null;
-    this.blackFlagPrompt?.dispose();
-    this.blackFlagPrompt = null;
-    this.logbookRecap?.dispose();
-    this.logbookRecap = null;
+    this.doors?.destroy();
+    this.doors = null;
     this._cancelShipScreenOpenRequest({ cue: false });
     this._shipModeOff?.();
     this._shipModeOff = null;
@@ -2472,8 +2381,6 @@ export const ui = {
     this.toasts = null;
     this.stage?.destroy?.();
     this.stage = null;
-    this.swarmRunHud?.destroy();
-    this.swarmRunHud = null;
     if (this.hud && typeof this.hud.destroy === 'function') this.hud.destroy();
     this.hud = null;
     if (this.markerCanvas && typeof this.markerCanvas.destroy === 'function') this.markerCanvas.destroy();
@@ -2481,28 +2388,9 @@ export const ui = {
     if (this.ctx) delete this.ctx.markerCanvas;
     if (this.bandHud && typeof this.bandHud.destroy === 'function') this.bandHud.destroy();
     this.bandHud = null;
-    if (this.fieldBuild && typeof this.fieldBuild.destroy === 'function') this.fieldBuild.destroy();
-    this.fieldBuild = null;
-    if (typeof this._fieldBuildBusOff === 'function') { try { this._fieldBuildBusOff(); } catch (_) {} }
-    this._fieldBuildBusOff = null;
     if (this.promptDeck && typeof this.promptDeck.destroy === 'function') this.promptDeck.destroy();
     this.promptDeck = null;
-    if (this.aftermathChoicePrompt && typeof this.aftermathChoicePrompt.destroy === 'function') {
-      this.aftermathChoicePrompt.destroy();
-    }
-    this.aftermathChoicePrompt = null;
-    if (this.longBerthPrompt && typeof this.longBerthPrompt.destroy === 'function') {
-      this.longBerthPrompt.destroy();
-    }
-    this.longBerthPrompt = null;
-    if (this.crewPrompt && typeof this.crewPrompt.destroy === 'function') {
-      this.crewPrompt.destroy();
-    }
-    this.crewPrompt = null;
     destroyCommsOwner(this);
-    destroyMarketNewsOwner(this);
-    if (this.nemesisComms && typeof this.nemesisComms.dispose === 'function') this.nemesisComms.dispose();
-    this.nemesisComms = null;
     if (this.capitalBossOverlay && typeof this.capitalBossOverlay.destroy === 'function') this.capitalBossOverlay.destroy();
     this.capitalBossOverlay = null;
     if (this.towjawOverlay && typeof this.towjawOverlay.destroy === 'function') this.towjawOverlay.destroy();

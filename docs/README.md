@@ -10,8 +10,6 @@ Use the [repo map](ORIENTATION.md) for code ownership and the [task router](TASK
 | Orient in the repo — what this game is, how the docs fit together | [`ORIENTATION.md`](./ORIENTATION.md) |
 | Find work | [Production plan](../plans/first-hour/README.md) · [build map](../build_map.md) · [INFERENCE polish](../design/program/INFERENCE_IDEAS.md) |
 | Named task or symptom door | [`TASK_ROUTER.md`](./TASK_ROUTER.md) |
-| Shared-checkout work, validation, and reporting | [`AGENT_OPERATIONS.md`](./AGENT_OPERATIONS.md) |
-| Owner preferences and verified workspace facts | [`AGENT_LESSONS.md`](./AGENT_LESSONS.md) |
 | Playable flight, freezes, hitches, or frame rate | [`design/overhaul/10_ENGINE.md`](../design/overhaul/10_ENGINE.md) |
 | Technical invariants and ownership | [`../ARCHITECTURE.md`](../ARCHITECTURE.md) |
 | Find the module that owns behavior | [`MODULE_MAP.md`](./MODULE_MAP.md), then the nearest `src/**/AGENTS.md` |
@@ -41,6 +39,6 @@ Use the [repo map](ORIENTATION.md) for code ownership and the [task router](TASK
 
 ## Maintenance
 
-Read [`AGENTS.md`](./AGENTS.md) before changing this tree. Prefer durable paths/symbols over dates,
+Prefer durable paths/symbols over dates,
 line numbers, file sizes, or copied status. After changing links in this tree, check that the
 changed Markdown links resolve.

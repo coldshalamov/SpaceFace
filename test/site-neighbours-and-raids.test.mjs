@@ -1,17 +1,16 @@
 // The outside half of the rock board: what a worked rock amounts to, what its neighbours do for
-// it, and what a raid costs. Rules under test (src/data/sites.js NEIGHBOUR_RULES, RAID_RULES):
+// it, and what a lost raid costs. Rules under test (src/data/sites.js NEIGHBOUR_RULES):
 //   a rock joined by a line to a rock of ANOTHER trade runs faster, by more the better that
-//   neighbour was dug; a belt raid the guard rating fails to meet takes up to a fifth of the stock
-//   waiting at the worst-guarded rock, less the nearer the guard came; ice beside a refinery
-//   really doubles what it makes.
+//   neighbour was dug; a lost yard raid reaches the pilot as one news sentence (the alarm
+//   and the loss itself are covered in test/yard-alarm.test.mjs and
+//   test/yard-raid-loss.test.mjs); ice beside a refinery really doubles what it makes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { asteroidSites } from '../src/systems/asteroidSites.js';
-import { NEIGHBOUR_RULES, RAID_RULES, SITE_BALANCE, classifySiteSpecialization } from '../src/data/sites.js';
+import { NEIGHBOUR_RULES, SITE_BALANCE, classifySiteSpecialization } from '../src/data/sites.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 import { machineSeating, seatingGrade, siteSeating, neighbourLift, buildRockReport } from '../src/systems/siteReport.js';
-import { raidWorstGuardedRock } from '../src/systems/beltEmpireSystem.js';
 import { asteroidSiteReadMethods } from '../src/systems/asteroidSiteReadModel.js';
 import { stepContinuousRecipe, processSpeedParts } from '../src/systems/siteProduction.js';
 import { rockReportLines, claimedRockLine, rockHelpLines } from '../src/ui/asteroid/rockReport.js';
@@ -206,58 +205,6 @@ test('ice really doubles a refinery: the step makes twice the metal, not 1.6 tim
   assert.deepEqual(processSpeedParts({ processMultiplier: 1.3 }), { processMultiplier: 1.3, speedMultiplier: 1 });
 });
 
-test('a raid takes up to a fifth of the stock at the worst-guarded rock, less with part of a guard, nothing with a full one', () => {
-  const h = makeHarness();
-  const a = claim(h, 7001, 'extractor', { x: 0, z: 0 });
-  const b = claim(h, 7002, 'extractor', { x: 300, z: 0 });
-  h.sys._runtime(a); h.sys._runtime(b);
-  a.laneStores[0].store.cmdty_ore_iron = 40;
-  a.exportBuffer.cmdty_silicate = 10;
-  b.laneStores[0].store.cmdty_ore_iron = 80;
-  assert.equal(h.sys.deploySiteDefense(b.id, 'turret').ok, true);
-  const matrix = h.sys.sectorNetworkProjection('sec_core_alpha').supplyMatrix;
-  const hit = raidWorstGuardedRock(h.sys, 'sec_core_alpha', matrix);
-  assert.equal(hit.siteId, a.id, 'the rock with no turret is the one they hit');
-  assert.deepEqual(hit.taken, { cmdty_ore_iron: 8, cmdty_silicate: 2 });
-  assert.equal(hit.units, 10);
-  assert.equal(a.laneStores[0].store.cmdty_ore_iron, 32);
-  assert.equal(a.exportBuffer.cmdty_silicate, 8);
-  // Half the guard the belt needs keeps half of what an unguarded belt would lose.
-  a.laneStores[0].store.cmdty_ore_iron = 40; a.exportBuffer.cmdty_silicate = 10;
-  const half = raidWorstGuardedRock(h.sys, 'sec_core_alpha', matrix, 0.5);
-  assert.deepEqual(half.taken, { cmdty_ore_iron: 4, cmdty_silicate: 1 });
-  assert.equal(raidWorstGuardedRock(h.sys, 'sec_core_alpha', matrix, 0), null, 'a full guard loses nothing');
-  assert.equal(b.laneStores[0].store.cmdty_ore_iron, 80, 'the guarded rock is left alone');
-  assert.equal(a.machines.length, 3, 'nothing is ever broken');
-  assert.match(a.ledger[0].text, /Raiders took \d+ units/);
-  // A rock holding less than the minimum is not worth the trip.
-  a.laneStores[0].store.cmdty_ore_iron = 2; a.exportBuffer.cmdty_silicate = 2;
-  b.laneStores[0].store = {};
-  assert.equal(raidWorstGuardedRock(h.sys, 'sec_core_alpha', matrix), null);
-  assert.ok(RAID_RULES.minStockU > 4);
-
-  // Through the live belt step: an unguarded pair of rocks is raided, the event names the rock.
-  const live = makeHarness();
-  const p = claim(live, 7001, 'extractor', { x: 0, z: 0 });
-  claim(live, 7002, 'extractor', { x: 300, z: 0 });
-  live.sys._runtime(p);
-  p.laneStores[0].store.cmdty_ore_iron = 60;
-  step(live, 185);
-  const raided = live.bus.events.filter((e) => e.name === 'site:raided');
-  assert.ok(raided.length >= 1, 'the raid fired');
-  assert.ok(raided[0].payload.units > 0);
-  assert.match(live.state.sites.empire.raidStatus.lastMessage, /Raiders took \d+ units from your worst-guarded rock\. Guard 0 of \d+ needed\./);
-
-  // Same belt with enough guard: nothing is taken.
-  const safe = makeHarness();
-  const q = claim(safe, 7001, 'extractor', { x: 0, z: 0 });
-  const r = claim(safe, 7002, 'extractor', { x: 300, z: 0 });
-  for (let i = 0; i < 3; i++) { safe.sys.deploySiteDefense(q.id, 'turret'); safe.sys.deploySiteDefense(r.id, 'turret'); }
-  step(safe, 185);
-  assert.equal(safe.bus.events.filter((e) => e.name === 'site:raided').length, 0);
-  assert.match(safe.state.sites.empire.raidStatus.lastMessage, /Raiders looked this belt over and left/);
-});
-
 test('the rock report: one summary a player reads on the belt and on the way out of the rock', () => {
   const h = makeHarness();
   const mine = claim(h, 7001, 'extractor', { x: 0, z: 0 });
@@ -301,24 +248,16 @@ test('the rock report: one summary a player reads on the belt and on the way out
   assert.equal(SITE_BALANCE.linkRangeWu > 0, true);
 });
 
-test('a raid reaches the pilot: one news sentence naming the rock, a guard line on its card', () => {
+test('a lost yard raid reaches the pilot as one news sentence naming the claim', () => {
   const handlers = {};
   const state = { simTime: 400, ui: {}, world: { currentSectorId: 'sec_core_alpha' } };
   registerWorldBeats((name, fn) => { handlers[name] = fn; }, state);
-  assert.equal(typeof handlers['site:raided'], 'function', 'the raid event has a listener');
-  const headline = handlers['site:raided']({ siteId: 'site_1', asteroidId: 7001, units: 12, taken: { cmdty_ore_iron: 12 } });
-  assert.equal(headline.text, `Raiders took 12 units from ${rockName(7001)}, your worst-guarded rock.`);
+  assert.equal(typeof handlers['yard:raidLost'], 'function', 'the raid event has a listener');
+  const headline = handlers['yard:raidLost']({ siteId: 'site_7', roundId: 'yard_knock_knock' });
+  assert.equal(headline.text, 'Raiders got to Claim 7 and helped themselves.');
   assert.doesNotMatch(headline.text, /site_\d|cmdty_|[—–]/);
   assert.equal((headline.text.match(/[.!?]/g) || []).length, 1, 'one sentence: the flight glass drops prose of two');
-  assert.equal(handlers['site:raided']({ siteId: 'site_1', units: 0 }), null, 'a raid that took nothing is not news');
-
-  // The rock card names the guard only once raiders are testing the belt.
-  const rep = buildRockReport({ specialization: { id: 'extraction', label: 'Extraction Rig' }, matrixRow: { defenseRating: 0, netMw: 0 } });
-  assert.equal(rockReportLines(rep).some((l) => l.id === 'guard'), false);
-  const guard = rockReportLines(rep, { raidPressure: 55 }).find((l) => l.id === 'guard');
-  assert.equal(guard.value, 'None. Raiders go for the worst-guarded rock first');
-  const held = rockReportLines({ ...rep, defended: 50 }, { raidPressure: 55 }).find((l) => l.id === 'guard');
-  assert.equal(held.value, '50 of the 55 this belt needs between all its rocks');
+  assert.equal(handlers['yard:raidLost']({ roundId: 'yard_knock_knock' }), null, 'a loss with no claim named is not news');
   assert.equal(typeof attentionAdmits, 'function');
 });
 

@@ -113,7 +113,7 @@ import {
   DUST_UNSEEN_WEIGHT,
   isDustLaneEncounter,
 } from '../data/dustLane.js'; // DUST P1b: additive widening lane (design/program/dust/)
-import { openingHostileQuiet } from '../onboarding/openingQuiet.js';
+import { openingHostileQuiet, openingQuiet } from '../onboarding/openingQuiet.js';
 import { ecologyEncounterWeights } from '../data/alienEcology.js'; // AE-072 contamination→deck bias
 import {
   ActivityKind,
@@ -1570,9 +1570,11 @@ export const encounterDirector = {
     // families that gate darkened. The option is passed by _pump for lane items only; every
     // authored-request path is unchanged.
     if (g.externalOnly && options.allowExternalOnly !== true) return false;
-    // W1 opening grace: until the first job or the dock beat no hostile encounter is admitted; the
-    // authored opening raid is the one beat the rail itself teaches.
-    if (shape.deck === 'combat' && shape.id !== 'opening_hauler_raid' && openingHostileQuiet(state)) return false;
+    // Until the first job is handed in nobody hails the pilot with a wager, a bargain or a countdown;
+    // the authored opening raid is the one beat the rail itself teaches. A fight also waits for a
+    // pilot who has taken other work, through openingHostileQuiet's own rule.
+    if (shape.id !== 'opening_hauler_raid' && openingQuiet(state)
+      && (shape.deck !== 'combat' || openingHostileQuiet(state))) return false;
     const sectorId = this._currentSectorId();
     const sector = SECTORS.find((entry) => entry.id === sectorId);
     const completed = state.story && state.story.depthProgramEncounters
@@ -5240,11 +5242,6 @@ function indexActiveMember(dir, live, id) {
     dir.activeMembership = {};
   }
   dir.activeMembership[id] = live.squadId;
-}
-
-function dropActiveMemberId(dir, id, squadId) {
-  const membership = dir.activeMembership;
-  if (membership && membership[id] === squadId) delete membership[id];
 }
 
 // SF-150 — resolving an encounter releases temporary ownership; it must never erase an actor

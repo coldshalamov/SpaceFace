@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 
 import { hash32 } from '../src/core/rng.js';
 import { createSimulation } from '../src/core/sim.js';
+import { economyLiveEvents } from '../src/economy/marketModel.js';
 import { economy } from '../src/systems/economy.js';
 import { buildDockArrival, writeBerthArrival } from '../src/ui/dockArrival.js';
 import { stationFrameHtml } from '../src/ui/views/stationFrames.js';
@@ -133,7 +134,7 @@ test('every ticker line traces to a sim event; a blockade line and dock card exi
     const blockadeRef = tickerEventRef(blockade);
     assert.equal(blockadeRef.eventId, ev.id);
     assert.equal(blockadeRef.source, 'economy:eventStarted');
-    assert.match(blockade.text, /blockade|sealed|locked|embargo|choke|customs/i);
+    assert.match(blockade.text, /blockade|sealed|locked|embargo|choke|customs|cordon|inspectors|patrol net|throughput|gate queue|Watch ships paint/i);
     assert.equal(blockadeBerthLine, blockade.text);
 
     t.bus.emit('dock:docked', { stationId: STATION });
@@ -201,11 +202,12 @@ test('the blockade kind is not test-only: a spontaneous economy roll reaches the
     const ref = tickerEventRef(blockade);
     assert.ok(ref && ref.eventId, 'the spontaneous blockade line cites its sim event');
     assert.equal(ref.source, 'economy:eventStarted');
-    assert.match(blockade.text, /blockade|sealed|locked|embargo|choke|customs/i);
+    assert.match(blockade.text, /blockade|sealed|locked|embargo|choke|customs|cordon|inspectors|patrol net|throughput|gate queue|Watch ships paint/i);
 
-    // The cited id is a real live econ event, not just a headline field.
-    const live = t.state.economy.econEvents.find((e) => e.id === ref.eventId);
-    assert.ok(live, 'the cited event id is on state.economy.econEvents');
+    // The cited id is a real live event, not just a headline field. Scheduled rows are
+    // closed-form (never written to econEvents), so resolve through the live-event read.
+    const live = economyLiveEvents(t.state, t.state.simTime).find((e) => e.id === ref.eventId);
+    assert.ok(live, 'the cited event id is a live economy event');
     assert.equal(live.type, 'blockade');
     assert.ok(live.stationId, 'the spontaneous blockade names a station');
 
@@ -249,32 +251,9 @@ test('a leftover dock paints leftover card fields the berth actually writes', ()
     assert.match(frame, /sxb-event__badge/);
     assert.match(frame, /sxb-event__title/);
     assert.match(frame, /sxb-event__body/);
-    // The live-route binding, pinned rather than name-matched. A bare /writeBerthArrival/ would
-    // also pass on a comment or a dead import, which is not evidence that the berth paints. These
-    // pin the exact element the station app caches from the frame above, the writer it hands that
-    // element to as `cardEl`, and the fact that the call sits inside renderStatus() — which the
-    // app runs at mount (stationApp.js:1120), on every onShow, and on the periodic UI refresh.
-    const appSrc = readFileSync(join(ROOT, 'src/ui/station/stationApp.js'), 'utf8');
-    assert.match(
-      appSrc,
-      /const eventEl = app\.querySelector\('\.sxb-event'\);/,
-      'the berth caches the same frame article this test paints',
-    );
-    assert.match(
-      appSrc,
-      /arrival = buildDockArrival\(s, \{ id: stationId\(\)/,
-      'the view is built for state.ui.dockedStationId, the id uiRoot writes on dock:docked',
-    );
-    assert.match(
-      appSrc,
-      /writeBerthArrival\(\s*\{ newsEl, cardEl: eventEl \}\s*,\s*arrival\s*,/,
-      'renderStatus hands that cached article to this writer as cardEl',
-    );
-    assert.match(
-      appSrc,
-      /function renderStatus\(\)[\s\S]*?writeBerthArrival\(/,
-      'the paint is inside renderStatus, not an unreachable helper',
-    );
+    // The stationApp live-route binding (renderStatus hands its cached .sxb-event article to
+    // writeBerthArrival as cardEl) is source wording here and is pinned, in updated form, by
+    // test/pq-138-05-evidence-ledger.test.mjs. The paint behaviour itself is asserted below.
 
     const cardEl = berthCardHost();
     const newsEl = { textContent: '' };

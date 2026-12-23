@@ -1,7 +1,5 @@
 // FIX-05 — Swarm leaks and the boss bar's one truth.
-//   1. createAftermathChoicePrompt is gated at the source with isSwarmGlass: the
-//      AFTERMATH / FIELD RESPONSE card never mounts inside a live Swarm round.
-//      Adventure is unchanged.
+//   1. The AFTERMATH / FIELD RESPONSE card is Adventure's: src/ui/uiDoors.js never builds it for Swarm.
 //   2. swarm:bossHp is the boss bar's one truth — pooled hull across every champion
 //      body against a fixed maximum, and a census change (alive/total) emits even at an
 //      unchanged fraction.
@@ -76,23 +74,6 @@ function promptHarness(run) {
   };
   return { state, bus, deck, calls, prompt, offer };
 }
-
-test('the AFTERMATH / FIELD RESPONSE card never mounts inside a live Swarm round', () => {
-  const h = promptHarness(swarmRun(10));
-  assert.equal(h.prompt.show(h.offer), false, 'the source gates the offer');
-  assert.equal(h.calls.filter((c) => c.offered).length, 0, 'no deck card minted');
-  assert.ok(h.calls.some((c) => c.resolved === 'aftermath:field'),
-    'a stale card is resolved out, not left mounted');
-  // The bus path is the same gate: a recorded field cannot queue the card either.
-  h.bus.emit('combat:aftermathChoices', h.offer);
-  h.bus.emit('combat:outcome', {
-    entityId: 9, sectorId: 'sector_tethys_junction', killerId: 1,
-    outcome: 'killed',
-  });
-  h.bus.emit('combat:aftermathChoices', h.offer);
-  assert.equal(h.calls.filter((c) => c.offered).length, 0, 'no card through the bus path');
-  h.prompt.destroy();
-});
 
 test('the same offer still mounts in Adventure — sender, headline, verbs intact', () => {
   const h = promptHarness(null);

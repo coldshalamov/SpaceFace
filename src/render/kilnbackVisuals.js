@@ -6,8 +6,6 @@ import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
 
 export const KILNBACK_ASSET_ID = 'SF_SHIP_KILNBACK';
 export const KILNBACK_FILE = 'wholeships/kilnback.glb';
-export const KILNBACK_CASK_ASSET_ID = 'SF_PROP_KILNBACK_CASK';
-export const KILNBACK_CASK_FILE = 'wholeships/kilnback_cask.glb';
 export const KILNBACK_MOTION_NODES = Object.freeze([
   ...Array.from({ length: 6 }, (_, i) => `MOTION_KILNBACK_SLAT_${i + 1}`),
   'MOTION_KILNBACK_CASK_PORT', 'MOTION_KILNBACK_CASK_STARBOARD',

@@ -126,11 +126,4 @@ export const CHOIR_SITES = Object.freeze({
   }),
 });
 
-export const CHOIR_BARKS = Object.freeze({
-  dormant: 'Dormant. No signal.',
-  home: 'The shrine is home.',
-  cracked: 'The casing gives. The reporting stops.',
-  shatter: 'The crystal sings — once.',
-});
-
 export default faction;

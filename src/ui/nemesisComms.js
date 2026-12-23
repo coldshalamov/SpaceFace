@@ -90,6 +90,7 @@ export function mountNemesisComms({ root, bus, state, claimInput } = {}) {
   on('nemesis:encounterEnded', () => { panel.hidden = true; button.hidden = true; encounterId = ''; syncSeat(); });
   on('nemesis:requestCancelled', synchronize);
   on('save:loaded', synchronize);
+  on('game:newGame', synchronize);
   synchronize();
   return { element: panel, refresh: synchronize, dispose() {
     if (disposed) return; disposed = true; for (const off of offs) off();

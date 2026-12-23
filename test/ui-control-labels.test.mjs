@@ -107,16 +107,19 @@ test('interface keys stay on the UI registry and do not drift from README-facing
   assert.equal(BINDINGS.missionLog.label, 'J');
 });
 
-// Owner ruling 2026-12-13: the Rope key only latches and lets go. The default reveal names the let-go
-// key alone: the reel keys are unbound by default, and nothing on the Line orbits, pumps or throws.
-test('active ORRERY line controls name the Line key (never RMB) as the let-go key and omit unbound reel keys', () => {
+// Owner ruling 2026-12-13: the Rope key only latches and lets go. The reveal names the let-go
+// key and the two reel keys, and drops a reel key the pilot emptied. Nothing on the Line orbits, pumps or throws.
+test('active ORRERY line controls name the Line key (never RMB) as the let-go key, teach the reel and omit unbound reel keys', () => {
   const state = pilotState({ forward: ['KeyI'], reverse: ['KeyK'], yawLeft: ['KeyJ'], yawRight: [], boost: ['ShiftLeft'] });
   state.player = { cargo: { items: {} }, tether: { active: true } };
   state.entities = new Map();
   const line = readOrdnanceModel(state, null)[String(POWER_SLOT.line)];
   assert.equal(line.key, 'F', 'the rail reads the binding table: the Line is F, right mouse is telekinesis');
-  assert.match(line.tip, /\nPress F again to let go$/);
-  assert.doesNotMatch(line.tip, /Hold|reel in|PAY OUT|ORBIT|PUMP|Space|SHIFT|KeyI/);
+  assert.match(line.tip, /\nPress F again to let go · ROLL THE WHEEL TO REEL · \[ REEL IN · \] PAY OUT$/);
+  assert.doesNotMatch(line.tip, /Hold|ORBIT|PUMP|Space|SHIFT|KeyI/);
+
+  Object.assign(state.settings.controls.bindings, { reelIn: [], reelOut: [] });
+  assert.match(readOrdnanceModel(state, null)[String(POWER_SLOT.line)].tip, /\nPress F again to let go · ROLL THE WHEEL TO REEL$/);
 
   state.settings.controls.bindings.tether = ['KeyG'];
   const remapped = readOrdnanceModel(state, null)[String(POWER_SLOT.line)];

@@ -49,13 +49,6 @@ export const REACTIVE_FAMILIES = Object.freeze({
   elastic: ELASTIC,
 });
 
-export const REACTIVE_FAMILY_IDS = Object.freeze([
-  'ferromagnetic',
-  'volatile',
-  'brittle',
-  'elastic',
-]);
-
 /**
  * @param {'ferromagnetic'|'volatile'|'brittle'|'elastic'} family
  */

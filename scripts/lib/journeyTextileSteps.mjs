@@ -730,7 +730,7 @@ async function dockAtNearestStation(page, helpers, log, wantStationId = null) {
   const mapUp = await helpers.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 20_000);
   if (!mapUp) return { ok: false, reason: 'galaxy map did not open to arm the station waypoint' };
   await helpers.searchAndSelect(page, target.name, /station|berth|dock/i);
-  const setWp = page.getByRole('button', { name: 'Set Waypoint', exact: true });
+  const setWp = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
   const setWpVisible = await setWp.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
   if (!setWpVisible) return { ok: false, reason: `no Set Waypoint control for ${target.name} on the chart` };
   await helpers.clickPersistentButton(page, setWp);

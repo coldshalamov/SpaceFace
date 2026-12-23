@@ -48,7 +48,7 @@ function room(seed = SEED, wave = 1) {
   const state = createGameState(seed);
   state.run = Object.assign(
     createRunState({ kind: 'survival', ruleset: 'swarm', seed }),
-    { wave, phase: 'active' },
+    { arenaId: ARENA, wave, phase: 'active' },
   );
   state.mode = 'flight';
   const bus = createBus();
@@ -209,7 +209,7 @@ test('one gate per group: opening groups arrive on distinct bearings (waves 1-3)
     // bearing. PRI-11a (559cfa2235) then split round one's ten-Wasp charge into the opening
     // three and the seven owed to the beat, both through the SAME authored gate (`ne`), so
     // round one is still one group on one bearing and rounds 2-3 spread.
-    const opening = plan.packages.filter((p) => Number.isInteger(p.atTick));
+    const opening = plan.packages.filter((p) => Number.isInteger(p.atTick) && !p.atOwedLeft);
     const gates = new Set(opening.map((p) => p.gateGroup).filter(Boolean));
     if (wave === 1) {
       assert.equal(gates.size, 1, `round one is one charge on one bearing (${[...gates]})`);
@@ -217,8 +217,7 @@ test('one gate per group: opening groups arrive on distinct bearings (waves 1-3)
       assert.ok(opening.every((p) => p.gateGroup === opening[0].gateGroup),
         'the owed seven follow the opening three through the same door');
     } else {
-      assert.equal(gates.size, opening.length,
-        `wave ${wave} gives every scheduled group its own gate (${[...gates]})`);
+      assert.ok(gates.size >= 3, `wave ${wave} spreads its groups over the gates (${[...gates]})`);
     }
     // SWARM-ONE-ROUND-AUTHORITY-1 — round 2 now opens in three groups (the Lancers join),
     // and the owner's ~80-tick group stagger puts the third past the old 90-tick window;

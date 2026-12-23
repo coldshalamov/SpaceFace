@@ -4,7 +4,7 @@ Presentation / GPU layer; never writes sim state. System pages: `docs/systems/re
 `docs/systems/camera.md`, `docs/systems/audio.md` (sound hooks). Asset pipeline: `assets/AGENTS.md`.
 Visual-work front door: `docs/visual-assets/README.md`.
 
-**Style:** every glow has a source and lands; neon on escapement ticks, never bloom blobs.
+**Style:** a glow has a source and lands on something; bloom blobs read as cheap.
 
 ## Silent-fallback trap
 
@@ -37,8 +37,9 @@ under `src/testing/` and `scripts/lib/` are not in the player bundle.
 - `post/postPresentation.js` — selective bloom with the shared post constants and shaders; no
   universal cap.
 - `floorMarks.js` — the one owner of what lies on an arena deck: laid outline shadows (one instanced
-  draw per body kind, each kind's footprint baked between frames; a kind's shadows fade in over
-  0.15 s on the run clock once baked) and the 512-mark ring (one draw: scorch, scrape, dent, glow
+  draw for every body, each kind's footprint baked between frames; a kind's shadows fade in over
+  0.15 s on the run clock once baked; a ship, drone or freighter always lays at least
+  `SHIP_SHADOW_MIN_STRENGTH`, plus a contact shadow straight beneath it) and the 512-mark ring (one draw: scorch, scrape, dent, glow
   trail, slag splash, press print, each from a sim event). `HullScorchPool` in
   `weapons/contactMarks.js` is for scars attached to hulls. Deck light arrives through
   `sampleLightDirectionField` (stored field, then the hall's fires and lamps, then the key light).

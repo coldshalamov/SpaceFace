@@ -84,7 +84,6 @@ function makePilotLampTexture() {
 }
 
 const _local = { x: 0, z: 0 };
-const _forward = new THREE.Vector3();
 
 export class HeroRig {
   constructor(scene, { look = HERO_RIM, pilot = HERO_PILOT } = {}) {

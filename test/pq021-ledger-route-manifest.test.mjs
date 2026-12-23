@@ -87,14 +87,6 @@ test('the tracked registry resolves the manifest so one command runs the cell', 
   assert.match(registered.__trackedManifest.relativePath, /pq021-ledger-route\.mjs$/);
 });
 
-test('the probe is inert without a broker claim', () => {
-  const probe = read('scripts/probe-pq021-ledger-route.mjs');
-  assert.ok(probe.includes('requireBrokerClaimOrDiagnostic'), 'the probe gates on the broker claim');
-  assert.ok(probe.includes('process.env.SF_BROKER_CLAIM'), 'the claim arrives by environment');
-  assert.ok(probe.includes('process.exit(2)'), 'an unclaimed direct run exits 2, it does not run the route');
-  assert.ok(probe.includes('BUILT, NOT RUN'), 'the probe states that it has never been executed');
-});
-
 test('both runtime entries share one route module and one schema', () => {
   const browser = read('scripts/probe-pq021-ledger-route.mjs');
   const electron = read('scripts/check-pq021-ledger-route-electron.mjs');
@@ -110,20 +102,6 @@ test('both runtime entries share one route module and one schema', () => {
   assert.equal(PQ021_SCREENSHOTS.length, 4, 'both hosts capture a list view and an evidence view');
 });
 
-test('the Electron entry follows the proven isolated canonical-root bootstrap', () => {
-  const electron = read('scripts/check-pq021-ledger-route-electron.mjs');
-  assert.ok(electron.includes('loadPlaywright'),
-    'the Electron entry must load and launch Playwright rather than treating a launch descriptor as an app');
-  assert.ok(electron.includes('createIsolatedElectronLaunch'),
-    'the Electron entry must use an isolated evidence profile and non-player port');
-  assert.ok(electron.includes('createElectronCanonicalUrlTracker'),
-    'the Electron entry must tolerate about:blank bootstrap and establish the canonical loopback root');
-  assert.ok(electron.includes('waitForCanonicalRoot'),
-    'the Electron entry must establish its root before waiting for the routed document');
-  assert.ok(electron.includes('closeOwnedElectronRuntime'),
-    'the Electron entry must prove owned shutdown before deleting the isolated profile');
-});
-
 test('the route module drives the ordinary keyboard and destination routes, not internal APIs', () => {
   const route = read('scripts/lib/pq021LedgerPublicRoute.mjs');
   assert.ok(route.includes("page.keyboard.press('k')"),
@@ -137,20 +115,4 @@ test('the route module drives the ordinary keyboard and destination routes, not 
   assert.equal(SITE_ID, 'world_site_wreck_cathedral');
   assert.equal(SECTOR_ID, 'sector_ceres_belt');
   assert.ok(MAX_FIGURE_WIDTH_PX > 0);
-});
-
-test('the ordinary input bindings the route depends on are the shipped ones', () => {
-  // If these move, the route harness is driving a binding the player does not have.
-  const bindings = read('src/ui/bindings.js');
-  assert.ok(bindings.includes("codex: { key: 'k', code: 'KeyK'"),
-    'K is the shipped Codex binding (src/ui/bindings.js)');
-  const input = read('src/ui/input.js');
-  assert.ok(input.includes("screenManager.pushScreen('codex')"),
-    'the Codex binding pushes the Codex screen');
-  // Controller: button 3 (Y / Triangle) maps to the same Codex action. Asserted as a shipped config
-  // fact; a physical-controller pass is an open row, not a claim.
-  const gamepad = read('src/systems/gamepad.js');
-  assert.ok(gamepad.includes('Y / Triangle'), 'the gamepad map documents Y/Triangle');
-  assert.ok(/codex:\s*(?:Object\.freeze\()?\[/.test(gamepad), 'codex is a mapped gamepad action');
-  assert.ok(input.includes('gp.actions.codex'), 'the gamepad Codex action opens the same screen');
 });

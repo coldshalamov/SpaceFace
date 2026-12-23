@@ -52,8 +52,6 @@ const APPLY_REASON_LABELS = Object.freeze({
   hull_mismatch: 'Preset is for a different hull',
 });
 
-const CONTROL_GUN_TOKEN_RE = /(gravity_marker|momentum_sink|concussion|rcs_disruptor|vector_mine)/;
-
 function finite(value, fallback = 0) {
   const number = Number(value);
   return Number.isFinite(number) ? number : fallback;
@@ -372,20 +370,4 @@ export function sanitizePresetSelectionMap(value) {
     out[hullDefId] = presetId;
   }
   return out;
-}
-
-export function canSavePresetForHull(player, hullDefId) {
-  const count = presetsForHull(player, hullDefId).length;
-  return {
-    count,
-    cap: LOADOUT_PRESET_CAP_PER_HULL,
-    canSave: count < LOADOUT_PRESET_CAP_PER_HULL,
-    reasonText: count >= LOADOUT_PRESET_CAP_PER_HULL
-      ? `All ${LOADOUT_PRESET_CAP_PER_HULL} build banks are full on this hull — delete one to save another`
-      : '',
-  };
-}
-
-export function isControlGunDefId(defId) {
-  return typeof defId === 'string' && CONTROL_GUN_TOKEN_RE.test(defId);
 }

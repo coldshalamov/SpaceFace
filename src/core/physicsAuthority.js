@@ -297,7 +297,10 @@ export function takeConsumedPhysicsControlReceipt(entity, command) {
   return receipt;
 }
 
-/** Queue a world-space linear impulse. The physics owner applies it on its next tick. */
+/** Queue a world-space linear impulse. The physics owner applies it on its next tick.
+ * With `evidence.launch` the vector is the velocity (WU/s) to leave at: the owner sizes the push from
+ * the mass it really solves with, so a status that lightens the body never multiplies the speed.
+ * `launch.shove` caps the speed the charging body can hand the pilot it runs into. */
 export function queuePhysicsImpulse(entity, impulse, evidence = null) {
   if (!entity || typeof entity !== 'object') return false;
   let prepared;
@@ -561,10 +564,6 @@ export function requestPhysicsTelemetry(entity) {
   if (entity.physicsTelemetryRequested === true) return false;
   entity.physicsTelemetryRequested = true;
   return true;
-}
-
-export function wantsPhysicsTelemetry(entity) {
-  return !!(entity && entity.physicsTelemetryRequested === true);
 }
 
 export function shouldSyncPhysicsBodyEntity(entity) {
@@ -941,6 +940,7 @@ function pooledVector3(source, evidence, forceProtected = false) {
     value.provenance = evidence.provenance;
     value.tick = evidence.tick;
     value.kind = evidence.kind;
+    if (evidence.launch) value.launch = evidence.launch; else delete value.launch;
     if (evidence.externalEffect) {
       value.externalEffect = true;
       value.externalProtected = forceProtected || evidence.externalProtected === true;
@@ -951,6 +951,7 @@ function pooledVector3(source, evidence, forceProtected = false) {
     delete value.provenance;
     delete value.tick;
     delete value.kind;
+    delete value.launch;
     delete value.externalEffect;
     delete value.externalProtected;
   }

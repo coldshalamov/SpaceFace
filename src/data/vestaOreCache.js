@@ -159,7 +159,3 @@ export function vestaOreCacheSignalCopy(sourceId) {
 export function vestaOreCacheChoice(choiceId) {
   return VESTA_ORE_CACHE_CHOICES.find((choice) => choice.id === choiceId) || null;
 }
-
-export function isVestaOreCacheTerminal(phase) {
-  return TERMINAL_PHASES.has(phase);
-}

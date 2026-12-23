@@ -73,40 +73,55 @@ async function juice(B) {
 
 // ── Swarm ─────────────────────────────────────────────────────────────────────────────────────
 
-KINDS.set('teach', async (B) => {
-  // PLAY-TEACH-BY-DOING: Round 1's lesson the way the game raises it — three Wasps inside one
-  // telekinesis box, on screen, and the words standing beside them. The lane mounts with the same
-  // projection seam uiRoot hands it; the pack sits up-left of the ship so the pin clears the HUD.
+/**
+ * PLAY-ROPE-FIRST-LESSON: a Rope line the way the game raises it. The lane mounts with the projection
+ * seam uiRoot hands it, and the body the line names stands up-left of the ship, so the words clear the
+ * HUD. A ring marks that body, because the still behind has none. `reach` is its size on the floor.
+ */
+const teachKind = ({ body, reach, raise }) => async (B) => {
   const { mountSwarmTeaching, LESSON_PIN_ID } = await import('../src/ui/swarmTeaching.js');
   const { pumpUiFrame } = await import('../src/ui/uiFrameClock.js');
-  const run = { ...(B.state.run || {}), kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1 };
-  B.state.run = run;
+  B.state.run = { ...(B.state.run || {}), kind: 'survival', ruleset: 'swarm', phase: 'active', wave: 1 };
   const player = B.state.entities.get(B.state.playerId);
   const ox = player?.pos?.x || 0, oz = player?.pos?.z || 0;
-  const scale = 0.9;
-  // A tight pack a third of the way in from the top-left, whatever the viewport (desk or phone).
-  const px = (window.innerWidth * 0.3 - window.innerWidth / 2) / scale;
-  const pz = (window.innerHeight * 0.34 - window.innerHeight / 2) / scale;
-  const wasps = [[0, 0], [40, 26], [14, 52]].map(([dx, dz], i) => ({
-    id: 99100 + i, type: 'ship', team: 99, alive: true, pos: { x: ox + px + dx, z: oz + pz + dz },
-    data: { lootTableId: 'wasp_swarmer' },
-  }));
-  for (const w of wasps) B.state.entities.set(w.id, w);
+  const scale = 1.8;
+  // A third of the way in from the top-left, whatever the viewport (desk or phone).
+  const at = { x: window.innerWidth * 0.3, y: window.innerHeight * 0.34 };
+  const thing = { id: 99100, alive: true, ...body,
+    pos: { x: ox + (at.x - window.innerWidth / 2) / scale, z: oz + (at.y - window.innerHeight / 2) / scale } };
+  B.state.entities.set(thing.id, thing);
   const helpers = { worldToScreen: (w, o = {}) => {
     o.x = window.innerWidth / 2 + ((w?.x || 0) - ox) * scale; o.y = window.innerHeight / 2 + ((w?.z || 0) - oz) * scale;
     o.onScreen = o.x >= 0 && o.x <= window.innerWidth && o.y >= 0 && o.y <= window.innerHeight; return o;
   } };
+  const ring = document.createElement('div');
+  const r = reach * scale;
+  ring.style.cssText = `position:fixed;left:${at.x - r}px;top:${at.y - r}px;width:${2 * r}px;height:${2 * r}px;`
+    + 'box-sizing:border-box;border:2px dashed rgb(120 220 255 / .8);border-radius:50%;pointer-events:none;z-index:13';
+  document.body.appendChild(ring);
   const lane = mountSwarmTeaching({ bus: B.bus, state: B.state, helpers, ttlMs: 120000 });
-  B.bus.emit('run:waveStarted', { wave: 1 });
   let t = performance.now();
-  for (let i = 0; i < 6; i++) { t += 60; pumpUiFrame(t); }
+  const seconds = (n) => { for (let i = 0; i < n * 20; i++) { t += 50; B.state.simTime += 0.05; pumpUiFrame(t); } };
+  raise(B.bus, thing);
+  seconds(3);
   await raf();
   const pin = document.getElementById(LESSON_PIN_ID);
   const up = pin && !pin.hidden;
   if (up) B.el(pin);
-  B.release(() => { lane.destroy(); for (const w of wasps) B.state.entities.delete(w.id); });
-  return up ? `round lesson up: ${pin.getAttribute('aria-label')}` : 'round lesson did not show';
-});
+  B.release(() => { lane.destroy(); ring.remove(); B.state.entities.delete(thing.id); });
+  return up ? `Rope line up: ${pin.getAttribute('aria-label')}` : 'Rope line did not show';
+};
+KINDS.set('teach', teachKind({
+  body: { type: 'prop', radius: 18, data: { propRole: 'spill_crate' } }, reach: 18,
+  raise(bus) { bus.emit('run:waveStarted', { wave: 1 }); },
+}));
+KINDS.set('teach-haul', teachKind({
+  body: { type: 'prop', radius: 18, data: { propRole: 'spill_crate' } }, reach: 40,
+  raise(bus, core) {
+    for (const count of [1, 2, 3]) bus.emit('haul:grew', { count, coreId: core.id, memberId: count, x: core.pos.x, z: core.pos.z,
+      dirX: 1, dirZ: 0, radius: 12, lumpRadius: 40, word: '', victimId: null });
+  },
+}));
 
 KINDS.set('swarm-combo', async (B) => {
   // fh2-feel-swarm-curve-32b: a named pair's first combination this run. Fed the way the game
@@ -203,6 +218,22 @@ KINDS.set('swarm-chain', async (B) => {
   const chain = runPlatePart('.sf-swhud__chain');
   if (chain) B.el(chain);
   return chain ? `run plate chain up (${chain.textContent.replace(/\s+/g, ' ').trim()})` : 'run plate chain row did not show';
+});
+
+// A pilot on the haul complains while a kill word is up: the strip sits by the lump, off the lane.
+KINDS.set('swarm-freight', async (B) => {
+  const hud = await juice(B);
+  const me = B.state.entities.get(B.state.playerId);
+  const core = { id: 'bench-core', alive: true, type: 'asteroid', radius: 9, data: {},
+    pos: { x: me.pos.x - 70, y: 0, z: me.pos.z - 40 } };
+  B.state.entities.set(core.id, core);
+  B.bus.emit('swarm:announce', { kind: 'multikill', text: swarmMultiKillWord(2), count: 2 });
+  B.bus.emit('haul:grew', { count: 1, coreId: core.id, lumpRadius: 26 });
+  advance(B, 0.35);
+  hud.update(0.35, B.state);
+  const strip = document.querySelector('#hud .sf-freight');
+  if (strip) B.el(strip);
+  return strip && !strip.hidden ? 'freight strip up' : 'freight strip missing';
 });
 
 const slamKind = (wave, zone = null) => async (B) => {
@@ -311,6 +342,9 @@ KINDS.set('alerts', async (B) => {
   quietVoice(B);
   B.bus.emit('voice:surface', { id: 'alert:taking-fire', channel: 'alert', priority: 2, kind: 'danger', text: 'TAKING FIRE', ttl: Infinity });
   advance(B, 0.2);
+  // Give the raid a distinct arrival time so it wins the newest warning seat.
+  await raf();
+  B.bus.emit('alert', { key: 'yard-alarm', sev: 'warn', text: 'Raiders at Claim 7.', ttl: Infinity, barS: 45 });
   await raf();
   const pills = [...document.querySelectorAll('#alerts .sf-alert')];
   if (pills[0]) B.el(pills[0].parentElement);

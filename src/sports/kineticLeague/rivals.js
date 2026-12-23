@@ -83,23 +83,6 @@ const FORCES = Object.freeze({
   charge: chargeForce,
 });
 
-export const RIVAL_IDS = Object.freeze(Object.keys(FORCES));
-
 export function rivalForceFor(id) {
   return FORCES[id] || null;
-}
-
-export function describeRival(id) {
-  switch (id) {
-    case 'wall':
-      return 'Holds one post. The other side of the aperture is the shot.';
-    case 'shade':
-      return 'Commits to a lateral read and cannot reverse until the lock ends.';
-    case 'watch':
-      return 'Telegraphs, then dashes. A ball that arrives during the tell is free.';
-    case 'charge':
-      return 'Abandons the cradle to chase the payload. A side release scores behind it.';
-    default:
-      return '';
-  }
 }

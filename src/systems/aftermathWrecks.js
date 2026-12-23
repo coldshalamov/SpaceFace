@@ -38,12 +38,13 @@ import {
 } from '../world/encounterCausality.js';
 import { getFarActor, removeFarRecord } from '../world/farActorTable.js';
 import { rememberChainDeath, bindChainWreck, clearChainWreckWitnesses } from '../combat/killCausality.js';
+import { announceWreckSettled, noteHaulLeavings, ownMassOf, settleFacts } from '../combat/haulState.js';
 import { WARM_FREIGHTER_HOST, warmFreighterCollisionModel, warmFreighterWorldScale } from '../data/warmFreighter.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { wreckHulkBodyUpgrade } from '../data/wreckHulkCollision.js';
 import { registrySlotFor } from '../data/shipRegistry.js';
 import { GENERIC_ROLE_LABELS } from '../data/contactHail.js';
-import { hasWholeHulkGeometry, wholeHulkVisualForEntity, MULE_SITE_COLLISION_PROFILE } from '../data/wholeShipVisualIdentity.js';
+import { hasWholeHulkGeometry, isFreightMule, wholeHulkVisualForEntity, MULE_FACTION_KIT_BY_FACTION, MULE_SITE_COLLISION_PROFILE } from '../data/wholeShipVisualIdentity.js';
 
 export const IMPACT_COSMETIC_PER_TICK = 48;
 
@@ -433,6 +434,8 @@ export function victimVisualFor(data) {
     const v = boundedIdentityText(src[field]);
     if (v) { visual[field] = v; any = true; }
   }
+  // Its wreck keeps the freighter it was: the marker carries no side to tell it from the pilot's own.
+  if (!visual.trafficRole && isFreightMule(src) && !MULE_FACTION_KIT_BY_FACTION[src.factionId]) visual.trafficRole = 'hauler';
   return any ? visual : null;
 }
 
@@ -789,7 +792,7 @@ function makeMarker(state, payload, entity) {
     // spawn path (_specForMarker), not to the record of the death.
     victimVel: boundedKillVel(payload && payload.victimVel ? payload.victimVel : entity && entity.vel),
     victimAngVel: boundedKillTumble(entity && entity.angVel),
-    victimMass: boundedVictimMass(entity && entity.mass),
+    victimMass: boundedVictimMass(entity && ownMassOf(state, entity)),
     victimRadius: boundedVictimRadius(entity && entity.radius),
     // The hull it was: enough identity for a render pass to draw the victim's own hull dead.
     victimDefId: boundedIdentityText(data.defId || null),
@@ -2066,22 +2069,25 @@ export const aftermathWrecks = {
     // wreck must read as a body of the run that killed it, not the next one.
     const run = liveSurvivalRun(this.state);
     const runWave = run && Number.isInteger(run.wave) ? run.wave : null;
+    // The ship is gone by the time a deferred job runs, so what it leaves is read now.
+    const settled = settleFacts(this.state, payload);
     const deferJob = this.helpers && this.helpers.deferEntitySpawnJob;
     if (typeof deferJob === 'function') {
       if (!this._pendingKillWrecks) this._pendingKillWrecks = new Set();
       this._pendingKillWrecks.add(marker.markerId);
       deferJob(() => {
         if (this._pendingKillWrecks) this._pendingKillWrecks.delete(marker.markerId);
-        this._materializeArenaKillWreck(marker, run, runWave);
+        this._materializeArenaKillWreck(marker, run, runWave, settled);
       });
       return null;
     }
-    return this._materializeArenaKillWreck(marker, run, runWave);
+    return this._materializeArenaKillWreck(marker, run, runWave, settled);
   },
 
   // The body mint, whether called inside the kill emit (no defer lane on the host) or from
-  // the deferred queue at sweep time. run/runWave are the enqueue-time cohort snapshot.
-  _materializeArenaKillWreck(marker, run, runWave) {
+  // the deferred queue at sweep time. run/runWave are the enqueue-time cohort snapshot, and
+  // `settled` what the dead ship left (settleFacts).
+  _materializeArenaKillWreck(marker, run, runWave, settled = null) {
     if (!marker || !this.helpers || typeof this.helpers.spawnEntity !== 'function') return null;
     const bound = this._resolveBoundWreck(marker.markerId);
     if (bound && bound.alive !== false) return bound;
@@ -2100,7 +2106,9 @@ export const aftermathWrecks = {
     bindChainWreck(this.state, marker.markerId, entity);
     // Same kill tick, companion body. A slam's seam pieces stay the whole story (the kill
     // never reaches this path); the player's own memorial hull is exempt in the shard call.
-    this._spawnArenaKillShard(marker, run, runWave);
+    noteHaulLeavings(this.state, settled, this._spawnArenaKillShard(marker, run, runWave));
+    // Last: the shard takes its mass out of this wreck, and that gives the wreck a new body.
+    announceWreckSettled(this.bus, settled, [entity]);
     return entity;
   },
 

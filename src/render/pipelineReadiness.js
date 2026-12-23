@@ -3142,7 +3142,11 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
     // Even a retry can run between two presented frames. Borrow the target
     // at issue time and put it back before the queue visits another owner.
     const previous = renderer.getRenderTarget?.() ?? null;
+    // Before the reflection map is baked, a program built without one is a program no fight ever
+    // draws with: the title linked a dozen of those, and Launch then linked the real ones.
+    const pendingReflections = scene?.environment === null ? scene.userData?.sfPendingReflections : null;
     try {
+      if (pendingReflections) scene.environment = pendingReflections;
       renderer.setRenderTarget?.(target);
       if (native) renderer.compile(chunk, camera, scene, programs);
       else {
@@ -3153,10 +3157,16 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
         }
       }
     } finally {
+      if (pendingReflections) scene.environment = null;
       renderer.setRenderTarget?.(previous);
     }
     return !draws || first === draws.length;
   }, pace);
+}
+
+/** Name a program by what it draws: material type, material name, the thing and how it is drawn. */
+export function flightProgramLabel(material, draw) {
+  return `${material?.type || 'material'}:${material?.name || '-'}:${draw?.name || draw?.parent?.name || '-'}:${draw?.isBatchedMesh ? 'batched' : draw?.isInstancedMesh ? 'instanced' : 'native'}`;
 }
 
 export async function prepareFlightPrograms(renderer, target, camera, scene, roots, {
@@ -3262,7 +3272,7 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
     for (const material of Array.isArray(draw.material) ? draw.material : [draw.material]) {
       const program = material && renderer.properties.get(material)?.currentProgram;
       if (!program || !unnamed.delete(program)) continue;
-      offTableNames.push(`${material.type}:${material.name || '-'}:${draw.name || draw.parent?.name || '-'}:${draw.isBatchedMesh ? 'batched' : draw.isInstancedMesh ? 'instanced' : 'native'}`);
+      offTableNames.push(flightProgramLabel(material, draw));
     }
   }
   for (const program of unnamed) if (offTableNames.length < 40) offTableNames.push(`${program.type || 'program'}:${program.name || '-'}:-:-`);
@@ -3815,13 +3825,42 @@ export async function warmScenePipelinesForRenderTarget(
 const ON_GLASS_PROGRAM_LOG_N = 64;
 const onGlassPrograms = { rows: new Array(ON_GLASS_PROGRAM_LOG_N), head: 0, programs: 0, passes: 0 };
 
+// Every byte handed to the driver, streamed rows included. A long gap is read against how much was
+// sent in it, so this counts at the context, where no producer can be missed.
+const UPLOAD_CALLS = ['bufferData', 'bufferSubData', 'texImage2D', 'texSubImage2D', 'texImage3D', 'texSubImage3D',
+  'compressedTexImage2D', 'compressedTexSubImage2D', 'compressedTexImage3D', 'compressedTexSubImage3D'];
+function countUploadBytes(gl, counts) {
+  if (!gl) return;
+  // The context outlives a renderer rebuild: its one tap follows the newest counter.
+  if (gl.sfUploadCounts) { gl.sfUploadCounts.to = counts; return; }
+  const tap = gl.sfUploadCounts = { to: counts };
+  for (const name of UPLOAD_CALLS) {
+    const send = gl[name];
+    if (typeof send !== 'function') continue;
+    gl[name] = function () {
+      for (let i = arguments.length - 1; i > 0; i--) {
+        const source = arguments[i];
+        if (source === null || typeof source !== 'object') continue;
+        const wide = source.BYTES_PER_ELEMENT || 1;
+        // bufferSubData(target, at, source, from, length) sends a part of its array.
+        const part = name === 'bufferSubData' && arguments[4] > 0 ? arguments[4] * wide : source.byteLength;
+        tap.to.uploadBytes += part ?? (source.width || 0) * (source.height || 0) * 4;
+        break;
+      }
+      return send.apply(this, arguments);
+    };
+  }
+}
+
 // Count actual GL issues, including misses during streaming outside a scene pass.
 // A buffer upload is a new allocation with data. Ordinary streamed updates of
 // existing instance buffers do not represent first use.
-export function installFlightGpuCounters(renderer, render, revealed) {
+export function installFlightGpuCounters(renderer, render, revealed, round = () => null) {
   const counts = render.flightGpu = {
-    shaderCompiles: 0, programLinks: 0, textureUploads: 0, bufferUploads: 0,
+    shaderCompiles: 0, programLinks: 0, textureUploads: 0, bufferUploads: 0, uploadBytes: 0,
+    lastLink: null, lastLinkAtMs: null,
   };
+  countUploadBytes(renderer.getContext?.(), counts);
   // Once per actual program, even if a hundred new instances select it.
   // The table and admission touches already reflected their variants. A
   // lazy effect can beat its mount touch, so settle its exact selection
@@ -3850,6 +3889,9 @@ export function installFlightGpuCounters(renderer, render, revealed) {
     if (kind !== 'programLinks') return;
     if (render.drawMisses) render.drawMisses.lateCompile++;
     renderer.sfRecordFlightLink?.(name, key, subject);
+    counts.lastLink = subject ? flightProgramLabel([].concat(subject.material)[0], subject) : name || 'program';
+    counts.lastLinkAtMs = ledgerNow();
+    render.programCensus?.noteLateLink(counts.lastLink, round());
     if (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) {
       onGlassPrograms.programs++;
       onGlassPrograms.rows[onGlassPrograms.head] = { name, key };

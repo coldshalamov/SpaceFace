@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 import { audio } from '../src/audio/audioSystem.js';
+import { emitAdmittedRecipeCaption } from '../src/audio/recipeCaptions.js';
+import { RECIPES } from '../src/data/audioRecipes.js';
 import { vfx } from '../src/render/vfx.js';
 import { MASSLINE_CABLE_BLUE, MASSLINE_CABLE_RED, masslineCableScreenWidthPx } from '../src/render/masslinePresentation.js';
 import { readLineVisualProfile } from '../src/render/lineVisualProfile.js';
@@ -110,33 +112,35 @@ function presentFlight(t, f) {
   return { fx, cable: fx._tetherCable, plays, captions, streaks, lights, cuts };
 }
 
-test('a real F catch sends one white pulse from hook to ship in 80 ms and loads the braid', async t => {
+test('a real F catch sends one nick of light to the hook and pulls one thin line straight', async t => {
   const f = await flightFixture(t, { speed: 76, mooring: true });
   const { fx, cable, plays, lights, captions } = presentFlight(t, f);
+  const u = cable.mesh.material.uniforms;
   f.pressF();
   fx._updateTetherCable(0);
   assert.equal(plays.filter(p => p.id === 'sfx.tetherLatch').length, 1);
-  assert.ok(cable.pulse.visible && cable.pulse.material.color.getHex() === 0xffffff);
-  assert.ok(Math.abs(cable.pulse.position.x - cable.centerline.x[cable.centerline.segments]) < 0.001);
-  const width = cable.profile.coreHalfWidth;
-  const wpp = readLineVisualProfile(f.state).worldPerPixel;
-  assert.ok(Math.abs(masslineCableScreenWidthPx(width, wpp) - 4) < 0.01, 'owner, 12-14: a thin line, not a thick beam');
-  const initial = cable.mesh.material.uniforms.uIntensity.value;
-  fx._updateTetherCable(0.04);
-  const mid = cable.pulse.position.x;
-  assert.ok(mid > Math.min(cable.curveFrame.ax, cable.endpointScratch.bx)
-    && mid < Math.max(cable.curveFrame.ax, cable.endpointScratch.bx));
-  fx._updateTetherCable(0.04);
-  assert.ok(cable.pulse.visible && Math.abs(cable.pulse.position.x - cable.curveFrame.ax) < 0.001);
-  assert.ok(Math.abs(cable.pulse.position.y - cable.endpointScratch.ay) < 0.001, 'the latch pulse stays on the hull');
+  assert.ok(f.state.render.scene.children.filter(o => o.name.startsWith('sf-tether')).length === 1, 'the whole Rope is one draw');
+  assert.equal(u.uRopeNick.value, 0, 'the light starts at the ship');
+  const pixels = () => masslineCableScreenWidthPx(cable.profile.coreHalfWidth, readLineVisualProfile(f.state).worldPerPixel);
+  assert.ok(Math.abs(pixels() - 2.5) < 0.01, 'owner, 12-14: a thin line, not a thick beam');
+  let last = 0;
+  for (let n = 0; n < 30; n++) {
+    fx._updateTetherCable(SIM_DT);
+    assert.ok(u.uRopeNick.value >= last || u.uRopeNick.value === -1);
+    last = u.uRopeNick.value;
+  }
+  assert.ok(last > 0.99, `and it has reached the hook in half a second (${last})`);
   f.key('KeyW', true);
   for (let n = 0; n < 80; n++) { f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT); }
   assert.equal(f.state.player.tether.phase, 'loaded');
-  assert.ok(!cable.pulse.visible && cable.strands.every(s => s.mesh.visible && s.surface.vertexCount > 0));
-  assert.ok(cable.profile.coreHalfWidth > width && cable.mesh.material.uniforms.uIntensity.value > initial);
-  const sheath = cable.glow.material.uniforms.uColor.value;
+  const at = cable.centerline, end = at.segments;
+  for (let i = 0; i <= end; i++) {
+    const off = ((at.x[i] - at.x[0]) * (at.z[end] - at.z[0]) - (at.z[i] - at.z[0]) * (at.x[end] - at.x[0]))
+      / Math.hypot(at.x[end] - at.x[0], at.z[end] - at.z[0]);
+    assert.ok(Math.abs(off) < 0.6, `the working line is straight, no wave on it (${off.toFixed(2)} WU at ${i}/${end})`);
+  }
   assert.equal(cable.redMix, 0);
-  assert.ok(sheath.b > sheath.r, 'the working line stays blue');
+  assert.ok(u.uColor.value.b > u.uColor.value.r, 'the working line stays blue');
   assert.ok(lights.includes('rope-collar') && lights.includes('rope-hook'));
   f.sim.registry.get('input').ingestLaneDomEvent({ type: 'wheelVerb', action: 'reelIn', phase: 'toggle' });
   for (let n = 0; n < 4; n++) f.sim.step(SIM_DT);
@@ -146,22 +150,20 @@ test('a real F catch sends one white pulse from hook to ship in 80 ms and loads 
     assert.ok(voices.length && voices.every(p => p.opts.captionOwned), id);
     assert.equal(captions.filter(c => c === text).length, voices.length, text);
   }
+  const whole = cable.core.indexCount;
   // Take it to its limit the way the game does: fire through the taut, moored line.
-  const at = f.anchor.pos, me = f.player.pos, away = Math.hypot(at.x - me.x, at.z - me.z);
+  const rock = f.anchor.pos, me = f.player.pos, away = Math.hypot(rock.x - me.x, rock.z - me.z);
   const kick = WINCH_BRACE.snapLoad * 1.05 / WINCH_BRACE.loadPerImpulse;
   assert.ok(routeRecoilThroughWinchBrace(f.state, f.player.id,
-    { x: (at.x - me.x) / away * kick, z: (at.z - me.z) / away * kick }), 'the line is braced');
+    { x: (rock.x - me.x) / away * kick, z: (rock.z - me.z) / away * kick }), 'the line is braced');
   f.sim.step(SIM_DT);
   fx._updateTetherCable(SIM_DT);
   assert.ok(cable.redMix > 0.99, `at its limit (redMix ${cable.redMix})`);
-  assert.ok(sheath.r > sheath.b, 'the line has turned red');
-  const hex = (mesh) => mesh.material.uniforms.uColor.value.getHex();
-  for (const part of [cable.glow, cable.band, cable.strands[0].mesh]) assert.equal(hex(part), MASSLINE_CABLE_RED);
-  assert.notEqual(hex(cable.mesh), MASSLINE_CABLE_RED, 'only the core is paler');
-  const core = cable.mesh.material.uniforms.uColor.value;
-  assert.ok(core.r > core.g && core.r > core.b, 'the paled core is still red');
-  const px = masslineCableScreenWidthPx(cable.profile.coreHalfWidth, readLineVisualProfile(f.state).worldPerPixel);
-  assert.ok(px < 6, `owner, 12-14: at full load the core is still thin (${px.toFixed(2)} px)`);
+  assert.equal(u.uColor.value.getHex(), MASSLINE_CABLE_RED, 'the line has turned red');
+  const heart = u.uRopeCore.value;
+  assert.ok(heart.r > heart.g * 1.3 && heart.r > heart.b * 1.3, 'to its heart, not only at the edge');
+  assert.ok(cable.core.indexCount > whole, 'and strands lift off it, so red is not the only sign');
+  assert.ok(pixels() < 3, `owner, 12-14: at full load it is still thin (${pixels().toFixed(2)} px)`);
 });
 
 test('the Rope leaves from under the keel, so a target behind the ship never draws over it', async t => {
@@ -201,7 +203,7 @@ test('a Twin Bridle rope, which has no pilot end, is as thin as the pilot\'s own
     camera.position.y - 1.5, camera.position.z - (cable.centerline.z[0] + cable.centerline.z[end]) / 2);
   const px = masslineCableScreenWidthPx(cable.profile.coreHalfWidth,
     worldSizeForPixels(distance, 1, camera.fov, f.state.render.viewport.height));
-  assert.ok(px > 3.9 && px < 6, `about 4 px, not a thread (${px.toFixed(2)} px)`);
+  assert.ok(px > 2.49 && px < 3, `the same hairline, not a thread (${px.toFixed(2)} px)`);
 });
 
 test('a fast payload leaving a slack line is still a throw: no launch, no drop, the throw counts', async t => {
@@ -263,8 +265,8 @@ test('F launch reads the queued kick and exit velocity, while letting go at rest
   }
 });
 
-test('F latch on a heavy rock kicks the pilot along the swing tangent (12% clamped [8,30])', async (t) => {
-  for (const [speed, expected] of [[100, 12], [30, 8], [300, 30]]) {
+test('F latch on a heavy rock kicks the pilot along the swing tangent (12% clamped [8,30], twice that for the Hitch)', async (t) => {
+  for (const [speed, expected] of [[100, 24], [30, 16], [300, 60]]) {
     const f = await flightFixture(t, { anchorKind: 'heavy', speed });
     const before = tangentialSpeed(f.player, f.anchor);
     f.pressF();
@@ -407,3 +409,25 @@ test('F detaches at once mid-reel, in slow time, and after a pause', async (t) =
   assert.equal(paused.state.player.tether.active, false, 'F detaches at once after the pause');
 });
 
+
+// FX-SHIP-RELEASES: a hull's trick has its own voice, words and mark on the frame it really happens.
+for (const [hull, voice, words] of [
+  ['ship_kestrel', 'sfx_trick_catch', /throws you round/],
+  ['ship_wasp', 'sfx_trick_burn', /locks its line/],
+  ['ship_hornet', 'sfx_trick_fling', /fires you out/],
+]) {
+  test(`${hull} speaks and draws its own trick once, and the other two hulls' never`, async t => {
+    const f = await flightFixture(t, { hull, speed: 90, tethered: hull === 'ship_hornet', mooring: true });
+    const { fx, plays, streaks } = presentFlight(t, f);
+    f.key('KeyW', true);
+    for (let n = 0; n < 30; n++) { f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT); }
+    plays.length = streaks.length = 0;
+    if (hull === 'ship_wasp') { f.key('ShiftLeft', true); f.sim.step(SIM_DT); f.sim.step(SIM_DT); } else f.pressF();
+    assert.deepEqual(plays.filter(p => /^sfx_trick_/.test(p.id)).map(p => p.id), [voice]);
+    assert.ok(!plays.some(p => p.id === 'sfx_rope_launch' || p.id === 'sfx_boost_whoosh'), 'it replaces the plain voice');
+    assert.ok(streaks.length >= 6 && streaks.length <= 24, `one readable mark inside the pool (${streaks.length} streaks)`);
+    f.state.settings.accessibility = { ...f.state.settings.accessibility, captions: true };
+    const owner = { state: f.state, rt: {}, _emitPresentationCaption() {} };
+    assert.match(emitAdmittedRecipeCaption(owner, voice, RECIPES.find(r => r.id === voice), {}, 'sfx').baseText, words);
+  });
+}

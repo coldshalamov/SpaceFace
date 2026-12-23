@@ -192,7 +192,7 @@ export const HULL_THRUSTER_LAYOUTS = Object.freeze({
     mainX: -0.84, mainZ: 0.15, bowX: 0.60, bowRetroZ: 0.24, bowRcsX: 0.54, bowRcsZ: 0.30, sternRcsX: -0.50, sternRcsZ: 0.32,
   }),
   ship_mule: buildHullLayout('ship_mule', {
-    mainX: -0.82, mainZ: 0.20, bowX: 0.62, bowRetroZ: 0.28, bowRcsX: 0.54, bowRcsZ: 0.38, sternRcsX: -0.50, sternRcsZ: 0.40,
+    mainX: -0.82, mainZ: 0.22, bowX: 0.33, bowRetroZ: 0.24, bowRcsX: 0.26, bowRcsZ: 0.35, sternRcsX: -0.46, sternRcsZ: 0.35,
   }),
   ship_ironback: buildHullLayout('ship_ironback', {
     mainX: -0.84, mainZ: 0.14, bowX: 0.64, bowRetroZ: 0.22, bowRcsX: 0.56, bowRcsZ: 0.26, sternRcsX: -0.52, sternRcsZ: 0.28,
@@ -277,36 +277,6 @@ export function resolveShipHullLengthWU(entity) {
  */
 export function maxBoostTrailLengthWU(entity) {
   return resolveShipHullLengthWU(entity) * MAX_BOOST_TRAIL_HULL_MULT;
-}
-
-/**
- * Extract authored GLB thruster empty overrides from a presented hull root (optional, cached on root).
- * Returns null if no authored root is present; otherwise a map of role -> { lx, ly, lz, ex, ey, ez }.
- */
-export function extractAuthoredThrusterEmpties(viewRoot) {
-  if (!viewRoot || typeof viewRoot.getObjectByName !== 'function') return null;
-  const ud = viewRoot.userData || null;
-  const assetState = ud && ud.authoredAssetState;
-  const childCount = viewRoot.children ? viewRoot.children.length : 0;
-  const cached = ud && ud.__cx086ThrusterEmpties;
-  if (cached && cached.assetState === assetState && cached.childCount === childCount) {
-    return cached.sockets;
-  }
-  const sockets = {
-    main: viewRoot.getObjectByName('SOCKET_Engine_Main') || viewRoot.getObjectByName('SOCKET_Trail_Main') || null,
-    mainPort: viewRoot.getObjectByName('SOCKET_Engine_Port') || viewRoot.getObjectByName('SOCKET_Trail_Port') || null,
-    mainStarboard: viewRoot.getObjectByName('SOCKET_Engine_Starboard') || viewRoot.getObjectByName('SOCKET_Trail_Starboard') || null,
-    retroPort: viewRoot.getObjectByName('SOCKET_Retro_Port') || viewRoot.getObjectByName('SOCKET_Retro_Left') || null,
-    retroStarboard: viewRoot.getObjectByName('SOCKET_Retro_Starboard') || viewRoot.getObjectByName('SOCKET_Retro_Right') || null,
-    rcsBowPort: viewRoot.getObjectByName('SOCKET_RCS_Bow_Port') || null,
-    rcsBowStarboard: viewRoot.getObjectByName('SOCKET_RCS_Bow_Starboard') || null,
-    rcsSternPort: viewRoot.getObjectByName('SOCKET_RCS_Stern_Port') || null,
-    rcsSternStarboard: viewRoot.getObjectByName('SOCKET_RCS_Stern_Starboard') || null,
-    rcsPort: viewRoot.getObjectByName('SOCKET_RCS_Port') || null,
-    rcsStarboard: viewRoot.getObjectByName('SOCKET_RCS_Starboard') || null,
-  };
-  if (ud) ud.__cx086ThrusterEmpties = { assetState, childCount, sockets };
-  return sockets;
 }
 
 /**

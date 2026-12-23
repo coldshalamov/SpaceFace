@@ -13,6 +13,7 @@
 // consumed exactly once, so it can never attach to a later unrelated settle of the same lot.
 
 import { COMMODITY_NAME_BY_ID } from '../../data/commodities.js';
+import { counterLine } from '../../data/counterLines.js';
 import { pluralWord } from '../../core/numberFormat.js';
 import { projectTradeOutcome } from '../sim/tradeTruth.js';
 
@@ -202,6 +203,9 @@ function formatTradeClearedReceipt(state, p, expectation) {
   const sign = p.side === 'sell' ? '+' : '−';
   const premium = p.side === 'sell' && p.shortagePremium === true
     ? ' · shortage premium included' : '';
+  // A clean trade ends with the clerk; a short fill or a changed total keeps to the facts.
+  const said = counterLine(p.stationId, 'sale', {}, p.receiptId ?? p.commodityId);
+  const clerk = said && ` · ${said}`;
   if (expectation) {
     const rpcRecovery = p.presentationOnly === 'market-rpc-recovery';
     const outcome = rpcRecovery ? null : projectTradeOutcome(state, {
@@ -256,7 +260,7 @@ function formatTradeClearedReceipt(state, p, expectation) {
       return {
         title: 'TRADE CLEARED',
         line: `${verb} ${amount(executedQty)} ${name}`,
-        detail: `${sign}${fmtCr(settledTotal)} cr · as quoted` + premium + residue,
+        detail: `${sign}${fmtCr(settledTotal)} cr · as quoted` + premium + residue + clerk,
       };
     }
     // The projection must name the SAME settlement the event announced — a newer receipt for the
@@ -293,13 +297,13 @@ function formatTradeClearedReceipt(state, p, expectation) {
       return {
         title: 'TRADE CLEARED',
         line: `${verb} ${amount(outcome.executedQty)} ${name}`,
-        detail: `${sign}${fmtCr(p.total)} cr · as quoted` + premium + sealedResidueClause(outcome, name),
+        detail: `${sign}${fmtCr(p.total)} cr · as quoted` + premium + sealedResidueClause(outcome, name) + clerk,
       };
     }
   }
   return {
     title: 'TRADE CLEARED',
     line: `${verb} ${amount(p.qty)} ${name}`,
-    detail: `${sign}${fmtCr(p.total)} cr` + premium,
+    detail: `${sign}${fmtCr(p.total)} cr` + premium + clerk,
   };
 }

@@ -23,12 +23,6 @@ test('a null class has no sheet and no payload', () => {
   assert.ok(p.texture, 'strength is the palette wear number, set by the caller');
 });
 
-test('strength 0 samples nothing: the hook gates the fetch on the strength uniform', () => {
-  const surface = fs.readFileSync(new URL('../src/render/illustratedSurface.js', import.meta.url), 'utf8');
-  assert.match(surface, /if \(sfWearStrength > 0\.0\) \{ \$\{WEAR_GLSL\} \}/);
-  assert.match(surface, /wear\?\.strength \|\| 0/);
-});
-
 for (const classId of WEAR_CLASSES) {
   test(`${classId}: every mark is a placed shape at its brief position, no noise`, () => {
     const plan = wearPlanFor(classId);

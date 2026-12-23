@@ -98,10 +98,15 @@ const AUTOPILOT_BACKOUT_TICKS = 45;
 // A hull that has closed this many wu since it last made progress is not stalled, whatever its
 // speed reads — the check must never fire on a slow creep that is actually arriving.
 const AUTOPILOT_STALL_PROGRESS = 12;
-// The governed settle creep inside the berth lane runs at 0.9x the authored dock gate (see the
-// creepCap below). The dock-envelope brake has to open under that ceiling or the two laws meet
-// exactly at the gate and the hull hovers on it instead of docking (DEMO-BERTH-1).
-const AUTOPILOT_BERTH_BRAKE_FRACTION = 0.8;
+// The last stretch of a station run is flown as a velocity servo (stationApproachVelocity): brisk to
+// the corridor mouth, then a speed that shrinks with the distance left, reaching the berth's dock
+// gate just under its authored speed limit.
+const AUTOPILOT_STATION_RANGE = 500;
+const AUTOPILOT_STATION_MAX_SPEED = 160;
+const AUTOPILOT_STATION_DODGE_SPEED = 70; // while the course is bent as far as it ever bends
+const AUTOPILOT_LANE_MAX_SPEED = 60;
+const AUTOPILOT_LANE_TRAFFIC_SPEED = 18;
+const AUTOPILOT_BERTH_GATE_FRACTION = 0.9;
 // Arrive INSIDE a berth's dock gate, not on it. See resolveAutopilotArrivalRadius. The old 0.85
 // kept the hull off the deck; the hold below still parks it, gate up, so the same gate margin is
 // the right place to stop — deeper terminal aims made the approach lap the station.
@@ -351,6 +356,11 @@ const DEFAULT_BOOST_RESOURCE = Object.freeze({
   burnDurS: 0,
   burnCdS: 0,
 });
+const LET_GO_FULL_REFUND_DV = 40;   // WU/s of launch that earns the whole let-go refund
+// A locked burn dies on a body the hull cannot shove aside; anything lighter it goes through.
+const BURN_WALL_MASS_RATIO = 4;
+const BURN_WALL_CLOSING_WU_S = 60;
+const BURN_BLEED_S = 0.5; // a finished burn is back at the hull's own top speed this soon
 const NEUTRAL_INPUT = Object.freeze({ moveX: 0, moveZ: 0, turnIntent: 0, boost: false, brake: false });
 const SG02_INPUT_DT = 1 / 60;   // fixed-step fallback for normalizeCraftInput's slew
 
@@ -461,10 +471,24 @@ export const flightV3 = {
       });
       this.bus.on('physics:impact', (payload) => {
         if (!payload || payload.playerInvolved !== true) return;
+        this._breakBurnOnWall(payload);
         if (!(payload.preSolveClosingSpeed >= COLLISION_CONSEQUENCE_LIMITS.tumbleDeltaV)) return;
         this._armLaunchEarned(this.state);
       });
-      this.bus.on('player:death', () => { this._clearAngularIntent(); this._clearSwingCommit(); });
+      this.bus.on('player:death', () => {
+        this._clearAngularIntent();
+        this._clearSwingCommit();
+        this._endBurn(this.state.entities.get(this.state.playerId), 0);
+      });
+      // A hull whose signature pays for the let-go (the Hornet): a loaded swing puts boost back in
+      // the tank. A full launch pays in full, a lazy one its share, a slack drop nothing.
+      this.bus.on('tether:cut', (p) => {
+        const player = this.state.entities.get(this.state.playerId);
+        const refund = finite(player?.data?.derived?.signature?.letGoBoost);
+        if (!(refund > 0) || !(p?.launchDv > 0)) return;
+        const boost = normalizeBoostResource(player);
+        boost.energy = Math.min(boost.max, boost.energy + refund * Math.min(1, p.launchDv / LET_GO_FULL_REFUND_DV));
+      });
       this.bus.on('player:respawn', () => { this._clearAngularIntent(); this._clearSwingCommit(); });
       this.bus.on('ship:controlChanging', () => { this._clearAngularIntent(); this._clearSwingCommit(); });
       this.bus.on('tether:latched', () => this._setFlightMode('manual', 'tether'));
@@ -513,7 +537,7 @@ export const flightV3 = {
       // resource-gated value; re-deriving it from raw input would desync audio/VFX when energy
       // cuts boost mid-hold (same fix as the retired legacy controller).
       const wasBoosting = player._wasBoosting || false;
-      if (player.flags.boosting && !wasBoosting) emitBoostToggle(this.bus, 'ship:boostStart', player.id);
+      if (player.flags.boosting && !wasBoosting) emitBoostToggle(this.bus, 'ship:boostStart', player.id, player.boost?._burnDir);
       else if (!player.flags.boosting && wasBoosting) emitBoostToggle(this.bus, 'ship:boostStop', player.id);
       player._wasBoosting = player.flags.boosting;
     } else if (player) {
@@ -662,11 +686,17 @@ export const flightV3 = {
     let orbitAssist = null;
     let boosting = input.boost;
     if (isPlayer) {
+      // A hull whose signature locks its thrust burns along the line it was lit on. The pilot's own
+      // stick picks that line (dead stick means the nose); brake, autopilot and heroics never do.
+      const thrustHeading = entity.data?.derived?.signature?.lockThrust === true
+        && !saucer && !input.brake && !heroManeuverActive && !autopilot?.active
+        ? commandedHeading(entity, input) : null;
       orbitAssist = stepAnchorRelativeOrbitAssist({
         host: body, anchor: orbitAnchor, tether, input, profile,
         strength: state.settings?.gameplay?.orbitAssistStrength,
         controlsBlocked: gridHeld || saucer || heroManeuverActive || autopilot?.active
-          || !playerFlightControlsActive(state, entity),
+          || !playerFlightControlsActive(state, entity)
+          || (thrustHeading != null && input.boost && !(entity.boost?._burnCdT > 0)),
       });
       if (orbitAssist.active) input = orbitAssist.input;
 
@@ -695,12 +725,15 @@ export const flightV3 = {
       // only new consumer and remains player-only.
       const requestedTravelBurn = state && state.input && state.input.travelDrive
         && state.input.travelDrive.state === 'engaged';
+      const wasBurning = Number.isFinite(entity.boost?._burnDir);
       boosting = this._stepPlayerBoost(entity, input.boost, dt, state, {
         swing: orbitAssist.active ? orbitAssist.telemetry : null,
         swingRoom: orbitAssist.active && profile.family === DRIVE_FAMILIES.REACTION
           ? orbitDriveHeadroom(orbitAssist.telemetry, profile, true) : Infinity,
         suppressDash: autoBoost || veil || saucer || pinballBoostActive,
         suppressRegen: requestedTravelBurn || veilBusy,
+        thrustHeading,
+        braking: input.brake,
       });
       if (pinballBoostActive && typeof pinballBoostRequest.dashRequestId === 'string') {
         const accepted = this._triggerDash(entity, normalizeBoostResource(entity), state,
@@ -716,6 +749,12 @@ export const flightV3 = {
         };
       }
       input.boost = boosting;
+      if (Number.isFinite(entity.boost._burnDir)) {
+        input.thrustHeading = entity.boost._burnDir;
+        input.throttle = 1;
+        input.strafe = 0;
+        input.aimSteered = true;   // the nose owes the path nothing while the burn owns it
+      }
       // Boost shaping, coalesced: the four former per-condition profile spreads
       // (up to four fresh profile objects per boosting solve) now compute the same
       // sequential values into scalars — each step still applies
@@ -781,6 +820,11 @@ export const flightV3 = {
         && !(autopilot && autopilot.active)
         && !(tether && tether.active === true);
       if (!gridHeld) debitTravelBurn(this, entity, input, dt, state);
+      if (wasBurning && !Number.isFinite(entity.boost._burnDir)) entity.boost._burnBleed = 0;
+      if (entity.boost._burnBleed != null) {
+        stepBurnBleed(entity, body, input, positive(profile.combatSpeed, positive(entity.maxSpeed, 0)),
+          !!(tether && tether.active) || boosting || heroManeuverActive, dt);
+      }
     }
 
     let orbitSwingScale = 1;
@@ -1072,13 +1116,15 @@ export const flightV3 = {
     const suppressBoost = !!this._suppressBoostUntilRelease;
     const boostHeld = !!rawBoostHeld && !suppressBoost;
     const boostWasHeld = !!this._prevBoost;
+    // The escapement on the glass runs a locked burn down and winds it back up; no words needed.
+    const burnShown = e.data?.derived?.signature?.lockThrust === true;
     let dashSpoken = false;
     if (boostHeld && !boostWasHeld && !opts.suppressDash) {
       // Press edge: fire the dash immediately and arm the acceleration-overshoot window (~0.2 s).
       // Holding past this point is just boost. The pre-kick event carries the 80 ms anticipation
       // beat to presentation (FOV/plume/audio) only when the press can actually produce thrust —
       // an empty capacitor stays silent rather than mimicking the success cue.
-      const dashed = this._triggerDash(e, boost, state, 1, opts.swing, opts.swingRoom);
+      const dashed = this._triggerDash(e, boost, state, 1, opts.swing, opts.swingRoom, opts.thrustHeading);
       if (!dashed && boost.dashImpulse > 0) dashSpoken = true;
       else if (dashed && boost.energy <= 1) {
         // The dash already spent the tank under the sustain floor. Disarm now, or regen
@@ -1107,7 +1153,7 @@ export const flightV3 = {
       this._burnerCoolTold = true;
       // A tank already under the sustain floor has said "Boost spent". The window
       // ending on that same hold must not add a second sentence.
-      if (boost.energy > 1 && this.bus && typeof this.bus.emit === 'function') {
+      if (!burnShown && boost.energy > 1 && this.bus && typeof this.bus.emit === 'function') {
         this.bus.emit('toast', { text: 'Afterburner spent', kind: 'warn', ttl: 1.6 });
       }
     }
@@ -1147,11 +1193,21 @@ export const flightV3 = {
     } else if (boost.energy > boost.max * 0.35) {
       boost._boostArmed = true;
     }
+    // A locked burn is one commitment: letting go or braking ends it, and it cools for the share it
+    // spent. A tap costs a tap, a full burn the full wait, and no second press re-aims a live one.
+    if (burnShown && boost._burnT > 0 && (!boosting || opts.braking)) {
+      this._endBurn(e, boost.burnCdS * (1 - boost._burnT / boost.burnDurS));
+      boosting = false;
+    }
     boost._burnActive = boosting && burnerFitted && boost._burnT > 0;
+    // Taken once, on the ignition tick, and held until the thrust stops for any reason.
+    if (!boost._burnActive || !Number.isFinite(opts.thrustHeading)) {
+      if (boost._burnDir != null) boost._burnDir = null;
+    } else if (!Number.isFinite(boost._burnDir)) boost._burnDir = opts.thrustHeading;
     const burnerCooling = burnerFitted && boost._burnT <= 0 && boost._burnCdT > 0;
     const dashExcuseOver = !this._dashSpokeThisHold
       || (!(boost.dashCdT > 0) && !this._dashEmptyThisHold);
-    if (burnerCooling && boostHeld && boost.energy > 1 && !this._burnerCoolTold && !dashSpoken && dashExcuseOver) {
+    if (!burnShown && burnerCooling && boostHeld && boost.energy > 1 && !this._burnerCoolTold && !dashSpoken && dashExcuseOver) {
       this._burnerCoolTold = true;
       if (this.bus && typeof this.bus.emit === 'function') {
         const left = Math.max(1, Math.ceil(boost._burnCdT));
@@ -1164,7 +1220,29 @@ export const flightV3 = {
     return boosting;
   },
 
-  _triggerDash(e, boost, state, impulseScale = 1, swing = null, swingRoom = Infinity) {
+  /** Put the burner out now and start its wait. */
+  _endBurn(e, cooldownS) {
+    const boost = e && e.boost;
+    if (!boost || !(boost.burnDurS > 0)) return;
+    boost._burnT = 0;
+    boost._burnCdT = cooldownS;
+    boost._burnActive = false;
+    if (boost._burnDir != null) boost._burnDir = null;
+  },
+
+  _breakBurnOnWall(payload) {
+    const entities = this.state.entities;
+    const player = entities.get(this.state.playerId);
+    if (!Number.isFinite(player?.boost?._burnDir)
+      || !(payload.preSolveClosingSpeed >= BURN_WALL_CLOSING_WU_S)) return;
+    const other = entities.get(payload.aId === player.id ? payload.bId : payload.aId);
+    const massOf = (body) => positive(body.physicsBody?.mass, positive(body.mass, 1));
+    if (other && other.physicsBody?.dynamic !== false
+      && massOf(other) < massOf(player) * BURN_WALL_MASS_RATIO) return;
+    this._endBurn(player, player.boost.burnCdS);
+  },
+
+  _triggerDash(e, boost, state, impulseScale = 1, swing = null, swingRoom = Infinity, heading = null) {
     if (!(boost.dashImpulse > 0)) return false;
     if (boost.dashCdT > 0 || boost.energy < boost.dashCost) {
       // The press already happened. Don't play the success kick; say which gate held.
@@ -1176,7 +1254,7 @@ export const flightV3 = {
       }
       return false;
     }
-    const cf = Math.cos(finite(e.rot)), sf = Math.sin(finite(e.rot));
+    const cf = Math.cos(heading ?? finite(e.rot)), sf = Math.sin(heading ?? finite(e.rot));
     let imp = boost.dashImpulse * clamp(finite(impulseScale, 1), 1, 1.5);
     let dirX = cf, dirZ = sf;
     let swung = false;
@@ -1306,6 +1384,7 @@ export const flightV3 = {
     boost._boostHoldT = 0;
     boost._dashCandidate = false;
     boost._burnActive = false;
+    if (boost._burnDir != null) boost._burnDir = null;
     if (!e.flags) e.flags = {};
     const wasBoosting = !!(e.flags.boosting || e._wasBoosting);
     e.flags.boosting = false;
@@ -1676,6 +1755,26 @@ function commandedTranslationSpeed(input, profile) {
   return fraction * governed * boostMult;
 }
 
+/** What a locked burn leaves behind drains back to the hull's own top speed in about half a second, so
+ * the burn ends where the pilot ended it. Holding the throttle along the path keeps it. A Rope, a new
+ * boost or an ordinary speed settles the account. */
+function stepBurnBleed(entity, body, input, top, claimed, dt) {
+  const boost = entity.boost, vx = finite(entity.vel?.x), vz = finite(entity.vel?.z);
+  const speed = Math.hypot(vx, vz), over = speed - top;
+  if (claimed || !(top > 0) || !(over > 0)) { delete boost._burnBleed; return; }
+  if (!boost._burnBleed) boost._burnBleed = over / BURN_BLEED_S;
+  if (!input.brake && Math.hypot(input.throttle, input.strafe) > 0.5
+    && Math.cos(commandedHeading(entity, input) - Math.atan2(vz, vx)) > 0.7) return;
+  const m = positive(body?.mass, positive(entity.mass, 1)) * Math.min(over, boost._burnBleed * dt) / speed;
+  queuePhysicsImpulse(entity, { x: -vx * m, y: 0, z: -vz * m });
+}
+
+/** World heading the stick is asking the hull to move along; the nose when it asks for nothing. */
+function commandedHeading(entity, input) {
+  const offset = Math.hypot(input.throttle, input.strafe) > 0.025 ? Math.atan2(input.strafe, input.throttle) : 0;
+  return wrapAngle(finite(entity.rot) + offset);
+}
+
 function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG02_INPUT_DT, out = null) {
   const boost = !!raw.boost;
   const previousBoost = !!runtime.previousBoost;
@@ -1722,6 +1821,7 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   // nose-follows-path bound and the coast-helm bonus (mass and size alone set the turn rate).
   o.aimSteered = isPlayer && raw.turnIntentFromAim === true;
   o.orbitYawRate = undefined;
+  o.thrustHeading = undefined;
   o.orbitDrive = null;
   o.poweredBoost = false;
   // Job guidance uses the existing bounded moving-frame controller, never a pose writer.
@@ -1738,6 +1838,25 @@ function approachScalar(current, target, maxDelta) {
   const delta = target - current;
   if (Math.abs(delta) <= maxDelta) return target;
   return current + Math.sign(delta) * maxDelta;
+}
+
+/** The velocity a hull near a station should be carrying. The servo kills sideways drift too, which is
+ *  what used to throw the hull wide of the corridor and then round the berth. */
+function stationApproachVelocity(target, guidance, straight, dist, brakeAccel) {
+  let speed;
+  if (target.dockingStage === 'berth') {
+    const gate = positive(target.dockSpeedGate, 12) * AUTOPILOT_BERTH_GATE_FRACTION;
+    speed = Math.min(AUTOPILOT_LANE_MAX_SPEED, gate * dist / positive(target.arrivalRadius, 20));
+    // Pace ~30 wu behind a hull squarely ahead in the lane; never park for good behind a still one.
+    if (Number.isFinite(guidance.trafficHold)) speed = Math.min(speed, Math.max(AUTOPILOT_LANE_TRAFFIC_SPEED, guidance.trafficHold - 30));
+  } else {
+    // The harder the course bends round a body, the slower it is flown: full pace on a clear line.
+    const clear = clamp((straight - Math.SQRT1_2) / (1 - Math.SQRT1_2), 0, 1);
+    speed = Math.min(30 + dist * 0.6, AUTOPILOT_STATION_DODGE_SPEED
+      + (AUTOPILOT_STATION_MAX_SPEED - AUTOPILOT_STATION_DODGE_SPEED) * clear);
+  }
+  speed = Math.min(speed, Math.sqrt(brakeAccel * (dist + 20)));
+  return { x: guidance.x * speed, z: guidance.z * speed };
 }
 
 function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile) {
@@ -1861,30 +1980,13 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     1,
   );
   let desiredSpeed = Math.sqrt(Math.max(0, 2 * brakeAccel * Math.max(0, dist - arrivalRadius)));
-  // A berth run plans to ARRIVE at the berth's own dock gate, never faster. The berth pocket is a
-  // 20 wu disc with a 12 wu/s gate; a plan that aims the hull at it at cruise speed relies on the
-  // brake to make up the difference in the last few wu, and the counter-burn cannot: measured on
-  // the after-throw seat, the hull crossed the berth line at 10-12 wu/s while the plan still read
-  // "cruise", sailed 43 wu past the berth to 22 wu from the station centre, and the aim fell out
-  // of the berth stage behind it (DEMO-BERTH-1). Capping the plan at the gate makes the whole last
-  // stretch a controlled crawl that can stop inside the pocket.
-  if (target && target.dockingProxyId && target.dockingStage === 'berth') {
-    desiredSpeed = Math.min(desiredSpeed, positive(target.dockSpeedGate, 12));
-  }
-  // Lane-locked berth runs report the distance to a blocker squarely ahead as a virtual arrival
-  // point: pace to ~30 WU behind it rather than ram. Below ~20 WU/s the hold releases — a slow
-  // contact is bounded, and parking forever behind a static hull in the lane is worse.
-  const trafficHold = guidance && Number.isFinite(guidance.trafficHold) ? guidance.trafficHold : null;
-  if (trafficHold != null) {
-    const pace = Math.sqrt(Math.max(0, 2 * brakeAccel * Math.max(0, trafficHold - 30)));
-    if (pace < desiredSpeed) desiredSpeed = pace;
-  }
   // Plan the stop against TOTAL speed, not only the radial component. Earned momentum on a
   // tangential, outbound, or avoidance-aligned vector needs the same room to shed as inbound
   // speed — a closing-only estimate reads ~0 on those vectors, so a hull expelled or slung at
   // burn speed could orbit the destination at full momentum without ever tripping the brake
   // (the release-soak 3857 WU/s dock miss).
   const stoppingDistance = (speed * speed) / (2 * brakeAccel);
+  const stationRun = !!(target.dockingProxyId && (target.dockingStage === 'berth' || guidance.avoiding || dist < AUTOPILOT_STATION_RANGE));
   const halfway = Number.isFinite(autopilot.initialDistance) && dist <= autopilot.initialDistance * 0.52;
   // The speed gate is on TOTAL speed: a hull with nothing to shed (parked or settle-slow inside
   // the arrival margin) must release the brake and creep to the arrival radius, while any fast
@@ -1928,26 +2030,10 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
   const captureSpeed = Math.max(42, positive(profile.precisionSpeed, 72) * AUTOPILOT_CAPTURE_SPEED_FRACTION);
   const guidanceMisaligned = guidanceClosingSpeed < speed * AUTOPILOT_CAPTURE_ALIGNMENT;
   const headingCapture = speed > captureSpeed && guidanceMisaligned;
-  // Dock-envelope overshoot guard: once the corridor resolution owns the berth, the ship must
-  // never carry more than the berth's dock-legal speed. Avoidance can hold a fast hull on a
-  // tangential orbit inside the capture volume — aligned with the avoidance vector, so neither
-  // terminalBrake (approach-half only) nor headingCapture (needs misalignment) sustains the
-  // stop. Sustain the counter-burn until under the berth gate instead of flickering at it.
-  //
-  // The trigger sits BELOW the gate, not at it. The governed settle creep is capped at 0.9x the
-  // gate; a brake that only bites above 1.0x can never hold a hull that is already creeping at
-  // that cap, so the two laws left the hull oscillating either side of the gate while it drifted
-  // straight through the berth pocket at ~12 wu/s (measured: 24.5 wu was the closest it ever got
-  // to a 20 wu dock gate, on a 70 s run). Braking at the creep's own ceiling keeps the approach
-  // monotone and under the gate instead of hovering on it (DEMO-BERTH-1).
-  const dockEnvelopeBrake = target && target.dockingProxyId && target.dockingStage === 'berth'
-    && speed > positive(target.dockSpeedGate, 12) * AUTOPILOT_BERTH_BRAKE_FRACTION;
-  const trafficBrake = trafficHold != null && speed > 20 && closingSpeed > 4
-    && trafficHold <= stoppingDistance + 45;
-  let shouldBrake = terminalBrake || headingCapture || dockEnvelopeBrake || trafficBrake;
+  let shouldBrake = !stationRun && (terminalBrake || headingCapture);
   // Settled hysteresis: once any clause opens the brake on a latched hull, hold it until
   // speed falls under floor-3, then release into the governed-under-floor creep band.
-  if (!shouldBrake && autopilot.brakeSettled && autopilot.brakeHold === true
+  if (!shouldBrake && !stationRun && autopilot.brakeSettled && autopilot.brakeHold === true
     && speed > brakeFloor - 3) {
     shouldBrake = true;
   }
@@ -1985,12 +2071,15 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
   let strafe = 0;
   let brake = false;
   let boost = false;
+  let servo;
   if (autopilot._backoutTicks > 0) {
     // Back straight off the body that is holding the hull, then let the fresh sidestep and the
     // ordinary plan take over. Reverse is the one command a pressed-against-hull ship can act on.
     throttle = -1;
     strafe = 0;
     brake = false;
+  } else if (stationRun) {
+    servo = { velocity: stationApproachVelocity(target, guidance, guidance.x * targetX + guidance.z * targetZ, dist, brakeAccel), heading: desiredAngle };
   } else if (shouldBrake) {
     const counter = counterVelocityInput(entity);
     throttle = counter.throttle;
@@ -2010,25 +2099,7 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     // edge would flicker brake on/off for the whole margin transit.
     if (autopilot.brakeSettled) {
       const combatSpeed = positive(profile.combatSpeed, 150);
-      // HARMONY-FIX 6: the corridor's capture tug no longer helps the autopilot park, so the creep
-      // must sit under the berth's own dock-speed gate too, or the dock-envelope brake duty-cycles
-      // at that gate for the whole last stretch.
-      //
-      // The creep also TAPERS into the pocket. A flat cap is fine at 45 wu out and far too fast at
-      // 15: the berth's own dock prompt is a 20 wu disc, so a constant 9 wu/s crawl carries the
-      // hull straight through the aim point, out the far side, and back — measured as a 19 wu
-      // closest approach that then swung out to 51 wu and had to re-approach twice before it
-      // parked (DEMO-BERTH-1). Scaling the cap by how much room is left makes the last stretch a
-      // proper arrival: full creep while there is distance to cover, a crawl inside it.
-      const berthCreepTarget = target && target.dockingProxyId && target.dockingStage === 'berth'
-        ? positive(target.dockSpeedGate, 12) * 0.9
-        : Infinity;
-      const creepCapBase = Math.min(brakeFloor, berthCreepTarget);
-      const arrivalRoom = Math.max(0, dist - arrivalRadius);
-      const creepCap = Number.isFinite(berthCreepTarget)
-        ? Math.max(1.5, Math.min(creepCapBase, arrivalRoom * 0.55))
-        : creepCapBase;
-      const settleFraction = Math.min(0.3, (creepCap * 0.8) / combatSpeed);
+      const settleFraction = Math.min(0.3, (brakeFloor * 0.8) / combatSpeed);
       const commanded = Math.hypot(Math.max(0, throttle), strafe);
       if (commanded > settleFraction) {
         const k = settleFraction / commanded;
@@ -2060,6 +2131,7 @@ function resolveAutopilotInput(host, entity, rawInput, input, dt, state, profile
     turn,
     boost,
     brake,
+    rendezvous: servo,
   };
   const status = brake ? 'braking' : guidance.avoiding ? 'avoiding' : boost ? 'boosting' : 'cruising';
   autopilot.status = status;
@@ -2766,7 +2838,7 @@ function snapshotThrustPayload(p) {
 // Deferred presentation tails get the scalar clone below; re-armed per emit because a
 // bus.clear() wipes the snapshot map where this module cannot observe it.
 function snapshotBoostTogglePayload(p) { return { ...p }; }
-function createBoostTogglePayload() { return { shipId: null }; }
+function createBoostTogglePayload() { return { shipId: null, burnDir: null }; }
 const _boostToggleEmitPool = [createBoostTogglePayload()];
 let _boostToggleEmitDepth = 0;
 function acquireBoostTogglePayload() {
@@ -2775,11 +2847,12 @@ function acquireBoostTogglePayload() {
   _boostToggleEmitDepth += 1;
   return p;
 }
-function emitBoostToggle(bus, event, shipId) {
+function emitBoostToggle(bus, event, shipId, burnDir = null) {
   if (!bus || typeof bus.emit !== 'function') return;
   if (bus.setPayloadSnapshot) bus.setPayloadSnapshot(event, snapshotBoostTogglePayload);
   const p = acquireBoostTogglePayload();
   p.shipId = shipId;
+  p.burnDir = burnDir ?? null;   // world heading of a locked burn; null for an ordinary boost
   try {
     bus.emit(event, p);
   } finally {

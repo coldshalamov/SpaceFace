@@ -34,7 +34,7 @@ test('Foundry stencils: every quad is flat and faces up', () => {
     assert.ok(e1[1] * e2[0] - e1[0] * e2[1] > 0, 'triangle faces +y');
   }
   const ys = new Set(); for (let i = 0; i < p.count; i++) ys.add(p.getY(i));
-  assert.equal(ys.size, 1);
+  assert.equal(ys.size, 2, 'the deck, and the sawn column tops');
 });
 
 test('Foundry stencils: the wall tag is the smiley cell, flush on the camera-facing gatehouse wall, hash-stable, facing the camera', () => {
@@ -70,7 +70,7 @@ test('Foundry stencils: every BAY label is whole, reads toward -x, and spells it
     const n = digits[0].cell * 10 + digits[1].cell;
     assert.ok(n >= 1 && n <= 42);
   }
-  assert.equal(rows.filter(r => r.cell < 10).length, bays.length * 2, 'no lone digits');
+  assert.equal(rows.filter(r => r.cell < 10 && r.y === undefined).length, bays.length * 2, 'no lone digits');
 });
 
 test('Foundry hazard paint: every live machine is ringed on its open sides, cut to the footprint the plan authors, and the work-light matches', async () => {
@@ -78,10 +78,9 @@ test('Foundry hazard paint: every live machine is ringed on its open sides, cut 
   const feet = machineFootprints(FOUNDRY_LEVEL_PLAN);
   assert.ok(feet.some(f => f.id === 'foundry_start_press') && feet.some(f => f.id === 'foundry_crusher_press') && feet.some(f => f.kind === 'hearth'));
   assert.equal(feet.filter(f => f.kind === 'press').length, 22, 'gantry slalom beds stay out of the warning lights');
-  // The deck's warning bands stand outside each footprint. The ram and bed share
-  // that atlas patch but carry their own paint inside the physical throat.
+  // The deck's warning bands stand outside each footprint. The ram and bed carry their own paint inside the physical throat.
   const rows = foundryStencilRows(FOUNDRY_LEVEL_PLAN);
-  const solids = rows.filter(r => r.cell === STENCIL_CELL.solid);
+  const solids = rows.filter(r => r.corners);
   const strips = solids.filter(r => !r.pressId);
   for (const face of solids.filter(r => r.pressId)) {
     const press = feet.find(row => row.id === face.pressId);
@@ -118,7 +117,7 @@ test('Foundry hazard paint: every live machine is ringed on its open sides, cut 
 test('Foundry hazard paint: every smelter chevron band starts past its floor grate, so paint never covers the grate', () => {
   const smelters = machineFootprints(FOUNDRY_LEVEL_PLAN).filter(f => f.kind === 'smelter');
   assert.ok(smelters.length > 0, 'the Foundry plan carries its smelters');
-  const bands = foundryStencilRows(FOUNDRY_LEVEL_PLAN).filter(r => r.cell === STENCIL_CELL.solid);
+  const bands = foundryStencilRows(FOUNDRY_LEVEL_PLAN).filter(r => r.corners);
   const grates = buildFoundryLevelRows(FOUNDRY_LEVEL_PLAN).grates.filter(grate => grate.kind === 'smelter');
   // A point is inside the grate only when it is strictly between all four edges: the band is authored to
   // start exactly on the grate's outer edge, and touching that edge is not painting over it.

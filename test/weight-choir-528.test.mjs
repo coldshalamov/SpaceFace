@@ -120,7 +120,7 @@ test('E-23: a shatter hums crystal near it — thrown crystal chains beyond the 
   }
 });
 
-test('E-22: a sealed relic pings you to every Choir ship; sealed at the shrine, the choir comes', () => {
+test('E-22: a sealed relic carried up to the shrine raises the alarm', () => {
   const { sim, state, bus } = boot();
   try {
     const shrine = sim.spawn({
@@ -128,26 +128,16 @@ test('E-22: a sealed relic pings you to every Choir ship; sealed at the shrine, 
       radius: 60, mass: 1e6, hull: 1e6, hullMax: 1e6, collides: true,
       data: { choirShrine: true, name: 'Ceres Shrine' },
     });
-    const chorus = sim.spawn({
-      type: 'ship', team: 1, factionId: 'faction_choir', pos: { x: 5000, z: 5000 },
-      radius: 12, mass: 30, hull: 100, hullMax: 100, collides: true, data: {},
-    });
     const relic = sim.spawn({
       type: 'payload', team: 0, pos: { x: CHOIR_CARRIED_RELIC.pingRadius - 100, z: 0 },
       radius: 5, mass: 4, hull: 10, hullMax: 10, collides: true,
       data: { carriedRelic: true, name: 'Certified Relic' },
     });
-    const pings = [];
-    bus.on('choir:relicPing', (p) => pings.push(p));
     sim.step();
-    assert.equal(pings.length, 1, 'the relic reports home');
-    assert.ok(chorus.data.relicPing, 'every Choir ship heard it');
-    assert.equal(chorus.data.relicPing.x, relic.pos.x);
-
+    assert.equal(ensureChoirState(state).alarms, 0);
     // Cross the shrine radius sealed — the whole choir is behind you.
     relic.pos.x = CHOIR_CARRIED_RELIC.shrineRadius - 50;
     sim.step();
-    assert.ok(chorus.data.relicHunt, 'the choir knows what you carry');
     assert.equal(ensureChoirState(state).alarms, 1);
   } finally {
     sim.dispose();
@@ -173,11 +163,8 @@ test('E-22: crack the casing on a rock above impact speed — the reporting stop
       radius: 5, mass: 4, hull: 10, hullMax: 10, collides: true,
       data: { carriedRelic: true },
     });
-    const cracked = [];
-    bus.on('choir:relicCracked', (p) => cracked.push(p));
     sim.step();
     assert.equal(relic.data.casingCracked, true, 'the casing gave on the hit');
-    assert.equal(cracked.length, 1);
 
     // Cracked and delivered: no ping, no alarm — the shrine piles up what you brought.
     relic.vel.x = 0;

@@ -294,7 +294,7 @@ export async function runProfessionalTravelPublicRoute({
     mark('galaxy-map-opened-arm');
     await searchAndSelect(page, gateSearch, /gate/i);
     screenshots.push(await shot(page, outputDir, TRAVEL_SCREENSHOTS.galaxyMapGate));
-    const setWaypoint = page.getByRole('button', { name: 'Set Waypoint', exact: true });
+    const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
     await setWaypoint.waitFor({ state: 'visible', timeout: 10_000 });
     await clickPersistentButton(page, setWaypoint);
     await page.waitForFunction(() => {

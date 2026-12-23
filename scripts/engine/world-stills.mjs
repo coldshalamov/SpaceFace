@@ -79,6 +79,15 @@ export const STILLS = [
   { id: 'godship-rank0', replay: 'swarm-r1', tick: 100, stage: 'godship-rank0', covers: 'Player ship at 0 total ranks: cold barrels, running lights x1' },
   { id: 'godship-rank6', replay: 'swarm-r1', tick: 100, stage: 'godship-rank6', covers: 'Player ship at 6 total ranks: barrel heat halfway, running lights x1.5' },
   { id: 'godship-rank12', replay: 'swarm-r1', tick: 100, stage: 'godship-rank12', covers: 'Player ship at 12 total ranks (god): white-orange barrels, running lights x2' },
+  // Ships against the Foundry deck: the pilot and a Wasp, a Reaver and a Bruiser, from the fight camera and in the chase view.
+  { id: 'trick-hitch', replay: 'swarm-r1', hull: { hullId: 'ship_kestrel', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Hitch catch: gear teeth cut on the swing ahead of the ship' },
+  { id: 'trick-shiv', replay: 'swarm-r1', hull: { hullId: 'ship_wasp', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Shiv burn: the ruled rail down the locked course' },
+  { id: 'trick-hornet', replay: 'swarm-r1', hull: { hullId: 'ship_hornet', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Hornet let-go: hazard chevrons left where it stood' },
+  { id: 'trick-mule', replay: 'swarm-r1', hull: { hullId: 'ship_mule', loadout: [] }, tick: 1, stage: 'ship-trick', covers: 'Mule bowl: plates sheared off the bow with the thrown ship' },
+  { id: 'ships-read-hornet', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', covers: 'Hornet, Wasp, Reaver and Bruiser at fight distance' },
+  { id: 'ships-read-hornet-chase', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-lineup', look: { steeringView: 'racing' }, covers: 'The same line-up in the chase view' },
+  { id: 'ships-read-hitch', replay: 'swarm-r1', hull: { hullId: 'ship_kestrel', loadout: [{ slotIndex: 0, defId: 'wpn_pulse_laser_s' }] }, tick: 1, stage: 'ship-lineup', covers: 'Hitch, Wasp, Reaver and Bruiser at fight distance' },
+  { id: 'ships-read-hitch-chase', replay: 'swarm-r1', hull: { hullId: 'ship_kestrel', loadout: [{ slotIndex: 0, defId: 'wpn_pulse_laser_s' }] }, tick: 1, stage: 'ship-lineup', look: { steeringView: 'racing' }, covers: 'The Hitch line-up in the chase view' },
   // Place stills (fh2-look-world-place-stills): every place at play zoom, so each look job shoots a named stage.
   // `look.follow` is a host camera flag: 'boss' | 'station' (nearest station entity) | 'scene:<object name>'.
   { id: 'foundry-r1-t000', replay: 'swarm-r1', tick: 1, covers: 'Foundry round 1 reveal frame (start pocket)' },
@@ -93,6 +102,10 @@ export const STILLS = [
   { id: 'foundry-start-press-warning', replay: 'swarm-r1', tick: 300, covers: 'Foundry start press three quarters into its warning: its bed heating red through the slats, the static beds cold', look: { pilotAt: { hall: { x: -60, z: 380 } }, press: 'warning' } },
   { id: 'foundry-start-press-fire', replay: 'swarm-r1', tick: 300, covers: 'Foundry start press on its stroke: the toothed ram down in the white-hot bed', look: { pilotAt: { hall: { x: -60, z: 380 } }, press: 'fire' } },
   { id: 'foundry-press-shop', replay: 'swarm-r1', tick: 1200, covers: 'A full Foundry press shop from above: four toothed rams over slatted beds, chevrons and KEEP CLEAR at each throat, four sodium pools', look: { pilotAt: { hall: { x: -2225, z: -1060 } } } },
+  // The Night Shift target (.devshots/fleet/dir-1222/foundry-look): the two approved paintings' cameras, and the wheel on its own.
+  { id: 'foundry-night-throw', replay: 'swarm-r1', tick: 300, covers: 'Foundry throw ground at the ordinary flight camera: the Escapement at the left edge, the crossed scrap panel upper right, the hearth grate below', look: { pilotAt: { hall: { x: -40, z: 100 } } } },
+  { id: 'foundry-night-open', replay: 'swarm-r1', tick: 300, covers: 'Foundry start court at the ordinary flight camera: open deck under the gate arrow, the start press above', look: { pilotAt: { hall: { x: -45, z: 270 } } } },
+  { id: 'foundry-night-wheel', replay: 'swarm-r1', tick: 300, covers: 'Foundry Escapement wheel at the ordinary flight camera, pilot just clear of its teeth', look: { pilotAt: { hall: { x: 245, z: 100 } } } },
   { id: 'boss-arena-iron-maw-entry', replay: 'boss-iron_maw', tick: 700, covers: 'Iron Maw boss live in the hall, boss mouth lower-centre (tick 700)', look: { follow: 'boss' } },
   { id: 'helios-apron-t300', replay: 'adv-sector-traffic', tick: 300, covers: 'Helios apron from Adventure flight (tick 300)' },
   { id: 'helios-berth', replay: 'adv-sector-traffic', tick: 500, covers: 'Helios station berths, camera centred on the station', look: { follow: 'station' } },
@@ -211,7 +224,7 @@ export function specForStill(still, manifest) {
   if (still.place) return placeSpec(still.place);
   const spec = (manifest.replays || []).find((r) => r.id === still.replay);
   if (!spec) throw new Error(`still ${still.id}: replay ${still.replay} not in manifest`);
-  return spec;
+  return still.hull ? { ...spec, driver: { kind: 'idle' }, boot: { ...spec.boot, ...still.hull } } : spec;
 }
 
 const SOFTWARE_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist',

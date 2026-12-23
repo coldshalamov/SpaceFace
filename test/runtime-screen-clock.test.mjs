@@ -331,8 +331,9 @@ test('swarm teaching veil watch rides the UI frame clock and cancels when the la
     overlay.style.display = 'none';
     host.pump(16, 20);
     assert.equal(lane.visibleId(), 'held-card', 'seats once the veil lifts on the host clock');
-    host.pump(16, 3);
-    assert.equal(uiFrameClockBusy(), false, 'the slow elbow stops once seated');
+    resetLookups();
+    host.pump(16, 20);
+    assert.equal(teaching.lookups, 0, 'the slow elbow stops once seated: no veil recheck touches the DOM');
     lane.destroy();
     resetLookups();
     host.pump(16, 10);

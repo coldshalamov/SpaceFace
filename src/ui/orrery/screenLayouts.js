@@ -89,7 +89,7 @@ html.sf-reduce-motion .of-title.orr-title .dp-logotype::after { animation:none; 
 #screens .orr-newgame .sf-ng-route__steps { padding-left:34px !important; }
 #screens .orr-newgame .sf-ng-route__steps::before { left:20px; }
 /* crucible: the door's tile rows are stations on ruled lines; the smoked window is glass; the keys
-   are light. (Door, armory, refit and results share the .orr-crucible root.) */
+   are light. (Door and results share the .orr-crucible root.) */
 #screens .orr-crucible .orr-mark { font-family:var(--dp-face-display, "Archivo"); font-stretch:125%;
   font-variation-settings:normal !important; font-size:clamp(56px, min(9vw, 12vh), 132px) !important; line-height:.9 !important;
   letter-spacing:0; text-transform:none; color:rgb(255 255 255) !important; background:none !important; -webkit-text-fill-color:currentColor;
@@ -161,188 +161,71 @@ html body #screens .k-screen.orr-crucible .sf-back.k-word { background:none !imp
 html body #screens .k-screen.orr-crucible .sf-back.k-word::after { background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important;
   padding:0 !important; color:rgb(255 255 255 / .4) !important; font-size: 12px !important; letter-spacing:0; }
 
-/* crucible armory, refit, results: the printed cards and plates become readings. Each offer keeps
-   its words and loses its card: a hairline leader down its left that lights amber when it is the
-   choice, the quick-buy key in a ring, the name in display type, the price a numeral. */
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card { background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-card { background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important;
   position:relative; padding:10px 8px 14px 20px !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card::before { content:""; position:absolute; left:4px; top:12px; bottom:14px; width:1px;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-card::before { content:""; position:absolute; left:4px; top:12px; bottom:14px; width:1px;
   background:linear-gradient(rgb(255 255 255 / .45), rgb(255 255 255 / .06)); transition:background .16s linear, box-shadow .16s linear; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card::after { content:""; position:absolute; left:20px; right:18%; top:4px; height:1px;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-card::after { content:""; position:absolute; left:20px; right:18%; top:4px; height:1px;
   background:linear-gradient(90deg, rgb(255 255 255 / .26), transparent); }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card:is(:hover, :focus-visible):not(:disabled)::before { width:2px; left:3px;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-card:is(:hover, :focus-visible):not(:disabled)::before { width:2px; left:3px;
   background:linear-gradient(var(--dp-hand, #f2b950), rgb(242 185 80 / .15)); box-shadow:0 0 10px rgb(242 185 80 / .45); }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card:is(:hover, :focus-visible):not(:disabled) .sf-cru-name { color:rgb(255 255 255); text-shadow:0 0 1px rgb(255 226 178 / .5), 0 0 10px rgb(255 217 140 / .2); }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-card:focus-visible { outline:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-name { font-family:var(--dp-face-display, "Archivo") !important; font-variation-settings:normal !important;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-card:is(:hover, :focus-visible):not(:disabled) .sf-cru-name { color:rgb(255 255 255); text-shadow:0 0 1px rgb(255 226 178 / .5), 0 0 10px rgb(255 217 140 / .2); }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-card:focus-visible { outline:none !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-name { font-family:var(--dp-face-display, "Archivo") !important; font-variation-settings:normal !important;
   letter-spacing:0 !important; font-size:clamp(16px, 1.9vh, 22px) !important; color:rgb(255 255 255) !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-verb { font-family:var(--dp-face-read, "Instrument Sans") !important; font-variation-settings:normal !important; font-stretch:112%; font-weight:650;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-verb { font-family:var(--dp-face-read, "Instrument Sans") !important; font-variation-settings:normal !important; font-stretch:112%; font-weight:650;
   font-size: 12px !important; letter-spacing:0 !important; color:rgb(255 255 255 / .55) !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-key { background:none !important; border:0 !important; border-image:none !important; box-shadow:inset 0 0 0 1px rgb(255 255 255 / .45) !important;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-key { background:none !important; border:0 !important; border-image:none !important; box-shadow:inset 0 0 0 1px rgb(255 255 255 / .45) !important;
   border-radius:50%; width:20px; height:20px; min-width:20px; display:inline-grid; place-items:center; font-size: 12px !important; color:rgb(255 255 255) !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) :is(.sf-cru-price, .sf-cru-wallet) { font-family:var(--dp-face-display, "Archivo"); font-variation-settings:normal;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results :is(.sf-cru-price, .sf-cru-wallet) { font-family:var(--dp-face-display, "Archivo"); font-variation-settings:normal;
   color:rgb(255 255 255) !important; letter-spacing:0; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-blurb { color:rgb(255 255 255 / .74) !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-slot { letter-spacing:0; }
-/* the category words on their ruled line: no lamp bar, no rail */
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters { background:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters .k-word { background:none !important; padding:0 2px 4px !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters .k-word[aria-pressed='true'] { color:rgb(255 255 255) !important; background:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-filters .k-word:focus-visible { background:none !important; color:rgb(255 255 255) !important; }
-/* refit and results: the plates go; rows part by space, not rules */
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) :is(.sf-cru-stage, .k-stage, .sf-crd-band, .sf-crd-ledger, .sf-crd-story) { background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-row { background:none !important; border:0 !important; box-shadow:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-key:empty { display:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-rows .k-word { background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; min-width:0 !important;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-blurb { color:rgb(255 255 255 / .74) !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-slot { letter-spacing:0; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results :is(.sf-cru-stage, .k-stage, .sf-crd-band, .sf-crd-ledger, .sf-crd-story) { background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-row { background:none !important; border:0 !important; box-shadow:none !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-key:empty { display:none !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-rows .k-word { background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; min-width:0 !important;
   min-height:0 !important; padding:6px 2px !important; font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:112%; font-weight:650; font-size:12px !important;
   letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .72) !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-rows .k-word::before { content:""; display:inline-block; width:14px; height:1px; margin-right:10px; vertical-align:middle; background:rgb(255 255 255 / .4); }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-rows .k-word:is(:hover, :focus-visible) { color:rgb(255 255 255) !important; outline:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-rows .k-word:is(:hover, :focus-visible)::before { background:var(--dp-hand, #f2b950); box-shadow:0 0 8px rgb(242 185 80 / .5); }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-rows .k-word[aria-disabled="true"], html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-rows .k-word:disabled { color:rgb(255 255 255 / .34) !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) :is(.k-hang, .k-panel, .sf-crres__ledger) { background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-stage { position:relative; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-stage::before { content:""; position:absolute; inset:-24px -50px; z-index:-1; pointer-events:none;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-rows .k-word::before { content:""; display:inline-block; width:14px; height:1px; margin-right:10px; vertical-align:middle; background:rgb(255 255 255 / .4); }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-rows .k-word:is(:hover, :focus-visible) { color:rgb(255 255 255) !important; outline:none !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-rows .k-word:is(:hover, :focus-visible)::before { background:var(--dp-hand, #f2b950); box-shadow:0 0 8px rgb(242 185 80 / .5); }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-rows .k-word[aria-disabled="true"], html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-rows .k-word:disabled { color:rgb(255 255 255 / .34) !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results :is(.k-hang, .k-panel, .sf-crres__ledger) { background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-stage { position:relative; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-stage::before { content:""; position:absolute; inset:-24px -50px; z-index:-1; pointer-events:none;
   background:radial-gradient(closest-side, rgb(6 6 7 / .66), rgb(6 6 7 / .38) 64%, transparent); }
 /* the foot: STATION_STANDARD §5 keys — the one amber primary (an 8px rounded field), the rest secondary
    hairline keys (this sheet is the last word on these feet, so the treatment lives here). */
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-foot .k-word, html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word { background:rgb(255 255 255 / .05) !important; border:1px solid rgb(255 255 255 / .34) !important; border-image:none !important; border-radius:2px; box-shadow:none !important;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-foot .k-word, html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-foot .k-word { background:rgb(255 255 255 / .05) !important; border:1px solid rgb(255 255 255 / .34) !important; border-image:none !important; border-radius:2px; box-shadow:none !important;
   min-height:36px !important; padding:0 14px !important; display:inline-flex !important; align-items:center; font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:100%; font-variation-settings:normal; font-weight:600;
   font-size:14px !important; letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .88) !important;
   transition:background var(--dp-d-cut, 80ms) linear, border-color var(--dp-d-cut, 80ms) linear, color var(--dp-d-cut, 80ms) linear; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .sf-cru-foot .k-word:is(:hover, :focus-visible), html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word:is(:hover, :focus-visible) { color:#fff !important; background:rgb(255 255 255 / .12) !important; border-color:rgb(255 255 255 / .75) !important; outline:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word.k-word--primary { color:var(--dp-metal-0, #0d0d0e) !important; font-family:var(--dp-face-read, "Instrument Sans");
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .sf-cru-foot .k-word:is(:hover, :focus-visible), html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-foot .k-word:is(:hover, :focus-visible) { color:#fff !important; background:rgb(255 255 255 / .12) !important; border-color:rgb(255 255 255 / .75) !important; outline:none !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-foot .k-word.k-word--primary { color:var(--dp-metal-0, #0d0d0e) !important; font-family:var(--dp-face-read, "Instrument Sans");
   font-variation-settings:normal; font-weight:700; font-size:15px !important; letter-spacing:0; text-shadow:none !important; min-height:42px !important; padding:0 20px !important;
   background:var(--dp-lamp, #f2b950) !important; background-image:none !important; border-color:rgb(242 185 80 / .9) !important;
   border-radius:2px !important; clip-path:none; box-shadow:inset 0 1px 0 rgb(255 255 255 / .45), 0 1px 2px rgb(0 0 1 / .35) !important; }
 /* !important on that shadow: the shared foot rule above sets box-shadow:none !important on every foot key, so without
    it the primary's top-light + 1px lift never painted. Same weight, higher specificity, so it wins only on the primary. */
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word.k-word--primary:is(:hover, :focus-visible) { color:var(--dp-metal-0, #0d0d0e) !important; background:var(--dp-lamp-hot, #ffd98c) !important; text-shadow:none !important; box-shadow:inset 0 1px 0 rgb(255 255 255 / .55), 0 0 14px rgb(242 185 80 / .24) !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-foot .k-word.k-word--primary:is(:hover, :focus-visible) { color:var(--dp-metal-0, #0d0d0e) !important; background:var(--dp-lamp-hot, #ffd98c) !important; text-shadow:none !important; box-shadow:inset 0 1px 0 rgb(255 255 255 / .55), 0 0 14px rgb(242 185 80 / .24) !important; }
 /* hover/focus glow needs the same !important as the rest shadow or it never paints; a disabled primary drops both (it reads unlit, not lifted). */
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word.k-word--primary:is(:disabled, [aria-disabled="true"]) { box-shadow:none !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-foot .k-word.k-word--primary:is(:disabled, [aria-disabled="true"]) { box-shadow:none !important; }
 /* the lamp word's own label and key chip print in dark ink on the amber fill — an amber label on
    the amber key is invisible (bench crucible-refit, TAKE THE WIN) */
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word.k-word--primary .sf-cru-label { color:var(--dp-metal-0, #0d0d0e) !important; text-shadow:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word.k-word--primary .sf-cru-kbd { color:rgb(13 13 14 / .82) !important; text-shadow:none !important; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-foot .k-word::after { background:none !important; border:0 !important; box-shadow:none !important; color:rgb(255 255 255 / .4) !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-foot .k-word.k-word--primary .sf-cru-label { color:var(--dp-metal-0, #0d0d0e) !important; text-shadow:none !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-foot .k-word.k-word--primary .sf-cru-kbd { color:rgb(13 13 14 / .82) !important; text-shadow:none !important; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-foot .k-word::after { background:none !important; border:0 !important; box-shadow:none !important; color:rgb(255 255 255 / .4) !important; }
 /* results: the round reached stands in light rays */
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-hero { position:relative; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-hero::before { content:""; position:absolute; left:50%; top:50%; width:360px; height:360px; margin:-180px 0 0 -180px; z-index:-1; pointer-events:none;
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-hero { position:relative; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-hero::before { content:""; position:absolute; left:50%; top:50%; width:360px; height:360px; margin:-180px 0 0 -180px; z-index:-1; pointer-events:none;
   background:repeating-conic-gradient(from 0deg, rgb(255 217 140 / .1) 0deg 2deg, transparent 2deg 12deg);
   -webkit-mask-image:radial-gradient(circle, #000 0%, rgb(0 0 1 / .5) 30%, transparent 70%); mask-image:radial-gradient(circle, #000 0%, rgb(0 0 1 / .5) 30%, transparent 70%);
   animation:orr-rays-turn 90s linear infinite; }
 @keyframes orr-rays-turn { to { transform:rotate(360deg); } }
-html.sf-reduce-motion body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-hero::before { animation:none; }
-html body #screens > .k-screen.orr-crucible:is(.sf-crucible-draft, .sf-crucible-refit, .sf-crucible-results) .k-hero__n { font-family:var(--dp-face-display, "Archivo") !important; font-variation-settings:normal !important; color:var(--dp-hand, #f2b950) !important;
+html.sf-reduce-motion body #screens > .k-screen.orr-crucible.sf-crucible-results .k-hero::before { animation:none; }
+html body #screens > .k-screen.orr-crucible.sf-crucible-results .k-hero__n { font-family:var(--dp-face-display, "Archivo") !important; font-variation-settings:normal !important; color:var(--dp-hand, #f2b950) !important;
   text-shadow:0 0 24px rgb(242 185 80 / .45); }
-
-/* refit: the hull on the jig (src/ui/orrery/hullSchematic.js). The stage fills the screen under the
-   title and the keys; the rows are labels round the ship, set by the schematic. Each label: the
-   hardpoint's numeral and kind, what is fitted in display type, or the spares as words, and the
-   verb at the end of its first line. Left-column labels read toward the ship. */
-html body #screens > .k-screen.orr-refit > .k-title, html body #screens > .k-screen.orr-refit > .k-foot { position:relative; z-index:2; }
-html body #screens > .k-screen.orr-refit > .k-title .sf-cru-note { margin:10px 0 0; max-width:34ch; font-size:13px; color:var(--dp-hand-hot, #ffd98c); }
-/* the keys sit under the dial, centred; the words keep the foot's shared key voice */
-html body #screens > .k-screen.orr-refit.orr-crucible.sf-crucible-refit > .k-foot { justify-content:center; }
-html body #screens > .k-screen.orr-refit.orr-crucible.sf-crucible-refit > .k-foot .k-words { justify-content:center; column-gap:56px; }
-html body #screens > .k-screen.orr-refit.orr-crucible.sf-crucible-refit .k-foot .k-word:not(.k-word--primary) { font-size:14px !important; }
-html body #screens > .k-screen.orr-refit.orr-crucible.sf-crucible-refit .k-foot .k-word.k-word--primary { font-size:15px !important; }
-/* the title names the place; the ship is the loud thing here */
-html body #screens > .k-screen.orr-refit > .k-title .k-t-title { font-size:clamp(34px, 4.4vh, 50px) !important; letter-spacing:0; }
-html body #screens > .k-screen.orr-refit > .k-title .sf-cru-sub { font-size:14px; color:rgb(255 255 255 / .66); max-width:44ch; }
-html body #screens > .k-screen.orr-refit.orr-crucible.sf-crucible-refit .k-foot .k-word.k-word--primary:is(:hover, :focus-visible) { color:var(--dp-hand-hot, #ffd98c) !important; text-shadow:0 0 22px rgb(242 185 80 / .5) !important;
-  background-image:linear-gradient(90deg, var(--dp-hand, #f2b950), rgb(242 185 80 / 0)) !important; }
-html body #screens > .k-screen.orr-refit .k-foot .sf-cru-kbd { display:inline-grid; place-items:center; margin-left:12px; min-width:26px; height:18px; padding:0 5px; box-sizing:border-box;
-  font-family:var(--dp-face-read, "Instrument Sans"); font-size: 12px; font-weight:650; letter-spacing:0; vertical-align:3px;
-  color:rgb(255 255 255 / .62); background:none; text-shadow:none; border:0; box-shadow:none; border-radius:0; }
-html body #screens > .k-screen.orr-refit > .k-title .sf-cru-note:empty { display:none; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on { position:absolute !important; inset:0 !important; margin:0 !important; padding:0 !important; max-height:none !important;
-  overflow:visible !important; z-index:1; grid-area:auto; pointer-events:none;
-  /* an abspos grid child honours align/justify-self: the stage's own start/start would shrink-wrap it to 0 x 0 */
-  place-self:stretch !important; width:auto !important; height:auto !important; border:0 !important; background:none !important; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on::before { display:none !important; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on > .sf-cru-rows { position:absolute; inset:0; margin:0; padding:0; display:block; border:0; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-row { display:flex !important; flex-direction:column; align-items:stretch; gap:0; min-height:0 !important; padding:4px 0 6px !important;
-  border:0 !important; pointer-events:auto; color:rgb(255 255 255 / .74); transition:color .18s linear; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__body { display:flex; flex-direction:column; gap:3px; min-width:0; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__head { display:flex; align-items:baseline; gap:10px; min-width:0; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-left .orr-hp__head { flex-direction:row-reverse; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-left { text-align:right; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__line { display:flex; align-items:baseline; gap:6px 16px; min-width:0; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-left .orr-hp__line { flex-direction:row-reverse; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__line > .orr-hp__value, html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__line > .orr-hp__spares { min-width:0; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__n { font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:100%; font-weight:300; font-size:21px; line-height:1;
-  font-variant-numeric:tabular-nums lining-nums; letter-spacing:-.01em; color:rgb(255 255 255 / .5); transition:color .18s linear, text-shadow .18s linear; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .k-row__name { display:flex; align-items:baseline; gap:8px; overflow:visible; color:inherit; white-space:nowrap; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-left .k-row__name { flex-direction:row-reverse; }
-/* the hardpoint's name is for the ear: its numeral already says which one */
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-slottag { font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:0;
-  text-transform:none; color:rgb(255 255 255 / .62); margin:0; background:none; border:0; padding:0; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__value { font-family:var(--dp-face-display, "Archivo"); font-variation-settings:normal; font-size:17px; line-height:1.15;
-  letter-spacing:0; color:rgb(255 255 255); text-shadow:0 1px 0 rgb(0 0 1 / .6), 0 0 14px rgb(0 0 1 / .8); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-bare .orr-hp__value { font-family:var(--dp-face-read, "Instrument Sans"); font-variation-settings:normal; font-weight:500; font-size:13px;
-  color:rgb(255 255 255 / .7); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__contrast { font-size: 12px; line-height:1.35; color:rgb(255 255 255 / .58); max-width:100%; white-space:normal; }
-/* the spares: words; the chosen one stands bright on a fine rule of its own */
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__spares { display:flex; flex-wrap:wrap; gap:2px 16px; margin:0; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-left .orr-hp__spares { justify-content:flex-end; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__spare { all:unset; box-sizing:border-box; cursor:pointer; position:relative; display:inline-flex; align-items:baseline; gap:7px;
-  padding:2px 0 5px; color:rgb(255 255 255 / .56); transition:color .16s linear; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__spare-name { font-family:var(--dp-face-display, "Archivo"); font-variation-settings:normal; font-size:15px; letter-spacing:0; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__spare-stat { font-family:var(--dp-face-read, "Instrument Sans"); font-size:12px; font-weight:500; letter-spacing:0; color:rgb(255 255 255 / .7); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__spare::after { content:""; position:absolute; left:0; right:0; bottom:0; height:1px; background:rgb(255 255 255 / .8);
-  transform:scaleX(0); transform-origin:left; transition:transform .22s var(--dp-ease-out, ease-out); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-left .orr-hp__spare::after { transform-origin:right; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__spare[aria-checked="true"] { color:rgb(255 255 255); text-shadow:0 0 12px rgb(0 0 1 / .8); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__spare[aria-checked="true"]::after { transform:scaleX(1); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__spare:is(:hover, :focus-visible) { color:rgb(255 255 255); outline:none !important; box-shadow:none !important; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__spare:focus-visible::after { transform:scaleX(1); background:var(--dp-hand, #f2b950); box-shadow:0 0 8px rgb(242 185 80 / .5); }
-/* the verb sits at the end of the label's first line */
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-act { flex:none; margin:0 !important; padding:2px 0 !important; font-size:12.5px !important; letter-spacing:0 !important;
-  color:rgb(255 255 255 / .82) !important; align-self:baseline; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-act[hidden] { display:none !important; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__line { gap:6px 12px !important; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__empty { font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:0;
-  text-transform:none; color:rgb(255 255 255 / .7); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-open .orr-hp__spare-name { font-variation-settings:normal; }
-/* an offered spare is not fitted: a plus, a quieter weight, a dashed rule under the chosen one */
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-open .orr-hp__spare { color:rgb(255 255 255 / .62); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-open .orr-hp__spare-name::before { content:"+"; margin-right:6px; font-weight:500; color:rgb(255 255 255 / .6); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-open .orr-hp__spare[aria-checked="true"] { color:rgb(255 255 255 / .9); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-open .orr-hp__spare::after { height:1px; background:repeating-linear-gradient(90deg, rgb(255 255 255 / .75) 0 4px, transparent 4px 7px); }
-/* one hardpoint unfolds at a time: the lit one shows every spare and the scales; the rest show their pick */
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-open:not(.is-lit) .orr-hp__spare:not([aria-checked="true"]) { display:none; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-row:not(.is-lit) :is(.orr-hp__scales, .orr-hp__contrast) { display:none; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__contrast--drawn { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__scales { display:block; margin-top:6px; overflow:visible; }
-/* the lit open hardpoint stacks its choice: spares, their scales, then the verb, all on the ship's side */
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-open.is-lit .orr-hp__line { flex-direction:column; align-items:flex-start; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-left.is-open.is-lit .orr-hp__line { align-items:flex-end; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-open.is-lit .orr-hp__spares { flex-direction:column; gap:1px; align-items:flex-start; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-left.is-open.is-lit .orr-hp__spares { align-items:flex-end; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .is-open.is-lit .sf-cru-act { margin-top:4px !important; align-self:auto; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__scales .orr-hp__scale-word { font-size: 12px; font-weight:650; letter-spacing:0; fill:rgb(255 255 255 / .72); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__scales .orr-hp__scale-val { font-family:var(--dp-face-read, "Instrument Sans"); font-size:14px; font-weight:600; letter-spacing:0; fill:rgb(255 255 255); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__scales .orr-hp__scale-delta { font-size:12px; font-weight:600; fill:var(--dp-ice, #ffffff); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__scales .orr-hp__scale-max { font-size: 12px; font-weight:600; letter-spacing:0; fill:rgb(255 255 255 / .5); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__scales .orr-hp__track { stroke:rgb(255 255 255 / .25); stroke-width:2; fill:none; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__scales .orr-hp__track-end { stroke:rgb(255 255 255 / .45); stroke-width:1; fill:none; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__scales .orr-hp__tick { stroke:rgb(255 255 255 / .62); stroke-width:1.6; fill:none; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hp__scales .orr-hp__tick.is-chosen { stroke:rgb(255 255 255); stroke-width:2.6; }
-/* the lit verb carries the key that presses it */
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-row.is-lit .sf-cru-act:not(:disabled)::after { content:"Enter"; position:static; display:inline-grid; place-items:center; transform:none;
-  width:auto; height:17px; margin-left:9px; padding:0 5px; background:none !important; border:0 !important; box-shadow:none !important; border-radius:0;
-  font-size: 12px; letter-spacing:0; color:rgb(255 255 255 / .62); vertical-align:1px; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-act::before { display:none !important; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-act:disabled { color:rgb(255 255 255 / .26) !important; }
-/* lit: the Hand is on this hardpoint -- its numeral takes the lamp, its words brighten, its verb is the one to press */
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-row.is-lit { color:rgb(255 255 255); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-row.is-lit .orr-hp__n { color:var(--dp-hand-hot, #ffd98c); text-shadow:0 0 14px rgb(242 185 80 / .45); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-row.is-lit .sf-cru-slottag { color:rgb(255 255 255 / .9); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-row.is-lit .sf-cru-act:not(:disabled) { color:var(--dp-hand, #f2b950) !important; text-shadow:0 0 12px rgb(242 185 80 / .35); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-act:not(:disabled):is(:hover, :focus-visible) { color:var(--dp-hand-hot, #ffd98c) !important; outline:none !important; }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .sf-cru-row :is(.orr-hp__n, .sf-cru-slottag, .orr-hp__contrast, .sf-cru-act) { text-shadow:0 1px 0 rgb(0 0 1 / .7), 0 0 10px rgb(0 0 1 / .85); }
 
 /* results: the death dial takes the right of the plate; the ledger and the story keep the left two
    columns; the kill-chain and last-seconds rows it draws stay for the ear only */
@@ -452,132 +335,6 @@ html body #screens > .k-screen.orr-demo-end .k-foot .k-word.k-word--primary::aft
   font-family:var(--dp-face-label, "Archivo"); font-size: 12px !important; letter-spacing:.08em; color:rgb(236 230 216 / .78) !important; text-shadow:none; }
 html body #screens > .k-screen:is(.orr-demo-end, .sf-crucible-results) .k-foot .k-word.k-word--primary.orr-lampkey::after { color:rgb(21 21 22 / .66) !important;
   box-shadow:inset 0 0 0 1px rgb(21 21 22 / .4) !important; }
-
-/* armory: the offers on a rail at the left, one line each (the verb, the name, the price); the one
-   under the pointer or focus is read out at the right -- its words, where it goes on the ship, how it
-   compares, what it leaves in the wallet (crucibleDraft.js _paintReading). */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-stage { max-width:min(560px, 40vw); display:flex; flex-direction:column; min-height:0; height:100%; position:relative; overflow:visible !important;
-  -webkit-mask-image:none !important; mask-image:none !important; }
-@media (max-width:1500px) {
-  html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-stage { max-width:34vw; }
-  html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading.orr-armory-reading { left:calc(var(--k-margin, 64px) + 34vw + 40px) !important;
-    grid-template-columns:minmax(0, clamp(300px, 27vw, 420px)) minmax(0, 1fr) !important; }
-  html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card.sf-cru-card { grid-template-columns:18px 82px minmax(0, 1fr) auto !important; }
-}
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-stage > .sf-cru-cards { flex:1 1 auto; min-height:0; max-height:none !important;
-  -webkit-mask-image:linear-gradient(180deg, transparent 0, #000 18px, #000 calc(100% - 36px), transparent); mask-image:linear-gradient(180deg, transparent 0, #000 18px, #000 calc(100% - 36px), transparent); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-scale { position:absolute; left:-18px; top:64px; bottom:6px; width:10px; pointer-events:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-scale[hidden] { display:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-scale__track { position:absolute; left:4px; top:0; bottom:0; width:2px; background:rgb(255 255 255 / .25); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-scale__thumb { position:absolute; left:-1px; width:3px; background:rgb(255 255 255 / .7); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-scale__words { position:absolute; left:18px; bottom:-22px; margin:0; white-space:nowrap; font-family:var(--dp-face-read, "Instrument Sans");
-  font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .7); }
-/* the rail's Hand is full amber whatever lit its row; a purchase says so clearly */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card.is-lit { opacity:1 !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-note { font-size:13px !important; color:rgb(255 255 255 / .82) !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory > .k-title .k-t-title { font-size:clamp(34px, 4.4vh, 50px) !important; letter-spacing:0; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory > .k-title .sf-cru-sub { font-size:14px; color:rgb(255 255 255 / .66); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-cards { display:flex !important; flex-direction:column; gap:0 !important; max-height:calc(100vh - 430px); overflow:hidden auto;
-  scrollbar-width:thin; scrollbar-color:rgb(255 255 255 / .25) transparent; padding:4px 10px 4px 0; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card { flex:none !important; display:grid !important; grid-template-columns:18px 118px minmax(0, 1fr) auto; align-items:baseline; column-gap:12px;
-  padding:9px 8px 9px 26px !important; min-height:0 !important; text-align:left; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card::after { display:none !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card::before { top:8px !important; bottom:8px !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-cardhead { display:contents !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card .sf-cru-key { grid-column:1; grid-row:1; width:18px; height:18px; min-width:18px; margin:0; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card .sf-cru-key:empty { display:block !important; visibility:hidden; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card .sf-cru-verb { grid-column:2; grid-row:1; margin:0 !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card .sf-cru-name { grid-column:3; grid-row:1; margin:0 !important; font-size:17px !important; text-transform:none !important;
-  font-variation-settings:normal !important; letter-spacing:0 !important; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card .sf-cru-price { grid-column:4; grid-row:1; margin:0 !important; font-size:15px; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card :is(.sf-cru-blurb, .sf-cru-activation, .sf-cru-slot, .sf-cru-afford) { display:none !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card:disabled .sf-cru-name, html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card:disabled .sf-cru-price { color:rgb(255 255 255 / .45) !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card:is(:hover, :focus-visible):not(:disabled) .sf-cru-price { color:rgb(255 255 255) !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory::before { background:radial-gradient(ellipse at 58% 46%, rgb(6 6 7 / .62), rgb(6 6 7 / .84) 55%, rgb(6 6 7 / .93) 100%) !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading { position:absolute; top:clamp(150px, 20vh, 230px); left:calc(var(--k-margin, 96px) + min(560px, 40vw) + 56px);
-  right:var(--k-margin, 64px); max-width:1100px;
-  display:grid; grid-template-columns:minmax(0, 300px) minmax(0, 1fr); column-gap:40px; align-items:start; z-index:1; pointer-events:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading[hidden] { display:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading { grid-template-columns:minmax(0, clamp(260px, calc(62vw - 590px), 600px)) minmax(0, 420px) !important; column-gap:clamp(20px, 2.4vw, 44px) !important; top:clamp(150px, 20vh, 240px) !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__jig { width:100%; aspect-ratio:1; height:auto; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__words { padding-top:clamp(12px, 5vh, 70px); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading :is(.orr-armory-compare, .orr-armory-budget) { width:100%; max-width:360px; height:auto; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__verb { margin:0 0 6px; font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:112%; font-weight:650; font-size: 12px;
-  letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .66); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__name { margin:0; font-family:var(--dp-face-display, "Archivo"); font-variation-settings:normal;
-  font-size:clamp(26px, 3.2vh, 38px); line-height:1; letter-spacing:0; color:rgb(255 255 255); text-wrap:balance; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__blurb { margin:12px 0 0; font-size:15px; line-height:1.45; color:rgb(255 255 255 / .82); max-width:34ch; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__act { margin:8px 0 0; font-size:13px; color:rgb(255 255 255 / .7); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__act:empty { display:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__compare { margin-top:18px; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__compare:empty, html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__budget:empty { display:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__budget { margin-top:18px; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading.is-unavailable .orr-armory-reading__name { color:rgb(255 255 255 / .6); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-compare__word { font-size: 12px; font-weight:650; letter-spacing:0; fill:rgb(255 255 255 / .66); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-compare__track { stroke:rgb(255 255 255 / .25); stroke-width:2; fill:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-compare__fill { stroke:rgb(255 255 255 / .55); stroke-width:2; fill:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-compare__fitted { stroke:rgb(255 255 255 / .85); stroke-width:1.5; fill:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-compare__mark { stroke:rgb(255 255 255); stroke-width:2.6; fill:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-compare__val { font-family:var(--dp-face-read, "Instrument Sans"); font-size:14px; font-weight:600; fill:rgb(255 255 255); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-compare__delta { font-size:12px; fill:var(--dp-ice, #ffffff); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-budget__track { stroke:rgb(255 255 255 / .18); stroke-width:4; fill:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-budget__keep { stroke:rgb(255 255 255 / .8); stroke-width:4; fill:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-budget__spend { stroke:rgb(255 255 255); stroke-width:4; fill:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-budget__short { stroke:var(--dp-danger, #ff5038); stroke-width:4; fill:none; stroke-dasharray:3 3; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-budget__end { stroke:rgb(255 255 255 / .6); stroke-width:1; fill:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-budget__word { font-size: 12px; font-weight:650; letter-spacing:0; fill:rgb(255 255 255 / .7); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-budget__read { font-size:13px; font-weight:600; fill:rgb(255 255 255 / .82); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-budget__read.is-short { fill:rgb(255 140 118); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__buy { margin:18px 0 0; display:flex; align-items:center; gap:12px; font-family:var(--dp-face-display, "Archivo");
-  font-variation-settings:normal; font-size:18px; letter-spacing:0; text-transform:none; color:var(--dp-hand, #f2b950); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__buy.is-off { font-family:var(--dp-face-read, "Instrument Sans"); font-variation-settings:normal; font-size:13px; letter-spacing:0;
-  text-transform:none; color:rgb(255 150 128 / .9); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__buy:empty { display:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-keycap { display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 5px; box-sizing:border-box; margin-right:4px;
-  font-family:var(--dp-face-read, "Instrument Sans"); font-size: 12px; font-weight:650; letter-spacing:0; text-transform:none; font-variation-settings:normal;
-  color:rgb(255 255 255 / .62); border:0; box-shadow:none; border-radius:0; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-hintword { margin:0 16px 0 4px; font-size: 12px; letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .7); }
-/* the demo word rides under the buy line in the reading — the showcase verb of the sandbox.
-   Quieter than BUY: a trial is a look, not a purchase. */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__demo { margin:6px 0 0; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__demo:empty { display:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__demo-word { margin:0; padding:0; background:none; border:0; box-shadow:none; cursor:pointer;
-  font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:112%; font-weight:650; font-size: 12px; letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .6); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__demo-word:is(:hover, :focus-visible) { color:rgb(255 255 255); outline:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__demo-word:disabled { color:var(--dp-ice, #ffffff); cursor:default; }
-/* the rail: its Hand on the row being read; that row at full bone, the rest quieter; the price only
-   on the lit row (the dividers carry it for the rest), and there it says BUY and names its key */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card { opacity:.8; transition:opacity .16s linear; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card.is-lit { opacity:1; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card:disabled { opacity:.38; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card:not(.is-lit)::before { background:rgb(255 255 255 / .2) !important; box-shadow:none !important; width:1px !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card.is-lit::before { left:4px !important; top:50% !important; bottom:auto !important; width:11px !important; height:14px !important;
-  transform:translateY(-50%); clip-path:polygon(0 0, 100% 50%, 0 100%, 26% 50%); background:var(--dp-hand, #f2b950) !important; box-shadow:none !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card:not(.is-lit) .sf-cru-price { visibility:hidden; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card.is-lit:not(:disabled) .sf-cru-price { color:rgb(255 255 255) !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card.is-lit:not(:disabled) .sf-cru-price::before { content:"Buy "; font-size: 12px; letter-spacing:0; text-transform:none; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card.is-lit:disabled .sf-cru-price { visibility:visible; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card .sf-cru-name { color:rgb(255 255 255 / .78) !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-card.is-lit .sf-cru-name { color:rgb(255 255 255) !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-divider { margin:14px 0 2px 16px; display:flex; align-items:center; gap:10px; font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:112%;
-  font-weight:650; font-size: 12px; letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .6); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-divider::after { content:""; flex:1; height:1px; background:linear-gradient(90deg, rgb(255 255 255 / .3), rgb(236 230 216 / 0)); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-wallet { margin:16px 0 4px 16px; display:flex; align-items:center; gap:10px; font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:112%;
-  font-weight:650; font-size: 12px; letter-spacing:0; text-transform:none; color:rgb(255 255 255 / .72); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-wallet::before, html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-wallet::after { content:""; height:1px; background:rgb(255 255 255 / .5); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-wallet::before { width:14px; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-rail-wallet::after { flex:1; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-filters .k-word { font-size: 12px !important; color:rgb(255 255 255 / .7) !important; }
-/* the keys, as on the refit: bone at rest, amber only when reached for, real caps */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .k-foot .k-word.k-word--primary { color:rgb(255 255 255) !important; text-shadow:0 0 16px rgb(0 0 1 / .6) !important; background-image:none !important; padding-bottom:8px !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .k-foot .k-word.k-word--primary:is(:hover, :focus-visible) { color:var(--dp-hand-hot, #ffd98c) !important; text-shadow:0 0 22px rgb(242 185 80 / .5) !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .k-foot .sf-cru-kbd { display:inline-grid; place-items:center; margin-left:12px; min-width:26px; height:18px; padding:0 5px; box-sizing:border-box;
-  font-family:var(--dp-face-read, "Instrument Sans"); font-size: 12px; font-weight:650; letter-spacing:0; vertical-align:3px;
-  color:rgb(255 255 255 / .62); border:0; box-shadow:none; border-radius:0; background:none; text-shadow:none; opacity:1; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .k-foot .k-word:not(.k-word--primary) { font-family:var(--dp-face-display, "Archivo") !important; font-variation-settings:normal !important;
-  font-size:clamp(14px, 1.6vh, 17px) !important; letter-spacing:0 !important; color:rgb(255 255 255 / .72) !important; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-fine { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-hint { display:inline-flex; align-items:center; margin-left:18px; }
 
 /* the door: the arena as hero art at the right, the form at the left, the share codes in a drawer */
 html body #screens > .k-screen.orr-crucible.sf-crucible-door:not(.sf-crucible-results) > .orr-door-hero { position:absolute; top:0; right:0; bottom:0; width:calc(100vw - max(40vw, 680px)); z-index:0; pointer-events:none;
@@ -956,47 +713,6 @@ html.sf-reduce-motion #screens .orr-newgame.is-launching .sf-ng-route .sf-ng-rou
 #screens .orr-newgame .orr-ng-caption > .k-sentence { text-wrap:pretty; }
 
 /* ================================ CRUCIBLE r2 ============================================ */
-/* draft: one Hand (the chevron) + one Lamp (BUY). The fit-preview keeps its shape in bone;
-   ice is its motion. These beat the jig's own sheet on specificity, whatever injected first. */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig__word { fill:rgb(255 255 255 / .85); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig__lit { stroke:rgb(255 255 255); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig__svg circle[r="2.4"] { fill:rgb(255 255 255); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig__seg.is-target { stroke:rgb(255 255 255 / .8); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig__svg .orr-hand { stroke:rgb(255 255 255 / .75); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig__halo { stroke:rgb(223 238 255); }
-html.sf-reduce-motion body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig__halo { animation:none; opacity:0; }
-/* the hull reads as a lit object: a 5% bone pool behind it, a 5px 22% bloom on its own lines
-   (the poster is transparent, so the shadow follows the drawing), with a denser 3px pass under it
-   so the skirt still clears 60 two pixels out */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-armory-reading__jig { background:radial-gradient(closest-side, rgb(255 255 255 / .05), rgb(255 255 255 / .02) 55%, transparent 78%); }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig__art { filter:drop-shadow(0 0 3px rgb(255 255 255 / .8)) drop-shadow(0 0 6px rgb(255 255 255 / .22)); }
-/* the row being read lights its hardpoint: an ice pulse travels the leader beam to the node and
-   the node ring pulses. One pass per row change (the screen re-arms the class); still bone at rest */
-@keyframes orr-beam-pulse { 0% { stroke-dasharray:44 320; stroke-dashoffset:180; stroke:rgb(223 238 255); opacity:1; }
-  100% { stroke-dasharray:44 320; stroke-dashoffset:-180; stroke:rgb(223 238 255); opacity:1; } }
-@keyframes orr-node-pulse { 0% { transform:scale(1); } 35% { transform:scale(1.4); } 100% { transform:scale(1); } }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig.is-pulse .orr-slotjig__svg .orr-hand { animation:orr-beam-pulse .6s linear 1; }
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig.is-pulse .orr-slotjig__lit { animation:orr-node-pulse .6s ease-out 1; stroke:rgb(223 238 255);
-  transform-box:fill-box; transform-origin:center; }
-html.sf-reduce-motion body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig.is-pulse :is(.orr-hand, .orr-slotjig__lit) { animation:none; }
-html.sf-reduce-motion body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .orr-slotjig.is-pulse .orr-slotjig__lit { stroke:rgb(255 255 255); }
-/* a rail clipped to whole rows retires its bottom fade while it sits at the top (the screen owns
-   the class); the fade's job was softening the cut, and the cut is gone */
-html body #screens > .k-screen.orr-crucible.sf-crucible-draft.orr-armory .sf-cru-cards.is-clipped { -webkit-mask-image:linear-gradient(180deg, transparent 0, #000 18px, #000 100%) !important;
-  mask-image:linear-gradient(180deg, transparent 0, #000 18px, #000 100%) !important; }
-
-/* refit: the fit arc stays bone even on the lit segment; the Hand keeps the hull, the Lamp the commit */
-html body #screens > .k-screen.orr-refit .orr-hull__fitted.is-lit { stroke:rgb(255 255 255 / .8); }
-html body #screens > .k-screen.orr-refit.orr-crucible.sf-crucible-refit .k-foot .k-word.k-word--primary.is-lamp { color:var(--dp-hand, #f2b950) !important;
-  text-shadow:0 0 18px rgb(242 185 80 / .35) !important; background-image:none !important; }
-html body #screens > .k-screen.orr-refit.orr-crucible.sf-crucible-refit .k-foot .k-word.k-word--primary.is-lamp:is(:hover, :focus-visible) { color:var(--dp-hand-hot, #ffd98c) !important;
-  text-shadow:0 0 26px rgb(255 217 140 / .6) !important; }
-/* where the dial drops its fit arc (a narrow plate), the count reads inline under the hull */
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hull-fitcount { position:absolute; left:50%; transform:translateX(-50%); bottom:150px; z-index:2; margin:0; padding:0;
-  white-space:nowrap; pointer-events:none; font-family:var(--dp-face-read, "Instrument Sans"); font-stretch:112%; font-weight:650; font-size:12px; letter-spacing:0;
-  text-transform:none; color:rgb(255 255 255 / .78); text-shadow:0 1px 0 rgb(0 0 1 / .7), 0 0 10px rgb(0 0 1 / .85); }
-html body #screens > .k-screen.orr-refit > .sf-cru-stage.orr-hull--on .orr-hull-fitcount[hidden] { display:none; }
-
 /* door: GHOST unreadable-at-1.9 becomes a bone word with a dotted strike when no ghost is on file */
 html body #screens > .k-screen.orr-crucible.sf-crucible-door:not(.sf-crucible-results) .orr-tile.sf-crd-ghost.is-unavail { opacity:1; }
 html body #screens > .k-screen.orr-crucible.sf-crucible-door:not(.sf-crucible-results) .orr-tile.sf-crd-ghost.is-unavail .fh-tile-legend { color:rgb(255 255 255 / .8) !important;

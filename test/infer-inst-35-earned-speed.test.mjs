@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 
 import { createGameState } from '../src/core/gameState.js';
 import { resolvePropulsionProfile } from '../src/core/flight/propulsionCatalog.js';
-import { isEarnedSpeed, resolveThrusterCap } from '../src/core/flight/flightTelemetry.js';
+import { resolveThrusterCap } from '../src/core/flight/flightTelemetry.js';
 
 const SEED = 4242;
 
@@ -33,10 +33,6 @@ function seededRig() {
   return { state, player, profile, cap };
 }
 
-function hullAt(speed) {
-  return { pos: { x: 0, z: 0 }, vel: { x: speed, z: 0 }, rot: 0 };
-}
-
 test('the thruster cap is the catalog governed speed, with a maxSpeed fallback', () => {
   const { profile, cap } = seededRig();
   assert.equal(cap, profile.combatSpeed, 'the cap is the governed combat speed, not a re-derivation');
@@ -44,17 +40,4 @@ test('the thruster cap is the catalog governed speed, with a maxSpeed fallback',
   assert.equal(resolveThrusterCap({ combatSpeed: 195, maxSpeed: 150 }), 195, 'combatSpeed wins over maxSpeed');
   assert.equal(resolveThrusterCap({}), 0, 'no numbers, no cap — never a phantom threshold');
   assert.equal(resolveThrusterCap(null), 0, 'a missing profile never claims earned speed');
-});
-
-test('earned-speed is true only above the cap: below, at, and above', () => {
-  const { profile, cap } = seededRig();
-  assert.equal(isEarnedSpeed(cap - 5, profile), false, 'below the cap is thruster-bought speed');
-  assert.equal(isEarnedSpeed(cap, profile), false, 'riding the cap itself is thruster-bought speed');
-  assert.equal(isEarnedSpeed(cap + 5, profile), true, 'above the cap is earned speed');
-  assert.equal(isEarnedSpeed(hullAt(cap + 5), profile), true, 'a hull entity reads the same as its speed');
-  assert.equal(isEarnedSpeed(hullAt(cap), cap), false, 'an explicit cap number follows the same strict rule');
-  assert.equal(isEarnedSpeed(hullAt(cap + 0.5), cap), true, 'any excess counts — the line is the cap, not a band');
-  assert.equal(isEarnedSpeed({ vel: { x: cap / Math.SQRT2, z: cap / Math.SQRT2 } }, cap), false,
-    'a diagonal at exactly the cap magnitude is still thruster speed');
-  assert.equal(isEarnedSpeed(9999, {}), false, 'without a cap nothing can read as earned');
 });

@@ -8,7 +8,7 @@ import { hash32 } from '../core/rng.js';
 import { ENCOUNTERS } from '../data/encounters.js';
 import { livedOverlayFor } from '../data/livedSectorOverlays.js';
 import { zoneAt } from '../data/sectorZones.js';
-import { globalToSectorLocalForSector } from '../data/sectorCoordinates.js';
+import { globalToSectorLocalForSector, sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { isOpeningSettling } from '../onboarding/opportunityAdmission.js';
 import { ALIEN_SITES } from '../data/alienEcology.js';
@@ -17,8 +17,51 @@ import { localFurnaceWorksite } from '../missions/furnaceWorksite.js';
 import { STRUCK_BELL_ID, struckBellAnchor } from './struckBellRuntime.js';
 
 const SCAN_S = 6;
+const STRANGER_RETRY_S = 600;
+const STRANGER_SCAN_S = 1;
+const STRANGER_INNER_R = 400;
+const STRANGER_HOLD_R = 1500;
 const GAP_S = 90;
 const AMBIENT_GAP_S = 15;
+
+let STRANGERS = null;
+function strangerList() {
+  if (!STRANGERS) {
+    STRANGERS = Object.values(ENCOUNTERS).filter((enc) => enc && enc.livedVignette === true && enc.stranger && typeof enc.stranger.sectorId === 'string');
+  }
+  return STRANGERS;
+}
+function strangerRetryMap(dir) {
+  if (!dir.stats) dir.stats = {};
+  if (!dir.stats.strangerRetryAt || typeof dir.stats.strangerRetryAt !== 'object') dir.stats.strangerRetryAt = {};
+  return dir.stats.strangerRetryAt;
+}
+export function __setStrangersForTest(list) { STRANGERS = list; }
+export function pickStranger(dir, sectorId, player, now, list = strangerList()) {
+  return nearestStranger(dir, sectorId, player, now, list, STRANGER_INNER_R);
+}
+
+/** The nearest stranger still waiting between `innerR` and `outerR` (default: their own notice ring). */
+function nearestStranger(dir, sectorId, player, now, list, innerR, outerR = null) {
+  const seen = (dir.stats && dir.stats.livedSeen) || {};
+  const retry = (dir.stats && dir.stats.strangerRetryAt) || {};
+  let best = null;
+  let bestDist = Infinity;
+  for (const enc of list) {
+    if (!enc || !enc.stranger || enc.stranger.sectorId !== sectorId) continue;
+    if (seen[enc.id] != null) continue;
+    if (retry[enc.id] > now) continue;
+    if (now < (Number(enc.stranger.minSimS) || 0)) continue;
+    const mark = sectorLocalToGlobalForSector(enc.stranger.at, sectorId);
+    const dist = Math.hypot(player.pos.x - mark.x, player.pos.z - mark.z);
+    if (dist < innerR || dist > (outerR || Number(enc.stranger.noticeR) || 700)) continue;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = { enc, mark };
+    }
+  }
+  return best;
+}
 
 function seenMap(dir) {
   if (!dir.stats || typeof dir.stats !== 'object') dir.stats = {};
@@ -166,6 +209,32 @@ function worldAlreadyFighting(state) {
   return false;
 }
 
+function tickStrangers(runtime, state, now) {
+  if (runtime._strangerScanAt != null && now < runtime._strangerScanAt && runtime._strangerScanAt - now <= STRANGER_SCAN_S) return false;
+  runtime._strangerScanAt = now + STRANGER_SCAN_S;
+  const director = runtime.registry && runtime.registry.get && runtime.registry.get('encounterDirector');
+  if (!director || typeof director.requestAuthoredEncounter !== 'function') return false;
+  const dir = state.encounterDirector;
+  if (!dir || !dir.live) return false;
+  if (Object.keys(dir.live).length > 0) return false;
+  if (dir.stats && dir.stats.livedNextAt > now) return false;
+  if (worldAlreadyFighting(state)) return false;
+  const sectorId = state.world && state.world.currentSectorId;
+  const player = state.playerId != null && state.entities ? state.entities.get(state.playerId) : null;
+  if (!sectorId || !player || player.alive === false || !player.pos) return false;
+  const stranger = pickStranger(dir, sectorId, player, now);
+  if (!stranger) return false;
+  {
+    const firedBefore = Number.isFinite(dir.stats?.fired) ? dir.stats.fired : 0;
+    const result = director.requestAuthoredEncounter({ shapeId: stranger.enc.id, encounterId: `lived:${stranger.enc.id}`, sectorId, anchor: { x: stranger.mark.x, z: stranger.mark.z }, zoneType: (stranger.enc.zoneTypes || [])[0] || 'trade_lane', zoneName: stranger.enc.title || stranger.enc.id, data: { stranger: true }, force: true });
+    if (!dir.stats) dir.stats = {};
+    const firedAfter = Number.isFinite(dir.stats.fired) ? dir.stats.fired : 0;
+    if (firedAfter > firedBefore) strangerRetryMap(dir)[stranger.enc.id] = now + STRANGER_RETRY_S;
+    dir.stats.livedNextAt = livedNextAtFor(now, Number(dir.lastAmbientAt), !!(result && result.ok));
+    return true;
+  }
+}
+
 export function tickLivedVignettes(runtime) {
   const state = runtime && runtime.state;
   if (!state || state.mode !== 'flight') return;
@@ -177,6 +246,7 @@ export function tickLivedVignettes(runtime) {
   if (isOpeningSettling(state)) return;
   if (survivalLive(state)) return;
   const now = Number(state.simTime) || 0;
+  if (tickStrangers(runtime, state, now)) return;
   // A deadline more than one scan ahead belongs to a previous clock.
   if (runtime._livedScanAt != null && now < runtime._livedScanAt && runtime._livedScanAt - now <= SCAN_S) return;
   runtime._livedScanAt = now + SCAN_S;
@@ -191,6 +261,9 @@ export function tickLivedVignettes(runtime) {
   const overlay = livedOverlayFor(sectorId);
   const player = state.playerId != null && state.entities ? state.entities.get(state.playerId) : null;
   if (!sectorId || !player || player.alive === false || !player.pos) return;
+  // One visitor at a time, and a person at their place comes before a rolled scene: without this the
+  // rotation takes the slot the moment the pilot enters the zone and the stranger is never met.
+  if (nearestStranger(dir, sectorId, player, now, strangerList(), 0, STRANGER_HOLD_R)) return;
   const local = globalToSectorLocalForSector(player.pos, sectorId);
   if (!local) return;
   const authoredZone = zoneAt(sectorId, local.x, local.z);

@@ -62,9 +62,6 @@ export const BAND_BAY = 'BAY';
 export const BAND_RIG = 'RIG';
 export const BAND_LINE = 'ROPE';
 export const BAND_TK = 'TELEKINESIS';
-// Retired band ids (the eight-verb rank). Kept exported so an old import resolves; no slot uses them.
-export const BAND_ORDNANCE = 'ORDNANCE';
-export const BAND_FIELDWORK = 'FIELDS';
 
 // The rank. `action` names an entry in the input binding table; `null` is an authored empty socket
 // (a slot the design reserves but nothing fills yet) — deliberately visible, because a gap the
@@ -94,8 +91,7 @@ export const FLIGHT_POWER_COPY = Object.freeze({
 
 /**
  * THE POWER STRIP: every power a pilot owns in one list, with the key it is on and one sentence
- * of what it does. The Swarm door, Help and the level-up cards all read this one table, so a
- * power is never described twice. Right mouse is Telekinesis (the owner's main power); the Line
+ * of what it does. The level-up cards read this table, so a power is never described twice. Right mouse is Telekinesis (the owner's main power); the Line
  * is F; 1-5 are the number-row powers. Keys come from the binding table, never typed here.
  */
 export const POWER_STRIP = Object.freeze([
@@ -117,11 +113,6 @@ export function powerKeyLabel(state, id) {
   // The Line is not on right mouse any more; drop a legacy `RMB / ` prefix from an older label table.
   const label = resolveActionLabel(state, power.action, { sep: ' / ' }) || '';
   return (id === 'line' ? label.replace(/^RMB\s*\/\s*/, '') : label) || power.fallback;
-}
-
-/** The strip ready to print: `[{ id, name, key, icon, line }]`. */
-export function powerStripEntries(state) {
-  return POWER_STRIP.map((p) => ({ id: p.id, name: p.name, key: powerKeyLabel(state, p.id), icon: p.icon, line: p.line }));
 }
 
 /** The verb of the teaching card on the glass right now ('' when none); swarmTeaching.js writes it. */

@@ -171,6 +171,10 @@ import {
 
 const DT = 1 / 60;
 const CAP = SWARM_BROOD_MAX;
+const DISC_WALL_WU_S = 900;
+const DISC_AHEAD_WU = 280; // the pack's centre, just past the edge of the glass
+const DISC_LOST_WU = 430;
+const DISC_DIVE_WU_S = 105;
 // 02_INSPECTION_LEDGER.md B28 / OVH-03: a brood body is not a ship, so survivalRewards never
 // sees its death — the engine's own flush is the only award path, and it paid Scrap and score
 // but no XP. Base run XP per player-credited brood kill; the live chain multiplier scales it.
@@ -545,6 +549,7 @@ export function createBroodEngine(deps = {}) {
   // share, which is the tide the player cut.
   let hiveMode = false;
   let sacBudget = 0;
+  let discGate = 0, discWall = 0; // the test flight: the pack's bearing at rest, how far the departure has reached
   // The tide's heartbeat: simTime of the last successful sacRelease. A live unspent sac
   // births every sac period, so a budget that has been silent for over two full
   // cadences has no sac left to deliver it — the authored strand, not a pending tide.
@@ -837,7 +842,11 @@ export function createBroodEngine(deps = {}) {
     rng = mulberry32(broodStreamSeed(seed, w));
     // Late families replace mites. They do not add a second population on top of the plan.
     // The Machine folds last — the second faction spends out of what the late fold left.
-    pendingPlan = foldMachinePlan(foldBroodLatePlan(swarmBroodPlan(w, rng), w), w);
+    discGate = 0;
+    discWall = 0;
+    pendingPlan = run?.telemetry?.saucerFlight
+      ? [{ id: 'mite', count: CAP }]
+      : foldMachinePlan(foldBroodLatePlan(swarmBroodPlan(w, rng), w), w);
     // The Tendril's wave arms the body: the engine waits for the champion hull to materialize
     // (a real entity, stamped by its catalog id) and trails the chain behind it.
     tendrilMode = swarmBroodBossFor(w) === SWARM_BROOD_TENDRIL_ID;
@@ -1056,7 +1065,8 @@ export function createBroodEngine(deps = {}) {
     // bodies never overlap each other or ships.
     // Hive rooms already split the wave into an immediate share and a sac-birthed reserve,
     // so never double-defer a Hive room's immediate share behind pack cadence.
-    const stagedPacks = liveWave <= BROOD_COMPOSED_MAX_WAVE && sacBudget <= 0;
+    const disc = state.run?.telemetry?.saucerFlight;
+    const stagedPacks = !disc && liveWave <= BROOD_COMPOSED_MAX_WAVE && sacBudget <= 0;
     for (const part of pendingPlan) {
       const famIdx = familyIndex.get(part.id);
       if (famIdx == null) continue;
@@ -1071,23 +1081,28 @@ export function createBroodEngine(deps = {}) {
       }
       let owed = part.count - batch;
       const rad = liveFamilyRadius[famIdx];
-      const gateChunk = stagedPacks ? batch : Math.max(1, Math.ceil(batch / GATE_RING.length));
-      const jitter = stagedPacks ? BROOD_SPAWN_JITTER_WU : 22;
+      const gateChunk = disc || stagedPacks ? batch : Math.max(1, Math.ceil(batch / GATE_RING.length));
+      const jitter = disc ? 55 : stagedPacks ? BROOD_SPAWN_JITTER_WU : 22;
       let cx = ax, cz = az, useMeet = false, gate = null;
       for (let i = 0; i < batch; i++) {
         if (i % gateChunk === 0) {
-          gate = GATE_RING[gateRingCursor % GATE_RING.length];
+          gate = GATE_RING[(disc ? discGate : gateRingCursor) % GATE_RING.length];
           const bearing = gateBearing(gate);
           const meet = fortify ? fortifiedArrivalCentre(fortify, gateRingCursor) : null;
           gateRingCursor++;
           useMeet = !!meet;
           cx = meet ? meet.x : ax + bearing.x * BROOD_SPAWN_RING_WU;
           cz = meet ? meet.z : az + bearing.z * BROOD_SPAWN_RING_WU;
+          if (disc) {
+            const dvx = finite(player?.vel?.x), dvz = finite(player?.vel?.z), dv = Math.hypot(dvx, dvz);
+            cx = ax + (dv > 1 ? dvx / dv : bearing.x) * DISC_AHEAD_WU;
+            cz = az + (dv > 1 ? dvz / dv : bearing.z) * DISC_AHEAD_WU;
+          }
         }
         // `ingress`: in the Foundry's closed hall the brood comes in through the blast doors too.
         const arrivalOpts = useMeet
           ? { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved, ingress: true, gate }
-          : { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved, require: minArrivalFloor, ingress: true, gate };
+          : { clearance: BROOD_SPAWN_ROCK_CLEARANCE, reserved, require: minArrivalFloor, ingress: !disc, gate };
         const slot = findFreeSlot();
         if (slot < 0) { owed++; continue; }
         const a = rng() * Math.PI * 2, r = Math.sqrt(rng()) * jitter;
@@ -1525,7 +1540,23 @@ export function createBroodEngine(deps = {}) {
     // plan either way; the retry gate below admits it on this same tick.
     if (debut && (!alive[debut.slot] || serial[debut.slot] !== debut.serial
       || finite(state.simTime) >= debut.until)) endDebut(state);
-    if (spawnRequested && pendingPlan?.length && finite(state.simTime) >= nextSpawnAttemptAt) spawnWave(state);
+    const disc = run.telemetry?.saucerFlight === true, leaving = disc && run.telemetry.discharge === true;
+    // The disc outruns a mite many times over. Whatever it leaves behind comes back out of the
+    // dark ahead of it, and a pack cut in half brings the next one in.
+    if (disc && !leaving && spawnRequested) {
+      cachePlayer(state);
+      for (let i = 0; i < CAP; i++) {
+        if (!alive[i] || Math.hypot(px[i] - playerX, pz[i] - playerZ) < DISC_LOST_WU) continue;
+        alive[i] = 0;
+        aliveCount--;
+      }
+    }
+    if (disc && !leaving && spawnRequested && !pendingPlan && aliveCount < CAP / 2) {
+      pendingPlan = [{ id: 'mite', count: CAP - aliveCount }];
+      discGate += 3;
+    }
+    if (!leaving && spawnRequested && pendingPlan?.length && finite(state.simTime) >= nextSpawnAttemptAt) spawnWave(state);
+    if (leaving) discWall += DISC_WALL_WU_S * DT;
     // The Tendril wave keeps stepping while the body may still exist — the champion hull can
     // materialize after the flock dies, and the chain outlives it by exactly one collapse.
     const tendrilWatching = tendrilMode && !tendrilDone;
@@ -1742,6 +1773,10 @@ export function createBroodEngine(deps = {}) {
           ax += (dxp / dp) * seek;
           az += (dzp / dp) * seek;
         }
+        if (disc && dp > 24) {
+          ax += (dxp / dp) * DISC_DIVE_WU_S * BROOD_DRAG_PER_S;
+          az += (dzp / dp) * DISC_DIVE_WU_S * BROOD_DRAG_PER_S;
+        }
         if (machineSteer) {
           machineAccel.ax = ax;
           machineAccel.az = az;
@@ -1905,6 +1940,11 @@ export function createBroodEngine(deps = {}) {
           az = (dzp / dp) * walk;
         }
 
+        // Departure: the field goes out as a wall and every body it crosses bursts.
+        if (leaving && dp < discWall) {
+          kill(i, 'explosive', playerX, playerZ);
+          continue;
+        }
         // -- integrate (semi-implicit Euler, the sim's shape)
         vx[i] = (vx[i] + ax * dt) * dragKeep;
         vz[i] = (vz[i] + az * dt) * dragKeep;
@@ -3558,15 +3598,17 @@ export function createBroodEngine(deps = {}) {
     const radius = Math.max(0, finite(queryRadius));
     setSegmentQueryBounds(from, to, radius);
     const bounds = segmentQueryBounds;
-    for (let gx = bounds.minX; gx <= bounds.maxX; gx++) {
+    // A long ray's box holds more cells than the room holds bodies.
+    const useGrid = gridReady && (bounds.maxX - bounds.minX + 1) * (bounds.maxZ - bounds.minZ + 1) <= CAP;
+    if (useGrid) for (let gx = bounds.minX; gx <= bounds.maxX; gx++) {
       for (let gz = bounds.minZ; gz <= bounds.maxZ; gz++) {
-        for (let slot = gridReady ? gridHead[cellKey(gx, gz)] : -1; slot !== -1; slot = gridNext[slot]) {
+        for (let slot = gridHead[cellKey(gx, gz)]; slot !== -1; slot = gridNext[slot]) {
           if (gridCellX[slot] !== gx || gridCellZ[slot] !== gz || !alive[slot] || !(hp[slot] > 0) || !directDamageAllowed(slot)) continue;
           count = insertDirectCandidate(from, to, radius, limit, count, 0, slot, serial[slot]);
         }
       }
     }
-    if (!gridReady) {
+    if (!useGrid) {
       for (let slot = 0; slot < CAP; slot++) {
         if (!alive[slot] || !(hp[slot] > 0) || !directDamageAllowed(slot)) continue;
         count = insertDirectCandidate(from, to, radius, limit, count, 0, slot, serial[slot]);

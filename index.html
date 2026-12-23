@@ -141,10 +141,12 @@
   <!-- The title's hangar wall (menuFrames.js TITLE_PLATE_SRC): the first thing painted under the boot film's lift. -->
   <link rel="preload" as="image" href="./assets/ui/generated/title/hangar-x3.webp" />
   <!-- The loading shell's own typefaces: without a preload the first painted frame pays a
-       font-display:swap FOUT on the wordmark and readouts (~330KB, self-hosted). -->
+       font-display:swap FOUT on the wordmark and readouts (~330KB, self-hosted).
+       Instrument Sans and Archivo preload from the kit's copies: styles/kit.css imports the kit
+       sheet after styles/fonts.css, so for those two the kit's faces are the ones that draw. -->
   <link rel="preload" as="font" type="font/woff2" crossorigin href="./styles/fonts/bricolage-grotesque-var.woff2" />
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="./styles/fonts/instrument-sans-var.woff2" />
-  <link rel="preload" as="font" type="font/woff2" crossorigin href="./styles/fonts/archivo-var-latin-standard-normal.woff2" />
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/ui/kit/kit/fonts/instrument-sans-var.woff2" />
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="./assets/ui/kit/kit/fonts/archivo-var-latin-standard-normal.woff2" />
   <link rel="preload" as="font" type="font/woff2" crossorigin href="./styles/fonts/spaceface-stencil.woff2" />
   <!-- latin-ext deliberately un-preloaded (W140-B3): preload fetches unconditionally while the
        @font-face already lazy-fetches on first ext-range glyph under font-display:swap —
@@ -191,12 +193,12 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/data/inputCapturePredicates.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/inputContexts.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/newGameDefaults.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/data/pilotRecord.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/powerVerbBindings.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/runOverVerdicts.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/saveVersion.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/ships.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmControls.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmDares.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmRuleset.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/swarmStarterProfiles.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/data/wantedThreshold.js" />
@@ -277,11 +279,13 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/orrery/menuPrint.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/orrery/menuSlip.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/orrery/mobileScreenLayouts.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/ui/orrery/motion.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/orrery/screenLayouts.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/orrery/titleDoorsLayouts.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/orrery/tokens.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/orrery/typeGovernor.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/phoneLayout.js" />
+  <link rel="modulepreload" fetchpriority="low" href="./src/ui/placeBackdrop.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/previewContextRetire.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/quitGame.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/releaseIdentity.js" />
@@ -294,7 +298,6 @@
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/stageSeverity.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/startupReportControl.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/station/stationStyles.js" />
-  <link rel="modulepreload" fetchpriority="low" href="./src/ui/targetKeys.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/textScaleOwner.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/uiFeel.js" />
   <link rel="modulepreload" fetchpriority="low" href="./src/ui/uiFrameClock.js" />
@@ -414,22 +417,13 @@
         </div>
         <span class="boot-bytes" data-loading-bytes aria-hidden="true"></span>
       </div>
-      <!-- WEB-FIRST-RUN-1: the card is painted here from parse time so a slow first module never
-           leaves a stranger with an empty loading screen. loadingFlightCard.js rewrites the rows
-           from the live binding map as soon as the presenter mounts; the words are the packet's. -->
+      <!-- Repainted from the live bindings as soon as the presenter mounts. -->
       <aside class="boot-flt" data-boot-teach aria-label="Flight controls">
-        <p class="boot-flt__title">Flight controls</p>
         <ul class="boot-flt__list">
-          <li class="boot-flt__row boot-flt__row--lead"><span class="boot-flt__keys">F</span><span class="boot-flt__lead-words">: rope it. Tap F again to let go.</span></li>
-          <li class="boot-flt__row"><span class="boot-flt__verb">Fly</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">W A S D</span></li>
-          <li class="boot-flt__row"><span class="boot-flt__verb">Aim</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Mouse</span></li>
-          <li class="boot-flt__row"><span class="boot-flt__verb">Fire</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Left mouse</span></li>
-          <li class="boot-flt__row"><span class="boot-flt__verb">Telekinesis</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Right mouse</span></li>
-          <li class="boot-flt__row"><span class="boot-flt__verb">Powers</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">1 Pull · 2 Shove · 3 Pin · 4 Bomb · 5 Plow</span></li>
-          <li class="boot-flt__row"><span class="boot-flt__verb">Boost</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Shift</span></li>
-          <li class="boot-flt__row"><span class="boot-flt__verb">Pause</span><span class="boot-flt__dash">—</span><span class="boot-flt__keys">Esc</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Fly</span><span class="boot-flt__keys">W A S D</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Fire</span><span class="boot-flt__keys">Left mouse</span></li>
+          <li class="boot-flt__row"><span class="boot-flt__verb">Rope</span><span class="boot-flt__keys">F</span></li>
         </ul>
-        <p class="boot-flt__foot">Best with mouse and keyboard, full screen.</p>
       </aside>
     </div>
   </div>

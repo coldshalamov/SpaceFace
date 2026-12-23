@@ -273,7 +273,7 @@ test('the player sees them: the live billet builds as a glowing steel ingot, and
     assert.equal(visual.userData.roomToy, 'billet', 'the crane hangs the steel billet, not an invisible fallback');
     const meshes = [];
     visual.traverse(node => { if (node.isMesh) meshes.push(node); });
-    assert.equal(meshes.length, 5, 'the ingot and its four hot top edges');
+    assert.equal(meshes.length, 2, 'the ingot and its one hot rim');
     assert.ok(Math.abs(meshes[0].scale.x - 2 * 0.78 * load.radius) < 1e-6, 'the ingot is its collider');
     installed = structuredClone(seen.installed);
     [clock] = seen.clocks;
@@ -292,7 +292,7 @@ test('the player sees them: the live billet builds as a glowing steel ingot, and
   assert.deepEqual([wheel.position.x, wheel.position.z], [FOUNDRY_ESCAPEMENT.x, FOUNDRY_ESCAPEMENT.z]);
   assert.deepEqual([pit.position.x, pit.position.z], [toy.x, toy.z], 'the pit sits under the wheel the sim bites with');
   const frameAt = simTime => set.frame(1 / 60, null, { simTime });
-  const pitHex = () => { const c = new Color(); pit.getColorAt(0, c); return c.getHex(); };
+  const pitHex = () => new Color().fromBufferAttribute(pit.geometry.attributes.color, 0).getHex();
   const calmHex = pitHex();
   // The round installs as the live sim sends it (no machine clock yet): the wheel waits, still and calm.
   set.installArenaToys(installed.toySpecs, installed.installedAtSim, installed.foundryMachineStartedAt, installed.fieldSpecs);

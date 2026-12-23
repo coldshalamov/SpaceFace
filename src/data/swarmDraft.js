@@ -31,8 +31,6 @@ import { SWARM_RULESET } from './swarmMode.js';
 import { BOMB_DEFS } from './bombs.js';
 import { SWARM_RANK_MAX, SWARM_RANK_PLATING_HULL, SWARM_RANK_PLATING_ID, swarmRunRank } from './swarmRanks.js';
 
-export const SWARM_DRAFT_SCHEMA_VERSION = 1;
-
 export const SWARM_TUMBLER_OFFER = Object.freeze({
   id: 'tumbler', defId: 'wpn_tumbler_m', verb: 'Tumble',
   kind: 'verb', shape: null, fromWave: 4,
@@ -187,9 +185,6 @@ export const SWARM_DRAFT_OFFERS = Object.freeze([
   },
   SWARM_TUMBLER_OFFER,
 ]);
-
-/** Every defId this pool can offer, for validators and tests. */
-export const SWARM_DRAFT_DEF_IDS = Object.freeze(SWARM_DRAFT_OFFERS.map((o) => o.defId));
 
 /** Drift payloads use the existing bomb rack; their shelf tier is independent of Adventure. */
 export const SWARM_BOMB_OFFERS = Object.freeze([

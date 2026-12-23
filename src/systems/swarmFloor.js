@@ -1138,6 +1138,11 @@ export function createSwarmFloorDirector(ctx) {
   function teardown(reason) {
     const st = ctx && ctx.state;
     clearConsent();
+    // Keep the same fixtures and stock until rearm. A combat discount ends at the bell.
+    if (reason === 'wave_cleared' && armed?.wave > 1) {
+      _applyPriceFactor(1);
+      return;
+    }
     for (const pad of pads) {
       const entity = pad.entity;
       if (entity && entity.alive !== false) {

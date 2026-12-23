@@ -654,12 +654,6 @@ export function cockpitManifestRows(state) {
   return rows;
 }
 
-// SP2-164 "The Warm Freighter's Order" — the crewless galley in Charon Expanse. The
-// jettison-alongside delivery and the station-tab writer ("PAID — KITCHEN") belong to the
-// counter/vendor legs; until they land, the page carries the PA's own announcement — read
-// off the director's receipt, with the order naming whatever food the hold actually has.
-export const KITCHEN_POI_ID = 'poi_charon_warm_freighter';
-
 const FOOD_BY_ID = new Map(COMMODITIES.filter((c) => c.category === 'food').map((c) => [c.id, c]));
 
 /** The first food commodity the hold actually carries, or null. */
@@ -820,16 +814,6 @@ export function quietCountRows(state) {
   if (!special500Moment(state, 'SP2-039') && !plainFlag(state, COUNTED_COUNTED_FLAG)) return [];
   return QUIET_COUNT_TABLE;
 }
-
-// SP3-025 "The Sling Chime" — the Anvil gravity-assist band, Tethys Junction. The
-// sling-band predicate and the shared harmonic are the bespoke setpiece leg; the codex page
-// ("mass made audible") reads the director's sector-entry receipt.
-export const SLING_BAND = Object.freeze({
-  sectorId: 'sector_tethys_junction',
-  minSpeedWuS: 140,
-  minRadius: 1040,
-  maxRadius: 1450,
-});
 
 export const SLING_CHIME_TABLE = Object.freeze([
   Object.freeze({
@@ -1392,7 +1376,6 @@ export function blindRows(state) {
 // crossing, or the wait is tonight. The physical boulder and the lamp tells are the spectacle
 // row's (already landed); the deterministic spawn is that calendar leg's.
 export const ROCK_CROSSING_DAY = 16;
-export const ROCK_CROSSING_WINDOW = Object.freeze([200, 260]);
 
 /** The crossing's page: the posting, the iron, the escort, and where tonight sits on the wire. */
 export function rockCrossingRows(state) {
@@ -1424,12 +1407,6 @@ export function rockCrossingRows(state) {
     }),
   ];
 }
-
-// SP3-093 "The Pour Announcement" — thirty seconds of warning before the landed SP3-083 pour.
-// The announcement's window ends where the pour's begins; the receipt's day is the announcement
-// day. The traffic reaction is hones'd to apron dim + watch-light only (no job re-route) — the
-// page carries exactly what the wire and the apron actually do.
-export const POUR_ANNOUNCEMENT_LEAD_S = 30;
 
 /** The announcement's page: the wire line, the standing-down, and the lead it keeps. */
 export function pourAnnouncementRows(state) {
@@ -1666,7 +1643,6 @@ export function shelterAdvisoryRows(state) {
 // `mooring_between` is accepted as the alternate seam. Until it writes, the page keeps the
 // player's line honestly half-finished — the book does not finish a departure nobody made.
 export const MOORING_BETWEEN_FLAG = 'mooring_between';
-export const MOORING_POI_ID = 'poi_helios_pilgrim_moor';
 
 export const MOORING_BOOK_ROWS = Object.freeze([
   Object.freeze({ label: 'THE BOOK', value: 'EVERY HULL THAT EVER MOORED HERE, IN HANDWRITING', sealed: false }),
@@ -1702,7 +1678,6 @@ export function mooringGuestRows(state) {
 // The stake dressing and the Archive standing tick are that leg's.
 export const STAKE_BOOKMARKED_FLAG = 'stake_bookmarked';
 export const STAKE_BOOKMARK_MIN = 2;
-export const STAKE_POI_ID = 'poi_charon_reader_stake';
 
 /** Pages the Quill system has copied open: the counter it actually writes, floored at zero. */
 export function quillCopiedCount(state) {
@@ -1741,7 +1716,6 @@ export function stakeBookmarkRows(state) {
 // stay the rockhand's claim, not the page's.
 export const TWO_CREDIT_TRUTH_FLAG = 'two_credit_truth';
 export const TWO_CREDIT_NUDGE_PCT = 2;
-export const TWO_CREDIT_LOSS_STREAK = 3;
 
 /** The two-credit page: the drink, the advice, and whether the mechanics have caught up. */
 export function twoCreditTruthRows(state) {
@@ -1775,7 +1749,6 @@ export function twoCreditTruthRows(state) {
 // The calendar row is a live read (the same day-of-year arithmetic the wire keeps): on the
 // fair day the page says lit, between fairs it says when the lamp comes back.
 export const BARGAIN_LIGHT_DAY = 13; // Ring Fair
-export const BARGAIN_LIGHT_SECTOR = 'sector_pallas_drift';
 
 /** The lamp's page: the light, the pattern, and the decode the neighbors pretend not to read. */
 export function bargainLightRows(state) {
@@ -1828,8 +1801,6 @@ export function paperPlaneRows(state) {
 // a mix nobody has patched yet. The listening place itself is real: the director filed you
 // standing in it.
 export const HUM_ZONE_WU = 80;
-export const HUM_STILL_S = 30;
-export const HUM_ANCHOR_ID = 'station_sker';
 
 /** The listening place's page: the resolution, the orchestra, the rule, and the mix's status. */
 export function humAtSkerRows(state) {
@@ -1861,8 +1832,6 @@ export function humAtSkerRows(state) {
 // uniqueWrecks leg's — its consensus-named plain flag `flock_reflocked` is the alternate seam.
 // The salvage stays collectible either way; the Understory's first claim is filing, not fencing.
 export const FLOCK_REFLOCKED_FLAG = 'flock_reflocked';
-export const FLOCK_RADIUS_WU = 600;
-export const FLOCK_POI_ID = 'poi_charon_broken_shepherd';
 
 /** The re-flocked flock's page: the rigs, the orbit, the PA, and the count that is correct. */
 export function reFlockedRows(state) {
@@ -1917,7 +1886,6 @@ export function stillEyeRows(state) {
 // seam. The physical middle chapter rides the Bay 7 thread flags — queued, not claimed.
 export const PANEL9_FOUND_FLAG = 'panel9_found';
 export const PANEL_NINE_LINE = 'SLURRY, REFINED, BATCH R3-CARRIER. CONTAINER: R3-CARRIER GRID, PANEL 9.';
-export const SLURRY_POI_ID = 'poi_charon_slurry';
 
 /** Panel Nine's page: the composition, the provenance, and the middle chapter's status. */
 export function panelNineRows(state) {
@@ -1943,7 +1911,6 @@ export function panelNineRows(state) {
 // priority) is the mast's own word on the page until that leg's flag `mast_prefers_you` lands.
 export const MAST_PREFERS_YOU_FLAG = 'mast_prefers_you';
 export const MAST_HAIL_WINDOW_S = 60;
-export const MAST_HAIL_COUNT = 3;
 export const MAST_POI_ID = 'poi_io_quiet_mast';
 
 /** The mast's page: the toll, the edit, the verdict, and the preference it never explains. */
@@ -2086,13 +2053,6 @@ export function vanishingFieldRows(state) {
     }),
   ];
 }
-
-// SP2-023 "The Dead Star Chart" — the drifting survey wreck's chart table, every star replaced
-// by a hand-cut tally mark, one circled. The director's scan receipt in the dark is the gate
-// as implemented; the first-scan overlay copy is the scanner leg's, and the circled position's
-// POI row (a dead precursor pin, Verge-Layer register) is the world leg's — the page keeps the
-// chart honestly unfiled until that row exists, because the map is only a map.
-export const SURVEYOR_SECTOR = 'sector_sedna_dark';
 
 /** The chart's page: the tallies, the circle, and the filing the surveyor never made. */
 export function surveyorMapRows(state) {

@@ -27,19 +27,18 @@ import {
   createCircuitState,
 } from './survivalCircuit.js';
 import { isEndlessRuleset } from './survivalEndless.js';
-import { KILN_WAGERS } from '../data/swarmCourseCast.js';
+import { KILN_WAGERS, kilnWagerIdForRound } from '../data/swarmCourseCast.js';
 import {
   SWARM_DEEP_WAVE_MAX,
-  SWARM_REFIT_EVERY,
   SWARM_WAVE_MAX,
   isSwarmBossWave,
   isSwarmDeepRun,
-  isSwarmDraftWave,
   isSwarmRefitWave,
   isSwarmRuleset,
 } from './survivalSwarm.js';
-import { isExtractionWindow, partialBankOffer } from './survivalExtraction.js';
+import { isExtractionWindow } from './survivalExtraction.js';
 import { ensureFoundryHall } from './foundryHallRuntime.js';
+import { TICKS_PER_SECOND } from '../core/clock.js';
 import { planSurvivalRound } from '../runtime/survivalRoundPlan.js';
 import {
   compileChallenge,
@@ -55,11 +54,12 @@ import {
   beginGhostRecording,
   clearSwarmResume,
   loadCrucibleMeta,
-  sampleGhostPoseFromState,
+  sampleGhostPoseFromState, takeSaucerFlight,
   swarmResumeFor,
   writeSwarmResume,
 } from './survivalRecords.js';
 import { swarmEarnedHullDefIds } from '../data/swarmCrossover.js';
+import { swarmFloorBreath, swarmFloorOpen } from '../data/swarmFloor.js';
 import { ownedSwarmLegendaryIds, SWARM_LEGENDARY_RECORD_KIND } from '../data/swarmDraft.js';
 import { swarmThreatMutatorIds } from '../data/swarmThreats.js';
 import { POWERED_CONVEYOR_RULESET, POWERED_CONVEYOR_DEMO_TICKS } from '../data/survivalMutators.js';
@@ -80,10 +80,11 @@ export function isLastSurvivalWave(run) {
   return wave >= SURVIVAL_RUN_WAVE_COUNT;
 }
 
-/** Does this Swarm wave end at the shop? Every fifth round — and every round of a Circuit, whose
- *  authored route is chosen at the stop (its stages and nodes live in survivalCircuit.js). */
+// Circuit routes can skip a stage or clear one early. The route owner knows when a choice is due.
 export function swarmShopsThisWave(run) {
-  return !!run && (isSwarmDraftWave(run.wave) || run.telemetry?.circuit != null);
+  if (!isSwarmRuleset(run?.ruleset)) return false;
+  if (run.telemetry?.circuit) return ['route', 'finale'].includes(circuitFor(run)?.status);
+  return isSwarmRefitWave(run.wave);
 }
 // FB-025 — real intro beats: two seconds for the arena, a second and a half for each wave.
 // survivalAnnounce owns the completion emit at window end; these constants are the machine's
@@ -165,7 +166,7 @@ export const survivalRun = {
     this._unsubs.push(this.bus.on('run:transitioned', (payload) => this._onTransitioned(payload)));
     this._unsubs.push(this.bus.on('run:ended', (payload) => this._onRunEnded(payload)));
     this._unsubs.push(this.bus.on('run:loadoutReady', (payload) => this._onLoadoutReady(payload)));
-    this._unsubs.push(this.bus.on('run:openingPrepareRequested', (payload) => this._prepareOpening(payload)));
+    this._unsubs.push(this.bus.on('run:openingPrepareRequested', () => this._prepareOpening()));
     this._unsubs.push(this.bus.on('run:arenaIntroComplete', () => this._onArenaIntroComplete()));
     this._unsubs.push(this.bus.on('run:waveIntroComplete', () => this._onWaveIntroComplete()));
     this._unsubs.push(this.bus.on(WAVE_CLEARED_SEAM, (payload) => this._onWaveCleared(payload)));
@@ -187,7 +188,6 @@ export const survivalRun = {
     this._unsubs.push(this.bus.on('run:refitClosed', () => this._onRefitClosed()));
     this._unsubs.push(this.bus.on('run:breathEndRequested', p => this._onBreathEnd(p)));
     this._unsubs.push(this.bus.on('run:extractionRequested', () => this._onExtractionRequested()));
-    this._unsubs.push(this.bus.on('run:partialBankRequested', () => this._onPartialBankRequested()));
     this._unsubs.push(this.bus.on('run:swarmDeepRequested', () => this._onSwarmDeepRequested()));
     // SWARM-08 B5 — Circuit choices travel the ordinary draft-pick intent, then this internal
     // simulation event. This owner is the sole writer of `run.telemetry.circuit`.
@@ -225,7 +225,18 @@ export const survivalRun = {
 
     this._runTick += 1;
     this._phaseTicks += 1;
-    sampleGhostPoseFromState(this.state);
+    if (run.telemetry?.saucerFlight && run.phase === 'active') {
+      if (this.state.mode !== 'flight') return;
+      // Loading prepares the active phase before the pilot owns the controls.
+      if (!this._discTicks) takeSaucerFlight();
+      this._discTicks++;
+      run.telemetry.discharge = this._discTicks >= 29 * TICKS_PER_SECOND;
+      if (this._discTicks >= 30 * TICKS_PER_SECOND) {
+        this._emit('run:endRequested', { outcome: 'aborted', reason: 'saucer_departed', tick: this.state.tick });
+      }
+      return;
+    }
+    if (!run.telemetry?.saucerFlight) sampleGhostPoseFromState(this.state);
 
     const phase = run.phase;
     if (phase === 'loadout') {
@@ -273,6 +284,7 @@ export const survivalRun = {
   },
 
   _resetMachine() {
+    this._discTicks = 0;
     this._kiln = null;
     this._runTick = 0;
     this._phaseTicks = 0;
@@ -315,6 +327,7 @@ export const survivalRun = {
    * does. Non-swarm rulesets and malformed bags write nothing.
    */
   _writeSwarmResume(run) {
+    if (run?.telemetry?.saucerFlight) return;
     if (!isSwarmRuleset(run && run.ruleset)) return;
     // Only a run that has flown a round leaves a slot. The opening stop (round 0, or a checkpoint
     // start parked one below its first round) resumes to exactly what PLAY gives.
@@ -335,6 +348,9 @@ export const survivalRun = {
       if (typeof fitted === 'string' && fitted) loadout.push({ slotIndex: i, defId: fitted });
     }
     try {
+      // Whether the card screen is closed is local to this break.
+      const telemetry = { ...run.telemetry };
+      delete telemetry.deferredHandWave;
       return writeSwarmResume({
         wave: (Number.isInteger(run.wave) ? run.wave : 0) + 1,
         seed: run.seed,
@@ -365,7 +381,7 @@ export const survivalRun = {
             ? tele.endlessTwistsBeaten : [],
           endlessTwistOffset: Number.isInteger(tele && tele.endlessTwistOffset)
             ? tele.endlessTwistOffset : null,
-          telemetry: run.telemetry,
+          telemetry,
         },
       });
     } catch { return false; }
@@ -375,6 +391,7 @@ export const survivalRun = {
   // the live purse or advancing the counter here would pay partial kills twice.
   checkpointForQuit() {
     const run = liveSurvivalRun(this.state);
+    if (run?.telemetry?.saucerFlight) return;
     if (!run || !isSwarmRuleset(run.ruleset) || run.phase === 'victory' || run.phase === 'ended') return;
     if (run.phase === 'draft' || run.phase === 'refit') return this._writeSwarmResume(run);
     return this._keepCheckpoint(run);
@@ -389,7 +406,7 @@ export const survivalRun = {
 
   _onRunEnded({ reason, outcome } = {}) {
     const run = liveSurvivalRun(this.state);
-    if (run && isSwarmRuleset(run.ruleset)) {
+    if (run && !run.telemetry?.saucerFlight && isSwarmRuleset(run.ruleset)) {
       if (outcome === 'victory' || outcome === 'defeat' || reason === 'player_retired' || reason === 'extracted') {
         clearSwarmResume();
       } else {
@@ -405,7 +422,7 @@ export const survivalRun = {
     // A fresh Swarm launch (PLAY, a checkpoint start — anything that did not press Resume)
     // retires the previous run's slot up front: quitting the new run in round 1 must not
     // resurrect "Resume round N" for a run the player already replaced.
-    if (run0 && isSwarmRuleset(run0.ruleset)
+    if (run0 && !run0.telemetry?.saucerFlight && isSwarmRuleset(run0.ruleset)
       && !(payload && payload.swarmResumed === true)) {
       this._foundryHeadingPending = true;
       try { clearSwarmResume(); } catch { /* best-effort — a store failure must not stall a start */ }
@@ -466,23 +483,19 @@ export const survivalRun = {
     this._pendingTo = null;
     this._phaseTicks = 0;
     this._clearReceiptLatches();
+    if (previous === 'draft' && run.telemetry) delete run.telemetry.deferredHandWave;
 
-    // Only the Bench (every SWARM_DRAFT_EVERY = 10 rounds) opens the equipment stop. `cleanup` may
-    // only lead to draft, refit or victory, so every other swarm round passes THROUGH `draft` and
-    // resolves it on arrival rather than flashing a menu; the level-up breath still holds there.
-    // Draftless contracts resolve the same way.
-    if (phase === 'draft' && (
-      compileChallenge(run.seed, run.arenaMutators, run.ruleset).skipDraft
-      || (isSwarmRuleset(run.ruleset) && !swarmShopsThisWave(run) && !isSwarmRefitWave(run.wave))
-    )) {
+    // The draft owner may already have answered before this listener cleared the latches.
+    // Swarm waits only for the hand / floor. Route choices belong to refit.
+    if (phase === 'draft' && (isSwarmRuleset(run.ruleset)
+      || compileChallenge(run.seed, run.arenaMutators, run.ruleset).skipDraft)) {
       this._draftResolved = true;
     }
 
-    // SAVE-AND-SOAK-1 Part B: a draft opening is the round's own start boundary — the purse,
-    // build, mutators and pilot are all settled and no pick is in flight. Stamping the
-    // interrupted-run slot here means a quit at any later beat of the round replays the whole
-    // round — the shop re-offers and the wave replans — never a resume mid-fight or mid-write.
-    if ((phase === 'draft' || phase === 'refit') && isSwarmRuleset(run.ruleset)) this._writeSwarmResume(run);
+    // Keep a recovery point through the break, then bank the actual cards and purchases
+    // before planning the fight. A combat retry goes straight to that fight.
+    const leavingBreak = phase === 'wave_intro' && (previous === 'draft' || previous === 'refit');
+    if (phase === 'draft' || phase === 'refit' || leavingBreak) this._writeSwarmResume(run);
     // The breath after a flown round is Kiln's seat (FND-FX-R-GAP-BETWEEN-ROUND-PLATE, merging
     // PLAY-OPEN-QUIET): one bet for the next round, offered with no clock while the hand is
     // paused. Never in round 1, never during a round.
@@ -524,27 +537,14 @@ export const survivalRun = {
     this._loadoutReady = true;
   },
 
-  _prepareOpening(payload) {
+  _prepareOpening() {
     const run = liveSurvivalRun(this.state);
     if (this.state?.mode !== 'loading' || !run || run.phase !== 'loadout' || !this._loadoutReady) return;
     // Populate the real first round before GPU preparation. Intro timers are
     // useful between rounds; at launch they would hide the very hulls and rocks
     // the loading screen needs to prepare, leaving invisible pursuers in flight.
-    // The swarm is different: its opening stop is the armory, not the arena. The purse the
-    // stake bought lands in the wallet while the load screen is up, the draft card row opens
-    // on draft entry, and the tick machine carries draft→wave_intro once flight resumes —
-    // so a run can only reach wave one through the shop the way every later wave does.
-    if (isSwarmRuleset(run.ruleset)) {
+    if (isSwarmRuleset(run.ruleset) && !run.telemetry?.saucerFlight) {
       installRunHulls(this.state, run.telemetry?.hangar || loadCrucibleMeta().hangar);
-      // S4 one-press Swarm: a quick-start run carries its no-armory contract on telemetry —
-      // the hangar stamp still applies and the purse still lands, but the opening stop is
-      // round 1 in flight instead of the draft. Later waves draft normally (every swarm wave
-      // does), so the armory is never more than one round away.
-      const approvedRetry = run.telemetry?.zeroScrapOpening === true && payload?.retryEquipmentReady === true;
-      if (!approvedRetry && run.telemetry?.openArmoryBeforeRound1 !== false) {
-        this._requestTransition('loadout', 'draft', REASON_DRAFT_OPEN);
-        return;
-      }
     }
     this._requestTransition('loadout', 'arena_intro', REASON_READY);
     this._requestTransition('arena_intro', 'wave_intro', REASON_INTRO_DONE);
@@ -613,7 +613,7 @@ export const survivalRun = {
    */
   _onCircuitChoiceRequested(payload) {
     const run = liveSurvivalRun(this.state);
-    if (!run || !isSwarmRuleset(run.ruleset) || run.phase !== 'draft') return;
+    if (!run || !isSwarmRuleset(run.ruleset) || !['draft', 'refit'].includes(run.phase)) return;
     const error = circuitStateError(run);
     if (error) {
       this._emit('run:circuitChoiceApplied', { offerId: payload?.offerId, accepted: false, reason: error });
@@ -1003,7 +1003,7 @@ export const survivalRun = {
 
   _offerKilnBreathBet(run) {
     if (!isSwarmRuleset(run.ruleset) || !Number.isInteger(run.wave) || run.wave < 2) return;
-    if (run.practice || run.telemetry?.circuit) return;
+    if (run.practice || run.telemetry?.circuit || swarmShopsThisWave(run)) return;
     if (isLastSurvivalWave(run)) return;
     if (compileChallenge(run.seed, run.arenaMutators, run.ruleset).skipDraft) return;
     const tele = run.telemetry || (run.telemetry = {});
@@ -1018,15 +1018,14 @@ export const survivalRun = {
       return;
     }
     if (tele.kilnOffer) tele.kilnOffer = null; // stale shape or round: drop it, never block on it
-    // A checkpoint start parks run.wave one below its first round, so the opening armory
-    // draft sits under startWave: no bet until this run has actually flown that round.
+    // Only a flown round can earn a bet.
     const startWave = Number.isInteger(tele.startWave) && tele.startWave > 1 ? tele.startWave : 1;
     if (run.wave < startWave) return;
     const forWave = run.wave + 1;
-    // One bet, picked for the round it covers: the first bet (round 3, after round 2) is the
-    // clean hull from the storyboard; a boss round takes the lock; the rest alternate.
-    const id = isSwarmBossWave(forWave) ? 'sigil' : forWave === 3 || forWave % 2 === 0 ? 'clean' : 'chain';
-    if (!KILN_WAGERS.some(row => row.id === id)) return;
+    // One bet for the round it covers, picked by the course row (swarmCourseCast): the first
+    // bet is round 3's, offered here in the breath after round 2; a boss round takes the lock.
+    const id = kilnWagerIdForRound(forWave, isSwarmBossWave(forWave));
+    if (!id || !KILN_WAGERS.some(row => row.id === id)) return;
     tele.kilnOffer = { id, forWave };
     this._kiln = { wave: forWave, earned: 0, offer: true, offerId: id };
   },
@@ -1098,25 +1097,22 @@ export const survivalRun = {
 
   _breathHolds(run) {
     if (!isSwarmRuleset(run.ruleset)) return false;
-    const firstBreak = run.wave === 1;
-    // RunSession deals the next banked hand synchronously after a choice. Once the offer is
-    // empty, every hand for this break is resolved and surplus picks carry to the next one.
-    // Kiln's bet never holds a breath: ignoring it is the default and costs nothing, so an
-    // empty breath keeps its ordinary cadence and the unanswered offer lapses at the next round.
-    return !!run.pilot?.offer && (firstBreak || !this._breathEnded);
+    if (swarmFloorBreath(run)) return !this._breathEnded;
+    return !!run.pilot?.offer && !this._breathEnded;
   },
 
   _onBreathEnd(p) {
     const run = liveSurvivalRun(this.state);
-    if (p?.wave != null) {
-      // The empty-break button only shortens this cleanup. A late delivery cannot dismiss a hand.
-      if (run?.phase === 'cleanup' && run.ruleset === 'swarm' && run.wave === p.wave && run.wave > 1 &&
-          run.retireToken === p.runToken && !run.pilot?.banked && !run.pilot?.offer &&
-          !swarmShopsThisWave(run) && !isSwarmRefitWave(run.wave)) this._cleanupTicks = 0;
-      return;
-    }
     if (!run || run.phase !== 'draft') return;
-    if (isSwarmRuleset(run.ruleset) && run.wave === 1 && run.pilot?.offer) return;
+    if (p?.wave != null && (run.wave !== p.wave || run.retireToken !== p.runToken)) return;
+    if (swarmFloorBreath(run)) {
+      // Later leaves this exact offer banked. Only a separate accept starts the round.
+      if (p?.later) {
+        if (run.pilot?.offer) run.telemetry.deferredHandWave = run.wave;
+        return;
+      }
+      if (!swarmFloorOpen(run)) return;
+    } else if (isSwarmRuleset(run.ruleset) && run.wave === 1 && run.pilot?.offer) return;
     this._breathEnded = true;
   },
 
@@ -1226,11 +1222,8 @@ export const survivalRun = {
       this._requestTransition('cleanup', 'victory', REASON_ACT_COMPLETE);
       return;
     }
-    // A swarm run takes its CARD FIRST on a wave that is both. `draft -> refit` is a legal edge,
-    // so a wave-10 stop is draft then bench rather than a bench instead of the draft the player
-    // came for. The arc keeps its own shape: there, wave 10 has always been a bench and nothing
-    // else, and the two rulesets are not obliged to agree.
-    if (isSwarmRuleset(run && run.ruleset) && swarmShopsThisWave(run)) {
+    // Swarm always deals before a stop. A normal hand resolves directly into the next round.
+    if (isSwarmRuleset(run.ruleset)) {
       this._requestTransition('cleanup', 'draft', REASON_DRAFT_OPEN);
       return;
     }
@@ -1270,7 +1263,7 @@ export const survivalRun = {
 
   _isRefitWave(run) {
     const wave = run && Number.isInteger(run.wave) ? run.wave : 0;
-    if (isSwarmRuleset(run && run.ruleset)) return wave > 0 && wave % SWARM_REFIT_EVERY === 0;
+    if (isSwarmRuleset(run?.ruleset)) return swarmShopsThisWave(run);
     // PQ-133.04 R4: a block run never benches. Without this, the scored refit-at-ten rule
     // would put a refit between the wave-ten clear and the victory the block exists to reach.
     if (isBlockRuleset(run && run.ruleset)) return false;
@@ -1285,48 +1278,6 @@ export const survivalRun = {
     this._emit('run:endRequested', {
       outcome: 'aborted',
       reason: 'extracted',
-      tick: this._runTick,
-    });
-  },
-
-  /**
-   * The window's middle seat: bank half the purse and keep flying the rest. The spend moves
-   * the banked part out of the run wallet through the ordinary purse owner, and the secured
-   * stamp rides telemetry the way the stake, threats and hangar already do — the run state
-   * schema is closed to a new top-level field. Settlement reads the stamp in
-   * hangarBankInput: banked-now means banked forever, and only the remainder answers to the
-   * ending's fraction, so a later death or cash-out can never pay the same salvage twice.
-   *
-   * The window and phase gates are extraction's own, and the offer's refusal is honest —
-   * a purse too thin to halve into a whole credit banks nothing and stamps nothing.
-   */
-  _onPartialBankRequested() {
-    const run = liveSurvivalRun(this.state);
-    if (!run) return;
-    if (run.phase !== 'cleanup' && run.phase !== 'refit') return;
-    if (!isExtractionWindow(run.wave)) return;
-    const offer = partialBankOffer(run);
-    if (!offer) return;
-    const before = Number.isFinite(run.credits) ? run.credits : 0;
-    this._emit('run:spendRequested', { credits: offer.amount, reason: 'partial_bank' });
-    const paid = liveSurvivalRun(this.state);
-    if (!paid || paid.credits !== before - offer.amount) return;
-    if ((paid.phase !== 'cleanup' && paid.phase !== 'refit') || !isExtractionWindow(paid.wave)) {
-      // The window closed between the ask and the spend landing — hand the salvage back
-      // rather than stamp a bank the run was no longer selling. Same repair the Circuit's
-      // salvage uses when the card leaves the table mid-payment.
-      this._emit('run:awardRequested', { credits: offer.amount, reason: 'partial_bank_refund' });
-      return;
-    }
-    if (!paid.telemetry || typeof paid.telemetry !== 'object') paid.telemetry = {};
-    const secured = (Number.isFinite(paid.telemetry.securedBounty)
-      ? Math.trunc(paid.telemetry.securedBounty) : 0) + offer.amount;
-    paid.telemetry.securedBounty = secured;
-    this._emit('run:partialBanked', {
-      credits: offer.amount,
-      secured,
-      remaining: paid.credits,
-      wave: Number.isInteger(paid.wave) ? paid.wave : 0,
       tick: this._runTick,
     });
   },

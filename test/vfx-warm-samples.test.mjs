@@ -97,10 +97,9 @@ test('first hit, Line and explosion use drawable variants in the loading salvo',
   advance();
   listVariants();
   assert.ok(!variants.has('flipWisp'), 'a working Line has no separate straight sprite');
-  const { mesh: ribbon, glow, band, anchorCore: hitch } = effects._tetherCable;
-  const lineMeshes = [ribbon, glow, band, hitch];
-  assert.ok(lineMeshes.every(drawable), 'the Line publishes a ribbon and hitch');
-  assert.ok([ribbon, glow, band].every(mesh => effectRoots.includes(mesh)), 'the fallback cook finds the live ribbons');
+  const rope = effects._tetherCable.mesh;
+  assert.ok(drawable(rope), 'the Line publishes its one draw');
+  assert.ok(effectRoots.includes(rope), 'the fallback cook finds it');
 
   bus.emit('tether:released', { targetId: rock.id });
   line._mirror(state, null, 0);
@@ -145,8 +144,8 @@ test('first hit, Line and explosion use drawable variants in the loading salvo',
   });
   t.diagnostic(`Fight particle variants ${[...variants.keys()].sort().join(', ')}`);
   t.diagnostic(`Warm particle variants ${[...warmVariants.keys()].sort().join(', ')}`);
-  for (const mesh of [...variants.values(), ...lineMeshes, rupture]) {
-    assert.ok(openingDrawables.includes(mesh), `immediate Play admits ${mesh.name || mesh.material.name || 'the hitch'}`);
+  for (const mesh of [...variants.values(), rope, rupture]) {
+    assert.ok(openingDrawables.includes(mesh), `immediate Play admits ${mesh.name || mesh.material.name}`);
   }
   for (const kind of ['metal', 'stone', 'ice', 'crystal', 'cargo', 'casing', 'ember', 'spark']) {
     assert.ok(warmVariants.has(kind), 'loading has a drawable ' + kind + ' sample');
@@ -157,9 +156,9 @@ test('first hit, Line and explosion use drawable variants in the loading salvo',
     assert.ok(warm, `loading has a drawable ${kind} sample`);
     assert.deepEqual(shaderInputs(warm), shaderInputs(mesh), `${kind} uses the live shader inputs`);
   }
-  for (const mesh of [...lineMeshes, contact, rupture]) {
+  for (const mesh of [rope, contact, rupture]) {
     const inputs = JSON.stringify(shaderInputs(mesh));
     assert.ok(warmMeshes.some(sample => JSON.stringify(shaderInputs(sample)) === inputs),
-      `loading has a drawable sample for ${mesh.material.name || 'the Line hitch'}`);
+      `loading has a drawable sample for ${mesh.material.name}`);
   }
 });

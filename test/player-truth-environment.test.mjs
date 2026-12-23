@@ -12,7 +12,6 @@ import { createRequire } from 'node:module';
 import {
   assessTree, parseLsTree, quoteLoadError, needsHash, gitBlobOid, renderEnvironmentAbort, STALE_BANNER, verifyHarnessEnvironment, isHarnessOutput, isRouteServed,
 } from '../scripts/player-truth/environment.mjs';
-import { classifyOfferRead, fittedClaimFromText, explanationThePlayerSees, fittedSentenceThePlayerSees } from '../scripts/player-truth/routes.mjs';
 import { parseArgs } from '../scripts/player-truth/run.mjs';
 import { quietLaunchOptions } from '../scripts/lib/quietLaunch.mjs';
 
@@ -420,68 +419,6 @@ test('needsHash covers small files, manifests, and starter glbs only', () => {
   assert.equal(needsHash('assets/ships/release/render-packages/kestrel/render.glb', 1559940), true);
   assert.equal(needsHash('assets/ships/release/render-packages/kestrel-lod1/render.glb', 100000), true);
   assert.equal(needsHash('assets/ships/release/render-packages/wasp-frag-aft/render.glb', 100000), false);
-});
-
-test('classifyOfferRead separates an empty shelf from a missed selector', () => {
-  const empty = classifyOfferRead({ cards: [], allCount: 0, sub: 'Wave 0 cleared. Nothing new fits this hull.', emptyText: 'No equipment matches this search.' });
-  assert.equal(empty.offerSource, 'game-empty');
-  assert.match(empty.offerQuote, /Nothing new fits/);
-  assert.match(empty.offerQuote, /No equipment matches/);
-  const miss = classifyOfferRead({ cards: [], allCount: 4, sub: 'Fit out before round 1' });
-  assert.equal(miss.offerSource, 'harness-miss');
-  const stray = classifyOfferRead({ cards: [], allCount: 0, strayNames: ['Cargo Scanner S'] });
-  assert.equal(stray.offerSource, 'harness-miss');
-  assert.equal(classifyOfferRead({ cards: [{ name: 'Pulse' }] }).offerSource, 'cards');
-  assert.equal(classifyOfferRead({ cards: [], allCount: null, sub: '', emptyText: '' }).offerSource, 'harness-miss');
-  assert.equal(fittedClaimFromText('Ricochet Runner Hornet · 4/8 fitted'), 4);
-  assert.equal(fittedClaimFromText('hornet · 4 hardpoints fitted'), 4);
-  assert.equal(fittedClaimFromText('A starter blurb with no count.'), 0);
-});
-
-test('an explanation is the sentence the player can see', () => {
-  const lit = explanationThePlayerSees({
-    blurb: 'A pulse laser for the hardpoint.', blurbVisible: false, lit: true,
-    reading: 'A pulse laser for the hardpoint.', readingVisible: true, litBlurb: 'A pulse laser for the hardpoint.',
-  });
-  assert.equal(lit.surface, 'reading');
-  assert.equal(lit.desc, 'A pulse laser for the hardpoint.');
-  const other = explanationThePlayerSees({
-    blurb: 'Reads what a hull carries in the hold.', blurbVisible: false, lit: false,
-    reading: 'A pulse laser for the hardpoint.', readingVisible: true, litBlurb: 'A pulse laser for the hardpoint.',
-  });
-  assert.equal(other.surface, 'reading');
-  assert.match(other.desc, /hull carries/);
-  const hidden = explanationThePlayerSees({
-    blurb: 'Reads what a hull carries in the hold.', blurbVisible: false, lit: false,
-    reading: '', readingVisible: false, litBlurb: '',
-  });
-  assert.equal(hidden.desc, '');
-  assert.equal(hidden.surface, 'none');
-  const onCard = explanationThePlayerSees({ blurb: 'Printed on the card itself.', blurbVisible: true, lit: false, reading: '', readingVisible: false });
-  assert.equal(onCard.surface, 'card');
-  const stale = explanationThePlayerSees({
-    blurb: 'A pulse laser for the hardpoint.', blurbVisible: false, lit: true,
-    reading: 'Reads what a hull carries in the hold.', readingVisible: true,
-    litBlurb: 'A pulse laser for the hardpoint.',
-  });
-  assert.equal(stale.desc, '');
-  assert.equal(stale.surface, 'reading-mismatch');
-  assert.match(stale.panel, /hull carries/);
-  const noBlurb = explanationThePlayerSees({
-    blurb: '', blurbVisible: false, lit: true,
-    reading: 'A pulse laser for the hardpoint.', readingVisible: true, litBlurb: '',
-  });
-  assert.equal(noBlurb.surface, 'reading');
-  assert.equal(noBlurb.desc, 'A pulse laser for the hardpoint.');
-  const unproven = fittedSentenceThePlayerSees({ contrast: 'Hits harder than the fitted gun.', clipped: false, visible: false });
-  assert.equal(unproven.desc, '');
-  assert.equal(unproven.surface, 'none');
-  const inferred = fittedSentenceThePlayerSees({ contrast: 'Hits harder than the fitted gun.', clipped: false, visible: false, selectedShowsOwn: true });
-  assert.equal(inferred.surface, 'row-on-select');
-  assert.match(inferred.desc, /Hits harder/);
-  assert.equal(fittedSentenceThePlayerSees({ contrast: 'Hits harder than the fitted gun.', clipped: false, visible: true }).surface, 'row');
-  assert.equal(fittedSentenceThePlayerSees({ contrast: 'Hits harder than the fitted gun.', clipped: true, visible: false, selectedShowsOwn: true }).desc, '');
-  assert.equal(fittedSentenceThePlayerSees({ contrast: 'Hits harder than the fitted gun.', clipped: true, visible: false }).surface, 'clipped');
 });
 
 test('the harness scoreboard is not a route file', () => {

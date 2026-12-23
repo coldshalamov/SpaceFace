@@ -180,20 +180,6 @@ export function spaceGateSeat(gate, radius, lateralWu = 0) {
   };
 }
 
-/** The authored Jump-Ring identity at a world point, for HUD/arrival receipts. */
-export function spaceGateAt(level, pos, maxDistanceWu = 240) {
-  const gates = level && Array.isArray(level.gates) ? level.gates : [];
-  let best = null;
-  let bestD = maxDistanceWu * maxDistanceWu;
-  for (const gate of gates) {
-    const dx = finite(pos && pos.x) - gate.pos.x;
-    const dz = finite(pos && pos.z) - gate.pos.z;
-    const d = dx * dx + dz * dz;
-    if (d <= bestD) { bestD = d; best = gate; }
-  }
-  return best;
-}
-
 /**
  * Approximate ambient pull at a point from the room's installed fields. `0` means the point is
  * outside every well/repulsor/cone or the field carries no strength. The audit uses this to
@@ -404,16 +390,4 @@ export function spaceLevelRoute(level, fromX, fromZ, toX, toZ, out) {
     return true;
   }
   return false;
-}
-
-/** The primary landmark pair lanes the audit verifies (420 WU clear, routeable). */
-export function spacePrimaryLanes(level) {
-  const landmarks = level && Array.isArray(level.landmarks) ? level.landmarks : [];
-  const out = [];
-  for (let i = 0; i < landmarks.length; i++) {
-    for (let j = i + 1; j < landmarks.length; j++) {
-      out.push({ id: `${landmarks[i].id}->${landmarks[j].id}`, a: landmarks[i], b: landmarks[j] });
-    }
-  }
-  return out;
 }

@@ -18,14 +18,12 @@ import {
   understoryGardens,
   spawnGarden,
   stageForBiomass,
-  understoryTidePushbackAt,
   ensureUnderstoryState,
 } from '../src/systems/faction_understory.js';
 import faction, {
   UNDERSTORY_GARDEN_STAGES,
   UNDERSTORY_GARDENS,
   UNDERSTORY_COMPOST_RUN,
-  UNDERSTORY_SPORE_HEAD,
 } from '../src/data/factions/understory.js';
 
 const SEED = 4242;
@@ -100,14 +98,12 @@ test('a stage-4+ garden pushes the local tide line (row 520 contract)', () => {
     const garden = spawnGarden(state, sim.helpers, { x: 0, z: 0, sectorId: sector, biomass: 900 });
     assert.equal(garden.data.gardenStage, 5, 'the reef stage tops the ladder');
     sim.step();
-    const push = understoryTidePushbackAt(state, sector);
+    const push = ensureUnderstoryState(state).tidePushback[sector];
     assert.ok(push >= UNDERSTORY_GARDENS.tidePushbackPerGarden, `pushback ${push}`);
-    assert.equal(ensureUnderstoryState(state).tidePushback[sector], push,
-      'the persisted tide record agrees with the reader');
     // A young garden elsewhere pushes nothing.
     spawnGarden(state, sim.helpers, { x: 900, z: 900, sectorId: 'sector_charon_expanse' });
     sim.step();
-    assert.equal(understoryTidePushbackAt(state, 'sector_charon_expanse'), 0);
+    assert.equal(ensureUnderstoryState(state).tidePushback.sector_charon_expanse, undefined);
   } finally {
     sim.dispose();
   }
@@ -193,27 +189,6 @@ test('a completed Compost Run cannot re-mint its reward after a session reset', 
     }
     assert.equal(events.length, 1, 'a restored garden cannot re-close the run');
     assert.equal(grants.length, 1, 'a restored garden cannot re-pay the reward');
-  } finally {
-    sim.dispose();
-  }
-});
-
-test('Spore Head: a held mass grows a rot-skin after the authored hold time', () => {
-  const { sim, state, player } = boot();
-  try {
-    player.data = { ...(player.data || {}), lineHeadId: UNDERSTORY_SPORE_HEAD.id };
-    const rock = sim.spawn({
-      type: 'asteroid', team: 2, pos: { x: player.pos.x + 40, z: player.pos.z },
-      radius: 10, mass: 50, hull: 100, hullMax: 100, collides: true, data: {},
-    });
-    state.player.tether = { active: true, targetId: rock.id };
-    const growTicks = Math.ceil(UNDERSTORY_SPORE_HEAD.growS * 60);
-    sim.runTicks(growTicks - 1);
-    assert.notEqual(rock.data.sporeSkin, true, 'still bare inside the hold window');
-    sim.step();
-    assert.equal(rock.data.sporeSkin, true, 'the rot-skin took');
-    assert.equal(rock.data.sticksOnImpact, true, 'it sticks on impact');
-    assert.ok(rock.data.restitutionMult < 1, 'it goes soft — low bounce');
   } finally {
     sim.dispose();
   }

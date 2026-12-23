@@ -77,10 +77,6 @@ test('a flawless masked pack holds its flag; fling one off its slot and every fl
     assert.equal(m.data.falseFlagDropped, true);
     assert.equal(m.data.wasMaskedFaction, 'faction_reach');
   }
-  const ev = bus.events.find((e) => e.name === 'helix:flagsDropped');
-  assert.ok(ev);
-  assert.equal(ev.payload.breakerId, 'p2');
-  assert.equal(ev.payload.memberIds.length, 4);
 });
 
 test('a whole-pack translation is not a break — the tell is relative geometry', () => {
@@ -212,7 +208,6 @@ test('fling one raider and the whole pack goes HELIX — the encounter resolves 
   breaker.pos.x += 200;
   tickS(h, 0.2);
   assert.equal(h.live.outcome, 'flags_dropped');
-  assert.ok(h.events.some((e) => e.name === 'helix:flagsDropped' && e.payload.breakerId === breaker.id));
   assert.ok(h.reps.some((r) => r.factionId === 'faction_helix' && r.delta === -2));
   for (const id of rec.memberIds) {
     assert.equal(h.state.entities.get(id).factionId, 'faction_helix');

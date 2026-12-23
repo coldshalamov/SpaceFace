@@ -10,12 +10,6 @@ import { ContactKind, ObjectiveKind } from '../src/ai/contracts.js';
 import { ENEMY_TYPES } from '../src/data/enemies.js';
 import { ENCOUNTERS, NAMED_CAPTAINS } from '../src/data/encounters.js';
 import {
-  resolveTetherControlContest,
-  TETHER_CONTROL_CONTEST_TICKS,
-  TETHER_CONTROL_DISPLACE_WU,
-  TETHER_CONTROL_OUTMASS_RATIO,
-} from '../src/systems/masslineThreats.js';
-import {
   resolveTetherControlRaiderTelegraph,
   TETHER_CONTROL_RAIDER_TELEGRAPH,
 } from '../src/systems/masslineSnares.js';
@@ -41,53 +35,6 @@ test('seeded characterization: raider has approach, telegraph, attack, contest, 
   assert.equal(trace[5].outcome, 'line_lost');
 });
 
-test('counter proof: displacement, anchor-break, and outmass each resolve the bounded contest', () => {
-  const active = resolveTetherControlContest(baseContest({ tick: 130 }));
-  assert.equal(active.active, true);
-  assert.equal(active.outcome, null);
-
-  const displaced = resolveTetherControlContest(baseContest({
-    tick: 131,
-    raider: { pos: { x: TETHER_CONTROL_DISPLACE_WU + 1, z: 0 } },
-  }));
-  assert.equal(displaced.active, false);
-  assert.equal(displaced.counter, 'displacement');
-  assert.equal(displaced.outcome, 'displaced');
-
-  const anchorBreak = resolveTetherControlContest(baseContest({
-    tick: 132,
-    attachment: { state: 'broken' },
-  }));
-  assert.equal(anchorBreak.active, false);
-  assert.equal(anchorBreak.counter, 'anchor-break');
-  assert.equal(anchorBreak.outcome, 'anchor_break');
-
-  const outmass = resolveTetherControlContest(baseContest({
-    tick: 133,
-    target: { mass: 80 * TETHER_CONTROL_OUTMASS_RATIO + 1 },
-  }));
-  assert.equal(outmass.active, false);
-  assert.equal(outmass.counter, 'outmass');
-  assert.equal(outmass.outcome, 'outmassed');
-
-  const timeout = resolveTetherControlContest(baseContest({ tick: 100 + TETHER_CONTROL_CONTEST_TICKS }));
-  assert.equal(timeout.active, false);
-  assert.equal(timeout.counter, null);
-  assert.equal(timeout.outcome, 'raider_control');
-});
-
-test('contest records are deterministic and safe to serialize mid-contest', () => {
-  const first = raiderTrace();
-  const second = raiderTrace();
-  assert.deepEqual(first, second);
-
-  const record = resolveTetherControlContest(baseContest({ tick: 144 }));
-  const restored = JSON.parse(JSON.stringify(record));
-  assert.deepEqual(restored, record, 'contest record is plain save-safe data');
-  assert.equal(restored.active, true);
-  assert.equal(restored.startedTick, 100);
-});
-
 test('telegraph stays legible under reduced motion and reduced flash', () => {
   const full = resolveTetherControlRaiderTelegraph();
   const reduced = resolveTetherControlRaiderTelegraph({ motionReduce: true, flashReduce: true });
@@ -99,7 +46,7 @@ test('telegraph stays legible under reduced motion and reduced flash', () => {
   assert.equal(reduced.pulseHz, 0, 'reduced motion keeps a steady shape instead of pulsing');
   assert.ok(reduced.opacity > 0);
   assert.ok(reduced.opacity < full.opacity, 'reduced flash dims without deleting the cue');
-  assert.match(reduced.caption, /Enemy Massline/);
+  assert.match(reduced.caption, /Enemy line spool/);
 });
 
 test('enemy Massline is specialist-only and has three rare gated placements', () => {
@@ -153,43 +100,6 @@ function raiderTrace() {
     perception: perception(contacts),
     directive: baseDirective(),
   }));
-}
-
-function baseContest(overrides = {}) {
-  const raider = {
-    id: 'raider',
-    alive: true,
-    mass: 80,
-    pos: { x: 0, z: 0 },
-    ...(overrides.raider || {}),
-  };
-  const target = {
-    id: 'player',
-    alive: true,
-    mass: 80,
-    pos: { x: 80, z: 0 },
-    ...(overrides.target || {}),
-  };
-  const attachment = {
-    id: 'att_enemy',
-    state: 'active',
-    ownerId: raider.id,
-    targetId: target.id,
-    ...(overrides.attachment || {}),
-  };
-  return {
-    tick: overrides.tick ?? 120,
-    contest: {
-      startedTick: 100,
-      actorId: raider.id,
-      targetId: target.id,
-      attachmentId: attachment.id,
-      anchor: { x: 0, z: 0 },
-    },
-    raider,
-    target,
-    attachment,
-  };
 }
 
 function perception(contactsValue) {

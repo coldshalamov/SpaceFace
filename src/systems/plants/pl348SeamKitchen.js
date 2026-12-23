@@ -304,5 +304,3 @@ export const pl348SeamKitchen = {
     this.bus?.emit('audio:cue', { id: 'confirm', position: { x: pos.x, z: pos.z }, gain: 0.5, rate: 1 });
   },
 };
-
-export const pl348SeamKitchenPlant = pl348SeamKitchen;

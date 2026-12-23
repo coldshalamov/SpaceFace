@@ -59,10 +59,6 @@ export function setCameraOccluderFloor(owner, y) {
   else floorStages.delete(owner);
 }
 
-export function cameraOccluderFloorActive() {
-  return floorStages.size > 0;
-}
-
 export function createCameraOccluderState() {
   return {
     // entityId -> { dip, applied, mesh } — `applied` is the depth currently written onto the

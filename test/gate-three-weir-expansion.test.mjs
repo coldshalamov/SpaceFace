@@ -56,10 +56,16 @@ function fixture({ sector = W.sectorId, kind = 'adventure' } = {}) {
     type: 'pickup', pos: { x: player.pos.x + 5, z: player.pos.z }, vel: { x: 0, z: 0 },
     radius: 6, mass: 30, hull: 1, hullMax: 1, data: { kind: 'cargo' }, ...over,
   });
-  const addShip = (over = {}) => helpers.spawnEntity({
-    type: 'ship', pos: { x: POST.x, z: POST.z + 600 }, vel: { x: 0, z: 0 },
-    radius: 8, mass: 40, hull: 10, hullMax: 10, data: {}, ...over,
-  });
+  const addShip = (over = {}) => {
+    const ship = helpers.spawnEntity({
+      type: 'ship', pos: { x: POST.x, z: POST.z + 600 }, vel: { x: 0, z: 0 },
+      radius: 8, mass: 40, hull: 10, hullMax: 10, data: {}, ...over,
+    });
+    // makeEntity declares the occupantGeneration slot after copying the spec, so a
+    // spec-stamped generation must be re-stamped on the spawned body.
+    if (over.occupantGeneration != null) ship.occupantGeneration = over.occupantGeneration;
+    return ship;
+  };
   const of = (t) => events.filter(([e]) => e === t).map(([, p]) => p);
   const impulses = (e) => {
     const cmds = consumePhysicsCommand(e);

@@ -57,11 +57,6 @@ const GLYPH_PATHS = {
   bar: '<circle cx="9" cy="9.2" r="2.7"/><path d="M4 18.6c0-2.7 2.2-4.4 5-4.4s5 1.7 5 4.4"/><circle cx="16.9" cy="10.6" r="2"/><path d="M15.6 18.6c0-2.3 1.3-3.8 3-4.1"/>',
 };
 
-// Filled ship silhouette for the .sf-asset-stage fallback (uses fill, not stroke — not a .sf-glyph).
-const SHIP_SILHOUETTE =
-  '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" ' +
-  'd="M12 2.2 15 10.5l4.4 3-4.6.8-2.8 7.5-2.8-7.5-4.6-.8 4.4-3z"/></svg>';
-
 /** Raw inner-SVG string for a named glyph, ready to drop inside a `.sf-glyph` span. Returns '' for an
  *  unknown name so callers can fall back to their existing text icon. */
 export function glyphSvg(name) {
@@ -116,35 +111,6 @@ export function chip(text, opts = {}) {
   return node;
 }
 
-const BAR_TONES = new Set(['shield', 'hull', 'energy', 'cargo', 'heat', 'risk', 'danger']);
-
-/** Segmented value bar. value 0..1. opts: { tone, animate, tall, label }.
- *  Bakes role="meter" + aria-value* (CSS cannot express these and the a11y layer may look). */
-export function dataBar(value, opts = {}) {
-  let cls = 'sf-data-bar';
-  if (BAR_TONES.has(opts.tone)) cls += ' sf-data-bar--' + opts.tone;
-  if (opts.animate) cls += ' sf-data-bar--animate';
-  if (opts.tall) cls += ' sf-data-bar--tall';
-  const v = clamp01(value);
-  const bar = el('div', cls, {
-    attrs: {
-      role: 'meter', 'aria-valuemin': '0', 'aria-valuemax': '1', 'aria-valuenow': v.toFixed(2),
-      ...(opts.label ? { 'aria-label': opts.label } : {}),
-    },
-    children: [el('div', 'sf-data-bar__fill')],
-  });
-  bar.style.setProperty('--sf-bar-v', String(v));
-  return bar;
-}
-
-/** Update an existing data-bar in place (view-only; sets one custom property, no reflow). */
-export function setDataBar(barEl, value) {
-  if (!barEl) return;
-  const v = clamp01(value);
-  barEl.style.setProperty('--sf-bar-v', String(v));
-  barEl.setAttribute('aria-valuenow', v.toFixed(2));
-}
-
 /** Nav rail. items: [{ id, label, glyph?, help? }]. opts: { horizontal, activeId, onSelect(id) }.
  *  Items are real <button>s in a role="tablist"; the active item carries aria-current. */
 export function rail(items = [], opts = {}) {
@@ -168,16 +134,6 @@ export function rail(items = [], opts = {}) {
     node.appendChild(btn);
   }
   return node;
-}
-
-/** Dark 3D-preview shell with a fallback ship silhouette. opts: { label }. Mount a canvas as the first
- *  child and add the 'sf-asset-stage--loaded' class to hide the fallback. */
-export function assetStage(opts = {}) {
-  const fallback = el('div', 'sf-asset-stage__fallback', {
-    html: SHIP_SILHOUETTE + '<span>' + escapeText(opts.label || 'No preview') + '</span>',
-    attrs: { 'aria-hidden': 'true' },
-  });
-  return el('div', 'sf-asset-stage', { children: [fallback] });
 }
 
 /** Fire the one-shot .sf-border-trace edge sweep on `elm` (which must carry .sf-border-trace). `tone`
@@ -575,11 +531,3 @@ export function settleDataState(host) {
 }
 
 // ---------------------------------------------------------------------------------------------------
-function clamp01(n) {
-  n = Number(n);
-  if (!Number.isFinite(n)) return 0;
-  return n < 0 ? 0 : n > 1 ? 1 : n;
-}
-function escapeText(s) {
-  return String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-}

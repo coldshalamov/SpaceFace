@@ -6,8 +6,6 @@
 
 import { frameToGlobal, globalToFrame } from '../core/coordinates.js';
 
-const _ORIGIN_ZERO = Object.freeze({ x: 0, z: 0 });
-
 function finite(value) {
   return typeof value === 'number' && Number.isFinite(value) ? (value === 0 ? 0 : value) : 0;
 }
@@ -139,11 +137,6 @@ export function createRenderFrameMembrane() {
       return interpolateGlobalToFrame(prev, curr, alpha, origin, out || _interp);
     },
   };
-}
-
-/** Shared zero origin for Helios / cold-start paths (identity projection). */
-export function zeroFrameOrigin() {
-  return _ORIGIN_ZERO;
 }
 
 export { globalToFrame, frameToGlobal };

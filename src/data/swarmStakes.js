@@ -12,8 +12,6 @@
 //
 // Pure frozen data. No bus, no RNG, no DOM.
 
-export const SWARM_STAKE_SCHEMA_VERSION = 1;
-
 // Every run starts at zero Scrap (04_SWARM.md §5: "Kiln's mood — pressure, earn and score only;
 // purse fixed at 0"). The purse field stays so old records and the door still read it.
 export const SWARM_STAKES = Object.freeze([

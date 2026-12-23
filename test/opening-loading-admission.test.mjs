@@ -2299,7 +2299,9 @@ test('a requirement without subscribe is polled', (t) => {
   assert.equal(veil.covered(), false);
 });
 
-test('retry ends the load on the Retry and Back pane, which names the stage in words', (t) => {
+const stoppedAt = (veil) => veil.overlay.querySelector('.sf-launch-failed').getAttribute('data-startup-stage-label');
+
+test('retry ends the load on the Try again and Back pane, and keeps the stage name for tools', (t) => {
   const requirement = fakeRequirement();
   const veil = launchVeil(t, { requirement });
   requirement.publish({ verdict: 'retry', failure: { code: 'GPU_UPLOAD_FAILED', stage: 'openingGpuResidency', message: 'texture refused' } });
@@ -2310,8 +2312,8 @@ test('retry ends the load on the Retry and Back pane, which names the stage in w
   assert.equal(veil.covered(), true);
   assert.equal(veil.overlay.dataset.startupFailure, 'GPU_UPLOAD_FAILED');
   const words = textLines(veil.overlay).join(' | ');
-  assert.match(words, /Stopped at “Hanging the floodlights”/);
-  assert.match(words, /Retry/);
+  assert.equal(stoppedAt(veil), 'Hanging the floodlights');
+  assert.match(words, /Try again/);
   assert.match(words, /Back to menu/);
   // B5: the failed requirement is retained for the player's Retry/Back choice,
   // never cancelled under them.
@@ -2332,7 +2334,7 @@ test('a Continue failure keeps the requirement code and stage through its own fa
   requirement.publish({ verdict: 'retry', failure: { code: 'HULL_MISSING', message: 'kestrel.glb' } });
   assert.equal(veil.named('game:startFailed').length, 1, 'one door, one failure');
   assert.equal(veil.overlay.dataset.startupFailure, 'HULL_MISSING');
-  assert.match(textLines(veil.overlay).join(' | '), /Stopped at “Hanging the floodlights”/);
+  assert.equal(stoppedAt(veil), 'Hanging the floodlights');
 });
 
 test('back leaves for the menu and says which stage stopped', (t) => {
@@ -2391,27 +2393,6 @@ test('replacing the session drops the old requirement and its late verdict', (t)
   assert.equal(veil.covered(), false);
 });
 
-test('the opening armory uncovers the room without giving up the launch requirement', async (t) => {
-  const requirement = fakeRequirement();
-  const veil = launchVeil(t);
-  veil.bus.emit('game:new', { crucibleLaunch: true });
-  // The press supersedes the previous launch. Its own requirement arrives afterwards.
-  getLoadSession(veil.state.render).requirement = requirement;
-  veil.pump(1);
-  assert.equal(requirement.listeners.size, 1);
-  veil.state.run = { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 };
-  veil.screen.armory = { getClientRects: () => [{}] };
-  const review = veil.presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });
-  assert.equal(veil.covered(), false, 'the armory is on screen');
-  assert.deepEqual(requirement.cancelled, [], 'the launch still needs its picture');
-  assert.equal(requirement.listeners.size, 0);
-  veil.screen.armory = null;
-  veil.bus.emit('run:draftResolved', { wave: 0, reason: 'skipped' });
-  assert.equal(await review, true);
-  assert.equal(veil.covered(), true);
-  assert.equal(requirement.listeners.size, 1, 'the re-cover joins the same requirement');
-});
-
 test('the session\'s own requirement drives the count, the lift and the failure pane', async (t) => {
   // Unskipped (LOAD-16 integration): LoadSession.beginRequirement is the real surface, so
   // this drives the live presenter with the session's own requirement object.
@@ -2444,7 +2425,7 @@ test('the session\'s own requirement drives the count, the lift and the failure 
     veil.pump(1);
     assert.equal(veil.named('game:startFailed').length, 1);
     assert.equal(veil.named('game:startFailed')[0].error, 'texture refused');
-    assert.match(textLines(veil.overlay).join(' | '), /Stopped at “Loading pictures”/);
+    assert.equal(stoppedAt(veil), 'Loading pictures');
   });
 });
 

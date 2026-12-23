@@ -88,9 +88,9 @@ function courseRound(round, name, twist, twistId, question = null, room = null, 
 }
 
 export const SWARM_COURSE = Object.freeze([
-  // The first lesson is ship, pack and loose rock. The hall's own crane and Escapement already work
+  // The first lesson is ship, pack and one crate. The hall's own crane and Escapement already work
   // (src/data/foundryArenaPlan.js); no round machine crowds the rope lesson.
-  courseRound(1, 'Ten Wasps', 'One gate. Rope a rock.', null, null,
+  courseRound(1, 'Ten Wasps', 'Ten Wasps. One crate.', null, null,
     roomSpec('idle'), {
       kiln: { turn: 'Five left. Make it look easy.', clear: 'Ten. The house has seen worse.' },
       turnOn: 'half',

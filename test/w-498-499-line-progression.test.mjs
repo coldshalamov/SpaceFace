@@ -67,6 +67,24 @@ test('w-498: releasing a held body logs its true mass and advances the class lad
   sys.update(1 / 60, state);
 });
 
+test('roping a weighed Measure fragment takes the Rope to its next Class, once per fragment', () => {
+  const { state, bus, emitted } = harness();
+  const fragment = (id) => state.entities.set(id, { id, mass: 12, data: { typeId: 'verge_measure_fragment', weighedMass: 12 } });
+  const rope = (id) => { bus.emit('tether:latched', { targetId: id }); bus.emit('tether:released', { targetId: id }); };
+  fragment('f1');
+  rope('f1');
+  assert.equal(state.lineProgression.classIndex, 2);
+  rope('f1');
+  assert.equal(state.lineProgression.classIndex, 2, 'the same fragment pays once');
+  state.lineProgression.tonnageLoggedT = 80_000; // Class IV by haulage alone
+  rope('rock1');
+  assert.equal(state.lineProgression.classIndex, 4);
+  fragment('f2');
+  rope('f2');
+  assert.equal(state.lineProgression.classIndex, 5, 'a fragment is always the next Class, never a wasted one');
+  assert.equal(emitted.filter((e) => e.ev === 'line:classChanged').length, 2);
+});
+
 test('w-498: a record heaviest hold stamps once and tonnage never double-credits', () => {
   const { state, bus } = harness();
   bus.emit('tether:latched', { targetId: 'rock1' });

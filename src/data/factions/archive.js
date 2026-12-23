@@ -85,11 +85,4 @@ export const ARCHIVE_INDEX_HEAD = Object.freeze({
   line: 'Provenance, owners, mass record. The Stacks read everything eventually.',
 });
 
-export const ARCHIVE_BARKS = Object.freeze({
-  trade: 'A secret for a secret.',
-  sealed: 'That entry is sealed.',
-  usher: 'Brother Index will see you. Bring something worth reading.',
-  recorded: 'The Archive records the correction.',
-});
-
 export default faction;

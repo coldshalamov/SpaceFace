@@ -18,7 +18,7 @@ import {
   WAVE_CLEARED_SEAM,
   survivalRun,
 } from '../src/systems/survivalRun.js';
-import { extractionPreviewLines } from '../src/ui/screens/crucibleDraft.js';
+import { extractionPreviewLines, walkOrStayLines } from '../src/ui/screens/crucibleDraft.js';
 
 const SEED = 47;
 const ARENA = 'helios_core';
@@ -80,20 +80,10 @@ test('INF-033: the preview names the secured figures, the risk, and run-only amo
   assert.match(lines.amounts, /never become Adventure credits/i);
 });
 
-test('INF-033: a Swarm cash-out names the Scrap payout and never the points', () => {
-  const lines = extractionPreviewLines({
-    kind: 'survival', ruleset: 'swarm', score: 3040, credits: 212, wave: 10, telemetry: {},
-  });
-  assert.match(lines.secured, /round 10 and banks 212 Scrap/);
-  assert.doesNotMatch(lines.secured, /points|score|\bcr\b/i);
-  assert.match(lines.risk, /round 11/);
-  // A partially banked purse still reads as the full landing amount plus the safe note.
-  const banked = extractionPreviewLines({
-    kind: 'survival', ruleset: 'swarm', credits: 56, wave: 10,
-    telemetry: { securedBounty: 106 },
-  });
-  assert.match(banked.secured, /banks 162 Scrap/);
-  assert.match(banked.amounts, /106 Scrap is already safe/);
+test('PLAY-WALK-OR-STAY shows the real Scrap settlement on the door', () => {
+  const run = { kind: 'survival', ruleset: 'swarm', phase: 'refit', wave: 10, credits: 56, telemetry: { securedBounty: 106 } };
+  assert.equal(extractionPreviewLines(run), null);
+  assert.match(walkOrStayLines(run).walk, /162 Scrap/);
 });
 
 test('INF-033: no survival run means no preview', () => {

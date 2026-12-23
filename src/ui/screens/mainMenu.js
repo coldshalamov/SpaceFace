@@ -3,6 +3,7 @@
 // hardware — logotype, legend rail, selected-row plate, status strip, build light.
 // This file owns no CSS. Continue is enabled iff a save exists, shows the exact latest slot
 // metadata, and loads that displayed slot so players trust resume before committing to a load.
+import { KILN_DARE_LINES } from '../../data/swarmDares.js';
 import { createTitleFrame } from '../views/menuFrames.js';
 import { injectDeckplate } from '../deckplate/index.js';
 import { CREDITS } from '../../data/credits.js';
@@ -472,29 +473,19 @@ function titleTabLadder(r) {
  * shows what is already chosen and can only change it. Resolves `{ play, threats }` or null
  * (Back / Esc / B — stay on the setup screen).
  */
-export function openSwarmRunCard(threatRows, initialPicks = []) {
+export function openSwarmRunCard(threatRows, initialPicks = [], dares = []) {
+  let dareId = null;
+  const offeredRows = (threatRows || []).filter((r) => r && r.offered !== false);
   const seeded = new Set(Array.isArray(initialPicks) ? initialPicks : []);
-  const picks = new Set((threatRows || []).filter((r) => seeded.has(r.id)).map((r) => r.id));
+  const picks = new Set(offeredRows.filter((r) => seeded.has(r.id)).map((r) => r.id));
   const render = (close) => {
     const wrap = el('div', 'sf-swarm-card__body');
     const row = el('div', 'sf-swarm-card__threats');
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', 'Threats');
-    const byId = new Map((threatRows || []).map((r) => [r.id, r]));
-    const totalLine = el('p', 'sf-confirm__body sf-swarm-card__total', '');
-    totalLine.setAttribute('aria-live', 'polite');
-    const syncTotal = () => {
-      if (!picks.size) {
-        totalLine.textContent = 'Banked Bounty ×1.00 · Normal run';
-        return;
-      }
-      let mult = 1;
-      for (const id of picks) mult *= (1 + (byId.get(id)?.bounty || 0));
-      totalLine.textContent = `Banked Bounty ×${mult.toFixed(2)} · ${Math.round((mult - 1) * 100)}% more hangar credits`;
-    };
-    for (const threat of threatRows) {
+    for (const threat of offeredRows) {
       const chip = el('button', 'sf-confirm__key sf-swarm-card__threat');
-      const head = el('span', 'sf-swarm-card__threat-head', `${threat.name} · +${Math.round(threat.bounty * 100)}% Bounty`);
+      const head = el('span', 'sf-swarm-card__threat-head', threat.name);
       const sub = el('span', 'sf-swarm-card__threat-sub', threat.blurb);
       chip.append(head, sub);
       chip.type = 'button';
@@ -506,24 +497,55 @@ export function openSwarmRunCard(threatRows, initialPicks = []) {
         ev.stopPropagation();
         if (picks.has(threat.id)) picks.delete(threat.id); else picks.add(threat.id);
         chip.setAttribute('aria-checked', picks.has(threat.id) ? 'true' : 'false');
-        syncTotal();
         cue('confirm');
       });
       row.appendChild(chip);
     }
-    syncTotal();
-    wrap.append(row, totalLine);
+    wrap.appendChild(row);
+    if (dares.length) wrap.appendChild(dareSlip(dares, (id) => { dareId = id; }));
     return wrap;
   };
   return confirm({
     title: 'Raise the stakes?',
-    body: 'Choose harder rules to earn more Bounty for hangar ships. Bonuses stack. Leave all off for a normal run.',
+    body: 'Choose harder rules. Bonuses stack. Leave all off for a normal run.',
     confirmLabel: 'Fly',
     cancelLabel: 'Back',
     cancelValue: null,
     dismissValue: null,
     render,
-  }).then((answer) => (answer === true ? { play: true, threats: Array.from(picks) } : answer || null));
+  }).then((answer) => (answer === true
+    ? { play: true, threats: Array.from(picks), ...(dareId ? { dareId } : {}) }
+    : answer || null));
+}
+
+/** Madame Kiln's dare slip: take one of hers, or none (the second press puts it back). */
+function dareSlip(dares, choose) {
+  const wrap = el('div', 'sf-swarm-card__dares');
+  wrap.append(el('p', 'sf-swarm-card__threat-sub', `Madame Kiln: ${KILN_DARE_LINES.slip}`));
+  const row = el('div', 'sf-swarm-card__threats');
+  row.setAttribute('role', 'group');
+  row.setAttribute('aria-label', 'Kiln’s dares');
+  let picked = null;
+  const chips = dares.map((dare) => {
+    const chip = el('button', 'sf-confirm__key sf-swarm-card__threat');
+    chip.append(el('span', 'sf-swarm-card__threat-head', dare.line),
+      el('span', 'sf-swarm-card__threat-sub', `Round ${dare.wonAt} pays: ${dare.mark}`));
+    chip.type = 'button';
+    chip.dataset.dare = dare.id;
+    chip.setAttribute('role', 'checkbox');
+    chip.setAttribute('aria-checked', 'false');
+    chip.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      picked = picked === dare.id ? null : dare.id;
+      for (const other of chips) other.setAttribute('aria-checked', other.dataset.dare === picked ? 'true' : 'false');
+      choose(picked);
+      cue('confirm');
+    });
+    row.appendChild(chip);
+    return chip;
+  });
+  wrap.appendChild(row);
+  return wrap;
 }
 
 export const mainMenuScreen = {

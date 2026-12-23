@@ -8,6 +8,6 @@ Desktop shell only; it serves the same game route as the browser. Shell contract
   directory.
 - `electron/preload.cjs` is the bridge; Node reaches the page only through the existing API.
 - Electron IPC and the browser loopback route use the same SFS host (`scripts/lib/saveFileHost.cjs`).
-- `scripts/check-launch-policy.mjs` (`check:launch-policy`) is the contract. Shell concerns stay in
+- `scripts/check-launch-policy.mjs` (`check:launch-policy`) is the contract. Shell files live in
   this folder (`main.cjs`, `preload.cjs`, `windowState.cjs`, `autoUpdate.cjs`, `cacheSwitches.cjs`,
   `shipPreview.cjs`, `steamworks.cjs`, `workshopMods.cjs`).

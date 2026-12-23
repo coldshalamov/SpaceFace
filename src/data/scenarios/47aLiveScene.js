@@ -1,7 +1,6 @@
 import { fittingsFromDefaultModules, makeShipEntitySpec } from '../../systems/ships.js';
 import { CombatDoctrineId } from '../../ai/combatDoctrine.js';
 
-export const SCENARIO_47A_ID = 'scenario.47a.mass-discrepancy';
 export const SCENARIO_47A_CONTRACT_PATH = 'src/data/scenarios/47a.scenario.json';
 
 // PQ-193.04 — packaged bodies for the 47-A story props. Each is the authored upgrade of that prop's

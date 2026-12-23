@@ -2,9 +2,7 @@
 // Stock leaves the parent mass before its independent native lamp is admitted.
 export const MOTHLIGHT_RADIUS = 21;
 export const MOTHLIGHT_VISUAL_RADIUS = 21;
-export const MOTHLIGHT_SOURCE_SCALE = 1;
 export const MOTHLIGHT_LAMP_RADIUS = 1.55;
-export const MOTHLIGHT_LAMP_VISUAL_RADIUS = 1.55;
 // Measured endpoint of ActualGunChargeCore in the original source, in native/glTF units.
 export const MOTHLIGHT_GUN_SOCKET = Object.freeze({x:12.52,y:.30,z:0});
 const DRY_MASS = 52;

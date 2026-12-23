@@ -11,13 +11,10 @@ import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { createVeilPreroll } from './veilPreroll.js';
 import { playLaunchWave } from './launchWave.js';
 import { bootLedger, getLoadSession, noteLoadTimerExpired, watchOpeningHandles } from '../core/loadSession.js';
+import { mountPlace } from './placeBackdrop.js';
+import { reducedMotion } from './orrery/motion.js';
 import {
-  FLIGHT_CARD_FOOTER,
-  FLIGHT_CARD_TITLE,
-  FLIGHT_CARD_TOUCH_FOOTER,
-  FLIGHT_CARD_TOUCH_TITLE,
   flightCardRows,
-  flightCardRowText,
   flightCardTouchRows,
   releaseDocket,
 } from './loadingFlightCard.js';
@@ -35,15 +32,8 @@ const LAUNCH_STAGE = Object.freeze({ id: 'launching', progress: .05, label: 'Lau
 // and covers the press. Everything the launch does next — the reply's run-start event replay, the
 // ship rebuild, the first loading frame — lands behind the picture instead of freezing the door.
 const NO_ART = { updateProgress() {}, start() {}, stop() {}, destroy() {} };
-// The opening armory that has not shown is skipped for the player, never failed: the run starts on
-// the current loadout. Time with no presented frame means the machine is busy and is not counted;
-// time with frames advancing and no dialog means the dialog should have appeared, and counts, but only after 10 s: a normal slow mount on a weak laptop with frames still
-// flowing takes 4-6 s, and a false skip costs the armory on every launch. An
-// absolute ceiling bounds the whole wait whatever the renderer does.
-const OPENING_ARMORY_LIVE_LIMIT_MS = 10000;
-const OPENING_ARMORY_CEILING_MS = 30000;
 export const AGAIN_PREROLL = Object.freeze({ frames: 2, capMs: 300 });
-const NOOP = { show() {}, hide() {}, setWorkerWait() {}, reviewOpeningArmory: () => Promise.resolve(false), destroy() {} };
+const NOOP = { show() {}, hide() {}, setWorkerWait() {}, setPromptSource() {}, destroy() {} };
 // Row 473 — the loading shell names where the player is going. Boot stages are not a destination:
 // the cold boot is headed for the title, which the wordmark already names, so it prints nothing
 // ("Command deck" sat jammed under the wordmark on the desktop build and meant nothing to a stranger).
@@ -73,14 +63,9 @@ const ROUTE_DISPLAY_NAMES = Object.freeze({ Crucible: 'Swarm' });
 // two different runs, so the slate names the one launching. 'scored' is the Gauntlet's internal id
 // and stays internal exactly the way "Crucible" does.
 const CRUCIBLE_RULESET_DISPLAY_NAMES = Object.freeze({ [SWARM_RULESET]: 'Swarm', scored: 'Gauntlet' });
-// LOADING-02 (design/overhaul/08_INTERFACE.md §3, ledger A6): a launch shows a progress line and one
-// controls card, never the boot film's wireframe sweep on top of nothing. The film itself is the
-// screen: the owner's boot movie plays full-screen behind the card from the moment the veil rises
-// (owner, 2026-12-14: the video belongs on every loading screen, not only the cold boot).
+// Swarm stays in the bay. The other launches keep the owner's film.
 export const LOADING_SCENE_LINE = Object.freeze({
-  // The launch's own words (setScene) win over these kind defaults; the swarm entry is the
-  // fallback for a launch that names no room (the caption falls back to the Foundry with it).
-  swarm: 'Round 1 · Madame Kiln’s Foundry',
+  swarm: 'Kiln · I charge by the dent.',
   adventure: 'The Helios harbor',
   restore: 'Back where you left off',
   space: '',
@@ -97,14 +82,6 @@ export function swarmSceneLine(ruleset, arenaId, startWave = 1) {
   const round = Number.isInteger(startWave) && startWave > 1 ? startWave : 1;
   return `Round ${round} · ${named || SWARM_ARENA_LINE_NAMES.helios_core}`;
 }
-/** The one controls card the loading screen teaches with. Its words live in
- *  `loadingFlightCard.js`; the presenter paints the rows from the live binding map. */
-export {
-  FLIGHT_CARD_FOOTER,
-  FLIGHT_CARD_TITLE,
-  flightCardRows,
-  flightCardRowText,
-} from './loadingFlightCard.js';
 export const FIRST_DRAW_STAGE_LABEL_MS = 3000;
 // UI-VEIL-1: how long one printed percent may stand before the row trades it for a moving light.
 export const PCT_STALL_MS = 1500;
@@ -234,6 +211,15 @@ const PLAIN_STAGE_LABELS = Object.freeze({
   'physics-authority': 'Almost there',
   'entering-flight': 'Taking the controls',
   'rendering-sector': 'Rendering the sector',
+  // The first picture's own phases: without these the raw id was the line on the screen.
+  'required-meshes': 'Getting the ship ready',
+  'mesh-staging': 'Getting the ship ready',
+  'cast-decode': 'Setting the stage',
+  'current-sector': 'Setting the stage',
+  seal: 'Almost there',
+  capture: 'Almost there',
+  residency: 'Almost there',
+  'post-opening-pipelines': 'Warming the lights',
 });
 export function plainStageLabel(stage) {
   const id = String((stage && stage.id) || '');
@@ -381,7 +367,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   let workTimer = null, pendingWork = null, pendingWorkReceipt = null, accumulator = null, disposed = false;
   let startupFailure = null, failurePane = null;
   let newGamePending = false;
-  let openingArmoryReview = null;
   // Run Over's Again is the same room with the same fit, already resident: its veil keeps the
   // smooth-frame check but with a shorter run and cap. A run that ended and was not left (no
   // exit to the menu) makes the next Crucible launch an Again.
@@ -453,8 +438,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     const veil = getLoadSession(render).veil;
     veil.shownAt = at;
     veil.shownSource = source;
-    // A launch can raise the shell more than once (the press, then the re-cover after the opening
-    // armory). The last few are kept so a soak can time the press from its own click.
+    // Keep the last few so a soak can time the press from its own click.
     const shows = Array.isArray(veil.shows) ? veil.shows : (veil.shows = []);
     shows.push({ at, source });
     if (shows.length > 4) shows.splice(0, shows.length - 4);
@@ -466,8 +450,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     veil.pollCost = null;
   }
 
-  /** The launch's own caption, in the lockup under the destination title. The place picture that
-   *  used to sit behind it is gone: the boot film is the launch backdrop now (owner, 2026-12-14). */
+  let pitBay = null;
   function ensureSceneNodes() {
     if (sceneNodes) return sceneNodes;
     if (!document || typeof document.createElement !== 'function') return null;
@@ -490,73 +473,32 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     return node;
   };
   const add = (parent, ...kids) => { for (const kid of kids) parent.appendChild(kid); return parent; };
-  // --- the one teaching card (WEB-FIRST-RUN-1) -------------------------------------------------
-  // It belongs to every loading screen — the cold boot a stranger sees first and each launch
-  // afterwards. The rows are resolved from the live binding map, so a rebind is taught honestly.
+  // Adopt the three parse-time keys, or build them for a shell without index.html.
   let flightCard = null, flightCardList = null, flightCardPainted = null;
-  function ensureFlightCard() {
-    if (flightCard) return flightCard;
-    if (!document || typeof document.createElement !== 'function') return null;
-    try {
-      // index.html ships the card from parse time; adopt its nodes and repaint the rows with the
-      // live map. Only a shell without the markup creates its own.
-      const shipped = overlay.querySelector?.('[data-boot-teach]');
-      const shippedList = shipped && shipped.querySelector?.('.boot-flt__list');
-      if (shipped && shippedList) {
-        flightCard = shipped; flightCardList = shippedList; flightCardPainted = null;
-        return shipped;
-      }
-      const card = make('aside', 'boot-flt');
-      card.setAttribute('data-boot-teach', '');
-      card.setAttribute('aria-label', FLIGHT_CARD_TITLE);
-      const title = make('p', 'boot-flt__title', FLIGHT_CARD_TITLE);
-      const list = make('ul', 'boot-flt__list');
-      const foot = make('p', 'boot-flt__foot', FLIGHT_CARD_FOOTER);
-      add(card, title, list, foot);
-      overlay.appendChild(card);
-      flightCard = card; flightCardList = list;
-      return card;
-    } catch (_) { return null; }
-  }
+  // bindings.js belongs to the game graph, so main.js hands over the live device and its glyphs.
+  let prompts = null, offPrompts = null;
   function paintFlightCard() {
-    const card = ensureFlightCard();
-    if (!card || !flightCardList) return;
-    let rows;
-    // A touch phone is taught with its thumbs: the same card space, touch words (data-sf-mobile="1").
-    let touch = false;
-    try { touch = document.documentElement.getAttribute('data-sf-mobile') === '1'; } catch (_) { touch = false; }
-    if (touch) rows = flightCardTouchRows();
-    else {
-      try { rows = flightCardRows(state || { settings: {} }, { scene }); }
-      catch (_) { rows = flightCardRows({ settings: {} }, { scene }); }
+    if (!document?.createElement || typeof overlay.appendChild !== 'function') return;
+    if (!flightCard) {
+      flightCard = overlay.querySelector?.('[data-boot-teach]') || make('aside', 'boot-flt');
+      flightCard.setAttribute('data-boot-teach', '');
+      flightCard.setAttribute('aria-label', 'Flight controls');
+      flightCardList = flightCard.querySelector?.('.boot-flt__list') || make('ul', 'boot-flt__list');
+      if (!flightCardList.parentNode) flightCard.appendChild(flightCardList);
+      if (!flightCard.parentNode) overlay.appendChild(flightCard);
     }
-    const painted = `${touch ? 'touch:' : ''}${rows.map(flightCardRowText).join('|')}`;
+    const touch = document.documentElement?.getAttribute?.('data-sf-mobile') === '1';
+    const rows = touch ? flightCardTouchRows()
+      : flightCardRows(state || undefined, prompts?.device() === 'gamepad' ? prompts.glyph : null);
+    const painted = rows.map(row => row.keys).join('|');
     if (flightCardPainted === painted) return;
     flightCardPainted = painted;
-    try {
-      const title = card.querySelector?.('.boot-flt__title'), foot = card.querySelector?.('.boot-flt__foot');
-      if (title) title.textContent = touch ? FLIGHT_CARD_TOUCH_TITLE : FLIGHT_CARD_TITLE;
-      if (foot) foot.textContent = touch ? FLIGHT_CARD_TOUCH_FOOTER : FLIGHT_CARD_FOOTER;
-    } catch (_) { /* the rows still paint */ }
     while (flightCardList.firstChild) flightCardList.removeChild(flightCardList.firstChild);
     for (const row of rows) {
-      if (row.lead) {
-        // UI-VEIL-1: the Line leads the card as one sentence; the live key stays its own span.
-        const lead = make('li', 'boot-flt__row boot-flt__row--lead');
-        lead.appendChild(make('span', 'boot-flt__keys', row.keys));
-        lead.appendChild(make('span', 'boot-flt__lead-words', `: ${row.note}`));
-        flightCardList.appendChild(lead);
-        continue;
-      }
-      const li = make('li', 'boot-flt__row');
-      li.appendChild(make('span', 'boot-flt__verb', row.verb));
-      li.appendChild(make('span', 'boot-flt__dash', '—'));
-      li.appendChild(make('span', 'boot-flt__keys', row.note ? `${row.keys} · ${row.note}` : row.keys));
-      flightCardList.appendChild(li);
+      flightCardList.appendChild(add(make('li', 'boot-flt__row'),
+        make('span', 'boot-flt__verb', row.verb), make('span', 'boot-flt__keys', row.keys)));
     }
   }
-  /** Latch where this launch is going; `line` is this launch's own caption and overrides the kind's
-   *  default words. The backdrop itself is the owner's boot film (see show()). */
   function setScene(kind, line) {
     scene = kind || null;
     sceneLine = scene && typeof line === 'string' && line ? line : '';
@@ -565,7 +507,10 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   function paintScene() {
     const nodes = ensureSceneNodes();
     if (!nodes) return;
-    const words = sceneLine || LOADING_SCENE_LINE[scene] || '';
+    const words = inPitBay() ? LOADING_SCENE_LINE.swarm : sceneLine || LOADING_SCENE_LINE[scene] || '';
+    // Keep the room and checkpoint in the accessible name without a second printed caption.
+    if (inPitBay() && sceneLine) nodes.line.setAttribute('aria-label', sceneLine + '. ' + words);
+    else nodes.line.removeAttribute?.('aria-label');
     if (nodes.caption !== words) {
       nodes.caption = words;
       nodes.line.textContent = '';
@@ -583,8 +528,39 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     }
     paintFlightCard();
   }
-  /** Mark the overlay as a launch (the film is its backdrop) or give it back to the cold boot. */
+  // The door and Again share the same painted room. No entrance flash or fade through black.
+  function inPitBay() {
+    return scene === 'swarm' && sceneLine !== CRUCIBLE_RULESET_DISPLAY_NAMES.scored;
+  }
+  /** Launch from the door: the ship on the cradle leaves nose first, past the glass. Again has no door. */
+  function launchShip() {
+    pitBay?.el.querySelector('.boot-ship')?.remove();
+    const hull = pitBay && !reducedMotion()
+      && document.querySelector?.('.sf-play[data-stage="bay"] .orr-yard__model:not(.is-rear) > img');
+    const seat = hull ? hull.getBoundingClientRect() : null;
+    if (!seat?.width) return;
+    const ship = make('img', 'boot-ship');
+    ship.alt = '';
+    ship.decoding = 'sync';
+    ship.src = hull.src;
+    for (const side of ['left', 'top', 'width', 'height']) ship.style[side] = `${seat[side]}px`;
+    ship.addEventListener('animationend', () => ship.remove());
+    pitBay.el.appendChild(ship);
+  }
   function applyScene(on) {
+    if (on && inPitBay()) {
+      if (!overlay.dataset.pitBay) {
+        overlay.dataset.pitBay = '1';
+        pitBay = mountPlace(overlay, null, { drift: false });
+        pitBay?.set('pit-bay');
+        terminalArt?.stop();
+        detachPointer();
+      }
+    } else if (overlay.dataset?.pitBay) {
+      delete overlay.dataset.pitBay;
+      pitBay?.dispose();
+      pitBay = null;
+    }
     if (on && scene) {
       paintScene();
       if (overlay.dataset.loadingScene !== scene) overlay.dataset.loadingScene = scene;
@@ -826,7 +802,15 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     track.setAttribute?.('role', 'progressbar');
     track.setAttribute?.('aria-label', 'Loading');
   }
+  // One launch, one bar. The stages fill the first third and the counted work the rest. It never runs
+  // backward, and it is never full while the player is still waiting.
+  let barFloor = 0;
   function paintBar(fraction, formatted) {
+    if (scene) {
+      barFloor = Math.max(barFloor, requirementWatch?.total > 0 ? .33 + .64 * fraction : .33 * fraction);
+      fraction = barFloor;
+      formatted = `${Math.floor(fraction * 100)}%`;
+    }
     const percent = String(parseInt(formatted, 10));
     if (track && track.getAttribute?.('aria-valuenow') !== percent) {
       track.setAttribute?.('aria-valuenow', percent);
@@ -1070,7 +1054,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     // The bar is the instrument. Step to the actual unit index, without
     // queuing intermediate animation frames or chasing the shell clock.
     if (progressRow?.dataset) progressRow.dataset.step = String(done);
-    artwork().updateProgress({ id: view.stage, progress: fraction, step: done, total });
+    if (!overlay.dataset?.pitBay) artwork().updateProgress({ id: view.stage, progress: fraction, step: done, total });
   }
   /** Follow the active session's requirement. False when its verdict just ended this launch. */
   function syncRequirement(source, snapshot) {
@@ -1156,7 +1140,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   const buildStallWatch = (mod) => {
     if (realStallWatch || disposed) return;
     foregroundGauge = mod.createLoadForegroundGauge();
-    const stallCanCount = () => visible() && !disposed && !startupFailure && !openingArmoryReview?.mounted
+    const stallCanCount = () => visible() && !disposed && !startupFailure
       // Starting and posted operations already have a worker progress deadline.
       && !state?.render?.laneLoading && foregroundGauge.foreground() && !mod.loadContextRecovering(state);
     realStallWatch = mod.createLoadStallWatch({
@@ -1232,7 +1216,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     // cannot rewind it. The first presenter inherits the entry worker's existing boot progress.
     const replacing = source === 'launch-press' || stage.reset === true;
     if (replacing) {
-      if (openingArmoryReview) finishOpeningArmoryReview(false);
       stopUpdates(); terminalArt?.stop(); detachPointer();
       if (requirementWatch) releaseRequirement('superseded');
     }
@@ -1248,10 +1231,10 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       delete overlay.dataset.veilScene;
       delete overlay.dataset.firstPlayableFrameAt;
     }
-    if (fresh && !openingArmoryReview?.mounted) {
-      // The re-cover after the opening armory is the same launch: it keeps the press's census.
+    if (fresh) {
       veilProgramBaseline = programCensus(state?.render?.renderer);
       clearResidentLift(state?.render);
+      barFloor = 0;
     }
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
     if (fresh) stampVeilShown(source);
@@ -1274,10 +1257,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       setDestination(null, openingScreenStage ? (stage.destination || '') : BOOT_DESTINATION);
       scene = null; sceneLine = '';
     }
-    // LOADING-02 / UI-VEIL-1 (08_INTERFACE section 2): a launch names its place and keeps its card;
-    // the backdrop under both the cold boot and every launch is the owner's boot film.
     const placeShown = !bootStage && !openingScreenStage && !!scene;
     applyScene(placeShown);
+    if (source === 'launch-press' && placeShown && inPitBay()) launchShip();
     ring?.report(stage, { reset: fresh });
     // That paint reads the requirement; a failed one already swapped this shell for Retry or the menu.
     if (startupFailure || activeStage !== stage) return;
@@ -1286,8 +1268,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       const amount = Math.max(0, Math.min(.997, Number(stage.progress) || 0));
       paint(amount, `${Math.min(99, Math.floor(amount * 100))}%`);
     }
-    // The film plays under the card on every screen. A launch resumes the retained player where the
-    // last one left it (no seek, no reload) instead of jumping to a new part of the loop.
+    if (placeShown && inPitBay()) return;
     const needsStart = fresh || !terminalArt || source === 'mode-changed';
     const art = artwork(); if (needsStart) art.start({ resume: placeShown }); attachPointer();
     if (!requirementWatch?.total && changed) art.updateProgress(stage);
@@ -1342,17 +1323,13 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     };
     release.raf = requestUiFrame(check);
   }
-  function hide({ completed = true, releaseAfterReveal = false, submitted = false, launchContinues = false } = {}) {
+  function hide({ completed = true, releaseAfterReveal = false, submitted = false } = {}) {
     const tStart = now();
-    // The opening armory uncovers the room in the middle of a launch: that launch still needs its
-    // required picture, so only the listener goes and the re-cover joins again.
     const flipped = visible();
     if (releaseAfterReveal && requirementWatch) endedRequirements.add(requirementWatch.requirement);
-    releaseRequirement('hidden', { cancel: !launchContinues && !releaseAfterReveal });
-    // B5: a hide that is not the armory mid-launch view ends the retained
-    // failure's lifetime too — but a requirement Retry already reopened
-    // belongs to the new launch and is never cancelled here.
-    if (!launchContinues) dropRetainedRequirement('superseded');
+    releaseRequirement('hidden', { cancel: !releaseAfterReveal });
+    // A requirement reopened by Retry already belongs to the new launch.
+    dropRetainedRequirement('superseded');
     clearResidentLift(renderOwner());
     if (!releaseAfterReveal || disposed) releaseHoldNow();
     if (disposed) return;
@@ -1403,74 +1380,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     const count = state?.render?.renderer?.info?.render?.frame;
     return Number.isFinite(count) ? count : null;
   };
-
-  function openingArmoryPresented() {
-    const run = state?.run;
-    if (destinationRoute !== 'Crucible' || run?.kind !== 'survival'
-        || run.ruleset !== SWARM_RULESET || run.phase !== 'draft') return false;
-    const startWave = Number.isInteger(run.telemetry?.startWave) ? run.telemetry.startWave : 1;
-    if (run.wave !== startWave - 1) return false;
-    const dialog = document.querySelector?.(
-      '#screens > [data-screen="crucibleDraft"][aria-modal="true"][data-k-ready="1"].sf-crucible-armory',
-    );
-    return !!dialog?.getClientRects?.().length;
-  }
-
-  function finishOpeningArmoryReview(value) {
-    const review = openingArmoryReview;
-    if (!review) return;
-    openingArmoryReview = null;
-    clearTimeout(review.mountTimer);
-    review.resolve(value);
-  }
-
-  function reviewOpeningArmory({ wave, isCurrent }) {
-    if (disposed || !isCurrent() || state?.mode !== 'loading') return Promise.resolve(false);
-    finishOpeningArmoryReview(false);
-    return new Promise((resolve) => {
-      const review = { wave, isCurrent, resolve, mounted: false, mountTimer: null };
-      openingArmoryReview = review;
-      // Skip = the same request as the Keep current loadout key, so round 1 launches without a pick.
-      const reviewStart = Date.now();
-      let lastPoll = reviewStart;
-      let responsiveMs = 0;
-      let lastFrame = windowFrameNow();
-      let skipRequested = false;
-      let lastSkipAt = 0;
-      const checkMount = () => {
-        if (openingArmoryReview !== review) return;
-        if (!isCurrent() || state?.mode !== 'loading') { finishOpeningArmoryReview(false); return; }
-        if (openingArmoryPresented()) {
-          review.mounted = true;
-          if (state.render) getLoadSession(state.render).veil.liftReason = 'opening-armory';
-          hide({ completed: false, launchContinues: true });
-        } else {
-          const at = Date.now();
-          const frame = windowFrameNow();
-          // A stall credits at most one poll's worth: a long gap with one frame is a busy machine.
-          if (frame !== lastFrame) { responsiveMs += Math.min(at - lastPoll, 100); lastFrame = frame; }
-          lastPoll = at;
-          if (at - reviewStart >= OPENING_ARMORY_CEILING_MS) {
-            // The ceiling always ends the review: round 1 starts on the current loadout.
-            bus.emit('run:draftPickRequested', { offerId: null });
-            finishOpeningArmoryReview(true);
-            return;
-          }
-          if (responsiveMs >= OPENING_ARMORY_LIVE_LIMIT_MS
-              && (!skipRequested || at - lastSkipAt >= 500)) {
-            skipRequested = true;
-            lastSkipAt = at;
-            bus.emit('run:draftPickRequested', { offerId: null });
-          }
-          review.mountTimer = setTimeout(checkMount, 50);
-        }
-      };
-      // The boot reply settles the shelf before this call. Re-mount its existing real screen
-      // after the worker's New Game UI reset, and keep the loading clock held during fitting.
-      bus.emit('ui:pushScreen', { id: 'crucibleDraft', source: 'opening-armory' });
-      checkMount();
-    });
-  }
 
   function hideAfterFirstFlightFrame() {
     if (startupFailure || pendingRelease) return;
@@ -1541,7 +1450,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
         return;
       }
       if (!syncRequirement()) return;
-      const armoryPresented = (state?.mode === 'flight' || state?.mode === 'paused') && openingArmoryPresented();
       const paintAdvanced = windowFrameNow() > windowBaseline;
       // On the exact Adventure opening, `firstPlayableFrameAt` is itself the renderer's receipt that
       // a complete world canvas was submitted. Its mode change can arrive after that frame, making the
@@ -1557,7 +1465,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       const tScene = clockNow();
       const now = frameTime ?? clockNow();
       if (source === 'raf') preroll.frame(now, sceneReady);
-      if (armoryPresented || (sceneReady && preroll.settled(now))) {
+      if (sceneReady && preroll.settled(now)) {
         if (render) getLoadSession(render).veil.preroll = { ...preroll.snapshot(now), capped: preroll.capped(now), resident };
         cancelRevealWait();
         const expected = requirementWatch;
@@ -1565,7 +1473,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
           if (!current()) return;
           // The world draw may arrive later. Recheck the exact owner and
           // fatal gates before spending that submission.
-          if (!armoryPresented && takeInstalledReadiness()) {
+          if (takeInstalledReadiness()) {
             const lateGateFailure = readiness.takeHardAdmissionGateFailure?.(render, render?.admissionRunGeneration);
             if (lateGateFailure) {
               if (render) getLoadSession(render).veil.reveal = null;
@@ -1575,15 +1483,15 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
               return;
             }
           }
-          if (!armoryPresented && (expected !== requirementWatch || !requirementReady() || pendingFatalGates() > 0)) {
+          if (expected !== requirementWatch || !requirementReady() || pendingFatalGates() > 0) {
             if (render) getLoadSession(render).veil.reveal = null;
             waitAgain();
             return;
           }
-          owner.veil.liftReason = armoryPresented ? 'opening-armory' : 'first-draw';
+          owner.veil.liftReason = 'first-draw';
           owner.veil.liftAt = Math.round(clockNow());
           const firstPictureAt = render ? getLoadSession(render).paint.firstPlayableFrameAt : undefined;
-          if (!armoryPresented && !openingArmoryReview?.mounted && !disposed && !startupFailure && visible()
+          if (!disposed && !startupFailure && visible()
               && state?.mode === 'flight' && state.render === render && render.admissionRunGeneration === revealGeneration
               && render.contextLost !== true && Number.isFinite(firstPictureAt)) {
             // The overlay belongs to this document and this launch. Retail checks can read
@@ -1594,9 +1502,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
               stopLaunchWave = playLaunchWave(document, scene);
             }
           }
-          hide({ completed: !armoryPresented, releaseAfterReveal: !armoryPresented, submitted, launchContinues: armoryPresented });
+          hide({ releaseAfterReveal: true, submitted });
         };
-        if (!armoryPresented && owner.veil.openingSubmitted) {
+        if (owner.veil.openingSubmitted) {
           const onSubmit = () => { if (owner.veil.reveal === onSubmit) reveal(true); };
           owner.veil.reveal = onSubmit;
         } else reveal();
@@ -1616,8 +1524,17 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     const pollFrame = (time) => poll('raf', time);
     waitAgain();
   }
+  // Escape on the pane is Back to menu. It listens on the window so it answers before the title's own Escape.
+  const failureKeys = document?.defaultView?.addEventListener ? document.defaultView : document;
+  function onFailureKey(event) {
+    if (event.key !== 'Escape' || !failurePane) return;
+    event.preventDefault?.();
+    event.stopImmediatePropagation?.();
+    failurePane.querySelector('[data-pad-back]')?.click();
+  }
   function removeFailurePane() {
     if (failurePane) {
+      failureKeys?.removeEventListener?.('keydown', onFailureKey, true);
       failurePane.parentNode?.removeChild(failurePane);
       failurePane = null;
     }
@@ -1635,7 +1552,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   function eventMatchesCurrentGeneration(payload) {
     return matchesLaunchGeneration(payload, state?.render?.admissionRunGeneration);
   }
-  function startupFailureCopy(payload = {}) {
+  /** What the player reads (headline, body) and what a report needs (everything else). Engine words never reach the glass. */
+  function startupFailureCopy(payload = {}, { backOnly = false } = {}) {
     const failure = payload.failure && typeof payload.failure === 'object' ? payload.failure : {};
     const codeText = payload.code ?? failure.code ?? 'GAME_START_FAILED';
     const normalizedCode = String(codeText).trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_')
@@ -1648,8 +1566,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       ?? failure.error ?? payload.message ?? failure.message ?? payload.causes?.[0];
     const message = messageValue && typeof messageValue === 'object' && 'message' in messageValue
       ? String(messageValue.message) : String(messageValue ?? 'No technical detail was provided.');
-    // The one line a code owns on the pane. Other codes keep the general Retry sentence.
-    const text = code === 'SIM_WORKER_UNAVAILABLE' && typeof payload.text === 'string' ? payload.text : '';
+    const headline = code === 'SIM_WORKER_UNAVAILABLE' ? 'The ship stopped answering.' : "That launch didn't take.";
+    const body = backOnly ? 'Go back to the menu and launch again.' : 'Try it again, or go back to the menu.';
     const stageLabel = trimmed(payload.stageLabel) || (code === 'LOAD_STALLED' ? requirementWords({ stage }) : '');
     // SF_TEXTURE_BUDGET carries { used, requested, limit }: keep it on the pane so the probe
     // log shows how far over the preset the ledger was, not just that it refused.
@@ -1665,7 +1583,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
         break;
       }
     }
-    return { code, stage, message, text, stageLabel, bytes };
+    return { code, stage, message, headline, body, stageLabel, bytes };
   }
   function showStartupFailure(payload = {}) {
     if (disposed || !eventMatchesCurrentGeneration(payload)) return false;
@@ -1680,17 +1598,16 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       payload = { ...payload, ...raised, originalMessage: raised.error };
     }
     // B5: retain (do not cancel) the failed requirement until the player
-    // chooses Retry or Back on this pane.
+    // chooses Try again or Back on this pane.
     if (requirementWatch && !requirementView(requirementWatch.requirement).superseded) {
       retainedFailedRequirement = requirementWatch.requirement;
     }
     releaseRequirement('failed', { cancel: false });
-    finishOpeningArmoryReview(false);
     coverWorld(false);
     releaseHoldNow();
     cancelRevealWait(); clearWork(); accumulator = null; pendingWork = null; session++;
 
-    startupFailure = startupFailureCopy(payload);
+    startupFailure = startupFailureCopy(payload, { backOnly });
     removeWorkerEscape();
     stallWatch.stop();
     resetStall();
@@ -1707,9 +1624,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       // R: the pane's own code is the specific failure code, not a generic
       // interruption label (the same code `data-startup-code` carries).
       code: startupFailure.code,
-      headline: startupFailure.code === 'SIM_WORKER_UNAVAILABLE' ? 'Flight interrupted' : 'Startup could not finish',
-      fills: startupFailure.text || `${startupFailure.stageLabel ? `Stopped at “${startupFailure.stageLabel}”. ` : ''}Retry to load this flight again, or return to the menu.`,
-      verb: backOnly ? { label: 'Back to menu' } : { label: 'Retry', onActivate: () => {
+      headline: startupFailure.headline,
+      fills: startupFailure.body,
+      verb: backOnly ? { label: 'Back to menu' } : { label: 'Try again', onActivate: () => {
         if (failurePane !== pane) return;
         // B5: reopen the retained failed requirement under the live key, then
         // replay the launch — its owning wait re-runs under this same
@@ -1733,13 +1650,10 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       } },
     });
     pane.setAttribute('data-startup-failure', 'true');
-    // Keep recovery above the positioned cinematic canvas, which otherwise intercepts taps.
-    pane.style.position = 'relative';
-    pane.style.zIndex = '1';
-    pane.style.maxHeight = 'calc(100% - 48px)';
-    pane.style.overflowY = 'auto';
-    pane.style.overflowWrap = 'anywhere';
+    // styles/intro.css owns the plate, and hides everything else on the overlay while it is up.
+    pane.classList.add('sf-launch-failed');
     pane.setAttribute('data-startup-stage', startupFailure.stage);
+    if (startupFailure.stageLabel) pane.setAttribute('data-startup-stage-label', startupFailure.stageLabel);
     pane.setAttribute('data-startup-code', startupFailure.code);
     pane.setAttribute('data-startup-diagnostic', startupFailure.message);
     if (startupFailure.bytes) {
@@ -1752,15 +1666,18 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     if (gpu?.renderer) pane.setAttribute('data-gpu-renderer', String(gpu.renderer));
     const qualityPreset = state?.settings?.video?.qualityPreset;
     if (qualityPreset) pane.setAttribute('data-quality-preset', String(qualityPreset));
-    const body = pane.querySelector?.('.sf-state__body');
-    const back = backOnly ? pane.sfStateVerb : document.createElement('button');
+    const actions = make('div', 'sf-state__actions');
+    actions.appendChild(pane.sfStateVerb);
+    const back = backOnly ? pane.sfStateVerb : make('button', 'sf-state__verb sf-state__verb--quiet', 'Back to menu');
     if (!backOnly) {
       back.type = 'button';
-      back.className = 'sf-state__verb';
-      back.textContent = 'Back to menu';
-      body?.appendChild(back);
+      actions.appendChild(back);
     }
+    const body = pane.querySelector('.sf-state__body');
+    body.appendChild(actions);
+    body.appendChild(make('p', 'sf-launch-failed__ref', `For a report: ${startupFailure.code}`));
     back.setAttribute('data-sf-verb', 'back-to-menu');
+    back.setAttribute('data-pad-back', '');
     back.addEventListener('click', () => {
       if (failurePane !== pane) return;
       // B5: Back explicitly releases this launch's retained interest.
@@ -1768,6 +1685,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       exitToMenu('startup-failure-overlay');
     });
     failurePane = pane;
+    failureKeys?.addEventListener?.('keydown', onFailureKey, true);
     overlay.appendChild(pane);
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
     overlay.setAttribute('aria-busy', 'false');
@@ -1775,8 +1693,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     pane.sfStateVerb?.focus?.();
     return true;
   }
-  // While the simulation worker has not answered, the card carries its own way out from the first
-  // second: Retry restarts the load, Quit leaves (offered only where the shell can quit). The row
+  // While the simulation worker has not answered, the card carries its own way out (styles/intro.css
+  // shows it after five seconds, so a normal load never flashes a button): Retry restarts the load, Quit leaves
+  // (offered only where the shell can quit). The row
   // is a child of the overlay, so it shows and hides with the card; main.js clears it on ready.
   let workerEscape = null;
   function removeWorkerEscape() {
@@ -1807,7 +1726,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     workerEscape = row;
   }
   function resetForNewSession() {
-    finishOpeningArmoryReview(false);
     if (clearStartupFailure()) dropRetainedRequirement('superseded');
   }
   const unsubs = [
@@ -1820,7 +1738,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       // Progress owns the loading shell only until the committed flight handoff. A queued or
       // generation-less receipt landing afterward must not re-show the veil and cancel the
       // bounded first-flight reveal (which also owns the worker sim hold).
-      if (state?.mode === 'flight' || openingArmoryReview?.mounted) return;
+      if (state?.mode === 'flight') return;
       if (!startupFailure && eventMatchesCurrentGeneration(stage)) {
         if (stage?.destination === 'Crucible') {
           newGamePending = true;
@@ -1832,23 +1750,12 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
         show(stage, 'progress');
       }
     }),
-    bus.on('run:draftResolved', ({ wave, reason } = {}) => {
-      const review = openingArmoryReview;
-      // Whatever closed the armory (skip, a pick, no legal offer, circuit overtime) the round goes on:
-      // an armory that ended any way at all is the same launch as Keep current loadout.
-      if (!review || !review.isCurrent() || state?.mode !== 'loading' || wave !== review.wave) return;
-      // Re-cover the room in the same reply that closed the Armory. Main can now
-      // run the full opening picture gate for the equipment actually installed.
-      show({ id: 'authored-library', progress: .25 }, 'progress');
-      finishOpeningArmoryReview(true);
-    }),
-    bus.on('run:ended', () => { endedRunWaiting = true; finishOpeningArmoryReview(false); }),
+    bus.on('run:ended', () => { endedRunWaiting = true; }),
     bus.on('mode:changed', ({ mode } = {}) => {
       if (state?.mode != null && state.mode !== mode) return;
       if (mode !== 'flight') clearLaunchWave();
       if (mode === 'loading') {
         launchLoadingEdge = true;
-        if (openingArmoryReview?.mounted) return;
         clearStartupFailure();
         show(activeStage || launchStage(), 'mode-changed');
       }
@@ -1858,7 +1765,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
         if (!startupFailure) { activeStage = null; hideAfterFirstFlightFrame(); }
       }
       else if (mode === 'menu') {
-        finishOpeningArmoryReview(false);
         newGamePending = false;
         if (startupFailure) return;
         if (activeStage?.id?.startsWith('boot-')) return; // initial menu is revealed by main after init
@@ -1874,7 +1780,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       releaseRequirement('exit-to-menu');
       clearLaunchWave();
       endedRunWaiting = false; againLaunch = false; launchLoadingEdge = true;
-      finishOpeningArmoryReview(false);
       newGamePending = false;
       if (clearStartupFailure()) hide({ completed: false });
       resetDestination();
@@ -1956,19 +1861,25 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     startUpdates(); ring?.start(); const art = artwork(); art.start();
     art.updateProgress({ id: 'boot-state', progress: ring?.snapshot().shown || .14 });
   }
-  return { show, hide, setWorkerWait, reviewOpeningArmory, destroy() {
+  return { show, hide, setWorkerWait, setPromptSource(source) {
+    offPrompts?.();
+    prompts = source;
+    offPrompts = source.onChange(paintFlightCard);
+    paintFlightCard();
+  }, destroy() {
     releaseRequirement('disposed');
     releaseRetainedRequirement('disposed');
     clearLaunchWave();
-    finishOpeningArmoryReview(false);
     coverWorld(false);
     releaseHoldNow();
     if (disposed) return;
     for (const unsub of unsubs) if (typeof unsub === 'function') unsub();
+    offPrompts?.();
     offLedger();
     document.removeEventListener?.('visibilitychange', onVisibility);
     resetStall(); stopUpdates(); stallWatch.stop(); readinessWaiters.delete(onReadinessInstalled); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();
     detachPointer(); removeFailurePane(); removeWorkerEscape(); (terminalArt || NO_ART).destroy();
+    applyScene(false);
     try { if (flightCard && flightCard.parentNode) flightCard.parentNode.removeChild(flightCard); } catch (_) { /* overlay owns the card */ }
     flightCard = null; flightCardList = null; flightCardPainted = null;
     terminalArt = null; retainedCanvas = null; ring?.destroy(); disposed = true;

@@ -1,7 +1,6 @@
 // Importable integration adapters for the deliberately scoped candidate. Shared registries,
 // worker mirrors, save envelope, and renderer imports are applied by the local integrator.
-import { createSalvageOutfitsPresentation, createSalvageOutfitsOverlay,
-  SALVAGE_OUTFITS_MAIN_TO_SIM_EVENTS, SALVAGE_OUTFITS_PRESENTATION_EVENTS } from './presentation.js';
+import { createSalvageOutfitsPresentation, createSalvageOutfitsOverlay } from './presentation.js';
 import { salvageOutfitMeetingPresent } from './readModel.js';
 import { SALVAGE_OUTFITS_LIMITS } from './catalog.js';
 import { loadingShellVisible } from '../../localization/idleWarmPolicy.js';
@@ -9,25 +8,6 @@ export { captureSalvageOutfits, restoreSalvageOutfits, normalizeSalvageOutfits,
   freshSalvageOutfits } from './persistence.js';
 export { createSalvageOutfitsReadModel, writeSalvageOutfitsReadModel,
   getSalvageOutfitsReadModel, salvageOutfitMeetingPresent } from './readModel.js';
-
-export const SALVAGE_OUTFITS_INTEGRATION = Object.freeze({
-  owner: 'salvageOutfits',
-  ownerImport: 'src/features/salvageOutfits/index.js',
-  promptOwner: 'salvageOutfitsPrompt',
-  promptImport: 'src/features/salvageOutfits/integration.js',
-  initBefore: 'npcJobsRuntime',
-  updateAfter: 'borrowedVoice',
-  updateBefore: 'npcJobsRuntime',
-  clock: 'near',
-  promptCapability: Object.freeze({ nodeSafe: true, phase: 'platform', capability: 'hud' }),
-  saveKey: 'salvageOutfits',
-  domainMirrorKey: 'salvageOutfits',
-  mainToSimEvents: SALVAGE_OUTFITS_MAIN_TO_SIM_EVENTS,
-  presentationEvents: SALVAGE_OUTFITS_PRESENTATION_EVENTS,
-  uiMount: 'mountSalvageOutfitsPresentation',
-  uiHost: 'src/ui/uiRoot.js',
-  encounterImport: 'src/data/encounters/8204-pro-salvage-outfits.js',
-});
 
 const installed = new WeakMap();
 

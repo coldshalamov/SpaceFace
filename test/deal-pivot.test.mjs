@@ -38,12 +38,15 @@ function draft(seed) {
   return { state, bus, cards, take };
 }
 
-test('two unrelated earned picks get a shared route to Black Hole or Meteor Shower', () => {
+test('two unrelated earned picks get a shared route to Meteor Shower or Pile Driver', () => {
+  // Stealth never deals in Swarm any more, so the shared route is Guns + Ramming bridging
+  // through Powers (a partner to both): Meteor Shower needs Guns + Powers, Pile Driver
+  // needs Ramming + Powers. Seed 1 deals exactly that pair of unrelated picks.
   const { cards, take, state } = draft(1);
   take(0);
   take(2);
   assert.equal(state.run.pilot.points.gunner, 1);
-  assert.equal(state.run.pilot.points.ghost, 1);
+  assert.equal(state.run.pilot.points.juggernaut, 1);
   assert.equal(new Set(cards()).size, 3);
   assert.equal(getPilotCard(cards()[2]).branch, 'conjurer');
   for (const id of cards()) assert.ok(isPilotCardEligible(getPilotCard(id), state.run.pilot, 'swarm'));
@@ -56,7 +59,20 @@ test('two unrelated earned picks get a shared route to Black Hole or Meteor Show
 test('four Gunner and four Rigger points put Orbital Saw in the next partner slot', () => {
   for (const pick of [0, 1]) {
     const { state, cards, take } = draft(8);
-    for (const index of [0, 0, 0, 1, 0, 0, 1, 0]) take(index);
+    // Preset the pilot one Rigger point short. With every ranked card capped at 3, Long Reel
+    // alone no longer carries Rigger to four on the seeded hands (it stops at rank 3), so the
+    // crossing pick is dealt here as Quick Latch; the pick and the next deal stay on the live
+    // route through the bus.
+    state.run.pilot = {
+      points: { gunner: 4, rigger: 3 },
+      nodes: [
+        'gunner_plus_shot', 'gunner_plus_shot', 'gunner_plus_shot', 'gunner_pierce',
+        'rigger_long_reel_rank', 'rigger_long_reel_rank', 'rigger_long_reel_rank',
+      ],
+      banked: 3,
+      offer: { cards: ['rigger_quick_latch'], rerolls: 0 },
+    };
+    take(0);
     assert.equal(state.run.pilot.points.gunner, 4);
     assert.equal(state.run.pilot.points.rigger, 4);
     assert.equal(new Set(cards()).size, 3);

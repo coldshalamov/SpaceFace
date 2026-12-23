@@ -265,10 +265,6 @@ export function getRegionalEcologyProfile(sectorId) {
   return sectorId && REGIONAL_ECOLOGY_BY_ID[sectorId] || null;
 }
 
-export function getRegionalEcologyFamilyRules(familyId) {
-  return familyId && FAMILY_RULES[familyId] || null;
-}
-
 /** L1 distance over shared numeric role/encounter keys — used by acceptance to prove macro diversity. */
 export function regionalEcologyFamilyDistance(a, b) {
   if (!a || !b) return 0;

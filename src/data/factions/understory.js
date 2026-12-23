@@ -81,15 +81,6 @@ export const UNDERSTORY_COMPOST_RUN = Object.freeze({
   completeLine: 'It is becoming something. The garden keeps your name in its rings.',
 });
 
-// Signature toy (row 501 head — data here; the module row lands in data/modules.js).
-export const UNDERSTORY_SPORE_HEAD = Object.freeze({
-  id: 'head_spore',
-  name: 'Spore Head',
-  growS: 4,                 // seconds on the Line before the rot-skin takes
-  heldEffect: Object.freeze({ restitutionMult: 0.15, sticksOnImpact: true }),
-  line: 'Leave it. It is becoming something.',
-});
-
 export const UNDERSTORY_BARKS = Object.freeze({
   gardenFed: Object.freeze([
     'We will take that. We take everything, eventually.',

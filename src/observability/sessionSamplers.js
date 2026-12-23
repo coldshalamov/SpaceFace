@@ -4,13 +4,6 @@
 
 import { fnv1a } from '../save/checksum.js';
 
-export const OBSERVATORY_CADENCE = Object.freeze({
-  inputEveryTicks: 1,
-  stateEveryTicks: 3,
-  assetEveryTicks: 6,
-  hashEveryTicks: 60,
-});
-
 const CANONICAL_ROOT_KEYS = Object.freeze([
   'meta', 'mode', 'timeScale', 'tick', 'simTime', 'days', 'playerId', 'player', 'flight', 'fuel',
   'nav', 'world', 'combat', 'economy', 'factions', 'conflicts', 'missions', 'careers', 'scenario',
@@ -29,63 +22,6 @@ export function sampleAppliedInput(state) {
     tick: tickOf(state),
     simTime: timeOf(state),
     input: cloneObservatoryValue(state && state.input || {}),
-  };
-}
-
-export function sampleState(state, aiIntent = null) {
-  const entity = state && state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(state.playerId) : null;
-  return {
-    seed: seedOf(state),
-    tick: tickOf(state),
-    simTime: timeOf(state),
-    mode: String(state && state.mode || 'unknown'),
-    timeScale: finite(state && state.timeScale, 1),
-    currentSectorId: state && state.world && state.world.currentSectorId || null,
-    player: cloneObservatoryValue({
-      id: state && state.playerId || 0,
-      targetId: state && state.player && state.player.targetId || null,
-      credits: state && state.player && state.player.credits || 0,
-      heat: state && state.player && state.player.heat || 0,
-      cargo: state && state.player && state.player.cargo || null,
-      pose: entity ? {
-        pos: entity.pos,
-        vel: entity.vel,
-        rot: entity.rot,
-        angVel: entity.angVel,
-        hull: entity.hull,
-        hullMax: entity.hullMax,
-        shield: entity.shield,
-        shieldMax: entity.shieldMax,
-        cap: entity.cap,
-        capMax: entity.capMax,
-      } : null,
-    }),
-    entityCount: Array.isArray(state && state.entityList) ? state.entityList.length : 0,
-    aiIntent: cloneObservatoryValue(aiIntent),
-  };
-}
-
-export function sampleAssetExposure(state, exposure = null) {
-  const fallback = state && state.render && state.render.assetExposure || {};
-  return {
-    seed: seedOf(state),
-    tick: tickOf(state),
-    simTime: timeOf(state),
-    exposure: cloneObservatoryValue(exposure == null ? fallback : exposure),
-  };
-}
-
-export function sampleFramePerformance(state, frameDt, alpha, alignment = {}) {
-  return {
-    seed: seedOf(state),
-    tick: tickOf(state),
-    simTime: timeOf(state),
-    frameDt: round6(frameDt),
-    alpha: round6(alpha),
-    frameId: nonNegativeInt(alignment.frameId),
-    wallOffsetMs: round6(alignment.wallOffsetMs),
-    diagnostics: cloneObservatoryValue(alignment.diagnostics || null),
   };
 }
 

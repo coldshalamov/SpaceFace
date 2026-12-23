@@ -56,7 +56,6 @@ export const redKite = {
     owners.set(this.state, this); this._subs = [];
     const on = (event, fn) => this._subs.push(this.bus.on(event, fn));
     on('scan:pulse', p => this._scan(p));
-    on('redKite:inspect', () => this.offer());
     on('redKite:start', p => { const result = this.start(p?.revision); if (!result.ok) { this._toast(`Relay refused — ${result.reason}.`); this.offer(); } });
     on('redKite:course', () => this.bus.emit('ui:setCourse', { pos: { ...RED_KITE_START }, sectorId: C.sectorId, label: 'Red Kite · public timing buoy' }));
     on('tether:attached', () => {

@@ -21,19 +21,20 @@ function compileUniforms(material) {
   return shader.uniforms;
 }
 
-test('the Swarm pebble hot-slag variant uses sodium cracks and a lifted albedo in one material variant', () => {
+test('the Swarm pebble hot-slag variant is charcoal stone with furnace-orange cracks, in one material variant', () => {
   const material = rockMaterial();
   assert.equal(installSwarmPebbleHotSlag(material), true);
   assert.equal(material.userData.spacefaceSwarmPebbleHotSlag, true);
   assert.equal(material.customProgramCacheKey(), rockMaterial().customProgramCacheKey(), 'uniform-only variant reuses the warmed triplanar program');
 
   const uniforms = compileUniforms(material);
-  assert.equal(uniforms.sfTpEmber.value, 0.6);
-  assert.ok(Math.abs(uniforms.sfTpEmberColor.value.x - 1.0) < 1e-6);
-  assert.ok(Math.abs(uniforms.sfTpEmberColor.value.y - 0.69) < 1e-6);
-  assert.ok(Math.abs(uniforms.sfTpEmberColor.value.z - 0.38) < 1e-6);
-  assert.ok(uniforms.sfTpTint.value.x > 1.35, 'albedo lift separates the rock from the deck');
-  assert.equal(uniforms.sfTpFloor.value, 0.14);
+  assert.ok(uniforms.sfTpEmber.value >= 1, 'the cracks burn');
+  const ember = uniforms.sfTpEmberColor.value;
+  assert.ok(ember.x > 2 * ember.y && ember.y > ember.z, 'the cracks are hot orange, not gold');
+  assert.ok(uniforms.sfTpTile.value > 1 / 16, 'several cracks fit on a pebble, not one stripe');
+  const { x, z } = uniforms.sfTpTint.value;
+  assert.ok(x < 1 && x / z < 1.6, 'the stone is dark and near neutral, never gold: embers separate it from the deck');
+  assert.ok(uniforms.sfTpFloor.value < 0.08);
   assert.equal(installSwarmPebbleHotSlag(new THREE.MeshStandardMaterial()), false);
 });
 
@@ -42,7 +43,7 @@ test('the hot-slag variant reaches Forge textured rock materials and warms their
   stone.userData = { spacefaceMaterialRole: 'geology', spacefaceFinish: 'forge-v1', forgeShip: 'place_rock_slag_pebble' };
   assert.equal(installSwarmPebbleHotSlag(stone), true);
   assert.equal(stone.userData.spacefaceTriplanarRock, 'slag');
-  assert.equal(compileUniforms(stone).sfTpEmber.value, 0.6);
+  assert.ok(compileUniforms(stone).sfTpEmber.value >= 1);
 
   resetSharedMaterialsForProbe();
   const signal = new THREE.MeshStandardMaterial({ name: 'Material_Emissive_Cyan', color: 0x66ccff, emissive: 0x2288ff });

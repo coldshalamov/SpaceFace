@@ -29,7 +29,7 @@ import {
   evaluateContextRecovery, evaluateFlightResume, evaluateFocusChange, evaluateSecondEntryFreshness,
   attemptStartupRecovery, findVisibleUiConflicts, readPlayerJourneyUiState, summarizeReleaseEvidence,
 } from './lib/playerJourney.mjs';
-import { fitFreeStartingGun, selectSwarmStarterAndGun } from './player-truth/routes.mjs';
+import { selectSwarmStarterAndGun } from './player-truth/routes.mjs';
 import { playerBuildViewport, readPlayerBuildOpening, readPlayerBuildResolution, readPngDimensions, waitForPlayerBuildFlightDom } from './lib/playerBuildResolutionEvidence.mjs';
 import { observePlayerFlightCadence } from './lib/playerFlightCadence.mjs';
 import { measureInputLatency } from './measure-input-latency.mjs';
@@ -578,20 +578,7 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
     let deadline = waitingSince + T(180000);
     const waitForDoor = (mark) => page.waitForFunction(waitForPlayerBuildFlightDom, mark,
       { timeout: Math.max(1, deadline - performance.now()) }).then(consumePageConditionValue);
-    const doorMark = door === 'SWARM' || door === 'SWARM_MENU'
-      ? { allowArmory: true, mark: domReadyMark } : domReadyMark;
-    // A retry can reopen the starting shelf too. It is never a flight admission.
-    const waitForLaunch = async () => {
-      const opening = await waitForDoor(doorMark);
-      if (!opening?.openingArmory) return opening;
-      const draft = page.locator('#screens [data-screen="crucibleDraft"][aria-modal="true"]');
-      const launch = draft.getByRole('button', { name: /^Launch round 1\b/ });
-      await launch.waitFor({ state: 'visible', timeout: T(15000) });
-      const fit = await fitFreeStartingGun(page);
-      trace('Starting equipment: ' + (fit?.defId || 'existing loadout'));
-      await launch.click({ timeout: T(15000) });
-      return waitForDoor(domReadyMark);
-    };
+    const waitForLaunch = () => waitForDoor(domReadyMark);
     const waitForLaunchAfterRetry = async (retrySince) => {
       deadline = retrySince + T(180000);
       return waitForLaunch();
@@ -606,7 +593,7 @@ async function observeFlightOpening(door, beforeLaunch, captureReveal) {
       verifyFlightAdapter,
       clickRetry: async () => {
         const retry = page.locator('#boot-overlay [data-startup-failure="true"]')
-          .getByRole('button', { name: 'Retry', exact: true }).first();
+          .getByRole('button', { name: 'Try again', exact: true }).first();
         if (await retry.count() === 0) return false;
         await retry.click({ timeout: T(5000) });
         return true;

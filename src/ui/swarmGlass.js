@@ -4,13 +4,24 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 
 export const SWARM_CALLOUT_MAX = 3;
 export const SWARM_CALLOUT_WORDS = 3;
+
+/** A Swarm round's spoken opener never shows: its banner and Madame Kiln open the round. */
+export function swarmOpenerId(id) {
+  return /^survival:w\d+:open$/.test(id);
+}
 const FIGHT_SOURCES = new Set(['swarm-callout', 'boss', 'danger', 'round', 'system', 'warn', 'combat']);
 const JARGON = /\b(snag|messy|window|logged|mass|tonn|winch|strain|payload|ride|budge|shunted|ignition|flare|nova)\b|\b(?:mixed|terrain|direct)\s*\+\s*\d|\d+\s*t\b/i;
 const BARE_NUMBER = /(^|\s)\d{2,}(\s|$)/;
 
-export function isSwarmGlass(state) {
+// The one door predicate (FND-STRUCT-DOOR-UI): a live survival run of any ruleset owns the
+// glass. Every other "in Swarm" test (comms arena gate, objective tracker, cargo bar, hail
+// watch, berth offer) reads this instead of re-deriving it.
+export function inSwarmRun(state) {
   const run = state && state.run;
-  return !!(run && run.kind === 'survival' && run.phase !== 'inactive' && run.ruleset === SWARM_RULESET);
+  return !!(run && run.kind === 'survival' && run.phase !== 'inactive');
+}
+export function isSwarmGlass(state) {
+  return inSwarmRun(state) && state.run.ruleset === SWARM_RULESET;
 }
 export function isSwarmHudActive(state) {
   const run = state && state.run;

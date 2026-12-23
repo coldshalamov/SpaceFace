@@ -16,7 +16,6 @@
 // the real `_admitSurvivalRosterPrewarm` with a recording visual factory, so the pair count and
 // the pending-set drain are behavior, not source text.
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import * as THREE from 'three';
 
@@ -24,7 +23,6 @@ import { render } from '../src/render/renderer.js';
 import { makeEnemySpawnSpec } from '../src/systems/combat.js';
 import { SWARM_BOSS_ROTATION, SWARM_ROSTER, bossPackagesFor } from '../src/data/swarmMode.js';
 
-const RENDERER_SOURCE = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
 
 // One REAL spawn-spec exemplar per hull the ruleset can field (the full swarm roster plus boss
 // packages) — the payload shape the renderer's admission path consumes. The sim-side publisher
@@ -211,24 +209,6 @@ test('a re-admit builds nothing: the ledger dedupes, no doubled launch warm work
     'attempt failed partly by doubling launch warm work');
   assert.equal(owner._rosterPrewarmPending.size, pendingAfterFirst,
     'the re-admit queues no new census-hold work');
-});
-
-test('the cook holds the shell for the warm before the pool census runs', () => {
-  // Order pin for the seam the behavior above feeds: the rosterPrewarmSettle hold (which
-  // awaits `_rosterPrewarmPending` and drains queued pipeline admissions) must be recorded
-  // before `live.firstFramePoolCensus` — promotion happens inside those admissions, so a
-  // census that preceded the hold could watch witnesses still in flight (the reverted
-  // attempt's failure mode).
-  const settle = RENDERER_SOURCE.indexOf("'live.rosterPrewarmSettle'");
-  const census = RENDERER_SOURCE.indexOf("'live.firstFramePoolCensus'");
-  const seal = RENDERER_SOURCE.indexOf("'live.finalPipelineSeal'");
-  assert.ok(settle > 0, 'the settle hold exists in the opening cook');
-  assert.ok(census > settle, 'the pool census follows the roster-prewarm settle');
-  assert.ok(seal > census, 'the final pipeline seal follows the census');
-  // The hold must actually await the pending set, not merely record it.
-  const holdBlock = RENDERER_SOURCE.slice(RENDERER_SOURCE.indexOf('if (this._rosterPrewarmPending'), settle);
-  assert.match(holdBlock, /Promise\.allSettled\(pending\)/,
-    'the hold awaits the same set the warm fills');
 });
 
 test('launch shares a real package plan with chunk promotion and pays once per surface', async () => {

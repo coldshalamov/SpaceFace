@@ -40,6 +40,7 @@ const SPONSOR_DECK_ID = 'law-sponsor';
 const FINE_DECK_ID = 'law-fine';
 const RESTITUTION_DECK_ID = 'restitution-bill';
 const HELIX_DECK_ID = 'helix-docket';
+const SURRENDER_DECK_ID = 'law-surrender';
 
 // The Bureau's instrument causes in the pilot's words.
 const HELIX_CAUSE_WORDS = Object.freeze({
@@ -47,6 +48,8 @@ const HELIX_CAUSE_WORDS = Object.freeze({
   lien: 'lien',
   instrument_destroyed: 'destroyed instrument',
 });
+
+const SURRENDER_CLOSERS = Object.freeze(['law:surrenderOfferClosed', 'law:surrenderHold', 'sector:exit', 'dock:docked', 'player:death']);
 
 export const impoundPayPrompt = {
   name: 'impoundPayPrompt',
@@ -95,6 +98,12 @@ export const impoundPayPrompt = {
       this._bus.on('dock:undocked', this._onRestitutionUndock);
       this._bus.on('sector:exit', this._onRestitutionExit);
     }
+    this._onSurrenderOffer = (p) => this._handleSurrenderOffer(p);
+    this._onSurrenderClose = () => getPromptDeck()?.resolveDecision(SURRENDER_DECK_ID);
+    if (this._bus && this._bus.on) {
+      this._bus.on('law:surrenderOffer', this._onSurrenderOffer);
+      for (const event of SURRENDER_CLOSERS) this._bus.on(event, this._onSurrenderClose);
+    }
     this._onHelixOffer = (p) => this._handleHelixOffer(p);
     this._onHelixClose = () => this._dismissHelix();
     if (this._bus && this._bus.on) {
@@ -102,6 +111,28 @@ export const impoundPayPrompt = {
       this._bus.on('sector:exit', this._onHelixClose);
       this._bus.on('dock:docked', this._onHelixClose);
     }
+  },
+
+  // The police stop: give up or run. Running sends nothing; the hail comes round again.
+  _handleSurrenderOffer(p) {
+    const bus = this._bus;
+    const price = Math.max(0, Math.round(Number(p && p.priceCr) || 0)).toLocaleString('en-US');
+    getPromptDeck()?.offerDecision({
+      id: SURRENDER_DECK_ID,
+      kind: 'danger',
+      sender: String((p && p.name) || 'PATROL').toUpperCase(),
+      statusFlag: 'WANTED',
+      headline: 'CUT YOUR ENGINES',
+      detail: `Give up and the guns stop. The bill is ${price} cr.`,
+      choices: [
+        { id: 'surrender', label: 'GIVE UP' },
+        { id: 'run', label: 'RUN', cancel: true },
+      ],
+      onChoose: (choice) => {
+        this._onSurrenderClose();
+        if (choice === 'surrender') bus.emit('law:playerSurrender', {});
+      },
+    });
   },
 
   // Unlike a fine, a warrant can only be paid while still at its sponsor's berth.
@@ -461,6 +492,8 @@ export const impoundPayPrompt = {
   destroy() {
     if (this._bus && this._bus.off) {
       if (this._onOffer) this._bus.off('law:impoundPayOffer', this._onOffer);
+      if (this._onSurrenderOffer) this._bus.off('law:surrenderOffer', this._onSurrenderOffer);
+      for (const event of SURRENDER_CLOSERS) if (this._onSurrenderClose) this._bus.off(event, this._onSurrenderClose);
       if (this._onRefused) this._bus.off('law:impoundPayRefused', this._onRefused);
       this._bus.off('law:sponsorOffer', this._onSponsorOffer);
       this._bus.off('law:sponsorPayRefused', this._onSponsorRefused);

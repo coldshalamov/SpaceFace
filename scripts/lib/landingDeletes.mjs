@@ -474,7 +474,10 @@ export function createLandingChecker({ root = process.cwd(), ref = 'HEAD', lande
 // The foundation rows (jobs with a domain) as the checkout at root holds them on disk. Lives here, not in
 // plans/, so scripts that the landing gate exports (behaviour-lock) load without the plans folder.
 export function readFoundationJobsAt(root) {
-  return JSON.parse(readFileSync(join(root, JOBS_PATH), 'utf8')).briefs.filter(j => j.domain);
+  const plan = JSON.parse(readFileSync(join(root, JOBS_PATH), 'utf8'));
+  const later = new Set((plan.assignments || []).filter(g => g.scope === 'later').flatMap(g => g.parts));
+  // Preserve the complete graph for landing and dependency checks. The picker decides what to offer.
+  return plan.briefs.filter(j => j.domain).map(j => later.has(j.id) ? { ...j, scope: 'later' } : j);
 }
 
 // A landing checker judged at ref of the checkout at root: landed tags come from that ref's own history.

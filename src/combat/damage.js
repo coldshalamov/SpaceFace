@@ -1,4 +1,5 @@
 import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';
+import { haulTakesNoDamage } from '../data/haul.js';
 import { heldBodyGripFactor } from './heldBodyGrip.js';
 import { selectHitSubsystem } from './geometry.js';
 import { ensureCombatant, markCombatEnvironment, syncCombatantBounds } from './runtime.js';
@@ -365,7 +366,8 @@ export function createDamageRouter(context, statusService, options = {}) {
     // Totaled once after incomingScale; the grip grace below reuses it.
     let rawTotal = sumChannels(packet.channels);
     // THROW-01 grip grace: the body on the player's Line is the player's weapon (heldBodyGrip.js).
-    if (target && !packet.flags.structuralHull) {
+    // Wreck damage is sent as structural, and a wreck in a haul takes none of any kind.
+    if (target && (!packet.flags.structuralHull || haulTakesNoDamage(target))) {
       const gripFactor = heldBodyGripFactor(state, target, origin, rawTotal);
       if (gripFactor < 1) {
         for (const channel of catalog.damageModel.channelOrder) packet.channels[channel] = (packet.channels[channel] || 0) * gripFactor;
@@ -1290,13 +1292,6 @@ export function scalarHitToDamagePacket({ damage = 0, damageType = 'kinetic', po
   };
 }
 
-function applyArmorFlat(channels, flat, order) {
-  const total = sumChannels(channels);
-  if (!(total > 0) || !(flat > 0)) return { ...channels };
-  const remaining = Math.max(0, total - Math.min(total, flat));
-  return scaleChannels(channels, remaining / total, order);
-}
-
 // Allocation-free variants of the channel helpers above. The damage router is called once per
 // projectile hit and previously allocated ~6 transient channel objects per call (postShieldRaw,
 // penetratingRaw, postFlatRaw, terminalRaw, subsystemInput, hullInput). These *Into helpers write
@@ -1413,12 +1408,6 @@ function dominantChannel(channels, order) {
 function emptyChannels(order) {
   const out = {};
   for (const channel of order) out[channel] = 0;
-  return out;
-}
-
-function scaleChannels(channels, scale, order) {
-  const out = {};
-  for (const channel of order) out[channel] = Math.max(0, (channels[channel] || 0) * scale);
   return out;
 }
 

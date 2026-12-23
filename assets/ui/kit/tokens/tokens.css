@@ -47,8 +47,8 @@
   --fh-edge: color-mix(in srgb, var(--fh-edge-light) 47%, transparent);
 
   /* type */
-  --fh-face-display: Archivo, system-ui, sans-serif;
-  --fh-face-text: 'Instrument Sans', system-ui, sans-serif;
+  --fh-face-display: Archivo, "SpaceFace Symbols", system-ui, sans-serif;
+  --fh-face-text: 'Instrument Sans', "SpaceFace Symbols", system-ui, sans-serif;
   --fh-size-fine: 12px;
   --fh-size-data: 14px;
   --fh-size-body: 16px;

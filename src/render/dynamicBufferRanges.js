@@ -1042,8 +1042,6 @@ export function releaseDynamicBufferOwner(owner) {
   return unregisterDynamicBufferOwner(owner);
 }
 
-export const disposeDynamicBufferOwner = releaseDynamicBufferOwner;
-
 /**
  * Dispose a coordinator and release every owner it registered. Idempotent so teardown paths
  * may race with a second cleanup attempt without retaining the scene hook or callback state.
@@ -1178,8 +1176,4 @@ export function replaceDynamicBufferAttribute(owner, bindingIndex, attribute, re
   owner.diagnostics.capacity = Number.isFinite(capacity) ? capacity : 0;
   forceOwnerFull(owner, reason);
   return binding;
-}
-
-export function getDynamicBufferOwnerDiagnostics(owner) {
-  return owner ? owner.diagnostics : null;
 }

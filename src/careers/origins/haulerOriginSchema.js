@@ -11,8 +11,6 @@ import {
   HAULER_STEPS,
 } from './haulerOriginData.js';
 
-export const HAULER_ORIGIN_STATE_KEY = 'haulerOrigin';
-export const HAULER_ORIGIN_PATH = 'careers.origins.hauler';
 
 /** @typedef {'idle'|'offered'|'active'|'step_failed'|'completed'|'declined'} HaulerOriginStatus */
 

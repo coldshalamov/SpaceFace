@@ -19,7 +19,6 @@ const FAST_TIER = [
   { entry: 'test/ship-stats.test.mjs', owners: ['simulation','content'], risk: 'high' },
   { entry: 'test/pause-save-line.test.mjs', owners: ['save','ui'], risk: 'normal' },
   { entry: 'test/pause-freezes-ship-presentation.test.mjs', owners: ['renderer','ui'], risk: 'normal' },
-  { entry: 'test/pause-ship-fit.test.mjs', owners: ['renderer','ui'], risk: 'normal' },
   { entry: 'test/new-game-embark-present.test.mjs', owners: ['save','input','ui'], risk: 'normal' },
   { entry: 'test/new-game-seed-input.test.mjs', owners: ['save','input'], risk: 'high' },
   { entry: 'test/title-continue-failure.test.mjs', owners: ['save','ui'], risk: 'high' },

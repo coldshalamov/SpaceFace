@@ -19,7 +19,7 @@ import { stationApronWear } from './stationBerthLights.js';
 import { isPhysicalMachinery, bindMachineryPresentation, machineryPresentationPlace, machineryRequestedPresentation, invalidateMachineryPresentation } from '../core/machineryPresentation.js';
 import { noteLaneFault, serviceFaultEpoch, tryPresentedCall } from '../core/warnDedup.js';
 import { busFaultSummary } from '../core/eventBus.js';
-import { waitForBootInputIdle } from '../core/bootScheduler.js';
+import { waitForBootInput } from '../core/bootScheduler.js';
 import { afterPresent as yieldAfterPresent, createAfterPresentDispatcher,
   yieldForLoadWork as yieldToBrowser } from '../core/pacedSlice.js';
 import { ceresWorkfleetRole, isCeresWorkfleetPlace } from './ceresWorkfleetVisuals.js';
@@ -157,6 +157,7 @@ import {
 import {
   createSpaceReflectionEnvironment,
   SPACE_REFLECTION_PMREM_CUBE_SIZE,
+  pendingReflectionMap,
   SPACE_REFLECTION_PMREM_SIGMA_RADIANS,
 } from './spaceReflectionEnvironment.js';
 import {
@@ -301,7 +302,7 @@ import {
   warmAsteroidInstanceKeys,
   warmAsteroidInstanceVariants,
 } from './instanceLayer/instanceLayer.js';
-import { createCrowdDraw, crowdBodyType } from './instanceLayer/bodyArchetypes.js';
+import { createCrowdDraw, crowdBodyType, crowdProgramLayouts } from './instanceLayer/bodyArchetypes.js';
 import { applyLocalMotionPose } from './instanceLayer/poseOffsets.js';
 import { createScrapClearFlight } from './scrapClearFlight.js';
 import { clearFoundryTapPreparation } from './foundryTapPreparation.js';
@@ -372,8 +373,8 @@ import { NEMESIS_KITS } from '../data/nemesisRival.js';
 import { BREAKAWAY_THIRD_SHIFT_VARIANT_ID } from '../data/heistFacilities.js';
 import { BREAKAWAY_PRESSURE } from '../data/heistMission.js';
 import {
-  ASTEROID_FIELD_CELL, fieldRockPresentationLife, PROJECTILE_FIELD_PROMOTION_LIMIT, promoteAsteroidFieldRock,
-  queryAsteroidField, queryAsteroidFieldNearestSteps, queryAsteroidFieldSteps,
+  ASTEROID_FIELD_CELL, fieldRockPresentationLife, promoteAsteroidFieldRock, queryAsteroidField,
+  queryAsteroidFieldNearestSteps, queryAsteroidFieldSteps,
 } from '../world/asteroidField.js';
 import { laneCommandSink } from '../core/simLaneCommands.js';
 import { entityIndexVersion, indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
@@ -820,7 +821,6 @@ import {
   PURSUIT_RESOLVE_S,
   sectorSecurityOf,
 } from '../data/encounters/planning.js';
-import { ENCOUNTER_PRESENTATION_METADATA } from '../data/encounters/presentation.generated.js';
 import {
   DEPOT_PATROL_ANCHOR_FRAC,
   DEPOT_PATROL_ID_PREFIX,
@@ -859,10 +859,6 @@ import {
   SHADOW_DEPTH_PASS_NODE_CAP,
   driveShadowPolicySteps,
 } from './rendererShared.js';
-
-const PRESENTATION_SELF_REGISTERED_ENCOUNTER_IDS = new Set(
-  ENCOUNTER_PRESENTATION_METADATA.selfRegisteredEncounterIds,
-);
 
 // M2 floating-origin scratch for mesh pose projection (no per-entity allocation).
 const _meshLocalXZ = { x: 0, z: 0 };
@@ -1478,39 +1474,6 @@ function canKeepRepresentativeActorMesh(owner, actor, mesh) {
   const data = mesh.userData;
   return (!data?.fieldRockOrigin && data?.presentationOccupantGeneration === actor.occupantGeneration
     && presentationMeshMatchesEntity(actor, mesh, owner.state)) || owner._canKeepPromotedFieldMesh(actor, mesh);
-}
-
-function foundryGeologyReserveOptions(owner) {
-  const { state, _meshes: meshes } = owner;
-  const pos = presentedPlayer(state)?.pos;
-  const fieldCandidates = pos ? queryAsteroidField(state, pos, firstFlightRockCookRadiusWu(state)).filter((row) => {
-    const sourceLife = fieldRockPresentationLife(row);
-    return sourceLife <= 0 || representativeActorForId(state, row.id)?.fieldRockSourceLife !== sourceLife;
-  }) : [];
-  if (pos && fieldCandidates.length > 1) {
-    const distanceSq = ({ pos: rock }) => (rock.x - pos.x) ** 2 + (rock.z - pos.z) ** 2;
-    fieldCandidates.sort((a, b) => distanceSq(a) - distanceSq(b) || a.id - b.id);
-  }
-  // A live rock without a usable root can claim stock before the next fracture.
-  // Kept mounts already have a visual owner, including pending upgrades.
-  const residentCandidates = [];
-  const addOwedRock = (entity) => {
-    if (entity?.type !== 'asteroid' || entity.alive === false) return;
-    const mesh = meshes?.get(entity.id);
-    if (mesh && (representativeActorForId(state, entity.id) !== entity
-        || canKeepRepresentativeActorMesh(owner, entity, mesh))) return;
-    residentCandidates.push(entity);
-  };
-  for (const entity of state.entityList || []) {
-    if (entity?.type === 'asteroid') addOwedRock(resolveWorldPresentationEntity(state, entity.id));
-  }
-  const view = state.render?.combatActors;
-  if (view?.active === true) {
-    for (const actor of view.entities.values()) {
-      if (actor.type === 'asteroid' && view.owns(actor.id, actor.occupantGeneration)) addOwedRock(actor);
-    }
-  }
-  return { fieldCandidates, fieldBudget: PROJECTILE_FIELD_PROMOTION_LIMIT, residentCandidates };
 }
 
 // PL-61 can hide up to two small Wasps inside the freight string. They use the
@@ -5976,20 +5939,6 @@ function warmKillHulkRoster(owner, enemyIds, sectorId = null) {
   }
 }
 
-const GATE_WING_WARM_DIST = 3000;
-const GATE_WING_WARM_DIST_SQ = GATE_WING_WARM_DIST * GATE_WING_WARM_DIST;
-// The live scene buckets days at the director's DAY_SECONDS (600 — the core 10-sim-minute
-// day); the warm MUST replay planGateScene under the same bucket or it predicts a different
-// rng input and its dedupe key re-arms on a foreign cadence.
-const GATE_SCENE_DAY_SECONDS = 600;
-
-const ECOLOGY_WASP_WARM_ENTITY = Object.freeze({
-  id: 'wreck-ecology:wasp',
-  type: 'ship',
-  factionId: 'faction_reach',
-  data: Object.freeze({ defId: 'ship_wasp', role: 'scavenger' }),
-});
-
 /**
  * Files may leave residency at sector turnover, and entity ids can be recycled.
  */
@@ -9397,6 +9346,7 @@ export const render = {
     // a driver/GPU hiccup.
     this._envMap = null;
     this._envMapTarget = null;
+    scene.userData.sfPendingReflections = pendingReflectionMap(THREE, renderer.capabilities?.maxTextureSize);
     // Three registers WebGLEnvironments.onCubemapDispose lazily when an equirectangular
     // environment source is first rendered. Keep only callbacks added by this renderer's bake
     // delta; the loss handler merges these exact identities with the normal generation probe.
@@ -12725,7 +12675,7 @@ export const render = {
     };
     installHiddenLinkWindow();
     const revealed = () => state.mode === 'flight' && !hiddenLinkWindow();
-    installFlightGpuCounters(renderer, state.render, revealed);
+    installFlightGpuCounters(renderer, state.render, revealed, () => state.run?.wave ?? null);
     // Install before the first-picture observer borrows renderBufferDirect. If
     // installed inside that observation, the guard retains the entire census as
     // its "raw" delegate and restores it on every subsequent flight pass.
@@ -16088,6 +16038,7 @@ export const render = {
       }
     });
     onBus('foundry:machineClock', p => { this._onFoundryMachineClock(p); });
+    onBus('audio:foundryPress', p => { this._onFoundryPressCue(p); });
     onBus('foundry:craneLoad', p => this._foundrySet?.craneLoad(p));
     onBus('foundry:craneWarning', p => this._foundrySet?.warnCrane(p));
     onBus('foundry:craneRelease', p => this._foundrySet?.releaseCrane(p));
@@ -16631,6 +16582,8 @@ export const render = {
     lifecycle.listen(document, 'visibilitychange', this._resizeHandler);
     // Apply persisted video and post settings to the graph.
     this._syncPostOptions();
+    // The picture chain's own shaders, too: a launch then only draws with them.
+    this._renderGraph?.issuePrograms();
   },
 
   destroy() {
@@ -17361,6 +17314,12 @@ export const render = {
     return receipt;
   },
 
+  /** How many Swarm cast files decode at once: one answer for the title's warm and the launch. */
+  _swarmCastConcurrency() {
+    return isMobileRenderContext() ? 2 : Math.min(authoredUpgradeConcurrencyLimit({ opening: true }),
+      resolveDecodeTaskBudgetLimit(globalThis.navigator?.hardwareConcurrency));
+  },
+
   /**
    * A Swarm run is one load of one Plan: the whole cast (every hull the run can field, the arena
    * set and stage, the boss packs) as the manifest names it, decoded from game:scenePrepared so it
@@ -17382,8 +17341,7 @@ export const render = {
         && plan && held.plan === plan && !plan.cancelled && held.handle) return held.handle;
     const handle = bank.loadSector(run.arenaId, {
       owner: 'arrival', state, isSurvival: true, arenaId: run.arenaId, playerShipId,
-      concurrency: isMobileRenderContext() ? 2 : Math.min(authoredUpgradeConcurrencyLimit({ opening: true }),
-        resolveDecodeTaskBudgetLimit(globalThis.navigator?.hardwareConcurrency)),
+      concurrency: this._swarmCastConcurrency(),
     });
     if (!handle) return null;
     session.promises.swarmCastLoad = { arenaId: run.arenaId, playerShipId, plan: bank.planOf(run.arenaId), handle };
@@ -17443,7 +17401,7 @@ export const render = {
           const build = (async () => {
             try {
               await this._finishCrucibleBoundedRosterWarm(warm, { yieldToMain, budgetRemainingMs: () => 60000 });
-              // The census stops waiting for the exemplar builds at 30 s; they may still be going.
+              // A census begun behind the veil stops waiting at 30 s; its builds may still be going.
               await warm.buildsReady;
             } finally {
               built = true;
@@ -17464,6 +17422,8 @@ export const render = {
               : record.compiledUnits < record.units ? 'partial' : 'compiled';
           record.finishedAt = Math.round(nowMs());
           record.programsAtEnd = renderer?.info?.programs?.length ?? null;
+          // Adventure's title step waits for this, and an idle runner has stopped asking for frames.
+          getTitleDwellRunner().wake();
         })();
       }
       return warm;
@@ -17471,6 +17431,25 @@ export const render = {
       stormWarn('program-cache-stage-failed', '[render] swarm program cache stage failed', error);
       this._earlyCrucibleWarm = null;
       return null;
+    }
+  },
+
+  // A crowd is drawn in shared batches, and a batch has its own shaders. The launch asks for them on
+  // the whole warm root; asking body by body here means the driver builds them while the title is up.
+  // The surface lease keeps each batch material, so the launch finds the same one already linked.
+  async _compileCrowdLayouts(warm, unit, isActive) {
+    if (!this._crowdDraw || !this._renderGraph) return;
+    const seen = warm.crowdLayouts || (warm.crowdLayouts = new Set());
+    // The launch walks bodies as children of the warm root, never as actors of their own.
+    const crowd = crowdProgramLayouts([{ userData: {}, children: [unit] }],
+      { lease: this._crowdDraw.surfaceLease, seen });
+    try {
+      if (!crowd.draws.length) return;
+      const visit = each => { for (const draw of crowd.draws) each(draw); };
+      await this._compilePostRoute(POST_PROCESS_ROUTE.GRAPH,
+        { draws: crowd.draws, traverse: visit, traverseVisible: visit }, this.cam.obj, this.scene, { isActive });
+    } finally {
+      crowd.dispose();
     }
   },
 
@@ -17483,8 +17462,8 @@ export const render = {
     if (!warm || !warm.root || !renderer || !scene || !state || !this.cam?.obj) return null;
     const root = warm.root;
     // An issued compile may end after the press; a new unit is taken only on the title. The press is
-    // the mode leaving the menu, not the dwell stopping: a door pressed before its screen has loaded
-    // stops the dwell while the player is still on the title.
+    // the mode leaving the menu, not the dwell stopping: a starved dwell stops while the player is
+    // still on the title.
     const owned = () => this.state === state && root.parent === scene && this._contextLost !== true;
     const onTitle = () => owned() && state.mode === 'menu';
     const taken = warm.compileTaken || (warm.compileTaken = new Set());
@@ -17535,6 +17514,7 @@ export const render = {
         });
       } catch (_) { /* program warm is best-effort */ }
       const ended = Promise.resolve(link)
+        .then(() => (onTitle() ? this._compileCrowdLayouts(warm, unit, owned) : null))
         .catch(() => { /* program warm is best-effort */ })
         .then(() => {
           inFlight.delete(ended);
@@ -17815,7 +17795,7 @@ export const render = {
       const worker = async () => {
         while (cursor < requests.length && alive()) {
           if (this._dwellYieldActive?.()) await (this._dwellYield ? this._dwellYield('scene') : yieldToBrowser());
-          else await waitForBootInputIdle({ isActive: () => alive() && state.mode === 'menu' });
+          else await waitForBootInput({ isActive: () => alive() && state.mode === 'menu' });
           if (!alive()) break;
           const request = requests[cursor++];
           let record = null;
@@ -18148,12 +18128,14 @@ export const render = {
     // minted during the builds land inside the allSettled wait. A still-running
     // tail finishes in flight like a late decode — the settle arm re-arms on
     // post-snapshot pendingAttachments pushes.
+    // On the title there is no veil to hold up, so the census closes only when the build it is
+    // counting has finished: closing it early turned every later body away from its real art.
     if (warm.buildsReady) {
       const buildsWaitMs = Math.max(0, Math.min(budgetLeft() - 12000, 30000));
-      await Promise.race([
+      await (state.mode === 'menu' ? warm.buildsReady : Promise.race([
         warm.buildsReady,
         new Promise((resolve) => setTimeout(resolve, buildsWaitMs)),
-      ]);
+      ]));
       // A failed continuation already tore the warm down — its root is detached
       // and both latches cleared; the census below would only fill a dead root.
       if (warm.building !== true) return null;
@@ -18562,7 +18544,13 @@ export const render = {
       canRun: () => this.state?.menuContinueSavePresent !== true || runner.focusedDoor() === 'swarm',
       holdArmed: true,
     });
-    once('title-adventure-opening', 'continue', 2, () => this._beginMenuAdventureOpeningWarm());
+    // Adventure's opening waits while Swarm's warm runs, so it does not slow it, unless the player
+    // points at Adventure. The step keeps its arming while it waits.
+    once('title-adventure-opening', 'continue', 2, () => this._beginMenuAdventureOpeningWarm(), {
+      canRun: () => this.state?.render?.titleSwarmWarm?.outcome !== 'running'
+        || runner.focusedDoor() === 'continue' || runner.focusedDoor() === 'adventure',
+      holdArmed: true,
+    });
   },
 
   /** Start the door's Swarm run load on the loader at RUNWAY class; the launch joins and promotes it. */
@@ -18572,8 +18560,10 @@ export const render = {
     if (!state || state.mode !== 'menu' || !bank || !this.renderer || !this.renderer.domElement) return null;
     const door = forecast || doorSwarmRoundForecast();
     if (!door || typeof door.arenaId !== 'string' || !door.arenaId) return null;
+    // The same list and width as the launch's own request, so the launch finds nothing left to add.
     const handle = bank.prefetchSector(door.arenaId, {
-      owner: 'title', state, isSurvival: true, arenaId: door.arenaId,
+      owner: 'title', state, isSurvival: true, arenaId: door.arenaId, playerShipId: door.hullId,
+      concurrency: this._swarmCastConcurrency(),
     });
     if (!handle) return null;
     this._titleSwarmLoad = handle;
@@ -27776,7 +27766,15 @@ export const render = {
 
   _touchPostRoute(route, subject, camera, lightingScene, options) {
     const target = this._renderGraph?.sceneTarget;
-    return touchSubjectOnExactTarget(this.renderer, target ?? null, subject, camera, lightingScene, options);
+    // The title's private draws come before the reflection map is baked. Without the stand-in each one
+    // built a shader no fight uses, and the last of them were still building when Launch wanted its own.
+    const pendingReflections = lightingScene?.environment === null ? lightingScene.userData?.sfPendingReflections : null;
+    if (pendingReflections) lightingScene.environment = pendingReflections;
+    try {
+      return touchSubjectOnExactTarget(this.renderer, target ?? null, subject, camera, lightingScene, options);
+    } finally {
+      if (pendingReflections) lightingScene.environment = null;
+    }
   },
 
   _warmPostProcess(scene, camera) {

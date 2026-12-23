@@ -204,10 +204,6 @@ export function setHudGeometry(doc, geometry) {
   }
 }
 
-export function getHudGeometry(doc) {
-  return doc ? hudGeometryByDoc.get(doc) || null : null;
-}
-
 /** Cached rectangle for one element from the HUD geometry owner, or null when unseen. */
 export function cachedHudRect(doc, el) {
   const geometry = doc ? hudGeometryByDoc.get(doc) : null;

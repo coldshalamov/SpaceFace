@@ -20,14 +20,17 @@ function radiatorMachineRows(site, rt, simTime = 0) {
       const known = typeof m.defId === 'string' ? SITE_MACHINE_BY_ID.get(m.defId) : null;
       ratio = known && known.power > 0 ? 1 : 0;
     }
-    // A raid-switched-off machine makes no heat and sheds none on its account,
-    // whatever its network carries (strict >: equality is back on).
-    if (Number(m.raidDownUntil) > now) ratio = 0;
+    // A raid-switched-off machine is shut down in the kernel (strict >: equality
+    // is back on): ratio 0 stops its draw heat, and the shutdown flag stops the
+    // generation heat ratio-zeroing cannot reach (a Gas Tap's output heat).
+    const raided = Number(m.raidDownUntil) > now;
+    if (raided) ratio = 0;
     rows.push({
       id: m.id,
       defId: m.defId,
       profile: rt.geo && rt.geo[m.id],
       powerRatio: ratio,
+      shutdown: raided,
       mode: m.mode,
       col: m.col,
       row: m.row,

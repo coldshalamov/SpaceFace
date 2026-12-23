@@ -91,7 +91,8 @@ test('production exports and worker serialization retain original host contracts
  assert.equal(typeof createIntro2DEngine,'function');assert.equal(typeof createIntroGLEngine,'function');assert(INTRO_GL_SOURCES);
  const engine=readFileSync(new URL('../src/ui/loadingTerminalArt.js',import.meta.url),'utf8');
  assert(engine.includes('tableau?.continuous'));assert(engine.includes('matteRetention'));assert(engine.includes('context-lost'));assert(engine.includes("case 'stop':"));
- assert(engine.includes('createSignalTableaux.toString()'));assert(!engine.includes('CONTINUUM_PLACEHOLDER'));
+ assert(!engine.includes('CONTINUUM_PLACEHOLDER'));
+ const revived=runInNewContext(`(${createSignalTableaux.toString()})({})`);assert.equal(revived.sample(1.5).bodies.length,6);revived.dispose();
 });
 test('preview controls do not reintroduce act selection or a looping time modulo',()=>{
  const html=readFileSync(new URL('../scripts/loading-signal-tableaux-proof.html',import.meta.url),'utf8'),js=readFileSync(new URL('../scripts/loading-signal-tableaux-proof.mjs',import.meta.url),'utf8');

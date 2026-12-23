@@ -349,20 +349,6 @@ function towPickFor(derived) {
   return pick;
 }
 
-/**
- * The heaviest roster hull at or under the line's printed rating. This is the same
- * `towClassMassFor` number the Ship Sheet prints as Muscle, so the band's lead and the sheet's
- * Muscle rank can never disagree.
- */
-export function towableHullFor(derived) {
-  return towPickFor(derived).hull;
-}
-
-/** True when the printed rating covers the heaviest roster hull. */
-export function towCoversRoster(derived) {
-  return towPickFor(derived).coversRoster;
-}
-
 /** The heaviest ROSTER hull at or under `massT`, so the sentence can name a ship the player knows. */
 export function heaviestHullWithin(massT) {
   let best = null;
@@ -370,17 +356,6 @@ export function heaviestHullWithin(massT) {
     const m = finite(shipDef.mass, 0);
     if (m <= 0 || m > massT) continue;
     if (!best || m > finite(best.mass, 0) || (m === finite(best.mass, 0) && shipDef.id < best.id)) best = shipDef;
-  }
-  return best;
-}
-
-/** The lightest hull the line canNOT get under way — the thing just out of reach. */
-export function lightestHullAbove(massT) {
-  let best = null;
-  for (const shipDef of SHIPS) {
-    const m = finite(shipDef.mass, 0);
-    if (m <= massT) continue;
-    if (!best || m < finite(best.mass, 0) || (m === finite(best.mass, 0) && shipDef.id < best.id)) best = shipDef;
   }
   return best;
 }
@@ -539,8 +514,6 @@ export function fieldDeployFor(fittings) {
 //   field { kind:'field', fieldKind?, radiusWu? } — a field in the water, optionally of a kind/size
 // A bare `{ massT }` (no kind) is a legacy tow door — the form the first revisitNeed rows used.
 // ---------------------------------------------------------------------------------------------
-
-export const REVISIT_DOOR_KINDS = Object.freeze(['tow', 'slam', 'line', 'field']);
 
 export function revisitDoorState({ derived, fittings } = {}, need) {
   if (!need || typeof need !== 'object') return null;

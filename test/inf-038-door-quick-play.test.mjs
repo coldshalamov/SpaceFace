@@ -5,18 +5,11 @@
 // run. Malformed pastes fail closed with a useful error; no account or service anywhere.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
 import {
   applyRunShareCode,
   doorRunShareCode,
 } from '../src/ui/screens/shareCode.js';
-
-const DOOR_SOURCE = readFileSync(
-  fileURLToPath(new URL('../src/ui/screens/crucible.js', import.meta.url)),
-  'utf8',
-);
 
 const QUICK = {
   starterId: 'physics_toolkit',
@@ -87,9 +80,4 @@ test('INF-038: malformed pastes fail closed with a useful error', () => {
     assert.equal(res.ok, false);
     assert.ok(typeof res.error === 'string' && res.error.length > 0, 'the door has words for it');
   }
-});
-
-test('INF-038: the door carries Copy code and the daily identity', () => {
-  assert.match(DOOR_SOURCE, /Copy code/, 'the share-code action goes both ways');
-  assert.match(DOOR_SOURCE, /Today's challenge/, 'the daily challenge names its date and seed');
 });

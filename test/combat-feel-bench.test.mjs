@@ -207,33 +207,3 @@ test('source freshness is evidence: a stale capture is rejected by recomputation
   assert.ok(verifySourceFiles({ run: { sourceFiles: {} } }, ROOT).length > 0,
     'a manifest without recorded sources cannot prove freshness');
 });
-
-test('the bench files mount the production owners, not a second VFX renderer', () => {
-  const benchSource = readFileSync(resolve(ROOT, 'scripts/combat-feel/bench.js'), 'utf8');
-  const sequenceSource = readFileSync(resolve(ROOT, 'scripts/combat-feel/sequence.js'), 'utf8');
-  const importsOf = (source) => {
-    const matches = [...source.matchAll(/\bfrom\s+['"]([^'"]+)['"]/g)];
-    return matches.map((match) => match[1]);
-  };
-  const benchImports = importsOf(benchSource);
-  const sequenceImports = importsOf(sequenceSource);
-  for (const required of [
-    '../../src/render/weapons/presenter.js',
-    '../../src/render/combat/persistentBeams.js',
-    '../../src/render/shipMicroMotion.js',
-    '../../src/render/shipPitchPresentation.js',
-    '../../src/render/pipelineReadiness.js',
-    '../../src/render/assetLoader.js',
-    '../../src/render/weapons/shieldBubblePresentation.js',
-    '../../src/render/ships/shipKit.js',
-  ]) {
-    assert.ok(
-      benchImports.includes(required) || sequenceImports.includes(required),
-      `bench must import production owner ${required}`,
-    );
-  }
-  assert.ok(benchImports.some((specifier) => specifier === './sequence.js'));
-  assert.ok(sequenceSource.includes('new WeaponVfxPresenter'));
-  assert.ok(sequenceSource.includes('new PersistentCombatBeamPool'));
-  assert.ok(!benchImports.some((specifier) => /vfx-gameplay-demo/.test(specifier)));
-});

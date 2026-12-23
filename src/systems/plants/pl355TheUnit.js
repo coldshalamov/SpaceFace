@@ -36,8 +36,6 @@ export const UNIT_TUNING = Object.freeze({
   memoryCap: 12,
 });
 
-export const PL_355_UNIT_STAMP = 'plantsPl355UnitUntil';
-
 export function unitMeasureLine(callsign) {
   return `one ${callsign} of fuel`;
 }

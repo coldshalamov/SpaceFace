@@ -32,10 +32,7 @@ export function createTetherCableEventMethods({
     }
     cable.fade = 0;
     cable.wasActive = false;
-    for (const root of [cable.mesh, cable.glow, cable.band, cable.anchorCore]) {
-      if (root) root.visible = false;
-    }
-    for (const strand of cable.strands || []) strand.mesh.visible = false;
+    if (cable.mesh) cable.mesh.visible = false;
   }
 
   return {

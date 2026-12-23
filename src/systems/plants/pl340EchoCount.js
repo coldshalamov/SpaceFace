@@ -250,5 +250,3 @@ export const pl340EchoCount = {
     }
   },
 };
-
-export const pl340EchoCountPlant = pl340EchoCount;

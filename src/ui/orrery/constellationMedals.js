@@ -19,6 +19,7 @@
 // under each tick, a bone bead that slides to the current word.
 
 import { ensureStyle } from '../kit/style.js';
+import { canvasFont } from '../canvasFonts.js';
 import { svg, polar, arcD, ticksD } from './svg.js';
 import { injectOrrery } from './tokens.js';
 import { createSpring, reducedMotion } from './motion.js';
@@ -302,7 +303,7 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
     if (typeof measure === 'function') { const w = measure(t, px); if (Number.isFinite(w) && w > 0) return w; }
     try {
       if (!g2) g2 = doc.createElement('canvas').getContext('2d');
-      g2.font = `650 ${px}px Archivo, system-ui, sans-serif`;
+      g2.font = canvasFont(650, px, 'label');
       return g2.measureText(t).width * 1.14 + t.length * px * 0.12;
     } catch (_) { return t.length * px * 0.84; }
   };

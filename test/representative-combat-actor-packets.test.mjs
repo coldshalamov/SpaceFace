@@ -29,8 +29,7 @@ import { createVisualFactory } from '../src/render/visualFactory.js';
 import { hasExplicitAuthoredGeologyPresentation } from '../src/core/presentationAdmission.js';
 import { createRenderTableReader, createRenderTableWriter, RENDER_ROW, RENDER_ROW_STRIDE } from '../src/core/renderTable.js';
 import { ensurePhysicsBodySpec } from '../src/core/physicsAuthority.js';
-import { fieldRockPresentationLife, insertAsteroidFieldRock, promoteAsteroidFieldRock } from '../src/world/asteroidField.js';
-import { collectMeshPresentationEntities, presentationCollectRadius } from '../src/world/presentationSources.js';
+import { fieldRockPresentationLife, promoteAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { ASTEROIDS } from '../src/data/mining.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { applySectorAnchors } from '../src/data/sectorAnchors.js';
@@ -54,8 +53,6 @@ import { spawnPayloadEntity } from '../src/combat/industrialBeam.js';
 import { createFreightLaneDirector, FREIGHT_DEBUT_WAVE, FREIGHT_FIRST_DEPART_S } from '../src/systems/freightLane.js';
 import { weaponDrawKey } from '../src/render/weapons/recipes.js';
 import { adventureTrafficVisualReserveRows } from '../src/runtime/adventureTrafficRecipes.js';
-import { createAdventureFieldPictureCollector } from '../src/runtime/adventureFieldPicture.js';
-import { createAdventurePlacePictureCollector } from '../src/runtime/adventurePlacePicture.js';
 import { FIRST_ADVENTURE_SPECTRUM_KEY } from '../src/runtime/adventureSpectrumRecipes.js';
 import { SPECTRUM_PLACEMENTS } from '../src/data/spectrum/placements.js';
 import { createSpectrumModel } from '../src/systems/spectrum/model.js';
@@ -135,7 +132,6 @@ test('every authored live Spectrum body has a stable binary recipe and cannot du
   t.after(() => core.destroy());
   state.run = { kind: 'adventure' };
   state.world.enterSerial = 1;
-  const collect = createAdventurePlacePictureCollector();
   const allAssetIds = new Set();
   const allRecipeKeys = new Set();
   for (const [sectorId, caseIds] of Object.entries(SPECTRUM_PLACEMENTS)) {
@@ -156,13 +152,10 @@ test('every authored live Spectrum body has a stable binary recipe and cannot du
         allAssetIds.add(recipe.data.placeId);
         assert.deepEqual(recipe.data, entity.data);
       }
-      assert.deepEqual(collect(state), { status: 'ready', places: [] });
       if (caseId === 'spectrum_cold_parallax') {
         const buoy = state.entities.get(model.bindings[0].entityId);
         const altered = { ...buoy, data: { ...buoy.data, placeId: 'place_unknown' } };
         assert.equal(representativeCombatRecipeForEntity(altered), undefined);
-        const unsupported = { ...state, entityIndex: { ready: false }, entityList: [altered] };
-        assert.match(collect(unsupported).reason, /requires a live presentation owner/);
       }
       clearSpectrumBodies(state, helpers);
     }
@@ -354,7 +347,7 @@ test('the public Swarm Play Hornet and its free opening gun have an exact packet
   const setup = swarmPlaySetup({ seed: 7153, arenaId: 'helios_core' });
   assert.equal(setup.hullId, SWARM_DEFAULT_HULL_ID);
   assert.equal(setup.hullId, 'ship_hornet');
-  const { slotIndex, defId } = setup.retryOpeningEquipment.gun;
+  const { slotIndex, defId } = setup.loadout[0];
   const fittings = [];
   fittings[slotIndex] = defId;
   const player = actor(makeShipEntitySpec(setup.hullId, {
@@ -1008,53 +1001,6 @@ test('ordinary Helios live geology and actual fractured pieces draw with the sam
   assert.equal(snapshot.rows[parentOffset + RENDER_ROW.VISUAL_KEY], 0);
 });
 
-test('Adventure field packets match the native camera and player runway across a rebase', () => {
-  const state = createGameState(19);
-  const player = { id: 400, occupantGeneration: 3, pos: { x: 10_000, z: -8_000 }, maxSpeed: 160 };
-  state.playerId = player.id;
-  state.entities.set(player.id, player);
-  state.simTime = 2;
-  Object.assign(state.world, { currentSectorId: 'helios', enterSerial: 4, frameOrigin: { x: 9_000, z: -8_200 } });
-  const camera = { zoom: 144, liveZoom: 175, composedZoom: 250, fov: 54, aspect: 2, tilt: 60 };
-  state.camera = camera;
-  const radius = presentationCollectRadius(state);
-  const lookX = player.pos.x + 1.5 * radius;
-  camera.focus = { x: lookX - state.world.frameOrigin.x, z: player.pos.z - state.world.frameOrigin.z };
-  const insert = (x, vel = 0) => insertAsteroidFieldRock(state, {
-    pos: { x, z: player.pos.z }, vel: { x: vel, z: 0 }, lastExactT: 0, radius: 8,
-  });
-  const playerRock = insert(player.pos.x - 0.3 * radius);
-  const overlap = insert(player.pos.x + 0.6 * radius);
-  const cameraRock = insert(lookX + 0.2 * radius);
-  const inbound = insert(lookX + radius + 180 + 480, -240);
-  insert(lookX + radius + 180, 240);
-  const collect = createAdventureFieldPictureCollector();
-  const native = collectMeshPresentationEntities(state)
-    .filter(row => row.fieldResident).map(row => row.id).sort((a, b) => a - b);
-  assert.deepEqual(native, [playerRock.id, overlap.id, cameraRock.id, inbound.id]);
-  assert.deepEqual(collect(state).rocks.map(row => row.id), native);
-
-  const frame = {
-    ...camera, focusX: camera.focus.x, focusZ: camera.focus.z,
-    frameOriginX: state.world.frameOrigin.x, frameOriginZ: state.world.frameOrigin.z,
-    playerId: player.id, playerGeneration: player.occupantGeneration,
-    sectorId: state.world.currentSectorId, enterSerial: state.world.enterSerial,
-  };
-  state.world.frameOrigin = { x: 21_000, z: -9_000 };
-  state.camera = { zoom: 144, fieldRunwayFrame: frame };
-  const picture = collect(state);
-  assert.deepEqual(picture.rocks.map(row => row.id), native);
-  assert.equal(collect(state), picture);
-  assert.equal(picture.rocks[2].fieldRockSourceLife, fieldRockPresentationLife(cameraRock));
-  assert.deepEqual(picture.rocks[3].pos, inbound.pos, 'wire position stays on its shelf-time anchor');
-
-  for (const wrongIdentity of [{ playerGeneration: 2 }, { sectorId: 'other' }, { enterSerial: 3 },
-    { frameOriginZ: undefined }]) {
-    state.camera.fieldRunwayFrame = { ...frame, ...wrongIdentity };
-    assert.deepEqual(collect(state).rocks.map(row => row.id), [playerRock.id, overlap.id]);
-  }
-});
-
 test('native Helios named boulders keep their dormant art and source identity after promotion', (t) => {
   const state = createGameState(19);
   const bus = createBus(), helpers = {};
@@ -1066,17 +1012,9 @@ test('native Helios named boulders keep their dormant art and source identity af
   const dormantRocks = field.boulders.map(def => geology._spawnAuthoredBoulder(
     sector, field, { _homeSectorId: sector.id }, def,
   ));
-  const player = { id: -1, pos: dormantRocks[0].pos, maxSpeed: 160 };
-  const collect = createAdventureFieldPictureCollector();
-  const authority = { ...state, entities: new Map([[player.id, player]]), playerId: player.id };
-  const picture = collect(authority);
-  assert.equal(picture.status, 'ready');
-  assert.equal(picture.rocks.length, dormantRocks.length);
-  assert.equal(collect(authority), picture);
   const sources = dormantRocks.map(dormant => ({
     dormant, live: promoteAsteroidFieldRock(state, dormant.id, helpers, '47a-opening'),
   }));
-  assert.deepEqual(collect(authority).rocks, []);
   const { view, publish } = harness(sources.map(({ live }) => live), sources.length + 1);
   assert.ok(view.apply(publish()));
   const factory = createVisualFactory();
@@ -1089,10 +1027,7 @@ test('native Helios named boulders keep their dormant art and source identity af
     for (const key of ['typeId', 'substance', 'material', 'tint', 'fieldId', 'asteroidSlotId', 'authoredBoulderId']) {
       assert.equal(drawn.data[key], dormant.data[key], key);
     }
-    const stocked = picture.rocks.find(rock => rock.id === dormant.id);
-    assert.equal(stocked.fieldRockLife, drawn.fieldRockSourceLife);
-    assert.deepEqual(stocked.pos, dormant.pos);
-    const before = factory.build(stocked).userData.asteroidBody;
+    const before = factory.build(dormant).userData.asteroidBody;
     const after = factory.build(drawn).userData.asteroidBody;
     assert.equal(before.geometry, after.geometry);
     assert.equal(before.material, after.material);

@@ -30,7 +30,6 @@ import { ILEX_ARK } from '../../data/ilexArk.js';
 import { ilexGreenhouseFor, ilexGreenhouseReply } from '../../data/ilexGreenhouse.js';
 import { SORI_COMPARISON_CONTACT_ID, soriComparisonContact, soriComparisonReply } from '../../data/soriComparisonReturn.js';
 import { FACTION_BY_ID } from '../../data/factions.js';
-import { BINDINGS } from '../bindings.js';
 import { SECTORS, SECTOR_BY_ID, surveyDataPrice } from '../../data/sectors.js';
 import { COMMODITIES, COMMODITY_BY_ID }  from '../../data/commodities.js';
 import { economyLiveEvents } from '../../economy/marketModel.js';
@@ -88,6 +87,7 @@ import {
   STORY_REWARD_BUYERS, storyBuyerOffersAt, storyBuyerRepDeltas, storyBuyerRow,
 } from '../../data/storyRewardBuyers.js';
 import { pluralWord } from '../numberFormat.js';
+import { openingJob } from '../../onboarding/openingQuiet.js';
 
 
 /* ── lookup tables ──────────────────────────────────────────────────── */
@@ -340,16 +340,6 @@ const LAST_NAMES = [
 ];
 
 const ROLES = ['barkeep','merchant','pilot','smuggler','engineer','bounty_hunter','miner'];
-
-const ROLE_LABELS = {
-  barkeep:       'Barkeep',
-  merchant:      'Merchant',
-  pilot:         'Pilot',
-  smuggler:      'Smuggler',
-  engineer:      'Engineer',
-  bounty_hunter: 'Bounty Hunter',
-  miner:         'Miner',
-};
 
 const ROLE_LINES = {
   barkeep:       'Pull up a stool. What can I do for you?',
@@ -986,32 +976,6 @@ function missionOfferAvailable(ctx, missionId) {
   return false;
 }
 
-function missionLogLabel() {
-  return 'Mission Log (' + BINDINGS.missionLog.label + ')';
-}
-
-function getScreenManager(ctx) {
-  if (ctx && ctx.screenManager) return ctx.screenManager;
-  if (ctx && ctx.screens && ctx.screens.pushScreen) return ctx.screens;
-  const ui = ctx && ctx.registry && ctx.registry.get && ctx.registry.get('ui');
-  if (ui && ui.screenManager) return ui.screenManager;
-  if (ui && ui.manager) return ui.manager;
-  return null;
-}
-
-function openMissionLog(ctx) {
-  const mgr = getScreenManager(ctx);
-  if (mgr && typeof mgr.pushScreen === 'function') {
-    mgr.pushScreen('missionLog');
-    return true;
-  }
-  if (ctx && ctx.bus && typeof ctx.bus.emit === 'function') {
-    ctx.bus.emit('ui:pushScreen', { id: 'missionLog' });
-    return true;
-  }
-  return false;
-}
-
 function commodityName(id) {
   const c = COMMODITY_BY_ID.get(id);
   return c ? c.name : commodityDisplayName(id);
@@ -1019,10 +983,6 @@ function commodityName(id) {
 function stationName(id, state) {
   const info = barStationInfo(id, state);
   return info ? info.station.name : id;
-}
-function sectorForStation(id, state) {
-  const info = barStationInfo(id, state);
-  return info ? info.sector : null;
 }
 
 function stationFor(stationId, state) {
@@ -1131,7 +1091,8 @@ function tethysCapsuleRunOffer(state, stationId) {
 
 // RC-30: this station's news or nothing — a Ceres event is not Helios gossip.
 export function localEconEvent(state, stationId) {
-  return getEconEvents(state).find((ev) => ev && ev.stationId === stationId) || null;
+  // A whole-market event ('*') has no good to name.
+  return getEconEvents(state).find((ev) => ev && ev.stationId === stationId && ev.commodityId !== '*') || null;
 }
 
 function securityLabel(sec) {
@@ -1761,7 +1722,9 @@ export function buildReply(role, choiceId, ctx, stationId, contact = null) {
             missionOffer: offer,
           };
         }
-        return { text: 'Board\'s empty right now. Try a bigger station or come back later — jobs cycle regularly.' };
+        return { text: openingJob(state)
+          ? 'You already have one. Kessler\'s rock. Rope it, bring it back, and the desk opens up.'
+          : 'Board\'s empty right now. Try a bigger station or come back later — jobs cycle regularly.' };
       }
       if (choiceId === 'outside') {
         const danger = dangerousSector(stationId, state);
@@ -2180,4 +2143,3 @@ function buildCanonicalReply(contact, choiceId, ctx, stationId) {
 }
 
 /* ── main panel export ──────────────────────────────────────────────── */
-

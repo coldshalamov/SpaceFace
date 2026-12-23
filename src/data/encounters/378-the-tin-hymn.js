@@ -207,6 +207,15 @@ export default defineEncounter(trigger, {
     "actor": "faction_free"
   },
   "livedVignette": true,
+  "stranger": {
+    "sectorId": "sector_helios_prime",
+    "at": {
+      "x": 215,
+      "z": -70
+    },
+    "noticeR": 700,
+    "minSimS": 900
+  },
   "motive": "lane_courtesy",
   "engagementTrigger": "hailed",
   "title": "TIN HYMN",

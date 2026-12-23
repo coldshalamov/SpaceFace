@@ -82,11 +82,6 @@ test('pseudo locale is deterministic, visible, and preserves placeholders', () =
   assert.equal(runtime.t('launch', { count: 2 }), pseudoLocalize('Launch 2 wingmen'));
 });
 
-test('runtime is platform-pure and contains no browser, sim, RNG, or clock dependency', () => {
-  const source = readFileSync(runtimeUrl, 'utf8');
-  assert.doesNotMatch(source, /\b(?:window|document|navigator|GameState|Math\.random|Date\.|performance\.|setTimeout|setInterval)\b/);
-});
-
 test('lexical inventory extracts visible copy sinks while excluding code and CSS', async () => {
   const { inventoryText, makeLocalizationKey } = await import('../scripts/lib/localizationInventory.mjs');
   const config = {

@@ -71,7 +71,7 @@ Sites (`src/data/sites.js`):
 - `CONTACT_YIELD` per min: matrix 1.2, basalt 0.45, ore by tier 1.2, 0.8, 0.45, 0.18, 0.06; gas 8 MW.
 - `CONTACT_RULES`: ice beside a processor cools it (1, 1.5, 2 times); copper and crystal veins conduct power; three basalt contacts seat a heavy machine.
 - `SITE_BALANCE`: lane 12 units per min, lane store 80 plus 12 per cell, `podCapacity` 12, launch cooldown 20 s, pod loss 0.03 plus 0.3 times danger (cap 0.35), `podSalvageMult` 0.92, `linkRangeWu` 2600, `linkMaxPerSite` 6, `maxDefensesPerSite` 8.
-- `RAID_RULES`: `lootShare` 0.2, `minStockU` 12. A raid is a seeded check every 180 s in `beltEmpireSystem.js`, not a fight.
+- `RAID_RULES`: `lootShare` 0.2 (the builder skill halves it). Raids: `yardAlarm.js` looks every 300 s in flight for the claim in this sector worth 1,500 cr or more and gives 45 s to get within 1,200 WU of its rock. Arrive and `yardRaid.js` runs the fight; stay away and it takes the share, unless there is one turret for every two raiders. Docking, dying or leaving the sector drops the alarm.
 - `SITE_THERMAL` conduction per solid contact: ore 1.5, basalt 1.2, matrix 0.7, gas 0. `SITE_STRUCTURE`: rumble 8 s, fracture 12 s.
 - The first installed machine claims the rock. `sm_massline_core` is unique per rock.
 - A dug-out contact pays nothing for good. `PACKED_FILL` (one `cmdty_regocrete`) is the only way to close a cell.
@@ -83,7 +83,7 @@ Sites (`src/data/sites.js`):
 - Mass-to-look mapping as data with a monotonic test, six base meshes by four material shaders, and field generation with clusters, lanes and a density gradient (CX-087). Rocks today are seeded by `FIELDS` and `rockSubstanceForSlot` with no lane composition. Render jobs in `plans/first-hour/fh2-jobs.json`: `render-frame.bodies-rocks`, `rc.rocks-instances`, `rc.rocks-surface`, `render-frame.rock-material-triplanar`.
 - Buildings drawn on the rock from kit parts, each with its own light source, interior cells as a lit mine-mouth, and a yard readable from 2,000 WU as warm lights (CX-152). Related job: `rc.asteroid-works-look` covers the board look only.
 - Transport drones (a boxy hauler at 0.8 of the Kestrel's speed) and security drones (a Wasp silhouette, escort weave) as physical bodies that fly the lane, can be towed, hit or destroyed, and escort (CX-152, R4). `BELT_DRONE_TYPES` drones are records only today.
-- Raids on your works as named Swarm rounds on your own ground (R9, `01_THE_GAME.md`). Today a raid is the seeded stock-loss check.
+- Raids on your works as named Swarm rounds on your own ground (R9, `01_THE_GAME.md`). Today there is one round, Knock Knock.
 - Heat, signature, structure, belt links (`linkRangeWu`) and `sm_mass_driver` (a link boost) exist. The one open piece of the old cluster tier is an assembly frame that builds a station in the flight world; no code has one (ASTEROID_OPS_VISION).
 - In the rover: ice dug without the Industry ice skill shatters to nothing, gas vents for 3 s and pushes the rover up 2 cells, the camera leads downward when digging (CX-128).
 - Rover input as menu-context actions (job `ui-screens.drill-rover-context`); mining and claims selling through the contract core (job `meta.industry-01`).

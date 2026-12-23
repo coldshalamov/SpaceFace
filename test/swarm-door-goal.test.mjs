@@ -3,7 +3,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { setGamepadPromptBindings, setPromptDevice } from '../src/ui/bindings.js';
 import { SHIPS } from '../src/data/ships.js';
 import { lastCrucibleSetup, clearCrucibleSetup, requestCrucibleRun, swarmPlaySetup } from '../src/ui/crucibleLaunch.js';
 import { createGameState } from '../src/core/gameState.js';
@@ -73,6 +72,12 @@ test('earned rows stop being the chase; threshold-less rows are worded by their 
   assert.deepEqual(doorGoalLines(veteran, null), ['Draftless opens — win the authored run']);
 });
 
+/** A pilot with one finished run in the book meets the full door, not a new pilot's simple one. */
+function oneFinishedRun(profile) {
+  profile.records.lifetime.runs = 1;
+  profile.records.lifetime.deepestWave = 3;
+}
+
 function mountDoor(mutate) {
   clearCrucibleSetup();
   useCrucibleMetaStorage(memoryStorage());
@@ -122,6 +127,7 @@ function mountDoor(mutate) {
 
 test('the mounted Swarm door renders the goal line under the Play key', () => {
   const ranked = mountDoor((profile) => {
+    oneFinishedRun(profile);
     profile.ladder.arenas.helios_core = { zones: { 0: { stars: 2 } }, checkpoint: 1, bestWave: 9 };
   });
   try {
@@ -146,13 +152,25 @@ test('the mounted Swarm door renders the goal line under the Play key', () => {
     useCrucibleMetaStorage(null);
   }
 
+  const second = mountDoor(oneFinishedRun);
+  try {
+    const goal = second.root.querySelector('.sf-door-goal');
+    assert.ok(goal, 'the visit after a first run gets its one line');
+    assert.equal(goal.hidden, false);
+    const lines = [...goal.querySelectorAll('.sf-door-goal__line')].map((node) => node.textContent);
+    assert.deepEqual(lines, ['Web Weaver opens after your next finished run'],
+      'with no ladder record it names only the next unlock');
+  } finally {
+    second.screen.dispose();
+    second.restore();
+    useCrucibleMetaStorage(null);
+  }
+
   const fresh = mountDoor(null);
   try {
     const goal = fresh.root.querySelector('.sf-door-goal');
-    assert.ok(goal, 'a fresh profile still gets its one line');
-    const lines = [...goal.querySelectorAll('.sf-door-goal__line')].map((node) => node.textContent);
-    assert.deepEqual(lines, ['Web Weaver opens after your next finished run'],
-      'a fresh profile shows only the next unlock');
+    assert.equal(goal.hidden, true, 'a pilot with no finished run is shown nothing to chase');
+    assert.equal(goal.querySelectorAll('.sf-door-goal__line').length, 0);
   } finally {
     fresh.screen.dispose();
     fresh.restore();
@@ -160,40 +178,8 @@ test('the mounted Swarm door renders the goal line under the Play key', () => {
   }
 });
 
-test('the live throw card tracks device and button remaps while the pilot keeps focus', t => {
-  const { root, screen, restore } = mountDoor(null);
-  t.after(() => {
-    screen.dispose();
-    setPromptDevice('kbm');
-    setGamepadPromptBindings(null);
-    restore();
-    useCrucibleMetaStorage(null);
-  });
-  const card = root.querySelector('.sf-play__explain');
-  const cap = card.querySelector('.sf-play__power-key');
-  const details = card.querySelector('.sf-play__details');
-  assert.equal(cap.textContent, 'RMB');
-  assert.equal(details.hidden, true);
-  card.focus();
-  assert.equal(screen.onKey({ key: 'Enter' }), false, 'reading the throw cannot also launch');
-  card.click();
-  assert.match(details.textContent, /orbit.*peeks/);
-  assert.equal(card.getAttribute('aria-expanded'), 'true');
-  setPromptDevice('gamepad');
-  assert.match(cap.textContent, /LB.*X/);
-  setGamepadPromptBindings({ telekinesis: ['r1+action'], fire: ['l2'] });
-  assert.match(cap.textContent, /RB.*X/);
-  assert.match(card.querySelector('.sf-play__release').textContent, /LT/);
-  setPromptDevice('touch');
-  assert.match(cap.textContent, /2 fingers/);
-  assert.match(card.querySelector('.sf-play__release').textContent, /Fire/);
-  assert.equal(root.ownerDocument.activeElement, card);
-  card.click();
-  assert.equal(details.hidden, true);
-});
-
 test('the Swarm gun opens the Rig, previews a mounted gun without purchasing it and fits through Launch', t => {
-  const { root, screen, restore } = mountDoor(null);
+  const { root, screen, restore } = mountDoor(oneFinishedRun);
   t.after(() => { screen.dispose(); clearCrucibleSetup(); restore(); useCrucibleMetaStorage(null); });
   const gun = [...root.querySelectorAll('.sf-play-pick')].find(n => n.dataset.pick === 'gun');
   const active = () => [...gun.querySelectorAll('.sf-play-pick__opt')].find(n => !n.hidden);
@@ -217,12 +203,15 @@ test('the Swarm gun opens the Rig, previews a mounted gun without purchasing it 
   const choice = [...root.querySelectorAll('.sf-rig__shelf button')].find(b => b.dataset.rigPart === next.dataset.rigPart);
   choice.click();
   assert.equal(active().dataset.value, choice.dataset.rigPart);
+  // Fitting closes the Rig. Compared with ===: an assertion formatter handed a node walks the whole tree.
+  assert.ok(!screen._front.rigOpen, 'fitting closes the Rig');
+  assert.ok(root.ownerDocument.activeElement === active(), 'after fitting another gun the gun row holds focus');
   root.querySelector('.sf-play__go').click();
-  assert.equal(lastCrucibleSetup().retryOpeningEquipment.gun.defId, choice.dataset.rigPart);
+  assert.equal(lastCrucibleSetup().loadout[0].defId, choice.dataset.rigPart);
 });
 
-test('the live difficulty picker shows House Rules first on a blank profile and starts the chosen stake once', t => {
-  const { root, screen, events, restore } = mountDoor(null);
+test('the live difficulty picker shows House Rules first and starts the chosen stake once', t => {
+  const { root, screen, events, restore } = mountDoor(oneFinishedRun);
   t.after(() => { screen.dispose(); clearCrucibleSetup(); restore(); useCrucibleMetaStorage(null); });
   const row = [...root.querySelectorAll('.sf-play-pick')].find(n => n.dataset.pick === 'difficulty');
   const [prev] = row.querySelectorAll('.sf-play-pick__step');
@@ -245,7 +234,7 @@ test('the live difficulty picker shows House Rules first on a blank profile and 
 });
 
 test('Again shows the launch terms and routes an expired opening pick to the chooser once', t => {
-  const { root, screen, ctx, events, restore } = mountDoor(null);
+  const { root, screen, ctx, events, restore } = mountDoor(oneFinishedRun);
   const results = Object.create(crucibleResultsScreen);
   t.after(() => {
     results.dispose();
@@ -256,11 +245,13 @@ test('Again shows the launch terms and routes an expired opening pick to the cho
   });
   const setup = swarmPlaySetup({ seed: 1188, stake: 'veteran' });
   setup.swarmThreats = ['thick_pack'];
-  setup.retryOpeningEquipment.gun.offerId = 'removed-offer';
+  setup.loadout[0].defId = 'removed-offer';
   assert.equal(requestCrucibleRun(ctx.bus, setup, 'swarm'), true);
   events.length = 0;
   const plate = root.ownerDocument.body.appendChild(root.ownerDocument.createElement('div'));
   results._mountRunOverReading(plate, ctx);
+  // The screen manager holds the results plate on top while it is up; Again answers only there.
+  ctx.state.ui.screenStack = ['crucibleResults'];
   const [again, change] = plate.querySelectorAll('button');
   assert.equal(change.textContent, 'Change ship');
   const description = again.getAttribute('aria-description');
@@ -276,5 +267,5 @@ test('Again shows the launch terms and routes an expired opening pick to the cho
   root.ownerDocument.activeElement.click();
   root.querySelector('.sf-play__go').click();
   assert.equal(events.filter(name => name === 'game:new').length, 1);
-  assert.notEqual(lastCrucibleSetup().retryOpeningEquipment.gun.offerId, 'removed-offer');
+  assert.notEqual(lastCrucibleSetup().loadout[0].defId, 'removed-offer');
 });

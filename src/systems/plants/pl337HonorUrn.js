@@ -272,5 +272,3 @@ export const pl337HonorUrn = {
     }
   },
 };
-
-export const pl337HonorUrnPlant = pl337HonorUrn;

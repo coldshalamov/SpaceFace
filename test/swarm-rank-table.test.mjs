@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import { getPilotCard } from '../src/data/pilotTree.js';
+import { getPilotCard, PILOT_EVOLUTIONS, PILOT_NODES, runPilotCardPool } from '../src/data/pilotTree.js';
 import { withPilotLiveNodesForTest, PILOT_LIVE_NODE_IDS } from '../src/data/pilotLive.js';
 import {
   GOD_RANK_TOTAL, SWARM_RANK_MAX, SWARM_RANK_META, SWARM_RANK_PAIRS, SWARM_RANK_SHOT_ID,
@@ -19,7 +19,7 @@ test('every ranked id has a step line and a meta row', () => {
   for (const id of swarmRankCardIds()) {
     assert.ok(SWARM_RANK_STEPS[id]?.length > 0, `${id} has step lines`);
     assert.equal(SWARM_RANK_STEPS[id].length, swarmRankCapFor(id),
-      `${id}: one step line per rank it can be dealt (rank 5, +1 Shot 3, Wide Mind 2, Strong Mind 4)`);
+      `${id}: one step line per rank it can be dealt (shared cap 3, Wide Mind 2)`);
     const meta = SWARM_RANK_META[id];
     assert.ok(meta, `${id} has a meta row`);
     assert.ok(['gun', 'body', 'mind', 'line'].includes(meta.family), `${id} family`);
@@ -47,13 +47,13 @@ test('the total counts held ranks and canRank stops at each cap', () => {
   assert.equal(canRank(runWith(Array(SWARM_RANK_SHOT_MAX).fill(shot)), shot), false);
   assert.equal(canRank(runWith(Array(SWARM_RANK_MAX).fill(SWARM_RANK_PIERCE_ID)), SWARM_RANK_PIERCE_ID), false);
   assert.equal(canRank(runWith([]), 'gunner_steady_hands'), false);
-  assert.equal(SWARM_RANK_MAX, 5, 'fh2-feel-swarm-curve-26: the shared cap is five');
-  assert.equal(canRank(runWith(Array(4).fill(SWARM_RANK_BOUNCE_ID)), SWARM_RANK_BOUNCE_ID), true,
-    'rank 5 is still there to take');
+  assert.equal(SWARM_RANK_MAX, 3, 'dir.card-set.md Part A: every ranked card stops at rank 3');
+  assert.equal(canRank(runWith(Array(SWARM_RANK_MAX - 1).fill(SWARM_RANK_BOUNCE_ID)), SWARM_RANK_BOUNCE_ID), true,
+    'rank 3 is still there to take');
   assert.equal(canRank(runWith(Array(SWARM_RANK_MIND_MAX - 1).fill(SWARM_RANK_MIND_ID)), SWARM_RANK_MIND_ID), true,
-    'Strong Mind rank 4 is still there to take');
+    'Strong Mind rank 3 is still there to take');
   assert.equal(canRank(runWith(Array(SWARM_RANK_MIND_MAX).fill(SWARM_RANK_MIND_ID)), SWARM_RANK_MIND_ID), false,
-    'Strong Mind stops at the telekinesis table top');
+    'Strong Mind stops at rank 3 with every other ranked card');
   assert.ok(Number.isInteger(GOD_RANK_TOTAL) && GOD_RANK_TOTAL > SWARM_RANK_MAX);
 });
 
@@ -77,7 +77,27 @@ test('a ranked pick fires run:primitiveRanked once, with the rank and the total'
     assert.equal(pick(SWARM_RANK_BOUNCE_ID), true);
     assert.deepEqual(ranked().at(-1), { id: SWARM_RANK_BOUNCE_ID, rank: 2, total: 2 });
     assert.equal(ranked().length, 2, 'one event per pick');
-    assert.equal(pick('gunner_steady_hands'), true);
+    assert.equal(pick('bruiser_stagger'), true);
     assert.equal(ranked().length, 2, 'an unranked card fires nothing');
+  });
+});
+
+test('the Swarm hand holds none of the seven Adventure-only cards, no Stealth, and Echo is Aftershock', () => {
+  const allCardsLive = [...PILOT_NODES.map((node) => node.id), ...PILOT_EVOLUTIONS.map((evo) => evo.id)];
+  withPilotLiveNodesForTest(allCardsLive, () => {
+    const state = { player: { ownedShips: [{}], activeShipIndex: 0 } };
+    const run = {
+      kind: 'survival', ruleset: 'swarm',
+      pilot: { points: {}, nodes: [], banked: 0, offer: null },
+    };
+    const poolIds = runPilotCardPool(state, run).map((card) => card.id);
+    for (const id of [
+      'gunner_steady_hands', 'gunner_hollow_point', 'bruiser_cue_sight', 'juggernaut_ram_plate',
+      'juggernaut_ballast', 'juggernaut_thick_skin', 'juggernaut_run_up',
+    ]) {
+      assert.ok(!poolIds.includes(id), `${id} is Adventure only`);
+    }
+    assert.ok(!poolIds.some((id) => id.startsWith('ghost_')), 'no Stealth card opens in Swarm');
+    assert.equal(getPilotCard('conjurer_echo').name, 'Aftershock', 'the id stays pinned, the name changes');
   });
 });

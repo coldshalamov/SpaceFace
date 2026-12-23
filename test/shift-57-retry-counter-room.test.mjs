@@ -76,6 +76,8 @@ function lostTo(t, lootTableId, arenaId) {
   queueSwarmRetryCounter(result, setup);
   state.run = { kind: 'survival', ruleset: 'swarm', seed: setup.seed, arenaId: setup.arenaId, wave: 1, phase: 'active' };
   bus.emit('run:started', { kind: 'survival', ruleset: 'swarm', seed: setup.seed });
+  // A pilot who reached round nine has had a ship stick, so the Rope's lesson does not take the glass first.
+  bus.emit('haul:grew', { count: 1, coreId: 3, memberId: 4, x: 0, z: 0, radius: 10, lumpRadius: 20, word: '', victimId: 4 });
   bus.emit('run:waveStarted', { wave: 1 });
   return { lane };
 }

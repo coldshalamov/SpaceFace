@@ -29,7 +29,6 @@ const DEFAULT_TIME_S = {
   augment: 35,     // augmenting a module up a tier is a delicate job
   ship: 120,       // manufacturing a whole ship is a serious commitment — the empire-building beat
 };
-const QUEUE_CAPACITY = 1; // one slot per station — capacity IS the strategic constraint
 const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 function registryName(map, id) {

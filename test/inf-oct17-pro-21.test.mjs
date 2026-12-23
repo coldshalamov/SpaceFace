@@ -45,17 +45,22 @@ test('in flight the window title names the mode and the sector, and leaves debug
   syncWindowTitle(counting, flightView({ tick: 9001, fps: 30, seed: SEED }));
   assert.equal(writes, 1, 'a later tick must not rewrite the same title');
 
+  // FND-STRUCT-DOOR-UI: a survival run names its round, never a sector.
   assert.equal(
     composeWindowTitle(flightView({ runKind: null, ruleset: 'swarm' })),
-    'Swarm — Helios Prime',
+    'SpaceFace — Swarm',
+  );
+  assert.equal(
+    composeWindowTitle(flightView({ runKind: 'survival', ruleset: 'swarm', round: 7 })),
+    'SpaceFace — Swarm · Round 7',
   );
   assert.equal(
     composeWindowTitle(flightView({ runKind: null, ruleset: 'scored' })),
-    'Gauntlet — Helios Prime',
+    'SpaceFace — Gauntlet',
   );
   assert.equal(
     composeWindowTitle(flightView({ runKind: null, ruleset: 'block', sectorName: 'Ceres Belt' })),
-    'Foundry Block — Ceres Belt',
+    'SpaceFace — Foundry Block',
   );
   assert.equal(
     composeWindowTitle(flightView({ runKind: 'adventure', ruleset: 'trial_one_hull' })),
@@ -87,7 +92,7 @@ test('the shell shows the menu title, and a raw sector id is never the window ti
   assert.equal(refused.includes('sector_'), false);
   assert.equal(composeWindowTitle(flightView({ sectorName: '—' })), 'Adventure');
   assert.equal(composeWindowTitle(flightView({ sectorName: '' })), 'Adventure');
-  assert.equal(composeWindowTitle(flightView({ runKind: null, ruleset: 'swarm', sectorName: '' })), 'Swarm');
+  assert.equal(composeWindowTitle(flightView({ runKind: null, ruleset: 'swarm', sectorName: '' })), 'SpaceFace — Swarm');
   for (const sectorName of ['', '—', 'sector_helios_prime']) {
     assert.doesNotMatch(composeWindowTitle(flightView({ sectorName })), /[—-]\s*$/, 'no trailing separator');
   }
@@ -120,12 +125,15 @@ async function mountUi(t) {
     './physicsVenues.js': ['installPhysicsVenueHooks', 'mountPhysicsVenueHud'],
   };
   const rootUrl = new URL('../src/ui/uiRoot.js?window-title-wiring', import.meta.url).href;
+  const doorsUrl = new URL('../src/ui/uiDoors.js', import.meta.url).href;
   const hook = registerHooks({
     resolve(specifier, context, nextResolve) {
-      const names = context.parentURL === rootUrl && mounts[specifier];
+      const names = (context.parentURL === rootUrl || context.parentURL === doorsUrl) && mounts[specifier];
       if (!names) return nextResolve(specifier, context);
-      const source = names.map(name => `export function ${name}() { return Object.assign(() => {}, {
-        destroy() {}, dispose() {}, frame() {}, isModalOpen() { return false; }
+      const source = names.map(name => `export function ${name}() { (globalThis.__sfBuilt ||= []).push('${name}'); return Object.assign(() => {}, {
+        mountAdventure() { globalThis.__sfBuilt.push('${name}:adventure'); }, unmountAdventure() {},
+        destroy() {}, dispose() {}, frame() {}, isModalOpen() { return false; },
+        frameTasks: { register() { return {}; } },
       }); }`).join('\n');
       return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true };
     },
@@ -206,10 +214,12 @@ test('the real UI root installs a state-driven title without a command bar or HU
   for (const [ruleset, label] of [['swarm', 'Swarm'], ['scored', 'Gauntlet'], [null, 'Swarm']]) {
     state.run = createRunState({ kind: 'survival', ruleset, seed: SEED });
     state.run.phase = 'wave';
+    state.run.wave = 3;
     bus.emit('run:started', { kind: 'survival', ruleset, seed: SEED });
-    expectTitle(`${label} — Ceres Belt`);
+    // FND-STRUCT-DOOR-UI: the round replaces the sector name in a survival run.
+    expectTitle(`SpaceFace — ${label} · Round 3`);
     applyLaneMode(state, bus, 'paused');
-    expectTitle(`${label} — Ceres Belt`);
+    expectTitle(`SpaceFace — ${label} · Round 3`);
     applyLaneMode(state, bus, 'flight');
   }
 
@@ -251,4 +261,29 @@ test('the real UI root installs a state-driven title without a command bar or HU
   applyLaneMode(state, bus, 'flight');
   bus.emit('sector:enter', { sectorId: state.world.currentSectorId });
   expectTitle('SpaceFace');
+});
+
+test('the real UI root builds nothing of Adventure for a Swarm run, and all of it for Adventure', async t => {
+  globalThis.__sfBuilt = [];
+  t.after(() => { delete globalThis.__sfBuilt; });
+  const { state, bus, owner } = await mountUi(t);
+  const adventure = ['createComms:adventure', 'createHud:adventure', 'createMarketNews', 'createPhysicalJobsPrompt',
+    'mountNemesisComms', 'createEncounterChoicePrompt', 'createAftermathChoicePrompt',
+    'createLawfulInspectionPrompt', 'createWingmanRadial'];
+  const built = () => adventure.filter(name => globalThis.__sfBuilt.includes(name));
+  assert.deepEqual(built(), [], 'the title builds none of it');
+
+  bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm' } });
+  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED });
+  state.run.phase = 'active';
+  applyLaneMode(state, bus, 'flight');
+  bus.emit('game:started', {});
+  owner.doors.sync();
+  assert.deepEqual(built(), []);
+  assert.deepEqual(owner.doors.mountedIds(), ['swarmRunHud', 'swarmWagerPrompt']);
+
+  bus.emit('game:new', {});
+  assert.deepEqual(built(), adventure);
+  assert.equal(owner.swarmRunHud, null);
+  assert.equal(owner.swarmWagerPrompt, null);
 });

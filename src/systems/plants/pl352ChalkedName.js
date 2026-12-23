@@ -326,5 +326,3 @@ export const pl352ChalkedName = {
     }
   },
 };
-
-export const pl352ChalkedNamePlant = pl352ChalkedName;

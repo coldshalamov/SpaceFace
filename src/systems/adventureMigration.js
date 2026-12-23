@@ -4,8 +4,6 @@
 // fitted trait ids and hands them to that compiler. It never drafts, never scores, never writes
 // run.modifiers onto a ship, and it ignores the run envelope unless a live Survival run is on.
 
-import { attackModifiersFromRun } from '../combat/attackSpec.js';
-import { collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 export { SHARED_ATTACK_COMPILER, isSurvivalRunLive, attackModifiersFromFit, collectAttackModifiers, compileFittedAttackSpec, causalKindsFromSpec } from '../combat/adventureAttackReaders.js';
 import {
   CAUSAL_CHANNEL,
@@ -13,7 +11,7 @@ import {
   emptyCausalDistribution,
   resolvePayload,
 } from '../combat/attackPayload.js';
-import { ADVENTURE_TRAIT_MAP, ADVENTURE_TRAIT_MAP_BY_ID } from '../data/adventureTraitMap.js';
+import { ADVENTURE_TRAIT_MAP } from '../data/adventureTraitMap.js';
 import { ADVENTURE_LIVE_ARENA_IDS } from '../data/adventureArenaSites.js';
 import { ADVENTURE_ROLE_DOCTRINE_BY_ROLE } from '../data/adventureDoctrines.js';
 import { ADVENTURE_COMBAT_LAB_SHORTCUT_BY_ID } from '../data/adventureCombatLab.js';
@@ -40,25 +38,6 @@ export function shipIdentityUnchanged(before, after) {
   return before.fingerprint === after.fingerprint && before.defId === after.defId;
 }
 
-/** Run-economy handles Adventure must never consult. */
-export const RUN_ECONOMY_KEYS = Object.freeze(['draft', 'reroll', 'score', 'wave', 'waveIndex']);
-
-export function adventureRunEconomyLeak(state) {
-  const leaks = [];
-  const run = state && state.run;
-  if (!run || typeof run !== 'object') return leaks;
-  if (run.kind !== 'adventure' && run.kind !== 'lab') return leaks;
-  const fitted = collectAttackModifiers(state, { data: { fittings: [] } }, { id: 'wpn_pulse_laser_s' });
-  if (fitted.length > 0) leaks.push('empty_fit_inherited_run_modifiers');
-  if (run.kind === 'adventure' && Array.isArray(run.modifiers) && run.modifiers.length > 0) {
-    const viaRun = attackModifiersFromRun(run);
-    if (viaRun.length > 0 && fitted.length === 0) {
-      // collectAttackModifiers must have ignored them
-    }
-  }
-  return leaks;
-}
-
 export function causalDistributionForSpec(spec, contacts) {
   const dist = emptyCausalDistribution();
   const list = Array.isArray(contacts) && contacts.length
@@ -81,17 +60,6 @@ export function physicalRewardForKill(input = {}) {
     runScore: 0,
     wave: null,
     causalTags: Object.freeze(tags),
-  });
-}
-
-export function collateralForFit(traitId, site) {
-  const row = ADVENTURE_TRAIT_MAP_BY_ID[traitId];
-  if (!row || !row.collateral) return null;
-  const populated = site && (site.living || []).includes('faction battles');
-  return Object.freeze({
-    legality: row.legality || 'legal',
-    collateral: row.collateral,
-    recklessInPopulated: !!(populated && row.collateral.populatedSites === 'reckless'),
   });
 }
 

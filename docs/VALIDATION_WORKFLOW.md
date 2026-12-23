@@ -1,11 +1,9 @@
 <!-- LIFETIME: STABLE -->
-# Feature validation workflow
+# Validation tools
 
-This is the repository reference for choosing the smallest check that directly answers a claim.
-[AGENTS.md](../AGENTS.md) owns the risk checks. Use the [task router](TASK_ROUTER.md) to choose a fast check for the [current plan](../plans/first-hour/README.md). The examples below describe tools and their limits.
-
-For lab implementation work, read
-[`../src/testing/lab/AGENTS.md`](../src/testing/lab/AGENTS.md).
+A reference for the tests, lab, CI groups and broker. Root [AGENTS.md](../AGENTS.md) says who checks what: builders run the tests for what they
+changed, and one verifier does game boots, replay checks and review once per batch. Nothing here is a checklist. The [task router](TASK_ROUTER.md)
+lists fast checks by question; lab work also has [`../src/testing/lab/AGENTS.md`](../src/testing/lab/AGENTS.md).
 
 ## Choose a short route
 
@@ -14,84 +12,20 @@ Only the commit that removes the last delete carries `[FND:id]` or `[fh2:id]`; e
 
 When the question actually needs a native Adventure launch, use `node scripts/fleet/game-lock.mjs run -- node scripts/probe-player-build.mjs --route-only --adventure-only --chromium-hardware --label=first-shift`. This takes the chooser, default setup, flight, thrust and pause in a fresh profile. Read `.devshots/play-route/first-shift/report.json`. The title, setup and launch waits are separate. The report includes the last law incident before the first thrust, when available. The source browser serves the shared working files. A module loader on the Node side cannot isolate HTTP responses. The Swarm counterpart is `--swarm-launch-only`. Leave both door selectors out to check the handoff between modes.
 
-## The short version
-
-1. Reproduce or characterize behavior at the narrow owner seam when it is uncertain.
-2. Run the focused owner check when it directly verifies the change.
-3. Use a deterministic scenario for repeatability, simulation, or continuation claims.
-4. Route reachability: test through the live producer in Node; the lead boots the Browser/Electron route once per landed batch.
-5. Inspect rendered output for a visual claim; use a matched comparison for a performance claim.
-
-These are choices by claim, not steps every edit must climb. Evidence supports the requested result;
-it is not a deliverable unless requested. Fixed-seed numbers can establish handling and causality, but
-not whether a scene looks good or play feels fun. A missing GPU or capture-harness failure leaves a
-dependent visual/performance claim unmeasured; it does not negate unrelated implementation work.
-
-Never rerun an unchanged expensive failure. Preserve its fingerprint, classify it, reduce it to a
-seconds-scale regression, change the owning source or evidence, and only then request another
-acceptance claim.
-
 ## Player-truth route check
 
 The player-truth harness (`scripts/player-truth/`, `npm run player-truth -- --mode=swarm|adventure|gauntlet|racing [--gate]`)
-boots the real route in Chromium and writes a verdict and contact sheet under `scratch/player-truth/`. It is the lead's
-once-per-batch tool. Builders do not run it unless the brief says to, and then only inside game-lock.
+boots the real route in Chromium and writes a verdict and contact sheet under `scratch/player-truth/`. It is the batch
+verifier's tool and runs inside game-lock.
 Flags and exit codes are in the header of `scripts/player-truth/run.mjs`; thresholds live in `THRESHOLDS` in
 `scripts/player-truth/checks.mjs`, fixture-tested without a browser by `npm run check:player-truth`. Compare two saved runs with `node scripts/player-truth/compare.mjs <before> <after>`.
 
-## Cost ladder
+## Diagnostic probes
 
-Choose the smallest layer that can answer the changed behavior's question. Escalate only for a
-named unresolved claim, a failed/conflicting check, or a material risk. Run the lower gates an
-affected route actually requires; the ladder is not a checklist every edit must climb.
-
-| Layer | Proves | Typical surface |
-|---|---|---|
-| L0 | syntax, schema, imports, data shape, changed-doc links | `node --check`, validators, `git diff --check` |
-| L1 | seconds-scale owner behavior | focused `node --test`, pure checks, one lab scenario |
-| L2 | determinism, continuation, ownership, adjacent integration | `sf lab repeat`, `sf lab compare`, focused aggregates |
-| L3 | route claims a unit actually asserts: Browser/Electron behavior, rendered feedback, public input, accessibility | affected public route or validation-broker manifest |
-| L4 | matched performance, soak, held-out, and release claims | packet-declared performance/release cells |
-
-Diagnostic doors, not gates: `npm run probe:heap-verify`, `npm run probe:main-thread`, and `npm run probe:crucible-cpu` name a heap leak, a main-thread owner, and a Crucible CPU owner. They stay out of `check:baseline`.
-
-### When to boot, and when to stay at the owner seam
-
-| Change or claim | Development loop and close |
-|---|---|
-| Planning/docs, routing metadata, or a mechanical edit with no plausible runtime effect | Changed links/schema/dispatch as applicable and `git diff --check`; no game boot |
-| Gameplay tuning or connections expressible in a fixture | Changed-owner test and one focused production-system scenario; repeat/save comparison only for determinism or continuation claims |
-| Startup, registry/import wiring, shipped asset admission, Browser/Electron shell, save-return, or an ordinary UI action/transition | Focused owner checks through the live producer; the lead runs the affected public route once per landed batch (browser success does not certify Electron) |
-| Appearance, camera composition, visual feedback, or interaction readability | Mount the affected real surface (`ui-bench`, world stills), inspect its rendered result and changed controls, improve it; boot the whole game only when the brief allows it |
-
-The lead uses `check:playable` (inside game-lock) for its boot/launch/live-hull/thrust/save-return claims at a coherent gameplay
-integration boundary, or to resolve a failed/conflicting route. It is not required after every leaf
-edit. It does not cover every Adventure or Crucible action: select or extend the existing route
-that actually exercises the changed transition. Batch compatible changes before one route run;
-an unresolved route failure remains red and must be handled, not hidden by batching.
-
-Reuse an already observed result when the relevant owner, fixture, harness, runtime, and route
-inputs are unchanged. Name its scope and say when it predates the current edit. Do not relabel
-focused or detached evidence as a fresh rendered/public-route pass. New changes to a covered owner,
-a conflicting observation, or a candidate-bound release/performance claim need fresh affected
-evidence. For performance claims, use a matched local comparison; a diagnostic timing without a
-comparison can identify a cause but cannot establish a win.
-
-Do not run the repository-wide `npm run check` while a focused owner failure is still red. Do not
-use Browser/Electron as an implementation debugger when a deterministic owner-level reproduction is
-possible.
-
-**Long-horizon session batteries are L4 diagnostic instruments, never per-change gates.** The
-playthrough battery (`scripts/run-actual-game-playthrough.mjs`, multi-hour scripted sessions)
-exists to discover session-SHAPE defects that no shorter proof can express — it found the 2026-09
-hour-3 collapse that way, once. It does not verify ordinary changes: hours of compute and
-log-mountains re-proving what focused fixtures prove in seconds is verification theater, and
-agents imitating each other's battery reruns is how the culture spreads. The rule: default gate
-is L0–L1; run one targeted session only for a session-shape claim (encounter pacing, spawn policy,
-economy phase targets, director cadence, law-event wiring) that no focused fixture can express.
-Use one archetype, one seed, and an explicit affected simulation-time window. A starter-opening
-claim covers that opening; the historical three-hour collapse question does not impose a three-hour
-default on it. Never make a fixed multi-session matrix a routine step.
+`npm run probe:heap-verify`, `npm run probe:main-thread` and `npm run probe:crucible-cpu` name a heap leak, a main-thread owner and a Crucible CPU
+owner. `check:playable` (inside game-lock) covers boot, launch, live hull, thrust and save-return, not every Adventure or Crucible action.
+The multi-hour playthrough battery (`scripts/run-actual-game-playthrough.mjs`) finds problems that only appear over a long session; for anything else a
+focused fixture answers in seconds. Performance claims need a matched before/after on a quiet machine.
 
 ## Test tiers and versioned references
 
@@ -189,26 +123,6 @@ and `check:47a:live-branch` read browser-ish and are pure Node, while `probe-aut
 launches Chrome without ever mentioning Playwright. Verify by following the leaf script's relative
 imports for `load-playwright`, `from 'playwright'`, `chromium.launch`, or a raw
 `--remote-debugging-port` spawn — never by the name alone.
-
-## Discovery and certification are different jobs
-
-Certifying gates fail fast: once a required invariant is false, the candidate is not admissible.
-Discovery runs optimize for causal information. A route driver may collect independent recoverable
-failures—state comparisons, receipt checks, residency bounds, and other observations that do not
-invalidate later observation—and report them together at the end.
-
-Collect-all diagnostics must:
-
-- label every failure with phase, expected, actual, and the owning observation;
-- continue only when actor control and observer truth remain valid;
-- abort on boot failure, unreachable route, lost actor authority, corrupt state, or broken observer;
-- remain explicitly diagnostic and non-promoting;
-- preserve each failure fingerprint for reduction to a focused regression;
-- never convert one expensive route into an open-ended retry loop.
-
-The current World Site route limitation and extraction boundary are tracked in
-[`../src/testing/lab/KNOWN_GAPS.md`](../src/testing/lab/KNOWN_GAPS.md). Do not copy a packet-specific
-route or introduce a second driver while closing it.
 
 ## Deterministic gameplay lab
 
@@ -373,30 +287,7 @@ editing unrelated files to perturb a digest, or deleting broker artifacts.
 `--diagnostic` is non-promoting. Use it when a diagnostic can materially reduce uncertainty; it does
 not turn a direct probe into a broker acceptance claim. Do not repeat an unchanged failure.
 
-### After an expensive failure
-
-Classify the evidence before another launch:
-
-| Class | Next action |
-|---|---|
-| `PRODUCT` | reproduce at the owner seam, observe fail, repair, observe pass |
-| `HARNESS` | repair the actor/observer/probe and invalidate only affected evidence |
-| `ENVIRONMENT` | prove the environment fault independently; use one clean replacement environment |
-| `NONDETERMINISM` | hard stop; reduce to deterministic evidence before another route run |
-| `STALE_BASELINE` | deliberately update the contract; never rewrite a golden blindly |
-| `OUT_OF_SCOPE` | record a follow-up unless it invalidates the selected route. **Does not apply to a red check** — see below |
-| `INHERITED_RED` | fix a required red check before calling the affected route accepted |
-| `UNKNOWN` | fail closed and collect one discriminating diagnostic |
-
-Root `AGENTS.md` §7 owns how confirmed defects are handled; this table classifies only a brokered
-acceptance failure and does not create a second defect or review process.
-
-An unchanged cell and failure fingerprint cannot authorize another identical attempt. Repetition is
-not investigation.
-
-For a public-route claim, state which ordinary route and visible behavior were exercised, and name
-any material part that remains unmeasured. Do not create a scenario or broker manifest solely to
-make evidence look more complete.
+If a launch fails, reduce it to a focused test before spending another one.
 
 ## Adding or changing validation infrastructure
 
@@ -411,7 +302,3 @@ make evidence look more complete.
 Do not create a second simulator, alternate system list, private acceptance launcher, or evidence
 class in feature code. Extend the owning schema/runtime/broker surface and document the limitation
 until its proof path is real.
-
-For a resumed task, refresh the current owner, diff, and required direct check from the user's
-request and root `AGENTS.md`. Preserve prior evidence when relevant code and route inputs are unchanged;
-do not repeat unrelated discovery.

@@ -225,7 +225,7 @@ ${WIDE} {
   ${S} .sx-bar__rail, ${S} .sx-bar__leads { ${PLATE} padding:14px 18px 16px !important; margin:0 !important; }
   ${S} .sx-bar__leads { margin-top:auto !important; }
   ${S} .sx-bar__rows { gap:0 !important; }
-  ${S} .sx-bar-row { min-height:clamp(46px, 6vh, 58px) !important; padding:6px 12px !important; background:none !important; border:0 !important; border-top:2px solid rgb(243 234 214 / .13) !important; border-radius:0 !important; box-shadow:none !important; font-size:17px !important; font-weight:700 !important; color:#f6f1e4 !important; }
+  ${S} .sx-bar-row { min-height:clamp(38px, calc(9vh - 28px), 58px) !important; padding:6px 12px !important; background:none !important; border:0 !important; border-top:2px solid rgb(243 234 214 / .13) !important; border-radius:0 !important; box-shadow:none !important; font-size:17px !important; font-weight:700 !important; color:#f6f1e4 !important; }
   ${S} .sx-bar-row :is(small, span) { font-size:14px !important; color:rgb(243 234 214 / .72) !important; }
   ${S} .sx-bar-row:hover { background:rgb(243 234 214 / .09) !important; }
   ${S} .sx-bar-row.is-active { background:#f7b83d !important; }

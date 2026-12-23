@@ -37,8 +37,6 @@ export const WAKE_TUNING = Object.freeze({
   memoryCap: 8,
 });
 
-export const WAKE_DAY_STAMP = 'plantsPl268LastRideDay';
-
 function finite(v, f = 0) {
   const n = Number(v);
   return Number.isFinite(n) ? n : f;

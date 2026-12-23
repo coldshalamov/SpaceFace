@@ -55,23 +55,3 @@ export function createSegmentedPlumeGeometry(THREE, segments) {
   geo.userData.plumeIndexCount = segmentedIndexCount(segs);
   return geo;
 }
-
-/**
- * Prebuild high/medium/low geometries for a recipe. Call once at system construction.
- * @returns {{ high: object, medium: object, low: object, dispose: Function }}
- */
-export function createQualityGeometrySet(THREE, recipe) {
-  const high = createSegmentedPlumeGeometry(THREE, resolveSegmentCount(recipe, 'high'));
-  const medium = createSegmentedPlumeGeometry(THREE, resolveSegmentCount(recipe, 'medium'));
-  const low = createSegmentedPlumeGeometry(THREE, resolveSegmentCount(recipe, 'low'));
-  return {
-    high,
-    medium,
-    low,
-    dispose() {
-      if (high.dispose) high.dispose();
-      if (medium.dispose) medium.dispose();
-      if (low.dispose) low.dispose();
-    },
-  };
-}

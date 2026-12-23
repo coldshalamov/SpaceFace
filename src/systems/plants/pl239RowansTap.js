@@ -51,11 +51,6 @@ export function tapPostPosition(stationPos, sectorId = ROWANS_TAP_TUNING.sectorI
   };
 }
 
-export function isTapPulse(simTime, tuning = ROWANS_TAP_TUNING) {
-  const t = finite(simTime);
-  return t > 0 && (t % tuning.tapIntervalS) < 1;
-}
-
 export const pl239RowansTap = {
   modes: ['flight'],
   name: 'plantsPl239',

@@ -243,11 +243,6 @@ export function nestSnapshotAdoptions(state, raw, encounterId) {
   return { ok: true, actors };
 }
 
-export function restoredNestActors(state, encounterId, snapshot) {
-  const result = nestSnapshotAdoptions(state, snapshot, encounterId);
-  return result.ok ? { ok: true, bySlot: result.actors } : { ok: false, reason: 'ambiguous_nest_restore' };
-}
-
 function socketPosition(carrier, off) {
   const angle = Number(carrier.rot) || 0, c = Math.cos(angle), s = Math.sin(angle);
   return { x: carrier.pos.x + off.dx * c - off.dz * s,

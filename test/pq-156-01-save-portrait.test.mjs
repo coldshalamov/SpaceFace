@@ -103,7 +103,7 @@ test('PQ-156.01: seed matches the packet', () => {
   assert.deepEqual(SAVE_PORTRAIT_FIELDS.slice(), ['hull', 'scars', 'repairs', 'titles', 'standing', 'rapSheet', 'grudge']);
   assert.equal(shipLabel('ship_kestrel'), 'Hitch');
   assert.equal(shipLabel('ship_pelican'), 'Pelican');
-  assert.equal(shipLabel('ship_wasp'), 'Wasp');
+  assert.equal(shipLabel('ship_wasp'), 'Shiv');
   assert.equal(shipLabel('ship_kestrel_runner'), 'Kestrel Runner');
 });
 

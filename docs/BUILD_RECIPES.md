@@ -29,7 +29,7 @@ A row that says "recipe 4" means the fight recipes below. "World recipe 4" means
 
 ## How any job goes
 
-1. **Read the row.** Its `design` is the decision. Its `files` are the only files you edit. If it names a brief, read the
+1. **Read the row.** Its `design` is the decision. Its `files` say where the work is; edit another if finishing needs it. If it names a brief, read the
    brief first. If the brief and the row disagree, the row wins; if the row and the build map's glossary or rules disagree,
    the build map wins.
 2. **Find the live route.** Open the first file the recipe names and follow the chain to the place a player meets the
@@ -39,13 +39,13 @@ A row that says "recipe 4" means the fight recipes below. "World recipe 4" means
 4. **Check with the fastest thing that can see it.**
    - Logic: `node scripts/test-kit/own-tree.mjs --own=<your files> -- node --test <the row's tests>`. Test through the live
      producer; a test that sets the field by hand proves nothing.
-   - Simulation: `npm run -s check:sim:quick`. If a replay moves and the row says it should, name the replay. If the row
-     says it should not, your change has a bug.
+   - Simulation: the row's focused tests. If the change is meant to alter behaviour, say so in the commit message; the batch
+     verifier runs the replay checks.
    - Anything visible: one still (`node scripts/ui-bench.mjs --shot=<id>` for screens, `scripts/engine/world-stills.mjs`
-     for the world), opened and looked at. Then `--walk` every control on a screen you changed.
+     for the world), opened and looked at. Consider `--walk` if you changed controls.
    - Sound: the recipe and caption tests, then listen once.
    - Words: `npm run -s check:player-facing-labels`, then read each new line aloud.
-5. **Do not boot the game** unless the row says to. Do not run the whole test suite.
+5. **Don't boot the game** or run the whole test suite. The batch verifier boots once for everyone. Commit by path and move on.
 6. **Report** in this order: what a player now gets; what you checked and what it showed; what is still wrong or unverified.
 
 ## Checklists by skill

@@ -20,8 +20,6 @@
 import { SECTOR_BY_ID } from './sectors.js';
 import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
 
-export const FACTION_BERTH_SCHEMA_VERSION = 1;
-
 export const FACTION_BERTHS = Object.freeze([
   Object.freeze({
     id: 'berth_pitborn_consign_line',

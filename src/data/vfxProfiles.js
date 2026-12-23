@@ -16,6 +16,7 @@ export const WEAPON_DRAW_VARIANTS = Object.freeze([
   'filament-latch', 'well-collar', 'wedge', 'sticky-charge', 'primer-arc',
   'cooker-seam', 'driver-slug', 'ricochet-disc', 'return-glaive', 'singularity-mortar',
   'debris-orbit', 'flame-fan', 'bank-stream', 'tumbler-bolt',
+  'saucer-ray', 'saucer-bolt',
 ]);
 const weaponDrawKeys = new Map(WEAPON_DRAW_VARIANTS.map((variant, index) => [variant, index + 1]));
 
@@ -42,7 +43,7 @@ export const FLIGHT_MODE = Object.freeze({
 export function weaponFlightMode(variant) {
   switch (variant) {
     case 'missile': case 'torpedo': return FLIGHT_MODE.MESH;
-    case 'continuous-beam': case 'incinerator-beam': case 'cooker-seam': return FLIGHT_MODE.BEAM;
+    case 'saucer-ray': case 'continuous-beam': case 'incinerator-beam': case 'cooker-seam': return FLIGHT_MODE.BEAM;
     case 'vector-mine': case 'well-collar': return FLIGHT_MODE.NONE;
     default: return FLIGHT_MODE.ENERGY_CARD;
   }
@@ -199,6 +200,8 @@ const BODY = { body: true };
 const QUIET_SLUG = { muzzle: null, contact: { strokes: [] } };
 const WEAPON_EFFECTS = new Map(Object.entries({
   'pulse-bolt': ['coherent'],
+  'saucer-ray': ['coherent', { contact: BODY }],
+  'saucer-bolt': ['coherent', { layers: ['combustion'], contact: BODY }],
   'thermal-bolt': ['combustion'],
   autocannon: ['kinetic', { contact: { strokes: SLUG_STROKES } }],
   flak: ['fracture', { layers: ['kinetic'], contact: BODY }],
@@ -346,6 +349,8 @@ const PRIMITIVE_PRESENTATION = Object.freeze({
 // not bullet streams — the concussion cannons (520/920) and the seismic gong (220).
 const CONCUSSION_IMPULSE_MIN = 200;
 
+const DISC_RAY = Object.freeze({ family: 'beam', variant: 'saucer-ray' });
+const DISC_BOLT = Object.freeze({ family: 'plasma', variant: 'saucer-bolt' });
 const INCINERATOR_PICTURE = Object.freeze({ family: 'beam', variant: 'incinerator-beam' });
 
 // INST-34: sustained beam capital-register momentum threshold (shared with audioSystem.js).
@@ -423,6 +428,8 @@ export function classifyWeaponFamily(weaponId, weaponData = null, fallbackData =
   const mount = (data && data.mount) ?? (fallback && fallback.mount);
   const impulsePerHit = (data && data.impulsePerHit) ?? (fallback && fallback.impulsePerHit) ?? 0;
   const intercepts = (data && data.intercepts) ?? (fallback && fallback.intercepts);
+  if (id === 'wpn_saucer_death_ray') return DISC_RAY;
+  if (id === 'wpn_saucer_annihilator') return DISC_BOLT;
   const pictured = pictureForWeapon(id, data);
   if (pictured) return pictured;
   const primitive = (data && data.emergentPrimitive) ?? (fallback && fallback.emergentPrimitive);
@@ -746,6 +753,8 @@ const WEAPON_AUTHORED = Object.freeze({
 });
 
 function resolveCatalogVoice(def, picture) {
+  if (picture === DISC_RAY) return 'sfx_wpn_saucer_ray';
+  if (picture === DISC_BOLT) return 'sfx_wpn_saucer_bolt';
   if (picture.family === 'beam' && (def.impulsePerHit || 0) >= HEAVY_BEAM_IMPULSE_MIN) {
     return 'sfx_wpn_heavy_beam';
   }

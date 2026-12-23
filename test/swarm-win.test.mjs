@@ -154,7 +154,7 @@ function beginAtFinalRound(h) {
   transition(h, 'loadout', 'draft');
   assert.equal(h.state.run.phase, 'draft');
   h.state.run.wave = FINAL - 1;
-  h.bus.emit('run:draftPickRequested', { offerId: null });
+  h.bus.emit('run:breathEndRequested', { wave: FINAL - 1, runToken: h.state.run.retireToken });
   step(h, SURVIVAL_WAVE_INTRO_TICKS + 8);
   assert.equal(h.state.run.phase, 'active');
   assert.equal(h.state.run.wave, FINAL);
@@ -257,7 +257,7 @@ test('the record counts the win once and keeps the line’s fastest sim time', (
   });
   transition(h, 'loadout', 'draft');
   h.state.run.wave = FINAL - 1;
-  h.bus.emit('run:draftPickRequested', { offerId: null });
+  h.bus.emit('run:breathEndRequested', { wave: FINAL - 1, runToken: h.state.run.retireToken });
   step(h, SURVIVAL_WAVE_INTRO_TICKS + 8);
   assert.equal(h.state.run.phase, 'active');
   h.bus.emit('run:endRequested', { outcome: 'defeat', reason: 'dead', tick: h.state.tick });

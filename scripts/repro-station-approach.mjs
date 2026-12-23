@@ -123,7 +123,7 @@ async function armStationAndTrack(page, helpers, label, { unconditionalEscape = 
   const mapUp = await helpers.waitVisibleSafe(page, '[data-screen="galaxyMap"]', 20_000);
   if (!mapUp) return { label, ok: false, reason: 'map did not open' };
   await helpers.searchAndSelect(page, target.name, /station|berth|dock/i);
-  const setWp = page.getByRole('button', { name: 'Set Waypoint', exact: true });
+  const setWp = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
   const vis = await setWp.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true).catch(() => false);
   if (!vis) return { label, ok: false, reason: 'no Set Waypoint control' };
   await helpers.clickPersistentButton(page, setWp);

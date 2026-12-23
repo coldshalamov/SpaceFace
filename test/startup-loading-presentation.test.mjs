@@ -310,7 +310,7 @@ test('opening readiness owns the exact first-picture plan and never invokes the 
   const nativeRenderer = {
     compile() { assert.fail('readiness must not compile the whole installed scene'); },
   };
-  const plan = { complete: true, firstPlayablePipelineSet: { complete: true } };
+  const plan = { complete: true, firstPlayablePipelineSet: { complete: true }, drawLeaves: [] };
   const state = {
     mode: 'loading',
     contextRestoreSeq: 0,
@@ -322,7 +322,13 @@ test('opening readiness owns the exact first-picture plan and never invokes the 
       waitForAuthoredGpuResidency() { assert.fail('readiness must not wait on moving authored residency'); },
       prepareOpeningFirstPicture: async () => { calls.push('seal'); return true; },
       captureOpeningSubmissionPlan: () => { calls.push('capture-plan'); return plan; },
-      drainOpeningSubmissionPlan: async () => { calls.push('drain-plan'); return { ok: true }; },
+      drainOpeningSubmissionPlan: async (drained, { originatingRequirement } = {}) => {
+        calls.push('drain-plan');
+        getLoadSession(state.render).picture.plan = drained;
+        const epoch = originatingRequirement?.snapshot?.().key?.contextEpoch ?? 0;
+        originatingRequirement?.completeUnit?.('shadow', { contextEpoch: epoch });
+        return { ok: true };
+      },
       prepareOpeningGpuResources: async () => { calls.push('gpu-resources'); return { skipped: false }; },
     },
   };
@@ -429,100 +435,6 @@ test('flight handoff keeps the shell up until the renderer presents past the mod
     presenter.destroy();
   } finally {
     globalThis.requestAnimationFrame = prevRaf;
-  }
-});
-
-test('a mounted opening Swarm armory releases the veil without a world submission', () => {
-  const bus = createBus();
-  const overlay = fakeElement();
-  const pump = () => pumpUiFrame(16.7);
-  const state = {
-    mode: 'loading',
-    run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 },
-    render: trackedRender({ renderer: { info: { render: { frame: 10 } } }, worldSubmittedFrames: 0 }),
-  };
-  let armory = null;
-  const document = {
-    defaultView: { requestAnimationFrame: privateFrame },
-    getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
-    querySelector(selector) { return selector.includes('[data-screen="crucibleDraft"]') ? armory : null; },
-  };
-  const presenter = createLoadingPresenter({ document, bus, state });
-  try {
-    bus.emit('game:new', { crucibleLaunch: true });
-    bus.emit('game:loadingProgress', { id: 'entering-flight', progress: .96 });
-    bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
-    pump();
-    assert.equal(overlay.classList.contains('hidden'), false, 'stale flight edge cannot bypass loading');
-
-    state.mode = 'flight';
-    bus.emit('mode:changed', { mode: 'flight', previousMode: 'loading' });
-    pump();
-    assert.equal(overlay.classList.contains('hidden'), false, 'wait for the draft modal to mount');
-    assert.equal(getLoadSession(state.render).veil.holdsSim, true);
-
-    armory = { getClientRects: () => [{}] };
-    pump();
-    assert.equal(overlay.classList.contains('hidden'), true);
-    assert.equal(getLoadSession(state.render).veil.liftReason, 'opening-armory');
-    assert.equal(getLoadSession(state.render).paint.firstPlayableFrameAt, null);
-    assert.equal(state.render.worldSubmittedFrames, 0);
-    assert.equal(getLoadSession(state.render).veil.holdsSim, false, 'the armory owns the pause once it is revealed');
-  } finally {
-    presenter.destroy();
-  }
-});
-
-test('Swarm reviews Equipment under the loading clock and re-covers on accepted Launch', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const bus = createBus();
-  const overlay = fakeElement();
-  const state = {
-    mode: 'loading',
-    run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 },
-    render: trackedRender({ worldSubmittedFrames: 0 }),
-  };
-  let armory = null;
-  let isCurrent = true;
-  const document = {
-    getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
-    querySelector(selector) { return selector.includes('[data-screen="crucibleDraft"]') ? armory : null; },
-  };
-  const presenter = createLoadingPresenter({ document, bus, state });
-  const opened = [];
-  bus.on('ui:pushScreen', ({ id }) => opened.push(id));
-  try {
-    bus.emit('game:new', { crucibleLaunch: true });
-    bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
-    const review = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => isCurrent });
-    assert.deepEqual(opened, ['crucibleDraft']);
-    assert.equal(overlay.classList.contains('hidden'), false, 'wait for the real Armory to mount');
-    armory = { getClientRects: () => [{}] };
-    t.mock.timers.tick(50);
-    assert.equal(overlay.classList.contains('hidden'), true);
-    assert.equal(state.mode, 'loading');
-    assert.equal(getLoadSession(state.render).paint.firstPlayableFrameAt, null);
-    assert.equal(overlay.dataset.firstPlayableFrameAt, undefined, 'the Equipment reveal has no flight receipt');
-    bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
-    bus.emit('run:draftPickRejected', { wave: 0, reason: 'circuit_choice_owed' });
-    bus.emit('run:draftResolved', { wave: 1, reason: 'skipped' });
-    assert.equal(overlay.classList.contains('hidden'), true);
-
-    armory = null;
-    bus.emit('run:draftResolved', { wave: 0, reason: 'skipped' });
-    assert.equal(await review, true);
-    assert.equal(overlay.classList.contains('hidden'), false, 'cover the pending world in the Launch receipt');
-    assert.equal(overlay.dataset.loadingStage, 'authored-library');
-    assert.equal(state.render.worldSubmittedFrames, 0);
-
-    // An old draft cannot clear a replacement launch or leave its startup waiting.
-    const cancelled = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => isCurrent });
-    isCurrent = false;
-    bus.emit('game:exitToMenu');
-    bus.emit('run:draftResolved', { wave: 0, reason: 'skipped' });
-    assert.equal(await cancelled, false);
-  } finally {
-    presenter.destroy();
   }
 });
 
@@ -854,10 +766,12 @@ for (const restoring of [false, true]) test(restoring
       return true;
     },
   };
+  const laid = [];
+  const instruments = { frame(dt) { laid.push([dt, overlay.style.display]); } };
   const phase = { state, render, bus, vfx: { update() { calls.push('vfx'); } },
     feel: { frame() { calls.push('feel'); } }, ui: { frame() { calls.push('hud'); } } };
   const registry = {
-    get(name) { return name === 'render' ? render : null; },
+    get(name) { return name === 'render' ? render : name === 'ui' ? instruments : null; },
     renderUpdate(presentationFrame) {
       return runRenderUpdatePhase({ ...phase, presentationFrame });
     },
@@ -905,6 +819,7 @@ for (const restoring of [false, true]) test(restoring
     pump();
     assert.equal(loop.getDiagnostics().lastFrameError, null);
     assert.equal(load.veil.openingSubmitted, true);
+    assert.deepEqual(laid, [[0, 'flex']], 'the HUD is built once, under the cover, with no time passing');
     if (restoring) assert.equal(restore.submittedFrame, 1, 'the first matching draw owns the receipt');
     const interrupted = afterPaint;
     pump();
@@ -1393,7 +1308,7 @@ test('a first world frame that never comes is a stall: no 20 s ceiling, one star
     advance(70_000);
     assert.equal(f.overlay.classList.contains('hidden'), false);
     assert.equal(f.overlay.dataset.startupFailure, 'LOADING_STALLED');
-    assert.match(f.overlay.querySelector('.sf-state__fills').textContent, /Rendering the sector/);
+    assert.match(f.overlay.querySelector('[data-startup-failure]').getAttribute('data-startup-stage-label'), /Rendering the sector/);
     assert.equal(f.bus.events.filter(event => event.name === 'game:startFailed').length, 1);
   } finally {
     presenter.destroy();
@@ -1454,10 +1369,9 @@ test('startup failure stays visible through late progress, menu and save-error e
     assert.equal(f.overlay.getAttribute('aria-busy'), 'false');
     assert.equal(f.overlay.classList.contains('hidden'), false);
     assert.equal(f.lockup.style.display, 'none', 'busy logo and progress copy are removed');
-    assert.equal(pane.querySelector('.sf-state__word').textContent, 'GPU RESIDENCY UNAVAILABLE',
-      'the pane word is the specific failure code, not a generic interruption');
-    assert.equal(pane.querySelector('.sf-state__fills').textContent,
-      'Retry to load this flight again, or return to the menu.');
+    assert.equal(pane.querySelector('.sf-state__head').textContent, "That launch didn't take.");
+    assert.equal(pane.querySelector('.sf-state__fills').textContent, 'Try it again, or go back to the menu.');
+    assert.equal(pane.querySelector('.sf-launch-failed__ref').textContent, 'For a report: GPU_RESIDENCY_UNAVAILABLE');
     assert.equal(pane.getAttribute('data-startup-code'), 'GPU_RESIDENCY_UNAVAILABLE');
     assert.equal(pane.getAttribute('data-startup-stage'), 'gpu-resources');
     assert.equal(pane.getAttribute('data-startup-diagnostic'), '<img src=x onerror=alert(1)>');
@@ -1471,7 +1385,7 @@ test('startup failure stays visible through late progress, menu and save-error e
     assert.equal(f.overlay.classList.contains('hidden'), false);
 
     const buttons = pane.querySelectorAll('button');
-    assert.deepEqual(buttons.map((button) => button.textContent), ['Retry', 'Back to menu']);
+    assert.deepEqual(buttons.map((button) => button.textContent), ['Try again', 'Back to menu']);
     buttons[0].dispatch('click');
     assert.equal(f.bus.events.at(-1).name, 'game:retryStart');
     assert.equal(f.overlay.querySelector('[data-startup-failure]'), pane,
@@ -1516,7 +1430,7 @@ test('Retry reopens the retained failed requirement; Back releases it (B5)', asy
     assert.equal(requirement.verdict().kind, 'retry');
 
     const buttons = pane.querySelectorAll('button');
-    assert.deepEqual(buttons.map((button) => button.textContent), ['Retry', 'Back to menu']);
+    assert.deepEqual(buttons.map((button) => button.textContent), ['Try again', 'Back to menu']);
     buttons[0].dispatch('click');
     assert.equal(f.bus.events.at(-1).name, 'game:retryStart');
     assert.equal(requirement.verdict().kind, 'pending', 'Retry reopened the same requirement');
@@ -1754,89 +1668,7 @@ test('a restore that never rode game:load arms the slate honestly and names it o
   }
 });
 
-function armoryFixture(t) {
-  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
-  const bus = createBus();
-  const overlay = fakeElement();
-  const info = { render: { frame: 0 } };
-  const state = {
-    mode: 'loading',
-    run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 },
-    render: trackedRender({ worldSubmittedFrames: 0, renderer: { info } }),
-  };
-  let armory = null;
-  const document = {
-    getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
-    querySelector(selector) { return selector.includes('[data-screen="crucibleDraft"]') ? armory : null; },
-  };
-  const presenter = createLoadingPresenter({ document, bus, state });
-  const requests = [];
-  bus.on('run:draftPickRequested', (p) => requests.push(p));
-  bus.emit('game:new', { crucibleLaunch: true });
-  bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
-  const review = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });
-  return { presenter, requests, info, review, overlay, mount: () => { armory = { getClientRects: () => [{}] }; } };
-}
-
-test('armory rule: frames frozen (a busy machine) are not counted, so a slow compile then a mount is never skipped', (t) => {
-  const f = armoryFixture(t);
-  try {
-    t.mock.timers.tick(10000); // 10 s with no presented frame
-    assert.deepEqual(f.requests, [], 'no presented frame means the machine is busy: that time is not counted');
-    f.mount();
-    t.mock.timers.tick(100);
-    assert.equal(f.overlay.classList.contains('hidden'), true, 'the dialog mounted and the veil lifted');
-    assert.deepEqual(f.requests, [], 'a late-but-mounted armory is never skipped');
-  } finally { f.presenter.destroy(); }
-});
-
-test('armory rule: frames advancing with no dialog count, and skip to the current loadout at about 10 s', (t) => {
-  const f = armoryFixture(t);
-  try {
-    for (let i = 0; i < 98; i++) { f.info.render.frame += 1; t.mock.timers.tick(100); }
-    assert.deepEqual(f.requests, [], 'under 10 s of live frames: still waiting');
-    for (let i = 0; i < 6; i++) { f.info.render.frame += 1; t.mock.timers.tick(100); }
-    assert.deepEqual(f.requests, [{ offerId: null }], 'frames advancing and no dialog means it should have appeared: skip (Keep current loadout) at about 10 s');
-    for (let i = 0; i < 20; i++) { f.info.render.frame += 1; t.mock.timers.tick(100); }
-    assert.ok(f.requests.length >= 2 && f.requests.length <= 6, 'a skip nobody answered is asked again about every 500 ms, not every poll');
-  } finally { f.presenter.destroy(); }
-});
-
-test('armory rule: an absolute 30 s ceiling skips even if no frame ever advances, and a skipped armory launches, never fails', async (t) => {
-  const f = armoryFixture(t);
-  try {
-    t.mock.timers.tick(29000);
-    assert.deepEqual(f.requests, [], 'inside the ceiling with a frozen renderer: wait');
-    t.mock.timers.tick(1500);
-    assert.deepEqual(f.requests, [{ offerId: null }], 'the 30 s ceiling bounds the wait whatever the renderer does');
-  } finally { f.presenter.destroy(); }
-});
-
-test('armory rule: one long stall that shows a single frame credits one poll, not the whole gap', (t) => {
-  const f = armoryFixture(t);
-  try {
-    t.mock.timers.tick(10000); // a 10 s stall, renderer frozen
-    f.info.render.frame += 1; // one frame appears at the end of it
-    t.mock.timers.tick(100);
-    assert.deepEqual(f.requests, [], 'a stalled machine that managed one frame is still busy, not live');
-  } finally { f.presenter.destroy(); }
-});
-
-test('armory rule: a refused skip repeats every 500 ms and the review still resolves at the 30 s ceiling', async (t) => {
-  const f = armoryFixture(t);
-  try {
-    let settled = null;
-    f.review.then((v) => { settled = v; });
-    for (let i = 0; i < 150; i++) { f.info.render.frame += 1; t.mock.timers.tick(100); }
-    assert.ok(f.requests.length >= 8, `the refused skip is asked again (${f.requests.length} asks by 15 s)`);
-    assert.equal(settled, null, 'still waiting before the ceiling');
-    t.mock.timers.tick(15500);
-    await Promise.resolve(); await Promise.resolve();
-    assert.equal(settled, true, 'the ceiling ends the review so round 1 starts on the current loadout');
-  } finally { f.presenter.destroy(); }
-});
-
-test('when the worker restart cannot be saved, Retry explains the failure and leaves Back usable', async () => {
+test('when the worker restart cannot be saved, only Back to menu is offered', async () => {
   const f = fixture();
   let returned = false;
   installGameStartRecovery(f.bus, { workerRestart: {
@@ -1848,7 +1680,7 @@ test('when the worker restart cannot be saved, Retry explains the failure and le
     f.bus.emit('sim:laneFailed', { error: 'terminated', site: 'worker-error' });
     f.overlay.querySelector('[data-startup-failure]').querySelectorAll('button')[0].dispatch('click');
     const pane = f.overlay.querySelector('[data-startup-failure]');
-    assert.match(pane.querySelector('.sf-state__fills').textContent, /could not restart/);
+    assert.equal(pane.querySelector('.sf-state__fills').textContent, 'Go back to the menu and launch again.');
     const buttons = pane.querySelectorAll('button');
     assert.equal(buttons.length, 1);
     assert.equal(buttons[0].textContent, 'Back to menu');
@@ -1859,7 +1691,7 @@ test('when the worker restart cannot be saved, Retry explains the failure and le
   }
 });
 
-test('the worker-unavailable failure pane names the visible Retry action and re-launches', async () => {
+test('the worker-unavailable pane speaks plainly, keeps engine words off the glass, and Try again re-launches', async () => {
   const f = fixture();
   const presenter = await makePresenter(f);
   try {
@@ -1870,42 +1702,15 @@ test('the worker-unavailable failure pane names the visible Retry action and re-
     });
     const pane = f.overlay.querySelector('[data-startup-failure]');
     assert.ok(pane);
-    assert.equal(pane.querySelector('.sf-state__fills').textContent,
-      'The simulation stopped. Retry to load this flight again.');
+    const read = ['.sf-state__head', '.sf-state__fills', '.sf-state__actions'].map(s => pane.querySelector(s).textContent).join(' ');
+    assert.match(read, /^The ship stopped answering\. /);
+    assert.doesNotMatch(read, /worker|simulation|Stopped at|_/i);
     const buttons = pane.querySelectorAll('button');
-    assert.equal(buttons[0].textContent, 'Retry');
+    assert.equal(buttons[0].textContent, 'Try again');
     buttons[0].dispatch('click');
-    assert.equal(f.bus.events.at(-1).name, 'game:retryStart', 'Retry asks for the same launch again');
+    assert.equal(f.bus.events.at(-1).name, 'game:retryStart', 'Try again asks for the same launch again');
   } finally {
     presenter.destroy(); globalThis.document = f.priorDocument;
-  }
-});
-
-test('an armory closed by a pick launches round 1 the same as a skip', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const bus = createBus();
-  const overlay = fakeElement();
-  const state = {
-    mode: 'loading',
-    run: { kind: 'survival', ruleset: 'swarm', phase: 'draft', wave: 0 },
-    render: trackedRender({ worldSubmittedFrames: 0 }),
-  };
-  let armory = { getClientRects: () => [{}] };
-  const document = {
-    getElementById(id) { return id === 'boot-overlay' ? overlay : null; },
-    querySelector(selector) { return selector.includes('[data-screen="crucibleDraft"]') ? armory : null; },
-  };
-  const presenter = createLoadingPresenter({ document, bus, state });
-  try {
-    bus.emit('game:new', { crucibleLaunch: true });
-    bus.emit('game:loadingProgress', { id: 'preparing-run', progress: .08 });
-    const review = presenter.reviewOpeningArmory({ wave: 0, isCurrent: () => true });
-    t.mock.timers.tick(50);
-    armory = null;
-    bus.emit('run:draftResolved', { wave: 0, reason: 'picked' });
-    assert.equal(await review, true);
-  } finally {
-    presenter.destroy();
   }
 });
 
@@ -1994,7 +1799,7 @@ test('real unit steps paint immediately and a stalled actor replaces the waiting
     req.setStage('shader-compile');
     req.completeUnit('c');
     assert.equal(f.parts['[data-loading-label]'].textContent, 'Compiling shaders');
-    assert.match(detail.textContent, /Compiling shaders.*3 of 3/);
+    assert.equal(detail.textContent, 'Compiling shaders');
     assert.deepEqual(steps, ['0', '1', '2', '3']);
     assert.equal(track.getAttribute('aria-valuenow'), '100');
     assert.equal(f.overlay.getAttribute('aria-busy'), 'true', 'count alone cannot lift');
@@ -2004,8 +1809,8 @@ test('real unit steps paint immediately and a stalled actor replaces the waiting
     req.noteStall('shader-compile');
     const pane = f.overlay.querySelector('[data-startup-failure]');
     assert.equal(row.dataset.stalled, undefined);
-    assert.match(pane.querySelector('.sf-state__fills').textContent, /Compiling shaders.*Kestrel.*hull/);
-    assert.deepEqual(pane.querySelectorAll('button').map(b => b.textContent), ['Retry', 'Back to menu']);
+    assert.match(pane.getAttribute('data-startup-stage-label'), /Compiling shaders.*Kestrel.*hull/);
+    assert.deepEqual(pane.querySelectorAll('button').map(b => b.textContent), ['Try again', 'Back to menu']);
     f.bus.emit('mode:changed', { mode: 'flight' });
     assert.equal(f.state.mode, 'loading');
     assert.equal(f.overlay.querySelector('[data-startup-failure]'), pane);

@@ -4,8 +4,6 @@ import {
 } from './runtime.js';
 export { validateIndustrialDisastersSave } from './runtime.js';
 
-export const INDUSTRIAL_DISASTERS_SAVE_KEY = 'industrialDisasters';
-
 /** Add this section to saveSystem._saveCapturePlan before world/entities/native physics.
  * It uses the live owner so a save between impulse submission and solve preserves that impulse. */
 export function captureIndustrialDisasters({ state, registry } = {}) {
@@ -24,10 +22,3 @@ export function restoreIndustrialDisasters(raw, { state, registry } = {}) {
   else if (state) state.industrialDisasters = section;
   return { ok: true, restored: raw != null, schemaVersion: INDUSTRIAL_DISASTERS_SCHEMA_VERSION };
 }
-
-export const industrialDisastersSaveAdapter = Object.freeze({
-  key: INDUSTRIAL_DISASTERS_SAVE_KEY,
-  capture: captureIndustrialDisasters,
-  validate: validateIndustrialDisastersSave,
-  restore: restoreIndustrialDisasters,
-});

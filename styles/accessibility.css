@@ -278,14 +278,36 @@ html.sf-reduce-flash [class*="flash"] { animation: none !important; opacity: 1 !
 }
 
 /* ============================================================================================
-   DYSLEXIA-READABLE FONT — class on <html> (sf-dyslexia). Swaps the proportional UI font for a
-   high-legibility stack and loosens letter/word spacing + line-height. No web font is bundled (zero
-   build step), so we fall back through widely-installed legible faces; if the lead later ships
-   OpenDyslexic, add it to the front of this stack. The monospace HUD numerics are left intact.
+   READABLE FONT — class on <html> (sf-dyslexia). Swaps the proportional UI font for a
+   high-legibility stack and loosens letter/word spacing + line-height. Atkinson Hyperlegible
+   Next is bundled (styles/fonts.css), so every player gets a legible face; OpenDyslexic stays
+   first for a player who has it installed, and it is not bundled. The monospace HUD numerics
+   are left intact.
+
+   Every face token is remapped here. Until this was one list the setting reached three families
+   (--font, the menu's --mf-*, the station's --so-*) and nothing else: pause, settings, help, the
+   chart and the flight HUD kept their usual faces with the setting on. A face token that carries
+   its own stack and is missing from this list fails test/type-stacks.test.mjs.
    ============================================================================================ */
 html.sf-dyslexia {
-  --font: "OpenDyslexic", "Atkinson Hyperlegible", "Comic Sans MS", "Verdana", system-ui, sans-serif;
+  --sf-readable: "OpenDyslexic", "Atkinson Hyperlegible Next", "SpaceFace Symbols", Verdana, system-ui, sans-serif;
+  /* Declared on :root: the Deckplate faces most screens read, the kit's, and the older families. */
+  --font: var(--sf-readable); --mono: var(--sf-readable);
+  --dp-face-etch: var(--sf-readable); --dp-face-display: var(--sf-readable); --dp-face-stencil: var(--sf-readable);
+  --dp-face-read: var(--sf-readable); --dp-face-numeral: var(--sf-readable); --dp-face-label: var(--sf-readable);
+  --fh-face-display: var(--sf-readable); --fh-face-text: var(--sf-readable);
+  --k-display: var(--sf-readable); --k-text: var(--sf-readable);
+  --of-display: var(--sf-readable); --of-text: var(--sf-readable);
+  --sf-display-face: var(--sf-readable); --sf-subhead-face: var(--sf-readable);
+  --sf-body-face: var(--sf-readable); --sf-data-face: var(--sf-readable);
 }
+/* Tokens a screen declares on itself are remapped on that screen, where its own declaration would
+   otherwise win. (The menu's --mf-* are remapped in menu.css, the station's --so-* in
+   station-orbital.css.) The visor's are the flight HUD skin and the settings screen's miniature. */
+html.sf-dyslexia .screen.sf-menu { --mono: var(--sf-readable); }
+html.sf-dyslexia .ast-screen { --aw-font: var(--sf-readable); --aw-name-font: var(--sf-readable); }
+html.sf-dyslexia body[data-hud-skin="orrery"],
+html.sf-dyslexia .orr-set-hud { --visor-font: var(--sf-readable); }
 html.sf-dyslexia,
 html.sf-dyslexia .sf-menu,
 html.sf-dyslexia #screens {

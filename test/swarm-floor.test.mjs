@@ -478,26 +478,23 @@ test('the floor previews the real replacement before a physics crossing and refr
     player.pos.x -= 65;
     const previousDocument = globalThis.document;
     const previousWindow = globalThis.window;
-    const previousStyle = globalThis.getComputedStyle;
     const keyboard = [];
     const target = { tagName: 'BODY', isContentEditable: false };
-    const terms = { getClientRects: () => [1] };
     globalThis.window = { addEventListener() {}, removeEventListener() {} };
     globalThis.document = {
       body: target, activeElement: target, documentElement: { classList: {} },
-      addEventListener(type, listener, capture) { if (type === 'keydown' && !capture) keyboard.push(listener); },
+      addEventListener(type, listener) { if (type === 'keydown') keyboard.push(listener); },
       removeEventListener() {}, getElementById: () => null,
-      querySelector: selector => selector === `#sf-floorpads [data-floor-quote="${pad.id}"]` ? terms : null,
+      querySelector: () => null,
     };
-    globalThis.getComputedStyle = () => ({ opacity: '1' });
     const ui = createUiInput({ state, bus }, { isOpen: () => false });
     try {
-      keyboard[0]({ key: 'e', code: 'KeyE', target, preventDefault() {}, stopPropagation() {} });
+      const press = { key: 'e', code: 'KeyE', target, preventDefault() {}, stopPropagation() {} };
+      for (const listener of keyboard) listener(press);
     } finally {
       ui.dispose();
       globalThis.document = previousDocument;
       globalThis.window = previousWindow;
-      globalThis.getComputedStyle = previousStyle;
     }
     assert.ok(pad.data.swarmFloorPad.armedUntil > state.simTime);
     assert.equal(state.run.credits, 5000, 'arm intent costs nothing before contact');
@@ -510,7 +507,7 @@ test('the floor previews the real replacement before a physics crossing and refr
     assert.equal(state.run.credits, 5000 - FOUNDRY_NE_GUN.price);
     assert.equal(owned.fittings[0], 'wpn_concussion_cannon_s');
     assert.ok(state.player.moduleInventory.some(row => row.defId === 'wpn_pulse_laser_s'));
-    assert.equal(pad.data.swarmFloorPad.fitPreview, 'Already fitted');
+    assert.equal(pad.data.swarmFloorPad.fitPreview, 'Swap back here this round · No Scrap');
     assert.equal(south.data.swarmFloorPad.fitPreview, 'Raises a fixed gun · 32 rounds');
     assert.deepEqual(purchases.map(event => event.padId), ['foundry-gun-ne']);
     h.step(100);

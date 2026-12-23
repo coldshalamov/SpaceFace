@@ -17,6 +17,7 @@ import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { MASTERY_FEATS } from '../src/data/achievements.js';
+import { SWARM_DARES } from '../src/data/swarmDares.js';
 import {
   ACHIEVEMENTS_STORAGE_KEY,
   MASTERY_FEAT_EARNED_EVENT,
@@ -65,13 +66,14 @@ test.beforeEach(() => {
 
 test('the feat table includes Adventure marks and raw event handlers', () => {
   assert.deepEqual(MASTERY_FEATS.map((f) => f.id), [
-    'clean_tow', 'hopper_swing', 'tug_won', 'first_rope', 'first_throw', 'razor_release', 'throw_kill_heavy',
-    'plough_kill', 'tk_box_3', 'chain_25', 'clean_round',
+    'corsair_break', 'clean_tow', 'hopper_swing', 'tug_won', 'first_rope', 'first_throw', 'razor_release', 'throw_kill_heavy',
+    'plough_kill', 'tk_box_3', 'chain_25', 'clean_round', ...SWARM_DARES.map((d) => `dare_${d.id}`),
   ]);
   // Every table row except clean_round (earned by the wave tracker) has a raw-event handler.
   assert.deepEqual(
     Object.keys(MASTERY_FEAT_EVENT_HANDLERS).sort(),
-    [...new Set(MASTERY_FEATS.filter((f) => !['clean_round', 'clean_tow', 'hopper_swing'].includes(f.id)).map((f) => f.event))].sort(),
+    // tug_won has two sources.
+    [...new Set(['tug:won', ...MASTERY_FEATS.filter((f) => !['clean_round', 'clean_tow', 'hopper_swing'].includes(f.id)).map((f) => f.event)])].sort(),
   );
   assert.ok(!Object.keys(MASTERY_FEAT_EVENT_HANDLERS).includes('hero:beat'));
 });

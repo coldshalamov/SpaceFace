@@ -362,5 +362,3 @@ export class DamagedPortVfxPlanner {
     return out;
   }
 }
-
-export const DAMAGED_PORT_TICK_HZ = TICK_HZ;

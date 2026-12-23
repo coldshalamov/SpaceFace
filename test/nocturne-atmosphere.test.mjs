@@ -2,8 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import {
-  beerLambertTransmittance, createNocturneAtmosphere, createAtmosphereCompositeUniforms,
-  intersectNocturneMedium, NOCTURNE_MEDIA_CAP, NOCTURNE_SCATTER_LIGHT_CAP,
+  beerLambertTransmittance,
+  createNocturneAtmosphere,
+  createAtmosphereCompositeUniforms,
+  NOCTURNE_MEDIA_CAP,
+  NOCTURNE_SCATTER_LIGHT_CAP,
 } from '../src/render/nocturne/atmosphere.js';
 
 function rendererFixture(supported = true) {
@@ -86,15 +89,6 @@ test('Beer-Lambert attenuation composes over adjacent segments and vacuum is exa
   assert.equal(beerLambertTransmittance(-1, 100), 1);
   assert.ok(Math.abs(beerLambertTransmittance(0.03, 25) * beerLambertTransmittance(0.03, 35)
     - beerLambertTransmittance(0.03, 60)) < 1e-12);
-});
-
-test('bounded medium intersection respects anisotropic radii and camera-inside cases', () => {
-  const center = new THREE.Vector3(), radii = new THREE.Vector3(2, 5, 10), out = {};
-  assert.equal(intersectNocturneMedium(new THREE.Vector3(0, 0, 30), new THREE.Vector3(0, 0, -1), center, radii, out), true);
-  assert.ok(Math.abs(out.near - 20) < 1e-10); assert.ok(Math.abs(out.far - 40) < 1e-10);
-  assert.equal(intersectNocturneMedium(center, new THREE.Vector3(0, 0, 1), center, radii, out), true);
-  assert.equal(out.near, 0); assert.ok(Math.abs(out.far - 10) < 1e-10);
-  assert.equal(intersectNocturneMedium(new THREE.Vector3(3, 0, 30), new THREE.Vector3(0, 0, -1), center, radii, out), false);
 });
 
 test('vacuum and disabled atmosphere submit no rendering and cannot reuse a stale illuminated history', () => {

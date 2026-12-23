@@ -31,7 +31,6 @@ import { SWARM_RULESET } from './swarmMode.js';
 import { WEAPONS } from './weapons.js';
 import { buildSlotList, fits, outfitBudgetForFittings } from '../systems/ships.js';
 
-export const SURVIVAL_DRAFT_SCHEMA_VERSION = 1;
 export const SURVIVAL_DRAFT_CHOICES = 3;
 
 /** Swarm uses a short round economy; Adventure catalogue prices and unlocks stay separate. */

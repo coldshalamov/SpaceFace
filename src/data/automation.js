@@ -62,4 +62,3 @@ const OUTPOST_DEFINITIONS = [
 
 export const OUTPOSTS = OUTPOST_DEFINITIONS;
 export const BUILDABLE_OUTPOSTS = OUTPOST_DEFINITIONS.filter(def => !def.retiredInto);
-export const RETIRED_OUTPOSTS = OUTPOST_DEFINITIONS.filter(def => def.retiredInto);

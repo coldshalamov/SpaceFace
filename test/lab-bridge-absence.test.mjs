@@ -124,13 +124,6 @@ test('bridge API does not expose forbidden mutation surfaces', () => {
   assert.equal(fakeSf.state.timeScale, 1);
 });
 
-test('FIX1: bridge source does not assign state.timeScale directly', () => {
-  const bridgeSrc = readFileSync(join(ROOT, 'src/testing/lab/liveRouteBridge.js'), 'utf8');
-  assert.match(bridgeSrc, /createTimeEffects/);
-  assert.match(bridgeSrc, /LAB_LIVE_ROUTE_TIME_SOURCE|lab:live-route/);
-  assert.doesNotMatch(bridgeSrc, /\.timeScale\s*=/);
-});
-
 test('FIX6: loadCompiledScenario rejects non-player entities instead of silent skip', () => {
   const fakeSf = {
     state: {

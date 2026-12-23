@@ -797,6 +797,33 @@ export class SpaceRenderGraph {
     return materials;
   }
 
+  /**
+   * Hand this chain's shaders to the driver at start-up, without drawing. A launch then draws with
+   * them instead of building them behind the fight's hulls.
+   */
+  issuePrograms() {
+    const { renderer, quad } = this;
+    if (typeof renderer?.compile !== 'function' || !this.distortionTarget) return;
+    const previousTarget = renderer.getRenderTarget?.() ?? null;
+    const previousMaterial = quad.mesh.material;
+    const issue = (material, target) => {
+      quad.mesh.material = material;
+      renderer.setRenderTarget(target);
+      renderer.compile(quad.scene, quad.camera);
+    };
+    try {
+      // The canvas and a target need different output shaders; only these two ever write the canvas.
+      for (const material of this.openingProgramMaterials()) {
+        if (material !== this.casMaterial) issue(material, this.distortionTarget);
+      }
+      issue(this.casMaterial, null);
+      issue(this.compositeMaterial, null);
+    } finally {
+      quad.mesh.material = previousMaterial;
+      renderer.setRenderTarget(previousTarget);
+    }
+  }
+
   async prepareResources(options = {}) {
     const renderer = this.renderer;
     const assertActive = () => {

@@ -171,10 +171,4 @@ export const FIRST_HOUR_OVERLAY = Object.freeze({
   ),
 });
 
-export function firstHourOverlayFor(english, locale) {
-  const row = FIRST_HOUR_OVERLAY[english];
-  if (!row) return null;
-  return row[locale] != null ? row[locale] : null;
-}
-
 export default FIRST_HOUR_OVERLAY;

@@ -2023,14 +2023,6 @@ export function rootTextureFault(root, renderer) {
   return null;
 }
 
-/**
- * Cache key for a material's ready verdict. A material's maps only change through
- * needsUpdate (version bump) or a new context; either invalidates the proof.
- */
-export function textureProofKey(material) {
-  return `${material.version | 0}:${currentResidencyContextGeneration()}`;
-}
-
 /** Serialize late geometry uploads between presents. Loading owns its initial
  * set; rocks and payloads created afterwards need a route out of pending too.
  *
@@ -2712,40 +2704,6 @@ export function collectLateAdmittedCompileRoots(meshes, openingSubjects = []) {
   return late;
 }
 
-/** Chunked twin — same verdict set; per-root subtree walks run on explicit
- * stacks and yield per slice so a cook paces the O(meshes×subtree) collect. */
-export function* collectLateAdmittedCompileRootsSteps(meshes, openingSubjects = [], nodesPerSlice = 256) {
-  const opening = openingSetFor(openingSubjects);
-  const late = [];
-  if (!meshes || typeof meshes.values !== 'function') return late;
-  const every = Math.max(1, Math.floor(Number(nodesPerSlice) || 1));
-  let sinceYield = 0;
-  for (const root of meshes.values()) {
-    if (!root) continue;
-    let hasDrawable = false;
-    let hasUncompiled = false;
-    const stack = [root];
-    while (stack.length > 0) {
-      const object = stack.pop();
-      const children = object && object.children;
-      if (children) {
-        for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
-      }
-      if (object && isDrawable(object)) {
-        hasDrawable = true;
-        if (!opening.has(object)) hasUncompiled = true;
-      }
-      sinceYield += 1;
-      if (sinceYield >= every) {
-        sinceYield = 0;
-        yield;
-      }
-    }
-    if (hasDrawable && hasUncompiled) late.push(root);
-  }
-  return late;
-}
-
 /** Stamp the live PMREM onto standard materials so compile and first bloom share the env key. */
 export function bindEnvironmentToStandardMaterials(root, envMap) {
   const it = bindEnvironmentToStandardMaterialsSteps(root, envMap);
@@ -2803,7 +2761,7 @@ export function isLiveFirstFlightEffect(object) {
   if (name === 'sf-liquid-plasma-root') return true;
   // Tether/Massline and held-power overlays are built hidden at init; their programs first linked on
   // the first TETHER / POWER key press mid-flight. Same meshes, so program keys match by construction.
-  if (name === 'sf-tether-core' || name === 'sf-tether-halo' || name === 'sf-tether-ferrules'
+  if (name === 'sf-tether-core'
     || name === 'sf-massline-swing-trace' || name === 'sf-massline-latch-rim'
     || name === 'sf-massline-chain-readout' || name === 'sf-power-preview-root') return true;
   if (name === 'sf-retro-volume-root' || name.startsWith('sf-retro-volume')) return true;

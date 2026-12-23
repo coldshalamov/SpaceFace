@@ -274,7 +274,7 @@ export function placeSeatCss(id) {
     + ` --px:calc((100cqw - max(100cqw, calc(100cqh * ${PLACE_RATIO}))) * ${x / 100}); --py:calc((100cqh - max(100cqh, calc(100cqw / ${PLACE_RATIO}))) * ${y / 100});`;
 }
 
-/** A phone keeps its own dark sheets: no painting is loaded for it. */
+/** Most phone sheets skip paintings. The Swarm door seats its bay on every device. */
 export const isPhone = (doc = globalThis.document) => doc?.documentElement?.dataset?.sfMobile === '1';
 
 export const placeUrl = (id) => runtimeAssetUrl(PLACES[id].src || `${ROOT}${id}.webp`, import.meta.url);

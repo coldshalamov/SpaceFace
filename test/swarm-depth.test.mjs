@@ -135,27 +135,27 @@ test('SWARM-06: a Swarm run earns rewards for rounds it clears outside practice'
   assert.equal(facts.startWave, 21);
   assert.equal(facts.lastClearedWave, 30);
   const earned = crossoverEarnedByRun(facts);
-  // Clearing Round 30 earns both the Saucer and the Strong Mind blueprint.
-  assert.deepEqual(earned.map((row) => row.id), ['hull:ship_saucer', 'blueprint:strong_mind']);
+  // This checkpoint only covers Strong Mind.
+  assert.deepEqual(earned.map((row) => row.id), ['blueprint:strong_mind']);
   // A Round-31 checkpoint start skips both reward rounds.
   assert.equal(crossoverEarnedByRun({ ruleset: SWARM, startWave: 31, lastClearedWave: 40 }).length, 0);
   // A run that died at Round 19 missed the chit, but it passed the Round-10
   // milestone — Bank Shot is stocked, nothing deeper.
   assert.deepEqual(
     crossoverEarnedByRun({ ruleset: SWARM, startWave: 1, lastClearedWave: 19 }).map((row) => row.id),
-    ['blueprint:bank_shot'],
+    ['hull:ship_saucer', 'blueprint:bank_shot'],
   );
   // A run through Round 29 earns the chit for clearing Round 20
   // plus the Round-10 and Round-20 milestone fittings its span covered.
   assert.deepEqual(
     crossoverEarnedByRun({ ruleset: SWARM, startWave: 1, lastClearedWave: 29 }).map((row) => row.id),
-    ['permit:yard_chit', 'blueprint:bank_shot', 'blueprint:incendiary_payload'],
+    ['hull:ship_saucer', 'permit:yard_chit', 'blueprint:bank_shot', 'blueprint:incendiary_payload'],
   );
   // The Round-21 checkpoint skips Round 20, so clearing Round 30 earns
-  // only the Saucer and the Strong Mind blueprint.
+  // only the Strong Mind blueprint.
   assert.deepEqual(
     crossoverEarnedByRun({ ruleset: SWARM, startWave: 21, lastClearedWave: 30 }).map((row) => row.id),
-    ['hull:ship_saucer', 'blueprint:strong_mind'],
+    ['blueprint:strong_mind'],
   );
   assert.equal(crossoverEarnedByRun({ ruleset: 'scored', startWave: 1, lastClearedWave: 30 }).length, 0);
   assert.equal(crossoverEarnedByRun({ ruleset: SWARM, practice: true, startWave: 1, lastClearedWave: 30 }).length, 0);
@@ -168,11 +168,9 @@ test('SWARM-06: the ledger migrates closed and earns once', () => {
   const first = applyCrossoverResult(emptyCrossover(), {
     ruleset: SWARM, startWave: 1, lastClearedWave: SWARM_SAUCER_EARN_WAVE,
   });
-  // Clearing Rounds 1 through 30 earns the chit, the Saucer
-  // and all three milestone blueprints (Rounds 10, 20 and 30).
-  assert.equal(first.earned.length, 5);
+  assert.equal(first.earned.length, 2);
   const again = applyCrossoverResult(first.crossover, {
-    ruleset: SWARM, startWave: 1, lastClearedWave: 30,
+    ruleset: SWARM, startWave: 1, lastClearedWave: 10,
   });
   assert.equal(again.earned.length, 0, 'an already-proven row never re-fires');
   assert.deepEqual(crossoverHullIds(again.crossover), ['ship_saucer'],
@@ -244,14 +242,14 @@ test('SWARM-06: a profile migrates the depth slices forward', () => {
   assert.ok(profile.challenges && typeof profile.challenges === 'object');
 });
 
-test('SWARM-06: clearing Round 30 writes the ledger and the reader opens the hull', () => {
+test('SWARM-06: clearing Round 10 writes the ledger and the reader opens the hull', () => {
   resetCrucibleMetaForTests();
   const settled = settleCrucibleRun({
-    result: swarmResult(),
+    result: swarmResult({ startWave: 1, wavesCleared: 10, wave: 10 }),
     run: swarmRun(),
   });
   assert.ok(settled && settled.result);
-  assert.deepEqual(settled.result.crossoverEarned, ['hull:ship_saucer', 'blueprint:strong_mind']);
+  assert.deepEqual(settled.result.crossoverEarned, ['hull:ship_saucer', 'blueprint:bank_shot']);
   const profile = loadCrucibleMeta();
   assert.ok(profile.crossover.earned['hull:ship_saucer'], 'the profile carries the proof');
   // The registered reader answers off the same bag — this is the shipyard's read.
@@ -286,16 +284,15 @@ test('SWARM-06: a full-sweep settle proves the chit and the disc on one ledger',
     'the live reader answers the permit off the written bag');
 });
 
-test('SWARM-06: clearing Round 20 earns the Yard Chit before the Saucer', () => {
+test('SWARM-06: clearing Round 20 earns the Yard Chit after the Saucer', () => {
   resetCrucibleMetaForTests();
   const settled = settleCrucibleRun({
     result: swarmResult({ startWave: 1, wavesCleared: 20, wave: 20, deepestWave: 20 }),
     run: swarmRun(),
   });
-  assert.deepEqual(settled.result.crossoverEarned, ['permit:yard_chit', 'blueprint:bank_shot', 'blueprint:incendiary_payload']);
+  assert.deepEqual(settled.result.crossoverEarned, ['hull:ship_saucer', 'permit:yard_chit', 'blueprint:bank_shot', 'blueprint:incendiary_payload']);
   const profile = loadCrucibleMeta();
-  assert.equal(profile.crossover.earned['hull:ship_saucer'], undefined,
-    'the Saucer requires clearing Round 30');
+  assert.ok(profile.crossover.earned['hull:ship_saucer']);
 });
 
 test('SWARM-06: the Threat wager pays its bounty multiplier at settle', () => {
@@ -592,9 +589,7 @@ test('SWARM-06: the Hangar flies what the ledger proved — without ever selling
 test('SWARM-06: the door\'s hull list gates the saucer until the ledger carries it', () => {
   resetCrucibleMetaForTests();
   let choice = crucibleHullChoices().find((row) => row.hullId === 'ship_saucer');
-  assert.equal(choice.swarmEarned, 'hull:ship_saucer');
-  assert.equal(choice.earned, false);
-  assert.match(choice.earnText, /^Clear Round 30 in Swarm\b/, 'the door names the required clear');
+  assert.equal(choice, undefined);
   saveCrucibleMeta({ crossover: dirtyLedger(), hangar: emptyHangar() });
   choice = crucibleHullChoices().find((row) => row.hullId === 'ship_saucer');
   assert.equal(choice.earned, true);
@@ -643,7 +638,7 @@ test('SWARM-06: the crossover catalog keeps its kind contract (hull, permit, mil
   const saucer = SWARM_CROSSOVER_CATALOG.find((row) => row.id === 'hull:ship_saucer');
   assert.equal(saucer.kind, 'hull');
   assert.equal(saucer.defId, 'ship_saucer');
-  assert.equal(saucer.earnWave, 30);
+  assert.equal(saucer.earnWave, 10);
   const chit = SWARM_CROSSOVER_CATALOG.find((row) => row.id === 'permit:yard_chit');
   assert.equal(chit.kind, 'permit');
   assert.equal(chit.earnWave, SWARM_YARD_CHIT_EARN_WAVE);

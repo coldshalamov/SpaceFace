@@ -157,8 +157,8 @@ test('the Swarm launch panel shows and explains the actual tied Endurance number
 
 test('both doors read the role word and the strength line from the one starter list', () => {
   const expected = [
-    ['Balanced', 'Steady at everything.'],
-    ['Juggernaut', 'Rams through anything, slow to turn.'],
+    ['Pickpocket', 'Best winch flying. One small gun.'],
+    ['Juggernaut', 'Its bow throws ships. Slow to turn.'],
     ['Light', 'Fastest, can’t take a hit.'],
   ];
   assert.deepEqual(NEW_GAME_STARTERS.map((starter) => [starter.tag, starter.summary]), expected);

@@ -332,8 +332,3 @@ function inScene(obj, scene) {
   while (o) { if (o === scene) return true; o = o.parent; }
   return false;
 }
-
-/** Test/diagnostic seam. */
-export function radiationVisualDiagnostics() {
-  return { sources: roots.size };
-}

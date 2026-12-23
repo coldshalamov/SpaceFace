@@ -1,12 +1,11 @@
 // Massline cable surface — resident geometry for the drawn line, its sheath and its load ferrules.
 //
-// WHAT THIS OWNS. One shared centreline sampled at a curvature-chosen span count, two ribbon draws
-// written from that centreline, and the constructed ferrule batch that replaces the old plain
-// additive band cards (VFX_POLISH_PASS_2026-09-18, "Tether band flashes are plain additive cards" —
-// the one named open defect in this family).
+// WHAT THIS OWNS. One shared centreline sampled at a curvature-chosen span count, the strip swept
+// along it, and the ferrule batch. The service cables between other ships draw all three
+// (combat/npcCableFx.js); the player's Line builds its own single draw on the strip (masslineRope.js).
 //
 // WHAT THIS DOES NOT OWN. Endpoints, interpolation, frame-local projection, load telemetry,
-// accessibility and materials all stay with the live cable owner (`vfx.js::_updateTetherCable`).
+// accessibility and materials all stay with the cable's owner.
 // Every position handed in here is already the RENDERED attachment pose — commit 331349884 put both
 // anchors at the drawn hull's moment rather than the sim tick, and nothing in this file re-derives
 // a pose or reads GameState. There is no clock here either: all travelling phase arrives as a
@@ -15,11 +14,7 @@
 // ALLOCATION. Every buffer is created once and reused. The writers only ever move floats and the
 // draw range; they never resize, never allocate and never replace a typed array.
 import * as THREE from 'three';
-import {
-  commitDynamicBufferOwner,
-  markDynamicBufferItems,
-  unregisterDynamicBufferOwner,
-} from './dynamicBufferRanges.js';
+import { commitDynamicBufferOwner, markDynamicBufferItems } from './dynamicBufferRanges.js';
 import { MASSLINE_CABLE_SEGMENT_CAPACITY } from './masslinePresentation.js';
 
 /** One source of truth: the planner clamps to the same number this file allocates. */
@@ -55,7 +50,6 @@ export function createMasslineCenterline(capacity = MASSLINE_CABLE_SEGMENT_CAPAC
       ax: 0, az: 0, dx: 0, dz: 0, px: 0, pz: 1, chord: 0,
       segments: 1,
       slackBow: 0,
-      whipAmplitude: 0, whipHarmonic: 3, whipPhase: 0, whipFreq: 0,
       shiverAmplitude: 0, shiverPhase: 0, shiverPhaseFast: 0,
     },
   };
@@ -65,12 +59,11 @@ export function createMasslineCenterline(capacity = MASSLINE_CABLE_SEGMENT_CAPAC
  * Sample the loaded curve into the shared centreline.
  *
  * `frame` carries exactly the terms the live cable already computes: the chord basis, the slack
- * bow, the latch/snap whip and the load shiver. The lateral offset formula is unchanged from the
- * accepted line — this only moves it behind one owner so the ribbon draws and the ferrules cannot
- * drift apart, and so the span count can vary without every consumer re-deriving it.
+ * bow and the load shiver, behind one owner so the draws threaded on it cannot drift apart and the
+ * span count can vary without every consumer re-deriving it.
  *
  * Station 0 and station N land EXACTLY on the supplied endpoints: the envelope `sin(pi*t)` is zero
- * at both ends, so no amount of bow, whip or shiver can detach a drawn end from its attachment.
+ * at both ends, so no amount of bow or shiver can detach a drawn end from its attachment.
  */
 export function writeMasslineCenterline(line, frame) {
   if (!line || !frame) return line;
@@ -84,10 +77,6 @@ export function writeMasslineCenterline(line, frame) {
   const px = finite(frame.px, 0);
   const pz = finite(frame.pz, 0);
   const slackBow = finite(frame.slackBow, 0);
-  const whipAmplitude = finite(frame.whipAmplitude, 0);
-  const whipHarmonic = finite(frame.whipHarmonic, 3);
-  const whipPhase = finite(frame.whipPhase, 0);
-  const whipFreq = finite(frame.whipFreq, 0);
   const shiverAmplitude = finite(frame.shiverAmplitude, 0);
   const shiverPhase = finite(frame.shiverPhase, 0);
   const shiverPhaseFast = finite(frame.shiverPhaseFast, 0);
@@ -102,11 +91,9 @@ export function writeMasslineCenterline(line, frame) {
   for (let i = 0; i <= segments; i += 1) {
     const t = i / segments;
     const envelope = Math.sin(Math.PI * t);
-    const wave = whipAmplitude
-      * Math.sin(Math.PI * whipHarmonic * t - whipPhase * whipFreq) * envelope;
     const shiver = shiverAmplitude * envelope
       * (Math.sin(shiverPhase + t * 21.7) * 0.72 + Math.sin(shiverPhaseFast + t * 47.3) * 0.28);
-    const offset = slackBow * envelope + wave + shiver;
+    const offset = slackBow * envelope + shiver;
     const x = ax + dx * t + px * offset;
     const z = az + dz * t + pz * offset;
     xs[i] = x;
@@ -414,7 +401,7 @@ function writeCollarRow(positions, along, base, row, x, z, tx, tz, nx, nz, axial
  * uploads nothing, and unpublished edits survive hidden draws. Without an owner the surface
  * keeps its original full needsUpdate upload, but never on an empty draw.
  */
-function commitMasslineSurface(surface) {
+export function commitMasslineSurface(surface) {
   const owner = surface.dynamicBufferOwner;
   if (!owner) {
     if (surface.vertexCount > 0) {
@@ -428,16 +415,6 @@ function commitMasslineSurface(surface) {
     markDynamicBufferItems(owner, 1, 0, surface.vertexCount);
   }
   commitDynamicBufferOwner(owner, surface.vertexCount);
-}
-
-/** Free every GPU buffer this module allocated. */
-export function disposeMasslineSurface(surface) {
-  if (!surface) return;
-  if (surface.dynamicBufferOwner) {
-    unregisterDynamicBufferOwner(surface.dynamicBufferOwner);
-    surface.dynamicBufferOwner = null;
-  }
-  if (surface.geometry) surface.geometry.dispose();
 }
 
 function finite(value, fallback) {

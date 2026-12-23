@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { installIllustratedSurface, hostileRimParams } from '../src/render/illustratedSurface.js';
 import { paletteFor, sharedMaterialFor } from '../src/render/partsLibrary.js';
+import { applyFlightFinish } from '../src/render/look.js';
 import { deadenPackagedHulkSteps } from '../src/render/visualFactory.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createDamageRouter, scalarHitToDamagePacket } from '../src/combat/damage.js';
@@ -70,7 +71,20 @@ test('only flagged hostile hulls get the value floor and rim, by weight class', 
   assert.equal(hostileRimParams({ sfHostile: true, sfHostileWeight: 'medium' }).rim, 0.72);
   assert.equal(hostileRimParams({ sfHostile: true, sfHostileWeight: 'heavy' }).rim, 0.54);
   assert.equal(hostileRimParams({ sfHostile: true, sfHostileWeight: 'boss' }).rim, 0.54);
-  assert.equal(hostileRimParams({ sfHostile: true }).floor, 0.20);
+  assert.equal(hostileRimParams({ sfHostile: true }).floor, 0.28);
+});
+
+test('the pilot is the pale ship: its dark paint is lifted further than traffic', () => {
+  const lifted = (wearClass) => {
+    const m = new THREE.MeshStandardMaterial();
+    m.color.setRGB(0.12, 0.12, 0.12);
+    m.userData.spacefaceMaterialRole = 'hull';
+    m.userData.forgeFinish = 'paint';
+    applyFlightFinish(m, { wearClass });
+    return m.color.g;
+  };
+  assert.ok(Math.abs(lifted('player') - 0.30) < 1e-6);
+  assert.ok(Math.abs(lifted('civil_trader') - 0.12) < 1e-6);
 });
 
 test('the shader hook reads the hostile flag live and leaves other materials at zero', () => {
@@ -95,11 +109,14 @@ test('the shader hook reads the hostile flag live and leaves other materials at 
   const a = compile(friendly), b = compile(foe);
   assert.equal(a.uniforms.sfAlbedoFloor.value, 0);
   assert.equal(a.uniforms.sfHostileRim.value.w, 0);
-  assert.equal(b.uniforms.sfAlbedoFloor.value, 0.20);
+  assert.equal(b.uniforms.sfAlbedoFloor.value, 0.28);
   assert.ok(Math.abs(b.uniforms.sfHostileRim.value.w - 0.85) < 1e-9);
   assert.ok(b.fragmentShader.includes('sfHostileRim') && b.fragmentShader.includes('sfAlbedoFloor'));
+  assert.ok(b.fragmentShader.includes('diffuseColor.rgb *= clamp(mix(sfFloorY, sfAlbedoFloor'), 'the floor scales the paint');
+  assert.ok(!b.fragmentShader.includes('+= vec3(max(sfAlbedoFloor'), 'and never adds grey');
+  assert.ok(b.fragmentShader.includes('sfHostileKey * sfSideOn'), 'the rim is for edges: a flat deck seen from behind keeps its paint');
   friendly.userData.sfHostile = true;
-  assert.equal(a.uniforms.sfAlbedoFloor.value, 0.20, 'flag set after compile still lands');
+  assert.equal(a.uniforms.sfAlbedoFloor.value, 0.28, 'flag set after compile still lands');
 });
 
 test('a dead clone of a hostile hull has no floor and no rim; the living hull it came from keeps both', () => {
@@ -125,6 +142,6 @@ test('a dead clone of a hostile hull has no floor and no rim; the living hull it
   const corpse = compile(dead), alive = compile(living);
   assert.equal(corpse.sfAlbedoFloor.value, 0);
   assert.equal(corpse.sfHostileRim.value.w, 0);
-  assert.equal(alive.sfAlbedoFloor.value, 0.20);
+  assert.equal(alive.sfAlbedoFloor.value, 0.28);
   assert.ok(Math.abs(alive.sfHostileRim.value.w - 0.85) < 1e-9);
 });

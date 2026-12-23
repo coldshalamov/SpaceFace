@@ -39,8 +39,8 @@
     "metadataUrl": "assets/ships/release/render-packages/kestrel/render-package.json",
     "outputDir": "assets/ships/release/render-packages/kestrel",
     "releaseAssetId": "wholeship_kestrel",
-    "releaseBytes": 919420,
-    "releaseSha256": "7f687fb1de2ee7cc190e1b600d4917eebcc905ba3f3f6bb4b93eb29930f84fbd",
+    "releaseBytes": 940652,
+    "releaseSha256": "f718d381acf1b859e54fd9cc965e370f1129e0456b9d25c3abedd4f6378a2495",
     "runtimeAssetId": "SF_K0_KESTREL_BORROWED_TIME_V4",
     "sceneRoot": true,
     "sharedKtx2Hashes": [
@@ -61,11 +61,11 @@
     "ktx2Textures": 6,
     "meshoptBufferViews": 149,
     "release": "assets/ships/release/parts/wholeships/kestrel.glb",
-    "releaseBytes": 919420,
-    "releaseSha256": "7f687fb1de2ee7cc190e1b600d4917eebcc905ba3f3f6bb4b93eb29930f84fbd",
+    "releaseBytes": 940652,
+    "releaseSha256": "f718d381acf1b859e54fd9cc965e370f1129e0456b9d25c3abedd4f6378a2495",
     "source": "assets/ships/parts/wholeships/kestrel.glb",
-    "sourceBytes": 2388736,
-    "sourceSha256": "e538f48b11bd5e7eeabb31e785f0d179112c102d478d7082aa3fb7c6085cded5",
+    "sourceBytes": 2473132,
+    "sourceSha256": "5c046b50b92c4bde9c43820f640d411a893e2312aac3fa860eb99065ab5781da",
     "textures": 6
   },
   "runtime": {
@@ -73,7 +73,7 @@
     "motionBank": {
       "bytes": 42134,
       "rigId": "kestrel_dish",
-      "sha256": "6172b3e52a0c340e2fbbc6c6ea116eaa55edefc31f0ddbfb41d02667d3c958a7",
+      "sha256": "92c763d70a63a24ca7a3219972ce889261996d27b2ef79a72669d9e5ed2bc167",
       "uri": "assets/ships/motions/kestrel.motion.json"
     },
     "slot": "hull",
@@ -1027,8 +1027,8 @@
     ]
   },
   "sourceGlb": {
-    "bytes": 919420,
-    "sha256": "7f687fb1de2ee7cc190e1b600d4917eebcc905ba3f3f6bb4b93eb29930f84fbd",
+    "bytes": 940652,
+    "sha256": "f718d381acf1b859e54fd9cc965e370f1129e0456b9d25c3abedd4f6378a2495",
     "uri": "assets/ships/release/parts/wholeships/kestrel.glb"
   }
 }

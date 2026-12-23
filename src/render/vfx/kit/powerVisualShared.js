@@ -20,7 +20,6 @@ import { representativeActorForId } from '../../representativeCombatActors.js';
 
 export const TAU = Math.PI * 2;
 export const BODY_TYPES = new Set(['ship', 'asteroid', 'debris', 'pickup', 'payload', 'cargo', 'drone', 'wreck', 'mine']);
-export const PLOW_BODY_TYPES = new Set(['asteroid', 'debris', 'wreck', 'cargo', 'payload', 'mine']);
 
 // The Swarm packet owns its poses and velocities even while the structural mirror is catching up.
 // For other bodies use the frame record, keeping world coordinates until the final _toLocal.

@@ -62,7 +62,6 @@ export function resolveFlightCapabilityProfile(profile = null) {
   }
   return FLIGHT_CAPABILITY_PROFILES.desktop;
 }
-export const flightCapabilityProfile = resolveFlightCapabilityProfile;
 
 function expandPluginChunks(code) {
   return String(code || '').replace(/^[ \t]*#include +<((?:tile|soft)_\w+)>/gm,
@@ -453,7 +452,6 @@ function createBindFlightProgram(maps) {
 }
 
 const defaultBind = createBindFlightProgram(defaultFamilyMaps);
-export const bindFlightProgram = defaultBind.bindFlightProgram;
 
 // Both shader stages use this exact std140 layout. The renderer injects it
 // into its standard prefix, ahead of the tone-mapping helper functions.

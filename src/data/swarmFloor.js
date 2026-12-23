@@ -27,6 +27,7 @@
 
 import { LAGRANGE_FLOOR_PLAN } from './lagrangeLevel.js';
 import { CRYO_FLOOR_PLAN } from './cryoLevel.js';
+import { isSwarmDraftWave, isSwarmRefitWave } from './swarmMode.js';
 import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
 import { SWARM_FORTIFY_DEVICES } from './swarmFortify.js';
 import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
@@ -49,8 +50,18 @@ function foundryGunIntro(run) {
   return run?.phase === 'wave_intro' && run.wave === 2 && run.arenaId === FOUNDRY_ARENA_ID;
 }
 
+// The first card launches round two. Equipment stops own their own Launch.
+export function swarmFloorBreath(run) {
+  return run?.ruleset === 'swarm' && run.phase === 'draft' && run.wave > 1
+    && !run.telemetry?.circuit && !isSwarmDraftWave(run.wave) && !isSwarmRefitWave(run.wave);
+}
+
+export function swarmFloorOpen(run) {
+  return swarmFloorBreath(run) && (!run.pilot?.offer || run.telemetry?.deferredHandWave === run.wave);
+}
+
 export function swarmFloorPadCanBuy(run, offer) {
-  return run?.phase === 'active' || (foundryGunIntro(run) && offer?.installation === 'kinetic_turret');
+  return run?.phase === 'active' || swarmFloorOpen(run) || (foundryGunIntro(run) && offer?.installation === 'kinetic_turret');
 }
 
 const FLOOR_PAD_TAG = registerEntityTag('swarmFloorPad', e => e.data?.kind === SWARM_FLOOR_PAD_KIND);
@@ -58,7 +69,7 @@ const _swarmFloorPadScratch = [];
 export function nearestSwarmFloorPad(state) {
   const run = state?.run;
   if (run?.kind !== 'survival' || run.ruleset !== 'swarm' || !swarmFloorPlanFor(run.arenaId)
-    || (run.phase !== 'active' && !foundryGunIntro(run))) return null;
+    || (!swarmFloorPadCanBuy(run) && !foundryGunIntro(run))) return null;
   const pilot = state.entities?.get(state.playerId);
   if (!pilot?.pos || pilot.alive === false) return null;
   let nearest = null;

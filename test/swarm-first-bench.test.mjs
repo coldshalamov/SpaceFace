@@ -1,18 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { swarmPurchasePrice } from '../src/data/survivalDraft.js';
 import { swarmBench } from './helpers/swarm-bench.mjs';
 
-test('the first Bench uses real stock, current repair prices and earned Corsair spoils', t => {
+test('the first Bench uses current repair prices without a second deal', t => {
   const { state, offers, pick } = swarmBench(t, { wounded: true, clear: true });
-  const shelf = offers().filter(row => row.dealt);
-  assert.equal(shelf.length, 4);
-  assert.equal(new Set(shelf.map(row => row.id)).size, 4);
-  const repair = shelf.find(row => row.service === 'hull_patch');
+  const repair = offers().find(row => row.service === 'hull_patch');
   assert.equal(repair.price, 30);
-  const winch = shelf.find(row => row.defId === 'mod_winch_hd');
-  assert.equal(winch.price, swarmPurchasePrice(winch.defId));
-  assert.ok(shelf.some(row => row.name.includes('BOSS SPOILS') && row.available));
+  assert.ok(offers().every(row => row.kind === 'hull' || row.kind === 'service'));
   const player = state.entities.get(state.playerId);
   const before = state.run.credits;
   pick(repair.id);

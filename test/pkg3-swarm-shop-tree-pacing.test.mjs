@@ -70,7 +70,7 @@ test('Adventure source clues read in plain English for every weapon shape', () =
   const priced = WEAPONS.find((w) => !w.salvageOnly && w.id !== 'wpn_tumbler_m' && Number(w.price) > 0);
   assert.match(adventureSourceClueForWeapon(priced.id), /^Sold at Adventure shipyards \([\d,]+ cr\)$/);
   assert.equal(adventureSourceClueForWeapon('wpn_not_real'), null);
-  assert.equal(adventureSourceClueForHull('ship_saucer'), 'Clear Swarm Round 30, then buy at any Adventure shipyard');
+  assert.equal(adventureSourceClueForHull('ship_saucer'), 'Clear Round 10 in Swarm. First hull free in Adventure.');
   assert.match(adventureSourceClueForHull('ship_pelican'), /^Sold at Adventure shipyards \([\d,]+ cr\)$/);
   assert.equal(adventureSourceClueForHull('ship_not_real'), null);
 });

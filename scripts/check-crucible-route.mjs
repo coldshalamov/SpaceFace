@@ -10,18 +10,14 @@
 // So this boots the REAL game in a real browser, clicks the REAL buttons, and asserts the route
 // the player was promised:
 //
-// The Crucible has TWO rulesets behind one door, so this checks both:
-//
-//   node scripts/check-crucible-route.mjs              the Swarm ruleset (the default the button plays)
-//   node scripts/check-crucible-route.mjs --gauntlet   the authored thirty-wave arc
-//
+// --full stays at ten, refits, then walks out at twenty.
 //   MENU     the Crucible door is on the main menu
 //   DOOR     it offers both modes, hulls and a seed
 //   LAUNCH   entering starts a survival run in flight mode
 //   ARSENAL  the chosen loadout is actually ON the hull (the research gate silently ate it before)
 //   WAVE     live hostiles arrive, stamped as the run's, inside the spawn budget
 //   CLEAR    killing them advances the phase — no phase inferred from entity counts
-//   DRAFT    three cards appear and picking one puts a real weapon on the hull
+//   DRAFT    three cards appear and a pick starts round two
 //   WALLET   the run earns its own credits, and campaign credits never move
 //   RESULTS  dying ends the run and names what killed you
 //   RESTART  the same seed runs again and plans the same wave
@@ -60,11 +56,8 @@ const VEIL_STEP_ROUTE = STARTER_ID === 'veil_step';
 // --full walks to round 10 extraction in Swarm, or the complete 30-wave Gauntlet victory.
 const FULL = process.argv.includes('--full');
 // Which ruleset to walk. Swarm is the default because it is what the main-menu button plays.
-const GAUNTLET = process.argv.includes('--gauntlet');
-const MODE = GAUNTLET ? 'scored' : 'swarm';
-// The door's launch word belongs to step two (Ship & kit) and is the ruleset's own voice:
-// the swarm's verb opens the armory, the arc's enters it.
-const MODE_VERB = GAUNTLET ? 'Enter the Gauntlet' : 'Review equipment';
+const MODE = 'swarm';
+const MODE_VERB = 'Launch Swarm';
 const pw = await loadPlaywright();
 const { chromium } = pw;
 
@@ -385,40 +378,6 @@ async function waitForPhase(page, phase, timeout = 30000) {
   );
 }
 
-/**
- * Swarm's opening stop is the armory, not the arena: the run enters `draft` at wave 0 and waits
- * on the player's "Launch round N". Click through the real control — the warm hold can leave the
- * key disabled for a breath while the next wave's program batch links (KNOWN D24/D38/D44), so
- * wait for it to arm rather than racing the click.
- */
-async function launchArmoryRound(page, round) {
-  const label = `Launch round ${round}`;
-  try {
-    await page.waitForFunction(
-      () => window.SF.ctx.screenManager.top() === 'crucibleDraft'
-        && window.SF.state.run && window.SF.state.run.phase === 'draft',
-      null, { timeout: 60000 });
-    await page.waitForFunction((wanted) => {
-      const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim();
-      const b = [...document.querySelectorAll('#screens button')]
-        .find((x) => norm(x.textContent).includes(norm(wanted)));
-      return !!b && !b.disabled;
-    }, label, { timeout: 30000 });
-  } catch (err) {
-    // A timeout that only says "waitForFunction" cannot tell a real stall from a relabelled
-    // key or a draft that resolved early — dump what the armory is actually showing.
-    const diag = await page.evaluate(() => ({
-      top: window.SF.ctx.screenManager.top(),
-      phase: window.SF.state.run && window.SF.state.run.phase,
-      wave: window.SF.state.run && window.SF.state.run.wave,
-      buttons: [...document.querySelectorAll('#screens button')]
-        .map((b) => b.textContent.replace(/\s+/g, ' ').trim() + (b.disabled ? ' [disabled]' : '')),
-    })).catch(() => null);
-    throw new Error(`armory round ${round} wait failed: ${err && err.message} · now ${JSON.stringify(diag)}`);
-  }
-  if (!(await clickButton(page, label))) throw new Error(`"${label}" did not click`);
-}
-
 async function main() {
   if (STARTER_OVERRIDE && STARTER_OVERRIDE !== 'veil_step') {
     throw new Error(`unsupported --starter=${STARTER_OVERRIDE}; supported override: veil_step`);
@@ -522,9 +481,6 @@ async function main() {
   if (!(await clickButton(page, MODE_VERB))) throw new Error(`"${MODE_VERB}" did not click`);
 
   await page.waitForFunction(() => window.SF.state.mode === 'flight', null, { timeout: 90000 });
-  // Swarm launches into its armory (phase `draft`, wave 0) and waits on "Launch round 1";
-  // the Gauntlet's opening phases run themselves straight to active.
-  if (!GAUNTLET) await launchArmoryRound(page, 1);
   await waitForPhase(page, 'active', 60000);
   const launched = await page.evaluate(() => {
     const st = window.SF.state;
@@ -680,21 +636,7 @@ async function main() {
     });
   });
   let killed = 0;
-  if (GAUNTLET) {
-    killed = await killWaveCohort(page);
-    await waitForPhase(page, 'cleanup', 30000);
-    await waitForPhase(page, 'draft', 30000);
-    const cleared = await page.evaluate(() => ({
-      phase: window.SF.state.run.phase,
-      wave: window.SF.state.run.wave,
-      xp: window.SF.state.run.xp,
-      score: window.SF.state.run.score,
-    }));
-    record('CLEAR', cleared.phase === 'draft' && cleared.xp > 0,
-      `killed ${killed}; reached ${cleared.phase} with ${cleared.xp} xp / ${cleared.score} score`);
-  } else {
-    // Clear the finite first cohort through real damage receipts. Early shopping is part of
-    // Swarm's loop; neither a lingering boss nor a timer may silently waive the remaining fight.
+  {
     // The stream is sim-tick paced and the fixed-step sim sheds backlog past 4 steps/frame, so a
     // software-GL host runs the fight in slow motion — bound the wait generously in wall time,
     // and treat a sim clock that stops while the fight is still active as the real defect it is.
@@ -741,7 +683,7 @@ async function main() {
   // larger than the chips alone and the check asks for `at least` instead of `exactly`.
   const walletOk = wallet.runCredits > 0 && !wallet.campaignMoved
     && t.dropped === t.killed && t.spawned === t.dropped
-    && (GAUNTLET ? wallet.runCredits === t.droppedCredits : wallet.runCredits >= t.droppedCredits);
+    && wallet.runCredits >= t.droppedCredits;
   record('WALLET', walletOk,
     `run wallet ${wallet.runCredits} cr from ${t.dropped}/${t.killed} chips (${t.spawned} bodies, ${t.droppedCredits} cr dropped); campaign unchanged at ${wallet.campaignCredits}`);
   if (!walletOk || VERBOSE) {
@@ -750,81 +692,16 @@ async function main() {
     }));
   }
 
-  // ── ARMORY / DRAFT ────────────────────────────────────────────────────────────────────────
-  // CLEAR saw the phase flip; the screen push rides the same seam but may land a beat later.
-  await page.waitForFunction(
-    () => window.SF.ctx.screenManager.top() === 'crucibleDraft'
-      || window.SF.state.run.phase !== 'draft',
-    null, { timeout: 30000 },
-  ).catch(() => {});
-  const offer = await page.evaluate(() => {
-    const owner = window.SF.registry.get('survivalDraft');
-    const choices = owner.currentOffers();
-    // The route asserts a FIT: a hull-switch or service counter (kind hull/service, no
-    // slotIndex) buys something the fittings readout cannot express. Pick a fittable offer.
-    const candidate = choices.find(o => o.available !== false && Number.isInteger(o.slotIndex));
-    const player = window.SF.state.player;
-    return { candidate, count: choices.length, screen: window.SF.ctx.screenManager.top(),
-      credits: window.SF.state.run.credits,
-      fittings: player.ownedShips[player.activeShipIndex].fittings.slice() };
-  });
-  record('OFFERS', offer.screen === 'crucibleDraft' && (GAUNTLET ? offer.count === 3 : offer.count > 3),
-    offer.count + (GAUNTLET ? ' draft choices' : ' purchasable armory choices'));
-  if (!offer.candidate) throw new Error('The first clear must afford a fittable purchase');
-  // The armory rail clips its fold to whole rows: a mounted card below the clip is not visible,
-  // and Playwright's locator click (a user-level actuation) cannot scroll into a clipped row.
-  // The card's own listener is the same one its digit-key path fires, so dispatch a DOM click.
-  const cardClicked = await page.evaluate((offerId) => {
-    const card = document.querySelector('#screens [data-offer-id="' + offerId + '"]');
-    if (!card) return false;
-    card.click();
-    return true;
-  }, offer.candidate.id);
-  if (!cardClicked) throw new Error('Offer card missing from the armory rail: ' + offer.candidate.id);
-  // The Swarm armory's card click only INSPECTS the offer (the reading pane); the transaction
-  // is the pane's explicit purchase key ("Install · N cr"). The Gauntlet's card is the pick.
-  if (!GAUNTLET) {
-    const buy = page.locator('#screens .orr-armory-purchase');
-    await buy.waitFor({ state: 'visible', timeout: 15000 });
-    await page.waitForFunction(
-      () => { const b = document.querySelector('#screens .orr-armory-purchase'); return b && !b.disabled; },
-      null, { timeout: 15000 },
-    );
-    await page.evaluate(() => document.querySelector('#screens .orr-armory-purchase').click());
-  }
-  const purchased = await page.evaluate(() => {
-    const p = window.SF.state.player;
-    return { credits: window.SF.state.run.credits, phase: window.SF.state.run.phase,
-      fittings: p.ownedShips[p.activeShipIndex].fittings.slice() };
-  });
-  record('FITTED', purchased.fittings[offer.candidate.slotIndex] === offer.candidate.defId
-    && JSON.stringify(purchased.fittings) !== JSON.stringify(offer.fittings), offer.candidate.name);
-  if (!GAUNTLET) {
-    record('PURCHASE', offer.credits - purchased.credits === offer.candidate.price && purchased.phase === 'draft',
-      'paid ' + offer.candidate.price + ' cr; armory stays open for another purchase or saving');
-    const saved = purchased.credits;
-    if (!(await clickButton(page, 'Rearrange loadout'))) throw new Error('Round refit control missing');
-    await page.waitForFunction(() => window.SF.ctx.screenManager.top() === 'crucibleRefit');
-    const row = page.locator('.sf-crucible-refit .sf-cru-row').first();
-    // The lit row prints its key hint inside the verb ("Strip Enter"), so the accessible name is
-    // not exactly "Strip". Substring match still lands on the one action the row offers.
-    await row.getByRole('button', { name: 'Strip' }).click();
-    await row.getByRole('button', { name: 'Fit' }).click();
-    if (!(await clickButton(page, 'Back to armory'))) throw new Error('Refit return control missing');
-    record('REFIT', await page.evaluate(() => window.SF.ctx.screenManager.top() === 'crucibleDraft'
-      && window.SF.state.run.phase === 'draft'), 'strip and refit between rounds; return to armory');
-    await launchArmoryRound(page, 2);
-    // The next round debuts a new archetype; the deferred warm compiles its program batch during
-    // wave_intro, which is seconds on hardware GL and much longer on a serialized SwiftShader
-    // host. Give the same patience the first launch gets.
-    await waitForPhase(page, 'active', 90000);
-    const next = await page.evaluate(() => ({ wave: window.SF.state.run.wave, credits: window.SF.state.run.credits }));
-    record('SAVE', next.wave === 2 && next.credits === saved, 'unspent ' + saved + ' cr carried to round 2');
-  }
+  const hand = page.locator('.pc__card:visible');
+  await hand.first().waitFor({ timeout: 30000 });
+  record('OFFERS', await hand.count() === 3, 'three cards after round one');
+  await hand.first().click();
+  await waitForPhase(page, 'active', 90000);
+  record('HAND', await page.evaluate(() => window.SF.state.run.wave === 2), 'round 2');
 
   // ── VICTORY (--full) ────────────────────────────────────────────────────────────────────────
   // The one claim nothing else proves: that a player who keeps winning actually REACHES the end.
-  // The long progression route is opt-in; ordinary checks exercise a buy, refit and retry.
+  // The long progression route is opt-in; ordinary checks exercise a pick and retry.
   if (FULL) {
     const log = [];
     let guard = 0;
@@ -860,19 +737,30 @@ async function main() {
         continue;
       }
       if (phase === 'draft') {
-        await page.evaluate((gauntlet) => {
-          if (!gauntlet) { window.SF.bus.emit('run:draftPickRequested', { offerId: null }); return; }
-          const card = document.querySelector('#screens .sf-cru-card:not(:disabled)');
-          if (card) card.click();
-          else window.SF.bus.emit('run:draftPickRequested', { offerId: null });
-        }, GAUNTLET);
+        const card = page.locator('.pc__card:visible').first();
+        if (await card.isVisible()) await card.click();
+        else if (progress.wave !== 10 && progress.wave !== 20) await page.keyboard.press('Enter');
         await page.waitForTimeout(300);
         continue;
       }
       if (phase === 'refit') {
-        await page.evaluate((gauntlet) => window.SF.bus.emit(!gauntlet && window.SF.state.run.wave >= 10
-          ? 'run:extractionRequested' : 'run:refitCloseRequested', {}), GAUNTLET);
-        await page.waitForTimeout(300);
+        if (progress.wave === 10) {
+          await page.locator('.door-stay:visible').click();
+          const part = page.locator('.bench-action[data-control="part"]:visible');
+          await part.filter({ hasText: 'Strip' }).click();
+          await part.filter({ hasText: 'Fit' }).click();
+          await part.filter({ hasText: 'Strip' }).waitFor();
+          record('REFIT', true, 'stripped and refitted a mount at round 10');
+          const stores = page.locator('.bench-action[data-control="stores"]:visible');
+          const before = await page.evaluate(() => window.SF.state.run.credits);
+          await stores.click();
+          await page.waitForFunction(cr => window.SF.state.run.credits < cr, before, { timeout: 5000 });
+          record('PURCHASE', true, 'bought stores');
+          await page.locator('.bench-launch:visible').click();
+        } else {
+          await page.locator('.bench-extract:visible').click({ delay: 750 });
+        }
+        await page.waitForFunction(() => window.SF.state.run.phase !== 'refit');
         continue;
       }
       // cleanup / wave_intro / arena_intro: nothing to do but let the phase machine advance.
@@ -906,9 +794,8 @@ async function main() {
         picks: result && result.picks ? result.picks.map((p) => p.verb).filter(Boolean) : [],
       };
     });
-    record(GAUNTLET ? 'VICTORY' : 'EXTRACT',
-      (GAUNTLET ? won.phase === 'victory' && won.wave === 30 && won.outcome === 'victory'
-        : won.phase === 'ended' && won.wave === 10 && won.outcome === 'extracted')
+    record('EXTRACT',
+      won.phase === 'ended' && won.wave === 20 && won.outcome === 'extracted'
       && won.top === 'crucibleResults',
       `phase ${won.phase} wave ${won.wave} · "${won.title}" — ${won.headline} · `
       + `${won.kills} kills, ${won.score} score, ${won.credits} cr, level ${won.level}, `
@@ -990,8 +877,6 @@ async function main() {
   // ── RESTART ─────────────────────────────────────────────────────────────────────────────────
   if (!(await clickButton(page, 'Play again'))) throw new Error('restart button did not click');
   await page.waitForFunction(() => window.SF.state.mode === 'flight', null, { timeout: 90000 });
-  // A restart re-enters Swarm through the same opening armory — dismiss it like the first launch.
-  if (!GAUNTLET) await launchArmoryRound(page, 1);
   await waitForPhase(page, 'active', 60000);
   const restarted = await page.evaluate(() => ({
     seed: window.SF.state.run.seed,

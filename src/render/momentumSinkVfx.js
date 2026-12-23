@@ -42,11 +42,6 @@ export const MOMENTUM_SINK_VFX_COLORS = Object.freeze({
   particleEnd: '#ff713d',
 });
 
-export const INERTIAL_SHUNT_VFX_COLORS = Object.freeze({
-  core: '#e8f6ff',
-  transfer: '#7ec8ff',
-});
-
 export function createInertialShuntVfxPlanScratch() {
   return {
     active: false,

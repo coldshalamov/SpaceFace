@@ -38,14 +38,13 @@ test('flight help lists travel burn and the five powers from the live binding ma
 });
 
 // FH1-HELP-SETTINGS-WORDS-1 review: no row a keyboard player cannot use, Tab taught once, one name per verb.
-test('the flight sheet drops keyless reel rows, teaches Tab once and never says ordnance', () => {
+test('the flight sheet teaches the reel keys, drops keyless rows, teaches Tab once and never says ordnance', () => {
   const state = { settings: { controls: {}, gameplay: {} }, mode: 'flight', ui: {} };
   const sections = controlSections(state);
   const flight = sections.find((section) => section[0] === 'Flight')[1];
   const actions = flight.map((row) => row[1]);
-  for (const action of ['reelIn', 'reelOut', 'gyreSnare']) {
-    assert.equal(actions.includes(action), false, `${action} ships with no key and no wheel seat: no dead row`);
-  }
+  assert.ok(actions.includes('reelIn') && actions.includes('reelOut'), 'the reel keys are taught');
+  assert.equal(actions.includes('gyreSnare'), false, 'gyreSnare ships with no key and no wheel seat: no dead row');
   const powers = actions.filter((a) => ['pull', 'shove', 'pin', 'bomb', 'rig'].includes(a));
   const first = actions.indexOf('pull');
   assert.deepEqual(actions.slice(first, first + 5), ['pull', 'shove', 'pin', 'bomb', 'rig'], 'the five powers read as one block');
@@ -54,9 +53,6 @@ test('the flight sheet drops keyless reel rows, teaches Tab once and never says 
   assert.equal(all.filter((row) => /Tab/.test(String(row[2] || ''))).length, 1, 'Tab / Shift-Tab is taught once');
   assert.equal(all.some((row) => row[0] === 'Cycle combat lock'), false);
   assert.doesNotMatch(all.map((row) => row[0]).join(' | '), /ordnance/i, 'one name per verb: no "ordnance" on Help');
-  state.settings.controls.bindings = { reelIn: ['BracketLeft'], reelOut: ['BracketRight'] };
-  const bound = controlSections(state).find((section) => section[0] === 'Flight')[1].map((row) => row[1]);
-  assert.ok(bound.includes('reelIn') && bound.includes('reelOut'), 'a bound reel key brings its row back');
   // A and D steer; the lateral thrusters keep a direct key of their own (the < > pair), so both
   // schemes teach them, and a pilot who unbinds them gets no keyless row (fh2-x-phone-verbs).
   for (const scheme of ['pilot', 'classic']) {

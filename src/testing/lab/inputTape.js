@@ -165,6 +165,7 @@ export function createInputTapeDriver(tape, options = {}) {
         const reelDelta = finite(frameInput.reelDelta, derived.reelDelta);
         state.input = state.input || {};
         state.input.moveX = moveX;
+        state.input.saucerViewYaw = finite(frameInput.saucerViewYaw, null);
         state.input.moveZ = moveZ;
         state.input.turnIntent = turnIntent;
         state.input.boost = boost;
@@ -238,6 +239,7 @@ export function createInputTapeDriver(tape, options = {}) {
 
       state.input = state.input || {};
       state.input.moveX = moveX;
+      state.input.saucerViewYaw = finite(frameInput.saucerViewYaw, null);
       state.input.moveZ = moveZ;
       state.input.turnIntent = turnIntent;
       state.input.boost = boost;

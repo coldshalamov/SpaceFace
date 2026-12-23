@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createSimulation } from '../src/core/sim.js';
-import { borrowedSun, borrowedSunServiceStatus } from '../src/systems/borrowedSun.js';
+import { borrowedSun } from '../src/systems/borrowedSun.js';
 import { BORROWED_SUN as C } from '../src/data/borrowedSun.js';
 import { SECTORS } from '../src/data/sectors.js';
 import { generateContacts, buildReply, barContactIntelTags, availableSurveyOffer } from '../src/ui/station/barContacts.js';
@@ -40,7 +40,7 @@ test('actual visiting-market projection supplies Meridian identity and Tethys co
     const tags = barContactIntelTags(h.host(), h.state, C.stationId);
     assert.ok(tags.some(tag => /Tethys Junction/.test(tag.text)));
     assert.ok(tags.every(tag => !/Helios Prime/.test(tag.text)));
-    assert.equal(borrowedSunServiceStatus(h.state, C.stationId, { docking: true }).ok, false,
+    assert.equal(h.owner.serviceStatus({ docking: true }).ok, false,
       'metadata does not make the arriving carrier dockable');
   } finally { h.sim.dispose(); }
 });
@@ -149,8 +149,8 @@ test('fold, loss, and close-pending metadata never create service or docking aut
       assert.equal(projection(h.state)[0].station.factionId, 'faction_mts');
       assert.equal(h.host().factionId, 'faction_mts');
       h.reply('engineer', 'fix'); barContactIntelTags(h.host(), h.state, C.stationId);
-      assert.equal(borrowedSunServiceStatus(h.state, C.stationId).ok, false);
-      assert.equal(borrowedSunServiceStatus(h.state, C.stationId, { docking: true }).ok, false);
+      assert.equal(h.owner.serviceStatus().ok, false);
+      assert.equal(h.owner.serviceStatus({ docking: true }).ok, false);
       assert.deepEqual(h.owner.serialize(), before);
     }
   } finally { h.sim.dispose(); }

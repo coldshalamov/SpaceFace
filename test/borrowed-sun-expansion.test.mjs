@@ -27,11 +27,8 @@ import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import {
   borrowedSun,
-  borrowedSunBoard,
-  borrowedSunServiceStatus,
   ensureSunBook,
   freshSunBook,
-  sunStanding,
   sunTierFor,
   SUN_BOOK_KEY,
   SUN_MIRRORS,
@@ -148,11 +145,10 @@ test('the carrier materializes on its berth and the visit row stays intact', () 
   assert.equal(sys._row.phase, 'deploy');
 });
 
-test('borrowedSunServiceStatus reads the owner; foreign stations pass through', () => {
-  const { state, materialize } = boot();
+test('service status reads the owner', () => {
+  const { sys, materialize } = boot();
   materialize();
-  assert.equal(borrowedSunServiceStatus(state, 'station_someplace_else').ok, true);
-  const st = borrowedSunServiceStatus(state, C.stationId);
+  const st = sys.serviceStatus();
   // No native physics authority in the focused fixture — the honest answer is unavailable.
   assert.equal(st.ok, false);
   assert.equal(st.reason, 'carrier_unavailable');
@@ -179,7 +175,7 @@ test('Borrowed Sun stays dormant and rejects stale business outside ordinary Adv
       assert.equal(sys._find(), null, `${label}: no carrier materializes`);
       assert.equal(sys._row.phase, 'arrive', `${label}: visit clock stays at its initial phase`);
       assert.equal(sys._book().nextShadowAt, 0, `${label}: the ledger clock does not advance`);
-      assert.equal(borrowedSunServiceStatus(state, C.stationId).reason, 'wrong_context');
+      assert.equal(sys.serviceStatus().reason, 'wrong_context');
 
       if (leaveContext) leaveContext(state);
       else if (label === 'Survival') state.run.phase = 'inactive';
@@ -218,13 +214,10 @@ test('Borrowed Sun stays dormant and rejects stale business outside ordinary Adv
 test('the mirror array unfolds at open — tagged bodies bound in the book', () => {
   const { sim, sys, carrier, book, materialize, open, liveMirrors } = boot();
   const c = materialize();
-  const sails = [];
-  sim.bus.on('borrowedSun:sailDeployed', (p) => sails.push(p));
   open();
   sim.runTicks(2);
   const live = liveMirrors();
   assert.equal(live.length, SUN_MIRRORS.count);
-  assert.equal(sails.length, SUN_MIRRORS.count);
   const ringR = C.radius + SUN_MIRRORS.ringGap;
   for (const row of book().mirrors) {
     const e = sys._mirrorEnt(row);
@@ -262,24 +255,21 @@ test('the sail-ring wash pushes a ship on the band, throttled per beat', () => {
   const c = materialize();
   open();
   sim.runTicks(2);
-  const washes = [];
-  sim.bus.on('borrowedSun:wash', (p) => washes.push(p));
   const ringR = C.radius + SUN_MIRRORS.ringGap;
   player.pos.x = c.pos.x + ringR;
   player.pos.z = c.pos.z;
   sim.runTicks(3);
-  assert.ok(washes.length >= 1, 'a ship on the ring takes the wash');
-  assert.equal(washes[0].entityId, player.id);
-  const firstBeatCount = washes.length;
+  const first = player.data.sunWashAt;
+  assert.ok(first > 0, 'a ship on the ring takes the wash');
   sim.runTicks(2);
-  assert.equal(washes.length, firstBeatCount, 'one push per beat — not per tick');
+  assert.equal(player.data.sunWashAt, first, 'one push per beat — not per tick');
   sim.runTicks(tick(SUN_MIRRORS.washBeatS) + 2);
-  assert.ok(washes.length > firstBeatCount, 'the wash re-arms on the next beat');
+  const second = player.data.sunWashAt;
+  assert.ok(second > first, 'the wash re-arms on the next beat');
   // A ship outside the band is untouched.
   player.pos.x = c.pos.x + ringR + SUN_MIRRORS.washPad + player.radius + 300;
-  const before = washes.length;
   sim.runTicks(tick(SUN_MIRRORS.washBeatS) + 4);
-  assert.equal(washes.length, before, 'no wash outside the sail band');
+  assert.equal(player.data.sunWashAt, second, 'no wash outside the sail band');
 });
 
 // ── Collector hazards: broken glass and the debt note ─────────────────────────
@@ -299,9 +289,7 @@ test('breaking a sail opens a note, files the record, and throws glass', () => {
   assert.equal(d.balance, SUN_MIRRORS.costCr);
   assert.equal(d.cause, 'mirror_broken');
   assert.ok(liveShards().length >= 1, 'glass is in the lane');
-  assert.equal(book().stats.mirrorsLost, 1);
   assert.ok(events.reps.some((r) => r.delta === SUN_MIRRORS.repBroke));
-  assert.ok(book().records.some((r) => r.kind === 'mirror_lost'));
   // The array re-prints after the delay.
   sim.runTicks(tick(SUN_MIRRORS.respawnS) + 4);
   assert.equal(liveMirrors().length, SUN_MIRRORS.count);
@@ -315,7 +303,6 @@ test('a sail broken by anybody else files no note against the player', () => {
   const sail = sys._mirrorEnt(liveMirrors()[0]);
   killEntity(sail, 424242); // an NPC raider did it
   assert.equal(book().debt, null);
-  assert.equal(book().stats.mirrorsLost, 1);
   assert.ok(!events.reps.some((r) => r.delta === SUN_MIRRORS.repBroke));
 });
 
@@ -350,8 +337,10 @@ test('an open note holds the ledger — no new paper, the readout says so', () =
   sys._postDebt(state, SUN_MIRRORS.costCr, 'mirror_broken');
   assert.equal(sys._bookHold(), true);
   assert.equal(sys.buyLease(), null, 'the ledger writes no new paper while a note is open');
-  const board = borrowedSunBoard(state);
-  assert.equal(board.debt.state, 'open');
+  assert.equal(book().debt.state, 'open');
+  state.player.credits = 0;
+  assert.equal(sys.berthDesk(state).action.id, 'settle');
+  assert.ok(sys.berthDesk(state).action.reason, 'a short purse is told so');
   assert.equal(sys.readout().status, 'LEDGER HOLD');
 });
 
@@ -370,7 +359,6 @@ test('settling the note pays exactly what the book says — once', () => {
   assert.equal(sys.settleSunDebt(), 0, 'the note does not collect twice');
   assert.equal(state.player.credits, credits0 - 500);
   assert.ok(events.reps.some((r) => r.delta === SUN_DEBT.repSettled));
-  assert.equal(book().stats.debtsSettled, 1);
 });
 
 test('the vig runs once per crossed period — never twice', () => {
@@ -433,7 +421,6 @@ test('a dead collector lands its fee on the note', () => {
   killEntity(col, player.id);
   assert.equal(d.balance, before + SUN_DEBT.collectorKillFeeCr);
   assert.ok(events.reps.some((r) => r.delta === SUN_DEBT.repCollectorKilled));
-  assert.ok(book().records.some((r) => r.kind === 'collector_killed'));
 });
 
 test('a broke debtor pays no levy — the note stays open', () => {
@@ -563,11 +550,9 @@ test('a shadow lot posts on the clock and a real sell fills it once', () => {
   const pay = Math.round(lot.wantQty * lot.premiumCr);
   assert.equal(state.player.credits, credits0 + pay);
   assert.equal(book().deeds, deeds0 + 1);
-  assert.equal(book().stats.shadowFilled, 1);
   // The same receipt cannot fill twice — replay is a no-op.
   sell(lot.commodityId, lot.wantQty, 'rcpt-shadow-1');
   assert.equal(state.player.credits, credits0 + pay);
-  assert.equal(book().stats.shadowFilled, 1);
 });
 
 test('shadow lots lapse when the shade moves on', () => {
@@ -711,7 +696,6 @@ test('regard: settled deeds raise the tier and scale the light', () => {
   assert.equal(sunTierFor(SUN_TIERS[1].deeds).id, 'accounted');
   const b = book();
   b.deeds = SUN_TIERS[1].deeds; // the book already speaks for this pilot
-  assert.equal(sunStanding(state).tier, 1);
   hail();
   const lease = sys.buyLease();
   inLight();
@@ -749,10 +733,10 @@ test('malformed book rows normalize and collections stay bounded', () => {
   assert.equal(b.charter, null, 'a charter needs a real kind');
   assert.equal(Object.keys(b.paid).length, 0, 'non-finite stamps are dropped');
   assert.deepEqual(JSON.parse(JSON.stringify(b)), b, 'the book is plain JSON');
-  // Bounded: a flood of junk rows is still capped.
-  b.records = Array.from({ length: 500 }, (_, i) => ({ id: `R${i}`, kind: 'junk', at: i }));
+  b.records = [{ id: 'R1', kind: 'old' }];
+  b.stats = { mirrorsLost: 3 };
   ensureSunBook(state);
-  assert.ok(b.records.length <= 24);
+  assert.ok(!('records' in b) && !('stats' in b), 'an old save sheds the unread strip');
 });
 
 test('serialize/deserialize keeps the book — stamps and vig do not replay', () => {
@@ -907,21 +891,6 @@ test('far-future book clocks re-arm instead of squatting their slots', () => {
     'the re-print lands on the authored delay, not the hostile one');
 });
 
-test('the board snapshot is copies — never live rows', () => {
-  const { state, sys, materialize, open, hail, quietShadow } = boot();
-  materialize();
-  open();
-  quietShadow();
-  hail();
-  sys.buyLease();
-  const board = borrowedSunBoard(state);
-  board.leases[0].beatsPaid = 999;
-  board.debt = { state: 'open' };
-  const b = ensureSunBook(state);
-  assert.equal(b.leases[0].beatsPaid, 0, 'mutating the snapshot does not touch the book');
-  assert.equal(b.debt, null);
-});
-
 // ── Kill-receipt envelopes and dead evidence ──────────────────────────────────
 
 test('non-canonical kill receipts file the same book consequences', () => {
@@ -1050,7 +1019,6 @@ test('the fold nets a curtailed rebate against the open note — nothing leaks t
   assert.equal(state.player.credits, credits0, 'no credits moved while the ledger held');
   assert.equal(events.grants.filter((p) => p.reason === `sun_lease_curtail:${lease.id}`).length, 0,
     'no curtail grant escapes the hold');
-  assert.ok(book().records.some((r) => r.kind === 'debt_netted'));
 });
 
 test('a rebate larger than the note settles the book and pays only the excess', () => {
@@ -1069,7 +1037,6 @@ test('a rebate larger than the note settles the book and pays only the excess', 
   assert.equal(d.settledHow, 'net');
   assert.equal(state.player.credits, credits0 + (rebate - 40),
     'only the excess over the note pays out');
-  assert.equal(book().stats.debtsSettled, 1);
 });
 
 test('a levy latches the note before the charge emit — a re-entrant settle cannot over-collect', () => {
@@ -1096,25 +1063,6 @@ test('a levy latches the note before the charge emit — a re-entrant settle can
   assert.equal(levies.length, 1, 'exactly one levy lands — the settled note stops the rest');
   assert.equal(state.player.credits, credits0 - balance0,
     'the levy plus the settle charge exactly the note — never more');
-});
-
-test('a collector announced to a killer still carries its ledger row', () => {
-  const { sim, sys, state, bus, book, player, materialize, open, hail, collectors } = boot();
-  materialize();
-  open();
-  hail();
-  const d = sys._postDebt(state, 1000, 'mirror_broken');
-  // Kill the hull inside its own announce — the row must already exist, or the
-  // fee never files and a corpse row leaks into the next reap.
-  bus.on('borrowedSun:collectorsOut', (p) => {
-    const e = state.entities.get(p.collectorId);
-    if (e) { e.alive = false; bus.emit('entity:killed', { id: e.id, killerId: player.id, type: 'ship' }); }
-  });
-  const balance0 = d.balance;
-  sim.runTicks(1); // one tick fields the full complement — each announce had its row
-  assert.equal(d.balance, balance0 + SUN_COLLECTORS.max * SUN_DEBT.collectorKillFeeCr,
-    'every hull killed inside its own announce still files the fee on the note');
-  assert.equal(book().collectors.length, 0, 'the killed hulls left no corpse rows');
 });
 
 test('the book refuses mid-restore — no settle, no trade fill', () => {

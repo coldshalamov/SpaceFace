@@ -1,4 +1,4 @@
-// SEED-SW-14, retired by fh2-feel-swarm-curve-06: the armory's stacking passive shelf
+// SEED-SW-14, retired by fh2-feel-swarm-curve-06: the Bench's stacking passive shelf
 // (plated_hull copies on the run ledger) is gone. Plating is a ranked hand card now — the
 // weld reads the pilot node count, and the shelf sells no passive row. This file pins the
 // replacement: no passive offer, and each Plating rank welds its plate exactly once.
@@ -71,7 +71,9 @@ function makeHarness() {
 function openDraft(h, wave = 5, credits = 5000) {
   h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA });
   h.bus.emit('run:transitionRequested', { expectedPhase: 'loadout', nextPhase: 'draft', reason: 't', tick: 0 });
-  h.state.run.wave = wave;
+  h.state.run.wave = 10;
+  h.state.run.phase = 'refit';
+  h.bus.emit('run:transitioned', { phase: 'refit', wave: 10 });
   h.state.run.credits = credits;
   return survivalDraft.currentOffers();
 }
@@ -80,7 +82,7 @@ test('SW-14 retired: the shelf sells no passive, and Plating ranks weld once eac
   const h = makeHarness();
   const offers = openDraft(h);
   assert.ok(!offers.some((r) => r.id === 'passive_plated_hull' || r.service === 'passive'),
-    'the passive shelf is gone from the armory');
+    'the passive shelf is gone from the Bench');
   const baseHull = h.player.hullMax;
 
   // The effect host welds the rank record on the arena tick: one rank, one plate.

@@ -44,13 +44,6 @@ export function bossWasCleared(result) {
   return false;
 }
 
-/**
- * The mid-run banker's cut: at an extraction window a pilot may secure this share of the
- * purse and keep flying the rest. It is the death law's own fraction — banking half locks
- * in exactly what a fall would have paid anyway, while the remainder stays fully at risk.
- */
-export const PARTIAL_BANK_FRACTION = 0.5;
-
 /** A win banks all. Death banks half. A chosen cash-out after a boss banks all; early half. */
 export function bankFraction(result) {
   if (!result) return 0;

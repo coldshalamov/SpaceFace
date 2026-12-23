@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { hasExplicitAuthoredGeologyPresentation } from '../src/core/presentationAdmission.js';
-import { makeRescueCastSpecs } from '../src/onboarding/rescueOpening.js';
+import { RESCUE_ROCK_RADIUS, makeRescueCastSpecs } from '../src/onboarding/rescueOpening.js';
 import { ADVENTURE_RESCUE_ROCK_KEY } from '../src/runtime/adventureRockRecipes.js';
 import { COMBAT_DRAW_ROW as ROW } from '../src/runtime/combatDrawPacket.js';
 import {
@@ -12,17 +12,17 @@ import {
 test('the exact opening rescue rock crosses the committed actor recipe boundary', () => {
   const { rock, asteroid: wall } = makeRescueCastSpecs({ x: 0, z: 0 }, () => 0.25, { beside: 0 });
   const entity = { ...rock, id: 281, occupantGeneration: 75, alive: true, flags: {} };
-  assert.equal(rock.radius, 12);
+  assert.equal(rock.radius, RESCUE_ROCK_RADIUS);
   assert.equal(rock.mass, 220);
   assert.equal(rock.data.typeId, 'ast_rescue_rock');
-  assert.equal(rock.data.size, 12);
+  assert.equal(rock.data.size, RESCUE_ROCK_RADIUS);
   assert.equal(rock.data.substance, 'silicate');
   assert.equal(rock.data.material, 'rock');
   assert.equal(rock.data.impactVfx, 'grit_brown');
   assert.equal(rock.data.breakSpeed, 110);
   assert.equal(rock.data.authoredGeologySkin, true);
-  assert.equal(rock.data.placeId, 'place_rock_silicate_pebble');
-  assert.equal(rock.data.placeTargetRadius, 12);
+  assert.equal(rock.data.placeId, 'place_rock_silicate_boulder');
+  assert.equal(rock.data.placeTargetRadius, RESCUE_ROCK_RADIUS);
   assert.equal(hasExplicitAuthoredGeologyPresentation(entity), true);
 
   const recipe = representativeCombatActorRecipe(ADVENTURE_RESCUE_ROCK_KEY);
@@ -34,7 +34,7 @@ test('the exact opening rescue rock crosses the committed actor recipe boundary'
   assert.equal(representativeCombatRecipeForEntity(wall), undefined);
   assert.equal(representativeCombatRecipeForEntity({ ...entity, data: { ...entity.data, tint: '#b00' } }), undefined);
   assert.equal(representativeCombatRecipeForEntity({ ...entity, data: { ...entity.data, rescueRole: 'asteroid' } }), undefined);
-  assert.equal(representativeCombatRecipeForEntity({ ...entity, radius: 13 }), undefined);
+  assert.equal(representativeCombatRecipeForEntity({ ...entity, radius: RESCUE_ROCK_RADIUS + 1 }), undefined);
   assert.equal(representativeCombatRecipeForEntity({
     ...entity,
     data: {
@@ -70,7 +70,7 @@ test('the exact opening rescue rock crosses the committed actor recipe boundary'
   assert.equal(committed.occupantGeneration, 75);
   assert.equal(committed.birthTick, 29);
   assert.equal(committed.worldEpoch, 1);
-  assert.equal(committed.radius, 12);
+  assert.equal(committed.radius, RESCUE_ROCK_RADIUS);
   for (const field of ['size', 'substance', 'material', 'impactVfx', 'breakSpeed', 'authoredGeologySkin', 'placeId', 'placeTargetRadius']) {
     assert.equal(committed.data[field], rock.data[field], field);
   }

@@ -45,7 +45,7 @@ export function createHitchReadout(state) {
   el.setAttribute('aria-label', 'Frame timing and hitch causes');
   el.style.cssText = 'position:fixed;top:8px;left:8px;z-index:2147483000;pointer-events:none;'
     + 'margin:0;padding:10px 12px;border:1px solid #63958e;border-radius:5px;'
-    + 'font:clamp(10px,1vw,14px)/1.42 ui-monospace,Consolas,monospace;color:#d5f7ef;'
+    + 'font:clamp(10px,1vw,14px)/1.42 var(--dp-face-code,"Spline Sans Mono","SpaceFace Symbols",ui-monospace,Consolas,monospace);color:#d5f7ef;'
     + 'background:rgba(6,16,23,.93);white-space:pre-wrap;max-width:calc(100vw - 42px)';
   document.body.appendChild(el);
   let next = 0;

@@ -27,7 +27,6 @@ import { authoredTenderHaul } from '../../missions/tenderHaul.js';
 import { isReportInRestitution } from '../../missions/restitutionReadout.js';
 import { activeJobs, nextJob, settledUntrackedJob } from '../trackedJob.js';
 
-const CARRY_TYPES = new Set(['cargo_delivery', 'salvage_retrieval']);
 // Types whose record names a destination the pilot travels to and closes out at.
 const DESTINATION_TYPES = new Set([
   'cargo_delivery', 'passenger_transport', 'smuggling_run', 'salvage_retrieval', 'bulk_trade',

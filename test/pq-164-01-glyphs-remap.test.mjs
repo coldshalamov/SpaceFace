@@ -315,7 +315,7 @@ test('PQ-164.01: UI tick routes captured presses and flips the prompt device on 
 test('PQ-164.01: pad remap persists through the settings profile and an old save load', () => {
   const first = createGameState(11);
   const firstBus = createBus();
-  save.init({ state: first, bus: firstBus, helpers: {}, registry: { get: () => null } });
+  save.init({ state: first, bus: firstBus, helpers: { playerProfile: globalThis.localStorage }, registry: { get: () => null } });
   first.settings.controls.gamepad.bindings = { fire: ['dDown'], chargeDetonate: [], cancel: ['r2'] };
   firstBus.emit('settings:changed', { section: 'controls', key: 'gamepad', value: first.settings.controls.gamepad });
 
@@ -324,7 +324,7 @@ test('PQ-164.01: pad remap persists through the settings profile and an old save
     'profile store persists the pad remap');
 
   const booted = createGameState(22);
-  save.init({ state: booted, bus: createBus(), helpers: {}, registry: { get: () => null } });
+  save.init({ state: booted, bus: createBus(), helpers: { playerProfile: globalThis.localStorage }, registry: { get: () => null } });
   assert.deepEqual(booted.settings.controls.gamepad.bindings, { fire: ['dDown'], chargeDetonate: [], cancel: ['r2'] },
     'boot loads the pad remap from the profile');
   const live = resolveGamepadBindings(booted.settings);
@@ -335,6 +335,6 @@ test('PQ-164.01: pad remap persists through the settings profile and an old save
   save._restoreSettings({
     settings: { controls: { gamepad: { enabled: true, deadzone: 0.2, invertY: true } } },
   });
-  assert.deepEqual(booted.settings.controls.gamepad.bindings, { fire: ['dDown'], chargeDetonate: [], cancel: ['r2'] },
-    'profile pad remap survives an old save load');
+  assert.deepEqual(booted.settings.controls.gamepad.bindings, { fire: ['dDown'], chargeDetonate: [], bomb: [], cancel: ['r2'] },
+    'profile pad remap survives an old save load, and the emptied bomb stays emptied under its new name');
 });

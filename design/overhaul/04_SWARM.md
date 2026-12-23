@@ -1,5 +1,7 @@
 # 04 — Swarm: the Pit, rebuilt for "one more run"
 
+For current first-run decisions follow [the opening](../bible/areas/opening.md), [the round order](../bible/areas/rounds.md) and [the foundation order](../../build_map.md). The older design below supplies detail where it agrees.
+
 **Director, 2026-11-18.** Doc 12 (the Pit) stays the content: the floor, drops, freight, fifteen
 enemies, thirty named rounds, bosses, Madame Kiln. This page changes **the loop around it** — how you
 get stronger inside a run, what money is for, what you see — to the owner's frame: *Crimsonland's fast
@@ -19,15 +21,15 @@ A first win should take several tries (doc 10 §5.8). A good run lasts 20–25 m
 
 | When | What the player sees and does | Notes |
 |---|---|---|
-| Title → SWARM → **Launch** | Choose the arena and difficulty, pick a hull, then see and choose its equipment. Launch shows the actual fit and starting balance. | §7 |
-| ≤ 5 s later (warm) | Round 1 *Doors Open*: ten Wasps from one gate, rocks within reach. | Load is `10_ENGINE.md`. |
-| First 15 s | The first throw. | FINISH-LINE row met at 8.95 s headed (BOT-02). Keep it. |
+| Title → SWARM → **Launch** | New pilot gets the Foundry, a ready tug and one clear Launch action. Returning pilots can change the fit. | §7 |
+| Round one | One loose crate and the warning from the gate. Three Wasps approach first. Seven join later. | [Opening](../bible/areas/opening.md) |
+| First throw | The pilot chooses when to swing, fire or release. Leave room for a second try in either direction. | Never turn an early hit into a spawn deadline. |
 | Every kill | Scrap pops out as physical chips you fly through; XP ticks the bar. Kills by the room pay 2.5× both. | Chips exist (PERF-HOT-03); make them readable (they are 5–8 px today). |
 | Level up | A chime, the bar flashes, "LEVEL 4" rides the bar. **No pause.** A pick is banked. | |
 | Mid-round | Fly to a lit pad, read the offer, then select it and cross the pad to buy. | Wall guns, the Crate, Taps, doors, traps and the Forge use the room rather than a shop screen. |
 | The breath (4 s) | Banked picks are offered: three cards over the dimmed room. Press 1/2/3 or click. The breath stretches up to 10 s while picks wait. Re-roll costs Scrap. | Ruling R3. A setting lets players pick at once in 15 %-speed slow motion instead. |
-| Round 5, 15, 25 | A boss with a trick (doc 12). | |
-| Round 10, 20 | The room changes; **the Bench**: refit, change ship, cash out. The only menu in a run. | |
+| Rounds 5, 10, 15, 20, 25, 30 | Six boss encounters. The first two are Iron Maw and Corsair Wing. | [RUN-01](../bible/areas/rounds.md) |
+| After 10 and 20 | The room changes. The Bench offers refit, change ship or cash out after the boss. | |
 | Death | Run Over (§8). **Again** under Enter; back in round 1 inside 5 s. | |
 
 **Retired:** the between-round **Armory / "Ship equipment"** screen (3 featured items, Rearrange,
@@ -146,9 +148,8 @@ Helios traffic 16 k u away (`02` B18). Whack-a-mole gating (SWARM-LEAK-01, FIX-0
 
 ## 7. The front door
 
-- **Title → SWARM → Ship → Equipment → Launch.** Keep the Foundry key art (`02` A4).
-  Players choose the arena and difficulty, see the selected hull and its slots, then select a
-  starting fit. Show the full fit before flight and explain any replacement where it happens.
+- **New pilot.** Title → Swarm → Launch. One picture, the ready ship and the controls the pilot will need. Keep room, difficulty, hull and equipment choices available on later runs. Preserve the fit a returning pilot chose.
+
 - **Gone from the front:** the match-setup page's four modes, four purses, nine arenas, zone, weekly
   challenges and "seed, perks, hangar & records" (`02` A5). Gauntlet, Foundry Block, Daily, Practice
   and records live behind one **More** button.
@@ -199,8 +200,7 @@ a round, a boss or an unlock is fight recipes 1 to 11 in [the build recipes](../
   moved. Kiln's bet moves to the breath after round one: one line under the round plate, one key to
   take it, for example "No hull hits next round. Double Scrap." A bet won doubles that round's Scrap.
   A bet lost costs nothing. (PLAY-OPEN-QUIET)
-- **A new pilot starts on the standard difficulty** with a full room of ships to throw and full
-  Scrap, never a thinned-out room. (PLAY-FIRST-STAKE)
+- **A new pilot starts on the standard difficulty** with the normal stake. The ten Wasps are the round's cast. Use the approach and second rush above. (PLAY-FIRST-STAKE)
 - **The first level-up lands at the fifth kill of round one.** It banks without a pause and is taken
   in the breath, so something has changed by the second fight. Today two picks arrive together after
   the round. (PLAY-FIRST-PICK)

@@ -398,20 +398,6 @@ export function noseArtMaterial({ style, accent, seed, motto, mascot, tally }) {
   });
 }
 
-// Chrome foil shell for authority/corporate hulls that should mirror the nebula. envMap injected by
-// the renderer (setEnvMapForShips); if null it falls back to a shiny-matte read, still clean.
-export function chromeFoilMaterial(envMap, intensity = 0.7) {
-  const key = `shipKitChrome:${Math.round(intensity * 20)}:${envMap ? 'env' : 'noenv'}`;
-  return shipTexture(key, () => {
-    const mat = new THREE.MeshStandardMaterial({
-      color: 0xffffff, metalness: 1.0, roughness: 0.12 - intensity * 0.06,
-      envMap, envMapIntensity: intensity,
-      transparent: true, opacity: 0.45 + intensity * 0.35, depthWrite: false,
-    });
-    return stampSharedMaterialRole(noDispose(mat), SHARED_MATERIAL_ROLE.HULL);
-  });
-}
-
 // ---------------------------------------------------------------------------------------------
 // PLACEMENT HELPERS — add a named, positioned mesh to a parent. Match the Kestrel's addBox/
 // addCylinderX/addTorusX signatures so builders read identically across files.

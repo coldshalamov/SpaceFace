@@ -21,6 +21,7 @@ import { activeRaceMission } from '../systems/racingSteer.js';
 import { berthAutopilotStation, berthOfferStation, projectFlightGuidance, stationDisplayName } from './berthOffer.js';
 import { openingHoldsBerthOffer } from '../onboarding/openingQuiet.js';
 import { promptLabel } from './bindings.js';
+import { inSwarmRun } from './swarmGlass.js';
 
 const STYLE_ID = 'sf-helm-css';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -97,7 +98,7 @@ export function resolveBerthOffer(state, { fight = false, law = false, dockInRan
   const corridor = state && state.dockingCorridor;
   const seated = !!(corridor && (corridor.phase === 'berthed' || corridor.berthed === true));
   if (!state || state.mode !== 'flight' || (state.ui && state.ui.docked) || seated || dockInRange || state.ui?.dockInRange) return null;
-  if (state.run && state.run.kind === 'survival' && state.run.phase && state.run.phase !== 'inactive') return null;
+  if (inSwarmRun(state)) return null;
   if (state.nav && state.nav.autopilot && state.nav.autopilot.active === true) return null;
   const undockAt = undockBerthQuiet.get(state);
   if (undockAt != null && (Number(state.simTime) || 0) - undockAt < UNDOCK_BERTH_QUIET_S) return null;
@@ -205,7 +206,6 @@ export function createFlightHelm(root, state, hooks = {}) {
   arrow.setAttribute('aria-hidden', 'true');
   const offerDist = doc.createElement('span'); offerDist.className = 'sf-helm-offer__dist';
   offer.append(offerKey, offerVerb, offerName, offerDist, arrow);
-  root.appendChild(offer);
 
   // --- the approach lane ---
   const lane = doc.createElementNS(SVG_NS, 'svg');
@@ -216,7 +216,6 @@ export function createFlightHelm(root, state, hooks = {}) {
   const laneBerth = doc.createElementNS(SVG_NS, 'circle'); laneBerth.setAttribute('class', 'sf-helm-lane__berth'); laneBerth.setAttribute('r', '4.5');
   lane.append(lanePath, laneMouth, laneBerth);
   lane.setAttribute('hidden', '');
-  root.appendChild(lane);
 
   // Only the free-standing prompt needs a measured width.
   let offerWidthKey = '';
@@ -489,7 +488,18 @@ export function createFlightHelm(root, state, hooks = {}) {
     clearAttr(lane, 'hidden');
   }
 
+  // A Swarm run has no berths: the offer and its lane are off the glass and out of the frame.
+  let berths = false;
+  function seatBerths(on) {
+    if (on === berths) return;
+    berths = on;
+    if (on) { root.appendChild(offer); root.appendChild(lane); return; }
+    hideOffer(); hideLane(); offer.remove(); lane.remove();
+  }
+  seatBerths(true);
+
   return {
+    seatBerths,
     /** Overlay cadence: dt in seconds, w/h the viewport (already known to the caller). */
     frame(dt, w, h, view = projectFlightGuidance(state)) {
       if (!state || state.mode !== 'flight') { setHidden(mode, true); hideOffer(); hideLane(); return; }
@@ -498,6 +508,7 @@ export function createFlightHelm(root, state, hooks = {}) {
         && tracker.style.display !== 'none' && tracker.style.visibility !== 'hidden' && !hudHidden()
         && hooks.trackerVisible?.() !== false);
       updateMode(shared);
+      if (!berths) return;
       updateOffer(view, w, h, shared);
       updateLane(view, finite(dt, 1 / 30), w, h);
     },

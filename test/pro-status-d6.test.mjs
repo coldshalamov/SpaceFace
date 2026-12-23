@@ -206,8 +206,8 @@ function swarmArmory() {
   transition('wave_intro', 'active'); transition('active', 'cleanup');
   state.run.wave = 10;
   bus.emit('run:awardRequested', { credits: 4000, reason: 'round_loot' });
-  transition('cleanup', 'draft');
-  assert.equal(state.run.phase, 'draft');
+  transition('cleanup', 'refit');
+  assert.equal(state.run.phase, 'refit');
   return { state, bus, owners };
 }
 

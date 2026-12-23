@@ -10,7 +10,7 @@
 // latch will consume). A physics/terrain owner may still override isMasslineObstructed. A line
 // already carried is never severed because a rock crosses it.
 import { stampPlayerThrow } from './collisionConsequences.js';
-import { openingBeforeClaim } from "../onboarding/openingQuiet.js";
+import { openingLessonRock } from '../onboarding/openingQuiet.js';
 import { lockedBody, lockedKind } from '../combat/aimPoint.js';
 import { entityIndexLane, entityIndexReady } from '../core/entityIndexRead.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
@@ -264,6 +264,11 @@ function quickLatchChallengerNear(state, player, snapshot) {
   return surface <= QUICK_LATCH_RANGE_WU;
 }
 
+/** One number from the pilot's hull signature (src/data/ships.js); 1 on every other hull. */
+function hullRule(state, player, key) {
+  return positive(player && player.id === state?.playerId ? player.data?.derived?.signature?.[key] : 1, 1);
+}
+
 export const tetherGameplay = {
   id: 'tetherGameplay',
   name: 'tetherGameplay',
@@ -450,6 +455,7 @@ export const tetherGameplay = {
       && this._pendingCast?.player === player ? this._pendingCast : null;
     this._pendingCast = null;
     const forcedRelease = this._pendingLatchThrow || this._roundBoundaryCut;
+    const roundCut = this._roundBoundaryCut && !this._pendingLatchThrow;
     this._pendingLatchThrow = this._roundBoundaryCut = false;
     if (this._active) {
       this._clearAcquisitionPreview(state);
@@ -470,7 +476,7 @@ export const tetherGameplay = {
         const fields = phase && this._lineActionFields(state, phase);
         if (!forcedRelease && !this._drillApproach && cut && this._handOffSelectedPair(state, kernel, player, boundAttachment, target)) return;
         this._publishTow(attachments, state, player, target, boundAttachment, dt, masslineCommand, 0);
-        this._cutActive(attachments, state, player, now, fields);
+        this._cutActive(attachments, state, player, now, fields, roundCut && !phase);
         return;
       }
       const requestedApproach = this._drillApproach;
@@ -568,6 +574,7 @@ export const tetherGameplay = {
         if (lock && marked.targetId !== lock.id && withinLatchReach(player.pos, ledgerAwarePos(lock, state), lock, reach)) marked = null;
       }
     }
+    if (marked && def && !retry && lessonRockForPress(this, player, def, state, captured.aim, marked.targetId)) marked = null;
     let selectionReceipt = marked ? captured : null;
     const tickNow = Math.trunc(finite(state.tick));
     const publishedReceipt = nearestOnly ? null : selectionReceipt || state.masslineAcquisition;
@@ -662,8 +669,6 @@ export const tetherGameplay = {
       this._sayRoverRefused(drillIntent, denial.reason);
       return;
     }
-    // The opening never retargets the press: the rescue marks and seats its rock (waypoint and
-    // placement in onboarding), and the Line goes where the pilot aimed.
     if (target.fieldResident) {
       target = promoteAsteroidFieldRock(state, target.id, this.helpers, 'tether') || target;
     }
@@ -706,7 +711,7 @@ export const tetherGameplay = {
       targetId: target.id,
       type: TETHER_DEF_ID,
     };
-    this._contactKick(player, target);
+    const catchDv = this._contactKick(player, target);
     this._resetPhaseMirror();
     this._lastStrainT = -Infinity;
     // Publish before any latch listener runs. The next press, first solved
@@ -730,6 +735,7 @@ export const tetherGameplay = {
       targetGeneration: result.attachment.targetGeneration,
       targetId: target.id,
       ...lineActionFields,
+      catchDv,
       massRatio,
       type: TETHER_DEF_ID,
       selectionReceiptId: (selectionReceipt && selectionReceipt.id) || null,
@@ -1362,6 +1368,8 @@ export const tetherGameplay = {
   // Explicit nearest commands measure from the ship. A missed F measures
   // from the pointer, without the hover hit radius.
   _acquireCommandTarget(player, def, state, fallback = null) {
+    const lessonRock = lessonRockForPress(this, player, def, state, fallback?.aim);
+    if (lessonRock) return { entity: lessonRock, targetWorld: surfacePointToward(lessonRock, player.pos) };
     const maxLength = effectiveTetherMaxLength(def, player, state);
     const entities = acquireCandidates(state, player.pos, maxLength + COMMAND_ACQUIRE_PAD,
       this._targetScratch ||= []);
@@ -1838,7 +1846,7 @@ export const tetherGameplay = {
     const baseReelRate = policy && Number.isFinite(policy.reelRate) ? policy.reelRate : def.reelRate;
     // The deployed winch policy and the player-owned Long Reel upgrade set the motor rate.
     const modReel = player && player.id === (state && state.playerId) ? swarmReelRateScale(state) : 1;
-    const reelRate = baseReelRate * modReel;
+    const reelRate = baseReelRate * modReel * hullRule(this.state, player, 'reelRateMult');
     const maxStep = positive(reelRate, 0) * Math.max(0, finite(dt));
     if (!(maxStep > 0)) return { changed: false, reason: 'reel_unavailable', attachment };
     const minLength = positive(def.minLength, 0);
@@ -2273,31 +2281,33 @@ export const tetherGameplay = {
   // uses. Sized from the relative tangential speed: 12%, clamped [8, 30] m/s.
   // No kick at (near) relative rest, where there is no tangent of travel, and
   // none when the anchor is the lighter body (arm share under 0.5: the load
-  // swings and the pilot tows). Mass still decides who moves (R12).
+  // swings and the pilot tows). Mass still decides who moves (R12). Returns the kick, signed by the
+  // way round the anchor it went; 0 for none.
   _contactKick(player, anchor) {
-    if (!player?.pos || !player?.vel || !anchor?.pos || !anchor?.vel) return;
+    if (!player?.pos || !player?.vel || !anchor?.pos || !anchor?.vel) return 0;
     const anchorMass = positive(anchor.physicsBody?.mass, positive(anchor.mass, 0));
     const playerMass = positive(player.physicsBody?.mass, positive(player.mass, 1));
     const armShare = anchor.physicsBody?.dynamic === false || !anchorMass
       ? 1 : anchorMass / (anchorMass + playerMass);
-    if (!(armShare >= 0.5)) return;
+    if (!(armShare >= 0.5)) return 0;
     const rx = finite(player.pos.x) - finite(anchor.pos.x);
     const rz = finite(player.pos.z) - finite(anchor.pos.z);
     const radius = Math.hypot(rx, rz);
-    if (!(radius > 1e-6)) return;
+    if (!(radius > 1e-6)) return 0;
     const rvx = finite(player.vel.x) - finite(anchor.vel.x);
     const rvz = finite(player.vel.z) - finite(anchor.vel.z);
     const cross = rx * rvz - rz * rvx;
     const tangentialSpeed = Math.abs(cross) / radius;
-    if (!(tangentialSpeed > CONTACT_KICK_MIN_TANGENTIAL)) return;
+    if (!(tangentialSpeed > CONTACT_KICK_MIN_TANGENTIAL)) return 0;
     const sign = Math.sign(cross);
     const dv = Math.min(CONTACT_KICK_MAX_DV,
-      Math.max(CONTACT_KICK_MIN_DV, CONTACT_KICK_SHARE * tangentialSpeed));
+      Math.max(CONTACT_KICK_MIN_DV, CONTACT_KICK_SHARE * tangentialSpeed)) * hullRule(this.state, player, 'latchKickMult');
     queuePhysicsImpulse(player, {
       x: playerMass * dv * (-rz / radius * sign),
       y: 0,
       z: playerMass * dv * (rx / radius * sign),
     });
+    return dv * sign;
   },
 
   // Use the relative orbit, not hull yaw or cruise speed. Release along
@@ -2324,7 +2334,8 @@ export const tetherGameplay = {
     const cross = x * (vz - finite(geometry ? geometry.bvz : anchor.vel?.z))
       - z * (vx - finite(geometry ? geometry.bvx : anchor.vel?.x));
     const omega = Math.abs(cross) / Math.max(1, x * x + z * z);
-    const dv = Math.min(speed * LINE_DETACH_SHARE, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
+    const dv = hullRule(this.state, player, 'launchMult')
+      * Math.min(speed * LINE_DETACH_SHARE, LINE_DETACH_BOOST_DV * Math.tanh(omega / 2.8));
     if (!(dv > 0)) return 0;
     const mass = positive(player.physicsBody?.mass, positive(player.mass, 1));
     queuePhysicsImpulse(player, { x: mass * dv * vx / speed, y: 0, z: mass * dv * vz / speed });
@@ -2343,7 +2354,7 @@ export const tetherGameplay = {
     finally { this._insideTetherUpdate = inside; }
   },
 
-  _cutActive(attachments, state, player, now, lineActionFields = null) {
+  _cutActive(attachments, state, player, now, lineActionFields = null, roundCut = false) {
     if (!this._active) return false;
     const targetId = this._active.targetId;
     const attachment = attachments.get(this._active.attachmentId);
@@ -2369,6 +2380,8 @@ export const tetherGameplay = {
     const slackDrop = phase === 'slack' && !isFlungRelease(state, snapshotPayload);
     const releaseRating = rateRelease(state, targetId, { deliberate: true, slackDrop,
       targetGeneration: attachment.targetGeneration ?? null, pair: pairSnapshot.pair });
+    // The new round cut it, not the pilot: nothing he gathered is thrown (src/systems/haul.js).
+    if (roundCut) releaseRating.roundCut = true;
     const result = attachments.cut(attachment.id, player.id, 'tether_cut');
     if (!result || !result.ok) {
       const reason = result && result.reason || 'cut_rejected';
@@ -3392,10 +3405,37 @@ export function pickTetherPointerTarget(candidates, point, player, state, projec
   return best;
 }
 
+/**
+ * The first F of the game takes the rock the lesson marks, wherever the mouse happens to rest: a
+ * passing hauler near the cursor never steals it. A cursor squarely on another body the Rope can take
+ * still means that body, and so does a Shift-Tab pick in reach. Null once the lesson is over, or when
+ * the rock is out of reach or behind something.
+ */
+export function lessonRockForPress(host, player, def, state, pointer, pickedId = pointer?.pickId) {
+  const rock = openingLessonRock(state);
+  if (!rock || !player?.pos) return null;
+  const maxLength = effectiveTetherMaxLength(def, player, state);
+  const wanted = (body) => body && body !== rock && body.pos
+    && !validateAcquisitionTarget(host, player, body, def, state, null, null, 'named', maxLength);
+  if (state.player?.targetKind === 'object' && wanted(lockedBody(state))) return null;
+  if (pointer?.active === true && Number.isFinite(pointer.x) && Number.isFinite(pointer.z)) {
+    const picked = pickedId !== undefined ? lineTarget(state, pickedId)
+      : pickTetherPointerTarget(acquireCandidates(state, pointer, maxLength, host._targetScratch ||= []),
+        pointer, player, state, host.helpers?.worldToScreen);
+    if (picked?.pos && distance2d(pointer, picked.pos) <= Math.max(0, finite(picked.radius)) && wanted(picked)) return null;
+  }
+  return validateAcquisitionTarget(host, player, rock, def, state, null, null, 'named', maxLength) ? null : rock;
+}
+
 export function buildAcquisitionSnapshot(host, player, def, state, intent, admissionSource = null, capturedAim = null) {
   const maxLength = effectiveTetherMaxLength(def, player, state);
   const aimPoint = aimWorldFor(player, state, maxLength);
   const pointer = capturedAim || liveTetherPointer(state);
+  const lessonRock = admissionSource ? null : lessonRockForPress(host, player, def, state, pointer);
+  if (lessonRock) {
+    return pointerAcquisitionSnapshot(host, player, lessonRock, state, { maxLength, intent,
+      aim: { x: lessonRock.pos.x, z: lessonRock.pos.z, active: true } });
+  }
   const aimSample = pointer || { active: false };
   const pointerActive = !admissionSource && aimSample.active === true
     && Number.isFinite(aimSample.x) && Number.isFinite(aimSample.z);
@@ -4401,6 +4441,8 @@ export function survivalRoundWreckLatchLegal(entity, state) {
 }
 
 export function isAttachable(entity, playerId, state) {
+  // A wreck stuck to a haul has no body for the Rope to hold.
+  if (entity && entity._haul === 'aboard') return false;
   if (!entity || !entity.pos || entity.id === playerId) return false;
   if (!Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return false;
   // The Line never takes a body the main thread cannot draw: a mesh-less solid (a Foundry hall wall or

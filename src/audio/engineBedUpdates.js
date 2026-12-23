@@ -105,7 +105,8 @@ export function updateHullBreach(host, now, dt) {
 
 export function ensureBreachBed(host) {
     const rt = host.rt, ctx = rt && rt.ctx;
-    if (!ctx || rt._breachBed || !rt.sfxBus) return;
+    const out = rt && (rt.breachBus || rt.sfxBus);
+    if (!ctx || rt._breachBed || !out) return;
     try {
       const noise = ctx.createBufferSource();
       noise.buffer = getNoiseBuffer(ctx, rt._caches);
@@ -119,16 +120,16 @@ export function ensureBreachBed(host) {
       noiseGain.gain.value = 0.0001;
       noise.connect(noiseFilter);
       noiseFilter.connect(noiseGain);
-      // sfxBus is downstream of the breach low-pass stage — the bed is conducted, not airborne,
-      // so it stays present while the world outside muffles away.
-      noiseGain.connect(rt.sfxBus);
+      // breachBus carries the sliders and joins downstream of the breach low-pass stage — the bed is
+      // conducted, not airborne, so it stays present while the world outside muffles away.
+      noiseGain.connect(out);
       const sub = ctx.createOscillator();
       sub.type = 'sine';
       sub.frequency.value = 34;
       const subGain = ctx.createGain();
       subGain.gain.value = 0.0001;
       sub.connect(subGain);
-      subGain.connect(rt.sfxBus);
+      subGain.connect(out);
       noise.start();
       sub.start();
       rt._breachBed = { noise, noiseFilter, noiseGain, sub, subGain };

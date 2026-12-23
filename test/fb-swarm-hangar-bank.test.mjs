@@ -14,7 +14,7 @@ import {
 import { MAGNET_RANGE, playerPickupMagnetRange } from '../src/systems/mining.js';
 import { runSession } from '../src/systems/runSession.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
-import { bankableRunCredits, requestSurvivalPartialBank, securedBountyOf } from '../src/systems/survivalExtraction.js';
+import { bankableRunCredits, securedBountyOf } from '../src/systems/survivalExtraction.js';
 import {
   CRUCIBLE_META_SCHEMA_VERSION,
   emptyCrucibleProfile,
@@ -123,67 +123,72 @@ test('a fresh same-seed retry can bank earned credits at the same defeat tick', 
   assert.equal(loadCrucibleMeta().hangar.bounty, 50);
 });
 
-test('buying, reselling, and refunding starting equipment leaves no bounty on defeat', t => {
-  const { runtime, state, bus, ships, results } = launchEasySwarm(t, memoryStorage());
-  const draft = runtime.getSystem('survivalDraft');
-  const offer = draft.currentOffers().find(row => row.catalog && row.available && Number.isInteger(row.slotIndex));
+function reachBench({ state, bus, runtime }) {
+  for (const phase of ['loadout', 'arena_intro', 'wave_intro', 'active', 'cleanup', 'draft']) {
+    if (state.run.phase !== phase) continue;
+    if (phase === 'active') state.run.wave = 10;
+    const nextPhase = { loadout: 'arena_intro', arena_intro: 'wave_intro', wave_intro: 'active',
+      active: 'cleanup', cleanup: 'draft', draft: 'refit' }[phase];
+    bus.emit('run:transitionRequested', { expectedPhase: phase, nextPhase });
+  }
+  assert.equal(state.run.phase, 'refit');
+  return runtime.getSystem('survivalDraft');
+}
+
+function refuseHull(ships, draft, offer) {
+  const grant = ships.buyShip;
+  ships.buyShip = () => false;
+  try { assert.equal(draft.resolvePick({ offerId: offer.id }), false); }
+  finally { ships.buyShip = grant; }
+  assert.match(draft.lastNotice(), /refunded/);
+}
+
+test('Bench purchases, resale and refunds create no bounty from restricted funds', t => {
+  const h = launchEasySwarm(t, memoryStorage());
+  const { state, bus, ships, results } = h;
+  const draft = reachBench(h);
+  const offer = draft.currentOffers().find(row => row.kind === 'hull' && row.available && row.price > 0);
   assert.ok(offer);
+  refuseHull(ships, draft, offer);
+  assert.equal(state.run.credits, 2400);
   assert.equal(draft.resolvePick({ offerId: offer.id }), true);
   assert.equal(state.run.credits, 2400 - offer.price);
-  assert.equal(draft.refitSell({ slotIndex: offer.slotIndex }), true);
-  const purse = state.run.credits;
-  assert.ok(purse > 2400 - offer.price, 'the normal sale returned spendable credits');
-  const rejected = draft.currentOffers().find(row => row.catalog && row.available && Number.isInteger(row.slotIndex));
-  assert.ok(rejected);
-  const fit = ships.fitModule;
-  ships.fitModule = () => false;
-  try { assert.equal(draft.resolvePick({ offerId: rejected.id }), false); }
-  finally { ships.fitModule = fit; }
-  assert.equal(state.run.credits, purse);
+  assert.ok(ships.fitModule({ slotIndex: 0, defId: 'wpn_autocannon_s', swarmGrant: true }));
+  assert.equal(draft.refitSell({ slotIndex: 0 }), true);
+  assert.ok(state.run.credits > 2400 - offer.price);
   assert.equal(bankableRunCredits(state.run), 0);
   bus.emit('player:death', {});
   assert.equal(results.lastResult().bankedBounty, 0);
   assert.equal(loadCrucibleMeta().hangar.bounty, 0);
 });
 
-test('earned credits survive a mixed funding refund, partial bank, and one final settlement', t => {
-  const { runtime, state, bus, ships, results } = launchEasySwarm(t, memoryStorage());
-  bus.emit('run:spendRequested', { credits: 2000, reason: 'opening_equipment' });
-  bus.emit('run:awardRequested', { credits: 100, reason: 'crucible:wave1:chip' });
-  assert.equal(state.run.credits, 500);
-  assert.equal(bankableRunCredits(state.run), 100);
-
-  const draft = runtime.getSystem('survivalDraft');
-  const offer = draft.currentOffers().find(row => row.catalog && row.available && row.price > 1
-    && Number.isInteger(row.slotIndex));
+test('a mixed Bench refund restores earned Scrap and a legacy balance settles once', t => {
+  const h = launchEasySwarm(t, memoryStorage());
+  const { state, bus, ships, results } = h;
+  const draft = reachBench(h);
+  const offer = draft.currentOffers().find(row => row.kind === 'hull' && row.available && row.price > 1);
   assert.ok(offer);
-  bus.emit('run:spendRequested', { credits: 401 - offer.price, reason: 'opening_equipment' });
-  assert.equal(bankableRunCredits(state.run), 100);
-  const fit = ships.fitModule;
-  ships.fitModule = () => false;
-  try { assert.equal(draft.resolvePick({ offerId: offer.id }), false); }
-  finally { ships.fitModule = fit; }
-  assert.equal(bankableRunCredits(state.run), 100, 'refund returned the original mix of spent credits');
-
-  state.run.wave = 10;
-  bus.emit('run:transitionRequested', { expectedPhase: 'draft', nextPhase: 'refit' });
-  assert.equal(state.run.phase, 'refit');
-  requestSurvivalPartialBank(bus);
+  bus.emit('run:spendRequested', { credits: 2401 - offer.price, reason: 'equipment' });
+  bus.emit('run:awardRequested', { credits: 50, reason: 'crucible:wave1:chip' });
+  state.run.telemetry.securedBounty = 50;
+  const purse = state.run.credits;
+  refuseHull(ships, draft, offer);
+  assert.equal(state.run.credits, purse);
   assert.equal(securedBountyOf(state.run), 50);
   assert.equal(bankableRunCredits(state.run), 50);
   bus.emit('player:death', {});
-  assert.equal(results.lastResult().bankedBounty, 75, 'secured 50 plus half of the remaining earned 50');
+  assert.equal(results.lastResult().bankedBounty, 75, 'secured 50 plus half of earned 50');
   bus.emit('run:ended', { outcome: 'defeat', reason: 'player_death' });
   assert.equal(loadCrucibleMeta().hangar.bounty, 75);
 });
 
 test('Retire keeps the earned deposit and discards the unbanked purse across reload', t => {
   const storage = memoryStorage();
-  const { state, bus, results } = launchEasySwarm(t, storage);
-  bus.emit('run:awardRequested', { credits: 100, reason: 'crucible:wave1:chip' });
-  state.run.wave = 10;
-  bus.emit('run:transitionRequested', { expectedPhase: 'draft', nextPhase: 'refit' });
-  requestSurvivalPartialBank(bus);
+  const h = launchEasySwarm(t, storage);
+  const { state, bus, results } = h;
+  reachBench(h);
+  bus.emit('run:awardRequested', { credits: 50, reason: 'crucible:wave1:chip' });
+  state.run.telemetry.securedBounty = 50;
   assert.equal(securedBountyOf(state.run), 50);
   assert.equal(state.run.credits, 2450);
 

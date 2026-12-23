@@ -319,7 +319,7 @@ test('a packet promotion keeps its resident authored field rock ahead of the str
 test('a committed same-life Swarm refit publishes only its exact prepared loadout without a structural row', async () => {
   const { id, native, source, state, scene, mesh, world, owner, view, packetActor, ship, publishPacket }
     = packetFixture(SWARM_DEFAULT_HULL_ID);
-  const { slotIndex, defId } = swarmPlaySetup({ seed: 7153, arenaId: 'helios_core' }).retryOpeningEquipment.gun;
+  const { slotIndex, defId } = swarmPlaySetup({ seed: 7153, arenaId: 'helios_core' }).loadout[0];
   const fittings = [];
   fittings[slotIndex] = defId;
   const outgoingRecipe = packetActor.visualRecipe.key;

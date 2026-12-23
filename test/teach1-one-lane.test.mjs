@@ -10,7 +10,6 @@
 // Run: node --test test/teach1-one-lane.test.mjs
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readFileSync } from 'node:fs';
 
 import {
   mountSwarmTeaching,
@@ -167,27 +166,4 @@ test('a hud:firstUse without verb or text never enters the queue', () => {
     resetSwarmTeachingSession();
     dom.restore();
   }
-});
-
-test('hud.js no longer presents first-use hints itself (one owner)', () => {
-  const hud = readFileSync(new URL('../src/ui/hud.js', import.meta.url), 'utf8');
-  assert.equal(hud.includes("on('hud:firstUse'"), false, 'hud.js still listens to hud:firstUse');
-  assert.equal(hud.includes('sf-firstuse'), false, 'hud.js still builds the sf-firstuse element');
-});
-
-test('the sim gates first-use hints on player.hints before emitting (seen cards never re-offer)', () => {
-  const onboarding = readFileSync(new URL('../src/systems/onboarding.js', import.meta.url), 'utf8');
-  const showHint = onboarding.indexOf('_showHint(key, text, payload');
-  assert.ok(showHint > 0);
-  const body = onboarding.slice(showHint, showHint + 1400);
-  const gate = body.indexOf('if (st.player.hints[key]) return');
-  const mark = body.indexOf('st.player.hints[key] = true');
-  const emit = body.indexOf("this.bus.emit('hud:firstUse'");
-  assert.ok(gate > 0 && mark > gate && emit > mark, 'gating order broken: gate, mark, then emit');
-});
-
-test('save restore shallow-merges the hints bag over fresh defaults (round trip + old saves load)', () => {
-  const save = readFileSync(new URL('../src/save/saveSystem.js', import.meta.url), 'utf8');
-  assert.ok(save.includes('Object.assign({}, base, incoming)'), 'nested-bag merge missing');
-  assert.ok(/hints/.test(save), 'save restore no longer names the hints bag');
 });

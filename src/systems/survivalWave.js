@@ -385,6 +385,8 @@ export const survivalWave = {
   // ---- receipts -------------------------------------------------------------
 
   _onWavePlanned(payload) {
+    // The test flight has only the Brood cohort. No ship schedule or quota.
+    if (this.state.run?.telemetry?.saucerFlight) return;
     const run = liveSurvivalRun(this.state);
     if (!run) return;
     const sourcePlan = payload && payload.plan;
@@ -1213,9 +1215,11 @@ export const survivalWave = {
     const ownerId = waveOwnerId(this._wave);
     if (!this._owners.includes(ownerId)) this._owners.push(ownerId);
 
+    // Read a copy: a row that is both short of ledger and partly refused leaves two debts, and the second one
+    // written over the next unread row made this loop chase its own tail until the array blew up.
+    const due = this._pending.slice();
     let write = 0;
-    for (let i = 0; i < this._pending.length; i++) {
-      const item = this._pending[i];
+    for (const item of due) {
       const entry = item.entry;
       const atTick = Number.isInteger(entry.atTick) ? entry.atTick : 0;
       if (atTick > this._cursor) {
@@ -1226,6 +1230,10 @@ export const survivalWave = {
       // beat is open. The tick it ends, this falls through to the ordinary
       // owed-arrival path on its own gate — same clamp, same retry, never a burst.
       if (entry.afterOpeningBeat === true && this._openingBeat) {
+        this._pending[write++] = item;
+        continue;
+      }
+      if (this._closerHeld(entry)) {
         this._pending[write++] = item;
         continue;
       }
@@ -1474,8 +1482,16 @@ export const survivalWave = {
         rejected: receipt.rejected,
         tick: this._cursor,
       });
+      if (entry.closerLine && receipt.admitted > 0) {
+        this._emit('swarm:announce', { kind: 'closer', text: entry.closerLine, count: 1 });
+      }
     }
     this._pending.length = write;
+  },
+
+  /** A round's closer waits until this many ships, itself included, are all the round still owes. */
+  _closerHeld(entry) {
+    return Number.isInteger(entry?.atOwedLeft) && this._plannedBodies - this._resolved > entry.atOwedLeft;
   },
 
   /**
@@ -1826,7 +1842,11 @@ export const survivalWave = {
     const pendingBodyTotal = () => (pendingBodies < 0 ? (pendingBodies = this._pendingBodies()) : pendingBodies);
     // Refill an empty active fight promptly while the quota is still owed. The finite
     // remainder below stops arrivals after the earned clear; the armory owns that breathing room.
-    const roomIsEmpty = this._cohort.size === 0 && pendingBodyTotal() === 0;
+    // A held closer is still owed, but it is not in the room: an empty room must not wait for a ship
+    // that is waiting for the room.
+    let heldClosers = 0;
+    for (const item of this._pending || []) if (this._closerHeld(item?.entry)) heldClosers += item.entry.count;
+    const roomIsEmpty = this._cohort.size === 0 && pendingBodyTotal() === heldClosers;
     if (emergencyOnly && !roomIsEmpty) return;
     let gap = this._reinforceGap;
     if (lesson && Number.isFinite(lesson.holdTicks)) {
@@ -1842,7 +1862,7 @@ export const survivalWave = {
       ? this._resolved / Math.max(1, this._plannedBodies)
       : (durationSeconds > 0 ? Math.max(0, Math.min(1, this._elapsedSeconds() / durationSeconds)) : 1);
     const target = Math.min(this._concurrent, Math.round(swarmPressureAt(this._wave, progress) * this._pressureScale));
-    const alive = this._cohort.size + pendingBodyTotal();
+    const alive = this._cohort.size + pendingBodyTotal() - heldClosers;
     if (alive >= target) {
       // The consult is suppressed by a full ledger — but a standing breath's clock only
       // moves inside the consult itself, so skipping it here would freeze the hold open

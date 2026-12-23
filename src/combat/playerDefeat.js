@@ -376,13 +376,13 @@ export function lawfulStationInSector(sectorId) {
 
 // Recovery pricing as a pure quote so the docked service row can price the player's actual
 // hull before they ever need it — buildRecoveryPlan consumes the same math at loss time.
-export function recoveryCostQuote(shipId, insurance = {}) {
+export function recoveryCostQuote(shipId, insurance = {}, owned = null) {
   insurance = insurance && typeof insurance === 'object' ? insurance : {};
   const ship = SHIP_BY_ID.get(shipId) || SHIP_BY_ID.get('ship_kestrel');
   const rate = Math.max(0, Math.min(1, Number(insurance.rate) || 0));
   const deductibleCr = Math.max(0, Math.round(Number(insurance.deductibleCr) || 0));
   const insured = insurance.insuredModules === true;
-  const shipPrice = Math.max(0, Math.round(Number(ship && ship.price) || 0));
+  const shipPrice = owned?.freeSaucer === true ? 0 : Math.max(0, Math.round(Number(ship && ship.price) || 0));
   const starter = !!(ship && ship.tier === 0);
   const uninsuredCostCr = starter
     ? deductibleCr
@@ -408,7 +408,7 @@ export function buildRecoveryPlan(state, playerEntity) {
   const owned = (state.player && state.player.ownedShips || [])[state.player && state.player.activeShipIndex || 0] || {};
   const shipId = owned.defId || playerEntity && playerEntity.data && playerEntity.data.defId || 'ship_kestrel';
   const ship = SHIP_BY_ID.get(shipId) || SHIP_BY_ID.get('ship_kestrel');
-  const quote = recoveryCostQuote(shipId, insurance);
+  const quote = recoveryCostQuote(shipId, insurance, owned);
   const rate = quote.rate;
   const deductible = quote.deductibleCr;
   const insured = quote.insured;

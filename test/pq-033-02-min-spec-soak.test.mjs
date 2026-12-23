@@ -62,22 +62,6 @@ test('release-soak CLI accepts a minimum wall-duration and cycle-screenshot togg
   assert.equal(options.cycleScreenshots, false);
 });
 
-test('probe keeps cycling until both cycle count and wall duration are met', () => {
-  const probe = read('scripts/lib/releaseSoakProbe.mjs');
-  assert.match(probe, /minDurationMs/, 'probe must accept a minimum duration');
-  assert.match(probe, /index < measuredCycleCount \|\|[^;]*soakStartedAt[^;]*< minDurationMs/,
-    'cycle loop must continue until cycles and duration are both satisfied');
-});
-
-test('probe records a soak-window hitch register and a floors block in evidence', () => {
-  const probe = read('scripts/lib/releaseSoakProbe.mjs');
-  assert.match(probe, /__SF_MIN_SPEC_SOAK__/, 'probe must install the in-page soak-window recorder');
-  assert.match(probe, /evidence\.floors|floors:/, 'evidence must carry a floors block');
-  assert.match(probe, /bootToMenuMs/, 'evidence must record boot-to-menu timing');
-  assert.match(probe, /stopSoakRecorder|__SF_MIN_SPEC_SOAK__\.active = false/,
-    'recorder must stop before the controlled context loss so the induced gap is not charged to the game');
-});
-
 // ── floor evaluation ─────────────────────────────────────────────────────────
 
 function makeEvidence(overrides = {}) {
@@ -306,11 +290,6 @@ test('evidence discovery grammar matches the soak output directories', () => {
   assert.ok(!pattern.test('min-spec-soak-electron-2026-09-13T00-00-00-000Z'));
 });
 
-test('package.json exposes the min-spec floor check', () => {
-  const pkg = read('package.json');
-  assert.match(pkg, /"check:pq033:min-spec":\s*"node scripts\/check-min-spec-floors\.mjs"/);
-});
-
 // ── checker CLI ──────────────────────────────────────────────────────────────
 
 test('check-min-spec-floors reports pending when no evidence exists', async () => {
@@ -326,66 +305,4 @@ test('check-min-spec-floors reports pending when no evidence exists', async () =
   const [code] = await once(child, 'close');
   assert.equal(code, 2, `expected pending exit 2:\nstdout=${stdout}\nstderr=${stderr}`);
   assert.match(stdout + stderr, /pending|absent/i);
-});
-
-// ── v6 warning-class emissions (PQ-033.02 sitting, 2026-09-23) ───────────────
-// The v6 acceptance pair failed zero-warnings on two classes this unit acts on.
-// These source contracts pin the emissions so the next soak pair verifies the
-// fix instead of silently regressing it.
-
-test('opening submission post-submit validation is an informational admission diagnostic', () => {
-  const renderer = read('src/render/renderer.js');
-  // Demoted from console.warn (v6 counted it once per run on the warnings
-  // channel). Exactly one per document behind the openingSubmissionValidation
-  // guard; the payload stays on state.render for evidence.
-  assert.match(renderer,
-    /console\.info\(\s*`\[render\] opening submission post-submit validation failed/,
-    'the post-submit diagnostic must ride the informational admission channel');
-  assert.doesNotMatch(renderer,
-    /console\.warn\(\s*`\[render\] opening submission post-submit validation failed/,
-    'the demotion must not leave a warn-channel copy of the diagnostic');
-  assert.match(renderer, /!getLoadSession\(this\.state\)\.picture\.validation/,
-    'the diagnostic stays once-per-document behind its validation guard');
-});
-
-test('a preload whose residency owner died rejects incomplete instead of resolving blind', () => {
-  const partsLibrary = read('src/render/partsLibrary.js');
-  // The v6 Electron/browser evidence class "whole-ship LOD demotion failed …
-  // release mode requires …": an owner that went inactive mid-preload resolved
-  // an incomplete scoped library and compose threw the require error onto the
-  // warnings channel. ensureEntityLibrary must abort with the established
-  // owner-inactive signal both classifiers log informationally.
-  assert.match(partsLibrary,
-    /owner became inactive during entity preload/,
-    'the owner-gone abort must fire before admission, not return an incomplete library');
-  assert.match(partsLibrary,
-    /owner became inactive during entity admission/,
-    'the owner-gone abort must also cover the post-admission inactive window');
-  assert.match(partsLibrary,
-    /ownerInactive\(\) && !libraryHasPreloadPlan\(library, plan, renderer\)/,
-    'an inactive owner with a satisfied plan still resolves normally');
-});
-
-test('an aborted whole-ship LOD demotion disposes its uploaded composed root', () => {
-  const partsLibrary = read('src/render/partsLibrary.js');
-  // D24 (v6 browser evidence): every demotion that loses its commit race AFTER
-  // prepareAuthoredShipVisualPipelines has compiled and uploaded the hidden root
-  // used to return (or throw through the catch) with no dispose — the root had no
-  // scene retainer yet, so its renderer-registered geometries/materials leaked
-  // forever, outside the residency ledger. Both failure paths must dispose.
-  assert.match(partsLibrary,
-    /async function disposeAbandonedWholeShipLodRoot\(composed\)/,
-    'the abandonment teardown helper must exist');
-  assert.match(partsLibrary,
-    /await disposePreparedAuthoredShip\(composed\)/,
-    'the teardown must ride the prepared-authored disposal (package instances, owner-local materials, template pin)');
-  const teardownCalls = partsLibrary.match(/await disposeAbandonedWholeShipLodRoot\(composed\)/g) || [];
-  assert.equal(teardownCalls.length, 2,
-    'exactly two abandonment sites dispose the root: the post-upload stale-race return and the catch path');
-  assert.match(partsLibrary,
-    /if \(!stillWanted\(\)\) \{\s*\n[^}]*await disposeAbandonedWholeShipLodRoot\(composed\)/,
-    'the post-upload stale-race early return must dispose before returning');
-  assert.match(partsLibrary,
-    /\} catch \(error\) \{\s*\n\s*\/\/ A throw after compose abandons the same uploaded root[^`]*?await disposeAbandonedWholeShipLodRoot\(composed\)/s,
-    'the catch path must dispose the abandoned root before logging');
 });

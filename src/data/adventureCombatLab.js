@@ -12,16 +12,6 @@ function freezeDeep(value) {
   return Object.freeze(value);
 }
 
-/** Hitch slot order: weapon, shield, engine, cargo, mining, utility. */
-const HITCH_BASE = Object.freeze([
-  'wpn_pulse_laser_s',
-  'mod_shield_booster_s',
-  'mod_engine_ion_m',
-  null,
-  'mod_mining_laser_s',
-  null,
-]);
-
 export const ADVENTURE_COMBAT_LAB_SHORTCUTS = freezeDeep([
   {
     id: 'dev_volley_hitch',
@@ -88,5 +78,3 @@ export const ADVENTURE_COMBAT_LAB_SHORTCUTS = freezeDeep([
 export const ADVENTURE_COMBAT_LAB_SHORTCUT_BY_ID = freezeDeep(
   Object.fromEntries(ADVENTURE_COMBAT_LAB_SHORTCUTS.map((row) => [row.id, row])),
 );
-
-export const ADVENTURE_HITCH_BASE_FITTINGS = HITCH_BASE;

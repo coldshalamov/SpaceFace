@@ -206,12 +206,6 @@ export const SPACE_SETPIECES = Object.freeze({
   }),
 });
 
-export const SPACE_SETPIECE_IDS = Object.freeze(Object.keys(SPACE_SETPIECES));
-
-export function spaceSetpiece(id) {
-  return SPACE_SETPIECES[id] || null;
-}
-
 function finite(value, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
 }

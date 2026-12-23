@@ -102,6 +102,15 @@ export const PACK_ARCHETYPES = Object.freeze({
     interest: { goal: 0.7, flow: 0.4, cohesion: 1, side: 0.2 },
     danger: { hazard: 1, body: 0.9 },
   }),
+  // Unarmed (attack 'tow'): it never dives. It stands behind its load; src/ai/kinds/tug.js works that.
+  load_tug: row({
+    doctrineId: 'escort_screen', windupPhase: 'screen_deploy', windupKind: 'engine_flare', strikePhase: 'screen_hold',
+    attack: 'tow', tool: true, speed: 90, strikeSpeedMult: 1, ringWU: 170, ingressWU: 0,
+    windupTicks: 36, strikeMinTicks: 30, strikeMaxTicks: 60, recoverTicks: 60, cooldownTicks: 120,
+    separationWU: 90, dodgeTier: 'medium',
+    interest: { goal: 1.1, flow: 0.2, cohesion: 0.1, side: 0.1 },
+    danger: { hazard: 1, body: 0.9 },
+  }),
   // Arena law hulls only (no adventure flag: Adventure keeps the tactical patrol stack).
   // The prow lamps go white for 48 ticks before the committed pass; get behind the plate.
   patrol_lawman: row({
@@ -133,8 +142,43 @@ export const PACK_FIRE_PHASE_BY_DOCTRINE = Object.freeze({
   brawler_commit: 'commit',
 });
 
-export function packArchetypeFor(enemyId) {
-  return typeof enemyId === 'string' ? PACK_ARCHETYPES[enemyId] || null : null;
+// ---- the Swarm fights on the glass --------------------------------------------------------
+// The fight camera shows about 166 WU to each side, 112 up and 86 down, so every distance a small
+// Swarm ship keeps is a pair: to the side (world x) and above or below (world z). Fixed numbers;
+// the simulation never reads the camera.
+//   waitFirst/wait — where the front rank stands (rounds one and two: inside a crate's first swing)
+//   dive           — how near a run may start      fire  — how near a gun may fire
+//   leash          — past this for three seconds, the ship flies back in
+const pair = (side, vert) => Object.freeze({ side, vert });
+export const SWARM_FIGHT_PAIRS = Object.freeze({
+  waitFirst: pair(95, 70), wait: pair(120, 70), dive: pair(160, 95), fire: pair(150, 80), leash: pair(180, 110),
+});
+
+/** 1 is on the pair's line, less is inside. */
+export function pairReach(dx, dz, p) { return Math.hypot(dx / p.side, dz / p.vert); }
+
+/** How far the pair's line is along a unit direction. */
+export function pairRadius(ux, uz, p) { return 1 / Math.hypot(ux / p.side, uz / p.vert); }
+
+export function waitPairFor(round) {
+  return round === 1 || round === 2 ? SWARM_FIGHT_PAIRS.waitFirst : SWARM_FIGHT_PAIRS.wait;
+}
+
+const onTheGlass = (kind, extra) => row({ ...PACK_ARCHETYPES[kind], pairs: SWARM_FIGHT_PAIRS,
+  ringWU: 120, huntPadWU: 10, separationWU: 24, ...extra });
+/** The same ships in a Swarm round, where the fight is one screen wide. Adventure keeps the rows above. */
+export const SWARM_PACK_ARCHETYPES = Object.freeze({
+  // Tight enough that one swing ploughs a lane through the pack.
+  wasp_swarmer: onTheGlass('wasp_swarmer', { combSpacing: 30, separationWU: 12, rankStep: 1.25 }),
+  // It stands almost still while its fuse burns.
+  detonator_dart: onTheGlass('detonator_dart', { windupSpeedMult: 0.15 }),
+  choir_zealot: onTheGlass('choir_zealot'),
+  load_tug: onTheGlass('load_tug'),
+});
+
+export function packArchetypeFor(enemyId, swarm = false) {
+  if (typeof enemyId !== 'string') return null;
+  return (swarm && SWARM_PACK_ARCHETYPES[enemyId]) || PACK_ARCHETYPES[enemyId] || null;
 }
 
 // The round planner can give one hull a different job. Keep its stamped
@@ -159,7 +203,7 @@ export function swarmCommandRole(data, kind) {
     if (data.swarmBossWing === 'corsair_wing' && doctrine === 'brawler_commit') return wing;
     if (doctrine === 'shield_breaker') return breaker;
   }
-  const role = packArchetypeFor(kind);
+  const role = packArchetypeFor(kind, data.swarmFeel === true);
   return role && role.doctrineId === doctrine ? role : null;
 }
 

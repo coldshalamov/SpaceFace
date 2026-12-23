@@ -1,3 +1,6 @@
+import {
+  ROLLED_STEEL_PERIOD_WU, rolledSteelAlbedo, steelSheetAlbedo, steelSheetFragmentPars, steelSheetVertex, steelSheetVertexPars,
+} from './foundrySteelSheet.js';
 import * as THREE from 'three';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { registerGeometryPreservingShaderHook } from '../shaderPoseProvenance.js';
@@ -12,7 +15,7 @@ export function wornSteelAlbedoGlsl(uvExpr, sampler = 'foundrySteel') {
   return `diffuseColor.rgb *= mix(vec3(0.66), vec3(1.22), texture2D(${sampler}, fract(${uvExpr})).rgb);`;
 }
 
-export const FOUNDRY_BODY_LIGHT_PROGRAM = 'spaceface-foundry-body-tint-v3';
+export const FOUNDRY_BODY_LIGHT_PROGRAM = 'spaceface-foundry-body-tint-v4';
 const lightingOwnerKeys = new WeakMap();
 const retainedHookOwners = new WeakMap();
 const bodyLightHookOwners = new WeakMap();
@@ -23,11 +26,11 @@ export function retainedFoundryBodyLightOwnerKey(hook) {
 }
 
 // CX-181 §4.1/§4.7 — the three stored layers restore their colour through a two-stop ramp:
-// A the house (sodium floods, `#ffb061` at the pool centre falling to a deep amber rim),
-// B fire (white-orange `#ffd9a0` at the source falling to `#ff7a2a`), C the gatehouse door.
+// A the house (sodium floods, `#ff662b` at the pool centre falling to a deep amber rim),
+// B fire (white-orange `#ff7833` at the source falling to `#ff4d16`), C the gatehouse door.
 export const FOUNDRY_LIGHT_RAMP = Object.freeze({
-  house: Object.freeze({ low: Object.freeze([0.706, 0.396, 0.165]), high: Object.freeze([1.0, 0.690, 0.380]) }),
-  fire: Object.freeze({ low: Object.freeze([1.0, 0.478, 0.165]), high: Object.freeze([1.0, 0.851, 0.627]) }),
+  house: Object.freeze({ low: Object.freeze([0.800, 0.240, 0.070]), high: Object.freeze([1.0, 0.400, 0.170]) }),
+  fire: Object.freeze({ low: Object.freeze([1.0, 0.302, 0.086]), high: Object.freeze([1.0, 0.470, 0.200]) }),
   gate: Object.freeze({ low: Object.freeze([1.0, 0.23, 0.045]), high: Object.freeze([1.0, 0.53, 0.22]) }),
 });
 
@@ -39,8 +42,8 @@ export const FOUNDRY_DECK_FILL_RATIO = 0.18;
 const FOUNDRY_DIAL_CEILING = 1 + 0.08 + 0.60;
 const luminance = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
 export const FOUNDRY_POOL_PEAK_IRRADIANCE = luminance(FOUNDRY_LIGHT_RAMP.fire.high) * FOUNDRY_DIAL_CEILING;
-// A little above the ratio so the floor is never a rounding error under the 18 percent line.
-export const FOUNDRY_HEMI_FILL = FOUNDRY_DECK_FILL_RATIO * FOUNDRY_POOL_PEAK_IRRADIANCE * 1.1;
+// Above the 18 percent line: open plate has to read as steel in the dark, not as a hole.
+export const FOUNDRY_HEMI_FILL = FOUNDRY_DECK_FILL_RATIO * FOUNDRY_POOL_PEAK_IRRADIANCE * 2.45;
 // Measured on the still: irradiance x albedo lands about four times brighter on screen than the unlit
 // colour it replaces (display exposure), so one gain brings the lit hall back to the authored scale.
 export const FOUNDRY_IRRADIANCE_GAIN = 0.25;
@@ -49,8 +52,9 @@ const shadeTo = (hex, target) => {
   const l = luminance([c.r, c.g, c.b]);
   return Object.freeze([c.r / l * target, c.g / l * target, c.b / l * target]);
 };
-// Deep steel-blue fill above (the shadow side of the hall), warm dark bounce below.
-export const FOUNDRY_HEMI_SKY = shadeTo(0x2f4f86, FOUNDRY_HEMI_FILL);
+// Cold grey steel above, warm dark bounce below. The display's toe roughly cubes a colour ratio this far down: this
+// near-grey lands on screen as the blue-black steel of the painting, and a bluer one as a navy floor.
+export const FOUNDRY_HEMI_SKY = shadeTo(0x605f63, FOUNDRY_HEMI_FILL);
 export const FOUNDRY_HEMI_GROUND = shadeTo(0x6b4a38, FOUNDRY_HEMI_FILL * 0.35);
 
 const glslVec3 = stops => `vec3(${stops.map(channel => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '.0')).join(', ')})`;
@@ -251,32 +255,31 @@ ${shader.fragmentShader}`
               + deckLight.rgb * foundryFloorLightResponse
               + foundryEventLit(foundryDeckXZ, foundryOccHere) * (1.0 - foundryOccHere.r))
               * (1.0 - ${FOUNDRY_CONTACT_SHADOW.toFixed(2)} * foundryOccHere.g);
-            // Contact shadow under each column, a thin cool lip just outside it.
+            // Contact shadow under each column, a thin grey lip just outside it.
             float toolEdge = max(0.0, 1.0 - 7.0 * abs(deckLight.a - 0.64));
             foundryIrradiance *= mix(0.42, 1.0, smoothstep(0.40, 0.86, deckLight.a));
-            foundryIrradiance += vec3(0.10, 0.21, 0.32) * toolEdge * foundryFloorLightResponse;
+            foundryIrradiance += vec3(0.11, 0.10, 0.09) * toolEdge * foundryFloorLightResponse;
             reflectedLight.indirectDiffuse += ${FOUNDRY_IRRADIANCE_GAIN.toFixed(3)} * foundryIrradiance * diffuseColor.rgb;
             #ifdef STANDARD
               float smoothness = smoothstep(0.05, 0.42, dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)));
               reflectedLight.indirectSpecular += foundryLightAt(foundryDeckXZ + sheenOffset)
-                * smoothness * 0.036 * foundryFloorLightResponse;
+                * smoothness * 0.012 * foundryFloorLightResponse;
             #endif
           }
         `);
     } else {
       // The shape fallback can omit Three.js fragment color for instanced meshes.
-      const tintVarying = instanceTint ? 'varying vec3 foundryInstanceTint; varying vec2 foundryFaceCoord;\n' : '';
-      // A rubbed lip and a recessed seam, at pixel scale even on a narrow
-      // strap. Box-local coordinates follow a loose cheek as it tumbles.
+      const tintVarying = instanceTint ? `varying vec3 foundryInstanceTint; varying vec2 foundryFaceCoord;\n` : '';
+      // A rubbed lip and a recessed seam for the plain rolled boxes, at pixel scale even on a narrow strap.
+      // Box-local coordinates follow a loose piece as it tumbles. The sheet's own islands carry their wear painted in.
       const rolledEdge = instanceTint ? /* glsl */`
         vec2 span = 1.0 / max(fwidth(foundryFaceCoord), vec2(0.0001));
         vec2 toRim = (0.5 - abs(foundryFaceCoord)) * span;
         float inset = min(toRim.x, toRim.y);
-        float resolve = smoothstep(2.0, 9.0, min(span.x, span.y));
+        float resolve = smoothstep(2.0, 9.0, min(span.x, span.y)) * (1.0 - foundryTrim.x);
         float lip = 1.0 - smoothstep(0.3, 1.7, inset);
         float groove = 1.0 - smoothstep(0.0, 1.15, abs(inset - 2.1));
-        diffuseColor.rgb *= 1.0 + resolve * (0.84 * lip - 0.44 * groove);
-        diffuseColor.rgb += resolve * lip * vec3(0.14, 0.16, 0.17);
+        diffuseColor.rgb *= 1.0 + resolve * (0.38 * lip - 0.40 * groove);
       ` : '';
       shader.vertexShader = `${storedLightUniforms}
 ${transformUniform}
@@ -286,7 +289,7 @@ varying vec3 foundrySurfaceLight;
 varying vec2 foundryEventXZ;
 varying vec3 foundryFaceN;
 varying float foundryHeight;
-${tintVarying}${shader.vertexShader}`
+${tintVarying}${instanceTint ? steelSheetVertexPars : ''}${shader.vertexShader}`
         .replace('#include <project_vertex>', /* glsl */`${vertexPosition}
           vec3 face = normal;
           #ifdef USE_INSTANCING
@@ -298,8 +301,9 @@ ${tintVarying}${shader.vertexShader}`
           foundryHeight = height;
           foundrySurfaceLight = 0.34 * foundryLightAt(foundryHallXZ) * mix(0.72, 1.0, faceUp) * height;
           foundrySteelUv = (abs(face.y) > 0.5 ? foundryHallXZ
-            : vec2(abs(face.x) > 0.5 ? foundryHallXZ.y : foundryHallXZ.x, foundryHallPosition.y)) / 130.0;
+            : vec2(abs(face.x) > 0.5 ? foundryHallXZ.y : foundryHallXZ.x, foundryHallPosition.y)) / ${ROLLED_STEEL_PERIOD_WU.toFixed(1)};
           foundryEventXZ = foundryHallXZ;${instanceTint ? /* glsl */`
+            ${steelSheetVertex}
             foundryFaceCoord = abs(normal.y) > 0.5 ? position.xz
               : (abs(normal.x) > 0.5 ? position.zy : position.xy);
             #ifdef USE_INSTANCING_COLOR
@@ -320,14 +324,17 @@ ${occupancyGlsl}
 ${eventLosGlsl}
         varying vec3 foundrySurfaceLight; varying vec2 foundrySteelUv; varying vec2 foundryEventXZ;
         varying vec3 foundryFaceN; varying float foundryHeight;
-        ${tintVarying}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}
+        ${tintVarying}${instanceTint ? steelSheetFragmentPars : ''}${wornSteel ? 'uniform sampler2D foundrySteel;' : ''}
 ${shader.fragmentShader}`
         // Three defines USE_COLOR for any InstancedMesh with instanceColor and its own color_fragment multiplies
         // vColor, so a tint lane gated on !USE_COLOR compiled out. An instance-tint structure takes over that
         // chunk: the instance colour (vColor carries only it here) multiplies the diffuse exactly once.
         .replace('#include <color_fragment>', `${instanceTint ? 'diffuseColor.rgb *= foundryInstanceTint;' : '#include <color_fragment>'}
-          ${wornSteel ? wornSteelAlbedoGlsl('foundrySteelUv') : ''}
+          ${!wornSteel ? '' : instanceTint ? steelSheetAlbedo : rolledSteelAlbedo}
           ${rolledEdge}
+          // Cold steel is grey here. The display's toe multiplies what blue a dark colour has, so slate drew as navy.
+          float slate = smoothstep(0.0, 0.35, 1.0 - diffuseColor.r / max(diffuseColor.b, 0.0001));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.8 * slate);
         `)
         .replace('#include <lights_fragment_begin>', ownLightsBegin)
         // No environment: the scene's IBL (deep-space map) is not part of a closed hall.
@@ -351,7 +358,7 @@ ${shader.fragmentShader}`
     }
   };
   material.customProgramCacheKey = () => floor ? 'foundry-stored-floor-lit/foot-v1'
-    : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint-lip' : ''}`;
+    : `foundry-stored-structure-lit/${!!wornSteel}${instanceTint ? '/instance-tint-sheet' : ''}/grey-slate`;
   return material;
 }
 
@@ -389,7 +396,7 @@ export function makeFoundryBodyLightMaterial(source, lighting) {
       `);
     shader.fragmentShader = `varying vec3 foundryBodyLight;\nvarying vec3 foundryBodyFlare;\n${shader.fragmentShader}`
       .replace('#include <color_fragment>', `#include <color_fragment>
-        diffuseColor.rgb *= mix(vec3(0.58), vec3(1.0), foundryBodyLight);
+        diffuseColor.rgb *= mix(vec3(0.82), vec3(1.0), foundryBodyLight);
         diffuseColor.rgb *= vec3(1.0) + 0.9 * foundryBodyFlare;
       `);
   };

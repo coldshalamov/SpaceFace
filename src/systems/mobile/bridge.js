@@ -91,6 +91,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     onVibrationEvent('ship:dash', (p) => {
       if (state?.playerId != null && p?.shipId === state.playerId) vibrateForPlayerEvent(HAPTIC_VERB_PULSES['ship:dash']);
     });
+    onVibrationEvent('blade:struck', (p) => vibrateForPlayerEvent(HAPTIC_VERB_PULSES[p?.stopped ? 'blade:stopped' : 'blade:struck']));
     onVibrationEvent('projectile:hit', (p) => {
       if (state?.playerId != null && p?.targetId === state.playerId) vibrateForPlayerEvent(HAPTIC_VERB_PULSES['projectile:hit']);
     });

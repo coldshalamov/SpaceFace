@@ -1024,7 +1024,12 @@ export const missions = {
     // Domain-level abandon intent: systems (e.g. moral-trap 'end' choices) settle a contract
     // through the same single-writer path as the Mission Log button.
     this._unsubs.push(bus.on('mission:abandon', (p) => { if (p && p.missionId) this.abandonMission(p.missionId); }));
-    this._unsubs.push(bus.on('ui:trackMission', (p) => { if (p?.missionId) this.trackMission(p.missionId, { retry: true }); }));
+    this._unsubs.push(bus.on('ui:trackMission', (p) => {
+      if (!p?.missionId) return;
+      this.trackMission(p.missionId, { retry: true });
+      // "Fly to it" from the berth: the ship clears the dock first, then takes itself there.
+      this._flyOnUndock = p.flyOnUndock === true ? p.missionId : null;
+    }));
     // Economy-born contracts are emit-only producers. Missions remains the sole board/active
     // authority and boards only a complete, normal offer shape; discovery-only salvage hooks keep
     // their existing consumers and cannot accidentally become malformed board entries.
@@ -1041,6 +1046,7 @@ export const missions = {
       const stationId = p && p.stationId;
       if (!stationId) return;
       this._lastDockedStation = stationId;
+      this._flyOnUndock = null;
       // G05: first dock closes the corridor idle objective; priority falls through to shipped order.
       const firstDock = markCorridorFirstDock(this.state, this.state.simTime || 0);
       if (firstDock) {
@@ -1084,6 +1090,7 @@ export const missions = {
       this._activateContract47aB3OnDeparture();
       this._activateContract47aB4OnDeparture();
       this._onPassengerUndock();
+      this._flyToUndockJob();
     }));
 
     // ── W-BOOKS-0-2 (§34.7): the Books 0–2 book-list world signals. The systems named on
@@ -2753,6 +2760,18 @@ export const missions = {
     }
     this._failMission(m, i, 'abandoned');
     return true;
+  },
+
+  /** The board's "Fly to it" key: the flight computer goes to the job's mark and the mark stays the
+   *  job's own. It stops with room to rope; any flight key takes the helm back. */
+  _flyToUndockJob() {
+    const id = this._flyOnUndock;
+    this._flyOnUndock = null;
+    const job = id != null && (this.state.missions.active || []).find((m) => m.id === id);
+    const mark = job && this._missionWaypoint(job);
+    if (!mark?.pos || (mark.sectorId && mark.sectorId !== this.state.world?.currentSectorId)) return;
+    this.bus.emit('ui:setCourse', { pos: mark.pos, label: mark.label, targetEntityId: mark.targetEntityId ?? null,
+      ...(mark.stable ? { stable: mark.stable } : {}), arrivalRadius: 90, keepWaypoint: true });
   },
 
   _refreshTrackedMissionNav(mission = null, options = {}) {

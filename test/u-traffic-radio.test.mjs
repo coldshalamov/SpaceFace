@@ -21,6 +21,7 @@ import { TRAFFIC_RADIO_REGISTER } from '../src/data/barks.js';
 import { townRadioTownForSectorId, withTownSignOff } from '../src/data/townRadioVoice.js';
 import { resolveBarkVoice } from '../src/audio/barkVoice.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
+import { TOW_RADIO_LINES } from '../src/data/towRadio.js';
 import { traffic, TRAFFIC_RADIO_ROLE_GAP_S } from '../src/systems/traffic.js';
 import { barkDirector, POST_COMBAT_SILENCE_S } from '../src/systems/barkDirector.js';
 import { voiceArbiter } from '../src/ui/voiceArbiter.js';
@@ -246,4 +247,18 @@ test('each role resolves to its own voice situation and register, not the scan f
   assert.notEqual(hauler.registerId, courier.registerId, 'hauler and courier do not share a voice');
   assert.equal(resolveBarkVoice({ factionId: 'faction_free', situation: 'bogus-hail', line: 'x' }).situation,
     'scan', 'unknown situations still fall back to scan');
+});
+
+test('while the Rope holds a body, passing traffic remarks on the haul; let go and it stops', () => {
+  const h = boot();
+  const towLines = new Set(Object.values(TOW_RADIO_LINES).flat());
+  const rock = h.sim.spawn({ type: 'asteroid', team: 2,
+    pos: { x: h.player.pos.x + 30, z: h.player.pos.z }, radius: 8, mass: 400 });
+  h.state.player.tether = { active: true, targetId: rock.id };
+  advance(h.sim, 45);
+  assert.ok(h.receipts.some((r) => towLines.has(r.text)), 'a tow remark reached the radio');
+  h.state.player.tether.active = false;
+  h.receipts.length = 0;
+  advance(h.sim, 45);
+  assert.ok(!h.receipts.some((r) => towLines.has(r.text)), 'no tow remark with nothing on the Rope');
 });

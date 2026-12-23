@@ -107,6 +107,16 @@ export const SCENES = {
     events: [],
   }),
 
+  bed_calm: () => ({
+    about: 'Flying under throttle with nobody hunting you: engine, the place\'s own air and the calm music. What the game sounds like between fights.',
+    seconds: 20,
+    prepare(env) {
+      world(env);
+      body(env, 201, 'asteroid', 90, 160, { team: null, mass: 140, radius: 16 });
+    },
+    events: [],
+  }),
+
   fight_heavy_kill: () => ({
     about: 'Under throttle with two hunters on you and the fight music in: your pulse laser strips a heavy ship (shield, then armor, then hull) while it shoots back, and it dies at 9 s.',
     seconds: 13,

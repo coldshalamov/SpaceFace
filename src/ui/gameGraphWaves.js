@@ -27,13 +27,13 @@ import { bootMark } from '../core/bootTimeline.js';
 // `node scripts/gen-game-graph-waves.mjs --check` fails when the table stops covering the graph.
 export const GAME_GRAPH_WAVES = Object.freeze([
   Object.freeze({ id: "three", load: () => import("three") }),
-  Object.freeze({ id: "src/combat/impulseKernel.js", load: async () => { await import("../core/runtimeWorkerUrls.js"); await import("../core/physicsModules.js"); await import("../systems/powerVerbs.js"); await import("../data/missions.js"); await import("../sim/runtime/ceresNinthMouthMirror.js"); await import("../data/ilexGreenhouse.js"); await import("../data/swarmSpecialistPresentation.js"); await import("../data/ceresWorkfleet.js"); await import("../data/ceresWorkfleetHardware.js"); await import("../data/ceresWorkfleetIdentity.js"); await import("../core/physicsAuthority.js"); await import("../combat/runtime.js"); await import("../data/ceresAnchorWinching.js"); await import("../core/flight/propulsionCatalog.js"); await import("../core/fields/fieldKernel.js"); await import("../combat/impulseKernel.js"); } }),
+  Object.freeze({ id: "src/combat/impulseKernel.js", load: async () => { await import("../core/runtimeWorkerUrls.js"); await import("../core/physicsModules.js"); await import("../systems/powerVerbs.js"); await import("../data/missions.js"); await import("../sim/runtime/ceresNinthMouthMirror.js"); await import("../data/ilexGreenhouse.js"); await import("../data/swarmSpecialistPresentation.js"); await import("../data/ceresWorkfleet.js"); await import("../data/ceresWorkfleetHardware.js"); await import("../data/ceresWorkfleetIdentity.js"); await import("../core/physicsAuthority.js"); await import("../combat/runtime.js"); await import("../data/ceresAnchorWinching.js"); await import("../core/flight/propulsionCatalog.js"); await import("../combat/impulseKernel.js"); } }),
   Object.freeze({ id: "src/missions/furnaceWorksite.js", load: async () => { await import("../ai/combatDoctrine.js"); await import("../ai/adventureSenses.js"); await import("../ai/doctrine.js"); await import("../data/factions.js"); await import("../data/stationBubbles.js"); await import("../systems/heat.js"); await import("../systems/scannerReadModel.js"); await import("../data/anvilOrchard.js"); await import("../data/anvilOrchardIdentity.js"); await import("../combat/capitalPlatePersistence.js"); await import("../data/frontierRumors.js"); await import("../missions/starterWorkday.js"); await import("../data/tallyThree.js"); await import("../data/tallyThreeBody.js"); await import("../combat/adventureAttackReaders.js"); await import("../data/collisionProxyManifests.js"); await import("../data/flightTuning.js"); await import("../data/rigShelves.js"); await import("../data/tech.js"); await import("../data/mining.js"); await import("../data/cargoSlots.js"); await import("../systems/cargoCustody.js"); await import("../shipjack/market.js"); await import("../core/projectileFlight.js"); await import("../core/csrGrid.js"); await import("../data/latchNineIdentity.js"); await import("../core/transformTable.js"); await import("../core/playerVisualRevision.js"); await import("../core/dirtyJournal.js"); await import("../core/activityScheduler.js"); await import("../data/interactionDescriptorCatalog.js"); await import("../data/pirateDoctrines.js"); await import("../missions/furnaceWorksite.js"); } }),
   Object.freeze({ id: "src/core/ceresWorkfleetLayoutAdmission.js", load: () => import("../core/ceresWorkfleetLayoutAdmission.js") }),
   Object.freeze({ id: "src/combat/kernel.js", load: async () => { await import("../runtime/simWorkerChannel.js"); await import("../core/runReset.js"); await import("../data/racingLoadouts.js"); await import("../data/scenarios/47aLiveScene.js"); await import("../core/newGameStartTransition.js"); await import("../core/newGamePlus.js"); await import("../world/anvilSpillRecovery.js"); await import("../data/lanternWardHail.js"); await import("../data/landmarkMissions.js"); await import("../systems/borrowedVoice.js"); await import("../data/weakPoints.js"); await import("../data/resonanceObelisk.js"); await import("../data/vestaOreCache.js"); await import("../data/pallasHiddenCache.js"); await import("../data/scanClues.js"); await import("../systems/scanReveal.js"); await import("../story/campaign47a/embodiedDialogue.js"); await import("../data/contractClauses.js"); await import("../missions/restitutionReadout.js"); await import("../missions/rackBowl.js"); await import("../data/encounters/mega-heist.js"); await import("../data/salvageActions.js"); await import("../systems/setPieceMissionOffers.js"); await import("../data/sandboxSetPieceFollowOns.js"); await import("../missions/spineBreakWorksite.js"); await import("../combat/kernel.js"); } }),
   Object.freeze({ id: "src/systems/scanner.js", load: () => import("../systems/scanner.js") }),
-  Object.freeze({ id: "src/render/illustratedStencils.js", load: async () => { await import("../core/newGameBoot.js"); await import("../runtime/committedCombatFrame.js"); await import("../runtime/requiredCombatOutcomes.js"); await import("../sim/runtime/simCommandChannel.js"); await import("../core/inputCommandSnapshot.js"); await import("../core/simLaneJournal.js"); await import("../core/blackBox.js"); await import("../render/worldFrame.js"); await import("../render/residency/planTable.js"); await import("../render/compilePresentSlice.js"); await import("../render/localLightShader.js"); await import("../render/illustratedHullLayout.js"); await import("../render/illustratedStencils.js"); } }),
-  Object.freeze({ id: "src/render/representativeCombatActors.js", load: () => import("../render/representativeCombatActors.js") }),
+  Object.freeze({ id: "src/render/illustratedHullLayout.js", load: async () => { await import("../core/newGameBoot.js"); await import("../runtime/committedCombatFrame.js"); await import("../runtime/requiredCombatOutcomes.js"); await import("../sim/runtime/simCommandChannel.js"); await import("../core/inputCommandSnapshot.js"); await import("../core/simLaneJournal.js"); await import("../core/blackBox.js"); await import("../render/worldFrame.js"); await import("../render/residency/planTable.js"); await import("../render/compilePresentSlice.js"); await import("../render/localLightShader.js"); await import("../render/illustratedHullLayout.js"); } }),
+  Object.freeze({ id: "src/render/residencyManager.js", load: () => import("../render/residencyManager.js") }),
   Object.freeze({ id: "src/render/asyncAdmission.js", load: async () => { await import("../render/frameView.js"); await import("../core/simPoseTable.js"); await import("../render/focusPausePlate.js"); await import("../sim/runtime/simEventBridge.js"); await import("../core/mainToSimEventSurface.js"); await import("../systems/mobile/laneTouchSurface.js"); await import("../core/pointerRay.js"); await import("./bindings.js"); await import("../core/leanTransport.js"); await import("../core/worldActivityManager.js"); await import("../render/shaderLinkReporter.js"); await import("../render/programTable.js"); await import("../render/admissionSliceBudget.js"); await import("../render/asyncAdmission.js"); } }),
   Object.freeze({ id: "src/render/pipelineReadiness.js", load: () => import("../render/pipelineReadiness.js") }),
   Object.freeze({ id: "src/save/storageHealth.js", load: async () => { await import("../core/simLaneMain.js"); await import("../save/pageSaveHost.js"); await import("../save/store/racingProfile.js"); await import("../core/loop.js"); await import("../core/screenAwake.js"); await import("../core/leaveGuard.js"); await import("../save/storageHealth.js"); } }),
@@ -41,10 +41,11 @@ export const GAME_GRAPH_WAVES = Object.freeze([
   Object.freeze({ id: "src/runtime/registryLifecycle.js", load: async () => { await import("../main.js"); await import("../runtime/resolveRuntimeManifest.js"); await import("../runtime/bindRuntimeToState.js"); await import("../runtime/registryLifecycle.js"); } }),
   Object.freeze({ id: "src/render/frameStats.js", load: async () => { await import("../runtime/laneSystemFacades.js"); await import("../core/renderUpdatePhase.js"); await import("../render/brightness.js"); await import("../render/runtime/hiddenSubtreeLifecycle.js"); await import("../render/instanceLayer/sectorResidency.js"); await import("../render/runtime/shadowDepthStage.js"); await import("../render/contactShadowReceivers.js"); await import("../render/titleDwellRunner.js"); await import("../render/presentedSceneMatrices.js"); await import("../render/presentationBindMemo.js"); await import("../render/spawnReconcileGate.js"); await import("../render/flightCook.js"); await import("../render/bufferResizeDiagnostic.js"); await import("../render/racingCourseView.js"); await import("../render/decodeRunwayPick.js"); await import("../render/openingSkyPrepare.js"); await import("../render/farPlaneLife.js"); await import("../render/foundryEnvironment.js"); await import("../render/frameStats.js"); } }),
   Object.freeze({ id: "src/render/phaseBlinkPresentation.js", load: async () => { await import("../systems/aftermathWrecks.js"); await import("../render/renderEntityFrame.js"); await import("../render/presentationWorld.js"); await import("../render/presentationPublisher.js"); await import("../render/presentationQueries.js"); await import("../data/heistMission.js"); await import("../render/poseAgeRecorder.js"); await import("../render/presentPath.js"); await import("../render/collisionDebug.js"); await import("../render/diagnostics.js"); await import("../render/adaptiveQuality.js"); await import("../render/worldResolution.js"); await import("../render/gpuTimers.js"); await import("../render/glInstrumentation.js"); await import("./domInstrumentation.js"); await import("../render/forgeRegentCrown.js"); await import("../render/lawArenaDressing.js"); await import("../render/vfx/hazardArcVfx.js"); await import("../render/flightOverheadPresentation.js"); await import("../render/projectileMotionPresentation.js"); await import("../render/ordnanceMotionPresentation.js"); await import("../render/livingHullPresentation.js"); await import("../render/crucibleGhost.js"); await import("../render/phaseBlinkPresentation.js"); } }),
-  Object.freeze({ id: "src/render/renderer.js", load: () => import("../render/renderer.js") }),
-  Object.freeze({ id: "src/ui/floatingText.js", load: async () => { await import("./chart/chartMinimap.js"); await import("./map/mapParityBridge.js"); await import("./ionStormHud.js"); await import("./travelVectorHud.js"); await import("./targetPanel.js"); await import("./floatingText.js"); } }),
+  Object.freeze({ id: "src/ui/dockStateCommit.js", load: async () => { await import("../render/renderer.js"); await import("./dockStateCommit.js"); } }),
+  Object.freeze({ id: "src/ui/racingLaunch.js", load: async () => { await import("./entityLinks.js"); await import("./input.js"); await import("./sandbox/sandboxSetup.js"); await import("./racingLaunch.js"); } }),
+  Object.freeze({ id: "src/ui/windowTitle.js", load: async () => { await import("./racingHud.js"); await import("./physicsVenues.js"); await import("../render/spectrum/overlay.js"); await import("./agentFeedback.js"); await import("../features/towjaw/index.js"); await import("../features/derelictExpedition/hud.js"); await import("../features/derelictExpedition/site.js"); await import("./flightCursor.js"); await import("./windowTitle.js"); } }),
+  Object.freeze({ id: "src/ui/uiDoors.js", load: () => import("./uiDoors.js") }),
   Object.freeze({ id: "src/ui/hud.js", load: () => import("./hud.js") }),
-  Object.freeze({ id: "src/ui/uiRoot.js", load: () => import("./uiRoot.js") }),
   Object.freeze({ id: "src/runtime/presentationRegistry.js", load: () => import("../runtime/presentationRegistry.js") }),
 ]);
 // </generated:waves>
@@ -186,25 +187,29 @@ export const PLAY_EVENTS = Object.freeze(['game:load', 'game:new']);
 export const OPENING_SCREEN_ID = 'opening-screen';
 
 /**
- * A press made on the title before the game could answer. The first one stops the dwell and calls
- * `onPress` (which raises nothing itself: the loading presenter already shows the veil on
- * game:load / game:new and on the opening-screen progress); game:load and game:new are kept so
- * main.js can answer them once its listeners exist. A deferred SCREEN needs no replay: mainMenu's
- * own wait opens it the frame it registers.
+ * A press made on the title before the game could answer. Any press finishes the graph now (the
+ * loading presenter already shows the veil on game:load / game:new and on the opening-screen
+ * progress). Only a press that leaves the title stops the dwell and calls `onPress`: Settings,
+ * Saves and the other screens keep the player on it, so it goes on preparing the fight behind them.
+ * game:load and game:new are kept so main.js can answer them once its listeners exist. A deferred
+ * SCREEN needs no replay: mainMenu's own wait opens it the frame it registers.
  */
 export function createEarlyPressCapture({ bus, runner = null, waves, onPress = null }) {
   const intents = [];
   const offs = [];
   let live = true;
-  let pressed = false;
   let firstKind = null;
+  let leaving = false;
   const press = (kind) => {
-    if (!live || pressed) return;
-    pressed = true;
-    firstKind = kind;
-    try { onPress?.(kind); } catch { /* decoration */ }
-    try { runner?.abortAndHandOver(); } catch (error) { console.warn('[title] hand-over failed', error); }
-    waves.drainNow().catch(() => { /* the owner's failure pane reports it */ });
+    if (!live) return;
+    const first = firstKind === null;
+    if (first) firstKind = kind;
+    if (kind !== OPENING_SCREEN_ID && !leaving) {
+      leaving = true;
+      try { onPress?.(kind); } catch { /* decoration */ }
+      try { runner?.abortAndHandOver(); } catch (error) { console.warn('[title] hand-over failed', error); }
+    }
+    if (first) waves.drainNow().catch(() => { /* the owner's failure pane reports it */ });
   };
   for (const name of PLAY_EVENTS) {
     offs.push(bus.on(name, (payload) => {
@@ -223,7 +228,9 @@ export function createEarlyPressCapture({ bus, runner = null, waves, onPress = n
   return {
     /** Programmatic press (a dev route that boots the game straight away). */
     press,
-    pressed: () => pressed,
+    pressed: () => firstKind !== null,
+    /** A press that takes the player off the title has been made. */
+    leaving: () => leaving,
     /** What the first press was: a game event, or OPENING_SCREEN_ID for a door whose screen was not registered. */
     kind: () => firstKind,
     release,

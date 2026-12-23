@@ -53,44 +53,33 @@ test('both surfaces stay modal: locked, dialog-announced, and the pad back respe
     'pad cancel pops only when the screen is not locked');
 });
 
-test('the refit rebuild restores focus and the chosen spare instead of resetting them', () => {
-  const source = readFileSync(new URL('../src/ui/screens/crucibleDraft.js', import.meta.url), 'utf8');
-  // Focus is captured before the row wipe and restore is attempted after it.
-  const refitRefresh = source.slice(source.indexOf('refresh(ctx) {', source.indexOf('crucibleRefitScreen')));
-  assert.ok(refitRefresh.includes('focusedControlId(rootEl)'), 'the rebuild captures where focus was');
-  assert.ok(refitRefresh.includes('restoreFocusedControl(rootEl, savedFocus)'), 'the rebuild restores the player\u2019s place');
-  // The spare picker is seeded from the remembered choice, which updates on change.
-  assert.ok(refitRefresh.includes('rememberedSpareChoice(lines.options, this._spareChoice.get(row.slotIndex))'),
-    'the select is seeded from the remembered choice');
-  assert.ok(refitRefresh.includes("this._spareChoice.set(row.slotIndex, pick.value)"), 'edits are remembered');
-  assert.ok(source.includes('this._spareChoice = new Map()'), 'the choice memory lives on the screen instance');
-});
-
-test('scroll-to-focused and the keyboard row walk are wired on the refit', () => {
-  const source = readFileSync(new URL('../src/ui/screens/crucibleDraft.js', import.meta.url), 'utf8');
-  assert.match(source, /focusin[\s\S]{0,120}scrollIntoView\(\{ block: 'nearest' \}\)/,
-    'a focus move into the scroll column brings the row into view');
-  assert.match(source, /ArrowUp' \|\| event\.key === 'ArrowDown'/, 'keyboard Up/Down walk the rows');
-  assert.match(source, /active\.tagName === 'SELECT'\) return/, 'a focused select keeps its native arrows');
-  // The draft's rebuild keeps the player on the same offer instead of the first card.
-  assert.match(source, /savedFocus = focusedControlId\(rootEl\)/, 'the draft captures focus across its card rebuild');
-  assert.match(source, /restoreFocusedControl\(rootEl, savedFocus\)/, 'both surfaces restore, not just the refit');
-});
-
-test('the refit hull watch ignores fitCount child mutations and preserves raw count (D129)', () => {
-  const source = readFileSync(new URL('../src/ui/screens/crucibleDraft.js', import.meta.url), 'utf8');
-  assert.match(source, /m\.target === this\._fitCount \|\| m\.target\?\.parentElement === this\._fitCount/,
-    'hullWatch observer ignores mutations from _fitCount to prevent infinite feedback loops');
-  assert.match(source, /this\._fitCount\.dataset\.raw !== text/,
-    'dressHull checks dataset.raw before updating fitCount textContent');
-});
-
-test('the refit index tab moves by itself, waits open, and stands still under reduced motion', () => {
-  const css = readFileSync(new URL('../src/ui/orrery/crucible-refitLayouts.js', import.meta.url), 'utf8');
-  assert.match(css, /\.sf-cru-row::before \{[^}]*transition:transform 80ms/, 'the tab indexes in one short travel');
-  assert.match(css, /\.sf-cru-row\.is-lit::before \{ transform:scaleX\(1\)/, 'the lit row owns the tab');
-  assert.match(css, /\.sf-cru-rows\[aria-busy="true"\] \.sf-cru-row\.is-lit::before/, 'a swap in flight is an open catch');
-  assert.match(css, /html\.sf-reduce-motion [^\n]*\.sf-cru-row::before \{ transition:none; \}/);
+test('Bench keeps the focused picker and the selected spare over owner refreshes', t => {
+  const dom = installDom();
+  t.after(() => dom.restore());
+  const { document } = dom;
+  const screen = Object.create(crucibleRefitScreen);
+  const root = document.createElement('section');
+  document.body.append(root);
+  const spares = OPTIONS.map(o => ({ ...o, name: o.label }));
+  const ctx = {
+    bus: { on: () => () => {}, emit() {} },
+    state: { run: { ruleset: 'swarm', phase: 'refit', wave: 10, credits: 25 } },
+    registry: { get: () => ({
+      lastNotice: () => '', currentOffers: () => [],
+      refitRows: () => [{ slotIndex: 0, slotType: 'weapon', spares }],
+    }) },
+  };
+  screen.mount(root, ctx);
+  screen.onShow(ctx);
+  t.after(() => screen.dispose());
+  screen._stay?.click();
+  screen._controls.find(b => b.dataset.control === 'part')._step(1);
+  screen.refresh(ctx);
+  assert.equal(document.activeElement.dataset.control, 'part');
+  assert.match(document.activeElement.textContent, /Scattergun/);
+  spares.splice(1, 1);
+  screen.refresh(ctx);
+  assert.match(document.activeElement.textContent, /Pulse Laser/);
 });
 
 /* --- the Swarm Rig: seat, refuse, clamp, leave --------------------------------------------------- */

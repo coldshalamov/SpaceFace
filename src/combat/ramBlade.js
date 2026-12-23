@@ -1,0 +1,118 @@
+// The Mule's ram blade: a hull whose signature carries `blade` (src/data/ships.js) arms its blade on a dash.
+// While it is armed, a body the blade meets leaves as the pilot's thrown body. Which inch of the
+// blade met it decides the lane: the centre sends it straight ahead, a cheek peels it outward.
+//
+// The blade is part of the hull's measured outline, so everything here starts from a
+// native contact. The solver has already answered that contact when it is published, so the charge
+// remembers the speed it went into the step with and asks for one impulse to carry on through.
+import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
+import { HAUL } from '../data/haul.js';
+import { noteHaulScrap } from './haulState.js';
+
+const CHARGES = new WeakMap();
+const num = (value) => Number(value) || 0;
+
+const bladeOf = (body) => body?.data?.derived?.signature?.blade || null;
+const massOf = (body) => num(body.physicsBody?.mass) || num(body.mass) || 1;
+
+/** A dash arms the blade. */
+export function armBlade(state, player) {
+  const blade = player && player.alive !== false && bladeOf(player);
+  if (!blade) return false;
+  CHARGES.set(state, {
+    blade, generation: player.occupantGeneration ?? null, until: num(state.simTime) + blade.armS,
+    vx: num(player.vel?.x), vz: num(player.vel?.z), asked: false, thrown: 0,
+  });
+  return true;
+}
+
+/** Once a tick, just before physics: the speed the charge takes into the coming step. */
+export function rememberBladeVelocity(state) {
+  const charge = CHARGES.get(state);
+  if (!charge) return;
+  const player = state.entities.get(state.playerId);
+  if (!player || player.alive === false || (player.occupantGeneration ?? null) !== charge.generation
+    || num(state.simTime) > charge.until) {
+    CHARGES.delete(state);
+    return;
+  }
+  if (!charge.asked) {
+    charge.vx = num(player.vel?.x);
+    charge.vz = num(player.vel?.z);
+  }
+  charge.asked = false;
+}
+
+/** Leave this step at (x, z): one impulse over what the solver, or an earlier ask, left behind. */
+function carryOn(charge, player, x, z, tick) {
+  const from = charge.asked ? { x: charge.vx, z: charge.vz } : player.vel;
+  const mass = massOf(player);
+  queuePhysicsImpulse(player, { x: (x - num(from.x)) * mass, y: 0, z: (z - num(from.z)) * mass },
+    { tick, kind: 'blade_carry', actorId: String(player.id) });
+  charge.vx = x;
+  charge.vz = z;
+  charge.asked = true;
+}
+
+/**
+ * The pilot's hull met `target`. Null when the blade had nothing to do with it. Otherwise
+ * `{ stopped, side, speed, count }`: `stopped` when the body was too heavy and ended the charge, `side`
+ * -1 / 0 / 1 for the cheek or the centre tooth, `speed` what the body leaves with. `closing` is how hard
+ * the two came together along the contact.
+ */
+export function bladeContact(state, player, target, pos, closing, tick) {
+  const charge = CHARGES.get(state);
+  if (!charge || !target || !pos) return null;
+  const line = state.player?.tether;
+  if (line?.active && line.targetId === target.id) return null;      // the trailer never hits its own truck
+  const { blade } = charge;
+  const cos = Math.cos(num(player.rot)), sin = Math.sin(num(player.rot));
+  const dx = num(pos.x) - num(player.pos.x), dz = num(pos.z) - num(player.pos.z);
+  const reach = num(player.physicsBody?.radius) || num(player.radius) || 1;
+  const across = (dz * cos - dx * sin) / (reach * blade.halfWidth);
+  // The hull has moved a step past the point by now, so the bow half of it counts as the blade.
+  if ((dx * cos + dz * sin) / reach < -0.25 || Math.abs(across) > 1.15) return null;
+
+  // What the blade was doing when it arrived. A second body in the same step meets what is left of it.
+  const fixed = !isDynamicPhysicsBodyEntity(target);
+  const speed = charge.vx * cos + charge.vz * sin;
+  const mass = massOf(target), own = num(player.data.derived.operationalMass) || massOf(player);
+  // Scraping along a wall is not running into it: the charge goes on.
+  if (speed < blade.minClosing || (fixed && num(closing) < blade.minClosing)) return null;
+  if (!fixed && mass < HAUL.looseMinMass) {
+    // A shard off the last ship: the hull goes through it, and it is nobody's throw.
+    noteHaulScrap(state, player, target);
+    carryOn(charge, player, charge.vx, charge.vz, tick);
+    return null;
+  }
+  if (fixed || mass > blade.maxMassRatio * own) {
+    // Too heavy: the charge is over. A body that can move takes the push; the pilot keeps nothing.
+    CHARGES.delete(state);
+    if (!fixed) {
+      const shove = speed * own / (own + mass);
+      queuePhysicsImpulse(target, { x: cos * shove * mass, y: 0, z: sin * shove * mass },
+        { tick, kind: 'blade_stop', actorId: String(player.id) });
+      carryOn(charge, player, -cos * speed * blade.recoil, -sin * speed * blade.recoil, tick);
+    }
+    return { stopped: true, side: 0, speed: 0, count: charge.thrown };
+  }
+  // Two blunt noses meet along a line and the solver names any point of it, so the inch that counts
+  // is the middle of that line: where the body's own centre sits across the blade.
+  const inch = ((num(target.pos.z) - num(player.pos.z)) * cos - (num(target.pos.x) - num(player.pos.x)) * sin)
+    / (reach * blade.halfWidth);
+  const outward = Math.min(1, Math.abs(inch));
+  const side = outward <= blade.centreShare ? 0 : Math.sign(inch);
+  const spread = (outward - blade.centreShare) / (1 - blade.centreShare);
+  const angle = num(player.rot) + side * (blade.cheekDeg + (blade.peelDeg - blade.cheekDeg) * spread) * Math.PI / 180;
+  const keep = 1 - blade.speedCost * mass / own;
+  const leave = speed * blade.throwMult;
+  queuePhysicsImpulse(target, {
+    x: (Math.cos(angle) * leave - num(target.vel?.x)) * mass, y: 0,
+    z: (Math.sin(angle) * leave - num(target.vel?.z)) * mass,
+  }, { tick, kind: 'blade_throw', actorId: String(player.id) });
+  carryOn(charge, player, charge.vx * keep, charge.vz * keep, tick);
+  // It is leaving faster than the hull: the solver must not answer the same meeting twice.
+  noteHaulScrap(state, player, target);
+  charge.thrown++;
+  return { stopped: false, side, speed: leave, count: charge.thrown };
+}

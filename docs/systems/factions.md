@@ -84,6 +84,10 @@ earned there moves standing.
   system name (`vaelLiens`, `choirResonance`, `fulfillmentRoutes`, `archiveRedaction`,
   `vergeCourt`, `frontierHomesteads`, `understoryGardens`, `pitbornCull`) and save under a key of
   their own.
+- Who runs this place: `src/systems/factionDesk.js` picks the system that speaks for a berth. That
+  system answers `berthDesk(state, stationId)` with one line and one action and takes the choice
+  back through `berthAct(state, actionId, stationId)`. `factionPresence` publishes the answer as
+  `state.factionPresence.desk` (never saved) and the People screen draws it.
 
 **Public reads** (exported from `src/systems/factions.js`, never mutate): `getStanding`,
 `getTier`, `isAggro`, `dockAccess` (`'locked' | 'restricted' | 'full'`), `priceMod`,

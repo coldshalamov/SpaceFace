@@ -29,8 +29,6 @@
 //   counterLead — optional {stem, foundryHazard}: the counter's closing clause names a Foundry-only
 //                 machine; off the Foundry the retry card swaps in the room's own hazard
 
-export const SWARM_CHARACTER_VERSION = 'swarm_character_v1';
-
 export const SWARM_PROTECTION_LAYERS = Object.freeze(['hull', 'armor', 'shield']);
 
 // The Bruiser's counter ends on a Foundry machine. Its stem is kept apart so a room without that
@@ -65,7 +63,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
   Object.freeze({
     enemyId: 'detonator_dart', name: 'Detonator Dart', tier: 'fodder', dodgeTier: 'fodder',
     silhouette: 'spike', scale: 0.8, hue: 0xfff3e0,
-    radius: 8, mass: 16, speed: 140,
+    radius: 8, mass: 20, speed: 140,
     protection: Object.freeze(['hull']),
     abilityId: 'detonate_ram', tellId: 'fuse_brighten',
     counter: 'Swing it lit into the pack — or shove it home to blow.',
@@ -77,6 +75,14 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'mine_wake', tellId: 'mine_blink',
     counter: 'Pull its mines into the pack — turn its own wake on it.',
+  }),
+  Object.freeze({
+    enemyId: 'load_tug', name: 'Tug', tier: 'light', dodgeTier: 'medium',
+    silhouette: 'plow', scale: 1.2, hue: 0xe8c46a,
+    radius: 16, mass: 40, speed: 90,
+    protection: Object.freeze(['hull', 'armor']),
+    abilityId: 'push_barge', tellId: 'load_draw',
+    counter: 'Rope what it pushes — it lets go, and the load is yours to throw back.',
   }),
   Object.freeze({
     enemyId: 'lancer_sniper', name: 'Lancer Sniper', tier: 'light', dodgeTier: 'medium',
@@ -145,7 +151,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
   Object.freeze({
     enemyId: 'bruiser_brawler', name: 'Bruiser Brawler', tier: 'heavy', dodgeTier: 'heavy',
     silhouette: 'wall', scale: 1.6, hue: 0x8f1d22,
-    radius: 34, mass: 160, speed: 75,
+    radius: 34, mass: 150, speed: 75,
     protection: Object.freeze(['hull', 'armor']),
     abilityId: 'ram_wall', tellId: 'charge_line',
     counter: `${BRUISER_COUNTER_STEM}, or lead it into crushers.`,

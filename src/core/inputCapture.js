@@ -158,15 +158,6 @@ export function setLaneModalActive(active) {
   _laneModalActive = active === null || active === undefined ? null : active === true;
 }
 
-/**
- * The raw lane viewport override ({width, height} or null). The input system's stick geometry
- * reads this directly rather than viewportSize(): the pointer floor at 1px would turn a
- * minimized window into a real stick radius and keep commanding thrust.
- */
-export function laneViewportOverride() {
-  return _laneViewport;
-}
-
 export function modalInputActive() {
   if (_laneModalActive !== null) return _laneModalActive;
   const body = typeof document !== 'undefined' ? document.body : null;

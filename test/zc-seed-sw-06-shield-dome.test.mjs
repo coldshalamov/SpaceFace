@@ -71,7 +71,9 @@ function makeHarness() {
 function buyDome(h) {
   h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA });
   h.bus.emit('run:transitionRequested', { expectedPhase: 'loadout', nextPhase: 'draft', reason: 't', tick: 0 });
-  h.state.run.wave = 2;
+  h.state.run.wave = 10;
+  h.state.run.phase = 'refit';
+  h.bus.emit('run:transitioned', { phase: 'refit', wave: 10 });
   h.state.run.credits = 500;
   assert.ok(survivalDraft.currentOffers().some((r) => r.id === 'callin_shield_dome'), 'the dome is on the shelf');
   h.bus.emit('run:draftPickRequested', { offerId: 'callin_shield_dome' });

@@ -24,8 +24,6 @@ import { arsenalIdentity } from './arsenalIdentity.js';
 import { WEAPONS } from './weapons.js';
 import { MODULES } from './modules.js';
 
-export const SWARM_CATALOG_SCHEMA_VERSION = 1;
-
 /**
  * Wallet prices for the hull row — the same tier ladder shape as the fittings', but a hull is
  * the most consequential purchase in the sandbox so it prices an order bigger.

@@ -651,7 +651,7 @@ export function createPromptDeck(ctx = {}) {
       else btn.removeAttribute('title');
       const keyNum = choice.disabled ? ''
         : (pad ? (i === acceptRow ? 'A' : (choice.cancel ? 'B' : ''))
-          : promptAnswerKey(slots[i] == null ? -1 : slots[i]));
+          : choice.accept ? 'Enter' : promptAnswerKey(slots[i] == null ? -1 : slots[i]));
       btn.setAttribute('aria-label', `${choice.label}.${choice.disabled ? ' Unavailable.' : ''}${keyNum ? ` Key ${keyNum}.` : ''}`);
       setText(btn.firstElementChild, keyNum);
       setText(btn.lastElementChild, choice.label);
@@ -942,7 +942,9 @@ export function createPromptDeck(ctx = {}) {
     if (fenced() || modalOpen() || !inFlight()) return;
     // Escape is never captured here: ui/input.js owns it for Pause and overlay close, even while a
     // decision with a cancel choice is live. The gamepad Back verb (gamepadCapture) still cancels.
-    const route = routeDigit(
+    const primary = ev.key === 'Enter' && entries.get(raisedId)?.spec.choices
+      .find(c => c.accept && !c.disabled);
+    const route = primary ? { type: 'choose', id: raisedId, choiceId: primary.id } : routeDigit(
       visibleEntries().map((e) => ({
         id: e.spec.id, deadlineAt: e.spec.deadlineAt, ttlAt: e.spec.ttlAt, seq: e.seq,
         choices: e.spec.choices, page: e.pageIndex,
@@ -1187,6 +1189,7 @@ export function createPromptDeck(ctx = {}) {
         disabled: !!(c && c.disabled),
         danger: !!(c && c.danger),
         cancel: !!(c && c.cancel),
+        accept: !!(c && c.accept),
         reason: c && (c.reason != null ? String(c.reason)
           : (c.title != null ? String(c.title) : undefined)),
       })).filter((c) => c.id)
@@ -1325,7 +1328,7 @@ export function createPromptDeck(ctx = {}) {
     const acceptRow = pad ? padAcceptRow(entry, choices, page, firstUsable) : -1;
     const rowKey = (c, i) => (c.disabled ? ''
       : (pad ? (i === acceptRow ? 'A' : (c.cancel ? 'B' : ''))
-        : promptAnswerKey(slots[i] == null ? -1 : slots[i])));
+        : c.accept ? 'Enter' : promptAnswerKey(slots[i] == null ? -1 : slots[i])));
     let choiceText;
     if (paged) {
       // TIDY-3F/TIDY-3G: read the drawn rows of the page the card is showing in screen order —

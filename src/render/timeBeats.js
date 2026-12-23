@@ -6,6 +6,9 @@ import { motionReducedFromSettings } from './vfxAccessibility.js';
 
 const TIME_BEAT_ROWS = Object.freeze({
   hero: Object.freeze({ scale: 0.001, holdMs: 45, easeOutMs: 15 }),
+  // The ram blade: a short catch as it bites its first ship, a longer one when something stops it.
+  bladeBite: Object.freeze({ scale: 0.001, holdMs: 25, easeOutMs: 15 }),
+  bladeStop: Object.freeze({ scale: 0.001, holdMs: 45, easeOutMs: 15 }),
   // Your death is a vanquish, not a cut: the world dips to 0.3 for 400 ms wall and eases
   // back over 100 ms while the wreck breaks up. Run Over still opens on sim seconds.
   death: Object.freeze({ scale: 0.3, holdMs: 400, easeOutMs: 100 }),
@@ -29,6 +32,12 @@ export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(
     // The hero receipt marks the impact chain's contact (t=0).
     timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, TIME_BEAT_ROWS.hero);
     state.render?.cameraCtrl?.kickForHeroBeat?.(beat);
+  });
+  const offBlade = bus.on('blade:struck', (p) => {
+    // Once per charge, so that a pack does not stutter; a stop always speaks.
+    if (!p || (p.count > 1 && !p.stopped) || !beatEffectsAllowed(state)) return;
+    timeEffects.holdFor(HERO_TIME_BEAT_SOURCE, p.stopped ? TIME_BEAT_ROWS.bladeStop : TIME_BEAT_ROWS.bladeBite);
+    state.render?.cameraCtrl?.kickForHeroBeat?.({ cause: 'ramBlade', impactNormal: p.impactNormal });
   });
   const requestDeathBeat = () => {
     if (!beatEffectsAllowed(state)) return;
@@ -58,6 +67,7 @@ export function registerTimeBeats({ state, bus, timeEffects = createTimeEffects(
   });
   return () => {
     offHero();
+    offBlade();
     offMawIntro();
     offDeath();
     offPlayerKilled();

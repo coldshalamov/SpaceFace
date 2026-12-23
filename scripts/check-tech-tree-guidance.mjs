@@ -46,7 +46,7 @@ readiness = describeTechNodeReadiness(node('tech_combat_basics'), state({
 assert.equal(readiness.state, 'researched');
 assert.equal(readiness.actionLabel, 'Already researched');
 
-assert.equal(unlockDisplayName('ship_wasp'), 'Wasp');
+assert.equal(unlockDisplayName('ship_wasp'), 'Shiv');
 assert.equal(unlockDisplayName('wpn_pulse_laser_s'), 'Pulse Laser S');
 assert.equal(unlockDisplayName('mod_mining_beam_m'), 'Mining Beam M');
 assert.equal(unlockDisplayName('mod_unlisted_fixture'), 'unlisted fixture');

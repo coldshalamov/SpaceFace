@@ -379,12 +379,17 @@ export function rockSinkFor(profile) {
  * @param {object|null} profile   contact ring (only the gas tap's generation reads it)
  * @param {number} powerRatio     served fraction of demand, clamped to [0,1]
  * @param {string} [mode]         machine mode, for defs that have one
+ * @param {boolean} [shutdown]    machine switched off (strictly `true` only): makes no heat at
+ *                                all — neither draw heat nor generation heat. Ratio-zeroing alone
+ *                                cannot say this for a generator, whose output heat is independent
+ *                                of the power it is served.
  * @returns {number} finite, >= 0, heat units per minute
  */
-export function heatPerMachine(def, profile, powerRatio, mode) {
+export function heatPerMachine(def, profile, powerRatio, mode, shutdown) {
   // machineCapability dereferences `def` before its own null guard (siteProduction.js:63), so an
   // absent def must be screened HERE rather than passed through.
   if (!def || typeof def !== 'object') return 0;
+  if (shutdown === true) return 0;
 
   const contacts = readContacts(profile);
   // A frozen plain-counts view: machineCapability only reads counts, and handing it a fresh object
@@ -500,6 +505,9 @@ function bandIndexOf(id) {
  *   @prop {object} def            SITE_MACHINES entry
  *   @prop {object} [profile]      contact ring
  *   @prop {number} [powerRatio]   served power fraction
+ *   @prop {boolean} [shutdown]    switched off: generates no heat (draw or generation side),
+ *                                so the band reads nominal; stored heat still sheds into the
+ *                                ring and cooling sinks normally, draining over time.
  *   @prop {string} [mode]
  *   @prop {number} [storedHeat]   heat carried in from the previous step
  *   @prop {number} [coolingRate]  external cooling, heat units/min (the synergy owner's cryo aura).
@@ -514,7 +522,8 @@ export function machineThermalState(input) {
   const inp = input && typeof input === 'object' ? input : {};
   const def = inp.def && typeof inp.def === 'object' ? inp.def : null;
 
-  const heat = heatPerMachine(def, inp.profile, inp.powerRatio, inp.mode);
+  const shutdown = inp.shutdown === true;
+  const heat = heatPerMachine(def, inp.profile, inp.powerRatio, inp.mode, shutdown);
   const rockSink = rockSinkFor(inp.profile);
   const cooling = nonNegative(inp.coolingRate);
   const neighbourCooling = nonNegative(inp.neighbourCooling);
@@ -548,6 +557,7 @@ export function machineThermalState(input) {
   return {
     id: typeof inp.id === 'string' ? inp.id : null,
     defId: def && typeof def.id === 'string' ? def.id : null,
+    shutdown,
     // RATES, per minute — the steady-state view the band is read from.
     heat: nonNegative(heat),
     sink: nonNegative(sink),
@@ -653,7 +663,7 @@ function machineKey(m) {
   // review built two DIFFERENT profiles whose comma/colon join encoded identically).
   const ores = Object.fromEntries(Object.keys(prof.ores).sort().map((k) => [k, prof.ores[k]]));
   const content = JSON.stringify([
-    num(m.powerRatio, -1), nonNegative(m.storedHeat), nonNegative(m.coolingRate),
+    num(m.powerRatio, -1), m.shutdown === true, nonNegative(m.storedHeat), nonNegative(m.coolingRate),
     typeof m.thermalBand === 'string' ? m.thermalBand : '',
     prof.matrix, prof.basalt, prof.gas, prof.vented, ores,
   ]);
@@ -678,9 +688,10 @@ function sortRejected(list) {
  *
  * @param {object|null} snapshot
  *   @prop {number}   [dtS]        step length in seconds. 0 is a legal no-op; negative is rejected.
- *   @prop {object[]} [machines]   {id, defId, profile, powerRatio, mode, storedHeat, coolingRate,
- *                                  thermalBand (the band carried from the previous tick; derates
- *                                  a powered loop's cooling credit), col, row}
+ *   @prop {object[]} [machines]   {id, defId, profile, powerRatio, shutdown (switched off:
+ *                                  no generation heat; stored heat still sheds), mode, storedHeat,
+ *                                  coolingRate, thermalBand (the band carried from the previous
+ *                                  tick; derates a powered loop's cooling credit), col, row}
  * @returns {object} deeply frozen thermal record
  */
 export function stepSiteThermal(snapshot) {
@@ -781,6 +792,7 @@ export function stepSiteThermal(snapshot) {
       def: entry.def,
       profile: entry.m.profile,
       powerRatio: entry.m.powerRatio,
+      shutdown: entry.m.shutdown === true,
       mode: entry.m.mode,
       storedHeat: entry.m.storedHeat,
       coolingRate: entry.m.coolingRate,

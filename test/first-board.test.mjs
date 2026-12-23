@@ -38,6 +38,7 @@ function boot(starterId = 'starter_hitch') {
   const { state } = sim;
   state.mode = 'flight';
   state.player.credits = 5000;
+  state.story.beatIndex = 1; // the board opens behind Kessler's turn-in
   const player = sim.spawn({
     type: 'ship', team: 0, pos: { x: 0, z: 0 }, hull: 200, hullMax: 200, radius: 8,
   });
@@ -103,9 +104,16 @@ test('live Helios board: starter step pinned first, then rope/ram/mine, factions
       assert.ok(firstHourFactionAllowed(offer.factionId), `${offer.id} faction inside the cap`);
       assert.equal(offer.destStationId, 'station_helios');
     }
+    // Whole board: while the first board is up, every row the Helios board shows —
+    // authored, rolled or synced — posts from one of the four first-hour factions.
     const shownFactions = new Set(slots.map((o) => o.factionId).filter(Boolean));
     assert.ok(shownFactions.size <= FIRST_HOUR_FACTION_CAP,
-      `the whole first board shows ${shownFactions.size} factions, at most four`);
+      `the whole first board shows ${shownFactions.size} factions (${[...shownFactions].join(', ')}), at most four`);
+    for (const offer of slots) {
+      if (!offer.factionId) continue;
+      assert.ok(firstHourFactionAllowed(offer.factionId),
+        `${offer.id} (${offer.source || offer.type}) faction ${offer.factionId} inside the cap`);
+    }
     // The three tickets sit at the head of the choice: behind the pinned starter step and
     // ahead of the first rolled row (a set-piece row may head the board from another seam).
     const firstBoardIndex = slots.findIndex((o) => o.source === 'firstBoard');
@@ -188,6 +196,7 @@ test('the first board retires at three settled starter tickets; the episode gate
 
 test('previous-shape saves load: missing and partial starter bags read the board window honestly', () => {
   const stateWithBag = (bag) => ({
+    story: { beatIndex: 1 },
     player: { ownedShips: [{ defId: 'ship_kestrel', fittings: [] }], activeShipIndex: 0 },
     missions: { starterJobStep: bag == null ? {} : { starter_hitch: bag }, episodes: {}, active: [] },
   });

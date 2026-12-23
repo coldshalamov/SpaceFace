@@ -34,8 +34,8 @@ const CHOOSE_DEADZONE = 0.32;         // stick/pointer this far inside the hub p
 // combat context re-filters the list, so every seat lands on a live slice wherever it opens.
 // Exported so help/settings surfaces can ask "is this verb a wheel slice" from one source.
 // R17 (2026-11-20): the wheel holds only rarely-used actions, at most WHEEL_MAX_SLICES at once.
-// Full stop (X), scan (C) and the mining beam (G) have real keys; reel is the Line's own hold
-// (hold + S pays out); strafe is A/D in the default scheme. Contextual slices (site beam, call-in,
+// Full stop (X), scan (C), the mining beam (G) and the reel ([ ]) have real keys; strafe is A/D in
+// the default scheme. Contextual slices (site beam, call-in,
 // scoop) come first so they always fit.
 export const WHEEL_MAX_SLICES = 8;
 export const SLICES = Object.freeze([
@@ -102,6 +102,15 @@ export function contextWheelSlices(state, callinPending = 0) {
   const contextual = live.filter((s) => s.needsSite || s.needsCallin || s.needsBand);
   const rest = live.filter((s) => !(s.needsSite || s.needsCallin || s.needsBand));
   return [...contextual, ...rest].slice(0, WHEEL_MAX_SLICES);
+}
+
+/** Hand the simulation's input owner one wheel verb: directly on the page, as a descriptor on the worker. */
+export function sendWheelVerb(ctx, verb) {
+  const sys = ctx?.registry?.get?.('input');
+  if (typeof sys?.applyWheelVerb === 'function') {
+    try { if (sys.applyWheelVerb(verb) === true) return true; } catch (_) {}
+  }
+  return laneDomEvent({ type: 'wheelVerb', ...verb });
 }
 
 export function createContextWheel(ctx) {
@@ -276,13 +285,7 @@ export function createContextWheel(ctx) {
   }
 
   function applyVerb(slice) {
-    const sys = simInput();
-    const payload = { action: slice.action, phase: slice.phase };
-    if (sys && typeof sys.applyWheelVerb === 'function') {
-      try { if (sys.applyWheelVerb(payload) === true) return true; } catch (_) {}
-    }
-    // Worker lane: the facade ships the same descriptor the sim's ingest handles.
-    return laneDomEvent({ type: 'wheelVerb', action: slice.action, phase: slice.phase });
+    return sendWheelVerb(ctx, { action: slice.action, phase: slice.phase });
   }
 
   function choose(slice, source = 'wheel-release') {

@@ -215,6 +215,15 @@ export default defineEncounter(trigger, {
     "actor": "mule_trader"
   },
   "livedVignette": true,
+  "stranger": {
+    "sectorId": "sector_tethys_junction",
+    "at": {
+      "x": 420,
+      "z": -180
+    },
+    "noticeR": 700,
+    "minSimS": 0
+  },
   "motive": "lane_courtesy",
   "engagementTrigger": "hailed",
   "title": "KETTLE HOLD",

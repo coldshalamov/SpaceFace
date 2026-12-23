@@ -58,8 +58,4 @@ export const MEGA_HEIST_ENCOUNTERS = Object.freeze({
   }),
 });
 
-export function megaHeistEncounterById(id) {
-  return MEGA_HEIST_ENCOUNTERS[id] || null;
-}
-
 export default MEGA_HEIST_ENCOUNTERS;

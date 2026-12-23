@@ -10,7 +10,6 @@ import { worldNowFor } from '../worldFrame.js';
 import { presentedAlpha } from '../presentedFrameRecord.js';
 export { FIELD_RELEASE_SECONDS } from './effectLifecycle.js';
 
-export const FIELD_PRESENTATION_CAPACITY=7; // six simulation fields PLUS the published Seed
 const TAU=Math.PI*2;
 const clamp01=(v)=>Math.max(0,Math.min(1,v));
 const finite=(v,f=0)=>Number.isFinite(v)?v:f;

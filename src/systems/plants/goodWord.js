@@ -87,12 +87,6 @@ export function wordDayOf(simTime, t = GOOD_WORD_TUNING) {
   return Math.floor((Number.isFinite(simTime) ? simTime : 0) / Math.max(1, t.dayLengthS));
 }
 
-/** Pure read: is the good word active for this hull at sim time? */
-export function wordActiveAt(entity, now) {
-  const until = Number(entity?.data?.plantsPl290WordUntil);
-  return Number.isFinite(until) && now < until;
-}
-
 export function createGoodWord() {
   return {
     name: 'plantsPl290',

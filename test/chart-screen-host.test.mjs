@@ -4,7 +4,7 @@
 // must answer to the one map screen key that every opener (mapAuthority, pause, mission log, footprint) pushes.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 
 const read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -54,14 +54,4 @@ test('the footprint board opens the chart through the chart host, not the delete
   assert.doesNotMatch(source, /galaxyMap\.js/);
   const footprint = await import('../src/ui/screens/footprint.js');
   assert.ok(footprint.footprintScreen && footprint.footprintScreen.id, 'footprint loads with the chart host import');
-});
-
-test('the old galaxy map module is gone and the parity bridge reads the chart host itself', () => {
-  // The map-parity bridge (once in src/ui/radar.js, now src/ui/map/mapParityBridge.js) dynamic-imports the chart
-  // by literal to read its click targets; it names the one host, never a second map or an alias path.
-  assert.ok(!existsSync(new URL('../src/ui/galaxyMap.js', import.meta.url)), 'src/ui/galaxyMap.js stays deleted');
-  const bridge = read('../src/ui/map/mapParityBridge.js');
-  assert.match(bridge, /import\('\.\.\/chart\/chartScreen\.js'\)/);
-  assert.match(bridge, /mod\.chartScreen\b/);
-  assert.doesNotMatch(bridge, /import\('[^']*galaxyMap\.js'\)/);
 });

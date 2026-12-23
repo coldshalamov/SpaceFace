@@ -3888,17 +3888,17 @@
       "bounds": {
         "min": [
           -221,
-          -221.3741,
+          -221.3740997314453,
           -221
         ],
         "max": [
-          310.9446,
+          310.944580078125,
           65,
           221
         ],
         "dimensionsM": [
-          531.9446,
-          286.3741,
+          531.944580078125,
+          286.3740997314453,
           442
         ]
       }
@@ -9007,8 +9007,8 @@
         "lod1": "wholeships/kestrel_lod1.glb",
         "lod2": "wholeships/kestrel_lod2.glb"
       },
-      "tris": 39518,
-      "bytes": 2388736,
+      "tris": 40982,
+      "bytes": 2473132,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
@@ -9041,12 +9041,12 @@
         ],
         "max": [
           13.399999618530273,
-          3.7679154872894287,
+          3.7699999809265137,
           6.6305999755859375
         ],
         "dimensionsM": [
           27.519999504089355,
-          6.817915439605713,
+          6.819999933242798,
           13.261199951171875
         ]
       },
@@ -9057,8 +9057,8 @@
       "category": "wholeships",
       "priority": "P0",
       "file": "wholeships/kestrel_lod1.glb",
-      "tris": 14810,
-      "bytes": 1049400,
+      "tris": 15136,
+      "bytes": 1076664,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Kestrel LOD1 family member. Source bytes/identity refreshed from on-disk GLB; lodFamily (partsLibrary) has no runtime consumer, so LOD0 is canonical live truth.",
@@ -9070,12 +9070,12 @@
         ],
         "max": [
           13.399700164794922,
-          3.767686605453491,
+          3.7699999809265137,
           6.6305999755859375
         ],
         "dimensionsM": [
           27.519700050354004,
-          6.817686557769775,
+          6.819999933242798,
           13.261199951171875
         ]
       },
@@ -9096,8 +9096,8 @@
       "category": "wholeships",
       "priority": "P0",
       "file": "wholeships/kestrel_lod2.glb",
-      "tris": 5716,
-      "bytes": 604092,
+      "tris": 5853,
+      "bytes": 621580,
       "textureSize": 1024,
       "mount": "origin",
       "note": "Kestrel LOD2 family member. Source bytes/identity refreshed from on-disk GLB; lodFamily (partsLibrary) has no runtime consumer, so LOD0 is canonical live truth.",
@@ -9108,13 +9108,13 @@
           -6.380000114440918
         ],
         "max": [
-          13.398362159729004,
-          3.7699413299560547,
+          13.398127555847168,
+          3.770570993423462,
           6.380000114440918
         ],
         "dimensionsM": [
-          27.518885612487793,
-          6.819941282272339,
+          27.518651008605957,
+          6.820570945739746,
           12.760000228881836
         ]
       },
@@ -9448,14 +9448,12 @@
       },
       "status": "integration_candidate",
       "wiringStatus": "live_player_mule",
-      "tris": 26746,
-      "bytes": 1721560,
+      "tris": 26618,
+      "bytes": 2000212,
       "textureSize": 1024,
       "tintable": {
         "hull": "Material_Hull",
-        "dark": "Material_Armor",
         "mechanical": "Material_Mechanical",
-        "accent": "Material_Accent",
         "canopy": "Material_Canopy",
         "thruster": "Material_Thruster"
       },
@@ -9479,19 +9477,19 @@
       "mount": "origin",
       "bounds": {
         "min": [
-          -8.12002182006836,
-          -1.0499999523162842,
-          -3.4626388549804688
+          -8.20003890991211,
+          -1.4638535976409912,
+          -5.271007061004639
         ],
         "max": [
-          8.029999732971191,
-          2.2760696411132812,
-          3.4626212120056152
+          9.187705039978027,
+          3.0504653453826904,
+          5.271007061004639
         ],
         "dimensionsM": [
-          16.15002155303955,
-          3.3260695934295654,
-          6.925260066986084
+          17.387743949890137,
+          4.514318943023682,
+          10.542014122009277
         ]
       },
       "note": "Fleet remaster production Mule. Live player freighter. Authored LOD0/1/2 on disk; LOD0 is the packaged live body. Not self-accepted."

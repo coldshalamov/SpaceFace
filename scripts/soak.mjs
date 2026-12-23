@@ -30,7 +30,7 @@
 // serves the repo exactly like server.js with a disposable player store, so saves exercise
 // the real path without touching the owner's saves), launchChromium /
 // keepHeadedWindowNormal / installSessionSignalGuard (player-truth/browser.mjs),
-// bootToMenu / adventureToFlight / crucibleToArmory / waitForPreparationLaunch /
+// bootToMenu / adventureToFlight / launchCrucible / waitForPreparationLaunch /
 // armoryLaunchWord / clickText / waitBootOverlayGone / waitUntilFlight /
 // readLaunchedRunSeed / T (player-truth/routes.mjs), fightBeat / cruiseBeat / noteKey
 // (player-truth/driver.mjs), awaitRoundHandoff (player-truth/run.mjs — clicks the armory's
@@ -59,8 +59,8 @@ import { clickSwarmAgain, launchSwarmRoundOne, leaveAdventure, leaveSwarmRunOver
   readSwarmRunOverDom, settleSwarmRunOver, swarmRunOverDomVerdict } from './lib/soakRunover.mjs';
 import { launchChromium, keepHeadedWindowNormal, installSessionSignalGuard } from './player-truth/browser.mjs';
 import { startBenchServer } from './lib/benchServer.mjs';
-import { bootToMenu, adventureToFlight, crucibleToArmory, waitForPreparationLaunch,
-  armoryLaunchWord, clickText, waitBootOverlayGone, waitUntilFlight, readLaunchedRunSeed, T } from './player-truth/routes.mjs';
+import { bootToMenu, adventureToFlight, launchCrucible,
+   clickText, waitBootOverlayGone, waitUntilFlight, readLaunchedRunSeed, T } from './player-truth/routes.mjs';
 import { fightBeat, cruiseBeat, noteKey } from './player-truth/driver.mjs';
 import { awaitRoundHandoff } from './player-truth/run.mjs';
 
@@ -898,7 +898,7 @@ async function recoverAdventure(deadline) {
   event('recover', 'player dead or out of flight — restarting');
   // The gameOver sheet isn't the only death exit: a relaunch can land on the
   // startup-failure pane, whose "Retry" re-runs the same launch.
-  const clicked = await clickButtonMatching(/^retry$/i, '[data-startup-failure]')
+  const clicked = await clickButtonMatching(/^try again$/i, '[data-startup-failure]')
     || await clickButtonMatching(/^new game$/i)
     || await clickButtonMatching(/main menu|return to title/i);
   if (!clicked) { await page.keyboard.press('Escape').catch(() => {}); return 'no recovery control'; }
@@ -987,7 +987,7 @@ async function restartSwarm(deadline) {
   markLoadWindow(180000);   // the relaunch below blocks the main thread like the boot did
   event('restart', 'run ended — starting another');
   // A relaunch can land on the startup-failure pane — its Retry re-runs the launch.
-  if (await clickButtonMatching(/^retry$/i, '[data-startup-failure]')) {
+  if (await clickButtonMatching(/^try again$/i, '[data-startup-failure]')) {
     await waitUntilFlight(page, { timeout: T(120000), active: true }).catch(() => {});
     const rel = await readFlight();
     if (rel?.mode === 'flight' && rel.phase === 'active') return 'failure pane Retry relaunched the run';
@@ -1005,10 +1005,7 @@ async function restartSwarm(deadline) {
   if (!onMenu && !clicked) return 'no restart control found — waiting';
   if (onMenu) {
     if (SWARM_ROUTE === 'door') {
-      await crucibleToArmory(page, { ruleset: 'swarm', seed: SEED }, () => {});
-      await waitForPreparationLaunch(page, {});
-      const word = await armoryLaunchWord(page);
-      await clickText(page, word || 'Launch round 1');
+      await launchCrucible(page, { ruleset: 'swarm', seed: SEED }, () => {});
     } else {
       await launchSwarmRoundOne(page);
     }
@@ -1249,10 +1246,7 @@ async function main() {
       event('launched', `adventure seed ${info.runSeed}`);
     } else {
       if (SWARM_ROUTE === 'door') {
-        await crucibleToArmory(page, { ruleset: 'swarm', seed: SEED }, stepLog);
-        await waitForPreparationLaunch(page, {});
-        const word = await armoryLaunchWord(page);
-        await clickText(page, word || 'Launch round 1');
+        await launchCrucible(page, { ruleset: 'swarm', seed: SEED }, stepLog);
       } else {
         await launchSwarmRoundOne(page);
       }
@@ -1270,7 +1264,7 @@ async function main() {
   for (let attemptNo = 1; attemptNo <= 3 && !booted; attemptNo++) {
     if (attemptNo > 1) {
       const paneUp = await evalPage(() => !!document.querySelector('[data-startup-failure]')).catch(() => false);
-      const retried = paneUp && await clickButtonMatching(/^retry$/i, '[data-startup-failure]');
+      const retried = paneUp && await clickButtonMatching(/^try again$/i, '[data-startup-failure]');
       if (retried) {
         markLoadWindow(300000);
         event('startup-retry', `failure pane Retry (attempt ${attemptNo})`);

@@ -23,7 +23,9 @@ export function setRuntimeReconnecting(document, source, active) {
       position: 'fixed', inset: '0', margin: '0', width: '100%', height: '100%',
       maxWidth: 'none', maxHeight: 'none', boxSizing: 'border-box', border: '0',
       display: 'grid', placeItems: 'center', padding: '24px', textAlign: 'center',
-      background: '#080c14', color: '#dfe8f2', font: '600 24px/1.4 system-ui, sans-serif',
+      background: '#080c14', color: '#dfe8f2',
+      fontWeight: '600', fontSize: '24px', lineHeight: 1.4,
+      fontFamily: 'var(--dp-face-display, "Archivo", "SpaceFace Symbols", system-ui, sans-serif)',
     });
     const status = document.createElement('div');
     status.setAttribute('role', 'status');

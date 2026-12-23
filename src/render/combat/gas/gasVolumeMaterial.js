@@ -437,5 +437,3 @@ export function createGasVolumeMaterial(textures) {
   material.userData.spacefaceGasVolume = true;
   return material;
 }
-
-export const GAS_MAX_MARCH_STEPS = MAX_MARCH_STEPS;

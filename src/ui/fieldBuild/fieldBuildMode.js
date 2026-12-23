@@ -4,7 +4,6 @@
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { registerScreenHandler } from '../../core/inputCapture.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';
-import { isSwarmGlass } from '../swarmGlass.js';
 import { classifySiteSpecialization } from '../../data/sites.js';
 import { builderMachineLock } from '../../data/pilotWork.js';
 import { ASTEROIDS, ASTEROID_SCAN_GLYPH_BY_TYPE } from '../../data/mining.js';
@@ -282,6 +281,8 @@ export function createFieldBuildMode(ctx) {
 
   // --- Persistent Flight HUD Toggle Pill ---
   const pillBtn = el('button', 'fb-pill-btn');
+  // Its first flight frame decides whether it shows.
+  pillBtn.hidden = true;
   pillBtn.type = 'button';
   pillBtn.setAttribute('aria-label', 'Toggle Field Architect Build Mode (Shift+B)');
   const pillText = el('span', '', 'Field Build');
@@ -1046,7 +1047,7 @@ export function createFieldBuildMode(ctx) {
     const hudAttention = ds ? ds.hudAttention : '';
     const hudJob = ds ? ds.sfHudJob : '';
     const calmAllowed = active || (hudAttention ? hudAttention === 'calm'
-      : !(hudJob === 'fight' || hudJob === 'hurt' || isSwarmGlass(state)));
+      : hudJob !== 'fight' && hudJob !== 'hurt');
     if (!active) {
       if (!inFlight || !hudVisible || !calmAllowed) {
         siteCheck = 0;
@@ -1088,8 +1089,14 @@ export function createFieldBuildMode(ctx) {
     renderInspector();
   }
 
+  const busOffs = [
+    bus?.on?.('ui:toggleFieldBuild', toggle),
+    bus?.on?.('ui:closeFieldBuild', () => setActive(false)),
+  ];
+
   function destroy() {
     setActive(false);
+    for (const off of busOffs) off?.();
     window.removeEventListener('mouseup', onMouseUp);
     disposeKeys();
     pillBtn.remove();

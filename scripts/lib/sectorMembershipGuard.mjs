@@ -51,7 +51,6 @@ export const ALLOWED_SECTOR_RESTAMP_FILES = new Map([
   ['src/systems/missionSpawningOps.js', 'mission-target pin stamps home/data sector then funnels'],
   ['src/systems/scavengerOccupationSwitch.js', 'occupation-switch adoption stamps canonical home sector'],
   ['src/systems/trafficEscortOps.js', 'manifest fill only; the carrier home sector was stamped at spawn'],
-  ['src/systems/faction_pitborn.js', 'normalizeClaim restamps a claim record (c), not an indexed entity'],
   ['src/systems/faction_verge.js', 'normalizeListing restamps a listing record (l), not an indexed entity'],
 ]);
 
@@ -62,7 +61,6 @@ export const SECTOR_RESTAMP_FUNNEL_EXEMPT = new Map([
   ['src/world/worldRecords.js', 'bindEntityToRecord keeps its signature; world._rematerializeDurableActor re-keys the lane immediately after calling it'],
   ['src/systems/trafficEscortOps.js', '_assignManifest only fills data.sectorId when null; traffic spawn already stamped homeSectorId and indexed it'],
   ['src/systems/scavengerOccupationSwitch.js', 'the later data.sectorId write is descriptive; the canonical homeSectorId was stamped and synced earlier in the adoption'],
-  ['src/systems/faction_pitborn.js', 'claim-record normalizer, not an indexed entity'],
   ['src/systems/faction_verge.js', 'listing-record normalizer, not an indexed entity'],
 ]);
 

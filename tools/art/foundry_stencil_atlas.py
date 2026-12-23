@@ -1,14 +1,18 @@
 """Foundry stencil atlas: assets/background/foundry-stencils-v1.png
 
-A 4 x 4 sheet of 256 px cells (1024 x 1024; drawn at 512 and downsampled), white paint on alpha (the set tints each decal). Deterministic:
-seeded numpy noise, no wall time. Cells (index = row * 4 + column):
+White paint on alpha (the set tints each decal), 1024 x 1024. Deterministic: seeded numpy noise, no wall time.
+The top 896 px hold a 4 x 4 sheet of 256 x 224 cells, each glyph in the 208 px square at the cell's centre (drawn at 512
+and downsampled). Cells (index = row * 4 + column):
   0-9 stencil digits, 10 BAY, 11 lane arrow, 12 X-eyed spray smiley (the game's logo mark, from
   assets/brand/punk-smiley-spray-white.png), 13 hazard triangle, 14 KEEP HANDS. CLEAR., 15 the smiley again, mirrored.
+The bottom 128 px are the machines' danger paint: a 512 x 128 abraded black band (machine edge up, traffic edge down), two
+224 x 128 chevron arms (traffic end left) and a 64 x 128 worn solid swatch for the striped press faces.
 Wear is baked in: every cell is eroded by blotchy noise so paint reads chipped and scuffed.
 
     python tools/art/foundry_stencil_atlas.py
 """
 import os
+import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -117,8 +121,44 @@ def keep_clear():
     return punch_bridges(img, [(0, 0, 0, 0)])
 
 
+def field(w, h, scale, seed):
+    """Smooth 0..1 noise, one lattice point every `scale` px."""
+    n = np.random.default_rng(seed).random((h // scale + 3, w // scale + 3)).astype(np.float32)
+    im = Image.fromarray((n * 255).astype(np.uint8)).resize(((w // scale + 3) * scale, (h // scale + 3) * scale), Image.BICUBIC)
+    return np.asarray(im, dtype=np.float32)[:h, :w] / 255.0
+
+
+def smooth(a, b, x):
+    t = np.clip((x - a) / (b - a), 0, 1)
+    return t * t * (3 - 2 * t)
+
+
+def abraded(w, h, seed, bare, traffic, torn):
+    """Rolled paint worn by what crosses it. `bare` is the share of steel showing, `traffic` (0..1 per pixel) is where the
+    chips cluster, `torn` how far (px) the long edges are bitten in."""
+    chips = 0.36 * field(w, h, 17, seed) + 0.40 * field(w, h, 7, seed + 1) + 0.24 * field(w, h, 3, seed + 2) + 0.14 * traffic
+    paint = 1 - smooth(-0.03, 0.03, chips - np.quantile(chips, 1 - bare))
+    y = np.arange(h, dtype=np.float32)[:, None]
+    bite = torn * (0.25 + 1.5 * field(w, h, 11, seed + 3) ** 2)
+    edge = smooth(0, 2.5, np.minimum(y, h - 1 - y) - bite)
+    drag = 0.86 + 0.14 * field(w, h, 5, seed + 4)[:, :1]  # roller drag, running the long way
+    return paint * edge * drag
+
+
+def danger_strip():
+    """The bottom 128 px: band, two arms, swatch."""
+    strip = np.zeros((128, 1024), np.float32)
+    band_traffic = np.repeat(np.linspace(0, 1, 128, dtype=np.float32)[:, None] ** 2, 512, axis=1)
+    strip[:, :512] = 0.62 * abraded(512, 128, 611, 0.15, band_traffic, 5)  # about .36 over the whole band
+    along = np.repeat(np.linspace(1, 0, 224, dtype=np.float32)[None, :] ** 1.5, 128, axis=0)
+    for i in range(2):
+        strip[:, 512 + 224 * i:736 + 224 * i] = abraded(224, 128, 640 + 20 * i, 0.20, along, 6)
+    strip[:, 960:] = 0.75 + 0.25 * field(64, 128, 9, 700)
+    return Image.fromarray((np.clip(strip, 0, 1) * 255).astype(np.uint8))
+
+
 def build():
-    sheet = Image.new('L', (CELL * 4, CELL * 4), 0)
+    sheet = Image.new('L', (1024, 1024), 0)
     cells = []
     for dgt in range(10):
         img = fit_text(str(dgt), 460, box=(120, 30, 392, 482))
@@ -134,12 +174,14 @@ def build():
     for i, img in enumerate(cells):
         amount = 0.35 if i in (12, 15) else 0.55
         img = weather(img, 100 + i * 7, amount)
-        sheet.paste(img, ((i % 4) * CELL, (i // 4) * CELL))
+        sheet.paste(img.resize((208, 208), Image.LANCZOS), ((i % 4) * 256 + 24, (i // 4) * 224 + 8))
+    sheet.paste(danger_strip(), (0, 896))
     rgba = Image.new('RGBA', sheet.size, (255, 255, 255, 0))
     rgba.putalpha(sheet)
-    return rgba.resize((CELL * 2, CELL * 2), Image.LANCZOS)  # drawn at 512 px cells, shipped at 256 px cells
+    return rgba
 
 
 if __name__ == '__main__':
-    build().save(OUT, optimize=True)
-    print('wrote', OUT, os.path.getsize(OUT), 'bytes')
+    out = sys.argv[1] if len(sys.argv) > 1 else OUT
+    build().save(out, optimize=True)
+    print('wrote', out, os.path.getsize(out), 'bytes')

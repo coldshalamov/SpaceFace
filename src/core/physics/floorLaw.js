@@ -7,6 +7,7 @@ import {
   applyBodyImpulse,
 } from '../rapierBodyIO.js';
 import { FLOOR_LAW_LOOSE_TYPES } from '../../data/arenaFloorLaw.js';
+import { HAUL } from '../../data/haul.js';
 import { resolveCraftProportions } from '../craftProportions.js';
 import { globalToFrame } from '../coordinates.js';
 import { wakeSleepingBody } from './sleepPolicy.js';
@@ -298,52 +299,38 @@ export class FloorLaw {
     setBodyLinvel(rec.body, _vecWriteScratch, true);
   }
 
-  loftFloorBodyOnRelease(rec, aim = null) {
-    const law = this.owner._floorLaw;
-    if (!rec || !rec.body) return;
-    const v = bodyLinvel(rec.body);
-    const planar = Math.hypot(finite(v.x), finite(v.z));
-    if (!(planar > THROW_LOFT_FROM)) return;
-    const g = positive(law.gravity, 150);
-    const p = bodyTranslation(rec.body);
-    let loft;
-    if (aim && Number.isFinite(aim.distance) && aim.distance > 0) {
-      // A throw aimed at a craft: arrive at the craft's own height at its near edge, so a medium
-      // throw lands ON the hull instead of meeting its keel column 35 WU above it (the measured
-      // phantom hit). A far target needs more loft than the cap allows and falls back to the carry
-      // arc; a close one gets a flat, fast throw.
-      const reach = Math.max(1, aim.distance - Math.max(0, Number(aim.radius) || 0));
-      const airtime = reach / planar;
-      const rise = finite(law.hoverY) - finite(p.y);
-      loft = Math.min(THROW_LOFT_MAX, Math.max(0, 0.5 * g * airtime + rise / airtime));
-    } else {
-      const rest = law.floorTopY + floorBodyHalfExtents(rec.entity, rec.spec).hy;
-      const drop = Math.max(0, finite(p.y) - rest);
-      const airtime = THROW_CARRY_WU / planar;
-      // A directional throw has no target. Rise to the flight plane by the
-      // midpoint of its carry, or at the apex if it comes sooner.
-      const rise = Math.max(0, law.hoverY - finite(p.y));
-      const climbTime = Math.min(airtime * 0.5, Math.sqrt(2 * rise / g));
-      const climb = climbTime > 0 ? rise / climbTime + 0.5 * g * climbTime : 0;
-      const carry = Math.max(climb, g * airtime * 0.5 - drop / airtime);
-      const ramp = Math.min(1, (planar - THROW_LOFT_FROM) / (THROW_LOFT_FULL - THROW_LOFT_FROM));
-      loft = Math.min(THROW_LOFT_MAX, carry) * ramp;
+  /**
+   * What a body flying off its line met this step. Steel met hard ends the flight, so scrap does not
+   * hang in the air at the foot of a wall. A ship never ends it, and neither does another loose body.
+   * Call while the step's contacts stand.
+   */
+  meetInFlight(rec) {
+    if (!rec._floorThrow?.released) return;
+    const id = rec.entity.id;
+    for (const hit of rec.stepContacts) {
+      if (!(hit.preSolveClosingSpeed >= HAUL.breakSpeed)) continue;
+      const other = this.owner.records.get(hit.aId === id ? hit.bId : hit.aId);
+      if (other && (other.spec.dynamic !== true || other.entity.type === 'station')) {
+        endFloorThrow(rec);
+        return;
+      }
     }
-    if (finite(v.y) >= loft) return;
-    // A throw's loft is a gameplay rise: it keeps the full rise bound while it climbs.
-    rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), loft);
-    _vecWriteScratch.x = finite(v.x);
-    _vecWriteScratch.y = loft;
-    _vecWriteScratch.z = finite(v.z);
-    setBodyLinvel(rec.body, _vecWriteScratch, true);
   }
 
   captureFloorExpected(rec, row) {
-    if (rec._floorCarried === true && this.owner._floorLaw) {
+    // Judged by the speed it goes into the step with, on the step it is let go too. The solver stops a
+    // light body on the ship it breaks, and the push that carries it through (askHaulVelocity) has only
+    // just landed. Below the speed that breaks a ship it falls: a slow release is a set-down.
+    if (rec._floorThrow?.released) {
+      const v = bodyLinvel(rec.body);
+      if (Math.hypot(finite(v.x), finite(v.z)) < HAUL.breakSpeed) endFloorThrow(rec);
+    }
+    if ((rec._floorCarried === true || rec._floorThrow?.released) && this.owner._floorLaw) {
       // Critically damped lift to the line's height (about half a second from the floor). The
       // line holds its load up and brakes it onto that height, but never presses it down harder
       // than its own weight: a load that comes to rest on another body is not pinned there, and
       // slides off when the line pulls. A load taken from overhead drops on its own (dropOntoLine).
+      // A body flying off its line keeps that height the same way, whatever it knocks into.
       const p0 = bodyTranslation(rec.body);
       const v0 = bodyLinvel(rec.body);
       const dt = this.owner.fixedDt;
@@ -391,8 +378,10 @@ export class FloorLaw {
     const flight = rec._floorThrow;
     if (flight) {
       flight.remaining -= Math.hypot(pX - flight.x, pZ - flight.z);
-      // The contact stamp includes piercing hits that bypass solver impulses.
-      if (rec._hadContactTick === this.owner.tick || flight.remaining <= 0 || --flight.ticks <= 0) endFloorThrow(rec);
+      // The contact stamp includes piercing hits that bypass solver impulses. Those drop a box throw;
+      // what a body off its line meets is meetInFlight's to judge.
+      const struck = !flight.released && rec._hadContactTick === this.owner.tick;
+      if (struck || flight.remaining <= 0 || --flight.ticks <= 0) endFloorThrow(rec);
     }
     this.owner._postLinvel(row);
     this.owner._postAngvel(row);
@@ -449,6 +438,8 @@ export class FloorLaw {
       const y = py;
       if (entity.pos) entity.pos.y = y;
       if (entity.vel) entity.vel.y = vy;
+      // Read by ploughFlight.js: a throw breaks ships for as long as it flies.
+      if (rec._floorThrow?.released) entity._levelTick = this.owner._simTick;
       const quat = entity.quat || (entity.quat = { x: 0, y: 0, z: 0, w: 1 });
       quat.x = q.x; quat.y = q.y; quat.z = q.z; quat.w = q.w;
       // A landing: the body was falling hard and the floor stopped it this step.
@@ -612,6 +603,8 @@ export function floorLawLooseEligible(owner, law, entity, spec, material) {
   if (material && material.ghost) return false;
   if (spec.material === 'projectile' || spec.material === 'sensor') return false;
   if (entity.isPlayer === true) return false;
+  // A haul flies in the ships' plane whatever its core is: the wrecks stuck to it are at that height.
+  if (entity._haul) return false;
   if (owner._bodyPlugins.custody.ownsRoot(entity)) return false;
   return true;
 }
@@ -630,6 +623,8 @@ function floorCarryY(rec, law) {
  * the hull flew, in the ships' plane, and crashes down.
  */
 export function floorSpawnY(entity, law, spec = null) {
+  // The core of a haul just let go starts in the plane it was flying in.
+  if (entity && entity._haulFreed) return law.hoverY;
   const y = entity && entity.pos && entity.pos.y;
   if (Number.isFinite(y) && y !== 0 && y >= law.floorTopY && y <= law.hoverY + 400) return y;
   const clearance = entity?.data?.craneClearance;
@@ -673,6 +668,14 @@ export function buildFloorBodyColliderDesc(R, entity, spec, material, law, captu
   return desc;
 }
 
+function bladeKeelDesc(R, hl, halfHeight, hw, cheekX, cheekZ) {
+  const points = [];
+  for (const y of [-halfHeight, halfHeight]) for (const side of [-1, 1]) {
+    points.push(hl, y, hw * side, cheekX, y, cheekZ * side, -hl, y, hw * side);
+  }
+  return R.ColliderDesc.convexHull(new Float32Array(points));
+}
+
 /** Loose-body contacts use the craft's footprint and height. Craft-craft contacts keep the hull. */
 export function buildKeelColliderDesc(R, entity, spec, material, law, captureContactImpacts = true) {
   const proportions = resolveCraftProportions(entity, spec);
@@ -683,7 +686,10 @@ export function buildKeelColliderDesc(R, entity, spec, material, law, captureCon
   const cx = finite(com.x, 0);
   const cz = finite(com.z, 0);
   const halfHeight = Math.max(KEEL_MIN_HALF_HEIGHT, positive(proportions && proportions.height, 0.35) * R_ref);
-  const desc = R.ColliderDesc.cuboid(hl, halfHeight, hw)
+  // The pilot's ram blade is wider than the truck behind it: drums meet its cheeks, not a box inside them.
+  const blade = entity?.isPlayer === true ? entity.data?.derived?.signature?.blade : null;
+  const desc = (blade ? bladeKeelDesc(R, hl, halfHeight, hw, blade.cheekX * R_ref, blade.halfWidth * R_ref)
+    : R.ColliderDesc.cuboid(hl, halfHeight, hw))
     .setTranslation(cx, law.hoverY, cz)
     .setDensity(0)
     .setFriction(0)
@@ -694,9 +700,19 @@ export function buildKeelColliderDesc(R, entity, spec, material, law, captureCon
   return desc;
 }
 
-// The Massline's working throw range sets the rope lob and the minimum level carry.
+// The level flight: gravity off, at the height a line carries a load, for this much of the body's own
+// travel or this long. Then it falls to the deck like anything else.
 const THROW_CARRY_WU = 300;
 const FLOOR_THROW_MAX_S = 2;
+// Off a line it is as long as a haul flies (150 ticks): at 116 WU/s that is the whole 300 WU.
+const FLOOR_RELEASE_MAX_S = 2.5;
+
+function startFloorFlight(rec, range, seconds, dt, released) {
+  rec._floorThrow = { remaining: Math.max(THROW_CARRY_WU, finite(range)), ticks: Math.ceil(seconds / dt), x: 0, z: 0, released };
+  // The line's own lift ends here, or its last step would put the gravity back.
+  rec._floorCarried = false;
+  rec.body.setGravityScale(0, true);
+}
 
 // The box and salvo already chose the planar velocity. Lift into the hull
 // band once, keeping oversized loads off the deck. Measure actual travel in
@@ -707,11 +723,19 @@ export function launchFloorThrow(rec, law, aim, dt) {
   const origin = rec.entity.pos;
   // A short flick or stick release can point just past the cleared launch position.
   const range = aim ? Math.hypot(aim.x - origin.x, aim.z - origin.z) : 0;
-  rec._floorThrow = { remaining: Math.max(THROW_CARRY_WU, finite(range)), ticks: Math.ceil(FLOOR_THROW_MAX_S / dt) };
+  startFloorFlight(rec, range, FLOOR_THROW_MAX_S, dt, false);
   rec._floorPrevVy = 0;
   setBodyTranslation(rec.body, { x: p.x, y: floorCarryY(rec, law), z: p.z }, true);
   setBodyLinvel(rec.body, { x: v.x, y: 0, z: v.z }, true);
-  rec.body.setGravityScale(0, true);
+}
+
+/**
+ * A floor body has come off whatever held it: a line, let go or snapped, or a haul. It flies on level
+ * at the ships, its speed along the deck left alone. captureFloorExpected ends the flight of one that
+ * is too slow before the next solve: a push may still be on its way to it.
+ */
+export function flyLevelOnRelease(rec, dt) {
+  startFloorFlight(rec, 0, FLOOR_RELEASE_MAX_S, dt, true);
 }
 
 export function endFloorThrow(rec) {
@@ -719,20 +743,12 @@ export function endFloorThrow(rec) {
   rec.body.setGravityScale(1, true);
 }
 
-const THROW_LOFT_MAX = 110;
-const THROW_LOFT_FROM = 60;   // below this a release is a set-down: no loft
-// FLOOR-GRAVITY-1 continue #3 (lead ruling): full loft from 90 WU/s, not 150. Live Line releases
-// are mostly slow (49-148 WU/s seen by the hook); at full loft a 90 WU/s release keeps its zero-g
-// reach (88 at 100 WU, 87 at 160 vs 90 zero-g), where the old ramp landed it short. The cost is a
-// higher arc for medium throws (apex ~40 WU), which the keel-column frame judged.
-const THROW_LOFT_FULL = 90;
-
 // A free body's motion has the same kind of sanity bound a planar body's has (its yaw-rate
-// ceiling and contact dv budget). Nothing in a hall throws a body up faster than a blast's lift or
-// a throw's loft, and nothing spins debris faster than a hard tumble: past these, the motion is a
+// ceiling and contact dv budget). Nothing in a hall throws a body up faster than a blast's lift,
+// and nothing spins debris faster than a hard tumble: past these, the motion is a
 // solver fault (a tiny body's tilted inertia turning a far blast's yaw kick into a tumble, a deep
 // overlap resolving), and left alone it launches the body off the deck.
-const FLOOR_RISE_MAX = 120;   // WU/s upward (above FLOOR_LIFT_MAX 100 and THROW_LOFT_MAX 110)
+const FLOOR_RISE_MAX = 120;   // WU/s upward (above FLOOR_LIFT_MAX 100)
 // Measured (bench --floor-stats rise trace, swarm1): a tiny flat wreck at rest on the deck, with
 // no hit, throw or line on it (its last contact receipt was 30 s old), took +216 to +326 WU/s of
 // pure upward speed from its floor contact in one step — a solver pop, not a gameplay lift. The
@@ -758,10 +774,19 @@ export function boundFloorBodyMotion(rec, riseMax = FLOOR_RISE_MAX) {
   }
 }
 
+// A body off its line flies on through hits that change its speed by less than this. On a crate a gun's
+// round is worth 17 WU/s at most and a siege lance or a torpedo 42; a kick gun's is 50 and up on a rock.
+const FLIGHT_KNOCK_SPEED = 45;
+
+/** A hit on a floor body kicks it up as well as out, and ends its level flight. */
 export function applyFloorLift(rec, impulse, law) {
   const mass = positive(rec.effectiveMass, rec.spec && rec.spec.mass);
   if (!(mass > 0)) return;
   const kick = Math.hypot(finite(impulse && impulse.x), finite(impulse && impulse.z)) / mass;
+  if (rec._floorThrow) {
+    if (rec._floorThrow.released && kick < FLIGHT_KNOCK_SPEED) return;
+    endFloorThrow(rec);
+  }
   if (!(kick > 1)) return;
   const v = bodyLinvel(rec.body);
   const lift = Math.min(FLOOR_LIFT_MAX, kick * FLOOR_LIFT_FRACTION);

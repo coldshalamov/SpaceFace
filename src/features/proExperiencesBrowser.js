@@ -15,7 +15,7 @@ import { createCinderglassJobPromptSystem } from './cinderglassJob/presentation.
 import { createBreakwaterSpurPromptSystem, mountBreakwaterSpurPresentation } from './breakwaterSpur/presentation.js';
 import * as THREE from 'three';
 import { getWorldFrame } from '../render/worldFrame.js';
-import { isSurvivalRunLive } from '../combat/adventureAttackReaders.js';
+import { inSwarmRun } from '../ui/swarmGlass.js';
 
 const OWNERS = new WeakMap();
 const signature = offer => offer ? JSON.stringify(offer) : '';
@@ -120,11 +120,7 @@ export function mountProExperiencesBrowser(ctx = {}) {
       if (destroyed) return;
       const { alpha } = worldFrame.bracket;
       ensureDisaster()?.update(alpha);
-      const run = state.run;
-      if (isSurvivalRunLive(run)) {
-        ninthMouthWorld?.destroy();
-        ninthMouthWorld = null;
-      } else if (scene) {
+      if (scene) {
         ninthMouthWorld ??= createCeresNinthMouthVisuals({ state, scene });
         ninthMouthWorld.update(alpha);
       }
@@ -157,7 +153,7 @@ export function mountProExperiencesBrowser(ctx = {}) {
 
 /** Called after prepareFrame and before drawPreparedFrame, on the one current scene. */
 export function presentProExperiencesFrame(state, bus, worldFrame = getWorldFrame()) {
-  if (!state || state.mode !== 'flight') return;
+  if (!state || state.mode !== 'flight' || inSwarmRun(state)) return;
   let error = null;
   for (const present of [
     () => presentShipbreakingYardFrame(state),

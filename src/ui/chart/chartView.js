@@ -23,6 +23,7 @@
 import { ChartCamera } from './chartCamera.js';
 import { collectChartMarks, chartLayerById } from './chartLayers.js';
 import { MAP_SCREEN_AXIS } from '../chart/chartInput.js';
+import { canvasFont } from '../canvasFonts.js';
 import {
   CHART_STYLE, CLASS_RGB, dominionColours, drawTickedRings, hash01, rockOutline, rgbaStr,
 } from './chartStyle.js';
@@ -681,7 +682,7 @@ export class ChartView {
     let drawn = 0;
     g.save();
     if (typeof g.font === 'string' || 'font' in g) {
-      try { g.font = '600 15px Archivo, "SpaceFace Symbols", sans-serif'; } catch (_) { /* stub ctx */ }
+      try { g.font = canvasFont(600, 15, 'etch'); } catch (_) { /* stub ctx */ }
     }
     try { g.textAlign = 'center'; g.textBaseline = 'middle'; } catch (_) { /* stub ctx */ }
     try { if ('letterSpacing' in g) g.letterSpacing = '4px'; } catch (_) { /* stub ctx */ }

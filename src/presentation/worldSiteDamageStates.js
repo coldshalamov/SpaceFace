@@ -19,9 +19,6 @@
 // The states below therefore carry meaning in OPACITY and SCALE (both survive greyscale), and only
 // then in motion. Colour is left to the authored stage palette and is never the sole signal.
 
-/** Semantic condition classes a component fixture can be in. */
-export const WORLD_SITE_CONDITIONS = Object.freeze(['impaired', 'latent', 'nominal']);
-
 const IMPAIRED = Object.freeze({
   condition: 'impaired',
   // Well below every other state so "something here is broken" reads at a glance, in greyscale,
@@ -116,7 +113,5 @@ export function worldSiteConditionText(componentLabel, status) {
   if (condition === LATENT) return `${label} sealed.`;
   return `${label} restored.`;
 }
-
-export const WORLD_SITE_CONDITION_STATES = Object.freeze({ IMPAIRED, LATENT, NOMINAL });
 
 export default worldSiteConditionForStatus;

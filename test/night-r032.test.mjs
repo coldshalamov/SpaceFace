@@ -81,9 +81,6 @@
 //   mutated (fresh kept[], same row objects) — test E pins shrink/empty/
 //   recycle/re-enter, retained-old-unchanged, and counts incl. a 5000-row
 //   hostile book.
-// - borrowedSunPresentation sails (L366): LANDED as one fused pass (was
-//   filter+map+filter(Boolean)); _mirrorEnt called once per live row in book
-//   order, same objects/order. No in-src caller (exported seam). Test H.
 // - _registerProfile stations.filter (L422): STOP-COLD. The projected arrays
 //   are RETAINED into state.content.sectors (L427) and the carrier row is
 //   pushed into the fresh copy (L424-426); a fused loop allocates the same
@@ -113,7 +110,7 @@ import test from 'node:test';
 import { createSimulation } from '../src/core/sim.js';
 import { createBus } from '../src/core/eventBus.js';
 import {
-  borrowedSun, borrowedSunPresentation, ensureSunBook, freshSunBook,
+  borrowedSun, ensureSunBook, freshSunBook,
   SUN_BOOK_KEY, SUN_MIRRORS,
 } from '../src/systems/borrowedSun.js';
 import { spawnBudget } from '../src/systems/spawnBudget.js';
@@ -140,60 +137,8 @@ function boot({ sectorId = BERTHS[0].sectorId } = {}) {
   const open = () => { sys._phase('open', C.openTicks); };
   const liveMirrors = () => book().mirrors.filter((m) => m.state === 'live' && sys._mirrorEnt(m));
   const ringR = C.radius + SUN_MIRRORS.ringGap;
-  const bandShip = (angle) => sim.spawn({
-    type: 'ship', team: 1, pos: { x: 0, z: 0 }, radius: 12, mass: 24,
-    hull: 100, hullMax: 100, collides: true,
-  });
-  return { sim, state, bus, player, sys, carrier, book, materialize, open, liveMirrors, ringR, bandShip };
+  return { sim, state, bus, player, sys, carrier, book, materialize, open, liveMirrors };
 }
-
-function placeOnRing(e, c, ringR, angle) {
-  e.pos.x = c.pos.x + Math.cos(angle) * ringR;
-  e.pos.z = c.pos.z + Math.sin(angle) * ringR;
-  return e;
-}
-
-// ── Roster: _tickWash order + late spawn (STOP-COLD pin) ─────────────────────
-
-test('A R032 roster: wash emits in entityList order, shuffled spawn order reverses them', () => {
-  const run = (firstAngle) => {
-    const { sim, sys, carrier, materialize, open, ringR, bandShip } = boot();
-    const c = materialize();
-    open();
-    sim.runTicks(2);
-    const washes = [];
-    sim.bus.on('borrowedSun:wash', (p) => washes.push(p.entityId));
-    const a = placeOnRing(bandShip(), c, ringR, firstAngle);
-    const b = placeOnRing(bandShip(), c, ringR, firstAngle + Math.PI / 2);
-    sim.runTicks(3);
-    assert.deepEqual(washes, [a.id, b.id], 'wash order follows spawn/list order, not angle or id sort');
-    assert.equal(washes.length, 2, 'exactly the two band ships (player far, sails skipped)');
-    return { a, b };
-  };
-  const r1 = run(0);
-  const r2 = run(Math.PI / 2);
-  assert.notEqual(r1.a.id, r2.b.id);
-});
-
-test('A2 R032 roster: a ship spawned by a wash listener is washed the same tick (live walk)', () => {
-  const { sim, sys, carrier, materialize, open, ringR, bandShip } = boot();
-  const c = materialize();
-  open();
-  sim.runTicks(2);
-  const washes = [];
-  let spawned = null;
-  sim.bus.on('borrowedSun:wash', (p) => {
-    washes.push(p.entityId);
-    if (!spawned) spawned = placeOnRing(bandShip(), c, ringR, Math.PI);
-  });
-  const a = placeOnRing(bandShip(), c, ringR, 0);
-  const b = placeOnRing(bandShip(), c, ringR, Math.PI / 2);
-  sim.runTicks(3);
-  assert.ok(spawned, 'listener spawned a late ship');
-  assert.deepEqual(washes, [a.id, b.id, spawned.id],
-    'the appended ship is reached later in the same live walk — a snapshot query would miss it');
-  assert.equal(washes.length, 3);
-});
 
 // ── Roster/lookup: orphan sweep, some() removal, find() dedupe winner ───────
 
@@ -407,23 +352,6 @@ test('G R032 alloc: readout stock shrinks/empties with the market, retained snap
 });
 
 // ── Alloc: presentation sails fuse (LANDED) ──────────────────────────────────
-
-test('H R032 alloc: presentation sails mirror live rows in order; retained snapshot unchanged', () => {
-  const { sim, sys, state, carrier, materialize, open, liveMirrors } = boot();
-  const c = materialize();
-  open();
-  sim.runTicks(2);
-  const pres1 = borrowedSunPresentation(state, c);
-  assert.ok(pres1);
-  assert.deepEqual(pres1.sails.map((s) => s.slot), [0, 1, 2, 3]);
-  assert.equal(pres1.sails.length, liveMirrors().length);
-  const victim = sys._mirrorEnt(liveMirrors()[1]);
-  victim.alive = false;
-  const pres2 = borrowedSunPresentation(state, c);
-  assert.deepEqual(pres2.sails.map((s) => s.slot), [0, 2, 3], 'dead sail drops out, order kept');
-  assert.equal(pres1.sails.length, 4, 'retained-old presentation unchanged');
-  assert.notEqual(pres2.sails, pres1.sails);
-});
 
 // ── Roster: _busy / _clearBerth boolean parity (STOP-COLD pins) ──────────────
 

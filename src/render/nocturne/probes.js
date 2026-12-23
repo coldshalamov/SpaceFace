@@ -7,7 +7,6 @@ import { NOCTURNE_CONTENT_LIMITS } from '../../data/nocturneLighting.js';
 import { cloneMaterialPreservingUserData } from '../userDataClone.js';
 
 export const NOCTURNE_PROBE_CAPACITY = NOCTURNE_CONTENT_LIMITS.maxProbes;
-export const NOCTURNE_PROBE_SHADER_KEY = 'nocturne-local-probes-v1';
 const DEFAULT_OPTIONS = Object.freeze({});
 const packedVec3 = () => new Float32Array(NOCTURNE_PROBE_CAPACITY * 3);
 const packedParams = new Float32Array(NOCTURNE_PROBE_CAPACITY * 4);

@@ -395,7 +395,7 @@ test('Massline accessibility freezes rapid motion/pulses while retaining a stead
   assert.ok(both.radianceScale > 0);
 });
 
-test('default player-owned Massline suppresses every snap transient while retaining its structure', () => {
+test('reduced motion and flash still the player Line and dim it, and leave its shape to tell the load', () => {
   const scene = new THREE.Scene();
   const player = {
     id: 1, alive: true, type: 'ship', radius: 6, rot: 0,
@@ -426,7 +426,7 @@ test('default player-owned Massline suppresses every snap transient while retain
     state,
     helpers: { player: () => player },
     _scene: scene,
-    _ctmp: new THREE.Color(),
+    _ctmp: new THREE.Color(), _c0: new THREE.Color(), _c1: new THREE.Color(),
     _spawnLocalXZ: {},
     _entityLocalXZ: {},
     _burst: 1,
@@ -437,56 +437,31 @@ test('default player-owned Massline suppresses every snap transient while retain
     _spawnSprite() {},
   });
   system._initTetherCable();
-  system._updateTetherCable(1);
-  tether.active = false;
-
-  const capture = (snapAge) => {
-    const cable = system._tetherCable;
-    cable.snapAge = snapAge;
-    cable.latchAge = 999;
-    cable.fade = 1;
-    cable.loadSmooth = 0.6;
-    cable.strainSmooth = 0;
-    cable.reelGlow = 0;
-    system._updateTetherCable(0);
-    const core = cable.mesh.geometry.attributes.position.array;
-    const glow = cable.glow.geometry.attributes.position.array;
-    return {
-      coreIntensity: cable.mesh.material.uniforms.uIntensity.value,
-      glowIntensity: cable.glow.material.uniforms.uIntensity.value,
-      glowOpacity: cable.glow.material.uniforms.uOpacity.value,
-      bandOpacity: cable.band.material.uniforms.uOpacity.value,
-      bandIntensity: cable.band.material.uniforms.uIntensity.value,
-      coreWidth: Math.hypot(core[0] - core[3], core[2] - core[5]) * 0.5,
-      glowWidth: Math.hypot(glow[0] - glow[3], glow[2] - glow[5]) * 0.5,
-      anchorCoreOpacity: cable.anchorCore.material.opacity,
-      anchorCoreColor: cable.anchorCore.material.color.getHexString(),
-      visible: cable.mesh.visible && cable.band.visible && cable.anchorCore.visible,
-    };
+  const cable = system._tetherCable, u = cable.mesh.material.uniforms;
+  const latch = (settings) => {
+    state.settings = settings;
+    Object.assign(tether, { active: false });
+    system._updateTetherCable(1);
+    Object.assign(tether, { active: true, load: 0.6, phase: 'loaded', restLength: 70, tensionEstimate: 0 });
+    system._updateTetherCable(1 / 60);
+    const nicks = [], bends = [], before = cable.ropeFrame.drift;
+    for (let i = 0; i < 40; i++) {
+      system._updateTetherCable(1 / 60);
+      nicks.push(u.uRopeNick.value); bends.push(cable.bow);
+    }
+    const taut = { light: u.uIntensity.value, cover: u.uOpacity.value, size: cable.core.indexCount };
+    tether.tensionEstimate = 1.2; // past its rating
+    system._updateTetherCable(1 / 60);
+    return { ...taut, nicks, drift: cable.ropeFrame.drift - before, overload: cable.core.indexCount };
   };
-
-  const fullSnap = capture(0);
-  const fullSteady = capture(999);
-  assert.ok(fullSnap.coreIntensity > fullSteady.coreIntensity);
-  assert.ok(fullSnap.glowIntensity > fullSteady.glowIntensity);
-  assert.ok(fullSnap.glowOpacity > fullSteady.glowOpacity);
-  assert.ok(fullSnap.bandOpacity > fullSteady.bandOpacity);
-  assert.ok(fullSnap.bandIntensity > fullSteady.bandIntensity);
-  assert.ok(fullSnap.coreWidth > fullSteady.coreWidth);
-  assert.ok(fullSnap.glowWidth > fullSteady.glowWidth);
-  assert.ok(fullSnap.anchorCoreOpacity > fullSteady.anchorCoreOpacity);
-  assert.notEqual(fullSnap.anchorCoreColor, fullSteady.anchorCoreColor);
-
-  state.settings.video.motionReduce = true;
-  state.settings.accessibility.flashReduce = true;
-  const reducedSnap = capture(0);
-  const reducedSteady = capture(999);
-  assert.deepEqual(reducedSnap, reducedSteady,
-    'snap whitening, luminance, opacity, widths, hitch, and anchor transients share one policy');
-  assert.equal(reducedSnap.visible, true);
-  assert.ok(reducedSnap.coreIntensity > 0 && reducedSnap.glowOpacity > 0
-    && reducedSnap.bandOpacity > 0 && reducedSnap.anchorCoreOpacity > 0,
-  'the static cable, band, and contact point remain readable');
+  const full = latch({ video: {}, accessibility: {} });
+  assert.ok(full.nicks.some(at => at > 0.3 && at < 0.9) && full.drift > 0.5, 'a nick of light and drifting grains by default');
+  const reduced = latch({ video: { motionReduce: true }, accessibility: { flashReduce: true } });
+  assert.ok(reduced.nicks.every(at => at === -1), 'no travelling light');
+  assert.equal(reduced.drift, 0, 'the grains hang still');
+  assert.ok(reduced.light < full.light && reduced.cover < full.cover);
+  assert.ok(reduced.light > 0 && reduced.cover > 0 && cable.mesh.visible, 'the line itself stays readable');
+  assert.ok(reduced.overload > reduced.size, 'the lifted strands say it is about to part without colour or motion');
 });
 
 test('the alternate Massline ribbon applies reduced-flash HDR and reduced-motion pulse policy live', () => {

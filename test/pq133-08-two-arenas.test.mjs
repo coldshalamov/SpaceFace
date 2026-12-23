@@ -19,17 +19,7 @@ import {
 } from '../src/core/fields/fieldKernel.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createRunState } from '../src/core/runState.js';
-import {
-  COMBAT_LAB_BUILD_CODE_VERSION,
-  decodeCombatLabBuildCode,
-  encodeCombatLabBuildCode,
-} from '../src/contracts/combatLabBuildCode.js';
-import { COMBAT_LAB_SETUP_SCHEMA } from '../src/contracts/combatLabSetupSchema.js';
-import {
-  COMBAT_LAB_ARENAS,
-  COMBAT_LAB_ENEMY_PACKAGES,
-  COMBAT_LAB_STARTER_PACKAGES,
-} from '../src/data/combatLabSetups.js';
+import { COMBAT_LAB_ARENAS, COMBAT_LAB_STARTER_PACKAGES } from '../src/data/combatLabSetups.js';
 import { CINDER_SLUICE_FIELD } from '../src/data/environmentalMachinery.js';
 import { FIELD_COUPLING, FIELD_MAX_ACCEL } from '../src/data/fields.js';
 import { GRAVITY_MARK_FIELD_COUPLING } from '../src/data/combatDefs.js';
@@ -55,16 +45,12 @@ import { planWave } from '../src/systems/survivalWavePlanner.js';
 
 const SEED = 7;
 const ANCHOR = { x: 400, z: -120 };
-const BEFORE_DIGEST = '0U3BLV9';
 const GRAVITY_MARK_COUPLE = GRAVITY_MARK_FIELD_COUPLING;
 const HERE = dirname(fileURLToPath(import.meta.url));
-const OLD_WORKED_EXAMPLE = 'SFCR1-0U3B-LV91-*SHI-P_KE-STRE-L*0*-WPN_-PULS-E_LA-SER_-S*PH-YSIC-S_SW-ARM*-HELI-OS_C-ORE*-1*10-7VN1-XO';
 
 const energyStarter = COMBAT_LAB_STARTER_PACKAGES.find((p) => p.id === 'energy_baseline');
 const kineticStarter = COMBAT_LAB_STARTER_PACKAGES.find((p) => p.id === 'kinetic_baseline');
 const physicsStarter = COMBAT_LAB_STARTER_PACKAGES.find((p) => p.id === 'physics_toolkit');
-const physicsSwarm = COMBAT_LAB_ENEMY_PACKAGES.find((p) => p.id === 'physics_swarm');
-const heliosArena = COMBAT_LAB_ARENAS.find((a) => a.id === 'helios_core');
 const lagrangeArena = COMBAT_LAB_ARENAS.find((a) => a.id === LAGRANGE_ARENA_ID);
 const CINDER_ARENA_ID = 'cinder_sluice';
 const kestrel = SHIPS.find((s) => s.id === 'ship_kestrel');
@@ -215,22 +201,6 @@ function scoreRoom(fields, start, axis, profile) {
     endDist: Math.hypot(traj.end.x - start.x, traj.end.z - start.z),
     couple: couplingScale(profile),
   };
-}
-
-function labSetup(starter, arena) {
-  return {
-    schema: COMBAT_LAB_SETUP_SCHEMA,
-    hullId: starter.hullId,
-    loadout: starter.loadout.map((entry) => ({ slotIndex: entry.slotIndex, defId: entry.defId })),
-    enemyPackageId: physicsSwarm.id,
-    arenaId: arena.id,
-    seed: 1,
-    wave: 1,
-  };
-}
-
-function digestOf(code) {
-  return String(code).replace(/[\s-]/g, '').toUpperCase().slice(5, 12);
 }
 
 function recipesFor(arenaId) {
@@ -554,32 +524,4 @@ test('exit gate: physics_toolkit standing changes across Helios, Lagrange and th
   assert.ok(cinderRide.physics.endDist < CINDER_SLUICE_FIELD.radius);
   assert.ok(figures.couple.physics > figures.couple.kinetic);
   assert.ok(figures.couple.physics <= FIELD_COUPLING.markedCap + 1e-9);
-});
-
-test('adding the law arenas changes the content digest and rejects the old worked example', () => {
-  const code = encodeCombatLabBuildCode(labSetup(energyStarter, heliosArena));
-  const digest = digestOf(code);
-  assert.equal(digest.length, 7);
-  assert.notEqual(digest, BEFORE_DIGEST);
-  console.log(`PQ-133.08 build-code digest before=${BEFORE_DIGEST} after=${digest}`);
-  console.log(`PQ-133.08 worked-example now ${code}`);
-
-  const decodedOld = decodeCombatLabBuildCode(OLD_WORKED_EXAMPLE);
-  assert.equal(decodedOld.ok, false);
-  const messages = (decodedOld.issues || []).map((issue) => issue && issue.message).join(' ');
-  // Phase 10b replaced the bare word "digest" with a sentence that says what happened and
-  // names both catalogs: "minted against an earlier catalog (0U3BLV9; current 0QYZCFO)".
-  // That is the better message, so the assertion moves to the stronger property rather than
-  // the old wording: the refusal must identify it as a catalog mismatch AND name the current
-  // digest, so a player can tell a stale code from a corrupt one.
-  assert.match(messages, /earlier catalog|digest/i);
-  assert.ok(messages.includes(digest),
-    `the refusal must name the current digest ${digest}; got: ${messages}`);
-
-  const roundTrip = decodeCombatLabBuildCode(code);
-  assert.equal(roundTrip.ok, true);
-  assert.equal(roundTrip.value.arenaId, 'helios_core');
-  assert.equal(COMBAT_LAB_BUILD_CODE_VERSION, 1);
-
-  assert.equal(decodeCombatLabBuildCode(encodeCombatLabBuildCode(labSetup(physicsStarter, lagrangeArena))).ok, true);
 });

@@ -79,12 +79,14 @@ test('the hold routes to Take-the-win on the last wave, Extract on a window, not
   assert.deepEqual(done.calls, [[true, 0.4]], 'last wave: the win word is the hold target');
   assert.deepEqual(extract.calls, [[false, 0.4]], 'last wave: extract is withdrawn and disarmed');
 
+  self._doorShowing = true;
   self._ctx = ctx({ kind: 'survival', phase: 'refit', ruleset: 'swarm', wave: 10, score: 5 });
   done.calls.length = extract.calls.length = 0;
   crucibleRefitScreen._feedEndHold.call(self, true, 0.2);
   assert.deepEqual(done.calls, [[false, 0.2]], 'mid-run: the launch word never takes the hold');
   assert.deepEqual(extract.calls, [[true, 0.2]], 'mid-run window: Extract is the hold target');
 
+  self._doorShowing = false;
   self._ctx = ctx({ kind: 'survival', phase: 'draft', ruleset: 'swarm', wave: 3 });
   done.calls.length = extract.calls.length = 0;
   crucibleRefitScreen._feedEndHold.call(self, true, 0.2);

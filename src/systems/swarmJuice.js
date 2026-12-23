@@ -58,6 +58,7 @@ import { STRUCTURAL_FX_CUE_KIND } from '../presentation/cueArbitration.js';
 import { WAVE_CLEARED_SEAM } from './survivalRun.js';
 import { IMPACT_CHAIN } from '../data/killBeat.js';
 import { HERO_BEAT_CAUSES, HERO_BEAT_EVENT } from './heroBeat.js';
+import { SWARM_DARES } from '../data/swarmDares.js';
 import { swarmBossFor, swarmNewcomerFor, SWARM_BOSS_ROTATION } from '../data/swarmMode.js';
 import { isSwarmLadderRun, swarmZoneChainTarget, swarmZoneFor, swarmZoneIndexFor } from '../data/swarmLadder.js';
 import { loadCrucibleMeta } from './survivalRecords.js';
@@ -152,6 +153,9 @@ export const SWARM_MASTERY_STAMPS = Object.freeze({
   throw_kill_heavy: Object.freeze({ text: 'HEAVY GOES DOWN', hero: true }),
   plough_kill: Object.freeze({ text: 'PLOUGH KILL', hero: true }),
   tk_box_3: Object.freeze({ text: 'BIG BOX', hero: false }),
+  // A kept dare lands at the round's clear, so its mark is never over the fight.
+  ...Object.fromEntries(SWARM_DARES.map(({ id, mark }) => [`dare_${id}`,
+    Object.freeze({ text: mark.toUpperCase(), hero: false })])),
 });
 
 /**
@@ -601,8 +605,8 @@ export const swarmJuice = {
       word,
       cause,
       friendlyFire: false,
-      score: Math.max(0, Math.round(Number(payload.score) || 0)),
-      credits: Math.max(0, Math.round(Number(payload.credits) || 0)),
+      score: run.telemetry?.saucerFlight ? 0 : Math.max(0, Math.round(Number(payload.score) || 0)),
+      credits: run.telemetry?.saucerFlight ? 0 : Math.max(0, Math.round(Number(payload.credits) || 0)),
       wave: run.wave,
       count,
       atS: now + IMPACT_CHAIN.scorePopS,
@@ -613,6 +617,7 @@ export const swarmJuice = {
   },
 
   _onWavePlanned(payload) {
+    if (this.state.run?.telemetry?.saucerFlight) return;
     const run = liveSwarmRun(this.state);
     if (!run || !payload || !Number.isInteger(payload.wave)) return;
     const wave = payload.wave;

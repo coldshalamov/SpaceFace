@@ -138,12 +138,6 @@ export function trailSocketNameFromNames(names) {
   return engines[0] || null;
 }
 
-export function plumeWorldFromRow(row, entity) {
-  const names = (row && Array.isArray(row.sockets) ? row.sockets : []).map((socket) => socket && socket.name);
-  const name = plumeSocketNameFromNames(names);
-  return name ? socketWorldFromRow(row, entity, name) : null;
-}
-
 export function nozzleWorldFromRow(row, entity) {
   const nozzles = socketsNamed(row, 'SOCKET_Engine_');
   const trails = socketsNamed(row, 'SOCKET_Trail_');

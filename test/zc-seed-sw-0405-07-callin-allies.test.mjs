@@ -74,7 +74,9 @@ function makeHarness() {
 function buyCalled(h, offerId, wave = 2) {
   h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA });
   h.bus.emit('run:transitionRequested', { expectedPhase: 'loadout', nextPhase: 'draft', reason: 't', tick: 0 });
-  h.state.run.wave = wave;
+  h.state.run.wave = 10;
+  h.state.run.phase = 'refit';
+  h.bus.emit('run:transitioned', { phase: 'refit', wave: 10 });
   h.state.run.credits = 500;
   assert.ok(survivalDraft.currentOffers().some((r) => r.id === offerId), `${offerId} is on the shelf`);
   h.bus.emit('run:draftPickRequested', { offerId });

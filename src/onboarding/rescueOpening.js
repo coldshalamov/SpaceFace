@@ -20,6 +20,8 @@ import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 // A replacement must fit the actual starter Line. The wider swing recovery
 // radius is for a lesson already in motion, after a successful latch.
 export const PRACTICE_LINE_REACH = ATTACHMENT_DEFS.find(d => d.id === 'tether_standard').maxLength;
+// Fly further than this from the marked rock and the lesson marks a rock near the ship instead.
+export const PRACTICE_GOAL_LEASH_WU = 250;
 
 // The Helios starter ticket can be taken before the rope lesson is done.
 // Both navigation writers must agree when the pilot is already flying that job.
@@ -91,9 +93,10 @@ function drawRng(rng) {
 // per seed and visible without a chase. The cast is rebuilt from the lesson
 // state on Continue.
 // `opts.beside` (a heading in radians) seats the tableau just off the pilot's nose instead of on a
-// free bearing: the rock lands forward-left or forward-right on a seeded side, so it is on screen at
-// rest zoom level with the ship while the harbour the pilot faces stays behind it. The draw count is
-// unchanged.
+// free bearing: the rock lands forward-left or forward-right on a seeded side, big and close enough
+// to be the first thing the pilot sees. The draw count is unchanged.
+export const RESCUE_ROCK_RADIUS = 18;
+const RESCUE_ROCK_BESIDE_RAD = 0.8;
 export function makeRescueCastSpecs(playerPos, rng, opts = {}) {
   const px = finite(playerPos && playerPos.x);
   const pz = finite(playerPos && playerPos.z);
@@ -108,26 +111,23 @@ export function makeRescueCastSpecs(playerPos, rng, opts = {}) {
     if (Math.abs(cross) > 1) side = -Math.sign(cross);
   }
   const theta = beside == null ? draw * Math.PI * 2
-    : beside + side * (Math.PI / 3 + ((draw * 2) % 1 - 0.5) * 0.2);
+    : beside + side * (RESCUE_ROCK_BESIDE_RAD + ((draw * 2) % 1 - 0.5) * 0.2);
   const dir = { x: Math.cos(theta), z: Math.sin(theta) };
   const at = (range, bearing) => ({
     x: px + Math.cos(theta + bearing) * range,
     z: pz + Math.sin(theta + bearing) * range,
   });
-  // Beside the nose the pair is drawn in so the wreck is on screen when the lesson
-  // asks for the swing. The flight camera holds a fixed height of world (about
-  // ±64 m at rest), so a 16:9 window shows about ±114 m across (measured on the
-  // 1280x720 route): rock 75 forward-abeam and wreck ~110 off the hull put the
-  // pair at the frame's edge at rest and fully in view once the latch draws the
-  // ship toward the rock. A narrower window or a portrait phone still needs the
-  // camera to frame the pair; this spacing cannot do that alone.
-  const rockRange = beside == null ? 90 : 75;
-  const wreckGap = beside == null ? 140 : 35;
+  // Beside the nose the pair is drawn in. The flight camera shows about ±64 m by
+  // ±114 m of world at rest on a 16:9 window, so the rock at 58 is well inside the
+  // frame whichever way the ship faces, and the wreck just past it comes into view
+  // as the latch draws the ship in.
+  const rockRange = beside == null ? 90 : 58;
+  const wreckGap = beside == null ? 140 : 46;
   const rockPos = at(rockRange, 0);
   const alongX = rockPos.x + dir.x * wreckGap;
   const alongZ = rockPos.z + dir.z * wreckGap;
   const asteroidPos = at(420, 0.6);
-  const rescueRockRadius = 12;
+  const rescueRockRadius = RESCUE_ROCK_RADIUS;
   const rescueRockData = {
     onboarding: true, rescue: true, rescueRole: 'rock',
     typeId: 'ast_rescue_rock',
@@ -211,31 +211,38 @@ export function rescuePlayerLatchedTo(state, playerId, targetId) {
 // bearing: the swing reads rock → derelict, so the retry's rock sits on the
 // STANDING wreck's line again. Pure and deterministic: placement reads only the
 // caller's player position, the standing derelict's live position, and the
-// caller's rng. `standing` slots are entity-likes ({ pos: {x,z} }) or null.
+// caller's rng. `standing` slots are entity-likes ({ pos: {x,z} }) or null. A pilot
+// who has left the wreck behind gets the rock ahead of the ship instead, along
+// `standing.course` (radians) and further out the faster they fly, on the first
+// seat `standing.isClear(pos)` accepts.
 export function rescueSlotRespawnTransform(slot, playerPos, standing, rng) {
   if (slot !== 'rock') return null;
   const px = finite(playerPos && playerPos.x);
   const pz = finite(playerPos && playerPos.z);
-  const bearing = () => drawRng(rng) * Math.PI * 2;
   const derelict = standing && standing.derelict && standing.derelict.pos
     ? standing.derelict : null;
-  if (derelict) {
+  const d = derelict ? Math.hypot(px - derelict.pos.x, pz - derelict.pos.z) || 1 : Infinity;
+  if (d <= PRACTICE_GOAL_LEASH_WU) {
     const dx = px - derelict.pos.x;
     const dz = pz - derelict.pos.z;
-    const d = Math.hypot(dx, dz) || 1;
-    // A pilot who has flown beyond the lesson still needs a reachable
-    // retry. Keep the bearing to the wreck, but start near the pilot.
-    const range = d > PRACTICE_LINE_REACH ? d - 90 : Math.min(140, Math.max(90, d * 0.5));
+    const range = Math.min(140, Math.max(90, d * 0.5));
     return {
       pos: { x: derelict.pos.x + (dx / d) * range, z: derelict.pos.z + (dz / d) * range },
       vel: { x: 0, z: 0 },
     };
   }
-  const theta = bearing();
-  return {
-    pos: { x: px + Math.cos(theta) * 90, z: pz + Math.sin(theta) * 90 },
-    vel: { x: 0, z: 0 },
-  };
+  const draw = drawRng(rng);
+  const course = standing && Number.isFinite(standing.course) ? standing.course : draw * Math.PI * 2;
+  const side = draw < 0.5 ? 1 : -1;
+  const range = 90 + Math.min(130, Math.max(0, finite(standing && standing.speed)));
+  let pos = null;
+  for (const turn of [0.4, -0.4, 0.9, -0.9, 1.5, -1.5, Math.PI]) {
+    const theta = course + side * turn;
+    const seat = { x: px + Math.cos(theta) * range, z: pz + Math.sin(theta) * range };
+    if (!pos) pos = seat;
+    if (typeof (standing && standing.isClear) !== 'function' || standing.isClear(seat)) { pos = seat; break; }
+  }
+  return { pos, vel: { x: 0, z: 0 } };
 }
 
 // Range funnel event ("The Range is the door"). Opening Range from the

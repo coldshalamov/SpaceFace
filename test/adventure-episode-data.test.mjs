@@ -181,9 +181,9 @@ test('the validator rejects requires that list itself or repeat an id', () => {
   assert.deepEqual(validateEpisode(distinct), [], 'distinct other episodes stay legal');
 });
 
-test('the episodes save key is the one registered mission_save row with an empty default', () => {
+test('the episodes save key is the first registered mission_save row with an empty default', () => {
   const rows = firstHourRowsFor('mission_save');
-  assert.equal(rows.length, 1);
+  assert.deepEqual(rows.map((row) => row.key), ['episodes', 'castSeen']);
   assert.equal(rows[0].key, 'episodes');
   assert.deepEqual(rows[0].default, {});
 });

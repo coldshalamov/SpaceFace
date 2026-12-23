@@ -366,7 +366,3 @@ const BY_ID = new Map(SPECTRUM_CASES.map((row) => [row.id, row]));
 export function spectrumCaseById(id) {
   return BY_ID.get(String(id || '')) || null;
 }
-
-export function spectrumCaseIds() {
-  return SPECTRUM_CASES.map((row) => row.id);
-}

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkpointFlight } from './helpers/checkpoint-flight.mjs';
+import { campaignStore } from './helpers/campaignStore.mjs';
 import { ADVENTURE_EPISODES } from '../src/data/adventureEpisodes.js';
 import { ADVENTURE_ARENA_SITES } from '../src/data/adventureArenaSites.js';
 import { adventureFittedRank, normalizeAdventurePilot } from '../src/data/pilotAdventure.js';
@@ -17,6 +18,7 @@ const cap = swarmRankCapFor(SWARM_RANK_BOUNCE_ID);
 for (const capped of [true, false]) test('Cinder pays the posted purse and ' +
   (capped ? 'salvage at the combined cap' : 'one useful rank below cap') + ' once across Continue', async t => {
   const { state, sim, jobs, save } = checkpointFlight(t, [economy, runSession]);
+  save.helpers.saveFileStore = (await campaignStore(t)).store;
   state.missions.episodes = { episode_yard_raid: { clearedAt: 3, rankRewarded: true, purseClaimed: true } };
   state.player.pilot = normalizeAdventurePilot({ fitted: { [SWARM_RANK_BOUNCE_ID]: cap - 1 } });
   state.player.ownedShips = [{ defId: 'ship_kestrel', fittings: capped ? [cinder.rewardItemId] : [] }];
@@ -49,7 +51,7 @@ for (const capped of [true, false]) test('Cinder pays the posted purse and ' +
     assert.equal(display().salvageCr, capped ? cinder.salvageCr : 0);
   };
   check();
-  assert.ok(await save.save('quick'));
+  assert.ok(await save.saveAsync('quick'));
   assert.ok(await save.load('quick'));
   // Re-read the actual receipt with a different hull, even after a repeated callback.
   state.player.ownedShips[state.player.activeShipIndex].fittings = [];

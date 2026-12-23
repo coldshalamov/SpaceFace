@@ -18,6 +18,19 @@ export const SPACE_REFLECTION_PMREM_SIGMA_RADIANS = 0.02;
 // promotion a texture-only rebind.
 export const SPACE_REFLECTION_PMREM_CUBE_SIZE = 512;
 
+/**
+ * The reflection map as a shader program sees it: that there is one, its layout and its height. The
+ * title links the fight's programs while its film is still playing, before the real map may be baked.
+ * Only the title's private, thrown-away draws ever sample it, and they read black.
+ */
+export function pendingReflectionMap(THREE, maxTextureSize = Infinity) {
+  const map = new THREE.Texture();
+  map.name = 'SF_PendingReflectionMap';
+  map.mapping = THREE.CubeUVReflectionMapping;
+  map.image = { height: Math.min(4 * SPACE_REFLECTION_PMREM_CUBE_SIZE, maxTextureSize) };
+  return map;
+}
+
 export function createSpaceReflectionEnvironment(THREE, options = {}) {
   if (!THREE) throw new TypeError('createSpaceReflectionEnvironment requires THREE');
 

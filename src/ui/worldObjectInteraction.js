@@ -31,7 +31,7 @@ import { lineRelationWord, lineBodyMassT } from './lineRelation.js';
 import { isSwarmControls } from '../data/swarmControls.js';
 import { openingHushesLatchVerb } from './openingLatchVerbRule.js';
 import { verbBindingLabel } from '../onboarding/verbSpeech.js';
-import { LINE_EDGE_PX, buildAcquisitionSnapshot, playerTetherSpoolOut } from '../systems/tetherGameplay.js';
+import { LINE_EDGE_PX, buildAcquisitionSnapshot, lessonRockForPress, playerTetherSpoolOut } from '../systems/tetherGameplay.js';
 import { createMasslineRankScratch } from '../combat/masslineTargetScoring.js';
 import {
   STANDARD_LINE, OUT_OF_REACH, bracketPaintText, latchTargetWithinReach, lineAcquisition, publishedLineAcquisition, resolveMasslineBracketRead,
@@ -876,6 +876,10 @@ export function createWorldObjectInteraction(ctx, screenManager) {
 
   function pointerLatchReason(player, entity, aim) {
     if (playerTetherSpoolOut(state, player)) return 'spool_out';
+    // The first lesson's F goes to its rock, so a hull the cursor only passes near wears no mark.
+    const lessonRock = lessonRockForPress(lineHost, player, STANDARD_LINE, state,
+      { ...state.input?.aimWorld, active: true }, entity.id);
+    if (lessonRock && lessonRock !== entity) return 'lesson-rock';
     // Even a same-tick worker answer can precede the pose on this picture.
     if (!latchTargetWithinReach(state, player, entity, playerWorld, hoverWorld)) return 'out-of-range';
     // The worker also knows about cooldowns and occupied sockets. Reuse its

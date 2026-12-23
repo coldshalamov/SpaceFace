@@ -421,19 +421,30 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
   const launchMawKeelbreaker = (record, command) => {
     const { state } = ctx;
     const boss = state.entities.get(record.bossId);
-    if (!boss?.alive || !(Number(boss.mass) > 0)) return false;
+    if (!boss?.alive) return;
     const shape = (Array.isArray(command.shapes) ? command.shapes : [])
       .find((s) => s && s.kind === 'lane');
     const heading = shape?.a && shape?.b
       ? Math.atan2(shape.b.z - shape.a.z, shape.b.x - shape.a.x)
       : Number.isFinite(shape?.heading) ? shape.heading : (Number(boss.rot) || 0);
-    const speed = mawSpec.keelbreakerLunge.speed;
-    const queued = queuePhysicsImpulse(boss, {
-      x: Math.cos(heading) * boss.mass * speed,
-      z: Math.sin(heading) * boss.mass * speed,
-    }, { actorId: record.bossId, tag: 'iron_maw_keelbreaker', tick: state.tick, externalEffect: true });
-    if (queued) record.mawLunge = { at: record.clock, heading, until: record.clock + 30 };
-    return queued;
+    const { distance, speed } = mawSpec.keelbreakerLunge;
+    record.mawLunge = { at: record.clock, heading, until: record.clock + Math.round(distance / speed * 60) };
+  };
+  // The engines hold the hull at the charge's speed for the whole lane it drew. Whatever stops it
+  // ends it: a wall, a pillar, a heavy body, the pilot, or a drive shot out from under it.
+  const driveMawLunge = (record, state) => {
+    const lunge = record.mawLunge;
+    if (!lunge) return;
+    const boss = state.entities.get(record.bossId);
+    const { speed } = mawSpec.keelbreakerLunge;
+    const x = Math.cos(lunge.heading), z = Math.sin(lunge.heading);
+    const blocked = record.clock > lunge.at + 1 && boss && boss.vel.x * x + boss.vel.z * z < speed * 0.5;
+    if (!boss?.alive || blocked || record.cast?.beatId !== 'keelbreaker' || record.clock >= lunge.until) {
+      delete record.mawLunge;
+      return;
+    }
+    queuePhysicsImpulse(boss, { x: x * speed, z: z * speed },
+      { actorId: record.bossId, tag: 'iron_maw_keelbreaker', tick: state.tick, externalEffect: true, launch: mawSpec.keelbreakerLunge });
   };
   const spawnMawSlugs = (record, command) => {
     const { state, helpers } = ctx;
@@ -932,7 +943,10 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
       if (record.cast?.beatId !== 'keelbreaker' || record.cast.fired !== true) return false;
       const boss = state.entities.get(record.bossId);
       if (!boss?.alive || !boss.pos) return false;
-      const contact = foundryCapitalSolidContact(state, boss);
+      const contact = foundryCapitalSolidContact(state, boss), way = record.mawLunge?.heading;
+      // A wall beside or behind the hull is where it set off from, not where the charge ended.
+      if (contact?.kind === 'solid' && way != null
+          && contact.x * Math.cos(way) + contact.z * Math.sin(way) > -0.3) return false;
       return contact ? triggerMawStun(record, contact.kind, boss.pos) : false;
     },
     _stepMawScrap(record, state, dt) {
@@ -1018,6 +1032,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
         publishMawCounter(r);
         if (isSwarmIronMawFight(r)) {
           system._checkMawKeelbreaker(r, state);
+          driveMawLunge(r, state);
           system._stepMawFood(r, state);
           system._stepMawStall(r, state);
         }

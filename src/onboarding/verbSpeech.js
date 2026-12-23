@@ -43,10 +43,6 @@ export const SHELF_VERBS = Object.freeze([
 
 export const SHELF_VERB_KEYS = Object.freeze(SHELF_VERBS.map((v) => v.key));
 
-export function shelfVerb(key) {
-  return SHELF_VERBS.find((v) => v.key === key) || null;
-}
-
 /** The once-per-profile stamp: state.player.hints['shelf:<key>']. */
 export function shelfHintKey(key) {
   return `shelf:${key}`;

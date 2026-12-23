@@ -58,6 +58,9 @@ export const SWARM_LESSON_DONE_AFTER = 2;
  *   lines    per device; `{key}` is `action`'s glyph, `{fire}` the fire control's
  *   then     the second line, shown while `stage` holds (the cast is open, the line is loaded …)
  *   done     the receipt that clears it (src/ui/swarmTeaching.js binds each to its bus event)
+ *   leadS    game seconds with the picture up before `lines` may show (`then` never waits for it)
+ *   loose    the first line when the subject is gone or off the glass: it stands beside whatever the
+ *            Rope would take
  *
  * Pure data: the sim loads this file, so it never imports the UI.
  */
@@ -67,15 +70,19 @@ function lesson(row) {
     ...row,
     lines: lines(row.lines),
     then: row.then ? lines(row.then) : null,
+    loose: row.loose ? lines(row.loose) : null,
   });
 }
 
 export const SWARM_ROUND_LESSONS = Object.freeze({
-  1: lesson({ id: 'rope', verb: 'rope', subject: 'ropeRock', action: 'tether', touchWord: 'Rope',
-    lines: { kbm: '{key} — swing.', touch: 'Tap {key} — swing.' },
+  // The game is the Rope, so it comes first, and it is taught when a ship has stuck, not when F was
+  // pressed. Until one has, this row stands in for rounds 2 and 3 too (SWARM_ROPE_LESSON_ROUNDS).
+  1: lesson({ id: 'rope', verb: 'rope', subject: 'spillCrate', action: 'tether', touchWord: 'Rope', leadS: 2,
+    lines: { kbm: '{key} — rope the crate.', touch: 'Tap {key} — rope the crate.' },
+    loose: { kbm: '{key} — rope it.', touch: 'Tap {key} — rope it.' },
     stage: 'lineLoaded',
-    then: { kbm: '{key} again — launch.', touch: 'Tap {key} again — launch.' },
-    done: 'ropeLaunch' }),
+    then: { kbm: 'Swing it into them.' },
+    done: 'haulGrew' }),
   // Second Helpings: wait for three Wasps inside one box, then teach the throw.
   2: lesson({ id: 'tk', verb: 'tk', subject: 'waspPack', action: 'telekinesis', touchWord: 'Telekinesis',
     lines: { kbm: 'Hold {key} — box them.', gamepad: '{key} — box them.', touch: 'Tap {key} — box them.' },
@@ -109,6 +116,14 @@ export const SWARM_ROUND_LESSONS = Object.freeze({
     done: 'plowLaunch' }),
 });
 
+/** A pilot no ship has ever stuck to gets the Rope row in every round up to this one. */
+export const SWARM_ROPE_LESSON_ROUNDS = 3;
+
+/** The third Rope line. It belongs to no round: it shows when `SWARM_HAUL_LESSON_AT` ships are stuck. */
+export const SWARM_HAUL_LESSON = lesson({ id: 'letGo', verb: 'throw', subject: 'haul', action: 'tether',
+  touchWord: 'Rope', lines: { kbm: '{key} lets go.' }, done: 'ropeLaunch' });
+export const SWARM_HAUL_LESSON_AT = 3;
+
 /** The lesson Round `wave` teaches, or null (boss rounds, and every round past the ladder). */
 export function swarmRoundLesson(wave) {
   return Number.isInteger(wave) ? SWARM_ROUND_LESSONS[wave] || null : null;
@@ -123,7 +138,7 @@ export const SWARM_FIRST_FACTS = Object.freeze({
 });
 
 // An intentional contact that retires throw instruction. Keep passive collisions,
-// plough pushes and shared impulse assists out of the first-hit lesson.
+// plow pushes and shared impulse assists out of the first-hit lesson.
 const THROW_CONTACT_TAGS = new Set([
   'telekinesis', 'massline_throw', 'massline', 'rope_throw', 'massline_whip',
   'tether_throw', 'tow_flail', 'line_throw',

@@ -51,9 +51,9 @@ test('captured Belt Outpost contact with a committed avoidance side reaches the 
       owner.step(1 / 60);
       const stage = resolveAutopilotTarget(state, autopilot)?.dockingStage;
       if (stage !== stages.at(-1)) stages.push(stage);
-      if (!autopilot.active) break;
+      if (autopilot.berthHolding) break;
     }
-    assert.equal(autopilot.active, false,
+    assert.equal(autopilot.berthHolding, true,
       `captured contact must escape instead of holding ${autopilot.distance.toFixed(3)} wu from the mouth`);
     assert.equal(autopilot.status, 'arrived');
     assert.equal(state.dockingCorridor?.phase, 'berthed');

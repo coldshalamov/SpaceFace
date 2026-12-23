@@ -107,6 +107,9 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // mining:ventReady row lives in the packet-C block at the foot of this table
   // (sfx_vent_chime, shared with the presentation route); it is not duplicated here.
   'mining:ventBonus': 'sfx_mining_impact',
+  'mining:volatileCracked': 'sfx_mining_impact',
+  'mining:volatileRuptured': 'sfx_hull_decompress',
+  'mining:rockSpent': SILENT('The asteroid:destroyed depleted voice owns the spent rock; this emit only files the core cleanup.'),
   'mining:richCoreChargeStart': 'sfx_mining_beam',
   'mining:richCoreCompleted': 'sfx_mining_impact',
   'mining:richCoreExposed': 'sfx_mining_impact',
@@ -183,12 +186,8 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // Hails speak as their own bark/comms line, never a second sting (npc:hailed's rule).
   'archive:courierHail': SILENT('The courier hails through its bark line.'),
   'vael:patrolHail': SILENT('The patrol hail speaks as its ledger bark line.'),
-  'choir:relicAlarm': SILENT('The relic alarm is the comms line from the Choir.'),
   // Claim disputes protest through their toasts, law reports and comms lines (salvage:claimJumped's rule).
   'frontier:disputeJumped': SILENT('The protest is the justice filing and the stead\'s log line.'),
-  'helix:noticeJumped': SILENT('The protest is the filed verdict, not a second sting.'),
-  'pitborn:claimJumped': SILENT('The protest is the filed suspicion and the claim toast.'),
-  'helix:lienScraped': SILENT('The scraping is the impact voices already heard; this is the lien record.'),
   // The interdiction pull is felt as thrust and says itself in the toast; the rope's weigh rides
   // the strain instrument, and the reading is the customs desk's record.
   'jump:interdictionWarning': SILENT('The pull is the toast and the felt thrust; no second siren.'),
@@ -272,6 +271,9 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'drill:cargoFull': SILENT('A full hold is a meter, not a sting.'),
   'drill:rockDepleted': 'sfx_asteroid_depleted',
   'drill:scanPulse': 'sfx_mining_scan_root',
+  // Packed fill seats like a placed machine: the mine cue owns the voice in the drill screen.
+  'drill:fill': 'sfx_cargo_seat',
+  'drill:beginRejected': REFUSAL_ROW,
   'drill:warn': SILENT('The drill warning is the existing alarm voice.'),
   'drill:approachStarted': SILENT('Approach is flight, already the thrust voice.'),
   'drill:approachCompleted': SILENT('Arrival is flight, not a new sting.'),
@@ -383,6 +385,11 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // keep their one owner in audioSystem._onKilled (the sfx.killConfirmed family).
   'player:death': 'sfx_death_sting',
   'entity:killed': 'sfx.killConfirmed',
+  // Voiced by the band radio's lost-search bark (player.lost_wanted_search); a recipe would double it.
+  'band:lostWantedSearch': SILENT('Voiced by the band radio lost-search bark; a recipe would double the line.'),
+
+  // The Mule's ram blade: a deep plate clang for a throw, a dead thud when something stops it.
+  'blade:struck': 'sfx_hero_wallop',
 
   // The telekinesis feel verbs are voiced by feelVerbCues (registerFeelVerbCues), the one
   // subscriber the table does not dispatch. The cast is the mass-pitched twang + shove with a
@@ -431,10 +438,10 @@ export function combatVerbCueRow(verbId) {
   return row;
 }
 
-export function combatVerbRecipe(verbId, payload) {
+export function combatVerbRecipe(verbId, payload, trick = null) {
   if (verbId === 'tether:cut') {
     if (payload?.slackDrop) return 'sfx_rope_drop';
-    if (payload?.launchDv > 0) return 'sfx_rope_launch';
+    if (payload?.launchDv > 0) return trick === 'Fling' ? 'sfx_trick_fling' : 'sfx_rope_launch';
   }
   const row = combatVerbCueRow(verbId);
   if (!row || row.recipe === 'SILENT') return '';
@@ -488,6 +495,7 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'drill:gasHit': 'audioSystem drill:gasHit',
   'drill:rockDepleted': 'audioSystem drill:rockDepleted',
   'drill:scanPulse': 'audioSystem drill:scanPulse',
+  'drill:fill': 'audioSystem drill:fill',
   'salvage:cutComplete': 'audioSystem salvage:cutComplete',
   'salvage:reactorTowedClear': 'salvage._onReactorTowedClear',
   'dock:docked': 'audioSystem._onDocked',
@@ -502,6 +510,7 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'lock:land': 'targetReticle via vfx audio:cue',
   'lock:break': 'targetReticle via vfx audio:cue',
   'hero:beat': 'feelVerbCues',
+  'blade:struck': 'feelVerbCues',
   'wreck:split': 'feelVerbCues',
   'player:death': 'audioSystem._onPlayerDeath',
   'entity:killed': 'audioSystem._onKilled',

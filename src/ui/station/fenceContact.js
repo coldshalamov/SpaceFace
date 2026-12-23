@@ -5,7 +5,9 @@
 // bar screen renders them like any other contact. The face is `localPortraitForContact(contact)`
 // (role 'smuggler', the slot is picked by hash32 in the roster). The scrub is owned by
 // the fence desk through `ui:talkContact`; explicit chart choices open the map in barContacts.
+// The network's toll and cover sales are owned by faction_understory through the same event.
 // This file never moves heat, credits, trust or discovery.
+import { CAST_BY_FENCE } from '../../data/cast/index.js';
 import { clinicFreightReadout } from '../../data/clinicFreightReadout.js';
 import { SECTORS } from '../../data/sectors.js';
 import { deniableBoardEpoch } from '../../data/deniableAftermath.js';
@@ -41,7 +43,11 @@ export function fenceBarContact(stationId, state) {
   // herself to that clean pilot at the bar — the wanted/trusted gate would otherwise keep
   // her invisible until they commit a second crime.
   const scaleLiarIntro = fence.quirk.appearsAfter47A === true;
-  if (!wanted && row.trust < 1 && fence.id !== 'fence_hesper_quill' && !scaleLiarIntro) return null;
+  // The Understory's quiet business (faction_understory.quietDesk): a toll owed, or a new name.
+  const quiet = state?.factionPresence?.desk?.quiet;
+  const debtCr = Number(quiet?.debtCr) || 0;
+  const coverCr = Number(quiet?.coverCr) || 0;
+  if (!wanted && row.trust < 1 && fence.id !== 'fence_hesper_quill' && !scaleLiarIntro && !debtCr) return null;
   const level = heatLevelFor(state && state.player && state.player.heat);
   const choices = [
     { id: 'fence_work', label: 'Any work?' },
@@ -61,6 +67,8 @@ export function fenceBarContact(stationId, state) {
     // label says the deal the fixer actually sells.
     choices.push({ id: 'fence_scrub', label: `Cool the record one notch (${fenceScrubCostCr(level, row.trust)} cr)` });
   }
+  if (debtCr) choices.push(quietChoice(state, 'fence_toll', `Pay the network's toll (${debtCr} cr)`, debtCr));
+  if (coverCr) choices.push(quietChoice(state, 'fence_cover', `Buy a new name (${coverCr} cr)`, coverCr));
   choices.push({ id: 'fence_bye', label: 'Keep it quiet.' });
   return {
     id: fenceContactId(fence),
@@ -70,10 +78,21 @@ export function fenceBarContact(stationId, state) {
     factionId: fence.factionId,
     line: fenceLine(fence, fenceSituation(row, deniableBoardEpoch(state))),
     fenceId: fence.id,
+    ...(CAST_BY_FENCE[fence.id] ? { portraitKey: CAST_BY_FENCE[fence.id].key } : {}),
     choices,
   };
 }
 
+const QUIET_DONE = Object.freeze({
+  fence_toll: 'That squares it. The network opens its doors to you again.',
+  fence_cover: 'New name, new papers. The old one never docked here.',
+});
+
+/** The price is read when the choice is drawn: the sim takes the money before the reply is spoken. */
+function quietChoice(state, id, label, costCr) {
+  const short = costCr - Math.floor(Number(state?.player?.credits) || 0);
+  return { id, label, refusal: short > 0 ? `Come back with the credits. You are ${short} cr short.` : null };
+}
 
 const PROTEUS_STATION = 'station_proteus';
 const PROTEUS_SECTOR = 'sector_proteus_well';
@@ -132,6 +151,10 @@ export function fenceBarReply(contact, choiceId, state, stationId) {
   }
   if (choiceId === 'clinic_freight_report' && fence.id === 'fence_hesper_quill') {
     return { text: clinicFreightReadout(state).text };
+  }
+  if (QUIET_DONE[choiceId]) {
+    const choice = contact.choices?.find((c) => c.id === choiceId);
+    return { text: choice ? choice.refusal || QUIET_DONE[choiceId] : 'Nothing owed. Nothing to sell you today.' };
   }
   if (choiceId === 'fence_scrub') {
     const ask = row.lastAsk;

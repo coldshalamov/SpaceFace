@@ -24,6 +24,10 @@ import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { createRunState } from '../src/core/runState.js';
 import { WEAPONS } from '../src/data/weapons.js';
+import { swarmFeel } from '../src/data/swarmFeelProfile.js';
+import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
+import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
+import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 
 const THUMP_IMPULSE = (() => {
   const def = WEAPONS.find((w) => w && w.id === 'wpn_concussion_cannon_m');
@@ -93,6 +97,7 @@ function makeState(nodes, { withPlayer = true } = {}) {
     player = makeBody({ id: 'player', type: 'ship', team: 0, hull: 300, hullMax: 300, mass: 10 });
     entities.set('player', player);
     state.player = player;
+    noteSwarmPilotAction(state); // a round holds all harm until the pilot's first act
   }
   return { state, bus, player };
 }
@@ -809,8 +814,8 @@ test('OVH-01c1 kick stamps — only heavy gun impulses qualify; a Pew/Hose-weigh
 });
 
 test('OVH-01c1 bosses — a Billiards / Wall Splat contact is a fixed chunk, never a one-shot', () => {
-  const run = (contact) => {
-    const { state, bus } = makeState(['bruiser_billiards', 'bruiser_wall_splat']);
+  const run = (contact, nodes = ['bruiser_billiards', 'bruiser_wall_splat']) => {
+    const { state, bus } = makeState(nodes);
     const kills = [];
     makeCollisionCtx(state, bus, kills);
     const boss = makeBody({
@@ -829,10 +834,12 @@ test('OVH-01c1 bosses — a Billiards / Wall Splat contact is a fixed chunk, nev
   };
   for (const contact of ['wall', 'foe']) {
     const { boss } = run(contact);
-    const lost = 6000 - boss.hull;
+    // The same bump costs a boss a few points with no node at all. The chunk goes on top of that.
+    const lost = 6000 - boss.hull, bump = 6000 - run(contact, []).boss.hull;
     assert.equal(boss.alive, true, `${contact}: the champion survives the structural hit`);
-    assert.ok(lost > 0 && lost <= PILOT_BOSS_STRUCTURAL_CHUNK + 1e-9,
-      `${contact}: the contact is capped at the fixed chunk (lost ${lost.toFixed(2)})`);
+    assert.ok(lost > 0 && lost - bump <= PILOT_BOSS_STRUCTURAL_CHUNK + 1e-9,
+      `${contact}: the node adds the fixed chunk and no more (lost ${lost.toFixed(2)}, ${bump.toFixed(2)} of it the bump)`);
+    if (contact === 'wall') assert.ok(Math.abs(lost - bump - PILOT_BOSS_STRUCTURAL_CHUNK) < 1e-6, 'and all of it reaches the hull');
   }
 });
 
@@ -924,26 +931,28 @@ test('evolution_meteor_shower — a Plow-launched rock kills every enemy it hits
   assert.notEqual(c.alive, false, 'a gun kick is not a Plow rock');
 });
 
-test('evolution_freight_train — what you tow on the Line kills an enemy no heavier than you', () => {
-  const { state, bus, foe } = evolutionScene(['evolution_freight_train']);
-  const towed = makeBody({ id: 'towed', team: 0, type: 'asteroid', hull: 500, hullMax: 500 });
-  state.entities.set(towed.id, towed);
-  state.player.tether = { active: true, targetId: 'towed' };
-  const light = foe('light');
-  emitImpact(bus, towed, light, { closing: 50 });
-  assert.equal(light.alive, false, 'the towed rock smashes it like a ram');
-  const heavy = makeBody({ id: 'heavy', team: 1, hull: 99999, mass: 500, extra: { data: { encounter: { id: 'enc' } } } });
-  heavy.physicsBody.mass = 500;
-  state.entities.set(heavy.id, heavy);
-  emitImpact(bus, towed, heavy, { closing: 50, tick: 12 });
-  assert.notEqual(heavy.alive, false, 'an enemy heavier than you survives the hit');
-  const plain = evolutionScene([]);
-  const t2 = makeBody({ id: 'towed', team: 0, type: 'asteroid', hull: 500 });
-  plain.state.entities.set(t2.id, t2);
-  plain.state.player.tether = { active: true, targetId: 'towed' };
-  const f2 = plain.foe('f2');
-  emitImpact(plain.bus, t2, f2, { closing: 50 });
-  assert.notEqual(f2.alive, false, 'without the evolution a tow is just a tow');
+test('evolution_freight_train — in Swarm your haul breaks a ship of any size', () => {
+  const swing = (nodes, { ruleset = 'swarm', mass = 150, boss = false, hull = 99999 } = {}) => {
+    const { state, bus } = evolutionScene(nodes);
+    if (ruleset !== 'swarm') state.run = { ...state.run, kind: 'adventure', ruleset: null };
+    const towed = makeBody({ id: 'towed', team: 0, type: 'asteroid', hull: 500, hullMax: 500, vel: { x: 60, z: 0 } });
+    state.entities.set(towed.id, towed);
+    state.player.tether = { active: true, targetId: 'towed' };
+    const target = makeBody({ id: 'target', team: 1, hull, mass,
+      extra: { data: { encounter: { id: 'enc' }, ...(boss ? { boss: { id: 'champion' } } : {}) } } });
+    state.entities.set(target.id, target);
+    emitImpact(bus, towed, target, { closing: 60 });
+    return target.alive;
+  };
+  assert.equal(swing(['evolution_freight_train']), false, 'the haul breaks a 150 Bruiser');
+  assert.notEqual(swing(['evolution_freight_train'], { boss: true }), false, 'a boss is not broken');
+  assert.notEqual(swing([]), false, 'without the evolution the Bruiser is too big for the haul');
+  const adventure = { ruleset: null };
+  assert.equal(swing(['evolution_freight_train'], { ...adventure, mass: 10 }), false,
+    'in Adventure a tow still smashes a ship no heavier than you');
+  assert.notEqual(swing(['evolution_freight_train'], { ...adventure, mass: 11 }), false,
+    'and in Adventure a heavier one still survives it');
+  assert.notEqual(swing([], { ...adventure, mass: 10 }), false, 'without the evolution a tow is just a tow');
 });
 
 test('evolution_pile_driver — a ship you ram leaves at your telekinesis throw speed, as your throw and your kick', async () => {
@@ -998,4 +1007,40 @@ test('evolution_pile_driver — the thrown ship is the player\'s body: with Bill
   const n2 = plain.foe('next');
   emitImpact(plain.bus, r2, n2, { closing: 50, tick: 11 });
   assert.notEqual(n2.alive, false, 'without Pile Driver a plain ram passes no kick on');
+});
+
+test('a ship you smash is dead on that contact: a knocked body, a wall and Freight Train', () => {
+  // The real ships, with the drives, guns and shields a hit can go into instead of the hull.
+  const smash = (kind, how) => {
+    const { state, bus } = makeState([how.node]);
+    if (!how.swarm) state.run = { ...state.run, kind: 'adventure', ruleset: null };
+    const kills = [];
+    makeCollisionCtx(state, bus, kills);
+    state.player.mass = state.player.physicsBody.mass = 40;
+    const spec = makeEnemySpawnSpec(kind, 1, { x: 0, z: 0 });
+    Object.assign(spec.data.ai, { spawnContext: 'encounter', forcePlayerTarget: true, huntPlayer: true });
+    const feel = swarmFeel(state);
+    const ship = { ...makeBody({ id: 'ship' }), ...(feel ? applySwarmFeelSpec(spec, kind, feel) : spec), id: 'ship', alive: true };
+    const other = makeBody({ id: 'other', ...how.other });
+    state.entities.set(ship.id, ship);
+    state.entities.set(other.id, other);
+    how.set?.({ state, ship, other });
+    const full = ship.hull + (ship.shield || 0);
+    emitImpact(bus, other, ship, { closing: 40, momentum: 40 });
+    return { alive: ship.alive, hull: ship.hull, full, credit: kills[0]?.killerId };
+  };
+  const ways = {
+    'a knocked body': { node: 'bruiser_billiards', swarm: true, other: { team: 0, type: 'wreck', hull: 500, vel: { x: 40, z: 0 } },
+      set: ({ state, other }) => stampKick(other, state) },
+    'a wall': { node: 'bruiser_wall_splat', swarm: true, other: { type: 'asteroid', team: 0, dynamic: false, mass: 1000 },
+      set: ({ state, ship }) => stampKick(ship, state) },
+    'Freight Train': { node: 'evolution_freight_train', other: { type: 'asteroid', team: 0, hull: 500, vel: { x: 40, z: 0 } },
+      set: ({ state, other }) => { state.player.tether = { active: true, targetId: other.id }; } },
+  };
+  for (const [name, how] of Object.entries(ways)) for (const kind of ['wasp_swarmer', 'detonator_dart']) {
+    const hit = smash(kind, how);
+    assert.ok(hit.full > 0);
+    assert.equal(hit.alive, false, `${kind} by ${name}: ${hit.hull} of ${hit.full} hull left`);
+    assert.equal(hit.credit, 'player');
+  }
 });

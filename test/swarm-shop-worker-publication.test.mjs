@@ -256,23 +256,13 @@ test('paused native worker replies publish draft/refit receipts with coherent ru
     assert.ok(refund.events.some((event) => event.t === 'run:awarded'));
     assert.equal(refund.domainUpdates.find((update) => update.segs.join('.') === 'run.credits')?.v, 366);
 
-    const partialTarget = nextThreeOffTicks(lane.host.domainDiffSeq, [creditNode]);
-    await advancePausedTo(partialTarget);
-    run.credits = 412;
-    const partialStale = await pausedReply();
-    assert.equal(updatePaths(partialStale.domainUpdates).has('run.credits'), false);
-    bus.emit('run:partialBanked', { wave: 10, credits: 46, totalCredits: 412 });
-    const partialBank = await pausedReply();
-    assert.ok(partialBank.events.some((event) => event.t === 'run:partialBanked'));
-    assert.equal(partialBank.domainUpdates.find((update) => update.segs.join('.') === 'run.credits')?.v, 412);
-
     const rejectedTarget = nextThreeOffTicks(lane.host.domainDiffSeq, [creditNode]);
     await advancePausedTo(rejectedTarget);
     assert.equal(creditNode.urgentSign, false);
     bus.emit('run:spendRejected', { reason: 'ordinary_spend' });
     assert.equal(creditNode.urgentSign, false, 'unrelated wallet rejections are not publication signals');
-    bus.emit('run:spendRejected', { reason: 'partial_bank' });
-    assert.equal(creditNode.urgentSign, true, 'the exact refit-bank rejection is bounded and observable');
+    bus.emit('run:spendRejected', { reason: 'crucible:purchase' });
+    assert.equal(creditNode.urgentSign, true, 'the exact Bench rejection is bounded and observable');
     const rejected = await pausedReply();
     assert.equal(updatePaths(rejected.domainUpdates).has('run.credits'), false,
       'an unchanged rejection signs without resending the balance');
@@ -329,7 +319,7 @@ test('paused native worker replies publish draft/refit receipts with coherent ru
 
     const busEvents = [
       'run:draftOffered', 'run:refitOffered', 'run:shopPurchased', 'run:draftRerolled',
-      'run:draftResolved', 'run:partialBanked', 'run:draftPickRejected', 'run:draftRerollRejected',
+      'run:draftResolved', 'run:draftPickRejected', 'run:draftRerollRejected',
       'run:refitChanged', 'run:spendRejected', 'run:awarded', 'run:spent',
     ];
     const beforeCleanup = new Map(busEvents.map((event) => [event, bus._listeners.get(event)?.size || 0]));

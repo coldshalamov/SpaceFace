@@ -12,7 +12,6 @@ import { vergeCourt, VERGE_PERMIT_TIERS } from '../src/systems/faction_verge.js'
 import { ARCHIVE_INDEX_HEAD } from '../src/data/factions/archive.js';
 import { VAEL_OVERRIDE_HEAD } from '../src/data/factions/vael.js';
 import { FRONTIER_WELD_HEAD } from '../src/data/factions/free.js';
-import { UNDERSTORY_SPORE_HEAD } from '../src/data/factions/understory.js';
 
 const owners = [archiveRedaction, vaelLiens, frontierHomesteads, understoryGardens, vergeCourt];
 const body = (sim, data = {}, x = 200, type = 'wreck') => sim.spawn({
@@ -130,7 +129,6 @@ for (const [owner, head, event] of [
   [archiveRedaction, ARCHIVE_INDEX_HEAD, 'archive:indexRead'],
   [vaelLiens, VAEL_OVERRIDE_HEAD, 'vael:overrideThrust'],
   [frontierHomesteads, FRONTIER_WELD_HEAD, 'frontier:welded'],
-  [understoryGardens, UNDERSTORY_SPORE_HEAD, 'understory:sporeSkin'],
 ]) test(`Survival retains equipped ${head.id} work and revokes a dead target`, () => {
   const f = boot([owner]);
   try {
@@ -145,7 +143,6 @@ for (const [owner, head, event] of [
       target.data.weldTargetId = joint.id;
       target.data.weldT = head.weldTimeS;
     }
-    if (owner === understoryGardens) target.data.sporeSkinTicks = Math.ceil(head.growS * 60);
     f.sim.step();
     assert.equal(events.length, 1);
     if (owner === vaelLiens) assert.ok(target.vel.x > 0);
@@ -266,7 +263,7 @@ test('Survival retains either machine contract and bodyless permit expiry', () =
       receiptId: 'retained-permit' };
     owner.deserialize(saved);
     f.bus.emit('save:loaded', {});
-    const expired = hear(f.bus, 'verge:permitLapsed');
+    const expired = hear(f.bus, 'comms:log');
     f.sim.step();
     assert.equal(f.state.verge.permit, null, 'restored pending authority still expires without a machine');
     assert.equal(expired.length, 1);

@@ -42,10 +42,6 @@ export function counterweightDiscovered(state) {
   return row(state)?.discovered === true;
 }
 
-export function counterweightVenueAnchor() {
-  return venueAnchorGlobal();
-}
-
 /** Player/venue spatial facts for gating offers. */
 export function counterweightVenueFacts(state) {
   const anchor = venueAnchorGlobal();

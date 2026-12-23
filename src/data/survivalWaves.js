@@ -56,9 +56,6 @@ export const SURVIVAL_ARENA_PHASES = Object.freeze([
   'boss',
 ]);
 
-// DEFAULT_MAX at src/systems/spawnBudget.js:26 — do not import the private constant.
-const SPAWN_BUDGET_DEFAULT_MAX = 24;
-
 const ENEMY_IDS = new Set(ENEMY_TYPES.map((enemy) => enemy.id));
 /** PQ-140 — authored mass per roster id, for the physical-problem props gate below. */
 const ROLE_SET = new Set(SURVIVAL_WAVE_ROLES);

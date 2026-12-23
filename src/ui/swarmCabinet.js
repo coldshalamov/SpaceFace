@@ -172,6 +172,19 @@ const node = (doc, tag, cls, text) => {
 
 export function renderCabinetBoard(doc, profile, options = {}) {
   const band = node(doc, 'section', 'sf-crres__band sf-cabinet-board');
+  if (options.compact) {
+    // A pair of local scores shares the initials line. The door keeps the full board.
+    band.setAttribute('aria-label', 'Local board');
+    const best = cabinetBoardRows(profile, options).slice(0, 2);
+    band.appendChild(node(doc, 'span', 'sf-cabinet-board__label', 'Local'));
+    for (const row of best) {
+      const name = row.initials || (row.id === options.current ? 'You' : 'Guest');
+      const score = node(doc, 'span', 'sf-cabinet-board__score', name + ' ' + row.result.score);
+      score.dataset.entryId = row.id;
+      band.appendChild(score);
+    }
+    return band;
+  }
   band.appendChild(node(doc, 'h2', 'k-caps', 'Local board'));
   const rows = cabinetBoardRows(profile, options);
   if (!rows.length) band.appendChild(node(doc, 'p', 'k-t-fine', 'Finish a Swarm run to start this local board.'));
@@ -180,12 +193,14 @@ export function renderCabinetBoard(doc, profile, options = {}) {
     if (row.group !== group) {
       group = row.group;
       const res = row.result;
-      band.appendChild(node(doc, 'p', 'k-t-fine', `${survivalArenaById(res.arenaId)?.label || 'Arena'}${res.dailyDateKey ? ` · Daily ${res.dailyDateKey}` : ' · Free play'} · ${res.recordRules.difficulty}`));
+      band.appendChild(node(doc, 'p', 'k-t-fine', `${survivalArenaById(res.arenaId)?.label || 'Arena'}${res.dailyDateKey ? ` · Daily ${res.dailyDateKey}` : ''}`));
       list = node(doc, 'ul', 'k-rows'); band.appendChild(list);
     }
     const p = roundProgress(row.result);
-    const progress = row.rank === null ? 'Progress unknown' : `${p.roundThreatResolved}/${p.roundThreatBudget}`;
-    const li = node(doc, 'li', 'k-row', `${row.rank === null ? '—' : row.rank} · ${row.initials || '—'} · Round ${p.highestRoundEntered ?? '?'} · ${progress} · ${row.result.score} points`);
+    const li = node(doc, 'li', 'k-row', [
+      row.rank == null ? 'Unranked' : '#' + row.rank, row.initials || 'Guest',
+      p.highestRoundEntered != null && 'Round ' + p.highestRoundEntered, row.result.score + ' points',
+    ].filter(Boolean).join(' · '));
     li.dataset.entryId = row.id; list.appendChild(li);
   }
   return band;
@@ -196,11 +211,7 @@ export function createCabinetEntryBand({ doc, result, onSaved = () => {} }) {
   const entry = profile.cabinet.entries.find(row => row.id === result?.cabinetEntryId);
   if (!entry) return null;
   const band = node(doc, 'section', 'sf-crres__band sf-cabinet-entry');
-  const heading = node(doc, 'h2', 'k-caps', 'Enter your initials.');
-  // Beat the plate's important font shorthand so the governor preserves stencil capitals and tracking.
-  heading.style.setProperty('font-family', 'var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", sans-serif)', 'important');
-  band.appendChild(heading);
-  const label = node(doc, 'label', 'k-t-fine', 'Three letters or digits');
+  const label = node(doc, 'label', 'k-t-fine', 'Initials');
   const input = node(doc, 'input', 'k-input'); input.type = 'text'; input.maxLength = 3;
   input.setAttribute('maxlength', '3'); input.setAttribute('aria-label', 'Your initials');
   input.value = entry.initials || ''; input.autocomplete = 'off'; label.appendChild(input); band.appendChild(label);
@@ -277,17 +288,19 @@ export function createCabinetEntryBand({ doc, result, onSaved = () => {} }) {
   actions.appendChild(save); actions.appendChild(skip); band.appendChild(actions);
   const status = node(doc, 'p', 'k-t-fine'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   band.appendChild(status);
-  let board = renderCabinetBoard(doc, profile, { recordRules: entry.result.recordRules, dailyDateKey: entry.result.dailyDateKey || null });
+  const boardOptions = { recordRules: entry.result.recordRules, dailyDateKey: entry.result.dailyDateKey || null,
+    compact: true, current: entry.id };
+  let board = renderCabinetBoard(doc, profile, boardOptions);
   band.appendChild(board);
   save.addEventListener('click', () => {
     const saved = submitCabinetInitials(entry.id, input.value);
     status.textContent = saved.ok ? `Saved as ${saved.initials}.` : saved.reason;
     if (!saved.ok) return;
     input.value = saved.initials;
-    const replacement = renderCabinetBoard(doc, saved.profile, { recordRules: entry.result.recordRules, dailyDateKey: entry.result.dailyDateKey || null });
+    const replacement = renderCabinetBoard(doc, saved.profile, boardOptions);
     band.removeChild(board); board = replacement; band.appendChild(board); onSaved(saved.initials);
   });
-  skip.addEventListener('click', () => { status.textContent = 'Skipped. Retry or return whenever you are ready.'; });
+  skip.addEventListener('click', () => { status.textContent = 'Skipped.'; });
   // Enter in the field saves, the way a cabinet takes initials. The plate's Enter-for-Again key
   // handler skips text fields, so without this the press would do nothing.
   input.addEventListener('keydown', (e) => {

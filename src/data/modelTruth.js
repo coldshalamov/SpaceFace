@@ -2,6 +2,7 @@
 // scripts/model-truth-census.mjs. Sim, camera, weapons, and labels import this module.
 
 import { isMothlightTender, MOTHLIGHT_GUN_SOCKET } from './mothlightBody.js';
+import { isFreightMule } from './wholeShipVisualIdentity.js';
 import { fetchBootBytes } from '../runtime/bootFetch.js';
 import {
   CAMERA_NEAR_MARGIN_WU,
@@ -15,28 +16,16 @@ import {
   throatOpen,
 } from './modelTruthMath.js';
 import {
-  boltRadiusFromPlanar,
-  fittedSocketLocal,
-  hitVolumeFromRow,
-  measuredHardpointFromRow,
-  mineSensorRadiusFromPlanar,
-  mountFractionsFromRow,
-  nozzleWorldFromRow,
-  placeDrawScaleFromRow,
-  plumeSocketNameFromNames,
-  trailSocketNameFromNames,
-  plumeWorldFromRow,
-  ropeEndFromRow,
-  shotWorldFromRow,
-  socketWorldFromRow,
-  unmeasuredHitVolumeIds,
-  weaponSocketNameForSlot,
+  boltRadiusFromPlanar, fittedSocketLocal, hitVolumeFromRow, mineSensorRadiusFromPlanar,
+  mountFractionsFromRow, nozzleWorldFromRow, placeDrawScaleFromRow, plumeSocketNameFromNames,
+  trailSocketNameFromNames, ropeEndFromRow, shotWorldFromRow, socketWorldFromRow,
+  unmeasuredHitVolumeIds, weaponSocketNameForSlot,
 } from './modelTruthMounts.js';
 
 // The full census is a fetched JSON asset instead of a multi-megabyte bundled JS string.
 // Pin the LF bytes of modelTruthCensus.json in both page and worker builds.
 // Node consumers initialize from the canonical source JSON during import.
-const CENSUS_SHA256 = '9b9d200b5f25ce4909b7d58d7dd4d80d6fcd184bc06745ce113c3515a2e08c68';
+const CENSUS_SHA256 = 'eb1b034689ca7e3340851a5d167b35fddeef8b87a454415b0be402e2ca190e56';
 
 /** A plain object whose real contents are built synchronously on first property access. */
 function deferredObject(build) {
@@ -236,6 +225,10 @@ export function modelTruthRowForEntity(entity) {
   // A capital hull's own body id wins: its defId is the stock hull it was spawned from (ship_leviathan).
   // Arena bosses with their own model take its contact skin before the encounter's stock body.
   const dressing = data.bossDressing?.kind ?? data.bossDressing;
+  // A freight Mule is measured from the body it wears, never from the pilot's ram truck.
+  const freight = isFreightMule(data) && (byIdMap().get(`traffic:${data.trafficRole}`)
+    || byIdMap().get(`mule:${entity.factionId || data.factionId}`) || byIdMap().get('traffic:hauler'));
+  if (freight) return freight;
   const row = ((dressing === 'tidal_engine' || dressing === 'manifold_warden') && byIdMap().get(dressing))
     || (data.capitalBodyId && byIdMap().get(data.capitalBodyId))
     || (data.defId && byIdMap().get(data.defId))
@@ -449,10 +442,6 @@ function stationRow(entity) {
   return modelTruthRow('place_station_trade_hub');
 }
 
-export function modelTruthCameraMarginWu() {
-  return CAMERA_NEAR_MARGIN_WU;
-}
-
 export function modelTruthFlightTolerance(entity) {
   const row = modelTruthRowForEntity(entity);
   const radius = row && row.shell ? row.shell.silhouetteRadius : Number(entity && entity.radius) || 0;
@@ -616,11 +605,6 @@ export function modelTruthTrailSocketName(entity) {
   return cachedRowSocketName(_trailSocketNameByRow, row, trailSocketNameFromNames);
 }
 
-export function modelTruthPlumeOrigin(entity) {
-  const row = rowFor(entity);
-  return row ? plumeWorldFromRow(row, entity) : null;
-}
-
 export function modelTruthNozzleOrigin(entity) {
   const row = rowFor(entity);
   return row ? nozzleWorldFromRow(row, entity) : null;
@@ -630,12 +614,6 @@ export function modelTruthRopeEnd(entity) {
   const row = rowFor(entity);
   if (!row) return null;
   return ropeEndFromRow(row, entity);
-}
-
-export function modelTruthMeasuredHardpoint(entity) {
-  const row = rowFor(entity);
-  if (!row) return null;
-  return measuredHardpointFromRow(row, entity);
 }
 
 export function modelTruthMountFractions(defId, prefix) {

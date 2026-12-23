@@ -13,15 +13,18 @@
 // dead one). Same buffer contract as dockApproachBeacons.js: typed arrays grown by the caller,
 // fixed Uint16 indices, draw count moves; the adapter binds one additive mesh.
 //
-// Lamp language: ONE flat amber diamond lying over the hulk (the dock-sodium family tint),
-// breathing at a work-light rhythm, plus a smaller hot core so the lamp survives bloom.
+// Lamp language: the hulk is still hot where it tore. A few ragged tears glow along its broken edge (the
+// dock-sodium family tint), breathing at a work-light rhythm, and sparks crawl off them. Every glint is a thin
+// kite, hot across its waist and black at both points, so none of it can read as a flat card.
 
 /** Readability cull: past this range the lamp is a sub-pixel glint; skip the wreck. */
 export const SALVAGE_LAMP_MAX_RANGE_WU = 1200;
 /** One mesh, one draw call; six paying wrecks fit a furball's aftermath with margin. */
 export const SALVAGE_LAMP_CAP = 6;
-/** Quads per wreck: the outer diamond + the hot inner core. */
-export const SALVAGE_LAMP_QUADS_PER_WRECK = 2;
+/** Glowing tears along the hull's edge, then the sparks that leave them. One quad each. */
+export const SALVAGE_LAMP_TEARS = 6;
+export const SALVAGE_LAMP_SPARKS = 7;
+export const SALVAGE_LAMP_QUADS_PER_WRECK = SALVAGE_LAMP_TEARS + SALVAGE_LAMP_SPARKS;
 
 export const SALVAGE_LAMP_PERIOD_S = 2.4;
 export const SALVAGE_LAMP_ARM_WARN_S = 8; // salvageActions COOKER_WARN_S
@@ -35,9 +38,10 @@ export const SALVAGE_LAMP_BREATH = 0.5;
 /** Dock-lamp sodium: the same family that lights quays and apron pylons. */
 export const SALVAGE_LAMP_COLOR_HEX = 0xffb66b;
 export const SALVAGE_LAMP_Y = 0.45;
-/** Diamond halfwidth as a fraction of the wreck radius: a halo, not a spotlight cone. */
+/** The reach of the glow as a fraction of the wreck radius: the torn edge, not a halo. */
 export const SALVAGE_LAMP_RADIUS_FRAC = 0.95;
-export const SALVAGE_LAMP_CORE_FRAC = 0.45;
+/** One spark's life. Reduced motion holds each spark where it left the plate. */
+export const SALVAGE_LAMP_SPARK_S = 0.9;
 
 /**
  * Does this wreck still pay? Same live predicate aftermathWrecks uses — any pool entry > 0.
@@ -103,7 +107,7 @@ export function salvageLampGlow01(id, simTime, reduced = false, reactor = null) 
   return trough + (peak - trough) * breathe;
 }
 
-/** Halfwidth of a wreck's lamp diamond in world units. NaN-safe. */
+/** Reach of a wreck's glow in world units. NaN-safe. */
 export function salvageLampHalfWidthWu(radius) {
   const r = Number(radius);
   return Math.max(2.5, (Number.isFinite(r) && r > 0 ? r : 7) * SALVAGE_LAMP_RADIUS_FRAC);
@@ -127,13 +131,18 @@ export function createSalvageLampGeometry() {
   return { positions, colors, indices, indexCount: 0, quadCapacity };
 }
 
+/** A deterministic 0..1 roll for one glint of one wreck. */
+function glintRoll(seed, k) {
+  const v = Math.sin(seed * 127.1 + k * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
 /**
- * Write one wreck's lamp (outer diamond + hot core, flat on the play plane) into the shared
- * pool. `baseQuads` is the quad count already written this frame — emission appends and
- * `out.indexCount` reports the POOL total, so the adapter can dress several wrecks into one
- * draw call. No geometry moves between frames; only the color brightness breathes.
+ * Write one wreck's torn edge and sparks, flat on the play plane, into the shared pool. `baseQuads` is the quad count
+ * already written this frame: emission appends and `out.indexCount` reports the POOL total, so the adapter can dress
+ * several wrecks into one draw call. `id` fixes where the tears lie; `simTime` walks the sparks.
  */
-export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0) {
+export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0, id = 0, simTime = 0, reduced = false) {
   if (!out || !out.positions || !out.colors) return out;
   const base = Math.max(0, Math.trunc(Number(baseQuads) || 0));
   if (base === 0) out.indexCount = 0;
@@ -143,27 +152,52 @@ export function writeSalvageLampQuads(out, x, z, halfW, glow01, baseQuads = 0) {
   const cr = ((SALVAGE_LAMP_COLOR_HEX >> 16) & 255) / 255;
   const cg = ((SALVAGE_LAMP_COLOR_HEX >> 8) & 255) / 255;
   const cb = (SALVAGE_LAMP_COLOR_HEX & 255) / 255;
-  const y = SALVAGE_LAMP_Y;
+  const seed = salvageLampPhase(id);
+  const p = out.positions, c = out.colors;
   let emitted = base;
 
-  const emitDiamond = (hw, bright) => {
+  // Corners 0 and 2 are the hot waist, 1 and 3 the black points; the quad's diagonal runs along the waist.
+  const emitGlint = (gx, gz, angle, length, width, bright, heat) => {
     if (emitted >= out.quadCapacity) return;
     const o = emitted * 12;
-    const p = out.positions, c = out.colors;
-    p[o] = x - hw; p[o + 1] = y; p[o + 2] = z;
-    p[o + 3] = x; p[o + 4] = y; p[o + 5] = z - hw;
-    p[o + 6] = x + hw; p[o + 7] = y; p[o + 8] = z;
-    p[o + 9] = x; p[o + 10] = y; p[o + 11] = z + hw;
+    const ax = Math.cos(angle) * length, az = Math.sin(angle) * length;
+    const wx = -Math.sin(angle) * width, wz = Math.cos(angle) * width;
+    p[o] = gx + wx; p[o + 2] = gz + wz;
+    p[o + 3] = gx + ax; p[o + 5] = gz + az;
+    p[o + 6] = gx - wx; p[o + 8] = gz - wz;
+    p[o + 9] = gx - ax; p[o + 11] = gz - az;
     for (let v = 0; v < 4; v++) {
-      c[o + v * 3] = cr * bright;
-      c[o + v * 3 + 1] = cg * bright;
-      c[o + v * 3 + 2] = cb * bright;
+      const b = v % 2 ? 0 : bright;
+      p[o + v * 3 + 1] = SALVAGE_LAMP_Y;
+      c[o + v * 3] = cr * b;
+      c[o + v * 3 + 1] = cg * b * (0.55 + 0.45 * heat);
+      c[o + v * 3 + 2] = cb * b * (0.3 + 0.7 * heat);
     }
     emitted += 1;
   };
 
-  emitDiamond(halfW, glow);
-  emitDiamond(halfW * SALVAGE_LAMP_CORE_FRAC, Math.min(1.25, glow * 1.35));
+  const tearAngle = k => (k + 0.8 * glintRoll(seed, k)) / SALVAGE_LAMP_TEARS * Math.PI * 2;
+  for (let k = 0; k < SALVAGE_LAMP_TEARS; k++) {
+    const at = tearAngle(k);
+    const r = halfW * (0.58 + 0.3 * glintRoll(seed, k + 20));
+    // Along the torn edge, but never square to it: ripped plate, not a ring.
+    const lean = at + Math.PI / 2 + (glintRoll(seed, k + 40) - 0.5) * 1.5;
+    emitGlint(x + Math.cos(at) * r, z + Math.sin(at) * r, lean,
+      halfW * (0.14 + 0.2 * glintRoll(seed, k + 60)), halfW * (0.022 + 0.028 * glintRoll(seed, k + 80)),
+      glow * 2.8, 0.55 * glow);
+  }
+  const t = Number.isFinite(simTime) ? simTime : 0;
+  for (let k = 0; k < SALVAGE_LAMP_SPARKS; k++) {
+    const turn = (reduced ? 0 : t / SALVAGE_LAMP_SPARK_S) + glintRoll(seed, k + 100);
+    const life = Math.floor(turn);
+    const age = turn - life;
+    const roll = life * 7 + k;
+    const from = tearAngle(Math.floor(glintRoll(seed, roll + 120) * SALVAGE_LAMP_TEARS));
+    const angle = from + (glintRoll(seed, roll + 140) - 0.5) * 0.9;
+    const r = halfW * (0.62 + 0.75 * age * (1.6 - 0.6 * age));
+    emitGlint(x + Math.cos(angle) * r, z + Math.sin(angle) * r, angle,
+      halfW * (0.09 - 0.05 * age), halfW * 0.014, glow * 3 * (1 - age) ** 1.5, 1 - 0.8 * age);
+  }
   out.indexCount = emitted * 6;
   return out;
 }

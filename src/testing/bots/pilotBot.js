@@ -291,7 +291,6 @@ export class PilotBot {
     this.ropeManualThrowTick = -1;
     this.ropeThrowAim = null;
     this.ropeHammerTargetId = null;
-    this.lineKeyPressed = false;
     this.hammerAimId = null;
     this.hammerAimSinceTick = -1;
     this.hammerRestUntilTick = -1;
@@ -671,11 +670,6 @@ export class PilotBot {
       actionLine = power.line;
       activeVerb = power;
     }
-    // F is a toggle. The input bridge releases and re-presses a one-shot key on its second tick
-    // unless the intent still holds it, and that second press would drop what the first one
-    // caught (or catch again straight after a release). One decision is one press.
-    if (this.lineKeyPressed) movement.keys.add('KeyF');
-    this.lineKeyPressed = activeVerb?.code === 'KeyF';
 
     if (target) {
       if (!aim) {

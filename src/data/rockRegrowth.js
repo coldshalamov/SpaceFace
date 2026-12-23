@@ -27,5 +27,3 @@ export const ROCK_REGROWTH = Object.freeze({
   // 600 WU from the pilot is out of frame with margin.
   offscreenWu: 600,
 });
-
-export const ROCK_REGROWTH_POLICY_ID = 'rock.regrowth.v1';

@@ -32,10 +32,6 @@ export const BEACON_LAMP_WARN_S = 8;
 // Steady-vs-double-flash is the greyscale cue: safe never pulses, hazard never holds.
 export const BEACON_SAFE_STEADY_GLOW = 0.85;
 
-// Warn (hazard): the lamp-bus double-pulse channel — period owned by lampBus.js
-// (BEACON_HAZARD_LAMP_CHANNEL.period), two taps then an unlit gap (floor 0).
-export const BEACON_WARN_PERIOD_S = 1.0;
-
 // Running light: permanent buoys breathe slow and shallow, always lit.
 export const BEACON_RUNNING_PERIOD_S = 4.8;
 export const BEACON_RUNNING_FLOOR = 0.42;

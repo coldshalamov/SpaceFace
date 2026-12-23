@@ -11,7 +11,7 @@ import { getPromptDevice } from './bindings.js';
 import { controlPrompt } from './controlPrompts.js';
 import { isSwarmGlass, swarmGlassAdmits, swarmCalloutText } from './swarmGlass.js';
 import { attentionAdmits, isAdventureFlight, plainCallout, receiptSource } from './attentionGlass.js';
-import { playerInHostileFight, PLAYER_FIGHT_DEFAULT_WEAPONS_RANGE } from '../systems/playerFight.js';
+import { playerInHostileFight } from '../systems/playerFight.js';
 import { playerImpulseCharges } from '../systems/powerVerbs.js';
 import { counted } from './numberFormat.js';
 import { getStage } from './stage.js';
@@ -20,7 +20,6 @@ import { injectOrrery } from './orrery/tokens.js';
 
 export const RECEIPT_MAX = 2;
 export const HUD_ATTENTION_HULL_HIT_WINDOW_S = 8;
-export const HUD_ATTENTION_DEFAULT_WEAPONS_RANGE = PLAYER_FIGHT_DEFAULT_WEAPONS_RANGE;
 
 /**
  * Resolve the single flight HUD attention state (`teach` | `fight` | `calm`).
@@ -283,10 +282,10 @@ export function admitReceipt({
       return { admit: false, reason: 'adventure-glass' };
     }
   }
-  // OPENING-1b: while the opening rail speaks (until the first dock) the glass carries one voice -
+  // OPENING-1b: until the first job is handed in the flight glass carries one voice -
   // the objective line and the verb tag. Sector wire, calendar, rumor and hint toasts wait; errors,
   // warnings, stunt/throw words and the tutorial's own lines still draw.
-  if (openingQuiet(state) && !charonDiscovery) {
+  if (openingQuiet(state) && state.ui?.docked !== true && !charonDiscovery) {
     const k1 = String(kind || 'info');
     if (k1 === 'info' && channel !== 'tutorial' && channel !== 'massline' && channel !== 'stunt') {
       return { admit: false, reason: 'opening-quiet' };

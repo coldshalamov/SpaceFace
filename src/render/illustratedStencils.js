@@ -15,9 +15,6 @@ import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import { civilLiveryFor } from '../data/palettes.js';
 
 const SHEET = 1024;
-// The beam only spans size.z/spanMax of the sheet on a typical hull, so every mark stays inside
-// this central band; marks drawn outside it would exist only on absurdly wide hulls.
-const V_BAND = [0.30, 0.70];
 
 // Matches SHIP_DECALS in src/core/shipAppearance.js (minus 'none', which draws nothing).
 export const STENCIL_STYLE_IDS = Object.freeze([

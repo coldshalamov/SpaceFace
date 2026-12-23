@@ -10,7 +10,7 @@ import { createBus } from '../src/core/eventBus.js';
 import { crucibleSetupFor, crucibleLaunchConfig } from '../src/ui/crucibleLaunch.js';
 import { requestSandboxGame } from '../src/ui/sandbox/sandboxSetup.js';
 
-test('native draft stock mirrors real purchase, refusal and held-card custody', async () => {
+test('native Bench mirrors purchase, refusal and detached stock', async () => {
   const lane = createSimHost();
   try {
     const init = await lane.init({ profile: 'production', seed: 4242,
@@ -36,32 +36,30 @@ test('native draft stock mirrors real purchase, refusal and held-card custody', 
     await send({ kind: 'mode', mode: 'loading' }, { kind: 'rpc', id: 'arena', op: 'newGameBoot', args: { opts } });
     const state = lane.host.state;
     const native = lane.host.registry.get('survivalDraft');
-    assert.equal(state.run.phase, 'draft');
+    for (const nextPhase of ['arena_intro', 'wave_intro', 'active', 'cleanup', 'draft', 'refit']) {
+      if (state.run.phase === nextPhase) continue;
+      if (nextPhase === 'cleanup') state.run.wave = 10;
+      lane.host.bus.emit('run:transitionRequested', { expectedPhase: state.run.phase, nextPhase, reason: 'test', tick: state.tick });
+    }
+    await send();
+    assert.equal(state.run.phase, 'refit');
     assert.ok(native.currentOffers().length > 0);
     assert.deepEqual(facade.currentOffers(), native.currentOffers(), 'main shows native stock, not an invented catalogue');
     const stableSnapshot = state.survivalDraftPublic;
     await send();
     assert.equal(state.survivalDraftPublic, stableSnapshot, 'paused frames reuse unchanged native stock');
-    // 6726efe18b: every Swarm run starts at zero — no stake purse reaches the wallet — so the
-    // opening shelf prices against 0 credits and nothing is affordable. Fund the wallet through
-    // the run's own award seam (the same seam the purse used) so the purchase path stays real.
-    await send({ kind: 'busEmit', emit: 'run:awardRequested', payload: { credits: 300, reason: 'test:purse' } });
-    const buy = facade.currentOffers().find(row => row.available && Number.isInteger(row.slotIndex) && row.price > 0);
-    assert.ok(buy, 'the actual opening stock offers a legal purchase');
-    const held = facade.currentOffers().find(row => row.id !== buy.id && Number.isInteger(row.slotIndex) && !row.purchased);
-    assert.ok(held);
-    await send({ kind: 'busEmit', emit: 'run:draftLockRequested', payload: { offerId: held.id } });
-    assert.equal(facade.currentOffers().find(row => row.id === held.id).held, true,
-      JSON.stringify({ held: held.id, native: native.currentOffers().find(row => row.id === held.id)?.held,
-        published: state.survivalDraftPublic?.offers.find(row => row.id === held.id)?.held, lock: native._locked?.id }));
+    lane.host.bus.emit('run:awardRequested', { credits: 3000, reason: 'test:purse' });
+    await send();
+    const buy = facade.currentOffers().find(row => row.available && row.kind === 'hull' && row.price > 0);
+    assert.ok(buy);
     const detached = facade.currentOffers();
-    detached.find(row => row.id === held.id).held = false;
-    assert.equal(facade.currentOffers().find(row => row.id === held.id).held, true, 'UI reads cannot mutate native custody');
+    detached.find(row => row.id === buy.id).price = 0;
+    assert.equal(facade.currentOffers().find(row => row.id === buy.id).price, buy.price);
 
     const credits = state.run.credits;
     await send({ kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: buy.id } });
     assert.equal(state.run.credits, credits - buy.price);
-    assert.equal(state.player.ownedShips[state.player.activeShipIndex].fittings[buy.slotIndex], buy.defId);
+    assert.equal(state.player.ownedShips[state.player.activeShipIndex].defId, buy.defId);
     const boughtRow = facade.currentOffers().find(row => row.id === buy.id);
     assert.ok(!boughtRow || boughtRow.purchased, 'settled stock removes or marks the purchased row');
     assert.deepEqual(facade.currentOffers(), native.currentOffers());
@@ -76,16 +74,10 @@ test('native draft stock mirrors real purchase, refusal and held-card custody', 
     assert.equal(JSON.stringify(state.player.ownedShips), fittings);
     assert.equal(facade.preparationReceipt().outcome, 'denied');
     assert.equal(facade.lastNotice(), native.lastNotice());
-    await send({ kind: 'busEmit', emit: 'run:draftLockRequested', payload: { offerId: buy.id } });
-    assert.equal(facade.currentOffers().find(row => row.id === held.id).held, true,
-      'holding a spent card is refused without displacing the existing held card');
     await send({ kind: 'busEmit', emit: 'run:draftRerollRequested', payload: {} });
-    assert.equal(state.run.credits, settledCredits, 'the full-stock armory refuses a reroll without charging');
-    assert.ok(facade.currentOffers().some(row => row.id === held.id && row.held),
-      'a refused reroll preserves actual native held-card custody');
+    assert.equal(state.run.credits, settledCredits);
     assert.deepEqual(facade.rerollState(), native.rerollState());
-
-    await send({ kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
+    await send({ kind: 'busEmit', emit: 'run:refitCloseRequested', payload: {} });
     await send({ kind: 'rpc', id: 'ordinary-game', op: 'newGameBoot', args: { opts: { seed: 4242 } } });
     assert.equal(state.run.phase, 'inactive');
     assert.equal(state.survivalDraftPublic, null);
@@ -93,6 +85,5 @@ test('native draft stock mirrors real purchase, refusal and held-card custody', 
     assert.equal(facade.preparationReceipt(), null, 'closed-run receipts are not campaign or next-run state');
   } finally {
     lane.shutdown();
-    assert.equal(lane.host.draftReadUnsubscribe, null, 'the ephemeral stock listener releases at host shutdown');
   }
 });

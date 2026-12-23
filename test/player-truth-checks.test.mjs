@@ -9,7 +9,7 @@ import {
   isLoadingAssetState, gradeSoftwareFrameTime, frameLoadNoise, checkOffscreenMarker, edgeMarkerSide, probeDead, pinnedSpans,
 } from '../scripts/player-truth/checks.mjs';
 import { classifyEntity } from '../src/testing/playerTruth/reader.js';
-import { auditItems, classifyArmoryArrival, formatArmoryMiss, formatSwarmTutorialMiss, SWARM_TUTORIAL_MISS, ARMORY_WORLD_GRACE_MS, classifyPreparationScreen, notePreparationWait, waitForPreparationLaunch, PREPARATION_UNEXPECTED_MS } from '../scripts/player-truth/routes.mjs';
+import { auditItems } from '../scripts/player-truth/routes.mjs';
 import { separation, sampleBox, rimMatchesThreat, threatMarkerCredit, THREAT_MARKER } from '../scripts/player-truth/readability.mjs';
 import { offscreenShooterMarker } from '../src/ui/threatHalo.js';
 import { renderVerdict } from '../scripts/player-truth/verdict.mjs';
@@ -597,94 +597,6 @@ test('score credited before the first flight input fails', async () => {
   trace.samples[2].run.sc = 0;
   assert.equal(checkRewardBeforeInput(trace).status, 'PASS');
 });
-
-test('preparation names a Rearm screen in about 30s and keeps waiting on the armory', async () => {
-  const rearm = { visible: true, title: 'Rearm', sub: 'Wave 0 cleared. Nothing new fits this hull.', stamp: 'SWARM / REARM', top: 'crucibleDraft', launch: false };
-  const armory = { visible: true, title: 'Armory', sub: 'Wave 0 cleared. Nothing new fits this hull.', stamp: 'SWARM / REARM', top: 'crucibleDraft', launch: false };
-  const opening = { visible: true, title: 'Armory', sub: 'Fit out before round 1 — the purse is already open.', top: 'crucibleDraft', mode: 'flight', phase: 'draft', launch: false };
-  assert.equal(classifyPreparationScreen(rearm).status, 'unexpected');
-  assert.equal(classifyPreparationScreen(rearm).name, 'REARM');
-  assert.equal(classifyPreparationScreen(armory).status, 'waiting');
-  assert.equal(classifyPreparationScreen(opening).status, 'waiting');
-  assert.equal(classifyPreparationScreen({ ...opening, title: 'Ship equipment', sub: '' }).status, 'waiting');
-  assert.equal(classifyPreparationScreen({ ...opening, mode: 'loading', launch: true }).status, 'waiting');
-  const openingReview = { ...opening, mode: 'loading', launch: true, openingArmory: true,
-    dialog: 'crucibleDraft', ruleset: 'swarm', loadingOverlay: 'hidden' };
-  assert.equal(classifyPreparationScreen(openingReview).status, 'ready');
-  assert.equal(classifyPreparationScreen({ ...openingReview, openingArmory: false }).status, 'waiting');
-  assert.equal(classifyPreparationScreen({ ...openingReview, ruleset: 'gauntlet' }).status, 'waiting');
-  assert.equal(classifyPreparationScreen({ ...openingReview, dialog: 'crucibleRefit' }).status, 'waiting');
-  assert.equal(classifyPreparationScreen({ ...openingReview, phase: 'active' }).status, 'waiting');
-  assert.equal(classifyPreparationScreen({ ...openingReview, startupFailure: 'GAME_START_FAILED' }).status, 'waiting');
-  assert.equal(classifyPreparationScreen({ ...opening, visible: false, launch: true }).status, 'waiting');
-  assert.equal(classifyPreparationScreen({ ...opening, loadingOverlay: 'visible', launch: true }).status, 'waiting');
-  assert.equal(classifyPreparationScreen({ ...opening, launch: true }).status, 'ready');
-  assert.equal(classifyPreparationScreen({ visible: false, title: 'Rearm', sub: 'Wave 0 cleared. Nothing new fits this hull.' }).status, 'waiting');
-  assert.equal(classifyPreparationScreen({ visible: true, title: 'Results', sub: 'Run over.' }).name, 'RESULTS');
-  const first = notePreparationWait(null, rearm, 0, PREPARATION_UNEXPECTED_MS);
-  assert.equal(first.due, false);
-  const held = notePreparationWait({ name: 'REARM', since: first.since }, rearm, PREPARATION_UNEXPECTED_MS, PREPARATION_UNEXPECTED_MS);
-  assert.equal(held.due, true);
-  assert.equal(notePreparationWait(held, armory, PREPARATION_UNEXPECTED_MS).status, 'waiting');
-  let now = 1_000_000;
-  const page = { waitForTimeout: async (ms) => { now += ms; } };
-  await assert.rejects(
-    () => waitForPreparationLaunch(page, { timeoutMs: 600000, unexpectedMs: 30000, pollMs: 1000, now: () => now, read: async () => rearm }),
-    /unexpected screen: REARM/,
-  );
-  assert.ok(now - 1_000_000 >= 30000 && now - 1_000_000 < 35000);
-  now = 5_000_000;
-  let reads = 0;
-  const ready = await waitForPreparationLaunch(page, {
-    timeoutMs: 600000, unexpectedMs: 30000, pollMs: 1000, now: () => now,
-    read: async () => (reads++ < 2 ? rearm : openingReview),
-  });
-  assert.equal(ready.launch, true);
-  assert.ok(now - 5_000_000 < 30000);
-  now = 9_000_000;
-  await assert.rejects(
-    () => waitForPreparationLaunch(page, { timeoutMs: 5000, unexpectedMs: 30000, pollMs: 1000, now: () => now, read: async () => armory }),
-    /Launch round 1 did not appear/,
-  );
-  assert.ok(now - 9_000_000 >= 5000 && now - 9_000_000 < 30000);
-});
-
-test('Open armory is ready on the draft screen and lost in a non-draft world', () => {
-  const draft = { top: 'crucibleDraft', mode: 'flight', kind: 'adventure', phase: 'draft' };
-  assert.equal(classifyArmoryArrival(draft, ARMORY_WORLD_GRACE_MS), 'ready');
-  const door = { top: 'crucible', mode: 'menu', kind: 'adventure', phase: 'inactive' };
-  assert.equal(classifyArmoryArrival(door, 0), 'wait');
-  const booting = { top: null, mode: 'flight', kind: 'adventure', phase: 'inactive' };
-  assert.equal(classifyArmoryArrival(booting, ARMORY_WORLD_GRACE_MS - 1), 'wait');
-  assert.equal(classifyArmoryArrival(booting, ARMORY_WORLD_GRACE_MS), 'lost');
-  const pending = { top: null, mode: 'loading', kind: 'adventure', phase: 'draft' };
-  assert.equal(classifyArmoryArrival(pending, ARMORY_WORLD_GRACE_MS * 2), 'wait');
-  const line = formatArmoryMiss({ mode: 'flight', kind: 'adventure', phase: 'inactive', top: null, hud: 'Ceres Refinery intake short' });
-  assert.match(line, /mode=flight kind=adventure phase=inactive top=none/);
-  assert.match(line, /Ceres Refinery/);
-  assert.ok(line.length < 180);
-  const parked = formatArmoryMiss({ mode: 'flight', kind: 'adventure', phase: 'inactive', top: null, x: -1900, z: -2200, hud: 'TRAINING DERELICT' });
-  assert.match(parked, /at -1900,-2200 helios_core spawn/);
-  assert.ok(parked.length < 180);
-  const gauntlet = { top: null, mode: 'flight', kind: 'survival', phase: 'active' };
-  assert.equal(classifyArmoryArrival(gauntlet, ARMORY_WORLD_GRACE_MS), 'lost');
-  assert.equal(classifyArmoryArrival(gauntlet, ARMORY_WORLD_GRACE_MS, { acceptSurvival: true }), 'ready');
-  assert.match(formatArmoryMiss(gauntlet, 'Enter the Gauntlet'), /^Enter the Gauntlet missed the draft:/);
-  const tutorial = { top: null, mode: 'flight', kind: 'adventure', phase: 'inactive', tutorial: true, x: -1900, z: -2200 };
-  assert.equal(classifyArmoryArrival(tutorial, 0), 'wait');
-  assert.equal(classifyArmoryArrival(tutorial, 0, { failOnTutorial: true }), 'lost');
-  const rescue = { top: null, mode: 'flight', kind: 'adventure', phase: 'inactive', rescue: true };
-  assert.equal(classifyArmoryArrival(rescue, 0, { failOnTutorial: true }), 'lost');
-  const live = { top: null, mode: 'flight', kind: 'survival', phase: 'active', tutorial: true };
-  assert.equal(classifyArmoryArrival(live, 0, { failOnTutorial: true, acceptSurvival: true }), 'ready');
-  assert.equal(classifyArmoryArrival(live, 0, { failOnTutorial: true }), 'wait');
-  const tutorialLine = formatSwarmTutorialMiss(tutorial);
-  assert.match(tutorialLine, new RegExp(SWARM_TUTORIAL_MISS.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
-  assert.match(tutorialLine, /mode=flight kind=adventure phase=inactive/);
-  assert.match(tutorialLine, /at -1900,-2200 helios_core spawn/);
-  assert.ok(tutorialLine.length < 180);
-});
-
 
 test('crucible_realm: Adventure objective in a swarm play frame or an empty armory FAILs', async () => {
   const { checkCrucibleRealm } = await import('../scripts/player-truth/checks.mjs');

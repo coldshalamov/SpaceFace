@@ -46,6 +46,9 @@ const PROOF_LANES = ['renderPrepareMs', 'renderDrawMs', 'vfxMs', 'feelMs', 'uiMs
 // Launch rows in the proof: the first eight launches of the page, the cold one always among them.
 const LAUNCH_ROW_LIMIT = 8;
 const LAUNCH_WATCH_MS = 20_000;
+// A picture this late is written down with everything that could have caused it.
+const LONG_GAP_MS = 250;
+const LONG_GAP_LIMIT = 24;
 // Numeric sample fields the host frame-sample ring carries under the same names the frame-truth
 // trace ingests; the ring pump copies these columns into one reusable scratch sample per row.
 const RING_DETAIL_FIELDS = ['wallMs', 'frameDtMs', 'presentMs', 'callbackMs', 'renderMs', 'renderPrepareMs',
@@ -302,7 +305,7 @@ export function ensureHitchRecorder(state, options = {}) {
   let lastInputStamp = null;
   let lastPresentedAtMs = null;
   let proofEpoch = null;
-  let simStepP99Ms = null, presentedFrameMs = null;
+  let simStepP99Ms = null, presentedFrameMs = null, lastCallbackMs = 0;
   let wakeLateP99Ms = null;
   let autosaveMainMs = 0;
   let pendingAutosaveMs = 0;
@@ -318,8 +321,8 @@ export function ensureHitchRecorder(state, options = {}) {
   const ringClassCounts = new Uint32Array(HITCH_RING_CLASSES.length);
   // Cumulative GL submissions survive eviction from the worst-frame ring.
   // Attribute deltas even when the active program count stayed flat.
-  const gpuFields = ['shaderCompiles', 'programLinks', 'textureUploads', 'bufferUploads'];
-  const gpuRows = gpuFields.map(() => new Uint16Array(HITCH_RING_SIZE));
+  const gpuFields = ['shaderCompiles', 'programLinks', 'textureUploads', 'bufferUploads', 'uploadBytes'];
+  const gpuRows = gpuFields.map(() => new Float32Array(HITCH_RING_SIZE));
   const gpuLast = new Float64Array(gpuFields.length);
   const gpuDelta = new Float64Array(gpuFields.length);
   let submissionSource = null;
@@ -334,6 +337,10 @@ export function ensureHitchRecorder(state, options = {}) {
   const ringStartedAtMs = clock();
   const ringStartedIso = new Date().toISOString();
   const ringSessionId = `ring-${ringStartedIso.replace(/[:.]/g, '-')}`;
+  // The long gaps, each with the last shader built, the bytes sent and the simulation's step.
+  const longGaps = [];
+  const longTasks = [];
+  const gap = { bytes: 0, links: 0, stepMs: 0, stallMs: 0, callbackMs: 0 };
   const listeners = [];
   // The launch clock, in every build: from the press that asks for a run to the picture lifting,
   // then the longest frozen moment in the next twenty seconds. Wall time on the page only.
@@ -536,6 +543,64 @@ export function ensureHitchRecorder(state, options = {}) {
     pendingGpuSlots[pendingGpuCount++] = slot;
   }
 
+  function noteLongGap(sample) {
+    gap.bytes += gpuDelta[4];
+    gap.links += gpuDelta[1];
+    gap.stepMs = Math.max(gap.stepMs, sample.workerStepsMs || 0);
+    gap.stallMs = Math.max(gap.stallMs, sample.stallMs || 0);
+    if (sample.paceActive !== false && sample.framePresented === false) {
+      gap.callbackMs += sample.callbackMs || 0;
+      return;
+    }
+    if (presentedFrameMs >= LONG_GAP_MS && sample.paceActive !== false && longGaps.length < LONG_GAP_LIMIT) {
+      const at = sample.frameWallMs;
+      const link = submissionSource?.lastLinkAtMs ?? null;
+      longGaps.push({
+        at, ms: Math.round(presentedFrameMs), round: state.run?.wave ?? null, tick: sample.tick ?? null,
+        uploadBytes: gap.bytes, links: gap.links,
+        lastLink: submissionSource?.lastLink ?? null,
+        lastLinkAgoMs: link === null || !Number.isFinite(at) ? null : Math.round(at - link),
+        simStepMs: Math.round(gap.stepMs * 10) / 10, simStallMs: Math.round(gap.stallMs * 10) / 10,
+        // What the page's own frames cost inside the gap. The frame that ends it is not in it.
+        pageMs: Math.round(gap.callbackMs + lastCallbackMs),
+      });
+    }
+    lastCallbackMs = sample.callbackMs || 0;
+    gap.bytes = gap.links = gap.stepMs = gap.stallMs = gap.callbackMs = 0;
+  }
+
+  // Long-task entries arrive after the frame they delayed, so they are matched when the log is
+  // written. A gap with a busy page names its script; one with an idle page waited on the graphics
+  // driver, the browser or the machine.
+  function describeLongGaps() {
+    return longGaps.map(({ at, ...row }) => {
+      let busyMs = 0, script = null, scriptMs = 0;
+      for (const task of longTasks) {
+        const overlap = Math.min(at, task.at + task.ms) - Math.max(at - row.ms, task.at);
+        if (!(overlap > 0)) continue;
+        if (task.script === undefined) busyMs += overlap;
+        else if (task.scriptMs > scriptMs) { script = task.script; scriptMs = task.scriptMs; }
+      }
+      return { atMs: Math.round(at - ringStartedAtMs), ...row, busyMs: Math.round(busyMs), script, scriptMs: Math.round(scriptMs) };
+    });
+  }
+
+  function noteLongTask(type, entry) {
+    if (entry.duration < LONG_GAP_MS / 2) return;
+    if (longTasks.length === 128) longTasks.shift();
+    const row = { at: entry.startTime, ms: entry.duration };
+    if (type === 'long-animation-frame') {
+      row.script = null;
+      row.scriptMs = 0;
+      for (const script of entry.scripts || []) {
+        if (script.duration <= row.scriptMs) continue;
+        row.scriptMs = script.duration;
+        row.script = safeString(`${script.invoker || ''} ${script.sourceFunctionName || ''} ${String(script.sourceURL || '').split('/').pop()}`.trim());
+      }
+    }
+    longTasks.push(row);
+  }
+
   function noteRingFrame(sample, frameMs, wallNow) {
     ringFrames++;
     if (frameMs < 250) ringTotalMs += frameMs;
@@ -560,7 +625,7 @@ export function ensureHitchRecorder(state, options = {}) {
     ringTick[slot] = Number.isFinite(sample.tick) && sample.tick > 0 ? sample.tick : 0;
     ringSteps[slot] = Math.min(255, Math.max(0, Number(sample.steps) || 0));
     ringClass[slot] = cls;
-    for (let i = 0; i < gpuRows.length; i++) gpuRows[i][slot] = uint16Count(gpuDelta[i]);
+    for (let i = 0; i < gpuRows.length; i++) gpuRows[i][slot] = gpuDelta[i];
     ringAutosaveMs[slot] = ringCtx.autosaveMs;
     recordGpuRow(slot, sample);
     for (let i = 0; i < PROOF_LANES.length; i++) {
@@ -663,6 +728,8 @@ export function ensureHitchRecorder(state, options = {}) {
         classCounts: { ...classes },
         drawMisses,
         drawEvents: state.render?.drawEvents?.slice() || [],
+        lateLinks: state.render?.programCensus?.lateLinked?.() ?? [],
+        longGaps: describeLongGaps(),
         flightGpu: state.render?.flightGpu ? { ...state.render.flightGpu } : null,
         bootSpans: spans,
         loadTimeouts,
@@ -859,7 +926,9 @@ export function ensureHitchRecorder(state, options = {}) {
   }
 
   function installObservers() {
-    if (!frameTruth || !win || typeof win.addEventListener !== 'function') return;
+    if (!win || typeof win.addEventListener !== 'function') return;
+    observeLongTasks();
+    if (!frameTruth) return;
     const visibility = () => frameTruth.noteEvent('visibility', { state: win.document?.visibilityState || null });
     const focus = () => frameTruth.noteEvent('focus', { focused: true });
     const blur = () => frameTruth.noteEvent('focus', { focused: false });
@@ -871,7 +940,9 @@ export function ensureHitchRecorder(state, options = {}) {
       listeners.push(() => win.removeEventListener('focus', focus));
       listeners.push(() => win.removeEventListener('blur', blur));
     } catch (_) { /* page lifecycle notes are optional */ }
+  }
 
+  function observeLongTasks() {
     if (typeof win.PerformanceObserver === 'function') {
       const supported = Array.isArray(win.PerformanceObserver.supportedEntryTypes)
         ? win.PerformanceObserver.supportedEntryTypes : [];
@@ -880,6 +951,8 @@ export function ensureHitchRecorder(state, options = {}) {
         try {
           const observer = new win.PerformanceObserver((list) => {
             for (const entry of list.getEntries()) {
+              if (type !== 'gc') noteLongTask(type, entry);
+              if (!frameTruth) continue;
               const eventWallMs = Number.isFinite(entry.startTime)
                 ? entry.startTime - frameTruth.startedAtMs : null;
               frameTruth.noteEvent(type, sanitizeDetail(type, {
@@ -1093,6 +1166,7 @@ export function ensureHitchRecorder(state, options = {}) {
       updateGpuSource();
       noteRingFrame(sample, hitchMs, started);
       noteProofFrame(sample, started);
+      noteLongGap(sample);
       // With a host ring the trace feed runs from ring rows (pumpFrameRing); without one —
       // direct callers and tests minting the recorder by hand — this sample feeds it as before.
       if (frameTruth && !frameSampleRing) noteFrameDetail(sample, hitchMs, started, enteredAt);

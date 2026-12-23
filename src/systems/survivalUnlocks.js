@@ -11,12 +11,8 @@
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
 import { SURVIVAL_ARC_LENGTH } from '../data/survivalActs.js';
 import {
-  SURVIVAL_FIRST_EIGHT_UNLOCKS,
-  SURVIVAL_POWER_AXES,
-  SURVIVAL_STARTER_BY_ID,
-  SURVIVAL_UNLOCK_CATALOG,
-  SURVIVAL_UNLOCK_BY_ID,
-  ZERO_POWER,
+  SURVIVAL_FIRST_EIGHT_UNLOCKS, SURVIVAL_POWER_AXES, SURVIVAL_STARTER_BY_ID,
+  SURVIVAL_UNLOCK_CATALOG, SWARM_HULL_UNLOCKS, ZERO_POWER,
 } from '../data/survivalUnlocks.js';
 import { SURVIVAL_PHYSICS_VERBS } from '../data/survivalMutators.js';
 
@@ -165,6 +161,7 @@ export function evaluateUnlocks(profile, result, catalog = SURVIVAL_UNLOCK_CATAL
   // settle and nothing a run earned is ever discarded, only dealt one at a time.
   const banked = (profile && Array.isArray(profile.history) ? profile.history : [])
     .filter((row) => isFinishedRunRow(row));
+  const finished = Math.max(banked.length, profile?.records?.lifetime?.runs || 0) + 1;
   const queueRank = new Map(SURVIVAL_FIRST_EIGHT_UNLOCKS.map((id, index) => [id, index]));
   let chosen = null;
   let chosenRank = Infinity;
@@ -172,10 +169,13 @@ export function evaluateUnlocks(profile, result, catalog = SURVIVAL_UNLOCK_CATAL
     const entry = catalog[index];
     if (entry.defaultUnlocked) continue;
     if (Object.prototype.hasOwnProperty.call(unlocks, entry.id)) continue;
+    if (entry.kind === 'hull' && (result.ruleset !== 'swarm' || finished < entry.earn.position)) continue;
     const metNow = meetsUnlockCondition(entry.earn, result, run, sharedVerbs);
     const metBefore = !metNow && banked.some((row) => meetsUnlockCondition(entry.earn, row, {}));
     if (!metNow && !metBefore) continue;
-    const rank = queueRank.has(entry.id) ? queueRank.get(entry.id) : SURVIVAL_FIRST_EIGHT_UNLOCKS.length + index;
+    // Due hulls take their slot before the ordinary queue, oldest first.
+    const rank = entry.kind === 'hull' ? entry.earn.position - finished - 1
+      : (queueRank.get(entry.id) ?? SURVIVAL_FIRST_EIGHT_UNLOCKS.length + index);
     if (rank < chosenRank) { chosen = entry; chosenRank = rank; }
   }
   if (chosen) {
@@ -188,6 +188,15 @@ export function evaluateUnlocks(profile, result, catalog = SURVIVAL_UNLOCK_CATAL
     newly.push(chosen.id);
   }
   return { unlocks, newly };
+}
+
+export function swarmTermsFor(profile) {
+  const hulls = new Set(profile?.hangar?.ownedHulls || []);
+  for (const entry of SWARM_HULL_UNLOCKS) {
+    if (Object.hasOwn(profile?.unlocks || {}, entry.id)) hulls.add(entry.grants.hulls[0]);
+  }
+  if (profile?.crossover?.earned?.['hull:ship_saucer']) hulls.add('ship_saucer');
+  return { hulls: [...hulls] };
 }
 
 function collectGrants(profile, catalog = SURVIVAL_UNLOCK_CATALOG) {
@@ -226,13 +235,6 @@ export function availableOptions(profile, catalog = SURVIVAL_UNLOCK_CATALOG) {
     size: grants.starters.size + grants.mutators.size + grants.trials.size
       + grants.cosmetics.size + grants.lore.size + grants.modes.size,
   };
-}
-
-export function isUnlockAvailable(profile, unlockId) {
-  const entry = SURVIVAL_UNLOCK_BY_ID[unlockId];
-  if (!entry) return false;
-  if (entry.defaultUnlocked) return true;
-  return !!(profile && profile.unlocks && Object.prototype.hasOwnProperty.call(profile.unlocks, unlockId));
 }
 
 export function isStarterAvailable(profile, starterId) {

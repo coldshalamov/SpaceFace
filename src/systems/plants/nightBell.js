@@ -27,7 +27,6 @@ import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_284_RING_EVENT = 'plants:pl284:ring';
 export const PL_284_PALLET_EVENT = 'plants:pl284:pallet';
-export const PL_284_JOKE_EVENT = 'plants:pl284:joke';
 export const PL_284_DOWN_EVENT = 'plants:pl284:down';
 
 export const NIGHT_BELL_TUNING = Object.freeze({

@@ -20,8 +20,6 @@
 
 import { CONTACT_RULES, SITE_MACHINE_BY_ID } from '../data/sites.js';
 
-export const STRUCTURE_MODEL_VERSION = 1;
-
 /** Sim seconds on the site tick. Rumble first, so the fall is not the first sign. */
 export const SITE_STRUCTURE = Object.freeze({
   rumbleS: 8,

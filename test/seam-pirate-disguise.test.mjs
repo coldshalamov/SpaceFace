@@ -35,13 +35,10 @@ test('a scan pulse blows a disguised thief and flips them hostile', () => {
   state.entities.set(2, raider);
   state.entityList = [player, raider];
   const bus = createBus();
-  const revealed = [];
-  bus.on('pirateDisguise:revealed', (p) => revealed.push(p));
   const system = Object.create(pirateDisguise);
   system.init({ state, bus, helpers: {} });
   try {
     bus.emit('scan:pulse', { pos: { x: 0, z: 0 } });
-    assert.equal(revealed.length, 1);
     assert.equal(raider.data.disguiseBlown, true);
     assert.equal(raider.team, 1);
     assert.equal(raider.data.ai.forcePlayerTarget, true);
@@ -60,13 +57,11 @@ test('an already-blown disguise is not revealed twice', () => {
   raider.data.disguiseBlown = true;
   state.entityList = [raider];
   const bus = createBus();
-  const revealed = [];
-  bus.on('pirateDisguise:revealed', (p) => revealed.push(p));
   const system = Object.create(pirateDisguise);
   system.init({ state, bus, helpers: {} });
   try {
     bus.emit('scan:pulse', { pos: { x: 0, z: 0 } });
-    assert.equal(revealed.length, 0);
+    assert.equal(raider.data.pirateDisguise.revealedAt ?? null, null);
   } finally {
     system.destroy?.();
     bus.clear();

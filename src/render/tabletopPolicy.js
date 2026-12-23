@@ -558,7 +558,6 @@ const ACTIVE_ATTACKER_SAFE_NDC = 0.55;
 // Threat-containment damping: 0.6 s half-life (ln2/λ = 0.6). Exponential damp never overshoots,
 // so the widened frame glides out and settles — no throttle pulsing, no aggressive snapping.
 export const CONTEXT_ZOOM_DAMP_HALF_LIFE_S = 0.6;
-export const CONTEXT_ZOOM_LERP = Math.log(2) / CONTEXT_ZOOM_DAMP_HALF_LIFE_S;
 const SAFE_VIEW_X = 0.52;
 const SAFE_VIEW_Z = 0.46;
 // F4: lead is measured in SECONDS of velocity, not a world-unit cap — a WU cap shrank the lead
@@ -623,10 +622,15 @@ export const CHASE_ZOOM_DEFAULT = DEFAULT_ZOOM;
 const CHASE_CLOSE_SCALE = 0.85;
 export const CHASE_ZOOM_CLOSE = DEFAULT_ZOOM * CHASE_CLOSE_SCALE;
 // ONE ZOOM (fh2-x-read-the-enemy). Each door has one default distance: Adventure keeps the 144 WU
-// chase, a live Swarm run stands at 184 WU — about 28% more projected span with the same lens,
-// without shrinking fighters to specks. The chase camera installs it when the door changes; the
-// sim lane's derived view reads the same number, so the two can never disagree.
-export const SWARM_CHASE_ZOOM = 184;
+// chase, a live Swarm run rests at 160 WU and is seen from close up. A living hostile nearby asks
+// for 200 and a pack asks for no more than that; a ship or rock on the Rope asks for up to 240.
+// The chase camera installs the rest distance when the door changes; the sim lane's derived view
+// reads the same numbers through the same functions, so the two can never disagree. `open` is the
+// ceiling for a haul, on the Rope from three aboard and in the air, and for a boss shot.
+export const SWARM_ZOOM = Object.freeze({
+  rest: 160, near: 200, nearRangeWU: 260, nearLeaveWU: 300, rope: 240, open: 300,
+});
+export const SWARM_CHASE_ZOOM = SWARM_ZOOM.rest;
 
 /** The door's default chase distance: Swarm's fight distance, or the Adventure chase. */
 export function resolveDoorZoom(state) {
@@ -636,6 +640,36 @@ export function resolveDoorZoom(state) {
 export function resolveChaseBaseZoom(requestedZoom, close) {
   const standard = finiteOr(requestedZoom, DEFAULT_ZOOM);
   return close === true ? standard * CHASE_CLOSE_SCALE : standard;
+}
+
+/** How far a pack may open a Swarm frame. The pilot's own distance always wins. */
+export function swarmPackCap(state, cap, baseZoom) {
+  return isSwarmControls(state) ? Math.max(baseZoom, Math.min(cap, SWARM_ZOOM.near)) : cap;
+}
+
+/** How far something on the Rope may open a Swarm frame. The pilot's own distance always wins. */
+export function swarmRopeCap(state, cap, baseZoom) {
+  return isSwarmControls(state) ? Math.max(baseZoom, Math.min(cap, SWARM_ZOOM.rope)) : cap;
+}
+
+/**
+ * The distance a Swarm frame never comes inside while a living hostile ship or drone is within
+ * `rangeWU` of the pilot; 0 when nothing asks. Only the door's own resting request has a floor:
+ * a pilot who turned the wheel keeps the distance they chose.
+ */
+export function swarmNearFloor(state, player, requestedZoom, rangeWU) {
+  // Wheel notches multiply, so a few out and the same few back can miss the rest distance by a hair.
+  const resting = Math.abs(requestedZoom - SWARM_ZOOM.rest) < 1e-6;
+  if (!isSwarmControls(state) || !resting || !player?.pos) return 0;
+  const rangeSq = rangeWU * rangeWU;
+  for (const e of cameraThreatCandidates(state)) {
+    if (e === player || !isComposableThreatType(e) || e.alive === false || e.hull <= 0 || !e.pos) continue;
+    const dx = e.pos.x - player.pos.x;
+    const dz = e.pos.z - player.pos.z;
+    if (!(dx * dx + dz * dz <= rangeSq) || !isHostileToPlayer(e, player.team, state)) continue;
+    return resolveChaseBaseZoom(SWARM_ZOOM.near, state.settings?.video?.chaseClose);
+  }
+  return 0;
 }
 
 export function recenterBiasScale(remaining, duration) {
@@ -1248,7 +1282,8 @@ export function tableChaseFraming(state, viewport = null, out = null) {
   _laneView.aspect = aspect;
   _laneView.tiltDeg = tiltDeg;
   _laneView.dt = 1 / 60;
-  _laneView.maxZoom = playerValid ? resolveCombatCompositionZoomCap(player, _laneView) : 0;
+  _laneView.maxZoom = playerValid
+    ? swarmPackCap(state, resolveCombatCompositionZoomCap(player, _laneView), baseZoom) : 0;
   _laneFocusSeed.x = fx + ox;
   _laneFocusSeed.z = fz + oz;
   let biasX = 0;
@@ -1337,6 +1372,9 @@ export function tableChaseFraming(state, viewport = null, out = null) {
     biasZ = (fz2 - seedZ) * scale;
     contextZoomBias = Math.min(CONTEXT_ZOOM_MAX, zoomBias) * scale;
     contextMinZoom = Math.max(0, minZoom);
+    // The camera's hostile-nearby floor, without its 260/300 memory: this view holds no state.
+    contextMinZoom = Math.max(contextMinZoom,
+      swarmNearFloor(state, player, requestedZoom, SWARM_ZOOM.nearRangeWU));
     contextZoomCap = Math.max(finiteOr(_laneView.maxZoom, 0), contextMinZoom);
   }
 

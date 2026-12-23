@@ -14,7 +14,7 @@ import { normalizeSwarmStake, SWARM_DEFAULT_STAKE_ID } from '../data/swarmStakes
 import { offerDraft } from '../data/survivalDraft.js';
 import { swarmRigShelf } from '../data/rigShelves.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
-import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned } from '../data/swarmCrossover.js';
+import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned, saucerRevealed, saucerFlightAvailable } from '../data/swarmCrossover.js';
 import { SHIPS } from '../data/ships.js';
 import { buildSlotList } from '../systems/ships.js';
 import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
@@ -82,7 +82,7 @@ let lastSetup = null;
 /** Build (and validate) a Crucible setup from a starter package id and a seed. */
 export function crucibleSetupFor({
   starterId, seed, arenaId = CRUCIBLE_ARENA_ID, ruleset = CRUCIBLE_DEFAULT_RULESET, swarmStake = null,
-  startWave = 1, swarmThreats = null, openArmoryBeforeRound1,
+  startWave = 1, swarmThreats = null,
 } = {}) {
   const starter = COMBAT_LAB_STARTER_PACKAGES.find((entry) => entry.id === starterId)
     || COMBAT_LAB_STARTER_PACKAGES.find(entry => entry.id === CRUCIBLE_DEFAULT_STARTER_ID);
@@ -115,20 +115,12 @@ export function crucibleSetupFor({
     if (result.ruleset === SWARM_RULESET && threats.length) {
       result.value.swarmThreats = threats;
     }
-    // S4 quick-start: the armory opt-out rides beside the setup like the stake — swarm only.
-    if (result.ruleset === SWARM_RULESET && openArmoryBeforeRound1 === false) {
-      result.value.openArmoryBeforeRound1 = false;
-    }
   }
   return result;
 }
 
 /**
- * The bare-hull launch: any ship in the catalog, an empty fit, and the armory for the kit.
- * `hull:<shipId>` is the door's own starter id for it — never a COMBAT_LAB package id. The
- * loadout is EMPTY on purpose: the swarm's purse buys the kit in the opening armory, which is
- * the whole point of the sandbox. Null when the hull id is unknown, so the door cannot launch
- * a ship that does not exist.
+ * A saved fit is slot-exact. Bare Swarm hulls receive their starting gun at preparation.
  */
 export function crucibleHullSetupFor({
   hullId, seed, arenaId = CRUCIBLE_ARENA_ID, ruleset = CRUCIBLE_DEFAULT_RULESET, swarmStake = null,
@@ -203,8 +195,8 @@ export function crucibleArenaIdForName(name) {
 }
 
 /** Every player hull the door can field, cheapest first. */
-export function crucibleHullChoices() {
-  return SHIPS.map((ship) => ({
+export function crucibleHullChoices(profile = loadCrucibleMeta()) {
+  return SHIPS.filter(ship => ship.id !== 'ship_saucer' || saucerRevealed(profile?.crossover)).map((ship) => ({
     id: `hull:${ship.id}`,
     hullId: ship.id,
     name: ship.name,
@@ -215,7 +207,7 @@ export function crucibleHullChoices() {
     // and refuses the pick, so a bare-hull launch can never hand the earn away for free.
     swarmEarned: typeof ship.swarmEarned === 'string' && ship.swarmEarned ? ship.swarmEarned : null,
     earned: !(typeof ship.swarmEarned === 'string' && ship.swarmEarned)
-      || swarmCrossoverEarned(ship.swarmEarned),
+      || !!profile?.crossover?.earned?.[ship.swarmEarned],
     earnText: (() => {
       const row = typeof ship.swarmEarned === 'string' && ship.swarmEarned
         ? SWARM_CROSSOVER_CATALOG.find((entry) => entry.id === ship.swarmEarned)
@@ -250,16 +242,16 @@ export function crucibleLaunchConfig(setup, ruleset = CRUCIBLE_DEFAULT_RULESET, 
     survivalRuleset: normalizeCrucibleRuleset(ruleset),
     swarmStake: typeof extras.swarmStake === 'string' ? extras.swarmStake : undefined,
     swarmThreats: Array.isArray(extras.swarmThreats) ? extras.swarmThreats : undefined,
+    swarmTerms: extras.swarmTerms,
     openingLesson: extras.openingLesson === true,
     practice: extras.practice === true,
+    saucerFlight: extras.saucerFlight === true,
     dailyDateKey: extras.dailyDateKey,
     weeklyMutatorId: extras.weeklyMutatorId,
     challengeMutators: extras.challengeMutators,
     challengeRuleset: extras.challengeRuleset,
     ghostHash: extras.ghostHash,
     zeroScrapOpening: extras.zeroScrapOpening,
-    retryOpeningEquipment: extras.retryOpeningEquipment,
-    openArmoryBeforeRound1: extras.openArmoryBeforeRound1 === false ? false : undefined,
     swarmResume: extras.swarmResume && typeof extras.swarmResume === 'object'
       ? extras.swarmResume
       : undefined,
@@ -292,6 +284,15 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   // remembered or coded pick of it onto the default Swarm course above.
   const requested = normalizeCrucibleRuleset(ruleset);
   const resolved = requested;
+  if (setup.saucerFlight === true) {
+    if (!saucerFlightAvailable(loadCrucibleMeta())) return false;
+    const trial = crucibleHullSetupFor({ hullId: 'ship_saucer', seed: setup.seed });
+    if (!trial.ok) return false;
+    requestSandboxGame(bus, crucibleLaunchConfig(trial.value, SWARM_RULESET, {
+      practice: true, saucerFlight: true,
+    }));
+    return true;
+  }
   const dailyDateKey = typeof setup.dailyDateKey === 'string' && setup.dailyDateKey
     ? setup.dailyDateKey
     : null;
@@ -318,19 +319,14 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   delete launchSetup.ghostHash;
   delete launchSetup.swarmStake;
   delete launchSetup.swarmThreats;
-  delete launchSetup.swarmPerks;
-  delete launchSetup.openArmoryBeforeRound1;
+  delete launchSetup.swarmTerms;
   delete launchSetup.zeroScrapOpening;
-  delete launchSetup.retryOpeningEquipment;
   delete launchSetup.resume;
   // The stake travels beside the setup like the ruleset — never inside the closed schema.
   const swarmStake = typeof setup.swarmStake === 'string' ? normalizeSwarmStake(setup.swarmStake) : null;
   const swarmThreats = normalizeThreatIds(setup.swarmThreats);
-  // S4 quick-start: the armory opt-out rides beside the setup like the stake — swarm only,
-  // never inside the closed schema. Absent means the armory opens as authored.
-  const openArmoryBeforeRound1 = resolved === SWARM_RULESET && setup.openArmoryBeforeRound1 === false
-    ? false
-    : undefined;
+  // Kiln's dare, when the pilot took one off the slip. A retry keeps it.
+  const swarmTerms = typeof setup.swarmTerms?.dare === 'string' ? { dare: setup.swarmTerms.dare } : undefined;
   if (weeklyMutatorId === 'weapons_cold') {
     launchSetup.loadout = applyWeaponsColdLoadout(launchSetup.loadout);
   }
@@ -354,9 +350,7 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   // The wager is part of what a retry replays — a threat-less retry of a wagered run would
   // silently fly an easier room under the same result.
   if (swarmThreats.length) lastSetup.swarmThreats = swarmThreats.slice();
-  // A retry replays the launch the player took — a quick-started run retries into flight,
-  // not into the armory it skipped.
-  if (openArmoryBeforeRound1 === false) lastSetup.openArmoryBeforeRound1 = false;
+  if (swarmTerms) lastSetup.swarmTerms = swarmTerms;
   if (zeroScrapOpening) lastSetup.zeroScrapOpening = true;
   // Training is an explicit choice on the Crucible door. A new profile must meet the ordinary
   // opening horde immediately; history is not consent to replace that encounter with a lesson.
@@ -370,19 +364,26 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
     ghostHash,
     swarmStake,
     swarmThreats: swarmThreats.length ? swarmThreats : undefined,
-    openArmoryBeforeRound1,
+    swarmTerms,
     zeroScrapOpening,
-    retryOpeningEquipment: setup.retryOpeningEquipment,
     // SAVE-AND-SOAK-1 Part B: the door's Resume word sends the interrupted run's record —
     // it rides beside the setup like the stake and lands on run:beginRequested.
     swarmResume: setup.resume && typeof setup.resume === 'object' ? setup.resume : undefined,
   });
-  if (config.retryOpeningEquipment) {
-    lastSetup.retryOpeningEquipment = copyOpeningEquipment(config.retryOpeningEquipment);
-  }
   requestSandboxGame(bus, config);
   bumpRunsStarted();
   return true;
+}
+
+/**
+ * Whether the Swarm door is meeting this pilot for the first time: no run has been finished. It
+ * counts finished runs, never launches (`runsStarted` is not read), so a pilot whose first launch
+ * crashed still gets the simple door.
+ */
+export function swarmDoorIsFirst(profile) {
+  const lifetime = profile?.records?.lifetime;
+  const history = profile?.history;
+  return !lifetime?.runs && !lifetime?.deepestWave && !(Array.isArray(history) && history.length);
 }
 
 /** Runs this profile has launched (`crucible_meta.runsStarted`; 0 = a truly fresh pilot). */
@@ -473,11 +474,10 @@ export const SWARM_DEFAULT_HULL_ID = 'ship_hornet';
 export const SWARM_DEFAULT_GUN_ID = 'wpn_autocannon_s';
 
 /**
- * The free opening guns a hull can take: the same tier-one weapon cards the opening armory deals
- * free, read off the whole eligible pool (not a seeded draw, so the list never changes with the
- * seed). Each entry carries the offer id and slot the launch replays before round 1.
+ * Compatible starter guns in door order, independent of the course seed.
  */
 export function swarmOpeningGuns(hullId) {
+  if (hullId === 'ship_saucer') return [];
   if (!SHIPS.some((ship) => ship && ship.id === hullId)) return [];
   const draft = offerDraft({ seed: 1, wave: 0, hullId, fittings: [], ruleset: SWARM_RULESET, count: 1000 });
   return swarmRigShelf(draft?.offers);
@@ -519,11 +519,7 @@ export function swarmDoorGunFor(hullId, pick = lastSwarmDoorPick()) {
 }
 
 /**
- * PLAY (04_SWARM.md §1, §7): the chosen hull, empty, on a fresh seed, starting at zero Scrap, with
- * the chosen free gun fitted before round 1 — so the run goes straight from the load into round 1
- * in flight. The gun rides as the opening-equipment replay the retry path already validates, so
- * the run's economy is the zero-Scrap one (rounds pay Scrap; the floor sells the guns).
- * Returns the setup for requestCrucibleRun, or null.
+ * Carry the door choice in the ordinary slot list. Again reuses that same list.
  */
 export function swarmPlaySetup({
   seed = null, arenaId = null, hullId = null, gunDefId = null, stake = null,
@@ -546,10 +542,7 @@ export function swarmPlaySetup({
   return {
     ...setup.value,
     zeroScrapOpening: true,
-    retryOpeningEquipment: {
-      hullId: hull,
-      gun: gun ? { offerId: gun.offerId, defId: gun.defId, slotIndex: gun.slotIndex } : null,
-    },
+    loadout: gun ? [{ slotIndex: gun.slotIndex, defId: gun.defId }] : [],
   };
 }
 
@@ -574,16 +567,11 @@ export function rememberSwarmStake(stakeId) {
 /** First-timers start on House Rules, the standard stake; after that, the stake last used. */
 export function defaultSwarmStakeId() { return rememberedSwarmStakeId(); }
 
-function copyOpeningEquipment({ hullId, gun }) {
-  return { hullId, gun: gun === null ? null : { ...gun } };
-}
-
 /** The setup the live (or most recent) run launched with, or null before the first launch. */
 export function lastCrucibleSetup() {
   if (!lastSetup) return null;
   const copy = { ...lastSetup, loadout: lastSetup.loadout.map((entry) => ({ ...entry })) };
   if (copy.challengeMutators) copy.challengeMutators = copy.challengeMutators.slice();
-  if (copy.retryOpeningEquipment) copy.retryOpeningEquipment = copyOpeningEquipment(copy.retryOpeningEquipment);
   return copy;
 }
 
@@ -607,13 +595,6 @@ export function buildCrucibleRetryRequest(setup = lastCrucibleSetup(), ruleset =
     loadout: Array.isArray(setup.loadout) ? setup.loadout.map((entry) => ({ ...entry })) : [],
     ruleset: resolvedRuleset,
   };
-  delete retrySetup.retryOpeningEquipment;
-  const opening = result?.openingEquipment;
-  if (setup.zeroScrapOpening === true && resolvedRuleset === SWARM_RULESET && result?.ruleset === resolvedRuleset
-    && result.seed === setup.seed && result.arenaId === setup.arenaId && opening?.hullId === setup.hullId
-    && !result.circuit && !result.recordRules?.circuit) {
-    retrySetup.retryOpeningEquipment = copyOpeningEquipment(opening);
-  }
   return { setup: retrySetup, ruleset: resolvedRuleset };
 }
 
@@ -632,12 +613,7 @@ export function clearCrucibleSetup() {
 export function buildSwarmAgainRequest(result = null, setup = lastCrucibleSetup(), ruleset = lastCrucibleRuleset()) {
   const retry = buildCrucibleRetryRequest(setup, ruleset, result);
   if (!retry) return null;
-  // Run Over can launch before the result arrives. A PLAY run already sent its starting fit,
-  // so preserve it while the results recorder catches up.
   const s = retry.setup;
-  if (!result && s.zeroScrapOpening === true && setup.retryOpeningEquipment?.hullId === s.hullId) {
-    s.retryOpeningEquipment = copyOpeningEquipment(setup.retryOpeningEquipment);
-  }
   const fixedChallenge = !!(s.dailyDateKey || s.weeklyMutatorId || s.practice || s.ghostHash != null);
   if (retry.ruleset === SWARM_RULESET && !fixedChallenge) {
     s.seed = normalizeSeed(swarmArcadeSeedFor(s.arenaId) ?? freshSeed());

@@ -56,10 +56,6 @@ export function nearestSubmittedInstanceMetrics(chunk, playerX = 0, playerZ = 0)
   return writeNearestSubmittedInstanceMetrics(chunk, playerX, playerZ, {});
 }
 
-export function nearestSubmittedInstanceAxisDistance(chunk, playerX = 0, playerZ = 0) {
-  return nearestSubmittedInstanceMetrics(chunk, playerX, playerZ).nearestAxis;
-}
-
 export function nearestSubmittedInstanceDistanceSq(chunk, playerX = 0, playerZ = 0) {
   return nearestSubmittedInstanceMetrics(chunk, playerX, playerZ).nearestSq;
 }

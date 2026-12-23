@@ -287,7 +287,7 @@ async function runHeliosCivicYardRoute(page, cell, issues) {
   // Public map → Helios Station → Set Waypoint → physical dock
   await openPublicGalaxyMap(page);
   await publicMapSearch(page, cell.mapSearch, /Helios Station/i);
-  const setWaypoint = page.getByRole('button', { name: 'Set Waypoint', exact: true });
+  const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
   await setWaypoint.waitFor({ state: 'visible', timeout: 10_000 });
   await clickVisibleButton(page, setWaypoint);
   await page.waitForFunction(() => {
@@ -445,7 +445,7 @@ async function runPublicTravelEcologyRoute(page, cell, issues) {
   // Arm specific gate via public map search (not nearest-gate injection).
   await openPublicGalaxyMap(page);
   await publicMapSearch(page, cell.gateSearch, /Gate/i);
-  const setWaypoint = page.getByRole('button', { name: 'Set Waypoint', exact: true });
+  const setWaypoint = page.getByRole('button', { name: /^(Set Waypoint|Fly to berth)$/ });
   await setWaypoint.waitFor({ state: 'visible', timeout: 10_000 });
   await clickVisibleButton(page, setWaypoint);
   await page.waitForFunction(() => window.SF?.state?.nav?.autopilot?.active === true, null, {

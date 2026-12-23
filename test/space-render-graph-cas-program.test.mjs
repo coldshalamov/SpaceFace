@@ -48,3 +48,28 @@ test('prepareResources links both composite destinations and CAS at native and s
     } finally { graph.dispose(); }
   }
 });
+
+test('start-up hands every shader of the chain to the driver for the target it will draw into, and draws nothing', () => {
+  const issued = [];
+  let target = 'live';
+  const renderer = {
+    isWebGLRenderer: true, capabilities: { isWebGL2: true }, info: { programs: [] },
+    properties: { get: () => undefined }, getContext: () => ({}),
+    getRenderTarget: () => target, setRenderTarget(next) { target = next; },
+    initRenderTarget() {}, renderQuadPass() { throw new Error('start-up drew'); },
+    render() { throw new Error('start-up drew'); },
+    compile(scene) { issued.push([scene.children[0].material, target]); },
+  };
+  const graph = new SpaceRenderGraph(renderer, { ao: true, bloom: true, packedHdr: 'off', sceneSamples: 0, renderScale: 0.75 });
+  try {
+    graph.setSize(1280, 720);
+    target = 'live';
+    const before = graph.quad.mesh.material;
+    graph.issuePrograms();
+    for (const material of graph.openingProgramMaterials()) assert.ok(issued.some(([seen]) => seen === material), material.name);
+    assert.deepEqual(issued.filter(([, at]) => at === null).map(([m]) => m), [graph.casMaterial, graph.compositeMaterial]);
+    assert.ok(issued.some(([m, at]) => m === graph.compositeMaterial && at === graph.distortionTarget));
+    assert.equal(target, 'live');
+    assert.equal(graph.quad.mesh.material, before);
+  } finally { graph.dispose(); }
+});

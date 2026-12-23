@@ -534,4 +534,3 @@ export function ensureCinderglassJobState(state) {
   return state.world.cinderglassJob;
 }
 export function resetCinderglassJobState(state) { state.world ||= {}; return state.world.cinderglassJob = createCinderglassJobState(); }
-export function createCinderglassJobSystemFactory() { return createCinderglassJobSystem; }

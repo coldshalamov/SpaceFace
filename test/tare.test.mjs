@@ -83,7 +83,7 @@ test('a match pays a weighed fragment and steps the ladder', () => {
   assert.equal(state.story.flags.tare_paid, 1);
   const frag = state.entityList.find((e) => e.data?.tareFragment);
   assert.ok(frag, 'the payment materialized');
-  // The trial contract: this is exactly what faction_verge._tickLineTrial consumes.
+  // The trial contract: this is exactly what lineProgression._takeTrial consumes.
   assert.equal(frag.data.typeId, VERGE_LINE_TRIAL.fragmentTypeId);
   assert.equal(frag.data.weighedMass, TARE.fragmentMass);
   assert.ok(says(popups, 'tare_verdict_52')[0].text.includes('CORRECT'));

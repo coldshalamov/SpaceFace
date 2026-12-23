@@ -23,7 +23,6 @@ import {
   chooseHaulerStep,
   declineOrigin,
   evaluateStepSignal,
-  getHaulerOriginPublicView,
   onFirstDock,
   recordMarketLeg,
   tickHaulerOrigin,
@@ -36,13 +35,7 @@ import {
   serializeHaulerOriginState,
   validateHaulerOriginState,
 } from '../src/careers/origins/haulerOriginSchema.js';
-import {
-  buildFirstDockOriginOffer,
-  buildHaulerStepMissionOffer,
-  buildStepMarketSnapshot,
-  haulerMissionId,
-  readMarketTruth,
-} from '../src/careers/origins/haulerOriginOffers.js';
+import { buildHaulerStepMissionOffer, buildStepMarketSnapshot, haulerMissionId, readMarketTruth } from '../src/careers/origins/haulerOriginOffers.js';
 import {
   attachCreditAuthority,
   collectBusEvents,
@@ -375,18 +368,6 @@ check('hauler origin sources avoid Math.random and wall clock', () => {
     const hits = findNondeterminism(text);
     assert.deepEqual(hits, [], `${file} has nondeterminism: ${hits.join(',')}`);
   }
-});
-
-// ── Cross-career mutual non-exclusion schema ───────────────────────────────
-check('reward schema documents peer careers and no exclusivity', () => {
-  assert.equal(HAULER_EXCLUSIVITY.exclusive, false);
-  assert.equal(HAULER_EXCLUSIVITY.blocksOtherOrigins, false);
-  assert.ok(HAULER_EXCLUSIVITY.peerCareers.includes('hunter'));
-  assert.ok(HAULER_EXCLUSIVITY.peerCareers.includes('prospector'));
-  const offer = buildFirstDockOriginOffer(makeHaulerState(), 'station_helios', 1);
-  assert.equal(offer.exclusivity.blocksOtherOrigins, false);
-  const view = getHaulerOriginPublicView(makeHaulerState());
-  assert.equal(view.allowsOtherCareers, true);
 });
 
 check('readMarketTruth prefers live economy over synthetic', () => {

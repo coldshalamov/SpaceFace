@@ -20,6 +20,7 @@
 //     tick's prop-proximity route already owns them.
 //   - `livedRotation !== true` — the thirty curated rotation modules keep their existing
 //     once-ever lived route; the lane lights only the dark remainder of the 4xx/5xx catalog.
+//   - not a stranger scene: those fire only from their mark (livedWorldDirector pickStranger).
 //   - civilian deck / ambient tier only — the lane adds world-life, never combat pressure.
 
 export const DUST_LANE_STREAM_LABEL = 'dust-lane-v1';
@@ -47,6 +48,7 @@ export function isDustLaneEncounter(enc) {
   if (!id || id.startsWith('interlude_')) return false;
   if (PROP_SCENE_IDS.has(id)) return false;
   if (enc.livedRotation === true) return false;
+  if (enc.stranger) return false;
   return true;
 }
 

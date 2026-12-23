@@ -143,6 +143,20 @@ test('resuming flight between mount and layout leaves the unfinished work queued
   } finally { await f.close(); }
 });
 
+test('a Swarm launch prepares the screens a run can open and leaves the rest for later', async () => {
+  const f = fixture({ top: null });
+  try {
+    f.owner._screenPrewarmQueue = ['missionLog', 'pause', 'raceBoard'];
+    f.owner.bus.emit('game:new', { crucibleLaunch: true });
+    f.setMode('loading');
+    f.start();
+    for (let i = 0; i < 4; i++) await f.frame();
+    assert.deepEqual(f.calls, ['mount:pause', 'paint:pause']);
+    assert.deepEqual(f.owner._screenPrewarmQueue, ['missionLog', 'raceBoard']);
+    assert.equal(f.pendingFrames(), 0, 'what is left is not polled for');
+  } finally { await f.close(); }
+});
+
 test('Pause opens and focuses on demand in flight while the optional queue waits for the paused screen', async () => {
   const f = fixture({ mode: 'flight', top: null });
   try {

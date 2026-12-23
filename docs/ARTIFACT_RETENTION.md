@@ -18,7 +18,6 @@ because it is large or machine-generated.
 | `terminals/`, `agent-tools/` | local transcripts | no | no | Ignored. Preserve a durable conclusion in a maintained document; use Git history for old tracked snapshots. |
 | `advisor-artifacts/`, `scratch/`, `.tmp/` | local diagnostics | no | no | Ignored. Promote only a named, reproducible result required by an acceptance record. |
 | root `/.tmp*`, `/.grok-scratch/`, build outputs | local scratch | no | no | Disposable and ignored. Never cite as durable proof. |
-| `skills/` | vendored generic guidance | yes while intentionally vendored | no | Not SpaceFace policy; root and nested `AGENTS.md` files win. |
 | git history | archived plans, packets, handoffs, reviews | n/a | no, unless revived explicitly | The tree keeps no archive folders; retrieve a retired document by commit. |
 
 ## Promotion rule

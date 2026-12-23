@@ -19,16 +19,22 @@ export const FOUNDRY_LIVE_PRESS_IDS = Object.freeze(new Set([
 ]));
 
 export const FOUNDRY_STENCIL_TEXTURE_PATH = 'assets/background/foundry-stencils-v1.png';
-/** Atlas cells, row-major from the top-left of a 4 x 4 sheet. Digits are cells 0-9. */
-export const STENCIL_CELL = Object.freeze({ bay: 10, arrow: 11, smiley: SMILEY_CELL, triangle: 13, keepClear: 14, smileyFlip: 15, solid: 16 });
+/** Atlas cells, row-major from the top-left of a 4 x 4 sheet. Digits are cells 0-9; from 16 on, strips along its foot. */
+export const STENCIL_CELL = Object.freeze({ bay: 10, arrow: 11, smiley: SMILEY_CELL, triangle: 13, keepClear: 14, smileyFlip: 15, solid: 16, band: 17, arm: 18, armAlt: 19 });
+const ATLAS_PX = 1024;
+const atlasUv = (x, y, w, h) => Object.freeze({ u0: x / ATLAS_PX, u1: (x + w) / ATLAS_PX, v0: 1 - (y + h) / ATLAS_PX, v1: 1 - y / ATLAS_PX });
 /**
- * `solid` is not a cell: it is a worn, near-opaque 16 px patch inside the atlas (a stroke of the digit 1), the
- * paint the hazard chevrons are cut from, so they take the same grain and wear as every other stencil without an
- * atlas edit. Rows of this kind carry their own four `corners` instead of a centre, size and heading.
+ * The danger paint: a worn swatch for the striped press faces, the black band (machine edge up, traffic edge down) and two
+ * chevron arms (traffic end left). Rows of these kinds carry their own four `corners` instead of a centre, size and heading.
  */
-const SOLID_PATCH = Object.freeze({ u0: 394 / 1024, u1: 410 / 1024, v0: 1 - 118 / 1024, v1: 1 - 102 / 1024 });
+const PAINT_UV = Object.freeze({
+  [STENCIL_CELL.solid]: atlasUv(964, 900, 56, 120),
+  [STENCIL_CELL.band]: atlasUv(2, 896, 508, 128),
+  [STENCIL_CELL.arm]: atlasUv(514, 896, 220, 128),
+  [STENCIL_CELL.armAlt]: atlasUv(738, 896, 220, 128),
+});
 const HAZARD_BLACK = 0x1c1812;
-const HAZARD_YELLOW = 0x7b5d2b;
+const HAZARD_YELLOW = 0x87551f;
 /** Just above the highest paint layer (slats top out at floor + 0.9). */
 export const STENCIL_Y = FOUNDRY_FLOOR_TOP_Y + 1.05;
 
@@ -53,10 +59,8 @@ const WALL_TAG_STANDOFF = 1.5;
 const SPRAY = [0xd22f78, BONE, 0x2fb7c9];
 
 export function stencilCellUv(cell) {
-  if (cell === STENCIL_CELL.solid) return SOLID_PATCH;
-  const col = cell % 4;
-  const row = Math.floor(cell / 4);
-  return { u0: col / 4, u1: (col + 1) / 4, v0: 1 - (row + 1) / 4, v1: 1 - row / 4 };
+  // Each glyph fills the 208 px square in the middle of its 256 x 224 cell.
+  return PAINT_UV[cell] ?? atlasUv((cell % 4) * 256 + 24, Math.floor(cell / 4) * 224 + 8, 208, 208);
 }
 
 function bayExtents(bay) {
@@ -100,7 +104,7 @@ export function machineFootprints(plan) {
 
 /**
  * The danger paint at each machine: a black band cut with yellow chevrons that point at the machine, one band on
- * every open side, a little worn (alpha and dirt from a hash of the row), and a KEEP CLEAR stencil beyond the
+ * every open side, worn through to the plate where traffic crosses it, and a KEEP CLEAR stencil beyond the
  * first clear side. A band that would run into a wall piece is left off whole, never half painted.
  * Returns { strips, keepClear, boxes }: flat strip rows, KEEP CLEAR rows to place, and the boxes the bands cover.
  */
@@ -131,19 +135,20 @@ function hazardRows(plan, blockers) {
       if (!centers.every(c => blockers(mx + ex * c, mz + ez * c, 10))) return;
       // (a, d): along the band, out from the machine.
       const at = (pa, pd) => [ox + ex * pa + nx * pd, oz + ez * pa + nz * pd];
-      const paint = (corners, hex, k) => strips.push({ cell: STENCIL_CELL.solid, corners, hex, k });
       const half = length / 2;
       const hash = hash32(Math.round(fp.x), Math.round(fp.z), side + 31);
-      const dirt = h => 0.42 + 0.58 * (((h >>> 3) % 100) / 100) ** 0.7; // wear: some paint is half gone
-      paint([at(-half, 0), at(half, 0), at(half, HAZARD_BAND), at(-half, HAZARD_BAND)], backing, dirt(hash));
+      const dirt = h => 0.72 + 0.28 * (((h >>> 3) % 100) / 100);
+      strips.push({ cell: STENCIL_CELL.band, hex: backing, k: dirt(hash),
+        corners: [at(-half, 0), at(half, 0), at(half, HAZARD_BAND), at(-half, HAZARD_BAND)] });
       centers.forEach((c, i) => {
-        const wear = dirt(hash32(i, hash, 9));
+        const seed = hash32(i, hash, 9);
         const w = CHEVRON_PITCH * 0.5 - 1;
         const t = CHEVRON_ARM;
         // Each chevron is two arms that meet on the machine-side edge: the point faces the machine.
         for (const sign of [-1, 1]) {
-          paint([at(c + sign * w, HAZARD_BAND), at(c + sign * (w - t), HAZARD_BAND), at(c - sign * t * 0.5, 0), at(c + sign * t * 0.5, 0)],
-            chevron, wear);
+          const torn = seed >>> (sign + 5);
+          strips.push({ cell: torn & 1 ? STENCIL_CELL.arm : STENCIL_CELL.armAlt, lengthwise: true, flip: (torn & 4) !== 0, hex: chevron, k: dirt(seed),
+            corners: [at(c + sign * w, HAZARD_BAND), at(c + sign * (w - t), HAZARD_BAND), at(c - sign * t * 0.5, 0), at(c + sign * t * 0.5, 0)] });
         }
       });
       boxes.push([mx, mz, nx !== 0 ? HAZARD_BAND * 0.5 : half, nx !== 0 ? half : HAZARD_BAND * 0.5]);
@@ -327,9 +332,9 @@ export function foundryStencilRows(plan) {
     const nz = door.normal.z;
     const px = door.local.x;
     const pz = door.local.z;
-    // The first pack crosses this arrow. Leave the scuffed outline in old putty
-    // paint so the broad arrowhead doesn't read as a second bow beside the pilot.
-    const arrowPaint = door.opening ? 0x68665e : BONE;
+    // The first pack crosses this arrow: old ochre worn close to the plate, so the broad arrowhead
+    // doesn't read as a second bow beside the pilot.
+    const arrowPaint = door.opening ? 0x58442e : BONE;
     add(STENCIL_CELL.arrow, px + nx * 134, pz + nz * 134, 68, nx, nz, arrowPaint);
     if (hash32(i, 5) % 2 === 0) add(STENCIL_CELL.keepClear, px + nx * 210, pz + nz * 210, 84, nx, nx === 0 ? 1 : 0, YELLOW);
   });
@@ -360,6 +365,17 @@ export function foundryStencilRows(plan) {
   // on the pillars with the lowest hash, on the side a worker would stand.
   const pillars = plan.solids.filter(piece => piece.obstacle === 'pillar')
     .map(piece => ({ piece, h: hash32(piece.local.x, piece.local.z, 77) })).sort((a, b) => a.h - b.h);
+  // The nearest bay's number, stencilled in each sawn column's hollow, read the same way as the BAY labels.
+  for (const { piece } of pillars) {
+    const { x, z } = piece.local;
+    let n = 0, near = Infinity;
+    FOUNDRY_BAYS.forEach((bay, i) => {
+      const d = (bay.x - x) ** 2 + (bay.z - z) ** 2;
+      if (d < near) { near = d; n = i + 1; }
+    });
+    const cap = { z, y: piece.top + 0.7, size: 20, ux: 0, uz: 1, hex: BONE };
+    rows.push({ ...cap, cell: Math.floor(n / 10), x: x + 6 }, { ...cap, cell: n % 10, x: x - 6 });
+  }
   let tags = 0;
   for (const { piece, h } of pillars) {
     if (tags >= MAX_SMILEY_TAGS) break;
@@ -430,11 +446,13 @@ export function buildFoundryStencilGeometry(rows) {
     const corners = row.corners
       || [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([r, u]) => [x + rx * r * half + ux * u * half, z + rz * r * half + uz * u * half]);
     const { u0, u1, v0, v1 } = stencilCellUv(cell);
-    const uv = [[u0, v1], [u1, v1], [u1, v0], [u0, v0]];
+    const [top, foot] = row.flip ? [v0, v1] : [v1, v0];
+    // A chevron arm wears its strip lengthwise: its first two corners are the traffic end.
+    const uv = row.lengthwise ? [[u0, top], [u0, foot], [u1, foot], [u1, top]] : [[u0, top], [u1, top], [u1, foot], [u0, foot]];
     color.setHex(hex).multiplyScalar(STENCIL_GAIN * (row.k ?? 1));
     corners.forEach(([cx, cz], k) => {
       const o = i * 12 + k * 3;
-      positions[o] = cx; positions[o + 1] = STENCIL_Y; positions[o + 2] = cz;
+      positions[o] = cx; positions[o + 1] = row.y ?? STENCIL_Y; positions[o + 2] = cz;
       normals[o + 1] = 1;
       colors[o] = color.r; colors[o + 1] = color.g; colors[o + 2] = color.b;
       uvs[i * 8 + k * 2] = uv[k][0]; uvs[i * 8 + k * 2 + 1] = uv[k][1];

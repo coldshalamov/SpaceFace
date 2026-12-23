@@ -39,7 +39,6 @@ const EUL = new THREE.Euler();
 
 const OBSIDIAN = 0x1e2224;
 const OBSIDIAN_DARK = 0x15191b;
-const OBSIDIAN_IRON = 0x241912;
 const OUTER_TEAL = 0x34878f;
 const OUTER_TEAL_REC = 0x1e3a40;
 const OUTER_TEAL_SCAR = 0x3c98a0;

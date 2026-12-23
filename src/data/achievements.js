@@ -19,6 +19,8 @@
 // `icon` names the Field Hardware kit glyph (assets/ui/kit/icons/) that Steam's achieved and
 // unachieved icons are drawn from; `npm run build:store-assets` renders both.
 
+import { SWARM_DARES } from './swarmDares.js';
+
 export const ACHIEVEMENT_ID_PATTERN = /^[a-z][a-z0-9_]{2,47}$/;
 export const STEAM_API_NAME_PATTERN = /^SF_[A-Z0-9_]{2,60}$/;
 export const ACHIEVEMENT_ICON_PATTERN = /^icon-[a-z]+(?:-[a-z]+)*$/;
@@ -482,16 +484,16 @@ export const MASTERY_FEATS = Object.freeze([
     id: 'clean_round', name: 'Clean Round', event: 'run:waveCleared',
     description: 'Clear a Swarm wave without taking hull damage.',
   }),
+  // What a kept dare pays: its mark, stamped once and worn for good.
+  ...SWARM_DARES.map((dare) => masteryFeat({
+    id: `dare_${dare.id}`, name: dare.mark, event: 'swarm:dareKept', description: dare.line,
+  })),
 ]);
 
 const MASTERY_FEAT_BY_ID = new Map(MASTERY_FEATS.map((def) => [def.id, def]));
 
 export function masteryFeatById(id) {
   return typeof id === 'string' ? MASTERY_FEAT_BY_ID.get(id) || null : null;
-}
-
-export function isKnownMasteryFeatId(id) {
-  return typeof id === 'string' && MASTERY_FEAT_BY_ID.has(id);
 }
 
 const BY_ID = new Map(ACHIEVEMENTS.map((def) => [def.id, def]));

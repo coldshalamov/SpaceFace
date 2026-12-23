@@ -64,7 +64,7 @@ async function frame(simHost, bridge, { fire, aim }) {
 async function bootSwarm(starterId, seed) {
   const setup = crucibleSetupFor({ starterId, arenaId: 'helios_core', ruleset: 'swarm', seed });
   assert.equal(setup.ok, true, `${starterId}: ${JSON.stringify(setup.issues || null)}`);
-  const launch = crucibleLaunchConfig(setup.value, 'swarm', { openArmoryBeforeRound1: false });
+  const launch = crucibleLaunchConfig(setup.value, 'swarm');
   const simHost = await bootSimHost({ seed, boot: { kind: 'swarm', opts: { seed, crucibleLaunch: true, crucibleSetup: launch } } });
   await simHost.enterFlight({ steps: 0 });
   return simHost;
@@ -159,7 +159,7 @@ test('Adventure, the opening sector: the starter gun kills a raider in front of 
 test('Swarm, the Foundry: rounds fired from under the crane\'s hanging billet fly on and hit the pack', { timeout: 180_000 }, async (t) => {
   const { placeEntity } = await import('../src/sim/runtime/simScenarioDriver.js');
   const setup = crucibleSetupFor({ starterId: 'ricochet_runner', arenaId: 'helios_core', ruleset: 'swarm', seed: 73311, startWave: 12 });
-  const launch = crucibleLaunchConfig(setup.value, 'swarm', { openArmoryBeforeRound1: false });
+  const launch = crucibleLaunchConfig(setup.value, 'swarm');
   const simHost = await bootSimHost({ seed: 73311, boot: { kind: 'swarm', opts: { seed: 73311, crucibleLaunch: true, crucibleSetup: launch } } });
   t.after(() => simHost.dispose());
   await simHost.enterFlight({ steps: 0 });

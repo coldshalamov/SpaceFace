@@ -159,13 +159,15 @@ function driveToSwing(h) {
   h.bus.emit('game:started', {});
   tickRail(h);
   const derelictId = h.sys._derelictId;
-  assert.ok(derelictId != null, 'the tether lesson stages its derelict');
+  assert.ok(derelictId != null, 'the rope lesson stages its derelict');
   h.state.player.targetId = derelictId;
   h.bus.emit('tether:latched', { targetId: derelictId });
-  h.bus.emit('tether:released', { targetId: derelictId });
   tickRail(h);
-  tickRail(h, 5);
-  assert.equal(h.state.onboarding.rescue.current, 'swing', 'the rail reaches the throw lesson');
+  // FND-PLAY-ONE-OPENER folded the rescue rail's swing into the rope beat:
+  // latched on the lesson wreck, the throw lesson is the current beat.
+  h.lessonDerelictId = derelictId;
+  h.lessonRockId = (h.state.onboarding.openingCast && h.state.onboarding.openingCast.rock) ?? derelictId;
+  assert.equal(openingThrowLessonCurrent(h.state), true, 'the rail reaches the throw lesson');
 }
 
 // ══ 1 — the first instruction is seated with the first flight frame ═════════════════
@@ -179,7 +181,7 @@ test('DEMO-ADV-2: the rope is the tracked instruction on the frame the opening b
   assert.ok(wp, 'the opening owns the objective slot before the first tick');
   assert.equal(wp.onboarding, true, 'the objective is the rail\'s, not the contract\'s');
   assert.equal(wp.markerId, 'onboarding:tether', 'the first instruction is the rope lesson');
-  assert.equal(wp.reason, 'Rope the loose rock. (F)', 'the line names the verb the player is asked for (F is the Line, right mouse is telekinesis, owner 12-07)');
+  assert.equal(wp.reason, 'Rope the loose rock. [F]', 'the line names the verb the player is asked for (F is the Line, right mouse is telekinesis, owner 12-07)');
   assert.equal(wp.label, 'Loose rock');
   assert.equal(h.state.onboarding.currentBeat, -1, 'seating the objective does not advance the rail');
   // The first tick writes the same objective, so nothing flickers or restarts.
@@ -206,7 +208,7 @@ test('DEMO-ADV-2: the seat survives the splash-gated ticks that have no beat to 
     const wp = h.state.nav.waypoint;
     assert.ok(wp, 'the rope keeps the objective slot while the splash holds B0 back');
     assert.equal(wp.markerId, 'onboarding:tether');
-    assert.equal(wp.reason, 'Rope the loose rock. (F)');
+    assert.equal(wp.reason, 'Rope the loose rock. [F]');
     assert.equal(h.state.onboarding.currentBeat, -1, 'and the rail still has not started');
   } finally {
     dom.restore();
@@ -255,7 +257,7 @@ test('DEMO-ADV-2: the 47-A contract document being loaded is not a scenario-slic
   const wp = h.state.nav.waypoint;
   assert.ok(wp, 'the ordinary route seats the rope even with the contract document loaded');
   assert.equal(wp.markerId, 'onboarding:tether');
-  assert.equal(wp.reason, 'Rope the loose rock. (F)');
+  assert.equal(wp.reason, 'Rope the loose rock. [F]');
   assert.equal(h.state.onboarding.currentBeat, -1, 'and no beat has started yet');
 });
 
@@ -268,8 +270,9 @@ test('DEMO-ADV-2: the throw lesson is one voice — no swing-threat words, no ea
   assert.equal(openingQuiet(h.state), true, 'the opening still holds the glass');
   assert.equal(openingThrowPayoffWait(h.state), true, 'and its payoffs are waiting');
   // The lesson ends the beat, and the opening stops holding once the throw lands.
-  h.bus.emit('massline:throw', { payloadId: h.state.onboarding.rescue.ids.rock });
-  assert.equal(h.state.onboarding.rescue.beats.swing.state, 'done');
+  h.bus.emit('massline:throw', { payloadId: h.lessonRockId });
+  h.bus.emit('tether:released', { targetId: h.lessonDerelictId });
+  assert.ok(h.state.onboarding.beatDoneAt.rope != null, 'the throw lands the lesson');
   assert.equal(openingThrowLessonCurrent(h.state), false, 'the throw closes the lesson');
   assert.equal(openingQuiet(h.state), true, 'the rest of the opening still owns the glass');
   // But the instruction is still on the tracker until the rail's next tick writes the berth, so the
@@ -277,7 +280,7 @@ test('DEMO-ADV-2: the throw lesson is one voice — no swing-threat words, no ea
   assert.equal(openingThrowPayoffWait(h.state), true,
     'the instruction that earned the payoff is still up: the wait outlasts the beat flag');
   tickRail(h);
-  assert.equal(h.state.nav.waypoint?.markerId, 'onboarding:berth', 'the next instruction takes the slot');
+  assert.notEqual(h.state.nav.waypoint?.markerId, 'onboarding:tether', 'the next instruction takes the slot');
   assert.equal(openingThrowPayoffWait(h.state), false, 'and the payoff is free to speak');
 });
 
@@ -297,7 +300,7 @@ test('DEMO-ADV-2: the generic swing threat drops its words but keeps its world f
   const cue = {
     id: 'massline.threat',
     sourceEvent: 'massline:threat',
-    targetId: h.state.onboarding.rescue.ids.rock,
+    targetId: h.lessonRockId,
     playerRelevance: 0.88,
     importance: 0.74,
     magnitude: 60,
@@ -340,15 +343,16 @@ test('DEMO-ADV-2: a level-up earned by the throw waits for the throw', () => {
     try {
       h.bus.emit('pilot:xpEarned', { xp: 260, source: 'mine', label: 'Mined 40 units of ore' });
       assert.equal(h.state.player.pilot.level, 3, 'the award is a real Adventure level — the 22 s beat the probe caught');
-      assert.equal(h.state.onboarding.rescue.current, 'swing', 'and it lands inside the throw lesson');
+      assert.ok(h.state.onboarding.beatDoneAt.rope == null, 'and it lands inside the throw lesson');
       assert.deepEqual(texts(), [], 'nothing drew over the sentence asking for the throw');
 
       // The throw itself earns the deed (achievements counts a thrown body) and closes the beat.
       h.bus.emit('massline:throw', {
-        payloadId: h.state.onboarding.rescue.ids.rock, payloadSpeed: 38, payloadGeneration: 0,
+        payloadId: h.lessonRockId, payloadSpeed: 38, payloadGeneration: 0,
         tick: h.state.tick, time: h.state.simTime,
       });
-      assert.equal(h.state.onboarding.rescue.beats.swing.state, 'done', 'the throw lands the lesson');
+      h.bus.emit('tether:released', { targetId: h.lessonDerelictId });
+      assert.ok(h.state.onboarding.beatDoneAt.rope != null, 'the throw lands the lesson');
       // The throw closes the beat flag in this dispatch — but the sentence asking for the throw is
       // still the tracked objective until the rail writes the next beat. The receipt must not
       // speak into that gap: a toast frame here is the exact leak the review found.
@@ -396,13 +400,15 @@ test('DEMO-ADV-2: the deed and its fanfare wait for the instruction that earned 
 
     // The throw lands. It clears rescue.current in this dispatch — the very reason the old hold
     // missed — so the payoff must still wait for the rail's next tick to take the sentence down.
-    h.bus.emit('massline:throw', { payloadId: h.state.onboarding.rescue.ids.rock, payloadSpeed: 38 });
+    h.bus.emit('massline:throw', { payloadId: h.lessonRockId, payloadSpeed: 38 });
+    h.bus.emit('tether:released', { targetId: h.lessonDerelictId });
     host._drainOpeningPayoffs();
-    assert.deepEqual(played, [], 'the beat flag alone closing is not the moment the line leaves');
+    assert.deepEqual(played, ['sfx_rope_throw_whoosh'],
+      'the throw speaks its own whoosh; the beat flag alone closing is not the moment the deed lands');
 
     tickRail(h);
     host._drainOpeningPayoffs();
-    assert.deepEqual(played, ['sfx_achievement_fanfare'], 'the fanfare plays once the instruction is gone');
+    assert.deepEqual(played, ['sfx_rope_throw_whoosh', 'sfx_achievement_fanfare'], 'the fanfare plays once the instruction is gone');
     assert.equal(captions.filter((t) => /Light Ships Are Ammunition/.test(t)).length, 1,
       'and its caption speaks exactly once');
   } finally {
@@ -486,5 +492,5 @@ test('DEMO-ADV-2: the berth key stamps the course it plots', () => {
 });
 
 test('DEMO-ADV-2: BEATS[0] is the rope — the first instruction the seat names', () => {
-  assert.equal(BEATS[0].key, 'tether');
+  assert.equal(BEATS[0].key, 'rope');
 });

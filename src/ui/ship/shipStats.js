@@ -167,11 +167,6 @@ export function statScoreFor(def, raw) {
   return clamp(1 + 9 * t, 1, 10);
 }
 
-/** Round a 1–10 score to the whole number a sheet prints. */
-export function statValueFor(score) {
-  return clamp(Math.round(finite(score, 1)), 1, 10);
-}
-
 /** The same score in tenths, the unit every delta is reported in. */
 export function statTenthsFor(score) {
   return clamp(Math.round(finite(score, 1) * 10), 10, 100);

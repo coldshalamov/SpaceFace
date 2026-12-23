@@ -65,7 +65,6 @@ const AMBER_HEX = 0xffb347;
 // --- choreography (seconds / rad·s⁻¹) ---
 const PYLON_SPIN = 0.22;
 const PYLON_SPIN_REDUCED = 0.06;
-const SHUTTER_SWEEP_PERIOD_S = 6.5;   // matches the authored calm half of the shutter cycle
 const JAW_SLAM_FRAC = 0.22;           // first 22% of surge carries the stroke; the rest is hold
 const MOUTH_ROLLER_RATE = 2.4;
 const MOUTH_ROLLER_RATE_REDUCED = 0.5;

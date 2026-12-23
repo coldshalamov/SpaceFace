@@ -36,7 +36,7 @@ import {
   recipeUsesRibbonWake,
   resolveWeaponRecipe, weaponDrawRecipe,
 } from './recipes.js';
-import { FIELD_DEFS, FIELD_KINDS, FIELD_MAX_ACTIVE } from '../../data/fields.js';
+import { FIELD_KINDS, FIELD_MAX_ACTIVE } from '../../data/fields.js';
 import { boltHeadCap, boltPixelFloor, boltWorldWidth, worldSizeForPixels } from './pixelFloor.js';
 import { readOwnedExceptionalSpeed } from '../velocityLanguage.js';
 import { worldNowFor } from '../worldFrame.js';
@@ -169,8 +169,6 @@ function hitLightForVariant(variant) {
 // The live well footprint controls size; the lens edge is bounded in output pixels through
 // both existing compositor routes. These calibration exports retain their public names.
 export const WELL_DISTORTION_CAPACITY = FIELD_MAX_ACTIVE;
-export const WELL_DISTORTION_REF_RADIUS = FIELD_DEFS.well.radius;
-export const WELL_DISTORTION_REF_STRENGTH = FIELD_DEFS.well.strength;
 export const WELL_DISTORTION_REF_GPU_STRENGTH = 1;
 export const WELL_DISTORTION_GPU_STRENGTH_MAX = 1;
 export const WELL_DISTORTION_CAPTURE_WIDTH_PX = 1280;

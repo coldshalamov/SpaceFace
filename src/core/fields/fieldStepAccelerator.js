@@ -13,7 +13,7 @@ import { SAUCER_ID } from '../../data/saucer.js';
 import { ATTACK_TRAITS } from '../../data/attackTraits.js';
 import { MODULES } from '../../data/modules.js';
 import { WEAPONS } from '../../data/weapons.js';
-import { indexedShipLikeScan, indexedTypeScan } from '../../world/livingWorldViews.js';
+import { indexedTypeScan } from '../../world/livingWorldViews.js';
 import { readRecentImpulseProvenance, recordImpulseProvenance, refreshAssistChainRoot } from '../../combat/impulseKernel.js';
 import { deliverContinuousImpulseInto } from '../../combat/physicalEffects.js';
 import { isFloorLawBody } from '../../data/arenaFloorLaw.js';
@@ -73,57 +73,6 @@ for (let i = 0; i < WEAPONS.length; i++) {
   if (def.mods && Number.isFinite(def.mods.pullCollector) && def.mods.pullCollector > 0) {
     PULL_COLLECTOR_IDS.add(def.id);
   }
-}
-
-/** Zero-allocation fast check matching collectorFitted(state) (maxFittedModuleMod(..., 'pullCollector', 0) > 0). */
-export function isCollectorFittedFast(state) {
-  if (!PULL_COLLECTOR_IDS.size) return false;
-  const entities = state && state.entities;
-  if (!entities || typeof entities.get !== 'function') return false;
-  const player = entities.get(state.playerId);
-  const fittings = player && player.data && player.data.fittings;
-  if (!Array.isArray(fittings) || fittings.length === 0) return false;
-  for (let i = 0; i < fittings.length; i++) {
-    if (PULL_COLLECTOR_IDS.has(fittings[i])) return true;
-  }
-  return false;
-}
-
-/**
- * Exact zero-allocation gate matching orbitNodeRuntime.couldHaveOrbit across all live ships/drones.
- * Returns true if any alive ship or drone currently carries an orbit-granting trait/module/weapon
- * (or inline weapon attackTraits), so syncOrbitRuntime only runs when a host could exist or nodes live.
- */
-export function anyShipCouldHaveOrbitFast(state) {
-  if (!ORBIT_CARRYING_IDS.size) return false;
-  const list = indexedShipLikeScan(state);
-  for (let i = 0, len = list.length; i < len; i++) {
-    const entity = list[i];
-    if (!entity || entity.alive === false) continue;
-    const type = entity.type;
-    if (type !== 'ship' && type !== 'drone') continue;
-    const data = entity.data;
-    const fittings = (data && Array.isArray(data.fittings))
-      ? data.fittings
-      : (Array.isArray(entity.fittings) ? entity.fittings : null);
-    if (fittings) {
-      for (let j = 0, fl = fittings.length; j < fl; j++) {
-        if (ORBIT_CARRYING_IDS.has(fittings[j])) return true;
-      }
-    }
-    const weapons = data && data.weapons;
-    if (Array.isArray(weapons) && weapons.length > 0) {
-      const w0 = weapons[0];
-      if (typeof w0 === 'string') {
-        if (ORBIT_CARRYING_IDS.has(w0)) return true;
-      } else if (w0 && typeof w0 === 'object') {
-        const wid = w0.defId || w0.id;
-        if (typeof wid === 'string' && ORBIT_CARRYING_IDS.has(wid)) return true;
-        if (Array.isArray(w0.attackTraits) && w0.attackTraits.length > 0) return true;
-      }
-    }
-  }
-  return false;
 }
 
 function finite(value, fallback = 0) {

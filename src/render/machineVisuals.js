@@ -57,7 +57,6 @@ function geo(key, make) {
 // Two rigid links bolted to the existing mast. Merge the pins, counterweight,
 // fork and captured freight into their parent links once, not one draw per part.
 const yardLoaders = new WeakMap();
-const boxAt = (x, y, z, w, h, d) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
 
 // ── Shared precision sculpting helpers (Verge aesthetic: clean bevels, exact seams) ──
 function normalizePart(geom) {

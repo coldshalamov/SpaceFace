@@ -124,7 +124,7 @@ test('labels: the Line is F, telekinesis is RMB, Swarm admits telekinesis and dr
   assert.equal(swarmFlightActionAllowed(state, 'bulletTime'), false);
   assert.ok(!SLICES.some((s) => s.action === 'bulletTime'));
   const rows = SWARM_HELP_ROWS.filter((r) => /Rope|Telekinesis/.test(r[1]));
-  assert.deepEqual(rows.map((r) => r[2]), ['telekinesis', 'tether']);
+  assert.deepEqual(rows.map((r) => r[2]), ['telekinesis', 'tether', ['reelIn', 'reelOut']]);
 });
 
 test('reference-tape descriptors (type and button only) still produce the edges', () => {

@@ -1,4 +1,4 @@
-// SEED-SW-01 — a bought smart bomb empties the room: the armory sells the charge as spent stock,
+// SEED-SW-01 — a bought smart bomb empties the room: the Bench sells the charge as spent stock,
 // one Bomb press spends exactly one, the blast throws the bodies and takes one real packet on
 // every hostile hull in the radius, and the player's hull is never a target.
 //
@@ -104,18 +104,15 @@ function makeHarness() {
   return { state, bus, emitted, helpers, systems, player, impulses, damagePackets };
 }
 
-function openArmory(h, wave = 0, credits = 500) {
+function openBench(h, wave = 0, credits = 500) {
   if (!h.state.run || h.state.run.phase === 'inactive') {
     h.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA });
-    h.bus.emit('run:transitionRequested', { expectedPhase: 'loadout', nextPhase: 'draft', reason: 't', tick: 0 });
-  } else {
-    // A later visit walks the lawful loop back to a fresh draft, which re-opens the shelf (the
-    // spent set lives one visit, the armory's own rule).
-    h.bus.emit('run:transitionRequested', { expectedPhase: 'draft', nextPhase: 'wave_intro', reason: 't', tick: 0 });
-    h.bus.emit('run:transitionRequested', { expectedPhase: 'wave_intro', nextPhase: 'active', reason: 't', tick: 0 });
-    h.bus.emit('run:transitionRequested', { expectedPhase: 'active', nextPhase: 'draft', reason: 't', tick: 0 });
+    h.bus.emit('run:transitionRequested', { expectedPhase:'loadout', nextPhase:'draft' });
   }
-  h.state.run.wave = wave;
+  if (wave === 0) return h.state.run;
+  h.state.run.wave = 10;
+  h.state.run.phase = 'refit';
+  h.bus.emit('run:transitioned', { phase: 'refit', wave: 10 });
   h.state.run.credits = credits;
   return h.state.run;
 }
@@ -128,27 +125,27 @@ function spawnHostile(h, x, z) {
   });
 }
 
-test('the armory sells the smart bomb as spent stock, gated on cleared waves', () => {
+test('the Bench sells the smart bomb as spent stock, gated on cleared waves', () => {
   const h = makeHarness();
-  const run = openArmory(h, 0, 500);
+  const run = openBench(h, 0, 500);
   assert.equal(survivalDraft.currentOffers().some((r) => r.id === 'callin_smart_bomb'), false,
-    'the opening armory sits at wave 0');
+    'the opening Bench sits at wave 0');
   const second = makeHarness();
-  openArmory(second, 1, 500);
+  openBench(second, 1, 500);
   const row = survivalDraft.currentOffers().find((r) => r.id === 'callin_smart_bomb');
   assert.ok(row, 'the rack row appears from the first cleared wave');
   assert.equal(row.service, 'callin');
   second.bus.emit('run:draftPickRequested', { offerId: 'callin_smart_bomb' });
   assert.equal(swarmCallinCount(second.state.run, 'smart_bomb'), 1, 'the purchase racks one charge');
   assert.ok(second.emitted.some((e) => e.event === 'run:shopPurchased' && e.payload.offerId === 'callin_smart_bomb'));
-  // One restock per armory visit — the shelf's own spent rule. A later visit racks the next one.
+  // One restock per Bench visit — the shelf's own spent rule. A later visit racks the next one.
   assert.equal(survivalDraft.currentOffers().some((r) => r.id === 'callin_smart_bomb' && r.available), false,
     'the bought row is spent for this visit');
 });
 
 test('one Bomb press spends one charge: the blast throws the room and takes one packet per hostile hull', () => {
   const h = makeHarness();
-  const run = openArmory(h, 1, 500);
+  const run = openBench(h, 1, 500);
   assert.ok(survivalDraft.currentOffers().some((r) => r.id === 'callin_smart_bomb'), 'the row is on the shelf');
   h.bus.emit('run:draftPickRequested', { offerId: 'callin_smart_bomb' });
   assert.equal(swarmCallinCount(h.state.run, 'smart_bomb'), 1, 'one charge racked per visit (the commit replaces the run object)');
@@ -192,12 +189,12 @@ test('the rack caps: after enough visits the shelf stops offering the charge', (
   const h = makeHarness();
   let run = null;
   for (let visit = 0; visit < SWARM_CALLIN_MAX_PER_TYPE; visit += 1) {
-    run = openArmory(h, 1 + visit, 5000);
+    run = openBench(h, 1 + visit, 5000);
     assert.ok(survivalDraft.currentOffers().some((r) => r.id === 'callin_smart_bomb'), `visit ${visit} offers the rack`);
     h.bus.emit('run:draftPickRequested', { offerId: 'callin_smart_bomb' });
   }
   assert.equal(swarmCallinCount(h.state.run, 'smart_bomb'), SWARM_CALLIN_MAX_PER_TYPE, 'one per visit reaches the cap');
-  const last = openArmory(h, 1 + SWARM_CALLIN_MAX_PER_TYPE, 5000);
+  const last = openBench(h, 1 + SWARM_CALLIN_MAX_PER_TYPE, 5000);
   assert.equal(survivalDraft.currentOffers().some((r) => r.id === 'callin_smart_bomb'), false,
     'a full rack is not on the shelf');
   h.bus.emit('run:draftPickRequested', { offerId: 'callin_smart_bomb' });

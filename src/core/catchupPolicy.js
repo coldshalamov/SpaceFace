@@ -22,7 +22,6 @@ import {
   systemRunsInMode,
 } from '../sim/schedule.js';
 
-export const CATCHUP_SKIP_CAPABILITIES = Object.freeze(['hud', 'voice']);
 export { CALENDAR_CLOCK_PERIOD_TICKS, SYSTEM_CLOCK, SIM_MODE };
 
 export function isCatchupPresentationSkip(state) {

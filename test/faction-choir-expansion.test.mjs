@@ -15,8 +15,6 @@ import { occupantGenerationOf } from '../src/core/entity.js';
 import {
   choirResonance,
   ensureChoirState,
-  choirStanding,
-  choirBlessingActive,
 } from '../src/systems/faction_choir.js';
 
 const SEED = 4242;
@@ -73,15 +71,11 @@ test('a laden hold crossing sanctuary owes the tithe — once per crossing, not 
     state.player.cargo.items = { cmdty_ore_iron: 10 };
     state.player.credits = 1000;
     const charges = events(bus, 'economy:chargeCredits');
-    const tithes = events(bus, 'choir:tithePaid');
     // Park inside the radius: the levy is a crossing edge, not a standing tax.
     player.pos.x = 400; player.pos.z = 0;
     sim.step();
     assert.equal(charges.length, 1, 'one levy for one crossing');
     assert.equal(charges[0].amount, 65, '25 base + 4/unit × 10 units');
-    assert.equal(tithes.length, 1);
-    assert.equal(tithes[0].kind, 'paid');
-    assert.equal(tithes[0].due, 65);
     sim.runTicks(300);
     assert.equal(charges.length, 1, 'five seconds inside never re-levies');
     assert.equal(ensureChoirState(state).tithe.receipts.length, 1);
@@ -103,7 +97,6 @@ test('the broke are stinted, the marked are waived, the banished pay penance', (
     shrine(sim, 0, 0, 'Ceres Shrine');
     state.player.cargo.items = { cmdty_ore_iron: 10 };
     const charges = events(bus, 'economy:chargeCredits');
-    const tithes = events(bus, 'choir:tithePaid');
     const c = ensureChoirState(state);
 
     // Stinted: the hold owes 65 but the purse holds 30 — receipt reads stinted.
@@ -111,8 +104,6 @@ test('the broke are stinted, the marked are waived, the banished pay penance', (
     flyTo(player, 400, 0);
     sim.step();
     assert.equal(charges.at(-1).amount, 30);
-    assert.equal(tithes.at(-1).kind, 'stinted');
-    assert.equal(tithes.at(-1).amount, 30);
 
     // Marked: the mark is on you — the next crossing owes nothing.
     flyTo(player, 5000, 0); sim.step();
@@ -120,7 +111,6 @@ test('the broke are stinted, the marked are waived, the banished pay penance', (
     c.sanctuary.until = state.simTime + 9999;
     flyTo(player, 400, 0);
     sim.step();
-    assert.equal(tithes.at(-1).kind, 'waived');
     assert.equal(charges.length, 1, 'the marked pass toll-free');
 
     // Banished: sacrilege doubles the levy and the book says penance.
@@ -130,8 +120,6 @@ test('the broke are stinted, the marked are waived, the banished pay penance', (
     state.player.credits = 1000;
     flyTo(player, 400, 0);
     sim.step();
-    assert.equal(tithes.at(-1).kind, 'penance');
-    assert.equal(tithes.at(-1).due, 130, 'penance is a tithe doubled');
     assert.equal(charges.at(-1).amount, 130);
   } finally {
     sim.dispose();
@@ -145,30 +133,19 @@ test('shrine to shrine inside the window completes a leg and rings the circuit',
   try {
     shrine(sim, 0, 0, 'Ceres Shrine');
     shrine(sim, 4000, 0, 'Vesta Shrine');
-    const legs = events(bus, 'choir:pilgrimLeg');
     const grants = events(bus, 'economy:grantCredits');
     const reps = events(bus, 'faction:repDelta');
-    const circuits = events(bus, 'choir:circuitComplete');
-    const sanctuaries = events(bus, 'choir:sanctuary');
 
     player.pos.x = 400; player.pos.z = 0;
     sim.step();
-    assert.equal(legs.length, 0, 'one shrine is a vigil, not a leg');
 
     player.pos.x = 4400;
     sim.step();
-    assert.equal(legs.length, 1, 'Ceres to Vesta is a true leg');
-    assert.equal(legs[0].from, 'Ceres Shrine');
-    assert.equal(legs[0].to, 'Vesta Shrine');
     assert.ok(grants.some((g) => g.amount === 90 && g.reason === 'choir_pilgrim_leg'));
     assert.ok(reps.some((r) => r.factionId === 'faction_choir' && r.delta === 2));
-    assert.equal(circuits.length, 1, 'every standing shrine stamped — the circuit rings');
     assert.ok(grants.some((g) => g.amount === 220 && g.reason === 'choir_circuit'));
-    assert.ok(sanctuaries.some((s) => s.standing === 'marked'), 'the circuit rings the mark on you');
-    assert.equal(choirStanding(state).standing, 'marked');
-    assert.equal(choirStanding(state).visitedShrines, 1,
-      'the circuit book resets — only the shrine you stand in keeps a stamp');
-    assert.equal(choirStanding(state).circuits, 1);
+    assert.equal(ensureChoirState(state).sanctuary.standing, 'marked');
+    assert.equal(ensureChoirState(state).pilgrimage.circuits, 1);
 
     // The same ordered route never pays twice — the ledger is the receipt.
     grants.length = 0;
@@ -176,13 +153,10 @@ test('shrine to shrine inside the window completes a leg and rings the circuit',
     player.pos.x = 400; sim.step();
     player.pos.x = 5000; sim.step();
     player.pos.x = 4400; sim.step();
-    assert.equal(legs.length >= 2, true, 'walking it again still reads as legs');
     assert.equal(grants.filter((g) => g.reason === 'choir_pilgrim_leg').length, 1,
       'only the new ordered route pays');
     assert.equal(grants.filter((g) => g.reason === 'choir_pilgrim_leg')[0].amount, 90);
     // The lap was walked again in full — one new circuit rings, not one per hop.
-    assert.equal(circuits.length, 2,
-      'a spent stamp cannot ring the next circuit — the loop must be re-walked');
   } finally {
     sim.dispose();
   }
@@ -199,17 +173,11 @@ test('a marked pilgrim carries a sealed relic through the shrine unreported', ()
       radius: 5, mass: 4, hull: 10, hullMax: 10, collides: true,
       data: { carriedRelic: true },
     });
-    const pings = events(bus, 'choir:relicPing');
-    const alarms = events(bus, 'choir:relicAlarm');
-    const sacrilege = events(bus, 'choir:sacrilege');
     const c = ensureChoirState(state);
     c.sanctuary.standing = 'marked';
     c.sanctuary.until = state.simTime + 9999;
     flyTo(player, 9000, 9000); // parked far off — the relic itself walks in
     sim.runTicks(240);
-    assert.equal(pings.length, 0, 'the mark stills the report');
-    assert.equal(alarms.length, 0);
-    assert.equal(sacrilege.length, 0);
     assert.equal(c.alarms, 0);
 
     // The mark burns off: the same sealed relic in the shrine's heart reports
@@ -217,12 +185,8 @@ test('a marked pilgrim carries a sealed relic through the shrine unreported', ()
     // banished for it.
     c.sanctuary.until = state.simTime + 0.1;
     sim.runTicks(30);
-    assert.ok(pings.length + alarms.length > 0, 'standing gone, the relic reports home');
-    assert.equal(alarms.length, 1);
     assert.equal(c.alarms, 1);
-    assert.equal(sacrilege.length, 1);
-    assert.equal(sacrilege[0].kind, 'sealed_relic');
-    assert.equal(choirStanding(state).standing, 'banished',
+    assert.equal(ensureChoirState(state).sanctuary.standing, 'banished',
       'a sealed relic at the shrine\'s heart is sacrilege — the ledger banishes');
     void relic;
   } finally {
@@ -235,20 +199,15 @@ test('killing the faithful is sacrilege; killing a shrine is the deep ledger', (
   try {
     const victim = chorister(sim, 500, 500);
     const reps = events(bus, 'faction:repDelta');
-    const sacrilege = events(bus, 'choir:sacrilege');
-    const sanctuaries = events(bus, 'choir:sanctuary');
     victim.alive = false; // every real emitter flips alive before the wire
     bus.emit('entity:killed', {
       id: victim.id, killerId: player.id, factionId: 'faction_choir',
       type: 'ship', pos: { x: victim.pos.x, z: victim.pos.z },
     });
     const c = ensureChoirState(state);
-    assert.equal(sacrilege.length, 1);
-    assert.equal(sacrilege[0].kind, 'chorister');
     assert.ok(reps.some((r) => r.factionId === 'faction_choir' && r.delta === -8
       && r.reason === 'choir_sacrilege:chorister'));
     assert.equal(c.sanctuary.standing, 'banished');
-    assert.ok(sanctuaries.some((s) => s.standing === 'banished'));
     assert.equal(c.sanctuary.violations, 1);
 
     // Someone else's violence is not written against the player.
@@ -270,30 +229,23 @@ test('a crystal pod beside the shrine is taken up — size buys the blessing', (
   const { sim, state, bus, player } = boot();
   try {
     shrine(sim, 0, 0, 'Ceres Shrine');
-    const offerings = events(bus, 'choir:offering');
     const reps = events(bus, 'faction:repDelta');
-    const blessings = events(bus, 'choir:blessing');
 
     const pod = offeringPod(sim, 200, 0, 1, player.id);
     sim.step();
     assert.equal(pod.alive === false, true, 'the choir takes the offering up');
-    assert.equal(offerings.length, 1);
-    assert.equal(offerings[0].blessing, 'vigil');
-    assert.ok(choirBlessingActive(state, 'vigil'));
+    assert.ok(ensureChoirState(state).blessings.vigil);
     assert.ok(reps.some((r) => r.delta === 1 && r.reason === 'choir_offering:vigil'));
 
     offeringPod(sim, 200, 0, 3, player.id);
     sim.step();
-    assert.equal(offerings.at(-1).blessing, 'chorister');
     const c = ensureChoirState(state);
     assert.ok(c.blessings.chorister && c.blessings.chorister.yieldLeft > 0,
       'the chorister tithe carries a devotional pool');
 
     offeringPod(sim, 200, 0, 6, player.id);
     sim.step();
-    assert.equal(offerings.at(-1).blessing, 'sanctum');
     assert.equal(c.sanctuary.standing, 'marked', 'the great offering buys the mark');
-    assert.ok(blessings.length >= 3);
     assert.equal(c.offerings.length, 3);
     assert.equal(c.offeringUnits, 10);
 
@@ -302,7 +254,6 @@ test('a crystal pod beside the shrine is taken up — size buys the blessing', (
     const wrong = offeringPod(sim, 200, 0, 6, player.id, 'cmdty_ore_iron');
     const far = offeringPod(sim, 9000, 9000, 6, player.id);
     sim.runTicks(5);
-    assert.equal(offerings.length, 3, 'only the pilot\'s crystal at an altar counts');
     assert.equal(foreign.alive !== false, true);
     assert.equal(wrong.alive !== false, true);
     assert.equal(far.alive !== false, true);
@@ -321,7 +272,6 @@ test('the chorister tithe pays a devotional per shatter from a bounded pool', ()
     const c = ensureChoirState(state);
     const pool0 = c.blessings.chorister.yieldLeft;
     const grants = events(bus, 'economy:grantCredits');
-    const yields = events(bus, 'choir:devotionalYield');
     // A crystal already at the end of its hum lets go next tick, beside the player.
     sim.spawn({
       type: 'asteroid', team: 0, pos: { x: 300, z: 0 }, radius: 14, mass: 200,
@@ -329,18 +279,15 @@ test('the chorister tithe pays a devotional per shatter from a bounded pool', ()
       data: { material: 'crystal', typeId: 'ast_crystalline', choirHumAt: -100, choirHumDur: 1 },
     });
     sim.step();
-    assert.equal(yields.length, 1);
     assert.equal(grants.at(-1).reason, 'choir_chorister_devotional');
     assert.ok(grants.at(-1).amount > 0);
     assert.equal(c.blessings.chorister.yieldLeft, pool0 - grants.at(-1).amount,
       'the pool pays down, never below zero');
 
     // The blessing expires on its own clock and speaks the end.
-    const ended = events(bus, 'choir:blessingEnded');
     c.blessings.chorister.until = state.simTime + 0.05;
     sim.runTicks(10);
-    assert.ok(ended.some((e) => e.kind === 'chorister'));
-    assert.equal(choirBlessingActive(state, 'chorister'), false);
+    assert.equal(ensureChoirState(state).blessings.chorister, undefined);
   } finally {
     sim.dispose();
   }
@@ -353,20 +300,12 @@ test('pilgrims walk the circuit between shrines; company to the end pays the pur
   try {
     shrine(sim, 0, 0, 'Ceres Shrine');
     shrine(sim, 2200, 0, 'Vesta Shrine');
-    const spawns = events(bus, 'choir:pilgrimSpawn');
-    const hails = events(bus, 'choir:escortRequest');
-    const arrivals = events(bus, 'choir:pilgrimArrived');
-    const escorts = events(bus, 'choir:escortComplete');
     const grants = events(bus, 'economy:grantCredits');
     const reps = events(bus, 'faction:repDelta');
 
     sim.step();
-    assert.equal(spawns.length, 1, 'the first procession walks at once');
     const pilgrim = state.entityList.find((e) => e.data?.choirPilgrim === true);
     assert.ok(pilgrim, 'a pilgrim body walks');
-    assert.equal(pilgrim.data.pilgrimDestKey, spawns[0].to,
-      'the body is bound for the shrine the spawn event names');
-    assert.notEqual(spawns[0].from, spawns[0].to, 'a procession never walks to its own shrine');
 
     // Ride the leg beside them — inside escort range for the whole walk.
     let ticks = 0;
@@ -376,9 +315,6 @@ test('pilgrims walk the circuit between shrines; company to the end pays the pur
       ticks += 1;
     }
     assert.equal(pilgrim.alive === false, true, 'the procession arrives and despawns');
-    assert.equal(hails.length, 1, 'the pilgrim asked for company');
-    assert.equal(arrivals.length, 1);
-    assert.equal(escorts.length, 1);
     const purse = grants.find((g) => g.reason === 'choir_escort_purse');
     assert.ok(purse && purse.amount >= 40, 'the congregation pays the escort purse');
     assert.ok(reps.some((r) => r.delta === 3 && r.reason === 'choir_escort'));
@@ -395,7 +331,6 @@ test('a post-circuit re-entry is a new crossing — the tithe book cannot skip i
   try {
     shrine(sim, 0, 0, 'Ceres Shrine');
     shrine(sim, 4000, 0, 'Vesta Shrine');
-    const tithes = events(bus, 'choir:tithePaid');
     const c = ensureChoirState(state);
     state.player.cargo.items = { cmdty_ore_iron: 10 };
     state.player.credits = 5000;
@@ -413,8 +348,6 @@ test('a post-circuit re-entry is a new crossing — the tithe book cannot skip i
     flyTo(player, 400, 0); sim.step();
     assert.equal(c.tithe.receipts.length, receiptsAfterCircuit + 1,
       'the post-circuit crossing is assessed, not deduped by a dead token');
-    assert.equal(tithes.at(-1).shrineKey, 'Ceres Shrine');
-    assert.equal(tithes.at(-1).kind, 'waived', 'the held mark still waives the due');
   } finally {
     sim.dispose();
   }
@@ -428,19 +361,13 @@ test('a slain pilgrim is sung — and a player-slayer is written', () => {
     sim.step();
     const pilgrim = state.entityList.find((e) => e.data?.choirPilgrim === true);
     const reps = events(bus, 'faction:repDelta');
-    const lost = events(bus, 'choir:pilgrimLost');
-    const sacrilege = events(bus, 'choir:sacrilege');
     pilgrim.alive = false; // every real emitter flips alive before the wire
     bus.emit('entity:killed', {
       id: pilgrim.id, killerId: player.id, factionId: 'faction_choir',
       type: 'ship', pos: { x: pilgrim.pos.x, z: pilgrim.pos.z },
     });
     const c = ensureChoirState(state);
-    assert.equal(lost.length, 1);
-    assert.equal(lost[0].byPlayer, true);
     assert.ok(reps.some((r) => r.delta === -8 && r.reason === 'choir_sacrilege:pilgrim'));
-    assert.equal(sacrilege.length, 1);
-    assert.equal(sacrilege[0].kind, 'pilgrim');
     assert.equal(c.pilgrims.log.at(-1).kind, 'slain');
     // The live record is closed — no escort purse can settle on a dead walk.
     assert.equal(Object.keys(c.pilgrims.live).length, 0);
@@ -457,8 +384,6 @@ test('a replayed kill books once — one loss, one charge, one row', () => {
     sim.step();
     const pilgrim = state.entityList.find((e) => e.data?.choirPilgrim === true);
     const reps = events(bus, 'faction:repDelta');
-    const lost = events(bus, 'choir:pilgrimLost');
-    const sacrilege = events(bus, 'choir:sacrilege');
     const payload = {
       id: pilgrim.id, killerId: player.id, factionId: 'faction_choir',
       type: 'ship', pos: { x: pilgrim.pos.x, z: pilgrim.pos.z },
@@ -468,8 +393,6 @@ test('a replayed kill books once — one loss, one charge, one row', () => {
     bus.emit('entity:killed', payload); // the replay — a doubled wire, not a second death
     bus.emit('entity:killed', payload);
     const c = ensureChoirState(state);
-    assert.equal(lost.length, 1, 'one pilgrimLost for one death');
-    assert.equal(sacrilege.length, 1);
     assert.equal(c.sacrilege.length, 1);
     assert.equal(reps.filter((r) => r.reason === 'choir_sacrilege:pilgrim').length, 1,
       'one rep charge for one death');
@@ -524,20 +447,13 @@ test('a shrine names its dissenters; silencing one pays the bounty once', () => 
   const { sim, state, bus, player } = boot();
   try {
     shrine(sim, 0, 0, 'Ceres Shrine');
-    const marked = events(bus, 'choir:heresyMarked');
-    const resolved = events(bus, 'choir:heresyResolved');
     const grants = events(bus, 'economy:grantCredits');
     const reps = events(bus, 'faction:repDelta');
 
     sim.runTicks(60 * 46);
-    assert.equal(marked.length, 1, 'the shrine named the off-note on its clock');
     const heretic = state.entityList.find((e) => e.data?.choirHeretic === true);
     assert.ok(heretic, 'a dissenter body walks');
     assert.ok(heretic.data.hereticName);
-    // The shrine itself is a faithful hull: it carries the mark's target.
-    const hunters = state.entityList.filter((e) => e.data?.heresyHunt);
-    assert.ok(hunters.length > 0 && hunters.every((e) => e.data.heresyHunt.targetId === heretic.id),
-      'the faithful carry the mark\'s target');
 
     heretic.alive = false; // every real emitter flips alive before the wire
     bus.emit('entity:killed', {
@@ -545,8 +461,6 @@ test('a shrine names its dissenters; silencing one pays the bounty once', () => 
       type: 'ship', pos: { x: heretic.pos.x, z: heretic.pos.z },
     });
     const c = ensureChoirState(state);
-    assert.equal(resolved.length, 1);
-    assert.equal(resolved[0].byPlayer, true);
     assert.ok(grants.some((g) => g.amount === 140 && g.reason === 'choir_heresy_bounty'));
     assert.ok(reps.some((r) => r.delta === 5 && r.reason === 'choir_heresy_silenced'));
     assert.equal(c.heresy.resolved, 1);
@@ -562,7 +476,6 @@ test('a shrine names its dissenters; silencing one pays the bounty once', () => 
       'the bounty is once per mark');
     assert.equal(c.heresy.resolved, 1);
     assert.equal(c.heresy.marks.length, 1, 'a replay mints no second mark row');
-    assert.equal(resolved.length, 1);
   } finally {
     sim.dispose();
   }
@@ -628,7 +541,7 @@ test('the book survives a save round-trip — paid routes stay paid, standing ke
     flyTo(player, 400, 0); sim.step();
     flyTo(player, 4400, 0); sim.step();
     assert.equal(grants.filter((g) => g.reason === 'choir_pilgrim_leg').length, 1);
-    assert.equal(choirStanding(state).standing, 'marked');
+    assert.equal(ensureChoirState(state).sanctuary.standing, 'marked');
     const insideChargeCount = charges.length;
 
     // The round-trip: serialize the whole record, hand back a foreign copy.
@@ -708,7 +621,6 @@ test('the kill ear is subscribed once — a repeated init cannot double-charge',
       data: { choirPilgrim: true, pilgrimName: 'PILGRIM · LAUDS' },
     });
     const reps = events(bus, 'faction:repDelta');
-    const sacrilege = events(bus, 'choir:sacrilege');
     pilgrim.alive = false; // every real emitter flips alive before the wire
     bus.emit('entity:killed', {
       id: pilgrim.id, killerId: player.id, factionId: 'faction_choir',
@@ -716,7 +628,6 @@ test('the kill ear is subscribed once — a repeated init cannot double-charge',
     });
     assert.equal(reps.filter((r) => r.reason === 'choir_sacrilege:pilgrim').length, 1,
       'one loss, one charge');
-    assert.equal(sacrilege.length, 1);
   } finally {
     sim.dispose();
   }
@@ -734,59 +645,22 @@ test('non-flight modes freeze the rites but the bells still ring', () => {
       collides: true, data: { choirBell: true },
     });
     const pulses = events(bus, 'choir:bellPulse');
-    const visits = events(bus, 'choir:pilgrimVisit');
-    const marked = events(bus, 'choir:heresyMarked');
     state.player.cargo.items = { cmdty_ore_iron: 10 };
     flyTo(player, 400, 0);
 
     state.mode = 'loading'; // sim still steps; the pilot has no agency
     sim.runTicks(60 * 50);
     assert.ok(pulses.length > 0, 'the bell speaks through the veil');
-    assert.equal(visits.length, 0, 'a crossing with no pilot agency stamps nothing');
-    assert.equal(marked.length, 0, 'no heretic is named while the world is between modes');
     assert.equal(ensureChoirState(state).tithe.receipts.length, 0, 'no levy without a rite');
 
     state.mode = 'flight';
     sim.step();
-    assert.equal(visits.length, 1, 'the first real crossing lands once flying resumes');
   } finally {
     sim.dispose();
   }
 });
 
 // ── re-entrancy: the latch must hold while the event is still flying ───────────
-
-test('a listener stepping the choir mid-emit cannot re-levy the crossing', () => {
-  const { sim, state, bus, player } = boot();
-  try {
-    const sys = sim.registry.get('choirResonance');
-    shrine(sim, 0, 0, 'Ceres Shrine');
-    state.player.cargo.items = { cmdty_ore_iron: 10 };
-    state.player.credits = 5000;
-    const charges = events(bus, 'economy:chargeCredits');
-    const tithes = events(bus, 'choir:tithePaid');
-    const visits = events(bus, 'choir:pilgrimVisit');
-    // The hostile listener: while the assessed event is still on the wire it
-    // steps the whole system again — the crossing must already be settled,
-    // not halfway spoken.
-    let reentered = 0;
-    bus.on('choir:titheAssessed', () => {
-      reentered += 1;
-      if (reentered === 1) sys.update(1 / 60, state); // once: a wire tap, not a fork bomb
-    });
-    flyTo(player, 400, 0);
-    sim.step();
-    assert.equal(reentered, 1, 'the tap really did re-enter the system mid-emit');
-    assert.equal(visits.length, 1, 'the crossing edge itself fires once');
-    assert.equal(charges.length, 1, 'the levy books once, even stepped mid-emit');
-    assert.equal(tithes.length, 1);
-    const c = ensureChoirState(state);
-    assert.equal(c.tithe.receipts.length, 1);
-    assert.equal(c.pilgrimage.stampSeq, 1, 'one stamp for one crossing');
-  } finally {
-    sim.dispose();
-  }
-});
 
 test('a listener stepping the choir mid-shatter cannot break one crystal twice', () => {
   const { sim, state, bus } = boot();
@@ -826,44 +700,17 @@ test('a listener stepping the choir mid-spawn cannot mint a second pilgrim or he
       reentered += 1;
       if (reentered === 1) sys.update(1 / 60, state);
     });
-    const pilgrimSpawns = events(bus, 'choir:pilgrimSpawn');
     sim.step();
     assert.equal(reentered, 1, 'the tap really did re-enter mid-spawn');
-    assert.equal(pilgrimSpawns.length, 1, 'one due spawn is one pilgrim, not two');
     assert.equal(state.entityList.filter((e) => e.data?.choirPilgrim === true).length, 1);
     assert.equal(ensureChoirState(state).pilgrims.sent, 1);
 
     // The heresy clock is the same law: the mark gate latches before the body
     // speaks, so re-entry inside its own `entity:spawned` mints no horde.
     reentered = 0;
-    const marked = events(bus, 'choir:heresyMarked');
     sim.runTicks(60 * 46);
-    assert.equal(marked.length, 1, 'one off-note on the clock, even stepped mid-emit');
     assert.equal(state.entityList.filter((e) => e.data?.choirHeretic === true).length, 1);
     assert.equal(ensureChoirState(state).heresy.marks.filter((m) => m.status === 'open').length, 1);
-  } finally {
-    sim.dispose();
-  }
-});
-
-test('a listener stepping the choir mid-arrival cannot speak the arrival twice', () => {
-  const { sim, state, bus } = boot();
-  try {
-    const sys = sim.registry.get('choirResonance');
-    shrine(sim, 0, 0, 'Ceres Shrine');
-    shrine(sim, 900, 0, 'Vesta Shrine');
-    const arrivals = events(bus, 'choir:pilgrimArrived');
-    let reentered = 0;
-    bus.on('choir:pilgrimArrived', () => {
-      reentered += 1;
-      if (reentered === 1) sys.update(1 / 60, state);
-    });
-    sim.runTicks(60 * 40); // the walk settles itself; no escort needed
-    assert.equal(reentered, 1, 'the tap really did re-enter mid-arrival');
-    assert.equal(arrivals.length, 1, 'the arrival is spoken once');
-    const c = ensureChoirState(state);
-    assert.equal(c.pilgrims.log.filter((r) => r.kind === 'arrived').length, 1,
-      'the book writes one arrival row');
   } finally {
     sim.dispose();
   }

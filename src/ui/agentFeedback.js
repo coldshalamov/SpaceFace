@@ -1,6 +1,6 @@
 // Dev-only freeze-frame screenshot annotator & agent telemetry packet builder.
 //
-// Activated via the out-of-the-way top-right pill button or the `]` hotkey:
+// Activated via the out-of-the-way top-right pill button or the backquote hotkey:
 //   1. Immediately pauses simulation via core/timeEffects (`dev:agent-feedback`) and freezes flight submit.
 //   2. Captures the exact frozen frame (Electron webContents.capturePage in desktop dev, or canvas composite in browser dev).
 //   3. Presents a full-screen frozen frame with a far-left 2-mode toggle (Red Marker Draw | Text Box) + Undo/Clear/Save/Cancel.
@@ -11,13 +11,14 @@
 import { createTimeEffects, readTimeEffectsRequests } from '../core/timeEffects.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { recentRuntimeErrors } from '../core/errorBoundary.js';
+import { canvasFont } from './canvasFonts.js';
 import { buildDiagnosticsReport, copyTextToClipboard } from './diagnosticsReport.js';
 import { isTextEntryTarget } from '../input/textEntry.js';
 
 export const AGENT_FEEDBACK_HOTKEY = Object.freeze({
-  code: 'BracketRight',
-  key: ']',
-  label: ']',
+  code: 'Backquote',
+  key: '`',
+  label: '`',
 });
 
 const TIME_EFFECT_SOURCE = 'dev:agent-feedback';
@@ -548,7 +549,7 @@ function ensureStyles(doc) {
       border: 1px solid rgba(255, 76, 88, 0.45);
       background: rgba(11, 18, 32, 0.78);
       color: #d3e6ff;
-      font: 600 12px/1 'Instrument Sans', system-ui, sans-serif;
+      font: 600 12px/1 var(--dp-face-read, 'Instrument Sans', 'SpaceFace Symbols', system-ui, sans-serif);
       letter-spacing: 0.03em;
       cursor: pointer;
       opacity: 0.42;
@@ -574,7 +575,7 @@ function ensureStyles(doc) {
       border-radius: 4px;
       background: rgba(255, 255, 255, 0.09);
       color: #84a0c8;
-      font: 600 12px/1.2 'Spline Sans Mono', monospace;
+      font: 600 12px/1.2 var(--dp-face-code, 'Spline Sans Mono', 'SpaceFace Symbols', ui-monospace, Consolas, monospace);
     }
     .sf-af-overlay {
       position: fixed;
@@ -585,7 +586,7 @@ function ensureStyles(doc) {
       background: #05070d;
       overflow: hidden;
       user-select: none;
-      font-family: 'Instrument Sans', system-ui, sans-serif;
+      font-family: var(--dp-face-read, 'Instrument Sans', 'SpaceFace Symbols', system-ui, sans-serif);
       box-shadow: inset 0 0 0 2px rgba(255, 46, 59, 0.78);
     }
     .sf-af-canvas-base,
@@ -634,7 +635,7 @@ function ensureStyles(doc) {
       border-radius: 999px;
       background: rgba(255, 46, 59, 0.16);
       color: #ff8c94;
-      font: 700 12px/1.2 'Spline Sans Mono', monospace;
+      font: 700 12px/1.2 var(--dp-face-code, 'Spline Sans Mono', 'SpaceFace Symbols', ui-monospace, Consolas, monospace);
       letter-spacing: 0.06em;
       text-transform: uppercase;
     }
@@ -649,7 +650,7 @@ function ensureStyles(doc) {
       background: transparent;
       color: #84a0c8;
       padding: 4px 8px;
-      font: 600 12px/1 'Instrument Sans', system-ui, sans-serif;
+      font: 600 12px/1 var(--dp-face-read, 'Instrument Sans', 'SpaceFace Symbols', system-ui, sans-serif);
       cursor: pointer;
     }
     .sf-af-kind-btn.is-active {
@@ -664,7 +665,7 @@ function ensureStyles(doc) {
       border: 1px solid rgba(255, 255, 255, 0.14);
       background: rgba(17, 29, 48, 0.9);
       color: #d3e6ff;
-      font: 400 12px/1 'Instrument Sans', system-ui, sans-serif;
+      font: 400 12px/1 var(--dp-face-read, 'Instrument Sans', 'SpaceFace Symbols', system-ui, sans-serif);
       outline: none;
     }
     .sf-af-summary:focus {
@@ -688,7 +689,7 @@ function ensureStyles(doc) {
       backdrop-filter: blur(10px);
     }
     .sf-af-rail-title {
-      font: 700 12px/1.2 'Spline Sans Mono', monospace;
+      font: 700 12px/1.2 var(--dp-face-code, 'Spline Sans Mono', 'SpaceFace Symbols', ui-monospace, Consolas, monospace);
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: #84a0c8;
@@ -716,7 +717,7 @@ function ensureStyles(doc) {
       border: 1px solid transparent;
       background: transparent;
       color: #b7cde8;
-      font: 600 12px/1 'Instrument Sans', system-ui, sans-serif;
+      font: 600 12px/1 var(--dp-face-read, 'Instrument Sans', 'SpaceFace Symbols', system-ui, sans-serif);
       cursor: pointer;
       text-align: left;
     }
@@ -754,7 +755,7 @@ function ensureStyles(doc) {
       color: #84a0c8;
     }
     .sf-af-hint {
-      font: 500 12px/1.3 'Spline Sans Mono', monospace;
+      font: 500 12px/1.3 var(--dp-face-code, 'Spline Sans Mono', 'SpaceFace Symbols', ui-monospace, Consolas, monospace);
       color: #5a7aa0;
       text-align: center;
       margin-top: 2px;
@@ -792,7 +793,7 @@ function ensureStyles(doc) {
       background: rgba(255, 46, 59, 0.16);
       border-bottom: 1px solid rgba(255, 46, 59, 0.32);
       cursor: move;
-      font: 700 12px/1 'Spline Sans Mono', monospace;
+      font: 700 12px/1 var(--dp-face-code, 'Spline Sans Mono', 'SpaceFace Symbols', ui-monospace, Consolas, monospace);
       color: #ff8c94;
     }
     .sf-af-note-del {
@@ -815,7 +816,7 @@ function ensureStyles(doc) {
       border: 0;
       background: transparent;
       color: #f3f7ff;
-      font: 500 12px/1.35 'Instrument Sans', system-ui, sans-serif;
+      font: 500 12px/1.35 var(--dp-face-read, 'Instrument Sans', 'SpaceFace Symbols', system-ui, sans-serif);
       resize: both;
       outline: none;
     }
@@ -833,14 +834,14 @@ function ensureStyles(doc) {
       border: 1px solid rgba(122, 247, 208, 0.55);
       background: rgba(11, 18, 32, 0.96);
       color: #d3e6ff;
-      font: 500 12px/1.35 'Instrument Sans', system-ui, sans-serif;
+      font: 500 12px/1.35 var(--dp-face-read, 'Instrument Sans', 'SpaceFace Symbols', system-ui, sans-serif);
       box-shadow: 0 12px 30px rgba(0, 0, 0, 0.65);
     }
     .sf-af-toast-path {
       display: block;
       margin-top: 2px;
       color: #7af7d0;
-      font: 500 12px/1.3 'Spline Sans Mono', monospace;
+      font: 500 12px/1.3 var(--dp-face-code, 'Spline Sans Mono', 'SpaceFace Symbols', ui-monospace, Consolas, monospace);
       word-break: break-all;
     }
     .sf-af-toast-btn {
@@ -850,7 +851,7 @@ function ensureStyles(doc) {
       border: 1px solid rgba(57, 208, 255, 0.5);
       background: rgba(57, 208, 255, 0.14);
       color: #d3e6ff;
-      font: 600 12px/1 'Instrument Sans', system-ui, sans-serif;
+      font: 600 12px/1 var(--dp-face-read, 'Instrument Sans', 'SpaceFace Symbols', system-ui, sans-serif);
       cursor: pointer;
     }
     .sf-af-toast-btn:hover {
@@ -940,7 +941,7 @@ function drawNoteCalloutOnCanvas(ctx2d, note, index, canvasWidth, canvasHeight) 
   ctx2d.strokeStyle = '#ffffff';
   ctx2d.stroke();
 
-  ctx2d.font = '600 13px "Instrument Sans", system-ui, sans-serif';
+  ctx2d.font = canvasFont('600', 13, 'read');
   const maxCardW = 280;
   const padX = 10;
   const lines = wrapTextLines(ctx2d, `#${index}: ${text}`, maxCardW - padX * 2);
@@ -1039,7 +1040,7 @@ function triggerBrowserDownload(doc, filename, dataUrlOrText, isJson = false) {
 }
 
 /**
- * Mount the dev-only freeze-frame annotator button, global `]` hotkey, and passive log ring.
+ * Mount the dev-only freeze-frame annotator button, global backquote hotkey, and passive log ring.
  * Returns `{ open, close, dispose, isOpen }`.
  */
 export function mountAgentFeedback(ctx) {
@@ -1113,7 +1114,7 @@ export function mountAgentFeedback(ctx) {
     ev.stopPropagation();
     open();
   });
-  // The pill is opt-in (localStorage sf.markPill = '1' or ?markPill in the URL): the `]` hotkey always works,
+  // The pill is opt-in (localStorage sf.markPill = '1' or ?markPill in the URL): the backquote hotkey always works,
   // but a developer badge must not sit on every screen of a build someone is playing in front of people.
   let showPill = false;
   try {

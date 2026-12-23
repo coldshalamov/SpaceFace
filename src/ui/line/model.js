@@ -358,26 +358,6 @@ export function resolveThrowMarkWorldPoint(throwState, state) {
   };
 }
 
-// INF-078: collateral-cue inputs. Only KNOWN bodies qualify — alive with a finite
-// position and a measurable radius. The dead, the unpositioned, and the unmeasurable
-// are uncertainty, not evidence, so they never trigger the cue. The actors (payload,
-// player, aim target) are not bystanders.
-export function throwPayloadEntity(throwState, state) {
-  const id = throwState && throwState.payloadId;
-  if (id == null || !state || !state.entities || typeof state.entities.get !== 'function') return null;
-  return state.entities.get(id) || null;
-}
-
-export function throwPayloadPoint(throwState, state) {
-  const payload = throwPayloadEntity(throwState, state);
-  return payload && payload.pos ? { x: payload.pos.x, z: payload.pos.z } : null;
-}
-
-export function throwPayloadRadius(throwState, state) {
-  const payload = throwPayloadEntity(throwState, state);
-  return payload && Number.isFinite(payload.radius) ? payload.radius : 0;
-}
-
 export const EMPTY_HUD_OBJECT = Object.freeze({});
 
 export function lineAcquisition(state, pointer = state.render?.linePointerAcquisition) {

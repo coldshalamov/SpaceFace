@@ -184,38 +184,6 @@ export function resolveFunnelMoteStream(seed, simTime, out = null) {
 // scenery at flight-camera range, where the 3.5% body ping and the tumble read as nothing.
 // Presentation-only: the ring owns no sim state and poses no body.
 
-/** Pose of a drop's beacon ring. Pure function of (simTime, phase, reducedMotion) — test-seam.
- * `haloFloor`/`haloKick` are the worth read's contribution (pickupWorthRead.js): a rich lot
- * rests brighter and kicks wider, a junk lot rests dimmer; the defaults are today's plain
- * read, so callers that pass no tier are bit-identical to the old behavior. */
-export function resolvePickupHaloPose(simTime, phase, reducedMotion, out = null, haloFloor = 0.55, haloKick = 0.45, reducedFlash = false) {
-  const rec = out || { spinX: 0, spinY: 0, kick: 0, glow: 0.55 };
-  const t = Number.isFinite(simTime) ? simTime : 0;
-  const p = Number.isFinite(phase) ? phase : 0;
-  // Slow two-axis precession, phased per drop so a spill reads as a constellation, not a row.
-  // Reduced motion holds the plane still; the ring stays present, only calmer.
-  if (!reducedMotion) {
-    rec.spinX = t * 0.6 + p;
-    rec.spinY = t * 0.35 + p * 1.7;
-  } else {
-    rec.spinX = p;
-    rec.spinY = p * 1.7;
-  }
-  // The transponder's double-flash clock (same beat as the body ping) drives the ring's flash,
-  // so body and ring speak one rhythm instead of two competing ones.
-  const cyc = (t * 0.62 + p / (Math.PI * 2)) % 1;
-  let kick = 0;
-  if (cyc < 0.10) kick = Math.exp(-cyc * 60);
-  else if (cyc > 0.14 && cyc < 0.24) kick = Math.exp(-(cyc - 0.14) * 60) * 0.7;
-  if (reducedMotion) kick *= 0.5;
-  if (reducedFlash) kick = 0;
-  rec.kick = kick;
-  const floor = Number.isFinite(haloFloor) ? Math.min(1, Math.max(0, haloFloor)) : 0.55;
-  const gain = Number.isFinite(haloKick) ? Math.max(0, haloKick) : 0.45;
-  rec.glow = reducedFlash ? floor : floor + 0.18 * Math.sin(t * 2.2 + p) + kick * gain;
-  return rec;
-}
-
 export function pickupMotionTarget(mesh) {
   return (mesh?.userData && mesh.userData.gem) || (mesh?.children && mesh.children[0]) || mesh;
 }

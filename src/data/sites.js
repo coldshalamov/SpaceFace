@@ -61,14 +61,11 @@ export const NEIGHBOUR_RULES = Object.freeze({
   ]),
 });
 
-// Belt raids. Every `beltEmpireSystem` raid check that the belt's guard rating fails to meet
-// takes a share of the stock waiting at the worst-guarded rock. Nothing is ever broken.
-// The share shrinks with every guard built: a belt at half the guard it needs loses half as much,
-// so the first turret already pays. Measured, two unguarded mining rocks over 30 minutes with
-// nothing shipped out: about four tenths of what they dug (one turret halves that, three stop it).
+// Yard raids (systems/yardAlarm.js raises them, systems/yardRaid.js fights and charges them).
+// A lost raid takes a share of each good waiting at the claim and switches one machine off for
+// a while. Nothing is ever broken.
 export const RAID_RULES = Object.freeze({
-  lootShare: 0.2,             // of each good waiting at the rock that is hit, with no guard at all
-  minStockU: 12,              // a rock holding less than this is not worth the trip
+  lootShare: 0.2,             // of each good at the claim; the builder skill halves it
 });
 
 // Packed fill (design/overhaul 05_ADVENTURE 3.3 "Backfill"). One cast block sets one dug cell

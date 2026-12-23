@@ -371,12 +371,29 @@ export class ContactResponse {
   }
 
 
+  /** How much more speed a charging body (a queued `launch`) may still hand the pilot, or null when
+   * none is touching them. Without this the pilot leaves at the charge's own speed and dies on the
+   * next wall. */
+  chargeShoveLeft(rec) {
+    const charge = this.owner._charge;
+    if (!charge || rec?.entity?.isPlayer !== true) return null;
+    if (this.owner.tick > charge.until) { this.owner._charge = null; return null; }
+    const own = rec.entity.id, other = charge.rec.entity?.id;
+    if (!rec.stepContacts?.some((r) => (r.aId === own ? r.bId : r.aId) === other)) return null;
+    const from = charge.rec.expected, speed = from ? Math.hypot(finite(from.vx), finite(from.vz)) : 0;
+    if (!(speed > charge.shove)) return null;
+    const along = (finite(rec.expected?.vx) * from.vx + finite(rec.expected?.vz) * from.vz) / speed;
+    return Math.max(0, charge.shove - along);
+  }
+
   // S1/P2 — the dv bound one body's own-contact response may carry. Adventure keeps the
   // tumble-or-40 law exactly. A stamped Swarm body keeps the full transfer bound when it is
   // tumbling itself, or when a contact partner this tick is a projectile AND the pair's
   // pre-solve closing is a real impact — the bowling-pin rule. Every other stamped contact
   // keeps the 40 cap, so deep-overlap spawn separation stays a shove, not a cannon.
   victimDvBound(rec) {
+    const shove = this.chargeShoveLeft(rec);
+    if (shove != null) return shove;
     const contact = swarmFeelContact(rec && rec.entity);
     if (!contact) return rec && rec._tumbling === true ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV;
     if (rec._tumbling === true) return contact.impactTransferDv;
@@ -399,6 +416,8 @@ export class ContactResponse {
   contactResponseDvBudget(rec, victimBound = undefined) {
     const receipts = rec.stepContacts;
     if (!receipts || receipts.length === 0) return Infinity;
+    const shove = this.chargeShoveLeft(rec);
+    if (shove != null) return shove;
     const own = rec.entity && rec.entity.id;
     const e = rec.expected;
     const seen = this.owner._contactBudgetIds || (this.owner._contactBudgetIds = new Set());

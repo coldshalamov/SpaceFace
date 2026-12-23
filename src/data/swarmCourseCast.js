@@ -115,9 +115,25 @@ function spec(entry) {
   return Object.freeze(entry);
 }
 
+// THE ROUND'S CLOSER: its heaviest ship, held back until ten are left, so the pilot meets it with a
+// haul big enough to break it. One of the ships the round already owes, never an extra one.
+// No closer in 1 and 13 (light ships only), 8 and 14 (they end on a clock), 5, 10 and 15 (the boss is
+// the closer), 12 (Delivery has its own ending) or from 16 up.
+export const SWARM_CLOSER_AT_OWED = 10;
+export const SWARM_ROUND_CLOSERS = Object.freeze({
+  2: spec({ enemyId: 'corsair_raider', role: 'pressure', line: 'And a Corsair.' }),
+  3: spec({ enemyId: 'reaver_pirate', role: 'pressure', line: 'And a Reaver.' }),
+  4: spec({ enemyId: 'bruiser_brawler', weaponDamageMult: 0.08, line: 'And a Bruiser.' }),
+  6: spec({ enemyId: 'bruiser_brawler', line: 'One more Bruiser.' }),
+  7: spec({ enemyId: 'lancer_sniper', line: 'One more Lancer.' }),
+  9: spec({ enemyId: 'bruiser_brawler', line: 'One more Bruiser.' }),
+  11: spec({ enemyId: 'warden_escort', line: 'One more Warden.' }),
+});
+
 function castRound(round, stream, packages) {
   return Object.freeze({
     round,
+    closer: SWARM_ROUND_CLOSERS[round] ?? null,
     stream: Object.freeze(stream.map(spec)),
     packages: Object.freeze(packages.map(spec)),
     answerVerb: null,
@@ -134,6 +150,7 @@ function recipeRound(round, stream, recipe, answer = null, lesson = null) {
   const plan = composeEncounter({ id: `swarm:r${round}`, ...recipe });
   return Object.freeze({
     round,
+    closer: SWARM_ROUND_CLOSERS[round] ?? null,
     stream: Object.freeze(stream.map(spec)),
     packages: Object.freeze(plan.packages.map(spec)),
     plan,
@@ -171,7 +188,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     ],
   }, null, {
     answerVerb: 'rope',
-    question: 'Rope a rock, swing it.',
+    question: 'Swing the crate into them.',
   }),
   recipeRound(2, [W('wasp_swarmer', 10)], {
     // Wasps close in front and rear (4 + 4 = 8 authored) while two Lancers hold at standoff and snipe.
@@ -198,15 +215,15 @@ export const SWARM_COURSE_CAST = Object.freeze([
     question: 'Box a Dart and throw it back into the Wasps.',
   }),
   recipeRound(4, [W('wasp_swarmer', 10)], {
-    // One Bruiser with a gun-resistant bow. Wasps on the diagonals are the room's
-    // ammunition. Reinforcements stay Wasps so only the one armored Bruiser ever spawns.
+    // Wasps on the diagonals are the room's ammunition. The one Bruiser, its bow plated against
+    // guns, closes the round (SWARM_ROUND_CLOSERS), when there is a haul to hit it with. The Tug
+    // brings the haul: it shoves loose rocks at you until you rope one.
     groups: [
-      { cast: [{ enemyId: 'bruiser_brawler', count: 1, weaponDamageMult: 0.08 }],
-        entrance: { gate: 'front', atTick: 0 }, formation: 'solo' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }],
-        entrance: { gate: 'diagonal_a', atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 5 }],
+        entrance: { gate: 'diagonal_a', atTick: 0 }, formation: 'river' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }],
         entrance: { gate: 'diagonal_b', atTick: 12 }, formation: 'river' },
+      { cast: [{ enemyId: 'load_tug', count: 1 }], entrance: { gate: 'front', atTick: 24 }, formation: 'solo' },
     ],
   }, 'Throw rocks at the armored Bruiser', {
     answerVerb: 'throw',
@@ -564,6 +581,7 @@ export function swarmCastIdsFor(wave) {
   for (const pkg of cast.packages) {
     if (!ids.includes(pkg.enemyId)) ids.push(pkg.enemyId);
   }
+  if (cast.closer && !ids.includes(cast.closer.enemyId)) ids.push(cast.closer.enemyId);
   return ids;
 }
 
@@ -576,6 +594,7 @@ export function swarmCastFirstWaveFor(enemyId) {
     for (const pkg of cast.packages) {
       if (pkg.enemyId === enemyId) return cast.round;
     }
+    if (cast.closer?.enemyId === enemyId) return cast.round;
   }
   return null;
 }
@@ -630,6 +649,9 @@ function castIssuesFor(cast) {
       issues.push({ path: `cast[${cast.round}].packages[${i}]`, message: `round ${cast.round} debuts '${pkg.enemyId}' after its first appearance` });
     }
   }
+  if (cast.closer && !swarmCharacterFor(cast.closer.enemyId)) {
+    issues.push({ path: `cast[${cast.round}].closer`, message: `round ${cast.round} closes on unknown enemy '${cast.closer.enemyId}'` });
+  }
   if (cast.answerVerb != null && !ANSWER_VERB_SET.has(cast.answerVerb)) {
     issues.push({ path: `cast[${cast.round}].answerVerb`, message: `round ${cast.round} names unknown answer verb '${cast.answerVerb}'` });
   }
@@ -639,10 +661,31 @@ function castIssuesFor(cast) {
   return issues;
 }
 
-// Madame Kiln's illegal-gameshow wagers. (Run Over's line is said to the pilot, in
-// src/data/barks.js runOverLine.)
+// Madame Kiln's illegal-gameshow wagers — the bet pool. One bet is offered in the breath
+// after round 2 at the earliest (never round 1, never in flight): the course row picks which
+// one the next round carries, and the pilot takes it with one key or lets it lapse. Each row's
+// `line` is the whole offer as spoken — eight words or fewer, never a mechanic explained.
+// (Run Over's line is said to the pilot, in src/data/barks.js runOverLine.)
 export const KILN_WAGERS = Object.freeze([
-  Object.freeze({ id: 'clean', label: 'No hull hits' }),
-  Object.freeze({ id: 'chain', label: 'Chain 10 kills' }),
-  Object.freeze({ id: 'sigil', label: 'Boss locked till dead' }),
+  Object.freeze({ id: 'clean', label: 'No hull hits', line: 'No hull hits next round. Double Scrap.' }),
+  Object.freeze({ id: 'chain', label: 'Chain 10 kills', line: 'Chain 10 kills next round. Double Scrap.' }),
+  Object.freeze({ id: 'sigil', label: 'Boss locked till dead', line: 'Boss locked till dead. Double Scrap.' }),
 ]);
+
+/** The wager row for an id, or null. */
+export function kilnWagerRow(id) {
+  return KILN_WAGERS.find(row => row.id === id) || null;
+}
+
+/**
+ * The course's pick for the bet covering `forWave`: a boss round takes the lock bet, the
+ * first bet (round 3) and every even round take the clean hull, the rest take the chain.
+ * Rounds before 3 carry no bet — the round-1 breath shows the first card only. The caller
+ * owns the boss fact (isSwarmBossWave, swarmMode); this file cannot import it back, since
+ * swarmMode reads this cast table.
+ */
+export function kilnWagerIdForRound(forWave, bossWave) {
+  if (!Number.isInteger(forWave) || forWave < 3) return null;
+  const id = bossWave ? 'sigil' : forWave === 3 || forWave % 2 === 0 ? 'clean' : 'chain';
+  return kilnWagerRow(id) ? id : null;
+}

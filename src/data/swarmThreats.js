@@ -22,16 +22,16 @@ export const SWARM_THREATS = Object.freeze([
     blurb: 'Every round has 35% more enemies.',
   }),
   Object.freeze({
-    id: 'thin_purse', name: 'Thin Purse', bounty: 0.15, purse: 0.5,
+    id: 'thin_purse', name: 'Thin Purse', bounty: 0.15, purse: 0.5, offered: false,
     blurb: 'Halves the Scrap you start the run with.',
   }),
   Object.freeze({
     id: 'no_rerolls', name: 'No Re-rolls', bounty: 0.10, mutator: 'no_reroll',
-    blurb: 'You cannot re-roll armory offers.',
+    blurb: 'The first deal stands.',
   }),
   Object.freeze({
     id: 'draftless', name: 'Draftless', bounty: 0.20, mutator: 'draftless',
-    blurb: 'No armory between rounds. You fly the whole run with your launch kit.',
+    blurb: 'No buying or selling at the Bench.',
   }),
   Object.freeze({
     id: 'fast_lane', name: 'Fast Lane', bounty: 0.20, speed: 1.15,

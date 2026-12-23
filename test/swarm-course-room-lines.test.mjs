@@ -10,10 +10,10 @@ import test from 'node:test';
 import { SWARM_COURSE, swarmCourseFor } from '../src/data/swarmCourse.js';
 import { SWARM_ROOM_COURSES } from '../src/data/swarmRoomCourses.js';
 
-// The rounds whose authored brief names the Foundry's machinery or its freight lane.
-const PLACE_BOUND_ROUNDS = Object.freeze([10, 12, 13, 16, 19, 20, 27, 30]);
+// The rounds whose authored brief names the Foundry's spilled crate, its machinery or its freight lane.
+const PLACE_BOUND_ROUNDS = Object.freeze([1, 10, 12, 13, 16, 19, 20, 27, 30]);
 const SPACE_ROOMS = Object.freeze(['lagrange_crucible', 'cryo_drift']);
-const FOUNDRY_ONLY = /\b(crusher|press|furnace|freight|lane)\b/i;
+const FOUNDRY_ONLY = /\b(crate|crusher|press|furnace|freight|lane)\b/i;
 
 test('every place-bound round has a Lagrange and a Cryo line in SWARM_ROOM_COURSES', () => {
   assert.deepEqual(Object.keys(SWARM_ROOM_COURSES).sort(), [...SPACE_ROOMS].sort(),
@@ -43,15 +43,18 @@ test('space-room lines read through swarmCourseFor are non-empty, room-true, and
   }
 });
 
-test('the room line changes only the twist; the round keeps its name, mechanic and cast', () => {
+test('the room line changes only the words; the round keeps its name, mechanic and cast', () => {
   for (const room of SPACE_ROOMS) {
     for (const round of PLACE_BOUND_ROUNDS) {
       const base = SWARM_COURSE[round - 1];
       const row = swarmCourseFor(round, room);
       assert.equal(row.twist, SWARM_ROOM_COURSES[room][round].twist);
-      for (const field of ['round', 'name', 'twistId', 'question', 'answerVerb', 'room', 'cast']) {
+      for (const field of ['round', 'name', 'twistId', 'answerVerb', 'room', 'cast']) {
         assert.deepEqual(row[field], base[field], `${room} round ${round} keeps ${field}`);
       }
+      // Round 1's question asks for the crate; no other question names a place.
+      if (round === 1) assert.doesNotMatch(row.question, FOUNDRY_ONLY);
+      else assert.equal(row.question, base.question, `${room} round ${round} keeps question`);
     }
   }
 });

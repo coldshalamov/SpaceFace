@@ -13,7 +13,6 @@ export const EXPEDITION_VARIANTS = Object.freeze([
   Object.freeze({ id: 'shear_step', name: 'The Shear Step', centers: Object.freeze([[0, 0], [210, -30], [414, 24]].map(Object.freeze)) }),
   Object.freeze({ id: 'hooked_stern', name: 'The Hooked Stern', centers: Object.freeze([[0, 0], [200, -44], [402, -72]].map(Object.freeze)) }),
 ]);
-export const EXPEDITION_VARIANT_IDS = Object.freeze(EXPEDITION_VARIANTS.map(row => row.id));
 
 const HULL_PIECES = Object.freeze([
   'place_aftermath_wreck_ore_freighter_hopper_authored_down',
@@ -335,16 +334,4 @@ export function validateExpeditionLayout(layout) {
   if (!Number.isFinite(metrics.minStaticClearance)) metrics.minStaticClearance = 0;
   if (!Number.isFinite(metrics.minExteriorClearance)) metrics.minExteriorClearance = 0;
   return { ok: errors.length === 0, errors, metrics };
-}
-
-/** True when a proposed debris position would violate the guaranteed tow tube. */
-export function expeditionTouchesProtectedLane(layout, position, radius = 0) {
-  if (!finitePoint(position) || !Number.isFinite(radius) || radius < 0) return true;
-  const lane = layout?.corridors?.find(c => c.id === 'exterior_tow_lane');
-  if (!lane || !Array.isArray(lane.waypoints) || lane.waypoints.length > 12) return true;
-  for (let index = 1; index < lane.waypoints.length; index++) {
-    if (expeditionSegmentDistance(position, lane.waypoints[index - 1], lane.waypoints[index])
-      < lane.halfWidth + radius) return true;
-  }
-  return false;
 }

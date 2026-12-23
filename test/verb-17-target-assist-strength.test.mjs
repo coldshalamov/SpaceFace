@@ -8,12 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import { createBus } from '../src/core/eventBus.js';
-import {
-  createAutoTargetRuntime,
-  projectLockedReticle,
-  targetAssistScale,
-  tickAutoTarget,
-} from '../src/combat/autoTargetMode.js';
+import { createAutoTargetRuntime, targetAssistScale, tickAutoTarget } from '../src/combat/autoTargetMode.js';
 
 function boot(strength) {
   const state = createGameState(4242);
@@ -69,16 +64,6 @@ test('sel.targeting S3 (owner 2026-12-07): with G off a locked hostile still ste
   tick(harness);
   assert.notEqual(harness.state.input.aimAngle, harness.RAW, 'the guns go to the lead point');
   assert.ok(harness.state.input.autoAim, 'provenance marker published');
-});
-
-test('off yields zero aim correction and stays quiet', () => {
-  const harness = boot('off');
-  assert.equal(targetAssistScale(harness.state), 0);
-  tick(harness);
-  assert.equal(harness.state.input.aimAngle, harness.RAW, 'raw aim untouched, exactly');
-  assert.ok(!harness.state.input.autoAim, 'no provenance marker');
-  assert.equal(harness.retargets.length, 0, 'no re-arm emit');
-  assert.equal(projectLockedReticle(harness.state, () => ({ x: 1, y: 1 })), null, 'no lead pip');
 });
 
 test('light converges partway to the same solution', () => {

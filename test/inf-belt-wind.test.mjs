@@ -14,12 +14,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
 
-import {
-  fallbackSectorWind,
-  lerpedWindUniforms,
-  resolveSectorWind,
-  windWrappedCenterXZ,
-} from '../src/render/sectorWind.js';
+import { fallbackSectorWind, lerpedWindUniforms, resolveSectorWind } from '../src/render/sectorWind.js';
 import * as parallaxLayers from '../src/render/parallaxLayers.js';
 
 // Palette-class lookalikes carrying the authored tint identities the renderer resolves.
@@ -59,28 +54,6 @@ test('an unlisted palette still gets deterministic weather, and a null palette n
   const raw = fallbackSectorWind(null);
   assert.ok(Math.abs(none.speedWuPerS - raw.speed) < 1e-9, 'resolver speed is the fallback speed');
   assert.ok(Math.abs(none.dirX - Math.cos(raw.angle)) < 1e-9, 'resolver direction is the fallback angle');
-});
-
-test('grains ride the wind inside the wrap cell and shear apart instead of marching in lockstep', () => {
-  const wind = resolveSectorWind(BELT);
-  const TILE = 2200;
-  const at = (timeS, phase, baseX = 100, baseZ = -40) =>
-    windWrappedCenterXZ(baseX, baseZ, wind, timeS, phase, TILE);
-  const t0 = at(0, 0.5);
-  assert.deepEqual(t0, { x: 100, z: -40 }, 'at time zero the sheet sits on its authored centers');
-  // Two grains at the same base with different phases drift apart — shear, not conveyor.
-  const early = [at(30, 0), at(30, 1)];
-  const dist = Math.hypot(early[0].x - early[1].x, early[0].z - early[1].z);
-  assert.ok(dist > 1, `phase must shear neighbours apart over half a minute (got ${dist.toFixed(3)} wu)`);
-  // Long-run wrap: the grain stays inside the frozen cell no matter how long the wind runs.
-  for (const hours of [1, 6, 24]) {
-    const far = at(hours * 3600, 0.3);
-    assert.ok(Math.abs(far.x) <= TILE / 2 && Math.abs(far.z) <= TILE / 2, 'wrapped centers stay in the cell');
-  }
-  // A frozen clock freezes the sheet: the reduced-motion caller just stops advancing time.
-  const frozenA = at(120, 0.7);
-  const frozenB = at(120, 0.7);
-  assert.deepEqual(frozenA, frozenB);
 });
 
 test('a sector hand-off swings the weather on the short arc and settles on the new sky', () => {

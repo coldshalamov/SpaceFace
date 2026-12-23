@@ -190,6 +190,14 @@ export function formatWaveProof(input, { file = null, before = null, beforeFile 
   lines.push(misses
     ? `drawMisses: ${DRAW_MISS_KEYS.map((key) => `${key}=${metric(misses[key], baselineMisses?.[key])}`).join(' ')}`
     : 'drawMisses: not recorded (renderer counters absent this session)');
+  for (const row of proof.lateLinks || []) {
+    lines.push(`built late  +${num(row.atMs / 1000, 1)} s  round ${row.round ?? '—'}  ${row.label}`);
+  }
+  for (const row of proof.longGaps || []) {
+    lines.push(`long gap  ${row.ms} ms at ${num(row.atMs / 1000, 1)} s  round ${row.round ?? '—'}  page busy ${row.busyMs} ms${row.script ? ` (${row.script} ${row.scriptMs} ms)` : ''}`
+      + `  sent ${num(row.uploadBytes / 1048576, 2)} MB  shaders ${row.links}, last ${row.lastLink ? `${row.lastLink} ${row.lastLinkAgoMs} ms before` : 'none'}`
+      + `  simulation step ${row.simStepMs} ms, stalled ${row.simStallMs} ms`);
+  }
   lines.push('boot stages:');
   if (!spans.length) lines.push('  (none recorded)');
   else {

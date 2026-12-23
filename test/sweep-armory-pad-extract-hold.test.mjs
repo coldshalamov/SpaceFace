@@ -13,7 +13,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import {
-  armoryMoreDisclosure,
   bindHoldActivation,
   crucibleRefitScreen,
 } from '../src/ui/screens/crucibleDraft.js';
@@ -198,39 +197,6 @@ function spyHold() {
 }
 
 // ---- (a) the armory More summary ------------------------------------------------------------
-
-test('the armory More summary is a pad-focusable control that toggles its options', () => {
-  const dom = installMiniDom();
-  try {
-    const parts = { demo: dom.doc.createElement('p'), hold: dom.doc.createElement('p') };
-    const details = armoryMoreDisclosure(parts);
-    const summary = details.children[0];
-
-    assert.equal(details.tagName, 'DETAILS');
-    assert.equal(summary.tagName, 'SUMMARY', 'the summary stays the first child, so native open/close works');
-    assert.equal(summary.textContent, 'More');
-    assert.equal(summary.tabIndex, 0, 'the summary takes a tab stop');
-    assert.equal(summary.getAttribute('tabindex'), '0', 'the attribute the pad focus list reads');
-    assert.equal(summary.getAttribute('role'), 'button');
-    assert.equal(summary.getAttribute('aria-label'), 'More: demo and hold options');
-    assert.strictEqual(parts.more, details);
-    assert.strictEqual(details.children[1], parts.demo);
-    assert.strictEqual(details.children[2], parts.hold);
-
-    // The game's own focus list is the proof: without the tab stop/role this array was empty.
-    assert.ok(listGamepadFocusables(details).includes(summary),
-      'the controller walk includes the More summary');
-
-    // Pad A is a synthetic click on the focused element. Native summary activation toggles it.
-    assert.equal(details.open, false);
-    summary.click();
-    assert.equal(details.open, true, 'one activation opens the demo/hold words');
-    summary.click();
-    assert.equal(details.open, false, 'a second activation closes them');
-  } finally {
-    dom.restore();
-  }
-});
 
 // ---- (b) the hold binder --------------------------------------------------------------------
 

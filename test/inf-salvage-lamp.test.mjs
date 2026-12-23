@@ -69,7 +69,7 @@ test('lamp size follows the wreck radius, NaN-safe', () => {
   assert.equal(salvageLampHalfWidthWu(8), 8 * 0.95);
   assert.equal(salvageLampHalfWidthWu(0), 7 * 0.95, 'a bodyless radius falls back to the wreck default');
   assert.equal(salvageLampHalfWidthWu(NaN), 7 * 0.95);
-  assert.equal(salvageLampHalfWidthWu(40), 40 * 0.95, 'a capital husk wears a bigger halo');
+  assert.equal(salvageLampHalfWidthWu(40), 40 * 0.95, 'a capital husk glows wider');
 });
 
 test('phases are deterministic and spread across wrecks', () => {
@@ -79,7 +79,7 @@ test('phases are deterministic and spread across wrecks', () => {
   assert.equal(salvageLampPhase('wreck_7'), salvageLampPhase('wreck_7'), 'same id, same phase — no wall time');
 });
 
-test('one wreck writes exactly its diamond + core into the shared pool, appends, and reports the pool total', () => {
+test('one wreck writes exactly its tears and sparks into the shared pool, appends, and reports the pool total', () => {
   const out = createSalvageLampGeometry();
   assert.equal(out.quadCapacity, SALVAGE_LAMP_CAP * SALVAGE_LAMP_QUADS_PER_WRECK);
   writeSalvageLampQuads(out, 100, -40, 8, 0.7, 0);
@@ -87,15 +87,30 @@ test('one wreck writes exactly its diamond + core into the shared pool, appends,
   // A second wreck appends; the reported count is the pool total, not one wreck's share.
   writeSalvageLampQuads(out, -200, 500, 6, 0.5, out.indexCount / 6);
   assert.equal(out.indexCount, 2 * SALVAGE_LAMP_QUADS_PER_WRECK * 6);
-  // The diamond corners lie flat on the play plane around the wreck center.
-  const o = 0;
-  const p = out.positions;
-  assert.ok(Math.abs(p[o + 1] - 0.45) < 1e-6);
-  assert.ok(Math.abs(p[o + 0] - (100 - 8)) < 1e-5);
-  assert.ok(Math.abs(p[o + 2] - -40) < 1e-5);
-  // Brightness rides the vertex colors, and the tint is sodium amber (red over green over blue).
-  assert.ok(out.colors[o] > out.colors[o + 1] && out.colors[o + 1] > out.colors[o + 2],
-    'the lamp wears the dock-sodium family tint');
+  // Every glint is a thin sliver flat on the play plane near the wreck: hot across its waist, black at both points,
+  // so nothing in it can draw as a flat card.
+  const { positions: p, colors: c } = out;
+  for (let q = 0; q < SALVAGE_LAMP_QUADS_PER_WRECK; q++) {
+    const corner = v => [p[(q * 4 + v) * 3], p[(q * 4 + v) * 3 + 2]];
+    const heat = v => c[(q * 4 + v) * 3];
+    const far = (a, b) => Math.hypot(corner(a)[0] - corner(b)[0], corner(a)[1] - corner(b)[1]);
+    assert.ok(Math.abs(p[q * 12 + 1] - 0.45) < 1e-6);
+    assert.ok(far(0, 2) < 8 * 0.11 && far(1, 3) > far(0, 2) * 1.2, 'a sliver, not a square');
+    assert.ok(Math.hypot(corner(0)[0] - 100, corner(0)[1] + 40) < 8 * 1.6, 'on the wreck');
+    assert.equal(heat(1) + heat(3), 0, 'the points fade out');
+    assert.ok(heat(0) > c[q * 12 + 1] && c[q * 12 + 1] > c[q * 12 + 2], 'sodium amber');
+  }
+});
+
+test('sparks leave the torn plate on the sim clock, and reduced motion holds them still', () => {
+  const at = (simTime, reduced) => {
+    const out = createSalvageLampGeometry();
+    writeSalvageLampQuads(out, 0, 0, 8, 0.7, 0, 'wreck_7', simTime, reduced);
+    return Array.from(out.positions);
+  };
+  assert.deepEqual(at(4, false), at(4, false));
+  assert.notDeepEqual(at(4, false), at(4.2, false));
+  assert.deepEqual(at(4, true), at(4.2, true));
 });
 
 test('a dark lamp writes nothing — the pool total is unchanged', () => {
@@ -105,7 +120,7 @@ test('a dark lamp writes nothing — the pool total is unchanged', () => {
   writeSalvageLampQuads(out, 100, -40, 8, NaN, 0);
   assert.equal(out.indexCount, 0);
   writeSalvageLampQuads(out, 100, -40, 0, 0.7, 0);
-  assert.equal(out.indexCount, 0, 'a zero-width diamond is no lamp at all');
+  assert.equal(out.indexCount, 0, 'a wreck with no width has no lamp at all');
 });
 
 test('capacity holds: an eleventh hour furball cannot overflow the pool', () => {
@@ -130,8 +145,8 @@ test('a live lamp follows its moving wreck until stripped, distant or gone', () 
   wreck.pos.x += 13;
   wreck.pos.z -= 9;
   assert.equal(host._updateSalvageLamp(.016), true);
-  assert.equal(scratch.positions[0] - x, 13);
-  assert.equal(scratch.positions[2] - z, -9);
+  assert.ok(Math.abs(scratch.positions[0] - x - 13) < 1e-4);
+  assert.ok(Math.abs(scratch.positions[2] - z + 9) < 1e-4);
   for (const leave of [() => { wreck.data.salvagePool.scrap = 0; },
     () => { wreck.pos.x = 5000; }, () => { state.entityList.length = 0; state.entities.delete(2); }]) {
     wreck.data.salvagePool.scrap = 2;

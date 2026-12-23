@@ -12,6 +12,7 @@
 // declines instead of preparing a round the player will not fly.
 
 import { COMBAT_LAB_ARENAS } from './combatLabSetups.js';
+import { NEW_GAME_STARTERS } from './newGameDefaults.js';
 import { SWARM_LADDER_ARENA_ORDER, swarmArcadeSeedFor, swarmRoomFor } from './swarmLadder.js';
 import { SWARM_QUICK_START } from './swarmQuickStart.js';
 import { normalizeSwarmStake, SWARM_DEFAULT_STAKE_ID } from './swarmStakes.js';
@@ -50,6 +51,12 @@ export function rememberedSwarmArenaId(pick = readJson(SWARM_DOOR_PICK_KEY)) {
   return arenaId && SWARM_LADDER_ARENA_ORDER.includes(arenaId) ? arenaId : null;
 }
 
+/** The door's own ship rule: the remembered hull when it is one of its three starters, else the first. */
+function doorSwarmHullId(pick = readJson(SWARM_DOOR_PICK_KEY)) {
+  const remembered = NEW_GAME_STARTERS.find((starter) => starter.shipId === pick?.hullId);
+  return (remembered || NEW_GAME_STARTERS[0]).shipId;
+}
+
 /** The stake the door last flew, or null before a first stake was chosen. */
 export function storedSwarmStakeId() {
   const stored = readStorage(SWARM_LAST_STAKE_KEY);
@@ -66,6 +73,8 @@ export function rememberedSwarmStakeId() {
  * stake. `deterministic` is true only when the room carries an authored ladder seed — a side
  * room rolls a fresh seed at launch, so a menu cannot name its cast. Options exist for tests
  * and for a caller that already knows a pick; production reads the remembered door.
+ * `hullId` names the ship files to load with the cast and nothing else: a ship built from it on
+ * the title would not carry the fittings of the launch's ship.
  */
 export function doorSwarmRoundForecast({ arenaId = null, stakeId = null } = {}) {
   const arena = arenaId || rememberedSwarmArenaId() || SWARM_QUICK_START.arenaId;
@@ -78,6 +87,7 @@ export function doorSwarmRoundForecast({ arenaId = null, stakeId = null } = {}) 
     seed: deterministic ? seed >>> 0 : null,
     stakeId: normalizeSwarmStake(stakeId || rememberedSwarmStakeId()),
     deterministic,
+    hullId: doorSwarmHullId(),
   };
 }
 

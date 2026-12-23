@@ -355,7 +355,7 @@ export function sentenceForPart(def, kind) {
   if (mods.lineHeadId || mods.masslineHeadId) return 'Changes what the Line does when it takes hold.';
   if (hasPositive(mods, 'damageReductionPct') || hasPositive(mods, 'hullFlat')) return 'Takes the edge off every hit that lands on the hull.';
   if (hasPositive(mods, 'shieldFlat') || hasPositive(mods, 'shieldRegenFlat')) return 'Adds shield that keeps coming back while you fly.';
-  if (hasPositive(mods, 'weaponProjSpeedPct')) return 'Your shots fly faster, so they reach sooner with less lead.';
+  if (hasPositive(mods, 'weaponProjSpeedPct')) return 'Your shots fly faster, so they reach sooner with less lead. Beams reach further instead.';
   if (hasPositive(mods, 'cargoFlat') || hasPositive(mods, 'cargoCapPct')) return 'Changes what the hold can carry.';
   if (hasPositive(mods, 'boostTopSpeedPct')) return 'One long burn, then a wait before the next.';
   if (hasPositive(mods, 'turnMult') || hasPositive(mods, 'strafeMult') || hasPositive(mods, 'brakeMult')) return 'Changes how the hull turns, slides and stops.';
@@ -424,16 +424,6 @@ export function partFacts(id) {
   });
 }
 
-/** Facts for a list of ids, unknown ids dropped, order preserved. */
-export function partFactsForIds(ids = []) {
-  const rows = [];
-  for (const id of ids) {
-    const facts = partFacts(id);
-    if (facts) rows.push(facts);
-  }
-  return Object.freeze(rows);
-}
-
 /**
  * The catalogue's own ordering for one selected list: what you want to DO first, then the ladder
  * (Mk I before Mk III), then name. A part with no intent sorts last rather than disappearing.
@@ -456,12 +446,6 @@ export function sortIdsByIntent(ids = []) {
     .filter((row) => row.facts)
     .sort((a, b) => compareParts(a.facts, b.facts))
     .map((row) => row.id);
-}
-
-/** The intent a part id belongs to, or null. */
-export function intentLabelFor(id) {
-  const facts = partFacts(id);
-  return facts ? facts.intentLabel : null;
 }
 
 /** True when this part's intent is not the one its slot would imply. */

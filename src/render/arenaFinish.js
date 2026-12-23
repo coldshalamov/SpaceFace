@@ -222,10 +222,6 @@ export function arenaMaterials() {
   };
 }
 
-export function arenaBox() {
-  return machinedBoxGeometry();
-}
-
 /**
  * Add a thin hazard band across one face of a prop. `size` is in the prop's local units. The
  * band is shallowly embedded so its edges meet the body; the trim material's polygon offset keeps

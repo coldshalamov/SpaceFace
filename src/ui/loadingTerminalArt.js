@@ -390,7 +390,7 @@ function createEngine(host) {
     const pal = PALETTES[act];
     if (aCtx && 'imageSmoothingEnabled' in aCtx) aCtx.imageSmoothingEnabled = false;
     aCtx.clearRect(0, 0, a.width, a.height);
-    aCtx.font = '700 ' + Math.floor(cellH * 0.96) + 'px "IBM Plex Mono","Consolas",monospace';
+    aCtx.font = '700 ' + Math.floor(cellH * 0.96) + 'px "Spline Sans Mono","SpaceFace Symbols",ui-monospace,Consolas,monospace';
     aCtx.textAlign = 'center'; aCtx.textBaseline = 'middle';
     for (let li = 0; li < 64; li++) {
       const lut = li < 32 ? pal.main : pal.accent;
@@ -1259,7 +1259,7 @@ function createEngineGL(host) {
     c2.fillStyle = '#000';
     c2.fillRect(0, 0, ac.width, ac.height);
     c2.fillStyle = '#fff';
-    c2.font = '700 28px "IBM Plex Mono","Consolas",monospace';
+    c2.font = '700 28px "Spline Sans Mono","SpaceFace Symbols",ui-monospace,Consolas,monospace';
     c2.textAlign = 'center';
     c2.textBaseline = 'middle';
     const ramp = ' .,:;-+=*xX#%@M8';

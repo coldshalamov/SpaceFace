@@ -4,6 +4,7 @@ import { bodyTranslation, bodyRotation, bodyLinvel, applyBodyImpulse } from '../
 import { resolvePhysicsBodySpec, consumePhysicsCommand, consumeProjectileContinuation } from '../physicsAuthority.js';
 import { stableEntityKeyOf } from '../stableEntityIdentity.js';
 import { observeAppliedImpulse, observeConstraint, observeRelease, journalFor } from '../../combat/stuntEvidence.js';
+import { flyLevelOnRelease } from './floorLaw.js';
 import { wakeSleepingBody } from './sleepPolicy.js';
 import {
   SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT, recordBelongsToPriorLife,
@@ -172,10 +173,9 @@ export function cutAttachment(bodyOwner, input = {}) {
   observeRelease(attachment.id, input.tick ?? bodyOwner.tick, loadBreak ? 'break' : reason);
   unlinkAttachment(bodyOwner, attachment);
   if (bodyOwner._floorLaw) {
-    // A fling off the line keeps its ballistic arc.
     for (const rec of [attachment.target, attachment.owner]) {
       if (rec.floorBody && !bodyOwner._sleepHeld.has(rec) && !rec.entity.data?.orbitHeld) {
-        bodyOwner.floorPhysics.loftFloorBodyOnRelease(rec, input.loftAim || null);
+        flyLevelOnRelease(rec, bodyOwner.fixedDt);
       }
     }
   }

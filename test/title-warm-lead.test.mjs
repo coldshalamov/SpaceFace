@@ -5,6 +5,7 @@
 import { getTitleDwellRunner, resetTitleDwellRunnerForTests } from '../src/core/titleDwellRunner.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import * as THREE from 'three';
 
 import { render } from '../src/render/renderer.js';
 
@@ -20,4 +21,91 @@ test('the title offers two runner lanes, the Swarm door first, and no stock rese
     'the default door is Swarm: its run load first, then the Continue door');
   assert.equal(render._stockLeadStaged, undefined, 'the stock lead hand-off is deleted');
   resetTitleDwellRunnerForTests();
+});
+
+// LOAD-32 — Adventure's step waits for Swarm's warm. The real Swarm warm runs here on the real
+// runner; only its bodies are stubs, and its one shader link is held by the test.
+function swarmWarming() {
+  resetTitleDwellRunnerForTests();
+  let clock = 0;
+  const frames = [];
+  const runner = getTitleDwellRunner({
+    requestFrame: (fn) => frames.push(fn), now: () => clock, isHidden: () => false,
+  });
+  const started = [];
+  let link = null;
+  const owner = Object.assign(Object.create(render), {
+    scene: new THREE.Scene(), cam: { obj: {} },
+    renderer: { extensions: { has: () => false }, info: { programs: [] } },
+    state: {
+      mode: 'menu', menuContinueSavePresent: false, world: {},
+      render: { compileObjectPipelines: () => new Promise((resolve) => { link = resolve; }) },
+    },
+    _rosterPrewarmRoots: [], _earlyCrucibleWarm: null, _menuSwarmSpec: null,
+    _programCensusNote() {}, _noteShadowMeshAdded() {}, _warmTitleSwarmRun() {}, _armMenuSwarmSceneWarm() {},
+    _beginCrucibleBoundedRosterWarm: () => {
+      const root = new THREE.Group();
+      root.add(new THREE.Group());
+      return { root, buildsReady: Promise.resolve() };
+    },
+    _finishCrucibleBoundedRosterWarm: async () => {},
+    _beginMenuAdventureOpeningWarm: () => started.push('adventure'),
+  });
+  // Frames run only while the runner asks for them; an idle runner asks for none.
+  const run = async () => {
+    for (let i = 0; i < 60; i++) {
+      if (frames.length) { clock += 16; frames.shift()(); }
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+  const finish = async () => {
+    link();
+    await owner._earlyCrucibleWarm.menuCensusPromise;
+  };
+  owner._offerTitleWarmLanes();
+  runner.start();
+  return { runner, owner, started, frames, run, finish };
+}
+
+test('Adventure waits while the Swarm warm runs, then starts with nobody touching the title', async (t) => {
+  t.after(() => resetTitleDwellRunnerForTests());
+  const { owner, started, frames, run, finish } = swarmWarming();
+  await run();
+  assert.equal(owner.state.render.titleSwarmWarm.outcome, 'running');
+  assert.deepEqual(started, []);
+  assert.equal(frames.length, 0, 'the runner sleeps: only the warm\'s end can start the step');
+  await finish();
+  assert.equal(owner.state.render.titleSwarmWarm.outcome, 'compiled');
+  await run();
+  assert.deepEqual(started, ['adventure']);
+});
+
+for (const door of ['adventure', 'continue']) {
+  test(`Adventure starts at once when the ${door} door has the focus`, async (t) => {
+    t.after(() => resetTitleDwellRunnerForTests());
+    const { runner, owner, started, run, finish } = swarmWarming();
+    await run();
+    assert.deepEqual(started, []);
+    runner.focusDoor(door, { source: 'focus' });
+    await run();
+    assert.deepEqual(started, ['adventure']);
+    assert.equal(owner.state.render.titleSwarmWarm.outcome, 'running', 'Swarm is still linking');
+    await finish();
+    await run();
+    assert.deepEqual(started, ['adventure'], 'the step runs once');
+  });
+}
+
+test('a waiting Adventure step keeps its turn through a failed start', async (t) => {
+  t.after(() => resetTitleDwellRunnerForTests());
+  const { runner, started, run, finish } = swarmWarming();
+  await run();
+  runner.abortAndHandOver();
+  runner.reset();
+  runner.start();
+  await run();
+  assert.deepEqual(started, []);
+  await finish();
+  await run();
+  assert.deepEqual(started, ['adventure']);
 });

@@ -1,4 +1,5 @@
-import { forEachFieldRock } from '../src/world/livingWorldViews.js';
+import { forEachFieldRock, forEachJobInteractable, forEachLivingWorldActor } from '../src/world/livingWorldViews.js';
+import { CONTRACT_47A_B2_TAG, isStagedAuthoredPiece, lowestVacantSlot, missionTargetSlotOf, physicalRoleOf } from '../src/systems/missionShared.js';
 import * as worldRecords from '../src/world/worldRecords.js';
 import { createSimulation } from '../src/core/sim.js';
 import { world as worldSystem } from '../src/systems/world.js';
@@ -8,7 +9,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { starterWorkSite, authoredStarterSite, starterBuoySpec, starterMiningFocus, starterMiningReceiptMatches, starterBuoyFromRecord, isStarterBuoyRecord, STARTER_WORKDAY_VERSION, registerStarterBuoyTow } from '../src/missions/starterWorkday.js';
-import { activeOwnedShip, nextStarterStep } from '../src/data/starterJobs.js';
+import { activeOwnedShip, nextStarterStep, starterJobStepsDone } from '../src/data/starterJobs.js';
 import * as cinderRoute from '../src/missions/cinderRoute.js';
 import * as weighingWorksite from '../src/missions/weighingWorksite.js';
 import * as tenderHaul from '../src/missions/tenderHaul.js';
@@ -19,7 +20,7 @@ const src = p => readFileSync(new URL('../'+p, import.meta.url),'utf8');
 const loadOps = (p, name, deps) => {
  deps={forEachFieldRock,registerStarterBuoyTow,isSpineBreakOperation,loseMawBody,...weighingWorksite,...tenderHaul,...deps};
  if(p==='src/systems/missionSpawningOps.js')deps={...cinderRoute,registerMassScaleTow,...deps};
- const code=src(p).replace(/\r\n/g,'\n').replace(/^import[\s\S]*?;\n/gm,'').replace(`export const ${name}`,`const ${name}`);
+ const code=src(p).replace(/\r\n/g,'\n').replace(/^import[\s\S]*?;\n/gm,'').replace(`export const ${name}`,`const ${name}`).replace(/^export const /gm,'const ').replace(/^export function /gm,'function ').replace(/^export \{[^;]*\};?\n/gm,'');
  return Function(...Object.keys(deps),code+`;return ${name};`)(...Object.values(deps));
 };
 const mission=(job='starter_pelican',step=1,type='tow_recovery')=>({id:`work-${job}-${step}`,type,destSectorId:'sector_helios_prime',params:{starterJobId:job,starterStep:step,starterWorkdayVersion:1},targetEntityIds:[]});
@@ -51,7 +52,7 @@ test('work faces guide to a real live rock; depleted sites retain free mining fa
  state.world.currentSectorId='sector_ceres_belt';assert.equal(starterMiningReceiptMatches(m,{minerId:5,qty:2},state),false);
 });
 test('ordinary board entry authors correct first fit and next step; Wasp unchanged',()=>{
- const ops=loadOps('src/systems/missionBoardOps.js','missionBoardOps',{activeOwnedShip,nextStarterStep,starterWorkSite,STARTER_WORKDAY_VERSION});
+ const ops=loadOps('src/systems/missionBoardOps.js','missionBoardOps',{activeOwnedShip,nextStarterStep,starterJobStepsDone,starterWorkSite,STARTER_WORKDAY_VERSION});
  for(const [ship,job] of [['ship_kestrel','starter_hitch'],['ship_pelican','starter_pelican'],['ship_wasp','starter_wasp']]){
  const state={player:{ownedShips:[{defId:ship}],activeShipIndex:0},missions:{}};
  const ctx={state,_rollOffer:()=>({params:{},brief:'old'})};const offers=[];
@@ -64,7 +65,7 @@ test('ordinary board entry authors correct first fit and next step; Wasp unchang
 });
 test('ordinary physical target owner stamps durable slot and does not replenish an adopted buoy',()=>{
  const PHYSICAL_ROLE={SLAG_CORE:'slag_core'};
- const deps={starterBuoySpec,starterMiningReceiptMatches,sectorLocalToGlobalForSector:global,
+ const deps={starterBuoySpec,starterMiningReceiptMatches,physicalRoleOf,resolveClearSpawnPos:()=>{},sectorLocalToGlobalForSector:global,
  isCampaign47aB2Rescue:()=>false,PHYSICAL_ROLE,ashfallCacheApproachPos:()=>null,asteroidColliderRadius:(_,r)=>r,missionTargetSlotOf:e=>e?.data?.slot};
  const ops=loadOps('src/systems/missionObjectiveOps.js','missionObjectiveOps',deps);
  const m=mission();let spawned=[];const entities=new Map();
@@ -86,7 +87,7 @@ test('negative control at pinned master: named buoy was a random slag asteroid',
 test('Continue adoption reads payload index, preserves durable slot and is idempotent',()=>{
  const m=mission();const buoy={...starterBuoySpec(m,global),id:77,alive:true};buoy.data.slot=0;buoy.data.physicalRole='slag_core';
  let payloadVisits=0,livingVisits=0;
- const deps={registerStarterBuoyTow,authoredStarterSite,PHYSICAL_ROLE:{SLAG_CORE:'slag_core'},isCampaign47aB2Rescue:()=>false,
+ const deps={registerStarterBuoyTow,authoredStarterSite,isStagedAuthoredPiece,PHYSICAL_ROLE:{SLAG_CORE:'slag_core'},isCampaign47aB2Rescue:()=>false,
  forEachJobInteractable:(_,visit)=>{payloadVisits++;visit(buoy);},forEachLivingWorldActor:()=>{livingVisits++;},
  missionIdentityOf:e=>e.data.missionTag,missionTargetSlotOf:e=>e.data.slot,stableEntityId:String,lowestVacantSlot:()=>0};
  const ops=loadOps('src/systems/missionSpawningOps.js','missionSpawningOps',deps);
@@ -102,7 +103,7 @@ test('destroying the real buoy retains the ordinary failure and saved loss locat
  escortLossSite:(pos,sectorId)=>({sectorId,wreckPos:pos})};
  const ops=loadOps('src/systems/missionObjectiveOps.js','missionObjectiveOps',deps);
  const ctx={state:{missions:{active:[m]},entities:new Map([[77,buoy]]),world:{currentSectorId:m.destSectorId}},
- _stampPhysicalLossSite:ops._stampPhysicalLossSite,_failMission:(m,i,reason)=>{m.status='failed';m.failureReason=reason;}};
+ _stampPhysicalLossSite:ops._stampPhysicalLossSite,_ropeDeliverStage:()=>null,_failMission:(m,i,reason)=>{m.status='failed';m.failureReason=reason;}};
  ops._onPhysicalEntityDestroyed.call(ctx,{id:77,entity:buoy,pos:buoy.pos});
  assert.equal(m.status,'failed');assert.equal(m.failureReason,'core_lost');assert.deepEqual(JSON.parse(JSON.stringify(m)).params.lostWreckPos,buoy.pos);
 });
@@ -124,17 +125,12 @@ test('actual mining owner credits any player Helios iron, not NPC, unknown, fore
  assert.equal(m.objectiveProgress,2);assert.equal(completed,1);
 });
 test('real payload index + identity stamp + physical role owner preserve one Continue carrier',()=>{
- const production=name=>src(`src/world/${name}.js`);
- const exportedFunction=(code,name)=>Function(`return (${code.match(new RegExp(`export function ${name}\\([^]*?\\n}`))[0].replace('export ', '')});`)();
- const views=Function(production('livingWorldViews').replace(/export /g,'')+';return {forEachJobInteractable,forEachLivingWorldActor};')();
- const missionIdentityOf=exportedFunction(production('worldRecords'),'missionIdentityOf');
- const missionTargetSlotOf=exportedFunction(src('src/systems/missionShared.js'),'missionTargetSlotOf');
- const lowestVacantSlot=exportedFunction(src('src/systems/missionShared.js'),'lowestVacantSlot');
- const physicalRoleOf=exportedFunction(src('src/systems/missionShared.js'),'physicalRoleOf');
+ const views={forEachJobInteractable,forEachLivingWorldActor};
+ const missionIdentityOf=worldRecords.missionIdentityOf;
  const PHYSICAL_ROLE={SLAG_CORE:'slag_core'};
  const deps={...views,missionIdentityOf,missionTargetSlotOf,lowestVacantSlot,physicalRoleOf,PHYSICAL_ROLE,
    PHYSICAL_TYPE_SET:new Set(['tow_recovery']),registerStarterBuoyTow,authoredStarterSite,starterBuoySpec,
-   isCampaign47aB2Rescue:()=>false,stableEntityId:String,syncEntitySectorMembership:()=>{},
+   isCampaign47aB2Rescue:()=>false,isStagedAuthoredPiece,CONTRACT_47A_B2_TAG,resolveClearSpawnPos:()=>{},stableEntityId:String,syncEntitySectorMembership:()=>{},
    sectorLocalToGlobalForSector:global,ashfallCacheApproachPos:()=>null,asteroidColliderRadius:(_,r)=>r};
  const spawning=loadOps('src/systems/missionSpawningOps.js','missionSpawningOps',deps);
  const objective=loadOps('src/systems/missionObjectiveOps.js','missionObjectiveOps',deps);

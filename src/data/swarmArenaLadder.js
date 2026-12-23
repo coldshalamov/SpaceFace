@@ -46,8 +46,6 @@ import {
 } from './lineRating.js';
 import { ROCK_BODIES } from './rockSubstances.js';
 
-export const SWARM_ARENA_LADDER_SCHEMA = 1;
-
 // The bay stays the same size. The view past the far wall follows the shift:
 // three day views cycle, a boss round opens onto the pour, and the late rounds
 // 21 to 29 work the night shift.
@@ -73,8 +71,6 @@ export function foundryBackdropForRound(wave) {
  * massline's 390 wu reach — a pebble in the pocket is latchable without flying to it.
  */
 export const OPENING_POCKET_FLY_WU = 300;
-/** Stock cruise the fly-time figure is measured against (propulsionCatalog mid drive). */
-export const OPENING_POCKET_CRUISE_WU_S = 150;
 /**
  * The authored opening spots, in the spawn-local frame (bearing 0 = spawn heading).
  * Fixed, not rolled — the same five spots for every run, like the circuit node spots:

@@ -87,7 +87,7 @@ test('every verdict is at most eight words and none restates the round or uses a
 test('what killed you is always named, without a faction, a "?" or "unknown"', () => {
   const named = runOverKiller(DEATH);
   assert.equal(named.name, 'Reaver Corsair');
-  assert.equal(named.detail, 'Heavy Autocannon M · from behind · through the hull');
+  assert.equal(named.detail, 'Heavy Autocannon M · from behind');
   const room = runOverKiller({ ...DEATH, defeat: { attacker: 'Unknown contact', physicalLabel: 'arena impact', direction: 'PORT' } });
   assert.equal(room.name, 'The wall');
   const bare = runOverKiller({ ...DEATH, defeat: null, death: { causeText: '?' } });

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { crucibleFittingDescription } from '../src/ui/crucibleCombatReadout.js';
 import { crucibleFocus, CRUCIBLE_FOCUS_CLASS } from '../src/ui/crucibleFocus.js';
-import { crucibleDraftScreen, offerCardLines } from '../src/ui/screens/crucibleDraft.js';
+import { offerCardLines } from '../src/ui/screens/crucibleDraft.js';
 import { resolveActionLabel } from '../src/data/inputBindingLabels.js';
 import { SWARM_DRAFT_OFFERS } from '../src/data/swarmDraft.js';
 
@@ -85,7 +85,7 @@ function installDocument(t) {
   return doc;
 }
 
-test('focus dresses down the screen and borrows the camera but mounts no flight sentence card', t => {
+test('focus dresses down the screen without moving the camera or adding a flight sentence card', t => {
   // ZERO_TO_HERO §3 HUD quiet: 0 persistent sentence cards in flight; the ordnance ring
   // carries the trap count, so crucibleFocus no longer mounts the readout.
   const doc = installDocument(t);
@@ -98,14 +98,14 @@ test('focus dresses down the screen and borrows the camera but mounts no flight 
   assert.equal(doc.body.classList.contains(CRUCIBLE_FOCUS_CLASS), true);
   assert.equal(focus._combatReadout, undefined, 'no flight sentence card is mounted');
   assert.equal(doc.body.children.length, 0, 'nothing is appended to the focus host');
-  assert.equal(zooms.length, 1, 'the camera is still borrowed once');
+  assert.equal(zooms.length, 0, 'the chase camera owns zoom');
   const count = doc.writes;
   focus.update(1 / 60, state);
   assert.equal(doc.writes, count, 'a steady run writes nothing');
   state.player.cargo.items.cmdty_impulse_charge = 0;
   focus.update(1 / 60, state);
   assert.equal(doc.writes, count, 'readiness churn is not a DOM write anymore');
-  assert.equal(zooms.length, 1, 'readiness does not reapply the camera');
+  assert.equal(zooms.length, 0, 'readiness does not reapply the camera');
   focus.init(ctx);
   focus.update(1 / 60, state); focus.newGame();
   focus.update(1 / 60, state);
@@ -115,28 +115,4 @@ test('focus dresses down the screen and borrows the camera but mounts no flight 
   state.run.kind = 'adventure'; state.run.phase = 'active'; focus.update(1 / 60, state);
   assert.equal(doc.body.children.length, 0);
   focus.destroy(); focus.destroy();
-});
-
-test('armory guidance is visible and in the accessible name without adding controls or changing purchase intents', t => {
-  const doc = installDocument(t);
-  const state = fixture(); state.run.phase = 'draft';
-  state.settings.controls.bindings.chargeThrow = ['KeyK'];
-  const emitted = [];
-  const ctx = { state, bus: { emit: (...args) => emitted.push(args) } };
-  const screen = Object.create(crucibleDraftScreen);
-  let refreshes = 0; screen.refresh = () => { refreshes++; };
-  const offer = { id: 'trap-offer', defId: 'mod_repulsion_trap_s', name: 'Repulsion Trap',
-    verb: 'Trap', blurb: 'Drop behind you.', price: 28, available: true, slotIndex: 3 };
-  const card = screen._buildCard(ctx, offer, 1);
-  assert.equal(card.tagName, 'BUTTON'); assert.equal(card.type, 'button');
-  assert.match(card.textContent, /Plate — K · Trap — \S+\+K/);
-  assert.match(card.getAttribute('aria-label'), /Plate — K · Trap — \S+\+K/);
-  assert.equal(card.children.some(child => child.tagName === 'BUTTON'), false);
-  card.focus(); assert.equal(doc.activeElement, card);
-  card.click();
-  assert.deepEqual(emitted, [['run:draftPickRequested', { offerId: 'trap-offer' }]]);
-  assert.equal(refreshes, 1);
-  const unavailable = screen._buildCard(ctx, { ...offer, available: false, unavailableReason: 'Not enough credits' }, 1);
-  unavailable.click(); assert.equal(emitted.length, 1);
-  assert.match(unavailable.getAttribute('aria-label'), /Not enough credits/);
 });

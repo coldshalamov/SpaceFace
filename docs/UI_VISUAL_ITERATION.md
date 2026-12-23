@@ -17,15 +17,13 @@ PNGs land in `.devshots/ui-bench/`. Open each path the command prints — read t
 
 Backdrops are three committed stills, chosen for you: the title plate, the station shell, and a world plate (`assets/ui/backdrops/`). The interface sits on top. Pass `--bg=path/to/still.png` only when you already have a better plate. Do not boot the game to photograph a menu.
 
-`--walk` puts every visible control back at the arrival screen, hovers it, clicks it, and writes another PNG only when the picture changes. It prints what each control did. Run it on the screens you changed before you call them done. Open every PNG it adds. Raise the cap with `--max=` if it says controls were left untried.
+`--walk` puts every visible control back at the arrival screen, hovers it, clicks it, and writes another PNG only when the picture changes. It prints what each control did. It is worth running when you changed controls. Raise the cap with `--max=` if it says controls were left untried.
 
-`--walk` also plays the keyboard and the pad after the clicks, and `--focus` runs only that part (no clicks, tens of seconds per screen). It presses Tab and Shift+Tab round the screen, the arrow keys from each stop, the game's own d-pad targeting, Enter and Space on every button, and Back where the screen has an opener, and it checks every stop for size (24 px, 44 px on a phone or under 700 px wide) and for a focus ring that reaches 3:1 against the picture around it. It prints one block per screen ending in `FOCUS ok` or `FOCUS FAIL`; each `TRAP` line names the control and the defect, and the exit code is 1 on a fail. Run `--walk` on every screen you changed: a `TRAP` line is a defect, a `note` line is a reading.
+`--walk` also plays the keyboard and the pad after the clicks, and `--focus` runs only that part (no clicks, tens of seconds per screen). It presses Tab and Shift+Tab round the screen, the arrow keys from each stop, the game's own d-pad targeting, Enter and Space on every button, and Back where the screen has an opener, and it checks every stop for size (24 px, 44 px on a phone or under 700 px wide) and for a focus ring that reaches 3:1 against the picture around it. It prints one block per screen ending in `FOCUS ok` or `FOCUS FAIL`; each `TRAP` line names the control and the defect, and the exit code is 1 on a fail. A `TRAP` line is a defect, a `note` line is a reading.
 
 `node scripts/ui-bench.mjs` with no `--shot` serves the page. `?screen=pause&chrome=0` is the same frame the command captures.
 
-## What you owe the screen
-
-For every screen you changed, and every state that screen can open (tabs, panels, hovers, the thing a control reveals):
+## What to look for
 
 - Look at the arrival PNG. Name what is wrong: overlap, a word cut off, type too small to read, uneven gaps, a pile of panels, a control with no job, anything that looks unfinished or cheap.
 - Fix that in the screen's owner or the kit (`src/ui/AGENTS.md`). Shoot again. Open the new PNG and compare it to the one you just looked at.
@@ -42,7 +40,7 @@ If the command prints `NOT MOUNTABLE`, that one screen needs the live game:
 node scripts/ui-look.mjs --only=<id>
 ```
 
-That boots the game: run it only when your brief allows a boot, inside `node scripts/fleet/game-lock.mjs run --`, and for that screen only. `npm run ui:stills` is the same boot, for a batch. It is not the way to iterate.
+That boots the game, so leave it to the batch verifier, inside `node scripts/fleet/game-lock.mjs run --`, and for that screen only. `npm run ui:stills` is the same boot, for a batch. It is not the way to iterate.
 
 ## The whole-board pass, 2026-10-30 (console standard)
 

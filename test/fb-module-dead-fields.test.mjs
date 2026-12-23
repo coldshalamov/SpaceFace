@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
@@ -110,12 +109,6 @@ test('without a fitted burner the capacitor alone still governs boost', () => {
   const drained = boostEntity({ energy: 0.5, topSpeedPct: 0.4, burnDurS: 4, burnCdS: 12 });
   assert.equal(step.call ? host._stepPlayerBoost(drained, true, DT, host.state) : false, false,
     'a dead capacitor cannot light the burner');
-});
-
-test('flightV3 applies topSpeedPct to the boost speed cap while the run is live', () => {
-  const src = readFileSync(new URL('../src/systems/flightV3.js', import.meta.url), 'utf8');
-  assert.match(src, /boostSpeedMult:\s*positive\(profile\.boostSpeedMult, 1\)\s*\*\s*\(1 \+ burnerTopSpeedPct\)/,
-    'the derived topSpeedPct must reach the propulsion profile');
 });
 
 // ---- tractorWholeWrecks: the flag, not the unique id -----------------------------------

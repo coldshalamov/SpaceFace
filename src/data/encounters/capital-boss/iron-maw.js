@@ -49,7 +49,7 @@ export const IRON_MAW = freezeDeep({
     keelbreakerStunTicks: 240,
     // Engines flare for the 2.6 s tell, then the hull covers its authored 560-WU lane in the
     // 0.5 s active window. The physical lunge is what can end against the press or a pillar.
-    keelbreakerLunge: { distance: 560, speed: 1120 },
+    keelbreakerLunge: { distance: 560, speed: 1120, shove: 340 },
     death: {
       halfMass: 600, halfRadius: 34, halfHull: 1200, halfSeparation: 40,
       scrapCount: 60, scrapTtlSeconds: 3, scrapSpeed: [90, 210], scrapPullDelaySeconds: 0.25,

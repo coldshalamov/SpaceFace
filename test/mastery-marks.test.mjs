@@ -61,7 +61,7 @@ const STAMPS = Object.freeze({
 const HERO = Object.freeze(['razor_release', 'throw_kill_heavy', 'plough_kill']);
 
 test('the stamp table includes Adventure marks and the verb firsts', () => {
-  assert.deepEqual(Object.keys(SWARM_MASTERY_STAMPS).sort(), Object.keys(STAMPS).sort());
+  assert.deepEqual(Object.keys(SWARM_MASTERY_STAMPS).filter((id) => !id.startsWith('dare_')).sort(), Object.keys(STAMPS).sort());
   for (const id of HERO) assert.equal(SWARM_MASTERY_STAMPS[id].hero, true, `${id} is a hero beat`);
   for (const id of ['first_rope', 'first_throw', 'tk_box_3']) {
     assert.equal(SWARM_MASTERY_STAMPS[id].hero, false, `${id} is not a hero beat`);

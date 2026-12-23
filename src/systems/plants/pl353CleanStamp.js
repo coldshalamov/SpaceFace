@@ -287,5 +287,3 @@ export const pl353CleanStamp = {
     }
   },
 };
-
-export const pl353CleanStampPlant = pl353CleanStamp;

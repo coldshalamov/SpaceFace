@@ -178,7 +178,9 @@ test('the player ring counts post-veil GPU work even when an idle program is evi
   renderer.onFlightGpuSubmission('textureUploads');
   recorder.observeFrame({ ...sample, rawFrameDtMs: 60 }, 160);
   const { proof, worst } = recorder.ringReport();
-  assert.deepEqual(proof.flightGpu, { shaderCompiles: 1, programLinks: 1, bufferUploads: 1, textureUploads: 1 });
+  const { lastLinkAtMs, ...counted } = proof.flightGpu;
+  assert.deepEqual(counted, { shaderCompiles: 1, programLinks: 1, bufferUploads: 1, textureUploads: 1, uploadBytes: 0, lastLink: 'new' });
+  assert.ok(lastLinkAtMs > 0);
   assert.equal(proof.drawMisses.lateCompile, 1);
   assert.deepEqual(worst.map(r => [r.class, r.programLinks, r.textureUploads, r.bufferUploads]),
     [['compile', 1, 0, 0], ['upload', 0, 1, 1]]);

@@ -47,11 +47,10 @@ test('playCommsLine utterance volume follows the Voice slider like barks do', (t
 
   assert.equal(speeches.length, 2);
   const [full, quiet] = speeches;
-  // Base speech volume today: 0.55 * 0.7 * 0.7 = 0.2695. Bark Voice gain is
-  // linearGain(voice) = clamped voice squared, so 0.1 scales it by 0.01.
-  assert.ok(Math.abs(full.volume - 0.2695) < 1e-12, `full volume ${full.volume}`);
-  assert.ok(Math.abs(quiet.volume - 0.2695 * 0.01) < 1e-12, `quiet volume ${quiet.volume}`);
-  assert.notEqual(quiet.volume, full.volume);
+  // At the default master, Effects and Comms sliders a line is spoken at the device's full
+  // volume (the same fader law as the buses). Voice is clamped then squared, so 0.1 is 0.01.
+  assert.ok(Math.abs(full.volume - 1) < 1e-12, `full volume ${full.volume}`);
+  assert.ok(Math.abs(quiet.volume - 0.01) < 1e-12, `quiet volume ${quiet.volume}`);
 });
 
 test('playCommsLine treats an unset Voice as full and Voice 0 as silent', (t) => {
@@ -59,7 +58,7 @@ test('playCommsLine treats an unset Voice as full and Voice 0 as silent', (t) =>
 
   playCommsLine(commsCtx(undefined), { text: 'Default voice.' });
   assert.equal(speeches.length, 1);
-  assert.ok(Math.abs(speeches[0].volume - 0.2695) < 1e-12, `default volume ${speeches[0].volume}`);
+  assert.ok(Math.abs(speeches[0].volume - 1) < 1e-12, `default volume ${speeches[0].volume}`);
 
   playCommsLine(commsCtx(0), { text: 'Muted voice.' });
   assert.equal(speeches.length, 1, 'Voice 0 speaks no utterance');

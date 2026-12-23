@@ -22,23 +22,6 @@ export function beerLambertTransmittance(density, distance) {
   return Math.exp(-Math.max(0, finite(density)) * Math.max(0, finite(distance)));
 }
 
-/** Mutates a caller-owned interval; the direction must be unit length in world space. */
-export function intersectNocturneMedium(origin, direction, center, radii, out) {
-  const rx = component(radii, 'x', 0), ry = component(radii, 'y', 1), rz = component(radii, 'z', 2);
-  if (!(rx > 0 && ry > 0 && rz > 0)) { out.near = 0; out.far = 0; return false; }
-  const ox = (origin.x - center.x) / rx, oy = (origin.y - center.y) / ry, oz = (origin.z - center.z) / rz;
-  const dx = direction.x / rx, dy = direction.y / ry, dz = direction.z / rz;
-  const a = dx * dx + dy * dy + dz * dz;
-  const b = ox * dx + oy * dy + oz * dz;
-  const c = ox * ox + oy * oy + oz * oz - 1;
-  const disc = b * b - a * c;
-  if (!(a > 0) || disc < 0) { out.near = 0; out.far = 0; return false; }
-  const root = Math.sqrt(disc);
-  out.near = Math.max(0, (-b - root) / a);
-  out.far = Math.max(0, (-b + root) / a);
-  return out.far > out.near;
-}
-
 export function nocturneAtmosphereQuality(value) {
   if (value === 'high' || value === 'ultra' || value === 'cinematic') return 'high';
   if (value === 'low' || value === 'integrated' || value === 'mobile' || value === 'battery') return 'integrated';

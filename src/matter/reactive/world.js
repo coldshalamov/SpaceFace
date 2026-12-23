@@ -470,39 +470,6 @@ export function loadReactiveWorld(data) {
   return world;
 }
 
-export function reactiveSnapshot(world) {
-  return {
-    tick: world.tick,
-    simTime: world.simTime,
-    rng: world.rng ? world.rng.getState() : null,
-    bodies: [...world.bodies.values()].sort(byId).map(slimBody),
-    hitches: [...world.hitches.values()].sort(byId).map((h) => ({
-      id: h.id,
-      targetId: h.targetId,
-      alive: h.alive,
-      rest: h.rest,
-      broken: h.broken,
-    })),
-    machines: [...world.machines.values()].sort(byId).map((m) => ({
-      id: m.id,
-      polarity: m.polarity,
-      x: m.x,
-      z: m.z,
-    })),
-    terminal: [...world.terminal.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)),
-    salvage: [...world.salvage.values()].sort(byId).map((row) => ({
-      id: row.id,
-      claimed: row.claimed,
-      credits: row.credits,
-    })),
-    chemicalInjected: world.chemicalInjected,
-    dissipatedImpulse: world.dissipatedImpulse,
-    creditsGranted: world.creditsGranted,
-    reactionCount: world.reactionCount,
-    lostIds: [...world.lostIds],
-  };
-}
-
 export function bodyHasLaws(body) {
   const laws = body && body.laws ? body.laws : emptyLaws();
   return laws.ferromagnetic || laws.volatile || laws.brittle || laws.elastic;

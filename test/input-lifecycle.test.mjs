@@ -307,7 +307,7 @@ test('input lifecycle owner releases keyboard, pointer, gamepad, and touch holds
     jettisonLot: true,
     // The Gyre Snare pad chord (RB+Y) is a held verb: a grip carried across a dock or
     // tab-hide stays quarantined until a connected neutral sample.
-    gyreSnare: true,
+    gyreSnare: true, reelIn: true, reelOut: true,
     // Continuous pad flight controls retain raw samples but cannot become authoritative
     // again until their connected neutral sample proves a release.
     fire: true,

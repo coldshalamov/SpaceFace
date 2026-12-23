@@ -9,15 +9,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import {
-  WORTH_PLAIN_LOT_CR,
-  WORTH_RICH_LOT_CR,
-  pickupLotValue,
-  worthTierFor,
-  worthReadFor,
-  WORTH_READS,
-} from '../src/render/pickupWorthRead.js';
-import { resolvePickupHaloPose } from '../src/render/pickupMotionPresentation.js';
+import { WORTH_PLAIN_LOT_CR, WORTH_RICH_LOT_CR, pickupLotValue, worthTierFor, worthReadFor } from '../src/render/pickupWorthRead.js';
 import { COMMODITIES } from '../src/data/commodities.js';
 
 const priceOf = (id) => COMMODITIES.find((c) => c.id === id).basePrice;
@@ -72,30 +64,4 @@ test('the read grades the light: junk dim, plain today, rich hotter with the dou
   assert.equal(worthReadFor(-3), junk, 'negative tier clamps to junk');
   assert.equal(worthReadFor(NaN), plain, 'NaN tier reads plain');
   assert.ok(WORTH_PLAIN_LOT_CR < WORTH_RICH_LOT_CR, 'the bands are ordered');
-});
-
-test('the halo pose answers worth and stays bit-identical for no-tier callers', () => {
-  const plain = worthReadFor(1);
-  const rich = worthReadFor(2);
-  const junk = worthReadFor(0);
-  const t = 1.37;
-  const baseline = resolvePickupHaloPose(t, 0.4, false, null);
-  const plainPose = resolvePickupHaloPose(t, 0.4, false, null, plain.haloFloor, plain.haloKick);
-  near(baseline.glow, plainPose.glow, 1e-12, 'no-tier call equals the plain read');
-  near(baseline.spinX, plainPose.spinX, 1e-12, 'precession unchanged');
-  const richPose = resolvePickupHaloPose(t, 0.4, false, null, rich.haloFloor, rich.haloKick);
-  const junkPose = resolvePickupHaloPose(t, 0.4, false, null, junk.haloFloor, junk.haloKick);
-  assert.ok(richPose.glow > plainPose.glow, `rich ring rests brighter (${richPose.glow} vs ${plainPose.glow})`);
-  assert.ok(junkPose.glow < plainPose.glow, `junk ring rests dimmer (${junkPose.glow} vs ${plainPose.glow})`);
-  // The glow stays a legal opacity for every tier across a full flash cycle.
-  for (let i = 0; i < 40; i++) {
-    for (const read of WORTH_READS) {
-      const pose = resolvePickupHaloPose(i * 0.1, 0.3, false, null, read.haloFloor, read.haloKick);
-      assert.ok(pose.glow >= 0 && pose.glow <= 1.2,
-        `glow in band for floor ${read.haloFloor} at t=${i * 0.1} (${pose.glow})`);
-    }
-  }
-  // Reduced motion keeps every tier's ring present, only calmer — never a dark ring.
-  const richCalm = resolvePickupHaloPose(t, 0.4, true, null, rich.haloFloor, rich.haloKick);
-  assert.ok(richCalm.glow >= rich.haloFloor - 0.18, 'reduced motion keeps the rich floor readable');
 });

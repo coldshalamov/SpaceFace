@@ -313,5 +313,3 @@ export const pl342BleedVent = {
     }
   },
 };
-
-export const pl342BleedVentPlant = pl342BleedVent;

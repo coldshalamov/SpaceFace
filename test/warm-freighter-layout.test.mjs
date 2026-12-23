@@ -12,7 +12,7 @@ const glbPath = 'assets/ships/release/parts/wholeships/mule_production_v1.glb';
 const rows = count => Array.from({ length: count }, (_, i) => ({ moduleId: `original-${i}`, rot: i / 10, scale: 1 }));
 const near = (a, b, epsilon = 1e-8) => assert.ok(Math.abs(a - b) < epsilon, `${a} != ${b}`);
 const host = { pos: { x: 4000, z: -2000 }, rot: 0, radius: 18 };
-const datum = { center: [-0.045011043548583984, 0.6131212214198348, 0], envelope: 16.15002155303955 };
+const datum = { center: [0.49363615250941795, 0.7934447155455506, 0], envelope: 17.387331051356725 };
 
 test('existing rows keep identities and counts in bounded bands, without a missing host', () => {
   for (const [band, count] of [['base', 12], ['bloom', 8], ['ambient', 6]]) {

@@ -99,13 +99,13 @@ test('SHIFT-55: the settling plate names the launched setup arena; an unknown ro
   }
 });
 
-test('SHIFT-56: killer and counter wrap together in one block, sizes unchanged', () => {
+test('SHIFT-56: killer and counter wrap together in one block', () => {
   const kiln = RUN_OVER_CSS.match(/\.sf-runover__kiln \{[^}]+\}/);
   assert.ok(kiln, 'kiln rule exists');
   assert.match(kiln[0], /display:block/, 'the kiln is one wrapping block, not a flex column');
   assert.doesNotMatch(kiln[0], /flex-direction:column/, 'no column-flex splitting the lines apart');
   const quote = RUN_OVER_CSS.match(/\.sf-runover__quote \{[^}]+\}/);
-  assert.match(quote[0], /22px/, 'the killer line keeps its size');
+  assert.match(quote[0], /--dp-face-read/, 'Kiln keeps the reading face');
   const best = RUN_OVER_CSS.match(/\.sf-runover__best \{[^}]+\}/);
   assert.ok(best, 'best-moment rule exists');
   assert.match(best[0], /16px/, 'the counter keeps its size (no shrinking to fit)');
