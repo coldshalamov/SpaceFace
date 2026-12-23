@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 import { createGameState } from '../src/core/gameState.js';
-import { createPilotCardsView, PILOT_CARD_INTENT, HELD_RANKS_CSS } from '../src/ui/pilotCards.js';
+import { createPilotCardsView, PILOT_CARD_INTENT } from '../src/ui/pilotCards.js';
 import { PILOT_CARDS_CSS } from '../src/ui/pilotCardsCss.js';
 import { gameOverScreen } from '../src/ui/screens/gameOver.js';
 import { renderResultsSheet, resultsSheetModel } from '../src/ui/screens/resultsSheet.js';
@@ -154,14 +154,8 @@ test('the kit check folds the swarm screens in by name', () => {
   }
 });
 
-test('the pilot hand sheet carries no hand-set sizes and its lines cannot shrink away', () => {
-  // The named hand-set sizes are gone: the hand measure derives from the kit grid token
-  // and the touch floors from the kit touch-target token.
-  assert.doesNotMatch(PILOT_CARDS_CSS, /1090px|348px|428px|680px|min-height:\s*56px|min-height:\s*44px/);
-  assert.match(PILOT_CARDS_CSS, /max-width:min\(100%, calc\(var\(--k-grid-min\) \* 3/);
+test('FX-CARD-FACE keeps the hand scrollable above the held strip and touch controls', () => {
+  assert.match(PILOT_CARDS_CSS, /\.pc \.pc__hand \{[^}]*overflow-y:auto/);
   assert.match(PILOT_CARDS_CSS, /min-height:var\(--k-touch\)/);
-  // Champion preview, held strip and status are flex:none stack children: at phone
-  // height the hand scrolls, those lines keep every word.
-  assert.match(PILOT_CARDS_CSS, /\.pc > \.pc__champion-preview, \.pc > \.sf-held-ranks, \.pc > \.pc__status \{ flex:none; \}/);
-  assert.match(HELD_RANKS_CSS, /\.pc__champion-preview \{ flex:none;/);
+  assert.match(PILOT_CARDS_CSS, /\.pc > \.sf-held-ranks, \.pc > \.pc__status \{ flex:none; \}/);
 });

@@ -1,7 +1,6 @@
 // The printed poster on each Pilot card (assets/ui/generated/card-posters, 480 px squares).
 // Two or three ranks of one idea share a print; a branch with no print of its own per card has one for
-// the branch. `pilotCardArt.js` still draws the measured diagrams the Rig reads, and stands in here if a
-// print cannot load.
+// the branch.
 import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 
 const ROOT = 'assets/ui/generated/card-posters/';

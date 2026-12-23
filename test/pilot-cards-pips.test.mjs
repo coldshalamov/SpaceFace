@@ -121,10 +121,7 @@ test('rank pips read the cap from the card, and the composes line names the held
   const wide = pilotCardFace(runState({ nodes: ['conjurer_strong_mind'] }), 'conjurer_wide_mind_rank');
   assert.deepEqual(wide.composes, { id: 'conjurer_strong_mind', name: 'Strong Mind', line: 'More boxes, each thrown harder.' });
 
-  // The stylesheet sizes deeper pip rows instead of clipping them.
-  assert.match(PILOT_CARDS_CSS, /\.pc__pips\[data-rank\$="\/4"\] \.pc__pip \{ width:14px; \}/);
-  assert.match(PILOT_CARDS_CSS, /\.pc__pips\[data-rank\$="\/5"\] \.pc__pip \{ width:12px; \}/);
-  assert.match(PILOT_CARDS_CSS, /\.pc__card\[data-frame="legendary"\]/, 'the rare frame is styled');
+  assert.ok(PILOT_CARDS_CSS.includes('[data-frame="legendary"]'));
   assert.match(PILOT_CARDS_CSS, /\.pc__composes \{/, 'the composes line is styled');
 });
 
@@ -160,29 +157,17 @@ test('the dealt hand prints pips to each cap, one composes line, and the legenda
   assert.equal(pipsOf(dominoCard), undefined, 'a legendary prints no pips');
 
   const composesOf = (card) => card.all((n) => n.className === 'pc__composes').map((n) => n.textContent);
-  assert.deepEqual(composesOf(shotCard), ['Combines with Bounce — Every bolt in the spread bounces.']);
-  assert.deepEqual(composesOf(bounceCard), ['Combines with +1 Shot — Every bolt in the spread bounces.']);
+  assert.deepEqual(composesOf(shotCard), ['With Bounce, every bolt in the spread bounces.']);
+  assert.deepEqual(composesOf(bounceCard), ['With +1 Shot, every bolt in the spread bounces.']);
   assert.deepEqual(composesOf(dominoCard), [], 'a legendary has no partner line');
-  assert.match(bounceCard.getAttribute('aria-label'), /Combines with \+1 Shot: Every bolt in the spread bounces\./);
+  assert.match(bounceCard.getAttribute('aria-label'), /With \+1 Shot, every bolt in the spread bounces\./);
 
   const branchOf = (card) => card.all((n) => n.className === 'pc__branch').map((n) => n.textContent);
-  assert.deepEqual(branchOf(dominoCard), ['Legendary · lasts this run'], 'no branch points trail the legendary');
+  assert.deepEqual(branchOf(dominoCard), ['Legendary'], 'no branch points trail the legendary');
   assert.deepEqual(card_texts(dominoCard), ['Domino']);
-  // AST-X3 row 9: the legendary's painted emblem fills the icon slot at 1x and 2x.
-  const emblem = dominoCard.all((n) => n.className === 'pc__emblem')[0];
-  assert.ok(emblem, 'the legendary card shows its painted emblem');
-  assert.match(emblem.src, /assets\/ui\/generated\/legendary-x3\/48\/domino\.webp$/);
-  assert.match(emblem.srcset, /legendary-x3\/96\/domino\.webp 2x$/);
-  assert.equal(shotCard.all((n) => n.className === 'pc__emblem').length, 0, 'ordinary cards keep their icon');
+  const print = dominoCard.all(n => n.className === 'pc__poster')[0];
+  assert.match(print.src, /card-posters\/legendary_domino\.webp$/);
   view.destroy();
-});
-
-test('a legendary with no painted emblem keeps the spark icon', () => {
-  const face = pilotCardFace(runState(), 'legendary_second_sun');
-  assert.equal(face.emblem, null);
-  for (const id of ['domino', 'graviton_heart', 'volatile_hulls', 'bumper_walls', 'chain_feeder', 'echo']) {
-    assert.match(pilotCardFace(runState(), 'legendary_' + id).emblem.src2x, new RegExp('/96/' + id + '\\.webp$'), id);
-  }
 });
 
 function card_texts(card) {

@@ -1827,7 +1827,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "sectorLawPresenter.js",
   "../data/hazardLanguage.js",
   "alerts.js",
-  "pilotCardArt.js",
   "pilotCardsCss.js",
   "orrery/houseParts.js",
   "pilotCardsHang.js",
