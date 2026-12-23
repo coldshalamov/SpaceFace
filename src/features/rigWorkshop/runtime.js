@@ -11,7 +11,7 @@ import { isRacingCorridorSession } from '../../world/racingCorridor.js';
 import { isGuidedOnboardingActive, isOpeningSettling } from '../../onboarding/opportunityAdmission.js';
 import { readTensionSensors } from '../../systems/tensionDirector.js';
 import { WANTED_TIER, wantedTierFor } from '../../systems/heat.js';
-import { counted } from '../../core/numberFormat.js';
+
 
 
 const owners = new WeakMap();
@@ -23,9 +23,11 @@ const speed = e => Math.hypot(e?.vel?.x || 0, e?.vel?.z || 0);
 const BENCH_RADIUS = 150;
 const cleanName = name => String(name || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 32);
 
+const wanted = state => wantedTierFor(state.player?.heat) !== WANTED_TIER.NONE;
+
 function missionStillOwnsForeground(state) {
   // The opening keeps the glass for the first job; a wanted pilot has other business.
-  if (isOpeningSettling(state) || wantedTierFor(state.player?.heat) !== WANTED_TIER.NONE) return true;
+  if (isOpeningSettling(state) || wanted(state)) return true;
   const active = state.missions?.active;
   if (!Array.isArray(active)) return false;
   const now = state.simTime || 0;
@@ -126,6 +128,13 @@ export function createRigWorkshopSystem() {
       return !!sectorId && !this._home() && this.state.nav?.route?.legs?.at(-1)?.to === sectorId;
     },
     _atBench() { return this._home() && at(this.player) && dist(this.player.pos, this.workshop.bench.pos) <= BENCH_RADIUS; },
+    _alongside() {
+      const pos = this.player?.pos;
+      return pos && this.activeRig?.partIds.some(id => {
+        const part = this.state.entities.get(id);
+        return at(part) && dist(part.pos, pos) < BENCH_RADIUS;
+      });
+    },
     _rigAtBench() {
       const rig = this.activeRig;
       return !!rig && rig.partIds.every(id => {
@@ -201,9 +210,15 @@ export function createRigWorkshopSystem() {
       if (this.workshop.bench || !offersDeferred) this.place();
       this.physics.update(dt, this.workshop);
       this.jobs.update(this.workshop);
+      if (wanted(state)) {
+        this._yieldToHeat();
+        return;
+      }
       const now = state.simTime || 0;
       const near = this._atBench();
       if (!offersDeferred) {
+        const alongside = !near && this._alongside();
+        if (!alongside) this._dismissedRig = null;
         if (near) { this._farPromptOffered = false; this._usedBench = true; }
         const foregroundBusy = missionStillOwnsForeground(state) || encounterStillOwnsForeground(state);
         if (foregroundBusy) this._deferIntro();
@@ -222,10 +237,13 @@ export function createRigWorkshopSystem() {
         this._near = !foregroundBusy && near;
         // Field verbs stay reachable through the same deck once the bench falls behind.
         if (!near && this.activeRig && !this.workshop.prompt && canOffer) {
-          const body = this.activeRig.partIds.map(id => state.entities.get(id)).find(e => at(e));
-          if (body && dist(body.pos, this.player?.pos) < 150) { this._farPromptOffered = false; this._showField(); }
-          // "Your machine is still yours" is for a pilot who has used one, not one who said "Not now".
-          else if (!this._farPromptOffered && (this._usedBench || this.workshop.activeJobId || !this._rigAtBench())) {
+          if (alongside) {
+            this._farPromptOffered = false;
+            if (this._dismissedRig !== this.activeRig || now - this._lastRefresh >= 0.75) {
+              this._lastRefresh = now;
+              this._showField(false, true);
+            }
+          } else if (!this._farPromptOffered && (this._usedBench || this.workshop.activeJobId || !this._rigAtBench())) {
             this._farPromptOffered = true; this._showAway();
           }
         }
@@ -245,6 +263,7 @@ export function createRigWorkshopSystem() {
     choose(payload) {
       const prompt = this.workshop.prompt;
       if (!prompt || payload?.promptId !== prompt.id || payload.revision !== prompt.revision) return false;
+      if (wanted(this.state)) { this._yieldToHeat(); return false; }
       if (this._page === 'intro' && missionStillOwnsForeground(this.state)) {
         this._deferIntro();
         return false;
@@ -274,10 +293,20 @@ export function createRigWorkshopSystem() {
         if (reason) { this.feedback('reject', reason); this._showBench(); return { ok: false, reason }; }
       }
       let result = { ok: true };
-      if (action === 'open') { this.place(); this._atBench() ? this._showBench() : this._showIntro(); }
+      if (action === 'open') {
+        this.place();
+        this._dismissedRig = null;
+        if (this._atBench()) this._showBench();
+        else if (this._alongside()) this._showField();
+        else this._showIntro();
+      }
       else if (action === 'visit') { w.introPending = !this._home(); this.jobs.guide(w, 'bench'); this._close(); }
       else if (action === 'later' || action === 'close') {
         if (this._page === 'intro') w.introPending = false;
+        else if (!this._atBench() && this._alongside()) {
+          this._dismissedRig = this.activeRig;
+          this._dismissedAction = this._fieldAction;
+        }
         this.physics.cancelPreview(w); w.declinedUntil = (this.state.simTime || 0) + 20; this._close();
       } else if (action === 'selectRig') {
         if (!w.rigs.some(r => r.id === args.rigId)) return { ok: false, reason: 'That rig is not in your workshop.' };
@@ -357,7 +386,13 @@ export function createRigWorkshopSystem() {
         ...(position ? { position: { x: position.x, z: position.z } } : {}) });
       this.workshop.lastFeedback = { kind, text, time: this.state.simTime || 0 };
     },
+    _yieldToHeat() {
+      if (this._page === 'intro') this._deferIntro();
+      else if (this.workshop.prompt) this._close();
+      this._near = this._farPromptOffered = false;
+    },
     _show(page, title, detail, options, status = null) {
+      if (wanted(this.state)) { this._yieldToHeat(); return false; }
       if (!isWorkshopAdventure(this.state)) return false;
       const signature = JSON.stringify({ page, title, detail, status, options: options.map(({ id, label, disabled, cancel }) => ({ id, label, disabled, cancel })) });
       if (this._promptSignature === signature && this.workshop.prompt && this._actions.size) return true;
@@ -381,9 +416,8 @@ export function createRigWorkshopSystem() {
       this._close();
     },
     _showIntro() {
-      const offered = this._show('intro', 'RATCHET · A workshop, two loan machines',
-        'Build a machine from six real parts; eight reclaimed parts on the bench, no fitting fee.', [
-          this._option('visit', this._home() ? 'Mark the nearby bench' : 'Plot route to the workshop', 'visit'),
+      const offered = this._show('intro', 'Ratchet', '', [
+          this._option('visit', this._home() ? 'Mark bench' : 'Plot course', 'visit'),
           this._option('later', 'Not now', 'later', {}, { cancel: true }),
         ]);
       if (offered) {
@@ -393,6 +427,7 @@ export function createRigWorkshopSystem() {
       return offered;
     },
     _showBench() {
+      if (wanted(this.state)) { this._yieldToHeat(); return; }
       if (!this._atBench()) { this._showField(); return; }
       this.workshop.introPending = false;
       this.workshop.introduced = true;
@@ -401,8 +436,8 @@ export function createRigWorkshopSystem() {
       const live = rig.partIds.map(id => this.state.entities.get(id)).filter(e => at(e));
       const mass = Math.round(live.reduce((sum, e) => sum + (e.mass || 0), 0));
       const damaged = live.filter(e => e.hull < e.hullMax).length;
-      this._show('bench', `${rig.name} · ${rig.partIds.length} real parts`,
-        `${mass} mass unladen · ${w.stock} reclaimed parts${damaged ? ` · ${damaged} damaged` : ''} · ${rig.template === 'sled' ? 'Powered; uneven loads twist the hitch.' : 'Cradle catches odd cargo; reach costs cornering.'}`,
+      this._show('bench', `${rig.name} · ${rig.partIds.length} parts`,
+        `${mass} t · ${w.stock} spares${damaged ? ` · ${damaged} damaged` : ''}`,
         [
           { id: 'edit', label: 'Build · six parts', run: () => this._showParts() },
           this._option('couple', 'Couple ship', 'couple'),
@@ -412,7 +447,7 @@ export function createRigWorkshopSystem() {
           { id: 'rigs', label: 'Choose machine', run: () => this._showRigs() },
           this._option('jobs', 'Outside jobs', 'jobs'),
           this._option('close', 'Take a test pull', 'close', {}, { cancel: true }),
-        ], 'Brake before editing');
+        ]);
     },
     _showParts() {
       const empty = !this.activeRig?.partIds.length;
@@ -528,7 +563,7 @@ export function createRigWorkshopSystem() {
     _showGuide() {
       const job = this.workshop.jobs[this.workshop.activeJobId];
       if (!job) { this.jobs.guide(this.workshop, 'bench'); this._showField(); return; }
-      this._show('guide', 'Where next?', 'Return for the rest after a partial delivery; you still fly the load.', [
+      this._show('guide', 'Destination', '', [
         { id: 'pickup', label: 'Choose remaining original', run: () => this._showOriginalCourses() },
         this._option('receiver', 'Receiving gantry', 'guide', { target: 'receiver' }),
         this._option('bench', 'Workshop bench', 'guide', { target: 'bench' }),
@@ -547,13 +582,16 @@ export function createRigWorkshopSystem() {
         lines.length ? 'Original bodies, not replacement stock' : 'No loose surviving originals here');
     },
     _showAway() {
-      this._show('away', 'RATCHET · Your machine is still yours',
-        'The workshop keeps its place; mark it when you return.', [
-          this._option('recover', 'Locate original rig', 'recover'),
-          this._option('bench', 'Mark workshop', 'guide', { target: 'bench' }),
-          ...(this.workshop.activeJobId ? [this._option('guide', 'Find remaining cargo', 'guide', { target: 'pickup' })] : []),
-          this._option('close', 'Keep exploring', 'close', {}, { cancel: true }),
-        ]);
+      if (!this.activeRig) return;
+      this._show('away', this.activeRig.name, '', [
+        this._option('recover', 'Recover rig', 'recover'),
+        { id: 'more', label: 'More', run: () => this._show('courses', this.activeRig.name, '', [
+          this._option('bench', 'Mark bench', 'guide', { target: 'bench' }),
+          ...(this.workshop.activeJobId ? [this._option('guide', 'Mark cargo', 'guide', { target: 'pickup' })] : []),
+          this._option('close', 'Dismiss', 'close', {}, { cancel: true }),
+        ]) },
+        this._option('close', 'Dismiss', 'close', {}, { cancel: true }),
+      ]);
     },
     _captureCandidates() {
       const w = this.workshop, job = w.jobs[w.activeJobId];
@@ -566,14 +604,17 @@ export function createRigWorkshopSystem() {
         return !e.data?.rigWorkshopJob && (owner === w.ownerId || owner === this.state.playerId);
       });
     },
+    _nearbyCargo(rig, w) {
+      const holders = rig.partIds.map(id => this.state.entities.get(id))
+        .filter(e => at(e) && PARTS[e.data?.rigWorkshop?.partType]?.cargoCapacity);
+      return this._captureCandidates().filter(e => Number.isInteger(e.occupantGeneration) && e.occupantGeneration > 0
+        && !w.rigs.some(r => this.physics.isCargoSecured(w, r.id, e.id))
+        && holders.some(holder => dist(holder.pos, e.pos) <= PARTS[holder.data.rigWorkshop.partType].captureRadius));
+    },
     _showCargoCapture(page = 0) {
       const rig = this.activeRig, w = this.workshop;
       if (!rig) return this._showField();
-      const holders = rig.partIds.map(id => this.state.entities.get(id))
-        .filter(e => at(e) && PARTS[e.data?.rigWorkshop?.partType]?.cargoCapacity);
-      const cargo = this._captureCandidates().filter(e => Number.isInteger(e.occupantGeneration) && e.occupantGeneration > 0
-        && !w.rigs.some(r => this.physics.isCargoSecured(w, r.id, e.id))
-        && holders.some(holder => dist(holder.pos, e.pos) <= PARTS[holder.data.rigWorkshop.partType].captureRadius));
+      const cargo = this._nearbyCargo(rig, w);
       const current = Math.max(0, Math.min(Math.floor(page) || 0, Math.max(0, Math.ceil(cargo.length / 5) - 1)));
       const choices = cargo.slice(current * 5, current * 5 + 5).map(body => {
         const generation = body.occupantGeneration;
@@ -650,24 +691,35 @@ export function createRigWorkshopSystem() {
           this._option('close', 'Keep flying · hand over nothing', 'close', {}, { cancel: true })],
         quote.reason || `${quote.accepted.length} ready · ${quote.rejected.length} not ready`);
     },
-    _showField() {
+    _showField(more = false, automatic = false) {
       const rig = this.activeRig, w = this.workshop, job = w.jobs[w.activeJobId];
       if (!rig || !isWorkshopAdventure(this.state)) return;
-      const broken = Math.max(rig.connections.filter(c => ['broken', 'detached'].includes(c.state)).length, rig.detachedCount || 0);
-      const detail = job ? `${job.title} · ${job.delivered.length}/${job.cargo.length} delivered · ${job.stage === 'pickup' ? 'Ease in and secure an original.' : 'Brake below 6 WU/s and 0.4 rad/s before the gantry.'}${job.id === 'kiln' ? ' Keep mover assist on.' : ''}` : 'Test the rig, or haul your own payloads.';
-      this._show('field', `${rig.name}${broken ? ` · ${counted(broken, 'broken connection', 'broken connections')}` : ''}`, detail,
-        [{ id: 'capture', label: 'Choose cargo to secure', run: () => this._showCargoCapture() },
-          this._option('power', rig.power ? 'Cut mover power' : 'Enable movers', 'power'),
-          this._option('couple', 'Couple ship', 'couple'),
-          this._option('release', 'Release tow', 'release'),
-          ...(job ? [{ id: 'deliver', label: 'Inspect gantry handover', run: () => this._showDelivery() }, this._option('guide', 'Mark a destination', 'guide')] : []),
-          { id: 'more', label: 'Recovery · release', run: () => this._show('field-care', 'Recover the machine, keep the story',
-            'Lost a connection? Tow the part home and repair, or release cargo to rebalance.',
-            [{ id: 'releaseCargo', label: 'Choose cargo to release', run: () => this._showCargoRelease() }, this._option('recover', 'Recover originals', 'recover'),
-              this._option('bench', 'Mark workshop', 'guide', { target: 'bench' }), this._option('jobs', 'Job status · settle', 'jobs'),
-              this._option('close', 'Keep flying', 'close', {}, { cancel: true })]) },
-          this._option('close', 'Keep flying', 'close', {}, { cancel: true })],
-        broken ? 'Connection separated' : null);
+      const close = this._option('close', 'Dismiss', 'close', {}, { cancel: true });
+      const tow = rig.towAttachmentId ? this._option('release', 'Release tow', 'release')
+        : this._option('couple', 'Couple ship', 'couple');
+      const power = this._option('power', rig.power ? 'Cut movers' : 'Enable movers', 'power');
+      const capture = { id: 'capture', label: 'Secure cargo', run: () => this._showCargoCapture() };
+      const deliver = { id: 'deliver', label: 'Hand over cargo', run: () => this._showDelivery() };
+      const recover = this._option('recover', 'Recover rig', 'recover');
+      const home = this._option('bench', 'Mark bench', 'guide', { target: 'bench' });
+      const guide = this._option('guide', 'Mark destination', 'guide');
+      if (more) {
+        this._show('field-care', rig.name, '', [tow, power,
+          ...(rig.cargoIds?.length ? [{ id: 'releaseCargo', label: 'Release cargo', run: () => this._showCargoRelease() }] : []),
+          capture, recover, ...(job ? [deliver, guide, this._option('jobs', 'Work orders', 'jobs')] : [home]), close]);
+        return;
+      }
+      const broken = rig.detachedCount || rig.connections.some(c => ['broken', 'detached'].includes(c.state));
+      let next = tow;
+      if (job && this.jobs.deliveryQuote(w).accepted.length) next = deliver;
+      else if (broken) next = rig.towAttachmentId ? home : recover;
+      else if (this._nearbyCargo(rig, w).length) next = capture;
+      else if (rig.towAttachmentId && job) next = job.id === 'kiln' && !rig.power ? power : guide;
+      if (automatic && this._dismissedRig === rig && this._dismissedAction === next.id) return;
+      this._dismissedRig = null;
+      this._fieldAction = next.id;
+      this._show('field', rig.name, '', [next,
+        { id: 'more', label: 'More', run: () => this._showField(true) }, close], broken ? 'Broken joint' : null);
     },
 
     serialize() { return captureRigWorkshop(this.state, this.workshop); },

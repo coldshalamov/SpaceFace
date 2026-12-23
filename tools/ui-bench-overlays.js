@@ -480,22 +480,17 @@ KINDS.set('prompt-rig-bench', async (B) => {
   const deck = createPromptDeck(B.ctx);
   const presentation = createRigWorkshopPresentation({ state: B.state, bus: B.bus, getDeck: () => deck });
   B.release(() => { presentation.destroy(); deck.destroy(); });
-  // The live Ratchet bench's eight choices, in the shape rigWorkshop/runtime.js emits.
-  B.bus.emit('rigWorkshop:prompt', {
-    id: 'bench', revision: 1,
-    title: 'Little Mule · 6 real parts',
-    detail: 'Mass unladen · 8 reclaimed parts on the bench · Cradle catches odd cargo; reach costs cornering.',
-    options: [
-      { id: 'edit', label: 'Build · six parts' },
-      { id: 'couple', label: 'Couple ship' },
-      { id: 'release', label: 'Release tow' },
-      { id: 'power', label: 'Enable movers' },
-      { id: 'care', label: 'Repair · undo · name' },
-      { id: 'rigs', label: 'Choose machine' },
-      { id: 'jobs', label: 'Outside jobs' },
-      { id: 'close', label: 'Take a test pull', cancel: true },
-    ],
-  });
+  const { createRigWorkshopSystem } = await import('../src/features/rigWorkshop/runtime.js');
+  const system = createRigWorkshopSystem();
+  const partIds = [1, 2, 3, 4, 5, 6];
+  const pos = { x: 0, z: 0 };
+  const entities = new Map(partIds.map(id => [id, { pos, mass: 12, hull: 100, hullMax: 100 }]));
+  entities.set(0, { pos });
+  system.bus = B.bus;
+  system._sequence = 0;
+  system.state = { mode: 'flight', world: { currentSectorId: 'yard' }, playerId: 0, entities,
+    rigWorkshop: { bench: { pos, sectorId: 'yard' }, stock: 8, rigs: [{ id: 'loan', name: 'Tin Hand', partIds }] } };
+  system._showBench();
   await raf();
   // Page 2 through the real keyboard route a player uses (MORE on 9), so the still photographs
   // what pressing 9 shows, not a hand-set UI field.

@@ -765,9 +765,18 @@ test('the field deck secures ordinary owned salvage, can recapture a failed rest
       data: { payloadType: 'jettisoned_cargo', amount: 2 } });
     h.step(2); system.update(DT);
     const field = clone(h.w.prompt);
+    assert.deepEqual(field.options.map(o => o.id), ['capture', 'more', 'close']);
+    h.state.player.heat = 100;
+    assert.equal(system.choose({ promptId: field.id, revision: field.revision, choiceId: 'capture' }), false);
+    for (const show of ['_showField', '_showAway', '_showBench']) {
+      system[show]();
+      assert.equal(h.w.prompt, null, show);
+    }
+    h.state.player.heat = 0;
+    system.update(DT);
     assert.equal(field.options.find((o) => o.id === 'capture').disabled, undefined,
       'owned salvage remains useful without an active order');
-    assert.equal(system.choose({ promptId: field.id, revision: field.revision, choiceId: 'capture' }), true);
+    assert.equal(system.choose({ promptId: field.id, revision: h.w.prompt.revision, choiceId: 'capture' }), true);
     const selection = h.w.prompt;
     assert.equal(h.physics.isCargoSecured(h.w, rig.id, cargo.id), false, 'opening the load choice does not clamp');
     assert.equal(system.choose({ promptId: selection.id, revision: selection.revision,
@@ -788,6 +797,8 @@ test('the field deck secures ordinary owned salvage, can recapture a failed rest
     assert.equal(rig.cargoIds.filter((id) => id === cargo.id).length, 1);
     assert.equal(h.state.entities.get(cargo.id), cargo); assert.equal(cargo.data.amount, 2);
     system.dispatch('close');
+    h.state.simTime += 21; system.update(DT);
+    assert.equal(h.w.prompt, null, 'dismissed field stays closed alongside the rig');
     h.player.pos.x = 5000; h.player.pos.z = 5000; h.state.simTime += 21; system.update(DT);
     const away = clone(h.w.prompt);
     assert.ok(away.options.some((o) => o.id === 'recover'));
