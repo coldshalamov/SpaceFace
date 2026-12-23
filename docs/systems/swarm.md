@@ -61,7 +61,7 @@ A mode of an ordinary Swarm run, picked at the Bench through `run:circuitChoiceR
 **Pressure**
 - `swarmConcurrent` is `10 + floor((wave-1)*1.35)` (`SWARM_CONCURRENT_MIN` 10, `SWARM_CONCURRENT_MAX` 30), and a boss wave caps at 18. `SWARM_SPAWN_CAP = 38` is the live-ship cap.
 - A round opens at `SWARM_OPENING_PRESSURE = 0.62` of its ceiling and is full at `SWARM_FULL_PRESSURE_AT = 0.66` of its quota.
-- Reinforcement: batches of `SWARM_REINFORCE_BATCH = 3` every `SWARM_REINFORCE_GAP_TICKS = 12`. A hole of `SWARM_CLEAR_KILLS = 3` stores for `SWARM_BREATH_TICKS = 240`, then spends at most `SWARM_REINFORCE_SURGE_MAX = 7`.
+- Reinforcement: batches of `SWARM_REINFORCE_BATCH = 3` every `SWARM_REINFORCE_GAP_TICKS = 12`. A hole of `SWARM_CLEAR_KILLS = 3` stores for `SWARM_BREATH_TICKS = 240`, then spends at most `SWARM_REINFORCE_SURGE_MAX = 7`. A course round with `clump: [fewest, most]` (round 2: `[5, 8]`) skips both: it waits for a hole of `fewest`, then sends up to `most` as one pack through one gate.
 - Arrival: `SWARM_SPAWN_DISTANCE = 220`, `SWARM_MIN_ARRIVAL_WU` is 1.3 screens (`SWARM_SCREEN_EDGE_WU = 165`). A specialist debuts alone after the opening burst (`SWARM_DEBUT_TICKS = 240`). With `SWARM_LAST_THREE_MAX = 3` left the survivors pursue (`pack_pursuit`).
 
 **Quotas**
