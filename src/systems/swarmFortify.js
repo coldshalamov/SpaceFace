@@ -1,11 +1,11 @@
 // Physical build owner for the Swarm Fortify pilot. UI commands are data-only; this owner checks
 // phase, identity, socket clearance, and the actual run wallet in the authoritative sim.
 
-import { Masks } from '../core/entity.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { runLifetime } from './runSession.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
 import { swarmPlacementIsClear } from './swarmSafety.js';
+import { physicalStructureSpec } from './swarmFortifyBody.js';
 import { createSwarmFortifyEffects } from './swarmFortifyEffects.js';
 import { ActivityKind, setEntityDoctrine } from '../ai/doctrine.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -30,7 +30,6 @@ import {
   swarmFortifyReflectorGeometry,
   swarmFortifySocket,
 } from '../data/swarmFortify.js';
-import { foundryPlateProxy } from '../data/foundryPlate.js';
 import { queryTypes } from '../core/entityQuery.js';
 import { queryPlacementObstacles } from './spawnClearance.js';
 import { activeFoundryHall, ensureFoundryHall } from './foundryHallRuntime.js';
@@ -66,103 +65,6 @@ function liveSwarmBuildRun(state) {
   return run && run.kind === 'survival' && isSwarmRuleset(run.ruleset)
     && SWARM_FORTIFY_PHASES.includes(run.phase) && Number.isInteger(run.wave) && run.wave >= 1
     ? run : null;
-}
-
-function physicalStructureSpec({ run, device, position, socket, player, requestId, runToken, ordinal, endpointIndex = null, anchor = null, facing = null }) {
-  const fieldId = `swarm-fortify-field-${runToken}-${ordinal}`;
-  const pairId = device.id === 'tesla_pair' ? `swarm-fortify-pair-${runToken}-${ordinal}` : null;
-  const fortifyData = {
-    schemaVersion: SWARM_FORTIFY_SCHEMA_VERSION,
-    deviceId: device.id,
-    requestId,
-    runWave: run.wave,
-    socketId: socket.id,
-    runToken,
-    ordinal,
-    operational: true,
-    ...(device.effect ? { effect: { ...device.effect } } : {}),
-    ...(device.pulse ? { pulse: { ...device.pulse } } : {}),
-    ...(device.effect?.ammo != null ? { ammo: device.effect.ammo } : {}),
-    ...(pairId ? { pairId, endpointIndex } : {}),
-  };
-  const spec = {
-    type: 'beacon',
-    pos: { x: position.x, z: position.z },
-    vel: { x: 0, z: 0 },
-    rot: 0,
-    radius: device.colliderRadius,
-    mass: device.bodyMass,
-    hull: device.hull,
-    hullMax: device.hull,
-    collides: true,
-    collisionMask: Masks.SHIP | Masks.ASTEROID | Masks.STATION | Masks.PROJECTILE,
-    physicsBody: {
-      schemaVersion: 1,
-      radius: device.colliderRadius,
-      mass: device.bodyMass,
-      inertiaY: device.bodyMass * device.colliderRadius ** 2,
-      dynamic: false,
-      ccd: false,
-      material: 'debris',
-      // SWARM-GRIND-01 — a Fortify hull is never a contact weapon: no device description
-      // promises contact damage, so the body's own surface scale zeroes what a hostile
-      // loses for touching it (bounce, not grind). Authored device effects — the Tesla arc
-      // and the turret's rounds — are untouched, and a thrown body still kills by the
-      // same collision law everywhere else.
-      impactDamageScale: 0,
-      revision: 0,
-    },
-    team: player.team,
-    ownerId: player.id,
-    factionId: player.factionId,
-    data: {
-      swarmFortify: fortifyData,
-      ...(device.field ? { fieldAnchor: {
-        ...device.field,
-        fieldId,
-        presentationTag: 'environmental',
-        filters: {
-          excludeIds: [player.id],
-          excludeOwnerIds: [player.id],
-          ...(Number.isFinite(player.team) && player.team !== 0 ? { excludeTeams: [player.team] } : {}),
-        },
-      } } : {}),
-    },
-  };
-  if (device.facings === true) {
-    const geometry = facing && swarmFortifyReflectorGeometry(position, anchor, facing, device.plate);
-    if (!geometry) return null;
-    const shape = geometry.shape;
-    spec.rot = shape.rot;
-    spec.radius = shape.radius;
-    spec.collisionMask = Masks.SHIP | Masks.ASTEROID | Masks.STATION | Masks.PROJECTILE | Masks.DRONE | Masks.PAYLOAD;
-    spec.physicsBody.radius = shape.radius;
-    spec.physicsBody.inertiaY = Math.max(8, Math.round(device.bodyMass * shape.radius * shape.radius * 0.4));
-    spec.physicsBody.collisionProxyManifest = foundryPlateProxy(shape);
-    spec.data.surfaceMaterial = 'plate';
-    spec.data.foundryPlate = {
-      referenceRadius: shape.referenceRadius,
-      halfWidth: shape.halfWidth,
-      halfDepth: shape.halfDepth,
-      halfHeight: shape.halfHeight,
-    };
-    fortifyData.facing = facing.id;
-    fortifyData.faceNormal = { x: geometry.face.x, z: geometry.face.z };
-  }
-  return spec;
-}
-
-/** An authored floor purchase uses the same stationary native body as the socket turret. */
-export function makeFloorKineticTurretSpec({ run, player, position, padId, aimHeading, riseAt }) {
-  const spec = physicalStructureSpec({
-    run, player, position, device: swarmFortifyDevice('kinetic_turret'),
-    socket: { id: padId }, runToken: run.retireToken, ordinal: 0,
-  });
-  const mark = spec.data.swarmFortify;
-  mark.floorRiseAt = riseAt;
-  mark.operational = false;
-  mark.aimHeading = aimHeading;
-  return spec;
 }
 
 export const swarmFortify = {

@@ -35,7 +35,7 @@ import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../core/spa
 import { readPlayerAssistChain, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { SWARM_FEEL_PROFILE } from '../data/swarmFeelProfile.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS } from './swarmArena.js';
+import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS } from '../data/swarmArenaLayout.js';
 import { CRYO_ARENA_ID, cryoDeliveryLane } from './cryoDriftArena.js';
 
 // ---- authored constants (packet A01-02 / Lane 2) ----------------------------

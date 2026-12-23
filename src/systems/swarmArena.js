@@ -64,7 +64,7 @@ export function arenaDebrisSubstance(arenaId, material, rng) {
   return pickDebrisSubstance(material, rng);
 }
 import { ROCK_BODIES, ROCK_PLACE_SUBSTANCES, ROCK_SUBSTANCES, applyRockSubstance, authoredRockPlaceId } from '../data/rockSubstances.js';
-import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_MAX } from '../data/swarmArenaLayout.js';
+import { FOUNDRY_ARENA_ID, SWARM_DEBRIS_FIGHT_RADIUS, SWARM_DEBRIS_MAX, SWARM_DEBRIS_OUTER, SWARM_VIEW_KEEP_RADIUS } from '../data/swarmArenaLayout.js';
 import { FOUNDRY_MASS_MAX_RADIUS, swarmArenaMassFor } from '../data/swarmArenaMass.js';
 import { ARENA_ROCK_BODY_IDS, SWARM_ARENA_LADDER, swarmArenaTierForRun, swarmArenaDebrisLayout, planOpeningThrowables, rockBodyIdsFor, themedRockBodyFor } from '../data/swarmArenaLadder.js';
 import { SWARM_MAW_OFFCUT_TAG, swarmMawOffcutKeepThroughWave } from '../data/swarmMawOffcut.js';
@@ -206,8 +206,6 @@ export function quietWellCenter(state, anchor, offset, radius) {
 }
 /** Restamp only after the fight has left the lattice. Closer than this, the same rocks stay. */
 const SWARM_OPTIC_RESTAMP = 520;
-// Released bodies inside this radius of the pilot (the normal camera's view plus a margin) wait.
-export const SWARM_VIEW_KEEP_RADIUS = 760;
 const SWARM_RELEASE_HOLD_EVERY_S = 0.5;
 
 /**
@@ -229,7 +227,6 @@ export const SWARM_DEBRIS_TARGET = 14;
  * enough that a Throw always has a target, still clear of the player by SAFE_RADIUS.
  */
 export const SWARM_DEBRIS_INNER = 115;
-export const SWARM_DEBRIS_OUTER = 340;
 export const SWARM_DEBRIS_SIZE_MIN = 16;
 export const SWARM_DEBRIS_SIZE_MAX = 44;
 
@@ -376,17 +373,6 @@ const SWARM_DEBRIS_REMNANTS = 2;
 const SWARM_DEBRIS_REMNANT_RATIO = 0.42;
 const SWARM_DEBRIS_REMNANT_MASS_K = 5;
 
-/**
- * The radius the FIELD IS COUNTED IN, which is deliberately much tighter than the radius rocks are
- * kept in.
- *
- * These used to be the same number, and a live walk found the consequence: by wave five the fight
- * had drifted and there were eleven monoliths within 500 units instead of fourteen — the missing
- * ones were sitting 600-900 away, still "kept", still counted, and completely useless. Counting in
- * the band the fight actually happens in means the field stays dense where the player is, while
- * the wider keep radius stops rocks being churned every time they fall a little behind.
- */
-export const SWARM_DEBRIS_FIGHT_RADIUS = SWARM_DEBRIS_OUTER + 60;
 /**
  * Minimum gap between two rock SURFACES, so the field never fuses into one wall.
  *

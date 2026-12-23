@@ -96,7 +96,7 @@ import {
   stepCrusher,
 } from '../data/arenaModuleLibrary.js';
 import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/survivalWaves.js';
-import { FOUNDRY_ARENA_ID, gateBearing, roomSolidId } from '../data/swarmArenaLayout.js';
+import { FOUNDRY_ARENA_ID, SWARM_VIEW_KEEP_RADIUS, gateBearing, roomSolidId } from '../data/swarmArenaLayout.js';
 import { plannedSwarmCourse } from '../data/swarmCourse.js';
 import {
   ARENA_ROOM_OWNER, FOUNDRY_BILLET, isBilletStrike,
@@ -133,7 +133,6 @@ import { createSwarmCardTricks } from './swarmCardTricks.js';
 import { createSwarmCallinsDirector } from './swarmCallins.js';
 import { createFreightLaneDirector } from './freightLane.js';
 import { createSwarmFloorDirector } from './swarmFloor.js';
-import { SWARM_VIEW_KEEP_RADIUS } from './swarmArena.js';
 import { createHazardTotemDirector } from './hazardTotems.js';
 import { createLaunchTotemDirector } from './launchTotem.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
