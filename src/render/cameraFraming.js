@@ -1033,7 +1033,9 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
     if (swingable) {
       const tx = _presented.x - frameOriginX;
       const tz = _presented.z - frameOriginZ;
-      const radius = Math.max(0, finiteOr(targetEntity.radius, 6));
+      const radius = state.player.launchTotem?.id === targetEntity.id
+        ? LAUNCH_VIEW_WU // winding up on a launch totem: stand back far enough to pick a way to go
+        : Math.max(0, finiteOr(targetEntity.radius, 6));
       framingState.lineTailRemainS = lineCfg.releaseTailS;
       framingState.lineLastRelX = tx - playerLocalX;
       framingState.lineLastRelZ = tz - playerLocalZ;
