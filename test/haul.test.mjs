@@ -28,7 +28,7 @@ import { breakupConsumed, consumeBreakup } from '../src/systems/hullFracture.js'
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
 import { HAUL, haulFeltMass, haulSeat, haulTouches, haulWordAt } from '../src/data/haul.js';
-import { readHaul, readHaulHit } from '../src/combat/haulState.js';
+import { haulNoHurt, readHaul, readHaulHit } from '../src/combat/haulState.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { GRIP_GRACE_TICKS } from '../src/combat/heldBodyGrip.js';
 import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
@@ -39,6 +39,8 @@ import { systemRunsInMode } from '../src/sim/schedule.js';
 import { survivalArena } from '../src/systems/survivalArena.js';
 import { LAGRANGE_THROAT_RADIUS, lagrangeInnerThroat } from '../src/systems/lagrangeCrucible.js';
 import { ensureSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
+import { applyProjectilePhysicalContact } from '../src/systems/weapons.js';
+import { WEAPONS } from '../src/data/weapons.js';
 
 /** `from` starts the pilot that far from the hall's own start; `walls` stands the hall's real plates. */
 async function boot(t, spawn, { ruleset = 'swarm', hall = ruleset === 'swarm', walls = false, from = null } = {}) {
@@ -912,6 +914,7 @@ test('a Bruiser or a boss met at over 100 knocks three off, and a loose rock non
     // A loose rock in the hall lies on the deck, under the haul. With no floor the two are level.
     const h = await load(t, 5, { hall: cause !== 'none' }, spawn => ({ thing: put(spawn) }));
     if (cause === 'boss') h.thing.hull = h.thing.hullMax = 5000; // as light as any Wasp, and it lives
+    const off = outermost(h).slice(0, 3);
     drive(h, 0, 120);
     const hit = meet(h, h.thing);
     t.diagnostic(`${h.thing.type} of ${h.thing.mass}: ${hit.closing.toFixed(1)} WU/s in, out at ${speed(h.core).toFixed(1)}`);
@@ -919,6 +922,9 @@ test('a Bruiser or a boss met at over 100 knocks three off, and a loose rock non
     h.run(3);
     assert.deepEqual(h.shed.map(p => [p.count, p.cause]), cause === 'none' ? [] : [[3, cause]]);
     assert.equal(h.state.haul.ships.length, cause === 'none' ? 5 : 2);
+    if (cause === 'none') continue;
+    h.run(HAUL.partTicks);
+    assert.ok(off.every(lies), 'and the three lie there whole');
   }
 });
 
@@ -1175,4 +1181,54 @@ test('in round 3 a haul of three that bounces off a Reaver scatters, and can be 
   assert.equal(h.state.haul.ships.length, 0);
   const back = fetch(h, ships[0]);
   t.diagnostic(`picked up again ${back - hit.tick} ticks after the Reaver`);
+});
+
+test('a ship knocked off by a Reaver does not break on that same Reaver a moment later', async t => {
+  // With a wreck on the Rope the shoved Reaver is still among what came off. Each of these three meets it again.
+  for (const [speedIn, aside] of [[100, 8], [120, -8], [140, 0]]) {
+    const h = await stillHaul(t, 3, { wave: 3 }, ({ enemy }) => ({
+      reaver: enemy('reaver_pirate', 170 + aside, 110), bystander: enemy('reaver_pirate', 420, 300) }));
+    const ships = h.aboard();
+    drive(h, 0, speedIn);
+    const hit = meet(h, h.reaver);
+    assert.deepEqual(h.shed.map(p => [p.count, p.cause]), [[3, 'ship']]);
+    const spared = [h.core, ...ships].map(body => [h.reaver, h.bystander].map(ship => haulNoHurt(h.state, body, ship)));
+    h.run(HAUL.partTicks);
+    const again = h.hits.find(c => c.tick > hit.tick && [c.a, c.b].includes(h.reaver.id) && ships.some(ship => [c.a, c.b].includes(ship.id)));
+    t.diagnostic(`in at ${hit.closing.toFixed(1)}, met again ${again?.tick - hit.tick} ticks later at ${again?.closing.toFixed(1)}`);
+    assert.ok(again?.closing > 30, 'fast enough to break a wreck');
+    assert.ok(h.core.alive && ships.every(lies));
+    assert.equal(h.lost.length, 0);
+    assert.deepEqual(spared, Array(4).fill([true, false]), 'it is that one ship that cannot hurt them');
+    assert.ok(!haulNoHurt(h.state, ships[0], h.reaver), 'and not for longer');
+  }
+});
+
+test('a wall that kills the ship on the Rope still takes three, off the wreck the Rope keeps', async t => {
+  const h = await stillHaul(t, 5, { ...BY_THE_WALL, wave: 3, alive: true });
+  assert.equal(h.shed.length, 0);
+  // Wall Splat: what the pilot has knocked dies on a wall. The knock is a Concussion round on the Wasp he
+  // holds; weapons.js, which these tests do not run whole, delivers it.
+  h.state.run.pilot = { points: {}, nodes: ['bruiser_wall_splat'], banked: 0, offer: null };
+  h.core.hull = h.core.hullMax; // breaking five has worn it down, and the round hurts too
+  const { impulsePerHit } = WEAPONS.find(weapon => weapon.id === 'wpn_concussion_cannon_m');
+  const stop = h.bus.on('projectile:hit', p => applyProjectilePhysicalContact(h.ctx, { ...p, impulse: { magnitude: impulsePerHit } }));
+  assert.deepEqual(shoot(h, h.pilot, h.pilot.pos, h.core.pos), [h.core.id]);
+  stop();
+  const all = outermost(h), off = all.slice(0, 3), kept = all.slice(3), line = h.state.player.tether.attachmentId;
+  assert.ok(h.core.alive && all.length === 5);
+  drive(h, 0, 120);
+  const hit = meet(h);
+  t.diagnostic(`${hit.closing.toFixed(1)} WU/s in`);
+  assert.equal(h.core.alive, false, 'the wall kills it');
+  const core = h.body(h.state.player.tether.targetId);
+  assert.ok(core.type === 'wreck' && core.alive && h.state.player.tether.attachmentId === line, 'the Rope keeps its wreck');
+  assert.equal(h.state.haul.coreId, core.id);
+  assert.deepEqual(h.shed.map(p => [p.count, p.cause, p.tick]), [[3, 'wall', hit.tick]]);
+  h.run(HAUL.lostTicks);
+  assert.equal(h.lost.length, 3, 'and in round 3 they are gone');
+  assert.ok(off.every(ship => !ship.alive) && kept.every(ship => ship.alive));
+  assert.deepEqual(ids(h.aboard()), ids(kept));
+  h.step();
+  oneBody(h, core);
 });

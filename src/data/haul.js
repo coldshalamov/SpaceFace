@@ -51,7 +51,7 @@ export const HAUL = Object.freeze({
   knockCount: 3,
   knockWaitTicks: 30,
   // For this long nothing that has just come off hurts what came off beside it, and what was knocked
-  // off cannot be broken by the haul or by the wall it still touches.
+  // off cannot be broken by the haul, by a wall, or by the ship that knocked it off.
   partTicks: 30,
   // From this round what a wall or a machine knocks off breaks up, this long after it came off.
   lostFromRound: 3,

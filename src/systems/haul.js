@@ -17,8 +17,8 @@
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { worldPointToEntityLocal } from '../combat/geometry.js';
 import {
-  canBeHauled, clearHaulStamp, haulMaySeat, haulObstacle, haulVelocityAsked, noteHaulLeft, readHaul, readHaulStamp,
-  stampHaulWreck,
+  canBeHauled, clearHaulStamp, haulMaySeat, haulObstacle, haulVelocityAsked, noteHaulLeft, readHaulStamp,
+  stampHaulWreck, weighHaul,
 } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { refreshEntityPhysicsIndex } from '../core/coreSystem.js';
@@ -183,39 +183,39 @@ export const haul = {
     };
   },
 
-  /** The haul, when `id` and `generation` name the body that carries it and something is aboard. */
-  _loadedCore(id, generation) {
+  /** Do `id` and `generation` name the body that carries the haul, with something aboard? */
+  _carries(id, generation) {
     const now = this.state.haul;
-    return now.coreId === id && now.coreGen === generation && now.ships.length > 0
-      ? living(this.state, id, generation) : null;
+    return id != null && now.coreId === id && now.coreGen === generation && now.ships.length > 0;
   },
 
-  /** What the haul has just met, told while the solver's step is still going out: only remember it. */
+  /**
+   * What the haul has just met, told while the solver's step is still going out: only remember it. This
+   * contact may already have killed a ship on the Rope. Its wreck carries the haul by the time of `_shed`.
+   */
   _onImpact(p) {
     const state = this.state;
-    const { coreId, coreGen } = state.haul;
-    if (coreId == null || (p.aId !== coreId && p.bId !== coreId)) return;
-    if (!(closingSpeedFromImpact(p) >= HAUL.knockSpeed)) return;
-    const core = this._loadedCore(coreId, coreGen);
-    const held = core && readHaul(state, core);
-    if (!held) return;
-    const cause = haulObstacle(state, state.entities.get(p.aId === coreId ? p.bId : p.aId), haulStrength(held));
-    if (cause) this._remember(cause, p.pos.x, p.pos.z);
+    const first = p.aId === state.haul.coreId;
+    const id = first ? p.aId : p.bId, generation = (first ? p.aGeneration : p.bGeneration) ?? null;
+    if (!this._carries(id, generation) || !(closingSpeedFromImpact(p) >= HAUL.knockSpeed)) return;
+    const met = state.entities.get(first ? p.bId : p.aId);
+    const cause = haulObstacle(state, met, haulStrength(weighHaul(state, id, generation, state.haul.coreMass)));
+    if (cause) this._remember(cause, p.pos.x, p.pos.z, met);
   },
 
   /** A machine's stroke is on the haul. It presses for up to a second, and all of it is one knock. */
   _onMachine(p) {
     const { tick } = this.state;
-    if (!this._loadedCore(p.coreId, p.coreGeneration)) return;
+    if (!this._carries(p.coreId, p.coreGeneration)) return;
     if (this._pressedAt === tick - 1) this._knockedAt = this._pressedAt = tick;
     else if (this._remember('machine', p.x, p.z)) this._pressedAt = tick;
   },
 
-  _remember(cause, x, z) {
+  _remember(cause, x, z, met = null) {
     const { tick } = this.state;
     if (tick - this._knockedAt < HAUL.knockWaitTicks) return false;
     this._knockedAt = tick;
-    this._knock = { cause, x, z };
+    this._knock = { cause, x, z, byId: met && met.id, byGen: met && lifeOf(met) };
     return true;
   },
 
@@ -305,13 +305,13 @@ export const haul = {
   },
 
   /** Give the core back the body it had before anything stuck to it. */
-  _freeCore(state, core, knocked = false) {
+  _freeCore(state, core, knock = null) {
     const now = state.haul;
     this._keepAskedSpeed(state, core, now.coreBody.mass);
     core.physicsBody = ownBody(core, now.coreBody, 1);
     core.mass = now.coreMass;
     startClock(state, core, now.coreDespawnLeft);
-    this._offHaul(state, core, knocked);
+    this._offHaul(state, core, knock);
     core._haulFreed = true;
     this._freed.push({ core, until: state.tick + FREED_TICKS });
     publish(state, core);
@@ -556,7 +556,8 @@ export const haul = {
 
   /** A knock takes the ships hanging furthest out. The core stays on the Rope with what is left. */
   _shed(state) {
-    const { cause, x, z } = this._knock;
+    const knock = this._knock;
+    const { cause, x, z } = knock;
     this._knock = null;
     const now = state.haul;
     const core = living(state, now.coreId, now.coreGen);
@@ -573,7 +574,7 @@ export const haul = {
       const [ship] = now.ships.splice(far, 1);
       const wreck = living(state, ship.id, ship.gen);
       if (!wreck) continue;
-      this._letShipGo(state, wreck, ship, true);
+      this._letShipGo(state, wreck, ship, knock);
       stampPlayerThrow(state, wreck);
       if (lost) {
         clearHaulStamp(wreck);
@@ -586,7 +587,7 @@ export const haul = {
       this._rebuildCore(state, core);
       lumpRadius = this._built.reach;
     } else {
-      this._freeCore(state, core, true);
+      this._freeCore(state, core, knock);
       this._forgetCore(state);
     }
     this.bus.emit('haul:shed', { count, cause, x, z, lumpRadius });
@@ -615,19 +616,19 @@ export const haul = {
     }
   },
 
-  _letShipGo(state, wreck, ship, knocked = false) {
+  _letShipGo(state, wreck, ship, knock = null) {
     consumePhysicsCommand(wreck);
     wreck.physicsBody = ownBody(wreck, ship.body, ship.ownMass > 0 ? wreck.mass / ship.ownMass : 1);
     wreck.collides = ship.collides;
     startClock(state, wreck, ship.despawnLeft);
-    this._offHaul(state, wreck, knocked);
+    this._offHaul(state, wreck, knock);
     publish(state, wreck);
   },
 
   /** Out of the haul, carrier or carried. A dead ship's wreck may stick again when its wait is over. */
-  _offHaul(state, body, knocked) {
+  _offHaul(state, body, knock) {
     body._haul = null;
-    noteHaulLeft(state, body, knocked);
+    noteHaulLeft(state, body, knock);
     if (!readHaulStamp(body)) return;
     // A core let go on the step it began has not left the list yet.
     if (!this._loose.includes(body)) this._loose.push(body);
