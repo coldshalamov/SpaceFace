@@ -531,7 +531,7 @@ function seedPilotCardsShot(shot) {
     full: [['gunner_plus_shot', 'gunner_bounce', 'conjurer_strong_mind'],
       ['bruiser_knockback', 'juggernaut_plating', 'evolution_orbital_saw']],
     short: [['gunner_hollow_point', 'rigger_crane', 'bruiser_billiards'], ['gunner_drum', 'ghost_cloak']],
-    two: [['gunner_gold_thread', 'rigger_hummingbird'], ['ghost_cloak']],
+    two: [['rigger_cheese_wire', 'conjurer_shove_rank'], ['conjurer_pull_rank']],
     capstone: [['bruiser_newtons_cradle', 'conjurer_implode', 'ghost_phantom'], ['gunner_drum']],
     // Every card here is held once, so each pick buys rank 2 and each composes with a held partner.
     ranked: [['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce'],
@@ -792,6 +792,7 @@ function seedCrucibleShot(screenId, shot) {
     state.stunts = { ...(state.stunts || {}), schemaVersion: 2, combo };
     // fh2-feel-swarm-curve-31: the run-over shot ends holding ranked picks, so the plate's
     // held-ranks strip under the build line is what a player who built Shot/Bounce meets.
+    if (shot.heldRanks && state.render) state.render.slowOffer = 'review'; // REVIEW-TMP
     if (shot.heldRanks && state.run) seedHeldRanksPilot();
     return;
   }
