@@ -790,15 +790,17 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
   // One pin per actual range, independent of the number of sockets and
   // occupants using it. The next window takes its pins before the old one
   // retires. Actors already handed off keep their own references.
-  // `ready` resolves true once every carrier is reserved, or false when the
-  // ticket is released, its owner goes stale or the budget runs out. A pin
-  // blocks live growth, so a reservation that cannot finish in time gives
-  // its pins and CPU sources back and the ordinary reserve takes over.
+  // `ready` resolves true once the carriers it got are held, or false when
+  // the ticket is released, its owner goes stale, the budget runs out or every
+  // carrier is refused. `required`, `drawable` and `refused` say what it got;
+  // the rest are built and wait for their shadow pass. A pin blocks live growth, so a refused carrier, or a whole
+  // reservation that cannot finish in time, gives its pins and CPU sources
+  // back and the ordinary reserve takes over.
   function prepareHulls(entries, {
     foundry, isActive = () => true, yieldToMain, world, run, budgetMs = HULL_RESERVE_BUDGET_MS,
   } = {}) {
     const demand = new Map();
-    const ticket = { release, ready: null };
+    const ticket = { release, ready: null, required: 0, drawable: 0, refused: 0 };
     if (!disposed) cohorts.add(ticket);
     const current = () => cohorts.has(ticket) && isActive();
     let releaseCpu = null;
@@ -808,12 +810,13 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       releaseCpu?.();
       releaseCpu = null;
       if (!cohorts.delete(ticket)) return;
-      for (const range of demand.keys()) {
-        if (--range.pins || range.refs || range.active || range.warmDrop || buckets.includes(range)) continue;
-        range.dispose();
-        ranges.delete(range.key);
-      }
+      for (const range of demand.keys()) unpin(range);
       demand.clear();
+    }
+    function unpin(range) {
+      if (--range.pins || range.refs || range.active || range.warmDrop || buckets.includes(range)) return;
+      range.dispose();
+      ranges.delete(range.key);
     }
     async function prepare() {
       const geometries = new Set();
@@ -902,7 +905,14 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         await Promise.all(work);
         if (!current()) return;
         for (const [range, count] of demand) {
-          if (count >= 1 && !range.active) range.reserve(count);
+          if (count < 1) continue;
+          ticket.required++;
+          if (range.active ? range.holds(count) : range.reserve(count) >= count) ticket.drawable++;
+          else if (!range.staged(count)) {
+            ticket.refused++;
+            demand.delete(range);
+            unpin(range);
+          }
         }
       } finally {
         releaseCpu?.();
@@ -926,7 +936,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       };
       timer = setTimeout(watch, Math.min(250, Math.max(0, budgetMs)));
       prepare().then(() => {
-        if (current()) settle?.(true);
+        if (current()) settle?.(ticket.refused < ticket.required || !ticket.required);
         else release();
       }, (error) => {
         ticket.error = error;

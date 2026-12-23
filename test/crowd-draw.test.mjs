@@ -959,6 +959,52 @@ test('Back ends the hull step wait at once', { timeout: 10000 }, async t => {
   assert.equal(carriers.length, 0);
 });
 
+test('prepareHulls keeps the seats it got, counts the refused ones and hands those back', async t => {
+  let refuse = false;
+  const { owner } = liveScene(t, () => {
+    if (refuse) return Promise.reject(new Error('seat refused'));
+  });
+  const crowd = owner._crowdDraw;
+  const paint = new THREE.MeshStandardMaterial();
+  const model = new THREE.Group();
+  model.add(new THREE.Mesh(new THREE.BoxGeometry(), paint));
+
+  refuse = true;
+  const refused = crowd.prepareHulls([{ root: model, count: 2 }]);
+  assert.equal(await refused.ready, false, 'a refused admission is not ready');
+  assert.deepEqual([refused.required, refused.drawable, refused.refused], [1, 0, 1]);
+  refused.release();
+
+  refuse = false;
+  const seated = crowd.prepareHulls([{ root: model, count: 2 }]);
+  assert.equal(await seated.ready, true, 'an admitted seat is ready');
+  assert.deepEqual([seated.required, seated.drawable, seated.refused], [1, 1, 0]);
+
+  // One refused ship type does not throw away the seats that did arrive.
+  refuse = true;
+  const other = new THREE.Group();
+  other.add(new THREE.Mesh(new THREE.SphereGeometry(), paint));
+  const mixed = crowd.prepareHulls([{ root: model, count: 2 }, { root: other, count: 2 }]);
+  assert.equal(await mixed.ready, true, 'the admitted seats are kept');
+  assert.deepEqual([mixed.required, mixed.drawable, mixed.refused], [2, 1, 1]);
+  mixed.release();
+  seated.release();
+});
+
+test('the hull window holds a full surge of a streamed ship type on top of its scheduled ships', async t => {
+  const { owner, carriers, settledPart } = rosterStep(t);
+  // The schedule fills every seat, so only the surge can ask for more than the 12 scheduled Wasps.
+  owner._plannedHulls.plan = { mode: 'swarm', swarm: { concurrent: 40, roster: [{ enemyId: 'wasp_swarmer', weight: 1 }] },
+    schedule: [{ enemyId: 'wasp_swarmer', count: 12 }, { enemyId: 'late_family', count: 28 }] };
+  await owner._prepareHullRoster(() => true, async () => {}, { waitMs: 100 });
+  assert.ok(owner._hullRoster, 'the settled families keep their reservation');
+  const carrier = carriers.find(m => m.geometry.attributes.position === settledPart.attributes.position);
+  assert.ok(carrier, 'the wasp carrier staged');
+  const capacity = carrier.maxInstanceCount ?? carrier.instanceMatrix.count;
+  assert.ok(capacity >= 19, `the carrier holds the schedule and a surge, holds ${capacity}`);
+  owner._releaseHullRoster();
+});
+
 test('a hung carrier admission returns its sector reservation to live growth', { timeout: 10000 }, async t => {
   const carriers = [];
   let hang = false;
