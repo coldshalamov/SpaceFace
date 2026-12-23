@@ -9,6 +9,8 @@ import { pacedFrameSpend, PACED_FRAME_BUDGET_MS } from './decodeTasks.js';
 export const ADMISSION_SLICE_TARGET_MS = 6;
 export const ADMISSION_SLICE_HARD_MS = 12;
 export const ADMISSION_SLICE_MIN_ITEMS = 1;
+/** What a body already on the glass may work past a spent frame wallet before it waits for the next frame. */
+export const URGENT_ADMISSION_SLICE_MS = 2;
 
 export function normalizeAdmissionSliceOptions(options = {}) {
   const targetMs = Number.isFinite(Number(options.targetMs))
