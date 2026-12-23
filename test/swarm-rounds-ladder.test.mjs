@@ -51,7 +51,7 @@ import {
 const ROPE_REACH_WU = OPENING_POCKET_FLY_WU;
 const ROUNDS = [1, 2, 3, 4, 5];
 const ROUND_VERBS = ['rope', 'rope', 'throw', 'throw'];
-const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['lancer_sniper', 'corsair_raider'], 3: ['detonator_dart', 'reaver_pirate'], 4: ['bruiser_brawler', 'load_tug'], 5: [] };
+const NEW_KIND_BY_ROUND = { 1: ['wasp_swarmer'], 2: ['corsair_raider'], 3: ['detonator_dart', 'reaver_pirate'], 4: ['bruiser_brawler', 'load_tug'], 5: [] };
 
 test('Foundry from launch through the Maw to round six uses the earned hand, real hits and one bank', t => {
   const seed = 99;
@@ -218,9 +218,9 @@ test('the planner gives every arena a file, a clear flank, a lone Dart, a plated
     assert.deepEqual(file.schedule.map(e => [e.enemyId, e.count, !!e.afterOpeningBeat]),
       [['wasp_swarmer', 3, false], ['wasp_swarmer', 7, true]]);
     assert.equal(file.schedule[0].gateGroup, file.schedule[1].gateGroup);
-    const snipers = flank.schedule.find(e => e.enemyId === 'lancer_sniper');
-    assert.equal(snipers.count, 2);
-    assert.ok(flank.schedule.every(e => e === snipers || e.gateGroup !== snipers.gateGroup));
+    assert.deepEqual(flank.schedule.filter(e => !e.atOwedLeft).map(e => [e.enemyId, e.count]),
+      [['wasp_swarmer', 4], ['wasp_swarmer', 4], ['wasp_swarmer', 2]]);
+    assert.equal(new Set(flank.schedule.filter(e => !e.atOwedLeft).map(e => e.gateGroup)).size, 3, 'from three sides');
     assert.deepEqual(volley.schedule.filter(e => e.atTick === 0 && !e.atOwedLeft).map(e => [e.enemyId, e.count, e.debut]),
       [['detonator_dart', 1, true]]);
     const heavy = armor.schedule.find(e => e.enemyId === 'bruiser_brawler');

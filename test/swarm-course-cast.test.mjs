@@ -305,8 +305,8 @@ test('the named formations resolve through the gate seam', () => {
     assert.equal(wasps.reduce((sum, pkg) => sum + pkg.count, 0), 10, 'round 1 fields ten wasps');
     assert.equal(new Set(wasps.map((pkg) => pkg.gateGroup)).size, 1, 'round 1 wasps come through one gate');
   }
-  // Round 2 — Wasps from two gates.
-  assert.deepEqual(gatesFor(2, 'wasp_swarmer').sort(), ['front', 'rear'], 'round 2 fields wasps on two gates');
+  // Round 2 — Wasps from three gates.
+  assert.deepEqual(gatesFor(2, 'wasp_swarmer').sort(), ['diagonal_a', 'front', 'rear'], 'round 2 fields wasps on three gates');
   // Round 5's counter has its own approach beside the unchanged opening pack.
   {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 5, ruleset: 'swarm' });
@@ -323,14 +323,12 @@ test('the named formations resolve through the gate seam', () => {
   {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 7, ruleset: 'swarm' });
     const lancers = plan.packages.filter((pkg) => pkg.enemyId === 'lancer_sniper' && !pkg.atOwedLeft);
-    // SWARM-ONE-ROUND-AUTHORITY-1 — the Lancer debuts on round 2 now, so round 7's solo is a
-    // staged body, not a first sighting.
     const packs = lancers.filter((pkg) => pkg.debut !== true && pkg.staged !== true);
     assert.deepEqual(packs.map((pkg) => pkg.gateGroup).sort(), ['diagonal_a', 'diagonal_b'],
       'round 7 lancer packs hold the edge bearings');
-    const solo = lancers.find((pkg) => pkg.staged === true);
+    const solo = lancers.find((pkg) => pkg.debut === true);
     assert.ok(solo && !packs.some((pkg) => pkg.gateGroup === solo.gateGroup),
-      'round 7\'s staged Lancer takes its own bearing');
+      'round 7\'s first Lancer takes its own bearing');
   }
   assert.deepEqual(gatesFor(7, 'wasp_swarmer').sort(), ['front', 'rear'],
     'round 7 wasps hold the middle bearings');

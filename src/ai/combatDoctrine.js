@@ -20,6 +20,7 @@ import { SCISSORWAKE } from '../data/scissorwake.js';
 import { validMothlightGunCadence } from '../data/mothlight.js';
 
 import { CombatDoctrineId, STALKER_REJOIN_RANGE_WU } from '../data/aiPhaseTable.js';
+import { SWARM_FIGHT_PAIRS, pairReach } from '../data/aiBehaviours.js';
 import { phaseGeometry } from './core/geometry.js';
 
 export { CombatDoctrineId };
@@ -678,13 +679,35 @@ export function applyCombatDoctrineToSelection(selected, doctrine) {
   };
 }
 
+// The Swarm's fight is one screen wide (SWARM_FIGHT_PAIRS). A run is announced where the pilot can
+// see it, shoots only from there, and the break-off ends once the hull has left the picture.
+function runReach(record, self, target, pair) {
+  return record.swarmTellFloor && self?.pos && target?.pos
+    ? pairReach(target.pos.x - self.pos.x, target.pos.z - self.pos.z, pair) : null;
+}
+
+function runMayStart(record, self, target, distance, rangeWu) {
+  const reach = runReach(record, self, target, SWARM_FIGHT_PAIRS.dive);
+  return reach == null ? distance <= rangeWu : reach <= 1;
+}
+
+function runHasCleared(record, self, target, distance, rangeWu) {
+  const reach = runReach(record, self, target, SWARM_FIGHT_PAIRS.leash);
+  return reach == null ? distance >= rangeWu : reach >= 1;
+}
+
+function holdFireOffTheGlass(record, self, target) {
+  const reach = runReach(record, self, target, SWARM_FIGHT_PAIRS.fire);
+  if (reach != null) record.fireWindow = reach <= 1;
+}
+
 export function updateInterceptor(record, tick, self, target, distance, dispatched = false) {
   if (record.flightProfile === 'brawler_commit') {
     updateBrawler(record, tick, self, target, distance);
     return;
   }
   const age = tick - record.phaseStartedTick;
-  if (record.phase === 'ingress' && distance <= 420) {
+  if (record.phase === 'ingress' && runMayStart(record, self, target, distance, 420)) {
     enter(record, 'engine_flare', tick, 'engine_flare');
     // LW-03: the flare telegraph IS the firing-lane announcement — commit the corridor now.
     stampRunCorridor(record, tick, self, target, INTERCEPTOR_AIM_CORRECTION_RAD, STRIKE_CLOSE_CAP_TICKS);
@@ -705,10 +728,10 @@ export function updateInterceptor(record, tick, self, target, distance, dispatch
     // the target off the stamped bearing anyway — the corridor keeps released shots honest
     // (they can only land inside the warned lane), and the authored pass/timeout ends the run.
   } else if (record.phase === 'extend' && age >= INTERCEPTOR_EXTEND_TICKS &&
-    (distance >= INTERCEPTOR_EXTEND_DISTANCE_WU || age >= INTERCEPTOR_EXTEND_MAX_TICKS)) {
+    (runHasCleared(record, self, target, distance, INTERCEPTOR_EXTEND_DISTANCE_WU) || age >= INTERCEPTOR_EXTEND_MAX_TICKS)) {
     beginReform(record, tick);
   } else if (record.phase === 'breakaway' && age >= INTERCEPTOR_EXTEND_TICKS &&
-    (distance >= INTERCEPTOR_EXTEND_DISTANCE_WU || age >= INTERCEPTOR_EXTEND_MAX_TICKS)) {
+    (runHasCleared(record, self, target, distance, INTERCEPTOR_EXTEND_DISTANCE_WU) || age >= INTERCEPTOR_EXTEND_MAX_TICKS)) {
     // A completed-disable egress lands here so the hull never re-approaches its spared target.
     // While the target stays disabled the caller re-pins this phase each tick; a repaired
     // target must release the ship back to its cycle instead of parking on a stale egress.
@@ -716,11 +739,12 @@ export function updateInterceptor(record, tick, self, target, distance, dispatch
   } else if (record.phase === 'reform' && age >= INTERCEPTOR_REFORM_TICKS) {
     advanceCycle(record, tick, 'ingress');
   }
+  if (record.phase === 'strike') holdFireOffTheGlass(record, self, target);
 }
 
 export function updateBrawler(record, tick, self, target, distance) {
   const age = tick - record.phaseStartedTick;
-  if (record.phase === 'ingress' && distance <= 460) {
+  if (record.phase === 'ingress' && runMayStart(record, self, target, distance, 460)) {
     enter(record, 'engine_flare', tick, 'engine_flare');
     // LW-03: the flare telegraph IS the firing-lane announcement — commit the corridor now.
     stampRunCorridor(record, tick, self, target, BRAWLER_AIM_CORRECTION_RAD, BRAWLER_COMMIT_MAX_TICKS);
@@ -744,11 +768,12 @@ export function updateBrawler(record, tick, self, target, distance) {
     // world point regardless — the corridor clamps the volley to the announced lane (honest
     // shots, possibly into empty space), and the overshoot/breakaway owns the recovery.
   } else if (record.phase === 'breakaway' && age >= BRAWLER_BREAKAWAY_TICKS &&
-    (distance >= 600 || age >= BRAWLER_BREAKAWAY_MAX_TICKS)) {
+    (runHasCleared(record, self, target, distance, 600) || age >= BRAWLER_BREAKAWAY_MAX_TICKS)) {
     beginReform(record, tick);
   } else if (record.phase === 'reform' && age >= BRAWLER_REFORM_TICKS) {
     advanceCycle(record, tick, 'ingress');
   }
+  if (record.phase === 'commit') holdFireOffTheGlass(record, self, target);
 }
 
 /**
@@ -2019,7 +2044,8 @@ function stampRunCorridor(record, tick, self, target, capRad, runMaxTicks) {
  * clamp already keeps those shots inside the announced lane.
  */
 function runCorridorEscaped(record, tick, self, target) {
-  if (!Number.isFinite(record.aimCommitBearing)) return false;
+  // In a Swarm a beaten run is still flown, down the line it announced: the pilot sees the miss.
+  if (record.swarmTellFloor || !Number.isFinite(record.aimCommitBearing)) return false;
   if (Number.isInteger(record.aimCommitUntilTick) && tick > record.aimCommitUntilTick) return true;
   const fresh = corridorBearing(self, target);
   if (!Number.isFinite(fresh)) return false;

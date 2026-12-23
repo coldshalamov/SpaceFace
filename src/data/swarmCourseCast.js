@@ -189,16 +189,16 @@ export const SWARM_COURSE_CAST = Object.freeze([
     question: 'Swing the crate into them.',
   }),
   recipeRound(2, [W('wasp_swarmer', 10)], {
-    // Wasps close in front and rear (4 + 4 = 8 authored) while two Lancers hold at standoff and snipe.
-    // The reinforcement stream is Wasps only, so the two authored Lancers are the only Lancers of the round.
+    // Wasps close in front and rear with a pair on the flank: a room of ammunition, and nothing to dodge
+    // but Wasps, until the Corsair (SWARM_ROUND_CLOSERS) comes for the haul they made. Lancers wait for round 7.
     groups: [
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
-      { cast: [{ enemyId: 'lancer_sniper', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 24 }, formation: 'line' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 24 }, formation: 'line' },
     ],
-  }, 'Swing a rock on the Rope and launch it at a Lancer', {
+  }, 'Save your biggest haul for the Corsair', {
     answerVerb: 'rope',
-    question: 'Two Lancers snipe from range. Swing a rock and launch it at them.',
+    question: 'Wasps front and back. Save your biggest haul for the Corsair.',
   }),
   recipeRound(3, [W('detonator_dart', 7), W('wasp_swarmer', 3)], {
     // One unopposed fuse, then a column on the same bearing to throw it down.
@@ -254,7 +254,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
   recipeRound(7, [W('lancer_sniper', 6), W('wasp_swarmer', 4)], {
     // Reach + Rush: Lancers at the edges, Wasps in the middle keeping you moving.
     groups: [
-      { cast: [{ enemyId: 'lancer_sniper', count: 1, role: 'elite' }], entrance: { staged: true }, formation: 'solo' },
+      { cast: [{ enemyId: 'lancer_sniper', count: 1, role: 'elite' }], entrance: { debut: true }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gate: 'rear', atTick: 24 }, formation: 'river' },
       { cast: [{ enemyId: 'lancer_sniper', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 252 }, formation: 'line' },

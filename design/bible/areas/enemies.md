@@ -37,7 +37,7 @@ Zealot choirs join in round 23. Tug, Stamp, Scale and Welder arrive at 16, 18, 2
 
 **Check.** Say what each is for in five words after one fight.
 
-**Now.** Partly — casts are live in `src/data/swarmCourseCast.js` with other debut rounds (Lancers in 2, Bruisers and a Zealot in 6). Rows CONTENT-ROUNDS-TWO-AND-FOUR-FEED-THE-HAUL, CONTENT-ROUNDS-FOUNDRY-1-15 and CONTENT-PICKET-DEF open.
+**Now.** Partly — casts are live in `src/data/swarmCourseCast.js` with other debut rounds (Bruisers and a Zealot in 6). Rows CONTENT-ROUNDS-TWO-AND-FOUR-FEED-THE-HAUL, CONTENT-ROUNDS-FOUNDRY-1-15 and CONTENT-PICKET-DEF open.
 
 **Picture.** Yes: P7
 

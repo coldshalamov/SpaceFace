@@ -120,6 +120,7 @@ const SURFACE_MARGIN_WU = 10;
 const FIRE_RECHECK_TICKS = 6;
 const HAZARD_CLEARANCE = 22;
 const HOLD_CLEARANCE = 6;
+const LOOSE_RADIUS_WU = 20; // no bigger than this and it is something to throw, not a wall
 // A small Swarm ship flying back to the pilot looks this far ahead, so it threads loose rocks
 // instead of milling behind them.
 const RETURN_LOOK_WU = 90;
@@ -1921,7 +1922,7 @@ export class AICoreBrain {
       faceX = goalX = Math.cos(crossing.bearing);
       faceZ = goalZ = Math.sin(crossing.bearing);
       writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
-      speed = rec.phase === PACK_PHASE.STRIKE ? strikeSpeed : cruise * 0.95;
+      speed = rec.phase === PACK_PHASE.STRIKE ? strikeSpeed : cruise * (arch.windupSpeedMult ?? 0.95);
     } else if (doctrine?.flightPoint && (rec.phase === PACK_PHASE.STRIKE || rec.phase === PACK_PHASE.RECOVER)) {
       // The moving wall cannot pivot to follow a late dodge. Its existing
       // doctrine fixes the destination beyond the pilot, then orders egress.
@@ -2132,7 +2133,11 @@ export class AICoreBrain {
       const watch = SURFACE_WATCH_WU + skin;
       surface[k] = d2 > watch * watch ? 0 : Math.sqrt(d2) || 1;
       const velocity = arch.useDoctrine && rec.hzBodies[k].vel;
-      const t = writeSweptCircleDanger(danger, ox, oz, d2, skin + berth, reach,
+      // A Swarm ship threads the crates, rocks and wrecks on the floor; it does not stand off them like a wall.
+      const type = pairs && rec.hz[k * 3 + 2] <= LOOSE_RADIUS_WU && rec.hzBodies[k].type;
+      const loose = type === 'wreck' || type === 'prop' || type === 'asteroid';
+      if (type === 'wreck') surface[k] = 0;
+      const t = writeSweptCircleDanger(danger, ox, oz, d2, skin + (loose ? HOLD_CLEARANCE : berth), reach,
         evx - (velocity?.x || 0), evz - (velocity?.z || 0), dh);
       if (t < ttc) ttc = t;
     }
@@ -2220,7 +2225,7 @@ export class AICoreBrain {
     // dead or vanished target closes the gun at once.
     if (arch.useDoctrine) return; // publishDoctrine handles cue, gate and intent together.
     if (rec.phase === PACK_PHASE.STRIKE && arch.attack !== 'ram_fuse' && !panicked && !fleeing && !holdFire && !cover && !held
-        // Nobody is shot by a small ship they cannot see.
+        // Nobody is shot by a ship they cannot see.
         && (!pairs || pairReach(toPx, toPz, pairs.fire) <= 1)) {
       const due = tick === rec.phaseTick || rec.fireCheckedTick < 0
         || tick - rec.fireCheckedTick >= FIRE_RECHECK_TICKS

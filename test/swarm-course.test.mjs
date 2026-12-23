@@ -42,7 +42,7 @@ const LINE_EVENTS = new Set(['voice:say', 'alert']);
  *  matches what the round does to your throws). */
 const AUTHORED = [
   [1, 'Ten Wasps', 'Ten Wasps. One crate.'],
-  [2, 'Second Helpings', 'Lancers at range. Swing in.'],
+  [2, 'Second Helpings', 'Wasps all round. Corsair last.'],
   [3, 'Hot Potato', 'Catch the Dart. Throw it home.'],
   [4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.'],
   [5, 'Iron Maw', 'Throw right after its broadside.'],

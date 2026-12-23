@@ -143,7 +143,7 @@ test('swarmRoundAnswer and swarmSlamBanner read the course alone, rounds 1-5, bo
 
 const ROUND_KINDS = {
   1: { wasp_swarmer: 10 },
-  2: { wasp_swarmer: 8, lancer_sniper: 2 },
+  2: { wasp_swarmer: 10 },
   3: { detonator_dart: 4, wasp_swarmer: 6 },
   4: { bruiser_brawler: 1, wasp_swarmer: 9 },
   5: { detonator_dart: 5, wasp_swarmer: 4 },
@@ -366,13 +366,14 @@ test('a course round with no authored question (round 11) speaks no why line', a
 
 // --------------------------- AUTHORITY-2: round 2 stream, and the card verb from the course ----
 
-test('round 2 reinforcement stream holds no Lancer: only the two authored Lancers ever spawn', async () => {
+test('round 2 is Wasps and one Corsair: no Lancer before round 7', async () => {
   const { SWARM_COURSE_CAST } = await import('../src/data/swarmCourseCast.js');
   const r2 = SWARM_COURSE_CAST.find((r) => r.round === 2);
   assert.ok(r2.stream.length > 0 && r2.stream.every((s) => s.enemyId === 'wasp_swarmer'),
     'round 2 stream is Wasps only');
-  const authored = r2.packages.filter((p) => p.enemyId === 'lancer_sniper').reduce((n, p) => n + (p.count || 0), 0);
-  assert.equal(authored, 2, 'the authored cast holds exactly two Lancers');
+  assert.equal(r2.closer.enemyId, 'corsair_raider');
+  const lancerRounds = SWARM_COURSE_CAST.filter((r) => r.packages.some((p) => p.enemyId === 'lancer_sniper')).map((r) => r.round);
+  assert.equal(lancerRounds[0], 7);
 });
 
 test('the round 1 lesson is the round\'s answer; later rounds teach a tool and ask their own question', async () => {

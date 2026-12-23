@@ -97,9 +97,8 @@ export const SWARM_COURSE = Object.freeze([
       flourish: { line: 'Opened with a throw.', test: f => f.killOrder[0]?.cls === 'room' },
       music: { open: ['pulse'], turn: ['bass'] },
     }),
-  // The Rope round: the Lancers kite at range and a launched rock is how you reach them. The lock
-  // lesson waits for Long Shots (round 7), where four Lancers make leading the shot matter.
-  courseRound(2, 'Second Helpings', 'Lancers at range. Swing in.', null, null,
+  // The greedy round: Wasps all round to stick to the haul, then one Corsair too heavy for a small one.
+  courseRound(2, 'Second Helpings', 'Wasps all round. Corsair last.', null, null,
     roomSpec('idle')),
   // Catching and returning the dart needs a quiet floor, with the heavy rocks offered as stock.
   courseRound(3, 'Hot Potato', 'Catch the Dart. Throw it home.', null, null,

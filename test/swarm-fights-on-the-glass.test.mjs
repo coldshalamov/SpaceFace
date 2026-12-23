@@ -118,6 +118,40 @@ test('only a Swarm fighter gets the glass rows, and rounds one and two wait insi
   assert.ok(place(3, 0) >= 120, 'from round three you go to them or bring a bigger haul');
 });
 
+test('round six, a pilot who sits still: a Bruiser only winds up and fires from inside the picture', { timeout: 300_000 }, async (t) => {
+  const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: 6 });
+  t.after(() => runtime.dispose());
+  const reach = (at, pair) => pairReach(at.x - player.pos.x, at.z - player.pos.z, pair);
+  const lit = [], shots = [];
+  const bruiser = (id) => { const e = state.entities.get(id); return e?.data?.runCohort === 'survival' && kindOf(e) === 'bruiser_brawler' ? e : null; };
+  bus.on('ai:telegraph', (p) => { const e = bruiser(p.entityId); if (e && p.phase !== 'incoming_mass') lit.push(reach(e.pos, dive)); });
+  bus.on('combat:fire', (p) => { const e = bruiser(p.ownerId); if (e) shots.push(reach(p.origin || p.pos || e.pos, fire)); });
+  noteSwarmPilotAction(state);
+  for (let i = 0; i < 40 * 60; i++) { player.hull = player.hullMax; runtime.step(DT); }
+  assert.ok(lit.length >= 4 && shots.length >= 6, `they charge and fire (${lit.length} runs, ${shots.length} shots)`);
+  assert.ok(Math.max(...lit) <= 1.1, `lit at ${Math.max(...lit).toFixed(2)}`);
+  assert.ok(Math.max(...shots) <= 1.05, `shot from ${Math.max(...shots).toFixed(2)}`);
+});
+
+test('the first three Wasps go down and the next seven are diving within six seconds', { timeout: 300_000 }, async (t) => {
+  const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: 1 });
+  t.after(() => runtime.dispose());
+  const pack = () => state.entityList.filter((e) => e.alive !== false && e.data?.runCohort === 'survival' && kindOf(e) === 'wasp_swarmer');
+  for (let i = 0; i < 480; i++) { if (i === 60) noteSwarmPilotAction(state); runtime.step(DT); }
+  const first = pack();
+  assert.equal(first.length, 3);
+  for (const e of first) { e.alive = false; e.hull = 0; bus.emit('entity:killed', { id: e.id, killerId: player.id }); }
+  let dive1 = null; let near = Infinity;
+  bus.on('ai:telegraph', (p) => { if (kindOf(state.entities.get(p.entityId)) === 'wasp_swarmer') dive1 ??= state.tick; });
+  const t0 = state.tick;
+  for (let i = 0; i < 10 * 60; i++) {
+    player.hull = player.hullMax; runtime.step(DT);
+    for (const e of pack()) near = Math.min(near, Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z));
+  }
+  assert.ok(dive1 && dive1 - t0 <= 6 * 60, `first dive after ${((dive1 - t0) / 60).toFixed(1)} s`);
+  assert.ok(near < 90, `they come in past the wreckage (${near.toFixed(0)})`);
+});
+
 test('a ship outside its leash comes back on the same tick after a save', () => {
   const w = world([[260, 0]]);
   w.step(); w.step(); w.step();
