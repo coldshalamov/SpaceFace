@@ -1,5 +1,6 @@
 {
   "assignments": [
+    {"id":"haul-costs-nothing","scope":"foundation","direction":"The bigger the haul, the better the moment, so a big haul must not slow the game.","parts":["DRAW-COLD-WRECKS-TOGETHER"]},
     {"id":"director-1222-evening","scope":"foundation","direction":"Each ship's signature must be felt: seen, heard and reachable on the default keys.","parts":["PLAY-LAUNCH-SHIP-LEAVES","SIM-MAW-CHARGE-SPEED","PLAY-REEL-ON-THE-WHEEL","PLAY-FLY-TO-FLIES","FX-SHIP-RELEASES","SIM-SHIV-BURN-ENDS"]},
     {"id":"hit-the-release","scope":"foundation","direction":"plans/first-hour/briefs/dir.hit-game.md","parts":["SIM-THROW-FLIES-LEVEL","SIM-PILOT-KILLS-ARE-WHOLE"]},
     {"id":"director-1222-engine","scope":"foundation","direction":"Smooth fights on an ordinary laptop. WebGPU waits until the frame trial blames the number of draw calls.","parts":["SIM-COMPILE-FLAGS","SIM-WALLS-ARE-NOT-SHIPS","SIM-PILOTS-STEER-EVERY-STEP-DECIDE-LESS","LOAD-SEATS-HONEST","GATE-FRAME-WAIT-TRIAL"]},
@@ -75016,7 +75017,8 @@
       ],
       "leadNotes": [
         "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong.",
-        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit 21 Dec: the archetype generator rewrites three shared generated outputs at once. This row and CONTENT-RIVAL-HULLS now both forbid running the writer; whoever lands next after these should run it once, alone, and commit all three outputs together."
+        "Job audit, 21 December 2026 (DIRECT-JOB-AUDIT): Audit 21 Dec: the archetype generator rewrites three shared generated outputs at once. This row and CONTENT-RIVAL-HULLS now both forbid running the writer; whoever lands next after these should run it once, alone, and commit all three outputs together.",
+        "23 December 2026 (commit 8d567514bf): the table WRECK_FRAGMENT_FILES, fractureFragmentFilesForDef and fractureFragmentSpecForEntity are gone. A broken Wasp that stuck to the haul was drawn as the near-black place_wasp_frag_aft with blue wiring, which read as another machine. The heavy piece of every hull is now its own whole dead body at the length it flew (wreckFitRadius in src/render/visualFactory.js), and the loose shard is ordinary aftermath debris. Bring a table back only for a hull whose own two halves exist, keyed by the body file, painted like that hull, and judged stuck to the haul beside the live ship (node scripts/engine/world-stills.mjs show haul-swing-foundry). Never give a hull the wasp_frag pair again."
       ],
       "outcome": "Nothing changes on screen when this lands. It lets each kind of hull get its own front and back pieces, which the next three rows make (FX-DART-HALVES, FX-RIG-HALVES, FX-LODE-HALVES)."
     },
@@ -75066,7 +75068,8 @@
         "FND:FX-DART-HALVES"
       ],
       "leadNotes": [
-        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
+        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong.",
+        "23 December 2026 (commit 8d567514bf): the table WRECK_FRAGMENT_FILES, fractureFragmentFilesForDef and fractureFragmentSpecForEntity are gone. A broken Wasp that stuck to the haul was drawn as the near-black place_wasp_frag_aft with blue wiring, which read as another machine. The heavy piece of every hull is now its own whole dead body at the length it flew (wreckFitRadius in src/render/visualFactory.js), and the loose shard is ordinary aftermath debris. Bring a table back only for a hull whose own two halves exist, keyed by the body file, painted like that hull, and judged stuck to the haul beside the live ship (node scripts/engine/world-stills.mjs show haul-swing-foundry). Never give a hull the wasp_frag pair again."
       ],
       "outcome": "Overkill a Wasp Swarmer (the Dart the Swarm throws at you most) and it comes apart behind the cockpit into its real front and back, a white-hot cut on each, and either half can be roped and thrown."
     },
@@ -75116,7 +75119,8 @@
         "FND:FX-RIG-HALVES"
       ],
       "leadNotes": [
-        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
+        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong.",
+        "23 December 2026 (commit 8d567514bf): the table WRECK_FRAGMENT_FILES, fractureFragmentFilesForDef and fractureFragmentSpecForEntity are gone. A broken Wasp that stuck to the haul was drawn as the near-black place_wasp_frag_aft with blue wiring, which read as another machine. The heavy piece of every hull is now its own whole dead body at the length it flew (wreckFitRadius in src/render/visualFactory.js), and the loose shard is ordinary aftermath debris. Bring a table back only for a hull whose own two halves exist, keyed by the body file, painted like that hull, and judged stuck to the haul beside the live ship (node scripts/engine/world-stills.mjs show haul-swing-foundry). Never give a hull the wasp_frag pair again."
       ],
       "outcome": "The pirates of the first Adventure fights (Reaver Pirate, the tether raiders and the reaver tugs all fly the Ashline Rig) come apart at the prow into their real front and back instead of two little copies of the whole ship."
     },
@@ -75166,7 +75170,8 @@
         "FND:FX-LODE-HALVES"
       ],
       "leadNotes": [
-        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong."
+        "DIRECT-OLD-ROWS-SWEEP (2026-12-21): cut from the old row fh2-x-destruction (plans/first-hour/briefs/fh2-x-destruction.md); the seam ledger, the break and the rope carry already landed, this is the part the player still sees wrong.",
+        "23 December 2026 (commit 8d567514bf): the table WRECK_FRAGMENT_FILES, fractureFragmentFilesForDef and fractureFragmentSpecForEntity are gone. A broken Wasp that stuck to the haul was drawn as the near-black place_wasp_frag_aft with blue wiring, which read as another machine. The heavy piece of every hull is now its own whole dead body at the length it flew (wreckFitRadius in src/render/visualFactory.js), and the loose shard is ordinary aftermath debris. Bring a table back only for a hull whose own two halves exist, keyed by the body file, painted like that hull, and judged stuck to the haul beside the live ship (node scripts/engine/world-stills.mjs show haul-swing-foundry). Never give a hull the wasp_frag pair again."
       ],
       "outcome": "Overkill a Bruiser Brawler or a Point-Defense Screen and its armoured prow shears off as a heavy, throwable slab of that ship, with the stern drifting on behind it."
     },
@@ -96703,6 +96708,43 @@
         "From the reviewers of the 22 December evening wave."
       ],
       "outcome": "A clean pass through the pack instead of the far wall every time."
+    },
+    {
+      "id": "DRAW-COLD-WRECKS-TOGETHER",
+      "board": "engine",
+      "title": "A haul of a dozen wrecks draws as a few bodies, not a dozen",
+      "domain": "DRAW",
+      "lane": "draw",
+      "phase": "checkpoint",
+      "wave": 40,
+      "priority": 12,
+      "seat": "astra-high",
+      "budgetMin": 90,
+      "parallelSafe": true,
+      "movesReplays": false,
+      "serialOn": [],
+      "dependsOn": [],
+      "files": [
+        "src/render/visualFactory.js",
+        "src/render/materials/registry.js",
+        "src/render/instanceLayer/bodyArchetypes.js"
+      ],
+      "tests": [
+        "test/cold-hulk-pool.test.mjs",
+        "test/haul-look.test.mjs",
+        "test/crowd-draw.test.mjs",
+        "test/wreck-burnt-plate.test.mjs"
+      ],
+      "player": "A big haul costs no more pictures a second than a small one, and still looks like the ships you broke.",
+      "design": "What is wrong: a wreck that has gone cold (settleColdHulk in src/render/visualFactory.js) shares its material with every other cold wreck of its kind so that the crowd can draw them together, but the crowd turns the material away and each wreck draws on its own, once for each of its parts. test/cold-hulk-pool.test.mjs fails on it today: its last test expects 2 draws for three wrecks and gets 0 shared ones, because supportsSurface in src/render/materials/registry.js does not admit the burnt plate hook (installWreckBurntPlate in src/render/authoredMaterialProfiles.js).\nWrecks on the haul in Swarm go cold the moment they are aboard, so a haul of twelve is twelve times every part.\nBest fix: a cold wreck no longer needs the burnt plate shader, whose only moving part is the ember in its cracks. Give settleColdHulk the plain material of the live ship with the wreck colour (a quarter darker, some brown, rough, lamps at zero) and let the crowd carry that colour on the instance row, so a dead Wasp rides the same carrier as a live one. If that changes the look, admit the burnt plate hook as its own carrier family instead.\nAny new program must be baked with node scripts/engine/world-stills.mjs programs --bake in the same change.",
+      "check": "test/cold-hulk-pool.test.mjs passes as it is written. node scripts/engine/world-stills.mjs show haul-swing-foundry before and after: the wrecks look the same.",
+      "deletes": [],
+      "firmness": "direct",
+      "tagAliases": [
+        "FND:DRAW-COLD-WRECKS-TOGETHER"
+      ],
+      "leadNotes": [],
+      "outcome": "A big haul costs no more pictures a second than a small one, and still looks like the ships you broke."
     }
   ]
 }
