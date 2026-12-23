@@ -9,11 +9,14 @@
 // the Line-site Class trial consumes (06: TARE, SHEPHERD-12 and HOLDFAST unlock the
 // Line Class trials). The tide keeps giving — a finished flock is followed by new
 // strays, because the count never ends.
+import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
+
 export const SHEPHERD12 = Object.freeze({
   sectorId: 'sector_orcus_shadow',
   // The flock: debris pinned in The Tide's ring around the shadow — the one-off's
   // rim (station_orcus_shadow 420,-960 + the ring's -560,+580 anchor = -140,-380).
-  flockCenter: Object.freeze({ x: -140, z: -380 }),
+  // Authored in the sector's own coordinates, placed in the world here.
+  flockCenter: Object.freeze(sectorLocalToGlobalForSector({ x: -140, z: -380 }, 'sector_orcus_shadow')),
   // Inside this radius a flock member is PRESENT; outside it, SHY. The ring the
   // one-off dresses is wide — the flock's edge is the readable band around it.
   flockRadius: 480,

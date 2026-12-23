@@ -699,9 +699,16 @@ export function createBarScreen(ctx) {
   // the desk answers from the simulation, a beat after the press: redraw only when its words change
   function followDesk(state) {
     if (!visible || JSON.stringify(deskOf(state)) === deskDrawn) return;
-    const held = leadsEl.contains(document.activeElement) && document.activeElement.hasAttribute('data-desk');
+    // The redraw replaces the control under the pad: land on the same one, or its nearest neighbour.
+    const at = el.contains(document.activeElement) ? document.activeElement : null;
+    const kind = at && ['data-desk', 'data-choice', 'data-contact'].find((name) => at.hasAttribute(name));
+    const same = kind ? `[${kind}="${CSS.escape(at.getAttribute(kind))}"]:not([disabled])`
+      : at?.classList.contains('sx-talk__reply') ? '.sx-talk__reply' : null;
     renderAll(state);
-    if (held) leadsEl.querySelector('[data-desk]')?.focus({ preventScroll: true });
+    if (!same) return;
+    const next = el.querySelector(same) || el.querySelector(`[${kind}]:not([disabled])`) || leadsEl.querySelector('button:not([disabled])');
+    if (!kind) next?.setAttribute('tabindex', '-1');
+    next?.focus({ preventScroll: true });
   }
   function deskHtml(state) {
     const desk = deskOf(state);

@@ -518,8 +518,11 @@ export const factionPresence = {
         actOnFactionDesk(this.state, this.registry, p.stationId, p.actionId);
         this._readDesk();
       }),
-      // A choice at the bar can settle a toll or buy a name: read the desk again on the next pass.
-      this.bus.on('ui:talkContact', () => { this._conductAt = -Infinity; }),
+      // Time stands still while docked, so no update pass follows: the desk is read again when
+      // a choice at the bar, the purse or the standing behind it changes.
+      ...['ui:talkContact', 'credits:changed', 'faction:repChanged'].map((event) => this.bus.on(event, () => {
+        if (this._berth()) this._readDesk();
+      })),
       this.bus.on('ui:factionPresenceService', (payload) => this._onServiceAction(payload || {})),
       // CR-BERTH-1 — a redeem_rights payout at a berth station is the desk receipt for the
       // consigned wreck that world.js then parks on the strip-line.
@@ -916,7 +919,6 @@ export const factionPresence = {
     }
     this._wakeBerthKeepers();
     this._watchBerths();
-    this._readDesk();
   },
 
   /** Keepers ride the authored presence spawn path, materialized once the player nears the berth. */

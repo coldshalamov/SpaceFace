@@ -1569,7 +1569,8 @@ export const vergeCourt = {
         e.data.weighedMass = e.mass;
         e.data.weighedBy = m.id;
         e.data.weighedAt = state.simTime;
-        this.bus.emit('comms:log', { text: VERGE_BARKS.massCorrect, speaker: 'Measure Engine' });
+        // It weighs everything and speaks only to the pilot: one line a visit, not one a rock.
+        if (e.id === state.playerId) this.bus.emit('comms:log', { text: VERGE_BARKS.massCorrect, speaker: 'Measure Engine' });
       }
     }
   },

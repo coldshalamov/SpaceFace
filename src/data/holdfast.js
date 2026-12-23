@@ -8,11 +8,14 @@
 // a held rift IS a weighing (06: HOLDFAST is one of the three members that
 // unlock a Line Class trial). The crack never stops trying — a topped-out run
 // shakes a seated spire loose and the holding resumes, because that is the job.
+import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
+
 export const HOLDFAST = Object.freeze({
   sectorId: 'sector_haumea_rift',
   // The anchor post on the fissure lip, near the Seam-Light's still-burning
   // worklight (station_haumea_rift 420,-780; the lip's poi reads 0,180).
-  post: Object.freeze({ x: -140, z: 300 }),
+  // Authored in the sector's own coordinates, placed in the world here.
+  post: Object.freeze(sectorLocalToGlobalForSector({ x: -140, z: 300 }, 'sector_haumea_rift')),
   // Four clamp sockets stepping along the fissure bearing out from the post.
   clampCount: 4,
   clampBearing: 0.9,

@@ -3,6 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { QUILL } from '../src/data/quill.js';
+import { TARE } from '../src/data/tare.js';
+import { HOLDFAST } from '../src/data/holdfast.js';
+import { SHEPHERD12 } from '../src/data/shepherd12.js';
+import { LAMPLIGHTER } from '../src/data/lamplighter.js';
+import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 import { quillCopyable } from '../src/characters/quillRules.js';
 import { quillBlank, quillOverprintable } from '../src/systems/quill.js';
 import { RUBRIC as RC, RUBRIC_TRUTH as RT } from '../src/data/rubric.js';
@@ -98,4 +103,12 @@ test('shepherd-12: two strays home on one census announce two', () => {
   assert.equal(shepherd12HomeLine(3, 1), 'ONE HOME. 3 STILL OUT.');
   assert.equal(shepherd12HomeLine(1, 2), 'TWO HOME. 1 STILL OUT.');
   assert.equal(shepherd12HomeLine(0, 14), '14 HOME. 0 STILL OUT.');
+});
+
+test('a robot stands in the sector it names, not the same distance from Helios', () => {
+  for (const [name, { sectorId }, at] of [['TARE', TARE, TARE.post], ['TARE pit', TARE, TARE.counterweight.box.at],
+    ['HOLDFAST', HOLDFAST, HOLDFAST.post], ['SHEPHERD-12', SHEPHERD12, SHEPHERD12.flockCenter], ['LL-6', LAMPLIGHTER, LAMPLIGHTER.post]]) {
+    const home = sectorLocalToGlobalForSector({ x: 0, z: 0 }, sectorId);
+    assert.ok(Math.hypot(at.x - home.x, at.z - home.z) < 3000, `${name} is out of its sector`);
+  }
 });

@@ -60,8 +60,17 @@ test('a berth with no business of its own still says where you stand', (t) => {
   assert.match(readFactionDesk(state, null, 'station_helios').line, /Suspect/);
 });
 
+test('a price you could not pay opens the moment the money is in your purse', (t) => {
+  const { state, bus, dock } = boot(t);
+  ensureUnderstoryState(state).debtCr = 300;
+  state.player.credits = 120;
+  assert.ok(dock('station_expanse').action.reason);
+  bus.emit('economy:grantCredits', { amount: 500, reason: 'sold_cargo' });
+  assert.equal(state.factionPresence.desk.action.reason, null);
+});
+
 test('any fence sells the network its toll and a new name, and says so when you are short', (t) => {
-  const { sim, state, bus, dock, charges } = boot(t);
+  const { state, bus, dock, charges } = boot(t);
   const fence = FENCES.find((f) => !f.quirk.appearsAfter47A);
   const u = ensureUnderstoryState(state);
   u.debtCr = 300;
@@ -72,7 +81,6 @@ test('any fence sells the network its toll and a new name, and says so when you 
     const contact = fenceBarContact(fence.stationId, state);
     bus.emit('ui:talkContact', { contactId: contact.id, choiceId, stationId: fence.stationId });
     const { text } = fenceBarReply(contact, choiceId, state, fence.stationId);
-    sim.runTicks(40);
     return text;
   };
   assert.match(say('fence_toll'), /180 cr short/);
@@ -82,7 +90,8 @@ test('any fence sells the network its toll and a new name, and says so when you 
   assert.equal(u.debtCr, 0);
 
   state.player.heat = 3; // wanted: a pilot with nothing owed still finds this fence
-  const { coverCr } = state.factionPresence.desk.quiet;
+  const { coverCr, debtCr } = state.factionPresence.desk.quiet;
+  assert.equal(debtCr, 0, 'the desk follows the bar while time stands still');
   assert.ok(coverCr > 0);
   assert.match(say('fence_cover'), /New name/);
   assert.equal(u.covers.length, 1);

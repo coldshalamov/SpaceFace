@@ -4,12 +4,17 @@
 // Bring it a body of an exact mass and it reads the truth aloud; hit the requested
 // mass inside its tolerance and it pays one weighed Measure Engine fragment — the
 // same `verge_measure_fragment` + `weighedMass` contract the Line-site Class trial in
-// src/systems/faction_verge.js already consumes, so TARE's payment is the trial's key.
+// src/systems/lineProgression.js already consumes, so TARE's payment is the trial's key.
+import { sectorLocalToGlobalForSector } from './sectorCoordinates.js';
+
+// Authored in Dione's own coordinates, placed in the world here.
+const PLATE = Object.freeze(sectorLocalToGlobalForSector({ x: 620, z: 40 }, 'sector_dione_lane'));
+
 export const TARE = Object.freeze({
   sectorId: 'sector_dione_lane',
   // The dead scale deck off the Dione Exchange apron (station_dione 920,280 — the old
   // weigh bay sits down-lane of the live berths).
-  post: Object.freeze({ x: 620, z: 40 }),
+  post: PLATE,
   // The plate: a body counts as "on the scale" inside this radius.
   deckRadius: 160,
   // It only weighs what is actually ON the plate — a body screaming through is a flyby,
@@ -35,7 +40,7 @@ export const TARE = Object.freeze({
   // to raisedY where the pilot can take it. The pit box is the approach face
   // where rise/descend answers; the plate sits at its mouth (y 0).
   counterweight: Object.freeze({
-    box: Object.freeze({ id: 'dione_scale_pit', at: Object.freeze({ x: 620, z: 40 }), halfX: 140, halfZ: 140, floorY: -180, ceilingY: 0 }),
+    box: Object.freeze({ id: 'dione_scale_pit', at: PLATE, halfX: 140, halfZ: 140, floorY: -180, ceilingY: 0 }),
     restY: -140, raisedY: -50, riseSpeed: 20, liftMass: 280,
   }),
   counterweightFlag: 'tare_counterweight_lifted',
