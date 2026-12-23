@@ -59,8 +59,13 @@ function notePresentedFrameDecoderWork(label, startedAt) {
  * A renderer-shaped capability probe for pre-warming the KTX2 pool before the game's own renderer
  * exists. detectSupport only reads WebGL extensions on the WebGL path, so a scratch context gives
  * the workers the same transcoder config the real renderer will stamp later. The context is lost
- * immediately; no drawable state is created or retained.
+ * once it has answered; no drawable state is created or retained.
  */
+const KTX2_FORMAT_EXTENSIONS = Object.freeze([
+  'WEBGL_compressed_texture_astc', 'WEBGL_compressed_texture_etc1', 'WEBGL_compressed_texture_etc',
+  'WEBGL_compressed_texture_s3tc', 'EXT_texture_compression_bptc',
+  'WEBGL_compressed_texture_pvrtc', 'WEBKIT_WEBGL_compressed_texture_pvrtc',
+]);
 function probeKtx2Support() {
   const doc = globalThis.document;
   if (!doc || typeof doc.createElement !== 'function') return null;
@@ -76,9 +81,17 @@ function probeKtx2Support() {
   const getExtension = (name) => {
     try { return gl.getExtension(name); } catch (_) { return null; }
   };
+  // Ask before the context is lost. A lost context answers null to every name, and the workers keep
+  // the first config they are given, so asking later unpacks every picture to raw RGBA: four times
+  // the memory of BC7.
+  const found = new Map(KTX2_FORMAT_EXTENSIONS.map((name) => [name, getExtension(name)]));
+  const astcProfiles = found.get('WEBGL_compressed_texture_astc')?.getSupportedProfiles?.() ?? [];
+  if (found.get('WEBGL_compressed_texture_astc')) {
+    found.set('WEBGL_compressed_texture_astc', { getSupportedProfiles: () => astcProfiles });
+  }
   const extensions = Object.freeze({
-    has(name) { return !!getExtension(name); },
-    get: getExtension,
+    has(name) { return !!found.get(name); },
+    get(name) { return found.get(name) ?? null; },
   });
   try { getExtension('WEBGL_lose_context')?.loseContext?.(); } catch (_) { /* driver keeps it */ }
   return Object.freeze({ isWebGPURenderer: false, extensions });

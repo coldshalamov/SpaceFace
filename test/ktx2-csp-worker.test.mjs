@@ -42,6 +42,31 @@ test('the boot pre-warm creates every declared pool worker once, before the firs
   owner.release(acquired);
 });
 
+test('the boot pre-warm asks what the chip can hold before it gives the probe context up', async (t) => {
+  let lost = false;
+  const present = new Set(['EXT_texture_compression_bptc', 'WEBGL_compressed_texture_s3tc']);
+  const gl = { getExtension(name) {
+    if (name === 'WEBGL_lose_context') return { loseContext() { lost = true; } };
+    return !lost && present.has(name) ? {} : null;
+  } };
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Object.defineProperty(globalThis, 'document', { configurable: true,
+    value: { createElement: () => ({ getContext: () => gl }) } });
+  t.after(() => {
+    if (previous) Object.defineProperty(globalThis, 'document', previous);
+    else delete globalThis.document;
+  });
+  const { KTX2Loader } = await import('../vendor/addons/loaders/KTX2Loader.js');
+  const loader = new KTX2Loader();
+  loader.init = async () => {};
+  loader.workerPool = { prewarmWorkers: () => 1 };
+  await createSharedKtx2LoaderOwner({ createLoader: async () => loader }).prewarm();
+  assert.equal(lost, true, 'the probe context is not kept');
+  assert.equal(loader.workerConfig.bptcSupported, true, 'BC7 reaches the workers');
+  assert.equal(loader.workerConfig.dxtSupported, true);
+  assert.equal(loader.workerConfig.etc2Supported, false);
+});
+
 test('a failed speculative factory leaves a clean retry for the real decode', async () => {
   const loader = { workerConfig: {}, init() {}, workerPool: { prewarmWorkers: () => 2 } };
   let attempts = 0;
