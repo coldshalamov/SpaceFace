@@ -103,7 +103,7 @@ function departureMissionChip(state) {
   if (jobs.length > 0) {
     const one = jobs.length === 1;
     return {
-      kind: 'warn',
+      kind: 'info',
       label: 'Track',
       text: one ? '1 untracked job' : jobs.length + ' untracked jobs',
       targetScreen: 'missionLog',
@@ -124,7 +124,7 @@ function departureMissionChip(state) {
     };
   }
   return {
-    kind: 'warn',
+    kind: 'info',
     label: 'Track',
     text: 'No tracked job',
     targetTab: 'missions',
@@ -139,8 +139,6 @@ function departureCargoChip(state) {
   if (!(cap > 0)) return { kind: 'bad', label: 'Hold', text: 'No cargo data' };
   const safeUsed = Number.isFinite(used) ? Math.max(0, used) : 0;
   const free = Math.max(0, cap - safeUsed);
-  const freeFrac = free / cap;
-  const kind = free <= 0.1 ? 'bad' : (freeFrac < 0.18 ? 'warn' : 'ok');
   const lots = holdLots(state);
   const sealed = sealedHoldLine(state, lots);
   const prices = state.economy?.markets?.[state.ui?.dockedStationId];
@@ -155,17 +153,16 @@ function departureCargoChip(state) {
   const slotCount = Number(cargo.slotCount);
   if (Number.isFinite(slotCount) && slotCount > 0) {
     const usedSlots = Array.isArray(cargo.slots) ? cargo.slots.length : 0;
-    const freeSlots = Math.max(0, slotCount - usedSlots);
-    const slotKind = freeSlots <= 0 ? 'bad' : (freeSlots / slotCount < 0.18 ? 'warn' : 'ok');
+    // A full hold is a good day's haul, not a hazard: only an overloaded one is worth a word.
     return {
-      kind: slotKind,
+      kind: usedSlots > slotCount ? 'warn' : 'ok',
       label: 'Hold',
       text: `${usedSlots} of ${slotCount} slots used` + (sealed ? ' · ' + sealed : ''),
       ...remedy,
     };
   }
   return {
-    kind,
+    kind: safeUsed > cap ? 'warn' : 'ok',
     label: 'Hold',
     text: fmtDepartUnits(free) + ' units free' + (sealed ? ' · ' + sealed : ''),
     ...remedy,
