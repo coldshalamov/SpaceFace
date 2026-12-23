@@ -291,6 +291,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'pilot-cards', screen: 'pilotCards', backdrop: 'world' },
   { id: 'pilot-cards-short', screen: 'pilotCards', backdrop: 'world', pilot: 'short' },
   { id: 'pilot-cards-two', screen: 'pilotCards', backdrop: 'world', pilot: 'two' },
+  { id: 'pilot-cards-work', screen: 'pilotCards', backdrop: 'world', pilot: 'work' },
   { id: 'pilot-cards-capstone', screen: 'pilotCards', backdrop: 'world', pilot: 'capstone' },
   // fh2-feel-swarm-curve-05: a hand of three rank-2 picks that all compose with each other,
   // and a hand carrying a rare-framed legendary (job 12 deals those in a run).

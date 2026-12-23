@@ -13,7 +13,7 @@ const adventure = (nodes, banked, points) => ({
   player: { pilot: { schema: 1, xp: 900, level: 5, points, nodes, banked, respecs: 0 } },
 });
 
-test('Building offers only machines on the Build palette and Tight Packing opens the Sensor Post', () => {
+test('Building offers only machines on the Build palette and Ear to the Rock opens the Sensor Post', () => {
   const view = readPilotTree(adventure(['builder_foundations'], 1, { builder: 1 }));
   const tight = pilotNodeReading(view, 'builder_tight_packing');
   assert.ok(tight.action.enabled);

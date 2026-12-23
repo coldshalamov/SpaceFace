@@ -178,35 +178,35 @@ const GHOST = branchNodes('ghost', [
 // The work branches: Adventure only (ruling R21 — each rung of the ladder is its own game).
 const TRADER = branchNodes('trader', [
   [1, 'Long Memory', 'Price charts show twice as much history.'],
-  [1, 'Market Sense', 'Price charts name what a market is doing and for how long: "Climbing for 12 min".'],
+  [1, 'Market Sense', 'Price charts call the move: "Climbing for 12 min".'],
   [1, 'Best Buyer', 'Anything in your hold shows the best price you know for it, and where.'],
-  [2, 'Soft Hands', 'Your own trades dent local prices half as hard - good routes last longer.'],
-  [2, 'Quick Turn', 'Station docking repairs and refuel cost a third less.', { id: 'trader_quick_turn' }],
-  [3, 'House Terms', 'Station trading fees drop by a third on every buy and sell.', { id: 'trader_broker_margin' }],
-  [3, 'Bulk Ledger', 'Buying or selling 10 or more units at once earns a small break on every unit.', { id: 'trader_bulk_ledger' }],
-  ['capstone', 'Golden Route', 'Trade profits pay half again as much experience and surface route tips across charted sectors.'],
+  [2, 'Soft Hands', 'Your trades dent local prices half as hard.'],
+  [2, 'Quick Turn', 'Repairs and fuel cost a third less at stations.', { id: 'trader_quick_turn' }],
+  [3, 'House Terms', 'Stations take a third less in trading fees.', { id: 'trader_broker_margin' }],
+  [3, 'Bulk Ledger', 'Trade 10 or more at once for a better price on every unit.', { id: 'trader_bulk_ledger' }],
+  ['capstone', 'Golden Route', 'Half again the experience from trades, and route tips from every charted sector.'],
 ]);
 
 const PROSPECTOR = branchNodes('prospector', [
   [1, 'Steady Beam', 'Your mining laser pulls twice the share of good ore and less of the slag.'],
-  [1, 'Deep Bite', 'Your mining laser cuts through rock half again as fast.'],
+  [1, 'Deep Bite', 'Your mining laser cuts half again as fast.'],
   [1, 'Ore Magnet', 'Loose ore drifts to your ship from twice as far, even with no tractor fitted.'],
-  [2, 'Nimble Rig', 'Your asteroid rover moves a quarter faster through tunnels and cools faster.', { id: 'prospector_quick_rover' }],
-  [2, 'Clean Cut', 'Your mining laser builds a third less heat on sustained cuts.', { id: 'prospector_clean_cut' }],
-  [3, 'Core Assay', 'Cockpit scans reveal full vein richness and pull a quarter more ore from deep seams.', { id: 'prospector_deep_assay' }],
-  [3, 'Seam Sense', 'Staying locked on a rich seam ramps ore yield up to a third higher.', { id: 'prospector_seam_sense' }],
-  ['capstone', 'Motherlode', 'Every mined rock yields a third more ore and resists head heat on tough rock.'],
+  [2, 'Nimble Rig', 'Your rover tunnels a quarter faster and cools quicker.', { id: 'prospector_quick_rover' }],
+  [2, 'Clean Cut', 'Your mining laser builds a third less heat.', { id: 'prospector_clean_cut' }],
+  [3, 'Core Assay', 'Scans show how rich a vein is. Deep seams give a quarter more ore.', { id: 'prospector_deep_assay' }],
+  [3, 'Seam Sense', 'Stay on one rich seam and it pays up to a third more.', { id: 'prospector_seam_sense' }],
+  ['capstone', 'Motherlode', 'Every rock gives a third more ore, and tough rock heats your drill less.'],
 ]);
 
 const BUILDER = branchNodes('builder', [
   [1, 'Foundations', 'Build the Gas Tap and Press in your yard. Your claims also unlock the Cargo Depot and Defense Battery.'],
-  [1, 'Tight Packing', 'Build a Sensor Post on a claim to pick up one free local rumor per sector-day.', { needs: 'builder_foundations' }],
+  [1, 'Ear to the Rock', 'Build a Sensor Post on a claim. It overhears one local rumor a day.', { id: 'builder_tight_packing', needs: 'builder_foundations' }],
   [1, 'Yard Hand', 'Build the Mass Driver and Lattice Synth in your yard. Your claims also unlock the On-Site Refinery.', { needs: 'builder_tight_packing' }],
   [2, 'Flush Seams', 'Claim machines touching rock or ore veins gain a quarter extra adjacency output.', { id: 'builder_tight_seams' }],
-  [2, 'Field Kit', 'Claiming a rock and building yard modules costs a fifth less.', { id: 'builder_field_kit' }],
-  [3, 'Drone Wing', 'Each claimed rock supports an extra transport drone slot with a fifth less upkeep.'],
-  [3, 'Hardened Pads', 'Your claim defense batteries hit half again as hard and repair yards twice as fast.', { id: 'builder_hardened_pads' }],
-  ['capstone', 'Foreman', 'Your yards store half again as much stock and take half as much wear from raids.'],
+  [2, 'Field Kit', 'Claims and yard modules cost a fifth less.', { id: 'builder_field_kit' }],
+  [3, 'Drone Wing', 'One more transport drone on every claim, and a fifth less upkeep.'],
+  [3, 'Hardened Pads', 'Claim batteries hit half again as hard. Yards mend twice as fast.', { id: 'builder_hardened_pads' }],
+  ['capstone', 'Foreman', 'Your yards store half again as much, and raids do half the damage.'],
 ]);
 
 export const PILOT_NODES = Object.freeze([

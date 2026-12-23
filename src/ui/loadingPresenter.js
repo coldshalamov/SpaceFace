@@ -691,6 +691,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     loadingSlot = payload && payload.slot != null ? String(payload.slot) : null;
     setDestination('restore', RESTORE_DESTINATION);
     setScene('restore');
+    // An earlier Continue's ship must not stand in for this save's.
+    launchRoom?.el.querySelector('.boot-berth')?.remove();
   }
   function nameRestore(payload = {}) {
     // Correlate to the most recent game:load: the receipt carries no generation, so the slot is the

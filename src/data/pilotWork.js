@@ -5,7 +5,7 @@
 // the Cargo Port (storage and export), the Refinery (the first processor) and the Site Relay. The
 // advanced machines open a few at a time through the Building skills, in the order a base grows:
 //   Foundations    — Gas Tap, Auto-Bore Head, Fabricator        (more inputs, then assembly)
-//   Tight Packing  — Capacitor Bank, Cryo-Coolant Condenser, Charge Press   (a denser hall)
+//   Ear to the Rock (builder_tight_packing) — Capacitor Bank, Cryo-Coolant Condenser, Charge Press   (a denser hall)
 //   Yard Hand      — Hydraulic Pillar Brace, Sub-Surface Mass Driver, Exotic Lattice Synthesizer,
 //                    Geodesic Vein Exciter                                    (the big works)
 // A machine already built keeps working whatever the tree says; the gate is read only when the

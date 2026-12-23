@@ -17,6 +17,7 @@ import { earlierSaveLine, selectLatestOccupiedSlot } from '../../save/saveSlotId
 import { isTitleSaveReadFailure, saveErrorText } from '../saveFeedback.js';
 import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { isPhoneLayout } from '../phoneLayout.js';
+import { warmPlace } from '../placeBackdrop.js';
 import { injectTitleDoorsLayouts } from '../orrery/titleDoorsLayouts.js';
 import { playerFacingObjectiveSummary } from '../objectiveSummary.js';
 import { SF_DEV, devSurfacesOpen } from '../../core/devMode.js';
@@ -1237,6 +1238,7 @@ export const mainMenuScreen = {
     if (syncPending) this._syncCurrent();
     refs.saveSummary.classList.toggle('has-save', !!latest);
     if (latest) {
+      warmPlace('save-hall'); // Continue's picture is up on the press
       const summary = saveSummaryText(latest.slot, latest.meta);
       const newer = latest.meta.reason === 'newer_version';
       const doorLine = newer ? 'This save is from a newer version of SpaceFace' : continueDoorLine(latest.meta);

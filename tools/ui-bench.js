@@ -519,6 +519,7 @@ function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fitt
  *          'two' (a hand of two) | 'capstone' (the longest sentence in the tree) |
  *          'ranked' (fh2-feel-swarm-curve-05: three rank-2 picks that compose with each other) |
  *          'legendary' (a rare-framed room legendary in the hand, as job 12 will deal it) |
+ *          'work' (one trading, one mining, one building card) |
  *          'kiln' (the full hand with Kiln's bet for round 4 standing, as the run owner offers it)
  */
 function seedPilotCardsShot(shot) {
@@ -533,6 +534,7 @@ function seedPilotCardsShot(shot) {
     short: [['gunner_hollow_point', 'rigger_crane', 'bruiser_billiards'], ['gunner_drum', 'ghost_cloak']],
     two: [['rigger_cheese_wire', 'conjurer_shove_rank'], ['conjurer_pull_rank']],
     capstone: [['bruiser_newtons_cradle', 'conjurer_implode', 'ghost_phantom'], ['gunner_drum']],
+    work: [['builder_tight_packing', 'trader_golden_route', 'prospector_deep_assay'], ['builder_foundations', 'trader_bulk_ledger', 'prospector_motherlode']],
     // Every card here is held once, so each pick buys rank 2 and each composes with a held partner.
     ranked: [['gunner_plus_shot', 'gunner_bounce', 'gunner_pierce'],
       ['gunner_flame', 'bruiser_knockback', 'juggernaut_plating']],

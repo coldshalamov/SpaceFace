@@ -36,7 +36,7 @@ import { isMobileRenderContext } from '../../render/renderCapabilityProfile.js';
 import { dpMark, injectDeckplate } from '../deckplate/index.js';
 import { requestUiFrame } from '../uiFrameClock.js';
 import { injectFrontDoorLayouts } from '../orrery/frontDoorLayouts.js';
-import { seatPlace } from '../placeBackdrop.js';
+import { seatPlace, warmPlace } from '../placeBackdrop.js';
 import STORAGE_KEYS from '../../save/storageKeys.json' with { type: 'json' };
 import { readPageProfileItem, writePageProfileItem } from '../../save/store/saveFileStore.js';
 
@@ -332,6 +332,7 @@ export const newGameScreen = {
     rootEl.classList.toggle(NEW_GAME_PHONE_CLASS, phone);
     // The release yard stays behind the scroll in both layouts.
     this._place = seatPlace(rootEl, 'release-yard');
+    warmPlace('cell-door'); // the launch picture is up on the press
 
     // Title. `.sf-ng-header` is an inert hook the layout probe measures.
     const title = el('header', 'k-title sf-ng-header');
