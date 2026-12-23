@@ -197,6 +197,13 @@ test('the Round 4 press warns before the measured approach and keeps its seven-s
   }
 });
 
+/** An open press parks its strike face at zero size and shows the four rim boxes instead (row 22 on for the start press). */
+function faceParked(ram, index) {
+  const pose = new Matrix4();
+  ram.getMatrixAt(index, pose);
+  return pose.elements[0] === 0;
+}
+
 test('the ordinary Foundry round-one install drives the ram and warning lamps across the event bridge', async () => {
   const { install } = captureFoundryInstall(1);
   const ramToy = install.toySpecs.find(row => row.id === 'foundry_start_press_ram');
@@ -207,8 +214,9 @@ test('the ordinary Foundry round-one install drives the ram and warning lamps ac
     await set.ready;
     const ram = set.root.getObjectByName('Foundry press rams');
     const lamps = set.root.getObjectByName('Foundry press lamps');
+    const open = () => faceParked(ram, 0);
     const fixedLamps = set.root.getObjectByName('Foundry work-lamp lenses');
-    assert.equal(ram.count, 25, 'the open frame and adjacent crusher share the existing instanced draw');
+    assert.equal(open(), true, 'the open frame and adjacent crusher share the existing instanced draw');
     assert.equal(lamps.count, 44);
     const matrix = new Matrix4();
     const color = new Color();
@@ -242,12 +250,12 @@ test('the ordinary Foundry round-one install drives the ram and warning lamps ac
       return false;
     };
     set.frame(30, null, { simTime: 51.99, motionReduce: true, flashReduce: true });
-    assert.equal(seat(ram, 0).y - FOUNDRY_DECK_Y, 33, 'wall elapsed time cannot advance a paused ram');
+    assert.equal(seat(ram, 22).y - FOUNDRY_DECK_Y, 33, 'wall elapsed time cannot advance a paused ram');
     assert.equal(rayHitsRam(), false, 'the raised frame leaves the captured pilot sightline open');
     set.frame(0, null, { simTime: 53.2, motionReduce: true, flashReduce: true });
     assert.equal(rayHitsRam(), false, 'the same fly-through stays readable through the main warning');
     set.frame(0, null, { simTime: 53.4, motionReduce: true, flashReduce: true });
-    assert.equal(ram.count, 22, 'the full slab restores before the stroke, in the same draw');
+    assert.equal(open(), false, 'the full slab restores before the stroke, in the same draw');
     assert.equal(rayHitsRam(), true, 'the unchanged full strike face fills the formerly obstructed ray');
     set.frame(0, null, { simTime: 53.5, motionReduce: true, flashReduce: true });
     assert.deepEqual(ram.localToWorld(seat(ram, 0)).toArray(), [ramToy.anvil.x, FOUNDRY_DECK_Y + 3, ramToy.anvil.z]);
@@ -256,10 +264,10 @@ test('the ordinary Foundry round-one install drives the ram and warning lamps ac
     lamps.getColorAt(1, color);
     assert.equal(color.getHex(), 0xff3025);
     set.frame(0, null, { simTime: 54.5, motionReduce: true, flashReduce: true });
-    assert.equal(ram.count, 25);
+    assert.equal(open(), true);
     assert.equal(rayHitsRam(), false, 'the calm reopens the captured sightline');
     set.installArenaToys([], null);
-    assert.equal(seat(ram, 0).y - FOUNDRY_DECK_Y, 33);
+    assert.equal(seat(ram, 22).y - FOUNDRY_DECK_Y, 33);
     lamps.getColorAt(1, color);
     assert.equal(color.getHex(), 0);
   } finally { set.dispose(); }
@@ -278,6 +286,7 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
 
     const ram = set.root.getObjectByName('Foundry press rams');
     const lamps = set.root.getObjectByName('Foundry press lamps');
+    const open = () => faceParked(ram, 0);
     const matrix = new Matrix4();
     const color = new Color();
     const frameAt = machineElapsed => set.frame(0, null, {
@@ -288,13 +297,13 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
 
     frameAt(20.2);
     assert.equal(lampHex(0), 0xff3025, 'the short tell lights the press lamps');
-    assert.equal(ram.count, 25, 'the throat stays open through the readable part of the tell');
-    assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 35) < 1e-4,
-      `the drawn ram has ratcheted up two teeth (height above deck ${(yOf(0) - FOUNDRY_DECK_Y).toFixed(3)})`);
+    assert.equal(open(), true, 'the throat stays open through the readable part of the tell');
+    assert.ok(Math.abs((yOf(22) - FOUNDRY_DECK_Y) - 35) < 1e-4,
+      `the drawn ram has ratcheted up two teeth (height above deck ${(yOf(22) - FOUNDRY_DECK_Y).toFixed(3)})`);
     frameAt(20.3);
-    assert.equal(ram.count, 22, 'the strike face closes in the last beat before the drop');
+    assert.equal(open(), false, 'the strike face closes in the last beat before the drop');
     frameAt(20.47);
-    assert.equal(ram.count, 22, 'the strike face stays down into the trap surge');
+    assert.equal(open(), false, 'the strike face stays down into the trap surge');
     assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 3) < 1e-4,
       `the 0.6 s trap stroke meets the bed (height above deck ${(yOf(0) - FOUNDRY_DECK_Y).toFixed(3)})`);
     assert.equal(lampHex(0), 0xff3025, 'the lamps hold red through the drop');
@@ -302,13 +311,13 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
     frameAt(20.96);
     assert.equal(lampHex(0), 0, 'safe return begins with the danger lamps off');
     frameAt(21.56);
-    assert.equal(ram.count, 25, 'the frame reopens after the safe return');
-    assert.ok(Math.abs((yOf(0) - FOUNDRY_DECK_Y) - 33) < 1e-4, 'the ram is raised again in calm');
+    assert.equal(open(), true, 'the frame reopens after the safe return');
+    assert.ok(Math.abs((yOf(22) - FOUNDRY_DECK_Y) - 33) < 1e-4, 'the ram is raised again in calm');
     assert.equal(lampHex(0), 0xffa13b, 'calm returns to the amber standby lamp');
 
     // A second trap can trip while the ram is still climbing out of the stroke before it.
     set.trapMachineClock(machineEpoch + 30, 0.35, 0.6, machineEpoch);
-    const heightAt = elapsed => { frameAt(elapsed); return yOf(0) - FOUNDRY_DECK_Y; };
+    const heightAt = elapsed => { frameAt(elapsed); return yOf(open() ? 22 : 0) - FOUNDRY_DECK_Y; };
     heightAt(30.5);
     const climbing = heightAt(31.05);
     assert.ok(climbing > 3 && climbing < 33, `the ram is part way up (${climbing.toFixed(3)})`);
@@ -316,11 +325,11 @@ test('the installed Foundry set renders the trap tell and compressed drop in the
     const tripped = heightAt(31.06);
     assert.ok(Math.abs(tripped - climbing) < 1e-4,
       `a new trap does not jump the ram to the top (${climbing.toFixed(3)} to ${tripped.toFixed(3)})`);
-    assert.equal(ram.count, 22, 'the face stays closed while the ram is still below its seat');
+    assert.equal(open(), false, 'the face stays closed while the ram is still below its seat');
     const hauling = heightAt(31.09);
     assert.ok(hauling > tripped && hauling < 34, `the first tooth hauls it up (${hauling.toFixed(3)})`);
     assert.ok(Math.abs(heightAt(31.06 + 0.35 / 3) - 34) < 0.01, 'it arrives on the first tooth and ratchets on from there');
-    assert.equal(ram.count, 25, 'the throat opens once the ram is up');
+    assert.equal(open(), true, 'the throat opens once the ram is up');
   } finally { set.dispose(); }
 });
 
@@ -373,11 +382,12 @@ test('round ten binds the central press to its own crusher cycle in the shared b
     const yOf = index => { rams.getMatrixAt(index, matrix); return matrix.elements[13]; };
 
     set.installArenaToys(install.toySpecs, install.installedAtSim, install.installedAtSim - 12);
+    set.pressSpoke(crusher.pressId); // the sim has run it: it no longer waits for the room to open
     elapsed(1.75);
     assert.equal(yOf(0), FOUNDRY_DECK_Y + 3, 'the start press is already down');
     assert.equal(yOf(1), FOUNDRY_DECK_Y + 33, 'the central press is still warning');
     elapsed(2.75);
-    assert.equal(yOf(0), FOUNDRY_DECK_Y + 33, 'the start press is already calm');
+    assert.equal(yOf(22), FOUNDRY_DECK_Y + 33, 'the start press is already calm');
     rams.getMatrixAt(1, matrix);
     assert.deepEqual(rams.localToWorld(new Vector3().setFromMatrixPosition(matrix)).toArray(),
       [crusher.anvil.x, FOUNDRY_DECK_Y + 3, crusher.anvil.z]);

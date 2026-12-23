@@ -52,8 +52,9 @@ const shadeTo = (hex, target) => {
   const l = luminance([c.r, c.g, c.b]);
   return Object.freeze([c.r / l * target, c.g / l * target, c.b / l * target]);
 };
-// Cold grey steel above, warm dark bounce below. Never a saturated blue: the floor must not compete with a ship.
-export const FOUNDRY_HEMI_SKY = shadeTo(0x4e5866, FOUNDRY_HEMI_FILL);
+// Cold grey steel above, warm dark bounce below. The display's toe roughly cubes a colour ratio this far down: this
+// near-grey lands on screen as the blue-black steel of the painting, and a bluer one as a navy floor.
+export const FOUNDRY_HEMI_SKY = shadeTo(0x5a5e65, FOUNDRY_HEMI_FILL);
 export const FOUNDRY_HEMI_GROUND = shadeTo(0x6b4a38, FOUNDRY_HEMI_FILL * 0.35);
 
 const glslVec3 = stops => `vec3(${stops.map(channel => channel.toFixed(3).replace(/0+$/, '').replace(/\.$/, '.0')).join(', ')})`;

@@ -247,8 +247,11 @@ test('the Foundry admits stored room light without additive pools or practical-l
     const slot = i + 2; // start and crusher stay in front
     const { local } = FOUNDRY_LEVEL_PLAN.presses.find(press => press.id === id);
     rams.getMatrixAt(slot, pose);
-    assert.deepEqual(pose.elements.slice(12, 15), [local.x, FOUNDRY_DECK_Y + 33, local.z], `${id} rests raised over its bed`);
-    assert.ok(Math.abs(rackY.getY(slot * 4) - ramTop) < 0.12 && rackY.getY(slot * 4) > ramTop, `${id} has teeth`);
+    assert.equal(pose.elements[0], 0, `${id} rests with its strike face put away`);
+    const rim = [0, 1, 2, 3].map(k => { rams.getMatrixAt(rams.count - 80 + i * 4 + k, pose); return pose.elements.slice(12, 15); });
+    assert.deepEqual([0, 1, 2].map(axis => rim.reduce((sum, at) => sum + at[axis], 0) / 4), [local.x, FOUNDRY_DECK_Y + 33, local.z],
+      `${id} rests as an open rim raised over its bed`);
+    assert.ok(rackY.getY(slot * 4) < FOUNDRY_DECK_Y - 100, `${id} shows no teeth across the opening`);
     const columns = FOUNDRY_LEVEL_PLAN.solids.filter(s => s.pressId === id);
     for (const side of [0, 1]) {
       const column = columns[side];

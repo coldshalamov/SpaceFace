@@ -3,6 +3,7 @@ import { createStaticWorldCells } from '../staticWorldCells.js';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
 import {
+  FOUNDRY_CRUSHER_PRESS,
   FOUNDRY_FLOOR_TOP_Y, FOUNDRY_GATEHOUSE, FOUNDRY_HALL_HALF_X, FOUNDRY_HALL_HALF_Z,
   FOUNDRY_HALL_SIDES, FOUNDRY_WALL_TOP_Y,
 } from '../../data/foundryHall.js';
@@ -33,7 +34,7 @@ import { loadFoundryLightBake } from './foundryLightBakeClient.js';
 import { createFoundryStoredLightDirection } from './foundryStoredLightDirection.js';
 import { createFoundryEscapementGeometry } from './foundryEscapementGeometry.js';
 import { createFoundryHeatGeometry, heatBox, heatFan, heatLane } from './foundryHeatGeometry.js';
-import { FOUNDRY_NIGHT_STEEL_TEXTURE, withSteelIslands } from './foundrySteelSheet.js';
+import { FOUNDRY_NIGHT_STEEL_TEXTURE, STEEL, withSteelIslands } from './foundrySteelSheet.js';
 import { createFoundryStoredLight, makeFoundryBodyLightMaterial, makeFoundryStoredLightMaterial } from './foundryStoredLightMaterial.js';
 import { createFoundryBreaches } from './foundryBreach.js';
 import { bindFoundryStaticGeometry, createFoundryStaticSectorVisibility, foundryStaticSectorRanges } from './foundryStaticIndexPrefix.js';
@@ -1641,22 +1642,21 @@ function* createFoundrySetSteps(scene, {
     mesh.frustumCulled = false;
   }
   const ramHeight = 6;
+  const ramY = FOUNDRY_DECK_Y + 30 + ramHeight / 2;
   const ramRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
     const { x, z, width, depth } = foundryRamFootprint(press);
-    return [x, FOUNDRY_DECK_Y + 30 + ramHeight / 2, z, width, ramHeight, depth, LEVEL_COLORS.piston];
+    return [x, ramY, z, width, ramHeight, depth, LEVEL_COLORS.piston, 0, STEEL.rail, STEEL.rail];
   });
-  const startRamIndex = LIVE_PRESS_LAYOUT.findIndex(({ press }) => press.id === 'foundry_start_press');
-  const openFrameIndex = ramRows.length;
-  const [ramX, ramY, ramZ, ramWidth, , ramDepth, ramColor] = ramRows[startRamIndex];
+  // A raised ram is an open rim, so a pilot sees through it to the bed; its strike face closes for the stroke. The crusher
+  // keeps its lid. Each rim has four slots of its own after the faces.
   const rim = 6;
-  const offsetX = (ramWidth - rim) / 2;
-  const offsetZ = (ramDepth - rim) / 2;
-  ramRows.push(
-    [ramX - offsetX, ramY, ramZ, rim, ramHeight, ramDepth, ramColor],
-    [ramX + offsetX, ramY, ramZ, rim, ramHeight, ramDepth, ramColor],
-    [ramX, ramY, ramZ - offsetZ, ramWidth - rim * 2, ramHeight, rim, ramColor],
-    [ramX, ramY, ramZ + offsetZ, ramWidth - rim * 2, ramHeight, rim, ramColor],
-  );
+  const rimIndex = LIVE_PRESS_LAYOUT.map(({ press }, i) => {
+    if (press.id === FOUNDRY_CRUSHER_PRESS.id) return null;
+    const [x, y, z, width, , depth, ...finish] = ramRows[i];
+    for (const side of [-1, 1]) ramRows.push([x + side * (width - rim) / 2, y, z, rim, ramHeight, depth, ...finish]);
+    for (const side of [-1, 1]) ramRows.push([x, y, z + side * (depth - rim) / 2, width - rim * 2, ramHeight, rim, ...finish]);
+    return ramRows.length - 4;
+  });
   const ramMesh = own(steelBlocks(root, 'Foundry press rams', simpleBox, steel, ramRows, true, false));
   ramMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   ramMesh.frustumCulled = false;
@@ -1670,7 +1670,7 @@ function* createFoundrySetSteps(scene, {
     toy: null,
     paint: bindFoundryRamPaint(stencilMesh.geometry, stencilFloorRows, press.id, ramY + ramHeight / 2 + 0.12),
     motion: createFoundryStartPressMotion({ ramMesh, ramIndex, lampMesh: pressLamps,
-      firstLampIndex: ramIndex * 2, openFrameIndex: ramIndex === startRamIndex ? openFrameIndex : null }),
+      firstLampIndex: ramIndex * 2, openFrameIndex: rimIndex[ramIndex] }),
     glowRow: pressGlowRow.get(press.id),
     glow: new THREE.Color(GRATE_GLOW_HEX.cold),
   }));

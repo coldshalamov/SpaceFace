@@ -1,4 +1,4 @@
-import { Color, Matrix4 } from 'three';
+import { Color, Matrix4, Vector3 } from 'three';
 import { CRUSHER_CYCLE, crusherPhase } from '../../data/arenaModuleLibrary.js';
 
 const TRAVEL_WU = 30;
@@ -14,6 +14,9 @@ const BOUNCE_WU = 1.2;
 const RISE_TEETH = 4;
 // The open frame closes its strike face this long before the stroke.
 const FACE_CLOSE_S = 0.12;
+
+const NOTHING = new Vector3(0, 0, 0);
+const PARKED_WU = 60;
 
 const easeOutCubic = (u) => 1 - (1 - u) ** 3;
 
@@ -114,7 +117,7 @@ export function sampleFoundryStartPressMotion(toy, elapsedS, options, out = {}, 
   return out;
 }
 
-/** Bind a seated ram, its optional four trailing frame boxes, and two lamp instances. */
+/** Bind a seated ram, its optional open rim (four boxes from `openFrameIndex`), and two lamp instances. */
 export function createFoundryStartPressMotion({
   ramMesh, ramIndex = 0, lampMesh, firstLampIndex = 0, openFrameIndex = null,
 }) {
@@ -135,22 +138,17 @@ export function createFoundryStartPressMotion({
   lampMesh.setColorAt(firstLampIndex + 1, colors.off);
   lampMesh.instanceColor.needsUpdate = true;
 
-  function place(index, pose, dropWu) {
+  // Every row owns its slot. The face and the open rim trade places: whichever is out waits below the deck at zero size.
+  function place(index, pose, dropWu, shown) {
     posed.copy(pose);
-    posed.elements[13] -= dropWu;
+    if (!shown) posed.scale(NOTHING);
+    posed.elements[13] -= shown ? dropWu : PARKED_WU;
     ramMesh.setMatrixAt(index, posed);
   }
 
   function seatRam(dropWu, fullFace) {
-    if (fullFace) {
-      place(ramIndex, raised, dropWu);
-      if (rim) ramMesh.count = openFrameIndex;
-    } else {
-      // The first rail takes the face's slot. The adjacent crusher keeps its slot in both poses.
-      place(ramIndex, rim[0], dropWu);
-      for (let i = 1; i < rim.length; i++) place(openFrameIndex + i - 1, rim[i], dropWu);
-      ramMesh.count = openFrameIndex + rim.length - 1;
-    }
+    place(ramIndex, raised, dropWu, fullFace);
+    rim?.forEach((pose, i) => place(openFrameIndex + i, pose, dropWu, !fullFace));
     ramMesh.instanceMatrix.needsUpdate = true;
   }
 

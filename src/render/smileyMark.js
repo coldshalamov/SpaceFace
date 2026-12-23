@@ -2,7 +2,7 @@
 // (assets/background/foundry-stencils-v1.png). The Foundry floor tags and the Hitch's bold aft-deck
 // grin both draw this cell, so the crews' tag and the Hitch's own joke are the same mark.
 export const SMILEY_ATLAS_PATH = 'assets/background/foundry-stencils-v1.png';
-/** The atlas is a 4 x 4 grid of cells, row-major from the top-left; the smiley is cell 12. */
+/** The atlas' glyphs sit in a 4 x 4 grid of 256 x 224 px cells, row-major from the top-left; the smiley is cell 12. */
 export const SMILEY_ATLAS_GRID = 4;
 export const SMILEY_CELL = 12;
 export const SMILEY_BONE = 0xe8e2cc;
@@ -12,8 +12,8 @@ const FRINGE_ALPHA = 0.06;
 export function smileyCellRect() {
   const col = SMILEY_CELL % SMILEY_ATLAS_GRID;
   const row = Math.floor(SMILEY_CELL / SMILEY_ATLAS_GRID);
-  const size = 1 / SMILEY_ATLAS_GRID;
-  return { col, row, u0: col * size, v0: row * size, size };
+  // The mark fills the 208 px square in the middle of its cell.
+  return { col, row, u0: (col * 256 + 24) / 1024, v0: (row * 224 + 8) / 1024, size: 208 / 1024 };
 }
 
 let atlas = null;

@@ -129,7 +129,7 @@ function wallRows(piece, rows) {
     // The wall meets the deck with a dark foot: a skirt laid on the deck along the base, and a lit strip
     // along the cap's room-side edge, so the wall reads as a form with depth and the light has a shape to stop at.
     if (top > 20) {
-      box(0, FLOOR + WALL_FOOT_H / 2, f * (piece.halfDepth + 3 + WALL_FOOT_W / 2), len, WALL_FOOT_H, WALL_FOOT_W, LEVEL_COLORS.wallDark);
+      box(0, FLOOR + WALL_FOOT_H / 2, f * (piece.halfDepth + 3 + WALL_FOOT_W / 2), len, WALL_FOOT_H, WALL_FOOT_W, LEVEL_COLORS.wallDark, STEEL.foot, STEEL.foot);
       box(0, top + WALL_EDGE_H / 2, f * (piece.halfDepth + 2 - WALL_EDGE_W / 2), len + 0.5, WALL_EDGE_H, WALL_EDGE_W, LEVEL_COLORS.edge);
     }
     if (top > 20) {
@@ -472,8 +472,9 @@ const PAINT_H = 0.3;
 const LAYER = Object.freeze({ outline: 0, lane: 0.12, chevron: 0.24, threshold: 0.36, grate: 0.48, slat: 0.6 });
 
 // The lift's five bands run across the first throw. Ochre wears back to blue-grey
-// steel toward the held ships, instead of alternating with near-black across them.
-const GATE_SILL = [LEVEL_COLORS.wornOchre, LEVEL_COLORS.wornSteel, 0x766950, 0x4c5862, 0x696457];
+// steel toward the held ships, instead of alternating with near-black across them. Each is worn two
+// thirds of the way to the plate, so the sill stays a trace under the first fight.
+const GATE_SILL = [0x675d4d, 0x505356, 0x625b4f, 0x525556, 0x5d5952];
 
 /** Bay footprints (half extents before the bay's quarter turn), for outlines and light pools. */
 export const FOUNDRY_BAY_EXTENTS = Object.freeze({

@@ -141,21 +141,21 @@ test('moving press ram: cut only the intersecting face, keep its bottom edge, re
   const xAxisLen = (el) => Math.hypot(el[0], el[1], el[2]);
 
   // Warning: open frame — rim rails only, centre open. The near-left rail never
-  // intersects and stays exactly as posed; the far rail (index 3, at z=+37) crosses
+  // intersects and stays exactly as posed; the far rail (row 4, at z=+37) crosses
   // the descending corridor and collapses to its bottom edge strip, nothing more.
   motion.update(toy, 1);
-  const railPose = matrixAt(0).slice();
+  const railPose = matrixAt(1).slice();
   publish(camera, player);
-  assert.deepEqual(Array.from(matrixAt(0)), Array.from(railPose), 'non-intersecting rim rail untouched');
+  assert.deepEqual(Array.from(matrixAt(1)), Array.from(railPose), 'non-intersecting rim rail untouched');
   assert.equal(ramMesh.userData.movingSightlineCutawayCount, 1, 'only the intersecting far rail is cut');
-  const farRail = matrixAt(3);
+  const farRail = matrixAt(4);
   assert.ok(Math.abs(yAxisLen(farRail) - 1) < 1e-6 && Math.abs(xAxisLen(farRail) - 108) < 1e-6,
     'far rail keeps its edge strip at full width');
 
-  // Late surge rise: full face presented near the top of its travel crosses the
+  // The last tooth of the climb: full face presented near the top of its travel crosses the
   // corridor. Only the face collapses — to a 1 WU strip at its bottom edge.
-  motion.update(toy, 5.45);
-  assert.equal(ramMesh.count, 1, 'producer presents the full face');
+  motion.update(toy, 5.97);
+  assert.equal(xAxisLen(matrixAt(1)), 0, 'producer presents the full face and puts the rim away');
   publish(camera, player);
   assert.equal(ramMesh.userData.movingSightlineCutawayCount, 1, 'intersecting face is cut');
   const strip = matrixAt(0);
