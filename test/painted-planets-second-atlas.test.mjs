@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import * as THREE from 'three';
+import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 
 import {
   PAINTED_PLANET_URL,
@@ -100,6 +101,60 @@ test('a failed second atlas uses the same reported fallback, so no planet is eve
   try { loads[2].onError(new Error('404')); } finally { console.error = error; }
   assert.equal(library.failed, true);
   assert.equal(library.get({ type: 'rocky', seed: 4 }), null);
+});
+
+async function untilAsks(calls, url) {
+  for (let i = 0; i < 100 && !calls.includes(url); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+test('LOAD-PLANETS-WHEN-SEEN default path: construction asks for nothing, get asks for one picture once, loadAll asks for the rest once', async (t) => {
+  const calls = [];
+  t.mock.method(KTX2Loader.prototype, 'load', (url) => { calls.push(url); });
+  const library = new PaintedPlanets(null, {});
+  t.after(() => library.dispose());
+  assert.deepEqual(calls, [], 'construction alone downloads no picture');
+  assert.equal(library.ready, false);
+  assert.deepEqual(library.contextLossResources(), [], 'nothing started, nothing to lose');
+
+  assert.equal(library.get({ type: 'gas', ring: true, seed: 0 }), null, 'the baked planet draws until the ring decodes');
+  await untilAsks(calls, `${PAINTED_RING_URL}.ktx2`);
+  assert.deepEqual(calls, [`${PAINTED_RING_URL}.ktx2`], 'one get asks for exactly one file');
+  library.get({ type: 'gas', ring: true, seed: 0 });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(calls.length, 1, 'a second get of the same spec asks for none');
+
+  library.get({ type: 'rocky', seed: 0 });
+  await untilAsks(calls, `${PAINTED_PLANET_URL}.ktx2`);
+  assert.deepEqual(calls, [`${PAINTED_RING_URL}.ktx2`, `${PAINTED_PLANET_URL}.ktx2`]);
+  assert.equal(library.ready, false, 'asked-for pictures are not in yet');
+
+  library.loadAll();
+  await untilAsks(calls, `${PAINTED_RING_URL_2}.ktx2`);
+  assert.deepEqual(calls.slice(2), [`${PAINTED_PLANET_URL_2}.ktx2`, `${PAINTED_RING_URL_2}.ktx2`],
+    'loadAll starts the rest in the original order');
+  library.loadAll();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(calls.length, 4, 'loadAll asks once only');
+});
+
+test('LOAD-PLANETS-WHEN-SEEN default path: ready means every asked-for picture is in', async (t) => {
+  const pending = new Map();
+  t.mock.method(KTX2Loader.prototype, 'load', (url, onLoad) => { pending.set(url, onLoad); });
+  const library = new PaintedPlanets(null, {});
+  t.after(() => library.dispose());
+  assert.equal(library.ready, false, 'nothing asked for, not ready');
+  library.get({ type: 'gas', ring: true, seed: 0 });
+  await untilAsks([...pending.keys()], `${PAINTED_RING_URL}.ktx2`);
+  assert.equal(library.ready, false);
+  pending.get(`${PAINTED_RING_URL}.ktx2`)(new THREE.Texture());
+  assert.equal(library.ready, true, 'the one asked-for picture is in');
+  library.get({ type: 'rocky', seed: 0 });
+  await untilAsks([...pending.keys()], `${PAINTED_PLANET_URL}.ktx2`);
+  assert.equal(library.ready, false, 'a newly asked picture drops ready until it lands');
+  pending.get(`${PAINTED_PLANET_URL}.ktx2`)(new THREE.Texture());
+  assert.equal(library.ready, true);
 });
 
 test('dispose frees the second atlas and ring and ignores late callbacks', () => {

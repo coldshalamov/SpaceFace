@@ -1581,6 +1581,7 @@ export class SpaceBackground {
         renderer: this.renderer,
         onTextureReady: (texture) => this._promotePaintedPlanet(texture),
       }) : null;
+    this._paintedPlanetsWarmed = false;
     // Regional far-sky plates. This used to be one unconditional TextureLoader call for the Helios
     // plate, resident in every sector including the four that never sampled it, and uploaded to the
     // GPU by whichever frame first drew it. Both are now bounded: see src/render/deepSkyPlates.js.
@@ -3396,7 +3397,10 @@ export class SpaceBackground {
   }
 
   _getPlanetTexture(spec) {
-    const painted = this.paintedPlanets?.get(spec);
+    // The constructor's first sky is made before any sector exists and nobody
+    // sees it; it must not cost a painted download. Once a sector is entered,
+    // get() starts exactly the picture this planet needs.
+    const painted = this._sectorId ? this.paintedPlanets?.get(spec) : null;
     if (painted) return painted;
     const key = this._planetCacheKey(spec);
     if (this.planetCache.has(key)) return this.planetCache.get(key).texture;
@@ -3638,6 +3642,14 @@ export class SpaceBackground {
     const arenaTarget = arenaRun && arenaRun.kind === 'survival' && this.state.mode === 'flight'
       ? (ENCLOSED_SKY_ARENA_IDS.has(arenaRun.arenaId) ? 0 : ARENA_BACKDROP_FOCUS)
       : 1;
+    // LOAD-PLANETS-WHEN-SEEN: the first Adventure flight starts the remaining
+    // painted pictures once, so every planet is there long before the next
+    // sector and no planet changes its face while the player looks at it.
+    // A survival run never asks for the rest.
+    if (!this._paintedPlanetsWarmed && this.state?.mode === 'flight' && arenaRun?.kind !== 'survival') {
+      this._paintedPlanetsWarmed = true;
+      this.paintedPlanets?.loadAll?.();
+    }
     this.arenaFocus = Number.isFinite(this.arenaFocus)
       ? this.arenaFocus + (arenaTarget - this.arenaFocus) * (1 - Math.exp(-dt / 0.6))
       : arenaTarget;
