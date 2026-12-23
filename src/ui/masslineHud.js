@@ -907,6 +907,15 @@ function paintFilament(dom, state, w2s) {
   setStyle(dom.filament, 'display', 'none');
 }
 
+// Cloak and Ride are on the glass only while they say something, and never in a Swarm run.
+function seatPill(dom, pill, on) {
+  if (!pill) return;
+  setStyle(pill, 'display', on ? 'flex' : 'none');
+  if (!dom.meters || (pill.parentNode === dom.meters) === on) return;
+  if (on) dom.meters.insertBefore(pill, pill === dom.ckPill ? dom.strainPill : null);
+  else pill.remove();
+}
+
 export const masslineHud = {
   id: 'masslineHud',
   name: 'masslineHud',
@@ -1272,9 +1281,9 @@ export const masslineHud = {
   _hideSwarmJargon(dom) {
     setStyle(dom.snagMark, 'display', 'none');
     if (this._lean) masslineMarkRecord.snag.show = false;
-    setStyle(dom.ckPill, 'display', 'none');
+    seatPill(dom, dom.ckPill, false);
     if (dom.strainPill) setStyle(dom.strainPill, 'display', 'none');
-    if (dom.ridePill) setStyle(dom.ridePill, 'display', 'none');
+    seatPill(dom, dom.ridePill, false);
   },
 
   // The pre-latch answer to "what will the Massline grab?" (PHYSICAL_PLAY_GRAMMAR §7.1, rule 2).
@@ -2028,9 +2037,8 @@ export const masslineHud = {
 
   _updateMeters(dom, ml2, state) {
     const ck = ml2.cloak;
-    // Adventure door only (FND-STRUCT-DOOR-UI): no Cloak or Ride pill in a Swarm run.
     const showCk = ck && ck.available && !inSwarmRun(state);
-    setStyle(dom.ckPill, 'display', showCk ? 'flex' : 'none');
+    seatPill(dom, dom.ckPill, !!showCk);
     if (showCk) {
       setStyle(dom.ckFill, 'transform', `scaleX(${clamp01(ck.energy)})`);
       setClass(dom.ckPill, 'ml2-on', !!ck.active);
@@ -2106,7 +2114,7 @@ export const masslineHud = {
     // reading. Exists only beside a live tether, so the quiescent gate already covers idle.
     const ride = active ? tether.ride : null;
     const showRide = !!(ride && ride.active === true) && !inSwarmRun(state);
-    if (dom.ridePill) setStyle(dom.ridePill, 'display', showRide ? 'flex' : 'none');
+    seatPill(dom, dom.ridePill, showRide);
     if (showRide) {
       const gained = finite(ride.speedGained);
       const anchorSpeed = Math.max(1, finite(ride.anchorSpeed));
@@ -2145,9 +2153,9 @@ export const masslineHud = {
     setStyle(dom.ringSvg, 'display', 'none');
     if (dom.orbitSvg) setStyle(dom.orbitSvg, 'display', 'none');
     this._hideAcquisitionPreview(dom);
-    setStyle(dom.ckPill, 'display', 'none');
+    seatPill(dom, dom.ckPill, false);
     if (dom.strainPill) setStyle(dom.strainPill, 'display', 'none');
-    if (dom.ridePill) setStyle(dom.ridePill, 'display', 'none');
+    seatPill(dom, dom.ridePill, false);
     this._lineLoad = null;
   },
 
@@ -2288,7 +2296,7 @@ export const masslineHud = {
       fill.appendChild(bar);
       pill.appendChild(text);
       pill.appendChild(fill);
-      meters.appendChild(pill);
+      if (extraClass === 'ml2-strain') meters.appendChild(pill);
       return { pill, bar, text };
     };
     const ck = makePill('CLOAK', 'ml2-cloak');
@@ -2299,7 +2307,7 @@ export const masslineHud = {
 
     host.appendChild(root);
     this._dom = {
-      root, filament, fork, previewEl, previewMark, previewSourceMark, previewSvg, previewLine, previewLatchStem,
+      meters, root, filament, fork, previewEl, previewMark, previewSourceMark, previewSvg, previewLine, previewLatchStem,
       ringSvg, ringCircle,
       orbitSvg, orbitCircle,
       threatMark, threatMarkLabel, snagMark, snagMarkLabel,

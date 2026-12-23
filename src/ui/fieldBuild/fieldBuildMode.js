@@ -4,7 +4,6 @@
 import { isTextEntryTarget } from '../../input/textEntry.js';
 import { registerScreenHandler } from '../../core/inputCapture.js';
 import { entityIndexMarked } from '../../core/entityIndexRead.js';
-import { inSwarmRun, isSwarmGlass } from '../swarmGlass.js';
 import { classifySiteSpecialization } from '../../data/sites.js';
 import { builderMachineLock } from '../../data/pilotWork.js';
 import { ASTEROIDS, ASTEROID_SCAN_GLYPH_BY_TYPE } from '../../data/mining.js';
@@ -282,8 +281,7 @@ export function createFieldBuildMode(ctx) {
 
   // --- Persistent Flight HUD Toggle Pill ---
   const pillBtn = el('button', 'fb-pill-btn');
-  // Built hidden (FND-STRUCT-DOOR-UI): the pill earns its place only from an Adventure
-  // flight frame — never on the title, never in a Swarm run.
+  // Its first flight frame decides whether it shows.
   pillBtn.hidden = true;
   pillBtn.type = 'button';
   pillBtn.setAttribute('aria-label', 'Toggle Field Architect Build Mode (Shift+B)');
@@ -651,7 +649,7 @@ export function createFieldBuildMode(ctx) {
   }
 
   function setActive(next) {
-    const flag = !!next && state?.mode === 'flight' && !inSwarmRun(state);
+    const flag = !!next && state?.mode === 'flight';
     if (flag === active) return active;
     active = flag;
     if (!state.ui) state.ui = {};
@@ -727,7 +725,8 @@ export function createFieldBuildMode(ctx) {
 
   function renderCrest(vm) {
     const totals = vm.network.totals;
-    const sig = `${totals.siteCount}|${totals.totalPowerGenMw}|${totals.totalPowerDrawMw}|${totals.activeLinkCount}|${totals.totalDefenseRating || totals.defenseCount}`;
+    const raidPressure = Math.round(Number(vm.empire?.raidStatus?.pressure) || 0);
+    const sig = `${totals.siteCount}|${totals.totalPowerGenMw}|${totals.totalPowerDrawMw}|${totals.activeLinkCount}|${totals.totalDefenseRating || totals.defenseCount}|${raidPressure}`;
     if (sig === crestSig) return;
     crestSig = sig;
     statSites.textContent = 'Claims';
@@ -737,7 +736,8 @@ export function createFieldBuildMode(ctx) {
     statLinks.textContent = 'Links';
     statLinks.appendChild(el('strong', '', String(totals.activeLinkCount)));
     statDefs.textContent = 'Guard';
-    statDefs.appendChild(el('strong', '', `${totals.totalDefenseRating ?? totals.defenseCount}`));
+    // Against what raiders test, once there is something for them to test.
+    statDefs.appendChild(el('strong', '', `${totals.totalDefenseRating ?? totals.defenseCount}${raidPressure > 0 ? ` of ${raidPressure}` : ''}`));
   }
 
   function renderInspector() {
@@ -1040,13 +1040,6 @@ export function createFieldBuildMode(ctx) {
     animTime += Math.max(0, Math.min(0.1, Number(dt) || 0.016));
     const inFlight = state?.mode === 'flight' && !state?.ui?.docked;
     if (active && !inFlight) setActive(false);
-    // Adventure door only: a Swarm run hides the pill and closes the overlay outright.
-    if (inSwarmRun(state)) {
-      if (active) setActive(false);
-      if (!pillBtn.hidden) pillBtn.hidden = true;
-      return;
-    }
-
     // The desktop toolbar keeps its controls as the ship flies past a site.
     // A standalone invitation still depends on proximity.
     const ds = typeof document !== 'undefined' && document.body && document.body.dataset
@@ -1054,7 +1047,7 @@ export function createFieldBuildMode(ctx) {
     const hudAttention = ds ? ds.hudAttention : '';
     const hudJob = ds ? ds.sfHudJob : '';
     const calmAllowed = active || (hudAttention ? hudAttention === 'calm'
-      : !(hudJob === 'fight' || hudJob === 'hurt' || isSwarmGlass(state)));
+      : hudJob !== 'fight' && hudJob !== 'hurt');
     if (!active) {
       if (!inFlight || !hudVisible || !calmAllowed) {
         siteCheck = 0;
@@ -1096,8 +1089,14 @@ export function createFieldBuildMode(ctx) {
     renderInspector();
   }
 
+  const busOffs = [
+    bus?.on?.('ui:toggleFieldBuild', toggle),
+    bus?.on?.('ui:closeFieldBuild', () => setActive(false)),
+  ];
+
   function destroy() {
     setActive(false);
+    for (const off of busOffs) off?.();
     window.removeEventListener('mouseup', onMouseUp);
     disposeKeys();
     pillBtn.remove();

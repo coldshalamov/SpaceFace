@@ -45,10 +45,6 @@ import { mountRacingHud } from './racingHud.js';
 import { installPhysicsVenueHooks, mountPhysicsVenueHud } from './physicsVenues.js';
 import { mountSpectrumOverlay } from '../render/spectrum/overlay.js';
 import { mountAgentFeedback } from './agentFeedback.js';
-import { createPhysicalJobsPrompt } from './physicalJobsPrompt.js';
-import { createBlackFlagPrompt } from './blackFlag.js';
-import { createLogbookRecap } from './logbookRecap.js';
-import { mountProExperiencesBrowser } from '../features/proExperiencesBrowser.js';
 // PORT-PRO-FIVE TOWJAW: the fight's warning geometry overlay. In the worker lane the
 // runtime lives sim-side, so the mount is driven from the mirrored towjawView root.
 import { getActiveTowjawRuntime, mountTowjawPresentation } from '../features/towjaw/index.js';
@@ -67,7 +63,7 @@ import { concealedFromPlayer, selectionIsRecycled, selectionRetired } from '../c
 import { flightCursorMode, installNativeFlightCursor } from './flightCursor.js';
 import { saveErrorText, saveRetryNotice, saveSlotLabel, shouldToastSaveError } from './saveFeedback.js';
 import { installWindowTitle, readWindowTitleView } from './windowTitle.js';
-import { inSwarmRun } from './swarmGlass.js';
+import { createUiDoors } from './uiDoors.js';
 import { installStationExitGate } from './station/stationHubModel.js';
 
 export { saveErrorText };
@@ -266,121 +262,23 @@ import { resolveFlightEdgePlacement } from './flightViewProjection.js';
 import { createMarkerCanvas } from './markerCanvas.js';
 import { createBandHud } from './bandHud.js';
 import { createWorldObjectInteraction } from './worldObjectInteraction.js';
-import { createAftermathChoicePrompt } from './aftermathChoicePrompt.js';
-import { createLongBerthPrompt } from './longBerthPrompt.js';
-import { createCrewPrompt } from './crewPrompt.js';
-import { createEncounterChoicePrompt } from './encounterChoicePrompt.js';
-import { createLawfulInspectionPrompt } from './lawfulInspectionPrompt.js';
 import { createPromptDeck } from './promptDeck.js';
 import { createToasts } from './toasts.js';
 import { createStage } from './stage.js';
 import { installSwarmTeaching } from './swarmTeaching.js';
-import { createSwarmRunHud } from './swarmHudLayer.js';
-import { survivalHud } from './survivalHud.js';
 import { registerRootHudTasks } from './hudRates.js';
 import { createWatchlistHud } from './watchlistHud.js';
 import { createGlobalFind } from './globalFind.js';
 import { createDiscoveryPlate } from './discoveryPlate.js';
 import { createLineClassMoment } from './lineClassMoment.js';
-import { createMarketNews } from './marketNews.js'; // REVAMP 2.1 — economy news ticker + dock event cards
 import { createAlerts } from './alerts.js';
 import { createComms } from './comms.js';
-import { mountNemesisComms } from './nemesisComms.js';
-import { createWingmanRadial } from './wingmanRadial.js';
 import { restoredDefeatIntent } from './sim/restoredDefeatIntent.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
-import { createFieldBuildMode } from './fieldBuild/fieldBuildMode.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { getTitleDwellRunner } from '../core/titleDwellRunner.js';
 import { createScreenPrewarmLane } from '../render/titleDwellLanes.js';
 
-// FND-STRUCT-DOOR-UI — the door manifest. Every interface mount declares its door the way
-// src/sim/schedule.js declares modes for systems: 'adventure', 'swarm' or 'both'. A row with
-// no door defaults to Adventure only, so a new module can never leak into Swarm by omission.
-// Nested rows (sectorLawPresenter inside comms, cargo bar/Bag and the flight-helm berth button
-// inside hud, Cloak/Ride pills inside masslineHud) name their owning module's inner surface;
-// those modules enforce the same door at their own paint/toggle seams.
-export const UI_DOOR_ADVENTURE = 'adventure';
-export const UI_DOOR_SWARM = 'swarm';
-export const UI_DOOR_BOTH = 'both';
-export const UI_DOOR_DEFAULT = UI_DOOR_ADVENTURE;
-export const UI_MOUNT_MANIFEST = Object.freeze([
-  { id: 'stage', door: 'both' },
-  { id: 'swarmTeaching', door: 'both' },
-  { id: 'swarmRunHud', door: 'swarm' },
-  { id: 'toasts', door: 'both' },
-  { id: 'watchlistHud', door: 'both' },
-  { id: 'discoveryPlate', door: 'both' },
-  { id: 'lineClassMoment', door: 'both' },
-  { id: 'marketNews', door: 'adventure' },
-  { id: 'alerts', door: 'both' },
-  { id: 'screenManager', door: 'both' },
-  { id: 'entityLinks', door: 'both' },
-  { id: 'globalFind', door: 'both' },
-  { id: 'whyReveal', door: 'both' },
-  { id: 'input', door: 'both' },
-  { id: 'comms', door: 'both' },
-  { id: 'sectorLawPresenter', door: 'adventure' },
-  { id: 'contactHailPrompt', door: 'adventure' },
-  { id: 'nemesisComms', door: 'adventure' },
-  { id: 'capitalBossOverlay', door: 'both' },
-  { id: 'promptDeck', door: 'both' },
-  { id: 'encounterChoicePrompt', door: 'adventure' },
-  { id: 'aftermathChoicePrompt', door: 'adventure' },
-  { id: 'longBerthPrompt', door: 'adventure' },
-  { id: 'crewPrompt', door: 'adventure' },
-  { id: 'lawfulInspectionPrompt', door: 'adventure' },
-  { id: 'proExperiences', door: 'adventure' },
-  { id: 'wingmanRadial', door: 'adventure' },
-  { id: 'physicalJobsPrompt', door: 'adventure' },
-  { id: 'blackFlagPrompt', door: 'adventure' },
-  { id: 'logbookRecap', door: 'adventure' },
-  { id: 'hud', door: 'both' },
-  { id: 'flightHelmBerth', door: 'adventure' },
-  { id: 'cargoBar', door: 'adventure' },
-  { id: 'cargoBag', door: 'adventure' },
-  { id: 'cloakPill', door: 'adventure' },
-  { id: 'ridePill', door: 'adventure' },
-  { id: 'markerCanvas', door: 'both' },
-  { id: 'bandHud', door: 'both' },
-  { id: 'fieldBuild', door: 'adventure' },
-  { id: 'racingHud', door: 'both' },
-  { id: 'spectrumOverlay', door: 'both' },
-  { id: 'worldObject', door: 'both' },
-  { id: 'windowTitle', door: 'both' },
-]);
-export function resolveUiMountDoor(row) {
-  const door = row && row.door;
-  return door === UI_DOOR_SWARM || door === UI_DOOR_BOTH || door === UI_DOOR_ADVENTURE ? door : UI_DOOR_DEFAULT;
-}
-export function uiDoorForState(state) {
-  return inSwarmRun(state) ? UI_DOOR_SWARM : UI_DOOR_ADVENTURE;
-}
-export function uiMountRowsForState(state, manifest = UI_MOUNT_MANIFEST) {
-  const door = uiDoorForState(state);
-  return manifest.filter((row) => {
-    const rowDoor = resolveUiMountDoor(row);
-    return rowDoor === UI_DOOR_BOTH || rowDoor === door;
-  });
-}
-export function uiMountIdsForState(state, manifest = UI_MOUNT_MANIFEST) {
-  return uiMountRowsForState(state, manifest).map((row) => row.id);
-}
-// The one door sync: admit exactly the rows whose door matches the state's door, tear down
-// the rest. init's closure delegates here so tests drive the production sync, not a copy.
-export function syncUiDoorMounts(host, rows, state) {
-  const door = uiDoorForState(state);
-  for (const row of Object.values(rows || {})) {
-    const admitted = row.door === door;
-    const mounted = host[row.prop] != null;
-    try {
-      if (admitted && !mounted) row.mount();
-      else if (!admitted && mounted) row.unmount();
-    } catch (e) { console.warn('[ui] door mount sync failed', row.prop, e); }
-  }
-  host._uiDoor = door;
-  return door;
-}
 // Dev seams (the teach-lane probe, agent feedback) mount only in a dev build: SF_DEV resolves
 // __SPACEFACE_DEV__ when the bundler defines it (false in every player bundle), else the
 // NODE_ENV dev default. Never mounted on the undefined-is-fine old terms.
@@ -809,21 +707,6 @@ function isCurrentScreenPushRequest(owner, request) {
   }
 }
 
-export function destroyMarketNewsOwner(owner) {
-  if (!owner) return;
-  const current = owner.marketNews;
-  owner.marketNews = null;
-  if (current && typeof current.destroy === 'function') current.destroy();
-}
-
-export function replaceMarketNewsOwner(owner, ctx) {
-  if (!owner) return null;
-  destroyMarketNewsOwner(owner);
-  const next = createMarketNews(ctx);
-  owner.marketNews = next;
-  return next;
-}
-
 export function destroyCommsOwner(owner) {
   if (!owner) return;
   const current = owner.comms;
@@ -834,7 +717,7 @@ export function destroyCommsOwner(owner) {
 export function replaceCommsOwner(owner, ctx, factory = createComms) {
   if (!owner) return null;
   destroyCommsOwner(owner);
-  const next = factory(ctx);
+  const next = factory(ctx, { adventure: false });
   owner.comms = next;
   return next;
 }
@@ -1082,8 +965,8 @@ export const ui = {
   },
 
   init(ctx) {
-    this.proExperiences?.destroy();
-    this.proExperiences = null;
+    this.doors?.destroy();
+    this.doors = null;
     invalidateDockedStationPresentation(this);
     this._cancelPendingScreenRetry();
     this._cancelShipScreenOpenRequest({ cue: false });
@@ -1097,13 +980,6 @@ export const ui = {
     if (this._destroyFlightCursor) this._destroyFlightCursor();
     this.windowTitle?.stop();
     this.windowTitle = null;
-    // Door sync from the previous init: its bus subscriptions die with it, its mounts are
-    // re-decided below against the new state's door (FND-STRUCT-DOOR-UI).
-    if (typeof this._doorSyncOffs === 'function') { try { this._doorSyncOffs(); } catch (_) {} }
-    this._doorSyncOffs = null;
-    this._syncUiDoorMounts = null;
-    this._doorMountRows = null;
-    this._uiDoor = null;
     invalidateScreenRegistrationCycle(this);
     this._screenRegistrationCycle = null;
     // DEMO-SWARM-TUTOR-1: the Swarm teaching lane is NOT released here. `ui.init()` runs again for
@@ -1116,8 +992,6 @@ export const ui = {
     this.toasts = null;
     this.stage?.destroy?.();
     this.stage = null;
-    this.swarmRunHud?.destroy();
-    this.swarmRunHud = null;
     if (this.hud && typeof this.hud.destroy === 'function') this.hud.destroy();
     this.hud = null;
     if (this.markerCanvas && typeof this.markerCanvas.destroy === 'function') this.markerCanvas.destroy();
@@ -1125,24 +999,8 @@ export const ui = {
     if (this.ctx) delete this.ctx.markerCanvas;
     if (this.bandHud && typeof this.bandHud.destroy === 'function') this.bandHud.destroy();
     this.bandHud = null;
-    if (this.fieldBuild && typeof this.fieldBuild.destroy === 'function') this.fieldBuild.destroy();
-    this.fieldBuild = null;
-    if (typeof this._fieldBuildBusOff === 'function') { try { this._fieldBuildBusOff(); } catch (_) {} }
-    this._fieldBuildBusOff = null;
     if (this.promptDeck && typeof this.promptDeck.destroy === 'function') this.promptDeck.destroy();
     this.promptDeck = null;
-    if (this.aftermathChoicePrompt && typeof this.aftermathChoicePrompt.destroy === 'function') {
-      this.aftermathChoicePrompt.destroy();
-    }
-    this.aftermathChoicePrompt = null;
-    if (this.longBerthPrompt && typeof this.longBerthPrompt.destroy === 'function') {
-      this.longBerthPrompt.destroy();
-    }
-    this.longBerthPrompt = null;
-    if (this.crewPrompt && typeof this.crewPrompt.destroy === 'function') {
-      this.crewPrompt.destroy();
-    }
-    this.crewPrompt = null;
     destroyCommsOwner(this);
     if (this.input && typeof this.input.dispose === 'function') this.input.dispose();
     this.input = null;
@@ -1217,112 +1075,6 @@ export const ui = {
         live: this.swarmTeaching.liveIds(),
       } : null;
     }
-    // FND-STRUCT-DOOR-UI door rows: mount/unmount closures for every door-specific mount.
-    // The initial mounts below call these at their original sites; _syncUiDoorMounts re-decides
-    // them at run start/end (plus a frame backstop), so the wrong door holds no DOM and gets
-    // no frame callback — unmounted, never hidden. 'Both' rows stay always-mounted in init.
-    const doorRow = (prop, door, mount, unmount) => ({ prop, door, mount, unmount });
-    const teardownProp = (prop, methods) => () => {
-      const value = this[prop];
-      this[prop] = null;
-      if (!value) return;
-      for (const method of methods) {
-        if (typeof value[method] === 'function') { try { value[method](); } catch (_) {} break; }
-      }
-    };
-    let nemesisRefreshOff = null;
-    this._doorMountRows = {
-      // The one Swarm run plate (boss, score, round, chapter, chain). Swarm door only.
-      swarmRunHud: doorRow('swarmRunHud', 'swarm',
-        () => { this.swarmRunHud = createSwarmRunHud({ bus: ctx.bus, readView: (st) => survivalHud.swarmRunView(st) }); },
-        teardownProp('swarmRunHud', ['destroy'])),
-      marketNews: doorRow('marketNews', 'adventure',
-        () => { replaceMarketNewsOwner(this, ctx); },
-        () => { destroyMarketNewsOwner(this); }),
-      physicalJobsPrompt: doorRow('physicalJobsPrompt', 'adventure',
-        () => { this.physicalJobsPrompt?.dispose?.(); this.physicalJobsPrompt = createPhysicalJobsPrompt(this.ctx); },
-        teardownProp('physicalJobsPrompt', ['dispose', 'destroy'])),
-      blackFlagPrompt: doorRow('blackFlagPrompt', 'adventure',
-        () => { this.blackFlagPrompt?.dispose?.(); this.blackFlagPrompt = createBlackFlagPrompt(this.ctx); },
-        teardownProp('blackFlagPrompt', ['dispose', 'destroy'])),
-      logbookRecap: doorRow('logbookRecap', 'adventure',
-        () => { this.logbookRecap?.dispose?.(); this.logbookRecap = createLogbookRecap(this.ctx); },
-        teardownProp('logbookRecap', ['dispose', 'destroy'])),
-      nemesisComms: doorRow('nemesisComms', 'adventure',
-        () => {
-          this.nemesisComms?.dispose?.();
-          this.nemesisComms = null;
-          try {
-            this.nemesisComms = mountNemesisComms({
-              root: document.getElementById('ui-root'),
-              bus: this.bus,
-              state: this.state,
-              claimInput: (panel) => {
-                // Production input gate: flight keys ignore targets inside #ui-root and flight
-                // mouse binds to the canvas only (systems/input.js), so this panel can never
-                // emit flight input — the same exclusion the comms backlog button relies on.
-                if (!panel || typeof panel.closest !== 'function' || !panel.closest('#ui-root')) {
-                  throw new Error('nemesis comms panel must mount inside #ui-root to fence flight input');
-                }
-                if (document.pointerLockElement && typeof document.exitPointerLock === 'function') {
-                  try { document.exitPointerLock(); } catch (_) { /* best effort */ }
-                }
-                return () => {};
-              },
-            });
-            const off = this.bus.on('game:newGame', () => {
-              if (this.nemesisComms && typeof this.nemesisComms.refresh === 'function') {
-                this.nemesisComms.refresh();
-              }
-            });
-            if (typeof off === 'function') nemesisRefreshOff = off;
-          } catch (e) { console.warn('[ui] nemesis comms mount failed', e); }
-        },
-        () => {
-          if (nemesisRefreshOff) { try { nemesisRefreshOff(); } catch (_) {} nemesisRefreshOff = null; }
-          teardownProp('nemesisComms', ['dispose', 'destroy'])();
-        }),
-      encounterChoicePrompt: doorRow('encounterChoicePrompt', 'adventure',
-        () => { this.encounterChoicePrompt?.destroy?.(); this.encounterChoicePrompt = createEncounterChoicePrompt(ctx); },
-        teardownProp('encounterChoicePrompt', ['destroy', 'dispose'])),
-      aftermathChoicePrompt: doorRow('aftermathChoicePrompt', 'adventure',
-        () => { this.aftermathChoicePrompt?.destroy?.(); this.aftermathChoicePrompt = createAftermathChoicePrompt(ctx); },
-        teardownProp('aftermathChoicePrompt', ['destroy', 'dispose'])),
-      longBerthPrompt: doorRow('longBerthPrompt', 'adventure',
-        () => { this.longBerthPrompt?.destroy?.(); this.longBerthPrompt = createLongBerthPrompt(ctx); },
-        teardownProp('longBerthPrompt', ['destroy', 'dispose'])),
-      crewPrompt: doorRow('crewPrompt', 'adventure',
-        () => { this.crewPrompt?.destroy?.(); this.crewPrompt = createCrewPrompt(ctx); },
-        teardownProp('crewPrompt', ['destroy', 'dispose'])),
-      lawfulInspectionPrompt: doorRow('lawfulInspectionPrompt', 'adventure',
-        () => { this.lawfulInspectionPrompt?.destroy?.(); this.lawfulInspectionPrompt = createLawfulInspectionPrompt(ctx); },
-        teardownProp('lawfulInspectionPrompt', ['destroy', 'dispose'])),
-      proExperiences: doorRow('proExperiences', 'adventure',
-        () => {
-          this.proExperiences = mountProExperiencesBrowser({
-            ...ctx,
-            root: typeof document !== 'undefined' ? document.getElementById('ui-root') : null,
-          });
-        },
-        teardownProp('proExperiences', ['destroy'])),
-      wingmanRadial: doorRow('wingmanRadial', 'adventure',
-        () => { this.wingmanRadial?.destroy?.(); this.wingmanRadial = createWingmanRadial(ctx); },
-        teardownProp('wingmanRadial', ['destroy', 'dispose', 'close'])),
-      fieldBuild: doorRow('fieldBuild', 'adventure',
-        () => {
-          this.fieldBuild = createFieldBuildMode(ctx);
-          const offFieldToggle = this.bus.on('ui:toggleFieldBuild', () => this.fieldBuild?.toggle());
-          const offFieldClose = this.bus.on('ui:closeFieldBuild', () => this.fieldBuild?.setActive(false));
-          this._fieldBuildBusOff = () => { offFieldToggle?.(); offFieldClose?.(); };
-        },
-        () => {
-          if (this.fieldBuild && typeof this.fieldBuild.destroy === 'function') this.fieldBuild.destroy();
-          this.fieldBuild = null;
-          if (typeof this._fieldBuildBusOff === 'function') { try { this._fieldBuildBusOff(); } catch (_) {} }
-          this._fieldBuildBusOff = null;
-        }),
-    };
-    this._syncUiDoorMounts = (stateForDoor) => syncUiDoorMounts(this, this._doorMountRows, stateForDoor || this.state);
     // toasts + alerts (transient UI feedback)
     this.toasts = createToasts(ctx);
     // PQ-183.01 the watch list: pinned readings render inside the receipts lane (#toasts), above
@@ -1332,7 +1084,6 @@ export const ui = {
     this.discoveryPlate = createDiscoveryPlate(ctx);
     // G19-01: a line class-up is a moment — the plate surface says it and the unlock cue plays.
     this.lineClassMoment = createLineClassMoment({ bus: ctx.bus, plate: this.discoveryPlate });
-    this._doorMountRows.marketNews.mount(); // REVAMP 2.1 — economy headlines/ticker (read-only), Adventure door
     this.alerts = createAlerts(ctx);
     wireSaveFeedback(this.bus, {
       receiptLane: document.getElementById('toasts'),
@@ -1398,9 +1149,6 @@ export const ui = {
     // boot installs nothing (the Practice room needs no hook of this kind).
     this._physicsVenueHooks?.();
     this._physicsVenueHooks = SF_DEV ? installPhysicsVenueHooks(this.bus, () => this.ctx) : null;
-    this._doorMountRows.physicalJobsPrompt.mount();
-    this._doorMountRows.blackFlagPrompt.mount();
-    this._doorMountRows.logbookRecap.mount();
     if (typeof this._racingArmOff === 'function') {
       try { this._racingArmOff(); } catch (_) { /* previous init */ }
     }
@@ -1437,10 +1185,6 @@ export const ui = {
 
     // comms / graffiti / endgame narrative overlay (story system drives it via events)
     replaceCommsOwner(this, ctx);
-    // Nemesis packet (Counterexample): optional edge comms panel + surrender button, mounted into
-    // the flight UI layer like the comms backlog button. Fail-safe: a missing #ui-root (headless
-    // boot, test harness) or a mount error is contained and leaves the sim untouched.
-    this._doorMountRows.nemesisComms.mount();
     // Packet 09 (Three Capitals): authored attack-warning overlay. Renderer-only: the exact
     // world-space shapes the score evaluates, projected by the gameplay camera. Fail-safe like
     // every DOM mount here — a missing #ui-root (headless boot) or mount error leaves the sim
@@ -1471,15 +1215,6 @@ export const ui = {
     // ONE decision surface for the whole flight layer (promptDeck): the encounter/inspection/
     // parley/signal/recovery/customs adapters below subscribe to their events and render INTO it.
     this.promptDeck = createPromptDeck(ctx);
-    this._doorMountRows.encounterChoicePrompt.mount();
-    this._doorMountRows.aftermathChoicePrompt.mount();
-    this._doorMountRows.longBerthPrompt.mount();
-    this._doorMountRows.crewPrompt.mount();
-    this._doorMountRows.lawfulInspectionPrompt.mount();
-    this._doorMountRows.proExperiences.mount();
-
-    // Wingman command radial (Micro-Loops) — a quick fleet-command wheel on the Z key.
-    this._doorMountRows.wingmanRadial.mount();
 
     // the always-mounted flight HUD
     const markerHost = typeof document !== 'undefined' ? document.getElementById('ui-root') : null;
@@ -1487,10 +1222,9 @@ export const ui = {
     this.markerCanvas = createMarkerCanvas(markerHost, { before: markerBefore });
     if (this.markerCanvas) ctx.markerCanvas = this.markerCanvas;
     else delete ctx.markerCanvas;
-    this.hud = createHud(ctx, this.alerts);
+    this.hud = createHud(ctx, this.alerts, { adventure: false });
     this._derelictTask = registerRootHudTasks(this);
     this.bandHud = createBandHud(ctx);
-    this._doorMountRows.fieldBuild.mount();
     // Remount: same teardown destroy() uses — a failed re-mount below leaves nulls, not zombies.
     this.disposeHudOverlays();
     try {
@@ -1512,18 +1246,9 @@ export const ui = {
 
     this.windowTitle = installWindowTitle(document, { bus: this.bus, read: () => readWindowTitleView(this.state) });
 
-    // Door sync (FND-STRUCT-DOOR-UI): decide every door row against the run this init landed
-    // in, then re-decide at each run boundary. The frame backstop covers a boundary whose
-    // event ordering differs (worker mirror lag); both paths call the one sync.
-    this._syncUiDoorMounts();
-    {
-      const offs = [];
-      for (const event of ['run:started', 'run:ended', 'game:started', 'game:newGame', 'game:exitToMenu']) {
-        const off = this.bus.on(event, () => this._syncUiDoorMounts?.());
-        if (typeof off === 'function') offs.push(off);
-      }
-      this._doorSyncOffs = () => { for (const off of offs.splice(0)) { try { off(); } catch (_) {} } };
-    }
+    // Everything that belongs to only one of the two games: built when that game opens, gone when
+    // it closes. Last, so each row finds the shared pieces it seats into.
+    this.doors = createUiDoors(this);
 
     // No DOM gunsight: the world pointer (render/targetReticle.js) is the one aiming mark.
     // This block only owns the native cursor's mode (mouse image, stick, or the world pointer
@@ -2499,9 +2224,7 @@ export const ui = {
       if (this.worldObject && this.worldObject.tick) this.worldObject.tick(dt);
 
       const st = state || this.state;
-      // Door backstop (FND-STRUCT-DOOR-UI): a run boundary that lands without its bus event
-      // reaching this owner still unmounts the wrong door before any presenter ticks.
-      if (this._syncUiDoorMounts && this._uiDoor !== uiDoorForState(st)) this._syncUiDoorMounts(st);
+      this.doors?.sync();
       reconcileDockedStationPresentation(this);
       const modalOpen = !!(this.screenManager && this.screenManager.isOpen && this.screenManager.isOpen());
       const externalModalOpen = !!this._fulfillmentBlackoutActive || isConfirmOpen()
@@ -2619,12 +2342,8 @@ export const ui = {
   },
 
   destroy() {
-    this.proExperiences?.destroy();
-    this.proExperiences = null;
-    this.blackFlagPrompt?.dispose();
-    this.blackFlagPrompt = null;
-    this.logbookRecap?.dispose();
-    this.logbookRecap = null;
+    this.doors?.destroy();
+    this.doors = null;
     this._cancelShipScreenOpenRequest({ cue: false });
     this._shipModeOff?.();
     this._shipModeOff = null;
@@ -2637,9 +2356,6 @@ export const ui = {
     if (this._destroyFlightCursor) this._destroyFlightCursor();
     this.windowTitle?.stop();
     this.windowTitle = null;
-    if (typeof this._doorSyncOffs === 'function') { try { this._doorSyncOffs(); } catch (_) {} }
-    this._doorSyncOffs = null;
-    this._syncUiDoorMounts = null;
     // FIRST-PICTURE-1: the splash is gone, so re-init/destroy only needs
     // the title-flow stamp below — no capture listeners or timers remain.
     this._titleFlowDisposed = true;
@@ -2658,8 +2374,6 @@ export const ui = {
     this.toasts = null;
     this.stage?.destroy?.();
     this.stage = null;
-    this.swarmRunHud?.destroy();
-    this.swarmRunHud = null;
     if (this.hud && typeof this.hud.destroy === 'function') this.hud.destroy();
     this.hud = null;
     if (this.markerCanvas && typeof this.markerCanvas.destroy === 'function') this.markerCanvas.destroy();
@@ -2667,30 +2381,9 @@ export const ui = {
     if (this.ctx) delete this.ctx.markerCanvas;
     if (this.bandHud && typeof this.bandHud.destroy === 'function') this.bandHud.destroy();
     this.bandHud = null;
-    if (this.fieldBuild && typeof this.fieldBuild.destroy === 'function') this.fieldBuild.destroy();
-    this.fieldBuild = null;
-    if (typeof this._fieldBuildBusOff === 'function') { try { this._fieldBuildBusOff(); } catch (_) {} }
-    this._fieldBuildBusOff = null;
     if (this.promptDeck && typeof this.promptDeck.destroy === 'function') this.promptDeck.destroy();
     this.promptDeck = null;
-    if (this.aftermathChoicePrompt && typeof this.aftermathChoicePrompt.destroy === 'function') {
-      this.aftermathChoicePrompt.destroy();
-    }
-    this.aftermathChoicePrompt = null;
-    if (this.longBerthPrompt && typeof this.longBerthPrompt.destroy === 'function') {
-      this.longBerthPrompt.destroy();
-    }
-    this.longBerthPrompt = null;
-    if (this.crewPrompt && typeof this.crewPrompt.destroy === 'function') {
-      this.crewPrompt.destroy();
-    }
-    this.crewPrompt = null;
-    if (this.wingmanRadial && typeof this.wingmanRadial.destroy === 'function') this.wingmanRadial.destroy();
-    this.wingmanRadial = null;
     destroyCommsOwner(this);
-    destroyMarketNewsOwner(this);
-    if (this.nemesisComms && typeof this.nemesisComms.dispose === 'function') this.nemesisComms.dispose();
-    this.nemesisComms = null;
     if (this.capitalBossOverlay && typeof this.capitalBossOverlay.destroy === 'function') this.capitalBossOverlay.destroy();
     this.capitalBossOverlay = null;
     if (this.towjawOverlay && typeof this.towjawOverlay.destroy === 'function') this.towjawOverlay.destroy();

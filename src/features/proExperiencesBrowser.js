@@ -15,7 +15,6 @@ import { createCinderglassJobPromptSystem } from './cinderglassJob/presentation.
 import { createBreakwaterSpurPromptSystem, mountBreakwaterSpurPresentation } from './breakwaterSpur/presentation.js';
 import * as THREE from 'three';
 import { getWorldFrame } from '../render/worldFrame.js';
-import { isSurvivalRunLive } from '../combat/adventureAttackReaders.js';
 import { inSwarmRun } from '../ui/swarmGlass.js';
 
 const OWNERS = new WeakMap();
@@ -84,9 +83,7 @@ export function mountProExperiencesBrowser(ctx = {}) {
   }
   const api = {
     frame(dt, currentState = state, hudVisible = true) {
-      // Adventure door only (FND-STRUCT-DOOR-UI): no Adventure offer, outfit or job frame
-      // runs inside a Swarm run — the uiRoot door sync also unmounts this bundle there.
-      if (destroyed || currentState !== state || inSwarmRun(currentState)) return;
+      if (destroyed || currentState !== state) return;
       ceresWinching.frame();
       ninthMouth.frame();
       outfits?.draw(currentState, hudVisible);
@@ -120,14 +117,10 @@ export function mountProExperiencesBrowser(ctx = {}) {
       }
     },
     present(worldFrame = getWorldFrame()) {
-      if (destroyed || inSwarmRun(state)) return;
+      if (destroyed) return;
       const { alpha } = worldFrame.bracket;
       ensureDisaster()?.update(alpha);
-      const run = state.run;
-      if (isSurvivalRunLive(run)) {
-        ninthMouthWorld?.destroy();
-        ninthMouthWorld = null;
-      } else if (scene) {
+      if (scene) {
         ninthMouthWorld ??= createCeresNinthMouthVisuals({ state, scene });
         ninthMouthWorld.update(alpha);
       }

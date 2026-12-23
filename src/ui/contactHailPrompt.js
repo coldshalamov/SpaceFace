@@ -23,7 +23,6 @@ import { getPromptDeck } from './promptDeck.js';
 import { promptAnswerKey, promptAnswerSlot } from '../data/inputContexts.js';
 import { registerScreenHandler } from '../core/inputCapture.js';
 import { hailFallbackAvailability, selectHailTarget } from './hailTarget.js';
-import { inSwarmRun } from './swarmGlass.js';
 
 const ROUTE_READING_GRACE_S = 30;
 // The chip's nearest-contact watch: four reads a second of simulation time, the same bounded
@@ -337,9 +336,7 @@ export function createContactHailPrompt(ctx) {
     ticketPainted = ticket;
     if (ticket) root.setAttribute('data-ticket', '1'); else root.removeAttribute('data-ticket');
     root.classList.toggle('sf-contact-hail--ready', !!shown);
-    // Adventure door only (FND-STRUCT-DOOR-UI): no hail chip or deck in a Swarm run,
-    // not even the disabled toolbar seat.
-    root.hidden = inSwarmRun(state) || chipHidden(shown);
+    root.hidden = chipHidden(shown);
   }
 
   function applyAvailability(payload) {
@@ -356,9 +353,6 @@ export function createContactHailPrompt(ctx) {
   function watchNearestHail() {
     if (availability.enabled) return false;
     if (state.mode !== 'flight' || state.ui && state.ui.docked) return false;
-    // A live Swarm round is a fight: the chip never lights beside whichever raider is nearest, and
-    // no offer is built four times a second over the crowd. Holding Alt still hails there on demand.
-    if (inSwarmRun(state)) return false;
     return !isUiInteractionFenced(state);
   }
 
@@ -441,10 +435,6 @@ export function createContactHailPrompt(ctx) {
     if (ticketClock >= nextTicketCheckAt) {
       nextTicketCheckAt = ticketClock + FALLBACK_PROBE_S;
       if (ticketNow() !== ticketPainted || root.hidden !== chipHidden(chipAvailability())) paintChip();
-    }
-    if (inSwarmRun(state)) {
-      if (active || !panel.hidden) hidePanel();
-      if (!root.hidden) root.hidden = true;
     }
     if (active) {
       const now = Number(state.simTime) || 0;

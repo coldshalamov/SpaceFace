@@ -1802,7 +1802,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     const dossier = ctx.entityLinks?.padDialog;
     const find = ctx.globalFind?.padDialog;
     // A failed launch covers everything, so its two buttons come before any other popup.
-    const launchFailed = document.querySelector('#boot-overlay > .sf-launch-failed');
+    const launchFailed = document.querySelector('.sf-launch-failed');
     const popup = launchFailed || dossier || find || ctx.registry?.get?.('ui')?.comms?.padDialog;
     if (popup) {
       cancelPadVerbs();

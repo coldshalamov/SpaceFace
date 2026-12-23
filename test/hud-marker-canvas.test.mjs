@@ -255,7 +255,7 @@ test('the HUD has one canvas paint path and no mounted DOM copies of migrated ma
   assert.ok(src.includes('getWorldMarkerState'), 'tests and probes retain a deliberate state seam');
 
   const uiRootSrc = readFileSync(new URL('../src/ui/uiRoot.js', import.meta.url), 'utf8');
-  assert.ok(uiRootSrc.indexOf('ctx.markerCanvas = this.markerCanvas') < uiRootSrc.indexOf('this.hud = createHud(ctx, this.alerts)'),
+  assert.ok(uiRootSrc.indexOf('ctx.markerCanvas = this.markerCanvas') < uiRootSrc.indexOf('this.hud = createHud(ctx, this.alerts'),
     'uiRoot hands the shared canvas to the HUD before the HUD mounts');
   assert.ok(uiRootSrc.includes('this.markerCanvas.destroy()'), 'uiRoot destroys the shared canvas with the UI');
 

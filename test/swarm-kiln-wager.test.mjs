@@ -9,7 +9,7 @@ import { createGameState } from '../src/core/gameState.js';
 import { runSession } from '../src/systems/runSession.js';
 import { survivalRun } from '../src/systems/survivalRun.js';
 import { createPromptDeck } from '../src/ui/promptDeck.js';
-import { createEncounterChoicePrompt } from '../src/ui/encounterChoicePrompt.js';
+import { createSwarmWagerPrompt } from '../src/ui/swarmWagerPrompt.js';
 import { KILN_WAGERS, kilnWagerIdForRound, kilnWagerRow } from '../src/data/swarmCourseCast.js';
 import { promptDeckDocument } from './helpers/prompt-deck.mjs';
 
@@ -22,7 +22,7 @@ function play(t) {
   const document = promptDeckDocument(1280, 720);
   const ctx = { state, bus, helpers: {}, document };
   const deck = createPromptDeck(ctx);
-  const adapter = createEncounterChoicePrompt(ctx);
+  const adapter = createSwarmWagerPrompt(ctx);
   const owner = Object.create(survivalRun);
   const session = Object.create(runSession);
   session.init(ctx);

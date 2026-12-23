@@ -2131,7 +2131,7 @@ export function projectPresentedHudAnchor(state, projections, entity, world, scr
   return projections.project(world, screen, entity, offsetX);
 }
 
-export function createHud(ctx, alerts) {
+export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}) {
   const { state, helpers } = ctx;
   const projections = createScreenProjectionMemo(helpers.worldToScreen);
   const root = document.getElementById('hud');
@@ -2721,30 +2721,31 @@ export function createHud(ctx, alerts) {
   }
 
   // ---- G19-02: in-flight cargo bar (HOLD 12/40 · ≈ 3,480 cr) ----
+  // The line is on the glass only while the hold carries something, and never in a Swarm run (uiDoors.js).
   const elCargoBar = document.createElement('div');
   elCargoBar.className = 'sf-cargo-bar mono';
   elCargoBar.id = 'sf-cargo-bar';
   elCargoBar.setAttribute('role', 'status');
   elCargoBar.setAttribute('aria-label', 'Cargo hold worth');
-  leftContext.appendChild(elCargoBar);
 
+  let adventure = false;
+  let cargoBarUp = false;
   let lastCargoBarText = '';
   function updateFlightCargoBar() {
-    // Lead review (G19-02): the hold line is for a pilot carrying something. An empty hold, or a Swarm run
-    // (the round panel owns that corner and the hold means nothing there), shows no bar at all.
-    const swarmRun = inSwarmRun(state);
-    const holdInfo = swarmRun ? null : calculateHoldWorth(state, ctx);
+    const holdInfo = adventure ? calculateHoldWorth(state, ctx) : null;
     const show = !!holdInfo && (holdInfo.used > 0 || holdInfo.towedCount > 0);
-    if (elCargoBar.hidden === show) elCargoBar.hidden = !show;
     if (show && holdInfo.text !== lastCargoBarText) {
       lastCargoBarText = holdInfo.text;
       elCargoBar.textContent = holdInfo.text;
     }
+    if (cargoBarUp === show) return;
+    cargoBarUp = show;
+    if (show) leftContext.appendChild(elCargoBar);
+    else elCargoBar.remove();
   }
-  updateFlightCargoBar();
 
   // One light answers one accepted haul: it runs from the ship to the hold line that counts it.
-  // Swarm's rewards belong to its own banner, so a run lights nothing here. Later listeners write
+  // Swarm's rewards belong to its own banner, and it has no hold line to light. Later listeners write
   // a pickup's accepted amount, so receipts are read on the next frame, once they are settled.
   const awardLight = createAwardLight();
   const awardReceipts = [];
@@ -2755,16 +2756,14 @@ export function createHud(ctx, alerts) {
   awardLightEl.setAttribute('aria-hidden', 'true');
   awardLightEl.style.cssText = 'position:absolute;left:0;top:0;width:5px;height:11px;pointer-events:none;'
     + 'background:var(--dp-lamp-hot,#ffd98c);box-shadow:0 0 0 1px #07131b;';
-  root.appendChild(awardLightEl);
-  setDisplay(awardLightEl, false);
   on('pickup:collected', (p) => {
-    if (!p || p.collectorId !== state.playerId || inSwarmRun(state)) return;
+    if (!adventure || !p || p.collectorId !== state.playerId) return;
     if (COMMODITY_BY_ID.get(p.commodityId) && awardReceipts.length < 32) awardReceipts.push(p);
   });
   function dropAwardLight() {
     awardReceipts.length = 0;
     clearAwardLight(awardLight);
-    setDisplay(awardLightEl, false);
+    awardLightEl.remove();
   }
   function updateAwardLight(p, motionReduced, flashReduced) {
     if (!awardReceipts.length && awardLight.openedAt === null) return;
@@ -2772,13 +2771,13 @@ export function createHud(ctx, alerts) {
     for (const receipt of awardReceipts) noteAward(awardLight, successfulPickupAmount(receipt), now);
     awardReceipts.length = 0;
     const waiting = awardLight.startedAt === null;
-    const hold = waiting && !elCargoBar.hidden ? plateBox(elCargoBar) : null;
+    const hold = waiting && cargoBarUp ? plateBox(elCargoBar) : null;
     const travel = stepAwardLight(awardLight, now, {
       outranked: awardOutranked({ seat: lastVoiceSeat, tell: anyLiveTell(), lowHull: lowHullActive,
         lineNearLimit: threatRing.tether === 'strain', lastHitAt: lastPlayerHitAt, now }),
       ready: !waiting || (!!hold && !!p && typeof helpers.worldToScreen === 'function'),
     });
-    if (travel < 0) { setDisplay(awardLightEl, false); return; }
+    if (travel < 0) { awardLightEl.remove(); return; }
     if (waiting) {
       const ship = projections.project(presentedEntityAnchor(p) || p.pos, undefined, p);
       awardTo.x = hold.left + 4;
@@ -2791,7 +2790,7 @@ export function createHud(ctx, alerts) {
     setHudScreenTransform(awardLightEl, awardFrom.x + (awardTo.x - awardFrom.x) * along,
       awardFrom.y + (awardTo.y - awardFrom.y) * along);
     setOpacity(awardLightEl, (flashReduced ? .45 : .9) * Math.min(1, (1 - travel) * 4));
-    setDisplay(awardLightEl, true);
+    if (!awardLightEl.parentNode) root.appendChild(awardLightEl);
   }
 
   const arrow = document.createElement('div');
@@ -4075,10 +4074,28 @@ export function createHud(ctx, alerts) {
   // Expose toggle/close for the input system
   // CARGO-BAG-UI: the cargo key opens the bag (cargoBag.js) — a compact slot grid at the side of
   // the screen that never pauses flight. The old full-screen manifest no longer opens from flight.
-  const cargoBag = createCargoBag({ root, state, bus: ctx.bus, ctx });
-  on('ui:toggleCargo', () => cargoBag.toggle());
-  on('ui:closeCargo', () => cargoBag.close());
-  hudUnsubscribers.push(() => cargoBag.destroy());
+  let cargoBag = null;
+  on('ui:toggleCargo', () => cargoBag?.toggle());
+  on('ui:closeCargo', () => cargoBag?.close());
+
+  function mountAdventure() {
+    if (adventure) return;
+    adventure = true;
+    cargoBag = createCargoBag({ root, state, bus: ctx.bus, ctx });
+    flightHelm.seatBerths(true);
+    updateFlightCargoBar();
+  }
+  function unmountAdventure() {
+    adventure = false;
+    flightHelm.seatBerths(false);
+    updateFlightCargoBar();
+    dropAwardLight();
+    cargoBag?.destroy();
+    cargoBag = null;
+  }
+  hudUnsubscribers.push(unmountAdventure);
+  if (startAdventure) mountAdventure();
+  else unmountAdventure();
 
   // WANTED indicator (V2 §20b / cut-list #15): a persistent red alert when the player's heat is
   // above the lawful-engagement threshold. Event-driven from the heat system's heat:changed.
@@ -8056,7 +8073,7 @@ export function createHud(ctx, alerts) {
   return {
     frame, frameTasks, projections, flushReceiptLane, flushReceiptLaneAfterLayout, tickHidden, forceRefresh, setVisible, arrive,
     registerExternalFlightCaption, refreshExternalFlightCaption, releaseExternalFlightCaption,
-    getFlightTextObstacles, cargoBag,
+    getFlightTextObstacles, mountAdventure, unmountAdventure, get cargoBag() { return cargoBag; },
     getFloorPadLabelRects: floatingText.getFloorPadLabelRects,
     getWorldMarkerState: () => ({ canvas: markerCanvas, source: flightMarkerSource }),
     getGLagOffset: () => ({ x: opticalGLag.x, y: opticalGLag.y }),

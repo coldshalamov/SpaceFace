@@ -781,12 +781,10 @@ test('reduced motion keeps the earned words and drops the travel', () => {
   });
 });
 
-test('uiRoot builds, frames and tears down the one plate; no other layer mounts one', () => {
+test('the one plate is built by the Swarm door; no other layer mounts one', () => {
   const read = (name) => readFileSync(new URL(`../src/ui/${name}`, import.meta.url), 'utf8');
-  const root = read('uiRoot.js');
-  assert.match(root, /this\.swarmRunHud = createSwarmRunHud\(/);
-  assert.equal(root.match(/this\.swarmRunHud\?\.destroy\(\)/g)?.length, 2, 're-init and destroy both retire it');
-  for (const name of ['survivalHud.js', 'swarmJuiceHud.js']) {
+  assert.match(read('uiDoors.js'), /piece\('swarmRunHud', .*, DOOR_SWARM\)/);
+  for (const name of ['uiRoot.js', 'survivalHud.js', 'swarmJuiceHud.js']) {
     assert.doesNotMatch(read(name), /createSwarmHudLayer|createSwarmRunHud|swarmChainBridge\.owner/, name);
   }
 });

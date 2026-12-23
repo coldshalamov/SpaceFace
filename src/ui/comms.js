@@ -347,7 +347,8 @@ export function isDurableStoryReceipt(p) {
   return !!(p && (p.storyReceipt === true || String(p.id || '').startsWith('act:')));
 }
 
-export function createComms(ctx) {
+/** `adventure: false` leaves the Adventure half out until mountAdventure() (uiDoors.js). */
+export function createComms(ctx, { adventure: startAdventure = true } = {}) {
   const { bus, state } = ctx;
   let choiceModalOpen = false;
   let destroyed = false;
@@ -360,25 +361,11 @@ export function createComms(ctx) {
     return handler;
   }
   // Sheet retired to styles/ui.css (G16-02).
-  // Actionable pirate hails live in their own compact, non-modal strip. Keeping the renderer in a
-  // dedicated module prevents the general comms feed from becoming an interaction/state owner.
-  const pirateParleyPrompt = createPirateParleyPrompt(ctx);
-  const sectorLawPresenter = createSectorLawPresenter(ctx);
-  const signalInvestigationPrompt = createSignalInvestigationPrompt(ctx);
-  const recoveryEncounterPrompt = createRecoveryEncounterPrompt(ctx);
-  const contactHailPrompt = createContactHailPrompt(ctx);
-  // The special-500 invoice (SP2-044): the same adapter pattern — the sim leg owns the bill,
-  // the deck renders it, this module never prices or settles anything.
-  const special500InvoicePrompt = createSpecial500InvoicePrompt(ctx);
-  const special500ConfessionalPrompt = createSpecial500ConfessionalPrompt(ctx);
-  const commsRadial = createCommsRadial(ctx);
+  // Everything on the radio that only Adventure has. Each actionable prompt lives in its own module so
+  // the feed never becomes an interaction or state owner. null in a Swarm run and on the title.
+  let adventure = null;
   // G18-02 "one set of keys": the overflow verbs live on the hold-Q / hold-Y context wheel.
   const contextWheel = createContextWheel(ctx);
-  const endingEpilogue = createEndingEpilogue({
-    ...ctx,
-    isBlocked: () => choiceModalOpen,
-  });
-
   // ── 1. Comms feed (left edge) ────────────────────────────────────────────────────────────
   const feed = document.createElement('div');
   feed.id = 'sf-comms';
@@ -837,23 +824,6 @@ export function createComms(ctx) {
   backlogBtn.setAttribute('aria-expanded', 'false');
   backlogBtn.setAttribute('aria-controls', 'sf-comm-backlog');
   backlogBtn.textContent = 'COMMS';
-  // The chip flows with the tracker column, just above its comms feed — the old fixed corner
-  // seat (ui-root, left 20 / top 20) painted over the tracker heading whenever both were up
-  // (bench flight-speaker 2026-11-14). A page without the HUD keeps the corner fallback.
-  {
-    const backlogHost = document.querySelector('.sf-leftcontext');
-    const commsFeed = document.getElementById('sf-comms');
-    if (backlogHost && commsFeed && commsFeed.parentElement === backlogHost) commsFeed.before(backlogBtn);
-    else if (backlogHost) backlogHost.appendChild(backlogBtn);
-    else document.getElementById('ui-root').appendChild(backlogBtn);
-    // The HAIL host may have mounted first and landed at the column's foot (under the speaker
-    // card's lane); the two chips read as one cluster, so seat it beside this one.
-    const hailHost = document.getElementById('sf-contact-hail');
-    if (backlogHost && hailHost && backlogHost.contains(hailHost) && commsFeed && commsFeed.parentElement === backlogHost) {
-      backlogBtn.after(hailHost);
-    }
-  }
-
   const backlogView = document.createElement('div');
   backlogView.className = 'sf-comm-backlog';
   backlogView.id = 'sf-comm-backlog';
@@ -866,7 +836,6 @@ export function createComms(ctx) {
     '<button class="sf-comm-backlog__replay sf-comm-backlog__close" type="button" aria-keyshortcuts="' + BINDINGS.commsReplay.label + '" hidden>Replay last line <kbd>' + replayKeyText() + '</kbd></button>' +
     '<button class="sf-comm-backlog__close sf-comm-backlog__dismiss" type="button" aria-label="Close radio log">Close <kbd>Esc</kbd></button></div>' +
     '<div class="sf-comm-backlog__list"></div>';
-  dialogHost(ctx).appendChild(backlogView);
   const backlogList = backlogView.querySelector('.sf-comm-backlog__list');
 
   let backlogOpen = false;
@@ -909,7 +878,25 @@ export function createComms(ctx) {
     if (restoreFocus && backlogOpener?.isConnected) backlogOpener.focus?.({ preventScroll: true });
     backlogOpener = null;
   }
-  function toggleBacklog() { backlogOpen ? closeBacklog() : openBacklog(); }
+  function toggleBacklog() { if (adventure) backlogOpen ? closeBacklog() : openBacklog(); }
+
+  // The chip flows with the tracker column, just above its comms feed — the old fixed corner
+  // seat (ui-root, left 20 / top 20) painted over the tracker heading whenever both were up
+  // (bench flight-speaker 2026-11-14). A page without the HUD keeps the corner fallback.
+  function seatBacklog() {
+    const backlogHost = document.querySelector('.sf-leftcontext');
+    const commsFeed = document.getElementById('sf-comms');
+    if (backlogHost && commsFeed && commsFeed.parentElement === backlogHost) commsFeed.before(backlogBtn);
+    else if (backlogHost) backlogHost.appendChild(backlogBtn);
+    else document.getElementById('ui-root').appendChild(backlogBtn);
+    // The HAIL host may have mounted first and landed at the column's foot (under the speaker
+    // card's lane); the two chips read as one cluster, so seat it beside this one.
+    const hailHost = document.getElementById('sf-contact-hail');
+    if (backlogHost && hailHost && backlogHost.contains(hailHost) && commsFeed && commsFeed.parentElement === backlogHost) {
+      backlogBtn.after(hailHost);
+    }
+    dialogHost(ctx).appendChild(backlogView);
+  }
 
   function renderBacklogEntry(entry) {
     const category = CATEGORY_STYLE[entry.category] || CATEGORY_STYLE.ambient;
@@ -1098,27 +1085,44 @@ export function createComms(ctx) {
   });
 
   // ── tick: fade sweep (called by uiRoot.frame via the returned api) ────────────────────────
-  let lastBacklogSwarmHidden = null;
-  function syncBacklogSwarmVisibility() {
-    const hideBacklog = isSwarmGlass(state);
-    if (hideBacklog === lastBacklogSwarmHidden) return;
-    lastBacklogSwarmHidden = hideBacklog;
-    backlogBtn.hidden = hideBacklog;
-    if (hideBacklog && backlogOpen) closeBacklog();
+  function mountAdventure() {
+    if (adventure || destroyed) return;
+    adventure = {
+      pirateParleyPrompt: createPirateParleyPrompt(ctx),
+      sectorLawPresenter: createSectorLawPresenter(ctx),
+      signalInvestigationPrompt: createSignalInvestigationPrompt(ctx),
+      recoveryEncounterPrompt: createRecoveryEncounterPrompt(ctx),
+      contactHailPrompt: createContactHailPrompt(ctx),
+      // The special-500 invoice (SP2-044): the sim leg owns the bill, the deck renders it.
+      special500InvoicePrompt: createSpecial500InvoicePrompt(ctx),
+      special500ConfessionalPrompt: createSpecial500ConfessionalPrompt(ctx),
+      commsRadial: createCommsRadial(ctx),
+      endingEpilogue: createEndingEpilogue({ ...ctx, isBlocked: () => choiceModalOpen }),
+    };
+    seatBacklog();
   }
-  syncBacklogSwarmVisibility();
+  function unmountAdventure() {
+    if (!adventure) return;
+    closeBacklog();
+    backlogBtn.remove();
+    backlogView.remove();
+    const pieces = adventure;
+    adventure = null;
+    for (const child of Object.values(pieces)) {
+      try { child.destroy?.(); } catch (_) {}
+    }
+  }
+  if (startAdventure) mountAdventure();
 
   function tick() {
-    syncBacklogSwarmVisibility();
     tickLines();
     // Dormant children don't get a call: each live presenter exposes isActive — the same
     // condition its own tick() early-return checks — so an idle surface costs a flag read.
-    // The choice adapters (pirateParleyPrompt, signalInvestigationPrompt,
-    // recoveryEncounterPrompt) return inert `() => {}` ticks today; rewire them here with an
-    // isActive getter if one gains real frame work.
-    if (sectorLawPresenter && sectorLawPresenter.isActive) sectorLawPresenter.tick();
-    if (contactHailPrompt && contactHailPrompt.isActive) contactHailPrompt.tick();
-    if (commsRadial && commsRadial.isActive) commsRadial.tick();
+    if (adventure) {
+      if (adventure.sectorLawPresenter.isActive) adventure.sectorLawPresenter.tick();
+      if (adventure.contactHailPrompt.isActive) adventure.contactHailPrompt.tick();
+      if (adventure.commsRadial.isActive) adventure.commsRadial.tick();
+    }
     // The wheel must keep watching the held flag: the hold itself is the open edge.
     if (contextWheel && contextWheel.tick) contextWheel.tick();
     updateCommsTrace();
@@ -1128,7 +1132,6 @@ export function createComms(ctx) {
 
   // Hide the flight feed on the menu. A dock keeps the place line up.
   function setFlightVisibility(visible) {
-    syncBacklogSwarmVisibility();
     feed.style.display = visible ? 'flex' : 'none';
     const docked = !!(state.ui && state.ui.docked);
     const graffitiDisplay = placeGraffitiDisplay(visible, docked);
@@ -1151,7 +1154,7 @@ export function createComms(ctx) {
   }, 60);
 
   function isModalOpen() {
-    return choiceModalOpen || endingEpilogue.isOpen() || endingEpilogue.hasPending();
+    return choiceModalOpen || !!adventure && (adventure.endingEpilogue.isOpen() || adventure.endingEpilogue.hasPending());
   }
 
   function destroy() {
@@ -1169,19 +1172,8 @@ export function createComms(ctx) {
     backlogBtn.removeEventListener('click', toggleBacklog);
     backlogCloseBtn.removeEventListener('click', closeBacklog);
     backlogReplayBtn.removeEventListener('click', replayLine);
-    for (const child of [
-      endingEpilogue,
-      pirateParleyPrompt,
-      sectorLawPresenter,
-      signalInvestigationPrompt,
-      recoveryEncounterPrompt,
-      contactHailPrompt,
-      special500ConfessionalPrompt,
-      commsRadial,
-      contextWheel,
-    ]) {
-      try { if (child && typeof child.destroy === 'function') child.destroy(); } catch (_) {}
-    }
+    unmountAdventure();
+    contextWheel?.destroy?.();
     if (storyDialog?._sfCoveredHud) storyDialog._sfCoveredHud.inert = false;
     storyDialog?._sfSeat?.clear();
     storyDialog?.remove();
@@ -1193,17 +1185,20 @@ export function createComms(ctx) {
     feed.remove();
     commsTrace.dispose();
     traceHost.remove();
-    backlogBtn.remove();
-    backlogView.remove();
     placeGraffiti.destroy();
   }
 
   return {
     get padDialog() {
       if (storyDialog?.classList.contains('open')) return storyDialog;
-      return commsRadial.padDialog;
+      return adventure?.commsRadial.padDialog ?? null;
     },
-    tick, tickLines, pushComms, openBacklog, closeBacklog, isModalOpen, destroy, endingEpilogue, pirateParleyPrompt, sectorLawPresenter, signalInvestigationPrompt, recoveryEncounterPrompt, contactHailPrompt, commsRadial, contextWheel };
+    tick, tickLines, pushComms, openBacklog, closeBacklog, isModalOpen, destroy, contextWheel,
+    mountAdventure, unmountAdventure,
+    get sectorLawPresenter() { return adventure?.sectorLawPresenter; },
+    get contactHailPrompt() { return adventure?.contactHailPrompt; },
+    get commsRadial() { return adventure?.commsRadial; },
+  };
 }
 
 function normalizeTtlMs(ttl) {

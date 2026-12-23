@@ -2718,6 +2718,8 @@ async function mountFlightHud(opts = {}) {
   // Mount calm-state secondary controls in the exact uiRoot.js order: comms (+ its own hail prompt)
   // before createHud so hud.js adopts them into the top-right utility row, then bandHud, fieldBuild, and
   // racingHud AFTER createHud (since createHud resets #hud.innerHTML).
+  // A Swarm run builds none of Adventure's pieces (src/ui/uiDoors.js), so its frames do not either.
+  const adventure = opts.adventure !== false;
   let benchBand = null, benchFb = null, benchRace = null, benchComms = null;
   const mountAuxCalm = hudState === 'calm' || hudState === 'teach' || hudState === 'fight' || hudState === 'news-long' || hudState === 'world-prompt';
   let auxMods = null;
@@ -2736,9 +2738,9 @@ async function mountFlightHud(opts = {}) {
     document.querySelector('.fb-pill-btn')?.remove();
     document.getElementById('field-build-root')?.remove();
     document.getElementById('race-tape')?.remove();
-    benchComms = auxMods[0].createComms(ctx);
+    benchComms = auxMods[0].createComms(ctx, { adventure });
   }
-  const hud = createHud(ctx, null);
+  const hud = createHud(ctx, null, { adventure });
   // CARGO-BAG-UI: `?bag=empty|half|full|over|gear|salvage|picked|drag|split|sealed` opens the bag
   // in flight over a seeded hold (the real module, the real intents).
   const bagFixture = params.get('bag');
@@ -2774,7 +2776,7 @@ async function mountFlightHud(opts = {}) {
   }
   if (mountAuxCalm && auxMods) {
     benchBand = auxMods[1].createBandHud(ctx);
-    benchFb = auxMods[2].createFieldBuildMode({ state, bus, registry });
+    if (adventure) benchFb = auxMods[2].createFieldBuildMode({ state, bus, registry });
     benchRace = auxMods[3].mountRacingHud({ root: hudRoot, bus, state, screens: manager });
     if (hudState === 'calm') {
       bus.emit('contactHail:availability', { enabled: true, targetId: 11, kind: 'trader', label: 'Hail Relief-Freighter' });
@@ -2895,7 +2897,7 @@ async function mountFlightHud(opts = {}) {
 
 /** Flight HUD plus the Crucible run readout, in the swarm state the demo plays. */
 async function mountCrucibleHud() {
-  await mountFlightHud({ dockCue: false });
+  await mountFlightHud({ dockCue: false, adventure: false });
   document.body.classList.add('sf-swarm-flight');
   const run = state.run || (state.run = {});
   run.kind = 'survival';

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { createPromptDeck } from '../src/ui/promptDeck.js';
-import { createEncounterChoicePrompt } from '../src/ui/encounterChoicePrompt.js';
+import { createSwarmWagerPrompt } from '../src/ui/swarmWagerPrompt.js';
 import { createUiInput } from '../src/ui/input.js';
 import { promptDeckDocument } from './helpers/prompt-deck.mjs';
 
@@ -69,7 +69,7 @@ test('the first Escape during a live Swarm round opens Pause even with a wager d
     getActiveScreenDef: () => null,
   };
   const deck = createPromptDeck({ document: doc, state, bus });
-  const adapter = createEncounterChoicePrompt({ document: doc, state, bus });
+  const adapter = createSwarmWagerPrompt({ document: doc, state, bus });
   const input = createUiInput({ state, bus }, screenManager);
   const verdicts = [];
   bus.on('swarm:eventVerdict', (payload) => verdicts.push(payload));

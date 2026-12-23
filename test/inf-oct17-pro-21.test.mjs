@@ -125,11 +125,13 @@ async function mountUi(t) {
     './physicsVenues.js': ['installPhysicsVenueHooks', 'mountPhysicsVenueHud'],
   };
   const rootUrl = new URL('../src/ui/uiRoot.js?window-title-wiring', import.meta.url).href;
+  const doorsUrl = new URL('../src/ui/uiDoors.js', import.meta.url).href;
   const hook = registerHooks({
     resolve(specifier, context, nextResolve) {
-      const names = context.parentURL === rootUrl && mounts[specifier];
+      const names = (context.parentURL === rootUrl || context.parentURL === doorsUrl) && mounts[specifier];
       if (!names) return nextResolve(specifier, context);
-      const source = names.map(name => `export function ${name}() { return Object.assign(() => {}, {
+      const source = names.map(name => `export function ${name}() { (globalThis.__sfBuilt ||= []).push('${name}'); return Object.assign(() => {}, {
+        mountAdventure() { globalThis.__sfBuilt.push('${name}:adventure'); }, unmountAdventure() {},
         destroy() {}, dispose() {}, frame() {}, isModalOpen() { return false; },
         frameTasks: { register() { return {}; } },
       }); }`).join('\n');
@@ -259,4 +261,29 @@ test('the real UI root installs a state-driven title without a command bar or HU
   applyLaneMode(state, bus, 'flight');
   bus.emit('sector:enter', { sectorId: state.world.currentSectorId });
   expectTitle('SpaceFace');
+});
+
+test('the real UI root builds nothing of Adventure for a Swarm run, and all of it for Adventure', async t => {
+  globalThis.__sfBuilt = [];
+  t.after(() => { delete globalThis.__sfBuilt; });
+  const { state, bus, owner } = await mountUi(t);
+  const adventure = ['createComms:adventure', 'createHud:adventure', 'createMarketNews', 'createPhysicalJobsPrompt',
+    'mountNemesisComms', 'createEncounterChoicePrompt', 'createAftermathChoicePrompt',
+    'createLawfulInspectionPrompt', 'createWingmanRadial'];
+  const built = () => adventure.filter(name => globalThis.__sfBuilt.includes(name));
+  assert.deepEqual(built(), [], 'the title builds none of it');
+
+  bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm' } });
+  state.run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED });
+  state.run.phase = 'active';
+  applyLaneMode(state, bus, 'flight');
+  bus.emit('game:started', {});
+  owner.doors.sync();
+  assert.deepEqual(built(), []);
+  assert.deepEqual(owner.doors.mountedIds(), ['swarmRunHud', 'swarmWagerPrompt']);
+
+  bus.emit('game:new', {});
+  assert.deepEqual(built(), adventure);
+  assert.equal(owner.swarmRunHud, null);
+  assert.equal(owner.swarmWagerPrompt, null);
 });

@@ -1,34 +1,16 @@
-// FND-STRUCT-DOOR-UI: every interface mount declares its door, and the wrong door never
-// mounts it. The manifest is the contract; syncUiDoorMounts is the production sync that
-// enforces it at run boundaries; the named producers (comms gate, berth offer, ceres
-// offer, pro-experiences frame, window title) read the same inSwarmRun predicate.
+// FND-STRUCT-DOOR-UI: a piece of the interface that belongs to one game is built by that game's door
+// and by nothing else. A Swarm run never builds an Adventure piece, not even for a moment on the way in.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createBus } from '../src/core/eventBus.js';
 import { inSwarmRun } from '../src/ui/swarmGlass.js';
-import {
-  UI_MOUNT_MANIFEST,
-  resolveUiMountDoor,
-  syncUiDoorMounts,
-  uiDoorForState,
-  uiMountIdsForState,
-} from '../src/ui/uiRoot.js';
+import { UI_DOOR_ROWS, createUiDoors, rowDoor } from '../src/ui/uiDoors.js';
 import { composeWindowTitle } from '../src/ui/windowTitle.js';
 import { arenaGatesComms } from '../src/ui/comms.js';
 import { resolveBerthOffer } from '../src/ui/flightHelm.js';
-import { createCeresWinchingPrompt } from '../src/ui/ceresWinchingPrompt.js';
-import { presentProExperiencesFrame } from '../src/features/proExperiencesBrowser.js';
 import { fakeDom } from './helpers/fake-dom.mjs';
 import { createWingmanRadial } from '../src/ui/wingmanRadial.js';
-
-const ADVENTURE_IDS = [
-  'proExperiences', 'nemesisComms', 'encounterChoicePrompt', 'aftermathChoicePrompt',
-  'longBerthPrompt', 'crewPrompt', 'lawfulInspectionPrompt', 'wingmanRadial',
-  'physicalJobsPrompt', 'blackFlagPrompt', 'logbookRecap', 'marketNews',
-  'sectorLawPresenter', 'contactHailPrompt', 'flightHelmBerth', 'cargoBar',
-  'cargoBag', 'cloakPill', 'ridePill', 'fieldBuild',
-];
 
 const swarmState = (overrides = {}) => ({
   mode: 'flight',
@@ -36,44 +18,86 @@ const swarmState = (overrides = {}) => ({
 });
 const adventureState = () => ({ mode: 'flight', run: { kind: 'adventure', phase: 'inactive', ruleset: null } });
 
-test('every manifest row declares a valid door, and the Adventure surface is adventure-only', () => {
-  const byId = new Map(UI_MOUNT_MANIFEST.map((row) => [row.id, row]));
-  for (const row of UI_MOUNT_MANIFEST) {
-    assert.ok(['adventure', 'swarm', 'both'].includes(row.door), `${row.id} declares door ${row.door}`);
-  }
-  for (const id of ADVENTURE_IDS) {
-    assert.equal(byId.get(id)?.door, 'adventure', `${id} is declared adventure`);
-  }
-  assert.equal(byId.get('swarmRunHud')?.door, 'swarm', 'the Swarm panel is swarm-only');
-  assert.equal(byId.get('hud')?.door, 'both');
-  assert.equal(byId.get('promptDeck')?.door, 'both');
+const swarmLaunch = { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm' } };
+
+function glass(state) {
+  const bus = createBus();
+  const calls = [];
+  const row = (id, door) => ({ id, door, mount: () => calls.push(`+${id}`), unmount: () => calls.push(`-${id}`) });
+  const ui = { ctx: { bus, state }, state };
+  // A row that names no door is Adventure's.
+  const doors = createUiDoors(ui, [row('plate', 'swarm'), row('hail'), row('news', 'adventure')]);
+  const said = () => calls.splice(0).join(' ');
+  return { bus, state, doors, said };
+}
+
+test('a Swarm launch builds only Swarm pieces, all the way from the title and through Again', () => {
+  const g = glass({ mode: 'menu', run: { kind: 'adventure', phase: 'inactive' } });
+  assert.equal(g.said(), '', 'the title builds neither game');
+
+  g.bus.emit('game:new', swarmLaunch);
+  assert.equal(g.said(), '+plate');
+  g.doors.sync();
+  // The world is flying a few frames before the run is: that is still the old state talking.
+  g.state.mode = 'flight';
+  g.doors.sync();
+  g.bus.emit('game:started', {});
+  g.doors.sync();
+  g.state.run = swarmState().run;
+  g.doors.sync();
+  g.doors.sync();
+  g.state.run.phase = 'ended';
+  g.doors.sync();
+  g.bus.emit('game:new', swarmLaunch);
+  g.state.run = { kind: 'adventure', phase: 'inactive' };
+  g.doors.sync();
+  g.bus.emit('game:started', {});
+  g.doors.sync();
+  g.state.run = swarmState().run;
+  g.doors.sync();
+  assert.equal(g.said(), '', 'nothing was built or torn down on the way');
+
+  g.state.mode = 'menu';
+  g.bus.emit('game:exitToMenu', {});
+  assert.equal(g.said(), '-plate');
 });
 
-test('a Swarm run mount list contains no Adventure id; an Adventure list contains no Swarm panel', () => {
-  const swarmIds = uiMountIdsForState(swarmState());
-  for (const id of ADVENTURE_IDS) {
-    assert.equal(swarmIds.includes(id), false, `Swarm must not mount ${id}`);
-  }
-  assert.ok(swarmIds.includes('swarmRunHud'), 'Swarm mounts its run plate');
-  assert.ok(swarmIds.includes('hud') && swarmIds.includes('promptDeck') && swarmIds.includes('comms'),
-    'shared glass mounts in both doors');
+test('Adventure is built before its world announces itself, and a refused load leaves a Swarm run alone', () => {
+  const g = glass({ mode: 'menu', run: null });
+  g.bus.emit('game:load', { slot: 'auto' });
+  assert.equal(g.said(), '+hail +news', 'mounted in time to hear save:loaded');
+  g.state.mode = 'flight';
+  g.bus.emit('save:loaded', {});
+  g.doors.sync();
+  assert.equal(g.said(), '');
 
-  const adventureIds = uiMountIdsForState(adventureState());
-  for (const id of ADVENTURE_IDS) {
-    assert.ok(adventureIds.includes(id), `Adventure mounts ${id}`);
-  }
-  assert.equal(adventureIds.includes('swarmRunHud'), false, 'Adventure must not mount the Swarm panel');
+  g.bus.emit('game:new', swarmLaunch);
+  assert.equal(g.said(), '-hail -news +plate');
+  g.state.run = swarmState().run;
+  g.bus.emit('game:started', {});
+  g.doors.sync();
+  g.bus.emit('game:load', { slot: 'quick' });
+  g.bus.emit('save:error', { reason: 'load_failed' });
+  g.doors.sync();
+  assert.equal(g.said(), '', 'F9 that never restores changes nothing');
+  g.bus.emit('save:restoring', {});
+  g.doors.sync();
+  assert.equal(g.said(), '-plate +hail +news', 'and holds while the ended run is still in state');
 });
 
-test('a new module with no declared door defaults to Adventure only', () => {
-  assert.equal(resolveUiMountDoor({ id: 'brandNewSurface' }), 'adventure');
-  assert.equal(resolveUiMountDoor({ id: 'x', door: 'nonsense' }), 'adventure');
-  assert.equal(uiDoorForState(swarmState()), 'swarm');
-  assert.equal(uiDoorForState(adventureState()), 'adventure');
-  assert.equal(uiDoorForState({}), 'adventure');
-  const rows = [{ id: 'brandNewSurface' }, { id: 'sharedThing', door: 'both' }];
-  assert.deepEqual(uiMountIdsForState(swarmState(), rows), ['sharedThing']);
-  assert.deepEqual(uiMountIdsForState(adventureState(), rows), ['brandNewSurface', 'sharedThing']);
+test('a launch that fails and is tried again opens the same door', () => {
+  const g = glass({ mode: 'menu', run: null });
+  g.bus.emit('game:new', swarmLaunch);
+  g.bus.emit('game:startFailed', { code: 'X' });
+  assert.equal(g.said(), '+plate -plate');
+  g.bus.emit('game:retryStart', {});
+  assert.equal(g.said(), '+plate');
+});
+
+test('the table: the wager and the run plate are Swarm\'s, every other piece is Adventure\'s', () => {
+  assert.deepEqual(UI_DOOR_ROWS.filter((row) => rowDoor(row) === 'swarm').map((row) => row.id),
+    ['swarmRunHud', 'swarmWagerPrompt']);
+  assert.equal(new Set(UI_DOOR_ROWS.map((row) => row.id)).size, UI_DOOR_ROWS.length);
 });
 
 test('inSwarmRun is the one live-survival predicate, whatever the ruleset', () => {
@@ -86,40 +110,6 @@ test('inSwarmRun is the one live-survival predicate, whatever the ruleset', () =
   assert.equal(inSwarmRun(adventureState()), false);
   assert.equal(inSwarmRun({}), false);
   assert.equal(inSwarmRun(null), false);
-});
-
-test('the production door sync mounts and tears down rows at the boundary, idempotently', () => {
-  const calls = [];
-  const host = {};
-  const rows = {};
-  for (const row of UI_MOUNT_MANIFEST) {
-    if (row.door === 'both') continue;
-    const id = row.id;
-    rows[id] = {
-      prop: id,
-      door: row.door,
-      mount: () => { calls.push(`mount:${id}`); host[id] = {}; },
-      unmount: () => { calls.push(`unmount:${id}`); host[id] = null; },
-    };
-  }
-  // As the old always-mount init left the glass: every row live at the menu.
-  for (const id of [...ADVENTURE_IDS, 'swarmRunHud']) host[id] = {};
-
-  const door = syncUiDoorMounts(host, rows, swarmState());
-  assert.equal(door, 'swarm');
-  for (const id of ADVENTURE_IDS) {
-    assert.equal(host[id], null, `${id} torn down for Swarm`);
-    assert.ok(calls.includes(`unmount:${id}`), `${id} unmount ran`);
-  }
-  assert.ok(host.swarmRunHud != null, 'Swarm panel mounted');
-
-  calls.length = 0;
-  syncUiDoorMounts(host, rows, swarmState());
-  assert.deepEqual(calls, [], 'a second sync at the same door is a no-op');
-
-  syncUiDoorMounts(host, rows, adventureState());
-  assert.equal(host.swarmRunHud, null, 'Swarm panel torn down for Adventure');
-  for (const id of ADVENTURE_IDS) assert.ok(host[id] != null, `${id} remounted for Adventure`);
 });
 
 test('the comms arena gate and the berth offer read the same door', () => {
@@ -147,33 +137,6 @@ test('the window title names the round in a survival run and the sector in Adven
   assert.equal(
     composeWindowTitle({ mode: 'flight', runKind: 'adventure', sectorName: 'Helios Prime', round: 7 }),
     'Adventure — Helios Prime');
-});
-
-test('an Adventure offer frame in a Swarm run neither throws nor reaches the deck', () => {
-  const bus = createBus();
-  const state = {
-    ...swarmState(),
-    ui: {},
-    playerId: 1,
-    entities: new Map(),
-    ceresWinchingOffer: { id: 'offer-1', headline: 'Hob', detail: 'Winch?', choices: [], playerLife: 1 },
-  };
-  const prompt = createCeresWinchingPrompt({ state, bus });
-  try {
-    assert.doesNotThrow(() => prompt.frame(), 'empty-choices Adventure offer in Swarm');
-    state.ceresWinchingOffer = { id: 'offer-2', headline: 'Hob', detail: 'Winch?', choices: [{ id: 'close' }], playerLife: 1 };
-    assert.doesNotThrow(() => prompt.frame(), 'choosable Adventure offer in Swarm');
-  } finally {
-    prompt.destroy();
-  }
-  // Adventure door keeps the same empty-offer discipline (no throw there either).
-  const advBus = createBus();
-  const advPrompt = createCeresWinchingPrompt({ state: { ...adventureState(), ui: {}, ceresWinchingOffer: state.ceresWinchingOffer }, bus: advBus });
-  try {
-    assert.doesNotThrow(() => advPrompt.frame());
-  } finally {
-    advPrompt.destroy();
-  }
 });
 
 test('the wingman radial destroy unmounts it: no DOM, no toggle, no receipt paint', () => {
@@ -235,11 +198,4 @@ test('the wingman radial destroy unmounts it: no DOM, no toggle, no receipt pain
   } finally {
     globalThis.document = previousDocument;
   }
-});
-
-test('the pro-experiences frame refuses to present inside a Swarm run', () => {
-  const bus = createBus();
-  const state = { ...swarmState(), render: { scene: null, renderer: null } };
-  assert.equal(presentProExperiencesFrame(state, bus, { bracket: { alpha: 0 } }), undefined);
-  assert.doesNotThrow(() => presentProExperiencesFrame(state, bus, { bracket: { alpha: 0 } }));
 });
