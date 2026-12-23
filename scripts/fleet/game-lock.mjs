@@ -283,7 +283,15 @@ const focusedTests = testCommand && inner.includes('--test')
 // Simulation benches and replays are plain Node: no window, no browser, no GPU. They held the one
 // game slot for eight minutes at a time with a dozen real games behind them (23 Dec). They run in the
 // same memory-capped job as named tests.
-const pureSim = /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])
+// A reviewer's own driver (own-tree -- node probe.mjs) is the same kind of run. One held the game slot for three
+// minutes with real games waiting (23 Dec). It counts as plain when its text names no browser and starts no process.
+function plainScript() {
+  if (!overlay || !/^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])) return false;
+  const file = inner.slice(1).find((a) => !a.startsWith('-'));
+  if (!file || !/\.[cm]?js$/.test(file)) return false;
+  try { return !/playwright|puppeteer|chromium|electron|blender|child_process|browser|headless/i.test(readFileSync(file, 'utf8')); } catch { return false; }
+}
+const pureSim = plainScript() || /^(?:.*[\\/])?node(?:\.exe)?$/i.test(inner[0])
   && /(?:^|[\\/])scripts[\\/](?:bench-sim-fight|sf-sim|engine[\\/]behaviour-lock)\.mjs$/.test(inner[1] || '');
 // One replay at a time peaks under 1 GB (27 recorded 23 Dec, 580 to 927 MiB); it need not hold three.
 const oneReplay = pureSim && /behaviour-lock\.mjs$/.test(inner[1]) && inner.includes('--jobs=1');
