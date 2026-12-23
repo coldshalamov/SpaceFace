@@ -41,8 +41,12 @@
 //
 // The Rope is the exception (PLAY-ROPE-FIRST-LESSON). It is learned when a wreck sticks to the haul,
 // not when F is pressed, so its row keeps the first rounds until one has, and the other tools' lines
-// wait for a later run. Its last line, "F lets go.", belongs to no round (`sideLesson`): it stands
+// wait for a later run. Its last line, "F lets go.", belongs to no round (`sideLessons`): it stands
 // beside the haul once three ships are stuck, and whatever else is on the glass makes way for it.
+//
+// Three more like it (PLAY-ROPE-SECOND-TRY) are for the pilot who gets stuck, each once a run: he swings
+// and hits nothing, his first haul is gone and he has not thought of roping a wreck, or a haul bounced off
+// a ship that would break if he let go at it. A pilot none of that happens to never sees them.
 //
 // ── Why the state is module-level, not owned by the mount ────────────────────────────────────
 //
@@ -60,11 +64,15 @@ import {
   swarmTeachingVerb,
   isPlayerThrowTag,
   swarmRoundLesson,
+  SWARM_BOUNCE_LESSON,
   SWARM_FIRST_FACTS,
   SWARM_HAUL_LESSON,
   SWARM_HAUL_LESSON_AT,
   SWARM_LESSON_DONE_AFTER,
   SWARM_ROPE_LESSON_ROUNDS,
+  SWARM_SWING_LESSON,
+  SWARM_SWING_LESSON_AFTER_S,
+  SWARM_WRECK_LESSON,
   SWARM_TEACHING_TTL_S,
   SWARM_TEACH_MECHANIC,
   SWARM_TEACH_MECHANIC_BY_ENEMY,
@@ -234,6 +242,8 @@ const LOOSE_SETTLE_S = 1;
 const SHIP_CLEAR_PX = 16;
 /** The haul's own word (LITTERING, LARCENY) has the space beside the ball this long, in game seconds. */
 const HAUL_WORD_S = 0.8;
+/** And this long where a haul let go has burst. */
+const HAUL_BURST_WORD_S = 1.2;
 
 function enemyIdOf(e) {
   return e && e.data && typeof e.data.lootTableId === 'string' ? e.data.lootTableId : '';
@@ -271,6 +281,22 @@ function nearest(list, from) {
     if (d < bestD) { bestD = d; best = e; }
   }
   return best;
+}
+
+/**
+ * A dead ship lying about: the piece of it that can stick, and on no haul now. The page is told neither of
+ * those outright, only what the piece is and that one aboard has no collider (src/render/haulPresentation.js).
+ */
+function isLooseWreck(e) {
+  const data = e && e.type === 'wreck' && e.alive !== false && e.pos && e.collides !== false ? e.data : null;
+  return !!data && Number.isFinite(data.killedAt) && data.playerWreck !== true && data.collisionTearOff !== true
+    && (data.fracturePiece == null || data.fracturePiece === 'remainder');
+}
+
+/** The body on the pilot's Rope, or null. The picture's own line may lag the simulation's by a frame or two. */
+function ropedId(state) {
+  const tether = state?.player?.tether;
+  return displayedPlayerLine(state)?.targetId ?? (tether?.active ? tether.targetId : null) ?? null;
 }
 
 /** The biggest group of `list` around one member, by `inside(member, other)`. Ids, or [] below `min`. */
@@ -372,26 +398,39 @@ const cards = new Map();
  */
 let roundLesson = null;
 /**
- * The line that belongs to no round, beside the haul. Same record, plus { coreId, reachWu: how far the
- * ball reaches from its core, dueS: the game time it may show from }. While it is up the round's own
- * line is off the glass, and comes back after it.
+ * The lines that belong to no round, armed and in the order they go first (SIDE_LESSON_ORDER). Same record;
+ * the haul's own also has { coreId, reachWu: how far the ball reaches from its core }. While one is up the
+ * round's own line is off the glass, and comes back after it.
  */
-let sideLesson = null;
+let sideLessons = [];
+const SIDE_LESSON_ORDER = [SWARM_BOUNCE_LESSON, SWARM_HAUL_LESSON, SWARM_WRECK_LESSON, SWARM_SWING_LESSON];
+/** One of them has the glass next, or the haul's word before it: no card may take it first. */
+let sideDue = false;
+/** While one of them is armed, the haul's own word has the glass to itself until this game time. */
+let haulWordUntilS = 0;
 /**
- * What this run has already shown the pilot can do. The profile is written by the simulation and is
- * read here only for earlier runs. `aboard` counts the ships stuck to the haul: `haul:shed` says how
- * many it took, not how many are left.
+ * What this run has already shown of the pilot. The profile is written by the simulation and is read here
+ * only for earlier runs.
+ *   { did: the `toolsSeen` keys he has earned, shown: ids of the lines he has read, wave: the round he is in, or 0,
+ *     aboard: ships stuck to the haul (`haul:shed` says how many it took, not how many are left),
+ *     onRopeId, onRopeS: what the Rope's lesson has him swinging, and for how long,
+ *     lostHaul: his first haul is gone, bounced: { id, life } of the ship one bounced off }
  */
-const runFacts = { haulGrew: false, letGo: false, aboard: 0 };
+const runFacts = {};
 function forgetRun() {
-  runFacts.haulGrew = false;
-  runFacts.letGo = false;
-  runFacts.aboard = 0;
+  Object.assign(runFacts, { did: new Set(), shown: new Set(), wave: 0, aboard: 0, onRopeId: null, onRopeS: 0,
+    lostHaul: false, bounced: null });
+  haulWordUntilS = 0; // the next run has a clock of its own
+}
+forgetRun();
+/** Has the pilot done this, on this run or an earlier one by the profile? `key` is one of its `toolsSeen`. */
+function pilotHas(key) {
+  if (runFacts.did.has(key)) return true;
+  try { return Number(loadCrucibleMeta().toolsSeen?.[key]) > 0; } catch { return false; }
 }
 /** The lesson on the glass right now, or null. There is one set of words, so never two. */
 function shownLesson() {
-  if (sideLesson && sideLesson.visible) return sideLesson;
-  return roundLesson && roundLesson.visible ? roundLesson : null;
+  return sideLessons.find((rl) => rl.visible) || (roundLesson && roundLesson.visible ? roundLesson : null);
 }
 /** True while the Rope row holds the round: nothing else is taught until a ship has stuck. */
 function ropeHoldsTheRound() {
@@ -437,7 +476,8 @@ function stopAllVeilWatches() {
 export function resetSwarmTeachingSession() {
   retryCounter = null;
   roundLesson = null;
-  sideLesson = null;
+  sideLessons = [];
+  sideDue = false;
   forgetRun();
   seen.clear();
   usedMechanics.clear();
@@ -521,7 +561,7 @@ function lessonMechanic(lesson) {
  * null. `wave` is null for a line that belongs to no round.
  */
 export function swarmRoundLessonState() {
-  const rl = shownLesson() || roundLesson || sideLesson;
+  const rl = shownLesson() || roundLesson || sideLessons[0];
   if (!rl) return null;
   return { wave: rl.wave, id: rl.lesson.id, visible: rl.visible, step: rl.step, line: rl.line || '' };
 }
@@ -829,7 +869,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     // The lesson is the one instruction while it stands beside its subject: lane cards wait. They
     // also wait out its lead-in, or a card seated there would hold the first line back for its read.
     // Only what killed the pilot last run is read before the round's own line.
-    if (shownLesson() || sideLesson?.due) return;
+    if (shownLesson() || sideDue) return;
     const held = !!roundLesson && (roundLesson.due || !leadOver(roundLesson));
     for (const rec of cards.values()) {
       if (rec.status === 'visible') return;
@@ -919,7 +959,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     const up = shownLesson();
     if (up) hideLesson(up);
     roundLesson = null;
-    sideLesson = null;
+    sideLessons = [];
+    sideDue = false;
     forgetRun();
     // A first lesson still waiting its turn was never on the glass: it has not been taught yet.
     const lesson = cards.get(FIRST_TELEKINESIS_ID);
@@ -1084,6 +1125,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     const el = pinEl();
     if (!el) return;
     rl.visible = true;
+    runFacts.shown.add(rl.lesson.id);
     rl.line = ''; // another line may have had the glass since: its words are still on the element
     el.hidden = false; // first, or the words are measured as nothing and placed as if they had no width
     paintLesson(rl);
@@ -1106,23 +1148,107 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     if (rl && rl.visible) { hideLesson(rl); seatNext(); }
   }
 
-  /** Drop the haul's line. The round's own, which stepped aside for it, is read again before any card. */
-  function endSideLesson() {
-    const rl = sideLesson;
-    sideLesson = null;
-    if (rl && rl.visible) { hideLesson(rl); readLessons(); }
+  /** Arm a line that belongs to no round, unless this pilot has done what it asks for. Its record, or null. */
+  function armSideLesson(lesson) {
+    const armed = sideLessons.find((rl) => rl.lesson === lesson);
+    if (armed || pilotHas(lesson.seen)) return armed || null;
+    const rl = lessonRecord(null, lesson);
+    sideLessons = SIDE_LESSON_ORDER.map((row) => (row === lesson ? rl : sideLessons.find((other) => other.lesson === row)))
+      .filter(Boolean);
+    return rl;
+  }
+
+  /** Take the armed lines `over` answers for off the list, and their words off the glass. True when one went. */
+  function dropSideLessons(over) {
+    const left = sideLessons.filter((rl) => !over(rl));
+    if (left.length === sideLessons.length) return false;
+    const up = shownLesson();
+    sideLessons = left;
+    if (up && up !== roundLesson && !left.includes(up)) hideLesson(up);
+    return true;
+  }
+
+  /** The same, and the round's own line, which stepped aside for them, is read again before any card. */
+  function endSideLessons(over) {
+    if (dropSideLessons(over)) readLessons();
   }
 
   /** The pilot did it: the words go at once. The profile files the verb (survivalRecords). */
   function lessonDone(receipt) {
     if (roundLesson && roundLesson.lesson.done === receipt) setRoundLesson(null);
-    if (sideLesson && sideLesson.lesson.done === receipt) endSideLesson();
+    endSideLessons((rl) => rl.lesson.done === receipt);
   }
 
-  function lessonRecord(wave, lesson, more = null) {
+  /** The ship the haul bounced off, while it lives. */
+  function bouncedOff() {
+    const ship = runFacts.bounced && state?.entities?.get?.(runFacts.bounced.id);
+    return ship && ship.alive !== false && (ship.occupantGeneration ?? null) === runFacts.bounced.life ? ship : null;
+  }
+
+  /** The living hostile whose side is nearest this point: a knock says where the haul met it, not whom. */
+  function hostileAt({ x, z }) {
+    let best = null;
+    let bestD = Infinity;
+    for (const e of readFloor(state).hostiles) {
+      const d = Math.hypot(e.pos.x - x, e.pos.z - z) - (Number(e.radius) || 0);
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    return best ? { id: best.id, life: best.occupantGeneration ?? null } : null;
+  }
+
+  /** Is there no more occasion for this line, whatever happens next? */
+  function sideLessonOver({ lesson }) {
+    if (lesson === SWARM_SWING_LESSON) return !ropeHoldsTheRound();
+    if (lesson === SWARM_WRECK_LESSON) return runFacts.wave > SWARM_ROPE_LESSON_ROUNDS;
+    if (lesson === SWARM_BOUNCE_LESSON) return !bouncedOff();
+    return false;
+  }
+
+  /** What a line of no round stands beside now, or null while it would be the wrong thing to say: then at once. */
+  function sideSubject(rl) {
+    switch (rl.lesson.subject) {
+      case 'onRope': {
+        const id = ropedId(state);
+        return id == null ? null : [id];
+      }
+      case 'looseWreck': {
+        // With something on the Rope the key lets go. The words stay by one wreck: which one does not matter.
+        const player = state.entities.get(state.playerId);
+        if (ropedId(state) != null || !player?.pos || player.alive === false) return null;
+        if (rl.visible && isLooseWreck(state.entities.get(rl.subjectIds[0])) && subjectPoint(rl.subjectIds)) return rl.subjectIds;
+        const near = nearest([...state.entities.values()].filter((e) => isLooseWreck(e) && project(e.pos.x, e.pos.z)), player);
+        return near ? [near.id] : [];
+      }
+      case 'bouncedOff': {
+        const ship = bouncedOff();
+        if (!ship || runFacts.aboard < SWARM_HAUL_LESSON_AT) return null;
+        // The heaviest ship this haul would break if he let go now, when the page is told (simReadModel.js).
+        const strength = state.lineProgression?.presentationHold?.strength;
+        return Number.isFinite(strength) && ship.mass > strength ? null : [ship.id];
+      }
+      default: return swarmLessonSubject(state, rl.lesson, rl.coreId) || [];
+    }
+  }
+
+  /** The Rope's lesson is up and he is swinging something. After five seconds with nothing stuck, say how. */
+  function countSwing(passedS) {
+    const id = ropeHoldsTheRound() ? ropedId(state) : null;
+    if (id == null || id !== runFacts.onRopeId) { runFacts.onRopeId = id; runFacts.onRopeS = 0; return; }
+    runFacts.onRopeS += passedS;
+    if (runFacts.onRopeS >= SWARM_SWING_LESSON_AFTER_S) armSideLesson(SWARM_SWING_LESSON);
+  }
+
+  /** A haul is gone, thrown or dropped. The first time, in a round that teaches the Rope, say what to do next. */
+  function haulGone() {
+    if (runFacts.lostHaul || !(runFacts.wave >= 1 && runFacts.wave <= SWARM_ROPE_LESSON_ROUNDS)) return;
+    runFacts.lostHaul = true;
+    armSideLesson(SWARM_WRECK_LESSON);
+  }
+
+  function lessonRecord(wave, lesson) {
     lessonBeat = LESSON_BEAT_S; // read the floor on the very next frame
     return { wave, lesson, step: 'lines', visible: false, subjectIds: [], lastSeenS: -Infinity, line: '',
-      waitedS: 0, waitedAt: null, due: false, looseId: null, looseS: 0, pickId: null, pickS: 0, ...more };
+      waitedS: 0, waitedAt: null, due: false, looseId: null, looseS: 0, pickId: null, pickS: 0 };
   }
 
   /**
@@ -1133,7 +1259,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   function lessonForRound(wave) {
     let profile = null;
     try { profile = loadCrucibleMeta(); } catch { profile = null; }
-    const roped = runFacts.haulGrew || Number(profile?.toolsSeen?.haul) > 0;
+    const roped = runFacts.did.has('haul') || Number(profile?.toolsSeen?.haul) > 0;
     const rope = swarmRoundLesson(1);
     if (wave >= 1 && wave <= SWARM_ROPE_LESSON_ROUNDS && !roped) return lessonRecord(wave, rope);
     const lesson = swarmRoundLesson(wave);
@@ -1175,8 +1301,11 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       ids = rl.subjectIds; // the cast is open: time almost stops, the boxed pack stays put
     } else if (!leadOver(rl)) {
       return false;
+    } else if (rl.wave == null) {
+      ids = sideSubject(rl);
+      if (!ids) return false;
     } else if (lessonPowerReady(state, rl.lesson)) {
-      ids = swarmLessonSubject(state, rl.lesson, rl.coreId) || [];
+      ids = swarmLessonSubject(state, rl.lesson) || [];
       if (rl.lesson.loose && !(ids.length && subjectPoint(ids))) {
         ids = looseSubject(rl);
         step = 'loose';
@@ -1188,7 +1317,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     return nowS - rl.lastSeenS <= LESSON_GRACE_S;
   }
 
-  /** Which line is on the glass: the haul's when it is due, else the round's, else a lane card may seat. */
+  /** Which line is on the glass: the first that is due of no round, else the round's, else a lane card may seat. */
   function readLessons() {
     lessonBeat = 0;
     const clear = isSwarmRun(state) && !veilIsUp();
@@ -1196,29 +1325,34 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     const simS = Number(state?.simTime) || 0;
     if (roundLesson) {
       const rl = roundLesson;
-      if (clear && rl.waitedAt != null) rl.waitedS += Math.max(0, simS - rl.waitedAt);
+      const passedS = clear && rl.waitedAt != null ? Math.max(0, simS - rl.waitedAt) : 0;
+      rl.waitedS += passedS;
       rl.waitedAt = clear ? simS : null;
+      if (clear) countSwing(passedS);
     }
+    dropSideLessons(sideLessonOver);
     // While the haul's own word is beside the ball nothing else speaks.
-    const word = clear && !!sideLesson && simS < sideLesson.dueS;
+    const word = clear && sideLessons.length > 0 && simS < haulWordUntilS;
     let next = null;
-    if (clear && !word && sideLesson && lessonBeatRead(sideLesson, nowS)) next = sideLesson;
-    else if (clear && !word && roundLesson && lessonBeatRead(roundLesson, nowS)) next = roundLesson;
-    if (sideLesson) sideLesson.due = word || next === sideLesson;
+    if (clear && !word) {
+      next = sideLessons.find((rl) => lessonBeatRead(rl, nowS)) || null;
+      if (!next && roundLesson && lessonBeatRead(roundLesson, nowS)) next = roundLesson;
+    }
+    sideDue = word || (!!next && next !== roundLesson);
     if (roundLesson) roundLesson.due = next === roundLesson;
     const up = shownLesson();
     if (up && up !== next) hideLesson(up);
     // One instruction at a time. A lane card already on the glass finishes its read before the round's
-    // line; the haul's cannot wait, so for that one the card steps aside and is read again afterwards.
+    // line; the others cannot wait, so for those the card steps aside and is read again afterwards.
     const card = visibleRecord();
-    if (next && card && next === sideLesson) standAside(card);
+    if (next && card && next !== roundLesson) standAside(card);
     seatNext();
     if (next && next.visible) paintLesson(next); // the pilot may have changed hands, or the key
     else if (next && !visibleRecord()) showLesson(next);
   }
 
   unsubs.push(onUiFrame((now, uiDt) => {
-    if (!roundLesson && !sideLesson) return true;
+    if (!roundLesson && !sideLessons.length) return true;
     lessonBeat += Number.isFinite(uiDt) ? uiDt : 0;
     // Everything that reads the floor or the document's style runs on this beat, never per frame
     // (the draft screen also hides the words through CSS the instant it opens).
@@ -1280,12 +1414,17 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     unsubs.push(() => { try { view.removeEventListener('keydown', onTargetKey, { capture: true }); } catch { /* gone */ } });
   }
   /** Letting go is learned once, with ships aboard or not: no line about it for the rest of the run. */
-  const ropeLetGo = () => { runFacts.letGo = true; lessonDone('ropeLaunch'); };
-  /** On this run, or an earlier one by the profile. */
-  const pilotHasLetGo = () => {
-    if (runFacts.letGo) return true;
-    try { return Number(loadCrucibleMeta().toolsSeen?.letGo) > 0; } catch { return false; }
+  const ropeLetGo = () => { runFacts.did.add('letGo'); lessonDone('ropeLaunch'); };
+  /** The haul's word is up for this long, and what is on the glass gives way to it. */
+  const giveWayToWord = (forS) => {
+    if (!sideLessons.length) return;
+    haulWordUntilS = (Number(state?.simTime) || 0) + forS;
+    sideDue = true;
+    const up = shownLesson();
+    if (up && up !== roundLesson) hideLesson(up);
   };
+  const haulLine = () => sideLessons.find((rl) => rl.lesson === SWARM_HAUL_LESSON);
+  const endHaulLine = () => endSideLessons((rl) => rl.lesson === SWARM_HAUL_LESSON);
   if (bus && typeof bus.on === 'function') {
     // A first-sighting lesson arrives from the sim (survivalAnnounce emits it inside Swarm instead
     // of a voice line) so the three teachers can be sequenced at one door.
@@ -1307,6 +1446,10 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       retireMechanics([SWARM_TEACH_MECHANIC.rope, SWARM_TEACH_MECHANIC.tether]);
       const taught = taughtCatchMechanic(p);
       if (taught) retireMechanics([taught]);
+      if (state?.entities?.get?.(p.targetId)?.type === 'wreck') { runFacts.did.add('wreckRope'); lessonDone('wreckRoped'); }
+      // Whatever he took, that key lets go of it now: "rope a wreck" is wrong from this moment.
+      const up = shownLesson();
+      if (up && up.lesson === SWARM_WRECK_LESSON) hideLesson(up);
     }));
     unsubs.push(bus.on('tether:broken', (p) => {
       if (state?.playerId != null && p?.targetId === state.playerId && p.ownerId != null && p.ownerId !== state.playerId) {
@@ -1332,32 +1475,43 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       retireMechanics([SWARM_TEACH_MECHANIC.ropeThrow, SWARM_TEACH_MECHANIC.throw]);
       ropeLetGo();
     }));
-    unsubs.push(bus.on('haul:launched', ropeLetGo));
+    unsubs.push(bus.on('haul:launched', () => {
+      runFacts.aboard = 0;
+      if (runFacts.bounced) runFacts.did.add('throwBack');
+      ropeLetGo();
+      lessonDone('haulLaunched');
+    }));
     unsubs.push(bus.on('haul:grew', (p) => {
       if (!p) return;
-      runFacts.haulGrew = true;
+      runFacts.did.add('haul');
       runFacts.aboard = p.count;
       // The Rope is taught: the caption its key raises has nothing left to say.
       spend(SWARM_TEACH_MECHANIC.power('line'));
       lessonDone('haulGrew');
-      if (!sideLesson && p.count >= SWARM_HAUL_LESSON_AT && !pilotHasLetGo()) {
-        sideLesson = lessonRecord(null, SWARM_HAUL_LESSON, { dueS: 0 });
+      endSideLessons((rl) => rl.lesson === SWARM_WRECK_LESSON); // he has gone again without it
+      if (p.count >= SWARM_HAUL_LESSON_AT) {
+        if (bouncedOff()) armSideLesson(SWARM_BOUNCE_LESSON);
+        armSideLesson(SWARM_HAUL_LESSON);
       }
-      if (!sideLesson) return;
-      sideLesson.coreId = p.coreId;
-      sideLesson.reachWu = p.lumpRadius;
-      if (!p.word) return;
-      sideLesson.dueS = (Number(state?.simTime) || 0) + HAUL_WORD_S;
-      sideLesson.due = true;
-      if (sideLesson.visible) hideLesson(sideLesson);
+      const own = haulLine();
+      if (own) { own.coreId = p.coreId; own.reachWu = p.lumpRadius; }
+      if (p.word) giveWayToWord(HAUL_WORD_S);
     }));
     unsubs.push(bus.on('haul:caught', (p) => { runFacts.aboard = p.count; }));
     unsubs.push(bus.on('haul:shed', (p) => {
       runFacts.aboard = Math.max(0, runFacts.aboard - p.count);
-      if (runFacts.aboard === 0) endSideLesson(); // nothing is left to let go
-      else if (sideLesson) sideLesson.reachWu = p.lumpRadius;
+      // Remember the ship it bounced off, and say nothing yet. Once he has read the line, no other ship brings it back.
+      if (p.cause === 'ship' && !bouncedOff() && !runFacts.shown.has(SWARM_BOUNCE_LESSON.id)) runFacts.bounced = hostileAt(p);
+      const own = haulLine();
+      if (own) own.reachWu = p.lumpRadius;
+      if (runFacts.aboard === 0) endHaulLine(); // nothing is left to let go
+      if (shownLesson()?.lesson === SWARM_BOUNCE_LESSON) readLessons();
     }));
-    unsubs.push(bus.on('haul:dropped', () => { runFacts.aboard = 0; endSideLesson(); }));
+    unsubs.push(bus.on('haul:dropped', () => { runFacts.aboard = 0; endHaulLine(); haulGone(); }));
+    unsubs.push(bus.on('haul:burst', (p) => {
+      haulGone();
+      if (p?.word && p.struck >= 1) giveWayToWord(HAUL_BURST_WORD_S);
+    }));
     unsubs.push(bus.on('tether:whipImpact', (p) => {
       if (!p || typeof p !== 'object') return;
       if (!isHostileVictim(p.victimId)) return;
@@ -1411,6 +1565,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     unsubs.push(bus.on('run:waveStarted', (p) => {
       const wave = p && Number.isInteger(p.wave) ? p.wave : null;
       if (wave == null) return;
+      runFacts.wave = wave;
       const keepBrief = `swarm:brief:${wave}`;
       const keepRound = `swarm:round:${wave}`;
       for (const id of [...cards.keys()]) {
@@ -1515,7 +1670,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       // The lesson stays armed for the re-mount; its words re-seat on the next beat.
       const pin = doc.getElementById(LESSON_PIN_ID);
       if (pin && pin.parentNode) pin.parentNode.removeChild(pin);
-      for (const rl of [roundLesson, sideLesson]) if (rl) { rl.visible = false; rl.line = ''; }
+      for (const rl of [roundLesson, ...sideLessons]) if (rl) { rl.visible = false; rl.line = ''; }
       // The veil watch belongs to THIS lane's closures: a stale tick must not outlive the mount
       // (the re-mount re-arms it on the next seatNext when the veil is still up).
       stopVeilRecheck();

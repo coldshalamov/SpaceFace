@@ -58,6 +58,7 @@ export const SWARM_LESSON_DONE_AFTER = 2;
  *   lines    per device; `{key}` is `action`'s glyph, `{fire}` the fire control's
  *   then     the second line, shown while `stage` holds (the cast is open, the line is loaded …)
  *   done     the receipt that clears it (src/ui/swarmTeaching.js binds each to its bus event)
+ *   seen     the profile's `toolsSeen` key that keeps it off for good, on a line that belongs to no round
  *   leadS    game seconds with the picture up before `lines` may show (`then` never waits for it)
  *   loose    the first line when the subject is gone or off the glass: it stands beside whatever the
  *            Rope would take
@@ -120,9 +121,26 @@ export const SWARM_ROUND_LESSONS = Object.freeze({
 export const SWARM_ROPE_LESSON_ROUNDS = 3;
 
 /** The third Rope line. It belongs to no round: it shows when `SWARM_HAUL_LESSON_AT` ships are stuck. */
-export const SWARM_HAUL_LESSON = lesson({ id: 'letGo', verb: 'throw', subject: 'haul', action: 'tether',
+export const SWARM_HAUL_LESSON = lesson({ id: 'letGo', verb: 'throw', seen: 'letGo', subject: 'haul', action: 'tether',
   touchWord: 'Rope', lines: { kbm: '{key} lets go.' }, done: 'ropeLaunch' });
 export const SWARM_HAUL_LESSON_AT = 3;
+
+// Three more that belong to no round (PLAY-ROPE-SECOND-TRY), each only for the pilot who gets stuck
+// there, and once a run.
+
+/** The Rope's own lesson has had something on the Rope this long, in game seconds, and nothing has stuck. */
+export const SWARM_SWING_LESSON = lesson({ id: 'swing', verb: 'rope', seen: 'haul', subject: 'onRope', action: 'tether',
+  touchWord: 'Rope', lines: { kbm: 'Turn hard. It whips round.' }, done: 'haulGrew' });
+export const SWARM_SWING_LESSON_AFTER_S = 5;
+
+/** His first haul is gone, in a round that still teaches the Rope. Off the glass while the Rope holds anything. */
+export const SWARM_WRECK_LESSON = lesson({ id: 'wreck', verb: 'rope', seen: 'wreckRope', subject: 'looseWreck', action: 'tether',
+  touchWord: 'Rope', lines: { kbm: '{key} — rope a wreck. Go again.', touch: 'Tap {key} — rope a wreck. Go again.' },
+  done: 'wreckRoped' });
+
+/** His haul bounced off a ship. It waits for `SWARM_HAUL_LESSON_AT` aboard again: with fewer he only bounces again. */
+export const SWARM_BOUNCE_LESSON = lesson({ id: 'throwBack', verb: 'throw', seen: 'throwBack', subject: 'bouncedOff', action: 'tether',
+  touchWord: 'Rope', lines: { kbm: '{key} lets go. Hits harder.' }, done: 'haulLaunched' });
 
 /** The lesson Round `wave` teaches, or null (boss rounds, and every round past the ladder). */
 export function swarmRoundLesson(wave) {

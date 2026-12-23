@@ -1458,7 +1458,8 @@ export function bindFirstHourVerbs(bus, state) {
     }
     recorded.add(tool);
   }
-  offs.push(bus.on('run:started', () => recorded.clear()));
+  let bounced = false; // a haul on the Rope has met a ship too big for it, this run
+  offs.push(bus.on('run:started', () => { recorded.clear(); bounced = false; }));
   offs.push(bindToolDiscoveries(bus, state, recordToolSeen));
   offs.push(bus.on('run:waveStarted', p => {
     for (const tool of Object.keys(SWARM_TOOL_ROUNDS)) {
@@ -1466,11 +1467,17 @@ export function bindFirstHourVerbs(bus, state) {
     }
   }));
   offs.push(bus.on('massline:throw', p => { if (p?.cut?.accepted !== false) recordToolSeen('letGo'); }));
-  offs.push(bus.on('haul:launched', () => recordToolSeen('letGo')));
+  offs.push(bus.on('haul:launched', () => {
+    recordToolSeen('letGo');
+    if (bounced) recordToolSeen('throwBack');
+  }));
   offs.push(bus.on('haul:grew', () => recordToolSeen('haul')));
+  offs.push(bus.on('haul:shed', p => { if (p?.cause === 'ship') bounced = true; }));
   offs.push(bus.on('game:started', () => landed.clear()));
   offs.push(bus.on('tether:latched', p => {
-    if (p?.targetId != null && (p.sourceId == null || p.sourceId === state.playerId)) recordFirstHourVerb('rope');
+    if (p?.targetId == null || (p.sourceId != null && p.sourceId !== state.playerId)) return;
+    recordFirstHourVerb('rope');
+    if (state.entities?.get?.(p.targetId)?.type === 'wreck') recordToolSeen('wreckRope');
   }));
   offs.push(bus.on('telekinesis:cast', p => {
     if (p?.thrown > 0) recordFirstHourVerb('tk');

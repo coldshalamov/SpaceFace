@@ -141,9 +141,13 @@ export const UI_BENCH_SHOTS = Object.freeze([
   // the HUD — Swarm's teaching card, chain and round words, stunt column and kill feed; the alert
   // pills, the jettison confirm, the sector postcard, the tutorial card, the two prompt-deck
   // adapters, the hold plates; and the station's trade strip.
-  // The Rope's lines, each beside the thing it names: three ships stuck to the haul, and round 1's crate.
+  // The Rope's lines, each beside the thing it names: three ships stuck to the haul, and round 1's crate;
+  // then the pilot who is stuck: a dead ship to rope, and the ship his haul bounced off.
   { id: 'swarm-teach', screen: 'crucibleHud', overlay: 'teach-haul', backdrop: 'foundry' },
+  { id: 'swarm-teach-wreck', screen: 'crucibleHud', overlay: 'teach-wreck', backdrop: 'foundry' },
+  { id: 'swarm-teach-bounce', screen: 'crucibleHud', overlay: 'teach-bounce', backdrop: 'foundry' },
   { id: 'swarm-round1', screen: 'crucibleHud', overlay: 'teach', backdrop: 'foundry' },
+  { id: 'swarm-practice', screen: 'crucibleHud', overlay: 'practice', backdrop: 'foundry' },
   { id: 'swarm-chain', screen: 'crucibleHud', overlay: 'swarm-chain', backdrop: 'foundry' },
   { id: 'swarm-freight', screen: 'crucibleHud', overlay: 'swarm-freight', backdrop: 'foundry' },
   { id: 'swarm-haul-word', screen: 'crucibleHud', overlay: 'swarm-haul-word', backdrop: 'foundry' },

@@ -59,6 +59,16 @@ async function juice(B, scale = 0.4) {
 
 // ── Swarm ─────────────────────────────────────────────────────────────────────────────────────
 
+/** Practice: the ship's name on its plate and the button that brings the next one. */
+KINDS.set('practice', async (B) => {
+  const [{ createSwarmRunHud }, { survivalHud }] = await Promise.all([
+    import('../src/ui/swarmHudLayer.js'), import('../src/ui/survivalHud.js')]);
+  Object.assign(B.state, { mode: 'flight' });
+  Object.assign(B.state.run, { practice: true, phase: 'active', wave: 1 });
+  const hud = createSwarmRunHud({ bus: B.bus, readView: (st) => survivalHud.swarmRunView(st) });
+  hud.update(B.state);
+});
+
 /**
  * PLAY-ROPE-FIRST-LESSON: a Rope line the way the game raises it. The lane mounts with the projection
  * seam uiRoot hands it, and the body the line names stands up-left of the ship, so the words clear the
@@ -101,11 +111,26 @@ KINDS.set('teach', teachKind({
   body: { type: 'prop', radius: 18, data: { propRole: 'spill_crate' } }, reach: 18,
   raise(bus) { bus.emit('run:waveStarted', { wave: 1 }); },
 }));
+const threeAboard = (bus, core) => {
+  for (const count of [1, 2, 3]) bus.emit('haul:grew', { count, coreId: core.id, memberId: count, x: core.pos.x, z: core.pos.z,
+    dirX: 1, dirZ: 0, radius: 12, lumpRadius: 40, word: '', victimId: null });
+};
 KINDS.set('teach-haul', teachKind({
-  body: { type: 'prop', radius: 18, data: { propRole: 'spill_crate' } }, reach: 40,
-  raise(bus, core) {
-    for (const count of [1, 2, 3]) bus.emit('haul:grew', { count, coreId: core.id, memberId: count, x: core.pos.x, z: core.pos.z,
-      dirX: 1, dirZ: 0, radius: 12, lumpRadius: 40, word: '', victimId: null });
+  body: { type: 'prop', radius: 18, data: { propRole: 'spill_crate' } }, reach: 40, raise: threeAboard,
+}));
+// PLAY-ROPE-SECOND-TRY: his first haul is gone, and here is a dead ship; and the ship his haul bounced off.
+KINDS.set('teach-wreck', teachKind({
+  body: { type: 'wreck', radius: 12, collides: true, data: { parentType: 'ship', fracturePiece: 'remainder', killedAt: 0 } }, reach: 12,
+  raise(bus) {
+    bus.emit('run:waveStarted', { wave: 2 });
+    bus.emit('haul:dropped', { count: 1, coreId: 1 });
+  },
+}));
+KINDS.set('teach-bounce', teachKind({
+  body: { type: 'ship', team: 99, radius: 18, mass: 60, data: { lootTableId: 'reaver_pirate' } }, reach: 18,
+  raise(bus, ship) {
+    bus.emit('haul:shed', { count: 3, cause: 'ship', x: ship.pos.x, z: ship.pos.z, lumpRadius: 18 });
+    threeAboard(bus, ship);
   },
 }));
 
