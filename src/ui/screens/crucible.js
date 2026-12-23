@@ -94,7 +94,6 @@ import { injectOrreryScreens } from '../orrery/screenLayouts.js';
 import { injectCrucibleDoorLayouts } from '../orrery/crucible-doorLayouts.js';
 import { createDeathDial, initials as deathDialInitials } from '../orrery/deathDial.js';
 import { injectCrucibleResultsLayouts, injectRunOverLayouts, RUN_OVER_LIFT_SRC } from '../orrery/crucibleResultsLayouts.js';
-import { injectRunOverSheetLayouts } from '../orrery/runOverSheetLayouts.js';
 import { isPhone, mountPlace, seatPlace } from '../placeBackdrop.js';
 import { PILOT_BRANCHES, PILOT_EVOLUTIONS } from '../../data/pilotTree.js';
 import {
@@ -4822,7 +4821,6 @@ export const crucibleResultsScreen = {
     this._runOverKind = kind;
     rootEl.classList.add('sf-runover');
     rootEl.dataset.plate = kind;
-    injectRunOverSheetLayouts(rootEl.ownerDocument);
     this._lift?.dispose();
     this._lift = seatPlace(rootEl, 'service-lift', { drift: false });
     this._lift?.show();
@@ -4882,31 +4880,30 @@ export const crucibleResultsScreen = {
       } catch { /* the plate never breaks on a profile write */ }
     }
 
+    const facts = el('div', 'sf-runover__facts');
     const rows = el('div', 'sf-runover__rows');
-    const row = (label, main, detail = '', teach = null, parent = null) => {
+    const loadout = el('div', 'sf-runover__rows sf-runover__loadout');
+    facts.appendChild(rows);
+    facts.appendChild(loadout);
+    plate.appendChild(facts);
+    const row = (label, main, detail = '', teach = null, parent = rows, mainClass = '') => {
       const r = el('div', 'sf-runover__row');
       r.appendChild(keepInk(el('p', 'sf-runover__label', label)));
       const body = el('div', 'sf-runover__body');
-      body.appendChild(el('p', 'sf-runover__main', main));
+      body.appendChild(el('p', 'sf-runover__main' + mainClass, main));
       if (detail) body.appendChild(el('p', 'sf-runover__detail', detail));
       if (teach?.killerAnswer) body.appendChild(el('p', 'sf-runover__detail sf-runover__answer', teach.killerAnswer));
-      if (teach?.nextRound) body.appendChild(el('p', 'sf-runover__detail sf-runover__next', pickWords(teach.nextRound)));
       r.appendChild(body);
-      (parent || rows).appendChild(r);
+      parent.appendChild(r);
       return r;
     };
-    let rowsAppended = false;
     if (kind === 'defeat') {
       const killer = runOverKiller(result);
       row('Killed by', killer.name, killer.detail, result.teach);
-      plate.appendChild(rows);
-      rowsAppended = true;
     }
-    // Your best moment — the strongest reversal of the run, its own row (replay on
-    // request in the foot; Again always wins over it). No moment, no row.
-    if (bestMomentLine) {
-      row('Best moment', bestMomentLine);
-      if (!rowsAppended) { plate.appendChild(rows); rowsAppended = true; }
+    if (bestMomentLine) row('Best moment', bestMomentLine);
+    if (kind === 'defeat' && result.teach?.nextRound) {
+      row('Next round', pickWords(result.teach.nextRound), '', null, loadout, ' sf-runover__next');
     }
 
     const pilot = ctx?.state?.run?.pilot || null;
@@ -4965,12 +4962,12 @@ export const crucibleResultsScreen = {
       buildBody.appendChild(seller);
     }
     buildRow.appendChild(buildBody);
-    plate.appendChild(buildRow);
+    loadout.appendChild(buildRow);
     // fh2-u-endless-twists — past round 30 Run Over reads the beaten-twist ledger back:
     // every named twist the run cleared, in order. After the build sentence, never
     // between the killer and the build. No ledger, no row.
     const twistsLine = runOverTwistsLine(result);
-    if (twistsLine) row('Twists beaten', twistsLine.main, twistsLine.detail, null, plate);
+    if (twistsLine) row('Twists beaten', twistsLine.main, twistsLine.detail);
     // The figures stand here, after the build sentence (see the profile read above).
     const figs = keepInk(el('div', 'sf-runover__figures'));
     const deltas = runOverFigureDeltas(result, profile);
@@ -5001,7 +4998,7 @@ export const crucibleResultsScreen = {
     plate.appendChild(figs);
     // One new thing waiting in the next run, shown as an object.
     const newThingLine = runOverNewThingLine(result);
-    if (newThingLine) row('New in the next run', newThingLine, '', null, plate);
+    if (newThingLine) row('Unlocked', newThingLine, '', null, loadout, ' sf-runover__new');
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the
     // still-banked run back to the deep course; Take the win leaves through the hangar exit.
     if (kind === 'win') {

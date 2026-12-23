@@ -756,8 +756,16 @@ function seedCrucibleShot(screenId, shot) {
         wave: 4, deepestWave: 4, wavesCleared: 4, kills: 18, bestChain: 30, score: 620,
         recordRules: { mode: 'swarm', arenaId: 'helios_core', mutators: [], complete: true },
       };
+      const entries = ['ACE', 'B12', null].map((initials, i) => ({
+        id: 'bench-' + i, initials, recordedAt: '2026-09-24T21:05:00.000Z',
+        result: { ...prior, score: [1680, 920, BENCH_CRUCIBLE_RESULT.score][i],
+          highestRoundEntered: 4, lastRoundCleared: 3, roundThreatBudget: 24, roundThreatResolved: 18,
+          recordRules: { ...prior.recordRules, difficulty: 'authored', balanceRevision: 'bench',
+            physicsRevision: 'bench', scoringRevision: 'bench', loadoutRules: 'bench', simulationAssistProfile: 'assisted' } },
+      }));
       saveCrucibleMeta({
         ...meta,
+        ...(shot.heldRanks ? { cabinet: { nextId: 4, entries } } : {}),
         history: [...(Array.isArray(meta.history) ? meta.history : []), prior],
         ghosts: {
           byHash: {
@@ -1278,7 +1286,6 @@ async function mountLoadingShot(shot = {}) {
   const benchPriorMode = state.mode;
   if (kind !== 'boot') state.mode = 'loading';
   if (kind === 'swarm' || kind === 'failed') bus.emit('game:new', { crucibleLaunch: true, crucibleSetup: { survivalRuleset: 'swarm', survivalSetup: { arenaId: 'helios_core' } } });
-  if (kind === 'failed') bus.emit('game:startFailed', { code: 'SIM_WORKER_UNAVAILABLE', stage: 'render-pipelines', error: 'bench' });
   // The live embark's payload (newGame.js onEmbark): the starter id and its hull, so the still carries
   // the release docket the game prints for that ship.
   else if (kind === 'adventure') bus.emit('game:new', { name: 'Wren', starter: 'starter_hitch', shipId: 'ship_kestrel', difficulty: 'standard' });
@@ -1306,6 +1313,7 @@ async function mountLoadingShot(shot = {}) {
   }
   // The bar chases each stage through the presenter's easing; hold the shot until it has settled.
   await sleep(1500);
+  if (kind === 'failed') bus.emit('game:startFailed', { code: 'SIM_WORKER_UNAVAILABLE', stage: 'render-pipelines', error: 'bench' });
   state.mode = benchPriorMode;
   note('— loading mounted (4 stages, ring at 62%)');
 }
@@ -1473,7 +1481,11 @@ function benchCrucibleResult(shot) {
   }
   if (shot && shot.early) return BENCH_CRUCIBLE_EARLY;
   const course = swarmCourseFor(7, BENCH_CRUCIBLE_RESULT.arenaId);
-  return { ...BENCH_CRUCIBLE_RESULT, teach: {
+  return { ...BENCH_CRUCIBLE_RESULT, ...(shot?.heldRanks ? {
+    cabinetEntryId: 'bench-2', bankedBounty: 261, unlocksEarned: [{ label: 'Physics Toolkit' }],
+    durationS: 4782, kills: 1248, bestChain: 112,
+    bestMoment: { kind: 'relay', source: 'Wrecking Ball', victim: 'Wasp Swarmer', line: 'Round 4' },
+  } : {}), teach: {
     killerAnswer: ENEMY_JOB_WORDS.skirmish.answer,
     nextRound: course ? 'Round 7, ' + course.name + ' · ' + (course.question || course.twist) : null,
   } };

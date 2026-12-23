@@ -2115,7 +2115,7 @@ test('FX-RESULTS-PLATE-SKIN: only Industry squares selected rows; Shipworks and 
 });
 
 test('FX-RESULTS-PLATE-SKIN: results + industry sheets are square riveted plate, stencil headings', (t) => {
-  for (const [name, css, expected] of [['crucible results', CRUCIBLE_RESULTS_LAYOUT_CSS, 6], ['run over', RUN_OVER_CSS, 2]]) {
+  for (const [name, css, expected] of [['crucible results', CRUCIBLE_RESULTS_LAYOUT_CSS, 6], ['run over', RUN_OVER_CSS, 0]]) {
     assert.ok(!/background-image\s*:[^;}]*linear-gradient\(#3a3631 0 0\)\s+(left|right)\b/i.test(css),
       `${name}: background-image rejects positioned rivets; use background`);
     const plates = css.match(/background\s*:\s*linear-gradient\(#3a3631 0 0\)[^;}]*/g) ?? [];

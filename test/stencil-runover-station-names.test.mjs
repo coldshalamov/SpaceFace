@@ -10,17 +10,12 @@ import { STATION_STANDARD_CSS } from '../src/ui/orrery/stationStandard.js';
 
 const STENCIL_STACK = /var\(--dp-face-stencil,\s*"SpaceFace Stencil",\s*"Archivo"/;
 
-test('the Run Over headline is stencil at weight 800 with the spray edge', () => {
+test('the verdict fits the sheet in stencil with the spray edge', () => {
   const title = RUN_OVER_CSS.match(/\.sf-runover__title \{[^}]+\}/);
   assert.ok(title, 'run-over title rule exists');
-  assert.match(title[0], /font:800 56px\/\.95 var\(--dp-face-stencil/, 'title shorthand carries the stencil face at 800');
+  assert.match(title[0], /--ro-em[^;]+var\(--dp-face-stencil\) !important/);
+  assert.match(title[0], /white-space:nowrap/);
   assert.match(title[0], /text-shadow:0 2px 2px rgb\(9 9 10 \/ \.35\)/, '2px spray edge in the plate colour at 35 percent');
-  assert.equal((RUN_OVER_CSS.match(/--dp-face-stencil/g) || []).length, 2,
-    'stencil appears on the title only (base rule + cascade override) — never on buttons, figures or running text');
-  const override = RUN_OVER_CSS.match(/\.sf-runover \.sf-runover__title \{ font-family:[^}]+\}/);
-  assert.ok(override, 'cascade override past styles/crucible.css exists');
-  assert.match(override[0], /font-family:var\(--dp-face-stencil[^)]*\) !important/, 'override wins the family by !important');
-  assert.match(override[0], /letter-spacing:\.02em !important/, 'override wins the tracking by !important');
   const quote = RUN_OVER_CSS.match(/\.sf-runover__quote \{[^}]+\}/);
   assert.match(quote[0], /--dp-face-read/, 'the death line keeps the read face');
 });
@@ -49,7 +44,7 @@ test('the station name plates are stencil; yard ports add the 1px dark inset', (
 });
 
 test('forced-colors players get flat stencil titles: every spray/inset shadow is dropped at matched reach', () => {
-  const hcRun = RUN_OVER_CSS.match(/@media \(forced-colors:active\)\{[^@]*\.sf-runover__title\{text-shadow:none !important\}[^@]*\}/);
+  const hcRun = RUN_OVER_CSS.match(/@media \(forced-colors:active\) \{[^@]*\.sf-runover__title \{ text-shadow:none !important; \}/);
   assert.ok(hcRun, 'Run Over sheet carries the forced-colors shadow removal for the title');
   const hcStart = STATION_STANDARD_CSS.indexOf('@media (forced-colors:active)');
   assert.ok(hcStart >= 0, 'station sheet carries a forced-colors block');

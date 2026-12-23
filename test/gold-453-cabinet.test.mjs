@@ -135,7 +135,7 @@ test('local board uses survival-first tuples, shared ties, isolated rules/dates 
   assert.deepEqual(rows.map(r=>r.rank),[1,1,3,4,null]); assert.equal(rows[4].id,unknown);
   assert.equal(cabinetBoardRows(profile,{recordRules:RULES,dailyDateKey:'2026-10-20'}).length,1);
   const groups = new Set(cabinetBoardRows(profile).map(r=>r.group)); assert.equal(groups.size,4);
-  const dom = cabinetDom(); assert.match(textLines(renderCabinetBoard(dom,profile)).join(' '),/Progress unknown/);
+  const dom = cabinetDom(); assert.match(textLines(renderCabinetBoard(dom,profile)).join(' '),/Unranked · Guest/);
 });
 
 test('only ordinary terminal Swarm runs are eligible, including successful cash-outs', () => {
