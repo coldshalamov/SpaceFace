@@ -13,7 +13,7 @@ import { createRunState } from '../src/core/runState.js';
 import { createTimeEffects } from '../src/core/timeEffects.js';
 import { swarmJuiceHud } from '../src/ui/swarmJuiceHud.js';
 import { swarmJuice } from '../src/systems/swarmJuice.js';
-import { swarmComboById } from '../src/data/swarmRanks.js';
+import { swarmPairById } from '../src/data/swarmRanks.js';
 
 function fakeNode() {
   return { textContent: '', hidden: true, dataset: {}, style: {} };
@@ -61,30 +61,25 @@ function drawWords(h) {
   while (h.hud._impactPending.length) h.hud._showImpactPopup(h.hud._impactPending.shift());
 }
 
-test('a firestorm first-combination stencils FIRESTORM once through the kill-word surface', () => {
+test('a pair of cards doing its thing stencils its name where it happened, on the kill-word surface', () => {
   const h = boot();
   try {
-    const combo = swarmComboById('firestorm');
-    // Exactly the fields runSession._fireCombo emits.
-    h.bus.emit('run:comboSeen', { id: combo.id, name: combo.name });
+    const combo = swarmPairById('firestorm');
+    // Exactly the fields swarmCardTricks emits.
+    h.bus.emit('run:comboSeen', { id: combo.id, name: combo.name, x: 70, z: 5 });
     drawWords(h);
     const shown = h.hud._popups.filter((p) => p.kind === 'combo');
     assert.equal(shown.length, 1, 'one combo stencil is up');
     assert.equal(shown[0].text, 'FIRESTORM');
     assert.equal(shown[0].node.textContent, 'FIRESTORM');
-    assert.deepEqual(shown[0].pos, { x: 30, z: -12 }, 'stencilled in the world at the ship, not on the HUD lane');
+    assert.deepEqual(shown[0].pos, { x: 70, z: 5 }, 'stencilled in the world where the ship blew up');
 
-    h.bus.emit('run:comboSeen', { id: combo.id, name: combo.name });
-    drawWords(h);
-    assert.equal(h.hud._popups.filter((p) => p.text === 'FIRESTORM').length, 1,
-      'the same pair never re-stencils in the run');
-
-    const lance = swarmComboById('lance_wall');
-    h.bus.emit('run:comboSeen', { id: lance.id, name: lance.name });
+    const next = swarmPairById('pinball');
+    h.bus.emit('run:comboSeen', { id: next.id, name: next.name });
     drawWords(h);
     const words = h.hud._popups.filter((p) => p.kind !== 'score');
     assert.equal(words.length, 1, 'one stencil word at a time on the shared surface');
-    assert.equal(words[0].text, 'LANCE WALL');
+    assert.equal(words[0].text, 'PINBALL');
   } finally {
     swarmJuice.destroy();
   }

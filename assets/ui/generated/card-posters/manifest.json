@@ -19,8 +19,7 @@
       "gunner_drum",
       "gunner_spin_up",
       "gunner_execution",
-      "chain_reactor",
-      "overclock"
+      "chain_reactor"
     ],
     "cards-03": [
       "bruiser_knockback",
@@ -109,6 +108,11 @@
       "juggernaut_shield",
       "juggernaut_snowplough",
       "evolution_orbital_saw"
+    ],
+    "cards-14": [
+      "rigger_cheese_wire",
+      "conjurer_pull_rank",
+      "conjurer_shove_rank"
     ]
   },
   "reprints": {
@@ -124,6 +128,17 @@
         "juggernaut",
         "juggernaut",
         "bruiser"
+      ]
+    },
+    "cards-14": {
+      "generator": "Codex image generation, gpt-6.3-astra",
+      "date": "2026-12-23",
+      "prompt": "tools/art/house-prints/card-sheets.json#cards-14",
+      "selection": "Two sheets, three cells: the fists and the drain from the first, the shock front from the second. The thin wire, the magnet and the bat were thrown away.",
+      "inks": [
+        "rigger",
+        "conjurer",
+        "conjurer"
       ]
     }
   }

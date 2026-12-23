@@ -69,8 +69,8 @@ test('Bounce, Pierce and Flame ranks ride the shared compiler stacks', () => {
     ...times(SWARM_RANK_SHOT_ID, 3),
   ]);
   const stacks = Object.fromEntries(swarmRankAttackStacks(run));
-  assert.deepEqual(stacks, { mod_bank_shot: 3, mod_piercing_core: 3, mod_incendiary_payload: 3, mod_twin_mount: 3 },
-    'rank 3 reaches the compiler; +1 Shot reaches rank 3');
+  assert.deepEqual(stacks, { mod_bank_shot: 3, mod_piercing_core: 3, mod_incendiary_payload: 3, mod_twin_mount: 3, mod_smart_bank: 1 },
+    'rank 3 reaches the compiler; Bounce 3 brings the turn with it');
   const state = { run, playerId: 1 };
   const fromPlayer = collectAttackModifiers(state, { id: 1, data: { fittings: [] } }, gun);
   assert.deepEqual(Object.fromEntries(fromPlayer), stacks);
@@ -184,7 +184,7 @@ test('CONTENT-CARD-WORDS gives every live Swarm offer and rank one short rule', 
       for (const partner of partnersOf(id)) {
         run.pilot.nodes = [...times(id, held), partner.id];
         const pair = pilotCardFace({ run }, id).composes;
-        check('With ' + pair.name + ', ' + pair.line, id);
+        check(pair.line, id);
       }
     }
   }

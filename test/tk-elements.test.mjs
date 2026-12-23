@@ -69,9 +69,9 @@ function throwCast(h) {
   h.step(L(true, 0, 0)); h.step(L(false, 100, 0));
 }
 
-test('rank to duration: Flame burns a boxed body for 3 to 11 seconds across five ranks, no Flame no burn', () => {
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(telekinesisFlameBurnTicksForRank), [0, 180, 300, 420, 540, 660, 660]);
-  for (const [rank, ticks] of [[0, 0], [1, 180], [2, 300], [3, 420], [4, 540], [5, 660]]) {
+test('rank to duration: Flame burns a boxed body for 3 to 7 seconds across three ranks, no Flame no burn', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 9].map(telekinesisFlameBurnTicksForRank), [0, 180, 300, 420, 420, 420, 420]);
+  for (const [rank, ticks] of [[0, 0], [1, 180], [2, 300], [3, 420]]) {
     const h = boot(repeat(SWARM_RANK_FLAME_ID, rank));
     assert.equal(telekinesisFlameBurnTicks(h.state), ticks, `rank ${rank} pure read`);
     boxCast(h);
@@ -116,18 +116,17 @@ test('a second box over a burning body refreshes it while boxed: one live stack,
   assert.equal(h.statusOf(2, BURNING).stacks, 1, 'still one stack after the refresh ticks advance');
 });
 
-test('cold grip at Strong Mind rank 3 only (plus the Adventure node as before)', () => {
+test('cold grip from Strong Mind rank 2 (plus the Adventure node as before)', () => {
   const gripFor = (nodes) => {
     const h = boot(nodes);
     return telekinesisHasColdGrip(h.state);
   };
   assert.equal(gripFor([]), false);
   assert.equal(gripFor(repeat(SWARM_RANK_MIND_ID, 1)), false);
-  assert.equal(gripFor(repeat(SWARM_RANK_MIND_ID, 2)), false);
-  assert.equal(gripFor(repeat(SWARM_RANK_MIND_ID, 3)), true, 'Strong Mind 3 turns Cold Grip on');
+  assert.equal(gripFor(repeat(SWARM_RANK_MIND_ID, 2)), true, 'Strong Mind 2 turns Cold Grip on');
   assert.equal(gripFor(['conjurer_cold_grip']), true, 'the node still works on its own');
-  // Through the live cast: rank 2 does not hold the boxed body, rank 3 does.
-  for (const [rank, held] of [[2, false], [3, true]]) {
+  // Through the live cast: rank 1 does not hold the boxed body, rank 2 does.
+  for (const [rank, held] of [[1, false], [2, true]]) {
     const h = boot(repeat(SWARM_RANK_MIND_ID, rank));
     h.state.entities.get(2).vel = { x: 30, z: 0 };
     boxCast(h);

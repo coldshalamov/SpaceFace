@@ -24,7 +24,6 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'juggernaut_shield',
   'gunner_rapid_fire',
   'chain_reactor',
-  'overclock',
   'conjurer_wide_mind_rank',
   'rigger_long_reel_rank',
   // Knockback
@@ -40,7 +39,10 @@ export const PILOT_LIVE_NODE_IDS = Object.freeze(new Set([
   'rigger_quick_latch',
   'rigger_hummingbird',
   'rigger_crane',
+  'rigger_cheese_wire',
   // Powers
+  'conjurer_pull_rank',
+  'conjurer_shove_rank',
   'conjurer_quick_cast',
   'conjurer_wide_bore',
   'conjurer_implode',

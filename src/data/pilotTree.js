@@ -28,7 +28,7 @@ import {
   SWARM_RANK_MAX, SWARM_RANK_SHOT_MAX, SWARM_RANK_WIDE_MAX, SWARM_RANK_MIND_MAX, SWARM_RANK_STEPS, SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
   SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_SHIELD_ID, SWARM_RANK_PLATING_ID,
   SWARM_RANK_MIND_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_RAPID_ID,
-  SWARM_CHAIN_REACTOR_ID, SWARM_OVERCLOCK_ID, pilotRankIn, swarmShotRank,
+  SWARM_CHAIN_REACTOR_ID, SWARM_CHEESE_WIRE_ID, SWARM_PULL_CARD_ID, SWARM_SHOVE_CARD_ID, pilotRankIn, swarmShotRank,
 } from './swarmRanks.js';
 
 function snake(name) {
@@ -89,7 +89,6 @@ function rankedExtra(id, maxRank = SWARM_RANK_MAX) {
 
 const GUNNER = branchNodes('gunner', [
   [1, 'Chain Reactor', SWARM_RANK_STEPS[SWARM_CHAIN_REACTOR_ID][0], { ...rankedExtra(SWARM_CHAIN_REACTOR_ID, 1), wildOnly: true }],
-  [1, 'Overclock', SWARM_RANK_STEPS[SWARM_OVERCLOCK_ID][0], { ...rankedExtra(SWARM_OVERCLOCK_ID, 1), wildOnly: true }],
   [1, '+1 Shot', SWARM_RANK_STEPS[SWARM_RANK_SHOT_ID][0], rankedExtra(SWARM_RANK_SHOT_ID, SWARM_RANK_SHOT_MAX)],
   [1, 'Bounce', SWARM_RANK_STEPS[SWARM_RANK_BOUNCE_ID][0], rankedExtra(SWARM_RANK_BOUNCE_ID)],
   [1, 'Pierce', SWARM_RANK_STEPS[SWARM_RANK_PIERCE_ID][0], rankedExtra(SWARM_RANK_PIERCE_ID)],
@@ -97,8 +96,8 @@ const GUNNER = branchNodes('gunner', [
   [1, 'Rapid Fire', SWARM_RANK_STEPS[SWARM_RANK_RAPID_ID][0], rankedExtra(SWARM_RANK_RAPID_ID)],
   [1, 'Steady Hands', 'Moving? Your shots still fly dead straight.', { adventureOnly: true }],
   [1, 'Hollow Point', 'Shield down? Your shots tear hull half again as fast.', { adventureOnly: true }],
-  [2, 'Drum', 'Every fifth volley fires an extra bolt; beams burn hotter.'],
-  [2, 'Spin-Up', 'Hold fire to wind up rapid guns.'],
+  [2, 'Drum', 'Every fifth volley fires an extra bolt; beams burn hotter.', { adventureOnly: true }],
+  [2, 'Spin-Up', 'Hold fire to wind up rapid guns.', { adventureOnly: true }],
   [3, 'Execution', 'One more hit finishes any nearly wrecked ship.'],
   [3, 'Ricochet', 'Your bullets bounce once — off rock, off walls.', { swarmHidden: true, adventureOnly: true }],
   ['capstone', 'Gold Thread', 'Every shot punches through the first two ships it hits.', { swarmHidden: true }],
@@ -110,7 +109,7 @@ const BRUISER = branchNodes('bruiser', [
   [1, 'Stagger', 'Hard hits briefly silence enemy guns.'],
   [1, 'Cue Sight', 'Your Concussion Cannon shows the second bounce.', { adventureOnly: true }],
   [2, 'Billiards', 'A ship you knock away wrecks the first enemy it hits.'],
-  [3, 'Pass It On', 'Ships you knock away kick the next ship too.'],
+  [3, 'Pass It On', 'Ships you knock away kick the next ship too.', { adventureOnly: true }],
   [3, 'Wall Splat', 'Smash ships against walls to wreck them.'],
   ['capstone', 'Newton\'s Cradle', 'One kick can travel through five ships.'],
 ]);
@@ -123,6 +122,7 @@ const RIGGER = branchNodes('rigger', [
   [1, 'Quick Latch', 'Your Rope switches to close targets faster.'],
   [2, 'Hummingbird', 'Fly and fire faster while your Rope holds.'],
   [2, 'Crane', 'Whatever you swing on your Rope hits harder.'],
+  [2, 'Cheese Wire', SWARM_RANK_STEPS[SWARM_CHEESE_WIRE_ID][0], rankedExtra(SWARM_CHEESE_WIRE_ID, 1)],
   // Sweet Spot, Whip Snap and the Hurricane capstone were cut 2026-12-13: each was a push the Rope
   // added on release, and the Rope only lets go now (owner ruling). The v31->v32 save migration
   // drops their saved ids (and Slingshot's) and gives each paid point back to the bank.
@@ -135,17 +135,19 @@ const CONJURER = branchNodes('conjurer', [
   [1, 'Strong Mind', SWARM_RANK_STEPS[SWARM_RANK_MIND_ID][0], { needs: 'conjurer_telekinesis', maxRank: SWARM_RANK_MIND_MAX }],
   [1, 'Wide Mind', 'Two more boxes to catch with in one cast.', { needs: 'conjurer_telekinesis', adventureOnly: true }],
   [1, 'Wide Mind', SWARM_RANK_STEPS[SWARM_RANK_WIDE_ID][0], { needs: 'conjurer_telekinesis', ...rankedExtra(SWARM_RANK_WIDE_ID, SWARM_RANK_WIDE_MAX) }],
-  [1, 'Cold Grip', 'Ships freeze in your grip before the throw.', { needs: 'conjurer_telekinesis' }],
-  [1, 'Quick Cast', 'Pull, Shove, Pin and Bomb recharge faster.'],
-  [1, 'Wide Bore', 'Pull, Shove, Pin and Bomb reach farther.'],
+  [1, 'Cold Grip', 'Ships freeze in your grip before the throw.', { needs: 'conjurer_telekinesis', adventureOnly: true }],
+  [1, 'Pull', SWARM_RANK_STEPS[SWARM_PULL_CARD_ID][0], rankedExtra(SWARM_PULL_CARD_ID, 1)],
+  [1, 'Shove', SWARM_RANK_STEPS[SWARM_SHOVE_CARD_ID][0], rankedExtra(SWARM_SHOVE_CARD_ID, 1)],
+  [1, 'Quick Cast', 'Pull, Shove, Pin and Bomb recharge faster.', { adventureOnly: true }],
+  [1, 'Wide Bore', 'Pull, Shove, Pin and Bomb reach farther.', { adventureOnly: true }],
   [2, 'Implode', 'Pull yanks ships into a tight knot.'],
-  [2, 'Heavy Shove', 'Shove flings ships farther.'],
-  [2, 'Vortex', 'Pull grabs a wider crowd for longer.'],
-  [2, 'Shockwave', 'Shove sweeps wider and recharges faster.', { id: 'conjurer_shove_wave' }],
+  [2, 'Heavy Shove', 'Shove flings ships farther.', { adventureOnly: true }],
+  [2, 'Vortex', 'Pull grabs a wider crowd for longer.', { adventureOnly: true }],
+  [2, 'Shockwave', 'Shove sweeps wider and recharges faster.', { id: 'conjurer_shove_wave', adventureOnly: true }],
   [3, 'Aftershock', 'Pull, Shove and Bomb repeat at half strength.', { id: 'conjurer_echo' }],
   [3, 'Combo', 'Two different powers in quick succession blast the target.'],
-  [3, 'Deep Scoop', 'Your Plow holds more rocks.', { id: 'conjurer_plow_scoop' }],
-  [3, 'High Sluice', 'Your Plow fires heavier rocks faster.', { id: 'conjurer_plow_sluice' }],
+  [3, 'Deep Scoop', 'Your Plow holds more rocks.', { id: 'conjurer_plow_scoop', adventureOnly: true }],
+  [3, 'High Sluice', 'Your Plow fires heavier rocks faster.', { id: 'conjurer_plow_sluice', adventureOnly: true }],
   ['capstone', 'Landslide', 'Your Plow scoops light ships and fires them like rocks.', { id: 'conjurer_avalanche' }],
 ]);
 
@@ -266,9 +268,10 @@ export function pilotBendGroupFor(nodeId) {
 }
 
 /** Same warning for the hand and the permanent tree, next to the action that commits it. */
-export function pilotBendWarning(nodeId) {
-  const bend = pilotBendGroupFor(nodeId);
-  return bend ? 'Locks out ' + bend.siblings.map(id => NODE_BY_ID.get(id).name).join(', ') : '';
+export function pilotBendWarning(nodeId, door = 'adventure') {
+  const siblings = (pilotBendGroupFor(nodeId)?.siblings || []).map(id => NODE_BY_ID.get(id))
+    .filter(node => nodeAvailableInDoor(node, door));
+  return siblings.length ? 'Locks out ' + siblings.map(node => node.name).join(', ') : '';
 }
 
 /**

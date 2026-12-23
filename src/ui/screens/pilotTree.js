@@ -224,7 +224,7 @@ export function pilotNodeReading(view, id) {
   const card = node.card;
   const st = view.standing[id] || { state: 'locked', needs: '' };
   const shown = pilotShownState(view, id);
-  const warning = st.state === 'open' ? pilotBendWarning(id) : '';
+  const warning = st.state === 'open' ? pilotBendWarning(id, view.door) : '';
   const evolution = card.kind === 'evolution';
   const branch = getPilotBranch(evolution ? card.requires[0] : card.branch);
   const kicker = evolution

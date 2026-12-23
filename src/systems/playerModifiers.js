@@ -41,7 +41,7 @@ import { syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { registerPropulsionScaler, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { pilotHas, activePilotRecord } from '../data/pilotTree.js';
-import { SWARM_RANK_MAX, SWARM_RANK_KNOCK_ID, SWARM_RANK_KNOCK_PER_RANK, pilotRankIn } from '../data/swarmRanks.js';
+import { SWARM_RANK_MAX, SWARM_RANK_KNOCK_ID, SWARM_RANK_KNOCK_PER_RANK, SWARM_RANK_PLATING_ID, SWARM_PLATING_HEAVY_RANK, pilotRankIn, swarmRunRank } from '../data/swarmRanks.js';
 import { adventureFittedRank } from '../data/pilotAdventure.js';
 
 const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
@@ -336,7 +336,9 @@ export function maintainSwarmPlayerMods(state, helpers, dt) {
   // pick's +30 % into the same multiplier: a plain run reads mods.massMult * 1
   // bit-identically, and with the node both the hull mass and the physics body
   // (what collisions and the rope read) grow together.
-  const pilotMassMult = pilotHas(state, 'juggernaut_ballast') ? 1.3 : 1;
+  // Swarm's Plating carries the same weight from its second rank.
+  const pilotMassMult = pilotHas(state, 'juggernaut_ballast')
+    || swarmRunRank(state.run, SWARM_RANK_PLATING_ID) >= SWARM_PLATING_HEAVY_RANK ? 1.3 : 1;
   const massMult = mods.massMult * pilotMassMult;
   const massRec = marks.mass || (marks.mass = { base: player.mass, mult: 1 });
   maintainScalar(massRec,

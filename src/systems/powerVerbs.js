@@ -19,6 +19,7 @@
 // Owners publish the result once, after the simulation accepts or refuses the action.
 
 import { MASSLINE_COMBOS } from '../data/impulseCharges.js';
+import { isDynamicPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { createHitFactPipeline, defineAbilityModifier } from '../data/runModifiers.js';
 // OVH-01c2: re-exported so the power owners (fields, impulseCharges) read the pilot record through this seam.
@@ -199,6 +200,7 @@ export function chargeHostEligible(state, host, ownerId, age) {
     || (host.id === ownerId && age < 0.35)) return false;
   const line = state.player?.tether;
   return host.type === 'ship' || host.type === 'drone' || host.type === 'asteroid'
+    || ((host.type === 'wreck' || host.type === 'prop') && isDynamicPhysicsBodyEntity(host))
     || !!(line?.active && line.targetId != null && host.id === line.targetId);
 }
 

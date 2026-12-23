@@ -17,7 +17,7 @@
 //                            deleted the old over-the-fight "Pick at once" overlay and its setting).
 
 import { ensureStyle } from './kit/style.js';
-import { pilotBendWarning, getPilotCard, PILOT_EVOLUTIONS, isPilotCardEligible, pilotDoorForRun, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
+import { getPilotCard, PILOT_EVOLUTIONS, isPilotCardEligible, pilotDoorForRun, PILOT_BRANCHES, PILOT_REROLL_SCRAP, pilotPoints, activePilotRecord, pilotRedrawPool } from '../data/pilotTree.js';
 import { SWARM_RANK_SHOT_ID, swarmShotRank, isSwarmRankCardId, partnersOf, pilotRankIn, swarmRankStep, swarmRunRank, swarmRankCapFor, swarmRankCardIds, SWARM_RANK_META, SWARM_BUILD_FAMILY_ORDER } from '../data/swarmRanks.js';
 import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
@@ -100,7 +100,7 @@ function opensEvolution(pilot, card, door) {
 function joiningLine(face) {
   const pair = face.composes;
   if (pair) return `${pair.pair} with ${pair.name}: ${pair.line}`;
-  return face.bend ? `${face.bend}.` : face.prospect || '';
+  return face.prospect || '';
 }
 
 /** One card's face: everything the screen prints, from the engine's own record. Pure. */
@@ -173,7 +173,6 @@ export function pilotCardFace(state, id) {
     kind: legendary ? 'legendary' : evolution ? 'evolution' : 'node',
     frame: legendary ? 'legendary' : evolution ? 'evolution' : (card.tier === 'capstone' ? 'capstone' : 'standard'),
     tag: legendary ? 'Legendary' : evolution ? 'Evolution' : rank ? `Rank ${rank.held + 1} of ${rank.max}` : '',
-    bend: pilotBendWarning(card.id, pilotDoorForRun(state?.run)) || null,
     color: legendary ? EVOLUTION_LOOK.color : evolution ? (BRANCH_LOOK[card.requires[0]] || look).color : look.color,
     branches,
     // "Knockback 3" — or, for an evolution, both parents: "Guns 5 · Rope 5".
@@ -681,8 +680,9 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     cardTakes[index].textContent = 'Taken';
     pending.cancelStrike = sendHandAway(cards, doc);
     if (pending.cancelStrike) hand.dataset.struck = '1';
-    // The stamp comes down on the one you took. Swarm's rank receipt strikes it, higher for each rank held.
-    if (state.run?.ruleset !== 'swarm') emit('audio:cue', { id: 'sfx_card_taken', gain: 0.72 });
+    // The stamp comes down on the one you took. Swarm's rank receipt strikes it, heavier for each rank held;
+    // a Tumbler refit is no rank, so nothing answers for it but this.
+    if (state.run?.ruleset !== 'swarm' || current.faces[index].id === SWARM_TUMBLER_OFFER.id) emit('audio:cue', { id: 'sfx_card_taken', gain: 0.72 });
     // The others drop away on their chains, unless reduced motion leaves them out of the picture.
     if (pending.cancelStrike && current.faces.length > 1 && !doc.documentElement?.classList?.contains('sf-reduce-motion')) {
       emit('audio:cue', { id: 'sfx_card_chain_rattle', gain: 0.55 });

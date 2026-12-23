@@ -2469,6 +2469,7 @@ export const tetherGameplay = {
     // A loaded throw can move only the payload. Keep its grade even if the
     // pilot earns no boost. Only an actual slack drop stays wordless.
     if (releaseRating.slackDrop) cutPayload.slackDrop = true;
+    if (releaseRating.classification === 'razor') cutPayload.razor = true;
     this._emitWhipSnapIfStored(state, targetId);
     if (cutPayload.slingshot) this._grantSlingshotState(state, SLINGSHOT_STATE_S);
     this.bus.emit('tether:cut', lineActionFields ? { ...cutPayload, ...lineActionFields } : cutPayload);

@@ -110,14 +110,14 @@ KINDS.set('teach-haul', teachKind({
 }));
 
 KINDS.set('swarm-combo', async (B) => {
-  // fh2-feel-swarm-curve-32b: a named pair's first combination this run. Fed the way the game
-  // feeds it — runSession's `run:comboSeen { id, name }` (the row read from swarmRanks, never
+  // fh2-feel-swarm-curve-32b: a pair of cards doing its thing. Fed the way the game
+  // feeds it — swarmCardTricks' `run:comboSeen { id, name, x, z }` (the row read from swarmRanks, never
   // retyped here) into the live swarmJuice detector, which stencils it through `swarm:word`
   // onto the one kill-word surface swarmJuiceHud draws.
   const hud = await juice(B);
   const { swarmJuice } = await import('../src/systems/swarmJuice.js');
-  const { swarmComboById } = await import('../src/data/swarmRanks.js');
-  const combo = swarmComboById('firestorm');
+  const { swarmPairById } = await import('../src/data/swarmRanks.js');
+  const combo = swarmPairById('firestorm');
   swarmJuice.init({ state: B.state, bus: B.bus, helpers: {} });
   B.release(() => swarmJuice.destroy());
   B.bus.emit('run:comboSeen', { id: combo.id, name: combo.name });

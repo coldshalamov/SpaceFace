@@ -1392,8 +1392,11 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     }));
     const mine = (id) => id == null || state?.playerId == null || id === state.playerId;
     unsubs.push(bus.on('massSeed:deployed', (p) => { if (mine(p?.ownerId)) lessonDone('pin'); }));
+    // A blast a card set off is not the pilot throwing a bomb.
+    const notABomb = new Set(['sympathetic', 'light_cookoff', 'detonator_dart',
+      'chain_reactor', 'shield_break', 'battering_ram', 'pierce_spent', 'firestorm']);
     unsubs.push(bus.on('charge:detonated', (p) => {
-      if (p?.ownerId != null && mine(p.ownerId) && !['sympathetic', 'light_cookoff', 'detonator_dart'].includes(p.trigger)) {
+      if (p?.ownerId != null && mine(p.ownerId) && !notABomb.has(p.trigger)) {
         lessonDone('bombBlast');
       }
     }));

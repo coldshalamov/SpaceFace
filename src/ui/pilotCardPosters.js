@@ -7,10 +7,10 @@ const ROOT = 'assets/ui/generated/card-posters/';
 
 export const PRINTS = new Set([
   'tumbler', 'gunner_plus_shot', 'gunner_bounce', 'gunner_pierce', 'gunner_flame', 'gunner_rapid_fire', 'gunner_steady_hands',
-  'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up', 'gunner_execution', 'chain_reactor', 'overclock',
+  'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up', 'gunner_execution', 'chain_reactor',
   'bruiser_knockback', 'bruiser_stagger', 'bruiser_cue_sight', 'bruiser_billiards', 'bruiser_pass_it_on', 'bruiser_wall_splat',
   'bruiser_newtons_cradle', 'bruiser_heavy_slugs', 'evolution_wrecking_ball', 'evolution_pile_driver', 'evolution_freight_train', 'evolution_orbital_saw',
-  'rigger_long_reel_rank', 'rigger_quick_latch', 'rigger_hummingbird', 'rigger_crane', 'conjurer_strong_mind', 'conjurer_wide_mind_rank',
+  'rigger_long_reel_rank', 'rigger_quick_latch', 'rigger_hummingbird', 'rigger_crane', 'rigger_cheese_wire', 'conjurer_pull_rank', 'conjurer_shove_rank', 'conjurer_strong_mind', 'conjurer_wide_mind_rank',
   'conjurer_cold_grip', 'conjurer_quick_cast', 'conjurer_wide_bore', 'conjurer_implode', 'conjurer_heavy_shove', 'conjurer_vortex',
   'conjurer_shove_wave', 'conjurer_echo', 'conjurer_combo', 'conjurer_plow_scoop', 'conjurer_plow_sluice', 'conjurer_avalanche',
   'juggernaut_plating', 'juggernaut_shield', 'juggernaut_ram_plate', 'juggernaut_ballast', 'juggernaut_thick_skin', 'juggernaut_snowplough',
@@ -44,7 +44,7 @@ export function pilotCardPosterUrl(face) {
 
 // The ink each branch is printed in, measured off the posters: the card's banner is the same flood of colour.
 const INK = Object.freeze({
-  tumbler: '#fa9810', gunner: '#fa9810', chain: '#fa9810', overclock: '#fa9810', bruiser: '#f94c2e', rigger: '#1dcee9', conjurer: '#ad6ff8',
+  tumbler: '#fa9810', gunner: '#fa9810', chain: '#fa9810', bruiser: '#f94c2e', rigger: '#1dcee9', conjurer: '#ad6ff8',
   juggernaut: '#7cd440', ghost: '#80a4da', legendary: '#fd6f03', ph: '#fd7202', evolution: '#f94c2e',
   evolution_black_hole: '#fd7302', evolution_meteor_shower: '#7cd440',
 });

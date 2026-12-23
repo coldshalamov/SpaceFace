@@ -72,22 +72,6 @@ function advance(h) {
   swarmJuice.update(DT, h.state);
 }
 
-test('a named pair stencils its name once when it first combines (run:comboSeen -> swarm:word)', () => {
-  const h = boot();
-  try {
-    // Exactly the fields runSession._fireCombo emits: { id, name }.
-    h.bus.emit('run:comboSeen', { id: 'firestorm', name: 'FIRESTORM' });
-    const words = named(h, 'swarm:word').filter((e) => e.payload.word === 'FIRESTORM');
-    assert.equal(words.length, 1, 'the pair name reaches the word surface');
-    assert.deepEqual(words[0].payload.pos, { x: 3, z: 4 }, 'stencilled at the ship');
-    h.bus.emit('run:comboSeen', { id: 'firestorm', name: 'FIRESTORM' });
-    assert.equal(named(h, 'swarm:word').filter((e) => e.payload.word === 'FIRESTORM').length, 1,
-      'once per run per pair');
-  } finally {
-    swarmJuice.destroy();
-  }
-});
-
 test('a boss break adds no BOSS DOWN stencil word (the banner says it once); other hero words stay', () => {
   const h = boot();
   try {

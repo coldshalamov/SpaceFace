@@ -125,8 +125,10 @@ import {
 } from './cryoDriftArena.js';
 import { readCryoWeatherCue } from './cryoWeatherRead.js';
 import { LAGRANGE_ARENA_ID, planLagrangeInstall, planLagrangeSpaceInstall } from './lagrangeCrucible.js';
+import { createLagrangeStar } from './lagrangeStar.js';
 import { createSwarmEventDirector, swarmEventFrame, bearingPoint } from './swarmEvents.js';
 import { createSwarmLegendaryDirector } from './swarmLegendaries.js';
+import { createSwarmCardTricks } from './swarmCardTricks.js';
 import { createSwarmCallinsDirector } from './swarmCallins.js';
 import { createFreightLaneDirector } from './freightLane.js';
 import { createSwarmFloorDirector } from './swarmFloor.js';
@@ -223,6 +225,8 @@ const THROAT_DWELL_S = 0.25;
 const THROAT_PILOT_HULL_PER_S = 0.2;
 const THROAT_DRAIN_PULSE_S = 0.25;
 const THROAT_TOTEM_PUSH = 300;
+/** What the throat takes besides hulls: the index lane and the type in it. */
+const THROAT_MATTER = Object.freeze([['asteroids', 'asteroid'], ['wrecks', 'wreck'], ['payloads', 'payload']]);
 const _arenaProjectileScratch = [];
 
 const ARENA_MINE_ARM_DELAY_S = 3;
@@ -1066,6 +1070,8 @@ export const survivalArena = {
     // here is solved by this tick's physics pass, and death callbacks stay enqueue-only.
     this._legendaries = createSwarmLegendaryDirector(ctx);
     this._legendaries.init();
+    this._cardTricks = createSwarmCardTricks(ctx);
+    this._cardTricks.init();
     // SEED-SW-01..07 — the call-in director rides the same fixed slot: the bomb edge is resolved
     // here, and the wave teardown removes every called body with the room.
     this._callins = createSwarmCallinsDirector(ctx);
@@ -1120,6 +1126,7 @@ export const survivalArena = {
   destroy() {
     if (this._swarmEvents) this._swarmEvents.destroy();
     if (this._legendaries) this._legendaries.destroy();
+    if (this._cardTricks) this._cardTricks.destroy();
     if (this._callins) this._callins.destroy();
     if (this._freight) this._freight.destroy();
     if (this._floor) this._floor.destroy();
@@ -1175,6 +1182,7 @@ export const survivalArena = {
     // The legendary director ticks ahead of the survival gate on purpose: when the run is gone
     // it must still run once to release its field and drop its pending shoves.
     if (this._legendaries) this._legendaries.update(_dt, st);
+    if (this._cardTricks) this._cardTricks.update();
     if (this._callins) this._callins.update(_dt, st);
     if (this._hazards) this._hazards.update(_dt, st);
     this._meltSpentBillets();
@@ -1206,10 +1214,17 @@ export const survivalArena = {
     if (this._floor) this._floor.update(_dt, st);
     if (this._plateTheft) this._plateTheft.update(_dt);
     this._tickToys(_dt, st);
+    if (this._lawId === LAGRANGE_ARENA_ID) this._lagrangeStar().tick(st, activeSwarmSpaceLevel(st), _dt);
     this._tickPlayerSlams(st);
     this._updateFoundryApproach(st);
     this._containHallScrap(st);
     this._containSpace(st, _dt);
+  },
+
+  /** The star this room is running. It goes with the round (_reset); how full it is stays on the run. */
+  _lagrangeStar() {
+    if (!Object.hasOwn(this, '_star') || !this._star) this._star = createLagrangeStar(this);
+    return this._star;
   },
 
   /**
@@ -2127,9 +2142,9 @@ export const survivalArena = {
           const all = _throatScratch;
           all.length = 0;
           for (let b = 0; b < bodies.length; b++) all.push(bodies[b]);
-          for (const lane of ['asteroids', 'wrecks']) {
+          for (const [lane, type] of THROAT_MATTER) {
             for (const rock of arenaIndexedTypeRows(state, lane)) {
-              if (!rock || rock.type !== (lane === 'asteroids' ? 'asteroid' : 'wreck')
+              if (!rock || rock.type !== type
                 || rock.alive === false || !rock.pos || rock.data?.roomOwner === ARENA_ROOM_OWNER
                 || !roomMayPush(rock)) continue;
               all.push(rock);
@@ -2619,9 +2634,10 @@ export const survivalArena = {
   },
 
   /**
-   * The Lagrange throat's verdict on one body this tick. Always on, no timer. A hostile hull or
-   * loose rock whose centre stays inside the throat for THROAT_DWELL_S is consumed (a hull through
-   * `_crushBody`, so the kill is credited and paid like any room kill; a rock silently). The pilot
+   * The Lagrange throat's verdict on one body this tick. Always on, no timer. What the pilot threw in is
+   * consumed on the spot; any other hostile hull or loose rock once its centre has been inside for
+   * THROAT_DWELL_S (a hull through `_crushBody`, so the kill is credited and paid like any room kill).
+   * All of it feeds the star (lagrangeStar.js). A crate goes only if he threw it. The pilot
    * is never consumed: inside the throat the hull drains instead. A towed hazard totem is never
    * lost: it is shoved back out and never pays.
    */
@@ -2664,20 +2680,24 @@ export const survivalArena = {
       });
       return;
     }
-    const swallowAt = { x: finiteOf(entity.pos && entity.pos.x, 0), z: finiteOf(entity.pos && entity.pos.z, 0), scale: finiteOf(entity.radius, 1) };
+    const star = this._lagrangeStar(), thrown = star.takesNow(state, entity);
+    if (entity.type === 'payload' && !thrown) return;
     const dwell = finiteOf(data.throatDwellS, 0) + dt;
     data.throatDwellS = dwell;
-    if (dwell < THROAT_DWELL_S) return;
-    if (entity.type === 'asteroid' || entity.type === 'wreck') {
-      const remove = this.ctx && this.ctx.helpers && this.ctx.helpers.removeEntity;
-      if (typeof remove === 'function') remove(entity.id, { reason: 'lagrange_swallowed' });
-      else entity.alive = false;
-      this._emit('lagrange:swallowed', { id: entity.id, mass, cause: 'environment', x: swallowAt.x, z: swallowAt.z, scale: swallowAt.scale });
+    if (dwell < THROAT_DWELL_S && !thrown) return;
+    if (entity.type === 'asteroid' || entity.type === 'wreck' || entity.type === 'payload') {
+      star.swallowHaul(state, entity);
+      star.matterTaken(state, [entity]);
       return;
     }
     const player = state.entities.get(state.playerId);
-    if (!player || entity.team === player.team) return;
+    if (!player || entity.team === player.team || data.swallowedTick >= state.tick - 30) return;
+    star.swallowHaul(state, entity);
+    const his = star.drags(state, entity);
+    const swallowAt = { x: finiteOf(entity.pos.x, 0), z: finiteOf(entity.pos.z, 0), scale: finiteOf(entity.radius, 1) };
     if (this._crushBody(entity, toy, { speed: 0, vel: entity.vel, swallow: true }, state)) {
+      data.swallowedTick = state.tick;
+      star.hullTaken(state, entity, his);
       this._emit('lagrange:swallowed', { id: entity.id, mass, cause: 'environment', x: swallowAt.x, z: swallowAt.z, scale: swallowAt.scale });
     }
   },
@@ -2976,6 +2996,12 @@ export const survivalArena = {
         x: -approach.x * mass * push, y: 0, z: -approach.z * mass * push,
       }, { tick, kind: 'wall_bank', actorId: surfaceId });
     }
+    if (bounce > 0) {
+      this._emit('combat:wallBank', { entityId: player.id, surfaceId: toyId ?? null,
+        pos: { x: finiteOf(pos && pos.x, 0), z: finiteOf(pos && pos.z, 0) },
+        normal: { x: -finiteOf(approach && approach.x, 0), z: -finiteOf(approach && approach.z, 0) },
+        speed: closing, bounceSpeed: bounce, mass, tick });
+    }
     const provenance = readRecentImpulseProvenance(player, tick);
     const attackerId = provenance && provenance.actorId != null ? provenance.actorId : run.arenaId || 'survival_arena';
     if (damage > 0) {
@@ -3233,6 +3259,7 @@ export const survivalArena = {
   },
 
   _reset() {
+    this._star = null;
     this._fieldIds = [];
     this._deferredFields = null;
     this._deferredUntil = null;

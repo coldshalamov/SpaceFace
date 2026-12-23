@@ -48,6 +48,8 @@ import { balanceFracture, inheritFractureCredit, reserveFracture } from './hullF
 import { stampCargoIdentity } from './lootShards.js';
 import { applyCryoLock } from '../combat/cryoLock.js';
 import { hasRelic } from '../data/relics.js';
+import { haulTouched } from '../combat/haulState.js';
+import { swarmPairLive } from '../data/swarmRanks.js';
 
 const LAST_CAST_IDS_MAX = 32;
 // While a body stays boxed its hold has no end of its own: a far 'until' and a long tick budget, both
@@ -126,6 +128,7 @@ export const telekinesis = {
     this._boxLives = new Map();
     this._rightFrom = null;
     this._rightPressedAt = null;
+    this._haulThrow = null;
     this._moments = Object.create(momentDetector);
     this._moments.init(ctx);
     this._unsubs = [];
@@ -158,6 +161,36 @@ export const telekinesis = {
   },
 
   update(dt, state) {
+    // A haul caught by yesterday's cast throws whole now that it flies at its true weight.
+    if (this._haulThrow && this._haulThrow.tick < state.tick) {
+      const pending = this._haulThrow;
+      this._haulThrow = null;
+      // FLAIL (Strong Mind + Long Reel): the line was never let go, so the load swings back on it.
+      const flail = swarmPairLive(state.run, 'flail') && state.haul?.coreId === pending.coreId;
+      const flying = flail ? state.haul : state.haulFlying;
+      const core = flying && flying.coreId === pending.coreId && flying.coreGen === pending.generation
+        && state.entities ? state.entities.get(pending.coreId) : null;
+      if (core && core.alive !== false && core.occupantGeneration === pending.generation) {
+        telekinesisImpulse(pending.level, pending.boxes, core, pending.dir, _impulse,
+          hasRelic(state, 'relic_counterweight'));
+        const evidence = {
+          kind: 'telekinesis', tag: 'telekinesis', actorId: state.playerId, tick: state.tick,
+          provenance: {
+            actorId: state.playerId, weaponId: null, tag: 'telekinesis', tick: state.tick,
+            throwAim: pending.aim,
+          },
+        };
+        const delivery = deliverPhysicalImpulseDetailed(state, core, _impulse, evidence, _impulseOptions);
+        if (delivery.accepted) {
+          creditTelekinesis(state, core, _impulse);
+          stampPlayerThrow(state, core);
+          if (flail) this.bus?.emit('swarm:pair', { id: 'flail', x: core.pos.x, z: core.pos.z });
+        }
+        if (this.bus) this.bus.emit('telekinesis:haulThrown', {
+          coreId: pending.coreId, coreGeneration: pending.generation,
+        });
+      }
+    }
     // The settings game-speed assist rides its own time-effects source; min-wins composition keeps
     // slow time or a pause at their scale. A save restore drops every request, so while assisted
     // the idempotent set repeats each tick.
@@ -329,7 +362,7 @@ export const telekinesis = {
     });
     for (let i = 0; i < _bodies.length; i++) {
       const body = _bodies[i];
-      if (!telekinesisEligible(body, state.playerId) || !this._sameCatch(body)) continue;
+      if (body._haul || !telekinesisEligible(body, state.playerId) || !this._sameCatch(body)) continue;
       // An orbiting plate is already held — by the orbit spring, not the cold grip.
       if (this._orbitHas(tk, body.id)) continue;
       const mass = Math.max(0, Number(body.mass) || 0);
@@ -371,7 +404,7 @@ export const telekinesis = {
     });
     for (let i = 0; i < _bodies.length; i++) {
       const body = _bodies[i];
-      if (!telekinesisEligible(body, state.playerId) || !this._sameCatch(body) || body.type === 'mine') continue;
+      if (body._haul || !telekinesisEligible(body, state.playerId) || !this._sameCatch(body) || body.type === 'mine') continue;
       if (this._orbitHas(tk, body.id)) continue;
       const runtime = ensureCombatant(state, body, kernel.catalog);
       kernel.statuses.schedule(body, runtime, {
@@ -452,6 +485,7 @@ export const telekinesis = {
         const body = _bodies[i];
         if (seen.has(body.id)) continue;
         seen.add(body.id);
+        if (body._haul) continue;
         if (!telekinesisEligible(body, state.playerId) || !telekinesisCatches(boxes, body)) continue;
         // A plate gathered into the orbit this cast is held, not thrown with the boxes.
         if (this._orbitHas(tk, body.id)) continue;
@@ -460,12 +494,29 @@ export const telekinesis = {
       }
     }
     _bodies.length = 0;
+    // A box over any part of a haul throws the whole lump, one tick on, at its true weight.
+    const haulCore = haulTouched(state, body => telekinesisCatches(boxes, body));
+    if (haulCore) {
+      this._haulThrow = {
+        coreId: haulCore.id,
+        generation: haulCore.occupantGeneration ?? null,
+        dir: { x: dir.x, z: dir.z },
+        aim: { x: edge.x, z: edge.z },
+        level,
+        boxes: boxes.map(box => ({ x0: box.x0, z0: box.z0, x1: box.x1, z1: box.z1 })),
+        tick: state.tick,
+      };
+      if (state.haul && state.haul.coreId === haulCore.id && !swarmPairLive(state.run, 'flail')) {
+        this.registry?.get?.('tetherGameplay')?.letGo?.(state);
+      }
+    }
     // A throw gesture also releases the plates held from earlier casts, along the same aim
     // and charged to the same cast budget (the boxes when this cast drew any, otherwise the
     // reference box). Plates gathered by this very cast stay in orbit.
     const ids = this._launchSalvo(
       state, tk, dir, edge, boxes.length ? boxes : TELEKINESIS_ORBIT_THROW_BOXES, freezeKernel, salvo,
     );
+    if (haulCore) ids.push(haulCore.id);
     const thrown = ids.length;
     if (ids.length > LAST_CAST_IDS_MAX) ids.length = LAST_CAST_IDS_MAX;
     tk.lastCast = {
@@ -551,7 +602,7 @@ export const telekinesis = {
     let heldMass = this._orbitHeldMass(state, tk);
     for (let i = 0; i < _bodies.length; i++) {
       const body = _bodies[i];
-      if (!telekinesisEligible(body, state.playerId) || !this._sameCatch(body)) continue;
+      if (body._haul || !telekinesisEligible(body, state.playerId) || !this._sameCatch(body)) continue;
       if (!this._boxLives.has(body.id)) {
         this._boxLives.set(body.id, { body, generation: body.occupantGeneration, tick: state.tick });
         if (body.type === 'mine') this.registry?.get?.('mines')?.handleMine(body);
@@ -809,6 +860,7 @@ export const telekinesis = {
   _hardReset(refill) {
     this._rightFrom = null;
     this._rightPressedAt = null;
+    this._haulThrow = null;
     const state = this.state;
     if (state) this._coldRelease(state);
     this._boxLives?.clear();

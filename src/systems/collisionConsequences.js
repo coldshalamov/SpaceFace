@@ -62,7 +62,8 @@ import { armBlade, bladeContact, rememberBladeVelocity } from '../combat/ramBlad
 import { bracedHeftOf, broadsideShot, hullLetGo, stepHullTricks } from '../combat/hullTricks.js';
 import { relayBurn } from '../combat/statuses.js';
 import { ensureCombatant } from '../combat/runtime.js';
-import { swarmRunRank, SWARM_RANK_TRAITS, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_BOUNCE_ID } from '../data/swarmRanks.js';
+import { swarmRunRank, SWARM_RANK_TRAITS, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_BOUNCE_ID,
+  SWARM_RANK_PLATING_ID, SWARM_KNOCK_ON_RANK, SWARM_PLATING_THROW_RANK, swarmPairLive } from '../data/swarmRanks.js';
 import { adventureFittedRank } from '../data/pilotAdventure.js';
 import { collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 import { cryoLockStacksFromRuntime } from '../combat/cryoLock.js';
@@ -131,6 +132,10 @@ function isStationPartTankBody(entity) {
 // and Boom at 150. At 140 the light streams can never stun-lock a hull or feed the Bruiser
 // chain, and Thump/Needle/Boom keep the kick the families promise.
 export const PILOT_KICK_MIN_IMPULSE = 140;
+/** Speeds (wu/s) a struck ship leaves at: Knockback 3, the STRIKE pair, and a Plating 3 ram. */
+const KNOCK_ON_SPEED = 95;
+const STRIKE_SPEED = 160;
+const PLATING_RAM_THROW_SPEED = 150;
 // A boss can be wall-splatted or billiarded but never one-shot: the structural route pays at
 // most this many hull points, so the champion still takes repeated skilled contacts to fall.
 export const PILOT_BOSS_STRUCTURAL_CHUNK = 250;
@@ -705,8 +710,8 @@ export const collisionConsequences = {
         attackerId: null, targetId: target.id, packet,
         origin: { kind: 'collision', id: surface },
       });
-      // A free bank (150..240) is only a bounce: the solver's collision clang plays it.
-      // The crush receipt (steel sparks, struck-side light) is for a hit that bit.
+      // The crush receipt is for a hit that bit. The picture and the ring of a bank, free or
+      // not, ride combat:wallBank.
       if (this.bus && typeof this.bus.emit === 'function') {
         this.bus.emit('combat:crushed', {
           entityId: target.id, toyId: other.id,
@@ -1229,19 +1234,22 @@ export const collisionConsequences = {
           if (result?.ok && carry?.flame > 0) igniteCarriedHit(this.state, kernel, target, carry.flame);
           if ((ploughing || thrown) && target.alive === false && entityById(this.state, other.id) === other
             && other.occupantGeneration === otherLife) {
-            this._finishThrowImpact(other, contact, victimMass, ploughing, thrown);
+            this._finishThrowImpact(other, contact, victimMass, ploughing, thrown, target);
           }
         });
       } else if (target.alive === false) {
-        this._finishThrowImpact(other, receipt, positiveMass(target), ploughing, thrown);
+        this._finishThrowImpact(other, receipt, positiveMass(target), ploughing, thrown, target);
       }
     }
     return routed;
   },
 
-  _finishThrowImpact(other, contact, victimMass, ploughing, thrownByPlayer) {
+  _finishThrowImpact(other, contact, victimMass, ploughing, thrownByPlayer, target) {
     if ((ploughing || thrownByPlayer) && hullClassForMass(victimMass) === 'heavy') {
       this._emitHeroSource('combat:throwKillHeavy', contact, victimMass);
+    } else if (thrownByPlayer && !ploughing && isHostileShip(this.state, target)
+      && (other.type === 'wreck' || isHostileShip(this.state, other))) {
+      this._emitHeroSource('combat:caromKill', contact, victimMass);
     }
     if (ploughing) {
       ploughKill(this.state, other, {
@@ -1261,7 +1269,7 @@ export const collisionConsequences = {
   _bankOffWall(body, surface, awayX, awayZ, bounceSpeed, payload, tick) {
     const banks = this._wallBanks || (this._wallBanks = new WeakMap());
     let bank = banks.get(body);
-    if (!bank) banks.set(body, bank = { tick: -1, x: 0, z: 0, stungAt: -Infinity });
+    if (!bank) banks.set(body, bank = { tick: -1, x: 0, z: 0, stungAt: -Infinity, toldAt: -Infinity });
     if (bank.tick !== tick) { bank.tick = tick; bank.x = 0; bank.z = 0; }
     const solved = payload.backend === 'rapier-dynamic' ? body.vel : null;
     const push = wallBankDeltaV(bounceSpeed,
@@ -1272,6 +1280,16 @@ export const collisionConsequences = {
       bank.z += awayZ * push;
       queuePhysicsImpulse(body, { x: awayX * mass * push, y: 0, z: awayZ * mass * push },
         { tick, kind: 'wall_bank', actorId: String(surface.id) });
+    }
+    // One wall hit is one event, however many wall pieces report it.
+    if (bounceSpeed > 0 && tick - bank.toldAt >= WALL_STING_COOLDOWN_TICKS) {
+      bank.toldAt = tick;
+      this.bus?.emit?.('combat:wallBank', {
+        entityId: body.id, surfaceId: surface.id,
+        pos: { x: finite(payload.pos?.x, finite(body.pos?.x)), z: finite(payload.pos?.z, finite(body.pos?.z)) },
+        normal: { x: awayX, z: awayZ },
+        speed: finite(payload.preSolveClosingSpeed), bounceSpeed, mass, tick,
+      });
     }
     return bank;
   },
@@ -1315,6 +1333,8 @@ export const collisionConsequences = {
     const closing = closingSpeedFromImpact(payload);
     const bossTarget = isPilotBossBody(target);
     const structuralCap = bossTarget ? PILOT_BOSS_STRUCTURAL_CHUNK : 0;
+
+    this._knockOn(target, other, strikerStamp, closing, throwSign, nx, nz, tick);
 
     // ── Bruiser: bodies carrying a fresh player kick stamp. ────────────────
     const strikerKick = kickStampQualifies(strikerStamp) ? strikerStamp : null;
@@ -1423,12 +1443,15 @@ export const collisionConsequences = {
         && positiveMass(target) <= positiveMass(other)) {
         out.kill = { attackerId: state.playerId, sourceKind: 'collision_craft' };
       }
+      // Plating 3 does it at one flat speed for any build that rams.
       // evolution_pile_driver (Ramming x Powers): a hostile hull you drive into leaves along the
       // contact normal at your telekinesis throw speed (one reference box, the mind's own mass
       // law, so every Strong Mind rank hurls it harder), as YOUR throw and YOUR kick: the next
       // body it meets is hit by the player, and the Knockback chain reads it like any kick.
       // Only what the mind itself may move: anchored and immovable hulls stay put.
-      if (pilotHas(state, 'evolution_pile_driver')
+      const plated = swarmRunRank(state.run, SWARM_RANK_PLATING_ID) >= SWARM_PLATING_THROW_RANK ? PLATING_RAM_THROW_SPEED : 0;
+      const driven = pilotHas(state, 'evolution_pile_driver');
+      if ((plated || driven)
         && payload.causalActorId === state.playerId
         && closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV
         && target.id !== state.playerId
@@ -1436,7 +1459,8 @@ export const collisionConsequences = {
         && telekinesisEligible(target, state.playerId)
         && isHostileForAI(state, target, player)
         && throwSign !== 0 && (nx !== 0 || nz !== 0)) {
-        const speed = telekinesisDeltaV(telekinesisLevelFor(state), TELEKINESIS_ORBIT_THROW_BOXES, target);
+        const speed = Math.max(plated, driven
+          ? telekinesisDeltaV(telekinesisLevelFor(state), TELEKINESIS_ORBIT_THROW_BOXES, target) : 0);
         const momentum = speed * positiveMass(target);
         const impulse = { x: nx * throwSign * momentum, z: nz * throwSign * momentum };
         if (momentum > 0 && queuePhysicsImpulse(target, impulse)) {
@@ -1478,6 +1502,29 @@ export const collisionConsequences = {
       }
     }
     return out;
+  },
+
+  /**
+   * A ship you sent flying meets the next one and sends it flying too: Knockback 3 for a shoved ship
+   * (one hop), STRIKE (Knockback + Strong Mind) for one you threw (three). The next ship leaves at a
+   * set speed, whatever gun started it, so it reads the same from a pistol and a cannon.
+   */
+  _knockOn(target, other, stamp, closing, throwSign, nx, nz, tick) {
+    const state = this.state;
+    if (other.id === state.playerId || target.id === state.playerId || target.alive === false
+      || (target.type !== 'ship' && target.type !== 'drone') || (nx === 0 && nz === 0) || throwSign === 0
+      || !(closing > COLLISION_CONSEQUENCE_LIMITS.damageDeltaV) || !isSwarmRun(state) || isPilotBossBody(target)) return;
+    const hops = stamp?.kickHops || 0;
+    const strike = hops < 3 && this._thrownByPlayer(other) && swarmPairLive(state.run, 'strike');
+    if (!strike && !(stamp && hops < 1 && swarmRunRank(state.run, SWARM_RANK_KNOCK_ID) >= SWARM_KNOCK_ON_RANK)) return;
+    const push = (strike ? STRIKE_SPEED : KNOCK_ON_SPEED) * positiveMass(target);
+    const impulse = { x: nx * throwSign * push, z: nz * throwSign * push };
+    if (!queuePhysicsImpulse(target, impulse)) return;
+    if (strike) {
+      stampPlayerThrow(state, target);
+      this.bus?.emit?.('swarm:pair', { id: 'strike', x: finite(target.pos.x), z: finite(target.pos.z) });
+    }
+    this._propagateKickStamp(target, { by: state.playerId, at: Number(state.simTime) || 0, kickHops: hops }, impulse, tick);
   },
 
   /**
@@ -1755,6 +1802,12 @@ const _traceArg = {};
 
 function finite(value, fallback = 0) {
   return Number.isFinite(value) ? value : fallback;
+}
+
+// A ship or drone the pilot is fighting. Read after a kill too, so it never asks for a live one.
+function isHostileShip(state, entity) {
+  if (!entity || (entity.type !== 'ship' && entity.type !== 'drone') || entity.id === state.playerId) return false;
+  return isHostileToPlayer(entity, entityById(state, state.playerId)?.team ?? 0, state);
 }
 
 // A hull that has lost its helm: tumbling, or in the recovery beat that follows.

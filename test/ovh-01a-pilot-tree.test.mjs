@@ -228,7 +228,7 @@ test('draw rule: three distinct door-eligible cards for a fresh pilot, over many
 test('Swarm reserves the first post-round card only when a branch holds at least three points', () => {
   const gunnerNodes = ['gunner_steady_hands', 'gunner_hollow_point', 'gunner_drum'];
   for (const [ruleset, held, committed] of [
-    ['swarm', 1, false], ['swarm', 2, false], ['swarm', 3, true], ['scored', 1, true],
+    ['swarm', 1, false], ['swarm', 2, false], ['swarm', 3, true],
   ]) {
     let otherBranchSeen = false;
     for (let seed = 1; seed <= 12; seed++) {

@@ -210,11 +210,3 @@ test('the chain readout stays off until a real multiplier is on it', () => {
   assert.equal(swarmChainReadout(10).mult, '×2');
 });
 
-// ── 5e. The Cue Sight card uses the plain gun-family name ────────────────────────────────────
-
-test('Cue Sight names the Impact gun, never the internal “kick-gun”', () => {
-  const node = PILOT_NODES.find((n) => n.id === 'bruiser_cue_sight');
-  assert.ok(node, 'the node still exists');
-  assert.doesNotMatch(node.text, /kick-gun/i);
-  assert.match(node.text, /Impact gun/);
-});

@@ -1,0 +1,424 @@
+// Every card rank and every pair that promises a thing you can see: hold the cards in a real Swarm
+// round, do the thing a pilot does, and look at what happened to a hull and to a mite.
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
+import { createBus } from '../src/core/eventBus.js';
+import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inputCapture.js';
+import { SWARM_RULESET } from '../src/data/swarmMode.js';
+import { swarmStartAtRound } from '../src/data/swarmLadder.js';
+import { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } from '../src/ui/crucibleLaunch.js';
+import { makeShipEntitySpec } from '../src/systems/ships.js';
+import { queuePhysicsImpulse, resolvePhysicsBodySpec } from '../src/core/physicsAuthority.js';
+import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
+import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
+import { combatantRuntimeForEntity } from '../src/combat/runtime.js';
+import { SWARM_PAIRS, swarmRankCardIds, swarmRankCapFor, SWARM_RANK_STEPS } from '../src/data/swarmRanks.js';
+import { withBankStone } from '../src/core/surfaceContact.js';
+import { CARD_TRICKS } from '../src/systems/swarmCardTricks.js';
+
+const SHOT = 'gunner_plus_shot', BOUNCE = 'gunner_bounce', PIERCE = 'gunner_pierce', FLAME = 'gunner_flame',
+  KNOCK = 'bruiser_knockback', PLATING = 'juggernaut_plating', SHIELD = 'juggernaut_shield', RAPID = 'gunner_rapid_fire',
+  MIND = 'conjurer_strong_mind', REEL = 'rigger_long_reel_rank', WIRE = 'rigger_cheese_wire',
+  PULL = 'conjurer_pull_rank', SHOVE = 'conjurer_shove_rank', CHAIN = 'chain_reactor';
+
+let h, state, bus, brood, helpers, seat, words = [];
+const pilot = () => state.entities.get(state.playerId);
+const pack = () => brood.census().body;
+const cursor = (p) => ({ kind: 'domEvent', d: { type: 'cursorProjection', x: p.x, z: p.z } });
+const mouse = (type, button = 0) => ({ kind: 'domEvent', d: { type, button } });
+const key = (type, code) => ({ kind: 'domEvent', d: { type, code, key: code.replace(/^Key|^Digit/, '').toLowerCase(), repeat: false } });
+const massOf = (body) => resolvePhysicsBodySpec(body).mass;
+const push = (body, x, z) => queuePhysicsImpulse(body, { x: x * massOf(body), y: 0, z: z * massOf(body) }, { tick: state.tick, kind: 'test' });
+const life = (e) => (e.alive === false ? 0 : (e.hull || 0) + (e.armorHp || 0) + (e.shield || 0));
+const speed = (e) => Math.hypot(e.vel.x, e.vel.z);
+const burning = (e) => !!combatantRuntimeForEntity(state, e)?.statuses?.status_burning;
+
+function place(entity, x, z) {
+  helpers.combatPhysics?.resetBody?.(entity.id);
+  entity.pos.x = x; entity.pos.z = z;
+  entity.prevPos?.copy?.(entity.pos);
+  if (entity.vel) { entity.vel.x = 0; entity.vel.z = 0; }
+}
+
+/** An empty room, the pilot at his seat with these cards in hand. */
+async function scene(...cards) {
+  const p = pilot();
+  for (const e of [...state.entityList]) {
+    if (e.id !== state.playerId && ['ship', 'drone', 'projectile', 'payload', 'wreck'].includes(e.type)) e.alive = false;
+  }
+  const body = pack();
+  for (let i = 0; i < body.alive.length; i++) if (body.alive[i]) { body.px[i] = seat.x + 4000 + i * 40; body.pz[i] = seat.z + 4000; body.vx[i] = body.vz[i] = 0; }
+  await h.send(0, mouse('mouseup'), mouse('mouseup', 2));
+  state.run.pilot.nodes = cards;
+  p.flags.invuln = true; p.hull = p.hullMax;
+  place(p, seat.x, seat.z);
+  await h.send(2);
+  await h.send(CARD_TRICKS.wordGapTicks);  // the last name has left the wall
+  place(p, seat.x, seat.z);
+  await h.send(1);
+  words = [];
+}
+
+function hull(dx, dz = 0, hp = 4000) {
+  const e = helpers.spawnEntity(makeShipEntitySpec('ship_wasp', { team: 1, hostile: true, pos: { x: seat.x + dx, z: seat.z + dz } }));
+  e.hull = e.hullMax = hp; e.shield = e.shieldMax = 0; e.armorHp = 0;
+  if (e.data.ai) e.data.ai = null;
+  e.data.encounter = 'test';   // an enemy that sits still
+  return e;
+}
+
+function mite(dx, dz = 0, hp = 4000, skip = -1) {
+  const body = pack();
+  const slot = body.alive.findIndex((v, i) => v === 1 && i > skip);
+  assert.ok(slot >= 0, 'the round still has mites');
+  const plain = body.liveFamilyId.indexOf('mite');
+  if (plain >= 0) body.family[slot] = plain;
+  body.affix[slot] = 0; body.shielded[slot] = 0; body.hp[slot] = hp;
+  body.px[slot] = seat.x + dx; body.pz[slot] = seat.z + dz; body.vx[slot] = body.vz[slot] = 0;
+  return { slot, hp: () => (body.alive[slot] === 1 ? body.hp[slot] : 0),
+    hold: () => { body.px[slot] = seat.x + dx; body.pz[slot] = seat.z + dz; body.vx[slot] = body.vz[slot] = 0; } };
+}
+
+/** The pilot kills the one mite that sits at dx. */
+const popMite = (dx) => bus.emit('charge:detonated', { pos: { x: seat.x + dx, z: seat.z }, radius: 14, hits: [], shoves: [], trigger: 'test', ownerId: state.playerId });
+
+async function until(limit, done, each) {
+  for (let i = 0; i < limit; i++) { if (done()) return i; await h.send(1, ...(each?.(i) || [])); }
+  return done() ? limit : -1;
+}
+const fireAt = (point, ticks, done = () => false, each) => until(ticks, done, (i) => {
+  each?.(i);
+  return i === 0 ? [cursor(point), mouse('mousedown')] : [cursor(point)];
+});
+/** The best speed away from the pilot a body reaches in the next second. */
+async function fastest(body) {
+  let best = 0;
+  await until(60, () => false, () => { best = Math.max(best, body.vel.x); return []; });
+  return best;
+}
+const said = (id) => words.some((row) => row.id === id);
+
+before(async () => {
+  const boot = createBus();
+  let opts = null;
+  boot.on('game:new', (payload) => { opts = structuredClone(payload); });
+  const setup = crucibleSetupFor({ starterId: CRUCIBLE_DEFAULT_STARTER_ID, arenaId: CRUCIBLE_ARENA_ID,
+    ruleset: SWARM_RULESET, seed: 73311, startWave: swarmStartAtRound('6').startWave });
+  assert.ok(setup?.ok && requestCrucibleRun(boot, setup, SWARM_RULESET));
+  h = await bootSimHost({ seed: 73311, boot: { kind: 'swarm', opts, beforeCommands: [] } });
+  state = h.state;
+  helpers = h.runtime.getHelpers();
+  await h.send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
+  await h.enterFlight({ steps: 1 });
+  for (let i = 0; i < 40; i++) { await new Promise((ok) => setImmediate(ok)); await h.send(1); }
+  await h.send(0, key('keydown', 'KeyW'));
+  brood = h.registry.get('swarmArena')._brood;
+  for (let i = 0; i < 400 && !(state.run.phase === 'active' && brood.census().alive > 6); i++) await h.send(4);
+  await h.send(1, key('keyup', 'KeyW'), { kind: 'domEvent', d: { type: 'mousemove', x: 900, y: 500, clientX: 900, clientY: 500 } });
+  assert.equal(state.run.phase, 'active');
+  h.registry.get('survivalRun')._onWaveCleared = () => {};
+  seat = { x: pilot().pos.x, z: pilot().pos.z };
+  // The round waits for a hand on the ship before anything hurts the pilot.
+  await h.send(2, cursor({ x: seat.x + 300, z: seat.z }), mouse('mousedown'));
+  await h.send(2, mouse('mouseup'));
+  bus = h.registry.get('survivalArena').bus;
+  bus.on('run:comboSeen', (p) => words.push(p));
+});
+after(() => h?.dispose());
+
+test('the hand: every rank has one short line, and every pair is two different cards', () => {
+  for (const id of swarmRankCardIds()) {
+    assert.equal(SWARM_RANK_STEPS[id].length, swarmRankCapFor(id), id);
+    for (const line of SWARM_RANK_STEPS[id]) assert.ok(line.length <= 58 && line.endsWith('.'), line);
+  }
+  const ids = new Set(swarmRankCardIds());
+  for (const row of SWARM_PAIRS) assert.ok(row.needs.length === 2 && row.needs[0] !== row.needs[1] && row.needs.every((id) => ids.has(id)), row.id);
+});
+
+test('Shield 3: the shield breaking blows the room back, hull and mite, and only once until it refills', async () => {
+  await scene(SHIELD, SHIELD, SHIELD);
+  const p = pilot();
+  const near = hull(70), bug = mite(0, 70, 5);
+  p.shield = p.shieldMax;
+  await h.send(1);
+  p.flags.invuln = false;
+  const breakIt = () => { for (let i = 0; i < 200 && p.shield > 0; i++) helpers.routeCombatDamage({ attackerId: near.id, targetId: p.id,
+    packet: { channels: { kinetic: 40 }, hit: { pos: p.pos } }, origin: { kind: 'weapon', id: 'test' } }); };
+  breakIt();
+  assert.ok(p.shield <= 0, `shield ${p.shield}`);
+  await h.send(3);
+  assert.ok(near.vel.x > 40, `the hull is thrown clear (${near.vel.x})`);
+  assert.ok(near.hull < 4000, 'and hurt');
+  assert.equal(bug.hp(), 0, 'the mite is gone');
+  let again = 0;
+  const off = bus.on('charge:detonated', (row) => { if (row.trigger === 'shield_break') again++; });
+  p.shield = 2; breakIt(); await h.send(3);
+  assert.equal(again, 0, 'a shield that never filled cannot go off again');
+  off?.();
+});
+
+test('Shield 2: a kill puts shield back, from a ship and from a mite', async () => {
+  await scene(SHIELD, SHIELD);
+  const p = pilot();
+  const prey = hull(70, 0, 10);
+  p.shield = 0;
+  helpers.routeCombatDamage({ attackerId: p.id, targetId: prey.id, packet: { channels: { kinetic: 9999 }, hit: { pos: prey.pos } }, origin: { kind: 'weapon', id: 'test' } });
+  await h.send(2);
+  assert.equal(prey.alive, false);
+  assert.ok(p.shield >= CARD_TRICKS.shieldPerKill, `shield ${p.shield}`);
+  p.shield = 0;
+  mite(60, 0, 1);
+  popMite(60);
+  assert.ok(p.shield >= CARD_TRICKS.shieldPerMite, `shield ${p.shield}`);
+});
+
+test('Plating 3: a rammed ship goes flying', async () => {
+  const ram = async (...cards) => {
+    await scene(...cards);
+    const prey = hull(60);
+    push(pilot(), 80, 0);
+    return fastest(prey);
+  };
+  const plain = await ram(PLATING, PLATING), plated = await ram(PLATING, PLATING, PLATING);
+  assert.ok(plated > plain + 30, `${plain} -> ${plated}`);
+});
+
+test('Rapid Fire: a kill opens the guns up, and a held trigger winds them up', async () => {
+  await scene(RAPID, RAPID);
+  state.run.telemetry.overclockUntil = 0;
+  mite(60, 0, 1);
+  popMite(60);
+  assert.ok(state.run.telemetry.overclockUntil > state.simTime, 'a mite is a kill too');
+  await scene(RAPID, RAPID, RAPID);
+  let shots = 0;
+  const off = bus.on('combat:fire', (row) => { if (row.ownerId === state.playerId) shots++; });
+  await fireAt({ x: seat.x + 400, z: seat.z }, 60);
+  const first = shots; shots = 0;
+  await fireAt({ x: seat.x + 400, z: seat.z }, 90);
+  shots = 0;
+  await fireAt({ x: seat.x + 400, z: seat.z }, 60);
+  off?.();
+  assert.ok(shots >= first * 1.3, `${first} shots in the first second, ${shots} in the fourth`);
+});
+
+for (const [name, cards, mark, floor] of [
+  ['Knockback 3: a shoved ship knocks the next one flying', [KNOCK, KNOCK, KNOCK], 'kick', 80],
+  ['STRIKE: a thrown ship sends the next one flying', [KNOCK, MIND], 'throw', 130],
+]) test(name, async () => {
+  const run = async (...hand) => {
+    await scene(...hand);
+    const cue = hull(50), next = hull(84);
+    push(cue, 110, 0);
+    if (mark === 'throw') stampPlayerThrow(state, cue);
+    else recordImpulseProvenance(cue, { actorId: state.playerId, weaponId: null, tag: 'gun', appliedTick: state.tick,
+      magnitude: 60, by: state.playerId, at: state.simTime, impulse: { x: 60, z: 0 }, kickHops: 0 });
+    return fastest(next);
+  };
+  const plain = await run(), carded = await run(...cards);
+  assert.ok(carded >= floor && carded > plain + 25, `${plain} -> ${carded}`);
+  if (mark === 'throw') assert.ok(said('strike'));
+});
+
+test('FIRESTORM: a burning ship you send flying blows up where it lands', async () => {
+  await scene(FLAME, KNOCK);
+  const cue = hull(50), wall = hull(84), by = hull(94, 45), bug = mite(84, -50, 3);
+  helpers.routeCombatDamage({ attackerId: state.playerId, targetId: cue.id,
+    packet: { channels: { thermal: 1 }, statuses: [{ id: 'status_burning', stacks: 1 }], hit: { pos: cue.pos } }, origin: { kind: 'weapon', id: 'test' } });
+  await h.send(2);
+  assert.ok(burning(cue), 'it burns');
+  push(cue, 120, 0); stampPlayerThrow(state, cue);
+  await until(60, () => said('firestorm'), () => { bug.hold(); return []; });
+  await h.send(3);
+  assert.ok(said('firestorm'));
+  assert.ok(burning(by) && by.hull < 4000, 'a ship beside the landing burns');
+  assert.equal(bug.hp(), 0, 'and so does the pack');
+  assert.ok(wall.alive);
+});
+
+test('BURN THROUGH: fire out of the back of what the shot hits', async () => {
+  await scene(FLAME, PIERCE);
+  const front = hull(80), behind = hull(150, 22), bug = mite(150, -22, 400);
+  await fireAt(front.pos, 120, () => burning(behind) && bug.hp() < 400, () => { bug.hold(); place(front, seat.x + 80, seat.z); });
+  assert.ok(burning(behind), 'the ship off to one side behind it catches');
+  assert.ok(bug.hp() < 400, 'so does the mite');
+  assert.ok(said('burn_through'));
+});
+
+test('Pierce 3: the spent round bursts', async () => {
+  let bursts = 0;
+  const off = bus.on('charge:detonated', (row) => { if (row.trigger === 'pierce_spent') bursts++; });
+  const beside = async (...cards) => {
+    await scene(...cards);
+    bursts = 0;
+    const row = [...cards, 'last'].map((_, i) => hull(70 + i * 40)), side = hull(70 + cards.length * 40, 38);
+    await fireAt({ x: seat.x + 300, z: seat.z }, 90, () => bursts > 0 && side.hull < 4000,
+      () => row.forEach((e, i) => place(e, seat.x + 70 + i * 40, seat.z)));
+    return 4000 - side.hull;
+  };
+  await beside(PIERCE, PIERCE);
+  assert.equal(bursts, 0);
+  const hurt = await beside(PIERCE, PIERCE, PIERCE);
+  off?.();
+  assert.ok(bursts > 0 && hurt > 0, `${bursts} bursts, ${hurt} damage beside`);
+});
+
+test('PINBALL: a shot banks off the ship it cannot punch through', async () => {
+  await scene(BOUNCE, PIERCE);
+  const one = hull(70), two = hull(110);
+  await fireAt(two.pos, 120, () => said('pinball'), () => { place(one, seat.x + 70, seat.z); place(two, seat.x + 110, seat.z); });
+  assert.ok(said('pinball'));
+});
+
+test('RICOCHET: a bounce makes two', async () => {
+  await scene(SHOT, BOUNCE);
+  let twins = 0;
+  const off = bus.on('entity:spawned', (row) => { const e = state.entities.get(row.id); if (e?.type === 'projectile' && e.data?.splitOnce) twins++; });
+  const rock = helpers.spawnEntity({ type: 'asteroid', pos: { x: seat.x + 90, z: seat.z }, vel: { x: 0, z: 0 }, radius: 24, mass: 4000, collides: true, data: withBankStone({}) });
+  await fireAt({ x: seat.x + 90, z: seat.z + 6 }, 120, () => said('ricochet') && twins > 0);
+  await h.send(1);
+  off?.();
+  rock.alive = false;
+  assert.ok(said('ricochet'));
+  assert.ok(twins > 0, 'the second bolt is really in the air');
+});
+
+test('Chain Reactor: a mite\'s death sets off the next, and one mite does not clear the room', async () => {
+  await scene(CHAIN);
+  const near = hull(160);
+  const bugs = [];
+  for (let i = 0, skip = -1; i < 4; i++) { const b = mite(60 + i * 5, 200 + i * 60, 5, skip); skip = b.slot; bugs.push(b); }
+  const first = mite(60, 0, 1, bugs.at(-1).slot);
+  assert.ok(first);
+  popMite(60);
+  await h.send(3);
+  assert.ok(near.hull < 4000, 'the nearest ship is hit');
+  assert.ok(bugs.filter((b) => b.hp() > 0).length >= 3, 'the blast does not feed itself');
+});
+
+/** Rope a hull at dx the way a pilot does, and wait for the latch. */
+async function rope(body) {
+  const point = () => ({ x: body.pos.x, z: body.pos.z, active: true, screenX: 750, screenY: 320 });
+  const at = () => ({ kind: 'domEvent', d: { type: 'cursorProjection', ...point(), tetherPointer: point() } });
+  await h.send(1, at());
+  await h.send(1, at(), { kind: 'domEvent', d: flightKeyDownDescriptor(state, { code: 'KeyF' }, point) });
+  await until(90, () => state.player.tether?.active && state.player.tether.targetId === body.id, () => [at()]);
+  await h.send(1, { kind: 'domEvent', d: flightKeyUpDescriptor({ code: 'KeyF' }) });
+  assert.equal(state.player.tether?.targetId, body.id, 'roped');
+}
+
+test('Long Reel 3: a light ship comes in flying the moment it is roped', async () => {
+  const closing = async (...cards) => {
+    await scene(...cards);
+    const prey = hull(150);
+    await rope(prey);
+    let best = 0;
+    await until(12, () => false, () => { best = Math.max(best, -prey.vel.x); return []; });
+    return best;
+  };
+  const plain = await closing(REEL, REEL), yanked = await closing(REEL, REEL, REEL);
+  assert.ok(yanked > 90 && yanked > plain + 50, `${plain} -> ${yanked}`);
+});
+
+test('Cheese Wire cuts on a sweep; FUSE burns on a touch', async () => {
+  for (const cards of [[WIRE], [REEL, FLAME]]) {
+    await scene(...cards);
+    const load = hull(150);
+    await rope(load);
+    const crossed = hull(75, 40), bug = mite(60, 0, 300);
+    crossed.hull = 4000;
+    await until(90, () => (cards[0] === WIRE ? crossed.hull < 4000 : burning(crossed)) && bug.hp() < 300, () => {
+      bug.hold();
+      if (speed(crossed) < 70) push(crossed, 0, -40);
+      if (crossed.pos.z < seat.z - 40) place(crossed, seat.x + 75, seat.z + 40);
+      return [];
+    });
+    assert.ok(cards[0] === WIRE ? crossed.hull < 4000 : burning(crossed), `${cards}: hull`);
+    if (cards[0] !== WIRE) { assert.ok(bug.hp() < 300, 'mite'); assert.ok(said('fuse')); }
+    if (state.player.tether?.active) await h.send(2, key('keydown', 'BracketRight'), key('keyup', 'BracketRight'));
+  }
+});
+
+test('BATTERING RAM: ramming with the shield up spends it in one blast', async () => {
+  await scene(PLATING, SHIELD);
+  const p = pilot();
+  p.shield = p.shieldMax;
+  const prey = hull(60), beside = hull(80, 50), bug = mite(80, -50, 3);
+  push(p, 150, 0);
+  await until(60, () => said('battering_ram'), () => { bug.hold(); return []; });
+  await h.send(2);
+  assert.ok(said('battering_ram'));
+  assert.ok(p.shield < p.shieldMax * 0.2, `spent (${p.shield})`);
+  assert.ok(speed(beside) > 25 && beside.hull < 4000, 'a ship beside the ram is thrown');
+  assert.equal(bug.hp(), 0);
+  assert.ok(prey);
+});
+
+function enemyShot(from, dx, dz) {
+  const e = helpers.spawnEntity({ type: 'projectile', pos: { x: seat.x + dx, z: seat.z + dz }, vel: { x: -120, z: 0 }, rot: Math.PI,
+    radius: 0.7, mass: 0.1, team: 1, ownerId: from.id, ttl: 6, collides: true,
+    data: { kind: 'bolt', weaponId: 'wpn_pulse_laser_s', damage: 5, damageType: 'kinetic',
+      damagePacket: { channels: { kinetic: 5 }, statuses: [] }, attackSource: { id: from.id, team: 1 }, maxDistance: 900,
+      spawnPos: { x: seat.x + dx, z: seat.z + dz }, flightDistance: 900 } });
+  return e;
+}
+const field = (kind, dx) => {
+  const emitter = helpers.spawnEntity({ type: 'prop', pos: { x: seat.x + dx, z: seat.z + 300 }, radius: 1, mass: 1, ownerId: state.playerId, team: 0, data: {} });
+  bus.emit('fields:deployed', { fieldId: `t${state.tick}`, kind, sourceId: emitter.id, center: { x: seat.x + dx, z: seat.z }, radius: 120, expireAt: state.simTime + 1.5 });
+};
+
+test('Pull swallows enemy shots; Shove bats them back; SPIT BACK keeps them and fires them', async () => {
+  await scene(PULL);
+  let gun = hull(400);
+  let shot = enemyShot(gun, 160, 60);
+  field('well', 100);
+  await until(120, () => shot.alive === false);
+  assert.equal(shot.alive, false, 'eaten');
+
+  await scene(SHOVE);
+  gun = hull(300);
+  shot = enemyShot(gun, 120, 0);
+  await h.send(1);
+  field('repulsor', 60);
+  await h.send(3);
+  assert.equal(shot.ownerId, state.playerId);
+  assert.ok(shot.vel.x > 200, `going home (${shot.vel.x})`);
+  await until(90, () => gun.hull < 4000);
+  assert.ok(gun.hull < 4000, 'and it lands on the ship that fired it');
+
+  await scene(PULL, SHOVE);
+  gun = hull(330);
+  const shots = [0, 1, 2, 3].map((i) => enemyShot(gun, 150 + i * 12, 20 - i * 12));
+  field('well', 100);
+  const tricks = h.registry.get('survivalArena')._cardTricks;
+  await until(150, () => tricks.inspect().held === 4);
+  assert.equal(tricks.inspect().held, 4, 'kept, not eaten');
+  await h.send(40);
+  assert.ok(shots.every((s) => s.alive && Math.hypot(s.pos.x - seat.x - 100, s.pos.z - seat.z) < 70), 'still circling');
+  await h.send(1, cursor(gun.pos));
+  field('repulsor', 60);
+  await h.send(2);
+  assert.ok(shots.every((s) => s.vel.x > 200), 'off to the pointer');
+  assert.ok(said('spit_back'));
+  await until(60, () => gun.hull < 4000);
+  assert.ok(gun.hull < 4000, 'and they land');
+});
+
+test('a load mid-round leaves nothing hanging, and the cards still work after it', async () => {
+  await scene(PULL, SHOVE, SHIELD, SHIELD, SHIELD);
+  const gun = hull(330);
+  enemyShot(gun, 130, 0);
+  field('well', 100);
+  const tricks = h.registry.get('survivalArena')._cardTricks;
+  await until(150, () => tricks.inspect().held === 1);
+  const run = state.run;
+  bus.emit('save:restoring', {});
+  state.run = run;
+  assert.deepEqual(tricks.inspect(), { queued: 0, held: 0, pull: false, shieldArmed: null });
+  const p = pilot(), near = hull(70);
+  p.shield = p.shieldMax;
+  await h.send(1);
+  bus.emit('shieldDown', { combatantId: p.id, pos: p.pos });
+  await h.send(3);
+  assert.ok(near.vel.x > 40, 'Shield 3 goes off in the loaded run');
+});

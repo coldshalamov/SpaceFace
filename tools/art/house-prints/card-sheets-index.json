@@ -13,7 +13,7 @@
   "gunner_spin_up",
   "gunner_execution",
   "chain_reactor",
-  "overclock"
+  "-"
  ],
  "cards-03": [
   "bruiser_knockback",
@@ -102,5 +102,13 @@
   "juggernaut_shield",
   "juggernaut_snowplough",
   "evolution_orbital_saw"
+ ],
+ "cards-14": [
+  "-",
+  "rigger_cheese_wire",
+  "conjurer_pull_rank",
+  "-",
+  "conjurer_shove_rank",
+  "-"
  ]
 }

@@ -209,6 +209,7 @@ export const swarmJuice = {
     this._unsubs.push(this.bus.on('run:waveStarted', () => this._onWaveStarted()));
     this._unsubs.push(this.bus.on(WAVE_CLEARED_SEAM, (p) => this._onWaveCleared(p)));
     this._unsubs.push(this.bus.on('capitalBoss:start', (p) => this._onCapitalBoss(p)));
+    this._unsubs.push(this.bus.on('lagrange:fed', (p) => this._onStarFed(p)));
     this._unsubs.push(this.bus.on('swarm:chain', (p) => this._onChain(p)));
     this._unsubs.push(this.bus.on('swarm:chainBroken', (p) => this._onChainBroken(p)));
     // inf-overdrive-voice — the chain owner opens its one overdrive window at the score cap and
@@ -359,6 +360,15 @@ export const swarmJuice = {
       this._collectChampions(st, run.wave);
     }
     if (this._boss.has(victim)) this._markBossDead(st, run.wave);
+  },
+
+  /** Lagrange's star has paid for what the pilot threw in. */
+  _onStarFed({ x, z, count, slung, score, credits }) {
+    const now = simTimeOf(this.state);
+    this._emit('swarm:killPopup', {
+      pos: { x, z }, word: count > 1 ? 'FED IT THE LOT' : slung ? 'ROUND AND IN' : 'FED THE STAR', cause: 'environment',
+      friendlyFire: false, score, credits, wave: this.state.run.wave, atS: now + IMPACT_CHAIN.scorePopS,
+    });
   },
 
   _onAdventureKill(payload) {

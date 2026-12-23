@@ -18,6 +18,7 @@ import {
   SWARM_RANK_PIERCE_ID, SWARM_RANK_SHOT_ID, SWARM_RANK_WIDE_ID,
   pilotRankIn, swarmRankCapFor,
 } from '../src/data/swarmRanks.js';
+import { partnersOf } from '../src/data/swarmRanks.js';
 import { runSession } from '../src/systems/runSession.js';
 
 // Boot a Swarm run to its first round break with two picks banked: the first hand is dealt by
@@ -111,22 +112,14 @@ test('parallel fire first: the second hand banks or penetrates, and replays iden
   );
 });
 
-test('a force pick first: the second hand answers with reach or extra grip', () => {
-  const { harness, cardId } = seedOffering([SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID]);
-  const { secondHand, pilot } = takeFirstPick(harness, cardId);
-  assertHandLegal(secondHand, pilot);
-  assert.ok(
-    [SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID].includes(secondHand[1]),
-    `partner slot answers ${cardId} with reach or extra grip (got ${secondHand[1]})`,
-  );
-});
-
-test('a handling pick first: the second hand answers with the force', () => {
-  const { harness, cardId } = seedOffering([SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID]);
-  const { secondHand, pilot } = takeFirstPick(harness, cardId);
-  assertHandLegal(secondHand, pilot);
-  assert.equal(secondHand[1], SWARM_RANK_MIND_ID,
-    `partner slot answers ${cardId} with Strong Mind (got ${secondHand[1]})`);
+test('whatever the first pick is, the second hand answers with one of its own pairs', () => {
+  for (const wanted of [SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID]) {
+    const { harness, cardId } = seedOffering([wanted]);
+    const { secondHand, pilot } = takeFirstPick(harness, cardId);
+    assertHandLegal(secondHand, pilot);
+    const partners = partnersOf(cardId).map((row) => row.id);
+    assert.ok(partners.includes(secondHand[1]), `${secondHand[1]} answers ${cardId}`);
+  }
 });
 
 test('the second hand still rerolls freely for scrap', () => {

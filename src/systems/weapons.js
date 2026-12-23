@@ -83,7 +83,7 @@ import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverPhysicalImp
 import { activePilotRecord, pilotHas } from '../data/pilotTree.js';
 import {
   SWARM_RANK_RAPID_ID, SWARM_RANK_RAPID_PER_RANK, SWARM_RANK_MAX, pilotRankIn,
-  SWARM_RANK_SHOT_ID, swarmRunRank,
+  SWARM_RANK_SHOT_ID, SWARM_RAPID_SPIN_RANK, swarmRunRank, swarmPairLive,
 } from '../data/swarmRanks.js';
 import { gunFamilyOf, rockKickSpeed } from '../data/gunFamilies.js';
 import { resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
@@ -552,8 +552,11 @@ function armedCooldown(playerGun, rof, fallback, state = null) {
   return effective > 0 ? 1 / effective : fallback;
 }
 
+/** Rapid Fire 3: every gun winds up under a held trigger, as Adventure's Spin-Up does for a hose. */
+const everyGunSpins = (state) => swarmRunRank(state.run, SWARM_RANK_RAPID_ID) >= SWARM_RAPID_SPIN_RANK;
+
 function playerShotInterval(ship, w, def, state) {
-  const spin = pilotHas(state, 'gunner_spin_up') && gunFamilyOf(w.defId) === 'hose'
+  const spin = everyGunSpins(state) || (pilotHas(state, 'gunner_spin_up') && gunFamilyOf(w.defId) === 'hose')
     ? Math.min(1.8, 1 + 0.4 * Math.max(0, Number(ship.data?.gunnerSpinHeldS) || 0))
     : 1;
   return armedCooldown(true, w.rof ?? def?.rof, 0.1, state) / spin;
@@ -1551,12 +1554,12 @@ export const weapons = {
     if (!ws || !ws.length) return;
     if (firing && !isPlayer && (this.helpers?.canStartCombatAction?.(e) === false
         || !npcFireTargetVisibleOnPlayerRadar(e, state))) firing = false;
-    // OVH-01c3 gunner_spin_up — the held-trigger clock every Hose mount reads.
+    // The held-trigger clock: Spin-Up (Hose mounts) and Rapid Fire 3 (every mount) read it.
     // Ship-level because the trigger is ship-level; plain sim data on the ship's
     // own data bag (kickStamp precedent) so save/load and the quiet path agree.
     // Counted before the forced-vent gate below: a vent locks the guns, not the
     // hand — the stream comes back at the ramp the trigger already earned.
-    if (isPlayer && pilotHas(state, 'gunner_spin_up')) {
+    if (isPlayer && (everyGunSpins(state) || pilotHas(state, 'gunner_spin_up'))) {
       const bag = e.data;
       bag.gunnerSpinHeldS = firing ? (bag.gunnerSpinHeldS || 0) + dt : 0;
     }
@@ -2626,6 +2629,8 @@ export const weapons = {
       ? projectile.data.maxDistance
       : 600;
     const hostiles = steer ? near(projectile.pos, steerRange) : null;
+    const mine = projectile.ownerId === state.playerId;
+    const pinball = mine && swarmPairLive(state.run, 'pinball');
     const result = resolveLiveAttackHit({
       state,
       spec: live.spec,
@@ -2646,24 +2651,27 @@ export const weapons = {
     if (result.pierce && result.pierce.reason === 'pierce' && payload) {
       payload.pierceThrough = true;
       const pv = payload.projectileVelocity || (projectile && projectile.vel) || null;
+      const dir = pv ? Math.hypot(Number(pv.x) || 0, Number(pv.z) || 0) || 1 : 1;
       if (pv && (Number.isFinite(pv.x) || Number.isFinite(pv.z))) {
-        const mag = Math.hypot(Number(pv.x) || 0, Number(pv.z) || 0) || 1;
-        payload.pierceDir = { x: (Number(pv.x) || 0) / mag, z: (Number(pv.z) || 0) / mag };
+        payload.pierceDir = { x: (Number(pv.x) || 0) / dir, z: (Number(pv.z) || 0) / dir };
       }
       // Combo and rank owners count confirmed pass-throughs.
       const at = payload.pos || projectile.pos;
       this.bus?.emit('projectile:pierced', {
         ownerId: projectile.ownerId, targetId: payload.targetId, x: at.x, z: at.z,
+        dirX: payload.pierceDir?.x, dirZ: payload.pierceDir?.z,
       });
     }
     // SEED-SW-18 hull ricochet: a surface target's bounce is resolved inside
     // resolveLiveAttackHit; a ship/drone contact consumes the shot instead. A disc spends the
     // same authored bounce budget to reflect off the hull it just hit — the contact still
     // lands its full packet, and the blade flies on through ONE steering event per bounce
-    // (the compiled afterBounceSteer cone, not homing).
-    if (result.consume && target && projectile.data && projectile.data.hullRicochet === true
+    // (the compiled afterBounceSteer cone, not homing). PINBALL (Bounce + Pierce) lets every gun
+    // do it once the round has punched through all it can.
+    if (result.consume && target && projectile.data && (pinball || projectile.data.hullRicochet === true)
       && live.runtime && live.runtime.remaining && live.runtime.remaining.bounces > 0) {
-      const normal = payload.normal || (payload.receipt && payload.receipt.normal) || null;
+      const normal = payload.normal || (payload.receipt && payload.receipt.normal)
+        || (pinball ? unitBetween(target.pos, payload.pos || projectile.pos) : null);
       const incoming = payload.projectileVelocity || projectile.vel;
       const bounced = normal && incoming ? tryBounce(live.runtime) : null;
       if (bounced && bounced.ok) {
@@ -2687,6 +2695,28 @@ export const weapons = {
         result.consume = false;
         result.bounce = { ok: true, velocity: { x: projectile.vel.x, z: projectile.vel.z }, hull: true };
       }
+    }
+    if (mine && result.bounce?.ok) {
+      const at = payload.pos || projectile.pos;
+      if (pinball && live.runtime.remaining.pierces < (live.spec.propagation?.pierce || 0)) {
+        // PINBALL: a round that turns comes back through everything it already went through.
+        live.runtime.remaining.pierces = live.spec.propagation.pierce;
+        live.runtime.visitedTargets.clear();
+        if (payload.targetId != null) live.runtime.visitedTargets.set(payload.targetId, tick);
+        this.bus?.emit('swarm:pair', { id: 'pinball', x: at.x, z: at.z });
+      }
+      if (projectile.data && !projectile.data.splitOnce && swarmPairLive(state.run, 'ricochet')) {
+        // RICOCHET: two leave the wall. Once per round, or a corridor would fill itself.
+        projectile.data.splitOnce = true;
+        const twin = { runtime: { ...live.runtime, remaining: { ...live.runtime.remaining },
+          visitedTargets: new Map(live.runtime.visitedTargets) }, payloadScale: 1 };
+        spawnSplitChildren(this, projectile, live.spec, [twin], { pos: at }, RICOCHET_TWIN_RAD);
+        this.bus?.emit('swarm:pair', { id: 'ricochet', x: at.x, z: at.z });
+      }
+    }
+    if (mine && result.consume && result.pierce?.reason === 'consumed') {
+      const at = payload.pos || projectile.pos;
+      this.bus?.emit('projectile:spent', { ownerId: projectile.ownerId, targetId: payload.targetId, x: at.x, z: at.z });
     }
     // One bounce rule, announced once: render (flash) and audio (ping) read this. The normal is
     // the surface's, so rope and telekinesis throws can reuse the same announcement later.
@@ -4000,7 +4030,16 @@ function nudgeSpawnedAlongVelocity(body) {
   body.pos.z += (body.vel.z / speed) * pad;
 }
 
-function spawnSplitChildren(host, parent, spec, children, payload) {
+/** How far apart the two rounds of a RICOCHET leave the wall. */
+const RICOCHET_TWIN_RAD = 0.35;
+
+function unitBetween(from, to) {
+  if (!from || !to) return null;
+  const x = to.x - from.x, z = to.z - from.z, d = Math.hypot(x, z);
+  return d > 1e-6 ? { x: x / d, y: 0, z: z / d } : null;
+}
+
+function spawnSplitChildren(host, parent, spec, children, payload, turn = 0) {
   const helpers = host && host.helpers;
   if (!helpers || typeof helpers.spawnEntity !== 'function' || !Array.isArray(children)) return;
   const vx = parent.vel && parent.vel.x || 0;
@@ -4016,7 +4055,7 @@ function spawnSplitChildren(host, parent, spec, children, payload) {
   for (let i = 0; i < count; i++) {
     const child = children[i];
     const scale = Number.isFinite(child.payloadScale) ? child.payloadScale : 0.55;
-    const dir = heading + splitFanRad(i, count);
+    const dir = heading + (turn || splitFanRad(i, count));
     const vel = { x: Math.cos(dir) * speed, z: Math.sin(dir) * speed };
     const continued = projectileContinuationPlan(parent.data, pos, speed);
     const data = cloneProjectileDataScaled(parent.data, scale);

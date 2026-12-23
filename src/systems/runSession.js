@@ -59,9 +59,7 @@ import { SWARM_BOSS_FIRST, SWARM_WAVE_MAX } from '../data/swarmMode.js';
 import { nonBankableRunCredits } from './survivalExtraction.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { SWARM_RANK_TRAITS, swarmRankCapFor, isSwarmRankCardId, pilotRankIn, swarmRankTotal, swarmRankCardIds, partnersOf,
-  SWARM_RANK_SHOT_ID, SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID,
-  SWARM_RANK_KNOCK_ID, SWARM_RANK_MIND_ID,
-  SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID, SWARM_RANK_META, swarmComboById, swarmComboNeedsMet } from '../data/swarmRanks.js';
+  SWARM_RANK_SHOT_ID, SWARM_RANK_MIND_ID, SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID } from '../data/swarmRanks.js';
 import {
   SWARM_LEGENDARY_RECORD_KIND,
   SWARM_ROOM_LEGENDARIES,
@@ -72,32 +70,6 @@ import {
 } from '../data/swarmDraft.js';
 
 const HANDS_PER_BREAK = 2;
-
-// fh2-deal-reply — the trajectory pairs the second earned hand's partner slot answers: parallel
-// fire (+1 Shot) takes a bank (Bounce) or penetration (Pierce); a force pick (Knockback or
-// Strong Mind) takes reach (Long Reel) or extra grip (Wide Mind); a handling pick (Long Reel or
-// Wide Mind) takes the force (Strong Mind). Ranked first picks outside this table fall back to
-// partnersOf in the draw; eligibility and caps still gate every candidate.
-const DEAL_REPLY_PARTNER_IDS = Object.freeze({
-  [SWARM_RANK_SHOT_ID]: Object.freeze([SWARM_RANK_BOUNCE_ID, SWARM_RANK_PIERCE_ID]),
-  [SWARM_RANK_KNOCK_ID]: Object.freeze([SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID]),
-  [SWARM_RANK_MIND_ID]: Object.freeze([SWARM_RANK_LONG_REEL_ID, SWARM_RANK_WIDE_ID]),
-  [SWARM_RANK_LONG_REEL_ID]: Object.freeze([SWARM_RANK_MIND_ID]),
-  [SWARM_RANK_WIDE_ID]: Object.freeze([SWARM_RANK_MIND_ID]),
-});
-
-// Named combos (fh2-feel-swarm-curve-32): the first live occurrence of a ranked pair in a
-// run fires run:comboSeen once. Detection reconstructs each occurrence from receipts the
-// sim already emits (see the _onCombo* handlers); every window is in sim ticks read from
-// state.tick / receipt ticks, so replays stay deterministic. The combo rows and rank gates
-// are table data in swarmRanks.js (SWARM_COMBOS).
-const COMBO_BURNING_STATUS_ID = 'status_burning';
-const COMBO_BOUNCED_WINDOW_TICKS = 1200;
-const COMBO_VOLLEY_WINDOW_TICKS = 120;
-const COMBO_BURN_THROUGH_WINDOW_TICKS = 240;
-const COMBO_FIRESTORM_WINDOW_TICKS = 600;
-const COMBO_DIRECT_HIT_WINDOW_TICKS = 60;
-const COMBO_TRACK_LIMIT = 512;
 
 const OUTCOME_SET = new Set(RUN_OUTCOMES);
 // The per-wave body counters setThreat publishes (see the note on that handler).
@@ -252,7 +224,6 @@ export const runSession = {
   init(ctx) {
     this.destroy();
     this._bossLegendaryPending = false;
-    this._resetComboTracking();
     this.state = ctx.state;
     if (this.state?.run && typeof this.state.run === 'object') RUN_LIFETIMES.set(this.state.run, {});
     this.bus = ctx.bus || null;
@@ -286,18 +257,10 @@ export const runSession = {
     // fh2-feel-swarm-curve-34 — the round-5 boss-clear flag: when the first champion falls,
     // the break's hand carries a forced legendary in the wild slot (see _drawPilotCards).
     this._unsubs.push(this.bus.on('swarm:bossDown', (payload) => this._onBossDown(payload)));
-    // Named-combo detection (fh2-feel-swarm-curve-32): read-only listeners over receipts the
-    // sim already emits; the first qualifying occurrence per combo per run fires
-    // run:comboSeen. No handler writes sim state beyond the run-lifetime seen set.
-    this._unsubs.push(this.bus.on('combat:statusApplied', (payload) => this._onComboStatusApplied(payload)));
-    this._unsubs.push(this.bus.on('physics:impact', (payload) => this._onComboPhysicsImpact(payload)));
-    this._unsubs.push(this.bus.on('projectile:bounced', (payload) => this._onComboBounced(payload)));
-    this._unsubs.push(this.bus.on('projectile:hit', (payload) => this._onComboProjectileHit(payload)));
-    this._unsubs.push(this.bus.on('projectile:pierced', (payload) => this._onComboPierced(payload)));
-    this._unsubs.push(this.bus.on('tether:broken', (payload) => this._onComboTetherBroken(payload)));
     this._unsubs.push(this.bus.on('run:endRequested', (payload) => this.end(payload)));
     this._unsubs.push(this.bus.on('run:retireRequested', (payload) => this.retire(payload)));
     this._unsubs.push(this.bus.on('run:awardRequested', (payload) => this.award(payload)));
+    this._unsubs.push(this.bus.on('run:starRequested', (payload) => this.setStar(payload)));
     this._unsubs.push(this.bus.on('run:spendRequested', (payload) => this.spend(payload)));
     this._unsubs.push(this.bus.on('run:modifierRecordRequested', (payload) => this.recordModifier(payload)));
     // OVH-01a2: the screen asks through intents; the owner answers (and refuses in words —
@@ -337,14 +300,12 @@ export const runSession = {
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
     this._unsubs = [];
-    this._resetComboTracking();
   },
 
   // Sanctioned reset entry (not a bus handler): repair a present-but-malformed/null run;
   // no-op when the run key is absent entirely so legacy trees stay untouched.
   newGame() {
     if (!this._hasRunField()) return;
-    this._resetComboTracking();
     this.state.run = createRunState();
   },
 
@@ -455,7 +416,6 @@ export const runSession = {
     this._openingDraft = false;
     this._checkpointStart = !resume && isSwarmRuleset(ruleset) && startWave > 1 ? startWave : null;
     this._bossLegendaryPending = false;
-    this._resetComboTracking();
     // fh2 checkpoint catch-up hands: a fresh Swarm run bought at a banked zone (startWave N > 1)
     // opens with the hands the rounds before N would have dealt, banked before the first round
     // arms. The first breath after that round deals them (the transitioned listener above deals the
@@ -663,6 +623,15 @@ export const runSession = {
       // The pick waits for the breath: entering `draft` deals it through the listener above.
     }
     return committed;
+  },
+
+  /** What Lagrange's star has been fed (runStar in core/runState.js). */
+  setStar({ mass, swellAt = null } = {}) {
+    const run = this._writableRun(null);
+    const next = run && forkRun(run, 'telemetry');
+    if (!next) return false;
+    next.telemetry.star = { mass: Math.max(0, Number(mass) || 0), swellAt: Number.isFinite(swellAt) ? swellAt : null };
+    return this._commitRun(next, 'run:starChanged', next.telemetry.star, ['telemetry']);
   },
 
   /** Spend from the run wallet. Refuses rather than going negative; the caller reads the result. */
@@ -1266,7 +1235,7 @@ export const runSession = {
     // already holds one rank further (+1 Shot, Bounce, Pierce, Flame, Knockback, Plating, Strong
     // Mind stack to rank 3). The very first hand always carries +1 Shot, so a run opens on the
     // card the rest of the build stacks around. Strong Mind is a ranked card now, so telekinesis
-    // no longer holds a slot of its own: Wide Mind and Cold Grip ride the wild slot.
+    // no longer holds a slot of its own: Wide Mind rides the wild slot.
     if (isSwarmRuleset(run.ruleset)) {
       const heldRanked = eligible.filter((card) => isSwarmRankCardId(card.id) && pilotRankIn(pilot, card.id) > 0);
       const choices = earned ? pilot?.nodes : null;
@@ -1279,7 +1248,7 @@ export const runSession = {
       // pool; if any of the three is not eligible the ordinary rules deal. Never grant a rank here.
       if (firstHand && shot && run.wave === 1 && run.phase === 'draft' && !pilot.offer && !this._openingDraft) {
         const reel = regularEligible.find(card => card.id === SWARM_RANK_LONG_REEL_ID);
-        const mind = regularEligible.filter(card => SWARM_RANK_META[card.id]?.family === 'mind');
+        const mind = regularEligible.filter(card => card.id === SWARM_RANK_MIND_ID || card.id === SWARM_RANK_WIDE_ID);
         if (reel && mind.length) {
           pickedIds.push(shot.id, reel.id);
           drawFrom(mind);
@@ -1322,10 +1291,9 @@ export const runSession = {
         const best = Math.max(...finishes.map(investment));
         drawFrom(finishes.filter(card => investment(card) === best));
       } else if (anchor && pickedIds.length < 2) {
-        const replyIds = DEAL_REPLY_PARTNER_IDS[replyTo];
-        const reply = replyIds && regularEligible.filter(card => replyIds.includes(card.id) && !pickedIds.includes(card.id));
-        const partnerIds = reply?.length ? null : partnersOf(anchor).map(row => row.id);
-        drawFrom(reply?.length ? reply : eligible.filter(card => partnerIds.includes(card.id) && !pickedIds.includes(card.id)));
+        // The second earned hand answers the first pick with one of its own pairs.
+        const partnerIds = partnersOf(replyTo ?? anchor).map(row => row.id);
+        drawFrom(eligible.filter(card => partnerIds.includes(card.id) && !pickedIds.includes(card.id)));
       }
     }
 
@@ -1485,197 +1453,6 @@ export const runSession = {
     }, ['pilot']);
   },
 
-  // ── Named combos (fh2-feel-swarm-curve-32) ─────────────────────────────────────────────
-  // Read-only detection over receipts other owners already emit. Each handler first makes
-  // its cheap shape/owner checks, then asks _comboEligible (live swarm run, ranks held,
-  // combo not yet seen this run) before touching its tracking map, so a run without the
-  // pair pays only the shape checks. The seen set rides the run lifetime (the same sidecar
-  // purchase receipts use): it survives run-object forks inside a run and resets when a
-  // new run starts. Tracking maps reset with the epoch for the same reason.
-
-  _resetComboTrackingMaps() {
-    this._comboBouncedAt = new Map();
-    this._comboHitAt = new Map();
-    this._comboBurnAt = new Map();
-    this._comboKnockedAt = new Map();
-    this._comboPiercedAt = new Map();
-  },
-
-  _resetComboTracking() {
-    this._comboEpoch = null;
-    this._comboSeenFallback = new Set();
-    this._resetComboTrackingMaps();
-  },
-
-  _comboEpochCheck(run) {
-    const token = run ? (runLifetime(run) || run) : null;
-    if (token !== this._comboEpoch) {
-      this._comboEpoch = token;
-      this._resetComboTrackingMaps();
-    }
-    return token;
-  },
-
-  _comboSeenSet(run) {
-    const lifetime = run ? runLifetime(run) : null;
-    if (lifetime) return (lifetime.combosSeen ??= new Set());
-    return (this._comboSeenFallback ??= new Set());
-  },
-
-  _comboTick(payload) {
-    if (payload && Number.isInteger(payload.tick)) return payload.tick;
-    const tick = this.state && this.state.tick;
-    return Number.isInteger(tick) ? tick : 0;
-  },
-
-  _comboIsPlayer(id) {
-    return id != null && !!this.state && this.state.playerId != null && id === this.state.playerId;
-  },
-
-  /** The live run when this combo's ranks are held and it has not fired yet this run. */
-  _comboEligible(combo) {
-    if (!combo) return null;
-    const cheapRun = this.state && this.state.run;
-    if (!cheapRun || typeof cheapRun !== 'object' || cheapRun.kind === 'adventure') return null;
-    if (cheapRun.phase === 'inactive' || cheapRun.phase === 'ended' || cheapRun.phase === 'victory') return null;
-    if (!isSwarmRuleset(cheapRun.ruleset)) return null;
-    if (this._comboSeenSet(cheapRun).has(combo.id)) return null;
-    const run = this._pilotRun(this.state);
-    if (!run || !swarmComboNeedsMet(run, combo)) return null;
-    this._comboEpochCheck(run);
-    return run;
-  },
-
-  _fireCombo(combo, run) {
-    const seen = this._comboSeenSet(run);
-    if (seen.has(combo.id)) return false;
-    seen.add(combo.id);
-    this._emit('run:comboSeen', { id: combo.id, name: combo.name });
-    return true;
-  },
-
-  _comboRemember(map, key, tick) {
-    if (key == null || !map) return;
-    if (map.has(key)) map.delete(key);
-    map.set(key, tick);
-    while (map.size > COMBO_TRACK_LIMIT) {
-      const oldest = map.keys().next().value;
-      if (oldest === undefined) break;
-      map.delete(oldest);
-    }
-  },
-
-  _onComboBounced(payload) {
-    if (!payload || !this._comboIsPlayer(payload.ownerId) || payload.projectileId == null) return;
-    if (!this._comboEligible(swarmComboById('ricochet_wall'))) return;
-    this._comboRemember(this._comboBouncedAt, payload.projectileId, this._comboTick(payload));
-  },
-
-  _onComboProjectileHit(payload) {
-    if (!payload || !this._comboIsPlayer(payload.ownerId)) return;
-    const tick = this._comboTick(payload);
-    // Direct-hit memory for the firestorm exclusion: a body a player bolt just hit burns
-    // from the bolt, not from a knocked burning neighbour.
-    if (payload.targetId != null && this._comboEligible(swarmComboById('firestorm'))) {
-      this._comboRemember(this._comboHitAt, payload.targetId, tick);
-    }
-    const ricochet = swarmComboById('ricochet_wall');
-    const run = this._comboEligible(ricochet);
-    if (!run || payload.projectileId == null || payload.targetId == null) return;
-    if (payload.targetId === this.state.playerId) return;
-    const bouncedAt = this._comboBouncedAt.get(payload.projectileId);
-    const wasBounced = payload.hasBounced === true
-      || (bouncedAt != null && tick >= bouncedAt && tick - bouncedAt <= COMBO_BOUNCED_WINDOW_TICKS);
-    if (wasBounced) this._fireCombo(ricochet, run);
-  },
-
-  _onComboPierced(payload) {
-    if (!payload || !this._comboIsPlayer(payload.ownerId) || payload.targetId == null) return;
-    const tick = this._comboTick(payload);
-    const lanceWall = swarmComboById('lance_wall');
-    const burnThrough = swarmComboById('burn_through');
-    const lanceRun = this._comboEligible(lanceWall);
-    const burnRun = this._comboEligible(burnThrough);
-    if (!lanceRun && !burnRun) return;
-    this._comboRemember(this._comboPiercedAt, payload.targetId, tick);
-    if (lanceRun) {
-      // LANCE WALL: one volley through three bodies. A pierce-1 bolt announces one
-      // pass-through, so three distinct pierced bodies inside one volley window is the
-      // side-by-side bolts landing together (projectile:pierced carries no volley id).
-      let bodies = 0;
-      for (const piercedAt of this._comboPiercedAt.values()) {
-        if (tick >= piercedAt && tick - piercedAt <= COMBO_VOLLEY_WINDOW_TICKS) bodies += 1;
-      }
-      if (bodies >= 3) this._fireCombo(lanceWall, lanceRun);
-    }
-    if (burnRun && this._comboBurnThroughReady(tick)) this._fireCombo(burnThrough, burnRun);
-  },
-
-  _comboBurnThroughReady(tick) {
-    // BURN THROUGH: a flame bolt burns at least two bodies it pierces. The pierce receipt
-    // lands on the hit tick and the burn application a tick later, so both handlers check
-    // the overlap of the two recent maps (the receipts carry no projectile id to join on).
-    let burnedPierced = 0;
-    for (const [targetId, piercedAt] of this._comboPiercedAt) {
-      if (tick < piercedAt || tick - piercedAt > COMBO_BURN_THROUGH_WINDOW_TICKS) continue;
-      const burnAt = this._comboBurnAt.get(targetId);
-      if (burnAt != null && tick >= burnAt && tick - burnAt <= COMBO_BURN_THROUGH_WINDOW_TICKS) burnedPierced += 1;
-    }
-    return burnedPierced >= 2;
-  },
-
-  _onComboStatusApplied(payload) {
-    if (!payload || payload.statusId !== COMBO_BURNING_STATUS_ID
-      || !this._comboIsPlayer(payload.attackerId) || payload.targetId == null) return;
-    const tick = this._comboTick(payload);
-    const firestorm = swarmComboById('firestorm');
-    const burnThrough = swarmComboById('burn_through');
-    const stormRun = this._comboEligible(firestorm);
-    const burnRun = stormRun && swarmComboNeedsMet(stormRun, burnThrough)
-      && !this._comboSeenSet(stormRun).has(burnThrough.id) ? stormRun : this._comboEligible(burnThrough);
-    if (!stormRun && !burnRun) return;
-    if (stormRun && this._comboFirestormReady(payload.targetId, tick)) this._fireCombo(firestorm, stormRun);
-    this._comboRemember(this._comboBurnAt, payload.targetId, tick);
-    if (burnRun && this._comboBurnThroughReady(tick)) this._fireCombo(burnThrough, burnRun);
-  },
-
-  _comboFirestormReady(targetId, tick) {
-    // FIRESTORM: a body ignites with no fresh player bolt-hit of its own, while another
-    // body the player's fire lit — and which was knocked or thrown while burning — is
-    // still inside the source window. The direct-hit exclusion is what separates spread
-    // and thrown-fire ignition from a bolt simply lighting this body.
-    const directAt = this._comboHitAt.get(targetId);
-    if (directAt != null && tick >= directAt && tick - directAt <= COMBO_DIRECT_HIT_WINDOW_TICKS) return false;
-    for (const [sourceId, burnAt] of this._comboBurnAt) {
-      if (sourceId === targetId) continue;
-      if (tick < burnAt || tick - burnAt > COMBO_FIRESTORM_WINDOW_TICKS) continue;
-      const knockedAt = this._comboKnockedAt.get(sourceId);
-      if (knockedAt == null || tick < knockedAt || tick - knockedAt > COMBO_FIRESTORM_WINDOW_TICKS) continue;
-      return true;
-    }
-    return false;
-  },
-
-  _comboNoteKnockedIfBurning(id, tick) {
-    const burnAt = this._comboBurnAt.get(id);
-    if (burnAt == null || tick < burnAt - 2 || tick - burnAt > COMBO_FIRESTORM_WINDOW_TICKS) return;
-    this._comboRemember(this._comboKnockedAt, id, tick);
-  },
-
-  _onComboPhysicsImpact(payload) {
-    if (!payload || payload.aId == null || payload.bId == null) return;
-    if (!this._comboEligible(swarmComboById('firestorm'))) return;
-    const tick = this._comboTick(payload);
-    this._comboNoteKnockedIfBurning(payload.aId, tick);
-    this._comboNoteKnockedIfBurning(payload.bId, tick);
-  },
-
-  _onComboTetherBroken(payload) {
-    if (!payload || payload.reason !== 'tether_cut' || payload.targetId == null) return;
-    if (!this._comboEligible(swarmComboById('firestorm'))) return;
-    this._comboNoteKnockedIfBurning(payload.targetId, this._comboTick(payload));
-  },
-
   /**
    * OVH-01a2 — the fixed deal moments. Called right after a level-up commit that banked a pick
    * and right after a choose commits while picks still wait: deals a fresh hand only when no
@@ -1742,7 +1519,6 @@ export const runSession = {
 
   _onSaveLifecycle() {
     if (!this.state) return;
-    this._resetComboTracking();
     this.state.run = createRunState();
   },
 
