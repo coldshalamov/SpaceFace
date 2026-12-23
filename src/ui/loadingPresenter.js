@@ -1043,7 +1043,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       return;
     }
     const done = Math.max(0, Math.min(total, view.completed));
-    setText(detail, countedWords('', done, total, watch).replace(/^ — /, ''));
+    setText(detail, done === total ? '' : countedWords('', done, total, watch).replace(/^ — /, ''));
     const changed = done !== watch.done || total !== watch.total;
     watch.done = done;
     watch.total = total;

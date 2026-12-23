@@ -1799,7 +1799,7 @@ test('real unit steps paint immediately and a stalled actor replaces the waiting
     req.setStage('shader-compile');
     req.completeUnit('c');
     assert.equal(f.parts['[data-loading-label]'].textContent, 'Compiling shaders');
-    assert.equal(detail.textContent, 'Compiling shaders');
+    assert.equal(detail.textContent, '');
     assert.deepEqual(steps, ['0', '1', '2', '3']);
     assert.equal(track.getAttribute('aria-valuenow'), '100');
     assert.equal(f.overlay.getAttribute('aria-busy'), 'true', 'count alone cannot lift');
