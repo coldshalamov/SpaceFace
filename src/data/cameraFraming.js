@@ -143,6 +143,8 @@ export const CAMERA_FRAMING_CONFIG = Object.freeze({
     // its shot. Its burst does, haulHoldS later. The cap is its longest flight and that hold.
     haulDurationS: 2.9,
     haulHoldS: 0.4,
+    // A thrown lump is at the edge of the glass in under half a second, so the view opens at a lock's pace.
+    haulZoomOutSettleS: 0.30,
   }),
 
   // A haul on the Rope (Swarm): from `fromCount` ships aboard the view shows the whole lap. The

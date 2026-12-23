@@ -236,12 +236,15 @@ const WAYS = { left: [1, 0], right: [-1, 0], up: [0, 1], down: [0, -1] };
 
 test('let go any way you like, the lump and your ship are both in the picture until the burst is over', t => {
   for (const [way, dir] of Object.entries(WAYS)) {
-    // Off the end of a swing, as it really goes, and straight out along the Rope, which gives the view
-    // the least time.
-    for (const [from, speed] of [[[-dir[1], dir[0]], 120], [[dir[1], -dir[0]], 200], [dir, 120], [dir, 160]]) {
+    // Off the end of a swing, either way round, is how a haul really goes. Straight out along the Rope
+    // gives the view the least time: that holds up to 200 with full motion.
+    const swings = [[-dir[1], dir[0]], [dir[1], -dir[0]]]
+      .flatMap(from => [120, 200, 300].flatMap(speed => [[from, speed, false], [from, speed, true]]));
+    for (const [from, speed, reduced] of [...swings, [dir, 120, false], [dir, 200, false]]) {
       const h = flight();
+      h.state.settings.video.motionReduce = reduced;
       const seen = letGoFrom(h, { from, dir, speed });
-      t.diagnostic(`${way} at ${speed} from ${from}: ${seen.ticks} ticks, zoom to ${seen.high.toFixed(1)}, room for the lump ${seen.ball.toFixed(3)}, the pilot ${seen.pilot.toFixed(3)}`);
+      t.diagnostic(`${way} at ${speed} from ${from}${reduced ? ', reduced motion' : ''}: ${seen.ticks} ticks, zoom to ${seen.high.toFixed(1)}, room for the lump ${seen.ball.toFixed(3)}, the pilot ${seen.pilot.toFixed(3)}`);
       assert.ok(seen.ball >= 0, `${way} at ${speed}: the lump left the glass by ${(-seen.ball).toFixed(3)}`);
       assert.ok(seen.pilot >= 0, `${way} at ${speed}: the pilot left the glass`);
       assert.ok(seen.high <= SWARM_ZOOM.open + 1e-6);

@@ -566,6 +566,8 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     throwX: 0,
     throwZ: 0,
     throwRadius: 0,
+    throwVelX: 0, // the lump's drawn speed past the pilot
+    throwVelZ: 0,
     // The haul on the Rope: ships aboard and the lump's radius, and how long its look point still
     // moves at its own pace.
     haulAboard: 0,
@@ -877,6 +879,8 @@ export function noteHaulLaunched(framingState, { coreId, x, z, radius }, config 
   framingState.throwX = x;
   framingState.throwZ = z;
   framingState.throwRadius = radius;
+  framingState.throwVelX = 0;
+  framingState.throwVelZ = 0;
 }
 
 /** haul:burst: hold the place for a moment. The burst of any other haul changes nothing. */
@@ -905,15 +909,19 @@ export function noteHaulDropped(framingState, { count }) {
 }
 
 /** One frame of a flying haul's shot. It runs whatever owns the frame, so an old burst never comes back. */
-function stepHaulTail(framingState, state, dt, worldDt) {
+function stepHaulTail(framingState, state, player, dt, worldDt) {
   // The flight is counted in the world's time, like the haul's own; the look at the burst in the pilot's.
   framingState.throwRemainS -= framingState.throwBurst ? dt : worldDt;
   if (framingState.throwRemainS <= 0) { endThrowTail(framingState); return; }
   // A core that is gone before word of its burst has come keeps the place it was last drawn in.
-  if (!framingState.throwBurst && resolveEntityById(state, framingState.throwTargetId)) {
+  const core = framingState.throwBurst ? null : resolveEntityById(state, framingState.throwTargetId);
+  if (core) {
     framingState.throwX = _presented.x;
     framingState.throwZ = _presented.z;
   }
+  const drawnRate = core && dt > 0 ? worldDt / dt : 0;
+  framingState.throwVelX = drawnRate * (finiteOr(core?.vel?.x, 0) - finiteOr(player.vel?.x, 0));
+  framingState.throwVelZ = drawnRate * (finiteOr(core?.vel?.z, 0) - finiteOr(player.vel?.z, 0));
 }
 
 /**
@@ -955,7 +963,7 @@ function resolveLineTargetLocal(state, player, playerLocalX, playerLocalZ, frame
   out.gyreBowl = false;
   out.maxMult = lineCfg ? lineCfg.maxZoomMultiplier : 1;
   if (!lineCfg || lineCfg.enabled === false || !state || !player) return out;
-  if (framingState.throwIsHaul) stepHaulTail(framingState, state, dt, worldDt);
+  if (framingState.throwIsHaul) stepHaulTail(framingState, state, player, dt, worldDt);
 
   // 1. Check active player tether or combat attachment.
   let targetEntity = null;
@@ -1385,6 +1393,8 @@ export function stepCameraFraming(
       if (flybyFit) flybyCeilingZoom = lockCeilingFor(line.radius);
     }
   }
+  const lineSettleS = motionReduced
+    ? cfg.springs.lineSettleS * cfg.springs.reducedMotionLineSettleScale : cfg.springs.lineSettleS;
   let targetLineBiasX = 0;
   let targetLineBiasZ = 0;
   if (haulHeld) targetLineBiasZ = -haulCfg.lookDownWu;
@@ -1407,6 +1417,13 @@ export function stepCameraFraming(
     const wz = wzBase * lockScale * line.blend;
     targetLineBiasX = ldx * wx;
     targetLineBiasZ = ldz * wz;
+    if (line.haul && !framingState.throwBurst) {
+      // The look point trails a moving target by its spring's own lag, so aim that far ahead of the
+      // lump: the picture then keeps level with it, with reduced motion too.
+      const lagS = 2 * lineSettleS / CRITICAL_SETTLE_90;
+      targetLineBiasX += framingState.throwVelX * lagS * wx;
+      targetLineBiasZ += framingState.throwVelZ * lagS * wz;
+    }
     if (ropeCap < Infinity) {
       // A capped Rope stops opening while its body flies on. Hold the full pull to what the capped
       // frame can show, then fade it: an unbounded pull winds the spring up behind the pilot clamp,
@@ -1450,7 +1467,7 @@ export function stepCameraFraming(
       : flybyFit ? Math.max(1e-3, finiteOr(flybyCfgS.settleS, 0.45))
       : flybyReturning ? Math.max(1e-3, finiteOr(flybyCfgS.returnS, 0.6))
       : framingState.haulLookRemainS > 0 ? haulCfg.lookSettleS
-      : (motionReduced ? cfg.springs.lineSettleS * cfg.springs.reducedMotionLineSettleScale : cfg.springs.lineSettleS),
+      : lineSettleS,
     step,
     cfg.springs.maxFocusSpeedWu,
   );
@@ -1964,6 +1981,8 @@ export function stepCameraFraming(
     ? Math.max(1e-3, finiteOr(flybyCfgS.returnS, 0.6))
     : line.selection && targetZoom > framingState.zoomSpring.value
     ? cfg.selectionFraming.zoomOutSettleS
+    : line.haul && targetZoom > framingState.zoomSpring.value
+    ? cfg.throwFraming.haulZoomOutSettleS
     : targetZoom > framingState.zoomSpring.value
     ? cfg.springs.zoomOutSettleS
     : cfg.springs.zoomInSettleS;
