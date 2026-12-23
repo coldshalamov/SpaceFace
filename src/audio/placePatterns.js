@@ -34,7 +34,7 @@ export const PLACE_PATTERNS = {
     bass: [
       { voice: 'fuzz_bass', vel: 0.9, octave: 2, len: 1.5, steps: 'X.x.x.x.X.x.x.x.|X.x.x.x.X.x...x.|X.x.x.x.X.x.x.x.|/.x.x.x./.x.X.X.',
         notes: [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 8, 8, 7, 7, 5, 3, 1, 1] },
-      { voice: 'dead_string', vel: 0.8, wants: 2, steps: '.......x.....x.x|...x.........x..|.......x...x...x|...x...x.....x.x' },
+      { voice: 'grind', vel: 0.8, wants: 2, steps: '.......x.....x.x|...x.........x..|.......x...x...x|...x...x.....x.x' },
     ],
     // One short chord a bar, so the iron is heard. The sixth wreck is a struck plate as much as a
     // guitar, and the eighth hammers the bass's own tune out on it.
@@ -54,7 +54,7 @@ export const PLACE_PATTERNS = {
         { voice: 'chain', vel: 0.8, wants: 7, steps: 'X...x...x...x...|X...x...x...X...' },
         { voice: 'rail_clack', vel: 0.7, wants: 7, steps: '..x...x...x.xx..' },
       ],
-      bass: [{ voice: 'dead_string', vel: 0.8, wants: 2, steps: '...x....x.....x.|...x....x.....xx' }, { voice: 'fuzz_bass', vel: 0.95, octave: 2, len: 3, steps: 'X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|x.x.x.x.x.x.x.x.|x.x.x.x.X.X.X.X.',
+      bass: [{ voice: 'grind', vel: 0.8, wants: 2, steps: '...x....x.....x.|...x....x.....xx' }, { voice: 'fuzz_bass', vel: 0.95, octave: 2, len: 3, steps: 'X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|X...../...x.x...|x.x.x.x.x.x.x.x.|x.x.x.x.X.X.X.X.',
         notes: [5, 5, 3, 5, 5, 5, 7, 8, 3, 3, 1, 3, 3, 3, 5, 7, 8, 8, 7, 8, 10, 10, 8, 10, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 3, 1, 1] }],
       harmony: [{ voice: 'radio_guitar', vel: 0.95, octave: 2, len: 3, steps: 'X.....X.........|X.....X...X.....|X.....X.........|X.....X...X.....|X.....X.........|X.....X.........|X...X...X...X...|X...X...X.X.X.X.',
         roots: [5, 5, 3, 3, 8, 10, 1, 1] }],
@@ -80,7 +80,7 @@ export const PLACE_PATTERNS = {
     bass: [
       { voice: 'fuzz_bass', vel: 1, octave: 2, legato: true, steps: 'X..x..X..x..|X..x..X..x..|X..x..X..x..|X..x../..x.x',
         notes: [0, 4, 7, 9, 10, 9, 7, 4, 5, 9, 12, 9, 7, 5, 4, 2, 10] },
-      { voice: 'dead_string', vel: 0.8, wants: 2, steps: '.....x..x..x|..x..x.....x|.....x.xx..x|..x..x..x.xx' },
+      { voice: 'grind', vel: 0.8, wants: 2, steps: '.....x..x..x|..x..x.....x|.....x.xx..x|..x..x..x.xx' },
     ],
     harmony: [
       { voice: 'lap_steel', vel: 0.75, octave: 3, legato: true, wants: 6, steps: 'X.....x.....|X.....x.....|X.....x.....|X.....x.....', notes: [7, 9, 5, 7, 9, 12, 7, 4] },
@@ -118,7 +118,7 @@ export const PLACE_PATTERNS = {
       { voice: 'cable_bass', vel: 1.2, octave: 2, legato: true, steps: 'X...........|X...........|X...........|X...........|X...........|X...........|X...........|X.......x...', notes: [0, 0, -1, -1, -3, -3, 2, 6, 2] },
       { voice: 'glass', vel: 1, octave: 4, len: 8, steps: '........x...|............', notes: [7] },
       { voice: 'fuzz_bass', vel: 0.6, octave: 2, len: 9, wants: 5, steps: 'X...........|............|X...........|............|X...........|............|X...........|............', notes: [0, -1, -3, 2] },
-      { voice: 'dead_string', vel: 0.75, wants: 2, steps: '....x.x.....|....x.....x.|......x...x.|....x.x...xx' },
+      { voice: 'grind', vel: 0.75, wants: 2, steps: '....x.x.....|....x.....x.|......x...x.|....x.x...xx' },
     ],
     harmony: [{ voice: 'radio_clean', vel: 0.7, octave: 3, len: 3, wants: 6, steps: '....x...x...|....x...x...|....x...x...|....x...x.x.|....x...x...|....x...x...|....x...x...|....X...X.X.',
       roots: [0, 0, -1, -1, -3, -3, 2, 6] },
@@ -133,7 +133,7 @@ export const PLACE_PATTERNS = {
         { voice: 'brake', vel: 0.6, wants: 4, steps: '....X.......|X...........' },
         { voice: 'chain', vel: 0.6, wants: 7, steps: 'x.x.x.x.x.x.|x.x.x.x.x.X.' },
       ],
-      bass: [{ voice: 'dead_string', vel: 0.75, wants: 2, steps: '...x....x.x.|.x....x...x.' }, { voice: 'cable_bass', vel: 1.2, octave: 2, legato: true, steps: 'X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|X...x...x...',
+      bass: [{ voice: 'grind', vel: 0.75, wants: 2, steps: '...x....x.x.|.x....x...x.' }, { voice: 'cable_bass', vel: 1.2, octave: 2, legato: true, steps: 'X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|....X...x...|X.....x.....|X...x...x...',
         notes: [7, 14, 11, 7, -3, 4, 9, 4, 2, 9, 6, 2, 7, 14, -1, 2, 6] }],
       harmony: [{ voice: 'radio_clean', vel: 0.7, octave: 3, len: 4, wants: 6, steps: 'X.....X.....|....X...x...', roots: [-5, -3] }, { voice: 'music_box', vel: 0.7, wants: 6, octave: 4, len: 6, climb: [0, 4, 2, 6, 4, 2], steps: 'x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.|x.x.x.x.x.x.',
         roots: [-5, -5, -3, -3, 2, 2, -5, -1] }],

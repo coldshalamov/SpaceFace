@@ -310,7 +310,7 @@ function plate(hz) {
 }
 
 /** Root, fifth and octave through one overdriven tube, played twice, once for each ear. */
-function guitar(hz, { muted = false, gain = 6, seconds = 2.2 } = {}) {
+function guitar(hz, { muted = false, gain = 8, seconds = 2.2 } = {}) {
   return [0, 1].map((take) => {
     const length = muted ? 0.4 : seconds;
     const mix = blank(length);
@@ -348,24 +348,25 @@ function cleanString(hz) {
   return [finish(out, 0.85, 0.2)];
 }
 
-/** A steel bass string driven hard, over a plain sub so it stays under the metal. */
+/** A steel bass string driven hard, over a plain sub so it stays under the metal. Plucked over the
+ * pickup, not at the bridge, with its weight at 300 Hz: any nose on it and a whole run is a duck. */
 function fuzzBass(hz) {
-  const out = string(hz, 2.6, { seed: 401, damp: 0.34, ringS: 2.6, pick: 0.09, bright: 4200 });
-  const loose = string(hz, 2.6, { seed: 402, damp: 0.3, ringS: 1.7, pick: 0.31, cents: 9, bright: 5200 });
+  const out = string(hz, 2.6, { seed: 401, damp: 0.5, ringS: 2.6, pick: 0.31, bright: 2600 });
+  const loose = string(hz, 2.6, { seed: 402, damp: 0.45, ringS: 1.7, pick: 0.42, cents: 3, bright: 3000 });
   const grit = noiseSource(403);
   let wobble = 0;
   // The fuzz box starves as the note dies: it spits, then splutters, and never the same way twice.
   for (let i = 0; i < out.length; i += 1) {
     wobble += (grit() - wobble) * 0.004;
     const t = i / BAND_RATE;
-    const x = (out[i] + loose[i] * 0.6) * 7;
-    const starve = 0.08 + Math.min(0.3, t * 0.16) + wobble * 1.6;
+    const x = (out[i] + loose[i] * 0.6) * 5;
+    const starve = 0.08 + Math.min(0.2, t * 0.1) + wobble;
     out[i] = Math.tanh(x + 0.4) - Math.tanh(0.4) - starve * Math.tanh(x * 0.5);
   }
-  biquad(out, 'highpass', 150);
-  const nose = biquad(Float32Array.from(out), 'bandpass', 900, 0.9);
-  for (let i = 0; i < out.length; i += 1) out[i] += nose[i];
-  biquad(out, 'lowpass', 3400, 0.8);
+  biquad(out, 'highpass', 90);
+  const chest = biquad(Float32Array.from(out), 'bandpass', 300, 0.7);
+  for (let i = 0; i < out.length; i += 1) out[i] = out[i] * 0.7 + chest[i];
+  biquad(out, 'lowpass', 1700, 0.7);
   // The pick dragging up the winding before it lets go.
   noiseBurst(out, { seed: 404, amp: 0.5, decayS: 0.03, attackS: 0.004, hz: 1900, q: 1.4 });
   for (let i = 0; i < out.length; i += 1) {
@@ -375,11 +376,14 @@ function fuzzBass(hz) {
   return [finish(out, 0.9, 0.2)];
 }
 
-/** A bass string choked with the left hand: a thump and a scrape, no note. */
-function deadString(take) {
-  const out = string(98 - take * 9, 0.17, { seed: 421 + take, damp: 0.9, ringS: 0.09, pick: 0.2, bright: 2200 });
-  noiseBurst(out, { seed: 431 + take, amp: 0.7, decayS: 0.05, attackS: 0.006, hz: 1300 + take * 500, q: 1.8 });
-  return [finish(drive(out, 3), 0.9, 0.03)];
+/** Plate dragged half an inch over plate under load: a shove, a grind and a stop. No string, no note. */
+function grind(take) {
+  const out = blank(0.2);
+  thud(out, 96, 46, 0.03, 0.9, 0.12);
+  noiseBurst(out, { seed: 431 + take, amp: 0.9, decayS: 0.11, attackS: 0.012, hz: 420 + take * 90, q: 1.1 });
+  noiseBurst(out, { seed: 441 + take, amp: 0.35, decayS: 0.05, attackS: 0.02, hz: 2300 + take * 400, q: 1.4 });
+  [[137, 0.3, 0.16], [223, 0.22, 0.12], [389, 0.12, 0.08]].forEach(([hz, amp, ring], i) => mode(out, hz, amp * lean(take, i), ring));
+  return [finish(drive(out, 2.2), 0.9, 0.03)];
 }
 
 /** Cable strung across a gap and plucked. */
@@ -487,7 +491,7 @@ export const BAND_VOICES = Object.freeze({
   radio_clean: { draw: cleanGuitar, level: 0.5, every: 3, release: 0.1, room: 0.26 },
   clean_string: { draw: cleanString, level: 0.66, every: 4, release: 0.2, room: 0.34 },
   fuzz_bass: { draw: fuzzBass, level: 0.4, every: 4, release: 0.05, glide: 0.07 },
-  dead_string: { draw: deadString, takes: 3, level: 0.3 },
+  grind: { draw: grind, takes: 3, level: 0.3 },
   cable_bass: { draw: cableBass, level: 0.4, every: 4, release: 0.12, room: 0.08 },
   saw_bow: { draw: sawBow, level: 0.105, every: 4, release: 0.2, room: 0.5, glide: 0.16, pan: -0.12 },
   glass: { draw: glass, level: 0.08, every: 4, release: 0.4, room: 0.5, pan: 0.12 },

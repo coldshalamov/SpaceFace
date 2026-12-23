@@ -451,7 +451,7 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
     for (const name of PARTS) seat(desk[name], name === 'wind' ? Number(target.wind > 0) : target[name], now);
     for (const name in HEFT) grow(desk[name], target[HEFT[name]]);
     // The fifth wreck opens the fuzz.
-    if (desk.bass.filter) glide(desk.bass.filter.frequency, target.weight < 0.55 ? 1000 : 1800 * 2.2 ** ((target.weight - 0.55) / 0.45), 0.2, now);
+    if (desk.bass.filter) glide(desk.bass.filter.frequency, target.weight < 0.55 ? 1000 : 1400 * 1.7 ** ((target.weight - 0.55) / 0.45), 0.2, now);
     glide(master.gain, LOUD * (1 + LEAN * Math.max(target.weight, target.wind)), 0.4, now);
     if (wall) glide(wall.frequency, 18000 * 0.05 ** target.wall, 0.4, now);
   }
@@ -554,9 +554,9 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       const len = part.name === 'harmony' && heft < FULL_BAND ? Math.min(hit.len, 2) : hit.len;
       const from = hit.from == null ? null : hit.from + tonic;
       sound(part, hit.voice, hit.semis + tonic, hit.octave, hit.vel * human, t + late, len * timing.stepS * 0.98, from);
-      // The song played out: the tune is taken up an octave as well.
-      if (part.name === 'lead' && facts.mode === 'encore' && hit.octave < 5) {
-        sound(part, hit.voice, hit.semis + tonic, hit.octave + 1, hit.vel * 0.7, t + late, len * timing.stepS * 0.98, from);
+      // The song played out: the tune the first wreck brought is hammered on plate, high over everything.
+      if (part.name === 'bass' && facts.mode === 'encore' && hit.len && BAND_VOICES[hit.voice].every) {
+        sound(desk.harmony, 'plate', hit.semis + tonic, 4, hit.vel, t, len * timing.stepS, null);
       }
       // At eight the bass has something under it.
       if (part.name === 'bass' && heft >= FULL_BAND && hit.octave > 1 && hit.len) {

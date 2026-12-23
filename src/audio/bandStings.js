@@ -6,7 +6,7 @@ const hit = (at, voice, vel, climb = null, octave = 4, len = 0) => ({ at, voice,
 export const BAND_STINGS = Object.freeze({
   // Everyone back in on one stroke after a big release.
   slam: [
-    hit(-0.5, 'dead_string', 1.2), hit(-0.25, 'dead_string', 1.4),
+    hit(-0.5, 'grind', 1.2), hit(-0.25, 'grind', 1.4),
     hit(0, 'crash', 1), hit(0, 'hammer', 1), hit(0, 'anvil', 1.1), hit(0, 'girder', 1), hit(0, 'chain_open', 1.4),
   ],
   // Once round the kit and into the bar.

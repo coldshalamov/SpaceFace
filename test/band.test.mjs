@@ -123,12 +123,12 @@ test('every one of eight wrecks brings something new, and it is there within two
       const voices = new Set(notes.filter((n) => n.t > asked).map((n) => n.voice));
       seen.push(voices);
       if (haul === 2) {
-        const first = notes.find((n) => n.voice === 'dead_string' && n.t > asked).t;
+        const first = notes.find((n) => n.voice === 'grind' && n.t > asked).t;
         assert.ok(first - asked < band.timing.barS + band.timing.beatS, `${place}: the answer took ${first - asked} s`);
       }
     }
     const has = (haul, voice) => seen[haul - 1].has(voice);
-    assert.ok(!has(1, 'dead_string') && has(2, 'dead_string'));
+    assert.ok(!has(1, 'grind') && has(2, 'grind'));
     assert.ok(!has(2, 'anvil') && has(3, 'anvil'));
     assert.ok(!has(3, 'brake') && has(4, 'brake'));
     const strum = place === 'cryo_drift' ? 'radio_clean' : 'radio_guitar';
@@ -271,7 +271,7 @@ test('every place keeps to its own scale and can play all its parts', () => {
 });
 
 test('the instruments are drawn whole: no silence, no overload, no gap at the end', () => {
-  for (const voice of ['tick', 'anvil', 'girder', 'crash', 'dead_string', 'hammer', 'ratchet', 'plate', 'fuzz_bass', 'radio_guitar']) {
+  for (const voice of ['tick', 'anvil', 'girder', 'crash', 'grind', 'hammer', 'ratchet', 'plate', 'fuzz_bass', 'radio_guitar']) {
     const [left] = drawBandSample(voice, 0);
     const peak = left.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
     assert.ok(peak > 0.05 && peak <= 1.5 && left.every(Number.isFinite), `${voice} peaks at ${peak}`);
