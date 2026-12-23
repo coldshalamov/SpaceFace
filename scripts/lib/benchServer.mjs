@@ -28,17 +28,25 @@ function findFreePort() {
   });
 }
 
-export async function startBenchServer({ sourceOverlay = null } = {}) {
+/** `workerBundle` serves the simulation worker as the one file players get, for runs that do boot the game. */
+export async function startBenchServer({ sourceOverlay = null, workerBundle = false } = {}) {
   const playerStoreDir = await mkdtemp(join(tmpdir(), 'spaceface-ui-bench-'));
   let server = null;
   try {
     const port = await findFreePort();
+    let devSimWorkerBundleProvider = null;
+    if (workerBundle) {
+      const { createDevSimWorkerBundleProvider } = await import('./devSimWorkerBundle.mjs');
+      devSimWorkerBundleProvider = createDevSimWorkerBundleProvider({ root: ROOT });
+      await devSimWorkerBundleProvider.prewarm();
+    }
     server = createGameServer({
       root: ROOT,
       async: true,
       devDiagnostics: false,
       extraRoutes: [createSaveFileHost(join(playerStoreDir, 'saves'), { temporary: true }).route],
       ...(sourceOverlay ? { sourceOverlay } : {}),
+      ...(devSimWorkerBundleProvider ? { devSimWorkerBundleProvider } : {}),
     });
     await new Promise((resolve, reject) => {
       server.once('error', reject);

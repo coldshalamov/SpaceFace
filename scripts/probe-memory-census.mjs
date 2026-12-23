@@ -1,18 +1,17 @@
 // MEMORY CENSUS probe (2026-11-28). Where does a Swarm fight's memory go?
 //
 //   node scripts/fleet/game-lock.mjs run -- node scripts/probe-memory-census.mjs \
-//     [--out=.devshots/director/polish/memory-census-1] [--start-round=6] [--b-s=30] [--c-s=150]
-//     [--no-snap-title] [--no-worker-snap] [--no-memdump] [--snap-fight] [--no-analyze]
+//     [--out=.devshots/director/polish/memory-census-1] [--start-round=6] [--b-s=30] [--c-s=150] [--d-s=600]
+//     [--snap-title] [--no-worker-snap] [--no-memdump] [--no-snap-last] [--size=1280x720x1] [--no-analyze]
 //
-// Boots the desktop game the way scripts/probe-owner-baseline.mjs does (Playwright Electron, the
-// owner's video settings seeded, 1536x864@1.25 = 1920x1080 drawing buffer, player worker bundle),
+// Boots the game on the real graphics chip in headless Chromium (the build the play sessions use), then
 // enters Swarm round N on the crucibleLaunch.requestCrucibleRun seam, flies invulnerable, and at
 //   (a) title, (b) control + B s, (c) control + C s
 // records:
-//   - Electron app.getAppMetrics() per process (private bytes, working set)
-//   - Chrome memory-infra detailed dump (contentTracing): per-process allocator breakdown
+//   - private bytes and working set per browser process, plus a reading every 15 s of the run
+//   - Chrome memory-infra detailed dump (protocol Tracing): per-process allocator breakdown
 //     (gpu/gl textures+buffers+renderbuffers, v8, blink_gc, partition_alloc, malloc, skia, cc, ...)
-//   - Runtime.getHeapUsage for the page isolate and every worker isolate (webContents.debugger,
+//   - Runtime.getHeapUsage for the page isolate and every worker isolate (raw protocol,
 //     Target.setAutoAttach flatten)
 //   - V8 heap snapshots of the main isolate (title optional, b, c) and the sim worker (c)
 //   - a WebGL ledger installed before the game creates its context: every buffer, texture and
@@ -21,9 +20,8 @@
 //     still held after upload, textures and their retained images), reachability walk from window.SF,
 //     asset residency diagnostics and the settled authored-asset (GLB) list
 // Snapshots are summarised by scripts/analyze-heap-snapshot.mjs (run automatically at the end).
-import { readSettings, seedSettings } from './lib/probeSaves.mjs';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,11 +35,12 @@ const OUT = path.resolve(ROOT, String(argv.out || '.devshots/director/polish/mem
 const START_ROUND = Number(argv['start-round'] || 6);
 const B_S = Number(argv['b-s'] || 30);
 const C_S = Number(argv['c-s'] || 150);
-const SNAP_TITLE = argv['no-snap-title'] !== true;
+const D_S = Number(argv['d-s'] || 0); // a late point (600 = ten minutes) that shows whether a run stays flat
+const SNAP_TITLE = argv['snap-title'] === true; // the snapshot itself takes 2 GB on top of the game
 const WORKER_SNAP = argv['no-worker-snap'] !== true;
-const SNAP_FIGHT = argv['snap-fight'] === true; // full snapshots in the fight overrun the 8 GB job commit limit on this machine
+const SNAP_LAST = argv['no-snap-last'] !== true; // taken after every other reading is saved, so losing the page costs nothing
 const MEMDUMP = argv['no-memdump'] !== true;
-const WANT = { w: 1536, h: 864, dpr: 1.25 };
+const WANT = (([w, h, dpr]) => ({ w, h, dpr: dpr || 1 }))(String(argv.size || '1280x720x1').split('x').map(Number));
 mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const t00 = Date.now();
@@ -51,29 +50,59 @@ const log = (s) => console.log(`[memcensus +${((Date.now() - t00) / 1000).toFixe
 if (argv['summarize-memdump']) { console.log(JSON.stringify(summarizeMemoryDump(path.resolve(String(argv['summarize-memdump']))), null, 1)); process.exit(0); }
 const { requireGameLock } = await import('./lib/gameLockOwnership.mjs');
 requireGameLock('node scripts/fleet/game-lock.mjs run -- node scripts/probe-memory-census.mjs');
-const { assertIsolatedElectronRootUrl, createIsolatedElectronLaunch } = await import('./lib/electronTestIsolation.mjs');
-const { closeOwnedElectronRuntime, createElectronCanonicalUrlTracker, createElectronProcessMonitor } = await import('./lib/alphaLiveBaselineElectronContracts.mjs');
+const { startBenchServer } = await import('./lib/benchServer.mjs');
 const { loadPlaywright } = await import('./lib/load-playwright.mjs');
 const { installCspSafePlaywrightPolling } = await import('./lib/playwrightCspPolling.mjs');
 const { dismissCinematicIntro } = await import('./player-truth/routes.mjs');
 const { createHand, HAND_KEYS } = await import('./lib/playHand.mjs');
 Object.assign(HAND_KEYS, { KeyF: { key: 'f', vk: 70 }, Enter: { key: 'Enter', vk: 13 } });
 
-const ownerSettings = await readSettings();
 const git = (...a) => { try { return execFileSync('git', a, { cwd: ROOT, encoding: 'utf8' }).trim(); } catch (_) { return ''; } };
 
-const baseEnv = {
-  ...process.env,
-  SPACEFACE_EVIDENCE_SHOW_INACTIVE: '1',
-  SPACEFACE_EVIDENCE_ALLOW_BACKGROUND_EXECUTION: '1',
-  SPACEFACE_EVIDENCE_PLAYER_WORKER_BUNDLE: '1',
-  SPACEFACE_EVIDENCE_CONTENT_SIZE: `${WANT.w}x${WANT.h}`,
-};
-const iso = createIsolatedElectronLaunch({ root: ROOT, taskId: 'memory-census', timeout: 180_000, baseEnv });
 const report = { schema: 'spaceface.memoryCensus.v1', startedAt: new Date().toISOString(), commit: git('rev-parse', '--short=10', 'HEAD'),
   startRound: START_ROUND, points: {}, notes: [], errors: [], marks: [] };
 const save = () => writeFileSync(path.join(OUT, 'report.json'), JSON.stringify(report, null, 1));
 const mark = (name, extra = {}) => { report.marks.push({ name, at: Date.now() - t00, ...extra }); log(`mark ${name} ${JSON.stringify(extra)}`); };
+
+// ------------------------------------------------------------------ the browser, over its raw protocol
+// `host.evaluate(fn, arg)` hands the readings below one debugger for the page and all its workers.
+// Playwright's own sessions cannot reach a worker's isolate, so this is a second connection.
+async function connectHost(port) {
+  const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+  const ws = new WebSocket(webSocketDebuggerUrl);
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('no protocol connection')); });
+  const waiting = new Map(); const listeners = []; let next = 1; let pageSession = '';
+  ws.onmessage = ({ data }) => {
+    const m = JSON.parse(data);
+    if (m.id) { const w = waiting.get(m.id); waiting.delete(m.id); if (m.error) w?.no(new Error(m.error.message)); else w?.ok(m.result); return; }
+    for (const fn of listeners) fn(m.method, m.params, m.sessionId === pageSession ? '' : m.sessionId);
+  };
+  ws.onclose = () => { for (const w of waiting.values()) w.no(new Error('protocol connection closed')); waiting.clear(); };
+  const raw = (method, params = {}, sessionId) => new Promise((ok, no) => { const id = next++; waiting.set(id, { ok, no }); ws.send(JSON.stringify({ id, method, params, ...(sessionId ? { sessionId } : {}) })); });
+  const { targetInfos } = await raw('Target.getTargets');
+  const target = targetInfos.find((t) => t.type === 'page' && t.url.startsWith('http'));
+  pageSession = (await raw('Target.attachToTarget', { targetId: target.targetId, flatten: true })).sessionId;
+  const dbg = { on: (fn) => listeners.push(fn), send: (method, params, sessionId) => raw(method, params, sessionId || pageSession) };
+  const trace = async (file) => {
+    const included = ['disabled-by-default-memory-infra'];
+    await raw('Tracing.start', { transferMode: 'ReturnAsStream', traceConfig: { includedCategories: included, excludedCategories: ['*'], memoryDumpConfig: { allowed_dump_modes: ['background', 'light', 'detailed'], triggers: [] } } });
+    await raw('Tracing.requestMemoryDump', { deterministic: false, levelOfDetail: 'detailed' });
+    const done = new Promise((ok) => listeners.push((method, params) => { if (method === 'Tracing.tracingComplete') ok(params.stream); }));
+    await raw('Tracing.end');
+    const stream = await done; const parts = [];
+    for (;;) { const c = await raw('IO.read', { handle: stream }); parts.push(Buffer.from(c.data, c.base64Encoded ? 'base64' : 'utf8')); if (c.eof) break; }
+    await raw('IO.close', { handle: stream });
+    writeFileSync(file, Buffer.concat(parts));
+  };
+  const processes = async () => {
+    const { processInfo } = await raw('SystemInfo.getProcessInfo');
+    const type = new Map(processInfo.map((x) => [x.id, x.type]));
+    const out = await new Promise((ok, no) => execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+      `Get-Process -Id ${[...type.keys()].join(',')} -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.PrivateMemorySize64) $($_.WorkingSet64) $($_.PeakWorkingSet64)" }`], { encoding: 'utf8', windowsHide: true }, (e, text) => (text ? ok(text) : no(e || new Error('no process list')))));
+    return out.trim().split(/\r?\n/).map((l) => l.split(' ').map(Number)).map(([pid, priv, ws2, peak]) => ({ pid, type: type.get(pid), privMB: Math.round(priv / 1048576), wsMB: Math.round(ws2 / 1048576), peakWsMB: Math.round(peak / 1048576) }));
+  };
+  return { evaluate: (fn, arg) => fn(dbg, arg), trace, processes, close: () => ws.close() };
+}
 
 // ------------------------------------------------------------------ WebGL ledger (init script)
 // Installed before any game script: wraps the WebGL entry points that allocate GPU storage and
@@ -503,57 +532,54 @@ async function threeCensus() {
 
 // ------------------------------------------------------------------ main-process debugger (workers, snapshots, memdump)
 async function installDebugger() {
-  return app.evaluate(async ({ BrowserWindow }) => {
-    const wc = BrowserWindow.getAllWindows()[0].webContents;
+  return host.evaluate(async (dbg) => {
     const fs = process.getBuiltinModule('fs');
     const D = globalThis.__memDbg = { sessions: new Map(), snap: null, fs, errors: [] };
-    const dbg = wc.debugger;
-    if (!dbg.isAttached()) dbg.attach('1.3');
-    dbg.on('message', (_e, method, params, sessionId) => {
+    dbg.on((method, params, sessionId) => {
       try {
         if (method === 'Target.attachedToTarget') {
           D.sessions.set(params.sessionId, params.targetInfo);
-          dbg.sendCommand('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, params.sessionId).catch(() => {});
-          if (params.waitingForDebugger) dbg.sendCommand('Runtime.runIfWaitingForDebugger', {}, params.sessionId).catch(() => {});
+          dbg.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true }, params.sessionId).catch(() => {});
+          if (params.waitingForDebugger) dbg.send('Runtime.runIfWaitingForDebugger', {}, params.sessionId).catch(() => {});
         } else if (method === 'Target.detachedFromTarget') D.sessions.delete(params.sessionId);
         else if (method === 'HeapProfiler.addHeapSnapshotChunk' && D.snap && D.snap.session === (sessionId || '')) { fs.writeSync(D.snap.fd, params.chunk); D.snap.bytes += params.chunk.length; }
       } catch (e) { D.errors.push(String(e).slice(0, 200)); }
     });
-    await dbg.sendCommand('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
+    await dbg.send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
     await new Promise((r) => setTimeout(r, 500));
-    return { attached: dbg.isAttached(), sessions: [...D.sessions.values()].map((t) => ({ type: t.type, url: String(t.url).slice(-80) })) };
+    return { sessions: [...D.sessions.values()].map((t) => ({ type: t.type, url: String(t.url).slice(-80) })) };
   });
 }
 async function isolateUsage() {
-  return app.evaluate(async ({ BrowserWindow }) => {
-    const D = globalThis.__memDbg; const dbg = BrowserWindow.getAllWindows()[0].webContents.debugger;
+  return host.evaluate(async (dbg) => {
+    const D = globalThis.__memDbg;
     const MB = (b) => +(b / 1048576).toFixed(1);
     const fmt = (u) => ({ usedMB: MB(u.usedSize), totalMB: MB(u.totalSize), embedderMB: u.embedderHeapUsedSize != null ? MB(u.embedderHeapUsedSize) : null, backingStorageMB: u.backingStorageSize != null ? MB(u.backingStorageSize) : null });
     const out = { page: null, workers: [] };
-    try { out.page = fmt(await dbg.sendCommand('Runtime.getHeapUsage', {})); } catch (e) { out.page = String(e).slice(0, 120); }
-    try { out.dom = await dbg.sendCommand('Memory.getDOMCounters', {}); } catch (_) {}
+    try { out.page = fmt(await dbg.send('Runtime.getHeapUsage', {})); } catch (e) { out.page = String(e).slice(0, 120); }
+    try { out.dom = await dbg.send('Memory.getDOMCounters', {}); } catch (_) {}
     for (const [sid, t] of D.sessions) {
-      try { out.workers.push({ type: t.type, url: String(t.url).replace(/^.*\/\/[^/]+/, '').slice(0, 100), title: t.title, ...fmt(await dbg.sendCommand('Runtime.getHeapUsage', {}, sid)) }); } catch (e) { out.workers.push({ type: t.type, url: String(t.url).slice(-80), error: String(e).slice(0, 120) }); }
+      try { out.workers.push({ type: t.type, url: String(t.url).replace(/^.*\/\/[^/]+/, '').slice(0, 100), title: t.title, ...fmt(await dbg.send('Runtime.getHeapUsage', {}, sid)) }); } catch (e) { out.workers.push({ type: t.type, url: String(t.url).slice(-80), error: String(e).slice(0, 120) }); }
     }
     return out;
   });
 }
 async function heapSnapshot(file, which /* 'page' | url substring of worker */) {
-  return app.evaluate(async ({ BrowserWindow }, { file, which }) => {
-    const D = globalThis.__memDbg; const dbg = BrowserWindow.getAllWindows()[0].webContents.debugger;
+  return host.evaluate(async (dbg, { file, which }) => {
+    const D = globalThis.__memDbg;
     let session = '';
     if (which !== 'page') { for (const [sid, t] of D.sessions) if (String(t.url).includes(which)) { session = sid; break; } if (!session) return { ok: false, error: `no worker matching ${which}`, workers: [...D.sessions.values()].map((t) => String(t.url).slice(-80)) }; }
     const fd = D.fs.openSync(file, 'w'); D.snap = { fd, session, bytes: 0 };
     const t0 = Date.now(); let before = null; let after = null;
-    try { before = await dbg.sendCommand('Runtime.getHeapUsage', {}, session || undefined); } catch (_) {}
+    try { before = await dbg.send('Runtime.getHeapUsage', {}, session || undefined); } catch (_) {}
     try {
-      if (session) await dbg.sendCommand('HeapProfiler.enable', {}, session); else await dbg.sendCommand('HeapProfiler.enable', {});
+      if (session) await dbg.send('HeapProfiler.enable', {}, session); else await dbg.send('HeapProfiler.enable', {});
       const p = { reportProgress: false, captureNumericValue: false, exposeInternals: false };
-      if (session) await dbg.sendCommand('HeapProfiler.takeHeapSnapshot', p, session); else await dbg.sendCommand('HeapProfiler.takeHeapSnapshot', p);
+      if (session) await dbg.send('HeapProfiler.takeHeapSnapshot', p, session); else await dbg.send('HeapProfiler.takeHeapSnapshot', p);
     } catch (e) { D.fs.closeSync(fd); D.snap = null; return { ok: false, error: String(e).slice(0, 200) }; }
-    try { after = await dbg.sendCommand('Runtime.getHeapUsage', {}, session || undefined); } catch (_) {}
+    try { after = await dbg.send('Runtime.getHeapUsage', {}, session || undefined); } catch (_) {}
     D.fs.closeSync(fd); const bytes = D.snap.bytes; D.snap = null;
-    try { if (session) await dbg.sendCommand('HeapProfiler.disable', {}, session); else await dbg.sendCommand('HeapProfiler.disable', {}); } catch (_) {}
+    try { if (session) await dbg.send('HeapProfiler.disable', {}, session); else await dbg.send('HeapProfiler.disable', {}); } catch (_) {}
     return { ok: true, file, bytes, ms: Date.now() - t0, usedBeforeMB: before ? +(before.usedSize / 1048576).toFixed(1) : null, usedAfterGcMB: after ? +(after.usedSize / 1048576).toFixed(1) : null };
   }, { file, which });
 }
@@ -561,22 +587,22 @@ async function heapSnapshot(file, which /* 'page' | url substring of worker */) 
 // A full heap snapshot of the fight overruns the game lock's 8 GB job commit limit (the renderer
 // was killed twice mid-snapshot), so the in-fight breakdown comes from this and from queryObjects.
 async function startSampling() {
-  return app.evaluate(async ({ BrowserWindow }) => {
-    const D = globalThis.__memDbg; const dbg = BrowserWindow.getAllWindows()[0].webContents.debugger;
+  return host.evaluate(async (dbg) => {
+    const D = globalThis.__memDbg;
     const out = [];
     const targets = [['page', undefined]]; for (const [sid, t] of D.sessions) if (/wholeSim/i.test(String(t.url))) targets.push(['sim', sid]);
     for (const [name, sid] of targets) {
-      try { await dbg.sendCommand('HeapProfiler.enable', {}, sid); await dbg.sendCommand('HeapProfiler.startSampling', { samplingInterval: 32768, includeObjectsCollectedByMajorGC: false, includeObjectsCollectedByMinorGC: false }, sid); out.push(name); } catch (e) { out.push(`${name}: ${String(e).slice(0, 100)}`); }
+      try { await dbg.send('HeapProfiler.enable', {}, sid); await dbg.send('HeapProfiler.startSampling', { samplingInterval: 32768, includeObjectsCollectedByMajorGC: false, includeObjectsCollectedByMinorGC: false }, sid); out.push(name); } catch (e) { out.push(`${name}: ${String(e).slice(0, 100)}`); }
     }
     D.sampling = targets;
     return out;
   });
 }
 async function samplingProfiles(label) {
-  const raw = await app.evaluate(async ({ BrowserWindow }) => {
-    const D = globalThis.__memDbg; const dbg = BrowserWindow.getAllWindows()[0].webContents.debugger;
+  const raw = await host.evaluate(async (dbg) => {
+    const D = globalThis.__memDbg;
     const out = {};
-    for (const [name, sid] of D.sampling || []) { try { out[name] = (await dbg.sendCommand('HeapProfiler.getSamplingProfile', {}, sid)).profile; } catch (e) { out[name] = { error: String(e).slice(0, 120) }; } }
+    for (const [name, sid] of D.sampling || []) { try { out[name] = (await dbg.send('HeapProfiler.getSamplingProfile', {}, sid)).profile; } catch (e) { out[name] = { error: String(e).slice(0, 120) }; } }
     return out;
   });
   const summary = {};
@@ -605,32 +631,77 @@ async function samplingProfiles(label) {
 // Every live object of a class, counted with Runtime.queryObjects (no snapshot): three.js classes on
 // the page, ArrayBuffers (bytes, size histogram) on the page and in the sim worker.
 async function queryObjectCensus() {
-  return app.evaluate(async ({ BrowserWindow }) => {
-    const D = globalThis.__memDbg; const dbg = BrowserWindow.getAllWindows()[0].webContents.debugger;
+  return host.evaluate(async (dbg) => {
+    const D = globalThis.__memDbg;
     const run = async (sid, protoExpr, fnDecl) => {
       const g = 'memcensus';
       try {
-        const p = await dbg.sendCommand('Runtime.evaluate', { expression: protoExpr, objectGroup: g }, sid);
+        const p = await dbg.send('Runtime.evaluate', { expression: protoExpr, objectGroup: g }, sid);
         if (!p.result || !p.result.objectId) return { error: 'no prototype' };
-        const q = await dbg.sendCommand('Runtime.queryObjects', { prototypeObjectId: p.result.objectId, objectGroup: g }, sid);
-        const r = await dbg.sendCommand('Runtime.callFunctionOn', { functionDeclaration: fnDecl, objectId: q.objects.objectId, returnByValue: true }, sid);
+        const q = await dbg.send('Runtime.queryObjects', { prototypeObjectId: p.result.objectId, objectGroup: g }, sid);
+        const r = await dbg.send('Runtime.callFunctionOn', { functionDeclaration: fnDecl, objectId: q.objects.objectId, returnByValue: true }, sid);
         return r.result && r.result.value !== undefined ? r.result.value : { error: JSON.stringify(r.exceptionDetails || r.result || {}).slice(0, 300) };
-      } catch (e) { return { error: String(e).slice(0, 160) }; } finally { try { await dbg.sendCommand('Runtime.releaseObjectGroup', { objectGroup: g }, sid); } catch (_) {} }
+      } catch (e) { return { error: String(e).slice(0, 160) }; } finally { try { await dbg.send('Runtime.releaseObjectGroup', { objectGroup: g }, sid); } catch (_) {} }
     };
-    const abFn = 'function () { const MB = (b) => +(b / 1048576).toFixed(2); let total = 0; const h = {}; const sizes = []; for (const b of this) { const n = b.byteLength || 0; total += n; const k = n < 4096 ? "<4KB" : n < 65536 ? "4-64KB" : n < 1048576 ? "64KB-1MB" : n < 16777216 ? "1-16MB" : ">=16MB"; const r = h[k] || (h[k] = { n: 0, mb: 0 }); r.n++; r.mb = +(r.mb + n / 1048576).toFixed(2); sizes.push(n); } sizes.sort((a, b) => b - a); return { count: this.length, totalMB: MB(total), histogram: h, largestMB: sizes.slice(0, 15).map(MB) }; }';
+    // Every ArrayBuffer by what it holds: vertex data and texture levels are known by their owner,
+    // files by their first bytes. What neither names is listed by size.
+    const abFn = String(function () {
+      const MB = (b) => +(b / 1048576).toFixed(2); const own = globalThis.__memOwners || new Map();
+      const kindOf = (b) => {
+        const o = own.get(b); if (o) return o;
+        if (b.byteLength < 16) return 'tiny';
+        let h; try { h = new Uint8Array(b, 0, 16); } catch (_) { return 'detached'; }
+        const t = String.fromCharCode(...h);
+        if (t.startsWith('glTF')) return 'file: glb';
+        if (t.startsWith('\u00abKTX 20')) return 'file: ktx2';
+        if (t.startsWith('\0asm')) return 'file: wasm';
+        if (t.startsWith('RIFF')) return 'file: ' + t.slice(8, 12);
+        if (t.startsWith('OggS')) return 'file: ogg';
+        if (t.startsWith('\u0089PNG')) return 'file: png';
+        if (t.startsWith('\u00ff\u00d8')) return 'file: jpg';
+        if (t.startsWith('ID3') || (h[0] === 255 && (h[1] & 224) === 224)) return 'file: mp3';
+        if (/^[\s]*[{[]["\s{[]/.test(t)) return 'file: json';
+        if (b.byteLength % 65536 === 0 && b.byteLength >= 1048576 && h.every((x) => x === 0)) return 'wasm memory or zeroed page block';
+        return b.byteLength >= 1048576 ? 'unnamed 1 MB and over' : 'unnamed small';
+      };
+      let total = 0; const kinds = {}; const sizes = {};
+      const buffers = new Set(); for (const v of this) { try { buffers.add(v.buffer || v); } catch (_) {} }
+      for (const b of buffers) {
+        const n = b.byteLength || 0; total += n; const k = kindOf(b);
+        const r = kinds[k] || (kinds[k] = { n: 0, mb: 0 }); r.n++; r.mb += n / 1048576;
+        if (n >= 262144 && !own.has(b)) { const s = k + ' ' + n; sizes[s] = (sizes[s] || 0) + 1; }
+      }
+      for (const k in kinds) kinds[k].mb = +kinds[k].mb.toFixed(2);
+      const top = Object.entries(sizes).map(([s, n]) => ({ what: s, n, mb: MB(Number(s.split(' ').pop()) * n) })).sort((a, b) => b.mb - a.mb).slice(0, 40);
+      return { count: buffers.size, views: this.length, totalMB: MB(total), kinds: Object.entries(kinds).map(([kind, r]) => ({ kind, ...r })).sort((a, b) => b.mb - a.mb), largest: top };
+    });
+    const ownFn = String(function () {
+      const own = globalThis.__memOwners || (globalThis.__memOwners = new Map());
+      const put = (a, k) => { const b = a && (a.buffer || a); if (b instanceof ArrayBuffer && !own.has(b)) own.set(b, k); };
+      for (const o of this) {
+        if (o.isBufferAttribute || o.isInterleavedBuffer) put(o.array, 'vertex data' + (o.usage === 35048 ? ' (rewritten each frame)' : ''));
+        else if (o.isTexture) { try { for (const m of o.mipmaps || []) put(m && m.data, 'texture levels, compressed'); const im = o.image; put(im && im.data, 'texture pixels, raw'); if (Array.isArray(im)) for (const f of im) put(f && f.data, 'texture pixels, raw'); } catch (_) {} }
+      }
+      return own.size;
+    });
+    // V8 will not list ArrayBuffers by their own prototype, so they are reached through their views.
+    const VIEWS = 'Object.getPrototypeOf(Uint8Array.prototype)';
     const out = { page: {}, sim: {} };
-    out.page.ArrayBuffer = await run(undefined, 'ArrayBuffer.prototype', abFn);
-    out.page.SharedArrayBuffer = await run(undefined, 'SharedArrayBuffer.prototype', abFn);
     const protoOf = (name) => `(() => { const S = window.SF && window.SF.state; const want = ${JSON.stringify(name)}; const seen = new Set(); let hit = null; const visit = (o) => { if (hit || !o || seen.has(o)) return; seen.add(o); for (let p = Object.getPrototypeOf(o); p && p !== Object.prototype; p = Object.getPrototypeOf(p)) { if (p.constructor && p.constructor.name === want) { hit = p; return; } } }; const sc = S && S.render && S.render.scene; if (sc) { visit(sc); sc.traverse((o) => { visit(o); if (o.geometry) { visit(o.geometry); for (const k in o.geometry.attributes) { const a = o.geometry.attributes[k]; visit(a); if (a && a.data) visit(a.data); } } const m = Array.isArray(o.material) ? o.material[0] : o.material; if (m) { visit(m); for (const k in m) if (m[k] && m[k].isTexture) visit(m[k]); } }); } return hit; })()`;
     const countFn = 'function () { const MB = (b) => +(b / 1048576).toFixed(2); const byCtor = {}; let bytes = 0; const seen = new Set(); let held = 0; let empty = 0; for (const o of this) { const c = (o.constructor && o.constructor.name) || "?"; byCtor[c] = (byCtor[c] || 0) + 1; let arr = null; try { arr = o.isInterleavedBufferAttribute ? null : (o.array || (o.image && o.image.data) || null); } catch (_) {} if (arr && arr.buffer && !seen.has(arr.buffer)) { seen.add(arr.buffer); bytes += arr.buffer.byteLength; if (arr.length) held++; else empty++; } } return { count: this.length, byConstructor: Object.entries(byCtor).sort((a, b) => b[1] - a[1]).slice(0, 12), arrayMB: MB(bytes), withArray: held, emptied: empty }; }';
     for (const name of ['BufferGeometry', 'BufferAttribute', 'InterleavedBuffer', 'Texture', 'Material', 'Object3D', 'WebGLRenderTarget']) out.page[name] = await run(undefined, protoOf(name), countFn);
+    for (const name of ['BufferAttribute', 'InterleavedBuffer', 'Texture']) await run(undefined, protoOf(name), ownFn);
+    out.page.ArrayBuffer = await run(undefined, VIEWS, abFn);
+    await run(undefined, VIEWS, 'function () { delete globalThis.__memOwners; return 0; }');
+    out.page.AudioBuffer = await run(undefined, 'AudioBuffer.prototype', 'function () { let b = 0; let s = 0; const big = []; for (const a of this) { const n = a.length * a.numberOfChannels * 4; b += n; s += a.duration; big.push([+(n / 1048576).toFixed(2), +a.duration.toFixed(1), a.numberOfChannels, a.sampleRate]); } big.sort((x, y) => y[0] - x[0]); return { count: this.length, mb: +(b / 1048576).toFixed(1), seconds: +s.toFixed(0), largest: big.slice(0, 20) }; }');
+    out.page.WasmMemory = await run(undefined, 'WebAssembly.Memory.prototype', 'function () { return { count: this.length, mb: this.map((m) => +(m.buffer.byteLength / 1048576).toFixed(1)) }; }');
     out.page.HTMLImageElement = await run(undefined, 'HTMLImageElement.prototype', 'function () { let px = 0; const srcs = {}; for (const i of this) { px += (i.naturalWidth || 0) * (i.naturalHeight || 0); const s = String(i.currentSrc || i.src || "").replace(/^https?:\\/\\/[^/]+/, "").replace(/\\/[^/]*$/, "/"); srcs[s] = (srcs[s] || 0) + 1; } return { count: this.length, decodedMBIfDecoded: +(px * 4 / 1048576).toFixed(1), byDir: Object.entries(srcs).sort((a, b) => b[1] - a[1]).slice(0, 10) }; }');
     out.page.ImageBitmap = await run(undefined, 'ImageBitmap.prototype', 'function () { let px = 0; for (const b of this) px += (b.width || 0) * (b.height || 0); return { count: this.length, mb: +(px * 4 / 1048576).toFixed(1) }; }');
     out.page.HTMLCanvasElement = await run(undefined, 'HTMLCanvasElement.prototype', 'function () { let px = 0; const big = []; for (const c of this) { px += c.width * c.height; big.push([c.width * c.height, c.width + "x" + c.height, c.id || String(c.className || ""), c.isConnected]); } big.sort((a, b) => b[0] - a[0]); return { count: this.length, backingMBIfAllocated: +(px * 4 / 1048576).toFixed(1), largest: big.slice(0, 12).map((x) => x.slice(1)) }; }');
     for (const [sid, t] of D.sessions) {
       if (!/wholeSim/i.test(String(t.url))) continue;
-      out.sim.ArrayBuffer = await run(sid, 'ArrayBuffer.prototype', abFn);
-      out.sim.SharedArrayBuffer = await run(sid, 'SharedArrayBuffer.prototype', abFn);
+      out.sim.ArrayBuffer = await run(sid, VIEWS, abFn);
+      out.sim.WasmMemory = await run(sid, 'WebAssembly.Memory.prototype', 'function () { return { count: this.length, mb: this.map((m) => +(m.buffer.byteLength / 1048576).toFixed(1)) }; }');
       out.sim.Map = await run(sid, 'Map.prototype', 'function () { let n = 0; const big = []; for (const m of this) { n += m.size; big.push(m.size); } big.sort((a, b) => b - a); return { count: this.length, entries: n, largest: big.slice(0, 10) }; }');
       out.sim.Array = await run(sid, 'Array.prototype', 'function () { let n = 0; const big = []; for (const a of this) { n += a.length; if (a.length > 5000) big.push(a.length); } big.sort((a, b) => b - a); return { count: this.length, elements: n, largest: big.slice(0, 10) }; }');
       break;
@@ -640,13 +711,7 @@ async function queryObjectCensus() {
 }
 async function memoryInfraDump(file) {
   // A detailed memory-infra dump of every process: the authoritative per-allocator breakdown.
-  return app.evaluate(async ({ contentTracing }, { file }) => {
-    await contentTracing.startRecording({ included_categories: ['disabled-by-default-memory-infra', 'disabled-by-default-memory-infra.v8.code_stats'], excluded_categories: ['*'],
-      memory_dump_config: { allowed_dump_modes: ['background', 'light', 'detailed'], triggers: [{ mode: 'detailed', periodic_interval_ms: 2500 }] } });
-    await new Promise((r) => setTimeout(r, 6000));
-    const p = await contentTracing.stopRecording(file);
-    return { file: p };
-  }, { file });
+  await host.trace(file);
 }
 function summarizeMemoryDump(file) {
   let trace; try { trace = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { return { error: String(e).slice(0, 200) }; }
@@ -686,20 +751,23 @@ function summarizeMemoryDump(file) {
   }
   return { dumpId: pick, dumpsSeen: byId.size, processes: procs.sort((a, b) => (b.privateFootprintMB || 0) - (a.privateFootprintMB || 0)) };
 }
-const appMetrics = async () => app.evaluate(({ app: a }) => a.getAppMetrics().map((m) => ({ pid: m.pid, type: m.type, name: m.name || m.serviceName || null,
-  privMB: m.memory ? Math.round(m.memory.privateBytes / 1024) : null, wsMB: m.memory ? Math.round(m.memory.workingSetSize / 1024) : null, peakWsMB: m.memory ? Math.round(m.memory.peakWorkingSetSize / 1024) : null }))).catch((e) => String(e));
+const appMetrics = () => host.processes().catch((e) => String(e));
+const totalsOf = (rows) => (Array.isArray(rows) ? rows.reduce((acc, m) => { acc.privMB += m.privMB; acc.wsMB += m.wsMB; acc[m.type] = (acc[m.type] || 0) + m.privMB; return acc; }, { privMB: 0, wsMB: 0 }) : null);
 
 async function capturePoint(label, { snap = false, workerSnap = false } = {}) {
   const P = { label, at: Date.now() - t00 };
   report.points[label] = P;
   log(`point ${label}: metrics`);
+  await page.screenshot({ path: path.join(OUT, `frame-${label}.jpg`), type: 'jpeg', quality: 85, timeout: 20_000 }).catch(() => {}); // what these numbers paid for
   P.appMetrics = await appMetrics();
-  P.appTotals = Array.isArray(P.appMetrics) ? P.appMetrics.reduce((acc, m) => { acc.privMB += m.privMB || 0; acc.wsMB += m.wsMB || 0; acc[m.type] = (acc[m.type] || 0) + (m.privMB || 0); return acc; }, { privMB: 0, wsMB: 0 }) : null;
+  P.appTotals = totalsOf(P.appMetrics);
   P.isolates = await isolateUsage().catch((e) => String(e).slice(0, 200));
   if (label !== 'a-title') { log(`point ${label}: sampling profiles`); P.sampling = await samplingProfiles(label).catch((e) => ({ error: String(e).slice(0, 200) })); }
   log(`point ${label}: queryObjects census`);
   P.objects = await Promise.race([sleep(240_000).then(() => ({ error: 'no reply in 240 s' })), queryObjectCensus().catch((e) => ({ error: String(e).slice(0, 200) })), crashed.then(() => ({ error: 'renderer crashed' }))]);
   if (rendererCrashed) { save(); throw new Error(`renderer crashed at point ${label} (queryObjects)`); }
+  // Counting objects collects garbage first, so this second reading is what the game really keeps.
+  P.appMetricsAfterGc = await appMetrics(); P.isolatesAfterGc = await isolateUsage().catch(() => null);
   log(`point ${label}: census`);
   const c0 = Date.now();
   P.census = await threeCensus().catch((e) => `census failed: ${String(e).slice(0, 300)}`);
@@ -723,7 +791,7 @@ async function capturePoint(label, { snap = false, workerSnap = false } = {}) {
   if (snap && !rendererCrashed) {
     log(`point ${label}: main heap snapshot`);
     const f = path.join(OUT, `main-${label}.heapsnapshot`);
-    const peak = { samples: [] }; const mon = setInterval(() => { appMetrics().then((m) => { if (Array.isArray(m)) peak.samples.push({ t: Date.now() - t00, tab: m.filter((x) => x.type === 'Tab').reduce((s, x) => s + (x.privMB || 0), 0), gpu: m.filter((x) => x.type === 'GPU').reduce((s, x) => s + (x.privMB || 0), 0), total: m.reduce((s, x) => s + (x.privMB || 0), 0) }); }).catch(() => {}); }, 1000);
+    const peak = { samples: [] }; const mon = setInterval(() => { appMetrics().then((m) => { if (Array.isArray(m)) peak.samples.push({ t: Date.now() - t00, tab: m.filter((x) => x.type === 'renderer').reduce((s, x) => s + (x.privMB || 0), 0), gpu: m.filter((x) => x.type === 'GPU').reduce((s, x) => s + (x.privMB || 0), 0), total: m.reduce((s, x) => s + (x.privMB || 0), 0) }); }).catch(() => {}); }, 1000);
     P.mainSnapshot = await Promise.race([heapSnapshot(f, 'page').catch((e) => ({ ok: false, error: String(e).slice(0, 200) })), crashed.then(() => ({ ok: false, error: 'renderer crashed during the snapshot' })), sleep(300_000).then(() => ({ ok: false, error: 'timeout 300 s' }))]);
     clearInterval(mon); P.mainSnapshot.memoryDuring = peak.samples;
     log(`snapshot ${JSON.stringify({ ...P.mainSnapshot, memoryDuring: undefined })} peakTab=${Math.max(0, ...peak.samples.map((x) => x.tab))} peakTotal=${Math.max(0, ...peak.samples.map((x) => x.total))}`);
@@ -734,7 +802,7 @@ async function capturePoint(label, { snap = false, workerSnap = false } = {}) {
 }
 
 // ------------------------------------------------------------------ boot and route (from probe-owner-baseline)
-let app = null; let page = null; let cdp = null; let hand = null; let ownedRuntime = null;
+let server = null; let browser = null; let host = null; let curve = null; let page = null; let cdp = null; let hand = null;
 let rendererCrashed = false; let onCrash = null; const crashed = new Promise((r) => { onCrash = r; });
 async function waitTitle() {
   await page.waitForLoadState('domcontentloaded', { timeout: 180_000 });
@@ -785,38 +853,29 @@ async function fly(untilMs) {
 }
 
 try {
-  const { _electron: electron } = await loadPlaywright({ disposableScratch: true });
-  await seedSettings(iso.userDataDir, ownerSettings);
-  app = await electron.launch(iso.options);
-  ownedRuntime = { electronApp: app, childProcess: app.process() };
-  ownedRuntime.processMonitor = createElectronProcessMonitor(ownedRuntime);
-  page = await app.firstWindow({ timeout: 180_000 });
-  ownedRuntime.page = page;
-  const tracker = createElectronCanonicalUrlTracker(page, { bootstrapTimeoutMs: 90_000, allowAnyLoopbackPort: true });
-  ownedRuntime.canonicalUrlTracker = tracker;
-  ownedRuntime.rootUrl = assertIsolatedElectronRootUrl(await tracker.waitForCanonicalRoot(90_000));
+  const { chromium } = await loadPlaywright({ disposableScratch: true });
+  server = await startBenchServer({ workerBundle: true });
+  const port = 20000 + (process.pid % 20000);
+  browser = await chromium.launch({ headless: false, args: [`--remote-debugging-port=${port}`, ...(argv['js-flags'] ? [`--js-flags=${argv['js-flags']}`] : [])] });
+  page = await browser.newPage({ viewport: { width: WANT.w, height: WANT.h }, deviceScaleFactor: WANT.dpr });
   installCspSafePlaywrightPolling(page);
-  page.on('crash', () => { rendererCrashed = true; report.errors.push(`renderer crashed at +${Math.round((Date.now() - t00) / 1000)} s`); log('RENDERER CRASHED'); onCrash(); });
+  const pageLost = (why) => { if (rendererCrashed) return; rendererCrashed = true; report.errors.push(`${why} at +${Math.round((Date.now() - t00) / 1000)} s`); log(why); onCrash(); };
+  page.on('crash', () => pageLost('renderer crashed'));
   page.on('pageerror', (e) => { if (report.errors.length < 40) report.errors.push(String(e.message || e).slice(0, 300)); });
-  await waitTitle();
-  mark('boot1-title');
-  // the WebGL ledger must exist before the game makes its context: install it and reload once.
-  await page.context().addInitScript({ content: LEDGER_SCRIPT });
-  if (!ownerSettings) report.notes.push('owner settings file not found: game defaults');
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await waitTitle();
-  mark('boot2-title', { ledger: await page.evaluate(() => !!window.__memLedger) });
+  // the WebGL ledger must exist before the game makes its context
+  await page.addInitScript({ content: LEDGER_SCRIPT });
+  await page.goto(server.baseUrl, { waitUntil: 'domcontentloaded', timeout: 180_000 });
+  host = await connectHost(port);
+  report.curve = [];
+  curve = setInterval(() => { host.processes().then((rows) => { const t = totalsOf(rows); report.curve.push({ s: Math.round((Date.now() - t00) / 1000), total: t.privMB, page: t.renderer || 0, gpu: t.GPU || 0 }); save(); if ((t.renderer || 0) < 60 && report.curve.some((x) => x.page > 200)) pageLost('the page process is gone (out of memory?)'); }).catch(() => {}); }, 15_000);
+  log('page open'); await Promise.race([waitTitle(), crashed.then(() => { throw new Error('the page died before the title'); })]);
+  mark('title', { ledger: await page.evaluate(() => !!window.__memLedger) });
   await page.waitForFunction(() => typeof window.SF.simLaneDiag === 'function', null, { timeout: 120_000 }).catch(() => report.notes.push('no sim worker lane'));
   cdp = await page.context().newCDPSession(page);
   await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => {});
-  let realm = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio }));
-  if (!(realm.w === WANT.w && realm.h === WANT.h && Math.abs(realm.dpr - WANT.dpr) < 0.01)) {
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: WANT.w, height: WANT.h, deviceScaleFactor: WANT.dpr, mobile: false });
-    await sleep(800);
-    realm = { ...(await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio }))), sizedBy: 'override' };
-  }
-  report.realm = realm;
+  report.realm = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio }));
   report.config = await page.evaluate(() => { const S = window.SF.state; const r = S.render.renderer; const v = S.settings?.video || {}; return { gpu: S.render.gpu || null, canvas: r?.domElement ? [r.domElement.width, r.domElement.height] : null, pixelRatio: r?.getPixelRatio?.(), video: v, coi: globalThis.crossOriginIsolated === true }; }).catch(() => null);
+  if (report.config?.gpu?.software) throw new Error(`software graphics (${report.config.gpu.renderer}): its memory says nothing about a player's`);
   report.debugger = await installDebugger().catch((e) => ({ error: String(e).slice(0, 300) }));
   log(`debugger ${JSON.stringify(report.debugger)}`);
   hand = createHand(cdp, { w: WANT.w, h: WANT.h });
@@ -856,9 +915,13 @@ try {
   mark('control', { s: +((controlAt - launchAt) / 1000).toFixed(1) });
   await invuln();
   await fly(controlAt + B_S * 1000);
-  await capturePoint('b-control+30s', { snap: SNAP_FIGHT, workerSnap: SNAP_FIGHT && WORKER_SNAP });
+  await capturePoint('b-control+30s');
   await fly(controlAt + C_S * 1000);
-  await capturePoint('c-control+150s', { snap: SNAP_FIGHT, workerSnap: SNAP_FIGHT && WORKER_SNAP });
+  await capturePoint('c-control+150s', { snap: SNAP_LAST && !(D_S > C_S), workerSnap: SNAP_LAST && !(D_S > C_S) });
+  if (D_S > C_S) {
+    await fly(controlAt + D_S * 1000);
+    await capturePoint(`d-control+${D_S}s`, { snap: SNAP_LAST, workerSnap: SNAP_LAST });
+  }
   report.final = await status();
 } catch (e) {
   report.errors.push(`fatal: ${String(e && e.stack || e).slice(0, 600)}`);
@@ -866,8 +929,9 @@ try {
 } finally {
   try { hand && hand.stop(); } catch (_) {}
   save();
-  try { if (ownedRuntime) report.cleanup = await closeOwnedElectronRuntime(ownedRuntime); else if (app) await app.close(); } catch (e) { try { await app.close(); } catch (_) {} }
-  try { iso.cleanup({ runtimeClosed: true }); } catch (_) {}
+  clearInterval(curve);
+  try { host?.close(); await browser?.close(); } catch (_) {}
+  try { await server?.close(); } catch (_) {}
   save();
 }
 // summarise snapshots (out of process so a huge parse cannot take the game down with it)
