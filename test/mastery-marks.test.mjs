@@ -129,7 +129,6 @@ test('hero-beat feats request no sound and no stop; the other three play one qui
   assert.equal(heard.length, 3, 'one quiet cue per non-hero stamp');
   for (const cue of heard) {
     assert.equal(cue.id, SWARM_MASTERY_STAMP_CUE.id);
-    assert.notEqual(cue.id, 'sfx_round_clear', 'the round-clear voice is never borrowed');
     assert.ok(cue.gain <= 0.5, `the stamp cue is quiet (gain ${cue.gain})`);
     const rid = resolveAudioCueRecipeId(cue.id);
     assert.ok(rid && AUDIO_RECIPE_BY_ID[rid], `${cue.id} resolves to a registered recipe (${rid})`);

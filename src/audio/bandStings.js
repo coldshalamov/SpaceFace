@@ -1,0 +1,58 @@
+// The short figures the band plays over itself. `at` and `len` are beats, `climb` is scale steps
+// above the room's own A, so every one of them is in time and in tune wherever it lands.
+
+const hit = (at, voice, vel, climb = null, octave = 4, len = 0) => ({ at, voice, vel, climb, octave, len });
+
+export const BAND_STINGS = Object.freeze({
+  // Everyone back in on one stroke after a big release.
+  slam: [hit(0, 'hammer', 1), hit(0, 'anvil', 1), hit(0, 'brake', 0.9), hit(0, 'chain_open', 1.4)],
+  // Round won: a roll into one long chord, and the clockwork running down over it.
+  won: [
+    hit(0, 'anvil', 0.8), hit(0.25, 'anvil', 0.8), hit(0.5, 'brake', 0.9), hit(0.75, 'brake', 1),
+    hit(1, 'anvil', 1), hit(1, 'hammer', 0.9), hit(1, 'chain_open', 1.4),
+    hit(1, 'radio_guitar', 1.1, 0, 3, 5),
+    hit(1, 'plate', 0.8, 0, 4, 2), hit(1.5, 'plate', 0.8, 4, 4, 2), hit(2, 'plate', 0.85, 7, 4, 2), hit(2.5, 'plate', 1, 9, 4, 4),
+    hit(4, 'tick', 0.8), hit(5, 'tock', 0.6), hit(6.5, 'tick', 0.4),
+  ],
+  // Level up: the run's clock moves a tooth. Tick, tock, CLACK.
+  level: [hit(0, 'tick', 1.1), hit(0.25, 'tock', 1.1), hit(0.5, 'ratchet', 1.1), hit(0.5, 'plate', 0.7, 4, 4, 1.5)],
+  // A best beaten: the same roll, but the plate runs off up the scale and grins at the top.
+  best: [
+    hit(0, 'plate', 0.7, 0, 4, 0.5), hit(0.25, 'plate', 0.7, 2, 4, 0.5), hit(0.5, 'plate', 0.75, 4, 4, 0.5), hit(0.75, 'plate', 0.8, 5, 4, 0.5),
+    hit(1, 'plate', 0.85, 7, 4, 0.5), hit(1.5, 'plate', 0.8, 5, 4, 0.5), hit(1.75, 'plate', 0.9, 9, 4, 0.5), hit(2.25, 'plate', 1, 11, 4, 4),
+    hit(2.25, 'anvil', 0.9), hit(2.25, 'brake', 0.8), hit(2.25, 'chain_open', 1.6), hit(2.25, 'radio_guitar', 1, 0, 3, 4),
+    hit(3.75, 'tick', 0.8), hit(4, 'tock', 0.8),
+  ],
+  // Run over: one dropped plate in an empty hall.
+  over: [hit(0, 'hammer', 0.9), hit(0, 'plate', 0.8, 0, 2, 6), hit(0, 'plate', 0.4, 4, 2, 6)],
+});
+
+const [SHORT, LONG, HELD] = [0.5, 1, 3];
+const struck = { voices: [{ id: 'plate', vel: 1.1, up: 0 }, { id: 'plate', vel: 0.6, up: 12 }, { id: 'radio_guitar', vel: 0.9, up: 0 }], hammer: true };
+const bowed = { voices: [{ id: 'saw_bow', vel: 1.7, up: 0 }, { id: 'fuzz_bass', vel: 0.8, up: -12 }] };
+const rim = { voices: [{ id: 'glass', vel: 1.6, up: 0 }, { id: 'glass', vel: 0.8, up: 12 }, { id: 'music_box', vel: 0.9, up: 12 }] };
+
+/** Each boss is four notes you can hum: semitones from A, and how long each is held. */
+export const BOSS_FIGURES = Object.freeze({
+  iron_maw: { octave: 2, semis: [0, 0, -6, -5], lengths: [LONG, LONG, SHORT, HELD], ...struck },
+  tidal_engine: { octave: 3, semis: [0, 7, 12, 7], lengths: [LONG, LONG, LONG, LONG], ...bowed },
+  manifold_warden: { octave: 3, semis: [0, 1, 0, -11], lengths: [SHORT, SHORT, SHORT, HELD], ...rim },
+  corsair_wing: { octave: 3, semis: [0, 3, 5, 10], lengths: [SHORT, SHORT, SHORT, LONG], ...struck },
+  mirrorjaw_foreman: { octave: 3, semis: [0, 4, -4, 0], lengths: [SHORT, SHORT, SHORT, HELD], ...struck },
+  yardmaster: { octave: 3, semis: [0, 5, 0, 5], lengths: [LONG, SHORT, LONG, SHORT], ...struck },
+  the_anvil: { octave: 2, semis: [0, 0, 0, -1], lengths: [LONG, LONG, LONG, HELD], ...struck },
+  forge_regent: { octave: 2, semis: [0, 6, 11, 12], lengths: [LONG, LONG, LONG, HELD], ...struck },
+});
+
+/** A boss with no figure of its own is announced with the Maw's. It falls by the same steps, upside down. */
+export function bossFigure(bossId, falling = false) {
+  const row = Object.hasOwn(BOSS_FIGURES, bossId) ? BOSS_FIGURES[bossId] : BOSS_FIGURES.iron_maw;
+  let at = 0;
+  const notes = row.semis.map((semis, i) => {
+    const len = row.lengths[i] * (falling ? 0.5 : 1);
+    const out = { at, len, semis: falling ? -semis || 0 : semis };
+    at += len;
+    return out;
+  });
+  return { octave: row.octave, voices: row.voices, hammer: !!row.hammer && !falling, notes, beats: at };
+}

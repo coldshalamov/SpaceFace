@@ -33,6 +33,8 @@
 // the catch pings; no second audioSystem subscriber answers the same emit.
 
 import { HAUL_AUDIO_RECIPES } from '../data/haulAudio.js';
+import { scaleStep } from './placePatterns.js';
+import { foldTonic } from './scoreDirector.js';
 import { REFUSAL_SHAPE, REFUSAL_VOICE } from './combatVerbCues.js';
 
 /** One voice per source per 40 ms, the same admission window hitVoice uses for impact layers. */
@@ -458,10 +460,14 @@ const HAUL_OWN = Object.freeze({ playerOwned: true, primary: true, captionOwned:
 
 const shipsOf = (payload) => Math.max(0, Math.floor(Number(payload && payload.count)) || 0);
 
-/** A plate for the ship that makes it `count`: 6% lower and half a decibel up each time. */
-export function haulClankVoice(count) {
+/**
+ * A plate for the ship that makes it `count`: one step down the scale of the place and half a
+ * decibel up each time. The eighth is a whole octave below the first, and there it stays.
+ */
+export function haulClankVoice(count, identity = null) {
   const more = Math.max(0, count - 1);
-  return { recipe: 'sfx_haul_clank', rate: Math.max(0.5, 0.94 ** more), gain: 0.5 * 10 ** (more / 40) };
+  const semis = (identity ? foldTonic(identity.tonic) : 0) + scaleStep(identity?.mode || 'phrygian', 0, -Math.min(7, more));
+  return { recipe: 'sfx_haul_clank', rate: 2 ** (semis / 12), gain: 0.5 * 10 ** (more / 40) };
 }
 
 /** 0.2 s for one ship to 0.6 s for twelve, off a recipe written at 0.38 s. */
@@ -550,7 +556,7 @@ function onHaulGrew(host, payload) {
   // Rendered ahead: the whoosh takes its length from the rate only as a finished sound, and the big burst
   // is some eighty nodes to build in the frame of the hit.
   if (count === 1) for (const recipe of HAUL_AUDIO_RECIPES) host._bakedBufferFor?.(recipe.id, recipe);
-  const { recipe, gain, rate } = haulClankVoice(count);
+  const { recipe, gain, rate } = haulClankVoice(count, host.rt._scoreIdentity);
   host.play(recipe, { ...HAUL_OWN, gain, rate, lockRate: true, ...haulPosition(payload) });
   if (book.spoke) return;
   book.spoke = true;

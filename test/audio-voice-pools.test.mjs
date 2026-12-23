@@ -631,33 +631,43 @@ test('one phrase per Swarm hand, quiet lesson tick, plate, stamp, horn and ledge
   play('swarm:teachRetired', {verb: 'line'}, 'sfx_card_retire');
   play('audio:cue', {id: 'swarm.slamThud'}, 'sfx_swarm_slam_thud');
   play('audio:cue', {id: 'sfx_feat_stamp'}, 'sfx_feat_stamp');
-  play('audio:cue', {id: 'swarm.bossIntro', duck: true}, 'sfx_champion_arrive');
   play('mission:accepted', {id: 'tow'}, 'sfx_mission_accept');
 });
 
-test('screen and run events conduct one score, with a fixed hero hold and release', () => {
-  const {bus, state, rt, ctx} = boot('high');
+test('screen and run events conduct one band, with a fixed hero hold and release', () => {
+  const { bus, state, rt, ctx } = boot('high');
+  const { band } = rt;
+  const scene = () => { band.tick(); return band.facts.mode; };
   const top = id => {
     state.ui.screenStack = id ? [id] : [];
     bus.emit('ui:screenTop', { id });
   };
   top('mainMenu');
-  assert.equal(rt._pitRow.phase, 'title');
+  assert.equal(scene(), 'title');
+  assert.match(band.place, /^helios_core:/, 'the Foundry is the game\'s tune');
   top('crucible');
-  assert.equal(rt._pitRow.phase, 'foundry_idle');
+  assert.equal(scene(), 'door');
   top(null);
   bus.emit('run:started', { kind: 'survival', ruleset: 'swarm' });
-  bus.emit('swarm:roundSlam', { wave: 1 });
-  assert.equal(rt._pitRow.phase, 'round');
-  const quiet = rt._pitRow.weights.C;
-  bus.emit('run:primitiveRanked', { total: 12 });
-  assert.equal(rt._pitRow.band, 3);
-  assert.ok(rt._pitRow.weights.C > quiet);
+  bus.emit('swarm:roundSlam', { wave: 2 });
+  assert.equal(scene(), 'round');
+  assert.equal(band.target.bass, 0, 'an empty Rope is the clock and the room');
+  bus.emit('haul:grew', { count: 1 });
+  scene();
+  assert.deepEqual([band.target.bass, band.target.drums], [1, 0], 'the first wreck is the bass');
+  bus.emit('haul:grew', { count: 6 });
+  scene();
+  assert.ok(band.target.drums && band.target.harmony && band.target.weight > 0.5);
+  const clear = { wave: 2, remaining: 3, total: 24 };
+  bus.emit('run:waveProgress', clear);
+  scene();
+  assert.ok(band.target.wind > 0.5, 'the last few wind the works up');
+  bus.emit('haul:burst', { count: 6, struck: 4 });
+  assert.equal(rt._pitRound.haul, 0);
   bus.emit('swarm:bossIntro', { name: 'THE ANVIL', wave: 5 });
-  assert.equal(rt._pitRow.phase, 'boss');
-  assert.equal(rt._stemTargets.E, 1);
+  assert.equal(scene(), 'boss');
   bus.emit('swarm:bossDown', { name: 'THE ANVIL', wave: 5 });
-  assert.equal(rt._pitRow.phase, 'round');
+  assert.equal(scene(), 'round');
   const at = ctx.currentTime;
   const gain = 10 ** (-9 / 20);
   assert.ok(Math.abs(audio._stepMusicDuck(at + 0.59, 590) - gain) < 1e-6);
@@ -666,14 +676,16 @@ test('screen and run events conduct one score, with a fixed hero hold and releas
   bus.emit('run:ended', { outcome: 'defeat' });
   top('crucibleResults');
   bus.emit('sim:pause');
-  assert.equal(rt._pitRow.phase, 'run_over');
   assert.equal(audio._refreshMineIntent().musicSilenced, false);
+  assert.equal(scene(), 'over');
   top('settings');
   assert.equal(audio._refreshMineIntent().musicSilenced, true);
+  assert.equal(scene(), 'silent');
   top(null);
   bus.emit('sim:resume');
   bus.emit('run:started', { kind: 'survival', ruleset: 'swarm' });
-  assert.equal(rt._pitRow.phase, 'round');
+  audio._refreshMineIntent();
+  assert.equal(scene(), 'round');
 });
 
 test('a suspicious ship fades on repeat, but a hostile lock reaches the pilot without panning', () => {
@@ -718,24 +730,27 @@ test('a living champion changes voice once per act, a warning or death always ta
   assert.equal(calls().length, 0);
 });
 
-test('the boss fall finishes before the round chord, and trading deaths cancels the chord', () => {
+test('the boss fall finishes before the round is played out, and trading deaths cancels the tune', () => {
   for (const outcome of ['survive', 'trade', 'dieFirst']) {
     const { bus, ctx, rt } = boot('high');
     bus.emit('run:started', {kind: 'survival', ruleset: 'swarm'});
+    let won = 0;
+    const { sting } = rt.band;
+    rt.band.sting = (name, ...rest) => { won += Number(name === 'won'); return sting(name, ...rest); };
     bus.emit('swarm:bossIntro', { name: 'THE ANVIL', wave: 5 });
     if (outcome === 'dieFirst') bus.emit('player:death', {});
     bus.emit('swarm:bossDown', { name: 'THE ANVIL', wave: 5 });
     bus.emit('audio:cue', {id: 'swarm.clearResolve'});
     const has = recipe => rt.voices.some(v => v.recipeId === recipe);
     assert.equal(has('sfx_boss_down'), outcome !== 'dieFirst');
-    assert.equal(has('sfx_round_clear'), false);
+    assert.equal(won, 0);
     if (outcome === 'trade') bus.emit('player:death', {});
     if (outcome !== 'survive') {
       assert.ok(has('sfx_death_sting') && !has('sfx_boss_down'));
     }
     ctx.currentTime = Math.max(1, rt._bossClearAt + 0.01);
     audio._frame();
-    assert.equal(has('sfx_round_clear'), outcome === 'survive');
+    assert.equal(won, outcome === 'survive' ? 1 : 0);
   }
 });
 

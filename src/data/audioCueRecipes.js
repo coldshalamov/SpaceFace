@@ -8,6 +8,13 @@ export const MINE_CAP_REFUSAL_RECIPE = 'sfx_massline_deny';
 
 export const CAPITAL_PREDET_RECIPE = 'sfx_doctrine_ranged_charge';
 
+// The moments the band answers itself, in the room's key and on the beat (bandScore.js playBandMoment).
+export const BAND_CUES = Object.freeze({
+  'swarm.clearResolve': 'won',
+  'swarm.bossIntro': 'boss',
+  'swarm.newBest': 'best',
+});
+
 // Semantic cue ids (audio:cue / toast / ui:*) -> recipe id.
 export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'mines:capReached': MINE_CAP_REFUSAL_RECIPE,
@@ -17,8 +24,6 @@ export const AUDIO_CUE_TO_RECIPE = Object.freeze({
   'swarm.slamThud': 'sfx_swarm_slam_thud',
   'swarm.slamStinger': 'sfx_moment_stinger',
   'swarm.tallyTick': 'sfx_ui_confirm',
-  'swarm.clearResolve': 'sfx_round_clear',
-  'swarm.bossIntro': 'sfx_champion_arrive',
   'swarm.bossDown': 'sfx_boss_down',
   'swarm.chainTier': 'sfx_promotion_chord',
   'swarm.chainShatter': 'sfx_swarm_chain_shatter',

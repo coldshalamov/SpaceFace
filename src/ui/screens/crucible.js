@@ -5044,6 +5044,11 @@ export const crucibleResultsScreen = {
     // The figures stand here, after the build sentence (see the profile read above).
     const figs = keepInk(el('div', 'sf-runover__figures'));
     const deltas = runOverFigureDeltas(result, profile);
+    // A best beaten is told out loud, once: this card can be drawn again for the same run.
+    if (!bestTold.has(result) && Object.values(deltas).some((d) => d.dir === 'up')) {
+      bestTold.add(result);
+      ctx?.bus?.emit('audio:cue', { id: 'swarm.newBest' });
+    }
     for (const [word, value] of runOverFigures(result)) {
       const fig = el('p', 'sf-runover__figure');
       const head = el('span', 'sf-runover__fig-head');
@@ -5789,6 +5794,8 @@ const RUN_OVER_FIGURE_VALUE = Object.freeze({
   Kills: (run) => Number(run && run.kills) || 0,
   'Best chain': (run) => Number(run && run.bestChain) || 0,
 });
+
+const bestTold = new WeakSet();
 
 /**
  * Each of the three figures against the player's prior best: `{ [word]: { dir, amount } }`

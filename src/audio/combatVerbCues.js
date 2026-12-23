@@ -374,10 +374,10 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   // the split's voice is the authored low fracture sub, never a second explosion.)
   'wreck:split': 'sfx_mining_fracture_sub',
   // The round-clear chord and the champion horn already ride their moment gates
-  // (swarm.clearResolve / swarm.bossIntro -> sfx_round_clear / sfx_champion_arrive);
+  // (swarm.clearResolve / swarm.bossIntro -> the band, bandScore.js);
   // a direct verb row on the raw emits would double both.
-  'swarm:roundClear': SILENT('Owned by the swarm.clearResolve moment gate (sfx_round_clear); a verb-cue row would double the round chord.'),
-  'swarm:bossIntro': SILENT('Owned by the swarm.bossIntro moment gate (sfx_champion_arrive); a verb-cue row would double the champion horn.'),
+  'swarm:roundClear': SILENT('Owned by the swarm.clearResolve cue: the band plays the round out. A verb-cue row would double it.'),
+  'swarm:bossIntro': SILENT('Owned by the swarm.bossIntro cue: the band plays the boss its own figure. A verb-cue row would double it.'),
   // Round start already has its slam line (swarmJuice run:waveStarted cues); no second voice.
   'run:waveStarted': SILENT('Round start already has its slam line; a second voice would double the opening beat.'),
   // The player's own death is player:death (combat never emits entity:killed for the

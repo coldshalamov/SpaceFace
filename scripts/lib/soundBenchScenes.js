@@ -6,6 +6,7 @@
 // renderer sends it: audio:cue 'combat.damage.kill' once the fireball starts.
 
 import { presentationOrchestrator } from '../../src/systems/presentationOrchestrator.js';
+import { survivalArenaById, survivalArenaSpawn } from '../../src/data/survivalArenas.js';
 import { resolveThrowWhoosh } from '../../src/presentation/throwWhoosh.js';
 
 const PLAYER = 1;
@@ -93,6 +94,52 @@ function kill(env, targetId) {
   };
   emit(env, 'entity:killed', receipt);
   emit(env, 'audio:cue', { id: 'combat.damage.kill', kill: receipt, mass: target.mass });
+}
+
+const grew = (env, count) => emit(env, 'haul:grew', { count, coreId: 300 });
+
+/** A round as the pit tells it: the haul fills, bursts, and the last ships go. */
+function pitRound(arenaId) {
+  let count = 0;
+  const { sectorId } = survivalArenaSpawn(arenaId);
+  return [
+    at(0.02, (env) => {
+      env.state.run = { ...env.state.run, kind: 'survival', ruleset: 'swarm', arenaId, wave: 2 };
+      env.bus.emit('run:started', { kind: 'survival', ruleset: 'swarm' });
+      env.bus.emit('swarm:arenaEntered', { sectorId, arenaId });
+      env.bus.emit('swarm:roundSlam', { wave: 2 });
+      emit(env, 'run:waveProgress', { wave: 2, remaining: 24, total: 24 });
+    }),
+    ...[8, 12, 16, 18, 21, 23, 25, 27].map((t) => at(t, (env) => grew(env, ++count))),
+    at(20, (env) => emit(env, 'swarm:chain', { chain: 3 })),
+    at(34, (env) => {
+      emit(env, 'haul:launched', { count: 8, coreId: 300, speed: 200 });
+      emit(env, 'haul:burst', { count: 8, struck: 5, x: 40, z: 90 });
+    }),
+    at(36, (env) => emit(env, 'swarm:chainBroken', { chain: 9 })),
+    ...every(50, 62, 1.7, (env, i) => emit(env, 'run:waveProgress', { wave: 2, remaining: 8 - i, total: 24 })),
+    at(64, (env) => { emit(env, 'swarm:roundClear', { wave: 2 }); env.bus.emit('audio:cue', { id: 'swarm.clearResolve' }); }),
+  ];
+}
+
+/** The music of one place alone: a whole round in the pit, a quiet road that turns to a fight outside it. */
+export function musicScene(place) {
+  if (survivalArenaById(place)) {
+    return {
+      about: 'One round: nothing aboard, eight wrecks one by one, a big release at 34 s, the end winding up from 50 s, won at 64 s.',
+      seconds: 74,
+      events: pitRound(place),
+    };
+  }
+  const mood = (state) => (env) => { env.audio.rt.musicState = state; };
+  return {
+    about: 'Travelling, hunted from 40 s, a fight from 52 s, over at 72 s, docked at 84 s.',
+    seconds: 96,
+    events: [
+      at(0.02, (env) => env.bus.emit('sector:enter', { sectorId: place })),
+      at(40, mood('tense')), at(52, mood('combat')), at(72, mood('calm')), at(84, mood('docked')),
+    ],
+  };
 }
 
 export const SCENES = {
@@ -218,6 +265,22 @@ export const SCENES = {
       ...every(3.0, 11.0, 0.4, (env) => fire(env, PLAYER, PLAYER_GUN)),
       // Offset from the hits you take: the same instant would squelch your own hit on a timing no fight has.
       ...every(3.6, 11.0, 0.8, (env) => damage(env, 101, PLAYER, 'shield', 6)),
+    ],
+  }),
+
+  fight_haul_round: () => ({
+    about: 'A Foundry round with everything on: eight wrecks land one by one, guns going, a big burst at 34 s, the last ships from 50 s, won at 64 s.',
+    seconds: 72,
+    prepare(env) {
+      world(env);
+      hunter(env, 101, 60, 200, { mass: 220, radius: 18, shield: 9000, shieldMax: 9000 });
+      hunter(env, 102, -150, 190);
+    },
+    events: [
+      ...pitRound('helios_core'),
+      ...every(3, 62, 0.44, (env) => fire(env, PLAYER, PLAYER_GUN)),
+      ...every(3.3, 62, 0.9, (env, i) => fire(env, 101 + (i % 2), ENEMY_GUN)),
+      ...every(4, 60, 1.3, (env) => damage(env, 101, PLAYER, 'shield', 7)),
     ],
   }),
 };

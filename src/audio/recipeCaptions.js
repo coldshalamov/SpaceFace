@@ -35,13 +35,13 @@ export const HERO_RECIPE_CAPTIONS = Object.freeze({
   sfx_throw_impact_light: Object.freeze({ text: 'A thrown body clips its target.', urgency: 'normal', event: 'physics:impact' }),
   sfx_throw_impact_medium: Object.freeze({ text: 'A thrown body hits hard.', urgency: 'high', event: 'physics:impact' }),
   sfx_throw_impact_heavy: Object.freeze({ text: 'A heavy throw lands like a hammer.', urgency: 'high', event: 'physics:impact' }),
+  sfx_rope_overtone: Object.freeze({ text: 'Perfect release. The Rope rings.', urgency: 'normal', event: 'tether:releaseRated' }),
   sfx_rope_release_snap: Object.freeze({ text: 'The line snaps free.', urgency: 'high', event: 'tether:releaseRated' }),
   sfx_rope_throw_whoosh: Object.freeze({ text: 'The throw whips out.', urgency: 'normal', event: 'massline:throw' }),
   sfx_interdiction_groan: Object.freeze({ text: 'Something pulls at the jump.', urgency: 'high', event: 'jump:interdictionWarning' }),
   sfx_tumble_whoosh: Object.freeze({ text: 'A hull tumbles past.', urgency: 'normal', event: 'combat:tumbled' }),
   sfx_champion_arrive: Object.freeze({ text: 'A champion arrives.', urgency: 'high', event: 'swarm:bossIntro' }),
   sfx_boss_down: Object.freeze({ text: 'The boss goes down.', urgency: 'high', event: 'swarm:bossDown' }),
-  sfx_round_clear: Object.freeze({ text: 'Round clear.', urgency: 'normal', event: 'swarm:roundClear' }),
   sfx_death_sting: Object.freeze({ text: 'Your ship is lost.', urgency: 'high', event: 'player:death' }),
   sfx_haul_clank: Object.freeze({ text: 'Wreck lands.', urgency: 'normal', event: 'haul:grew' }),
   sfx_haul_whoosh: Object.freeze({ text: 'The haul flies.', urgency: 'normal', event: 'haul:launched' }),
@@ -56,7 +56,6 @@ export const KEY_SOUND_CAPTIONS = Object.freeze({
   sfx_comms_key_click: Object.freeze({ key: 'hail', text: 'Radio keys open.', urgency: 'speech', event: 'comms.key' }),
   sfx_lock_break: Object.freeze({ key: 'lockBreak', text: 'Target lock breaks.', urgency: 'high', event: 'lock.break' }),
   sfx_champion_arrive: Object.freeze({ key: 'bossPhase', text: 'A champion arrives.', urgency: 'high', event: 'swarm:bossIntro' }),
-  sfx_round_clear: Object.freeze({ key: 'handDeal', text: 'Round clear.', urgency: 'normal', event: 'swarm:roundClear' }),
 });
 
 export function keyCaptionOn(settings, key) {

@@ -491,18 +491,18 @@ A NEW prompt should use: a timed decision with verbs → promptDeck; a spoken or
 
 ### World recipe 10 · Music (example: sector bed and score identity)
 
-1. src/audio/scoreDirector.js:70 SECTOR_SCORE_IDENTITY — add the tonic/mode/colour row. Each sector gets a unique tonic+mode pair.
-2. src/audio/themeMatrix.js:218 SECTOR_BEDS — add a bed() row. Only 10 sectors have one; others get DEFAULT_SECTOR_BED.
-3. themeCompose.js renders stems and beds as PCM from these numbers. There are no music files.
-4. A new stem key needs a STEM_SEQUENCER_BY_KEY method (audioSystem.js). Phases and threat crossfade come from scoreDirector.
+1. src/audio/scoreDirector.js SECTOR_SCORE_IDENTITY — add the tonic/mode/colour row. Each sector gets a unique tonic+mode pair, and the band plays the Helios tune in it at once.
+2. src/audio/themeMatrix.js SECTOR_BEDS — add a bed() row. Only 10 sectors have one; others get DEFAULT_SECTOR_BED.
+3. A place with a tune of its own gets a row in src/data/scoreSheet.js PLACE_SCORES (key, scale, tempo, hall) and its patterns in src/audio/placePatterns.js. Instruments are drawn once, in bandKit.js.
+4. Who plays when is one function: arrange() in src/audio/band.js. What the game tells the band is src/audio/bandScore.js.
 
-**Easy to miss.** keep STEM_KEYS and the sequencer map equal. Tempo is MUSIC_STEMS.bpm (audioRecipes.js:5268).
+**Easy to miss.** other sounds that should land in time ask audio._stuntGridTime; ones that should be in tune use audio._noteFreq.
 
-**Tests.** test/ear-score-director.test.mjs, al-ear-2-sector-beds-4242.test.mjs, progressive-music.test.mjs
+**Tests.** test/ear-score-director.test.mjs, al-ear-2-sector-beds-4242.test.mjs, band.test.mjs
 
-**Fastest check.** node --test test/ear-score-director.test.mjs
+**Fastest check.** node --test test/band.test.mjs, then node scripts/sound-bench.mjs --only=music_<place>
 
-**Trap.** authored theme tempo and STEM_BPM differ on purpose.
+**Trap.** a real AudioContext refuses things a test double allows (stopping an unstarted note, a hall at another sample rate); only the bench render shows it.
 
 ### World recipe 11 · Look mood for a place (example: vesta_forge)
 

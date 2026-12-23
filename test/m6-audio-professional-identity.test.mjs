@@ -12,7 +12,6 @@ import {
   resolvePlayerDamageAudioSignature,
   resolveWeaponAudioSignature,
 } from '../src/audio/audioSystem.js';
-import { createScoreScheduler } from '../src/audio/scoreDirector.js';
 import { DRIVE_FAMILIES } from '../src/core/flight/propulsionCatalog.js';
 import { CombatDoctrineId } from '../src/ai/combatDoctrine.js';
 
@@ -313,7 +312,7 @@ test('default mute creates no AudioContext; explicit unmute keeps paused-menu un
   };
   globalThis.requestAnimationFrame = () => 1;
   globalThis.cancelAnimationFrame = () => {};
-  // Music stems schedule setTimeout loops; capture and clear them so the test process can exit.
+  // The band ticks on setTimeout; capture and clear them so the test process can exit.
   globalThis.setTimeout = (fn, ms, ...args) => {
     const id = realSetTimeout(fn, ms, ...args);
     timers.push(id);
@@ -371,22 +370,9 @@ test('default mute creates no AudioContext; explicit unmute keeps paused-menu un
     assert.equal(harness.rt._elemVoice.engineGain, 0, 'idle has no startup buzz');
     assert.equal(harness.rt.heliosTrafficBed, undefined,
       'idle Helios flight must not allocate an always-on traffic oscillator bed');
-    // FX-25 moved the stem builder into the score director; audioSystem._buildStemVoices is
-    // now a one-line delegate, so assert against the real body (same regex/message as before).
-    const scheduler = createScoreScheduler({
-      STEM_KEYS: [],
-      THEME_STEM_WEIGHTS: { travel: {}, wanted: {}, combat: {}, station: {}, boss: {} },
-    });
-    assert.doesNotMatch(scheduler.buildStemVoices.toString(), /padOsc|always-on triangle oscillator/,
-      'music stems must not hide another continuous sub-bass oscillator under the sequencer');
   } finally {
     try {
-      if (harness.rt && harness.rt.stems) {
-        for (const key of ['A', 'B', 'C', 'D']) {
-          const stem = harness.rt.stems[key];
-          if (stem && typeof stem.stop === 'function') stem.stop();
-        }
-      }
+      harness.rt?.band?.destroy();
       if (harness.rt && harness.rt._rafId && typeof globalThis.cancelAnimationFrame === 'function') {
         globalThis.cancelAnimationFrame(harness.rt._rafId);
         harness.rt._rafId = 0;

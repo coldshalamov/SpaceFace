@@ -3,7 +3,7 @@
 // `credits:changed`, a settled sell) rings `sfx_cash_register` with profit-keyed gain; menu
 // verbs keep `sfx_ui_confirm`. `sfx_mission_accept` is a rising two-note interval and
 // `sfx_mission_complete` a resolving one on the same synth voice. `wanted_escalate` climbs a
-// per-tier transposition of WANTED_MOTIF. Deterministic — seed 4242 is the ear fixture seed.
+// per-tier transposition of the wanted call. Deterministic — seed 4242 is the ear fixture seed.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -15,7 +15,7 @@ import {
   sellRegisterVoice,
 } from '../src/audio/audioSystem.js';
 import { combatVerbRecipe } from '../src/audio/combatVerbCues.js';
-import { WANTED_MOTIF, wantedMotifRate } from '../src/audio/themeMatrix.js';
+import { wantedMotifRate } from '../src/audio/themeMatrix.js';
 import { heatLevelFor, THRESHOLD } from '../src/systems/heat.js';
 
 const SEED = 4242;
@@ -95,8 +95,7 @@ test('accept rises, complete resolves — two-note intervals on one synth voice'
   assert.ok(complete.repeatCount >= 2, 'complete is a two-note interval, not a single blip');
 });
 
-test('wanted_escalate transposes WANTED_MOTIF per tier', () => {
-  assert.deepEqual(WANTED_MOTIF.notes, ['A', 'Bb', 'A', 'E'], 'the motif is A Bb A E');
+test('wanted_escalate climbs a step per tier', () => {
   // Band 1 is unison; every climb transposes up and the ladder stays inside its clamp.
   const rates = [1, 2, 3, 4, 5].map((band) => wantedMotifRate(band));
   assert.equal(rates[0], 1);

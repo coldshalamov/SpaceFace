@@ -1,0 +1,596 @@
+// THE BAND. One clock, six parts, one engine for every place in the game. `arrange` decides who
+// plays from what is happening; `createBand` puts those parts on the bar line, a little ahead of
+// the audio clock. A part comes in on the next beat or bar and leaves on the bar, except when the
+// whole band stops dead, which is now. Presentation only: it reads facts and never writes the game.
+
+import {
+  BAND_RATE, BAND_VOICES, bandNote, drawBandHall, drawBandSample,
+} from './bandKit.js';
+import { BAND_PARTS, placeParts, scaleStep, tracksAt } from './placePatterns.js';
+import { BAND_STINGS, bossFigure } from './bandStings.js';
+import { PLACE_SCORES, placeTiming } from '../data/scoreSheet.js';
+import { sharedAudioPcmWorkerClient } from './audioPcmWorkerClient.js';
+
+export const BAND_AHEAD_S = 0.6;
+export const BAND_TICK_MS = 100;
+/** A burst this big, that hit something, stops the band; this many bars later it all comes back. */
+export const DROP_AT_COUNT = 5;
+export const DROP_BARS = 2;
+export const SLAM_BARS = 4;
+export const DROP_REST_S = 20;
+const CHAIN_TAIL_BARS = 4;
+const RADIO_ON_BARS = 8;
+const RADIO_CYCLE_BARS = 20;
+
+// The whole band leans in as the haul gets heavy or the spring gets tight.
+const LOUD = 1.25;
+const LEAN = 0.6;
+
+const PARTS = [...BAND_PARTS, 'wind'];
+const silent = () => ({ clock: 0, room: 0, bass: 0, drums: 0, harmony: 0, lead: 0, wind: 0, weight: 0, wall: 0 });
+
+/**
+ * Who plays. `f.mode` is the scene; in a round the haul decides: nothing aboard is the clock and
+ * the room, one wreck is the bass, three the drums, five the guitar. A live kill chain has the
+ * lead. As the round runs out the works wind up.
+ */
+export function arrange(f, out = silent()) {
+  for (const part in out) out[part] = 0;
+  const bar = f.bar || 0;
+  switch (f.mode) {
+    case 'title':
+    case 'door':
+      out.clock = 0.5; out.harmony = 0.6; out.wall = 0.72;
+      if (f.mode === 'title') out.lead = 0.6;
+      return out;
+    case 'round': {
+      const haul = f.haul || 0;
+      const wind = Math.max(0, Math.min(1, f.wind || 0));
+      const chain = !!f.chain || f.barsSinceChain < CHAIN_TAIL_BARS;
+      out.clock = 1;
+      out.room = haul >= 3 ? 0.5 : 1;
+      out.bass = Number(haul >= 1 || chain);
+      out.drums = haul >= 3 ? 1 : wind > 0.4 ? 0.8 : 0;
+      out.harmony = Number(haul >= 5);
+      out.lead = Number(chain);
+      out.wind = wind;
+      out.weight = Math.min(1, Math.max(0, haul - 1) / 7);
+      if (f.slam) { out.bass = 1; out.drums = 1; out.harmony = 1; out.lead = 1; out.weight = 1; }
+      const forced = f.forced;
+      if (forced) {
+        const quiet = forced.open?.length === 0 && !f.turned;
+        for (const part of ['drums', 'bass', 'harmony', 'lead']) {
+          const name = part === 'drums' ? 'pulse' : part;
+          if (forced.mute?.includes(name) || quiet || (forced.cut === name && f.turned)) out[part] = 0;
+          else if (forced.open?.includes(name) || (f.turned && forced.turn?.includes(name))) out[part] = 1;
+        }
+        if (quiet) { out.clock = 0; out.room = 0; out.wind = 0; }
+      }
+      return out;
+    }
+    case 'breath':
+      out.clock = 0.7; out.room = 1; out.wall = 0.35;
+      return out;
+    case 'boss':
+      out.clock = 1; out.room = 0.6; out.bass = 1; out.drums = 1; out.harmony = 1;
+      out.lead = Number(!!f.chain || bar % 16 >= 8);
+      out.weight = 0.8; out.wind = Math.max(0, f.wind || 0) * 0.8;
+      return out;
+    case 'over':
+      out.room = 0.6; out.harmony = 0.7; out.wall = 0.5;
+      return out;
+    case 'travel':
+      // A radio left on in the cabin: a tune, then a while without one.
+      out.harmony = bar % RADIO_CYCLE_BARS < RADIO_CYCLE_BARS - 4 ? 0.8 : 0;
+      out.lead = bar % RADIO_CYCLE_BARS < RADIO_ON_BARS ? 0.85 : 0;
+      return out;
+    case 'aftermath':
+      out.harmony = 0.6;
+      return out;
+    case 'threat':
+      out.clock = 1; out.bass = 0.9; out.drums = 0.8; out.harmony = 0.5; out.weight = 0.3;
+      return out;
+    case 'fight':
+      out.clock = 1; out.bass = 1; out.drums = 1; out.harmony = 1; out.lead = Number(bar % 16 < 8);
+      out.weight = 0.8;
+      return out;
+    case 'dock':
+      out.lead = 0.8; out.wall = 0.6;
+      return out;
+    default:
+      return out;
+  }
+}
+
+/** When a part may come in: a wreck is answered on the beat, the rest wait for the bar. */
+const enters = (part) => (part === 'bass' || part === 'clock' || part === 'wind' ? 'beat' : 'bar');
+
+/** Head for `value` at `at`, and forget whatever was planned from `clear` on. */
+function aim(param, value, at, tau, now, clear = now) {
+  try {
+    param.cancelScheduledValues(clear);
+    param.setTargetAtTime(value, Math.max(now, at), tau);
+  } catch (_) { param.value = value; }
+}
+
+function noteEnded() {
+  this.onended = null;
+  try { this.disconnect(); this.bandGain.disconnect(); } catch (_) { /* graph already gone */ }
+}
+
+/**
+ * @param {object} options
+ * @param {AudioContext} options.ctx
+ * @param {AudioNode} options.out      the music bus
+ * @param {AudioNode} options.stingOut where stings go: they are the game speaking, not the radio
+ */
+export function createBand({ ctx, out, stingOut = out, conduct = null, client = sharedAudioPcmWorkerClient() }) {
+  const samples = new Map();
+  const wanted = [];
+  const halls = new Map();
+  const note = { drawn: 0, rate: 1 };
+  const target = silent();
+  const facts = { mode: 'silent', bar: 0 };
+  let drawing = false;
+  let timer = null;
+  let place = null;
+  let score = null;
+  let timing = null;
+  let parts = null;
+  let tonic = 0;
+  let scaleMode = 'aeolian';
+  let origin = 0;
+  let next = 0;
+  let take = 0;
+  let stopped = false;
+  // The big stop: silent until `slamAt`, then everyone for four bars.
+  let dropFrom = -Infinity;
+  let slamAt = -Infinity;
+  let heldUntil = -Infinity;
+  let chainBar = -Infinity;
+  let chainWas = false;
+  // The stroke that ends a stop is already on the clock; a boss or a death takes it back.
+  let owed = [];
+
+  // ---- the desk ------------------------------------------------------------------------------
+  const gainNode = (value, to) => {
+    const g = ctx.createGain();
+    g.gain.value = value;
+    if (to) g.connect(to);
+    return g;
+  };
+  const master = gainNode(LOUD, null);
+  // One hand on the whole band: struck metal is all edge, and this brings what rings after it up.
+  const glue = ctx.createDynamicsCompressor ? ctx.createDynamicsCompressor() : null;
+  if (glue) {
+    for (const [key, value] of Object.entries({ threshold: -13, knee: 10, ratio: 3, attack: 0.006, release: 0.14 })) {
+      if (glue[key]) glue[key].value = value;
+    }
+    glue.connect(master);
+  }
+  master.connect(out);
+  const said = gainNode(1, stingOut);
+  let wall = null;
+  let front = glue || master;
+  if (ctx.createBiquadFilter) {
+    wall = ctx.createBiquadFilter();
+    wall.type = 'lowpass';
+    wall.frequency.value = 18000;
+    wall.connect(glue || master);
+    front = wall;
+  }
+  const hall = ctx.createConvolver ? ctx.createConvolver() : null;
+  if (hall) { hall.normalize = false; hall.connect(front); }
+  const stingHall = ctx.createConvolver ? ctx.createConvolver() : null;
+  if (stingHall) { stingHall.normalize = false; stingHall.connect(said); }
+
+  function createPart(name) {
+    const dry = gainNode(0, null);
+    const wet = hall ? gainNode(0, hall) : null;
+    let filter = null;
+    if (name === 'bass' && ctx.createBiquadFilter) {
+      filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 420;
+      dry.connect(filter);
+      filter.connect(front);
+    } else dry.connect(front);
+    return { name, dry, wet, filter, strips: new Map(), level: 0, open: false, from: 0, until: 0, played: -1 };
+  }
+  const desk = Object.fromEntries(PARTS.map((name) => [name, createPart(name)]));
+  const stings = { dry: said, wet: stingHall, strips: new Map() };
+
+  /** Each instrument's own seat: how far left or right, and how much of it the room hears. */
+  function strip(part, voice) {
+    let seat = part.strips.get(voice);
+    if (seat) return seat;
+    const row = BAND_VOICES[voice];
+    seat = ctx.createStereoPanner ? ctx.createStereoPanner() : gainNode(1, null);
+    if (seat.pan) seat.pan.value = row.pan || 0;
+    seat.connect(part.dry);
+    if (part.wet && row.room) {
+      const send = gainNode(row.room, part.wet);
+      seat.connect(send);
+    }
+    part.strips.set(voice, seat);
+    return seat;
+  }
+
+  // ---- drawing the samples -------------------------------------------------------------------
+  function bank(voice, drawn, channels) {
+    const buffer = ctx.createBuffer(channels.length, channels[0].length, BAND_RATE);
+    channels.forEach((data, i) => buffer.getChannelData(i).set(data));
+    let row = samples.get(voice);
+    if (!row) samples.set(voice, row = new Map());
+    row.set(drawn, buffer);
+    return buffer;
+  }
+
+  const has = (voice, drawn) => !!samples.get(voice)?.has(drawn);
+
+  function ask(voice, semis = 0, octave = 4, first = false) {
+    bandNote(note, voice, semis, octave);
+    const { drawn } = note;
+    if (has(voice, drawn) || wanted.some((w) => w.voice === voice && w.drawn === drawn)) return;
+    if (first) wanted.unshift({ voice, drawn }); else wanted.push({ voice, drawn });
+  }
+
+  /** Samples are drawn on the audio worker, one at a time; a host without workers draws here. */
+  function drawNext() {
+    if (drawing || stopped) return;
+    let row = wanted.shift();
+    while (row && has(row.voice, row.drawn)) row = wanted.shift();
+    if (!row) return;
+    drawing = true;
+    client.requestBandPcm(row.voice, row.drawn).then((channels) => {
+      drawing = false;
+      if (stopped) return;
+      bank(row.voice, row.drawn, channels || drawBandSample(row.voice, row.drawn));
+      if (channels) drawNext();
+    });
+  }
+
+  /** A convolver only takes a room at the device's own rate; the kit is drawn at one rate for all. */
+  function wallsOf(channels) {
+    const step = BAND_RATE / ctx.sampleRate;
+    const length = Math.floor((channels[0].length - 1) / step);
+    const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
+    channels.forEach((data, c) => {
+      const out = buffer.getChannelData(c);
+      for (let i = 0; i < length; i += 1) {
+        const at = i * step;
+        const whole = at | 0;
+        out[i] = (data[whole] + (data[whole + 1] - data[whole]) * (at - whole)) * step;
+      }
+    });
+    return buffer;
+  }
+
+  /** Hang the room behind the band. Until its walls are drawn the band plays dry. */
+  function furnish(id) {
+    if (!hall) return;
+    if (halls.has(id)) {
+      hall.buffer = halls.get(id);
+      if (stingHall) stingHall.buffer = halls.get(id);
+      return;
+    }
+    client.requestBandPcm('hall', id).then((drawn) => {
+      if (stopped || halls.has(id)) return;
+      const channels = drawn || drawBandHall(id);
+      halls.set(id, wallsOf(channels));
+      if (score?.hall === id) furnish(id);
+    });
+  }
+
+  /** Ask for everything a place will play, the parts heard first at the front. */
+  function rehearse(id, mode, key) {
+    const book = placeParts(id, mode);
+    for (const name of BAND_PARTS) {
+      for (const section of book[name]) {
+        for (const track of section) {
+          for (const hit of track) if (hit) ask(hit.voice, hit.semis + key, hit.octave);
+        }
+      }
+    }
+    ask('ratchet');
+    // The plate speaks for every sting and set piece, so all of it is ready.
+    for (let up = -24; up <= 24; up += BAND_VOICES.plate.every) ask('plate', up);
+    for (const sting of Object.values(BAND_STINGS)) {
+      for (const hit of sting) ask(hit.voice, hit.climb == null ? 0 : scaleStep(mode, 0, hit.climb) + key, hit.octave);
+    }
+  }
+
+  // ---- the clock -----------------------------------------------------------------------------
+  const timeOf = (step) => origin + step * timing.stepS + (step % 2 ? (timing.swing - 0.5) * 2 * timing.stepS : 0);
+  const stepAt = (t) => Math.max(0, Math.ceil((t - origin) / timing.stepS - 1e-6));
+  const barAt = (t) => Math.max(0, Math.floor((t - origin) / timing.barS + 1e-6));
+
+  /** The first step of the next beat or bar that has not started yet. */
+  function line(unit, t = ctx.currentTime + 0.03) {
+    const size = unit === 'bar' ? timing.stepsPerBar : timing.stepsPerBeat;
+    return Math.ceil(stepAt(t) / size) * size;
+  }
+
+  function setPlace(id, { mode = PLACE_SCORES[id].mode, key = PLACE_SCORES[id].tonic, bpm = PLACE_SCORES[id].bpm } = {}) {
+    const name = `${id}:${mode}:${key}:${bpm}`;
+    if (place === name) return;
+    const now = ctx.currentTime;
+    // The old place finishes its bar; the new one starts on that line.
+    const start = place == null ? now + 0.12 : Math.max(now + 0.05, timeOf(line('bar')));
+    if (place != null) for (const part of Object.values(desk)) shut(part, now, 0.05);
+    place = name;
+    score = PLACE_SCORES[id];
+    timing = placeTiming(id, bpm);
+    parts = placeParts(id, mode);
+    tonic = key;
+    scaleMode = mode;
+    origin = start;
+    next = 0;
+    dropFrom = slamAt = heldUntil = chainBar = -Infinity;
+    for (const part of Object.values(desk)) part.played = -1;
+    furnish(score.hall);
+    rehearse(id, mode, key);
+  }
+
+  // ---- parts in and out ----------------------------------------------------------------------
+  function shut(part, at, tau = 0.012) {
+    const now = ctx.currentTime;
+    aim(part.dry.gain, 0, at, tau, now);
+    if (part.wet) aim(part.wet.gain, 0, at, tau, now);
+    part.open = false;
+    part.level = 0;
+    part.until = stepAt(at);
+  }
+
+  function open(part, level, step) {
+    const now = ctx.currentTime;
+    // Called back before it had left: it never stopped playing.
+    if (part.until > stepAt(now) && part.until < Infinity) step = Math.min(step, Math.max(part.from, stepAt(now)));
+    // The level is up just before the line, so the first hit keeps its edge.
+    const at = timeOf(step) - 0.012;
+    // A cut made this instant stands until the part is due.
+    const clear = Math.max(now, at);
+    aim(part.dry.gain, level, at, 0.003, now, clear);
+    if (part.wet) aim(part.wet.gain, level, at, 0.003, now, clear);
+    part.open = true;
+    part.level = level;
+    part.from = step;
+    part.until = Infinity;
+  }
+
+  function seat(part, level, now) {
+    if (level > 0.001) {
+      if (!part.open) open(part, level, line(enters(part.name)));
+      else if (Math.abs(level - part.level) > 0.02) {
+        part.level = level;
+        const at = Math.max(now, timeOf(part.from) - 0.012);
+        aim(part.dry.gain, level, at, 0.25, now);
+        if (part.wet) aim(part.wet.gain, level, at, 0.25, now);
+      }
+    } else if (part.open) shut(part, timeOf(line('bar')) - 0.012);
+  }
+
+  function follow(now) {
+    if (chainWas && !facts.chain) chainBar = facts.bar;
+    chainWas = !!facts.chain;
+    facts.barsSinceChain = facts.bar - chainBar;
+    facts.slam = now >= slamAt - 0.03 && now < slamAt + SLAM_BARS * timing.barS - 0.03;
+    arrange(facts, target);
+    if (facts.mode === 'silent') {
+      for (const part of Object.values(desk)) if (part.open) shut(part, now, 0.02);
+      return;
+    }
+    if (now < heldUntil) return;
+    // Two bars of nothing but the bass.
+    if (now < slamAt - 0.03) {
+      seat(desk.bass, 0.8, now);
+      glide(master.gain, LOUD, 0.05, now);
+      return;
+    }
+    for (const name of PARTS) seat(desk[name], name === 'wind' ? Number(target.wind > 0) : target[name], now);
+    if (desk.bass.filter) glide(desk.bass.filter.frequency, 420 * 9 ** target.weight, 0.3, now);
+    glide(master.gain, LOUD * (1 + LEAN * Math.max(target.weight, target.wind)), 0.4, now);
+    if (wall) glide(wall.frequency, 18000 * 0.05 ** target.wall, 0.4, now);
+  }
+
+  function takeBack() {
+    if (ctx.currentTime < slamAt) for (const src of owed) { try { src.stop(); } catch (_) { /* never started */ } }
+    owed = [];
+    slamAt = -Infinity;
+  }
+
+  const glides = new Map();
+  function glide(param, value, tau, now) {
+    if (Math.abs((glides.get(param) || 0) - value) < value * 0.02) return;
+    glides.set(param, value);
+    aim(param, value, now, tau, now);
+  }
+
+  // ---- notes ---------------------------------------------------------------------------------
+  function sound(part, voice, semis, octave, vel, t, lenS, fromSemis, rate = 1) {
+    bandNote(note, voice, semis, octave);
+    const buffer = samples.get(voice)?.get(note.drawn);
+    if (!buffer) { ask(voice, semis, octave, true); return null; }
+    const row = BAND_VOICES[voice];
+    const src = ctx.createBufferSource();
+    const g = ctx.createGain();
+    src.buffer = buffer;
+    const speed = note.rate * rate;
+    if (row.glide && fromSemis != null && fromSemis !== semis) {
+      src.playbackRate.setValueAtTime(speed * 2 ** ((fromSemis - semis) / 12), t);
+      src.playbackRate.exponentialRampToValueAtTime(speed, t + row.glide);
+    } else src.playbackRate.value = speed;
+    // A panner spreads one channel across two; the level says how loud it is heard.
+    g.gain.setValueAtTime(row.level * vel * (buffer.numberOfChannels === 1 ? Math.SQRT2 : 1), t);
+    src.connect(g);
+    g.connect(strip(part, voice));
+    src.bandGain = g;
+    src.onended = noteEnded;
+    src.start(t);
+    if (row.every && lenS) {
+      g.gain.setTargetAtTime(0, t + lenS, row.release * 0.35);
+      src.stop(t + lenS + row.release * 2.5);
+    }
+    return src;
+  }
+
+  function playStep(part, step) {
+    const t = timeOf(step);
+    const bar = Math.floor(step / timing.stepsPerBar);
+    if (part.name === 'wind') {
+      // The mainspring: a tooth a beat, then two, then every step, climbing the scale as it tightens.
+      const every = target.wind > 0.75 ? 1 : target.wind > 0.4 ? 2 : timing.stepsPerBeat;
+      if (step % every) return;
+      const up = scaleStep(scaleMode, 0, Math.floor(target.wind * 7.99));
+      sound(part, 'ratchet', 0, 4, (step % timing.stepsPerBeat ? 0.55 : 0.9) * (0.5 + target.wind * 0.5), t, 0, null, 2 ** (up / 12));
+      return;
+    }
+    // No two bars are struck quite alike, and no bar is struck differently twice.
+    const human = 1 + 0.12 * Math.sin((bar * 37 + step) * 12.9898);
+    for (const track of tracksAt(parts, part.name, bar, take)) {
+      const hit = track[step % track.length];
+      if (!hit) continue;
+      sound(part, hit.voice, hit.semis + tonic, hit.octave, hit.vel * human, t, hit.len * timing.stepS * 0.98,
+        hit.from == null ? null : hit.from + tonic);
+      // From the fifth wreck the bass has something under it.
+      if (part.name === 'bass' && target.weight > 0.55 && hit.octave > 1) {
+        sound(part, hit.voice, hit.semis + tonic, hit.octave - 1, hit.vel * 0.55, t, hit.len * timing.stepS * 0.98, null);
+      }
+    }
+  }
+
+  function queue(now) {
+    const horizon = now + BAND_AHEAD_S;
+    while (timeOf(next) < horizon) next += 1;
+    const soonest = stepAt(now + 0.005);
+    for (const name of PARTS) {
+      const part = desk[name];
+      const end = Math.min(next, part.until);
+      for (let step = Math.max(part.played + 1, part.from, soonest); step < end; step += 1) {
+        part.played = step;
+        playStep(part, step);
+      }
+    }
+  }
+
+  function tick() {
+    if (stopped) return;
+    const now = ctx.currentTime;
+    drawNext();
+    facts.bar = timing ? barAt(now) : 0;
+    conduct?.(facts);
+    if (!timing) return;
+    follow(now);
+    queue(now);
+  }
+
+  const band = {
+    facts,
+    target,
+    desk,
+    get timing() { return timing; },
+    get score() { return score; },
+    get place() { return place; },
+    get mode() { return scaleMode; },
+    get bar() { return timing ? barAt(ctx.currentTime) : 0; },
+    /** Every instrument asked for has been drawn. */
+    get ready() { return !drawing && !wanted.length; },
+    get resting() { return timer == null; },
+    setPlace,
+    tick,
+    rehearse,
+    setTake(n) { take = Math.max(0, Math.floor(n) || 0); },
+    start() { if (timer == null && !stopped) { timer = setInterval(tick, BAND_TICK_MS); tick(); } },
+    rest() { if (timer != null) { clearInterval(timer); timer = null; } },
+
+    /** Nearest line on the band's grid at or after `t`: half steps, `stride` of them. */
+    gridTime(t, stride = 1) {
+      if (!timing) return t;
+      const unit = timing.stepS / 2 * stride;
+      return origin + Math.ceil((t - origin) / unit - 1e-6) * unit;
+    },
+
+    /** Everything stops but the bass; two whole bars later the band comes back in at once. */
+    drop() {
+      const now = ctx.currentTime;
+      if (!timing || now - dropFrom < DROP_REST_S || now < heldUntil) return false;
+      dropFrom = now;
+      owed = [];
+      const slamStep = line('bar') + DROP_BARS * timing.stepsPerBar;
+      slamAt = timeOf(slamStep);
+      for (const part of Object.values(desk)) if (part.name !== 'bass') shut(part, now, 0.004);
+      if (desk.bass.filter) glide(desk.bass.filter.frequency, 3400, 0.05, now);
+      for (const name of ['clock', 'room', 'drums', 'harmony', 'lead']) open(desk[name], name === 'room' ? 0.5 : 1, slamStep);
+      band.sting('slam', slamAt, owed);
+      return true;
+    },
+
+    /** The boss: the band stops, its figure sounds alone on the bar, and everyone comes in under it. */
+    announce(bossId, falling = false) {
+      const now = ctx.currentTime;
+      if (!timing) return 0;
+      const figure = bossFigure(bossId, falling);
+      const step = line(falling ? 'beat' : 'bar', now + 0.12);
+      const at = timeOf(step);
+      if (!falling) {
+        takeBack();
+        for (const part of Object.values(desk)) shut(part, now, 0.006);
+        const steps = Math.ceil(figure.beats * timing.stepsPerBeat / timing.stepsPerBar) * timing.stepsPerBar;
+        heldUntil = timeOf(step + steps) - 0.2;
+      }
+      for (const hit of figure.notes) {
+        for (const voice of figure.voices) {
+          sound(stings, voice.id, hit.semis + tonic + voice.up, figure.octave, voice.vel, at + hit.at * timing.beatS, hit.len * timing.beatS, null);
+        }
+        if (figure.hammer) sound(stings, 'hammer', 0, 4, 0.8, at + hit.at * timing.beatS, 0, null);
+      }
+      return at;
+    },
+
+    /** A short figure on the next beat, in the room's key. */
+    sting(name, at = null, keep = null) {
+      if (!timing) return 0;
+      const t0 = at ?? timeOf(line('beat'));
+      for (const hit of BAND_STINGS[name]) {
+        const semis = hit.climb == null ? 0 : scaleStep(scaleMode, 0, hit.climb) + tonic;
+        const src = sound(stings, hit.voice, semis, hit.octave ?? 4, hit.vel, t0 + hit.at * timing.beatS, (hit.len || 0) * timing.beatS, null);
+        if (src) keep?.push(src);
+      }
+      return t0;
+    },
+
+    /** A tune from outside the book, in the place's key: [note of A minor, octave, beat, beats held]. */
+    phrase(rows) {
+      if (!timing) return 0;
+      const t0 = timeOf(line('beat'));
+      for (const [name, octave, at, len] of rows) {
+        const semis = scaleStep(scaleMode, 0, 'ABCDEFG'.indexOf(name)) + tonic;
+        // The book counts octaves from C; the scale starts on A.
+        sound(stings, 'plate', semis, name === 'A' || name === 'B' ? octave : octave - 1, 0.9, t0 + at * timing.beatS, len * timing.beatS, null);
+      }
+      return t0;
+    },
+
+    /** The power goes: every part cut mid-note, and nothing until someone starts them again. */
+    kill(seconds = 1.6) {
+      const now = ctx.currentTime;
+      takeBack();
+      heldUntil = now + seconds;
+      for (const part of Object.values(desk)) shut(part, now, 0.012);
+      aim(said.gain, 0, now, 0.012, now);
+      said.gain.setTargetAtTime(1, now + 0.15, 0.01);
+    },
+
+    /** A new round or a new run: nothing owed from the last one. */
+    clearCount() { takeBack(); dropFrom = heldUntil = chainBar = -Infinity; chainWas = false; },
+
+    destroy() {
+      stopped = true;
+      band.rest();
+      wanted.length = 0;
+      samples.clear();
+      try { master.disconnect(); said.disconnect(); } catch (_) { /* graph already gone */ }
+    },
+  };
+  return band;
+}

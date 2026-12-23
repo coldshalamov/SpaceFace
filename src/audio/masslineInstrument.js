@@ -49,7 +49,8 @@ export const MASSLINE_RECIPES = Object.freeze({
 
 // Existing tether-hum law (audioSystem._updateTetherHum): keep the numbers, own them here so
 // pitch/grit have one writer.
-export const MASSLINE_HUM_BASE_HZ = 90;
+// A2 slack, A3 at half load, E4 at full: the line climbs the overtones of the music's own A.
+export const MASSLINE_HUM_BASE_HZ = 110;
 export const MASSLINE_HUM_STRAIN_HZ = 220;
 export const MASSLINE_PITCH_RATE_MIN = 0.82;
 export const MASSLINE_PITCH_RATE_SPAN = 0.70;

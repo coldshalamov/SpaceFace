@@ -145,8 +145,6 @@ export const SAMPLE_MANIFEST = Object.freeze(new Map([
   ['sfx_rope_throw_whoosh', { file: 'assets/audio/massline/sfx_rope_throw_whoosh.wav', tier: 0, loop: false, seconds: 0.22 }],
   ['sfx_tumble_whoosh', { file: 'assets/audio/massline/sfx_tumble_whoosh.wav', tier: 1, loop: false, seconds: 0.35 }],
   ['sfx_champion_arrive', { file: 'assets/audio/combat/sfx_champion_arrive.wav', tier: 1, loop: false, seconds: 0.6 }],
-  ['sfx_boss_down', { file: 'assets/audio/combat/sfx_boss_down.wav', tier: 1, loop: false, seconds: 0.9 }],
-  ['sfx_round_clear', { file: 'assets/audio/combat/sfx_round_clear.wav', tier: 1, loop: false, seconds: 0.5 }],
   ['sfx_death_sting', { file: 'assets/audio/combat/sfx_death_sting.wav', tier: 1, loop: false, seconds: 0.9 }],
   // Environment machine voices (fh2-feel-environment-environment-verb-sounds): authored by
   // generate-samples.mjs (family 'feel'). The siren sample is one two-tone cycle; its recipe
@@ -279,11 +277,6 @@ export const SAMPLE_LOUDNESS_GAIN = Object.freeze({
   arrival_phoebe_echo: 0.617,
   arrival_the_bolus: 0.589,
   // music — target -18 LUFS
-  theme_travel: 0.403,
-  theme_combat: 0.269,
-  theme_station: 0.38,
-  theme_wanted: 0.335,
-  theme_boss: 0.367,
   bed_helios: 0.339,
   bed_ceres: 0.417,
   bed_tethys: 0.251,

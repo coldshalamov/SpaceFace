@@ -284,11 +284,11 @@ haulTest('each wreck that sticks is the same plate, lower than the last, and is 
     assert.equal(calls.length, 1);
     assert.equal(calls[0].recipe, 'sfx_haul_clank');
     assert.deepEqual(calls[0].position, { x: 30, z: 40 });
-    assert.equal(calls[0].lockRate, true, 'no random detune over a 6% step');
+    assert.equal(calls[0].lockRate, true, 'no random detune over a scale step');
     assert.deepEqual(h.said, count === 1 ? ['Wreck lands.'] : []);
     heard.push(calls[0]);
   }
-  assert.deepEqual([1, 6, 12, 16].map((n) => heard[n - 1].rate.toFixed(2)), ['1.00', '0.73', '0.51', '0.50']);
+  assert.deepEqual([1, 6, 12, 16].map((n) => heard[n - 1].rate.toFixed(2)), ['1.00', '0.59', '0.50', '0.50']);
   assert.ok(heard.every((call, i) => i === 0 || call.gain > heard[i - 1].gain), 'each a little louder');
   h.now += 1000;
   h.calls.length = 0;
@@ -461,7 +461,7 @@ haulTest('through the real mixer, every wreck of a pack is heard to land just af
     assert.equal(h.heard.splice(0).length, 1, 'the kill is heard as well');
     h.ticks(2);
   }
-  assert.deepEqual(clanks, ['1.00', '0.94', '0.88', '0.83', '0.78', '0.73'].map((rate) => 'sfx_haul_clank ' + rate));
+  assert.deepEqual(clanks, ['1.00', '0.89', '0.79', '0.75', '0.67', '0.59'].map((rate) => 'sfx_haul_clank ' + rate));
 });
 
 haulTest('through the real mixer, a haul let go on the heels of a kill is heard to fly', (h) => {

@@ -119,8 +119,8 @@ export const SWARM_MOMENT_CUES = Object.freeze({
   slamThud: 'swarm.slamThud',         // the round slam's low impact
   slamStinger: 'swarm.slamStinger',   // the swell that follows it (the shared moment stinger)
   tallyTick: 'swarm.tallyTick',       // one per tally row
-  clearResolve: 'swarm.clearResolve', // the chord that closes the tally (sfx_round_clear)
-  bossIntro: 'swarm.bossIntro',       // the champion horn: the boss round's one stinger
+  clearResolve: 'swarm.clearResolve', // the chord that closes the tally, played by the band
+  bossIntro: 'swarm.bossIntro',       // the boss's own figure, played by the band
   bossDown: 'swarm.bossDown',         // the boss's fall cue id; feelVerbCues voices swarm:bossDown itself (sfx_boss_down)
   chainTier: 'swarm.chainTier',       // IGNITION .. SINGULARITY
   chainShatter: 'swarm.chainShatter', // a broken chain

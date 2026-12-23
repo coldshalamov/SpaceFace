@@ -1,6 +1,5 @@
-// src/data/audioRecipes.js – audio synthesis recipes and music stem definitions.
+// src/data/audioRecipes.js – audio synthesis recipes.
 // RECIPES: SFX synthesis parameter sets for runtime AudioContext nodes.
-// MUSIC_STEMS: adaptive music stem layer definitions.
 // Pure data, no three/DOM deps.
 //
 // Distortion: a recipe that sets distortionAmount must also set distortionCurve.
@@ -4967,6 +4966,29 @@ export const RECIPES = [
     parts: CABLE_RECOIL,
   },
   {
+    // A perfect release rings one clean note over the snap: the fifth of the key, then the tonic
+    // if the next one is perfect too (elementaryVoices.js playRazorOvertone).
+    id: 'sfx_rope_overtone',
+    twin: 'tether:releaseRated',
+    category: 'weapon',
+    type: 'layered',
+    layers: ['sfx_rope_overtone_fund', 'sfx_rope_overtone_partial'],
+    gainMult: 0.9,
+  },
+  {
+    id: 'sfx_rope_overtone_fund',
+    category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 1318.51,
+    gainEnvelope: { attack: 0.002, decay: 0.05, sustain: 0.5, release: 1.1 },
+  },
+  {
+    id: 'sfx_rope_overtone_partial',
+    category: 'weapon', type: 'oscillator', wave: 'sine',
+    baseFreq: 3639.09,
+    gainMult: 0.3,
+    gainEnvelope: { attack: 0.001, decay: 0.03, sustain: 0.4, release: 0.35 },
+  },
+  {
     // The pull that drags a ship out of a jump: a hawser taking a load too big for it.
     id: 'sfx_interdiction_groan',
     twin: 'jump:interdictionWarning',
@@ -5028,47 +5050,18 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.012, decay: 0.08, sustain: 0.4, release: 0.22 },
     filterType: 'lowpass', filterFreq: 1100, filterQ: 1.1,
   },
-  // Boss down: the wallop under a descending four-note horn (A3, F#3, D3, A2).
+  // Boss down: the wallop, then the floor lands on a low A. The band plays the boss's own figure
+  // upside down over it (bandStings.js).
   {
     id: 'sfx_boss_down',
     twin: 'swarm:bossDown',
     category: 'combat',
     type: 'layered',
-    layers: ['sfx_hero_wallop', 'sfx_boss_down_n1', 'sfx_boss_down_n2', 'sfx_boss_down_n3', 'sfx_boss_down_n4'],
+    layers: ['sfx_hero_wallop', 'sfx_boss_down_floor'],
     gainMult: 0.9,
   },
   {
-    id: 'sfx_boss_down_n1',
-    category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.1,
-    baseFreq: 220,
-    gainEnvelope: { attack: 0.012, decay: 0.07, sustain: 0.3, release: 0.12 },
-    filterType: 'lowpass', filterFreq: 1200, filterQ: 1.1,
-    parts: [
-      { type: 'oscillator', wave: 'sawtooth', baseFreq: 110, gainEnvelope: { attack: 0.012, decay: 0.07, sustain: 0.3, release: 0.14 }, filterType: 'lowpass', filterFreq: 1100, distortionAmount: 0.4, distortionCurve: 'tanh', gain: 1.6 },
-    ],
-  },
-  {
-    id: 'sfx_boss_down_n2',
-    category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.28,
-    baseFreq: 185,
-    gainEnvelope: { attack: 0.012, decay: 0.07, sustain: 0.3, release: 0.12 },
-    filterType: 'lowpass', filterFreq: 1100, filterQ: 1.1,
-    parts: [
-      { type: 'oscillator', wave: 'sawtooth', baseFreq: 92.5, gainEnvelope: { attack: 0.012, decay: 0.07, sustain: 0.3, release: 0.14 }, filterType: 'lowpass', filterFreq: 1100, distortionAmount: 0.4, distortionCurve: 'tanh', gain: 1.6 },
-    ],
-  },
-  {
-    id: 'sfx_boss_down_n3',
-    category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.46,
-    baseFreq: 146.8,
-    gainEnvelope: { attack: 0.012, decay: 0.08, sustain: 0.35, release: 0.14 },
-    filterType: 'lowpass', filterFreq: 1000, filterQ: 1.1,
-    parts: [
-      { type: 'oscillator', wave: 'sawtooth', baseFreq: 73.4, gainEnvelope: { attack: 0.012, decay: 0.08, sustain: 0.35, release: 0.16 }, filterType: 'lowpass', filterFreq: 1100, distortionAmount: 0.4, distortionCurve: 'tanh', gain: 1.6 },
-    ],
-  },
-  {
-    id: 'sfx_boss_down_n4',
+    id: 'sfx_boss_down_floor',
     category: 'combat', type: 'oscillator', wave: 'sawtooth', delayS: 0.64,
     baseFreq: 110,
     gainEnvelope: { attack: 0.012, decay: 0.12, sustain: 0.5, release: 0.3 },
@@ -5078,32 +5071,6 @@ export const RECIPES = [
     parts: [
       { type: 'oscillator', wave: 'sine', baseFreq: 105, freqSweep: [105, 38], sweepTimeS: 0.28, gainEnvelope: { attack: 0.006, decay: 0.28, sustain: 0.2, release: 0.22 }, gain: 2.4 },
     ],
-  },
-  {
-    id: 'sfx_round_clear',
-    twin: 'swarm:roundClear',
-    category: 'combat',
-    type: 'layered',
-    layers: ['sfx_round_clear_c', 'sfx_round_clear_e', 'sfx_round_clear_g'],
-    gainMult: 0.72,
-  },
-  {
-    id: 'sfx_round_clear_c',
-    category: 'combat', type: 'oscillator', wave: 'triangle', delayS: 0,
-    baseFreq: 261.6,
-    gainEnvelope: { attack: 0.008, decay: 0.1, sustain: 0.25, release: 0.25 },
-  },
-  {
-    id: 'sfx_round_clear_e',
-    category: 'combat', type: 'oscillator', wave: 'triangle', delayS: 0.05,
-    baseFreq: 329.6,
-    gainEnvelope: { attack: 0.008, decay: 0.1, sustain: 0.25, release: 0.25 },
-  },
-  {
-    id: 'sfx_round_clear_g',
-    category: 'combat', type: 'oscillator', wave: 'triangle', delayS: 0.1,
-    baseFreq: 392,
-    gainEnvelope: { attack: 0.008, decay: 0.1, sustain: 0.25, release: 0.25 },
   },
   // Death: a low slide down, then the tape stops.
   {
@@ -5364,8 +5331,6 @@ export const SAMPLE_BINDINGS = {
   sfx_rope_throw_whoosh: { id: 'sfx_rope_throw_whoosh', share: 0.75 },
   sfx_tumble_whoosh: { id: 'sfx_tumble_whoosh', share: 0.75, gain: 0.55 },
   sfx_champion_arrive: { id: 'sfx_champion_arrive', share: 0.7 },
-  sfx_boss_down: { id: 'sfx_boss_down', share: 0.7 },
-  sfx_round_clear: { id: 'sfx_round_clear', share: 0.7 },
   sfx_death_sting: { id: 'sfx_death_sting', share: 0.7 },
   // environment machine voices (fh2-feel-environment-environment-verb-sounds)
   furnace_swallow: { id: 'furnace_swallow', share: 0.7 },
@@ -5650,100 +5615,3 @@ export const COLLISION_LADDER = Object.freeze({
   ladder_station_medium: { id: 'ladder_station_medium', share: 0.72 },
   ladder_station_heavy: { id: 'ladder_station_heavy', share: 0.72 },
 });
-
-// 4 adaptive music stems (A=ambient/safe, B=tension, C=combat, D=boss).
-// X4 #5 — `bpm` here is the ONE tempo for the state: `src/audio/themeMatrix.js` reads it for the
-// motif and the runtime sequencer reads it for the phrase grid. Do not hard-code a second tempo.
-export const MUSIC_STEMS = [
-  {
-    id: 'stem_a',
-    label: 'Ambient',
-    themeState: 'travel',
-    motif: 'A C E A',
-    authoredSampleId: 'theme_travel',
-    triggerCondition: 'enemyDensityNear < 0.1 && !inCombat',
-    bpm: 80,
-    key: 'Am',
-    loopBars: 8,
-    layers: [
-      { instrument: 'pad',    gainBase: 0.6, gainRange: [0.4, 0.8] },
-      { instrument: 'bass',   gainBase: 0.3, gainRange: [0.2, 0.5] },
-      { instrument: 'space_fx', gainBase: 0.4, gainRange: [0.2, 0.6] },
-    ],
-    crossfadeS: 3.0,
-  },
-  {
-    id: 'stem_b',
-    label: 'Tension',
-    themeState: 'wanted',
-    motif: 'A Bb A E',
-    authoredSampleId: 'theme_wanted',
-    triggerCondition: 'enemyDensityNear >= 0.1 && !inCombat',
-    bpm: 95,
-    key: 'Am',
-    loopBars: 8,
-    layers: [
-      { instrument: 'pad',    gainBase: 0.5, gainRange: [0.3, 0.7] },
-      { instrument: 'bass',   gainBase: 0.5, gainRange: [0.3, 0.7] },
-      { instrument: 'perc',   gainBase: 0.3, gainRange: [0.1, 0.5] },
-      { instrument: 'strings', gainBase: 0.4, gainRange: [0.2, 0.6] },
-    ],
-    crossfadeS: 2.0,
-  },
-  {
-    id: 'stem_c',
-    label: 'Combat',
-    themeState: 'combat',
-    motif: 'A E A C',
-    authoredSampleId: 'theme_combat',
-    triggerCondition: 'inCombat && !bossActive',
-    bpm: 130,
-    key: 'Am',
-    loopBars: 4,
-    layers: [
-      { instrument: 'drums',   gainBase: 0.8, gainRange: [0.6, 1.0] },
-      { instrument: 'bass',    gainBase: 0.6, gainRange: [0.4, 0.8] },
-      { instrument: 'synth',   gainBase: 0.5, gainRange: [0.3, 0.7] },
-      { instrument: 'brass',   gainBase: 0.4, gainRange: [0.2, 0.6] },
-    ],
-    crossfadeS: 0.5,
-  },
-  {
-    id: 'stem_d',
-    label: 'Station',
-    themeState: 'station',
-    motif: 'C E G B',
-    authoredSampleId: 'theme_station',
-    triggerCondition: 'docked && !bossActive',
-    bpm: 72,
-    key: 'C',
-    loopBars: 8,
-    layers: [
-      { instrument: 'pad',      gainBase: 0.6, gainRange: [0.4, 0.8] },
-      { instrument: 'bass',     gainBase: 0.3, gainRange: [0.2, 0.5] },
-      { instrument: 'space_fx', gainBase: 0.4, gainRange: [0.2, 0.6] },
-      { instrument: 'strings',  gainBase: 0.25, gainRange: [0.15, 0.4] },
-    ],
-    crossfadeS: 2.0,
-  },
-  {
-    id: 'stem_e',
-    label: 'Boss',
-    themeState: 'boss',
-    motif: 'A D A F#',
-    authoredSampleId: 'theme_boss',
-    triggerCondition: 'bossActive',
-    bpm: 100,
-    key: 'Am',
-    loopBars: 4,
-    layers: [
-      { instrument: 'drums',   gainBase: 1.0, gainRange: [0.8, 1.0] },
-      { instrument: 'bass',    gainBase: 0.85, gainRange: [0.6, 1.0] },
-      { instrument: 'synth',   gainBase: 0.7, gainRange: [0.5, 0.9] },
-      { instrument: 'brass',   gainBase: 0.6, gainRange: [0.4, 0.8] },
-      { instrument: 'choir',   gainBase: 0.55, gainRange: [0.3, 0.7] },
-      { instrument: 'strings', gainBase: 0.5, gainRange: [0.3, 0.7] },
-    ],
-    crossfadeS: 0.25,
-  },
-];

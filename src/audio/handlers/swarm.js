@@ -3,7 +3,7 @@
 // (this -> host); audioSystem keeps one-line delegating methods and the subscribe
 // table below is what those delegations call.
 
-import { stuntLinkRate, stuntBankTier, stuntScoreBpm } from '../stuntScore.js';
+import { stuntLinkRate, stuntBankTier } from '../stuntScore.js';
 import { swarmChainLift } from '../themeMatrix.js';
 
 export function onStuntTrickDetected(host, trick) {
@@ -33,12 +33,12 @@ export function onStuntStyleBanked(host, bank) {
     const t = host._stuntGridTime(now);
     host.play('sfx_stunt_bank', {
       gain: [0.45, 0.65, 0.85][tier], rate: host._noteFreq('A', 3 + tier) / 660,
-      startTime: t + tier * 60 / stuntScoreBpm(rt.musicState) / 4, lockRate: true,
+      startTime: t + tier * host._scoreStepS(), lockRate: true,
     });
     // Small bank: a single resolution. Solid: dominant→tonic. Big: the full rising cadence.
     for (let i = 0; i < tier; i++) host.play('sfx_stunt_link', {
       gain: 0.3, rate: host._noteFreq(i ? 'G' : 'E', 4 + tier - 1) / 880,
-      startTime: t + i * 60 / stuntScoreBpm(rt.musicState) / 4, lockRate: true,
+      startTime: t + i * host._scoreStepS(), lockRate: true,
     });
   }
 

@@ -1,4 +1,5 @@
-// A set-piece beat is an actual phrase on the score bus. Its physical onset cue remains separate.
+// A set-piece beat is a phrase the band plays: [note, octave, beat it lands on, beats it is held].
+// Its physical onset cue remains separate.
 export const TRAILER_SCORE_PHRASES = Object.freeze({
   wreck_cathedral: [['A', 3, 0, 1.5], ['E', 4, .5, 1], ['B', 4, 1, 1.5]],
   runaway_kiln: [['A', 2, 0, .5], ['C', 3, .5, .5], ['E', 3, 1, 1], ['A', 3, 1.5, 1]],
@@ -17,14 +18,8 @@ export function playTrailerScore(owner, payload, seen = new Set()) {
   const rt = owner?.rt, ctx = rt?.ctx;
   if (!phrase || !ctx || ctx.state !== 'running' || !rt.musicBus || rt._destroyed
       || rt._lifecycleSuspended || owner._isMuted() || seen.has(payload.id)) return false;
-  const bpm = Math.max(60, Math.min(160, Number(rt._scoreIdentity?.bpm) || 96));
-  const beat = 60 / bpm;
-  const start = typeof owner._stuntGridTime === 'function' ? owner._stuntGridTime(ctx.currentTime) : ctx.currentTime + .015;
+  if (!rt.band?.phrase(phrase)) return false;
   seen.add(payload.id);
-  for (const [note, octave, at, length] of phrase) {
-    owner._playNote(ctx, owner._noteFreq(note, octave), length * beat, .075, 'triangle', rt.musicBus, null,
-      start + at * beat, { detune: 5, attack: .025, release: .38, pluckFilter: true });
-  }
   return true;
 }
 

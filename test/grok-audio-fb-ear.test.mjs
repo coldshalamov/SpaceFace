@@ -26,9 +26,6 @@ import {
   PRIORITY_DUCK_TARGETS,
 } from '../src/audio/cuePriorityBus.js';
 import {
-  mixAudibleStemWeights,
-  resolveThemeMatrix,
-  SECTOR_BEDS,
   wantedMotifRate,
 } from '../src/audio/themeMatrix.js';
 import { captionForGameplayRecipe, isUiBlipRecipe } from '../src/ui/captions.js';
@@ -160,27 +157,6 @@ test('FB-083 sustained world loops duck and music, comms, and ui do not', () => 
   assert.equal(isPriorityDuckTarget({ busName: 'ui', loop: true }), false);
   assert.equal(isPriorityDuckTarget('music'), false);
   assert.equal(isPriorityDuckTarget({ critical: true, busName: 'ambient', loop: true }), false);
-});
-
-test('FB-122 Helios stays harmonic and Sker stays percussive without rewriting state weights', () => {
-  assert.equal(SEED, 4242);
-  const helios = resolveThemeMatrix({ sectorId: 'sector_helios_prime', inCombat: true, threat: 0.8 });
-  const sker = resolveThemeMatrix({ sectorId: 'sector_sker_haven', inCombat: true, threat: 0.8 });
-  const belt = resolveThemeMatrix({ sectorId: 'sector_ceres_belt', inCombat: true, threat: 0.8 });
-  assert.equal(helios.stemWeights.C, 1);
-  assert.equal(sker.stemWeights.C, helios.stemWeights.C);
-  assert.equal(sker.stemWeights.B, helios.stemWeights.B);
-  assert.ok(helios.audibleStemWeights.B < helios.stemWeights.B, 'Helios pulls the percussive stem down');
-  assert.ok(helios.audibleStemWeights.A > helios.audibleStemWeights.B);
-  assert.ok(sker.audibleStemWeights.A < sker.stemWeights.A, 'Sker pulls the harmonic stem down');
-  assert.ok(sker.audibleStemWeights.B > sker.audibleStemWeights.A);
-  assert.deepEqual(belt.audibleStemWeights, belt.stemWeights);
-  assert.equal(SECTOR_BEDS.sector_helios_prime.signature.includes('stem'), false);
-  assert.deepEqual(
-    mixAudibleStemWeights({ A: 1, B: 1, C: 1, D: 1, E: 1 }, { A: 1, B: 1, C: 1, D: 1, E: 1 }),
-    { A: 1, B: 1, C: 1, D: 1, E: 1 },
-    'a neutral sector leaves all five stem weights (A-D plus the boss stem E) unchanged',
-  );
 });
 
 test('FB-135 fuel reserve is a bed and empty is one sting, not a menu beep', () => {

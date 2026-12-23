@@ -192,8 +192,8 @@ test('every silent verb names its voice or its reason, dispatched exactly once',
     assert.equal(coverage.get(id).recipe, 'SILENT', `${id} names its silence`);
     assert.ok(coverage.get(id).owner, `${id} gives its reason`);
   }
-  assert.match(coverage.get('swarm:roundClear').owner, /sfx_round_clear/);
-  assert.match(coverage.get('swarm:bossIntro').owner, /sfx_champion_arrive/);
+  assert.match(coverage.get('swarm:roundClear').owner, /the band/);
+  assert.match(coverage.get('swarm:bossIntro').owner, /the band/);
 
   assert.equal(combatVerbRecipe('player:death'), 'sfx_death_sting');
   assert.equal(coverage.get('player:death').owner, 'audioSystem._onPlayerDeath');
@@ -209,7 +209,7 @@ test('every named recipe exists in the catalog', () => {
   for (const recipe of [
     HERO_WALLOP_RECIPE, ...Object.values(HERO_THROW_IMPACT_BY_CLASS),
     WRECK_SPLIT_RECIPE, 'sfx_rope_throw_whoosh', 'sfx_tumble_whoosh',
-    'sfx_round_clear', 'sfx_champion_arrive', 'sfx_death_sting', 'sfx_boss_down', 'sfx.killConfirmed',
+    'sfx_champion_arrive', 'sfx_death_sting', 'sfx_boss_down', 'sfx.killConfirmed',
   ]) {
     assert.ok(RECIPE_IDS.has(recipe), `${recipe} must exist`);
   }

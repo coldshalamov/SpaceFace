@@ -131,7 +131,7 @@ export function engineEffortVoice(tierHz, { throttle = 0, speed01 = null, brakin
   return { hz, gain: thrust, kind };
 }
 
-/** Load → Hz. The live tether hum: 90 + load * 220. Three loads, three rising pitches. */
+/** Load → Hz. The live tether hum: 110 + load * 220. Three loads, three rising pitches. */
 export function ropePitchHz(load) {
   return Math.round((MASSLINE_HUM_BASE_HZ + clamp(load, 0, 1.25) * MASSLINE_HUM_STRAIN_HZ) * 100) / 100;
 }
@@ -774,7 +774,7 @@ export function onMasslineInstrument(host, event, payload) {
     // Doc 18 §1: a perfect release is the twang plus one clean bell-like overtone, the note
     // players chase. Razor only; the graded pitch ladder already separates good from clean.
     if (started && event === 'release' && payload && payload.classification === 'razor') {
-      host.play('sfx_core_bell', { gain: 0.34, rate: 1.5, position: payload.pos });
+      playRazorOvertone(host, payload.pos);
     }
     if (started && event === 'bridle' && host.rt) host.rt._bridleVoice = started;
     if (started && event === 'strain' && host.rt && Number.isFinite(strainNowS)) {
@@ -785,6 +785,18 @@ export function onMasslineInstrument(host, event, payload) {
   if (voice.caption) {
     host._emitPresentationCaption(voice.caption, { assertive: voice.warning, shape: 'arc', position: payload && payload.pos });
   }
+}
+
+const RAZOR_PAIR_S = 4;
+
+/** The fifth above the snap, and home to the tonic when two perfect releases come close together. */
+export function playRazorOvertone(host, position) {
+  const now = host.rt.ctx.currentTime;
+  const home = now - (host.rt._razorRungAt ?? -Infinity) < RAZOR_PAIR_S;
+  host.rt._razorRungAt = home ? undefined : now;
+  return host.play('sfx_rope_overtone', {
+    gain: 0.34, rate: host._noteFreq(home ? 'A' : 'E', 6) / 1318.51, lockRate: true, position, captionOwned: true,
+  });
 }
 
 export function updateTetherCues(host) {

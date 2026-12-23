@@ -20,14 +20,13 @@ function host(ctx, over = {}) {
     initialize() { return { connect() {}, disconnect() {} }; }
     render() {}
   };
-  h._resumeMusicSchedulers = () => { h.schedulerResumes = (h.schedulerResumes || 0) + 1; };
+  h._wakeMusic = () => { h.schedulerResumes = (h.schedulerResumes || 0) + 1; };
   h.rt = {
     ctx,
     _lifecycleSuspended: over.lifecycleSuspended === true,
     _resumeAfterLifecycle: false,
     _resumePromise: null,
     _contextEverRan: over.everRan !== false,
-    stems: { A: null, B: null, C: null, D: null },
   };
   return h;
 }

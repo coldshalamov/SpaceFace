@@ -135,13 +135,16 @@ test('WANTED tier changes reach the score immediately and the escalation cue sta
   assert.equal(h._stuntScoreLift(), 0);
 });
 
-test('two distinct interior room presets, station ident signatures, and the single hero wave-clear chord through the moment gate exist on production path', () => {
+test('two distinct interior room presets, station ident signatures, and the round-won tune through the moment gate exist on production path', () => {
   assert.notEqual(environmentIr('hangar').decayS, environmentIr('station').decayS);
   assert.notDeepEqual(renderEnvironmentIr('hangar', 8000).pcm, renderEnvironmentIr('station', 8000).pcm);
   assert.notDeepEqual(stationIdentNotes('station_helios'), stationIdentNotes('station_ceres'));
   const { h, played } = host();
+  const moments = [];
+  h._playBandMoment = (name) => { moments.push(name); return 1; };
   h._onCue({ id: 'swarm.clearResolve' });
-  assert.deepEqual(played.map(p => p.recipeId), ['sfx_round_clear'], 'one stinger-class voice per moment: the hero chord alone');
+  assert.deepEqual(moments, ['won'], 'the band plays the round out');
+  assert.deepEqual(played, [], 'and nothing plays over it');
 });
 
 test('mono is a real downmix and night mode compresses the existing output; both restore shipped values', () => {

@@ -35,7 +35,6 @@ export function createAudioSession() {
     _loadedBridle: null,
     _championVoice: null,
     _bossFallVoice: null,
-    _roundClearVoice: null,
     _foundryPressVoices: null,
     _railgunSpoolVoices: null,
     _railgunSpoolOwnerId: null,
@@ -177,9 +176,7 @@ export function createAudioSession() {
 
     // --- swarm round / champion ---
     _pitPhase: null,
-    _pitRank: 0,
     _pitLost: false,
-    _pitRow: null,
     _playerResidue: null,
     _bossClearAt: 0,
     _championFight: null,
@@ -220,11 +217,6 @@ export function createAudioSession() {
     // Entity-id state: a save restore re-seeds it from live entities right after replacement.
     _bossIds: new Set(),
     _bossActive: false,
-    _bossMixLatch: false,
-    // `_stemIdle` is not here: it describes the surviving stem schedulers, which the next mix wakes.
-    _stemTargets: null,
-    _stemQuietSince: null,
-    _stemLandAt: 0,
     // The place layer only. The tuned station (`_radioBedIntent`) rides through a sector door, so
     // sectorScoreBeds releases it at the boundaries that end a run.
     _bandBedIntent: { active: false, reason: 'not-tuned', layer: 'place' },

@@ -5,7 +5,6 @@
 
 import { AUDIO_RECIPE_BY_ID, discoveryMotifVoices, PLANET_EVENT_AUDIO, PLANET_PLUNGE_VOICE, TRADE_REFUSAL_WORD, resolveCeresWorkAudioCue, CLAIM_RAID_WARNING_GAIN, SERVICE_BERTH_CUES, SERVICE_BERTH_REGISTERS, serviceDecantCue, serviceMomentCaption, serviceCompletedCue, factionStandingCue, FACTION_STANDING_WINDOW_S, UNIQUE_LOOT_CUES, BUILD_IDENTITY_REVEAL_CUE, wantedHeatCaption, FUEL_THIN_GAIN } from '../audioSystem.js';
 import { stationIdentNotes } from '../outputMix.js';
-import { stuntScoreBpm } from '../stuntScore.js';
 import { wantedMotifRate } from '../themeMatrix.js';
 import { pickupHoldIsFull, successfulPickupAmount } from '../../core/pickupAcceptance.js';
 import { hash32 } from '../../core/rng.js';
@@ -80,7 +79,7 @@ export function onDiscoveryUnlocked(host, p) {
     const rt = host.rt;
     const now = rt && rt.ctx ? rt.ctx.currentTime : Math.max(0, Number(host.state && host.state.simTime) || 0);
     const grid = rt ? host._stuntGridTime(now) : now;
-    const sixteenth = 60 / stuntScoreBpm(rt && rt.musicState) / 4;
+    const sixteenth = host._scoreStepS();
     const recipe = AUDIO_RECIPE_BY_ID.sfx_discovery_plate_note;
     const base = recipe && recipe.baseFreq > 0 ? recipe.baseFreq : 523;
     const voices = discoveryMotifVoices((note, oct) => host._noteFreq(note, oct), grid, sixteenth, base);

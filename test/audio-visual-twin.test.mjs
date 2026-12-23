@@ -19,7 +19,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HERO_IDS = [
   'sfx_hero_wallop', 'sfx_throw_impact_light', 'sfx_throw_impact_medium', 'sfx_throw_impact_heavy',
   'sfx_rope_release_snap', 'sfx_rope_throw_whoosh', 'sfx_tumble_whoosh',
-  'sfx_champion_arrive', 'sfx_boss_down', 'sfx_round_clear', 'sfx_death_sting',
+  'sfx_boss_down', 'sfx_death_sting',
 ];
 const byId = new Map(RECIPES.map((r) => [r.id, r]));
 
@@ -87,7 +87,8 @@ for (const id of HERO_IDS) {
     const row = HERO_RECIPE_CAPTIONS[id];
     assert.ok(row && row.text && row.event, `${id} has a caption row in recipeCaptions.js`);
     assert.ok(captionForGameplayRecipe(id, recipe), `${id} resolves a caption`);
-    const binding = SAMPLE_BINDINGS[id];
+    // A layered voice is carried by its first layer's sample.
+    const binding = SAMPLE_BINDINGS[id] || SAMPLE_BINDINGS[recipe.layers?.[0]];
     assert.ok(binding && SAMPLE_MANIFEST.has(binding.id), `${id} is bound to a manifest sample`);
     const file = path.join(ROOT, SAMPLE_MANIFEST.get(binding.id).file);
     assert.ok(existsSync(file), `${file} exists`);

@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { RECIPES, MUSIC_STEMS } from '../src/data/audioRecipes.js';
+import { RECIPES } from '../src/data/audioRecipes.js';
 import {
   SAMPLE_MANIFEST,
   SAMPLE_LOUDNESS_GAIN,
@@ -36,7 +36,6 @@ import {
   loopDiscontinuity,
   measureWav,
 } from '../scripts/audio/loudness-audit.mjs';
-import { MOTIF_STEPS_PER_BAR } from '../src/audio/themeMatrix.js';
 import { PRESSURE_MIX } from '../src/audio/audioSystem.js';
 
 const RECIPE_BY_ID = new Map(RECIPES.map((recipe) => [recipe.id, recipe]));
@@ -59,7 +58,6 @@ const SHOW_ROUTE = Object.freeze([
   { leg: 'swarm', event: 'Round start (boss)', emitter: 'swarmJuice._slamCues → audio:cue swarm.slamThud (rate 0.72)', recipe: 'sfx_swarm_slam_thud', sample: null, gain: 0.85, minIntervalS: 0.5, cap: 0 },
   { leg: 'swarm', event: 'Round slam stinger', emitter: 'swarmJuice._slamCues → audio:cue swarm.slamStinger', recipe: 'sfx_moment_stinger', sample: 'ui_mission', gain: 0.85, minIntervalS: 0.5, cap: 0 },
   { leg: 'swarm', event: 'Round clear tally row', emitter: 'swarmJuice._tallyCues → audio:cue swarm.tallyTick', recipe: 'sfx_ui_confirm', sample: 'ui_confirm', gain: 0.5, minIntervalS: 0, cap: 0 },
-  { leg: 'swarm', event: 'Round clear resolve', emitter: 'swarmJuice._tallyCues → audio:cue swarm.clearResolve', recipe: 'sfx_round_clear', sample: null, gain: 0.55, minIntervalS: 0.5, cap: 0 },
   { leg: 'swarm', event: 'Level-up card opens', emitter: 'ui/screens/crucibleDraft.js onShow → cue(open)', recipe: 'sfx_ui_open', sample: 'ui_open', gain: 0.6, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Level-up card pick', emitter: 'ui/screens/crucibleDraft.js → cue(confirm)', recipe: 'sfx_ui_confirm', sample: 'ui_confirm', gain: 0.6, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Fire: pulse laser', emitter: 'combat:fire → audioSystem._onFire → recipeForWeapon', recipe: 'sfx_wpn_pulse_laser', sample: 'wpn_pulse', gain: 0.85, minIntervalS: 0, cap: VOICE_CAPS.fire },
@@ -83,7 +81,6 @@ const SHOW_ROUTE = Object.freeze([
   { leg: 'swarm', event: 'Boost', emitter: 'ship:boostStart → audioSystem handler', recipe: 'sfx_boost_whoosh', sample: 'boost_whoosh', gain: 0.35, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Alert: shield down', emitter: 'combat:shieldBreak (player) → audioSystem', recipe: 'sfx_shield_blowout_alarm', sample: 'ui_alert', gain: 0.8, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Alert: incoming mass', emitter: 'tacticalAI.emitIncomingMassCue → ai:telegraph {phase: incoming_mass}', recipe: 'sfx_ui_alert', sample: 'ui_alert', gain: 0.32, minIntervalS: 0.8, cap: 0 },
-  { leg: 'swarm', event: 'Boss arrival', emitter: 'swarmJuice._slamCues heavy → audio:cue swarm.bossIntro', recipe: 'sfx_champion_arrive', sample: null, gain: 0.85, minIntervalS: 0.5, cap: 0 },
   { leg: 'swarm', event: 'Boss death', emitter: 'swarm:bossDown → feelVerbCues playBossDown', recipe: 'sfx_boss_down', sample: null, gain: 0.9, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Run Over plate', emitter: 'ui/screens/crucible.js onShow → cue(open)', recipe: 'sfx_ui_open', sample: 'ui_open', gain: 0.6, minIntervalS: 0, cap: 0 },
   { leg: 'swarm', event: 'Again', emitter: 'ui/screens/crucible.js startRunOverAgain → cue(confirm)', recipe: 'sfx_ui_confirm', sample: 'ui_confirm', gain: 0.6, minIntervalS: 0, cap: 0 },
@@ -190,7 +187,7 @@ test('the binding applies the trim to the designed body, not to the file', () =>
 });
 
 test('a representative live measurement agrees with the fixture and the trim', () => {
-  const samples = ['wpn_pulse', 'impact_armor', 'ui_alert', 'bark_scn', 'rock_groan', 'theme_combat'];
+  const samples = ['wpn_pulse', 'impact_armor', 'ui_alert', 'bark_scn', 'rock_groan'];
   for (const id of samples) {
     const entry = SAMPLE_MANIFEST.get(id);
     const measured = measureWav(new URL(`../${entry.file}`, import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
@@ -340,19 +337,6 @@ test('countConcurrentVoices ignores loops and other recipes', () => {
 // ---------------------------------------------------------------------------------------------
 // Music: loops and crossfades
 // ---------------------------------------------------------------------------------------------
-
-test('every music state loops on a whole-bar grid and crossfades rather than cutting', () => {
-  assert.equal(MOTIF_STEPS_PER_BAR * 4, 64, 'the sequencer wraps on four bars (64 sixteenths)');
-  for (const row of MUSIC_STEMS) {
-    assert.ok(row.loopBars > 0, `${row.id} must declare a loop length`);
-    assert.ok(row.crossfadeS > 0, `${row.id} must crossfade, got ${row.crossfadeS}s`);
-  }
-  // A cut would be 0 s, which no row may declare. The host also stretches combat to its own
-  // one-second fade (XFADE_COMBAT_S) and every other state to 2.5 s, so the authored floor is
-  // never the whole transition — but it must still be a fade rather than a hard replace.
-  assert.ok(Math.min(...MUSIC_STEMS.map((row) => row.crossfadeS)) > 0,
-    'the shortest authored crossfade must still be a real fade');
-});
 
 test('the authored sector beds meet their own loop point without a click', () => {
   const beds = [...SAMPLE_MANIFEST.entries()].filter(([id, entry]) => id.startsWith('bed_') && entry.loop);

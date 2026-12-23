@@ -12,7 +12,7 @@ import { resolveVisualEventCue } from '../environmentMix.js';
 import { haulOnRope } from '../feelVerbCues.js';
 import { audioSessionGeneration } from '../sessionVoices.js';
 import { resolveThemeMatrix } from '../themeMatrix.js';
-import { AUDIO_CUE_TO_RECIPE } from '../../data/audioCueRecipes.js';
+import { AUDIO_CUE_TO_RECIPE, BAND_CUES } from '../../data/audioCueRecipes.js';
 import { TABLE_HEARING_PAN_WU } from '../../render/tabletopPolicy.js';
 import { isSwarmGlass } from '../../ui/swarmGlass.js';
 
@@ -318,7 +318,7 @@ export function onCue(host, cue) {
     // to collapse to a UI click on top of the visual-event recipe; the visual-event path owns them.
     if (resolveVisualEventCue(id) && !Object.hasOwn(AUDIO_CUE_TO_RECIPE, id) && !Object.hasOwn(AUDIO_RECIPE_BY_ID, id)) return;
     let rid = resolveAudioCueRecipeId(id);
-    if (!rid) return;
+    if (!rid && !Object.hasOwn(BAND_CUES, id)) return;
     // A haul let go is one whoosh, its own (feelVerbCues), not that and the bare throw's and the pilot's sling.
     if ((id === 'massline.throw' || id === 'massline.sling') && haulOnRope(host)) return;
     const opts = (cue && typeof cue === 'object') ? cue : {};
@@ -387,9 +387,13 @@ export function onCue(host, cue) {
         playerRelevance: Number.isFinite(opts.playerRelevance) ? opts.playerRelevance : 1,
       });
     }
-    if (opts.duck) host._duckMusic(opts.duckSeconds || 0.8,
-      { source: id === 'swarm.bossIntro' ? 'hero' : 'stinger' });
+    if (opts.duck && !Object.hasOwn(BAND_CUES, id)) host._duckMusic(opts.duckSeconds || 0.8, { source: 'stinger' });
     if (instrumentOwned) return;
+    if (Object.hasOwn(BAND_CUES, id)) {
+      const at = host._playBandMoment(BAND_CUES[id]);
+      if (at && momentGated) momentCueRecord(host.rt._momentCues, id, momentRank, nowS);
+      return at;
+    }
     if (isBombFieldLoopCue(id)) {
       startBombFieldLoop(host, opts);
       return;
@@ -426,7 +430,6 @@ export function onCue(host, cue) {
       startTime: onGrid ? host._stuntGridTime(nowS) : undefined,
       lockRate: onGrid,
       critical: isCritical,
-      priorityClass: id === 'swarm.bossIntro' ? 'hero' : undefined,
       // SHIFT-13: the gate-align spool voice's caption is the handler-named
       // "Drive winding up." on jump:chargeStart, never this recipe's generic line.
       captionOwned: opts.captionOwned === true || rid === 'sfx_travel_gate_align',

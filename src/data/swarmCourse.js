@@ -95,7 +95,6 @@ export const SWARM_COURSE = Object.freeze([
       kiln: { turn: 'Five left. Make it look easy.', clear: 'Ten. The house has seen worse.' },
       turnOn: 'half',
       flourish: { line: 'Opened with a throw.', test: f => f.killOrder[0]?.cls === 'room' },
-      music: { open: ['pulse'], turn: ['bass'] },
     }),
   // The first big haul: Wasps in packs of five, then one Corsair to try it on.
   courseRound(2, 'Second Helpings', 'Go back for more. A Corsair is coming.', null, null,
@@ -146,7 +145,6 @@ export const SWARM_COURSE = Object.freeze([
       kiln: { turn: "Mind the gap. Or don't.", clear: "Traffic's moving. You're not under it." },
       turnOn: 'twist',
       flourish: { line: 'Clean through traffic.', test: f => (f.module.strings || 0) > 0 && f.freightStruck === 0 },
-      music: { open: ['pulse'], turn: ['bass'] },
     }),
   // Big throws matter, so cover-scale rocks and the sag stay while machines stay out.
   courseRound(17, 'No Small Change', 'Small things die. Throw something big.', null, null,

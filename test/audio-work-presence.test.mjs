@@ -75,7 +75,6 @@ test('the director spends its authored work phase on a real pocket, scaled by th
   d.step({ sectorId: 'sector_ceres_belt', working: true, workPresence: 1 }, ARRIVAL_S + 30);
   const frame = d.step({ sectorId: 'sector_ceres_belt', working: true, workPresence: 1 }, ARRIVAL_S + 30.1);
   assert.equal(frame.phase, 'work');
-  assert.ok(frame.stemWeights.B > 0, 'the work register brings its authored stem up');
   assert.ok(frame.room.events > 1, 'a full pocket pulses the place events denser than travel');
   const lone = phaseRoomMix('work', 0.3, 1, 1 / AUDIO_WORK_SATURATION);
   const full = phaseRoomMix('work', 0.3, 1, 1);
