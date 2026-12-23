@@ -154,10 +154,10 @@ const BLUEPRINT_DEFINITIONS = [
     desc: 'Build a Pelican mining barge from scratch. A hull for the dedicated prospector.',
   },
   {
-    id: 'bp_ship_mule', name: 'Manufacture Mule (Freighter)', category: 'ship', tier: 4, stationType: 'fab', requiresTech: 'tech_bulk_logistics', timeS: 0,
+    id: 'bp_ship_mule', name: 'Manufacture Mule', category: 'ship', tier: 4, stationType: 'fab', requiresTech: 'tech_bulk_logistics', timeS: 0,
     inputs: { cmdty_comp_hullplate: 24, cmdty_polymers: 12, cmdty_comp_circuitry: 5, cmdty_fuel_cells: 6 },
     outputs: { kind: 'ship', id: 'ship_mule', qty: 1 },
-    desc: 'Build a Mule freighter — your own cargo empire, forged not bought.',
+    desc: 'Build a Mule — your own ram truck, forged not bought.',
   },
   {
     id: 'bp_ship_wasp', name: 'Manufacture Shiv (Fighter)', category: 'ship', tier: 4, stationType: 'fab', requiresTech: 'tech_combat_basics', timeS: 0,
