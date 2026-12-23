@@ -450,6 +450,7 @@ import { hasBoundRigidMotionNode } from '../contracts/motionBank.js';
 import { createForgeCrownTracker, globalForgeCrown } from './forgeRegentCrown.js';
 import { createLawArenaDressing, globalLawArenaDressing } from './lawArenaDressing.js';
 import { installHazardTotemVisuals, updateHazardTotemVisuals } from './vfx/hazardArcVfx.js';
+import { installLaunchTotemVisuals, updateLaunchTotemVisuals } from './vfx/launchTotemVfx.js';
 import { createFlightOverheadPresentation } from './flightOverheadPresentation.js';
 import { writeSlipstreamState } from '../presentation/flightOverheadMath.js';
 import { createAsteroidMotionTracker, globalAsteroidMotion } from './asteroidMotionPresentation.js';
@@ -9304,6 +9305,7 @@ export const render = {
     });
     // HAZARD-TOW-1: a towable hazard body (the Arc Coil) builds its own drum, outside the overrides.
     installHazardTotemVisuals(vf);
+    installLaunchTotemVisuals(vf);
     const buildVisual = vf.build.bind(vf);
     vf.build = (entity) => {
       const root = buildVisual(entity);
@@ -23548,6 +23550,7 @@ export const render = {
     // entity, and never on wall time (a hard freeze holds the room's pose with the world).
     globalLawArenaDressing.updateRoom(simNow, presFrameDt, _worldSiteA11y, this._frameMembrane?.origin);
     updateHazardTotemVisuals(this, simNow, presFrameDt, _worldSiteA11y); // HAZARD-TOW-1 coil arcs
+    updateLaunchTotemVisuals(this, simNow, presFrameDt, _worldSiteA11y);
 
     const world = this._presentationWorld;
     const bounds = this._entityViewCullBounds();

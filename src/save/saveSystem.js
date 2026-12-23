@@ -5848,7 +5848,7 @@ function serializePlayerRecord(state, pages) {
     // Cargo and salvage share their own section. Station news is projected
     // below. Aim, charge and the scanner's hail mirror are transient.
     if (key === 'cargo' || key === 'salvageBay' || key === 'stationLife'
-        || key === 'telekinesis' || key === 'aimLead' || key === 'hullMark' || key === 'hailTargetId'
+        || key === 'telekinesis' || key === 'launchTotem' || key === 'aimLead' || key === 'hullMark' || key === 'hailTargetId'
         || isUnsafePlainKey(key)) continue;
     const value = source[key];
     const copy = pages && key === 'moduleInventory' && Array.isArray(value)

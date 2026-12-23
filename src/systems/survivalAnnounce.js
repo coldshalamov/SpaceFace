@@ -646,7 +646,7 @@ export const survivalAnnounce = {
       || (now - this._runStartedAt < KILN_QUIET_S && row.breaksQuiet !== true)) return;
     const seed = Number(swarmLuckSeed(this.state.run)) >>> 0;
     const line = row.lines[hash32('kiln', key, seed) % row.lines.length];
-    if (!this._say('bark', `kiln:${key}`, line, 4)) return;
+    if (!this._say('bark', `kiln:${key}`, line, 4, row)) return; // a `free` row spends no warning
     this._deedWave = this._wave;
     this._kilnSaid.add(key);
   },

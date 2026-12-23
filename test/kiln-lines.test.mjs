@@ -55,7 +55,7 @@ test('seed lines and row matching', () => {
   assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { later: true, wave: 3 }), true);
   assert.equal(kilnRowMatches(KILN_LINES['breath:skip'], { wave: 3 }), false);
   assert.equal(KILN_LINES['breath:redraw'].on, 'run:pilotOfferRerolled');
-  assert.equal(Object.keys(KILN_LINES).length, 19);
+  assert.equal(Object.keys(KILN_LINES).length, 20);
   for (const row of Object.values(KILN_LINES)) {
     assert.ok(!row.lines.includes(KILN_CRANE_LINE), 'kiln row repeats the first crane drop line');
   }

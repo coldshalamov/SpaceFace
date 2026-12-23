@@ -361,6 +361,8 @@ export function requiredLineSwingZoom(
 }
 
 const HUD_CLEARANCE_PX = 24;
+/** Winding up on a launch totem, the view holds this much floor round the post. */
+const LAUNCH_VIEW_WU = 190;
 const hudRect = {};
 
 // A padded screen edge is a plane through the eye. Keep the hull sphere on

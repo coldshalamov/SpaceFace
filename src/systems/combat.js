@@ -438,6 +438,10 @@ export const combat = {
     ctx.bus.on('ship:breakRoll', (p) => {
       if (p && this.state && p.shipId === this.state.playerId) this._rollStart = p.at;
     });
+    // On a launch totem and in flight off it (systems/launchTotem.js), a few ticks at a time.
+    ctx.bus.on('ship:untouchable', (p) => {
+      if (p && this.state && p.shipId === this.state.playerId) this._holdUntouchable(this.state, p.until);
+    });
     const clearPendingDefeat = () => {
       wakeQuiet();
       this._recoveryInFlight = false;
@@ -1592,6 +1596,11 @@ export const combat = {
     if (state.simTime < this._rollStart + lockWindowStartS) return;
     const until = this._rollStart + lockWindowEndS;
     this._rollStart = null;
+    this._holdUntouchable(state, until);
+  },
+
+  /** Nothing hurts the pilot until then. The `_invulnUntil` sweep ends it. */
+  _holdUntouchable(state, until) {
     const player = state.entities.get(state.playerId);
     if (!player || !player.alive || state.simTime >= until) return;
     player.flags = player.flags || {};

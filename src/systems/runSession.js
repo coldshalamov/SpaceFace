@@ -261,6 +261,7 @@ export const runSession = {
     this._unsubs.push(this.bus.on('run:retireRequested', (payload) => this.retire(payload)));
     this._unsubs.push(this.bus.on('run:awardRequested', (payload) => this.award(payload)));
     this._unsubs.push(this.bus.on('run:starRequested', (payload) => this.setStar(payload)));
+    this._unsubs.push(this.bus.on('run:launchDarkRequested', (payload) => this.setLaunchDark(payload)));
     this._unsubs.push(this.bus.on('run:spendRequested', (payload) => this.spend(payload)));
     this._unsubs.push(this.bus.on('run:modifierRecordRequested', (payload) => this.recordModifier(payload)));
     // OVH-01a2: the screen asks through intents; the owner answers (and refuses in words —
@@ -632,6 +633,15 @@ export const runSession = {
     if (!next) return false;
     next.telemetry.star = { mass: Math.max(0, Number(mass) || 0), swellAt: Number.isFinite(swellAt) ? swellAt : null };
     return this._commitRun(next, 'run:starChanged', next.telemetry.star, ['telemetry']);
+  },
+
+  /** One launch totem's light is out until then (runLaunchDark in core/runState.js). */
+  setLaunchDark({ id, until } = {}) {
+    const run = this._writableRun(null);
+    const next = run && typeof id === 'string' && Number.isFinite(until) && forkRun(run, 'telemetry');
+    if (!next) return false;
+    next.telemetry.launchDark = { ...next.telemetry.launchDark, [id]: until };
+    return this._commitRun(next, 'run:launchDarkChanged', { id, until }, ['telemetry']);
   },
 
   /** Spend from the run wallet. Refuses rather than going negative; the caller reads the result. */

@@ -134,6 +134,7 @@ import { createSwarmCallinsDirector } from './swarmCallins.js';
 import { createFreightLaneDirector } from './freightLane.js';
 import { createSwarmFloorDirector } from './swarmFloor.js';
 import { createHazardTotemDirector } from './hazardTotems.js';
+import { createLaunchTotemDirector } from './launchTotem.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { HAZARD_TOTEM_TAG } from '../data/hazardTotems.js';
 import { emitFoundryPressCues } from './foundryGate.js';
@@ -1089,6 +1090,8 @@ export const survivalArena = {
     // HAZARD-TOW-1 — towable hazards (the Arc Coil) spawn with the Foundry hall and persist across rounds.
     this._hazards = createHazardTotemDirector(ctx);
     this._hazards.init();
+    this._launch = createLaunchTotemDirector(ctx);
+    this._launch.init();
     this._plateTheft = createPlateTheft(ctx);
     this._plateTheftPlan = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;
@@ -1132,6 +1135,7 @@ export const survivalArena = {
     if (this._freight) this._freight.destroy();
     if (this._floor) this._floor.destroy();
     if (this._hazards) this._hazards.destroy();
+    if (this._launch) this._launch.destroy();
     if (this._plateTheft) this._plateTheft.destroy();
     this._teardown('destroy');
     for (const off of this._unsubs || []) if (typeof off === 'function') off();
@@ -1186,6 +1190,7 @@ export const survivalArena = {
     if (this._cardTricks) this._cardTricks.update();
     if (this._callins) this._callins.update(_dt, st);
     if (this._hazards) this._hazards.update(_dt, st);
+    if (this._launch) this._launch.update(_dt);
     this._meltSpentBillets();
     if (!liveSurvivalRun(st)) return;
     if (this._cycleMachinery) {

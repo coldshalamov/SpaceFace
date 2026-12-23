@@ -229,6 +229,17 @@ export function runStar(run) {
   return Number.isFinite(star.swellAt) || star.swellAt === null ? star : { mass: star.mass, swellAt: null };
 }
 
+/**
+ * How long a launch totem's light is still out, in seconds; 0 once it is lit (systems/launchTotem.js).
+ * `run.telemetry.launchDark` is { [spot id]: sim time it comes back }, written by runSession
+ * (`run:launchDarkRequested`) and absent on a run that never fired one. A time further off than a light is ever
+ * out for comes from another clock, and counts as lit.
+ */
+export function runLaunchDark(run, id, now, longest) {
+  const left = Number(run?.telemetry?.launchDark?.[id]) - now;
+  return left > 0 && left <= longest ? left : 0;
+}
+
 // Validation runs on every active wave. The schema is static, while each
 // caller's run and its nested history still need to be validated in full.
 const REQUIRED_RUN_KEYS = Object.keys(createRunState());

@@ -564,6 +564,16 @@ export const RECIPES = [
     gainEnvelope: { attack: 0.012, sustain: 0.0, release: 0.18 },
     filterType: 'bandpass', filterFreq: 760, filterQ: 1.8,
   },
+  // Orbital Lance: a rising whine as long as the paint (swarmCallins LANCE_TELEGRAPH_S).
+  {
+    id: 'sfx_callin_lance_paint',
+    category: 'weapon',
+    type: 'oscillator',
+    wave: 'sawtooth',
+    baseFreq: 180, freqSweep: [180, 1500], sweepTimeS: 0.78,
+    gainEnvelope: { attack: 0.05, sustain: 0.66, release: 0.08 },
+    filterType: 'bandpass', filterFreq: 900, filterQ: 1.6,
+  },
   // Shared fallbacks keep static SG-08 resolution total; runtime presentation selects the
   // doctrine-specific family below from deterministic cue tags.
   {

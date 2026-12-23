@@ -10,6 +10,7 @@
 
 import { createGravityHazardPrewarmGroup } from '../vfx/hazardGravityVfx.js';
 import { createHeatHazardPrewarmGroup } from '../vfx/hazardHeatVfx.js';
+import { createLaunchTotemPrewarmGroup } from '../vfx/launchTotemVfx.js';
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { PLANET_COLORS } from '../planetFactory.js';
@@ -640,7 +641,8 @@ export function createSpaceArenaPrecompileGroup() {
   add('SF_Precompile_SpaceArenaBuoyPip', sharedSimpleBoxGeometry(), hdrMaterial(0x6ad4ff, 2.1), { instanced: true });
   add('SF_Precompile_SpaceArenaCircuitSignage', new THREE.PlaneGeometry(1, 1), circuitSignageMaterial());
   add('SF_Precompile_SpaceArenaSill', sharedSimpleBoxGeometry(), new THREE.MeshBasicMaterial({ fog: false }), { instanced: true });
-  // The towable cores' own programs (hazardGravityVfx.js, hazardHeatVfx.js) share this stage entry.
-  group.add(createGravityHazardPrewarmGroup(), createHeatHazardPrewarmGroup());
+  // The towable cores' own programs (hazardGravityVfx.js, hazardHeatVfx.js) share this stage entry, and so
+  // do the launch totem's (launchTotemVfx.js), which stands in every room.
+  group.add(createGravityHazardPrewarmGroup(), createHeatHazardPrewarmGroup(), createLaunchTotemPrewarmGroup());
   return group;
 }
