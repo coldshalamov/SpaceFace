@@ -125,13 +125,19 @@ export function haulVelocityAsked(state, body) {
   return memory ? rowFor(memory.asked, body) : null;
 }
 
+/** May this body be a haul at all? Not the pilot, a boss or anything the solver cannot move. */
+export function canBeHauled(state, body) {
+  return !!body && body.alive !== false && body.id !== state.playerId
+    && !!body.physicsBody && body.physicsBody.dynamic !== false && body.data?.boss == null;
+}
+
 /**
  * What the haul is, when `body` is it: `held` on the Rope, or let go less than PLOUGH_FLIGHT_TICKS
- * ago. Null for every other body, the pilot, a boss and anything the solver cannot move. With wrecks
- * aboard the core still counts at its own mass, and `livingMass` is what those ships weighed alive.
+ * ago. Null for every other body. With wrecks aboard the core still counts at its own mass, and
+ * `livingMass` is what those ships weighed alive.
  */
 export function readHaul(state, body) {
-  if (!body || body.alive === false || body.id === state.playerId) return null;
+  if (!canBeHauled(state, body)) return null;
   const line = state.player && state.player.tether;
   const held = !!(line && line.active && line.targetId === body.id);
   if (!held && !isPloughing(state, body)) {
@@ -140,7 +146,6 @@ export function readHaul(state, body) {
     const page = MEMORY.get(state)?.now;
     if (!page || page.count === 0 || state.tick - page.tick > 1 || !rowFor(page, body)) return null;
   }
-  if (!body.physicsBody || body.physicsBody.dynamic === false || body.data?.boss != null) return null;
   const aboard = state.haul;
   let coreMass = body.mass, livingMass = 0, count = 0;
   if (aboard && aboard.coreId === body.id && aboard.coreGen === generationOf(body)) {

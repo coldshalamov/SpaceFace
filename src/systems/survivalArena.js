@@ -208,6 +208,13 @@ function arenaIndexedTypeRows(state, lane) {
   if (entityIndexFresh(state) && Array.isArray(state.entityIndex[lane])) return state.entityIndex[lane];
   return (state && state.entityList) || [];
 }
+/**
+ * May the room push this loose rock or wreck? Not a fixed one, and not one whose `physicsBody` is
+ * `false`, like a ship aboard a haul: another system moves it, and asking for its spec gives it a body.
+ */
+function roomMayPush(entity) {
+  return entity.physicsBody !== false && entity.physicsBody?.dynamic !== false;
+}
 // The Lagrange throat: a centre held inside the radius this long is consumed; the pilot pays a
 // fraction of max hull per second instead; a towed totem is shoved back out at this acceleration.
 const THROAT_DWELL_S = 0.25;
@@ -1275,7 +1282,7 @@ export const survivalArena = {
     for (const lane of ['asteroids', 'wrecks']) {
       for (const entity of arenaIndexedTypeRows(state, lane)) {
         if (!entity || entity.alive === false || !entity.pos || entity.data?.roomOwner === ARENA_ROOM_OWNER) continue;
-        if (!(entity.physicsBody?.dynamic !== false)) continue;
+        if (!roomMayPush(entity)) continue;
         const dx = entity.pos.x - level.at.x;
         const dz = entity.pos.z - level.at.z;
         const overX = Math.abs(dx) - level.halfX;
@@ -2124,7 +2131,7 @@ export const survivalArena = {
             for (const rock of arenaIndexedTypeRows(state, lane)) {
               if (!rock || rock.type !== (lane === 'asteroids' ? 'asteroid' : 'wreck')
                 || rock.alive === false || !rock.pos || rock.data?.roomOwner === ARENA_ROOM_OWNER
-                || rock.physicsBody?.dynamic === false) continue;
+                || !roomMayPush(rock)) continue;
               all.push(rock);
             }
           }

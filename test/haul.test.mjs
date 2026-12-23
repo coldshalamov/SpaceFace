@@ -6,7 +6,7 @@ import { flightKeyDownDescriptor, flightKeyUpDescriptor } from '../src/core/inpu
 import { input } from '../src/systems/input.js';
 import { actions } from '../src/systems/actions.js';
 import { physics } from '../src/core/physics.js';
-import { queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
+import { consumePhysicsCommand, queuePhysicsImpulse } from '../src/core/physicsAuthority.js';
 import { tumbleStates } from '../src/systems/tumbleStates.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
@@ -27,12 +27,15 @@ import { consumeBreakup } from '../src/systems/hullFracture.js';
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
 import { HAUL, haulFeltMass, haulSeat, haulTouches, haulWordAt } from '../src/data/haul.js';
-import { readHaulHit } from '../src/combat/haulState.js';
+import { readHaul, readHaulHit } from '../src/combat/haulState.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { isAttachable } from '../src/systems/tetherGameplay.js';
 import { getAuthoritativeUpdateOrder } from '../src/runtime/authoritativeSystemManifest.js';
 import { systemRunsInMode } from '../src/sim/schedule.js';
+import { survivalArena } from '../src/systems/survivalArena.js';
+import { LAGRANGE_THROAT_RADIUS, lagrangeInnerThroat } from '../src/systems/lagrangeCrucible.js';
+import { ensureSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
 
 async function boot(t, spawn, { ruleset = 'swarm', hall = ruleset === 'swarm' } = {}) {
   const sim = createSimulation({ seed: 4, systems: [input, actions, tumbleStates, collisionConsequences,
@@ -113,7 +116,7 @@ async function boot(t, spawn, { ruleset = 'swarm', hall = ruleset === 'swarm' } 
   const native = body => system._sg02.records.get(body.id);
   const body = id => state.entities.get(id);
   const aboard = () => state.haul.ships.map(ship => body(ship.id));
-  return { state, bus, system, haul: registry.get('haul'), pilot, step, run, tap, press, wake, shootDead, met, native, body, aboard,
+  return { state, bus, system, ctx: registry.ctx, haul: registry.get('haul'), pilot, step, run, tap, press, wake, shootDead, met, native, body, aboard,
     hits, kills, pays, grew, dropped, settled, ...bodies };
 }
 
@@ -501,6 +504,99 @@ test('a ship shot dead beside a haul that lies still sticks once it has lain the
   assert.ok(wreck.alive && !wreck._haul && h.grew.length === 1);
   h.run(2);
   assert.equal(wreck._haul, 'aboard');
+});
+
+test('the wreck that carried a haul sticks to the next one, like the ships it carried', async t => {
+  const h = await boot(t, ({ enemy, crate }) => ({ core: crate(100, 60, { x: 0, z: 0 }), wasps: [enemy('wasp_swarmer', 90, -30), enemy('wasp_swarmer', 150, -30)] }), { hall: false });
+  h.wake();
+  for (const wasp of h.wasps) h.shootDead(wasp);
+  h.run(HAUL.looseAgeTicks + 10);
+  const [carrier, rider] = h.wasps.map(ship => h.body(h.settled.find(p => p.victimId === ship.id).pieceIds[0]));
+  h.haul.law = { ...HAUL, climbRange: 4000 };
+  h.tap(carrier);
+  assert.equal(h.state.haul.coreId, carrier.id, 'a wreck on the Rope carries');
+  assert.deepEqual(h.aboard(), [rider]);
+  h.run(30);
+  h.tap(carrier);
+  const left = h.dropped[0].tick;
+  assert.ok(!carrier._haul && !rider._haul);
+
+  h.run(HAUL.returnWaitTicks - 20);
+  h.tap(h.core);
+  assert.equal(h.state.player.tether.targetId, h.core.id);
+  h.run(left + HAUL.returnWaitTicks - 1 - h.state.tick);
+  assert.ok(carrier.alive && rider.alive);
+  assert.equal(h.state.haul.ships.length, 0, 'both stay off for two seconds');
+  h.run(2);
+  assert.deepEqual(h.state.haul.ships.map(ship => ship.id).sort(), [carrier.id, rider.id].sort());
+  h.step();
+  oneBody(h);
+});
+
+/** One ship aboard a crate that hangs still, and the arena's own code to run against it by hand. */
+async function shipInAnOpenRoom(t, arenaId) {
+  const h = await boot(t, ({ enemy, crate }) => ({ core: crate(100, 0, { x: 0, z: 0 }), wasp: enemy('wasp_swarmer', 100, -20) }), { hall: false });
+  h.step();
+  h.tap(h.core);
+  h.wake();
+  h.shootDead(h.wasp);
+  for (let i = 0; i < 60 && !h.state.haul.ships.length; i++) h.step();
+  const [ship] = h.aboard();
+  assert.ok(ship, 'the ship is aboard');
+  h.run(HAUL.seatEaseTicks);
+  h.state.run.arenaId = arenaId;
+  const swallowed = [];
+  h.bus.on('lagrange:swallowed', p => swallowed.push(p.id));
+  const room = Object.assign(Object.create(survivalArena), {
+    ctx: h.ctx, state: h.state, bus: h.bus, _toys: [], _installedAt: 0, _deferredFields: null });
+  return { ...h, ship, room, swallowed };
+}
+
+test('the throat takes no ship off a haul that stays outside, and takes it once F has let it go', async t => {
+  const h = await shipInAnOpenRoom(t, 'lagrange_crucible');
+  // The ship is just inside the edge and the crate just outside.
+  const x = h.ship.pos.x - h.core.pos.x, z = h.ship.pos.z - h.core.pos.z, d = Math.hypot(x, z);
+  const inside = LAGRANGE_THROAT_RADIUS - d / 2;
+  const at = { x: h.ship.pos.x + x / d * inside, z: h.ship.pos.z + z / d * inside };
+  h.room._toys = [{ ...lagrangeInnerThroat(), center: at, pos: at, anvil: at }];
+  const reach = body => Math.hypot(body.pos.x - at.x, body.pos.z - at.z) - LAGRANGE_THROAT_RADIUS;
+  h.run(30, () => {
+    assert.ok(reach(h.ship) < 0 && reach(h.core) > 0, 'one in and one out');
+    h.room._tickToys(SIM_DT, h.state);
+    assert.equal(h.ship.physicsBody, false, 'it is not given a body of its own');
+  });
+  assert.ok(h.ship.alive && h.ship._haul === 'aboard');
+  assert.deepEqual(h.swallowed, []);
+  h.tap(h.core);
+  h.run(30, () => h.room._tickToys(SIM_DT, h.state));
+  assert.deepEqual(h.swallowed, [h.ship.id], 'the same throat, once the ship is loose');
+});
+
+test('the edge of an open room turns loose wrecks back and leaves the ships aboard to the haul', async t => {
+  const h = await shipInAnOpenRoom(t, 'cryo_drift');
+  const level = ensureSwarmSpaceLevel(h.state);
+  level.at = { x: h.ship.pos.x + 5000, z: h.ship.pos.z }; // all of this is outside it now
+  while (h.state.tick % 15) h.step();
+  h.room._containSpace(h.state, SIM_DT);
+  assert.equal(consumePhysicsCommand(h.ship), null, 'no push waits for a body it does not have');
+  h.tap(h.core);
+  while (h.state.tick % 15) h.step();
+  h.room._containSpace(h.state, SIM_DT);
+  assert.ok(consumePhysicsCommand(h.ship)?.impulses.length, 'it is turned back once it is loose');
+});
+
+test('asking what the Rope holds, every step, does not weigh the haul again', async t => {
+  // readHaul adds up what is aboard into a new object. A yes or no needs neither.
+  const h = await boot(t, ({ crate }) => ({ core: crate(100, 0, { x: 0, z: 0 }) }));
+  h.step();
+  h.tap(h.core);
+  const now = h.state.haul;
+  let weighed = 0;
+  Object.defineProperty(h.state, 'haul', { configurable: true, get() { weighed++; return now; } });
+  assert.equal(h.haul._ropeCore(h.state)?.id, h.core.id);
+  assert.equal(weighed, 0);
+  assert.equal(readHaul(h.state, h.core).coreMass, 10);
+  assert.ok(weighed > 0, 'which is what this counts');
 });
 
 test('only the biggest piece of a hostile ship ever sticks', async t => {

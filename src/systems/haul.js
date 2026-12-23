@@ -14,7 +14,7 @@
 // or the haul would smash it on the next step.
 import { worldPointToEntityLocal } from '../combat/geometry.js';
 import {
-  haulMaySeat, haulVelocityAsked, noteHaulLeft, readHaul, readHaulStamp, stampHaulWreck,
+  canBeHauled, haulMaySeat, haulVelocityAsked, noteHaulLeft, readHaulStamp, stampHaulWreck,
 } from '../combat/haulState.js';
 import { refreshEntityPhysicsIndex } from '../core/coreSystem.js';
 import { consumePhysicsCommand, ensurePhysicsBodySpec, queuePhysicsImpulse } from '../core/physicsAuthority.js';
@@ -184,9 +184,9 @@ export const haul = {
     if (this._touch(dt, state)) this._writePoses(state);
   },
 
-  /** True for a body wrecks can stick to: what the Rope holds, if the solver moves it freely. */
+  /** True when wrecks can stick to this body, which the Rope holds. Asked every step. */
   _mayCarry(body) {
-    return body.radius > 0 && body.physicsBody && body.data?.craneHeld !== true && readHaul(this.state, body)?.held === true;
+    return body.radius > 0 && body.data?.craneHeld !== true && canBeHauled(this.state, body);
   },
 
   _ropeCore(state) {
@@ -259,7 +259,7 @@ export const haul = {
     core.physicsBody = ownBody(core, now.coreBody, 1);
     core.mass = now.coreMass;
     startClock(state, core, now.coreDespawnLeft);
-    core._haul = null;
+    this._offHaul(state, core);
     core._haulFreed = true;
     this._freed.push({ core, until: state.tick + FREED_TICKS });
     publish(state, core);
@@ -500,9 +500,16 @@ export const haul = {
     wreck.physicsBody = ownBody(wreck, ship.body, ship.ownMass > 0 ? wreck.mass / ship.ownMass : 1);
     wreck.collides = ship.collides;
     startClock(state, wreck, ship.despawnLeft);
-    wreck._haul = null;
-    noteHaulLeft(state, wreck);
-    this._loose.push(wreck);
+    this._offHaul(state, wreck);
     publish(state, wreck);
+  },
+
+  /** Out of the haul, carrier or carried. A dead ship's wreck may stick again when its wait is over. */
+  _offHaul(state, body) {
+    body._haul = null;
+    if (!readHaulStamp(body)) return;
+    noteHaulLeft(state, body);
+    // A core let go on the step it began has not left the list yet.
+    if (!this._loose.includes(body)) this._loose.push(body);
   },
 };
