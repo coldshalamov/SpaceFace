@@ -37,7 +37,7 @@ import { formatBindingCode, MOUSE_ACTION_LABELS, resolveActionCodes, resolveActi
 import { clearAttr, setAttr, setClass } from '../kit/bind.js';
 import { heldPower, powerUsesReleasePreview } from '../../systems/powerVerbs.js';
 import { injectOrrery } from './tokens.js';
-import { createFlightCluster, currentPowerSlot } from './flightCluster.js';
+import { createFlightCluster, currentPowerSlot, paintToolArrival } from './flightCluster.js';
 import { applyOrreryHudSkin } from './hudSkin.js';
 import { currentDenial, mountArsenalDenials } from '../arsenalDenials.js';
 import { digitIndex, getPromptDeck } from '../promptDeck.js';
@@ -551,8 +551,13 @@ function bindTouchInstruments(root) {
   let last = null;
   return {
     root,
-    update(model) {
+    update(model, motionReduced, flashReduced) {
       setClass(root, 'is-strained', model.tether?.strain >= .85 || model.tether?.nearLimit === true);
+      if (model.ordnance !== last || model.arrivalLive) {
+        for (const { button, id } of keys) {
+          paintToolArrival(button, model.ordnance[id], model.simTime, motionReduced, flashReduced);
+        }
+      }
       if (model.ordnance === last) return;
       last = model.ordnance;
       const current = currentPowerSlot(last);
@@ -572,6 +577,7 @@ function bindTouchInstruments(root) {
     dispose() {
       setClass(root, 'is-strained', false);
       for (const { button, label } of keys) {
+        paintToolArrival(button, null);
         button.hidden = false;
         clearAttr(button, 'data-readiness');
         setClass(button, 'is-current', false);
@@ -750,10 +756,17 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
   cluster.arrive();
   const tracker = createCooldownTracker();
   let ordnance = null;
+  // Compare actual paints, not scheduler reads. updateSlow can rebuild the
+  // model before the next frame, and multiple tools can land together.
+  let painted = null;
+  let arrivingUntil = -Infinity;
+  const arrivalSlots = [1, 2, 3, 4, 5, TK_SLOT_INDEX];
   let lastWave = null;
   const met = new Set();
   const unmet = new Set();
   const offStarted = bus?.on?.('run:started', () => {
+    painted = null;
+    arrivingUntil = -Infinity;
     met.clear();
     cachedProfileRunId = null;
     ordnance = null;
@@ -882,6 +895,24 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
       const model = readClusterModel(liveState, p, { ordnance });
       if (model) {
         const device = liveState?.input?.promptDevice || getPromptDevice();
+        model.simTime = liveState.simTime;
+        if (painted !== ordnance) {
+          if (painted && lastWave !== null) {
+            for (const id of arrivalSlots) {
+              const entry = ordnance[id];
+              if (!entry || entry.hidden) continue;
+              const prior = painted[id];
+              const at = prior?.hidden ? model.simTime : prior?.arrivedAt;
+              if (at != null && model.simTime < at + .2) {
+                entry.arrivedAt = at;
+                arrivingUntil = Math.max(arrivingUntil, at + .2);
+              }
+            }
+          }
+          painted = ordnance;
+        }
+        model.arrivalLive = arrivingUntil !== -Infinity;
+        if (model.simTime >= arrivingUntil) arrivingUntil = -Infinity;
         model.moreKey = device === 'touch' ? 'TAP' : device === 'gamepad'
           ? gamepadGlyphForAction('contextWheel') || '—' : resolveActionLabel(liveState, 'contextWheel') || 'Q';
         model.powerCaption = liveState?._uiBenchPowerCaption || activeCaption;
@@ -893,7 +924,7 @@ export function mountOrreryCluster(root, state, { bus = null } = {}) {
             touch?.dispose();
             touch = bindTouchInstruments(document.getElementById('sf-touch-overlay'));
           }
-          touch?.update(model);
+          touch?.update(model, motionReduced, flashReduced);
         }
       }
     },

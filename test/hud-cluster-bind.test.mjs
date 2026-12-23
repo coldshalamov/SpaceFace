@@ -449,3 +449,51 @@ test('band chip writes nothing on steady updates, a bucket crossing lands, and a
     restore();
   }
 });
+
+test('Shove lands once on the simulation clock, including a paused frame', async t => {
+  const { mountOrreryCluster } = await import('../src/ui/orrery/hudAdapter.js');
+  const { createGameState } = await import('../src/core/gameState.js');
+  const { createRunState, createPilotProgress } = await import('../src/core/runState.js');
+  const { useCrucibleMetaStorage } = await import('../src/systems/survivalRecords.js');
+  const dom = installDom({ countWrites: true });
+  useCrucibleMetaStorage({ getItem: () => null, setItem() {} });
+  t.after(() => { useCrucibleMetaStorage(null); dom.restore(); });
+  const bus = createBus();
+  const state = createGameState(47);
+  state.mode = 'flight';
+  state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 47 }),
+    phase: 'active', wave: 2, pilot: createPilotProgress() };
+  const player = { id: 1, type: 'ship', team: 0, alive: true, hull: 100, hullMax: 100,
+    data: { defId: 'ship_kestrel' }, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 } };
+  state.entities.set(1, player);
+  state.playerId = 1;
+  const hud = mountOrreryCluster(dom.hudRoot, state, { bus });
+  t.after(() => hud.dispose());
+  const frame = time => {
+    state.simTime = time;
+    hud.update(state, player, false, 1 / 60, false, false);
+  };
+  frame(1);
+  assert.ok(!hud.host.querySelector('.is-arriving'));
+  assert.ok(!hud.host.querySelector('[data-slot="2"]'));
+  state.run.wave = 3;
+  bus.emit('run:waveStarted', { wave: 3 });
+  frame(1.1);
+  const shove = hud.host.querySelector('[data-slot="2"]');
+  assert.ok(shove.classList.contains('is-striking'));
+  const spit = shove.querySelector('.orr-tool-spit');
+  assert.ok(spit);
+  hud.updateSlow(state, player);
+  frame(1.1);
+  assert.ok(shove.querySelector('.orr-tool-spit') === spit);
+  frame(1.16);
+  assert.ok(!shove.classList.contains('is-striking'));
+  assert.ok(shove.classList.contains('is-arriving'));
+  frame(1.3);
+  assert.ok(!shove.classList.contains('is-arriving'));
+  assert.ok(!shove.querySelector('.orr-tool-spit'));
+  frame(1.4);
+  dom.writes.length = 0;
+  frame(1.4);
+  assert.equal(dom.writes.length, 0);
+});
