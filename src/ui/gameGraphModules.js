@@ -319,6 +319,7 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../data/difficulty.js",
   "../ai/swarmSpecialistRuntime.js",
   "../ai/specialistPlans.js",
+  "../ai/kinds/tug.js",
   "../ai/specialistCounterplay.js",
   "../combat/pylonShieldGeometry.js",
   "../combat/pylonShieldPolicy.js",

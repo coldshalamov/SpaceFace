@@ -36,6 +36,7 @@ import { queryLane } from '../core/entityQuery.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { SCISSORWAKE } from '../data/scissorwake.js';
+import { updateTug } from './kinds/tug.js';
 
 const CUT_COOLDOWN_TICKS = 90;
 const DISRUPT_COOLDOWN_TICKS = 120;
@@ -390,6 +391,7 @@ export function applySpecialistCounterplay({
   if (!plan || !specialist || specialist.alive === false) return null;
   const data = specialist.data || (specialist.data = {});
   if (plan.engineeredPass) return scissorwakeCut({ state, specialist, doctrine, doctrinePhase, tick, attachments, plan });
+  if (plan.verb === 'tow') return updateTug({ state, specialist, tick, bus, disabled: specialistIncapacitated(state, specialist, 'drive') });
   const last = Number.isFinite(data._pq140LastVerbTick) ? data._pq140LastVerbTick : -Infinity;
   if (plan.verb === 'cut_line') {
     const commitTicks = Number.isFinite(plan.commitTicks) ? plan.commitTicks : 45;

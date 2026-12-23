@@ -20,10 +20,10 @@ function enemy(id) {
   return ENEMY_TYPES.find((row) => row.id === id);
 }
 
-test('PQ-140.02 four specialists, each named plan and a distinct silhouette-or-mass read', () => {
-  assert.equal(SPECIALIST_PLANS.length, 4);
+test('PQ-140.02 five specialists, each named plan and a distinct silhouette-or-mass read', () => {
+  assert.equal(SPECIALIST_PLANS.length, 5);
   const ids = SPECIALIST_PLANS.map((row) => row.id);
-  for (const need of ['tether_cutter', 'field_disruptor', 'anchor', 'cargo_protector']) {
+  for (const need of ['tether_cutter', 'field_disruptor', 'anchor', 'cargo_protector', 'wrecker']) {
     assert.ok(ids.includes(need), need);
   }
   const silhouettes = new Set(SPECIALIST_PLANS.map((row) => row.silhouette));
