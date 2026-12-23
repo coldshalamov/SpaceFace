@@ -105,7 +105,7 @@ import {
   CRUCIBLE_SLALOM_WELL_COUNT,
 } from '../data/survivalMutators.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
-import { haulKeepIds } from '../combat/haulState.js';
+import { haulKeepIds, pilotJustThrew } from '../combat/haulState.js';
 import { gateBearing } from './waveMaterialization.js';
 import { SURVIVAL_COHORT_TAG } from './waveMaterialization.js';
 import { compileSwarmOptic } from '../data/swarmOpticArenas.js';
@@ -1717,7 +1717,8 @@ export const swarmArena = {
    * of ticks reads stale: the room tidies what the pilot has not claimed in 45 s.
    *
    * The set also holds what the pilot still has (haulKeepIds). Those need no speed and no provenance and
-   * take no place among the few.
+   * take no place among the few. Nor does what he threw a moment ago: a haul that has just burst is eight
+   * ships and one throw, and stopping all but three of them would freeze the rest in mid-air before his eyes.
    */
   _pickCarriedThrows(state, tick, settleSpeed) {
     const entities = state && state.entities;
@@ -1732,6 +1733,7 @@ export const swarmArena = {
       const vz = Number.isFinite(e.vel.z) ? e.vel.z : 0;
       const speedSq = vx * vx + vz * vz;
       if (speedSq < settleSpeed * settleSpeed) continue;
+      if (pilotJustThrew(state, e)) { carried.add(e.id); continue; }
       const record = readRecentImpulseProvenance(e, tick, THROW_CARRY_PROVENANCE_TICKS);
       if (!record || record.actorId !== playerId) continue;
       if (!THROW_CARRY_TAGS.has(record.tag)) continue;

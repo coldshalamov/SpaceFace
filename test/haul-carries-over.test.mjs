@@ -8,7 +8,7 @@ import { recordImpulseProvenance } from '../src/combat/impulseKernel.js';
 import { scalarHitToDamagePacket } from '../src/combat/damage.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { HAUL } from '../src/data/haul.js';
-import { CRYO_ARENA_ID } from '../src/systems/cryoDriftArena.js';
+import { CRYO_ARENA_ID, cryoZoneAt } from '../src/systems/cryoDriftArena.js';
 
 const speed = body => Math.hypot(body.vel.x, body.vel.z);
 const HEARD = ['run:waveCleared', 'run:wavePlanned', 'run:waveStarted', 'haul:launched', 'haul:dropped', 'haul:burst',
@@ -47,15 +47,17 @@ async function boot(t, options = {}) {
     }
     assert.equal(state.haul.ships.length, count, 'they are aboard');
   };
-  /** Shoot the rest of round one, pick a card, and go on until round two has started. */
-  const nextRound = each => {
-    const { kernel } = runtime.getSystem('combat');
+  const shoot = ship => runtime.getSystem('combat').kernel.routeDamage({ attackerId: player.id, targetId: ship.id,
+    packet: scalarHitToDamagePacket({ damage: 400, damageType: 'kinetic', pos: { ...ship.pos } }), origin: { kind: 'weapon', id: 'wpn_autocannon_m' } });
+  /** Shoot the rest of round one, pick a card once `mayPick` says so, and go on until round two has started. */
+  const nextRound = (each, mayPick = () => true) => {
     for (let i = 0; i < 3000 && heard['run:waveStarted'].length === 0; i++) {
       const { run } = state;
-      if (run.phase === 'active') for (const ship of ships()) kernel.routeDamage({ attackerId: player.id, targetId: ship.id,
-        packet: scalarHitToDamagePacket({ damage: 400, damageType: 'kinetic', pos: { ...ship.pos } }), origin: { kind: 'weapon', id: 'wpn_autocannon_m' } });
-      if (run.phase === 'draft' && run.pilot?.offer) bus.emit('run:pilotCardRequested', { index: 0 });
-      else if (run.phase === 'draft') bus.emit('run:breathEndRequested', { wave: run.wave, runToken: run.retireToken });
+      if (run.phase === 'active') for (const ship of ships()) shoot(ship);
+      if (run.phase === 'draft' && mayPick()) {
+        if (run.pilot?.offer) bus.emit('run:pilotCardRequested', { index: 0 });
+        else bus.emit('run:breathEndRequested', { wave: run.wave, runToken: run.retireToken });
+      }
       step();
       each?.();
     }
@@ -71,7 +73,7 @@ async function boot(t, options = {}) {
   };
   const crate = state.entityList.find(e => e.alive !== false && e.data?.propRole === 'spill_crate');
   step(30);
-  return { runtime, state, bus, player, heard, step, fire, rope, push, rock, gather, nextRound, plan, crate };
+  return { runtime, state, bus, player, heard, step, fire, rope, push, rock, ships, shoot, gather, nextRound, plan, crate };
 }
 
 /** Cross into round two swinging `core`, and hold its speed up against each of the two stops a round makes. */
@@ -156,6 +158,110 @@ test('a haul in the air as the round ends flies on until it bursts', async t => 
   assert.ok(flew > 10, 'the end of the round does not take it out of the air');
   assert.deepEqual([crate.alive, crate.data.roomOwner], [true, undefined]);
   assert.equal(heard['haul:burst'].length, 1);
+});
+
+test('a haul that bursts just before a round, or just before the card, is stopped nowhere', async t => {
+  // The room stops all it holds twice: as the round is planned, which is when the card goes down, and as it starts.
+  for (const [name, stop] of [['thrown after the card', 'run:waveStarted'], ['thrown before it', 'run:wavePlanned']]) {
+    const h = await boot(t), { state, player, heard, crate } = h;
+    h.rope(crate);
+    h.gather(crate, 7);
+    // The bodies, not their ids: one that breaks on a wall gives its number to the next ship in.
+    const ships = state.haul.ships.map(ship => state.entities.get(ship.id)), speeds = new Map();
+    const note = () => speeds.set(state.tick, new Map(ships.filter(e => e.alive !== false).map(e => [e, speed(e)])));
+    const out = v => {
+      const x = crate.pos.x - player.pos.x, z = crate.pos.z - player.pos.z, d = Math.hypot(x, z);
+      h.push(crate, v * x / d, v * z / d);
+    };
+    const ready = () => (stop === 'run:waveStarted' ? state.tick >= heard['run:wavePlanned'][0]?.tick + 10 : state.run.phase === 'draft');
+    h.nextRound(() => {
+      note();
+      if (heard['haul:launched'].length > 0) { if (state.haulFlying) out(200); return; }
+      // Held still through the break, and let go outward from the pilot.
+      if (!ready()) { h.push(crate, 0, 0); return; }
+      out(200);
+      h.step();
+      h.fire();
+    }, () => stop === 'run:waveStarted' || state.tick >= heard['haul:burst'][0]?.tick + 8);
+    h.step();
+    note();
+    const { tick } = heard[stop][0], [before, after] = [tick - 1, tick + 1].map(at => speeds.get(at));
+    assert.ok(heard['haul:burst'].length === 1 && heard['haul:burst'][0].tick < tick, `${name}: it bursts first`);
+    const moving = [...before.keys()].filter(e => before.get(e) > 6);
+    t.diagnostic(`${name}: ${moving.map(e => `${before.get(e).toFixed(0)} to ${after.get(e)?.toFixed(0)}`).join(', ')}`);
+    assert.ok(moving.length > 3, `${name}: ${moving.length} of them are flying, more than the few the room lets a pilot's rocks keep`);
+    for (const e of moving) assert.ok(after.get(e) > 0.8 * before.get(e), `${name}: ${before.get(e)} to ${after.get(e)}`);
+    const told = heard['swarmArena:debrisCarried'].find(p => p.tick === tick);
+    assert.ok(moving.every(e => told?.ids.includes(e.id)), 'and the room says all of them are still in here');
+  }
+});
+
+test('a bare crate thrown into the last ship outlives it, and one left lying goes with its round', async t => {
+  for (const thrown of [true, false]) {
+    const h = await boot(t), { state, heard, crate } = h;
+    h.rope(crate);
+    if (!thrown) { h.fire(); h.step(300); }
+    let released = false;
+    for (let i = 0; i < 1500 && heard['run:waveCleared'].length === 0; i++) {
+      const [last, ...rest] = h.ships();
+      if (thrown) rest.forEach(h.shoot);
+      else h.ships().forEach(h.shoot);
+      if (thrown && last && rest.length === 0) {
+        const x = last.pos.x - crate.pos.x, z = last.pos.z - crate.pos.z, d = Math.hypot(x, z);
+        h.push(crate, 90 * x / d, 90 * z / d);
+        if (!released) { h.step(); h.fire(); released = true; }
+      }
+      h.step();
+    }
+    assert.deepEqual([heard['run:waveCleared'].length, state.haul.ships.length], [1, 0]);
+    h.step(2);
+    assert.equal(crate.alive, thrown);
+    if (!thrown) continue;
+    t.diagnostic(`it flies on at ${speed(crate).toFixed(0)} WU/s`);
+    assert.ok(speed(crate) > 40);
+    assert.equal(crate.data.roomOwner, undefined);
+  }
+});
+
+test('Cryo has one Heat Core, and the one the pilot brings along is it', async t => {
+  const h = await boot(t, { arenaId: CRYO_ARENA_ID }), { state, player } = h;
+  const arena = h.runtime.getSystem('survivalArena');
+  const cores = () => state.entityList.filter(e => e.alive !== false && e.data?.propRole === 'heat');
+  const [core] = cores();
+  h.rope(core);
+  const line = state.player.tether.attachmentId;
+  crossSwinging(t, h, core);
+  h.step(5);
+  const isTheRooms = wave => {
+    assert.deepEqual(cores().map(e => e.id), [core.id], 'there is one of it');
+    assert.equal(core.data.roomOwner, 'survival-arena');
+    const room = arena.cryoRoomForWave(wave), [heat] = room.props.heat;
+    assert.ok(Math.hypot(heat.x - core.pos.x, heat.z - core.pos.z) < 8, 'the room is warm where it is');
+    return room;
+  };
+  const room = isTheRooms(2);
+  assert.equal(state.player.tether.active && state.player.tether.attachmentId, line);
+  assert.equal(room.props.heat[0].radius, 220, 'as far out as in round one');
+  assert.equal(cryoZoneAt(room, { x: core.pos.x + 30, z: core.pos.z }, true), 'insulated');
+  // Thrown as the round ends it flies on, and is still the only one.
+  h.fire();
+  assert.equal(state.player.tether.active, false);
+  h.bus.emit('run:waveCleared', { wave: 2 });
+  h.step(2);
+  assert.deepEqual([core.alive, core.data.roomOwner], [true, undefined]);
+  h.plan(3, CRYO_ARENA_ID);
+  isTheRooms(3);
+  h.rope(core);
+  // Thrown out of sight, it is replaced at its dock by one that F takes.
+  h.fire();
+  h.bus.emit('run:waveCleared', { wave: 3 });
+  core.pos.x = player.pos.x + 1000;
+  h.plan(4, CRYO_ARENA_ID);
+  const [fresh, ...more] = cores();
+  assert.deepEqual([core.alive, more.length], [false, 0]);
+  h.rope(fresh);
+  h.step(5);
+  assert.equal(arena.cryoRoomForWave(4).props.heat[0].radius, 220);
 });
 
 test('the Rope lets go at a new round only of what would hold the pilot still, or is in the room he left', async t => {

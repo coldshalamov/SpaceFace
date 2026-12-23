@@ -3105,9 +3105,9 @@ export const survivalArena = {
   },
 
   /**
-   * A prop (Cryo's Heat Core and coolant tank) is the one of its kind: the room's law follows its body. The
-   * one the pilot carried or threw out of the last round is the room's again, where it is, and no second is
-   * set up beside it. One he threw out of his sight goes, and a new one stands at its dock.
+   * Cryo's Heat Core is the one of its kind: the room's heat follows its body. The one the pilot carried or
+   * threw out of the last round is the room's again, where it is, and no second is set up beside it. One he
+   * threw out of his sight goes, and a new one stands at its dock.
    */
   _takeBackProp(toy, solidId) {
     const { state } = this;
@@ -3254,8 +3254,7 @@ export const survivalArena = {
       if (!solid || solid.alive === false) continue;
       if (!solid.data || solid.data.roomOwner !== ARENA_ROOM_OWNER) continue;
       // The room's machines (type station) go with the room whatever hangs on them, and so do the crane's billets.
-      const machine = solid.type === 'station' && solid.data.roomKind !== 'prop';
-      if (kept && (kept.has(id) || pilotJustThrew(state, solid)) && !machine && !billets?.includes(solid)) {
+      if (kept && (kept.has(id) || pilotJustThrew(state, solid)) && solid.type !== 'station' && !billets?.includes(solid)) {
         delete solid.data.roomOwner;
         delete solid.data.roomSolidId;
         continue;
