@@ -128,7 +128,7 @@
 
 **Check.** Players use it by choice after the first time.
 
-**Now.** Not built — a proposal in PR #1368.
+**Now.** Built — `src/systems/launchTotem.js`, from round 7: two in the Foundry (550 apart, both lit until used) off one plain worn post, two each in Lagrange and Cryo. Not yet played by hand.
 
 **Picture.** Yes: P12
 
