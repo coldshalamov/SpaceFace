@@ -106,8 +106,8 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `dyingHull` | `systems/dyingHull.js` | 4 | 2 | `dyingHull:lost`×2, `dyingHull:begin`×1, `dyingHull:ruptured`×1 |
 | `titles` | `systems/titles.js` | 0 | 14 | — |
 | `wingMorale` | `systems/wingMorale.js` | 5 | 3 | `ai:flee`×1, `ai:formationBroken`×1, `wingMorale:broken`×1 |
-| `tetherGameplay` | `systems/tetherGameplay.js` | 49 | 17 | `tether:latchDenied`×8, `tether:releaseRated`×4, `massline:bridleEnded`×3 |
-| `haul` | `systems/haul.js` | 8 | 0 | `haul:burst`×1, `haul:caught`×1, `haul:dropped`×1 |
+| `tetherGameplay` | `systems/tetherGameplay.js` | 47 | 17 | `tether:latchDenied`×8, `tether:releaseRated`×4, `massline:bridleEnded`×3 |
+| `haul` | `systems/haul.js` | 12 | 0 | `comms:popup`×1, `economy:grantCredits`×1, `haul:burst`×1 |
 | `surrenderRecovery` | `systems/surrenderRecovery.js` | 0 | 16 | — |
 | `shipjack` | `systems/shipjack.js` | 15 | 0 | `audio:cue`×1, `comms:log`×1, `economy:chargeCredits`×1 |
 | `custodyConsequences` | `systems/custodyConsequences.js` | 0 | 5 | — |
@@ -130,7 +130,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `fragileCargo` | `systems/fragileCargo.js` | 2 | 2 | `cargo:fragileLost`×1, `cargo:radiationCooked`×1 |
 | `moistureLoss` | `systems/moistureLoss.js` | 2 | 3 | `comms:popup`×1, `moisture:loss`×1 |
 | `automation` | `systems/automation.js` | 65 | 10 | `automation:outpostsChanged`×11, `automation:fleetChanged`×8, `automation:offlineSummary`×5 |
-| `asteroidSites` | `systems/asteroidSites.js` | 53 | 22 | `economy:chargeCredits`×2, `presentation:caption`×2, `site:courierDelivered`×2 |
+| `asteroidSites` | `systems/asteroidSites.js` | 53 | 23 | `economy:chargeCredits`×2, `presentation:caption`×2, `site:courierDelivered`×2 |
 | `asteroidFormations` | `systems/asteroidFormations.js` | 1 | 5 | `formation:discovered`×1 |
 | `wingmen` | `systems/wingmen.js` | 6 | 10 | `comms:log`×3, `combat:hitAsset`×1, `wingOrder:converted`×1 |
 | `crafting` | `systems/crafting.js` | 10 | 0 | `craft:queueChanged`×4, `audio:cue`×3, `craft:complete`×2 |
@@ -141,7 +141,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `regionalEcology` | `systems/regionalEcology.js` | 0 | 0 | — |
 | `tensionDirector` | `systems/tensionDirector.js` | 0 | 0 | — |
 | `encounterDirector` | `systems/encounterDirector.js` | 34 | 48 | `economy:applyTradePressure`×2, `encounter:resolved`×2, `nav:waypoint`×2 |
-| `rockCore` | `systems/rockCore.js` | 0 | 5 | — |
+| `rockCore` | `systems/rockCore.js` | 0 | 2 | — |
 | `scissorwake` | `systems/scissorwake.js` | 0 | 3 | — |
 | `routeFollower` | `systems/routeFollower.js` | 1 | 11 | `nav:engageRoute`×1 |
 | `livingPoiBehaviors` | `systems/livingPoiBehaviors.js` | 0 | 0 | — |
@@ -206,7 +206,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `salvageOutfits` | `features/salvageOutfits/index.js` | 11 | 0 | `salvageOutfits:offer`×3, `salvageOutfits:agreement`×2, `comms:log`×1 |
 | `npcJobsRuntime` | `systems/npcJobsRuntime.js` | 27 | 21 | `npcJobs:towAssistLost`×3, `combat:repairSubsystem`×2, `economy:chargeCredits`×2 |
 | `cinderglassJob` | `features/cinderglassJob/runtime.js` | 10 | 0 | `cinderglassJob:fact`×2, `cinderglassJob:servicePrompt`×2, `ui:setCourse`×2 |
-| `missions` | `systems/missions.js` | 94 | 122 | `mission:updated`×37, `comms:popup`×5, `economy:grantCredits`×5 |
+| `missions` | `systems/missions.js` | 94 | 123 | `mission:updated`×37, `comms:popup`×5, `economy:grantCredits`×5 |
 | `careerOrigins` | `careers/origins/careerOrigins.js` | 0 | 0 | — |
 | `careerLadders` | `careers/ladders/careerLadders.js` | 0 | 0 | — |
 | `liveCareerLadderBranches` | `careers/ladders/liveCareerLadderBranches.js` | 0 | 0 | — |
@@ -220,7 +220,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `swarmChain` | `systems/swarmChain.js` | 0 | 5 | — |
 | `killReplay` | `systems/killReplay.js` | 0 | 5 | — |
 | `killcamRecorder` | `sim/killcamTape.js` | 0 | 6 | — |
-| `survivalResults` | `systems/survivalResults.js` | 0 | 29 | — |
+| `survivalResults` | `systems/survivalResults.js` | 0 | 30 | — |
 | `swarmJuice` | `systems/swarmJuice.js` | 0 | 20 | — |
 | `heroBeat` | `systems/heroBeat.js` | 0 | 0 | — |
 | `swarmElites` | `systems/swarmElites.js` | 0 | 8 | — |
@@ -234,7 +234,7 @@ input → autoTargetAssist → flybyFocus → telekinesis → cloak → lawSecur
 | `crew` | `systems/crew.js` | 39 | 10 | `comms:popup`×19, `economy:chargeCredits`×4, `crew:hireDenied`×2 |
 | `bandRadio` | `systems/bandRadio.js` | 10 | 0 | `band:bearingReceipt`×1, `band:bearingRequest`×1, `band:bed`×1 |
 | `plants` | `runtime/plantRuntime.js` | 0 | 0 | — |
-| `onboarding` | `systems/onboarding.js` | 22 | 83 | `hud:firstUse`×5, `comms:popup`×3, `onboarding:rangePrompt`×3 |
+| `onboarding` | `systems/onboarding.js` | 22 | 84 | `hud:firstUse`×5, `comms:popup`×3, `onboarding:rangePrompt`×3 |
 | `masslineHud` | `ui/masslineHud.js` | 0 | 10 | — |
 | `massSeedHud` | `ui/massSeedHud.js` | 0 | 0 | — |
 | `fieldHud` | `ui/fieldHud.js` | 0 | 0 | — |

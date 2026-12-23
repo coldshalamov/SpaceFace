@@ -1,5 +1,5 @@
 {
-  "saveVersion": 38,
+  "saveVersion": 39,
   "sectionVersions": {
     "aceMemory": 1,
     "aftermathWrecks": 1,
@@ -590,6 +590,13 @@
       "player.stats.totalPassiveEarnedLifetime: number",
       "player.stats.tradesCount: number",
       "player.stats: object",
+      "player.strange.bodies: array",
+      "player.strange.deafUntil: number",
+      "player.strange.held: null",
+      "player.strange.lit: null",
+      "player.strange.rows: object",
+      "player.strange.told: object",
+      "player.strange: object",
       "player.targetId: null",
       "player: object"
     ],

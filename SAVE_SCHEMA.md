@@ -564,7 +564,7 @@ Current save version: `39`
 | `$.settings.controls.gamepad.enabled` | boolean | true |
 | `$.settings.controls.gamepad.glyphSet` | string | xb |
 | `$.settings.controls.gamepad.invertY` | boolean | false |
-| `$.settings.controls.gamepad.scheme` | string | twinstick |
+| `$.settings.controls.gamepad.scheme` | string | independent |
 | `$.settings.controls.gamepad.schemeSuggested` | boolean | false |
 | `$.settings.controls.gamepad.sensitivityAim` | number | 1 |
 | `$.settings.controls.gamepad.sensitivityFly` | number | 1 |

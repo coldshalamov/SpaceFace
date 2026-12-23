@@ -164,7 +164,6 @@ export const MAIN_TO_SIM_BUS_EVENTS = new Set([
   'save:restoring',
   'scenario:branchChoice',
   'scenario:scavengerResponse',
-  'sector:exit',
   'service:decantRequest',
   'settings:changed',
   'ship:appearanceChanged',
@@ -385,4 +384,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=248 dynamic=42 legacy=19 excluded=9 total=248 knownUnforwarded=101
+// provenance: census=246 dynamic=42 legacy=19 excluded=9 total=247 knownUnforwarded=101
