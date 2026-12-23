@@ -2397,8 +2397,10 @@ function enqueueInboundMeshes(owner, world) {
     entry.activityGeneration = world.slotGenerations[slot];
     entry.activityRevision = world.visualRevisions[slot];
     const id = world.entityIds[slot];
-    if (owner._meshBuildQueuedIds.has(id) || owner._meshes.has(id)) continue;
+    if (owner._meshBuildQueuedIds.has(id)) continue;
+    const mounted = owner._meshes.get(id);
     const entity = resolveWorldPresentationEntity(owner.state, id);
+    if (mounted && !owner._releasePastLife(entity, mounted)) continue;
     if (entity && isEntityRenderRelevant(entity, owner.state)) {
       enqueueMeshBuildCandidate(entity, owner._meshes, owner._meshBuildQueuedIds, owner._meshBuildQueue);
     }
@@ -19596,11 +19598,29 @@ export const render = {
     }
   },
 
+  /**
+   * A number is used again as soon as its owner is gone. The clean-up sweep takes one body a picture on a busy
+   * machine, and until it came round the newcomer had no body and the old one hung where it was.
+   */
+  _releasePastLife(entity, mesh) {
+    const { state } = this;
+    const data = mesh.userData;
+    if (!entity || state.mode !== 'flight' || data?.fieldRockOrigin
+        || !(data?.presentationOccupantGeneration < entity.occupantGeneration)
+        || representativeActorForId(state, entity.id) || presentationMeshMatchesEntity(entity, mesh, state)
+        || resolveWorldPresentationEntity(state, entity.id) !== entity) return false;
+    releaseAsteroidInstancesForEntity(this._asteroidInstancePool, entity.id, mesh);
+    this._detachDestroyedEntityMesh(entity.id, mesh);
+    return true;
+  },
+
   _admitSpawnedBody(entity) {
     if (!entity || entity.id == null || !this._meshes || !this._meshBuildQueuedIds) return false;
     const mounted = this._meshes.get(entity.id);
-    if (mounted) return mounted.userData?.presentationOccupantGeneration === entity.occupantGeneration
-      && !needsPacketCargoMesh(entity, mounted);
+    if (mounted && !this._releasePastLife(entity, mounted)) {
+      return mounted.userData?.presentationOccupantGeneration === entity.occupantGeneration
+        && !needsPacketCargoMesh(entity, mounted);
+    }
     if (this._meshBuildQueuedIds.has(entity.id)) return true;
     // A worker receipt can carry a copy before the live row arrives. Leave
     // unresolved identities to reconciliation, even inside the runway.
