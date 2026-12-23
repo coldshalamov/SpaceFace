@@ -554,7 +554,7 @@ test('round one puts no card in the margin: its lesson waits for its moment, wit
     bus.emit('run:waveStarted', { wave: 1, tick: 0 });
     assert.deepEqual(lane.liveIds(), [], 'PLAY-TEACH-BY-DOING: no margin card for the round');
     assert.equal(lane.lesson().id, 'rope');
-    assert.equal(lane.lesson().visible, false, 'the Rope waits for a hookable target');
+    assert.equal(lane.lesson().visible, false, 'the Rope waits out its two seconds');
   }, { state });
 
   resetSwarmTeachingSession();
@@ -592,6 +592,8 @@ test('round one puts no card in the margin: its lesson waits for its moment, wit
 test('the round two lesson clears only on a real telekinesis throw', () => {
   const state = createSwarmState(2);
   withLane(({ lane, bus }) => {
+    // One ship has stuck to the haul, so the Rope is learned and the round teaches its own tool.
+    bus.emit('haul:grew', { count: 1, coreId: 10, memberId: 9, x: 0, z: 0, radius: 10, lumpRadius: 20, word: '', victimId: 9 });
     bus.emit('run:waveStarted', { wave: 2 });
     assert.equal(lane.lesson().id, 'tk');
     bus.emit('telekinesis:cast', { thrown: 0 });

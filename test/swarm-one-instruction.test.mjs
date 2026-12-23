@@ -188,7 +188,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 // The round-one Rope card shape the lane carries (the lesson pin and an Adventure first-use
 // card share the mechanic token; this exercises the lane's one-instruction rule directly).
 const ROUND_ONE_CARD = Object.freeze({ id: 'swarm:round:1', mechanic: 'rope', kicker: 'F · Rope',
-  line: 'F — swing.', sticky: true });
+  line: 'F — rope the crate.', sticky: true });
 
 test('round 1 seats one verb card and an announce line repeating its verb is retracted', async () => {
   await withRoundOne(async ({ lane, bus, state }) => {

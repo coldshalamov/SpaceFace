@@ -15,11 +15,15 @@ export const SWARM_ROUND_TURN_ON = Object.freeze(['twist', 'half', 'lastFive', '
 
 export const SWARM_MUSIC_LAYERS = Object.freeze(['pulse', 'bass', 'harmony', 'lead']);
 
+// The spill crate stands on the Foundry's floor only (FOUNDRY_SPILL_CRATE). Elsewhere round 1 is a rock.
+const NO_CRATE = Object.freeze({ twist: 'One gate. Rope a rock.', question: 'Rope a rock, swing it.' });
+
 // The sixteen room-true twist lines that used to live as
 // SWARM_COURSE_ROOM_LINES in swarmCourse.js — Lagrange speaks of its core
 // and rim, Cryo of its warm wreck and cold front.
 export const SWARM_ROOM_COURSES = Object.freeze({
   lagrange_crucible: Object.freeze({
+    1: NO_CRATE,
     10: Object.freeze({ twist: 'Break the wing. Then mind the core.' }),
     12: Object.freeze({ twist: 'Cut it loose before the core pulls.' }),
     13: Object.freeze({ twist: 'Follow the rim lights. Fear the dark.' }),
@@ -30,6 +34,7 @@ export const SWARM_ROOM_COURSES = Object.freeze({
     30: Object.freeze({ twist: 'Feed the core. Dodge. Kill Regent.' }),
   }),
   cryo_drift: Object.freeze({
+    1: NO_CRATE,
     10: Object.freeze({ twist: 'Break the wing. Then mind the cold front.' }),
     12: Object.freeze({ twist: 'Cut it loose before the front takes it.' }),
     13: Object.freeze({ twist: 'Follow the warm wreck. Fear the dark.' }),

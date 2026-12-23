@@ -58,7 +58,7 @@ What a new pilot meets, from Launch to the first Run Over. Moments and timings a
 
 **Check.** Five strangers. If two miss the swing, move the crate or the pack. Do not add a line.
 
-**Now.** Partly — round 1 teaches the Rope with a rock and "launch" (`src/data/swarmTeaching.js`). Rows PLAY-ROPE-FIRST-LESSON and PLAY-ROPE-SECOND-TRY open.
+**Now.** Partly — the three lines are in (`src/data/swarmTeaching.js`), and a pilot no ship has stuck to gets them again in rounds 2 and 3. Lagrange and Cryo have no crate, so there it is "{key} — rope it." The three "if stuck" lines are row PLAY-ROPE-SECOND-TRY.
 
 **Picture.** No
 

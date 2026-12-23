@@ -188,7 +188,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     ],
   }, null, {
     answerVerb: 'rope',
-    question: 'Rope a rock, swing it.',
+    question: 'Swing the crate into them.',
   }),
   recipeRound(2, [W('wasp_swarmer', 10)], {
     // Wasps close in front and rear (4 + 4 = 8 authored) while two Lancers hold at standoff and snipe.
