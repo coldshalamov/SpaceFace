@@ -72,7 +72,7 @@ test('the release bundle build runs the archetype cook check before it bundles, 
   assert.ok(cook.checkArgs.includes('--check'));
   assert.ok(cook.outputs.includes('assets/cooked/places/*.json'));
   assert.ok(cook.outputs.includes('src/data/archetypeNames.generated.js'));
-  const gate = bundle.indexOf("runNodeGate('scripts/fresh.mjs', ['--write', '--cheap'])");
+  const gate = bundle.indexOf("runNodeGate('scripts/fresh.mjs', ['--write', '--cheap', '--also=archetypes'])");
   assert.ok(gate > 0 && gate < bundle.indexOf('await runLockedBuild()'), 'check products before bundling');
   const { RELEASE_COPY_MAPPINGS } = await import('../scripts/lib/releasePackaging.mjs');
   assert.ok(

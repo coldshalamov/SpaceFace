@@ -4,7 +4,7 @@ import { cpSync, existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeF
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
-import { products } from '../scripts/fresh.mjs';
+import { products, shaderText } from '../scripts/fresh.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 
@@ -64,4 +64,16 @@ test('every declared output exists', () => {
     }
     assert.ok(row.inputs.length > 0, `${row.id}: no declared inputs`);
   }
+});
+
+test('the loading shader table goes stale when a shader or a material changes, and not for an ordinary edit', () => {
+  const owners = products.filter(row => row.outputs.includes('src/render/flightPrograms.generated.js'));
+  assert.deepEqual(owners.map(row => row.id), ['archetypes'], 'one generator writes the table');
+  assert.ok(owners[0].generator && owners[0].shaders.includes('src/render/**/*.js'));
+  const pad = Array.from({ length: 12 }, (_, i) => `const n${i} = ${i};`).join('\n');
+  const source = `${pad}\nconst FRAG = 'void main(){\\n' +\nuniform vec3 uTint;\n  k += 0.3;\n${pad}\nconst m = new THREE.MeshBasicMaterial({ color: 1 });\n`;
+  const base = shaderText(source);
+  assert.equal(shaderText(source.replace('const n0 = 0', 'const n0 = 9')), base);
+  assert.notEqual(shaderText(source.replace('0.3', '0.4')), base, 'plain arithmetic inside a shader counts');
+  assert.notEqual(shaderText(source.replace('MeshBasicMaterial', 'MeshLambertMaterial')), base);
 });
