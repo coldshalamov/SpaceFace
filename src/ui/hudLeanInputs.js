@@ -119,7 +119,7 @@ function fractionOf(value, max) {
 // booleans contribute themselves.
 const ACTION_OBJECT_VERBS = ['pull', 'shove', 'pin', 'bomb', 'rig'];
 const ACTION_FLAG_VERBS = [
-  'deployWell', 'deployRepulsor', 'deployMassSeed', 'chargeThrow', 'dropBomb', 'swarmBombThrow',
+  'deployWell', 'deployRepulsor', 'deployMassSeed', 'chargeThrow', 'dropBomb',
   'chargeDetonate', 'toggleClearingCone', 'toggleSkimCollector', 'tetherFire', 'gyreSnare',
   'cloakToggle', 'boost',
 ];

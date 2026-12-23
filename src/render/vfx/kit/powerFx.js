@@ -15,6 +15,9 @@ import { ShockShell, shellSpec, SHELL_MODE } from './shockShell.js';
 import { ForceSheetField, sheetSpec, SHEET_KIND } from './forceSheets.js';
 import {
   emitBombPower,
+  emitLancePaint,
+  emitLanceStrike,
+  emitSmartBomb,
   emitPinAnchorFired,
   emitPinAnchorLanding,
   emitPinStakeCast,
@@ -445,6 +448,14 @@ export class PowerFx {
   bomb(gx, gz, radius, id, opts = null) {
     const seed = hashString('bomb:' + String(id) + ':' + Math.round(this.time * 1000));
     emitBombPower(this, gx, gz, radius, id, opts, seed);
+  }
+
+  /** A bought strike: the Smart Bomb going off, the Orbital Lance painted, the Lance landing. */
+  callin(kind, p) {
+    const seed = hashString(`${kind}:${Math.round(this.time * 1000)}`);
+    if (kind === 'bomb') emitSmartBomb(this, p.pos.x, p.pos.z, p.radius, seed);
+    else if (kind === 'paint') emitLancePaint(this, p.pos.x, p.pos.z, p.radius, p.leadS, seed);
+    else emitLanceStrike(this, p.pos.x, p.pos.z, p.radius, seed);
   }
 
   pinFired(p, state) {

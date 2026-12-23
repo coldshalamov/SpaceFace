@@ -9,8 +9,8 @@
 //   shield dome   a planted external repulsor wall on a clock (SW-06)
 //   decoy         a soft, fast body the pack's own vote converges on (SW-07)
 //
-// Every one waits in the same pile for the Call-in press (the wheel's slice, R17); nothing here
-// rides the Bomb key. Called allies are real team-0 combat bodies ("team: 0 — the AI auto-targets
+// Every one waits on the run's own ledger for the Call-in press (the wheel's slice, R17), so a run
+// picked up again still has what it bought; the press spends the oldest. Nothing here rides the Bomb key. Called allies are real team-0 combat bodies ("team: 0 — the AI auto-targets
 // team-1 hostiles", the wingmen contract) spawned through the arena's spawn seam and removed by
 // the wave teardown — nothing here persists, and nothing here reads a save.
 //
@@ -22,7 +22,7 @@ import { queryLane } from '../core/entityQuery.js';
 import { isAnchoredPhysicalBody } from '../core/physicalResponse.js';
 import { solveLeadAngle } from '../combat/leadAngle.js';
 import { WEAPONS } from '../data/weapons.js';
-import { spendSwarmCallin, swarmCallinCount } from '../data/swarmDraft.js';
+import { spendSwarmCallin, swarmCallinById, swarmCallinCount, swarmCallinPile } from '../data/swarmDraft.js';
 import { runLifetime } from './runSession.js';
 import { makeShipEntitySpec } from './ships.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
@@ -67,9 +67,6 @@ export const WING_COUNT = 4;
 export const DECOY_SHIP_ID = 'ship_wasp';
 export const DECOY_TTL_S = 7;
 
-/** The two that strike the room outright; the run's ledger counts their charges down. */
-const STOCKED_STRIKES = ['smart_bomb', 'orbital_lance'];
-
 function liveSwarmRun(state) {
   const run = state && state.run;
   if (!run || typeof run !== 'object') return null;
@@ -89,10 +86,15 @@ function shipPos(state) {
   return ship && ship.pos && Number.isFinite(ship.pos.x) && Number.isFinite(ship.pos.z) ? ship.pos : null;
 }
 
+/** The pilot, or a ship out on his side: a called turret, the wing, a wingman. No strike touches them. */
+function isFriendly(state, body) {
+  if (body.id === playerIdOf(state)) return true;
+  return (body.type === 'ship' || body.type === 'drone') && body.team != null
+    && body.team === state.entities?.get?.(playerIdOf(state))?.team;
+}
+
 function isHostileHull(state, body) {
-  if (!body || body.alive === false) return false;
-  if (body.id === playerIdOf(state)) return false;
-  return body.type === 'ship' || body.type === 'drone';
+  return !!body && body.alive !== false && (body.type === 'ship' || body.type === 'drone') && !isFriendly(state, body);
 }
 
 const hullsInRoom = [];
@@ -141,9 +143,8 @@ export function createSwarmCallinsDirector(ctx) {
       this._lances = [];
       this._allies = [];
       this._domes = [];
-      this._queuedCallins = [];
       this._prevCallin = false;
-      this._queueLife = null;
+      this._shownPile = { life: null, pending: 0, callinId: null };
     },
 
     destroy() {
@@ -163,7 +164,7 @@ export function createSwarmCallinsDirector(ctx) {
         lances: this._lances.length,
         allies: this._allies.length,
         domes: this._domes.length,
-        queued: this._queuedCallins.length,
+        queued: swarmCallinPile(this._state?.run).pending,
       };
     },
 
@@ -172,29 +173,28 @@ export function createSwarmCallinsDirector(ctx) {
       const st = state || this._state;
       const run = liveSwarmRun(st);
       if (!run || st.mode !== 'flight') return;
-      this._ownQueue(run);
       this._tickLances(st);
       this._expireDomes(st);
       this._expireAllies(st);
       this._alliesShoot(st);
       this._readCallinPress(st, run);
+      this._publishPile(st, run);
     },
 
-    /** What was bought in one run does not wait in the next. */
-    _ownQueue(run) {
-      const life = run ? runLifetime(run) : null;
-      if (!life || life === this._queueLife) return;
-      if (this._queueLife) this._queuedCallins.length = 0;
-      this._queueLife = life;
-    },
-
-    /** S5: a bought called charge waits on the player — Q deploys the next one on the pile. */
-    queueCallin(callinId) {
-      this._ownQueue(this._state?.run);
-      if (callinId) this._queuedCallins.push(callinId);
-      // The wheel's Call-in slice rides this depth: it shows only while a charge waits (G18-02b).
-      this._emit(this._state, 'swarm:callinQueued', { pending: this._queuedCallins.length, callinId: callinId || null });
-      return true;
+    /** The wheel's Call-in slice rides this: it names the next charge, and only while a round is on. */
+    _publishPile(st, run) {
+      const pile = swarmCallinPile(run);
+      const pending = run.phase === 'active' ? pile.pending : 0;
+      const callinId = pending ? pile.next : null;
+      const shown = this._shownPile;
+      const life = runLifetime(run);
+      if (shown.pending === pending && shown.callinId === callinId && (!pending || shown.life === life)) return;
+      this._shownPile = { life, pending, callinId };
+      this._emit(st, 'swarm:callinQueued', { pending, callinId });
+      if (pending) {
+        this._emit(st, 'swarm:teach', { id: 'swarm:callin', verb: 'contextWheel', kicker: 'Call-in',
+          line: `${swarmCallinById(callinId).name} ready. Pick it off the wheel.` });
+      }
     },
 
     _readCallinPress(st, run) {
@@ -202,28 +202,21 @@ export function createSwarmCallinsDirector(ctx) {
       const pressed = !!(actions && actions.callIn === true);
       const edge = pressed && !this._prevCallin;
       this._prevCallin = pressed;
-      if (!edge) return;
-      const callinId = this._queuedCallins.shift()
-        || STOCKED_STRIKES.find((id) => swarmCallinCount(run, id) > 0); // a loaded save keeps the stock, not the pile
-      if (!callinId) return;
-      this._emit(st, 'swarm:callinQueued', { pending: this._queuedCallins.length, callinId });
-      this.callIn(st, run, callinId);
+      // Between rounds there is nothing to hit and a called ship would leave with the break.
+      if (!edge || run.phase !== 'active') return;
+      const { next } = swarmCallinPile(run);
+      if (next) this.callIn(st, run, next);
     },
 
-    // ---- the stocked charges (SW-01 smart bomb, SW-03 orbital lance) ------------------------
+    // ---- the strikes (SW-01 smart bomb, SW-03 orbital lance) --------------------------------
 
-    _callStrike(st, run, callinId, pos) {
-      const target = callinId === 'orbital_lance' ? this._latchedTarget(st) || aimPoint(st) : pos;
+    _paintLance(st) {
+      const target = this._latchedTarget(st) || aimPoint(st);
       if (!target) return false;
-      const before = swarmCallinCount(run, callinId);
-      if (spendSwarmCallin(run, callinId) >= before) return false; // the ledger refused the spend; no fire happened
-      if (callinId === 'smart_bomb') {
-        this._detonateSmartBomb(st, pos);
-        return true;
-      }
       const atS = (st.simTime || 0) + LANCE_TELEGRAPH_S;
       this._lances.push({ atS, x: target.x, z: target.z });
-      this._emit(st, 'swarm:callinTelegraph', { callinId, x: target.x, z: target.z, atS });
+      this._emit(st, 'swarm:callinTelegraph', { callinId: 'orbital_lance', x: target.x, z: target.z, atS,
+        pos: { x: target.x, z: target.z }, radius: LANCE_RADIUS_WU, leadS: LANCE_TELEGRAPH_S });
       return true;
     },
 
@@ -239,11 +232,10 @@ export function createSwarmCallinsDirector(ctx) {
       const myId = playerIdOf(st);
       // A01-05 Wide Bore: the Bomb power's reach rides the one run-modifier scale.
       const radiusWu = SMART_BOMB_RADIUS_WU * swarmFieldRadiusScale(st);
-      // The throw: every physical body in the room except the player is thrown outward. Brood
-      // cells ride the same promotion rule as Domino's shove.
+      // The throw: every physical body in the room but the pilot's own side is thrown outward.
       const bodies = queryPhysicalBodies(st, pos, radiusWu, this._helpers, []);
       for (const body of bodies) {
-        if (!body || body.id === myId) continue;
+        if (!body || isFriendly(st, body)) continue;
         let dx = body.pos.x - pos.x;
         let dz = body.pos.z - pos.z;
         let d = Math.hypot(dx, dz);
@@ -262,7 +254,7 @@ export function createSwarmCallinsDirector(ctx) {
         edge: 0.35, cause: 'explosive', ownerId: myId });
       this._damageHostiles(st, pos, radiusWu, SMART_BOMB_DAMAGE, 'swarm_smart_bomb',
         bodies.filter((body) => !isAnchoredPhysicalBody(body)));
-      this._emit(st, 'swarm:smartBomb', { x: pos.x, z: pos.z, radiusWu });
+      this._emit(st, 'swarm:smartBomb', { pos: { x: pos.x, z: pos.z }, radius: radiusWu });
     },
 
     // `bodies` is the caller's impulse snapshot over these same bounds (already gathered with
@@ -297,33 +289,33 @@ export function createSwarmCallinsDirector(ctx) {
           let dz = body.pos.z - lance.z;
           let d = Math.hypot(dx, dz);
           if (d < 1e-3) { dx = 0; dz = 1; d = 1; } // a body dead-center still takes the column's shove
-          const accepted = deliverPhysicalImpulse(st, body, { x: (dx / d) * LANCE_MAX_DV_WU_S * (body.mass || 1), z: (dz / d) * LANCE_MAX_DV_WU_S * (body.mass || 1) }, {
+          deliverPhysicalImpulse(st, body, { x: (dx / d) * LANCE_MAX_DV_WU_S * (body.mass || 1), z: (dz / d) * LANCE_MAX_DV_WU_S * (body.mass || 1) }, {
             source: 'swarm_orbital_lance', cause: 'strike',
           });
         }
         this._helpers?.brood?.strike({ pos: lance, radius: LANCE_RADIUS_WU, damage: LANCE_DAMAGE, dv: LANCE_MAX_DV_WU_S,
           cause: 'explosive', ownerId: playerIdOf(st) });
         this._damageHostiles(st, lance, LANCE_RADIUS_WU, LANCE_DAMAGE, 'swarm_orbital_lance', bodies);
-        this._emit(st, 'swarm:callinStrike', { callinId: 'orbital_lance', x: lance.x, z: lance.z });
+        this._emit(st, 'swarm:callinStrike', { callinId: 'orbital_lance', x: lance.x, z: lance.z,
+          pos: { x: lance.x, z: lance.z }, radius: LANCE_RADIUS_WU });
       }
     },
 
     // ---- the called charges (SW-04 turret, SW-05 wing, SW-06 dome, SW-07 decoy) -------------
 
-    /**
-     * A purchased call-in resolves here, on the caller's tick. Returns true when the room took
-     * the body — the purchase already spent the credits, so a false return must refund upstream.
-     */
+    /** Fire one held charge. It leaves the ledger only when the room took it. */
     callIn(st, run, callinId) {
       const pos = shipPos(st);
-      if (!pos) return false;
+      if (!pos || swarmCallinCount(run, callinId) <= 0) return false;
       let ok = false;
-      if (STOCKED_STRIKES.includes(callinId)) ok = this._callStrike(st, run, callinId, pos);
+      if (callinId === 'smart_bomb') { this._detonateSmartBomb(st, pos); ok = true; }
+      else if (callinId === 'orbital_lance') ok = this._paintLance(st);
       else if (callinId === 'turret_drop') ok = this._callTurret(st, pos);
       else if (callinId === 'drone_wing') ok = this._callWing(st, pos);
       else if (callinId === 'shield_dome') ok = this._callDome(st, pos);
       else if (callinId === 'decoy') ok = this._callDecoy(st, pos);
-      if (ok && SWARM_CALLIN_CALLOUT[callinId]) {
+      if (ok) {
+        spendSwarmCallin(run, callinId);
         this._emit(st, 'swarm:announce', { kind: 'callin', text: SWARM_CALLIN_CALLOUT[callinId] });
       }
       return ok;
@@ -379,7 +371,7 @@ export function createSwarmCallinsDirector(ctx) {
         if (this._spawnAlly(st, spec)) spawned += 1;
       }
       if (spawned) this._emit(st, 'swarm:callinDeployed', { callinId: 'drone_wing', count: spawned });
-      return spawned === WING_COUNT;
+      return spawned > 0;
     },
 
     _callDome(st, pos) {

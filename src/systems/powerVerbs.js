@@ -310,7 +310,7 @@ const POWER_DEPTH_HOLD_TICKS = Object.freeze({
   pull: Object.freeze(['deployWellHoldTicks']),
   shove: Object.freeze(['deployRepulsorHoldTicks']),
   pin: Object.freeze(['deployMassSeedHoldTicks']),
-  bomb: Object.freeze(['chargeThrowHoldTicks', 'dropBombHoldTicks', 'swarmBombThrowHoldTicks']),
+  bomb: Object.freeze(['chargeThrowHoldTicks', 'dropBombHoldTicks']),
 });
 export function pilotPowerDepthScale(state, power) {
   if (!power || !pilotHas(state, 'conjurer_deep_cast')) return 1;

@@ -436,3 +436,49 @@ export function emitBombPower(fx, gx, gz, radius, id, opts, seed) {
   // Existing opaque-scene refraction follows the pressure, without a luminous radial sprite.
   if (!fx.reduced.motion) fx.host.distortion?.({ x, y: 1, z, radius: R * 1.1, strength: 0.7, life: 0.2 });
 }
+
+// ---- the bought strikes (systems/swarmCallins.js) ----
+
+/** Smart Bomb: the Bomb's fire at the hull, and one broken front that runs the whole blast. */
+export function emitSmartBomb(fx, gx, gz, radius, seed) {
+  emitBombPower(fx, gx, gz, radius, 'smart_bomb', { hostRadius: 26 }, seed);
+  const { x, z } = fx._toLocal(gx, gz);
+  const pieces = 5;
+  for (let i = 0; i < pieces; i++) {
+    const angle = unit(seed, 400) * TAU + (i + 0.3 * unit(seed, 401 + i)) * TAU / pieces;
+    emitSheet(fx, x, 1.2, z, fx.time, angle, fx.reduced.motion ? radius * 0.92 : 20, radius, 0.5,
+      14, 30, 12, 0.46, 3.3, 2.2, 1, SHEET_KIND.BOW_WALL,
+      1.6, 0.6, 0.2, 0.4, 0.95, unit(seed, 410 + i), 1, 2);
+  }
+}
+
+const LANCE_HOT = [2.4, 3.3, 3.6];
+const LANCE_EDGE = [0.35, 1.7, 2.6];
+
+// The column stands on the point. Two crossed ribbons, so one always faces the camera.
+function lanceColumn(fx, x, z, width, life, alpha, seed) {
+  for (let side = 0; side < 2; side++) {
+    emitSheet(fx, x, 0.5, z, fx.time, x + (side ? 0 : 6), 420, z + (side ? 6 : 0), life,
+      width, width, 0, 0, ...LANCE_HOT, SHEET_KIND.TENSION_CABLE, ...LANCE_EDGE, 0, alpha, unit(seed, side), 2, 1);
+  }
+}
+
+/** Orbital Lance, painted: four blades close on the rim of the strike for as long as it takes to land. */
+export function emitLancePaint(fx, gx, gz, radius, leadS, seed) {
+  const { x, z } = fx._toLocal(gx, gz);
+  for (let i = 0; i < 4; i++) {
+    emitSheet(fx, x, 1.6, z, fx.time, (i + 0.5) * TAU / 4, fx.reduced.motion ? radius : radius * 3.2, radius, leadS,
+      30, 22, 7, 1.5, ...LANCE_HOT, SHEET_KIND.CLAMP_VANE, ...LANCE_HOT, 0.2, 0.95, unit(seed, i), 1, 1);
+  }
+  lanceColumn(fx, x, z, 3, leadS, 0.8, seed);
+  sourceLight(fx, 'lance', gx, 14, gz, '#8fe9ff', 9, radius * 4, fx.time + leadS);
+}
+
+/** Orbital Lance, landed. */
+export function emitLanceStrike(fx, gx, gz, radius, seed) {
+  const { x, z } = fx._toLocal(gx, gz);
+  lanceColumn(fx, x, z, radius * 1.5, 0.42, 1, seed);
+  lanceColumn(fx, x, z, radius * 0.55, 0.55, 1, seed + 1);
+  emitBombPower(fx, gx, gz, radius, 'lance', { hostRadius: radius / 3 }, seed);
+  sourceLight(fx, 'lance', gx, 20, gz, '#b8f2ff', fx.reduced.flash ? 12 : 60, 320, fx.time + 0.3);
+}

@@ -63,7 +63,7 @@ const VERB_TO_SLOT = Object.freeze({
   pull: 1, deployWell: 1,
   shove: 2, deployRepulsor: 2,
   pin: 3, deployMassSeed: 3,
-  bomb: 4, chargeThrow: 4, dropBomb: 4, swarmBombThrow: 4, chargeDetonate: 4,
+  bomb: 4, chargeThrow: 4, dropBomb: 4, chargeDetonate: 4,
   rig: 5, plow: 5, toggleClearingCone: 5, toggleSkimCollector: 5,
   line: 6, tether: 6,
 });

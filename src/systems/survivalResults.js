@@ -1436,7 +1436,7 @@ export const survivalResults = {
     const banked = Number.isFinite(row.bankedBounty) ? row.bankedBounty : 0;
     const chest = Number.isFinite(row.hangarBounty) ? row.hangarBounty : 0;
     if (retired) {
-      result.bankLine = `Retired run — unranked. The hangar kept ${banked} cr of secured salvage.`;
+      result.bankLine = `Retired run — unranked. The hangar kept ${banked} secured Scrap.`;
     } else {
       result.bankLine = row.recordRules && row.recordRules.mode === 'practice'
         ? 'A drill — nothing carries back to the hangar.'

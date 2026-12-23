@@ -3052,6 +3052,8 @@ export function createFloorMarksSystem(scene, options = {}) {
     sub('chain:detonated', onExplosion);
     sub('environment:detonated', onExplosion);
     sub('swarm:broodBurst', onExplosion);
+    sub('swarm:smartBomb', (p) => onExplosion({ pos: p?.pos, radius: 90 }));
+    sub('swarm:callinStrike', onExplosion);
     sub('combat:shockwavePass', onExplosion);
     // Dents (Heavy/Massive blows >= 6,000 momentum against the floor, a machine's foot or a wall's foot).
     sub('physics:floorLanding', onFloorLanding);

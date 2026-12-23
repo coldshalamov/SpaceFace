@@ -284,6 +284,7 @@ test('G18-02b: the Swarm wheel seats its legal slices and Call-in only while a c
   assert.deepEqual(base, [], 'R17: every Adventure slice is Swarm-illegal — an empty queue shows an empty ring');
   const charged = contextWheelSlices(st, 1).map((s) => s.action);
   assert.deepEqual(charged, ['callIn'], 'a stocked call surfaces the Call-in slice');
+  assert.equal(contextWheelSlices(st, 1, 'smart_bomb')[0].label, 'Smart Bomb', 'and wears the name of what goes off');
 });
 
 test('G18-02b: a wheel Call-in tap fires the real Swarm edge — and stays Swarm-only', () => {
@@ -382,16 +383,36 @@ test('G18-02b: the call-in director publishes queue depth the wheel can gate on'
   const st = swarmState();
   st.mode = 'flight';
   st.input = { actions: {} };
+  st.playerId = 1;
+  st.entities = new Map([[1, { id: 1, type: 'ship', team: 0, alive: true, pos: { x: 0, z: 0 } }]]);
   const bus = { emit: (type, payload) => events.push({ type, payload }), on: () => () => {} };
-  const director = createSwarmCallinsDirector({ state: st, bus, helpers: {}, registry: { get: () => null } });
-  director.init();
-  assert.equal(director.callinState().queued, 0);
-  director.queueCallin('turret_drop');
-  assert.equal(director.callinState().queued, 1);
-  assert.deepEqual(events.at(-1), { type: 'swarm:callinQueued', payload: { pending: 1, callinId: 'turret_drop' } });
-  // The same actions.callIn edge the wheel's tap mints consumes the queue and re-publishes.
+  const boot = () => {
+    const made = createSwarmCallinsDirector({ state: st, bus, registry: { get: () => null },
+      helpers: { spawnEntity: (spec) => ({ ...spec, id: 2, alive: true }) } });
+    made.init();
+    return made;
+  };
+  const shown = () => events.filter((e) => e.type === 'swarm:callinQueued').at(-1).payload;
+  // Two bought charges, on the run's own ledger as the armory writes them.
+  const charge = (callinId) => ({ kind: 'swarm_callin', callinId, count: 1 });
+  st.run = { ...st.run, phase: 'active', modifiers: [charge('turret_drop'), charge('decoy')] };
+  let director = boot();
+  director.update(1 / 60, st);
+  assert.deepEqual(shown(), { pending: 2, callinId: 'turret_drop' });
+  assert.equal(events.find((e) => e.type === 'swarm:teach').payload.verb, 'contextWheel', 'the pilot is told where it is');
+  // The same actions.callIn edge the wheel's tap mints spends the oldest and re-publishes.
   st.input.actions.callIn = true;
   director.update(1 / 60, st);
-  assert.equal(director.callinState().queued, 0);
-  assert.deepEqual(events.at(-1), { type: 'swarm:callinQueued', payload: { pending: 0, callinId: 'turret_drop' } });
+  assert.deepEqual(shown(), { pending: 1, callinId: 'decoy' });
+  // A run picked up again later still has what it bought.
+  st.input.actions.callIn = false;
+  director = boot();
+  director.update(1 / 60, st);
+  assert.deepEqual(shown(), { pending: 1, callinId: 'decoy' });
+  // Between rounds the slice goes and a press spends nothing.
+  st.run.phase = 'draft';
+  st.input.actions.callIn = true;
+  director.update(1 / 60, st);
+  assert.deepEqual(shown(), { pending: 0, callinId: null });
+  assert.equal(director.callinState().queued, 1);
 });

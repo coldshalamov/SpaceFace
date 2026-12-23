@@ -215,12 +215,12 @@ const fortify = (deviceId, bodies) => ({
 });
 const legendary = (id, fire) => ({ name: `legendary ${id}`,
   begin: ({ at }) => { fire(h.registry.get('survivalArena')._legendaries, at); } });
+const callIn = (callinId) => {
+  state.run.modifiers.push({ kind: SWARM_CALLIN_RECORD_KIND, callinId, count: 1 });
+  assert.equal(callins().callIn(state, state.run, callinId), true, 'the charge is spent');
+};
 const strike = (callinId) => ({ name: `call-in ${callinId}`, reach: callinId === 'orbital_lance' ? 320 : 70,
-  begin: ({ at }) => {
-    state.run.modifiers.push({ kind: SWARM_CALLIN_RECORD_KIND, callinId, count: 1 });
-    state.input.aimAngle = 0;
-    assert.equal(callins().callIn(state, state.run, callinId), true, 'the strike is spent');
-  } });
+  begin: () => { state.input.aimAngle = 0; callIn(callinId); } });
 
 const rest = [
   { name: 'drift bomb', reach: 25, ticks: 240,
@@ -253,7 +253,7 @@ const rest = [
   fortify('kinetic_turret', [[-60, 0]]),
   fortify('tesla_pair', [[0, -50], [0, 50]]),
   ...['turret_drop', 'drone_wing'].map((callinId) => ({ name: `call-in ${callinId}`, ticks: 400,
-    begin: () => { assert.equal(callins().callIn(state, state.run, callinId), true); },
+    begin: () => callIn(callinId),
     end: () => callins().teardown() })),
   strike('smart_bomb'), strike('orbital_lance'),
   legendary('second_sun', (powers, at) => powers._secondSun(state, { x: at.x + 5, z: at.z })),

@@ -6546,52 +6546,6 @@ export const vfx = {
         _impactOpts.angVel = 0; _impactOpts.rot = NaN;
         this._suppressBreakupGas = false;
       }
-    } else if (classId === 'small' && p && p.type === 'ship'
-      && !krakenPieces && !mineralSource && sourceMaterial !== 'fuel'
-      && this._arcadeStructural && this._arcadeStructural.shards
-      && !this._tableVfxCulled(pos.x, pos.z)) {
-      // Compact lit 3D hull shards for light craft kills (Wasps/scouts) carrying ship momentum
-      // downrange without enlarging the flash or altering medium/capital breakup composition.
-      const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);
-      const spec = this._smallKillShardSpec || (this._smallKillShardSpec = {
-        priority: 0.78, life: 1.05, delay: 0,
-        x: 0, y: 0.9, z: 0, vx: 0, vy: 4, vz: 0,
-        drag: 0.65, gravity: -11,
-        angle: 0, angularVelocity: 8, pitch: 0, pitchVelocity: 7, roll: 0, rollVelocity: 7,
-        length0: 1.8, length1: 1.8, width0: 1.0, width1: 1.0,
-        minWidthPixels: 2.5, minLengthPixels: 3.6,
-        intensity: 1, color: 0xffd28e, endColor: 0x4b433d,
-      });
-      const baseSeed = mixArcadeVictimId(p.id);
-      const shardCount = this._isReduced() ? 2 : 4;
-      const baseDir = req.hasDir ? Math.atan2(req.dirZ, req.dirX) : (baseSeed % 628) * 0.01;
-      const pieceLen = Math.max(1.4, Math.min(3.2, radius * 0.28));
-      for (let k = 0; k < shardCount; k++) {
-        const jitter = explosionPattern01(baseSeed, 'rupture', k, 72);
-        const a = baseDir + ((k + jitter) / shardCount - 0.5) * 2.45;
-        const tumble = explosionPattern01(baseSeed, 'rupture', k, 73) * Math.PI * 2;
-        const rate = 7 + 3 * explosionPattern01(baseSeed, 'rupture', k, 74);
-        const sp = 24 + (((baseSeed >>> (k * 4 + 1)) & 15) / 15) * 42;
-        spec.priority = Math.max(0.72, admission.admissionPriority);
-        spec.life = 0.85 + (((baseSeed >>> (k * 2)) & 7) / 7) * 0.55;
-        spec.x = local.x + Math.cos(a) * radius * 0.22;
-        spec.y = 0.9 + (k % 2) * 0.5;
-        spec.z = local.z + Math.sin(a) * radius * 0.22;
-        spec.vx = req.velX + Math.cos(a) * sp;
-        spec.vy = 3.2 + (k % 3) * 1.6;
-        spec.vz = req.velZ + Math.sin(a) * sp;
-        spec.angle = a;
-        spec.angularVelocity = -angVel + (explosionPattern01(baseSeed, 'rupture', k, 75) - 0.5) * 6;
-        spec.pitch = a * 0.6;
-        spec.pitchVelocity = Math.cos(tumble) * rate;
-        spec.roll = a * 0.4;
-        spec.rollVelocity = Math.sin(tumble) * rate;
-        spec.length0 = pieceLen * (0.85 + (k % 2) * 0.3);
-        spec.length1 = spec.length0;
-        spec.width0 = spec.length0 * 0.55;
-        spec.width1 = spec.width0;
-        this._arcadeStructural.shards.spawn(spec);
-      }
     }
     if (this._leanEffects?.fragments) {
       const local = this._toLocalXZ(pos.x, pos.z, this._spawnLocalXZ);

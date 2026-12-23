@@ -2390,7 +2390,7 @@ export const input = {
       pull: null, shove: null, pin: null, bomb: null, rig: null,
       // OVH-01c2 — the deep-cast hold measured at the release fire, in sim ticks (0 = tap).
       deployWellHoldTicks: 0, deployRepulsorHoldTicks: 0, deployMassSeedHoldTicks: 0,
-      chargeThrowHoldTicks: 0, swarmBombThrowHoldTicks: 0, dropBombHoldTicks: 0,
+      chargeThrowHoldTicks: 0, dropBombHoldTicks: 0,
     });
     acts.tetherPreview = null;
     acts.pullAimX = acts.pullAimZ = acts.pinAimX = acts.pinAimZ = acts.bombAimX = acts.bombAimZ = null;
@@ -2426,7 +2426,7 @@ export const input = {
       acts.toggleSkimCollector = false;
       acts.dropBomb = false; acts.cycleBomb = false; acts.jettisonLot = false; acts.jettisonLotAll = false;
       acts.deployWellHoldTicks = 0; acts.deployRepulsorHoldTicks = 0; acts.deployMassSeedHoldTicks = 0;
-      acts.chargeThrowHoldTicks = 0; acts.swarmBombThrowHoldTicks = 0; acts.dropBombHoldTicks = 0;
+      acts.chargeThrowHoldTicks = 0; acts.dropBombHoldTicks = 0;
       // A screen, dock or death over a power grip cancels it: the key-up afterwards fires nothing.
       this._cancelPowerHolds(state);
       // The power read slots neutralize with the rest of the contract — a key still physically
@@ -2971,7 +2971,6 @@ export const input = {
     const bombDetonates = fire.bomb && armedOrdnanceCounts(state).total > 0;
     const bombThrowsCharge = fire.bomb && !bombDetonates && bombUsesCharge(state);
     acts.chargeThrow = bombThrowsCharge;
-    acts.swarmBombThrow = false;
     acts.dropBomb = fire.bomb && !bombDetonates && !bombThrowsCharge;
     acts.chargeDetonate = bombDetonates;
     // The LB+B decision was resolved once in _deviceSelect (reset at the top of update):
@@ -2994,7 +2993,6 @@ export const input = {
     acts.deployRepulsorHoldTicks = fire.shove ? holdTicks.shove : 0;
     acts.deployMassSeedHoldTicks = fire.pin ? holdTicks.pin : 0;
     acts.chargeThrowHoldTicks = bombThrowsCharge ? holdTicks.bomb : 0;
-    acts.swarmBombThrowHoldTicks = acts.swarmBombThrow ? holdTicks.bomb : 0;
     acts.dropBombHoldTicks = acts.dropBomb ? holdTicks.bomb : 0;
     // R17: 5 is the Plow, always. The skim scoop has no key of its own on the power bar; a scoop
     // the planet runtime left running is turned off by the same press so it can never run unseen.

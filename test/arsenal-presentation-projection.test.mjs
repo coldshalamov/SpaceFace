@@ -199,7 +199,7 @@ function bootInput() {
   state.settings.gameplay = { ...(state.settings.gameplay || {}), powerFire: 'press' };
   const host = sim.registry.get('input');
   const tap = (code) => { applyFlightKeyEvent(host, { code, pressed: true }); sim.step(); applyFlightKeyEvent(host, { code, pressed: false }); };
-  const flags = () => ['chargeThrow', 'chargeDetonate', 'swarmBombThrow', 'dropBomb', 'toggleClearingCone', 'toggleSkimCollector']
+  const flags = () => ['chargeThrow', 'chargeDetonate', 'dropBomb', 'toggleClearingCone', 'toggleSkimCollector']
     .filter((f) => state.input.actions[f] === true);
   return { sim, state, tap, flags };
 }

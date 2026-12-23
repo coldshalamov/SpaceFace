@@ -201,20 +201,18 @@ test('(d) overlapping lance fields: the shared hull takes one packet and one sho
   for (const body of [A, B, V]) assert.equal(queuedImpulses(body).length, 2, 'one shove per column');
 });
 
-// Base law: isHostileHull (swarmCallins) is alive + not-the-player + type ship/drone —
-// there is no team check, so a team-0 escort in the column is thrown and packeted like
-// any hull; only the player hull itself is exempt. The bomb's damage pass additionally
-// excludes anchored bodies (its gather used includeAnchored:false): a landmark-flagged
-// ship is thrown but takes no packet, and a loose pickup is thrown with no packet either.
-test('(e) allied traffic: escorts are in the blast, the pilot and anchored/landmark hulls are not packeted', () => {
+// The pilot's own side is never struck (swarmCallins isFriendly): a called turret or escort in the
+// blast is neither thrown nor hurt. The bomb's damage pass also skips anchored bodies: a
+// landmark-flagged ship is thrown but takes no packet, and a loose pickup is thrown with no packet either.
+test('(e) allied traffic: the pilot and his escorts are left alone, and anchored/landmark hulls are not packeted', () => {
   const lance = bootCallins({ stock: [['orbital_lance', 1]] });
   const ally = spawnBody(lance, { team: 0, pos: { x: 10, z: 0 } });
   const hostile = spawnBody(lance, { team: 1, pos: { x: 20, z: 0 } });
   lance.state.player.tether = { active: true, targetId: ally.id };
   pressCallin(lance);
   strikeLances(lance);
-  assert.deepEqual(packetTargets(lance), [ally.id, hostile.id]);
-  assert.equal(queuedImpulses(ally).length, 1);
+  assert.deepEqual(packetTargets(lance), [hostile.id]);
+  assert.equal(queuedImpulses(ally).length, 0);
   assert.equal(queuedImpulses(lance.player).length, 0, 'the pilot standing in the column takes nothing');
 
   const bomb = bootCallins({ stock: [['smart_bomb', 1]] });
@@ -223,9 +221,10 @@ test('(e) allied traffic: escorts are in the blast, the pilot and anchored/landm
   const ore = spawnBody(bomb, { type: 'pickup', team: 0, pos: { x: 70, z: 0 } });
   const landmark = spawnBody(bomb, { team: 1, pos: { x: 80, z: 0 }, data: { landmark: true } });
   pressCallin(bomb);
-  assert.deepEqual(packetTargets(bomb), [bombAlly.id, bombHostile.id]);
+  assert.deepEqual(packetTargets(bomb), [bombHostile.id]);
   for (const packet of bomb.damagePackets) assert.equal(packet.packet.channels.kinetic, SMART_BOMB_DAMAGE);
-  assert.ok(queuedImpulses(bombAlly)[0].x > 0, 'the escort is thrown outward with the room');
+  assert.equal(queuedImpulses(bombAlly).length, 0, 'the escort keeps its place');
+  assert.ok(queuedImpulses(bombHostile)[0].x > 0, 'the hostile is thrown outward with the room');
   assert.equal(queuedImpulses(ore).length, 1, 'loose cargo rides the throw, no packet');
   assert.equal(queuedImpulses(bomb.player).length, 0);
   assert.equal(landmark.alive, true, 'fixture: the landmark hull was in the room and unpacketed');

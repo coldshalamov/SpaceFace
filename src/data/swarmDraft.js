@@ -496,6 +496,20 @@ export function swarmCallinCount(run, callinId) {
   return total;
 }
 
+/** Every charge the run still holds, bought first goes first: how many, and which is next. */
+export function swarmCallinPile(run) {
+  let pending = 0;
+  let next = null;
+  if (run?.ruleset === SWARM_RULESET && Array.isArray(run.modifiers)) {
+    for (const record of run.modifiers) {
+      if (record?.kind !== SWARM_CALLIN_RECORD_KIND || !CALLIN_BY_ID.has(record.callinId) || !(record.count >= 1)) continue;
+      pending += Math.floor(record.count);
+      next ??= record.callinId;
+    }
+  }
+  return { pending, next };
+}
+
 // ── the hull patch ──
 //
 // The weld sells the whole hull back at one flat price and throws the armor in. The patch

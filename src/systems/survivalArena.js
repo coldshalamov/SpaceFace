@@ -66,7 +66,7 @@ import { Masks } from '../core/entity.js';
 import { readPhysicsTelemetry, requestPhysicsTelemetry, writePhysicsControl, queuePhysicsImpulse, resolvePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { inheritFractureCredit, keepBreakupBody, pressWreck, reserveFracture } from './hullFracture.js';
 import { ensureCombatant } from '../combat/runtime.js';
-import { haulKeepIds } from '../combat/haulState.js';
+import { haulKeepIds, pilotJustThrew } from '../combat/haulState.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { HAUL_BALL_TAG, HAUL_THROW_TAG } from '../combat/killCausality.js';
 import { resolveWallImpact, wallBankDeltaV, readRecentImpulseProvenance, readPlayerAssistChain, IMPULSE_PROVENANCE_MAX_AGE_TICKS, PLAYER_TERRAIN_CRUMPLE_LAW } from '../combat/impulseKernel.js';
@@ -133,6 +133,7 @@ import { createSwarmCardTricks } from './swarmCardTricks.js';
 import { createSwarmCallinsDirector } from './swarmCallins.js';
 import { createFreightLaneDirector } from './freightLane.js';
 import { createSwarmFloorDirector } from './swarmFloor.js';
+import { SWARM_VIEW_KEEP_RADIUS } from './swarmArena.js';
 import { createHazardTotemDirector } from './hazardTotems.js';
 import { createLaunchTotemDirector } from './launchTotem.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
@@ -1074,7 +1075,7 @@ export const survivalArena = {
     this._legendaries.init();
     this._cardTricks = createSwarmCardTricks(ctx);
     this._cardTricks.init();
-    // SEED-SW-01..07 — the call-in director rides the same fixed slot: the bomb edge is resolved
+    // SEED-SW-01..07 — the call-in director rides the same fixed slot: the Call-in press is resolved
     // here, and the wave teardown removes every called body with the room.
     this._callins = createSwarmCallinsDirector(ctx);
     this._callins.init();
@@ -1095,7 +1096,6 @@ export const survivalArena = {
     this._plateTheft = createPlateTheft(ctx);
     this._plateTheftPlan = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    this._unsubs.push(this.bus.on('run:modifierRecorded', (p) => this._onCallinRecorded(p)));
     this._unsubs.push(this.bus.on('run:wavePlanned', (p) => this._onWavePlanned(p)));
     this._unsubs.push(this.bus.on('swarm:floorPadBought', (sale) => {
       if (sale?.padId !== 'foundry-forge' || sale.kind !== 'forge' || !this._hall) return;
@@ -1418,13 +1418,6 @@ export const survivalArena = {
   },
 
   // ---- install --------------------------------------------------------------
-
-  /** Every bought call-in charge queues for the player's Call-in press. */
-  _onCallinRecorded(payload) {
-    const record = payload && payload.record;
-    if (!record || record.kind !== 'swarm_callin') return;
-    this._callins?.queueCallin(record.callinId);
-  },
 
   _onWavePlanned(payload) {
     const currentRun = liveSurvivalRun(this.state);
@@ -3099,7 +3092,7 @@ export const survivalArena = {
       if (!toy || toy.solid !== true) continue;
       const deferredMachine = this._deferredFields != null
         && (toy.kind === 'furnace' || toy.kind === 'shutter' || (toy.kind === 'crusher' && !toy.ram));
-      const entity = this._spawnRoomSolid(toy, roomSolidId(w, toy.id),
+      const entity = this._takeBackProp(toy, roomSolidId(w, toy.id)) || this._spawnRoomSolid(toy, roomSolidId(w, toy.id),
         { machineDormant: deferredMachine, clearPilot: toy.propRole !== 'spill_crate' });
       if (entity && entity.id != null) {
         this._roomIds.push(entity.id);
@@ -3109,6 +3102,26 @@ export const survivalArena = {
         if (toy.dynamic === true) requestPhysicsTelemetry(entity);
       }
     }
+  },
+
+  /**
+   * A prop (Cryo's Heat Core and coolant tank) is the one of its kind: the room's law follows its body. The
+   * one the pilot carried or threw out of the last round is the room's again, where it is, and no second is
+   * set up beside it. One he threw out of his sight goes, and a new one stands at its dock.
+   */
+  _takeBackProp(toy, solidId) {
+    const { state } = this;
+    if (toy.kind !== 'prop' || !state.entityList) return null;
+    const body = state.entityList.find(e => e.alive !== false && e.data?.roomToyId === toy.id && e.data.roomOwner == null);
+    if (!body) return null;
+    const pilot = playerAnchor(state);
+    if (Math.hypot(body.pos.x - pilot.x, body.pos.z - pilot.z) > SWARM_VIEW_KEEP_RADIUS) {
+      body.alive = false;
+      return null;
+    }
+    body.data.roomOwner = ARENA_ROOM_OWNER;
+    body.data.roomSolidId = solidId;
+    return body;
   },
 
   /**
@@ -3209,8 +3222,8 @@ export const survivalArena = {
 
   /**
    * Tag-checked release: only entities carrying our roomOwner tag ever die here. Between two rounds of
-   * Swarm what the pilot has on his Rope, or in the air from his last throw, is let out of the room
-   * instead: a loose body like any other from then on.
+   * Swarm what the pilot has on his Rope, or threw a moment ago, is let out of the room instead: a loose
+   * body like any other from then on.
    */
   _releaseRoom(reason, betweenRounds = false) {
     const load = this._crane?.body;
@@ -3241,7 +3254,8 @@ export const survivalArena = {
       if (!solid || solid.alive === false) continue;
       if (!solid.data || solid.data.roomOwner !== ARENA_ROOM_OWNER) continue;
       // The room's machines (type station) go with the room whatever hangs on them, and so do the crane's billets.
-      if (kept?.has(id) && solid.type !== 'station' && !billets?.includes(solid)) {
+      const machine = solid.type === 'station' && solid.data.roomKind !== 'prop';
+      if (kept && (kept.has(id) || pilotJustThrew(state, solid)) && !machine && !billets?.includes(solid)) {
         delete solid.data.roomOwner;
         delete solid.data.roomSolidId;
         continue;
