@@ -2051,7 +2051,7 @@ export const crucibleScreen = {
       if (res.ghostHash != null && lastGhostRowByHash(doorProfile, res.ghostHash)) raceGhost = true;
       shareNote.textContent = `Code loaded — seed ${res.seed}`
         + (res.mutators.length ? `, ${counted(res.mutators.length, 'mutator', 'mutators')}` : '')
-        + (res.zeroScrapOpening ? ' · 0 Scrap. Choose your starting equipment next' : '')
+        + (res.zeroScrapOpening ? ' · 0 Scrap' : '')
         + '.';
       cue('confirm');
       syncHull();
@@ -2426,7 +2426,6 @@ export const crucibleScreen = {
       if (wagerThreats) payload.swarmThreats = wagerThreats;
       if (!conveyor && zeroScrapOpening()) {
         payload.zeroScrapOpening = true;
-        if (payload.hullId === 'ship_saucer') payload.retryOpeningEquipment = { hullId: payload.hullId, gun: null };
       }
       const offer = currentGhostOffer();
       let ghostHash = !conveyor && raceGhost && offer.available ? offer.hash : null;
@@ -2621,7 +2620,7 @@ export const crucibleScreen = {
         const setup = swarmPlaySetup({ arenaId, hullId, gunDefId: playGun, stake });
         if (!setup || !playHulls().some(choice => choice.hullId === hullId)
             || setup.hullId !== hullId || setup.arenaId !== arenaId
-            || (hullId !== 'ship_saucer' && (!playGun || setup.retryOpeningEquipment?.gun?.defId !== playGun))) {
+            || (hullId !== 'ship_saucer' && (!playGun || setup.loadout?.[0]?.defId !== playGun))) {
           cue('deny');
           ctx.bus.emit('toast', { text: 'That setup is unavailable. Choose another ship, arena or gun.', kind: 'error', ttl: 4 });
           return;
@@ -2629,7 +2628,7 @@ export const crucibleScreen = {
         launching = true;
         cue('confirm');
         rememberSwarmStake(stake);
-        rememberSwarmDoorPick({ arenaId: setup.arenaId, hullId, gunDefId: setup.retryOpeningEquipment?.gun?.defId || null });
+        rememberSwarmDoorPick({ arenaId: setup.arenaId, hullId, gunDefId: setup.loadout?.[0]?.defId || null });
         if (!requestSharedCrucibleRun(ctx.bus, setup, SWARM_RULESET)) launching = false;
       };
       const front = createSwarmPlayFront({
@@ -4325,9 +4324,9 @@ function unavailableSwarmPick(setup) {
   if (!setup?.zeroScrapOpening) return null;
   if (!crucibleHullChoices().some(hull => hull.hullId === setup.hullId && hull.earned)) return 'ship';
   if (!COMBAT_LAB_ARENAS.some(room => room.id === setup.arenaId)) return 'arena';
-  const gun = setup.retryOpeningEquipment?.gun;
+  const gun = setup.loadout?.[0];
   if (gun && !swarmOpeningGuns(setup.hullId).some(row =>
-    row.defId === gun.defId && row.offerId === gun.offerId && row.slotIndex === gun.slotIndex)) return 'gun';
+    row.defId === gun.defId && row.slotIndex === gun.slotIndex)) return 'gun';
   return null;
 }
 

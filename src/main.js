@@ -156,10 +156,8 @@ export async function requestSwarmWorkerRestart(bus, checkpoint, isCurrent) {
   const { swarmSeed: seed, arenaId, hullId, stake, swarmThreats, practice, dailyDateKey, weeklyMutatorId, ghostHash } = checkpoint;
   const setup = swarmPlaySetup({ seed, arenaId, hullId, stake });
   if (!setup) return false;
-  // Give the pilot a working armory before Round 1, even after a quick-start or Draftless run.
-  delete setup.retryOpeningEquipment;
   return requestCrucibleRun(bus, {
-    ...setup, swarmThreats: swarmThreats?.filter((id) => id !== 'draftless'), practice, dailyDateKey, weeklyMutatorId, ghostHash,
+    ...setup, swarmThreats, practice, dailyDateKey, weeklyMutatorId, ghostHash,
   }, SWARM_RULESET);
 }
 
@@ -782,11 +780,7 @@ async function bootBody(handoff = null) {
       if (!resumingCheckpoint) return;
       const load = getLoadSession(state.render);
       const { veil, requirement } = load;
-      if (state.mode === 'loading' && veil?.liftReason === 'opening-armory') {
-        // The reconnect modal traps input. Hand it over as soon as the armory is visible,
-        // but keep the retry budget until the replacement worker presents flight.
-        failurePresenter.setReconnecting('worker', false);
-      } else if (state.mode === 'flight' && veil.liftReason === 'first-draw' && !veil.opaque && !veil.holdsSim
+      if (state.mode === 'flight' && veil.liftReason === 'first-draw' && !veil.opaque && !veil.holdsSim
           && requirement?.matchesKey({ generation: state.render.admissionRunGeneration,
             arrival: state.world?.currentSectorId, contextEpoch: state.contextRestoreSeq })
           && requirement.verdict().kind === 'ready') finishWorkerRestart();
@@ -1136,7 +1130,7 @@ async function bootBody(handoff = null) {
     // Dev-only Swarm round jump (G17-01): `?swarmRound=N` skips the title and launches a
     // Swarm run whose first wave is round N — the workbench route builders use to see round
     // 20+ without playing twenty rounds. `?swarmArena=<id or door name>` picks the room; the
-    // run rides the real SWARM-04 checkpoint seam, so the opening armory is funded by the
+    // run rides the real SWARM-04 checkpoint seam, so the floor is funded by the
     // checkpoint purse a player-earned mid-ladder start would pay. Absent: nothing happens.
     SF_DEBUG_ONLY: if (SF_DEBUG && !recoveryBoot && typeof location !== 'undefined'
       && new URLSearchParams(location.search).has('swarmRound')) {
@@ -1149,7 +1143,7 @@ async function bootBody(handoff = null) {
       const { SWARM_RULESET } = await import('./data/swarmMode.js');
       const start = swarmStartAtRound(devSwarmQuery.get('swarmRound'));
       const arenaId = crucibleArenaIdForName(devSwarmQuery.get('swarmArena')) || CRUCIBLE_ARENA_ID;
-      // `?swarmHull=<ship id>` flies that hull (bare, armory kit) so a probe can reproduce a
+      // `?swarmHull=<ship id>` flies that hull (starting gun) so a probe can reproduce a
       // report made in a specific ship; absent, the default starter flies.
       const devSwarmHull = devSwarmQuery.get('swarmHull');
       const devSwarmArgs = {
@@ -1166,22 +1160,7 @@ async function bootBody(handoff = null) {
           (setup.issues || []).map((issue) => `${issue.path}: ${issue.message}`).join('; '));
       } else {
         console.log(`[SpaceFace] dev swarm route armed: round ${start.startWave} in ${arenaId} (checkpoint purse ${start.purse})`);
-        // The checkpoint start lands in the opening armory, but crucibleDraft is a deferred-wave
-        // screen: launching before registration settles strands the draft phase on an "unknown
-        // screen" warning. Wait for the same uiRoot registry the ordinary door rides, then fire.
-        let waited = 0;
-        const launchWhenArmoryKnown = () => {
-          const ui = registry.get('ui');
-          const manager = ui && (ui.screenManager || ui.manager);
-          if (manager && typeof manager.hasScreen === 'function' && manager.hasScreen('crucibleDraft')) {
-            requestCrucibleRun(bus, setup, SWARM_RULESET);
-            return;
-          }
-          waited += 1;
-          if (waited < 1200) setTimeout(launchWhenArmoryKnown, 100); // ~2 min, then the log speaks
-          else console.error('[SpaceFace] dev swarm route gave up waiting for the crucibleDraft screen to register');
-        };
-        setTimeout(launchWhenArmoryKnown, 300);
+        requestCrucibleRun(bus, setup, SWARM_RULESET);
       }
     }
     // Dev-only Adventure sector jump (G17-02): `?sector=<id>` skips the title and launches a
@@ -1217,20 +1196,14 @@ async function bootBody(handoff = null) {
         resumingCheckpoint = true;
         bus.emit('game:load', checkpoint.load ?? { slot: checkpoint.slot });
       } else if (checkpoint?.newGame && typeof checkpoint.newGame === 'object') {
-        if (checkpoint.newGame.crucibleSetup && !uiSys?.screenManager?.hasScreen('crucibleDraft')) {
-          await uiSys?._screenRegistrationPromise;
-        }
         if (workerFailureHandled) return;
         resumingCheckpoint = true;
         bus.emit('game:new', checkpoint.newGame);
       } else if (Number.isFinite(checkpoint?.swarmSeed)) {
-        // Unlike a title click, recovery can launch before the deferred armory registers.
-        if (!uiSys?.screenManager?.hasScreen('crucibleDraft')) await uiSys?._screenRegistrationPromise;
         if (workerFailureHandled) return;
         resumingCheckpoint = true;
-        if (!uiSys?.screenManager?.hasScreen('crucibleDraft')
-          || !await requestSwarmWorkerRestart(bus, checkpoint, () => !workerFailureHandled)) {
-          recoverWorkerFailure(new Error('Swarm could not restart at the opening armory.'));
+        if (!await requestSwarmWorkerRestart(bus, checkpoint, () => !workerFailureHandled)) {
+          recoverWorkerFailure(new Error('Swarm could not restart.'));
         }
       } else finishWorkerRestart();
     } else if (handoff) handoff.replayIntents(handoff.takeIntents());
@@ -1267,7 +1240,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
   let newGamePlus = null;
   let acceptedOpeningRoom = preparedOpeningRoom;
   let roomAdmitted = false;
-  // A prepared armory Retry reuses its previously admitted turn. The
+  // A graphics Retry reuses its previously admitted turn. The
   // subsequent correlated physicsPrep confirms the new loading generation.
   let launchRoster = preparedOpeningRoom?.publication;
   if (laneCommandSink() && !pageSimHost.bindRun(runTransitionGuard, transitionToken, {
@@ -1289,7 +1262,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
     const run = state.run;
     return !roomAdmitted && room && workerIsUsable() && player?.alive && player.id === room.playerId
       && player.occupantGeneration === room.occupantGeneration && state.simTime === room.simTime
-      && run?.kind === 'survival' && run.ruleset === SWARM_RULESET && run.phase === 'draft'
+      && run?.kind === 'survival' && run.ruleset === SWARM_RULESET && run.phase === 'active'
       && run.seed === room.seed && run.wave === room.wave ? room : null;
   };
   const result = await runNewGameStartTransition({
@@ -1342,21 +1315,12 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
         resetRunUiState(state);
         const run = state.run;
         const prepared = bootResult.crucible;
-        const startWave = Number.isInteger(run?.telemetry?.startWave) ? run.telemetry.startWave : 1;
-        const draft = state.survivalDraftPublic;
         const player = state.entities.get(state.playerId);
         const hull = state.player.ownedShips?.[state.player.activeShipIndex];
-        if (prepared?.ok && prepared.phase === 'draft' && hull?.defId === prepared.hullId
+        if (prepared?.ok && prepared.phase === 'active' && hull?.defId === prepared.hullId
             && player?.alive && player.id === prepared.playerId
-            && run?.kind === 'survival' && run.ruleset === SWARM_RULESET && run.phase === 'draft'
-            && run.wave === startWave - 1 && Number.isFinite(run.credits)
-            && draft?.wave === run.wave && draft.offers?.length) {
-          await loadingPresenter.reviewOpeningArmory({ wave: run.wave, isCurrent });
-          if (!isCurrent()) return;
-          // A review that ends unanswered (a real hang, already skipped to the current loadout) never
-          // fails the start: the launch goes on with whatever fit the player has.
-          const fittedPlayer = state.entities.get(state.playerId);
-          acceptedOpeningRoom = { publication: launchRoster, playerId: fittedPlayer?.id, occupantGeneration: fittedPlayer?.occupantGeneration,
+            && run?.kind === 'survival' && run.ruleset === SWARM_RULESET && run.phase === 'active') {
+          acceptedOpeningRoom = { publication: launchRoster, playerId: player.id, occupantGeneration: player.occupantGeneration,
             simTime: state.simTime, seed: run.seed, wave: run.wave };
         }
         return;

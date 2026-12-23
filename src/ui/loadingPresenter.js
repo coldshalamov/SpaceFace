@@ -31,15 +31,8 @@ const LAUNCH_STAGE = Object.freeze({ id: 'launching', progress: .05, label: 'Lau
 // and covers the press. Everything the launch does next — the reply's run-start event replay, the
 // ship rebuild, the first loading frame — lands behind the picture instead of freezing the door.
 const NO_ART = { updateProgress() {}, start() {}, stop() {}, destroy() {} };
-// The opening armory that has not shown is skipped for the player, never failed: the run starts on
-// the current loadout. Time with no presented frame means the machine is busy and is not counted;
-// time with frames advancing and no dialog means the dialog should have appeared, and counts, but only after 10 s: a normal slow mount on a weak laptop with frames still
-// flowing takes 4-6 s, and a false skip costs the armory on every launch. An
-// absolute ceiling bounds the whole wait whatever the renderer does.
-const OPENING_ARMORY_LIVE_LIMIT_MS = 10000;
-const OPENING_ARMORY_CEILING_MS = 30000;
 export const AGAIN_PREROLL = Object.freeze({ frames: 2, capMs: 300 });
-const NOOP = { show() {}, hide() {}, setWorkerWait() {}, reviewOpeningArmory: () => Promise.resolve(false), destroy() {} };
+const NOOP = { show() {}, hide() {}, setWorkerWait() {}, destroy() {} };
 // Row 473 — the loading shell names where the player is going. Boot stages are not a destination:
 // the cold boot is headed for the title, which the wordmark already names, so it prints nothing
 // ("Command deck" sat jammed under the wordmark on the desktop build and meant nothing to a stranger).
@@ -364,7 +357,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   let workTimer = null, pendingWork = null, pendingWorkReceipt = null, accumulator = null, disposed = false;
   let startupFailure = null, failurePane = null;
   let newGamePending = false;
-  let openingArmoryReview = null;
   // Run Over's Again is the same room with the same fit, already resident: its veil keeps the
   // smooth-frame check but with a shorter run and cap. A run that ended and was not left (no
   // exit to the menu) makes the next Crucible launch an Again.
@@ -436,8 +428,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     const veil = getLoadSession(render).veil;
     veil.shownAt = at;
     veil.shownSource = source;
-    // A launch can raise the shell more than once (the press, then the re-cover after the opening
-    // armory). The last few are kept so a soak can time the press from its own click.
+    // Keep the last few so a soak can time the press from its own click.
     const shows = Array.isArray(veil.shows) ? veil.shows : (veil.shows = []);
     shows.push({ at, source });
     if (shows.length > 4) shows.splice(0, shows.length - 4);
@@ -1113,7 +1104,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   const buildStallWatch = (mod) => {
     if (realStallWatch || disposed) return;
     foregroundGauge = mod.createLoadForegroundGauge();
-    const stallCanCount = () => visible() && !disposed && !startupFailure && !openingArmoryReview?.mounted
+    const stallCanCount = () => visible() && !disposed && !startupFailure
       // Starting and posted operations already have a worker progress deadline.
       && !state?.render?.laneLoading && foregroundGauge.foreground() && !mod.loadContextRecovering(state);
     realStallWatch = mod.createLoadStallWatch({
@@ -1189,7 +1180,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     // cannot rewind it. The first presenter inherits the entry worker's existing boot progress.
     const replacing = source === 'launch-press' || stage.reset === true;
     if (replacing) {
-      if (openingArmoryReview) finishOpeningArmoryReview(false);
       stopUpdates(); terminalArt?.stop(); detachPointer();
       if (requirementWatch) releaseRequirement('superseded');
     }
@@ -1205,8 +1195,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       delete overlay.dataset.veilScene;
       delete overlay.dataset.firstPlayableFrameAt;
     }
-    if (fresh && !openingArmoryReview?.mounted) {
-      // The re-cover after the opening armory is the same launch: it keeps the press's census.
+    if (fresh) {
       veilProgramBaseline = programCensus(state?.render?.renderer);
       clearResidentLift(state?.render);
     }
@@ -1296,17 +1285,11 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     };
     release.raf = requestUiFrame(check);
   }
-  function hide({ completed = true, releaseAfterReveal = false, submitted = false, launchContinues = false } = {}) {
+  function hide({ completed = true, releaseAfterReveal = false, submitted = false } = {}) {
     const tStart = now();
-    // The opening armory uncovers the room in the middle of a launch: that launch still needs its
-    // required picture, so only the listener goes and the re-cover joins again.
-    const flipped = visible();
-    if (releaseAfterReveal && requirementWatch) endedRequirements.add(requirementWatch.requirement);
-    releaseRequirement('hidden', { cancel: !launchContinues && !releaseAfterReveal });
-    // B5: a hide that is not the armory mid-launch view ends the retained
-    // failure's lifetime too — but a requirement Retry already reopened
-    // belongs to the new launch and is never cancelled here.
-    if (!launchContinues) dropRetainedRequirement('superseded');
+    releaseRequirement('hidden', { cancel: !releaseAfterReveal });
+    // A requirement reopened by Retry already belongs to the new launch.
+    dropRetainedRequirement('superseded');
     clearResidentLift(renderOwner());
     if (!releaseAfterReveal || disposed) releaseHoldNow();
     if (disposed) return;
@@ -1357,74 +1340,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     const count = state?.render?.renderer?.info?.render?.frame;
     return Number.isFinite(count) ? count : null;
   };
-
-  function openingArmoryPresented() {
-    const run = state?.run;
-    if (destinationRoute !== 'Crucible' || run?.kind !== 'survival'
-        || run.ruleset !== SWARM_RULESET || run.phase !== 'draft') return false;
-    const startWave = Number.isInteger(run.telemetry?.startWave) ? run.telemetry.startWave : 1;
-    if (run.wave !== startWave - 1) return false;
-    const dialog = document.querySelector?.(
-      '#screens > [data-screen="crucibleDraft"][aria-modal="true"][data-k-ready="1"].sf-crucible-armory',
-    );
-    return !!dialog?.getClientRects?.().length;
-  }
-
-  function finishOpeningArmoryReview(value) {
-    const review = openingArmoryReview;
-    if (!review) return;
-    openingArmoryReview = null;
-    clearTimeout(review.mountTimer);
-    review.resolve(value);
-  }
-
-  function reviewOpeningArmory({ wave, isCurrent }) {
-    if (disposed || !isCurrent() || state?.mode !== 'loading') return Promise.resolve(false);
-    finishOpeningArmoryReview(false);
-    return new Promise((resolve) => {
-      const review = { wave, isCurrent, resolve, mounted: false, mountTimer: null };
-      openingArmoryReview = review;
-      // Skip = the same request as the Keep current loadout key, so round 1 launches without a pick.
-      const reviewStart = Date.now();
-      let lastPoll = reviewStart;
-      let responsiveMs = 0;
-      let lastFrame = windowFrameNow();
-      let skipRequested = false;
-      let lastSkipAt = 0;
-      const checkMount = () => {
-        if (openingArmoryReview !== review) return;
-        if (!isCurrent() || state?.mode !== 'loading') { finishOpeningArmoryReview(false); return; }
-        if (openingArmoryPresented()) {
-          review.mounted = true;
-          if (state.render) getLoadSession(state.render).veil.liftReason = 'opening-armory';
-          hide({ completed: false, launchContinues: true });
-        } else {
-          const at = Date.now();
-          const frame = windowFrameNow();
-          // A stall credits at most one poll's worth: a long gap with one frame is a busy machine.
-          if (frame !== lastFrame) { responsiveMs += Math.min(at - lastPoll, 100); lastFrame = frame; }
-          lastPoll = at;
-          if (at - reviewStart >= OPENING_ARMORY_CEILING_MS) {
-            // The ceiling always ends the review: round 1 starts on the current loadout.
-            bus.emit('run:draftPickRequested', { offerId: null });
-            finishOpeningArmoryReview(true);
-            return;
-          }
-          if (responsiveMs >= OPENING_ARMORY_LIVE_LIMIT_MS
-              && (!skipRequested || at - lastSkipAt >= 500)) {
-            skipRequested = true;
-            lastSkipAt = at;
-            bus.emit('run:draftPickRequested', { offerId: null });
-          }
-          review.mountTimer = setTimeout(checkMount, 50);
-        }
-      };
-      // The boot reply settles the shelf before this call. Re-mount its existing real screen
-      // after the worker's New Game UI reset, and keep the loading clock held during fitting.
-      bus.emit('ui:pushScreen', { id: 'crucibleDraft', source: 'opening-armory' });
-      checkMount();
-    });
-  }
 
   function hideAfterFirstFlightFrame() {
     if (startupFailure || pendingRelease) return;
@@ -1495,7 +1410,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
         return;
       }
       if (!syncRequirement()) return;
-      const armoryPresented = (state?.mode === 'flight' || state?.mode === 'paused') && openingArmoryPresented();
       const paintAdvanced = windowFrameNow() > windowBaseline;
       // On the exact Adventure opening, `firstPlayableFrameAt` is itself the renderer's receipt that
       // a complete world canvas was submitted. Its mode change can arrive after that frame, making the
@@ -1511,7 +1425,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       const tScene = clockNow();
       const now = frameTime ?? clockNow();
       if (source === 'raf') preroll.frame(now, sceneReady);
-      if (armoryPresented || (sceneReady && preroll.settled(now))) {
+      if (sceneReady && preroll.settled(now)) {
         if (render) getLoadSession(render).veil.preroll = { ...preroll.snapshot(now), capped: preroll.capped(now), resident };
         cancelRevealWait();
         const expected = requirementWatch;
@@ -1519,7 +1433,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
           if (!current()) return;
           // The world draw may arrive later. Recheck the exact owner and
           // fatal gates before spending that submission.
-          if (!armoryPresented && takeInstalledReadiness()) {
+          if (takeInstalledReadiness()) {
             const lateGateFailure = readiness.takeHardAdmissionGateFailure?.(render, render?.admissionRunGeneration);
             if (lateGateFailure) {
               if (render) getLoadSession(render).veil.reveal = null;
@@ -1529,15 +1443,15 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
               return;
             }
           }
-          if (!armoryPresented && (expected !== requirementWatch || !requirementReady() || pendingFatalGates() > 0)) {
+          if (expected !== requirementWatch || !requirementReady() || pendingFatalGates() > 0) {
             if (render) getLoadSession(render).veil.reveal = null;
             waitAgain();
             return;
           }
-          owner.veil.liftReason = armoryPresented ? 'opening-armory' : 'first-draw';
+          owner.veil.liftReason = 'first-draw';
           owner.veil.liftAt = Math.round(clockNow());
           const firstPictureAt = render ? getLoadSession(render).paint.firstPlayableFrameAt : undefined;
-          if (!armoryPresented && !openingArmoryReview?.mounted && !disposed && !startupFailure && visible()
+          if (!disposed && !startupFailure && visible()
               && state?.mode === 'flight' && state.render === render && render.admissionRunGeneration === revealGeneration
               && render.contextLost !== true && Number.isFinite(firstPictureAt)) {
             // The overlay belongs to this document and this launch. Retail checks can read
@@ -1548,9 +1462,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
               stopLaunchWave = playLaunchWave(document, scene);
             }
           }
-          hide({ completed: !armoryPresented, releaseAfterReveal: !armoryPresented, submitted, launchContinues: armoryPresented });
+          hide({ releaseAfterReveal: true, submitted });
         };
-        if (!armoryPresented && owner.veil.openingSubmitted) {
+        if (owner.veil.openingSubmitted) {
           const onSubmit = () => { if (owner.veil.reveal === onSubmit) reveal(true); };
           owner.veil.reveal = onSubmit;
         } else reveal();
@@ -1649,7 +1563,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       retainedFailedRequirement = requirementWatch.requirement;
     }
     releaseRequirement('failed', { cancel: false });
-    finishOpeningArmoryReview(false);
     coverWorld(false);
     releaseHoldNow();
     cancelRevealWait(); clearWork(); accumulator = null; pendingWork = null; session++;
@@ -1772,7 +1685,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     workerEscape = row;
   }
   function resetForNewSession() {
-    finishOpeningArmoryReview(false);
     if (clearStartupFailure()) dropRetainedRequirement('superseded');
   }
   const unsubs = [
@@ -1785,7 +1697,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       // Progress owns the loading shell only until the committed flight handoff. A queued or
       // generation-less receipt landing afterward must not re-show the veil and cancel the
       // bounded first-flight reveal (which also owns the worker sim hold).
-      if (state?.mode === 'flight' || openingArmoryReview?.mounted) return;
+      if (state?.mode === 'flight') return;
       if (!startupFailure && eventMatchesCurrentGeneration(stage)) {
         if (stage?.destination === 'Crucible') {
           newGamePending = true;
@@ -1797,23 +1709,12 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
         show(stage, 'progress');
       }
     }),
-    bus.on('run:draftResolved', ({ wave, reason } = {}) => {
-      const review = openingArmoryReview;
-      // Whatever closed the armory (skip, a pick, no legal offer, circuit overtime) the round goes on:
-      // an armory that ended any way at all is the same launch as Keep current loadout.
-      if (!review || !review.isCurrent() || state?.mode !== 'loading' || wave !== review.wave) return;
-      // Re-cover the room in the same reply that closed the Armory. Main can now
-      // run the full opening picture gate for the equipment actually installed.
-      show({ id: 'authored-library', progress: .25 }, 'progress');
-      finishOpeningArmoryReview(true);
-    }),
-    bus.on('run:ended', () => { endedRunWaiting = true; finishOpeningArmoryReview(false); }),
+    bus.on('run:ended', () => { endedRunWaiting = true; }),
     bus.on('mode:changed', ({ mode } = {}) => {
       if (state?.mode != null && state.mode !== mode) return;
       if (mode !== 'flight') clearLaunchWave();
       if (mode === 'loading') {
         launchLoadingEdge = true;
-        if (openingArmoryReview?.mounted) return;
         clearStartupFailure();
         show(activeStage || launchStage(), 'mode-changed');
       }
@@ -1823,7 +1724,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
         if (!startupFailure) { activeStage = null; hideAfterFirstFlightFrame(); }
       }
       else if (mode === 'menu') {
-        finishOpeningArmoryReview(false);
         newGamePending = false;
         if (startupFailure) return;
         if (activeStage?.id?.startsWith('boot-')) return; // initial menu is revealed by main after init
@@ -1839,7 +1739,6 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       releaseRequirement('exit-to-menu');
       clearLaunchWave();
       endedRunWaiting = false; againLaunch = false; launchLoadingEdge = true;
-      finishOpeningArmoryReview(false);
       newGamePending = false;
       if (clearStartupFailure()) hide({ completed: false });
       resetDestination();
@@ -1921,11 +1820,10 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     startUpdates(); ring?.start(); const art = artwork(); art.start();
     art.updateProgress({ id: 'boot-state', progress: ring?.snapshot().shown || .14 });
   }
-  return { show, hide, setWorkerWait, reviewOpeningArmory, destroy() {
+  return { show, hide, setWorkerWait, destroy() {
     releaseRequirement('disposed');
     releaseRetainedRequirement('disposed');
     clearLaunchWave();
-    finishOpeningArmoryReview(false);
     coverWorld(false);
     releaseHoldNow();
     if (disposed) return;

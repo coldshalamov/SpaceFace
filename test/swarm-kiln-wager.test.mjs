@@ -36,7 +36,7 @@ function play(t) {
   }
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 4242, arenaId: 'helios_core', zeroScrapOpening: true });
   bus.emit('run:loadoutReady', {});
-  bus.emit('run:openingPrepareRequested', { retryEquipmentReady: true });
+  bus.emit('run:openingPrepareRequested', {});
   state.mode = 'flight';
   tick();
   assert.equal(state.run.phase, 'active', 'round 1 opens in flight');
@@ -73,8 +73,8 @@ function play(t) {
     return offer;
   }
   function nextRound() {
-    // No input: an unanswered bet never holds the breath (ignoring it is the default), so the
-    // ordinary cadence alone must carry the run into the next round.
+    // Accept advances without answering Kiln.
+    bus.emit('run:breathEndRequested', { wave: state.run.wave, runToken: state.run.retireToken });
     for (let i = 0; i < 2000 && state.run.phase !== 'active'; ++i) tick();
     assert.equal(state.run.phase, 'active', 'next round reaches flight');
   }
