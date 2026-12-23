@@ -166,7 +166,8 @@ test('PQ-164.01: resolver merges overrides and never lets stored data beat the s
   // the deferred verb is honestly unbound rather than silently eating the player's map.
   const steal = resolveGamepadBindings(padState({ fire: ['l3'] }).settings);
   assert.deepEqual(steal.fire, ['l3'], 'the stored claim keeps its seat');
-  assert.deepEqual(steal.brake, [], 'the displaced default defers honestly');
+  assert.deepEqual(steal.boost, [], 'the displaced default defers honestly');
+  assert.deepEqual(steal.brake, GAMEPAD_DEFAULT_BINDINGS.brake, 'an untouched verb keeps its seat');
   // A hand-edited share that IS context-legal is honored, not rejected: l1 is a modal seat
   // (station tab prev), so a flight verb may sit on it.
   const legal = resolveGamepadBindings(padState({ fire: ['l1'] }).settings);
@@ -194,7 +195,7 @@ test('PQ-164.01: resolver merges overrides and never lets stored data beat the s
 test('PQ-164.01: conflict detection names the holder and honors designed shares', () => {
   const live = resolveGamepadBindings(padState(null).settings);
   const tentative = (action) => ({ ...live, [action]: [] });
-  assert.equal(findGamepadBindConflict(tentative('fire'), 'fire', 'l3'), 'brake', 'fire on L3 conflicts with brake');
+  assert.equal(findGamepadBindConflict(tentative('fire'), 'fire', 'l3'), 'boost', 'fire on L3 conflicts with boost');
   assert.equal(findGamepadBindConflict(tentative('cancel'), 'cancel', 'r2'), null, 'cancel may share RT with fire');
   assert.equal(findGamepadBindConflict(tentative('pause'), 'pause', 'view'), 'map', 'pause cannot take View from map');
   assert.equal(findGamepadBindConflict(tentative('pull'), 'pull', 'accept'), null, 'pull may re-share its designed A seat with accept');
