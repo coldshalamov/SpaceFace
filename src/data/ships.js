@@ -126,6 +126,11 @@ export const SHIPS = [
   // ---------- T1 ----------
   {
     id: 'ship_pelican', name: 'Pelican', role: 'mining', tier: 1,
+    // CONTENT-HULL-VERBS-DROP: the jettison tap drops one full pod (cargo.js reads
+    // derived.signature.podDrop). No line: the capability band shows nothing new.
+    signature: Object.freeze({
+      verb: 'Drop', podDrop: true,
+    }),
     hull: 180, shield: 60, baseShieldRegen: 8, cargo: 600, mass: 32, handling: 0.8,
     outfitSpace: 30, weaponCapacity: 4, engineCapacity: 9, designMass: 53,
     bankFactor: 0.45,

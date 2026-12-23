@@ -1285,7 +1285,12 @@ export const cargo = {
       actions.jettisonLotAll = false;
       const commodityId = selectedJettisonLot(state);
       const free = commodityId ? sellableCargoQuantity(state, commodityId) : 0;
-      const qty = whole ? free : Math.min(1, free);
+      // CONTENT-HULL-VERBS-DROP: the Pelican's tap drops one full pod (a hold slot); every
+      // other hull's tap stays the one-unit release. The modified edge is unchanged.
+      const player = state.entities.get(state.playerId);
+      const podDrop = !whole && player?.data?.derived?.signature?.podDrop === true;
+      const tapQty = podDrop ? unitsPerSlotFor(state, commodityId) : 1;
+      const qty = whole ? free : Math.min(tapQty, free);
       const plan = commodityId && qty > 0 ? planDeadDropStow(state, commodityId, qty) : null;
       if (plan) {
         const removed = removeCargo(state, commodityId, qty);
@@ -1305,7 +1310,7 @@ export const cargo = {
           });
         }
       } else {
-        const dumped = commodityId ? this.jettison(commodityId, whole ? null : 1) : 0;
+        const dumped = commodityId ? this.jettison(commodityId, whole ? null : tapQty) : 0;
         if (!(dumped > 0) && this.bus) {
           this.bus.emit('toast', {
             text: commodityId ? 'Cargo could not be released — it stays aboard' : jettisonRefusalText(state),
