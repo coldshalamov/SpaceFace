@@ -1808,14 +1808,22 @@ export const survivalWave = {
     // before spending it, without consulting (and thereby advancing) the pressure ledger.
     const finiteRemaining = this._swarm.killTarget
       ? this._plannedBodies - this._admittedTotal : this._concurrent;
-    const batchLimit = Math.min(this._concurrent, finiteRemaining,
-      swarmPressureIsHolding() ? SWARM_REINFORCE_SURGE_MAX : SWARM_REINFORCE_BATCH);
+    const batchLimit = Math.min(this._concurrent, finiteRemaining, this._clump()?.[1]
+      ?? (swarmPressureIsHolding() ? SWARM_REINFORCE_SURGE_MAX : SWARM_REINFORCE_BATCH));
     if (!(batchLimit > 0)) return null;
     const pick = this._swarmReinforcementPick(run, this._reinforceIndex, true);
     if (pick.stock?.batchLimit !== batchLimit) {
       pick.stock = Object.freeze({ nextStreamIndex: pick.index, enemyId: pick.archetype.enemyId, batchLimit });
     }
     return pick.stock;
+  },
+
+  /**
+   * The round's own [fewest, most] when its reinforcements come as packs, else null. A plan the
+   * course did not author (heavies only, the Circuit) keeps the ordinary stream.
+   */
+  _clump() {
+    return this._plan?.waveId != null && this._swarm?.killTarget > 0 ? this._cast?.clump ?? null : null;
   },
 
   /**
@@ -1875,7 +1883,12 @@ export const survivalWave = {
       ? Math.max(0, this._plannedBodies - this._admittedTotal - pendingBodyTotal())
       : target;
     if (remaining <= 0) return;
-    const want = Math.min(remaining, swarmReinforceCount(target - alive));
+    const clump = this._clump();
+    // A clump round waits for a hole one pack wide, then sends the whole pack: ships that arrive
+    // together can be caught together. The last few owed, or an empty room, wait for nothing.
+    if (clump && !roomIsEmpty && remaining >= clump[0] && target - alive < clump[0]) return;
+    const want = clump ? Math.min(clump[1], remaining)
+      : Math.min(remaining, swarmReinforceCount(target - alive));
     if (want <= 0) {
       // A zero consult is the running breath refusing a top-up — the same predicate the
       // dispatch clamp reads. A hold whose clock is already out spends inside the consult
@@ -1920,6 +1933,8 @@ export const survivalWave = {
       });
     }
     if (receipt.admitted > 0) {
+      // The pack replaced the kills that made room for it, as an ordinary spend does.
+      if (clump) resetSwarmPressureState();
       this._publishThreat();
       if (receipt.arrival) this._lightArrivalGate(receipt);
       this._emit('run:waveMaterialized', {

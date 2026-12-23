@@ -47,11 +47,12 @@ const expectedLegalCapacity = (plan, { waveCarried = 0 } = {}) => {
     ? waveCarried + Math.max(scheduledTotal(plan), plan.swarm.killTarget) : hardCap;
   return Math.min(hardCap, finiteDemand, Math.max(concurrent, waveCarried) + overTarget);
 };
-// Scheduled seats are granted in schedule order to represented families only.
+// Scheduled seats are granted in schedule order to represented families only, the round's last ship after them.
 const assignedById = (plan, seats, represented = () => true) => {
   const byId = new Map();
   let remaining = Math.max(0, seats);
-  for (const entry of plan.schedule) {
+  const closer = entry => Number.isInteger(entry.atOwedLeft);
+  for (const entry of [...plan.schedule].sort((a, b) => closer(a) - closer(b))) {
     if (!entry?.count || !represented(entry)) continue;
     const assigned = Math.min(remaining, entry.count);
     if (assigned) byId.set(entry.enemyId, (byId.get(entry.enemyId) ?? 0) + assigned);

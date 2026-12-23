@@ -50,17 +50,16 @@ Each enemy debuts on the same round in every room, so the enemy lessons and the 
 | Round | Debut |
 |---|---|
 | 1 | Wasp |
-| 2 | Lancer |
-| 3 | Detonator Dart |
-| 4 | Bruiser |
+| 2 | Corsair Raider (the last ship) |
+| 3 | Detonator Dart, Reaver Pirate (the last ship) |
+| 4 | Tug, Bruiser (the last ship) |
 | 6 | Choir Zealot |
+| 7 | Lancer |
 | 8 | Mine-Layer Jackal; Picket (the seeker pair) |
 | 9 | Tether-Control Raider |
 | 11 | Warden Escort |
-| 12 | Corsair Raider, Reaver Pirate |
 | 13 | Quiet Ghost |
 | 14 | Anchor Controller |
-| 16 | Tug |
 | 17 | Point-Defense Screen |
 | 18 | Stamp |
 | 19 | Patrol Lawman, Customs Cutter |
@@ -170,12 +169,12 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 2 · Second Helpings
-- **Cast (16):** Wasp 14, Lancer 2. Built.
-- **Idea:** a launched rock reaches what kites at range.
-- **First two seconds:** four Wasps spill from the front door; two needle silhouettes settle at the far diagonal, aim beams dark.
-- **Law:** Lancer bolts stop on plate; the press is cover.
-- **Flourish:** `f => f.killOrder.slice(0, 6).filter(k => k.loot === 'lancer_sniper').length === 2` · "Shot the snipers first."
-- **Kiln:** Open "Lancers at range. Swing in." · Turn (`half`) "The snipers bill by the hour." · Clear "Second helping. Still hungry?"
+- **Cast (16):** Wasp 15 in packs of five, Corsair 1 (last, with ten left). Built.
+- **Idea:** one dead Wasp catches the next.
+- **First two seconds:** five Wasps spill from the front door, five more from behind.
+- **Law:** shots stop on what you are swinging.
+- **Flourish:** `f => f.gunKills === 0` · "Never fired a shot."
+- **Kiln:** Open "Go back for more. A Corsair is coming." · Turn (`half`) "Bigger. It should be bigger." · Clear "Second helping. Still hungry?"
 - **Music:** open pulse · turn bass.
 
 ### 3 · Hot Potato
@@ -188,12 +187,12 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn lead.
 
 ### 4 · Mind the Gap
-- **Cast (24):** Bruiser 1 (plated bow, gun damage ×0.08), Wasp 23. Built, with the press approaches.
+- **Cast (24):** Wasp 22, Tug 1, Bruiser 1 (plated bow, gun damage ×0.08; last, by the front door, with ten left). Built, with the press approaches.
 - **Idea:** plate shrugs guns; mass does not.
-- **First two seconds:** a Bruiser fills the front door, plated bow toward you; Wasps fan on both diagonals; the start press gapes to your left.
+- **First two seconds:** nine Wasps fan in on both diagonals, a Tug behind them with a loose rock; the start press gapes to your left.
 - **Law:** the press gap: throw the Bruiser into the press.
 - **Flourish:** `f => f.killOrder.some(k => k.loot === 'bruiser_brawler' && k.cls === 'room')` · "Moved the immovable."
-- **Kiln:** Open "Heavy plate shrugs guns. Throw the rocks." · Turn (`half`) "He's not getting lighter, darling." · Clear "Big ones fall loud. Noted."
+- **Kiln:** Open "One Bruiser. Bring eight." · Turn (`half`) "He's not getting lighter, darling." · Clear "Big ones fall loud. Noted."
 - **Music:** open pulse · turn bass.
 
 ### 5 · Iron Maw (boss)
@@ -215,12 +214,12 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse · turn bass.
 
 ### 7 · Long Shots
-- **Cast (28):** stream Lancer 6 : Wasp 4 (about 17 / 11). Built.
+- **Cast (28):** stream Lancer 6 : Wasp 4 (about 17 / 11). The run's first Lancer is met here, alone, before the others. Built.
 - **Idea:** rocks are cover; close the distance behind them.
-- **First two seconds:** the named Lancer's aim beam already paints a line across the floor; cover rocks sit on the loose plate.
+- **First two seconds:** Wasps front and back; cover rocks sit on the loose plate. Four seconds in, the first Lancer's aim beam paints a line across the floor.
 - **Law:** bolts stop on rock and plate.
 - **Flourish:** `f => f.killOrder.some(k => k.loot === 'lancer_sniper' && k.elite && k.cls === 'room')` · "Fed the sniper a rock."
-- **Kiln:** Open "Hide behind rocks. Pick off the edges." · Turn (`half`) "That beam has your name on it." · Clear "Long shots. Short careers."
+- **Kiln:** Open "Snipers at the edges. Rocks stop them." · Turn (`half`) "That beam has your name on it." · Clear "Long shots. Short careers."
 - **Music:** open pulse · turn bass.
 
 ### 8 · Breadcrumbs

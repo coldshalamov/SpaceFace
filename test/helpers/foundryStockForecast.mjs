@@ -77,7 +77,7 @@ export function planFoundryVisualReserve(plan, {
       row.scheduled += entry.count;
       row.opensWave ||= entry.atTick === 0;
       if (entry.atTick === 0 && entry.afterOpeningBeat !== true) row.openingCount += entry.count;
-      scheduledRows.push({ row, count: entry.count });
+      scheduledRows.push({ row, count: entry.count, closer: Number.isInteger(entry.atOwedLeft) });
     }
   }
 
@@ -91,6 +91,8 @@ export function planFoundryVisualReserve(plan, {
   const legalCapacity = Math.min(hardCap, finiteDemand, Math.max(concurrent, waveCarried) + overTargetDemand);
   let seats = Math.min(freePhysicalSeats, Math.max(0, legalCapacity - waveCarried));
   let uncoveredScheduled = 0;
+  // A round's last ship waits until ten are left, so it never takes a seat from the opening packs.
+  scheduledRows.sort((a, b) => a.closer - b.closer);
   for (const entry of scheduledRows) {
     const assigned = Math.min(seats, entry.count);
     entry.row.capacity += assigned;

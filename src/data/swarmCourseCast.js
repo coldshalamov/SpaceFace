@@ -47,6 +47,8 @@
 //                                path on the beat's end (PRI-11a — round 1 only).
 //                * distance    — materialisation distance; defaults to the debut ring on
 //                                debut/staged bodies, the ordinary ring otherwise.
+//   clump    — [fewest, most], optional: reinforcements wait for a hole this big and then come
+//              as one pack through one gate, instead of topping the room up ship by ship.
 //
 // Boss rounds (5/10/15/20/25/30) still field their champion through the ordinary boss
 // path — the table authors only the round's chaff, picked to serve the boss's counter
@@ -156,6 +158,7 @@ function recipeRound(round, stream, recipe, answer = null, lesson = null) {
     answer,
     answerVerb: lesson && typeof lesson.answerVerb === 'string' ? lesson.answerVerb : null,
     question: lesson && typeof lesson.question === 'string' ? lesson.question : null,
+    ...(lesson?.clump ? { clump: Object.freeze([...lesson.clump]) } : {}),
     // What the two early picks each do to this round: `bank` for Bounce, `grip` for Strong Mind.
     // Copy only. It describes the bodies authored above and never changes them.
   });
@@ -189,16 +192,17 @@ export const SWARM_COURSE_CAST = Object.freeze([
     question: 'Swing the crate into them.',
   }),
   recipeRound(2, [W('wasp_swarmer', 10)], {
-    // Wasps close in front and rear with a pair on the flank: a room of ammunition, and nothing to dodge
-    // but Wasps, until the Corsair (SWARM_ROUND_CLOSERS) comes for the haul they made. Lancers wait for round 7.
+    // Five Wasps in front, five behind, and the last five as one more pack: every clump is a haul of
+    // five waiting to happen. With ten left the Corsair (SWARM_ROUND_CLOSERS) comes, too heavy for a
+    // bare crate. Lancers wait for round 7.
     groups: [
-      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 2 }], entrance: { gate: 'diagonal_a', atTick: 24 }, formation: 'line' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 5 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
+      { cast: [{ enemyId: 'wasp_swarmer', count: 5 }], entrance: { gate: 'rear', atTick: 12 }, formation: 'river' },
     ],
-  }, 'Save your biggest haul for the Corsair', {
+  }, 'Swing a Wasp into the others', {
     answerVerb: 'rope',
-    question: 'Wasps front and back. Save your biggest haul for the Corsair.',
+    question: 'Swing one into the rest.',
+    clump: [5, 8],
   }),
   recipeRound(3, [W('detonator_dart', 7), W('wasp_swarmer', 3)], {
     // One unopposed fuse, then a column on the same bearing to throw it down.
@@ -213,9 +217,9 @@ export const SWARM_COURSE_CAST = Object.freeze([
     question: 'Box a Dart and throw it back into the Wasps.',
   }),
   recipeRound(4, [W('wasp_swarmer', 10)], {
-    // Wasps on the diagonals are the room's ammunition. The one Bruiser, its bow plated against
-    // guns, closes the round (SWARM_ROUND_CLOSERS), when there is a haul to hit it with. The Tug
-    // brings the haul: it shoves loose rocks at you until you rope one.
+    // Wasps on the diagonals are the haul. The one Bruiser, its bow plated against guns, closes the
+    // round (SWARM_ROUND_CLOSERS). On the Rope a full haul bounces off it; eight aboard, let go,
+    // breaks it. The Tug brings the core: it shoves loose rocks at you until you rope one.
     groups: [
       { cast: [{ enemyId: 'wasp_swarmer', count: 5 }],
         entrance: { gate: 'diagonal_a', atTick: 0 }, formation: 'river' },
@@ -223,9 +227,9 @@ export const SWARM_COURSE_CAST = Object.freeze([
         entrance: { gate: 'diagonal_b', atTick: 12 }, formation: 'river' },
       { cast: [{ enemyId: 'load_tug', count: 1 }], entrance: { gate: 'front', atTick: 24 }, formation: 'solo' },
     ],
-  }, 'Throw rocks at the armored Bruiser', {
+  }, 'Let go of a big haul at the Bruiser', {
     answerVerb: 'throw',
-    question: 'Bruiser’s plated up front. Throw a rock or shoot it in the back.',
+    question: 'Bring the Bruiser eight.',
   }),
   recipeRound(5, [W('detonator_dart', 6), W('wasp_swarmer', 4)], {
     // Iron Maw (boss): four Darts at once, one staged Dart with time for a latch before its fuse.
@@ -252,7 +256,8 @@ export const SWARM_COURSE_CAST = Object.freeze([
     ],
   }, 'Slip between the two lines. Bank a shot into the trailing Bruiser, or throw the lead into it.'),
   recipeRound(7, [W('lancer_sniper', 6), W('wasp_swarmer', 4)], {
-    // Reach + Rush: Lancers at the edges, Wasps in the middle keeping you moving.
+    // Reach + Rush: the first Lancer of the run steps out alone, its battery follows to the edges,
+    // and Wasps in the middle keep you moving.
     groups: [
       { cast: [{ enemyId: 'lancer_sniper', count: 1, role: 'elite' }], entrance: { debut: true }, formation: 'solo' },
       { cast: [{ enemyId: 'wasp_swarmer', count: 4 }], entrance: { gate: 'front', atTick: 0 }, formation: 'river' },
@@ -490,7 +495,7 @@ const CAST_GATE_SET = new Set(SURVIVAL_GATE_GROUPS);
 const ANSWER_VERB_SET = new Set(SURVIVAL_ANSWER_VERBS);
 
 const FOUNDRY_PRESS_CAST = Object.freeze({
-  ...SWARM_COURSE_CAST[3], answer: 'Throw rocks at the armored Bruiser, or throw it into the press',
+  ...SWARM_COURSE_CAST[3], answer: 'Let go of a big haul at the Bruiser, or throw it into the press',
   pressApproaches: Object.freeze({
     diagonal_a: Object.freeze({
       doorId: 'door_pw_s_main',
@@ -610,6 +615,10 @@ function castIssuesFor(cast) {
   }
   if (cast.answerVerb != null && !ANSWER_VERB_SET.has(cast.answerVerb)) {
     issues.push({ path: `cast[${cast.round}].answerVerb`, message: `round ${cast.round} names unknown answer verb '${cast.answerVerb}'` });
+  }
+  if (cast.clump && !(Number.isInteger(cast.clump[0]) && cast.clump[0] >= 1
+    && Number.isInteger(cast.clump[1]) && cast.clump[1] >= cast.clump[0])) {
+    issues.push({ path: `cast[${cast.round}].clump`, message: `round ${cast.round} clump needs [fewest, most]` });
   }
   if (opening > 24) {
     issues.push({ path: `cast[${cast.round}].packages`, message: `round ${cast.round} opening burst ${opening} exceeds budget 24` });

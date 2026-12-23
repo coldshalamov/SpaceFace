@@ -42,12 +42,12 @@ const LINE_EVENTS = new Set(['voice:say', 'alert']);
  *  matches what the round does to your throws). */
 const AUTHORED = [
   [1, 'Ten Wasps', 'Ten Wasps. One crate.'],
-  [2, 'Second Helpings', 'Wasps all round. Corsair last.'],
+  [2, 'Second Helpings', 'Go back for more. A Corsair is coming.'],
   [3, 'Hot Potato', 'Catch the Dart. Throw it home.'],
-  [4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.'],
+  [4, 'Mind the Gap', 'One Bruiser. Bring eight.'],
   [5, 'Iron Maw', 'Throw right after its broadside.'],
   [6, 'The Charge', 'They charge straight. Be somewhere else.'],
-  [7, 'Long Shots', 'Hide behind rocks. Pick off the edges.'],
+  [7, 'Long Shots', 'Snipers at the edges. Rocks stop them.'],
   [8, 'Breadcrumbs', 'Their mines are yours. Throw them back.'],
   [9, 'Tug of War', 'They latch on. Pull harder. Throw them.'],
   [10, 'Corsair Wing', 'Break the wing. Then mind the crusher.'],
@@ -338,7 +338,7 @@ test('the round preview exposes the authored name and twist', () => {
   const long = swarmRoundPreview({ arenaId: ARENA, wave: 7, seed: SEED });
   assert.deepEqual(long.course, {
     round: 7, name: 'Long Shots',
-    twist: 'Hide behind rocks. Pick off the edges.',
+    twist: 'Snipers at the edges. Rocks stop them.',
     twistId: 'plate_drift', question: 'Rocks are cover. Use every one.',
   });
   assert.equal(long.event.name, 'Plate Drift', 'the preview names the card the twist deals'); // Swarm words demo pass

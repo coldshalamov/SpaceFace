@@ -97,14 +97,15 @@ export const SWARM_COURSE = Object.freeze([
       flourish: { line: 'Opened with a throw.', test: f => f.killOrder[0]?.cls === 'room' },
       music: { open: ['pulse'], turn: ['bass'] },
     }),
-  // The greedy round: Wasps all round to stick to the haul, then one Corsair too heavy for a small one.
-  courseRound(2, 'Second Helpings', 'Wasps all round. Corsair last.', null, null,
+  // The first big haul: Wasps in packs of five, then one Corsair to try it on.
+  courseRound(2, 'Second Helpings', 'Go back for more. A Corsair is coming.', null, null,
     roomSpec('idle')),
   // Catching and returning the dart needs a quiet floor, with the heavy rocks offered as stock.
   courseRound(3, 'Hot Potato', 'Catch the Dart. Throw it home.', null, null,
     roomSpec('idle')),
-  // The rock works head-on. Pilots who slip the charge can shoot the bare stern.
-  courseRound(4, 'Mind the Gap', 'Heavy plate shrugs guns. Throw the rocks.', null, null,
+  // The big one: Wasps to collect, then a Bruiser only a haul of eight, let go, can break. Its bow
+  // sheds guns; pilots who slip the charge can still shoot the bare stern.
+  courseRound(4, 'Mind the Gap', 'One Bruiser. Bring eight.', null, null,
     roomSpec('idle')),
   // The Maw owns the middle; the furnace makes feeding it a readable, dangerous option.
   courseRound(5, 'Iron Maw', 'Throw right after its broadside.', null, null,
@@ -112,8 +113,8 @@ export const SWARM_COURSE = Object.freeze([
   // A slow cross-lean makes straight charges miss the pilot who sidesteps.
   courseRound(6, 'The Charge', 'They charge straight. Be somewhere else.', null,
     'Straight lines, darling. Stand sideways.', roomSpec('shutter_slow', ['shutters'])),
-  // Required by the lesson: cover rocks and the soft sag are the round.
-  courseRound(7, 'Long Shots', 'Hide behind rocks. Pick off the edges.', 'plate_drift',
+  // The first snipers of the run. Required by the lesson: cover rocks and the soft sag are the round.
+  courseRound(7, 'Long Shots', 'Snipers at the edges. Rocks stop them.', 'plate_drift',
     'Rocks are cover. Use every one.', roomSpec('loose_plate')),
   // Required by the lesson: the lane-close room salts the flight path with mines to return.
   courseRound(8, 'Breadcrumbs', 'Their mines are yours. Throw them back.', 'mine_drift',

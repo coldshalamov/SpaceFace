@@ -371,6 +371,9 @@ test('round 2 is Wasps and one Corsair: no Lancer before round 7', async () => {
   const r2 = SWARM_COURSE_CAST.find((r) => r.round === 2);
   assert.ok(r2.stream.length > 0 && r2.stream.every((s) => s.enemyId === 'wasp_swarmer'),
     'round 2 stream is Wasps only');
+  assert.ok(r2.packages.every((p) => p.enemyId === 'wasp_swarmer' && p.count === 5), 'round 2 opens in packs of five Wasps');
+  assert.deepEqual(r2.clump, [5, 8], 'and the rest of them come as a pack too');
+  assert.deepEqual(SWARM_COURSE_CAST.filter((r) => r.clump).map((r) => r.round), [2], 'no other round clumps its stream');
   assert.equal(r2.closer.enemyId, 'corsair_raider');
   const lancerRounds = SWARM_COURSE_CAST.filter((r) => r.packages.some((p) => p.enemyId === 'lancer_sniper')).map((r) => r.round);
   assert.equal(lancerRounds[0], 7);

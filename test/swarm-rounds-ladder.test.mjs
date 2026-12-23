@@ -219,8 +219,9 @@ test('the planner gives every arena a file, a clear flank, a lone Dart, a plated
       [['wasp_swarmer', 3, false], ['wasp_swarmer', 7, true]]);
     assert.equal(file.schedule[0].gateGroup, file.schedule[1].gateGroup);
     assert.deepEqual(flank.schedule.filter(e => !e.atOwedLeft).map(e => [e.enemyId, e.count]),
-      [['wasp_swarmer', 4], ['wasp_swarmer', 4], ['wasp_swarmer', 2]]);
-    assert.equal(new Set(flank.schedule.filter(e => !e.atOwedLeft).map(e => e.gateGroup)).size, 3, 'from three sides');
+      [['wasp_swarmer', 5], ['wasp_swarmer', 5]], 'round 2 opens in two packs of five Wasps');
+    assert.deepEqual(flank.schedule.filter(e => !e.atOwedLeft).map(e => e.gateGroup), ['front', 'rear']);
+    assert.deepEqual(flank.schedule.filter(e => e.atOwedLeft).map(e => [e.enemyId, e.count]), [['corsair_raider', 1]], 'then the Corsair');
     assert.deepEqual(volley.schedule.filter(e => e.atTick === 0 && !e.atOwedLeft).map(e => [e.enemyId, e.count, e.debut]),
       [['detonator_dart', 1, true]]);
     const heavy = armor.schedule.find(e => e.enemyId === 'bruiser_brawler');

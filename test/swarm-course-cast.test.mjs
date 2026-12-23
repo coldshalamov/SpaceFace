@@ -305,8 +305,8 @@ test('the named formations resolve through the gate seam', () => {
     assert.equal(wasps.reduce((sum, pkg) => sum + pkg.count, 0), 10, 'round 1 fields ten wasps');
     assert.equal(new Set(wasps.map((pkg) => pkg.gateGroup)).size, 1, 'round 1 wasps come through one gate');
   }
-  // Round 2 — Wasps from three gates.
-  assert.deepEqual(gatesFor(2, 'wasp_swarmer').sort(), ['diagonal_a', 'front', 'rear'], 'round 2 fields wasps on three gates');
+  // Round 2 — two packs of five, front and rear.
+  assert.deepEqual(gatesFor(2, 'wasp_swarmer').sort(), ['front', 'rear'], 'round 2 opens with a pack in front and a pack behind');
   // Round 5's counter has its own approach beside the unchanged opening pack.
   {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 5, ruleset: 'swarm' });
@@ -318,7 +318,7 @@ test('the named formations resolve through the gate seam', () => {
       'the reserve uses an unoccupied approach');
     assert.equal(reserve.distance, 335);
   }
-  // Round 7 — Lancers at the edges: the first sighting steps out alone on its own
+  // Round 7 — Lancers at the edges: the run's first Lancer steps out alone on its own
   // bearing, then the packs hold the literal side doors behind it.
   {
     const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 7, ruleset: 'swarm' });

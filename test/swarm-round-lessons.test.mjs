@@ -206,6 +206,8 @@ test('round 1 is the Rope in course, cast and lesson; round 2 teaches Telekinesi
   assert.ok(one.question.split(/\s+/).length <= 5, 'the opening banner prints this question: five words or fewer');
   for (const text of [one.twist, one.question]) assert.doesNotMatch(text, /box|throw|telekinesis/i);
   assert.equal(swarmCourseFor(2).answerVerb, 'rope');
+  assert.equal(swarmCourseFor(2).question, 'Swing one into the rest.', 'round 2 asks for the first big haul');
+  assert.equal(swarmCourseFor(4).question, 'Bring the Bruiser eight.', 'round 4 asks for a full one');
   assert.equal(swarmCourseFor(3).answerVerb, 'throw');
   assert.doesNotMatch(swarmCourseFor(5).question || '', /\bTab\b/, 'the lock lesson moved to round 7');
   const row = SWARM_COURSE_CAST[0];

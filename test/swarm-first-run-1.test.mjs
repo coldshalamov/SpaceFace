@@ -316,30 +316,30 @@ import { makeBudgetApi } from '../src/systems/spawnBudget.js';
 import { survivalWave } from '../src/systems/survivalWave.js';
 import { SURVIVAL_ARENAS } from '../src/data/survivalArenas.js';
 
-test('round 4 is the one throw round in every room; only the Foundry cast carries the press route', () => {
+test('round 4 asks for a haul of eight in every room; only the Foundry cast carries the press route', () => {
   // SWARM-ONE-ROUND-AUTHORITY-1 — rounds 1-5 are unified: same question, same twist, same
   // answer verb in every arena. The Foundry's only difference is the cast's press approaches.
   const foundry = swarmCourseFor(4, 'helios_core');
-  assert.equal(foundry.twist, 'Heavy plate shrugs guns. Throw the rocks.');
-  assert.match(foundry.question, /plated up front.*throw a rock.*shoot it in the back/i);
+  assert.equal(foundry.twist, 'One Bruiser. Bring eight.');
+  assert.equal(foundry.question, 'Bring the Bruiser eight.');
   assert.equal(foundry.answerVerb, 'throw');
   const foundryCast = swarmCastFor(4, 'helios_core');
   const tethysCast = swarmCastFor(4, 'tethys_hub');
-  assert.equal(foundryCast.answer, 'Throw rocks at the armored Bruiser, or throw it into the press');
-  assert.equal(tethysCast.answer, 'Throw rocks at the armored Bruiser');
+  assert.equal(foundryCast.answer, 'Let go of a big haul at the Bruiser, or throw it into the press');
+  assert.equal(tethysCast.answer, 'Let go of a big haul at the Bruiser');
   assert.deepEqual(foundryCast.packages, tethysCast.packages);
   assert.ok(foundryCast.pressApproaches, 'the Foundry cast keeps the press routing');
   assert.equal(tethysCast.pressApproaches, undefined, 'no other room routes through the press');
   for (const { id: arenaId } of SURVIVAL_ARENAS) {
     const row = swarmCourseFor(4, arenaId);
-    assert.equal(row.twist, foundry.twist, `${arenaId} twist is the one throw brief`);
-    assert.equal(row.question, foundry.question, `${arenaId} question is the one throw question`);
+    assert.equal(row.twist, foundry.twist, `${arenaId} round 4 says one Bruiser, bring eight`);
+    assert.equal(row.question, foundry.question, `${arenaId} round 4 asks for eight aboard`);
     assert.equal(row.answerVerb, 'throw', `${arenaId} verb is throw`);
     assert.ok(!/lane/i.test(row.twist), `${arenaId} twist claims no lane: ${row.twist}`);
     assert.ok(!/lane/i.test(row.question), `${arenaId} question claims no lane: ${row.question}`);
     assert.equal(row.name, 'Mind the Gap', `${arenaId} keeps the course name`);
   }
-  assert.equal(swarmCourseFor(4).twist, 'Heavy plate shrugs guns. Throw the rocks.');
+  assert.equal(swarmCourseFor(4).twist, 'One Bruiser. Bring eight.');
   for (const wave of [1, 2, 3, 5]) {
     assert.equal(swarmCourseFor(wave, 'the_hive').twist, swarmCourseFor(wave).twist,
       `round ${wave} is true everywhere already`);
@@ -385,8 +385,8 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
   try {
     bus.emit('run:wavePlanned', { wave: 4, plan });
     bus.emit('run:waveStarted', { wave: 4 });
-    assert.equal(answer, 'Throw rocks at the armored Bruiser, or throw it into the press');
-    // Round 4 is the throw round everywhere: two Wasp rivers on the diagonals and a Tug, ten bodies in all.
+    assert.equal(answer, 'Let go of a big haul at the Bruiser, or throw it into the press');
+    // Round 4 is the big-haul round everywhere: two Wasp rivers on the diagonals and a Tug, ten bodies in all.
     // The heaviest ship, the armored Bruiser, comes last.
     assert.equal(spawned.length, 5, 'tick 0 fields the first river');
     for (let i = 0; i < 160; i++) {

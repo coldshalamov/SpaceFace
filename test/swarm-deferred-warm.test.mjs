@@ -72,7 +72,11 @@ test('Foundry prepares the next cast and its champion once, two rounds ahead', (
   assert.deepEqual(prepared, ['bruiser_brawler', 'load_tug']);
   advance(3);
   assert.ok(prepared.includes('dreadnought_boss'));
-  for (let wave = 4; wave <= 30; ++wave) {
+  advance(4);
+  assert.ok(!prepared.includes('lancer_sniper'), 'no Lancer is built for rounds that have none');
+  advance(5);
+  assert.ok(prepared.includes('lancer_sniper'), 'the Lancer is ready two rounds before round 7');
+  for (let wave = 6; wave <= 30; ++wave) {
     advance(wave);
     for (const id of swarmEligibleEnemyIds(wave + 2)) {
       assert.ok(opening.has(id) || prepared.includes(id), 'missing ' + id + ' at wave ' + wave);
