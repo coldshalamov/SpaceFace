@@ -71,6 +71,7 @@ import {
 import { SWARM_THREAT_MARK_SCALE } from '../data/swarmThreatMark.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
+import { LAGRANGE_ARENA_ID } from './lagrangeCrucible.js';
 import { foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition } from '../data/foundryHall.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { breakSwarmGuard } from '../ai/swarmSpecialistRuntime.js';
@@ -1351,9 +1352,9 @@ export const survivalWave = {
         dartLesson,
         dartLead,
         dartFile,
-        // Only the three already waiting for the door get front-row seats.
+        // Only the three already waiting for the door, or for you at Lagrange's star, get front-row seats.
         openingBay: !!this._openingBeat && this._wave === 1 && !entry.afterOpeningBeat
-          && entry.enemyId === 'wasp_swarmer' && !!activeFoundryHall(this.state),
+          && entry.enemyId === 'wasp_swarmer' && (!!activeFoundryHall(this.state) || this.state.run?.arenaId === LAGRANGE_ARENA_ID),
         foundryPressRoute,
         requireClearMassline: !!maw && !maw.mawSupplyTell && !maw.bossKilled && !maw.terminal,
         champion: entry.champion === true,
@@ -1885,8 +1886,9 @@ export const survivalWave = {
     if (remaining <= 0) return;
     const clump = this._clump();
     // A clump round waits for a hole one pack wide, then sends the whole pack: ships that arrive
-    // together can be caught together. The last few owed, or an empty room, wait for nothing.
-    if (clump && !roomIsEmpty && remaining >= clump[0] && target - alive < clump[0]) return;
+    // together can be caught together. When fewer than a pack are owed, the hole they need is as wide
+    // as they are. An empty room waits for nothing.
+    if (clump && !roomIsEmpty && target - alive < Math.min(clump[0], remaining)) return;
     const want = clump ? Math.min(clump[1], remaining)
       : Math.min(remaining, swarmReinforceCount(target - alive));
     if (want <= 0) {

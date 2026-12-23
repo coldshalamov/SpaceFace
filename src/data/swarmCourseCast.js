@@ -47,8 +47,9 @@
 //                                path on the beat's end (PRI-11a — round 1 only).
 //                * distance    — materialisation distance; defaults to the debut ring on
 //                                debut/staged bodies, the ordinary ring otherwise.
-//   clump    — [fewest, most], optional: reinforcements wait for a hole this big and then come
-//              as one pack through one gate, instead of topping the room up ship by ship.
+//   clump    — [fewest, most], optional: reinforcements wait for a hole of `fewest` (or of all that
+//              are still owed, when that is less) and then come as one pack through one gate,
+//              instead of topping the room up ship by ship.
 //
 // Boss rounds (5/10/15/20/25/30) still field their champion through the ordinary boss
 // path — the table authors only the round's chaff, picked to serve the boss's counter
@@ -229,7 +230,7 @@ export const SWARM_COURSE_CAST = Object.freeze([
     ],
   }, 'Let go of a big haul at the Bruiser', {
     answerVerb: 'throw',
-    question: 'Bring the Bruiser eight.',
+    question: 'Eight aboard, then let go.',
   }),
   recipeRound(5, [W('detonator_dart', 6), W('wasp_swarmer', 4)], {
     // Iron Maw (boss): four Darts at once, one staged Dart with time for a latch before its fuse.

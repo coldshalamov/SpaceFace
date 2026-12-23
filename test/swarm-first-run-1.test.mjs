@@ -321,7 +321,7 @@ test('round 4 asks for a haul of eight in every room; only the Foundry cast carr
   // answer verb in every arena. The Foundry's only difference is the cast's press approaches.
   const foundry = swarmCourseFor(4, 'helios_core');
   assert.equal(foundry.twist, 'One Bruiser. Bring eight.');
-  assert.equal(foundry.question, 'Bring the Bruiser eight.');
+  assert.equal(foundry.question, 'Eight aboard, then let go.');
   assert.equal(foundry.answerVerb, 'throw');
   const foundryCast = swarmCastFor(4, 'helios_core');
   const tethysCast = swarmCastFor(4, 'tethys_hub');
@@ -333,7 +333,7 @@ test('round 4 asks for a haul of eight in every room; only the Foundry cast carr
   for (const { id: arenaId } of SURVIVAL_ARENAS) {
     const row = swarmCourseFor(4, arenaId);
     assert.equal(row.twist, foundry.twist, `${arenaId} round 4 says one Bruiser, bring eight`);
-    assert.equal(row.question, foundry.question, `${arenaId} round 4 asks for eight aboard`);
+    assert.equal(row.question, foundry.question, `${arenaId} round 4 asks for eight aboard, let go`);
     assert.equal(row.answerVerb, 'throw', `${arenaId} verb is throw`);
     assert.ok(!/lane/i.test(row.twist), `${arenaId} twist claims no lane: ${row.twist}`);
     assert.ok(!/lane/i.test(row.question), `${arenaId} question claims no lane: ${row.question}`);

@@ -12,12 +12,13 @@ import { survivalWave } from '../src/systems/survivalWave.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
 import { resetSwarmPressureState } from '../src/data/swarmMode.js';
 import { swarmCastFirstWaveFor, swarmCourseCastIssues } from '../src/data/swarmCourseCast.js';
+import { HAUL, haulStrength } from '../src/data/haul.js';
 
 const ARENA = 'helios_core';
 const SEED = 7;
 const kindOf = (e) => e.data.lootTableId;
 
-function begin(t, wave, mutators = []) {
+function begin(t, wave, mutators = [], swarmStake = undefined) {
   resetSwarmPressureState();
   const state = createGameState(SEED);
   state.mode = 'flight';
@@ -56,7 +57,7 @@ function begin(t, wave, mutators = []) {
   bus.on('run:waveMaterialized', (p) => { if (p.admitted > 0) arrivals.push(p); });
   let cleared = 0;
   bus.on('run:waveCleared', () => { cleared++; });
-  const plan = planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: 'swarm', mutators });
+  const plan = planWave({ seed: SEED, arenaId: ARENA, wave, ruleset: 'swarm', mutators, swarmStake });
   assert.ok(plan && plan.ok !== false, `round ${wave} plans`);
   bus.emit('run:wavePlanned', { wave, plan });
   bus.emit('run:waveStarted', { wave });
@@ -120,6 +121,33 @@ test('round 2: one throw that takes all ten still brings the last pack and the C
   assert.equal(h.cleared(), 1);
 });
 
+test('round 2 on Matinee: the three Wasps still owed come as one pack too, not before a kill and not one by one', (t) => {
+  const h = begin(t, 2, [], 'exhibition');
+  h.tick(200);
+  assert.deepEqual(h.arrivals.map((p) => [p.enemyId, p.admitted, p.gateGroup]),
+    [['wasp_swarmer', 3, 'front'], ['wasp_swarmer', 3, 'rear']],
+    'both opening packs land whole, and nothing refills a room nobody has thinned');
+
+  const wasps = () => h.alive().filter((e) => kindOf(e) === 'wasp_swarmer');
+  h.kill(wasps()[0]);
+  h.tick(60);
+  assert.equal(h.arrivals.length, 2, 'a hole smaller than what is owed stays open');
+  h.kill(wasps()[0]);
+  h.tick(15);
+  assert.deepEqual(h.arrivals.slice(2).map((p) => [p.enemyId, p.admitted, p.reinforcement]),
+    [['wasp_swarmer', 3, true]], 'the last three arrive together');
+  assert.equal(new Set(h.born.slice(6).map((e) => e.data.swarmGateGroup)).size, 1, 'by one gate');
+
+  for (let guard = 0; guard < 40 && (h.alive().length || !h.cleared()); guard++) {
+    if (h.alive().length) h.kill(h.alive()[0]);
+    h.tick(30);
+  }
+  const kinds = h.born.map(kindOf);
+  assert.equal(kinds.length, 10, 'round 2 on Matinee is ten ships');
+  assert.deepEqual(kinds.flatMap((k, i) => (k === 'corsair_raider' ? [i] : [])), [9], 'one Corsair, the last ship in');
+  assert.equal(h.cleared(), 1, 'the round ends when they are dead');
+});
+
 test('round 3 has no packs: a hole of one ship is filled by one ship', (t) => {
   const h = begin(t, 3);
   h.tick(420);
@@ -139,6 +167,19 @@ test('a heavies-only round 2 is not the course round, so it keeps the ordinary s
   h.kill(h.alive()[0]);
   h.tick(30);
   assert.deepEqual(h.arrivals.slice(before).map((p) => p.admitted), [1]);
+});
+
+test('round 4 says "Eight aboard, then let go.": only a haul let go breaks the Bruiser', (t) => {
+  const h = begin(t, 4);
+  for (let guard = 0; guard < 60 && !h.born.some((e) => kindOf(e) === 'bruiser_brawler'); guard++) {
+    if (h.alive().length) h.kill(h.alive()[0]);
+    h.tick(30);
+  }
+  const mass = (id) => h.born.find((e) => kindOf(e) === id).mass;
+  const eight = { livingMass: 8 * mass('wasp_swarmer') };
+  const bruiser = mass('bruiser_brawler');
+  assert.ok(haulStrength({ ...eight, coreMass: HAUL.coreStrengthMax }) < bruiser, 'eight on the Rope bounce off him');
+  assert.ok(haulStrength({ ...eight, coreMass: HAUL.coreStrengthMin, released: true }) >= bruiser, 'eight let go break him');
 });
 
 test('no sniper before round 7, and the cast table is honest', () => {
