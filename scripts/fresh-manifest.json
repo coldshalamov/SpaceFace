@@ -14,12 +14,12 @@
    "outputs": "8365d2bd5266cda54c6eff2da881ee4eafed44166e83d5ce02edc444340a0417"
   },
   "world-site-bindings": {
-   "inputs": "ab70d8f79ec9e633ce8164abb95280b8add80f19b820d78ac742b27d3e26d795",
+   "inputs": "bd55966f899299ac48650cf4c19e1678645b505d5c3aa5bb75d1733c9819bc2b",
    "outputs": "02261f5c599fee8c788eed30db8383d75bafcd13754dc52233166d136ccd0de2"
   },
   "asset-index": {
-   "inputs": "7a290451c5c44573a5dc33716b2cf7effbe12bae1ac3ddfb964811af084c0ec5",
-   "outputs": "7374619ade70795432b7c3ced2ce7662cb674503a1a703037f882e245a81dfa5"
+   "inputs": "e5e54e94bb7b6ac070b96a74cb0ec5c08a84d25dce3abb6e04cdf739fc71e732",
+   "outputs": "240e97a108897e2d02e46dbbc940c814da33ca682bc7de68bfa12f2a900e10bc"
   },
   "archetypes": {
    "inputs": "f4b98d49d4297064168e326329ab8c3411b64833202aca67b63651c1ddc3531a2acd9acab3d0793d1a947efa38201a3f5d7c2c9c9f8ea4c19f39b663b66f6ab5",
@@ -50,23 +50,23 @@
    "outputs": "3247dcaf35c4b89ed3f2a6e93ec3556ffbbff0f427daa9c69f210859ced50033"
   },
   "save-schema": {
-   "inputs": "58b9b941e275f24613ccf627cc8829d325302a750638de80a0c15b2fa10ce0ae",
-   "outputs": "331a9a4e075a0f1be08bfd959e7f9f209ef21a8f6d924f8515fd8ed89383e748"
+   "inputs": "bb96e4908648e8c0b3af42ccfc0253e5efbb696b45f62e9f63a3502a4994afc9",
+   "outputs": "32fd0693ec1b5a11e1d6c7164237d72531b12657fb59987ee810d09dfb1f00c6"
   },
   "landing-profile": {
-   "inputs": "6128ada1f2604132bd0a6a5ff0cb286a9a5f71c91bb8785794c91f8bc24ba462",
-   "outputs": "486b61f83a2be2df5103dc46032a6b540d4337b9ca89ec99adacfbe95b300341"
+   "inputs": "af557d971461e0caf8203c5b9a63b1fea906afa3f61c0368b29c3d3d93194f10",
+   "outputs": "1bd8ac27d9ca2e56776ced717e8bf8bad3ba4b15e30f89af91d81b8e9d8d9962"
   },
   "event-surface": {
-   "inputs": "e810b16a6dde2f4130f3333741f6e8243c5efa4b092f63eda356953d2bb3878b",
+   "inputs": "58914445ea19a367d8d03705f8f6039f8de9cc88ef2c15d212b5c9746ef8b98c",
    "outputs": "61b1ee454da66d2fe56b92872be55e7d5548afbeecb5ef2973a29760407af298"
   },
   "game-graph": {
-   "inputs": "33c35bb7f5b3ff97cfeee71dd40b02b06d671e48482b868e46166104f24b5546",
-   "outputs": "9c01eeddb0096abc0598d894d38999910face2fea8560d60e3e1ebe6ee5e0236"
+   "inputs": "8c4d3d2fdafa0c8780642b31aa47c6a53127e728186af8acc8ed808a45b6bbd2",
+   "outputs": "623223f04c1bc5615b88389d5c74db74c3ec8a6ddffba0e8ffb7976e64c7b930"
   },
   "modulepreload": {
-   "inputs": "5ec8fd8e51789f7aad248c0c80c397d2c3404adc2780d44c0ec1686603a5099e",
+   "inputs": "787e6db37ad253ea7854d69cc3f1ff0bf909d209c0a79b22be46f4760c2ef962",
    "outputs": "542dbc28acdc9ead0d2254916ac158d190860b7e706034dc676c519445d1c343"
   },
   "localization": {
