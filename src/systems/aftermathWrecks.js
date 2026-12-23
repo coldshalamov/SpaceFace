@@ -426,7 +426,8 @@ function boundedVictimMass(mass) {
 // presentation metadata — none of it feeds a gameplay decision.
 const VICTIM_VISUAL_FIELDS = Object.freeze(['defId', 'lootTableId', 'silhouette', 'assetRef', 'trafficRole']);
 
-export function victimVisualFor(data) {
+// `team` and the Swarm sheet's `hue` are what the live hull was painted from, so its wreck keeps its colours.
+export function victimVisualFor(data, team = data?.team) {
   const src = data && typeof data === 'object' ? data : {};
   const visual = {};
   let any = false;
@@ -436,6 +437,9 @@ export function victimVisualFor(data) {
   }
   // Its wreck keeps the freighter it was: the marker carries no side to tell it from the pilot's own.
   if (!visual.trafficRole && isFreightMule(src) && !MULE_FACTION_KIT_BY_FACTION[src.factionId]) visual.trafficRole = 'hauler';
+  if (any && Number.isInteger(team)) visual.team = team;
+  const hue = src.swarmCharacter?.hue ?? src.hue;
+  if (any && Number.isFinite(hue) && hue >= 0) visual.hue = hue & 0xffffff;
   return any ? visual : null;
 }
 
@@ -796,7 +800,7 @@ function makeMarker(state, payload, entity) {
     victimRadius: boundedVictimRadius(entity && entity.radius),
     // The hull it was: enough identity for a render pass to draw the victim's own hull dead.
     victimDefId: boundedIdentityText(data.defId || null),
-    victimVisual: victimVisualFor(data),
+    victimVisual: victimVisualFor(data, entity?.team),
     victimRot: boundedPoseAngle(entity && entity.rot),
     victimPitch: boundedPoseAngle(entity && entity.pitch),
     victimBank: boundedPoseAngle(entity && entity.bank),
@@ -858,7 +862,7 @@ function makePlayerWreckMarker(state, payload, entity) {
     victimMass: boundedVictimMass(entity && entity.mass),
     victimRadius: boundedVictimRadius(entity && entity.radius),
     victimDefId: boundedIdentityText(entity && entity.data && entity.data.defId || null),
-    victimVisual: victimVisualFor(entity && entity.data),
+    victimVisual: victimVisualFor(entity && entity.data, entity?.team),
     victimRot: boundedPoseAngle(entity && entity.rot),
     victimPitch: boundedPoseAngle(entity && entity.pitch),
     victimBank: boundedPoseAngle(entity && entity.bank),

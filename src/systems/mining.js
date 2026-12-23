@@ -2160,7 +2160,7 @@ export const mining = {
         carrySocket: !!line,
         markerId: aftermathPlan && aftermathPlan.markerId,
         // Both fragments inherit the hull's appearance. Only the spine owns the marker.
-        victimVisual: victimVisualFor(victim && victim.data),
+        victimVisual: victimVisualFor(victim && victim.data, victim?.team),
         victimRadius: victim && Number.isFinite(victim.radius) ? victim.radius : null,
         salvagePool,
         bindAftermath: aftermathPlan && aftermathOwner
@@ -2237,7 +2237,7 @@ export const mining = {
       }, {
         count: hullClassForMass(mass) === 'heavy' ? 2 : 1,
         remainder: wreck,
-        victimVisual: victimVisualFor(victim && victim.data),
+        victimVisual: victimVisualFor(victim && victim.data, victim?.team),
       });
     }
     if (wreck) announceWreckSettled(this.bus, settleFacts(this.state, p), [wreck]);
