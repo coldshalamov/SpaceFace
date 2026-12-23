@@ -8,7 +8,13 @@ export function releaseDocket(opts) {
   return ship ? `${ship.name} · Ignition key issued` : '';
 }
 
-export function flightCardRows(state = { settings: {} }) {
+/** `padGlyph` is set while a pad is in the hands: it names the button on an action. */
+export function flightCardRows(state = { settings: {} }, padGlyph = null) {
+  if (padGlyph) return [
+    { verb: 'Fly', keys: 'Left stick' },
+    { verb: 'Fire', keys: padGlyph('fire') || 'Unbound' },
+    { verb: 'Rope', keys: padGlyph('tether') || 'Unbound' },
+  ];
   const moves = MOVE_CARD_ACTIONS.map(action => {
     const codes = resolveActionCodes(state, action);
     const key = codes.find(code => !code.startsWith('Arrow')) || codes[0];

@@ -664,6 +664,7 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
 
 /* Same crop, lamps and sprayed mark as the door, already lit on the press. */
 #boot-overlay[data-pit-bay] { transition:none; }
+#boot-overlay[data-pit-bay] .sf-mark--spray { animation:none; }
 #boot-overlay[data-pit-bay] .sf-place__fit { opacity:1; transition:none; transform-origin:80% 32%; }
 @media (prefers-reduced-motion:no-preference) {
   html:not(.sf-reduce-motion) #boot-overlay[data-pit-bay] .sf-place__fit { animation:pit-approach 22s ease-out both; }
@@ -672,7 +673,11 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
   #boot-overlay[data-pit-bay] .sf-place * { animation:none !important; }
 }
 @keyframes pit-approach { to { transform:scale(1.24); } }
-#boot-overlay[data-pit-bay] :is(.boot-canvas, .boot-scrim, .sf-mark--veil, .boot-detail, .boot-wordmark, .boot-label) { display:none !important; }
+.boot-escape { animation:boot-escape-in .2s 5s backwards; }
+@keyframes boot-escape-in { from { visibility:hidden; opacity:0; } }
+.boot-ship { position:absolute; object-fit:contain; filter:brightness(.94) contrast(1.06) saturate(.92); animation:boot-ship-away 760ms cubic-bezier(.6, 0, .9, .5) forwards; }
+@keyframes boot-ship-away { 16% { transform:translate(.5vw, -1.4vw); } to { transform:translate(-100vw, 66vw) scale(2.4); } }
+#boot-overlay[data-pit-bay] :is(.boot-canvas, .boot-scrim, .sf-mark--veil, .boot-detail, .boot-wordmark, .boot-label, .boot-progress-pct) { display:none !important; }
 #boot-overlay[data-pit-bay] .boot-flt { inset:48% auto auto 4.4vw; transform:translateY(-50%); }
 #boot-overlay[data-pit-bay] .boot-flt__list { font-size:clamp(18px, 2.3vw, 42px); gap:.54em 1em; }
 #boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-lockup {
@@ -680,7 +685,6 @@ html.sf-reduce-motion #boot-overlay#boot-overlay[data-loading-scene] .boot-wordm
 #boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-dest__line {
   margin:0 0 6px; font:600 clamp(15px, 1.45vw, 24px)/1.2 var(--dp-face-read, "Instrument Sans"), sans-serif; color:#f7b83d; }
 #boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-progress { height:4px; box-shadow:none; background:#ffffff36; }
-#boot-overlay#boot-overlay[data-pit-bay][data-loading-scene] .boot-progress-pct { font-size:14px; min-width:3em; }
 @media (max-width:700px) {
   #boot-overlay .boot-flt { top:14%; bottom:auto; right:6vw; }
   #boot-overlay[data-pit-bay][data-loading-scene] .boot-flt { inset:44% auto auto 6vw; }

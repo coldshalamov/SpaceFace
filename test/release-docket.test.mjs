@@ -31,7 +31,7 @@ test('only a new Adventure shows the 47-A release docket, the chosen ignition ke
     assert.ok(caption().children[0] === images()[0], 'release art precedes the docket text');
     assert.match(images()[0].src, /47a-release-x3\.webp$/);
     bus.emit('game:loadingProgress', { id: 'authored-visuals', progress: .5 });
-    assert.equal(percent.textContent, '50%');
+    assert.equal(percent.textContent, '16%');
     assert.equal(caption().textContent.split('Time served').length, 2);
     bus.emit('game:load', { slot: 0 });
     assert.equal(images().length, 0, 'Continue clears the release art');

@@ -183,6 +183,7 @@ import { renderResultsSheet, resultsSheetModel } from './resultsSheet.js';
 import { counted, pluralWord } from '../numberFormat.js';
 import { KILN_WAGERS } from '../../data/swarmCourseCast.js';
 import { pickWords } from '../controlPrompts.js';
+import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
 import { runOverLine, PRACTICE_RUN_NOTE } from '../../data/barks.js';
 import { createBrandMark } from '../brandMark.js';
 import { requestUiFrame, onUiFrame } from '../uiFrameClock.js';
@@ -4210,6 +4211,8 @@ export function mountRunOverKeys(screenDef, doc, isTop, confirm) {
 }
 
 function removeRunOverKeys(screenDef, doc) {
+  screenDef._offConfirmCap?.();
+  screenDef._offConfirmCap = null;
   if (!screenDef._runOverKey) return;
   if (doc && typeof doc.removeEventListener === 'function') {
     doc.removeEventListener('keydown', screenDef._runOverKey, true);
@@ -4239,6 +4242,17 @@ function bindRunOverConfirm(screenDef, rootEl, ctx, button) {
     owns: (target) => target === button,
     press: () => { if (button && typeof button.click === 'function') button.click(); },
   });
+  // The cap names the button in the hands: Enter, the pad's own glyph, or nothing on glass.
+  const key = el('span', 'sf-runover__key', '');
+  key.setAttribute('aria-hidden', 'true');
+  const paint = () => {
+    const device = getPromptDevice();
+    key.dataset.keycap = device === 'gamepad' ? gamepadGlyphForAction('accept') : 'Enter';
+    key.style.display = device === 'touch' ? 'none' : '';
+  };
+  paint();
+  button.appendChild(key);
+  screenDef._offConfirmCap = onPromptControlsChanged(paint);
 }
 
 /** Keep the action's name short. Read the loadout from the launch, never the
@@ -4264,10 +4278,6 @@ function appendAgainFace(button, result) {
     button.appendChild(readback);
     button.setAttribute('aria-description', info.join(' · '));
   }
-  const key = el('span', 'sf-runover__key', '');
-  key.dataset.keycap = 'Enter';
-  if (typeof key.setAttribute === 'function') key.setAttribute('aria-hidden', 'true');
-  button.appendChild(key);
   if (typeof button.setAttribute === 'function') button.setAttribute('aria-label', 'Play again');
 }
 
@@ -4887,7 +4897,7 @@ export const crucibleResultsScreen = {
     plate.appendChild(facts);
     const row = (label, main, detail = '', teach = null, parent = rows, mainClass = '') => {
       const r = el('div', 'sf-runover__row');
-      r.appendChild(keepInk(el('p', 'sf-runover__label', label)));
+      if (label) r.appendChild(keepInk(el('p', 'sf-runover__label', label)));
       const body = el('div', 'sf-runover__body');
       body.appendChild(el('p', 'sf-runover__main' + mainClass, main));
       if (detail) body.appendChild(el('p', 'sf-runover__detail', detail));
@@ -4997,7 +5007,7 @@ export const crucibleResultsScreen = {
     plate.appendChild(figs);
     // One new thing waiting in the next run, shown as an object.
     const newThingLine = runOverNewThingLine(result);
-    if (newThingLine) row('Unlocked', newThingLine, '', null, loadout, ' sf-runover__new');
+    if (newThingLine) row('', newThingLine, '', null, loadout, ' sf-runover__new');
     // C01-03 — the round-30 win: exactly two ways off the plate. Keep going (Enter) hands the
     // still-banked run back to the deep course; Take the win leaves through the hangar exit.
     if (kind === 'win') {
@@ -5006,10 +5016,6 @@ export const crucibleResultsScreen = {
       keep.type = 'button';
       keep.dataset.action = 'keep-going';
       keep.appendChild(el('span', 'sf-runover__again-word', 'Keep going'));
-      const keepKey = el('span', 'sf-runover__key', '');
-      keepKey.dataset.keycap = 'Enter';
-      if (typeof keepKey.setAttribute === 'function') keepKey.setAttribute('aria-hidden', 'true');
-      keep.appendChild(keepKey);
       keep.setAttribute('aria-label', 'Keep going: round 31 and on, the win already counted');
       keep.addEventListener('click', () => {
         if (!claimRunOver(this, rootEl, ctx, keep)) return;
@@ -5577,7 +5583,6 @@ function runOverBossDetail(result, killerName) {
 const RUN_OVER_BEARING = Object.freeze({
   FRONT: 'head-on', AFT: 'from behind', PORT: 'from the left', STARBOARD: 'from the right', CONTACT: 'point blank',
 });
-const RUN_OVER_LAYER = Object.freeze({ hull: 'through the hull', armor: 'through the armor', shield: 'through the shields' });
 const NAMELESS = /^(unknown contact|unidentified( attacker| fire)?|environmental hazard|own ship)$/i;
 /** A death with no shooter names the thing that did it, as a player would say it. */
 const RUN_OVER_CAUSE_NAMES = Object.freeze({
@@ -5614,8 +5619,6 @@ export function runOverKiller(result) {
   else if (how) detail.push(capFirst(how));
   const bearing = RUN_OVER_BEARING[String(defeat.direction || '').toUpperCase()];
   if (bearing) detail.push(bearing);
-  const layer = RUN_OVER_LAYER[String(defeat.dominantLayer || '').toLowerCase()];
-  if (layer) detail.push(layer);
   const boss = runOverBossDetail(result, name);
   if (boss) detail.push(boss);
   return { name, detail: detail.join(' · ') };

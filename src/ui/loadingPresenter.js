@@ -12,6 +12,7 @@ import { createVeilPreroll } from './veilPreroll.js';
 import { playLaunchWave } from './launchWave.js';
 import { bootLedger, getLoadSession, noteLoadTimerExpired, watchOpeningHandles } from '../core/loadSession.js';
 import { mountPlace } from './placeBackdrop.js';
+import { reducedMotion } from './orrery/motion.js';
 import {
   flightCardRows,
   flightCardTouchRows,
@@ -32,7 +33,7 @@ const LAUNCH_STAGE = Object.freeze({ id: 'launching', progress: .05, label: 'Lau
 // ship rebuild, the first loading frame — lands behind the picture instead of freezing the door.
 const NO_ART = { updateProgress() {}, start() {}, stop() {}, destroy() {} };
 export const AGAIN_PREROLL = Object.freeze({ frames: 2, capMs: 300 });
-const NOOP = { show() {}, hide() {}, setWorkerWait() {}, destroy() {} };
+const NOOP = { show() {}, hide() {}, setWorkerWait() {}, setPromptSource() {}, destroy() {} };
 // Row 473 — the loading shell names where the player is going. Boot stages are not a destination:
 // the cold boot is headed for the title, which the wordmark already names, so it prints nothing
 // ("Command deck" sat jammed under the wordmark on the desktop build and meant nothing to a stranger).
@@ -465,6 +466,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   const add = (parent, ...kids) => { for (const kid of kids) parent.appendChild(kid); return parent; };
   // Adopt the three parse-time keys, or build them for a shell without index.html.
   let flightCard = null, flightCardList = null, flightCardPainted = null;
+  // bindings.js belongs to the game graph, so main.js hands over the live device and its glyphs.
+  let prompts = null, offPrompts = null;
   function paintFlightCard() {
     if (!document?.createElement || typeof overlay.appendChild !== 'function') return;
     if (!flightCard) {
@@ -476,7 +479,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
       if (!flightCard.parentNode) overlay.appendChild(flightCard);
     }
     const touch = document.documentElement?.getAttribute?.('data-sf-mobile') === '1';
-    const rows = touch ? flightCardTouchRows() : flightCardRows(state || undefined);
+    const rows = touch ? flightCardTouchRows()
+      : flightCardRows(state || undefined, prompts?.device() === 'gamepad' ? prompts.glyph : null);
     const painted = rows.map(row => row.keys).join('|');
     if (flightCardPainted === painted) return;
     flightCardPainted = painted;
@@ -518,6 +522,21 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   // The door and Again share the same painted room. No entrance flash or fade through black.
   function inPitBay() {
     return scene === 'swarm' && sceneLine !== CRUCIBLE_RULESET_DISPLAY_NAMES.scored;
+  }
+  /** Launch from the door: the ship on the cradle leaves nose first, past the glass. Again has no door. */
+  function launchShip() {
+    pitBay?.el.querySelector('.boot-ship')?.remove();
+    const hull = pitBay && !reducedMotion()
+      && document.querySelector?.('.sf-play[data-stage="bay"] .orr-yard__model:not(.is-rear) > img');
+    const seat = hull ? hull.getBoundingClientRect() : null;
+    if (!seat?.width) return;
+    const ship = make('img', 'boot-ship');
+    ship.alt = '';
+    ship.decoding = 'sync';
+    ship.src = hull.src;
+    for (const side of ['left', 'top', 'width', 'height']) ship.style[side] = `${seat[side]}px`;
+    ship.addEventListener('animationend', () => ship.remove());
+    pitBay.el.appendChild(ship);
   }
   function applyScene(on) {
     if (on && inPitBay()) {
@@ -774,7 +793,15 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     track.setAttribute?.('role', 'progressbar');
     track.setAttribute?.('aria-label', 'Loading');
   }
+  // One launch, one bar. The stages fill the first third and the counted work the rest. It never runs
+  // backward, and it is never full while the player is still waiting.
+  let barFloor = 0;
   function paintBar(fraction, formatted) {
+    if (scene) {
+      barFloor = Math.max(barFloor, requirementWatch?.total > 0 ? .33 + .64 * fraction : .33 * fraction);
+      fraction = barFloor;
+      formatted = `${Math.floor(fraction * 100)}%`;
+    }
     const percent = String(parseInt(formatted, 10));
     if (track && track.getAttribute?.('aria-valuenow') !== percent) {
       track.setAttribute?.('aria-valuenow', percent);
@@ -1198,6 +1225,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     if (fresh) {
       veilProgramBaseline = programCensus(state?.render?.renderer);
       clearResidentLift(state?.render);
+      barFloor = 0;
     }
     overlay.style.display = 'flex'; overlay.classList.remove('hidden');
     if (fresh) stampVeilShown(source);
@@ -1222,6 +1250,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     }
     const placeShown = !bootStage && !openingScreenStage && !!scene;
     applyScene(placeShown);
+    if (source === 'launch-press' && placeShown && inPitBay()) launchShip();
     ring?.report(stage, { reset: fresh });
     // That paint reads the requirement; a failed one already swapped this shell for Retry or the menu.
     if (startupFailure || activeStage !== stage) return;
@@ -1287,6 +1316,8 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
   }
   function hide({ completed = true, releaseAfterReveal = false, submitted = false } = {}) {
     const tStart = now();
+    const flipped = visible();
+    if (releaseAfterReveal && requirementWatch) endedRequirements.add(requirementWatch.requirement);
     releaseRequirement('hidden', { cancel: !releaseAfterReveal });
     // A requirement reopened by Retry already belongs to the new launch.
     dropRetainedRequirement('superseded');
@@ -1653,8 +1684,9 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     pane.sfStateVerb?.focus?.();
     return true;
   }
-  // While the simulation worker has not answered, the card carries its own way out from the first
-  // second: Retry restarts the load, Quit leaves (offered only where the shell can quit). The row
+  // While the simulation worker has not answered, the card carries its own way out (styles/intro.css
+  // shows it after five seconds, so a normal load never flashes a button): Retry restarts the load, Quit leaves
+  // (offered only where the shell can quit). The row
   // is a child of the overlay, so it shows and hides with the card; main.js clears it on ready.
   let workerEscape = null;
   function removeWorkerEscape() {
@@ -1820,7 +1852,12 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     startUpdates(); ring?.start(); const art = artwork(); art.start();
     art.updateProgress({ id: 'boot-state', progress: ring?.snapshot().shown || .14 });
   }
-  return { show, hide, setWorkerWait, destroy() {
+  return { show, hide, setWorkerWait, setPromptSource(source) {
+    offPrompts?.();
+    prompts = source;
+    offPrompts = source.onChange(paintFlightCard);
+    paintFlightCard();
+  }, destroy() {
     releaseRequirement('disposed');
     releaseRetainedRequirement('disposed');
     clearLaunchWave();
@@ -1828,6 +1865,7 @@ export function createLoadingPresenter({ document, bus, state, stall = {} } = {}
     releaseHoldNow();
     if (disposed) return;
     for (const unsub of unsubs) if (typeof unsub === 'function') unsub();
+    offPrompts?.();
     offLedger();
     document.removeEventListener?.('visibilitychange', onVisibility);
     resetStall(); stopUpdates(); stallWatch.stop(); readinessWaiters.delete(onReadinessInstalled); foregroundGauge?.dispose(); cancelRevealWait(); clearWork();

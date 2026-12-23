@@ -78,6 +78,7 @@ import { setFloorMarksIdleIntake } from './render/floorMarks.js';
 import { setHiddenBacklogIntake } from './ui/orrery/typeGovernor.js';
 import { ensureStylesheet as ensureStationStylesheet } from './ui/station/stationStyles.js';
 import { createLoadingPresenter, installLoadingReadiness, systemsOnlineDetail } from './ui/loadingPresenter.js';
+import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from './ui/bindings.js';
 import { mountStartupReportControl } from './ui/startupReportControl.js';
 import { registerToastAction } from './ui/toastAction.js';
 import { installSlowFrameOffer, SLOW_OFFER_ACTION_ID } from './render/slowFrameOffer.js';
@@ -338,6 +339,7 @@ async function bootBody(handoff = null) {
     const disposeClips = bindFlightClipCapture(state, bus);
 
     const loadingPresenter = handoff ? handoff.loadingPresenter : createLoadingPresenter({ document, bus, state });
+    loadingPresenter.setPromptSource({ device: getPromptDevice, glyph: gamepadGlyphForAction, onChange: onPromptControlsChanged });
     const startupReportControl = handoff ? handoff.startupReportControl : mountStartupReportControl({ document, state, bus });
     // SFQ-B228: the same instance showBootError uses — one pane owner over #boot-overlay.
     let failurePresenter = bootRecoveryPresenter();

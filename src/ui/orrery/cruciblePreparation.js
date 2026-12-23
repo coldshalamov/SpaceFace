@@ -676,12 +676,7 @@ export function createSwarmPlayFront({
   const playKey = make('span', 'sf-play__key', 'Enter');
   go.append(make('span', 'sf-play__go-word', 'Launch round 1'), playKey);
   go.setAttribute('aria-label', 'Launch round 1');
-  go.addEventListener('click', () => {
-    front.classList.add('is-launching');
-    // A refused launch leaves the door standing; the run's own loading curtain covers a real one.
-    setTimeout(() => front.classList.remove('is-launching'), 900);
-    onPlay();
-  });
+  go.addEventListener('click', () => onPlay());
   const alt = make('div', 'sf-play__alt');
   const more = make('button', 'sf-play__quiet sf-play__more');
   more.append(make('span', 'sf-play__quiet-word', 'More'), make('span', 'sf-play__quiet-sub', 'Daily, seeds, records'));
