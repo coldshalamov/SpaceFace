@@ -38,9 +38,7 @@ export function createHeadlessRunner(state, registry, deps = {}) {
     setLifecycleGeneration(value) { generation = value; },
     advance(frameDt, scale = state.timeScale, cap = MAX_CATCHUP_STEPS) {
       state.simCatchupIndex = 0;
-      const episodes = clock.shedEpisodes;
       advanceFixedTimestep(state.accumulator, frameDt, scale, step, result, LOOP_FIXED_DT, cap, clock);
-      if (clock.shedEpisodes > episodes) state.paceShedSequence = (state.paceShedSequence || 0) + 1;
       state.accumulator = result.accumulator;
       advanceUnreported = true;
       return result;

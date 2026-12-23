@@ -364,11 +364,6 @@
     "persona": "bruiser:ordinary"
    },
    "covers": "Swarm Foundry round 1 through three Wasp batches after the opening kill and the round clear",
-   "paceAssist": {
-    "hostiles": 3,
-    "radius": 900,
-    "target": 0.88
-   },
    "mustHappen": {
     "combat:damage": 1,
     "entity:killed": 1,

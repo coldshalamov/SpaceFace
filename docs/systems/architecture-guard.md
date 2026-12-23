@@ -101,10 +101,6 @@ Where `supersededBy` is set, the successor owns the remaining work.
   after Again. Each leg starts its own event digest after launch. The whole replay still
   checks the death and restart sequence. A manifest `todo` names the job responsible for
   a known mismatch. The deletes stage rejects that job while the marker survives.
-- At each `swarm-r1` checkpoint, three or more nearby hostiles within 900 units require
-  a pace target of 0.88. Otherwise the target is 1. Replays pin the crowd pace target;
-  the pace-assist unit tests pin its application. The replay reads `paceAssistTarget`
-  without setting a time effect, and must reach a crowded checkpoint.
 
 The first count row is `testsReadingSource`. It counts calls in `test/**/*.{mjs,js,cjs}` that read
 `src/`, `styles/`, `*.md` or `package.json` as text (for example `readFileSync('src/...')`), per

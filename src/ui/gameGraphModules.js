@@ -1385,7 +1385,6 @@ export const GAME_GRAPH_MODULES = Object.freeze([
   "../save/pageSaveHost.js",
   "../systems/racingGhosts.js",
   "../save/store/racingProfile.js",
-  "../render/pacePresentation.js",
   "../render/cameraWitness.js",
   "../core/frameTruth.js",
   "../core/timingHistogram.js",

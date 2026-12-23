@@ -38,13 +38,13 @@
 
 ### JUICE-04 Does a crowd slow the game?
 
-**Decision.** A little. With three or more hostiles within 900 the world runs at 0.88, eased over 0.44 s. Look again once, when the haul flies: one flight without it, and the faster-feeling one stays.
+**Decision.** A little, and only when the picture is full. With fourteen or more hostiles within 420 the world runs at 0.88, eased over 0.44 s, until ten are left. It is the clock alone: no grey, no muffled sound, no flash. Those belong to Telekinesis.
 
-**Why.** It buys reading time. It also takes a little snap from every swing, and the haul has not been felt either way.
+**Why.** The owner asked for it "when there's a lot of things on the screen". It was switched on by any three hostiles within 900, so nearly every second of every fight ran slow, half grey and with the top of the sound cut off.
 
 **Check.** Two flights of round 6, one of each, not told which.
 
-**Now.** Built — `src/core/flightPacing.js`.
+**Now.** Built — `src/core/flightPacing.js`, numbers in `src/data/paceCrowd.js`.
 
 **Picture.** No
 

@@ -37,7 +37,7 @@ deferred to another wake. `wallStampMs` remains the actual publication time
 for DisplayClock.
 
 [Flight pacing](../../src/core/flightPacing.js) checks the committed ship roster
-once per step. Three hostiles within 900 units request 0.88×. Attack and release
+once per step. Fourteen hostiles within 420 units (a full picture) request 0.88×, until ten are left. It is the clock alone: no grey, no muffle. Attack and release
 ease over 440 ms so the first fully settled step fits within half a second.
 Telekinesis and pause still take precedence. An early telekinesis action spends
 the partial tick once and starts the next interval at the action.

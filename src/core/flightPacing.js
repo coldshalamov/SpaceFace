@@ -2,19 +2,22 @@
 // can sample the same target without advancing the clock or changing state.
 import { createTimeEffects, readTimeEffectScale } from './timeEffects.js';
 import { FixedStepClock, MAX_CLOCK_STEPS, SIM_DT } from './clock.js';
+import { PACE_CROWD } from '../data/paceCrowd.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 
-// The encounter, not machine speed, decides whether the world gets a slower beat.
-// Stop at three: the clock only needs the threshold, and the index owns the hull roster.
+// The encounter, not machine speed, decides whether the world gets a slower beat: a picture full of
+// ships does, an ordinary fight never does.
+// Stop at the threshold: the clock needs no more, and the index owns the hull roster.
 export function paceAssistTarget(state) {
   const player = state?.entities?.get(state.playerId);
   if (!player?.alive || !player.pos) return 1;
+  const enough = state.paceAssist ? PACE_CROWD.until : PACE_CROWD.from;
   let count = 0;
   for (const hull of state.entityIndex?.shipLike || []) {
     if (!hull.alive || hull === player || !hull.pos) continue;
     const dx = hull.pos.x - player.pos.x;
     const dz = hull.pos.z - player.pos.z;
-    if (dx * dx + dz * dz <= 900 * 900 && isHostileToPlayer(hull, player.team, state) && ++count >= 3) return 0.88;
+    if (dx * dx + dz * dz <= PACE_CROWD.rangeWU ** 2 && isHostileToPlayer(hull, player.team, state) && ++count >= enough) return PACE_CROWD.scale;
   }
   return 1;
 }

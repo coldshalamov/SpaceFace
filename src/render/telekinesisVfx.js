@@ -30,6 +30,7 @@
 
 import { createTransportTracks } from './vfx/actionPrimitives.js';
 import * as timeEffects from '../core/timeEffects.js';
+import { PACE_CROWD } from '../data/paceCrowd.js';
 import { createVerbMarks } from './verbMarks.js';
 import { createPointerRay } from '../core/pointerRay.js';
 import { queryPhysicalBodies } from '../combat/physicalEffects.js';
@@ -127,7 +128,8 @@ function sprayHash(n) {
 /** 0..1 how deep slow time is. Prefers the eased pacing scale the clock host exposes. */
 export function slowTimeDepth(pacingScale, normalScale = 1) {
   if (!Number.isFinite(pacingScale)) return NaN;
-  return clamp01((normalScale - pacingScale) / (normalScale - TELEKINESIS_SCALE));
+  const crowd = normalScale * PACE_CROWD.scale; // the crowd's slower beat is not slow time
+  return clamp01((crowd - pacingScale) / (crowd - TELEKINESIS_SCALE));
 }
 
 export function createTelekinesisVfx({
@@ -434,7 +436,6 @@ export function createTelekinesisVfx({
   let fadingOrbit = false;
   let hadOrbit = false;
   let easedDepth = 0;
-  let easedPaceDepth = 0;
   let drew = false;
 
   function startRelease(cast, entities) {
@@ -834,12 +835,8 @@ export function createTelekinesisVfx({
         else if (cast.tick !== seenCast) { seenCast = cast.tick; startRelease(cast, state.entities); }
       } else if (seenCast === undefined && tk) seenCast = null;
 
-      const paceTarget = state?.mode === 'flight'
-        && timeEffects.readTimeEffectScale(state, 'runtime:pace-assist') < 1 ? 0.5 : 0;
       const wallDt = Math.min(MAX_WALL_DT, Math.max(0, Number.isFinite(opts?.wallDt) ? opts.wallDt : 0));
-      const paceStep = wallDt; // half strength over the clock's 500 ms ease
-      easedPaceDepth += Math.max(-paceStep, Math.min(paceStep, paceTarget - easedPaceDepth));
-      const busy = fadingOrbit || hadOrbit || tk?.orbit?.length || paceTarget > 0 || easedPaceDepth > 0.002 || aiming || pending.n > 0 || collapse.n > 0 || easedDepth > 0.002
+      const busy = fadingOrbit || hadOrbit || tk?.orbit?.length || aiming || pending.n > 0 || collapse.n > 0 || easedDepth > 0.002
         || SLOW_TIME_POST_UNIFORMS.uSlowTime.value > 0.002 || drew || streakLive();
       if (!busy) {
         if (SLOW_TIME_POST_UNIFORMS.uSlowTime.value !== 0) SLOW_TIME_POST_UNIFORMS.uSlowTime.value = 0;
@@ -862,9 +859,9 @@ export function createTelekinesisVfx({
         easedDepth += Math.max(-rate, Math.min(rate, target - easedDepth));
         depth = easedDepth;
       } else easedDepth = depth;
-      SLOW_TIME_POST_UNIFORMS.uSlowTime.value = Math.max(depth, easedPaceDepth) * SLOW_TIME_GREY;
+      SLOW_TIME_POST_UNIFORMS.uSlowTime.value = depth * SLOW_TIME_GREY;
       const wasMasking = masking;
-      masking = (aiming || (wasMasking && depth > easedPaceDepth))
+      masking = (aiming || wasMasking)
         && depth * SLOW_TIME_GREY > SLOW_TIME_MASK_THRESHOLD;
       maskInputs.boxCount = 0;
       maskInputs.boxVertexCount = 0;

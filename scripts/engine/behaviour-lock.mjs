@@ -59,7 +59,6 @@ import { captureRunIds } from '../../src/core/runIdentity.js';
 import { stableEntityKeyOf } from '../../src/core/stableEntityIdentity.js';
 import { canonicalStringify, snapshotSimState } from '../../src/core/simSnapshot.js';
 import { sanitizePayload } from '../../src/core/eventTrace.js';
-import { paceAssistTarget } from '../../src/core/flightPacing.js';
 import { isHostileToPlayer } from '../../src/systems/scannerReadModel.js';
 import { comparePersistentSnapshots, persistentSnapshot } from '../lib/persistentSet.mjs';
 import { watchReplayCaptures } from '../lib/replayCapture.mjs';
@@ -216,23 +215,6 @@ export function checkRestart(id, cold, again, rule) {
   const detail = `${id} tick ${again.tick}: Again differs from cold start after ${cold.tick} ticks (${fields.join('+')})`;
   if (rule.todo) return `TODO ${rule.todo}: ${detail}`;
   throw new Error(detail);
-}
-
-// The manifest describes the encounter independently of the clock's implementation.
-// A constant 1 must fail even if the clock has stopped detecting crowds altogether.
-export function checkPaceFloor(state, rule, id, tick) {
-  const player = state.entities.get(state.playerId);
-  const radiusSq = rule.radius * rule.radius;
-  const nearby = player?.alive && player.pos ? state.entityIndex.shipLike.filter(hull => {
-    if (hull === player || !hull.alive || !hull.pos || !isHostileToPlayer(hull, player.team, state)) return false;
-    const dx = hull.pos.x - player.pos.x;
-    const dz = hull.pos.z - player.pos.z;
-    return dx * dx + dz * dz <= radiusSq;
-  }).length : 0;
-  const expected = nearby >= rule.hostiles ? rule.target : 1;
-  const actual = paceAssistTarget(state);
-  if (actual !== expected) throw new Error(`${id} tick ${tick}: ${nearby} nearby hostiles, pace target ${actual}, expected ${expected}`);
-  return nearby >= rule.hostiles;
 }
 
 // What the player holds, by kind, at one instant of a run: the body on the line, the hold, the paid
@@ -417,7 +399,6 @@ export async function runChild(spec, variant = 'main', outPath = null) {
   let evHash = 0x811c9dc5; let evCount = 0;
   let againAt = null, againHash = 0x811c9dc5, againCount = 0;
   const restart = spec.restartEquivalence;
-  let sawCrowd = false;
   const evDump = process.env.BL_EVLOG ? [] : null; // debugging aid: BL_EVLOG=<file> writes the full ordered event log
   const origEmit = bus.emit;
   bus.emit = function lockedEmit(event, payload) {
@@ -533,7 +514,6 @@ export async function runChild(spec, variant = 'main', outPath = null) {
     continuation?.sample(t, point);
     if (point) {
       checkpoints.push(point);
-      if (spec.paceAssist && checkPaceFloor(state, spec.paceAssist, spec.id, t)) sawCrowd = true;
     }
   }
   if (captures) notes.push(...captures.finish());
@@ -544,7 +524,6 @@ export async function runChild(spec, variant = 'main', outPath = null) {
     const todo = checkRestart(spec.id, cold, { ...again, ev: { digest: againHash.toString(16), n: againCount } }, restart);
     if (todo) notes.push(todo);
   }
-  if (spec.paceAssist && !sawCrowd) throw new Error(`${spec.id}: no crowded pace checkpoint`);
   const player = state.entities.get(state.playerId);
   const result = {
     schema: 'spaceface.behaviourLock.result.v1',

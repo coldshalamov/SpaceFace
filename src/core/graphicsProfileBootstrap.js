@@ -230,8 +230,8 @@ export function mergeProfileSettings(baseSettings, profileSettings) {
   for (const key of LOCKED_GAMEPLAY_KEYS) {
     if (Object.prototype.hasOwnProperty.call(baseGameplay, key)) merged.gameplay[key] = baseGameplay[key];
   }
-  // The heavy-fight slow-down is live in src/core/flightPacing.js (0.88 while three hostiles are
-  // inside 900 units, 500 ms ease) as the runtime:pace-assist time effect. What was retired is the
+  // The heavy-fight slow-down is live in src/core/flightPacing.js (0.88 while the
+  // picture is full of hostiles) as the runtime:pace-assist time effect. What was retired is the
   // player-facing switch: an old profile or save still carries it, and it is dropped on read so it
   // can never come back through a later merge.
   if (isPlainObject(merged.accessibility)) delete merged.accessibility.slowMotionInHeavyFights;
