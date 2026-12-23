@@ -22,8 +22,8 @@
    "outputs": "3e56f51e7aa0c8b05afc0aac6380f915e5c2b821ee9e388adac6ed28262ffd54"
   },
   "archetypes": {
-   "inputs": "bb9b99cfda9f2605a26ef3c008e04d837fa48b990fbdea1e227e305aa376de2597275e1656ad7d62e4db3cc24cdafb5f36b833f2ae3e175daa8339cf50228ea3",
-   "outputs": "0bbda7e2e15e191fcff83fa11eff3b6bfabd6800b195a9e4847d8fbd94decbfb"
+   "inputs": "bb9b99cfda9f2605a26ef3c008e04d837fa48b990fbdea1e227e305aa376de251ddade04c86ef9396f4236b611086826349cbe73e8026b1598963bb64981ee76",
+   "outputs": "c20b4b8f80d3508cdf018d965f3ae7359602c4957a0112ecdc2c696203f3f76d"
   },
   "encounters": {
    "inputs": "7f8687aced02af2a7b776d050f2cfa93bd17546da317b7dd0623899d62e21139",
@@ -46,8 +46,8 @@
    "outputs": "3ba5104d43b296f03f322340c6f7a83225c5a01e66137f38d9ad32ee475db22e"
   },
   "ui-css": {
-   "inputs": "2bdde31f5baff40b0e8da37a2d114fb37a9e3ea0ff5eead2aadfc37e7c2a02bf",
-   "outputs": "77990e4dc1c3fac596a69c048bb3f67999f18e301d7f7ab6c3429b647f33b3ff"
+   "inputs": "dd764077c93a2d15cb4fbc3711a59a8287bfd3e31ead49bc3633bbaedc413827",
+   "outputs": "7ef44080f0e2750c485244cabe62ba337d430bb1c77b38feb4110a8ef91f796a"
   },
   "save-schema": {
    "inputs": "1abd40e3151c9c7b492d58a26dfb565bbe1816e63e8fceab1a00927b4ad58638",
