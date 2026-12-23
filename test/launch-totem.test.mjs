@@ -4,6 +4,8 @@ import test from 'node:test';
 import { createBus } from '../src/core/eventBus.js';
 import { runLaunchDark } from '../src/core/runState.js';
 import { SIM_DT } from '../src/core/sim.js';
+import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend } from '../src/render/racingCameraBlend.js';
+import { applyDomainPathUpdate, createDomainDiffer } from '../src/sim/runtime/simReadModel.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
 import { LAUNCH_TOTEM, LAUNCH_TOTEM_ROOMS } from '../src/data/launchTotems.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
@@ -34,8 +36,8 @@ async function round(t, arenaId = 'helios_core', startWave = 7) {
   assert.equal(state.run.phase, 'active');
   const place = activeFoundryHall(state) || activeSwarmSpaceLevel(state);
   const seen = {};
-  for (const event of ['caught', 'fired', 'swept', 'struck', 'bounced', 'landed', 'spent', 'dark'].map(name => `launchTotem:${name}`)
-    .concat('entity:killed', 'voice:say')) { seen[event] = []; bus.on(event, p => seen[event].push(p)); }
+  for (const event of ['caught', 'fired', 'swept', 'struck', 'landed', 'spent', 'dark'].map(name => `launchTotem:${name}`)
+    .concat('entity:killed', 'voice:say', 'combat:wallBank')) { seen[event] = []; bus.on(event, p => seen[event].push(p)); }
   const input = runtime.getSystem('input');
   input._screen.active = input._tetherPointerOnCanvas = true; // his mouse is over the picture
   const key = (code, on) => { (input._keys ||= Object.create(null))[code] = on; };
@@ -119,7 +121,7 @@ test('chased through the hall: off the plain post, onto the totem, and back thro
   const landed = seen['launchTotem:landed'][0];
   const kills = seen['entity:killed'].filter(p => p.killerId === state.playerId && pack.some(b => b.id === p.id)).length;
   t.diagnostic(`swept ${swept}, struck ${seen['launchTotem:struck'].length}, flew ${flew}, mites ${landed?.mites}, killed ${kills} of ${pack.length}, top ${Math.round(top)}, `
-    + `bounces ${seen['launchTotem:bounced'].length}, ended ${landed?.how}, path end ${path.slice(-2).map(Math.round)} real ${[landed?.x, landed?.z].map(Math.round)}`);
+    + `bounces ${seen['combat:wallBank'].filter(p => p.entityId === pilot.id).length}, ended ${landed?.how}, path end ${path.slice(-2).map(Math.round)} real ${[landed?.x, landed?.z].map(Math.round)}`);
   assert.ok(top > 600, `${top}`);
   assert.ok(Math.abs(nose) < 0.35, `nose first, ${nose}`);
   assert.ok(swept + new Set(seen['launchTotem:struck'].map(p => p.id)).size >= 5);
@@ -159,6 +161,72 @@ test('he picks when: any moment works, it runs down by itself, and nobody is unt
   assert.equal(runLaunchDark(kept, 'launch_east', state.simTime + 31, LAUNCH_TOTEM.darkS), 0);
 });
 
+test('with nothing to point with, the arrow starts at the pack and the turn keys swing it; between rounds the post still works', async t => {
+  const h = await round(t);
+  const { state, pilot, seen } = h;
+  const input = h.runtime.getSystem('input');
+  for (let i = 0; i < 40 && !state.entityList.some(b => b.type === 'ship' && b.data?.runCohort === 'survival'); i++) h.step(30);
+  h.put(300 - 90, -400, 0, 120); h.step(2);
+  rope(h, 'launch_east');
+  // His hand leaves the mouse for good.
+  input._screen.active = false; input._aimSource = null;
+  h.step(2);
+  assert.equal(state.input.aimIntentActive, false);
+  const way = () => Math.atan2(state.player.launchTotem.dz, state.player.launchTotem.dx);
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const held = way();
+  // One of the round's own ships gets there while he is winding up.
+  h.step(30);
+  const near = state.entityList.find(b => b.type === 'ship' && b.data?.runCohort === 'survival' && b.alive !== false);
+  assert.ok(near, 'somebody came');
+  Object.assign(near.pos, { x: h.place.at.x + 300, z: h.place.at.z - 345 });
+  const whole = pilot.hull;
+  let thrown = 0;
+  for (let i = 0; i < 20; i++) { h.step(); thrown = Math.max(thrown, Math.hypot(near.vel.x, near.vel.z)); }
+  assert.ok(seen['launchTotem:swept'].some(p => p.id === near.id));
+  assert.ok(thrown > 180, `knocked flying, ${thrown}`);
+  assert.equal(pilot.hull, whole);
+  assert.ok(Math.abs(wrap(way() - held)) < 1e-6, 'it does not go round with the ship');
+  h.key('KeyD', true); h.step(20); h.key('KeyD', false); h.step(2);
+  const swung = wrap(way() - held);
+  assert.ok(swung > 0.6 && swung < 1.4, `the turn key swings it, ${swung}`);
+  const go = way();
+  h.tap('KeyF'); h.step(10);
+  assert.ok(Math.abs(wrap(Math.atan2(pilot.vel.z, pilot.vel.x) - go)) < 0.2, 'and that is the way he goes');
+  // The round ends under him: the shot is flown to its end.
+  state.run = { ...state.run, phase: 'draft' };
+  h.step(1);
+  assert.equal(state.player.launchTotem?.phase, 'shot');
+  h.step(80);
+  assert.equal(seen['launchTotem:landed'].length, 1);
+});
+
+test('the page sees every turn of it, and from behind the ship the eye does not go round', () => {
+  const state = { player: { launchTotem: null } }, differ = createDomainDiffer(), page = new Map();
+  const pass = tick => { for (const u of differ.diff(state, tick).updates) applyDomainPathUpdate(page, u); };
+  pass(1);
+  const path = Array.from({ length: 90 }, (_, i) => i * 13.123456789 + 0.5);
+  for (let tick = 2; tick < 40; tick++) {
+    state.player.launchTotem = { phase: 'spin', angle: tick * 0.4, path };
+    pass(tick);
+    assert.equal(page.get('player').launchTotem.angle, tick * 0.4);
+  }
+  const memory = createRacingCameraBlend(), out = {}, overhead = { eyeX: 0, eyeY: 200, eyeZ: -80, lookX: 0, lookZ: 0 };
+  let fastest = 0, last = null;
+  for (let i = 0; i < 240; i++) {
+    const nose = i * 0.42, r = Math.max(0, 60 - i), rig = { distance: 60, height: 28, lookAhead: 28 };
+    const anchor = { x: Math.cos(nose) * r, z: Math.sin(nose) * r };
+    const ride = i < 60 ? null : { phase: 'spin', x: 0, z: 0, dx: 0, dz: 1 };
+    const heading = launchCameraHeading(memory, 1 / 60, ride, anchor, { x: 0, z: 0 }, rig) ?? 0.3;
+    stepRacingCameraBlend(memory, 1 / 60, true, anchor, heading, 0, rig, overhead, false, out);
+    if (i > 100 && last != null) fastest = Math.max(fastest, Math.abs(memory.yaw - last) * 60);
+    last = memory.yaw;
+  }
+  assert.ok(fastest < 3, `it pans, ${fastest} a second`);
+  assert.ok(Math.abs(memory.yaw - Math.PI / 2) < 0.05, 'and looks along the arrow');
+  assert.ok(out.eyeZ < -100 && Math.abs(out.eyeX) < 5, 'from behind the post');
+});
+
 test('a wall gives him back, and he never leaves the room', async t => {
   const h = await round(t);
   const { state, seen, pilot, place } = h;
@@ -177,6 +245,7 @@ test('a wall gives him back, and he never leaves the room', async t => {
       for (const w of room.walls) if (w.hx) assert.ok(Math.abs(pilot.pos.x - w.x) > w.hx || Math.abs(pilot.pos.z - w.z) > w.hz, 'inside a wall');
     }
     const end = seen['launchTotem:landed'].at(-1);
+    if (end.how === 'wall') assert.ok(seen['combat:wallBank'].some(p => p.entityId === pilot.id), 'a wall is heard');
     assert.ok(Math.hypot(end.x - path.at(-2), end.z - path.at(-1)) < 60, `the arrow told the truth, ${end.x - path.at(-2)} ${end.z - path.at(-1)}`);
     h.step(31 * 60);
     if (state.run.phase !== 'active') break;

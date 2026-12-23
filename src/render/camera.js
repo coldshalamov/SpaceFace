@@ -31,7 +31,7 @@ import {
 import { entityWeaponBlocked } from '../combat/runtime.js';
 import { laneWriteSetting } from '../core/simLaneSharedCommands.js';
 import { activeSteerLock, resolveSteeringView, racingRigOf } from '../systems/racingSteer.js';
-import { createRacingCameraBlend, stepRacingCameraBlend } from './racingCameraBlend.js';
+import { createRacingCameraBlend, launchCameraHeading, stepRacingCameraBlend } from './racingCameraBlend.js';
 import {
   clampFocusOffsetToScreenFraction,
   clampFocusToCentralView,
@@ -549,6 +549,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
   let _viewPush = 0;
   const _racingRig = {};
   const _racingMotion = { vx: NaN, vz: NaN };
+  const _racingAnchor = { x: 0, z: 0 };
   const _overheadPose = {};
   const _racingPose = {};
   let _exceptionalHold = 0;
@@ -1595,12 +1596,16 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
       _racingMotion.vx = p && p.vel ? p.vel.x : NaN;
       _racingMotion.vz = p && p.vel ? p.vel.z : NaN;
       // Follow the heading drawn with this anchor, including while climbing back out.
-      const heading = p && (stern || _racingBlend.mix > 0)
-        ? readPresentedRot(p, playerPoseAlpha, -1, state) : 0;
+      const behind = p && (stern || _racingBlend.mix > 0), ride = behind ? state.player?.launchTotem : null;
+      _racingAnchor.x = _playerLocalScratch.x; _racingAnchor.z = _playerLocalScratch.z;
+      const launching = behind ? launchCameraHeading(_racingBlend, frameDt, ride, _racingAnchor,
+        readFrameOrigin(state, _frameOriginScratch), _racingRig) : null;
+      const heading = launching ?? (behind ? readPresentedRot(p, playerPoseAlpha, -1, state) : 0);
       const pose = stepRacingCameraBlend(_racingBlend, frameDt, stern,
-        p ? _playerLocalScratch : c.focus, heading, playerSpeed,
+        p ? _racingAnchor : c.focus, heading, playerSpeed,
         _racingRig, _overheadPose, reduced, _racingPose,
-        _deathCam || !!(photo && photo.active) || _fieldBuildBlend > 0.05, _racingMotion);
+        _deathCam || !!(photo && photo.active) || _fieldBuildBlend > 0.05,
+        launching == null ? _racingMotion : null);
       // BOTH views use the same predictive solid-clearance solver. The stern rig is anchored
       // to the presented hull, not the overhead camera's velocity/threat-biased focus.
       let camX = pose.eyeX, camY = pose.eyeY, camZ = pose.eyeZ;

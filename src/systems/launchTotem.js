@@ -22,6 +22,8 @@ import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
 
 const TURN = Math.PI * 2;
 const FLIES = new Set(['ship', 'drone', 'asteroid', 'wreck', 'payload']);
+/** A run in one of these has nobody flying it. Between rounds he is, and the posts work. */
+const GROUNDED = new Set(['inactive', 'loadout', 'refit', 'victory', 'ended']);
 const SKIN = 2;
 /** The shot is walked in steps this long, so that it can bend. */
 const STRIDE = 12;
@@ -34,6 +36,8 @@ const MITE_EVERY = 3;
 const AGAIN_S = 0.5;
 /** Everything goes quiet between his finger and the crack. */
 const HUSH_TICKS = 4;
+/** Radians a second the turn keys swing the arrow, for a pilot with nothing to point with. */
+const SWING = 2.8;
 /** A light coming back is heard from this far. */
 const EARSHOT = 1400;
 
@@ -94,7 +98,8 @@ export function castLaunch(room, x, z, dx, dz, reach, r) {
 
 /**
  * Take a flight `len` further. `fly` is {x, z, dx, dz, left, bounces, r}. The arrow and the shot are both this
- * walk, so the ship goes where the arrow said. Returns 'bounced' or 'wall' at a wall, else null.
+ * walk, so the ship goes where the arrow said. Returns 'bounced' or 'wall' at a wall, whose face is then
+ * fly.nx, fly.nz; else null.
  */
 export function walkLaunch(room, fly, len, core = null) {
   let go = Math.min(len, fly.left);
@@ -107,6 +112,7 @@ export function walkLaunch(room, fly, len, core = null) {
     fly.x += fly.dx * went; fly.z += fly.dz * went;
     fly.left -= went; go -= went;
     if (!hit) continue;
+    fly.nx = hit.nx; fly.nz = hit.nz;
     if (fly.bounces <= 0) { fly.left = 0; return 'wall'; }
     fly.bounces -= 1;
     const into = fly.dx * hit.nx + fly.dz * hit.nz;
@@ -163,7 +169,7 @@ export function createLaunchTotemDirector(ctx) {
   let posts = [];       // { id, kind, body }
   let place = null, rules = null, unsubs = [];
   let spin = null, shot = null;
-  let breaks = [];      // ships the shot has hit, about to come apart
+  let breaks = [];      // ships hit and on their way, about to come apart
   let guardUntil = 0;
   const emit = (event, payload) => bus?.emit?.(event, payload);
   const live = body => !!body && body.alive !== false && state.entities.get(body.id) === body;
@@ -187,6 +193,7 @@ export function createLaunchTotemDirector(ctx) {
     const room = LAUNCH_TOTEM_ROOMS[run.arenaId];
     if (!room || !(run.practice === true || run.wave >= TUNE.fromRound)) return;
     place = next; rules = room;
+    state.player.launchTotem ??= null; // the page learns a new field late, so it has this one before it is wanted
     posts = posts.filter(post => live(post.body));
     for (const [kind, spots] of [['totem', room.totems], ['post', room.posts]]) {
       for (const { id, x, z } of spots) {
@@ -242,6 +249,9 @@ export function createLaunchTotemDirector(ctx) {
     });
   }
 
+  /** Hurt on the spot a small ship would die where it stood. It is thrown first, and its wreck flies on. */
+  const breakLater = (body, damage, nx, nz) => breaks.push({ body, tick: state.tick + TUNE.breakTicks, nx, nz, damage });
+
   function* inTheWay(pilot) {
     for (const body of state.entityList) {
       if (!FLIES.has(body.type) || body.id === pilot.id || body.alive === false || !body.pos
@@ -249,6 +259,12 @@ export function createLaunchTotemDirector(ctx) {
       if ((body.type === 'ship' || body.type === 'drone') && !isHostileForAI(state, body, pilot)) continue;
       yield body;
     }
+  }
+
+  /** One hull met. They come faster than anyone can count, so the note climbs instead. */
+  function thud(body, count) {
+    emit('audio:cue', { id: resolvePhysicsBodySpec(body).mass > TUNE.heavy ? 'sfx_throw_impact_heavy' : 'sfx_throw_impact_medium',
+      position: { x: body.pos.x, z: body.pos.z }, rate: 0.9 + 0.06 * Math.min(12, count), gain: 0.7, captionOwned: true });
   }
 
   const mites = (pos, radius, dv, damage) => (state.tick % MITE_EVERY === 0
@@ -276,11 +292,29 @@ export function createLaunchTotemDirector(ctx) {
     emit('launchTotem:caught', { entityId: post.body.id, x, z });
   }
 
-  function aimOf(pilot) {
-    const aim = state.input?.aimWorld;
+  /** Where he points, by mouse, stick or thumb. With none of them the arrow stays put and the turn keys swing it. */
+  function aimOf(pilot, dt = 0) {
+    const input = state.input, aim = input?.aimWorld;
     const dx = (aim?.x ?? NaN) - pilot.pos.x, dz = (aim?.z ?? NaN) - pilot.pos.z, d = Math.hypot(dx, dz);
-    if (d > 6) spin.aim = { x: dx / d, z: dz / d };
-    return spin.aim || (spin.aim = { x: Math.cos(pilot.rot || 0), z: Math.sin(pilot.rot || 0) });
+    if (input?.aimIntentActive !== false) {
+      if (d > 6) spin.aim = { x: dx / d, z: dz / d };
+    } else if (spin.aim && input.turnIntent && !input.turnIntentFromAim) {
+      const a = Math.atan2(spin.aim.z, spin.aim.x) + input.turnIntent * SWING * dt;
+      spin.aim = { x: Math.cos(a), z: Math.sin(a) };
+    }
+    return spin.aim || (spin.aim = atThePack(pilot));
+  }
+
+  /** Before anyone has pointed: back at whoever is near, else the way he faces. */
+  function atThePack(pilot) {
+    let x = 0, z = 0;
+    for (const body of inTheWay(pilot)) {
+      if (body.type !== 'ship' && body.type !== 'drone') continue;
+      const dx = body.pos.x - pilot.pos.x, dz = body.pos.z - pilot.pos.z, d = Math.hypot(dx, dz) || 1;
+      if (d < TUNE.distance[1]) { x += dx / d; z += dz / d; }
+    }
+    const d = Math.hypot(x, z);
+    return d > 0.01 ? { x: x / d, z: z / d } : { x: Math.cos(pilot.rot || 0), z: Math.sin(pilot.rot || 0) };
   }
 
   const flight = (pilot, charge, { x: dx, z: dz }) => ({ x: pilot.pos.x, z: pilot.pos.z, dx, dz,
@@ -313,13 +347,13 @@ export function createLaunchTotemDirector(ctx) {
     steer(pilot, wx * want, wz * want);
     turn(pilot, spin.way * turns * TURN);
     if (t >= spin.reel && t < TUNE.holdS) sweep(pilot, x, z, charge);
-    const aim = aimOf(pilot);
+    const aim = aimOf(pilot, dt);
     if (!spin.path || state.tick % 3 === 0) {
       if (!spin.room || state.tick % 30 === 0) spin.room = launchWalls(state, place, post.body.id);
       spin.path = launchPath(spin.room, flight(pilot, charge, aim), coreOf());
     }
     state.player.launchTotem = { phase: 'spin', id: post.body.id, x, z, charge, angle: spin.angle, way: spin.way,
-      turns, path: spin.path };
+      turns, dx: aim.x, dz: aim.z, path: spin.path };
   }
 
   function sweep(pilot, x, z, charge) {
@@ -332,7 +366,8 @@ export function createLaunchTotemDirector(ctx) {
       // Out, and round with the spin.
       const nx = dx / d * 0.85 - dz / d * spin.way * 0.53, nz = dz / d * 0.85 + dx / d * spin.way * 0.53;
       hurl(body, nx, nz, speed * heavy);
-      hurt(body, TUNE.flingDamage, nx, nz);
+      breakLater(body, TUNE.flingDamage, nx, nz);
+      thud(body, 0);
       emit('launchTotem:swept', { id: body.id, x: body.pos.x, z: body.pos.z });
     }
     mites({ x, z }, TUNE.sweep + 8, speed * 0.7, 12);
@@ -368,12 +403,14 @@ export function createLaunchTotemDirector(ctx) {
     if (!shot) return;
     if (state.tick % 15 === 0) shot.room = launchWalls(state, place, shot.post.body.id);
     const met = walkLaunch(shot.room, fly, speed * dt, coreOf());
+    if (met) { // he never touches the wall himself, so the ring, the sparks and the scrape are asked for
+      emit('combat:wallBank', { entityId: pilot.id, surfaceId: null, pos: { x: fly.x - fly.nx * fly.r, z: fly.z - fly.nz * fly.r },
+        normal: { x: fly.nx, z: fly.nz }, speed, bounceSpeed: met === 'wall' ? 0 : speed,
+        mass: resolvePhysicsBodySpec(pilot).mass, tick: state.tick });
+    }
     if (met === 'wall' || fly.left <= 0) { land(pilot, met === 'wall' ? 'wall' : 'spent'); return; }
     steer(pilot, (fly.x - pilot.pos.x) / dt, (fly.z - pilot.pos.z) / dt);
-    if (met === 'bounced') {
-      shot.speed *= 0.9;
-      emit('launchTotem:bounced', { x: fly.x, z: fly.z, dx: fly.dx, dz: fly.dz });
-    }
+    if (met === 'bounced') shot.speed *= 0.9;
     state.player.launchTotem = { phase: 'shot', id: shot.post.body.id, x: shot.from.x, z: shot.from.z, charge: shot.charge,
       dx: fly.dx, dz: fly.dz, speed, path: null };
   }
@@ -402,8 +439,8 @@ export function createLaunchTotemDirector(ctx) {
       const boss = body.data?.boss != null;
       noteHaulScrap(state, pilot, body);
       hurl(body, nx, nz, speed * (boss ? 0.15 : Math.min(0.95, 0.95 * (TUNE.heavy / mass) ** 0.6)));
-      breaks.push({ body, tick: state.tick + TUNE.breakTicks, nx, nz, damage: TUNE.shotDamage * (0.5 + 0.5 * shot.charge) });
-      if (body.type === 'ship' || body.type === 'drone') shot.hulls += 1;
+      breakLater(body, TUNE.shotDamage * (0.5 + 0.5 * shot.charge), nx, nz);
+      if (body.type === 'ship' || body.type === 'drone') { shot.hulls += 1; thud(body, shot.hulls); }
       emit('launchTotem:struck', { id: body.id, x: body.pos.x, z: body.pos.z, nx, nz, heavy: mass > TUNE.heavy, count: shot.hulls });
       if (boss) { land(pilot, 'boss'); return; }
       if (mass > TUNE.heavy) shot.speed = Math.max(TUNE.exitSpeed, shot.speed * 2 / 3);
@@ -425,15 +462,14 @@ export function createLaunchTotemDirector(ctx) {
         breaks.splice(i, 1);
         if (live(body)) hurt(body, damage, nx, nz);
       }
-      const phase = state.run?.phase, pilot = pilotOf();
+      const pilot = pilotOf();
       for (const post of posts) {
         if (!post.out || !lit(post)) continue;
         post.out = false;
-        emit('launchTotem:lit', { entityId: post.body.id });
         const d = pilot ? Math.hypot(pilot.pos.x - post.body.pos.x, pilot.pos.z - post.body.pos.z) : EARSHOT;
         if (d < EARSHOT) emit('audio:cue', { id: 'sfx_launch_totem_lit', gain: 0.5 * (1 - d / EARSHOT) });
       }
-      if (!pilot || state.mode !== 'flight' || (phase !== 'active' && phase !== 'cleanup')) { if (spin || shot) stopAll(); return; }
+      if (!pilot || state.mode !== 'flight' || GROUNDED.has(state.run?.phase)) { if (spin || shot) stopAll(); return; }
       const rope = state.player.tether;
       const held = rope?.active === true ? posts.find(post => post.kind === 'totem' && post.body.id === rope.targetId) : null;
       if (spin && spin.post !== held) fire(pilot);

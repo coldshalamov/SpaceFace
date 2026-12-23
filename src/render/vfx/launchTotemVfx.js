@@ -3,8 +3,8 @@
 // post sinks into the floor, the plate's teeth light one by one, a comet runs round the rim until it is one
 // smooth ring, light climbs the Rope into his ship, and the grains of his pointer line up into the way he will go.
 //
-// Reads state.player.launchTotem, which posts are dark (runLaunchDark) and the launchTotem:* events. Four
-// programs, all built once and listed for the loading table by createLaunchTotemPrewarmGroup.
+// Reads state.player.launchTotem and which posts are dark: runLaunchDark, and launchTotem:dark, which arrives
+// first. Four programs, all built once and listed for the loading table by createLaunchTotemPrewarmGroup.
 
 import * as THREE from 'three';
 import { runLaunchDark } from '../../core/runState.js';
@@ -127,7 +127,8 @@ const ribbonMaterial = mode => glowMaterial('SF_Launch_Ribbon', `
       // Chevrons made of grains, marching the way he will go.
       float s = u + v * 18. - uClock * 95., c = fract(s / 26.);
       float mark = smoothstep(0., .08, c) * smoothstep(.42, .3, c) * smoothstep(1., .94, v) * smoothstep(.06, .14, v);
-      float grain = .12 + .88 * step(.42, hash(floor(vec2(u * .42, vRib.y * 8.))));
+      vec2 g = vec2(u * .28, vRib.y * 5.), cell = floor(g);
+      float grain = .1 + 1.2 * smoothstep(.62, .22, length(fract(g) - .5)) * (.45 + .55 * step(.35, hash(cell)));
       col = mix(vec3(1.), edge, smoothstep(.4, 1., v)) * mark * grain * 1.5;
       col *= smoothstep(0., 40., u) * k;
     } else {
@@ -288,7 +289,7 @@ export function buildLaunchPostVisual(entity) {
   }
   root.userData.kind = 'prop';
   root.userData.generatedVisualProducer = 'visual-factory-procedural';
-  const post = { root, axle, plate, beam, motes, totem, spot: entity.data.launchSpot, lit: 1, sink: 0, spin: 0 };
+  const post = { root, axle, plate, beam, motes, totem, spot: entity.data.launchSpot, lit: 1, sink: 0, spin: 0, darkUntil: 0 };
   let gone = false;
   root.userData.disposeOwned = () => {
     if (gone) return;
@@ -327,7 +328,8 @@ function bind(bus) {
   for (const off of unsubs) if (typeof off === 'function') off();
   boundBus = bus;
   const clear = () => { if (fx) { fx.trail.length = 0; fx.auraGain = 0; } };
-  unsubs = [bus.on('game:started', clear), bus.on('save:loaded', clear), bus.on('sector:exit', clear)];
+  unsubs = [bus.on('game:started', clear), bus.on('save:loaded', clear), bus.on('sector:exit', clear),
+    bus.on('launchTotem:dark', p => { const post = posts.get(p?.entityId); if (post) post.darkUntil = p.until; })];
 }
 
 const inScene = (node, scene) => { for (let o = node; o; o = o.parent) if (o === scene) return true; return false; };
@@ -368,18 +370,21 @@ export function updateLaunchTotemVisuals(host, simNow, dt, a11y) {
     post.seen = true;
     if (!post.totem) continue;
     const on = ride?.id === id, spinning = on && ride.phase === 'spin';
-    post.lit = ease(post.lit, runLaunchDark(state.run, post.spot, now, LAUNCH_TOTEM.darkS) > 0 ? 0 : 1, 7, step);
+    const out = post.darkUntil > now && post.darkUntil - now <= LAUNCH_TOTEM.darkS + 1
+      || runLaunchDark(state.run, post.spot, now, LAUNCH_TOTEM.darkS) > 0;
+    post.lit = ease(post.lit, out ? 0 : 1, out ? 14 : 7, step);
     post.sink = ease(post.sink, on ? 1 : 0, on ? 16 : 5, step);
     post.spin = ease(post.spin, spinning ? 1 : 0, spinning ? 10 : 14, step);
     post.axle.position.y = -SINK * post.sink;
     const breathe = calm ? 1 : 0.94 + 0.06 * Math.sin(now * 2.1);
     const light = post.lit * breathe;
     post.beam.position.y = post.motes.position.y = CROWN_Y - SINK * post.sink;
-    const wide = 1 + (spinning ? 0.9 * ride.charge : 0);
+    // The light goes out of the column and into him, and he can see past it.
+    const left = 1 - (spinning ? 0.8 * ride.charge : 0), wide = 0.3 + 0.7 * left;
     post.beam.scale.set(wide, 1, wide);
     for (const [mesh, gain] of [[post.beam, 1], [post.motes, 0.9]]) {
       mesh.material.uniforms.uClock.value = t;
-      mesh.material.uniforms.uGain.value = light * gain;
+      mesh.material.uniforms.uGain.value = light * gain * left;
       mesh.visible = light > 0.01;
     }
     const u = post.plate.material.uniforms;

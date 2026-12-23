@@ -1424,6 +1424,8 @@ function builtinDomainLeafViewFor(segs) {
   if (segs.length === 2 && segs[0] === 'combat' && segs[1] === 'lastPlayerDefeat') {
     return { project: 'recoveryReport', hotPresentation: true };
   }
+  // Winding up on a launch totem he turns four times a second, and a bent arrow is over the hot size.
+  if (segs.length === 2 && segs[0] === 'player' && segs[1] === 'launchTotem') return { hotPresentation: true };
   if (segs.length === 1 && segs[0] === 'world.counterweightCircuit.discovered') return { hotPresentation: true };
   if (segs.length === 1 && ['dockingPresentation', 'ceresWinchingOffer', 'ceresNinthMouthOffer', 'counterweightCircuitOffer', 'counterweightCircuitView', 'breakwaterSpurOffer', 'breakwaterSpurView', 'cinderglassJobView', 'cinderglassJobToken', 'cinderglassJobPresentationReady', 'factionPresence.desk'].includes(segs[0])) return { hotPresentation: true };
   if (segs.length === 1 && ['planet.active', 'planet.siteId'].includes(segs[0])) return { hotPresentation: true };
