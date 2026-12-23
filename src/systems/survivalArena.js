@@ -3115,7 +3115,7 @@ export const survivalArena = {
     const body = state.entityList.find(e => e.alive !== false && e.data?.roomToyId === toy.id && e.data.roomOwner == null);
     if (!body) return null;
     const pilot = playerAnchor(state);
-    if (Math.hypot(body.pos.x - pilot.x, body.pos.z - pilot.z) > SWARM_VIEW_KEEP_RADIUS) {
+    if (Math.hypot(body.pos.x - pilot.x, body.pos.z - pilot.z) > SWARM_VIEW_KEEP_RADIUS && !haulKeepIds(state).has(body.id)) {
       body.alive = false;
       return null;
     }

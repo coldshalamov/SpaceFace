@@ -1719,6 +1719,7 @@ export const swarmArena = {
    * The set also holds what the pilot still has (haulKeepIds). Those need no speed and no provenance and
    * take no place among the few. Nor does what he threw a moment ago: a haul that has just burst is eight
    * ships and one throw, and stopping all but three of them would freeze the rest in mid-air before his eyes.
+   * What Lagrange's star has blown out is the whole room, aimed by nobody, and is stopped like the rest.
    */
   _pickCarriedThrows(state, tick, settleSpeed) {
     const entities = state && state.entities;
@@ -1733,7 +1734,7 @@ export const swarmArena = {
       const vz = Number.isFinite(e.vel.z) ? e.vel.z : 0;
       const speedSq = vx * vx + vz * vz;
       if (speedSq < settleSpeed * settleSpeed) continue;
-      if (pilotJustThrew(state, e)) { carried.add(e.id); continue; }
+      if (pilotJustThrew(state, e) && !isLagrangeShoved(e, state.simTime)) { carried.add(e.id); continue; }
       const record = readRecentImpulseProvenance(e, tick, THROW_CARRY_PROVENANCE_TICKS);
       if (!record || record.actorId !== playerId) continue;
       if (!THROW_CARRY_TAGS.has(record.tag)) continue;
