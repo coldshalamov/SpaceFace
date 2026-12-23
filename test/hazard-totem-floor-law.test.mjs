@@ -19,7 +19,7 @@ import { arenaFloorShadowY } from '../src/render/contactShadowReceivers.js';
 test('floor law is always on in bounded arenas, and open space has none', async () => {
   let world;
   try {
-    world = await bootFoundrySwarm({});
+    world = await bootFoundrySwarm({ startWave: 6 });
     assert.ok(resolveArenaFloorLaw(world.state), 'the live Foundry has its floor law');
     assert.equal(arenaFloorShadowY(world.state), FOUNDRY_FLOOR_LAW.floorTopY);
     const coil = findCoil(world.state);
@@ -134,7 +134,7 @@ async function latch(world, coil) {
 }
 
 async function tow(towed) {
-  const world = await bootFoundrySwarm({});
+  const world = await bootFoundrySwarm({ startWave: 6 });
   const { runtime, state, player } = world;
   const coil = findCoil(world.state);
   assert.ok(coil, 'the start coil exists');
@@ -187,7 +187,7 @@ test('towed coil under floor law replays identically', async () => {
 });
 
 test('a latched coil strikes every hostile in the 280 WU reach at once (cap 6), and the shoved hulls stay on the plane', async () => {
-  const world = await bootFoundrySwarm({});
+  const world = await bootFoundrySwarm({ startWave: 6 });
   const { makeEnemySpawnSpec } = await import('../src/systems/enemySpawnSpec.js');
   const { levelForWave } = await import('../src/systems/waveMaterialization.js');
   const { runtime, state, bus } = world;

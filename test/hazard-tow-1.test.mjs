@@ -36,7 +36,7 @@ const fields = { name: 'fields', init() { this.rows = new Map(); },
   unregisterExternal(id) { return this.rows.delete(id); }, hasExternal(id) { return this.rows.has(id); } };
 
 /** A Foundry Swarm round on the real survivalArena + combat kernel (no physics). */
-function fixture(t) {
+function fixture(t, { wave = 6, practice = false } = {}) {
   const sim = createSimulation({ seed: 11, systems: [fields, runSession, survivalArena] });
   t.after(() => sim.dispose());
   const { state, bus, helpers } = sim;
@@ -46,14 +46,14 @@ function fixture(t) {
     vel: { x: 0, z: 0 }, radius: 14, mass: 36, hull: 300, hullMax: 300 });
   state.playerId = player.id;
   state.run = { ...createRunState({ kind: 'survival', ruleset: 'swarm', seed: 11 }),
-    arenaId: FOUNDRY, phase: 'wave_intro', wave: 1 };
+    arenaId: FOUNDRY, phase: 'wave_intro', wave, ...(practice ? { practice: true } : {}) };
   const arena = sim.registry.get('survivalArena');
   const events = [];
   for (const name of [HAZARD_DISCHARGE_EVENT, HAZARD_HUM_EVENT, 'hazard:totemMode', 'combat:damage', 'swarm:teach', 'audio:cue']) {
     bus.on(name, (payload) => events.push({ name, payload: structuredClone(payload) }));
   }
-  const plan = planWave({ seed: 11, arenaId: FOUNDRY, wave: 1 });
-  bus.emit('run:wavePlanned', { wave: 1, plan, tick: state.tick });
+  const plan = planWave({ seed: 11, arenaId: FOUNDRY, wave });
+  bus.emit('run:wavePlanned', { wave, plan, tick: state.tick });
   state.run.phase = 'active';
   noteSwarmPilotAction(state);
   const kernel = getCombatKernel(sim.registry.ctx);
@@ -76,13 +76,13 @@ test('totems are always on: a false setting cannot keep the coil out of the Foun
   assert.equal(h.coils().length, FOUNDRY_HAZARD_SPOTS.length, 'the hazards spawn with no switch touched on');
   h.state.settings.gameplay.hazardTotems = false;
   const ids = h.coils().map((c) => c.id).sort();
-  h.bus.emit('run:wavePlanned', { wave: 2, plan: planWave({ seed: 11, arenaId: FOUNDRY, wave: 2 }), tick: h.state.tick });
+  h.bus.emit('run:wavePlanned', { wave: 7, plan: planWave({ seed: 11, arenaId: FOUNDRY, wave: 7 }), tick: h.state.tick });
   assert.deepEqual(h.coils().map((c) => c.id).sort(), ids, 'a false setting does not remove or re-seat them');
   h.step(240);
 });
 
 test('totems are always on: the authored hazards stand on clear Foundry floor and persist across rounds', (t) => {
-  const h = fixture(t);
+  const h = fixture(t, { wave: 1, practice: true });
   const coils = h.coils();
   assert.equal(coils.length, FOUNDRY_HAZARD_SPOTS.length);
   const hall = activeFoundryHall(h.state);
@@ -95,8 +95,11 @@ test('totems are always on: the authored hazards stand on clear Foundry floor an
     assert.equal(coil.physicsBody.dynamic, true);
   }
   const start = coils.find((c) => c.data.hazardTotemSpot === 'arc_start');
-  const d = Math.hypot(start.pos.x - hall.start.x, start.pos.z - hall.start.z);
-  assert.ok(d < 320, `the start coil is in the first frame beside the start pocket (${d.toFixed(0)} WU)`);
+  const plannedStart = planHazardSpots(hall).find((s) => s.id === 'arc_start');
+  assert.ok(Math.hypot(start.pos.x - plannedStart.pos.x, start.pos.z - plannedStart.pos.z) < 1,
+    'the start coil stands at its planned spot');
+  const d = Math.hypot(plannedStart.pos.x - hall.start.x, plannedStart.pos.z - hall.start.z);
+  assert.ok(d < 450, `the start coil stands beside the start pocket (${d.toFixed(0)} WU)`);
   // A towed coil stays where the pilot left it when the next round is installed.
   start.pos.x += 90;
   const ids = coils.map((c) => c.id).sort();
@@ -104,6 +107,28 @@ test('totems are always on: the authored hazards stand on clear Foundry floor an
   assert.deepEqual(h.coils().map((c) => c.id).sort(), ids, 'round two keeps the same hazard bodies');
   assert.equal(start.alive, true);
   assert.deepEqual(planHazardSpots(hall).map((s) => s.id), FOUNDRY_HAZARD_SPOTS.map((s) => s.id));
+});
+
+test('the start coil arrives in round 6, once, in the planning breath; Practice places it at once', (t) => {
+  const h = fixture(t, { wave: 1 });
+  const hall = activeFoundryHall(h.state);
+  const startCoils = () => h.coils().filter((c) => c.data.hazardTotemSpot === 'arc_start');
+  assert.equal(startCoils().length, 0, 'no start coil in round 1');
+  assert.ok(h.coils().every((c) => Math.hypot(c.pos.x - hall.start.x, c.pos.z - hall.start.z) > 1000),
+    'no coil within 1000 WU of the start in round 1');
+  h.state.run.wave = 6;
+  h.bus.emit('run:wavePlanned', { wave: 6, plan: planWave({ seed: 11, arenaId: FOUNDRY, wave: 6 }), tick: h.state.tick });
+  assert.equal(startCoils().length, 1, 'exactly one start coil from round 6');
+  const planned = planHazardSpots(hall).find((s) => s.id === 'arc_start');
+  assert.ok(Math.hypot(startCoils()[0].pos.x - planned.pos.x, startCoils()[0].pos.z - planned.pos.z) < 1,
+    'the coil stands at its own spot');
+  h.state.run.wave = 7;
+  h.bus.emit('run:wavePlanned', { wave: 7, plan: planWave({ seed: 11, arenaId: FOUNDRY, wave: 7 }), tick: h.state.tick });
+  assert.equal(startCoils().length, 1, 'still one in round 7');
+
+  const p = fixture(t, { wave: 1, practice: true });
+  assert.equal(p.coils().filter((c) => c.data.hazardTotemSpot === 'arc_start').length, 1,
+    'Practice places the start coil at once');
 });
 
 test('the coil passes the tether latch eligibility and carries the loose-mass tether socket', (t) => {
@@ -294,11 +319,12 @@ test('on the real runtime the pilot latches the coil with the Line, tows real ma
   const { applySwarmFeelSpec, levelForWave } = await import('../src/systems/waveMaterialization.js');
   const { swarmFeel } = await import('../src/data/swarmFeelProfile.js');
   const { scalarHitToDamagePacket } = await import('../src/combat/damage.js');
-  const { runtime, state, bus, player } = await bootFoundrySwarm({});
+  const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: 6 });
   const modes = [];
   bus.on('hazard:totemMode', (p) => modes.push(p));
   const coil = [...state.entities.values()].find((e) => e.data && e.data.hazardTotemSpot === 'arc_start');
   assert.ok(coil, 'the start coil exists on the real runtime');
+  const home = { x: player.pos.x, z: player.pos.z };
   // Fly at it, aim, press the Line.
   let latched = false;
   for (let i = 0; i < 480 && !latched; i++) {
@@ -313,9 +339,15 @@ test('on the real runtime the pilot latches the coil with the Line, tows real ma
     latched = !!(state.player.tether && state.player.tether.active && state.player.tether.targetId === coil.id);
   }
   assert.ok(latched, 'the Line latched the coil');
-  // Tow it away: the coil follows on the line (it is real mass, not a picture).
+  // Tow it away: the coil follows on the line (it is real mass, not a picture). Head back
+  // toward the start pocket the pilot set out from — open floor in every round's plan.
   const from = { x: coil.pos.x, z: coil.pos.z };
-  for (let i = 0; i < 180; i++) { steer(state, player, -1, 0.3); runtime.step(DT); }
+  for (let i = 0; i < 180; i++) {
+    const dx = home.x - player.pos.x, dz = home.z - player.pos.z;
+    const m = Math.hypot(dx, dz) || 1;
+    steer(state, player, dx / m, dz / m);
+    runtime.step(DT);
+  }
   assert.ok(state.player.tether.active, 'still on the line after a 3 s tow');
   assert.ok(Math.hypot(coil.pos.x - from.x, coil.pos.z - from.z) > 150, 'the coil was towed');
   assert.ok(modes.some((m) => m.coilId === coil.id && m.mode === 'charged' && m.latched), 'latching charged the coil');

@@ -397,14 +397,22 @@ export function createHazardTotemDirector(ctx) {
     hall = null;
   }
 
-  function spawnFor(nextHall) {
+  function spawnFor(nextHall, plannedWaveRaw) {
     const spawn = ctx && ctx.helpers && ctx.helpers.spawnEntity;
     if (typeof spawn !== 'function') return;
     const now = simTimeOf(state);
     const have = new Set(coils.filter(liveCoil).map((rec) => rec.spotId));
     coils = coils.filter(liveCoil);
-    const authored = nextHall.siteId ? (HAZARD_SPOTS_BY_SITE[nextHall.siteId] || [])
-      : (HAZARD_SPOTS_BY_ARENA[nextHall.arenaId || (nextHall.isSpaceLevel ? nextHall.id : 'helios_core')] || []);
+    // A spot may wait for its round (arc_start from round 6): until then it is not placed and
+    // not in `have`, so the first planning round that admits it places it in that round's
+    // breath. Practice places everything at once; no planned wave (Adventure sites) admits all.
+    const plannedWave = Number.isInteger(plannedWaveRaw) ? plannedWaveRaw
+      : (Number.isInteger(state.run?.wave) ? state.run.wave : null);
+    const admitAll = state.run?.practice === true || plannedWave == null;
+    const admitted = (spot) => admitAll || !(spot.fromRound > plannedWave);
+    const authored = (nextHall.siteId ? (HAZARD_SPOTS_BY_SITE[nextHall.siteId] || [])
+      : (HAZARD_SPOTS_BY_ARENA[nextHall.arenaId || (nextHall.isSpaceLevel ? nextHall.id : 'helios_core')] || []))
+      .filter(admitted);
     const adopted = authored.filter((spot) => spot.propRole);
     const placed = nextHall.siteId
       ? authored.map((spot) => ({ ...spot, pos: { x: nextHall.center.x + spot.x, z: nextHall.center.z + spot.z } }))
@@ -437,14 +445,14 @@ export function createHazardTotemDirector(ctx) {
     hall = nextHall;
   }
 
-  function onInstalled() {
+  function onInstalled(payload) {
     if (!state) return;
     const nextHall = activePlace(state);
     if (!nextHall) return;
     if (hall && hall !== nextHall) release();
     // Persist across rounds: a coil the pilot towed somewhere stays there. A missing one (a new
     // hall, or a body something removed) is placed at its authored spot.
-    spawnFor(nextHall);
+    spawnFor(nextHall, payload?.wave);
   }
 
   function onSiteEntered({ siteId } = {}) {
