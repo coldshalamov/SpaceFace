@@ -1557,7 +1557,7 @@ function buildLane({
     worldPicture.legacyAt = poseFeed.active && !hasLivePacket ? snapshot.advancedAtMs : null;
     const run = laneWorldRun(worldPicture);
     worldOwners.pictureStale = run.pictureStale;
-    if (run.requiresPicture) prepareWorldHoldPicture(run.pictureStale);
+    if (run.requiresPicture) prepareWorldHoldPicture(run.pictureStale, packetAt ?? worldPicture.legacyAt);
     else resetFlightPictureHold();
     // Input and receipt freshness advance on every callback. Interpolating and
     // writing the compatibility pose view belongs to the actual picture.

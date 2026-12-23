@@ -59,14 +59,23 @@ export function setFocusPausePlate(visible) {
 let holdPlate = null;
 let clearHoldOnSubmit = false;
 const HOLD_FADE_MS = 160;
-// The hold is honest from its first moment (worldHoldPlateVisible), but the word waits: a hitch as a
-// round opens is a beat the eye forgives, and 'Loading…' stamped over live Wasps is not. A stall that
-// lasts this long is worth a word.
-const HOLD_SPEAK_MS = 900;
+// The hold is honest from its first moment (worldHoldPlateVisible), but the word waits for a real stall:
+// this long with no new picture of the world at all. On a slow machine a round opens with a second or two
+// of pictures that are each a little old; the round is live, F works, and 'Loading…' over it is a lie.
+// So every new picture, however late, starts the wait again (holdSourceAt).
+const HOLD_SPEAK_MS = 3000;
+let holdSourceAt = -Infinity;
 function showHoldPlate(on) {
   if (!holdPlate) return;
   holdPlate.style.transition = on ? `opacity ${HOLD_FADE_MS}ms ease ${HOLD_SPEAK_MS}ms` : 'none';
   holdPlate.style.opacity = on ? '1' : '0';
+}
+// The wait is a CSS delay, so it runs even while this thread is busy. It only starts from a plate the page
+// has already laid out as hidden, hence the next frame.
+function waitToSpeak() {
+  const waiting = holdPlate;
+  const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
+  raf(() => { if (holdPlate === waiting && !clearHoldOnSubmit) showHoldPlate(true); });
 }
 export function worldHoldPlateVisible() { return holdPlate !== null; }
 export function worldHoldPlateWillClearOnSubmit() { return clearHoldOnSubmit; }
@@ -90,11 +99,15 @@ export function submitWorldHoldPicture() {
   if (clearHoldOnSubmit) clearWorldHoldPlate();
 }
 
-export function prepareWorldHoldPicture(stale) {
+/** `sourceAt` is when the newest picture of the world was made, on the page's clock. */
+export function prepareWorldHoldPicture(stale, sourceAt = null) {
   const wasFresh = clearHoldOnSubmit;
+  const moved = Number.isFinite(sourceAt) && sourceAt > holdSourceAt;
+  if (moved) holdSourceAt = sourceAt;
   clearHoldOnSubmit = !stale && holdPlate !== null;
   // The picture is live again: the cover is off the glass now, whatever the draw does next.
   if (holdPlate && wasFresh !== clearHoldOnSubmit) showHoldPlate(stale);
+  else if (holdPlate && stale && moved) { showHoldPlate(false); waitToSpeak(); }
   if (stale) cancelHoldFreshTimer();
   else if (holdPlate && !holdFreshTimer) holdFreshTimer = setTimeout(clearWorldHoldPlate, HOLD_FRESH_CLEAR_MS);
   if (!stale || holdPlate || typeof document === 'undefined') return;
@@ -110,7 +123,5 @@ export function prepareWorldHoldPicture(stale) {
   // bare object, and the slip (menuSlip.js) sets the type on the plate itself.
   holdPlate.textContent = 'Loading…';
   (document.body || document.documentElement).appendChild(holdPlate);
-  const shown = holdPlate;
-  const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (fn) => setTimeout(fn, 16);
-  raf(() => { if (holdPlate === shown && !clearHoldOnSubmit) showHoldPlate(true); });
+  waitToSpeak();
 }
