@@ -117,6 +117,9 @@ profile (`src/runtime/runtimeProfiles.js`).
 - `tether_standard`: `maxLength` 390, `minLength` 18, `reelRate` 69, spring `K 140, zeta 0.95,
   captureS 0.35, maxStretchRatio 1.44`, `automaticBreakPolicy: 'extreme_load_only'` (ordinary play
   cannot auto-break it; a pilot cut and subsystem or destruction cuts remain).
+- Swarm only: what the pilot ropes winds itself in to `HAUL.swingLength` 90 at the winch's own rate when it is
+  dynamic and at most `HAUL.swingMassRatio` 2 pilots' mass (`_windIn`). One touch of the reel ends that for the
+  catch, and it never pays out. A test that swings a body on a longer line has to touch the reel first.
 - `attachment_massline`: break `maxTension 10250, maxImpulse 206.25, maxYank 525`, spring `K 170,
   zeta 0.90, captureS 0.30`. `DEFAULT_MASSLINE_DEF`: length 8..220 (default 70), reel in 28, out 42.
 - `action_attach`: range 140, capacitor 5, heat 1, cooldown 6 ticks.
