@@ -18,7 +18,7 @@
 //   swarm:bossIntro    { name, line, wave, bossId } — the versus card
 //   swarm:bossHp       { frac, alive, total, name } — the boss bar
 //   swarm:bossDown     { name, wave, bossId } — champion defeat confirmation
-//   swarm:chainTier    { name, at, chain } — IGNITION/FLARE/NOVA/SUPERNOVA/SINGULARITY
+//   swarm:chainTier    { name, at, chain } — STREAK ×N
 //   swarm:chainShatter { chain, best } — a broken chain is loud, never silent
 //   swarm:masteryStamp { id, text, wave, hero } — fh2-feel-verbs-mastery-marks: the once-ever
 //                      `feat:earned` receipt (achievements store) forwarded for the six verb
@@ -447,7 +447,7 @@ export const swarmJuice = {
 
   /** F in the best band says nothing yet. What it let go is followed until it lands, or is let go again. */
   _onReleaseRated(p) {
-    if (!p || p.deliberate !== true || !impactFeedbackLive(this.state)) return;
+    if (!p || p.deliberate !== true || p.roundCut === true || !impactFeedbackLive(this.state)) return;
     this._razor = p.classification === 'razor' && p.targetId != null
       ? { id: p.targetId, generation: p.targetGeneration ?? null, until: simTimeOf(this.state) + RAZOR_FLIGHT_S }
       : null;
@@ -464,7 +464,7 @@ export const swarmJuice = {
     if (struck?.pos) this._landRazor(struck.pos);
   },
 
-  /** The first one ever is struck as its stamp. After that it is a word where it landed, over the kill's own. */
+  /** A word where it landed, over the kill's own. The first one ever is its stamp too, and the page shows one. */
   _landRazor({ x, z }) {
     const now = simTimeOf(this.state);
     const flew = this._razor.until >= now;
@@ -474,7 +474,6 @@ export const swarmJuice = {
     if (this._razorFirst) {
       this._stampFeat(this._razorFirst);
       this._razorFirst = null;
-      return;
     }
     const kill = this._lastImpactKill?.tick === this.state.tick ? this._lastImpactKill : null;
     const deed = HERO_BEAT_CAUSES.RAZOR_RELEASE;

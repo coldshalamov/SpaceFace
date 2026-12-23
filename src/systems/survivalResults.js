@@ -1015,8 +1015,10 @@ export const survivalResults = {
 
     const stunt = payload.stunt || (payload.presentation && payload.presentation.stunt);
     const stuntName = payload.stuntName || (stunt && stunt.name);
-    const cause = payload.cause || (payload.presentation && payload.presentation.cause);
+    const said = payload.cause || (payload.presentation && payload.presentation.cause);
     const ball = BALL_KILL_ROW[haulKillTag(payload)];
+    // Only a rock or a hull says it was a collision. A wreck, a crate and the Rope's own whip do not.
+    const cause = ball && said !== 'terrain_collision' ? 'ship_collision' : said;
     // Run Over's best moment names the body and the round ("You put a Wasp into a rock in
     // round 4"), so a room kill keeps what it killed and when.
     let victimName = null;

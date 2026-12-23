@@ -560,6 +560,79 @@ test('a first\'s stamp and the everyday word for the same deed are never up toge
   }
 });
 
+/** The real lessons on the same bus, started after the layer as the page starts them. `line` is the one on the glass. */
+const { LESSON_PIN_ID, mountSwarmTeaching, resetSwarmTeachingSession } = await import('../src/ui/swarmTeaching.js');
+const { pumpUiFrame } = await import('../src/ui/uiFrameClock.js');
+const { useCrucibleMetaStorage } = await import('../src/systems/survivalRecords.js');
+function lessonBoot() {
+  useCrucibleMetaStorage({ getItem: () => null, setItem() {}, removeItem() {} }); // a pilot on his first run
+  resetSwarmTeachingSession();
+  const h = haulBoot();
+  const pins = [];
+  const node = (tag) => Object.assign(new El(tag), { classList: { add() {}, remove() {} }, getAttribute: () => null, querySelector: () => null,
+    getBoundingClientRect: () => ({ left: 0, top: 0, width: 180, height: 30 }) });
+  const root = node('div');
+  Object.assign(globalThis.document, { documentElement: node('html'), querySelector: () => null,
+    defaultView: { ...GLASS, addEventListener() {}, removeEventListener() {} },
+    createElement: (tag) => { const el = node(tag); Object.defineProperty(el, 'firstChild', { get: () => el.children[0] || null }); pins.push(el); return el; },
+    getElementById: (id) => (id === 'ui-root' ? root : pins.find((el) => el.id === id) || null) });
+  Object.assign(h.state.run, { wave: 1, arenaId: 'helios_core' });
+  Object.assign(h.state, { player: { hints: {} }, fields: { cooldowns: {} } });
+  Object.assign(h.pilot, { type: 'ship', alive: true, data: {} });
+  h.state.entities.set(60, { id: 60, type: 'wreck', alive: true, pos: { x: -120, z: 40 }, radius: 10, data: { killedAt: 1 } });
+  const lane = mountSwarmTeaching({ bus: h.bus, state: h.state, helpers: { worldToScreen: (v, out) =>
+    Object.assign(out, { x: 640 + v.x, y: 360 + v.z, onScreen: true }) } });
+  let clock = 0;
+  const pin = () => pins.find((el) => el.id === LESSON_PIN_ID);
+  h.bus.emit('run:waveStarted', { wave: 1 });
+  return { ...h, lane, line: () => (pin() && !pin().hidden ? pin().dataset.lesson : ''),
+    frames(seconds) { for (let i = 0; i < Math.round(seconds / 0.05); i++) { h.tick(0.05); pumpUiFrame(clock += 50); } } };
+}
+
+test('a lesson steps aside for the haul\'s word, so the word is there to be read', (t) => {
+  const h = lessonBoot();
+  t.after(() => { h.lane.destroy(); swarmJuiceHud.destroy(); });
+  h.grew(3);
+  h.frames(1.5);
+  for (const count of [5, 8]) {
+    assert.equal(h.line(), 'letGo');
+    h.bus.emit('swarm:word', { kind: 'multi', word: 'TRIPLE', count: 3, pos: { x: 30, z: 30 }, atS: h.state.simTime });
+    h.grew(count);
+    h.frames(0.1);
+    assert.deepEqual([h.word(), h.line(), h.pops()], [haulWordAt(count), '', []]);
+    h.frames(1.5);
+  }
+  h.bus.emit('voice:floor', { priority: 110, untilS: h.state.simTime + 6 });
+  h.grew(8);
+  h.frames(0.1);
+  assert.equal(h.word(), '', 'a warning still has the glass');
+});
+
+test('while a lesson keeps a first\'s stamp off the glass the word at the hit says it, and no first is lost', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  for (const wordFirst of [true, false]) {
+    const h = lessonBoot();
+    const dom = swarmJuiceHud._dom;
+    const glass = () => [...(dom.stamp.hidden ? [] : [dom.stamp.textContent]), ...h.pops()];
+    h.grew(3);
+    h.bus.emit('haul:launched', { count: 3, coreId: CORE });
+    h.burst(3, { struck: 0, word: '' });
+    h.frames(1.5);
+    assert.equal(h.line(), 'wreck', 'his first throw is gone: rope a wreck');
+    const say = () => h.bus.emit('swarm:word', { kind: 'hero', word: 'THROW LANDED', deed: 'razorRelease', pos: { x: 30, z: 30 }, atS: h.state.simTime });
+    const strike = () => h.bus.emit('swarm:masteryStamp', { id: 'razor_release', text: 'THROW LANDED' });
+    for (const tell of wordFirst ? [say, strike] : [strike, say]) { tell(); h.frames(0.05); }
+    assert.deepEqual(glass(), ['THROW LANDED']);
+    h.bus.emit('swarm:masteryStamp', { id: 'tk_box_3', text: 'GRABBED THREE' });
+    h.frames(4);
+    assert.deepEqual([h.line(), glass()], ['wreck', []]);
+    h.lane.destroy();
+    h.frames(0.1);
+    assert.deepEqual(glass(), ['GRABBED THREE'], 'it waited, and the deed already said is not said again');
+    swarmJuiceHud.destroy();
+  }
+});
+
 test('a word at a hit that takes the glass from a stamp takes it in the same picture', (t) => {
   t.after(() => swarmJuiceHud.destroy());
   const h = haulBoot();

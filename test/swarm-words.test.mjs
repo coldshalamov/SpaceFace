@@ -121,7 +121,7 @@ test('THROW LANDED is said where the throw lands on an enemy, and a let-go that 
     clear();
     hit();
     assert.deepEqual(said(), [], 'once a let-go');
-    for (const over of [{ classification: 'clean' }, { deliberate: false }]) { letGo(over); hit(); assert.deepEqual(said(), []); }
+    for (const over of [{ classification: 'clean' }, { deliberate: false }, { roundCut: true }]) { letGo(over); hit(); assert.deepEqual(said(), []); }
     letGo();
     h.state.simTime += 5;
     hit();
@@ -139,7 +139,7 @@ test('THROW LANDED is said where the throw lands on an enemy, and a let-go that 
   }
 });
 
-test('the first razor release that lands is its stamp and no word beside it, however late the store reports it', () => {
+test('the first razor release that lands is struck as its stamp, however late the store reports it, and is a word too', () => {
   for (const late of [false, true]) {
     const h = boot();
     h.state.entities.set(60, { id: 60, alive: true, type: 'ship', pos: { x: 90, z: -20 }, data: {} });
@@ -159,6 +159,10 @@ test('the first razor release that lands is its stamp and no word beside it, how
       land();
       if (late) earn();
       assert.deepEqual(named(h, 'swarm:masteryStamp').map(e => e.payload.text), ['THROW LANDED']);
+      // The page shows one of the two: the word when a lesson keeps the stamp off the glass (swarm-juice-lane).
+      advance(h);
+      advance(h);
+      assert.deepEqual(named(h, 'swarm:word').map(e => e.payload.deed), [HERO_BEAT_CAUSES.RAZOR_RELEASE]);
     } finally {
       swarmJuice.destroy();
     }

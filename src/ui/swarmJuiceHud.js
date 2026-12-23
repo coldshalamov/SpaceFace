@@ -17,7 +17,8 @@
 // intents; the only outbound traffic is its own DOM.
 
 import { ensureStyle } from './kit/style.js';
-import { bindCalloutVoice, claimCalloutVoice, resetCalloutVoice, unbindCalloutVoice } from './calloutVoice.js';
+import { bindCalloutVoice, claimCalloutVoice, claimVoice, resetCalloutVoice, unbindCalloutVoice } from './calloutVoice.js';
+import { CHANNEL_PRIORITY } from './voiceArbiter.js';
 import { flightWarningByState, invalidateAvoidRects } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { subjectHullScreenRect } from './masslineHud.js';
@@ -390,6 +391,7 @@ export const swarmJuiceHud = {
     this._mawAperture = {};
     this._stamp = null;
     this._stampQueue = [];
+    this._glassHeld = false; // a plate, a card or a lesson had the glass at the last picture
     this._freight?.reset();
     this._boardOn = false;
     this._level = 'full';
@@ -445,6 +447,7 @@ export const swarmJuiceHud = {
       && this._level !== 'off';
     if (!visible) {
       const simNow = Number.isFinite(st.simTime) ? st.simTime : 0;
+      this._glassHeld = false;
       this._advanceStamp(simNow);
       const flight = !!run && st.mode === 'flight' && !st.ui?.docked;
       const showImpact = flight && run.kind === 'adventure'
@@ -655,11 +658,13 @@ export const swarmJuiceHud = {
     }
 
     // --- the mastery stamp (a once-ever first; top-centre with the other beats) ---
+    this._glassHeld = bannerOwnsTop || showCard || !!teaching;
+    if (this._glassHeld && this._stamp) { this._cutStamp(simNow); this._word = null; }
     this._advanceStamp(simNow);
     if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
     else this._paintImpactPopups(worldNowFor(st), reduced);
     // After the words at the hits: one of them may just have taken the glass from it.
-    const showStamp = !beat && !showCard && !teaching && level !== 'off' && !!this._stamp;
+    const showStamp = !beat && !this._glassHeld && level !== 'off' && !!this._stamp;
     setHidden(dom.stamp, !showStamp);
     if (showStamp) this._text(dom.stamp, this._stamp.text);
     this._placePraise(dom, showStamp ? this._stamp : subCallActive && this._calls[0]);
@@ -899,9 +904,7 @@ export const swarmJuiceHud = {
     this._word = { rank, until: now + ttl, quiet: kind === 'haul' ? last?.quiet : { rank, until: now + ttl + WORD_QUIET_S } };
     for (const call of this._calls) call.node?.remove?.();
     this._calls = [];
-    // A first is struck once ever: cut off before it could be read, it goes back to the front of the queue.
-    if (this._stamp && this._stamp.until - now > SWARM_MASTERY_STAMP_TTL_S / 2) this._stampQueue.unshift(this._stamp);
-    this._stamp = null;
+    this._cutStamp(now);
     this._dropHaulWord();
     for (const p of this._popups.slice()) if (p.kind !== 'score') this._removeImpactPopup(p);
     return true;
@@ -919,7 +922,9 @@ export const swarmJuiceHud = {
     const ttl = burst ? HAUL_BURST_S : HAUL_GROWN_S;
     const now = worldNowFor(this.state);
     if (!this._wordEarned('haul', HAUL_WORD_RANK, now)) return;
-    if (!claimCalloutVoice('sj:haul', HAUL_VOICE, ttl * 1000)) return;
+    // A lesson steps aside for this word when it hears the same event, after this. Only a warning refuses it.
+    if (!claimCalloutVoice('sj:haul', HAUL_VOICE, ttl * 1000)
+      && !claimVoice('sj:haul', CHANNEL_PRIORITY.tutorial, ttl * 1000)) return;
     if (!this._claimWord('haul', HAUL_WORD_RANK, now, ttl)) return;
     this._clearImpactPopups();
     this._haul = { text, burst, until: now + ttl, coreId: p.coreId, pos: { x: p.x, z: p.z }, reach: p.lumpRadius,
@@ -931,10 +936,16 @@ export const swarmJuiceHud = {
     setHidden(this._dom?.haulWord, true);
   },
 
+  /** A first is struck once ever: cut off before it could be read, it goes back to the front of the queue. */
+  _cutStamp(now) {
+    if (this._stamp && this._stamp.until - now > SWARM_MASTERY_STAMP_TTL_S / 2) this._stampQueue.unshift(this._stamp);
+    this._stamp = null;
+  },
+
   /** The stamp's own clock: a finished one gives way to the next first still waiting its turn. */
   _advanceStamp(now) {
     if (this._stamp && now >= this._stamp.until) this._stamp = null;
-    if (this._stamp || !this._stampQueue.length) return;
+    if (this._stamp || this._glassHeld || !this._stampQueue.length) return;
     if (!this._claimWord('stamp', STAMP_RANK, now, SWARM_MASTERY_STAMP_TTL_S)) return;
     this._stamp = this._stampQueue.shift();
     this._stamp.until = now + SWARM_MASTERY_STAMP_TTL_S;
@@ -958,7 +969,9 @@ export const swarmJuiceHud = {
 
   _showImpactPopup(popup) {
     if (this._haul) return; // the charge stands alone
-    if (popup.deed && [this._stamp, ...this._stampQueue].some((s) => s && STAMP_DEED[s.id] === popup.deed)) return;
+    // A first is said by its stamp. While the glass is held no stamp can be struck, so the word says it.
+    const first = popup.deed && [this._stamp, ...this._stampQueue].find((s) => s && STAMP_DEED[s.id] === popup.deed);
+    if (first && !this._glassHeld) return;
     if (popup.kind !== 'score' && popup.kind !== 'hero' && !this._onGlass(popup.pos)) return;
     if (popup.kind !== 'score'
       && !this._claimWord(popup.kind, impactWordRank(popup), popup.atS, IMPACT_POPUP_LIFE_S)) return;
@@ -975,6 +988,7 @@ export const swarmJuiceHud = {
     const record = { ...popup, node, entry: adm.entry, halfWidth, x: NaN, y: NaN, opacity: NaN };
     adm.entry.evict = () => this._removeImpactPopup(record);
     this._popups.push(record);
+    if (first) this._stampQueue = this._stampQueue.filter((s) => s !== first);
   },
 
   /** A word is spent only where the player can see it. */
@@ -1011,9 +1025,10 @@ export const swarmJuiceHud = {
     if (!p || typeof p.text !== 'string' || !p.text) return;
     const now = this.state && Number.isFinite(this.state.simTime) ? this.state.simTime : 0;
     if (isSwarmRuleset(this.state?.run?.ruleset) && (p.id === 'first_rope' || p.id === 'first_throw')) return;
-    this._stampQueue.push({ id: typeof p.id === 'string' ? p.id : '', text: p.text, until: 0 });
     // The everyday word for the same deed got there first: it goes, and the glass is the stamp's.
     const same = STAMP_DEED[p.id] && this._popups.find((w) => w.deed === STAMP_DEED[p.id]);
+    if (same && this._glassHeld) return;
+    this._stampQueue.push({ id: typeof p.id === 'string' ? p.id : '', text: p.text, until: 0 });
     if (same) { this._removeImpactPopup(same); this._word = null; }
     this._advanceStamp(now);
   },
