@@ -131,6 +131,7 @@ const HELIOS_STATION_NAME = WORST_CASE
   ? 'Helios Anchorage of the Outer Northern Reaches'
   : 'Helios Station';
 if (PHONE) {
+  (await import('../src/ui/bindings.js')).setPromptDevice('touch');
   document.documentElement.dataset.sfMobile = '1';
   document.documentElement.dataset.sfPhone = Math.min(window.innerWidth, window.innerHeight) <= 600 ? '1' : '0';
   await loadCssSidecar(document, { id: 'sf-mobile-style', path: MOBILE_CSS_PATH,
