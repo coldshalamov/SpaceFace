@@ -85,15 +85,19 @@ test('chased through the hall: off the plain post, onto the totem, and back thro
   h.key('KeyW', false);
   assert.equal(seen['launchTotem:caught'].length, 1);
   const hull = pilot.hull;
-  let widest = 0;
+  const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+  const { way } = state.player.launchTotem;
+  let widest = 0, turned = 0, was = pilot.rot;
   for (let i = 0; i < 100; i++) {
     const mid = h.local(pack.filter(b => b.alive !== false).sort((a, b) => a.id - b.id)[0] || pilot);
     h.point(mid.x, mid.z);
     h.step();
+    turned += wrap(pilot.rot - was); was = pilot.rot;
     const at = h.local(pilot);
     if (i > 40) widest = Math.max(widest, Math.hypot(at.x - 300, at.z + 400));
   }
   assert.ok(widest <= LAUNCH_TOTEM.sweep + 8, `he stays on the plate, ${widest}`);
+  assert.ok(turned * way > 4, `the ship itself spins, the way it goes round: ${turned} ${way}`);
   assert.equal(state.player.launchTotem.phase, 'spin');
   assert.ok(state.player.launchTotem.charge > 0.98);
   const alive = pack.filter(b => b.alive !== false);
@@ -103,10 +107,11 @@ test('chased through the hall: off the plain post, onto the totem, and back thro
   const path = state.player.launchTotem.path;
   h.tap('KeyF');
   assert.equal(seen['launchTotem:fired'].length, 1);
-  let top = 0;
+  let top = 0, nose = 9;
   const fast = new Set();
   for (let i = 0; i < 150; i++) {
     h.step();
+    if (i === 25) nose = wrap(pilot.rot - Math.atan2(pilot.vel.z, pilot.vel.x));
     if (state.player.launchTotem) top = Math.max(top, Math.hypot(pilot.vel.x, pilot.vel.z));
     for (const b of alive) if (Math.hypot(b.vel.x, b.vel.z) > 260) fast.add(b.id);
   }
@@ -116,6 +121,7 @@ test('chased through the hall: off the plain post, onto the totem, and back thro
   t.diagnostic(`swept ${swept}, struck ${seen['launchTotem:struck'].length}, flew ${flew}, mites ${landed?.mites}, killed ${kills} of ${pack.length}, top ${Math.round(top)}, `
     + `bounces ${seen['launchTotem:bounced'].length}, ended ${landed?.how}, path end ${path.slice(-2).map(Math.round)} real ${[landed?.x, landed?.z].map(Math.round)}`);
   assert.ok(top > 600, `${top}`);
+  assert.ok(Math.abs(nose) < 0.35, `nose first, ${nose}`);
   assert.ok(swept + new Set(seen['launchTotem:struck'].map(p => p.id)).size >= 5);
   assert.ok(Math.hypot(landed.x - path.at(-2), landed.z - path.at(-1)) < 40, 'he comes down where the ring was');
   assert.ok(flew >= 4);

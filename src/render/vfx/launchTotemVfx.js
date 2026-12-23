@@ -442,6 +442,18 @@ export function updateLaunchTotemVisuals(host, simNow, dt, a11y) {
   layRibbon(f.streak, line, 2, 21);
 }
 
+/**
+ * Winding up, the pilot's hull is drawn going round as fast as the light does. The body itself turns the
+ * same way, but the solver lets no hull past one turn a second.
+ */
+export function spinLaunchedHull(mesh, pilot, ride, calm) {
+  if (ride?.phase !== 'spin' || calm) return;
+  const rot = Number(pilot.rot) || 0;
+  const off = ride.angle + ride.way * Math.PI / 2 - rot;
+  const turn = Math.atan2(Math.sin(off), Math.cos(off));
+  mesh.rotation.y = -(rot + turn * Math.min(1, ride.charge * 4));
+}
+
 /** Take the drawing of the launch posts off the visual factory. */
 export function installLaunchTotemVisuals(factory) {
   if (typeof factory?.build !== 'function') return;

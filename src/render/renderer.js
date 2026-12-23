@@ -450,7 +450,7 @@ import { hasBoundRigidMotionNode } from '../contracts/motionBank.js';
 import { createForgeCrownTracker, globalForgeCrown } from './forgeRegentCrown.js';
 import { createLawArenaDressing, globalLawArenaDressing } from './lawArenaDressing.js';
 import { installHazardTotemVisuals, updateHazardTotemVisuals } from './vfx/hazardArcVfx.js';
-import { installLaunchTotemVisuals, updateLaunchTotemVisuals } from './vfx/launchTotemVfx.js';
+import { installLaunchTotemVisuals, spinLaunchedHull, updateLaunchTotemVisuals } from './vfx/launchTotemVfx.js';
 import { createFlightOverheadPresentation } from './flightOverheadPresentation.js';
 import { writeSlipstreamState } from '../presentation/flightOverheadMath.js';
 import { createAsteroidMotionTracker, globalAsteroidMotion } from './asteroidMotionPresentation.js';
@@ -23413,6 +23413,9 @@ export const render = {
     const attachedRow = this.state?.entities?.get(world.entityIds[slot]);
     if (attachedRow?.data?.warmFreighterVisualPose) {
       applyWarmFreighterDressingPose(mesh, attachedRow, this._frameMembrane);
+    }
+    if (attachedRow && attachedRow.id === this.state.playerId) {
+      spinLaunchedHull(mesh, attachedRow, this.state.player?.launchTotem, _worldSiteA11y.reducedMotion);
     }
     const poseDx = mesh.position.x - poseBeforeX;
     const poseDz = mesh.position.z - poseBeforeZ;
