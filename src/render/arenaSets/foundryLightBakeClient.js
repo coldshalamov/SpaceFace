@@ -2,7 +2,7 @@ import { buildFoundryLightBakeSpec, hashFoundryLightBakeSpec } from './foundryLi
 
 // One light-bake system: the shipped bake (scripts/bake-foundry-light.mjs, gated by its --check and
 // test/foundry-light-bake-shipped.test.mjs) is the only source of the hall's light. There is no
-// runtime bake, worker or local cache; a missing or stale file is a visible load error.
+// runtime bake, worker or local cache; a missing file is a visible load error, a stale one is used and reported.
 export const FOUNDRY_LIGHT_BAKE_URL = '/assets/background/foundry-light-bake.bin';
 export const FOUNDRY_LIGHT_BAKE_MANIFEST_URL = '/assets/background/foundry-light-bake.json';
 let inFlight = null;
@@ -66,17 +66,19 @@ async function fetchShippedBake(key, spec) {
   if (!manifestResponse.ok) throw new Error(`Foundry light bake manifest failed to load (${manifestResponse.status})`);
   const manifest = await manifestResponse.json();
   if (manifest?.key !== key) {
-    throw new Error(`Foundry light bake is stale (shipped ${manifest?.key}, hall ${key}); run npm run bake:foundry-light`);
+    // Pools baked for a slightly different hall still light it like a night shift. Without any bake the deck falls
+    // back to the open-space rig: flat tan plate, pale walls, and a white disc under every ship.
+    console.error(`Foundry light bake is stale (shipped ${manifest?.key}, hall ${key}); run npm run bake:foundry-light`);
   }
   const response = await fetch(FOUNDRY_LIGHT_BAKE_URL);
   if (!response.ok) throw new Error(`Foundry light bake data failed to load (${response.status})`);
-  const bake = await decodeShippedFoundryLightBake(manifest, new Uint8Array(await response.arrayBuffer()), key, spec);
+  const bake = await decodeShippedFoundryLightBake(manifest, new Uint8Array(await response.arrayBuffer()), manifest?.key, spec);
   if (!bake) throw new Error('Foundry light bake data does not match its manifest');
   return bake;
 }
 
 /**
- * Load the shipped hall bake. Resolves the bake for the current hall or rejects with a visible
+ * Load the shipped hall bake. Resolves the shipped bake or rejects with a visible
  * error; nothing bakes at runtime. Loads coalesce and a failure allows a retry. Treat retained
  * texture bytes as read-only.
  */
