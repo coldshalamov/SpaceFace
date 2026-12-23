@@ -230,6 +230,10 @@ for try in 1 2 3 4 5 6 7 8; do
       joined=$(IFS=,; echo "${P[*]}")
       stale=$(node scripts/fresh.mjs --stale-for="$joined" 2>/dev/null || true)
       [ -n "$stale" ] && echo "own-commit: stale generated files after this commit: $stale - run: node scripts/fresh.mjs --write" >&2
+      # A landing that leaves a file behind stops the game at the title for everyone, so say so at once.
+      if [[ ",$joined" == *,src/* && -f scripts/fleet/check-links.mjs ]]; then
+        links=$(node scripts/fleet/check-links.mjs "$NEW" 2>&1) || echo "own-commit: WARNING the commit landed, but the game will not start from it. Commit the missing piece now, whoever wrote it. $links" >&2
+      fi
       exit 0
     fi
     # The commit is in, but the shared index still holds the old content for these paths. A commit
