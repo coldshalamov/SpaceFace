@@ -483,7 +483,7 @@ export function openSwarmRunCard(threatRows, initialPicks = []) {
     row.setAttribute('aria-label', 'Threats');
     for (const threat of offeredRows) {
       const chip = el('button', 'sf-confirm__key sf-swarm-card__threat');
-      const head = el('span', 'sf-swarm-card__threat-head', `${threat.name} · +${Math.round(threat.bounty * 100)}% Bounty`);
+      const head = el('span', 'sf-swarm-card__threat-head', threat.name);
       const sub = el('span', 'sf-swarm-card__threat-sub', threat.blurb);
       chip.append(head, sub);
       chip.type = 'button';
@@ -504,7 +504,7 @@ export function openSwarmRunCard(threatRows, initialPicks = []) {
   };
   return confirm({
     title: 'Raise the stakes?',
-    body: 'Choose harder rules to earn more Bounty for hangar ships. Bonuses stack. Leave all off for a normal run.',
+    body: 'Choose harder rules. Bonuses stack. Leave all off for a normal run.',
     confirmLabel: 'Fly',
     cancelLabel: 'Back',
     cancelValue: null,

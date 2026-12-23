@@ -71,7 +71,6 @@ import {
   SWARM_THREATS,
   SWARM_THREAT_BY_ID,
   normalizeThreatIds,
-  swarmThreatBountyMult,
 } from '../../data/swarmThreats.js';
 import { SWARM_CROSSOVER_CATALOG, adventureRigLead, swarmCrossoverEarned, swarmShopWindowEntries } from '../../data/swarmCrossover.js';
 import { resolveAdventureRankRoute } from '../../data/pilotAdventure.js';
@@ -1236,9 +1235,9 @@ export const crucibleScreen = {
     stakeBody.appendChild(stakeSentence);
 
     // THE THREAT ROW (SWARM-06 §6.4): the wager layer for a strong account — toggle cards
-    // that stack, each paying its Bounty multiplier because the room it buys is honestly
-    // harder. Same parity law as the stake: a daily is a shared challenge, so the row hides
-    // and no wager rides. The sentence reads the stacked bounty the settle will apply.
+    // that stack because the room they buy is honestly harder. Same parity law as the stake:
+    // a daily is a shared challenge, so the row hides and no wager rides. The sentence
+    // names the picks and what each one does.
     const threatBody = settingRow('Threat wager', 'sf-crd-row--threat');
     const threatLi = threatBody.parentNode;
     const threats = el('ul', 'k-words k-words--row sf-crd-threats fh-cluster');
@@ -1246,30 +1245,25 @@ export const crucibleScreen = {
     pin(threats, { gap: '10px', 'align-items': 'stretch', 'flex-wrap': 'wrap' });
     const threatButtons = [];
     const threatSentence = el('p', 'k-sentence sf-crd-threat-sub', '');
-    const activeThreatPicks = () => [...threatPicks].filter(id => SWARM_THREAT_BY_ID[id]?.offered !== false && (id !== 'thin_purse' || !zeroScrapOpening()));
+    const activeThreatPicks = () => [...threatPicks].filter(id => SWARM_THREAT_BY_ID[id]?.offered !== false);
     function syncThreat() {
       const on = !daily && ruleset === SWARM_RULESET;
       if (threatLi && threatLi.style) { threatLi.hidden = !on; threatLi.style.display = on ? '' : 'none'; }
       const picks = activeThreatPicks();
       for (const other of threatButtons) {
-        const hidden = other.dataset.threatId === 'thin_purse' && zeroScrapOpening();
-        other.hidden = hidden;
-        other.disabled = hidden;
-        if (other.parentElement?.tagName === 'LI') other.parentElement.style.display = hidden ? 'none' : '';
         syncChoice(other, picks.includes(other.dataset.threatId));
       }
       if (!picks.length) {
-        threatSentence.textContent = 'No Threat wager. The run plays normally, with no extra Bounty credits.';
+        threatSentence.textContent = 'No Threat wager. The run plays normally.';
         return;
       }
       const names = picks.map(id => SWARM_THREAT_BY_ID[id].name).join(' + ');
-      const mult = swarmThreatBountyMult(picks);
-      const extraPct = Math.round((mult - 1) * 100);
-      threatSentence.textContent = `${names} on. When the run ends, your banked Bounty is paid at ×${mult.toFixed(2)} — ${extraPct}% more hangar credits (the permanent money that buys bay hulls).`;
+      const blurbs = picks.map(id => SWARM_THREAT_BY_ID[id].blurb).filter(Boolean).join(' ');
+      threatSentence.textContent = blurbs ? `${names} on. ${blurbs}` : `${names} on.`;
     }
     for (const threat of SWARM_THREATS) {
       if (threat.offered === false) continue;
-      const card = word(`${threat.name} · +${Math.round(threat.bounty * 100)}% Bounty`, 'k-word--fine sf-crd-threat');
+      const card = word(threat.name, 'k-word--fine sf-crd-threat');
       paintKey(card, 'small');
       card.dataset.threatId = threat.id;
       card.title = threat.blurb;
@@ -4506,9 +4500,9 @@ export const crucibleResultsScreen = {
     rootEl.appendChild(title);
 
     // SWARM-05 §7.4 — celebrate FIRST, post-mortem second. The swarm plate leads with what
-    // the run just paid: the stars it minted, the checkpoint it banked, the bounty into the
-    // hangar total, any unlock it earned, the NEW BEST stamp, and the goal now ahead. Every
-    // figure reads the settled result straight — the plate never re-derives eligibility.
+    // the run just paid: the stars it minted, the checkpoint it banked, any unlock it
+    // earned, the NEW BEST stamp, and the goal now ahead. Every figure reads the settled
+    // result straight — the plate never re-derives eligibility.
     // A gauntlet (or recordless) plate reads exactly as before.
     if (result && result.ruleset === SWARM_RULESET) {
       const celebrate = resultCelebration(result);
@@ -5304,14 +5298,6 @@ export function swarmStarAsks({ stars = 0, bestChain = 0, zoneIndex = 0, chainHi
 }
 
 /**
- * SWARM-05 §7.4 — the celebration band. Built once per plate from the settled result: the
- * stars each touched zone now carries (new marks named, the asks still open named too), the
- * checkpoint the run banked, the bounty into the hangar chest, every unlock the settlement
- * earned, the NEW BEST stamp, and the next arena's star gate as the goal ahead. Positive copy
- * only — a quiet run still says what the chest holds rather than what it missed. Null when the
- * run settled nothing worth a band; the plate then reads exactly as before.
- */
-/**
  * The one new thing this run opened, shown as an object waiting in the next run
  * (FND-PLAY-BETWEEN-RUNS): a starter kit to choose from, a Pact rule, a trial — never a
  * bare id, never a stat. Settlement grants at most one per run; a hand-shaped result
@@ -5407,19 +5393,18 @@ export function resultCelebration(result) {
       lines.push(`Adventure catalog — ${row.name}: ${row.clue}`);
     }
   } catch (_) { /* the plate never breaks on a missing profile */ }
-  // SWARM-06 §6.4/§8 — the wager's payout and the challenge purses the run claimed, in
-  // bounty the hangar actually banked.
+  // SWARM-06 §6.4/§8 — the wager the run rode and the challenges it claimed.
   if (Number.isFinite(result.threatBountyBonus) && result.threatBountyBonus > 0) {
     const threatNames = Array.isArray(result.threats)
       ? result.threats.map((id) => (SWARM_THREAT_BY_ID[id] || {}).name || id).join(' + ')
       : '';
-    lines.push(`Threat wager paid — ${threatNames ? `${threatNames} added ` : ''}+${result.threatBountyBonus} cr bounty.`);
+    lines.push(threatNames ? `Threat wager on — ${threatNames}.` : 'Threat wager paid.');
   }
   const challenges = Array.isArray(result.challengeRewards) ? result.challengeRewards : [];
   for (const row of challenges) {
     const label = row && row.kind === 'weekly' ? 'Weekly challenge' : 'Daily challenge';
     const bounty = Number.isFinite(row && row.bounty) ? row.bounty : 0;
-    if (bounty > 0) lines.push(`${label} claimed — +${bounty} cr bounty.`);
+    if (bounty > 0) lines.push(`${label} claimed.`);
   }
   // The goal now ahead: the next locked room and its one-line earn law, off the settled
   // profile — a settled read, never the door's own guess. Only beside a run that settled
