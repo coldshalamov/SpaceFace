@@ -7700,9 +7700,7 @@
     "seat": "lane",
     "files": [
       "src/core/clock.js",
-      "src/render/pacePresentation.js",
-      "src/audio/audioSystem.js",
-      "test/pace-assist-b.test.mjs"
+      "src/audio/audioSystem.js"
     ],
     "dependsOn": [
       "fh2-engine-render-pace-assist"
