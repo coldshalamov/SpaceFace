@@ -79,6 +79,7 @@ export const KILN_BOSS_EVENT_LINES = Object.freeze({
 // Kiln's one line for the Foundry's bridge crane, spoken the first time its drop stencil lights in a
 // run (src/systems/survivalArena.js).
 export const KILN_CRANE_LINE = 'Mind the load, darling.';
+export const KILN_SHOP_PRESS_LINE = "Shop floor's open. Mind the hands.";
 
 // The code faction ids with a voice corpus, exported for validators/consumers.
 // Appended ids keep earlier indices stable: the generated line_*.wav corpus is indexed by

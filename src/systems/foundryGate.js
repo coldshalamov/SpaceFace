@@ -92,10 +92,10 @@ export function emitFoundryPressCues(toy, phase, bus) {
   if (last !== undefined) {
     const from = PRESS_CUE_ORDER.indexOf(last);
     for (let k = (from + 1) % PRESS_CUE_ORDER.length; k !== to; k = (k + 1) % PRESS_CUE_ORDER.length) {
-      bus.emit(FOUNDRY_PRESS_CUE_EVENT, { id, phase: PRESS_CUE_ORDER[k], x, z });
+      bus.emit(FOUNDRY_PRESS_CUE_EVENT, { id, phase: PRESS_CUE_ORDER[k], x, z, shop: toy.shop === true });
     }
   }
-  bus.emit(FOUNDRY_PRESS_CUE_EVENT, { id, phase, x, z });
+  bus.emit(FOUNDRY_PRESS_CUE_EVENT, { id, phase, x, z, shop: toy.shop === true });
 }
 
 /**

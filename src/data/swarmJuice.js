@@ -150,7 +150,7 @@ export function swarmMachineKillWord({ cause = null, machineId = null, machineKi
   const kindRow = (kind) => (kind && Object.prototype.hasOwnProperty.call(SWARM_MACHINE_KILL_WORDS, kind)
     ? SWARM_MACHINE_KILL_WORDS[kind] : null);
   if (typeof machineId === 'string' && machineId.length > 0) {
-    const byId = kindRow(SWARM_MACHINE_ID_KIND[machineId]);
+    const byId = kindRow(machineId.startsWith('foundry_shop_press_ram_') ? 'press' : SWARM_MACHINE_ID_KIND[machineId]);
     if (byId) return byId;
   }
   const byKind = kindRow(machineKind);

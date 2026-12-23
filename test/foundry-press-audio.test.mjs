@@ -15,6 +15,7 @@ import { createRunState } from '../src/core/runState.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
 import { FOUNDRY_CRUSHER_WAVE_PERIOD, planFoundryToys } from '../src/data/foundryArenaPlan.js';
 import { planFoundryHall } from '../src/data/foundryHall.js';
+import { swarmMachineKillWord } from '../src/data/swarmJuice.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
 import { FOUNDRY_PRESS_CUE_EVENT, emitFoundryPressCues } from '../src/systems/foundryGate.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
@@ -48,12 +49,12 @@ function boot({ wave = 1, still = true } = {}) {
   noteSwarmPilotAction(state);
   pilot.pos = { x: ram.anvil.x, z: ram.anvil.z - 260 };
   pilot.vel = { x: 0, z: 0 };
-  const cues = [];
-  bus.on(FOUNDRY_PRESS_CUE_EVENT, payload => cues.push({ ...payload, at: state.simTime }));
+  const cues = [], shopCues = [];
+  bus.on(FOUNDRY_PRESS_CUE_EVENT, payload => (payload.shop ? shopCues : cues).push({ ...payload, at: state.simTime }));
   // R13-6 publishes each trap trip on the machine clock (its own test pins this contract).
   const clocks = [];
   bus.on('foundry:machineClock', payload => clocks.push({ ...payload, at: state.simTime }));
-  return { state, bus, pilot, room, ram, toys, cues, clocks };
+  return { state, bus, pilot, room, ram, toys, cues, shopCues, clocks };
 }
 
 function run({ state, room }, bodies, seconds) {
@@ -136,6 +137,37 @@ test('one full start-press cycle emits warning, surge and calm exactly once, at 
   assert.ok(ear.played.every(v => v.opts.captionOwned === true),
     'the borrowed recipes never caption as a salvage plate or a kill');
   assert.deepEqual(ear.captions.map(c => c.text), ['Press about to drop.'], 'only the warning is captioned');
+});
+
+test('shop presses walk the corners, announce the stroke and take a thrown Wasp on the beat', () => {
+  const world = boot();
+  const { state, pilot, toys, shopCues, bus } = world;
+  const shops = toys.filter(toy => toy.shop);
+  assert.equal(shops.length, 20);
+  assert.ok(shops.every(toy => toy.hallPress && !toy.trap));
+  assert.deepEqual([...new Set(shops.map(toy => toy.firstWarningDelayS))].sort(), [12, 14, 16, 18]);
+  const ram = shops.find(toy => toy.firstWarningDelayS === 12);
+  const bites = [];
+  bus.on('combat:crushed', hit => bites.push(hit));
+  run(world, [], 8);
+  const enemy = { ...makeEnemySpawnSpec('wasp_swarmer', 1, ram.anvil), id: 2, alive: true,
+    pos: { ...ram.anvil }, vel: { x: 0, z: 0 } };
+  Object.assign(enemy.data, { runCohort: 'survival', runWave: 1 });
+  state.entities.set(enemy.id, enemy);
+  recordImpulseProvenance(enemy, { actorId: pilot.id, tag: 'massline_throw', appliedTick: state.tick, magnitude: 900 });
+  run(world, [enemy], 0.4);
+  assert.equal(enemy.alive, true);
+  run(world, [enemy], 6);
+  assert.equal(bites[0]?.attackerId, pilot.id);
+  assert.equal(bites[0].lethal, true);
+  assert.equal(swarmMachineKillWord(bites[0]), 'PRESSED');
+  assert.equal(new Set(shopCues.map(cue => cue.id)).size, shops.length);
+  const local = shopCues.filter(cue => cue.id === ram.pressId);
+  assert.deepEqual(local.map(cue => cue.phase), ['warning', 'surge', 'calm']);
+  const ear = audioHost(ram.anvil);
+  ear.hearAll(local);
+  assert.deepEqual(ear.played.map(v => v.recipeId), ['sfx_salvage_plate', 'sfx_kill_sine']);
+  assert.equal(ear.captions.length, 0);
 });
 
 test('a trap stroke also emits warning and surge, each once', () => {

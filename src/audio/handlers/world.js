@@ -267,7 +267,7 @@ export function onFoundryPress(host, p) {
     });
     if (voice) {
       voices.set(key, voice);
-      if (cue.caption && host.state?.settings?.accessibility?.captions !== false) {
+      if (cue.caption && !p.shop && host.state?.settings?.accessibility?.captions !== false) {
         host._emitPresentationCaption(cue.caption, { channel: 'cue', position });
       }
     }

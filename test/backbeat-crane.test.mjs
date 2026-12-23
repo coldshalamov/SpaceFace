@@ -4,9 +4,9 @@ import { Matrix4, Scene } from 'three';
 import { planFoundryToys } from '../src/data/foundryArenaPlan.js';
 import { FOUNDRY_LEVEL_PLAN as hall } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
-import { STENCIL_Y, foundryStencilRows } from '../src/render/arenaSets/foundryStencils.js';
+import { FOUNDRY_LIVE_PRESS_IDS, STENCIL_Y, foundryStencilRows } from '../src/render/arenaSets/foundryStencils.js';
 
-test('both press lips travel on the steel and the fixed notch follows the column clearance', async t => {
+test('all press lips travel on the steel and the fixed notch follows the column clearance', async t => {
   const set = createFoundrySet(new Scene());
   t.after(() => set.dispose());
   await set.ready;
@@ -36,7 +36,7 @@ test('both press lips travel on the steel and the fixed notch follows the column
     const fire = (toy.firstWarningDelayS || 0) + toy.cycle.warningS;
     for (const offset of [-0.02, 0.06, 0.2, toy.cycle.surgeS + 0.3]) {
       set.frame(0, null, { simTime: 20 + fire + offset });
-      rams.getMatrixAt(toy.ram ? 0 : 1, pose);
+      rams.getMatrixAt([...FOUNDRY_LIVE_PRESS_IDS].indexOf(id), pose);
       for (const row of [...stripe, hook]) {
         const y = position.getY(rows.indexOf(row) * 4);
         assert.ok(Math.abs(y - pose.elements[13] - 3.12) < 0.001, id + ' paint stayed on moving steel');

@@ -141,7 +141,7 @@ import { HAZARD_TOTEM_TAG } from '../data/hazardTotems.js';
 import { emitFoundryPressCues } from './foundryGate.js';
 import { swarmEventFor } from '../data/swarmEvents.js';
 import { kilnSilentFor } from '../data/swarmJuice.js';
-import { KILN_CRANE_LINE } from '../data/barks.js';
+import { KILN_CRANE_LINE, KILN_SHOP_PRESS_LINE } from '../data/barks.js';
 
 const CRYO_LOCK_REFRESH_LEAD_TICKS = 30;
 const BURNING_STATUS_DURATION_TICKS = 120;
@@ -2128,8 +2128,8 @@ export const survivalArena = {
         const radial = toy.fieldKind === 'well';
         const nativePull = radial || ram;
         const index = state.entityIndex;
-        const foundryPress = toy.id === 'foundry_start_press_ram' && foundry;
-        // The start press and the Escapement are hall machines: they rest until the round is live
+        const foundryPress = toy.hallPress === true && foundry;
+        // The presses and the Escapement are hall machines: they rest until the round is live
         // and then run on the hall's machine clock, the one the Foundry set draws them on.
         const hallMachine = foundryPress || (toy.kind === 'escapement' && foundry);
         if (hallMachine && foundry.machineStartedAt == null) continue;
@@ -2639,6 +2639,12 @@ export const survivalArena = {
       t: simTimeOf(state),
       tick,
     });
+    if (toy?.shop && entity.id !== state.playerId && this._hall && !this._hall.shopLineSaid
+        && !kilnSilentFor(state, this._wave)) {
+      this._hall.shopLineSaid = true;
+      this._emit('voice:say', { channel: 'objective', id: 'foundry:shopPress:first',
+        text: KILN_SHOP_PRESS_LINE, ttl: 4, speakerName: 'Kiln' });
+    }
     return true;
   },
 
