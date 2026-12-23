@@ -16,8 +16,7 @@
 //
 // WHAT IT SHARES
 //   One uniform grid of all live ships is built per tick (counting-sort into flat Int32Arrays);
-//   flights (data.ai.wingId) get one centroid/flow row per tick; a Wasp pack flies as one line, worked out
-//   once per pack (front.js), and a ship in it only reads its own place; thrown bodies are collected once
+//   flights (data.ai.wingId) get one centroid/flow row per tick; thrown bodies are collected once
 //   per tick and only if a dodging kind is present. Each unit re-picks its hazards on a staggered
 //   3-tick cadence from the shared step grid, moving obstacles before fixed cover.
 //
@@ -40,7 +39,6 @@ import { mergeObserverBins, cancelDoctrineRow, pressedOnPost, samplePilotFrames,
 import { holdControlRequest, writeControlRequest, writeCoreMotor } from './motor.js';
 import { resolvePilotHelm } from './helm.js';
 import { resumeFighter } from './save.js';
-import { FRONT_NEAR_WU, FRONT_RUN, PackFronts } from './front.js';
 import {
   CONTEXT_SLOTS, clearMap, writeInterest, addInterest, writeDanger, writeSweptCircleDanger,
   chooseDirection, favorOpenShoulder,
@@ -141,8 +139,6 @@ const SPRINT_SPEED_MULT = 3.8;
 // for the big ones, one for the pack. A pack ship that has only just come through its door has never been
 // inside, so it flies in at hunt speed from the start.
 const FAR_RETURN_TICKS = 180;
-const FRONT_LOOSE_TICKS = 90; // a pilot parked between machines: they go in after him one by one
-const FRONT_RECOVER_TICKS = 20; // guns cold while the line turns about
 const PACK_RETURN_TICKS = 60;
 // A box obstacle's nearest surface point is steered round as a small disc of this radius.
 const BOX_SURFACE_RADIUS = 4;
@@ -502,8 +498,7 @@ function takeHelm(row, tick, seed) {
     target: null, targetGeneration: null, frame: null, wing: null, recipe: null,
     mind: returning ? row.mind : null, ward: null, peel: undefined, searching: false, screenPost: null,
     strikeX: 0, strikeZ: 0, closest: Infinity, farTick: returning || arch.useDoctrine ? -1 : Math.max(0, tick - PACK_RETURN_TICKS),
-    pass: arch.combSpacing ? { slot: -1, axisX: 0, axisZ: 0 } : null,
-    front: null, frontKey: null, frontGap: Infinity, frontLag: 0, frontBlocked: false,
+    pass: arch.combSpacing ? { slot: -1, axisX: 0, axisZ: 0, exitSide: 0 } : null,
     // motor
     lastRot: finite(entity.rot), lastRotTick: tick, lastTick: undefined,
     smoothedForward: 0, smoothedRight: 0, smoothedTorqueYaw: 0,
@@ -544,8 +539,6 @@ export class AICoreBrain {
     this.screens = new Map();
     this.brokenScreens = new WeakMap();
     this.flightCrossings = [];
-    this.fronts = new PackFronts();
-    this.seatPoint = { x: 0, z: 0 };
     this.hazardSlot = 0;
     this.cap = 0;
     this._grow(64);
@@ -1108,7 +1101,6 @@ export class AICoreBrain {
   reset() {
     this.records.clear();
     this.screens.clear();
-    this.fronts.reset();
     this.brokenScreens = new WeakMap();
     this.units.length = this.dodgers.length = 0;
     this.cast.reset();
@@ -1212,7 +1204,6 @@ export class AICoreBrain {
     }
     this.ctx = ctx;
     if (!sorted) units.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
-    this.fronts.update(state, units, playerLive ? player : null, tick);
     if (this.maxDodgeRadius >= 0) this._projectBodies(state);
   }
 
@@ -1332,8 +1323,7 @@ export class AICoreBrain {
       rec.mind.obs.friends.length = 0;
       rec.mind.report.readyAt = rec.mind.prior.readyAt = Infinity;
     }
-    rec.target = rec.nextPeer = rec.frame = rec.req = rec.front = rec.frontKey = null;
-    rec.frontGap = Infinity;
+    rec.target = rec.nextPeer = rec.frame = rec.req = null;
     rec.targetGeneration = null;
     rec.hzBodies.fill(null);
     rec.incoming.length = 0;
@@ -1384,7 +1374,7 @@ export class AICoreBrain {
         rec.mind.order = rec.mind.plan = null;
         rec.mind.obs.friends.length = 0;
       }
-      if (rec.pass && rec.wing !== wing && rec.wing != null) { rec.pass.slot = -1; rec.frontKey = null; }
+      if (rec.pass && rec.wing !== wing && rec.wing != null) rec.pass.slot = -1;
       rec.wing = wing;
       rec.nextPeer = null;
       if (wing == null) { rec.flight = -1; continue; }
@@ -1399,14 +1389,19 @@ export class AICoreBrain {
         }
         this.flightSum.fill(0, f * 5, f * 5 + 5);
         const crossings = this.flightCrossings[f];
-        if (crossings) crossings.size = crossings.limit = crossings.busy = 0;
+        if (crossings) crossings.size = crossings.limit = crossings.busy = crossings.seats = crossings.wasps = 0;
       }
       rec.flight = f;
+      if (rec.pass) {
+        const lanes = this.flightCrossings[f] ||= { size: 0, limit: 0, busy: 0, seats: 0, wasps: 0 };
+        lanes.wasps++;
+        if (rec.pass.slot >= 0) lanes.seats |= 1 << rec.pass.slot;
+      }
       if (raider) {
         // Reserve a slot from flare through release. Count existing passes
         // in the same snapshot as flight spacing, before anyone can claim a
         // new one. A dead, reassigned or gripped pilot vanishes from both.
-        const lanes = this.flightCrossings[f] ||= { size: 0, limit: 0, busy: 0 };
+        const lanes = this.flightCrossings[f] ||= { size: 0, limit: 0, busy: 0, seats: 0, wasps: 0 };
         if (lanes.size++ % rec.recipe.memberCount < rec.recipe.tokens.close_attack) lanes.limit++;
         if (rec.phase === PACK_PHASE.WINDUP || rec.phase === PACK_PHASE.STRIKE) lanes.busy++;
       }
@@ -1587,15 +1582,13 @@ export class AICoreBrain {
   // the urgent triggers); _think's steer half reads the decided phase every step.
   _decidePackPhase(d) {
     const { state, ctx, rec, tick, player, arch, pairs, held, round, waiting, peel, holdFire, cover,
-      panicked, fleeing, searching, front, dist, toPx, toPz,
+      panicked, fleeing, searching, inComb, dist, toPx, toPz, laneX, laneZ, radius,
       zealot, formation, dart, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, px, pz, pvx, pvz, ex, ez } = d;
     const age = tick - rec.phaseTick;
     switch (rec.phase) {
       case PACK_PHASE.APPROACH: {
-        const armed = arch.attack !== 'tow' && !round && !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching
-          // A ship in a line goes when its line goes, all of them in one breath.
-          && (front ? front.phase === FRONT_RUN && front.past < 0 && rec.frontGap < FRONT_NEAR_WU : tick >= rec.cooldownUntil)
-          && (pairs ? pairReach(toPx, toPz, pairs.dive) <= (front ? 1.4 : 1) : dist <= arch.ingressWU);
+        const armed = arch.attack !== 'tow' && !round && !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil
+          && (pairs ? pairReach(toPx, toPz, pairs.dive) <= (inComb ? 1.2 : 1) : dist <= arch.ingressWU);
         // Retry is deferred ONLY when an authorization attempt was actually made and denied:
         // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
         // every think, so a wasp denied once inside its no-fire response window never attacks.
@@ -1615,9 +1608,8 @@ export class AICoreBrain {
           // The fuse transition fixes the lane on the last visible lead: the live fix while
           // seen, this row's own last seen pose when cloaked (dartPx above), so a Dart
           // commits blind instead of tracking through cloak.
-          if (dart) lockRunBearing(rec, ex, ez, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed);
-          else if (front) { rec.strikeX = front.axisX; rec.strikeZ = front.axisZ; }
-          else lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed);
+          if (dart) lockRunBearing(rec, ex, ez, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, 0, 0);
+          else lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, strikeSpeed, laneX, laneZ);
           rec.closest = dist;
           this._setPhase(ctx, rec, PACK_PHASE.STRIKE, tick, player);
         }
@@ -1626,15 +1618,20 @@ export class AICoreBrain {
       case PACK_PHASE.STRIKE: {
         rec.closest = Math.min(rec.closest, dist);
         const passed = rec.closest < 140 && dist > rec.closest + 45;
-        const done = front ? front.phase !== FRONT_RUN || age >= arch.strikeMaxTicks : arch.attack === 'gun_hold'
+        const done = arch.attack === 'gun_hold'
           ? age >= arch.strikeMaxTicks || (pairs ? pairReach(toPx, toPz, pairs.dive) > 1.4 : dist > arch.ingressWU * 1.4)
           : (age >= arch.strikeMinTicks && passed) || age >= arch.strikeMaxTicks;
-        if (done) this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
+        if (done) {
+          this._setPhase(ctx, rec, PACK_PHASE.RECOVER, tick, player);
+          if (rec.pass && rec.closest > radius + finite(player.radius, 12)) {
+            rec.pass.exitSide = rec.strikeX * toPz - rec.strikeZ * toPx > 0 ? -1 : 1;
+          }
+        }
         break;
       }
       case PACK_PHASE.RECOVER: {
-        if (age >= (front ? FRONT_RECOVER_TICKS : arch.recoverTicks) && !panicked && !fleeing) {
-          rec.cooldownUntil = front ? tick : tick + Math.floor(arch.cooldownTicks * (0.7 + rec.hash * 0.6));
+        if (age >= arch.recoverTicks && !panicked && !fleeing) {
+          rec.cooldownUntil = tick + Math.floor(arch.cooldownTicks * (0.7 + rec.hash * 0.6));
           this._setPhase(ctx, rec, PACK_PHASE.APPROACH, tick, player);
         }
         break;
@@ -1658,8 +1655,7 @@ export class AICoreBrain {
     const dart = arch.attack === 'ram_fuse';
     const redirected = dart && (e.data.detonatorLineRelease || ctx.isLineDart?.(e));
     if (redirected || isTumbling(state, e)) {
-      rec.frontGap = Infinity;
-      if (rec.pass) rec.pass.slot = -1;
+      if (rec.pass) { rec.pass.slot = -1; rec.pass.exitSide = 0; }
       if (arch.useDoctrine) {
         cancelDoctrineRow(rec, ctx, state, tick);
         rec.phase = PACK_PHASE.RECOVER;
@@ -1745,8 +1741,7 @@ export class AICoreBrain {
     // the wounded fallback retreat.
     let hunting = ai.swarmHunt === true;
     const lastStand = hunting || ai.swarmLastStand === true;
-    // A ship in a Swarm line has no errands of its own: it doesn't scout, call for help or run away hurt.
-    const mind = rec.pass && arch.pairs ? null : rec.mind;
+    const mind = rec.mind;
     if (mind && !lastStand && !orderedExit && !searching && !holdFire
         && (tick >= mind.nextTick || rec.planNow === true)
         && (rec.flight >= 0 || e.hull < e.hullMax)
@@ -1793,27 +1788,36 @@ export class AICoreBrain {
       else if (rec.farTick < 0) rec.farTick = tick;
       if (!held && rec.farTick >= 0 && tick - rec.farTick >= wait) hunting = true;
     }
+    const huntingApproach = hunting && !held && !fleeing && dist > huntRangeWU + (arch.huntPadWU ?? HUNT_APPROACH_PAD_WU)
+      && (arch.useDoctrine || (rec.phase !== PACK_PHASE.WINDUP && rec.phase !== PACK_PHASE.STRIKE));
     const huntSpeed = !pairs || arch.useDoctrine ? cruise * HUNT_SPEED_MULT
       : clamp(cruise * HUNT_SPEED_MULT + (dist - SPRINT_FROM_WU) * SPRINT_PER_WU, cruise * HUNT_SPEED_MULT, cruise * SPRINT_SPEED_MULT);
     // Lead pursuit: where the player will be when we get there.
     const leadT = clamp(dist / Math.max(60, cruise), 0, 1.6);
     const predX = px + pvx * leadT; const predZ = pz + pvz * leadT;
 
-    // Its place in the line, or none: held at a door, shoved, scared off or looking for a cloaked pilot,
-    // it is on its own until it is free again.
-    // In a pocket between machines there is no room for a line either.
-    const front = rec.pass && !held && !fleeing && !panicked && !searching && !(tick < rec.front?.looseUntil) ? rec.front : null;
-    let seatX = 0, seatZ = 0;
-    rec.frontGap = Infinity;
-    if (front) {
-      const seat = this.fronts.seat(rec, tick, this.seatPoint);
-      seatX = seat.x - ex; seatZ = seat.z - ez;
-      rec.frontGap = Math.sqrt(seatX * seatX + seatZ * seatZ);
-      rec.frontLag = seatX * front.axisX + seatZ * front.axisZ;
-    } else if (rec.pass) rec.pass.slot = -1;
-    const huntingApproach = hunting && !held && !fleeing
-      && (front ? rec.frontGap > FRONT_NEAR_WU : dist > huntRangeWU + (arch.huntPadWU ?? HUNT_APPROACH_PAD_WU))
-      && (arch.useDoctrine || (rec.phase !== PACK_PHASE.WINDUP && rec.phase !== PACK_PHASE.STRIKE));
+    const pass = rec.pass;
+    if (pass && (fleeing || panicked)) { pass.slot = -1; pass.exitSide = 0; }
+    if (pass && rec.phase === PACK_PHASE.APPROACH && pass.slot < 0 && rec.flight >= 0
+        && !held && !fleeing && !panicked && !searching && !hunting) {
+      // Flight slots are reserved in the brain's stable pilot order. The
+      // snapshot has already marked every surviving seat, including flares.
+      const lanes = this.flightCrossings[rec.flight];
+      if (lanes.wasps > 1 && lanes.seats !== -1) {
+        const next = ~lanes.seats & (lanes.seats + 1);
+        lanes.seats |= next;
+        pass.slot = 31 - Math.clz32(next);
+        const dx = px - this.flightSum[rec.flight * 5], dz = pz - this.flightSum[rec.flight * 5 + 1];
+        const length = Math.hypot(dx, dz);
+        pass.axisX = length > 1 ? dx / length : toPx / dist;
+        pass.axisZ = length > 1 ? dz / length : toPz / dist;
+        if (!rec.cycle) rec.cooldownUntil = tick + 32 + Math.floor(pass.slot / arch.combWidth) * arch.rankDelayTicks;
+      }
+    }
+    const inComb = pass && pass.slot >= 0 && !hunting && !fleeing && !searching;
+    const tooth = inComb ? pass.slot % arch.combWidth : 0;
+    const offset = tooth ? ((tooth + 1) >> 1) * (tooth % 2 ? 1 : -1) * arch.combSpacing : 0;
+    const laneX = offset ? -pass.axisZ * offset : 0, laneZ = offset ? pass.axisX * offset : 0;
     const cover = arch.flankCover && !held && !searching && !hunting && !fleeing
       && rec.phase !== PACK_PHASE.RECOVER ? coverOnApproach(rec, ex, ez, px, pz, radius) : null;
     if (!arch.useDoctrine && held && decide) {
@@ -1868,12 +1872,10 @@ export class AICoreBrain {
     const round = !!pairs && !dart && rec.phase === PACK_PHASE.APPROACH && !held && !fleeing && !searching
       && tick >= rec.cooldownUntil && typeof ctx.levelLine === 'function'
       && ctx.levelLine(e, player, pairReach(toPx, toPz, pairs.dive) <= 1, this.linePoint);
-    rec.frontBlocked = !!cover;
-    if (round && rec.front) rec.front.looseUntil = tick + FRONT_LOOSE_TICKS;
     if (decide && arch.tool && !held) ctx.workTool?.(e, state, tick);
     if (decide && !arch.useDoctrine) this._decidePackPhase({
       state, ctx, rec, tick, player, arch, pairs, held, round, waiting, peel, holdFire, cover,
-      panicked, fleeing, searching, front, dist, toPx, toPz,
+      panicked, fleeing, searching, inComb, dist, toPx, toPz, laneX, laneZ, radius,
       zealot, formation, dart, dartPx, dartPz, dartPVx, dartPVz, strikeSpeed, px, pz, pvx, pvz, ex, ez,
     });
 
@@ -1967,7 +1969,7 @@ export class AICoreBrain {
       goalX = Math.cos(doctrine.aimCommit.bearing);
       goalZ = Math.sin(doctrine.aimCommit.bearing);
       writeInterest(interest, goalX, goalZ, w.goal, 0.1);
-    } else if (cover && !front && rec.phase === PACK_PHASE.APPROACH) {
+    } else if (cover && rec.phase === PACK_PHASE.APPROACH) {
       // Split around real cover. The flank stays stable while the pilot
       // hides, and vanishes as soon as that cover is thrown aside.
       const reach = cover.radius + radius + HAZARD_CLEARANCE + 18;
@@ -1976,18 +1978,6 @@ export class AICoreBrain {
       const length = Math.hypot(gx, gz) || 1;
       goalX = gx / length; goalZ = gz / length;
       writeInterest(interest, goalX, goalZ, 1.5 * w.goal, 0.08);
-    } else if (front) {
-      // The whole line is one motion; this ship adds only what it takes to hold its place in it.
-      let vx = seatX, vz = seatZ;
-      if (huntingApproach) speed = huntSpeed;
-      else {
-        vx = front.vx + seatX * 2.2; vz = front.vz + seatZ * 2.2;
-        speed = Math.min(Math.sqrt(vx * vx + vz * vz), huntSpeed);
-        aim = front.phase === FRONT_RUN ? toPx * front.axisX + toPz * front.axisZ > 30 : rec.frontGap < 60;
-      }
-      const length = Math.sqrt(vx * vx + vz * vz) || 1;
-      goalX = vx / length; goalZ = vz / length;
-      writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
     } else if (huntingApproach) {
       // Straight at the pilot (the closed level's route check below still owns partitions).
       const gx = px - ex; const gz = pz - ez;
@@ -2007,6 +1997,16 @@ export class AICoreBrain {
       goalX = sx / sl; goalZ = sz / sl;
       writeInterest(interest, goalX, goalZ, w.goal, 0.3);
       speed = cruise * (sl > 160 ? 0.85 : 0.6);
+    } else if (inComb && rec.phase === PACK_PHASE.APPROACH && !panicked) {
+      const rank = Math.floor(pass.slot / arch.combWidth);
+      const range = pairs ? pairRadius(pass.axisX, pass.axisZ, stand) * (rank ? arch.rankStep : 1)
+        : arch.ringWU + Math.min(rank, 1) * arch.separationWU;
+      const gx = predX - pass.axisX * range + laneX - ex, gz = predZ - pass.axisZ * range + laneZ - ez;
+      const length = Math.hypot(gx, gz) || 1;
+      goalX = gx / length; goalZ = gz / length;
+      writeInterest(interest, goalX, goalZ, w.goal, w.side);
+      speed = cruise * clamp(length / 90, 0.15, 1);
+      aim = true;
     } else if (hasFlight && (!arch.useDoctrine || raider) && rec.phase === PACK_PHASE.APPROACH && !panicked && !fleeing
         && order?.ownManeuver && order.verb !== 'withdraw' && order.verb !== 'panic') {
       // Orders bias the approach only. A committed run, visible obstacle or
@@ -2037,7 +2037,7 @@ export class AICoreBrain {
       aim = arch.attack === 'gun_pass';
     } else if (rec.phase === PACK_PHASE.WINDUP) {
       const ip = intercept(ex, ez, px, pz, pvx, pvz, strikeSpeed);
-      const gx = ip.x - ex; const gz = ip.z - ez; const gl = Math.sqrt(gx * gx + gz * gz) || 1;
+      const gx = ip.x + laneX - ex; const gz = ip.z + laneZ - ez; const gl = Math.sqrt(gx * gx + gz * gz) || 1;
       goalX = gx / gl; goalZ = gz / gl;
       writeInterest(interest, goalX, goalZ, w.goal, 0.2);
       speed = cruise * (arch.windupSpeedMult ?? (arch.attack === 'gun_hold' ? 0.4 : 0.95));
@@ -2046,7 +2046,14 @@ export class AICoreBrain {
       // Break off along the run, then swing back to the ring on the far side.
       const rx = rec.strikeX || -toPx / dist; const rz = rec.strikeZ || -toPz / dist;
       if (panicked || fleeing) { goalX = -toPx / dist; goalZ = -toPz / dist; }
-      else if (age < arch.recoverTicks * 0.5) { goalX = rx; goalZ = rz; }
+      else if (pass?.exitSide && tick - rec.phaseTick < arch.recoverTicks * 2 / 3) {
+        // A miss carries through for one third of recovery, then banks
+        // away from the last fix. A zero component is a real axis.
+        const turn = pass.exitSide * clamp((tick - rec.phaseTick) * 3 / arch.recoverTicks - 1, 0, 1);
+        goalX = rec.strikeX - rec.strikeZ * turn;
+        goalZ = rec.strikeZ + rec.strikeX * turn;
+        speed = strikeSpeed;
+      } else if (age < arch.recoverTicks * 0.5) { goalX = rx; goalZ = rz; }
       else {
         const s = this._ringSlot(rec, predX, predZ, ex, ez, arch.ringWU * 1.15, hasFlight ? f : -1, stand);
         goalX = s.x; goalZ = s.z;
@@ -2128,7 +2135,7 @@ export class AICoreBrain {
     }
     // Flight flow and cohesion as interest terms: the river's shape. A hunt approach is a
     // direct line and must not be bent by the flight's old orbit.
-    if (!routed && !screen && !wingPass && !huntingApproach && hasFlight && !front && rec.phase !== PACK_PHASE.STRIKE) {
+    if (!routed && !screen && !wingPass && !huntingApproach && hasFlight && rec.phase !== PACK_PHASE.STRIKE && !inComb && !pass?.exitSide) {
       const fvx = fs[f * 5 + 2]; const fvz = fs[f * 5 + 3];
       const fl = Math.sqrt(fvx * fvx + fvz * fvz);
       if (fl > 15) addInterest(interest, fvx / fl, fvz / fl, w.flow * 0.6);
@@ -2208,7 +2215,7 @@ export class AICoreBrain {
     } else if (holdsPost && doctrine?.aimCommit && !routed && tick >= rec.dodgeUntil) {
       // The muzzle settles on its announced line. A thrown body can still force a dodge.
       vdx = 0; vdz = 0;
-    } else if (!wingPass && !front && (rec.phase === PACK_PHASE.APPROACH || (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'gun_hold'))) {
+    } else if (!wingPass && (rec.phase === PACK_PHASE.APPROACH || (rec.phase === PACK_PHASE.STRIKE && arch.attack === 'gun_hold'))) {
       vdx += pvx * 0.6; vdz += pvz * 0.6;
     }
     // Surface governor: toward every nearby solid, the commanded closing speed may never exceed
@@ -2415,6 +2422,10 @@ export class AICoreBrain {
     if (rec.screenPost && phase === PACK_PHASE.RECOVER) {
       this._endScreen(ctx, rec.wing, this.screens.get(rec.wing), tick, player, false);
     }
+    if (rec.pass && (phase === PACK_PHASE.RECOVER || phase === PACK_PHASE.APPROACH)) {
+      rec.pass.slot = -1;
+      rec.pass.exitSide = 0;
+    }
     rec.phase = phase;
     rec.phaseTick = tick;
     if (phase === PACK_PHASE.WINDUP) rec.cycle += 1;
@@ -2493,7 +2504,7 @@ export class AICoreBrain {
       const pilot = j === this.playerRow;
       const mate = !pilot && this.mate[j];
       const skin = radius + this.rad[j];
-      const clear = skin + (pilot ? (rec.phase === PACK_PHASE.STRIKE || rec.frontGap < Infinity ? 14 : 60)
+      const clear = skin + (pilot ? (rec.phase === PACK_PHASE.STRIKE ? 14 : 60)
         : mate ? rec.arch.separationWU * 0.5 : 30);
       if (d2 < clear * clear) {
         const od = Math.sqrt(d2);
@@ -2592,9 +2603,9 @@ export function intercept(ex, ez, tx, tz, vx, vz, s) {
 }
 const INTERCEPT_OUT = { x: 0, z: 0 };
 
-function lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, speed) {
+function lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, speed, laneX, laneZ) {
   const ip = intercept(ex, ez, px, pz, pvx, pvz, speed);
-  const x = ip.x - ex, z = ip.z - ez;
+  const x = ip.x + laneX - ex, z = ip.z + laneZ - ez;
   const len = Math.sqrt(x * x + z * z) || 1;
   rec.strikeX = x / len; rec.strikeZ = z / len;
 }
