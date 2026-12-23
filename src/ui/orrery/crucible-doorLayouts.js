@@ -244,9 +244,7 @@ ${PF} .sf-play-ship__exotic { margin-top:12px; padding-top:10px; border-top:1px 
 ${PF} .sf-play-ship__exotic:not([hidden]) { display:flex; align-items:center; gap:10px; }
 ${PF} .sf-play-ship__outline { width:clamp(48px,7vw,108px); height:clamp(28px,4vw,64px); object-fit:contain; filter:brightness(.04) drop-shadow(0 0 2px #85ffdb); }
 ${PF} .sf-play-ship__exotic[hidden] { display:none; }
-${PF} .sf-play-ship__exotic-head { margin:0; font:600 12px/1.3 var(--dp-face-label, "Archivo", sans-serif);
   letter-spacing:.16em; text-transform:uppercase; color:#9a9da4; }
-${PF} .sf-play-ship__exotic[data-earned="0"] .sf-play-ship__exotic-head { color:var(--dp-lamp, #f2b950); }
 ${PF} .sf-play-ship__exotic-name { margin:3px 0 0; font:600 15px/1.2 var(--dp-face-read, "Instrument Sans", sans-serif); color:#ffffff; }
 ${PF} .sf-play-ship__exotic-line { margin:3px 0 0; font:400 12px/1.4 var(--dp-face-read, "Instrument Sans", sans-serif);
   color:rgb(255 255 255 / .6); }
@@ -373,6 +371,13 @@ ${PF} .sf-play-ship.is-inline .orr-yard__model.is-rear { opacity:0 !important; v
   ${PF} .sf-play-pick__opt { font-size:15px; }
 }
 
+/* On a phone on its side the unlit disc hangs in the open half of the picture. */
+@media (orientation:landscape) and (max-height:599px) {
+  ${PF} .sf-play-ship .sf-play-ship__exotic:not([hidden]) { position:fixed; left:75vw; top:8vh; translate:-50% 0; display:block; margin:0; padding:0; border:0; text-align:center; text-shadow:0 1px 3px #000, 0 0 8px #000; }
+  ${PF} .sf-play-ship__outline { width:26vw; height:auto; aspect-ratio:2.3; margin-bottom:5px; filter:brightness(.05) drop-shadow(0 0 1px #8fffdc) drop-shadow(0 0 9px rgb(49 255 198 / .7)); }
+  ${PF} .sf-play-ship .sf-play-ship__exotic-name { margin:0 !important; font:400 19px/1 var(--dp-face-stencil) !important; text-transform:uppercase; color:#8fffdc; }
+  ${PF} .sf-play-ship .sf-play-ship__exotic-line { display:block; margin:3px 0 0 !important; font-size:13px; line-height:1.2 !important; color:#f3ead6; }
+}
 /* A first visit (no finished run): the picture, the title, one line, Launch and Back. */
 @media (max-width:999px), (max-height:599px) {
   ${PF} .sf-play-ship .sf-play-ship__names[data-count]:has(> li:nth-child(4)) {

@@ -97,7 +97,12 @@ ${WIDE} {
   ${F} .sf-play-ship__sheet .sfs__pip { height:8px !important; }
   ${F} .sf-play-ship__sheet .sfs { display:flex !important; flex-direction:column !important; }
   ${F} .sf-play-ship__sheet .sfs__verdict { display:block !important; order:-1 !important; margin:0 0 10px !important; white-space:nowrap !important; font-size:16px !important; color:#f3ead6 !important; }
-  ${F} .sf-play-ship__exotic:not([hidden]) { position:absolute !important; right:3cqw !important; top:3cqh !important; border:0 !important; }
+  /* The one you have not earned hangs unlit off the gantry. */
+  ${F} .sf-play-ship__exotic:not([hidden]) { position:absolute !important; right:auto !important; left:calc(var(--px) + .485 * var(--pw)) !important; top:calc(var(--py) + .19 * var(--ph)) !important; translate:-50% 0 !important; display:grid !important; justify-items:center !important; gap:3px !important; margin:0 !important; padding:0 !important; border:0 !important; text-align:center !important; }
+  ${F} .sf-play-ship__outline { width:clamp(190px, 17cqw, 340px) !important; height:auto !important; aspect-ratio:2.3 !important; margin-bottom:8px !important; filter:brightness(.05) drop-shadow(0 0 1px #8fffdc) drop-shadow(0 0 1px #8fffdc) drop-shadow(0 0 13px rgb(49 255 198 / .6)) !important; }
+  html:not(.sf-reduce-motion) ${F} .sf-play-ship__outline { animation:sf-bay-hover 4.1s ease-in-out infinite; }
+  ${F} .sf-play-ship__exotic-name { margin:0 !important; font:400 clamp(20px, 1.7cqw, 34px)/1 var(--dp-face-stencil) !important; text-transform:uppercase !important; color:#8fffdc !important; text-shadow:0 1px 3px #000, 0 0 10px #000 !important; }
+  ${F} .sf-play-ship__exotic-line { margin:0 !important; font:600 clamp(15px, 1cqw, 20px)/1.2 var(--dp-face-read, "Instrument Sans"), sans-serif !important; color:#f3ead6 !important; text-shadow:0 1px 3px #000, 0 0 10px #000 !important; }
   ${F} .sf-play-ship .orr-turntable__row:has(> li:nth-child(4)) {
     width:56cqw !important; left:68cqw !important; flex-wrap:wrap-reverse !important; justify-content:center !important; gap:4px !important;
   }
@@ -134,18 +139,11 @@ ${WIDE} {
   html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play-pick:nth-child(2) { animation-delay:440ms; }
   html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play-pick:nth-child(3) { animation-delay:500ms; }
   html:not(.sf-reduce-motion) .sf-screen--arriving ${F} .sf-play__go { animation:sf-bay-in 340ms cubic-bezier(.2, 1.2, .3, 1) 580ms backwards; }
-  /* Launch: the clamps let go, the ship goes down the rails and the wall slides away. The run is already
-     loading behind it; nothing waits for this. */
-  html:not(.sf-reduce-motion) ${F}.is-launching .sf-play-ship .orr-yard { animation:sf-bay-launch 620ms cubic-bezier(.6, 0, .9, .5) forwards; transform-origin:var(--bay-x) calc(var(--py) + .6 * var(--ph)); }
-  html:not(.sf-reduce-motion) ${F}.is-launching > :is(.sf-play__panel, .sf-play__room) { animation:sf-bay-away 260ms ease-in forwards; }
-  html:not(.sf-reduce-motion) ${F}.is-launching .sf-play-ship :is(.orr-turntable__row, .sf-play-ship__sheet-body) { opacity:0; }
 }
 @keyframes sf-bay-hover { 0%, 100% { translate:0 0; } 50% { translate:0 -7px; } }
 @keyframes sf-bay-drop { 0% { translate:0 -150px; opacity:0; } 30% { opacity:1; } 100% { translate:0 0; } }
 @keyframes sf-bay-stamp { from { scale:1.28; opacity:0; } to { scale:1; } }
 @keyframes sf-bay-in { from { translate:-26px 0; opacity:0; } to { translate:0 0; } }
-@keyframes sf-bay-away { to { translate:-60px 0; opacity:0; } }
-@keyframes sf-bay-launch { 18% { translate:-1cqw 2cqh; } 100% { translate:12.2cqw -34cqh; scale:.1; opacity:.2; } }
 `;
 
 // More: the pilot steps up to the bay's bare wall. Same painting, same plates as the door; no box is drawn
