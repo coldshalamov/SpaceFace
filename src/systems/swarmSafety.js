@@ -8,7 +8,7 @@ import { entityIndexFresh, queryTypes, queryVersion, typeVersionKey } from '../c
 import { collidesFlipEpoch, entityIndexVersion } from '../world/livingWorldViews.js';
 import { queryPlacementObstacles } from './spawnClearance.js';
 import {
-  FOUNDRY_GATEHOUSE, foundryGatehouseBay, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
+  FOUNDRY_GATEHOUSE, foundryGatehouseBay, foundryHallAhead, foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition, rankFoundryDoors,
 } from '../data/foundryHall.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { lagrangeOpeningSeat } from './lagrangeCrucible.js';
@@ -220,13 +220,25 @@ export function findSwarmArrival(state, proposed, radius, options = {}) {
   return null;
 }
 
+/**
+ * A pack in the open rooms is this far from where the pilot will be, on its gate's side, when it
+ * arrives: outside the picture and already through its ring. The rings are 1,500 WU out, and seven
+ * seconds of empty space is not a fight.
+ */
+const SPACE_ARRIVAL_WU = 520;
+/** Where the pilot will be, this far ahead (s): first choice first. */
+const SPACE_ARRIVAL_LEADS_S = Object.freeze([1.2, 0.6, 0]);
+/** A ship on its boost crosses the room before anything can turn after it: count on this speed (WU/s). */
+const SPACE_BOOST_LEAD_WU_S = 1100;
+
 /** Lateral seats tried inside one gate's runway before the batch defers. */
 const SPACE_GATE_SEATS = Object.freeze([0, 72, -72, 144, -144, 216, -216]);
 
 /**
- * Seat an arriving body inside the Jump-Ring gate's clear inward runway. The gate is chosen by
- * the wave's authored gate group, so the flare and the bodies agree; lateral seats walk across
- * the mouth without changing the runway. Returns null when the whole runway is blocked.
+ * Seat an arriving body on the side of the Jump-Ring gate chosen by the wave's authored gate group,
+ * so the flare and the bodies agree: a fight's length from the pilot, or in the gate's clear inward
+ * runway when he is near it, for a capital, and for a file of Darts. Lateral seats walk across the
+ * mouth. Returns null when every runway is blocked.
  */
 export function findSpaceGateArrival(state, level, radius, options = {}) {
   if (!level) return null;
@@ -250,6 +262,22 @@ export function findSpaceGateArrival(state, level, radius, options = {}) {
     return da - db;
   });
   const canSeat = makeSeatTest(state, radius, options);
+  if (pilot && options.capital !== true && !Number.isInteger(options.fileIndex)) {
+    const { at, halfX, halfZ, vortex: star, planet } = level, pad = radius + 100;
+    const near = { ...options, useSpaceLevelBoxes: true, inside: (pos) => Math.hypot((pos.x - at.x) / (halfX - pad), (pos.z - at.z) / (halfZ - pad)) < 1
+      && !(star && Math.hypot(pos.x - star.x, pos.z - star.z) < star.radius + pad)
+      && !(planet && Math.hypot(pos.x - planet.x, pos.z - planet.z) < planet.innerRadius + planet.innerSoft + pad)
+      && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) >= SWARM_MIN_ARRIVAL_WU };
+    const vx = finite(player.vel?.x), vz = finite(player.vel?.z), speed = Math.hypot(vx, vz);
+    const run = player.flags?.boosting === true && speed > 60 ? Math.max(1, SPACE_BOOST_LEAD_WU_S / speed) : 1;
+    for (const gate of ordered) for (const lead of SPACE_ARRIVAL_LEADS_S) {
+      const x = pilot.x + vx * run * lead, z = pilot.z + vz * run * lead;
+      const dx = gate.pos.x - x, dz = gate.pos.z - z, far = Math.hypot(dx, dz);
+      if (far <= SPACE_ARRIVAL_WU) continue;
+      const seat = findSwarmLocalSeat(state, { x: x + dx / far * SPACE_ARRIVAL_WU, z: z + dz / far * SPACE_ARRIVAL_WU }, radius, near);
+      if (seat) return { ...seat, gateId: gate.id, gateGroup: gate.gate };
+    }
+  }
   for (const gate of ordered) {
     // A file runs down the runway, instead of across the gate's mouth.
     if (Number.isInteger(options.fileIndex)) {
@@ -280,6 +308,8 @@ export const FOUNDRY_DOOR_KNOT_WU = 120;
 export const FOUNDRY_CAPITAL_ARRIVAL_RADIUS = 40;
 /** A capital comes through the gatehouse when the pilot is within this of its door. */
 export const FOUNDRY_CAPITAL_GATE_REACH_WU = 900;
+/** Doors are ranked from where the pilot is heading, this far ahead (s). */
+const FOUNDRY_DOOR_LEAD_S = 1.2;
 const DOOR_SEAT_SAMPLES = 96;
 
 /**
@@ -293,7 +323,8 @@ const DOOR_SEAT_SAMPLES = 96;
 export function findFoundryDoorArrival(state, hall, proposed, radius, options = {}) {
   const player = state?.entities?.get?.(state.playerId);
   const pilot = player && player.alive !== false && player.pos ? player.pos : null;
-  const from = pilot || hall.at;
+  // The nearest door is the one nearest where he will be: nothing catches a ship at boost from behind.
+  const from = pilot ? foundryHallAhead(hall, pilot, player.vel, FOUNDRY_DOOR_LEAD_S) : hall.at;
   const predicate = typeof options.require === 'function' ? options.require : null;
   const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
   const r = Math.max(0, finite(radius));
@@ -312,10 +343,10 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
     if ((lead || foundryGatehouseBay(hall, pos.x, pos.z, r))
       && (!pilot || Math.hypot(pos.x - pilot.x, pos.z - pilot.z) >= pilotFloor + r) && canSeat(pos)) return pos;
   }
-  // Round one comes in through the gatehouse beside the start pocket: seat it inside the bay,
-  // behind the closed door, so the door opens on camera and the pack pours out.
-  if (hall.gateDoor && state?.run?.wave === 1) {
-    const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, options.openingBay);
+  // Round one opens at the gatehouse beside the start pocket: its three are seated inside the bay,
+  // behind the closed door, so the door opens on camera. The seven behind them take the nearest door.
+  if (hall.gateDoor && options.openingBay) {
+    const seat = findGatehouseBaySeat(hall, r, pilot, pilotFloor, canSeat, true);
     if (seat) return seat;
   }
   // A capital-class hull (a round-five boss) holds its broadside where it arrives, so it comes in
@@ -683,7 +714,7 @@ export function noteSwarmPilotAction(state) {
   if (!run) return;
   let act = pilotActs.get(state);
   if (!isCurrentPilotAct(act, run)) {
-    act = { runToken: run.retireToken, wave: run.wave, at: Number(state.simTime) || 0, fought: false };
+    act = { runToken: run.retireToken, wave: run.wave, fought: false };
     pilotActs.set(state, act);
   }
   // Marked here, every tick: the pack asks only on the ticks it thinks and would miss a quick press.
@@ -696,19 +727,12 @@ function pilotGunOrPower(input) {
     || a.throwArm || a.throwTap || a.touchThrow || a.deployWell || a.deployRepulsor || a.deployMassSeed));
 }
 
-/** How long a pilot who has only touched the stick or the Rope has before round one's pack comes (s). */
-export const SWARM_FEEL_IT_OUT_S = 6;
-
-/**
- * True once the pilot has picked the fight: at once on a gun or a power, else a few seconds after the
- * first act of any other kind, so tapping a key to see what it does is not answered with fire.
- */
+/** True once the pilot has picked the fight with a gun or a power. */
 export function swarmPilotHasEngaged(state) {
   const run = liveFirstActFight(state);
   if (!run) return true;
   const act = pilotActs.get(state);
-  return isCurrentPilotAct(act, run)
-    && (act.fought || (Number(state.simTime) || 0) - act.at >= SWARM_FEEL_IT_OUT_S);
+  return isCurrentPilotAct(act, run) && act.fought;
 }
 
 /**

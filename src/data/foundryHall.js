@@ -662,6 +662,16 @@ export function foundryHallContains(hall, x, z, radius = 0, margin = 0) {
   return Math.abs(x - hall.at.x) <= HX - r && Math.abs(z - hall.at.z) <= HZ - r;
 }
 
+/** Where a pilot at `pos` flying `vel` will be in `seconds`, no further than the hall's walls. */
+export function foundryHallAhead(hall, pos, vel, seconds) {
+  const x = pos.x + (Number(vel?.x) || 0) * seconds;
+  const z = pos.z + (Number(vel?.z) || 0) * seconds;
+  return {
+    x: hall.at.x + Math.max(-HX, Math.min(HX, x - hall.at.x)),
+    z: hall.at.z + Math.max(-HZ, Math.min(HZ, z - hall.at.z)),
+  };
+}
+
 /** True when a disc of `radius` at world z touches the freight lane's strip. */
 export function foundryHallOnFreightStrip(hall, z, radius = 0) {
   return !!hall && Math.abs(z - hall.at.z - FOUNDRY_FREIGHT_LANE_Z)

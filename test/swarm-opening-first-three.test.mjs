@@ -1,5 +1,5 @@
-// PRI-11a — round one opens with three Wasps; the pack and the Brood follow the first
-// kill, the pilot's first act plus ten active seconds, or a twenty-second ceiling.
+// PRI-11a — round one opens with three Wasps; the pack and the Brood follow a
+// second and a half later whatever the pilot does, or on the first kill if that is sooner.
 //
 // Drives the REAL wave owner and the REAL arena (with the real Brood engine) on a real
 // seed — the same room() fixture swarm-course-cast drives — so the arrivals asserted
@@ -164,10 +164,10 @@ test('ordinary launch: three Wasps land on the first tick, nothing else, no Broo
   assert.equal(liveWasps(h).length, 3, 'exactly three bodies stand in the room');
   assert.equal(broodAlive(h), 0, 'the Brood waits for the beat to end');
   // The three stand alone through the beat — no stream top-up beside them.
-  tick(h, 120);
-  assert.equal(liveWasps(h).length, 3, 'two seconds in, still the three');
+  tick(h, 60);
+  assert.equal(liveWasps(h).length, 3, 'one second in, still the three');
   assert.equal(broodAlive(h), 0, 'the Brood is still held');
-  assert.equal(beatEnded(h).length, 0, 'an idle pilot has not ended the beat');
+  assert.equal(beatEnded(h).length, 0, 'the beat has not ended');
 });
 
 test('kill one of the three: the seven follow through the same gate and the Brood begins', () => {
@@ -196,84 +196,28 @@ test('kill one of the three: the seven follow through the same gate and the Broo
   }
 });
 
-test('never act: the rest arrive on the twenty-second ceiling, not before', () => {
-  const h = room();
-  beginWave(h, 1);
-  // Nineteen and a half seconds of a pilot who never fires and never moves.
-  tick(h, 19 * 60 + 30);
-  assert.equal(liveWasps(h).length, 3, 'still the three just shy of the ceiling');
-  assert.equal(broodAlive(h), 0);
-  assert.equal(beatEnded(h).length, 0);
-  tick(h, 90); // past twenty seconds
-  const ended = beatEnded(h);
-  assert.equal(ended.length, 1, 'the beat ended exactly once');
-  assert.equal(ended[0].payload.reason, 'ceiling');
-  assert.ok(ended[0].payload.tick >= 19 * 60 + 30,
-    `the beat held past 19.5s (ended at tick ${ended[0].payload.tick})`);
-  assert.ok(ended[0].payload.tick <= 21 * 60,
-    `and released by twenty-one seconds (ended at tick ${ended[0].payload.tick})`);
-  assert.ok(liveWasps(h).length > 3, 'the pack is in the room');
-  assert.ok(broodAlive(h) > 0, 'the Brood followed the same ending');
-});
-
-test('act without killing: the rest arrive ten active seconds after the first act', () => {
-  const h = room();
-  beginWave(h, 1);
-  tick(h, 60); // one quiet second — still only the three
-  assert.equal(liveWasps(h).length, 3);
-  // A trigger pull is the honest first act: the same input field input.js reads.
-  h.state.input.fire = true;
-  tick(h, 1);
-  h.state.input.fire = false;
-  tick(h, 9 * 60); // ~10 s in, under ten since the act
-  assert.equal(liveWasps(h).length, 3, 'still the three inside the acted window');
-  assert.equal(beatEnded(h).length, 0);
-  tick(h, 90); // past eleven seconds elapsed — comfortably past act+10s
-  const ended = beatEnded(h);
-  assert.equal(ended.length, 1);
-  assert.equal(ended[0].payload.reason, 'acted');
-  assert.ok(ended[0].payload.tick < 20 * 60, 'the acted ending lands well before the ceiling');
-  assert.ok(liveWasps(h).length > 3);
-  assert.ok(broodAlive(h) > 0);
-});
-
-test('pause during the beat spends nothing; resume continues on the same clock', () => {
-  const h = room();
-  beginWave(h, 1);
-  h.state.input.fire = true;
-  tick(h, 1);
-  h.state.input.fire = false;
-  tick(h, 300); // five seconds of active sim — the acted window is counting
-  assert.equal(liveWasps(h).length, 3);
-  // A pause is the sim not ticking: no updates, no simTime advance, however long the
-  // player is away. On resume the beat must measure only the seconds that ran.
-  const eventsAtPause = h.events.length;
-  tick(h, 240); // four more active seconds — at ~9 s elapsed, still inside act+10
-  assert.equal(liveWasps(h).length, 3, 'the acted window has not closed yet');
-  tick(h, 120); // past it — the pack lands on the same act+10s clock an unpaused run used
-  const ended = beatEnded(h);
-  assert.equal(ended.length, 1);
-  assert.equal(ended[0].payload.reason, 'acted');
-  assert.ok(h.events.length > eventsAtPause);
-  assert.ok(liveWasps(h).length > 3);
-});
-
-test('a second update inside one tick cannot double-spend the beat clock', () => {
-  const h = room();
-  beginWave(h, 1);
-  h.state.input.fire = true;
-  tick(h, 1);
-  h.state.input.fire = false;
-  // Sit one update short of the acted window closing, then run the owner's update
-  // twice inside the same tick. simTime did not move, so nothing may release.
-  tick(h, 9 * 60 - 1);
-  const waspsBefore = liveWasps(h).length;
-  h.waveSys.update();
-  h.waveSys.update();
-  assert.equal(liveWasps(h).length, waspsBefore, 'a doubled update spent no beat time');
-  tick(h, 90);
-  assert.equal(beatEnded(h).length, 1, 'the release event fires exactly once');
-});
+for (const [who, fires] of [['never acts', false], ['shoots at once', true]]) {
+  test(`a pilot who ${who}: the rest arrive a second and a half in, once`, () => {
+    const h = room();
+    beginWave(h, 1);
+    h.state.input.fire = fires;
+    tick(h, 1);
+    h.state.input.fire = false;
+    tick(h, 78);
+    assert.equal(liveWasps(h).length, 3, 'still the three just before it');
+    assert.equal(broodAlive(h), 0);
+    // A pause is the sim not ticking, and a doubled update inside one tick is no time either.
+    h.waveSys.update();
+    h.waveSys.update();
+    assert.equal(beatEnded(h).length, 0, 'a doubled update spent no beat time');
+    tick(h, 30);
+    const ended = beatEnded(h);
+    assert.equal(ended.length, 1, 'the beat ended exactly once');
+    assert.equal(ended[0].payload.reason, 'clock');
+    assert.ok(liveWasps(h).length > 3, 'the pack is in the room');
+    assert.ok(broodAlive(h) > 0, 'the Brood followed the same ending');
+  });
+}
 
 test('a stale release receipt cannot free the current run\'s Brood hold', () => {
   const h = room();
@@ -297,10 +241,7 @@ test('a stale release receipt cannot free the current run\'s Brood hold', () => 
 test('retry re-arms the beat on the new run token: three Wasps again', () => {
   const h = room();
   beginWave(h, 1);
-  // The pilot acts in run one — its first-act stamp is keyed to run one's token.
-  h.state.input.fire = true;
   tick(h, 1);
-  h.state.input.fire = false;
   for (const wasp of [...liveWasps(h)]) kill(h, wasp);
   h.bus.emit('run:ended', { outcome: 'defeat' });
   // Retry mints a new run object with a new retireToken — the same path runSession
@@ -312,14 +253,11 @@ test('retry re-arms the beat on the new run token: three Wasps again', () => {
   beginWave(h, 1);
   assert.equal(liveWasps(h).length, 3, 'a retried round one opens with the three again');
   assert.equal(broodAlive(h), 0, 'and the Brood waits again');
-  // Run one's act must not count for run two — the beat waits out its own ten seconds
-  // past a new act, or the ceiling without one.
-  tick(h, 12 * 60);
-  assert.equal(liveWasps(h).length, 3, 'the stale first-act stamp did not release the pack');
-  tick(h, 9 * 60);
+  tick(h, 60);
+  assert.equal(liveWasps(h).length, 3, 'run one\'s clock did not release the pack');
+  tick(h, 60);
   const ended = beatEnded(h).filter((e) => e.payload && e.payload.runToken === 2);
   assert.equal(ended.length, 1, 'the retried beat ended once, on run two\'s token');
-  assert.equal(ended[0].payload.reason, 'ceiling', 'with no new act it took the ceiling');
   assert.ok(liveWasps(h).length > 3);
 });
 

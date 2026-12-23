@@ -2,10 +2,9 @@
 //
 // Round one is lifted into the gatehouse bay beside the start pocket (swarmSafety seats it
 // there). The set spins the door's lamps up and grinds it open; then the pack moves out and
-// waits round the spilled crate, facing the pilot, until the pilot picks the fight (a gun or a power
-// at once, any other key after a few seconds) or the opening's twenty-second ceiling passes. Pure rule on the
-// sim clock and entity ids: no RNG, no wall time. The pack brain asks it each think; the hold
-// fields on entity.data are written here and nowhere else.
+// waits round the spilled crate, facing the pilot, until the pilot picks the fight, flies off or lets
+// FOUNDRY_GATE_HOLD_MAX_S go by. Pure rule on the sim clock and entity ids: no RNG, no wall time. The
+// pack brain asks it each think; the hold fields on entity.data are written here and nowhere else.
 
 import {
   FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S, foundryGatehouseBay, foundryHallContains, foundryHallFieldSpot,
@@ -18,8 +17,10 @@ import { swarmPilotHasEngaged } from './swarmSafety.js';
 /** Lamps spin up, then the leaves grind open; the pack moves once the door stands open. */
 export { FOUNDRY_GATE_GRIND_S, FOUNDRY_GATE_LAMP_S };
 export const FOUNDRY_GATE_OPEN_S = FOUNDRY_GATE_LAMP_S + FOUNDRY_GATE_GRIND_S + 0.3;
-/** The opening's ceiling: past it the pack comes regardless (PRI-11a's twenty seconds). */
-export const FOUNDRY_GATE_HOLD_MAX_S = 20;
+/** The three wait round the crate this long after their door's clock starts, then dive whatever the pilot does (s). */
+export const FOUNDRY_GATE_HOLD_MAX_S = 6.5;
+/** A pilot this far from the start court has left them behind: they follow. */
+const FOUNDRY_GATE_LEFT_WU = 200;
 /** How far inside the room a hull with no opening lane holds. */
 const FOUNDRY_GATE_HOLD_WU = 95;
 
@@ -174,7 +175,9 @@ export function foundryGateHold(state, entity, out, bus = null) {
     out.z = data.foundryGateSeatZ;
     return true;
   }
-  if (!opening || data.ai?.swarmHunt === true || held >= FOUNDRY_GATE_HOLD_MAX_S || swarmPilotHasEngaged(state)) {
+  const pilot = opening ? state.entities.get(state.playerId)?.pos : null;
+  if (!opening || data.ai?.swarmHunt === true || held >= FOUNDRY_GATE_HOLD_MAX_S || swarmPilotHasEngaged(state)
+    || (pilot && Math.hypot(pilot.x - hall.start.x, pilot.z - hall.start.z) > FOUNDRY_GATE_LEFT_WU)) {
     data.foundryGateDone = true;
     return false;
   }

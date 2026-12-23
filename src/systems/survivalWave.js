@@ -22,7 +22,6 @@ import {
   SWARM_SPAWN_RETRY_TICKS,
   findSwarmArrival,
   noteSwarmPilotAction,
-  swarmPilotHasActed,
   swarmPilotIsActing,
 } from './swarmSafety.js';
 import { catalogQuestionIssues } from '../data/survivalWaves.js';
@@ -122,14 +121,12 @@ const SWARM_FREIGHT_RIDE_STALE_TICKS = 30 * 60;
 // lifts it rather than let a finite round starve on a quota nothing can deliver.
 export const SWARM_STALL_RELEASE_TICKS = 9 * 60;
 
-// PRI-11a — round one's opening beat: the authored three land alone, then the package
-// the cast owes to the beat follows on the first of three endings — a kill, ten active
-// seconds after the pilot's first deliberate act, or a twenty-second ceiling measured
-// from the wave's first active tick. The clock is `_elapsedSeconds()`, the file's own
-// active-time read: sim seconds that actually ran, so a paused sim spends nothing and
-// a doubled update in one step reads the same step's time and cannot spend twice.
-const SWARM_OPENING_BEAT_ACTED_S = 10;
-const SWARM_OPENING_BEAT_CEILING_S = 20;
+// PRI-11a — round one's opening beat: the authored three land alone, then the package the cast
+// owes to the beat follows on a kill or after this long, whatever the pilot is doing. The first
+// minute decides everything: the seven have to be in the picture and diving by second eight, and a
+// pilot at boost is across the hall in three. The clock is `_elapsedSeconds()`, the file's own
+// active-time read, so a paused sim spends nothing.
+const SWARM_OPENING_BEAT_S = 1.5;
 
 // S7 — the reaver's pack call: the caller announces, then its Wasps ride the ordinary stream
 // through a lit gate. 48 ticks (0.8 s) keeps the tell inside the sheet's 0.6 s floor.
@@ -466,7 +463,6 @@ export const survivalWave = {
       ? {
         wave,
         runToken: run && Number.isInteger(run.retireToken) ? run.retireToken : null,
-        actedAt: null,
       }
       : null;
     const rules = plan.completionRules || {};
@@ -1689,31 +1685,9 @@ export const survivalWave = {
     return !!beat && beat.wave === wave;
   },
 
-  /**
-   * PRI-11a — the beat's per-tick clock. Two of its three endings are timed and both
-   * are measured in active sim-seconds off `_elapsedSeconds`: the pilot's first
-   * deliberate act starts a ten-second window; a twenty-second ceiling from the
-   * wave's first active tick bounds the whole beat either way. The third ending is a
-   * kill, resolved in `_resolveCohort` the tick the receipt lands.
-   */
+  /** The beat's clock. Its other ending is a kill, resolved in `_resolveCohort`. */
   _updateOpeningBeat() {
-    const beat = this._openingBeat;
-    if (!beat) return;
-    const state = this.state;
-    // The first deliberate act is the same seam the fire shaping reads — noted here
-    // too so the beat's own clock cannot depend on update order inside the owner.
-    if (swarmPilotIsActing(state)) noteSwarmPilotAction(state);
-    if (beat.actedAt == null && swarmPilotHasActed(state)) {
-      beat.actedAt = this._elapsedSeconds();
-    }
-    if (beat.actedAt != null
-      && this._elapsedSeconds() - beat.actedAt >= SWARM_OPENING_BEAT_ACTED_S) {
-      this._endOpeningBeat('acted');
-      return;
-    }
-    if (this._elapsedSeconds() >= SWARM_OPENING_BEAT_CEILING_S) {
-      this._endOpeningBeat('ceiling');
-    }
+    if (this._openingBeat && this._elapsedSeconds() >= SWARM_OPENING_BEAT_S) this._endOpeningBeat('clock');
   },
 
   /** Ends the beat once: owed packages become ordinary due work on the next dispatch. */

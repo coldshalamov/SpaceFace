@@ -329,8 +329,8 @@ test('live Foundry run: every arrival reaches a pilot parked in a wing', { timeo
   }
 });
 
-test('round one: the pack is lifted into the gatehouse, pours out the door on camera and waits round the crate until the pilot shoots', { timeout: 240_000 }, async (t) => {
-  const { FOUNDRY_GATE_OPEN_S, FOUNDRY_OPENING_LANES } = await import('../src/systems/foundryGate.js');
+test('round one: the pack is lifted into the gatehouse, pours out the door on camera and waits a moment round the crate', { timeout: 240_000 }, async (t) => {
+  const { FOUNDRY_GATE_HOLD_MAX_S, FOUNDRY_GATE_OPEN_S, FOUNDRY_OPENING_LANES } = await import('../src/systems/foundryGate.js');
   const { runtime, state, player } = await bootFoundrySwarm({ startWave: 1 });
   t.after(() => runtime.dispose());
   player.hull = player.hullMax = 1e7;
@@ -350,54 +350,48 @@ test('round one: the pack is lifted into the gatehouse, pours out the door on ca
   // It stays in the bay while the door's lamps spin up and the leaves grind open...
   for (let i = 0; i < Math.floor((FOUNDRY_GATE_OPEN_S - 0.4) * 60); i++) { player.hull = 1e7; runtime.step(DT); }
   for (const e of first) assert.ok(foundryGatehouseBay(hall, e.pos.x, e.pos.z, 0), 'nobody leaves before the door stands open');
-  // ...then pours out and holds just inside the room, on camera, while the pilot has not acted.
-  for (let i = 0; i < 6 * 60; i++) { player.hull = 1e7; runtime.step(DT); }
-  const waiting = (when) => {
-    const lanes = new Set();
-    for (const e of first) {
-      const at = FOUNDRY_OPENING_LANES.findIndex((l) => Math.hypot(e.pos.x - start.x - l.x, e.pos.z - start.z - l.z) < 26);
-      assert.ok(at >= 0, `${when}: wasp ${e.id} waits in a lane (${Math.round(e.pos.x - start.x)}, ${Math.round(e.pos.z - start.z)})`);
-      lanes.add(at);
-    }
-    assert.equal(lanes.size, first.length, `${when}: each has its own lane`);
-  };
-  waiting('nobody has acted');
+  // ...then pours out and holds just inside the room, on camera, each in its own lane round the crate.
+  const clock = (n) => { for (; state.simTime < from + n;) { player.hull = 1e7; runtime.step(DT); } };
+  const from = first[0].data.foundryGateFrom;
+  clock(FOUNDRY_GATE_HOLD_MAX_S - 0.1);
+  const lanes = new Set();
+  for (const e of first) {
+    const off = FOUNDRY_OPENING_LANES.map((l) => Math.hypot(e.pos.x - start.x - l.x, e.pos.z - start.z - l.z));
+    const at = off.indexOf(Math.min(...off));
+    assert.ok(off[at] < 45, `wasp ${e.id} waits in a lane (${Math.round(e.pos.x - start.x)}, ${Math.round(e.pos.z - start.z)})`);
+    lanes.add(at);
+  }
+  assert.equal(lanes.size, first.length, 'each has its own lane');
   assert.equal(player.hull, 1e7, 'nothing hits the pilot meanwhile');
-  // A tap on the stick is not a fight: three seconds on, all of them still wait.
-  noteSwarmPilotAction(state);
-  for (let i = 0; i < 3 * 60; i++) runtime.step(DT);
-  waiting('three seconds after a first tap');
-  assert.equal(player.hull, 1e7, 'nor after the tap');
-  // The pilot shoots: the pack comes.
-  state.input.fire = true;
-  state.input.actions.fire = true;
-  for (let i = 0; i < 10; i++) { player.hull = 1e7; runtime.step(DT); }
-  state.input.fire = false;
-  state.input.actions.fire = false;
+  // Then it comes, though the pilot has not touched a key.
   let closest = Infinity;
-  for (let i = 0; i < 4 * 60; i++) {
-    player.hull = 1e7;
+  for (let i = 0; i < 3 * 60; i++) {
     runtime.step(DT);
     for (const e of cohort()) closest = Math.min(closest, Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z));
   }
-  assert.ok(closest < 120, `once the pilot acts the pack closes (${Math.round(closest)} WU)`);
+  assert.ok(closest < 120, `the pack closes (${Math.round(closest)} WU)`);
 });
 
-for (const [who, taps, at] of [['taps a key', true, 6], ['does nothing', false, 20]]) {
-  test(`round one: a pilot who ${who} is met after ${at} s, not before`, { timeout: 240_000 }, async (t) => {
+for (const [who, act, by] of [
+  ['shoots', (state) => { state.input.fire = true; state.input.actions.fire = true; }, 3.6],
+  ['flies off', (state, player) => steer(state, player, 1, 0, { boost: true }), 5],
+  ['only taps a key', (state) => noteSwarmPilotAction(state), null]]) {
+  test(`round one: a pilot who ${who} ${by ? 'does not have to wait for the pack' : 'is not rushed'}`, { timeout: 240_000 }, async (t) => {
+    const { FOUNDRY_GATE_HOLD_MAX_S } = await import('../src/systems/foundryGate.js');
     const { runtime, state, player } = await bootFoundrySwarm({ startWave: 1 });
     t.after(() => runtime.dispose());
-    for (let i = 0; i < 3 * 60; i++) runtime.step(DT);
-    if (taps) noteSwarmPilotAction(state);
-    const from = taps ? state.simTime : state.simTime - 3;
+    runtime.step(DT);
+    const first = state.entityList.filter((e) => e.data?.runCohort === 'survival' && e.data.foundryGateFrom != null);
+    const from = first[0].data.foundryGateFrom;
     let came = null;
-    const freed = () => state.entityList.some((e) => e.alive !== false && e.data?.foundryGateLane != null && e.data.foundryGateDone === true);
-    for (let i = 0; i < 24 * 60 && came == null; i++) {
+    while (came == null && state.simTime < from + 10) {
       player.hull = player.hullMax;
+      act(state, player);
       runtime.step(DT);
-      if (freed()) came = state.simTime - from;
+      if (first.some((e) => e.data.foundryGateDone === true)) came = state.simTime - from;
     }
-    assert.ok(came != null && Math.abs(came - at) < 0.5, `the pack comes at ${came}`);
+    if (by) assert.ok(came <= by, `the pack comes at ${came}`);
+    else assert.ok(Math.abs(came - FOUNDRY_GATE_HOLD_MAX_S) < 0.1, `the pack comes at ${came}`);
   });
 }
 

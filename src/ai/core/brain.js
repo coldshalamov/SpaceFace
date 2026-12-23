@@ -121,6 +121,8 @@ const FIRE_RECHECK_TICKS = 6;
 const HAZARD_CLEARANCE = 22;
 const HOLD_CLEARANCE = 6;
 const LOOSE_RADIUS_WU = 20; // no bigger than this and it is something to throw, not a wall
+const LOOSE_BRUSH_WU = 4; // a pack ship brushes past one this close, shoving it,
+const LOOSE_TOUCH_SPEED = 28; // at a pace that does not crumple it
 // A small Swarm ship flying back to the pilot looks this far ahead, so it threads loose rocks
 // instead of milling behind them.
 const RETURN_LOOK_WU = 90;
@@ -129,8 +131,15 @@ const RETURN_LOOK_WU = 90;
 // multiplier is only the desired-velocity line the controller tracks.
 const HUNT_SPEED_MULT = 1.75;
 const HUNT_APPROACH_PAD_WU = 80;
-// A Swarm ship outside its leash this long stops drifting and flies back in at hunt speed.
+// A light Swarm hull well outside the picture opens its throttle, and is back at hunt speed before it is seen.
+const SPRINT_FROM_WU = 320;
+const SPRINT_PER_WU = 0.7;
+const SPRINT_SPEED_MULT = 3.8;
+// A Swarm ship outside its leash this long stops drifting and flies back in at hunt speed: three seconds
+// for the big ones, one for the pack. A pack ship that has only just come through its door has never been
+// inside, so it flies in at hunt speed from the start.
 const FAR_RETURN_TICKS = 180;
+const PACK_RETURN_TICKS = 60;
 // A box obstacle's nearest surface point is steered round as a small disc of this radius.
 const BOX_SURFACE_RADIUS = 4;
 const TTC_BRAKE_S = 1.5;
@@ -464,6 +473,13 @@ function holdFire(e) {
 
 // The pilot keeps its clocks across a handoff, never its previous target,
 // committed line or last motor command. A new life starts with a bare row.
+/** A shortlisted solid a pack ship may shove aside: loose, small and no part of the level. */
+function brushable(rec, k) {
+  const { type, data } = rec.hzBodies[k];
+  return rec.hz[k * 3 + 2] <= LOOSE_RADIUS_WU && (type === 'asteroid' || type === 'prop')
+    && !data?.foundryHallBox && !data?.levelSolidBox;
+}
+
 function takeHelm(row, tick, seed) {
   const { id, entity, arch } = row;
   const returning = row.releasedRole === arch;
@@ -481,7 +497,7 @@ function takeHelm(row, tick, seed) {
     thinkSlot: returning ? row.thinkSlot : undefined, pendingThink: returning && row.pendingThink,
     target: null, targetGeneration: null, frame: null, wing: null, recipe: null,
     mind: returning ? row.mind : null, ward: null, peel: undefined, searching: false, screenPost: null,
-    strikeX: 0, strikeZ: 0, closest: Infinity, farTick: -1,
+    strikeX: 0, strikeZ: 0, closest: Infinity, farTick: returning || arch.useDoctrine ? -1 : Math.max(0, tick - PACK_RETURN_TICKS),
     pass: arch.combSpacing ? { slot: -1, axisX: 0, axisZ: 0, exitSide: 0 } : null,
     // motor
     lastRot: finite(entity.rot), lastRotTick: tick, lastTick: undefined,
@@ -1761,12 +1777,16 @@ export class AICoreBrain {
     // null elsewhere. A held hull keeps its approach phase and its guns cold.
     const held = !fleeing && typeof ctx.levelHold === 'function' && ctx.levelHold(e, this.holdPoint) === true;
     if (pairs) {
-      if (held || fleeing || searching || pairReach(toPx, toPz, pairs.leash) <= 1) rec.farTick = -1;
+      const wait = arch.useDoctrine ? FAR_RETURN_TICKS : PACK_RETURN_TICKS;
+      if (held && !arch.useDoctrine) rec.farTick = Math.max(0, tick - wait);
+      else if (held || fleeing || searching || pairReach(toPx, toPz, pairs.leash) <= 1) rec.farTick = -1;
       else if (rec.farTick < 0) rec.farTick = tick;
-      if (rec.farTick >= 0 && tick - rec.farTick >= FAR_RETURN_TICKS) hunting = true;
+      if (!held && rec.farTick >= 0 && tick - rec.farTick >= wait) hunting = true;
     }
     const huntingApproach = hunting && !held && !fleeing && dist > huntRangeWU + (arch.huntPadWU ?? HUNT_APPROACH_PAD_WU)
       && (arch.useDoctrine || (rec.phase !== PACK_PHASE.WINDUP && rec.phase !== PACK_PHASE.STRIKE));
+    const huntSpeed = !pairs || arch.useDoctrine ? cruise * HUNT_SPEED_MULT
+      : clamp(cruise * HUNT_SPEED_MULT + (dist - SPRINT_FROM_WU) * SPRINT_PER_WU, cruise * HUNT_SPEED_MULT, cruise * SPRINT_SPEED_MULT);
     // Lead pursuit: where the player will be when we get there.
     const leadT = clamp(dist / Math.max(60, cruise), 0, 1.6);
     const predX = px + pvx * leadT; const predZ = pz + pvz * leadT;
@@ -1959,7 +1979,7 @@ export class AICoreBrain {
       const gl = Math.sqrt(gx * gx + gz * gz) || 1;
       goalX = gx / gl; goalZ = gz / gl;
       writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.05);
-      speed = cruise * HUNT_SPEED_MULT;
+      speed = huntSpeed;
     } else if (searching) {
       // A visible search, never a freeze: close on the last known position, then spread around
       // it on a per-hull ring that sweeps (hash-phased, side-signed), widening after the first
@@ -2084,7 +2104,7 @@ export class AICoreBrain {
       clearMap(interest);
       goalX = rx / rl; goalZ = rz / rl;
       writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.2);
-      speed = huntingApproach ? cruise * HUNT_SPEED_MULT : cruise;
+      speed = huntingApproach ? huntSpeed : cruise;
       aim = false;
       routed = true;
     }
@@ -2094,8 +2114,9 @@ export class AICoreBrain {
       clearMap(interest);
       goalX = lx / ll; goalZ = lz / ll;
       writeInterest(interest, goalX, goalZ, 1.4 * w.goal, 0.2);
-      speed = cruise * clamp(ll / 60, 0.35, 1);
-      holdGap = ll;
+      const rush = huntingApproach && !arch.useDoctrine;
+      speed = rush ? huntSpeed : cruise * clamp(ll / 60, 0.35, 1);
+      holdGap = rush ? Math.min(ll, RETURN_LOOK_WU) : ll;
       aim = true;
       routed = true;
     }
@@ -2143,7 +2164,7 @@ export class AICoreBrain {
       const type = pairs && rec.hz[k * 3 + 2] <= LOOSE_RADIUS_WU && rec.hzBodies[k].type;
       const loose = type === 'wreck' || type === 'prop' || type === 'asteroid';
       if (type === 'wreck') surface[k] = 0;
-      const t = writeSweptCircleDanger(danger, ox, oz, d2, skin + (loose ? HOLD_CLEARANCE : berth), reach,
+      const t = writeSweptCircleDanger(danger, ox, oz, d2, skin + (!loose ? berth : !arch.useDoctrine && brushable(rec, k) ? -LOOSE_BRUSH_WU : HOLD_CLEARANCE), reach,
         evx - (velocity?.x || 0), evz - (velocity?.z || 0), dh);
       if (t < ttc) ttc = t;
     }
@@ -2189,14 +2210,15 @@ export class AICoreBrain {
     // gentle-touch speed at contact. A light hull that meets a wall faster than ~30 WU/s
     // crumples (impulseKernel TERRAIN_CRUMPLE_LAW), so competent pilots never arrive faster.
     let brakeForSurface = false;
-    const governorTop = huntingApproach ? cruise * HUNT_SPEED_MULT : cruise;
+    const governorTop = huntingApproach ? huntSpeed : cruise;
     for (let k = 0; k < rec.hzCount; k++) {
       const nd = surface[k];
       if (!nd || !rec.hzBodies[k]) continue;
       const nx = (rec.hz[k * 3] - ex) / nd, nz = (rec.hz[k * 3 + 1] - ez) / nd;
       const gap = nd - rec.hz[k * 3 + 2] - radius;
-      const allowed = Math.min(governorTop, SURFACE_TOUCH_SPEED
-        + Math.sqrt(2 * SURFACE_DECEL * Math.max(0, gap - SURFACE_MARGIN_WU)));
+      const loose = pairs && !arch.useDoctrine && brushable(rec, k);
+      const allowed = Math.min(governorTop, (loose ? LOOSE_TOUCH_SPEED : SURFACE_TOUCH_SPEED)
+        + Math.sqrt(2 * SURFACE_DECEL * Math.max(0, gap - (loose ? 0 : SURFACE_MARGIN_WU))));
       const want = vdx * nx + vdz * nz;
       if (want > allowed) { vdx -= (want - allowed) * nx; vdz -= (want - allowed) * nz; }
       // A heavy can brace for a ricochet on approach. During the actual
@@ -2224,7 +2246,7 @@ export class AICoreBrain {
     }
     this._motor(rec, tick, e, rot, evx, evz, vdx, vdz, Math.atan2(faceZ, faceX),
       rec.phase === PACK_PHASE.STRIKE || tick < rec.dodgeUntil,
-      huntingApproach ? cruise * HUNT_SPEED_MULT : cruise,
+      huntingApproach ? huntSpeed : cruise,
       huntingApproach && !wingPass);
     if (arch.capital) rec.req = ctx.shapeCapitalMotion(rec.req, state, e);
 

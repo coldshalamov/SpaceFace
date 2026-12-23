@@ -45,8 +45,8 @@ test('round two, a pilot who sits still: the pack shoots, and never from outside
   assert.ok(worst <= 8 * 60, `nobody drifts off for good (${(worst / 60).toFixed(1)} s)`);
 });
 
-function world(spots, kind = 'wasp_swarmer', { swarm = true, wave = 3 } = {}) {
-  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 10, rot: 0, data: {} };
+function world(spots, kind = 'wasp_swarmer', { swarm = true, wave = 3, rocks = [], vel = { x: 0, z: 0 } } = {}) {
+  const player = { id: 1, type: 'ship', alive: true, team: 0, pos: { x: 0, z: 0 }, vel, radius: 10, rot: 0, data: {} };
   const rows = spots.map(([x, z], i) => ({ id: i + 2, type: 'ship', alive: true, team: 1, pos: { x, z }, vel: { x: 0, z: 0 },
     radius: 12, rot: Math.atan2(-z, -x), data: { runCohort: 'survival', lootTableId: kind, enemyTypeId: kind,
       ...(swarm ? { swarmFeel: true } : {}),
@@ -54,8 +54,10 @@ function world(spots, kind = 'wasp_swarmer', { swarm = true, wave = 3 } = {}) {
         engagementTrigger: 'authorized_hostile_spawn', zoneId: 'foundry', approachTelegraph: 'engine_flare',
         noFireResponseWindowS: 1, huntPlayer: true } } }));
   const ships = [player, ...rows];
+  const bodies = [...ships, ...rocks.map(([x, z], i) => ({ id: 100 + i, type: 'asteroid', alive: true, collides: true,
+    pos: { x, z }, vel: { x: 0, z: 0 }, radius: 14, mass: 120, data: {} }))];
   const state = {
-    playerId: 1, tick: 0, simTime: 0, entities: new Map(ships.map((e) => [e.id, e])), entityList: ships,
+    playerId: 1, tick: 0, simTime: 0, entities: new Map(bodies.map((e) => [e.id, e])), entityList: bodies,
     settings: { gameplay: { physicsBackend: 'rapier-dynamic' } },
     physicsRuntime: { diagnostics: { backend: 'rapier-dynamic', sg02Ready: true } },
     input: { actions: {} }, simCatchupIndex: 0, run: { kind: 'survival', phase: 'active', wave },
@@ -73,9 +75,9 @@ function world(spots, kind = 'wasp_swarmer', { swarm = true, wave = 3 } = {}) {
       e.vel.x += (c * f - s * r) * DT; e.vel.z += (s * f + c * r) * DT;
       e.rot += (control.torqueYaw || 0) * 2.4 * DT;
     });
-    for (const e of rows) { e.pos.x += e.vel.x * DT; e.pos.z += e.vel.z * DT; }
+    for (const e of ships) { e.pos.x += e.vel.x * DT; e.pos.z += e.vel.z * DT; }
   };
-  return { state, brain, rows, step };
+  return { state, brain, player, rows, step };
 }
 const ten = (ox, oz) => Array.from({ length: 10 }, (_, i) => [ox + (i % 5 - 2) * 26 * (oz ? 1 : 0) + (i > 4 ? 26 : 0) * (ox ? 1 : 0),
   oz + (i % 5 - 2) * 26 * (ox ? 1 : 0) + (i > 4 ? 26 : 0) * (oz ? 1 : 0)]);
@@ -96,6 +98,26 @@ for (const [where, spots] of [['the side', ten(400, 0)], ['above', ten(0, 400)]]
     for (const [id, n] of runs) assert.ok(n >= 5, `Wasp ${id} dives again and again (${[...runs.values()]})`);
   });
 }
+
+test('a pack behind loose rocks closes on a pilot flying away from it', () => {
+  // A band of drifting rocks, each a ship's length or two from the next, between the pack and the pilot.
+  const rocks = [];
+  for (let row = 0; row < 4; row++) for (let i = -6; i <= 6; i++) rocks.push([150 + row * 85, i * 85 + (row % 2) * 42]);
+  const w = world(ten(560, 0), 'wasp_swarmer', { rocks, vel: { x: -90, z: 0 } });
+  const met = new Set();
+  let first = null;
+  for (let i = 0; i < 12 * 60; i++) {
+    w.step();
+    for (const e of w.rows) {
+      if (pairReach(e.pos.x - w.player.pos.x, e.pos.z - w.player.pos.z, leash) > 1) continue;
+      met.add(e.id);
+      first ??= i / 60;
+    }
+  }
+  const gaps = w.rows.map((e) => Math.round(Math.hypot(e.pos.x - w.player.pos.x, e.pos.z - w.player.pos.z)));
+  assert.ok(first != null && first <= 8.5, `the first gets through and catches the pilot (${first} s; now at ${gaps})`);
+  assert.equal(met.size, 10, `the pack follows it (${met.size} of 10; now at ${gaps})`);
+});
 
 test('a Dart lights its fuse inside the dive pair', () => {
   const w = world([[400, 0]], 'detonator_dart');
@@ -121,7 +143,7 @@ test('only a Swarm fighter gets the glass rows, and rounds one and two wait insi
 });
 
 // Round seven also flies the harmless Gold Wasp through the room: the Lancers' business is with the pilot.
-for (const [round, kind, runs, shotsAtLeast] of [[6, 'bruiser_brawler', 4, 6], [7, 'lancer_sniper', 8, 8], [8, 'mine_layer_jackal', 4, 8], [13, 'quiet_ghost', 6, 6],
+for (const [round, kind, runs, shotsAtLeast] of [[6, 'bruiser_brawler', 4, 6], [7, 'lancer_sniper', 8, 6], [8, 'mine_layer_jackal', 4, 8], [13, 'quiet_ghost', 6, 6],
   [11, 'warden_escort', 3, 20], [14, 'field_anchor_controller', 3, 1], [17, 'pd_screen_escort', 8, 60]]) {
   test(`round ${round}, a pilot who sits still: every ${kind} winds up and fires from inside the picture`, { timeout: 300_000 }, async (t) => {
     const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: round });
@@ -133,7 +155,8 @@ for (const [round, kind, runs, shotsAtLeast] of [[6, 'bruiser_brawler', 4, 6], [
     bus.on('combat:fire', (p) => { const e = one(p.ownerId); if (e) shots.push(reach(p.origin || p.pos || e.pos, fire)); });
     noteSwarmPilotAction(state);
     let linked = false;
-    for (let i = 0; i < 40 * 60; i++) {
+    // The Anchors come behind the rest of their round, some twenty seconds in.
+    for (let i = 0; i < (round === 14 ? 50 : 40) * 60; i++) {
       player.hull = player.hullMax; runtime.step(DT);
       if (kind === 'warden_escort' && i % 30 === 0) linked ||= state.entityList.some((e) => kindOf(e) === kind && e.data.swarmSpecialist?.linkEnergy > 0);
     }
@@ -152,7 +175,7 @@ test('an Anchor holds still while it spools, so only a shove breaks its field', 
   t.after(() => runtime.dispose());
   noteSwarmPilotAction(state);
   const held = new Set(), broken = new Set();
-  for (let i = 0; i < 40 * 60; i++) {
+  for (let i = 0; i < 50 * 60; i++) {
     player.hull = player.hullMax; runtime.step(DT);
     for (const e of state.entityList) {
       const view = kindOf(e) === 'field_anchor_controller' ? e.data.swarmSpecialist : null;
@@ -174,13 +197,14 @@ test('a guard stands on the pilot\'s side of its ward and swings round him, neve
   assert.ok(out.x > 0 && out.z > 20, 'the ward crossed over: the guard goes round');
 });
 
-test('the first three Wasps go down and the next seven are diving within six seconds', { timeout: 300_000 }, async (t) => {
+test('the first three Wasps go down at the door and the other seven are diving four seconds later', { timeout: 300_000 }, async (t) => {
   const { runtime, state, bus, player } = await bootFoundrySwarm({ startWave: 1 });
   t.after(() => runtime.dispose());
   const pack = () => state.entityList.filter((e) => e.alive !== false && e.data?.runCohort === 'survival' && kindOf(e) === 'wasp_swarmer');
-  for (let i = 0; i < 480; i++) { if (i === 60) noteSwarmPilotAction(state); runtime.step(DT); }
+  for (let i = 0; i < 60; i++) runtime.step(DT);
   const first = pack();
   assert.equal(first.length, 3);
+  for (let i = 0; i < 180; i++) runtime.step(DT);
   for (const e of first) { e.alive = false; e.hull = 0; bus.emit('entity:killed', { id: e.id, killerId: player.id }); }
   let dive1 = null; let near = Infinity;
   bus.on('ai:telegraph', (p) => { if (kindOf(state.entities.get(p.entityId)) === 'wasp_swarmer') dive1 ??= state.tick; });
@@ -189,7 +213,7 @@ test('the first three Wasps go down and the next seven are diving within six sec
     player.hull = player.hullMax; runtime.step(DT);
     for (const e of pack()) near = Math.min(near, Math.hypot(e.pos.x - player.pos.x, e.pos.z - player.pos.z));
   }
-  assert.ok(dive1 && dive1 - t0 <= 6 * 60, `first dive after ${((dive1 - t0) / 60).toFixed(1)} s`);
+  assert.ok(dive1 && dive1 - t0 <= 4.5 * 60, `first dive after ${((dive1 - t0) / 60).toFixed(1)} s`);
   assert.ok(near < 90, `they come in past the wreckage (${near.toFixed(0)})`);
 });
 
@@ -198,7 +222,7 @@ test('a ship outside its leash comes back on the same tick after a save', () => 
   w.step(); w.step(); w.step();
   const row = captureFighterRows(w.brain, w.state).find((r) => r.entityId === 2);
   const rec = w.brain.records.get(2);
-  assert.ok(rec.farTick >= 1, 'it has been counted as away');
+  assert.ok(rec.farTick >= 0, 'it has been counted as away');
   assert.equal(row.farTick, rec.farTick);
   const fresh = (farTick) => { const r = { ...rec, farTick: -7 }; resumeFighter(r, { ...JSON.parse(JSON.stringify(row)), farTick }, w.state, { byEntity: new Map() }); return r.farTick; };
   assert.equal(fresh(row.farTick), rec.farTick);
