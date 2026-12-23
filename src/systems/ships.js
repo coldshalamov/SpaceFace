@@ -1801,6 +1801,8 @@ function computeDerivedStats(defId, fittings = [], player = null) {
     mass: totalMass, radius: shipDef.collisionRadius || 14,
     tetherSpoolMult, tetherReelRateMult, masslineHeadId, masslineLoadCapacityMult, magnetRange,
     lineHeadId,
+    // The hull's one rule (src/data/ships.js): the frozen authored block. Rules read this, never a hull id.
+    signature: shipDef.signature || null,
     lootMagnetRange, swingDrive, towFlail, phaseBlink, hullBurstKind, hullBurstRank,
     weaponRangePct,
     weaponDmgPct,
