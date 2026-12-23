@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 import { summarizeRunBuild, verbBuildFamily } from '../src/data/runModifiers.js';
 import { planWave } from '../src/systems/survivalWavePlanner.js';
-import { SWARM_ROSTER, SWARM_RULESET, pickSwarmArchetype, swarmRosterFor } from '../src/data/swarmMode.js';
+import { SWARM_FODDER_ROLES, SWARM_ROSTER, SWARM_RULESET, pickSwarmArchetype, swarmRosterFor } from '../src/data/swarmMode.js';
 
 const ARENA_ID = 'helios_core';
 
@@ -138,8 +138,8 @@ test('heavies_only stream fields heavies from wave 1, unbent by build pressure',
 });
 
 test('a debut wave under heavies_only stages the arrival as a heavy', () => {
-  // Wave 2 is the Reaver's debut; under heavies_only the lone staged arrival still happens —
-  // own bearing, own beat — but the mutator owns the body.
+  // Wave 2 is the Corsair's debut (a5cd5c4779); under heavies_only the lone staged arrival still
+  // happens — own bearing, own beat — and a Corsair is heavy enough to keep its own body.
   const plan = planWave({
     seed: 7, arenaId: ARENA_ID, wave: 2, mode: SWARM_RULESET,
     mutators: ['heavies_only'],
@@ -147,14 +147,26 @@ test('a debut wave under heavies_only stages the arrival as a heavy', () => {
   assert.ok(!plan.error);
   const debut = plan.packages.find((pkg) => pkg.debut === true);
   assert.ok(debut, 'debut package missing under heavies_only');
-  assert.equal(debut.enemyId, 'bruiser_brawler');
-  assert.equal(debut.role, 'anchor');
+  assert.equal(debut.enemyId, 'corsair_raider');
+  assert.equal(debut.role, 'elite');
   assert.equal(debut.count, 1);
+  // The mutator owns the body of every other debut too: no light ship walks in as one.
+  let debuts = 0;
+  for (let wave = 2; wave <= 30; wave += 1) {
+    const later = planWave({ seed: 7, arenaId: ARENA_ID, wave, mode: SWARM_RULESET, mutators: ['heavies_only'] });
+    for (const pkg of later.packages.filter((row) => row.debut === true)) {
+      debuts += 1;
+      const { role } = SWARM_ROSTER.find((row) => row.enemyId === pkg.enemyId);
+      assert.ok(!SWARM_FODDER_ROLES.includes(role), `wave ${wave} debuts a light ${pkg.enemyId}`);
+    }
+  }
+  assert.ok(debuts > 1, 'later rounds debut a ship under the mutator too');
 });
 
 test('pressure changes the bodies a wave fields, deterministically', () => {
   // The biased roster feeds the opening packages too: same seed, different composition.
-  // Wave 31 is past every unlock and the course's cast alike, is neither a mass-gap round
+  // Wave 37 is past every unlock and the course's cast alike, is neither the quarry lap that
+  // opens Keep Going (31, all pursuers since 5bfec51ffd), a mass-gap round
   // (its opening is deliberately fodder-first regardless of build) nor a debut — a plain
   // generated wave where pressure owns the mix. Course waves author their openings, so
   // the bend reaches them only through the stream.
@@ -163,11 +175,11 @@ test('pressure changes the bodies a wave fields, deterministically', () => {
   ).length;
   let differed = false;
   for (let seed = 1; seed <= 20 && !differed; seed++) {
-    const a = swarmPlan(31, null, seed);
-    const b = swarmPlan(31, { dominant: 'collision' }, seed);
+    const a = swarmPlan(37, null, seed);
+    const b = swarmPlan(37, { dominant: 'collision' }, seed);
     if (dominantHits(b) !== dominantHits(a)) differed = true;
     // Always deterministic: same input → same plan.
-    assert.deepEqual(swarmPlan(31, { dominant: 'collision' }, seed).packages, b.packages);
+    assert.deepEqual(swarmPlan(37, { dominant: 'collision' }, seed).packages, b.packages);
   }
   assert.ok(differed, 'at least one seed fields a different opening mix under pressure');
 });

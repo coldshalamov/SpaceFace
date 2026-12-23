@@ -647,12 +647,8 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   if (characterLanded) swarm.character = { enemyId: character.enemyId, scoreId: character.scoreId,
     name: character.name, variant: character.variant };
   if (biasedRoster) {
-    swarm.roster = biasedRoster.map((entry) => ({
-      enemyId: entry.enemyId,
-      role: entry.role,
-      weight: entry.weight,
-      fromWave: entry.fromWave,
-    }));
+    // Past round 30 the block's shares carry the round's named twist, so the build bends those.
+    swarm.roster = biasSwarmRosterForBuild(swarm.roster, dominant);
     swarm.pressureLine = SWARM_PRESSURE_LINE[dominant] || null;
     swarm.buildPressure = dominant;
   }
