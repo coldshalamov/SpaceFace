@@ -350,23 +350,6 @@ export const CSS = `
   color: var(--k-text-live);
   overflow-wrap: anywhere;
 }
-/* Navigation rows (POSITION / TRACKING / DESTINATION / NEXT LEG): key at body 62 %, value at emphasis,
-   detail as the row's sub line. Tone is an attribute, so state never rides on colour alone. */
-#sf-galaxymap .gm-nav-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: var(--k-pad);
-  align-items: baseline;
-  min-height: var(--k-row);
-  border-top: 1px solid var(--k-hair);
-  padding: calc(4px * var(--k-s)) 0;
-}
-#sf-galaxymap .gm-nav-row-k { font-size: var(--dp-fs-body); color: var(--k-bone-62); }
-#sf-galaxymap .gm-nav-row-v { font-size: var(--dp-fs-read); color: var(--k-text-live); text-align: right; }
-#sf-galaxymap .gm-nav-row-d { grid-column: 1 / span 2; font-size: var(--dp-fs-data); color: var(--k-bone-38); }
-#sf-galaxymap .gm-nav-row[data-tone="tracked"] .gm-nav-row-v { color: var(--k-signal); }
-#sf-galaxymap .gm-nav-row[data-tone="tracked"] { box-shadow: inset 2px 0 0 var(--k-signal); padding-left: var(--k-pad); }
-#sf-galaxymap .gm-nav-row[data-tone="muted"] .gm-nav-row-v { color: var(--k-bone-38); font-style: italic; }
 #sf-galaxymap .gm-ins-row { display: flex; justify-content: space-between; gap: var(--k-pad); color: var(--k-bone-62); }
 /* The label is a short name that holds one line; the reading takes the rest and balances its wrap,
    so "Local zone" never stacks into two words and a wrapped value never leaves "1)" or "SE" alone.
@@ -472,37 +455,6 @@ export const CSS = `
 #sf-galaxymap .gm-apron-ribbon { grid-area: ribbon; }
 #sf-galaxymap .gm-apron .gm-deck { grid-area: deck; }
 #sf-galaxymap .gm-apron :is(.gm-ribbon, .gm-deck) { margin-bottom: calc(14px * var(--k-s)); }
-#sf-galaxymap .gm-navfoot {
-  grid-area: nav;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  column-gap: var(--k-gap);
-  align-items: start;
-  padding-top: calc(10px * var(--k-s));
-  border-top: 1px solid var(--k-hair);
-}
-#sf-galaxymap .gm-navfoot:empty { display: none; }
-#sf-galaxymap .gm-navfoot .gm-nav-row {
-  display: flex;
-  flex-direction: column;
-  /* the base row's align-items:baseline survives the flex-column override, leaving children at
-     max-content width instead of stretching to the track -- long detail lines escape the band */
-  align-items: stretch;
-  gap: calc(2px * var(--k-s));
-  min-width: 0;
-  min-height: 0;
-  border-top: 0;
-  padding: 0 0 0 calc(12px * var(--k-s));
-}
-#sf-galaxymap .gm-navfoot .gm-nav-row[data-tone="tracked"] { box-shadow: none; padding-left: calc(12px * var(--k-s)); }
-#sf-galaxymap .gm-navfoot :is(.gm-nav-row-k, .gm-nav-row-v, .gm-nav-row-d) {
-  display: block;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: left;
-}
 #sf-galaxymap .gm-ribbon { display: flex; flex-direction: column; gap: calc(6px * var(--k-s)); }
 #sf-galaxymap .gm-ribbon-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1ch; }
 #sf-galaxymap .gm-ribbon-arrival:not(:empty)::before { content: "· "; color: var(--k-bone-38); }
@@ -600,7 +552,6 @@ export const CSS = `
 #sf-galaxymap[data-layout="narrow"] .gm-rail-legend, #sf-galaxymap[data-layout="narrow"] .gm-hint-text, #sf-galaxymap[data-layout="narrow"] .gm-rail-footer { display: none; }
 #sf-galaxymap[data-layout="narrow"] .gm-right-inspector { max-height: 30%; }
 #sf-galaxymap[data-layout="narrow"] .gm-apron { grid-template-columns: minmax(0, 1fr); grid-template-areas: "ribbon" "nav"; max-height: 34%; }
-#sf-galaxymap[data-layout="narrow"] .gm-navfoot { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: calc(8px * var(--k-s)); }
 #sf-galaxymap[data-layout="narrow"] .gm-deck { display: none; }
 
 /* ---- Motion and contrast --------------------------------------------------------------------- */

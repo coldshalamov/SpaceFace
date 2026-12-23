@@ -276,10 +276,6 @@ ${C} .gm-ins-section { background-image:linear-gradient(90deg, rgb(${BONE} / .34
 ${C} .gm-ins-section:first-child { background-image:none !important; }
 /* the inspector rows sit in from the section rules, never flush to their ends */
 ${C} .gm-ins-section { padding-left:8px !important; padding-right:8px !important; }
-/* the goal: one line in the goal ink, the HUD's distance reading under it */
-${C} .gm-ov-goal-line { font-size:14px; font-weight:700; line-height:1.3; color:var(--dp-hand-hot, #ffd98c); }
-${C} .gm-ov-goal-line > b { font-weight:700; margin-right:4px; }
-${C} .gm-ov-goal-reading { margin-top:2px; font-size:12px; line-height:1.3; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; }
 ${C} .gm-ins-row-val { color:var(--dp-phos, #dfeeff) !important; }
 /* the chosen sector's own render heads its record, slowly turning toward the pointer (a tilt plate) */
 ${C} .gm-ins-plate { position:relative; display:grid; grid-template-columns:auto minmax(0, 1fr); align-items:center; gap:12px; margin:0 0 6px; padding:8px 0 12px 8px; overflow:visible; --gm-plate:108px; }
@@ -293,12 +289,6 @@ ${C} .gm-ins-plate .gm-ins-kind { white-space:nowrap; }
 html.sf-reduce-motion ${C} .gm-ins-plate__art { transition:none; transform:none; }
 
 /* Pilot Situational Briefing (Overview default tab) */
-${C} .gm-ov-wp-box { border-left:2px solid var(--dp-hand, #f2b950); background:linear-gradient(90deg, rgb(242 185 80 / .1), rgb(242 185 80 / .01) 88%); padding:6px 8px 6px 10px; margin:4px 0 8px; }
-${C} .gm-ov-wp-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:2px; }
-${C} .gm-ov-wp-kind { ${LABEL} font-size:12px !important; letter-spacing:.12em !important; color:var(--dp-hand-hot, #ffd98c) !important; }
-${C} .gm-ov-wp-dist { font-family:var(--dp-face-num, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace); font-size:12px; font-weight:600; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; }
-${C} .gm-ov-wp-name { font-size:14px; font-weight:700; color:rgb(252 249 240); line-height:1.25; margin-bottom:2px; }
-${C} .gm-ov-wp-reason { font-size:12px; color:rgb(${BONE} / .78); line-height:1.35; }
 ${C} .gm-ov-contract { padding:6px 0 4px; margin-top:4px; border-top:1px solid rgb(${BONE} / .16); }
 ${C} .gm-ov-contract-head { display:flex; align-items:baseline; justify-content:space-between; gap:8px; margin-bottom:2px; }
 ${C} .gm-ov-contract-tag { ${LABEL} font-size:12px !important; letter-spacing:.12em !important; color:rgb(${BONE} / .72) !important; }
@@ -333,25 +323,6 @@ ${C} .gm-ov-marker-n { font-weight:600; color:rgb(252 249 240); overflow:hidden;
 ${C} .gm-ov-marker-k { font-size:12px; color:rgb(${BONE} / .64); white-space:nowrap; }
 ${C} .gm-ov-marker-d { font-family:var(--dp-face-num, "Spline Sans Mono", "SpaceFace Symbols", ui-monospace, Consolas, monospace); font-size:12px; color:var(--dp-phos, #dfeeff); font-variant-numeric:tabular-nums; white-space:nowrap; }
 
-/* ============================ THE FOOT: ONE TAPE ==================================== */
-${C} .gm-navfoot { position:relative; padding-top:24px !important; border:0 !important;
-  background:linear-gradient(180deg, transparent 6px, rgb(${BONE} / .56) 6px, rgb(${BONE} / .56) 7.5px, transparent 7.5px) 0 0 / 100% 100% no-repeat,
-    linear-gradient(180deg, transparent 3px, rgb(${BONE} / .34) 3px, rgb(${BONE} / .34) 11px, transparent 11px) 0 0 / 100% 100% no-repeat,
-    repeating-linear-gradient(90deg, rgb(${BONE} / .28) 0 1.5px, transparent 1.5px 10px) 0 12px / 100% 4px no-repeat !important; }
-${C} .gm-navfoot .gm-nav-row { position:relative; padding-left:0 !important; background:none !important; box-shadow:none !important; }
-/* each answer is a station on the tape: a bead on the band */
-${C} .gm-navfoot .gm-nav-row::before { content:""; position:absolute; left:0; top:-20px; width:10px; height:10px; border-radius:50%;
-  background:rgb(5 7 10); box-shadow:inset 0 0 0 2px rgb(${BONE} / .62); }
-${C} .gm-navfoot .gm-nav-row:not([data-tone="muted"])::before { background:rgb(252 249 240); box-shadow:0 0 0 3px rgb(255 240 214 / .14), 0 0 10px 2px rgb(255 240 214 / .4); }
-/* the leg you are on: its station lit and the band lit up to it */
-${C} .gm-navfoot .gm-nav-row[data-tone="tracked"]::before { width:12px; height:12px; left:-1px; top:-21px; background:rgb(255 250 238); box-shadow:0 0 0 4px rgb(255 240 214 / .18), 0 0 16px 4px rgb(255 240 214 / .5); }
-${C} .gm-navfoot .gm-nav-row[data-tone="tracked"]:not(:first-child)::after { content:""; position:absolute; top:-17px; height:3px; left:calc(-100% - var(--k-gap, 32px)); width:calc(100% + var(--k-gap, 32px));
-  background:linear-gradient(90deg, rgb(248 244 234 / .2), rgb(248 244 234 / .95)); box-shadow:0 0 10px 1px rgb(255 240 214 / .3); pointer-events:none; }
-${C} .gm-navfoot .gm-nav-row-k { ${LABEL} font-size:12px !important; letter-spacing:.06em !important; color:rgb(${BONE} / .7) !important; }
-${C} .gm-navfoot .gm-nav-row-v { color:rgb(248 244 234) !important; }
-${C} .gm-navfoot .gm-nav-row[data-tone="tracked"] .gm-nav-row-v { color:var(--dp-phos, #dfeeff) !important; }
-${C} .gm-navfoot .gm-nav-row[data-tone="muted"] .gm-nav-row-v { color:rgb(${BONE} / .66) !important; }
-${C} .gm-navfoot .gm-nav-row-d { color:rgb(${BONE} / .66) !important; white-space:normal !important; overflow:visible !important; text-overflow:clip !important; line-height:1.3 !important; }
 /* the route's own controls are words */
 ${C} .gm-ribbon-btn { ${PLAIN} ${LABEL} min-height:26px !important; padding:2px 0 2px 10px !important; font-size:12px !important; letter-spacing:.18em !important; color:rgb(248 244 234) !important; }
 ${C} .gm-ribbon-btn::before { ${RESET_PSEUDO} }
@@ -377,11 +348,6 @@ ${C} .gm-ribbon-status[data-ribbon-state="live"] { color:var(--dp-phos, #dfeeff)
 ${C} .gm-ribbon-leg[data-leg-state="active"] .gm-ribbon-leg-g { color:rgb(248 244 234) !important; }
 ${C} .gm-ribbon-haz[data-haz="watched"] { color:rgb(${BONE} / .86) !important; }
 
-/* the course locking in: one ice pulse runs the tape as the chart hands over to the flight */
-${C} .gm-navfoot.is-locking::after { content:""; position:absolute; left:0; top:2px; height:10px; width:18%; pointer-events:none;
-  background:linear-gradient(90deg, rgb(143 203 255 / 0), rgb(214 236 255 / .9)); border-radius:2px; animation:orr-chart-lock .5s var(--dp-ease-out) forwards; }
-@keyframes orr-chart-lock { from { transform:translateX(-20%); opacity:.2; } 70% { opacity:1; } to { transform:translateX(455%); opacity:0; } }
-html.sf-reduce-motion ${C} .gm-navfoot.is-locking::after { animation:none; display:none; }
 
 /* ============================ THE WIDE CHART (owner 2026-10-04: the map takes the screen) ========= */
 /* The map is the hero. Above 820 px the page margin tightens, the header folds to two rows, and the
@@ -398,12 +364,7 @@ html.sf-reduce-motion ${C} .gm-navfoot.is-locking::after { animation:none; displ
   ${C} .gm-hint-btn { grid-column:3 !important; grid-row:1 !important; }
   ${C} .gm-close { grid-column:4 !important; grid-row:1 !important; }
   ${C} .gm-weather { grid-column:2 / span 3 !important; grid-row:2 !important; align-self:end; }
-  ${DESK} .gm-head .sf-journal-strip[data-surface="chart"] { grid-row:3 !important; }
   ${C} .gm-weather-bar { display:none !important; }
-  ${C} .gm-navfoot { padding-top:20px !important; }
-  ${C} .gm-navfoot .gm-nav-row::before { top:-16px; }
-  ${C} .gm-navfoot .gm-nav-row[data-tone="tracked"]::before { top:-17px; }
-  ${C} .gm-navfoot .gm-nav-row[data-tone="tracked"]:not(:first-child)::after { top:-13px; }
 }
 /* the foot keeps the stage's width on an ultrawide, like the header and the stage above it */
 ${C} .gm-apron { width:min(100%, var(--sf-stage-max)); margin-inline:auto; }
@@ -429,15 +390,6 @@ ${C} .gm-apron:has(.gm-deck:not([hidden])) { height:var(--gm-apron-h); }
   ${C} :is(.gm-weather-terms, .gm-weather-bar) { display:none !important; }
   ${C} .gm-weather-head { white-space:nowrap !important; }
   ${C} .gm-rail-commodity label { white-space:normal !important; }
-  ${C} .gm-navfoot { padding-top:17px !important; }
-  ${C} .gm-navfoot .gm-nav-row::before { top:-13px; }
-  ${C} .gm-navfoot .gm-nav-row[data-tone="tracked"]::before { top:-14px; }
-  ${C} .gm-navfoot .gm-nav-row[data-tone="tracked"]:not(:first-child)::after { top:-10px; }
-  ${C} .gm-navfoot :is(.gm-nav-row-k, .gm-nav-row-v) { flex:none; }
-  ${C} .gm-navfoot .gm-nav-row-v { font-size:14px !important; }
-  ${C} .gm-navfoot .gm-nav-row-d { ${SR} }
-  ${C} .gm-navfoot .gm-nav-from { ${SR} }
-  ${C} .gm-navfoot .gm-nav-row-v { white-space:nowrap !important; overflow:hidden !important; text-overflow:ellipsis !important; flex:0 1 auto !important; min-width:0 !important; }
   ${C} .gm-tab.k-word { padding:2px 0 10px !important; }
   ${C} .gm-ins-plate { --gm-plate:72px; padding:4px 0 8px 6px; }
   /* the inspector's pinned verbs share the column with the sector's readings: on a short screen the
@@ -481,12 +433,6 @@ ${C} .gm-apron:has(.gm-deck:not([hidden])) { height:var(--gm-apron-h); }
   ${C}[data-layout="wide"] .gm-left-rail:not(.is-open) .gm-layer-btn.k-word { min-height:28px !important; }
 }
 
-/* the foot folds each answer to one line (word beside value) only where a quarter of the band holds
-   both: below 1180 px a long value ("No destination set") ran on under the next station's word, so
-   there the word stays over its value and the value keeps the whole track */
-@media (max-height: 819px) and (min-width: 1180px) {
-  ${C} .gm-navfoot .gm-nav-row { flex-direction:row !important; align-items:baseline !important; gap:0 10px !important; }
-}
 
 /* a narrow desktop window (no phone sheet): the wide header's one row of title, search and two
    words gave the title a 0 px track and printed CONTROLS over CLOSE. Here the two words (CLOSE keeps
@@ -588,7 +534,6 @@ ${COMPACT_DESKTOP} :is(.gm-layer-btn, .gm-tab).k-word:focus-visible {
     max-height:none !important; overflow:visible !important;
   }
   ${CD} .gm-apron { max-height:none !important; position:relative; z-index:2; }
-  ${CD} .gm-navfoot { position:relative; z-index:2; }
   ${CD} .gm-tab.k-word { padding:2px 0 8px !important; letter-spacing:.08em !important; }
   ${CD} .gm-ins-plate { --gm-plate:64px; padding:2px 0 6px 4px; }
   ${CD} .gm-frame-group { flex-wrap:wrap !important; }
@@ -605,7 +550,6 @@ ${COMPACT_DESKTOP} :is(.gm-layer-btn, .gm-tab).k-word:focus-visible {
     max-height:max(72px, 24vh) !important; overflow-x:hidden !important; overflow-y:auto !important;
   }
   ${C}[data-layout="compact"] .gm-apron { position:relative; z-index:3; }
-  ${C}[data-layout="compact"] .gm-navfoot { position:relative; z-index:3; }
   /* Engage Route's lamp key hung ~14–16px into the foot tape at 801×461. Keep the inspector
      a height-bound scroller so the key stays inside the column above the apron. */
   ${C}[data-layout="compact"] .gm-body-container { min-height:0 !important; overflow:hidden !important; }
@@ -643,34 +587,20 @@ ${C} .gm-locate-action { text-transform:none !important; letter-spacing:0 !impor
 
 /* >>> flat system */
 /* ============================ THE FLAT SYSTEM ======================================== */
-/* The chart speaks the game's flat system (stationFlatLayouts.js): four plates over the map — the head, the
-   lens rail, the inspector, the foot — flat dark keys and one flat gold primary, a switched-on thing marked by a
-   1px gold edge on a flat gold tint, keys and labels in sentence case. The instruments of light (spines, beads,
-   blooms, sheens, pools of shade) are retired. This block sits above the chart's own sheet (chartScreen.js), which
-   lands after this one, so its selectors carry four :root. */
 
 /* nothing glows, shades or sheens */
 ${F} :where(*) { text-shadow:none !important; }
 ${F} :is(.gm-head, .gm-body-container, .gm-apron, .gmh-tools)::before, ${F} .gm-body-container::after { content:none !important; display:none !important; }
 ${F} .orr-chart-lever, ${F} .orr-chart-tabscale { display:none !important; }
-${F} .gm-navfoot.is-locking::after { display:none !important; }
 ${F} :is(button, .k-word, summary, input, select, a, [role="button"], [role="link"], [tabindex]):focus-visible {
   outline:2px solid ${GOLD} !important; outline-offset:2px !important; }
 
-/* the four plates */
-${F} .gm-head { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:2px !important; padding:12px 18px 12px !important; }
-${F} .gm-left-rail { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:2px !important; }
-${F} .gm-right-inspector { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:2px !important; padding:14px !important; }
-${F} .gm-navfoot { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:2px !important; padding:12px 18px 10px !important; }
-${F} .gm-navfoot .gm-nav-row { background:none !important; box-shadow:none !important; }
-${F} .gm-navfoot .gm-nav-row::before, ${F} .gm-navfoot .gm-nav-row::after { content:none !important; display:none !important; }
-${F} .gm-navfoot .gm-nav-row + .gm-nav-row { border-left:1px solid ${LINE_SOFT} !important; padding-left:18px !important; }
 ${F} .gmh-tools { background:${PANEL} !important; border:1px solid ${LINE} !important; border-radius:2px !important; box-shadow:none !important; }
 
 /* ==== words =================================================================================== */
 /* keys and labels read in sentence case, untracked */
 ${F} :is(.gm-title, .gm-stamp, .gm-scale-btn, .gm-hint-btn, .gm-close, .gm-places-btn, .gm-locate-goal, .gm-frame-btn, .gm-ins-kind, .gm-ins-title,
-  .gm-ins-target-name, .gm-ov-marker-row, .gm-ov-marker-k, .gm-ov-marker-d, .gm-ribbon-btn, .gm-place-btn, .gm-nav-row-k, .gm-nav-row-v,
+  .gm-ins-target-name, .gm-ov-marker-row, .gm-ov-marker-k, .gm-ov-marker-d, .gm-ribbon-btn, .gm-place-btn,
   .gm-ov-wp-kind, .gm-ov-contract-tag, .gm-ov-mission-switch-k, .gm-layer-bank-title, .gm-layer-btn, .gmh-wire__text, #gm-set-course-btn, .gm-plot-btn) {
   text-transform:none !important; letter-spacing:0 !important; }
 ${F} .gm-rail-commodity :is(label, .sf-select__field, .sf-select__opt) { text-transform:none !important; letter-spacing:0 !important; }
@@ -705,9 +635,6 @@ ${F} .gmh-tool:is(:hover, :focus-visible) { background:${KEY_HOT} !important; }
 ${F} .gmh-tool:is([aria-pressed="true"], .is-active, .active) { background:${GOLD_TINT} !important; color:${GOLD_TEXT} !important; }
 
 /* ==== the rail ================================================================================ */
-${F} .gm-locate-goal { background:${KEY} !important; border:1px solid ${LINE} !important; border-radius:2px !important; color:${MUTE} !important; }
-${F} .gm-locate-goal::before, ${F} .gm-locate-goal::after { content:none !important; display:none !important; }
-${F} .gm-locate-action { color:${GOLD_TEXT} !important; }
 /* the four lenses: on is the gold edge, off a dark key */
 ${F} .gm-lens-chip { border-radius:2px !important; font-weight:600 !important; }
 ${F} .gm-lens-chip[aria-pressed="true"] { background:${GOLD_TINT} !important; border:1px solid ${GOLD} !important; color:${GOLD_TEXT} !important; }
@@ -785,7 +712,6 @@ ${F} .gm-ins-target-name .sf-entity-link:is(:hover, :focus-visible) { text-decor
 ${F} .gm-ins-row { color:${MUTE} !important; }
 ${F} .gm-ins-row-val, ${F} .gm-ov-wp-dist, ${F} .gm-ov-contract-prog, ${F} .gm-ov-contract-loc { color:${INK} !important; }
 ${F} .gm-ins-section { background-image:linear-gradient(${LINE_SOFT}, ${LINE_SOFT}) !important; background-size:100% 1px !important; }
-${F} .gm-ov-wp-box { background:${GOLD_TINT} !important; border:1px solid ${GOLD} !important; border-radius:2px !important; }
 ${F} .gm-ov-contract, ${F} .gm-ov-mission-switch { border-top:1px solid ${LINE_SOFT} !important; }
 ${F} .gm-ov-contract-bar { background:${LINE_SOFT} !important; border-radius:2px !important; }
 ${F} .gm-ov-contract-bar > span { background:${GOLD} !important; border-radius:2px !important; }
@@ -800,15 +726,33 @@ ${F} .gm-ov-marker-k { color:${MUTE} !important; font-size:12px !important; }
 ${F} .gm-ov-marker-d { color:${MUTE} !important; font-family:var(--dp-face-read, "Instrument Sans", "SpaceFace Symbols", system-ui, sans-serif) !important; font-size:12px !important; }
 ${F} .gm-ins-plate__art { background:#0c0c0d !important; box-shadow:none !important; border:1px solid ${LINE} !important; }
 
-/* ==== the foot ================================================================================ */
-${F} .gm-navfoot .gm-nav-row-k { color:${MUTE} !important; font-size:12px !important; font-weight:600 !important; }
-${F} .gm-navfoot .gm-nav-row-v { color:${INK} !important; font-size:15px !important; font-weight:650 !important; }
-${F} .gm-navfoot .gm-nav-row[data-tone="tracked"] .gm-nav-row-v { color:${GOLD_TEXT} !important; }
-${F} .gm-navfoot .gm-nav-row-d { color:${MUTE} !important; }
-/* <<< flat system */
+${F} .gm-head, ${F} .gm-right-inspector, ${F} .gm-left-rail {
+  background:radial-gradient(circle at 6px 6px,#a7a399 1px,#17191c 2px,transparent 3px),
+    radial-gradient(circle at calc(100% - 6px) 6px,#a7a399 1px,#17191c 2px,transparent 3px),
+    linear-gradient(110deg,#171c21f5,#080e15e6) !important;
+  border:1px solid ${LINE} !important; padding:12px !important;
+}
+${F} :is(.gm-right-inspector,.gmh-wire,#gm-engage-route-btn)[hidden] { display:none !important; }
+${F} .gm-details-toggle, ${F} .gm-locate-goal:not([hidden]) {
+  padding:8px !important; min-height:38px; color:${INK}; background:${KEY}; cursor:pointer;
+  border:1px solid ${LINE}; font:700 14px/1.2 var(--dp-face-read); overflow-wrap:anywhere;
+}
+${F} .gm-tools > summary { display:list-item; color:${INK}; cursor:pointer; font:700 14px/1.2 var(--dp-face-read); padding:10px 0; }
+${F} .gm-tools:not([open]) > :not(summary) { display:none !important; }
+${F} .gm-details-toggle { margin-bottom:6px; width:100%; }
+${F} .gm-left-rail { mask-image:none !important; }
+${F} .gm-left-rail:has(details[open]) { min-width:min(270px,100%); }
+${F} .gm-locate-goal:not([hidden]), ${F} .gm-details-toggle[aria-expanded=true] { background:${GOLD} !important; color:#141414 !important; }
+${F} .gm-locate-action { color:inherit !important; }
+${F} .gm-scale-btn[aria-pressed=true] { background:${GOLD} !important; color:#141414 !important; }
+${F} .gm-apron:not(:has(.gm-deck:not([hidden]))) { height:0 !important; padding:0 !important; }
+${F}[data-layout=wide] .gm-body-container:has(.gm-right-inspector[hidden]) { grid-template-columns:var(--gm-rail-w) 1fr 0 !important; }
+@media(pointer:coarse) {
+  ${F} .gm-details-toggle { min-height:44px; margin:0; }
+}
 
 @media (forced-colors:active) {
-  ${C} .gm-left-rail, ${C} .gm-navfoot { background:none !important; }
+  ${C} .gm-left-rail { background:none !important; }
   /* Icon-only controls sit over authored canvas pixels, which the system palette cannot recolor. */
   ${C} :is(.gm-layer-btn.k-word, .gmh-tool) {
     color:CanvasText !important; background:Canvas !important; border:1px solid CanvasText !important;
@@ -816,7 +760,7 @@ ${F} .gm-navfoot .gm-nav-row-d { color:${MUTE} !important; }
   ${C} .gm-layer-btn.k-word:is([aria-pressed="true"], .active) { color:HighlightText !important; background:Highlight !important; }
   ${C} .gm-layer-ico { color:inherit !important; filter:none !important; }
   ${C} :is(.gm-layer-btn.k-word, .gmh-tool):focus-visible { outline:2px solid Highlight !important; outline-offset:2px !important; }
-  ${C} .gm-layer-state, ${C} .gm-navfoot .gm-nav-row::before { background:Highlight !important; box-shadow:none !important; }
+  ${C} .gm-layer-state { background:Highlight !important; box-shadow:none !important; }
   ${C} .orr-chart-lever, ${C} .orr-chart-tabscale { display:none; }
 }
 `;

@@ -1,9 +1,5 @@
 // PQ-168.01 — the chart answers each navigation question once.
 //
-// Where am I, what am I tracking, where am I going, and what the next leg is are the foot
-// band. The route ribbon is the itinerary (legs, cost, controls). The title names the selected
-// place. Nothing else may repeat the arrival sentence or the plotted leg list.
-
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -203,7 +199,6 @@ const { chartScreen } = await import('../src/ui/chart/chartScreen.js');
 
 const HELIOS = 'sector_helios_prime';
 const TETHYS = 'sector_tethys_junction';
-const QUESTIONS = ['POSITION', 'TRACKING', 'DESTINATION', 'NEXT LEG'];
 
 function makeState() {
   const player = {
@@ -252,7 +247,6 @@ function mount(state) {
   chartScreen._localIntel = null;
   chartScreen._lastRibbonKey = null;
   chartScreen._lastRibbonActionKey = null;
-  chartScreen._lastNavFootKey = null;
   chartScreen._navContextKey = null;
   chartScreen._lastNavContext = null;
   chartScreen._inspectorDetailsHtml = null;
@@ -262,26 +256,17 @@ function mount(state) {
   return root;
 }
 
-function questionLabels(root) {
-  return root.querySelectorAll('.gm-nav-row-k').map((el) => el.textContent.trim());
-}
-
 test('the chart answers each navigation question once', () => {
   const state = makeState();
   const root = mount(state);
   chartScreen._updateRibbon(state);
-  chartScreen._updateNavFoot(chartScreen._navContext(state));
   chartScreen._syncPublicIdentity(state);
   chartScreen._updateInspector();
 
-  assert.deepEqual(questionLabels(root), QUESTIONS, 'the foot is the only place the four questions are labelled');
-  assert.equal(root.querySelectorAll('.gm-nav-row').length, 4);
+  assert.equal(root.querySelector('.gm-navfoot'), null);
+  assert.equal(root.querySelector('.gm-quick-key'), null);
+  assert.ok(root.querySelector('[data-rail-sec="key"]'));
   const panel = root.querySelector('#gm-tabpanel');
-  assert.equal(panel.querySelectorAll('.gm-nav-row').length, 0, 'the inspector must not repeat the foot');
-  for (const label of QUESTIONS) {
-    assert.equal(panel.textContent.includes(label), false, `overview repeated ${label}`);
-  }
-
   const arrival = root.querySelector('#gm-ribbon-arrival');
   assert.match(arrival.textContent, /^Arrive \S/, 'the ribbon states where the route arrives');
   assert.equal(
@@ -305,7 +290,6 @@ test('the chart answers each navigation question once', () => {
   chartScreen._inspectorDetailsHtml = null;
   chartScreen._updateInspector();
 
-  assert.deepEqual(questionLabels(root), QUESTIONS);
   assert.equal(panel.querySelectorAll('.gm-route-leg').length, 0,
     'selecting the destination must not reprint the plotted legs');
   assert.doesNotMatch(panel.textContent, /Σ/, 'the leg-total line belonged to the duplicated itinerary');
@@ -315,11 +299,6 @@ test('the chart answers each navigation question once', () => {
   assert.equal(panel.querySelectorAll('.gm-nav-row').length, 0);
   const meta = root.querySelector('#gm-ribbon-meta');
   assert.equal(meta && /Next:/.test(meta.textContent), false, 'the ribbon must not repeat the next leg');
-  const tracking = root.querySelector('[data-nav-row="objective"]');
-  const destination = root.querySelector('[data-nav-row="destination"]');
-  const destName = destination && destination.querySelector('.gm-nav-row-v').textContent;
-  assert.equal(tracking.textContent.includes(destName), false,
-    'tracking must not repeat the destination name');
   const travel = chartScreen._travelTabHtml(state);
   assert.equal(/Arrive /.test(travel), false, 'the Travel tab must not copy the ribbon arrival sentence');
   assert.match(travel, /Itinerary/);

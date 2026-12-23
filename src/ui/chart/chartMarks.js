@@ -2343,7 +2343,7 @@ export class ChartMarks {
     // ONE label solver as candidates, which seats or drops them in priority order (tracked/YOU >
     // place name > jobs > price > trade tag) — the tag first to go, the tracked plate kept while
     // anything at all can be seated. Desktop keeps the fixed plates exactly as they were.
-    const narrowChart = this._read.resolveGalaxyMapLayout(w, h).mode === 'narrow';
+    const narrowChart = h < 400 || this._read.resolveGalaxyMapLayout(w, h).mode === 'narrow';
     const crestRects = [];
     const deferredBadges = [];
     const opTag = mapOperatorLabel(state);

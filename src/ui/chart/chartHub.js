@@ -485,9 +485,10 @@ export function mountChartHub(root, adapter, { searchInput = null, searchResults
     wireRows = list;
     const lead = list[0];
     wire.dataset.tone = lead ? lead.tone : 'quiet';
-    wireText.textContent = lead ? `${lead.label || lead.tone} · ${lead.title}` : 'All quiet · no fighting or danger nearby';
+    wire.hidden = !lead;
+    wireText.textContent = lead ? `${lead.label || lead.tone} · ${lead.title}` : '';
     wireCount.textContent = list.length > 1 ? `+${list.length - 1}` : '';
-    if (!list.length) { wireList.innerHTML = '<div class="gmh-empty">Nothing pressing across charted space. Fighting and dangerous places show here when they flare up.</div>'; return; }
+    if (!list.length) { wireList.innerHTML = ''; return; }
     let html = '';
     let lastTone = null;
     list.forEach((s, i) => {
@@ -655,7 +656,7 @@ export function mountChartHub(root, adapter, { searchInput = null, searchResults
               const sb = sky.getBoundingClientRect().bottom - root.getBoundingClientRect().top + scrolled;
               if (Number.isFinite(sb) && sb > 0) layer.style.setProperty('--gm-sky-bottom', `${Math.round(sb)}px`);
             }
-            for (const sel of ['.gm-navfoot', '.gm-right-inspector', '.gm-tabs']) {
+            for (const sel of ['.gm-right-inspector', '.gm-tabs']) {
               const el = root.querySelector(sel);
               if (!el || typeof el.getBoundingClientRect !== 'function') continue;
               const t = el.getBoundingClientRect().top + scrolled;
@@ -663,7 +664,7 @@ export function mountChartHub(root, adapter, { searchInput = null, searchResults
             }
           }
           const foot = Math.max(0, rootBottom - top);
-          if (foot > 0) layer.style.setProperty('--gm-foot', `${Math.round(foot)}px`);
+          layer.style.setProperty('--gm-foot', `${Math.round(foot)}px`);
         }
       } catch (_) { /* headless */ }
       const state = (() => { try { return adapter.toolState && adapter.toolState(); } catch (_) { return null; } })();

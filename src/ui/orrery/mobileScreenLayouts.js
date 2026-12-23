@@ -694,7 +694,6 @@ export const MOBILE_SCREEN_CSS = `
   ${C} .gm-rail { grid-column:1 / -1 !important; grid-row:4 !important; }
   /* the tracked line sits under the weather and the scale keys, the head's own last row
      (journalStrip.js's sheet would put it on the QUIET reading's row 3) */
-  ${C} .gm-head .sf-journal-strip[data-surface="chart"] { grid-column:1 / -1 !important; grid-row:5 !important; align-self:start !important; margin:2px 0 0 !important; }
   /* Zoom strip: on phone --gm-foot clears the stacked inspector + foot; +28px sits the strip
      in the map stage just above OVERVIEW/ROUTE, fully clear of the foot rail and detail lines. */
   ${C} .gmh-tools { bottom:calc(var(--gm-foot, 220px) + 28px) !important; left:calc(var(--gm-stage-x, 14px) + 8px) !important; }
@@ -719,18 +718,25 @@ export const MOBILE_SCREEN_CSS = `
   ${C}[data-layout="narrow"] .gmh-tool[data-tip]:is(:hover, :focus-visible)::after {
     transform:translate(0, 0) !important;
   }
-  ${C} .gm-navfoot { display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 16px !important; }
-  ${C} .gm-navfoot .gm-nav-row { flex-direction:column !important; align-items:flex-start !important; gap:4px !important; min-width:0; }
-  ${C} .gm-navfoot .gm-nav-row-v { max-width:100%; white-space:normal !important; overflow-wrap:anywhere; }
   /* Portrait phone: the sky is a real window between the lenses and the inspector, and the page
      scrolls past it. Squeezed into one 844px frame, the inspector was a 64px box (ENGAGE ROUTE hid
      inside it) printed over a dimmed map, and the foot rails crossed the readings. */
   ${C}[data-layout="narrow"] { grid-template-rows:repeat(3, max-content) !important; align-content:start !important; }
   ${C}[data-layout="narrow"] .gm-body-container { grid-template-rows:repeat(3, max-content) !important; row-gap:10px !important; }
   ${C}[data-layout="narrow"] :is(.gm-left-rail, .gm-right-inspector) { position:relative; z-index:1; }
-  ${C}[data-layout="narrow"] .gm-left-rail { max-height:44px !important; }
+  ${C}[data-layout] .gm-left-rail {
+    display:flex !important; flex-wrap:wrap; gap:4px !important; align-items:center;
+    max-height:38dvh !important; padding:0 !important; mask-image:none !important; overflow:auto !important;
+  }
+  ${C}[data-layout] .gm-left-rail > * { flex:1 0 auto; width:auto !important; margin:0 !important; padding:0 !important; }
+  ${C}[data-layout] .gm-left-rail > details[open] { flex-basis:100%; order:1; }
+  ${C}[data-layout] .gm-left-rail :is(summary,button) { min-height:44px !important; padding:0 6px !important; font-size:14px !important; }
+  ${C}[data-layout] .gm-left-rail > details > summary,
+  ${C}[data-layout] .gm-left-rail > button:not([hidden]) { display:flex !important; align-items:center !important; justify-content:center; align-content:center !important; }
+  ${C}[data-layout] .gm-left-rail > details > summary::before { display:none !important; }
+  ${C}[data-layout] .gm-lens-chips { grid-template-columns:repeat(2,1fr); }
   ${C}[data-layout="narrow"] .gm-viewport { position:relative !important; inset:auto !important; z-index:0 !important;
-    grid-area:stage; height:clamp(260px, 44dvh, 420px); margin:0 -14px; }
+    grid-area:stage; height:clamp(260px, 63dvh, 610px); margin:0 -14px; }
   ${C}[data-layout="narrow"] .gm-right-inspector { max-height:none !important; overflow:visible !important; }
   ${C}[data-layout="narrow"] .gm-inspector-content,
   ${C}[data-layout="narrow"] .gm-frame-group { width:100% !important; max-width:100% !important; min-width:0 !important; }
@@ -747,19 +753,6 @@ export const MOBILE_SCREEN_CSS = `
   ${C}[data-layout="narrow"] .gm-tab.k-word { flex:0 0 auto !important; }
   /* The page owns the scroll, so its glass runs the full length instead of stopping at the first fold. */
   ${C}[data-layout="narrow"] { background-attachment:local !important; }
-  /* The foot is two rows of two: each row carries its own run of the tape (the one-row tape sat over
-     POSITION/TRACKING only, and the lit leg's band ran off the left edge from DESTINATION). */
-  ${C}[data-layout="narrow"] .gm-navfoot { background:none !important; padding-top:0 !important; row-gap:14px !important; column-gap:16px !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row { padding-top:24px !important;
-    background:linear-gradient(180deg, transparent 6px, rgb(236 230 216 / .56) 6px, rgb(236 230 216 / .56) 7.5px, transparent 7.5px) 0 0 / 100% 100% no-repeat,
-      linear-gradient(180deg, transparent 3px, rgb(236 230 216 / .34) 3px, rgb(236 230 216 / .34) 11px, transparent 11px) 0 0 / 100% 100% no-repeat,
-      repeating-linear-gradient(90deg, rgb(236 230 216 / .28) 0 1.5px, transparent 1.5px 10px) 0 12px / 100% 4px no-repeat !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row:nth-child(odd) { margin-right:-16px; padding-right:16px !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row::before { top:2px !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row[data-tone="tracked"]::before { top:1px !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row[data-tone="tracked"]:not(:first-child)::after { top:5px !important;
-    left:calc(-100% - 16px) !important; width:calc(100% + 16px) !important; }
-  ${C}[data-layout="narrow"] .gm-navfoot .gm-nav-row[data-tone="tracked"]:nth-child(odd)::after { left:0 !important; width:0 !important; display:none !important; }
   /* The window's edges fade into the page instead of cutting the sky with a hard line. */
   ${C}[data-layout="narrow"] .gm-viewport { -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%);
     mask-image:linear-gradient(to bottom, transparent 0, #000 22px, #000 calc(100% - 22px), transparent 100%); }
@@ -1039,26 +1032,20 @@ export const MOBILE_SCREEN_CSS = `
   ${C}[data-layout="compact"] :is(.gm-hint-btn, .gm-close) { width:max-content !important; max-width:none !important; overflow:visible !important; min-width:44px !important; min-height:44px !important;
     padding:0 14px !important; white-space:nowrap !important; box-sizing:border-box !important; }
   ${C}[data-layout="compact"] .gm-close.k-word::after { content:none !important; display:none !important; }
-  /* the find-on-chart key is one 44px row, not a card with empty lines in it */
-  ${C}[data-layout="compact"] .gm-locate-goal:not([hidden]) { min-height:44px !important; height:auto !important; padding:0 12px !important;
-    display:flex !important; align-items:center !important; margin:0 !important; }
-  ${C}[data-layout="compact"] .gm-locate-goal .gm-locate-action { font-size:14px !important; line-height:44px !important; margin:0 !important; padding:0 !important; }
   ${C}[data-layout="compact"] .gm-search-container { grid-column:1 / 3 !important; grid-row:2 !important; }
   ${C}[data-layout="compact"] .gm-weather { grid-column:3 / -1 !important; grid-row:2 !important; justify-self:end; text-align:right; }
-  ${C}[data-layout="compact"] .gm-head .sf-journal-strip[data-surface="chart"] { grid-column:1 / -1 !important; grid-row:3 !important; align-self:start !important; margin:2px 0 0 !important; }
-  ${C}[data-layout="compact"] .gm-body-container { grid-template-columns:minmax(0,1fr) !important; grid-template-rows:repeat(3, max-content) !important;
-    grid-template-areas:"hang" "stage" "inspector" !important; row-gap:10px !important; }
-  ${C}[data-layout="compact"] .gm-left-rail { max-height:44px !important; position:relative; z-index:1; }
+  ${C}[data-layout="compact"] .gm-body-container { grid-template-columns:110px minmax(0,1fr) !important; grid-template-rows:auto auto !important;
+    grid-template-areas:"hang stage" "inspector inspector" !important; gap:8px !important; }
+  ${C}[data-layout="compact"] .gm-left-rail { position:relative; z-index:1; max-height:60dvh !important; }
+  ${C}[data-layout="compact"] .gm-left-rail > * { flex-basis:100%; }
+  ${C}[data-layout="compact"] .gm-left-rail:has(details[open]) { width:300px !important; }
   ${C}[data-layout="compact"] .gm-viewport { position:relative !important; inset:auto !important; z-index:0 !important;
-    grid-area:stage; height:clamp(220px, 72dvh, 300px); margin:0 -14px;
+    grid-area:stage; height:clamp(220px, 60dvh, 340px); margin:0 -14px 0 0;
     -webkit-mask-image:linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
     mask-image:linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%); }
   ${C}[data-layout="compact"] .gm-right-inspector { grid-area:inspector; max-height:none !important; overflow:visible !important; position:relative; z-index:1; }
   ${C}[data-layout="compact"] .gm-apron { max-height:none !important; }
-  /* 816px holds the four answers on one run of the tape, as on desktop; two-by-two sent the lit leg's
-     band off the left edge from DESTINATION. */
-  ${C}[data-layout="compact"] .gm-navfoot { grid-template-columns:repeat(4, minmax(0,1fr)) !important; column-gap:var(--k-gap, 18px) !important; }
-  ${C}[data-layout="compact"] .gmh-tools { left:auto !important; right:14px; bottom:auto !important; top:calc(var(--gm-sky-bottom, 320px) - 60px); }
+  ${C}[data-layout="compact"] .gmh-tools { left:136px !important; right:auto; bottom:auto !important; top:calc(var(--gm-sky-bottom, 320px) - 78px); }
 }
 /* A phone has no Esc key: the phone sheet drops the ESC cap from Back everywhere, but the dial screens'
    own cap rule outranked it. */

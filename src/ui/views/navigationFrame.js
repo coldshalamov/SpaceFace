@@ -1,6 +1,6 @@
 // Native chart chrome. All controls, IDs, hidden states, and route/engage boundaries are retained.
 // HTML parameters are trusted, already-escaped fragments constructed by galaxyMap's own models.
-export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', layerButtonsHtml = '', legendHtml = '', markLegendHtml = '', quickKeyHtml = '' } = {}) {
+export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', layerButtonsHtml = '', legendHtml = '', markLegendHtml = '' } = {}) {
   return `
       <div class="gm-head k-title">
         <div class="gm-title-lockup">
@@ -49,8 +49,22 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
              the default view did. -->
         <div class="gm-left-rail k-hang">
           <button class="gm-locate-goal" type="button" hidden>
-            <span class="gm-locate-action">Find on chart</span>
+            <span class="gm-locate-action">Find goal</span>
           </button>
+          <button class="gm-details-toggle" type="button" aria-controls="gm-details" aria-expanded="false">Details</button>
+          <details class="gm-rail-sec" data-rail-sec="key">
+            <summary class="gm-rail-sum k-caps"><span class="gm-rail-sum-t">Map key</span></summary>
+            <div class="gm-rail-body">
+              <div class="gm-rail-legend k-rows">
+                <div class="gm-rail-title k-caps">Service marks</div>${legendHtml}
+              </div>
+              <div class="gm-rail-legend k-rows">
+                <div class="gm-rail-title k-caps">Chart marks</div>${markLegendHtml}
+              </div>
+            </div>
+          </details>
+          <details class="gm-tools">
+            <summary>Tools</summary>
           <div class="gm-lens-chips" role="group" aria-label="Chart layers">${lensChipsHtml}</div>
           <details class="gm-rail-sec" data-rail-sec="lenses">
             <summary class="gm-rail-sum k-caps"><span class="gm-rail-sum-t">Map layers</span></summary>
@@ -79,18 +93,7 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
             <div class="gm-rail-body k-rows" id="gm-rail-alternatives"></div>
           </details>
 
-          <details class="gm-rail-sec" data-rail-sec="key">
-            <summary class="gm-rail-sum k-caps"><span class="gm-rail-sum-t">Map key</span></summary>
-            <div class="gm-rail-body">
-              <div class="gm-rail-legend k-rows">
-                <div class="gm-rail-title k-caps">Service marks</div>${legendHtml}
-              </div>
-              <div class="gm-rail-legend k-rows">
-                <div class="gm-rail-title k-caps">Chart marks</div>${markLegendHtml}
-              </div>
-            </div>
           </details>
-          <div class="gm-quick-key" aria-label="Map symbols">${quickKeyHtml}</div>
         </div>
 
         <!-- Viewport -->
@@ -107,7 +110,7 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
 
              The tablist is a real ARIA tablist with roving tabindex and arrow-key traversal — see
              the _onTabKey handler. Tabs are NOT links and NOT divs-with-click. -->
-        <div class="gm-right-inspector">
+        <div class="gm-right-inspector" id="gm-details" hidden>
           <div class="gm-tabs k-words k-words--row" id="gm-tabs" role="tablist" aria-label="Inspector detail"></div>
           <div class="gm-inspector-content k-rows">
             <!-- Slice A: the two "never lost" framing controls. They live ABOVE the target actions
@@ -174,11 +177,6 @@ export function navigationFrameHtml({ lensChipsHtml = '', hintRowsHtml = '', lay
           </div>
           <div class="gm-deck-table k-table" id="gm-deck-table" role="list"></div>
         </div>
-        <!-- The four navigation answers (POSITION / TRACKING / DESTINATION / NEXT LEG) as one band of
-             readouts across the foot. They used to be a plate painted on the canvas in the corner,
-             under the DOM foot, so the foot's field printed over half of it. In the layout, nothing
-             can sit on top of them. Rows come from resolveMapNavContext via galaxyMap._updateNavFoot. -->
-        <div class="gm-navfoot" id="gm-navfoot" role="group" aria-label="Where you are"></div>
       </div>
     `;
 }

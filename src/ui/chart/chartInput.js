@@ -465,6 +465,7 @@ export const MAP_CONTROLS = Object.freeze({
   'return-ship': { label: 'Return to ship' },
   'frame-both': { label: 'Zoom: ship and destination' },
   'browse-places': { label: 'Browse places and services' },
+  details: { label: 'Details' },
   'locate-goal': { label: 'Locate goal' },
   'sort-deck': { label: 'Sort' },
   layer: { label: 'Layer' },
@@ -527,6 +528,7 @@ function inferMapControlId(attrs) {
   if (has(/\bgm-hint-btn\b/)) return 'controls';
   if (has(/\bgm-close\b/)) return 'close';
   if (has(/\bgm-places-btn\b/)) return 'browse-places';
+  if (has(/\bgm-details-toggle\b/)) return 'details';
   if (has(/\bgm-locate-goal\b/)) return 'locate-goal';
   if (has(/id="gm-engage-route-btn"/)) return 'engage';
   if (has(/id="gm-plot-course-btn"/)) return 'plot';
