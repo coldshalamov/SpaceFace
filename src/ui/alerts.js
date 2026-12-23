@@ -99,38 +99,12 @@ export function blockedOutputAlertText(payload) {
   return BLOCKED_OUTPUT_STATES.has(s) ? 'Output blocked' : null;
 }
 
-const HAZARD_ALERT_TEXT = Object.freeze({
-  radiation: 'RADIATION',
-  nebula: 'NEBULA',
-});
-
 /** The authored language says what the field burns — the pill carried only the type name until
  *  now, so "radiation cooks cargo too" never reached the player. Suffix the damage tag. */
 function hazardDamageSuffix(type) {
   const entry = hazardLanguageFor(type);
   const damages = entry && entry.damages;
   return Array.isArray(damages) && damages.length ? ' · ' + damages.join('+').toUpperCase() : '';
-}
-
-/** WORLD-25: one persistent HUD alert on hazard entry, cleared on exit.
- *  Radiation and nebula only. Boss intensity changes are not an entry. */
-export function hazardAlertCommand(payload) {
-  if (!payload || payload.reason === 'boss_defeated') return null;
-  const type = payload.zoneType || payload.type;
-  if (type !== 'radiation' && type !== 'nebula') return null;
-  const phase = payload.phase === 'enter' || payload.phase === 'exit'
-    ? payload.phase
-    : (payload.entered === true ? 'enter' : payload.entered === false ? 'exit' : null);
-  if (!phase) return null;
-  const key = `hazard:${type}`;
-  if (phase === 'exit') return { action: 'clear', key };
-  return {
-    action: 'raise',
-    key,
-    sev: type === 'radiation' ? 'danger' : 'warn',
-    text: HAZARD_ALERT_TEXT[type] + hazardDamageSuffix(type),
-    ttl: Infinity,
-  };
 }
 
 /** Per-machine blocked set so a running mill cannot hide a starved neighbour. */
@@ -809,41 +783,59 @@ export function createAlerts(ctx) {
     announce({ key: `sink:${p.id}`, sev: 'info', text: `${kind} −${amount} CR${cause}`, ttl: 4 });
   });
 
-  // WORLD-25 — hazard-zone membership uses the persistent pill the HUD already owns: entry
-  // raises the named field line, exit clears it. world.js emits hazard:enter/hazard:exit with
-  // the player entity id; other entities' zone crossings never reach this surface.
+  // WORLD-25 / FX-HAZARD-PILL-ONE-OWNER — hazard-zone membership uses the persistent pill
+  // the HUD already owns, owned by ONE path: the hazard:enter/hazard:exit presence edges.
+  // world.js emits per-zone edges for sector zones (no zoneId); environmentalMachinery
+  // emits per-zone edges with zoneId/siteId. Zones of one type overlap (a machine disc
+  // inside a sector-wide authored field), so the pill clears only when the last same-type
+  // hold lets go: machinery holds are counted by zone id here, sector holds are read from
+  // the player's position against the live sector zones. The old hazard:changed listener
+  // (radiation/nebula, its own wording) cleared the pill while another zone still held
+  // the player — it is deleted; world.js still emits hazard:changed for its own readers.
   const HAZARD_SEV = { radiation: 'warn', nebula: 'info' };
-  bus.on('hazard:enter', (p) => {
-    if (!p || p.entityId !== (ctx.state && ctx.state.playerId)) return;
-    const type = typeof p.zoneType === 'string' ? p.zoneType : '';
-    if (!type) return;
-    raise({
-      key: `hazard:${type}`,
-      sev: HAZARD_SEV[type] || 'info',
-      text: `${type.replace(/_/g, ' ').toUpperCase()} FIELD${hazardDamageSuffix(type)}`,
-      ttl: Infinity,
-    });
+  const hazardZoneHolds = new Map(); // type -> Set of `${siteId}::${zoneId}` (machinery zones)
+  const raiseHazardPill = (type) => raise({
+    key: `hazard:${type}`,
+    sev: HAZARD_SEV[type] || 'info',
+    text: `${type.replace(/_/g, ' ').toUpperCase()} FIELD${hazardDamageSuffix(type)}`,
+    ttl: Infinity,
   });
-  bus.on('hazard:exit', (p) => {
-    if (!p || p.entityId !== (ctx.state && ctx.state.playerId)) return;
-    const type = typeof p.zoneType === 'string' ? p.zoneType : '';
-    if (!type) return;
-    // Disc-in-disc: leaving one zone may leave another same-type zone still holding the
-    // player (a machine disc inside a sector-wide authored field). Clear the pill only
-    // when no same-type zone still contains them.
+  function sectorHoldsPlayer(type) {
     const state = ctx.state;
     const player = state && state.entities && state.entities.get(state.playerId);
     const zones = state && state.world && state.world.activeSector && state.world.activeSector.hazards;
-    if (player && player.pos && Array.isArray(zones)) {
-      for (const zone of zones) {
-        if (!zone || zone.type !== type || !zone.center) continue;
-        const r = Number(zone.radius);
-        if (!Number.isFinite(r) || r <= 0) continue;
-        const dx = player.pos.x - zone.center.x;
-        const dz = player.pos.z - zone.center.z;
-        if (dx * dx + dz * dz <= r * r) return;
-      }
+    if (!player || !player.pos || !Array.isArray(zones)) return false;
+    for (const zone of zones) {
+      if (!zone || zone.type !== type || !zone.center) continue;
+      const r = Number(zone.radius);
+      if (!Number.isFinite(r) || r <= 0) continue;
+      const dx = player.pos.x - zone.center.x;
+      const dz = player.pos.z - zone.center.z;
+      if (dx * dx + dz * dz <= r * r) return true;
     }
+    return false;
+  }
+  const hazardPlayerPayload = (p) => !!p && typeof p.zoneType === 'string' && p.zoneType !== ''
+    && p.entityId === (ctx.state && ctx.state.playerId);
+  const machineryHoldKey = (p) => `${p.siteId != null ? p.siteId : '_'}::${p.zoneId}`;
+  bus.on('hazard:enter', (p) => {
+    if (!hazardPlayerPayload(p)) return;
+    if (p.zoneId != null) {
+      let holds = hazardZoneHolds.get(p.zoneType);
+      if (!holds) { holds = new Set(); hazardZoneHolds.set(p.zoneType, holds); }
+      holds.add(machineryHoldKey(p));
+    }
+    raiseHazardPill(p.zoneType);
+  });
+  bus.on('hazard:exit', (p) => {
+    if (!hazardPlayerPayload(p)) return;
+    const type = p.zoneType;
+    if (p.zoneId != null) hazardZoneHolds.get(type)?.delete(machineryHoldKey(p));
+    // Disc-in-disc across both doors: another machinery zone of this type still holds the
+    // player, or a sector zone of this type still contains them — either way the pill stays.
+    if ((hazardZoneHolds.get(type)?.size || 0) > 0) { raiseHazardPill(type); return; }
+    if (sectorHoldsPlayer(type)) { raiseHazardPill(type); return; }
+    hazardZoneHolds.delete(type);
     clear(`hazard:${type}`);
   });
 
@@ -906,15 +898,6 @@ export function createAlerts(ctx) {
       if (voice) announce(voice);
     });
   }
-
-  // Hazard entry is a condition light, like missile lock: it stays while you are inside
-  // and clears when you leave. Not a new bar, and not a one-shot voice.
-  bus.on('hazard:changed', (payload) => {
-    const command = hazardAlertCommand(payload);
-    if (!command) return;
-    if (command.action === 'clear') clear(command.key);
-    else raise(command);
-  });
 
   // ECON-04/ECON-05 receipt lines are announced ONCE, through the arbiter floor above
   // (economy:salvageIntakeApplied / economy:sinkCharged). Earlier parallel raise() bindings
