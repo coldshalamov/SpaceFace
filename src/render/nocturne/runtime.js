@@ -62,7 +62,7 @@ export class NocturneRuntime {
     this.exposure = 1;
     this.exposureBase = 1;
     this._exposureOptions = { exposure: 1 };
-    this._options = { meshes: null, camera: null, playerLamp: true, reducedFlash: false };
+    this._options = { meshes: null, camera: null, playerLamp: true, npcLamps: true, reducedFlash: false };
     this._lightInputs = [this.playerHeadlight, ...this.pointLights];
     this._subscriptions = [];
     this._proxies = new Map();
@@ -149,6 +149,9 @@ export class NocturneRuntime {
     this.shadowsEnabled = !keyOwnsShadows && enabled && video.nocturneShadows !== false;
     const options = this._options;
     options.meshes = meshes; options.camera = camera; options.playerLamp = playerLamp;
+    // In the Foundry (the hall that owns its key) enemy lamps would sit on the plate as round points: they face the
+    // pilot, so a whole pack's pools stacked into one cream disc under the ship. Fire and shop lamps keep the seats.
+    options.npcLamps = !keyOwnsShadows;
     options.reducedFlash = !!(this.state.settings?.accessibility?.flashReduce || video.flashReduce);
     camera?.updateMatrixWorld();
     this.content.probes.enabled = enabled;

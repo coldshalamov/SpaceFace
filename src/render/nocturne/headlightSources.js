@@ -62,7 +62,7 @@ export class NocturneHeadlightSources {
     this._distances = new Float64Array(capacity);
   }
 
-  update(state, dt, membrane, { meshes, playerLamp = true } = DEFAULT_OPTIONS) {
+  update(state, dt, membrane, { meshes, playerLamp = true, npcLamps = true } = DEFAULT_OPTIONS) {
     if (!state?.entities || !membrane?.toLocal) return;
     if (this._playerId !== state.playerId) { this._playerId = state.playerId; this._clock = Infinity; }
     this._clock += Math.max(0, Number.isFinite(dt) ? dt : 0);
@@ -98,7 +98,7 @@ export class NocturneHeadlightSources {
       if (!source) continue;
       const isPlayer = e?.id === state.playerId;
       source.enabled = !!(e && powered(e, state.playerId) && state.entities.get(e.id) === e
-        && (!isPlayer || playerLamp));
+        && (isPlayer ? playerLamp : npcLamps));
       if (!source.enabled) continue;
       const root = meshes?.get(e.id) || e.view?.root || null;
       const socketCache = root?.userData?.__socketCache ?? null;

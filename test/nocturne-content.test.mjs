@@ -345,6 +345,19 @@ test('one-slot headlight census stays bounded and explicit power-off states exti
   headlights.dispose(); r.content.dispose();
 });
 
+test('enemy lamps in the Foundry never pool on the plate under the pilot; the pilot keeps their own', () => {
+  const r = rig();
+  const headlights = new NocturneHeadlightSources(r.registry, { capacity: 2 });
+  const npc = { id: 4, type: 'ship', alive: true, pos: { x: 1010, z: 2000 }, data: {} };
+  r.state.entities.set(4, npc); r.state.entityList.push(npc);
+  const lit = () => headlights.rows.filter(row => row.source.enabled).map(row => row.entity);
+  headlights.update(r.state, 0.25, membrane, { meshes: r.meshes });
+  assert.deepEqual(lit(), [r.player, npc], 'open space keeps enemy lamps');
+  headlights.update(r.state, 0.25, membrane, { meshes: r.meshes, npcLamps: false });
+  assert.deepEqual(lit(), [r.player]);
+  headlights.dispose(); r.content.dispose();
+});
+
 test('headlights rebind a hidden LOD socket to its visible replacement instead of following stale geometry', () => {
   const r = rig(); const root = new Group(); const a = new Group(), b = new Group();
   const sa = new Group(), sb = new Group(); sa.name = sb.name = 'SOCKET_HEADLIGHT';
