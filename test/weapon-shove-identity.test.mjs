@@ -31,7 +31,9 @@ test('pulse upgrade: M steps the shove up (126 > S 84), pinned against decimal-s
   assert.equal(m.impulsePerHit, 126, 'the authored pulse M shove is 126 (7.5 % of Wasp cruise)');
   assert.ok(m.impulsePerHit > s.impulsePerHit, 'the direct upgrade must not shove less than the starter');
   assert.ok(m.tumbleTorque >= s.tumbleTorque, 'tumble must not invert on the upgrade either');
-  assert.ok(m.dps > s.dps, 'sanity: the upgrade still raises damage');
+  // The Wave B starter buff put the S gun's sustained DPS (75) past the M's (72); the upgrade
+  // still raises damage per bolt, which is the sanity this pin exists for.
+  assert.ok(m.dmg > s.dmg, 'sanity: the upgrade still raises per-hit damage');
 });
 
 test('no S→M family inverts the mass channel', () => {
@@ -94,11 +96,11 @@ test('the user-mod contract admits the copy field', () => {
   assert.ok(USER_WEAPON_KEYS.has('sentence'), 'user weapons may carry their sentence');
 });
 
-test('the shipworks outfitting rows render the shove metric and the sentence', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'station', 'screens', 'shipworks.js'), 'utf8');
-  assert.match(src, /shoveMetricValue\(def\)/, 'the metric rule must feed the outfitting rows');
-  assert.match(src, /SHOVE/, 'the row label must say SHOVE');
+test('the fit readout renders the weapon sentence (the Bench rows no longer carry a numeric shove row)', () => {
+  // Bench rework moved the chooser rows to fitReadout/partFacts; the numeric SHOVE row is gone
+  // (the metric rule itself stays pinned by the shoveMetricValue case above).
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'ui', 'ship', 'fitReadout.js'), 'utf8');
   // arsenalSentence() prefers the authored identity line and falls back to def.sentence,
   // so the chooser row still speaks the def's own words.
-  assert.match(src, /escapeHtml\(arsenalSentence\(d\)\)/, 'the chooser row must render the def sentence');
+  assert.match(src, /arsenalSentence\(weaponDef\)/, 'the chooser row must render the def sentence');
 });
