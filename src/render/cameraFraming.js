@@ -23,7 +23,7 @@ import { frameInsetNdcRect, getFrameInsets } from '../core/frameInsets.js';
 // it earlier. The live group fit runs in stepCameraFraming below, re-exported here.
 import {
   resolveGroupFit, GROUP_FIT_RANGE_WU, GROUP_MEMBER_STICK_S, GYRE_COMPOSITION_ZOOM_MAX, GYRE_COMPOSITION_RELEASE_S,
-  GYRE_BOWL_COMPOSITION_ZOOM_MAX, DEFAULT_ZOOM, SWARM_ZOOM, CAMERA_ZOOM_MIN as CAMERA_ZOOM_FLOOR, CAMERA_ZOOM_MAX as CAMERA_ZOOM_CEILING,
+  GYRE_BOWL_COMPOSITION_ZOOM_MAX, DEFAULT_ZOOM, SWARM_ZOOM, swarmBossBodies, CAMERA_ZOOM_MIN as CAMERA_ZOOM_FLOOR, CAMERA_ZOOM_MAX as CAMERA_ZOOM_CEILING,
 } from './tabletopPolicy.js';
 export { resolveGroupFit, GROUP_FIT_RANGE_WU };
 
@@ -558,6 +558,8 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
     // Whether the pack fit owned the last focus, and where the picture stood from the pilot then
     // (camera.js writes it once every clamp has landed).
     packOwnsFocus: false,
+    bossInRange: false,
+    _bosses: [],
     shownRelX: 0,
     shownRelZ: 0,
     // Smooth release tail for "the Line frames the swing" on wrecking-ball throws.
@@ -647,6 +649,7 @@ export function createCameraFramingState(initialFocusX = 0, initialFocusZ = 0, i
       flybyTargetId: null,
       gyreFit: false,
       gyreBowl: false,
+      bossFit: false,
       groupFit: false,
       groupFitZoom: 0,
       medianHostileRadius: 0,
@@ -674,6 +677,8 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   resetCriticalSpring(framingState.zoomSpring, z);
   framingState.nearZoomOn = false;
   framingState.packOwnsFocus = false;
+  framingState.bossInRange = false;
+  framingState._bosses.length = 0;
   framingState.shownRelX = 0;
   framingState.shownRelZ = 0;
   framingState.lineTailRemainS = 0;
@@ -719,6 +724,7 @@ export function resetCameraFramingState(framingState, focusX = 0, focusZ = 0, zo
   framingState.output.flybyTargetId = null;
   framingState.output.gyreFit = false;
   framingState.output.gyreBowl = false;
+  framingState.output.bossFit = false;
   framingState.output.groupFit = false;
   framingState.output.groupFitZoom = 0;
   framingState.output.medianHostileRadius = 0;
@@ -1796,6 +1802,77 @@ export function stepCameraFraming(
       }
     }
   }
+  // A large hull can spend the outer glass. Locks, special shots and the haul keep
+  // their own composition. Compact the scratch roster in place before fitting.
+  const bosses = swarmBossBodies(state, framingState._bosses);
+  const range = framingState.bossInRange ? 480 : 420;
+  let count = 0;
+  for (const boss of bosses) {
+    if (!boss.pos) continue;
+    const dx = boss.pos.x - frameOriginX - px;
+    const dz = boss.pos.z - frameOriginZ - pz;
+    if (dx * dx + dz * dz <= range * range) bosses[count++] = boss;
+  }
+  bosses.length = count;
+  framingState.bossInRange = count > 0;
+  const bossFit = count > 0 && !view.racing && !haulShot && (!line.active || ordinaryRope);
+  if (bossFit) {
+    const bodies = count + 1 + Number(ordinaryRope);
+    let left = Infinity, right = -Infinity, top = -Infinity, bottom = Infinity;
+    const cap = Math.max(baseZoom, clamp(finiteOr(view.groupFitZoomCap, SWARM_ZOOM.open),
+      CAMERA_ZOOM_FLOOR, SWARM_ZOOM.open));
+    let lo = Math.min(SWARM_ZOOM.near, cap), hi = cap;
+    const tanHalf = Math.tan(fov * Math.PI / 360);
+    const focus = framingState._clamp;
+    const proj = framingState._proj;
+    // First pass finds the box. Try the floor, then bisect ten times and
+    // recompute the clamped focus at the winning distance (cap if none fit).
+    for (let pass = -1; pass <= 11; pass++) {
+      const distance = pass === 0 ? lo : pass === 11 ? hi : (lo + hi) / 2;
+      if (pass >= 0) clampFocusToCentralView((left + right) / 2, (top + bottom) / 2,
+        px, pz, distance, fov, aspect, tiltDeg, cfg, focus);
+      if (pass === 11) break;
+      let fits = true;
+      for (let i = 0; i < bodies; i++) {
+        const boss = bosses[i];
+        const x = boss ? boss.pos.x - frameOriginX : i === count ? px : line.x;
+        const z = boss ? boss.pos.z - frameOriginZ : i === count ? pz : line.z;
+        const r = boss ? boss.radius : i === count ? playerRadius : line.radius;
+        if (pass < 0) {
+          left = Math.min(left, x - r);
+          right = Math.max(right, x + r);
+          top = Math.max(top, z + r);
+          bottom = Math.min(bottom, z - r);
+          continue;
+        }
+        projectGroundPointNdc(x, z, focus.x, focus.z, distance, fov, aspect, tiltDeg, proj);
+        const radiusY = r / (proj.depth * tanHalf);
+        if (proj.depth <= 1 || Math.abs(proj.ndcX) + radiusY / aspect > .95
+            || Math.abs(proj.ndcY) + radiusY > .95) {
+          fits = false;
+          break;
+        }
+        // At the lower edge, the near rim projects closer than the centre-depth
+        // radius estimate. Check the actual ground point too.
+        if (z < focus.z) {
+          projectGroundPointNdc(x, z - r, focus.x, focus.z, distance, fov, aspect, tiltDeg, proj);
+          if (proj.depth <= 1 || Math.abs(proj.ndcY) > .95) {
+            fits = false;
+            break;
+          }
+        }
+      }
+      if (pass < 0) continue;
+      if (fits) hi = distance;
+      else lo = distance;
+      if (hi === lo) break;
+    }
+    groupFitOut.focusX = focus.x;
+    groupFitOut.focusZ = focus.z;
+    groupFitOut.minZoom = hi;
+    groupFitOut.memberCount = bodies;
+    groupFitOut.active = groupGatePass = true;
+  }
   track(
     framingState.groupSpring,
     groupGatePass ? groupFitOut.focusX - px : 0,
@@ -2090,6 +2167,7 @@ export function stepCameraFraming(
   out.flybyTargetId = flybyFit ? line.targetId : null;
   out.gyreFit = gyreFit;
   out.gyreBowl = gyreBowl;
+  out.bossFit = bossFit;
   out.groupFit = groupGatePass;
   out.groupFitZoom = groupGatePass ? groupFitOut.minZoom : 0;
   out.medianHostileRadius = medianHostileRadius;

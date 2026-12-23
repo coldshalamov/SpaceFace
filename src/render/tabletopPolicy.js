@@ -642,14 +642,33 @@ export function resolveChaseBaseZoom(requestedZoom, close) {
   return close === true ? standard * CHASE_CLOSE_SCALE : standard;
 }
 
-/** How far a pack may open a Swarm frame. The pilot's own distance always wins. */
+/** Living capital hulls only. A named fighter still uses pack framing. */
+export function swarmBossBodies(state, out) {
+  out.length = 0;
+  if (!isSwarmControls(state)) return out;
+  for (const e of cameraThreatCandidates(state)) {
+    if (e?.data?.boss == null || e.id === state.playerId || !e.alive || !(e.hull > 0)
+        || !(e.radius >= 40) || e.data.boss.kind === 'commander'
+        || e.data.swarmBossWing === 'corsair_wing') continue;
+    out.push(e);
+  }
+  return out;
+}
+
+const capBosses = [];
+function swarmCap(state, cap, baseZoom, ordinary) {
+  if (!isSwarmControls(state)) return cap;
+  const limit = swarmBossBodies(state, capBosses).length ? SWARM_ZOOM.open : ordinary;
+  return Math.max(baseZoom, Math.min(cap, limit));
+}
+
 export function swarmPackCap(state, cap, baseZoom) {
-  return isSwarmControls(state) ? Math.max(baseZoom, Math.min(cap, SWARM_ZOOM.near)) : cap;
+  return swarmCap(state, cap, baseZoom, SWARM_ZOOM.near);
 }
 
 /** How far something on the Rope may open a Swarm frame. The pilot's own distance always wins. */
 export function swarmRopeCap(state, cap, baseZoom) {
-  return isSwarmControls(state) ? Math.max(baseZoom, Math.min(cap, SWARM_ZOOM.rope)) : cap;
+  return swarmCap(state, cap, baseZoom, SWARM_ZOOM.rope);
 }
 
 /**

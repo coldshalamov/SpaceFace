@@ -1252,6 +1252,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // Group fit (fh2-feel-frame-07) spends the same combat-composition ceiling the legacy
         // fit used: hull-size-aware, never past COMPOSITION_ZOOM_MAX, and in a Swarm run never
         // past the close fight distance.
+        _framingView.racing = resolveSteeringView(state, { death: _deathCam }) === 'racing';
         _framingView.groupFitZoomCap = swarmPackCap(state, resolveCombatCompositionZoomCap(p, {
           fov: baseFov, aspect: cam.aspect, tiltDeg: c.tilt,
         }), currentBaseZoom);
@@ -1329,7 +1330,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         _directorView.ropeInFraming = isSwarmControls(state);
         _directorView.manualZoomRevision = _industrialZoomRevision;
         _directorView.industrialBlocked = activeAttacker || _deathCam
-          || resolveSteeringView(state, { death: _deathCam }) === 'racing';
+          || _framingView.racing;
         // Seed pair entry from the pose the player actually saw last frame, not the director's
         // undamped FOLLOW request. Functional pair framing is identical under reduced motion.
         if (_directorFrame.mode === CameraDirectorMode.FOLLOW) {
@@ -1367,7 +1368,8 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
           // same way (fh2-feel-frame-06): it is solved at the framing's own clamped focus, and
           // re-clamping here would pull the focus off that fit and crop the leased contact. A Tab
           // lock is a bounded pull, so the HUD-safe rect still applies to it.
-          if (!framingOut.lineActive || framingOut.lockFit) {
+          // A boss fit already clamps the pilot at the solved distance.
+          if (!framingOut.bossFit && (!framingOut.lineActive || framingOut.lockFit)) {
             _safeFocusInputScratch.x = fx;
             _safeFocusInputScratch.z = fz;
             _safeFocusOptionsScratch.zoom = snap ? framingOut.zoom : _dynamicZoom;
@@ -1521,7 +1523,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         // CX-019 caps the combined ordinary Swarm frame (solver + velocity) after
         // every focus contribution has landed. Measure the player's exact tilted projection at
         // the applied zoom; Adventure and authored/director compositions keep their own framing.
-        if (state.run?.kind === 'survival' && state.run.ruleset === 'swarm' && !_framing.output.lineActive) {
+        if (state.run?.kind === 'survival' && state.run.ruleset === 'swarm' && !_framing.output.lineActive && !_framing.output.bossFit) {
           const cappedFocus = clampFocusOffsetToScreenFraction(
             c.focus.x,
             c.focus.z,
@@ -1541,7 +1543,7 @@ export function createChaseCamera(state, viewport = globalThis.window, projectio
         }
         // Fit the complete chase lead, including overspeed and the follow spring's
         // turn lag. As above, leave authored Line and flyby compositions alone.
-        if (!_framing.output.lineActive || _framing.output.lockFit) {
+        if (!_framing.output.bossFit && (!_framing.output.lineActive || _framing.output.lockFit)) {
           const dx = c.focus.x - _playerLocalScratch.x;
           const dz = c.focus.z - _playerLocalScratch.z;
           // Lead is authored at baseZoom. Don't spend an automatic zoom-out on
