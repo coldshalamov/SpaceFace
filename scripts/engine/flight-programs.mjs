@@ -32,7 +32,9 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   // Skid marks need their own vertex layout. Combining their seven attributes
   // with trail inputs, position and the instance matrix overflows 16 locations.
   if (v.includes('attribute vec4 aSkid;')) return null;
-  if (has('uTrailScroll')) return 'trail';
+  // The launch totem's light ribbon has a stream of its own. With the radiance streams it made 17
+  // locations, the shared program could not link, and no Swarm run started.
+  if (has('uTrailScroll') || v.includes('attribute vec3 aRib;')) return 'trail';
   // Backdrops and their stellar layers share the sky projection. Only the
   // stars add custom attributes, leaving the combined layout at six.
   // The wormhole uses the same sky quad and already-bound L1 nebula sampler.
