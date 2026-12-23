@@ -14,7 +14,9 @@ export function submitResidentPicture(owner, picture, draw, boundary = null) {
     if (!node.visible && node !== picture) return;
     const proxy = node.geometry && node.material
       && (node.userData.spacefaceInstanceProxy || node.userData.spacefaceStaticBatchProxy);
-    if ((node.isMesh || proxy) && !node.userData.sharedContactShadow && !node.material?.transparent) {
+    // Glass needs the copied picture behind it, which only its own pass prepares.
+    if ((node.isMesh || proxy) && !node.userData.sharedContactShadow && !node.material?.transparent
+        && !(node.material?.transmission > 0)) {
       // A borrowed leaf may have layer zero disabled in favour of its pool.
       // The pool was checked for a *submitted* slot before reaching here.
       const visible = node.visible, mask = node.layers.mask, isMesh = node.isMesh;

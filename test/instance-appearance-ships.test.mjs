@@ -511,3 +511,17 @@ test('DRAW13 E lamp phase, flash and wear update only their own row', t => {
   assert.equal(a.sfBodyLight.getX(0), 0);
   assert.deepEqual(b.sfBodyPaint.data.array, other);
 });
+
+test('a body carried for one more picture leaves out glass, which needs its own pass', () => {
+  const root = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+  const prism = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshPhysicalMaterial({ transmission: 0.8 }));
+  root.add(hull, prism);
+  const owner = { scene: new THREE.Scene(), cam: { obj: null }, renderer: { info: { render: { calls: 0 } } } };
+  const drawn = [];
+  assert.equal(submitResidentPicture(owner, root, node => {
+    drawn.push(node);
+    owner.renderer.info.render.calls++;
+  }), true);
+  assert.deepEqual(drawn, [hull]);
+});
