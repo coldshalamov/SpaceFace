@@ -68,10 +68,10 @@ public static class SpaceFaceGameJob
             ulong safeCommit = Math.Min(availableCommit - CommitReserveMiB,
                 ToMiB(memory.PhysicalAvailable, memory.PageSize) - PhysicalReserveMiB);
             requested = Math.Min(requested, 8192UL);
-            // A Swarm fight commits about 4.5 GiB. Started on the scraps the tests left over it dies
+            // A Swarm fight commits 4.5 to 5.5 GiB. Started on the scraps the tests left over it dies
             // halfway and wastes its turn, so wait a while for room; a run of tests waits for its
             // share the same way instead of failing. The limits below still decide.
-            ulong wanted = Math.Min(commitLimitMiB > 0 ? 1024UL : 4608UL, requested);
+            ulong wanted = Math.Min(commitLimitMiB > 0 ? 1024UL : 5632UL, requested);
             var roomWait = System.Diagnostics.Stopwatch.StartNew();
             while (roomWait.ElapsedMilliseconds < roomWaitMs &&
                 Math.Min(safeCommit, RemainingBudget(jobPath,

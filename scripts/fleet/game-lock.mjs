@@ -393,7 +393,7 @@ if (windows && held) {
   childEnv[WINDOWS_ENV] = JSON.stringify({ path: focused ? null : LOCK, owner: held, stopPath, jobPath, commandLine,
     commitLimitMiB: focused ? Math.min(4096, commitLimitMiB || (pureSim ? 3072 : 2048)) : commitLimitMiB,
     // How long a run waits for enough memory before it takes what there is.
-    roomWaitMs: Math.max(0, Number(process.env.SF_LOCK_ROOM_WAIT_S ?? 120) || 0) * 1000 });
+    roomWaitMs: Math.max(0, Number(process.env.SF_LOCK_ROOM_WAIT_S ?? 240) || 0) * 1000 });
   child = spawn(WINDOWS_HOST, WINDOWS_ARGS, childOptions);
 } else {
   if (windows) childOptions.detached = true;
