@@ -484,6 +484,14 @@ export const runSession = {
       // A resume keeps the interrupted run's own practice flag — the door's payload may not name it.
       next.practice = request?.practice === true
         || (resume != null && resume.run != null && resume.run.practice === true);
+      next.telemetry ??= {};
+      if (request?.hullId === 'ship_saucer') {
+        next.telemetry.hullId = request.hullId;
+        if (request.saucerFlight && next.practice && isSwarmRuleset(ruleset)) {
+          next.telemetry.saucerFlight = true;
+          next.credits = 0;
+        }
+      }
       this._retireSerial = (this._retireSerial || 0) + 1;
       next.retireToken = this._retireSerial;
       if (!next.telemetry || typeof next.telemetry !== 'object') next.telemetry = {};
@@ -588,7 +596,7 @@ export const runSession = {
   // shows up as a missing award instead of a silent drain.
   award(request) {
     const run = this._writableRun(request);
-    if (!run) return false;
+    if (!run || run.telemetry?.saucerFlight) return false;
     const credits = toNonNegativeInt(request && request.credits);
     const xp = toNonNegativeInt(request && request.xp);
     const reason = toReason(request && request.reason);

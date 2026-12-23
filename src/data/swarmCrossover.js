@@ -7,9 +7,9 @@
 //     registers the read port below, so systems that cannot import it (ships.js sits upstream
 //     of survivalMutators → survivalRecords) still answer "earned?" off the one bag.
 //
-//   * THE FIRST ENTRY is the Saucer. Clearing Round 30 in Swarm earns the hull. The Adventure
+//   * THE FIRST ENTRY is the Saucer. Clearing Round 10 in Swarm earns the hull. The Adventure
 //     research route is retired (§11 decision 3). Once the ledger carries it, Adventure
-//     shipyards sell the hull like any other earned line. Credits never cross.
+//     shipyards issue one free hull per profile. Credits never cross.
 //
 //   * THE SECOND ENTRY is the Yard Chit. Clearing Round 20 in Swarm earns a credential
 //     that every Adventure berth can read from the same ledger. Docked yards take a tenth
@@ -30,7 +30,7 @@ import { WEAPONS } from './weapons.js';
 import { SHIPS } from './ships.js';
 import { SWARM_RANK_TRAITS, SWARM_RANK_BOUNCE_ID, SWARM_RANK_FLAME_ID, SWARM_RANK_MIND_ID } from './swarmRanks.js';
 
-export const SWARM_SAUCER_EARN_WAVE = 30;
+export const SWARM_SAUCER_EARN_WAVE = 10;
 export const SWARM_YARD_CHIT_EARN_WAVE = 20;
 export const SWARM_YARD_CHIT_SERVICE_DISCOUNT = 0.10;
 
@@ -90,7 +90,7 @@ export const SWARM_CROSSOVER_CATALOG = Object.freeze([
     defId: 'ship_saucer',
     name: 'Saucer',
     earnWave: SWARM_SAUCER_EARN_WAVE,
-    blurb: 'Clear Round 30 in Swarm — the disc answers at any Adventure shipyard.',
+    blurb: 'Clear Round 10 in Swarm. First hull free in Adventure.',
   }),
   Object.freeze({
     id: 'permit:yard_chit',
@@ -143,6 +143,9 @@ export function migrateCrossover(raw) {
       wave: Number.isInteger(rec.wave) && rec.wave > 0 ? rec.wave : null,
       at: typeof rec.at === 'string' && rec.at ? rec.at : null,
     };
+  }
+  for (const key of ['saucerOffered', 'saucerFlown', 'saucerClaimed']) {
+    if (raw?.[key] === true) out[key] = true;
   }
   out.seenWeapons = migrateSeenBag(raw && raw.seenWeapons, WEAPON_IDS);
   out.seenHulls = migrateSeenBag(raw && raw.seenHulls, HULL_IDS);
@@ -199,7 +202,7 @@ export function adventureSourceClueForWeapon(weaponId) {
 
 /** One crisp Adventure line for a hull the Swarm run put the pilot inside. */
 export function adventureSourceClueForHull(hullId) {
-  if (hullId === 'ship_saucer') return 'Clear Swarm Round 30, then buy at any Adventure shipyard';
+  if (hullId === 'ship_saucer') return 'Clear Round 10 in Swarm. First hull free in Adventure.';
   const def = HULL_BY_ID.get(hullId);
   if (!def) return null;
   const price = Number(def.price);
@@ -211,7 +214,9 @@ export function adventureSourceClueForHull(hullId) {
 export function swarmShopWindowEntries(crossover) {
   const bag = migrateCrossover(crossover);
   const out = [];
+  const hidden = !saucerRevealed(bag);
   for (const [defId, rec] of Object.entries(bag.seenWeapons)) {
+    if (hidden && defId.startsWith('wpn_saucer_')) continue;
     const def = WEAPON_BY_ID.get(defId);
     out.push({
       kind: 'weapon', defId,
@@ -221,6 +226,7 @@ export function swarmShopWindowEntries(crossover) {
     });
   }
   for (const [defId, rec] of Object.entries(bag.seenHulls)) {
+    if (hidden && defId === 'ship_saucer') continue;
     const def = HULL_BY_ID.get(defId);
     out.push({
       kind: 'hull', defId,
@@ -235,7 +241,7 @@ export function swarmShopWindowEntries(crossover) {
 
 /**
  * A settled Swarm run earns each reward whose round it cleared. A checkpoint start at
- * Round 21 that clears Round 30 earns the Saucer but skips Round 20 and the Yard Chit.
+ * Round 21 skips both the Saucer and the Yard Chit.
  * A run starting at Round 31 skips both. Practice runs earn nothing.
  */
 export function crossoverFactsFor(result = {}) {
@@ -248,6 +254,27 @@ export function crossoverFactsFor(result = {}) {
   const practice = src.practice === true
     || (src.recordRules && src.recordRules.mode === 'practice');
   return { ruleset, practice, startWave, lastClearedWave: lastCleared };
+}
+
+export function saucerRevealed(bag) {
+  return !!bag?.earned?.['hull:ship_saucer'] || bag?.saucerFlown === true;
+}
+
+export function saucerFlightAvailable(profile) {
+  const bag = profile?.crossover;
+  return bag?.saucerOffered === true && !saucerRevealed(bag);
+}
+
+// Old histories carry the cleared span. Entering a round alone never qualifies.
+export function recoverSaucerProgress(bag, row) {
+  const facts = crossoverFactsFor(row);
+  if (facts.ruleset !== 'swarm' || facts.practice || row.circuit || row.recordRules?.circuit
+    || row.recordRules?.mode === 'swarm_circuit') return;
+  const last = Number.isInteger(row.lastRoundCleared) ? row.lastRoundCleared : facts.lastClearedWave;
+  if (facts.startWave <= 5 && last >= 5) bag.saucerOffered = true;
+  if (facts.startWave <= SWARM_SAUCER_EARN_WAVE && last >= SWARM_SAUCER_EARN_WAVE) {
+    bag.earned['hull:ship_saucer'] ??= { wave: last, at: row.recordedAt || null };
+  }
 }
 
 export function crossoverEarnedByRun(facts = {}) {
@@ -295,8 +322,14 @@ export function crossoverHullIds(crossover) {
 /* ---------------------------------------------------------------------------------------------- */
 
 let _crossoverReader = null;
+let _claimSaucer = null;
 
-export function registerCrossoverReader(fn) {
+export function claimFirstSaucer() {
+  return _claimSaucer?.() === true;
+}
+
+export function registerCrossoverReader(fn, claimSaucer) {
+  if (claimSaucer) _claimSaucer = claimSaucer;
   _crossoverReader = typeof fn === 'function' ? fn : null;
 }
 

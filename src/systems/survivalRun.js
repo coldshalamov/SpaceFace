@@ -40,6 +40,7 @@ import {
 } from './survivalSwarm.js';
 import { isExtractionWindow, partialBankOffer } from './survivalExtraction.js';
 import { ensureFoundryHall } from './foundryHallRuntime.js';
+import { TICKS_PER_SECOND } from '../core/clock.js';
 import { planSurvivalRound } from '../runtime/survivalRoundPlan.js';
 import {
   compileChallenge,
@@ -55,7 +56,7 @@ import {
   beginGhostRecording,
   clearSwarmResume,
   loadCrucibleMeta,
-  sampleGhostPoseFromState,
+  sampleGhostPoseFromState, takeSaucerFlight,
   swarmResumeFor,
   writeSwarmResume,
 } from './survivalRecords.js';
@@ -225,7 +226,18 @@ export const survivalRun = {
 
     this._runTick += 1;
     this._phaseTicks += 1;
-    sampleGhostPoseFromState(this.state);
+    if (run.telemetry?.saucerFlight && run.phase === 'active') {
+      if (this.state.mode !== 'flight') return;
+      // Loading prepares the active phase before the pilot owns the controls.
+      if (!this._discTicks) takeSaucerFlight();
+      this._discTicks++;
+      run.telemetry.discharge = this._discTicks >= 29 * TICKS_PER_SECOND;
+      if (this._discTicks >= 30 * TICKS_PER_SECOND) {
+        this._emit('run:endRequested', { outcome: 'aborted', reason: 'saucer_departed', tick: this.state.tick });
+      }
+      return;
+    }
+    if (!run.telemetry?.saucerFlight) sampleGhostPoseFromState(this.state);
 
     const phase = run.phase;
     if (phase === 'loadout') {
@@ -273,6 +285,7 @@ export const survivalRun = {
   },
 
   _resetMachine() {
+    this._discTicks = 0;
     this._kiln = null;
     this._runTick = 0;
     this._phaseTicks = 0;
@@ -315,6 +328,7 @@ export const survivalRun = {
    * does. Non-swarm rulesets and malformed bags write nothing.
    */
   _writeSwarmResume(run) {
+    if (run?.telemetry?.saucerFlight) return;
     if (!isSwarmRuleset(run && run.ruleset)) return;
     // Only a run that has flown a round leaves a slot. The opening stop (round 0, or a checkpoint
     // start parked one below its first round) resumes to exactly what PLAY gives.
@@ -375,6 +389,7 @@ export const survivalRun = {
   // the live purse or advancing the counter here would pay partial kills twice.
   checkpointForQuit() {
     const run = liveSurvivalRun(this.state);
+    if (run?.telemetry?.saucerFlight) return;
     if (!run || !isSwarmRuleset(run.ruleset) || run.phase === 'victory' || run.phase === 'ended') return;
     if (run.phase === 'draft' || run.phase === 'refit') return this._writeSwarmResume(run);
     return this._keepCheckpoint(run);
@@ -389,7 +404,7 @@ export const survivalRun = {
 
   _onRunEnded({ reason, outcome } = {}) {
     const run = liveSurvivalRun(this.state);
-    if (run && isSwarmRuleset(run.ruleset)) {
+    if (run && !run.telemetry?.saucerFlight && isSwarmRuleset(run.ruleset)) {
       if (outcome === 'victory' || outcome === 'defeat' || reason === 'player_retired' || reason === 'extracted') {
         clearSwarmResume();
       } else {
@@ -405,7 +420,7 @@ export const survivalRun = {
     // A fresh Swarm launch (PLAY, a checkpoint start — anything that did not press Resume)
     // retires the previous run's slot up front: quitting the new run in round 1 must not
     // resurrect "Resume round N" for a run the player already replaced.
-    if (run0 && isSwarmRuleset(run0.ruleset)
+    if (run0 && !run0.telemetry?.saucerFlight && isSwarmRuleset(run0.ruleset)
       && !(payload && payload.swarmResumed === true)) {
       this._foundryHeadingPending = true;
       try { clearSwarmResume(); } catch { /* best-effort — a store failure must not stall a start */ }
@@ -535,7 +550,7 @@ export const survivalRun = {
     // on draft entry, and the tick machine carries draft→wave_intro once flight resumes —
     // so a run can only reach wave one through the shop the way every later wave does.
     if (isSwarmRuleset(run.ruleset)) {
-      installRunHulls(this.state, run.telemetry?.hangar || loadCrucibleMeta().hangar);
+      if (!run.telemetry?.saucerFlight) installRunHulls(this.state, run.telemetry?.hangar || loadCrucibleMeta().hangar);
       // S4 one-press Swarm: a quick-start run carries its no-armory contract on telemetry —
       // the hangar stamp still applies and the purse still lands, but the opening stop is
       // round 1 in flight instead of the draft. Later waves draft normally (every swarm wave

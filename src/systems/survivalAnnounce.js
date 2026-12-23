@@ -592,6 +592,7 @@ export const survivalAnnounce = {
    * collapse a wave's whole announcement into one.
    */
   _say(channel, id, text, ttl, opts = null) {
+    if (this.state.run?.telemetry?.saucerFlight) return false;
     const forced = !!(opts && opts.force);
     if (!text) return false;
     if (forced) {

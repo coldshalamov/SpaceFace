@@ -648,7 +648,7 @@ function baseServiceQuote(type, state, entity) {
     const owned = Array.isArray(p.ownedShips) ? p.ownedShips[index] : null;
     // Same hull the recovery plan would price: owned record, then the live entity's defId.
     const quote = recoveryCostQuote(
-      (owned && owned.defId) || (entity && entity.data && entity.data.defId) || 'ship_kestrel', ins);
+      (owned && owned.defId) || (entity && entity.data && entity.data.defId) || 'ship_kestrel', ins, owned);
     const active = quote.insured === true;
     const deductible = quote.deductibleCr;
     const recovery = 'cargo loss still applies';

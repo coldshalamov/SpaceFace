@@ -1534,6 +1534,14 @@ export const survivalResults = {
   _publish(outcome) {
     const run = this.state && this.state.run;
     if (!run || run.kind !== 'survival') return;
+    if (run.telemetry?.saucerFlight) {
+      if (this._resultEnded) return;
+      this._result = { saucerFlight: true, ruleset: SWARM_RULESET, seed: run.seed };
+      this._resultEnded = true;
+      this._resultSeq = (this._resultSeq || 0) + 1;
+      this._announceResults(this._result);
+      return;
+    }
     // A terminal record is locked: redundant run:ended/transition receipts while the run sits
     // ended cannot rewrite it. A publish that ran while the run was still live — a raw abort
     // receipt landing in loadout — is not a terminal record: the same run may still reach a

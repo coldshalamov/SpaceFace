@@ -587,7 +587,7 @@ test('the opening armory fits the door hull — foreign hulls wait for round 1',
   assert.equal(hulls[0]._flying, true);
 });
 
-test('an unearned crossover hull is a locked goal on the shelf, never a sale', () => {
+test('an unearned crossover hull stays off the shelf', () => {
   const h = boot();
   beginSwarm(h, { stake: 'exhibition' });
   landPurse(h, 'exhibition');
@@ -599,9 +599,7 @@ test('an unearned crossover hull is a locked goal on the shelf, never a sale', (
   transition(h, 'active', 'cleanup');
   transition(h, 'cleanup', 'draft');
   const saucer = survivalDraft.currentOffers().find((o) => o.id === 'hull_ship_saucer');
-  assert.ok(saucer, 'the saucer rides the shelf as the visible goal');
-  assert.equal(saucer.available, false, 'no ledger earn, no sale');
-  assert.match(saucer.unavailableReason || '', /earned/i, 'the row names the earn');
+  assert.equal(saucer, undefined);
   // Even a fat wallet cannot buy past the ledger — the door refuses the pick the same way.
   h.bus.emit('run:awardRequested', { credits: 99999, reason: 'test:rich' });
   const ownedBefore = h.state.player.ownedShips.length;

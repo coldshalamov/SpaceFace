@@ -613,6 +613,7 @@ export const swarmJuice = {
   },
 
   _onWavePlanned(payload) {
+    if (this.state.run?.telemetry?.saucerFlight) return;
     const run = liveSwarmRun(this.state);
     if (!run || !payload || !Number.isInteger(payload.wave)) return;
     const wave = payload.wave;

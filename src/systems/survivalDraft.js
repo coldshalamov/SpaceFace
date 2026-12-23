@@ -1329,10 +1329,10 @@ export const survivalDraft = {
       if (opening && ship.id !== flyingId) continue;
       const ownedIndex = ownedList.findIndex((entry) => entry && entry.defId === ship.id);
       const owned = ownedIndex >= 0 ? ownedList[ownedIndex] : null;
-      // The door refuses an unearned crossover hull (the Saucer) as a pick; the shelf refuses
-      // it as a sale the same way — visible as the goal, never buyable. Same ledger, same law.
+      // The crossover hull joins the shelf only once earned. Same ledger, same law.
       const earnId = typeof ship.swarmEarned === 'string' && ship.swarmEarned ? ship.swarmEarned : null;
       const locked = !!earnId && !owned && !swarmCrossoverEarned(earnId);
+      if (ship.id === SAUCER_ID && locked) continue;
       const earnRow = earnId ? SWARM_CROSSOVER_CATALOG.find((row) => row.id === earnId) : null;
       // setActiveShip refuses the swap when the run's hold is heavier than the new hull takes —
       // the row must say so up front, because the charge is real by the time the cradle would.

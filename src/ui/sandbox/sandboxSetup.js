@@ -213,6 +213,7 @@ export function buildSandboxLaunchConfig(baseConfig = {}, overrides = {}) {
       }
       if (overrides.openingLesson === true) out.openingLesson = true;
       if (overrides.practice === true) out.practice = true;
+      if (overrides.saucerFlight && out.practice && out.shipId === 'ship_saucer') out.saucerFlight = true;
       if (typeof overrides.dailyDateKey === 'string') out.dailyDateKey = overrides.dailyDateKey;
       if (typeof overrides.weeklyMutatorId === 'string') out.weeklyMutatorId = overrides.weeklyMutatorId;
       if (Array.isArray(overrides.challengeMutators)) {
@@ -423,6 +424,7 @@ function gameNewOptionsForSandboxConfig(config) {
       swarmThreats: config.swarmThreats,
       openingLesson: config.openingLesson,
       practice: config.practice,
+      saucerFlight: config.saucerFlight,
       dailyDateKey: config.dailyDateKey,
       weeklyMutatorId: config.weeklyMutatorId,
       challengeMutators: config.challengeMutators,
@@ -1438,6 +1440,8 @@ export function applySandboxSetup(ctx, config) {
         ctx.bus.emit('run:beginRequested', {
           kind: 'survival',
           ruleset: launchRuleset,
+          saucerFlight: cfg.saucerFlight === true,
+          hullId: setup.hullId,
           newPilot: launchRuleset === SWARM_RULESET ? cfg.newPilot : undefined,
           seed: setup.seed,
           arenaId: setup.arenaId,
@@ -1474,7 +1478,7 @@ export function applySandboxSetup(ctx, config) {
         // kind survival at phase loadout with this seed. A refused begin (a live run in the way)
         // must not credit a foreign wallet. A resume launch carries its wallet inside the
         // record — a stake or checkpoint purse on top would pay the same purse twice.
-        if (launchRuleset === SWARM_RULESET && !(cfg.swarmResume && typeof cfg.swarmResume === 'object')) {
+        if (!cfg.saucerFlight && launchRuleset === SWARM_RULESET && !(cfg.swarmResume && typeof cfg.swarmResume === 'object')) {
           const run = ctx.state && ctx.state.run;
           // SWARM-06: Thin Purse takes its factor off the stake purse before the armory ever
           // sees it — the wager's own blurb ("the stake purse halves") is the contract.

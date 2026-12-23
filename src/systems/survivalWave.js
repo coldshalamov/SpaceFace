@@ -385,6 +385,8 @@ export const survivalWave = {
   // ---- receipts -------------------------------------------------------------
 
   _onWavePlanned(payload) {
+    // The test flight has only the Brood cohort. No ship schedule or quota.
+    if (this.state.run?.telemetry?.saucerFlight) return;
     const run = liveSurvivalRun(this.state);
     if (!run) return;
     const sourcePlan = payload && payload.plan;

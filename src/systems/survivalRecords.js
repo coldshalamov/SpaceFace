@@ -59,7 +59,7 @@ import {
   crossoverFactsFor,
   emptyCrossover,
   migrateCrossover,
-  registerCrossoverReader,
+  registerCrossoverReader, recoverSaucerProgress, saucerFlightAvailable,
 } from '../data/swarmCrossover.js';
 import { SWARM_RANK_TRAITS, swarmRunRank } from '../data/swarmRanks.js';
 import { KNOWN_TRICK_IDS, STUNT_VARIANT_NAMES, TRICK_DEFINITIONS } from '../combat/stuntRecognition.js';
@@ -1177,6 +1177,7 @@ function migrateProfile(raw) {
     lineMeta: migrateLineMeta(src.lineMeta),
     resume: normalizeSwarmResume(src.resume),
   };
+  for (const row of history) recoverSaucerProgress(profile.crossover, row);
   // V2 was previously a future version and may already contain fields this build does not own.
   if (version >= 2) {
     for (const key of Object.keys(src)) {
@@ -1794,6 +1795,9 @@ export function mergeCrucibleProfiles(primary, secondary) {
   const crossA = migrateCrossover(a.crossover);
   const crossB = migrateCrossover(b.crossover);
   out.crossover = migrateCrossover({
+    saucerOffered: crossA.saucerOffered || crossB.saucerOffered,
+    saucerFlown: crossA.saucerFlown || crossB.saucerFlown,
+    saucerClaimed: crossA.saucerClaimed || crossB.saucerClaimed,
     earned: { ...crossB.earned, ...crossA.earned },
     seenHulls: { ...crossB.seenHulls, ...crossA.seenHulls },
     seenWeapons: { ...crossB.seenWeapons, ...crossA.seenWeapons },
@@ -1847,6 +1851,8 @@ export function recordRulesFor(result = {}, run = {}) {
   else if (result.circuit != null || (run.telemetry && run.telemetry.circuit != null)
     || provided.circuit != null) rules.mode = 'swarm_circuit';
   else rules.mode ??= result.ruleset ?? run.ruleset ?? run.kind ?? null;
+  if (provided.saucer || [result.hullId, result.swarmBuild?.hullId, run.telemetry?.hullId,
+    result.openingEquipment?.hullId].includes('ship_saucer')) rules.saucer = true;
   rules.arenaId ??= result.arenaId ?? run.arenaId ?? null;
   rules.mutators = normalizeMutators(provided.mutators ?? result.mutators ?? run.mutators);
   const circuitSrc = result.circuit ?? run.telemetry?.circuit;
@@ -2347,6 +2353,7 @@ function hangarBankInput(result, run) {
 }
 
 export function settleCrucibleRun({ result, run, profile = null, storage = liveStorage() } = {}) {
+  if (run?.telemetry?.saucerFlight || result?.saucerFlight) return null;
   const loaded = profile ? migrateProfile(profile) : loadCrucibleMeta(storage);
   // RC-CRUCIBLE-DOOR (row 481): the drill's promise — "no records, no rewards, nothing carried
   // back". recordRulesFor is the one normalization: an explicit practice flag on either input
@@ -2451,7 +2458,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
     compact.ladderDelta = ladderEval.delta;
   }
   // SWARM-06: the crossover ledger — a Swarm run whose cleared span covers an earn wave (the
-  // Zone 3 boss for the Saucer) writes the proof here. Practice runs and non-swarm rulesets
+  // Round 10 boss for the Saucer) writes the proof here. Practice runs and non-swarm rulesets
   // earn nothing; already-earned ids never re-fire (applyCrossoverResult owns both laws).
   // SWARM-08 B5 — a Circuit journey proves nothing on the ordinary Swarm crossover ledger.
   const crossEval = isCircuit
@@ -2460,6 +2467,7 @@ export function settleCrucibleRun({ result, run, profile = null, storage = liveS
       ...crossoverFactsFor(compact),
       at: recordedAt,
     });
+  if (!isCircuit && !isPractice) recoverSaucerProgress(crossEval.crossover, compact);
   if (crossEval.earned.length) {
     compact.crossoverEarned = crossEval.earned.map((entry) => entry.id);
   }
@@ -2592,7 +2600,20 @@ registerCrossoverReader(() => {
   } catch {
     return null;
   }
+}, () => {
+  const profile = loadCrucibleMeta();
+  const ledger = profile.crossover;
+  if (!ledger.earned['hull:ship_saucer'] || ledger.saucerClaimed) return false;
+  ledger.saucerClaimed = true;
+  return saveCrucibleMeta(profile);
 });
+
+export function takeSaucerFlight() {
+  const profile = loadCrucibleMeta();
+  if (!saucerFlightAvailable(profile)) return false;
+  profile.crossover.saucerFlown = true;
+  return saveCrucibleMeta(profile);
+}
 
 // Row 489: the same read port for the Line ledger — ships.js's buy gate reads
 // it without an import cycle; a missing reader is the empty ledger.

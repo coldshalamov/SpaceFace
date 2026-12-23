@@ -4306,14 +4306,14 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           (yard.usedHull ? `\u00a0\u00b7 used\u00a0hull` : yard.offer ? `\u00a0\u00b7 yard\u00a0offer` : '');
         const hullLabel = yard.usedHull ? `Used ${s.name}${yard.usedHull.callsign ? ' \u00b7 ' + yard.usedHull.callsign : ''}` : s.name;
         const price = yard.price;
-        const priceWord = price > 0 ? fmt(price) + ' credits' : 'owned';
+        const priceWord = price > 0 ? fmt(price) + ' credits' : yard.free ? 'free' : 'owned';
         const hullThumb = itemThumbHtml({ hullId: s.id, kind: 'hull' }, { size: 'sm', showPips: false, className: 'sx-sw-row__thumb' });
         return (
           `<button type="button" ${stationControlAttrs('preview-hull')} class="k-row sx-sw-row${on}" data-buy="${escapeHtml(s.id)}" data-why="${escapeHtml(s.name)} · ${escapeHtml(roleLabel)}" aria-label="Preview ${escapeHtml(hullLabel)}, ${escapeHtml(roleLabel)}, ${escapeHtml(priceWord)}" aria-pressed="${s.id === buyId}" aria-selected="${s.id === buyId}">` +
             hullThumb +
             `<span class="k-row__name sx-sw-row__body"><span class="sx-sw-row__name">${escapeHtml(hullLabel)}</span>` +
               `<span class="k-row__sub sx-sw-row__sub">${escapeHtml(subLabel)}</span></span>` +
-            `<span class="k-row__num sx-sw-row__price">${price > 0 ? fmt(price) : 'Owned'}</span>` +
+            `<span class="k-row__num sx-sw-row__price">${price > 0 ? fmt(price) : yard.free ? 'Free' : 'Owned'}</span>` +
           `</button>`
         );
       }).join('');
@@ -4387,7 +4387,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // the title is set in a 229px column: the hull's name keeps the line and the callsign takes the
       // next one, where a joined label broke as "Used" / "Wasp ·" / "Marrow"
       const hullLabel = usedHull ? `Used ${def.name}` : def.name;
-      const buyLabel = usedHull ? 'Buy used hull' : 'Buy ship';
+      const buyLabel = yard.free ? 'Claim ship' : usedHull ? 'Buy used hull' : 'Buy ship';
       const price = yard.price;
       const afford = price <= credits;
       const isOwned = !usedHull && owned().some((s) => s.defId === def.id);
@@ -4417,7 +4417,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       sideEl.innerHTML =
         `<h3 class="k-t-sub sx-sw-side__name">${entitySpanHtml('hull:' + def.id, escapeHtml(hullLabel))}${usedHull?.callsign ? `<span class="sx-sw-side__callsign">${escapeHtml(usedHull.callsign)}</span>` : ''}</h3>` +
         `<p class="sx-sw-side__class">${escapeHtml(sideClass)}</p>` +
-        `<div class="k-hero sx-sw-side__hero"><span class="k-hero__n">${price > 0 ? fmt(price) : 'Starter'}</span><span class="k-hero__w">${price > 0 ? (usedHull ? 'credits · used hull' : yard.offer ? 'credits · yard offer' : 'credits') : 'hull'}</span></div>` +
+        `<div class="k-hero sx-sw-side__hero"><span class="k-hero__n">${price > 0 ? fmt(price) : yard.free ? 'Free' : 'Starter'}</span><span class="k-hero__w">${price > 0 ? (usedHull ? 'credits · used hull' : yard.offer ? 'credits · yard offer' : 'credits') : 'hull'}</span></div>` +
         (usedHull ? `<p class="k-sentence sx-muted">${escapeHtml(usedHull.scarSentence)} ${escapeHtml(usedHull.deedLine)} Thrusters bored out; pulls harder than stock.</p>` : '') +
         // Engineering readings do not lead the buy decision; they are one press away.
         `<details class="sx-sw-side__details">` +

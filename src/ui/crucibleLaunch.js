@@ -21,6 +21,7 @@ import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { decodeSwarmCourse } from '../data/swarmQuickStart.js';
+import { saucerFlightAvailable } from '../data/swarmCrossover.js';
 import { loadCrucibleMeta, saveCrucibleMeta, normalizeBestLine, roundProgress } from '../systems/survivalRecords.js';
 import { BLOCK_RULESET } from '../systems/survivalRun.js';
 import { POWERED_CONVEYOR_RULESET } from '../data/survivalMutators.js';
@@ -252,6 +253,7 @@ export function crucibleLaunchConfig(setup, ruleset = CRUCIBLE_DEFAULT_RULESET, 
     swarmThreats: Array.isArray(extras.swarmThreats) ? extras.swarmThreats : undefined,
     openingLesson: extras.openingLesson === true,
     practice: extras.practice === true,
+    saucerFlight: extras.saucerFlight === true,
     dailyDateKey: extras.dailyDateKey,
     weeklyMutatorId: extras.weeklyMutatorId,
     challengeMutators: extras.challengeMutators,
@@ -292,6 +294,15 @@ export function requestCrucibleRun(bus, setup, ruleset = CRUCIBLE_DEFAULT_RULESE
   // remembered or coded pick of it onto the default Swarm course above.
   const requested = normalizeCrucibleRuleset(ruleset);
   const resolved = requested;
+  if (setup.saucerFlight === true) {
+    if (!saucerFlightAvailable(loadCrucibleMeta())) return false;
+    const trial = crucibleHullSetupFor({ hullId: 'ship_saucer', seed: setup.seed });
+    if (!trial.ok) return false;
+    requestSandboxGame(bus, crucibleLaunchConfig(trial.value, SWARM_RULESET, {
+      practice: true, saucerFlight: true, openArmoryBeforeRound1: false,
+    }));
+    return true;
+  }
   const dailyDateKey = typeof setup.dailyDateKey === 'string' && setup.dailyDateKey
     ? setup.dailyDateKey
     : null;

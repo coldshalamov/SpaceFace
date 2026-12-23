@@ -71,7 +71,7 @@ import {
   shouldAdmitScar,
 } from '../combat/hullScars.js';
 import { cleanShipName, hullNameForOwnedShip } from '../data/hullIdentity.js';
-import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned, swarmMilestoneFittingStocked } from '../data/swarmCrossover.js';
+import { SWARM_CROSSOVER_CATALOG, swarmRigLedger, claimFirstSaucer, swarmCrossoverEarned, swarmMilestoneFittingStocked } from '../data/swarmCrossover.js';
 import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { hash32 } from '../core/rng.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
@@ -241,6 +241,12 @@ function impoundOfferFor(state, defId) {
 /** The purchase screen and its intent quote the same concrete hull at the current dock. */
 export function shipyardPurchaseQuote(state, defId) {
   const yard = shipyardHullInfo(defId, dockedShopStationId(state));
+  if (defId === SAUCER_ID) {
+    const ledger = swarmRigLedger();
+    const listed = !!ledger.earned['hull:ship_saucer'];
+    const free = listed && !ledger.saucerClaimed;
+    return { ...yard, listed, free, price: free ? 0 : SHIP_BY_ID.get(defId).price, usedHull: null };
+  }
   const usedHull = impoundOfferFor(state, defId);
   return usedHull
     ? { ...yard, listed: true, price: usedHull.price, offer: false, usedHull }
@@ -548,7 +554,7 @@ function resaleJoinEnglish(bits) {
  * empty list and the plain half. Pure: same record in, same quote out, nothing mutated.
  */
 export function deedResaleQuote(owned, shipDef) {
-  const rawBase = shipDef && (shipDef.buyback != null ? shipDef.buyback : shipDef.price);
+  const rawBase = owned?.freeSaucer === true ? 0 : shipDef && (shipDef.buyback != null ? shipDef.buyback : shipDef.price);
   const base = Number.isFinite(Number(rawBase)) ? Math.max(0, Number(rawBase)) : 0;
   const hull = owned && owned.livingHull;
   const renown = livingHullRenown(hull);
@@ -3040,7 +3046,8 @@ export const ships = {
     const p = this.state.player;
     if (!def) return false;
     // FB-062 — a yard's shopOffers price is the price on the chit, the same rule modules follow.
-    const offer = grant ? null : stationShopOffer(def, dockedShopStationId(this.state));
+    const offer = grant ? null : defId === SAUCER_ID
+      ? shipyardPurchaseQuote(this.state, defId) : stationShopOffer(def, dockedShopStationId(this.state));
     const price = offer ? offer.price : (def.price || 0);
     // grant=true: crafted ship — materials were the cost, tech already gated by the blueprint.
     if (!grant) {
@@ -3052,11 +3059,13 @@ export const ships = {
         this.bus.emit('toast', { text: purchaseFundingText(def, price, p.credits), kind: 'error', ttl: 3 });
         return false;
       }
+      if (offer?.free && !claimFirstSaucer()) return false;
       if (price) this.bus.emit('economy:chargeCredits', { amount: price, reason: 'buyShip:' + defId });
     }
     const slots = buildSlotList(def);
     p.ownedShips.push({
       defId,
+      ...(offer?.free ? { freeSaucer: true } : {}),
       starterHull: false,
       fittings: new Array(slots.length).fill(null),
       fittedInstances: {},

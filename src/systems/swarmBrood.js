@@ -837,7 +837,9 @@ export function createBroodEngine(deps = {}) {
     rng = mulberry32(broodStreamSeed(seed, w));
     // Late families replace mites. They do not add a second population on top of the plan.
     // The Machine folds last — the second faction spends out of what the late fold left.
-    pendingPlan = foldMachinePlan(foldBroodLatePlan(swarmBroodPlan(w, rng), w), w);
+    pendingPlan = run?.telemetry?.saucerFlight
+      ? [{ id: 'mite', count: 128 }]
+      : foldMachinePlan(foldBroodLatePlan(swarmBroodPlan(w, rng), w), w);
     // The Tendril's wave arms the body: the engine waits for the champion hull to materialize
     // (a real entity, stamped by its catalog id) and trails the chain behind it.
     tendrilMode = swarmBroodBossFor(w) === SWARM_BROOD_TENDRIL_ID;
@@ -1056,7 +1058,8 @@ export function createBroodEngine(deps = {}) {
     // bodies never overlap each other or ships.
     // Hive rooms already split the wave into an immediate share and a sac-birthed reserve,
     // so never double-defer a Hive room's immediate share behind pack cadence.
-    const stagedPacks = liveWave <= BROOD_COMPOSED_MAX_WAVE && sacBudget <= 0;
+    const disc = state.run?.telemetry?.saucerFlight;
+    const stagedPacks = !disc && liveWave <= BROOD_COMPOSED_MAX_WAVE && sacBudget <= 0;
     for (const part of pendingPlan) {
       const famIdx = familyIndex.get(part.id);
       if (famIdx == null) continue;
@@ -1071,12 +1074,12 @@ export function createBroodEngine(deps = {}) {
       }
       let owed = part.count - batch;
       const rad = liveFamilyRadius[famIdx];
-      const gateChunk = stagedPacks ? batch : Math.max(1, Math.ceil(batch / GATE_RING.length));
-      const jitter = stagedPacks ? BROOD_SPAWN_JITTER_WU : 22;
+      const gateChunk = disc || stagedPacks ? batch : Math.max(1, Math.ceil(batch / GATE_RING.length));
+      const jitter = disc ? 160 : stagedPacks ? BROOD_SPAWN_JITTER_WU : 22;
       let cx = ax, cz = az, useMeet = false, gate = null;
       for (let i = 0; i < batch; i++) {
         if (i % gateChunk === 0) {
-          gate = GATE_RING[gateRingCursor % GATE_RING.length];
+          gate = GATE_RING[disc ? 0 : gateRingCursor % GATE_RING.length];
           const bearing = gateBearing(gate);
           const meet = fortify ? fortifiedArrivalCentre(fortify, gateRingCursor) : null;
           gateRingCursor++;
@@ -1905,6 +1908,11 @@ export function createBroodEngine(deps = {}) {
           az = (dzp / dp) * walk;
         }
 
+        // At departure the pilot's field throws the whole surviving pack outward.
+        if (run.telemetry?.discharge && dp > 0) {
+          ax = -dxp / dp * 5000;
+          az = -dzp / dp * 5000;
+        }
         // -- integrate (semi-implicit Euler, the sim's shape)
         vx[i] = (vx[i] + ax * dt) * dragKeep;
         vz[i] = (vz[i] + az * dt) * dragKeep;
