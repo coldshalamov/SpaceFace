@@ -726,12 +726,20 @@ export class AICoreBrain {
         dueMembers.add(member.id);
       }
     }
-    const liveFrames = turn && (turn.pilot || this.cast.counterplay.length) ? this.observePilots(turn, tick, refreshIds)
+    const pilotTurn = turn && (turn.pilot || this.cast.counterplay.length);
+    const liveFrames = pilotTurn ? this.observePilots(turn, tick, refreshIds)
       : refreshIds.length && !this.freezeResults && typeof this.ports.sensors.liveFramesFor === 'function'
       ? this.ports.sensors.liveFramesFor(refreshIds, tick, this.liveSensorBatchOptions) : null;
     if (profiling) {
       profiler.record('tacticalAI.brain.sensorBatch', nowNs() - phaseStart);
       phaseStart = nowNs();
+    }
+    if (pilotTurn && this.units.length) {
+      this.planFighters(turn.ctx.state, turn.pilot, tick);
+      if (profiling) {
+        profiler.record('tacticalAI.brain.plan', nowNs() - phaseStart);
+        phaseStart = nowNs();
+      }
     }
     for (const id of refreshIds) {
       const frame = liveFrames && liveFrames.has(id)
@@ -1174,7 +1182,7 @@ export class AICoreBrain {
   }
 
   observePilots(turn, tick, squadIds) {
-    const { ctx, pilot } = turn;
+    const { ctx } = turn;
     const { cast } = this;
     const { state } = ctx;
     const named = this.namedIds;
@@ -1190,7 +1198,6 @@ export class AICoreBrain {
     const frames = this.turnFrames = samplePilotFrames(this, this.ports.sensors, tick, squadIds, named);
     if (cast.counterplay.length) driveCounterplay({ ctx, entities: cast.counterplay,
       sensorPort: this.ports.sensors, maneuverPort: this.ports.maneuver, frames, rows: cast.rows });
-    if (this.units.length) this.planFighters(state, pilot, tick);
     return frames;
   }
 
@@ -1664,15 +1671,15 @@ export class AICoreBrain {
     const huntRangeWU = Math.max(80, finite(arch.ringWU, 210));
     // Pursuit may close distance during recovery but never rewind the attack
     // clock. A Wasp can already signal at 330 WU while pursuit holds to 290.
-    const huntingApproach = hunting && !fleeing && dist > huntRangeWU + HUNT_APPROACH_PAD_WU
+    // A closed level's hold (the Foundry gatehouse, until its door stands open): ctx.levelHold is
+    // null elsewhere. A held hull keeps its approach phase and its guns cold.
+    const held = !fleeing && typeof ctx.levelHold === 'function' && ctx.levelHold(e, this.holdPoint) === true;
+    const huntingApproach = hunting && !held && !fleeing && dist > huntRangeWU + HUNT_APPROACH_PAD_WU
       && (arch.useDoctrine || (rec.phase !== PACK_PHASE.WINDUP && rec.phase !== PACK_PHASE.STRIKE));
     // Lead pursuit: where the player will be when we get there.
     const leadT = clamp(dist / Math.max(60, cruise), 0, 1.6);
     const predX = px + pvx * leadT; const predZ = pz + pvz * leadT;
 
-    // A closed level's opening hold (the Foundry gatehouse, round one): ctx.levelHold is null
-    // elsewhere. A held hull keeps its approach phase and its guns cold.
-    const held = !hunting && !fleeing && typeof ctx.levelHold === 'function' && ctx.levelHold(e, this.holdPoint) === true;
     const pass = rec.pass;
     if (pass && (fleeing || panicked)) { pass.slot = -1; pass.exitSide = 0; }
     if (pass && rec.phase === PACK_PHASE.APPROACH && pass.slot < 0 && rec.flight >= 0
