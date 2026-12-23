@@ -36,6 +36,9 @@ const PARTS = [...BAND_PARTS, 'wind'];
 /** The part of the band that grows with the haul, and where `arrange` says how far each has got. */
 const HEFT = Object.freeze({ bass: 'bassHeft', drums: 'drumsHeft', harmony: 'harmonyHeft' });
 export const FULL_BAND = 8;
+/** What winds up as a round runs out, what strikes under it, and what a won run's tune is played on. */
+const WORKS = { cryo: { tooth: 'icicle', press: 'crack', bell: 'music_box' } };
+const FOUNDRY_WORKS = { tooth: 'ratchet', press: 'girder', bell: 'plate' };
 const silent = () => ({
   clock: 0, room: 0, bass: 0, drums: 0, harmony: 0, lead: 0, wind: 0, weight: 0, wall: 0,
   bassHeft: 0, drumsHeft: 0, harmonyHeft: 0,
@@ -339,7 +342,9 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
         }
       }
     }
-    for (const voice of ['ratchet', 'girder', 'crash', 'hammer']) ask(voice);
+    const works = WORKS[PLACE_SCORES[id].hall] || FOUNDRY_WORKS;
+    for (const voice of [works.tooth, works.press, 'girder', 'crash', 'hammer']) ask(voice);
+    if (works.bell !== 'plate') for (let up = -5; up <= 25; up += BAND_VOICES[works.bell].every) ask(works.bell, up);
     // The plate speaks for every sting and set piece, so all of it is ready.
     for (let up = -24; up <= 24; up += BAND_VOICES.plate.every) ask('plate', up);
     for (const sting of Object.values(BAND_STINGS)) {
@@ -529,15 +534,16 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
   function playStep(part, step) {
     const t = timeOf(step);
     const bar = Math.floor(step / timing.stepsPerBar);
+    const works = WORKS[score.hall] || FOUNDRY_WORKS;
     if (part.name === 'wind') {
       // The mainspring: a tooth a beat, then two, then every step, climbing the scale as it tightens.
       const every = target.wind > 0.75 ? 1 : target.wind > 0.4 ? 2 : timing.stepsPerBeat;
       if (step % every) return;
       const up = scaleStep(scaleMode, 0, Math.floor(target.wind * 7.99));
-      sound(part, 'ratchet', 0, 4, step % timing.stepsPerBeat ? 0.4 : 0.8, t, 0, null, 2 ** (up / 12));
+      sound(part, works.tooth, 0, 4, step % timing.stepsPerBeat ? 0.4 : 0.8, t, 0, null, 2 ** (up / 12));
       // And under it the press, a stroke a bar, then two, then one on every beat.
       const press = target.wind > 0.75 ? timing.stepsPerBeat : target.wind > 0.4 ? timing.stepsPerBar / 2 : timing.stepsPerBar;
-      if (step % press === 0) sound(part, 'girder', 0, 4, 0.4 + target.wind * 0.4, t, 0, null);
+      if (step % press === 0) sound(part, works.press, 0, 4, 0.4 + target.wind * 0.4, t, 0, null);
       return;
     }
     // No two bars are struck quite alike, and no bar is struck differently twice.
@@ -554,9 +560,11 @@ export function createBand({ ctx, out, stingOut = out, conduct = null, client = 
       const len = part.name === 'harmony' && heft < FULL_BAND ? Math.min(hit.len, 2) : hit.len;
       const from = hit.from == null ? null : hit.from + tonic;
       sound(part, hit.voice, hit.semis + tonic, hit.octave, hit.vel * human, t + late, len * timing.stepS * 0.98, from);
-      // The song played out: the tune the first wreck brought is hammered on plate, high over everything.
+      // The song played out: the tune the first wreck brought, on bells over everything, and climbing a
+      // third for each third of the way.
       if (part.name === 'bass' && facts.mode === 'encore' && hit.len && BAND_VOICES[hit.voice].every) {
-        sound(desk.harmony, 'plate', hit.semis + tonic, 4, hit.vel, t, len * timing.stepS, null);
+        const up = 2 * Math.max(0, Math.min(2, Math.floor(3 * (t - slamAt) / (songEnds - slamAt)) || 0));
+        sound(desk.harmony, works.bell, scaleStep(scaleMode, hit.semis, up) + tonic, 4, hit.vel, t, len * timing.stepS, null);
       }
       // At eight the bass has something under it.
       if (part.name === 'bass' && heft >= FULL_BAND && hit.octave > 1 && hit.len) {

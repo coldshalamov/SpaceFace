@@ -96,7 +96,8 @@ function drive(buf, amount) {
 }
 
 /**
- * A plucked string: noise in a delay line that loses its brightness as it goes round.
+ * A plucked string: a snap and a little noise in a delay line that loses its brightness as it goes
+ * round. All noise would do, but one seed has one loud overtone, and every note then honks alike.
  * `damp` 0..1 is how fast the top dies, `ringS` how long the note lasts.
  */
 function string(hz, seconds, { seed, damp = 0.4, ringS = 2, pick = 0.18, cents = 0, bright = 5000 } = {}) {
@@ -110,7 +111,7 @@ function string(hz, seconds, { seed, damp = 0.4, ringS = 2, pick = 0.18, cents =
   const whole = Math.floor(length);
   const frac = length - whole;
   const pluck = blank(period / BAND_RATE);
-  for (let i = 0; i < pluck.length; i += 1) pluck[i] = next();
+  for (let i = 0; i < pluck.length; i += 1) pluck[i] = 1 - 2 * (i + 0.5) / pluck.length + 0.2 * next();
   biquad(pluck, 'lowpass', bright);
   const comb = Math.max(1, Math.round(period * pick));
   const line = new Float32Array(whole + 2);
@@ -228,10 +229,23 @@ function ratchet() {
   return [finish(out)];
 }
 
-function brush() {
-  const out = blank(0.24);
-  noiseBurst(out, { seed: 61, amp: 0.6, decayS: 0.2, attackS: 0.012, hz: 4200, q: 0.5 });
-  noiseBurst(out, { seed: 62, amp: 0.3, decayS: 0.03, hz: 1700, q: 1.2 });
+/** Cryo's backbeat: a pane goes, and then goes again. */
+function crack(take) {
+  const out = blank(0.4);
+  thud(out, 260, 90, 0.015, 0.5, 0.09);
+  for (const [at, amp] of [[0, 1], [0.052 + take * 0.011, 0.75]]) {
+    noiseBurst(out, { seed: 61 + take * 100, amp: 0.9 * amp, decayS: 0.022, atS: at, type: 'highpass', hz: 2600 });
+    [[1870, 0.2, 0.16], [2930, 0.2, 0.2], [4310, 0.14, 0.14], [6170, 0.08, 0.1]]
+      .forEach(([hz, a, ring], i) => mode(out, hz * (1 + at * 1.4), a * amp * lean(take, i), ring, at));
+  }
+  return [finish(drive(out, 1.5))];
+}
+
+/** One icicle flicked with a nail: what winds up in Cryo where the Foundry has its ratchet. */
+function icicle() {
+  const out = blank(0.5);
+  for (const [hz, amp, ring] of [[880, 0.4, 0.4], [2394, 0.2, 0.22], [4690, 0.12, 0.1]]) mode(out, hz, amp, ring);
+  noiseBurst(out, { seed: 65, amp: 0.3, decayS: 0.004, type: 'highpass', hz: 3500 });
   return [finish(out)];
 }
 
@@ -348,30 +362,30 @@ function cleanString(hz) {
   return [finish(out, 0.85, 0.2)];
 }
 
-/** A steel bass string driven hard, over a plain sub so it stays under the metal. Plucked over the
- * pickup, not at the bridge, with its weight at 300 Hz: any nose on it and a whole run is a duck. */
+/**
+ * The bass: a wound string ground down to an engine note. Its overtones are laid out evenly by hand and
+ * not plucked out of noise, because a noise pluck has one loud overtone somewhere, the same one on every
+ * note, and a whole run of that is a cartoon. It stays as dark as it starts, so no note says "bwoing".
+ */
 function fuzzBass(hz) {
-  const out = string(hz, 2.6, { seed: 401, damp: 0.5, ringS: 2.6, pick: 0.31, bright: 2600 });
-  const loose = string(hz, 2.6, { seed: 402, damp: 0.45, ringS: 1.7, pick: 0.42, cents: 3, bright: 3000 });
+  const out = blank(2.6);
   const grit = noiseSource(403);
-  let wobble = 0;
-  // The fuzz box starves as the note dies: it spits, then splutters, and never the same way twice.
+  let dirt = 0;
   for (let i = 0; i < out.length; i += 1) {
-    wobble += (grit() - wobble) * 0.004;
     const t = i / BAND_RATE;
-    const x = (out[i] + loose[i] * 0.6) * 5;
-    const starve = 0.08 + Math.min(0.2, t * 0.1) + wobble;
-    out[i] = Math.tanh(x + 0.4) - Math.tanh(0.4) - starve * Math.tanh(x * 0.5);
+    const phase = hz * t;
+    let x = 0;
+    for (let n = 1; n <= 9; n += 1) x += sine(phase * n) / n;
+    dirt += (grit() - dirt) * 0.25;
+    // The grit rides on the wave, so it grinds at the note's own pitch.
+    out[i] = Math.tanh(x * 2.2) + dirt * Math.max(0, x) * 0.5;
   }
-  biquad(out, 'highpass', 90);
-  const chest = biquad(Float32Array.from(out), 'bandpass', 300, 0.7);
-  for (let i = 0; i < out.length; i += 1) out[i] = out[i] * 0.7 + chest[i];
-  biquad(out, 'lowpass', 1700, 0.7);
+  biquad(out, 'lowpass', 1300, 0.6);
   // The pick dragging up the winding before it lets go.
-  noiseBurst(out, { seed: 404, amp: 0.5, decayS: 0.03, attackS: 0.004, hz: 1900, q: 1.4 });
+  noiseBurst(out, { seed: 404, amp: 0.9, decayS: 0.035, attackS: 0.003, hz: 2300, q: 1.1 });
   for (let i = 0; i < out.length; i += 1) {
     const t = i / BAND_RATE;
-    out[i] = out[i] * 0.6 + 0.62 * sine(hz * t) * Math.min(1, t / 0.004) * Math.exp(-t * 0.8);
+    out[i] = (out[i] * 0.55 + 0.45 * sine(hz * t)) * Math.min(1, t / 0.003) * Math.exp(-t * 1.1);
   }
   return [finish(out, 0.9, 0.2)];
 }
@@ -479,8 +493,9 @@ export const BAND_VOICES = Object.freeze({
   chain_open: { draw: () => chain(true), level: 0.13, pan: 0.3, room: 0.1 },
   tick: { draw: (take) => tick(false, take), takes: 4, level: 0.24, pan: -0.22, room: 0.2 },
   tock: { draw: (take) => tick(true, take), takes: 4, level: 0.24, pan: 0.12, room: 0.2 },
-  ratchet: { draw: ratchet, level: 0.4, pan: -0.1, room: 0.2 },
-  brush: { draw: brush, level: 0.2, pan: 0.18, room: 0.2 },
+  ratchet: { draw: ratchet, level: 0.32, pan: -0.1, room: 0.2 },
+  crack: { draw: crack, takes: 3, level: 0.3, pan: 0.12, room: 0.3 },
+  icicle: { draw: icicle, level: 0.24, pan: -0.1, room: 0.4 },
   rail_clack: { draw: railClack, level: 0.36, pan: -0.12, room: 0.2 },
   hammer: { draw: hammer, level: 0.34, room: 0.5 },
   orbit: { draw: orbit, level: 0.085, room: 0.3 },

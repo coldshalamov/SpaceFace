@@ -108,7 +108,7 @@ export const PLACE_PATTERNS = {
     ],
     drums: [
       { voice: 'anvil', vel: 0.9, steps: 'X...........|X.........x.' },
-      { voice: 'brush', vel: 0.9, wants: 4, steps: '....X...x...|....X...X...' },
+      { voice: 'crack', vel: 1, wants: 4, steps: '....X.......|....X.....x.' },
       { voice: 'brake', vel: 0.4, wants: 4, steps: '....X.......|........X...' },
       { voice: 'chain', vel: 0.6, wants: 7, steps: '..x...x...x.|..x...x...X.' },
       { voice: 'rail_clack', vel: 0.55, wants: 7, steps: '......x..x..|...x......x.' },
@@ -120,7 +120,7 @@ export const PLACE_PATTERNS = {
       { voice: 'fuzz_bass', vel: 0.6, octave: 2, len: 9, wants: 5, steps: 'X...........|............|X...........|............|X...........|............|X...........|............', notes: [0, -1, -3, 2] },
       { voice: 'grind', vel: 0.75, wants: 2, steps: '....x.x.....|....x.....x.|......x...x.|....x.x...xx' },
     ],
-    harmony: [{ voice: 'radio_clean', vel: 0.7, octave: 3, len: 3, wants: 6, steps: '....x...x...|....x...x...|....x...x...|....x...x.x.|....x...x...|....x...x...|....x...x...|....X...X.X.',
+    harmony: [{ voice: 'radio_clean', vel: 0.75, octave: 3, len: 2, wants: 6, steps: '....X.....x.|........X...|....X.x.....|....X...x.x.|....X.....x.|........X...|....X.x.....|....X...X.X.',
       roots: [0, 0, -1, -1, -3, -3, 2, 6] },
     { voice: 'radio_guitar', vel: 0.7, octave: 2, len: 7, wants: 8, steps: 'X...........|............|X...........|............|X...........|............|X...........|X...........', roots: [0, 0, -1, -1, -3, -3, 2, 6] }, { voice: 'music_box', vel: 0.75, wants: 8, octave: 5, len: 6, climb: [0, 2, 4, 6, 4], steps: '..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.|..x.x.x.x.x.',
       roots: [0, 0, -1, -1, -3, -3, 2, 6] }],
@@ -129,7 +129,7 @@ export const PLACE_PATTERNS = {
     turn: {
       drums: [
         { voice: 'anvil', vel: 0.95, steps: 'X.....x.....|....X...x...' },
-        { voice: 'brush', vel: 0.9, wants: 4, steps: '....x...x...|X.......x...' },
+        { voice: 'crack', vel: 0.9, wants: 4, steps: '....X.......|X.......x...' },
         { voice: 'brake', vel: 0.6, wants: 4, steps: '....X.......|X...........' },
         { voice: 'chain', vel: 0.6, wants: 7, steps: 'x.x.x.x.x.x.|x.x.x.x.x.X.' },
       ],
