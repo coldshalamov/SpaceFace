@@ -7,7 +7,7 @@ import { parse as parseJS } from '@babel/parser';
 import traversal from '@babel/traverse';
 import { init, parse } from 'es-module-lexer';
 import { parseGitCatFileBatch } from './gitCatFileBatch.mjs';
-import { cssGenerator } from '../generated.mjs';
+import { cssGenerator } from '../fresh.mjs';
 
 await init;
 const traverse = traversal.default ?? traversal;

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { createSaveFileHost } from '../scripts/lib/saveFileHost.cjs';
@@ -68,21 +70,35 @@ test('Continue and F9 restore the Helios flight with a course, a Tab lock and a 
   }
 });
 
-test('a save-version bump fails the generated check and names the profile repair', () => {
-  // Change the imported version in the child only. No shared source or fixture writes.
-  const bump = `import { registerHooks } from 'node:module';
-    registerHooks({ load(url, context, next) {
-      if (url.endsWith('/src/data/saveVersion.js'))
-        return { shortCircuit: true, format: 'module', source: 'export const CURRENT_VERSION = ${CURRENT_VERSION + 1};' };
-      return next(url, context);
-    } });`;
-  const preload = '--import=data:text/javascript;base64,' + Buffer.from(bump).toString('base64');
-  const result = spawnSync(process.execPath, ['scripts/generated.mjs', '--check', '--only=landing-profile'], {
-    cwd: root, windowsHide: true, encoding: 'utf8',
-    env: { ...process.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, preload].filter(Boolean).join(' ') },
-  });
-  assert.ifError(result.error);
-  assert.equal(result.status, 1, result.stderr);
-  assert.match(result.stderr, new RegExp(`save version ${CURRENT_VERSION}, expected ${CURRENT_VERSION + 1}`));
-  assert.match(result.stderr, /npm run generate -- --only=landing-profile/);
+test('a save-version bump fails the fresh check and names the profile repair', () => {
+  // Copy the landing-profile row into a temp tree and bump the version on disk there.
+  // No shared source or fixture writes.
+  const tmp = mkdtempSync(join(tmpdir(), 'sf-landing-fresh-'));
+  try {
+    for (const rel of ['scripts/fresh.mjs', 'scripts/fresh-manifest.json', 'src/data/saveVersion.js',
+      'src/save/store/sfsCodec.js', 'scripts/make-landing-profile.mjs',
+      'test/fixtures/landing-profile/manifest.json',
+      'test/fixtures/landing-profile/campaigns/helios/auto.sfs',
+      'test/fixtures/landing-profile/campaigns/helios/quick.sfs',
+      'test/fixtures/landing-profile/profile/settings.sfs']) {
+      const from = join(root, rel);
+      assert.ok(existsSync(from), rel + ' must exist to copy');
+      mkdirSync(join(tmp, ...rel.split('/').slice(0, -1)), { recursive: true });
+      copyFileSync(from, join(tmp, rel));
+    }
+    const versionPath = join(tmp, 'src/data/saveVersion.js');
+    const bumped = readFileSync(versionPath, 'utf8')
+      .replace(/CURRENT_VERSION\s*=\s*\d+/, 'CURRENT_VERSION = ' + (CURRENT_VERSION + 1));
+    assert.notEqual(bumped, readFileSync(versionPath, 'utf8'), 'temp copy must actually bump the version');
+    writeFileSync(versionPath, bumped);
+    const result = spawnSync(process.execPath, ['scripts/fresh.mjs', '--check', '--only=landing-profile'], {
+      cwd: tmp, windowsHide: true, encoding: 'utf8',
+    });
+    assert.ifError(result.error);
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /\[fresh\] landing-profile \(/);
+    assert.match(result.stderr, /node scripts\/fresh\.mjs --write --only=landing-profile/);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
 });

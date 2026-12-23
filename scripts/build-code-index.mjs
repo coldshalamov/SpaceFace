@@ -251,7 +251,7 @@ export function renderCodeIndex() {
   ]);
 }
 
-// --- CLI: delegate generation to scripts/generated.mjs ---
+// --- CLI: delegate generation to scripts/fresh.mjs ---
 function isMainModule() {
   if (!process.argv[1]) return false;
   const main = resolve(process.argv[1]);
@@ -264,7 +264,7 @@ function isMainModule() {
 if (isMainModule()) {
   const result = spawnSync(
     process.execPath,
-    [join(ROOT, 'scripts', 'generated.mjs'), '--write', '--only=code-index,module-map'],
+    [join(ROOT, 'scripts', 'fresh.mjs'), '--write', '--only=code-index,module-map'],
     { stdio: 'inherit' },
   );
   if (result.error) throw result.error;

@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import test from 'node:test';
-import { products } from '../scripts/generated.mjs';
+import { products } from '../scripts/fresh.mjs';
 import { buildCommittedHead } from '../scripts/release-candidate.mjs';
 
 // Keep JS and JSON importable so a failure belongs to the producer, not a parser downstream.
@@ -27,6 +27,9 @@ const mutations = {
   localization: ['src/localization/catalogs/en-US.generated.json'],
   'module-map': ['docs/MODULE_MAP.md'],
   'code-index': ['docs/EVENT_ROUTING.md'],
+  'foundry-light-bake': ['assets/background/foundry-light-bake.bin'],
+  'space-ibl': ['assets/background/env/deep_space_2k.hdr'],
+  'foundry-ibl': ['assets/background/env/deep_space_2k.f16.bin'],
 };
 
 test('the product check detects stale copies, never writes and converges after one repair', async () => {
@@ -34,7 +37,7 @@ test('the product check detects stale copies, never writes and converges after o
     revision: process.env.SPACEFACE_TEST_REVISION || 'HEAD',
     async inspect({ cleanRoot, commit }) {
       function run(...args) {
-        const result = spawnSync(process.execPath, ['scripts/generated.mjs', ...args], {
+        const result = spawnSync(process.execPath, ['scripts/fresh.mjs', ...args], {
           cwd: cleanRoot, encoding: 'utf8', windowsHide: true,
           env: { ...process.env, SPACEFACE_SOURCE_COMMIT: commit },
         });
@@ -68,9 +71,11 @@ test('the product check detects stale copies, never writes and converges after o
       assert.equal(bad.status, 1, bad.stderr);
       for (const row of products) {
         const path = row.header ? row.outputs[0] : mutations[row.id][0];
-        const failure = bad.stderr.split('[generated] ').find(part => part.startsWith(row.id + ' ('));
-        assert.ok(failure?.includes(path), 'missing diagnostic for ' + path + '\n' + bad.stderr);
-        assert.ok(failure.includes(row.header ? 'restore from' : 'npm run generate -- --only=' + row.id));
+        const failure = bad.stderr.split('[fresh] ').find(part => part.startsWith(row.id + ' ('));
+        const shown = failure?.includes(path)
+          || row.outputs.some(o => o.includes('*') && path.startsWith(o.split('*')[0]));
+        assert.ok(shown, 'missing diagnostic for ' + path + '\n' + bad.stderr);
+        assert.ok(failure.includes(row.header ? 'restore from' : 'node scripts/fresh.mjs --write --only=' + row.id));
       }
       assert.deepEqual(digest(), dirty);
       for (const [file, bytes] of authored) writeFileSync(file, bytes);

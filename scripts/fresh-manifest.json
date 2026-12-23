@@ -1,0 +1,101 @@
+{
+ "schema": "spaceface.fresh-manifest.v1",
+ "rows": {
+  "barks": {
+   "inputs": "2db20c6dc6552be1bcb0f648d2854c758b31ca1890873f581579192b49114088",
+   "outputs": "2db20c6dc6552be1bcb0f648d2854c758b31ca1890873f581579192b49114088"
+  },
+  "pickup-shapes": {
+   "inputs": "ff46632e5a5e82ce5b4c61c01bf3e73fc9bce45e243d1ba98aced0cae2e2daac",
+   "outputs": "565d4e8b9f8c39665466f98e34d817041dee189333dda97ed56c66d8a6eff313"
+  },
+  "flight-programs": {
+   "inputs": "d971834df20cc945d564f01d79e1193fb0fe8cdb90c4cfe569d3486a6e03e1b3",
+   "outputs": "a7ee2b681cbad45aa107e4af63ea53f31407db2cbb154bce13c30b3d3235c111"
+  },
+  "system-bindings": {
+   "inputs": "5fe0f5db4c876544491cc2c29b053e80a0fb04ff7ba1a01595b1cc9e5390cdf5",
+   "outputs": "4853b55234bfb4eeca5d77bfa4f746ed672e9abacec050dcf5aac580209ab842"
+  },
+  "world-site-bindings": {
+   "inputs": "02738a11530d37394c5c67e6464c1bd33f1571757b11d5c142f2a5cb6a31ce03",
+   "outputs": "02261f5c599fee8c788eed30db8383d75bafcd13754dc52233166d136ccd0de2"
+  },
+  "asset-index": {
+   "inputs": "8684d5897f3839db898d43ee90edbf90dc0f3476e9d86a2be5c99c85f0574b0d",
+   "outputs": "3e56f51e7aa0c8b05afc0aac6380f915e5c2b821ee9e388adac6ed28262ffd54"
+  },
+  "archetypes": {
+   "inputs": "2c0ebd966fe79c3e20a093a05576dc4c5f7f257858ba026e9e072095d3dbc9d7",
+   "outputs": null
+  },
+  "encounters": {
+   "inputs": "7f8687aced02af2a7b776d050f2cfa93bd17546da317b7dd0623899d62e21139",
+   "outputs": "ce7f2fbb73b35eafb49df783c96c748b55635ce47187ff790e226edebc6254eb"
+  },
+  "flavor": {
+   "inputs": "73151416caa3b686eb05ad9338cd063653a1aa1dbca7e76a61139d21d9ca1e73",
+   "outputs": "396dc4d0d35569d89ad76e0ddca61e2bd36a5fbac2e4c462f4713679b3ace4a6"
+  },
+  "cas-headers": {
+   "inputs": "e56e459915ab97791578c01cd06f6bfb7338f41d38f2353f539c0466f4a0ec94",
+   "outputs": "dc690aa810c3313a331b9d0b05c9a387591d3055039c2aee60d6ad4b2cb6c1cb"
+  },
+  "audio-worklet": {
+   "inputs": "28d29c4e0dd535561fdab296eff4383df4fc552507b193c96e59fc9706cbf5f4",
+   "outputs": "85a3627ff5b7e21d2c7f933b98102f90e9e71877a27c053634172153f0cdfd30"
+  },
+  "economy": {
+   "inputs": "21432ddb4db576f9b213deaf9c415016cab102d59b28c22c69b6fbb60d5c963d",
+   "outputs": "3ba5104d43b296f03f322340c6f7a83225c5a01e66137f38d9ad32ee475db22e"
+  },
+  "ui-css": {
+   "inputs": "2bdde31f5baff40b0e8da37a2d114fb37a9e3ea0ff5eead2aadfc37e7c2a02bf",
+   "outputs": "77990e4dc1c3fac596a69c048bb3f67999f18e301d7f7ab6c3429b647f33b3ff"
+  },
+  "save-schema": {
+   "inputs": "e8bf7a9d86733f6539e239304196af08c69a808289ba2508701644e356f5d05e",
+   "outputs": null
+  },
+  "landing-profile": {
+   "inputs": "7f678568c6c52ddf092d3c0cc661ffe287025e387ac8d590ef2b81a78596f2fa",
+   "outputs": "be952f532d9019b5c1920e3dc1a899b2eec36dcb2c1a14cca58614ab11cbc7ea"
+  },
+  "event-surface": {
+   "inputs": "edbf212195a94346dbb593f3372fb320955a68b3cea82ff739e271ea2872ca31",
+   "outputs": null
+  },
+  "game-graph": {
+   "inputs": "fe0bf64844c471486e698a6a1bbf973f461644c3bbc05856df45e63a36bea06b",
+   "outputs": null
+  },
+  "modulepreload": {
+   "inputs": "1d0302dd7a9398db99892be929f440f8f000969b6851d58c5c66c3c72fe8b6ed",
+   "outputs": null
+  },
+  "localization": {
+   "inputs": "675aba035e1c088d151820cb158c3382d5873da8cb47938c1b86d7cc6774e6d7",
+   "outputs": null
+  },
+  "module-map": {
+   "inputs": "cbe369d79139090f39918b3e1085663e76881c7978510a9bf1d42e174554419b",
+   "outputs": null
+  },
+  "code-index": {
+   "inputs": "bc4f7152c5b818c2f185b1ab2b552a13140a2e5db4e998a4ed35b7c3b7528969",
+   "outputs": null
+  },
+  "foundry-light-bake": {
+   "inputs": "d26217786721c3b21e265cb27fd891e79992b7b7339efbd81d8278aed89ed419",
+   "outputs": "cc0504918062c9402a3d03ac00f7d19b75e2ff7bd2314544d1ce41a02606383e"
+  },
+  "space-ibl": {
+   "inputs": "67133367c4daf2af081848ad378bbce96d7e5c8846902fe84b28e29f4871dce2",
+   "outputs": "e0bb9f3fab753dd90eb1e412c9d1bf145948e99816b9ae115f01bfa7136fb8b2"
+  },
+  "foundry-ibl": {
+   "inputs": "2677314554db19e5c169bf3b96509f06d74808c552126ebd2d1f32bec7f22bac",
+   "outputs": "d313dcf4ed68fb1c837328c4a579d58fbe9a038f7089bb15574739337aa36be4"
+  }
+ }
+}

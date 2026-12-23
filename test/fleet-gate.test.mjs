@@ -725,7 +725,7 @@ function landingFixture(t) {
     'assets/ships/release/render-packages/_shared/images/hull.ktx2',
     'assets/ui/generated/title/hangar-x3.webp', 'assets/ui/brand/punk-mark.webp',
     'assets/ships/release/render-packages/ship/render-package.json', 'server.js', 'vercel.json', 'unrelated']) write(path, 'fixture');
-  write('scripts/generated.mjs', `
+  write('scripts/fresh.mjs', `
     import { readFileSync } from 'node:fs';
     if (process.argv[2] !== '--check' || readFileSync('docs/MODULE_MAP.md', 'utf8') !== 'fixture') process.exit(11);
     const delayMs = Number(process.env.GATE_FIXTURE_PRODUCTS_DELAY_MS || 0);
@@ -735,7 +735,7 @@ function landingFixture(t) {
     readFileSync('assets/ships/release/render-packages/_shared/images/hull.ktx2');
     readFileSync('assets/ui/generated/title/hangar-x3.webp');
     readFileSync('assets/ui/brand/punk-mark.webp');
-    console.log('[generated] fixture OK');
+    console.log('[fresh] fixture OK');
   `);
   write('scripts/engine/check-arch.mjs', "if (!process.argv[2].startsWith('--export-commit=')) process.exit(12);");
   write('scripts/check-src-reachability.mjs', "if (!process.argv[2].startsWith('--commit=')) process.exit(13);");

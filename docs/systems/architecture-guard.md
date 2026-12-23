@@ -6,21 +6,27 @@ honest before a player meets a broken frame or a drifting replay.
 
 ## Generated inputs
 
-Run `npm run generate` after changing inputs to a generated file. The ordered table in
-`scripts/generated.mjs` also drives `node scripts/generated.mjs --check`. For one group,
-append `--only=save-schema` to the check or use `npm run generate -- --only=save-schema`.
-The bark catalog, pickup geometry and baked flight programs are authored elsewhere.
-The command checks their presence and headers and leaves their contents alone.
+Run `node scripts/fresh.mjs --write` (or `npm run generate`) after changing inputs to a
+generated file. The ordered table in `scripts/fresh.mjs` declares every generated file the
+game or its build reads with its inputs, and `scripts/fresh-manifest.json` records the
+input/output hashes from the last successful write. The default check (`node scripts/fresh.mjs`)
+compares hashes only — about two seconds, no generator runs. For one group, pass
+`--only=save-schema` to the check or use `npm run generate -- --only=save-schema`. `--head`
+checks committed content instead of the working tree; `--head --write` rebuilds stale rows
+from a clean export of HEAD and copies only the rebuilt outputs back. The bark catalog,
+pickup geometry and baked flight programs are authored elsewhere; the check verifies their
+hashes and headers and leaves their contents alone. The flight-program bake needs a browser
+(`world-stills programs --bake`) and reports BROWSER instead of failing.
 
-Both bundle modes check the table before bundling. The landing gate checks it in the
-committed export, then runs the architecture and source reachability guards against
-the same revision. A stale product fails the build and names the command to repair it.
+Both bundle modes refresh cheap stale rows (ten seconds or under) before bundling; slower
+stale rows print a one-line warning naming their rebuild command. The landing gate checks
+the table in the committed export, then runs the architecture and source reachability guards
+against the same revision. A stale product fails the gate and names the command to repair it.
 
 Builders catch those refusals before reporting done with `node scripts/fleet/precheck.mjs
 --commit=<sha>`: it runs the architecture ratchet (`--export-commit`) and the generated-products
-check (`generated.mjs --check --commit=<sha>`, products whose generator cannot yet read a commit
-are listed as skipped) against that commit's Git blobs, never the shared working tree, prints
-each failure with its fix command, and exits non-zero. The gate itself judges a candidate by
+check (`fresh.mjs --check` in the committed export) against that commit's Git blobs, never
+the shared working tree, prints each failure with its fix command, and exits non-zero. The gate itself judges a candidate by
 that candidate's own exported `gate.mjs` — its stage list, validator and stage limits — so a
 working-tree `gate.mjs` mid-edit can never change what a commit must pass; the working-tree
 file is only the launcher.

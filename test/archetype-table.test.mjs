@@ -67,7 +67,7 @@ test('the index names every table on disk', () => {
 
 test('the release bundle build runs the archetype cook check before it bundles, and ships the tables', async () => {
   const bundle = readFileSync(resolve(ROOT, 'scripts/build-bundle.mjs'), 'utf8');
-  const { products } = await import('../scripts/generated.mjs');
+  const { products } = await import('../scripts/fresh.mjs');
   const cook = products.find(row => row.generator === 'scripts/build-archetype-table.mjs');
   assert.ok(cook.checkArgs.includes('--check'));
   assert.ok(cook.outputs.includes('assets/cooked/places/*.json'));

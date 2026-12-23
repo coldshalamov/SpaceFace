@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildSourceGraph, sourceGraph } from '../scripts/lib/sourceGraph.mjs';
 import { auditSourceReachability } from '../scripts/check-src-reachability.mjs';
-import { cssGenerator } from '../scripts/generated.mjs';
+import { cssGenerator } from '../scripts/fresh.mjs';
 
 const live = sourceGraph();
 

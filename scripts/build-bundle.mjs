@@ -489,7 +489,7 @@ async function runLockedBuild() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    await runNodeGate('scripts/generated.mjs', ['--check']);
+    await runNodeGate('scripts/fresh.mjs', ['--check']);
     if (process.argv.includes('--scripts-only')) await bundleScripts(false);
     else await runLockedBuild();
   } catch (error) {

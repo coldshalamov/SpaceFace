@@ -46,7 +46,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { provisionElectronRuntime } from './lib/electronRuntimeProvisioning.mjs';
-import { products } from './generated.mjs';
+import { products } from './fresh.mjs';
 import { createIsolatedElectronLaunch } from './lib/electronTestIsolation.mjs';
 import { loadPlaywright } from './lib/load-playwright.mjs';
 import { installCspSafePlaywrightPolling } from './lib/playwrightCspPolling.mjs';
@@ -168,7 +168,8 @@ export function sourceInputs({ root = ROOT } = {}) {
     'scripts/lib/retailBundleAliases.mjs',
     'scripts/lib/vercelReleaseBase.mjs',
     'scripts/lib/retailRuntimeWorkers.mjs',
-    'scripts/generated.mjs',
+    'scripts/fresh.mjs',
+    'scripts/fresh-manifest.json',
     ...products.map(row => row.generator).filter(Boolean),
   ]) {
     if (existsSync(path.join(root, file))) out.push(file);
