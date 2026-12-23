@@ -26,7 +26,7 @@ import { waveOwnerId } from './survivalWave.js';
 import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { foundryCapitalSolidContact } from './foundryGate.js';
-import { KILN_FIGHT_LINES } from '../data/swarmJuice.js';
+import { KILN_BOSS_EVENT_LINES } from '../data/barks.js';
 
 // Same thrown-mass part tear missions.js applies to a contract capital. The router there is not
 // exported and writes mission params, so a swarm champion — no mission row — emits the same
@@ -187,7 +187,7 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
     const said = record.mawLines ??= {};
     if (said[moment] === true) return false;
     said[moment] = true;
-    const text = KILN_FIGHT_LINES[moment];
+    const text = KILN_BOSS_EVENT_LINES.iron_maw[moment];
     if (!text) return false;
     const say = ctx.helpers.voice?.say;
     if (say) say.call(ctx.helpers.voice, { channel: 'chatter', text, kind: 'info', ttl: 4, id: `capital-kiln:${record.fightId}:${moment}` });
@@ -614,15 +614,17 @@ export function createCapitalBossEncounters({observe,spawnWing}={}, system={}) {
       bindCapitalBossWing(r,c.wing.id,ids);
       for(const id of ids) if(id!=null) store.orders[capitalOrderKey(id)]={fightId:r.fightId,scoreOwnsAttacks:false,suppressStockFire:true};
       const bark=typeof c.wing?.bark==='string'?c.wing.bark.trim():'';
-      if(bark && ids.some(id => id != null)) {
+      if(r.mode !== 'swarm' && bark && ids.some(id => id != null)) {
         const say=ctx.helpers.voice?.say;
         if(say) say.call(ctx.helpers.voice,{channel:'chatter',text:bark,kind:'info',ttl:4,id:`capital-wing:${r.fightId}:${c.wing.id}`});
         else ctx.bus.emit('toast',{text:bark,kind:'info',ttl:4,channel:'capitalBoss'});
       }
     } else if(c.type==='voice') {
-      const say=ctx.helpers.voice?.say;
-      if(say) say.call(ctx.helpers.voice,{channel:c.priority,text:c.text,kind:'info',ttl:4,id:`capital:${r.fightId}`});
-      else ctx.bus.emit('toast',{text:c.text,kind:'info',ttl:4});
+      if (r.mode !== 'swarm') {
+        const say=ctx.helpers.voice?.say;
+        if(say) say.call(ctx.helpers.voice,{channel:c.priority,text:c.text,kind:'info',ttl:4,id:`capital:${r.fightId}`});
+        else ctx.bus.emit('toast',{text:c.text,kind:'info',ttl:4});
+      }
     }
     // GOLD-COLOSSI: entering an act tears the plates whose shedOnAct is the act that just
     // ended — the rope is the faster route; the act shed guarantees the ladder.

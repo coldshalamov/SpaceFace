@@ -46,6 +46,19 @@ export const KILN_ZONE_BARKS = Object.freeze({
   2: Object.freeze({ speaker: 'Kiln', text: 'Zone three. The Anvil does not move. Feed it.' }),
 });
 
+// CONTENT-BOSS-QUIET: Kiln's once-per-fight boss lines, keyed by boss then moment. Authored
+// lines; the bank's six-lines-per-event rule does not apply to them.
+export const KILN_BOSS_EVENT_LINES = Object.freeze({
+  iron_maw: Object.freeze({ firstSwallow: 'Seconds?', liveDartSwallow: 'Spicy.' }),
+  tidal_engine: Object.freeze({ coreStrike: 'Through the hole. Tidy.', reversal: 'Tide’s turned. Wasn’t me.' }),
+  manifold_warden: Object.freeze({ hoseSnapped: 'Debt cancelled.', shocked: 'Hot and cold. Classic.' }),
+  corsair_wing: Object.freeze({ scattered: 'Formation’s a suggestion now.', tied: 'Married. Briefly.' }),
+  mirrorjaw_foreman: Object.freeze({ caughtReturn: 'Returned with interest.', mirrorShattered: 'Seven years’ bad luck. His.' }),
+  yardmaster: Object.freeze({ hookRoped: 'That’s his hook. Was.', derailed: 'Off the rails. Paperwork.' }),
+  the_anvil: Object.freeze({ seamHit: 'Found the soft bit.', walks: 'Oh. It walks.' }),
+  forge_regent: Object.freeze({ nozzleJammed: 'Fussy eater.', crownReturned: 'Hand-delivered.' }),
+});
+
 // Kiln's one line for the Foundry's bridge crane, spoken the first time its drop stencil lights in a
 // run (src/systems/survivalArena.js).
 export const KILN_CRANE_LINE = 'Mind the load, darling.';

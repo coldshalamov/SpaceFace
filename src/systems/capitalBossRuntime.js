@@ -37,7 +37,6 @@ import { swarmPilotHasActed, swarmPlacementIsClear, findSwarmLocalSeat } from '.
 import { queryPlacementObstacles } from './spawnClearance.js';
 import { SWARM_MAW_OFFCUT, SWARM_MAW_OFFCUT_KEEP_KEY, SWARM_MAW_OFFCUT_TAG } from '../data/swarmMawOffcut.js';
 import { initBossArmorPlates, accumulateBossPlateTear } from '../combat/bossArmorPlates.js';
-import { KILN_FIGHT_LINES } from '../data/swarmJuice.js';
 import { isSwarmIronMawFight } from '../combat/capitalBossGeometry.js';
 
 /**
@@ -540,12 +539,6 @@ function withSwarmBossRites(system) {
               pos: boss && boss.pos ? { x: boss.pos.x, z: boss.pos.z } : null,
               bossRot: Number(boss?.rot) || 0, bossRadius: Number(boss?.radius) || 0,
             });
-            const line = KILN_FIGHT_LINES.death;
-            const say = context.helpers && context.helpers.voice && context.helpers.voice.say;
-            if (line) {
-              if (say) say.call(context.helpers.voice, { channel: 'chatter', text: line, kind: 'info', ttl: 4, id: `capital-kiln:${fightId}:death` });
-              else context.bus.emit('toast', { text: line, kind: 'info', ttl: 4, channel: 'capitalBoss' });
-            }
           }
         }
         // The run's first fallen champion is stamped on the run's record — the name and the
