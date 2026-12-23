@@ -36,7 +36,7 @@ const FLIES = new Set(['ship', 'drone', 'asteroid', 'wreck', 'payload']);
 
 export function createLagrangeStar(room) {
   // The swell this room is running, and the front of its shove: `done` holds what the front has passed.
-  let swellAt = null, shoved = null, tipped = false, beatAt = 0, pull = null;
+  let swellAt = null, shoved = null, beatAt = 0, pull = null, surge = 1;
   const emit = (event, payload) => room._emit(event, payload);
   const write = (mass, at = null) => emit('run:starRequested', { mass, swellAt: at });
   const pilotOf = state => state.entities.get(state.playerId);
@@ -60,8 +60,13 @@ export function createLagrangeStar(room) {
     const { mass, swellAt: at } = runStar(state.run);
     if (at !== null || shoved) return;
     const next = mass + meal;
-    if (thrown && next >= STAR.full) { tipped = true; write(STAR.full); }
-    else write(Math.max(mass, Math.min(STAR.brim, next)));
+    if (!(thrown && next >= STAR.full)) { write(Math.max(mass, Math.min(STAR.brim, next))); return; }
+    // Written with the bite itself: the round asks lagrangeStarBusy, and this may have been its last hull.
+    swellAt = state.simTime;
+    write(STAR.full, swellAt);
+    emit('lagrange:starSwell', {});
+    emit('audio:cue', { id: 'sfx_lagrange_star_swell', gain: 0.9, captionOwned: true });
+    emit('alert', { key: 'lagrange:star', sev: 'warn', text: 'THE STAR IS FULL', ttl: STAR.swellS });
   }
 
   function pay(state, meal, body, count) {
@@ -87,9 +92,12 @@ export function createLagrangeStar(room) {
 
     /** Did the pilot send this hull in? One a fed star has dragged down is his kill too, but not his throw. */
     drags(state, body) {
-      if (byPilot(state, body)) return true;
-      if (lagrangeStarFill(state) >= FED && body.data?.boss == null) credit(state, body, 1);
-      return false;
+      const his = byPilot(state, body);
+      // The room only kills what is on record as his, and that record is a second shorter than a throw: a hull
+      // that came round before it went in, or was held in on the Rope, needs it written again.
+      if (his ? readRecentImpulseProvenance(body, state.tick)?.actorId !== state.playerId
+        : lagrangeStarFill(state) >= FED && body.data?.boss == null) credit(state, body, 1);
+      return his;
     },
 
     /** A hull has gone down the throat. The room pays for the kill, and the star for the meal if he threw it. */
@@ -126,17 +134,10 @@ export function createLagrangeStar(room) {
       if (star.swellAt !== null && star.swellAt !== swellAt) {
         // The round it was swelling in is over. It is one piece short of it again.
         write(STAR.brim);
-      } else if (tipped) {
-        tipped = false;
-        swellAt = state.simTime;
-        write(STAR.full, swellAt);
-        emit('lagrange:starSwell', { x: core.x, z: core.z });
-        emit('audio:cue', { id: 'sfx_lagrange_star_swell', gain: 0.9, captionOwned: true });
-        emit('alert', { key: 'lagrange:star', sev: 'warn', text: 'THE STAR IS FULL. GET CLEAR.', ttl: STAR.swellS });
       } else if (swellAt !== null && state.simTime - swellAt >= STAR.swellS) {
-        swellAt = null;
         shoved = { front: 0, mites: 0, done: new Set() };
-        write(0);
+        write(0, swellAt);
+        swellAt = null;
         emit('lagrange:starBurst', { x: core.x, z: core.z, reach: STAR.reach });
         emit('audio:cue', { id: 'sfx_lagrange_star_burst', gain: 1, duck: true });
       }
@@ -160,9 +161,12 @@ export function createLagrangeStar(room) {
       if (!spec) return;
       spec.quietStrength ??= spec.strength;
       const want = swelling ? spec.quietStrength * 0.4 : spec.quietStrength + STAR.pull * fill;
-      if (want === pull && spec.strength === want) return;
+      const hot = room._surgeScale(spec.id);
+      if (want === pull && hot === surge && spec.strength === want) return;
       pull = spec.strength = want;
-      room._fieldsSystem()?.updateExternal?.(spec.id, { strength: want * room._surgeScale(spec.id) });
+      surge = hot;
+      // A gust on top of a full star pulls no harder than the full star does, or no hull could leave it.
+      room._fieldsSystem()?.updateExternal?.(spec.id, { strength: Math.min(want * hot, spec.quietStrength + STAR.pull) });
     },
 
     /** Its tick. The fuller it is the faster and the higher, so you can hear how full from anywhere in the room. */
@@ -191,7 +195,7 @@ export function createLagrangeStar(room) {
       if (ring > shoved.mites) {
         shoved.mites = ring;
         room.ctx?.helpers?.brood?.strike?.({ pos: core, radius: Math.min(STAR.reach, ring * STAR.reach / 3),
-          damage: ring === 1 ? 60 : 0, dv: STAR.push * 0.6, edge: 0.3, cause: 'collision', ownerId: state.playerId });
+          damage: ring === 1 ? 60 : 0, dv: STAR.push * 0.6, flingS: 1.4, edge: 0.3, cause: 'collision', ownerId: state.playerId });
       }
       if (shoved.front >= STAR.reach) shoved = null;
     },

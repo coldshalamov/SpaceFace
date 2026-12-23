@@ -56,6 +56,7 @@ export const KILN_LINES = Object.freeze({
   'star:round': Object.freeze({
     on: 'lagrange:slingshot',
     when: Object.freeze({ round: true }),
+    breaksQuiet: true, // the first throw off round one's opening pair is what she is here to see
     perRun: 1,
     foundryOnly: false,
     afterS: 0,

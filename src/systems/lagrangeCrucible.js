@@ -48,6 +48,14 @@ export function lagrangeStarSwell(state) {
   return t >= 0 && t <= 1.05 ? Math.min(1, t) : -1;
 }
 
+/** Is it swelling, or is its shove still on the way out? The round waits for that to end. Pure. */
+export function lagrangeStarBusy(state) {
+  const at = state?.run?.arenaId === LAGRANGE_ARENA_ID ? state.run.telemetry?.star?.swellAt : null;
+  if (!Number.isFinite(at)) return false;
+  const t = state.simTime - at;
+  return t >= 0 && t <= LAGRANGE_STAR.swellS + LAGRANGE_STAR.reach / LAGRANGE_STAR.frontSpeed + 0.1;
+}
+
 export function lagrangeStarThroat(fill) {
   return LAGRANGE_THROAT_RADIUS + (LAGRANGE_STAR.throat - LAGRANGE_THROAT_RADIUS) * fill;
 }

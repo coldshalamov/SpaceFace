@@ -528,9 +528,11 @@ function feel(f, root, state, now, reduced) {
   c.feelAt = now + (reduced ? 0.9 : charged ? 0.13 : 0.42) * (0.7 + 0.6 * hash01(c.entityId, c.feelStep, 3));
   if (!coil?.pos || !state.entityList) return;
   const reach = m?.reachWu || c.kind[charged ? 'charged' : 'dormant'].reachWu;
+  // It never strikes the pilot or his own, so it does not feel for them.
+  const side = state.entities.get(state.playerId)?.team;
   _targets.length = 0;
   for (const body of state.entityList) {
-    if ((body.type === 'ship' || body.type === 'drone') && body.alive !== false && body.id !== state.playerId
+    if ((body.type === 'ship' || body.type === 'drone') && body.alive !== false && body.team !== side
       && Math.hypot(body.pos.x - coil.pos.x, body.pos.z - coil.pos.z) <= reach) _targets.push(body);
   }
   if (!_targets.length) return;

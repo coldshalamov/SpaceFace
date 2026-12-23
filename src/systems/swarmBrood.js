@@ -265,6 +265,7 @@ export function createBroodEngine(deps = {}) {
   const family = new Uint8Array(CAP);   // index into the family mirror
   const hp = new Float32Array(CAP);
   const creditUntil = new Float64Array(CAP);
+  const flungUntil = new Float64Array(CAP); // until then it flies as it was thrown: no speed cap, no attack
   const attackAfter = new Float64Array(CAP);
   const alive = new Uint8Array(CAP);
   const phase = new Uint8Array(CAP);    // family FSM phase (see BROOD_PHASE_*)
@@ -765,6 +766,7 @@ export function createBroodEngine(deps = {}) {
     if (aliveCount > 0) { alive.fill(0); affix.fill(0); }
     aliveCount = 0;
     creditUntil.fill(0);
+    flungUntil.fill(0);
     gluedUntil.fill(0);
     dragTold.fill(0);
     nextAttackAt = 0;
@@ -1154,6 +1156,7 @@ export function createBroodEngine(deps = {}) {
     family[slot] = famIdx;
     hp[slot] = liveFamilyHull[famIdx];
     creditUntil[slot] = 0;
+    flungUntil[slot] = 0;
     attackAfter[slot] = finite(getState()?.simTime) + BROOD_ATTACK_ARRIVAL_S;
     alive[slot] = 1;
     phase[slot] = BROOD_PHASE_FLOCK;
@@ -1959,7 +1962,8 @@ export function createBroodEngine(deps = {}) {
         // BROOD_MAX_SPEED clamp still holds above it.
         const speedCap = liveFamilySpeed[fam] * 2.4 * (hot ? cmdSpeed : 1);
         const cap2 = Math.min(BROOD_MAX_SPEED * BROOD_MAX_SPEED, speedCap * speedCap);
-        if (speed2 > cap2) {
+        const flung = flungUntil[i] > simTime;
+        if (speed2 > cap2 && !flung) {
           const k = Math.sqrt(cap2 / speed2);
           vx[i] *= k;
           vz[i] *= k;
@@ -1975,7 +1979,9 @@ export function createBroodEngine(deps = {}) {
         }
 
         // -- the attack language (B2). A windup holds position so the telegraph tells the truth.
-        if (def && phase[i] === BROOD_PHASE_WINDUP) {
+        if (flung) {
+          // nothing: it is in the air
+        } else if (def && phase[i] === BROOD_PHASE_WINDUP) {
           // hold: the body plants while its marker/line speaks
           vx[i] *= 0.7;
           vz[i] *= 0.7;
@@ -3577,11 +3583,12 @@ export function createBroodEngine(deps = {}) {
    * walk (`helpers.brood.strike`). Only the pilot's own sources land here (isCreditedDirectSource).
    *   edge      share of damage and shove left at the rim (1 = the same everywhere)
    *   dv        shove away from `pos` in wu/s; negative pulls in
+   *   flingS    for this long the shove carries them: no speed cap and no attacks
    *   dir + halfAngleDeg   narrow the disc to a cone
    *   maxHits   only the nearest few
    *   cause     'explosive' opens a spore cloud, 'collision' cracks a shell, 'direct' does neither
    */
-  function strike({ pos, radius, damage = 0, dv = 0, edge = 1, cause = 'direct', dir = null,
+  function strike({ pos, radius, damage = 0, dv = 0, flingS = 0, edge = 1, cause = 'direct', dir = null,
     halfAngleDeg = 0, maxHits = Infinity, ownerId } = {}) {
     const state = getState();
     if (aliveCount <= 0 && segAliveCount <= 0) return NO_STRIKE;
@@ -3615,6 +3622,7 @@ export function createBroodEngine(deps = {}) {
         vx[slot] += hit.nx * push;
         vz[slot] += hit.nz * push;
         creditUntil[slot] = finite(state.simTime) + BROOD_CREDIT_WINDOW_S;
+        if (flingS > 0) flungUntil[slot] = finite(state.simTime) + flingS;
       } else if (push) {
         segVX[slot] += hit.nx * push;
         segVZ[slot] += hit.nz * push;

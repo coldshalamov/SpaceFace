@@ -181,10 +181,10 @@ void main() {
     float a = atan(vWell.z, vWell.y) / 6.2831853;
     float torn = texture2D(uDust, vec2(a * 3.0, 0.31)).g * 0.7 + texture2D(uDust, vec2(a * 2.0, 0.77)).r * 0.3;
     float behind = uStar.z * (0.72 + 0.5 * torn) - r;
-    float front = smoothstep(0.0, 0.035, behind) * exp(-behind * 7.0);
+    float front = smoothstep(0.0, 0.035, behind) * exp(-behind * 13.0);
     float streaks = texture2D(uDust, vec2(a * 4.0, r * 0.5 - uStar.z * 0.8)).r;
     float spent = 1.0 - smoothstep(0.55, 1.0, max(uStar.z, r));
-    col = mix(vec3(1.0, 0.30, 0.26), vec3(1.0, 0.90, 0.78), front * streaks) * front * (0.05 + streaks * 1.25) * spent * uFlare;
+    col = mix(vec3(1.0, 0.16, 0.40), vec3(1.0, 0.90, 0.78), front * streaks) * front * (0.05 + streaks * 1.25) * spent * uFlare;
   } else {
     // y: how far behind, z: across
     float across = 1.0 - vWell.z * vWell.z;

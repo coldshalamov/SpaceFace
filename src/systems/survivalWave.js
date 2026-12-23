@@ -71,7 +71,7 @@ import {
 import { SWARM_THREAT_MARK_SCALE } from '../data/swarmThreatMark.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
-import { LAGRANGE_ARENA_ID } from './lagrangeCrucible.js';
+import { LAGRANGE_ARENA_ID, lagrangeStarBusy } from './lagrangeCrucible.js';
 import { foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition } from '../data/foundryHall.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { breakSwarmGuard } from '../ai/swarmSpecialistRuntime.js';
@@ -2563,6 +2563,8 @@ export const survivalWave = {
     if (this._swarm) {
       if (run.phase !== 'active') return;
       if (!playerIsAlive(this.state)) return;
+      // The last hull may be the star's last piece. The round is not over until the star has let go.
+      if (lagrangeStarBusy(this.state)) return;
       const specKind = this._swarm.circuit?.kind;
       if (specKind === 'defend') {
         if (this._defendBeaconId == null) return;

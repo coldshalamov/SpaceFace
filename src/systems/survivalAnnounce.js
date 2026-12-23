@@ -644,7 +644,8 @@ export const survivalAnnounce = {
     const now = Number(this.state.simTime) || 0;
     if (kilnSilentFor(this.state, this._wave) || this._deedWave === this._wave
       || this._kilnSaid.has(key) || this.state.haul?.coreId != null || this._kilnBossLow
-      || now - this._roundStartedAt < row.afterS || now - this._runStartedAt < KILN_QUIET_S) return;
+      || now - this._roundStartedAt < row.afterS
+      || (now - this._runStartedAt < KILN_QUIET_S && row.breaksQuiet !== true)) return;
     const seed = Number(swarmLuckSeed(this.state.run)) >>> 0;
     const line = row.lines[hash32('kiln', key, seed) % row.lines.length];
     if (!this._say('bark', `kiln:${key}`, line, 4)) return;

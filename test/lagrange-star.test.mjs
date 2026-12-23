@@ -1,10 +1,13 @@
 // The star you feed (src/systems/lagrangeStar.js), in real rounds of the real room, run without a screen.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { scalarHitToDamagePacket } from '../src/combat/damage.js';
+import { getCombatKernel } from '../src/combat/kernel.js';
 import { createBus } from '../src/core/eventBus.js';
 import { runStar } from '../src/core/runState.js';
 import { SIM_DT } from '../src/core/sim.js';
 import { COMBAT_LAB_ARENAS } from '../src/data/combatLabSetups.js';
+import { SWARM_HULL_UNLOCKS } from '../src/data/survivalUnlocks.js';
 import { createAuthoritativeRuntime } from '../src/runtime/createAuthoritativeRuntime.js';
 import { stampPlayerThrow } from '../src/systems/collisionConsequences.js';
 import { makeEnemySpawnSpec } from '../src/systems/enemySpawnSpec.js';
@@ -16,7 +19,7 @@ import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { activeSwarmSpaceLevel } from '../src/systems/swarmSpaceLevelRuntime.js';
 
 /** Round one of Lagrange with the pilot in it, as the game runs it. */
-async function round(t) {
+async function round(t, hull = 'ship_kestrel') {
   const bus = createBus(), aim = { x: 0, z: 0 };
   const runtime = createAuthoritativeRuntime({ profileId: 'production', nodeSafeOnly: true, seed: 4, bus,
     helpers: { raycastToPlane: () => ({ ...aim }) } });
@@ -26,7 +29,7 @@ async function round(t) {
   state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   state.settings.gameplay.aiBackend = 'sg06-tactical';
   const { spawnPos } = COMBAT_LAB_ARENAS.find(arena => arena.id === 'lagrange_crucible');
-  const pilot = runtime.spawn(makeShipEntitySpec('ship_kestrel', { isPlayer: true, player: state.player, fittings: [],
+  const pilot = runtime.spawn(makeShipEntitySpec(hull, { isPlayer: true, player: state.player, fittings: [],
     pos: spawnPos, rot: 0, team: 0 }));
   state.playerId = pilot.id;
   await runtime.getSystem('physics').prepareBackend(state, { reset: true });
@@ -140,6 +143,83 @@ test('it hurts and throws the pilot who stands beside it, and reaches the mites'
   assert.ok(life() < hull - pilot.hullMax * 0.08 && life() > hull - pilot.hullMax * 0.46);
   assert.deepEqual(strikes.map(row => Math.round(row.radius)), [383, 767, 1150]);
   assert.ok(strikes.every(row => row.dv > 0 && row.ownerId === state.playerId));
+});
+
+test('no hull a pilot can pick is held by a full star, gust or no gust', async t => {
+  for (const hull of ['ship_kestrel', ...SWARM_HULL_UNLOCKS.flatMap(row => row.grants.hulls)]) {
+    const h = await round(t, hull);
+    h.bus.emit('run:starRequested', { mass: LAGRANGE_STAR.brim });
+    h.runtime.getSystem('survivalArena')._surgeScale = () => 1.8; // a Sling Gust, the room's own surge
+    h.step(2);
+    h.place(20, 10);
+    h.pilot.rot = 0;
+    h.thrust(true);
+    let gone = Infinity;
+    for (let i = 0; i < 240 && gone === Infinity; i++) {
+      Object.assign(h.aim, { x: h.pilot.pos.x + 400, z: h.pilot.pos.z });
+      h.step();
+      if (h.out(h.pilot) > 220) gone = i / 60;
+    }
+    t.diagnostic(`${hull}: ${gone.toFixed(1)} s, ${Math.round(h.pilot.hull / h.pilot.hullMax * 100)}% hull, pull ${h.pull()}`);
+    assert.ok(gone < 3 && h.pilot.alive !== false, `${hull} is held`);
+  }
+});
+
+test('the round waits for the star when its last hull is the last piece', async t => {
+  const h = await round(t);
+  const { state, seen } = h, cleared = [];
+  h.bus.on('run:waveCleared', () => cleared.push(state.simTime));
+  h.thrust(true); h.step(20); h.thrust(false);
+  h.place(1000, 500);
+  const wave = h.runtime.getSystem('survivalWave');
+  const living = () => state.entityList.filter(body => body.alive !== false && body.data?.runCohort === 'survival' && body.type === 'ship');
+  let last = null;
+  for (let i = 0; i < 6000 && !last; i++) {
+    h.step();
+    const rows = living();
+    if (wave._admittedTotal >= wave._plannedBodies && wave._pendingBodies() === 0 && rows.length === 1) last = rows[0];
+    else if (rows.length > 1) getCombatKernel(h.runtime.getSystem('survivalArena').ctx).routeDamage({ attackerId: state.playerId, targetId: rows[0].id,
+      packet: scalarHitToDamagePacket({ damage: 5000, damageType: 'kinetic', pos: { ...rows[0].pos }, approach: { x: 1, z: 0 },
+        source: { kind: 'test', hullId: 'x' } }), origin: { kind: 'test', id: 'x' } });
+  }
+  assert.ok(last, 'one hull left');
+  h.bus.emit('run:starRequested', { mass: LAGRANGE_STAR.brim });
+  Object.assign(last.pos, { x: h.core.x + 40, z: h.core.z });
+  stampPlayerThrow(state, last);
+  h.step(5);
+  assert.equal(last.alive, false);
+  assert.equal(seen['lagrange:starSwell'].length, 1);
+  h.step(115);
+  assert.equal(cleared.length, 0, 'not over yet');
+  h.step(20);
+  assert.equal(seen['lagrange:starBurst'].length, 1, 'it lets go');
+  h.step(90);
+  assert.equal(cleared.length, 1, 'and then the round is his');
+});
+
+test('live mites go down its throat, and its shove throws the rest further than their own legs could', async t => {
+  const h = await round(t);
+  const { state } = h, brood = h.runtime.getSystem('swarmArena')._brood;
+  h.thrust(true); h.step(20); h.thrust(false);
+  h.place(1000, 500);
+  for (let i = 0; i < 3600 && brood.census().alive < 8; i++) { h.place(720, 300); h.step(); }
+  const { body, cap } = brood.census(), slots = [];
+  for (let i = 0; i < cap; i++) if (body.alive[i]) slots.push(i);
+  t.diagnostic(`${slots.length} mites in round ${state.run.wave}`);
+  assert.ok(slots.length >= 8);
+  h.bus.emit('run:starRequested', { mass: LAGRANGE_STAR.brim });
+  const put = (slot, r, a) => { body.px[slot] = h.core.x + Math.cos(a) * r; body.pz[slot] = h.core.z + Math.sin(a) * r; };
+  const near = slots.slice(0, 3), far = slots.slice(3);
+  near.forEach((slot, i) => put(slot, 60, i * 2));
+  h.step(16);
+  assert.ok(near.every(slot => !body.alive[slot]), 'eaten');
+  h.throwIn();
+  h.step(70);
+  far.forEach((slot, i) => { if (body.alive[slot]) put(slot, 600, 2 + i * 0.4); });
+  let fastest = 0;
+  for (let i = 0; i < 120; i++) { h.step(); for (const slot of far) if (body.alive[slot]) fastest = Math.max(fastest, Math.hypot(body.vx[slot], body.vz[slot])); }
+  t.diagnostic(`thrown at ${fastest.toFixed(0)}, ${far.filter(slot => body.alive[slot]).length} of ${far.length} left`);
+  assert.ok(fastest > 250);
 });
 
 test('a swell the round ended on, or a save was made in, gives the pilot his last piece back', async t => {

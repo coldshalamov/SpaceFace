@@ -218,7 +218,8 @@ export function createRunState({ kind = 'adventure', ruleset = null, seed = 0 } 
 
 /**
  * Lagrange's star, on the run so that a resumed one is as full as it was: `mass` is what it has been fed, up to
- * LAGRANGE_STAR.full, and `swellAt` the sim time it began to swell, or null. runSession writes it
+ * LAGRANGE_STAR.full, and `swellAt` the sim time it began to swell, or null. An empty star keeps the time of
+ * the swell it has just let go from (lagrangeStarBusy). runSession writes it
  * (`run:starRequested`); absent on a run that never fed one.
  */
 const NO_STAR = Object.freeze({ mass: 0, swellAt: null });

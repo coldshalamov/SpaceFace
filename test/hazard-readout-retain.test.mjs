@@ -134,7 +134,7 @@ function hazardScene(kinds) {
 
 test('the coil shows its reach by sparking at what is inside it, and only that', () => {
   const { bus, tick, state } = hazardScene(['arc']);
-  const ship = (id, x) => ({ id, type: 'ship', alive: true, pos: { x, z: 0 }, radius: 10 });
+  const ship = (id, x) => ({ id, type: 'ship', team: 1, alive: true, pos: { x, z: 0 }, radius: 10 });
   state.entityList = [ship(20, 200), ship(21, 330)];
   state.entities.set(1, { id: 1, pos: { x: 0, z: 0 } });
   bus.emit('hazard:totemMode', { coilId: 1, kind: 'arc', mode: 'charged', latched: true, reachWu: 280 });
