@@ -248,7 +248,7 @@ test('mounted Bench purchase and refit settle through the paused production host
     assert.equal(host.host.state.run.credits, beforeSale + saleReceipts[0].p.credits);
     assert.equal(main.run.credits, host.host.state.run.credits);
     assert.equal(refit.screen._pendingRefit, null);
-    assert.match(refit.screen._note.textContent, /Sold .+ for \d+ cr\./);
+    assert.match(refit.screen._note.textContent, /Sold .+ for \d+ Scrap\./);
     assert.equal(host.host.state.tick, pausedTick, 'all interactions complete without advancing combat');
 
     // A delayed old-DOM press after public Launch still traverses the real UI/main-lane

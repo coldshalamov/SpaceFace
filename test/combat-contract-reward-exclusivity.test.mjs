@@ -53,6 +53,16 @@ function authoredDropsOf(run) {
   return run.lootDrops.filter((drop) => drop.items?.some((item) => item.id));
 }
 
+// A pilot kill leaves the beam-salvage wreck plus the hull plate(s) it sheds as physical
+// pieces; reward exclusivity below is about credits, loot and pickups, not those pieces.
+function wrecksOf(run) {
+  return run.state.entityList.filter((entity) => entity.type === 'wreck');
+}
+
+function salvageWrecksOf(run) {
+  return wrecksOf(run).filter((entity) => entity.data?.label === 'Salvage Wreck');
+}
+
 function authoredPickupReceipts(run) {
   return run.state.entityList
     .filter((entity) => entity.type === 'pickup' && entity.data?.commodityId === 'cmdty_ore')
@@ -202,8 +212,9 @@ test('contract target settles once through missions without generic bounty or lo
     'generic bounty presentation is also reserved for the mission owner');
   assert.equal(run.lootDrops.length, 0);
   assert.equal(run.state.entityList.some((entity) => entity.type === 'pickup'), false);
-  assert.equal(run.state.entityList.filter((entity) => entity.type === 'wreck').length, 1,
-    'the beam-salvage wreck remains the one post-kill wreck path');
+  assert.equal(salvageWrecksOf(run).length, 1,
+    'the beam-salvage wreck remains the post-kill salvage path');
+  assert.equal(wrecksOf(run).length, 2, 'a pilot kill also sheds its hull plate');
   assert.equal(run.state.missions.active.length, 0);
   assert.equal(run.state.missions.completedLog[0]?.success, 1);
   run.sim.dispose();
@@ -226,8 +237,9 @@ test('every durable mission marker reserves both authored loot and shards for mi
     assert.deepEqual(run.creditEvents, [], `${label} excludes generic credits`);
     assert.deepEqual(run.lootDrops, [], `${label} excludes authored drops and shards`);
     assert.equal(run.state.entityList.some((entity) => entity.type === 'pickup'), false, label);
-    assert.equal(run.state.entityList.filter((entity) => entity.type === 'wreck').length, 1,
+    assert.equal(salvageWrecksOf(run).length, 1,
       `${label} leaves ordinary wreck salvage intact`);
+    assert.equal(wrecksOf(run).length, 2, `${label} also sheds its hull plate`);
     run.sim.dispose();
   }
 });
@@ -251,7 +263,8 @@ test('pinned-only mission ownership survives saved world-record rematerializatio
   assert.deepEqual(run.creditEvents, []);
   assert.deepEqual(run.lootDrops, []);
   assert.equal(run.state.entityList.some((entity) => entity.type === 'pickup'), false);
-  assert.equal(run.state.entityList.filter((entity) => entity.type === 'wreck').length, 1);
+  assert.equal(salvageWrecksOf(run).length, 1);
+  assert.equal(wrecksOf(run).length, 2, 'the rematerialized pilot kill also sheds its hull plate');
   run.sim.dispose();
 });
 
@@ -299,10 +312,12 @@ test('ambient hostile player kill pays only through the collectible shard burst'
       || entity.data?.commodityId === 'cmdty_alloys'
   )).length, 6);
   assert.equal(pickups.filter((entity) => entity.data?.kind === 'credit_chip').length, 1);
-  assert.equal(run.state.entityList.filter((entity) => entity.type === 'wreck').length, 1,
+  assert.equal(salvageWrecksOf(run).length, 1,
     'instant shards do not replace beam salvage');
+  assert.equal(wrecksOf(run).length, 2, 'the shed hull plate is the only other wreck');
 
-  run.sim.step();
+  // The burst reads for its 0.5 s homing beat before it falls toward the hull.
+  run.sim.runTicks(36);
   assert.ok(run.state.miningRuntime.diagnostics.pickupsMagnetized >= 7,
     'the live mining path magnetizes the shard burst toward the player');
   run.sim.dispose();
@@ -489,8 +504,9 @@ test('neutral player kill never receives the hostile shard burst', () => {
   assert.deepEqual(run.creditEvents, []);
   assert.deepEqual(run.lootDrops, []);
   assert.equal(run.state.entityList.some((entity) => entity.type === 'pickup'), false);
-  assert.equal(run.state.entityList.filter((entity) => entity.type === 'wreck').length, 1,
+  assert.equal(salvageWrecksOf(run).length, 1,
     'neutral destruction still leaves the existing beam-salvage wreck');
+  assert.equal(wrecksOf(run).length, 2, 'a pilot kill also sheds its hull plate');
   run.sim.dispose();
 });
 
