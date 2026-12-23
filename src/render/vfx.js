@@ -6161,8 +6161,11 @@ export const vfx = {
       return;
     }
     const input = kill.destructionInput;
-    if (input?.materialId === 'fuel' || input?.materialId === 'reactor') {
-      this._emitKillFlash(input.breach, input.extent, input);
+    // Fuel goes on to burn, so its flash is only the spark. A cold hull has no fire: its flash is the whole
+    // hull letting go, for a tenth of a second.
+    const burns = input?.materialId === 'fuel' || input?.materialId === 'reactor';
+    if (burns || (input && (kill.type === 'ship' || kill.type === 'drone' || kill.type === 'freighter'))) {
+      this._emitKillFlash(input.breach, input.extent * (burns ? 0.6 : 1.1), input);
     }
     this._queueExplosion(kill, classId, radius, cause, mass, true);
     this.bus.emit('audio:cue', { id: 'combat.damage.kill', kill, mass });
@@ -6170,7 +6173,7 @@ export const vfx = {
 
   /** The cut shares the breach and impulse of the staged body. */
   _emitKillFlash(pos, radius, input) {
-    const r = Math.min(18, Math.max(2, radius * input.power * 0.6));
+    const r = Math.min(18, Math.max(2, radius * input.power));
     this._spawnSprite(SPR_FLASH, pos.x, 0.32, pos.z, 0.1,
       r * 0.42, r, 0.86, 0, '#fff1cc', input.impulseX, input.impulseZ, 1, input.angle, 1);
   },
