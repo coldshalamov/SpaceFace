@@ -52,8 +52,8 @@ test('the catalog holds exactly three visibly distinct starters', () => {
   assert.equal(NEW_GAME_STARTERS.length, 3, 'exactly three starter packages');
   assert.deepEqual(
     NEW_GAME_STARTERS.map((s) => [s.name, s.tag]),
-    [['Hitch', 'Balanced'], ['Mule', 'Juggernaut'], ['Shiv', 'Light']],
-    'the SHIP-TRIAD-1 starters: balanced, juggernaut, light',
+    [['Hitch', 'Pickpocket'], ['Mule', 'Juggernaut'], ['Shiv', 'Light']],
+    'the SHIP-TRIAD-1 starters: pickpocket, juggernaut, light',
   );
   const ids = new Set();
   const shipIds = new Set();

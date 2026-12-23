@@ -61,15 +61,15 @@ async function listenServer(t, opts) {
   return server.address().port;
 }
 
-test('matchesAgentFeedbackHotkey matches bare ] outside text entry only', () => {
-  assert.equal(AGENT_FEEDBACK_HOTKEY.code, 'BracketRight');
-  assert.equal(matchesAgentFeedbackHotkey({ code: 'BracketRight', key: ']', target: null }), true);
-  assert.equal(matchesAgentFeedbackHotkey({ code: 'BracketRight', key: ']', repeat: true, target: null }), false);
-  assert.equal(matchesAgentFeedbackHotkey({ code: 'BracketRight', key: ']', ctrlKey: true, target: null }), false);
-  assert.equal(matchesAgentFeedbackHotkey({ code: 'BracketRight', key: ']', shiftKey: true, target: null }), false);
+test('matchesAgentFeedbackHotkey matches a bare backquote outside text entry only', () => {
+  assert.equal(AGENT_FEEDBACK_HOTKEY.code, 'Backquote');
+  assert.equal(matchesAgentFeedbackHotkey({ code: 'Backquote', key: '`', target: null }), true);
+  assert.equal(matchesAgentFeedbackHotkey({ code: 'Backquote', key: '`', repeat: true, target: null }), false);
+  assert.equal(matchesAgentFeedbackHotkey({ code: 'Backquote', key: '`', ctrlKey: true, target: null }), false);
+  assert.equal(matchesAgentFeedbackHotkey({ code: 'Backquote', key: '`', shiftKey: true, target: null }), false);
   assert.equal(matchesAgentFeedbackHotkey({ code: 'KeyP', key: 'p', target: null }), false);
   const inputTarget = { closest: (sel) => (sel.includes('input') ? {} : null) };
-  assert.equal(matchesAgentFeedbackHotkey({ code: 'BracketRight', key: ']', target: inputTarget }), false);
+  assert.equal(matchesAgentFeedbackHotkey({ code: 'Backquote', key: '`', target: inputTarget }), false);
 });
 
 test('screenToNdc and projectScreenPointToWorld map screen points to world XZ', () => {

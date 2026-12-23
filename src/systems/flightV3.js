@@ -726,6 +726,7 @@ export const flightV3 = {
         suppressDash: autoBoost || veil || saucer || pinballBoostActive,
         suppressRegen: requestedTravelBurn || veilBusy,
         thrustHeading,
+        braking: input.brake,
       });
       if (pinballBoostActive && typeof pinballBoostRequest.dashRequestId === 'string') {
         const accepted = this._triggerDash(entity, normalizeBoostResource(entity), state,
@@ -1179,6 +1180,12 @@ export const flightV3 = {
       }
     } else if (boost.energy > boost.max * 0.35) {
       boost._boostArmed = true;
+    }
+    // A locked burn is one commitment: letting go or braking ends it, and it cools for the share it
+    // spent. A tap costs a tap, a full burn the full wait, and no second press re-aims a live one.
+    if (burnShown && boost._burnT > 0 && (!boosting || opts.braking)) {
+      this._endBurn(e, boost.burnCdS * (1 - boost._burnT / boost.burnDurS));
+      boosting = false;
     }
     boost._burnActive = boosting && burnerFitted && boost._burnT > 0;
     // Taken once, on the ignition tick, and held until the thrust stops for any reason.

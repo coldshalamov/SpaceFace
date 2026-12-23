@@ -449,7 +449,7 @@ const GAMEPAD_LIFECYCLE_QUARANTINE_ACTIONS = Object.freeze([
   'siteBeam', 'cloak', 'jettisonLot', 'deployShieldPylon',
   // gyreSnare is a held pad chord (RB+Y): a grip held across a dock or tab-hide must not
   // re-fire the beam the moment the pad publishes again.
-  'gyreSnare',
+  'gyreSnare', 'reelIn', 'reelOut',
   ...GAMEPAD_LIFECYCLE_CONTINUOUS_ACTIONS,
 ]);
 
@@ -2428,8 +2428,8 @@ export const input = {
           || padHeld('brake') || tpHeld('brake');
         htEdges.gyreSnare = gyreHeldThroughModal;
         htEdges.massline = masslineHeldThroughModal;
-        htEdges.reelIn = this._held(state, 'reelIn');
-        htEdges.reelOut = this._held(state, 'reelOut');
+        htEdges.reelIn = this._held(state, 'reelIn') || padHeld('reelIn');
+        htEdges.reelOut = this._held(state, 'reelOut') || padHeld('reelOut');
       }
       return;
     }
@@ -2868,9 +2868,9 @@ export const input = {
     };
     this._sampleRope(dt, state, gp, masslineGrammar);
     const reelInHeld = applyHoldToggle(holdLatches, holdEdges, 'reelIn',
-      this._held(state, 'reelIn'), toggleLive('reelIn')) || wheelOn('reelIn');
+      this._held(state, 'reelIn') || this._padHeld(gp, 'reelIn'), toggleLive('reelIn')) || wheelOn('reelIn');
     const reelOutHeld = applyHoldToggle(holdLatches, holdEdges, 'reelOut',
-      this._held(state, 'reelOut'), toggleLive('reelOut')) || wheelOn('reelOut');
+      this._held(state, 'reelOut') || this._padHeld(gp, 'reelOut'), toggleLive('reelOut')) || wheelOn('reelOut');
     // The Line key never reels: the dedicated reel keys (and the wheel) do.
     const dedicatedLineLength = (reelOutHeld ? 1 : 0) - (reelInHeld ? 1 : 0);
     // FB-003: every verb below also listens on its pad binding (stock chords or a player remap)

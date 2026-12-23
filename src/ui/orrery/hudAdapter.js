@@ -202,8 +202,7 @@ function activeLineControlHint(state, claimedDigits, device) {
   };
   const key = label('tether');
   if (!key) return '';
-  // The Rope key only latches and lets go (owner 2026-12-13). Reeling lives on the dedicated reel
-  // keys, unbound by default: a pilot who bound them sees them named here.
+  // The Rope key only latches and lets go (owner 2026-12-13). Reeling lives on its own keys.
   const first = action => {
     const code = availableCodes(resolveActionCodes(state, action), claimedDigits)[0];
     return code ? formatBindingCode(code) : '';

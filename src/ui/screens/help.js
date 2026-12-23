@@ -84,18 +84,6 @@ function schemeLine(state) {
 // Each row: [label, actionId (or null for fixed/non-rebindable), documented default text].
 // actionId matches the input system's binding() keys. UI-owned keys (dock/map/tech/…) are
 // handled in src/ui/input.js and are NOT rebindable, so they carry null + a registry label.
-function liveGlyph(state, action) {
-  return formatBindingCode(resolveActionCodes(state, action)[0]);
-}
-
-function livePair(state, leftAction, rightAction) {
-  const left = liveGlyph(state, leftAction);
-  const right = liveGlyph(state, rightAction);
-  if (!left) return right || '';
-  if (!right) return left;
-  return (left.length <= 1 && right.length <= 1) ? `${left}${right}` : `${left}/${right}`;
-}
-
 function liveBoostLabel(state) {
   const codes = resolveActionCodes(state, 'boost');
   if (!codes.length) return '';
@@ -167,6 +155,8 @@ export const GAMEPAD_ROW_ACTIONS = Object.freeze([
   ['Target object (Shift-Tab)', 'cycleObject', (g) => g],
   ['Break roll left (flick the move stick left twice, or tap twice on a strafe key)', 'breakLeft', (g) => g],
   ['Break roll right (flick the move stick right twice, or tap twice on a strafe key)', 'breakRight', (g) => g],
+  ['Reel the Rope in', 'reelIn', (g) => g],
+  ['Reel the Rope out', 'reelOut', (g) => g],
 ]);
 
 // Rows with no pad action: the analogue sticks and the one verb a pad does not own. Keyed by
@@ -193,6 +183,7 @@ const GAMEPAD_ROW_ORDER = Object.freeze([
   'Telekinesis (opens one box; RT throws along your aim)', 'Target object (Shift-Tab)',
   'Break roll left (flick the move stick left twice, or tap twice on a strafe key)',
   'Break roll right (flick the move stick right twice, or tap twice on a strafe key)',
+  'Reel the Rope in', 'Reel the Rope out',
 ]);
 
 // The static rows carry no action, so their text is authored here. Everything else is derived.
@@ -300,20 +291,11 @@ export function controlSections(state) {
   // (one source: the same sentences the rail's tips read), never retyped on this sheet.
   const arsenal = resolveArsenalPresentation(state || {});
   const power = (id, action) => [`${arsenal.entries[id].name} — ${staticVerbSentence(id)}`, action];
-  const holdLine = [liveGlyph(state, 'forward'), liveGlyph(state, 'reverse'), livePair(state, 'yawLeft', 'yawRight')]
-    .filter(Boolean)
-    .join('/');
-  const pump = liveBoostLabel(state);
-  const directional = [
-    holdLine && `Hold + ${holdLine}: reel/pay out/orbit`,
-    pump && `${pump} pump`,
-  ].filter(Boolean).join('; ');
   // G18-02: a flight verb with no key seat that lives on the context wheel names the wheel
   // instead of an em-dash; verbs that are NOT wheel slices never falsely claim the wheel.
   const wheelKey = resolveActionLabel(state, 'contextWheel', { sep: ' ' }) || 'Q';
-  // A verb a keyboard player has no key for (and no wheel seat) gets no row: the reel rows only once
-  // reel keys are bound (the Line's own hold reels by default, taught on the row above them), Gather
-  // and the combination that teaches it only once Gather has a key.
+  // A verb a keyboard player has no key for (and no wheel seat) gets no row: an emptied reel key drops
+  // its row, and Gather and the combination that teaches it wait until Gather has a key.
   const bound = (action) => !!resolveActionLabel(state, action);
   const gatherBound = bound('gyreSnare');
   const tkKey = resolveActionLabel(state, 'telekinesis', { sep: ' / ', empty: 'RMB' });
@@ -348,7 +330,6 @@ export function controlSections(state) {
       // What is actually fitted, and what its fitted modifiers change (the compiled result, in plain words).
       ...arsenal.weapons.slice(0, 4).map((w) => [`${w.name} — ${[w.sentence, ...w.changes].join(' ')}`, 'fire']),
       ['Rope: tap to rope under aim (or Shift-Tab object), tap again to let go and launch yourself', 'tether'],
-      ['Rope directional control', null, directional || '—'],
       ...(bound('reelIn') ? [['Reel the Rope in', 'reelIn']] : []),
       ...(bound('reelOut') ? [['Reel the Rope out', 'reelOut']] : []),
       // Right mouse is telekinesis (owner 2026-12-07): the world slows, drag boxes round what you want

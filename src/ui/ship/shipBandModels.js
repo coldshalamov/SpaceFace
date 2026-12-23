@@ -341,7 +341,10 @@ function physicalVerbChips(verbs) {
 export function capabilityBandModel({ derived, state, fittings = [] }) {
   if (!derived) return { chips: [], next: null };
   const verbs = shipCapabilityVerbs({ derived, fittings });
-  const verbChips = physicalVerbChips(verbs);
+  // The hull's own trick leads: it is the one thing no other ship on the shelf does.
+  const trick = derived.signature?.line;
+  const verbChips = (trick ? [{ id: 'signature', verb: trick, sub: '', tone: 'you', depth: -200, why: trick }] : [])
+    .concat(physicalVerbChips(verbs));
   const baseChips = capabilityDefinitions(derived).map((row) => {
     const source = row.id;
     let depth = 0;

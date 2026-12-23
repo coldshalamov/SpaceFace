@@ -34,8 +34,8 @@ const CHOOSE_DEADZONE = 0.32;         // stick/pointer this far inside the hub p
 // combat context re-filters the list, so every seat lands on a live slice wherever it opens.
 // Exported so help/settings surfaces can ask "is this verb a wheel slice" from one source.
 // R17 (2026-11-20): the wheel holds only rarely-used actions, at most WHEEL_MAX_SLICES at once.
-// Full stop (X), scan (C) and the mining beam (G) have real keys; reel is the Line's own hold
-// (hold + S pays out); strafe is A/D in the default scheme. Contextual slices (site beam, call-in,
+// Full stop (X), scan (C), the mining beam (G) and the reel ([ ]) have real keys; strafe is A/D in
+// the default scheme. Contextual slices (site beam, call-in,
 // scoop) come first so they always fit.
 export const WHEEL_MAX_SLICES = 8;
 export const SLICES = Object.freeze([

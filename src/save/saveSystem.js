@@ -5548,7 +5548,7 @@ function normalizeWorldSaveRecord(world) {
   return out;
 }
 
-function normalizePlayerEntitySave(saved, player) {
+export function normalizePlayerEntitySave(saved, player) {
   const defId = resolveSavedDefId(player, saved);
   const fittings = resolveSavedFittings(player, saved, defId);
   const base = makeShipEntitySpec(defId, {
@@ -5585,6 +5585,8 @@ function normalizePlayerEntityData(savedData, baseData, defId, fittings) {
   if (!data.derived || typeof data.derived !== 'object' || !Number.isFinite(data.derived.hullMax) || data.derived.hullMax <= 0) {
     data.derived = clonePlain(baseData.derived);
   }
+  // The hull's own rule comes from the catalogue, so a ship saved before it had one gets it on Continue.
+  data.derived.signature = baseData.derived.signature;
   if (!Array.isArray(data.weapons) || !data.weapons.length) data.weapons = clonePlain(baseData.weapons || []);
   if (!data.miningBeam || typeof data.miningBeam !== 'object') data.miningBeam = clonePlain(baseData.miningBeam || null);
   if (!Array.isArray(data.fittings) || !data.fittings.length) data.fittings = clonePlain(baseData.fittings || fittings || []);
@@ -5627,6 +5629,8 @@ function normalizeVitals(out, base, repairGarbage = false) {
     out.boost.dashImpulse = nonNegativeNumber(out.boost.dashImpulse, base.boost && base.boost.dashImpulse);
     out.boost.dashCd = nonNegativeNumber(out.boost.dashCd, base.boost && base.boost.dashCd);
     out.boost.dashCdT = nonNegativeNumber(out.boost.dashCdT, 0);
+    // The burner belongs to the hull and its fit, like the meter. Only the burn in progress is the save's.
+    for (const key of ['topSpeedPct', 'burnDurS', 'burnCdS']) out.boost[key] = nonNegativeNumber(base.boost && base.boost[key], 0);
   }
 }
 

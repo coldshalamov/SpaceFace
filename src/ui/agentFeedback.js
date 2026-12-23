@@ -1,6 +1,6 @@
 // Dev-only freeze-frame screenshot annotator & agent telemetry packet builder.
 //
-// Activated via the out-of-the-way top-right pill button or the `]` hotkey:
+// Activated via the out-of-the-way top-right pill button or the backquote hotkey:
 //   1. Immediately pauses simulation via core/timeEffects (`dev:agent-feedback`) and freezes flight submit.
 //   2. Captures the exact frozen frame (Electron webContents.capturePage in desktop dev, or canvas composite in browser dev).
 //   3. Presents a full-screen frozen frame with a far-left 2-mode toggle (Red Marker Draw | Text Box) + Undo/Clear/Save/Cancel.
@@ -16,9 +16,9 @@ import { buildDiagnosticsReport, copyTextToClipboard } from './diagnosticsReport
 import { isTextEntryTarget } from '../input/textEntry.js';
 
 export const AGENT_FEEDBACK_HOTKEY = Object.freeze({
-  code: 'BracketRight',
-  key: ']',
-  label: ']',
+  code: 'Backquote',
+  key: '`',
+  label: '`',
 });
 
 const TIME_EFFECT_SOURCE = 'dev:agent-feedback';
@@ -1040,7 +1040,7 @@ function triggerBrowserDownload(doc, filename, dataUrlOrText, isJson = false) {
 }
 
 /**
- * Mount the dev-only freeze-frame annotator button, global `]` hotkey, and passive log ring.
+ * Mount the dev-only freeze-frame annotator button, global backquote hotkey, and passive log ring.
  * Returns `{ open, close, dispose, isOpen }`.
  */
 export function mountAgentFeedback(ctx) {
@@ -1114,7 +1114,7 @@ export function mountAgentFeedback(ctx) {
     ev.stopPropagation();
     open();
   });
-  // The pill is opt-in (localStorage sf.markPill = '1' or ?markPill in the URL): the `]` hotkey always works,
+  // The pill is opt-in (localStorage sf.markPill = '1' or ?markPill in the URL): the backquote hotkey always works,
   // but a developer badge must not sit on every screen of a build someone is playing in front of people.
   let showPill = false;
   try {

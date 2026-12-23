@@ -335,7 +335,7 @@ export const GAMEPAD_REBINDABLE = [
   'map', 'codex', 'pause', 'countermeasure', 'travelBurn', 'bomb', 'cycleBomb', 'tabPrev', 'tabNext',
   'scanPulse', 'cruise', 'cloak', 'siteBeam', 'pin', 'pull',
   'rig', 'deployBeacon', 'jettisonLot', 'gyreSnare', 'steeringView', 'deployShieldPylon', 'cargo', 'telekinesis', 'cycleObject',
-  'breakLeft', 'breakRight',
+  'breakLeft', 'breakRight', 'reelIn', 'reelOut',
 ];
 export const GAMEPAD_REBIND_LABELS = {
   accept: 'Accept',
@@ -376,6 +376,8 @@ export const GAMEPAD_REBIND_LABELS = {
   deployShieldPylon: 'Shield pylons: place, link, or recall',
   breakLeft: 'Break roll left (or flick the move stick left twice)',
   breakRight: 'Break roll right (or flick the move stick right twice)',
+  reelIn: 'Reel the Rope in',
+  reelOut: 'Reel the Rope out',
 };
 
 function controlSchemeFor(settings) {

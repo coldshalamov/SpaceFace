@@ -157,7 +157,7 @@ test('the Swarm launch panel shows and explains the actual tied Endurance number
 
 test('both doors read the role word and the strength line from the one starter list', () => {
   const expected = [
-    ['Balanced', 'Steady at everything.'],
+    ['Pickpocket', 'Best winch flying. One small gun.'],
     ['Juggernaut', 'Its bow throws ships. Slow to turn.'],
     ['Light', 'Fastest, can’t take a hit.'],
   ];

@@ -34,8 +34,7 @@ import { contextWheelSlices } from '../src/ui/contextWheel.js';
 // --- Pad route table ---------------------------------------------------------------
 // The keyboard verb set is the union DEFAULT_BINDINGS table minus the mouse-only and
 // retired slots. A verb has a pad route when it owns a default binding, when a named
-// alias owns it (the rope verb rides the Massline button; the winch rides the line-control
-// axis; draw-to-fly rides the auto-target toggle), when a stick axis IS the verb, or when
+// alias owns it (the rope verb rides the Massline button; draw-to-fly rides the auto-target toggle), when a stick axis IS the verb, or when
 // the context wheel carries its slice — the held-D-pad-down wheel IS the pad route for
 // overflow verbs, exactly like Q on the keyboard.
 const AXIS_VERBS = new Set(['forward', 'reverse', 'yawLeft', 'yawRight', 'strafeLeft', 'strafeRight']);
@@ -50,6 +49,8 @@ const CHORD_VERBS = {
   cycleTarget: 'l1+r3',
   autoTarget: 'l1+dUp',
   gyreSnare: 'r1+alt',
+  reelIn: 'l1+dLeft',
+  reelOut: 'l1+dRight',
 };
 
 // Wheel slices whose action id differs from the keyboard verb they route: the mining
@@ -81,8 +82,6 @@ test('every keyboard flight verb with a code has a pad route', () => {
   assert.equal(GAMEPAD_VERB_ALIASES.autoFire, 'autoTarget');
   assert.ok(GAMEPAD_DEFAULT_BINDINGS[GAMEPAD_VERB_ALIASES.tether].length > 0);
   assert.ok(GAMEPAD_DEFAULT_BINDINGS[GAMEPAD_VERB_ALIASES.autoFire].length > 0);
-  assert.equal(GAMEPAD_VERB_ALIASES.reelIn, 'lineControl', 'winch-in rides the line-control axis');
-  assert.equal(GAMEPAD_VERB_ALIASES.reelOut, 'lineControl');
 });
 
 test('the chord verbs sit on the LB shift layer and every bound name is well formed', () => {
@@ -373,6 +372,16 @@ test('each new pad verb merges into state.input.actions like a stock pad verb', 
     ['siteBeam', 'held', 'siteBeam'],
     ['gyreSnare', 'held', 'gyreSnare'],
   ];
+  for (const [verb, delta] of [['reelIn', -1], ['reelOut', 1]]) {
+    gp.actions = nullActions();
+    gp.actions[verb] = { held: true, pressed: true, released: false, value: 1 };
+    host.update(1 / 60, state);
+    assert.equal(state.input.actions.reelDelta, delta, `pad ${verb} turns the winch while held`);
+    gp.actions = nullActions();
+    host.update(1 / 60, state);
+    assert.equal(state.input.actions.reelDelta, 0, `pad ${verb} release stops it`);
+    state.tick += 1;
+  }
   for (const [verb, kind, act] of cases) {
     gp.actions = nullActions();
     gp.actions[verb] = { held: true, pressed: true, released: false, value: 1 };

@@ -183,8 +183,8 @@ test('G18-02: the Swarm card matches the unified table', () => {
   assert.equal(verbs['Thrust'], 'W S');
   assert.equal(verbs['Turn'], 'A D');
   assert.equal(verbs['Brake / full stop'], 'X');
-  assert.equal(verbs['Aim'], 'Mouse');
-  assert.equal(verbs['Fire'], 'LMB');
+  assert.equal(verbs['Aim · fire'], 'Mouse · LMB');
+  assert.equal(verbs['Reel the Rope in · out'], '[ ]');
   assert.equal(verbs['Rope: tap to latch, tap again to let go'], 'F', 'the Rope is F; right mouse is telekinesis');
   assert.equal(verbs['Telekinesis: RIGHT-drag a box, LEFT-drag to aim, let go to throw'], 'RMB');
   assert.equal(verbs['Boost / dash'], 'Shift');

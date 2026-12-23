@@ -311,8 +311,8 @@ export function contextHelpRows(state, resolveKey = null) {
   const ctx = inputContextFor(state);
   if (ctx === 'swarm') return SWARM_HELP_ROWS.map(([stock, verb, action]) => {
     if (!action || typeof resolveKey !== 'function') return [stock, verb];
-    const key = resolveKey(action);
-    return [key || 'Not set', verb];
+    const keys = [].concat(action).map(resolveKey).filter(Boolean);
+    return [keys.join(' ') || 'Not set', verb];
   });
   const specs = CARD_SPECS[ctx] || CARD_SPECS.flight;
   const rows = [];

@@ -8,7 +8,7 @@
 
 **Check.** Fly left while sweeping fire right. Play round 6 without looking down.
 
-**Now.** Partly — live in `src/data/inputBindingLabels.js`, except Space for the roll and default keys for the reel.
+**Now.** Partly — live in `src/data/inputBindingLabels.js`, except Space for the roll.
 
 **Picture.** No
 

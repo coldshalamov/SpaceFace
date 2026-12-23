@@ -109,6 +109,8 @@ test('the Swarm rail is the six power icons and the Help card is the compact set
   for (const i of [0, 7, 8]) assert.equal(swarmRailSlotAllowed(SWARM_RUN, i), false, `slot ${i} off`);
   for (const i of [0, 7, 8]) assert.equal(swarmRailSlotAllowed(ADVENTURE, i), true, `slot ${i} on`);
   assert.equal(SWARM_HELP_ROWS.length, 17,
-    'separate thrust, turn, brake, zoom and view controls, plus the break roll (the Space key will replace its double-tap row)');
-  assert.ok(SWARM_HELP_ROWS.some(([, , action]) => action === 'steeringView'));
+    'separate thrust, turn, brake, zoom and view controls, the reel pair, plus the break roll (the Space key will replace its double-tap row)');
+  for (const live of ['steeringView', 'reelIn', 'reelOut']) {
+    assert.ok(SWARM_HELP_ROWS.some(([, , action]) => [].concat(action).includes(live)), `${live} prints the live key`);
+  }
 });

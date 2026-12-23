@@ -142,6 +142,9 @@ export const GAMEPAD_DEFAULT_BINDINGS = Object.freeze({
   // The cargo bag is the one free D-pad seat: tap right to open it, tap again
   // (or B) to close — the keyboard's B row parity, rebindable like every verb.
   cargo: Object.freeze(['dRight']),
+  // The winch: LB shifts the D-pad's two sideways seats into reel in and pay out, both held.
+  reelIn: Object.freeze(['l1+dLeft']),
+  reelOut: Object.freeze(['l1+dRight']),
   // The Gyre Snare keeps its shipped seat: a hold-to-lash beam needs a button that can
   // express both edges — RB+Y holds the beam open and letting Y go bowls the clump.
   gyreSnare: Object.freeze(['r1+alt']),
@@ -337,13 +340,11 @@ export function gamepadButtonLabels(action, map, { dual = false, glyphSet = 'xb'
 
 // FB-003: keyboard flight verbs whose pad route is a differently-named channel rather than a
 // binding of their own. The rope verb rides the Massline button; the combat stick is the auto-target
-// toggle; reel is the left stick while the Massline's line-control owns the axis. The help/test
+// toggle. The help/test
 // coverage check reads this so a named route is a route, not a hand-waved "the stick does it".
 export const GAMEPAD_VERB_ALIASES = Object.freeze({
   tether: 'massline',
   autoFire: 'autoTarget',
-  reelIn: 'lineControl',
-  reelOut: 'lineControl',
   // The five powers (owner 2026-10-22): an old power verb's pad route is its power's binding.
   ...POWER_VERB_ALIASES,
 });
@@ -392,6 +393,8 @@ const PAD_ACTION_CONTEXT = Object.freeze({
   deployShieldPylon: 'flight',
   jettisonLot: 'flight',
   gyreSnare: 'flight',
+  reelIn: 'flight',
+  reelOut: 'flight',
   cancel: 'modal',
   tabPrev: 'modal',
   tabNext: 'modal',

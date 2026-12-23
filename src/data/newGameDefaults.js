@@ -75,11 +75,11 @@ export const NEW_GAME_STARTERS = Object.freeze([
     shipId: 'ship_kestrel',
     swarmProfile: SWARM_STARTER_PROFILES.ship_kestrel,
     name: 'Hitch',
-    tag: 'Balanced',
+    tag: 'Pickpocket',
     blurb: 'Strong Rope. Catch something heavy and it flings you round it. Easy to fly.',
     // TRAITS-UI-1: the one-line strength/weakness under the six trait bars on both doors.
-    summary: 'Steady at everything.',
-    line: 'A balanced starter frame with a forgiving helm, a real shield, and versatile outfitting for salvage, mining, or a first dogfight. The deck plate under the pilot seat is replacement stock — the first one went out with the crew before yours.',
+    summary: 'Best winch flying. One small gun.',
+    line: 'A small frame built round a winch too big for it. Forgiving helm, a real shield, and room for salvage, mining, or a first dogfight. The deck plate under the pilot seat is replacement stock — the first one went out with the crew before yours.',
     fittedModules: Object.freeze(NEW_GAME.fittedModules.slice()),
   }),
   Object.freeze({

@@ -10,7 +10,7 @@ import { flightV3 } from '../src/systems/flightV3.js';
 import { input } from '../src/systems/input.js';
 import { makeShipEntitySpec } from '../src/systems/ships.js';
 import { tetherGameplay } from '../src/systems/tetherGameplay.js';
-import { save } from '../src/save/saveSystem.js';
+import { normalizePlayerEntitySave, save } from '../src/save/saveSystem.js';
 import { collectEntityVitals, entityVitalsOf } from '../src/runtime/laneSimulationService.js';
 import { applyEntityVitals, applySpawnInfos, createReadModel } from '../src/sim/runtime/simReadModel.js';
 import { vfx } from '../src/render/vfx.js';
@@ -85,6 +85,9 @@ test('the burn ends clean: on release, on brake, on a wall and on death', async 
   const released = await lit();
   released.key('ShiftLeft', false); released.run(0.05);
   assert.equal(Number.isFinite(released.player.boost._burnDir), false, 'letting go of boost ends the burn');
+  assert.equal(released.player.boost._burnT, 0, 'for good: a second press cannot re-aim it');
+  const wait = released.player.boost._burnCdT;
+  assert.ok(wait > 0.4 && wait < 1.2, `a tap waits its own share, not the full six seconds: ${wait}`);
 
   const braked = await lit();
   braked.key('KeyX', true); braked.run(0.1);
@@ -116,7 +119,7 @@ test('the Hitch reels half again faster and is thrown twice as hard into the swi
     const haul = await flight(t, 'ship_kestrel', { rule, body: { pos: { x: 170, z: 0 }, mass: 4 } });
     haul.pressF(); haul.run(0.3);
     const from = rangeOf(haul);
-    haul.sim.registry.get('input').ingestLaneDomEvent({ type: 'wheelVerb', action: 'reelIn', phase: 'toggle' });
+    haul.key('BracketLeft', true);
     haul.run(0.9);
     const reeled = from - rangeOf(haul);
     const kick = await flight(t, 'ship_kestrel', { rule, pos: { x: 120, z: 0 }, heading: Math.PI / 2, vel: { x: 0, z: 110 },
@@ -154,14 +157,35 @@ test('the Hornet is thrown by its own let-go, is paid boost for it, and never sp
   assert.ok(Math.abs(hornet.haul) < 3, 'the haul keeps its own speed');
 });
 
-test('a burn saved mid-flight keeps its clock and its line', async (t) => {
+test('a burn saved mid-flight keeps its clock and its line, and flies on when that save is loaded', async (t) => {
   const f = await flight(t, 'ship_wasp', { heading: 0.6, vel: { x: 120, z: 80 } });
   f.key('KeyW', true); f.key('ShiftLeft', true); f.run(0.3);
   save.state = f.state;
   save.registry = { get: () => null };
-  const { boost } = save.serializeData().entities.player;
-  assert.equal(boost._burnDir, f.player.boost._burnDir);
-  assert.equal(boost._burnT, f.player.boost._burnT);
+  const saved = save.serializeData().entities.player;
+  assert.equal(saved.boost._burnDir, f.player.boost._burnDir);
+  assert.equal(saved.boost._burnT, f.player.boost._burnT);
+
+  const owner = { ownedShips: [{ defId: 'ship_wasp', fittings: [] }], activeShipIndex: 0 };
+  const back = await flight(t, 'ship_wasp');
+  const loaded = normalizePlayerEntitySave(structuredClone(saved), owner);
+  Object.assign(back.player, { vel: loaded.vel, rot: loaded.rot, boost: loaded.boost, flags: loaded.flags });
+  back.player.data.derived = loaded.data.derived;
+  back.sim.bus.emit('save:loaded', {});
+  back.key('ShiftLeft', true); back.key('KeyD', true); back.run(0.5);
+  assert.equal(back.player.boost._burnDir, saved.boost._burnDir, 'the loaded burn stays on its line');
+  assert.ok(Math.abs(wrap(back.player.rot - saved.rot)) > 0.5, 'while the nose turns');
+  back.key('ShiftLeft', false); back.run(0.05);
+  assert.equal(Number.isFinite(back.player.boost._burnDir), false, 'and letting go still ends it');
+
+  // A pilot who saved in this hull before it had a burner gets one on Continue.
+  const old = structuredClone(saved);
+  Object.assign(old.boost, { burnDurS: 0, burnCdS: 0, topSpeedPct: 0, _burnT: 0 });
+  delete old.boost._burnDir; delete old.data.derived.signature;
+  const now = normalizePlayerEntitySave(old, owner);
+  assert.equal(now.boost.burnDurS, 1.5);
+  assert.equal(now.boost.topSpeedPct, 0.4);
+  assert.equal(now.data.derived.signature.lockThrust, true);
 });
 
 test('the drawn ship gets the burn from the sim worker, and its flame leaves along the locked line', () => {

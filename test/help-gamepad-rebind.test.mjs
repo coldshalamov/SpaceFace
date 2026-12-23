@@ -67,6 +67,7 @@ test('a stock (or missing) pad map keeps the authored dual-naming table byte for
     ['telekinesis', 'Telekinesis (opens one box; RT throws along your aim)'], ['cycleObject', 'Target object (Shift-Tab)'],
     ['breakLeft', 'Break roll left (flick the move stick left twice, or tap twice on a strafe key)'],
     ['breakRight', 'Break roll right (flick the move stick right twice, or tap twice on a strafe key)'],
+    ['reelIn', 'Reel the Rope in'], ['reelOut', 'Reel the Rope out'],
   ];
   assert.deepEqual(taught.map(([action]) => action).sort(), Object.keys(GAMEPAD_DEFAULT_BINDINGS).sort());
   for (const [, label] of taught) assert.equal(stock.some((row) => row[0] === label), true, label);
