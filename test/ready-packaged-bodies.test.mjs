@@ -7,6 +7,8 @@ import { commitAuthoredPlaceBoundary, disposeDetachedObject, disposeDetachedObje
 import { protectSharedGpuResource } from '../src/render/residencyManager.js';
 import { authoredMotionControllersFor } from '../src/render/authoredMotion.js';
 import { MOTION_BANK_SCHEMA } from '../src/contracts/motionBank.js';
+import { hasAttestedIllustratedPlowRimHook, installIllustratedSurface } from '../src/render/illustratedSurface.js';
+import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 
 // The game deadens a hulk through the stepped generator so the clone work paces inside a
 // commit leg. This test runs it to completion and reads its return value.
@@ -51,6 +53,27 @@ test('only admitted graphs enter the bounded cache; warm bodies retain all topol
   assert.notEqual(a.materials[0].color.getHex(), b.materials[0].color.getHex());
   f.cache.clear(); assert.equal(f.owners.size, 2, 'live instances own their leases beyond template eviction');
   assert.equal(a.release(), true); assert.equal(a.release(), false); b.release(); assert.equal(f.owners.size, 0);
+});
+
+test('a wreck made from a ready body wears the lit edge of the haul when it is drawn on its own', () => {
+  const f = fixture();
+  f.material.onBeforeCompile = THREE.Material.prototype.onBeforeCompile;
+  assert.equal(installIllustratedSurface(f.material), true);
+  f.capture();
+  const wreck = f.cache.acquire('body', { fitRadius: 12 });
+  deadenPackagedHulk(wreck.root);
+  markPlowRim(wreck.root, 0.5);
+  for (const mesh of wreck.root.children) {
+    assert.ok(hasAttestedIllustratedPlowRimHook(mesh.material), 'the copy keeps the hook that reads the mark');
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader,
+      fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+    mesh.material.onBeforeCompile(shader);
+    mesh.material.onBeforeRender(null, null, null, mesh.geometry, mesh, null);
+    assert.equal(shader.uniforms.sfPlowRim.value, 0.5, 'and the hull is drawn with it');
+    f.material.onBeforeRender(null, null, null, mesh.geometry, new THREE.Mesh(), null);
+  }
+  wreck.release();
+  f.cache.clear();
 });
 
 test('clears fence old asynchronous admissions, stale callbacks and a destroyed factory', () => {

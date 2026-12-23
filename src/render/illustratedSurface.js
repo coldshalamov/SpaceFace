@@ -33,6 +33,9 @@ const TAG = 'spacefaceIllustratedSurfaceHook';
 const LIGHT_NEEDLE = '#include <lights_fragment_end>';
 const OUTPUT_NEEDLE = 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
 const rimOnlyRenderHooks = new WeakSet();
+// Values the draw hook writes for each ship. The renderer sends these on every draw: two ships that
+// share one paint are otherwise drawn with the first one's.
+const PER_SHIP_UNIFORMS = Object.freeze(['sfPlowRim', 'sfFrost']);
 
 export function hasAttestedIllustratedPlowRimHook(material) {
   return rimOnlyRenderHooks.has(material.onBeforeRender)
@@ -732,11 +735,13 @@ export function installIllustratedSurface(material) {
   material.onBeforeCompile = illustratedSurfaceShader;
   material.onBeforeRender = function illustratedPlowRimBeforeRender(renderer, scene, camera, geometry, object, group) {
     previousBeforeRender?.call(this, renderer, scene, camera, geometry, object, group);
-    plowRimUniform.value = Number(object?.userData?.powerPlowRim) || 0;
-    let hull = object;
+    // A rigid group's one draw stands in for its parts and wears their mark.
+    let hull = object?.sfMarkedBy || object;
+    plowRimUniform.value = Number(hull?.userData?.powerPlowRim) || 0;
     while (hull && hull.userData?.cryoFrost === undefined) hull = hull.parent;
     frostUniform.value = Number(hull?.userData?.cryoFrost) || 0;
   };
+  material.onBeforeRender.sfObjectUniforms = PER_SHIP_UNIFORMS;
   if (rimOnly) rimOnlyRenderHooks.add(material.onBeforeRender);
   const familyKey = canonicalizeSurfaceProgramFamilyKey(previousKey, ILLUSTRATED_SURFACE_KEY);
   material.customProgramCacheKey = () => familyKey;

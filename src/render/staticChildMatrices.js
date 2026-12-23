@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { hasAttestedIllustratedPlowRimHook } from './illustratedSurface.js';
 
 // The normal Three traversal reads this only on Groups. Symbols keep clones
 // and serialised scenes free of the runtime ownership records.
@@ -370,8 +371,10 @@ function admitRigidGroup(group) {
   let batch = null;
   if (copies && (material?.isMeshStandardMaterial || material?.isMeshBasicMaterial)
       && !material.transparent && !material.transmission && material.depthWrite && material.depthTest
-      && !Object.hasOwn(material, 'onBeforeRender')) {
+      && (!Object.hasOwn(material, 'onBeforeRender') || hasAttestedIllustratedPlowRimHook(material))) {
     batch = new THREE.InstancedMesh(first.geometry, material, children.length);
+    batch.sfMarkedBy = first;
+    batch.sfAdmittedHook = material.onBeforeRender;
     batch.receiveShadow = first.receiveShadow;
     batch.renderOrder = first.renderOrder;
     batch.boundingSphere = sphere;

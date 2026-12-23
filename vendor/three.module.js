@@ -47,6 +47,8 @@
  *    Callers: src/render/bloom.js, src/render/post/spaceRenderGraph.js.
  *  - Render-list sorter flag sortsWholeList: src/render/opaqueStateSort.js.
  *  - Built-in material hooks guard the folded flight material uniform refresh.
+ *  - onBeforeRender.sfObjectUniforms names per-object values that setProgram sends on every draw:
+ *    src/render/illustratedSurface.js, src/render/forceLanguage/plowRim.js.
  * Buffers and textures
  *  - WebGLAttributes resize failures carry __sfBufferResizeDiagnostic:
  *    src/render/bufferResizeDiagnostic.js. WebGLBindingStates walks the linked attribute order.
@@ -19596,7 +19598,7 @@ class WebGLRenderer {
 			const children = group.children;
 			const material = batch.material;
 			if ( children.length !== batch.count || material.transparent || material.transmission ||
-				! material.depthTest || ! material.depthWrite || Object.hasOwn( material, 'onBeforeRender' ) ) return false;
+				! material.depthTest || ! material.depthWrite || material.onBeforeRender !== batch.sfAdmittedHook ) return false;
 			for ( let i = 0; i < children.length; i ++ ) {
 
 				const child = children[ i ];
@@ -20841,6 +20843,20 @@ class WebGLRenderer {
 
 				WebGLUniforms.upload( _gl, getUniformList( materialProperties ), m_uniforms, textures );
 				material.uniformsNeedUpdate = false;
+
+			}
+
+			// SpaceFace: a draw hook may write values that belong to the object, not the material.
+			// Consecutive draws of one material upload nothing above, so the named ones go here.
+			const objectUniforms = material.onBeforeRender.sfObjectUniforms;
+			if ( objectUniforms !== undefined && refreshMaterial === false ) {
+
+				for ( let i = 0; i < objectUniforms.length; i ++ ) {
+
+					const own = m_uniforms[ objectUniforms[ i ] ];
+					if ( own !== undefined ) p_uniforms.setValue( _gl, objectUniforms[ i ], own.value );
+
+				}
 
 			}
 

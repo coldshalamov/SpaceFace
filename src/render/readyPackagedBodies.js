@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { motionNodeNameFor } from '../contracts/motionBank.js';
-import { cloneMaterialPreservingUserData, clonePlainUserData } from './userDataClone.js';
+import { cloneMaterialPreservingShaderHooks } from './materialClone.js';
+import { clonePlainUserData } from './userDataClone.js';
 
 export const READY_BODY_LIMITS = Object.freeze({ templates: 32, nodes: 256, materials: 128, geometryBytes: 64 * 1024 * 1024 });
 
@@ -22,9 +23,9 @@ function neverDrawn(source) {
 }
 
 function ownedMaterialClone(material) {
-  const clone = cloneMaterialPreservingUserData(material);
-  clone.onBeforeCompile = material.onBeforeCompile;
-  clone.customProgramCacheKey = material.customProgramCacheKey;
+  // Every hook comes along, the one that reads a ship's lit edge at draw time included: without it a
+  // wreck on the haul is near black on a dark floor until it joins a shared draw.
+  const clone = cloneMaterialPreservingShaderHooks(material);
   // These clones own disposal; authored roles, shader/look metadata and texture references stay.
   for (const key of ['spacefaceSharedAsset', 'spacefaceSharedMaterial', 'spacefaceSharedFallback', 'borrowedGeometryMaterial']) delete clone.userData[key];
   return clone;
