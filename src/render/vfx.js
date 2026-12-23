@@ -539,7 +539,9 @@ import {
   presentShipRcsPulse,
   tumblePlumeStutterOn,
 } from './vfx/shipManeuverVfx.js';
-import { presentBowl, presentBurn, presentCatch, presentFling } from './vfx/shipTrickVfx.js';
+import {
+  presentAnchor, presentBowl, presentBroadside, presentBurn, presentCatch, presentCurve, presentFling, presentMark, presentTrawl,
+} from './vfx/shipTrickVfx.js';
 import { shipTrickOf } from '../data/ships.js';
 import {
   createMonofilamentBlade,
@@ -3083,6 +3085,7 @@ export const vfx = {
     add('tether:cut', (p) => this._onRopeLaunch(p));
     add('tether:latched', (p) => this._onRopeCatch(p));
     add('blade:struck', (p) => this._onBladeStruck(p));
+    add('hull:trick', (p) => this._onHullTrick(p));
     add('tether:released', (p) => this._onTetherRelease(p));
     add('tether:releaseRated', (p) => this._onTetherReleaseRated(p));
     add('tether:broken', (p) => { this._onTetherSnap(p); this._onArcadeCausalReceipt('tether:broken', p); });
@@ -7576,6 +7579,26 @@ export const vfx = {
   _onBladeStruck(p) {
     const view = p?.pos && p.impactNormal ? this._trickView('Bowl') : null;
     if (view) presentBowl(this, view, p.pos, p.impactNormal.x, p.impactNormal.z, p.side, p.stopped);
+  },
+
+  /** The heavy hulls' tricks, from the receipt src/combat/hullTricks.js publishes on the tick they happen. */
+  _onHullTrick(p) {
+    if (p?.trick === 'trawl') {
+      const view = this._trickView('Trawl');
+      if (view) presentTrawl(this, view, p);
+    } else if (p?.trick === 'brace') {
+      const view = this._trickView('Anchor');
+      if (view) presentAnchor(this, view, view.ship, p);
+    } else if (p?.trick === 'broadside') {
+      const view = this._trickView('Broadside');
+      if (view) presentBroadside(this, view, view.ship, p);
+    } else if (p?.trick === 'mark' || p?.trick === 'curve') {
+      const view = this._trickView('Mark'), body = view && this._ent(p.targetId);
+      if (!body?.pos) return;
+      if (p.trick === 'mark') return presentMark(this, view, body, p.fresh);
+      const goal = this._ent(p.markId);
+      if (goal?.pos) presentCurve(this, view, body, goal);
+    }
   },
 
   // The launch impulse follows pilot velocity, even when the nose is pointed

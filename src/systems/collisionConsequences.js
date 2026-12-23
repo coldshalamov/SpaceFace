@@ -59,6 +59,7 @@ import {
 } from '../combat/haulState.js';
 import { HAUL, haulBreaks } from '../data/haul.js';
 import { armBlade, bladeContact, rememberBladeVelocity } from '../combat/ramBlade.js';
+import { bracedHeftOf, broadsideShot, hullLetGo, stepHullTricks } from '../combat/hullTricks.js';
 import { relayBurn } from '../combat/statuses.js';
 import { ensureCombatant } from '../combat/runtime.js';
 import { swarmRunRank, SWARM_RANK_TRAITS, SWARM_RANK_FLAME_ID, SWARM_RANK_KNOCK_ID, SWARM_RANK_PIERCE_ID, SWARM_RANK_BOUNCE_ID } from '../data/swarmRanks.js';
@@ -216,6 +217,7 @@ export const collisionConsequences = {
     this.bus = ctx.bus;
     this.registry = ctx.registry;
     this.helpers = ctx.helpers || {};
+    this._creditThrow = (body, speed, tag) => this._throwAsPilot(body, speed, tag, nonNegativeTick(this.state.tick));
     restoreCollisionTearOffs(this.state);
     this._pairTicks = new Map();
     this._pendingCraftContacts = new Map();
@@ -247,6 +249,11 @@ export const collisionConsequences = {
       this._unsubs.push(this.bus.on('ship:dash', p => {
         if (p?.shipId === this.state.playerId) armBlade(this.state, entityById(this.state, p.shipId));
       }));
+      // The heavy hulls' tricks (src/combat/hullTricks.js) that start on a shot and on a let-go.
+      this._unsubs.push(this.bus.on('combat:fire', p => {
+        if (p?.ownerId === this.state.playerId) this._hullTrick(broadsideShot(this.state, p.dir, this.helpers, this._creditThrow));
+      }));
+      this._unsubs.push(this.bus.on('tether:released', p => this._hullTrick(hullLetGo(this.state, p?.targetId))));
       this._unsubs.push(this.bus.on('combat:damage', (payload) => this._onCombatDamage(payload || {})));
       const onRunRestored = () => {
         this._resetTransientState();
@@ -280,6 +287,7 @@ export const collisionConsequences = {
     const hasQueuedWork = this._pendingCraftContacts.size > 0;
     publishConsequenceQuiet(state, !hasQueuedWork);
     if (hasQueuedWork) this._resolveStrandedCraftContactsBefore(nonNegativeTick(state.tick));
+    this._hullTrick(stepHullTricks(state, dt, this.helpers, this._creditThrow));
     // Last, and before physics: this is the speed the haul takes into the coming step.
     if (isSwarmRun(state)) rememberHaulVelocity(state);
     rememberBladeVelocity(state);
@@ -1496,6 +1504,20 @@ export const collisionConsequences = {
     return haul;
   },
 
+  /** What this body does next is the pilot's own throw. */
+  _throwAsPilot(body, speed, tag, tick) {
+    const state = this.state;
+    stampPlayerThrow(state, body);
+    recordImpulseProvenance(body, {
+      actorId: state.playerId, weaponId: null, tag, appliedTick: tick,
+      magnitude: speed * positiveMass(body), by: state.playerId, at: Number(state.simTime) || 0, kickHops: 0,
+    });
+  },
+
+  _hullTrick(receipt) {
+    if (receipt) this.bus?.emit?.('hull:trick', { shipId: this.state.playerId, tick: this.state.tick, ...receipt });
+  },
+
   /** The pilot's armed ram blade met a body: throw it as the pilot's own, or be stopped by it. */
   _strikeWithBlade(target, player, payload, tick) {
     const state = this.state;
@@ -1503,11 +1525,7 @@ export const collisionConsequences = {
     if (!hit) return null;
     const mass = positiveMass(target);
     if (!hit.stopped) {
-      stampPlayerThrow(state, target);
-      recordImpulseProvenance(target, {
-        actorId: state.playerId, weaponId: null, tag: 'blade_throw', appliedTick: tick,
-        magnitude: hit.speed * mass, by: state.playerId, at: Number(state.simTime) || 0, kickHops: 0,
-      });
+      this._throwAsPilot(target, hit.speed, 'blade_throw', tick);
     }
     this.bus?.emit?.('blade:struck', {
       shipId: player.id, targetId: target.id, stopped: hit.stopped, side: hit.side, count: hit.count,
@@ -1696,7 +1714,7 @@ function pairKey(aId, bId) {
 }
 
 function positiveMass(entity) {
-  return Math.max(0.1, finite(entity && (entity.physicsBody && entity.physicsBody.mass || entity.mass), 1));
+  return Math.max(0.1, finite(entity && (entity.physicsBody && entity.physicsBody.mass || entity.mass), 1)) * bracedHeftOf(entity);
 }
 
 function nonNegativeTick(value) {
@@ -1988,6 +2006,7 @@ function isPassivePlayerBump(state, target, player, provenance, ramPlate, contac
   if (!state || !player || player.id !== state.playerId) return false;
   if (ramPlate) return false;
   if (player.flags && player.flags.boosting) return false;
+  if (bracedHeftOf(player) > 1) return false;   // planting the hull in its way is the ram
   const derived = player.data && player.data.derived;
   if (derived && (derived.towFlail || (Number(derived.ramDamageDealtMult) || 0) > 0)) return false;
   if (pilotHas(state, 'juggernaut_ram_plate') || pilotHas(state, 'juggernaut_snowplough')

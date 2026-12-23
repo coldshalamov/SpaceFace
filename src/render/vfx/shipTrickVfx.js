@@ -78,3 +78,72 @@ export function presentBowl(owner, view, at, nx, nz, side, stopped) {
     mark(owner, view, at.x + ax * 34, at.z + az * 34, a + Math.PI / 2, 20, 13, 0.4, BRASS, 230, ax, az);
   }
 }
+
+/** Hawser: the trawl. Two barbs either side of what the line has picked up, dragged along with it. */
+export function presentTrawl(owner, view, p) {
+  const heading = Math.atan2(p.dz, p.dx), reach = 20 + Math.min(14, p.mass * 0.2);
+  for (const half of [-1, 1]) {
+    const x = p.x - p.dz * half * reach, z = p.z + p.dx * half * reach;
+    mark(owner, view, x, z, heading, 34, 4.5, 0.55, CYAN, p.speed, p.dx, p.dz);
+    mark(owner, view, x + p.dx * 15 - p.dz * half * 6, z + p.dz * 15 + p.dx * half * 6, heading + half * 2.3, 17, 6, 0.55, BRASS, p.speed, p.dx, p.dz);
+  }
+  mark(owner, view, p.x - p.dx * 16, p.z - p.dz * 16, heading + Math.PI / 2, reach * 2, 3, 0.4, HOT, p.speed, p.dx, p.dz);
+}
+
+/** Ironback: the anchor. Four flukes bitten into the deck round it, and the scrape it stopped in. */
+export function presentAnchor(owner, view, ship, p) {
+  const heading = Math.atan2(p.dz, p.dx), reach = (ship.radius || 24) + 13, hard = Math.min(1, p.speed / 150);
+  for (let i = 0; i < 4; i++) {
+    const a = heading + Math.PI / 4 + i * Math.PI / 2, x = p.x + Math.cos(a) * reach, z = p.z + Math.sin(a) * reach;
+    mark(owner, view, x, z, a, 26 + hard * 12, 9, 0.75, BRASS);
+    for (const half of [-1, 1]) {
+      mark(owner, view, x + Math.cos(a) * 13 + Math.cos(a + half * 2.2) * 9, z + Math.sin(a) * 13 + Math.sin(a + half * 2.2) * 9,
+        a + half * 2.2, 22, 6, 0.75, HOT);
+    }
+  }
+  for (const half of [-1, 1]) {
+    mark(owner, view, p.x - p.dx * 48 - p.dz * half * 15, p.z - p.dz * 48 + p.dx * half * 15, heading, 40 + hard * 50, 4, 0.5, RED);
+  }
+}
+
+/** Atlas: the broadside. A stencilled fan blown out of the side away from the shot, as big as the kick. */
+export function presentBroadside(owner, view, ship, p) {
+  const heading = Math.atan2(p.dz, p.dx), size = 0.35 + 0.65 * p.charge, start = (ship.radius || 30) + 10;
+  const rays = p.charge > 0.5 ? 5 : 3;
+  for (let i = 0; i < rays; i++) {
+    const a = heading + (i - (rays - 1) / 2) * 0.36, far = start + 34 * size;
+    mark(owner, view, p.x + Math.cos(a) * far, p.z + Math.sin(a) * far, a, 66 * size, 9 * size, 0.2 + 0.25 * p.charge,
+      i % 2 ? HOT : BRASS, 260 * size, Math.cos(a), Math.sin(a));
+  }
+  if (p.charge > 0.5) {
+    for (const half of [-1, 1]) {
+      const a = heading + half * 0.9;
+      mark(owner, view, p.x + Math.cos(a) * (start + 22), p.z + Math.sin(a) * (start + 22), a + Math.PI / 2, 40, 6, 0.36, RED, 170, Math.cos(a), Math.sin(a));
+    }
+  }
+}
+
+/** Ranger: the mark. Four cut corners closed on the target, ticking for as long as it is marked. */
+export function presentMark(owner, view, target, fresh) {
+  const reach = (target.radius || 12) + (fresh ? 17 : 11), vx = target.vel?.x || 0, vz = target.vel?.z || 0;
+  const speed = Math.hypot(vx, vz), dx = speed ? vx / speed : 0, dz = speed ? vz / speed : 0;
+  const life = fresh ? 0.6 : 0.5, color = fresh ? HOT : BRASS;
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const x = target.pos.x + sx * reach, z = target.pos.z + sz * reach;
+      mark(owner, view, x - sx * 5, z, 0, 13, 3.4, life, color, speed, dx, dz);
+      mark(owner, view, x, z - sz * 5, Math.PI / 2, 13, 3.4, life, color, speed, dx, dz);
+    }
+  }
+}
+
+/** ...and the throw it has just sent there: a rule laid from the thing let go to the ship it wants. */
+export function presentCurve(owner, view, body, target) {
+  const dx = target.pos.x - body.pos.x, dz = target.pos.z - body.pos.z, far = Math.hypot(dx, dz);
+  if (!(far > 1)) return;
+  const n = Math.min(12, Math.max(3, Math.round(far / 30))), heading = Math.atan2(dz, dx);
+  for (let i = 1; i < n; i++) {
+    mark(owner, view, body.pos.x + dx * i / n, body.pos.z + dz * i / n, heading + (i % 3 ? Math.PI / 2 : 0), i % 3 ? 9 : 18, 3,
+      0.2 + i * 0.04, i % 3 ? BRASS : HOT);
+  }
+}

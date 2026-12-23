@@ -689,7 +689,8 @@ function seedCrucibleShot(screenId, shot) {
       if (shot.firstDoor) meta.history = [];
       meta.records.lifetime.runs = shot.firstDoor ? 0 : 1;
       meta.records.lifetime.deepestWave = shot.firstDoor ? 0 : 3;
-      if (shot.demoHull === 'ship_hornet') meta.unlocks.unlock_hull_hornet = { condition: 'finished_run' };
+      // Every hull but the first three has to be earned before the door will show it.
+      if (shot.demoHull) meta.unlocks[shot.demoHull.replace('ship_', 'unlock_hull_')] = { condition: 'finished_run' };
       if (shot.id === 'crucible-door-all-ships' || shot.sevenShips) {
         for (const name of ['hornet', 'drifter', 'hawser', 'ironback', 'atlas', 'pelican', 'ranger']) {
           if (shot.sevenShips && ['atlas', 'pelican', 'ranger'].includes(name)) continue;

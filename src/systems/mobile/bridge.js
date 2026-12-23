@@ -5,7 +5,7 @@ import { createTouchReducer, resolveDeckActions } from './laneTouchReducer.js';
 import { resolveSteeringView } from '../racingSteer.js';
 import { racingTouchDrive } from '../racingGeometry.js';
 import { isThrowArmPayload } from '../masslineThrow.js';
-import { HAPTIC_VERB_PULSES, normalizeHapticLevel } from '../gamepad.js';
+import { HAPTIC_VERB_PULSES, hullTrickPulse, normalizeHapticLevel } from '../gamepad.js';
 
 
 export const MOBILE_VIBRATE_MIN_GAP_S = 0.08;
@@ -91,6 +91,7 @@ export function enhanceMobileTouch(touch, ctx = {}, {
     onVibrationEvent('ship:dash', (p) => {
       if (state?.playerId != null && p?.shipId === state.playerId) vibrateForPlayerEvent(HAPTIC_VERB_PULSES['ship:dash']);
     });
+    onVibrationEvent('hull:trick', (p) => { const row = hullTrickPulse(p); if (row) vibrateForPlayerEvent(HAPTIC_VERB_PULSES[row]); });
     onVibrationEvent('blade:struck', (p) => vibrateForPlayerEvent(HAPTIC_VERB_PULSES[p?.stopped ? 'blade:stopped' : 'blade:struck']));
     onVibrationEvent('projectile:hit', (p) => {
       if (state?.playerId != null && p?.targetId === state.playerId) vibrateForPlayerEvent(HAPTIC_VERB_PULSES['projectile:hit']);

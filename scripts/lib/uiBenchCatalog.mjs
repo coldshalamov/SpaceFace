@@ -265,6 +265,10 @@ export const UI_BENCH_SHOTS = Object.freeze([
     ['mule', 'ship_mule', 1.44, 2.42],
     ['shiv', 'ship_wasp', 1.18, 2.12],
     ['hornet', 'ship_hornet', 1.52, 1.88],
+    ['hawser', 'ship_hawser', 1.95, 2.75],
+    ['ironback', 'ship_ironback', 1.8, 2.75],
+    ['atlas', 'ship_atlas', 1.28, 2.32],
+    ['ranger', 'ship_ranger', 1.75, 2.55],
   ].flatMap(([name, demoHull, before, after]) => [before, after].map((demoAt, index) => ({
     id: `crucible-door-demo-${name}-${index + 1}`, screen: 'crucible', backdrop: 'world', demoHull, demoAt,
   }))),

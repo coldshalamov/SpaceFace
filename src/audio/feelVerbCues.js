@@ -422,6 +422,28 @@ function playBlade(host, payload) {
   }
 }
 
+/** What a heavy hull's trick sounds like, or null: a held broadside is heard as its own guns. */
+export function hullTrickVoice(payload) {
+  switch (payload?.trick) {
+    case 'brace': return { caption: 'The anchor bites.', layers: [
+      { recipe: 'sfx_dock_clunk', gain: 0.9, rate: 0.55 }, { recipe: 'sfx_throw_impact_heavy', gain: 0.7, rate: 0.62 }] };
+    case 'broadside': return payload.charge > 0.5 ? { caption: 'The broadside shoves you off.', layers: [
+      { recipe: 'sfx_throw_impact_heavy', gain: payload.charge, rate: 0.78 }, { recipe: 'sfx_trick_fling', gain: 0.35 * payload.charge, rate: 0.6 }] } : null;
+    case 'trawl': return { caption: payload.count > 1 ? null : 'The line picks one up.', layers: [
+      { recipe: 'sfx_rope_ratchet', gain: 0.8, rate: 0.7 * Math.pow(2, Math.min(6, payload.count - 1) / 12) }] };
+    case 'mark': return payload.fresh ? { caption: 'Marked.', layers: [{ recipe: 'sfx_lock_land', gain: 0.45, rate: 0.85 }] } : null;
+    case 'curve': return { caption: 'The throw turns for the mark.', layers: [{ recipe: 'sfx_lock_acquired', gain: 0.5, rate: 0.75 }] };
+    default: return null;
+  }
+}
+
+function playHullTrick(host, payload) {
+  const voice = host && typeof host.play === 'function' ? hullTrickVoice(payload) : null;
+  if (!voice || !admitFeelLayer(admitBook(host), `trick:${payload.trick}`, wallMs(host))) return;
+  for (const { recipe, gain, rate } of voice.layers) host.play(recipe, { gain, rate, playerOwned: true, captionOwned: true });
+  if (voice.caption && typeof host._emitPresentationCaption === 'function') host._emitPresentationCaption(voice.caption, { channel: 'cue' });
+}
+
 // ---- The haul --------------------------------------------------------------------------------
 
 const HAUL_CLANK_GAP_MS = 80;
@@ -595,8 +617,9 @@ export function registerFeelVerbCues(bus, host) {
   bus.on('wreck:split', (payload) => playWreckSplit(host, payload));
   bus.on('hero:beat', (payload) => playHeroBeat(host, payload));
   bus.on('blade:struck', (payload) => playBlade(host, payload));
+  bus.on('hull:trick', (payload) => playHullTrick(host, payload));
   bus.on('swarm:bossDown', (payload) => playBossDown(host, payload));
   for (const [event, listener] of Object.entries(HAUL_LISTENERS)) bus.on(event, (payload) => listener(host, payload));
-  return ['telekinesis:cast', 'telekinesis:refused', 'telekinesis:end', 'wreck:split', 'hero:beat', 'blade:struck', 'swarm:bossDown',
+  return ['telekinesis:cast', 'telekinesis:refused', 'telekinesis:end', 'wreck:split', 'hero:beat', 'blade:struck', 'hull:trick', 'swarm:bossDown',
     ...Object.keys(HAUL_LISTENERS)];
 }

@@ -2,7 +2,8 @@
 //
 // F latches the Rope and F again lets it go. There is no scripted throw: no release window, no aim,
 // no assist, no launch, no homing and no perk impulse, on any device. A body the pilot swung keeps
-// its own momentum when the line lets go, and this system is the one place that says what that
+// its own momentum when the line lets go (from the Ranger it also turns for the ship he marked,
+// src/combat/hullTricks.js), and this system is the one place that says what that
 // fling means:
 //   - `massline:throw` — the fling receipt: kill credit and the thrown hull's tumble (tumbleStates),
 //     achievements and career counters, missions, drops, mines, boss score, haptics, the camera tail;

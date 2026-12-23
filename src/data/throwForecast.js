@@ -79,7 +79,8 @@ function liveFields(state) {
 
 /**
  * Forecast a thrown ball. `ball` = the live core entity (read only); `start` = { x, z } where the
- * integration begins and `exit` = { x, z } the velocity there. Returns
+ * integration begins and `exit` = { x, z } the velocity there. `opts.steer(x, z, vx, vz, t, out)` adds the
+ * turn of a throw that is on its way to the body `opts.goalId` to out.ax and out.az. Returns
  * `{ points: [x0,z0,…], hit: {id,t,x,z,relSpeed}|null, moves: [], endT, conditional: true }` or null.
  */
 export function forecastThrow(state, ball, start, exit, opts = {}) {
@@ -96,8 +97,10 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
   // Candidate corridor along the straight line, widened for the ball and the pad.
   const reach = (core ? Math.max(speed, LAGRANGE_RIDE_SPEED) : speed) * horizonS;
   const ux = exit.x / speed, uz = exit.z / speed;
-  const mid = core ? start : { x: start.x + ux * reach * 0.5, z: start.z + uz * reach * 0.5 };
-  queryPhysicalBodies(state, mid, (core ? reach : reach * 0.5) + radius + CORRIDOR_PAD_WU, null, _query, { readOnly: true });
+  // So does one that is being steered.
+  const turns = !!(core || opts.steer);
+  const mid = turns ? start : { x: start.x + ux * reach * 0.5, z: start.z + uz * reach * 0.5 };
+  queryPhysicalBodies(state, mid, (turns ? reach : reach * 0.5) + radius + CORRIDOR_PAD_WU, null, _query, { readOnly: true });
   _cands.length = 0;
   const skip = opts.skipIds || null;
   for (let i = 0; i < _query.length; i++) {
@@ -108,11 +111,11 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
     if (e.physicsBody && e.physicsBody.material === 'sensor') continue;
     if (e.data && (e.data.gyreLaunched || e.data.gyreCore || e.data.collectorCore)) continue; // another aggregate: a ghost in the forecast
     const rx = e.pos.x - start.x, rz = e.pos.z - start.z;
-    const along = core ? Math.hypot(rx, rz) : rx * ux + rz * uz;
+    const along = e.id === opts.goalId ? 0 : turns ? Math.hypot(rx, rz) : rx * ux + rz * uz;
     const across = Math.abs(rx * uz - rz * ux);
     const er = Math.max(1, finite(e.physicsBody && e.physicsBody.radius, finite(e.radius, 8)));
     if (along < -er - radius || along > reach + er + radius) continue;
-    if (!core && across > radius + er + CORRIDOR_PAD_WU) continue;
+    if (!turns && across > radius + er + CORRIDOR_PAD_WU) continue;
     _cands.push({
       id: e.id, x: e.pos.x, z: e.pos.z, vx: finite(e.vel && e.vel.x), vz: finite(e.vel && e.vel.z),
       radius: er, along, type: e.type, anchored: e.type === 'station' || e.type === 'gate',
@@ -142,6 +145,15 @@ export function forecastThrow(state, ball, start, exit, opts = {}) {
         if (ride && went !== 'round') rideTo = t;
       }
       return out;
+    };
+  }
+
+  // A throw that is being sent somewhere turns as it flies.
+  const steer = opts.steer || null, field = fieldAccel;
+  if (steer) {
+    fieldAccel = (x, z, vx, vz, t, out) => {
+      if (field) field(x, z, vx, vz, t, out); else { out.ax = 0; out.az = 0; }
+      return steer(x, z, vx, vz, t, out);
     };
   }
 

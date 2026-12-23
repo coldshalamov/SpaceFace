@@ -37,6 +37,7 @@ import {
   scaleHelmCommandForCryoLock,
 } from '../combat/cryoLock.js';
 import { COLLISION_CONSEQUENCE_LIMITS, readRecentImpulseProvenance } from '../combat/impulseKernel.js';
+import { heftOf } from '../combat/hullTricks.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
 import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsionKernel.js';
@@ -2667,7 +2668,8 @@ function bodySnapshotInto(entity, profile, out) {
   o.vel = entity.vel;
   o.rot = entity.rot;
   o.angVel = entity.angVel;
-  o.mass = positive(physicsBody.mass, positive(entity.mass, positive(profile.mass, 1)));
+  // A hull digging in or towing (src/combat/hullTricks.js) pushes as hard as it weighs.
+  o.mass = positive(physicsBody.mass, positive(entity.mass, positive(profile.mass, 1))) * heftOf(entity);
   o.inertia = positive(physicsBody.inertiaY, positive(entity.flightModel && entity.flightModel.inertia, positive(derived && derived.inertia, 1)));
   o.radius = positive(entity.radius, positive(physicsBody.radius, 0));
   return o;

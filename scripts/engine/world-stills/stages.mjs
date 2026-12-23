@@ -958,6 +958,12 @@ function shipTrick({ state, spawn }) {
     ship_hornet: () => [['tether:cut', { targetId: null, launchDv: 70, velocity }]],
     ship_mule: () => [['blade:struck', { shipId: pl.id, targetId: foe(34, 10).id, stopped: false, side: 1, count: 1,
       speed: 300, mass: 40, pos: at(22, 4), tick: state.tick, impactNormal: { x: -cos, z: -sin } }]],
+    ship_hawser: () => [40, 76, 112].map((side, i) => ['hull:trick', { shipId: pl.id, trick: 'trawl', targetId: foe(20, side).id,
+      ...at(20, side), dx: cos, dz: sin, speed: 130, mass: 20, count: i + 1 }]),
+    ship_ironback: () => [['hull:trick', { shipId: pl.id, trick: 'brace', targetId: null, ...at(0, 0), dx: cos, dz: sin, speed, whipTo: 0 }]],
+    ship_atlas: () => [['hull:trick', { shipId: pl.id, trick: 'broadside', targetId: foe(-80, 30).id, ...at(0, 0),
+      dx: -cos, dz: -sin, speed: 110, charge: 1, count: 1 }]],
+    ship_ranger: () => [['hull:trick', { shipId: pl.id, trick: 'mark', fresh: true, targetId: foe(120, 40).id }]],
   }[pl.data.defId]();
   return { events, holdFrames: 4 };
 }

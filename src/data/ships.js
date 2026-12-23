@@ -520,6 +520,11 @@ export const SHIPS = [
   },
   {
     id: 'ship_ironback', name: 'Ironback', role: 'mining_barge', tier: 2, requiresTech: 'tech_industrial_mining',
+    // Hands off the throttle and it plants itself. What it was carrying goes down the line.
+    signature: Object.freeze({
+      verb: 'Anchor', line: 'Let off the throttle to drop anchor',
+      brace: Object.freeze({ waitS: 0.1, biteS: 0.12, minSpeed: 40, heft: 8, whip: 2, whipMax: 340, whipS: 1.1, whipRiseS: 0.45 }),
+    }),
     hull: 480, shield: 160, baseShieldRegen: 10, cargo: 1400, mass: 90, handling: 0.5,
     outfitSpace: 96, weaponCapacity: 9, engineCapacity: 9, designMass: 157,
     bankFactor: 0.30,
@@ -595,6 +600,11 @@ export const SHIPS = [
   },
   {
     id: 'ship_hawser', name: 'Hawser', role: 'tug', tier: 2, requiresTech: 'tech_tractor_systems',
+    // It pulls like three of itself, and the taut line takes along whatever it runs into.
+    signature: Object.freeze({
+      verb: 'Trawl', line: 'The taut line drags everything it crosses',
+      trawl: Object.freeze({ heft: 3, minSpeed: 25, pad: 8, grip: 0.12, most: 10, maxMass: 220 }),
+    }),
     hull: 380, shield: 130, baseShieldRegen: 9, cargo: 160, mass: 68, handling: 0.55,
     outfitSpace: 46, weaponCapacity: 6, engineCapacity: 9, designMass: 100,
     bankFactor: 0.30,
@@ -746,6 +756,11 @@ export const SHIPS = [
   },
   {
     id: 'ship_atlas', name: 'Atlas', role: 'heavy_hauler', tier: 3, requiresTech: 'tech_bulk_logistics',
+    // Every shot shoves the hull the other way and clears what stands behind the guns.
+    signature: Object.freeze({
+      verb: 'Broadside', line: 'Every shot shoves the ship backwards',
+      broadside: Object.freeze({ refillS: 1.2, least: 0.15, kick: 110, topSpeed: 260, blast: 230, blastMass: 60, reach: 150, coneDeg: 55 }),
+    }),
     hull: 720, shield: 300, baseShieldRegen: 12, cargo: 3500, mass: 200, handling: 0.45,
     outfitSpace: 130, weaponCapacity: 18, engineCapacity: 18, designMass: 291,
     bankFactor: 0.25,
@@ -823,6 +838,11 @@ export const SHIPS = [
   },
   {
     id: 'ship_ranger', name: 'Ranger', role: 'explorer', tier: 3, requiresTech: 'tech_long_range_survey',
+    // Point at a hostile and it is marked. The next thing let go bends its way there.
+    signature: Object.freeze({
+      verb: 'Mark', line: 'Your throws curve to what you mark',
+      mark: Object.freeze({ reach: 60, forget: 750, tickEvery: 30, turnRate: 2.4, steerS: 2.2, minSpeed: 45 }),
+    }),
     hull: 480, shield: 380, baseShieldRegen: 16, cargo: 600, mass: 60, handling: 1.3,
     outfitSpace: 116, weaponCapacity: 24, engineCapacity: 18, designMass: 141,
     bankFactor: 0.90,
@@ -1212,7 +1232,7 @@ export const SHIPS = [
  */
 export const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 
-/** The one-word trick of the hull an entity flies ('Reel', 'Burn', 'Bowl', 'Fling'), or null. */
+/** The one-word trick of the hull an entity flies ('Reel', 'Burn', 'Bowl', 'Anchor'...), or null. */
 export function shipTrickOf(entity) {
   return SHIP_BY_ID.get(entity?.data?.defId)?.signature?.verb ?? null;
 }

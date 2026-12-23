@@ -50,6 +50,7 @@ import { resolveEntitySelection } from '../ui/sim/stableSelection.js';
 import { forecastThrow, planGyreThrow, planCollectorRelease } from './throwForecast.js';
 import { primitiveEntry } from '../core/collisionProxySweep.js';
 import { proxyWorldPrimitives, resolveCollisionProxyManifest } from './collisionProxyManifests.js';
+import { steerToward } from '../combat/hullTricks.js';
 import { TRAJECTORY_BUDGET } from '../matter/aggregateTrajectory.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
 import { HAUL, haulBreaks, haulLeavesGlass } from './haul.js';
@@ -832,6 +833,20 @@ function endAtWallOrBurst(forecast, pilot, radius) {
   return true;
 }
 
+/** From a hull that marks (the Ranger) the throw turns for its mark on the way: the same turn, step for step. */
+function markSteer(state, player, speed) {
+  const rule = player.data?.derived?.signature?.mark, mark = rule && state.player.hullMark;
+  const goal = mark ? state.entities.get(mark.targetId) : null;
+  if (!goal || goal.alive === false || (goal.occupantGeneration ?? null) !== mark.targetGeneration || speed < rule.minSpeed) return null;
+  const { x: gx, z: gz } = goal.pos, gvx = finite(goal.vel?.x), gvz = finite(goal.vel?.z), dt = TRAJECTORY_BUDGET.stepS;
+  return { goalId: goal.id, steer(x, z, vx, vz, t, out) {
+    if (t >= rule.steerS) return out;
+    steerToward(rule, x, z, vx, vz, gx + gvx * t, gz + gvz * t, gvx, gvz, dt, _aim);
+    out.ax += (_aim.x - vx) / dt; out.az += (_aim.z - vz) / dt;
+    return out;
+  } };
+}
+
 /** Fly `ball` off at `_exit`. `strength` null means it is no haul: a boxed body hurts any ship it meets. */
 function throwPlan(state, player, ball, radius, dir, strength, rope) {
   const speed = Math.hypot(_exit.x, _exit.z);
@@ -843,7 +858,7 @@ function throwPlan(state, player, ball, radius, dir, strength, rope) {
     radius: { value: radius },
     physicsBody: { value: { mass: ball.mass, ...(ball.physicsBody || null), radius } },
   });
-  const forecast = forecastThrow(state, lump, ball.pos, _exit, { skipIds: _skipIds });
+  const forecast = forecastThrow(state, lump, ball.pos, _exit, { skipIds: _skipIds, ...(rope && markSteer(state, player, speed)) });
   if (!forecast) return null;
   const { points, hit, hitBody } = forecast;
   let lightId = null, lightGeneration = null;

@@ -390,6 +390,8 @@ export const PLAYER_ACTION_CUES = Object.freeze({
 
   // The Mule's ram blade: a deep plate clang for a throw, a dead thud when something stops it.
   'blade:struck': 'sfx_hero_wallop',
+  // The heavy hulls' tricks, each in its own layers: the anchor, the broadside, the trawl and the mark.
+  'hull:trick': 'sfx_throw_impact_heavy',
 
   // The haul: a plate for each wreck that sticks, a whoosh when it flies, and the burst, which is
   // three sizes of the last recipe here.
@@ -517,6 +519,7 @@ export const VERB_CUE_OWNED_BY = Object.freeze({
   'lock:break': 'targetReticle via vfx audio:cue',
   'hero:beat': 'feelVerbCues',
   'blade:struck': 'feelVerbCues',
+  'hull:trick': 'feelVerbCues',
   'haul:grew': 'feelVerbCues',
   'haul:launched': 'feelVerbCues',
   'haul:burst': 'feelVerbCues',
