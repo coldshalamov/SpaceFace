@@ -1993,6 +1993,10 @@ function isPassivePlayerBump(state, target, player, provenance, ramPlate, contac
   if (pilotHas(state, 'juggernaut_ram_plate') || pilotHas(state, 'juggernaut_snowplough')
     || pilotHas(state, 'juggernaut_iron_hull')) return false;
   if (readPlayerAssistChain(target, state, { observeOnly: true }) != null) return false;
+  // Pinball Rush suppresses the boost flag for its whole dash, so the boosting test above
+  // cannot see it; the maneuver's own dash phase is the deliberate act.
+  const maneuverStatus = state.heroManeuverRuntime?.heroManeuverStatus;
+  if (maneuverStatus?.mode === 'pinball' && maneuverStatus?.phase === 'pinball_dash') return false;
   if (isSwarmRun(state)) {
     if (provenance && isPlayerOwnedActor(state, provenance.actorId)
       && provenance.tag !== 'direct_contact' && provenance.tag !== 'environment') return false;
