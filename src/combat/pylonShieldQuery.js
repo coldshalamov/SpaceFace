@@ -40,6 +40,7 @@ import { SHIELD_PYLON_DEF, PYLON_STATES } from '../data/shieldPylons.js';
 
 const MIRROR_KEY = 'shieldPylons';
 const BELL_MIRROR_KEY = 'shieldBells';
+const HELD_MIRROR_KEY = 'heldShields';
 const INBOX_CAP = 256;
 const NO_INBOX = Object.freeze({ inbox: null });
 
@@ -59,9 +60,15 @@ export function bellMirror(state) {
   return m && m.schemaVersion === 1 ? m : null;
 }
 
+/** The held bodies' mirror (SIM-HELD-BODY-BLOCKS), or null when nothing is held. Never creates it. */
+export function heldMirror(state) {
+  const m = state && state[HELD_MIRROR_KEY];
+  return m && m.schemaVersion === 1 ? m : null;
+}
+
 /** Cheap early-out for every attack path: is any shield surface (a panel or a bubble) able to block? */
 export function hasBlockingPanels(state) {
-  return isBlocking(pylonMirror(state)) || isBlocking(bellMirror(state));
+  return isBlocking(pylonMirror(state)) || isBlocking(bellMirror(state)) || isBlocking(heldMirror(state));
 }
 
 function isBlocking(mirror) {
@@ -213,13 +220,15 @@ function sweepPair(pair, x0, z0, x1, z1, radius) {
 export function interceptSegment(state, kind, sourceId, x0, z0, x1, z1, radius = 0, opts = null) {
   const m = pylonMirror(state);
   const b = bellMirror(state);
-  if (!isBlocking(m) && !isBlocking(b)) return null;
+  const h = heldMirror(state);
+  if (!isBlocking(m) && !isBlocking(b) && !isBlocking(h)) return null;
   // The source subject is pair-independent, so one lazy resolution serves every candidate surface
   // in both lists; each pair's owner and hostility are still read live per pair below.
   const subjectBox = { done: false, subject: null };
   let found = false;
   if (isBlocking(m)) found = sweepSurfaces(state, m.pairs, kind, sourceId, x0, z0, x1, z1, radius, opts, found, subjectBox);
   if (isBlocking(b)) found = sweepSurfaces(state, b.bells, kind, sourceId, x0, z0, x1, z1, radius, opts, found, subjectBox);
+  if (isBlocking(h)) found = sweepSurfaces(state, h.bells, kind, sourceId, x0, z0, x1, z1, radius, opts, found, subjectBox);
   return found ? HIT : null;
 }
 

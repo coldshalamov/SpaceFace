@@ -1624,7 +1624,11 @@ export const physics = {
         if (hasBlockingPanels(state)) {
           const wall = interceptSegment(state, PYLON_CONTACT.PROJECTILE, ownerId,
             start.x, start.z, end.x, end.z, radius, { fallbackTeam: proj.data?.attackSource?.team ?? proj.team, sourceLife: proj.data?.attackSource?.life ?? null });
-          const wallBeatsEntity = wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t);
+          // A held shield's disc sits exactly on its body's own collider, so the two contacts
+          // tie: the shield wins the tie or the round would hit the body without ever being
+          // recorded as intercepted (SIM-HELD-BODY-BLOCKS).
+          const wallBeatsEntity = wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t
+            || (wall.t <= this._bestSegmentHitScratch.t && typeof wall.pairId === 'string' && wall.pairId.startsWith('held_')));
           const wallBeatsBrood = wall && (!broodCandidate || wall.t <= broodCandidate.t);
           if (wallBeatsEntity && wallBeatsBrood) {
             const publishStart = profile ? nowNs() : 0;
