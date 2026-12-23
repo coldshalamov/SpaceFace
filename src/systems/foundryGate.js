@@ -26,29 +26,34 @@ const FOUNDRY_GATE_HOLD_WU = 95;
 /**
  * CX-181 §6 — the door's own phase receipts, at the timing the hold already uses. `lamp` when
  * the warning starts, `grind` when the leaves move, `open` when they seat. One emit per phase
- * per round (see emitFoundryGateCues), never a per-tick stream.
+ * per pack (see emitFoundryGateCues), never a per-tick stream.
  */
 export const FOUNDRY_GATE_CUE_PHASES = Object.freeze([
   Object.freeze({ phase: 'lamp', at: 0 }),
   Object.freeze({ phase: 'grind', at: FOUNDRY_GATE_LAMP_S }),
   Object.freeze({ phase: 'open', at: FOUNDRY_GATE_LAMP_S + FOUNDRY_GATE_GRIND_S }),
 ]);
-const GATE_CUE_PROGRESS = new WeakMap(); // state.run -> { wave, next }: phase receipts fired this round
+// Keyed on the state: state.run is a new object after every spawn and every kill.
+const GATE_CUES = new WeakMap(); // state -> { wave, from, next }: the door clock last heard
+/** A pack this close behind the last one comes through a door that is still open, and is not rung in (s). */
+const GATE_REST_S = 8;
 
 /**
- * Fire each crossed door phase once a round, for its first pack through the door. A hitch that skips a threshold still fires
- * every phase in order, so the ear never loses the middle of the reveal.
+ * Fire each crossed door phase once for a pack, on its door clock (`from`). A hitch that skips a
+ * threshold still fires every phase in order, so the ear never loses the middle of the reveal.
  */
-function emitFoundryGateCues(run, door, held, bus) {
+function emitFoundryGateCues(state, door, from, held, bus) {
   if (!bus || typeof bus.emit !== 'function') return;
-  const heard = GATE_CUE_PROGRESS.get(run);
-  let next = heard?.wave === run.wave ? heard.next : 0;
-  const first = next;
-  while (next < FOUNDRY_GATE_CUE_PHASES.length && held >= FOUNDRY_GATE_CUE_PHASES[next].at) {
-    const phase = FOUNDRY_GATE_CUE_PHASES[next++].phase;
+  const { wave } = state.run;
+  let heard = GATE_CUES.get(state);
+  if (heard?.wave !== wave || from < heard.from || from - heard.from >= GATE_REST_S) {
+    GATE_CUES.set(state, heard = { wave, from, next: 0 });
+  }
+  if (from !== heard.from) return;
+  while (heard.next < FOUNDRY_GATE_CUE_PHASES.length && held >= FOUNDRY_GATE_CUE_PHASES[heard.next].at) {
+    const { phase } = FOUNDRY_GATE_CUE_PHASES[heard.next++];
     bus.emit('foundry:gate', { phase, x: door.pos.x, z: door.pos.z });
   }
-  if (next > first) GATE_CUE_PROGRESS.set(run, { wave: run.wave, next });
 }
 
 // ---- LOOK-6: the start press is heard ------------------------------------------------------------
@@ -137,7 +142,7 @@ function gateClockFor(state, now) {
  * just inside the room for the pilot.
  *
  * `bus` is optional and only presentation hears it: the door's phase receipts (CX-181 §6)
- * are emitted here at the same clock the hold already runs, once per phase per round.
+ * are emitted here at the same clock the hold already runs, once per phase per pack.
  */
 export function foundryGateHold(state, entity, out, bus = null) {
   const data = entity && entity.data;
@@ -163,7 +168,7 @@ export function foundryGateHold(state, entity, out, bus = null) {
   }
   const held = now - data.foundryGateFrom;
   const opening = run.wave === 1;
-  emitFoundryGateCues(run, door, held, bus);
+  emitFoundryGateCues(state, door, data.foundryGateFrom, held, bus);
   if (held < FOUNDRY_GATE_OPEN_S) {
     out.x = data.foundryGateSeatX;
     out.z = data.foundryGateSeatZ;
@@ -178,6 +183,13 @@ export function foundryGateHold(state, entity, out, bus = null) {
   out.x = lane ? hall.start.x + lane.x : door.pos.x + door.normal.x * FOUNDRY_GATE_HOLD_WU;
   out.z = lane ? hall.start.z + lane.z : door.pos.z + door.normal.z * FOUNDRY_GATE_HOLD_WU;
   return true;
+}
+
+/** The ship is still behind the shut door: nothing outside can take hold of it. */
+export function behindShutGate(state, entity) {
+  const data = entity?.data;
+  return data?.foundryGateFrom != null && data.foundryGateDone !== true
+    && state.simTime - data.foundryGateFrom < FOUNDRY_GATE_OPEN_S;
 }
 
 // ---- the capital's leg: the boss comes to the pilot ----------------------------------------------
@@ -211,7 +223,10 @@ const SEAT_ANGLES = 16;
 const CAPITAL_BOXES = new WeakMap();
 const PRESS_APPROACHES = new WeakMap();
 const PRESS_APPROACH_SECONDS = 24;
-const PRESS_APPROACH_ARRIVAL_WU = 16;
+/** Loose enough that a pack arrives together and nobody queues for one spot. */
+const PRESS_APPROACH_ARRIVAL_WU = 40;
+/** The way past the press is for a pilot who is there. One who has gone elsewhere is hunted. */
+const PRESS_APPROACH_PILOT_WU = 420;
 const PRESS_APPROACH_TURN_WU = 60;
 const contactNormalScratch = { x: 0, z: 0 };
 const backoffScratch = { x: 0, z: 0 };
@@ -369,11 +384,16 @@ function segmentClearOfSolids(ax, az, bx, bz, radius, boxes) {
   return true;
 }
 
+function pilotLeftPress(state, press) {
+  const pilot = state.entities?.get(state.playerId);
+  return !!pilot?.pos && Math.hypot(pilot.pos.x - press.pos.x, pilot.pos.z - press.pos.z) > PRESS_APPROACH_PILOT_WU;
+}
+
 /** The Round 4 routes use hall-local legs and finish beside the installed press. */
 export function prepareFoundryPressApproach(state, route, hullRadius) {
   const hall = activeFoundryHall(state);
   const press = hall?.presses.find((row) => row.id === FOUNDRY_START_PRESS_ID);
-  if (!press) return null;
+  if (!press || pilotLeftPress(state, press)) return null;
   const points = route.via.map((p) => ({ x: hall.at.x + p.x, z: hall.at.z + p.z }));
   points.push({ x: press.pos.x + route.offset.x, z: press.pos.z + route.offset.z });
   const radius = hullRadius + 8;
@@ -384,7 +404,7 @@ export function prepareFoundryPressApproach(state, route, hullRadius) {
     const point = points[i];
     if (onMachine(boxes, point.x, point.z, radius) || (i > 0 && !clear(points[i - 1], point))) return null;
   }
-  return { hall, points, clear };
+  return { hall, press, points, clear };
 }
 
 export function startFoundryPressApproach(state, entity, approach) {
@@ -398,7 +418,8 @@ export function startFoundryPressApproach(state, entity, approach) {
 export function foundryPressApproachPoint(state, entity, out) {
   const approach = PRESS_APPROACHES.get(entity);
   if (!approach) return false;
-  if (state.run?.phase !== 'active' || state.simTime >= approach.until || activeFoundryHall(state) !== approach.hall) {
+  if (state.run?.phase !== 'active' || state.simTime >= approach.until || activeFoundryHall(state) !== approach.hall
+    || pilotLeftPress(state, approach.press)) {
     PRESS_APPROACHES.delete(entity);
     return false;
   }

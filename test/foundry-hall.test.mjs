@@ -14,6 +14,7 @@ import { GATE_BEARINGS } from '../src/data/swarmArenaLayout.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../src/data/swarmMode.js';
 import { activeFoundryHall } from '../src/systems/foundryHallRuntime.js';
 import { SWARM_DEBRIS_TAG } from '../src/systems/swarmArena.js';
+import { behindShutGate } from '../src/systems/foundryGate.js';
 import { noteSwarmPilotAction } from '../src/systems/swarmSafety.js';
 import { bootFoundrySwarm, DT, steer } from './helpers/foundryHallRuntime.mjs';
 
@@ -435,6 +436,31 @@ test('round one: a pilot who acts at once still sees the pack wait for the door,
     assert.ok(r.exit.t - r.born <= FOUNDRY_GATE_OPEN_S + 4, `and nobody lingers in the bay (${r.exit.t.toFixed(2)} s)`);
     assert.ok(Math.abs(r.exit.along) <= door.halfWidth, `it comes out through the door's mouth (${Math.round(r.exit.along)} WU off centre)`);
   }
+});
+
+test('round one: the Rope cannot take a ship through the shut door, and can once it is out', { timeout: 240_000 }, async (t) => {
+  const { runtime, state, player } = await bootFoundrySwarm({ startWave: 1 });
+  t.after(() => runtime.dispose());
+  const wasp = state.entityList.find((e) => e.alive !== false && e.data?.runCohort === 'survival');
+  const press = () => {
+    state.input.aimWorld = { x: wasp.pos.x, z: wasp.pos.z };
+    state.input.tetherPointer = { active: true, x: wasp.pos.x, z: wasp.pos.z };
+    state.input.actions.tetherFire = true;
+    runtime.step(DT);
+    state.input.actions.tetherFire = false;
+    for (let i = 0; i < 12; i++) runtime.step(DT);
+    return state.player.tether?.active ? state.player.tether.targetId : null;
+  };
+  for (let i = 0; i < 6; i++) runtime.step(DT);
+  assert.ok(behindShutGate(state, wasp));
+  assert.notEqual(press(), wasp.id);
+  for (let i = 0; i < 6 * 60 && behindShutGate(state, wasp); i++) runtime.step(DT);
+  for (let i = 0; i < 60; i++) runtime.step(DT);
+  if (state.player.tether?.active) { state.input.actions.tetherCut = true; runtime.step(DT); state.input.actions.tetherCut = false; }
+  for (let i = 0; i < 60; i++) runtime.step(DT);
+  player.pos.x = wasp.pos.x + 90; player.pos.z = wasp.pos.z;
+  runtime.step(DT);
+  assert.equal(press(), wasp.id);
 });
 
 test('round five: a pilot crowding the gate door never leaves the boss shut in the bay', { timeout: 300_000 }, async (t) => {

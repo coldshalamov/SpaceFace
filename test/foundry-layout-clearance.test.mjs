@@ -95,7 +95,6 @@ test('the opening cook seats the live banks and gate pack, and a retry restores 
       assert.equal(install.arenaId, definition.arenaId);
       assert.deepEqual(hall.start, pos);
       assert.deepEqual(install.roomSpec.at, hall.at);
-      assert.equal(hall.gateDoor.id, course.cast.pressApproaches.ne.doorId);
       const opening = state.entityList.filter(e => e.alive && e.data?.runCohort === 'survival' && e.type === 'ship');
       assert.equal(opening.length, 3);
       for (const ship of opening) assert.ok(foundryGatehouseBay(hall, ship.pos.x, ship.pos.z, ship.radius));

@@ -406,10 +406,8 @@ export function createTacticalAISystem({
   function levelRoute(fromX, fromZ, toX, toZ, out, actor, searching) {
     const live = ctxRef && ctxRef.state;
     if (!live) return false;
-    // The Round 1 Foundry owes one gatehouse river through the start-press throat after its
-    // three-Wasp opening beat. Only materialized actors with an attached approach are routed.
-    if (actor && (live.run?.wave === 4 || live.run?.wave === 1)
-      && foundryPressApproachPoint(live, actor, out)) return true;
+    // Round four's two rivers cross the start press on their way in, while the pilot is near it.
+    if (actor && live.run?.wave === 4 && foundryPressApproachPoint(live, actor, out)) return true;
     if (searching) return false;
     const space = activeSwarmSpaceLevel(live);
     if (space) return spaceLevelRoute(space, fromX, fromZ, toX, toZ, out);

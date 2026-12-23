@@ -123,6 +123,8 @@ test('the gate emits lamp, grind and open once each at the shipped door timing',
     // Two hulls of the same pack share one door: the receipt is per door per phase, not per hull.
     foundryGateHold(s, first, out, bus);
     foundryGateHold(s, second, out, bus);
+    // Every spawn and every kill hands the round a new run object; the door must not ring again for it.
+    if (tick % 20 === 0) s.run = { ...s.run };
   }
 
   assert.deepEqual(events.map((event) => event.phase), ['lamp', 'grind', 'open']);
@@ -134,6 +136,16 @@ test('the gate emits lamp, grind and open once each at the shipped door timing',
     assert.equal(events[i].z, door.pos.z);
   }
   assert.ok(OPEN_PHASE_AT < FOUNDRY_GATE_OPEN_S, 'the leaves seat before the pack may move');
+
+  // The same round's next pack is rung in once the door has shut behind the last one.
+  events.length = 0;
+  s.simTime = 12;
+  const later = packEntity(door, 14);
+  for (let tick = 0; tick <= 60 * 2.5; tick++) {
+    s.simTime = 12 + tick * DT;
+    foundryGateHold(s, later, out, bus);
+  }
+  assert.deepEqual(events.map((event) => event.phase), ['lamp', 'grind', 'open']);
 
   // The next round's first pack is heard coming too.
   events.length = 0;

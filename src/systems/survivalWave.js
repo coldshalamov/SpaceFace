@@ -1327,7 +1327,6 @@ export const survivalWave = {
         && Number.isInteger(entry.packageIndex) ? entry.packageIndex : null;
       const authored = pressCast?.packages[entry.packageIndex];
       const foundryPressRoute = authored && authored.enemyId === entry.enemyId
-        && (this._wave !== 1 || entry.afterOpeningBeat === true)
         ? pressCast.pressApproaches?.[entry.gateGroup] : null;
       const dartLead = this._swarm && !this._swarm.circuit && this._wave === 3
         && entry.debut === true && entry.enemyId === 'detonator_dart';
@@ -1353,7 +1352,6 @@ export const survivalWave = {
         dartLead,
         dartFile,
         // Only the three already waiting for the door get front-row seats.
-        // The owed river still uses its authored approach to the press.
         openingBay: !!this._openingBeat && this._wave === 1 && !entry.afterOpeningBeat
           && entry.enemyId === 'wasp_swarmer' && !!activeFoundryHall(this.state),
         foundryPressRoute,

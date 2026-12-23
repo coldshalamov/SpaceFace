@@ -57,6 +57,7 @@ import { firstUseLine } from '../onboarding/firstUse.js';
 import { swarmReelRateScale } from './playerModifiers.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isFlungRelease } from './masslineThrow.js';
+import { behindShutGate } from './foundryGate.js';
 import { entityIsPresented, ledgerAwarePos, resolveWorldPresentationEntity } from '../world/presentationSources.js';
 
 const TETHER_DEF_ID = 'tether_standard';
@@ -3979,6 +3980,7 @@ function validateAcquisitionTarget(host, player, target, def, state, obstacles =
     return acquisitionDenialReason(target, player && player.id);
   }
   if (!withinLatchReach(player.pos, ledgerAwarePos(target, state), target, maxLength)) return 'out-of-range';
+  if (behindShutGate(state, target)) return 'blocked';
   // Twin Bridle's second press is admitted on the remote A→candidate pair, the same segment the
   // pair validator and the bridle's own create call use. The controller ship is never an endpoint.
   const endpoints = admissionSource
