@@ -397,6 +397,7 @@ async function hauled(t, core) {
   const page = haulStage(), told = [];
   for (const name of Object.keys(HAUL_EVENTS)) bus.on(name, p => { told.push(name); page.emit(name, projectBridgeEvent(name, p).flat); });
   const step = (ticks = 1) => { for (let i = 0; i < ticks; i++) sim.step(SIM_DT); };
+  // One touch of the reel with it, so the line stays as long as it was caught: left alone it winds itself in.
   const tap = body => {
     const point = { ...body.pos, active: true, screenX: 750, screenY: 320 };
     const send = event => registry.get('input').ingestLaneDomEvent(event);
@@ -404,7 +405,9 @@ async function hauled(t, core) {
     send(flightKeyDownDescriptor(state, { code: 'KeyF' }, () => point));
     step();
     send(flightKeyUpDescriptor({ code: 'KeyF' }));
+    send(flightKeyDownDescriptor(state, { code: 'BracketRight' }, () => null));
     step();
+    send(flightKeyUpDescriptor({ code: 'BracketRight' }));
   };
   step();
   tap(carrier);
