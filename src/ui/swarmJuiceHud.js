@@ -95,6 +95,15 @@ function impactWordRank(p) {
   return Number.isFinite(p.count) ? 2 + Math.min(p.count, 90) / 100 : MACHINE_WORD_RANK;
 }
 const CALL_PRIORITY_DEFAULT = 2;
+/**
+ * The haul's word: what the pilot would be charged with, beside the lump as it grows and stamped once
+ * where a throw lands. It outranks every word at a hit and gives way to a boss falling or a run call.
+ */
+const HAUL_WORD_RANK = 3.6;
+const HAUL_VOICE = 3;
+const HAUL_GROWN_S = 0.8;
+const HAUL_BURST_S = 1.2;
+const HAUL_EDGE = 24;
 /** A beat that waited this long behind a higher one is stale news — it is dropped, not shown late. */
 const BEAT_STALE_S = 12;
 
@@ -304,6 +313,13 @@ export const swarmJuiceHud = {
     if (!this.bus || typeof this.bus.on !== 'function') return;
     this._unsubs.push(this.bus.on('swarm:word', (p) => this._queueImpactPopup(p, p?.kind)));
     this._unsubs.push(this.bus.on('swarm:killPopup', (p) => this._queueImpactPopup(p, 'score')));
+    this._unsubs.push(this.bus.on('haul:grew', (p) => this._onHaulGrew(p)));
+    this._unsubs.push(this.bus.on('haul:burst', (p) => this._stampHaulWord(p.struck >= 1 ? p.word : '', p, true)));
+    this._unsubs.push(this.bus.on('haul:dropped', () => { if (!this._haul?.burst) this._dropHaulWord(); }));
+    // The ship in the middle died: the Rope, and the word, go on with its wreck.
+    this._unsubs.push(this.bus.on('tether:rebound', (p) => {
+      if (this._haul?.coreId === p.previousTargetId) this._haul.coreId = p.targetId;
+    }));
     // fh2-feel-verbs-mastery-marks — the detector's stamp receipt for a once-ever first.
     this._unsubs.push(this.bus.on('swarm:masteryStamp', (p) => this._onMasteryStamp(p)));
     this._unsubs.push(this.bus.on('swarm:announce', (p) => this._onAnnounce(p)));
@@ -718,6 +734,7 @@ export const swarmJuiceHud = {
   },
 
   _paintImpactPopups(now, reduced) {
+    this._paintHaulWord(now);
     for (let i = this._popups.length - 1; i >= 0; i--) {
       const popup = this._popups[i];
       if (now >= popup.atS + IMPACT_POPUP_LIFE_S) this._removeImpactPopup(popup);
@@ -769,6 +786,58 @@ export const swarmJuiceHud = {
     }
     if (word) this._placeImpact(word, blocks, width, height);
     blocks.length = 0;
+  },
+
+  _paintHaulWord(now) {
+    if (this._haul && now >= this._haul.until) this._dropHaulWord();
+    const word = this._haul;
+    const node = this._dom?.haulWord;
+    const project = this.helpers?.worldToScreen;
+    if (!word || !node || !project) return;
+    const core = word.burst ? null : this.state.entities?.get?.(word.coreId)?.pos;
+    if (core) { word.x = core.x; word.z = core.z; }
+    _world.x = word.x; _world.z = word.z;
+    const at = project(_world, _screen);
+    // The view goes home while the burst's word is still up, so that one is held at the edge instead.
+    const drawn = at && Number.isFinite(at.x) && Number.isFinite(at.y) && (word.burst || at.onScreen !== false);
+    setHidden(node, !drawn);
+    if (!drawn) return;
+    let { x, y, behind } = at;
+    if (!word.width) {
+      node.textContent = word.text;
+      node.dataset.size = word.burst ? 'burst' : 'grown';
+      const line = word.burst ? WORD_HEIGHT : SCORE_HEIGHT;
+      word.width = node.offsetWidth || word.text.length * line * 0.7;
+      word.height = node.offsetHeight || line;
+      if (this._level === 'full') {
+        node.animate?.([{ scale: '1.14' }, { scale: '1' }], { duration: 90, easing: 'ease-out' });
+      }
+    }
+    if (word.burst) {
+      const view = this._dom.root.ownerDocument?.defaultView;
+      const width = view?.innerWidth || Infinity, height = view?.innerHeight || Infinity;
+      if (behind) { x = width - x; y = height - y; }
+      const inset = word.width / 2 + HAUL_EDGE, lowest = height - HAUL_EDGE - word.height;
+      x = Math.max(inset, Math.min(width - inset, x));
+      const top = Math.max(HAUL_EDGE, Math.min(lowest, y - word.height / 2));
+      // The round plate and the gauges sit at the edge too: the word stops at the inner side of them.
+      const clear = impactTop(x, top, word.width / 2, word.height,
+        this.registry?.get?.('ui')?.hud?.getFlightTextObstacles?.() || [], top < height / 2, lowest);
+      y = (Number.isFinite(clear) ? clear : top) + word.height / 2;
+    } else {
+      _world.x = word.x + word.reach;
+      const rim = project(_world, _screen);
+      const reach = Math.hypot(rim.x - x, rim.y - y);
+      if (!word.side) {
+        const pilot = this.state.entities?.get?.(this.state.playerId)?.pos;
+        if (pilot) { _world.x = pilot.x; _world.z = pilot.z; }
+        // Away from the pilot, and it stays on that side until it goes.
+        word.side = pilot && Math.round(x) < Math.round(project(_world, _screen).x) ? -1 : 1;
+      }
+      x += word.side * (1.1 * reach + word.width / 2);
+    }
+    // `translate`, not `transform`: the stamp scales about the word's own middle.
+    node.style.translate = `${Math.round(x - word.width / 2)}px ${Math.round(y - word.height / 2)}px`;
   },
 
   _placeImpact(p, blocks, width, height) {
@@ -824,8 +893,31 @@ export const swarmJuiceHud = {
     for (const call of this._calls) call.node?.remove?.();
     this._calls = [];
     this._stamp = null;
+    this._dropHaulWord();
     for (const p of this._popups.slice()) if (p.kind !== 'score') this._removeImpactPopup(p);
     return true;
+  },
+
+  _onHaulGrew(p) {
+    if (p.word) this._stampHaulWord(p.word, p, false);
+    else if (this._haul && !this._haul.burst) this._haul.reach = p.lumpRadius;
+  },
+
+  /** Model only, like every receipt: the next paint finds the word its place. No word takes the last one away. */
+  _stampHaulWord(text, p, burst) {
+    this._dropHaulWord();
+    if (!text || !isSwarmRuleset(this.state?.run?.ruleset) || arcadeEffectsLevel(this.state.settings) === 'off') return;
+    const ttl = burst ? HAUL_BURST_S : HAUL_GROWN_S;
+    if (!claimCalloutVoice('sj:haul', HAUL_VOICE, ttl * 1000)) return;
+    const now = worldNowFor(this.state);
+    if (!this._claimWord('haul', HAUL_WORD_RANK, now, ttl)) return;
+    this._clearImpactPopups();
+    this._haul = { text, burst, until: now + ttl, coreId: p.coreId, x: p.x, z: p.z, reach: p.lumpRadius, side: 0, width: 0, height: 0 };
+  },
+
+  _dropHaulWord() {
+    this._haul = null;
+    setHidden(this._dom?.haulWord, true);
   },
 
   /** The stamp's own clock: a finished one gives way to the next first still waiting its turn. */
@@ -854,6 +946,7 @@ export const swarmJuiceHud = {
   },
 
   _showImpactPopup(popup) {
+    if (this._haul) return; // the charge stands alone
     if (popup.kind !== 'score'
       && !this._claimWord(popup.kind, impactWordRank(popup), popup.atS, IMPACT_POPUP_LIFE_S)) return;
     const priority = popup.kind === 'score' ? FT_PRIORITY.status : FT_PRIORITY.earned;
@@ -884,6 +977,7 @@ export const swarmJuiceHud = {
     }
     this._popups = [];
     this._impactPending = [];
+    this._dropHaulWord();
   },
 
   /**
@@ -1218,6 +1312,9 @@ export const swarmJuiceHud = {
       pop.hidden = true;
       this._popupPool.push(pop);
     }
+    const haulWord = makeNode(doc, 'div', 'sf-sj__pop', popLayer);
+    haulWord.dataset.kind = 'haul';
+    haulWord.hidden = true;
 
     host.appendChild(root);
     this._dom = {
@@ -1227,7 +1324,7 @@ export const swarmJuiceHud = {
       calls, stamp, slam, slamKicker, slamChapter, slamTitle, slamStars, slamSub, slamAnswer, slamKiln,
       tally, tallyTitle, tallyRows, tallyKiln,
       col, card, cardTitle, cardLine, cardKiln, bossDown, bossDownTitle, bossDownCause,
-      championPlate,
+      championPlate, haulWord,
     };
     return this._dom;
   },
@@ -1446,10 +1543,11 @@ body.sf-swarm-hud .sf-sj__col { top:max(calc(114px + var(--sf-safe-inset-top, 0p
   font-weight:850; font-size:26px; letter-spacing:.14em; paint-order:stroke fill; -webkit-text-stroke:3px rgb(6 9 14 / .85); text-transform:uppercase; font-variant-numeric:tabular-nums;
   color:var(--dp-ink, var(--sf-paper)); text-shadow:var(--dp-etch-shadow, 0 1px 2px rgb(0 0 0 / .8));
   will-change:transform, opacity; white-space:nowrap; }
-.sf-sj__pop[data-kind="multi"], .sf-sj__pop[data-kind="hero"] {
+.sf-sj__pop:is([data-kind="multi"],[data-kind="hero"],[data-kind="haul"]) {
   font-family:var(--dp-face-stencil, "Archivo", system-ui, sans-serif); font-size:34px; }
 .sf-sj__pop[data-kind="score"] { font-size:21px; line-height:${SCORE_HEIGHT}px; letter-spacing:.06em; }
-.sf-sj__pop[data-kind="hero"] { color:var(--dp-lamp-hot, #ffd98c); }
+.sf-sj__pop[data-kind="haul"][data-size="grown"] { font-size:21px; line-height:${SCORE_HEIGHT}px; }
+.sf-sj__pop:is([data-kind="hero"],[data-kind="haul"]) { color:var(--dp-lamp-hot, #ffd98c); }
 .sf-sj__pop[data-cause="terrain"], .sf-sj__pop[data-cause="collision"],
 .sf-sj__pop[data-cause="explosive"] { color:var(--dp-lamp-hot, #ffd98c); }
 /* — the champion's hull plate: stencilled name + trick, warm lamp ink, no box,

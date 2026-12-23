@@ -236,7 +236,7 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 **Check.** Freeze at two, three and five aboard. A stranger can say which is biggest without the words.
 
-**Now.** Not built — row PLAY-HAUL-WORDS open.
+**Now.** Built: `src/ui/swarmJuiceHud.js` draws the word, `src/systems/survivalAnnounce.js` gives Madame Kiln her line on eight or more. Not judged in play.
 
 **Picture.** Yes: P2
 

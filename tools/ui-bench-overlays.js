@@ -45,11 +45,12 @@ function advance(B, seconds) {
 }
 
 /** The Swarm announcer over the Crucible HUD, the way `?hudState=headlines` mounts it. */
-async function juice(B) {
+async function juice(B, scale = 0.4) {
   const { swarmJuiceHud } = await import('../src/ui/swarmJuiceHud.js');
   swarmJuiceHud.init({
     state: B.state, bus: B.bus,
-    helpers: { worldToScreen: (w, o = {}) => { o.x = window.innerWidth / 2 + (w?.x || 0) * 0.4; o.y = window.innerHeight * 0.62 + (w?.z || 0) * 0.4; o.onScreen = true; return o; } },
+    registry: { get: (id) => (id === 'ui' ? { hud: B.benchHud } : null) },
+    helpers: { worldToScreen: (w, o) => { o ||= {}; o.x = window.innerWidth / 2 + (w?.x || 0) * scale; o.y = window.innerHeight * 0.62 + (w?.z || 0) * scale; o.onScreen = true; return o; } },
   });
   swarmJuiceHud.update(1 / 60, B.state);
   B.release(() => swarmJuiceHud.destroy());
@@ -154,6 +155,26 @@ KINDS.set('swarm-freight', async (B) => {
   if (strip) B.el(strip);
   return strip && !strip.hidden ? 'freight strip up' : 'freight strip missing';
 });
+
+// What the haul is charged with: beside a lump of eight as it grows, and stamped where a throw went off the glass.
+const haulWordKind = (burst) => async (B) => {
+  const hud = await juice(B, 1.8);
+  const { haulWordFor } = await import('../src/data/haul.js');
+  const me = B.state.entities.get(B.state.playerId);
+  const core = { id: 'bench-core', alive: true, type: 'asteroid', radius: 9, data: {},
+    pos: { x: me.pos.x - 85, y: 0, z: me.pos.z - 30 } };
+  B.state.entities.set(core.id, core);
+  const word = { count: 8, coreId: core.id, word: haulWordFor(8) };
+  if (burst) B.bus.emit('haul:burst', { ...word, x: me.pos.x + 60, z: me.pos.z - 900, radius: 48, speed: 240, onBoss: false, reason: 'ship', struck: 1 });
+  else B.bus.emit('haul:grew', { ...word, x: core.pos.x, z: core.pos.z, lumpRadius: 48 });
+  advance(B, 0.35);
+  hud.update(0.35, B.state);
+  const node = document.querySelector('#hud .sf-sj__pop[data-kind="haul"]');
+  if (node) B.el(node);
+  return node && !node.hidden ? 'haul word up' : 'haul word missing';
+};
+KINDS.set('swarm-haul-word', haulWordKind(false));
+KINDS.set('swarm-haul-burst', haulWordKind(true));
 
 const slamKind = (wave, zone = null) => async (B) => {
   const hud = await juice(B);

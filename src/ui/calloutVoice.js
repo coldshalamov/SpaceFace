@@ -8,8 +8,10 @@
 // last `voice:floor` the arbiter reported, refuses a claim the floor outranks, and sends a
 // granted claim back as `voice:centre` so worker-side lines (barks, toasts) queue behind the
 // centre word instead of drawing over it. Unbound (single-module headless tests) every claim is
-// granted and nothing is emitted.
+// granted and nothing is emitted. The opener of a Swarm round holds the arbiter's floor for six
+// seconds and is never drawn (swarmGlass.js), so it refuses nobody.
 import { CENTRE_PRIORITY_BASE } from './voiceArbiter.js';
+import { isSwarmGlass, swarmOpenerId } from './swarmGlass.js';
 import { fader } from '../audio/outputMix.js';
 import { defaultSettings } from '../core/defaultSettings.js';
 
@@ -34,6 +36,7 @@ let boundBus = null;
 let boundState = null;
 let floorUnsub = null;
 let floor = { priority: 0, untilS: 0 };   // last voice:floor from the arbiter (sim seconds)
+let unseenOpener = false;                 // the line holding that floor is a Swarm round's opener
 let liveUntilMs = 0;                      // sim-clock deadline of the live centre claim
 let livePri = 0;                          // absolute arbiter priority of the live claim
 let liveKey = '';
@@ -50,14 +53,18 @@ export function bindCalloutVoice({ bus, state } = {}) {
   boundState = state || null;
   floor = { priority: 0, untilS: 0 };
   if (boundBus && typeof boundBus.on === 'function') {
-    floorUnsub = boundBus.on('voice:floor', (p) => {
+    const offSurface = boundBus.on('voice:surface', (p) => {
+      unseenOpener = swarmOpenerId(p?.id) && isSwarmGlass(boundState);
+    });
+    const offFloor = boundBus.on('voice:floor', (p) => {
       const priority = Number(p && p.priority);
       const untilS = Number(p && p.untilS);
       floor = {
         priority: Number.isFinite(priority) ? priority : 0,
         untilS: Number.isFinite(untilS) ? untilS : 0,
       };
-    }) || null;
+    });
+    floorUnsub = () => { offSurface?.(); offFloor?.(); };
   }
 }
 
@@ -69,6 +76,7 @@ export function unbindCalloutVoice() {
   boundBus = null;
   boundState = null;
   floor = { priority: 0, untilS: 0 };
+  unseenOpener = false;
 }
 
 /**
@@ -80,7 +88,7 @@ export function claimCalloutVoice(key, priority, ttlMs) {
   if (!boundState) return true;
   const absPri = CENTRE_PRIORITY_BASE + (Number.isFinite(priority) ? priority : 0);
   const now = nowMs();
-  if (floor.priority > absPri && (now / 1000) < floor.untilS) return false;
+  if (!unseenOpener && floor.priority > absPri && (now / 1000) < floor.untilS) return false;
   if (now < liveUntilMs && liveKey !== key && absPri < livePri) return false;
   const ttl = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : 0;
   liveKey = key; livePri = absPri; liveUntilMs = now + ttl;

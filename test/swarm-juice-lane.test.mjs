@@ -248,6 +248,230 @@ test('one earned word on the glass: a call, a word at the hit and a stamp never 
   swarmJuiceHud.destroy();
 });
 
+// — the haul's word —
+const { haulWordAt, haulWordFor } = await import('../src/data/haul.js');
+const { projectBridgeEvent } = await import('../src/sim/runtime/simEventBridge.js');
+const { CENTRE_PRIORITY_BASE } = await import('../src/ui/voiceArbiter.js');
+const { createBus } = await import('../src/core/eventBus.js');
+
+const PILOT = 1, CORE = 9, REACH = 40;
+const GLASS = { innerWidth: 1280, innerHeight: 720 };
+
+/** The layer on a real bus. Every event goes through the worker's own projection first. One WU is one pixel. */
+function haulBoot({ settings = {}, obstacles = [] } = {}) {
+  install();
+  const bus = createBus();
+  const view = { x: 0, z: 0 };
+  const pilot = { id: PILOT, pos: { x: 0, z: 0 } }, core = { id: CORE, pos: { x: 90, z: 20 }, data: {} };
+  const state = {
+    simTime: 100, mode: 'flight', settings, ui: {}, playerId: PILOT, entityList: [],
+    entities: new Map([[PILOT, pilot], [CORE, core]]),
+    run: { kind: 'survival', phase: 'active', ruleset: 'swarm', wave: 3, seed: 11 },
+  };
+  const helpers = { worldToScreen(v, out) {
+    const x = 640 + v.x - view.x, y = 360 + v.z - view.z;
+    return Object.assign(out || {}, { x, y, onScreen: x >= 0 && x <= 1280 && y >= 0 && y <= 720, behind: false });
+  } };
+  const claims = [];
+  bus.on('voice:centre', (p) => claims.push(p));
+  swarmJuiceHud.init({ state, bus, helpers, registry: { get: () => ({ hud: { getFlightTextObstacles: () => obstacles } }) } });
+  const tick = (seconds = 0.05) => {
+    for (let left = seconds; left > 1e-9; left -= 0.05) { state.simTime += 0.05; swarmJuiceHud.update(0.05, state); }
+  };
+  tick();
+  const node = swarmJuiceHud._dom.haulWord;
+  swarmJuiceHud._dom.root.ownerDocument = { defaultView: GLASS };
+  const stamps = [];
+  node.animate = (frames, { duration }) => stamps.push([frames[0].scale, frames[1].scale, duration]);
+  const emit = (type, p) => bus.emit(type, projectBridgeEvent(type, p).flat);
+  return {
+    state, bus, view, core, claims, stamps, tick, node, emit,
+    word: () => (node.hidden ? '' : node.textContent),
+    pops: () => swarmJuiceHud._popups.map((p) => p.text),
+    // The middle of the word on the glass, from where its left top corner was put.
+    at() {
+      const [left, top] = node.style.translate.split(' ').map(Number.parseFloat);
+      const { width, height } = swarmJuiceHud._haul;
+      return { x: left + width / 2, y: top + height / 2, left, top, right: left + width, bottom: top + height, half: width / 2 };
+    },
+    grew: (count, over = {}) => emit('haul:grew', { count, coreId: CORE, memberId: 70 + count, x: 60, z: 20, dirX: 1, dirZ: 0,
+      radius: 12, lumpRadius: REACH, word: haulWordAt(count), victimId: null, ...over }),
+    burst: (count, over = {}) => emit('haul:burst', { count, coreId: CORE, x: 200, z: -50, radius: REACH, speed: 240,
+      word: haulWordFor(count), onBoss: false, reason: 'ship', struck: 1, ...over }),
+  };
+}
+
+test('every haul event crosses from the simulation to the page whole', () => {
+  const sent = {
+    'haul:grew': { count: 3, coreId: 9, memberId: 31, x: 1, z: 2, dirX: 0, dirZ: 1, radius: 12, lumpRadius: 30, word: haulWordAt(3), victimId: 31 },
+    'haul:shed': { count: 3, cause: 'wall', x: 1, z: 2, lumpRadius: 20 },
+    'haul:lost': { x: 1, z: 2, radius: 12 },
+    'haul:launched': { count: 6, coreId: 9, coreGeneration: 4, speed: 240, x: 1, z: 2, radius: 40 },
+    'haul:caught': { count: 6, coreId: 9, x: 1, z: 2 },
+    'haul:burst': { count: 8, coreId: 9, x: 1, z: 2, radius: 40, speed: 240, word: haulWordFor(8), onBoss: true, reason: 'boss', struck: 2 },
+    'haul:dropped': { count: 2, coreId: 9 },
+  };
+  for (const [type, p] of Object.entries(sent)) {
+    const crossed = projectBridgeEvent(type, p);
+    assert.equal(crossed.dropped, false, type);
+    assert.deepEqual(crossed.flat, p, type);
+  }
+});
+
+test('three aboard names the charge beside the lump for 0.8 s, and a bigger one takes its place at once', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot();
+  h.grew(2);
+  h.tick();
+  assert.equal(h.word(), '', 'two aboard is nothing yet');
+  h.grew(3);
+  h.tick();
+  assert.equal(h.word(), haulWordAt(3));
+  assert.equal(h.node.dataset.size, 'grown');
+  assert.deepEqual(h.stamps, [['1.14', '1', 90]]);
+  assert.deepEqual(h.claims.at(-1), { key: 'sj:haul', priority: CENTRE_PRIORITY_BASE + 3, ttlS: 0.8 });
+  h.tick(0.2);
+  h.grew(4);
+  h.tick();
+  assert.equal(h.word(), haulWordAt(3), 'a fourth earns no word and takes none away');
+  h.grew(5);
+  h.tick();
+  assert.equal(h.word(), haulWordAt(5));
+  h.tick(0.7);
+  assert.equal(h.word(), haulWordAt(5));
+  h.tick(0.1);
+  assert.equal(h.word(), '', 'cut, not faded');
+});
+
+test('the word stands off the lump on the side away from the pilot, and stays on that side', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot();
+  const off = () => 1.1 * REACH + h.at().half;
+  h.grew(3);
+  h.tick();
+  assert.ok(Math.abs(h.at().x - (640 + 90 + off())) <= 1, 'to the right of a lump on the pilot\'s right');
+  assert.ok(Math.abs(h.at().y - (360 + 20)) <= 1, 'at the height of the lump');
+  h.core.pos.x = -90; h.core.pos.z = -30;
+  h.tick();
+  assert.ok(Math.abs(h.at().x - (640 - 90 + off())) <= 1, 'it goes with the lump and does not jump over it');
+  h.grew(5);
+  h.tick();
+  assert.ok(Math.abs(h.at().x - (640 - 90 - off())) <= 1, 'the next word chooses again');
+  h.core.pos.x = 0; h.core.pos.z = -90;
+  h.grew(8);
+  h.tick();
+  assert.ok(Math.abs(h.at().x - (640 + off())) <= 1, 'straight above him it goes right');
+  h.state.entities.delete(CORE);
+  h.state.entities.set(44, { id: 44, pos: { x: 100, z: 0 } });
+  h.bus.emit('tether:rebound', { ownerId: PILOT, previousTargetId: CORE, targetId: 44 });
+  h.tick();
+  assert.ok(Math.abs(h.at().x - (640 + 100 + off())) <= 1, 'the Rope passed to the wreck of the ship in the middle');
+});
+
+test('a throw that lands stamps its charge once where it burst, whole and inside the edge until its time is up', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot();
+  h.grew(8);
+  h.tick();
+  h.burst(8);
+  h.tick();
+  assert.equal(h.word(), haulWordFor(8));
+  assert.equal(h.node.dataset.size, 'burst');
+  assert.ok(Math.abs(h.at().x - 840) <= 1 && Math.abs(h.at().y - 310) <= 1, 'at the burst, not at the lump');
+  assert.equal(h.stamps.length, 2);
+  h.view.x = -900; h.view.z = 700;
+  h.tick();
+  assert.deepEqual([Math.round(h.at().right), Math.round(h.at().top)], [1280 - 24, 24], 'the view went home');
+  h.grew(1);
+  h.emit('haul:dropped', { count: 1, coreId: 50 });
+  h.tick();
+  assert.equal(h.word(), haulWordFor(8), 'putting the next thing down does not take the stamp away');
+  h.tick(1);
+  assert.equal(h.word(), haulWordFor(8));
+  h.tick(0.1);
+  assert.equal(h.word(), '');
+  assert.equal(h.stamps.length, 2);
+});
+
+test('a stamp held at the edge stops short of the round plate', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot({ obstacles: [{ left: 440, right: 840, top: 10, bottom: 96 }] });
+  h.burst(5, { x: 0, z: -600 });
+  h.tick();
+  assert.ok(h.at().top >= 96 && h.at().top <= 110);
+});
+
+test('no charge for a miss, for two ships, or for a haul put down', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot();
+  for (const end of [() => h.burst(8, { struck: 0 }), () => h.burst(2), () => h.emit('haul:dropped', { count: 3, coreId: CORE })]) {
+    h.grew(3);
+    h.tick();
+    assert.equal(h.word(), haulWordAt(3));
+    end();
+    h.tick();
+    assert.equal(h.word(), '');
+  }
+});
+
+test('a haul word and a kill pop are never up together', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot();
+  const pos = { x: 30, z: 30 };
+  const kill = (count) => {
+    h.bus.emit('swarm:word', { kind: 'multi', word: `Pile-up ${count}`, count, pos, atS: h.state.simTime });
+    h.bus.emit('swarm:killPopup', { score: 30, pos, atS: h.state.simTime });
+  };
+  kill(3);
+  h.tick();
+  assert.deepEqual(h.pops(), ['Pile-up 3', '+30']);
+  h.grew(3);
+  h.tick();
+  assert.deepEqual([h.word(), h.pops()], [haulWordAt(3), []], 'the charge takes the glass');
+  kill(9);
+  h.bus.emit('swarm:word', { kind: 'hero', word: 'HEAVY GOES DOWN', pos, atS: h.state.simTime });
+  h.tick(0.3);
+  assert.deepEqual([h.word(), h.pops()], [haulWordAt(3), []]);
+  h.bus.emit('swarm:announce', { kind: 'bossdown', text: 'IRON MAW DOWN' });
+  h.tick();
+  assert.equal(h.word(), '', 'a boss going down is bigger news');
+});
+
+test('a warning on the floor keeps the charge off the glass; the round opener nobody sees does not', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const h = haulBoot();
+  const floor = (id, priority) => {
+    h.bus.emit('voice:surface', { id });
+    h.bus.emit('voice:floor', { priority, untilS: h.state.simTime + 6 });
+  };
+  floor('hull', 110);
+  h.grew(3);
+  h.tick();
+  assert.equal(h.word(), '');
+  floor('survival:w3:open', 60);
+  h.burst(5);
+  h.tick();
+  assert.equal(h.word(), haulWordFor(5));
+});
+
+test('reduced motion keeps the charge and its time without the stamp; effects off shows none', (t) => {
+  t.after(() => swarmJuiceHud.destroy());
+  const reduced = haulBoot({ settings: { video: { motionReduce: true } } });
+  reduced.grew(3);
+  reduced.tick(0.7);
+  assert.equal(reduced.word(), haulWordAt(3));
+  assert.deepEqual(reduced.stamps, []);
+  reduced.tick(0.2);
+  assert.equal(reduced.word(), '');
+  swarmJuiceHud.destroy();
+  const off = haulBoot();
+  off.state.settings = { video: { arcadeEffects: 'off' } };
+  off.grew(3);
+  off.tick();
+  assert.equal(off.word(), '');
+  assert.equal(off.claims.length, 0, 'and holds nobody else back');
+});
+
 test('a ladder round names its question and the key that answers it, from the wave table', async () => {
   const { swarmRoundAnswer, swarmAnswerKeys, swarmSlamBanner } = await import('../src/ui/swarmJuiceHud.js');
   const row = swarmRoundAnswer(1);

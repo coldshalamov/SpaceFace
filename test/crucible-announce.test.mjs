@@ -22,6 +22,7 @@ import {
   waveOpeningLine,
 } from '../src/systems/survivalAnnounce.js';
 import { SWARM_COURSE, swarmCourseFor } from '../src/data/swarmCourse.js';
+import { CENTRE_PRIORITY_BASE, voiceArbiter } from '../src/ui/voiceArbiter.js';
 
 const ARENA = 'helios_core';
 const SEED = 7;
@@ -513,4 +514,87 @@ test('an authored Swarm round speaks its own question once; the open ladder neve
     assert.equal(h.texts().filter((text) => authored.has(text)).length, question ? 1 : 0);
     survivalAnnounce.destroy();
   }
+});
+
+// ── Madame Kiln on a thrown haul ────────────────────────────────────────────────────────────────
+
+function swarmBoot() {
+  const run = createRunState({ kind: 'survival', ruleset: 'swarm', seed: SEED });
+  Object.assign(run, { arenaId: ARENA, phase: 'active', wave: 3 });
+  const h = boot({ run });
+  h.bus.emit('run:waveStarted', { wave: 3 });
+  h.kiln = () => h.emitted.filter((e) => e.event === 'voice:say' && e.payload.id.startsWith('kiln.haul.')).map((e) => e.payload);
+  h.burst = (count, struck = 1) => h.bus.emit('haul:burst', { count, struck });
+  h.nextRound = () => { h.state.run.wave += 1; h.bus.emit('run:waveStarted', { wave: h.state.run.wave }); };
+  return h;
+}
+
+test('Kiln speaks for a throw of eight that lands, once a round, and each line once a run', (t) => {
+  t.after(() => survivalAnnounce.destroy());
+  const h = swarmBoot();
+  for (const count of [3, 5, 8]) h.bus.emit('haul:grew', { count });
+  h.burst(4);
+  assert.deepEqual(h.kiln(), [], 'never while it grows and never under eight');
+  h.burst(8);
+  h.burst(9);
+  h.burst(12);
+  assert.equal(h.kiln().length, 1, 'one landed throw a round');
+  h.nextRound();
+  h.burst(12);
+  h.burst(12);
+  h.nextRound();
+  h.burst(8);
+  assert.deepEqual(h.kiln(), [
+    { channel: 'bark', id: 'kiln.haul.8', text: 'Hand luggage only, darling.', ttl: 4 },
+    { channel: 'bark', id: 'kiln.haul.12', text: 'Put that back where you found it.', ttl: 4 },
+  ]);
+  h.bus.emit('run:started', {});
+  h.burst(8);
+  assert.equal(h.kiln().length, 3, 'a new run hears her again');
+});
+
+test('eight thrown at nobody gets its own line, once a run', (t) => {
+  t.after(() => survivalAnnounce.destroy());
+  const h = swarmBoot();
+  h.burst(7, 0);
+  h.burst(8, 0);
+  h.burst(12, 0);
+  h.nextRound();
+  h.burst(8, 0);
+  assert.deepEqual(h.kiln().map((p) => p.text), ['All that, and you missed.']);
+});
+
+test('a round that has used up its warnings still hears Kiln on a haul, and KILN 7 still buys silence', (t) => {
+  t.after(() => survivalAnnounce.destroy());
+  const h = swarmBoot();
+  for (let tick = 0; tick < 9; tick++) h.bus.emit('swarm:pressureTelegraph', { wave: 3, stored: 4, tick });
+  assert.equal(h.lines().length, MAX_LINES_PER_WAVE);
+  h.state.run.telemetry = { ...h.state.run.telemetry, kilnSilentUntilWave: 3 };
+  h.burst(8);
+  assert.equal(h.kiln().length, 0);
+  h.state.run.telemetry = { ...h.state.run.telemetry, kilnSilentUntilWave: 0 };
+  h.burst(8);
+  assert.equal(h.kiln().length, 1);
+});
+
+test('her line waits for the word at the burst, then is up once for its whole time', (t) => {
+  t.after(() => { survivalAnnounce.destroy(); voiceArbiter.destroy(); });
+  const h = swarmBoot();
+  h.state.mode = 'flight';
+  h.state.simTime = 100;
+  voiceArbiter.init({ state: h.state, bus: h.bus, helpers: {} });
+  const shown = [];
+  h.bus.on('voice:surface', (p) => { if (p.id.startsWith('kiln')) shown.push(['up', h.state.simTime]); });
+  h.bus.on('voice:clear', (p) => { if (p.id.startsWith('kiln')) shown.push(['down', h.state.simTime]); });
+  h.burst(8);
+  for (let i = 0; i < 60 * 7; i++) {
+    voiceArbiter.update(1 / 60, h.state);
+    h.state.simTime += 1 / 60;
+    // The page's own claim for the same word, a few ticks behind.
+    if (i === 4) h.bus.emit('voice:centre', { key: 'sj:haul', priority: CENTRE_PRIORITY_BASE + 3, ttlS: 1.2 });
+  }
+  assert.deepEqual(shown.map(([what]) => what), ['up', 'down']);
+  const [[, up], [, down]] = shown;
+  assert.ok(up - 100 >= 1.2 && up - 100 < 1.4, `up after the word (${up - 100})`);
+  assert.ok(Math.abs(down - up - 4) < 0.05, `and readable for four seconds (${down - up})`);
 });

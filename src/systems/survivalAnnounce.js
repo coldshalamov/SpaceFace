@@ -80,6 +80,12 @@ export const MAX_BROOD_TELEGRAPH_LINES_PER_WAVE = 2;
 export const BROOD_TELEGRAPH_GAP_S = 8;
 /** Madame Kiln keeps quiet this long at the start of a run, so a new pilot's first minute is theirs. */
 export const KILN_QUIET_S = 60;
+/** What she says once a throw of eight ships or more has burst: eight up, twelve up, or nobody hit. */
+const KILN_HAUL_LINES = Object.freeze({
+  8: 'Hand luggage only, darling.',
+  12: 'Put that back where you found it.',
+  miss: 'All that, and you missed.',
+});
 const KILN_ON = Object.freeze([...new Set(Object.values(KILN_LINES).map((row) => row.on))]);
 
 /** Reading time for a tell — short, since the attack lands a breath behind it. */
@@ -540,6 +546,7 @@ export const survivalAnnounce = {
     for (const event of KILN_ON) {
       this._unsubs.push(this.bus.on(event, (p) => this._kilnReacts(event, p || {})));
     }
+    this._unsubs.push(this.bus.on('haul:burst', (p) => this._onHaulBurst(p)));
     this._unsubs.push(this.bus.on('swarm:bossHp', (p) => {
       const frac = Number(p?.hp) / Number(p?.maxHp);
       this._kilnBossLow = frac > 0 && frac < 0.25;
@@ -608,6 +615,7 @@ export const survivalAnnounce = {
     this._lastClearLine = null;
     this._lastLockedHostileId = null;
     this._kilnBossLow = false;
+    this._haulLineSaid = false;    // Kiln has spoken for a throw that landed this wave
   },
 
   // ── Madame Kiln and the loudspeaker ──────────────────────────────────────────────────────────
@@ -640,6 +648,26 @@ export const survivalAnnounce = {
     if (!this._say('bark', `kiln:${key}`, line, 4)) return;
     this._deedWave = this._wave;
     this._kilnSaid.add(key);
+  },
+
+  /**
+   * Kiln on a big throw, and only when it has burst: each line once a run, and one landed throw a round.
+   * It is the round's deed line too, so she does not go on about something else after it.
+   */
+  _onHaulBurst({ count, struck }) {
+    if (!(count >= 8) || !liveSwarmRun(this.state) || kilnSilentFor(this.state, this._wave)) return;
+    const landed = struck >= 1;
+    const key = !landed ? 'miss' : count >= 12 ? 12 : 8;
+    const id = `kiln.haul.${key}`;
+    if (this._kilnSaid.has(id) || (landed && this._haulLineSaid)) return;
+    if (!this._say('bark', id, KILN_HAUL_LINES[key], 4, { free: true })) return;
+    this._kilnSaid.add(id);
+    this._deedWave = this._wave;
+    if (!landed) return;
+    this._haulLineSaid = true;
+    // The page stamps the haul's word now and claims the centre for it (swarmJuiceHud). That claim is a few
+    // ticks away; without this one her line flashes up, goes, and comes back cut short.
+    this.bus.emit('voice:centre', { key: 'sj:haul', priority: 53, ttlS: 1.2 });
   },
 
   /**
@@ -684,14 +712,15 @@ export const survivalAnnounce = {
   _say(channel, id, text, ttl, opts = null) {
     if (this.state.run?.telemetry?.saucerFlight) return false;
     const forced = !!(opts && opts.force);
+    // A forced line is the round's result, and Kiln's on a haul comes once a run. Neither spends the
+    // warning budget, and a spent warning budget cannot swallow it.
+    const free = forced || !!(opts && opts.free);
     if (!text) return false;
-    if (forced) {
+    if (free) {
       if (this._muted || !liveSurvivalRun(this.state)) return false;
       if (!this.bus || typeof this.bus.emit !== 'function') return false;
     } else if (!this._canSpeak()) return false;
-    // A forced line is the round's result. It does not spend the warning budget, and a
-    // spent warning budget cannot swallow it.
-    if (!forced) this._linesThisWave += 1;
+    if (!free) this._linesThisWave += 1;
     this.bus.emit('voice:say', forced
       ? { channel, id, text, ttl, priority: NAMED_KILL_PRIORITY }
       : { channel, id, text, ttl });
