@@ -1632,6 +1632,23 @@ test('every Swarm hull, starter and Foundry rock carrier is already in the decla
     cover(label + ' itself', [load]);
     release();
   }
+  // What a ship wears while its own hull is still loading: its picture, and its paint.
+  const { lodStandInFor } = await import('../src/render/visualOverrides.js');
+  const { joinStandInBatch, syncStandInBatches } = await import('../src/render/standInBatch.js');
+  const waiting = new THREE.Scene(), owner = new THREE.Group();
+  const marker = lodStandInFor({ id: 1, type: 'ship', radius: 5 }, { assetId: 'SF_TEST_WAITING', bounds: { size: [2, 1, 1] },
+    primitives: [new THREE.Texture(), null].map((map, i) => ({ name: 'P' + i, geometry: new THREE.BoxGeometry(),
+      material: new THREE.MeshStandardMaterial({ map }), matrix: new THREE.Matrix4(), tags: { lod: 'lod2' } })) });
+  waiting.add(owner.add(marker));
+  assert.ok(joinStandInBatch(waiting, owner, marker));
+  syncStandInBatches(waiting);
+  const silhouettes = waiting.children.filter(child => child.isInstancedMesh);
+  assert.equal(silhouettes.length, 2);
+  cover('waiting ship', silhouettes);
+  silhouettes.forEach(mesh => waiting.add(mesh));
+  hall.tintBodies([], null, waiting);
+  assert.ok(silhouettes.every(tinted), 'a waiting ship stands in the hall light');
+  cover('waiting ship in the hall', silhouettes);
   hall.tintBodies([], cast.rockPool);
   const rocks = cast.rockDraws();
   assert.ok(rocks.length >= 6 && rocks.every(tinted), 'the rock pool draws under the hall light');
