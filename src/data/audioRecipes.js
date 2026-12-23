@@ -4220,6 +4220,14 @@ export const RECIPES = [
   // body so the destructive arc reads at range until the grave burst. Envelope rides
   // the thrown mass.
   {
+    // The telekinesis hold: a mainspring held still. High enough for a laptop speaker to carry it.
+    id: 'sfx_telekinesis_hum',
+    category: 'weapon', type: 'continuous_oscillator', wave: 'triangle',
+    baseFreq: 130, gainEnvelope: { attack: 0.15, sustain: 1.0, release: 0.2, peak: 0.3 },
+    filterType: 'lowpass', filterFreq: 500, filterQ: 0.7,
+    lfoRate: 0.7, lfoDepth: 0.03,
+  },
+  {
     id: 'sfx_field_loop_gyre_ball',
     category: 'weapon', type: 'continuous_oscillator', wave: 'sine',
     baseFreq: 82, freqSweep: [82, 96], sweepTimeS: 3.2,
@@ -4917,6 +4925,17 @@ export const RECIPES = [
     distortionAmount: 0.25, distortionCurve: 'tanh',
     transientClick: { gain: 0.9 },
     pitchRange: [0.96, 1.05],
+  },
+  {
+    // The pull that drags a ship out of a jump: a hawser taking a load too big for it.
+    id: 'sfx_interdiction_groan',
+    twin: 'jump:interdictionWarning',
+    category: 'weapon',
+    type: 'oscillator', wave: 'sawtooth',
+    baseFreq: 95, freqSweep: [95, 48], sweepTimeS: 0.9,
+    gainEnvelope: { attack: 0.08, decay: 0.7, sustain: 0.4, release: 0.42 },
+    filterType: 'lowpass', filterFreq: 400, filterQ: 1.2,
+    distortionAmount: 0.3, distortionCurve: 'tanh',
   },
   {
     id: 'sfx_rope_throw_whoosh',

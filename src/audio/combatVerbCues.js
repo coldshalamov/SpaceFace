@@ -188,9 +188,9 @@ export const PLAYER_ACTION_CUES = Object.freeze({
   'vael:patrolHail': SILENT('The patrol hail speaks as its ledger bark line.'),
   // Claim disputes protest through their toasts, law reports and comms lines (salvage:claimJumped's rule).
   'frontier:disputeJumped': SILENT('The protest is the justice filing and the stead\'s log line.'),
-  // The interdiction pull is felt as thrust and says itself in the toast; the rope's weigh rides
-  // the strain instrument, and the reading is the customs desk's record.
-  'jump:interdictionWarning': SILENT('The pull is the toast and the felt thrust; no second siren.'),
+  // The pull out of a jump groans from the side it drags toward (playAuthoredVerbCue places it).
+  'jump:interdictionWarning': 'sfx_interdiction_groan',
+  // The rope's weigh rides the strain instrument, and the reading is the customs desk's record.
   'tether:massWeighed': SILENT('The strain instrument already carries the rope; the weigh is the desk\'s record.'),
 
   // ── The thrown-charge sequence earns its ladder (the detonation was already its own voice) ──
@@ -659,6 +659,14 @@ export function throwImpactRecipe(mass, fallback) {
   return 'sfx_throw_impact_medium';
 }
 
+/** A throw sounds as big as its speed: 40 WU/s is a quick flick (0.15 s), 300 a long heavy rush (0.45 s). */
+export function throwWhooshVoice(speed) {
+  const k = Number.isFinite(speed) ? Math.min(1, Math.max(0, (speed - 40) / 260)) : 0.3;
+  return { gain: 0.4 + 0.6 * k, rate: 1.6 - 1.1 * k };
+}
+
+const INTERDICTION_EAR_WU = 300;
+
 function playRankPick(host, total, ranked) {
   const played = host._onCue({
     id: combatVerbRecipe('pick:rank'),
@@ -702,12 +710,14 @@ export function playAuthoredVerbCue(host, id, payload) {
     if (!admitLayerVoice(book, payload.targetId, id, host._wallClockMs())) return null;
     return host.play(row.recipe, { gain: 0.48, position: { x: payload.x, z: payload.z }, playerOwned: true });
   }
+  let throwVoice = null;
   if (id === 'massline:throw') {
     const rt = host.rt || (host.rt = {});
     const book = rt._throwQuietAt || (rt._throwQuietAt = new Map());
     noteThrowRelease(book, payload && payload.payloadId, cueSimSeconds(host, payload));
     // A haul flies with a whoosh of its own, sized by what is on it.
     if (isHaulThrow(host, payload)) return null;
+    throwVoice = throwWhooshVoice(payload?.payloadSpeed);
   }
   if (row.shape === REFUSAL_SHAPE) {
     const rt = host.rt || (host.rt = {});
@@ -785,12 +795,23 @@ export function playAuthoredVerbCue(host, id, payload) {
       : (Number.isFinite(payload.x) && Number.isFinite(payload.z)
         ? { x: payload.x, z: payload.z } : null))
     : null);
+  if (id === 'jump:interdictionWarning') {
+    // The warning carries a bearing and a pull, no place: hear it out along that bearing.
+    const from = host.state?.entities?.get?.(host.state.playerId)?.pos;
+    const { bearing, pull } = payload || {};
+    if (!from || !Number.isFinite(bearing)) return null;
+    return host.play(row.recipe, {
+      gain: 0.35 + 0.3 * Math.min(1, Math.max(0, pull || 0)),
+      position: { x: from.x + Math.cos(bearing) * INTERDICTION_EAR_WU, z: from.z + Math.sin(bearing) * INTERDICTION_EAR_WU },
+    });
+  }
   const recipe = row.shape === REFUSAL_SHAPE
     ? resolveRefusalRecipe(payload && payload.reason)
     : id === 'tether:whipImpact' ? throwImpactRecipe(payload && payload.mass, row.recipe)
       : row.recipe;
   const played = host.play(recipe, {
-    gain: row.shape === REFUSAL_SHAPE ? 0.62 : 0.55,
+    gain: row.shape === REFUSAL_SHAPE ? 0.62 : throwVoice ? throwVoice.gain : 0.55,
+    ...(throwVoice ? { rate: throwVoice.rate } : null),
     refusalSource: row.shape === REFUSAL_SHAPE ? id : undefined,
     // The break roll borrows the tumble whoosh, whose stock caption speaks of a hull tumbling
     // past. The pilot's own dodge is on screen, so it carries no caption.

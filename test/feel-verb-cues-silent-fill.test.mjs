@@ -142,6 +142,13 @@ test('the rope throw whooshes once and pile-up tumbles cap at three whooshes per
   const h = harness();
   h.bus.emit('massline:throw', { payloadId: 42, time: 6 });
   assert.deepEqual(recipesOf(h), ['sfx_rope_throw_whoosh']);
+  const at = [40, 170, 300].map((payloadSpeed, i) => {
+    h.played.length = 0;
+    h.bus.emit('massline:throw', { payloadId: 43 + i, payloadSpeed, time: 7 + i });
+    return h.played[0].opts;
+  });
+  assert.ok(at[0].gain < at[1].gain && at[1].gain < at[2].gain, 'a faster throw is louder');
+  assert.ok(at[0].rate > at[1].rate && at[1].rate > at[2].rate, 'and longer and heavier');
 
   h.played.length = 0;
   for (let i = 0; i < 5; i++) {
@@ -151,6 +158,16 @@ test('the rope throw whooshes once and pile-up tumbles cap at three whooshes per
   }
   assert.deepEqual(recipesOf(h), ['sfx_tumble_whoosh', 'sfx_tumble_whoosh', 'sfx_tumble_whoosh'],
     'at most three tumble whooshes inside the window');
+  heroBeat.destroy();
+});
+
+test('the pull out of a jump groans from the side its bearing gives', () => {
+  const h = harness();
+  const me = h.state.entities.get(h.state.playerId).pos;
+  h.bus.emit('jump:interdictionWarning', { bearing: Math.PI, pull: 0.5 });
+  assert.deepEqual(recipesOf(h), ['sfx_interdiction_groan']);
+  assert.ok(h.played[0].opts.position.x < me.x - 200);
+  assert.ok(Math.abs(h.played[0].opts.position.z - me.z) < 1e-6);
   heroBeat.destroy();
 });
 

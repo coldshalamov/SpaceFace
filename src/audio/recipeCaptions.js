@@ -37,6 +37,7 @@ export const HERO_RECIPE_CAPTIONS = Object.freeze({
   sfx_throw_impact_heavy: Object.freeze({ text: 'A heavy throw lands like a hammer.', urgency: 'high', event: 'physics:impact' }),
   sfx_rope_release_snap: Object.freeze({ text: 'The line snaps free.', urgency: 'high', event: 'tether:releaseRated' }),
   sfx_rope_throw_whoosh: Object.freeze({ text: 'The throw whips out.', urgency: 'normal', event: 'massline:throw' }),
+  sfx_interdiction_groan: Object.freeze({ text: 'Something pulls at the jump.', urgency: 'high', event: 'jump:interdictionWarning' }),
   sfx_tumble_whoosh: Object.freeze({ text: 'A hull tumbles past.', urgency: 'normal', event: 'combat:tumbled' }),
   sfx_champion_arrive: Object.freeze({ text: 'A champion arrives.', urgency: 'high', event: 'swarm:bossIntro' }),
   sfx_boss_down: Object.freeze({ text: 'The boss goes down.', urgency: 'high', event: 'swarm:bossDown' }),

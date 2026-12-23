@@ -110,7 +110,7 @@ test('resolveAudioCueRecipeId still resolves every real cue row to a registered 
 // Defect 3 — the sustained-beam loop path was pinned to one hardcoded recipe id
 // ---------------------------------------------------------------------------------------
 
-test('every sustained-beam voice is authored, continuous, and loop-backed', () => {
+test('every sustained-beam voice is authored, continuous, and any recording under it loops', () => {
   // _startBeam starts a loop voice and the runtime sets loop = type.startsWith('continuous').
   // A finite recipe in that set would leave a silent gap where the drone belongs, and a
   // non-loop sample would click once and stop.
@@ -121,7 +121,8 @@ test('every sustained-beam voice is authored, continuous, and loop-backed', () =
     assert.ok(Number.isFinite(recipe.baseFreq), `${id} must author a fundamental`);
     assert.ok(Number.isFinite(recipe.filterFreq), `${id} must author a band`);
     const binding = resolveSampleBinding(id);
-    assert.ok(binding && binding.loop, `${id} must bind a LOOP sample for a sustained drone`);
+    // The saucer's ray is synth alone; a voice that has a recording needs one that loops.
+    assert.ok(!binding || binding.loop, `${id} must bind a LOOP sample for a sustained drone`);
   }
 });
 
