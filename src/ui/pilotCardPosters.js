@@ -5,8 +5,8 @@ import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 
 const ROOT = 'assets/ui/generated/card-posters/';
 
-const PRINTS = new Set([
-  'gunner_plus_shot', 'gunner_bounce', 'gunner_pierce', 'gunner_flame', 'gunner_rapid_fire', 'gunner_steady_hands',
+export const PRINTS = new Set([
+  'tumbler', 'gunner_plus_shot', 'gunner_bounce', 'gunner_pierce', 'gunner_flame', 'gunner_rapid_fire', 'gunner_steady_hands',
   'gunner_hollow_point', 'gunner_drum', 'gunner_spin_up', 'gunner_execution', 'chain_reactor', 'overclock',
   'bruiser_knockback', 'bruiser_stagger', 'bruiser_cue_sight', 'bruiser_billiards', 'bruiser_pass_it_on', 'bruiser_wall_splat',
   'bruiser_newtons_cradle', 'bruiser_heavy_slugs', 'evolution_wrecking_ball', 'evolution_pile_driver', 'evolution_freight_train', 'evolution_orbital_saw',
@@ -25,7 +25,7 @@ const SAME_PRINT = Object.freeze({
   rigger_long_reel: 'rigger_long_reel_rank', conjurer_wide_mind: 'conjurer_wide_mind_rank', conjurer_telekinesis: 'conjurer_strong_mind',
 });
 
-const BRANCH_PRINT = Object.freeze({
+export const BRANCH_PRINT = Object.freeze({
   gunner: 'gunner_rapid_fire', bruiser: 'bruiser_knockback', rigger: 'rigger_quick_latch', conjurer: 'conjurer_strong_mind',
   juggernaut: 'juggernaut_plating', ghost: 'ghost_cloak', trader: 'ph_trade', prospector: 'ph_mine', builder: 'ph_build',
 });
@@ -44,7 +44,7 @@ export function pilotCardPosterUrl(face) {
 
 // The ink each branch is printed in, measured off the posters: the card's banner is the same flood of colour.
 const INK = Object.freeze({
-  gunner: '#fa9810', chain: '#fa9810', overclock: '#fa9810', bruiser: '#f94c2e', rigger: '#1dcee9', conjurer: '#ad6ff8',
+  tumbler: '#fa9810', gunner: '#fa9810', chain: '#fa9810', overclock: '#fa9810', bruiser: '#f94c2e', rigger: '#1dcee9', conjurer: '#ad6ff8',
   juggernaut: '#7cd440', ghost: '#80a4da', legendary: '#fd6f03', ph: '#fd7202', evolution: '#f94c2e',
   evolution_black_hole: '#fd7302', evolution_meteor_shower: '#7cd440',
 });

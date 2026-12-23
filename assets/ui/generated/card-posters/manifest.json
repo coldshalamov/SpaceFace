@@ -101,6 +101,30 @@
       "ph_mine",
       "ph_build",
       "ph_bend"
+    ],
+    "cards-13": [
+      "gunner_plus_shot",
+      "tumbler",
+      "bruiser_billiards",
+      "juggernaut_shield",
+      "juggernaut_snowplough",
+      "evolution_orbital_saw"
     ]
+  },
+  "reprints": {
+    "cards-13": {
+      "generator": "OpenAI image generation",
+      "date": "2026-12-23",
+      "prompt": "tools/art/house-prints/card-sheets.json#cards-13",
+      "selection": "One sheet. All six cells used. Supersedes earlier entries for the same cards.",
+      "inks": [
+        "gunner",
+        "gunner",
+        "bruiser",
+        "juggernaut",
+        "juggernaut",
+        "bruiser"
+      ]
+    }
   }
 }

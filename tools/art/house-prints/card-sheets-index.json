@@ -94,5 +94,13 @@
   "ph_mine",
   "ph_build",
   "ph_bend"
+ ],
+ "cards-13": [
+  "gunner_plus_shot",
+  "tumbler",
+  "bruiser_billiards",
+  "juggernaut_shield",
+  "juggernaut_snowplough",
+  "evolution_orbital_saw"
  ]
 }
