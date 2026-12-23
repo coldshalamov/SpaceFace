@@ -1,25 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import vm from 'node:vm';
 import { fenceBarContact, fenceBarReply, proteusFindingKnown, proteusFindingMapOffer } from '../src/ui/station/fenceContact.js';
 import { fenceContactId, FENCE_BY_ID } from '../src/data/fences.js';
-import { BORROWED_SUN } from '../src/data/borrowedSun.js';
-import { SORI_COMPARISON_CONTACT_ID, soriComparisonReply } from '../src/data/soriComparisonReturn.js';
-import { MAP_FOCUS, openGalaxyMap } from '../src/ui/mapAuthority.js';
+import { MAP_FOCUS } from '../src/ui/mapAuthority.js';
+import { buildReply as reply } from '../src/ui/station/barContacts.js';
 
-// Exact production buildReply body, with only unrelated contact families adapted.
-// The fence readers and map owner above are ordinary production imports. This is a
-// bounded contact-route test, not DOM, renderer, full boot or Save/Continue acceptance.
-const source = fs.readFileSync(new URL('../src/ui/station/barContacts.js', import.meta.url), 'utf8');
-const start = source.indexOf('export function buildReply(');
-const end = source.indexOf('\nfunction dossSourceList(', start);
-assert.ok(start >= 0 && end > start);
-const scope = { fenceBarReply, proteusFindingMapOffer, MAP_FOCUS, openGalaxyMap, BORROWED_SUN, SORI_COMPARISON_CONTACT_ID, soriComparisonReply,
-  DOSS_ARCHIVE_CONTACT_ID: 'contact_halev_doss', VONN_FREIGHT_CONTACT_ID: 'contact_vonn',
-};
-vm.runInNewContext(source.slice(start, end).replace('export function', 'function') + '\nglobalThis.reply = buildReply;', scope);
-const reply = scope.reply;
+// The production buildReply drives the map route below through its real imports
+// (fence readers, map owner, cylinder conversation). This is a bounded
+// contact-route test, not DOM, renderer, full boot or Save/Continue acceptance.
 const station = 'station_proteus', sector = 'sector_proteus_well', poiId = 'poi_proteus_stash';
 const fence = FENCE_BY_ID.get('fence_pyrrha_rivet');
 const contact = { id: fenceContactId(fence), fenceId: fence.id, role: 'smuggler' };
