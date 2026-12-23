@@ -2,7 +2,6 @@
 // Read-only over the run. It emits swarm:dareBroken or swarm:dareKept, once a run, and nothing for a
 // run that took no dare. survivalAnnounce owns it (and speaks the verdict in Kiln's words).
 import { SWARM_DARE_BY_ID } from '../data/swarmDares.js';
-import { playerHullDamageAmount } from './achievements.js';
 
 /** Facts the round ledger publishes. A dare on any other sum cannot be judged, so it is not offered. */
 const COUNTED = new Set(['freightKills', 'crusherKills', 'roomKills', 'timeS']);
@@ -37,9 +36,10 @@ export function createDareWatch({ bus, state }) {
   on('telekinesis:cast', () => { if (watches('cast')) broke(); });
   on('fields:deployed', (p) => { if (watches('field') && (p.isPlayer === true || mine(p.sourceId))) broke(); });
   on('tether:latched', (p) => { if (watches('latch') && (p.sourceId == null || mine(p.sourceId))) broke(); });
-  // combat:damage hands out a reused record: read the number now and keep nothing.
+  // combat:damage hands out a reused record: read the number now and keep nothing. Only damage that
+  // reached the hull counts; a shield hit does not.
   on('combat:damage', (p) => {
-    if (watches('hullHit') && playerHullDamageAmount(p, { playerId: state.playerId }) > 0) broke();
+    if (watches('hullHit') && (p.isPlayer === true || mine(p.targetId)) && p.hullDamage > 0) broke();
   });
   on('swarm:floorPadBought', (p) => {
     if (!watches('buy')) return;
