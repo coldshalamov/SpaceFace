@@ -84,7 +84,7 @@ const CORE_SECTORS = [
     // leave the straight first burn and the swing lesson's side of the nose clear.
     openingFreight: [
       { name: 'Loose provisions box', placeId: 'place_cargo_pod_standard', commodityId: 'cmdty_food', amount: 5, unitMass: 18, radius: 9, pos: { x: 1350, z: -512 } },
-      { name: 'Loose hydrogen drum', placeId: 'place_slurry_tank', commodityId: 'cmdty_gas_hydrogen', amount: 8, unitMass: 7, radius: 9, pos: { x: 1346, z: -556 } },
+      { name: 'Loose hydrogen pod', placeId: 'place_cargo_pod_hazmat', commodityId: 'cmdty_gas_hydrogen', amount: 8, unitMass: 7, radius: 9, pos: { x: 1346, z: -556 } },
       { name: 'Loose scrap cage', placeId: 'place_scrap_cage', commodityId: 'cmdty_scrap_metal', amount: 24, unitMass: 8, radius: 10, pos: { x: 1448, z: -556 } },
     ],
     neighbors: ['sector_ceres_belt', 'sector_tethys_junction', 'sector_vesta_forge'],

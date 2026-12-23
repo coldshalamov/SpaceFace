@@ -22,12 +22,14 @@ test('a real New Game leaves three loose loads beside the seat, each with its ow
 
     const pods = () => [...state.entities.values()].filter(e => e.alive && ROWS.some(r => r.name === e.data?.name));
     assert.equal(pods().length, ROWS.length);
+    const cooked = JSON.parse(readFileSync(new URL('../assets/cooked/places/sector_helios_prime.json', import.meta.url))).records;
     const seat = state.entities.get(state.playerId).pos;
     const saved = registry.get('save')._serializeEntities().persistent;
     for (const row of ROWS) {
       const pod = pods().find(e => e.data.name === row.name);
       assert.ok(Math.hypot(pod.pos.x - seat.x, pod.pos.z - seat.z) < 80, `${row.name} is within reach of the seat`);
       assert.ok(existsSync(new URL(`../assets/ships/release/parts/${packagedPropSpec(pod)?.file}`, import.meta.url)), `${row.name} has a shipped model`);
+      assert.ok(cooked[`sector-place|dressing:${row.placeId}`], `${row.name} uses a model Helios already loads`);
       const kept = saved.find(e => e.id === pod.id);
       assert.equal(kept?.data.name, row.name, 'a save keeps the load');
       assert.equal(kept.data.packagedPropFile, pod.data.packagedPropFile, 'and what it looks like');
