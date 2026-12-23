@@ -155,3 +155,18 @@ test('fire keeps the deck lit: a sustained furnace splat outlives 600 frames, a 
   assert.equal(centrePixel(field)[0], 0, 'the muzzle splat is gone after its ttl');
   field.dispose();
 });
+
+test('the haul lights the deck: a white weld for four frames, and a burst bluer than it is red', () => {
+  const weld = foundryGroundEventSpec('haul_weld', undefined, { distance: 90 });
+  assert.deepEqual(weld, { colorHex: 0xffffff, intensity: 0.9, ttl: 0.06, radius: 44 });
+  const burst = foundryGroundEventSpec('haul_burst', undefined, { distance: 420 });
+  assert.deepEqual(burst, { colorHex: 0x9fd2ff, intensity: 1.8, ttl: 0.35, radius: 110 });
+  const field = createFoundryEventLight();
+  const sources = registry([sourceFor(burst)]), camera = { position: { x: 0, z: 0 } };
+  field.update(0, sources, camera, null);
+  const [r, g, b] = centrePixel(field);
+  assert.ok(b > g && g > r && r > 0, `blue-white, got ${[r, g, b]}`);
+  field.update(0.36, sources, camera, null);
+  assert.deepEqual(centrePixel(field), [0, 0, 0]);
+  field.dispose();
+});

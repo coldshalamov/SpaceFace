@@ -20,6 +20,7 @@
 
 import * as THREE from 'three';
 import { createBufferPublisher } from './dynamicBufferRanges.js';
+import { haulBurstMet } from './vfx/combatContactVfx.js';
 import { POOL_CAPS, registerPool, unregisterPool } from '../core/poolCaps.js';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
 import {
@@ -3095,6 +3096,9 @@ export function createFloorMarksSystem(scene, options = {}) {
         ring.add(FLOOR_MARK_KIND.frost, pos.x, pos.z, 46, deterministicAngle(pos.x, pos.z), 0, 38);
       }
     });
+    // The haul (src/systems/haul.js): soot where a wreck slammed on, and a big scorch where a throw went off.
+    sub('haul:grew', (p) => { if (active) addSizedScorch(p.x, p.z, p.radius); });
+    sub('haul:burst', (p) => { if (active && haulBurstMet(p)) addScorch(p.x, p.z, 34 + 4 * p.count); });
     sub('tether:whipImpact', onWhipImpact);
     sub('emergent:contact', onEmergentContact);
     // Line throws & releases: a release only scrapes when the body leaves fast enough to be a throw.

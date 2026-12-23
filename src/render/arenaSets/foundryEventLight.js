@@ -51,6 +51,14 @@ export function foundryGroundEventSpec(kind, severity, { distance = 100, intensi
   } else if (eventKind === 'collision' && eventSeverity === 'crush') {
     spec = { colorHex: 0xffb070, intensity: 1.4, ttl: 0.2 };
     radius = 80;
+  } else if (eventKind === 'haul_weld') {
+    // A wreck slamming onto the haul: white, and gone in four frames.
+    spec = { colorHex: 0xffffff, intensity: 0.9, ttl: 0.06 };
+    radius = 44;
+  } else if (eventKind === 'haul_burst') {
+    // The thrown haul going off: blue-white over the deck and every hull near it.
+    spec = { colorHex: 0x9fd2ff, intensity: 1.8, ttl: 0.35 };
+    radius = 110;
   }
   if (!spec) return null;
   return {

@@ -1548,6 +1548,23 @@ test('event wiring lays real marks at real positions and clears on run start', (
   assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorchBefore + 1, 'an older death keeps its scorch');
   assert.equal(fm.ring.release(0), false, 'a mark that has been shown is never taken back');
 
+  // 8c) The haul: a small black mark under each slam, one big scorch where a throw went off, and none
+  //     where it only came apart.
+  const scorches = countKind(FLOOR_MARK_KIND.scorch);
+  const newestSize = () => fm.ring.sizeX[newestOf(FLOOR_MARK_KIND.scorch)] * FLOOR_MARK_SCORCH_FILL;
+  bus.emit('haul:grew', { x: 12, z: 40, radius: 12 });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorches + 1);
+  assert.ok(Math.abs(newestSize() - 12) < 1e-3, 'as wide as the wreck\'s radius');
+  bus.emit('haul:burst', { x: 30, z: 40, count: 6, struck: 1, reason: 'ship' });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorches + 2, 'one burst lays one mark');
+  assert.ok(Math.abs(newestSize() - (34 + 4 * 6) * 0.8 * 2) < 1e-3);
+  bus.emit('haul:burst', { x: 60, z: 40, count: 6, struck: 0, reason: 'time' });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorches + 2);
+  fm.setActive(false);
+  bus.emit('haul:grew', { x: 12, z: 40, radius: 12 });
+  assert.equal(countKind(FLOOR_MARK_KIND.scorch), scorches + 2, 'and none in a room without this deck');
+  fm.setActive(true);
+
   // 9) Marks persist until a run boundary, then clear cleanly.
   bus.emit('run:started', {});
   assert.equal(fm.ring.activeCount, 0);

@@ -5,6 +5,9 @@ import { CombatContactVfx, combatContactExtent, reflectedContactExtent } from '.
 import { createAsteroidMotionTracker } from './helpers/asteroidMotionHarness.mjs';
 import { createGameplayExplosion } from '../scripts/lib/vfxGameplayExplosion.mjs';
 import { createGameplayWorldEvents } from '../scripts/lib/vfxGameplayWorldEvents.mjs';
+import { createRenderFrameMembrane } from '../src/render/frameCoordinates.js';
+import { vfx } from '../src/render/vfx.js';
+import { projectBridgeEvent } from '../src/sim/runtime/simEventBridge.js';
 
 function harness(capacity=24){
   const scene=new THREE.Scene(),root=new THREE.Group();
@@ -141,4 +144,168 @@ test('shipping collision, subsystem, and reflected-contact subscriptions reach t
   }
   fixture.reset();owner.reset();assert.equal(owner.inspect().combatContact.live,0);
   owner.dispose();h.pool.dispose();
+});
+
+// ---- The haul ----
+// What src/systems/haul.js publishes, field for field.
+const HAUL_EVENTS = {
+  'haul:grew': { count: 3, coreId: 9, memberId: 31, x: 1040, z: 2080, dirX: 0, dirZ: 1, radius: 12, lumpRadius: 30,
+    word: 'LITTERING', victimId: null },
+  'haul:shed': { count: 3, cause: 'wall', x: 1100, z: 2000, lumpRadius: 20 },
+  'haul:lost': { x: 1050, z: 2010, radius: 12 },
+  'haul:launched': { count: 6, coreId: 9, coreGeneration: 4, speed: 240, x: 1040, z: 2000, radius: 40 },
+  'haul:caught': { count: 6, coreId: 9, x: 1040, z: 2000 },
+  'haul:burst': { count: 6, coreId: 9, x: 1200, z: 2000, radius: 40, speed: 240, word: 'LARCENY', onBoss: false,
+    reason: 'ship', struck: 1 },
+  'haul:dropped': { count: 2 },
+};
+
+/** The shipping subscriptions on a stub bus: every spark, flash and light request they make. */
+function haulStage(settings = { video: {} }) {
+  const system = Object.create(vfx), handlers = new Map(), sparks = [], flashes = [], lights = [], sent = [], fireballs = [];
+  const pilot = { id: 1, type: 'ship', pos: { x: 1000, z: 2000 } };
+  const state = { playerId: 1, simTime: 2, entities: new Map([[1, pilot]]), settings, render: {},
+    world: { frameOrigin: { x: 1000, z: 2000 }, frameOriginSeq: 1 } };
+  Object.assign(system, {
+    state, _scene: new THREE.Scene(), _t: 2, _subs: [], helpers: {}, _spawnLocalXZ: { x: 0, z: 0 },
+    _frameMembrane: createRenderFrameMembrane().reset(state),
+    _leanEffects: { spawnSpark: (x, y, z, vx, vy, vz, seed, intensity) => sparks.push({ x, z, vx, vz, seed, intensity }) },
+    _spawnSprite: (kind, x, y, z, life, size0, size1, op0, op1, color) => flashes.push({ x, y, z, life, size: size1, color }),
+    _requestEffect: (request) => { const source = { ...request }; lights.push(source); return source; },
+    _explode: p => fireballs.push(p), _fireKillBeat: p => fireballs.push(p),
+    _forgetMomentumSinkEntity() {}, _markEntityCacheDirty() {}, _markEntityCacheDirtyIfTrailType() {}, _onChainEntityKilled() {},
+    bus: {
+      on(name, fn, options) { (handlers.get(name) ?? handlers.set(name, []).get(name)).push({ fn, options }); return () => {}; },
+      emit: (name, p) => sent.push([name, p]),
+    },
+  });
+  system._weaponPresenterLocalizer = (x, z, out) => system._toLocalXZ(x, z, out);
+  system._subscribe();
+  const take = list => list.splice(0);
+  return { state, sent, fireballs, emit(name, over = {}) {
+    const p = { ...HAUL_EVENTS[name], ...over };
+    for (const { fn } of handlers.get(name)) fn(p);
+    return { sparks: take(sparks), flashes: take(flashes), lights: take(lights), sent: take(sent), fireballs: take(fireballs) };
+  } };
+}
+const bearings = sparks => sparks.map(s => Math.atan2(s.vz, s.vx));
+const speeds = sparks => sparks.map(s => Math.hypot(s.vx, s.vz));
+const within = (values, low, high) => values.every(v => v >= low - 1e-6 && v <= high + 1e-6);
+
+test('every haul event crosses from the simulation worker to the page whole', () => {
+  for (const [name, payload] of Object.entries(HAUL_EVENTS)) {
+    const wire = projectBridgeEvent(name, payload);
+    assert.equal(wire.dropped, false, name);
+    assert.deepEqual(wire.flat, payload, name);
+  }
+});
+
+test('a wreck slams on with one white weld, eight sparks away from the core and one light on the deck', () => {
+  const h = haulStage(), seen = h.emit('haul:grew');
+  assert.deepEqual(seen.flashes, [{ x: 1040, y: 1.2, z: 2080, life: 0.06, size: 12, color: 0xffffff }]);
+  assert.equal(seen.sparks.length, 8);
+  assert.ok(seen.sparks.every(s => s.x === 40 && s.z === 80), 'sparks fly in the picture\'s own frame');
+  assert.ok(within(bearings(seen.sparks), Math.PI / 2 - 0.45, Math.PI / 2 + 0.45) && within(speeds(seen.sparks), 40, 110));
+  assert.equal(seen.lights.length, 1);
+  const [light] = seen.lights;
+  assert.deepEqual([light.color, light.intensity, light.range, light.ttl, light.x, light.z], [0xffffff, 3, 90, 0.06, 40, 80]);
+  assert.ok(light.priority >= 0.7, 'the light pool seats it at once instead of fading it in');
+  assert.deepEqual([light.ground.colorHex, light.ground.radius], [0xffffff, 44]);
+  assert.deepEqual(seen.sent, [], 'and it moves neither the camera nor anything else');
+});
+
+test('ships knocked off throw sparks back at the pilot, and one that is gone for good ends small and warm', () => {
+  const h = haulStage(), shed = h.emit('haul:shed');
+  assert.deepEqual([shed.sparks.length, shed.flashes.length, shed.lights.length], [12, 0, 0]);
+  assert.ok(shed.sparks.every(s => s.vx < 0) && within(speeds(shed.sparks), 40, 110), 'the pilot is to the left of the wall');
+  assert.equal(h.emit('haul:shed', { count: 0 }).sparks.length, 0, 'nothing came off');
+
+  const lost = h.emit('haul:lost');
+  assert.deepEqual(lost.flashes, [{ x: 1050, y: 1.2, z: 2010, life: 0.06, size: 12, color: 0xffb46a }]);
+  assert.deepEqual([lost.sparks.length, lost.lights.length], [16, 0]);
+  assert.ok(within(speeds(lost.sparks), 60, 160));
+
+  // The same ship also dies as an ordinary wreck, told twice: the kill and the body leaving.
+  const kill = { id: 31, type: 'wreck', mass: 16, radius: 12, pos: { x: 1050, z: 2010 }, provenance: { kind: 'haul_lost', actorId: null } };
+  const killed = h.emit('entity:killed', kill);
+  assert.equal(killed.sent.length, 1);
+  assert.deepEqual([killed.sent[0][0], killed.sent[0][1].id, killed.sent[0][1].mass], ['audio:cue', 'combat.damage.kill', 16]);
+  const gone = h.emit('entity:destroyed', { ...kill, reason: 'combat_killed' });
+  for (const seen of [killed, gone]) {
+    assert.deepEqual([seen.fireballs.length, seen.flashes.length, seen.lights.length, seen.sparks.length], [0, 0, 0, 0]);
+  }
+  assert.equal(h.emit('entity:killed', { ...kill, provenance: { kind: 'weapon' } }).fireballs.length, 1, 'any other wreck still blows up');
+  assert.equal(h.emit('entity:destroyed', { ...kill, reason: undefined }).fireballs.length, 1);
+});
+
+test('a throw that hits lights the room and sprays sparks all round; one that hits nothing only comes apart', () => {
+  const h = haulStage(), hit = h.emit('haul:burst');
+  assert.deepEqual([hit.lights.length, hit.sparks.length, hit.flashes.length], [1, 48, 0]);
+  const [light] = hit.lights;
+  assert.deepEqual([light.color, light.intensity, light.range, light.ttl, light.x, light.z], [0x9fd2ff, 11.25, 240, 0.35, 200, 0]);
+  assert.deepEqual([light.ground.colorHex, light.ground.radius], [0x9fd2ff, 110]);
+  assert.ok(within(speeds(hit.sparks), 80, 260));
+  assert.equal(new Set(hit.sparks.map(s => s.seed)).size, 48, 'no two sparks are the same one');
+  for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) assert.ok(hit.sparks.some(s => s.vx * x > 0 && s.vz * z > 0));
+  assert.deepEqual(hit.sent, [], 'and the camera is left alone');
+
+  for (const reason of ['time', 'glass', 'slow', 'again', 'core']) {
+    const miss = h.emit('haul:burst', { struck: 0, reason });
+    assert.deepEqual([miss.lights.length, miss.sparks.length], [0, 8], reason);
+  }
+  assert.equal(h.emit('haul:burst', { struck: 0, reason: 'wall' }).lights.length, 1);
+});
+
+test('a burst on steel lights the room from the haul\'s own side of it', () => {
+  const h = haulStage(), wall = { struck: 0, reason: 'wall' };
+  const at = over => { const [{ x, z }] = h.emit('haul:burst', { ...wall, ...over }).lights; return [x, z]; };
+  assert.deepEqual(at(), [160, 0], 'with the carrier gone: a haul\'s width back toward the pilot');
+  h.state.entities.set(9, { id: 9, type: 'cargo', pos: { x: 1165, z: 2020 } });
+  assert.deepEqual(at(), [165, 20], 'the body that carried the haul');
+  h.state.entities.get(9).pos.x = 5000;
+  assert.deepEqual(at(), [160, 0], 'not whatever has that id by now');
+  assert.deepEqual(at({ reason: 'ship', struck: 1 }), [200, 0], 'a ship blocks no light');
+});
+
+test('reduced motion halves the haul\'s sparks and keeps its lights', () => {
+  const h = haulStage({ video: { motionReduce: true } });
+  const count = (name, over) => { const s = h.emit(name, over); return [s.sparks.length, s.lights.length]; };
+  assert.deepEqual(count('haul:grew'), [4, 1]);
+  assert.deepEqual(count('haul:shed'), [6, 0]);
+  assert.deepEqual(count('haul:lost'), [8, 0]);
+  assert.deepEqual(count('haul:burst'), [24, 1]);
+  assert.deepEqual(count('haul:burst', { struck: 0, reason: 'time' }), [4, 0]);
+});
+
+test('nothing of the haul is drawn while the picture is frozen', () => {
+  const h = haulStage();
+  h.state.render._loadSession = { holds: { vfxFrozen: true } };
+  for (const name of ['haul:grew', 'haul:shed', 'haul:lost', 'haul:burst']) {
+    const seen = h.emit(name);
+    assert.deepEqual([seen.sparks.length, seen.flashes.length, seen.lights.length], [0, 0, 0], name);
+  }
+});
+
+test('twenty bursts build no pool or material, and the camera stays put', () => {
+  const h = harness(), camera = new THREE.PerspectiveCamera(50, 16 / 9, .1, 1000);
+  camera.position.set(0, 90, 75); camera.lookAt(0, 0, 0); camera.updateMatrixWorld();
+  Object.assign(h.state, { playerId: 1, mode: 'flight', entityList: [h.body], player: {}, world: {} });
+  Object.assign(h.body, { mass: 15, vel: { x: 0, z: 0 }, prevPos: { ...h.body.pos } });
+  h.state.render.camera = camera;
+  const owner = createGameplayExplosion({ scene: h.scene, camera, state: h.state });
+  const built = () => {
+    let objects = 0; const materials = new Set();
+    h.scene.traverse(o => { objects++; for (const m of [o.material].flat()) if (m) materials.add(m); });
+    return [objects, materials.size];
+  };
+  const before = built(), eye = camera.position.clone();
+  for (let i = 0; i < 20; i++) {
+    h.state.simTime = i / 60;
+    owner.fireEvent('haul:burst', { ...HAUL_EVENTS['haul:burst'], x: 40 + i, z: 10 });
+    owner.update(1 / 60);
+  }
+  assert.ok(owner.inspect().eventLights > 0);
+  assert.deepEqual(built(), before);
+  assert.ok(camera.position.equals(eye));
+  owner.dispose(); h.pool.dispose();
 });

@@ -29,7 +29,9 @@ import { createPresentedSockets, buildPresentedSockets } from './vfx/presentedSo
 import { StatusMatterVfx, collectHeatedMaterialBodies } from './vfx/statusMatterVfx.js';
 import { hash32 } from '../core/rng.js';
 import { poolCoverBudgetForPreset } from '../core/videoSettingsDefaults.js';
-import { CombatContactVfx, emitCombatShatter, spawnCollisionSparks } from './vfx/combatContactVfx.js';
+import {
+  CombatContactVfx, emitCombatShatter, emitHaulBurst, emitHaulGrew, emitHaulLost, emitHaulShed, spawnCollisionSparks,
+} from './vfx/combatContactVfx.js';
 import { DamagedPortVfxPlanner } from './vfx/damagedPortVfx.js';
 import { resolveWreckAgeS, wreckBurnPicture } from './vfx/wreckAftermathState.js';
 import {
@@ -3099,6 +3101,16 @@ export const vfx = {
       emitCombatShatter(p, this._leanEffects?.fragments, this._weaponPresenterLocalizer,
         (...args) => this._spawnSprite(SPR_FLASH, ...args));
     });
+    const flash = (...args) => this._spawnSprite(SPR_FLASH, ...args);
+    const light = (...args) => this._flashLight(...args);
+    for (const [event, emit] of [['haul:grew', emitHaulGrew], ['haul:shed', emitHaulShed],
+      ['haul:lost', emitHaulLost], ['haul:burst', emitHaulBurst]]) {
+      add(event, (p) => {
+        if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return;
+        emit(p, this._leanEffects, this._weaponPresenterLocalizer, flash, light,
+          { reduced: this._isReduced(), pilot: this._playerPos(), core: this._ent(p.coreId)?.pos });
+      });
+    }
     add('collision:tearOff', (p) => this._onCollisionTearOff(p));
     add('combat:statusApplied', (p) => {
       this._onArcadeCausalReceipt('combat:statusApplied', p);
@@ -5989,6 +6001,11 @@ export const vfx = {
   },
 
   _onKilled(p) {
+    // A ship a wall or a machine took off the haul: haul:lost draws its end, and only the sound comes from here.
+    if (p?.provenance?.kind === 'haul_lost') {
+      this.bus.emit('audio:cue', { id: 'combat.damage.kill', kill: p, mass: p.mass });
+      return;
+    }
     const receiptRecord = this._ironKrakenDeathReceipts?.get(p);
     if (receiptRecord && (receiptRecord.stale || receiptRecord.epoch !== (this._ironKrakenDeathEpoch || 0))) return;
     const entities = this.state && this.state.entities;
@@ -6278,12 +6295,14 @@ export const vfx = {
     // entity:destroyed fires for ALL entities (incl. projectiles/pickups). Only blow up things with
     // meaningful size; projectiles/pickups despawn cleanly. entity:killed already handled ships, so
     // here we cover asteroids/wrecks/drones that never emit entity:killed.
+    // A wreck broken in combat did emit it, and its one explosion belongs to _onKilled.
     // Save restore and new-game boot retire the outgoing roster after clearing transient pools.
     // The intact Counterweight bodies also retire silently after scoring.
     const reason = p?.reason;
     if (reason === 'save_restore' || reason === 'run_reset' || reason === 'counterweight_retire') return;
     if (!this._scene) return;
     const t = p.type;
+    if (t === 'wreck' && reason === 'combat_killed') return;
     if (t === 'projectile' || t === 'pickup' || t === 'fx') return;
     if (t === 'ship') return; // ships handled by entity:killed (avoid double explosion)
     this._explode(p, false);

@@ -81,6 +81,80 @@ export function emitCombatShatter(receipt, fragments, toLocal, flash) {
   flash(pos.x, 1.2, pos.z, 0.08, 4, 5.8, 0.95, 0, 0xe2f5ff, 0, 0);
 }
 
+// ---- The haul (src/systems/haul.js) ----
+// Everything here is light, sparks and a flash where two things touched. Nothing is drawn while a haul is
+// only held: it is a pile of painted ships. `sparks` flies in local positions, `flash` and `light` in world.
+const FLASH_Y = 1.2;
+const FLASH_S = 0.06;
+const WELD_LIGHT = Object.freeze({ ttl: FLASH_S });
+const BURST_LIGHT = Object.freeze({ ttl: 0.35 });
+const ROUND = Math.PI * 2;
+
+/** `count` sparks from (x, z), half with reduced motion, in fans of at most 24 with a seed each. */
+function haulSparks(sparks, toLocal, seed, x, z, angle, spread, slow, fast, count, reduced) {
+  if (!sparks) return;
+  const local = toLocal(x, z, { x: 0, z: 0 });
+  let left = Math.round(reduced ? count / 2 : count);
+  for (let fan = 0; left > 0; fan++, left -= 24) {
+    spawnImpactSparks(sparks, local.x, FLASH_Y, local.z, angle, spread, slow, fast, left, hash32(seed, fan), 1);
+  }
+}
+
+const haulSeed = (event, p, more) => hash32(event, Math.round(p.x * 8), Math.round(p.z * 8), more);
+
+/** A wreck slams into its place: a white weld at the seam and sparks away from the core. */
+export function emitHaulGrew(p, sparks, toLocal, flash, light, { reduced }) {
+  if (!point(p)) return;
+  flash(p.x, FLASH_Y, p.z, FLASH_S, p.radius * 0.7, p.radius, 0.95, 0, 0xffffff, 0, 0);
+  haulSparks(sparks, toLocal, haulSeed('grew', p, p.memberId), p.x, p.z,
+    Math.atan2(p.dirZ, p.dirX), 0.9, 40, 110, 8, reduced);
+  // From 0.7 up the light pool seats a request at once. Anything less is still fading in when this is over.
+  light(p, 0xffffff, 3, 20, 90, 0.7, null, 'haul_weld', WELD_LIGHT);
+}
+
+/** A knock took ships off the haul: sparks come back at the pilot. */
+export function emitHaulShed(p, sparks, toLocal, flash, light, { reduced, pilot }) {
+  if (!point(p) || !(p.count > 0)) return;
+  haulSparks(sparks, toLocal, haulSeed('shed', p, p.count), p.x, p.z,
+    Math.atan2(pilot.z - p.z, pilot.x - p.x), 1.6, 40, 110, 12, reduced);
+}
+
+/** A ship the room took is gone for good: small, warm and no light. */
+export function emitHaulLost(p, sparks, toLocal, flash, light, { reduced }) {
+  if (!point(p)) return;
+  flash(p.x, FLASH_Y, p.z, FLASH_S, p.radius * 0.7, p.radius, 0.8, 0, 0xffb46a, 0, 0);
+  haulSparks(sparks, toLocal, haulSeed('lost', p, 0), p.x, p.z, 0, ROUND, 60, 160, 16, reduced);
+}
+
+/** Did this throw end on something? One that met nothing only comes apart. */
+export function haulBurstMet(p) {
+  return p.struck > 0 || p.reason === 'wall' || p.reason === 'machine';
+}
+
+/**
+ * Where a burst's light stands. The deck's light stops at walls, so one that starts inside the steel lights
+ * nothing: there it stands on the body that carried the haul or, with that gone, a haul's width back
+ * toward the pilot, the side the throw came from.
+ */
+function haulBurstSeat(p, pilot, core) {
+  if (p.reason !== 'wall' && p.reason !== 'machine') return p;
+  // An id that has a new owner by now is somewhere else.
+  if (point(core) && Math.hypot(core.x - p.x, core.z - p.z) <= p.radius * 3) return core;
+  const x = pilot.x - p.x, z = pilot.z - p.z, away = Math.hypot(x, z);
+  if (!(away > 0)) return p;
+  const back = Math.min(p.radius, away) / away;
+  return { x: p.x + x * back, z: p.z + z * back };
+}
+
+/** The throw goes off: sparks all round, and one blue-white light over the deck and every hull near it. */
+export function emitHaulBurst(p, sparks, toLocal, flash, light, { reduced, pilot, core }) {
+  if (!point(p)) return;
+  const met = haulBurstMet(p);
+  haulSparks(sparks, toLocal, haulSeed('burst', p, p.count), p.x, p.z, 0, ROUND, 80, 260,
+    met ? 24 + 4 * p.count : 8, reduced);
+  if (met) light(haulBurstSeat(p, pilot, core), 0x9fd2ff, 11.25, 6, 6 * p.radius, 1, null, 'haul_burst', BURST_LIGHT);
+}
+
 export class CombatContactVfx {
   constructor(scene,{toLocal=null,capacity=24}={}){
     this.capacity=clamp(Math.floor(capacity),1,48);

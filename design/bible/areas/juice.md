@@ -20,7 +20,7 @@
 
 **Check.** Count stops in round 8. No more than you had bursts.
 
-**Now.** Partly — stops are live on older triggers. The haul triggers come with FX-HAUL-LOOK and SIM-HAUL-PILES-IN.
+**Now.** Partly — stops are live on older triggers and on a haul's burst that hits. SIM-HAUL-PILES-IN open.
 
 **Picture.** No
 
@@ -80,7 +80,7 @@
 
 **Check.** Listen to six in a row, blind. Count them.
 
-**Now.** Not built — rows FX-WRECK-SLAM-IS-SEEN, FX-HAUL-LOOK and FX-HAUL-SOUND open.
+**Now.** Partly — a white flash, sparks and a black mark on the deck at each slam. Rows FX-WRECK-SLAM-IS-SEEN and FX-HAUL-SOUND open.
 
 **Picture.** Yes: P2
 
@@ -92,7 +92,7 @@
 
 **Check.** Count hulls in one still 0.2 s after contact.
 
-**Now.** Not built — rows FX-HAUL-LOOK and FX-BAND-DROPS-OUT open.
+**Now.** Partly — the ships fly, with sparks all round and one light over the deck and the hulls: blue-white for 0.35 s, not orange. Row FX-BAND-DROPS-OUT open.
 
 **Picture.** Yes: P3
 
