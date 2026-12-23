@@ -5,6 +5,8 @@ import { CRYO_HALF_X, CRYO_HALF_Z } from '../../data/cryoLevel.js';
 
 export const ICE_CEILING_Y = -70;
 const TAU = 2 * Math.PI;
+const FADE_PER_S = 20; // a fresh score takes about 13 s to go: longer than the throw that made it
+const FADE_BANDS = 8;
 
 function sequence(seed) {
   return () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
@@ -159,7 +161,8 @@ function frostHistory(center) {
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   const tracks = Array.from({ length: 2048 }, () => ({ id: null, generation: 0, x: 0, z: 0, frame: -1, load: 0 }));
-  let frame = 0, elapsed = 0, remaining = 0;
+  let frame = 0, elapsed = 0, remaining = 0, band = 0, owed = 0, fade = 0;
+  const bandSize = pixels.length / FADE_BANDS;
   function stroke(x, z, X, Z, level, end = level) {
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(X-x), Math.abs(Z-z)) / 2));
     for (let i = 0; i <= steps; i++) {
@@ -174,7 +177,7 @@ function frostHistory(center) {
         pixels[index] = Math.max(pixels[index], (level + (end-level)*t) * falloff * (0.55 + falloff * 0.45));
       }
     }
-    remaining = 255;
+    remaining = 255 + 2 * FADE_PER_S; // the band it lands in may have just been faded
   }
   return {
     map,
@@ -189,7 +192,7 @@ function frostHistory(center) {
       slot.load = 8;
     },
     shatter({ pos, count }) {
-      if (!pos || !(count > 0)) return;
+      if (!pos || !(count >= 0)) return;
       const x = pos.x - center.x, z = pos.z - center.z;
       if (!Number.isFinite(x + z)) return;
       const turn = x * 0.1 + z * 0.3;
@@ -206,12 +209,15 @@ function frostHistory(center) {
     advance(dt, rows, reduced) {
       elapsed += dt;
       if (elapsed < 1/24) return;
-      const decay = Math.round(elapsed * 32);
       if (remaining > 0) {
-        for (let i = 0; i < pixels.length; i++) {
-          if (pixels[i]) pixels[i] = Math.max(0, pixels[i] - decay);
+        // Fade one band of the map a step. The whole map at once cost 2 to 3.5 ms in one frame.
+        if (band === 0) { fade = Math.round(owed * FADE_PER_S); owed = 0; }
+        owed += elapsed;
+        for (let i = band * bandSize, end = i + bandSize; i < end; i++) {
+          if (pixels[i]) pixels[i] = Math.max(0, pixels[i] - fade);
         }
-        remaining -= decay;
+        band = (band + 1) % FADE_BANDS;
+        if (band === 0) remaining -= fade;
         map.needsUpdate = true;
       }
       for (let i = 0; i < rows?.length; i++) {
@@ -319,10 +325,11 @@ function iceMaterial(pressure, frost, level) {
         float lip = glass.r * glass.r * (1.4 + glass.a) + grit.r * 0.038;
         float wall = glass.g + middle.g * 0.34 + deep.g * 0.14;
         vec3 ice = vec3(0.0011,0.0041,0.0036) * grain;
-        ice += vec3(0.004,0.010,0.009) * (wall * grain + glass.b);
+        ice += vec3(0.005,0.016,0.013) * (wall * grain + glass.b);
         ice += vec3(0.48,0.67,0.62) * lip * (1.0 - wet*0.75);
         ice += vec3(0.014,0.006,0.001) * wet * (0.16 + wall);
-        ice += vec3(0.21,0.31,0.32) * frost * frost * grain * uFrostGain;
+        // Pale frost, with a bright cut down the middle while the score is fresh.
+        ice += (vec3(0.21,0.31,0.32) * frost * frost * grain + vec3(0.42,0.56,0.55) * pow(frost, 9.0)) * uFrostGain;
         vec2 fault = abs(fract(vShelf.yy * vec2(0.003, 0.014)) - 0.5);
         float shelf = vShelf.x + 2004.0 + dot(fault, vec2(224.0, 46.0)) + 10.0*wall + 4.0*grain;
         ice += vec3(0.014,0.046,0.041) * grain * (1.0 - smoothstep(0.0, 14.0, abs(shelf)));

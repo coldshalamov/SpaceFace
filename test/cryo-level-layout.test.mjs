@@ -253,7 +253,7 @@ test('Cryo keeps both ice draws below flight and reuses one fading map for a thr
   assert.equal(at(90, 10), 0);
   stage.ice.shatter({ pos: body.pos, count: 3 });
   assert.ok(at(90, 10) > 0, 'the break spreads off the track at the world hit');
-  for (let i = 0; i < 90; i++) stage.frame(0.1);
+  for (let i = 0; i < 180; i++) stage.frame(0.1);
   assert.ok(frost.value.image.data === data && !data.some(Boolean));
 });
 

@@ -169,16 +169,19 @@ void main() {
   float footprint = length(vec2(crosswind, capOffset));
   float along = clamp(0.5 + vLocal.z / (2.0 * uHalfLength), 0.0, 1.0);
   float roll = sin(along * 9.5 - uClock * 1.4) * mix(0.06, 0.24, along);
-  float streamDistance = abs(crosswind - roll);
-  float tongueWidth = mix(0.48, 0.22, along);
-  float flow = 1.0 - smoothstep(0.025, tongueWidth, streamDistance);
+  // One hot jet inside a torn sheet of licks that reach the edge of the heat, so the edge still shows.
+  float jet = pow(1.0 - smoothstep(0.0, mix(0.30, 0.16, along), abs(crosswind - roll)), 1.6);
+  float bend = sin(along * 13.0 - uClock * 1.9) * 1.5 + sin(along * 5.3 - uClock * 0.8) * 2.1;
+  float licks = pow(0.5 + 0.5 * sin(crosswind * 13.0 + bend), 5.0)
+    + 0.7 * pow(0.5 + 0.5 * sin(crosswind * 23.0 - bend * 1.4 + along * 9.0), 7.0);
+  float flow = jet + licks * (0.16 + 0.22 * sin(along * 17.0 - uClock * 2.6 + crosswind * 4.0) * sin(along * 7.0 + crosswind * 3.0));
   float streak = 0.74 + 0.26 * sin(along * 22.0 - uClock * 2.2 + crosswind * 6.0);
   float outside = smoothstep(0.78, 1.0, footprint);
   float facing = smoothstep(0.05, 0.75, dot(normalize(vNormal), normalize(vView)));
   float thermal = flow * mix(1.0, 0.58, along) * mix(1.0, streak, uFlicker);
   vec3 light = mix(uAmber, vec3(1.0, 0.60, 0.19), thermal * 0.86);
-  float radiance = 0.25 + 0.40 * thermal;
-  float coverage = (0.14 + thermal * 0.42) * (1.0 - outside) * (0.35 + 0.65 * facing);
+  float radiance = 0.30 + 0.75 * thermal;
+  float coverage = (0.05 + thermal * 0.52) * (1.0 - outside) * (0.35 + 0.65 * facing);
   gl_FragColor = vec4(light * radiance, coverage);
   #include <colorspace_fragment>
 }
@@ -614,8 +617,7 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     }
   }
   if (pipRows.length) {
-    // The close Cryo shelter arrows share this batch. Keep their amber below the pilot.
-    const buoyPipMat = ctx.own(hdrMaterial(accentHex, opts.approachChevrons ? 0.19 : 2.1));
+    const buoyPipMat = ctx.own(hdrMaterial(accentHex, opts.pipGlow ?? 2.1));
     buildInstancedBlocks(group, 'space-arena-buoy-pips', sharedSimpleBoxGeometry(),
       buoyPipMat, pipRows,
       { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });

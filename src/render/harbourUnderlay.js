@@ -132,7 +132,7 @@ const FRAGMENT_PAINT = /* glsl */`#include <color_fragment>
 // Depth is the picture: the yard sinks into the giant's blue haze, and only its lamps come through.
 const FRAGMENT_HAZE = /* glsl */`
   float yardHaze = 1.0 - exp( -max( 0.0, vYardDepth - 24.0 ) * 0.0088 );
-  outgoingLight = mix( outgoingLight, vec3( 0.0085, 0.0245, 0.043 ), yardHaze * ( yardGlow > 0.5 ? 0.35 : 0.9 ) );
+  outgoingLight = mix( outgoingLight, vec3( 0.0085, 0.0245, 0.043 ), yardHaze * ( vYard.y > 0.5 ? 0.35 : 0.9 ) );
   #include <opaque_fragment>`;
 
 function createYardMaterial() {

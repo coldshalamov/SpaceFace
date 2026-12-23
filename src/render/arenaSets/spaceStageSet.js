@@ -114,7 +114,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       markedCorridor: arenaId === 'cryo_drift' ? level.corridors?.find(row => row.id === 'cathedral-corridor') : null,
       approachChevrons: opts.approachChevrons,
       // Cryo's shelter arrows stand beside the start: keep their amber under the pilot.
-      pipGlow: arenaId === 'cryo_drift' ? 0.45 : undefined,
+      pipGlow: arenaId === 'cryo_drift' ? 0.26 : undefined,
     });
     for (const load of perimeter.loads || []) readyTasks.push(load);
     if (level.setpieces && level.setpieces.length > 0) {

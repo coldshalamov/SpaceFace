@@ -235,6 +235,25 @@ function weave(modes, stage) {
       slot.alternatives.get(text).push(mode);
     }
   }
+  // Each insert past main() gets its own block, so a local it declares is gone at the next one. Only sfSoot is hoisted.
+  for (const [start, { alternatives }] of changes) {
+    if (start < main) continue;
+    for (const part of alternatives.keys()) {
+      for (const [, name] of part.matchAll(/^ {0,2}(?:float|int|bool|vec[234]|mat[234]) (\w+)/gm)) {
+        const used = new RegExp('\\b' + name + '\\b');
+        if (name === 'sfSoot' || used.test(base)) continue;
+        for (const [other, slot] of changes) {
+          if (other <= start) continue;
+          for (const [text, users] of slot.alternatives) {
+            if (used.test(text) && !new RegExp('(?:float|int|bool|vec[234]|mat[234]) ' + name + '\\b').test(text)
+                && users.some(mode => alternatives.get(part).includes(mode))) {
+              throw Error(name + ' is declared in one insert of a shared surface and used in another: the hull program would not compile');
+            }
+          }
+        }
+      }
+    }
+  }
   for (const [start, { end, alternatives }] of [...changes].sort((a,b) => b[0] - a[0])) {
     const parts = [...alternatives.keys()];
     let text;
