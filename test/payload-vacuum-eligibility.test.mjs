@@ -348,3 +348,18 @@ test('a live player rope still blocks the vacuum on collectible payload cargo; a
   assert.equal(pod.alive, false);
   assert.equal(state.player.cargo.items.cmdty_scrap_metal, 2);
 });
+
+test("brushing the yard's outbound lot beside the berth never fills the hold", () => {
+  const { state, collected } = boot({ withCargo: true });
+  const lot = spawnPod(state, { pos: { x: 4, z: 0 }, vel: { x: 0, z: 0 }, salvagePool: { cmdty_control_unit: 13 } });
+  lot.data.yardTugLot = true;
+
+  mining._updatePickups(DT, state);
+  assert.equal(lot.alive, true);
+  assert.equal(collected.length, 0);
+  assert.deepEqual(state.player.cargo.items, {});
+
+  mining._releasedCargo = lot;
+  mining._updatePickups(DT, state);
+  assert.equal(state.player.cargo.items.cmdty_control_unit, 13, 'roped and let go against the hull it is still a haul');
+});
