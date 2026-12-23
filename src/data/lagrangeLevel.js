@@ -166,24 +166,6 @@ function landmarks() {
   ];
 }
 
-/** Cross the actual gaps beside the hull that obstructs the direct line, never through it. */
-function spineCrossings(setpieces) {
-  return setpieces
-    .filter((piece) => piece.toys[0].spaceStructure === 'keel-spine'
-      || piece.toys[0].spaceStructure === 'drydock-plate')
-    .map((piece) => {
-      const toy = piece.toys[0];
-      const z = toy.pos.z <= 0 ? -420 : 420;
-      return {
-        id: `${toy.id}-crossing`,
-        a: { x: -740, z },
-        b: { x: -140, z },
-        halfWidth: 240,
-        box: { x: toy.pos.x, z: toy.pos.z, ...toy.levelBox },
-      };
-    });
-}
-
 /**
  * Build the local-space plan. `at` is ignored here; `spaceLevelFor` translates every absolute
  * point once. Keeping the authored numbers local makes the level readable and render-safe.
@@ -222,7 +204,6 @@ export function LAGRANGE_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
       { id: 'crucible-lane-north', a: { x: -530, z: -420 }, b: { x: -40, z: -420 }, clearanceWu: 210 },
       { id: 'crucible-lane-south', a: { x: -530, z: 420 }, b: { x: -40, z: 420 }, clearanceWu: 210 },
     ],
-    corridors: spineCrossings(setpieces),
     floorPlan: LAGRANGE_FLOOR_PLAN,
     law: 'pull',
     bossRole: { id: 'tidal_engine', hullId: 'dreadnought_boss', role: 'elite', law: LAGRANGE_LEVEL_ID },

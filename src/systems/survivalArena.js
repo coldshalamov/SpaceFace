@@ -1051,6 +1051,13 @@ function clearOfPilot(state, at, radius) {
   return { x: player.pos.x + ux * need, z: player.pos.z + uz * need };
 }
 
+/** R11: a ship of the round that chases the pilot through a room's fire is not lit by it; one he puts there is. */
+function roomBurns(state, entity) {
+  return entity.data?.runCohort !== 'survival'
+    || readRecentImpulseProvenance(entity, state.tick | 0)?.actorId === state.playerId
+    || readPlayerAssistChain(entity, state, { observeOnly: true }) != null;
+}
+
 export const survivalArena = {
   name: 'survivalArena',
 
@@ -1959,7 +1966,7 @@ export const survivalArena = {
       // pocket cannot build three stacks just by ticking the arena system. The hot/cold overlap
       // does not schedule a burn: D4 would refuse it behind the cold, and the overlap's own
       // reaction is resolved below from the room's geometry.
-      if (wantsHot && zone !== 'shock' && !burning && !hasPending(BURNING_STATUS_ID)) {
+      if (wantsHot && zone !== 'shock' && !burning && !hasPending(BURNING_STATUS_ID) && roomBurns(state, entity)) {
         kernel.statuses.schedule(entity, runtime, {
           id: BURNING_STATUS_ID,
           stacks: 1,
@@ -2194,6 +2201,7 @@ export const survivalArena = {
         for (const entity of bodies) {
           const distanceSq = (entity.pos.x - toy.sourceCenter.x) ** 2 + (entity.pos.z - toy.sourceCenter.z) ** 2;
           if (!(distanceSq >= innerSq && distanceSq <= outerSq)) continue;
+          if (!roomBurns(state, entity)) continue;
           const runtime = ensureCombatant(state, entity, kernel.catalog);
           if (!runtime || runtime.statuses?.[BURNING_STATUS_ID]
             || runtime.pendingStatuses?.some(status => status?.id === BURNING_STATUS_ID)) continue;
@@ -3093,7 +3101,7 @@ export const survivalArena = {
       const deferredMachine = this._deferredFields != null
         && (toy.kind === 'furnace' || toy.kind === 'shutter' || (toy.kind === 'crusher' && !toy.ram));
       const entity = this._takeBackProp(toy, roomSolidId(w, toy.id)) || this._spawnRoomSolid(toy, roomSolidId(w, toy.id),
-        { machineDormant: deferredMachine, clearPilot: toy.propRole !== 'spill_crate' });
+        { machineDormant: deferredMachine, clearPilot: toy.propRole !== 'spill_crate' && toy.propRole !== 'flywheel' });
       if (entity && entity.id != null) {
         this._roomIds.push(entity.id);
         if (toy.id != null) this._roomSolids.set(String(toy.id), entity);
@@ -3196,7 +3204,7 @@ export const survivalArena = {
           // Keep the drop on the clock even when the pilot is in the opposite bay.
           foundryHallPiece: 'obstacle',
         } : {}),
-        ...(toy.propRole === 'spill_crate' ? {
+        ...(toy.propRole === 'spill_crate' || toy.propRole === 'flywheel' ? {
           masslineTetherable: true, majorDebris: true, combatProfileId: 'combat_profile_tether_anchor',
         } : {}),
         ...(toy.craneClearance ? { craneHeld: true, craneClearance: toy.craneClearance } : {}),

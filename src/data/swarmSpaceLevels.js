@@ -124,7 +124,6 @@ export function spaceLevelFor(arenaId, at = { x: 0, z: 0 }) {
       ...corridor,
       a: translate(corridor.a, anchor),
       b: translate(corridor.b, anchor),
-      ...(corridor.box ? { box: { ...corridor.box, ...translate(corridor.box, anchor) } } : {}),
     })),
     lanePairs: (level.lanePairs || []).map((pair) => ({
       ...pair,
@@ -317,77 +316,80 @@ export function planSpaceDebris(level, {
   return out;
 }
 
-function corridorBlocksSegment(fromX, fromZ, toX, toZ, { box, a, b, halfWidth }, pad) {
-  if (!box) return false;
-  // Clip the planned route against the host's padded world AABB.
-  const minX = box.x - box.hx - pad;
-  const maxX = box.x + box.hx + pad;
-  const minZ = box.z - box.hz - pad;
-  const maxZ = box.z + box.hz + pad;
-  const dx = toX - fromX;
-  const dz = toZ - fromZ;
-  let t0 = 0;
-  let t1 = 1;
-  const clip = (p, q) => {
-    if (Math.abs(p) < 1e-9) return q >= 0;
-    const r = q / p;
-    if (p < 0) {
-      if (r > t1) return false;
-      if (r > t0) t0 = r;
-    } else {
-      if (r < t0) return false;
-      if (r < t1) t1 = r;
+/** Two hulls nearer than this are flown round as one (WU): a pack does not thread the gap. */
+const ROUTE_JOIN_WU = 100;
+/** A ship going round a hull keeps this far off its corner, and turns for it when its line passes this near a side (WU). */
+const ROUTE_CORNER_WU = 110;
+const ROUTE_SKIN_WU = 22;
+const routeHulls = new WeakMap();
+
+/** The room's standing hulls as footprints { x0, x1, z0, z1 }, close neighbours joined. Its rim is not among them. */
+function hullsToRound(level) {
+  const known = routeHulls.get(level);
+  if (known) return known;
+  const hulls = [];
+  for (const { pos, levelBox: box, spaceStructure } of level.solids || []) {
+    if (!box || spaceStructure === 'rim') continue;
+    const next = { x0: pos.x - box.hx, x1: pos.x + box.hx, z0: pos.z - box.hz, z1: pos.z + box.hz };
+    for (let i = hulls.length - 1; i >= 0; i--) {
+      const o = hulls[i];
+      if (o.x0 - next.x1 > ROUTE_JOIN_WU || next.x0 - o.x1 > ROUTE_JOIN_WU
+        || o.z0 - next.z1 > ROUTE_JOIN_WU || next.z0 - o.z1 > ROUTE_JOIN_WU) continue;
+      next.x0 = Math.min(next.x0, o.x0); next.x1 = Math.max(next.x1, o.x1);
+      next.z0 = Math.min(next.z0, o.z0); next.z1 = Math.max(next.z1, o.z1);
+      hulls.splice(i, 1);
+      i = hulls.length; // it has grown: look at the rest again
     }
-    return true;
-  };
-  if (!clip(-dx, fromX - minX)) return false;
-  if (!clip(dx, maxX - fromX)) return false;
-  if (!clip(-dz, fromZ - minZ)) return false;
-  if (!clip(dz, maxZ - fromZ)) return false;
-  if (t1 < t0) return false;
-
-  // The passage is convex, so the whole span fits if its entry and exit both fit.
-  const clearanceSq = (halfWidth || 110) ** 2;
-  return distanceToSegmentSquared(fromX + dx * t0, fromZ + dz * t0, a, b) > clearanceSq
-    || distanceToSegmentSquared(fromX + dx * t1, fromZ + dz * t1, a, b) > clearanceSq;
+    hulls.push(next);
+  }
+  routeHulls.set(level, hulls);
+  return hulls;
 }
 
-function distanceToSegmentSquared(px, pz, a, b) {
-  const vx = b.x - a.x;
-  const vz = b.z - a.z;
-  const len2 = vx * vx + vz * vz;
-  const t = len2 > 1e-9 ? Math.max(0, Math.min(1, ((px - a.x) * vx + (pz - a.z) * vz) / len2)) : 0;
-  return (px - (a.x + vx * t)) ** 2 + (pz - (a.z + vz * t)) ** 2;
+/** How far along the line a to b it runs into the hull grown by `pad`, 0 to 1; Infinity when it does not. */
+function hullOnLine(hull, ax, az, bx, bz, pad) {
+  let low = 0, high = 1;
+  for (const [from, to, min, max] of [[ax, bx, hull.x0 - pad, hull.x1 + pad], [az, bz, hull.z0 - pad, hull.z1 + pad]]) {
+    const d = to - from;
+    if (Math.abs(d) < 1e-9) { if (from <= min || from >= max) return Infinity; continue; }
+    const a = (min - from) / d, b = (max - from) / d;
+    low = Math.max(low, Math.min(a, b)); high = Math.min(high, Math.max(a, b));
+  }
+  return low < high ? low : Infinity;
 }
+
+const outsideHull = (h, x, z) => Math.max(h.x0 - x, x - h.x1, h.z0 - z, z - h.z1);
 
 /**
- * PURE corridor routing. Returns false when the straight line is already clear, or true and a
- * world waypoint in `out` when a solid hull stands between the two points and an authored
- * corridor crosses it.
+ * PURE. Where a ship should steer to get round the hull standing between it and (toX, toZ): writes the
+ * corner on the shorter way into `out` and returns true; false when the line is clear.
  */
 export function spaceLevelRoute(level, fromX, fromZ, toX, toZ, out) {
   if (!level || !out) return false;
-  const corridors = Array.isArray(level.corridors) ? level.corridors : [];
-  if (corridors.length === 0) return false;
-  for (const corridor of corridors) {
-    if (!corridorBlocksSegment(fromX, fromZ, toX, toZ, corridor, 12)) continue;
-    const da = Math.hypot(fromX - corridor.a.x, fromZ - corridor.a.z);
-    const db = Math.hypot(fromX - corridor.b.x, fromZ - corridor.b.z);
-    const near = da <= db ? corridor.a : corridor.b;
-    const far = da <= db ? corridor.b : corridor.a;
-    // Line up at the near mouth, then aim across the open corridor to the far mouth.
-    const toFar = Math.hypot(toX - far.x, toZ - far.z);
-    const stage = Math.min(140, Math.max(48, (corridor.halfWidth || 110) * 0.5));
-    if (Math.min(da, db) > stage) {
-      out.x = near.x;
-      out.z = near.z;
-    } else if (toFar > stage) {
-      out.x = far.x;
-      out.z = far.z;
-    } else {
-      continue;
-    }
-    return true;
+  let hull = null, first = Infinity, skin = 0;
+  for (const h of hullsToRound(level)) {
+    // Either end may lie close against a hull: that is not a hull in the way.
+    const pad = Math.min(ROUTE_SKIN_WU, outsideHull(h, fromX, fromZ) - 1, outsideHull(h, toX, toZ) - 1);
+    if (pad < 0) continue;
+    const t = hullOnLine(h, fromX, fromZ, toX, toZ, pad);
+    if (t < first) { first = t; hull = h; skin = pad; }
   }
-  return false;
+  if (!hull) return false;
+  const xs = [hull.x0 - ROUTE_CORNER_WU, hull.x1 + ROUTE_CORNER_WU];
+  const zs = [hull.z0 - ROUTE_CORNER_WU, hull.z1 + ROUTE_CORNER_WU];
+  let best = Infinity;
+  for (let i = 0; i < 4; i++) {
+    const x = xs[i & 1], z = zs[i >> 1];
+    if (hullOnLine(hull, fromX, fromZ, x, z, skin) < 1) continue;
+    let rest = Math.hypot(toX - x, toZ - z);
+    if (hullOnLine(hull, x, z, toX, toZ, skin) < 1) {
+      // The far side: on past one of the two corners next to this one.
+      rest = Math.min(Math.abs(xs[1] - xs[0]) + Math.hypot(toX - xs[1 - (i & 1)], toZ - z),
+        Math.abs(zs[1] - zs[0]) + Math.hypot(toX - x, toZ - zs[1 - (i >> 1)]));
+    }
+    const here = Math.hypot(x - fromX, z - fromZ);
+    const way = here + rest + (here < 32 ? 1e4 : 0); // at a corner already: on to the next
+    if (way < best) { best = way; out.x = x; out.z = z; }
+  }
+  return best < Infinity;
 }

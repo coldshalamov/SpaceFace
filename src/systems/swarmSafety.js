@@ -13,7 +13,7 @@ import {
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { lagrangeOpeningSeat } from './lagrangeCrucible.js';
 import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
-import { spaceGateForBearing, spaceGateSeat } from '../data/swarmSpaceLevels.js';
+import { spaceGateForBearing, spaceGateSeat, spaceLevelRoute } from '../data/swarmSpaceLevels.js';
 import { gateBearing } from '../data/swarmArenaLayout.js';
 
 export const SWARM_SPAWN_LOOKAHEAD_S = 0.75;
@@ -229,7 +229,24 @@ const SPACE_ARRIVAL_WU = 520;
 /** Where the pilot will be, this far ahead (s): first choice first. */
 const SPACE_ARRIVAL_LEADS_S = Object.freeze([1.2, 0.6, 0]);
 /** A ship on its boost crosses the room before anything can turn after it: count on this speed (WU/s). */
-const SPACE_BOOST_LEAD_WU_S = 1100;
+const PILOT_BOOST_LEAD_WU_S = 1100;
+
+/**
+ * Where the pilot is going (WU/s). On his boost that is the way he is pushing: a ship just turned round
+ * for a run still drifts the old way, and a pack seated by its drift is left behind for good.
+ */
+function pilotCourse(state, player) {
+  const vel = { x: finite(player?.vel?.x), z: finite(player?.vel?.z) };
+  if (player?.flags?.boosting !== true) return vel;
+  const rot = finite(player.rot), ahead = finite(state.input?.moveZ), right = finite(state.input?.moveX);
+  let x = Math.cos(rot) * ahead - Math.sin(rot) * right, z = Math.sin(rot) * ahead + Math.cos(rot) * right;
+  let push = Math.hypot(x, z);
+  if (push < 0.1) { x = Math.cos(rot); z = Math.sin(rot); push = 1; }
+  const speed = Math.max(PILOT_BOOST_LEAD_WU_S, Math.hypot(vel.x, vel.z));
+  return { x: x / push * speed, z: z / push * speed };
+}
+
+const _arrivalLine = { x: 0, z: 0 };
 
 /** Lateral seats tried inside one gate's runway before the batch defers. */
 const SPACE_GATE_SEATS = Object.freeze([0, 72, -72, 144, -144, 216, -216]);
@@ -263,19 +280,24 @@ export function findSpaceGateArrival(state, level, radius, options = {}) {
   });
   const canSeat = makeSeatTest(state, radius, options);
   if (pilot && options.capital !== true && !Number.isInteger(options.fileIndex)) {
-    const { at, halfX, halfZ, vortex: star, planet } = level, pad = radius + 100;
+    const { at, halfX, halfZ, vortex: star } = level, pad = radius + 100;
+    let x = 0, z = 0;
     const near = { ...options, useSpaceLevelBoxes: true, inside: (pos) => Math.hypot((pos.x - at.x) / (halfX - pad), (pos.z - at.z) / (halfZ - pad)) < 1
       && !(star && Math.hypot(pos.x - star.x, pos.z - star.z) < star.radius + pad)
-      && !(planet && Math.hypot(pos.x - planet.x, pos.z - planet.z) < planet.innerRadius + planet.innerSoft + pad)
-      && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) >= SWARM_MIN_ARRIVAL_WU };
-    const vx = finite(player.vel?.x), vz = finite(player.vel?.z), speed = Math.hypot(vx, vz);
-    const run = player.flags?.boosting === true && speed > 60 ? Math.max(1, SPACE_BOOST_LEAD_WU_S / speed) : 1;
-    for (const gate of ordered) for (const lead of SPACE_ARRIVAL_LEADS_S) {
-      const x = pilot.x + vx * run * lead, z = pilot.z + vz * run * lead;
-      const dx = gate.pos.x - x, dz = gate.pos.z - z, far = Math.hypot(dx, dz);
-      if (far <= SPACE_ARRIVAL_WU) continue;
-      const seat = findSwarmLocalSeat(state, { x: x + dx / far * SPACE_ARRIVAL_WU, z: z + dz / far * SPACE_ARRIVAL_WU }, radius, near);
-      if (seat) return { ...seat, gateId: gate.id, gateGroup: gate.gate };
+      && Math.hypot(pos.x - pilot.x, pos.z - pilot.z) >= SWARM_MIN_ARRIVAL_WU
+      // Nothing stands between them and where he will be.
+      && !spaceLevelRoute(level, pos.x, pos.z, x, z, _arrivalLine) };
+    const course = pilotCourse(state, player);
+    for (const lead of SPACE_ARRIVAL_LEADS_S) {
+      x = pilot.x + course.x * lead - at.x; z = pilot.z + course.z * lead - at.z;
+      const out = Math.max(1, Math.hypot(x / (halfX - pad), z / (halfZ - pad))); // the rim stops him
+      x = at.x + x / out; z = at.z + z / out;
+      for (const gate of ordered) {
+        const dx = gate.pos.x - x, dz = gate.pos.z - z, far = Math.hypot(dx, dz);
+        if (far <= SPACE_ARRIVAL_WU) continue;
+        const seat = findSwarmLocalSeat(state, { x: x + dx / far * SPACE_ARRIVAL_WU, z: z + dz / far * SPACE_ARRIVAL_WU }, radius, near);
+        if (seat) return { ...seat, gateId: gate.id, gateGroup: gate.gate };
+      }
     }
   }
   for (const gate of ordered) {
@@ -324,7 +346,7 @@ export function findFoundryDoorArrival(state, hall, proposed, radius, options = 
   const player = state?.entities?.get?.(state.playerId);
   const pilot = player && player.alive !== false && player.pos ? player.pos : null;
   // The nearest door is the one nearest where he will be: nothing catches a ship at boost from behind.
-  const from = pilot ? foundryHallAhead(hall, pilot, player.vel, FOUNDRY_DOOR_LEAD_S) : hall.at;
+  const from = pilot ? foundryHallAhead(hall, pilot, pilotCourse(state, player), FOUNDRY_DOOR_LEAD_S) : hall.at;
   const predicate = typeof options.require === 'function' ? options.require : null;
   const pilotFloor = SWARM_MIN_ARRIVAL_WU + 1e-6;
   const r = Math.max(0, finite(radius));

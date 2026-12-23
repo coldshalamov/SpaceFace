@@ -227,7 +227,6 @@ export function CRYO_SPACE_LEVEL({ at = { x: 0, z: 0 } } = {}) {
         a: { x: -300, z: -940 },
         b: { x: 300, z: -940 },
         halfWidth: 110,
-        box: { x: 0, z: -940, hx: 260, hz: 152 },
       },
     ],
     floorPlan: CRYO_FLOOR_PLAN,
