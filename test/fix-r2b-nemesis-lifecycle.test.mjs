@@ -12,6 +12,9 @@ function fixture(state, entity) {
   const world = {handleForEntityId: id => ({id}), bindMesh: () => true, unbindMesh: () => true,
     alive: [1], slotGenerations: [1], meshRefs: [mesh], entityIds: [entity.id],
     flags: [0], entityRefs: [entity], dirtyMasks: [0], radii: [entity.radius], boundCount: 1,
+    dirtySlots: [0], dirtyCount: 1, activeSlots: [0], activeCount: 1, maxRadius: entity.radius,
+    x: [entity.pos?.x ?? 0], z: [entity.pos?.z ?? 0],
+    collectSpatialBounds(minX, maxX, minZ, maxZ, target) { target.push(0); return target; },
     refreshVisibleEntity() {}, clearDirty() {}, poseHasDelta: () => false};
   state.render = {};
   const view = Object.assign(Object.create(render), {state, scene, _meshes: new Map([[entity.id, mesh]]),
