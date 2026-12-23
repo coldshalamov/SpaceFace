@@ -26,28 +26,29 @@ const FOUNDRY_GATE_HOLD_WU = 95;
 /**
  * CX-181 §6 — the door's own phase receipts, at the timing the hold already uses. `lamp` when
  * the warning starts, `grind` when the leaves move, `open` when they seat. One emit per phase
- * per run (see emitFoundryGateCues), never a per-tick stream.
+ * per round (see emitFoundryGateCues), never a per-tick stream.
  */
 export const FOUNDRY_GATE_CUE_PHASES = Object.freeze([
   Object.freeze({ phase: 'lamp', at: 0 }),
   Object.freeze({ phase: 'grind', at: FOUNDRY_GATE_LAMP_S }),
   Object.freeze({ phase: 'open', at: FOUNDRY_GATE_LAMP_S + FOUNDRY_GATE_GRIND_S }),
 ]);
-const GATE_CUE_PROGRESS = new WeakMap(); // state.run -> how many phase receipts have fired
+const GATE_CUE_PROGRESS = new WeakMap(); // state.run -> { wave, next }: phase receipts fired this round
 
 /**
- * Fire each crossed door phase exactly once per run. A hitch that skips a threshold still fires
+ * Fire each crossed door phase once a round, for its first pack through the door. A hitch that skips a threshold still fires
  * every phase in order, so the ear never loses the middle of the reveal.
  */
 function emitFoundryGateCues(run, door, held, bus) {
   if (!bus || typeof bus.emit !== 'function') return;
-  let next = GATE_CUE_PROGRESS.get(run) || 0;
+  const heard = GATE_CUE_PROGRESS.get(run);
+  let next = heard?.wave === run.wave ? heard.next : 0;
   const first = next;
   while (next < FOUNDRY_GATE_CUE_PHASES.length && held >= FOUNDRY_GATE_CUE_PHASES[next].at) {
     const phase = FOUNDRY_GATE_CUE_PHASES[next++].phase;
     bus.emit('foundry:gate', { phase, x: door.pos.x, z: door.pos.z });
   }
-  if (next > first) GATE_CUE_PROGRESS.set(run, next);
+  if (next > first) GATE_CUE_PROGRESS.set(run, { wave: run.wave, next });
 }
 
 // ---- LOOK-6: the start press is heard ------------------------------------------------------------
@@ -135,8 +136,8 @@ function gateClockFor(state, now) {
  * pack stands at its seats until the door is open, then bursts out together. Round one also waits
  * just inside the room for the pilot.
  *
- * `bus` is optional and only presentation hears it: round one's door phase receipts (CX-181 §6)
- * are emitted here at the same clock the hold already runs, once per phase per run.
+ * `bus` is optional and only presentation hears it: the door's phase receipts (CX-181 §6)
+ * are emitted here at the same clock the hold already runs, once per phase per round.
  */
 export function foundryGateHold(state, entity, out, bus = null) {
   const data = entity && entity.data;
@@ -162,7 +163,7 @@ export function foundryGateHold(state, entity, out, bus = null) {
   }
   const held = now - data.foundryGateFrom;
   const opening = run.wave === 1;
-  if (opening) emitFoundryGateCues(run, door, held, bus);
+  emitFoundryGateCues(run, door, held, bus);
   if (held < FOUNDRY_GATE_OPEN_S) {
     out.x = data.foundryGateSeatX;
     out.z = data.foundryGateSeatZ;
