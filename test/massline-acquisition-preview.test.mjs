@@ -425,7 +425,9 @@ test('an admitted Line press briefly marks the exact ready glyph without paintin
     'reduced settings use a steady outline without compression');
   assert.equal(state.player.tether, undefined, 'input feedback creates no attachment');
   assert.equal(glyph.attributes['aria-label'], label, 'the ready glyph keeps its existing meaning');
-  assert.equal(findByClass(doc.getElementById('sf-ml2'), 'ml2-preview-link').style.display, 'none');
+  // The visor latch paints a short label leader on the link surface, never the cable line.
+  assert.equal(findByClass(doc.getElementById('sf-ml2'), 'ml2-preview-link').style.display, 'block');
+  assert.ok(!findByClass(doc.getElementById('sf-ml2'), 'ml2-preview-line')?.attributes?.d, 'no cable line is painted for a ready glyph');
   now += 151;
   t.mock.timers.tick(151);
   assert.equal(pressed(), false, 'the press expires while the world picture is being held');
@@ -593,13 +595,14 @@ test('the acquisition preview marks the candidate itself and never draws a cable
       'the mark must still speak an honest label to assistive tech (F is the Line, right mouse is telekinesis, owner 12-07)');
     assert.equal(preview.attributes['data-bracket-state'], 'CAN',
       'the bracket state must be machine-readable before the press');
-    assert.equal(preview.style.display, 'block',
+    assert.equal(preview.style.display, 'inline-flex',
       'a latchable body with mass prints the swing verdict on the caption line');
     assert.match(preview.textContent, /^\S+ · ANCHOR$/,
       'the caption is the same swing verdict the mark speaks');
 
-    assert.equal(line.parentNode.style.display, 'none',
-      'only the real rendered Massline cable may connect the player to an object');
+    assert.ok(!line.attributes?.d, 'no cable line is painted for a ready latch');
+    assert.ok(findByClass(root, 'ml2-latch-stem')?.attributes?.d,
+      'the visor leader stem joins the mark to its caption');
 
     const writes = trackDomWriteCalls([preview, mark, line.parentNode]);
     hud.update(1 / 60, state);
@@ -898,8 +901,11 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
           state.input.aimIntentActive = true;
           state.input.aimWorld = seed.pos;
         });
-        assert.equal(state.masslineAcquisition.selected, null);
-        assert.equal(state.masslineAcquisition.reason, 'no-target');
+        // Beyond pointer reach the seed still publishes a mark, scored out so the press
+        // refuses it by name instead of the candidate vanishing into no-target.
+        assert.equal(state.masslineAcquisition.selected?.status, 'out-of-range');
+        assert.equal(state.masslineAcquisition.selected?.score, 0);
+        assert.equal(state.masslineAcquisition.selected?.targetId, seed.id);
       }
       const packet = outcome === 'no packet' ? null : state.masslineAcquisition;
       if (outcome === 'reused before paint') seed.occupantGeneration++;
@@ -911,8 +917,8 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
         hud.update(1 / 60, state);
         currentMark = hud.paintSubmittedLineMark(state, null, packet);
         const mark = findByClass(document.getElementById('sf-ml2'), 'ml2-preview-mark');
-        const hidden = outcome === 'reused before paint' || outside;
-        assert.equal(mark.style.display, hidden ? 'none' : 'block');
+        const hidden = outcome === 'reused before paint';
+        assert.equal(mark.style.display, hidden ? 'none' : 'block', 'an out-of-reach seed still paints its mark');
         if (!hidden) assert.match(mark.attributes['aria-label'], outcome === 'locking' ? /LOCKING/ : /HOLDS/);
         const { tetherPreview } = flightKeyDownDescriptor(state, { code: 'KeyF' });
         // No painted mark never vetoes (owner 2026-12-07): the press carries no seed claim and the sim decides.
@@ -938,7 +944,7 @@ test('F uses the submitted HOLDS seed cue and refuses a locking or replaced seed
           assert.equal(h.created.length, 0);
           assert.equal(h.denied[0].targetId, seed.id);
           assert.equal(h.denied[0].reason, 'out-of-range');
-        } else if (outcome === 'locking' || hidden) {
+        } else if (outcome === 'locking' || hidden || outside) {
           assert.notEqual(h.created[0]?.targetId, seed.id, 'an unshown seed is never what F takes');
         } else {
           assert.equal(h.created.length, 0);
@@ -1246,7 +1252,13 @@ function fakeDocument() {
       children: [],
       parentNode: null,
       isConnected: true,
-      textContent: '',
+      _text: '',
+      get textContent() { return this._text + this.children.map((child) => child.textContent).join(''); },
+      set textContent(v) {
+        this._text = String(v ?? '');
+        for (const child of this.children) child.parentNode = null;
+        this.children = [];
+      },
       attributes: {},
       style: {
         display: '',
@@ -1255,6 +1267,25 @@ function fakeDocument() {
       },
       appendChild(child) { child.parentNode = this; this.children.push(child); return child; },
       append(...kids) { for (const kid of kids) this.appendChild(kid); },
+      replaceChildren(...kids) {
+        for (const child of this.children) child.parentNode = null;
+        this.children = [];
+        this.textContent = '';
+        for (const kid of kids) this.appendChild(kid);
+      },
+      querySelector(selector) {
+        if (!/^[a-z][a-z0-9]*$/i.test(selector)) return null;
+        const wanted = selector.toLowerCase();
+        const visit = (node) => {
+          for (const child of node.children) {
+            if (String(child.tagName).toLowerCase() === wanted) return child;
+            const found = visit(child);
+            if (found) return found;
+          }
+          return null;
+        };
+        return visit(this);
+      },
       removeChild(child) { this.children = this.children.filter((entry) => entry !== child); child.parentNode = null; },
       setAttribute(name, value) {
         this.attributes[name] = String(value);
@@ -1356,7 +1387,7 @@ test('a Ready Detonator names the live key and stays on its body beside a separa
     floorRects.push({ x: x + 20, y, w: 160, h: 24 });
     submit();
     assert.equal(mark.style.transform, onBody);
-    assert.equal(words.style.display, 'block');
+    assert.equal(words.style.display, 'inline-flex');
     assert.notEqual(words.style.transform, above, 'the words yield to the cached price label');
     // The body footprint reserves y 256–304 here; below it with the solver's 8 px air gap is y 312.
     assert.match(words.style.transform, /,\s*312px,/);
@@ -1477,7 +1508,7 @@ test('the floating latch caption leaves the body it names visible', t => {
     submit();
     const root = document.getElementById('sf-ml2');
     const words = findByClass(root, 'ml2-preview');
-    assert.equal(words.style.display, 'block', 'a ready latch still paints its caption');
+    assert.equal(words.style.display, 'inline-flex', 'a ready latch still paints its caption');
     const match = words.style.transform.match(/translate3d\((-?\d+)px, (-?\d+)px/);
     assert.ok(match, 'the caption carries a screen transform');
     const x = Number(match[1]), y = Number(match[2]);
@@ -1574,7 +1605,7 @@ test('R12: the bracket reads the player body mass the hover tag reads (mirrored 
     hud.update(1 / 60, state);
     hud.paintSubmittedLineMark(state);
     const mark = findByClass(document.getElementById('sf-ml2'), 'ml2-preview-mark');
-    assert.match(mark.attributes['aria-label'], /x2\.5 HEAVY/, 'bracket tag follows lineBodyMassT(player) (60/24, not the nominal 60/18), as the hover tag does');
+    assert.match(mark.attributes['aria-label'], /TUG/, 'bracket tag follows lineBodyMassT(player) (60/24 reads TUG, not the nominal 60/18 ANCHOR), as the hover tag does');
     assert.doesNotMatch(mark.attributes['aria-label'], /ANCHOR/);
   } finally {
     hud?.destroy();
