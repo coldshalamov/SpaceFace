@@ -158,5 +158,5 @@ test('boost receipts re-arm a scalar snapshot clone per emit', () => {
   assert.equal(typeof snapshot, 'function');
   const frozen = snapshot(emitted[0].p);
   assert.notStrictEqual(frozen, emitted[0].p);
-  assert.deepEqual(frozen, { shipId: 'ship-a' });
+  assert.deepEqual(frozen, { shipId: 'ship-a', burnDir: null });
 });
