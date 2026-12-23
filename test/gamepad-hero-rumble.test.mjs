@@ -159,3 +159,38 @@ test('haptics low halves the motors for every row per the existing law', () => {
     assert.equal(gp.haptics.weak, spec.weak * 0.5, `${event} weak halves at low`);
   }
 });
+
+test('the haul is felt: a heavier slam for each ship, the burst biggest, and never a second pulse', () => {
+  installedPad = makePad();
+  const bus = createBus();
+  const state = padState();
+  const gp = createGamepad({ bus, state });
+  gp.tick(1 / 60, state);
+  const felt = (emits) => {
+    step(gp, state, 24);
+    for (const [event, payload] of emits) bus.emit(event, payload);
+    step(gp, state);
+    const pulse = gp.haptics.pulse && { ...gp.haptics.pulse };
+    let ticks = pulse ? 1 : 0;
+    while (gp.haptics.pulse && ticks < 60) { step(gp, state); if (gp.haptics.pulse) ticks++; }
+    return { pulse, ms: Math.round(ticks * 1000 / 60) };
+  };
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} is ${b}`);
+
+  // The kill that made the wreck pulses first on the same tick; the haul lifts it instead of being refused.
+  const kill = { id: 9, killerId: 1, type: 'ship' };
+  near(felt([['entity:killed', kill], ['haul:grew', { count: 8 }]]).pulse.strong, 0.9);
+  assert.ok(felt([['haul:grew', { count: 1 }]]).pulse.strong < felt([['haul:grew', { count: 8 }]]).pulse.strong);
+  assert.equal(felt([['haul:burst', { count: 2, struck: 1, reason: 'ship' }]]).pulse, null, 'two is not a burst');
+  const big = felt([['haul:burst', { count: 8, struck: 1, reason: 'ship' }]]);
+  near(big.pulse.strong, 1);
+  assert.ok(Math.abs(big.ms - 280) <= 17, `the big burst lasts 280 ms (${big.ms})`);
+  assert.equal(felt([['haul:burst', { count: 8, struck: 0, reason: 'glass' }]]).pulse, null, 'a burst that met nothing');
+  assert.ok(felt([['haul:burst', { count: 4, struck: 0, reason: 'wall' }]]).pulse, 'a wall is felt');
+  assert.equal(felt([['hero:beat', { ...HERO_BEAT, cause: 'haulBurst' }]]).pulse, null, 'the burst already gave its pulse');
+
+  state.settings.accessibility.haptics = 'off';
+  for (const event of ['haul:grew', 'haul:shed', 'haul:burst']) {
+    assert.equal(felt([[event, { count: 8, struck: 2, reason: 'ship' }]]).pulse, null, `${event} is silent while off`);
+  }
+});

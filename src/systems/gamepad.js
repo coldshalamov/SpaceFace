@@ -537,6 +537,15 @@ export const HAPTIC_VERB_PULSES = Object.freeze({
   // The Mule's ram blade: a crack for each ship it throws, one long dead slam when it is stopped.
   'blade:struck':           { strong: 0.85, weak: 0.55, ms: 90 },
   'blade:stopped':          { strong: 1.00, weak: 0.20, ms: 200 },
+  // The haul: each wreck slams on harder than the last, one knocked off rattles, the burst is the biggest
+  // thump there is. These are the floors; the subscriptions grade them by how many ships are aboard.
+  'haul:grew':              { strong: 0.45, weak: 0.25, ms: 80 },
+  'haul:shed':              { strong: 0.30, weak: 0.80, ms: 130 },
+  'haul:burst':             { strong: 0.80, weak: 0.60, ms: 180 },
+  // The heavy hulls: the anchor bites, the broadside kicks, the line picks something up.
+  'trick:brace':            { strong: 1.00, weak: 0.30, ms: 160 },
+  'trick:broadside':        { strong: 0.90, weak: 0.40, ms: 110 },
+  'trick:trawl':            { strong: 0.45, weak: 0.55, ms: 70 },
   'telekinesis:cast':       { strong: 0.50, weak: 0.50, ms: 140 },
   // Gyre Snare: the wake is a soft hum (the lash switching on), the snag a solid bite,
   // the bowl the hard crack, an absorb a small tap, a dropped clump a mid thud.
@@ -580,6 +589,13 @@ export const HAPTIC_VERB_PULSES = Object.freeze({
   'entity:killed':          { strong: 0.70, weak: 0.45, ms: 130 },
   'combat:baseDestroyed':   { strong: 0.95, weak: 0.80, ms: 220 },
 });
+
+/** The rumble row a heavy hull's trick earns, or null: a held broadside is an engine, not a hundred kicks. */
+export function hullTrickPulse(p) {
+  if (p?.trick === 'broadside' && !(p.charge > 0.5)) return null;
+  const row = `trick:${p?.trick}`;
+  return HAPTIC_VERB_PULSES[row] ? row : null;
+}
 // Release grading band → pulse. A razor release is a whipcrack; a messy one a low thud.
 export const HAPTIC_RELEASE_PULSES = Object.freeze({
   razor: { strong: 0.50, weak: 1.00, ms: 180 },
@@ -1149,6 +1165,16 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     gp._lastVerbPulse = event;
     return true;
   };
+  // The kill that made a wreck always pulses just before the haul does, so inside the gap a haul lifts the
+  // live pulse to the larger of the two instead of being refused. A live moment pulse is left alone.
+  const liftPulse = (event, strong, weak, ms) => {
+    if (!hapticsAcceptingFeedback() || momentLiveTicks > 0) return;
+    if (pulseGapTicks <= 0 || !pulseSpec || pulseTicks <= 0) { startPulse({ strong, weak, ms }, event, true); return; }
+    pulseSpec.strong = Math.max(pulseSpec.strong, strong);
+    pulseSpec.weak = Math.max(pulseSpec.weak, weak);
+    pulseTicks = Math.max(pulseTicks, Math.round(ms * 60 / 1000));
+    gp._lastVerbPulse = event;
+  };
   const CHARGE_PLAYER_TRIGGERS = new Set(['manual', 'proximity']);
   if (!laneHaptics && bus && typeof bus.on === 'function') {
     unsubs.push(bus.on('physics:impact', onImpact, { presentation: true }));
@@ -1161,18 +1187,37 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     // the motors in computeHapticFrame. hero:beat already carries heroBeat's 0.8 s
     // rearm, so no second gate lives here. massline:throw is the player's own Line
     // letting go of a fast body by construction (masslineThrow emits it only for the player).
-    unsubs.push(bus.on('hero:beat', () => {
-      if (!hapticsAcceptingFeedback()) return;
+    unsubs.push(bus.on('hero:beat', (payload) => {
+      // The burst itself has just given the bigger one.
+      if (payload?.cause === 'haulBurst' || !hapticsAcceptingFeedback()) return;
       startPulse(HAPTIC_VERB_PULSES['hero:beat'], 'hero:beat');
     }));
     unsubs.push(bus.on('massline:throw', () => {
       if (!hapticsAcceptingFeedback()) return;
       startPulse(HAPTIC_VERB_PULSES['massline:throw'], 'massline:throw');
     }));
+    unsubs.push(bus.on('haul:grew', (payload) => {
+      const base = HAPTIC_VERB_PULSES['haul:grew'], t = clamp01(((payload?.count || 1) - 1) / 7);
+      liftPulse('haul:grew', base.strong + 0.45 * t, base.weak, base.ms + 60 * t);
+    }));
+    unsubs.push(bus.on('haul:shed', () => {
+      const base = HAPTIC_VERB_PULSES['haul:shed'];
+      liftPulse('haul:shed', base.strong, base.weak, base.ms);
+    }));
+    unsubs.push(bus.on('haul:burst', (payload) => {
+      const count = payload?.count || 0;
+      if (count < 3 || !(payload.struck > 0 || payload.reason === 'wall' || payload.reason === 'machine')) return;
+      const base = HAPTIC_VERB_PULSES['haul:burst'], t = clamp01((count - 3) / 5);
+      liftPulse('haul:burst', base.strong + 0.2 * t, base.weak + 0.3 * t, base.ms + 100 * t);
+    }));
     unsubs.push(bus.on('blade:struck', (payload) => {
       if (!hapticsAcceptingFeedback()) return;
       const row = payload?.stopped ? 'blade:stopped' : 'blade:struck';
       startPulse(HAPTIC_VERB_PULSES[row], row);
+    }));
+    unsubs.push(bus.on('hull:trick', (payload) => {
+      const row = hullTrickPulse(payload);
+      if (row && hapticsAcceptingFeedback()) startPulse(HAPTIC_VERB_PULSES[row], row);
     }));
     unsubs.push(bus.on('telekinesis:cast', (payload) => {
       if (!hapticsAcceptingFeedback()) return;
