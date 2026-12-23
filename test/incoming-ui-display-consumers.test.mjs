@@ -32,7 +32,9 @@ function receipt(episodeId) {
 test('real stunt view suppresses retained score content when a new Adventure receipt shows its parent', () => {
   const combo = createComboState(), first = receipt('survival');
   assert.ok(recordTrick(combo, first) > 0);
-  const state = { mode: 'flight', run: { kind: 'survival', phase: 'active', ruleset: 'swarm' },
+  // A non-Swarm survival run: in Swarm the style meter lives in swarmJuiceHud (FB-012), so
+  // stuntCallout's own meter only renders outside the Swarm ruleset (stuntCallout.js update()).
+  const state = { mode: 'flight', run: { kind: 'survival', phase: 'active', ruleset: 'scored' },
     ui: { screenStack: [] }, tick: 600, playerId: 1, stunts: { combo }, settings: { video: { motionReduce: false } } };
   const doc = documentHost(), bus = createBus(), owner = createStuntCallout({ state, bus, doc });
   bus.emit('stunt:trickDetected', first); owner.update(0);
@@ -54,7 +56,7 @@ test('real stunt view suppresses retained score content when a new Adventure rec
   bus.emit('save:loaded', {});
   assert.equal(owner.root.hidden, true);
   assert.equal(meter.style.display, 'none', 'load clears visual score ownership immediately');
-  state.run = { kind: 'survival', phase: 'active', ruleset: 'swarm' };
+  state.run = { kind: 'survival', phase: 'active', ruleset: 'scored' };
   state.stunts.combo = createComboState();
   const resumed = receipt('fresh-survival'); recordTrick(state.stunts.combo, resumed);
   bus.emit('stunt:trickDetected', resumed); owner.update(2);

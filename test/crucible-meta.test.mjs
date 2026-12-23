@@ -516,11 +516,17 @@ test('draftless auto-resolves the draft phase without a pick', () => {
   for (let i = 0; i < SURVIVAL_ARENA_INTRO_TICKS; i++) survivalRun.update(DT);
   for (let i = 0; i < SURVIVAL_WAVE_INTRO_TICKS; i++) survivalRun.update(DT);
   bus.emit(WAVE_CLEARED_SEAM, { wave: 1 });
-  survivalRun.update(DT);
-  for (let i = 0; i < 180; i++) survivalRun.update(DT);
-  assert.equal(state.run.phase, 'draft');
-  survivalRun.update(DT);
-  assert.equal(state.run.phase, 'wave_intro');
+  // Draftless resolves the draft on entry (survivalRun marks skipDraft drafts resolved), so
+  // it may last a single tick: step until the draft opens and then leaves for wave_intro
+  // with no pick ever made, instead of expecting it to still be sitting in draft.
+  let sawDraft = false;
+  for (let i = 0; i < 600; i++) {
+    survivalRun.update(DT);
+    if (state.run.phase === 'draft') sawDraft = true;
+    if (sawDraft && state.run.phase === 'wave_intro') break;
+  }
+  assert.equal(sawDraft, true, 'the draft phase opens');
+  assert.equal(state.run.phase, 'wave_intro', 'draftless auto-resolves the draft without a pick');
   survivalRun.destroy();
   runSession.destroy();
 });
@@ -1013,27 +1019,28 @@ test('same UTC week, two clocks, two storages yield the same weekly mutator id',
   console.log(`WEEKLY_EXAMPLE: ${keyA} -> ${idA}`);
 });
 
-test('four consecutive UTC weeks are a permutation of the four weekly mutators', () => {
+test('five consecutive UTC weeks are a permutation of the five weekly mutators', () => {
   resetMeta();
   const starts = [
     '2026-08-31T12:00:00.000Z',
     '2026-09-07T12:00:00.000Z',
     '2026-09-14T12:00:00.000Z',
     '2026-09-21T12:00:00.000Z',
+    '2026-09-28T12:00:00.000Z',
   ];
   const ids = [];
   for (const iso of starts) {
     useCrucibleMetaClock(() => iso);
     ids.push(weeklyMutatorForNow());
   }
-  assert.equal(new Set(ids).size, 4);
+  assert.equal(new Set(ids).size, CRUCIBLE_WEEKLY_ROTATION.length);
   for (const id of CRUCIBLE_WEEKLY_ROTATION) {
     assert.equal(ids.filter((row) => row === id).length, 1, id);
   }
   console.log(`ROTATION: ${ids.join(', ')}`);
 });
 
-test('weeklyTelemetry on seed 47 wave 1: four mutators, four strategy signatures', () => {
+test('weeklyTelemetry on seed 47 wave 1: five mutators, five strategy signatures', () => {
   resetMeta();
   const before = compileChallenge(SEED, [], 'swarm');
   assert.equal(before.wellCount, 0);
@@ -1098,7 +1105,8 @@ test('weeklyTelemetry on seed 47 wave 1: four mutators, four strategy signatures
     weaponLock: rows[id].weaponLock,
     reefLayoutId: rows[id].reefLayoutId,
   }));
-  assert.equal(new Set(signatures).size, 4);
+  assert.equal(new Set(signatures).size, CRUCIBLE_WEEKLY_ROTATION.length,
+    'every weekly mutator has a distinct strategy signature');
 
   console.log(
     'TELEMETRY: '

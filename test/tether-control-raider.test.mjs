@@ -46,7 +46,7 @@ test('telegraph stays legible under reduced motion and reduced flash', () => {
   assert.equal(reduced.pulseHz, 0, 'reduced motion keeps a steady shape instead of pulsing');
   assert.ok(reduced.opacity > 0);
   assert.ok(reduced.opacity < full.opacity, 'reduced flash dims without deleting the cue');
-  assert.match(reduced.caption, /Enemy Massline/);
+  assert.match(reduced.caption, /Enemy line spool/);
 });
 
 test('enemy Massline is specialist-only and has three rare gated placements', () => {
