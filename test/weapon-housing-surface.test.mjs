@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-test('weapon housings share one panel image and retain their packed primitive counts', () => {
+test('weapon housings share the panel images and retain their packed primitive counts', () => {
   const expected = new Map([
     ['weapon-gatling', 8], ['weapon-heavy-cannon', 6], ['weapon-lance', 7],
     ['weapon-pulse-cannon', 7], ['weapon-railgun', 7], ['weapon-turret-dual', 10],
@@ -27,6 +27,6 @@ test('weapon housings share one panel image and retain their packed primitive co
     }
     assert.equal(primitives, count, key);
   }
-  assert.equal(uris.size, 1);
-  assert.match([...uris][0], /_shared\/images\/[0-9a-f]{64}\.ktx2$/);
+  assert.equal(uris.size, 2, 'the housings share two panel images');
+  for (const uri of uris) assert.match(uri, /_shared\/images\/[0-9a-f]{64}\.ktx2$/);
 });

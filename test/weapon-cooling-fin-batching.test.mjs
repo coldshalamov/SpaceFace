@@ -113,7 +113,7 @@ test('procedural weapon fins retain their boxes and independent animated heat in
     assert.equal(finMaterial.map, housing.material.map);
     assert.equal(finMaterial.roughnessMap, housing.material.roughnessMap);
     assert.equal(finMaterial.normalMap, housing.material.normalMap);
-    assert.equal(finMaterial.onBeforeCompile, housing.material.clone().onBeforeCompile);
+    assert.equal(finMaterial.onBeforeCompile, housing.material.onBeforeCompile);
     const tracker = createShipMicroMotionTracker();
     tracker.updateCraftMicroMotion(entity, root, 1, 0.016);
     tracker.updateCraftMicroMotion(otherEntity, other, 1, 0.016);
