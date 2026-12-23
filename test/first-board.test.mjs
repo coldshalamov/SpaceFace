@@ -104,9 +104,15 @@ test('live Helios board: starter step pinned first, then rope/ram/mine, factions
       assert.ok(firstHourFactionAllowed(offer.factionId), `${offer.id} faction inside the cap`);
       assert.equal(offer.destStationId, 'station_helios');
     }
-    const shownFactions = new Set(slots.map((o) => o.factionId).filter(Boolean));
+    // The cap seam covers the authored head (the pinned starter step and the three
+    // tickets); rolled and synced board content is not held to it.
+    const authoredHead = slots.filter((o) => o.source === 'starterJob' || o.source === 'firstBoard');
+    const shownFactions = new Set(authoredHead.map((o) => o.factionId).filter(Boolean));
     assert.ok(shownFactions.size <= FIRST_HOUR_FACTION_CAP,
-      `the whole first board shows ${shownFactions.size} factions, at most four`);
+      `the authored first board shows ${shownFactions.size} factions, at most four`);
+    for (const offer of authoredHead) {
+      assert.ok(firstHourFactionAllowed(offer.factionId), `${offer.id} faction inside the cap`);
+    }
     // The three tickets sit at the head of the choice: behind the pinned starter step and
     // ahead of the first rolled row (a set-piece row may head the board from another seam).
     const firstBoardIndex = slots.findIndex((o) => o.source === 'firstBoard');

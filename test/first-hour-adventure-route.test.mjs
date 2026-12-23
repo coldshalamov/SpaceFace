@@ -6,7 +6,7 @@ import { createSimulation } from '../src/core/sim.js';
 import { createDockIntent } from '../src/core/dockIntent.js';
 import { createBus } from '../src/core/eventBus.js';
 import { createGameState } from '../src/core/gameState.js';
-import { PROFILE_SETTINGS_KEY } from '../src/core/graphicsProfileBootstrap.js';
+import { installPlayerProfile } from '../src/save/store/playerProfile.js';
 import { economy } from '../src/systems/economy.js';
 import { missions } from '../src/systems/missions.js';
 import { onboarding, BEATS } from '../src/systems/onboarding.js';
@@ -22,8 +22,9 @@ import { NEW_GAME, NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { SECTOR_BY_ID } from '../src/data/sectors.js';
 import { FIRST_HOUR_FACTION_IDS } from '../src/data/factionPresence.js';
 import {
-  STARTER_TICKET_OFFERED, firstBoardActive, starterEpisodeOfferIdsReady,
+  firstBoardActive, starterEpisodeOfferIdsReady,
 } from '../src/data/starterJobs.js';
+import { CONTRACT_47A_B0_TAG } from '../src/systems/missionShared.js';
 import { adventureFittedRank, createAdventurePilot, resolveAdventureRankRoute } from '../src/data/pilotAdventure.js';
 import { episodeRingMarkers } from '../src/ui/chart/chartObjective.js';
 import { episodeObjectiveSource, objectiveMarkerLine, objectiveTravelReadout } from '../src/ui/hud.js';
@@ -106,7 +107,7 @@ test('adventure first hour in order: rope, raider, Helios ticket, yard raid, slu
   // New save: rope the loose rock, face (latch) the raider, dock only counts at Helios.
   h.start();
   assert.equal(h.beat(), 'rope');
-  const rock = state.entities.get(state.onboarding.rescue.ids.rock);
+  const rock = state.entities.get(state.onboarding.openingCast.rock);
   assert.ok(rock?.alive, 'the loose rock is staged');
   h.latch(rock);
   bus.emit('massline:throw', { payloadId: rock.id, payloadGeneration: rock.occupantGeneration });
@@ -119,9 +120,17 @@ test('adventure first hour in order: rope, raider, Helios ticket, yard raid, slu
   assert.equal(h.beat(), 'dock', 'only Helios completes the dock beat');
   h.dock(HELIOS);
   assert.equal(h.beat(), 'ticket');
-  assert.equal(state.onboarding.starterStep, STARTER_TICKET_OFFERED);
+  const sampleLeg = state.missions.active.find((m) => m.storyTag === CONTRACT_47A_B0_TAG);
+  assert.ok(sampleLeg && sampleLeg.status === 'active', "Kessler's 47-A leg is live under the ticket beat");
   assert.deepEqual(stationBerthStage(state.ui.dockedStationId), { scene: 'berth' }, 'docked at Helios returns the berth stage');
   assert.deepEqual(stationScreen.stage({ state }), { scene: 'berth' });
+
+  // Turning Kessler's job in at the berth ends the rail and opens the board behind it.
+  bus.emit('mission:completed', { missionId: sampleLeg.id, source: 'storyInstalled' });
+  h.see();
+  assert.equal(h.beat(), 'free');
+  assert.deepEqual(h.seen, ['rope', 'raider', 'dock', 'ticket', 'free'], 'beats arrive in order');
+  state.story.beatIndex = 1;
 
   // Hull ticket on the table at first dock; first board = rope/ram/mine within the faction cap.
   const slots = h.slots();
@@ -133,10 +142,8 @@ test('adventure first hour in order: rope, raider, Helios ticket, yard raid, slu
   assert.ok(new Set(firstBoard.map((o) => o.factionId)).size <= 4, 'at most four factions');
   for (const o of firstBoard) assert.ok(FIRST_HOUR_FACTION_IDS.includes(o.factionId), `${o.factionId} inside the cap`);
   assert.deepEqual(starterEpisodeOfferIdsReady(state), [], 'no episode before the first ticket settles');
+
   bus.emit('ui:acceptMission', { missionId: ticket.id });
-  h.see();
-  assert.equal(h.beat(), 'free');
-  assert.deepEqual(h.seen, ['rope', 'raider', 'dock', 'ticket', 'free'], 'beats arrive in order');
   const job = state.missions.active.find((m) => m.sourceOfferId === ticket.id);
   assert.ok(job, 'the real accept path activated the ticket');
 
@@ -191,9 +198,10 @@ test('adventure first hour in order: rope, raider, Helios ticket, yard raid, slu
 });
 
 test('a returning pilot (completed profile) skips the lessons', () => {
-  const values = new Map();
-  const store = { getItem: (k) => values.get(k) ?? null, setItem: (k, v) => values.set(k, String(v)), removeItem: (k) => values.delete(k) };
-  globalThis.localStorage = store;
+  // The profile now reaches the sim through the player port, not localStorage.
+  const rows = { settings: null };
+  const port = { postMessage() {}, addEventListener() {} };
+  installPlayerProfile({ port, rows });
   const start = () => {
     const state = createGameState(4242);
     const bus = createBus();
@@ -204,11 +212,14 @@ test('a returning pilot (completed profile) skips the lessons', () => {
   };
   try {
     assert.equal(start().onboarding.finished, false, 'fresh profile gets the lessons');
-    store.setItem(PROFILE_SETTINGS_KEY, JSON.stringify({ settings: { completedFirstHour: true } }));
+    rows.settings = JSON.stringify({ settings: { completedFirstHour: true } });
     const again = start();
     assert.equal(again.onboarding.finished, true, 'completed profile starts free');
     assert.equal(BEATS[again.onboarding.currentBeat].key, 'free');
     assert.equal(again.onboarding.raid, null);
-    assert.ok(!again.onboarding.rescue?.active);
-  } finally { delete globalThis.localStorage; }
+    assert.ok(!again.onboarding.openingCast?.rock, 'no lesson cast is staged for a returning pilot');
+  } finally {
+    rows.settings = null;
+    installPlayerProfile({ port, rows });
+  }
 });

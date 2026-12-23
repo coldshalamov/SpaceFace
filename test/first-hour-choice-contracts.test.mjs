@@ -14,6 +14,7 @@ import {
   ONBOARDING_CHOICE_SOURCE,
   missions as missionsProto,
 } from '../src/systems/missions.js';
+import { CONTRACT_47A_B0_TAG } from '../src/systems/missionShared.js';
 import { NEW_GAME_STARTERS } from '../src/data/newGameDefaults.js';
 import { BEATS, onboarding as onboardingProto } from '../src/systems/onboarding.js';
 import { fittingsFromDefaultModules } from '../src/systems/ships.js';
@@ -77,45 +78,40 @@ function makeHarness(seed = 47) {
   return { state, bus, missions, onboarding };
 }
 
-test('B4 resolves at the Helios berth; accepting the Tethys run tracks it and retires the rail', () => {
+test('B4 resolves at the Helios berth; the live 47-A leg holds the ticket beat until it is turned in', () => {
   const h = makeHarness();
   h.state.world.currentSectorId = 'sector_helios_prime';
-  // Live order: input emits the dock intent before uiRoot commits ui.dockedStationId.
-  h.state.ui.dockedStationId = null;
-  h.bus.emit('dock:docked', { stationId: 'station_helios' });
-  assert.ok(h.state.onboarding.beatDoneAt.dock != null,
-    'docking is the lesson: selling, fitting and the next job are local and never wait on Ceres');
-  assert.equal(h.state.onboarding.choiceStationId, 'station_helios',
-    'the choice opens at the berth the player is standing in');
-  assert.equal(h.state.onboarding.currentBeat, CHOICE_BEAT,
-    'the berth hands straight to the ticket: no in-flight marker exercise');
-
-  // Selling at the berth surfaces the board from the ticket beat.
-  h.bus.emit('economy:tradeCompleted', { side: 'sell', commodityId: 'cmdty_ore_iron', qty: 3 });
-  assert.equal(h.state.onboarding.beatAction, "The board's holding work that fits.");
-
+  // The authored first delivery keeps its truthful Tethys terms, and taking it during the
+  // dock beat still records it as the recommendation (missions owns its navigation).
   const firstTrade = h.missions._instanceFromOffer(buildFirstTradeOffer(47));
   assert.equal(firstTrade.destStationId, FIRST_TRADE_CONTRACT_DEST_STATION_ID,
     'the authored delivery keeps its truthful Tethys terms');
   h.state.missions.active.push(firstTrade);
-  h.state.ui.trackedMissionId = firstTrade.id;
-  h.state.nav.waypoint = {
-    onboarding: true,
-    kind: 'mission-objective',
-    label: 'Helios Station',
-    reason: 'Pick the work that fits.',
-  };
   h.bus.emit('mission:accepted', {
     missionId: firstTrade.id,
     source: FIRST_TRADE_CONTRACT_SOURCE,
   });
   assert.equal(h.state.onboarding.recommendedMissionId, firstTrade.id);
+  assert.equal(h.state.onboarding.finished, false, 'recommending work does not retire the rail');
+
+  // Kessler's sample leg in hand: the berth hands to the ticket beat, and no B5 choice
+  // rail opens there any more.
+  const sampleLeg = { id: 'job-47a', storyTag: CONTRACT_47A_B0_TAG, status: 'active' };
+  h.state.missions.active.push(sampleLeg);
+  // Live order: input emits the dock intent before uiRoot commits ui.dockedStationId.
+  h.state.ui.dockedStationId = null;
+  h.bus.emit('dock:docked', { stationId: 'station_helios' });
+  assert.ok(h.state.onboarding.beatDoneAt.dock != null,
+    'docking is the lesson: selling, fitting and the next job are local and never wait on Ceres');
+  assert.equal(h.state.onboarding.choiceStationId, undefined,
+    'no choice rail opens at the berth: the ticket beat holds Kessler\'s job');
+  assert.equal(h.state.onboarding.currentBeat, CHOICE_BEAT,
+    'the berth hands straight to the ticket while the sample leg is live');
+
+  // Turning Kessler's job in at the berth ends the rail.
+  h.bus.emit('mission:completed', { missionId: sampleLeg.id, source: 'storyInstalled' });
   assert.equal(h.state.onboarding.finished, true,
-    'taking the Tethys run is choosing real work: no stale tutorial objective rides along');
-  assert.equal(h.state.nav.waypoint.kind, 'mission');
-  assert.equal(h.state.nav.waypoint.missionId, firstTrade.id);
-  assert.equal(h.state.nav.waypoint.stationId, FIRST_TRADE_CONTRACT_DEST_STATION_ID,
-    'the accepted delivery owns navigation to its real destination');
+    'turning in the sample leg retires the rail: no stale tutorial objective rides along');
 });
 
 test('starter-progression: undocking from B5 without a job retires the rail and keeps the offers', () => {
@@ -134,34 +130,37 @@ test('starter-progression: undocking from B5 without a job retires the rail and 
   assert.equal(h.state.onboarding.finished, true);
 });
 
-test('starter-progression: B5 opens at the berth with sim time frozen; undocking without a job retires the rail', () => {
+test('starter-progression: docking at Helios with no live sample leg ends the rail at the berth', () => {
   const h = makeHarness();
   h.state.world.currentSectorId = 'sector_helios_prime';
   // Live order: input emits the dock intent before uiRoot commits ui.dockedStationId.
   h.state.ui.dockedStationId = null;
   h.bus.emit('dock:docked', { stationId: 'station_helios' });
   assert.ok(h.state.onboarding.beatDoneAt.dock != null);
-  assert.equal(h.state.onboarding.currentBeat, CHOICE_BEAT, 'B5 opens at the berth: the station pauses sim time');
+  assert.equal(h.state.onboarding.currentBeat, BEATS.findIndex((beat) => beat.key === 'free'),
+    'with no 47-A leg live, the berth hands straight past the ticket to free');
+  assert.equal(h.state.onboarding.finished, true, 'the rail retires at the berth');
   h.state.ui.dockedStationId = null;
   h.bus.emit('dock:undocked', { stationId: 'station_helios' });
   assert.equal(h.state.onboarding.finished, true,
-    'the choice beat never rides along into flight after the player left the berth');
+    'the finished rail never rides along into flight after the player left the berth');
 });
 
-test('starter-progression: a docked save on B5 keeps the berth and its three choice offers', () => {
+test('starter-progression: a docked save on the ticket beat keeps the berth and its legacy choice offers', () => {
   const h = makeHarness();
   h.state.world.currentSectorId = 'sector_helios_prime';
-  h.state.ui.dockedStationId = null;
-  h.bus.emit('dock:docked', { stationId: 'station_helios' });
-  h.missions.ensureOnboardingChoiceOffers('station_helios');
+  // Legacy B5 save shape: the fields still round-trip even though no rail opens them now.
+  h.state.onboarding.currentBeat = CHOICE_BEAT;
+  h.state.onboarding.choiceStationId = 'station_helios';
+  h.state.onboarding.choiceOfferIds = ['choice-haul', 'choice-bounty', 'choice-survey'];
   const saved = JSON.parse(JSON.stringify(h.onboarding.serialize()));
-  const ids = h.state.onboarding.choiceOfferIds.slice();
+  assert.equal(saved.choiceStationId, 'station_helios');
+  assert.deepEqual(saved.choiceOfferIds, ['choice-haul', 'choice-bounty', 'choice-survey']);
   h.state.onboarding = { active: false, finished: false };
   h.onboarding.deserialize(saved);
   assert.equal(h.state.onboarding.currentBeat, CHOICE_BEAT);
   assert.equal(h.state.onboarding.choiceStationId, 'station_helios');
-  assert.deepEqual(h.state.onboarding.choiceOfferIds, ids);
-  assert.equal(ids.length, 3);
+  assert.deepEqual(h.state.onboarding.choiceOfferIds, ['choice-haul', 'choice-bounty', 'choice-survey']);
 });
 
 test('B5 posts three normal starter-risk offers and accepts exactly one choice', () => {
@@ -193,15 +192,16 @@ test('B5 posts three normal starter-risk offers and accepts exactly one choice',
   h.bus.emit('ship:purchased', { shipId: 'ship_lark' });
   assert.equal(h.state.onboarding.finished, false,
     'a ship purchase cannot end the tutorial choice');
-  // A non-rail contract ends the rail: once the player takes a real job, the objective slot
-  // follows it instead of pinning a stale beat.
+  // The ticket beat now ends only on Kessler's turn-in: accepting other work
+  // leaves the rail standing (the offers API below stays a missions contract).
   h.bus.emit('mission:accepted', { missionId: 'unrelated', source: 'economyContract' });
-  assert.equal(h.state.onboarding.finished, true,
-    'accepting a contract outside the rail ends the tutorial through _finish()');
+  assert.equal(h.state.onboarding.finished, false,
+    'accepting a contract outside the rail does not end the ticket beat');
 
   assert.equal(h.missions.acceptMission(choices[0].id), true);
-  assert.equal(h.state.onboarding.finished, true, 'accepting one posted B5 offer ends onboarding');
-  assert.equal(h.state.onboarding.active, false);
+  assert.equal(h.state.onboarding.finished, false,
+    'accepting one posted B5 offer activates it without ending the ticket beat');
+  assert.equal(h.state.onboarding.active, true);
   assert.equal(board.slots.some((offer) => offer.source === ONBOARDING_CHOICE_SOURCE), false,
     'the two unchosen tutorial siblings withdraw atomically');
   const active = h.state.missions.active.find((mission) => mission.source === ONBOARDING_CHOICE_SOURCE);
