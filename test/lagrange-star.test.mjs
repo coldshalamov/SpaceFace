@@ -119,6 +119,29 @@ test('a full star never holds the pilot: he flies out from its very middle', asy
   assert.ok(h.pilot.hull > hull * 0.6);
 });
 
+test('it hurts and throws the pilot who stands beside it, and reaches the mites', async t => {
+  const h = await round(t);
+  const { state, pilot } = h, { brood } = h.runtime.getSystem('survivalArena').ctx.helpers;
+  const strikes = [], strike = brood.strike;
+  brood.strike = request => { strikes.push(request); return strike(request); };
+  h.thrust(true); h.step(20); h.thrust(false);
+  h.bus.emit('run:starRequested', { mass: LAGRANGE_STAR.brim });
+  h.place(300, 240);
+  h.step(20);
+  assert.ok(strikes.some(row => row.radius > 140 && row.damage > 0), 'mites in its throat are eaten');
+  h.throwIn();
+  for (let i = 0; i < 90 && !h.seen['lagrange:starBurst'].length; i++) { h.place(300, 240); h.step(); }
+  const life = () => pilot.hull + (pilot.shield || 0) + (pilot.armorHp || 0), hull = life();
+  strikes.length = 0;
+  let thrown = 0;
+  for (let i = 0; i < 90; i++) { h.step(); thrown = Math.max(thrown, Math.hypot(pilot.vel.x, pilot.vel.z)); }
+  t.diagnostic(`thrown at ${thrown.toFixed(0)}, ${hull.toFixed(0)} to ${life().toFixed(0)}`);
+  assert.ok(thrown > 200);
+  assert.ok(life() < hull - pilot.hullMax * 0.08 && life() > hull - pilot.hullMax * 0.46);
+  assert.deepEqual(strikes.map(row => Math.round(row.radius)), [383, 767, 1150]);
+  assert.ok(strikes.every(row => row.dv > 0 && row.ownerId === state.playerId));
+});
+
 test('a swell the round ended on, or a save was made in, gives the pilot his last piece back', async t => {
   const h = await round(t);
   h.bus.emit('run:starRequested', { mass: LAGRANGE_STAR.full, swellAt: h.state.simTime - 0.5 });

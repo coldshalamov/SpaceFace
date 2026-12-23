@@ -2,7 +2,7 @@
 import { WRECK_CEILING_Y } from '../src/render/arenaSets/lagrangeWell.js';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Group, Matrix4, Vector3 } from 'three';
+import { Color, Group, Matrix4, Vector3 } from 'three';
 
 import { auditSpaceLevel } from '../src/contracts/spaceLevelAudit.js';
 import { fieldRawAcceleration, normalizeField } from '../src/core/fields/fieldKernel.js';
@@ -297,22 +297,22 @@ test('the shelf uses the existing annular kernel: a calm interior, softened limb
   assert.ok(accelerationAt(1600).ax > 0, 'the shelf pulls inward across its outer annulus');
 });
 
-test('the inner throat is a 95 WU crusher at the room core, with strength 780', () => {
+test('the inner throat is a 60 WU crusher at the room core, with strength 780', () => {
   const at = { x: 600, z: -420 };
   const throat = lagrangeInnerThroat(at);
   assert.equal(throat.kind, 'crusher');
   assert.deepEqual(throat.pos, { x: at.x + LAGRANGE_CORE.x, z: at.z + LAGRANGE_CORE.z });
-  assert.equal(throat.radius, 95);
+  assert.equal(throat.radius, 60);
   assert.equal(throat.strength, 780);
   const install = planLagrangeSpaceInstall({ arenaPhase: 'idle', at });
   assert.deepEqual(install.innerThroat, throat,
     'the throat descriptor is kept separate until the shared crusher owner supports a radial throat');
-  for (const distance of [0, 94.999, 95]) {
+  for (const distance of [0, 59.999, 60]) {
     const reading = lagrangeInnerThroatRead({ x: throat.pos.x + distance, z: throat.pos.z }, at);
     assert.equal(reading.inside, true, `distance ${distance} is inside the throat`);
     assert.equal(reading.strength, 780);
   }
-  const outside = lagrangeInnerThroatRead({ x: throat.pos.x + 95.001, z: throat.pos.z }, at);
+  const outside = lagrangeInnerThroatRead({ x: throat.pos.x + 60.001, z: throat.pos.z }, at);
   assert.equal(outside.inside, false);
   assert.equal(outside.strength, 0);
   assert.equal(lagrangeInnerThroatRead(null, at).inside, false);
@@ -453,7 +453,7 @@ test('the shared stage mounts the shelf, vortex, rim, gate approaches and the co
     loadPart: async (file) => { loaded.push(file); await loading; return null; },
     nocturne: {
       createLight(id, kind, options) {
-        const light = { id, kind, options, position: new Vector3(), disposed: 0,
+        const light = { id, kind, options, position: new Vector3(), color: new Color(), disposed: 0,
           dispose() { this.disposed++; } };
         lights.push(light);
         return light;
@@ -508,6 +508,10 @@ test('the shared stage mounts the shelf, vortex, rim, gate approaches and the co
     near(wrecks.material.uniforms.uClock.value, 1 / 240, 'reduced motion still turns the well, slower', 1e-7);
     assert.deepEqual([well, wrecks].map(mesh => mesh.geometry.getAttribute('position').version), versions,
       'the orbits need no upload');
+    const quiet = { throat: well.material.uniforms.uThroat.value, light: lights[0].intensity };
+    for (let i = 0; i < 120; i++) stage.frame(1 / 60, { starFill: 1 });
+    assert.ok(well.material.uniforms.uThroat.value > quiet.throat * 2.4, 'the mouth you see is the mouth that swallows');
+    assert.ok(lights[0].intensity > quiet.light * 2 && lights[0].color.r > lights[0].color.b, 'and the room goes warm');
     // A load on its way round, let go 500 from the core: its wake comes up behind it and goes when it is lost.
     const load = { alive: true, pos: { x: 90 - 1050 + 500, z: -140 } };
     stage.ride(load, { from: 500, way: 1 });

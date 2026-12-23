@@ -2681,7 +2681,7 @@ export const survivalArena = {
       return;
     }
     const star = this._lagrangeStar(), thrown = star.takesNow(state, entity);
-    if (entity.type === 'payload' && !thrown) return;
+    if (entity.type === 'payload' && !star.byPilot(state, entity)) return;
     const dwell = finiteOf(data.throatDwellS, 0) + dt;
     data.throatDwellS = dwell;
     if (dwell < THROAT_DWELL_S && !thrown) return;

@@ -80,6 +80,8 @@ export function createLagrangeStar(room) {
   }
 
   return {
+    byPilot,
+
     /** Does the star take this thrown body the moment it goes in, or only once it has sunk? */
     takesNow: (state, body) => Number(body.data?.thrownByPlayerUntil) >= state.simTime,
 
