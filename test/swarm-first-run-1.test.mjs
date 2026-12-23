@@ -306,7 +306,6 @@ test('the round-one tally is the only clear surface in Swarm', () => {
 
 import { swarmCourseFor } from '../src/data/swarmCourse.js';
 import { swarmCastFor } from '../src/data/swarmCourseCast.js';
-import { swarmSlamSub } from '../src/ui/swarmJuiceHud.js';
 import { FOUNDRY_START_PRESS_ID } from '../src/data/foundryHall.js';
 import { planFoundryToys } from '../src/data/foundryArenaPlan.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../src/data/swarmMode.js';
@@ -439,13 +438,6 @@ test('Foundry round 4 seats both rivers at their partition doors and routes past
   }
 });
 
-test('the slam subtitle is read in the room the player is in', () => {
-  // SWARM-ONE-ROUND-AUTHORITY-1 — the slam reads the one course question in every room.
-  for (const arenaId of ['the_hive', 'helios_core']) {
-    assert.equal(swarmSlamSub({ wave: 4, arenaId }), swarmCourseFor(4, arenaId).question);
-  }
-});
-
 // ------------------------------------------------- item 4b: Kiln hosts the room, only ----
 
 import { kilnHostsArena } from '../src/data/swarmJuice.js';
@@ -518,25 +510,18 @@ test('the host plate rides the round start and clear only', async (t) => {
   const h = await juiceBoot({ wave: 2 });
   t.after(() => h.swarmJuiceHud.destroy());
 
-  // Round start: her authored question IS the card's one line. The persistent Round Plate
-  // already carries ROUND 2 / Second Helpings, so the card below repeats neither, and her
-  // separate start quote stays off the glass — one Kiln line per round start, not two.
+  // Round start: a title and a number, no line from Kiln.
   h.emit('swarm:roundSlam', { wave: 2, boss: null, newcomer: null });
   h.tick();
-  assert.equal(h.dom.slam.hidden, false, 'the slam shows');
-  // Rounds 1-5 are the one-verb ladder: the card says the wave table's question (the verb under it answers it).
-  // Rounds 1-5 are the one-verb ladder: the card says the course round's own question.
-  assert.equal(h.dom.slamSub.textContent, swarmCourseFor(2, 'the_hive').question);
-  assert.equal(h.dom.slamKiln.root.hidden, true, 'the subtitle already speaks in her voice');
-  assert.equal(h.dom.slamTitle.hidden, true, 'the Round Plate owns the name');
-  h.emit('run:waveStarted', { wave: 2 });
+  assert.equal(h.dom.title.hidden, false, 'the title shows');
+  assert.equal(h.dom.titleKicker.textContent, 'Round 2');
   h.tick(3.2);
 
   // The boss: the billing stands alone.
   h.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It swallows your throws.', wave: 5 });
   h.tick(.4);
-  assert.equal(h.dom.card.hidden, false);
-  assert.deepEqual(h.dom.card.children.map(c => c.textContent), ['Iron Maw', 'It swallows your throws.']);
+  assert.equal(h.dom.title.hidden, false);
+  assert.deepEqual(h.dom.title.children.map(c => c.textContent), ['Iron Maw', 'Round 5', 'It swallows your throws.']);
   h.tick(2);
 
   // The clear: her line rides the tally.

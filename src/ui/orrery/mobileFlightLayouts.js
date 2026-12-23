@@ -144,8 +144,6 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a;
     max-width:calc(100vw - 16px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)); align-items:center;
   }
   ${FLIGHT} .sf-sj__call { font-size:clamp(15px,4.6vw,22px); letter-spacing:.1em; text-align:center; }
-  ${FLIGHT} .sf-sj__slamtitle { font-size:clamp(24px,8vw,40px); letter-spacing:.1em; text-align:left; }
-  ${FLIGHT} .sf-sj__slamsub { text-align:left; }
   /* G19-02 hold line on a phone: one compact line under the objective, only while carrying something. */
   ${FLIGHT} #hud .sf-cargo-bar { margin-top:4px; padding:3px 8px!important; font-size:12px!important; line-height:1.3; }
   ${FLIGHT} #hud .sf-mission-tracker::before { display:none!important; }
@@ -316,7 +314,6 @@ ${FLIGHT} #sf-touch-overlay.is-strained .mf-tether { outline:3px double #ff947a;
   }
   ${FLIGHT}[data-sf-mobile-lefty="1"] body.sf-swarm-hud .sf-sj__col { left:auto; right:calc(196px + var(--sf-safe-right,0px)); }
   ${FLIGHT} body.sf-swarm-hud .sf-sj__col > * { box-sizing:border-box; max-width:100%; padding:5px 10px; }
-  ${FLIGHT} body.sf-swarm-hud .sf-sj__slamtitle { font-size:22px; letter-spacing:.06em; }
   ${FLIGHT} body.sf-swarm-hud .sf-sj__bossdowntitle { font-size:24px; }
   ${FLIGHT} body.sf-swarm-hud .sf-sj__col .sf-sj__kiln { max-width:100%; gap:0 8px; padding:2px 8px; }
   ${FLIGHT} body.sf-swarm-hud .sf-sj__col .sf-sj__kilnline { font-size:13px; }

@@ -84,14 +84,13 @@ async function roundBoot({ arenaId, wave }) {
   return {
     state, bus, plan, emitted, swarmJuiceHud,
     why,
-    slam: swarmJuiceHud._slam,
     destroy() { swarmJuiceHud.destroy(); swarmJuice.destroy(); survivalAnnounce.destroy(); },
   };
 }
 
 // ------------------------------------------- item 1: one question, one verb, both rooms ----
 
-test('rounds 1-5: banner, announcer and course agree on one question in both arenas', async () => {
+test('rounds 1-5: announcer and course agree on one question in both arenas', async () => {
   for (const arenaId of [FOUNDRY_ARENA_ID, OPEN_ARENA]) {
     for (let wave = 1; wave <= 5; wave++) {
       const h = await roundBoot({ arenaId, wave });
@@ -99,43 +98,17 @@ test('rounds 1-5: banner, announcer and course agree on one question in both are
         const course = swarmCourseFor(wave, arenaId);
         assert.ok(typeof course.question === 'string' && course.question.length > 0,
           `${arenaId} r${wave} course carries a question`);
+        assert.equal(course.answerVerb, EXPECTED_VERBS[wave - 1], `r${wave} verb is the authored ladder verb`);
+        assert.ok(SURVIVAL_ANSWER_VERBS.includes(course.answerVerb), `r${wave} verb is a legal answer verb`);
         if (wave === 1) {
           assert.equal(h.why.length, 0);
-          assert.equal(h.slam, null, 'the lesson alone speaks in round one');
           continue;
-        } else {
-          assert.equal(h.why.length, 1, `${arenaId} r${wave} speaks exactly one why line`);
-          assert.equal(h.why[0], course.question, `${arenaId} r${wave} announcer reads the course question`);
         }
-        assert.ok(h.slam, `${arenaId} r${wave} slam is live`);
-        assert.equal(h.slam.sub, course.question, `${arenaId} r${wave} slam sub reads the course question`);
-        assert.ok(h.slam.answer, `${arenaId} r${wave} slam carries an answer even beside boss/newcomer cards`);
-        assert.equal(h.slam.answer.verb, course.answerVerb, `${arenaId} r${wave} slam verb is the course verb`);
-        assert.equal(h.slam.answer.verb, EXPECTED_VERBS[wave - 1], `r${wave} verb is the authored ladder verb`);
-        assert.ok(SURVIVAL_ANSWER_VERBS.includes(course.answerVerb), `r${wave} verb is a legal answer verb`);
+        assert.equal(h.why.length, 1, `${arenaId} r${wave} speaks exactly one why line`);
+        assert.equal(h.why[0], course.question, `${arenaId} r${wave} announcer reads the course question`);
       } finally {
         h.destroy();
       }
-    }
-  }
-});
-
-test('swarmRoundAnswer and swarmSlamBanner read the course alone, rounds 1-5, both arenas', async () => {
-  const { swarmRoundAnswer, swarmSlamBanner } = await import('../src/ui/swarmJuiceHud.js');
-  for (const arenaId of [FOUNDRY_ARENA_ID, OPEN_ARENA]) {
-    for (let wave = 1; wave <= 5; wave++) {
-      const course = swarmCourseFor(wave, arenaId);
-      const answer = swarmRoundAnswer(wave, arenaId);
-      assert.ok(answer, `${arenaId} r${wave} answers`);
-      assert.equal(answer.question, course.question);
-      assert.equal(answer.verb, course.answerVerb);
-      const banner = swarmSlamBanner({ wave, arenaId });
-      assert.equal(banner.sub, course.question, `${arenaId} r${wave} banner sub`);
-      assert.ok(banner.answer, `${arenaId} r${wave} banner answer`);
-      assert.equal(banner.answer.verb, course.answerVerb);
-      // Even with the boss or newcomer present the ladder question holds the card.
-      const bossBanner = swarmSlamBanner({ wave, arenaId, boss: { name: 'Iron Maw' }, newcomer: { name: 'Lancer' } });
-      assert.equal(bossBanner.sub, course.question, `${arenaId} r${wave} question outranks boss/newcomer names`);
     }
   }
 });

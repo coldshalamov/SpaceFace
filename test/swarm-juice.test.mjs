@@ -41,7 +41,7 @@ import {
   swarmPileUp,
   swarmRoundTally,
 } from '../src/data/swarmJuice.js';
-import { TALLY_ROW_STAGGER_S, swarmPopupText, swarmSlamSub } from '../src/ui/swarmJuiceHud.js';
+import { TALLY_ROW_STAGGER_S, swarmPopupText } from '../src/ui/swarmJuiceHud.js';
 
 const DT = 1 / 60;
 
@@ -173,9 +173,6 @@ test('popup text: the figure rides the cause word', () => {
   assert.equal(swarmPopupText({ word: 'SLAMMED', score: 120 }), '+120 SLAMMED');
   assert.equal(swarmPopupText({ word: 'MINED', score: 0, credits: 4 }), '+4 CR MINED');
   assert.equal(swarmPopupText({ word: 'FRIENDLY FIRE' }), 'FRIENDLY FIRE');
-  // Swarm arcade HUD, owner 2026-11-23: sentence case subtitle, no ALL-CAPS soup.
-  assert.equal(swarmSlamSub({ boss: { name: 'The Anvil' } }), 'Boss · The Anvil');
-  assert.equal(swarmSlamSub({ newcomer: { name: 'Detonator Dart' } }), 'New threat · Detonator Dart');
 });
 
 // --- the detector ---------------------------------------------------------------------

@@ -3242,20 +3242,6 @@ export const HUD_CSS = `
     #alerts > *, #sf-stage-banner > :not(#alerts) { max-width:min(460px, calc(100vw - 680px)); }
   }
 
-  /* fh2 stencil round titles: the slam card's title word (FIGHT, and the title line
-     when a banner carries one) is cut stencil lettering, sized by the juice layer's
-     own rules; its sub-line stays in the read face there. The two-class selector
-     outranks the juice layer's one-class title rule wherever its sheet lands.
-     Spray edge: 2px offset, 2px blur, plate colour at 35%. */
-  .sf-sj__col .sf-sj__slamtitle {
-    font-family: var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif);
-    font-weight: 800;
-    text-shadow: 0 2px 2px rgb(8 12 18 / .35);
-  }
-  @media print {
-    .sf-sj__col .sf-sj__slamtitle { text-shadow: none; }
-  }
-
   /* --- forced colours across the new marks: the system palette owns them, structure survives --- */
   @media (forced-colors: active) {
     #hud .sf-bars .sf-bar.sf-kit-bar.sf-vital-gauge { background:Canvas; border:0; }
@@ -3265,9 +3251,6 @@ export const HUD_CSS = `
     .sf-objarrow__chev, .sf-objarrow__mark { fill:CanvasText; stroke:CanvasText; }
     .sf-target-edge .sf-objarrow__chev { fill:CanvasText; stroke:CanvasText; }
     .sf-objarrow__mark-bloom { display:none; }
-    /* the slam title's spray shadow outranks the juice layer's forced-colours none
-       by specificity; remove it at matching specificity here */
-    .sf-sj__col .sf-sj__slamtitle { text-shadow:none; }
   }
   ${MOBILE_FLIGHT_LAYOUT_CSS}
   `;

@@ -40,7 +40,6 @@ import {
   isSwarmBossWave,
   swarmNewcomerFor,
 } from '../src/data/swarmMode.js';
-import { swarmSlamSub } from '../src/ui/swarmJuiceHud.js';
 
 const SEED = 4242;
 const DT = 1 / 60;
@@ -223,11 +222,6 @@ test('each debut wave deals the brood slam card with the authored counter', () =
     assert.equal(card.name, fam.name);
     assert.equal(card.counter, fam.counter, `${band.id} counter line did not ride the card verbatim`);
     assert.equal(card.brood, true, 'the brood lane marks its own card');
-    // The slam's sub-line is what the player reads — on the pox sac's champion round too.
-    // Voice rule (swarmJuiceHud.js swarmSlamSub, since b3726ec0a): banner lines are sentence
-    // case — 'New threat ·', never the shouted upper-case this pin was written against.
-    assert.equal(swarmSlamSub(slams[0].payload), `New threat · ${fam.name}`,
-      `wave ${band.fromWave} slam names the debut`);
   }
 });
 

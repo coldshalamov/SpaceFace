@@ -3232,20 +3232,6 @@
     #alerts > *, #sf-stage-banner > :not(#alerts) { max-width:min(460px, calc(100vw - 680px)); }
   }
 
-  /* fh2 stencil round titles: the slam card's title word (FIGHT, and the title line
-     when a banner carries one) is cut stencil lettering, sized by the juice layer's
-     own rules; its sub-line stays in the read face there. The two-class selector
-     outranks the juice layer's one-class title rule wherever its sheet lands.
-     Spray edge: 2px offset, 2px blur, plate colour at 35%. */
-  .sf-sj__col .sf-sj__slamtitle {
-    font-family: var(--dp-face-stencil, "SpaceFace Stencil", "Archivo", "Bricolage Grotesque", system-ui, sans-serif);
-    font-weight: 800;
-    text-shadow: 0 2px 2px rgb(8 12 18 / .35);
-  }
-  @media print {
-    .sf-sj__col .sf-sj__slamtitle { text-shadow: none; }
-  }
-
   /* --- forced colours across the new marks: the system palette owns them, structure survives --- */
   @media (forced-colors: active) {
     #hud .sf-bars .sf-bar.sf-kit-bar.sf-vital-gauge { background:Canvas; border:0; }
@@ -3255,9 +3241,6 @@
     .sf-objarrow__chev, .sf-objarrow__mark { fill:CanvasText; stroke:CanvasText; }
     .sf-target-edge .sf-objarrow__chev { fill:CanvasText; stroke:CanvasText; }
     .sf-objarrow__mark-bloom { display:none; }
-    /* the slam title's spray shadow outranks the juice layer's forced-colours none
-       by specificity; remove it at matching specificity here */
-    .sf-sj__col .sf-sj__slamtitle { text-shadow:none; }
   }
   
 /* The mobile information lanes are viewport seats, not a translated desktop alert stack. */
@@ -3401,8 +3384,6 @@
     max-width:calc(100vw - 16px - var(--sf-safe-left,0px) - var(--sf-safe-right,0px)); align-items:center;
   }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__call { font-size:clamp(15px,4.6vw,22px); letter-spacing:.1em; text-align:center; }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__slamtitle { font-size:clamp(24px,8vw,40px); letter-spacing:.1em; text-align:left; }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] .sf-sj__slamsub { text-align:left; }
   /* G19-02 hold line on a phone: one compact line under the objective, only while carrying something. */
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud .sf-cargo-bar { margin-top:4px; padding:3px 8px!important; font-size:12px!important; line-height:1.3; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] #hud .sf-mission-tracker::before { display:none!important; }
@@ -3573,7 +3554,6 @@
   }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"][data-sf-mobile-lefty="1"] body.sf-swarm-hud .sf-sj__col { left:auto; right:calc(196px + var(--sf-safe-right,0px)); }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud .sf-sj__col > * { box-sizing:border-box; max-width:100%; padding:5px 10px; }
-  :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud .sf-sj__slamtitle { font-size:22px; letter-spacing:.06em; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud .sf-sj__bossdowntitle { font-size:24px; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud .sf-sj__col .sf-sj__kiln { max-width:100%; gap:0 8px; padding:2px 8px; }
   :root[data-sf-mobile="1"][data-sf-mobile-flight="1"] body.sf-swarm-hud .sf-sj__col .sf-sj__kilnline { font-size:13px; }

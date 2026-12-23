@@ -234,28 +234,19 @@ test('PL-93 → Kiln voice: the delivered wreck mutes every Kiln line for the pr
   const hudBus = makeBus();
   swarmJuiceHud.init({ state: h.state, bus: hudBus, helpers: {} });
   try {
-    // The next round's slam: Kiln's quote is gone; the round still speaks.
-    hudBus.emit('swarm:roundSlam', { wave: 12, boss: null, newcomer: null });
-    swarmJuiceHud.update(0.1, h.state);
-    assert.equal(swarmJuiceHud._slam.kiln, null, 'no host quote on the slam');
-    assert.ok(swarmJuiceHud._slam.sub, 'the round subtitle still speaks');
-    assert.equal(swarmJuiceHud._dom.slamKiln.root.hidden, true, 'the plate is not painted');
-
     // The clear tally keeps its rows; the host quote is gone.
     hudBus.emit('swarm:roundClear', { wave: 12, tally: [{ label: 'KILLS', value: '5' }] });
     assert.equal(swarmJuiceHud._clear.kiln, null, 'no host quote on the clear');
 
     // The boss card still arrives with its own words; only her line is missing.
     hudBus.emit('swarm:bossIntro', { name: 'IRON MAW', line: 'The room is the weapon.', wave: 12 });
-    assert.ok(!('kiln' in swarmJuiceHud._card), 'no host quote on the boss card');
-    assert.equal(swarmJuiceHud._card.title, 'IRON MAW', 'the boss still names itself');
-    assert.equal(swarmJuiceHud._card.line, 'The room is the weapon.', 'the boss keeps its line');
+    assert.equal(swarmJuiceHud._title.name, 'IRON MAW', 'the boss still names itself');
+    assert.equal(swarmJuiceHud._title.line, 'The room is the weapon.', 'the boss keeps its line');
 
     // The promise is bounded: past the silent wave she speaks again.
     h.state.run.wave = 13;
-    hudBus.emit('swarm:roundSlam', { wave: 13, boss: null, newcomer: null });
-    swarmJuiceHud.update(0.1, h.state);
-    assert.ok(swarmJuiceHud._slam.kiln, 'Kiln speaks again after the silent round');
+    hudBus.emit('swarm:roundClear', { wave: 13, tally: [{ label: 'KILLS', value: '5' }] });
+    assert.ok(swarmJuiceHud._clear.kiln, 'Kiln speaks again after the silent round');
   } finally {
     swarmJuiceHud.destroy();
     h.inst.destroy();

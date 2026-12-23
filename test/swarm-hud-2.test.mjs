@@ -321,25 +321,13 @@ test('Item 2: top-centre Round Plate, between-round countdown, Boss Machine-Plat
     bus.emit('swarm:roundSlam', { wave: 5, boss: { name: 'Iron Maw' } });
     swarmJuiceHud.update(DT, state);
     present(state);
-    assert.equal(swarmJuiceHud._dom.slam.hidden, false);
-    // SWARM-ONE-ROUND-AUTHORITY-1 — rounds 1-5 always show their authored verb-ladder
-    // question on the round slam, even beside the boss card; the boss plate still names it.
-    assert.equal(swarmJuiceHud._dom.slamSub.textContent, swarmCourseFor(5, state.run.arenaId).question);
-    assert.equal(swarmJuiceHud._dom.slamTitle.hidden, true,
-      'the boss plate already names it — the event line does not repeat it');
-    assert.equal(d.boss.hidden, false, 'the boss header keeps its seat under the banner');
+    assert.equal(swarmJuiceHud._dom.title.hidden, false);
+    assert.equal(d.boss.hidden, false, 'the boss header keeps its seat under the card');
     assert.equal(d.round.hidden, true, 'the boss plate is the header for a boss round');
     state.simTime += 2.0;
     swarmJuiceHud.update(DT, state);
     present(state);
-    // A ladder card carries the answering verb, so it holds ~3 s, then clears.
-    assert.equal(swarmJuiceHud._dom.slam.hidden, false, 'a verb-ladder card holds its reading time');
-    state.simTime += 1.5;
-    swarmJuiceHud.update(DT, state);
-    present(state);
-    state.simTime += .12;
-    swarmJuiceHud.update(DT, state);
-    assert.equal(swarmJuiceHud._dom.slam.hidden, true, 'round banner clears after its answer hold');
+    assert.equal(swarmJuiceHud._dom.title.hidden, true, 'the card is cut after its hold');
     assert.equal(d.boss.hidden, false, 'boss plate still stands after the banner');
   });
 });
@@ -386,10 +374,8 @@ test('Item 1: the round-start plate keeps its time and never takes the header or
     swarmJuiceHud.update(DT, state);
     present(state);
     const d = route.swarmRunHud.dom;
-    assert.equal(swarmJuiceHud._dom.slam.hidden, false, 'the round plate is the event word');
-    assert.equal(swarmJuiceHud._dom.slamTitle.hidden, true,
-      'waveStarted does not wipe the round plate for a bare FIGHT');
-    assert.equal(d.round.hidden, false, 'the round header stays seated');
+    assert.equal(swarmJuiceHud._dom.title.hidden, false, 'waveStarted does not wipe the card');
+    assert.equal(d.round.hidden, false, 'the round header stays seated, only yielding its ink');
     assert.equal(d.roundKicker.textContent, 'ROUND 6');
     assert.equal(d.roundNum.textContent, '12');
     assert.equal(d.roundUnit.textContent, 'left');
@@ -656,7 +642,7 @@ test('transient banners still play over the one plate and never put up a second 
     h.frame();
     h.bus.emit('swarm:roundSlam', { wave: 5, boss: { name: 'Iron Maw' } });
     h.frame();
-    assert.equal(swarmJuiceHud._dom.slam.hidden, false, 'the round slam plays');
+    assert.equal(swarmJuiceHud._dom.title.hidden, false, 'the round card plays');
     assert.equal(bossBars().length, 1);
     h.state.simTime += 4;
     h.frame();

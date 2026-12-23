@@ -13,11 +13,6 @@ import {
   doctrineTellGeometryKey,
   resolveDoctrineTellPlacement,
 } from '../src/ui/hud.js';
-import {
-  swarmJuiceHud,
-  swarmSlamBanner,
-  swarmRoundAnswer,
-} from '../src/ui/swarmJuiceHud.js';
 import { latchTargetWithinReach } from '../src/ui/line/model.js';
 import { lineReachForEntity } from '../src/ui/line/model.js';
 import { INPUT_WINDOWS } from '../src/data/inputWindows.js';
@@ -55,31 +50,6 @@ test('a chip seated from the final width stays inside the left safe margin', () 
   );
   assert.ok(finalSeat.x - finalWidth / 2 >= 8, 'the final-width seat holds the left margin');
   assert.ok(finalSeat.y - finalSeat.height / 2 >= 8);
-});
-
-// ── 3. One round plate, one Kiln line, and round one keeps its time ───────────────────────────
-
-test('the slam card carries the round words once — no ROUND/N under the Round Plate', () => {
-  const round1 = swarmSlamBanner({ wave: 1, arenaId: 'helios_core' });
-  // Rounds 1-5 are the one-verb ladder: the card carries one question.
-  assert.equal(round1.sub, swarmRoundAnswer(1, 'helios_core').question);
-  assert.equal(round1.kiln, null, 'the opener teaches and Kiln gets the clear');
-
-  const round2 = swarmSlamBanner({ wave: 2, arenaId: 'helios_core' });
-  assert.equal(round2.sub, swarmRoundAnswer(2, 'helios_core').question);
-  assert.equal(round2.kiln, null, 'a later ladder card is the question and its key — no second line');
-});
-
-test('run:waveStarted leaves the first lesson alone', () => {
-  const hud = Object.create(swarmJuiceHud);
-  hud.state = { simTime: 0.5, run: { arenaId: 'helios_core' } };
-  hud._dom = null;
-  hud._onSlam({ wave: 1 });
-  assert.equal(hud._slam, null);
-  hud._onFight({ wave: 1 });
-  assert.equal(hud._slam, null);
-  hud._onFight({ wave: 2 });
-  assert.equal(hud._slam, null, 'a stale plate from another wave is retired');
 });
 
 // ── 4a. The compass names the door the pack actually pours out of ────────────────────────────

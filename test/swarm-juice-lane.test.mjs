@@ -45,49 +45,34 @@ function boot() {
   const tick = (dt = 0.1) => { state.simTime += dt; swarmJuiceHud.update(dt, state); };
   tick(0);
   const dom = swarmJuiceHud._dom;
-  const shown = () => ['slam', 'tally', 'card', 'bossDown'].filter((k) => !dom[k].hidden);
+  const shown = () => ['title', 'tally', 'bossDown'].filter((k) => !dom[k].hidden);
   return { state, emit, tick, dom, shown };
 }
 
-test('a wide chapter shares the live count, then releases its slot on resize, expiry or teardown', () => {
+test('the run plate yields while the card is up, and comes back on expiry or teardown', () => {
   const h = boot();
-  const round = new El('div');
-  const count = round.appendChild(new El('span'));
-  count.textContent = '10 left';
-  h.dom.roundPlates = [round];
-  h.dom.wideChapter = { matches: true };
+  let titled = false;
+  h.dom.roundPlates = [{ classList: { toggle: (_name, on) => { titled = on; } } }];
   try {
-    h.state.run.wave = 11;
-    const zone = { index: 1, name: 'The Wing', startWave: 11, starsEarned: 2 };
-    h.emit('swarm:roundSlam', { wave: 11, zone });
+    h.emit('swarm:roundSlam', { wave: 11, zone: { index: 1, name: 'The Wing', startWave: 11 } });
     h.tick();
-    assert.equal(h.dom.slam.parentNode, round);
-    assert.equal(h.dom.slamTitle.textContent, 'THE WING');
-    assert.equal(h.dom.slamStars.textContent, '★★☆');
-    assert.ok(h.dom.slamSub.textContent);
-    assert.equal(count.textContent, '10 left');
-    h.dom.wideChapter.matches = false;
-    h.tick();
-    assert.equal(h.dom.slam.parentNode, h.dom.col);
-    h.dom.wideChapter.matches = true;
-    h.tick();
-    assert.equal(h.dom.slam.parentNode, round);
+    assert.equal(titled, true);
     h.tick(3);
-    assert.equal(h.dom.slam.parentNode, h.dom.col);
-    h.emit('swarm:roundSlam', { wave: 11, zone });
+    assert.equal(titled, false);
+    h.emit('swarm:roundSlam', { wave: 12 });
     h.tick();
-    assert.equal(h.dom.slam.parentNode, round);
+    assert.equal(titled, true);
   } finally {
     swarmJuiceHud.destroy();
   }
-  assert.deepEqual(round.children, [count]);
+  assert.equal(titled, false);
 });
 
 test('every centre piece is a child of the one column; none is its own layer', () => {
   const h = boot();
   const col = h.dom.root.children.find((c) => c.className === 'sf-sj__col');
   assert.ok(col, 'the column exists');
-  for (const k of ['calls', 'slam', 'tally', 'bossDown']) {
+  for (const k of ['calls', 'tally', 'bossDown']) {
     assert.equal(h.dom[k].parentNode, col, `${k} rides the column`);
   }
   for (const k of ['hero', 'boss']) {
@@ -130,26 +115,26 @@ test('Iron Maw’s live opening clears incidental callouts and does not replay t
 
 test('the CSS gives no centre piece a private vh offset', () => {
   const src = readFileSync(new URL('../src/ui/swarmJuiceHud.js', import.meta.url), 'utf8');
-  for (const cls of ['calls', 'slam', 'tally', 'bossdown']) {
+  for (const cls of ['calls', 'tally', 'bossdown']) {
     const rule = (src.match(new RegExp(`\\.sf-sj__${cls}\\s*\\{[^}]*\\}`)) || [''])[0];
     assert.ok(rule, `${cls} has a rule`);
     assert.doesNotMatch(rule, /position:absolute|top:\d+(\.\d+)?vh/, `${cls} must be a flow child`);
   }
 });
 
-test('round slam, clear tally, scoreboard and boss-down never show together', () => {
+test('round card, clear tally, scoreboard and boss-down never show together', () => {
   const h = boot();
   h.emit('swarm:roundSlam', { wave: 3 });
   h.emit('swarm:bossIntro', { name: 'Iron Maw', line: 'It eats ships.' });
   h.emit('swarm:roundClear', { wave: 2, tally: [{ label: 'KILLS', value: '9' }] });
   h.emit('swarm:scoreboardToggle');
   h.tick();
-  assert.deepEqual(h.shown(), ['slam'], 'the slam owns the lane');
+  assert.deepEqual(h.shown(), ['title'], 'the card owns the lane');
   h.emit('swarm:bossDown', { name: 'Iron Maw' });
   h.tick();
-  assert.deepEqual(h.shown(), ['bossDown'], 'BOSS DOWN outranks the slam');
+  assert.deepEqual(h.shown(), ['bossDown'], 'BOSS DOWN outranks the card');
   h.tick(3);
-  assert.equal(h.dom.card.hidden, true, 'a dead boss cannot take the lane');
+  assert.equal(h.dom.title.hidden, true, 'a dead boss cannot take the lane');
   swarmJuiceHud.destroy();
 });
 
@@ -711,6 +696,6 @@ test('round one leaves the count alone and saves the first latch for the records
   h.emit('run:waveStarted', { wave: 1 });
   h.emit('swarm:masteryStamp', { id: 'first_rope', text: 'HOOKED ONE' });
   h.tick();
-  assert.ok(h.dom.slam.hidden && h.dom.stamp.hidden);
+  assert.ok(!h.dom.title.hidden && h.dom.stamp.hidden, 'the episode title opens round one; the stamp waits');
   swarmJuiceHud.destroy();
 });

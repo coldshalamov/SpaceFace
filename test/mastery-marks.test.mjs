@@ -223,7 +223,7 @@ test('Adventure regression: the untouched inactive envelope paints the stamp thr
   assert.equal('hero' in dom, false,
     'the run plate owns the standing hero readout; the stamp layer builds no hero node');
   assert.equal(dom.calls.hidden, true, 'the stamp paints alone: no announcer callout beside it');
-  assert.equal(dom.slam.hidden, true, 'the stamp paints alone: no slam beside it');
+  assert.equal(dom.title.hidden, true, 'the stamp paints alone: no round card beside it');
 
   h.state.simTime = 5 + SWARM_MASTERY_STAMP_TTL_S + 0.01;
   swarmJuiceHud.update(1 / 60, h.state);
