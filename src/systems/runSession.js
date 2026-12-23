@@ -274,7 +274,9 @@ export const runSession = {
         this._handsThisBreak = carried && carried.pilot.offer ? 1 : 0;
         // Deal one at a time from the bank the pilot brought to this break.
         this._openingDraft = this._openingDraft && payload.previousPhase === 'loadout' && !!carried;
-        this._handLimit = carried && (this._openingDraft || isSwarmRuleset(carried.ruleset))
+        const firstBreak = carried?.wave === 1 && isSwarmRuleset(carried.ruleset)
+          && payload.previousPhase !== 'loadout';
+        this._handLimit = firstBreak ? 1 : carried && isSwarmRuleset(carried.ruleset)
           ? carried.pilot.banked : GAUNTLET_HANDS_PER_BREAK;
         this._refreshCarriedHandWildSlot(carried);
         this._dealPilotHand();
@@ -994,6 +996,7 @@ export const runSession = {
     if (state !== this.state) return false;
     const run = this._pilotRun(state);
     if (!run) return false;
+    if (isSwarmRuleset(run.ruleset) && run.wave === 1 && run.phase === 'draft') return false;
     if (!run.pilot.offer) {
       this._emit('run:pilotRerollRejected', { reason: 'no_offer' });
       return false;

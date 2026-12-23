@@ -625,9 +625,11 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   later.append(laterKey, make(doc, 'span', '', 'Later'));
   const run = state.run;
   const firstSwarmBreak = run?.ruleset === 'swarm' && run.phase === 'draft' && run.wave === 1;
-  bar.append(reroll, purse);
-  if (!firstSwarmBreak) bar.appendChild(later);
-  root.append(head, hand, heldStrip, championPreview, kilnStrip, status, bar);
+  root.append(head, hand);
+  if (!firstSwarmBreak) {
+    bar.append(reroll, purse, later);
+    root.append(heldStrip, championPreview, kilnStrip, status, bar);
+  } else root.appendChild(status);
   if (host && typeof host.appendChild === 'function') host.appendChild(root);
 
   let lastDevice, lastPadRevision;
@@ -773,7 +775,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
 
   function kilnOfferOf() {
     const r = state.run;
-    return r?.phase === 'draft' ? r.telemetry?.kilnOffer || null : null;
+    return !firstSwarmBreak && r?.phase === 'draft' ? r.telemetry?.kilnOffer || null : null;
   }
 
   function paintKilnBet() {
@@ -877,7 +879,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
     current = next;
     kicker.textContent = next.level != null ? `Level ${next.level}` : 'Level up';
     title.textContent = 'Pick one';
-    sub.textContent = next.banked > 1 ? `${next.banked} picks waiting` : '1 pick waiting';
+    sub.textContent = firstSwarmBreak ? '' : next.banked > 1 ? `${next.banked} picks waiting` : '1 pick waiting';
     rerollPrice.textContent = next.exhausted ? 'No new cards' : scrapWord(next.price);
     rerollPrice.className = 'pc__price';
     reroll.setAttribute('aria-disabled', next.canReroll ? 'false' : 'true');
@@ -920,7 +922,7 @@ export function createPilotCardsView({ state, bus, host, doc = globalThis.docume
   }
 
   function doReroll() {
-    if (closed || !current || pending) return false;
+    if (firstSwarmBreak || closed || !current || pending) return false;
     if (!current.canReroll) {
       status.textContent = current.exhausted ? 'No new cards available.'
         : `Re-roll needs ${scrapWord(current.price)} — you have ${scrapWord(current.credits)}.`;

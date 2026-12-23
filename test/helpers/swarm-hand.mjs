@@ -22,5 +22,8 @@ export function firstBreak(t, { level = 2, credits = 0 } = {}) {
   assert.equal(state.run.pilot.offer, null);
   go('cleanup');
   go('draft');
+  // Keep the opening deal, then exercise a later break with the whole bank available.
+  state.run.wave = 2;
+  session._handLimit = state.run.pilot.banked;
   return { state, bus };
 }
