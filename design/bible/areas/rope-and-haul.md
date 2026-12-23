@@ -54,13 +54,13 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-05 How long is the swing?
 
-**Decision.** In Swarm a caught body of two pilot masses or less winds in to 90 at 69 WU/s, unless you touch reel. The Rope never lengthens a shorter line. The Ranger uses 112. Over eight ships, pay out 2.5 each, 30 at most. Adventure has no automatic wind.
+**Decision.** In Swarm a caught body of two pilot masses or less winds in, or pays out, to 90 at 69 WU/s, unless you touch reel. One length every time is one swing to learn: a rock roped at 35 used to circle the ship at 35 with every enemy just out of reach (23 Dec, first real flight). The Ranger uses 112. Over eight ships, pay out 2.5 each, 30 at most. Adventure has no automatic wind.
 
 **Why.** The first crate must be swingable at once. A big ball should swing wide and slow.
 
 **Check.** A catch at 228 is at 90 in two seconds. A catch at 60 stays 60.
 
-**Now.** Not built — rows PLAY-ROPE-SWING-LENGTH and SIM-HAUL-LONG-ARM open.
+**Now.** Built for 90 (PLAY-ROPE-SWING-LENGTH). The longer line over eight ships waits on SIM-HAUL-LONG-ARM.
 
 **Picture.** No
 
@@ -146,13 +146,13 @@ letting go, keeping it through the breath. One builder, one job after another.
 
 ### ROPE-12 What does greed cost?
 
-**Decision.** On the Rope, meeting a wall, machine, boss or too-heavy ship at 90 or more shakes off the three outermost wrecks: one on Matinee, four on Late Show, five on No Refunds. At most once every 30 ticks. Off a ship or boss they scatter and can be caught again. From round 3 a wall, a machine or a lit Dart takes them for good, and from round 7 a Lancer's shot takes one: they break up 20 ticks later and pay nothing.
+**Decision.** On the Rope, meeting a machine, boss or too-heavy ship at 90 or more shakes off the three outermost wrecks: one on Matinee, four on Late Show, five on No Refunds. A wall is everywhere you swing, so it takes only one ship for every three aboard and never strips a haul of one or two (23 Dec: the first real flight lost every small haul to a scrape). At most once every 30 ticks. Off a ship or boss they scatter and can be caught again. From round 3 a wall, a machine or a lit Dart takes them for good, and from round 7 a Lancer's shot takes one: they break up 20 ticks later and pay nothing.
 
 **Why.** The loss is always the pieces you can see hanging furthest out.
 
 **Check.** The player winces before the wall, not after.
 
-**Now.** Partly — three come off on every stake, and a wall or a machine takes them for good from round 3 (SIM-HAUL-KNOCKS). The other counts come with SIM-STAKES-KNOW-THE-HAUL. The Dart and Lancer half waits for the owner's yes (row SIM-ENEMIES-CONTEST-THE-HAUL).
+**Now.** Partly — three come off on every stake, or a third of them at a wall, and a wall or a machine takes them for good from round 3 (SIM-HAUL-KNOCKS). The other counts come with SIM-STAKES-KNOW-THE-HAUL. The Dart and Lancer half waits for the owner's yes (row SIM-ENEMIES-CONTEST-THE-HAUL).
 
 **Picture.** No
 
