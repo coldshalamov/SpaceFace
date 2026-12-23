@@ -337,7 +337,6 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'station:navigate',
   'storage:health',
   'survivalArena:stormPresented',
-  'swarm:announce',
   'swarm:bossMove',
   'swarm:scoreboardToggle',
   'swarm:teachRetired',
@@ -384,4 +383,4 @@ export const KNOWN_UNFORWARDED_BUS_EVENTS = new Set([
   'watch:changed',
 ]);
 
-// provenance: census=249 dynamic=42 legacy=19 excluded=9 total=249 knownUnforwarded=99
+// provenance: census=248 dynamic=42 legacy=19 excluded=9 total=248 knownUnforwarded=99

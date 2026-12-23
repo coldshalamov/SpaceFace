@@ -17,7 +17,7 @@
 | `src/characters/` | `src/characters/bellhopRules.js` | Pure rules for Bracket, Ravel, Rubric, Ruckus, Solstice, and Red Kite. | `src/characters/AGENTS.md` |
 | `src/chronicler/` | `src/systems/chronicler.js` | Evidence archive for `state.chronicler`. `src/systems/chronicler.js` is the only writer. | `src/chronicler/AGENTS.md` |
 | `src/combat/` | `src/systems/combat.js` | The shared mechanics library behind the registered `src/systems/combat.js`: weapons, attachments, damage, targeting, cues and contacts. | `src/combat/AGENTS.md` |
-| `src/contracts/` | `src/contracts/combatLabBuildCode.js` | Not the mission board. | `src/contracts/AGENTS.md` |
+| `src/contracts/` | `src/contracts/combatLabSetupSchema.js` | Not the mission board. | `src/contracts/AGENTS.md` |
 | `src/core/` | `src/core/gameState.js` | Core owns state creation, the event bus, fixed-step loop, system registry, lifetime/physics authority, and shared low-level contracts. | `src/core/AGENTS.md` |
 | `src/data/` | `src/data/factions/index.js` | Data-driven definitions and stable content ids. | `src/data/AGENTS.md` |
 | `src/economy/` | `src/systems/economy.js` | Pure market, customs, freight, and resource-budget math. `src/systems/economy.js` is the only credits writer and the only stock writer. | `src/economy/AGENTS.md` |
