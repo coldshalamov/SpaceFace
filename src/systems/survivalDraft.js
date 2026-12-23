@@ -136,6 +136,12 @@ function prettyDefId(defId) {
   return String(defId).replace(/^(wpn|mod)_/, '').replace(/_/g, ' ');
 }
 
+function benchSells(run, offer) {
+  return run?.phase === 'draft' || (run?.phase === 'refit' && isSwarmRuleset(run.ruleset)
+    && (offer?.kind === SWARM_HULL_OFFER_KIND || offer?.id === SWARM_HULL_PATCH.offerId
+      || ['payload', 'ordnance', 'callin'].includes(offer?.service)));
+}
+
 export const survivalDraft = {
   name: 'survivalDraft',
 
@@ -188,6 +194,10 @@ export const survivalDraft = {
   /** Live offers for the draft surface. Empty when no draft is open. */
   currentOffers() {
     const run = liveSurvivalRun(this.state);
+    if (run?.phase === 'refit') {
+      if (this._resolved || !isSwarmRuleset(run.ruleset)) return [];
+      return this._pricedExtras(run, this._activeLoadout(), []);
+    }
     const held = heldDefIds(this.state);
     const offers = (this._offers ? this._offers.slice() : [])
       // A demoed row stays on the shelf though its defId now reads "held" — the trial copy is
@@ -246,12 +256,18 @@ export const survivalDraft = {
         unavailableReason: purchased ? (purchaseStatus || 'Fitted') : fitRefusal || (!legal ? 'No compatible slot' :
           run.credits < price ? `Save ${price - run.credits} more cr` : null) };
     });
+    return this._pricedExtras(run, loadout, rows);
+  },
+
+  _pricedExtras(run, loadout, rows) {
+    const challenge = compileChallenge(run.seed, run.arenaMutators, run.ruleset);
+    if (challenge.skipDraft) return [];
     const shown = new Set(rows.map((row) => row.id));
     // Hull and service rows never come out of offerDraft's slot legality — each carries its own
     // live check, re-read on every refresh so a weld stops offering once the hull is sound and a
     // hull row goes quiet while you are standing in it.
     for (const entry of this._armoryExtras(loadout, run)) {
-      if (shown.has(entry.id)) continue;
+      if (!benchSells(run, entry) || shown.has(entry.id)) continue;
       const purchased = this._purchased?.has(entry.id) === true;
       const blocked = entry.kind === SWARM_HULL_OFFER_KIND && entry._locked
         ? (entry._earnText || 'Earned, not bought.')
@@ -285,10 +301,10 @@ export const survivalDraft = {
     // The shelf is re-derived on every refresh — hull and service rows included — so the
     // contract's offer law (physics_only) is judged on the finished stock the player can
     // actually buy, not only on the cards dealt at open.
-    const legalRows = filterDraftOffers(rows, compileChallenge(run.seed, run.arenaMutators, run.ruleset));
+    const legalRows = filterDraftOffers(rows, challenge);
     // Lead with an answer to the next room, from real, priced stock on this hull.
     // Rerolling explicitly trades the curated cards for the normal seeded hand.
-    if (!this._rerolls && !run.telemetry?.circuit && (run.wave === 10 || run.wave === 20)) {
+    if (run.phase === 'draft' && !this._rerolls && !run.telemetry?.circuit && (run.wave === 10 || run.wave === 20)) {
       return this._benchShelf(legalRows, run.wave);
     }
     return legalRows;
@@ -409,7 +425,7 @@ export const survivalDraft = {
     const saved = this._preparationReceipt;
     if (!saved || !saved.lifetime || saved.lifetime !== runLifetime(this.state?.run) || saved.player !== this.state?.player
       || saved.value.generation !== this._armoryGeneration || saved.value.wave !== this._wave
-      || this.state?.run?.phase !== 'draft' || this._resolved) return null;
+      || !benchSells(this.state?.run, saved.offer) || this._resolved) return null;
     return { ...saved.value };
   },
 
@@ -418,7 +434,7 @@ export const survivalDraft = {
   _preparationCurrent(pending, { allowHullChange = false } = {}) {
     return !!pending && !!pending.lifetime && pending.lifetime === runLifetime(this.state?.run) && pending.player === this.state?.player
       && pending.generation === this._armoryGeneration && pending.wave === this._wave
-      && this.state.run.phase === 'draft'
+      && benchSells(this.state.run, pending.offer)
       && (allowHullChange || pending.ship === this.state.player.ownedShips?.[this.state.player.activeShipIndex])
       && ((pending.offer?.service !== 'weld' && pending.offer?.service !== 'hull_patch')
         || pending.entity === this._playerEntity());
@@ -439,7 +455,7 @@ export const survivalDraft = {
       text: this._notice || (outcome === 'accepted' ? 'Preparation complete.'
         : outcome === 'pending' ? 'Preparation in progress.' : 'Preparation refused.'),
     });
-    this._preparationReceipt = { lifetime: pending.lifetime, player: pending.player, value };
+    this._preparationReceipt = { lifetime: pending.lifetime, player: pending.player, offer, value };
   },
 
   _reset() {
@@ -602,7 +618,14 @@ export const survivalDraft = {
     if (!run) return;
     this._notice = null;
     this._wave = run.wave;
-    this._emit('run:refitOffered', { wave: run.wave, loadout: this._activeLoadout() });
+    this._clearTrials();
+    this._armoryGeneration++;
+    this._preparationReceipt = null;
+    this._purchased = new Set();
+    this._resolved = false;
+    const loadout = this._activeLoadout();
+    this._offers = this.currentOffers();
+    this._emit('run:refitOffered', { wave: run.wave, loadout, offers: this._offers.map(o => ({ ...o })) });
     this._openScreen(CRUCIBLE_REFIT_SCREEN_ID);
   },
 
@@ -716,7 +739,7 @@ export const survivalDraft = {
           && quote.slotIndex === pending.slotIndex && quote.kind === pending.kind;
         if (!this._preparationCurrent(preparation) || !sameQuote) {
           // The old run may already have been discarded by a callback. Never credit its successor.
-          if (preparation.lifetime === runLifetime(this.state?.run) && this.state.run.phase === 'draft') {
+          if (preparation.lifetime === runLifetime(this.state?.run) && benchSells(this.state.run, pending)) {
             this._emit('run:awardRequested', { credits: pending.price, reason: 'crucible:purchaseRefund' });
           }
           this._notice = 'The selected build changed. Inspect the current offer before preparing it.';
@@ -814,6 +837,12 @@ export const survivalDraft = {
    */
   resolvePick(request) {
     const run = liveSurvivalRun(this.state);
+    if (run?.phase === 'refit' && isSwarmRuleset(run.ruleset)) {
+      const offerId = request?.offerId;
+      if (!this._resolved && this._purchase(offerId, request?.quote)) return true;
+      this._emit('run:draftPickRejected', { wave: run.wave, offerId, reason: 'refused' });
+      return false;
+    }
     if (!run || run.phase !== 'draft') return false;
     if (this._resolved) return false;
     if (this._preparationPending) return false;
@@ -1214,6 +1243,7 @@ export const survivalDraft = {
       extras.push({
         id: entry.offerId, kind: SWARM_SERVICE_OFFER_KIND, service: 'payload',
         payloadId: entry.id, payloadSocketIndex: socketIndex,
+        _payloadHeld: fittedIndex >= 0 ? cell.count : 0,
         verb: entry.verb, name: entry.name, blurb: entry.blurb,
         price: swarmTierPrice(entry.tier), category: 'Service',
         slotLabel: cell && cell.id !== entry.id
@@ -1587,7 +1617,7 @@ export const survivalDraft = {
       const restoredHull = Math.max(0, Math.round(entity.hull - before));
       this._emit('service:completed', { type: 'repair', restoredHull, restoredArmor: 0 });
       this._purchased.add(pending.id);
-      this._notice = `Patched +${restoredHull} hull. The weld can still take it the rest of the way.`;
+      this._notice = `Patched +${restoredHull} hull.`;
       this._emit('run:shopPurchased', { wave: this._wave, offerId: pending.id, price: pending.price });
       return;
     }
@@ -1615,7 +1645,7 @@ export const survivalDraft = {
       const entry = SWARM_BOMB_OFFERS.find((row) => row.offerId === pending.id
         && row.id === pending.payloadId);
       const rackOwner = this.registry?.get?.('bombs');
-      if (!run || run.phase !== 'draft' || !isSwarmRuleset(run.ruleset) || !entry
+      if (!benchSells(run, pending) || !isSwarmRuleset(run.ruleset) || !entry
         || !rackOwner?.grantSwarmPayloadMagazine?.({
           socketIndex: pending.payloadSocketIndex, payloadId: entry.id,
         })) {
@@ -1632,7 +1662,7 @@ export const survivalDraft = {
       // is one more count on the run's own ledger. Every refusal refunds.
       const run = liveSurvivalRun(this.state);
       const entry = swarmCallinById(pending.callinId);
-      if (!run || run.phase !== 'draft' || !entry || entry.offerId !== pending.id) {
+      if (!benchSells(run, pending) || !entry || entry.offerId !== pending.id) {
         refund(`That charge is no longer on the shelf. ${pending.price} cr refunded.`);
         return;
       }
@@ -2044,6 +2074,9 @@ export const survivalDraft = {
   closeRefit() {
     const run = liveSurvivalRun(this.state);
     if (!run || run.phase !== 'refit') return false;
+    if (this._resolved || this._preparationPending) return false;
+    this._resolved = true;
+    this._offers = null;
     this._closeScreen(CRUCIBLE_REFIT_SCREEN_ID);
     this._emit('run:refitClosed', { wave: run.wave });
     return true;

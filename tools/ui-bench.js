@@ -432,6 +432,10 @@ function benchOwnerBus(gameState) {
     on: () => () => {},
     emit(event, payload) {
       const owner = benchDraftOwner;
+      if (['run:shopPurchased', 'run:draftPickRejected', 'run:refitChanged'].includes(event)) {
+        bus.emit(event, payload);
+        return;
+      }
       if (event === 'run:draftResolved' && benchOwnerLive) {
         bus.emit('ui:closeScreen', { id: 'crucibleDraft' });
         return;
@@ -496,11 +500,16 @@ function seedCrucibleRun(gameState, { ruleset, phase, wave, credits, score, fitt
   owner._reset();
   benchDraftOwner = owner;
   if (phase === 'draft') owner._openDraft();
-  else if (phase === 'refit') owner._openRefit();
+  else if (phase === 'refit') {
+    const pilot = gameState.entities.get(gameState.playerId);
+    if (pilot) Object.assign(pilot, { hull: 60, hullMax: 100 });
+    owner._openRefit();
+  }
   benchOwnerUnsubs.push(
     bus.on('run:draftPickRequested', (p) => owner.resolvePick(p)),
     bus.on('run:draftRerollRequested', () => owner.requestReroll()),
     bus.on('run:refitFitRequested', (p) => owner.refitFit(p)),
+    bus.on('run:refitSellRequested', (p) => owner.refitSell(p)),
     bus.on('run:refitStripRequested', (p) => owner.refitStrip(p)),
   );
 }

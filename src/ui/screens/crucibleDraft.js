@@ -38,9 +38,7 @@ import { WEAPONS } from '../../data/weapons.js';
 import { formatWeaponShopFigures } from '../../data/gunFamilies.js';
 import { hasTowRating, towClassMassFor } from '../../systems/shipCapabilities.js';
 import { getDerivedStats } from '../../systems/ships.js';
-import { handlingRawFor, shipStatDef, shipStatSheet, statScoreFor, statTenthsFor } from '../ship/shipStats.js';
-import { shipSheetHtml, ensureShipSheetStyles } from '../ship/shipSheet.js';
-import { traitPreview, traitTagsText } from '../ship/traitTags.js';
+import { handlingRawFor, shipStatDef, statScoreFor, statTenthsFor } from '../ship/shipStats.js';
 import {
   bankableRunCredits,
   canExtract,
@@ -67,10 +65,7 @@ import { crucibleFittingDescription } from '../crucibleCombatReadout.js';
 import { decorateEntityNode, entityLabel } from '../entityResolver.js';
 import { createStationRow } from '../orrery/stopDial.js';
 import { svg, lightPath } from '../orrery/svg.js';
-import { createHullSchematic } from '../orrery/hullSchematic.js';
 import { hullPosterUrl } from '../hullPosters.js';
-import { loadHullPosterManifest, markForSlot } from '../ship/hullPoster.js';
-import { separateBeads } from '../ship/calloutLayout.js';
 import { createSlotJig } from '../orrery/slotJig.js';
 import { equipmentSvg } from '../orrery/equipmentGlyphs.js';
 import { equipmentPlate } from '../orrery/armoryIllustrations.js';
@@ -557,254 +552,6 @@ export function plainWeaponComparison(spareDefId, siblingSpares = [], fittedRows
   return { sentence: phrase, spare: mine, ref };
 }
 
-/**
- * Ring-free ship diagram for the Swarm Bench: the Cycles top-down hull picture with clickable
- * numbered pins placed at the hull's real projected sockets. Zero concentric circles or dials.
- */
-function createBenchShipView({ host, stage, onPick }) {
-  const doc = host && host.ownerDocument;
-  if (!doc || typeof doc.createElement !== 'function') {
-    return { update() {}, light() {}, dispose() {} };
-  }
-  const head = el('div', 'sf-bench__ship-head');
-  const titleEl = el('span', 'sf-bench__ship-name', '');
-  const countEl = el('span', 'sf-bench__ship-count', '');
-  head.appendChild(titleEl);
-  head.appendChild(countEl);
-
-  const canvas = el('div', 'sf-bench__ship-canvas');
-  const img = el('img', 'sf-bench__ship-img');
-  img.alt = '';
-  img.decoding = 'async';
-  img.draggable = false;
-  img.hidden = true;
-  const pins = el('div', 'sf-bench__pins');
-  pins.setAttribute('role', 'group');
-  pins.setAttribute('aria-label', 'Ship slots');
-  canvas.appendChild(img);
-  canvas.appendChild(pins);
-  host.appendChild(head);
-  host.appendChild(canvas);
-
-  let manifest = null;
-  let currentHullId = null;
-  let currentNodes = [];
-  let litIndex = -1;
-  let disposed = false;
-  let pinButtons = [];
-  let resizeObserver = null;
-
-  const markSettled = () => {
-    if (disposed || !host || !host.classList) return;
-    host.classList.add('orr-hull--settled');
-  };
-
-  img.addEventListener('load', () => {
-    if (disposed) return;
-    img.hidden = false;
-    placePins();
-    markSettled();
-  });
-  img.addEventListener('error', () => {
-    if (disposed) return;
-    if (currentHullId && img.dataset.fallback !== '1') {
-      const alt = hullPosterUrl(currentHullId, 'jig');
-      if (alt && img.src !== alt) {
-        img.dataset.fallback = '1';
-        img.src = alt;
-        return;
-      }
-    }
-    img.hidden = true;
-    markSettled();
-  });
-  loadHullPosterManifest().then((m) => {
-    if (disposed) return;
-    manifest = m;
-    placePins();
-    markSettled();
-  });
-  // The pins' spacing is measured in pixels, so it is laid out again when the picture is resized.
-  if (typeof ResizeObserver === 'function') {
-    resizeObserver = new ResizeObserver(() => placePins());
-    resizeObserver.observe(pins);
-  }
-
-  function slotPoints(hullId, nodes) {
-    const entry = manifest && manifest.hulls && manifest.hulls[hullId] && manifest.hulls[hullId].top;
-    const marks = entry && entry.marks ? entry.marks : null;
-    // One step is a lit pin (24px scaled 1.14) plus a 4px gap, as a share of the square pin box.
-    const step = ((28 + 4) / (pins.clientHeight || 343)) * 100;
-    const seen = new Map();
-    // Each slot's own socket, unspread (count 1): a socket that several slots share is found below.
-    const sockets = nodes.map((n) => {
-      const ord = seen.get(n.slotType) || 0;
-      seen.set(n.slotType, ord + 1);
-      return marks ? markForSlot(marks, n.slotType, ord, 1) : null;
-    });
-    const sharing = new Map();
-    sockets.forEach((uv, i) => {
-      if (!uv) return;
-      const key = `${uv[0]},${uv[1]}`;
-      if (!sharing.has(key)) sharing.set(key, []);
-      sharing.get(key).push(i);
-    });
-    const raw = nodes.map((n, i) => {
-      const uv = sockets[i];
-      if (uv) {
-        const x = uv[0] * 100;
-        let y = uv[1] * 100;
-        // Slots that share one socket (the Hornet's three nose guns, its two dorsal utilities) run
-        // down the hull's centreline from it, one pin under the next, instead of fanning sideways
-        // off a nose only a pin wide. A stack that would run past the bottom edge starts higher.
-        const group = sharing.get(`${uv[0]},${uv[1]}`);
-        if (group.length > 1) {
-          const top = Math.max(12, Math.min(y, 88 - (group.length - 1) * step));
-          y = top + group.indexOf(i) * step;
-        }
-        return { x, y };
-      }
-      const col = i % 2 === 0 ? 30 : 70;
-      const row = 20 + Math.floor(i / 2) * (60 / Math.max(1, Math.ceil(nodes.length / 2) - 1));
-      return { x: col, y: Math.min(84, row) };
-    });
-    // The least gap between any two pins is one step, so a stack is never pushed further apart.
-    const separated = separateBeads(raw, step - 0.01);
-    return separated.map((p) => ({
-      x: Math.max(12, Math.min(88, p.x)),
-      y: Math.max(12, Math.min(88, p.y)),
-    }));
-  }
-
-  function placePins() {
-    if (disposed) return;
-    pins.innerHTML = '';
-    pinButtons = [];
-    if (!currentNodes.length) return;
-    const pts = slotPoints(currentHullId, currentNodes);
-    currentNodes.forEach((node, i) => {
-      const b = el('button', `sf-bench__pin is-${node.state}${i === litIndex ? ' is-lit' : ''}`, String(i + 1));
-      b.type = 'button';
-      b.style.left = `${pts[i].x.toFixed(1)}%`;
-      b.style.top = `${pts[i].y.toFixed(1)}%`;
-      b.dataset.slotIndex = String(i);
-      b.setAttribute('aria-pressed', String(i === litIndex));
-      b.setAttribute('aria-label', node.ariaLabel || `Slot ${i + 1}`);
-      b.title = node.ariaLabel || `Slot ${i + 1}`;
-      b.addEventListener('click', () => {
-        if (typeof onPick === 'function') onPick(i);
-      });
-      pins.appendChild(b);
-      pinButtons.push(b);
-    });
-  }
-
-  return {
-    update({ hullId, hullName, nodes, lit }) {
-      if (disposed) return;
-      currentNodes = Array.isArray(nodes) ? nodes : [];
-      litIndex = Number.isInteger(lit) ? lit : -1;
-      const fitted = currentNodes.filter((n) => n.state === 'fitted').length;
-      titleEl.textContent = hullName || 'Ship';
-      countEl.textContent = currentNodes.length ? 'Select a slot' : '';
-      if (hullId !== currentHullId) {
-        currentHullId = hullId || null;
-        img.dataset.fallback = '0';
-        const url = currentHullId ? (hullPosterUrl(currentHullId, 'top') || hullPosterUrl(currentHullId, 'jig')) : null;
-        if (url) {
-          img.hidden = false;
-          img.src = url;
-        } else {
-          img.hidden = true;
-        }
-      }
-      placePins();
-      if (typeof requestAnimationFrame === 'function') requestUiFrame(markSettled);
-      else markSettled();
-    },
-    light(index) {
-      litIndex = Number.isInteger(index) ? index : -1;
-      pinButtons.forEach((b, i) => {
-        const on = i === litIndex;
-        b.classList.toggle('is-lit', on);
-        b.setAttribute('aria-pressed', String(on));
-      });
-    },
-    dispose() {
-      disposed = true;
-      pinButtons = [];
-      if (resizeObserver) { resizeObserver.disconnect(); resizeObserver = null; }
-    },
-  };
-}
-
-/**
- * INF-036 drawn: two short scales under a hardpoint's weapon spares -- sustained fire and shove --
- * one tick per spare, the chosen one lit and read out. Null where fewer than two spares carry both
- * figures, and where there is no SVG (node tests); the sentence stays for the ear either way.
- */
-function spareScales(spares) {
-  if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return null;
-  const entries = (Array.isArray(spares) ? spares : []).map((spare) => {
-    const def = spare && WEAPON_DEF_BY_ID.get(spare.defId);
-    return { id: String(spare && spare.instanceId), dps: finiteNum(def && def.dps), impulse: finiteNum(def && def.impulsePerHit) };
-  }).filter((e) => e.dps != null && e.impulse != null);
-  if (entries.length < 2) return null;
-  const NS = 'http://www.w3.org/2000/svg';
-  const node = (tag, attrs) => {
-    const n = document.createElementNS(NS, tag);
-    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, String(v));
-    return n;
-  };
-  const W = 300; const x0 = 62; const x1 = 222;
-  const root = node('svg', { viewBox: `0 0 ${W} 58`, width: W, height: 58, class: 'orr-svg orr-hp__scales', 'aria-hidden': 'true' });
-  const readouts = [];
-  const ticks = [];
-  [['dps', 'Fire', 17], ['impulse', 'Impact', 45]].forEach(([key, word, y]) => {
-    const max = Math.max(...entries.map((e) => e[key])) || 1;
-    const label = node('text', { x: 0, y: y + 4, class: 'orr-hp__scale-word' });
-    label.textContent = word.toUpperCase();
-    root.appendChild(label);
-    // the track from zero to the best spare on this axis, its best figure at the end
-    root.appendChild(node('path', { d: `M ${x0} ${y} L ${x1} ${y}`, class: 'orr-hp__track' }));
-    root.appendChild(node('path', { d: `M ${x0} ${y - 4} L ${x0} ${y + 4}`, class: 'orr-hp__track-end' }));
-    const top = node('text', { x: x1, y: y - 7, class: 'orr-hp__scale-max', 'text-anchor': 'end' });
-    top.textContent = shortNum(max);
-    root.appendChild(top);
-    for (const e of entries) {
-      const x = x0 + ((x1 - x0) * e[key]) / max;
-      const tick = node('path', { d: `M ${x.toFixed(1)} ${y - 5} L ${x.toFixed(1)} ${y + 5}`, class: 'orr-hp__tick', 'data-id': e.id });
-      ticks.push(tick);
-      root.appendChild(tick);
-    }
-    const readout = node('text', { x: x1 + 12, y: y + 5, class: 'orr-hp__scale-val' });
-    const delta = node('tspan', { class: 'orr-hp__scale-delta', dx: 6 });
-    readouts.push([readout, delta, key]);
-    root.appendChild(readout);
-  });
-  return {
-    el: root,
-    update(chosenId) {
-      const chosen = entries.find((e) => e.id === String(chosenId)) || entries[0];
-      for (const t of ticks) {
-        const on = t.getAttribute('data-id') === chosen.id;
-        t.classList.toggle('is-chosen', on);
-        // the chosen mark stands taller than the rest
-        const d = t.getAttribute('d').split(' ');
-        const y = (Number(d[2]) + Number(d[5])) / 2;
-        t.setAttribute('d', `M ${d[1]} ${y - (on ? 7 : 5)} L ${d[4]} ${y + (on ? 7 : 5)}`);
-      }
-      for (const [readout, delta, key] of readouts) {
-        const best = Math.max(...entries.filter((e) => e !== chosen).map((e) => e[key]));
-        const diff = chosen[key] - best;
-        readout.textContent = shortNum(chosen[key]);
-        delta.textContent = diff === 0 ? '' : `${diff > 0 ? '+' : '−'}${shortNum(Math.abs(diff))}`;
-        readout.appendChild(delta);
-      }
-    },
-  };
-}
-
 /** An SVG node, or null where there is no SVG (node tests). */
 function svgNode(tag, attrs = {}) {
   if (typeof document === 'undefined' || typeof document.createElementNS !== 'function') return null;
@@ -1187,6 +934,10 @@ const ARMORY_RESULT_REFRESH_EVENTS = Object.freeze([
 
 const REFIT_RESULT_REFRESH_EVENTS = Object.freeze([
   'run:refitChanged',
+  'run:shopPurchased',
+  'run:draftPickRejected',
+  ['run:spendRejected', p => p?.reason === 'crucible:purchase'],
+  ['run:awarded', p => p?.reason === 'crucible:purchaseRefund'],
   'run:partialBanked',
   ['run:spendRejected', (payload) => payload?.reason === 'partial_bank'],
   ['run:awarded', (payload) => payload?.reason === 'partial_bank_refund'],
@@ -2796,389 +2547,88 @@ export const crucibleRefitScreen = {
 
   mount(rootEl, ctx) {
     this._root = rootEl;
+    this._ctx = ctx;
     this._pendingRefit = null;
-    this._refitResultOff?.();
-    // Keep the acknowledgement listener while another screen covers the refit. Its normal
-    // visible-screen receipt subscription owns repainting after the read model has landed.
-    this._refitResultOff = ctx.bus.on('run:refitChanged', (receipt) => {
-      if (receipt?.requestId === this._pendingRefit?.requestId) this._pendingRefit = null;
-    });
-    rootEl.innerHTML = '';
-    this._spareChoice = new Map(); // INF-060: chosen spare per hardpoint, kept across refreshes.
-    rootEl.classList.add('k-screen', 'k-screen--stage', 'sf-crucible', 'sf-crucible-refit');
-    injectOrreryScreens();
-    injectCruciblePreparation();
+    this._selection = {};
+    this._ackOff?.forEach(off => off());
+    const answer = (receipt) => {
+      if (this._pendingRefit?.offerId && (!receipt.offerId || receipt.offerId === this._pendingRefit.offerId)) {
+        this._pendingRefit = null;
+      }
+    };
+    // Keep listening across Help / Settings. A paused worker can answer under either.
+    this._ackOff = [
+      ctx.bus.on('run:refitChanged', receipt => {
+        if (receipt?.requestId && receipt.requestId === this._pendingRefit?.requestId) this._pendingRefit = null;
+      }),
+      ctx.bus.on('run:shopPurchased', answer),
+      ctx.bus.on('run:draftPickRejected', answer),
+      ctx.bus.on('run:spendRejected', p => { if (p.reason === 'crucible:purchase') answer(p); }),
+    ];
     injectCrucibleRefitLayouts(rootEl.ownerDocument || document);
-    rootEl.classList.add('orr-crucible');
-    rootEl.dataset.kReady = '0';
-    rootEl.dataset.stamp = 'SWARM / REFIT';
+    rootEl.textContent = '';
+    rootEl.classList.add('k-screen', 'sf-workshop');
     rootEl.setAttribute('role', 'dialog');
     rootEl.setAttribute('aria-modal', 'true');
-    rootEl.setAttribute('aria-labelledby', 'sf-crucible-refit-title');
-
-    const title = el('header', 'k-title');
-    const headRow = el('div', 'sf-bench__head-row');
-    const headLeft = el('div', 'sf-bench__head-left');
-    const kicker = el('p', 'sf-bench__kicker', '');
-    headLeft.appendChild(kicker);
-    this._benchKicker = kicker;
-    const h = el('h1', 'k-display k-t-title', 'Refit');
-    h.id = 'sf-crucible-refit-title';
-    headLeft.appendChild(h);
-    headRow.appendChild(headLeft);
-
-    const headMeta = el('div', 'sf-bench__head-meta');
-    const fitPill = el('p', 'sf-bench__pill sf-bench__pill--fit');
-    const fitVal = el('span', 'sf-bench__pill-val', '');
-    const fitLbl = el('span', 'sf-bench__pill-lbl', 'fitted');
-    fitPill.append(fitVal, fitLbl);
-    const walletPill = el('p', 'sf-bench__pill sf-bench__pill--wallet');
-    const walletVal = el('span', 'sf-bench__pill-val', '');
-    const walletLbl = el('span', 'sf-bench__pill-lbl', 'Scrap');
-    walletPill.append(walletVal, walletLbl);
-    headMeta.append(fitPill, walletPill);
-    headRow.appendChild(headMeta);
-    title.appendChild(headRow);
-    this._benchFitVal = fitVal;
-    this._benchWalletVal = walletVal;
-    this._benchWalletPill = walletPill;
-
-    title.appendChild(el('p', 'k-t-emph k-62 sf-cru-sub',
-      'Strip a fitting, or choose any spare the run has earned and fit it.'));
-    rootEl.appendChild(title);
-    // The owner's word on a refused fit or strip, under the title where the eye starts.
-    const note = el('p', 'k-sentence sf-cru-note', '');
-    note.setAttribute('role', 'status');
-    note.setAttribute('aria-live', 'polite');
-    title.appendChild(note);
-    this._note = note;
-    // SWARM-04 §6.5 — the refit bench is the armory's zone boundary: the round after a
-    // wave-10 refit opens the next zone, so the preview rides here too.
-    const preview = el('p', 'k-sentence sf-cru-preview', '');
-    preview.hidden = true;
-    title.appendChild(preview);
-    this._preview = preview;
-
-    // .k-stage — one row per hardpoint: its name, what is fitted beneath, the spare words and the
-    // verb. ORRERY §6: the rows are the labels of a hull on the jig — the run's ship in plan at the
-    // centre, each hardpoint a node on its real socket, each label on a leader round the ship, and
-    // the Hand on the rim at the hardpoint you are on (src/ui/orrery/hullSchematic.js). Where the
-    // hull has no plan render the rows keep their column.
-    const stage = el('section', 'k-stage k-stage--scroll sf-cru-stage orr-refit-stage');
-    const rows = el('ul', 'k-rows sf-cru-rows');
-    rows.style.setProperty('--k-row-cols', 'minmax(0, 1fr) auto');
-    rows.setAttribute('aria-label', 'Loadout slots');
-    stage.appendChild(rows);
-    this._rows = rows;
-
-    // Swarm Bench companion pane: the ship's top-down picture with clickable slot pins (no rings)
-    // and the selected slot's plain comparison, spare picker, and single Sell action.
-    const aside = el('aside', 'sf-bench__aside');
-    aside.setAttribute('aria-label', 'Ship and selected slot');
-    const shipCard = el('div', 'sf-bench__ship-card');
-    const inspector = el('div', 'sf-bench__inspector');
-    // TRAITS-UI-1: the ship's six traits sit with the ship picture, not in a corner of the slot
-    // list. One compact sheet, painted over the current fit and ghosted with the selected slot's
-    // change; the gear rows and their inspector carry the same move in words.
-    const traits = el('div', 'sf-bench__traits');
-    traits.setAttribute('aria-label', 'Ship traits');
-    this._benchTraits = traits;
-    aside.append(shipCard, inspector);
-    stage.appendChild(aside);
-    this._benchAside = aside;
-    this._benchInspector = inspector;
-    this._benchSell = null;
-    this._benchSellFoot = null;
-    this._benchData = [];
-    this._benchShip = createBenchShipView({
-      host: shipCard,
-      stage,
-      onPick: (index) => {
-        this._selectBenchSlot(index, { focusRow: true });
-      },
-    });
-    // The traits block belongs between the ship's name and its picture: the picture keeps the
-    // room it had below, and the six readings read before the eye reaches the hull.
-    if (typeof shipCard.insertBefore === 'function') {
-      const canvas = typeof shipCard.querySelector === 'function' ? shipCard.querySelector('.sf-bench__ship-canvas') : null;
-      shipCard.insertBefore(traits, canvas);
-    }
-    ensureShipSheetStyles(rootEl.ownerDocument || globalThis.document);
-
-    rootEl.appendChild(stage);
-    rootEl.classList.add('orr-refit');
-    this._lit = null;
-    this._jig = createHullSchematic({
-      host: stage,
-      avoid: () => [rootEl.querySelector('.k-title'), rootEl.querySelector('.k-foot')],
-      // a node on the ship is a way to its hardpoint: focus moves to that label's choice
-      onPick: (index) => {
-        const row = rows.children[index];
-        const target = row && (row.querySelector('[data-spare][aria-checked="true"]')
-          || row.querySelector('.sf-cru-act:not([hidden]):not(:disabled)') || row.querySelector('button'));
-        this._lit = index;
-        if (this._jig) this._jig.light(index);
-        if (target && typeof target.focus === 'function') target.focus();
-      },
-    });
-    // The Hand follows the player: the hardpoint under the pointer or holding focus is lit.
-    const lightRow = (event) => {
-      const rowEl = event && event.target && event.target.closest ? event.target.closest('.sf-cru-row') : null;
-      if (!rowEl) return;
-      const index = [...rows.children].indexOf(rowEl);
-      if (index < 0) return;
-      if (this._isSwarmBench) {
-        // On Swarm Bench, only focus/click selects a slot so moving the mouse toward the right-hand
-        // inspector never accidentally switches slots on the way over.
-        if (event.type === 'pointerover') return;
-        // Focus only lights the row and its pin. Repainting the inspector on every Tab stop
-        // changed which controls exist ahead of the walk (and relabelled Sell), so Shift+Tab met
-        // different keys than Tab. A click, a row key or Right-arrow selects the slot for real.
-        this._benchData.forEach((entry, i) => {
-          if (entry.item && entry.item.classList) entry.item.classList.toggle('is-lit', i === index);
-        });
-        if (this._benchShip) this._benchShip.light(index);
-        return;
-      }
-      if (!this._jig) return;
-      if (event.type === 'pointerover' && typeof performance !== 'undefined'
-        && performance.now() - this._jig.laidOutAt() < 420) return;
-      this._lit = index;
-      this._jig.light(index);
-    };
-    rows.addEventListener('focusin', lightRow);
-    if (this._isSwarmBench) {
-      // Capture: the slot is selected before the row key's own handler reads it.
-      rows.addEventListener('click', (event) => {
-        const rowEl = event.target && event.target.closest ? event.target.closest('.sf-cru-row') : null;
-        const index = rowEl ? [...rows.children].indexOf(rowEl) : -1;
-        if (index >= 0 && index !== this._lit) this._selectBenchSlot(index);
-      }, true);
-    }
-    rows.addEventListener('pointerover', lightRow);
-
-    this._ctx = ctx;
-    this.refresh(ctx);
-
-    const foot = el('footer', 'k-foot sf-cru-foot');
-    const words = el('ul', 'k-words k-words--row');
-    words.setAttribute('aria-label', 'Refit');
-    // Each key carries its consequence in fine print beneath it (refitFootLines), so a stranger
-    // reads what the key DOES, not three verbs that sound alike.
-    const keyNote = (li) => {
-      const line = el('p', 'k-t-fine sf-cru-fine sf-cru-keynote', '');
-      li.appendChild(line);
-      return line;
-    };
-    const done = addWord(words, word('Launch next block', 'k-word--emph k-word--primary'));
-    // No click listener here: _bindDoneWord (below) registers the one gated commit door for this
-    // word — instant while it reads Launch, a completed 0.6 s hold while it reads Take the win.
-    this._done = done;
-    this._doneNote = keyNote(done.parentElement);
-
-    // BANK HALF, KEEP FLYING — the window's middle seat, sat BETWEEN launch and the walk-away:
-    // the foot escalates left to right, and Extract stays last so its hold cap keeps the tail
-    // position it has always had. Unlike Extract this commits nothing about how the run ends:
-    // half the purse becomes hangar bounty on the spot and the rest stays in the wallet for
-    // the shop and the death law. A tap, not a hold — the pilot is buying certainty, not
-    // ending a run — and the offer is simply not drawn when the purse cannot halve into a
-    // whole credit.
-    {
-      const bank = addWord(words, word('Bank half, keep flying', 'k-word--emph'));
-      this._bank = bank;
-      bank.addEventListener('click', () => {
-        if (!refitFootLines(ctx.state && ctx.state.run).bank) { cue('deny'); return; }
-        cue('confirm');
-        // The run stays benched here; the bank receipt refreshes this foot after the worker's
-        // updated run snapshot lands. The helper also preserves one synchronous main-lane read.
-        this._emitIntentAndRefresh(ctx, 'run:partialBankRequested', {});
-      });
-      this._bankNote = keyNote(bank.parentElement);
-    }
-
-    // WALK AWAY WITH IT (PQ-135). Extraction has existed since PQ-133.10b and was reachable only
-    // from a bus event — "No UI", says its own header — so no player has ever been offered it.
-    // An endless run needs it more than the arc ever did: without a voluntary end, the ONLY way a
-    // swarm run finishes is dying, and a good run's reward for being good is a worse ending. This
-    // is the one surface that is open at a ten-wave boundary, which is exactly the window
-    // extraction is legal in, so the offer belongs here and nowhere else.
-    {
-      const out = addWord(words, word('Extract', 'k-word--emph'));
-      this._extract = out;
-      // INF-033: the settlement preview — what leaving secures and which amounts are run-only —
-      // sits under the key it settles. The figures are live at refresh time, so a kill between
-      // the preview and the press still settles exactly.
-      const preview = keyNote(out.parentElement);
-      preview.classList.add('sf-cru-extract');
-      preview.setAttribute('role', 'status');
-      this._extractPreview = preview;
-    }
-    foot.appendChild(words);
-    rootEl.appendChild(foot);
-    // D30: ending a run is a hold, not a tap — the win on the last wave (the done word) or the
-    // extraction walk-away. Both words' presses are bound by bindHoldActivation (the done word
-    // only while it finishes the run), so a bare click, tap, Enter or pad A only shows the filling
-    // ring and never ends the run; a completed 0.6 s hold commits — the win through the done
-    // word's gated click, the walk-away through requestSurvivalExtraction. The bound Line key
-    // (refitEndHoldCodes, F by default) and pad X feed the same holds through _feedEndHold.
+    rootEl.setAttribute('aria-label', 'Bench');
+    this._ship = el('img', 'lift-ship');
+    this._ship.alt = '';
+    this._panel = el('div', 'bench-deck');
+    const head = el('header', 'bench-head');
+    this._wallet = el('strong', 'bench-wallet');
+    head.append(el('h1', '', 'Bench'), this._wallet);
+    this._rows = el('div', 'bench-rows');
+    this._note = el('div', 'bench-note');
+    this._note.setAttribute('role', 'status');
+    this._note.setAttribute('aria-live', 'polite');
+    this._done = el('button', 'bench-launch');
+    this._doneName = el('span');
+    this._done.appendChild(this._doneName);
+    this._extract = el('button', 'bench-extract');
+    this._extractName = el('span');
+    this._extract.appendChild(this._extractName);
+    this._bank = el('button', 'bench-bank');
+    this._bank.addEventListener('click', () => this._emitIntentAndRefresh(this._ctx, 'run:partialBankRequested', {}));
+    // Launch is first in tab order. The layout pins it under the moving inventory.
+    this._panel.append(head, this._done, this._rows, this._note, this._extract, this._bank);
+    rootEl.append(this._ship, this._panel);
     this._bindDoneWord(ctx);
     this._bindExtractWord(ctx);
-    this._syncFoot(ctx);
-
-    // Same reasoning as the draft: the run is paused here, so Escape must mean something.
-    rootEl.addEventListener('keydown', (event) => {
-      if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        event.stopPropagation();
-        // R17: Esc never starts a round (or ends a run). It puts focus on the primary button.
-        if (typeof done.focus === 'function') done.focus();
-        return;
-      }
-      if (event.key === 'Enter') {
-        const a = document.activeElement;
-        const tag = a && a.tagName;
-        if (!a || a === rootEl || (tag !== 'BUTTON' && tag !== 'SELECT' && tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'A')) {
-          event.preventDefault();
-          event.stopPropagation();
-          if (refitFootLines(ctx.state && ctx.state.run).finishes) { cue('deny'); return; }
-          done.click();
-          return;
-        }
-      }
-      // D30: F is the hold-to-fire "end the run". It never steals a key a focused control owns,
-      // and works without walking focus to the footer, which is what the key is for. Space is
-      // left to the focused control (the Gauntlet's Keep Going left with the Gauntlet).
-      if (event.key === ' ') return;
-      if (refitEndHoldCodes(ctx.state).includes(event.code)) {
-        const a = document.activeElement;
-        const tag = a && a.tagName;
-        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') this._feedEndHold(true);
-      }
-      // B taps the window's middle seat where it is offered — same guard as F so a spare
-      // <select> keeps its own keys.
-      if (event.key === 'b' || event.key === 'B') {
-        const a = document.activeElement;
-        const tag = a && a.tagName;
-        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && this._bank
-          && refitFootLines(ctx.state && ctx.state.run).bank) {
-          event.preventDefault();
-          this._bank.click();
-        }
-      }
-      // Left/Right walk the spare words of the focused hardpoint, choosing as they go.
-      if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && document.activeElement
-        && document.activeElement.dataset && document.activeElement.dataset.spare != null) {
-        const group = [...document.activeElement.parentElement.querySelectorAll('[data-spare]')];
-        const here = group.indexOf(document.activeElement);
-        const next = group[(here + (event.key === 'ArrowRight' ? 1 : -1) + group.length) % group.length];
-        if (next && next !== document.activeElement) {
-          event.preventDefault();
-          next.focus();
-          next.click();
-        }
-        return;
-      }
-      // Swarm Bench: Right from a slot row crosses to that slot's inspector (its spare picker and
-      // Sell key), Left from the inspector's Sell comes back to the row. Without this the inspector
-      // is only reached by walking past every other row, and each row it crosses re-selects.
-      if (this._isSwarmBench && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
-        const a = document.activeElement;
-        const live = (node) => node && !node.disabled && !node.hidden && typeof node.focus === 'function';
-        if (event.key === 'ArrowRight' && a && a.closest && a.closest('.sf-cru-row') && a.tagName !== 'SELECT') {
-          const rowEl = a.closest('.sf-cru-row');
-          const rowIndex = [...rows.children].indexOf(rowEl);
-          if (rowIndex >= 0 && rowIndex !== this._lit) this._selectBenchSlot(rowIndex);
-          const inspector = this._benchInspector;
-          const target = inspector && [...inspector.querySelectorAll('[data-spare][aria-checked="true"], .sf-bench__sell, button')].find(live);
-          if (target) { event.preventDefault(); target.focus(); return; }
-        } else if (event.key === 'ArrowLeft' && a && a.closest && a.closest('.sf-bench__inspector')) {
-          const entry = this._benchData && this._benchData[this._lit];
-          const item = entry && entry.item;
-          const back = item && [...item.querySelectorAll('.sf-cru-act, button')].find(live);
-          if (back) { event.preventDefault(); back.focus(); return; }
-        }
-      }
-      // INF-060 keyboard parity with the pad's spatial nav: Up/Down walk the hardpoint rows.
-      // A focused select keeps its native arrows (they change the spare), so the walk only
-      // claims the key on buttons.
-      if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-        const active = document.activeElement;
-        if (!active || active.tagName === 'SELECT') return;
-        const walkable = [...rootEl.querySelectorAll('.sf-cru-row button, .sf-cru-row select, .sf-bench__inspector button, .k-foot .k-word')]
-          .filter((el) => !el.disabled && !el.hidden && typeof el.focus === 'function');
-        const here = walkable.indexOf(active);
-        if (here < 0 || walkable.length === 0) return;
-        event.preventDefault();
-        const step = event.key === 'ArrowDown' ? 1 : -1;
-        const next = walkable[(here + step + walkable.length) % walkable.length];
-        next.focus();
-        if (typeof next.scrollIntoView === 'function') next.scrollIntoView({ block: 'nearest' });
-      }
+    rootEl.addEventListener('keydown', ev => {
+      if (ev.defaultPrevented || ev.ctrlKey || ev.altKey || ev.metaKey) return;
+      const active = document.activeElement;
+      if (ev.key === 'Escape') this._done.focus();
+      else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+        const list = [this._done, ...this._controls, this._extract, this._bank].filter(b => !b.hidden && !b.disabled);
+        const i = list.indexOf(active);
+        list[(i + list.length + (ev.key === 'ArrowDown' ? 1 : -1)) % list.length]?.focus();
+      } else if ((ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') && active?._step) {
+        active._step(ev.key === 'ArrowRight' ? 1 : -1);
+      } else if (refitEndHoldCodes(this._ctx.state).includes(ev.code)) this._feedEndHold(true);
+      else if (ev.key?.toLowerCase() === 'b' && !this._bank.hidden) this._bank.click();
+      else if (ev.key === 'Enter' && (active === rootEl || !rootEl.contains?.(active))) this._done.click();
+      else return;
+      ev.preventDefault();
+      ev.stopPropagation();
     });
-    rootEl.addEventListener('keyup', (event) => {
-      if (refitEndHoldCodes(ctx.state).includes(event.code)) this._feedEndHold(false);
+    rootEl.addEventListener('keyup', ev => {
+      if (refitEndHoldCodes(this._ctx.state).includes(ev.code)) this._feedEndHold(false);
     });
-    // Scroll-to-focused: a pad move (the shared gamepad layer moves DOM focus) or a keyboard walk
-    // to a hardpoint below the fold must bring the row into the scroll column.
-    this._stageEl = rootEl.querySelector('.sf-cru-stage');
-    if (this._stageEl) {
-      this._stageEl.addEventListener('focusin', (event) => {
-        const t = event && event.target;
-        if (t && typeof t.scrollIntoView === 'function') t.scrollIntoView({ block: 'nearest' });
-      });
-    }
-    // r2 dressing the jig cannot do itself: empty leaders dash, nose numerals part, and the
-    // fitted count reads inline when the dial drops its arc. The jig rebuilds its layer on every
-    // relayout, so an observer re-applies after each build; it writes attributes only, never
-    // classes, so it cannot retrigger itself. (The first refresh already ran above and filed the
-    // states — only initialize here, never reset.)
-    if (!Array.isArray(this._jigStates)) this._jigStates = [];
-    this._fitCount = el('p', 'orr-hull-fitcount', '');
-    this._fitCount.hidden = true;
-    if (this._stageEl) this._stageEl.appendChild(this._fitCount);
-    this._hullWatch = null;
-    if (typeof MutationObserver === 'function' && this._stageEl
-      && typeof this._stageEl.querySelectorAll === 'function') {
-      this._hullWatch = new MutationObserver((mutations) => {
-        if (mutations && mutations.every((m) => m.target === this._fitCount || m.target?.parentElement === this._fitCount)) return;
-        this._dressHull();
-      });
-      this._hullWatch.observe(this._stageEl, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
-    }
-    this._dressHull();
-
-    this._regions = { title: h, stage, foot };
+    this._rows.addEventListener('focusin', ev => ev.target.scrollIntoView?.({ block: 'nearest' }));
     rootEl.dataset.kReady = '1';
-    // Focus starts where the Hand is -- on the lit hardpoint's choice -- so the screen has one
-    // amber, not the Hand on the ship and a lit key in the corner. Escape still launches.
-    const litRow = Number.isInteger(this._lit) ? rows.children[this._lit] : null;
-    const start = (litRow && (litRow.querySelector('[data-spare][aria-checked="true"]')
-      || litRow.querySelector('.sf-cru-act:not([hidden]):not(:disabled)'))) || done;
-    if (start && typeof start.focus === 'function') {
-      try { start.focus(); } catch { /* focus is best-effort */ }
-    }
+    this.refresh(ctx);
   },
 
   onShow(ctx) {
-    if (ctx) this._ctx = ctx;
+    this._ctx = ctx || this._ctx;
     bindScreenResultRefresh(this, this._ctx, REFIT_RESULT_REFRESH_EVENTS);
-    // A worker receipt may have landed while this modal was hidden and unsubscribed. Re-read
-    // the canonical snapshot on every reopen rather than waiting for the next event edge.
-    if (this._ctx) this.refresh(this._ctx);
-    const r = this._regions;
-    if (!r || !canAnimate()) return;
-    cue('open');
-    try {
-      settle(r.stage, { from: 'left', delay: 60, state: 'crucibleRefit:open' });
-      settle(r.foot, { from: 'bottom', delay: 120, state: 'crucibleRefit:open' });
-    } catch { /* motion is cosmetic */ }
+    this.refresh(this._ctx);
+    this._done?.focus();
   },
 
   onHide() {
     this._feedEndHold(false);
     unbindScreenResultRefresh(this);
-    if (canAnimate()) cue('close');
   },
 
   /** The Extract word's one activation path: build the shared hold and bind the press grammar to
@@ -3257,852 +2707,161 @@ export const crucibleRefitScreen = {
   },
 
   dispose() {
-    unbindScreenResultRefresh(this);
-    this._refitResultOff?.();
-    this._refitResultOff = null;
+    this.onHide();
+    this._ackOff?.forEach(off => off());
+    this._ackOff = [];
+    for (const control of [this._doneActivation, this._doneHold, this._extractActivation, this._extractHold]) control?.dispose();
     this._pendingRefit = null;
-    if (this._jig) this._jig.dispose();
-    this._jig = null;
-    if (this._benchShip) this._benchShip.dispose();
-    this._benchShip = null;
-    this._benchData = [];
-    if (this._hullWatch) { this._hullWatch.disconnect(); this._hullWatch = null; }
-    if (this._doneHold) { this._doneHold.dispose(); this._doneHold = null; }
-    if (this._doneActivation) { this._doneActivation.dispose(); this._doneActivation = null; }
-    if (this._doneClickHandler && this._done && typeof this._done.removeEventListener === 'function') {
-      this._done.removeEventListener('click', this._doneClickHandler);
-    }
-    this._doneClickHandler = null;
-    this._doneHoldFired = false;
-    if (this._extractHold) { this._extractHold.dispose(); this._extractHold = null; }
-    if (this._extractActivation) { this._extractActivation.dispose(); this._extractActivation = null; }
-    this._preview = null;
   },
 
-  /** The three keys, their words and their fine print, for the run as it stands now. */
   _syncFoot(context) {
-    const run = context && context.state ? context.state.run : null;
-    const holdKey = refitEndHoldKey(context && context.state);
+    const run = context.state.run;
+    const holdKey = refitEndHoldKey(context.state);
     const lines = refitFootLines(run, { holdKey });
-    const holdCap = holdKey ? `Hold ${holdKey}` : 'Hold X';
-    const holdShortcut = holdKey ? holdKey.toLowerCase() : '';
-    const setNote = (node, text) => {
-      if (!node) return;
-      if (node.textContent !== text) node.textContent = text;
-      node.hidden = !text;
-    };
-    // D30 caps: the launch key answers to Escape, endless-continue to Space / pad Y, and the
-    // run-ending word (the win or the walk-away) to a 0.6 s hold of F / pad X — the ring on the
-    // word is the hold's progress, so the cap is what fires it, not a tooltip.
-    setKeyLabel(this._done, lines.primary,
-      lines.finishes ? holdCap : 'Enter', lines.finishes ? holdShortcut : 'Enter');
-    if (this._done) {
-      this._done.disabled = false;
-      this._done.setAttribute('aria-disabled', 'false');
-    }
-    // The run-ending commit takes the Lamp; every other key rests in bone. (The first refresh
-    // runs before the foot exists, like every other word here.)
-    if (this._done) this._done.classList.toggle('is-lamp', !!lines.finishes);
-    setNote(this._doneNote, lines.primaryNote);
-    if (this._done && this._done.title !== lines.primaryNote) this._done.title = lines.primaryNote;
-    if (this._done && this._done.dataset) {
-      if (lines.finishes) this._done.dataset.hold = '1'; else delete this._done.dataset.hold;
-    }
-
-    setWordShown(this._extract, !!lines.extract);
-    // The words already name the key ('Hold F to cash out'); no second cap repeats it.
-    if (this._extract && lines.extract) setKeyLabel(this._extract, lines.extract, holdKey ? '' : 'Hold X', holdShortcut);
-    if (this._extract && this._extract.dataset) {
-      if (lines.extract) this._extract.dataset.hold = '1'; else delete this._extract.dataset.hold;
-    }
-    setNote(this._extractPreview, lines.extractNote);
-    // The button's description carries the same settlement, so the offer reads whole to AT.
-    if (this._extract && this._extract.title !== lines.extractNote) this._extract.title = lines.extractNote;
-
-    setWordShown(this._bank, !!lines.bank);
-    if (this._bank && lines.bank) setKeyLabel(this._bank, lines.bank, 'B', 'b');
-    setNote(this._bankNote, lines.bankNote);
-    if (this._bank && this._bank.title !== lines.bankNote) this._bank.title = lines.bankNote;
+    this._doneName.textContent = lines.finishes ? `Hold ${holdKey} · ${lines.primary}` : lines.primary;
+    this._done.disabled = !!this._pendingRefit;
+    this._extract.hidden = !lines.extract;
+    this._extractName.textContent = lines.extract;
+    this._extract.title = lines.extractNote;
+    this._bank.hidden = !lines.bank;
+    this._bank.textContent = lines.bank;
+    this._bank.title = lines.bankNote;
   },
 
-  _paintNextPreview(run, nextWave) {
-    return paintSwarmPreview(this._preview, run, nextWave);
-  },
-
-  _emitIntentAndRefresh(context, event, payload) {
-    const line = REFIT_PENDING_LINES[event];
-    if (!line) return emitIntentAndRefresh(this, context, event, payload);
+  _emitIntentAndRefresh(context, event, payload, offer) {
     if (this._pendingRefit) return;
-    const requestId = `crucible-refit:${++refitRequestSequence}`;
-    this._pendingRefit = { requestId, line,
-      generation: draftOwner(context)?.preparationGeneration?.() };
-    emitIntentAndRefresh(this, context, event, { ...payload, requestId });
+    const generation = draftOwner(context)?.preparationGeneration?.();
+    if (offer) {
+      const line = offer.kind === 'hull' ? 'Changing ship…' : offer.service === 'hull_patch' ? 'Patching…' : 'Loading…';
+      this._pendingRefit = { generation, line, offerId: offer.id };
+    } else if (REFIT_PENDING_LINES[event]) {
+      const requestId = `crucible-refit:${++refitRequestSequence}`;
+      this._pendingRefit = { generation, line: REFIT_PENDING_LINES[event], requestId };
+      payload = { ...payload, requestId };
+    }
+    emitIntentAndRefresh(this, context, event, payload);
+  },
+
+  _action(id, name, detail, act) {
+    const button = el('button', 'bench-action');
+    button.dataset.control = id;
+    button.appendChild(el('strong', '', name));
+    if (detail) button.appendChild(el('span', '', detail));
+    button.setAttribute('aria-disabled', String(!act || !!this._pendingRefit));
+    button.addEventListener('click', () => { if (!this._pendingRefit) act?.(); });
+    this._controls.push(button);
+    return button;
+  },
+
+  // One live choice between two large tap targets. Stepping never spends.
+  _picker(key, label, entries, initial, draw) {
+    if (!entries.length) return null;
+    const selectionKey = key === 'part' ? 'part:' + this._mountIndex : key;
+    const current = entries.find(e => e.id === this._selection[selectionKey]) || initial || entries[0];
+    const row = el('div', 'bench-line');
+    row.appendChild(el('div', 'bench-label', label));
+    const main = draw(current);
+    main.setAttribute('aria-label', label + ' ' + main.textContent);
+    const step = delta => {
+      if (this._pendingRefit || entries.length < 2) return;
+      const i = entries.indexOf(current);
+      this._selection[selectionKey] = entries[(i + entries.length + delta) % entries.length].id;
+      this.refresh(this._ctx);
+      this._controls.find(b => b.dataset.control === key)?.focus();
+    };
+    const arrow = delta => {
+      const b = el('button', 'bench-arrow', delta < 0 ? '‹' : '›');
+      b.setAttribute('aria-label', (delta < 0 ? 'Previous ' : 'Next ') + label);
+      b.disabled = entries.length < 2 || !!this._pendingRefit;
+      b.addEventListener('click', () => step(delta));
+      b._step = step;
+      return b;
+    };
+    main._step = step;
+    row.append(arrow(-1), main, arrow(1));
+    this._rows.appendChild(row);
+    return current;
+  },
+
+  _shop(offers) {
+    const buy = offer => {
+      if (!offer.available) return null;
+      return () => this._emitIntentAndRefresh(this._ctx, 'run:draftPickRequested', { offerId: offer.id }, offer);
+    };
+    const price = o => `${o.price} Scrap`;
+    const ships = offers.filter(o => o.kind === 'hull');
+    const ship = this._picker('ship', 'Ship', ships, ships.find(o => o._flying), o => {
+      const detail = o._flying ? 'Flying' : o._locked ? o._earnText : o._cargoBlocked ? 'Hold too small'
+        : Number.isInteger(o._ownedIndex) ? 'Yours' : price(o);
+      return this._action('ship', o.name, detail, buy(o));
+    });
+    const poster = hullPosterUrl(ship?.defId || activeLoadout(this._ctx).hullId, 'top');
+    this._ship.hidden = !poster;
+    if (poster && this._ship.src !== poster) this._ship.src = poster;
+    const patch = offers.find(o => o.service === 'hull_patch' && o._patchRestored > 0 && !o.purchased);
+    if (patch) {
+      const button = this._action('patch', 'Patch hull', `+${patch._patchRestored} · ${price(patch)}`, buy(patch));
+      button.classList.add('bench-patch');
+      this._rows.appendChild(button);
+    }
+    const stores = offers.filter(o => ['payload', 'callin', 'ordnance'].includes(o.service));
+    this._picker('stores', 'Stores', stores, stores.find(o => o.available), o => {
+      const held = o._callinHeld ?? o._payloadHeld ?? o._serviceCharges;
+      const cost = o.purchased ? 'Loaded' : o._payloadBlocked || (o.available || o.price > this._ctx.state.run.credits ? price(o) : o.unavailableReason);
+      return this._action('stores', o.name, `${held} held · ${cost}`, buy(o));
+    });
+  },
+
+  _mounts(rows) {
+    const slots = rows.map(row => ({ ...row, id: row.slotIndex }));
+    const mount = this._picker('mount', 'Mount', slots, slots.find(r => r.defId), row =>
+      this._action('mount', slotLabel(row, row.slotIndex), row.name || row.intrinsicName || 'Empty',
+        () => this._controls.find(b => b.dataset.control === 'part')?.focus()));
+    if (!mount) return;
+    const { slotIndex, spares, defId } = mount;
+    const control = this._controls.find(b => b.dataset.control === 'mount');
+    if (control) {
+      const lines = refitRowLines(mount);
+      control.title = lines.description || lines.value;
+      const valueEl = control.lastElementChild;
+      if (valueEl && lines.valueRef) decorateEntityNode(valueEl, lines.valueRef);
+    }
+    this._mountIndex = slotIndex;
+    const parts = defId ? [mount] : spares.map(s => ({ ...s, id: s.instanceId }));
+    const part = this._picker('part', defId ? 'Fitted' : 'Spares', parts, null, item =>
+      this._action('part', defId ? 'Strip' : 'Fit', item.name, () => {
+        this._emitIntentAndRefresh(this._ctx, defId ? 'run:refitStripRequested' : 'run:refitFitRequested',
+          defId ? { slotIndex } : { slotIndex, instanceId: item.instanceId });
+      }));
+    const resale = part && !part.startingEquipment && swarmSellPrice(part.defId);
+    if (resale > 0 && this._ctx.state.run.ruleset === 'swarm') {
+      const sell = this._action('sell', 'Sell', resale + ' Scrap', () =>
+        this._emitIntentAndRefresh(this._ctx, 'run:refitSellRequested', defId ? { slotIndex } : { instanceId: part.instanceId }));
+      sell.classList.add('bench-sale');
+      this._rows.appendChild(sell);
+    }
   },
 
   refresh(ctx) {
-    // Same guard as the draft: the shell's ~3 Hz periodic refresh(ctx, { periodic: true }) would
-    // rebuild the hardpoint rows and collapse an open spare <select> mid-choice; fit/strip and
-    // mount already call refresh() directly. (`refresh(ctx)` is pinned by
-    // test/crucible-refit-focus — options arrive through `arguments`.)
-    const options = arguments[1];
-    if (options && options.periodic) return;
-    const rows = this._rows;
-    const context = ctx || this._ctx;
-    if (!rows || !context) return;
-    this._ctx = context;
-    const generation = draftOwner(context)?.preparationGeneration?.();
-    if (this._pendingRefit && generation !== this._pendingRefit.generation) this._pendingRefit = null;
-    const pending = !!this._pendingRefit;
-    rows.setAttribute('aria-busy', String(pending));
-    this._syncFoot(context);
-    // SWARM-04 §6.5 — the same next-round card the armory shows. The refit opens after the
-    // wave it names; the round ahead is run.wave + 1.
-    const runForPreview = context.state && context.state.run;
-    const currentWave = Number.isInteger(runForPreview?.wave) ? Math.max(0, runForPreview.wave) : 0;
-    if (this._preview) this._paintNextPreview(runForPreview, Math.max(1, currentWave + 1));
-    // INF-060: a fit/strip rebuilds every row. Capture where the player was (and which spare they
-    // had chosen per hardpoint) so the rebuild neither drops focus nor resets their picks.
-    const rootEl = this._root;
-    const savedFocus = rootEl ? focusedControlId(rootEl) : null;
-    const isSwarmBench = !!(runForPreview && runForPreview.ruleset === 'swarm' && rootEl && rootEl.classList);
-    this._isSwarmBench = isSwarmBench;
-    if (rootEl && rootEl.classList) rootEl.classList.toggle('sf-bench', isSwarmBench);
-    rows.innerHTML = '';
-    const jigNodes = [];
-    const benchEntries = [];
-    const rawRows = this._rows_data(context);
-
-    if (isSwarmBench) {
-      if (this._benchKicker) {
-        this._benchKicker.textContent = runForPreview.phase === 'draft'
-          ? 'Armory · Loadout'
-          : `Round ${currentWave} · Bench`;
-      }
-      if (this._benchWalletVal) {
-        const purse = Math.max(0, Math.trunc(Number(runForPreview.credits) || 0));
-        this._benchWalletVal.textContent = purse.toLocaleString('en-US');
-      }
-      if (this._benchWalletPill) this._benchWalletPill.hidden = false;
-      if (this._preview && this._preview.textContent) {
-        this._preview.title = this._preview.textContent;
-      }
+    if (arguments[1]?.periodic || !this._rows) return;
+    this._ctx = ctx || this._ctx;
+    const owner = draftOwner(this._ctx);
+    const generation = owner?.preparationGeneration?.();
+    if (this._generation !== generation) {
+      this._selection = {};
+      if (this._pendingRefit?.generation !== generation) this._pendingRefit = null;
+      this._generation = generation;
     }
-
-    for (const row of rawRows) {
-      const lines = refitRowLines(row);
-      if (!lines) continue;
-
-      const state = row.defId || row.intrinsicDefId ? 'fitted' : (lines.options.length ? 'open' : 'bare');
-      const item = el('li', `k-row k-row--static sf-cru-row orr-hp is-${state}`);
-      const rowIndex = benchEntries.length;
-
-      if (isSwarmBench) {
-        // Swarm Bench: one plain line per slot ('Gun 1 · Bank Stream M') and ONE inline action
-        // (Strip on fitted slots, Fit on open slots with spares). Spare comparison and Sell live
-        // in the selected slot's inspector beside the ship picture so every row reads in one glance.
-        let pick = null;
-        let spareNameEl = null;
-        let spareCountEl = null;
-        let rowThumbHost = null;
-        if (lines.options.length) {
-          pick = el('select', 'k-select sf-cru-pick');
-          pick.hidden = true;
-          pick.tabIndex = -1;
-          pick.setAttribute('aria-label', `Spare for ${lines.label.toLowerCase()}`);
-          for (const option of lines.options) {
-            const opt = el('option', '', option.label);
-            opt.value = String(option.instanceId);
-            pick.appendChild(opt);
-          }
-          const remembered = rememberedSpareChoice(lines.options, this._spareChoice.get(row.slotIndex));
-          if (remembered != null) {
-            pick.value = remembered;
-          } else {
-            this._spareChoice.delete(row.slotIndex);
-          }
-          pick.addEventListener('change', () => {
-            this._spareChoice.set(row.slotIndex, pick.value);
-            const activeSpare = this._chosenSpare(row);
-            if (spareNameEl && activeSpare) spareNameEl.textContent = activeSpare.name || fittingName(activeSpare.defId);
-            if (rowThumbHost && activeSpare && activeSpare.defId) {
-              rowThumbHost.innerHTML = '';
-              const nextThumb = itemThumbElement({ defId: activeSpare.defId, slotSize: lines.slotSize },
-                { size: 'xs', className: 'sf-bench__thumb' },
-                rowThumbHost.ownerDocument || globalThis.document);
-              if (nextThumb) rowThumbHost.appendChild(nextThumb);
-            }
-            this._paintBenchRowTags(row, context);
-            if (this._lit === rowIndex) {
-              this._renderBenchInspector(context);
-              this._renderBenchTraits(context);
-            }
-          });
-          row._pick = pick;
-        }
-
-        const chosenSpare = state === 'open' ? this._chosenSpare(row) : null;
-        const thumbDef = lines.defId || lines.intrinsicDefId || (chosenSpare && chosenSpare.defId) || null;
-        rowThumbHost = el('span', 'sf-bench__thumb-box');
-        if (thumbDef) {
-          const t = itemThumbElement({ defId: thumbDef, slotSize: lines.slotSize },
-            { size: 'xs', className: 'sf-bench__thumb' },
-            item.ownerDocument || globalThis.document);
-          if (t) rowThumbHost.appendChild(t);
-        } else {
-          const g = equipmentSvg({ defId: row.slotType || 'utility' }, item.ownerDocument || globalThis.document);
-          if (g) rowThumbHost.appendChild(g);
-        }
-
-        const lineText = el('div', 'sf-bench__row-main');
-        lineText.appendChild(el('span', 'sf-bench__slot', lines.label));
-        lineText.appendChild(el('span', 'sf-bench__dot', '·'));
-        if (state === 'fitted') {
-          const valSpan = el('span', 'sf-bench__item', lines.value);
-          if (lines.valueRef) decorateEntityNode(valSpan, lines.valueRef);
-          lineText.appendChild(valSpan);
-        } else if (state === 'open') {
-          lineText.appendChild(el('span', 'sf-bench__item sf-bench__item--empty', 'Empty'));
-          if (chosenSpare) {
-            spareNameEl = el('span', 'sf-bench__spare-tag', chosenSpare.name || fittingName(chosenSpare.defId));
-            lineText.appendChild(spareNameEl);
-            if (lines.options.length > 1) {
-              spareCountEl = el('span', 'sf-bench__spare-more', `+${lines.options.length - 1}`);
-              lineText.appendChild(spareCountEl);
-            }
-          }
-        } else {
-          lineText.appendChild(el('span', 'sf-bench__item sf-bench__item--empty', 'Empty'));
-        }
-
-        // TRAITS-UI-1: one line in plain words for what this slot's current choice does to the
-        // ship — fitting the chosen spare, or stripping the fitted part. It is the same delta the
-        // ghost bars draw beside the ship, not a second comparison.
-        const rowChange = this._benchTraitChange(context, row, state);
-        // A fitted row's tags preview the strip (all minus): they rest hidden and show on the row's
-        // hover or focus, so equipped gear never wears red loss tags at rest (styles/crucible.css).
-        const tagsEl = el('span', `sf-bench__traits-tags${state === 'fitted' ? ' is-strip-preview' : ''}`);
-        const tagCount = appendTraitTagWords(tagsEl, rowChange ? rowChange.tags : []);
-        if (!tagCount && rowChange) tagsEl.textContent = 'No stat change';
-        tagsEl.hidden = !rowChange;
-        row._benchTagsEl = tagsEl;
-        lineText.appendChild(tagsEl);
-
-        const action = word(lines.action, lines.action === 'Strip' ? 'k-word--body k-word--danger' : 'k-word--body');
-        action.classList.add('sf-cru-act', 'sf-bench__act');
-        if (state === 'open') action.classList.add('sf-bench__act--fit');
-        action.disabled = pending || !!lines.disabled;
-        if (state === 'bare') action.hidden = true;
-        if (!lines.disabled) {
-          action.addEventListener('click', (ev) => {
-            ev.stopPropagation();
-            this._lit = rowIndex;
-            let requested = false;
-            if (row.defId) {
-              this._emitIntentAndRefresh(context, 'run:refitStripRequested', { slotIndex: row.slotIndex });
-              requested = true;
-            } else {
-              const chosen = this._chosenSpare(row);
-              if (chosen) {
-                this._emitIntentAndRefresh(context, 'run:refitFitRequested', {
-                  slotIndex: row.slotIndex, instanceId: chosen.instanceId,
-                });
-                requested = true;
-              }
-            }
-            if (!requested) this.refresh(context);
-          });
-        }
-
-        item.addEventListener('click', (ev) => {
-          if (ev.target && ev.target.closest && ev.target.closest('button, select')) return;
-          this._selectBenchSlot(rowIndex);
-        });
-
-        item.append(rowThumbHost, lineText);
-        if (state === 'bare') {
-          item.appendChild(el('span', 'sf-bench__bare-word', 'No spare'));
-        }
-        item.appendChild(action);
-        if (pick) item.appendChild(pick);
-        rows.appendChild(item);
-
-        const ariaLabel = state === 'fitted'
-          ? `${lines.label}: ${lines.value}`
-          : (state === 'open' && chosenSpare ? `${lines.label}: Empty, ${chosenSpare.name || fittingName(chosenSpare.defId)} ready` : `${lines.label}: Empty`);
-        benchEntries.push({ row, lines, state, item, pick, ariaLabel });
-        jigNodes.push({ el: item, slotType: row.slotType, state, num: String((row.slotIndex || 0) + 1).padStart(2, '0'), ariaLabel });
-        continue;
-      }
-
-      const left = el('div', 'orr-hp__body');
-      const head = el('div', 'orr-hp__head');
-      const numeral = el('span', 'orr-hp__n', String((row.slotIndex || 0) + 1).padStart(2, '0'));
-      numeral.setAttribute('aria-hidden', 'true');
-      head.appendChild(numeral);
-      const name = el('span', 'k-row__name', '');
-      name.appendChild(el('span', 'orr-hp__label', lines.label));
-      if (lines.slotTag) name.appendChild(el('span', 'sf-cru-slottag', lines.slotTag));
-      if (state !== 'fitted') name.appendChild(el('span', 'orr-hp__empty', 'Empty'));
-      head.appendChild(name);
-      left.appendChild(head);
-      // the reading line: what is fitted (or the spares) and, at its end, the verb that changes it
-      const line = el('div', 'orr-hp__line');
-      left.appendChild(line);
-      if (lines.options.length) {
-        // Every compatible spare, not just the newest. The spares are words the player reads and
-        // picks (Left/Right walk them); the select stays as their value holder, unseen, so INF-060's
-        // remembered choice reads one value however it was set.
-        const pick = el('select', 'k-select sf-cru-pick');
-        pick.hidden = true;
-        pick.tabIndex = -1;
-        pick.setAttribute('aria-label', `Spare for ${lines.label.toLowerCase()}`);
-        for (const option of lines.options) {
-          const opt = el('option', '', option.label);
-          opt.value = String(option.instanceId);
-          pick.appendChild(opt);
-        }
-        // INF-060: restore the player's earlier choice for this hardpoint when it still fits, and
-        // remember edits — acting on hardpoint 1 must not silently reset hardpoint 2's pick.
-        const remembered = rememberedSpareChoice(lines.options, this._spareChoice.get(row.slotIndex));
-        if (remembered != null) {
-          pick.value = remembered;
-        } else {
-          this._spareChoice.delete(row.slotIndex);
-        }
-        const spareWords = el('div', 'k-row__sub orr-hp__spares');
-        spareWords.setAttribute('role', 'radiogroup');
-        spareWords.setAttribute('aria-label', `Spare for ${lines.label.toLowerCase()}`);
-        const scales = spareScales(row.spares);
-        const syncSpares = () => {
-          for (const b of spareWords.children) b.setAttribute('aria-checked', String(b.dataset.spare === pick.value));
-          if (scales) scales.update(pick.value);
-        };
-        pick.addEventListener('change', () => {
-          this._spareChoice.set(row.slotIndex, pick.value);
-          syncSpares();
-        });
-        for (const option of lines.options) {
-          const [spareName, ...stat] = String(option.label).split(' — ');
-          const b = el('button', 'orr-hp__spare');
-          b.type = 'button';
-          b.dataset.spare = String(option.instanceId);
-          b.setAttribute('role', 'radio');
-          b.setAttribute('aria-label', option.label);
-          if (option.defId) {
-            const spThumb = itemThumbElement({ defId: option.defId, slotSize: lines.slotSize }, { size: 'xs', className: 'orr-hp__spare-thumb' }, b.ownerDocument || globalThis.document);
-            if (spThumb) b.appendChild(spThumb);
-          }
-          b.appendChild(el('span', 'orr-hp__spare-name', spareName));
-          if (stat.length) b.appendChild(el('span', 'orr-hp__spare-stat', stat.join(' — ')));
-          b.addEventListener('click', () => {
-            if (pick.value === b.dataset.spare) return;
-            pick.value = b.dataset.spare;
-            pick.dispatchEvent(new Event('change'));
-          });
-          spareWords.appendChild(b);
-        }
-        syncSpares();
-        line.appendChild(spareWords);
-        if (scales) line.appendChild(scales.el);
-        left.appendChild(pick);
-        row._pick = pick;
-        row._drawn = !!scales;
-      } else {
-        // an empty hardpoint's head already says Empty: its line says why
-        const said = state === 'bare' ? String(lines.value).replace(/^Empty — /, '') : lines.value;
-        const eqDef = lines.defId || lines.intrinsicDefId;
-        if (eqDef) {
-          const itemThumb = itemThumbElement({ defId: eqDef, slotSize: lines.slotSize }, { size: 'sm', className: 'orr-hp__item-thumb' }, left.ownerDocument || globalThis.document);
-          if (itemThumb) line.appendChild(itemThumb);
-        }
-        const valueEl = el('div', 'k-row__sub orr-hp__value', said.charAt(0).toUpperCase() + said.slice(1));
-        if (lines.valueRef) decorateEntityNode(valueEl, lines.valueRef);
-        line.appendChild(valueEl);
-      }
-      // INF-036: the honest comparison, under the picker — the picker itself is untouched,
-      // so customization is preserved and the contrast only advises.
-      if (lines.figures) {
-        left.appendChild(el('div', 'k-row__sub orr-hp__figures', lines.figures));
-      }
-      if (lines.description) {
-        left.appendChild(el('div', 'k-row__sub orr-hp__contrast orr-hp__description', lines.description));
-      }
-      if (lines.contrast) {
-        // drawn as scales above where it can be; the sentence stays for the ear
-        left.appendChild(el('div', `k-row__sub orr-hp__contrast${row._drawn ? ' orr-hp__contrast--drawn' : ''}`, lines.contrast));
-      }
-      item.appendChild(left);
-
-      const action = word(lines.action, lines.action === 'Strip' ? 'k-word--body k-word--danger' : 'k-word--body');
-      action.classList.add('sf-cru-act');
-      action.disabled = pending || !!lines.disabled;
-      // nothing can go in: no verb to offer
-      if (state === 'bare') action.hidden = true;
-      if (!lines.disabled) {
-        action.addEventListener('click', () => {
-          // Routed through the run owner, which calls ships.unfitModule / ships.fitModule
-          // directly. The ui:* intents are gated behind a real station berth and an arena has no
-          // station.
-          let requested = false;
-          if (row.defId) {
-            this._emitIntentAndRefresh(context, 'run:refitStripRequested', { slotIndex: row.slotIndex });
-            requested = true;
-          } else {
-            const chosen = this._chosenSpare(row);
-            if (chosen) {
-              this._emitIntentAndRefresh(context, 'run:refitFitRequested', {
-                slotIndex: row.slotIndex, instanceId: chosen.instanceId,
-              });
-              requested = true;
-            }
-          }
-          if (!requested) this.refresh(context);
-        });
-      }
-      line.appendChild(action);
-      // SWARM-05 §7.3 — sell back at half. The refit is the run's inventory: a fitted row
-      // sells its fitting; an open row sells the spare it has picked. The word carries the
-      // exact refund (swarmSellPrice is the same read the owner pays), and the owner answers
-      // through the wallet's own receipt — a refused sale lands on the note line.
-      const run = context.state && context.state.run;
-      if (run && run.ruleset === 'swarm') {
-        const part = row.defId ? row : this._chosenSpare(row);
-        const sellPrice = part?.defId && !part.startingEquipment ? swarmSellPrice(part.defId) : null;
-        if (sellPrice != null && sellPrice > 0) {
-          const sellTarget = row.defId ? { slotIndex: row.slotIndex } : { instanceId: part.instanceId };
-          const sell = word(`Sell · ${sellPrice} Scrap`, 'k-word--fine');
-          sell.classList.add('sf-cru-act', 'sf-cru-sell');
-          sell.disabled = pending;
-          sell.addEventListener('click', () => {
-            this._emitIntentAndRefresh(context, 'run:refitSellRequested', sellTarget);
-          });
-          line.appendChild(sell);
-        }
-      }
-      rows.appendChild(item);
-      jigNodes.push({ el: item, slotType: row.slotType, state, num: String((row.slotIndex || 0) + 1).padStart(2, '0') });
-    }
-
-    this._benchData = benchEntries;
-    this._jigStates = jigNodes.map((node) => node.state);
-    const hullId = activeLoadout(context).hullId;
-    const fitted = jigNodes.filter((n) => n.state === 'fitted').length;
-    const hullName = hullId ? (entityLabel('hull:' + hullId) || hullId.replace(/^ship_/, '')) : '';
-    if (this._benchFitVal) this._benchFitVal.textContent = `${fitted} / ${jigNodes.length}`;
-
-    if (isSwarmBench) {
-      // Stand the circular compass jig down on Swarm Bench; the ring-free ship view owns the stage.
-      if (this._jig) this._jig.setHull(null);
-      if (!Number.isInteger(this._lit) || this._lit < 0 || this._lit >= benchEntries.length) {
-        const open = benchEntries.findIndex((entry) => entry.state === 'open');
-        this._lit = open >= 0 ? open : 0;
-      }
-      if (this._benchShip) {
-        this._benchShip.update({ hullId, hullName, nodes: jigNodes, lit: this._lit });
-      }
-      this._selectBenchSlot(this._lit);
-    } else if (this._jig) {
-      this._jig.setHull(hullId);
-      this._jig.setNodes(jigNodes, {
-        engraving: hullName ? `${hullName} · ${fitted} of ${jigNodes.length} fitted` : '',
-      });
-      // First sight: the Hand starts on the first hardpoint a spare can fill, else the first.
-      if (!Number.isInteger(this._lit)) {
-        const open = jigNodes.findIndex((n) => n.state === 'open');
-        this._lit = open >= 0 ? open : 0;
-      }
-      this._jig.light(this._lit, { swing: false });
-    }
-
-    // INF-060: put the player back where the rebuild found them (same row, same control kind).
-    // If their row vanished entirely — a strip removed the spare picker — the rebuild leaves
-    // focus alone rather than yanking them to the footer.
-    if (rootEl) restoreFocusedControl(rootEl, savedFocus);
-
-    const owner = draftOwner(context);
-    const notice = owner && typeof owner.lastNotice === 'function' ? owner.lastNotice() : null;
-    if (this._note) this._note.textContent = this._pendingRefit?.line || notice || '';
-    this._dressHull();
-  },
-
-  /** The live fit's sheet, or null when there is no ship. */
-  _benchLiveSheet(context) {
-    const fit = activeLoadout(context);
-    if (!fit.hullId) return null;
-    return shipStatSheet({
-      shipId: fit.hullId,
-      fittings: fit.fittings,
-      player: (context && context.state && context.state.player) || null,
-    });
-  },
-
-  /**
-   * What one slot's selected part does to the six traits, read through shipStats alone: fitting
-   * the chosen spare on an empty slot, or stripping the fitted part. Null when the slot has no
-   * part to judge (bare) or the run has no ship.
-   */
-  _benchTraitChange(context, row, state) {
-    if (!row || !Number.isInteger(row.slotIndex)) return null;
-    const fit = activeLoadout(context);
-    if (!fit.hullId) return null;
-    const player = (context && context.state && context.state.player) || null;
-    let defId = null;
-    if (state === 'open') {
-      const spare = this._chosenSpare(row);
-      defId = spare && spare.defId ? spare.defId : null;
-      if (!defId) return null;
-    } else if (state !== 'fitted' || !row.defId) {
-      return null;
-    }
-    return traitPreview({ shipId: fit.hullId, fittings: fit.fittings, player, slotIndex: row.slotIndex, defId });
-  },
-
-  /**
-   * The ship panel on the Swarm Bench: the six bars over the live fit, with the selected slot's
-   * move ghosted on them (green up, red down, a marker at the exact tenth). "Stripping" is said
-   * for a fitted part and "Fitting" for the spare in an empty slot, so the preview never claims a
-   * change it is not about to make.
-   */
-  _renderBenchTraits(context) {
-    const host = this._benchTraits;
-    if (!host) return;
-    const live = this._benchLiveSheet(context);
-    if (!live) { host.hidden = true; return; }
-    host.hidden = false;
-    host.innerHTML = '';
-    const entry = (Array.isArray(this._benchData) && this._benchData[this._lit]) || null;
-    const change = entry ? this._benchTraitChange(context, entry.row, entry.state) : null;
-    const tags = change ? change.tags : [];
-    const cap = el('p', 'sf-bench__traits-cap');
-    cap.append(el('span', 'sf-bench__traits-kicker', 'Traits'), el('span', 'sf-bench__traits-word', live.identity ? live.identity.label : 'Ship'));
-    host.appendChild(cap);
-    const line = el('p', 'sf-bench__traits-change');
-    if (change && entry.state === 'fitted') {
-      line.textContent = `Stripping ${entry.row.name || fittingName(entry.row.defId)}: ${traitTagsText(tags) || 'no stat change'}.`;
-    } else if (change && entry.state === 'open') {
-      const spare = this._chosenSpare(entry.row);
-      const name = (spare && spare.name) || (spare && spare.defId ? fittingName(spare.defId) : 'the spare');
-      line.textContent = `Fitting ${name}: ${traitTagsText(tags) || 'no stat change'}.`;
-    } else if (entry && entry.state === 'fitted') {
-      line.textContent = 'This mount is built in; there is nothing to strip.';
-    } else if (entry && entry.state === 'bare') {
-      line.textContent = 'No spare fits this slot; nothing to preview.';
-    } else {
-      line.textContent = 'Select a slot to see what fitting or stripping it does.';
-    }
-    host.appendChild(line);
-    if (tags.length) {
-      const chips = el('p', 'sf-bench__traits-chips');
-      for (const tag of tags) chips.appendChild(el('span', `sf-bench__tag is-${tag.tone}`, tag.text));
-      host.appendChild(chips);
-    }
-    const sheet = el('div', 'sf-bench__traits-sheet');
-    sheet.innerHTML = shipSheetHtml(live, { compact: true, delta: change ? change.delta : null });
-    host.appendChild(sheet);
-  },
-
-  /** Repaint one row's trait tags after its spare pick changed. */
-  _paintBenchRowTags(row, context) {
-    const tagsEl = row && row._benchTagsEl;
-    if (!tagsEl) return;
-    const entry = (Array.isArray(this._benchData) ? this._benchData : []).find((candidate) => candidate.row === row);
-    const change = entry ? this._benchTraitChange(context, row, entry.state) : null;
-    const count = appendTraitTagWords(tagsEl, change ? change.tags : []);
-    if (!count && change) tagsEl.textContent = 'No stat change';
-    tagsEl.hidden = !change;
-  },
-
-  /** Select a slot on the Swarm Bench: highlight its row, light its ship pin, update the inspector. */
-  _selectBenchSlot(index, { focusRow = false } = {}) {
-    if (!this._isSwarmBench || !Array.isArray(this._benchData) || !this._benchData.length) return;
-    const clamped = Math.max(0, Math.min(this._benchData.length - 1, Number.isInteger(index) ? index : 0));
-    this._lit = clamped;
-    this._benchData.forEach((entry, i) => {
-      if (entry.item && entry.item.classList) entry.item.classList.toggle('is-lit', i === clamped);
-    });
-    if (this._benchShip) this._benchShip.light(clamped);
-    this._renderBenchInspector(this._ctx);
-    this._renderBenchTraits(this._ctx);
-    if (focusRow) {
-      const targetRow = this._benchData[clamped] && this._benchData[clamped].item;
-      const btn = targetRow && (targetRow.querySelector('.sf-cru-act:not([hidden]):not(:disabled)') || targetRow.querySelector('button'));
-      if (btn && typeof btn.focus === 'function') {
-        try { btn.focus(); } catch { /* focus is best-effort */ }
-      }
-    }
-  },
-
-  /** Render the selected slot's plain details, spare picker, weapon comparison, and Sell button. */
-  _renderBenchInspector(context) {
-    const host = this._benchInspector;
-    if (!host || !Array.isArray(this._benchData) || !this._benchData.length) return;
-    // The Sell key is ONE persistent button, re-seated on every paint (below). Wiping the host
-    // would detach it, drop focus to the page and strand a pad or keyboard player on it.
-    let sellHadFocus = !!this._benchSell && host.ownerDocument?.activeElement === this._benchSell;
-    host.innerHTML = '';
-    const entry = this._benchData[this._lit] || this._benchData[0];
-    if (!entry) return;
-    const { row, lines, state, pick } = entry;
-    const pending = !!this._pendingRefit;
-    const doc = host.ownerDocument || globalThis.document;
-
-    const head = el('div', 'sf-bench__insp-head');
-    const titleWrap = el('div', 'sf-bench__insp-titles');
-    titleWrap.appendChild(el('p', 'sf-bench__insp-kicker', lines.slotTag ? `${lines.label} · ${lines.slotTag}` : lines.label));
-    head.appendChild(titleWrap);
-    const badgeText = state === 'fitted' ? 'Fitted' : (state === 'open' ? 'Empty · spare ready' : 'Empty');
-    head.appendChild(el('span', `sf-bench__insp-badge is-${state}`, badgeText));
-    host.appendChild(head);
-
-    if (state === 'fitted') {
-      const eqDef = lines.defId || lines.intrinsicDefId;
-      const partRow = el('div', 'sf-bench__insp-part');
-      if (eqDef) {
-        const th = itemThumbElement({ defId: eqDef, slotSize: lines.slotSize },
-          { size: 'sm', className: 'sf-bench__insp-thumb' }, doc);
-        if (th) partRow.appendChild(th);
-      }
-      const partText = el('div', 'sf-bench__insp-part-text');
-      const nameEl = el('p', 'sf-bench__insp-name', lines.value);
-      if (lines.valueRef) decorateEntityNode(nameEl, lines.valueRef);
-      partText.appendChild(nameEl);
-      if (lines.figures) partText.appendChild(el('p', 'sf-bench__insp-figures', lines.figures));
-      if (lines.description) partText.appendChild(el('p', 'sf-bench__insp-desc', lines.description));
-      partRow.appendChild(partText);
-      host.appendChild(partRow);
-    } else if (state === 'open') {
-      const chosen = this._chosenSpare(row);
-      const chosenDef = chosen && chosen.defId;
-      if (lines.options.length > 1 && pick) {
-        const picker = el('div', 'sf-bench__spares');
-        picker.setAttribute('role', 'radiogroup');
-        picker.setAttribute('aria-label', `Spare for ${lines.label.toLowerCase()}`);
-        for (const option of lines.options) {
-          const [spareName] = String(option.label).split(' — ');
-          const b = el('button', 'sf-bench__spare-opt');
-          b.type = 'button';
-          b.dataset.spare = String(option.instanceId);
-          b.setAttribute('role', 'radio');
-          b.setAttribute('aria-checked', String(String(option.instanceId) === pick.value));
-          b.setAttribute('aria-label', option.label);
-          if (option.defId) {
-            const spThumb = itemThumbElement({ defId: option.defId, slotSize: lines.slotSize },
-              { size: 'xs', className: 'sf-bench__spare-thumb' }, doc);
-            if (spThumb) b.appendChild(spThumb);
-          }
-          b.appendChild(el('span', 'sf-bench__spare-opt-name', spareName));
-          b.addEventListener('click', () => {
-            if (pick.value === b.dataset.spare) return;
-            pick.value = b.dataset.spare;
-            pick.dispatchEvent(new Event('change'));
-          });
-          picker.appendChild(b);
-        }
-        host.appendChild(picker);
-      } else if (chosen) {
-        const partRow = el('div', 'sf-bench__insp-part');
-        if (chosenDef) {
-          const th = itemThumbElement({ defId: chosenDef, slotSize: lines.slotSize },
-            { size: 'sm', className: 'sf-bench__insp-thumb' }, doc);
-          if (th) partRow.appendChild(th);
-        }
-        const partText = el('div', 'sf-bench__insp-part-text');
-        partText.appendChild(el('p', 'sf-bench__insp-name', chosen.name || fittingName(chosenDef)));
-        const chosenFig = chosenDef ? formatWeaponShopFigures(WEAPON_DEF_BY_ID.get(chosenDef)) : null;
-        if (chosenFig && chosenFig.summary) partText.appendChild(el('p', 'sf-bench__insp-figures', chosenFig.summary));
-        const blurb = chosenDef ? (arsenalIdentity(chosenDef)?.sentence
-          || catalogBlurbFor(WEAPON_DEF_BY_ID.get(chosenDef) || MODULES.find((d) => d.id === chosenDef))) : '';
-        if (blurb) partText.appendChild(el('p', 'sf-bench__insp-desc', blurb));
-        partRow.appendChild(partText);
-        host.appendChild(partRow);
-      }
-
-      // Plain weapon comparison ('Hits harder, pushes less than ...') + two flat comparison bars.
-      const fittedRows = this._benchData.map((e) => e.row).filter((r) => r && r.defId);
-      const cmp = chosenDef ? plainWeaponComparison(chosenDef, row.spares, fittedRows) : null;
-      if (cmp) {
-        const cmpBox = el('div', 'sf-bench__compare');
-        cmpBox.appendChild(el('p', 'sf-bench__compare-line', cmp.sentence));
-        const bars = el('div', 'sf-bench__compare-bars');
-        for (const [label, mineVal, refVal] of [
-          ['Fire', cmp.spare.dps, cmp.ref.dps],
-          ['Impact', cmp.spare.impulse, cmp.ref.impulse],
-        ]) {
-          const max = Math.max(mineVal, refVal, 1);
-          const barRow = el('div', 'sf-bench__bar-row');
-          barRow.appendChild(el('span', 'sf-bench__bar-lbl', label));
-          const track = el('div', 'sf-bench__bar-track');
-          const fill = el('div', 'sf-bench__bar-fill');
-          fill.style.width = `${Math.max(4, Math.min(100, (mineVal / max) * 100)).toFixed(1)}%`;
-          const mark = el('div', 'sf-bench__bar-ref');
-          mark.style.left = `${Math.max(2, Math.min(98, (refVal / max) * 100)).toFixed(1)}%`;
-          mark.title = `${cmp.ref.name}: ${shortNum(refVal)}`;
-          track.append(fill, mark);
-          barRow.appendChild(track);
-          barRow.appendChild(el('span', 'sf-bench__bar-val', shortNum(mineVal)));
-          bars.appendChild(barRow);
-        }
-        cmpBox.appendChild(bars);
-        host.appendChild(cmpBox);
-      } else if (lines.contrast) {
-        host.appendChild(el('p', 'sf-bench__compare-line', lines.contrast));
-      }
-    } else {
-      host.appendChild(el('p', 'sf-bench__insp-desc', 'No spare in your run inventory fits this slot.'));
-    }
-
-    // TRAITS-UI-1: the selected part's move in the same words as the row and the ghost bars. A
-    // fitted part says what stripping costs; the spare in an empty slot says what fitting adds.
-    if (state === 'fitted' || state === 'open') {
-      const change = this._benchTraitChange(context, row, state);
-      if (change) {
-        const traits = el('div', 'sf-bench__insp-traits');
-        traits.appendChild(el('span', 'sf-bench__insp-traits-label', state === 'fitted' ? 'Stripping' : 'Fitting'));
-        if (change.tags.length) {
-          for (const tag of change.tags) traits.appendChild(el('span', `sf-bench__tag is-${tag.tone}`, tag.text));
-        } else {
-          traits.appendChild(el('span', 'sf-bench__insp-traits-none', 'No stat change'));
-        }
-        host.appendChild(traits);
-      }
-    }
-
-    // Single Sell action for the currently selected slot (fitted part or chosen spare).
-    const run = context && context.state && context.state.run;
-    if (run && run.ruleset === 'swarm') {
-      const part = row.defId ? row : this._chosenSpare(row);
-      const sellPrice = part?.defId && !part.startingEquipment ? swarmSellPrice(part.defId) : null;
-      if (sellPrice != null && sellPrice > 0) {
-        this._benchSellTarget = row.defId ? { slotIndex: row.slotIndex } : { instanceId: part.instanceId };
-        if (!this._benchSell) {
-          const foot = el('div', 'sf-bench__insp-foot');
-          const sell = el('button', 'sf-bench__sell', '');
-          sell.type = 'button';
-          sell.addEventListener('click', () => {
-            if (this._benchSellTarget) this._emitIntentAndRefresh(this._ctx, 'run:refitSellRequested', this._benchSellTarget);
-          });
-          foot.appendChild(sell);
-          this._benchSell = sell;
-          this._benchSellFoot = foot;
-        }
-        this._benchSell.textContent = `Sell · ${sellPrice} Scrap`;
-        // One constant name: moving focus between rows relabels the price, and a walk forward then back must meet the same key.
-        this._benchSell.setAttribute('aria-label', 'Sell this part');
-        this._benchSell.disabled = pending;
-        host.appendChild(this._benchSellFoot);
-        if (sellHadFocus && !pending) {
-          try { this._benchSell.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
-        }
-        sellHadFocus = false;
-      }
-    }
-    // The part just sold (or the slot just emptied): the Sell key is gone, so focus goes to the
-    // lit row's own control rather than falling to the page.
-    if (sellHadFocus) {
-      const item = entry.item;
-      const next = item && (item.querySelector('.sf-cru-act:not([hidden]):not(:disabled)') || item.querySelector('button'));
-      if (next && typeof next.focus === 'function') {
-        try { next.focus({ preventScroll: true }); } catch { /* focus is best-effort */ }
-      }
-    }
-  },
-
-  /**
-   * r2 dressing over the jig's own drawing: empty hardpoints dash their whole connector so
-   * emptiness reads at a glance (the lit arm stays solid), nose numerals part to a 12px edge
-   * gap, and the fitted count reads inline under the hull when the dial drops its arc.
-   * Idempotent; the mount observer re-applies it after every jig rebuild.
-   */
-  _dressHull() {
-    const stage = this._stageEl;
-    const jig = this._jig;
-    const states = this._jigStates;
-    if (!stage || !jig || !states || !states.length) return;
-    // The same count stays useful when cramped columns give way to the scrollable rows.
-    if (this._fitCount) {
-      const text = `${states.filter((s) => s === 'fitted').length} of ${states.length} fitted`;
-      if (this._fitCount.dataset.raw !== text) {
-        this._fitCount.dataset.raw = text;
-        this._fitCount.textContent = text;
-      }
-    }
-    if (typeof jig.active !== 'function' || !jig.active()) {
-      if (this._fitCount) this._fitCount.hidden = false;
-      return;
-    }
-    if (typeof stage.querySelectorAll !== 'function') return;
-    const n = states.length;
-    const lit = typeof jig.lit === 'function' ? jig.lit() : -1;
-    // The layer holds each hardpoint's open runs first, then its hidden runs; the hidden runs
-    // dash already. Guard the count: a rebuild mid-refresh is the observer's next turn, not this.
-    const leaders = stage.querySelectorAll('.orr-hull__leader');
-    if (leaders.length === 3 * n && typeof leaders.forEach === 'function') {
-      leaders.forEach((path, k) => {
-        if (k >= 2 * n || !path.getAttribute) return;
-        const idx = Math.floor(k / 2);
-        const empty = states[idx] !== 'fitted' && idx !== lit;
-        const has = path.getAttribute('stroke-dasharray');
-        if (empty && has !== '5 4') path.setAttribute('stroke-dasharray', '5 4');
-        else if (!empty && has) path.removeAttribute('stroke-dasharray');
-      });
-    }
-    // Numerals part along x to a 12px edge gap, two relaxation passes, capped travel.
-    const nums = [...stage.querySelectorAll('.orr-hull__num')];
-    const boxes = nums.map((t) => ({
-      el: t,
-      x: Number(t.getAttribute('x')) || 0,
-      y: Number(t.getAttribute('y')) || 0,
-      hw: (t.textContent ? t.textContent.length : 2) * 4.6,
-      hh: 7,
-    }));
-    for (let pass = 0; pass < 2; pass += 1) {
-      for (let i = 0; i < boxes.length; i += 1) {
-        for (let j = i + 1; j < boxes.length; j += 1) {
-          const a = boxes[i];
-          const b = boxes[j];
-          if (Math.abs(a.y - b.y) >= a.hh + b.hh) continue;
-          const need = a.hw + b.hw + 12 - Math.abs(a.x - b.x);
-          if (need <= 0) continue;
-          const push = Math.min(need / 2, 15);
-          const dir = (b.x - a.x) >= 0 ? 1 : -1;
-          a.x -= dir * push;
-          b.x += dir * push;
-        }
-      }
-    }
-    for (const box of boxes) {
-      const want = box.x.toFixed(1);
-      if (box.el.getAttribute('x') !== want) box.el.setAttribute('x', want);
-    }
-    // The fitted count, inline under the hull only while the arc is gone.
-    if (this._fitCount) {
-      this._fitCount.hidden = stage.querySelectorAll('.orr-hull__fitted').length !== 0;
-    }
-  },
-
-  /** Match the select back to the owner's own row data, so no id is retyped through a string. */
-  _chosenSpare(row) {
-    const spares = Array.isArray(row && row.spares) ? row.spares : [];
-    if (spares.length === 0) return null;
-    const value = row._pick ? String(row._pick.value) : null;
-    if (value == null) return spares[0];
-    return spares.find((spare) => String(spare.instanceId) === value) || spares[0];
-  },
-
-  /**
-   * Hardpoint rows from the run owner. It knows which spares legally fit which hardpoint; falling
-   * back to a bare fittings read keeps the surface honest (and closable) if the owner is absent,
-   * with the fitting authority still the one that says no.
-   */
-  _rows_data(context) {
-    const owner = draftOwner(context);
-    if (owner && typeof owner.refitRows === 'function') {
-      const rows = owner.refitRows();
-      if (Array.isArray(rows) && rows.length) return rows;
-    }
-    const loadout = activeLoadout(context);
-    return loadout.fittings.map((defId, slotIndex) => ({
-      slotIndex, defId: defId || null, name: defId ? prettyDefId(defId) : null, spares: [],
-    }));
+    const run = this._ctx.state.run;
+    this._syncFoot(this._ctx);
+    this._wallet.textContent = run.ruleset === 'swarm' ? `${run.credits.toLocaleString('en-US')} Scrap` : '';
+    const focused = document.activeElement?.dataset?.control;
+    this._controls = [];
+    this._rows.textContent = '';
+    this._rows.setAttribute('aria-busy', String(!!this._pendingRefit));
+    this._shop(run.phase === 'refit' ? owner?.currentOffers?.() || [] : []);
+    this._mounts(owner ? owner.refitRows() : []);
+    this._note.textContent = this._pendingRefit?.line || (owner && owner.lastNotice()) || '';
+    if (focused) (this._controls.find(b => b.dataset.control === focused) || this._controls[0] || this._done).focus();
   },
 };

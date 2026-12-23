@@ -278,6 +278,7 @@ export const UI_BENCH_SHOTS = Object.freeze([
   { id: 'pilot-cards-kiln', screen: 'pilotCards', backdrop: 'world', pilot: 'kiln' },
   { id: 'crucible-refit', screen: 'crucibleRefit', backdrop: 'world' },
   { id: 'crucibleRefit', screen: 'crucibleRefit', backdrop: 'world' },
+  { id: 'crucible-refit-swarm-bench', screen: 'crucibleRefit', backdrop: 'world', ruleset: 'swarm', bench: true },
   { id: 'crucible-refit-swarm', screen: 'crucibleRefit', backdrop: 'world', ruleset: 'swarm' },
   { id: 'crucible-results', screen: 'crucibleResults', backdrop: 'world' },
   { id: 'crucibleResults', screen: 'crucibleResults', backdrop: 'world' },
