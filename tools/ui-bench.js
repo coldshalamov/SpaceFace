@@ -792,7 +792,6 @@ function seedCrucibleShot(screenId, shot) {
     state.stunts = { ...(state.stunts || {}), schemaVersion: 2, combo };
     // fh2-feel-swarm-curve-31: the run-over shot ends holding ranked picks, so the plate's
     // held-ranks strip under the build line is what a player who built Shot/Bounce meets.
-    if (shot.heldRanks && state.render) state.render.slowOffer = 'review'; // REVIEW-TMP
     if (shot.heldRanks && state.run) seedHeldRanksPilot();
     return;
   }
