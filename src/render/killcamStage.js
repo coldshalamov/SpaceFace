@@ -24,6 +24,7 @@ import {
 } from '../sim/killcamTape.js';
 import { NpcCableFx } from './combat/npcCableFx.js';
 import { FieldForcePresentation } from './forceLanguage/fieldForcePresentation.js';
+import { ROPE_OF } from '../systems/scannerReadModel.js';
 import { FORCE_TAPE_MAX_LINES, FORCE_TAPE_MAX_FIELDS } from '../sim/forceTape.js';
 import { resolveVfxAccessibilityProfile } from './vfxAccessibility.js';
 import { createReplayWeaponStage } from './replayWeaponStage.js';
@@ -101,7 +102,7 @@ export async function buildKillcamStage(built, io, options = {}) {
   const subject = tape.ships.find((ship) => ship.player) || tape.ships[0];
   const originX = subject?.x[subject.n - 1] || 0, originZ = subject?.z[subject.n - 1] || 0;
   stageRoot.position.set(-originX * SCALE, 0, -originZ * SCALE);
-  const forceStage = createForceStage(stageRoot, film.forces);
+  const forceStage = createForceStage(stageRoot, film.forces, built);
   const environmentStage = createReplayEnvironment(stageRoot, tape, film);
 
   // -- Ship visuals: one GLB blueprint per hull identity the tape actually carries.
@@ -242,6 +243,7 @@ export async function buildKillcamStage(built, io, options = {}) {
   function update(built2, dt, state) {
     if (held && !control) return;
     forceStage.settings = state?.settings || {};
+    forceStage.height = built2.renderer?.domElement?.height || 720;
     flashProfile = resolveVfxAccessibilityProfile(state?.settings);
     flashMaterial.opacity = 0.9 * flashProfile.flashOpacityScale;
     weaponStage.begin(built2.camera, dt, state?.settings, built2.renderer?.domElement?.height || 720);
@@ -461,14 +463,14 @@ const FORCE_REDUCED_FLASH = Object.freeze({ ...FORCE_ACCESSIBILITY,
   animatePulse: false, pulseScale: 0, radianceScale: 0.62, opacityScale: 0.72 });
 
 /** Reuse the game's cable and field recipes against recorded data, never GameState. */
-function createForceStage(root, frames) {
+function createForceStage(root, frames, built) {
   const entities = new Map(), attachments = {};
   const rows = Array.from({ length: FORCE_TAPE_MAX_LINES }, (_, i) => {
     const a = { id: `tape-a-${i}`, alive: true, pos: { x: 0, z: 0 }, rot: 0 };
     const b = { id: `tape-b-${i}`, alive: true, pos: { x: 0, z: 0 }, rot: 0 };
     entities.set(a.id, a); entities.set(b.id, b);
     const link = { id: `tape-line-${i}`, defId: 'tether_standard', state: 'inactive',
-      ownerId: a.id, targetId: b.id, load: 0, restLength: 0,
+      ownerId: a.id, targetId: b.id, of: ROPE_OF.WORKER, load: 0, restLength: 0,
       masslineTelemetry: { tensionFraction: 0 } };
     attachments[link.id] = link;
     return { a, b, link };
@@ -478,7 +480,8 @@ function createForceStage(root, frames) {
     halfAngleRad: 0.56, halfWidth: 52, engaged: false,
   }));
   const facade = { entities, playerId: null, combat: { attachments: { byId: attachments } },
-    fields: { active: [] }, simTime: 0, settings: {}, entityList: [] };
+    fields: { active: [] }, simTime: 0, settings: {}, entityList: [],
+    render: { camera: built.camera, viewport: { height: 720 } } };
   const local = (x, z, out) => { out.x = x; out.z = z; return out; };
   const cables = new NpcCableFx(root, local, (settings) => (
     settings?.video?.flashReduce || settings?.accessibility?.flashReduce ? FORCE_REDUCED_FLASH : FORCE_ACCESSIBILITY
@@ -487,6 +490,7 @@ function createForceStage(root, frames) {
   let cursor = 0;
   return {
     set settings(value) { facade.settings = value; },
+    set height(value) { facade.render.viewport.height = value; },
     update(sample, seconds, dt) {
       while (cursor > 0 && frames[cursor]?.sample > sample) cursor--;
       while (cursor + 1 < frames.length && frames[cursor + 1].sample <= sample) cursor++;
@@ -500,6 +504,7 @@ function createForceStage(root, frames) {
         const to = matchingForce(next?.lines, line.id) || line;
         row.a.pos.x = line.ax + (to.ax - line.ax) * alpha; row.a.pos.z = line.az + (to.az - line.az) * alpha;
         row.b.pos.x = line.bx + (to.bx - line.bx) * alpha; row.b.pos.z = line.bz + (to.bz - line.bz) * alpha;
+        row.link.of = line.of ?? ROPE_OF.WORKER;
         row.link.load = line.load + (to.load - line.load) * alpha;
         row.link.restLength = line.restLength;
         row.link.masslineTelemetry.tensionFraction = line.tension;

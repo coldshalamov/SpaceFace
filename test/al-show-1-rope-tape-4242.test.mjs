@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { ROPE_OF } from '../src/systems/scannerReadModel.js';
 import test from 'node:test';
 import * as THREE from 'three';
 import { createBus } from '../src/core/eventBus.js';
@@ -55,6 +56,7 @@ test('4242: a latched swing, release, and field pulse round-trip through both bo
     assert.equal(latched.lines.length, 1);
     assert.equal(latched.lines[0].ax, 10002, 'actual rotated socket, not the hull centre');
     assert.equal(latched.lines[0].bx, 10057);
+    assert.equal(latched.lines[0].of, ROPE_OF.PILOT, 'the tape says whose line it was');
     assert.ok(Math.abs(latched.lines[0].tension - 0.75) < 1e-6);
     assert.equal(latched.fields[0].kind, 'repulsor');
     assert.equal(recording.forceRing.read(200).lines.length, 0, 'release is recorded');
@@ -115,10 +117,11 @@ test('adventure recorder and its render playback leave the authoritative sim sna
     assert.equal(stage.ready, true);
     assert.equal(stage.tape, tape);
     stage.update(built, 1 / 60);
+    built.camera.updateMatrixWorld(); // the renderer does this between frames
     built.clock = 2;
     stage.update(built, 1 / 60);
-    const forceGroup = stage.roots[0].getObjectByName('SF_NpcMasslineCables');
-    assert.ok(forceGroup.children.some((child) => child.visible), 'the shared rope renderer poses the recorded latch');
+    const rope = stage.roots[0].getObjectByName('SF_NpcMasslineCables');
+    assert.ok(rope.visible && rope.geometry.drawRange.count > 0, 'the shared rope renderer poses the recorded latch');
     assert.ok(Math.abs(built.camera.position.x) < 150, 'adventure coordinates are centred into stage space');
     built.clock = 10;
     stage.update(built, 1 / 60);

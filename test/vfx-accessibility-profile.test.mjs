@@ -447,9 +447,9 @@ test('reduced motion and flash still the player Line and dim it, and leave its s
     const nicks = [], bends = [], before = cable.ropeFrame.drift;
     for (let i = 0; i < 40; i++) {
       system._updateTetherCable(1 / 60);
-      nicks.push(u.uRopeNick.value); bends.push(cable.bow);
+      nicks.push(u.uRopeNick.value[0]); bends.push(cable.bow);
     }
-    const taut = { light: u.uIntensity.value, cover: u.uOpacity.value, size: cable.core.indexCount };
+    const taut = { light: u.uRopeLight.value[0], cover: u.uRopeCover.value[0], size: cable.core.indexCount };
     tether.tensionEstimate = 1.2; // past its rating
     system._updateTetherCable(1 / 60);
     return { ...taut, nicks, drift: cable.ropeFrame.drift - before, overload: cable.core.indexCount };
@@ -545,7 +545,7 @@ test('the alternate Massline ribbon applies reduced-flash HDR and reduced-motion
     'a line back inside its rating drops the overload lift');
 });
 
-test('NPC cables pulse overload from the break authority\'s one load envelope', () => {
+test('other ships\' ropes redden and fray from the break authority\'s one load envelope', () => {
   const ship = (id, x) => ({ id, type: 'ship', team: 2, alive: true, pos: { x, z: 0 }, vel: { x: 0, z: 0 },
     rot: 0, radius: 8, mass: 20, hull: 100, hullMax: 100, flags: {}, data: {} });
   const entityList = [ship(1, 0), ship(2, -50), ship(3, 50)];
@@ -566,20 +566,22 @@ test('NPC cables pulse overload from the break authority\'s one load envelope', 
   assert.equal(made.ok, true, made.reason);
   const link = made.attachment;
   const cables = new NpcCableFx(null, (x, z, out) => Object.assign(out, { x, z }), resolveMasslineAccessibilityPolicy);
-  const core = () => cables.cables[0].group.children[0].material.uniforms;
+  const uniforms = cables.mesh.material.uniforms;
   try {
     attachments.addStoredLoad(link, 0.5);
     state.tick += 1; attachments.updateTelemetryAndBreak();
     cables.update(state);
-    assert.equal(cables.cables[0].group.visible, true);
+    assert.equal(cables.mesh.visible, true);
+    const calm = uniforms.uRopeColor.value[0].getHex(), whole = cables.surface.vertexCount;
     assert.ok(link.loadRatio > 0.45 && link.loadRatio < 1);
-    assert.equal(core().uOverload.value, 0, 'a line inside its rating does not pulse');
+    assert.equal(cables.rope.fray, 0, 'a line inside its rating is whole');
     attachments.addStoredLoad(link, 0.7);
     state.tick += 1; attachments.updateTelemetryAndBreak();
     cables.update(state);
     assert.ok(link.loadRatio > 1, 'the break authority publishes the over-rating envelope');
-    assert.ok(core().uTension.value < 0.88, 'tension alone would not pulse');
-    assert.equal(core().uOverload.value, 1, 'an NPC cable over its envelope pulses the overload read');
+    assert.ok(uniforms.uRopePull.value[0] < 0.88, 'tension alone would not fray it');
+    assert.notEqual(uniforms.uRopeColor.value[0].getHex(), calm, 'over its rating it has reddened');
+    assert.ok(cables.surface.vertexCount > whole, 'and strands have lifted off it');
   } finally {
     cables.dispose();
   }

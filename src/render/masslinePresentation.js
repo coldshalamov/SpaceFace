@@ -888,9 +888,8 @@ export function resolveMasslineCableRedMix(tether, attachment, mirror) {
 // ---------------------------------------------------------------------------
 // Cable surface profile (VFX_TECHNIQUE_STANDARD §3 "Loaded Massline").
 //
-// The pure tension -> SHAPE mapping for the drawn line. Everything here is a geometric channel:
-// how finely the curve is sampled, how thick each cross-section is, and how the load ferrules are
-// cut. The curve and ferrules still show a pull in greyscale.
+// The pure tension -> SHAPE mapping for the drawn line: how finely the curve is sampled and how thick
+// the cord is.
 //
 // No Three, no clock, no GameState. src/render/masslineCableSurface.js turns these numbers into
 // resident buffers; vfx.js owns the live endpoints and feeds them in.
@@ -899,15 +898,13 @@ export function resolveMasslineCableRedMix(tether, attachment, mirror) {
 /** Below this a straight span is already pixel-exact: the shader's travel is a varying, not a mesh. */
 const CABLE_SEGMENT_FLOOR = 6;
 /**
- * Spans the resident cable buffer holds. Reached only by a shivering, deeply bowed line.
+ * Spans the resident cable buffer holds. Reached only by a deeply bowed line.
  * src/render/masslineCableSurface.js allocates against this exact number and re-exports it, so the
  * planner can never ask for a span the buffer does not have.
  */
 export const MASSLINE_CABLE_SEGMENT_CAPACITY = 48;
 /** Chord-to-arc error accepted per span, in world units (~0.8 px at the supported gameplay camera). */
 const CABLE_SAGITTA_TOLERANCE_WU = 0.045;
-/** The slack bow is one half-cycle of sin(pi*t) across the span. */
-const CABLE_BOW_CYCLES = 0.5;
 
 /**
  * FH1-FIGHT-READ-1: the Line must read as a rope at every chase zoom, not as a hairline.
@@ -916,12 +913,7 @@ const CABLE_BOW_CYCLES = 0.5;
  */
 export const MASSLINE_CABLE_MIN_SCREEN_WIDTH_PX = 2.5;
 
-/**
- * Fraction of the ribbon strip's projected width that reads as the visible core.
- *
- * The coloured ribbon uses the shader's soft cross-section throughout the pull.
- * Its slack half-maximum is about 40% of the strip. The edges fall away under load.
- */
+/** Fraction of the strip's projected width that the cord's pale heart takes (masslineRope.js). */
 export const MASSLINE_CABLE_CORE_SCREEN_FRACTION = 0.4;
 
 /**
@@ -951,105 +943,25 @@ export function resolveMasslineScreenWidthScale(profile, view = {}) {
 }
 
 /**
- * Spans needed to draw one lateral sinusoid inside the tolerance.
- *
- * A sinusoid of amplitude A and k spatial cycles, sampled with n straight spans, departs from the
- * true curve by about A * (pi*k/n)^2 / 2. Solving that for the tolerance gives one rule that covers
- * the slack bow and the load shiver alike, instead of a sagitta guess for the first and a
- * samples-per-cycle guess for the other. A term whose whole amplitude is already
- * below the tolerance is invisible and buys no spans at all.
- */
-function spansForLateralTerm(amplitude, cycles, tolerance) {
-  const a = Math.abs(Number.isFinite(amplitude) ? amplitude : 0);
-  const k = Math.max(0, Number.isFinite(cycles) ? cycles : 0);
-  if (!(a > tolerance) || k <= 0) return 0;
-  return Math.ceil(Math.PI * k * Math.sqrt(a / (2 * tolerance)));
-}
-/** Reference tessellation the accepted collar length was authored against (the old fixed SEG). */
-const CABLE_COLLAR_LENGTH_REFERENCE = 24 * 3.2;
-
-/**
- * Curvature-sensitive tessellation plus the cross-section and ferrule cut for one drawn cable.
+ * Curvature-sensitive tessellation plus the cross-section for one drawn cord.
  *
  * `out` is caller-owned so the frame path never allocates.
  *
- * Inputs are all already-resolved presentation truth from the live cable:
- *   chord            world-unit distance between the two RENDERED attachment points
  *   load / taut      the presentation load read (tether.load, phase-floored) and its taut gate
  *   bowMagnitude     peak lateral slack bow, world units (already signed-away)
- *   shiverAmplitude  peak lateral load shiver, world units
- *   shiverCycles     spatial cycles of the fastest shiver term across the span
- *   segmentCapacity  the resident buffer's span capacity
  */
 export function resolveMasslineCableProfile(input = {}, out = {}) {
-  const chord = Math.max(0, finite(input.chord, 0));
   const load = clamp01(finite(input.load, 0));
-  const taut = input.taut === true;
-  const collarCount = Math.max(1, Math.trunc(finite(input.collarCount, 10)));
   const bow = Math.abs(finite(input.bowMagnitude, 0));
-  const shiverAmplitude = Math.abs(finite(input.shiverAmplitude, 0));
-  const capacity = Math.max(
-    CABLE_SEGMENT_FLOOR,
-    Math.trunc(finite(input.segmentCapacity, MASSLINE_CABLE_SEGMENT_CAPACITY)),
-  );
-
-  // Sample the curve for what is actually on it this frame, term by term. A quiet, straight, taut
-  // line needs almost no spans and loses nothing by having few, because the shader's travelling
-  // structure rides `aAlong` — a perspective-correct varying that is exactly linear along a
-  // straight span. A worked line asks for far more than the old fixed 24 precisely where the old
-  // count was under-sampling its own shiver into the jagged read it was trying to avoid. Reduced
-  // motion zeroes these amplitudes upstream, so removing the motion also removes its cost.
-  const tolerance = CABLE_SAGITTA_TOLERANCE_WU;
-  const sagittaNeed = spansForLateralTerm(bow, CABLE_BOW_CYCLES, tolerance);
-  const waveNeed = spansForLateralTerm(shiverAmplitude, finite(input.shiverCycles, 0), tolerance);
-  const deviation = bow + shiverAmplitude;
-  const segments = Math.max(
-    CABLE_SEGMENT_FLOOR,
-    Math.min(capacity, Math.max(sagittaNeed, waveNeed)),
-  );
-
+  // A half sine of amplitude A sampled with n straight spans departs from the true curve by about
+  // A * (pi/2n)^2 / 2. Solve that for the tolerance: a straight line needs almost no spans, because the
+  // shader's structure rides `aAlong`, which is exactly linear along a straight span.
+  const need = bow > CABLE_SAGITTA_TOLERANCE_WU
+    ? Math.ceil(Math.PI * 0.5 * Math.sqrt(bow / (2 * CABLE_SAGITTA_TOLERANCE_WU))) : 0;
+  out.segments = Math.max(CABLE_SEGMENT_FLOOR, Math.min(MASSLINE_CABLE_SEGMENT_CAPACITY, need));
   // Let the 2.5 px floor set the width at chase distance, even under load. At
-  // close range preserve a little tightening. Keep the glow tucked in.
-  const coreHalfWidth = (taut ? 0.14 : 0.15) - load * 0.035;
-  const sheathHalfWidth = coreHalfWidth * 1.25;
-
-  // Load ferrules. Length is deliberately keyed off the CHORD against a fixed reference, never off
-  // the live span count — otherwise adaptive tessellation would silently resize the hardware.
-  //
-  // It is then capped at a third of the pitch between rings. That cap is what keeps the hardware
-  // legible when the line runs along the camera's screen axis: at the supported 60-degree gameplay
-  // tilt a cable pointing up-screen foreshortens by about half, and rings that merely LOOK close
-  // together still read as separate rings, while rings that actually touch read as one tube.
-  const collarPitch = chord / (collarCount + 1);
-  const collarHalfLength = Math.min(
-    Math.min(1.9, Math.max(0.5, chord / CABLE_COLLAR_LENGTH_REFERENCE)) * (1 + load * 0.55),
-    Math.max(0.05, collarPitch * (0.21 + load * 0.14)),
-  );
-  // The cut itself is the load read. Slack: a rounded swell barely proud of the rope. Taut: the
-  // lips undercut hard and the crown stands off, so the ferrule becomes a machined ring with a
-  // real edge. Nothing in this relation is a colour.
-  const collarCrownHalfWidth = coreHalfWidth * (1.18 + load * 0.28);
-  const collarLipHalfWidth = coreHalfWidth * (0.94 - 0.34 * load);
-  // Plateau fraction: how much of the ferrule's length is crown rather than ramp. A slack ferrule
-  // is a soft dome (long ramps, almost no plateau); a loaded one is a hard-shouldered ring whose
-  // crown fills its length and whose sides stand near-vertical.
-  const collarCrownFraction = 0.34 + load * 0.52;
-
-  out.segments = segments;
-  out.segmentCapacity = capacity;
-  out.sagittaSegments = sagittaNeed;
-  out.waveSegments = waveNeed;
-  out.deviation = deviation;
-  out.coreHalfWidth = coreHalfWidth;
-  out.sheathHalfWidth = sheathHalfWidth;
-  out.collarHalfLength = collarHalfLength;
-  out.collarCrownHalfWidth = collarCrownHalfWidth;
-  out.collarLipHalfWidth = collarLipHalfWidth;
-  out.collarCrownFraction = clamp01(collarCrownFraction);
-  out.collarCount = collarCount;
-  out.collarPitch = collarPitch;
-  out.load = load;
-  out.taut = taut;
+  // close range preserve a little tightening.
+  out.coreHalfWidth = (input.taut === true ? 0.14 : 0.15) - load * 0.035;
   return out;
 }
 

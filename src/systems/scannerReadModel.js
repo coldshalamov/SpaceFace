@@ -78,6 +78,17 @@ export function isHostileToPlayer(e, playerTeam, state) {
   return false;
 }
 
+/** Whose line a Rope is. The rope shader, the thorns and the death camera's tape all read these numbers. */
+export const ROPE_OF = Object.freeze({ PILOT: 0, FRIEND: 1, WORKER: 2, ENEMY: 3 });
+
+export function ropeOwner(link, state) {
+  if (link.ownerId === state.playerId || link.controllerId === state.playerId) return ROPE_OF.PILOT;
+  const owner = state.entities.get(link.ownerId);
+  const team = state.entities.get(state.playerId)?.team ?? 0;
+  if (isHostileToPlayer(owner, team, state)) return ROPE_OF.ENEMY;
+  return owner?.type === 'ship' && owner.team === team ? ROPE_OF.FRIEND : ROPE_OF.WORKER;
+}
+
 function currentSector(state) {
   const world = state && state.world;
   const id = world && world.currentSectorId;

@@ -1,5 +1,4 @@
-// Massline cable surface: the drawn line's cross-section, its load ferrules, the Snarl strand
-// frame, and the release annulus silhouette.
+// Massline cable surface: the drawn line's centreline and cross-section, and the Snarl strand frame.
 //
 // Every assertion here is about SHAPE. None of it reads a colour, because the family's contract is
 // that the load has to be legible with the colour removed (VFX_TECHNIQUE_STANDARD §1 massline row,
@@ -13,20 +12,12 @@ import {
   resolveMasslineWebStrandProfile,
 } from '../src/render/masslinePresentation.js';
 import {
-  MASSLINE_CABLE_COLLAR_COUNT,
   MASSLINE_CABLE_SEGMENT_CAPACITY,
   createMasslineCenterline,
-  createMasslineCollarSurface,
-  createMasslineRibbonSurface,
   writeMasslineCenterline,
-  writeMasslineCollarSurface,
-  writeMasslineRibbonSurface,
 } from '../src/render/masslineCableSurface.js';
 import { TetherWebFx } from '../src/render/combat/tetherWebFx.js';
 import { WEB_DEF_ID, WEB_LIMITS } from '../src/combat/tetherWebs.js';
-
-const COLLAR_ROWS = 4;
-const COLLAR_COLS = 3;
 
 function curveFrame(overrides = {}) {
   return {
@@ -35,7 +26,6 @@ function curveFrame(overrides = {}) {
     px: -0.368, pz: 0.930,
     segments: 24,
     slackBow: 0,
-    shiverAmplitude: 0, shiverPhase: 0, shiverPhaseFast: 0,
     ...overrides,
   };
 }
@@ -46,15 +36,12 @@ function curveFrame(overrides = {}) {
 
 test('both drawn ends stay welded to the attachment poses they were handed', () => {
   const line = createMasslineCenterline();
-  // Deterministic sweep across the whole envelope the live cable can present: deep slack bow,
-  // the load shiver, and every span count the buffer supports.
+  // Deterministic sweep across the whole envelope the live cable can present: deep slack bow
+  // and every span count the buffer supports.
   for (let step = 0; step < 64; step += 1) {
     const frame = curveFrame({
       segments: 6 + (step % (MASSLINE_CABLE_SEGMENT_CAPACITY - 5)),
       slackBow: ((step * 7) % 49) - 24,
-      shiverAmplitude: (step % 5) * 0.13,
-      shiverPhase: step * 1.7,
-      shiverPhaseFast: step * 4.1,
     });
     writeMasslineCenterline(line, frame);
     const last = line.segments;
@@ -69,278 +56,40 @@ test('both drawn ends stay welded to the attachment poses they were handed', () 
   }
 });
 
-test('the surface owns no clock: identical inputs write identical geometry', () => {
-  const line = createMasslineCenterline();
-  const profile = resolveMasslineCableProfile({ chord: 103, load: 0.7, taut: true });
-  const ribbon = createMasslineRibbonSurface();
-  const frame = curveFrame({ segments: profile.segments, slackBow: 3 });
-
-  writeMasslineCenterline(line, frame);
-  writeMasslineRibbonSurface(ribbon, line, profile.coreHalfWidth, 1.5);
-  const first = ribbon.positions.slice(0, ribbon.vertexCount * 3);
-
-  // A reduced-motion frame is the same call with the animated amplitudes zeroed upstream. Nothing
-  // in this module may advance on its own between the two writes.
-  writeMasslineCenterline(line, frame);
-  writeMasslineRibbonSurface(ribbon, line, profile.coreHalfWidth, 1.5);
-  assert.deepEqual(ribbon.positions.slice(0, ribbon.vertexCount * 3), first);
-});
-
 /* -------------------------------------------------------------------------- */
 /* Curvature-sensitive tessellation                                            */
 /* -------------------------------------------------------------------------- */
 
-test('span count follows curvature and running motion, not chord length', () => {
-  const quietShort = resolveMasslineCableProfile({ chord: 20, load: 0, taut: true });
-  const quietLong = resolveMasslineCableProfile({ chord: 400, load: 0, taut: true });
-  assert.equal(quietShort.segments, quietLong.segments,
-    'a straight line is straight at any length: the shader travel rides a linear varying');
-  assert.equal(quietShort.segments, 6, 'a quiet straight line sits on the floor');
-
-  const buffer = createMasslineRibbonSurface();
-  assert.equal(buffer.capacity, MASSLINE_CABLE_SEGMENT_CAPACITY,
-    'the planner clamps to exactly the span count the resident buffer holds');
-  assert.equal(
-    resolveMasslineCableProfile({ chord: 120, bowMagnitude: 9999, shiverAmplitude: 9999, shiverCycles: 999 }).segments,
-    MASSLINE_CABLE_SEGMENT_CAPACITY,
-    'an extreme curve saturates at the buffer, never past it',
-  );
-
-  const bowed = resolveMasslineCableProfile({ chord: 120, load: 0, bowMagnitude: 22 });
-  const shaken = resolveMasslineCableProfile({
-    chord: 120, load: 0.9, taut: true,
-    bowMagnitude: 3, shiverAmplitude: 2, shiverCycles: 7.5,
-  });
-  assert.ok(bowed.segments > quietShort.segments, 'a slack bow has to be resolved');
-  assert.ok(shaken.segments > bowed.segments, 'a shivering line asks for the most');
-  assert.ok(shaken.segments <= MASSLINE_CABLE_SEGMENT_CAPACITY,
-    'the resident buffer is never overrun');
+test('span count follows curvature, not chord length', () => {
+  const straight = resolveMasslineCableProfile({ load: 0, taut: true });
+  assert.equal(straight.segments, 6, 'a straight line sits on the floor');
+  assert.equal(resolveMasslineCableProfile({ bowMagnitude: 9999 }).segments,
+    MASSLINE_CABLE_SEGMENT_CAPACITY, 'an extreme curve saturates at the buffer, never past it');
 
   // Monotone in deviation: no span count may fall as the curve gets harder.
   let previous = 0;
   for (let deviation = 0; deviation <= 76; deviation += 4) {
-    const profile = resolveMasslineCableProfile({ chord: 120, bowMagnitude: deviation });
+    const profile = resolveMasslineCableProfile({ bowMagnitude: deviation });
     assert.ok(profile.segments >= previous, `span count fell at deviation ${deviation}`);
     previous = profile.segments;
   }
-
-  // Accessibility pays twice: zeroed amplitudes are both a still line and a cheap one.
-  const reduced = resolveMasslineCableProfile({
-    chord: 120, load: 0.9, taut: true,
-    bowMagnitude: 0,
-    shiverAmplitude: 0, shiverCycles: 7.5,
-  });
-  assert.equal(reduced.segments, 6,
-    'reduced motion removes the motion AND the cost of resolving it');
+  assert.ok(previous > straight.segments, 'a slack bow has to be resolved');
 });
 
 test('cross-section width is a pure function of the load state', () => {
   const state = { load: 0.62, taut: true };
-  const a = resolveMasslineCableProfile({ ...state, chord: 18, bowMagnitude: 0 });
-  const b = resolveMasslineCableProfile({ ...state, chord: 380, bowMagnitude: 31, shiverAmplitude: 0.5, shiverCycles: 7.5 });
-  assert.equal(a.coreHalfWidth, b.coreHalfWidth,
-    'a distant line must not be inflated into a thicker stroke');
-  assert.equal(a.sheathHalfWidth, b.sheathHalfWidth);
+  assert.equal(resolveMasslineCableProfile({ ...state, bowMagnitude: 0 }).coreHalfWidth,
+    resolveMasslineCableProfile({ ...state, bowMagnitude: 31 }).coreHalfWidth,
+    'a hanging line must not be inflated into a thicker stroke');
 
   const slack = resolveMasslineCableProfile({ load: 0, taut: false });
   const tautQuiet = resolveMasslineCableProfile({ load: 0, taut: true });
   const worked = resolveMasslineCableProfile({ load: 1, taut: true });
   assert.ok(tautQuiet.coreHalfWidth < slack.coreHalfWidth,
     'the accepted relation holds at equal load: taut reads tighter than slack');
-  // FX-34 reverses the retired row-492 relation ("strain swells the CORE", +0.03·load): the old
-  // pins protected a worked core/sheath FATTER than slack. The new rule narrows the core as
-  // measured tension rises (-0.035·load), so slack > taut-quiet > worked for both core and sheath
-  // (sheath is 1.25× core). Measured: slack 0.15, taut-quiet 0.14, worked 0.105.
   assert.ok(worked.coreHalfWidth < tautQuiet.coreHalfWidth && tautQuiet.coreHalfWidth < slack.coreHalfWidth,
     'FX-34: the core narrows as measured tension rises (worked < taut-quiet < slack)');
-  assert.ok(worked.sheathHalfWidth < tautQuiet.sheathHalfWidth && tautQuiet.sheathHalfWidth < slack.sheathHalfWidth,
-    'FX-34: the sheath follows the narrowed core (worked < taut-quiet < slack)');
   assert.ok(worked.coreHalfWidth > 0, 'FX-34: the narrowed worked core stays a drawn line');
-});
-
-/* -------------------------------------------------------------------------- */
-/* Resident buffers                                                            */
-/* -------------------------------------------------------------------------- */
-
-test('ribbon and ferrule buffers are allocated once and only ever re-ranged', () => {
-  const line = createMasslineCenterline();
-  const ribbon = createMasslineRibbonSurface();
-  const collars = createMasslineCollarSurface();
-  const positions = ribbon.positions;
-  const along = ribbon.along;
-  const side = ribbon.side.slice();
-  const collarPositions = collars.positions;
-
-  for (const segments of [6, 48, 11, 30, 6]) {
-    const profile = resolveMasslineCableProfile({ chord: 120, load: 0.5 });
-    writeMasslineCenterline(line, curveFrame({ segments, slackBow: 6 }));
-    writeMasslineRibbonSurface(ribbon, line, profile.coreHalfWidth, 1.5);
-    writeMasslineCollarSurface(collars, line, profile, 1.55);
-    assert.equal(ribbon.positions, positions, 'the ribbon never replaces its position pool');
-    assert.equal(ribbon.along, along);
-    assert.deepEqual(Array.from(ribbon.side), Array.from(side), 'aSide is static, never re-uploaded');
-    assert.equal(collars.positions, collarPositions);
-    assert.equal(ribbon.indexCount, segments * 6);
-    assert.equal(ribbon.geometry.drawRange.count, segments * 6,
-      'only the live spans are drawn, so a quiet line costs what it looks like');
-    assert.ok(ribbon.vertexCount * 3 <= positions.length);
-    assert.equal(collars.indexCount, MASSLINE_CABLE_COLLAR_COUNT * 12 * 3,
-      'four stations by three transverse gives twelve triangles of real surface per ferrule');
-  }
-
-  // A degenerate line draws nothing rather than a stale range.
-  writeMasslineCenterline(line, curveFrame({ segments: 6, dx: 0, dz: 0 }));
-  writeMasslineCollarSurface(collars, line, resolveMasslineCableProfile({ chord: 0 }), 1.55);
-  assert.equal(collars.geometry.drawRange.count, 0);
-});
-
-/* -------------------------------------------------------------------------- */
-/* Load ferrules — the constructed replacement for the flat additive band cards */
-/* -------------------------------------------------------------------------- */
-
-test('each load ferrule is a swept profile with a real cross-section, not a flat card', () => {
-  const line = createMasslineCenterline();
-  const collars = createMasslineCollarSurface();
-  const profile = resolveMasslineCableProfile({ chord: 120, load: 0.8, taut: true, bowMagnitude: 5 });
-  writeMasslineCenterline(line, curveFrame({ segments: profile.segments, slackBow: 5 }));
-  writeMasslineCollarSurface(collars, line, profile, 1.55);
-
-  assert.equal(collars.vertexCount, MASSLINE_CABLE_COLLAR_COUNT * COLLAR_ROWS * COLLAR_COLS);
-  for (let collar = 0; collar < MASSLINE_CABLE_COLLAR_COUNT; collar += 1) {
-    const base = collar * COLLAR_ROWS * COLLAR_COLS;
-    for (let row = 0; row < COLLAR_ROWS; row += 1) {
-      const index = base + row * COLLAR_COLS;
-      // A transverse centre station is what gives the shader's cross-section term something to
-      // fall off from; a two-vertex card has |aSide| == 1 everywhere and shades flat.
-      assert.deepEqual(
-        [collars.side[index], collars.side[index + 1], collars.side[index + 2]],
-        [-1, 0, 1],
-        'the ferrule spans its own cross-section',
-      );
-    }
-    // The travelling load pulse must sweep THROUGH a ferrule rather than flashing it whole.
-    const lead = collars.along[base];
-    const trail = collars.along[base + (COLLAR_ROWS - 1) * COLLAR_COLS];
-    assert.ok(trail > lead, 'the ferrule occupies a real span of the line, not one instant of it');
-  }
-
-  // Every ferrule vertex rides the rope it is threaded on — measured to the drawn curve itself,
-  // not to its sample stations, because the hardware sits wherever the arc length puts it.
-  const halfSpan = profile.collarHalfLength + profile.collarCrownHalfWidth + 1e-3;
-  for (let vertex = 0; vertex < collars.vertexCount; vertex += 1) {
-    const x = collars.positions[vertex * 3];
-    const z = collars.positions[vertex * 3 + 2];
-    let nearest = Infinity;
-    for (let i = 0; i < line.segments; i += 1) {
-      nearest = Math.min(nearest, distanceToSpan(x, z, line.x[i], line.z[i], line.x[i + 1], line.z[i + 1]));
-    }
-    assert.ok(nearest <= halfSpan, `ferrule vertex ${vertex} drifted off the line (${nearest})`);
-    assert.equal(collars.positions[vertex * 3 + 1], Math.fround(1.55),
-      'the batch stays on its authored plane');
-  }
-});
-
-function distanceToSpan(x, z, x0, z0, x1, z1) {
-  const dx = x1 - x0;
-  const dz = z1 - z0;
-  const lengthSq = dx * dx + dz * dz;
-  const t = lengthSq > 1e-12
-    ? Math.max(0, Math.min(1, ((x - x0) * dx + (z - z0) * dz) / lengthSq))
-    : 0;
-  return Math.hypot(x - (x0 + dx * t), z - (z0 + dz * t));
-}
-
-test('the ferrule cut is the load read, with no colour in it', () => {
-  const slack = resolveMasslineCableProfile({ chord: 120, load: 0, taut: false });
-  const taut = resolveMasslineCableProfile({ chord: 120, load: 1, taut: true });
-
-  assert.ok(taut.collarLipHalfWidth / taut.coreHalfWidth
-    < slack.collarLipHalfWidth / slack.coreHalfWidth,
-    'a worked ferrule undercuts its lips into a hard edge (lip as a share of its own rope)');
-  // FX-34 reverses the retired absolute-crown pin: the old relation protected a taut crown WIDER
-  // than the slack crown (core swelled with load). Under the narrowing core the crown scales with
-  // its rope and shrinks absolutely (taut 0.1533 < slack 0.177 at chord 120), while its standoff
-  // over that rope still grows (crown/core 1.46 > 1.18) — proud relative, narrower absolute.
-  assert.ok(taut.collarCrownHalfWidth < slack.collarCrownHalfWidth,
-    'FX-34: the taut crown narrows absolutely with the narrowed core (0.1533 < 0.177 at chord 120)');
-  assert.ok(taut.collarCrownHalfWidth / taut.coreHalfWidth
-    > slack.collarCrownHalfWidth / slack.coreHalfWidth,
-    'FX-34: the crown still stands prouder over its own rope (crown/core 1.46 > 1.18)');
-  assert.ok(taut.collarCrownFraction > slack.collarCrownFraction,
-    'slack is a soft dome; loaded is a hard-shouldered ring');
-  assert.ok(taut.collarHalfLength > slack.collarHalfLength,
-    'the accepted lengthening-with-load relation survives');
-  assert.ok(taut.collarCrownHalfWidth > taut.coreHalfWidth,
-    'hardware must be visible against the rope it grips');
-
-  // Ferrule length is keyed off the chord against a fixed reference, NEVER off the live span
-  // count — otherwise adaptive tessellation would silently resize the hardware every frame.
-  const coarse = resolveMasslineCableProfile({ chord: 120, load: 0.5 });
-  const fine = resolveMasslineCableProfile({
-    chord: 120, load: 0.5, bowMagnitude: 40, shiverAmplitude: 0.5, shiverCycles: 7.5,
-  });
-  assert.ok(fine.segments > coarse.segments, 'precondition: these tessellate differently');
-  assert.equal(coarse.collarHalfLength, fine.collarHalfLength);
-});
-
-test('ferrules never merge into one tube, at any chord the line can have', () => {
-  // The hard case at the supported 60-degree gameplay camera is not an edge-on ribbon — a flat XZ
-  // ribbon is never edge-on there — it is a cable running along the screen axis, whose LENGTH
-  // foreshortens by about half. Rings that only look closer together still read as rings; rings
-  // that actually touch read as a tube. So the pitch cap has to hold at every chord.
-  for (const chord of [12, 15, 24, 40, 96, 150, 400, 900]) {
-    for (const load of [0, 0.5, 1]) {
-      const profile = resolveMasslineCableProfile({
-        chord, load, taut: load > 0.5, collarCount: MASSLINE_CABLE_COLLAR_COUNT,
-      });
-      const clearance = profile.collarPitch - profile.collarHalfLength * 2;
-      assert.ok(clearance > 0,
-        `chord ${chord} load ${load}: ferrules touch (pitch ${profile.collarPitch})`);
-      // Even halved by foreshortening there is still a gap.
-      assert.ok(clearance * 0.5 > 0, 'clearance survives a two-to-one foreshortening');
-    }
-  }
-});
-
-test('ferrules are spaced along the rope, so slack visibly puts more rope between the anchors', () => {
-  const line = createMasslineCenterline();
-  const collars = createMasslineCollarSurface();
-  const profile = resolveMasslineCableProfile({ chord: 103, load: 0.2, bowMagnitude: 20 });
-  writeMasslineCenterline(line, curveFrame({ segments: profile.segments, slackBow: 20 }));
-  writeMasslineCollarSurface(collars, line, profile, 1.55);
-
-  const crowns = [];
-  for (let collar = 0; collar < MASSLINE_CABLE_COLLAR_COUNT; collar += 1) {
-    // Row 1 col 1: the leading crown's centre station.
-    const index = collar * COLLAR_ROWS * COLLAR_COLS + COLLAR_COLS + 1;
-    crowns.push({ x: collars.positions[index * 3], z: collars.positions[index * 3 + 2] });
-  }
-
-  // Arc-uniform spacing: consecutive crowns are equally far apart ALONG the curve. Chord-parameter
-  // spacing would crowd them toward the ends of a deeply bowed line.
-  const gaps = [];
-  for (let i = 1; i < crowns.length; i += 1) {
-    gaps.push(Math.hypot(crowns[i].x - crowns[i - 1].x, crowns[i].z - crowns[i - 1].z));
-  }
-  const mean = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
-  for (const gap of gaps) {
-    assert.ok(Math.abs(gap - mean) / mean < 0.06,
-      `ferrule spacing is uneven along the rope (${gap} vs ${mean})`);
-  }
-
-  // A sagging line has more rope between the same two anchors, so the same ten rings sit further
-  // apart; pulling it straight draws them together. That is a tension read made of position alone.
-  const straight = createMasslineCollarSurface();
-  writeMasslineCenterline(line, curveFrame({ segments: profile.segments, slackBow: 0 }));
-  writeMasslineCollarSurface(straight, line, profile, 1.55);
-  const a = COLLAR_COLS + 1;
-  const b = COLLAR_ROWS * COLLAR_COLS + COLLAR_COLS + 1;
-  const straightGap = Math.hypot(
-    straight.positions[b * 3] - straight.positions[a * 3],
-    straight.positions[b * 3 + 2] - straight.positions[a * 3 + 2],
-  );
-  assert.ok(mean > straightGap * 1.02,
-    'slack must visibly put more rope between the anchors than a straightened line does');
 });
 
 /* -------------------------------------------------------------------------- */

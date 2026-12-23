@@ -16,19 +16,17 @@ test('borrowed Ceres cable uses the resident pool, follows both sockets, and ret
   state.combat = { attachments: { byId: { [line.id]: line } } };
   const fx = new NpcCableFx(scene, (x, z, out) => { out.x = x; out.z = z; }, resolveMasslineAccessibilityPolicy);
   t.after(() => fx.dispose());
-  const pool = fx.cables.slice(), before = JSON.stringify(line);
+  const buffer = fx.surface.positions, before = JSON.stringify(line);
   fx.update(state);
-  const visible = () => fx.cables.filter(c => c.group.visible);
-  assert.equal(visible().length, 1);
-  assert.equal(visible()[0].group.userData.attachmentId, line.id);
+  assert.equal(fx.count, 1);
+  assert.equal(fx.lines[0], line);
   assert.deepEqual(fx.a, { x: 10, z: 22 }); assert.deepEqual(fx.b, { x: 110, z: 117 });
-  assert.ok(visible()[0].core.geometry.drawRange.count > 0);
+  assert.ok(fx.mesh.visible && fx.surface.geometry.drawRange.count > 0);
   assert.equal(JSON.stringify(line), before, 'presentation never mutates the constraint');
   state.settings.video.motionReduce = true; state.settings.accessibility.flashReduce = true;
-  fx.update(state); assert.equal(visible().length, 1);
-  assert.equal(visible()[0].group.children[0].material.uniforms.uPulseSpeed.value, 0);
-  line.state = 'broken'; fx.update(state); assert.equal(visible().length, 0);
-  assert.deepEqual(fx.cables, pool, 'no new meshes or pool slots');
+  fx.update(state); assert.equal(fx.count, 1);
+  line.state = 'broken'; fx.update(state); assert.equal(fx.mesh.visible, false);
+  assert.equal(fx.surface.positions, buffer, 'no new buffers');
 });
 
 test('ordinary transport clamps remain invisible as cables', t => {
@@ -40,5 +38,5 @@ test('ordinary transport clamps remain invisible as cables', t => {
     defId: 'attachment_transport_clamp', ownerId: 2, targetId: 3, restLength: 100 } } } };
   const fx = new NpcCableFx(scene, (x, z, out) => { out.x = x; out.z = z; }, resolveMasslineAccessibilityPolicy);
   t.after(() => fx.dispose()); fx.update(state);
-  assert.equal(fx.cables.filter(c => c.group.visible).length, 0);
+  assert.equal(fx.mesh.visible, false);
 });

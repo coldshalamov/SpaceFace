@@ -51,7 +51,7 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   if (has('uUvScale')) return 'composite';
   if (has('uKlass') || has('uDpr') || v.includes('attribute vec4 fA;')) return 'target';
   if (has('uGrazeGain') || has('uResolution')) return 'refraction';
-  if (has('uTension') || has('uKind')) return 'cable';
+  if (has('uTension') || has('uKind') || has('uRopeOf')) return 'cable';
   if (v.includes('iPivot')) return 'action';
   // Smoke uses the same sprite streams already bound by rupture events.
   if (v.includes('aEventSection') || v.includes('aSpritePosition')) return 'rupture';
@@ -1562,7 +1562,7 @@ async function collectProceduralScenarios(THREE, repoRoot, { backgroundRenderer 
   await use('volumetricPlume', async () => (await R('thruster/materials/volumetricPlumeMaterial.js')).createVolumetricPlumeMaterial(THREE));
   await use('energyMaterials', async () => {
     const m = await R('energy/energyMaterials.js');
-    return [m.createPlumeMaterial(), m.createEnergyMaterial(), m.createMasslineRibbonMaterial()];
+    return [m.createPlumeMaterial(), m.createEnergyMaterial(), m.createOrbitBandMaterial()];
   });
   await use('weaponRibbon', async () => {
     const { WeaponRibbonPool } = await R('weapons/ribbonPool.js');

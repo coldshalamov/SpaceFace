@@ -24,7 +24,7 @@ import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
 import { resolveTumbleBodyLanguage } from '../src/render/masslinePresentation.js';
-import { createMasslineCenterline, createMasslineRibbonSurface, writeMasslineCenterline, writeMasslineRibbonSurface } from '../src/render/masslineCableSurface.js';
+import { createMasslineCenterline, writeMasslineCenterline } from '../src/render/masslineCableSurface.js';
 import { vfx, writeTetherVisualEndpoints } from '../src/render/vfx.js';
 import { emitTumbleTrail, tumblePlumeStutterOn } from '../src/render/vfx/shipManeuverVfx.js';
 
@@ -234,10 +234,7 @@ test('a cable follows the actual hull socket through half a turn without moving 
   assert.ok(Math.abs(endpoints.bx - 70) < 1e-6 && Math.abs(endpoints.by + 7) < 1e-6);
   const line = createMasslineCenterline();
   writeMasslineCenterline(line, { ...endpoints, segments: 4, dx: endpoints.bx - endpoints.ax, dz: endpoints.bz - endpoints.az });
-  const surface = createMasslineRibbonSurface();
-  writeMasslineRibbonSurface(surface, line, 0.5, 1.5);
-  assert.equal(surface.positions[4 * 6 + 1], -5.5);
-  surface.geometry.dispose();
+  assert.ok(Math.abs(line.ay + line.dy + 7) < 1e-6, 'the drawn end follows the lifted socket');
   pitch(Math.PI);
   assert.equal(endpoints.bx, 77);
   assert.deepEqual(target.pos, { x: 70, z: 0 });

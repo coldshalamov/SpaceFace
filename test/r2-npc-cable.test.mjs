@@ -10,7 +10,10 @@ import { createSimHost } from '../scripts/lib/simWorkerHost.mjs';
 import { createLeanWorkerHarness, pumpLane } from '../scripts/test-kit/leanWorkerHarness.mjs';
 import { vfx, resolveMasslineAccessibilityPolicy } from '../src/render/vfx.js';
 import { presentedAnchorXZ } from '../src/render/presentedAnchor.js';
+import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
+import { displayFixture } from './helpers/displaySample.mjs';
 import { NpcCableFx } from '../src/render/combat/npcCableFx.js';
+import { ROPE_LINES } from '../src/render/masslineRope.js';
 import { noteBodyDrawn } from '../src/render/entityMeshVisibility.js';
 
 async function fixture(t) {
@@ -95,22 +98,31 @@ async function fixture(t) {
     return result.attachment;
   };
   const draw = () => system.update(1 / 60);
-  const visible = () => scene.getObjectByName('SF_NpcMasslineCables')?.children.filter(child => child.visible) || [];
+  const visible = () => {
+    const fx = system._npcCableFx;
+    return fx.mesh.visible ? fx.lines.slice(0, fx.count).map(link => link.id) : [];
+  };
   return { worker, state, scene, camera, system, kernel, physics, ship, line, tick, draw, visible };
 }
 
-function assertAnchors(cable, source, target, originX = 0, originZ = 0) {
-  const positions = cable.children[0].geometry.attributes.position;
-  // Average the ribbon's two edges to recover each attachment point.
-  const last = cable.children[0].geometry.drawRange.count / 6 * 2;
-  assert.ok(Math.abs((positions.getX(0) + positions.getX(1)) / 2 - (source.x + 5 - originX)) < 1e-3);
-  assert.ok(Math.abs((positions.getZ(0) + positions.getZ(1)) / 2 - (source.z - originZ)) < 1e-3);
-  assert.ok(Math.abs((positions.getX(last) + positions.getX(last + 1)) / 2 - (target.x - 5 - originX)) < 1e-3);
-  assert.ok(Math.abs((positions.getZ(last) + positions.getZ(last + 1)) / 2 - (target.z - originZ)) < 1e-3);
+/** Where the first drawn rope starts and ends, and how wide it is, off the vertices themselves. */
+function drawnRope(fx) {
+  const { positions, along } = fx.surface;
+  let end = 0;
+  while (along[end] !== 1) end += 2;
+  const mid = v => ({ x: (positions[v * 3] + positions[v * 3 + 3]) / 2, z: (positions[v * 3 + 2] + positions[v * 3 + 5]) / 2 });
+  const width = Math.hypot(positions[3] - positions[0], positions[4] - positions[1], positions[5] - positions[2]);
+  return { from: mid(0), to: mid(end), width };
+}
+
+function assertAnchors(fx, source, target) {
+  const { from, to } = drawnRope(fx);
+  assert.ok(Math.hypot(from.x - (source.x + 5), from.z - source.z) < 1e-3);
+  assert.ok(Math.hypot(to.x - (target.x - 5), to.z - target.z) < 1e-3);
 }
 
 for (const controlMode of ['bounty_contest', 'wingman_brace', 'npc_tow']) {
-  test(`${controlMode}: real worker attachment draws one persistent cable and retires on break`, async t => {
+  test(`${controlMode}: real worker attachment draws one persistent rope and retires on break`, async t => {
     const f = await fixture(t);
     const owner = f.ship(-50), target = f.ship(50);
     const link = f.line(owner, target, controlMode);
@@ -123,52 +135,44 @@ for (const controlMode of ['bounty_contest', 'wingman_brace', 'npc_tow']) {
     }
     assert.notEqual(shipped, link, 'rendering uses a transported record, not the simulation object');
     f.draw();
-    assert.equal(f.visible().length, 1, 'an active NPC attachment must draw exactly one cable');
-    const cable = f.visible()[0];
-    assert.equal(cable.userData.attachmentId, link.id);
-    assertAnchors(cable, owner.pos, target.pos);
-    assert.equal(cable.children[0].material.uniforms.uTension.value, 0.6);
-    const initialWidth = Math.abs(cable.children[0].geometry.attributes.position.getZ(1)
-      - cable.children[0].geometry.attributes.position.getZ(0));
-    const color = cable.children[0].material.uniforms.uColor.value.clone();
+    const fx = f.system._npcCableFx, { uRopePull } = fx.mesh.material.uniforms;
+    assert.deepEqual(f.visible(), [link.id], 'an active NPC attachment must draw exactly one rope');
+    assertAnchors(fx, owner.pos, target.pos);
+    assert.equal(uRopePull.value[0], 0.6);
+    assert.ok(drawnRope(fx).width > 0);
+    const buffer = fx.surface.positions;
     assert.equal(f.physics._sg02.applyImpulse({ entityId: owner.id, impulse: { x: 0, z: 1600 } }), true);
     f.physics._sg02.applyImpulse({ entityId: target.id, impulse: { x: 0, z: 1600 } });
     await f.tick(1);
     await f.tick(1);
     link.lastTension = link.tetherPolicy.break.maxTension * 0.9;
     await f.tick(); f.draw();
-    assert.equal(f.visible()[0], cable, 'the mesh is pooled across moving worker replies');
-    // The lean transport publishes poses through the render table, not the entity facade: read the drawn
-    // pose the way the renderer does, and hold it on the facade the cable follows.
-    f.state.render.frameRecord = { presentedTimeS: f.worker.host.state.simTime };
-    const drawn = id => {
-      const entity = f.state.entities.get(id), out = presentedAnchorXZ(entity, 1, { x: 0, z: 0 }, -1, f.state);
-      entity.pos.x = out.x; entity.pos.z = out.z;
-      return out;
-    };
-    const drawnOwner = drawn(owner.id), drawnTarget = drawn(target.id);
+    assert.equal(fx.surface.positions, buffer, 'the buffer is resident across moving worker replies');
+    // The renderer draws from the pose table the worker writes, not from the entity facade.
+    const { display, publish } = displayFixture(), now = f.worker.host.state.simTime;
+    t.after(() => display.dispose());
+    publish([owner, target], now);
+    beginFrameRecord(f.state, display.sample(now), display);
+    const drawn = body => presentedAnchorXZ(f.state.entities.get(body.id), 1, { x: 0, z: 0 }, -1, f.state);
+    const drawnOwner = drawn(owner), drawnTarget = drawn(target);
     f.draw();
     assert.ok(drawnOwner.z > 0, 'a real native-body step publishes a moved endpoint');
-    assertAnchors(cable, drawnOwner, drawnTarget);
-    assert.equal(cable.children[0].material.uniforms.uTension.value, 0.9);
-    assert.notDeepEqual(cable.children[0].material.uniforms.uColor.value, color);
-    assert.ok(Math.abs(cable.children[0].geometry.attributes.position.getZ(1)
-      - cable.children[0].geometry.attributes.position.getZ(0)) > initialWidth,
-    'real line load widens the same authored cable profile');
+    assertAnchors(fx, drawnOwner, drawnTarget);
+    assert.equal(uRopePull.value[0], 0.9);
     f.draw();
     assert.equal(f.visible().length, 1, 'no event refresh is required for the persistent cable');
     assert.equal(f.kernel.attachments.breakAttachment(link.id, 'manual_cut', owner.id).ok, true);
     await f.tick(); f.draw();
     assert.equal(f.state.combat.attachments.byId[link.id].state, 'broken');
-    assert.equal(f.visible().length, 0, 'a transported cut removes the cable on the next reply');
+    assert.equal(f.visible().length, 0, 'a transported cut removes the rope on the next reply');
   });
 }
 
-test('real worker batch: cap six, nearest first, cull both offscreen, preserve player cable and pooled buffers', async t => {
+test('real worker batch: a full table in one draw, nearest first, cull both offscreen, preserve player cable', async t => {
   const f = await fixture(t);
   const links = [];
-  for (let i = 8; i >= 0; i--) {
-    const owner = f.ship(-50, i * 8), target = f.ship(50, i * 8);
+  for (let i = ROPE_LINES + 1; i >= 0; i--) {
+    const owner = f.ship(-50, i * 6), target = f.ship(50, i * 6);
     links.push(f.line(owner, target, i % 2 ? 'wingman_brace' : 'bounty_contest'));
   }
   const offscreen = f.line(f.ship(10000), f.ship(10100), 'npc_tow');
@@ -177,44 +181,41 @@ test('real worker batch: cap six, nearest first, cull both offscreen, preserve p
   const playerLine = f.line(player, target, 'player');
   const playerTether = { active: true, attachmentId: playerLine.id,
     targetId: target.id, restLength: playerLine.restLength, strain: 0, load: 0.55, phase: 'loaded' };
-  const targeted = f.line(f.ship(70), player, 'bounty_contest');
+  const onYou = f.line(f.ship(70), player, 'bounty_contest');
   const remote = f.line(f.ship(-40), f.ship(40), 'remote', player);
   await f.tick();
   f.state.player.tether = playerTether;
   f.draw();
-  assert.equal(f.visible().length, 6);
-  const expected = links.slice(-6).reverse().map(link => link.id);
-  assert.deepEqual(f.visible().map(cable => cable.userData.attachmentId), expected);
-  assert.ok(!f.visible().some(cable => [offscreen.id, playerLine.id, targeted.id, remote.id].includes(cable.userData.attachmentId)));
+  // A line somebody has put on the pilot is never the one left out.
+  const expected = [onYou.id, ...links.slice(-(ROPE_LINES - 1)).reverse().map(link => link.id)];
+  assert.deepEqual(f.visible(), expected);
+  assert.ok(![offscreen.id, playerLine.id, remote.id].some(id => f.visible().includes(id)));
   assert.equal(f.system._tetherCable.mesh.visible, true, 'the original player renderer keeps its cable');
-  const pool = f.scene.getObjectByName('SF_NpcMasslineCables');
+  const fx = f.system._npcCableFx;
   const playerBytes = f.system._tetherCable.core.positions.slice();
-  f.system._npcCableFx.update(f.state);
+  fx.update(f.state);
   assert.deepEqual(f.system._tetherCable.core.positions, playerBytes,
     'NPC presentation leaves the existing player cable buffer byte-identical');
-  const geometries = pool.children.map(cable => cable.children[0].geometry.attributes.position.array);
-  f.draw();
-  assert.equal(pool.children.length, 6, 'the hard pool never grows');
-  for (let i = 0; i < pool.children.length; i++) {
-    assert.equal(pool.children[i].children[0].geometry.attributes.position.array, geometries[i]);
-  }
+  assert.equal(fx.mesh.children.length, 0, 'the whole table is one draw');
+  assert.ok(fx.surface.vertexCount * 3 <= fx.surface.positions.length);
+  const buffer = fx.surface.positions;
 
   f.camera.position.x = 10050; f.camera.lookAt(10050, 0, 0); f.camera.updateMatrixWorld();
   f.draw();
-  assert.deepEqual(f.visible().map(cable => cable.userData.attachmentId), [offscreen.id]);
+  assert.deepEqual(f.visible(), [offscreen.id]);
   f.camera.position.x = 0; f.camera.lookAt(0, 0, 0); f.camera.updateMatrixWorld();
   f.state.settings.video.motionReduce = true;
   f.state.settings.accessibility.flashReduce = true;
   f.draw();
-  assert.equal(f.visible().length, 6, 'accessibility preserves the load-bearing cables');
-  assert.equal(f.visible()[0].children[0].material.uniforms.uPulseSpeed.value, 0);
-  for (const link of links) f.kernel.attachments.breakAttachment(link.id, 'manual_cut', link.ownerId);
+  assert.equal(f.visible().length, ROPE_LINES, 'accessibility preserves the load-bearing cables');
+  assert.equal(fx.surface.positions, buffer, 'the buffer never grows');
+  for (const link of [...links, onYou]) f.kernel.attachments.breakAttachment(link.id, 'manual_cut', link.ownerId);
   await f.tick(); f.draw();
   assert.equal(f.visible().length, 0, 'large attachment tables also retire on the next worker reply');
   assert.equal(f.system._tetherCable.mesh.visible, true);
-  assert.ok(f.system._vfxOwnerRoots().includes(pool), 'renderer lifetime tracking owns the cable pool');
+  assert.ok(f.system._vfxOwnerRoots().includes(fx.mesh), 'renderer lifetime tracking owns the ropes');
   f.system.destroy();
-  assert.equal(pool.parent, null, 'teardown removes all pooled meshes');
+  assert.equal(fx.mesh.parent, null, 'teardown removes the mesh');
 });
 
 for (const [label, x, bodySubmitted, expected] of [
@@ -251,7 +252,7 @@ for (const [label, x, bodySubmitted, expected] of [
     noteBodyDrawn(2, bodySubmitted);
     t.after(() => noteBodyDrawn(2, false));
     fx.update(state);
-    assert.equal(fx.group.children.filter(cable => cable.visible).length, expected,
+    assert.equal(fx.mesh.visible ? fx.count : 0, expected,
       'the span must intersect the view and at least one end body must draw');
   });
 }

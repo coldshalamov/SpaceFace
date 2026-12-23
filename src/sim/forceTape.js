@@ -1,5 +1,7 @@
 // Read-only, bounded force channels shared by the adventure tape and the death camera.
 // Tick writes reuse typed arrays and primitive identity slots; only sealing/reading allocates.
+import { ROPE_OF, ropeOwner } from '../systems/scannerReadModel.js';
+
 export const FORCE_TAPE_MAX_LINES = 6;
 export const FORCE_TAPE_MAX_FIELDS = 7;
 const LINE_STRIDE = 7; // ax, az, bx, bz, tension, load, restLength
@@ -12,6 +14,7 @@ export function createForceTapeRecorder(sampleCount) {
   const lineIds = new Array(capacity * FORCE_TAPE_MAX_LINES).fill(null);
   const sourceIds = new Array(lineIds.length).fill(null);
   const targetIds = new Array(lineIds.length).fill(null);
+  const lineOf = new Uint8Array(lineIds.length); // whose line it was, a ROPE_OF number
   const fields = new Float32Array(capacity * FORCE_TAPE_MAX_FIELDS * FIELD_STRIDE);
   const fieldIds = new Array(capacity * FORCE_TAPE_MAX_FIELDS).fill(null);
   const fieldKinds = new Array(fieldIds.length).fill(null);
@@ -36,6 +39,7 @@ export function createForceTapeRecorder(sampleCount) {
       ceiling > 0 ? finite(link?.lastTension) / ceiling : finite(mirror?.strain)));
     lines[b + 5] = finite(mirror?.load, finite(link?.load, lines[b + 4]));
     lines[b + 6] = finite(link?.restLength, finite(mirror?.restLength));
+    lineOf[at] = mirror || !link ? ROPE_OF.PILOT : ropeOwner(link, state);
     lineIds[at] = id; sourceIds[at] = sourceId; targetIds[at] = targetId;
     return count + 1;
   }
@@ -59,7 +63,7 @@ export function createForceTapeRecorder(sampleCount) {
       }
       for (const id in byId) {
         const link = byId[id];
-        if (!link || link.state !== 'active' || link.defId !== 'tether_standard'
+        if (!link || link.state !== 'active' || (link.defId !== 'tether_standard' && link.defId !== 'attachment_massline')
           || (mirror?.active && link.id === mirror.attachmentId)) continue;
         count = putLine(slot, count, state, link.id ?? id, link.ownerId, link.targetId, link, null);
         if (count >= FORCE_TAPE_MAX_LINES) break;
@@ -86,7 +90,7 @@ export function createForceTapeRecorder(sampleCount) {
       const out = { lines: [], fields: [] };
       for (let i = 0; i < lineCounts[slot]; i++) {
         const at = slot * FORCE_TAPE_MAX_LINES + i, b = at * LINE_STRIDE;
-        out.lines.push({ id: lineIds[at], sourceId: sourceIds[at], targetId: targetIds[at],
+        out.lines.push({ id: lineIds[at], of: lineOf[at], sourceId: sourceIds[at], targetId: targetIds[at],
           ax: lines[b], az: lines[b + 1], bx: lines[b + 2], bz: lines[b + 3],
           tension: lines[b + 4], load: lines[b + 5], restLength: lines[b + 6] });
       }

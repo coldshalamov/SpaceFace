@@ -71,7 +71,7 @@ import { createEmergentPrimitivePools } from './forceLanguage/emergentPrimitiveP
 import { EmergentPayloadPresentation } from './forceLanguage/emergentPayloadPresentation.js';
 import { fieldSignature } from './forceLanguage/catalog.js';
 import { createForceSurfacePrecompileMesh, SweptSurfaceBatch } from './forceLanguage/sweptSurfaceBatch.js';
-import { createEnergyVolume, createMasslineRibbonMaterial, createPlumeMaterial, createPlumeVolume, updateEnergyMaterial } from './energy/energyMaterials.js';
+import { createEnergyVolume, createPlumeMaterial, createPlumeVolume, updateEnergyMaterial } from './energy/energyMaterials.js';
 import {
   createPrecompileTrailSurfaces,
   createRibbonTrail,
@@ -354,9 +354,7 @@ import {
 } from './masslinePresentation.js';
 import {
   createMasslineCenterline,
-  createMasslineRibbonSurface,
   writeMasslineCenterline,
-  writeMasslineRibbonSurface,
 } from './masslineCableSurface.js';
 import { createMasslineRopeMaterial, createMasslineRopeSurface, writeMasslineRope } from './masslineRope.js';
 import { tumbleVfxLooksActive } from './inactiveVfxPlan.js';
@@ -541,7 +539,9 @@ import {
   presentShipRcsPulse,
   tumblePlumeStutterOn,
 } from './vfx/shipManeuverVfx.js';
-import { presentBowl, presentBurn, presentCatch, presentFling } from './vfx/shipTrickVfx.js';
+import {
+  presentAnchor, presentBowl, presentBroadside, presentBurn, presentCatch, presentCurve, presentFling, presentMark, presentTrawl,
+} from './vfx/shipTrickVfx.js';
 import { shipTrickOf } from '../data/ships.js';
 import {
   createMonofilamentBlade,
@@ -2641,7 +2641,7 @@ export const vfx = {
     for (const root of arcadeRoots || []) add(root);
     add(this._tetherWebFx?.mesh);
     add(this._rockCue?.mesh);
-    add(this._npcCableFx?.group);
+    add(this._npcCableFx?.mesh);
     const presenterRoots = this._weaponPresenter && (
       this._weaponPresenter.getOwnerRoots?.() || this._weaponPresenter.getMeshes?.()
     );
@@ -3083,6 +3083,7 @@ export const vfx = {
     add('tether:cut', (p) => this._onRopeLaunch(p));
     add('tether:latched', (p) => this._onRopeCatch(p));
     add('blade:struck', (p) => this._onBladeStruck(p));
+    add('hull:trick', (p) => this._onHullTrick(p));
     add('tether:released', (p) => this._onTetherRelease(p));
     add('tether:releaseRated', (p) => this._onTetherReleaseRated(p));
     add('tether:broken', (p) => { this._onTetherSnap(p); this._onArcadeCausalReceipt('tether:broken', p); });
@@ -7578,6 +7579,26 @@ export const vfx = {
     if (view) presentBowl(this, view, p.pos, p.impactNormal.x, p.impactNormal.z, p.side, p.stopped);
   },
 
+  /** The heavy hulls' tricks, from the receipt src/combat/hullTricks.js publishes on the tick they happen. */
+  _onHullTrick(p) {
+    if (p?.trick === 'trawl') {
+      const view = this._trickView('Trawl');
+      if (view) presentTrawl(this, view, p);
+    } else if (p?.trick === 'brace') {
+      const view = this._trickView('Anchor');
+      if (view) presentAnchor(this, view, view.ship, p);
+    } else if (p?.trick === 'broadside') {
+      const view = this._trickView('Broadside');
+      if (view) presentBroadside(this, view, view.ship, p);
+    } else if (p?.trick === 'mark' || p?.trick === 'curve') {
+      const view = this._trickView('Mark'), body = view && this._ent(p.targetId);
+      if (!body?.pos) return;
+      if (p.trick === 'mark') return presentMark(this, view, body, p.fresh);
+      const goal = this._ent(p.markId);
+      if (goal?.pos) presentCurve(this, view, body, goal);
+    }
+  },
+
   // The launch impulse follows pilot velocity, even when the nose is pointed
   // across the orbit. The streak quad is centred, so put its head at the stern.
   _onRopeLaunch(p) {
@@ -7628,7 +7649,7 @@ export const vfx = {
       redMix: 0,
       // Resident scratch so the frame path stays allocation-free.
       profile: resolveMasslineCableProfile({}),
-      profileInput: { chord: 0, load: 0, taut: false, bowMagnitude: 0 },
+      profileInput: { load: 0, taut: false, bowMagnitude: 0 },
       curveFrame: { ax: 0, az: 0, dx: 0, dz: 0, px: 0, pz: 0, segments: 1, slackBow: 0 },
       ropeFrame: { halfWidth: 0, load: 0, fray: 0, drift: 0, travel: 0 },
       wasActive: false,
@@ -10250,18 +10271,17 @@ export const vfx = {
     // hue, so stress shows across the whole hairline and not just in its rim.
     this._ctmp.lerpColors(this._tetherColorCool, this._tetherColorHot, cable.redMix);
     const uniforms = cable.mesh.material.uniforms;
-    uniforms.uColor.value.copy(this._ctmp);
-    uniforms.uRopeCore.value.copy(this._ctmp).lerp(this._tetherColorWhite, (0.5 + 0.3 * l) * (1 - 0.55 * cable.redMix));
+    uniforms.uRopeColor.value[0].copy(this._ctmp);
+    uniforms.uRopeCore.value[0].copy(this._ctmp).lerp(this._tetherColorWhite, (0.5 + 0.3 * l) * (1 - 0.55 * cable.redMix));
     // Bloom is a spill control, not a switch (see _bloomRadianceScale). PIC-13: the stored swing
     // energy the sim publishes also lights the line, so a loaded whip reads before it goes.
-    uniforms.uIntensity.value = (0.62 + 0.16 * l + 0.2 * cable.windowGlow + 0.14 * cable.reelGlow
+    uniforms.uRopeLight.value[0] = (0.62 + 0.16 * l + 0.2 * cable.windowGlow + 0.14 * cable.reelGlow
       + 0.2 * resolveMasslineWhipGlow(tether)) * this._bloomRadianceScale() * masslineA11y.radianceScale;
-    uniforms.uOpacity.value = cable.fade * masslineA11y.opacityScale;
-    uniforms.uTension.value = l;
-    uniforms.uRopeNick.value = nick;
+    uniforms.uRopeCover.value[0] = cable.fade * masslineA11y.opacityScale;
+    uniforms.uRopePull.value[0] = l;
+    uniforms.uRopeNick.value[0] = nick;
 
     const profileInput = cable.profileInput;
-    profileInput.chord = chord;
     profileInput.load = l;
     profileInput.taut = taut;
     profileInput.bowMagnitude = Math.abs(cable.bow);
@@ -10280,7 +10300,7 @@ export const vfx = {
     curve.segments = profile.segments;
     curve.slackBow = cable.bow;
     writeMasslineCenterline(cable.centerline, curve);
-    uniforms.uRopeSpan.value = cable.centerline.length;
+    uniforms.uRopeSpan.value[0] = cable.centerline.length;
 
     // The strands start to lift once the line is well into the red, and open with it.
     const fray = Math.max(0, (cable.redMix - 0.35) / 0.65);
@@ -16997,8 +17017,7 @@ const VFX_SALVO_SECTIONS = [
   {
     label: 'tether-cables-beams',
     build(group, ctx) {
-      // The snarl uses a lit instanced mesh. Service cables use the ribbon shader and the player's
-      // Line has its own. Stage a real span of each.
+      // The snarl uses a lit instanced mesh, and every Rope shares one shader. Stage a real span of each.
       const tetherWarm = new TetherWebFx(group, (x, z, out) => { out.x = x; out.z = z; return out; });
       tetherWarm.mesh.setMatrixAt(0, new THREE.Matrix4());
       tetherWarm.mesh.count = 1;
@@ -17006,15 +17025,11 @@ const VFX_SALVO_SECTIONS = [
       tetherWarm.mesh.visible = true;
       const centerline = createMasslineCenterline(1);
       writeMasslineCenterline(centerline, { ax: -4, az: -8, dx: 8, dz: 0, px: 0, pz: 1, segments: 1 });
-      const ribbon = createMasslineRibbonSurface(1);
-      writeMasslineRibbonSurface(ribbon, centerline, 0.12, 1.5);
-      const cable = new THREE.Mesh(ribbon.geometry, createMasslineRibbonMaterial({ name: 'sf-npc-tether' }));
-      cable.frustumCulled = false;
       const line = createMasslineRopeSurface();
       writeMasslineRope(line, centerline, { halfWidth: 0.5, load: 0, fray: 0, drift: 0, travel: 0 });
       const rope = new THREE.Mesh(line.geometry, createMasslineRopeMaterial());
       rope.frustumCulled = false;
-      group.add(cable, rope);
+      group.add(rope);
       group.add(createPersistentBeamPrecompileMeshes(THREE));
     },
   },

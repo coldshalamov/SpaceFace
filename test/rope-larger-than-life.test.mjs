@@ -120,14 +120,14 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
   fx._updateTetherCable(0);
   assert.equal(plays.filter(p => p.id === 'sfx.tetherLatch').length, 1);
   assert.ok(f.state.render.scene.children.filter(o => o.name.startsWith('sf-tether')).length === 1, 'the whole Rope is one draw');
-  assert.equal(u.uRopeNick.value, -1, 'no light until the line takes weight');
+  assert.equal(u.uRopeNick.value[0], -1, 'no light until the line takes weight');
   const pixels = () => masslineCableScreenWidthPx(cable.profile.coreHalfWidth, readLineVisualProfile(f.state).worldPerPixel);
   assert.ok(Math.abs(pixels() - 2.5) < 0.01, 'owner, 12-14: a thin line, not a thick beam');
   f.key('KeyW', true);
   const run = [];
   for (let n = 0; n < 80; n++) {
     f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT);
-    if (u.uRopeNick.value >= 0) run.push(u.uRopeNick.value);
+    if (u.uRopeNick.value[0] >= 0) run.push(u.uRopeNick.value[0]);
   }
   assert.ok(run[0] < 0.1 && Math.max(...run) > 0.99, `the load sends one from the ship to the hook (${run[0]} to ${Math.max(...run)})`);
   assert.equal(f.state.player.tether.phase, 'loaded');
@@ -138,7 +138,7 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
     assert.ok(Math.abs(off) < 0.6, `the working line is straight, no wave on it (${off.toFixed(2)} WU at ${i}/${end})`);
   }
   assert.equal(cable.redMix, 0);
-  assert.ok(u.uColor.value.b > u.uColor.value.r, 'the working line stays blue');
+  assert.ok(u.uRopeColor.value[0].b > u.uRopeColor.value[0].r, 'the working line stays blue');
   assert.ok(lights.includes('rope-collar') && lights.includes('rope-hook'));
   f.sim.registry.get('input').ingestLaneDomEvent({ type: 'wheelVerb', action: 'reelIn', phase: 'toggle' });
   for (let n = 0; n < 4; n++) f.sim.step(SIM_DT);
@@ -157,8 +157,8 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
   f.sim.step(SIM_DT);
   fx._updateTetherCable(SIM_DT);
   assert.ok(cable.redMix > 0.99, `at its limit (redMix ${cable.redMix})`);
-  assert.equal(u.uColor.value.getHex(), MASSLINE_CABLE_RED, 'the line has turned red');
-  const heart = u.uRopeCore.value;
+  assert.equal(u.uRopeColor.value[0].getHex(), MASSLINE_CABLE_RED, 'the line has turned red');
+  const heart = u.uRopeCore.value[0];
   assert.ok(heart.r > heart.g * 1.3 && heart.r > heart.b * 1.3, 'to its heart, not only at the edge');
   assert.ok(cable.core.indexCount > whole, 'and strands lift off it, so red is not the only sign');
   assert.ok(pixels() < 3, `owner, 12-14: at full load it is still thin (${pixels().toFixed(2)} px)`);
@@ -174,7 +174,7 @@ test('the Rope leaves from under the keel, so a target behind the ship never dra
   assert.ok(cable.mesh.visible);
   assert.ok(cable.centerline.ay < -5 && cable.core.positions[1] < -5,
     `the first point is below the keel (y ${cable.core.positions[1].toFixed(1)})`);
-  assert.equal(cable.mesh.material.uniforms.uColor.value.getHex(), MASSLINE_CABLE_BLUE, 'a slack line is plain blue');
+  assert.equal(cable.mesh.material.uniforms.uRopeColor.value[0].getHex(), MASSLINE_CABLE_BLUE, 'a slack line is plain blue');
 });
 
 test('a Twin Bridle rope, which has no pilot end, is as thin as the pilot\'s own and no thinner', async t => {

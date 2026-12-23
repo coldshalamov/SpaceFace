@@ -2,7 +2,6 @@ import { readFrameOrigin } from './frameCoordinates.js';
 import { resolveMasslineScreenWidthScale } from './masslinePresentation.js';
 import { worldSizeForPixels } from './weapons/pixelFloor.js';
 import { lineClassForIndex } from '../data/lineProgression.js';
-const WIDTH_FIELDS = Object.freeze(['coreHalfWidth', 'sheathHalfWidth', 'collarCrownHalfWidth', 'collarLipHalfWidth']);
 
 // Row 500 — the rim mark shows on the hull part. A fitted §7.1 head's tier mark
 // tints the head hardware's rim emissive; the cable keeps the class colour.
@@ -103,18 +102,9 @@ export function readLineVisualProfile(state, out = {}) {
 /** Apply after the existing shape owner has chosen the cable's cross section. */
 export function applyLineClassCableProfile(profile, line) {
   if (!profile || !line) return profile;
-  for (const field of WIDTH_FIELDS) {
-    if (Number.isFinite(profile[field])) profile[field] *= line.width;
-  }
+  profile.coreHalfWidth *= line.width;
   // FH1-FIGHT-READ-1: keep the Line's visible core at >= 2.5 px at any chase zoom. Applied after
-  // the class width so the floor measures what is actually drawn. Scaling all four
-  // width fields together preserves the authored proportions — taut stays thinner than slack where
-  // the relation still sits above the floor, and the ferrule hardware stays proud of the filament.
-  const screenScale = resolveMasslineScreenWidthScale(profile, { worldPerPixel: line.worldPerPixel });
-  if (screenScale > 1) {
-    for (const field of WIDTH_FIELDS) {
-      if (Number.isFinite(profile[field])) profile[field] *= screenScale;
-    }
-  }
+  // the class width so the floor measures what is actually drawn.
+  profile.coreHalfWidth *= resolveMasslineScreenWidthScale(profile, line);
   return profile;
 }
