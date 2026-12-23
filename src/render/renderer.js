@@ -15534,6 +15534,7 @@ export const render = {
         }
       }
     });
+    onBus('combat:shattered', p => this._arenaStageSet?.ice?.shatter(p));
     onBus('lagrange:swallowed', (p) => this._arenaStageSet?.swallow?.(p));
     onBus('lagrange:ride', (p) => this._arenaStageSet?.ride?.(this.state.entities.get(p.entityId), p));
     onBus('lagrange:slingshot', () => this._arenaStageSet?.slung?.());
@@ -15558,10 +15559,16 @@ export const render = {
     });
     // Boost release leaves velocity lookahead in place. The chase camera already eases its small
     // boost-distance cue; recentering the focus here yanks a fast ship back on depletion.
-    onBus('tether:released', () => cam.easeRecenter && cam.easeRecenter(0.4));
+    onBus('tether:released', p => {
+      this._arenaStageSet?.ice?.release(this.state.entities.get(p?.targetId ?? p?.payloadId));
+      cam.easeRecenter?.(0.4);
+    });
     onBus('tether:broken', () => cam.easeRecenter && cam.easeRecenter(0.4));
     onBus('massline:selfSling', (payload) => applyMasslineReleaseCameraCue(cam, state, payload));
-    onBus('massline:throw', (payload) => applyMasslineReleaseCameraCue(cam, state, payload));
+    onBus('massline:throw', payload => {
+      this._arenaStageSet?.ice?.release(this.state.entities.get(payload.payloadId ?? payload.targetId));
+      applyMasslineReleaseCameraCue(cam, state, payload);
+    });
     onBus('traffic:nearMissFlash', (payload) => {
       if (!payload || !payload.entityId) return;
       const ent = state && state.entities && state.entities.get(payload.entityId);

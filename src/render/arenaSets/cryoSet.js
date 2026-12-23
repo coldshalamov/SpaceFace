@@ -8,6 +8,8 @@ import { spaceLevelFor } from '../../data/swarmSpaceLevels.js';
 import { createSpaceStageSet } from './spaceStageSet.js';
 import { LOOK_SURFACE_UNIFORMS } from '../look.js';
 
+const isHeatCore = row => row?.alive !== false && row?.data?.hazardTotem === 'heat';
+
 function shelterApproachChevrons(level) {
   const approaches = [
     [level.islands.liner, level.start],
@@ -43,7 +45,7 @@ export function createCryoSet(scene, opts = {}) {
   const local = { x: 0, z: 0 };
   set.frame = (dt, options = {}) => {
     frame(dt, options);
-    const core = options.entities?.find(row => row?.alive !== false && row?.data?.hazardTotem === 'heat');
+    const core = options.entities?.find(isHeatCore);
     const pos = core?.pos;
     if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.z) && core.data.hazardReach > 0) {
       if (options.membrane?.toLocal) options.membrane.toLocal(pos, local);

@@ -12,8 +12,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 TILES = ROOT / 'assets/ships/release/surfaces/planet-detail'
-# Lagrange's scorched shelf fills half the picture from close by, so it carries more.
-SIZES = {'ice': (512, 256), 'scorched': (2048, 1024)}
+SIZE = (2048, 1024)
 
 
 def tile_at(tile, u, v):
@@ -59,13 +58,13 @@ def read_tile(name, size=384):
 
 def ice_surface(xyz):
     x, y, z = xyz
-    tile = read_tile('ice.jpg')
+    tile = read_tile('ice.jpg', 1024)
     plates = triplanar(tile, xyz, 1.35)
     frost = triplanar(tile, xyz, 3.9)
     latitude_bands = 0.5 + 0.5 * np.sin(4.2 * y + 1.8 * np.sin(2.8 * z - 2.1 * x))
     snow = smoothstep(0.46, 0.72, plates * 0.70 + frost * 0.15 + latitude_bands * 0.21)
-    ice = colour_ramp((35, 64, 90), (133, 179, 200), smoothstep(0.14, 0.74, plates))
-    return ice * (1 - snow[..., None] * 0.58) + np.array((188, 211, 219)) * snow[..., None] * 0.58
+    ice = colour_ramp((9, 22, 27), (77, 117, 122), smoothstep(0.14, 0.74, plates))
+    return ice * (1 - snow[..., None] * 0.58) + np.array((137, 171, 174)) * snow[..., None] * 0.58
 
 
 def scorched_surface(xyz):
@@ -80,10 +79,9 @@ def scorched_surface(xyz):
 
 def main():
     for name, surface in [('ice', ice_surface), ('scorched', scorched_surface)]:
-        lossless = name == 'ice'
-        rgb = np.rint(np.clip(surface(equirectangular_directions(*SIZES[name])), 0, 255)).astype(np.uint8)
+        rgb = np.rint(np.clip(surface(equirectangular_directions(*SIZE)), 0, 255)).astype(np.uint8)
         path = TILES / f'arena-{name}.webp'
-        Image.fromarray(rgb).save(path, lossless=lossless, quality=100 if lossless else 82, method=6)
+        Image.fromarray(rgb).save(path, quality=82, method=6)
         print(f'{path.relative_to(ROOT)} {path.stat().st_size} bytes')
 
 

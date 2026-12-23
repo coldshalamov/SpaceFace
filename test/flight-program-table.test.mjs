@@ -31,28 +31,30 @@ test('the Rope is ready before the first latch, not compiled by it', async () =>
   rope.dispose();
 });
 
-test("the well under Lagrange is ready when the room opens", async () => {
+test("the Lagrange well and Cryo shelf are ready when the room opens", async () => {
   const { createSpaceArenaPrecompileGroup } = await import('../src/render/arenaSets/spaceArenaKit.js');
   const { effects } = await import('../src/render/flightPrograms.generated.js');
   const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
   const group = createSpaceArenaPrecompileGroup();
-  for (const name of ['SF_Precompile_LagrangeWell', 'SF_Precompile_LagrangeWrecks']) {
+  for (const name of ['SF_Precompile_LagrangeWell', 'SF_Precompile_LagrangeWrecks',
+    'SF_Precompile_CryoIce', 'SF_Precompile_CryoConvoy']) {
     const { material } = group.getObjectByName(name);
     const key = effectKey(material.vertexShader, material.fragmentShader, material.defines);
     assert.ok(effects.some(effect => effect.keys.includes(key)), name + ': run node scripts/engine/world-stills.mjs programs --bake');
   }
 });
 
-test('instanced trails and contact marks each fit the WebGL2 vertex input layout', async () => {
+test('instanced trails, contact marks and arena effects each fit the WebGL2 vertex input layout', async () => {
   const { collection, effects } = await import('../src/render/flightPrograms.generated.js');
   const sources = collection.map(p => p.vertexShader ?? effects.find(e => e.name === p.effect)?.vertexShader);
-  for (const field of ['aTrailColor', 'aSkid']) {
+  for (const field of ['aTrailColor', 'aSkid', 'aWell']) {
     const source = sources.find(v => v?.includes(field));
     assert.ok(source, field + ' must ship in the flight table');
     // Count the Three.js inputs actually used by these layouts. Each matrix
     // column consumes a location. WebGL2 guarantees 16 locations.
     let slots = Number(/\buv\b/.test(source)) + Number(/\bposition\b/.test(source))
-      + 4 * Number(/\binstanceMatrix\b/.test(source));
+      + 4 * Number(/\binstanceMatrix\b/.test(source))
+      + Number(/\bnormal\b/.test(source)) + Number(/\binstanceColor\b/.test(source));
     for (const [, type] of source.matchAll(/\battribute\s+(\w+)\s+\w+/g)) {
       slots += Number(/^mat([234])/.exec(type)?.[1] ?? 1);
     }
@@ -87,7 +89,7 @@ const { createVisualFactory } = await import('../src/render/visualFactory.js');
 const { opticCellBodyMaterial } = await import('../src/render/opticCellPresentation.js');
 const { makeGpuQueuePacer } = await import('../src/render/gpuQueuePace.js');
 const { createFlightCook } = await import('../src/render/flightCook.js');
-const { mountWarmIslandShimmer } = await import('../src/render/arenaSets/spaceArenaKit.js');
+const { createCryoSet } = await import('../src/render/arenaSets/cryoSet.js');
 const { createFoundryStoredLight, makeFoundryStoredLightMaterial } = await import('../src/render/arenaSets/foundryStoredLightMaterial.js');
 const { spacefaceProgramSourceKey } = await import('../vendor/three.module.js');
 const { getLoadSession, createLoadRequirement } = await import('../src/core/loadSession.js');
@@ -372,12 +374,10 @@ test('physical flight programs reuse the mapped view sample while lighting base 
   }
 });
 
-test('Cryo shimmer returns from screen to HDR without a second effect program or a stale colour transform', () => {
-  const root = new THREE.Group();
-  let update;
-  mountWarmIslandShimmer({ own: value => value, root, addFrame: fn => { update = fn; } },
-    [{ x: 0, z: 0, warmRadius: 42 }]);
-  const material = root.children[0].material;
+test('Cryo ice returns from screen to HDR without a second effect program or a stale colour transform', t => {
+  const stage = createCryoSet(new THREE.Scene());
+  t.after(() => stage.dispose());
+  const material = stage.root.getObjectByName('cryo-ice').material;
   const p = { vertexShader: material.vertexShader, fragmentShader: material.fragmentShader,
     uniforms: material.uniforms, defines: material.defines, outputColorSpace: THREE.SRGBColorSpace };
   flightProgramFactory.select(p);
@@ -386,8 +386,8 @@ test('Cryo shimmer returns from screen to HDR without a second effect program or
   assert.equal(p.flightEffect.name, 'radiance');
   const output = p.uniforms.sfEffectOutput;
   assert.deepEqual(output.value, [1, 0]);
-  update(0.25);
-  assert.equal(p.uniforms.uClock.value, 0.25);
+  stage.frame(0.1, { flashReduce: true });
+  assert.ok(p.uniforms.uFrostGain.value < 1);
   flightProgramFactory.bind({ outputColorSpace: THREE.LinearSRGBColorSpace }, p.uniforms);
   assert.deepEqual(output.value, [0, 0]);
 });

@@ -19,6 +19,7 @@ import { FOUNDRY_STENCIL_TEXTURE_PATH, MAX_SMILEY_TAGS, STENCIL_CELL, stencilCel
 import { SMILEY_BONE } from '../smileyMark.js';
 import { FOUNDRY_ARENA_ID } from '../../data/swarmArenaLayout.js';
 import { SPACE_LEVEL_ARENA_IDS, spaceLevelFor } from '../../data/swarmSpaceLevels.js';
+import { addCryoIcePrecompile } from './cryoIce.js';
 import { addLagrangeWellPrecompile } from './lagrangeWell.js';
 
 const TAU = Math.PI * 2;
@@ -176,7 +177,7 @@ void main() {
   float facing = smoothstep(0.05, 0.75, dot(normalize(vNormal), normalize(vView)));
   float thermal = flow * mix(1.0, 0.58, along) * mix(1.0, streak, uFlicker);
   vec3 light = mix(uAmber, vec3(1.0, 0.60, 0.19), thermal * 0.86);
-  float radiance = 1.05 + 1.8 * thermal;
+  float radiance = 0.25 + 0.40 * thermal;
   float coverage = (0.14 + thermal * 0.42) * (1.0 - outside) * (0.35 + 0.65 * facing);
   gl_FragColor = vec4(light * radiance, coverage);
   #include <colorspace_fragment>
@@ -238,43 +239,6 @@ export function mountThermalPlume(ctx, opts = {}) {
     });
   }
   return { group, length };
-}
-
-function warmIslandShimmerMaterial() {
-  return new THREE.ShaderMaterial({
-    name: 'SF_Cryo_Warm_Shimmer',
-    vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: `uniform float uClock; uniform float uMotion; varying vec2 vUv;
-      void main() {
-        vec2 p = vUv * 2.0 - 1.0;
-        float edge = 1.0 - smoothstep(0.25, 1.0, length(p));
-        float waves = 0.5 + 0.5 * sin(p.x * 24.0 + sin(p.y * 13.0 + uClock) * 2.0 - uClock * 1.4);
-        float heat = edge * mix(0.16, 0.08 + waves * 0.16, uMotion);
-        gl_FragColor = vec4(1.0, 0.42, 0.12, heat);
-        #include <colorspace_fragment>
-      }`,
-    uniforms: { uClock: { value: 0 }, uMotion: { value: 1 } },
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide, toneMapped: false, fog: false,
-  });
-}
-
-/** Heat haze over the sheltered wrecks, kept inside their authored warm pockets. */
-export function mountWarmIslandShimmer(ctx, islands) {
-  const geometry = ctx.own(new THREE.PlaneGeometry(1, 1));
-  geometry.rotateX(-Math.PI / 2);
-  const material = ctx.own(warmIslandShimmerMaterial());
-  for (const island of Object.values(islands || {})) {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.name = 'cryo-warm-island-shimmer';
-    mesh.position.set(island.x, 45, island.z);
-    mesh.scale.setScalar(island.warmRadius * 1.25);
-    ctx.root.add(mesh);
-  }
-  ctx.addFrame((dt, { motionReduce = false, flashReduce = false } = {}) => {
-    material.uniforms.uClock.value += dt;
-    material.uniforms.uMotion.value = motionReduce || flashReduce ? 0 : 1;
-  });
 }
 
 // --- Kiln's circuit: whose floor this is -----------------------------------------------------------
@@ -650,7 +614,8 @@ export function mountPerimeterGatesAndBuoys(ctx, opts = {}) {
     }
   }
   if (pipRows.length) {
-    const buoyPipMat = ctx.own(hdrMaterial(accentHex, 2.1));
+    // The close Cryo shelter arrows share this batch. Keep their amber below the pilot.
+    const buoyPipMat = ctx.own(hdrMaterial(accentHex, opts.approachChevrons ? 0.19 : 2.1));
     buildInstancedBlocks(group, 'space-arena-buoy-pips', sharedSimpleBoxGeometry(),
       buoyPipMat, pipRows,
       { receiveShadow: false, castShadow: false, colored: false, own: ctx.own });
@@ -684,7 +649,7 @@ export function createSpaceArenaPrecompileGroup() {
   };
   add('SF_Precompile_SpaceArenaPlanet', sphere, planetSurfaceMaterial(atm));
   add('SF_Precompile_SpaceArenaPlume', thermalPlumeGeometry(1, 0.2), thermalPlumeMaterial(0xff7b38, 1, 0.2));
-  add('SF_Precompile_CryoWarmShimmer', new THREE.PlaneGeometry(1, 1), warmIslandShimmerMaterial());
+  addCryoIcePrecompile(add);
   addLagrangeWellPrecompile(add);
   add('SF_Precompile_SpaceArenaBuoyPip', sharedSimpleBoxGeometry(), hdrMaterial(0x6ad4ff, 2.1), { instanced: true });
   add('SF_Precompile_SpaceArenaCircuitSignage', new THREE.PlaneGeometry(1, 1), circuitSignageMaterial());

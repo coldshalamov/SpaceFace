@@ -104,7 +104,7 @@
 
 **Check.** Let go of three. They cross the whole picture.
 
-**Now.** Partly — live, `src/data/cryoLevel.js`. Row SIM-SHATTER-LEAVES-A-HULL open. Breaking ice is not built.
+**Now.** Live in `src/data/cryoLevel.js` and `src/render/arenaSets/cryoIce.js`. A frozen convoy lies under black ice. Throws score long frost tracks and a shatter stars the ice. The shelf stays intact. SIM-SHATTER-LEAVES-A-HULL is separate.
 
 **Picture.** Yes: P11
 

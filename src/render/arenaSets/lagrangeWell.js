@@ -234,18 +234,20 @@ function wellGeometry() {
 
 const WRECK_VERT = /* glsl */`
 uniform float uClock;
-attribute vec2 aMove; // radians a second, and how far the funnel leans at this depth
+// The shared radiance pass has 16 attribute slots. Use the existing UV pair
+// for angular speed and funnel lean, leaving one slot for both rooms' hull paint.
+attribute vec3 color;
 varying vec3 vRoom;
 varying vec3 vNormalRoom;
 varying vec3 vPaint;
 varying vec3 vGrain;
 void main() {
-  float a = uClock * aMove.x;
+  float a = uClock * uv.x;
   mat2 turn = mat2(cos(a), sin(a), -sin(a), cos(a));
   vec3 p = position, n = normal;
   p.xz = turn * p.xz;
   n.xz = turn * n.xz;
-  p.z += aMove.y;
+  p.z += uv.y;
   vRoom = p;
   vNormalRoom = n;
   vPaint = color;
@@ -293,7 +295,6 @@ function wreckMaterial(texture) {
       uStar: { value: new THREE.Vector3(0, -WELL_DEPTH_WU, WELL_DEPTH_WU * LEAN) },
       uEye: { value: new THREE.Vector3(0, 1000, -577) },
     },
-    vertexColors: true,
     toneMapped: false,
     fog: false,
   });
@@ -453,7 +454,7 @@ export function lagrangeWreckGeometry() {
   geometry.setAttribute('position', new THREE.BufferAttribute(position, 3));
   geometry.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   geometry.setAttribute('color', new THREE.BufferAttribute(paint, 3));
-  geometry.setAttribute('aMove', new THREE.BufferAttribute(move, 2));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(move, 2));
   return geometry;
 }
 
@@ -576,7 +577,7 @@ export function addLagrangeWellPrecompile(add) {
   const wreck = new THREE.BoxGeometry(1, 1, 1);
   const count = wreck.getAttribute('position').count;
   wreck.setAttribute('color', new THREE.BufferAttribute(new Float32Array(count * 3), 3));
-  wreck.setAttribute('aMove', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  wreck.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
   const well = new THREE.PlaneGeometry(1, 1);
   well.setAttribute('aWell', new THREE.BufferAttribute(new Float32Array(16), 4));
   add('SF_Precompile_LagrangeWell', well, wellMaterial(dust));

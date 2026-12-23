@@ -16,13 +16,13 @@
   "prompt": "A flat-lit, shadowless, perfectly top-down orthographic square swatch, 1024 by 1024, seamlessly tileable, seen from directly above like an aerial survey photograph lit from straight overhead with no cast shadows, no horizon, no text, no objects. A surface of <per-tile subject above>.",
   "swarmArenaSurfaces": {
     "recipe": "tools/art/bake-space-arena-planets.py",
-    "projection": "equirectangular sRGB with wrap in longitude; ice 512 × 256 lossless, scorched 2048 × 1024 at WebP quality 82",
+    "projection": "equirectangular sRGB with wrap in longitude; ice and scorched 2048 × 1024 at WebP quality 82",
     "files": {
       "arena-ice.webp": {
         "use": "Cryo Graveyard background planet",
         "sourceTiles": ["ice.jpg"],
-        "sha256": "ecd82405b529629df558ad6c19571f3f92b0783dcceadf8b8234e7b716740835",
-        "bytes": 180110
+        "sha256": "e937dd1d60fcd94657dbea367a871265053b5d5fb6414fdff8bc9cf6c102dad9",
+        "bytes": 806752
       },
       "arena-scorched.webp": {
         "use": "Lagrange Rift reentry shelf",

@@ -22,8 +22,8 @@ import {
   mountBelowPlanePlanet,
   mountPerimeterGatesAndBuoys,
   mountThermalPlume,
-  mountWarmIslandShimmer,
 } from './spaceArenaKit.js';
+import { mountCryoIce } from './cryoIce.js';
 import { mountLagrangeWell } from './lagrangeWell.js';
 
 export function preloadThemedRocks({ arenaId, renderer, isActive, signal, loadPart = loadAuthoredPart, owner = `arena-stage-set:${arenaId}` }) {
@@ -81,6 +81,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
   readyTasks.push(preloadThemedRocks({ arenaId, renderer, isActive, signal: opts.signal,
     loadPart: opts.loadPart }));
   let planet = null;
+  let ice = null;
   let vortex = null;
   let plume = null;
   let perimeter = null;
@@ -97,10 +98,11 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
         from: level.plume.from,
         to: level.plume.to,
         width: level.plume.width,
+        y: -24, // keep the exhaust below the pilot and the Rope
         accentHex: level.plume.accentHex ?? 0xff7b38,
       });
     }
-    if (arenaId === 'cryo_drift') mountWarmIslandShimmer(ctx, level.islands);
+    if (arenaId === 'cryo_drift') ice = mountCryoIce(ctx, level, center);
     perimeter = mountPerimeterGatesAndBuoys(ctx, {
       gates: level.gates || [],
       halfX: level.halfX,
@@ -135,7 +137,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
 
   if (scene && typeof scene.add === 'function') scene.add(root);
 
-  let clockS = 0;
+  const tick = { motionReduce: false, flashReduce: false, clock: 0, center };
   const stageSet = {
     root,
     center,
@@ -154,6 +156,7 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
     /** The core has hold of this live body; `ride` is the event that said so. */
     ride(body, ride) { vortex?.ride(body, ride, center); },
     slung() { vortex?.slung(); },
+    ice,
     frame(dt, frameOpts = {}) {
       const membrane = frameOpts && typeof frameOpts.toLocal === 'function'
         ? frameOpts
@@ -162,10 +165,11 @@ export function createSpaceStageSet(scene, arenaId, level, opts = {}) {
       const motionReduce = frameOpts?.motionReduce === true;
       const flashReduce = frameOpts?.flashReduce === true;
       const safeDt = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
-      clockS += safeDt;
-      for (let i = 0; i < frameHandlers.length; i++) {
-        frameHandlers[i](safeDt, { motionReduce, flashReduce, clock: clockS, center });
-      }
+      tick.motionReduce = motionReduce;
+      tick.flashReduce = flashReduce;
+      tick.clock += safeDt;
+      ice?.frame(safeDt, frameOpts);
+      for (let i = 0; i < frameHandlers.length; i++) frameHandlers[i](safeDt, tick);
       if (membrane) membrane.toLocal(center, local);
       else { local.x = center.x; local.z = center.z; }
       root.position.set(local.x, 0, local.z);
