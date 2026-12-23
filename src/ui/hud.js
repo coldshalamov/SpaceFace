@@ -1591,7 +1591,7 @@ export function tellBearingMark(placement) {
 // M1 doctrine player-tells: map live ai:telegraph kinds (+ doctrineId fallback) to HUD tell ids.
 const DOCTRINE_TELL_BY_KIND = Object.freeze({
   engine_flare: 'FLYBY',
-  attach_spool: 'TETHER',
+  attach_spool: 'ROPE',
   weapon_charge: 'CHARGE',
   shield_lance: 'CHARGE',
   // S7 — the swarm sheet's cue kinds, mapped so every telegraphed cohort ability lands a
@@ -1619,7 +1619,7 @@ const DOCTRINE_TELL_BY_KIND = Object.freeze({
 });
 const DOCTRINE_TELL_BY_ID = Object.freeze({
   interceptor_flyby: 'FLYBY',
-  tether_control_raider: 'TETHER',
+  tether_control_raider: 'ROPE',
   ranged_disengager: 'CHARGE',
   shield_breaker: 'CHARGE',
 });
@@ -1627,7 +1627,7 @@ const DOCTRINE_TELL_BY_ID = Object.freeze({
 // (actionVfx's committed lanes, wind-ups and flares). Three words or fewer, sentence case.
 const DOCTRINE_TELL_HINT = Object.freeze({
   FLYBY: 'Slide off',
-  TETHER: 'Tow it in',
+  ROPE: 'Tow it in',
   PROW: 'Get behind it',
   DISH: 'Leave the cone',
   CHARGE: 'Get behind cover',
@@ -1667,12 +1667,12 @@ export function tellAnswerShowings(settings, tellId) {
   return Number.isInteger(n) && n > 0 ? n : 0;
 }
 /** A Swarm fight prints only the answers the Rope gives; every other wind-up is read off the hull. */
-const SWARM_TELL_ANSWERS = new Set(['TETHER', 'INCOMING', 'LOAD']);
+const SWARM_TELL_ANSWERS = new Set(['ROPE', 'INCOMING', 'LOAD']);
 const DOCTRINE_TELL_ICON = Object.freeze({
   // Fallback literals carry \uFE0E (monochrome text presentation) themselves because ⚠/⛔ default
   // to color emoji on platforms that ship an emoji font; the palette's own icons are pre-fixed.
   FLYBY: SEMANTIC_PALETTE.danger?.icon || '⛔\uFE0E',
-  TETHER: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
+  ROPE: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
   PROW: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
   DISH: SEMANTIC_PALETTE.warning?.icon || '⚠\uFE0E',
   CHARGE: SEMANTIC_PALETTE.danger?.icon || '⛔\uFE0E',
@@ -1712,7 +1712,7 @@ const DOCTRINE_TELL_GLYPH_ALIAS = Object.freeze({
 });
 // Warning-family tells render the amber drawn mark; every other tell is the red danger mark.
 const TELL_WARNING_KINDS = new Set([
-  'TETHER', 'PROW', 'DISH', 'LAUNCH', 'CURTAIN', 'STALK', 'SCAN', 'SEAL', 'BAIT', 'COVER', 'PEEL',
+  'ROPE', 'PROW', 'DISH', 'LAUNCH', 'CURTAIN', 'STALK', 'SCAN', 'SEAL', 'BAIT', 'COVER', 'PEEL',
 ]);
 function tellGlyphName(tellId) {
   // Every tell is a warning about to happen, so every chip carries the drawn triangle; the family
@@ -1735,7 +1735,7 @@ const TELL_LAYOUT_GAP = 8;
 // Every tell id that can dress a chip slot. Swap/retire paths clear the whole set so a reused
 // slot never carries two kind classes at once.
 const TELL_KIND_CLASSES = Object.freeze([
-  'sf-tell--FLYBY', 'sf-tell--TETHER', 'sf-tell--PROW', 'sf-tell--DISH', 'sf-tell--CHARGE', 'sf-tell--LAUNCH', 'sf-tell--INCOMING',
+  'sf-tell--FLYBY', 'sf-tell--ROPE', 'sf-tell--PROW', 'sf-tell--DISH', 'sf-tell--CHARGE', 'sf-tell--LAUNCH', 'sf-tell--INCOMING',
   'sf-tell--CALL', 'sf-tell--MINES', 'sf-tell--ANCHOR', 'sf-tell--GHOST', 'sf-tell--FUSE',
   'sf-tell--BROADSIDE', 'sf-tell--VENT', 'sf-tell--FINAL', 'sf-tell--CURTAIN', 'sf-tell--FURNACE',
   'sf-tell--IRIS', 'sf-tell--STALK', 'sf-tell--SCAN', 'sf-tell--RETURN', 'sf-tell--SEAL',
@@ -2509,7 +2509,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   });
   // The secondary tracker line carries tutorial captions; it is a labelled line inside the
   // tracker's existing region, not a second live region.
-  if (mtTime) mtTime.setAttribute('aria-label', 'Tutorial caption');
+  if (mtTime) mtTime.setAttribute('aria-label', 'Guidance caption');
   const objectiveRecall = createObjectiveRecall();
   let lastFlightObjectiveOwner = null;
   let temporaryCircuit = false;
@@ -3589,7 +3589,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     .sf-tell.is-compact :is(.sf-tell__hint, .sf-tell__dir) { display:none; }
     .sf-tell__icon { font-size:var(--dp-fs-data); flex:0 0 auto; display:inline-flex; align-items:center;
       color:var(--k-red); }
-    .sf-tell--TETHER .sf-tell__icon, .sf-tell--PROW .sf-tell__icon,
+    .sf-tell--ROPE .sf-tell__icon, .sf-tell--PROW .sf-tell__icon,
     .sf-tell--DISH .sf-tell__icon, .sf-tell--LAUNCH .sf-tell__icon,
     .sf-tell--CURTAIN .sf-tell__icon, .sf-tell--STALK .sf-tell__icon,
     .sf-tell--SCAN .sf-tell__icon, .sf-tell--SEAL .sf-tell__icon,

@@ -96,10 +96,10 @@ test('retired or reconfigured tell geometry cannot publish into a reused chip', 
 
 test('live doctrine telegraphs map to the three player-readable tells', () => {
   assert.equal(doctrineTellKind({ kind: 'engine_flare' }), 'FLYBY');
-  assert.equal(doctrineTellKind({ kind: 'attach_spool' }), 'TETHER');
+  assert.equal(doctrineTellKind({ kind: 'attach_spool' }), 'ROPE');
   assert.equal(doctrineTellKind({ kind: 'weapon_charge' }), 'CHARGE');
   assert.equal(doctrineTellKind({ doctrineId: 'interceptor_flyby' }), 'FLYBY');
-  assert.equal(doctrineTellKind({ doctrineId: 'tether_control_raider' }), 'TETHER');
+  assert.equal(doctrineTellKind({ doctrineId: 'tether_control_raider' }), 'ROPE');
   assert.equal(doctrineTellKind({ doctrineId: 'ranged_disengager' }), 'CHARGE');
   assert.equal(doctrineTellKind({ kind: 'ambient' }), null);
 });

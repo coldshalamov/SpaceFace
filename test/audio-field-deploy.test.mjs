@@ -14,8 +14,8 @@ const EXPECTED_RECIPES = {
   seed: 'sfx_field_deploy_seed',
 };
 const EXPECTED_CAPTIONS = {
-  well: 'Gravity well',
-  repulsor: 'Repulsion ring deployed',
+  well: 'Pull deployed',
+  repulsor: 'Shove deployed',
   cone: 'Wedge deployed',
   skim: 'Skim sheet deployed',
   seed: 'Anchor deployed',

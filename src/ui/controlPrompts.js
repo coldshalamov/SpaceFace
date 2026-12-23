@@ -42,7 +42,7 @@ function dropUnboundHints(text) {
   let out = text.replace(/(^|[.:] )\s+[^.•]*\.\s?/g, '$1');
   const segs = out.split('  •  ').filter((seg) => seg.trim() && !/^\s/.test(seg) && !/\bunbound\b/i.test(seg));
   out = segs.join('  •  ').trim();
-  return out.replace(/\bMassline\b/g, 'Rope');
+  return out;
 }
 
 function buildKbmPrompts(state) {

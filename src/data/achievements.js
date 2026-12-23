@@ -49,8 +49,8 @@ export const ACHIEVEMENT_COUNTERS = Object.freeze({
   trades: counter('economy:tradeCompleted', 'src/systems/economy.js', 'a buy or a sell settles at a station market'),
   contracts: counter('mission:completed', 'src/systems/missions.js', 'a contract settles as completed'),
   jumps: counter('jump:arrive', 'src/systems/world.js', 'the player arrives in another system'),
-  latches: counter('tether:latched', 'src/systems/tetherGameplay.js', 'the Massline latches a body'),
-  throws: counter('massline:throw', 'src/systems/masslineThrow.js', 'the Line lets go of a body swinging fast enough to fly on its own'),
+  latches: counter('tether:latched', 'src/systems/tetherGameplay.js', 'the Rope latches a body'),
+  throws: counter('massline:throw', 'src/systems/masslineThrow.js', 'the Rope lets go of a body swinging fast enough to fly on its own'),
   razorReleases: counter('tether:releaseRated', 'src/systems/tetherGameplay.js', 'a swing release is rated razor'),
   crushingImpacts: counter('tether:whipImpact', 'src/systems/masslineImpacts.js', 'a whipped mass strikes a body at crushing speed'),
   wantedTimes: counter('heat:changed', 'src/systems/heat.js', 'heat crosses the WANTED threshold'),
@@ -175,8 +175,8 @@ export const ACHIEVEMENTS = Object.freeze([
   achievement({
     id: 'tenth_wave',
     category: 'crucible',
-    name: 'Tenth Wave',
-    description: 'Reach wave 10 in the Swarm.',
+    name: 'Ten Rounds',
+    description: 'Reach round ten in the Swarm.',
     icon: 'icon-scan',
     rule: { source: 'crucible', key: 'deepestWave', target: 10 },
   }),
@@ -200,7 +200,7 @@ export const ACHIEVEMENTS = Object.freeze([
     id: 'walked_out',
     category: 'crucible',
     name: 'Walked Out',
-    description: 'Extract from a Swarm run at the refit bench instead of dying in it.',
+    description: 'Leave the Pit through the door, with your deposit so far.',
     icon: 'icon-undock',
     rule: { source: 'counter', key: 'crucibleExtractions', target: 1 },
   }),
@@ -337,7 +337,7 @@ export const ACHIEVEMENTS = Object.freeze([
     id: 'out_the_other_side',
     category: 'massline',
     name: 'Out the Other Side',
-    description: 'Let a gravity well carry a body into a kill.',
+    description: 'Let Pull carry a body into a kill.',
     icon: 'icon-well',
     rule: { source: 'trick', trickId: 'well_golf' },
   }),
@@ -392,7 +392,7 @@ export const ACHIEVEMENTS = Object.freeze([
   achievement({
     id: 'rope_well_wreck',
     category: 'massline',
-    name: 'Rope, Well, Wreck',
+    name: 'Rope, Pull, Wreck',
     description: 'Pass a body from a rope through a well into a wreck.',
     hidden: true,
     icon: 'icon-pod',
@@ -482,7 +482,7 @@ export const MASTERY_FEATS = Object.freeze([
   }),
   masteryFeat({
     id: 'clean_round', name: 'Clean Round', event: 'run:waveCleared',
-    description: 'Clear a Swarm wave without taking hull damage.',
+    description: 'Clear a Swarm round without taking hull damage.'
   }),
   // What a kept dare pays: its mark, stamped once and worn for good.
   ...SWARM_DARES.map((dare) => masteryFeat({

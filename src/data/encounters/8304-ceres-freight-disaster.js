@@ -506,7 +506,7 @@ export const runtime = Object.freeze({
       // Declaring the theft does not settle it: a pod has to be hauled clear on your line.
       if (!w.defending) live.phase = 'stealing';
       d.say(live, 'bark',
-        'Line on a spilled pod and haul it clear of the spill — attaching alone pays nothing.',
+        'Rope on a spilled pod and haul it clear of the spill — attaching alone pays nothing.',
         null, { literal: true });
     }
   },
@@ -625,7 +625,7 @@ export default defineEncounter(trigger, {
     {
       id: 'steal_it', verb: 'latch',
       label: 'Steal a spilled pod',
-      text: 'Line on a spilled pod and haul it clear of the spill before the tenders work it back.',
+      text: 'Rope on a spilled pod and haul it clear of the spill before the tenders work it back.',
       playerLine: 'That pod is mine now. Manifest can argue with the registry.',
     },
     {

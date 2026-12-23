@@ -1497,7 +1497,7 @@ export const MAIL_LETTERS = Object.freeze([
   // SP1-198 "The Homecoming Bell" — the starter beacon's saved line, rung on first re-entry
   // after a long absence. Sender is the entry payload's own `from`.
   {
-    id: 'mail_special500_sp1-198', kind: 'cast', from: 'Tutorial Beacon',
+    id: 'mail_special500_sp1-198', kind: 'cast', from: 'Drill Beacon',
     subject: 'Throttle\'s where I taught you. Welcome home.',
     body: 'You crossed the gate and I rang. Not the ordinary arrival tone — the other one. The '
       + 'old-timers on the band caught it before your transponder finished talking: someone\'s '

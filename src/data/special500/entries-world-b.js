@@ -156,7 +156,7 @@ export const ENTRIES_WORLD_B = [
     trigger: { type: 'receipt', event: 'gate:verdict' },
     channel: 'comms',
     payload: {
-      from: 'Tutorial Beacon',
+      from: 'Drill Beacon',
       text: 'Your hull crosses the gate and the starter beacon rings a pattern the old-timers on the band sit up for: someone\'s come back. It is rung for hulls that left and made it, and for nobody else. Then the one extra line it saved all this time: "Throttle\'s where I taught you. Welcome home."',
       ttl: 8,
     },

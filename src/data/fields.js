@@ -348,7 +348,7 @@ export const POWER_ROSTER = Object.freeze([
   Object.freeze({
     id: 'well',
     defKey: 'well',
-    name: 'Gravity well',
+    name: 'Pull',
     action: 'deployWell',
     railSlot: 1,
     volume: FIELD_VOLUMES.RING,
@@ -358,7 +358,7 @@ export const POWER_ROSTER = Object.freeze([
   Object.freeze({
     id: 'repulsor',
     defKey: 'repulsor',
-    name: 'Repulsion ring',
+    name: 'Shove',
     action: 'deployRepulsor',
     railSlot: 2,
     volume: FIELD_VOLUMES.RING,

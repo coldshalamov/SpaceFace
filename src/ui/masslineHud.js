@@ -96,7 +96,7 @@ const VERDICT_GRADE_COPY = Object.freeze({
 const VERDICT_CAUSE_COPY = Object.freeze({
   tow: 'NEVER SWUNG',
   radial: 'OFF THE ARC',
-  slack: 'LINE NOT LOADED',
+  slack: 'ROPE NOT LOADED',
   swing: 'NEEDED MORE SPEED',
   unobserved: 'UNGRADED',
 });
@@ -111,8 +111,8 @@ export function releaseVerdictCopy(rating, { plain = false } = {}) {
     return VERDICT_GRADE_COPY[rating.classification] || 'THROWN';
   }
   // A failure snap is not a grade. Ordinary release keeps the crest/swing copy below.
-  if (rating.broke === true) return 'LINE BROKE';
-  if (rating.severed === true) return 'LINE CUT';
+  if (rating.broke === true) return 'ROPE BROKE';
+  if (rating.severed === true) return 'ROPE CUT';
   // THROW-01: a throw on a short swing is a throw, not a messy release.
   if (rating.quickThrow === true) return 'QUICK THROW';
   const grade = VERDICT_GRADE_COPY[rating.classification] || 'THROWN';
@@ -146,7 +146,7 @@ export function tetherCueRead(state) {
   const verdict = state.masslineReleaseVerdict;
   if (verdict && verdict.severed === true && finite(state.simTime) < finite(verdict.untilSimTime)) {
     const text = releaseVerdictCopy(verdict, { plain: true });
-    return { phase: 'cut-free', targetId: verdict.targetId ?? null, text, ariaLabel: 'Line cut.' };
+    return { phase: 'cut-free', targetId: verdict.targetId ?? null, text, ariaLabel: 'Rope cut.' };
   }
   return null;
 }
@@ -1733,7 +1733,7 @@ export const masslineHud = {
     setStyle(dom.previewEl, 'transform', `translate3d(${Math.round(placed.x)}px, ${Math.round(placed.y)}px, 0)`);
     setText(dom.previewEl, text);
     setAttr(dom.previewEl, 'data-bracket-state', 'verdict');
-    setAttr(dom.previewEl, 'aria-label', verdict.severed === true ? 'Line cut.' : text);
+    setAttr(dom.previewEl, 'aria-label', verdict.severed === true ? 'Rope cut.' : text);
     setAttr(dom.previewEl, 'data-receipt-id', '');
     setAttr(dom.previewEl, 'data-target-id', String(verdict.targetId ?? ''));
     setClass(dom.previewEl, 'ml2-preview-offscreen', offscreen);

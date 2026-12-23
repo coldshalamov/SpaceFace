@@ -93,8 +93,8 @@ test('Compost cargo action and objective cross the production worker using the s
     assert.equal(state.player.tether.targetId, pod.id, JSON.stringify(denial));
     assert.equal(state.combat.attachments.byId[state.player.tether.attachmentId].targetGeneration, life);
     await asWorker(() => missions._ensureStoryWaypoint()); await sync();
-    assert.match(main.nav.waypoint.reason, /13\.6t valid feed on your Line/);
-    assert.match(flightDestinationSurface(main, resolveFlightObjectiveCommand(main)).line, /13\.6t valid feed on your Line/);
+    assert.match(main.nav.waypoint.reason, /13\.6t valid feed on your Rope/);
+    assert.match(flightDestinationSurface(main, resolveFlightObjectiveCommand(main)).line, /13\.6t valid feed on your Rope/);
     // Staged final pose; no towing journey or success event is fabricated.
     pod.pos.copy(garden.pos); pod.vel.set(0, 0, 0);
     await asWorker(() => gardenOwner.update(0, state));

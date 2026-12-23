@@ -139,7 +139,7 @@ const CORE_SECTORS = [
     ],
     hazards: [],
     pois: [
-      { id: 'poi_tutorial', type: 'beacon', name: 'Tutorial Beacon', nocturne: poiLamp(LAMP_AMBER, 3000, 130, 9) },
+      { id: 'poi_tutorial', type: 'beacon', name: 'Drill Beacon', nocturne: poiLamp(LAMP_AMBER, 3000, 130, 9) },
       { id: 'poi_vesper_rehearsal', type: 'anomaly', name: 'Vesper’s Rehearsal',
         pos: { ...VESPER.anchor }, runtimeOwner: 'vesper', scannerSignalKind: 'anomaly',
         discoveryPlate: { title: 'SV-3 / Kinetic Choir',

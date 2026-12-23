@@ -137,20 +137,20 @@ export const PRESENTATION_AUDIO_CUE_BY_ID = Object.freeze({
 
 const UI_CUES = Object.freeze({
   'combat.player.kill': uiCue('presentation:combat:player-kill', 'info', 'TARGET DESTROYED', 1.4),
-  'tether.attach': uiCue('presentation:tether:attach', 'info', 'MASSLINE ATTACHED', 1.4),
-  'tether.line_on_you': uiCue('presentation:tether:line-on-you', 'warn', 'LINE ON YOU', 1.8),
-  'tether.near_break': uiCue('presentation:tether:near-break', 'warn', 'MASSLINE STRAIN', 1.2),
-  'tether.break': uiCue('presentation:tether:break', 'danger', 'MASSLINE BROKEN', 1.8),
+  'tether.attach': uiCue('presentation:tether:attach', 'info', 'ROPE ATTACHED', 1.4),
+  'tether.line_on_you': uiCue('presentation:tether:line-on-you', 'warn', 'ROPE ON YOU', 1.8),
+  'tether.near_break': uiCue('presentation:tether:near-break', 'warn', 'ROPE STRAIN', 1.2),
+  'tether.break': uiCue('presentation:tether:break', 'danger', 'ROPE BROKEN', 1.8),
   'tether.break.overload': uiCue('presentation:tether:break-overload', 'warn', 'OVERLOAD BREAK', 1.8),
-  'tether.break.severed': uiCue('presentation:tether:break-severed', 'danger', 'LINE SEVERED', 1.8),
+  'tether.break.severed': uiCue('presentation:tether:break-severed', 'danger', 'ROPE SEVERED', 1.8),
   'tether.break.endpoint': uiCue('presentation:tether:break-endpoint', 'info', 'LOST', 1.2),
   // Rung 14 — the whip payoff readout (the crack landed). Info tier: it's a reward, not a warning.
-  'tether.whip_impact': uiCue('presentation:tether:whip-impact', 'info', 'MASSLINE IMPACT', 1.4),
+  'tether.whip_impact': uiCue('presentation:tether:whip-impact', 'info', 'ROPE IMPACT', 1.4),
   // Rung 10 — swing-danger warn (line-near-break / hostile-on-arc / collision-course).
   'massline.threat': uiCue('presentation:massline:threat', 'warn', 'SWING THREAT', 1.4),
   // SF-023 — a committed hostile blade is not generic swing danger; the warn names the cut.
-  'massline.threat.sweep_commit': uiCue('presentation:massline:threat-sweep-commit', 'danger', 'LINE UNDER BLADE', 1.6),
-  'massline.counter_tether.cut': uiCue('presentation:massline:counter-tether-cut', 'danger', 'LINE CUT', 1.4),
+  'massline.threat.sweep_commit': uiCue('presentation:massline:threat-sweep-commit', 'danger', 'ROPE UNDER BLADE', 1.6),
+  'massline.counter_tether.cut': uiCue('presentation:massline:counter-tether-cut', 'danger', 'ROPE CUT', 1.4),
   'massline.counter_tether.overload': uiCue('presentation:massline:counter-tether-overload', 'danger', 'OVERLOAD', 1.4),
   // Prompt 03 — release-rated toasts. Severity/ttl escalate good -> clean -> razor so the razor
   // cue is visibly stronger than good. Messy has no entry (no UI cue for messy releases).
@@ -176,18 +176,18 @@ const UI_CUES = Object.freeze({
 
 const CAPTIONS = Object.freeze({
   'combat.player.kill': "That's her done.",
-  'tether.attach': "Line's on.",
-  'tether.line_on_you': 'A hostile line is on your hull.',
+  'tether.attach': "Rope's on.",
+  'tether.line_on_you': 'A hostile rope is on your hull.',
   'tether.near_break': "She's straining hard.",
-  'tether.break': "Line's gone.",
-  'tether.break.overload': "Overloaded — line's parted.",
-  'tether.break.severed': 'They cut your line.',
+  'tether.break': "Rope's gone.",
+  'tether.break.overload': "Overloaded — rope's parted.",
+  'tether.break.severed': 'They cut your rope.',
   'tether.break.endpoint': 'Lost the far end.',
   'tether.whip_impact': 'The swing landed.',
   'massline.threat': "Watch out — it's swinging.",
-  'massline.threat.sweep_commit': "Blade's coming for your line — move or cut.",
-  'massline.counter_tether.cut': "They're fixing to cut your line.",
-  'massline.counter_tether.overload': "They're fixing to snap your line.",
+  'massline.threat.sweep_commit': "Blade's coming for your rope — move or cut.",
+  'massline.counter_tether.cut': "They're fixing to cut your rope.",
+  'massline.counter_tether.overload': "They're fixing to snap your rope.",
   'tether.release.good': 'Clean release.',
   'tether.release.clean': 'Clean cut.',
   'tether.release.razor': 'Razor cut.',

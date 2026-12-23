@@ -112,7 +112,7 @@
 				}
 				"desc"
 				{
-					"english"		"Latch the Line onto another body."
+					"english"		"Rope another body."
 				}
 				"icon"		"SF_MADE_CONTACT_achieved.jpg"
 				"icon_gray"		"SF_MADE_CONTACT_unachieved.jpg"
@@ -131,7 +131,7 @@
 				}
 				"desc"
 				{
-					"english"		"Throw a body with the Line."
+					"english"		"Throw a body with the Rope."
 				}
 				"icon"		"SF_LIGHT_SHIPS_ARE_AMMUNITION_achieved.jpg"
 				"icon_gray"		"SF_LIGHT_SHIPS_ARE_AMMUNITION_unachieved.jpg"
@@ -169,7 +169,7 @@
 				}
 				"desc"
 				{
-					"english"		"Whip a tethered mass into something at crushing speed."
+					"english"		"Whip a roped mass into something at crushing speed."
 				}
 				"icon"		"SF_KEEP_THE_SPEED_achieved.jpg"
 				"icon_gray"		"SF_KEEP_THE_SPEED_unachieved.jpg"
@@ -203,11 +203,11 @@
 			{
 				"name"
 				{
-					"english"		"Tenth Wave"
+					"english"		"Ten Rounds"
 				}
 				"desc"
 				{
-					"english"		"Reach wave 10 in the Swarm."
+					"english"		"Reach round ten in the Swarm."
 				}
 				"icon"		"SF_TENTH_WAVE_achieved.jpg"
 				"icon_gray"		"SF_TENTH_WAVE_unachieved.jpg"
@@ -264,7 +264,7 @@
 				}
 				"desc"
 				{
-					"english"		"Extract from a Swarm run at the refit bench instead of dying in it."
+					"english"		"Leave the Pit through the door, with your deposit so far."
 				}
 				"icon"		"SF_WALKED_OUT_achieved.jpg"
 				"icon_gray"		"SF_WALKED_OUT_unachieved.jpg"
@@ -416,7 +416,7 @@
 				}
 				"desc"
 				{
-					"english"		"Throw fifty bodies with the Line."
+					"english"		"Throw fifty bodies with the Rope."
 				}
 				"icon"		"SF_SALVAGE_CREW_achieved.jpg"
 				"icon_gray"		"SF_SALVAGE_CREW_unachieved.jpg"
@@ -473,7 +473,7 @@
 				}
 				"desc"
 				{
-					"english"		"Kill a hull that crosses a loaded tether."
+					"english"		"Kill a hull that crosses your loaded line."
 				}
 				"icon"		"SF_WATCH_THE_CABLE_achieved.jpg"
 				"icon_gray"		"SF_WATCH_THE_CABLE_unachieved.jpg"
@@ -568,7 +568,7 @@
 				}
 				"desc"
 				{
-					"english"		"Let a gravity well carry a body into a kill."
+					"english"		"Let Pull carry a body into a kill."
 				}
 				"icon"		"SF_OUT_THE_OTHER_SIDE_achieved.jpg"
 				"icon_gray"		"SF_OUT_THE_OTHER_SIDE_unachieved.jpg"
@@ -625,7 +625,7 @@
 				}
 				"desc"
 				{
-					"english"		"Return hostile ordnance to kill its owner."
+					"english"		"Throw an enemy's shot back and kill the ship that fired it."
 				}
 				"icon"		"SF_BACK_WITH_YOUR_NAME_achieved.jpg"
 				"icon_gray"		"SF_BACK_WITH_YOUR_NAME_unachieved.jpg"
@@ -697,7 +697,7 @@
 			{
 				"name"
 				{
-					"english"		"Rope, Well, Wreck"
+					"english"		"Rope, Pull, Wreck"
 				}
 				"desc"
 				{

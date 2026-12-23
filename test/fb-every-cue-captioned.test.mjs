@@ -46,7 +46,7 @@ describe('FB-123 — Every gameplay cue the game can play has a caption record',
       { id: 'sfx_fuel_reserve', expectedText: 'Fuel reserve.', expectedUrgency: 'warn' },
       { id: 'sfx_kill_noise', expectedText: 'Heavy kill.', expectedUrgency: 'high' },
       { id: 'sfx_cash_register', expectedText: 'Credits received.', expectedUrgency: 'normal' },
-      { id: 'sfx_field_loop_well', expectedText: 'Gravity well holding.', expectedUrgency: 'normal' },
+      { id: 'sfx_field_loop_well', expectedText: 'Pull holding.', expectedUrgency: 'normal' },
     ];
 
     for (const { id, expectedText, expectedUrgency } of checks) {

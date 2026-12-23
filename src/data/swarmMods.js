@@ -44,9 +44,9 @@ export const SWARM_TAP_MODS = Object.freeze([
     give: { rofMult: 2.0 }, take: { knockMult: 0.7 },
   }),
   Object.freeze({
-    id: 'long_reel', name: 'Long Reel', plainName: 'Long Line', icon: '⌁',
-    shortText: 'Longer Line, slower reel',
-    text: 'Line max length ×1.5, reel speed ×0.7',
+    id: 'long_reel', name: 'Long Reel', plainName: 'Long Rope', icon: '⌁',
+    shortText: 'Longer Rope, slower reel',
+    text: 'Rope max length ×1.5, reel speed ×0.7',
     give: { tetherLenMult: 1.5 }, take: { reelRateMult: 0.7 },
   }),
   Object.freeze({

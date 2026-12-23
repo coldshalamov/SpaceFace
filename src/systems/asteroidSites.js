@@ -2509,7 +2509,7 @@ export const asteroidSites = {
     fromSite.links.push(link);
     fromSite.anchored = true;
     toSite.anchored = true;
-    this._ledger(fromSite, 'good', `${normKind === 'power' ? 'Power line' : 'Cargo line'} run to a neighbouring rock.`);
+    this._ledger(fromSite, 'good', `${normKind === 'power' ? 'Power link' : 'Cargo link'} run to a neighbouring rock.`);
     this.bus.emit('site:linkCreated', { fromSiteId: fromSite.id, toSiteId: toSite.id, kind: normKind, goodId: normGood });
     return { ok: true, link: { ...link } };
   },
@@ -2526,7 +2526,7 @@ export const asteroidSites = {
     });
     const removed = before - fromSite.links.length;
     if (removed > 0) {
-      this._ledger(fromSite, 'info', `${kind === 'power' ? 'Power line' : (kind ? 'Cargo line' : 'Line')} to a neighbouring rock cut.`);
+      this._ledger(fromSite, 'info', `${kind === 'power' ? 'Power link' : (kind ? 'Cargo link' : 'Link')} to a neighbouring rock cut.`);
       this.bus.emit('site:linkRemoved', { fromSiteId: fromSite.id, toSiteId, kind });
     }
     return { ok: removed > 0, removed };

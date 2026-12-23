@@ -157,7 +157,7 @@ test('field lifecycle captions name deploy, warning, and collapse once each', ()
     bus.emit('mission:accepted', {});
     bus.emit('mission:completed', {});
     bus.flush();
-    assert.deepEqual(captions.slice(3).map((c) => c.text), ['Mission accepted.', 'Mission complete.'], 'Adventure words demo pass');
+    assert.deepEqual(captions.slice(3).map((c) => c.text), ['Mission accepted.', 'Contract complete.'], 'Adventure words demo pass');
   } finally {
     ear.destroy();
   }

@@ -9,9 +9,9 @@ import { isLineBreakReason, isLineSeverReason, lineBreakInvolvesPlayer } from '.
 
 const SEED = 4242;
 
-test('LINE BROKE is a failure, and a razor release stays a grade', () => {
-  assert.equal(releaseVerdictCopy({ broke: true, classification: 'razor' }), 'LINE BROKE');
-  assert.equal(releaseVerdictCopy({ severed: true, classification: 'razor' }), 'LINE CUT');
+test('ROPE BROKE is a failure, and a razor release stays a grade', () => {
+  assert.equal(releaseVerdictCopy({ broke: true, classification: 'razor' }), 'ROPE BROKE');
+  assert.equal(releaseVerdictCopy({ severed: true, classification: 'razor' }), 'ROPE CUT');
   assert.doesNotMatch(releaseVerdictCopy({ severed: true }), /BROKE/);
   const grade = releaseVerdictCopy({
     classification: 'razor', technique: 'swing', releasedAtApex: true,
@@ -33,7 +33,7 @@ test('LINE BROKE is a failure, and a razor release stays a grade', () => {
   assert.equal(isLineBreakReason(undefined), false);
 });
 
-test('seed 4242: an overload snap paints LINE BROKE; a deliberate cut does not', () => {
+test('seed 4242: an overload snap paints ROPE BROKE; a deliberate cut does not', () => {
   const rock = {
     id: 7, occupantGeneration: 107, type: 'asteroid', alive: true, mass: 5200,
     pos: { x: 120, z: 60 }, vel: { x: 0, z: 0 },
@@ -84,7 +84,7 @@ test('seed 4242: an overload snap paints LINE BROKE; a deliberate cut does not',
   bus.emit('tether:releaseRated', {
     sourceId: player.id, targetId: rock.id, deliberate: false, breakReason: 'threshold', ...receiptFacts,
   });
-  assert.equal(releaseVerdictCopy(state.masslineReleaseVerdict), 'LINE BROKE');
+  assert.equal(releaseVerdictCopy(state.masslineReleaseVerdict), 'ROPE BROKE');
   assert.equal(state.masslineReleaseVerdict.targetId, rock.id);
   assert.equal(state.masslineReleaseVerdict.targetGeneration, rock.occupantGeneration);
   assert.equal(state.masslineReleaseVerdict.atX, 120);
@@ -121,11 +121,11 @@ test('seed 4242: an overload snap paints LINE BROKE; a deliberate cut does not',
   });
   assert.equal(state.masslineReleaseVerdict.severed, true);
   assert.equal(state.masslineReleaseVerdict.broke, false);
-  assert.equal(releaseVerdictCopy(state.masslineReleaseVerdict), 'LINE CUT');
+  assert.equal(releaseVerdictCopy(state.masslineReleaseVerdict), 'ROPE CUT');
   assert.equal(state.masslineReleaseVerdict.targetId, rock.id);
 
   bus.emit('massline:bridleEnded', { attachmentId: 3, reason: 'player_cut' });
-  assert.equal(releaseVerdictCopy(state.masslineReleaseVerdict), 'LINE CUT',
+  assert.equal(releaseVerdictCopy(state.masslineReleaseVerdict), 'ROPE CUT',
     'a deliberate bridle end does not wear the failure pill');
 
   bus.emit('massline:bridleEnded', {
@@ -134,7 +134,7 @@ test('seed 4242: an overload snap paints LINE BROKE; a deliberate cut does not',
   assert.equal(state.masslineReleaseVerdict.broke, true);
   assert.equal(state.masslineReleaseVerdict.targetId, rock.id,
     'a bridle snap anchors on the body, not the other endpoint');
-  assert.equal(releaseVerdictCopy(state.masslineReleaseVerdict), 'LINE BROKE');
+  assert.equal(releaseVerdictCopy(state.masslineReleaseVerdict), 'ROPE BROKE');
 
   assert.equal(lineBreakInvolvesPlayer(state, { actorId: 1 }), true);
   assert.equal(lineBreakInvolvesPlayer(state, { targetId: 1 }), true);
@@ -147,7 +147,7 @@ test('seed 4242: an overload snap paints LINE BROKE; a deliberate cut does not',
   }), false);
 });
 
-test('seed 4242: LINE CUT repaints over LINE BROKE on the same body', () => {
+test('seed 4242: ROPE CUT repaints over ROPE BROKE on the same body', () => {
   const player = { id: 1, type: 'ship', alive: true, mass: 200, pos: { x: 0, z: 0 } };
   const state = {
     seed: SEED,
@@ -178,5 +178,5 @@ test('seed 4242: LINE CUT repaints over LINE BROKE on the same body', () => {
     untilSimTime: 10,
   };
   assert.equal(masslineHudInputsUnchanged(state, player), false,
-    'LINE CUT must replace LINE BROKE even when the grade, body, and timer bucket do not change');
+    'ROPE CUT must replace ROPE BROKE even when the grade, body, and timer bucket do not change');
 });

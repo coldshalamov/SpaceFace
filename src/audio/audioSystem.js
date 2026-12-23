@@ -1021,7 +1021,7 @@ const OPENING_PAYOFF_HOLD_CAP = 4;
 
 export function missionMomentCaption(event) {
   if (event === 'mission:accepted') return 'Mission accepted.';
-  if (event === 'mission:completed') return 'Mission complete.';
+  if (event === 'mission:completed') return 'Contract complete.';
   if (event === 'mission:failed') return 'Mission failed.';
   if (event === 'mission:expired') return 'Mission expired.';
   return null;

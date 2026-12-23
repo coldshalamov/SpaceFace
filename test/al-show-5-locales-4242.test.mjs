@@ -76,7 +76,7 @@ test(`seed ${SEED}: placeholder parity holds on every overlay row`, () => {
       assert.equal(hasPlaceholderParity(english, translated), true,
         `${locale} loses placeholders on "${english}"`);
       // The translated template still interpolates to a complete caption.
-      const filled = interpolate(translated, { sound: 'Gravity well', clock: 8 });
+      const filled = interpolate(translated, { sound: 'Pull deployed', clock: 8 });
       assert.ok(!/[{][^}]+[}]/.test(filled), `${locale} leaves a placeholder in "${filled}"`);
     }
   }
