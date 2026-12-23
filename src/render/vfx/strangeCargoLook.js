@@ -87,7 +87,7 @@ export function strangeCargoMaterial() {
         if (vDisc > .5) {
           float r = length(vP); if (r > 1.0) discard;
           float breath = .8 + .2 * sin(uClock * 2.6);
-          a = pow(1.0 - r, 2.2) * (uKind < .5 ? .75 * breath : uKind < 1.5 ? .16 + .3 * uGrip : .22 + mix(.62, .4, uCalm) * uLit);
+          a = pow(1.0 - r, uKind < 1.5 ? 2.2 : mix(2.2, 5.0, uLit)) * (uKind < .5 ? .75 * breath : uKind < 1.5 ? .16 + .3 * uGrip : .22 + mix(.62, .4, uCalm) * uLit);
           if (uKind > 1.5) c = mix(c, vec3(1.0, .93, .78), uLit * smoothstep(.75, .0, r));
         } else {
           float edge = 1.0 - vP.y * vP.y, fade = pow(1.0 - vT, uKind < 1.5 && uKind > .5 ? .5 : 1.1);
