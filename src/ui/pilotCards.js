@@ -27,7 +27,8 @@ import { SWARM_TUMBLER_OFFER, swarmLegendaryById } from '../data/swarmDraft.js';
 import { fittingName } from '../data/survivalDraft.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { swarmDealLessonFrom, kilnWagerRow } from '../data/swarmCourseCast.js';
-import { isSwarmBossWave, isSwarmDraftWave, isSwarmRefitWave } from '../data/swarmMode.js';
+import { swarmFloorOpen } from '../data/swarmFloor.js';
+import { isSwarmBossWave } from '../data/swarmMode.js';
 import { getPromptDeck } from './promptDeck.js';
 import { swarmChampionPreviewLine } from '../data/swarmJuice.js';
 import { dpIcon } from './deckplate/icons.js';
@@ -47,7 +48,7 @@ import { runtimeAssetUrl } from '../core/runtimeAssetUrl.js';
 export const PILOT_CARDS_SCREEN_ID = 'pilotCards';
 export const PILOT_CARD_INTENT = 'run:pilotCardRequested';
 export const PILOT_REROLL_INTENT = 'run:pilotRerollRequested';
-/** The breath is over (a card taken to the last pick, or Later): the run may start the next round. */
+/** Later defers the hand. Accept on the floor starts the next round. */
 export const PILOT_BREATH_END_INTENT = 'run:breathEndRequested';
 /** Kiln's side bet, answered here in the breath: the run owner holds the offer, this screen asks. */
 export const KILN_BET_INTENT = 'swarm:eventVerdict';
@@ -1068,10 +1069,12 @@ export const pilotCardsScreen = {
     const { ctx, rootEl, doc } = s;
     s.view = createPilotCardsView({
       state: ctx.state, bus: ctx.bus, host: rootEl, doc,
-      onClose: () => {
+      onClose: (reason) => {
         if (ctx.bus && typeof ctx.bus.emit === 'function') {
-          // Between rounds with no armory under the cards, the next round waits on this breath.
-          ctx.bus.emit(PILOT_BREATH_END_INTENT, {});
+          const run = ctx.state.run;
+          if (reason === 'later') {
+            ctx.bus.emit(PILOT_BREATH_END_INTENT, { later: true, wave: run.wave, runToken: run.retireToken });
+          }
           ctx.bus.emit('ui:closeScreen', { id: PILOT_CARDS_SCREEN_ID });
         }
       },
@@ -1160,11 +1163,8 @@ export function breathStop(run, stack) {
 }
 
 /**
- * `tick(state)` is called by the run HUD every presented frame. One job: THE BREATH — when the
- * between-round draft screen is up and a hand waits, push the cards on top of it (once per
- * draft), so the player resolves the hand first and the draft is revealed when the cards close.
- * Cards never rise over a live fight: that path (and its setting) is deleted, so a legacy
- * `pilotPickAtOnce` value in an old profile does nothing.
+ * The run HUD opens a waiting hand once per break. After round one the pick launches
+ * round two. On later ordinary breaks the player can fly and shop until accepting.
  */
 export function createPilotBreathController({ state, bus }) {
   let breathKey = null;       // the draft this breath was already pushed for
@@ -1178,19 +1178,24 @@ export function createPilotBreathController({ state, bus }) {
     advanceWave = null;
   }
   function offerAdvance(run) {
-    const wave = run?.wave;
-    if (run?.phase !== 'cleanup' || run.ruleset !== 'swarm' || wave <= 1 || run.pilot?.banked ||
-        run.pilot?.offer || run.telemetry?.circuit || isSwarmDraftWave(wave) || isSwarmRefitWave(wave)) return clearAdvance();
-    if (advanceWave === wave) return;
-    const next = swarmCourseFor(wave + 1, run.arenaId);
+    if (!swarmFloorOpen(run)) return clearAdvance();
+    const { wave, retireToken: runToken } = run;
+    const bet = kilnOfferOfRun(run);
+    const signature = `${wave}:${bet?.id || ''}`;
+    if (advanceWave === signature) return;
     const deck = getPromptDeck();
-    if (!next || !deck) return;
-    advanceWave = wave;
-    const runToken = run.retireToken;
+    if (!deck) return;
+    advanceWave = signature;
+    const choices = [{ id: 'next', label: `Round ${wave + 1}`, accept: true }];
+    if (bet) choices.push({ id: 'bet', label: kilnBreathLine(bet) });
     deck.offerDecision({
-      id: advanceId, sender: 'ROUND CLEAR', headline: next.name, detail: next.twist,
-      statusFlag: 'Automatic start', choices: [{ id: 'next', label: 'Start now' }],
-      onChoose() {
+      id: advanceId, sender: 'ROUND CLEAR', headline: swarmCourseFor(wave + 1, run.arenaId)?.name || '',
+      choices,
+      onChoose(id) {
+        if (id === 'bet') {
+          bus.emit(KILN_BET_INTENT, { eventId: 'kiln', wave: bet.forWave, runToken, choice: bet.id });
+          return;
+        }
         deck.resolveDecision(advanceId);
         bus.emit(PILOT_BREATH_END_INTENT, { wave, runToken });
       },
@@ -1208,7 +1213,7 @@ export function createPilotBreathController({ state, bus }) {
     if (run?.phase !== 'draft') return false;
     const stack = screenStackOf(st);
     if (stack.includes(PILOT_CARDS_SCREEN_ID)) return true;
-    if (!breathStop(run, stack)) return false;
+    if (!breathStop(run, stack) || swarmFloorOpen(run)) return false;
     const key = `${run.retireToken ?? run.seed}:${run.wave}`;
     if (breathKey === key) return true;
     if (!readPilotHand(st)) return false;
@@ -1239,7 +1244,7 @@ export function createPilotBreathController({ state, bus }) {
 
   function tick(st = state) {
     if (st) latest = st;
-    if (advanceWave != null || st?.run?.phase === 'cleanup') offerAdvance(liveSurvival(st));
+    if (advanceWave != null || st?.run?.phase === 'draft') offerAdvance(liveSurvival(st));
     tryBreath(st);
   }
 

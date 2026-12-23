@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { floorRoom } from './helpers/swarm-floor.mjs';
 
-test('the same gun and its charges trade back and forth on one paid rack until wave clear', t => {
+test('the same gun and its charges trade back and forth on one paid rack through the breath', t => {
   const { pad, buy, fund, state, bus, owned, sales } = floorRoom(t);
   const rack = pad('foundry-gun-ne');
   const { price } = rack.data.swarmFloorPad;
@@ -22,6 +22,13 @@ test('the same gun and its charges trade back and forth on one paid rack until w
   assert.equal(state.run.credits, 0);
   assert.deepEqual(sales.map(sale => sale.price), [price, 0, 0]);
   bus.emit('run:waveCleared', { wave: 3 });
+  assert.equal(rack.alive, true);
+  bus.emit('run:transitionRequested', { expectedPhase: 'active', nextPhase: 'cleanup' });
+  bus.emit('run:transitionRequested', { expectedPhase: 'cleanup', nextPhase: 'draft' });
+  buy(rack);
+  assert.deepEqual(owned.fittedInstances[0], original);
+  buy(rack);
+  bus.emit('run:ended', {});
   assert.equal(rack.alive, false);
   buy(rack);
   assert.deepEqual(owned.fittedInstances[0], bought);

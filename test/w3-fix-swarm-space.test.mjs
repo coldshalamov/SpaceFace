@@ -85,7 +85,8 @@ function launchCtx(world = null) {
   const events = [];
   bus.on('run:loadoutReady', payload => events.push({ type: 'run:loadoutReady', payload }));
   bus.on('run:openingPrepareRequested', payload => events.push({ type: 'run:openingPrepareRequested', payload }));
-  const ships = { buyShip: () => true, unlockTech: () => true, researchable: () => true };
+  const ships = { buyShip: () => true, unlockTech: () => true, researchable: () => true,
+    grantModule: () => true, fitModule: () => true };
   const registry = {
     get: name => (name === 'ships' ? ships : name === 'world' ? world : null),
   };

@@ -249,7 +249,7 @@ test('the hand opens over the clear and round two resumes as soon as the owner a
   assert.equal(state.run.pilot.banked, 0);
 });
 
-test('empty cleanup offers the next room without stealing a waiting hand, and pad confirm advances at once', t => {
+for (const device of ['keyboard', 'pad', 'pointer']) test(`the floor waits for ${device} accept after round two`, t => {
   const { state, bus, tick, planned } = playRoundOne(t, { credited: false });
   const document = promptDeckDocument(1280, 720);
   const deck = createPromptDeck({ state, bus, document });
@@ -267,9 +267,16 @@ test('empty cleanup offers the next room without stealing a waiting hand, and pa
   tick();
   assert.equal(state.run.phase, 'cleanup');
   assert.equal(state.run.pilot.banked, 0);
+  tick(SWARM_CLEANUP_TICKS + 720);
+  assert.equal(state.run.phase, 'draft');
   ctl.tick();
   assert.equal(deck.raisedId, 'swarm:next-round');
-  assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+  document.dispatch('keydown', { key: 'f', code: 'KeyF' });
+  tick();
+  assert.equal(state.run.phase, 'draft');
+  if (device === 'keyboard') document.dispatch('keydown', { key: 'Enter', code: 'Enter' });
+  else if (device === 'pad') assert.equal(deck.gamepadCapture({ accept: { pressed: true } }), true);
+  else assert.equal(deck.choose('swarm:next-round', 'next'), true);
   tick(2);
   ctl.tick();
   assert.deepEqual(planned, [1, 2, 3]);

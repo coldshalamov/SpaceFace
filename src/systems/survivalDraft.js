@@ -173,11 +173,6 @@ export const survivalDraft = {
     // synchronous emit — so it can be retired deterministically instead of guessed at next armory.
     this._unsubs.push(this.bus.on('module:equipped', () => this._retireDisplacedTrials()));
     this._unsubs.push(this.bus.on('module:unequipped', () => this._retireDisplacedTrials()));
-    // The opening armory pushes while the loading gate is still up; the closeAll that rides
-    // game:started then hides it, and the run waits on a draft receipt that can never come.
-    // Re-open the live draft once the synchronous chain settles — a resolved or never-opened
-    // draft makes this a no-op.
-    this._unsubs.push(this.bus.on('game:started', () => this._onGameStarted()));
     this._unsubs.push(this.bus.on('run:ended', () => this._reset()));
   },
 
@@ -1792,16 +1787,6 @@ export const survivalDraft = {
         this._retireTrial(trial.slotIndex);
       }
     }
-  },
-
-  /** The draft pushed under the loading gate re-opens once the real flight handoff settles. */
-  _onGameStarted() {
-    queueMicrotask(() => {
-      const run = liveSurvivalRun(this.state);
-      if (run && run.phase === 'draft' && this._offers && !this._resolved) {
-        this._openScreen(CRUCIBLE_DRAFT_SCREEN_ID);
-      }
-    });
   },
 
   /** Trials end where they began: at the next armory every unpaid copy leaves the run. */

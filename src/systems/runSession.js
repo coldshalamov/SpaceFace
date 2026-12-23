@@ -1215,7 +1215,8 @@ export const runSession = {
     if (!run || !isSwarmRuleset(run.ruleset)) return !!run;
     // A redeal can use the very same three cards. Bind a queued press to the
     // hand that was on screen, including its remaining picks and paid rerolls.
-    return run.phase === 'draft' && (request?.wave == null || request.wave === run.wave)
+    return run.phase === 'draft' && run.telemetry?.deferredHandWave !== run.wave
+      && (request?.wave == null || request.wave === run.wave)
       && (request?.banked == null || request.banked === run.pilot?.banked)
       && (request?.rerolls == null || request.rerolls === run.pilot?.offer?.rerolls);
   },

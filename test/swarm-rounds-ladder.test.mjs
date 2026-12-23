@@ -101,6 +101,7 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
       bolts = volley();
       continue;
     }
+    if (phase === 'draft') bus.emit('run:breathEndRequested', { wave, runToken: state.run.retireToken });
     if (phase !== 'active') continue;
     const pack = enemies();
     if (!pack.length) continue;

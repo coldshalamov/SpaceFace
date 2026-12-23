@@ -90,7 +90,7 @@ function makeRun(t) {
   return sim;
 }
 
-test('a fresh Round 31 request plays Round 30 after the opening draft instead of winning', (t) => {
+test('a fresh Round 31 request plays Round 30 instead of winning', (t) => {
   const sim = makeRun(t);
   const { state, bus } = sim;
   const phases = [];
@@ -102,13 +102,8 @@ test('a fresh Round 31 request plays Round 30 after the opening draft instead of
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', arenaId, seed, startWave: 31 });
   bus.emit('run:loadoutReady', { source: 'crucible:launch', arenaId });
   bus.emit('run:openingPrepareRequested', { source: 'crucible:launch' });
-  assert.equal(state.run.phase, 'draft');
-  assert.ok(state.run.pilot.offer);
-  for (let i = 0; state.run.pilot.offer && i < 31; i++) {
-    bus.emit('run:pilotCardRequested', { index: 0 });
-  }
+  assert.ok(!phases.includes('draft'));
   assert.equal(state.run.pilot.offer, null);
-  bus.emit('run:draftPickRequested', { offerId: null });
   state.mode = 'flight';
   for (let i = 0; i < 3000 && !materialized.length && state.run.phase !== 'victory'; i++) sim.step();
 

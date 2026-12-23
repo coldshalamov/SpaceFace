@@ -61,6 +61,7 @@ import {
   writeSwarmResume,
 } from './survivalRecords.js';
 import { swarmEarnedHullDefIds } from '../data/swarmCrossover.js';
+import { swarmFloorBreath, swarmFloorOpen } from '../data/swarmFloor.js';
 import { ownedSwarmLegendaryIds, SWARM_LEGENDARY_RECORD_KIND } from '../data/swarmDraft.js';
 import { swarmThreatMutatorIds } from '../data/swarmThreats.js';
 import { POWERED_CONVEYOR_RULESET, POWERED_CONVEYOR_DEMO_TICKS } from '../data/survivalMutators.js';
@@ -349,6 +350,9 @@ export const survivalRun = {
       if (typeof fitted === 'string' && fitted) loadout.push({ slotIndex: i, defId: fitted });
     }
     try {
+      // Whether the card screen is closed is local to this break.
+      const telemetry = { ...run.telemetry };
+      delete telemetry.deferredHandWave;
       return writeSwarmResume({
         wave: (Number.isInteger(run.wave) ? run.wave : 0) + 1,
         seed: run.seed,
@@ -379,7 +383,7 @@ export const survivalRun = {
             ? tele.endlessTwistsBeaten : [],
           endlessTwistOffset: Number.isInteger(tele && tele.endlessTwistOffset)
             ? tele.endlessTwistOffset : null,
-          telemetry: run.telemetry,
+          telemetry,
         },
       });
     } catch { return false; }
@@ -481,6 +485,7 @@ export const survivalRun = {
     this._pendingTo = null;
     this._phaseTicks = 0;
     this._clearReceiptLatches();
+    if (previous === 'draft' && run.telemetry) delete run.telemetry.deferredHandWave;
 
     // Only the Bench (every SWARM_DRAFT_EVERY = 10 rounds) opens the equipment stop. `cleanup` may
     // only lead to draft, refit or victory, so every other swarm round passes THROUGH `draft` and
@@ -493,11 +498,10 @@ export const survivalRun = {
       this._draftResolved = true;
     }
 
-    // SAVE-AND-SOAK-1 Part B: a draft opening is the round's own start boundary — the purse,
-    // build, mutators and pilot are all settled and no pick is in flight. Stamping the
-    // interrupted-run slot here means a quit at any later beat of the round replays the whole
-    // round — the shop re-offers and the wave replans — never a resume mid-fight or mid-write.
-    if ((phase === 'draft' || phase === 'refit') && isSwarmRuleset(run.ruleset)) this._writeSwarmResume(run);
+    // Keep a recovery point through the break, then bank the actual cards and purchases
+    // before planning the fight. A combat retry goes straight to that fight.
+    const leavingBreak = phase === 'wave_intro' && (previous === 'draft' || previous === 'refit');
+    if (phase === 'draft' || phase === 'refit' || leavingBreak) this._writeSwarmResume(run);
     // The breath after a flown round is Kiln's seat (FND-FX-R-GAP-BETWEEN-ROUND-PLATE, merging
     // PLAY-OPEN-QUIET): one bet for the next round, offered with no clock while the hand is
     // paused. Never in round 1, never during a round.
@@ -1099,25 +1103,22 @@ export const survivalRun = {
 
   _breathHolds(run) {
     if (!isSwarmRuleset(run.ruleset)) return false;
-    const firstBreak = run.wave === 1;
-    // RunSession deals the next banked hand synchronously after a choice. Once the offer is
-    // empty, every hand for this break is resolved and surplus picks carry to the next one.
-    // Kiln's bet never holds a breath: ignoring it is the default and costs nothing, so an
-    // empty breath keeps its ordinary cadence and the unanswered offer lapses at the next round.
-    return !!run.pilot?.offer && (firstBreak || !this._breathEnded);
+    if (swarmFloorBreath(run)) return !this._breathEnded;
+    return !!run.pilot?.offer && !this._breathEnded;
   },
 
   _onBreathEnd(p) {
     const run = liveSurvivalRun(this.state);
-    if (p?.wave != null) {
-      // The empty-break button only shortens this cleanup. A late delivery cannot dismiss a hand.
-      if (run?.phase === 'cleanup' && run.ruleset === 'swarm' && run.wave === p.wave && run.wave > 1 &&
-          run.retireToken === p.runToken && !run.pilot?.banked && !run.pilot?.offer &&
-          !swarmShopsThisWave(run) && !isSwarmRefitWave(run.wave)) this._cleanupTicks = 0;
-      return;
-    }
     if (!run || run.phase !== 'draft') return;
-    if (isSwarmRuleset(run.ruleset) && run.wave === 1 && run.pilot?.offer) return;
+    if (p?.wave != null && (run.wave !== p.wave || run.retireToken !== p.runToken)) return;
+    if (swarmFloorBreath(run)) {
+      // Later leaves this exact offer banked. Only a separate accept starts the round.
+      if (p?.later) {
+        if (run.pilot?.offer) run.telemetry.deferredHandWave = run.wave;
+        return;
+      }
+      if (!swarmFloorOpen(run)) return;
+    } else if (isSwarmRuleset(run.ruleset) && run.wave === 1 && run.pilot?.offer) return;
     this._breathEnded = true;
   },
 

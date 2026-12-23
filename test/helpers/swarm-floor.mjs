@@ -50,5 +50,5 @@ export function floorRoom(t) {
   const contact = entity => bus.emit('pickup:collected', { pickupId: entity.id, collectorId: pilot.id });
   function buy(entity) { arm(entity); contact(entity); }
   const fund = credits => bus.emit('run:awardRequested', { credits, reason: 'test_stake' });
-  return { state, bus, pilot, owned, arena, sales, refused, arm, contact, pad, step, buy, fund };
+  return { state, bus, pilot, owned, arena, spawn: spec => sim.spawn(spec), sales, refused, arm, contact, pad, step, buy, fund };
 }

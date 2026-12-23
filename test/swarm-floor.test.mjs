@@ -478,18 +478,15 @@ test('the floor previews the real replacement before a physics crossing and refr
     player.pos.x -= 65;
     const previousDocument = globalThis.document;
     const previousWindow = globalThis.window;
-    const previousStyle = globalThis.getComputedStyle;
     const keyboard = [];
     const target = { tagName: 'BODY', isContentEditable: false };
-    const terms = { getClientRects: () => [1] };
     globalThis.window = { addEventListener() {}, removeEventListener() {} };
     globalThis.document = {
       body: target, activeElement: target, documentElement: { classList: {} },
       addEventListener(type, listener, capture) { if (type === 'keydown' && !capture) keyboard.push(listener); },
       removeEventListener() {}, getElementById: () => null,
-      querySelector: selector => selector === `#sf-floorpads [data-floor-quote="${pad.id}"]` ? terms : null,
+      querySelector: () => null,
     };
-    globalThis.getComputedStyle = () => ({ opacity: '1' });
     const ui = createUiInput({ state, bus }, { isOpen: () => false });
     try {
       keyboard[0]({ key: 'e', code: 'KeyE', target, preventDefault() {}, stopPropagation() {} });
@@ -497,7 +494,6 @@ test('the floor previews the real replacement before a physics crossing and refr
       ui.dispose();
       globalThis.document = previousDocument;
       globalThis.window = previousWindow;
-      globalThis.getComputedStyle = previousStyle;
     }
     assert.ok(pad.data.swarmFloorPad.armedUntil > state.simTime);
     assert.equal(state.run.credits, 5000, 'arm intent costs nothing before contact');

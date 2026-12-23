@@ -404,10 +404,6 @@ test('full run: wave-one hostiles materialize stamped through the real pipeline'
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: 7, arenaId: ARENA });
   bus.emit('run:loadoutReady', {});
   bus.emit('run:openingPrepareRequested', {});
-  assert.equal(state.run.phase, 'draft', 'a Swarm opening stops at the armory');
-  bus.emit('run:draftResolved', {});
-  tickRun(1);
-  bus.emit('run:waveIntroComplete', {});
   tickRun(1);
   assert.equal(state.run.phase, 'active');
   assert.ok(spawned.length > 0, 'wave one materialized');

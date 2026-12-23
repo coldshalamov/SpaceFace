@@ -98,7 +98,7 @@ test('the opening stop leaves no slot: nothing is resumable before a round is fl
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA });
   bus.emit('run:loadoutReady', {});
   bus.emit('run:openingPrepareRequested', {});
-  assert.equal(state.run.phase, 'draft');
+  assert.equal(state.run.phase, 'active');
   assert.equal(swarmResumeFor(loadCrucibleMeta(storage)), null, 'the round-1 opening writes no slot');
   dropRig();
 
@@ -107,7 +107,7 @@ test('the opening stop leaves no slot: nothing is resumable before a round is fl
   rig.bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA, startWave: 3 });
   rig.bus.emit('run:loadoutReady', {});
   rig.bus.emit('run:openingPrepareRequested', {});
-  assert.equal(rig.state.run.phase, 'draft');
+  assert.equal(rig.state.run.phase, 'active');
   assert.equal(swarmResumeFor(loadCrucibleMeta(storage)), null, 'a checkpoint opening writes no slot');
   dropRig();
 });
@@ -120,22 +120,13 @@ test('a cleared round advances the slot and a quit keeps it for resume', () => {
   bus.emit('run:beginRequested', { kind: 'survival', ruleset: 'swarm', seed: SEED, arenaId: ARENA });
   bus.emit('run:loadoutReady', {});
   bus.emit('run:openingPrepareRequested', {});
-  assert.equal(state.run.phase, 'draft');
-  // The purse the player carried out of round 1's shop — settled before the pick.
-  bus.emit('run:awardRequested', { credits: 350, reason: 'swarm:stake:exhibition' });
-  bus.emit('run:draftResolved', {});
-  survivalRun.update(DT);
-  assert.equal(state.run.phase, 'wave_intro');
-  assert.equal(state.run.wave, 1);
-  bus.emit('run:waveIntroComplete', {});
-  survivalRun.update(DT);
   assert.equal(state.run.phase, 'active');
-  // Round 1 dies on the vine — mid-fight — but the slot still names the round's own start.
+  bus.emit('run:awardRequested', { credits: 350, reason: 'swarm:stake:exhibition' });
+  assert.equal(state.run.wave, 1);
   bus.emit(WAVE_CLEARED_SEAM, { wave: 1 });
   survivalRun.update(DT);
   assert.equal(state.run.phase, 'cleanup');
-  // A non-shop wave's draft entry auto-resolves in the same tick run — the record still
-  // stamps on the draft ENTRY transition, which is the whole point of the boundary write.
+  // The slot covers the break and the next fight, including any purchases on exit.
   for (let i = 0; i < SURVIVAL_CLEANUP_TICKS + 10; i++) survivalRun.update(DT);
   const resume = swarmResumeFor(loadCrucibleMeta(storage));
   assert.ok(resume, 'a cleared round stamps the slot');
@@ -189,7 +180,7 @@ test('a cleared round advances the slot and a quit keeps it for resume', () => {
   assert.equal(run.seed, SEED >>> 0);
   rig2.bus.emit('run:loadoutReady', {});
   rig2.bus.emit('run:openingPrepareRequested', {});
-  assert.equal(rig2.state.run.phase, 'draft', 'resume lands at the round-opening shop, not mid-fight');
+  assert.equal(rig2.state.run.phase, 'active', 'resume starts the saved round in flight');
   dropRig();
 });
 

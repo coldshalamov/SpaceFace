@@ -16,7 +16,7 @@ import { bootSimHost } from '../scripts/test-kit/simHost.mjs';
 globalThis.__SF_TITLE_HANDOFF__ = true;
 const runtime = await import('../src/main.js').finally(() => { delete globalThis.__SF_TITLE_HANDOFF__; });
 
-test('worker recovery without a saved Swarm round opens the armory before fighting Round 1', async (t) => {
+test('worker recovery without a saved Swarm round starts Round 1 armed', async (t) => {
   const seed = 4242;
   const launchBus = createBus();
   let opts;
@@ -60,15 +60,13 @@ test('worker recovery without a saved Swarm round opens the armory before fighti
   const next = await bootSimHost({ seed, boot: { kind: 'swarm', opts } });
   t.after(() => next.dispose());
   assert.equal(next.state.run.seed, seed);
-  assert.equal(next.state.run.phase, 'draft', 'the opening armory takes input before combat');
-  assert.equal(next.state.run.wave, 0);
-  assert.ok(next.state.survivalDraftPublic?.offers?.length);
-
+  assert.equal(next.state.run.phase, 'active');
+  assert.equal(next.state.run.wave, 1);
+  assert.ok(next.state.entities.get(next.state.playerId).data.weapons.length);
   const planned = [];
   next.bus.on('run:wavePlanned', ({ wave }) => planned.push(wave));
-  await next.send(0, { kind: 'busEmit', emit: 'run:draftPickRequested', payload: { offerId: null } });
   await next.enterFlight({ steps: 10 });
-  assert.deepEqual(planned, [1]);
+  assert.deepEqual(planned, [], 'flight admission never spawns a duplicate pack');
 });
 
 test('a failure before the Swarm boot reply can recover the accepted launch', async (t) => {
@@ -111,7 +109,7 @@ test('a failure before the Swarm boot reply can recover the accepted launch', as
   assert.ok(await runtime.requestSwarmWorkerRestart(bus, checkpoint, () => true));
   assert.equal(recovered.survivalSetup.wave, 1);
   assert.equal(recovered.survivalSetup.hullId, 'ship_hornet');
-  assert.equal(recovered.swarmThreats, undefined, 'Draftless cannot suppress the recovery armory');
+  assert.deepEqual(recovered.swarmThreats, ['draftless']);
 });
 
 test('worker recovery at the menu still carries a load slot already in flight', () => {
