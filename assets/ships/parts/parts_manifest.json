@@ -10603,6 +10603,60 @@
       "note": "PQ-193.09 S6 faction hull — live Quiet ghost: the Wasp under ink-violet lacquer with ultraviolet strip lights. Routes the quiet_ghost enemy id only; pirate, lancer and player Wasp stay the accepted hull. Forge variant (tools/blender/forge/ships/wasp_quiet_ghost.py)"
     },
     {
+      "id": "wholeship_ashline_choir_bell",
+      "assetId": "SF_WHOLESHIP_ASHLINE_CHOIR_BELL",
+      "category": "wholeships",
+      "priority": "P1",
+      "file": "wholeships/ashline_choir_bell.glb",
+      "tris": 44878,
+      "bytes": 3085576,
+      "textureSize": 1024,
+      "tintable": {
+        "hull": "Material_Hull",
+        "mechanical": "Material_Mechanical",
+        "canopy": "Material_Canopy",
+        "thruster": "Material_Thruster"
+      },
+      "hooks": [
+        "HOOK_DRIVE_CORE"
+      ],
+      "sockets": [
+        "SOCKET_Camera_Focus",
+        "SOCKET_Cargo_Ventral",
+        "SOCKET_Engine_Main",
+        "SOCKET_Mining_Front",
+        "SOCKET_RCS_Port",
+        "SOCKET_RCS_Starboard",
+        "SOCKET_Retro_Port",
+        "SOCKET_Retro_Starboard",
+        "SOCKET_Tether_Massline",
+        "SOCKET_Trail_Main",
+        "SOCKET_Trail_Port",
+        "SOCKET_Trail_Starboard",
+        "SOCKET_Utility_Dorsal",
+        "SOCKET_Weapon_Front"
+      ],
+      "mount": "origin",
+      "bounds": {
+        "min": [
+          -6.210752010345459,
+          -0.9500000476837158,
+          -5.069462299346924
+        ],
+        "max": [
+          5.351253986358643,
+          1.6208019256591797,
+          5.07322883605957
+        ],
+        "dimensionsM": [
+          11.562005996704102,
+          2.5708019733428955,
+          10.142691135406494
+        ]
+      },
+      "note": "Ascendant Choir Zealot. The Bell, a crescent shield around one exposed engine (tools/blender/forge/ships/ashline_choir_bell.py)."
+    },
+    {
       "id": "wholeship_ashline_dart_choir",
       "assetId": "SF_WHOLESHIP_ASHLINE_DART_CHOIR",
       "category": "wholeships",
@@ -10654,7 +10708,7 @@
           6.8936638832092285
         ]
       },
-      "note": "PQ-193.09 S6 faction hull — live Ascendant Choir zealot: the Ashline dart under plum lacquer, bone ridge and edge, magenta lamp. Routes the choir_zealot enemy id. Forge variant (tools/blender/forge/ships/ashline_dart_choir.py)"
+      "note": "Ascendant Choir Dart livery variant (tools/blender/forge/ships/ashline_dart_choir.py)."
     },
     {
       "id": "wholeship_ashline_lode_vael",

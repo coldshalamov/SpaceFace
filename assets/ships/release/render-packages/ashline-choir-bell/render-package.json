@@ -1,0 +1,6626 @@
+{
+  "anchors": [
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-camera-focus",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.494799941778183,
+        0.3349999785423279,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Camera_Focus",
+      "nodePath": [
+        0,
+        2
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.494799941778183,
+        0.3349999785423279,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-cargo-ventral",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        -0.9000000357627869,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Cargo_Ventral",
+      "nodePath": [
+        0,
+        3
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        -0.9000000357627869,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-engine-main",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.940000057220459,
+        0.019999999552965164,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Engine_Main",
+      "nodePath": [
+        0,
+        4
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.940000057220459,
+        0.019999999552965164,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-mining-front",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.849999904632568,
+        0.1849999725818634,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Mining_Front",
+      "nodePath": [
+        0,
+        5
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.849999904632568,
+        0.1849999725818634,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-rcs-port",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        0.3349999785423279,
+        -3.040894031524658,
+        1
+      ],
+      "nodeName": "SOCKET_RCS_Port",
+      "nodePath": [
+        0,
+        6
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        0.3349999785423279,
+        -3.040894031524658,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-rcs-starboard",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        0.3349999785423279,
+        3.040894031524658,
+        1
+      ],
+      "nodeName": "SOCKET_RCS_Starboard",
+      "nodePath": [
+        0,
+        7
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        0.3349999785423279,
+        3.040894031524658,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-retro-port",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3.0673176718730732,
+        -0.03360465099645214,
+        -2.903230400392177,
+        1
+      ],
+      "nodeName": "SOCKET_Retro_Port",
+      "nodePath": [
+        0,
+        14
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3.0673176718730732,
+        -0.03360465099645214,
+        -2.903230400392177,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-retro-starboard",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3.0673176718730732,
+        -0.03360465099645214,
+        2.903230400392177,
+        1
+      ],
+      "nodeName": "SOCKET_Retro_Starboard",
+      "nodePath": [
+        0,
+        15
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3.0673176718730732,
+        -0.03360465099645214,
+        2.903230400392177,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-tether-massline",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.9732000827789307,
+        0.8100000023841858,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Tether_Massline",
+      "nodePath": [
+        0,
+        8
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.9732000827789307,
+        0.8100000023841858,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-trail-main",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Main",
+      "nodePath": [
+        0,
+        9
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-trail-port",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        -1.267039179801941,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Port",
+      "nodePath": [
+        0,
+        10
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        -1.267039179801941,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-trail-starboard",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        1.267039179801941,
+        1
+      ],
+      "nodeName": "SOCKET_Trail_Starboard",
+      "nodePath": [
+        0,
+        11
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        1.267039179801941,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-utility-dorsal",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        1.5700000524520874,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Utility_Dorsal",
+      "nodePath": [
+        0,
+        12
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        1.5700000524520874,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.anchor.socket-weapon-front",
+      "kind": "socket",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.949999809265137,
+        0.3349999785423279,
+        0,
+        1
+      ],
+      "nodeName": "SOCKET_Weapon_Front",
+      "nodePath": [
+        0,
+        13
+      ],
+      "parentNodeId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.949999809265137,
+        0.3349999785423279,
+        0,
+        1
+      ]
+    }
+  ],
+  "assetId": "sf.render.ashline-choir-bell",
+  "collisions": [
+    {
+      "id": "sf.render.ashline-choir-bell.collision",
+      "nodeId": "sf.render.ashline-choir-bell.node.collision-hull",
+      "reference": "COLLISION_HULL"
+    }
+  ],
+  "compiler": {
+    "name": "spaceface-render-package-compiler",
+    "version": "1.0.0"
+  },
+  "contentHash": "777b5378e09c34deb8eb5df306dbd67e314f33de868cdd571e07c93d14b2c33f",
+  "dynamicGroups": [
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-drive-core.dynamic",
+      "kind": "moving-part",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-drive-core"
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-port.dynamic",
+      "kind": "moving-part",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-port"
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-starboard.dynamic",
+      "kind": "moving-part",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-starboard"
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-drive-core.dynamic",
+      "kind": "moving-part",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-drive-core"
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-port.dynamic",
+      "kind": "moving-part",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-port"
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-starboard.dynamic",
+      "kind": "moving-part",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-starboard"
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-drive-core.dynamic",
+      "kind": "moving-part",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-drive-core"
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-port.dynamic",
+      "kind": "moving-part",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-port"
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-starboard.dynamic",
+      "kind": "moving-part",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-starboard"
+    }
+  ],
+  "geometry": [
+    {
+      "bounds": {
+        "max": [
+          5.351253986358643,
+          1.6208124654855582,
+          5.065276293837963
+        ],
+        "min": [
+          -6.207220077514648,
+          -0.9500105875100944,
+          -5.065276293837963
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "ffb9b9727e3eee03a3808fdde3cbbc66c290ddeafaf7a3bc41c9d3a40e467318",
+      "id": "sf.render.ashline-choir-bell.node.collision-hull.primitive.0",
+      "indexCount": 900,
+      "indexed": true,
+      "materialHash": null,
+      "materialPipelineKey": "non-render",
+      "meshName": "COLLISION_HULL",
+      "nodeId": "sf.render.ashline-choir-bell.node.collision-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 870
+    },
+    {
+      "bounds": {
+        "max": [
+          2.344887139373955,
+          1.0272607864801158,
+          4.752730369567871
+        ],
+        "min": [
+          -6.137127282196221,
+          -0.9500096501771679,
+          -4.752730369567871
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "c47988b2453fb61792b73a5dcaf66122701ff7a0c1e40ca7b55daab9c1659beb",
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-brushedmetal.primitive.0",
+      "indexCount": 6537,
+      "indexed": true,
+      "materialHash": "5660c1e7ebb41d8e7065d3dd0c1aae1643b790c1eb9ea7aa95b374a0e0f21bc7",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MOTION_HULL_CORE_BrushedMetal",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-brushedmetal",
+      "primitiveIndex": 0,
+      "vertexCount": 2009
+    },
+    {
+      "bounds": {
+        "max": [
+          0.550000011920929,
+          1.2093301744790597,
+          0.5196862865770202
+        ],
+        "min": [
+          -2.1700000762939453,
+          0.6999786762861685,
+          -0.5196862865770202
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "b11fe7087d4f4307e94658ef9621a4eec4ac3d5e33272c2c342e40ae50c2d5fb",
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-canopy.primitive.0",
+      "indexCount": 1428,
+      "indexed": true,
+      "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+      "materialPipelineKey": "blend",
+      "meshName": "LOD0_MOTION_HULL_CORE_CANOPY",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-canopy",
+      "primitiveIndex": 0,
+      "vertexCount": 334
+    },
+    {
+      "bounds": {
+        "max": [
+          -4.861021357881876,
+          0.8129999376833439,
+          0.7929999828338623
+        ],
+        "min": [
+          -5.537541073453573,
+          -0.7730000279843807,
+          -0.7929999828338623
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "37717a93f46f80c6acfaa24139dafe30e532c9990708cc7dc88df41f6fafb5cd",
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-drive-core.primitive.0",
+      "indexCount": 2034,
+      "indexed": true,
+      "materialHash": "b2b9ed6cd45126b2434d5d143d295a3eda5faa51b5bb25d36b965e7a37c0923d",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-drive-core",
+      "primitiveIndex": 0,
+      "vertexCount": 512
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.8974999785423279,
+          -0.013248252487721601,
+          -4.8675000965595245
+        ],
+        "min": [
+          -1.0024999380111694,
+          -0.08675174900239452,
+          -4.972500056028366
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "c62feca24789ac8bce320e7bcce2c82b2c77eca37b3ad76f8f46eef1511ad6a9",
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-port.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-port",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.8974999785423279,
+          -0.013248252487721601,
+          4.972500056028366
+        ],
+        "min": [
+          -1.0024999380111694,
+          -0.08675174900239452,
+          4.8675000965595245
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "d9237534693cbdd654b8a727f59b4e687760d6490414c1528b5efb0cd605bb73",
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-starboard.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-starboard",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          5.309999942779541,
+          1.5500127379464308,
+          5.068169356658512
+        ],
+        "min": [
+          -4.920000076293945,
+          -0.7990128104256788,
+          -5.068169356658512
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "4596df6fef9705f042959fe4aaaa771347ec75f98d50f28cfc83106e985751a9",
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hull.primitive.0",
+      "indexCount": 56034,
+      "indexed": true,
+      "materialHash": "d0caea85b8c49ed3fe071e68e1ed427d33f637082ba3c6d1bf14883fa4ecc5ee",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MOTION_HULL_CORE_Hull",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 17695
+    },
+    {
+      "bounds": {
+        "max": [
+          4.924816581958213,
+          1.620003999359743,
+          4.946599006652832
+        ],
+        "min": [
+          -2.419826957934776,
+          -0.10701076049341396,
+          -4.946599006652832
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "6147e4e0ca607f9b43fa4cdf40379929e156b3057966cabf2633aa860273f987",
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-lights-cyan.primitive.0",
+      "indexCount": 8196,
+      "indexed": true,
+      "materialHash": "41ced62144f7a4e5b02968b12a1d96d5c3b074ecec4a84898faf9d9467b3c287",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-lights-cyan",
+      "primitiveIndex": 0,
+      "vertexCount": 2589
+    },
+    {
+      "bounds": {
+        "max": [
+          5.349999904632568,
+          1.1002408098860896,
+          4.919402619256897
+        ],
+        "min": [
+          -6.210000038146973,
+          -0.9177406859084285,
+          -4.920373936548157
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "a9bc421dc6431d1a4eb590a25e970db8a87560174f528a007c154a54c9529e66",
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-mechanical.primitive.0",
+      "indexCount": 11007,
+      "indexed": true,
+      "materialHash": "44cf21c5ff07b5e82dd9f11fbf4a971e3c17f3eb4bb1649d390ded0afbd8845a",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD0_MOTION_HULL_CORE_Mechanical",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-mechanical",
+      "primitiveIndex": 0,
+      "vertexCount": 3755
+    },
+    {
+      "bounds": {
+        "max": [
+          2.3446381063949095,
+          1.026952126199181,
+          4.751341819763184
+        ],
+        "min": [
+          -6.136912343073987,
+          -0.9499397064985585,
+          -4.752298831939697
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "8e794f3378044bf97e726cac96b93a4e188c6c523896968b037116dae037bb19",
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-brushedmetal.primitive.0",
+      "indexCount": 2892,
+      "indexed": true,
+      "materialHash": "5660c1e7ebb41d8e7065d3dd0c1aae1643b790c1eb9ea7aa95b374a0e0f21bc7",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_MOTION_HULL_CORE_BrushedMetal",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-brushedmetal",
+      "primitiveIndex": 0,
+      "vertexCount": 833
+    },
+    {
+      "bounds": {
+        "max": [
+          0.5500870943069458,
+          1.2092634689423347,
+          0.5193823622668394
+        ],
+        "min": [
+          -2.170073986053467,
+          0.7002138841536737,
+          -0.5193876074755797
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "3b0f17b2d118d8aad2f54b08c5ad34e3b5c9599443383658fb94a28416d50498",
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-canopy.primitive.0",
+      "indexCount": 822,
+      "indexed": true,
+      "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+      "materialPipelineKey": "blend",
+      "meshName": "LOD1_MOTION_HULL_CORE_CANOPY",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-canopy",
+      "primitiveIndex": 0,
+      "vertexCount": 199
+    },
+    {
+      "bounds": {
+        "max": [
+          -4.861021357881876,
+          0.8129999376833439,
+          0.7929999828338623
+        ],
+        "min": [
+          -5.537541073453573,
+          -0.7730000279843807,
+          -0.7929999828338623
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "6ff7ff6267adfd6622791231a3543d5414eed1d56e2c87327e0d8ac3720ed723",
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-drive-core.primitive.0",
+      "indexCount": 2034,
+      "indexed": true,
+      "materialHash": "b2b9ed6cd45126b2434d5d143d295a3eda5faa51b5bb25d36b965e7a37c0923d",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-drive-core",
+      "primitiveIndex": 0,
+      "vertexCount": 512
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.8974999785423279,
+          -0.013248252487721601,
+          -4.8675000965595245
+        ],
+        "min": [
+          -1.0024999380111694,
+          -0.08675174900239452,
+          -4.972500056028366
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "d4839b2746fe3a6604d59a5e6859e675d7bf8ee6e632fb6ab7ac5bcf48187adb",
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-port.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-port",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.8974999785423279,
+          -0.013248252487721601,
+          4.972500056028366
+        ],
+        "min": [
+          -1.0024999380111694,
+          -0.08675174900239452,
+          4.8675000965595245
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "18d1279a29b3c9f04bd95a03798596bd6c777423b44e7c695a750d9e5082aa29",
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-starboard.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-starboard",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          5.309366226196289,
+          1.5497162373040774,
+          5.068269021176301
+        ],
+        "min": [
+          -4.919574737548828,
+          -0.7990661294435122,
+          -5.068269021176301
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "e443e0f625b4528f9bb79a4de7a11b8220041831ce99356b0286d2288e45c7ca",
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hull.primitive.0",
+      "indexCount": 20223,
+      "indexed": true,
+      "materialHash": "d0caea85b8c49ed3fe071e68e1ed427d33f637082ba3c6d1bf14883fa4ecc5ee",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_MOTION_HULL_CORE_Hull",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 6678
+    },
+    {
+      "bounds": {
+        "max": [
+          4.924816581958213,
+          1.6191807955017552,
+          4.946599006652832
+        ],
+        "min": [
+          -2.419826957934776,
+          -0.10662626172213407,
+          -4.946599006652832
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "0984b46dbb6dffa2ed23e9cb55cbb88b94138687fe6f2d05fb117751a60c685c",
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-lights-cyan.primitive.0",
+      "indexCount": 3141,
+      "indexed": true,
+      "materialHash": "41ced62144f7a4e5b02968b12a1d96d5c3b074ecec4a84898faf9d9467b3c287",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-lights-cyan",
+      "primitiveIndex": 0,
+      "vertexCount": 1165
+    },
+    {
+      "bounds": {
+        "max": [
+          5.3495001792907715,
+          1.0992986053145613,
+          4.91965604653549
+        ],
+        "min": [
+          -6.210000038146973,
+          -0.9171845406211103,
+          -4.919695147182463
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "7b0c3a48b1681cb8acd5006bb15796a5f3e5f2d8736d2129d86891c966b2236e",
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-mechanical.primitive.0",
+      "indexCount": 5088,
+      "indexed": true,
+      "materialHash": "44cf21c5ff07b5e82dd9f11fbf4a971e3c17f3eb4bb1649d390ded0afbd8845a",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD1_MOTION_HULL_CORE_Mechanical",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-mechanical",
+      "primitiveIndex": 0,
+      "vertexCount": 1762
+    },
+    {
+      "bounds": {
+        "max": [
+          2.342601620831182,
+          1.0262372619148854,
+          4.742765426635742
+        ],
+        "min": [
+          -6.140724265255621,
+          -0.949367535733855,
+          -4.760264873504639
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "56d995e418b28ee5842b9742cbf157cb58c5aa1e21c7d1ef2f0254bb4676f31f",
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-brushedmetal.primitive.0",
+      "indexCount": 1224,
+      "indexed": true,
+      "materialHash": "5660c1e7ebb41d8e7065d3dd0c1aae1643b790c1eb9ea7aa95b374a0e0f21bc7",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_MOTION_HULL_CORE_BrushedMetal",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-brushedmetal",
+      "primitiveIndex": 0,
+      "vertexCount": 450
+    },
+    {
+      "bounds": {
+        "max": [
+          0.5509266257286072,
+          1.207067136341853,
+          0.5161563089129857
+        ],
+        "min": [
+          -2.1708171367645264,
+          0.6997148947174121,
+          -0.5238825609919957
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "0bb8e1574fbaa73a12d4c618848e6730ee7eacddd15b1cb7dcc27572a2402bbb",
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-canopy.primitive.0",
+      "indexCount": 384,
+      "indexed": true,
+      "materialHash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+      "materialPipelineKey": "blend",
+      "meshName": "LOD2_MOTION_HULL_CORE_CANOPY",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-canopy",
+      "primitiveIndex": 0,
+      "vertexCount": 110
+    },
+    {
+      "bounds": {
+        "max": [
+          -4.860908237180322,
+          0.8112121172404846,
+          0.7913932838710025
+        ],
+        "min": [
+          -5.537530693331153,
+          -0.7712121479368766,
+          -0.7912241778103635
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "d003534e1246eb888fd655759399c3d78d263c427848bd7569893cc4039844d9",
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-drive-core.primitive.0",
+      "indexCount": 1122,
+      "indexed": true,
+      "materialHash": "b2b9ed6cd45126b2434d5d143d295a3eda5faa51b5bb25d36b965e7a37c0923d",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-drive-core",
+      "primitiveIndex": 0,
+      "vertexCount": 307
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.8974999785423279,
+          -0.013248252487721601,
+          -4.8675000965595245
+        ],
+        "min": [
+          -1.0024999380111694,
+          -0.08675174900239452,
+          -4.972500056028366
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "d4839b2746fe3a6604d59a5e6859e675d7bf8ee6e632fb6ab7ac5bcf48187adb",
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-port.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-port",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          -0.8974999785423279,
+          -0.013248252487721601,
+          4.972500056028366
+        ],
+        "min": [
+          -1.0024999380111694,
+          -0.08675174900239452,
+          4.8675000965595245
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "18d1279a29b3c9f04bd95a03798596bd6c777423b44e7c695a750d9e5082aa29",
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-starboard.primitive.0",
+      "indexCount": 36,
+      "indexed": true,
+      "materialHash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-starboard",
+      "primitiveIndex": 0,
+      "vertexCount": 24
+    },
+    {
+      "bounds": {
+        "max": [
+          5.309566974639893,
+          1.548127147873957,
+          5.073242234416806
+        ],
+        "min": [
+          -4.918050765991211,
+          -0.79660579892071,
+          -5.06947569770416
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "953f3dadc691a5b11a6542f900d5d4188e3d4b00692f4d34b436d642d510b641",
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hull.primitive.0",
+      "indexCount": 7587,
+      "indexed": true,
+      "materialHash": "d0caea85b8c49ed3fe071e68e1ed427d33f637082ba3c6d1bf14883fa4ecc5ee",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_MOTION_HULL_CORE_Hull",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hull",
+      "primitiveIndex": 0,
+      "vertexCount": 2935
+    },
+    {
+      "bounds": {
+        "max": [
+          4.924778165788738,
+          1.6179708469061422,
+          4.946599006652832
+        ],
+        "min": [
+          -1.2677170657826347,
+          -0.10662850768847931,
+          -4.946599006652832
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "982bc736c7f326828635f1a989fade8f92c58b1fcbde56a93131071cd5c659d4",
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-lights-cyan.primitive.0",
+      "indexCount": 1542,
+      "indexed": true,
+      "materialHash": "41ced62144f7a4e5b02968b12a1d96d5c3b074ecec4a84898faf9d9467b3c287",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_MOTION_HULL_CORE_Lights_Cyan",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-lights-cyan",
+      "primitiveIndex": 0,
+      "vertexCount": 607
+    },
+    {
+      "bounds": {
+        "max": [
+          5.3478169441223145,
+          1.0977593397539005,
+          4.918477453499924
+        ],
+        "min": [
+          -6.210752010345459,
+          -0.917150351945673,
+          -4.920081056862961
+        ]
+      },
+      "drawMode": 4,
+      "geometryHash": "52cff3095e5129cf728defb27eeaae579722cd2b448e54c45cdf55b3cb2b6b10",
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-mechanical.primitive.0",
+      "indexCount": 2211,
+      "indexed": true,
+      "materialHash": "44cf21c5ff07b5e82dd9f11fbf4a971e3c17f3eb4bb1649d390ded0afbd8845a",
+      "materialPipelineKey": "opaque",
+      "meshName": "LOD2_MOTION_HULL_CORE_Mechanical",
+      "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-mechanical",
+      "primitiveIndex": 0,
+      "vertexCount": 888
+    }
+  ],
+  "hlods": [],
+  "kind": "ship",
+  "lods": [],
+  "materials": [
+    {
+      "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+      "id": "material:1ee807a3355d83d28693fa8c",
+      "name": "Material_Canopy",
+      "pipelineKey": "opaque:double",
+      "textures": []
+    },
+    {
+      "hash": "41ced62144f7a4e5b02968b12a1d96d5c3b074ecec4a84898faf9d9467b3c287",
+      "id": "material:41ced62144f7a4e5b02968b1",
+      "name": "Material_Emissive_Cyan",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_signal_palette_emissive",
+          "slot": "emissive",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "44cf21c5ff07b5e82dd9f11fbf4a971e3c17f3eb4bb1649d390ded0afbd8845a",
+      "id": "material:44cf21c5ff07b5e82dd9f11f",
+      "name": "Material_Mechanical",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_machinery_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_machinery_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "5660c1e7ebb41d8e7065d3dd0c1aae1643b790c1eb9ea7aa95b374a0e0f21bc7",
+      "id": "material:5660c1e7ebb41d8e7065d3dd",
+      "name": "Material_BrushedMetal",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    },
+    {
+      "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+      "id": "material:6a5417b004bdbc8e05e1f1ee",
+      "name": "Material_Emissive_NavRed",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "b2b9ed6cd45126b2434d5d143d295a3eda5faa51b5bb25d36b965e7a37c0923d",
+      "id": "material:b2b9ed6cd45126b2434d5d14",
+      "name": "Material_Thruster",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+      "id": "material:cec17a80b2afb25553594f50",
+      "name": "Material_Emissive_NavGreen",
+      "pipelineKey": "opaque:front",
+      "textures": []
+    },
+    {
+      "hash": "d0caea85b8c49ed3fe071e68e1ed427d33f637082ba3c6d1bf14883fa4ecc5ee",
+      "id": "material:d0caea85b8c49ed3fe071e68",
+      "name": "Material_Hull",
+      "pipelineKey": "opaque:front",
+      "textures": [
+        {
+          "colorSpace": "srgb",
+          "name": "forge_panel_albedo",
+          "slot": "baseColor",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "metallicRoughness",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_normal",
+          "slot": "normal",
+          "uri": null
+        },
+        {
+          "colorSpace": "linear",
+          "name": "forge_panel_orm",
+          "slot": "occlusion",
+          "uri": null
+        }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "sf.render.ashline-choir-bell.node.collision-hull",
+      "localTransform": [
+        5.7792370319366455,
+        0,
+        0,
+        0,
+        0,
+        5.7792370319366455,
+        0,
+        0,
+        0,
+        0,
+        5.7792370319366455,
+        0,
+        -0.42798304557800293,
+        0.33540093898773193,
+        0,
+        1
+      ],
+      "materialPipelineKey": "non-render",
+      "mergeBoundary": "COLLISION_HULL",
+      "nodeName": "COLLISION_HULL",
+      "nodePath": [
+        0,
+        0
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        5.7792370319366455,
+        0,
+        0,
+        0,
+        0,
+        5.7792370319366455,
+        0,
+        0,
+        0,
+        0,
+        5.7792370319366455,
+        0,
+        -0.42798304557800293,
+        0.33540093898773193,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-brushedmetal",
+      "localTransform": [
+        4.752730369567871,
+        0,
+        0,
+        0,
+        0,
+        4.752730369567871,
+        0,
+        0,
+        0,
+        0,
+        4.752730369567871,
+        0,
+        -1.8961200714111328,
+        0.038625568151474,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MOTION_HULL_CORE_BrushedMetal",
+      "nodeName": "LOD0_MOTION_HULL_CORE_BrushedMetal",
+      "nodePath": [
+        0,
+        1,
+        2
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        4.752730369567871,
+        0,
+        0,
+        0,
+        0,
+        4.752730369567871,
+        0,
+        0,
+        0,
+        0,
+        4.752730369567871,
+        0,
+        -1.8961200714111328,
+        0.038625568151474,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-canopy",
+      "localTransform": [
+        1.3600000441074371,
+        0,
+        0,
+        0,
+        0,
+        1.3600000441074371,
+        0,
+        0,
+        0,
+        0,
+        1.3600000441074371,
+        0,
+        -0.8100000321865082,
+        0.9546544253826141,
+        0,
+        1
+      ],
+      "materialPipelineKey": "blend",
+      "mergeBoundary": "LOD0_MOTION_HULL_CORE_CANOPY",
+      "nodeName": "LOD0_MOTION_HULL_CORE_CANOPY",
+      "nodePath": [
+        0,
+        1,
+        3
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1.3600000441074371,
+        0,
+        0,
+        0,
+        0,
+        1.3600000441074371,
+        0,
+        0,
+        0,
+        0,
+        1.3600000441074371,
+        0,
+        -0.8100000321865082,
+        0.9546544253826141,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-drive-core",
+      "localTransform": [
+        0.7929999828338623,
+        0,
+        0,
+        0,
+        0,
+        0.7929999828338623,
+        0,
+        0,
+        0,
+        0,
+        0.7929999828338623,
+        0,
+        -5.199281215667725,
+        0.019999954849481583,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+      "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+      "nodePath": [
+        0,
+        1,
+        4
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        0.7929999828338623,
+        0,
+        0,
+        0,
+        0,
+        0.7929999828338623,
+        0,
+        0,
+        0,
+        0,
+        0.7929999828338623,
+        0,
+        -5.199281215667725,
+        0.019999954849481583,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-port",
+      "localTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        -4.920000076293945,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+      "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+      "nodePath": [
+        0,
+        1,
+        5
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        -4.920000076293945,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-starboard",
+      "localTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        4.920000076293945,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+      "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+      "nodePath": [
+        0,
+        1,
+        6
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        4.920000076293945,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hull",
+      "localTransform": [
+        5.115000009536743,
+        0,
+        0,
+        0,
+        0,
+        5.115000009536743,
+        0,
+        0,
+        0,
+        0,
+        5.115000009536743,
+        0,
+        0.19499993324279785,
+        0.375499963760376,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MOTION_HULL_CORE_Hull",
+      "nodeName": "LOD0_MOTION_HULL_CORE_Hull",
+      "nodePath": [
+        0,
+        1,
+        0
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        5.115000009536743,
+        0,
+        0,
+        0,
+        0,
+        5.115000009536743,
+        0,
+        0,
+        0,
+        0,
+        5.115000009536743,
+        0,
+        0.19499993324279785,
+        0.375499963760376,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-lights-cyan",
+      "localTransform": [
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        1.2524948120117188,
+        0.7564966194331646,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+      "nodeName": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+      "nodePath": [
+        0,
+        1,
+        1
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        1.2524948120117188,
+        0.7564966194331646,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-mechanical",
+      "localTransform": [
+        5.7799999713897705,
+        0,
+        0,
+        0,
+        0,
+        5.7799999713897705,
+        0,
+        0,
+        0,
+        0,
+        5.7799999713897705,
+        0,
+        -0.43000006675720215,
+        0.09125006198883057,
+        -0.0004856586456298828,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD0_MOTION_HULL_CORE_Mechanical",
+      "nodeName": "LOD0_MOTION_HULL_CORE_Mechanical",
+      "nodePath": [
+        0,
+        1,
+        7
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        5.7799999713897705,
+        0,
+        0,
+        0,
+        0,
+        5.7799999713897705,
+        0,
+        0,
+        0,
+        0,
+        5.7799999713897705,
+        0,
+        -0.43000006675720215,
+        0.09125006198883057,
+        -0.0004856586456298828,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-brushedmetal",
+      "localTransform": [
+        4.75182032585144,
+        0,
+        0,
+        0,
+        0,
+        4.75182032585144,
+        0,
+        0,
+        0,
+        0,
+        4.75182032585144,
+        0,
+        -1.8961371183395386,
+        0.03850620985031128,
+        -0.00047850608825683594,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_MOTION_HULL_CORE_BrushedMetal",
+      "nodeName": "LOD1_MOTION_HULL_CORE_BrushedMetal",
+      "nodePath": [
+        0,
+        1,
+        10
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        4.75182032585144,
+        0,
+        0,
+        0,
+        0,
+        4.75182032585144,
+        0,
+        0,
+        0,
+        0,
+        4.75182032585144,
+        0,
+        -1.8961371183395386,
+        0.03850620985031128,
+        -0.00047850608825683594,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-canopy",
+      "localTransform": [
+        1.3600805401802063,
+        0,
+        0,
+        0,
+        0,
+        1.3600805401802063,
+        0,
+        0,
+        0,
+        0,
+        1.3600805401802063,
+        0,
+        -0.8099934458732605,
+        0.9547386765480042,
+        -0.0000026226043701171875,
+        1
+      ],
+      "materialPipelineKey": "blend",
+      "mergeBoundary": "LOD1_MOTION_HULL_CORE_CANOPY",
+      "nodeName": "LOD1_MOTION_HULL_CORE_CANOPY",
+      "nodePath": [
+        0,
+        1,
+        11
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1.3600805401802063,
+        0,
+        0,
+        0,
+        0,
+        1.3600805401802063,
+        0,
+        0,
+        0,
+        0,
+        1.3600805401802063,
+        0,
+        -0.8099934458732605,
+        0.9547386765480042,
+        -0.0000026226043701171875,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-drive-core",
+      "localTransform": [
+        0.7929999828338623,
+        0,
+        0,
+        0,
+        0,
+        0.7929999828338623,
+        0,
+        0,
+        0,
+        0,
+        0.7929999828338623,
+        0,
+        -5.199281215667725,
+        0.019999954849481583,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+      "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+      "nodePath": [
+        0,
+        1,
+        12
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        0.7929999828338623,
+        0,
+        0,
+        0,
+        0,
+        0.7929999828338623,
+        0,
+        0,
+        0,
+        0,
+        0.7929999828338623,
+        0,
+        -5.199281215667725,
+        0.019999954849481583,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-port",
+      "localTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        -4.920000076293945,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+      "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+      "nodePath": [
+        0,
+        1,
+        13
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        -4.920000076293945,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-starboard",
+      "localTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        4.920000076293945,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+      "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+      "nodePath": [
+        0,
+        1,
+        14
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        4.920000076293945,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hull",
+      "localTransform": [
+        5.114470481872559,
+        0,
+        0,
+        0,
+        0,
+        5.114470481872559,
+        0,
+        0,
+        0,
+        0,
+        5.114470481872559,
+        0,
+        0.19489574432373047,
+        0.3753250539302826,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_MOTION_HULL_CORE_Hull",
+      "nodeName": "LOD1_MOTION_HULL_CORE_Hull",
+      "nodePath": [
+        0,
+        1,
+        8
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        5.114470481872559,
+        0,
+        0,
+        0,
+        0,
+        5.114470481872559,
+        0,
+        0,
+        0,
+        0,
+        5.114470481872559,
+        0,
+        0.19489574432373047,
+        0.3753250539302826,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-lights-cyan",
+      "localTransform": [
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        1.2524948120117188,
+        0.7562772668898106,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
+      "nodeName": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
+      "nodePath": [
+        0,
+        1,
+        9
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        1.2524948120117188,
+        0.7562772668898106,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-mechanical",
+      "localTransform": [
+        5.779750108718872,
+        0,
+        0,
+        0,
+        0,
+        5.779750108718872,
+        0,
+        0,
+        0,
+        0,
+        5.779750108718872,
+        0,
+        -0.4302499294281006,
+        0.09105703234672546,
+        -0.000019550323486328125,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD1_MOTION_HULL_CORE_Mechanical",
+      "nodeName": "LOD1_MOTION_HULL_CORE_Mechanical",
+      "nodePath": [
+        0,
+        1,
+        15
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        5.779750108718872,
+        0,
+        0,
+        0,
+        0,
+        5.779750108718872,
+        0,
+        0,
+        0,
+        0,
+        5.779750108718872,
+        0,
+        -0.4302499294281006,
+        0.09105703234672546,
+        -0.000019550323486328125,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-brushedmetal",
+      "localTransform": [
+        4.75151515007019,
+        0,
+        0,
+        0,
+        0,
+        4.75151515007019,
+        0,
+        0,
+        0,
+        0,
+        4.75151515007019,
+        0,
+        -1.8990613222122192,
+        0.03843486309051514,
+        -0.008749723434448242,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_MOTION_HULL_CORE_BrushedMetal",
+      "nodeName": "LOD2_MOTION_HULL_CORE_BrushedMetal",
+      "nodePath": [
+        0,
+        1,
+        17
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        4.75151515007019,
+        0,
+        0,
+        0,
+        0,
+        4.75151515007019,
+        0,
+        0,
+        0,
+        0,
+        4.75151515007019,
+        0,
+        -1.8990613222122192,
+        0.03843486309051514,
+        -0.008749723434448242,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-canopy",
+      "localTransform": [
+        1.3608718812465668,
+        0,
+        0,
+        0,
+        0,
+        1.3608718812465668,
+        0,
+        0,
+        0,
+        0,
+        1.3608718812465668,
+        0,
+        -0.8099452555179596,
+        0.9533910155296326,
+        -0.003863126039505005,
+        1
+      ],
+      "materialPipelineKey": "blend",
+      "mergeBoundary": "LOD2_MOTION_HULL_CORE_CANOPY",
+      "nodeName": "LOD2_MOTION_HULL_CORE_CANOPY",
+      "nodePath": [
+        0,
+        1,
+        18
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1.3608718812465668,
+        0,
+        0,
+        0,
+        0,
+        1.3608718812465668,
+        0,
+        0,
+        0,
+        0,
+        1.3608718812465668,
+        0,
+        -0.8099452555179596,
+        0.9533910155296326,
+        -0.003863126039505005,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-drive-core",
+      "localTransform": [
+        0.791308730840683,
+        0,
+        0,
+        0,
+        0,
+        0.791308730840683,
+        0,
+        0,
+        0,
+        0,
+        0.791308730840683,
+        0,
+        -5.199219465255737,
+        0.01999998465180397,
+        0.00008455303031951189,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+      "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+      "nodePath": [
+        0,
+        1,
+        19
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        0.791308730840683,
+        0,
+        0,
+        0,
+        0,
+        0.791308730840683,
+        0,
+        0,
+        0,
+        0,
+        0.791308730840683,
+        0,
+        -5.199219465255737,
+        0.01999998465180397,
+        0.00008455303031951189,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-port",
+      "localTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        -4.920000076293945,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+      "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+      "nodePath": [
+        0,
+        1,
+        20
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        -4.920000076293945,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-starboard",
+      "localTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        4.920000076293945,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+      "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+      "nodePath": [
+        0,
+        1,
+        21
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "dynamic",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        0,
+        0,
+        0,
+        0.052499979734420776,
+        0,
+        -0.9499999582767487,
+        -0.05000000074505806,
+        4.920000076293945,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hull",
+      "localTransform": [
+        5.113808870315552,
+        0,
+        0,
+        0,
+        0,
+        5.113808870315552,
+        0,
+        0,
+        0,
+        0,
+        5.113808870315552,
+        0,
+        0.19575810432434082,
+        0.37576067447662354,
+        0.0018832683563232422,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_MOTION_HULL_CORE_Hull",
+      "nodeName": "LOD2_MOTION_HULL_CORE_Hull",
+      "nodePath": [
+        0,
+        1,
+        16
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        5.113808870315552,
+        0,
+        0,
+        0,
+        0,
+        5.113808870315552,
+        0,
+        0,
+        0,
+        0,
+        5.113808870315552,
+        0,
+        0.19575810432434082,
+        0.37576067447662354,
+        0.0018832683563232422,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-lights-cyan",
+      "localTransform": [
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        1.8285305500030518,
+        0.7556711696088314,
+        0,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_MOTION_HULL_CORE_Lights_Cyan",
+      "nodeName": "LOD2_MOTION_HULL_CORE_Lights_Cyan",
+      "nodePath": [
+        0,
+        1,
+        22
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        0,
+        0,
+        0,
+        4.946599006652832,
+        0,
+        1.8285305500030518,
+        0.7556711696088314,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-mechanical",
+      "localTransform": [
+        5.779284477233887,
+        0,
+        0,
+        0,
+        0,
+        5.779284477233887,
+        0,
+        0,
+        0,
+        0,
+        5.779284477233887,
+        0,
+        -0.43146753311157227,
+        0.09030449390411377,
+        -0.0008018016815185547,
+        1
+      ],
+      "materialPipelineKey": "opaque",
+      "mergeBoundary": "LOD2_MOTION_HULL_CORE_Mechanical",
+      "nodeName": "LOD2_MOTION_HULL_CORE_Mechanical",
+      "nodePath": [
+        0,
+        1,
+        23
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        5.779284477233887,
+        0,
+        0,
+        0,
+        0,
+        5.779284477233887,
+        0,
+        0,
+        0,
+        0,
+        5.779284477233887,
+        0,
+        -0.43146753311157227,
+        0.09030449390411377,
+        -0.0008018016815185547,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.motion-hull-core",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "MOTION_HULL_CORE",
+      "nodeName": "MOTION_HULL_CORE",
+      "nodePath": [
+        0,
+        1
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SF_M4_ASHLINE_CHOIR_BELL_ROOT",
+      "nodeName": "SF_M4_ASHLINE_CHOIR_BELL_ROOT",
+      "nodePath": [
+        0
+      ],
+      "parentId": null,
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-camera-focus",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.494799941778183,
+        0.3349999785423279,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Camera_Focus",
+      "nodeName": "SOCKET_Camera_Focus",
+      "nodePath": [
+        0,
+        2
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0.494799941778183,
+        0.3349999785423279,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-cargo-ventral",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        -0.9000000357627869,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Cargo_Ventral",
+      "nodeName": "SOCKET_Cargo_Ventral",
+      "nodePath": [
+        0,
+        3
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        -0.9000000357627869,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-engine-main",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.940000057220459,
+        0.019999999552965164,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Engine_Main",
+      "nodeName": "SOCKET_Engine_Main",
+      "nodePath": [
+        0,
+        4
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -5.940000057220459,
+        0.019999999552965164,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-mining-front",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.849999904632568,
+        0.1849999725818634,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Mining_Front",
+      "nodeName": "SOCKET_Mining_Front",
+      "nodePath": [
+        0,
+        5
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.849999904632568,
+        0.1849999725818634,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-rcs-port",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        0.3349999785423279,
+        -3.040894031524658,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_RCS_Port",
+      "nodeName": "SOCKET_RCS_Port",
+      "nodePath": [
+        0,
+        6
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        0.3349999785423279,
+        -3.040894031524658,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-rcs-starboard",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        0.3349999785423279,
+        3.040894031524658,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_RCS_Starboard",
+      "nodeName": "SOCKET_RCS_Starboard",
+      "nodePath": [
+        0,
+        7
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        0.3349999785423279,
+        3.040894031524658,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-retro-port",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3.0673176718730732,
+        -0.03360465099645214,
+        -2.903230400392177,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Retro_Port",
+      "nodeName": "SOCKET_Retro_Port",
+      "nodePath": [
+        0,
+        14
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3.0673176718730732,
+        -0.03360465099645214,
+        -2.903230400392177,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-retro-starboard",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3.0673176718730732,
+        -0.03360465099645214,
+        2.903230400392177,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Retro_Starboard",
+      "nodeName": "SOCKET_Retro_Starboard",
+      "nodePath": [
+        0,
+        15
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        3.0673176718730732,
+        -0.03360465099645214,
+        2.903230400392177,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-tether-massline",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.9732000827789307,
+        0.8100000023841858,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Tether_Massline",
+      "nodeName": "SOCKET_Tether_Massline",
+      "nodePath": [
+        0,
+        8
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -2.9732000827789307,
+        0.8100000023841858,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-trail-main",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Trail_Main",
+      "nodeName": "SOCKET_Trail_Main",
+      "nodePath": [
+        0,
+        9
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-trail-port",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        -1.267039179801941,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Trail_Port",
+      "nodeName": "SOCKET_Trail_Port",
+      "nodePath": [
+        0,
+        10
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        -1.267039179801941,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-trail-starboard",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        1.267039179801941,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Trail_Starboard",
+      "nodeName": "SOCKET_Trail_Starboard",
+      "nodePath": [
+        0,
+        11
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -6.309999942779541,
+        0.019999999552965164,
+        1.267039179801941,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-utility-dorsal",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        1.5700000524520874,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Utility_Dorsal",
+      "nodeName": "SOCKET_Utility_Dorsal",
+      "nodePath": [
+        0,
+        12
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        -0.43000006675720215,
+        1.5700000524520874,
+        0,
+        1
+      ]
+    },
+    {
+      "id": "sf.render.ashline-choir-bell.node.socket-weapon-front",
+      "localTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.949999809265137,
+        0.3349999785423279,
+        0,
+        1
+      ],
+      "materialPipelineKey": "root",
+      "mergeBoundary": "SOCKET_Weapon_Front",
+      "nodeName": "SOCKET_Weapon_Front",
+      "nodePath": [
+        0,
+        13
+      ],
+      "parentId": "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+      "role": "immutable",
+      "spatialClusterId": "sf.render.ashline-choir-bell.body",
+      "worldTransform": [
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+        4.949999809265137,
+        0.3349999785423279,
+        0,
+        1
+      ]
+    }
+  ],
+  "provenance": {
+    "semantics": {
+      "sha256": "f82bca994607ce6998e37890003ca98910444b999e2e43e2119a3c5b3bf2f27f"
+    },
+    "sourceGlb": {
+      "bytes": 989664,
+      "sha256": "e1d05e991dd3be6ea58fbe70a6a42400c9c00bac6cd4e93bc8c897ee17e0d6a2",
+      "uri": "ashline_choir_bell.glb"
+    },
+    "sourceManifest": {
+      "bytes": 30387,
+      "sha256": "f7feae6683489c3574fcd6c6bc2f67bfdeab39659c59c054f7508fe2939e0011",
+      "uri": "assets/ships/render-packages/inputs/ashline-choir-bell.json"
+    }
+  },
+  "render": {
+    "bytes": 705036,
+    "resources": [
+      {
+        "bytes": 5381,
+        "mimeType": "image/ktx2",
+        "sha256": "4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e",
+        "uri": "../_shared/images/4993f33a8ebc93a831f53b4e186fb9b973f0c6bff795d4fa6ab62e577c54536e.ktx2"
+      },
+      {
+        "bytes": 72992,
+        "mimeType": "image/ktx2",
+        "sha256": "884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5",
+        "uri": "../_shared/images/884bbcbe84ab33145fea429c34b4449673ded6de8b62030df2ddfcbc5b7649d5.ktx2"
+      },
+      {
+        "bytes": 58536,
+        "mimeType": "image/ktx2",
+        "sha256": "a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4",
+        "uri": "../_shared/images/a03642a3514a022dbcb614a6bf4f25dc429b28ac3f63e74b47b38af11bf398a4.ktx2"
+      },
+      {
+        "bytes": 114191,
+        "mimeType": "image/ktx2",
+        "sha256": "adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3",
+        "uri": "../_shared/images/adcfa5e58c377955c526929e74127f71d02f2cdf4149ad5339a79b9a203225a3.ktx2"
+      },
+      {
+        "bytes": 6409,
+        "mimeType": "image/ktx2",
+        "sha256": "d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065",
+        "uri": "../_shared/images/d73dd0e53f86d9885c33a38b9634ea7132c379beb39c26db6668a9d2b7e8d065.ktx2"
+      },
+      {
+        "bytes": 35770,
+        "mimeType": "image/ktx2",
+        "sha256": "d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3",
+        "uri": "../_shared/images/d885628d06409dacfb6baa69d8c90cd130e5215ec40a49da91e4e60bd6e05ab3.ktx2"
+      }
+    ],
+    "sha256": "36e2cbaf4863366fd3b38eb4715350fad88c22ad43872e85b02c8389df318a23",
+    "uri": "render.glb"
+  },
+  "runtime": {
+    "bounds": {
+      "center": [
+        -0.4297490119934082,
+        0.33540093898773193,
+        0.0018832683563232422
+      ],
+      "max": [
+        5.351253986358643,
+        1.6208124654855582,
+        5.073242234416806
+      ],
+      "min": [
+        -6.210752010345459,
+        -0.9500105875100944,
+        -5.06947569770416
+      ],
+      "size": [
+        11.562005996704102,
+        2.5708230529956526,
+        10.142717932120966
+      ]
+    },
+    "hidden": [
+      2
+    ],
+    "legacyPart": false,
+    "markers": [
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1
+        ],
+        "name": "MOTION_HULL_CORE",
+        "planIndex": 3,
+        "tags": {
+          "motionGroup": true
+        },
+        "userData": {
+          "forge_motion_pivot": "hull_core",
+          "forge_motion_rest": [
+            [
+              1,
+              0,
+              0,
+              0
+            ],
+            [
+              0,
+              1,
+              0,
+              0
+            ],
+            [
+              0,
+              0,
+              1,
+              0
+            ],
+            [
+              0,
+              0,
+              0,
+              1
+            ]
+          ],
+          "name": "MOTION_HULL_CORE",
+          "spaceface": {
+            "motionGroup": "hull_core"
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "MOTION_HULL_CORE",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.node.motion-hull-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.7929999828338623,
+          0,
+          0,
+          0,
+          0,
+          0.7929999828338623,
+          0,
+          0,
+          0,
+          0,
+          0.7929999828338623,
+          0,
+          -5.199281215667725,
+          0.019999954849481583,
+          0,
+          1
+        ],
+        "name": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "planIndex": 8,
+        "tags": {
+          "drive": "core",
+          "lod": "lod0",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-drive-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          -4.920000076293945,
+          1
+        ],
+        "name": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "planIndex": 10,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod0",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          4.920000076293945,
+          1
+        ],
+        "name": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "planIndex": 12,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod0",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.7929999828338623,
+          0,
+          0,
+          0,
+          0,
+          0.7929999828338623,
+          0,
+          0,
+          0,
+          0,
+          0.7929999828338623,
+          0,
+          -5.199281215667725,
+          0.019999954849481583,
+          0,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "planIndex": 19,
+        "tags": {
+          "drive": "core",
+          "lod": "lod1",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-drive-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          -4.920000076293945,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "planIndex": 21,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod1",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          4.920000076293945,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "planIndex": 23,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod1",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.791308730840683,
+          0,
+          0,
+          0,
+          0,
+          0.791308730840683,
+          0,
+          0,
+          0,
+          0,
+          0.791308730840683,
+          0,
+          -5.199219465255737,
+          0.01999998465180397,
+          0.00008455303031951189,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+        "planIndex": 29,
+        "tags": {
+          "drive": "core",
+          "lod": "lod2",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-drive-core"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          -4.920000076293945,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+        "planIndex": 31,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod2",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          4.920000076293945,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+        "planIndex": 33,
+        "tags": {
+          "damageRole": "navLight",
+          "lod": "lod2",
+          "motionGroup": true
+        },
+        "userData": {
+          "name": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0.494799941778183,
+          0.3349999785423279,
+          0,
+          1
+        ],
+        "name": "SOCKET_Camera_Focus",
+        "planIndex": 37,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "camera"
+        },
+        "userData": {
+          "name": "SOCKET_Camera_Focus",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "camera",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Camera_Focus",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-camera-focus",
+              "sf.render.ashline-choir-bell.node.socket-camera-focus"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -0.43000006675720215,
+          -0.9000000357627869,
+          0,
+          1
+        ],
+        "name": "SOCKET_Cargo_Ventral",
+        "planIndex": 38,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            -1,
+            0
+          ],
+          "socketRole": "cargo"
+        },
+        "userData": {
+          "name": "SOCKET_Cargo_Ventral",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              -1,
+              0
+            ],
+            "role": "cargo",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Cargo_Ventral",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-cargo-ventral",
+              "sf.render.ashline-choir-bell.node.socket-cargo-ventral"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -5.940000057220459,
+          0.019999999552965164,
+          0,
+          1
+        ],
+        "name": "SOCKET_Engine_Main",
+        "planIndex": 39,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "engine"
+        },
+        "userData": {
+          "name": "SOCKET_Engine_Main",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "engine",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Engine_Main",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-engine-main",
+              "sf.render.ashline-choir-bell.node.socket-engine-main"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          4.849999904632568,
+          0.1849999725818634,
+          0,
+          1
+        ],
+        "name": "SOCKET_Mining_Front",
+        "planIndex": 40,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "mining"
+        },
+        "userData": {
+          "name": "SOCKET_Mining_Front",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "mining",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Mining_Front",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-mining-front",
+              "sf.render.ashline-choir-bell.node.socket-mining-front"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -0.43000006675720215,
+          0.3349999785423279,
+          -3.040894031524658,
+          1
+        ],
+        "name": "SOCKET_RCS_Port",
+        "planIndex": 41,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            0,
+            -1
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_RCS_Port",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              0,
+              -1
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_RCS_Port",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-rcs-port",
+              "sf.render.ashline-choir-bell.node.socket-rcs-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -0.43000006675720215,
+          0.3349999785423279,
+          3.040894031524658,
+          1
+        ],
+        "name": "SOCKET_RCS_Starboard",
+        "planIndex": 42,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            0,
+            1
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_RCS_Starboard",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              0,
+              1
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_RCS_Starboard",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-rcs-starboard",
+              "sf.render.ashline-choir-bell.node.socket-rcs-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -2.9732000827789307,
+          0.8100000023841858,
+          0,
+          1
+        ],
+        "name": "SOCKET_Tether_Massline",
+        "planIndex": 43,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "attachment"
+        },
+        "userData": {
+          "name": "SOCKET_Tether_Massline",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "attachment",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Tether_Massline",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-tether-massline",
+              "sf.render.ashline-choir-bell.node.socket-tether-massline"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -6.309999942779541,
+          0.019999999552965164,
+          0,
+          1
+        ],
+        "name": "SOCKET_Trail_Main",
+        "planIndex": 44,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Main",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Main",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-trail-main",
+              "sf.render.ashline-choir-bell.node.socket-trail-main"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -6.309999942779541,
+          0.019999999552965164,
+          -1.267039179801941,
+          1
+        ],
+        "name": "SOCKET_Trail_Port",
+        "planIndex": 45,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Port",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Port",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-trail-port",
+              "sf.render.ashline-choir-bell.node.socket-trail-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -6.309999942779541,
+          0.019999999552965164,
+          1.267039179801941,
+          1
+        ],
+        "name": "SOCKET_Trail_Starboard",
+        "planIndex": 46,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            -1,
+            0,
+            0
+          ],
+          "socketRole": "vfx"
+        },
+        "userData": {
+          "name": "SOCKET_Trail_Starboard",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              -1,
+              0,
+              0
+            ],
+            "role": "vfx",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Trail_Starboard",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-trail-starboard",
+              "sf.render.ashline-choir-bell.node.socket-trail-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          -0.43000006675720215,
+          1.5700000524520874,
+          0,
+          1
+        ],
+        "name": "SOCKET_Utility_Dorsal",
+        "planIndex": 47,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0,
+            1,
+            0
+          ],
+          "socketRole": "utility"
+        },
+        "userData": {
+          "name": "SOCKET_Utility_Dorsal",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0,
+              1,
+              0
+            ],
+            "role": "utility",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Utility_Dorsal",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-utility-dorsal",
+              "sf.render.ashline-choir-bell.node.socket-utility-dorsal"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          4.949999809265137,
+          0.3349999785423279,
+          0,
+          1
+        ],
+        "name": "SOCKET_Weapon_Front",
+        "planIndex": 48,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            1,
+            0,
+            0
+          ],
+          "socketRole": "weapon"
+        },
+        "userData": {
+          "name": "SOCKET_Weapon_Front",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              1,
+              0,
+              0
+            ],
+            "role": "weapon",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Weapon_Front",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-weapon-front",
+              "sf.render.ashline-choir-bell.node.socket-weapon-front"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          3.0673176718730732,
+          -0.03360465099645214,
+          -2.903230400392177,
+          1
+        ],
+        "name": "SOCKET_Retro_Port",
+        "planIndex": 49,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0.9397151409113674,
+            0,
+            -0.34195826345027663
+          ],
+          "socketRole": "retro"
+        },
+        "userData": {
+          "forward": [
+            0.9397151409113674,
+            0,
+            -0.34195826345027663
+          ],
+          "name": "SOCKET_Retro_Port",
+          "role": "retro",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0.9397151409113674,
+              0,
+              -0.34195826345027663
+            ],
+            "role": "retro",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Retro_Port",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-retro-port",
+              "sf.render.ashline-choir-bell.node.socket-retro-port"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      },
+      {
+        "matrix": [
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
+          3.0673176718730732,
+          -0.03360465099645214,
+          2.903230400392177,
+          1
+        ],
+        "name": "SOCKET_Retro_Starboard",
+        "planIndex": 50,
+        "tags": {
+          "socket": true,
+          "socketForward": [
+            0.9397151409113674,
+            0,
+            0.34195826345027663
+          ],
+          "socketRole": "retro"
+        },
+        "userData": {
+          "forward": [
+            0.9397151409113674,
+            0,
+            0.34195826345027663
+          ],
+          "name": "SOCKET_Retro_Starboard",
+          "role": "retro",
+          "socket": true,
+          "spaceface": {
+            "forward": [
+              0.9397151409113674,
+              0,
+              0.34195826345027663
+            ],
+            "role": "retro",
+            "socket": true
+          },
+          "spacefaceRenderPackageSemantic": {
+            "rawNodeName": "SOCKET_Retro_Starboard",
+            "recordIds": [
+              "sf.render.ashline-choir-bell.anchor.socket-retro-starboard",
+              "sf.render.ashline-choir-bell.node.socket-retro-starboard"
+            ],
+            "schema": "spaceface.renderPackageSemantic.v1"
+          }
+        }
+      }
+    ],
+    "materialProfileRoles": {
+      "drive": 3,
+      "glass": 3,
+      "hull": 4,
+      "mechanical": 6,
+      "signal": 9
+    },
+    "materialProfiles": [
+      {
+        "allowTextures": false,
+        "planIndex": 2,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 4,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 5,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 6,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 7,
+        "role": "glass"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 9,
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 11,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 13,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 14,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 15,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 16,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 17,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 18,
+        "role": "glass"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 20,
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 22,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 24,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 25,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 26,
+        "role": "hull"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 27,
+        "role": "mechanical"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 28,
+        "role": "glass"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 30,
+        "role": "drive"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 32,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 34,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 35,
+        "role": "signal"
+      },
+      {
+        "allowTextures": true,
+        "planIndex": 36,
+        "role": "mechanical"
+      }
+    ],
+    "motionBank": {
+      "bytes": 6974,
+      "rigId": "hull",
+      "sha256": "40844bc411b870782491e08fd073c18f1a83dbaf7a86ebc8c812f7c5fe0d66af",
+      "uri": "assets/ships/motions/ashline-choir-bell.motion.json"
+    },
+    "nodeCount": 51,
+    "primitives": [
+      {
+        "canopy": false,
+        "matrix": [
+          5.115000009536743,
+          0,
+          0,
+          0,
+          0,
+          5.115000009536743,
+          0,
+          0,
+          0,
+          0,
+          5.115000009536743,
+          0,
+          0.19499993324279785,
+          0.375499963760376,
+          0,
+          1
+        ],
+        "name": "LOD0_MOTION_HULL_CORE_Hull",
+        "planIndex": 4,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.946599006652832,
+          0,
+          0,
+          0,
+          0,
+          4.946599006652832,
+          0,
+          0,
+          0,
+          0,
+          4.946599006652832,
+          0,
+          1.2524948120117188,
+          0.7564966194331646,
+          0,
+          1
+        ],
+        "name": "LOD0_MOTION_HULL_CORE_Lights_Cyan",
+        "planIndex": 5,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.752730369567871,
+          0,
+          0,
+          0,
+          0,
+          4.752730369567871,
+          0,
+          0,
+          0,
+          0,
+          4.752730369567871,
+          0,
+          -1.8961200714111328,
+          0.038625568151474,
+          0,
+          1
+        ],
+        "name": "LOD0_MOTION_HULL_CORE_BrushedMetal",
+        "planIndex": 6,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": true,
+        "matrix": [
+          1.3600000441074371,
+          0,
+          0,
+          0,
+          0,
+          1.3600000441074371,
+          0,
+          0,
+          0,
+          0,
+          1.3600000441074371,
+          0,
+          -0.8100000321865082,
+          0.9546544253826141,
+          0,
+          1
+        ],
+        "name": "LOD0_MOTION_HULL_CORE_CANOPY",
+        "planIndex": 7,
+        "tags": {
+          "canopy": true,
+          "lod": "lod0",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.7929999828338623,
+          0,
+          0,
+          0,
+          0,
+          0.7929999828338623,
+          0,
+          0,
+          0,
+          0,
+          0.7929999828338623,
+          0,
+          -5.199281215667725,
+          0.019999954849481583,
+          0,
+          1
+        ],
+        "name": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE_1",
+        "planIndex": 9,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            0.7929999828338623,
+            0,
+            0,
+            0,
+            0,
+            0.7929999828338623,
+            0,
+            0,
+            0,
+            0,
+            0.7929999828338623,
+            0,
+            -5.199281215667725,
+            0.019999954849481583,
+            0,
+            1
+          ],
+          "lod": "lod0",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          -4.920000076293945,
+          1
+        ],
+        "name": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT_1",
+        "planIndex": 11,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod0",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          4.920000076293945,
+          1
+        ],
+        "name": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD_1",
+        "planIndex": 13,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod0",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          5.7799999713897705,
+          0,
+          0,
+          0,
+          0,
+          5.7799999713897705,
+          0,
+          0,
+          0,
+          0,
+          5.7799999713897705,
+          0,
+          -0.43000006675720215,
+          0.09125006198883057,
+          -0.0004856586456298828,
+          1
+        ],
+        "name": "LOD0_MOTION_HULL_CORE_Mechanical",
+        "planIndex": 14,
+        "tags": {
+          "canopy": false,
+          "lod": "lod0",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          5.114470481872559,
+          0,
+          0,
+          0,
+          0,
+          5.114470481872559,
+          0,
+          0,
+          0,
+          0,
+          5.114470481872559,
+          0,
+          0.19489574432373047,
+          0.3753250539302826,
+          0,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_Hull",
+        "planIndex": 15,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.946599006652832,
+          0,
+          0,
+          0,
+          0,
+          4.946599006652832,
+          0,
+          0,
+          0,
+          0,
+          4.946599006652832,
+          0,
+          1.2524948120117188,
+          0.7562772668898106,
+          0,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_Lights_Cyan",
+        "planIndex": 16,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.75182032585144,
+          0,
+          0,
+          0,
+          0,
+          4.75182032585144,
+          0,
+          0,
+          0,
+          0,
+          4.75182032585144,
+          0,
+          -1.8961371183395386,
+          0.03850620985031128,
+          -0.00047850608825683594,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_BrushedMetal",
+        "planIndex": 17,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": true,
+        "matrix": [
+          1.3600805401802063,
+          0,
+          0,
+          0,
+          0,
+          1.3600805401802063,
+          0,
+          0,
+          0,
+          0,
+          1.3600805401802063,
+          0,
+          -0.8099934458732605,
+          0.9547386765480042,
+          -0.0000026226043701171875,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_CANOPY",
+        "planIndex": 18,
+        "tags": {
+          "canopy": true,
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.7929999828338623,
+          0,
+          0,
+          0,
+          0,
+          0.7929999828338623,
+          0,
+          0,
+          0,
+          0,
+          0.7929999828338623,
+          0,
+          -5.199281215667725,
+          0.019999954849481583,
+          0,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE_1",
+        "planIndex": 20,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            0.7929999828338623,
+            0,
+            0,
+            0,
+            0,
+            0.7929999828338623,
+            0,
+            0,
+            0,
+            0,
+            0.7929999828338623,
+            0,
+            -5.199281215667725,
+            0.019999954849481583,
+            0,
+            1
+          ],
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          -4.920000076293945,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT_1",
+        "planIndex": 22,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          4.920000076293945,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD_1",
+        "planIndex": 24,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          5.779750108718872,
+          0,
+          0,
+          0,
+          0,
+          5.779750108718872,
+          0,
+          0,
+          0,
+          0,
+          5.779750108718872,
+          0,
+          -0.4302499294281006,
+          0.09105703234672546,
+          -0.000019550323486328125,
+          1
+        ],
+        "name": "LOD1_MOTION_HULL_CORE_Mechanical",
+        "planIndex": 25,
+        "tags": {
+          "canopy": false,
+          "lod": "lod1",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          5.113808870315552,
+          0,
+          0,
+          0,
+          0,
+          5.113808870315552,
+          0,
+          0,
+          0,
+          0,
+          5.113808870315552,
+          0,
+          0.19575810432434082,
+          0.37576067447662354,
+          0.0018832683563232422,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_Hull",
+        "planIndex": 26,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.75151515007019,
+          0,
+          0,
+          0,
+          0,
+          4.75151515007019,
+          0,
+          0,
+          0,
+          0,
+          4.75151515007019,
+          0,
+          -1.8990613222122192,
+          0.03843486309051514,
+          -0.008749723434448242,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_BrushedMetal",
+        "planIndex": 27,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": true,
+        "matrix": [
+          1.3608718812465668,
+          0,
+          0,
+          0,
+          0,
+          1.3608718812465668,
+          0,
+          0,
+          0,
+          0,
+          1.3608718812465668,
+          0,
+          -0.8099452555179596,
+          0.9533910155296326,
+          -0.003863126039505005,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_CANOPY",
+        "planIndex": 28,
+        "tags": {
+          "canopy": true,
+          "lod": "lod2",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.791308730840683,
+          0,
+          0,
+          0,
+          0,
+          0.791308730840683,
+          0,
+          0,
+          0,
+          0,
+          0.791308730840683,
+          0,
+          -5.199219465255737,
+          0.01999998465180397,
+          0.00008455303031951189,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE_1",
+        "planIndex": 30,
+        "tags": {
+          "canopy": false,
+          "drive": "core",
+          "driveAnchorMatrix": [
+            0.791308730840683,
+            0,
+            0,
+            0,
+            0,
+            0.791308730840683,
+            0,
+            0,
+            0,
+            0,
+            0.791308730840683,
+            0,
+            -5.199219465255737,
+            0.01999998465180397,
+            0.00008455303031951189,
+            1
+          ],
+          "lod": "lod2",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          -4.920000076293945,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT_1",
+        "planIndex": 32,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod2",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          0,
+          0,
+          0,
+          0.052499979734420776,
+          0,
+          -0.9499999582767487,
+          -0.05000000074505806,
+          4.920000076293945,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD_1",
+        "planIndex": 34,
+        "tags": {
+          "canopy": false,
+          "damageRole": "navLight",
+          "lod": "lod2",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          4.946599006652832,
+          0,
+          0,
+          0,
+          0,
+          4.946599006652832,
+          0,
+          0,
+          0,
+          0,
+          4.946599006652832,
+          0,
+          1.8285305500030518,
+          0.7556711696088314,
+          0,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_Lights_Cyan",
+        "planIndex": 35,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2",
+          "motionGroup": true
+        }
+      },
+      {
+        "canopy": false,
+        "matrix": [
+          5.779284477233887,
+          0,
+          0,
+          0,
+          0,
+          5.779284477233887,
+          0,
+          0,
+          0,
+          0,
+          5.779284477233887,
+          0,
+          -0.43146753311157227,
+          0.09030449390411377,
+          -0.0008018016815185547,
+          1
+        ],
+        "name": "LOD2_MOTION_HULL_CORE_Mechanical",
+        "planIndex": 36,
+        "tags": {
+          "canopy": false,
+          "lod": "lod2",
+          "motionGroup": true
+        }
+      }
+    ],
+    "schema": "spaceface.renderPackageRuntime.v1",
+    "shipTiers": {
+      "complete": true,
+      "levels": [
+        "lod0",
+        "lod1",
+        "lod2"
+      ],
+      "motionBounds": {
+        "max": [
+          5.351253986358643,
+          1.6208124654855582,
+          5.073242234416806
+        ],
+        "min": [
+          -6.309999942779541,
+          -0.9500105875100944,
+          -5.06947569770416
+        ]
+      },
+      "schema": "spaceface.shipTierContract.v1",
+      "sockets": [
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-camera-focus",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.494799941778183,
+            0.3349999785423279,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Camera_Focus",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0.494799941778183,
+            0.3349999785423279,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-cargo-ventral",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.43000006675720215,
+            -0.9000000357627869,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Cargo_Ventral",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.43000006675720215,
+            -0.9000000357627869,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-engine-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.940000057220459,
+            0.019999999552965164,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Engine_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -5.940000057220459,
+            0.019999999552965164,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-mining-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.849999904632568,
+            0.1849999725818634,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Mining_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.849999904632568,
+            0.1849999725818634,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-rcs-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.43000006675720215,
+            0.3349999785423279,
+            -3.040894031524658,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.43000006675720215,
+            0.3349999785423279,
+            -3.040894031524658,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-rcs-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.43000006675720215,
+            0.3349999785423279,
+            3.040894031524658,
+            1
+          ],
+          "nodeName": "SOCKET_RCS_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.43000006675720215,
+            0.3349999785423279,
+            3.040894031524658,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-retro-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            3.0673176718730732,
+            -0.03360465099645214,
+            -2.903230400392177,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            3.0673176718730732,
+            -0.03360465099645214,
+            -2.903230400392177,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-retro-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            3.0673176718730732,
+            -0.03360465099645214,
+            2.903230400392177,
+            1
+          ],
+          "nodeName": "SOCKET_Retro_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            3.0673176718730732,
+            -0.03360465099645214,
+            2.903230400392177,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-tether-massline",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.9732000827789307,
+            0.8100000023841858,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Tether_Massline",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -2.9732000827789307,
+            0.8100000023841858,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-trail-main",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.309999942779541,
+            0.019999999552965164,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Main",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.309999942779541,
+            0.019999999552965164,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-trail-port",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.309999942779541,
+            0.019999999552965164,
+            -1.267039179801941,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Port",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.309999942779541,
+            0.019999999552965164,
+            -1.267039179801941,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-trail-starboard",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.309999942779541,
+            0.019999999552965164,
+            1.267039179801941,
+            1
+          ],
+          "nodeName": "SOCKET_Trail_Starboard",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -6.309999942779541,
+            0.019999999552965164,
+            1.267039179801941,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-utility-dorsal",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.43000006675720215,
+            1.5700000524520874,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Utility_Dorsal",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            -0.43000006675720215,
+            1.5700000524520874,
+            0,
+            1
+          ]
+        },
+        {
+          "id": "sf.render.ashline-choir-bell.anchor.socket-weapon-front",
+          "localTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.949999809265137,
+            0.3349999785423279,
+            0,
+            1
+          ],
+          "nodeName": "SOCKET_Weapon_Front",
+          "worldTransform": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            4.949999809265137,
+            0.3349999785423279,
+            0,
+            1
+          ]
+        }
+      ],
+      "tiers": {
+        "lod0": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-drive-core",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-port",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-starboard",
+              "nodeName": "LOD0_MOTION_HULL_CORE_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 85308,
+          "level": "lod0",
+          "materials": [
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 1428,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 476,
+              "vertexCount": 334
+            },
+            {
+              "hash": "41ced62144f7a4e5b02968b12a1d96d5c3b074ecec4a84898faf9d9467b3c287",
+              "indexCount": 8196,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2732,
+              "vertexCount": 2589
+            },
+            {
+              "hash": "44cf21c5ff07b5e82dd9f11fbf4a971e3c17f3eb4bb1649d390ded0afbd8845a",
+              "indexCount": 11007,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 3669,
+              "vertexCount": 3755
+            },
+            {
+              "hash": "5660c1e7ebb41d8e7065d3dd0c1aae1643b790c1eb9ea7aa95b374a0e0f21bc7",
+              "indexCount": 6537,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2179,
+              "vertexCount": 2009
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "b2b9ed6cd45126b2434d5d143d295a3eda5faa51b5bb25d36b965e7a37c0923d",
+              "indexCount": 2034,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 678,
+              "vertexCount": 512
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "d0caea85b8c49ed3fe071e68e1ed427d33f637082ba3c6d1bf14883fa4ecc5ee",
+              "indexCount": 56034,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 18678,
+              "vertexCount": 17695
+            }
+          ],
+          "nodeIds": [
+            "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-brushedmetal",
+            "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-canopy",
+            "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-drive-core",
+            "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-port",
+            "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-starboard",
+            "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hull",
+            "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-lights-cyan",
+            "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-mechanical"
+          ],
+          "primitiveCount": 8,
+          "range": {
+            "max": [
+              5.349999904632568,
+              1.620003999359743,
+              5.068169356658512
+            ],
+            "min": [
+              -6.210000038146973,
+              -0.9500096501771679,
+              -5.068169356658512
+            ]
+          },
+          "triangleCount": 28436,
+          "vertexCount": 26942
+        },
+        "lod1": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-drive-core",
+              "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-port",
+              "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-starboard",
+              "nodeName": "LOD1_MOTION_HULL_CORE_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 34272,
+          "level": "lod1",
+          "materials": [
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 822,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 274,
+              "vertexCount": 199
+            },
+            {
+              "hash": "41ced62144f7a4e5b02968b12a1d96d5c3b074ecec4a84898faf9d9467b3c287",
+              "indexCount": 3141,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1047,
+              "vertexCount": 1165
+            },
+            {
+              "hash": "44cf21c5ff07b5e82dd9f11fbf4a971e3c17f3eb4bb1649d390ded0afbd8845a",
+              "indexCount": 5088,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 1696,
+              "vertexCount": 1762
+            },
+            {
+              "hash": "5660c1e7ebb41d8e7065d3dd0c1aae1643b790c1eb9ea7aa95b374a0e0f21bc7",
+              "indexCount": 2892,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 964,
+              "vertexCount": 833
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "b2b9ed6cd45126b2434d5d143d295a3eda5faa51b5bb25d36b965e7a37c0923d",
+              "indexCount": 2034,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 678,
+              "vertexCount": 512
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "d0caea85b8c49ed3fe071e68e1ed427d33f637082ba3c6d1bf14883fa4ecc5ee",
+              "indexCount": 20223,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 6741,
+              "vertexCount": 6678
+            }
+          ],
+          "nodeIds": [
+            "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-brushedmetal",
+            "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-canopy",
+            "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-drive-core",
+            "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-port",
+            "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-starboard",
+            "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hull",
+            "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-lights-cyan",
+            "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-mechanical"
+          ],
+          "primitiveCount": 8,
+          "range": {
+            "max": [
+              5.3495001792907715,
+              1.6191807955017552,
+              5.068269021176301
+            ],
+            "min": [
+              -6.210000038146973,
+              -0.9499397064985585,
+              -5.068269021176301
+            ]
+          },
+          "triangleCount": 11424,
+          "vertexCount": 11197
+        },
+        "lod2": {
+          "drivenParts": [
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-drive-core",
+              "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_DRIVE_CORE"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-port",
+              "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_PORT"
+            },
+            {
+              "kind": "moving-part",
+              "nodeId": "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-starboard",
+              "nodeName": "LOD2_MOTION_HULL_CORE_HOOK_NAV_STARBOARD"
+            }
+          ],
+          "indexCount": 14142,
+          "level": "lod2",
+          "materials": [
+            {
+              "hash": "1ee807a3355d83d28693fa8ca2cd68fbcf12bb6994018797042ab459f71819c0",
+              "indexCount": 384,
+              "name": "Material_Canopy",
+              "pipelineKey": "blend",
+              "primitives": 1,
+              "triangleCount": 128,
+              "vertexCount": 110
+            },
+            {
+              "hash": "41ced62144f7a4e5b02968b12a1d96d5c3b074ecec4a84898faf9d9467b3c287",
+              "indexCount": 1542,
+              "name": "Material_Emissive_Cyan",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 514,
+              "vertexCount": 607
+            },
+            {
+              "hash": "44cf21c5ff07b5e82dd9f11fbf4a971e3c17f3eb4bb1649d390ded0afbd8845a",
+              "indexCount": 2211,
+              "name": "Material_Mechanical",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 737,
+              "vertexCount": 888
+            },
+            {
+              "hash": "5660c1e7ebb41d8e7065d3dd0c1aae1643b790c1eb9ea7aa95b374a0e0f21bc7",
+              "indexCount": 1224,
+              "name": "Material_BrushedMetal",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 408,
+              "vertexCount": 450
+            },
+            {
+              "hash": "6a5417b004bdbc8e05e1f1ee9213fb8a4ee950cf80ecdf61744524dd89b4d402",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavRed",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "b2b9ed6cd45126b2434d5d143d295a3eda5faa51b5bb25d36b965e7a37c0923d",
+              "indexCount": 1122,
+              "name": "Material_Thruster",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 374,
+              "vertexCount": 307
+            },
+            {
+              "hash": "cec17a80b2afb25553594f506512c249d51bfee676f65952a1318365312b50f1",
+              "indexCount": 36,
+              "name": "Material_Emissive_NavGreen",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 12,
+              "vertexCount": 24
+            },
+            {
+              "hash": "d0caea85b8c49ed3fe071e68e1ed427d33f637082ba3c6d1bf14883fa4ecc5ee",
+              "indexCount": 7587,
+              "name": "Material_Hull",
+              "pipelineKey": "opaque",
+              "primitives": 1,
+              "triangleCount": 2529,
+              "vertexCount": 2935
+            }
+          ],
+          "nodeIds": [
+            "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-brushedmetal",
+            "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-canopy",
+            "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-drive-core",
+            "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-port",
+            "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-starboard",
+            "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hull",
+            "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-lights-cyan",
+            "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-mechanical"
+          ],
+          "primitiveCount": 8,
+          "range": {
+            "max": [
+              5.3478169441223145,
+              1.6179708469061422,
+              5.073242234416806
+            ],
+            "min": [
+              -6.210752010345459,
+              -0.949367535733855,
+              -5.06947569770416
+            ]
+          },
+          "triangleCount": 4714,
+          "vertexCount": 5345
+        }
+      }
+    },
+    "slot": "hull",
+    "url": "assets/ships/release/parts/wholeships/ashline_choir_bell.glb"
+  },
+  "runtimeHash": "3e7e5768a1af0e6560cb7ee6f5e7cab3e2ea722b0677dea7b8d9ad47f369963d",
+  "schema": "spaceface.renderPackage.v1",
+  "spatialClusters": [
+    {
+      "bounds": {
+        "max": [
+          5.351253986358643,
+          1.6208124654855582,
+          5.073242234416806
+        ],
+        "min": [
+          -6.210752010345459,
+          -0.9500105875100944,
+          -5.06947569770416
+        ]
+      },
+      "id": "sf.render.ashline-choir-bell.body",
+      "nodeIds": [
+        "sf.render.ashline-choir-bell.node.collision-hull",
+        "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-brushedmetal",
+        "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-canopy",
+        "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-drive-core",
+        "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-port",
+        "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hook-nav-starboard",
+        "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-hull",
+        "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-lights-cyan",
+        "sf.render.ashline-choir-bell.node.lod0-motion-hull-core-mechanical",
+        "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-brushedmetal",
+        "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-canopy",
+        "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-drive-core",
+        "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-port",
+        "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hook-nav-starboard",
+        "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-hull",
+        "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-lights-cyan",
+        "sf.render.ashline-choir-bell.node.lod1-motion-hull-core-mechanical",
+        "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-brushedmetal",
+        "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-canopy",
+        "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-drive-core",
+        "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-port",
+        "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hook-nav-starboard",
+        "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-hull",
+        "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-lights-cyan",
+        "sf.render.ashline-choir-bell.node.lod2-motion-hull-core-mechanical",
+        "sf.render.ashline-choir-bell.node.motion-hull-core",
+        "sf.render.ashline-choir-bell.node.sf-m4-ashline-choir-bell-root",
+        "sf.render.ashline-choir-bell.node.socket-camera-focus",
+        "sf.render.ashline-choir-bell.node.socket-cargo-ventral",
+        "sf.render.ashline-choir-bell.node.socket-engine-main",
+        "sf.render.ashline-choir-bell.node.socket-mining-front",
+        "sf.render.ashline-choir-bell.node.socket-rcs-port",
+        "sf.render.ashline-choir-bell.node.socket-rcs-starboard",
+        "sf.render.ashline-choir-bell.node.socket-retro-port",
+        "sf.render.ashline-choir-bell.node.socket-retro-starboard",
+        "sf.render.ashline-choir-bell.node.socket-tether-massline",
+        "sf.render.ashline-choir-bell.node.socket-trail-main",
+        "sf.render.ashline-choir-bell.node.socket-trail-port",
+        "sf.render.ashline-choir-bell.node.socket-trail-starboard",
+        "sf.render.ashline-choir-bell.node.socket-utility-dorsal",
+        "sf.render.ashline-choir-bell.node.socket-weapon-front"
+      ]
+    }
+  ]
+}

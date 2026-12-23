@@ -321,6 +321,13 @@
       "part_id": "wholeship_wasp_quiet_ghost",
       "npc_root": "WASP_QUIET_GHOST_ROOT"
     },
+    "ashline_choir_bell": {
+      "layout": "npc",
+      "file": "ashline_choir_bell",
+      "asset_id": "SF_WHOLESHIP_ASHLINE_CHOIR_BELL",
+      "part_id": "wholeship_ashline_choir_bell",
+      "npc_root": "SF_M4_ASHLINE_CHOIR_BELL_ROOT"
+    },
     "ashline_dart_choir": {
       "layout": "npc",
       "file": "ashline_dart_choir",

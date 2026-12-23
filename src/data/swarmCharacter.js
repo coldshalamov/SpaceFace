@@ -54,7 +54,7 @@ export const SWARM_CHARACTER_SHEET = Object.freeze([
   }),
   Object.freeze({
     enemyId: 'choir_zealot', name: 'Choir Zealot', tier: 'fodder', dodgeTier: 'medium',
-    silhouette: 'spire', scale: 1.1, hue: 0xff3fd4,
+    silhouette: 'bell', scale: 1.1, hue: 0xff3fd4,
     radius: 12, mass: 17, speed: 95,
     protection: Object.freeze(['hull']),
     abilityId: 'ward_screen', tellId: 'screen_flare',

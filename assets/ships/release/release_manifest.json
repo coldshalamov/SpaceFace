@@ -7430,6 +7430,20 @@
         "normalTexture": "UASTC level=2, mipmapped, zstd supercompressed, normal-map mode, linear",
         "materialTextures": "ETC1S quality=255 compression=5, mipmapped, linear ORM/material data"
       }
+    },
+    {
+      "id": "wholeship_ashline_choir_bell",
+      "kind": "part:wholeships",
+      "source": "assets/ships/parts/wholeships/ashline_choir_bell.glb",
+      "release": "assets/ships/release/parts/wholeships/ashline_choir_bell.glb",
+      "sourceSha256": "392acab934b4b97e8eb88b72af5933ed148ee23d20dc653fcfe8e7b1ff0e5460",
+      "releaseSha256": "e1d05e991dd3be6ea58fbe70a6a42400c9c00bac6cd4e93bc8c897ee17e0d6a2",
+      "sourceBytes": 3085576,
+      "releaseBytes": 989664,
+      "textures": 7,
+      "ktx2Textures": 7,
+      "meshoptBufferViews": 90,
+      "contractNodeCount": 38
     }
   ]
 }

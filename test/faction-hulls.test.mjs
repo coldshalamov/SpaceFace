@@ -36,7 +36,7 @@ const ENEMY_ROUTES = Object.freeze({
   // Swarm roster (51ead0a695b/945e1d8fb91): the cutter has its own authored pale-forebody Hornet.
   customs_cutter: { faction: 'faction_scn', own: { file: 'wholeships/hornet_scn_customs_cutter.glb', assetId: 'SF_HORNET_SCN_CUSTOMS_CUTTER' } },
   quiet_ghost: { faction: 'faction_quiet', body: 'wasp_quiet_ghost' },
-  choir_zealot: { faction: 'faction_choir', body: 'ashline_dart_choir' },
+  choir_zealot: { faction: 'faction_choir', own: { file: 'wholeships/ashline_choir_bell.glb', assetId: 'SF_WHOLESHIP_ASHLINE_CHOIR_BELL' } },
   // Swarm roster: the Vael warden wears the authored swarm_warden; ashline_lode_vael is no longer routed to any enemy.
   warden_escort: { faction: 'faction_vael', own: { file: 'wholeships/swarm_warden.glb', assetId: 'SF_SWARM_WARDEN' } },
 });
@@ -179,7 +179,7 @@ test('every new body is in the sector / roster prewarm list', () => {
   const urls = new Set(spawnableShipArchetypePrewarmUrls());
   // ashline_lode_vael is still published but no enemy routes to it since the Swarm roster gave the
   // Vael warden swarm_warden, so nothing can spawn it and it is correctly not prewarmed.
-  const UNROUTED = new Set(['ashline_lode_vael']);
+  const UNROUTED = new Set(['ashline_lode_vael', 'ashline_dart_choir']);
   for (const [id, body] of Object.entries(BODIES)) {
     if (UNROUTED.has(id)) { assert.ok(!urls.has(body.file), `${id} has no live route, so it is not prewarmed`); continue; }
     assert.ok(urls.has(body.file), `${id} is prewarmed with the other faction variants`);
