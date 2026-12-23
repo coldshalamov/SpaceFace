@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2052 events · 7912 routing sites.
+> 2053 events · 7918 routing sites.
 
 ## By event (alphabetical)
 
@@ -193,6 +193,7 @@
 | `camera:zoom` | `ui/input.js` ×3 | — |
 | `capitalBoss:actChanged` | — | `audio/audioSystem.js`, `ui/toasts.js` |
 | `capitalBoss:actRetried` | `systems/capitalBossEncounters.js` | — |
+| `capitalBoss:attack` | — | `ui/threatHalo.js` |
 | `capitalBoss:countered` | — | `ui/toasts.js` |
 | `capitalBoss:detach` | `systems/missions.js` | — |
 | `capitalBoss:disarmed` | — | `ui/toasts.js` |
@@ -208,8 +209,8 @@
 | `capitalBoss:recovery` | — | `ui/toasts.js` |
 | `capitalBoss:start` | `systems/missionObjectiveOps.js` | `systems/swarmJuice.js` |
 | `capitalBoss:started` | — | `ui/toasts.js` |
-| `capitalBoss:telegraph` | `systems/capitalBossEncounters.js` | `render/authoredMotion.js`, `ui/toasts.js` |
-| `capitalBoss:telegraphEnd` | `systems/capitalBossEncounters.js` ×4 | — |
+| `capitalBoss:telegraph` | `systems/capitalBossEncounters.js` | `render/authoredMotion.js`, `ui/threatHalo.js`, `ui/toasts.js` |
+| `capitalBoss:telegraphEnd` | `systems/capitalBossEncounters.js` ×4 | `ui/threatHalo.js` |
 | `captain:remembered` | `systems/captainMemory.js` | — |
 | `cargo:breakwaterFreightAccepted` | `systems/cargo.js` | — |
 | `cargo:caughtByNet` | `systems/lootShards.js` | `systems/world.js` |
@@ -779,7 +780,7 @@
 | `haul:burst` | `systems/haul.js` | `render/camera.js`, `systems/survivalAnnounce.js`, `ui/swarmJuiceHud.js` |
 | `haul:caught` | `systems/haul.js` | `render/camera.js`, `ui/swarmTeaching.js` |
 | `haul:dropped` | `systems/haul.js` | `render/camera.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
-| `haul:grew` | `systems/haul.js` | `render/camera.js`, `systems/survivalRecords.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
+| `haul:grew` | `systems/haul.js` | `render/camera.js`, `render/vfx.js`, `systems/survivalRecords.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js` |
 | `haul:launched` | `systems/haul.js` | `render/camera.js`, `render/vfx.js`, `systems/survivalRecords.js`, `ui/swarmTeaching.js` |
 | `haul:lost` | `systems/haul.js` | — |
 | `haul:shed` | `systems/haul.js` | `render/camera.js`, `ui/swarmTeaching.js` |
@@ -1330,7 +1331,7 @@
 | `run:spendRejected` | — | `runtime/laneSimulationService.js`, `systems/survivalDraft.js`, `systems/swarmFloor.js`, `ui/screens/crucibleDraft.js` |
 | `run:spendRequested` | `systems/swarmCourseTwists.js` | `systems/runSession.js` |
 | `run:spent` | — | `runtime/laneSimulationService.js`, `systems/survivalDraft.js`, `systems/swarmFloor.js` |
-| `run:started` | — | `audio/audioSystem.js`, `render/camera.js`, `render/feel.js`, `runtime/laneSimulationService.js`, `save/saveSystem.js`, `sim/killcamTape.js`, `systems/achievements.js`, `systems/combatOutcome.js`, `systems/plants/pl70HadEnough.js`, `systems/survivalAnnounce.js`, `systems/survivalRecords.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/swarmArena.js`, `systems/swarmChain.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmEvents.js`, `systems/swarmFortify.js`, `systems/swarmJuice.js`, `systems/swarmLegendaries.js`, `systems/swarmSupply.js`, `systems/travelLanes.js`, `ui/alerts.js`, `ui/contextWheel.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js`, `ui/uiRoot.js` |
+| `run:started` | — | `audio/audioSystem.js`, `render/camera.js`, `render/feel.js`, `render/shipMicroMotion.js`, `render/vfx.js`, `runtime/laneSimulationService.js`, `save/saveSystem.js`, `sim/killcamTape.js`, `systems/achievements.js`, `systems/combatOutcome.js`, `systems/plants/pl70HadEnough.js`, `systems/survivalAnnounce.js`, `systems/survivalRecords.js`, `systems/survivalResults.js`, `systems/survivalRun.js`, `systems/swarmArena.js`, `systems/swarmChain.js`, `systems/swarmDrops.js`, `systems/swarmElites.js`, `systems/swarmEvents.js`, `systems/swarmFortify.js`, `systems/swarmJuice.js`, `systems/swarmLegendaries.js`, `systems/swarmSupply.js`, `systems/travelLanes.js`, `ui/alerts.js`, `ui/contextWheel.js`, `ui/survivalHud.js`, `ui/swarmJuiceHud.js`, `ui/swarmTeaching.js`, `ui/uiRoot.js` |
 | `run:swarmDeepContinued` | — | `systems/survivalResults.js`, `ui/uiRoot.js` |
 | `run:swarmDeepRequested` | `ui/screens/crucible.js` ×2 | `systems/survivalRun.js` |
 | `run:threatRequested` | — | `systems/runSession.js` |
@@ -2081,6 +2082,7 @@
 - `blade:struck` — 5 subscriber(s)
 - `body:sled` — 1 subscriber(s)
 - `capitalBoss:actChanged` — 2 subscriber(s)
+- `capitalBoss:attack` — 1 subscriber(s)
 - `capitalBoss:countered` — 1 subscriber(s)
 - `capitalBoss:disarmed` — 1 subscriber(s)
 - `capitalBoss:ended` — 3 subscriber(s)
@@ -2243,7 +2245,7 @@
 - `run:shopPurchased` — 1 subscriber(s)
 - `run:spendRejected` — 4 subscriber(s)
 - `run:spent` — 3 subscriber(s)
-- `run:started` — 29 subscriber(s)
+- `run:started` — 31 subscriber(s)
 - `run:swarmDeepContinued` — 2 subscriber(s)
 - `run:threatRequested` — 1 subscriber(s)
 - `run:transitioned` — 10 subscriber(s)
@@ -2440,7 +2442,6 @@
 - `capitalBoss:mawHullBite` — 1 emitter(s)
 - `capitalBoss:mawSlugs` — 1 emitter(s)
 - `capitalBoss:plateTorn` — 1 emitter(s)
-- `capitalBoss:telegraphEnd` — 4 emitter(s)
 - `captain:remembered` — 1 emitter(s)
 - `cargo:breakwaterFreightAccepted` — 1 emitter(s)
 - `cargo:cinderglassReceived` — 1 emitter(s)
