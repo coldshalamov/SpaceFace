@@ -1091,7 +1091,8 @@ function tethysCapsuleRunOffer(state, stationId) {
 
 // RC-30: this station's news or nothing — a Ceres event is not Helios gossip.
 export function localEconEvent(state, stationId) {
-  return getEconEvents(state).find((ev) => ev && ev.stationId === stationId) || null;
+  // A whole-market event ('*') has no good to name.
+  return getEconEvents(state).find((ev) => ev && ev.stationId === stationId && ev.commodityId !== '*') || null;
 }
 
 function securityLabel(sec) {

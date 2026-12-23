@@ -154,6 +154,26 @@ test('ordinary events are not deeds, a double death is one, and a second undock 
   } finally { pilot.sim.dispose?.(); resetCrucibleMetaForTests(); }
 });
 
+test('quitting at the berth keeps what the bar had not said yet, for the next dock', () => {
+  freshProfile();
+  const pilot = newPilot();
+  try {
+    DEEDS.claims(pilot);
+    const waiting = () => castPendingLine(pilot.state, { canonicalKey: 'kessler' });
+    pilot.bus.emit('dock:docked', { stationId: HELIOS });
+    const line = waiting();
+    assert.equal(line, CAST.kessler.notices.claims[0]);
+    // The save holds the visit; a load always wakes in flight, outside the berth.
+    pilot.state.missions = JSON.parse(JSON.stringify(pilot.state.missions));
+    pilot.bus.emit('save:loaded', {});
+    pilot.bus.emit('dock:docked', { stationId: HELIOS });
+    assert.equal(waiting(), line);
+    pilot.bus.emit('dock:undocked', {});
+    pilot.bus.emit('dock:docked', { stationId: HELIOS });
+    assert.equal(waiting(), '', 'and once they have had their visit it is spent');
+  } finally { pilot.sim.dispose?.(); resetCrucibleMetaForTests(); }
+});
+
 test('a pilot who comes from the Pit is met by people who watched; older deeds stay in the old campaign', () => {
   freshProfile();
   recordPilotDeed('pitBosses');

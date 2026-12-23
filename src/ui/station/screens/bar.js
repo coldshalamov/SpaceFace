@@ -232,7 +232,10 @@ export function createBarScreen(ctx) {
   // generateContacts so re-renders keep the same line; `told` flips once the line has been drawn.
   let deedSession = { stationId: null, opener: undefined, told: false };
   const offDockDeed = ctx && ctx.bus && typeof ctx.bus.on === 'function'
-    ? ctx.bus.on('dock:docked', () => { deedSession = { stationId: null, opener: undefined, told: false }; })
+    ? ctx.bus.on('dock:docked', () => {
+      deedSession = { stationId: null, opener: undefined, told: false };
+      selectedId = null; saidText = null; // a new visit opens on whoever has something to say
+    })
     : null;
   const offErisUndock = ctx?.bus?.on?.('dock:undocked', () => { erisLeftVisitId = erisLocalVisitId; });
 
@@ -341,9 +344,13 @@ export function createBarScreen(ctx) {
       return generated;
     } catch (_) { return pinnedContact ? [pinnedContact] : []; }
   }
+  /** Who the bar opens on: the person with something to say about the pilot, else the first in. */
+  function firstToSpeak(state, list) {
+    return list.find((c) => c.deedId) || list.find((c) => castPendingLine(state, c)) || list[0] || null;
+  }
   function selected(state) {
     const list = contacts(state);
-    return list.find((c) => c.id === selectedId) || list.find((c) => c.deedId) || list[0] || null;
+    return list.find((c) => c.id === selectedId) || firstToSpeak(state, list);
   }
 
   function missionOfferAvailable(state, missionId) {
@@ -525,7 +532,7 @@ export function createBarScreen(ctx) {
       dressRail();
       return;
     }
-    if (!selectedId) selectedId = (list.find((c) => c.deedId) || list[0]).id;
+    if (!selectedId) selectedId = firstToSpeak(state, list).id;
     railEl.innerHTML =
       `<p class="k-caps">Here tonight</p>` +
       `<ul class="k-words sx-bar__rows">` +

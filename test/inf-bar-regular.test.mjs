@@ -76,7 +76,7 @@ test('a barkeep tells the shelf truth: the live econ event names its commodity',
   const base = { player: { stationContacts: {} } };
   const keep = contactFor(base, 'barkeep');
   const state = stateWithMemory(keep.id, { talkCount: 2, standing: 1, lastChoice: 'drink' }, {
-    economy: { econEvents: [{ stationId: STATION, commodityId: 'cmdty_food', type: 'shortage' }] },
+    economy: { econEvents: [{ id: 'evt_1', stationId: STATION, commodityId: 'cmdty_food', type: 'shortage', startT: 3500, duration: 300 }] },
   });
   const line = barRegularStoryLine(keep, state, STATION);
   assert.match(line, /shelf ran thin on /, `shelf beat: ${line}`);

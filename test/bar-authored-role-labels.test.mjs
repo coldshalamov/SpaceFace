@@ -15,6 +15,7 @@ function section(start, end) {
   return source.slice(first, last);
 }
 const helpers = section('const roleLabel =', 'const mid =');
+const openerFunction = section('  function firstToSpeak(', '  function selected(state)');
 const railFunction = section('  function renderRail(state)', '  // ---------- stage:');
 const stageFunction = section('  function renderStage(state)', '  /** The waveform');
 function render(initial) {
@@ -39,6 +40,7 @@ function render(initial) {
     stationContactMemoryFor: () => ({ talkCount: 2 }),
     stationContactMemoryLine: (_, line) => line,
     barRegularStoryLine: () => null,
+    castPendingLine: () => '',
     openGalaxyMap: noop,
     getChoices: (role, contact) => { dispatch.push({role, contact}); return contact.choices || [{id:'ask',label:'Ask about work.'}]; },
     mountContactPortrait: (_, contact) => portraits.push(contact),
@@ -46,11 +48,11 @@ function render(initial) {
     appendVonnFreightLossMapOffer: noop, missionOfferHtml: () => '<section data-offer="preserved">42 cr</section>',
     frontierRumorOfferHtml: () => '', tethysRumorGuidanceHtml: () => '', dossArchiveMapOfferHtml: () => '',
     // the newer offer services the stage composes beside these (campaign handoff, first shift, expedition talk)
-    campaignHandoffHtml: () => '', firstShiftMarketHtml: () => '', expeditionRumorStripHtml: () => '',
+    barRumourHtml: () => '', campaignHandoffHtml: () => '', firstShiftMarketHtml: () => '', expeditionRumorStripHtml: () => '',
     el: { isConnected: false }, deedSession: {}, sid: () => 'station_test', tellBarDeedOnce: noop,
   };
   const state = Object.freeze({ player: Object.freeze({ credits: 42 }) });
-  const draw = runInNewContext(helpers + '\n' + railFunction + '\n' + stageFunction +
+  const draw = runInNewContext(helpers + '\n' + openerFunction + '\n' + railFunction + '\n' + stageFunction +
     '\n(state) => { renderRail(state); renderStage(state); }', context);
   return {
     railEl, stageEl, dispatch, portraits,
@@ -93,6 +95,16 @@ test('actual settlement courier keeps authored profession and choices', () => {
   const r = render(c); r.draw(); expectLabels(r, 'Contract Courier');
   assert.equal(r.dispatch[0].role, 'courier');
   for (const choice of c.choices) assert.ok(r.stageEl.innerHTML.includes(escapeHtml(choice.label)));
+});
+test('the bar opens on whoever has something to say: a deed first, then a noticed line, then the first in', () => {
+  const pick = (list, waiting) => runInNewContext(`${openerFunction}\nfirstToSpeak`, {
+    castPendingLine: (_state, c) => (c.id === waiting ? 'Said.' : ''),
+  })({}, list)?.id;
+  const [a, b, c] = ['a', 'b', 'c'].map((id) => ({ id }));
+  assert.equal(pick([a, b, c], null), 'a');
+  assert.equal(pick([a, b, c], 'b'), 'b');
+  assert.equal(pick([a, b, { ...c, deedId: 'd' }], 'b'), 'c');
+  assert.equal(pick([], null), undefined);
 });
 test('trim authored string only; harmless markup characters remain literal text in both surfaces', () => {
   const c = Object.freeze({ id: 'label', name: 'Label', role: 'bounty_hunter', roleLabel: '  Ledger <clerk> & "Registrar"  ' });

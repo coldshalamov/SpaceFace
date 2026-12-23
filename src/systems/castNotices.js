@@ -122,8 +122,10 @@ export function createCastNotices() {
       const all = this._seen();
       if (!all) return null;
       const { text, nextSeen } = pickCastNotice(person, readPilotDeeds(), all[person.key]);
-      const { pending: _spoken, ...seen } = nextSeen;
-      all[person.key] = pending && text ? { ...seen, pending: text } : seen;
+      // A line still waiting at a dock was cut off by a quit at the berth: it is still theirs to say.
+      const { pending: unsaid, ...seen } = nextSeen;
+      const line = text || unsaid;
+      all[person.key] = pending && line ? { ...seen, pending: line } : seen;
       return text;
     },
 
