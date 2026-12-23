@@ -25,6 +25,9 @@ import { createStationApp } from '../src/ui/station/stationApp.js';
 import { serviceQuote } from '../src/ui/station/serviceQuotes.js';
 import { createScreenMemory } from '../src/ui/screenMemory.js';
 import { pumpUiFrame } from '../src/ui/uiFrameClock.js';
+import { confirm, dismissConfirm, isConfirmOpen } from '../src/ui/confirm.js';
+import { DESTRUCTIVE_HOLD_MS } from '../src/ui/kit/holdVerb.js';
+import { createStage } from '../src/ui/stage.js';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -884,6 +887,84 @@ for (const scenario of [
   assert.equal(rootEl.dataset.operation, 'concourse', 'the next physical arrival lands on the concourse again');
   app.dispose();
   console.log('ok   returning from Manifest preserves the active door until a new dock');
+}
+
+// ── 7) Keyboard hold on Retire run survives dialog arrival (PLAY-RETIRE-HOLD-KEYBOARD) ──
+// A press begun while the dialog is still arriving (queued behind the Stage seat) must not be
+// stolen by the arrival focus move nor fire on an early release; a press after arrival ends
+// the run. Auto-repeat alone never starts a hold.
+{
+  installDom();
+  const stage = createStage({ document });
+  let fakeNow = 0;
+  const realNow = performance.now.bind(performance);
+  performance.now = () => fakeNow;
+  const key = (el, type, keyValue, repeat = false) => {
+    const ev = new FakeEvent(type, { target: el, bubbles: true, key: keyValue });
+    ev.repeat = repeat;
+    el.dispatchEvent(ev);
+  };
+  const holdDialog = () => document.getElementById('sf-confirm-root').querySelector('.sf-confirm');
+  const okKey = () => holdDialog().querySelector('.sf-confirm__ok');
+  try {
+    // Held during arrival: the Stage seat is held, so the dialog queues and its mount (the
+    // arrival focus move) lands only when the seat releases — after the press began.
+    const seat = stage.hold('dialog');
+    let settled = null;
+    const first = confirm({
+      title: 'End this run?', confirmLabel: 'Retire run', danger: true, holdToConfirm: true,
+    }).then((v) => { settled = v; });
+    const ok = okKey();
+    ok.focus();
+    fakeNow = 1000;
+    key(ok, 'keydown', ' ');
+    fakeNow = 1600;
+    pumpUiFrame(fakeNow);
+    seat.release(); // arrival: mount claims initial focus (Cancel, the danger default)
+    if (document.activeElement !== ok) {
+      ok.dispatchEvent(new FakeEvent('blur', { target: ok })); // the browser blur that follows a focus move
+    }
+    assert.equal(document.activeElement, ok, 'arrival does not steal focus mid-hold');
+    key(ok, 'keyup', ' '); // released at 600 ms of 1200: no fire, no wedge
+    await Promise.resolve();
+    assert.equal(settled, null, 'an early release during arrival does not end the run');
+    assert.equal(isConfirmOpen(), true, 'the dialog is still open and answerable');
+    key(ok, 'keydown', ' ', true); // auto-repeat from a key already down never starts a hold
+    fakeNow = 1600 + DESTRUCTIVE_HOLD_MS + 400;
+    pumpUiFrame(fakeNow);
+    key(ok, 'keyup', ' ');
+    assert.equal(settled, null, 'auto-repeat alone does not start the hold');
+    fakeNow = 10000;
+    key(ok, 'keydown', ' ');
+    fakeNow += DESTRUCTIVE_HOLD_MS + 50;
+    pumpUiFrame(fakeNow);
+    key(ok, 'keyup', ' ');
+    await new Promise((resolve) => setTimeout(resolve, 220)); // close fade
+    assert.equal(settled, true, 'a fresh full hold confirms');
+    await first;
+
+    // Held after arrival: ends the run the ordinary way.
+    fakeNow = 20000;
+    let settledSecond = null;
+    const second = confirm({
+      title: 'End this run?', confirmLabel: 'Retire run', danger: true, holdToConfirm: true,
+    }).then((v) => { settledSecond = v; });
+    pumpUiFrame(fakeNow); // arrival frame
+    const okSecond = okKey();
+    okSecond.focus();
+    key(okSecond, 'keydown', 'Enter');
+    fakeNow += DESTRUCTIVE_HOLD_MS + 50;
+    pumpUiFrame(fakeNow);
+    key(okSecond, 'keyup', 'Enter');
+    await new Promise((resolve) => setTimeout(resolve, 220));
+    assert.equal(settledSecond, true, 'a hold after arrival confirms');
+    await second;
+  } finally {
+    dismissConfirm();
+    performance.now = realNow;
+    stage.destroy();
+  }
+  console.log('ok   keyboard hold survives dialog arrival, starts only on a fresh press, and ends the run after arrival');
 }
 
 for (const app of [...openApps]) app.dispose();

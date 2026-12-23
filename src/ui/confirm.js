@@ -194,6 +194,11 @@ export function confirm(opts) {
   }
   // Danger dialogs default to Cancel so a stray Enter never commits an irreversible action.
   let initialFocus = opts.danger ? cancelBtn : okBtn;
+  // A keyboard hold in flight on the confirm key (fresh press on okBtn, key still down):
+  // arrival focus recovery must not move focus away mid-hold, or the blur cancels the hold
+  // the player is still pressing. Repeats never set this — a hold starts from a key press.
+  let holdKeyHeld = false;
+  let onHoldKeyUp = null;
   if (Array.isArray(opts.choices) && opts.choices.length) {
     const keys = dialog.querySelector('.sf-confirm__keys');
     keys.textContent = '';
@@ -221,6 +226,7 @@ export function confirm(opts) {
   }
   const focusInitial = () => {
     if (root._sfConfirmToken !== token) return;
+    if (holdKeyHeld) return;
     // A long run card should open at its question, with a reachable first
     // choice. Focusing Fly would otherwise scroll past the stakes.
     const firstWager = opts.render && dialog.scrollHeight > dialog.clientHeight
@@ -230,6 +236,7 @@ export function confirm(opts) {
   };
   const onFocusIn = (ev) => {
     if (settled || root._sfConfirmToken !== token || dialog.contains(ev.target)) return;
+    if (holdKeyHeld) return;
     ev.stopPropagation();
     focusInitial();
   };
@@ -276,6 +283,8 @@ export function confirm(opts) {
   const close = (v) => {
     if (settled) return;
     settled = true;
+    holdKeyHeld = false;
+    if (onHoldKeyUp) { document.removeEventListener('keyup', onHoldKeyUp, true); onHoldKeyUp = null; }
     confirmationHold?.dispose();
     // Release the Stage seat first — keepEl leaves the root mounted for its exit beat; the
     // emptied root is :empty (display:none) once teardown clears it, and a queued prompt that
@@ -323,7 +332,14 @@ export function confirm(opts) {
   _openResolver = close;
   _openDismissValue = dismissValue;
 
-  if (needsHold) confirmationHold = bindDestructiveHold(okBtn, { onFire: () => close(true) });
+  if (needsHold) {
+    const confirmKeys = (ev) => ev.key === 'Enter' || ev.key === ' ' || ev.key === 'Spacebar';
+    okBtn.addEventListener('keydown', (ev) => { if (confirmKeys(ev) && !ev.repeat) holdKeyHeld = true; });
+    onHoldKeyUp = (ev) => { if (confirmKeys(ev)) holdKeyHeld = false; };
+    okBtn.addEventListener('keyup', onHoldKeyUp);
+    document.addEventListener('keyup', onHoldKeyUp, true);
+    confirmationHold = bindDestructiveHold(okBtn, { onFire: () => close(true) });
+  }
   else okBtn.addEventListener('click', (ev) => { ev.stopPropagation(); close(true); });
   cancelBtn.addEventListener('click', (ev) => {
     // cancelValue stays overridable (First Light's calm preset rides the cancel key); the
