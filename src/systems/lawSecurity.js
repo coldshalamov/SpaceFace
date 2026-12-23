@@ -108,6 +108,7 @@ import {
   entityIndexLaneVersion,
 } from '../world/livingWorldViews.js';
 import { counted } from '../core/numberFormat.js';
+import { isWorkingHull } from '../data/trafficPresentationReads.js';
 import { openingContactGrace } from '../onboarding/openingQuiet.js';
 import { queryLane, queryTagged, queryTypes, registerEntityTag } from '../core/entityQuery.js';
 
@@ -1296,6 +1297,9 @@ export const lawSecurity = {
 
     const targetProtected = target.id === state.playerId || isLawful(target) || isProtectedCivilian(target);
     if (!targetProtected || isLawful(attacker)) return;
+    // Two launches scraping at the berth is an accident. Tried as piracy it sent interceptors to shoot a
+    // commuter shuttle dead beside a pilot five seconds into a new game.
+    if (payload.origin?.kind === 'collision' && isWorkingHull(attacker)) return;
     // X-02 v4: the onboarding wing's lesson rounds on the player are not a law case while the
     // raid beat is current — no hostile_fire incident, no dispatch. Normal law resumes after it.
     if (attacker.data?.onboardingRaidWing === true && target.id === state.playerId

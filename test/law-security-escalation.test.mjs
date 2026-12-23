@@ -515,6 +515,20 @@ test('an uncredited asteroid collision does not become an armed aggressor', () =
   t.sim.dispose();
 });
 
+test('a scrape between working hulls sends no interceptors; gunfire from the same hull does', () => {
+  const t = boot({ sectorId: HELIOS_SECTOR, security: 0.95, playerPos: { x: 80, z: 0 } });
+  const launch = spawnPirate(t.sim, { pos: { x: 180, z: 0 }, team: 2, factionId: 'faction_free',
+    spawnContext: 'convoy_civilian', archetype: 'fleeing_trader', passive: true });
+  const tug = spawnPirate(t.sim, { pos: { x: 200, z: 0 }, team: 2, factionId: 'faction_free',
+    spawnContext: 'convoy_civilian', archetype: 'fleeing_trader', passive: true });
+  tug.data.trafficRole = 'tug';
+  t.bus.emit('combat:damage', { attackerId: tug.id, targetId: launch.id, applied: 71, origin: { kind: 'collision', id: 'ship' } });
+  assert.equal(t.log.incidentsOpened.length, 0);
+  t.bus.emit('combat:damage', { attackerId: tug.id, targetId: launch.id, applied: 71, origin: { kind: 'weapon' } });
+  assert.equal(t.log.incidentsOpened.length, 1);
+  t.sim.dispose();
+});
+
 test('5. protected hostile fire raises distress, then assigns the nearest patrol after a readable dispatch delay', () => {
   withForbiddenNondeterminism(() => {
     const t = boot({

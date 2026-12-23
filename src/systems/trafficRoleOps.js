@@ -14,6 +14,7 @@ import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { pilotPersonalityDef, pilotPersonalityDrive } from '../data/pilotPersonalities.js';
 import { TRAFFIC_COURSE } from '../data/aiBehaviours.js';
+import { isWorkingHull } from '../data/trafficPresentationReads.js';
 import { queryStepColliders } from '../core/spatialQuery.js';
 import { isMasslineLatchedPickup } from './mining.js';
 import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
@@ -227,7 +228,7 @@ export const trafficRoleOps = {
     // A working hull that scrapes a rock, a crate or its neighbour has had an accident, not an attack. Read
     // as violence, one scrape at Helios made the whole harbour bolt at full burn into the next hull.
     const accident = p.origin?.kind === 'collision'
-      && (!attacker || attacker.type !== 'ship' || attacker.data?.trafficRole != null);
+      && (!attacker || attacker.type !== 'ship' || isWorkingHull(attacker));
     if (!accident) this._recordViolence(x, z, attackerId, victimId, Number.isFinite(state && state.simTime) ? state.simTime : 0, attacker, victim);
     // The spill names what landed: a whip-flung mass reads as the mass, not as gunfire.
     const cause = p.origin && typeof p.origin.kind === 'string' ? p.origin.kind : 'combat_damage';

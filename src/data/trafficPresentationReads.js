@@ -23,6 +23,12 @@ for (const kit of FACTION_KITS) {
 }
 
 
+/** A hull with a harbour trade. When it runs into something that is an accident, not an attack; a raider's ram is. */
+export function isWorkingHull(entity) {
+  const data = entity?.type === 'ship' ? entity.data : null;
+  return data?.trafficRole != null && data.trafficRole !== 'pirate' && data.predationRole !== 'raider';
+}
+
 export const TRAFFIC_ROLES = {
   hauler:   { ship: 'ship_mule',     team: 2, speed: 26, archetype: 'fleeing_trader', weight: 30,
               label: 'Cargo Hauler', docks: true, trades: true },
