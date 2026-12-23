@@ -61,7 +61,7 @@ const STAGE_ZOOM_RING = 1.55;
 // hull's WebGL context is freed once the shell covers the stage.
 const STAGE_HULL_RELEASE_MS = 900;
 
-// The phone page (no stage, no model ring, one scroll) is laid by the phone sheet, so the screen builds it exactly
+// The phone page (poster, no model ring, one scroll) is laid by the phone sheet, so the screen builds it exactly
 // where that sheet applies: the touch flag and the sheet's own media. A touch tablet held upright gets the page the
 // sheet lays; a touch laptop or a tablet held landscape gets the desk stage and the desk rules with it.
 function phonePage() {
@@ -325,13 +325,13 @@ export const newGameScreen = {
     injectNewGameLayouts();
     injectFrontDoorLayouts();
     installShell(rootEl);
-    // One decision, made once: the phone page (no stage, no model ring, one scroll) or the desk stage. Every
+    // One decision, made once: the phone page (poster, no model ring, one scroll) or the desk stage. Every
     // structural branch below reads it, and the sheet keys its desk rules off the class, never off the touch
     // flag: a tablet held landscape or a touch laptop gets the desk stage and the desk rules together.
     const phone = phonePage();
     rootEl.classList.toggle(NEW_GAME_PHONE_CLASS, phone);
     // the desk stage stands in the release yard, gates open
-    if (!phone) this._place = seatPlace(rootEl, 'release-yard');
+    this._place = seatPlace(rootEl, 'release-yard');
 
     // Title. `.sf-ng-header` is an inert hook the layout probe measures.
     const title = el('header', 'k-title sf-ng-header');
@@ -806,7 +806,14 @@ export const newGameScreen = {
     // The three hulls are alternatives, so their names stand as ONE row of choices under the hull
     // (nameRow), apart from the run's rail below: seated round the ring, the two off the front landed on
     // the rail's stops and read as its milestones.
-    this._starterDial = createYardCarousel({ row: starterWords, host: rootEl, anchor: stage, hero: '.orr-ng-hero-box', art, artWidth: 132, mass, modelRing: !phone, nameRow: true,
+    if (phone) {
+      starterWords.classList.add('sf-ng-ships');
+      pick.appendChild(starterWords);
+      for (const button of starterWords.querySelectorAll('.k-word')) {
+        const url = art[button.dataset.action];
+        if (url) button.style.setProperty('--ship', 'url("' + url + '")');
+      }
+    } else this._starterDial = createYardCarousel({ row: starterWords, host: rootEl, anchor: stage, hero: '.orr-ng-hero-box', art, artWidth: 132, mass, modelRing: true, nameRow: true,
       onModelsReady: (ok) => { stage.classList.toggle('orr-ng--models', !!ok); },
       onTurn: (i0, i1, f) => {
         // the poster crossfade between two hulls; the six-stat sheet is repainted on settle
@@ -879,7 +886,7 @@ export const newGameScreen = {
       // last visible difficulty/hull choice. Every field and hull instrument remains reachable.
       const scroll = el('div', 'sf-ng-scroll');
       for (const node of [...rootEl.children]) {
-        if (node !== foot && node !== launchError) scroll.appendChild(node);
+        if (node !== this._place?.el && node !== foot && node !== launchError) scroll.appendChild(node);
       }
       rootEl.insertBefore(scroll, launchError);
     }
