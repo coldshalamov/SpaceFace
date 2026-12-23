@@ -6,6 +6,7 @@
 // (role 'smuggler', the slot is picked by hash32 in the roster). The scrub is owned by
 // the fence desk through `ui:talkContact`; explicit chart choices open the map in barContacts.
 // This file never moves heat, credits, trust or discovery.
+import { CAST_BY_FENCE } from '../../data/cast/index.js';
 import { clinicFreightReadout } from '../../data/clinicFreightReadout.js';
 import { SECTORS } from '../../data/sectors.js';
 import { deniableBoardEpoch } from '../../data/deniableAftermath.js';
@@ -70,6 +71,7 @@ export function fenceBarContact(stationId, state) {
     factionId: fence.factionId,
     line: fenceLine(fence, fenceSituation(row, deniableBoardEpoch(state))),
     fenceId: fence.id,
+    ...(CAST_BY_FENCE[fence.id] ? { portraitKey: CAST_BY_FENCE[fence.id].key } : {}),
     choices,
   };
 }

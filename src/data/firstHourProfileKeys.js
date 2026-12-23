@@ -15,6 +15,8 @@
 // system may write during play but no gameplay reads: the replay snapshot leaves it out of
 // the canonical hash. A `mission_save` row without that flag is sim state and stays in.
 
+const NO_DEEDS = Object.freeze({ relics: 0, wanted: 0, claims: 0, hulls: 0, deaths: 0, pitBosses: 0 });
+
 const SEED_ROWS = Object.freeze([
   Object.freeze({ key: 'completedFirstHour', store: 'profile', default: false }),
   // How many times each enemy tell's answer chip has shown on this profile ({ FLYBY: 2, … }): the
@@ -38,6 +40,13 @@ const SEED_ROWS = Object.freeze([
     saveOnly: true,
     default: Object.freeze({}),
   }),
+  // What this pilot has done, in either door. Read by every speaker in src/data/cast.
+  Object.freeze({ key: 'pilotDeeds', store: 'crucible_meta', default: NO_DEEDS }),
+  // What Madame Kiln last knew of those deeds, and how many of each list she has used. Read by Kiln.
+  Object.freeze({ key: 'kilnSeen', store: 'crucible_meta', default: Object.freeze({ deeds: NO_DEEDS, used: NO_DEEDS }) }),
+  // The same record for every Adventure speaker ({ kael: { deeds, used, pending? } }). Read by
+  // src/systems/castNotices.js and the bar.
+  Object.freeze({ key: 'castSeen', store: 'mission_save', saveOnly: true, default: Object.freeze({}) }),
 ]);
 
 export const FIRST_HOUR_PROFILE_KEYS = SEED_ROWS;

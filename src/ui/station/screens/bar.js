@@ -79,6 +79,7 @@ import { markStationControl, stationControlAttrs, stationControlLabel } from '..
 import { requestUiFrame } from '../../uiFrameClock.js';
 import { openingJob } from '../../../onboarding/openingQuiet.js';
 import { playerFacingContractTitle } from '../../../data/contractTitle.js';
+import { castPendingLine } from '../../../systems/castNotices.js';
 
 const STYLE_ID = 'sf-station-bar-fh';
 function ensureBarStyle() {
@@ -563,7 +564,8 @@ export function createBarScreen(ctx) {
     try {
       // A regular you have met speaks their advanced line first — the visit ladder answers
       // with what changed since last time; the flat memory sentence stays the fallback.
-      memLine = barRegularStoryLine(c, state, sid())
+      // Before either, the one thing you did that they have been waiting to mention.
+      memLine = castPendingLine(state, c) || barRegularStoryLine(c, state, sid())
         || stationContactMemoryLine(memory, c.line) || c.line || '';
     } catch (_) { memLine = c.line || ''; }
     // A contact with something to say about the pilot says it first, even if you have met before.

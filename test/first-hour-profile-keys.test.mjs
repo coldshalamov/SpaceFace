@@ -37,7 +37,7 @@ function preChangeMissionBag(extra = {}) {
   };
 }
 
-test('the table includes the Adventure completion row and one owner per store', () => {
+test('the table lists every first-hour row and its store', () => {
   assert.deepEqual(
     FIRST_HOUR_PROFILE_KEYS.map(({ key, store, default: def }) => [key, store, def]),
     [
@@ -48,10 +48,13 @@ test('the table includes the Adventure completion row and one owner per store', 
       ['verbsDone', 'crucible_meta', { rope: 0, throw: 0, tab: 0, tk: 0, pull: 0, shove: 0, pin: 0, bomb: 0, plow: 0 }],
       ['toolsSeen', 'crucible_meta', {}],
       ['episodes', 'mission_save', {}],
+      ['pilotDeeds', 'crucible_meta', { relics: 0, wanted: 0, claims: 0, hulls: 0, deaths: 0, pitBosses: 0 }],
+      ['kilnSeen', 'crucible_meta', { deeds: { relics: 0, wanted: 0, claims: 0, hulls: 0, deaths: 0, pitBosses: 0 }, used: { relics: 0, wanted: 0, claims: 0, hulls: 0, deaths: 0, pitBosses: 0 } }],
+      ['castSeen', 'mission_save', {}],
     ],
   );
-  assert.equal(firstHourRowsFor('crucible_meta').length, 3);
-  assert.equal(firstHourRowsFor('mission_save').length, 1);
+  assert.equal(firstHourRowsFor('crucible_meta').length, 5);
+  assert.equal(firstHourRowsFor('mission_save').length, 2);
   assert.equal(firstHourRowsFor('profile').length, 3);
 });
 
@@ -149,10 +152,11 @@ test('an old profile that already played counts as having started a run', () => 
   assert.equal(explicit.runsStarted, 0, 'an explicit saved counters always wins');
 });
 
-test('the mission bag carries episodes through the real save carrier', () => {
+test('the mission bag carries episodes and what the cast knows through the real save carrier', () => {
   const state = createGameState(4242);
+  const castSeen = { kael: { deeds: { relics: 1 }, used: { relics: 1 } } };
   state.missions = normalizeFirstHourMissionRows(preChangeMissionBag({
-    episodes: { 'yard-raid-round': { clearedAt: 12 } },
+    episodes: { 'yard-raid-round': { clearedAt: 12 } }, castSeen,
   }));
   const bus = { emit() {}, on() { return () => {}; } };
   const carrier = Object.assign({}, missions, { state, bus, helpers: {} });
@@ -165,6 +169,10 @@ test('the mission bag carries episodes through the real save carrier', () => {
   loader.deserialize(JSON.parse(JSON.stringify(written)));
   assert.deepEqual(loadedState.missions.episodes, { 'yard-raid-round': { clearedAt: 12 } },
     'the whitelist loader restores the saved entry map');
+  assert.deepEqual(loadedState.missions.castSeen, castSeen);
+  delete written.castSeen;
+  loader.deserialize(JSON.parse(JSON.stringify(written)));
+  assert.deepEqual(loadedState.missions.castSeen, {}, 'a save from before the cast remembers loads with nobody met');
   assert.deepEqual(normalizeFirstHourMissionRows(loadedState.missions).episodes,
     { 'yard-raid-round': { clearedAt: 12 } }, 'the save:loaded normalizer keeps it');
 });
@@ -174,8 +182,10 @@ test('a New Game starts the mission bag with the first-hour defaults', () => {
   const sys = Object.assign({}, missions, { state });
   // Seed progress so the delete has something real to clear: the open-map default keeps entries.
   state.missions.episodes = { x: {} };
+  state.missions.castSeen = { kael: {} };
   sys.newGame({ campaign: false });
   assert.deepEqual(state.missions.episodes, {}, 'no episode progress leaks into a new game');
+  assert.deepEqual(state.missions.castSeen, {}, 'a new campaign is a new acquaintance');
 });
 
 test('a second load is a no-op', () => {

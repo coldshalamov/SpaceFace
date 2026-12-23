@@ -25,6 +25,7 @@ import { playerProfile } from '../save/store/playerProfile.js';
 import { hash32, wrapAngle } from '../core/rng.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 import { applyFirstHourDefaults, firstHourRowsFor } from '../data/firstHourProfileKeys.js';
+import { CAST_DEED_KEYS } from '../data/cast/index.js';
 import { SWARM_TOOL_CARDS, SWARM_TOOL_ROUNDS, swarmToolShown } from '../data/pilotRecord.js';
 import { evaluateUnlocks } from './survivalUnlocks.js';
 import { isAuthoredCourseVictory } from '../data/survivalCourse.js';
@@ -1404,6 +1405,18 @@ export function recordFirstHourVerb(verb) {
   return saveCrucibleMeta(profile);
 }
 
+/** The six things the cast remembers a pilot for. One count, read by both doors. */
+export function recordPilotDeed(deed, storage = liveStorage()) {
+  if (!CAST_DEED_KEYS.includes(deed)) return false;
+  const profile = loadCrucibleMeta(storage);
+  profile.pilotDeeds[deed] += 1;
+  return saveCrucibleMeta(profile, storage);
+}
+
+export function readPilotDeeds(storage = liveStorage()) {
+  return loadCrucibleMeta(storage).pilotDeeds;
+}
+
 /** Same receipts on both buses: the page reveals immediately, only the sim persists. */
 export function bindToolDiscoveries(bus, state, meet) {
   const offs = [
@@ -1829,11 +1842,11 @@ export function mergeCrucibleProfiles(primary, secondary) {
   // First-hour additive counters are monotonic proof of use: preserve the higher side
   // instead of letting the empty-profile default reset a counter another shell advanced.
   out.runsStarted = mergeInt(a.runsStarted, b.runsStarted);
-  for (const bag of ['verbsDone', 'toolsSeen']) {
-    for (const key of new Set([...Object.keys(a[bag]), ...Object.keys(b[bag])])) {
-      out[bag][key] = mergeInt(a[bag][key], b[bag][key]);
-    }
-  }
+  const mergeCounts = (into, x, y) => {
+    for (const key of new Set([...Object.keys(x), ...Object.keys(y)])) into[key] = mergeInt(x[key], y[key]);
+  };
+  for (const bag of ['verbsDone', 'toolsSeen', 'pilotDeeds']) mergeCounts(out[bag], a[bag], b[bag]);
+  for (const part of ['deeds', 'used']) mergeCounts(out.kilnSeen[part], a.kilnSeen[part], b.kilnSeen[part]);
   // Unknown top-level keys (a newer schema riding inside the bag) pass through; the imported
   // copy wins a conflict, matching migrateProfile's own passthrough rule.
   for (const key of Object.keys(b)) {

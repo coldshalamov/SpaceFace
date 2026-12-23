@@ -120,6 +120,7 @@ import { palletJack } from '../systems/palletJack.js';
 import { secondRinse } from '../systems/secondRinse.js';
 import { survivorPod } from '../systems/survivorPod.js';
 import { quill } from '../systems/quill.js';
+import { castNotices } from '../systems/castNotices.js';
 import { factions } from '../systems/factions.js';
 import { massSignature } from '../systems/massSignature.js';
 import { lineHeads } from '../systems/lineHeads.js';
@@ -463,6 +464,7 @@ function createLookup(options) {
     ...(!options.door || options.door === 'flight' ? [['holdfast', options.holdfast]] : []),
     ...(!options.door || options.door === 'flight' ? [['bellhop', options.bellhop]] : []),
     ...(!options.door || options.door === 'flight' ? [['practiceYard', options.practiceYard]] : []),
+    ['castNotices', castNotices],
     ...(!options.door || options.door === 'flight' ? [['gravedigger', options.gravedigger]] : []),
     ...(!options.door || options.door === 'flight' ? [['recoveryEncounter', options.recoveryEncounter]] : []),
     ['factions', factions],

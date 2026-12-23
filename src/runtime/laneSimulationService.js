@@ -2379,6 +2379,8 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       }
     });
     const offAccepted = bus.on('mission:accepted', () => host.domainDiffer.invalidateLeaf('missions'));
+    // The bar's waiting lines are picked at the dock, just before the worker pauses.
+    const offCastBar = bus.on('cast:barLines', () => host.domainDiffer.invalidateLeaf('missions'));
     // Terminal settlement mutates the receipt/history root before its canonical event;
     // a paused worker may have no later tick on which the cold root could publish.
     const offTerminal = ['mission:completed', 'mission:failed', 'mission:expired']
@@ -2444,7 +2446,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       }));
     const offModuleSold = bus.on('module:sold', () => host.domainDiffer.invalidateLeaf('player.moduleInventory'));
     host.missionBoardMirrorUnsubscribe = () => {
-      offBoardUpdate(); offAccepted();
+      offBoardUpdate(); offAccepted(); offCastBar();
       for (const off of offTerminal) off();
       offRep();
       offCraftFitting(); offFitFitting();
