@@ -25,11 +25,13 @@
 //
 // USAGE NOTES. Loads only the real renderer (scripts/engine/world-stills/host.html) over a replayed simulation state; no
 // title, menus or loading screens. Pixels are pinned to this machine's GPU (headless Chromium, ANGLE/D3D11), so record and
-// check on the same machine, close together. Flags: --jobs=N (parallel browsers, default 1), --delta, --threshold (% of
-// pixels). Env: WS_NORENDER=1 (population digest only), WS_VERBOSE=1 (facts + scene diagnostics), WS_SOFTWARE=1 (SwiftShader).
+// check on the same machine, close together. Flags: --delta, --threshold (% of pixels).
+// Env: WS_NORENDER=1 (population digest only), WS_VERBOSE=1 (facts + scene diagnostics), WS_SOFTWARE=1 (SwiftShader).
 // A FAIL line with "SIM MOVED" means the simulation changed under the still (re-record); a machine busy with other work can
 // leave a scene unfinished at the load cap, in which case the still is retried once. Expected PNGs live in
 // design/program/engine/stills/ (kept untracked); diffs and actuals go to .devshots/world-stills/diff/.
+// One warm browser serves a whole run (STRUCT-PICTURES-IN-SECONDS): a fresh page per still, serial
+// always -- --jobs=N is accepted but ignored, because the laptop crashes under parallel boots.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -239,19 +241,56 @@ const SOFTWARE_ARGS = ['--use-angle=swiftshader', '--use-gl=angle', '--enable-un
 const GPU_ARGS = ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--force-color-profile=srgb', '--disable-lcd-text'];
 const CHROMIUM_ARGS = process.env.WS_SOFTWARE ? SOFTWARE_ARGS : GPU_ARGS;
 
-async function shootGroup(server, pw, replay, stills, log, flags = {}) {
+/** The WebGL renderer string a fresh page really gets (ANGLE/D3D11 hardware or SwiftShader). */
+async function probeWebglRenderer(browser) {
+  let page = null;
+  try {
+    page = await browser.newPage();
+    return await page.evaluate(() => {
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
+      if (!gl) return 'no WebGL context';
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      return ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : String(gl.getParameter(gl.RENDERER));
+    });
+  } catch {
+    return 'probe failed';
+  } finally {
+    if (page) await page.close().catch(() => {});
+  }
+}
+
+/**
+ * STRUCT-PICTURES-IN-SECONDS: the ANGLE/D3D11 flags are useless in Playwright's
+ * headless shell, which only ever brings SwiftShader — the stills came out on the
+ * software path while the header claimed the GPU. Print the renderer actually
+ * gotten; when it is software (and software was not asked for), relaunch the full
+ * Chromium build in new-headless mode, as scripts/lib/quietLaunch.mjs does.
+ */
+async function launchStillBrowser(pw, chromiumArgs) {
+  let browser = await pw.chromium.launch({ headless: true, args: chromiumArgs });
+  const renderer = await probeWebglRenderer(browser);
+  console.log(`world-stills: WebGL renderer: ${renderer}`);
+  if (!process.env.WS_SOFTWARE && /swiftshader|software/i.test(renderer)) {
+    console.log('world-stills: software renderer; relaunching full Chromium (new headless)');
+    await browser.close().catch(() => {});
+    browser = await pw.chromium.launch({ headless: true, channel: 'chromium', args: [...chromiumArgs, '--headless=new'] });
+    console.log(`world-stills: WebGL renderer (full Chromium): ${await probeWebglRenderer(browser)}`);
+  }
+  return browser;
+}
+
+async function shootGroup(context, server, replay, stills, log, flags = {}) {
   const manifest = JSON.parse(readFileSync(MANIFEST, 'utf8'));
   const spec = specForStill(stills[0], manifest);
-  // The frame bench asks for an explicit GC at its heap sample points; ordinary stills keep
-  // the plain launch flags so their pictures stay comparable with recorded ones.
-  const chromiumArgs = flags.time ? [...CHROMIUM_ARGS, '--js-flags=--expose-gc'] : CHROMIUM_ARGS;
-  const browser = await pw.chromium.launch({ headless: true, args: chromiumArgs });
   const out = [];
+  // One warm browser serves the whole batch (STRUCT-PICTURES-IN-SECONDS): the context is created
+  // once per batch, so every still after the first loads the ~19 MB renderer module graph from the
+  // shared cache instead of re-downloading it in a cold browser. Each still still gets a fresh page
+  // — a cold JS realm, its own init scripts and its own flags — so the photographed picture is
+  // exactly what the old per-still browser produced.
+  const page = await context.newPage();
   try {
-    // WS_VIEWPORT=1920x1080 looks at the world as a player's window shows it (the default 1280x720 hides any
-    // difference between the drawing buffer and the display); WS_SHOT=1 also writes the composited page.
-    const [vw, vh] = String(process.env.WS_VIEWPORT || '1280x720').split('x').map(Number);
-    const page = await browser.newPage({ viewport: { width: vw > 0 ? vw : 1280, height: vh > 0 ? vh : 720 }, deviceScaleFactor: 1 });
     page.on('console', (m) => { if (m.type() === 'error' || process.env.WS_VERBOSE) log(`  [${replay}] ${m.type()}: ${m.text().slice(0, 240)}`); });
     page.on('pageerror', (e) => log(`  [${replay}] pageerror ${String(e).slice(0, 400)}`));
     const gpuErrors = new Set();
@@ -313,17 +352,21 @@ async function shootGroup(server, pw, replay, stills, log, flags = {}) {
         return window.__programSources;
       }) : null;
 
-      out.push({ still, digest, pop, facts, settle, gpuErrors: [...gpuErrors], sources, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png: Buffer.from(cap.png.split(',')[1], 'base64'),
+      const png = Buffer.from(cap.png.split(',')[1], 'base64');
+      // Save each still as it is drawn (STRUCT-PICTURES-IN-SECONDS): a killed or
+      // timed-out run keeps every picture already taken instead of losing the batch.
+      writeFileSync(join(WORK, `${still.id}.png`), png);
+      out.push({ still, digest, pop, facts, settle, gpuErrors: [...gpuErrors], sources, submittedFrame: cap.submittedFrame, postPath: cap.postPath, draw: cap.draw, fallbacks: cap.fallbacks ?? facts.fallbacks ?? 0, png,
         ms: { boot: t1 - t0, sim: simMs, render: Date.now() - t2 } });
     }
-  } finally { await browser.close(); }
+  } finally { await page.close(); }
   return out;
 }
 
 async function scan(replay, step) {
   const server = await startBenchServer(); const pw = await loadPlaywright();
   const spec = JSON.parse(readFileSync(MANIFEST, 'utf8')).replays.find((r) => r.id === replay);
-  const browser = await pw.chromium.launch({ headless: true, args: CHROMIUM_ARGS });
+  const browser = await launchStillBrowser(pw, CHROMIUM_ARGS);
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
     await page.addInitScript(() => { window.__noRender = true; });
@@ -392,13 +435,36 @@ async function runAll(wanted, flags = {}) {
   const pw = await loadPlaywright();
   const groups = new Map();
   for (const s of wanted) groups.set(s.id, [s]);
-  const limit = flags.census ? 1 : Math.max(1, Number(argv.jobs) || 1);
+  // The laptop crashes under bursts of heavy processes, so captures are serial no matter what
+  // --jobs asks for: one browser process for the whole batch, one still at a time. A batch that
+  // used to pay N browser boots now pays one, and the shared context serves the module graph
+  // of every still after the first from cache. `time` (frame bench) and `gpu` already forced
+  // serial; this makes it the only mode.
+  const limit = 1;
+  if (flags.census) console.log('world-stills: census runs one opening at a time');
+  else if (Number(argv.jobs) > 1) console.log(`world-stills: --jobs=${argv.jobs} ignored; captures are serial (one warm browser, one still at a time)`);
   const queue = [...groups]; const results = [];
+  let browser = null, context = null;
+  const openBatch = async () => {
+    // The frame bench asks for an explicit GC at its heap sample points; ordinary stills keep
+    // the plain launch flags so their pictures stay comparable with recorded ones.
+    const chromiumArgs = flags.time ? [...CHROMIUM_ARGS, '--js-flags=--expose-gc'] : CHROMIUM_ARGS;
+    browser = await launchStillBrowser(pw, chromiumArgs);
+    // WS_VIEWPORT=1920x1080 looks at the world as a player's window shows it (the default 1280x720 hides any
+    // difference between the drawing buffer and the display); WS_SHOT=1 also writes the composited page.
+    const [vw, vh] = String(process.env.WS_VIEWPORT || '1280x720').split('x').map(Number);
+    context = await browser.newContext({ viewport: { width: vw > 0 ? vw : 1280, height: vh > 0 ? vh : 720 }, deviceScaleFactor: 1 });
+  };
+  const closeBatch = async () => {
+    try { if (context) await context.close(); } catch { /* already gone */ }
+    try { if (browser) await browser.close(); } catch { /* already gone */ }
+    context = null; browser = null;
+  };
   const worker = async () => { while (queue.length) { const [, stills] = queue.shift();
     // The checkout is shared and source files change under the server; one retry rides out a half-written file.
     for (let attempt = 1; ; attempt++) {
       try {
-        const got = await shootGroup(server, pw, stills[0].replay, stills, console.log, { ...flags, ...(stills[0].look || {}) });
+        const got = await shootGroup(context, server, stills[0].replay, stills, console.log, { ...flags, ...(stills[0].look || {}) });
         // A scene that never finished loading inside the cap (machine busy) is not a picture to judge; try once more.
         if (got.some((g) => g.settle?.settled === false)) {
           if (attempt < 2) { console.log(`  retry ${stills[0].id}: scene still loading at the cap`); continue; }
@@ -410,6 +476,9 @@ async function runAll(wanted, flags = {}) {
         results.push(...got); break;
       }
       catch (error) {
+        // A browser that died mid-batch (GPU process crash) must not poison the stills behind it:
+        // reopen a warm browser before the next attempt or the next still.
+        if (browser && !browser.isConnected()) { console.log('  the batch browser died; reopening'); await closeBatch(); await openBatch(); }
         const message = String(error.message || error).split('\n');
         const site = message.find((line) => /^\s+at https?:|^\s+at .* \(https?:/.test(line));
         const msg = [message[0].slice(0, 200), site?.trim()].filter(Boolean).join(' ');
@@ -418,7 +487,13 @@ async function runAll(wanted, flags = {}) {
         await new Promise((r) => setTimeout(r, 4000));
       }
     } } };
-  try { await Promise.all(Array.from({ length: limit }, worker)); } finally { await server.close(); }
+  try {
+    await openBatch();
+    await worker();
+  } finally {
+    await closeBatch();
+    await server.close();
+  }
   return results.sort((x, y) => STILLS.indexOf(x.still) - STILLS.indexOf(y.still));
 }
 
