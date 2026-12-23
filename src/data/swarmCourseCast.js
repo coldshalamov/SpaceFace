@@ -243,19 +243,18 @@ export const SWARM_COURSE_CAST = Object.freeze([
     answerVerb: 'throw',
     question: 'After the broadside, throw a Dart into its jaw.',
   }),
-  recipeRound(6, [W('bruiser_brawler', 5), W('wasp_swarmer', 3), W('choir_zealot', 2)], {
-    // Two lines of chargers. Leave room for a sidestep before the named Bruiser commits.
+  recipeRound(6, [W('wasp_swarmer', 6), W('bruiser_brawler', 2), W('choir_zealot', 2)], {
+    // Leave a gap in one file and a trailing target in the other.
     groups: [
       { cast: [{ enemyId: 'wasp_swarmer', count: 3 }], entrance: { gateIndex: 0, atTick: 0 }, formation: 'river' },
       { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { gate: 'se', atTick: 252, distance: 250 }, formation: 'river' },
-      { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { gate: 'se', atTick: 252, distance: 370 }, formation: 'river' },
       { cast: [{ enemyId: 'bruiser_brawler', count: 1 }], entrance: { gate: 'diagonal_b', atTick: 252, distance: 250 }, formation: 'river' },
       { cast: [{ enemyId: 'bruiser_brawler', count: 1, role: 'elite' }],
         entrance: { gate: 'diagonal_b', atTick: 264, distance: 370, staged: true }, formation: 'solo' },
-      { cast: [{ enemyId: 'wasp_swarmer', count: 2 }, { enemyId: 'choir_zealot', count: 1 }],
+      { cast: [{ enemyId: 'wasp_swarmer', count: 3 }, { enemyId: 'choir_zealot', count: 1 }],
         entrance: { gate: 'se', atTick: 252 }, formation: 'escort' },
     ],
-  }, 'Slip between the two lines. Bank a shot into the trailing Bruiser, or throw the lead into it.'),
+  }, 'Collect a dead Bruiser on the haul and throw it at the next one.'),
   recipeRound(7, [W('lancer_sniper', 6), W('wasp_swarmer', 4)], {
     // Reach + Rush: the first Lancer of the run steps out alone, its battery follows to the edges,
     // and Wasps in the middle keep you moving.

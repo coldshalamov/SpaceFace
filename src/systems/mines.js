@@ -53,9 +53,8 @@ export const MINE_STRIKE_MIN_SPEED = 25;
 /** Sim seconds between strike band lines — one throw that clears a fence says it once. */
 export const MINE_STRIKE_LINE_GAP_S = 6;
 /**
- * Bodies that can be hurled into a fence: rock, hulk and hull — never a mine itself. Cargo
- * (payload/pod) is deliberately not a striker: a pod's damage is a cargo-loss and law event
- * its own recovery owners keep, and a strike fuze must not fabricate one.
+ * Rock, hulk and hull. Loose cargo stays outside this query. A crate carrying a
+ * haul can sweep a mine separately, without fabricating cargo damage.
  */
 const STRIKE_MASK = STEP_MASK.CRAFT | STEP_MASK.MASS | STEP_MASK.FOOTPRINT;
 const STRIKE_LINES = Object.freeze({
@@ -550,6 +549,10 @@ export const mines = {
     const scratch = this._strikeScratch || (this._strikeScratch = []);
     const travel = Math.hypot(mvx, mvz) * stepS;
     const candidates = queryStepCandidates(state, mine.pos, mineRadius + travel, scratch, STRIKE_MASK, null, stepS);
+    // A freight crate is a payload, outside the craft and mass index. Test only
+    // the two possible cores, without admitting ordinary loose cargo or bolts.
+    addPayloadCore(state, state.haul, candidates);
+    addPayloadCore(state, state.haulFlying, candidates);
     let best = null;
     let bestGap = Infinity;
     let bestSpeed = 0;
@@ -592,7 +595,8 @@ export const mines = {
         pos: { x: mine.pos.x, z: mine.pos.z },
       });
     }
-    this._triggerMine(state, mine, data, body, { attackerId: state.playerId, struck: true });
+    this._triggerMine(state, mine, data, body, { attackerId: state.playerId, struck: true,
+      sweptByHaul: body._haul === 'core' || body._haul === 'aboard' });
     this._tellStrike(state, strike.custody);
   },
 
@@ -612,9 +616,9 @@ export const mines = {
     if (data.triggered || mine.alive === false || !(mine.hull > 0)) return;
     data.triggered = true;
     const struck = !!(opts && opts.struck);
-    const damage = victim ? data.blastDamage || MINE_BLAST_DAMAGE : 0;
+    const damage = victim && !opts?.sweptByHaul ? data.blastDamage || MINE_BLAST_DAMAGE : 0;
     const targetId = victim?.id ?? null;
-    const packet = victim && scalarHitToDamagePacket({
+    const packet = damage && scalarHitToDamagePacket({
       damage,
       damageType: 'explosive',
       pos: { x: victim.pos.x, z: victim.pos.z },
@@ -623,7 +627,7 @@ export const mines = {
     // allowAnyTarget not required for ships; mines themselves use hull via projectile:hit path.
     const arenaPlayerAssisted = data.ownerId === 'survival-arena' && victim && victim.id !== state.playerId
       && state.playerId != null && readPlayerAssistChain(victim, state, { observeOnly: true }) != null;
-    const request = victim && {
+    const request = packet && {
       // A mine in the player's custody (thrown or field-turned) or an arena mine tripped by a
       // body the player put there pays the player's credit; a loyal one stays its layer's ordnance.
       attackerId: opts && opts.attackerId != null ? opts.attackerId
@@ -759,6 +763,21 @@ function segmentGapToOrigin(ax, az, bx, bz) {
   return Math.hypot(ax + dx * t, az + dz * t);
 }
 
+function addPayloadCore(state, haul, candidates) {
+  if (haul?.coreId == null) return;
+  const core = state.entities.get(haul.coreId);
+  if (core?.type === 'payload' && core._haul === 'core' && (core.occupantGeneration ?? null) === haul.coreGen) {
+    candidates.push(core);
+  }
+}
+
+function carriesBody(haul, body) {
+  if (haul?.coreId == null) return false;
+  const gen = body.occupantGeneration ?? null;
+  if (body._haul === 'core') return haul.coreId === body.id && haul.coreGen === gen;
+  return haul.ships.some(ship => ship.id === body.id && ship.gen === gen);
+}
+
 function strikeBodyRadius(body) {
   return Number.isFinite(body && body.radius) && body.radius > 0 ? body.radius : 0;
 }
@@ -795,6 +814,11 @@ function mineFightsForPilot(state, mine, data) {
  * this exact wreck life. Anything else — drift, a field pile, an NPC throw — is not custody.
  */
 function strikeCustody(state, body, playerId) {
+  if (body._haul === 'core' || body._haul === 'aboard') {
+    if (carriesBody(state.haul, body)) return 'line';
+    if (carriesBody(state.haulFlying, body)) return 'throw';
+    return null;
+  }
   const tether = state.player && state.player.tether;
   if (tether && tether.active === true && tether.targetId != null
     && String(tether.targetId) === String(body.id)) return 'line';

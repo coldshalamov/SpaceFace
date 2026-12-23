@@ -259,6 +259,11 @@ test('the materialization path fields exactly the cast — scheduled and stream 
       }
     }
     const events = materialized(h);
+    if (w === 6) {
+      const wasps = events.filter(e => e.payload.enemyId === 'wasp_swarmer')
+        .reduce((n, e) => n + e.payload.admitted, 0);
+      assert.ok(wasps >= 12, `round six needs ammunition, saw ${wasps} Wasps`);
+    }
     // Round 1 owes exactly its authored cast (design/game/12 "ten Wasps"): two arrivals, no stream.
     const exact = swarmCastQuota(w, swarmCastFor(w)) > 0;
     assert.ok(events.length >= (exact ? 2 : 3), `round ${w} materialized a real wave (${events.length} receipts)`);
@@ -381,12 +386,13 @@ test('rounds 4 and 6 field the bodies those cards describe', () => {
   assert.equal(plated.length, 1);
   assert.equal(plated[0].atOwedLeft, 10, 'the heaviest ship comes last');
   assert.ok(plated[0].weaponDamageMult < 1, 'the round-four Bruiser sheds guns on its plate');
-  const files = swarmCastFor(6).packages.filter((pkg) => pkg.enemyId === 'bruiser_brawler');
-  for (const gate of ['se', 'diagonal_b']) {
-    const depths = files.filter((pkg) => pkg.gate === gate).map((pkg) => pkg.distance);
-    assert.equal(depths.length, 2, `${gate} sends a lead and a trailing Bruiser`);
-    assert.ok(depths[1] > depths[0], `${gate}'s second Bruiser trails the first`);
-  }
+  const { packages } = swarmCastFor(6);
+  const count = id => packages.reduce((n, p) => n + (p.enemyId === id ? p.count : 0), 0);
+  assert.deepEqual(['bruiser_brawler', 'wasp_swarmer', 'choir_zealot'].map(count), [3, 6, 1]);
+  const plan = planWave({ seed: SEED, arenaId: ARENA, wave: 6, ruleset: 'swarm' });
+  assert.equal(plan.swarm.killTarget, 26);
+  assert.deepEqual(plan.swarm.roster.map(r => [r.enemyId, r.weight]),
+    [['wasp_swarmer', 6], ['bruiser_brawler', 2], ['choir_zealot', 2]]);
 });
 
 test('the open ladder past the course is the generated wave it always was', () => {

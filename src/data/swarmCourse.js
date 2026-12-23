@@ -110,16 +110,16 @@ export const SWARM_COURSE = Object.freeze([
   courseRound(5, 'Iron Maw', 'Throw right after its broadside.', null, null,
     roomSpec('boss', ['furnace'])),
   // A slow cross-lean makes straight charges miss the pilot who sidesteps.
-  courseRound(6, 'The Charge', 'They charge straight. Be somewhere else.', null,
+  courseRound(6, 'The Charge', 'Get a dead Bruiser stuck on. Let go.', null,
     'Straight lines, darling. Stand sideways.', roomSpec('shutter_slow', ['shutters'])),
   // The first snipers of the run. Required by the lesson: cover rocks and the soft sag are the round.
   courseRound(7, 'Long Shots', 'Snipers at the edges. Rocks stop them.', 'plate_drift',
     'Rocks are cover. Use every one.', roomSpec('loose_plate')),
   // Required by the lesson: the lane-close room salts the flight path with mines to return.
-  courseRound(8, 'Breadcrumbs', 'Their mines are yours. Throw them back.', 'mine_drift',
+  courseRound(8, 'Breadcrumbs', 'Swing your haul through their mines.', 'mine_drift',
     'Dinner is served. Mind your feet.', roomSpec('shutter_lane_close')),
   // The drag cushion keeps latched bodies close enough for the pull-and-throw lesson.
-  courseRound(9, 'Tug of War', 'They latch on. Pull harder. Throw them.', null,
+  courseRound(9, 'Tug of War', 'Latched on? Let your haul go at him.', null,
     'Attached already? Pull, darling. Pull.', roomSpec('absorbent_screen')),
   // The wing breaks into the crusher corridor named by the twist.
   courseRound(10, 'Corsair Wing', 'Break the wing. Then mind the crusher.', null,

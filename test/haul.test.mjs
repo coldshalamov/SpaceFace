@@ -15,6 +15,7 @@ import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { masslineImpactDamage } from '../src/systems/masslineImpactDamage.js';
 import { survivalRewards } from '../src/systems/survivalRewards.js';
 import { mining } from '../src/systems/mining.js';
+import { mines } from '../src/systems/mines.js';
 import { aftermathWrecks } from '../src/systems/aftermathWrecks.js';
 import { haul } from '../src/systems/haul.js';
 import { dyingHull } from '../src/systems/dyingHull.js';
@@ -31,7 +32,7 @@ import { breakupConsumed, consumeBreakup } from '../src/systems/hullFracture.js'
 import { applySwarmFeelSpec } from '../src/systems/waveMaterialization.js';
 import { swarmFeel } from '../src/data/swarmFeelProfile.js';
 import { HAUL, haulBurstAim, haulFeltMass, haulKnockTakes, haulLeavesGlass, haulMeets, haulOffGlass, haulSeat, haulTouches, haulWordAt, haulWordFor } from '../src/data/haul.js';
-import { haulNoHurt, readHaul, readHaulHit } from '../src/combat/haulState.js';
+import { haulNoHurt, haulStrengthNow, readHaul, readHaulHit } from '../src/combat/haulState.js';
 import { entityLocalPointToWorld } from '../src/combat/geometry.js';
 import { GRIP_GRACE_TICKS } from '../src/combat/heldBodyGrip.js';
 import { readRecentImpulseProvenance, recordImpulseProvenance } from '../src/combat/impulseKernel.js';
@@ -1391,6 +1392,55 @@ test('the pilot gets the same launch whatever hangs on the crate', async t => {
   assert.ok(Math.abs(a.now - b.now) < 0.02 * b.now, `${a.now} against ${b.now}`);
   assert.equal(loaded.launched.length, 1);
   assert.equal(bare.launched.length + bare.dropped.length, 0, 'a bare crate is no haul');
+});
+
+test('a haul sweeps armed mines with its outer wrecks and its thrown crate without losing ships', async t => {
+  const h = await load(t, 5, { wave: 8, also: [mines] });
+  const owner = h.ctx.registry.get('mines');
+  const strikes = [], blasts = [];
+  h.bus.on('mines:struck', p => strikes.push(p));
+  h.bus.on('mines:detonated', p => blasts.push(p));
+  const place = body => owner.placeMine({ pos: body.pos, ownerId: 'survival-arena', team: 1, armDelayS: 0 });
+  drive(h, 0, 150);
+  h.step();
+  const seats = h.aboard();
+  for (const wreck of seats.slice(0, 3)) place(wreck);
+  h.step();
+  assert.deepEqual(strikes.map(p => p.custody), ['line', 'line', 'line']);
+  assert.ok(strikes.every(p => seats.some(w => w.id === p.bodyId)));
+  assert.deepEqual(ids(h.aboard()), ids(seats));
+  letGo(h, 0, 150);
+  place(h.core);
+  h.step();
+  assert.equal(strikes[3]?.bodyId, h.core.id);
+  assert.equal(strikes[3].custody, 'throw');
+  assert.deepEqual(blasts.map(p => p.damage), [0, 0, 0, 0]);
+  assert.equal(h.state.haulFlying.ships.length, 5);
+});
+
+test('a dead Bruiser stuck to a thrown crate breaks a live Bruiser', async t => {
+  const h = await boot(t, ({ crate, enemy }) => ({
+    core: crate(130, 0, { x: 0, z: 0 }),
+    first: enemy('bruiser_brawler', 130, -32),
+    next: enemy('bruiser_brawler', 130, 95),
+  }));
+  h.state.run.wave = 6;
+  h.wake();
+  h.tap(h.core);
+  h.shootDead(h.first, 100);
+  for (let i = 0; i < 90 && !h.aboard().length; i++) h.step();
+  assert.equal(h.aboard().length, 1);
+  const [wreck] = h.aboard();
+  assert.ok(haulStrengthNow(h.state, { coreMass: wreck.mass, livingMass: 0, held: false }) < h.next.mass,
+    'that same wreck as the bare core would be too light');
+  assert.ok(haulStrengthNow(h.state, readHaul(h.state, h.core)) < h.next.mass);
+  driveAt(h, h.next, 180);
+  h.step();
+  h.tap(h.core);
+  meet(h, h.next);
+  h.run(3);
+  assert.equal(h.next.alive, false);
+  assert.equal(h.kills.find(k => k.id === h.next.id)?.killerId, h.pilot.id);
 });
 
 test('three let go break a Reaver that the same three on the Rope do not', async t => {

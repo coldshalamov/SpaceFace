@@ -205,12 +205,12 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Music:** open pulse, bass · turn lead.
 
 ### 6 · The Charge
-- **Cast (26):** stream Bruiser 5 : Wasp 3 : Choir 2 (about 13 / 8 / 5). Built.
-- **Idea:** straight charges miss a sideways pilot; the lead Bruiser is a club for the one behind.
+- **Cast (26):** Open with 3 Bruisers, 6 Wasps and 1 Choir Zealot. Stream 6 Wasps to 2 Bruisers and 2 Zealots. A Bruiser closes.
+- **Idea:** Stick a dead Bruiser to the crate. Its full weight counts when you release, enough to break the next Bruiser.
 - **First two seconds:** three Wasps at the front door; shutters sliding slow across the middle; no charge lines yet.
 - **Law:** a Bruiser that misses you meets the wall at full speed.
 - **Flourish:** `f => f.killOrder.some(k => k.loot === 'bruiser_brawler' && k.by === 'bruiser_brawler')` · "Bowled one Bruiser with another."
-- **Kiln:** Open "They charge straight. Be somewhere else." · Turn (`half`) "Halfway. The big ones still miss." · Clear "Walls are cheaper than you. Remember that."
+- **Kiln:** Open "Get a dead Bruiser stuck on. Let go." · Turn (`half`) "Halfway. The big ones still miss." · Clear "Walls are cheaper than you. Remember that."
 - **Music:** open pulse · turn bass.
 
 ### 7 · Long Shots
@@ -226,9 +226,9 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **Cast (30):** stream Jackal 6 : Dart 3 : Wasp 3 (about 15 / 7 / 8). Built. Seekers per SIM-SEEKERS-ANSWERED.
 - **Idea:** their mines are yours.
 - **First two seconds:** one Jackal alone lays a blinking mine trail across the lane-close shutters.
-- **Law:** a mine sprung by a thrown body is a room kill.
+- **Law:** Each wreck on a held or thrown haul can set off a mine it touches. The haul keeps its ships and speed.
 - **Flourish:** `f => f.ordnanceKills >= 4` · "Swept them with their own mines."
-- **Kiln:** Open "Their mines are yours. Throw them back." · Turn (`half`) "Mind the crumbs, darling. They bite." · Clear "Floor's clean. Mostly."
+- **Kiln:** Open "Swing your haul through their mines." · Turn (`half`) "Mind the crumbs, darling. They bite." · Clear "Floor's clean. Mostly."
 - **Music:** open pulse · turn bass.
 
 ### 9 · Tug of War
@@ -237,7 +237,7 @@ Cast counts are whole-round bodies and sum to `SWARM_ROUND_BUDGET`. A non-boss r
 - **First two seconds:** one Tether Raider alone, its red rope-shot tell aimed at you from 400 WU.
 - **Law:** the absorbent screen keeps hooked bodies close.
 - **Flourish:** `f => f.killOrder.some(k => k.loot === 'bruiser_brawler' && k.by === 'tether_control_raider')` · "Swung the Raider into his Bruiser."
-- **Kiln:** Open "They hook you. Pull harder. Throw them." · Turn (`half`) "He thinks he's towing you. Sweet." · Clear "Rope goes both ways. They learn slowly."
+- **Kiln:** Open "Latched on? Let your haul go at him." · Turn (`half`) "He thinks he's towing you. Sweet." · Clear "Rope goes both ways. They learn slowly."
 - **Music:** open pulse · turn bass.
 
 ### 10 · Corsair Wing (boss)
