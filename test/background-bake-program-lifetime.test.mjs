@@ -150,3 +150,40 @@ test('the retained material is exposed to the context-loss lifecycle and dispose
   h.bg.dispose();
   assert.equal(disposals, 1, 'a second dispose does not dispose it again');
 });
+
+test('the deep-field tile is asked for at once and drawn only when its program is linked', () => {
+  let linked = false, target = 'canvas', current = null;
+  const drawn = [], asked = [];
+  const material = new THREE.ShaderMaterial(), rt = new THREE.WebGLRenderTarget(1, 1);
+  const background = Object.assign(Object.create(SpaceBackground.prototype), {
+    bakePlane: {}, bakeScene: {}, bakeCam: {},
+    renderer: {
+      properties: { get: () => ({ currentProgram: current }) },
+      getRenderTarget: () => target, setRenderTarget(next) { target = next; },
+      compile() { asked.push([background.bakePlane.material, target]); current = { isReady: () => linked }; },
+    },
+    _bakeLayer: (...bake) => drawn.push(bake),
+  });
+  background._bakeWhenLinked(rt, () => material);
+  assert.deepEqual(asked, [[material, rt]], 'the program is built for the tile it will draw into');
+  assert.equal(target, 'canvas');
+  assert.equal(background._drainWaitingBakes(), false);
+  assert.deepEqual(drawn, [], 'nothing waits on the driver');
+  linked = true;
+  assert.equal(background._drainWaitingBakes(), true);
+  assert.deepEqual(drawn, [[material, rt]]);
+  assert.equal(background._drainWaitingBakes(), true);
+  assert.equal(drawn.length, 1);
+  // A rebuild once the program exists draws on the spot, as it always did.
+  background._bakeWhenLinked(rt, () => material);
+  assert.equal(drawn.length, 2);
+  assert.equal(asked.length, 1);
+  // A tile thrown away while it waits is never drawn.
+  linked = false;
+  const gone = new THREE.WebGLRenderTarget(1, 1);
+  background._bakeWhenLinked(gone, () => material);
+  gone.dispose();
+  linked = true;
+  assert.equal(background._drainWaitingBakes(), true);
+  assert.equal(drawn.length, 2);
+});

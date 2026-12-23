@@ -1987,7 +1987,8 @@ export class SpaceBackground {
       });
       // Use the shipping bake path and render-target color contract. The 1x1 pixels are discarded;
       // the retained material keeps the exact linked program ready for later 256/512px admissions.
-      this._bakeLayer(material, target);
+      // Asking is enough while the driver is still building it.
+      if (this._bakeProgramReady(material, target)) this._bakeLayer(material, target);
       return true;
     } finally {
       target.dispose();
@@ -2020,6 +2021,45 @@ export class SpaceBackground {
     renderer.render(this.bakeScene, this.bakeCam);
     renderer.setRenderTarget(prev);
     renderer.setClearColor(this._prevClearColor, prevAlpha);
+  }
+
+  // Every bake draws with the one program all sky effects share, and the driver needs up to ten
+  // seconds for it. Drawing at once held the title still for all of them. Ask for the program and draw
+  // the tile when it is there; until then it is the empty space it nearly is. `prepare` returns the
+  // material set up for this tile, since planets share one.
+  _bakeWhenLinked(rt, prepare) {
+    if (this._bakeProgramReady(prepare(), rt)) return void this._bakeLayer(prepare(), rt);
+    const waiting = this._waitingBakes || (this._waitingBakes = new Map());
+    rt.addEventListener?.('dispose', () => waiting.delete(rt));
+    if (!waiting.size) {
+      const poll = () => { if (waiting.size && !this._drainWaitingBakes()) setTimeout(poll, 50); };
+      setTimeout(poll, 50);
+    }
+    waiting.set(rt, prepare);
+  }
+
+  _drainWaitingBakes() {
+    for (const [rt, prepare] of this._waitingBakes || []) {
+      if (!this._bakeProgramReady(prepare(), rt)) return false;
+      this._waitingBakes.delete(rt);
+      this._bakeLayer(prepare(), rt);
+    }
+    return true;
+  }
+
+  _bakeProgramReady(material, rt) {
+    const renderer = this.renderer;
+    if (typeof renderer?.compile !== 'function') return true;
+    let program = renderer.properties?.get(material)?.currentProgram;
+    if (!program) {
+      const prev = renderer.getRenderTarget();
+      this.bakePlane.material = material;
+      renderer.setRenderTarget(rt);
+      try { renderer.compile(this.bakeScene, this.bakeCam); }
+      finally { renderer.setRenderTarget(prev); }
+      program = renderer.properties?.get(material)?.currentProgram;
+    }
+    return typeof program?.isReady !== 'function' || program.isReady();
   }
 
   _paletteColors(name) {
@@ -2092,7 +2132,7 @@ export class SpaceBackground {
     l0Mat.uniforms.uCore.value.copy(p.core);
     l0Mat.uniforms.uSeed.value = bakeSeed + 17.0;
     l0Mat.uniforms.uResolution.value = sizes.L0_void;
-    this._bakeLayer(l0Mat, l0);
+    this._bakeWhenLinked(l0, () => l0Mat);
     this.l0Target = l0;
 
     // L1/L2 — nebula tiles, baked only when something can actually see them.
@@ -2168,6 +2208,7 @@ export class SpaceBackground {
     // WebGL programs are context-owned. Re-admit the retained planet program during restoration so
     // the first post-restore grid crossing cannot turn into another in-flight link stall.
     this._warmPlanetBakePipeline();
+    this._waitingBakes?.clear(); // every tile is drawn again below
     const p = this._paletteColors(this.currentPaletteName);
     const sizes = this.bakeSizes;
     const bakeSeed = (this.skySeed % 100000) * 0.001;
@@ -3386,8 +3427,7 @@ export class SpaceBackground {
 
   _renderPlanetTarget(rt, spec) {
     if (!rt || !spec) return;
-    const material = this._configurePlanetBakeMaterial(spec);
-    this._bakeLayer(material, rt);
+    this._bakeWhenLinked(rt, () => this._configurePlanetBakeMaterial(spec));
   }
 
   _spawnWormhole(spec) {
