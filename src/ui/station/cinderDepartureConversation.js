@@ -68,7 +68,7 @@ export function cinderDepartureContact(state, stationId) {
   if (returned) return returned;
   const contact = { id: 'contact_station_tethys_rook', canonicalKey: 'rook', name: 'Rook',
     role: 'bounty_hunter', roleLabel: 'Bounty Broker · desk relay', factionId: 'faction_scn',
-    return { ...answer(`${read.offer.reward_cr} cr for the job. I buy the hull separately. ${terms} ${fine}${legal}`), missionOffer:undefined
+    line: 'Three names. One hull.' };
   return cinderDepartureRead(state, stationId, contact) ? contact : null;
 }
 export function isCinderDepartureChoice(id) { return typeof id === 'string' && id.startsWith(PREFIX); }
