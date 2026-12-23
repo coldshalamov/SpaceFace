@@ -59,7 +59,7 @@ export function createFoundryOpeningCamera() {
       // open, keep easing even if it closes again. A pilot can leave at any time.
       if (dismissAtMs == null && state.mode === 'flight') {
         const reveal = state.render ? getLoadSession(state.render).veil.liftCost : null;
-        if (stern || pilotTakesControl(state.input)) dismissAtMs = pageNowMs;
+        if (stern || pilotTakesControl(state.input) || state.player?.tether?.active === true) dismissAtMs = pageNowMs;
         else if (reveal?.release && Number.isFinite(reveal.at)) {
           if (!Number.isFinite(gateOpen)) {
             if (pageNowMs >= reveal.at + HOLD_MS) dismissAtMs = reveal.at + HOLD_MS;

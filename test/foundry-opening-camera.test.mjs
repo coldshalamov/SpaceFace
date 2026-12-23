@@ -89,6 +89,20 @@ test('real movement eases the frame back to normal chase over 0.45 s and keeps i
   assert.ok(state.camera.displayedZoom < 330, 'releasing the controls cannot replay the establishing frame');
 });
 
+test('something on the Rope ends the wide look by itself, whatever key put it there', () => {
+  const { state, follow } = makeOpening();
+  follow(0);
+  state.mode = 'flight';
+  state.player.tether = { ...state.player.tether, active: false, targetId: null };
+  follow(dt, 5000);
+  follow(dt, 5600);
+  assert.equal(state.camera.displayedZoom, FOUNDRY_OPENING_VIEW.distance, 'an empty Rope leaves it alone');
+  Object.assign(state.player.tether, { active: true, targetId: 77 });
+  follow(dt, 5700);
+  follow(dt, 6200);
+  assert.ok(state.camera.displayedZoom < FOUNDRY_OPENING_VIEW.distance / 2, `${state.camera.displayedZoom}`);
+});
+
 test('asking for stern during the wide opening starts at the picture already on screen', () => {
   const { state, follow, player, project } = makeOpening();
   follow(0);
