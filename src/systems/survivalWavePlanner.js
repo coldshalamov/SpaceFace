@@ -65,7 +65,7 @@ import {
 import { swarmCastIssues } from '../data/swarmCourseCast.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_EVENT_BY_ID } from '../data/swarmEvents.js';
-import { swarmTwistFor, SWARM_QUIET_HOLD_TICKS } from '../data/swarmTwists.js';
+import { swarmTwistFor, SWARM_EMG_SECONDS, SWARM_QUIET_HOLD_TICKS } from '../data/swarmTwists.js';
 import { swarmStakeFor } from '../data/swarmStakes.js';
 import { normalizeThreatIds, swarmThreatPressureMult } from '../data/swarmThreats.js';
 import { CRUCIBLE_REEF_LAYOUT_ID, CRUCIBLE_SLALOM_WELL_COUNT } from '../data/survivalMutators.js';
@@ -625,9 +625,11 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
   }
   const surge = !circuitRound && !heaviesOnly && SWARM_EVENT_BY_ID.chaff_surge.rounds.includes(w)
     ? SWARM_EVENT_BY_ID.chaff_surge : null;
+  // The sale runs as long as its banner and its countdown say.
+  const surgeTicks = twist?.id === 'everything_must_go' ? SWARM_EMG_SECONDS * 60 : SWARM_WAVE_DURATION_TICKS;
   const schedule = expandSchedule(packages);
   if (surge) {
-    const surgePackage = { atTick: SWARM_WAVE_DURATION_TICKS - surge.leadTicks,
+    const surgePackage = { atTick: surgeTicks - surge.leadTicks,
       gateGroup: packages[0].gateGroup, enemyId: surge.enemyId, role: surge.role,
       count: surge.count, batchSize: 1, batchGapTicks: surge.intervalTicks, chaffSurge: true };
     for (const entry of expandSchedule([surgePackage])) {
@@ -769,7 +771,7 @@ function planSwarmWave({ seed, arenaId, wave, rng, mutators, buildSummary, swarm
     }
   }
   // The surge is a clocked payoff: the stream keeps feeding until the round clock expires.
-  if (surge) { swarm.killTarget = 0; swarm.durationTicks = SWARM_WAVE_DURATION_TICKS; }
+  if (surge) { swarm.killTarget = 0; swarm.durationTicks = surgeTicks; }
   const rewards = swarmRewards(w);
   const earnMul = circuitRound && Number(circuitRound.earnMul) > 0 ? circuitRound.earnMul : 1;
   const earn = stake.earn * earnMul;

@@ -71,7 +71,9 @@ import { SWARM_THREAT_MARK_SCALE } from '../data/swarmThreatMark.js';
 import { turretLossCount } from '../combat/turretSubsystems.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { LAGRANGE_ARENA_ID, lagrangeStarBusy } from './lagrangeCrucible.js';
-import { foundryHallContains, foundryHallOnFreightStrip, foundryHallOnPartition } from '../data/foundryHall.js';
+import {
+  foundryHallContains, foundryHallEnclosed, foundryHallOnFreightStrip, foundryHallOnPartition, foundryHallRoute,
+} from '../data/foundryHall.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { breakSwarmGuard } from '../ai/swarmSpecialistRuntime.js';
 import { requestActivityReclassify } from '../world/activityRuntime.js';
@@ -215,6 +217,7 @@ const SWARM_STRAGGLER_GRACE_TICKS = 8 * 60;
 // round-six failure was a straight-line hunt pinned behind the Foundry partitions — the wave
 // re-admits the body inside the arena rather than making the pilot walk the room.
 const SWARM_STRAGGLER_PULL_TICKS = 2 * 60;
+const SWARM_BOSS_PULL_TICKS = 22 * 60;
 // FOUNDRY-HALL-1: the Foundry is a closed level 5200 x 4000 WU across. A stand-off hull parked
 // across it (or behind a partition) is a hunt a stranger never finishes, so inside the level the
 // leash is about one screen: past it with no contact for the grace window, the hull commits.
@@ -238,6 +241,29 @@ function swarmStragglerLeashFor(entity, structuralLeash) {
   const activity = entity && entity.data && entity.data.ai && entity.data.ai.activity;
   const preferred = Number.isFinite(activity && activity.preferredRange) ? activity.preferredRange : 240;
   return Math.min(structuralLeash, Math.max(320, preferred + 120));
+}
+
+/**
+ * A boss fights by its own score and keeps its own distance, so no hunt order touches it. The
+ * Corsair Wing is five ordinary Corsairs whose trick is flying together: the last few are a tail
+ * like any other, and come.
+ */
+function swarmBossHoldsOff(census, row) {
+  return (row.bossId || row.dataBoss)
+    && (row.entity?.data?.swarmBossWing == null || census.actionable > SWARM_HUNT_MAX);
+}
+
+const _wayRound = { x: 0, z: 0 };
+
+/**
+ * A ship the pilot can neither shoot nor rope, however near it is: outside the Foundry's walls, or
+ * with a partition or the shut gatehouse between them. A boss keeps its own entrance out of the
+ * gatehouse, so only the outer walls count against it.
+ */
+function swarmMemberWalledOff(hall, entity, player, boss) {
+  if (!hall) return false;
+  if (!foundryHallEnclosed(hall, entity.pos.x, entity.pos.z)) return true;
+  return !boss && foundryHallRoute(hall, entity.pos.x, entity.pos.z, player.pos.x, player.pos.z, _wayRound);
 }
 
 function findSwarmStragglerPullSeat(state, entity, player, leash) {
@@ -2237,7 +2263,7 @@ export const survivalWave = {
    * receives a real ATTACK_RUN order through the ordinary doctrine path and closes at boost
    * speed. The order names the pilot and is an authoritative assignment, so no squad vote,
    * morale fallback, egress beat or Enemy Mind waypoint can keep the hull parked across the
-   * hall. Bosses are exempt: their pressure belongs to the Maw's stall clock (capitalBossEncounters._stepMawStall).
+   * hall. Scored bosses are exempt: their pressure belongs to the Maw's stall clock (capitalBossEncounters._stepMawStall).
    */
   _commitHunt() {
     if (!this._swarm || !this._cohort || this._cohort.size === 0) return;
@@ -2245,26 +2271,25 @@ export const survivalWave = {
     if (!state || !state.entities || typeof state.entities.get !== 'function') return;
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
+    const hall = activeFoundryHall(state);
     const range2 = SWARM_HUNT_RANGE_WU * SWARM_HUNT_RANGE_WU;
     let eligibleCount = 0;
-    let nearest2 = Infinity;
     const census = this._census();
     for (let i = 0; i < census.count; i++) {
       const row = census.rows[i];
-      if (row.bossId || row.dataBoss) continue;
-      if (!row.actionable) continue;
+      if (!row.actionable || swarmBossHoldsOff(census, row)) continue;
       const entity = row.entity;
-      if (!entity || !entity.pos) continue;
+      // A ship still riding the freight is on its way: the train brings it, no order does.
+      if (!entity || !entity.pos || entity.data?.swarmFreightRider) continue;
       eligibleCount++;
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
       const distance2 = dx * dx + dz * dz;
-      if (distance2 < nearest2) nearest2 = distance2;
       // Nothing in _commitHunt writes before this scan (the census read above is the only
       // producer call), so a hull already in reach resets the quiet clock at once; the
       // scalars gathered so far are discarded by that reset either way. There is no early
       // exit on the count: a distant pack above SWARM_HUNT_MAX still accrues quiet ticks.
-      if (nearest2 <= range2) {
+      if (distance2 <= range2 && !swarmMemberWalledOff(hall, entity, player, false)) {
         this._huntQuietTicks = 0;
         return;
       }
@@ -2285,10 +2310,9 @@ export const survivalWave = {
     const rows = [];
     for (let i = 0; i < census.count; i++) {
       const row = census.rows[i];
-      if (row.bossId || row.dataBoss) continue;
-      if (!row.actionable) continue;
+      if (!row.actionable || swarmBossHoldsOff(census, row)) continue;
       const entity = row.entity;
-      if (!entity || !entity.pos) continue;
+      if (!entity || !entity.pos || entity.data?.swarmFreightRider) continue;
       rows.push([row.id, row.member, entity]);
     }
     const ids = [];
@@ -2342,34 +2366,37 @@ export const survivalWave = {
     if (!state || !state.entities) return;
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
-    const structuralLeash = activeFoundryHall(state) ? SWARM_HALL_STRAGGLER_LEASH_WU : SWARM_STRAGGLER_LEASH_WU;
+    const hall = activeFoundryHall(state);
+    const structuralLeash = hall ? SWARM_HALL_STRAGGLER_LEASH_WU : SWARM_STRAGGLER_LEASH_WU;
     // Range first (two subtractions), the heavier actionable read only for bodies already past
     // the leash — the whole cohort is walked each tick now that no head-count gate cuts it short.
     const census = this._census();
     for (let i = 0; i < census.count; i++) {
       const row = census.rows[i];
-      if (row.bossId) continue;
       const id = row.id;
       const member = row.member;
       const entity = row.entity;
       if (!entity || !entity.pos) continue;
       const data = entity.data || {};
       // Lagrange's opening pair is not lost: it is waiting at the star for the pilot to come.
-      if (data.boss != null || data.starOrbit === true) continue;
+      // Nor is a ship on the freight: its train is bringing it, and gives it up on a clock.
+      if (data.starOrbit === true || data.swarmFreightRider) continue;
+      const boss = swarmBossHoldsOff(census, row);
+      const walledOff = swarmMemberWalledOff(hall, entity, player, boss);
       // A lone screen with no reinforcements left has nothing to orbit. Wake
       // it immediately, even on camera. Its own guns and engines finish the pass.
       const escort = census.actionable === 1 && row.actionable && this._admittedTotal >= this._plannedBodies
         && (data.lootTableId === 'warden_escort' || data.lootTableId === 'pd_screen_escort')
         && this._pendingBodies() === 0;
-      const leash = swarmStragglerLeashFor(entity, structuralLeash);
-      if (!escort && row.dist2 < leash * leash) { member.strayTicks = 0; continue; }
+      const leash = boss ? SWARM_STRAGGLER_LEASH_WU : swarmStragglerLeashFor(entity, structuralLeash);
+      if (!escort && !walledOff && row.dist2 < leash * leash) { member.strayTicks = 0; continue; }
       if (!row.actionable) continue;
       member.strayTicks = escort ? 0 : (member.strayTicks || 0) + 1;
       const huntReason = `${SWARM_HUNT_REASON_PREFIX}${this._wave}`;
       const hasOrder = data.ai && data.ai.swarmHunt === true
         && data.ai.activity && data.ai.activity.kind === 'attack_run'
         && data.ai.activity.reason === huntReason && data.ai.activity.targetId === state.playerId;
-      if ((escort || member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS) && data.ai
+      if (!boss && (escort || member.strayTicks >= SWARM_STRAGGLER_GRACE_TICKS) && data.ai
           && (!hasOrder || (escort && data.ai.combatDoctrineId !== SWARM_LAST_STAND_DOCTRINE))) {
         if (escort) breakSwarmGuard(entity, state.tick);
         data.ai.combatDoctrineId = SWARM_LAST_STAND_DOCTRINE;
@@ -2393,11 +2420,13 @@ export const survivalWave = {
         });
         requestActivityReclassify(state, entity);
       }
+      // A boss flies itself back to the pilot. One still far off after half a minute is caught on something.
       // A blocked recovery is a deferred spawn. Never repeat a full seat
       // search for every stranded hull on every physics step.
-      const due = member.strayTicks - SWARM_STRAGGLER_GRACE_TICKS - SWARM_STRAGGLER_PULL_TICKS;
+      const due = member.strayTicks - SWARM_STRAGGLER_GRACE_TICKS
+        - (boss && !walledOff ? SWARM_BOSS_PULL_TICKS : SWARM_STRAGGLER_PULL_TICKS);
       if (due >= 0 && due % SWARM_SPAWN_RETRY_TICKS === 0
-        && data.ai && data.ai.swarmHunt === true) {
+        && (boss || (data.ai && data.ai.swarmHunt === true))) {
         const seat = findSwarmStragglerPullSeat(state, entity, player, leash);
         if (seat) {
           const from = { x: entity.pos.x, z: entity.pos.z };

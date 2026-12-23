@@ -111,6 +111,25 @@ test('the Foundry re-admission seat stays inside the closed hall', () => {
     'the seat is not behind the outer wall');
 });
 
+test('a ship or a boss outside the Foundry wall is put back in the room, however near it is', () => {
+  for (const boss of [false, true]) {
+    const { sys, enemy } = wave({ x: 2700, z: 0 });
+    enemy.radius = 12;
+    if (boss) { enemy.data.boss = { kind: 'swarm', wave: 6 }; sys._bossIds.add(enemy.id); }
+    sys.state.run = { kind: 'survival', phase: 'active', arenaId: FOUNDRY_ARENA_ID, ruleset: SWARM_RULESET };
+    const hall = ensureFoundryHall(sys.state);
+    const pilot = sys.state.entities.get(1);
+    pilot.pos = { x: 2540, z: 0 };
+    for (let i = 0; i < 10 * 60; i++) sys._commitStragglers();
+    assert.equal(foundryHallContains(hall, enemy.pos.x, enemy.pos.z, enemy.radius, 4), true, `boss ${boss}`);
+    const seat = { ...enemy.pos };
+    // Inside the room a boss keeps its own distance.
+    pilot.pos = { x: -1000, z: 0 };
+    for (let i = 0; boss && i < 20 * 60; i++) sys._commitStragglers();
+    assert.deepEqual({ x: enemy.pos.x, z: enemy.pos.z }, { x: seat.x, z: seat.z });
+  }
+});
+
 test('a straggler in range keeps the round open', () => {
   const { sys, removed } = wave({ x: 300, z: 0 });
   for (let i = 0; i < 20 * 60; i++) sys._commitStragglers();

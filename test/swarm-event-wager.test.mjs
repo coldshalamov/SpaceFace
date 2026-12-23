@@ -29,6 +29,15 @@ import { setPromptDeck } from '../src/ui/promptDeck.js';
 
 const SEED = 4242;
 
+/** The first run seed whose room deals this card, and the round it falls on: retuning a pool's odds moves the draw. */
+function dealOf(arenaId, eventId) {
+  for (let seed = 1; seed <= 50; seed++) {
+    const wave = waveFor(arenaId, eventId, seed);
+    if (wave) return { wave, seed };
+  }
+  return assert.fail(`no run deals ${eventId} in ${arenaId}`);
+}
+
 /** Find the first wave whose minor draw is `eventId` for `arenaId`.
  * e43158f9386a: the course's mechanic-owned band rounds (12/18/22/28) answer null, so the
  * scan runs past the course's end — the band keeps dealing on the deep clock. */
@@ -119,12 +128,10 @@ test('the telegraph offers the wager — terms, deadline, and no ambient spend',
 
 test('engage: the event fires as authored and pays the stated bounty — exact receipts', () => {
   // C01-01: sling_gust is the minor band's install-free surge — the same machinery rocks.
-  // e43158f9386a: wave 12 belongs to the freight mechanic now, so seed 1's first draw is
-  // wave 58 on the deep clock; the suite seed never draws it under 30.
-  const wave = waveFor('lagrange_crucible', 'sling_gust', 1);
+  const { wave, seed } = dealOf('lagrange_crucible', 'sling_gust');
   const card = SWARM_EVENT_BY_ID.sling_gust;
-  const draw = swarmMinorEventFor({ arenaId: 'lagrange_crucible', wave, seed: 1 });
-  const h = armedDirector({ arenaId: 'lagrange_crucible', wave, seed: 1 });
+  const draw = swarmMinorEventFor({ arenaId: 'lagrange_crucible', wave, seed });
+  const h = armedDirector({ arenaId: 'lagrange_crucible', wave, seed });
   startWave(h, wave);
   h.bus.emit('swarm:eventVerdict', { wave, eventId: 'sling_gust', accept: true, source: 'test' });
 

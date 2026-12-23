@@ -457,7 +457,9 @@ export function materializeWaveBatch(ctx, request) {
         const seatOptions = { anchor, velocity: spec.vel, reserved,
           clusterCenter: clumped ? { x: clumpX, z: clumpZ } : null,
           clusterRadius: SWARM_CLUMP_RADIUS_WU, require, ingress: true, gate: ingressGroup,
-          capital: req.capitalBoss === true, openingBay: req.openingBay === true,
+          // The Foundry brings a capital in by the door nearest the pilot. The open rooms' rings are
+          // 1,500 WU out, so there it arrives where every other pack does.
+          capital: req.capitalBoss === true && !!batchHall, openingBay: req.openingBay === true,
           // The first of them comes in at the gate, so the flare and its line stay true.
           orbitIndex: req.openingBay === true ? i - 1 : null,
           fileIndex: req.dartLead ? -1 : req.dartFile ? i : null };

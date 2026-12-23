@@ -14,9 +14,9 @@ import { adventureManeuverFor, coreActionPort } from '../ai/core/actions.js';
 import { activeFoundryHall } from './foundryHallRuntime.js';
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { queryStepCraft } from '../core/spatialQuery.js';
-import { activeSwarmSpaceLevel } from './swarmSpaceLevelRuntime.js';
+import { activeSwarmSpaceLevel, spaceCapitalLeg } from './swarmSpaceLevelRuntime.js';
 import { spaceLevelRoute } from '../data/swarmSpaceLevels.js';
-import { foundryHallRoute } from '../data/foundryHall.js';
+import { foundryGatehouseBay, foundryHallRoute } from '../data/foundryHall.js';
 import { lagrangeOpeningOrbit, lagrangeStarFlee } from './lagrangeCrucible.js';
 import { foundryCapitalSeat, foundryGateHold, foundryParkingLine, foundryPressApproachPoint } from './foundryGate.js';
 import { shapeLevelTransitRequest } from '../ai/levelTransit.js';
@@ -414,9 +414,11 @@ export function createTacticalAISystem({
     // of it while it swells. A dart never could.
     if (space?.vortex && actor && (lagrangeOpeningOrbit(live, space, actor, out)
       || (actor.data?.lootTableId !== 'detonator_dart' && lagrangeStarFlee(live, space, fromX, fromZ, out)))) return true;
-    if (searching) return false;
-    if (space) return spaceLevelRoute(space, fromX, fromZ, toX, toZ, out);
     const hall = activeFoundryHall(live);
+    // A ship in the gatehouse leaves by its door before it looks for anyone: the shed hides the pilot
+    // from it, and one that circles a lost fix in there never comes out.
+    if (searching && !(hall && foundryGatehouseBay(hall, fromX, fromZ))) return false;
+    if (space) return spaceLevelRoute(space, fromX, fromZ, toX, toZ, out);
     return hall ? foundryHallRoute(hall, fromX, fromZ, toX, toZ, out) : false;
   }
   // A closed level's fixed piece by id: its axis-aligned footprint (shared scratch, read at once).
@@ -566,7 +568,8 @@ export function createTacticalAISystem({
   const capitalLegPoint = { x: 0, z: 0, speed: Infinity };
   function shapeCapitalMotion(request, state, actor) {
     const shaped = shapeCapitalBossManeuverRequest(shapeHeavyManeuverRequest(request, state), state);
-    if (actor?.data?.missionTag === 'capital_boss' && state && foundryCapitalSeat(state, actor, capitalLegPoint)) {
+    if (actor?.data?.missionTag === 'capital_boss' && state
+      && (foundryCapitalSeat(state, actor, capitalLegPoint) || spaceCapitalLeg(state, actor, capitalLegPoint))) {
       return shapeLevelTransitRequest(shaped, state, actor, capitalLegPoint);
     }
     return shaped;

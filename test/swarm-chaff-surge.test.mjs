@@ -17,7 +17,9 @@ test('the live planner schedules the four gate streams deterministically', () =>
     assert.deepEqual(entries, b.schedule.filter(e => e.chaffSurge));
     if (![8, 14, 18, 24].includes(wave)) { assert.equal(entries.length, 0); continue; }
     assert.equal(entries.length, 18);
-    assert.deepEqual(entries.map(e => e.atTick), Array.from({length: 18}, (_, i) => 2400 + i * 30));
+    // The last twenty seconds of the round: round 24's sale runs the ninety its banner promises.
+    assert.equal(a.swarm.durationTicks, wave === 24 ? 5400 : 3600);
+    assert.deepEqual(entries.map(e => e.atTick), Array.from({length: 18}, (_, i) => a.swarm.durationTicks - 1200 + i * 30));
     assert.ok(entries.every(e => e.enemyId === 'wasp_swarmer' && e.role === 'mass' && e.gateGroup === a.packages[0].gateGroup));
     assert.equal(a.completionRules.kind, 'duration');
   }

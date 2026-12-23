@@ -126,6 +126,8 @@ test('Foundry from launch through the Maw to round six uses the earned hand, rea
     const victim = pack.find(e => e.data.boss) || pack[0];
     if (wave === 5 && victim.data.boss && !warnings.length) continue;
     for (let i = 0; i < bolts && victim.alive; i++) {
+      // A blow that finishes one part of the Maw is spent there; the next part opens on the next tick.
+      if (victim.hull === victim.data.hullPartEnd) break;
       const hit = sim.registry.get('combat').onHit({ targetId: victim.id, ownerId: pilot.id, pos: victim.pos,
         weaponId: gun.id, damagePacket: scalarHitToDamagePacket({ damage: gun.dmg, damageType: gun.damageType,
           // The round-four lesson is a flank shot, outside the plated bow.
