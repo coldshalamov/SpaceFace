@@ -20,6 +20,17 @@ test('only the engine trail program requires its history buffer', async () => {
   trail.dispose();
 });
 
+test('the Rope is ready before the first latch, not compiled by it', async () => {
+  const { createMasslineRopeMaterial } = await import('../src/render/masslineRope.js');
+  const { effects } = await import('../src/render/flightPrograms.generated.js');
+  const { effectKey } = await import('../scripts/engine/flight-programs.mjs');
+  const rope = createMasslineRopeMaterial();
+  const key = effectKey(rope.vertexShader, rope.fragmentShader, rope.defines);
+  assert.ok(effects.some(effect => effect.keys.includes(key)),
+    'the first Rope of a run would be invisible while its shader builds: run node scripts/engine/world-stills.mjs programs --bake');
+  rope.dispose();
+});
+
 test('instanced trails and contact marks each fit the WebGL2 vertex input layout', async () => {
   const { collection, effects } = await import('../src/render/flightPrograms.generated.js');
   const sources = collection.map(p => p.vertexShader ?? effects.find(e => e.name === p.effect)?.vertexShader);
