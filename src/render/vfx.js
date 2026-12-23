@@ -978,10 +978,10 @@ export function resolveMasslineAccessibilityPolicy(settings) {
 // ---- Massline presentation (grammar §9.2 / §9.2.1) ----
 // The cable takes its colour from the rated load. These cues animate the pull and release.
 const TETHER_RELEASE_FADE_RATE = 3.5;   // /s, a clean release fades out quickly
-const ROPE_NICK_S = 0.5;                // the nick of light's run from the hull to the catch
+const ROPE_NICK_S = 0.7;                // the nick of light's run from the hull to the catch
 // The ship's end of the line leaves from under the keel, so the hull covers whatever crosses it.
 const ROPE_KEEL_Y = -6;
-const ROPE_KEEL_TUCK = 0.25;
+const ROPE_KEEL_TUCK = 0.5;
 // Solid-slug weapon variants that shed armor spall on a hull hit. Energy/beam/explosive families
 // stay out — they have their own contact grammar and no metal-on-metal read.
 const KINETIC_SPALL_VARIANTS = new Set(['autocannon', 'railgun', 'siege-lance', 'concussion-slug', 'flak']);
@@ -10012,7 +10012,8 @@ export const vfx = {
     if (live && (!cable.wasActive || identityChanged)) {
       cable.fade = 1;
       cable.loadSmooth = cable.strainSmooth = cable.reelGlow = cable.windowGlow = 0;
-      cable.nickAge = cable.carried = cable.bow = cable.bowSpeed = 0;
+      cable.carried = cable.bow = cable.bowSpeed = 0;
+      cable.nickAge = Infinity;
       cable.lastSourceId = sourceId;
       cable.lastTargetId = targetId;
       cable.lastSourceGeneration = sourceGeneration;
@@ -10111,8 +10112,8 @@ export const vfx = {
       cable.bowSpeed = 0;
     }
 
-    // Load arriving sends one nick of light down to the catch: the bite, the swing coming on, or
-    // another wreck sticking to the haul.
+    // Load arriving sends one nick of light down to the catch: the first pull, the swing coming on,
+    // or another wreck sticking to the haul. A slack catch has none to send.
     cable.nickAge += step;
     cable.carried += (l - cable.carried) * (1 - Math.exp(-(l < cable.carried ? 8 : 2.2) * step));
     if (live && l - cable.carried > 0.16 && cable.nickAge > ROPE_NICK_S) {
@@ -10165,7 +10166,7 @@ export const vfx = {
     applyLineClassCableProfile(profile, lineVisual);
 
     const curve = cable.curveFrame;
-    // Only the drawn line drops under the ship (pilot or remote), and starts a little way in from
+    // Only the drawn line drops under the ship (pilot or remote), and starts well in from
     // its bow so its cut end is never seen; the lights stay on the hull.
     const tuckX = (cable.sourcePose.x - axG) * ROPE_KEEL_TUCK, tuckZ = (cable.sourcePose.z - azG) * ROPE_KEEL_TUCK;
     curve.ax = ax + tuckX; curve.az = az + tuckZ;

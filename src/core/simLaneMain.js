@@ -1871,6 +1871,7 @@ function buildLane({
           combatLine = {
             get managed() { return currentDrawAdmission() && combatLineView.managed; },
             get tether() { return currentDrawAdmission() ? combatLineView.tether : null; },
+            get cut() { return currentDrawAdmission() && combatLineView.cut; },
             get acquisition() { return currentDrawAdmission() ? state.masslineAcquisition : null; },
           };
           state.render.combatLine = combatLine;

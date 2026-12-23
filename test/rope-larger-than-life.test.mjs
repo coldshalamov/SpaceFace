@@ -120,18 +120,16 @@ test('a real F catch sends one nick of light to the hook and pulls one thin line
   fx._updateTetherCable(0);
   assert.equal(plays.filter(p => p.id === 'sfx.tetherLatch').length, 1);
   assert.ok(f.state.render.scene.children.filter(o => o.name.startsWith('sf-tether')).length === 1, 'the whole Rope is one draw');
-  assert.equal(u.uRopeNick.value, 0, 'the light starts at the ship');
+  assert.equal(u.uRopeNick.value, -1, 'no light until the line takes weight');
   const pixels = () => masslineCableScreenWidthPx(cable.profile.coreHalfWidth, readLineVisualProfile(f.state).worldPerPixel);
   assert.ok(Math.abs(pixels() - 2.5) < 0.01, 'owner, 12-14: a thin line, not a thick beam');
-  let last = 0;
-  for (let n = 0; n < 30; n++) {
-    fx._updateTetherCable(SIM_DT);
-    assert.ok(u.uRopeNick.value >= last || u.uRopeNick.value === -1);
-    last = u.uRopeNick.value;
-  }
-  assert.ok(last > 0.99, `and it has reached the hook in half a second (${last})`);
   f.key('KeyW', true);
-  for (let n = 0; n < 80; n++) { f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT); }
+  const run = [];
+  for (let n = 0; n < 80; n++) {
+    f.sim.step(SIM_DT); fx._updateTetherCable(SIM_DT);
+    if (u.uRopeNick.value >= 0) run.push(u.uRopeNick.value);
+  }
+  assert.ok(run[0] < 0.1 && Math.max(...run) > 0.99, `the load sends one from the ship to the hook (${run[0]} to ${Math.max(...run)})`);
   assert.equal(f.state.player.tether.phase, 'loaded');
   const at = cable.centerline, end = at.segments;
   for (let i = 0; i <= end; i++) {

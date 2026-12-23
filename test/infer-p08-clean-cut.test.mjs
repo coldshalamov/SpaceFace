@@ -43,8 +43,9 @@ function snapHarness() {
   return { harness, cues };
 }
 
-function present(reason) {
+function present(reason, remote = false) {
   const { harness, cues } = snapHarness();
+  harness._tetherCable.lastRemote = remote;
   const handled = harness._onTetherSnap({
     targetId: 'rock',
     attachmentId: 'att-1',
@@ -57,7 +58,10 @@ test('a clean cut does not play the snap, and an overload does (seed 4242)', () 
   const clean = present('cut');
   const released = present('release');
   const snap = present('overload');
-  for (const [name, letGo] of [['cut', clean], ['release', released]]) {
+  // Nobody publishes a release for a bridle, so its cut has to end the drawn line here.
+  const bridle = present('tether_cut', true);
+  assert.equal(present('tether_cut').handled, false, 'the pilot\'s own cut waits for its release receipt');
+  for (const [name, letGo] of [['cut', clean], ['release', released], ['bridle cut', bridle]]) {
     assert.ok(!letGo.cues.includes('presentation.tether.break'), `a plain ${name} is not a snap`);
     assert.equal(letGo.fade, 0, `the line leaves with the ${name}`);
   }

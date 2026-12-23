@@ -44,14 +44,6 @@ const FRAGMENT = /* glsl */`
   uniform float uRopeSpan;  // drawn length in world units
   uniform float uRopeNick;  // where the nick of light is, 0 hull .. 1 catch; below 0 there is none
 
-  float ropeHash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
-  float ropeGrain(float x) {
-    float i = floor(x), f = fract(x);
-    // Finer than a pixel it averages out instead of crawling.
-    return mix(mix(ropeHash(i), ropeHash(i + 1.0), f * f * (3.0 - 2.0 * f)), 0.5,
-      smoothstep(0.35, 0.9, fwidth(x)));
-  }
-
   void main() {
     float side = abs(vSide);
     float pixel = max(fwidth(vSide), 0.0001);
@@ -61,13 +53,17 @@ const FRAGMENT = /* glsl */`
       // Pale core inside MASSLINE_CABLE_CORE_SCREEN_FRACTION of the strip, blue either side, then a
       // dark rim that keeps the cord readable over bright plate. Each edge is one pixel soft.
       float core = 1.0 - smoothstep(0.40 - pixel * 0.5, 0.40 + pixel * 0.5, side);
-      float edge = 1.0 - smoothstep(0.64 - pixel * 0.5, 0.64 + pixel * 0.5, side);
+      float edge = 1.0 - smoothstep(0.54 - pixel * 0.5, 0.54 + pixel * 0.5, side);
       float rim = 1.0 - smoothstep(max(0.72, 1.0 - pixel), 1.0, side);
-      float lay = 1.0 + (ropeGrain(vAlong * uRopeSpan * 1.1 + vSide * 0.8) - 0.5)
-        * mix(0.4, 0.2, uTension);
+      // The lay: pale strand, blue groove, slanting round the cord. It is what makes this a rope and
+      // not a beam. Too fine for the pixels it averages out instead of crawling.
+      float turn = vAlong * uRopeSpan / 2.2 + vSide * 0.55;
+      float groove = mix(smoothstep(0.1, 0.9, abs(fract(turn) - 0.5) * 2.0), 0.5,
+        smoothstep(0.3, 0.6, fwidth(turn))) * mix(0.55, 0.42, uTension);
       float away = (vAlong - uRopeNick) / 0.022;
       float nick = uRopeNick < 0.0 ? 0.0 : exp(-away * away);
-      light = mix(uColor * edge, uRopeCore, core) * uIntensity * lay
+      light = mix(uColor * edge, mix(uRopeCore, uColor, groove), core)
+        * uIntensity * (1.0 - groove * 0.5)
         + vec3(1.0) * nick * edge * 2.6;
       cover = mix(rim * 0.62, 1.0, edge);
       // The rim itself: near-black navy, never pure black.

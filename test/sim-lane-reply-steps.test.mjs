@@ -235,6 +235,7 @@ test('shared RTB2 publishes births, retirements, shot, beam and rope together an
   assert.equal(actorsView.removedAt(2, 42)?.generation, 42, 'retired actor leaves the picture');
   assert.equal(state.render.combatBeams.beams.length, 0);
   assert.equal(state.render.combatLine.tether, null);
+  assert.equal(state.render.combatLine.cut, true, 'the picture is told the line was cut, so a late player mirror cannot redraw it');
   const replacement = { ...target, id: 3, occupantGeneration: 43, pos: { x: 30, y: 0, z: 4 } };
   state.entities.set(3, replacement);
   state.entityList = [player, replacement];
