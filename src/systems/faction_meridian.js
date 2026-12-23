@@ -318,6 +318,12 @@ export const factionMeridian = {
 
   destroy() { this._unsub(); },
 
+  /** The last pilot's account is not this one's. */
+  newGame() {
+    this.state.meridian = null;
+    ensureMeridianState(this.state);
+  },
+
   // ── persistence: warrants, writs, contracts, claims and the account ride the
   // save as one plain-JSON bag. Without it a Continue wipes every open obligation.
   saveSnapshotOwned: true,

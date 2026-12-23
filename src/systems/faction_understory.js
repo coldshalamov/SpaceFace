@@ -324,6 +324,11 @@ function hasKeys(o) {
 }
 
 /** Fresh serializable Understory record (gardens, compost runs, tide pushback). */
+// What the network remembers about this pilot. A bought name and an unpaid toll outlive a reload.
+const STANDING_KEYS = Object.freeze(['favors', 'tier', 'notice', 'debtCr', 'blackouts', 'blackoutUntil',
+  'freeCoverIssued', 'covers', 'paid']);
+const standingOf = (u) => Object.fromEntries(STANDING_KEYS.map((key) => [key, u[key]]));
+
 export function ensureUnderstoryState(state) {
   if (!state.understory || typeof state.understory !== 'object' || Array.isArray(state.understory)) {
     state.understory = { gardens: {}, compost: {}, tidePushback: {} };
@@ -332,7 +337,7 @@ export function ensureUnderstoryState(state) {
   if (!u.gardens || typeof u.gardens !== 'object' || Array.isArray(u.gardens)) u.gardens = {};
   if (!u.compost || typeof u.compost !== 'object' || Array.isArray(u.compost)) u.compost = {};
   if (!u.tidePushback || typeof u.tidePushback !== 'object' || Array.isArray(u.tidePushback)) u.tidePushback = {};
-  // ── quiet ledger — all session-scoped plain JSON, like the compost ledger ──
+  // ── quiet ledger — plain JSON; the save carries the caches and the pilot's standing ──
   if (!Array.isArray(u.drops)) u.drops = [];
   if (!Array.isArray(u.whispers)) u.whispers = [];
   if (!Array.isArray(u.covers)) u.covers = [];
@@ -675,8 +680,10 @@ export const understoryGardens = {
         this._saveRestoring = true; this._compostArrivalNear = false; clearCompostArrival(this);
       }),
       this.bus.on('save:loaded', () => {
-        const { authoredReceiver, drops, seq, rooksideNestReturn } = ensureUnderstoryState(this.state);
-        this.state.understory = { gardens: {}, compost: {}, tidePushback: {}, authoredReceiver, drops, seq, rooksideNestReturn };
+        const kept = ensureUnderstoryState(this.state);
+        const { authoredReceiver, drops, seq, rooksideNestReturn } = kept;
+        this.state.understory = { gardens: {}, compost: {}, tidePushback: {}, authoredReceiver, drops, seq, rooksideNestReturn,
+          ...standingOf(kept) };
         // The tick pass no longer repairs the book: a load hands the update a normalized one.
         ensureUnderstoryState(this.state);
         // Only deserialize authorizes rebinding to new runtime occupants. A repeated
@@ -725,12 +732,20 @@ export const understoryGardens = {
       gardenFirstPlayerGrowth: d.gardenFirstPlayerGrowth ? { ...d.gardenFirstPlayerGrowth } : null };
   },
 
+  /** The last pilot's tolls and names are not this one's. */
+  newGame() {
+    this.state.understory = null;
+    ensureUnderstoryState(this.state);
+  },
+
   /** Live growth stays on entities; finite cache work and terminal receiver facts ride this section. */
   serialize() {
     const u = ensureUnderstoryState(this.state);
-    const own = u.authoredReceiver || (u.drops.length ? { status: 'unseen' } : null);
+    const known = u.favors > 0 || u.notice > 0 || u.debtCr > 0 || u.blackouts > 0 || u.covers.length > 0;
+    const own = u.authoredReceiver || (u.drops.length || known ? { status: 'unseen' } : null);
     if (!own) return undefined;
     const result = { version: 1, authoredReceiver: { status: own.status } };
+    if (known) result.standing = JSON.parse(JSON.stringify(standingOf(u)));
     if (NEST_OUTCOMES.includes(u.rooksideNestReturn)) result.rooksideNestReturn = u.rooksideNestReturn;
     if (own.status === 'destroyed') {
       result.authoredReceiver.terminalGardenData = this._normalizeTerminal(own.terminalGardenData);
@@ -804,6 +819,7 @@ export const understoryGardens = {
     if (!row || !['unseen', 'live', 'destroyed', 'unavailable'].includes(row.status)) {
       own.authoredReceiver = { status: 'unavailable' }; return;
     }
+    if (isObj(data.standing)) Object.assign(own, standingOf(JSON.parse(JSON.stringify(data.standing))));
     if (NEST_OUTCOMES.includes(data.rooksideNestReturn)) own.rooksideNestReturn = data.rooksideNestReturn;
     const caches = data.quietCaches;
     if (caches?.version === 1 && Number.isSafeInteger(caches.seq) && caches.seq >= 0 && caches.seq <= 0x7fffffff

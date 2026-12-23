@@ -9,9 +9,12 @@ import { createBus } from '../src/core/eventBus.js';
 import { MAIN_TO_SIM_BUS_EVENTS } from '../src/core/mainToSimEventSurface.js';
 import { fenceBarContact, fenceBarReply } from '../src/ui/station/fenceContact.js';
 import { FENCES } from '../src/data/fences.js';
+import { resetFreshRunSystems } from '../src/core/runReset.js';
 import { economy } from '../src/systems/economy.js';
 import { factionPresence } from '../src/systems/factionPresence.js';
 import { readFactionDesk } from '../src/systems/factionDesk.js';
+import { ensureMeridianState, factionMeridian } from '../src/systems/faction_meridian.js';
+import { ensureVergeState, vergeCourt } from '../src/systems/faction_verge.js';
 import { pitbornCull } from '../src/systems/faction_pitborn.js';
 import { understoryGardens, ensureUnderstoryState } from '../src/systems/faction_understory.js';
 
@@ -96,4 +99,34 @@ test('any fence sells the network its toll and a new name, and says so when you 
   assert.match(say('fence_cover'), /New name/);
   assert.equal(u.covers.length, 1);
   assert.deepEqual(charges, [300, coverCr]);
+});
+
+test('a name you bought and a toll you owe are still there after a reload', (t) => {
+  const { sim, state, bus } = boot(t);
+  const u = ensureUnderstoryState(state);
+  Object.assign(u, { favors: 4, debtCr: 300 });
+  state.player.credits = 5000;
+  bus.emit('ui:talkContact', { choiceId: 'fence_cover' });
+  assert.equal(u.covers.length, 1);
+  const { name } = u.covers[0];
+  const owner = sim.registry.get('understoryGardens');
+  const saved = JSON.parse(JSON.stringify(owner.serialize()));
+  owner.deserialize(saved);
+  bus.emit('save:loaded', {});
+  const back = ensureUnderstoryState(state);
+  assert.deepEqual([back.covers[0].name, back.debtCr, back.favors], [name, 300, 4]);
+  owner.deserialize(undefined);
+  bus.emit('save:loaded', {});
+  assert.equal(ensureUnderstoryState(state).covers.length, 0, 'an older save starts unknown');
+});
+
+test('a new pilot does not inherit the last one\'s debts', (t) => {
+  const sim = createSimulation({ seed: 7, systems: [understoryGardens, factionMeridian, vergeCourt] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  ensureUnderstoryState(state).debtCr = 300;
+  ensureMeridianState(state).accountOwed = 900;
+  ensureVergeState(state).violations.push({ machineId: 1, at: 0 });
+  resetFreshRunSystems(sim.registry);
+  assert.deepEqual([state.understory.debtCr, state.meridian.accountOwed, state.verge.violations], [0, 0, []]);
 });

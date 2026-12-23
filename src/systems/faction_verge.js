@@ -384,6 +384,12 @@ export const vergeCourt = {
     this._unsubs = [];
   },
 
+  /** The last pilot's marks are not this one's. */
+  newGame() {
+    this.state.verge = null;
+    ensureVergeState(this.state);
+  },
+
   // ── persistence: the whole record rides the save as one plain-JSON bag ──────
   // Paid permits, the incident ledger, the receipt dedupe keys, the court and
   // the live marks all survive a save boundary — a paid window must not vanish
