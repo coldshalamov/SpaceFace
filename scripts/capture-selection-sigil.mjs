@@ -141,7 +141,6 @@ try {
         primary: sigil.mesh.material.uniforms.uPrimary.value.getHexString(),
         secondary: sigil.mesh.material.uniforms.uSecondary.value.getHexString(),
         klass: sigil.mesh.material.uniforms.uKlass.value,
-        hull: Number(sigil.mesh.material.uniforms.uHull.value.toFixed(4)),
         instant: sigil.mesh.material.uniforms.uInstant.value,
         age: Number(sigil.mesh.material.uniforms.uAge.value.toFixed(2)),
         visible: sigil.mesh.visible,
@@ -152,7 +151,7 @@ try {
     const bad = report.programs.filter((p) => p.diagnostics);
     console.log(
       `${frame.name.padEnd(26)} glError=${report.glError} klass=${report.inspect.klass} hail=${report.inspect.hailGlyph} ` +
-      `uKlass=${report.u.klass} primary=#${report.u.primary} hull=${report.u.hull} ` +
+      `uKlass=${report.u.klass} primary=#${report.u.primary} ` +
       `radius=${report.inspect.radius.toFixed(1)} visible=${report.u.visible} linkDiagnostics=${bad.length}`,
     );
     if (report.glError !== 0) failures.push(`${frame.name}: gl error ${report.glError}`);

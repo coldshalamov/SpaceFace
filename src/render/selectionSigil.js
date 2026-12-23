@@ -25,9 +25,9 @@ export const SELECTION_SIGIL_INK_RENDER_ORDER = 2.6;
 /**
  * Radius fit. The instrument is authored in normalized plane units and scaled to the body, so the
  * fit is a fixed multiple rather than slope+bias: that keeps the whole layout scale-invariant,
- * which is why one shader serves a cargo pod and a capital hull. The flat multiple is also what
- * the shader's uHull contract assumes — the marked hull's edge always lands at the same fraction of
- * the instrument, so the socket rim is always exactly on the silhouette. Two body radii marks one
+ * which is why one shader serves a cargo pod and a capital hull. The hull
+ * always reaches the same fraction of the instrument, well inside the gear, so the gear never crosses it.
+ * Two body radii marks one
  * ship: any wider and, at the close camera, the circle takes in the ships packed beside it.
  */
 export const SIGIL_RADIUS_SCALE = 2.0;
@@ -40,6 +40,9 @@ export const SIGIL_RADIUS_MAX = 80;
 export const SIGIL_RETRACT_SECONDS = 0.12;
 /** The teeth close round the rim, from the side the pointer's stroke lands on, in this time. */
 export const SIGIL_ASSEMBLE_SECONDS = 0.12;
+
+/** Half the gear line's width, in screen pixels: thinner than the free pointer, which is the hand. */
+export const SIGIL_LINE_PX = 0.7;
 
 export const SIGIL_CLASS = Object.freeze({
   HOSTILE: 'hostile',
@@ -325,16 +328,15 @@ void main() {
   float r = length(vP);
   if (r > 0.995) discard;
   float e = uInstant > 0.5 ? 1.0 : clamp(0.4 + uAge / ${SIGIL_ASSEMBLE_SECONDS.toFixed(2)}, 0.0, 1.0);
-  float band = smoothstep(0.40, 0.58, r) * (1.0 - smoothstep(0.86, 0.985, r)) * (uKlass < 0.5 ? 0.62 : 0.5);
+  float band = smoothstep(0.66, 0.84, r) * (1.0 - smoothstep(0.86, 0.985, r)) * 0.42;
   // The same firm dark edge the pointer carries, under the gear's rim, so it reads on bright metal.
-  float edge = smoothstep(0.855, 0.88, r) * (1.0 - smoothstep(0.975, 0.995, r)) * 0.74;
+  float edge = smoothstep(0.855, 0.88, r) * (1.0 - smoothstep(0.975, 0.995, r)) * 0.6;
   float a = max(band, edge) * e * clamp(uRetract, 0.0, 1.0) * (uOut > 0.5 ? 0.5 : 1.0);
   // The faint modeled guide: a low neon line under each ring path; the current travels along it.
   float w = max(length(vec2(dFdx(r), dFdy(r))), 1e-4);
   float g = 0.0;
   g += 1.0 - smoothstep(0.0, 1.6 * w, abs(r - 0.885));
   g += 1.0 - smoothstep(0.0, 1.6 * w, abs(r - 0.935));
-  g += (uKlass > 1.5 ? 0.0 : 1.0) * (1.0 - smoothstep(0.0, 1.6 * w, abs(r - 0.515)));
   g += 0.7 * (1.0 - smoothstep(0.0, 1.6 * w, abs(r - 0.83)));
   float ang = atan(vP.y, vP.x);
   g *= 0.55 + 0.45 * sin(ang * 6.0 - uPhase * 2.0);
@@ -356,7 +358,7 @@ precision highp float;
 varying vec2 vP;
 uniform vec3 uPrimary, uSecondary;
 uniform float uKlass, uPhase, uStepped, uInstant, uCalm, uAge, uBreath;
-uniform float uOut, uRope, uHail, uHull, uRetract, uFade, uEntry;
+uniform float uOut, uRope, uHail, uRetract, uFade, uEntry;
 const float TAU = 6.283185307;
 float stroke(float d, float halfWidth, float px) {
   float w = max(halfWidth, .46*px);
@@ -422,9 +424,9 @@ void main() {
     // The outer gear is a contour with short bevels, never a row of points.
     float detail=smoothstep(3.0,7.0,TAU/(n*pixel));
     float profile=gearDistance(rotor,q,n,.926,.05*detail);
-    // Never thinner than the free pointer's own arcs and ticks.
-    float lip=stroke(profile,max(.0085,${CLOCK_INK.arc.toFixed(2)}*pixel),pixel);
-    float rail=stroke(q-.886,max(.005,${CLOCK_INK.tick.toFixed(2)}*pixel),pixel);
+    // A hairline contour: the ship inside it is the thing being shown.
+    float lip=stroke(profile,max(.0055,${SIGIL_LINE_PX.toFixed(2)}*pixel),pixel);
+    float rail=stroke(q-.886,max(.0035,${CLOCK_INK.tick.toFixed(2)}*pixel),pixel);
     float stepAngle=a-uStepped/TAU;
     float major=stroke(pitch(stepAngle,12.0)*TAU*.84/12.0,.012,pixel);
     float minor=stroke(pitch(stepAngle,60.0)*TAU*.84/60.0,.005,pixel);
@@ -434,17 +436,11 @@ void main() {
     float c=calm*current(4.0*rotor-uPhase*1.65);
     float bank=smoothstep(.025,.075,pitch(rotor,4.0));
     float gear=(lip*(.83+.95*c)+.43*rail)*bank;
-    float inner=0.0;
-    if(!cargo && uHull<.61 && uHail<.5){
-      float face=gearDistance(reverse,q,18.0,.565,.036*detail);
-      inner=(stroke(face,.007,pixel)*.78+.35*stroke(q-.51,.005,pixel))
-          *smoothstep(.08,.14,pitch(reverse,3.0));
-    }
     // Teeth close round both sides of the rim from where the pointer's stroke arrived.
     float away=2.0*pitch(a-uEntry,1.0);
     float build=smoothstep(.0,.34,gate*1.34-away);
-    energy=build*(gear+ticks*.74+shoulder*.45)+inner*smoothstep(.12,.82,gate);
-    white=build*((.13+c)*lip*bank+.42*major*ticks+.35*inner*calm*current(3.0*reverse+uPhase*1.9));
+    energy=build*(gear+ticks*.74+shoulder*.45);
+    white=build*((.13+c)*lip*bank+.42*major*ticks);
     // The closed rail is there at once. One short capture wave rides the closing teeth round.
     energy=max(energy,.6*rail*uRetract);
     float front=(away-uAge/.10)/.10;
@@ -482,7 +478,6 @@ export class SelectionSigil {
       uOut: { value: 0 },
       uRope: { value: 0 },
       uHail: { value: 0 },
-      uHull: { value: 1 / SIGIL_RADIUS_SCALE },
       uFade: { value: 1 },
       uEntry: { value: 0.25 },
     };
@@ -657,9 +652,6 @@ export class SelectionSigil {
     const heights = sigilLayerHeights(subject && subject.radius);
     this.mesh.position.set(x, heights.deck, z);
     this.mesh.scale.set(radius, 1, radius);
-    const base = Number(subject && subject.radius);
-    this._u.uHull.value = radius >= SIGIL_RADIUS_MAX - 1e-6 && base > 0
-      ? Math.min(0.8, Math.max(1 / SIGIL_RADIUS_SCALE, base / radius)) : 1 / SIGIL_RADIUS_SCALE;
     this._light.position.y = heights.parallax;
     this._u.uOut.value = out ? 1 : 0;
     this._u.uRope.value = rope;
