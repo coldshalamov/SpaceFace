@@ -58,7 +58,7 @@ export const STATION_CONTROLS = Object.freeze({
   'set-course': { label: 'Set course' },
   'accept-mission': { label: 'Accept', role: 'primary' },
   'mission-row': { label: 'Mission' },
-  'fly-job': { label: 'Fly to the sample' },
+  'fly-job': { label: 'Fly to the sample', role: 'primary' },
   'decision-option': { label: 'Choose' },
   track: { label: 'Track' },
   blueprint: { label: 'Blueprint' },
