@@ -864,7 +864,7 @@ function landingFixture(t) {
     }));
   `);
   git('add', '--', 'scripts', 'test', 'electron', 'package.json', 'package-lock.json', 'src', 'styles',
-    'index.html', 'design', 'docs', 'SAVE_SCHEMA.md', 'vendor', 'assets', 'server.js', 'vercel.json', 'unrelated');
+    'index.html', 'design', 'docs', 'SAVE_SCHEMA.md', 'vendor', 'assets', 'tools', 'server.js', 'vercel.json', 'unrelated');
   git('commit', '--quiet', '-m', 'Landing fixture');
   const commit = git('rev-parse', 'HEAD');
   write('build/player-release.json', 'keep Play pinned');
