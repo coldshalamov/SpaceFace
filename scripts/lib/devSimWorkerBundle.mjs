@@ -143,6 +143,21 @@ function importMapPlugin(entries) {
   };
 }
 
+// The builder is a second process that keeps everything it parsed. The server that holds this provider
+// lives as long as the game, so the builder leaves once nothing in this process is building.
+let building = 0;
+
+/** What a caller gets: one copy of the bytes. The text is read from them when somebody asks. */
+function served(artifact, extra) {
+  return {
+    bytes: artifact.bytes,
+    get code() { return artifact.bytes.toString('latin1'); },
+    digest: artifact.digest,
+    inputCount: artifact.fingerprints.size,
+    ...extra,
+  };
+}
+
 /**
  * Builds a fresh, debug-preserving in-memory ESM bundle for the source sim worker.
  * A verified artifact is returned only after every current graph input matches its
@@ -237,13 +252,7 @@ export function createDevSimWorkerBundleProvider({
       importMap: importMapFingerprint,
       inputs: [...fingerprints].sort(([a], [b]) => a.localeCompare(b)),
     })).digest('hex');
-    return {
-      code,
-      bytes: Buffer.from(code, 'utf8'),
-      digest,
-      fingerprints,
-      importMapFingerprint,
-    };
+    return { bytes: Buffer.from(code, 'latin1'), digest, fingerprints, importMapFingerprint };
   }
 
   // A file that cannot be re-read in the verification phase is treated as one more
@@ -290,6 +299,16 @@ export function createDevSimWorkerBundleProvider({
   // mid-check movement retries — a write is usually still finishing — while real
   // build failures (syntax errors, genuinely missing files) fail immediately.
   async function buildWithRetries() {
+    building += 1;
+    try {
+      return await buildAttempts();
+    } finally {
+      building -= 1;
+      if (building === 0) await buildApi.stop?.();
+    }
+  }
+
+  async function buildAttempts() {
     let lastError = null;
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       try {
@@ -323,16 +342,6 @@ export function createDevSimWorkerBundleProvider({
     return inFlight;
   }
 
-  function lastGoodBundle() {
-    return {
-      code: readyArtifact.code,
-      bytes: Buffer.from(readyArtifact.bytes),
-      digest: readyArtifact.digest,
-      inputCount: readyArtifact.fingerprints.size,
-      stale: true,
-    };
-  }
-
   function warnFallback(error) {
     const file = failureFile(error) || 'a worker input';
     console.warn(`[dev-sim-worker] could not build a fresh sim worker bundle — ${file} kept changing; serving the last good bundle`);
@@ -358,11 +367,11 @@ export function createDevSimWorkerBundleProvider({
       } catch (error) {
         if (error && error.devWorkerInputChanged === true && readyArtifact) {
           warnFallback(error);
-          return lastGoodBundle();
+          return served(readyArtifact, { stale: true });
         }
         throw plainFailure(error, attempts);
       }
-      return { code: artifact.code, bytes: Buffer.from(artifact.bytes), digest: artifact.digest, inputCount: artifact.fingerprints.size };
+      return served(artifact);
     },
   });
 }
