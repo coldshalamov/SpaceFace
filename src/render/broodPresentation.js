@@ -8,14 +8,15 @@
 // drawn as designed telegraph instruments: the spitter's closing jaws, the acid pool it
 // leaves, the charger's committed lane, the acid lob itself — every one reads BEFORE the
 // hit it warns about. The sim (src/systems/swarmBrood.js) owns the flat typed arrays; this
-// module only reads them and writes instance transforms. Zero per-frame allocation: the
-// Matrix4/Color/Quaternion scratch is retained; instance buffers are allocated once at create.
+// module writes only changed packed rows and retains any pending GPU ranges
+// until the driver takes them.
 //
 // Accessibility: reduced motion drops the per-body idle bob — positions, headings, telegraphs
 // and population stay exact.
 
 import { clamp01 } from '../core/math.js';
 import * as THREE from 'three';
+import { createRowPublisher } from './dynamicBufferRanges.js';
 import { SWARM_BROOD_FAMILIES, BROOD_SPITTER_SPLASH_RADIUS, BROOD_SPITTER_POOL_RADIUS,
   BROOD_SPITTER_WINDUP_S, BROOD_CHARGER_DASH_SPEED, BROOD_CHARGER_DASH_MAX_S,
   BROOD_CASCADE_NONE, BROOD_CASCADE_PANIC, BROOD_CASCADE_AGGRESSION, BROOD_CASCADE_GRIEF,
@@ -312,11 +313,10 @@ export function poolFootprintRadius(view) {
 }
 
 /** The charger's committed lane: half-width (the two radii touching) and reach (speed x max time). */
-export function chargerLane(view, carrierRadius) {
-  return {
-    halfWidth: corridorHalfWidth(carrierRadius, victimRadiusOf(view)),
-    reach: dashReach(BROOD_CHARGER_DASH_SPEED, BROOD_CHARGER_DASH_MAX_S),
-  };
+export function chargerLane(view, carrierRadius, out = {}) {
+  out.halfWidth = corridorHalfWidth(carrierRadius, victimRadiusOf(view));
+  out.reach = dashReach(BROOD_CHARGER_DASH_SPEED, BROOD_CHARGER_DASH_MAX_S);
+  return out;
 }
 
 const RING_CAP = 32;
@@ -326,460 +326,256 @@ const LINE_CAP = 32;
 const LOB_CAP = 24;
 const SEG_CAP = TENDRIL_SEG_MAX;
 
-/**
- * Create the presentation. Returns { mesh, update(view, dt, opts), dispose() }.
- * `update` reads the engine's published view (schema spaceface.swarmBrood.v2).
- */
-export function createBroodPresentation(scene, capacity = 400) {
-  const geometry = buildBroodBodyGeometry();
-  const material = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.62,
-    metalness: 0.18,
-    vertexColors: true,
-    emissive: new THREE.Color(0.22, 0.05, 0.02),
-    emissiveIntensity: 0.25, // more glow than this hides the plates
-    side: THREE.DoubleSide,
-  });
+// The swarm has one body style and a few strain variants per family. Only
+// cascade colour and pose depend on the live frame.
+function familyAppearance(drawn, index) {
+  const base = drawn ? drawn.radius / 2.4 * (swarmBroodCharacterFor(drawn.id)?.drawScale || 1) : 1;
+  const [x, y, z] = familyStretch(index);
+  const tint = new THREE.Color().setRGB(...(drawn || DRAW_FAMILIES[0]).bodyColor);
+  if (Array.isArray(drawn?.bodyEmissive) && (drawn.splits || drawn.births || MACHINE_SET.has(drawn))) {
+    tint.lerp(new THREE.Color().setRGB(...drawn.bodyEmissive), drawn.births ? 0.55 : 0.45);
+  }
+  const colors = [tint];
+  for (const strain of SWARM_BROOD_STRAINS) {
+    colors.push(tint.clone().lerp(new THREE.Color().setRGB(...strain.tint), 0.72));
+  }
+  return { drawn, sx: base * x, sy: base * y, sz: base * z, colors };
+}
+
+const APPEARANCES = DRAW_FAMILIES.map(familyAppearance);
+const DEFAULT_APPEARANCE = familyAppearance(null, -1);
+const SEG_FREE_COLOR = new THREE.Color(0.9, 0.42, 0.16);
+const SEG_BODY_COLOR = new THREE.Color(0.42, 0.34, 0.18);
+
+function createBatch(scene, name, geometry, material, capacity, order, colored = false) {
   const mesh = new THREE.InstancedMesh(geometry, material, capacity);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 3), 3);
-  mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  mesh.name = 'sf-swarm-brood';
+  mesh.name = 'sf-swarm-' + name;
   mesh.frustumCulled = false;
+  mesh.renderOrder = order;
   mesh.count = 0;
   mesh.visible = false;
-  mesh.renderOrder = 2;
   scene.add(mesh);
 
-  // The attack language: the acid's landing mark (four jaws, not a circle: owner 2026-11-23), acid
-  // pools, the charger's committed lane, and the acid in the air.
-  const ringGeo = buildJawGeometry();
-  const ringMat = markMaterial(0x6cff9a, 0.95);
-  const rings = new THREE.InstancedMesh(ringGeo, ringMat, RING_CAP);
-  rings.name = 'sf-swarm-brood-marks';
-  rings.frustumCulled = false;
-  rings.renderOrder = 6;
-  rings.count = 0;
-  rings.visible = false;
-  scene.add(rings);
+  const matrices = mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  const poses = createRowPublisher(matrices);
+  const data = matrices.array;
+  const colors = colored ? new Float32Array(capacity * 3) : null;
+  if (colors) mesh.instanceColor = new THREE.InstancedBufferAttribute(colors, 3).setUsage(THREE.DynamicDrawUsage);
+  const tints = colored ? createRowPublisher(mesh.instanceColor) : null;
 
-  const poolGeo = buildPoolGeometry();
-  const poolMat = markMaterial(0xffffff, 1);
-  const pools = new THREE.InstancedMesh(poolGeo, poolMat, POOL_CAP);
-  pools.name = 'sf-swarm-brood-pools';
-  pools.frustumCulled = false;
-  pools.renderOrder = 5;
-  pools.count = 0;
-  pools.visible = false;
-  scene.add(pools);
+  // Every pose is a yaw and scale. Use the same half-angle operations as
+  // Three's quaternion compose, leaving the identity matrix's fixed lanes alone.
+  function place(i, x, y, z, yaw, sx, sy, sz) {
+    const h = Math.sin(yaw * 0.5);
+    const cos = 1 - h * (h + h);
+    const sin = Math.cos(yaw * 0.5) * (h + h);
+    const xx = Math.fround(cos * sx), xz = Math.fround((0 - sin) * sx);
+    const zx = Math.fround((0 + sin) * sz), zz = Math.fround(cos * sz);
+    x = Math.fround(x); y = Math.fround(y); z = Math.fround(z); sy = Math.fround(sy);
+    const at = i * 16;
+    if (data[at + 12] === x && data[at + 13] === y && data[at + 14] === z
+        && data[at] === xx && data[at + 2] === xz && data[at + 5] === sy
+        && data[at + 8] === zx && data[at + 10] === zz) return;
+    data[at] = xx; data[at + 2] = xz; data[at + 5] = sy;
+    data[at + 8] = zx; data[at + 10] = zz;
+    data[at + 12] = x; data[at + 13] = y; data[at + 14] = z;
+    poses.mark(i);
+  }
 
-  // The lane is as wide and as long as the dash's damage query, so the dodge is read off the floor.
-  const lanes = new THREE.InstancedMesh(buildLaneGeometry(), markMaterial(0xff7a2e, 0.9), LINE_CAP);
-  lanes.name = 'sf-swarm-brood-lanes';
-  lanes.frustumCulled = false;
-  lanes.renderOrder = 5;
-  lanes.count = 0;
-  lanes.visible = false;
-  scene.add(lanes);
+  function tint(i, color) {
+    const at = i * 3;
+    const r = Math.fround(color.r), g = Math.fround(color.g), b = Math.fround(color.b);
+    if (colors[at] === r && colors[at + 1] === g && colors[at + 2] === b) return;
+    colors[at] = r; colors[at + 1] = g; colors[at + 2] = b;
+    tints.mark(i);
+  }
 
-  const lobMat = new THREE.MeshStandardMaterial({
-    color: 0x8affb0,
-    emissive: new THREE.Color(0.15, 0.5, 0.2),
-    emissiveIntensity: 0.5,
-    vertexColors: true,
-    roughness: 0.35,
-  });
-  const lobs = new THREE.InstancedMesh(buildLobGeometry(), lobMat, LOB_CAP);
-  lobs.name = 'sf-swarm-brood-lobs';
-  lobs.frustumCulled = false;
-  lobs.renderOrder = 3;
-  lobs.count = 0;
-  lobs.visible = false;
-  scene.add(lobs);
+  function publish(count) {
+    mesh.count = count;
+    mesh.visible = count > 0;
+    poses.flush();
+    tints?.flush();
+  }
+  return { mesh, place, tint, publish };
+}
 
-  // B3 — the Tendril's body: jointed knuckles on the same dart geometry, drawn on their own
-  // instanced mesh so the chain reads as one animal, not as flock bodies. Attached links run
-  // the worm's carapace tone; a freed link (its lead died — the Centipede split) burns hotter
-  // so the player's counter is visible at a glance.
-  const segMat = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    roughness: 0.55,
-    metalness: 0.22,
-    vertexColors: true,
-    emissive: new THREE.Color(0.18, 0.09, 0.03),
-    emissiveIntensity: 0.3,
-    side: THREE.DoubleSide,
-  });
-  const segs = new THREE.InstancedMesh(geometry, segMat, SEG_CAP);
-  segs.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  segs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(SEG_CAP * 3), 3);
-  segs.instanceColor.setUsage(THREE.DynamicDrawUsage);
-  segs.name = 'sf-swarm-tendril';
-  segs.frustumCulled = false;
-  segs.count = 0;
-  segs.visible = false;
-  segs.renderOrder = 2;
-  scene.add(segs);
-  const SEG_BODY_COLOR = new THREE.Color(0.42, 0.34, 0.18);  // carapace bronze
-
-  // The Machine's instruments, drawn in its own cold voice: shield links are cyan chains
-  // on the pair, beam sweeps are hot blades, magnet auras are violet jaws.
+/** Read the engine's published view (schema spaceface.swarmBrood.v2). */
+export function createBroodPresentation(scene, capacity = 400) {
+  const bodyGeo = buildBroodBodyGeometry();
+  const body = createBatch(scene, 'brood', bodyGeo, new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.62, metalness: 0.18, vertexColors: true,
+    emissive: new THREE.Color(0.22, 0.05, 0.02), emissiveIntensity: 0.25, side: THREE.DoubleSide,
+  }), capacity, 2, true);
+  const jawGeo = buildJawGeometry();
+  const jaws = createBatch(scene, 'brood-marks', jawGeo, markMaterial(0x6cff9a, 0.95), RING_CAP, 6);
+  const acid = createBatch(scene, 'brood-pools', buildPoolGeometry(), markMaterial(0xffffff, 1), POOL_CAP, 5);
+  const dash = createBatch(scene, 'brood-lanes', buildLaneGeometry(), markMaterial(0xff7a2e, 0.9), LINE_CAP, 5);
+  const lobs = createBatch(scene, 'brood-lobs', buildLobGeometry(), new THREE.MeshStandardMaterial({
+    color: 0x8affb0, emissive: new THREE.Color(0.15, 0.5, 0.2),
+    emissiveIntensity: 0.5, vertexColors: true, roughness: 0.35,
+  }), LOB_CAP, 3);
+  const chain = createBatch(scene, 'tendril', bodyGeo, new THREE.MeshStandardMaterial({
+    color: 0xffffff, roughness: 0.55, metalness: 0.22, vertexColors: true,
+    emissive: new THREE.Color(0.18, 0.09, 0.03), emissiveIntensity: 0.3, side: THREE.DoubleSide,
+  }), SEG_CAP, 2, true);
   const bladeGeo = buildBladeGeometry();
-  const mlinks = new THREE.InstancedMesh(bladeGeo, markMaterial(0x66e0ff, 0.6, true), LINE_CAP);
-  mlinks.name = 'sf-swarm-machine-links';
-  mlinks.frustumCulled = false;
-  mlinks.renderOrder = 6;
-  mlinks.count = 0;
-  mlinks.visible = false;
-  scene.add(mlinks);
-
-  const mbeams = new THREE.InstancedMesh(bladeGeo, markMaterial(0xffd28a, 0.9, true), LINE_CAP);
-  mbeams.name = 'sf-swarm-machine-beams';
-  mbeams.frustumCulled = false;
-  mbeams.renderOrder = 6;
-  mbeams.count = 0;
-  mbeams.visible = false;
-  scene.add(mbeams);
-
-  const mauras = new THREE.InstancedMesh(ringGeo, markMaterial(0x7a7cff, 0.55), RING_CAP);
-  mauras.name = 'sf-swarm-machine-auras';
-  mauras.frustumCulled = false;
-  mauras.renderOrder = 5;
-  mauras.count = 0;
-  mauras.visible = false;
-  scene.add(mauras);
-  const SEG_FREE_COLOR = new THREE.Color(0.9, 0.42, 0.16);   // the freed link burns hotter
-
-  const matrix = new THREE.Matrix4();
-  const quat = new THREE.Quaternion();
-  const axis = new THREE.Vector3(0, 1, 0);
-  const pos = new THREE.Vector3();
-  const scl = new THREE.Vector3();
+  const links = createBatch(scene, 'machine-links', bladeGeo, markMaterial(0x66e0ff, 0.6, true), LINE_CAP, 6);
+  const beams = createBatch(scene, 'machine-beams', bladeGeo, markMaterial(0xffd28a, 0.9, true), LINE_CAP, 6);
+  const auras = createBatch(scene, 'machine-auras', jawGeo, markMaterial(0x7a7cff, 0.55), RING_CAP, 5);
   const color = new THREE.Color();
-  const splitTint = new THREE.Color();
-
-  const FAMILY_COLORS = DRAW_FAMILIES.map((def) => color.clone().setRGB(
-    def.bodyColor[0], def.bodyColor[1], def.bodyColor[2],
-  ));
-  // The character sheet's draw scale, resolved once per family at create: the per-body loop used
-  // to linear-scan the 9-row SWARM_BROOD_CHARACTER table per live body per frame for a value that
-  // never changes for a family. Same fallback (`|| 1`) the scan used.
-  const FAMILY_CHAR_SCALE = DRAW_FAMILIES.map((def) => swarmBroodCharacterFor(def.id)?.drawScale || 1);
-  // The strain marks: byte index → the strain's authored tint (swarmBroodLate.js). A marked
-  // body burns pale-hot over its family's recipe — the cooked flesh reads before it pops.
-  const STRAIN_TINTS = SWARM_BROOD_STRAINS.map((strain) => color.clone().setRGB(
-    strain.tint[0], strain.tint[1], strain.tint[2],
-  ));
-  // The cascade flush's scratch (zero per-frame allocation): the target colour and the
-  // pure layer's output record, both retained.
-  const flushColor = new THREE.Color();
   const flushScratch = { weight: 0, r: 0, g: 0, b: 0 };
+  const lane = {};
 
   function dispose() {
-    for (const m of [mesh, rings, pools, lanes, lobs, segs, mlinks, mbeams, mauras]) {
-      scene.remove(m);
-      m.geometry.dispose(); // shared ones dispose twice, which is harmless
-      m.material.dispose();
+    for (const batch of [body, jaws, acid, dash, lobs, chain, links, beams, auras]) {
+      scene.remove(batch.mesh);
+      batch.mesh.dispose();
+      batch.mesh.material.dispose();
     }
+    for (const batch of [body, jaws, acid, dash, lobs, links]) batch.mesh.geometry.dispose();
   }
 
-  /** The jaws scaled to a world radius, drawn at the marker's point. */
-  function writeRing(index, x, z, radius, grow) {
-    quat.identity();
-    pos.set(x, 0.25, z);
-    const r = Math.max(0.5, radius * grow);
-    scl.set(r, 1, r);
-    matrix.compose(pos, quat, scl);
-    rings.setMatrixAt(index, matrix);
+  function writeRing(index, x, z, radius) {
+    const r = Math.max(0.5, radius);
+    jaws.place(index, x, 0.25, z, 0, r, 1, r);
   }
 
-  /**
-   * @param {object} view the engine's published view (may be null/empty)
-   * @param {number} dt frame seconds
-   * @param {{simTime?:number, reducedMotion?:boolean}} opts
-   * @returns {boolean} true when anything was drawn this frame
-   */
+  function writeBeam(index, beam, angle, y, width) {
+    beams.place(index, beam.x + Math.cos(angle) * beam.range * 0.5, y,
+      beam.z + Math.sin(angle) * beam.range * 0.5, -angle, beam.range, 1, width);
+  }
+
   function update(view, dt, opts = {}) {
-    void dt;
-    const bodies = !!(view && view.alive && view.aliveCount > 0);
-    if (!bodies) {
-      mesh.count = 0;
-      mesh.visible = false;
-    }
     const simTime = Number.isFinite(opts.simTime) ? opts.simTime : 0;
     const reduced = opts.reducedMotion === true;
-
-    // ---- bodies ------------------------------------------------------------------
-    let written = 0;
-    let chargersWinding = 0;
-    if (bodies) {
+    const splash = spitterFootprintRadius(view);
+    let written = 0, ringN = 0, laneN = 0;
+    if (view?.alive && view.aliveCount > 0) {
       const count = Math.min(view.cap, capacity);
-      const { px, pz, heading, family, alive, phase, seedPhase, teleX, teleZ } = view;
+      const { px, pz, heading, family, alive, phase, seedPhase, teleX, teleZ, timer, affix, cascade } = view;
       for (let i = 0; i < count; i++) {
         if (!alive[i]) continue;
         const bob = reduced ? 0 : Math.sin(simTime * 5.1 + seedPhase[i]) * 0.35;
-        // Simulation headings rotate +X toward +Z; Three's positive Y rotation does the opposite.
-        quat.setFromAxisAngle(axis, -heading[i]);
-        pos.set(px[i], 0.6 + bob, pz[i]);
-        const fam = family[i];
-        const drawn = fam >= 0 && fam < FAMILY_N ? DRAW_FAMILIES[fam] : null;
-        // S6: the E1 draw scale lives on Lane F's character sheet (drawScale 1.5 — draw only,
-        // the collision radius in swarmBrood.js never moves). Resolved per family at create.
-        const charScale = drawn ? FAMILY_CHAR_SCALE[fam] : 1;
-        const base = (drawn ? drawn.radius / 2.4 : 1) * charScale;
-        const stretch = familyStretch(fam);
-        scl.set(base * stretch[0], base * stretch[1], base * stretch[2]);
-        matrix.compose(pos, quat, scl);
-        mesh.setMatrixAt(written, matrix);
-        const c = drawn ? FAMILY_COLORS[fam] : FAMILY_COLORS[0];
-        color.copy(c);
-        if (drawn && Array.isArray(drawn.bodyEmissive)
-            && (drawn.splits || drawn.births || MACHINE_SET.has(drawn))) {
-          splitTint.setRGB(drawn.bodyEmissive[0], drawn.bodyEmissive[1], drawn.bodyEmissive[2]);
-          color.lerp(splitTint, drawn.births ? 0.55 : 0.45);
-        }
-        if (view.affix && view.affix[i] > 0) {
-          const markTint = STRAIN_TINTS[view.affix[i] - 1];
-          if (markTint) color.lerp(markTint, 0.72);
-        }
-        // inf-brood-cascade-flush: the coupling web's flush, keyed to the view kind the
-        // engine publishes — panic flares the pack hot, grief cools it toward its dead.
-        // No cascade live (or an unwired kind) leaves the colour exactly as it was.
-        const flush = view.cascade && view.cascade !== BROOD_CASCADE_NONE
-          ? resolveBroodCascadeFlush(view.cascade, simTime,
-            (seedPhase[i] % TAU) / TAU, reduced, flushScratch)
+        const { drawn, sx, sy, sz, colors } = APPEARANCES[family[i]] || DEFAULT_APPEARANCE;
+        // Sim headings turn +X toward +Z, opposite Three's positive Y rotation.
+        body.place(written, px[i], 0.6 + bob, pz[i], -heading[i], sx, sy, sz);
+        const base = colors[affix?.[i]] || colors[0];
+        const flush = cascade && cascade !== BROOD_CASCADE_NONE
+          ? resolveBroodCascadeFlush(cascade, simTime, (seedPhase[i] % TAU) / TAU, reduced, flushScratch)
           : null;
-        if (flush) {
-          flushColor.setRGB(flush.r, flush.g, flush.b);
-          color.lerp(flushColor, flush.weight);
-        }
-        mesh.setColorAt(written, color);
-        // The committed-pass telegraph: the lane down the committed bearing for the charger, and
-        // for the formation drone's peel dive, which is the same law.
-        if (phase[i] === 1 && chargersWinding < LINE_CAP && drawn && (drawn.id === 'charger' || drawn.formation)) {
-          const dx = teleX[i] - px[i];
-          const dz = teleZ[i] - pz[i];
+        body.tint(written++, flush ? color.copy(base).lerp(flush, flush.weight) : base);
+
+        // The committed attack is on this same row. Jaws close over the acid
+        // landing or weld target, while a charge lane spans the damage query.
+        if (phase[i] !== 1 || !drawn) continue;
+        if (laneN < LINE_CAP && (drawn.id === 'charger' || drawn.formation)) {
+          const dx = teleX[i] - px[i], dz = teleZ[i] - pz[i];
           const len = Math.sqrt(dx * dx + dz * dz);
           if (len > 1) {
-            const lane = chargerLane(view, drawn.radius);
-            quat.setFromAxisAngle(axis, -Math.atan2(dz, dx));
-            pos.set(px[i] + (dx / len) * lane.reach * 0.5, 0.3, pz[i] + (dz / len) * lane.reach * 0.5);
-            scl.set(lane.reach, 1, lane.halfWidth * 2);
-            matrix.compose(pos, quat, scl);
-            lanes.setMatrixAt(chargersWinding, matrix);
-            chargersWinding += 1;
+            chargerLane(view, drawn.radius, lane);
+            dash.place(laneN++, px[i] + (dx / len) * lane.reach * 0.5, 0.3,
+              pz[i] + (dz / len) * lane.reach * 0.5, -Math.atan2(dz, dx), lane.reach, 1, lane.halfWidth * 2);
           }
         }
-        written += 1;
-      }
-    }
-    mesh.count = written;
-    mesh.visible = written > 0;
-    if (written > 0) {
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    }
-
-    // ---- the attack language -------------------------------------------------------
-
-    // Spitter marks close in as the acid comes.
-    // The Machine's weld channels ride the same marker language: jaws on the wreck
-    // tightening as the channel lands — the salvager's teleX tracks the remain it eats.
-    let ringN = 0;
-    if (bodies) {
-      const count = Math.min(view.cap, capacity);
-      const { alive, phase, family, teleX, teleZ, timer } = view;
-      for (let i = 0; i < count && ringN < RING_CAP; i++) {
-        if (!alive[i] || phase[i] !== 1) continue;
-        const fam = family[i];
-        if (!(fam >= 0 && fam < FAMILY_N)) continue;
-        const drawn = DRAW_FAMILIES[fam];
+        if (ringN >= RING_CAP) continue;
         if (drawn.id === 'spitter') {
-          // The jaws close in on the true splash and stand on it from the spit to the landing.
-          writeRing(ringN, teleX[i], teleZ[i], spitterFootprintRadius(view), 1 + 0.4 * clamp01(timer[i] / BROOD_SPITTER_WINDUP_S));
-          ringN += 1;
+          const grow = 1 + 0.4 * clamp01(timer[i] / BROOD_SPITTER_WINDUP_S);
+          writeRing(ringN++, teleX[i], teleZ[i], splash * grow);
         } else if (drawn.repairs || drawn.assembles) {
-          const channelS = drawn.repairs ? drawn.repairS : drawn.assembleS;
-          const grow = 1 + 0.8 * clamp01(timer[i] / (channelS > 0 ? channelS : 3));
-          writeRing(ringN, teleX[i], teleZ[i], 7, grow);
-          ringN += 1;
+          const channel = drawn.repairs ? drawn.repairS : drawn.assembleS;
+          const grow = 1 + 0.8 * clamp01(timer[i] / (channel > 0 ? channel : 3));
+          writeRing(ringN++, teleX[i], teleZ[i], 7 * grow);
         }
       }
     }
-    // The acid is in the air: its mark stays down until it lands. A gob the pilot has turned is no threat.
-    for (let i = 0; view && view.lobCount > 0 && i < LOB_MAX_ITER && ringN < RING_CAP; i++) {
-      if (!view.lobAlive[i] || view.lobTurned[i]) continue;
-      writeRing(ringN, view.lobTX[i], view.lobTZ[i], spitterFootprintRadius(view), 1);
-      ringN += 1;
-    }
-    rings.count = ringN;
-    rings.visible = ringN > 0;
-    if (ringN > 0) rings.instanceMatrix.needsUpdate = true;
+    body.publish(written);
+    dash.publish(laneN);
 
-    // Acid pools: eaten deck, slowly turning as it works.
-    let poolN = 0;
-    if (view && view.poolCount > 0) {
-      for (let i = 0; i < POOL_CAP; i++) {
-        const age = view.poolAge[i];
-        const ttl = view.poolTtl[i];
-        if (!(ttl > 0) || age >= ttl) continue;
-        quat.setFromAxisAngle(axis, i * 2.4 + (reduced ? 0 : age * 0.22));
-        pos.set(view.poolX[i], 0.15, view.poolZ[i]);
-        const r = poolFootprintRadius(view); // the acid query does not shrink as the pool cools
-        scl.set(r, 1, r);
-        matrix.compose(pos, quat, scl);
-        pools.setMatrixAt(poolN, matrix);
-        poolN += 1;
-      }
-    }
-    pools.count = poolN;
-    pools.visible = poolN > 0;
-    if (poolN > 0) pools.instanceMatrix.needsUpdate = true;
-
-    // Charger lanes.
-    lanes.count = chargersWinding;
-    lanes.visible = chargersWinding > 0;
-    if (chargersWinding > 0) {
-      lanes.instanceMatrix.needsUpdate = true;
-    }
-
-    // ---- the Machine's instruments ---------------------------------------------------
-    // Shield links: one cyan line per live beam, linker to charge.
-    let linkN = 0;
-    if (view && Array.isArray(view.links)) {
-      for (const link of view.links) {
-        if (linkN >= LINE_CAP) break;
-        const dx = link.x2 - link.x1;
-        const dz = link.z2 - link.z1;
-        const len = Math.sqrt(dx * dx + dz * dz);
-        if (!(len > 1)) continue;
-        quat.setFromAxisAngle(axis, -Math.atan2(dz, dx));
-        pos.set(link.x1 + dx * 0.5, 0.5, link.z1 + dz * 0.5);
-        scl.set(len, 1, 1.6);
-        matrix.compose(pos, quat, scl);
-        mlinks.setMatrixAt(linkN, matrix);
-        linkN += 1;
-      }
-    }
-    mlinks.count = linkN;
-    mlinks.visible = linkN > 0;
-    if (linkN > 0) mlinks.instanceMatrix.needsUpdate = true;
-
-    // Beam instruments: a windup draws both arc edges as faint blades; a live sweep
-    // draws the walking edge at full burn — the marker IS the segment the engine cuts.
-    let beamN = 0;
-    if (view && Array.isArray(view.beams)) {
-      // Sim headings turn +X toward +Z, opposite Three's positive Y rotation.
-      for (const beam of view.beams) {
-        // A covered muzzle has no edge. Never submit a singular zero-scale matrix.
-        if (!(beam.range > 0)) continue;
-        if (beam.state === 0) {
-          if (beamN < LINE_CAP) {
-            quat.setFromAxisAngle(axis, -beam.a0);
-            pos.set(beam.x + Math.cos(beam.a0) * beam.range * 0.5, 0.35,
-              beam.z + Math.sin(beam.a0) * beam.range * 0.5);
-            scl.set(beam.range, 1, 1.2);
-            matrix.compose(pos, quat, scl);
-            mbeams.setMatrixAt(beamN, matrix);
-            beamN += 1;
-          }
-          if (beamN < LINE_CAP) {
-            quat.setFromAxisAngle(axis, -beam.a1);
-            pos.set(beam.x + Math.cos(beam.a1) * beam.range * 0.5, 0.35,
-              beam.z + Math.sin(beam.a1) * beam.range * 0.5);
-            scl.set(beam.range, 1, 1.2);
-            matrix.compose(pos, quat, scl);
-            mbeams.setMatrixAt(beamN, matrix);
-            beamN += 1;
-          }
-          continue;
-        }
-        if (beamN >= LINE_CAP) break;
-        const t = beam.total > 0 ? Math.min(1, beam.t / beam.total) : 1;
-        const a = beam.a0 + (beam.a1 - beam.a0) * t;
-        quat.setFromAxisAngle(axis, -a);
-        pos.set(beam.x + Math.cos(a) * beam.range * 0.5, 0.45,
-          beam.z + Math.sin(a) * beam.range * 0.5);
-        scl.set(beam.range, 1, Math.max(0.14, beam.width));
-        matrix.compose(pos, quat, scl);
-        mbeams.setMatrixAt(beamN, matrix);
-        beamN += 1;
-      }
-    }
-    mbeams.count = beamN;
-    mbeams.visible = beamN > 0;
-    if (beamN > 0) mbeams.instanceMatrix.needsUpdate = true;
-
-    // Magnet auras: the field your shots bend into.
-    let auraN = 0;
-    if (view && Array.isArray(view.auras)) {
-      for (const aura of view.auras) {
-        if (auraN >= RING_CAP) break;
-        quat.identity();
-        pos.set(aura.x, 0.3, aura.z);
-        scl.set(aura.r, 1, aura.r);
-        matrix.compose(pos, quat, scl);
-        mauras.setMatrixAt(auraN, matrix);
-        auraN += 1;
-      }
-    }
-    mauras.count = auraN;
-    mauras.visible = auraN > 0;
-    if (auraN > 0) mauras.instanceMatrix.needsUpdate = true;
-
-    // Acid lobs in flight: a dot on the arc, height keyed to flight progress.
+    // Lobs outlive their shooters. A reflected lob keeps flying but loses its
+    // target mark. Both lists retain their independent caps and sparse order.
     let lobN = 0;
-    if (view && view.lobCount > 0) {
+    if (view?.lobCount > 0) {
       const n = Math.min(view.lobCount, LOB_CAP);
-      for (let i = 0; i < LOB_MAX_ITER && lobN < n; i++) {
+      for (let i = 0; i < LOB_MAX_ITER; i++) {
         if (!view.lobAlive[i]) continue;
+        if (ringN < RING_CAP && !view.lobTurned[i]) writeRing(ringN++, view.lobTX[i], view.lobTZ[i], splash);
+        if (lobN >= n) continue;
         const progress = view.lobTotal[i] > 0 ? Math.min(1, view.lobT[i] / view.lobTotal[i]) : 1;
         const height = Math.sin(Math.PI * progress) * 22;
-        quat.setFromAxisAngle(axis, progress * Math.PI * 2);
-        pos.set(view.lobX[i], 0.8 + height, view.lobZ[i]);
-        scl.set(1, 1, 1);
-        matrix.compose(pos, quat, scl);
-        lobs.setMatrixAt(lobN, matrix);
-        lobN += 1;
+        lobs.place(lobN++, view.lobX[i], 0.8 + height, view.lobZ[i], progress * Math.PI * 2, 1, 1, 1);
       }
     }
-    lobs.count = lobN;
-    lobs.visible = lobN > 0;
-    if (lobN > 0) lobs.instanceMatrix.needsUpdate = true;
+    jaws.publish(ringN);
+    lobs.publish(lobN);
 
-    // ---- B3: the Tendril's chain ----------------------------------------------------
-    // Read-only over the published segment buffers: jointed darts on the same geometry,
-    // stretched lengthwise into knuckles. A freed link (SEG_LEAD_FREE) tints hot — the
-    // Centipede split made visible. Reduced motion drops the tail sway only.
+    let poolN = 0;
+    if (view?.poolCount > 0) {
+      const r = poolFootprintRadius(view);
+      for (let i = 0; i < POOL_CAP; i++) {
+        const age = view.poolAge[i], ttl = view.poolTtl[i];
+        if (!(ttl > 0) || age >= ttl) continue;
+        acid.place(poolN++, view.poolX[i], 0.15, view.poolZ[i], i * 2.4 + (reduced ? 0 : age * 0.22), r, 1, r);
+      }
+    }
+    acid.publish(poolN);
+
+    let linkN = 0;
+    if (Array.isArray(view?.links)) {
+      for (const link of view.links) {
+        if (linkN >= LINE_CAP) break;
+        const dx = link.x2 - link.x1, dz = link.z2 - link.z1;
+        const len = Math.sqrt(dx * dx + dz * dz);
+        if (!(len > 1)) continue;
+        links.place(linkN++, link.x1 + dx * 0.5, 0.5, link.z1 + dz * 0.5, -Math.atan2(dz, dx), len, 1, 1.6);
+      }
+    }
+    links.publish(linkN);
+
+    // A windup shows both arc edges. A live sweep follows the actual blade.
+    let beamN = 0;
+    if (Array.isArray(view?.beams)) {
+      for (const beam of view.beams) {
+        if (beamN >= LINE_CAP) break;
+        if (!(beam.range > 0)) continue;
+        if (beam.state === 0) {
+          writeBeam(beamN++, beam, beam.a0, 0.35, 1.2);
+          if (beamN < LINE_CAP) writeBeam(beamN++, beam, beam.a1, 0.35, 1.2);
+        } else {
+          const t = beam.total > 0 ? Math.min(1, beam.t / beam.total) : 1;
+          writeBeam(beamN++, beam, beam.a0 + (beam.a1 - beam.a0) * t, 0.45, Math.max(0.14, beam.width));
+        }
+      }
+    }
+    beams.publish(beamN);
+
+    let auraN = 0;
+    if (Array.isArray(view?.auras)) {
+      for (const aura of view.auras) {
+        if (auraN >= RING_CAP) break;
+        auras.place(auraN++, aura.x, 0.3, aura.z, 0, aura.r, 1, aura.r);
+      }
+    }
+    auras.publish(auraN);
+
+    // A freed link burns hotter. Reduced motion drops only the tail sway.
     let segN = 0;
-    if (view && view.tendril && view.segAliveCount > 0 && view.segAlive) {
-      const freeLead = view.segLeadFree;
+    if (view?.tendril && view.segAliveCount > 0 && view.segAlive) {
       const base = (view.segRadius || TENDRIL_SEG_RADIUS) / 2.4;
-      for (let i = 0; i < SEG_CAP && segN < SEG_CAP; i++) {
+      for (let i = 0; i < SEG_CAP; i++) {
         if (!view.segAlive[i]) continue;
         const sway = reduced ? 0 : Math.sin(simTime * 6.4 + i * 0.9) * 0.28;
-        quat.setFromAxisAngle(axis, view.segHeading ? -view.segHeading[i] : 0);
-        pos.set(view.segX[i], 0.7 + sway, view.segZ[i]);
-        // The knuckle: longer than the dart, narrower — one link of a worm, not a ship.
-        scl.set(base * 1.7, base * 0.8, base * 0.85);
-        matrix.compose(pos, quat, scl);
-        segs.setMatrixAt(segN, matrix);
-        color.copy(view.segLead[i] === freeLead ? SEG_FREE_COLOR : SEG_BODY_COLOR);
-        segs.setColorAt(segN, color);
-        segN += 1;
+        chain.place(segN, view.segX[i], 0.7 + sway, view.segZ[i], view.segHeading ? -view.segHeading[i] : 0,
+          base * 1.7, base * 0.8, base * 0.85);
+        chain.tint(segN++, view.segLead[i] === view.segLeadFree ? SEG_FREE_COLOR : SEG_BODY_COLOR);
       }
     }
-    segs.count = segN;
-    segs.visible = segN > 0;
-    if (segN > 0) {
-      segs.instanceMatrix.needsUpdate = true;
-      if (segs.instanceColor) segs.instanceColor.needsUpdate = true;
-    }
-
-    return written > 0 || ringN > 0 || poolN > 0 || chargersWinding > 0 || lobN > 0 || segN > 0
-      || linkN > 0 || beamN > 0 || auraN > 0;
+    chain.publish(segN);
+    return written + ringN + poolN + laneN + lobN + segN + linkN + beamN + auraN > 0;
   }
 
-  return { mesh, rings, pools, lanes, lobs, segs, mlinks, mbeams, mauras, update, dispose };
+  return {
+    mesh: body.mesh, rings: jaws.mesh, pools: acid.mesh, lanes: dash.mesh, lobs: lobs.mesh,
+    segs: chain.mesh, mlinks: links.mesh, mbeams: beams.mesh, mauras: auras.mesh,
+    update, dispose,
+  };
 }
