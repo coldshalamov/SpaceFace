@@ -2529,6 +2529,54 @@ export function retryFailedAuthoredAdmission(boundary, nowMs) {
   return markAuthoredBoundaryForReadmission(boundary, 'transient-admission-retry');
 }
 
+function inheritBoundaryData(boundary, fallbackRoot) {
+  const data = Object.assign(boundary.userData, fallbackRoot.userData);
+  // Shadow state and tally notes belong to the exact subtree that produced them.
+  delete data.__spacefaceShadowCasterPolicyV1;
+  delete data.__spacefaceDepthStageSelfDirty;
+  delete data.sfDepthUndrawableCycles;
+  delete data.shadowMeshNotes;
+}
+
+function markPendingAsset(boundary, fallbackRoot, releaseMode, assetBoundary) {
+  boundary.userData.authoredAssetState = 'awaiting-authored-admission';
+  boundary.userData.authoredAssetMode = releaseMode ? 'release' : 'dev';
+  boundary.userData.authoredAssetContractVersion = PART_LIBRARY_CONTRACT.version;
+  boundary.userData.authoredSlots = {};
+  boundary.userData.authoredReadableFallbackRetained = false;
+  boundary.userData.authoredVisualRoot = 'none-pending-admission';
+  boundary.userData.renderContract = {
+    ...((fallbackRoot.userData && fallbackRoot.userData.renderContract) || {}),
+    assetBoundary,
+    gracefulFallback: false,
+  };
+}
+
+function joinBoundaryUpgrade(boundary, scene, requestOptions, station = false) {
+  const data = boundary.userData;
+  const existing = data.authoredUpgradePromise;
+  if (!existing) return null;
+  if (authoredReadmissionStatus(data.authoredAssetState)) {
+    delete data.authoredUpgradePromise;
+    return null;
+  }
+  if (requestOptions?.admissionVisible === true) {
+    const queue = upgradeQueueState(scene);
+    const job = queue.byBoundary.get(boundary);
+    regradeJoinedJobAdmissionVisible(job, { options: requestOptions });
+    if (station && job?.lifecycle === 'queued' && boundPacketGate(job, authoredRuntimeState())) {
+      scheduleNextUpgradeFrame(queue);
+    }
+  }
+  return existing;
+}
+
+function bindUpgradeRuntime(boundary, scene) {
+  const runtime = authoredRuntimeFor(scene);
+  if (runtime) authoredRuntimeByBoundary.set(boundary, runtime);
+  else authoredRuntimeByBoundary.delete(boundary);
+}
+
 /**
  * Wrap a ship admission substrate in the authored-asset boundary. Pending authored assets stay
  * invisible; the renderer requests admission as soon as the stable boundary joins the scene.
@@ -2556,13 +2604,11 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
   // ship will be a box and then it'll be a ship". The fallback's programs are already
   // linked (it was the visible ship an instant ago) so drawing it submits no new work.
   // The commit swaps the fallback out and the fail path already re-shows it.
-  let fallbackHasBody = false;
-  fallbackRoot.traverse((object) => { if (object && object.isMesh) fallbackHasBody = true; });
   // requiredWholeShip is authored-or-nothing by contract: a procedural stand-in would publish
   // a non-authored identity for a body the rung declared must be authored-only (fail closed).
   const fallbackHidden = options.requiredWholeShip === true
     || requiresProductionWholeShipForEntity(entity);
-  fallbackRoot.visible = fallbackHidden ? false : fallbackHasBody;
+  fallbackRoot.visible = !fallbackHidden && !!fallbackRoot.getObjectByProperty('isMesh', true);
   if (fallbackRoot.visible) boundary.userData.authoredPendingFallbackDrawn = true;
   boundary.add(fallbackRoot);
   // A substrate carrying a resolving marker keeps exactly one drawable while admission is
@@ -2583,26 +2629,9 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
 
   // Preserve the public inspection surface used by diagnostics/checks while making lifecycle hooks
   // indirect through `active`, so the renderer never needs to know that a payload was replaced.
-  Object.assign(boundary.userData, fallbackRoot.userData || {});
-  // Per-root shadow bookkeeping is scoped to the subtree it was minted on â€”
-  // copying it onto the boundary would let the wrong root answer the checked
-  // sync's dirty/stamp/park reads and double-count the tally notes seam.
-  delete boundary.userData.__spacefaceShadowCasterPolicyV1;
-  delete boundary.userData.__spacefaceDepthStageSelfDirty;
-  delete boundary.userData.sfDepthUndrawableCycles;
-  delete boundary.userData.shadowMeshNotes;
+  inheritBoundaryData(boundary, fallbackRoot);
   boundary.userData.kind = 'ship';
-  boundary.userData.authoredAssetState = 'awaiting-authored-admission';
-  boundary.userData.authoredAssetMode = releaseMode ? 'release' : 'dev';
-  boundary.userData.authoredAssetContractVersion = PART_LIBRARY_CONTRACT.version;
-  boundary.userData.authoredSlots = {};
-  boundary.userData.authoredReadableFallbackRetained = false;
-  boundary.userData.authoredVisualRoot = 'none-pending-admission';
-  boundary.userData.renderContract = {
-    ...((fallbackRoot.userData && fallbackRoot.userData.renderContract) || {}),
-    assetBoundary: 'GLTFKit v2 â€” resolve, prepare, admit',
-    gracefulFallback: false,
-  };
+  markPendingAsset(boundary, fallbackRoot, releaseMode, 'GLTFKit v2 â€” resolve, prepare, admit');
 
   let active = fallbackRoot;
   let hasCommittedAuthoredRoot = false;
@@ -2654,17 +2683,8 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
   }
   const startAuthoredUpgrade = (renderer, scene, requestOptions = {}) => {
     const state = boundary.userData.authoredAssetState;
-    const existing = boundary.userData.authoredUpgradePromise;
-    // A settled promise from a lifecycle-aborted admission must not gate re-admission; only an
-    // in-flight or completed request is honoured.
-    if (existing && !authoredReadmissionStatus(state)) {
-      if (requestOptions && requestOptions.admissionVisible === true) {
-        regradeJoinedJobAdmissionVisible(
-          upgradeQueueState(scene).byBoundary.get(boundary), { options: requestOptions });
-      }
-      return existing;
-    }
-    if (existing) delete boundary.userData.authoredUpgradePromise;
+    const existing = joinBoundaryUpgrade(boundary, scene, requestOptions);
+    if (existing) return existing;
     if (!armed) {
       // One-shot disarm spent on an aborted admission re-arms for a still-mounted boundary.
       if (!authoredReadmissionStatus(state)) return null;
@@ -2676,9 +2696,7 @@ export function wrapShipWithAuthoredParts(entity, fallbackRoot, options = {}) {
     }
     armed = false;
     if (trigger) trigger.onBeforeRender = previousBeforeRender;
-    const runtime = authoredRuntimeFor(scene);
-    if (runtime) authoredRuntimeByBoundary.set(boundary, runtime);
-    else authoredRuntimeByBoundary.delete(boundary);
+    bindUpgradeRuntime(boundary, scene);
     const liveEntity = boundaryLiveEntity(boundary, entity);
     const upgradeOptions = {
       releaseMode,
@@ -2861,19 +2879,10 @@ export function buildAuthoredCargoCapsule(entity, options = {}) {
   };
   boundary.userData.requestAuthoredUpgrade = (renderer, scene, requestOptions = {}) => {
     const state = boundary.userData.authoredAssetState;
-    const existing = boundary.userData.authoredUpgradePromise;
-    if (existing && !authoredReadmissionStatus(state)) {
-      if (requestOptions && requestOptions.admissionVisible === true) {
-        regradeJoinedJobAdmissionVisible(
-          upgradeQueueState(scene).byBoundary.get(boundary), { options: requestOptions });
-      }
-      return existing;
-    }
-    if (existing) delete boundary.userData.authoredUpgradePromise;
+    const existing = joinBoundaryUpgrade(boundary, scene, requestOptions);
+    if (existing) return existing;
     if (!renderer || !scene || authoredAdmissionStarted(state)) return false;
-    const runtime = authoredRuntimeFor(scene);
-    if (runtime) authoredRuntimeByBoundary.set(boundary, runtime);
-    else authoredRuntimeByBoundary.delete(boundary);
+    bindUpgradeRuntime(boundary, scene);
     const liveEntity = boundaryLiveEntity(boundary, entity);
     boundary.userData.authoredAssetState = 'loading';
     const residency = residencyOptionsForBoundary(liveEntity, boundary, renderer, scene);
@@ -3560,29 +3569,13 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
   boundary.name = `${fallbackRoot.name || 'StationArchetype'}_AuthoredAssetBoundary`;
   fallbackRoot.visible = false;
   boundary.add(fallbackRoot);
-  Object.assign(boundary.userData, fallbackRoot.userData || {});
-  // Same per-root shadow bookkeeping strip as the ship boundary above.
-  delete boundary.userData.__spacefaceShadowCasterPolicyV1;
-  delete boundary.userData.__spacefaceDepthStageSelfDirty;
-  delete boundary.userData.sfDepthUndrawableCycles;
-  delete boundary.userData.shadowMeshNotes;
+  inheritBoundaryData(boundary, fallbackRoot);
   boundary.userData.kind = 'station';
   boundary.userData.placeId = placeId;
   boundary.userData.archetypeGlb = entity.data && entity.data.archetypeGlb || placeId;
-  boundary.userData.placeTargetRadius = Number.isFinite(declaredPlaceTargetRadius(entity))
-    ? declaredPlaceTargetRadius(entity)
-    : null;
-  boundary.userData.authoredAssetState = 'awaiting-authored-admission';
-  boundary.userData.authoredAssetMode = releaseMode ? 'release' : 'dev';
-  boundary.userData.authoredAssetContractVersion = PART_LIBRARY_CONTRACT.version;
-  boundary.userData.authoredSlots = {};
-  boundary.userData.authoredReadableFallbackRetained = false;
-  boundary.userData.authoredVisualRoot = 'none-pending-admission';
-  boundary.userData.renderContract = {
-    ...((fallbackRoot.userData && fallbackRoot.userData.renderContract) || {}),
-    assetBoundary: 'GLTFKit v1 â€” authored station archetype',
-    gracefulFallback: false,
-  };
+  const targetRadius = declaredPlaceTargetRadius(entity);
+  boundary.userData.placeTargetRadius = Number.isFinite(targetRadius) ? targetRadius : null;
+  markPendingAsset(boundary, fallbackRoot, releaseMode, 'GLTFKit v1 â€” authored station archetype');
   stampPendingPlaceVisualBounds(boundary, entity, placeFile);
   // Authored-or-nothing stations must never show the procedural body, but an invisible seat
   // pops in at commit whenever admission outlasts the runway â€” the same abstract marker
@@ -3596,115 +3589,7 @@ function wrapStationArchetypeWithAuthoredPart(entity, fallbackRoot, placeFile, o
     standInYawDeg: authoredApproachYawDegFor(entity, boundary.userData.placeId || placeFileStem(placeFile)),
   });
 
-  let activeRoot = fallbackRoot;
-  // Same epoch guard as installPreparedBoundaryPublisher: a swap armed under a
-  // superseded admission epoch must self-clear instead of grafting stale geometry.
-  // Re-stamped at request time â€” residencyOptionsForBoundary mints the epoch the
-  // armed commit will land under.
-  let swapEpoch = boundary.userData.admissionEpoch;
-  const setActiveVisualRoot = (next) => {
-    if (boundary.userData.admissionEpoch !== swapEpoch) {
-      if (boundary.userData.__setActiveVisualRoot === setActiveVisualRoot) {
-        delete boundary.userData.__setActiveVisualRoot;
-      }
-      return;
-    }
-    if (!next || !next.isObject3D) return;
-    activeRoot = next;
-    boundary.userData.hull = next;
-    const level = boundary.userData.lod && boundary.userData.lod.level || 'lod0';
-    if (typeof next.userData?.updateLod === 'function') next.userData.updateLod(level);
-  };
-  boundary.userData.hull = fallbackRoot;
-  boundary.userData.__setActiveVisualRoot = setActiveVisualRoot;
-  boundary.userData.updateLod = (level) => {
-    if (typeof activeRoot?.userData?.updateLod === 'function') activeRoot.userData.updateLod(level);
-  };
-  boundary.userData.updateAuthoredMotion = (liveEntity, simNow, a11y, state) => {
-    const fn = activeRoot?.userData?.updateAuthoredMotion;
-    if (typeof fn === 'function') fn(liveEntity, simNow, a11y, state);
-  };
-  const trigger = firstRenderable(fallbackRoot);
-  let armed = true;
-  const previousBeforeRender = trigger && trigger.onBeforeRender;
-  function authoredStationTrigger(renderer, scene, ...rest) {
-    if (typeof previousBeforeRender === 'function') previousBeforeRender.call(this, renderer, scene, ...rest);
-    if (!armed) return;
-    if (!shouldAutoTriggerAuthoredUpgrade(options.liveEntity || entity, scene)) return;
-    armed = false;
-    trigger.onBeforeRender = previousBeforeRender;
-    // onBeforeRender only fires with the fallback root inside the presented frustum â€” the most
-    // in-frame a pending boundary can be â€” so the upgrade posts at the visible decode class.
-    startAuthoredUpgrade(renderer, scene, { admissionVisible: true });
-  }
-  const startAuthoredUpgrade = (renderer, scene, requestOptions = {}) => {
-    const state = boundary.userData.authoredAssetState;
-    const existing = boundary.userData.authoredUpgradePromise;
-    if (existing && !authoredReadmissionStatus(state)) {
-      if (requestOptions && requestOptions.admissionVisible === true) {
-        const queue = upgradeQueueState(scene);
-        const job = queue.byBoundary.get(boundary);
-        regradeJoinedJobAdmissionVisible(job, { options: requestOptions });
-        if (job?.lifecycle === 'queued' && boundPacketGate(job, authoredRuntimeState())) {
-          scheduleNextUpgradeFrame(queue);
-        }
-      }
-      return existing;
-    }
-    if (existing) delete boundary.userData.authoredUpgradePromise;
-    if (!renderer || !scene || authoredAdmissionStarted(state)) return null;
-    const runtime = authoredRuntimeFor(scene);
-    if (runtime) authoredRuntimeByBoundary.set(boundary, runtime);
-    else authoredRuntimeByBoundary.delete(boundary);
-    const liveEntity = boundaryLiveEntity(boundary, options.liveEntity || entity);
-    boundary.userData.authoredAssetState = 'loading';
-    const residency = residencyOptionsForBoundary(liveEntity, boundary, renderer, scene);
-    swapEpoch = boundary.userData.admissionEpoch;
-    const upgradeOptions = {
-      releaseMode,
-      loadAuthoredPart: options.loadAuthoredPart,
-      admissionEntity: liveEntity,
-      onSwap: options.onSwap,
-      ...residency,
-      ...requestOptions,
-    };
-    const completion = Promise.resolve(enqueueBoundaryUpgrade(scene, {
-      boundary,
-      entity: liveEntity,
-      run: ({ options: admittedOptions }) => upgradePlaceBoundary(
-        // Whatever interior root is live at request time is the one a commit removes â€” not the
-        // original param, which would pin the detached substrate via this closure.
-        boundary, activeRoot, liveEntity, placeFile, renderer, scene, admittedOptions, setActiveVisualRoot,
-      ),
-      renderer,
-      options: upgradeOptions,
-    })).then((result) => {
-      const status = result?.status;
-      if (status === 'cancelled-before-load') {
-        // A remounted station must be eligible for the runway after its old request settles.
-        if (boundary.userData.authoredAssetState !== status
-            || boundary.userData.authoredUpgradePromise !== completion
-            || staleAuthoredRunVerdict(boundary, upgradeOptions)) return result;
-        markAuthoredBoundaryForReadmission(boundary, status);
-      } else if (PRE_JOB_REFUSAL_STATUSES.has(status)) {
-        restoreBoundaryAfterPreJobRefusal(boundary, status);
-      } else {
-        return result;
-      }
-      armed = true;
-      if (trigger) scheduleRefusalTriggerRearm(status, () => {
-        trigger.onBeforeRender = authoredStationTrigger;
-      });
-      return result;
-    });
-    boundary.userData.authoredUpgradePromise = completion;
-    return completion;
-  };
-  boundary.userData.requestAuthoredUpgrade = startAuthoredUpgrade;
-
-  if (trigger) {
-    trigger.onBeforeRender = authoredStationTrigger;
-  }
+  installPlaceAdmission(boundary, fallbackRoot, entity, placeFile, options, releaseMode);
 
   const stationed = attachStationHlod(boundary, entity);
   // PQ-193.12: the boundary's only child at wrap time is the hidden diagnostic substrate, so a
@@ -3737,19 +3622,11 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   // fallback out and the fail path already re-shows it. Place props whose temporary is
   // an empty substrate keep it hidden â€” PIC-11 publishes no placeholder geometry for a
   // missing world-place prop, and an empty root is no stand-in anyway.
-  let fallbackHasBody = false;
-  fallbackRoot.traverse((object) => { if (object && object.isMesh) fallbackHasBody = true; });
-  fallbackRoot.visible = geologySkin ? true : fallbackHasBody;
-  if (fallbackHasBody || geologySkin) boundary.userData.authoredPendingFallbackDrawn = true;
+  const drawFallback = geologySkin || !!fallbackRoot.getObjectByProperty('isMesh', true);
+  fallbackRoot.visible = drawFallback;
+  if (drawFallback) boundary.userData.authoredPendingFallbackDrawn = true;
   boundary.add(fallbackRoot);
-  Object.assign(boundary.userData, fallbackRoot.userData || {});
-  // Per-root shadow bookkeeping is scoped to the subtree it was minted on â€”
-  // copying it onto the boundary would let the wrong root answer the checked
-  // sync's dirty/stamp/park reads and double-count the tally notes seam.
-  delete boundary.userData.__spacefaceShadowCasterPolicyV1;
-  delete boundary.userData.__spacefaceDepthStageSelfDirty;
-  delete boundary.userData.sfDepthUndrawableCycles;
-  delete boundary.userData.shadowMeshNotes;
+  inheritBoundaryData(boundary, fallbackRoot);
   // The matching procedural geology body stays local to the boundary as the visible stand-in
   // during admission and the emergency fallback afterwards. Never expose its common-rock leaf
   // through the stable boundary: the renderer's asteroid InstancedMesh pool would otherwise
@@ -3781,7 +3658,7 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   // boundary would draw nothing and pop in at commit. Arm the same resolving marker pending
   // ships, stations, and capsules carry â€” it unions into the pending stamp and detaches at
   // commitAuthoredPlaceBoundary.
-  if (!fallbackHasBody && !geologySkin) {
+  if (!drawFallback) {
     const anchored = originPinnedPlaceTransform(entity.data);
     installBoundaryResolvingMarker(boundary, entity, {
       standInFile: placeFile,
@@ -3790,24 +3667,31 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
       standInYawDeg: authoredApproachYawDegFor(entity, boundary.userData.placeId || placeFileStem(placeFile)),
     });
   }
-  boundary.userData.authoredAssetState = 'awaiting-authored-admission';
-  boundary.userData.authoredAssetMode = releaseMode ? 'release' : 'dev';
-  boundary.userData.authoredAssetContractVersion = PART_LIBRARY_CONTRACT.version;
-  boundary.userData.authoredSlots = {};
-  boundary.userData.authoredReadableFallbackRetained = false;
-  boundary.userData.authoredVisualRoot = 'none-pending-admission';
-  boundary.userData.renderContract = {
-    ...((fallbackRoot.userData && fallbackRoot.userData.renderContract) || {}),
-    assetBoundary: 'GLTFKit v1 â€” authored world-place prop',
-    gracefulFallback: false,
-  };
+  markPendingAsset(boundary, fallbackRoot, releaseMode, 'GLTFKit v1 â€” authored world-place prop');
 
   attachLodState(boundary);
-  let activeRoot = fallbackRoot;
-  // Same epoch guard as installPreparedBoundaryPublisher: a swap armed under a
-  // superseded admission epoch must self-clear instead of grafting stale geometry.
-  // Re-stamped at request time â€” residencyOptionsForBoundary mints the epoch the
-  // armed commit will land under.
+  installPlaceAdmission(boundary, fallbackRoot, entity, placeFile, options, releaseMode);
+
+  const placed = attachPlaceHlod(boundary, entity);
+  optimizeStaticBatchesForRoot(placed);
+  freezeStaticChildMatrices(placed);
+  freezeStaticTransformRootMarked(placed);
+  return placed;
+}
+
+// Station and place props share one replaceable interior. A station has a
+// separate load spec, but the live entity still owns visibility and admission.
+function installPlaceAdmission(boundary, activeRoot, entity, placeFile, options, releaseMode) {
+  const station = boundary.userData.kind === 'station';
+  // Keep only the callbacks we use. options.fallbackRoot can otherwise keep
+  // an entire detached diagnostic model alive for the life of the station.
+  const { loadAuthoredPart, onSwap } = options;
+  const admissionEntity = station ? (options.liveEntity || entity) : entity;
+  const geologySkin = !station && boundary.userData.authoredGeologySkin;
+  let trigger = firstRenderable(activeRoot);
+  let previousBeforeRender = trigger?.onBeforeRender;
+  let armed = true;
+  // Residency mints a fresh epoch at request time. Refuse a stale deferred swap.
   let swapEpoch = boundary.userData.admissionEpoch;
   const setActiveVisualRoot = (next) => {
     if (boundary.userData.admissionEpoch !== swapEpoch) {
@@ -3817,12 +3701,18 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
       return;
     }
     if (!next || !next.isObject3D) return;
+    // A queue request can commit before the fallback was drawn. Drop
+    // its one-shot hook and the last retained reference to that subtree.
+    if (trigger && next !== activeRoot) {
+      if (trigger.onBeforeRender === authoredPlaceTrigger) trigger.onBeforeRender = previousBeforeRender;
+      trigger = previousBeforeRender = null;
+    }
     activeRoot = next;
     boundary.userData.hull = next;
     const level = boundary.userData.lod && boundary.userData.lod.level || 'lod0';
     if (typeof next.userData?.updateLod === 'function') next.userData.updateLod(level);
   };
-  boundary.userData.hull = fallbackRoot;
+  boundary.userData.hull = activeRoot;
   boundary.userData.__setActiveVisualRoot = setActiveVisualRoot;
   boundary.userData.updateLod = (level) => {
     if (typeof activeRoot?.userData?.updateLod === 'function') activeRoot.userData.updateLod(level);
@@ -3831,66 +3721,58 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
     const fn = activeRoot?.userData?.updateAuthoredMotion;
     if (typeof fn === 'function') fn(liveEntity, simNow, a11y, state);
   };
-  if (ceresWorkfleetRole(entity)) {
-    boundary.userData.updateCeresPhysicalState = (liveEntity, a11y) =>
-      activeRoot?.userData?.updateCeresPhysicalState?.(liveEntity, a11y);
-  }
-  if (isOrchardFrame(entity)) {
-    boundary.userData.updateOrchardPhysicalState = (liveEntity, state) =>
-      activeRoot?.userData?.updateOrchardPhysicalState?.(liveEntity, state);
-    boundary.userData.rebindOrchardPhysicalState = (liveEntity, state) =>
-      activeRoot?.userData?.rebindOrchardPhysicalState?.(liveEntity, state);
-  }
-  if (ceresWorkfleetRole(entity) === 'cradle') {
-    boundary.userData.rebindCeresCradleLayout = (liveEntity, state) =>
-      activeRoot?.userData?.ceresCradleLayoutGuard?.rebind(liveEntity, state);
-    boundary.userData.validateCeresCradlePublication = () =>
-      activeRoot?.userData?.ceresCradleLayoutGuard?.publish();
-    boundary.userData.updateCeresCradleLayout = (liveEntity, state) => {
-      if (boundary.userData.ceresCradleAutomaticPublication === true
-        && boundary.userData.authoredAssetState === 'authored-prepared') {
-        publishPreparedAuthoredBoundary(boundary);
-      }
-      return activeRoot?.userData?.ceresCradleLayoutGuard?.refresh(liveEntity, state);
+  if (!station) {
+    const role = ceresWorkfleetRole(entity);
+    if (role) {
+      boundary.userData.updateCeresPhysicalState = (liveEntity, a11y) =>
+        activeRoot?.userData?.updateCeresPhysicalState?.(liveEntity, a11y);
+    }
+    if (isOrchardFrame(entity)) {
+      boundary.userData.updateOrchardPhysicalState = (liveEntity, state) =>
+        activeRoot?.userData?.updateOrchardPhysicalState?.(liveEntity, state);
+      boundary.userData.rebindOrchardPhysicalState = (liveEntity, state) =>
+        activeRoot?.userData?.rebindOrchardPhysicalState?.(liveEntity, state);
+    }
+    if (role === 'cradle') {
+      boundary.userData.rebindCeresCradleLayout = (liveEntity, state) =>
+        activeRoot?.userData?.ceresCradleLayoutGuard?.rebind(liveEntity, state);
+      boundary.userData.validateCeresCradlePublication = () =>
+        activeRoot?.userData?.ceresCradleLayoutGuard?.publish();
+      boundary.userData.updateCeresCradleLayout = (liveEntity, state) => {
+        if (boundary.userData.ceresCradleAutomaticPublication === true
+          && boundary.userData.authoredAssetState === 'authored-prepared') {
+          publishPreparedAuthoredBoundary(boundary);
+        }
+        return activeRoot?.userData?.ceresCradleLayoutGuard?.refresh(liveEntity, state);
+      };
+    }
+    boundary.userData.updateWorldSitePresentation = (liveEntity, simTime, a11y) => {
+      const controller = activeRoot && activeRoot.userData && activeRoot.userData.worldSitePresentationController;
+      if (controller && typeof controller.update === 'function') controller.update(liveEntity, simTime, a11y);
     };
   }
-  boundary.userData.updateWorldSitePresentation = (liveEntity, simTime, a11y) => {
-    const controller = activeRoot && activeRoot.userData && activeRoot.userData.worldSitePresentationController;
-    if (controller && typeof controller.update === 'function') controller.update(liveEntity, simTime, a11y);
-  };
-  const trigger = firstRenderable(fallbackRoot);
-  let armed = true;
-  const previousBeforeRender = trigger && trigger.onBeforeRender;
   function authoredPlaceTrigger(renderer, scene, ...rest) {
     if (typeof previousBeforeRender === 'function') previousBeforeRender.call(this, renderer, scene, ...rest);
-    if (!armed) return;
-    if (!shouldAutoTriggerAuthoredUpgrade(entity, scene)) return;
+    if (!armed || !trigger) return;
+    if (!shouldAutoTriggerAuthoredUpgrade(admissionEntity, scene)) return;
     armed = false;
     trigger.onBeforeRender = previousBeforeRender;
     startAuthoredUpgrade(renderer, scene, { admissionVisible: true });
   }
   const startAuthoredUpgrade = (renderer, scene, requestOptions = {}) => {
     const state = boundary.userData.authoredAssetState;
-    const existing = boundary.userData.authoredUpgradePromise;
-    if (existing && !authoredReadmissionStatus(state)) {
-      if (requestOptions && requestOptions.admissionVisible === true) {
-        regradeJoinedJobAdmissionVisible(
-          upgradeQueueState(scene).byBoundary.get(boundary), { options: requestOptions });
-      }
-      return existing;
-    }
-    if (existing) delete boundary.userData.authoredUpgradePromise;
+    const existing = joinBoundaryUpgrade(boundary, scene, requestOptions, station);
+    if (existing) return existing;
     if (!renderer || !scene || authoredAdmissionStarted(state)) return null;
-    const runtime = authoredRuntimeFor(scene);
-    if (runtime) authoredRuntimeByBoundary.set(boundary, runtime);
-    else authoredRuntimeByBoundary.delete(boundary);
-    const liveEntity = boundaryLiveEntity(boundary, entity);
+    bindUpgradeRuntime(boundary, scene);
+    const liveEntity = boundaryLiveEntity(boundary, admissionEntity);
     boundary.userData.authoredAssetState = 'loading';
     const residency = residencyOptionsForBoundary(liveEntity, boundary, renderer, scene);
     swapEpoch = boundary.userData.admissionEpoch;
     const upgradeOptions = {
       releaseMode,
-      loadAuthoredPart: options.loadAuthoredPart,
+      loadAuthoredPart,
+      ...(station && { admissionEntity: liveEntity, onSwap }),
       ...residency,
       ...requestOptions,
     };
@@ -3921,7 +3803,7 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
       }
       armed = true;
       if (trigger) scheduleRefusalTriggerRearm(status, () => {
-        trigger.onBeforeRender = authoredPlaceTrigger;
+        if (trigger) trigger.onBeforeRender = authoredPlaceTrigger;
       });
       return result;
     });
@@ -3930,15 +3812,7 @@ function wrapPlacePropWithAuthoredPart(entity, fallbackRoot, placeFile, options 
   };
   boundary.userData.requestAuthoredUpgrade = startAuthoredUpgrade;
 
-  if (trigger) {
-    trigger.onBeforeRender = authoredPlaceTrigger;
-  }
-
-  const placed = attachPlaceHlod(boundary, entity);
-  optimizeStaticBatchesForRoot(placed);
-  freezeStaticChildMatrices(placed);
-  freezeStaticTransformRootMarked(placed);
-  return placed;
+  if (trigger) trigger.onBeforeRender = authoredPlaceTrigger;
 }
 
 function authoredAdmissionStarted(state) {
@@ -4397,7 +4271,6 @@ export async function commitAuthoredPlaceBoundary(
       return false;
     }
   }
-  detachBoundaryResolvingMarker(boundary);
   detachBoundaryResolvingMarker(boundary);
   beginVisualHandoff(boundary, authored.root, authored.root.userData.authoredLod || 'lod0');
   boundary.remove(fallbackRoot);
@@ -20814,16 +20687,25 @@ function applyPlacementTransform(object, placement) {
   if (placement && placement.mountScale) object.scale.fromArray(placement.mountScale);
 }
 
+function visibleTriggerMaterial(material) {
+  return !material || material.visible !== false;
+}
+
 function firstRenderable(root) {
-  let visible = null;
   let any = null;
-  root.traverse((object) => {
-    if (!(object.isMesh || object.isLine || object.isPoints)) return;
-    if (!any) any = object;
-    const materials = object.material ? (Array.isArray(object.material) ? object.material : [object.material]) : [];
-    if (!visible && object.visible && materials.every((material) => !material || material.visible !== false)) visible = object;
-  });
-  return visible || any;
+  function find(node) {
+    if (node.isMesh || node.isLine || node.isPoints) {
+      any ||= node;
+      const m = node.material;
+      if (node.visible && (Array.isArray(m) ? m.every(visibleTriggerMaterial) : visibleTriggerMaterial(m))) return node;
+    }
+    for (const child of node.children) {
+      const match = find(child);
+      if (match) return match;
+    }
+    return null;
+  }
+  return find(root) || any;
 }
 
 export function disposeDetachedObject(root, state = null) {

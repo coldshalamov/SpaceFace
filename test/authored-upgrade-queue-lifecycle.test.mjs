@@ -133,8 +133,10 @@ for (const withDrawableFallback of [false, true]) {
 
 test('a settled place cancellation preserves a newer queued admission', async () => {
   const pump = framePump();
-  const { scene, boundary, entity, renderer, unbind } = shipbreakFixture();
+  const { scene, boundary, entity, renderer, trigger, unbind } = shipbreakFixture(true);
   try {
+    // The queue commits before this fallback ever reaches the frustum.
+    assert.notEqual(trigger.onBeforeRender, THREE.Object3D.prototype.onBeforeRender);
     const data = boundary.userData;
     const first = data.requestAuthoredUpgrade(renderer, scene, { admissionVisible: true });
     const initialEpoch = data.admissionEpoch;
@@ -149,6 +151,7 @@ test('a settled place cancellation preserves a newer queued admission', async ()
     pump.frame();
     assert.equal((await next).result, true);
     assert.equal(entity.presentationAdmission, 'ready');
+    assert.equal(trigger.onBeforeRender, THREE.Object3D.prototype.onBeforeRender);
   } finally {
     cancelAuthoredUpgradeQueue(scene);
     pump.restore();
