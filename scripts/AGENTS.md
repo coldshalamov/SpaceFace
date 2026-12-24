@@ -10,13 +10,11 @@ Checks, probes, index builders, launch helpers and agent tools. Find the public 
 - Sound or stills: `node scripts/fleet/astra-sense.mjs --prompt=<file> <wav and numbered frames>` (already paid for).
 - Motion and timing: `node scripts/fleet/astra-video.mjs --prompt=<file> <clip.mp4>`. **This one costs money**, about a dollar a minute,
   so send a short clip that answers one question. Take loudness numbers from ffmpeg.
-- `node scripts/fleet/fnd-next.mjs` picks open jobs. `fnd-add.mjs` and `fnd-edit.mjs` change rows in `plans/first-hour/fh2-jobs.json`;
-  hand edits to that file collide with other agents.
-  Preview a batch with `node scripts/fleet/fnd-next.mjs 6 --briefs`. Use `--only=ID,ID` for a chosen group.
-  The picker and status command share `scripts/lib/landingDeletes.mjs`. It checks the committed tree by blob ID
-  once per batch. Local edits only affect the shared-file notes, so a deletion counts after commit.
-- Headless workers get their prompt from `scripts/fleet/run.mjs` and `scripts/fleet/fnd-packet.mjs`. `run.mjs` refuses a packet without
-  `Changes:`, `Number:` and `Budget:` lines.
+- [Batch commands](../plans/first-hour/foundation/BUILD-RULES.md) cover picking and assigning work.
+- `node scripts/fleet/run.mjs <id> --preview` prints the task and time limit without starting a worker.
+  With authorization, use `node scripts/fleet/run.mjs <id> <backend> [--timeout-min=30]`.
+  A plain nonempty packet or open job is enough. A numeric `Budget:` can shorten the limit.
+  Each run keeps its own TASK.md under .devshots/fleet/runs. Keep Ember off 3D work.
 
 ## Fast looks, no game boot
 
@@ -36,8 +34,6 @@ Checks, probes, index builders, launch helpers and agent tools. Find the public 
 - Game boots, inside game-lock: `npm run check:play-route` (both title doors), `npm run gate:show`,
   `npm run player-truth -- --mode=swarm --gate` (`--start-round=<1..30>` starts deep, `--arena=` picks the room).
 - `scripts/fleet/looks/sector-shots.mjs` photographs sectors through `?sector=<id>&shot=1`.
-- Landing a branch without `git merge`: `T=$(git merge-tree --write-tree HEAD <branch>)`, `git commit-tree $T -p HEAD -p <branch>`,
-  `git update-ref refs/heads/master <new> <old>`, then `git checkout HEAD -- <the branch's paths>`.
 
 ## Facts
 

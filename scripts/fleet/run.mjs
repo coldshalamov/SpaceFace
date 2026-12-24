@@ -2,7 +2,8 @@
 // Fleet runner: hand one packet to one outside agent, headless, and keep its log.
 //
 //   node scripts/fleet/run.mjs <PACKET-ID> <backend> [--timeout-min=90]
-//   node scripts/fleet/run.mjs --list            (packets and their queue status)
+//   node scripts/fleet/run.mjs --list            (hand-written packets)
+//   node scripts/fleet/run.mjs <PACKET-ID> --preview  (no agent or host reservation)
 //
 // Backends:
 //   devin1 | devin2 | devin3   Devin CLI, SWE-2.1 Max (owner 2026-11-28), one Windows profile each (acct1..acct3)
@@ -72,7 +73,6 @@ function ensureHostGuard() {
       { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } catch { /* the guard is a safety net; a failed start never blocks a run */ }
 }
-ensureHostGuard();
 
 // Owner 12-13: GPT-6.3 Astra needs the newer Codex the desktop app ships (0.177+); the npm shim (0.167) rejects it.
 // Use the newest installed desktop codex.exe for every Codex backend, falling back to the npm shim.
@@ -94,11 +94,10 @@ function astraModel() { try { const m = readFileSync(join(REPO, '.devshots', 'fl
 
 const args = process.argv.slice(2);
 if (args[0] === '--list') {
-  for (const f of readdirSync(PACKETS).filter((n) => n.endsWith('.md')).sort()) console.log(f.replace(/\.md$/, ''));
+  for (const f of (existsSync(PACKETS) ? readdirSync(PACKETS) : []).filter((n) => n.endsWith('.md')).sort()) console.log(f.replace(/\.md$/, ''));
   process.exit(0);
 }
 const [packetId, backend] = args;
-// zcode lines get hours: a 5-hour usage window must not eat the packet's budget (owner 2026-12-08).
 // Ember failover (12-10): the free Ember 1.1 routes each carry their own rate limit. When one throttles, the run hands
 // the packet to the next untried route (fresh start that keeps the working-tree diff) instead of retrying in place.
 // The two OpenCode Go routes answer "Model unavailable" since 12-17, so the working routes (muse CLI, cursor-agent) come first.
@@ -106,68 +105,47 @@ const EMBER_ROUTES = ['muse11', 'ember11c', 'ember11', 'ember11b'];
 const failoverFrom = (args.find((a) => a.startsWith('--failover-from=')) || '').split('=')[1] || '';
 const triedRoutes = new Set([...((args.find((a) => a.startsWith('--tried=')) || '').split('=')[1] || '').split(',').filter(Boolean), backend]);
 const nextEmberRoute = () => (EMBER_ROUTES.includes(backend) ? EMBER_ROUTES.find((r) => !triedRoutes.has(r)) : undefined);
-const timeoutMin = Math.max(Number((args.find((a) => a.startsWith('--timeout-min=')) || '=90').split('=')[1]), isZcodeBackend(backend) ? 600 : 0);
 if (!packetId || !backend) {
   console.error('usage: node scripts/fleet/run.mjs <PACKET-ID> <opus55|ember11c|devin1|devin2|devin3|sonnet1|sonnet2|fusion1..fusion6|deepseek|deepseek2|savant|hungerg|hungerg2|ember|wonder|glm|zcode|zcode54|neon1|neon2|flash|codex|codexro|hydrogen|grok|grok46|dsx> [--timeout-min=90]');
   process.exit(2);
 }
-const packetPath = join(PACKETS, `${packetId}.md`);
-let generatedHere = false;
-let generatedText = null;
-if (!existsSync(packetPath)) {
-  // STRUCT-7: no packet file on disk — generate it from the job row, then fall through to
-  // the same header validation below as a hand-written packet. The file is written because
-  // the worker prompt tells the agent to read it. An existing packet is read exactly as
-  // before and never regenerated, so active packets, fallback receipts and budgets hold.
-  let generated = null;
-  if (/^[\w.\-]+$/.test(packetId) && packetId !== '.' && packetId !== '..') {
-    try {
-      const plan = JSON.parse(readFileSync(join(REPO, 'plans', 'first-hour', 'fh2-jobs.json'), 'utf8'));
-      const jobs = Array.isArray(plan) ? plan : plan.briefs;
-      const job = jobForPacket(jobs, packetId);
-      // Mirror the fh2-status --packet guard: a landed, absorbed or superseded row is terminal, so a
-      // retired packet file must never regenerate here and launch a worker on landed work.
-      // Claimed-not-landed rows still generate (isLanded stays false until deletes/ratchets hold).
-      if (job && !job.absorbedInto && !job.supersededBy && !landingChecker(jobs).isLanded(job)) generated = packetTextForJob(job, {
-        packetId,
-        readBrief: (brief) => { try { return readFileSync(join(REPO, brief), 'utf8'); } catch { return null; } },
-      });
-    } catch { generated = null; }
-  }
-  if (!generated) { console.error(`no packet ${packetPath}`); process.exit(2); }
-  mkdirSync(PACKETS, { recursive: true });
-  try {
-    writeFileSync(packetPath, generated, { flag: 'wx' });
-    generatedHere = true;
-    generatedText = generated;
-    console.error(`[fleet] generated packet ${packetId}.md from its job row`);
-  } catch (error) {
-    if (!error || error.code !== 'EEXIST') throw error;
-    // Lost the generation race: another launch (or a hand-written packet) created the
-    // file while this one was generating. generatedHere stays false, so the file below
-    // is read as hand-written and a deferred loser never unlinks what it did not create.
-  }
+// A run snapshots its brief privately. Never write generated work back
+// into the shared packet directory where it would shadow tomorrow's row.
+function taskText(id) {
+  const path = join(PACKETS, id + '.md');
+  if (existsSync(path)) return readFileSync(path, 'utf8');
+  const plan = JSON.parse(readFileSync(join(REPO, 'plans/first-hour/fh2-jobs.json'), 'utf8'));
+  const jobs = Array.isArray(plan) ? plan : plan.briefs;
+  const job = jobForPacket(jobs, id);
+  if (!job || job.absorbedInto || job.supersededBy || landingChecker(jobs).isLanded(job)) return '';
+  console.error('[fleet] generated packet ' + id + '.md from its job row');
+  return packetTextForJob(job, {
+    packetId: id,
+    readBrief: brief => readFileSync(join(REPO, brief), 'utf8'),
+  });
 }
-// Owner 2026-12-04: no measure-only jobs. A packet must say what it changes, the number it moves and its budget,
-// so a worker can never spend days capturing without changing the game. READ-ONLY investigation packets for the
-// lead's design work state `Read-only` and still need a Budget line.
-let packetBudgetMin = null;
-{
-  const text = readFileSync(packetPath, 'utf8');
-  packetBudgetMin = (() => {
-    const m = /Budget:\**\s*([0-9]+(?:\.[0-9]+)?)\s*(hours?|hrs?|minutes?|mins?|h|m)?\b/i.exec(text);
-    if (!m) return null;
-    const n = Number(m[1]);
-    return m[2] && /^h/i.test(m[2]) ? n * 60 : n;
-  })();
-  const has = (label) => new RegExp(`^\\s*(?:[-*]\\s*)?\\**${label}\\**\\s*:`, 'im').test(text);
-  const readOnly = /read-only/i.test(text);
-  const missing = ['Budget', ...(readOnly ? [] : ['Changes', 'Number'])].filter((l) => !has(l));
-  if (missing.length) {
-    console.error(`packet ${packetId} refused: missing ${missing.map((l) => `"${l}:"`).join(', ')} line(s). ` +
-      'Every job states what it Changes, the Number it must move, and its Budget (time or runs). A plain sentence is fine for each.');
-    process.exit(2);
-  }
+
+function refuse(message) {
+  console.error('[fleet] ' + message);
+  process.exit(2);
+}
+
+if (!/^[\w.-]+$/.test(packetId) || /^\.+$/.test(packetId) || !/^[\w-]+$/.test(backend)) {
+  refuse('Invalid packet or backend name.');
+}
+const text = taskText(packetId);
+if (!text.trim()) refuse('No open task or nonempty packet for ' + packetId);
+const budget = /^\s*(?:[-*]\s*)?\**Budget\**:\**\s*([0-9]+(?:\.[0-9]+)?)\s*(hours?|hrs?|minutes?|mins?|h|m)?\b/im.exec(text);
+const minutes = budget ? Number(budget[1]) * (/^h/i.test(budget[2]) ? 60 : 1) : Infinity;
+const limit = args.find(a => a.startsWith('--timeout-min='));
+const timeoutMin = Math.min(minutes, limit ? Number(limit.slice('--timeout-min='.length)) : 90);
+if (!Number.isFinite(timeoutMin) || timeoutMin <= 0) refuse('Use a positive time limit in minutes.');
+const brief = budget && minutes > timeoutMin
+  ? text.replace(budget[0], 'Budget: ' + timeoutMin + ' minutes') : text;
+if (backend === '--preview' || args.includes('--preview')) {
+  console.log(brief);
+  console.error('[fleet] limit ' + timeoutMin + ' minutes');
+  process.exit(0);
 }
 
 // Machine safety (owner, 2026-11-11: two crashes under load): at most MAX_ACTIVE workers at once.
@@ -218,28 +196,10 @@ function reserveWorker({ resume = false, timeoutMs } = {}) {
 }
 const deferred = await reserveWorker();
 if (deferred) {
-  // A deferred first launch leaves no generated packet behind: the relaunch must
-  // regenerate from the (possibly amended) row, not read this stale file as hand-written.
-  // Only bytes this launch still owns may go: a hand edit made while admission waited
-  // owns the file now, and a live marker for this packet means a duplicate launch on
-  // another backend reserved successfully and its worker may still read the packet.
-  if (generatedHere) {
-    let untouched = false;
-    try { untouched = generatedText !== null && readFileSync(packetPath, 'utf8') === generatedText; } catch { /* already gone */ }
-    let liveMarker = false;
-    if (untouched) {
-      try {
-        for (const name of readdirSync(ACTIVE)) {
-          if (!name.startsWith(`${packetId}.`) || !name.endsWith('.json')) continue;
-          if (!stale(readClaim(join(ACTIVE, name))?.owner)) { liveMarker = true; break; }
-        }
-      } catch { /* no readable active dir: no live marker */ }
-    }
-    if (untouched && !liveMarker) { try { unlinkSync(packetPath); } catch { /* already gone */ } }
-  }
   console.error(`[fleet] launch deferred · ${deferred} Try again after headroom or a slot frees up.`);
   process.exit(4);
 }
+ensureHostGuard();
 process.on('exit', () => {
   try { if (readClaim(activeFile)?.owner?.pid === process.pid) unlinkSync(activeFile); } catch { /* gone */ }
 });
@@ -247,7 +207,8 @@ process.on('exit', () => {
 const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
 const runDir = join(RUNS, `${packetId}.${backend}.${stamp}`);
 mkdirSync(runDir, { recursive: true });
-const receiptRel = `.devshots/fleet/runs/${packetId}.${backend}.${stamp}/RECEIPT.md`;
+const runRel = `.devshots/fleet/runs/${packetId}.${backend}.${stamp}`;
+const receiptRel = runRel + '/RECEIPT.md';
 // OpenCode seats: max reasoning where the model offers variants (owner 2026-11-30: always the maximum).
 const OPENCODE_MODELS = {
   deepseek: 'opencode-go/deepseek-v4.1-flash#max',
@@ -277,15 +238,15 @@ function opencodeProfileArgs() { return (OPENCODE_PROFILE[backend] || EMBER_ROUT
 // OpenCode requires session ids that start with "ses".
 const OPENCODE_SESSION = `ses_fleet_${packetId}_${stamp}`.replace(/[^A-Za-z0-9_]/g, '_');
 
-const budgetMinForPrompt = Math.min(packetBudgetMin || timeoutMin, timeoutMin);
+writeFileSync(join(runDir, 'TASK.md'), brief);
 const prompt = [
-  'Read AGENTS.md, then design/program/fleet/packets/' + packetId + '.md. Respect read-only requests and explicitly bounded tasks.',
+  'Read AGENTS.md and ' + runRel + '/TASK.md. Respect read-only requests and explicitly bounded tasks.',
   'For a build, own the whole player outcome. Design it fresh. Replace weak work outright, connect the ordinary route and remove the superseded path. Treat the proposed implementation as advice.',
   'Old packet instructions asking for reviews, evidence reports or extra agents are obsolete. Do not start other model calls. Use one direct check of the finished change. Leave boots, replays and wider checks to the batch verifier.',
   'Protect concurrent edits. Commit your own paths only. Never push or replace Play. Mention intentional simulation changes in the commit.',
   packetId.startsWith('FND-') && 'Only for a completed outcome, include [FND:' + packetId.slice(4) + '] in the commit subject.',
   failoverFrom && 'Resume the work left by ' + failoverFrom + '. Keep working changes and continue from the gap.',
-  'Time limit ' + budgetMinForPrompt + ' minutes. Finish as soon as the outcome works. If blocked, leave the working part committed. No interactive replies are available.',
+  'Time limit ' + timeoutMin + ' minutes. Finish as soon as the outcome works. If blocked, leave the working part committed. No interactive replies are available.',
   'At the end write ' + receiptRel + ' once. First two lines: Result: DONE | PARTIAL | FAILED and Commit: <hash or none>. Then state what changed, the direct check and any remaining blocker.',
 ].filter(Boolean).join('\n');
 writeFileSync(join(runDir, 'PROMPT.txt'), prompt);
@@ -729,10 +690,11 @@ function finish(code, extra = {}) {
   if (existsSync(receipt)) console.log(readFileSync(receipt, 'utf8').split('\n').slice(0, 6).join('\n'));
   if (extra.failover) {
     try { if (readClaim(activeFile)?.owner?.pid === process.pid) unlinkSync(activeFile); } catch { /* gone */ }
-    const left = Math.max(5, Math.floor((deadline - Date.now()) / 60000));
-    const nextArgs = [fileURLToPath(import.meta.url), packetId, extra.failover, `--timeout-min=${left}`, `--failover-from=${backend}`, `--tried=${[...triedRoutes].join(',')}`];
     let tries = 0;
     const go = () => {
+      const left = (deadline - Date.now()) / 60000;
+      if (left < 1) process.exit(code || 1);
+      const nextArgs = [fileURLToPath(import.meta.url), packetId, extra.failover, `--timeout-min=${left}`, `--failover-from=${backend}`, `--tried=${[...triedRoutes].join(',')}`];
       tries += 1;
       const c = spawn(process.execPath, nextArgs, { cwd: REPO, stdio: 'inherit', windowsHide: true });
       c.on('close', (code2) => { if (code2 === 4 && tries < 10) setTimeout(go, 60_000); else process.exit(code2 ?? 1); });
