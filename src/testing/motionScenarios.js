@@ -2,7 +2,7 @@
 // Player input writes state.input. NPC/AI motion uses data.intent and/or the aiPorts actuator.
 // No rendering, no UI, no position/velocity writes.
 
-import { SIM_DT } from '../core/sim.js';
+import { SIM_DT } from '../core/clock.js';
 import { wrapAngle } from '../core/rng.js';
 import { queuePhysicsImpulse, readPhysicsTelemetry } from '../core/physicsAuthority.js';
 import { ManeuverPlanner } from '../ai/maneuver.js';

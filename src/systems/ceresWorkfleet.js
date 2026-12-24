@@ -113,7 +113,7 @@ import { queryTypes } from '../core/entityQuery.js';
 import { findActiveAttachment } from '../combat/attachments.js';
 import { hasPendingCeresWorkfleetAttachments } from '../combat/persistence.js';
 import { CERES_WORKFLEET_SLIDE_SECONDS } from '../data/ceresWorkfleetArticulation.js';
-import { SIM_DT } from '../core/sim.js';
+import { SIM_DT } from '../core/clock.js';
 import { requestActivityReclassify } from '../world/activityRuntime.js';
 import { recordCeresWorkfleetActuation, clearCeresWorkfleetActuation, recordCeresWorkfleetCutWork } from '../core/ceresWorkfleetActuation.js';
 

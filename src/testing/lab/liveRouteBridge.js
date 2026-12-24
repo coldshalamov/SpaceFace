@@ -11,7 +11,7 @@
 //   eval, arbitrary module import, arbitrary state writes, teleport helpers,
 //   direct gameplay event synthesis, direct success-state mutation.
 
-import { SIM_DT } from '../../core/sim.js';
+import { SIM_DT } from '../../core/clock.js';
 import { createTimeEffects } from '../../core/timeEffects.js';
 import { buildDeterministicSurface } from './deterministicSurface.js';
 import { createInputTapeDriver } from './inputTape.js';

@@ -8,7 +8,7 @@ import {
 } from '../core/constraints/masslineController.js';
 import { INPUT_WINDOWS } from '../data/inputWindows.js';
 import { bodyMassT } from '../data/lineProgression.js';
-import { SIM_DT } from '../core/sim.js';
+import { SIM_DT } from '../core/clock.js';
 import { activePilotRecord } from '../data/pilotTree.js';
 import { effectivePilotRank } from '../data/pilotAdventure.js';
 import {

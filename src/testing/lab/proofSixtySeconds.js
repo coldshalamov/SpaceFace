@@ -12,7 +12,7 @@
 
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SIM_DT } from '../../core/sim.js';
+import { SIM_DT } from '../../core/clock.js';
 import { snapshotGamepads } from '../../core/inputCapture.js';
 import {
   CERES_ACTIVITY_POCKETS_BY_ID,

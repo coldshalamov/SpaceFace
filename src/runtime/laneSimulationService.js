@@ -5,7 +5,7 @@
 
 import { entityIndexLane } from '../core/entityIndexRead.js';
 import { createCampaignSaveClient } from '../save/saveClient.js';
-import { SIM_DT } from '../core/sim.js';
+import { SIM_DT } from '../core/clock.js';
 import { entityNeedsExactAudio } from '../audio/audioActiveSet.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { TRADER_LONG_MEMORY_HISTORY } from '../data/pilotWork.js';
