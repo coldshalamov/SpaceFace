@@ -23,13 +23,17 @@ import {
 import { removeCargo } from './cargo.js';
 import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 
-// Live fulfillment trains. The marker is stamped only in spawnHauler's spawn literal.
-export const FULFILLMENT_TRAIN_TAG = registerEntityTag('fulfillmentTrain',
-  (e) => !!(e && e.alive !== false && e.data && e.data.fulfillmentTrain === true));
-const liveTrainRows = [];
 import { queuePlayerImpulse } from './plants/playerImpulse.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 
+// The entire train scene shares a lane. All three markers are stamped at
+// spawn. Which trains count for route respawn is a separate, stricter test.
+export const FULFILLMENT_TRAIN_TAG = registerEntityTag('fulfillmentTrain', e => {
+  const d = e.data;
+  return !!d && (d.fulfillmentTrain === true || !!d.fulfillmentBoardingPod || d.orderCrateSeq != null);
+});
+const transportRows = [], liveTrainRows = [], deliveryRows = [];
+const liveTrainIds = new Set();
 const FACTION_ID = 'faction_fulfillment';
 const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 const speedOf = (e) => Math.hypot(e.vel?.x || 0, e.vel?.z || 0);
@@ -144,8 +148,7 @@ export const fulfillmentRoutes = {
     ensureFulfillmentState(this.state);
   },
 
-  _trainRec(state, e) {
-    const f = ensureFulfillmentState(state);
+  _trainRec(state, e, f = ensureFulfillmentState(state)) {
     const d = e.data.fulfillmentTrain === true ? e.data : null;
     if (!d) return null;
     const rec = f.trains[e.id] || (f.trains[e.id] = {
@@ -304,8 +307,7 @@ export const fulfillmentRoutes = {
   },
 
   /** E-25: a latched hauler tows the player down its own fixed route. */
-  _hitchhike(state) {
-    const f = ensureFulfillmentState(state);
+  _hitchhike(state, f = ensureFulfillmentState(state)) {
     const player = state.entities.get(state.playerId);
     const tether = state.player?.tether;
     const train = tether && tether.active ? state.entities.get(tether.targetId) : null;
@@ -439,7 +441,8 @@ export const fulfillmentRoutes = {
     if (!order || order.status !== 'open') return;
     let crate = null;
     let station = null;
-    for (const e of state.entityList) {
+    // Derailment in this turn can have just spilled the addressed crate.
+    for (const e of queryTagged(state, FULFILLMENT_TRAIN_TAG, deliveryRows, 'list', 'stations')) {
       if (!e || e.alive === false || !e.data) continue;
       if (!crate && e.data.orderCrateSeq === O.seq) crate = e;
       else if (!station && e.type === 'station' && e.data.stationId === O.destinationStationId) station = e;
@@ -481,11 +484,10 @@ export const fulfillmentRoutes = {
    * `respawnGapS`. The Clerk's route train carries Order #0000001's crate while that
    * order is open and no crate is already loose. Entry leg is a `state.rng` pick.
    */
-  _tickRouteService(state, liveTrains) {
+  _tickRouteService(state, liveTrains, f = ensureFulfillmentState(state)) {
     if (state.mode !== 'flight' || typeof this.helpers?.spawnEntity !== 'function') return;
     const sectorId = state.world && state.world.currentSectorId;
     if (!sectorId) return;
-    const f = ensureFulfillmentState(state);
     const now = Number(state.simTime) || 0;
     for (const route of Object.values(FULFILLMENT_ROUTES.routes)) {
       if (route.sectorId !== sectorId) continue;
@@ -511,33 +513,37 @@ export const fulfillmentRoutes = {
     const order = ensureFulfillmentState(state).orders[FULFILLMENT_ORDER_ONE.seq];
     if (!order || order.status !== 'open') return false;
     if (liveTrains.some((t) => t.data.orderCrate)) return false;
-    for (const e of state.entityList) {
-      if (e && e.alive !== false && e.data && e.data.orderCrateSeq === FULFILLMENT_ORDER_ONE.seq) return false;
+    for (const e of queryTagged(state, FULFILLMENT_TRAIN_TAG, deliveryRows)) {
+      if (e.data.orderCrateSeq === FULFILLMENT_ORDER_ONE.seq) return false;
     }
     return true;
   },
 
   update(dt, state) {
     const f = ensureFulfillmentState(state);
+    const traffic = queryTagged(state, FULFILLMENT_TRAIN_TAG, transportRows);
     liveTrainRows.length = 0;
-    const liveTrains = queryTagged(state, FULFILLMENT_TRAIN_TAG, liveTrainRows, 'list');
-    // Train records follow their bodies: a culled or removed hauler drops its row
-    // (object keys are strings, so compare by String(id)).
-    const liveIds = new Set(liveTrains.map((e) => String(e.id)));
-    for (const key of Object.keys(f.trains)) if (!liveIds.has(key)) delete f.trains[key];
-    if (this._railPose) for (const key of this._railPose.keys()) if (!liveIds.has(String(key))) this._railPose.delete(key);
-    this._tickRouteService(state, liveTrains);
-    for (const e of state.entityList) {
+    liveTrainIds.clear();
+    for (const e of traffic) if (e.data.fulfillmentTrain === true) {
+      liveTrainRows.push(e);
+      liveTrainIds.add(String(e.id));
+    }
+    for (const key of Object.keys(f.trains)) if (!liveTrainIds.has(key)) delete f.trains[key];
+    if (this._railPose) for (const key of this._railPose.keys()) if (!liveTrainIds.has(String(key))) this._railPose.delete(key);
+    const count = liveTrainRows.length;
+    this._tickRouteService(state, liveTrainRows, f);
+    if (liveTrainRows.length !== count) queryTagged(state, FULFILLMENT_TRAIN_TAG, traffic);
+    for (const e of traffic) {
       if (!e || e.alive === false || !e.data) continue;
       if (e.data.fulfillmentTrain === true) {
-        const rec = this._trainRec(state, e);
+        const rec = this._trainRec(state, e, f);
         this._checkDerail(state, e, rec);
         this._driveTrain(state, e, rec, dt);
       } else if (e.data.fulfillmentBoardingPod) {
         this._boarding(state, e, dt);
       }
     }
-    this._hitchhike(state);
+    this._hitchhike(state, f);
     this._tickOrderOneDelivery(state);
   },
 };

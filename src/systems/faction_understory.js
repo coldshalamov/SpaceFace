@@ -59,6 +59,7 @@ import {
 import { nestOutcomeReceipt, NEST_OUTCOMES } from '../data/nestVisit.js';
 import { sectorMembershipAtGlobal } from '../data/sectorCoordinates.js';
 import { hash32 } from '../core/rng.js';
+import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
 import { readRecentImpulseProvenance } from '../combat/impulseKernel.js';
 import { clearCompostArrival, syncCompostArrival, tickCompostArrival } from '../missions/compostArrivalScene.js';
 
@@ -523,15 +524,16 @@ function normalizeGardenRec(state, gardenId, rec) {
   return rec;
 }
 
-/** Live garden entities in the active sector (data.understoryGarden === true). */
+// The spawn marker survives Continue even on older station-shaped reefs.
+// Position remains a live check: distance readers must never receive a pos-less row.
+const GARDEN_TAG = registerEntityTag('understoryGarden', e => e.data?.understoryGarden === true);
+
 export function gardenEntities(state) {
-  const out = [];
-  for (const e of state.entityList) {
-    // The pos guard is load-bearing downstream: every reader runs dist2 on it, and a
-    // pos-less row would throw inside the tick rather than fail closed.
-    if (e && e.alive !== false && e.pos && e.data && e.data.understoryGarden === true) out.push(e);
-  }
-  return out;
+  const rows = queryTagged(state, GARDEN_TAG);
+  let count = 0;
+  for (const row of rows) if (row.pos) rows[count++] = row;
+  rows.length = count;
+  return rows;
 }
 
 /** Spawn a garden body. Returns the entity. */
@@ -950,13 +952,7 @@ export const understoryGardens = {
     if (this._saveRestoring || (this.state.run?.kind && this.state.run.kind !== 'adventure')
       || this.state.world?.currentSectorId !== UNDERSTORY_RECEIVER.sectorId) return null;
     const own = ensureUnderstoryState(this.state);
-    // First-match fusion of gardenEntities + find: same guards (incl. the
-    // load-bearing pos guard) and entityList order, early exit at the receiver.
-    let existing = null;
-    for (const e of this.state.entityList) {
-      if (e && e.alive !== false && e.pos && e.data && e.data.understoryGarden === true
-        && e.data.gardenId === UNDERSTORY_RECEIVER.gardenId) { existing = e; break; }
-    }
+    const existing = gardenEntities(this.state).find(e => e.data.gardenId === UNDERSTORY_RECEIVER.gardenId);
     if (existing && existing.hull > 0 && existing.flags?.persistent === true
       && existing.data.gardenDestroyed !== true) { own.authoredReceiver = { status: 'live' }; return existing; }
     if (existing) { own.authoredReceiver = { status: 'unavailable' }; return null; }
@@ -1065,10 +1061,7 @@ export const understoryGardens = {
 
   /** Seed a stage-1 garden unless one already overlaps the spot. Returns entity or null. */
   seedGardenAt(x, z, sectorId = null) {
-    // First-match fusion of gardenEntities: same predicate and list order, early
-    // exit at the first overlapping reef instead of materializing the whole roster.
-    for (const g of this.state.entityList) {
-      if (!g || g.alive === false || !g.pos || !g.data || g.data.understoryGarden !== true) continue;
+    for (const g of gardenEntities(this.state)) {
       const dx = g.pos.x - x, dz = g.pos.z - z;
       if (dx * dx + dz * dz <= g.radius * g.radius) return null;
     }
@@ -1827,10 +1820,7 @@ export const understoryGardens = {
     // Any kill inside a garden's watch ring — the reef saw the gun.
     const pos = (p.pos && Number.isFinite(p.pos.x)) ? p.pos : victim.pos;
     if (!pos) return;
-    // First-match fusion of gardenEntities: same predicate/order, raise once and
-    // return at the first reef in reach instead of materializing the whole roster.
-    for (const g of state.entityList) {
-      if (!g || g.alive === false || !g.pos || !g.data || g.data.understoryGarden !== true) continue;
+    for (const g of gardenEntities(state)) {
       const reach = UNDERSTORY_QUIET.watchRadius + (Number(g.radius) || 0);
       if (dist2(pos, g.pos) <= reach * reach) {
         this._raiseNotice(state, u, UNDERSTORY_QUIET.killNearGarden, 'watched_kill');
