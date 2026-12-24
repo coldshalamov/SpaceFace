@@ -17,6 +17,8 @@
 //   The one clamped player-hull write on collection mirrors swarmSupply.js:303.
 // - Bounded state; one pad per armed run; per-run keys reset on run:ended (the streak persists).
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { hash32 } from '../../core/rng.js';
 
@@ -106,14 +108,8 @@ export const underdogPlatePlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
+  _now: encounter.numericTime,
+  _player: encounter.playerEntity,
 
   _resetRun() {
     this._armedForRun = false;
@@ -205,8 +201,3 @@ export const underdogPlatePlant = {
     });
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

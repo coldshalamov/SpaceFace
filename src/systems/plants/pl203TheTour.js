@@ -18,6 +18,7 @@
 //   the tender, clears the lesson ledger (tuning.memoryCap).
 // - The grip never writes the player's velocity directly: one queuePhysicsImpulse, cooldown-gated.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
@@ -94,13 +95,7 @@ export function createPl203TheTour() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       this._drop();
@@ -122,10 +117,7 @@ export function createPl203TheTour() {
       this._lastWallAt = -Infinity;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _growth(index) {
       const id = this._growthIds[index];

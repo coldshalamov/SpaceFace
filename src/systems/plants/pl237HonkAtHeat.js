@@ -15,6 +15,7 @@
 // - Bounded ledgers (tuning.memoryCap); honk cooldown per pass.
 // - The hauler moves only its own authored body; never touches the player or other hulls.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -117,13 +118,8 @@ export const pl237HonkAtHeat = {
     this._cleanNotedPass = -1;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _entity(s, id) {
-    return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
-  },
+  _now: encounter.timeOf,
+  _entity: encounter.entityOf,
 
   _station(s) {
     return plantStationById(s, HONK_AT_HEAT_TUNING.stationId);

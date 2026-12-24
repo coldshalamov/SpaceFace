@@ -16,6 +16,7 @@
 // - Bounded ledgers (tuning.memoryCap); strike cadence is its own cooldown.
 // - Strikes are a weather read, not damage writes: hull ownership stays with combat.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { insertDressingRow, dropDressingRow } from '../../world/dressingTable.js';
 import { stampSolidDressing } from '../../world/solidDressing.js';
@@ -87,16 +88,7 @@ export const pl191StormLamps = {
     on('game:newGame', () => this._clear());
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
-  },
+  destroy: encounter.destroyAndClear,
 
   _clear() {
     const s = this.state;
@@ -106,9 +98,7 @@ export const pl191StormLamps = {
     this._strikeTimer = 0;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
+  _now: encounter.timeOf,
 
   _station(s) {
     return plantStationById(s, STORM_LAMPS_TUNING.stationId);

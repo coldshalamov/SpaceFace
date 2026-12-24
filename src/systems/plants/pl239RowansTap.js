@@ -15,6 +15,7 @@
 // - Bounded ledgers (tuning.memoryCap); pulse cadence is its own cooldown; one read per pulse.
 // - The tap is a calendar fact of the sector while you are there (authored cadence, sim-time).
 
+import * as encounter from '../plantSupport.js';
 import { hash32, wrapAngle } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -77,16 +78,7 @@ export const pl239RowansTap = {
     on('game:newGame', () => this._despawnAll());
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._despawnAll();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
-  },
+  destroy: encounter.destroyAndDespawn,
 
   _despawnAll() {
     const rm = this.helpers?.removeEntity;
@@ -100,13 +92,8 @@ export const pl239RowansTap = {
     this._react = null;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _entity(s, id) {
-    return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
-  },
+  _now: encounter.timeOf,
+  _entity: encounter.entityOf,
 
   _station(s) {
     return plantStationById(s, ROWANS_TAP_TUNING.stationId);

@@ -11,6 +11,7 @@
 // - Wrong choice: scrapping gains nothing — the works only knows the one size, so the next
 //   module built produces the same wrong part again (bounded by tuning.maxLiveParts).
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 
@@ -84,13 +85,7 @@ export function createPl147FirstPart() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       const rm = this.helpers?.removeEntity;
@@ -104,10 +99,7 @@ export function createPl147FirstPart() {
       this._lastScrapAt = -Infinity;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _onClaimed(payload) {
       const body = payload.body || {};

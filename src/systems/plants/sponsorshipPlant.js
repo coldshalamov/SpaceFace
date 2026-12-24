@@ -19,6 +19,8 @@
 //   handoff — no consumer exists yet).
 // - Bounded Maps capped by tuning.memoryCap; one drone per window, one Kiln line per stamp.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { swarmArenaCenter } from '../foundryHallRuntime.js';
 
@@ -39,11 +41,6 @@ export const SPONSORSHIP_TUNING = Object.freeze({
 });
 
 export const SPONSORSHIP_KILN_LINE = 'The sponsors are thrilled.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure: is this transitioned phase inside the between-round window? */
 export function isBetweenRounds(phase, tuning = SPONSORSHIP_TUNING) {
@@ -113,9 +110,7 @@ export const sponsorshipPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
+  _now: encounter.numericTime,
 
   _despawnDrone(reason) {
     if (this._droneId == null) return;

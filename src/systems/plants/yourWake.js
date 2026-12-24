@@ -13,6 +13,7 @@
 //  is at hand (lamps + voice), so this plant steers nobody.
 // - Cooldowns per crew key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryTypes } from '../../core/entityQuery.js';
 import { plantMapOrder, plantOwnsBody } from '../plantEntityViews.js';
@@ -37,11 +38,6 @@ export const WAKE_TUNING = Object.freeze({
   scanBudget: 40,             // entities examined per update tick (bounded walk)
   memoryCap: 32,              // bounded crew rows
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Eligibility: a working crew — a civilian hull at work near its ore piles.

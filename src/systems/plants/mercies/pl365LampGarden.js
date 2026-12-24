@@ -19,6 +19,7 @@
 //   Durable verdicts ride story flags (`plantsPl365*`). Props respawn on sector re-entry.
 // - The sitting beat fires once per visit (long cooldown); the dim verdict is forever.
 
+import * as encounter from '../../plantSupport.js';
 import { hash32 } from '../../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
 
@@ -140,15 +141,8 @@ export function createPl365LampGarden() {
       this._dimAnnounced = false;
     },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _despawnProps() {
       const rm = this.helpers?.removeEntity;

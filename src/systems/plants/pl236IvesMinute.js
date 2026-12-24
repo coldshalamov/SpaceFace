@@ -16,6 +16,7 @@
 // - Bounded ledgers (tuning.memoryCap); Ives exists only inside his minute; one stand per minute.
 // - The wall road uses theBolus.js authored constants; no invented wall geometry.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BOLUS_SECTOR_ID, BOLUS_STATION_ID, BOLUS_WALL_X } from '../../data/theBolus.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
@@ -104,13 +105,8 @@ export const pl236IvesMinute = {
     this._wasPresentTonight = false;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _entity(s, id) {
-    return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
-  },
+  _now: encounter.timeOf,
+  _entity: encounter.entityOf,
 
   _spawnIves(s) {
     const spawn = this.helpers?.spawnEntity;

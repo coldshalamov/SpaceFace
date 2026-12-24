@@ -13,6 +13,8 @@
 //   audio, no receipts.
 // - Bounded Maps (memoryCap); once per round; the roar is audio + event, no Kiln line spent.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
 import { plantMapOrder, plantOwnsBody } from '../plantEntityViews.js';
@@ -77,9 +79,7 @@ export const rungPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
+  _now: encounter.numericTime,
 
   _reset() {
     this._rungWave = 0;
@@ -125,8 +125,3 @@ export const rungPlant = {
     });
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

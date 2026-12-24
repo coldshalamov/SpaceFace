@@ -19,6 +19,7 @@
 // - "Keeping it, then." fires once, only while wearing, only past the bus.
 // - Hand-back fires once; after it the hat lives on the dash (same entity, new stamp).
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
@@ -73,13 +74,7 @@ export function createPl126KeepingIt() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       const rm = this.helpers?.removeEntity;
@@ -94,10 +89,7 @@ export function createPl126KeepingIt() {
       this._returned = false;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _ensure(state) {
       const spawn = this.helpers?.spawnEntity;

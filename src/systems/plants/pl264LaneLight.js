@@ -17,6 +17,7 @@
 // - Bounded Maps with tuning.memoryCap; session state RESET on sector:exit / save:loaded /
 //   game:new / game:newGame; destroy() unsubscribes + despawns the light it owns.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -76,15 +77,7 @@ export function createPl264LaneLight() {
       on('game:newGame', () => this._reset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       if (this._lightId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
@@ -99,10 +92,7 @@ export function createPl264LaneLight() {
       this._redYouUntil = -Infinity;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _spawnLight(sectorId) {
       const spawnEntity = this.helpers && this.helpers.spawnEntity;

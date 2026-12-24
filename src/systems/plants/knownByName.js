@@ -13,6 +13,7 @@
 //   leased steer-out beat, aborted when refused.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { isPlantPort, plantStations } from '../plantEntityViews.js';
 import { queryTypes } from '../../core/entityQuery.js';
@@ -34,11 +35,6 @@ export const KNOWN_BY_NAME_TUNING = Object.freeze({
 });
 
 export const KNOWN_MUTTER_LINE = 'Always letting him through.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Decision helper (pure): has this town named you? Reads the board stamp the chalk writers

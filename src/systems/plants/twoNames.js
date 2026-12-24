@@ -18,6 +18,7 @@
 // plantsBoardName stamp other plant modules read. One prop per station, replaced on re-chalk,
 // despawned with the sector.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, plantStations } from '../plantEntityViews.js';
 
@@ -43,11 +44,6 @@ export const TWO_NAMES_POOL = Object.freeze([
 
 export function twoNamesLineFor(name) {
   return `${name} — always was.`;
-}
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 /**

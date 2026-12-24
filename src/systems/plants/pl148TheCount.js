@@ -20,6 +20,7 @@
 //   `claim:raidWarning` does not, so it is not an arm seam).
 // - One count attempt per warning; the count never starts once the raid has begun.
 
+import * as encounter from '../plantSupport.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { isNightAt } from './pl146FirstCaller.js';
 
@@ -99,10 +100,7 @@ export function createPl148TheCount() {
       this._lastLinedAt = -Infinity;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _reset() {
       const rm = this.helpers?.removeEntity;

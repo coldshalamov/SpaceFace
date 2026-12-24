@@ -18,6 +18,8 @@
 // - Bounded Maps capped by tuning.memoryCap; one invitation per encounter.
 // - Nothing runs while docked; gates/wormholes excluded; the player is never the NPC.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -44,11 +46,6 @@ export const DARK_STRETCH_TUNING = Object.freeze({
 export const DARK_STRETCH_HAIL = 'Fly beside me through the dark?';
 export const DARK_STRETCH_FAR_LINE = "Didn't feel so far.";
 export const DARK_STRETCH_CALLSIGN = 'LONE HAULER';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure: is the player still flying the stretch beside the hauler? */
 export function isEscorting(distWu, tuning = DARK_STRETCH_TUNING) {
@@ -132,40 +129,15 @@ export const darkStretchPlant = {
     if (arrived) this._arrive(enc, hauler, now);
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) off();
-    this._unsubs = [];
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-  },
+  destroy: encounter.destroyOwned,
 
   // ---- internals ----
 
-  _flight() {
-    return !!this.state && (this.state.mode == null || this.state.mode === 'flight');
-  },
-
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _dist(a, b) {
-    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.z) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return Infinity;
-    return Math.hypot(a.x - b.x, a.z - b.z);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s) return null;
-    if (s.entities && typeof s.entities.get === 'function') return s.entities.get(id) || null;
-    if (Array.isArray(s.entityList)) return s.entityList.find((e) => e && e.id === id) || null;
-    return null;
-  },
+  _flight: encounter.inFlight,
+  _now: encounter.numericTime,
+  _dist: encounter.distance,
+  _player: encounter.playerEntity,
+  _entity: encounter.findEntity,
 
   _capMemory() {
     while (this._memory.size >= DARK_STRETCH_TUNING.memoryCap) {
@@ -293,24 +265,9 @@ export const darkStretchPlant = {
     this.bus.emit(DARK_STRETCH_EVENT, { kind: 'hauler_dead', haulerId: p.id, t: this._now() });
   },
 
-  _remove(id) {
-    if (id == null) return;
-    this._owned.delete(id);
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-  },
-
-  _sweepExpired(now) {
-    for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
-    }
-  },
-
-  _despawnOwned() {
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') {
-      for (const id of [...(this._owned ? this._owned.keys() : [])]) this.helpers.removeEntity(id);
-    }
-    if (this._owned) this._owned.clear();
-  },
+  _remove: encounter.removeOwned,
+  _sweepExpired: encounter.sweepExpired,
+  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     for (const id of [...(this._owned ? this._owned.keys() : [])]) {
@@ -323,20 +280,7 @@ export const darkStretchPlant = {
     }
   },
 
-  _comms(id, sender, text, ttl) {
-    this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
-  },
-
-  _say(channel, id, text, ttl) {
-    const voice = this.helpers && this.helpers.voice;
-    if (voice && typeof voice.say === 'function') {
-      voice.say({ channel, id, text, ttl });
-      return;
-    }
-    this.bus.emit('voice:say', { channel, id, text, ttl });
-  },
-
-  _cue(id, pos, gain = 0.8, rate = 1) {
-    this.bus.emit('audio:cue', { id, position: pos ? { x: pos.x, z: pos.z } : null, gain, rate });
-  },
+  _comms: encounter.trafficComms,
+  _say: encounter.say,
+  _cue: encounter.spatialCue,
 };

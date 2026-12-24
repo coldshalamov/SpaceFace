@@ -12,6 +12,8 @@
 // - Observes via bus events; zero edits to swarm files; never writes state.run.
 // - Bounded Maps capped by tuning.memoryCap; one ghost row per wave index.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 
 export const PLANTS_NIGHTLY_GHOST_EVENT = 'plants:nightlyGhost';
@@ -74,9 +76,7 @@ export const nightlyGhostPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
+  _now: encounter.numericTime,
 
   _onWaveStarted(payload) {
     const run = this._liveRun();
@@ -126,8 +126,3 @@ export const nightlyGhostPlant = {
     // The session ghost board persists for the session; per-run timing stops here.
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

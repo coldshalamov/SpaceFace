@@ -15,6 +15,8 @@
 // - Bounded Maps with tuning.memoryCap; session state RESET on sector:exit / save:loaded /
 //   game:new / game:newGame; destroy() unsubscribes + despawns owned props.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { hash32 } from '../../core/rng.js';
 
@@ -31,11 +33,6 @@ export const PARADE_TUNING = Object.freeze({
 
 export const PARADE_HOME_LINE = 'Swept and stocked, by whoever kept the light.';
 export const PARADE_COLD_LINE = 'Swept, yes. But the light was kept cold.';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 /** Pure: the sector's home berth — deterministic pick over real stations. */
 export function homeBerthOf(state, sectorId) {
@@ -80,15 +77,7 @@ export function createPl356ParadeBerth() {
       on('game:newGame', () => this._reset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       this._clearOwned();
@@ -107,10 +96,7 @@ export function createPl356ParadeBerth() {
       // Event-driven: the receipts above carry this plant; the family shape keeps the hook.
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _onExit(p) {
       const s = this.state;

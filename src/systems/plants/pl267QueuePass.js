@@ -18,6 +18,8 @@
 // - Bounded Maps with tuning.memoryCap; session state RESET on sector:exit / save:loaded /
 //   game:new / game:newGame; destroy() unsubscribes + despawns.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 export const PLANTS_QUEUE_EVENT = 'plants:pl267:queue';
 
 export const QUEUE_TUNING = Object.freeze({
@@ -33,11 +35,6 @@ export const QUEUE_TUNING = Object.freeze({
 
 export const PL_267_PREFERRED_STAMP = 'plantsPl267PreferredUntil';
 export const PL_267_LAST_STAMP = 'plantsPl267LastUntil';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 /** Pure: a visibly overloaded civilian hauler. */
 export function isOverloadedHauler(e, state = null) {
@@ -77,15 +74,7 @@ export function createPl267QueuePass() {
       on('game:newGame', () => this._reset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       this._holding = null;
@@ -105,10 +94,7 @@ export function createPl267QueuePass() {
       for (const id of [...this._chalkIds.keys()]) this._despawnChalk(id);
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _entities() {
       const s = this.state;

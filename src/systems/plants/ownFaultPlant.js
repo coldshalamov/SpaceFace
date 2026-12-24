@@ -19,6 +19,8 @@
 // - Bounded Maps capped by tuning.memoryCap; cooldowns on bark/hold/gate events.
 // - Nothing runs while docked; gates/wormholes excluded; the player is never the NPC.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -51,11 +53,6 @@ export const OWN_FAULT_TUNING = Object.freeze({
 
 export const OWN_FAULT_BARK = 'My boost. My fault.';
 export const OWN_FAULT_CALLSIGN = 'HOTSHOT';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure verdict: what the encounter resolves to given the tallies. */
 export function ownFaultVerdict({ towSeconds = 0, strippedPods = 0, open = true }, tuning = OWN_FAULT_TUNING) {
@@ -106,40 +103,15 @@ export const ownFaultPlant = {
     this._stepGateRadio(now);
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) off();
-    this._unsubs = [];
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-  },
+  destroy: encounter.destroyOwned,
 
   // ---- internals ----
 
-  _flight() {
-    return !!this.state && (this.state.mode == null || this.state.mode === 'flight');
-  },
-
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _dist(a, b) {
-    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.z) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return Infinity;
-    return Math.hypot(a.x - b.x, a.z - b.z);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s) return null;
-    if (s.entities && typeof s.entities.get === 'function') return s.entities.get(id) || null;
-    if (Array.isArray(s.entityList)) return s.entityList.find((e) => e && e.id === id) || null;
-    return null;
-  },
+  _flight: encounter.inFlight,
+  _now: encounter.numericTime,
+  _dist: encounter.distance,
+  _player: encounter.playerEntity,
+  _entity: encounter.findEntity,
 
   _capMemory() {
     while (this._memory.size >= OWN_FAULT_TUNING.memoryCap) {
@@ -345,11 +317,7 @@ export const ownFaultPlant = {
     this.bus.emit(OWN_FAULT_EVENT, { kind: 'hotshot_dead', hotshotId: p.id, t: this._now() });
   },
 
-  _remove(id) {
-    if (id == null) return;
-    this._owned.delete(id);
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-  },
+  _remove: encounter.removeOwned,
 
   _sweepExpired(now) {
     const enc = this._memory.get('enc');
@@ -369,12 +337,7 @@ export const ownFaultPlant = {
     }
   },
 
-  _despawnOwned() {
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') {
-      for (const id of [...(this._owned ? this._owned.keys() : [])]) this.helpers.removeEntity(id);
-    }
-    if (this._owned) this._owned.clear();
-  },
+  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     for (const id of [...(this._owned ? this._owned.keys() : [])]) {
@@ -387,20 +350,7 @@ export const ownFaultPlant = {
     }
   },
 
-  _say(channel, id, text, ttl) {
-    const voice = this.helpers && this.helpers.voice;
-    if (voice && typeof voice.say === 'function') {
-      voice.say({ channel, id, text, ttl });
-      return;
-    }
-    this.bus.emit('voice:say', { channel, id, text, ttl });
-  },
-
-  _comms(id, sender, text, ttl) {
-    this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
-  },
-
-  _cue(id, pos, gain = 0.8, rate = 1) {
-    this.bus.emit('audio:cue', { id, position: pos ? { x: pos.x, z: pos.z } : null, gain, rate });
-  },
+  _say: encounter.say,
+  _comms: encounter.trafficComms,
+  _cue: encounter.spatialCue,
 };

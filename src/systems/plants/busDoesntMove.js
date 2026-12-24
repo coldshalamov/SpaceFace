@@ -19,6 +19,7 @@
 //   when shoved (sway is lamps + voice only) and otherwise flies its own leased loop beat.
 // - Cooldowns per bus key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { plantStations } from '../plantEntityViews.js';
@@ -60,11 +61,6 @@ export const BUS_PASSENGER_LINES = Object.freeze([
   'My stop was an hour ago.',
   'Benny will hear about this.',
 ]);
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 // Map key for callers that pass no usable stations array.
 const BUS_STOPS_NO_STATIONS = { busLoopNoStations: true };

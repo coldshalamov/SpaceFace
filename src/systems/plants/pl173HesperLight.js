@@ -16,6 +16,7 @@
 // - Bounded ledgers (tuning.memoryCap); one lamp, one looker per dark window.
 // - Relight is a physics fact: only a real impact receipt with enough impulse relights.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -110,16 +111,7 @@ export const pl173HesperLight = {
     on('game:newGame', () => this._despawnAll());
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._despawnAll();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
-  },
+  destroy: encounter.destroyAndDespawn,
 
   _despawnAll() {
     const rm = this.helpers?.removeEntity;
@@ -134,13 +126,8 @@ export const pl173HesperLight = {
     this._lookerCycle = -1;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _entity(s, id) {
-    return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
-  },
+  _now: encounter.timeOf,
+  _entity: encounter.entityOf,
 
   _spawnLamp(s, now) {
     const spawn = this.helpers?.spawnEntity;

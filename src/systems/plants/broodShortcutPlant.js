@@ -14,6 +14,8 @@
 // - Cuts ledger bounded (memoryCap); markers are plant-owned and die with the run/destroy.
 // - Hive arenas only; non-hive floors never arm.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 
 export const PLANTS_BROOD_SHORTCUT_EVENT = 'plants:broodShortcut';
@@ -76,9 +78,7 @@ export const broodShortcutPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
+  _now: encounter.numericTime,
 
   _despawnMarkers(reason) {
     if (this.helpers && typeof this.helpers.removeEntity === 'function') {
@@ -144,8 +144,3 @@ export const broodShortcutPlant = {
     });
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

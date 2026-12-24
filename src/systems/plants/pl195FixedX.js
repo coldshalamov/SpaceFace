@@ -15,6 +15,7 @@
 // - The X never moves: update() snaps any drift (it is ours). One 'looked' event per look,
 //   exit-gated so walking away and coming back is a new look.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -82,13 +83,7 @@ export function createPl195FixedX() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       if (this._xId != null) this.helpers?.removeEntity?.(this._xId);
@@ -98,10 +93,7 @@ export function createPl195FixedX() {
       this._lastLookAt = -Infinity;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     update(dt, state) {
       const s = state || this.state;

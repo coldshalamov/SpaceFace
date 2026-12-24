@@ -19,6 +19,7 @@
 //   despawned on catch / destroy / sector exit.
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities.
 
+import * as encounter from '../plantSupport.js';
 import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
@@ -113,13 +114,7 @@ export function createPl178SlingshotHour() {
       on('game:newGame', () => this._reset({ removeEntities: false }));
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-    },
+    destroy: encounter.destroyAndReset,
 
     _reset(opts) {
       const rm = this.helpers && this.helpers.removeEntity;
@@ -133,10 +128,7 @@ export function createPl178SlingshotHour() {
       this._accum = 0;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _popup(id, sender, text, ttl = 7) {
       if (!this.bus || typeof this.bus.emit !== 'function') return;
@@ -152,10 +144,7 @@ export function createPl178SlingshotHour() {
       if (this.bus && typeof this.bus.emit === 'function') this.bus.emit(type, payload);
     },
 
-    _get(id) {
-      return this.state && this.state.entities && typeof this.state.entities.get === 'function'
-        ? this.state.entities.get(id) : null;
-    },
+    _get: encounter.lookupMap,
 
     _station(state) {
       return plantStationById(state, SLINGSHOT_TUNING.anchorStationId, true);

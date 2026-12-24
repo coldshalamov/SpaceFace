@@ -28,6 +28,7 @@
 // - The book is bounded (memoryCap); the payout is bounded (partCap); once a year, no sooner.
 // - No economy mutation: entries are stamps, the payout is physical part pods.
 
+import * as encounter from '../../plantSupport.js';
 import { hash32 } from '../../../core/rng.js';
 import { queryLane } from '../../../core/entityQuery.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
@@ -172,15 +173,8 @@ export function createPl364KindnessLedger() {
       this._lastPayoutAt = null;
     },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _despawnProps() {
       const rm = this.helpers?.removeEntity;
@@ -201,14 +195,7 @@ export function createPl364KindnessLedger() {
       this.bus?.emit(PL_364_ENTRY_EVENT, { kind, weight: 1, bookSize: this._book.length, t: now });
     },
 
-    _playerPos() {
-      const s = this.state;
-      const ent = s?.entities?.get && s.playerId != null ? s.entities.get(s.playerId) : null;
-      const px = Number((ent && ent.pos && ent.pos.x) ?? (s?.player?.pos && s.player.pos.x));
-      const pz = Number((ent && ent.pos && ent.pos.z) ?? (s?.player?.pos && s.player.pos.z));
-      if (!Number.isFinite(px) || !Number.isFinite(pz)) return null;
-      return { x: px, z: pz };
-    },
+    _playerPos: encounter.playerPosition,
 
     update() {
       const s = this.state;

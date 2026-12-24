@@ -26,6 +26,8 @@
 // - Bounded state; one earned free slot per run; a bounded ledger of already-refunded receipts;
 //   per-run reset on run:ended.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { hash32 } from '../../core/rng.js';
 import { plantRoomSolid } from '../plantEntityViews.js';
@@ -98,14 +100,8 @@ export const freeForgePlant = {
     return liveSwarmRunInProgress(this.state);
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
+  _now: encounter.numericTime,
+  _player: encounter.playerEntity,
 
   _resetRun() {
     this._feeds = 0;
@@ -266,8 +262,3 @@ export const freeForgePlant = {
     return minted;
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

@@ -18,6 +18,7 @@
 // - Bounded Maps capped by tuning.memoryCap; per-entity reveal cooldown; per-wave reveal budget.
 // - Never writes state.run.
 
+import { finite } from '../plantSupport.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { SWARM_COURSE } from '../../data/swarmCourse.js';
@@ -91,11 +92,6 @@ export function distanceToCorridor(pos, corridor) {
   const dx = pos.x - corridor.x;
   const dz = pos.z - corridor.z;
   return Math.abs(dx * -corridor.dirZ + dz * corridor.dirX);
-}
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }
 
 /** Pure: does this entity read as something the amber lights would catch? */

@@ -12,6 +12,8 @@
 // - Observes via bus events; zero edits to swarm files; never writes state.run.
 // - One laugh per run; the counter resets at each wave start.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 
 export const PLANTS_ONE_SHOT_SHORT_EVENT = 'plants:oneShotShort';
@@ -74,9 +76,7 @@ export const oneShotShortPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
+  _now: encounter.numericTime,
 
   _reset(reason) {
     this._shots = 0;
@@ -126,8 +126,3 @@ export const oneShotShortPlant = {
     });
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

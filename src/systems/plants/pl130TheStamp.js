@@ -18,6 +18,7 @@
 // - Bounded Maps with tuning.memoryCap; cooldowns in sim time.
 // - Session state on `this`; destroy() unsubscribes all + despawns owned entities/dressing rows.
 
+import * as encounter from '../plantSupport.js';
 import { dockRadiusOf } from '../../core/dockRange.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
@@ -77,13 +78,7 @@ export function createPl130TheStamp() {
       on('game:newGame', () => this._reset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-    },
+    destroy: encounter.destroyAndReset,
 
     _reset() {
       this._anchor = null;
@@ -104,10 +99,7 @@ export function createPl130TheStamp() {
       this._accum = 0;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _popup(id, sender, text, ttl = 7) {
       if (!this.bus || typeof this.bus.emit !== 'function') return;
@@ -119,10 +111,7 @@ export function createPl130TheStamp() {
       this.bus.emit('audio:cue', { id, position, gain });
     },
 
-    _get(id) {
-      return this.state && this.state.entities && typeof this.state.entities.get === 'function'
-        ? this.state.entities.get(id) : null;
-    },
+    _get: encounter.lookupMap,
 
     _station(state) {
       return plantStationById(state, THE_STAMP_TUNING.anchorStationId, true);

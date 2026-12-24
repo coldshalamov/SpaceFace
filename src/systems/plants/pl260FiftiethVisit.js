@@ -15,6 +15,8 @@
 // - Bounded Maps with tuning.memoryCap; per-station cooldowns; session state RESET on
 //   sector:exit / save:loaded / game:new / game:newGame; destroy() unsubscribes + despawns.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 export const PLANTS_FIFTY_EVENT = 'plants:pl260:fifty';
 export const PLANTS_FIFTY_BILL_EVENT = 'plants:pl260:bill';
 
@@ -32,11 +34,6 @@ export const FIFTY_TUNING = Object.freeze({
 
 export const PL_260_PAID_STAMP = 'plantsPl260TollPaidUntil';
 export const PL_260_BILLED_STAMP = 'plantsPl260BilledUntil';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 export function createPl260FiftiethVisit() {
   return {
@@ -63,15 +60,7 @@ export function createPl260FiftiethVisit() {
       on('game:newGame', () => this._reset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       if (this._arrivals) this._arrivals.clear();
@@ -83,10 +72,7 @@ export function createPl260FiftiethVisit() {
       // Event-driven: the receipts above carry this plant; the family shape keeps the hook.
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _onDockRange(p) {
       const s = this.state;

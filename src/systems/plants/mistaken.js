@@ -15,6 +15,7 @@
 //   (The patrol only sweeps and taps; the tug spawns as its own hull.)
 // - Cooldowns per patrol key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const PLANTS_MISTAKEN_SWEEP_EVENT = 'plants:mistakenSweep';
@@ -38,11 +39,6 @@ export const MISTAKEN_TUNING = Object.freeze({
 
 export const MISTAKEN_WAVE_OFF_LINE = 'On your way, then.';
 export const MISTAKEN_TOW_LINE = 'Clamping on. Wreck protocol.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Eligibility: a live lawful patrol hull (role patrol/police/security/customs or ai.lawful).

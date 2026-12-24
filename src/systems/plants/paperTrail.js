@@ -17,6 +17,7 @@
 // victimAnchor (lawSecurity publicIncident). Only incidents where attackerId === playerId
 // count as your unpaid fines. Tags are physical props taped at the berth post.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -36,11 +37,6 @@ export const PAPER_TRAIL_TUNING = Object.freeze({
 
 export const PAPER_TRAIL_CLEAN_LINE = 'Clean slate. About time.';
 export const PAPER_TRAIL_BOUQUET_LINE = 'Quite the bouquet.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Decision helper (pure): how many unpaid fines trail the player — the plant's own ledger of

@@ -21,6 +21,7 @@
 // - One dispense per visit (visitGapS); the take ledger is bounded (memoryCap).
 // - No economy mutation: items are physical pods; no credits, no donor, no menu.
 
+import * as encounter from '../../plantSupport.js';
 import { hash32 } from '../../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../../lootShards.js';
 import { sectorLocalToGlobalForSector } from '../../../data/sectorCoordinates.js';
@@ -164,15 +165,8 @@ export function createPl269KindnessLocker() {
       this._restockAt = null;
     },
 
-    _flags() {
-      const flags = this.state?.story?.flags;
-      return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
-    },
-
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _flags: encounter.storyFlags,
+    _now: encounter.simulationTime,
 
     _despawnProps() {
       const rm = this.helpers?.removeEntity;
@@ -202,14 +196,7 @@ export function createPl269KindnessLocker() {
 
     _stripped() { return this._flags()?.[PL_269_STRIPPED_FLAG] === true; },
 
-    _playerPos() {
-      const s = this.state;
-      const ent = s?.entities?.get && s.playerId != null ? s.entities.get(s.playerId) : null;
-      const px = Number((ent && ent.pos && ent.pos.x) ?? (s?.player?.pos && s.player.pos.x));
-      const pz = Number((ent && ent.pos && ent.pos.z) ?? (s?.player?.pos && s.player.pos.z));
-      if (!Number.isFinite(px) || !Number.isFinite(pz)) return null;
-      return { x: px, z: pz };
-    },
+    _playerPos: encounter.playerPosition,
 
     _inRadius(pos, radius) {
       const p = this._playerPos();

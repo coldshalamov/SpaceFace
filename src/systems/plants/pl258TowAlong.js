@@ -22,6 +22,8 @@
 // - HONEST LIMIT: the game has no player comm/honk input, so "say thanks once" has no seam;
 //   the escort runs whether you thank them or not. Documented, not faked.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
@@ -47,11 +49,6 @@ export const TOW_ALONG_TUNING = Object.freeze({
   strangerMass: 60,
   memoryCap: 4,
 });
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 /** Pure: is the player limping home at dawn (speed, hull, station approach)? */
 export function isLimpingHome(state, player, stationDistWu, t = TOW_ALONG_TUNING) {
@@ -131,15 +128,8 @@ export function createPl258TowAlong() {
       this._lampDepartAt = null;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
-
-    _player() {
-      const s = this.state;
-      return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-    },
+    _now: encounter.simulationTime,
+    _player: encounter.playerEntity,
 
     _nearestStationDist(player) {
       const s = this.state;

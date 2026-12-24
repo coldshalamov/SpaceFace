@@ -15,6 +15,7 @@
 // - One reveal per cooldown window (tuning.revealCooldownS); no stacking while revealed.
 // - Buff detection: sampled hull rise >= tuning.buffHullGain while the scratch is revealed.
 
+import * as encounter from '../plantSupport.js';
 export const PL_125_REVEAL_EVENT = 'plants:pl125:reveal';
 export const PL_125_BUFFED_EVENT = 'plants:pl125:buffed';
 
@@ -57,13 +58,7 @@ export function createPl125UnderPaint() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       this._revealed = false;
@@ -71,10 +66,7 @@ export function createPl125UnderPaint() {
       this._hullSample = null;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _player() {
       return this.state?.entities?.get ? this.state.entities.get(this.state.playerId) : null;

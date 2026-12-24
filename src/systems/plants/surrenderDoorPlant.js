@@ -16,6 +16,8 @@
 // - The door is a plant-owned prop; despawned on ttl, round start, run end and destroy.
 // - Bounded state; one door per round; per-run reset on run:ended.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { hash32 } from '../../core/rng.js';
 
@@ -146,20 +148,9 @@ export const surrenderDoorPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s || !s.entities || typeof s.entities.get !== 'function') return null;
-    return s.entities.get(id) || null;
-  },
+  _now: encounter.numericTime,
+  _player: encounter.playerEntity,
+  _entity: encounter.currentEntity,
 
   _resetRun() {
     this._roundStartSim = 0;
@@ -232,8 +223,3 @@ export const surrenderDoorPlant = {
     });
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

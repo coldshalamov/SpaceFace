@@ -14,6 +14,7 @@
 //   leased block beat, aborted when refused.
 // - Cooldowns per string key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { queryTypes } from '../../core/entityQuery.js';
 
@@ -38,11 +39,6 @@ export const FREIGHT_MANNERS_TUNING = Object.freeze({
 
 export const FREIGHT_MANNERS_FLASH_LINE = 'Across you go. Quick.';
 export const FREIGHT_MANNERS_RANKS_LINE = 'Close it up.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Eligibility: a loaded freight hull running a string through the crossing.

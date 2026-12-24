@@ -10,15 +10,11 @@
 //
 // Pure functions only: no bus, no module-level mutable state. Memory bounds via TOW_WATCH_TUNING.
 
+import { finite } from '../plantSupport.js';
 export const TOW_WATCH_TUNING = Object.freeze({
   memoryCap: 4,          // bounded latch rows (one live view per plant host)
   staleS: 240,           // an event-driven latch older than this is stale without confirmation
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Memory-row builder (pure): the single tow-latch row, FIFO + stale eviction at the cap.

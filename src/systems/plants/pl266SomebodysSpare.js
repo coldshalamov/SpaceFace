@@ -18,6 +18,7 @@
 // - Bounded Maps with tuning.memoryCap; RESET on sector:exit / save:loaded / game:new /
 //   game:newGame.
 
+import { finite } from '../plantSupport.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
@@ -41,11 +42,6 @@ export const SPARE_KIT_TUNING = Object.freeze({
 });
 
 export const PL_266_KIT_STAMP = 'plantsPl266Kit';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 /** Pure: a civilian miner hull (the passing kind). */
 export function isMinerHull(e, rec = null, state = null) {

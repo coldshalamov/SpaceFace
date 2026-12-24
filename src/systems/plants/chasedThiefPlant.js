@@ -19,6 +19,8 @@
 // - Bounded Maps capped by tuning.memoryCap; bounded cast (thief + 2 haulers, tuning.maxCast).
 // - Nothing runs while docked; gates/wormholes excluded; the player is never the NPC.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
@@ -48,11 +50,6 @@ export const CHASED_THIEF_OBLIGED = 'Obliged.';
 export const CHASED_THIEF_CONCORD_LINE = 'Concord asked about that crate.';
 export const CHASED_THIEF_CALLSIGN = 'SKIFF';
 export const CHASED_THIEF_HAULER_CALLSIGN = 'ANGRY HAULER';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure midpoint helper for the blocking geometry. */
 export function midpointOf(a, b) {
@@ -138,40 +135,15 @@ export const chasedThiefPlant = {
     }
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) off();
-    this._unsubs = [];
-    this._despawnOwned();
-    if (this._memory) this._memory.clear();
-  },
+  destroy: encounter.destroyOwned,
 
   // ---- internals ----
 
-  _flight() {
-    return !!this.state && (this.state.mode == null || this.state.mode === 'flight');
-  },
-
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _dist(a, b) {
-    if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.z) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return Infinity;
-    return Math.hypot(a.x - b.x, a.z - b.z);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s) return null;
-    if (s.entities && typeof s.entities.get === 'function') return s.entities.get(id) || null;
-    if (Array.isArray(s.entityList)) return s.entityList.find((e) => e && e.id === id) || null;
-    return null;
-  },
+  _flight: encounter.inFlight,
+  _now: encounter.numericTime,
+  _dist: encounter.distance,
+  _player: encounter.playerEntity,
+  _entity: encounter.findEntity,
 
   _capMemory() {
     while (this._memory.size >= CHASED_THIEF_TUNING.memoryCap) {
@@ -310,11 +282,7 @@ export const chasedThiefPlant = {
     this.bus.emit(CHASED_THIEF_CONCORD_EVENT, { stationId: p.stationId, t: now });
   },
 
-  _remove(id) {
-    if (id == null) return;
-    this._owned.delete(id);
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
-  },
+  _remove: encounter.removeOwned,
 
   _sweepExpired(now) {
     const concord = this._memory.get('concord');
@@ -324,12 +292,7 @@ export const chasedThiefPlant = {
     }
   },
 
-  _despawnOwned() {
-    if (this.helpers && typeof this.helpers.removeEntity === 'function') {
-      for (const id of [...(this._owned ? this._owned.keys() : [])]) this.helpers.removeEntity(id);
-    }
-    if (this._owned) this._owned.clear();
-  },
+  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     const enc = this._memory ? this._memory.get('enc') : null;
@@ -343,20 +306,7 @@ export const chasedThiefPlant = {
     }
   },
 
-  _say(channel, id, text, ttl) {
-    const voice = this.helpers && this.helpers.voice;
-    if (voice && typeof voice.say === 'function') {
-      voice.say({ channel, id, text, ttl });
-      return;
-    }
-    this.bus.emit('voice:say', { channel, id, text, ttl });
-  },
-
-  _comms(id, sender, text, ttl) {
-    this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
-  },
-
-  _cue(id, pos, gain = 0.8, rate = 1) {
-    this.bus.emit('audio:cue', { id, position: pos ? { x: pos.x, z: pos.z } : null, gain, rate });
-  },
+  _say: encounter.say,
+  _comms: encounter.trafficComms,
+  _cue: encounter.spatialCue,
 };

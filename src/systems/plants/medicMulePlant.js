@@ -17,6 +17,8 @@
 // - The mule is a plant-owned prop; despawned on arrival, offense, round start and run end.
 // - Bounded state; one offer per run; per-run reset on run:ended.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { hash32 } from '../../core/rng.js';
 
@@ -129,20 +131,9 @@ export const medicMulePlant = {
     return liveSwarmRunInProgress(this.state);
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s || !s.entities || typeof s.entities.get !== 'function') return null;
-    return s.entities.get(id) || null;
-  },
+  _now: encounter.numericTime,
+  _player: encounter.playerEntity,
+  _entity: encounter.currentEntity,
 
   _hullFraction(player) {
     if (!player) return 1;
@@ -255,8 +246,3 @@ export const medicMulePlant = {
     });
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

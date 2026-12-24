@@ -18,6 +18,7 @@
 // `tether:snapCatch`, clear on `massline:releaseValidated`, with the live `state.player.tether`
 // read as authority. Plants never read invented player stamps.
 
+import { finite } from '../plantSupport.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 
@@ -46,11 +47,6 @@ export const DUCKLING_TUNING = Object.freeze({
 
 export const DUCKLING_PART_LINE = 'For the tow. Thanks.';
 export const DUCKLING_SHOO_LINE = 'Long way it is.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Eligibility: a small civilian skiff that can tuck in.

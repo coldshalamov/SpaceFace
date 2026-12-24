@@ -18,6 +18,7 @@
 //   the bench and both pilots, clears session state (tuning.memoryCap).
 // - Looking is a facing stamp on bodies this plant spawned; nobody else's pose is written.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
@@ -89,13 +90,7 @@ export function createPl234TheMiddleSeat() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       this._coldUntil = null;
@@ -117,10 +112,7 @@ export function createPl234TheMiddleSeat() {
       this._lookDoneVisit = false;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _ensure(origin) {
       const spawn = this.helpers?.spawnEntity;

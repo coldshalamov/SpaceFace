@@ -14,6 +14,8 @@
 // - The gawker is a plant-owned prop (data.runtimeOwner 'plants'), despawned when the round starts.
 // - Bounded state; one gawker per between-round window; bob boosts capped.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { plantRoomSolid } from '../plantEntityViews.js';
 
@@ -110,15 +112,8 @@ export const gateGawkerPlant = {
     return liveSwarmRunInProgress(this.state);
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s || !s.entities || typeof s.entities.get !== 'function') return null;
-    return s.entities.get(id) || null;
-  },
+  _now: encounter.numericTime,
+  _entity: encounter.currentEntity,
 
   _despawn(reason) {
     if (this._gawkerId != null && this.helpers && typeof this.helpers.removeEntity === 'function') {
@@ -189,9 +184,4 @@ export const gateGawkerPlant = {
 
 function bobPhase(nowS, tuning) {
   return Math.floor((nowS / tuning.bobPeriodS) * 2) % 2; // lamp pulse beat per half bob
-}
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }

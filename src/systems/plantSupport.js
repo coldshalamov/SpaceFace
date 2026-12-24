@@ -1,0 +1,219 @@
+// Shared by encounter definitions in both modes. Methods run on the individual plant;
+// state, entity ownership and subscriptions always stay on that instance.
+export function finite(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+function unsubscribe(plant) {
+  for (const off of plant._unsubs || []) {
+    try { off(); } catch { /* One failed cleanup must not prevent the others. */ }
+  }
+  plant._unsubs = [];
+}
+
+export function destroySession() {
+  unsubscribe(this);
+  this._resetSession();
+}
+
+export function simulationTime() {
+  return timeOf(this.state);
+}
+
+export function findEntity(id) {
+  const s = this.state;
+  if (id == null || !s) return null;
+  if (s.entities && typeof s.entities.get === 'function') return s.entities.get(id) || null;
+  if (Array.isArray(s.entityList)) return s.entityList.find((e) => e && e.id === id) || null;
+  return null;
+}
+
+export function playerEntity() {
+  const s = this.state;
+  return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
+}
+
+export function despawnOwned() {
+  if (this.helpers && typeof this.helpers.removeEntity === 'function') {
+    for (const id of [...(this._owned ? this._owned.keys() : [])]) this.helpers.removeEntity(id);
+  }
+  if (this._owned) this._owned.clear();
+}
+
+export function destroyOwned() {
+  for (const off of this._unsubs || []) off();
+  this._unsubs = [];
+  this._despawnOwned();
+  if (this._memory) this._memory.clear();
+}
+
+export function numericTime() {
+  return finite(this.state && this.state.simTime, 0);
+}
+
+export function removeOwned(id) {
+  if (id == null) return;
+  this._owned.delete(id);
+  if (this.helpers && typeof this.helpers.removeEntity === 'function') this.helpers.removeEntity(id);
+}
+
+export function voiceTraffic(id, text, ttl = 5) {
+  if (this.helpers?.voice && typeof this.helpers.voice.say === 'function') {
+    this.helpers.voice.say({ channel: 'comms', id, text, kind: 'traffic', ttl });
+  } else {
+    this.bus?.emit('voice:say', { channel: 'comms', id, text, ttl });
+  }
+}
+
+export function destroyContext() {
+  unsubscribe(this);
+  this._reset();
+  this.state = null;
+  this.bus = null;
+}
+
+export function timeOf(s) {
+  return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
+}
+
+export function distance(a, b) {
+  if (!a || !b || !Number.isFinite(a.x) || !Number.isFinite(a.z) || !Number.isFinite(b.x) || !Number.isFinite(b.z)) return Infinity;
+  return Math.hypot(a.x - b.x, a.z - b.z);
+}
+
+export function inFlight() {
+  return !!this.state && (this.state.mode == null || this.state.mode === 'flight');
+}
+
+export function spatialCue(id, pos, gain = 0.8, rate = 1) {
+  this.bus.emit('audio:cue', { id, position: pos ? { x: pos.x, z: pos.z } : null, gain, rate });
+}
+
+export function storyFlags() {
+  const flags = this.state?.story?.flags;
+  return flags ? flags : (this.state?.story ? (this.state.story.flags = {}) : null);
+}
+
+export function sweepExpired(now) {
+  for (const [id, row] of this._owned) {
+    if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
+  }
+}
+
+export function destroyAndReset() {
+  unsubscribe(this);
+  this._reset();
+}
+
+export function trafficPopup(id, sender, text, ttl = 6) {
+  this.bus?.emit('comms:popup', { id, sender, category: 'traffic', text, ttl, persist: false });
+}
+
+export function destroyAfterCleanup() {
+  if (!this._unsubs) { this.state = null; this.bus = null; return; }
+  unsubscribe(this);
+  this._cleanup();
+   this.state = null;
+  this.bus = null;
+}
+
+export function hullKey(s, ent) {
+  return String(ent?.id ?? s?.playerId ?? 'unknown');
+}
+
+export function currentEntity(id) {
+  const s = this.state;
+  if (id == null || !s || !s.entities || typeof s.entities.get !== 'function') return null;
+  return s.entities.get(id) || null;
+}
+
+export function longTrafficPopup(id, sender, text, ttl = 8) {
+  this.bus?.emit('comms:popup', { id, sender, category: 'traffic', text, ttl, persist: false });
+}
+
+export function emitEvent(type, payload) {
+  this.bus?.emit(type, payload);
+}
+
+export function lookup(id) {
+  return this.state?.entities?.get ? this.state.entities.get(id) : null;
+}
+
+export function trafficComms(id, sender, text, ttl) {
+  this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
+}
+
+export function stationById(stationId) {
+  const s = this.state;
+  const idx = s && s.entityIndex;
+  const list = (idx && Array.isArray(idx.stations)) ? idx.stations
+    : (s && Array.isArray(s.entityList) ? s.entityList : []);
+  for (const st of list) {
+    if (!st || st.alive === false || st.type !== 'station') continue;
+    const sid = (st.data && st.data.stationId) || st.id;
+    if (sid === stationId) return st;
+  }
+  return null;
+}
+
+export function nearestGate(pos) {
+  const s = this.state;
+  const list = (s.entityIndex && Array.isArray(s.entityIndex.stations)) ? s.entityIndex.stations : [];
+  let best = null;
+  let bestD = Infinity;
+  for (const st of list) {
+    const d = st && st.data;
+    if (!st || st.alive === false || st.type !== 'station' || !d || d.isGate !== true) continue;
+    const dist = this._dist(st.pos, pos);
+    if (dist < bestD) { bestD = dist; best = st; }
+  }
+  return best;
+}
+
+export function playCue(id, gain = 0.45) {
+  this.bus?.emit('audio:cue', { id, gain });
+}
+
+export function lookupMap(id) {
+  return this.state && this.state.entities && typeof this.state.entities.get === 'function'
+    ? this.state.entities.get(id) : null;
+}
+
+export function destroyAndClear() {
+  unsubscribe(this);
+  this._clear();
+  this.state = null;
+  this.bus = null;
+  this.helpers = {};
+}
+
+export function destroyAndDespawn() {
+  unsubscribe(this);
+  this._despawnAll();
+  this.state = null;
+  this.bus = null;
+  this.helpers = {};
+}
+
+export function say(channel, id, text, ttl) {
+  const voice = this.helpers && this.helpers.voice;
+  if (voice && typeof voice.say === 'function') {
+    voice.say({ channel, id, text, ttl });
+    return;
+  }
+  this.bus.emit('voice:say', { channel, id, text, ttl });
+}
+
+export function playerPosition() {
+  const s = this.state;
+  const ent = s?.entities?.get && s.playerId != null ? s.entities.get(s.playerId) : null;
+  const px = Number((ent && ent.pos && ent.pos.x) ?? (s?.player?.pos && s.player.pos.x));
+  const pz = Number((ent && ent.pos && ent.pos.z) ?? (s?.player?.pos && s.player.pos.z));
+  if (!Number.isFinite(px) || !Number.isFinite(pz)) return null;
+  return { x: px, z: pz };
+}
+
+export function entityOf(s, id) {
+  return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
+}

@@ -15,6 +15,8 @@
 // - Door and arrow are plant-owned props; despawned on round start, run end and destroy.
 // - Bounded state; one door per window; per-run reset on run:ended.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { isSwarmBossWave } from '../../data/swarmMode.js';
 import { hash32 } from '../../core/rng.js';
@@ -121,20 +123,9 @@ export const openDoorPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s || !s.entities || typeof s.entities.get !== 'function') return null;
-    return s.entities.get(id) || null;
-  },
+  _now: encounter.numericTime,
+  _player: encounter.playerEntity,
+  _entity: encounter.currentEntity,
 
   _resetRun() {
     this._doorId = null;
@@ -265,8 +256,3 @@ export const openDoorPlant = {
     return gates;
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

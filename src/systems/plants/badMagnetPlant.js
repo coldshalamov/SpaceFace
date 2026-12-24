@@ -14,6 +14,8 @@
 // - Observes via bus events + polling; zero edits to swarm files; never writes state.run.
 // - One pull receipt per magnet drop collected; bounded Maps (memoryCap).
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { plantMapOrder } from '../plantEntityViews.js';
 
@@ -29,11 +31,6 @@ export const BAD_MAGNET_TUNING = Object.freeze({
 });
 
 export const BAD_MAGNET_KILN_LINE = 'Tidy. Careful.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure: does this entity read as a live floor barrel? (Red barrels are the hazard owner's body.) */
 export function isLiveBarrel(entity) {
@@ -95,14 +92,8 @@ export const badMagnetPlant = {
     return liveSwarmRunInProgress(this.state);
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
+  _now: encounter.numericTime,
+  _player: encounter.playerEntity,
 
   _reset() {
     if (this._handledDrops) this._handledDrops.clear();

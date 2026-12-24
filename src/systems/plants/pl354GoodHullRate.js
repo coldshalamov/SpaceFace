@@ -16,6 +16,8 @@
 // - Bounded Maps with tuning.memoryCap; session state RESET on sector:exit / save:loaded /
 //   game:new / game:newGame; destroy() unsubscribes.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { attachTowWatch, towTargetIdOf } from './towWatch.js';
 
 export const PLANTS_RATE_EVENT = 'plants:pl354:rate';
@@ -32,11 +34,6 @@ export const GOOD_HULL_TUNING = Object.freeze({
 
 export const PL_354_RATE_STAMP = 'plantsPl354RateUntil';
 export const PL_354_PREMIUM_STAMP = 'plantsPl354PremiumUntil';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 /** Pure: a living stranger worth towing (not the player, not a prop). */
 export function isTowableStranger(state, id, entities) {
@@ -78,15 +75,7 @@ export function createPl354GoodHullRate() {
       attachTowWatch(this, 'pl354', () => this._memory);
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       if (this._memory) this._memory.clear();
@@ -95,10 +84,7 @@ export function createPl354GoodHullRate() {
       this._fraudUntil = -Infinity;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     update() {
       const s = this.state;
@@ -180,18 +166,7 @@ export function createPl354GoodHullRate() {
       this.bus.emit(PLANTS_RATE_EVENT, { kind: 'quiet_rate', stationId: p.stationId, until: d[PL_354_RATE_STAMP], t: now });
     },
 
-    _stationById(stationId) {
-      const s = this.state;
-      const idx = s && s.entityIndex;
-      const list = (idx && Array.isArray(idx.stations)) ? idx.stations
-        : (s && Array.isArray(s.entityList) ? s.entityList : []);
-      for (const st of list) {
-        if (!st || st.alive === false || st.type !== 'station') continue;
-        const sid = (st.data && st.data.stationId) || st.id;
-        if (sid === stationId) return st;
-      }
-      return null;
-    },
+    _stationById: encounter.stationById,
   };
 }
 

@@ -18,6 +18,7 @@
 // - Bounded stall ledger (tuning.memoryCap); rent cooldown.
 // - Dressing rows are scenery: dedup + dropDressingRow cleanup, never foreign-row writes.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { insertDressingRow, dropDressingRow } from '../../world/dressingTable.js';
 import { stampSolidDressing } from '../../world/solidDressing.js';
@@ -92,16 +93,7 @@ export const pl172ShadeMarket = {
     on('game:newGame', () => this._clear());
   },
 
-  destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
-  },
+  destroy: encounter.destroyAndClear,
 
   _clear() {
     const s = this.state;
@@ -112,9 +104,7 @@ export const pl172ShadeMarket = {
     this._sitHoldS = 0;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
+  _now: encounter.timeOf,
 
   _scarCenter(s) {
     const station = plantStationById(s, SHADE_MARKET_TUNING.stationId, true);

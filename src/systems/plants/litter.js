@@ -17,6 +17,7 @@
 // (economy:chargeCredits {amount, reason}, the same emit bombs.js uses — economy.js listens
 // and owns the wallet write).
 
+import { finite } from '../plantSupport.js';
 export const PLANTS_LITTER_EVENT = 'plants:litterDropped';
 export const PLANTS_LITTER_SWEEP_BILL_EVENT = 'plants:litterSweepBill';
 
@@ -31,11 +32,6 @@ export const LITTER_TUNING = Object.freeze({
   billOnceS: 600,           // once delivered, the bill will not re-find you for this long
   memoryCap: 24,            // bounded litter pod rows (the ledger of dropped pods)
 });
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Decision helper (pure): is this spawn a player-ditched cargo pod? The canonical stamp is

@@ -16,6 +16,7 @@
 // - Bounded ledgers (tuning.memoryCap); one note per blue minute.
 // - Lamp stamps never fight applausePlant's flash contract: they end when the minute ends.
 
+import * as encounter from '../plantSupport.js';
 import { hash32, wrapAngle } from '../../core/rng.js';
 import { plantStationById } from '../plantEntityViews.js';
 
@@ -113,9 +114,7 @@ export const pl216BlueMinute = {
     this._lookedAwayTonight = false;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
+  _now: encounter.timeOf,
 
   _station(s) {
     return plantStationById(s, BLUE_MINUTE_TUNING.stationId);

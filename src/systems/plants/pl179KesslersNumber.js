@@ -20,6 +20,7 @@
 //   read works across sessions like every other flag-borne receipt.
 // - No entity spawns; destroy() unsubscribes all and resets session state.
 
+import * as encounter from '../plantSupport.js';
 import { KESSLER_SCALE } from '../../data/kessler.js';
 
 export const PL_179_NUMBER_EVENT = 'plants:pl179:number';
@@ -92,10 +93,7 @@ export function createPl179KesslersNumber() {
       this._accum = 0;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _popup(id, sender, text, ttl = 8) {
       if (!this.bus || typeof this.bus.emit !== 'function') return;

@@ -18,6 +18,8 @@
 //   and destroy (it persists across rounds within the run).
 // - Bounded state; one mascot per run; per-run reset on run:ended.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { liveSwarmRunInProgress } from '../../core/runState.js';
 import { hash32 } from '../../core/rng.js';
 import { queryTypes } from '../../core/entityQuery.js';
@@ -160,20 +162,9 @@ export const mascotPlant = {
     return liveSwarmRunInProgress(this.state);
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
-
-  _player() {
-    const s = this.state;
-    return s && s.entities && typeof s.entities.get === 'function' ? s.entities.get(s.playerId) : null;
-  },
-
-  _entity(id) {
-    const s = this.state;
-    if (id == null || !s || !s.entities || typeof s.entities.get !== 'function') return null;
-    return s.entities.get(id) || null;
-  },
+  _now: encounter.numericTime,
+  _player: encounter.playerEntity,
+  _entity: encounter.currentEntity,
 
   _resetRun() {
     this._mascotId = null;
@@ -321,8 +312,3 @@ export const mascotPlant = {
     return found;
   },
 };
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}

@@ -12,6 +12,8 @@
 //   run wallet stays the only purse writer (collection pays, death does not).
 // - Bounded Maps (memoryCap); one spill per run; the gate mouth is a real gate solid's position.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { isSwarmRuleset } from '../survivalSwarm.js';
 import { killCauseFromPayload, KillCause } from '../../combat/killCausality.js';
 import { queryLane } from '../../core/entityQuery.js';
@@ -32,11 +34,6 @@ export const REVERSED_ROBBERY_TUNING = Object.freeze({
 });
 
 export const REVERSED_ROBBERY_KILN_LINE = 'Sponsors love a chase.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /** Pure: does this kill receipt identify a Reaver? (Swarm bodies carry lootTableId/enemyTypeId.) */
 export function isReaverKill(payload, tuning = REVERSED_ROBBERY_TUNING) {
@@ -115,9 +112,7 @@ export const reversedRobberyPlant = {
     return run;
   },
 
-  _now() {
-    return finite(this.state && this.state.simTime, 0);
-  },
+  _now: encounter.numericTime,
 
   _reset(reason) {
     if (this._spilledRuns) this._spilledRuns.clear();

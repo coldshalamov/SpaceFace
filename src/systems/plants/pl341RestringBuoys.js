@@ -19,6 +19,7 @@
 //   unsubscribe). Bounded ledgers (tuning.memoryCap); per-dawn restring, per-hull bite.
 // - The volunteer's courtesy is a stamp + lamp flag on the snagging hull — no invented systems.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
@@ -135,13 +136,8 @@ export const pl341RestringBuoys = {
     this._strungDay = -1;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
-
-  _hullKey(s, ent) {
-    return String(ent?.id ?? s?.playerId ?? 'unknown');
-  },
+  _now: encounter.timeOf,
+  _hullKey: encounter.hullKey,
 
   _station(s) {
     return plantStationById(s, RESTRING_TUNING.stationId, true);
@@ -196,17 +192,8 @@ export const pl341RestringBuoys = {
     }
   },
 
-  _voice(id, text, ttl = 5) {
-    if (this.helpers?.voice && typeof this.helpers.voice.say === 'function') {
-      this.helpers.voice.say({ channel: 'comms', id, text, kind: 'traffic', ttl });
-    } else {
-      this.bus?.emit('voice:say', { channel: 'comms', id, text, ttl });
-    }
-  },
-
-  _popup(id, sender, text, ttl = 6) {
-    this.bus?.emit('comms:popup', { id, sender, category: 'traffic', text, ttl, persist: false });
-  },
+  _voice: encounter.voiceTraffic,
+  _popup: encounter.trafficPopup,
 
   update(dt, state) {
     const s = state || this.state;

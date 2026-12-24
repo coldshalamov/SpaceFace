@@ -25,6 +25,8 @@
 // - Bounded Maps with tuning.memoryCap; session state RESET on sector:exit / save:loaded /
 //   game:new / game:newGame; destroy() unsubscribes.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 
 export const PLANTS_FAMILY_EVENT = 'plants:pl363:family';
@@ -47,11 +49,6 @@ export const FAMILY_TUNING = Object.freeze({
 
 export const PL_363_FAMILY_STAMP = 'plantsPl363FamilyUntil';
 export const PL_363_FARMED_STAMP = 'plantsPl363FarmedUntil';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 export function createPl363FamilyRate() {
   return {
@@ -83,15 +80,7 @@ export function createPl363FamilyRate() {
       on('game:newGame', () => this._hardReset());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._reset();
-      this.state = null;
-      this.bus = null;
-    },
+    destroy: encounter.destroyContext,
 
     _reset() {
       _clearAll.call(this);
@@ -106,10 +95,7 @@ export function createPl363FamilyRate() {
       this._farmedUntil = -Infinity;
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _sector() {
       const s = this.state;

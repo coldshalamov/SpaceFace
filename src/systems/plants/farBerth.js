@@ -21,6 +21,7 @@
 //   the lease is refused.
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
+import { finite } from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
@@ -49,11 +50,6 @@ export const FAR_BERTH_TUNING = Object.freeze({
 
 export const FAR_BERTH_CHALK_LINE = 'Chalking you in. Enjoy the walk.';
 export const FAR_BERTH_CHALK_LABEL = 'FAR PIER. CHALKED.';
-
-function finite(value, fallback = 0) {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
-}
 
 /**
  * Eligibility predicate: a civilian hull sitting in a station's dock queue (near a real

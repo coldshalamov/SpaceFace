@@ -17,6 +17,7 @@
 //   (joints + Moreau) and clears the bounded tap ledger (tuning.memoryCap).
 // - The vent is cooldown-gated: one vent per arming, whatever causes it.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { plantStationById as stationOf } from '../plantEntityViews.js';
@@ -115,13 +116,7 @@ export function createPl200TwoTaps() {
       on('game:newGame', () => this._resetSession());
     },
 
-    destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
-      this._resetSession();
-    },
+    destroy: encounter.destroySession,
 
     _resetSession() {
       this._drop();
@@ -148,10 +143,7 @@ export function createPl200TwoTaps() {
       this._taps?.clear();
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _say(text) {
       this.bus?.emit('comms:popup', {

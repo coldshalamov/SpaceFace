@@ -18,6 +18,8 @@
 // - Bounded Maps with tuning.memoryCap; cooldowns per station; RESET on sector:exit /
 //   save:loaded / game:new / game:newGame; destroy() unsubscribes + despawns owned.
 
+import * as encounter from '../plantSupport.js';
+import { finite } from '../plantSupport.js';
 export const PLANTS_PILE_EVENT = 'plants:pl262:pile';
 export const PLANTS_GOSSIP_EVENT = 'plants:pl262:gossip';
 
@@ -33,11 +35,6 @@ export const PILE_TUNING = Object.freeze({
 export const PL_262_GATHERED_STAMP = 'plantsPl262Gathered';
 export const PL_262_STRAY_STAMP = 'plantsPl262Stray';
 export const PL_262_GOSSIP_STAMP = 'plantsPl262GossipUntil';
-
-function finite(v, f = 0) {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-}
 
 export function createPl262GatheredPile() {
   return {
@@ -91,10 +88,7 @@ export function createPl262GatheredPile() {
       for (const markerId of this._piles.keys()) rm(markerId);
     },
 
-    _now() {
-      const s = this.state;
-      return Number.isFinite(s && s.simTime) ? s.simTime : (Number.isFinite(s && s.tick) ? s.tick / 60 : 0);
-    },
+    _now: encounter.simulationTime,
 
     _entities() {
       const s = this.state;

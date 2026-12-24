@@ -24,6 +24,7 @@
 // - NO economy mutations: customs fines belong to law/economy owners; the stamp documents the
 //   memory for them (station.data.plantsPl353Slow) — ECONOMY-OWNER HANDOFF documented.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePlayerImpulse } from './playerImpulse.js';
 import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
@@ -149,9 +150,7 @@ export const pl353CleanStamp = {
     this._declareHold = 0;
   },
 
-  _now(s) {
-    return Number.isFinite(s?.simTime) ? s.simTime : (Number.isFinite(s?.tick) ? s.tick / 60 : 0);
-  },
+  _now: encounter.timeOf,
 
   _station(s) {
     return plantStationById(s, CLEAN_STAMP_TUNING.stationId, true);
@@ -187,17 +186,8 @@ export const pl353CleanStamp = {
     return point;
   },
 
-  _voice(id, text, ttl = 5) {
-    if (this.helpers?.voice && typeof this.helpers.voice.say === 'function') {
-      this.helpers.voice.say({ channel: 'comms', id, text, kind: 'traffic', ttl });
-    } else {
-      this.bus?.emit('voice:say', { channel: 'comms', id, text, ttl });
-    }
-  },
-
-  _popup(id, sender, text, ttl = 6) {
-    this.bus?.emit('comms:popup', { id, sender, category: 'traffic', text, ttl, persist: false });
-  },
+  _voice: encounter.voiceTraffic,
+  _popup: encounter.trafficPopup,
 
   update(dt, state) {
     const s = state || this.state;

@@ -17,6 +17,7 @@
 // - Anchors sector_pallas_drift / station_drift — read from live entities; never edits
 //   src/data.
 
+import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -107,16 +108,7 @@ export const theBrightOnePlant = {
     this._wasPassing = passing;
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._cleanup();
-     this.state = null;
-    this.bus = null;
-  },
+  destroy: encounter.destroyAfterCleanup,
 
   // ---- internals ----
 
