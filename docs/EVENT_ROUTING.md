@@ -7,7 +7,7 @@
 > This is a static source index: dynamic names, bus taps, and consumers in scripts or tests
 > are not listed. A missing endpoint does not establish that an event is unused.
 >
-> 2066 events · 7849 routing sites.
+> 2066 events · 7850 routing sites.
 
 ## By event (alphabetical)
 
@@ -1076,7 +1076,7 @@
 | `mission:setPieceTravelLine` | `systems/missionStoryOps.js` | — |
 | `mission:spawnDeferred` | `systems/missionSpawningOps.js` | — |
 | `mission:targetsProjected` | `systems/missionSpawningOps.js` | — |
-| `mission:updated` | `missions/blackFlagMissions.js`, `missions/cinderRoute.js` ×2, `missions/furnaceWorksiteRuntime.js`, `missions/worksContractRuntime.js`, `systems/contractClauses.js` ×3, `systems/missionBoardOps.js` ×10, `systems/missionObjectiveOps.js` ×35, `systems/missionSpawningOps.js` ×9, `systems/missionStoryOps.js` ×16, `systems/missions.js` ×37, `systems/wakeHandoffRuntime.js`, `systems/workingBattlefieldRuntime.js` | `runtime/laneSimulationService.js`, `systems/contractClauses.js`, `ui/screens/missionLog.js`, `ui/station/screens/contracts.js` |
+| `mission:updated` | `core/simLaneMain.js`, `missions/blackFlagMissions.js`, `missions/cinderRoute.js` ×2, `missions/furnaceWorksiteRuntime.js`, `missions/worksContractRuntime.js`, `systems/contractClauses.js` ×3, `systems/missionBoardOps.js` ×10, `systems/missionObjectiveOps.js` ×35, `systems/missionSpawningOps.js` ×9, `systems/missionStoryOps.js` ×16, `systems/missions.js` ×37, `systems/wakeHandoffRuntime.js`, `systems/workingBattlefieldRuntime.js` | `runtime/laneSimulationService.js`, `systems/contractClauses.js`, `ui/screens/missionLog.js`, `ui/station/screens/contracts.js` |
 | `mission:venueFailure` | `response/mercyService/live.js`, `systems/wreckCourt.js` | `systems/missions.js` |
 | `mission:venueProof` | `response/mercyService/live.js`, `systems/wreckCourt.js` | `systems/missions.js` |
 | `mode:changed` | `core/simLaneCommands.js`, `main.js` ×4, `save/saveSystem.js` ×4 | `main.js` ×3, `render/feel.js`, `systems/autoTargetAssist.js`, `systems/input.js`, `systems/presentationAdapters.js`, `systems/scanner.js`, `systems/telekinesis.js`, `ui/contextWheel.js`, `ui/loadingPresenter.js`, `ui/masslineHud.js`, `ui/screenManager.js`, `ui/screens/mainMenu.js`, `ui/uiRoot.js` ×2 |
