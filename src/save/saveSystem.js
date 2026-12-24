@@ -929,7 +929,7 @@ export const save = {
     return {
       schemaVersion: 1,
       markers: Array.isArray(bag.markers)
-        ? clonePlain(bag.markers.filter((row) => row && row.id)).slice(-48)
+        ? clonePlain(bag.markers.filter((row) => row && row.id).slice(-48))
         : [],
       starved: pickMap(bag.starved) || {},
       sectorSnap: pickMap(bag.sectorSnap),
@@ -5562,7 +5562,7 @@ export function normalizePlayerEntitySave(saved, player) {
     pos: normalizedPos(saved.pos),
     rot: Number.isFinite(saved.rot) ? saved.rot : 0,
   });
-  const out = mergePlain(base, saved);
+  const out = overlayShip(clonePlain(base), saved, true);
   out.type = 'ship';
   out.alive = true;
   out.pos = normalizedPos(saved.pos);
@@ -5572,7 +5572,7 @@ export function normalizePlayerEntitySave(saved, player) {
   out.factionId = saved.factionId || base.factionId;
   out.radius = positiveNumber(saved.radius, base.radius);
   out.mass = positiveNumber(saved.mass, base.mass);
-  out.data = normalizePlayerEntityData(saved.data, base.data, defId, fittings);
+  normalizePlayerEntityData(out.data, base.data, defId, fittings);
   // A coherent save keeps its death-moment wreck (hull 0 stays 0). A garbage entity
   // (no defId/weapons, zero maxima) is not a wreck — it is repaired into the starter
   // ship, so its junk vitals must not override the restored base spec.
@@ -5581,8 +5581,7 @@ export function normalizePlayerEntitySave(saved, player) {
   return out;
 }
 
-function normalizePlayerEntityData(savedData, baseData, defId, fittings) {
-  const data = mergePlain(baseData || {}, savedData || {});
+function normalizePlayerEntityData(data, baseData, defId, fittings) {
   data.defId = data.defId || defId;
   if (!data.derived || typeof data.derived !== 'object' || !Number.isFinite(data.derived.hullMax) || data.derived.hullMax <= 0) {
     data.derived = clonePlain(baseData.derived);
@@ -5594,7 +5593,6 @@ function normalizePlayerEntityData(savedData, baseData, defId, fittings) {
   if (!Array.isArray(data.fittings) || !data.fittings.length) data.fittings = clonePlain(baseData.fittings || fittings || []);
   if (!data.combat || typeof data.combat !== 'object') data.combat = { targetId: null, lockTarget: null, lockProgress: 0 };
   data.intent = null;
-  return data;
 }
 
 function normalizeVitals(out, base, repairGarbage = false) {
@@ -5983,41 +5981,33 @@ function rawSalvageRefusal(env) {
 }
 
 function clonePlain(v) {
-  if (v == null) return v;
-  const t = typeof v;
-  if (t === 'number') return Number.isFinite(v) ? v : 0;
-  if (t === 'string' || t === 'boolean') return v;
-  if (t === 'function') return undefined;
+  if (v == null || typeof v === 'string' || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+  if (typeof v !== 'object') return undefined;
   if (Array.isArray(v)) return v.map(clonePlain);
-  if (t === 'object') {
-    if (v.isVector3 || v.isObject3D || v.isMesh) {
-      // a stray Vector3 → {x,z}; any other THREE object is dropped.
-      if (v.isVector3) return { x: v.x, z: v.z };
-      return undefined;
-    }
-    if (v instanceof Map || v instanceof Set) return undefined;
-    const out = {};
-    for (const k in v) {
-      if (isUnsafePlainKey(k)) continue;
-      const cv = clonePlain(v[k]);
-      if (cv !== undefined) out[k] = cv;
-    }
-    return out;
+  if (v.isVector3) return { x: v.x, z: v.z };
+  if (v.isObject3D || v.isMesh || v instanceof Map || v instanceof Set) return undefined;
+  const out = {};
+  for (const k in v) {
+    if (isUnsafePlainKey(k)) continue;
+    const child = clonePlain(v[k]);
+    if (child !== undefined) out[k] = child;
   }
-  return undefined;
+  return out;
 }
 
-function mergePlain(base, patch) {
-  const out = clonePlain(base || {});
+// The ship spec is already detached. Apply each saved field once. The data
+// bag always overlays the hull defaults, even for a malformed legacy value.
+function overlayShip(out, patch, root = false) {
   if (!patch || typeof patch !== 'object') return out;
   for (const k in patch) {
     if (isUnsafePlainKey(k)) continue;
-    const pv = patch[k];
-    if (pv && typeof pv === 'object' && !Array.isArray(pv)) {
-      out[k] = mergePlain(out[k] && typeof out[k] === 'object' && !Array.isArray(out[k]) ? out[k] : {}, pv);
-    } else {
-      out[k] = clonePlain(pv);
-    }
+    const value = patch[k];
+    if (root && k === 'data') overlayShip(out.data, value);
+    else if (value && typeof value === 'object' && !Array.isArray(value)) {
+      const prior = Object.hasOwn(out, k) && out[k];
+      out[k] = overlayShip(prior && typeof prior === 'object' && !Array.isArray(prior) ? prior : {}, value);
+    } else out[k] = clonePlain(value);
   }
   return out;
 }
