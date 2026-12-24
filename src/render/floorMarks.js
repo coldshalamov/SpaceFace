@@ -19,7 +19,7 @@
 //   While the field answers, of the hall's lamps only its low fires are visited (for reach).
 
 import * as THREE from 'three';
-import { createBufferPublisher } from './dynamicBufferRanges.js';
+import { createRowPublisher } from './dynamicBufferRanges.js';
 import { haulBurstMet } from './vfx/combatContactVfx.js';
 import { blowStrength } from './vfx/crushRead.js';
 import { POOL_CAPS, registerPool, unregisterPool } from '../core/poolCaps.js';
@@ -564,7 +564,7 @@ export class FloorMarkRing {
 
   /** Flag slot `i` as changed: its instance is rewritten once, on the next sync. */
   _touch(i) {
-    if (this.changedFlag[i] === 1) return;
+    if (this.changedFlag[i]) return;
     this.changedFlag[i] = 1;
     this.changedList[this.changedCount] = i;
     this.changedCount += 1;
@@ -927,6 +927,7 @@ export class FloorMarkRing {
     this.age[slot] = 0;
     this.birthOrder[slot] = this.serial;
     this._touch(slot);
+    this.changedFlag[slot] = 2; // a new footprint, even when it replaced a slot already fading
   }
 }
 
@@ -1744,7 +1745,7 @@ export function createFootprintBaker(renderer) {
  *   [4] [5] sweep x, z (tile units), [6] throw stretch, [7] soft margin, [1] [9] throw direction,
  *   [11] lamp strength, [15] the body's span in WU.
  */
-export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base = 0, sourceOffset = 0) {
+export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base = 0, sourceOffset = 0, contactStrength = 0) {
   const { span, cx, cz, minY } = box;
   const ax = m[sourceOffset];
   const ay = m[sourceOffset + 1];
@@ -1783,13 +1784,6 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
   const bodyLen = Math.max(4, span * Math.max(fullX, fullZ));
   const scaleY = Math.hypot(m[sourceOffset + 4], m[sourceOffset + 5], m[sourceOffset + 6]) || 1;
   const hover = Math.max(0, m[sourceOffset + 13] + minY * scaleY - floorY);
-  const sweepLen = Math.min(hover * light.shear, bodyLen * FLOOR_MARK_SHADOW_MAX_LEN_MULT);
-  const sweepWX = light.awayX * sweepLen;
-  const sweepWZ = light.awayZ * sweepLen;
-  // Everything the shader places is in tile units: one unit is `span` along an axis.
-  const sweepX = (hz * sweepWX - hx * sweepWZ) * invDet / span;
-  const sweepZ = (-uz * sweepWX + ux * sweepWZ) * invDet / span;
-
   let throwX = 0;
   let throwZ = 0;
   let stretch = 0;
@@ -1807,26 +1801,39 @@ export function computeShadowInstance(m, box, vx, vz, light, floorY, out, base =
   }
 
   const margin = FLOOR_MARK_SHADOW_EDGE_TIP_WU / bodyLen;
-  const extX = 1 + Math.abs(sweepX) + 2 * margin;
-  const extZ = 1 + Math.abs(sweepZ) + 2 * margin;
+  const centerX = m[sourceOffset + 12] + ax * cx + bx * cz;
+  const centerZ = m[sourceOffset + 14] + az * cx + bz * cz;
+  // A craft casts two quads from the same tilted hull and throw. Only the
+  // sweep and strength differ for the contact immediately under the hull.
+  const layers = contactStrength > 0 ? 2 : 1;
+  for (let contact = 0; contact < layers; contact++, base += 16) {
+    const sweepLen = Math.min(hover * (contact ? SHIP_CONTACT_SHEAR : light.shear), bodyLen * FLOOR_MARK_SHADOW_MAX_LEN_MULT);
+    const sweepWX = light.awayX * sweepLen;
+    const sweepWZ = light.awayZ * sweepLen;
+    // Everything the shader places is in tile units: one unit is `span` along an axis.
+    const sweepX = (hz * sweepWX - hx * sweepWZ) * invDet / span;
+    const sweepZ = (-uz * sweepWX + ux * sweepWZ) * invDet / span;
+    const extX = 1 + Math.abs(sweepX) + 2 * margin;
+    const extZ = 1 + Math.abs(sweepZ) + 2 * margin;
 
-  out[base] = ux * span * extX;
-  out[base + 1] = throwZ;
-  out[base + 2] = uz * span * extX;
-  out[base + 3] = 0;
-  out[base + 4] = sweepX;
-  out[base + 5] = sweepZ;
-  out[base + 6] = stretch;
-  out[base + 7] = margin;
-  out[base + 8] = hx * span * extZ;
-  out[base + 9] = throwX;
-  out[base + 10] = hz * span * extZ;
-  out[base + 11] = light.strength;
-  out[base + 12] = m[sourceOffset + 12] + ax * cx + bx * cz + (ux * sweepX + hx * sweepZ) * span * 0.5;
-  out[base + 13] = 0;
-  out[base + 14] = m[sourceOffset + 14] + az * cx + bz * cz + (uz * sweepX + hz * sweepZ) * span * 0.5;
-  // The body's own span in WU: a small body's edge dissolves over less than a large one's.
-  out[base + 15] = bodyLen;
+    out[base] = ux * span * extX;
+    out[base + 1] = throwZ;
+    out[base + 2] = uz * span * extX;
+    out[base + 3] = 0;
+    out[base + 4] = sweepX;
+    out[base + 5] = sweepZ;
+    out[base + 6] = stretch;
+    out[base + 7] = margin;
+    out[base + 8] = hx * span * extZ;
+    out[base + 9] = throwX;
+    out[base + 10] = hz * span * extZ;
+    out[base + 11] = contact ? contactStrength : light.strength;
+    out[base + 12] = centerX + (ux * sweepX + hx * sweepZ) * span * 0.5;
+    out[base + 13] = 0;
+    out[base + 14] = centerZ + (uz * sweepX + hz * sweepZ) * span * 0.5;
+    // The body's own span in WU: a small body's edge dissolves over less than a large one's.
+    out[base + 15] = bodyLen;
+  }
   return true;
 }
 
@@ -2005,21 +2012,15 @@ export function createFloorMarksSystem(scene, options = {}) {
   markGeo.setAttribute('uv', plane.getAttribute('uv'));
   plane.dispose();
 
-  const rectArray = new Float32Array(capacity * 4);
-  const paramsArray = new Float32Array(capacity * 4);
-  const stateArray = new Float32Array(capacity * 3);
-  const rectAttr = new THREE.InstancedBufferAttribute(rectArray, 4);
-  const paramsAttr = new THREE.InstancedBufferAttribute(paramsArray, 4);
-  const stateAttr = new THREE.InstancedBufferAttribute(stateArray, 3);
-  rectAttr.setUsage(THREE.DynamicDrawUsage);
-  paramsAttr.setUsage(THREE.DynamicDrawUsage);
-  stateAttr.setUsage(THREE.DynamicDrawUsage);
-  const publishRect = createBufferPublisher(rectAttr);
-  const publishParams = createBufferPublisher(paramsAttr);
-  const publishState = createBufferPublisher(stateAttr);
-  markGeo.setAttribute('aMarkRect', rectAttr);
-  markGeo.setAttribute('aMarkParams', paramsAttr);
-  markGeo.setAttribute('aMarkState', stateAttr);
+  function markStream(name, stride) {
+    const attr = new THREE.InstancedBufferAttribute(new Float32Array(capacity * stride), stride);
+    attr.setUsage(THREE.DynamicDrawUsage);
+    markGeo.setAttribute(name, attr);
+    return { attr, rows: createRowPublisher(attr) };
+  }
+  const rect = markStream('aMarkRect', 4);
+  const params = markStream('aMarkParams', 4);
+  const markState = markStream('aMarkState', 3);
   markGeo.instanceCount = 0;
 
   const marksUniforms = {
@@ -2113,7 +2114,8 @@ export function createFloorMarksSystem(scene, options = {}) {
     active: false, kind: 0, shape: 0, alpha: 0, heat: 0, steelMix: 0,
     worldX: 0, worldZ: 0, sizeX: 0, sizeZ: 0, angle: 0, retiring: false,
   };
-  const _instance = new Float32Array(16);
+  const _pair = new Float32Array(32);
+  const _single = _pair.subarray(0, 16);
   let frameStamp = 0;
   let lightSamples = 0;
   let marksShown = 0;
@@ -2239,12 +2241,13 @@ export function createFloorMarksSystem(scene, options = {}) {
     mesh.renderOrder = 3;
     mesh.visible = false;
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    publishShadow = createBufferPublisher(mesh.instanceMatrix);
+    publishShadow = createRowPublisher(mesh.instanceMatrix);
     mesh.userData.floorMarksSystem = true;
     root.add(mesh);
     stampFloorPool(mesh, 'laid-shadows', size);
     if (previous) {
       mesh.instanceMatrix.array.set(previous.instanceMatrix.array);
+      publishShadow.mark(0, shadowCount);
       root.remove(previous);
       previous.dispose();
     }
@@ -2499,20 +2502,34 @@ export function createFloorMarksSystem(scene, options = {}) {
     return bucket.ready && !bucket.failed ? bucket : null;
   }
 
-  function pushShadow(bucket, matrix, sourceOffset, vx, vz) {
-    // A kind's first frames fade its shadows in (`_light` is scratch, filled again for the next body).
-    _light.strength *= clamp01((runClockS - bucket.appearedAt) / SHADOW_APPEAR_S);
-    if (_light.strength <= SHADOW_MIN_STRENGTH) return false;
-    if (!computeShadowInstance(matrix, bucket.box, vx, vz, _light, floorY, _instance, 0, sourceOffset)) return false;
-    if (shadowCount === shadowMesh.instanceMatrix.count) {
-      shadowMesh = publishShadows(shadowCount * 2, shadowMesh);
+  function pushShadow(bucket, matrix, sourceOffset, vx, vz, craft = false) {
+    const fade = clamp01((runClockS - bucket.appearedAt) / SHADOW_APPEAR_S);
+    _light.strength *= fade;
+    if (_light.strength <= SHADOW_MIN_STRENGTH) return;
+    // The craft minimum exceeds the contact strength, so its first shadow is
+    // always visible before (or at the same time as) its contact.
+    const paired = craft && SHIP_CONTACT_STRENGTH * fade > SHADOW_MIN_STRENGTH;
+    const packed = paired ? _pair : _single;
+    if (!computeShadowInstance(matrix, bucket.box, vx, vz, _light, floorY, packed, 0, sourceOffset,
+        paired ? SHIP_CONTACT_STRENGTH * fade : 0)) return;
+    const count = paired ? 2 : 1;
+    if (shadowCount + count > shadowMesh.instanceMatrix.count) {
+      shadowMesh = publishShadows(shadowMesh.instanceMatrix.count * 2, shadowMesh);
     }
-    // The shader projects XZ only. Store the atlas origin in the spare basis
-    // and height lanes, alongside the throw, light and sweep of this caster.
-    _instance[3] = bucket.tile[0];
-    _instance[13] = bucket.tile[1];
-    shadowMesh.instanceMatrix.array.set(_instance, shadowCount++ * 16);
-    return true;
+    // The shader projects XZ only. The atlas origin fits in the spare lanes.
+    packed[3] = bucket.tile[0];
+    packed[13] = bucket.tile[1];
+    if (paired) { packed[19] = packed[3]; packed[29] = packed[13]; }
+    const data = shadowMesh.instanceMatrix.array;
+    const offset = shadowCount * 16;
+    for (let i = 0; i < packed.length; i++) {
+      if (data[offset + i] === packed[i]) continue;
+      data.set(packed, offset);
+      publishShadow.mark(shadowCount, count);
+      break;
+    }
+    shadowCount += count;
+    stats.shadowBodies++;
   }
 
   // ---- Marks from real events ----
@@ -3202,66 +3219,54 @@ export function createFloorMarksSystem(scene, options = {}) {
   /** Write ring slot `i` into instance `i`. Returns 1 when that instance now shows a mark. */
   function writeMarkInstance(i) {
     const vis = ring.computeSlotVisual(i, _visual);
-    const r = i * 4;
-    if (!vis.active || vis.alpha <= 0.001) {
-      // No mark here: alpha 0 parks the quad off-screen in the vertex shader.
-      paramsArray[r + 3] = 0;
-      return 0;
+    const shown = vis.active && vis.alpha > 0.001;
+    if (shown && (ring.fullSync || ring.changedFlag[i] === 2 || !ring.syncedVisible[i])) {
+      rect.attr.setXYZW(i, vis.worldX - originX, vis.worldZ - originZ, vis.sizeX, vis.sizeZ);
+      params.attr.setXYZW(i, vis.angle, vis.kind, vis.shape, vis.alpha);
+      markState.attr.setXYZ(i, vis.heat, vis.steelMix, markLampAt(vis.worldX, vis.worldZ));
+      rect.rows.mark(i);
+      params.rows.mark(i);
+      markState.rows.mark(i);
+      return 1;
     }
-    rectArray[r] = vis.worldX - originX;
-    rectArray[r + 1] = vis.worldZ - originZ;
-    rectArray[r + 2] = vis.sizeX;
-    rectArray[r + 3] = vis.sizeZ;
-    paramsArray[r] = vis.angle;
-    paramsArray[r + 1] = vis.kind;
-    paramsArray[r + 2] = vis.shape;
-    paramsArray[r + 3] = vis.alpha;
-    stateArray[i * 3] = vis.heat;
-    stateArray[i * 3 + 1] = vis.steelMix;
-    stateArray[i * 3 + 2] = markLampAt(vis.worldX, vis.worldZ);
-    return 1;
+    // A mark does not move while cooling or fading. A new hall, lamp
+    // field or origin requests a full sync, as does a newly reused slot.
+    const alpha = shown ? Math.fround(vis.alpha) : 0;
+    if (params.attr.getW(i) !== alpha) {
+      params.attr.setW(i, alpha);
+      params.rows.mark(i);
+    }
+    if (shown && markState.attr.getX(i) !== Math.fround(vis.heat)) {
+      markState.attr.setX(i, vis.heat);
+      markState.rows.mark(i);
+    }
+    return shown ? 1 : 0;
   }
 
-  /**
-   * Put the ring on the GPU. Instance `i` is ring slot `i`, so a mark that changed is rewritten on
-   * its own: only the slots the ring flagged since the last sync are visited, and every other mark
-   * keeps the instance it already has. A whole floor costs no more per frame than its newest mark.
-   */
+  // The ring is also the GPU slot map. Publish its changed rows directly,
+  // including disjoint slots on opposite sides of the write head.
   function syncMarks() {
-    let drawn = marksShown;
-    let first = ring.capacity, last = -1;
-    if (ring.fullSync) {
-      first = 0;
-      last = ring.capacity - 1;
-      drawn = 0;
-      for (let i = 0; i < ring.capacity; i++) {
-        const shown = writeMarkInstance(i);
-        ring.syncedVisible[i] = shown;
-        drawn += shown;
-      }
-      ring.changedFlag.fill(0);
-      ring.changedCount = 0;
-      ring.fullSync = false;
-    } else {
-      for (let c = 0; c < ring.changedCount; c++) {
-        const i = ring.changedList[c];
-        first = Math.min(first, i);
-        last = Math.max(last, i);
-        ring.changedFlag[i] = 0;
-        const shown = writeMarkInstance(i);
-        drawn += shown - ring.syncedVisible[i];
-        ring.syncedVisible[i] = shown;
-      }
-      ring.changedCount = 0;
+    let drawn = ring.fullSync ? 0 : marksShown;
+    let end = ring.fullSync ? 0 : markGeo.instanceCount;
+    const count = ring.fullSync ? ring.capacity : ring.changedCount;
+    for (let c = 0; c < count; c++) {
+      const i = ring.fullSync ? c : ring.changedList[c];
+      const shown = writeMarkInstance(i);
+      drawn += shown - (ring.fullSync ? 0 : ring.syncedVisible[i]);
+      if (shown && i >= end) end = i + 1;
+      ring.syncedVisible[i] = shown;
+      ring.changedFlag[i] = 0;
     }
+    ring.changedCount = 0;
+    ring.fullSync = false;
     marksShown = drawn;
-    // Every slot is an instance; the empty ones never leave the vertex shader.
-    markGeo.instanceCount = ring.capacity;
+    // Keep slot identity for holes in the ring. Never submit its unused tail.
+    while (end && !ring.syncedVisible[end - 1]) end--;
+    markGeo.instanceCount = end;
     marksMesh.visible = drawn > 0 && marksUniforms.uAtlas.value !== blank;
-    const changed = last - first + 1;
-    publishRect(first, changed);
-    publishParams(first, changed);
-    publishState(first, changed);
+    rect.rows.flush();
+    params.rows.flush();
+    markState.rows.flush();
     ring._dirty = false;
     stats.marksActive = ring.activeCount;
     stats.marksReused = ring.reusedCount;
@@ -3270,12 +3275,11 @@ export function createFloorMarksSystem(scene, options = {}) {
 
   function mirrorPoolBucket(poolBucket) {
     const mesh = poolBucket && poolBucket.mesh;
-    if (!mesh || mesh.visible === false || !(mesh.count > 0)) return 0;
+    if (!mesh || mesh.visible === false || !(mesh.count > 0)) return;
     const bucket = poolBucketFor(poolBucket);
-    if (!bucket) return 0;
+    if (!bucket) return;
     const source = mesh.instanceMatrix.array;
     const records = poolBucket.submittedRecords;
-    let added = 0;
     for (let i = 0; i < mesh.count; i++) {
       const record = records && records[i];
       // Detail leaves (veins, shards, optics) are decoration on a body that already casts.
@@ -3286,13 +3290,8 @@ export function createFloorMarksSystem(scene, options = {}) {
       if (!(source[offset + 13] > floorY - 8)) continue;
       lightAt(source[offset + 12] + originX, source[offset + 14] + originZ);
       trackLight();
-      if (pushShadow(bucket, source, offset, finite(entity && entity.vel && entity.vel.x, 0), finite(entity && entity.vel && entity.vel.z, 0))) added += 1;
+      pushShadow(bucket, source, offset, finite(entity?.vel?.x, 0), finite(entity?.vel?.z, 0));
     }
-    return added;
-  }
-
-  function visitKeyedPool(poolBucket) {
-    mirrorPoolBucket(poolBucket);
   }
 
   function trackLight() {
@@ -3304,6 +3303,7 @@ export function createFloorMarksSystem(scene, options = {}) {
   function syncShadows(entityFrame, asteroidPool) {
     frameStamp += 1;
     shadowCount = 0;
+    stats.shadowBodies = 0;
     lightSamples = 0;
     stats.shadowStrengthAvg = 0;
     stats.shadowStrengthMin = 1;
@@ -3314,10 +3314,9 @@ export function createFloorMarksSystem(scene, options = {}) {
       if (Array.isArray(variants)) {
         for (let v = 0; v < variants.length; v++) mirrorPoolBucket(variants[v]);
       }
-      if (asteroidPool.keyed && asteroidPool.keyed.size > 0) asteroidPool.keyed.forEach(visitKeyedPool);
+      if (asteroidPool.keyed && asteroidPool.keyed.size > 0) asteroidPool.keyed.forEach(mirrorPoolBucket);
     }
 
-    let contacts = 0;
     const records = entityFrame && Array.isArray(entityFrame.records) ? entityFrame.records : null;
     if (records) {
       for (let i = 0; i < records.length; i++) {
@@ -3341,19 +3340,13 @@ export function createFloorMarksSystem(scene, options = {}) {
         trackLight();
         const vx = finite(entity.vel && entity.vel.x, 0);
         const vz = finite(entity.vel && entity.vel.z, 0);
-        pushShadow(bucket, m, 0, vx, vz);
-        if (craft) {
-          _light.strength = SHIP_CONTACT_STRENGTH;
-          _light.shear = SHIP_CONTACT_SHEAR;
-          if (pushShadow(bucket, m, 0, vx, vz)) contacts++;
-        }
+        pushShadow(bucket, m, 0, vx, vz, craft);
       }
     }
 
     shadowMesh.count = shadowCount;
     shadowMesh.visible = shadowCount > 0;
-    if (shadowCount) publishShadow(0, shadowCount);
-    stats.shadowBodies = shadowCount - contacts;
+    publishShadow.flush();
     stats.shadowDraws = shadowCount ? 1 : 0;
   }
 
@@ -3387,20 +3380,24 @@ export function createFloorMarksSystem(scene, options = {}) {
   }
 
   function setHallCenter(x, z) {
-    hallCenterX = finite(x, 0);
-    hallCenterZ = finite(z, 0);
+    const nx = finite(x, 0), nz = finite(z, 0);
+    if (nx !== hallCenterX || nz !== hallCenterZ) ring.dirty = true;
+    hallCenterX = nx;
+    hallCenterZ = nz;
   }
 
   /** CX-181 §4.3 seam: hand over the hall's stored light-direction field. */
   function setLightDirectionField(field) {
     lightDirectionField = field || null;
     fieldAnswers = storedFieldCanAnswer(lightDirectionField);
+    ring.dirty = true;
   }
 
   /** The hall's lamps, from the light bake's own spec. Not a per-frame call: the fires are picked out once. */
   function setLamps(next) {
     lamps = next || FOUNDRY_FLOOR_LAMPS;
     fireLamps = lamps.filter((lamp) => lamp.fire);
+    ring.dirty = true;
   }
 
   function update(dt, context = {}) {
