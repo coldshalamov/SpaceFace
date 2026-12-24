@@ -62,7 +62,8 @@ const _normalizedIntentCache = new WeakMap();
 
 function normalizeIntentShared(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  if (_normalizedIntentCache.has(raw)) return _normalizedIntentCache.get(raw);
+  const cached = _normalizedIntentCache.get(raw);
+  if (cached !== undefined) return cached;
   const spec = normalizeIntent(raw);
   _normalizedIntentCache.set(raw, spec);
   return spec;
@@ -96,7 +97,10 @@ export function itineraryProgress(intent, simTime) {
 // Allocation-free twin of itineraryPosition for per-tick evaluators: the normalized spec is
 // memoized on the intent object (see normalizeIntentShared) and the result lands in `out`.
 export function itineraryPositionInto(intent, simTime, out) {
-  const spec = normalizeIntentShared(intent);
+  return positionFromSpec(normalizeIntentShared(intent), simTime, out);
+}
+
+function positionFromSpec(spec, simTime, out) {
   if (!spec || !out) return null;
   const from = spec.parameters.from;
   const to = spec.parameters.to;
@@ -110,18 +114,7 @@ export function itineraryPositionInto(intent, simTime, out) {
 }
 
 export function itineraryPosition(intent, simTime) {
-  const spec = normalizeIntent(intent);
-  if (!spec) return null;
-  const from = spec.parameters.from;
-  const to = spec.parameters.to;
-  if (!from || !to
-    || !Number.isFinite(from.x) || !Number.isFinite(from.z)
-    || !Number.isFinite(to.x) || !Number.isFinite(to.z)) return null;
-  const u = itineraryProgress(spec, simTime);
-  return {
-    x: finite(from.x) + (finite(to.x) - finite(from.x)) * u,
-    z: finite(from.z) + (finite(to.z) - finite(from.z)) * u,
-  };
+  return positionFromSpec(normalizeIntent(intent), simTime, { x: 0, z: 0 });
 }
 
 // Schedule velocity for a moving itinerary row: (to − from)/span while en route (or yet to
@@ -177,39 +170,14 @@ export function advanceWorldRecord(record, fromT, toT, context = {}) {
   if(ceresWorkfleetRecordHasCustody(record))return {...record,lastExactT:b,lastObservedT:b};
   if(ninthMouthRecordHasCustody(record))return {...record,lastExactT:b,lastObservedT:b};
   if(lanternWardRecordHasCustody(record))return {...record,lastExactT:b,lastObservedT:b};
-  const intent = normalizeIntent(record.intent);
-  let pos = record.pos && typeof record.pos === 'object' ? { x: finite(record.pos.x), z: finite(record.pos.z) } : { x: 0, z: 0 };
-  let vel = record.vel && typeof record.vel === 'object' ? { x: finite(record.vel.x), z: finite(record.vel.z) } : { x: 0, z: 0 };
-  let rot = finite(record.rot);
-  let angVel = finite(record.angVel);
-  if (intent && (intent.kind === INTENT_KIND.TRAVEL || intent.kind === INTENT_KIND.ESCORT || intent.kind === INTENT_KIND.PATROL)) {
-    const along = itineraryPosition(intent, b);
-    if (along) {
-      pos = along;
-      vel = { x: 0, z: 0 };
-    } else {
-      const drifted = ballisticDrift(pos, vel, rot, angVel, dt);
-      pos = drifted.pos; vel = drifted.vel; rot = drifted.rot; angVel = drifted.angVel;
-    }
-  } else {
-    const drifted = ballisticDrift(pos, vel, rot, angVel, dt);
-    pos = drifted.pos; vel = drifted.vel; rot = drifted.rot; angVel = drifted.angVel;
-  }
-  const regen = record.regeneration && typeof record.regeneration === 'object' ? record.regeneration : {};
-  const shield = regenerateVital(record.shield, record.shieldMax, regen.shieldRate, dt);
-  const hull = regenerateVital(record.hull, record.hullMax, regen.hullRate, dt);
-  return {
+  const copy = {
     ...record,
-    pos,
-    vel,
-    rot,
-    angVel,
-    shield,
-    hull,
-    lastExactT: b,
-    lastObservedT: b,
-    abstractTier: record.abstractTier || SIM_TIER.S2_ABSTRACT,
+    pos: { x: finite(record.pos?.x), z: finite(record.pos?.z) },
+    vel: { x: finite(record.vel?.x), z: finite(record.vel?.z) },
+    rot: finite(record.rot),
+    angVel: finite(record.angVel),
   };
+  return advanceMotion(copy, normalizeIntent(record.intent), b, dt);
 }
 
 /**
@@ -218,7 +186,7 @@ export function advanceWorldRecord(record, fromT, toT, context = {}) {
  * spread plus fresh pos/vel/drift literals every tick. pos/vel objects mutate in place
  * (collect re-reads each frame; serialization reads fields). Null-safe like the original.
  */
-export function advanceWorldRecordInto(record, fromT, toT, context = {}) {
+export function advanceWorldRecordInto(record, fromT, toT, context = {}, projectedRoute = undefined) {
   if (!record || typeof record !== 'object') return null;
   const a = finite(fromT);
   const b = finite(toT);
@@ -234,21 +202,25 @@ export function advanceWorldRecordInto(record, fromT, toT, context = {}) {
   if(ceresWorkfleetRecordHasCustody(record)){record.lastExactT=b;record.lastObservedT=b;return record;}
   if(ninthMouthRecordHasCustody(record)){record.lastExactT=b;record.lastObservedT=b;return record;}
   if(lanternWardRecordHasCustody(record)){record.lastExactT=b;record.lastObservedT=b;return record;}
+  return advanceMotion(record, normalizeIntentShared(record.intent), b, dt, projectedRoute);
+}
+
+// The far-table sweep already had to evaluate the route to decide admission.
+// A null projection means no usable route, undefined means it has not been sampled.
+function advanceMotion(record, intent, b, dt, projectedRoute) {
   const pos = record.pos && typeof record.pos === 'object'
     ? record.pos
     : (record.pos = { x: 0, z: 0 });
   const vel = record.vel && typeof record.vel === 'object'
     ? record.vel
     : (record.vel = { x: 0, z: 0 });
-  const intent = normalizeIntentShared(record.intent);
-  if (intent && (intent.kind === INTENT_KIND.TRAVEL || intent.kind === INTENT_KIND.ESCORT || intent.kind === INTENT_KIND.PATROL)) {
-    const along = itineraryPositionInto(record.intent, b, _itineraryScratch);
-    if (along) {
-      pos.x = along.x; pos.z = along.z;
-      vel.x = 0; vel.z = 0;
-    } else {
-      _driftInto(pos, vel, record, dt);
-    }
+  const moving = intent && (intent.kind === INTENT_KIND.TRAVEL
+    || intent.kind === INTENT_KIND.ESCORT || intent.kind === INTENT_KIND.PATROL);
+  const along = moving && (projectedRoute === undefined
+    ? positionFromSpec(intent, b, _itineraryScratch) : projectedRoute);
+  if (along) {
+    pos.x = along.x; pos.z = along.z;
+    vel.x = 0; vel.z = 0;
   } else {
     _driftInto(pos, vel, record, dt);
   }

@@ -132,13 +132,26 @@ export function resolveFarEncounters(state, simTime) {
   const seed = (state.meta && state.meta.seed) >>> 0 || 1;
   const sectorId = state.world && state.world.currentSectorId;
   let resolved = 0;
+  // Catch-up can rekey the live grid. Only snapshot cells with a possible
+  // fight, in grid order. Other cells cannot gain a candidate until next tick.
+  let buckets;
+  for (const [key, rows] of grid) {
+    if (!Array.isArray(rows) || rows.length < 2) continue;
+    let firstTeam = null, different = false, hostile = false;
+    for (const actor of rows) {
+      if (!eligibleAt(actor, t) || (actor._cell != null && key !== actor._cell)) continue;
+      firstTeam ??= actor.team;
+      if (firstTeam !== actor.team) different = true;
+      if (!hostile) hostile = hostileRole(actor);
+      if (different && hostile) {
+        (buckets ??= []).push({ key, rows: rows.slice() });
+        break;
+      }
+    }
+  }
+  if (!buckets) return 0;
   const handledActors = new Set();
-  // Never iterate the live Map while catch-up may remove/reinsert grid buckets. The copied
-  // bucket rows are also the fixed candidate snapshot for this sweep; actors which moved into
-  // a new cell are considered on the next sim tick.
-  const buckets = Array.from(grid, ([key, rows]) => ({ key, rows: Array.isArray(rows) ? rows.slice() : [] }));
   for (const { key, rows } of buckets) {
-    if (rows.length < 2) continue;
     const queues = new Map();
     const anyHeap = [];
     const hostileHeap = [];

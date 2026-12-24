@@ -463,7 +463,7 @@ export function shouldVirtualizeFarActor(entity, state) {
   // drops those part tags, so shelving four reflectors created four new durable rows every tick.
   // Keep the parts resident under their owner; distant activity/physics tiers still sleep them.
   if (data.persistenceOwner === BORROWED_SUN.owner) return false;
-  if (isWorldSiteStaticAnatomy(entity)) return false;
+  if (type === 'wreck' && isWorldSiteStaticAnatomy(entity)) return false;
   if (flags.missionPinned || data.missionPinned || data.missionId) return false;
   // A job-owned persistence mark protects a worker through Continue. Its saved
   // far row now carries that contract until the ordinary live-worker sweep resumes.
@@ -715,7 +715,7 @@ function snapshotActor(entity, simTime) {
   return rec;
 }
 
-export function catchUpFarRecord(rec, simTime, table = null) {
+export function catchUpFarRecord(rec, simTime, table = null, projectedRoute = undefined) {
   if (!rec || typeof rec !== 'object') return rec;
   const toT = Number.isFinite(simTime) ? simTime : 0;
   const fromT = Number.isFinite(rec.lastExactT) ? rec.lastExactT : toT;
@@ -733,12 +733,7 @@ export function catchUpFarRecord(rec, simTime, table = null) {
   // position so the disc-rim crossing below can stamp the bump the re-key path gives.
   const prevX = rec.pos ? finite(rec.pos.x) : NaN;
   const prevZ = rec.pos ? finite(rec.pos.z) : NaN;
-  const advanced = advanceWorldRecordInto(rec, fromT, toT);
-  if (!advanced) {
-    rec.lastExactT = toT;
-    markAuxRowDirty(table, rec.id);
-    return rec;
-  }
+  advanceWorldRecordInto(rec, fromT, toT, undefined, projectedRoute);
   rec.lastExactT = toT;
   rec.lastObservedT = toT;
   markAuxRowDirty(table, rec.id);
@@ -854,13 +849,6 @@ export const FAR_ROW_BUDGET = 128;
 // records module into the far table.
 export const FAR_ROW_ORPHAN_GRACE_S = 180;
 
-function rowCarriesAnchorIds(rec, data) {
-  const jobId = rec.jobId != null ? rec.jobId : (data.jobId != null ? data.jobId : null);
-  const recordId = rec.worldRecordId != null ? rec.worldRecordId
-    : (data.worldRecordId != null ? data.worldRecordId : null);
-  return { jobId, recordId };
-}
-
 // A row is durable while it anchors something that still exists: the npcJobs bag relinks
 // jobs by worldRecordId against rematerialized hulls, and a live world record carries the
 // rematerialization contract — evicting those rows would orphan the job (the exact
@@ -876,13 +864,14 @@ function rowCarriesAnchorIds(rec, data) {
 //
 // When an owner bag is absent entirely (focused harnesses without that system), the anchor
 // cannot be verified and the conservative 9/19 exemption holds.
-function farRowIsDurable(rec, state) {
+function farRowIsDurable(rec, state, keepPlain = false) {
   if (!rec) return false;
   const data = rec.data && typeof rec.data === 'object' ? rec.data : {};
   if (data.persistenceOwner != null && data.persistenceOwner !== 'worldRecords') return true;
   if (data.worldSiteId != null || data.worldSiteComponentId != null) return true;
-  const { jobId, recordId } = rowCarriesAnchorIds(rec, data);
-  if (jobId == null && recordId == null) return false;
+  const jobId = rec.jobId ?? data.jobId;
+  const recordId = rec.worldRecordId ?? data.worldRecordId;
+  if (jobId == null && recordId == null) return keepPlain;
   const jobs = state && state.npcJobs && state.npcJobs.byId;
   const records = state && state.world && state.world.records && state.world.records.byId;
   if (jobId != null) {
@@ -894,17 +883,6 @@ function farRowIsDurable(rec, state) {
     if (Object.prototype.hasOwnProperty.call(records, recordId)) return true;
   }
   return false; // verifiably anchored to nothing
-}
-
-/** True only for an unanchored id-carrying row whose grace window has fully elapsed. */
-function farRowIsSpentOrphan(rec, state, now) {
-  const data = rec.data && typeof rec.data === 'object' ? rec.data : {};
-  if (farRowIsDurable(rec, state)) return false;
-  const { jobId, recordId } = rowCarriesAnchorIds(rec, data);
-  if (jobId == null && recordId == null) return false; // plain row: the budget walk decides
-  const shelfT = Number(rec.virtualizedAt);
-  if (!Number.isFinite(shelfT) || !(now - shelfT > FAR_ROW_ORPHAN_GRACE_S)) return false;
-  return true;
 }
 
 /** Oldest-first, deterministic (rows is insertion-ordered and restore preserves the order). */
@@ -919,7 +897,10 @@ export function enforceFarRowBudget(state) {
   // walk, insertion order.
   for (let i = table.rows.length - 1; i >= 0; i--) {
     const rec = table.rows[i];
-    if (!farRowIsSpentOrphan(rec, state, now)) continue;
+    // Recent rows cannot be orphans yet. Plain rows only face the size cap below.
+    const shelfT = Number(rec.virtualizedAt);
+    if (!Number.isFinite(shelfT) || !(now - shelfT > FAR_ROW_ORPHAN_GRACE_S)
+      || farRowIsDurable(rec, state, true)) continue;
     removeFarRecord(table, rec);
     evicted += 1;
   }
@@ -972,6 +953,18 @@ function pushFarInRadius(out, rec, x, z, r2) {
   if (dx * dx + dz * dz <= r2) out.push(rec);
 }
 
+function farGridBounds(x, z, r, count) {
+  const minC = Math.floor((x - r) / FAR_ACTOR_CELL);
+  const maxC = Math.floor((x + r) / FAR_ACTOR_CELL);
+  const minR = Math.floor((z - r) / FAR_ACTOR_CELL);
+  const maxR = Math.floor((z + r) / FAR_ACTOR_CELL);
+  const cellSpan = (maxC - minC + 1) * (maxR - minR + 1);
+  const safeRange = Number.isSafeInteger(minC) && Number.isSafeInteger(maxC)
+    && Number.isSafeInteger(minR) && Number.isSafeInteger(maxR)
+    && Number.isFinite(cellSpan);
+  return safeRange && cellSpan <= count ? { minC, maxC, minR, maxR } : null;
+}
+
 // Chunked twin: yields per grid column (cell path) or per `batchRows` rows
 // (linear-scan path) so a corridor-wide disc refill can ride a slice clock
 // across presented frames. `out` accumulates across suspensions — the caller
@@ -989,25 +982,19 @@ export function* queryFarActorsSteps(state, pos, radius, out = [], batchRows = 1
   const z = finite(pos.z);
   const r = radius;
   const r2 = r * r;
-  const minC = Math.floor((x - r) / FAR_ACTOR_CELL);
-  const maxC = Math.floor((x + r) / FAR_ACTOR_CELL);
-  const minR = Math.floor((z - r) / FAR_ACTOR_CELL);
-  const maxR = Math.floor((z + r) / FAR_ACTOR_CELL);
-  const cellSpan = (maxC - minC + 1) * (maxR - minR + 1);
-  const safeRange = Number.isSafeInteger(minC) && Number.isSafeInteger(maxC)
-    && Number.isSafeInteger(minR) && Number.isSafeInteger(maxR)
-    && Number.isFinite(cellSpan);
+  const bounds = farGridBounds(x, z, r, rows.length);
   const batch = Number.isFinite(batchRows) ? Math.max(1, batchRows | 0) : Infinity;
   // Prefetch / enter discs are often thousands of WU while the far table stays ≤ FAR_ROW_BUDGET.
   // Walking empty grid cells then dominates; a linear row scan is correct and cheaper whenever
   // the disc covers more cells than live rows (typical quiet Ceres + decode runway).
-  if (!safeRange || cellSpan > rows.length) {
+  if (!bounds) {
     for (let i = 0; i < rows.length; i++) {
       pushFarInRadius(out, rows[i], x, z, r2);
       if ((i + 1) % batch === 0) yield;
     }
     return out;
   }
+  const { minC, maxC, minR, maxR } = bounds;
   for (let cx = minC; cx <= maxC; cx++) {
     const rowBase = (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + CELL_KEY_OFFSET;
     for (let cz = minR; cz <= maxR; cz++) {
@@ -1252,8 +1239,8 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
       continue;
     }
     if (typeof shouldRetain === 'function' && shouldRetain(entity, state)) continue;
-    if (shelved >= MAX_FAR_SHELVE_PER_TICK || !shouldVirtualizeFarActor(entity, state)) continue;
-    if (dist2(entity.pos, player.pos) <= exit2) continue;
+    if (shelved >= MAX_FAR_SHELVE_PER_TICK || dist2(entity.pos, player.pos) <= exit2) continue;
+    if (!shouldVirtualizeFarActor(entity, state)) continue;
     const rec = insertFarActor(state, entity, simTime, helpers);
     const remove = helpers && typeof helpers.removeEntity === 'function' ? helpers.removeEntity : null;
     if (remove) remove(entity.id, { immediate: true, reason: 'virtualize' });
@@ -1279,7 +1266,15 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
   // the true position (catch-up also re-keys the grid). Rows outside the scan stay shelved
   // and untouched — the sim side keeps them weightless until they matter.
   const table = ensureFarActorTable(state);
-  if (table && Array.isArray(table.rows) && table.rows.length) {
+  const hits = tickFarActors._scratch || (tickFarActors._scratch = []);
+  hits.length = 0;
+  if (table.rows.length) {
+    // A broad promotion query uses insertion order. Fuse it with the freshness
+    // pass and test the actual post-catch-up pose (custody can freeze a route).
+    // Small queries still visit grid buckets in their original tie-break order.
+    const x = finite(player.pos.x), z = finite(player.pos.z);
+    const linear = table.grid.size && radii.enter > 0 && Number.isFinite(radii.enter)
+      && !farGridBounds(x, z, radii.enter, table.rows.length);
     const scanR = farLedgerScanRadius(state);
     const scan2 = scanR * scanR;
     for (let i = 0; i < table.rows.length; i++) {
@@ -1287,24 +1282,18 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
       if (!rec || rec.alive === false || !rec.pos) continue;
       const fromT = Number.isFinite(rec.lastExactT) ? rec.lastExactT : simTime;
       const drift = simTime - fromT;
-      if (!(drift > 0)) continue;
-      // Itinerary intents hold the authoritative position (accelerating/decelerating
-      // routes diverge from pure ballistic), so mirror advanceWorldRecord's predictor.
-      // rec.intent is already normalized at insert — the memoized into-variant drops the
-      // triple re-normalization + {x,z} literal this test paid per row per tick.
-      const along = rec.intent ? itineraryPositionInto(rec.intent, simTime, _sweepPos) : null;
-      const px = along ? finite(along.x)
-        : rec.pos.x + finite(rec.vel && rec.vel.x) * drift;
-      const pz = along ? finite(along.z)
-        : rec.pos.z + finite(rec.vel && rec.vel.z) * drift;
-      const dx = px - player.pos.x;
-      const dz = pz - player.pos.z;
-      if (dx * dx + dz * dz <= scan2) catchUpFarRecord(rec, simTime, table);
+      if (drift > 0) {
+        const along = rec.intent ? itineraryPositionInto(rec.intent, simTime, _sweepPos) : null;
+        const px = along ? finite(along.x) : rec.pos.x + finite(rec.vel?.x) * drift;
+        const pz = along ? finite(along.z) : rec.pos.z + finite(rec.vel?.z) * drift;
+        const dx = px - player.pos.x;
+        const dz = pz - player.pos.z;
+        if (dx * dx + dz * dz <= scan2) catchUpFarRecord(rec, simTime, table, along);
+      }
+      if (linear) pushFarInRadius(hits, rec, x, z, enter2);
     }
+    if (!linear) queryFarActors(state, player.pos, radii.enter, hits);
   }
-
-  // Restore ALWAYS when rows may exist — query is cheap when empty.
-  const hits = queryFarActors(state, player.pos, radii.enter, tickFarActors._scratch || (tickFarActors._scratch = []));
   for (let i = 0; i < hits.length; i++) {
     if (restored >= MAX_FAR_PROMOTE_PER_TICK) break;
     const rec = hits[i];
