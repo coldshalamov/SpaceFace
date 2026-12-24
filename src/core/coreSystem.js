@@ -252,41 +252,88 @@ function captureStagedIndexInputs(entity, transition = false) {
   return ()=>keySets.every(([object,keys])=>{const now=Object.keys(object);return now.length===keys.size && now.every(key=>keys.has(key));})
     && rows.every(([object,key,d])=>same(d,Object.getOwnPropertyDescriptor(object,key)));
 }
+// A staged classifier appends to lane tails and can only add or replace
+// keyed members. The native storage is still private until both authorizers
+// accept. Reads see old entries, iteration emits only the publication delta.
+class StagedMembers extends Set {
+  constructor(source) { super(); this.source = source; }
+  has(value) { return super.has(value) || Set.prototype.has.call(this.source, value); }
+}
+
+class StagedKeys extends Map {
+  constructor(source, copies) { super(); this.source = source; this.copies = copies; }
+  has(key) { return super.has(key) || Map.prototype.has.call(this.source, key); }
+  get(key) {
+    if (super.has(key)) return super.get(key);
+    const value = Map.prototype.get.call(this.source, key);
+    return this.copies.get(value) || value;
+  }
+}
+
+// A callback can mutate unrelated storage directly, bypassing lane versions.
+// Retain ordered references for that fence without rebuilding the map, its
+// nested sets, or entry tuples on every preflight/commit check.
+function stagedEntriesCurrent({ source, kind, values }) {
+  let at = 0, valid = true;
+  if (kind === 'map') {
+    Map.prototype.forEach.call(source, (value, key) => {
+      if (!Object.is(values[at++], key) || values[at++] !== value) valid = false;
+    });
+  } else {
+    Set.prototype.forEach.call(source, value => { if (!Object.is(values[at++], value)) valid = false; });
+  }
+  return valid && at === values.length;
+}
+
 function prepareStagedPublication(state,entities,list,index,entity,transitionBody = null) {
   const journal=ensureDirtyJournal(state),nodes=[],copies=new Map(),originals=new Map();
   const ownKeys=Reflect.ownKeys,desc=Object.getOwnPropertyDescriptor;
-  const mapEntries=object=>{const out=[];Map.prototype.forEach.call(object,(v,k)=>out.push([k,v]));return out;};
-  const setValues=object=>{const out=[];Set.prototype.forEach.call(object,v=>out.push(v));return out;};
   const sameDescriptor=(a,b)=>!!a && !!b && 'value' in a && 'value' in b && Object.is(a.value,b.value)
     && a.writable===b.writable && a.enumerable===b.enumerable && a.configurable===b.configurable;
   const capture=(source,kind)=>{
     if(copies.has(source))return copies.get(source);
-    const proto=Object.getPrototypeOf(source),keys=ownKeys(source),descriptors=keys.map(k=>desc(source,k));
-    let copy,values;
-    if(kind==='array'){
-      if(proto!==Array.prototype || !Object.isExtensible(source) || !desc(source,'length')?.writable
-        || keys.some(k=>k!=='length' && (typeof k!=='string' || !/^(0|[1-9]\d*)$/.test(k))))throw STAGED_STORAGE_UNSUPPORTED;
-      copy=[];values=[];
-      for(let i=0;i<source.length;i++){
-        const d=desc(source,String(i));if(!d || !('value' in d) || !d.writable || !d.configurable)throw STAGED_STORAGE_UNSUPPORTED;
-        values.push(d.value);copy.push(d.value);
-      }
+    const proto=Object.getPrototypeOf(source);
+    let copy,values,keys,descriptors;
+    if(kind==='typed'){
+      // Integer-indexed properties have fixed attributes. Never allocate a
+      // property descriptor for every unused slot of a long-lived save.
+      if(proto!==Uint32Array.prototype || ownKeys(source).length!==source.length)throw STAGED_STORAGE_UNSUPPORTED;
+      values=new Uint32Array(source);
+      copy=new Uint32Array(values);
     }else if(kind==='map' || kind==='set'){
       const roster = source === entities && proto === EntityRoster.prototype;
-      if (keys.length || (!roster && proto !== (kind === 'map' ? Map.prototype : Set.prototype))) throw STAGED_STORAGE_UNSUPPORTED;
-      copy=kind==='map'?new Map():new Set();values=kind==='map'?mapEntries(source):setValues(source);
-    }else if(kind==='typed'){
-      if(proto!==Uint32Array.prototype || keys.length!==source.length)throw STAGED_STORAGE_UNSUPPORTED;
-      copy=new Uint32Array(source.length);Uint32Array.prototype.set.call(copy,source);values=new Uint32Array(copy);
+      if (ownKeys(source).length || (!roster && proto !== (kind === 'map' ? Map.prototype : Set.prototype))) throw STAGED_STORAGE_UNSUPPORTED;
+      values=[];
+      if(kind==='map'){
+        copy=new StagedKeys(source,copies);
+        Map.prototype.forEach.call(source,(v,k)=>{values.push(k,v);if(v instanceof Set)capture(v,'set');});
+      }else{
+        copy=new StagedMembers(source);
+        Set.prototype.forEach.call(source,v=>values.push(v));
+      }
     }else{
-      if((proto!==Object.prototype && proto!==null) || !Object.isExtensible(source)
-        || descriptors.some(d=>!d || !('value' in d) || !d.writable || !d.configurable))throw STAGED_STORAGE_UNSUPPORTED;
-      copy=Object.create(proto);
+      keys=ownKeys(source);
+      descriptors=keys.map(k=>desc(source,k));
+      if(!Object.isExtensible(source))throw STAGED_STORAGE_UNSUPPORTED;
+      if(kind==='array'){
+        const length=source.length;
+        if(proto!==Array.prototype || keys.length!==length+1 || keys[length]!=='length'
+          || !descriptors[length]?.writable)throw STAGED_STORAGE_UNSUPPORTED;
+        copy=[];
+        for(let i=0;i<length;i++){
+          const d=descriptors[i];
+          if(keys[i]!==String(i) || !d || !('value' in d) || !d.writable || !d.configurable)throw STAGED_STORAGE_UNSUPPORTED;
+          // Only a same-life physics transition can splice existing members.
+          if(transitionBody)copy.push(d.value);
+        }
+      }else{
+        if((proto!==Object.prototype && proto!==null)
+          || descriptors.some(d=>!d || !('value' in d) || !d.writable || !d.configurable))throw STAGED_STORAGE_UNSUPPORTED;
+        copy=Object.create(proto);
+      }
     }
     copies.set(source,copy);originals.set(copy,source);nodes.push({source,copy,kind,keys,descriptors,values,proto});
-    if(kind==='map')for(const [k,v] of values)copy.set(k,v instanceof Set?capture(v,'set'):v);
-    else if(kind==='set')for(const v of values)copy.add(v);
-    else if(kind==='index' || kind==='record' || kind==='journal')for(let i=0;i<keys.length;i++){
+    if(kind==='index' || kind==='record' || kind==='journal')for(let i=0;i<keys.length;i++){
       const k=keys[i],v=descriptors[i].value;
       copy[k]=copies.has(v)?copies.get(v):kind==='index' && k!=='_sourceList' && Array.isArray(v)?capture(v,'array')
         :kind==='index' && v instanceof Map?capture(v,'map'):kind==='index' && v instanceof Set?capture(v,'set')
@@ -312,32 +359,35 @@ function prepareStagedPublication(state,entities,list,index,entity,transitionBod
     appendEntityIndex(copiedIndex,entity,entity.type === 'projectile' && entity.data?.kind === 'bullet');
     if(!inputs())return null;
     copiedEntities.set(entity.id,entity);copiedList.push(entity);
-    markEntityIndexSourceSynced(copiedIndex,copiedList);
+    copiedIndex._sourceList=copiedList;
+    copiedIndex._sourceLength=list.length+copiedList.length;
   }
   markDirty({dirtyJournal:copiedJournal,entities:copiedEntities},entity.id,DIRTY.MEMBERSHIP|DIRTY.POSE);
   const storageCurrent=()=>nodes.every(n=>{
     if(Object.getPrototypeOf(n.source)!==n.proto)return false;
     const keys=ownKeys(n.source);
-    if(keys.length!==n.keys.length || keys.some((k,i)=>k!==n.keys[i] || !sameDescriptor(n.descriptors[i],desc(n.source,k))))return false;
-    if(n.kind==='array')return Object.isExtensible(n.source);
-    if(n.kind==='map'){
-      const now=mapEntries(n.source);return now.length===n.values.length && now.every(([k,v],i)=>Object.is(k,n.values[i][0]) && v===n.values[i][1]);
+    if(n.kind==='typed'){
+      if(n.source.length!==n.values.length || keys.length!==n.values.length)return false;
+      for(let i=0;i<n.values.length;i++)if(n.source[i]!==n.values[i])return false;
+      return true;
     }
-    if(n.kind==='set'){
-      const now=setValues(n.source);return now.length===n.values.length && now.every((v,i)=>Object.is(v,n.values[i]));
+    if(n.kind==='map' || n.kind==='set')return keys.length===0 && stagedEntriesCurrent(n);
+    if(!Object.isExtensible(n.source) || keys.length!==n.keys.length)return false;
+    for(let i=0;i<keys.length;i++){
+      if(keys[i]!==n.keys[i] || !sameDescriptor(n.descriptors[i],desc(n.source,keys[i])))return false;
     }
-    if(n.kind==='typed')return n.source.length===n.values.length && n.values.every((v,i)=>n.source[i]===v);
-    return Object.isExtensible(n.source);
+    return true;
   });
-  const stateRefs=['entities','entityList','entityIndex','dirtyJournal'].map((key,i)=>[key,[entities,list,index,journal][i]]);
-  const current=()=>stateRefs.every(([key,value])=>stagedOwnValue(state,key)===value) && inputs() && projectedInputs() && storageCurrent();
+  const current=()=>stagedOwnValue(state,'entities')===entities && stagedOwnValue(state,'entityList')===list
+    && stagedOwnValue(state,'entityIndex')===index && stagedOwnValue(state,'dirtyJournal')===journal
+    && inputs() && projectedInputs() && storageCurrent();
   const original=v=>originals.get(v)||v,actions=[];
   for(const n of nodes){
     if(n.kind==='array'){
       if(transitionBody){
-        for(let i=0;i<n.copy.length;i++)if(n.copy[i]!==n.values[i]){const value=n.copy[i];actions.push(()=>Object.defineProperty(n.source,String(i),{value,writable:true,enumerable:true,configurable:true}));}
-        if(n.copy.length!==n.values.length){const length=n.copy.length;actions.push(()=>Object.defineProperty(n.source,'length',{value:length}));}
-      }else for(let i=n.values.length;i<n.copy.length;i++){const value=n.copy[i];actions.push(()=>Array.prototype.push.call(n.source,value));}
+        for(let i=0;i<n.copy.length;i++)if(i>=n.keys.length-1 || n.copy[i]!==n.descriptors[i].value){const value=n.copy[i];actions.push(()=>Object.defineProperty(n.source,String(i),{value,writable:true,enumerable:true,configurable:true}));}
+        if(n.copy.length!==n.keys.length-1){const length=n.copy.length;actions.push(()=>Object.defineProperty(n.source,'length',{value:length}));}
+      }else for(const value of n.copy)actions.push(()=>Array.prototype.push.call(n.source,value));
     }else if(n.kind==='map'){
       Map.prototype.forEach.call(n.copy,(value,key)=>{value=original(value);if(!Map.prototype.has.call(n.source,key) || Map.prototype.get.call(n.source,key)!==value)actions.push(()=>Map.prototype.set.call(n.source,key,value));});
     }else if(n.kind==='set'){
@@ -594,9 +644,9 @@ export const core = {
         && stagedOwnValue(state,'entityList')===list && stagedOwnValue(state,'entityIndex')===index && stagedOwnValue(index,'laneEpoch')===laneEpoch;
       const entity=constructEntity(spec,context),id=entity.id,life=entity.occupantGeneration;
       let phase='pending',prepared=null,abortAttempted=false;
-      const current=()=>phase!=='aborted' && context() && stagedOwnValue(entity,'id')===id && stagedOwnValue(entity,'occupantGeneration')===life && stagedOwnValue(entity,'alive')===true
-        && (phase==='committed'?Map.prototype.get.call(entities,id)===entity:!Map.prototype.has.call(entities,id))
-        && (()=>{const length=stagedOwnValue(list,'length');let present=false;
+      const identityCurrent=()=>phase!=='aborted' && context() && stagedOwnValue(entity,'id')===id && stagedOwnValue(entity,'occupantGeneration')===life && stagedOwnValue(entity,'alive')===true
+        && (phase==='committed'?Map.prototype.get.call(entities,id)===entity:!Map.prototype.has.call(entities,id));
+      const current=()=>identityCurrent() && (()=>{const length=stagedOwnValue(list,'length');let present=false;
           if(!Number.isSafeInteger(length))return false;
           for(let i=0;i<length;i++){const d=Object.getOwnPropertyDescriptor(list,String(i));if(!d || !('value' in d))return false;if(d.value===entity)present=true;}
           return phase==='committed'?present:!present;})();
@@ -615,9 +665,9 @@ export const core = {
           let publication;
           try {publication=prepareStagedPublication(state,entities,list,index,entity);}
           catch(error){if(error!==STAGED_STORAGE_UNSUPPORTED)throw error;abort();return false;}
-          if(!publication || !current() || !publication.current()
-            || Reflect.apply(prepared.preflight,prepared.receiver,[])!==true || !current() || !publication.current()
-            || Reflect.apply(prepared.commit,prepared.receiver,[])!==true || !current() || !publication.current()){abort();return false;}
+          if(!publication || !identityCurrent() || !publication.current()
+            || Reflect.apply(prepared.preflight,prepared.receiver,[])!==true || !identityCurrent() || !publication.current()
+            || Reflect.apply(prepared.commit,prepared.receiver,[])!==true || !identityCurrent() || !publication.current()){abort();return false;}
           // Native commit and this delta are a callback-free publication boundary. The
           // existing classifier and all growth/allocation already ran on private storage.
           publication.publish();phase='committed';

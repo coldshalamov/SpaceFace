@@ -9,6 +9,7 @@ import { findHeliosClaimFace, stepHeliosClaimOpening } from './heliosClaimOpenin
 import { forEachJobInteractable, forEachLivingWorldActor } from '../world/livingWorldViews.js';
 import { CERES_ACTIVITY_SECTOR_ID, TETHYS_ACTIVITY_SECTOR_ID, activityActorSlotById, activityPocketsForSector } from '../data/sectorActivityPockets.js';
 import { deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
+import { entityIndexFresh } from '../core/entityQuery.js';
 import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
 import { missReservedRichSeamOpportunity, openRichSeamOpportunity } from './fieldDepletion.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
@@ -45,7 +46,7 @@ export const trafficCausalChainOps = {
   },
 
   _tethysShipmentActor(slotId = 'tethys_quiet_runner') {
-    if (!['tethys_quiet_runner', 'tethys_quiet_keeper'].includes(slotId)) return null;
+    if (slotId !== 'tethys_quiet_runner' && slotId !== 'tethys_quiet_keeper') return null;
     const bound = this._ceresCausalActorBySlot(slotId);
     const entity = bound && bound.entity, rec = bound && bound.rec;
     const slot = activityActorSlotById(slotId);
@@ -57,8 +58,15 @@ export const trafficCausalChainOps = {
       || rec.activityActorSlotId !== slotId || entity.data.activityActorSlotId !== slotId
       || entity.homeSectorId !== TETHYS_ACTIVITY_SECTOR_ID
       || entity.data.manifestPayloadDropped === true) return null;
-    if (this.state.entityList.some(other => other !== entity && other.alive !== false
-      && other.data?.worldRecordId === worldRecordId)) return null;
+    // Preflight and commit both recheck the live carrier. The count includes
+    // pending deaths. A duplicate key still needs the original live-body test.
+    const index = this.state.entityIndex;
+    if (!entityIndexFresh(this.state) || index.byWorldRecordIdCount?.get(worldRecordId) !== 1
+      || index.byWorldRecordId?.get(worldRecordId) !== entity) {
+      for (const other of this.state.entityList) {
+        if (other !== entity && other.alive !== false && other.data?.worldRecordId === worldRecordId) return null;
+      }
+    }
     return { entity, rec, worldRecordId };
   },
 
