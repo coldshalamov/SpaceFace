@@ -29,7 +29,7 @@
 // document the owner is inert and every builder stays pure and testable.
 
 import { claimCalloutVoice } from './calloutVoice.js';
-import { afterLayout, cachedHudRect } from './hudAvoidRects.js';
+import { afterLayout, cachedHudRect, writeHudPlacement } from './hudAvoidRects.js';
 import { TRICK_DEFINITIONS, stuntRelay } from '../combat/stuntRecognition.js';
 import { styleMultiplier } from '../systems/stuntCombo.js';
 import { bombPrimeLine, statusPayoffLine } from '../data/statusPayoffs.js';
@@ -700,7 +700,9 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     for (let i = 0; i < obstacles.length; i++) {
       const node = nodes[i];
       if (!node || typeof node.getBoundingClientRect !== 'function') continue;
-      const rect = cachedHudRect(doc, node) ?? node.getBoundingClientRect();
+      // A resize can move a plate without changing its size. Its cached
+      // position may still describe the previous viewport until this pass ends.
+      const rect = (!force && cachedHudRect(doc, node)) || node.getBoundingClientRect();
       const rectWidth = Number(rect.width ?? (rect.right - rect.left));
       const rectHeight = Number(rect.height ?? (rect.bottom - rect.top));
       if (!(rectWidth > 0) || !(rectHeight > 0)
@@ -747,7 +749,7 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
     }
     // Fixed at 32vh unless a blocker shifts the bottom edge. Width and height
     // do not change, so the rounded CSS position gives the final rectangle.
-    const apply = () => {
+    writeHudPlacement(doc, () => {
       if (destroyed || root.hidden) return;
       if (root.style.bottom !== nextBottom) root.style.bottom = nextBottom;
       const opacity = selectedTop === null ? '0' : '';
@@ -756,8 +758,7 @@ export function createStuntCallout({ state = null, bus = null, host = null, doc 
         left: ownRect.left, right: ownRect.right, top, bottom: top + ownHeight,
         width: ownWidth, height: ownHeight,
       });
-    };
-    if (!afterLayout(doc, apply, { writes: true })) apply();
+    });
   }
 
   // The frame scheduler coalesces by callback identity. A resize in a burst

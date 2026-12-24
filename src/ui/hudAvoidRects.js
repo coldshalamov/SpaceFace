@@ -140,7 +140,7 @@ export function cancelHudSize(el) {
 function layoutPassFor(doc) {
   let pass = layoutPasses.get(doc);
   if (!pass) {
-    pass = { readers: new Set(), writers: new Set(), queued: false, running: false, framed: false };
+    pass = { readers: new Set(), writers: new Set(), placements: [], queued: false, running: false, framed: false };
     layoutPasses.set(doc, pass);
   }
   return pass;
@@ -160,6 +160,15 @@ function scheduleLayoutPass(doc, pass) {
     pass.queued = false;
     runAfterLayout(doc, pass);
   });
+}
+
+// A seat measured by a reader must move in the same frame, after every other
+// admitted read. Only use this for the final style assignments. Independent
+// work like receipt reflow remains subject to the frame budget below.
+export function writeHudPlacement(doc, apply) {
+  const pass = layoutPasses.get(doc);
+  if (pass?.reading) pass.placements.push(apply);
+  else apply();
 }
 
 export function afterLayout(doc, fn, opts = null) {
@@ -204,7 +213,13 @@ export function runAfterLayout(doc, pass = doc && layoutPasses.get(doc)) {
   };
   try {
     // Re-queue what the budget deferred, behind anything asked for during the pass.
+    pass.reading = true;
     for (const job of runBatch(pass.readers)) pass.readers.add(job);
+    pass.reading = false;
+    for (const place of pass.placements) {
+      try { place(); } catch (_) { /* a detached overlay cannot block its siblings */ }
+    }
+    pass.placements.length = 0;
     for (const job of runBatch(pass.writers)) pass.writers.add(job);
   } finally { pass.running = false; }
   if (pass.readers.size || pass.writers.size) scheduleLayoutPass(doc, pass);
@@ -217,8 +232,8 @@ export function runAfterLayout(doc, pass = doc && layoutPasses.get(doc)) {
  * ResizeObserver callback / pre-write read phase, so there is no snapshot sweep here.
  */
 export function pullAfterLayout(doc) {
-  const pass = doc && layoutPasses.get(doc);
-  if (!pass) return false;
+  if (!doc) return false;
+  const pass = layoutPassFor(doc);
   pass.framed = true;
   return pass.queued ? runAfterLayout(doc, pass) : false;
 }

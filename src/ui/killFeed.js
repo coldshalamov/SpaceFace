@@ -4,7 +4,7 @@
 
 import { ensureStyle } from './kit/style.js';
 import { boxOf, rightOf } from './hudSeat.js';
-import { afterLayout } from './hudAvoidRects.js';
+import { afterLayout, writeHudPlacement } from './hudAvoidRects.js';
 import { ENEMY_KIND_WORD_BY_ID, ENEMY_NAME_BY_ID } from '../data/enemies.js';
 import { SHIPS } from '../data/ships.js';
 import { SWARM_PHYSICAL_CAUSE_WORDS } from '../data/swarmJuice.js';
@@ -322,9 +322,12 @@ export function createKillFeed({ bus, state, root, sink = null } = {}) {
     const blocker = deck && !deck.hidden ? boxOf(deck.getBoundingClientRect()) : null;
     const band = boxOf({ left: 0, top: el.offsetTop, width: vw, height: Math.max(28, el.offsetHeight || 0) });
     const next = rightOf(band, blocker, vw);
-    if (next == null) { if (el.style.right) el.style.right = ''; return; }
-    const px = `${next}px`;
-    if (el.style.right !== px) el.style.right = px;
+    const px = next == null ? '' : `${next}px`;
+    if (el.style.right === px) return;
+    const target = el;
+    writeHudPlacement(doc, () => {
+      if (target === el && target.isConnected !== false) target.style.right = px;
+    });
   }
   function scheduleFeedSeat() {
     if (seatQueued) return;

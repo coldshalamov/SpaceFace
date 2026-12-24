@@ -18,7 +18,7 @@ import { targetDisplayName } from './targetPanel.js';
 import { SEV_RANK } from './stageSeverity.js';
 import { BINDINGS, promptLabel } from './bindings.js';
 import { boxOf, laneDrop } from './hudSeat.js';
-import { afterLayout } from './hudAvoidRects.js';
+import { afterLayout, writeHudPlacement } from './hudAvoidRects.js';
 import { stationName } from './sectorLawPresenter.js';
 import { SECTORS } from '../data/sectors.js';
 import { hazardLanguageFor } from '../data/hazardLanguage.js';
@@ -450,12 +450,11 @@ export function createAlerts(ctx) {
     const next = laneDrop(visibleLaneBox(), blocker, laneSeatDrop);
     if (next === laneSeatDrop) return;
     const target = root;
-    const apply = () => {
+    writeHudPlacement(target.ownerDocument, () => {
       if (root !== target || target.isConnected === false) return;
       laneSeatDrop = next;
       root.style.transform = next > 0 ? `translateY(${next}px)` : '';
-    };
-    if (!afterLayout(target.ownerDocument, apply, { writes: true })) apply();
+    });
   }
   function scheduleLaneSeat() {
     if (laneSeatQueued) return;
