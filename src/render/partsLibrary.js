@@ -13583,6 +13583,64 @@ function preparedFoundryFlightRoot(entity, renderer, scene, options, state = aut
   return { library, plan, recipe, entry };
 }
 
+// A restored template and a fresh ship bind exactly the same damage,
+// motion and drive owners. Their geometry and paint are already in place.
+function* finalizeBoundShipSteps(root, hull, entity, bindings, primaryDrive, safetyCore, levels, wholeShip) {
+  const navLightBase = bindings.navLights.map((mesh) => (
+    mesh && mesh.material && Number.isFinite(mesh.material.emissiveIntensity)
+      ? mesh.material.emissiveIntensity : 1
+  ));
+
+  yield;
+  kit.finalizeShip({
+    root,
+    hull,
+    entity: swarmScaledDrawEntity(entity),
+    designRadius: 1,
+    decals: bindings.decals,
+    driveParts: primaryDrive,
+    navLightBase,
+    damageParts: {
+      navLights: bindings.navLights,
+      navLightBase,
+      driveCore: primaryDrive && primaryDrive.driveCore,
+      plume: primaryDrive && primaryDrive.plume,
+      secondary: bindings.secondary,
+      armor: bindings.armor,
+      sensorSlits: bindings.sensorSlits,
+    },
+  });
+  synchronizeSecondaryDrives(primaryDrive, bindings);
+  installAuthoredLod(root, bindings, safetyCore, levels, wholeShip);
+  root.userData.updateLod('lod0');
+  yield* attachAuthoredMotionDriverSteps(root, entity, bindings.authoredMotions);
+}
+
+// The camera metadata pass already visits every live node in order. A
+// template owns its private finishes. A new build has already registered
+// those, except for thruster channels and its local static batch buffers.
+function* recordFlightResources(root, materials, instances, batchGeometries = null) {
+  function ownMaterial(material) {
+    const data = material?.userData;
+    if (material && data?.spacefaceSharedAsset !== true
+        && (!batchGeometries || data?.spacefaceCeresThruster === true)) materials.add(material);
+  }
+  yield* cookFlightProductSteps(root, 'chase', {
+    runtime: true,
+    visitNode(object) {
+      const material = object.material;
+      if (Array.isArray(material)) {
+        for (const entry of material) ownMaterial(entry);
+      } else if (material) ownMaterial(material);
+      if (batchGeometries && object.userData?.spacefaceStaticBatch === true && object.geometry) {
+        batchGeometries.add(object.geometry);
+      }
+      const instance = object.userData?.renderPackageInstance;
+      if (instance && typeof instance.dispose === 'function') instances.push(instance);
+    },
+  });
+}
+
 function* bindPreparedFoundryFlightRoot(prepared, entity, scene, ownerBoundary, options, composeTrace) {
   const { library, recipe, entry } = prepared;
   const { templateKey, loadoutFingerprint, assemblySeed, palette } = recipe;
@@ -13924,36 +13982,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   // Fusion or Warp fit visibly re-colors the exact glow the flight VFX pulse each frame.
   if (fittedDriveGlow) applyFittedDriveGlow(bindings, mutableMaterials, fittedDriveGlow);
   normalizeWaspDomeGlass(root, entity);
-  const navLightBase = bindings.navLights.map((mesh) => (
-    mesh && mesh.material && Number.isFinite(mesh.material.emissiveIntensity)
-      ? mesh.material.emissiveIntensity : 1
-  ));
-
-  yield;
-  kit.finalizeShip({
-    root,
-    hull,
-    entity: swarmScaledDrawEntity(entity),
-    designRadius: 1,
-    decals: bindings.decals,
-    driveParts: primaryDrive,
-    navLightBase,
-    damageParts: {
-      navLights: bindings.navLights,
-      navLightBase,
-      driveCore: primaryDrive && primaryDrive.driveCore,
-      plume: primaryDrive && primaryDrive.plume,
-      secondary: bindings.secondary,
-      armor: bindings.armor,
-      sensorSlits: bindings.sensorSlits,
-    },
-  });
-  synchronizeSecondaryDrives(primaryDrive, bindings);
-  installAuthoredLod(root, bindings, safetyCore, authoredHullLevels, wholeShip);
-  root.userData.updateLod('lod0');
-  // ANI-00: mount the authored-motion driver beside the damage/drive closures the renderer
-  // already calls per frame. Detachment rides the disposeObject userData-callback grammar.
-  yield* attachAuthoredMotionDriverSteps(root, entity, bindings.authoredMotions);
+  yield* finalizeBoundShipSteps(root, hull, entity, bindings, primaryDrive, safetyCore, authoredHullLevels, wholeShip);
 
   // GR-5: authored compositions need the same persistent shield bubble as procedural ships so
   // syncEntityViews can toggle it from e.shield. Geometry shared via shipKit; material per-ship.
@@ -14007,25 +14036,6 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
       for (let i = kids.length - 1; i >= 0; i--) ownerStack.push(kids[i]);
     }
   }
-  const rootCollectStack = [root];
-  while (rootCollectStack.length) {
-    const object = rootCollectStack.pop();
-    if ((++ownerCollectVisited % 128) === 0) yield;
-    if (!object) continue;
-    const channelMaterials = object.material
-      ? (Array.isArray(object.material) ? object.material : [object.material]) : EMPTY_ARRAY;
-    for (const material of channelMaterials) {
-      if (material?.userData?.spacefaceCeresThruster === true
-        && material.userData.spacefaceSharedAsset !== true) ownerLocalMaterials.add(material);
-    }
-    if (object.userData?.spacefaceStaticBatch === true && object.geometry) {
-      ownerLocalGeometries.add(object.geometry);
-    }
-    const instance = object.userData?.renderPackageInstance;
-    if (instance && typeof instance.dispose === 'function') renderPackageInstances.push(instance);
-    const kids = object.children || EMPTY_ARRAY;
-    for (let i = kids.length - 1; i >= 0; i--) rootCollectStack.push(kids[i]);
-  }
 
   root.userData.renderContract = {
     version: 1,
@@ -14064,7 +14074,7 @@ function* composedShipSteps(entity, library, scene, ownerBoundary, options = {},
   root.userData.wholeShip = wholeShip;
   // Runtime composition is not the offline cooker: preserve the authored root and carry the
   // supported-camera omission metadata until a flat cooked artifact is selected.
-  yield* cookFlightProductSteps(root, 'chase', { runtime: true });
+  yield* recordFlightResources(root, ownerLocalMaterials, renderPackageInstances, ownerLocalGeometries);
   // Mint the committed envelope inside the paced compose â€” the publish leg's
   // primeDrawnCullStamps otherwise pays the same whole-subtree Box3 walk inside
   // a presented frame. Same visualBounds vocabulary place/cargo roots carry, so
@@ -14752,10 +14762,11 @@ function* createFlightRootTemplateEntrySteps({
   authoredSlots,
 }) {
   const packageRecipes = yield* collectFlightPackageRecipesSteps(root);
-  const templateRoot = yield* createFlightTemplateRootSteps(root, bindings.cookedNodes?.[0]);
+  const markers = new Map();
+  const templateRoot = yield* createFlightTemplateRootSteps(root, bindings.cookedNodes?.[0], markers);
   let adopted = false;
   try {
-    yield* stripFlightPackageTemplateSubtreesSteps(templateRoot, packageRecipes);
+    yield* stripFlightPackageTemplateSubtreesSteps(templateRoot, packageRecipes, markers);
     const entry = {
       root: templateRoot,
       hullPath: objectPathFromRoot(root, root.userData && root.userData.hull),
@@ -14793,7 +14804,7 @@ function createFlightTemplateRoot(sourceRoot) {
   return step.value;
 }
 
-function* createFlightTemplateRootSteps(sourceRoot, cookedRoot = null) {
+function* createFlightTemplateRootSteps(sourceRoot, cookedRoot = null, markers = new Map()) {
   if (!sourceRoot || typeof sourceRoot.clone !== 'function') return null;
   // The source tree keeps its real userData; only the clone reads the projected copy, and callers
   // such as createFlightRootTemplateEntry read source userData.hull right after this returns.
@@ -14822,21 +14833,27 @@ function* createFlightTemplateRootSteps(sourceRoot, cookedRoot = null) {
   } finally {
     for (const [object, userData] of sourceUserData) object.userData = userData;
   }
-  const geometries = new Map();
+  return yield* prepareFlightCloneSteps(templateRoot, markers, false);
+}
+
+// Template paths use the original child order. A live clone preserves those
+// labels even when removing a packaged subtree has shifted sibling indices.
+function* prepareFlightCloneSteps(root, markers, instance) {
+  const geometries = instance ? null : new Map();
+  const paths = instance ? null : [''];
   const materials = new Map();
-  const sanitizeStack = [templateRoot];
-  let sanitizeVisited = 0;
-  let complete = false;
+  const stack = [root];
+  let visited = 0, complete = false;
   try {
-    while (sanitizeStack.length) {
-      const object = sanitizeStack.pop();
-      if ((++sanitizeVisited % 128) === 0) yield;
-      if (!object) continue;
+    while (stack.length) {
+      const object = stack.pop();
+      if ((++visited % 128) === 0) yield;
       object.onBeforeRender = THREE.Object3D.prototype.onBeforeRender;
       object.onAfterRender = THREE.Object3D.prototype.onAfterRender;
       object.userData = sanitizeFlightTemplateUserData(object.userData);
-      object.userData.spacefaceFlightTemplatePath = (objectPathFromRoot(templateRoot, object) || []).join('/');
-      if (object.geometry) {
+      if (paths) object.userData.spacefaceFlightTemplatePath = paths.pop();
+      noteFlightTemplateMarker(markers, object);
+      if (!instance && object.geometry) {
         // Fleet-shared bakes (retro packs, bounds proxy, other spacefaceSharedAsset geometry) are
         // immutable and disposal-proofed by construction â€” the template must alias them. Cloning
         // one made every template's instances draw unique buffers, which is exactly the +29s
@@ -14844,9 +14861,7 @@ function* createFlightTemplateRootSteps(sourceRoot, cookedRoot = null) {
         const shared = object.geometry.userData
           && (object.geometry.userData.spacefaceSharedAsset === true
             || object.geometry.userData.spacefaceSharedFallback === true);
-        if (shared) {
-          geometries.set(object.geometry, object.geometry);
-        } else {
+        if (!shared) {
           let geometry = geometries.get(object.geometry);
           if (!geometry) {
             geometry = typeof object.geometry.clone === 'function' ? object.geometry.clone() : object.geometry;
@@ -14860,18 +14875,21 @@ function* createFlightTemplateRootSteps(sourceRoot, cookedRoot = null) {
           object.geometry = geometry;
         }
       }
-      if (object.material) object.material = flightTemplatePaint(object.material, materials, object.userData.spacefaceTags, false);
-      const kids = object.children || EMPTY_ARRAY;
-      for (let i = kids.length - 1; i >= 0; i--) sanitizeStack.push(kids[i]);
+      if (object.material) object.material = flightTemplatePaint(object.material, materials, object.userData.spacefaceTags, instance);
+      const kids = object.children;
+      const path = object.userData.spacefaceFlightTemplatePath;
+      for (let i = kids.length - 1; i >= 0; i--) {
+        stack.push(kids[i]);
+        if (paths) paths.push(path ? path + '/' + i : String(i));
+      }
     }
-    clearFlightTemplateDynamicUserData(templateRoot);
     complete = true;
-    return templateRoot;
+    return root;
   } finally {
     if (!complete) {
-      releaseStaticBatchGeometryTree(templateRoot);
+      releaseStaticBatchGeometryTree(root);
       for (const material of materials.values()) material.dispose?.();
-      templateRoot?.clear?.();
+      root.clear();
     }
   }
 }
@@ -14905,7 +14923,7 @@ function sanitizeFlightTemplateUserData(userData) {
   for (const [key, value] of Object.entries(next)) {
     if (typeof value === 'function') delete next[key];
   }
-  return next;
+  return dropFlightTemplateDynamicUserData(next);
 }
 
 // three.js deep-copies userData inside Object3D.copy with JSON.parse(JSON.stringify(...)), so any
@@ -14959,7 +14977,7 @@ function scrubFlightTemplateCloneValue(value, stack) {
 }
 
 function flightTemplateCloneUserData(userData) {
-  const projected = dropFlightTemplateDynamicUserData(sanitizeFlightTemplateUserData(userData));
+  const projected = sanitizeFlightTemplateUserData(userData);
   const scrubbed = scrubFlightTemplateCloneValue(projected, new Set());
   return scrubbed === FLIGHT_TEMPLATE_DROP ? {} : scrubbed;
 }
@@ -15001,10 +15019,10 @@ function* collectFlightPackageRecipesSteps(root) {
   return recipes;
 }
 
-function* stripFlightPackageTemplateSubtreesSteps(root, recipes) {
+function* stripFlightPackageTemplateSubtreesSteps(root, recipes, markers) {
   const detached = [];
   for (const recipe of recipes || EMPTY_ARRAY) {
-    const partRoot = findFlightTemplateObject(root, recipe.sourcePath);
+    const partRoot = findFlightTemplateObject(root, recipe.sourcePath, markers);
     if (partRoot) {
       partRoot.removeFromParent();
       releaseStaticBatchGeometryTree(partRoot);
@@ -15089,13 +15107,6 @@ function dropFlightTemplateDynamicUserData(data) {
   delete data.sfBoundEntityId;
   delete data.sfStableEntityKey;
   return data;
-}
-
-function clearFlightTemplateDynamicUserData(root) {
-  if (!root) return;
-  root.traverse((object) => {
-    object.userData = dropFlightTemplateDynamicUserData(object.userData || {});
-  });
 }
 
 function instantiateFlightRootTemplate(
@@ -15200,10 +15211,14 @@ function* instantiateFlightRootTemplateBodySteps(
   releaseFlightTemplate,
   partial,
 ) {
-  const root = yield* createFlightTemplateRootInstanceSteps(entry.root);
+  const markers = new Map();
+  const root = cloneObjectPreservingUserData(entry.root, true);
+  if (root) {
+    retainStaticBatchGeometryTree(root);
+    yield* prepareFlightCloneSteps(root, markers, true);
+  }
   if (!root) return null;
   partial.root = root;
-  clearFlightTemplateDynamicUserData(root);
   const packageBindings = (entry.packageRecipes || EMPTY_ARRAY).length ? createBindings() : null;
   const packageMutableMaterials = packageBindings ? new Map() : null;
   const cookedGlow = entry.cookedHull && visibleFittingsForEntity(entity).driveGlow;
@@ -15228,7 +15243,7 @@ function* instantiateFlightRootTemplateBodySteps(
       // specializes its flat plan inside instantiateRenderPackagePartSteps.
       yield;
       const record = findFlightTemplatePackageRecord(library, recipe);
-      const parent = findFlightTemplateObject(root, recipe.parentPath);
+      const parent = findFlightTemplateObject(root, recipe.parentPath, markers);
       if (!record || !parent) return null;
       const sourceLength = Math.max(Number(record.bounds?.size?.[0]) || 1, 1e-6);
       const placement = {
@@ -15251,15 +15266,15 @@ function* instantiateFlightRootTemplateBodySteps(
           ...(object.userData || {}),
           spacefaceFlightTemplatePath: (path.sourcePath || []).join('/'),
         };
-        noteFlightTemplateMarker(root, object);
+        noteFlightTemplateMarker(markers, object);
       }
     }
   }
   yield;
-  const hull = findFlightTemplateObject(root, entry.hullPath);
-  const shieldBubble = findFlightTemplateObject(root, entry.shieldBubblePath);
-  const safetyCore = findFlightTemplateObject(root, entry.safetyCorePath);
-  const bindings = restoreFlightTemplateBindings(root, entry.bindings, packageBindings);
+  const hull = findFlightTemplateObject(root, entry.hullPath, markers);
+  const shieldBubble = findFlightTemplateObject(root, entry.shieldBubblePath, markers);
+  const safetyCore = findFlightTemplateObject(root, entry.safetyCorePath, markers);
+  const bindings = restoreFlightTemplateBindings(root, entry.bindings, packageBindings, markers);
   if (bindings && packageBindings?.cookedNodes) bindings.cookedNodes = packageBindings.cookedNodes;
   if (!hull || !bindings) return null;
   root.userData.hull = hull;
@@ -15268,34 +15283,9 @@ function* instantiateFlightRootTemplateBodySteps(
 
   const primaryDrive = completeDriveBinding(bindings);
   if (cookedGlow) applyFittedDriveGlow(bindings, packageMutableMaterials, cookedGlow);
-  const navLightBase = bindings.navLights.map((mesh) => (
-    mesh && mesh.material && Number.isFinite(mesh.material.emissiveIntensity)
-      ? mesh.material.emissiveIntensity : 1
-  ));
-  yield;
-  kit.finalizeShip({
-    root,
-    hull,
-    entity: swarmScaledDrawEntity(entity),
-    designRadius: 1,
-    decals: bindings.decals,
-    driveParts: primaryDrive,
-    navLightBase,
-    damageParts: {
-      navLights: bindings.navLights,
-      navLightBase,
-      driveCore: primaryDrive && primaryDrive.driveCore,
-      plume: primaryDrive && primaryDrive.plume,
-      secondary: bindings.secondary,
-      armor: bindings.armor,
-      sensorSlits: bindings.sensorSlits,
-    },
-  });
-  synchronizeSecondaryDrives(primaryDrive, bindings);
-  installAuthoredLod(root, bindings, safetyCore, entry.cookedHull ? entry.authoredHullLevels
-    : new Set(entry.authoredHullLevels || EMPTY_ARRAY), entry.wholeShip === true);
-  root.userData.updateLod('lod0');
-  yield* attachAuthoredMotionDriverSteps(root, entity, bindings.authoredMotions);
+  yield* finalizeBoundShipSteps(root, hull, entity, bindings, primaryDrive, safetyCore,
+    entry.cookedHull ? entry.authoredHullLevels : new Set(entry.authoredHullLevels || EMPTY_ARRAY),
+    entry.wholeShip === true);
   if (entry.producerManifest) {
     stampOpeningSubmissionPackage(root, entry.producerManifest, {
       replace: true,
@@ -15303,34 +15293,13 @@ function* instantiateFlightRootTemplateBodySteps(
       assetId,
     });
   }
-  yield* cookFlightProductSteps(root, 'chase', { runtime: true });
-
+  const ownerLocalMaterials = new Set(cookedGlow ? packageMutableMaterials.values() : EMPTY_ARRAY);
+  const renderPackageInstances = [];
+  yield* recordFlightResources(root, ownerLocalMaterials, renderPackageInstances);
   root.userData.releaseAuthoredAssetResidency = (reason = 'flight-template-root-disposed') => (
     releaseFlightTemplate(reason)
   );
 
-  const ownerLocalMaterials = new Set(cookedGlow ? packageMutableMaterials.values() : EMPTY_ARRAY);
-  const renderPackageInstances = [];
-  // Stepped census â€” same per-node work and pre-order as the sync traverse.
-  const censusStack = [root];
-  let censusVisited = 0;
-  while (censusStack.length > 0) {
-    const object = censusStack.pop();
-    if (!object) continue;
-    if ((++censusVisited % 128) === 0) yield;
-    const objectMaterials = object.material
-      ? (Array.isArray(object.material) ? object.material : [object.material])
-      : EMPTY_ARRAY;
-    for (const material of objectMaterials) {
-      if (material && material.userData?.spacefaceSharedAsset !== true) {
-        ownerLocalMaterials.add(material);
-      }
-    }
-    const instance = object.userData?.renderPackageInstance;
-    if (instance && typeof instance.dispose === 'function') renderPackageInstances.push(instance);
-    const children = object.children;
-    if (children) for (let i = children.length - 1; i >= 0; i--) censusStack.push(children[i]);
-  }
   return {
     root,
     authoredParts: [...(entry.authoredParts || EMPTY_ARRAY)],
@@ -15363,42 +15332,6 @@ function findFlightTemplatePackageRecord(library, recipe) {
   return null;
 }
 
-// Canonical stepped implementation â€” the clone itself is one atomic leg (THREE's
-// deep clone cannot suspend), while the sanitize/material pass paces per 128 nodes
-// through the same explicit-stack pre-order traverse() uses. The synchronous wrapper
-// drains this generator, preserving identical userData/material state.
-function* createFlightTemplateRootInstanceSteps(templateRoot, sliceEvery = 128) {
-  if (!templateRoot || typeof templateRoot.clone !== 'function') return null;
-  const root = cloneObjectPreservingUserData(templateRoot, true);
-  retainStaticBatchGeometryTree(root);
-  const materials = new Map();
-  const every = Math.max(1, Math.floor(Number(sliceEvery) || 1));
-  const stack = [root];
-  let visited = 0;
-  let complete = false;
-  try {
-    while (stack.length > 0) {
-      const object = stack.pop();
-      if (!object) continue;
-      if ((++visited % every) === 0) yield;
-      object.onBeforeRender = THREE.Object3D.prototype.onBeforeRender;
-      object.onAfterRender = THREE.Object3D.prototype.onAfterRender;
-      object.userData = sanitizeFlightTemplateUserData(object.userData);
-      if (object.material) object.material = flightTemplatePaint(object.material, materials, object.userData.spacefaceTags, true);
-      const children = object.children;
-      if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
-    }
-    complete = true;
-    return root;
-  } finally {
-    if (!complete) {
-      releaseStaticBatchGeometryTree(root);
-      for (const material of materials.values()) material.dispose?.();
-      root.clear();
-    }
-  }
-}
-
 function captureFlightTemplateBindings(root, bindings) {
   const indices = bindings.cookedNodes && new Map(bindings.cookedNodes.map((node, i) => [node, i]));
   const capture = (objects) => (objects || EMPTY_ARRAY)
@@ -15418,10 +15351,10 @@ function captureFlightTemplateBindings(root, bindings) {
   };
 }
 
-function restoreFlightTemplateBindings(root, paths, supplemental = null) {
+function restoreFlightTemplateBindings(root, paths, supplemental, markers) {
   if (!paths) return null;
   const restore = (items) => (items || EMPTY_ARRAY).map((path) =>
-    typeof path === 'number' ? supplemental?.cookedNodes?.[path] : findFlightTemplateObject(root, path));
+    typeof path === 'number' ? supplemental?.cookedNodes?.[path] : findFlightTemplateObject(root, path, markers));
   const bindings = createBindings();
   for (const key of ['driveFans', 'driveCores', 'drivePlumes', 'navLights', 'sensorSlits', 'armor', 'secondary', 'decals', 'lodDynamicDetails']) {
     bindings[key] = restore(paths[key]);
@@ -15480,43 +15413,21 @@ function objectAtRootPath(root, path) {
   return object;
 }
 
-// Marker â†’ object index per template instance root. findFlightTemplateObject
-// used to pay one full non-early-exit traverse per binding path (~30â€“80 whole
-// walks per instance inside one commit leg); the index mints that walk once
-// per root and the recreate stampers below insert their late markers so
-// first-match traversal order semantics are preserved.
-const flightTemplateObjectIndexes = new WeakMap();
-
-function flightTemplateObjectIndex(root) {
-  let index = flightTemplateObjectIndexes.get(root);
-  if (!index) {
-    index = new Map();
-    root.traverse((object) => {
-      const marker = object && object.userData ? object.userData.spacefaceFlightTemplatePath : null;
-      if (typeof marker === 'string' && !index.has(marker)) index.set(marker, object);
-    });
-    flightTemplateObjectIndexes.set(root, index);
-  }
-  return index;
+// Per-assembly index. Package recreation can add late markers, and the
+// first node in traversal order keeps precedence.
+function noteFlightTemplateMarker(markers, object) {
+  const marker = object.userData.spacefaceFlightTemplatePath;
+  if (typeof marker === 'string' && !markers.has(marker)) markers.set(marker, object);
 }
 
-function noteFlightTemplateMarker(root, object) {
-  const marker = object && object.userData ? object.userData.spacefaceFlightTemplatePath : null;
-  if (typeof marker !== 'string') return;
-  const index = flightTemplateObjectIndexes.get(root);
-  if (index && !index.has(marker)) index.set(marker, object);
-}
-
-function findFlightTemplateObject(root, path) {
+function findFlightTemplateObject(root, path, markers) {
   if (!root || !Array.isArray(path)) return null;
-  const marker = path.join('/');
-  const found = flightTemplateObjectIndex(root).get(marker) || null;
-  // Index entries outlive the object's own detach â€” package strips remove
-  // subtrees through this same lookup and reparents leave stale rows behind
-  // (interior nodes of a stripped subtree keep their .parent, so a bare
-  // parent check is not enough). Only a hit still reachable from root is
-  // real; a corpse must not shadow whatever the path resolves to now.
-  if (found && objectPathFromRoot(root, found) != null) return found;
+  const found = markers.get(path.join('/'));
+  // A stripped package can leave a detached subtree in the index. Only
+  // ancestors are needed here, not an array of every sibling ordinal.
+  for (let node = found; node; node = node.parent) {
+    if (node === root) return found;
+  }
   return objectAtRootPath(root, path);
 }
 
