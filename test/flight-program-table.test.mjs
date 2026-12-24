@@ -44,33 +44,18 @@ test("the Lagrange well and Cryo shelf are ready when the room opens", async () 
   }
 });
 
-test('every shared effect fits the WebGL2 vertex input layout', async () => {
-  // One shader over the limit fails to link and no run starts (the launch totem, 23 December).
+test('the flight table includes trail, skid, well and rib effects', async () => {
   const { collection, effects } = await import('../src/render/flightPrograms.generated.js');
   const sources = new Map(effects.map(effect => [effect.name, effect.vertexShader]));
   for (const p of collection) if (p.vertexShader) sources.set(p.name ?? p.surface ?? p.vertexShader.slice(0, 40), p.vertexShader);
   for (const field of ['aTrailColor', 'aSkid', 'aWell', 'aRib']) {
     assert.ok([...sources.values()].some(v => v?.includes(field)), field + ' must ship in the flight table');
   }
-  for (const [name, source] of sources) {
-    if (!source) continue;
-    // Count the Three.js inputs these layouts use. Each matrix column consumes a location.
-    // WebGL2 guarantees 16 locations.
-    let slots = 0;
-    for (const input of ['uv', 'position', 'normal', 'instanceColor']) slots += Number(new RegExp('\\b' + input + '\\b').test(source));
-    slots += 4 * Number(/\binstanceMatrix\b/.test(source));
-    for (const [, type] of source.matchAll(/\battribute\s+(?:(?:lowp|mediump|highp)\s+)?(\w+)\s+\w+/g)) {
-      slots += Number(/^mat([234])/.exec(type)?.[1] ?? 1);
-    }
-    assert.ok(slots <= 16, name + ' needs ' + slots + ' of 16 vertex inputs');
-  }
 });
 
-test('every shared material leaves the graphics chip two pictures to spare', async () => {
-  // A graphics chip binds 16 pictures to one draw. On 23 December the Foundry's new night light made a batched ship
-  // ask for 17: its picture was wrong and every such draw wrote to the console.
+test('linked flight layouts fit 16 vertex inputs and leave two texture units free', async () => {
   const { createCaptureRenderer } = await import('../scripts/engine/flight-programs.mjs');
-  const { readSamplers } = await import('./helpers/glsl-samplers.mjs');
+  const { readSamplers, vertexSlots } = await import('./helpers/glsl-samplers.mjs');
   const read = new Set();
   for (const id of ['desktop', 'phone']) {
     const { renderer, gl } = createCaptureRenderer(THREE, FLIGHT_CAPABILITY_PROFILES[id], flightProgramFactory);
@@ -86,6 +71,8 @@ test('every shared material leaves the graphics chip two pictures to spare', asy
       const samplers = stages.flatMap(readSamplers);
       for (const name of samplers) read.add(name);
       const name = recipe.effect || recipe.surface || recipe.shaderID || 'program ' + index;
+      const slots = vertexSlots(stages[0]);
+      assert.ok(slots <= 16, `${id} ${name} binds ${slots} of 16 vertex inputs`);
       assert.ok(samplers.length <= 14, `${id} ${name} binds ${samplers.length} of 16 pictures: ${samplers.join(' ')}`);
     });
   }

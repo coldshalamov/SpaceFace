@@ -22,8 +22,8 @@
    "outputs": "8665f151b0ae4f00ffd108e7c7fe251cfb2f5111de4aa340c8172fb4f9786c26"
   },
   "archetypes": {
-   "inputs": "92dcb4a90ca8e3a0e005f25150416049989c03e0b0c2af6de025b8f5257e4717815dc7b0c13e3266399da9c2e7780ee2328056b2284bbe26d4627b35627981cb",
-   "outputs": "3fd329a0aa8cf290bc899ba65eb13c419975f227e81d8dab495fbf63290d7b31"
+   "inputs": "92dcb4a90ca8e3a0e005f25150416049989c03e0b0c2af6de025b8f5257e47179d6a3c9e28fa152db508ea4e837003d9726a7490c48aa8897fb9f11ca12d600c",
+   "outputs": "1db2d327cf5eae9e5e0f8273e86c9c5807874fe831e65aae13caa3c9001dea7d"
   },
   "encounters": {
    "inputs": "a315d39584453213ba681bb6211e4aa273b5099d42c30073f60330752fc6aa21",
@@ -62,7 +62,7 @@
    "outputs": "590bf65bb07d822ecb9a7877908f525f82dc7c8bb6d06f8b41630adbea17d946"
   },
   "game-graph": {
-   "inputs": "6b1c356b0f8eab72a69441717642295ea227c3497c44dc7765df2bf25fb354c4",
+   "inputs": "68cc2376ac2d0f67240c9da46b01d433deed12d8b1985b962fb10d22cea28ae2",
    "outputs": "5550bc17d65b6ba7e7ea6bb0db5417380cfbf79bcce77cb6cb0886a696976c55"
   },
   "modulepreload": {
@@ -78,7 +78,7 @@
    "outputs": "142cde9be35844da81023a3106b51a504346fbc65646e3a278580471a9b3a6f6"
   },
   "code-index": {
-   "inputs": "6beb7b383347f8a68f78eb18e97157164ab9da93dd456d511f0839a229d6cc6f",
+   "inputs": "4b6d5acf027a714bccc2dadabe5ccc0fa64eecd2d194501e3d214a3fb1e2e0dc",
    "outputs": "cb52c1eb8b81aa31ab1af9a38e0fb2c7f4922b2cf16100302a233c0775e08766"
   },
   "foundry-light-bake": {

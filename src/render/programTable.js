@@ -204,7 +204,7 @@ export function selectFlightProgram(p) {
 
 // Three's fallback scan counts inactive skin, morph and UV declarations. The
 // flight layouts use at most 5 instance slots, position/normal/tangent/UV/colour,
-// and up to five authored channels. Leave deformed/special layouts on Three.
+// and six authored channels on painted hulls (16 locations total).
 function stockVertexLayout(p) {
   return p.skinning || p.morphTargets || p.instancingMorph || p.vertexUv1s || p.vertexUv2s || p.vertexUv3s;
 }
@@ -212,7 +212,9 @@ function stockVertexLayout(p) {
 function flightVertexLayout(p) {
   if (stockVertexLayout(p)) return false;
   const declarations = p.vertexShader.match(/\battribute\s+[^;]+;/g) || [];
-  return declarations.length <= 5 && declarations.every(s => !/\bmat|,|\[/.test(s));
+  const paintedHull = p.vertexShader.includes('attribute vec3 sfHullPosition;')
+    && p.vertexShader.includes('attribute vec4 sfBodyPaint;');
+  return declarations.length <= (paintedHull ? 6 : 5) && declarations.every(s => !/\bmat|,|\[/.test(s));
 }
 
 // Authored vertex hooks which follow a stock <project_vertex> must use the
@@ -287,7 +289,9 @@ function sourceParameters(p) {
     recipe.shaderType = 'diffuse';
     if (p.flightNormals) diffuseMapLayout(recipe);
   }
-  if (p.batching && p.flightLayout) recipe.batchingColor = true;
+  // Surface batches already fetch paint from the finish table. Forcing an
+  // unused second tint table here would cost the fifteenth sampler.
+  if (p.batching && p.flightLayout && !p.vertexShader.includes('batchingFinishTexture')) recipe.batchingColor = true;
   if (p.shaderID === 'physical') {
     recipe.defines = { ...p.defines, STANDARD: '', PHYSICAL: '' };
     if (p.flightSurface) recipe.clearcoat = true;
@@ -697,7 +701,7 @@ function expandVertex(p, block) {
         ShaderChunk.color_vertex.replace('sfVertexFeatureFlags.y > 0.5',
           'sfVertexFeatureFlags.y > 0.5 && sfVertexFeatureFlags.z > 0.5'));
     }
-    if (p.batching) {
+    if (p.batching && !p.vertexShader.includes('batchingFinishTexture')) {
       p.vertexShader = 'uniform bool sfBatchTint;\n' + p.vertexShader.replace('#include <color_vertex>',
         ShaderChunk.color_vertex.replace('vColor *= getBatchingColor', 'if (sfBatchTint) vColor *= getBatchingColor'));
     }
