@@ -1,6 +1,6 @@
 // Retained visibility queries over PresentationWorld's render-owned spatial grid.
 // Results are deterministic by stable entity ID and carry slot-generation snapshots.
-import { PRESENTATION_FLAGS, PRESENTATION_DIRTY } from './presentationWorld.js';
+import { PRESENTATION_FLAGS, PRESENTATION_DIRTY, cellInCoverage } from './presentationWorld.js';
 import { segmentTouchesView } from './entityViewSyncBand.js';
 
 const INVALID_SLOT = -1;
@@ -42,7 +42,7 @@ export function createPresentationQueries(world) {
   const entryCandidates = [];
   let motionEpoch = -1;
   let sweepAdmitted = false;
-  const coverage = { revision: -1 };
+  const coverage = { dirty: true };
   const visibleSlots = [];
   const visibleGenerations = [];
   const newlyVisibleSlots = [];
@@ -156,11 +156,27 @@ export function createPresentationQueries(world) {
     return survey;
   }
 
-  function sameContacts(ids) {
-    if (!ids) return !retainedContacts.length;
-    if (ids.length !== retainedContacts.length) return false;
-    for (let i = 0; i < ids.length; i++) if (ids[i] !== retainedContacts[i]) return false;
-    return true;
+  function refreshContacts(contacts) {
+    // A grid relink can reorder the same contacts. Compare membership,
+    // keeping the collision survey's own draw order intact.
+    const count = contacts?.slots.length || 0;
+    let changed = count !== retainedContacts.length;
+    for (let i = 0; i < retainedContacts.length; i++) {
+      const slot = retainedContacts[i];
+      if (contacts?.marks[slot] === 1) continue;
+      changed = true;
+      // An off-grid departure can remove a candidate entirely.
+      if (!cellInCoverage(coverage, world.cellX?.[slot], world.cellZ?.[slot])) coverage.dirty = true;
+    }
+    if (!changed) return true;
+    retainedContacts.length = count;
+    for (let i = 0; i < count; i++) {
+      const slot = retainedContacts[i] = contacts.slots[i];
+      // Either sign of the last epoch means this contact already has
+      // a candidate slot. Its visibility still needs an exact test.
+      if (!epoch || Math.abs(marks[slot]) !== epoch) coverage.dirty = true;
+    }
+    return false;
   }
 
   function hide(slot, generation) {
@@ -186,16 +202,10 @@ export function createPresentationQueries(world) {
     return result;
   }
 
-  function orderCandidates(contacts, playerId, layoutVersion) {
+  function orderCandidates(playerId, layoutVersion) {
     world.collectSpecialSlots(collected);
     for (let i = 0; i < entryCandidates.length; i++) collected.push(entryCandidates[i]);
-    retainedContacts.length = 0;
-    if (contacts) {
-      for (let i = 0; i < contacts.slots.length; i++) {
-        retainedContacts.push(contacts.ids[i]);
-        collected.push(contacts.slots[i]);
-      }
-    }
+    for (let i = 0; i < retainedContacts.length; i++) collected.push(retainedContacts[i]);
     const playerSlot = Number.isSafeInteger(playerId) ? world.getSlotForEntityId(playerId) : INVALID_SLOT;
     if (playerSlot >= 0) collected.push(playerSlot);
 
@@ -274,8 +284,8 @@ export function createPresentationQueries(world) {
     const layoutVersion = Number.isFinite(world.layoutVersion) ? world.layoutVersion : -1;
     const maxRadius = Number.isFinite(world.maxRadius) ? world.maxRadius : 0;
     const boundCount = world.boundCount | 0;
-    const sameExtras = retainCache.primed && retainCache.playerId === playerId && sameContacts(contacts?.ids);
-    const retainKeyMatches = sameExtras && !expireSweep && entryCandidates.length === 0
+    const samePlayer = retainCache.primed && retainCache.playerId === playerId;
+    const retainKeyMatches = refreshContacts(contacts) && samePlayer && !expireSweep && entryCandidates.length === 0
         && retainCache.layoutVersion === layoutVersion
         && retainCache.maxRadius === maxRadius
         && retainCache.boundCount === boundCount
@@ -327,12 +337,12 @@ export function createPresentationQueries(world) {
     // Retain only the broad phase. Crossing a cell edge or changing which
     // roots are bound/special requires a new collection. A swept entry is
     // valid for one frame only and must never seed a reusable list.
-    if (!sameExtras || entryCandidates.length) coverage.revision = -1;
+    if (!samePlayer || entryCandidates.length) coverage.dirty = true;
     if (world.collectSpatialBounds(
       centerX - halfX - maxRadius, centerX + halfX + maxRadius,
       centerZ - halfZ - maxRadius, centerZ + halfZ + maxRadius,
       collected, entryCandidates.length ? null : coverage,
-    ) !== null) orderCandidates(contacts, playerId, layoutVersion);
+    ) !== null) orderCandidates(playerId, layoutVersion);
 
     let visibleCount = 0;
     for (let i = 0; i < candidateSlots.length; i++) {

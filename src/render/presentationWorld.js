@@ -35,6 +35,10 @@ const INVALID_CELL = -0x80000000;
 const MIN_CELL_INDEX = -0x7fffffff;
 const MAX_CELL_INDEX = 0x7fffffff;
 
+export function cellInCoverage(coverage, x, z) {
+  return x >= coverage.x0 && x <= coverage.x1 && z >= coverage.z0 && z <= coverage.z1;
+}
+
 function clampCellIndex(value) {
   if (value > MAX_CELL_INDEX) return MAX_CELL_INDEX;
   if (value < MIN_CELL_INDEX) return MIN_CELL_INDEX;
@@ -151,9 +155,9 @@ export function createPresentationWorld(options = {}) {
   let boundCount = 0;
   let freeCount = 0;
   let specialCount = 0;
-  // Only bound rows can enter the sorted visibility query. Moving within
-  // one cell changes the exact test but leaves the candidate list intact.
-  let candidateRevision = 0;
+  // Only one sorted query can own a grid shortcut. A second camera
+  // replaces the owner, never inherits the previous camera's coverage.
+  let retainedCoverage = null;
   let maxRadius = 0;
   // Deferred recompute: a retire burst that kills the max-holder repeatedly used to
   // pay one O(activeCount) rescan per retire; the flag collapses a burst into one
@@ -378,7 +382,7 @@ export function createPresentationWorld(options = {}) {
       if (position >= 0) return;
       world.specialPositions[slot] = specialCount;
       world.specialSlots[specialCount++] = slot;
-      if (world.meshRefs[slot]) candidateRevision++;
+      if (world.meshRefs[slot]) retainedCoverage = null;
       return;
     }
     if (position < 0 || position >= specialCount) return;
@@ -388,7 +392,7 @@ export function createPresentationWorld(options = {}) {
     world.specialPositions[lastSlot] = position;
     world.specialPositions[slot] = INVALID_INDEX;
     specialCount = lastPosition;
-    if (world.meshRefs[slot]) candidateRevision++;
+    if (world.meshRefs[slot]) retainedCoverage = null;
   }
 
   function removeFromGrid(slot) {
@@ -414,7 +418,14 @@ export function createPresentationWorld(options = {}) {
   function insertIntoGrid(slot) {
     const cx = clampCellIndex(Math.floor(world.x[slot] / cellSize));
     const cz = clampCellIndex(Math.floor(world.z[slot] / cellSize));
-    if (world.cellX[slot] === cx && world.cellZ[slot] === cz) return;
+    const oldX = world.cellX[slot], oldZ = world.cellZ[slot];
+    if (oldX === cx && oldZ === cz) return;
+    // Reordering grid chains is immaterial to stable ID order. Only a
+    // bound row crossing the collected perimeter changes the candidate set.
+    if (retainedCoverage && world.meshRefs[slot]
+        && cellInCoverage(retainedCoverage, oldX, oldZ) !== cellInCoverage(retainedCoverage, cx, cz)) {
+      retainedCoverage = null;
+    }
     removeFromGrid(slot);
     let column = gridColumns.get(cx);
     if (!column) {
@@ -429,7 +440,6 @@ export function createPresentationWorld(options = {}) {
     if (head !== undefined) world.cellPrev[head] = slot;
     column.set(cz, slot);
     diagnostics.spatialMoves++;
-    if (world.meshRefs[slot]) candidateRevision++;
   }
 
   function writePoseScalars(slot, x, y, z, rot, bank, pitch, moving, turned) {
@@ -706,7 +716,7 @@ export function createPresentationWorld(options = {}) {
     removeActive(slot);
     if (maxRadius > 0 && retiredRadius === maxRadius) maxRadiusDirty = true;
     if (world.meshRefs[slot]) {
-      candidateRevision++;
+      retainedCoverage = null;
       boundCount = Math.max(0, boundCount - 1);
     }
     world.pendingMeshBindings.delete(slot);
@@ -919,7 +929,7 @@ export function createPresentationWorld(options = {}) {
     const boundEntity = entity || world.entityRefs[slot] || null;
     if (world.meshRefs[slot] !== mesh || world.boundEntityRefs[slot] !== boundEntity) {
       if (!world.meshRefs[slot]) {
-        candidateRevision++;
+        retainedCoverage = null;
         boundCount++;
       }
       world.meshRefs[slot] = mesh;
@@ -949,7 +959,7 @@ export function createPresentationWorld(options = {}) {
     const slot = typeof source === 'object' ? slotForHandle(source) : byId.get(source);
     if (slot === undefined || slot < 0 || !world.meshRefs[slot]
       || mesh && world.meshRefs[slot] !== mesh) return false;
-    candidateRevision++;
+    retainedCoverage = null;
     world.meshRefs[slot] = null;
     world.boundEntityRefs[slot] = null;
     world.visible[slot] = 0;
@@ -1289,9 +1299,10 @@ export function createPresentationWorld(options = {}) {
     const minCellZ = clampCellIndex(Math.floor(finite(minZ) / cellSize));
     const maxCellZ = clampCellIndex(Math.floor(finite(maxZ) / cellSize));
     if (coverage) {
-      if (coverage.revision === candidateRevision && coverage.x0 === minCellX && coverage.x1 === maxCellX
+      if (coverage === retainedCoverage && !coverage.dirty && coverage.x0 === minCellX && coverage.x1 === maxCellX
           && coverage.z0 === minCellZ && coverage.z1 === maxCellZ) return null;
-      coverage.revision = candidateRevision;
+      retainedCoverage = coverage;
+      coverage.dirty = false;
       coverage.x0 = minCellX;
       coverage.x1 = maxCellX;
       coverage.z0 = minCellZ;

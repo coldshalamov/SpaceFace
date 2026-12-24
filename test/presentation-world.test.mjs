@@ -464,6 +464,41 @@ test('camera pans reuse the same grid coverage but reevaluate exact visibility',
   assert.deepEqual(sweep(12), [2, 3], 'an expanded radius reaches the camera inside the same cells');
 });
 
+test('cell relinks inside a view preserve its candidates but contact and camera changes still decide visibility', () => {
+  const world = createPresentationWorld({ cellSize: 64 });
+  const ship = entity(5, { x: 10 }), edge = entity(3, { x: 186 }), far = entity(1, { x: -600 });
+  for (const body of [ship, edge, far]) {
+    world.allocateEntity(body, 1);
+    bind(world, body);
+  }
+  const main = createPresentationQueries(world);
+  const other = createPresentationQueries(world);
+  const view = (x, ids = [], query = main) => query.query({
+    bounds: { x, z: 0, halfX: 128, halfZ: 40 },
+    contactIds: new Set(ids),
+  }).visibleSlots.map(slot => world.entityIds[slot]);
+  const move = (body, x) => {
+    body.pos.x = x;
+    world.refreshVisibleEntity(world.getSlotForEntityId(body.id), body);
+  };
+  let collections = 0;
+  const collect = world.collectSpecialSlots;
+  world.collectSpecialSlots = out => { collections++; return collect(out); };
+  assert.deepEqual(view(0), [5]);
+  move(ship, 75);
+  move(far, -540);
+  assert.deepEqual(view(1, [3, 5]), [3, 5]);
+  assert.deepEqual(view(2, [5, 3]), [3, 5]);
+  assert.deepEqual(view(3), [5]);
+  assert.equal(collections, 1, 'neither mover crossed the perimeter and contacts were already candidates');
+  assert.deepEqual(view(-540, [], other), [1]);
+  move(far, 90);
+  assert.deepEqual(view(2), [1, 5], 'a second camera cannot retain a stale list for the first');
+  move(ship, 250);
+  assert.deepEqual(view(1), [1], 'the old cell left the retained set');
+  assert.deepEqual(view(0, [5]), [1, 5], 'an off-grid contact still bypasses the rectangle');
+});
+
 test('PresentationQueries admit a contact-band body the camera rectangle excludes', () => {
   const world = createPresentationWorld({ capacity: 8, cellSize: 64 });
   const payload = entity(50, { type: 'payload', x: 500 });
