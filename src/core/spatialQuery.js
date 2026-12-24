@@ -4,7 +4,7 @@ import { entityIndexLane, entityIndexMarked, entityIndexReady } from './entityIn
 import { entityListPosition } from './entityQuery.js';
 import { isPlainBoundBullet, projectileStoreFor } from './projectileFlight.js';
 import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
-import { dressingStaticLayerFor } from '../world/solidDressing.js';
+import { dressingStaticLayerFor } from '../world/dressingTable.js';
 
 // Each changed slot joins the existing per-query exception list until the
 // next counting sort. Bound that extra work even in a dense projectile wave.
@@ -596,7 +596,8 @@ function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0, 
   const includeShots = (mask & OTHER) && !(mask & SOLID);
   gatherLayer(query, query, request, out);
   if (includeShots) gatherLayer(query, query.shots, request, out);
-  if (mask & (MASS | OTHER | PICKUP | DRESSING)) gatherLayer(query, query.cover, request, coverOut);
+  // Pickups, like craft, always live in the movable lane.
+  if (mask & (MASS | OTHER | DRESSING)) gatherLayer(query, query.cover, request, coverOut);
   const checkCover = query.mayOverlap || query.cover.roster !== query.binnedCover;
   if (query.spawned.size) for (const body of query.spawned) {
     if (!checkCover || !query.cover.members.has(body)) appendCandidate(body, false, request, out);

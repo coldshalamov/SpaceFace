@@ -72,8 +72,7 @@ import {
   promoteFarActor,
   queryFarActorCorridor,
 } from '../world/farActorTable.js';
-import { dressingStaticLayerFor } from '../world/solidDressing.js';
-import { getDressingRow } from '../world/dressingTable.js';
+import { dressingStaticLayerFor, getDressingRow } from '../world/dressingTable.js';
 import { flyProjectiles, projectileStoreFor, projectileStoreOf, projectileRadius, projectileDamage, stampHitBolt } from './projectileFlight.js';
 import { preloadLaneCore } from './crowdCore/loader.js';
 import { observeAppliedImpulse } from '../combat/stuntEvidence.js';
@@ -1261,7 +1260,7 @@ export const physics = {
     }
     if (this._sg02 && typeof this._sg02.syncFromEntityLayers === 'function' && activity) {
       // Solid dressing rows ride the static layer without entityList membership
-      // (solidDressing.js); the folded version reconciles on either membership change.
+      // (dressingTable.js); the folded version reconciles on either membership change.
       const layer = dressingStaticLayerFor(
         state,
         activity.physicsStatics,
