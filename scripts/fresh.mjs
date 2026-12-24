@@ -21,7 +21,7 @@ import {
   copyFileSync, existsSync, globSync, mkdirSync, mkdtempSync,
   readFileSync, rmSync, statSync, writeFileSync,
 } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(import.meta.dirname, '..');
@@ -208,7 +208,7 @@ export function shaderText(text) {
 }
 const isLiteral = pattern => !/[*?[\]]/.test(pattern);
 
-function matchGlob(pattern, path) {
+function compileGlob(pattern) {
   let re = '^';
   for (let i = 0; i < pattern.length; i++) {
     const c = pattern[i];
@@ -218,23 +218,33 @@ function matchGlob(pattern, path) {
     } else if (c === '?') re += '[^/]';
     else re += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
   }
-  return new RegExp(re + '$').test(path);
+  return new RegExp(re + '$');
 }
 
 class WorkTreeSource {
   constructor(rootDir) { this.rootDir = rootDir; this.cache = new Map(); this.patterns = new Map(); }
   filesFor(pattern) {
     if (!this.patterns.has(pattern)) {
-      this.patterns.set(pattern, globSync(pattern, { cwd: this.rootDir })
-        .map(p => p.replaceAll('\\', '/'))
-        .filter(p => {
-          try { return statSync(join(this.rootDir, p)).isFile(); } catch { return false; }
-        }).sort());
+      // Directory entries already know their type. Stat only symlinks and
+      // literal paths, instead of issuing a second syscall for each source.
+      const file = path => statSync(path, { throwIfNoEntry: false })?.isFile();
+      const paths = isLiteral(pattern)
+        ? (file(join(this.rootDir, pattern)) ? [pattern] : [])
+        : globSync(pattern, { cwd: this.rootDir, withFileTypes: true })
+          .filter(d => d.isFile() || (d.isSymbolicLink() && file(join(d.parentPath, d.name))))
+          .map(d => relative(this.rootDir, join(d.parentPath, d.name)).replaceAll('\\', '/')).sort();
+      this.patterns.set(pattern, paths);
     }
     return this.patterns.get(pattern);
   }
   prefetch() {}
-  clear() { this.cache.clear(); this.patterns.clear(); }
+  refreshOutputs(row, previous) {
+    // A generator may add or drop a whole glob of outputs. Re-enumerate
+    // membership, retaining bytes hashed for other products in this run.
+    this.patterns.clear();
+    for (const path of previous) this.cache.delete(path);
+    for (const path of expandPatterns(row.outputs, this)) this.cache.delete(path);
+  }
   shaderDigestOf(path) { return sha256(shaderText(this.readText(path))); }
   digestOf(path) {
     if (!this.cache.has(path)) {
@@ -252,7 +262,7 @@ class WorkTreeSource {
 class HeadSource {
   constructor(ref) {
     this.ref = ref;
-    this.paths = [];
+    this.patterns = new Map();
     this.blobs = new Map();
     const res = spawnSync('git', ['ls-tree', '-r', '-z', ref], {
       cwd: ROOT, windowsHide: true, maxBuffer: 64 << 20,
@@ -264,13 +274,21 @@ class HeadSource {
       const tab = entry.indexOf('\t');
       const meta = entry.slice(0, tab).split(' ');
       const path = entry.slice(tab + 1);
-      this.paths.push(path);
       this.blobs.set(path, meta[2]);
     }
     this.blobDigest = new Map();
     this.shaderDigest = new Map();
   }
-  filesFor(pattern) { return this.paths.filter(p => matchGlob(pattern, p)).sort(); }
+  filesFor(pattern) {
+    if (isLiteral(pattern)) return this.blobs.has(pattern) ? [pattern] : [];
+    if (!this.patterns.has(pattern)) {
+      const re = compileGlob(pattern);
+      const paths = [];
+      for (const path of this.blobs.keys()) if (re.test(path)) paths.push(path);
+      this.patterns.set(pattern, paths.sort());
+    }
+    return this.patterns.get(pattern);
+  }
   prefetch(paths, shaders = []) {
     const shaderShas = new Set(shaders.map(p => this.blobs.get(p)));
     const wanted = [...new Set([...paths.map(p => this.blobs.get(p)), ...shaderShas].filter(Boolean))]
@@ -295,7 +313,6 @@ class HeadSource {
       off = nl + 1 + size + 1;
     }
   }
-  clear() {}
   shaderDigestOf(path) { return this.shaderDigest.get(this.blobs.get(path)) ?? null; }
   digestOf(path) {
     const sha = this.blobs.get(path);
@@ -465,7 +482,7 @@ async function writeWorkTree(rootDir, { only, cheap, also }) {
       failures++;
       break;
     }
-    source.clear();
+    source.refreshOutputs(row, ev.outputPaths);
     const done = rowDigests(row, source);
     manifestRows[row.id] = { inputs: done.inputs, outputs: done.outputs };
     changed = true;
