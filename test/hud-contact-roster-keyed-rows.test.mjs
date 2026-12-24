@@ -1,3 +1,4 @@
+import { HudDocument } from './helpers/hud-fake-dom.mjs';
 // The contacts strip used to rebuild its whole subtree (`innerHTML = ''` + per-row innerHTML +
 // per-row addEventListener) on nearly every 5 Hz sample, because its signature guard embedded
 // Math.round(dist) / Math.round(closingSpeed) — values that tick constantly while the player flies.
@@ -111,10 +112,11 @@ test('stable active Massline controls do not rewrite their accessible label at H
     assert.equal(controls.getAttribute('tabindex'), '0', 'the socket stays keyboard reachable');
     const labelBefore = controls.getAttribute('aria-label');
     const tipBefore = controls.getAttribute('data-why');
-    // Tests follow f10cd0fe03 (HUD-POWER-BAR): the Line socket's accessible name carries every live
-    // key it answers to, including the Line's current binding.
-    assert.match(labelBefore, /Rope.*\bF\b/, 'the accessible name carries the live Massline keys');
-    assert.match(tipBefore, /Rope/, 'the socket still explains its verb');
+    // Once attached the same key releases the load. Reeling has separate bindings.
+    assert.match(labelBefore, /Active.*Let go.*\bF\b.*REEL IN.*PAY OUT/s,
+      'the accessible name carries the live release and reel controls');
+    assert.match(tipBefore, /Let go.*Release the line.*Press F again to let go/s,
+      'the socket explains how to throw the load');
 
     let ariaLabelWrites = 0;
     let tipWrites = 0;
@@ -138,7 +140,7 @@ test('stable active Massline controls do not rewrite their accessible label at H
 });
 
 test('a contact leaving removes only its row; the row that replaces it is the only new node', () => {
-  const fx = mountHudFixture();
+  const fx = mountHudFixture({ navigating: true });
   try {
     fx.step(24);
     const before = rowsByName(fx);
@@ -242,7 +244,7 @@ test('in a fight a contact row shows range pips and no speed, then calm restores
 });
 
 test('clicking a row reorders retained nodes and moves the selected class', () => {
-  const fx = mountHudFixture();
+  const fx = mountHudFixture({ navigating: true });
   try {
     fx.step(24);
     const before = rowsByName(fx);
@@ -303,7 +305,10 @@ test('tracked Cinder Contacts keeps the original recoverable hull and both livin
     fx.add(wreck(104, 3570, 'Other marked-looking wreck')).occupantGeneration = 421;
     // Real main mirror has mission records and live incarnations, without the aftermath sector map.
     fx.step(24);
-    assert.ok(names(fx).includes('Cinder One · marked Wasp'));
+    const card = fx.document.querySelector('.sf-target');
+    assert.notEqual(card.style.display, 'none');
+    assert.match(card.querySelector('.sf-target__name').textContent, /^Cinder One · marked Wasp/);
+    assert.ok(!names(fx).includes('Cinder One · marked Wasp'), 'the roster does not repeat the selected Wasp');
     assert.ok(names(fx).includes('Cinder Three · marked Wasp'));
     assert.equal(rows(fx).length, 5);
     const row = rowsByName(fx).get(label);
@@ -398,7 +403,7 @@ test('an explicit Contacts pin opens without a lock before the worker can echo t
 });
 
 test('the strip renders correctly again after hiding and revealing', () => {
-  const fx = mountHudFixture();
+  const fx = mountHudFixture({ navigating: true });
   try {
     fx.step(24);
     const preHideDistance = distanceOf(rowsByName(fx).get('Selected Wreck'));
@@ -454,7 +459,7 @@ test('a contact changing state replaces its sf-cs-- class instead of stacking on
 });
 
 test('a derelict resolving from unscanned to scanned rewrites only its detail line', () => {
-  const fx = mountHudFixture();
+  const fx = mountHudFixture({ navigating: true });
   try {
     fx.step(24);
     const before = rowsByName(fx);
@@ -501,7 +506,7 @@ test('a contact carrying a hull defId resolves its class glyph through the ship 
 });
 
 test('the HUD fixture clones DOM state without sharing descendants or listeners', () => {
-  const document = new HudDocument();
+  const document = new HudDocument({ writeSpy: WRITE_SPY });
   const source = document.createElementNS('http://www.w3.org/2000/svg', 'g');
   source.setAttribute('stroke', 'currentColor');
   source.setAttribute('class', 'original');
@@ -554,7 +559,7 @@ test('the HUD fixture clones DOM state without sharing descendants or listeners'
 });
 
 test('the HUD fixture transfers fragment children once and counts element siblings', () => {
-  const document = new HudDocument(), fragment = document.createDocumentFragment();
+  const document = new HudDocument({ writeSpy: WRITE_SPY }), fragment = document.createDocumentFragment();
   const first = document.createElement('i'), second = document.createElement('i');
   fragment.append('lead', first, second);
   const parent = document.createElement('div');
@@ -605,7 +610,9 @@ const WRITE_SPY = {
   off() { this.root = null; this.count = 0; },
 };
 
-function mountHudFixture() {
+// Navigation suppresses the separate target card for an ordinary wreck.
+// In that state Contacts itself displays the selected wreck, including its scan detail.
+function mountHudFixture({ navigating = false } = {}) {
   const globals = {
     document: globalThis.document,
     window: globalThis.window,
@@ -613,7 +620,7 @@ function mountHudFixture() {
     getComputedStyle: globalThis.getComputedStyle,
   };
   WRITE_SPY.off();
-  const document = new HudDocument();
+  const document = new HudDocument({ writeSpy: WRITE_SPY });
   const ui = document.createElement('div');
   ui.id = 'ui-root';
   const root = document.createElement('div');
@@ -675,7 +682,8 @@ function mountHudFixture() {
     input: { actions: {}, autoFire: false },
     missions: { active: [] },
     story: { beatIndex: -1 },
-    nav: {}, world: { currentSectorId: 'helios', scanPings: {} },
+    nav: navigating ? { waypoint: { kind: 'navigation', label: 'Helios Beacon', pos: { x: 900, z: 0 } } } : {},
+    world: { currentSectorId: 'helios', scanPings: {} },
     simTime: 0, tick: 0,
   };
   const bus = createBus();
@@ -742,289 +750,4 @@ function wreck(id, x, callsign) {
     pos: { x, y: 0, z: 0 }, vel: { x: 20, z: 0 }, radius: 10,
     data: { callsign, scanned: false },
   };
-}
-
-// --- minimal DOM shim (mirrors test/hud-contact-roster-visibility.test.mjs) --------------------
-class HudClassList {
-  constructor(owner) { this.owner = owner; this.values = new Set(); }
-  reset(value) { this.values = new Set(String(value || '').split(/\s+/).filter(Boolean)); }
-  add(...values) { values.forEach((value) => this.values.add(value)); }
-  remove(...values) { values.forEach((value) => this.values.delete(value)); }
-  contains(value) { return this.values.has(value); }
-  toggle(value, force) {
-    const active = force === undefined ? !this.values.has(value) : !!force;
-    if (active) this.values.add(value); else this.values.delete(value);
-    return active;
-  }
-}
-
-class HudStyle {
-  setProperty(name, value) { this[name] = String(value); }
-  removeProperty(name) { delete this[name]; }
-}
-
-class HudText {
-  constructor(text) { this.nodeType = 3; this._text = text; this.parentNode = null; }
-  get textContent() { return this._text; }
-  set textContent(value) { this._text = String(value); }
-  cloneNode() { return new HudText(this._text); }
-}
-
-class HudElement {
-  constructor(document, tagName, namespaceURI = 'http://www.w3.org/1999/xhtml') {
-    this.ownerDocument = document;
-    this.namespaceURI = namespaceURI;
-    this.tagName = String(tagName).toUpperCase();
-    this.nodeType = 1;
-    this.children = [];
-    this.childNodes = this.children;
-    this.parentNode = null;
-    this.style = new HudStyle();
-    this.dataset = {};
-    this.attributes = new Map();
-    this.classList = new HudClassList(this);
-    this._className = '';
-    this._innerHTML = '';
-    this._listeners = new Map();
-    this.id = '';
-    this.hidden = false;
-    this.rebuildCount = 0;
-    this.isConnected = true;
-    this.offsetWidth = 1;
-  }
-  get childElementCount() { return this.children.filter(child => child.nodeType === 1).length; }
-  get firstElementChild() { return this.children.find(child => child.nodeType === 1) || null; }
-  get parentElement() { return this.parentNode?.nodeType === 1 ? this.parentNode : null; }
-  get className() { return this._className; }
-  set className(value) { this._className = String(value || ''); this.classList.reset(this._className); }
-  cloneNode(deep = false) {
-    const clone = new HudElement(this.ownerDocument, this.tagName, this.namespaceURI);
-    for (const [name, value] of this.attributes) clone.setAttribute(name, value);
-    // The shim stores these reflected properties separately from its attribute map.
-    clone.id = this.id;
-    clone.className = [...this.classList.values].join(' ');
-    clone.hidden = this.hidden;
-    Object.assign(clone.style, this.style);
-    Object.assign(clone.dataset, this.dataset);
-    // Like the DOM, clones are detached and never inherit addEventListener handlers.
-    if (deep) {
-      clone._innerHTML = this._innerHTML;
-      for (const child of this.children) clone.appendChild(child.cloneNode(true));
-    }
-    return clone;
-  }
-  get innerHTML() { return this._innerHTML; }
-  set innerHTML(value) {
-    this._innerHTML = String(value || '');
-    if (this.classList.contains('sf-overview') && this._innerHTML === '') this.rebuildCount += 1;
-    this.children.length = 0;
-    parseMarkup(this, this._innerHTML);
-  }
-  get textContent() { return this.children.map((child) => child.textContent).join(''); }
-  set textContent(value) {
-    // Instrumentation: count text writes inside the roster so cadence can be asserted without
-    // depending on the teardown this rewrite removed.
-    if (WRITE_SPY.root && WRITE_SPY.root.contains(this)) WRITE_SPY.count += 1;
-    this._innerHTML = '';
-    this.children.length = 0;
-    if (value != null && String(value) !== '') this.appendChild(new HudText(String(value)));
-  }
-  // Real appendChild DETACHES first, so appending a live node MOVES it. Without this the shim
-  // duplicates any node a reconciler reorders.
-  appendChild(child) {
-    if (child.nodeType === 11) {
-      for (const descendant of [...child.children]) this.appendChild(descendant);
-      return child;
-    }
-    if (child.parentNode) child.parentNode.removeChild(child);
-    child.parentNode = this; this.children.push(child); return child;
-  }
-  insertBefore(child, reference) {
-    if (reference == null) return this.appendChild(child);
-    let index = this.children.indexOf(reference);
-    if (index < 0) throw new Error('Reference node is not a child of this parent');
-    if (child.nodeType === 11) {
-      for (const descendant of [...child.children]) this.insertBefore(descendant, reference);
-      return child;
-    }
-    if (child === reference) return child;
-    if (child.parentNode) {
-      const oldParent = child.parentNode;
-      const oldIndex = oldParent.children.indexOf(child);
-      oldParent.removeChild(child);
-      if (oldParent === this && oldIndex < index) index--;
-    }
-    child.parentNode = this;
-    this.children.splice(index, 0, child);
-    return child;
-  }
-  replaceChildren(...children) {
-    for (const child of this.children) child.parentNode = null;
-    this.children.length = 0;
-    children.forEach((child) => this.appendChild(child));
-  }
-  // Real append() stringifies non-node children into text nodes — the Speed Dial mixes
-  // (element, 'wu/s') and the bare shim used to die on the string.
-  append(...children) {
-    children.forEach((child) => this.appendChild(
-      typeof child === 'object' && child !== null ? child : new HudText(String(child))));
-  }
-  prepend(child) { child.parentNode = this; this.children.unshift(child); return child; }
-  removeChild(child) {
-    const i = this.children.indexOf(child);
-    if (i >= 0) this.children.splice(i, 1);
-    if (child.parentNode === this) child.parentNode = null;
-    return child;
-  }
-  remove() {
-    if (this.parentNode) this.parentNode.removeChild(this);
-    this.isConnected = false;
-  }
-  setAttribute(name, value) {
-    const text = String(value);
-    this.attributes.set(name, text);
-    if (name === 'id') this.id = text;
-    if (name === 'class') this.className = text;
-    if (name === 'style') parseStyle(this.style, text);
-    if (name.startsWith('data-')) this.dataset[dataKey(name.slice(5))] = text;
-  }
-  getAttribute(name) { return this.attributes.get(name) ?? null; }
-  removeAttribute(name) { this.attributes.delete(name); }
-  addEventListener(type, fn) {
-    if (!this._listeners.has(type)) this._listeners.set(type, []);
-    this._listeners.get(type).push(fn);
-  }
-  removeEventListener(type, fn) {
-    const list = this._listeners.get(type) || [];
-    const i = list.indexOf(fn);
-    if (i >= 0) list.splice(i, 1);
-  }
-  dispatch(type, fields = {}) {
-    const event = { type, target: this, currentTarget: this, detail: 0, defaultPrevented: false,
-      preventDefault() { this.defaultPrevented = true; }, ...fields };
-    for (const fn of this._listeners.get(type) || []) fn(event);
-    return event;
-  }
-  click(fields) { this.dispatch('click', fields); }
-  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
-  querySelectorAll(selector) {
-    const result = [];
-    const token = String(selector).trim().split(/\s+/).at(-1);
-    const visit = (node) => {
-      for (const child of node.children || []) {
-        if (child.nodeType === 1 && matchesSelector(child, token)) result.push(child);
-        if (child.nodeType === 1) visit(child);
-      }
-    };
-    visit(this);
-    return result;
-  }
-  getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, right: 220, bottom: 180, width: 220, height: 180 }; }
-  getTotalLength() { return 2 * Math.PI * 44; }
-  focus() { this.ownerDocument.activeElement = this; }
-  blur() { if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = this.ownerDocument.body; }
-  contains(node) { for (let p = node; p; p = p.parentNode) if (p === this) return true; return false; }
-  closest(selector) {
-    const selectors = selector.split(',').map(part => part.trim());
-    for (let node = this; node && node.nodeType === 1; node = node.parentNode) {
-      if (selectors.some(part => matchesSelector(node, part))) return node;
-    }
-    return null;
-  }
-  getContext() { return canvasContext(); }
-}
-
-class HudDocumentFragment extends HudElement {
-  constructor(document) { super(document, '#document-fragment', null); this.nodeType = 11; }
-  cloneNode(deep = false) {
-    const clone = new HudDocumentFragment(this.ownerDocument);
-    if (deep) for (const child of this.children) clone.appendChild(child.cloneNode(true));
-    return clone;
-  }
-}
-
-class HudDocument {
-  constructor() {
-    this.head = new HudElement(this, 'head');
-    this.body = new HudElement(this, 'body');
-    this.documentElement = this.body;
-    this.activeElement = this.body;
-  }
-  createElement(tagName) { return new HudElement(this, tagName); }
-  createDocumentFragment() { return new HudDocumentFragment(this); }
-  createTextNode(text) { return new HudText(String(text)); }
-  createElementNS(namespaceURI, tagName) { return new HudElement(this, tagName, namespaceURI); }
-  getElementById(id) { return findElement([this.head, this.body], (node) => node.id === id); }
-  querySelector(selector) { return this.head.querySelector(selector) || this.body.querySelector(selector); }
-  querySelectorAll(selector) { return [...this.head.querySelectorAll(selector), ...this.body.querySelectorAll(selector)]; }
-  addEventListener() {}
-  removeEventListener() {}
-}
-
-function parseMarkup(parent, markup) {
-  if (!markup) return;
-  const stack = [parent];
-  for (const token of markup.match(/<[^>]+>|[^<]+/g) || []) {
-    if (token.startsWith('</')) { if (stack.length > 1) stack.pop(); continue; }
-    if (!token.startsWith('<')) {
-      if (token) stack.at(-1).appendChild(new HudText(token.replace(/&times;/g, '×')));
-      continue;
-    }
-    if (token.startsWith('<!--') || token.startsWith('<!')) continue;
-    const match = token.match(/^<\s*([\w:-]+)/);
-    if (!match) continue;
-    const element = parent.ownerDocument.createElement(match[1]);
-    const attrs = token.slice(match[0].length, token.length - (token.endsWith('/>') ? 2 : 1));
-    for (const attr of attrs.matchAll(/([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
-      element.setAttribute(attr[1], attr[2] ?? attr[3] ?? attr[4] ?? '');
-    }
-    stack.at(-1).appendChild(element);
-    if (!token.endsWith('/>') && !['BR', 'HR', 'IMG', 'INPUT'].includes(element.tagName)) stack.push(element);
-  }
-}
-
-function parseStyle(style, value) {
-  for (const entry of String(value || '').split(';')) {
-    const i = entry.indexOf(':');
-    if (i > 0) style[entry.slice(0, i).trim()] = entry.slice(i + 1).trim();
-  }
-}
-
-function dataKey(value) { return value.replace(/-([a-z])/g, (_m, c) => c.toUpperCase()); }
-
-function matchesSelector(element, selector) {
-  if (!selector) return false;
-  if (selector.startsWith('.')) return element.classList.contains(selector.slice(1));
-  if (selector.startsWith('#')) return element.id === selector.slice(1);
-  if (selector.startsWith('[')) {
-    const match = selector.match(/^\[([^=\]]+)(?:=([^\]]+))?\]$/);
-    if (!match) return false;
-    const expected = match[2]?.replace(/^['"]|['"]$/g, '');
-    const actual = element.getAttribute(match[1]);
-    return expected === undefined ? actual != null : actual === expected;
-  }
-  return element.tagName.toLowerCase() === selector.toLowerCase();
-}
-
-function findElement(roots, predicate) {
-  const stack = [...roots];
-  while (stack.length) {
-    const node = stack.shift();
-    if (predicate(node)) return node;
-    stack.unshift(...(node.children || []).filter((child) => child.nodeType === 1));
-  }
-  return null;
-}
-
-function canvasContext() {
-  const gradient = () => ({ addColorStop() {} });
-  const target = {
-    measureText: (text) => ({ width: String(text).length * 5 }),
-    createLinearGradient: gradient,
-    createRadialGradient: gradient,
-  };
-  return new Proxy(target, {
-    get(obj, key) { return key in obj ? obj[key] : () => {}; },
-    set(obj, key, value) { obj[key] = value; return true; },
-  });
 }

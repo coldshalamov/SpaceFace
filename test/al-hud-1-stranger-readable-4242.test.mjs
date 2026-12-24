@@ -1,3 +1,4 @@
+import { HudDocument } from './helpers/hud-fake-dom.mjs';
 // R429 Node layout-contract substitutes: these do not measure browser rectangles.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -339,7 +340,7 @@ function mountHudFixture(width = 1920, height = 1080) {
     getComputedStyle: globalThis.getComputedStyle,
   };
   WRITE_SPY.off();
-  const document = new HudDocument();
+  const document = new HudDocument({ writeSpy: WRITE_SPY });
   const root = document.createElement('div');
   root.id = 'hud';
   document.body.appendChild(root);
@@ -415,14 +416,12 @@ function mountHudFixture(width = 1920, height = 1080) {
     activeBusSubscriptions.add(trackedOff);
     return trackedOff;
   };
-  const mounted = hud.createHud({
-    state,
-    bus,
-    helpers: { worldToScreen: () => ({ x: 960, y: 540, onScreen: true }) },
-  }, null);
+  // uiRoot begins the shared projection pass with its own helpers.
+  const helpers = { worldToScreen: () => ({ x: width / 2, y: height / 2, onScreen: true }) };
+  const mounted = hud.createHud({ state, bus, helpers }, null);
 
   const fx = {
-    state, bus, hud: mounted, document, contacts, clock, spy: WRITE_SPY, activeBusSubscriptions,
+    state, bus, helpers, hud: mounted, document, contacts, clock, spy: WRITE_SPY, activeBusSubscriptions,
     get overview() { return document.querySelector('.sf-overview'); },
     entity(id) { return state.entities.get(id); },
     add(entity) {
@@ -468,248 +467,6 @@ function wreck(id, x, callsign) {
   };
 }
 
-// --- minimal DOM shim (mirrors test/hud-contact-roster-visibility.test.mjs) --------------------
-class HudClassList {
-  constructor(owner) { this.owner = owner; this.values = new Set(); }
-  reset(value) { this.values = new Set(String(value || '').split(/\s+/).filter(Boolean)); }
-  add(...values) { values.forEach((value) => this.values.add(value)); }
-  remove(...values) { values.forEach((value) => this.values.delete(value)); }
-  contains(value) { return this.values.has(value); }
-  toggle(value, force) {
-    const active = force === undefined ? !this.values.has(value) : !!force;
-    if (active) this.values.add(value); else this.values.delete(value);
-    return active;
-  }
-}
-
-class HudStyle {
-  setProperty(name, value) { this[name] = String(value); }
-  removeProperty(name) { delete this[name]; }
-}
-
-class HudText {
-  constructor(text) { this.nodeType = 3; this._text = text; this.parentNode = null; }
-  get textContent() { return this._text; }
-  set textContent(value) { this._text = String(value); }
-}
-
-class HudElement {
-  constructor(document, tagName) {
-    this.ownerDocument = document;
-    this.tagName = String(tagName).toUpperCase();
-    this.nodeType = 1;
-    this.children = [];
-    this.childNodes = this.children;
-    this.parentNode = null;
-    this.style = new HudStyle();
-    this.dataset = {};
-    this.attributes = new Map();
-    this.classList = new HudClassList(this);
-    this._className = '';
-    this._innerHTML = '';
-    this._listeners = new Map();
-    this.id = '';
-    this.hidden = false;
-    this.rebuildCount = 0;
-    this.isConnected = true;
-    this.offsetWidth = 1;
-  }
-  get className() { return this._className; }
-  set className(value) { this._className = String(value || ''); this.classList.reset(this._className); }
-  get innerHTML() { return this._innerHTML; }
-  set innerHTML(value) {
-    this._innerHTML = String(value || '');
-    if (this.classList.contains('sf-overview') && this._innerHTML === '') this.rebuildCount += 1;
-    this.children.length = 0;
-    parseMarkup(this, this._innerHTML);
-  }
-  get textContent() { return this.children.map((child) => child.textContent).join(''); }
-  set textContent(value) {
-    // Instrumentation: count text writes inside the roster so cadence can be asserted without
-    // depending on the teardown this rewrite removed.
-    if (WRITE_SPY.root && WRITE_SPY.root.contains(this)) WRITE_SPY.count += 1;
-    this._innerHTML = '';
-    this.children.length = 0;
-    if (value != null && String(value) !== '') this.appendChild(new HudText(String(value)));
-  }
-  // Real appendChild DETACHES first, so appending a live node MOVES it. Without this the shim
-  // duplicates any node a reconciler reorders.
-  appendChild(child) {
-    if (child.nodeType === 11) {
-      const kids = (child.children || []).slice();
-      (child.children || []).length = 0;
-      for (const kid of kids) this.appendChild(kid);
-      return child;
-    }
-    if (child.parentNode) child.parentNode.removeChild(child);
-    child.parentNode = this; this.children.push(child); return child;
-  }
-  replaceChildren(...children) {
-    for (const child of this.children) child.parentNode = null;
-    this.children.length = 0;
-    children.forEach((child) => this.appendChild(child));
-  }
-  // Real append() stringifies non-node children into text nodes — the Speed Dial mixes
-  // (element, 'wu/s') and the bare shim used to die on the string.
-  append(...children) {
-    children.forEach((child) => this.appendChild(
-      typeof child === 'object' && child !== null ? child : new HudText(String(child))));
-  }
-  get firstChild() { return this.children[0] || null; }
-  get firstElementChild() { return this.children.find((child) => child.nodeType === 1) || null; }
-  insertBefore(child, before) {
-    if (child.parentNode) child.parentNode.removeChild(child);
-    const i = before ? this.children.indexOf(before) : this.children.length;
-    assert.ok(i >= 0, 'insertBefore reference belongs to parent');
-    child.parentNode = this; this.children.splice(i, 0, child); return child;
-  }
-  prepend(child) { return this.insertBefore(child, this.firstChild); }
-  blur() { this.ownerDocument.activeElement = this.ownerDocument.body; this.blurred = true; }
-  removeChild(child) {
-    const i = this.children.indexOf(child);
-    if (i >= 0) this.children.splice(i, 1);
-    if (child.parentNode === this) child.parentNode = null;
-    return child;
-  }
-  remove() {
-    if (this.parentNode) this.parentNode.removeChild(this);
-    this.isConnected = false;
-  }
-  setAttribute(name, value) {
-    const text = String(value);
-    this.attributes.set(name, text);
-    if (name === 'id') this.id = text;
-    if (name === 'class') this.className = text;
-    if (name === 'style') parseStyle(this.style, text);
-    if (name.startsWith('data-')) this.dataset[dataKey(name.slice(5))] = text;
-  }
-  getAttribute(name) { return this.attributes.get(name) ?? null; }
-  removeAttribute(name) { this.attributes.delete(name); }
-  addEventListener(type, fn) {
-    if (!this._listeners.has(type)) this._listeners.set(type, []);
-    this._listeners.get(type).push(fn);
-  }
-  removeEventListener(type, fn) {
-    const list = this._listeners.get(type) || [];
-    const i = list.indexOf(fn);
-    if (i >= 0) list.splice(i, 1);
-  }
-  click(detail = 1) { if (this.disabled || this.closest('[inert]')) return; for (const fn of this._listeners.get('click') || []) fn({ type: 'click', detail, currentTarget: this, preventDefault() {} }); }
-  querySelector(selector) { return this.querySelectorAll(selector)[0] || null; }
-  querySelectorAll(selector) {
-    const result = [];
-    const token = String(selector).trim().split(/\s+/).at(-1);
-    const visit = (node) => {
-      for (const child of node.children || []) {
-        if (child.nodeType === 1 && matchesSelector(child, token)) result.push(child);
-        if (child.nodeType === 1) visit(child);
-      }
-    };
-    visit(this);
-    return result;
-  }
-  getBoundingClientRect() { return { x: 0, y: 0, top: 0, left: 0, right: 220, bottom: 180, width: 220, height: 180 }; }
-  getTotalLength() { return 2 * Math.PI * 44; }
-  focus() { this.ownerDocument.activeElement = this; }
-  contains(node) { for (let p = node; p; p = p.parentNode) if (p === this) return true; return false; }
-  closest(selector) {
-    for (let node = this; node && node.nodeType === 1; node = node.parentNode) {
-      if (matchesSelector(node, selector)) return node;
-    }
-    return null;
-  }
-  getContext() { return canvasContext(); }
-}
-
-class HudDocument {
-  constructor() {
-    this.head = new HudElement(this, 'head');
-    this.body = new HudElement(this, 'body');
-    this.documentElement = this.body;
-    this.activeElement = this.body;
-  }
-  createElement(tagName) { return new HudElement(this, tagName); }
-  createTextNode(text) { return new HudText(String(text)); }
-  createElementNS(_ns, tagName) { return this.createElement(tagName); }
-  createDocumentFragment() {
-    const fragment = this.createElement('#fragment');
-    fragment.nodeType = 11;
-    return fragment;
-  }
-  getElementById(id) { return findElement([this.head, this.body], (node) => node.id === id); }
-  querySelector(selector) { return this.head.querySelector(selector) || this.body.querySelector(selector); }
-  querySelectorAll(selector) { return [...this.head.querySelectorAll(selector), ...this.body.querySelectorAll(selector)]; }
-  addEventListener() {}
-  removeEventListener() {}
-}
-
-function parseMarkup(parent, markup) {
-  if (!markup) return;
-  const stack = [parent];
-  for (const token of markup.match(/<[^>]+>|[^<]+/g) || []) {
-    if (token.startsWith('</')) { if (stack.length > 1) stack.pop(); continue; }
-    if (!token.startsWith('<')) {
-      if (token) stack.at(-1).appendChild(new HudText(token.replace(/&times;/g, '×')));
-      continue;
-    }
-    if (token.startsWith('<!--') || token.startsWith('<!')) continue;
-    const match = token.match(/^<\s*([\w:-]+)/);
-    if (!match) continue;
-    const element = parent.ownerDocument.createElement(match[1]);
-    const attrs = token.slice(match[0].length, token.length - (token.endsWith('/>') ? 2 : 1));
-    for (const attr of attrs.matchAll(/([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) {
-      element.setAttribute(attr[1], attr[2] ?? attr[3] ?? attr[4] ?? '');
-    }
-    stack.at(-1).appendChild(element);
-    if (!token.endsWith('/>') && !['BR', 'HR', 'IMG', 'INPUT'].includes(element.tagName)) stack.push(element);
-  }
-}
-
-function parseStyle(style, value) {
-  for (const entry of String(value || '').split(';')) {
-    const i = entry.indexOf(':');
-    if (i > 0) style[entry.slice(0, i).trim()] = entry.slice(i + 1).trim();
-  }
-}
-
-function dataKey(value) { return value.replace(/-([a-z])/g, (_m, c) => c.toUpperCase()); }
-
-function matchesSelector(element, selector) {
-  if (!selector) return false;
-  if (selector.startsWith('.')) return element.classList.contains(selector.slice(1));
-  if (selector.startsWith('#')) return element.id === selector.slice(1);
-  if (selector.startsWith('[')) {
-    const match = selector.match(/^\[([^=\]]+)(?:=([^\]]+))?\]$/);
-    if (!match) return false;
-    const expected = match[2]?.replace(/^['"]|['"]$/g, '');
-    const actual = element.getAttribute(match[1]);
-    return expected === undefined ? actual != null : actual === expected;
-  }
-  return element.tagName.toLowerCase() === selector.toLowerCase();
-}
-
-function findElement(roots, predicate) {
-  const stack = [...roots];
-  while (stack.length) {
-    const node = stack.shift();
-    if (predicate(node)) return node;
-    stack.unshift(...(node.children || []).filter((child) => child.nodeType === 1));
-  }
-  return null;
-}
-
-function canvasContext() {
-  const gradient = () => ({ addColorStop() {} });
-  const target = {
-    measureText: (text) => ({ width: String(text).length * 5 }),
-    createLinearGradient: gradient,
-    createRadialGradient: gradient,
-  };
-  return new Proxy(target, {
-    get(obj, key) { return key in obj ? obj[key] : () => {}; },
-    set(obj, key, value) { obj[key] = value; return true; },
-  });
-}
 
 
 test('mobile objective details retain long urgent text and remain actionable with Ctrl held', () => {
@@ -802,7 +559,7 @@ test('real HUD coalesces accepted receipt bursts into one paint and ignores refu
     // by one of them still gets placed in that very paint, with no second rAF.
     queries=0;let lateEvents=0;
     fx.clock.now += 250; // past the 100 ms flight-text obstacle floor (2c50e11639)
-    const owner={state:fx.state,hud:fx.hud,toasts,_hudVisibleLast:true,
+    const owner={state:fx.state,helpers:fx.helpers,hud:fx.hud,toasts,_hudVisibleLast:true,
       screenManager:{isOpen:()=>false,isLiveOverlay:()=>false},
       discoveryPlate:{tick(){lateEvents++;fx.bus.emit('toast',{text:'Late cargo receipt',kind:'success'});}}};
     uiRoot.frame.call(owner,1/60,fx.state);
@@ -819,14 +576,18 @@ test('real HUD coalesces accepted receipt bursts into one paint and ignores refu
 
 test('a long menu does not spend a second HUD job past budget, but a visible stall still does', () => {
   const fx = mountHudFixture();
-  const owner = { state: fx.state, hud: fx.hud };
+  const owner = { state: fx.state, helpers: fx.helpers, hud: fx.hud };
   const frame = () => uiRoot.frame.call(owner, 1 / 60, fx.state);
   const tasks = fx.hud.frameTasks;
   const runs = name => tasks.stats().tasks.find(task => task.name === name).runs;
-  const heavy = tasks.register('expensive-refresh', () => { fx.clock.now += 9; }, { priority: 10, hz: 1 });
   try {
     fx.state.mode = 'menu';
     frame();
+    // Open screens and the watchlist keep the scheduler alive in the menu.
+    // Measure only the flight refreshes, with both requests pending on return.
+    assert.equal(owner._hudVisibleLast, false);
+    tasks.resetStats();
+    const heavy = tasks.register('expensive-refresh', () => { fx.clock.now += 9; }, { priority: 10, hz: 1 });
     fx.clock.now += 30_000;
     fx.state.mode = 'flight';
     frame();
