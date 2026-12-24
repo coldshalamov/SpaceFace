@@ -52,7 +52,7 @@ import {
 } from '../data/everydaySpaceKitDressing.js';
 import { HEIST_LAUNCH_VARIANTS, PQ019_HEIST_SECTOR_ID } from '../data/heistFacilities.js';
 import { SHIPS } from '../data/ships.js';
-import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from '../data/trafficPresentationReads.js';
+import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from '../data/trafficRoles.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { WRECK_AFTERMATH_PLACE_FILE_BY_ID, wreckAftermathPoolForSector } from '../data/wreckAftermathDressing.js';
 import { LAST_SHIFT } from '../data/lastShift.js';
@@ -94,7 +94,7 @@ const ADVENTURE_OPENING_ENEMIES = Object.freeze(['reaver_pirate', 'patrol_lawman
 const ADVENTURE_LAWFUL_ENEMIES = Object.freeze(['patrol_lawman', 'reaver_pirate']);
 const ADVENTURE_PIRATE_ENEMIES = Object.freeze(['reaver_pirate', 'wasp_swarmer', 'corsair_raider']);
 const ADVENTURE_FRONTIER_ENEMIES = Object.freeze(['corsair_raider', 'reaver_pirate', 'wasp_swarmer']);
-// Every hull the traffic roles can field (trafficPresentationReads.js): a hull missing here
+// Every hull the traffic roles can field (trafficRoles.js): a hull missing here
 // compiles in flight the first time a surveyor or ore carrier drifts onto the glass.
 const ADVENTURE_TRAFFIC_SHIPS = Object.freeze([
   'ship_mule', 'ship_kestrel', 'ship_pelican', 'ship_wasp', 'ship_drifter', 'ship_hornet', 'ship_hawser',

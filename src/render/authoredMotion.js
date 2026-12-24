@@ -1,3 +1,5 @@
+import { freezeMotionDocument, verifiedMotionReceipt } from './motionBank.js';
+export { loadMotionBank } from './motionBank.js';
 import { createStormshiftCollectorMotionDriver } from './stormshiftCollectorMotion.js';
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
 import { createOrchardVisualDriver } from './anvilOrchardVisuals.js';
@@ -51,14 +53,7 @@ const ACCEPTED_SCAN_SOURCE = 'player-scanner';
 const registry = new Map();
 const registeredDoctrineLives = new WeakMap();
 const flushPendingDoctrineByState = new WeakMap();
-const VERIFIED_MOTION_BANKS = new WeakMap();
 const ATTESTED_MOTION_CONTROLLERS = new WeakMap();
-
-function freezeMotionDocument(value) {
-  if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-  for (const child of Object.values(value)) freezeMotionDocument(child);
-  return Object.freeze(value);
-}
 
 // A persistently-throwing controller on a hot event (scan:pulse, killed,
 // m:event) used to warn per dispatch for the session's life — warn rate ==
@@ -1326,107 +1321,8 @@ export function installAuthoredMotionBus(bus, { clock, simClock, playerEntityId,
   };
 }
 
-async function sha256Hex(bytes) {
-  const subtle = globalThis.crypto && globalThis.crypto.subtle;
-  if (!subtle || typeof subtle.digest !== 'function') return null;
-  const digest = await subtle.digest('SHA-256', bytes.slice().buffer);
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-// R041: dedupe is live in loadMotionBank below and overlap-conditional — it
-// saves a fetch only when equivalent loads are in flight together; sequential
-// loads refetch (no retained cache). Abort signals are not threaded today (no
-// live caller supplies one): wiring later means forwarding the signal in the
-// fetcher options plus throwIfAborted checks at the two named sites —
-// renderPackageLoader's prepareDecoded call and assetLoader's prepareDecoded
-// signature — both outside this packet's write set. Until then the caller's
-// supersede checks after prepareDecoded returns remain the mechanism.
-// Caveat (off-route): a fetcher that synchronously re-enters loadMotionBank
-// for the same key during its first synchronous leg — before byKey.set below —
-// would start a duplicate operation; the real fetcher (fetch) never does.
-
-// One in-flight operation per equivalent request (same fetcher function +
-// fully pinned ref: uri + bytes + SHA-256 + rigId). A successful result under
-// that pin is proven-identical bytes for both callers. Entries live only while
-// the operation is pending: clear is attached at creation before p is returned,
-// so settlement deletes the entry before any caller continuation runs, and the
-// delete is identity-guarded so an old settlement cannot evict a successor.
-// Unpinned refs never share (nothing proves two fetches of the same uri would
-// return the same bytes).
-const MOTION_BANK_INFLIGHT = new WeakMap();
-
-function motionBankInflightKey(ref) {
-  if (!Number.isFinite(ref.bytes) || typeof ref.sha256 !== 'string'
-      || !/^[0-9a-f]{64}$/.test(ref.sha256)
-      || typeof ref.rigId !== 'string' || !ref.rigId) return null;
-  return JSON.stringify([ref.uri, ref.bytes, ref.sha256, ref.rigId]);
-}
-
-/**
- * Fetch and pin a motion bank referenced by a render-package runtime table
- * (runtime.motionBank = {uri, sha256, bytes, rigId}). The reference is the package's attestation
- * of which bank bytes it was compiled against; byte length and — where the host exposes WebCrypto
- * — SHA-256 are both enforced, so a swapped file fails closed instead of binding foreign channels.
- * Concurrent calls for the same fetcher and fully pinned ref share one in-flight operation
- * (overlap-conditional; sequential loads refetch).
- */
-export async function loadMotionBank(ref, fetchImpl) {
-  const fetcher = fetchImpl || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
-  if (!ref || !fetcher) return null;
-  if (typeof ref.uri !== 'string' || !ref.uri) {
-    throw new Error('motion bank reference requires a uri.');
-  }
-  const key = typeof fetcher === 'function' ? motionBankInflightKey(ref) : null;
-  if (!key) return loadMotionBankOperation(ref, fetcher);
-  let byKey = MOTION_BANK_INFLIGHT.get(fetcher);
-  if (!byKey) MOTION_BANK_INFLIGHT.set(fetcher, (byKey = new Map()));
-  let p = byKey.get(key);
-  if (p) return p;
-  p = loadMotionBankOperation(ref, fetcher);
-  byKey.set(key, p);
-  const clear = () => {
-    if (byKey.get(key) === p) {
-      byKey.delete(key);
-      if (!byKey.size) MOTION_BANK_INFLIGHT.delete(fetcher);
-    }
-  };
-  p.then(clear, clear);
-  return p;
-}
-
-async function loadMotionBankOperation(ref, fetcher) {
-  const response = await fetcher(ref.uri, { cache: 'no-cache' });
-  if (!response || !response.ok) {
-    throw new Error(`motion bank fetch failed: HTTP ${response && response.status} ${ref.uri}`);
-  }
-  // Banks are text JSON; checkouts translate them per core.autocrlf (CRLF on Windows, LF on
-  // Linux). Refs attest canonical LF bytes, so normalize before enforcing the pin.
-  const fetched = new TextDecoder().decode(await response.arrayBuffer());
-  const bytes = new TextEncoder().encode(fetched.replace(/\r\n/g, '\n'));
-  if (Number.isFinite(ref.bytes) && bytes.byteLength !== ref.bytes) {
-    throw new Error(`motion bank byte length mismatch for ${ref.uri}: ${bytes.byteLength} != ${ref.bytes}.`);
-  }
-  let verifiedSha256 = null;
-  if (typeof ref.sha256 === 'string' && /^[0-9a-f]{64}$/.test(ref.sha256)) {
-    const digest = await sha256Hex(bytes);
-    if (digest && digest !== ref.sha256) {
-      throw new Error(`motion bank SHA-256 mismatch for ${ref.uri}: ${digest} != ${ref.sha256}.`);
-    }
-    if (digest) verifiedSha256 = digest;
-  }
-  const doc = JSON.parse(new TextDecoder().decode(bytes));
-  if (doc.rigId && ref.rigId && doc.rigId !== ref.rigId) {
-    throw new Error(`motion bank rigId mismatch for ${ref.uri}: ${doc.rigId} != ${ref.rigId}.`);
-  }
-  if (!verifiedSha256) return { ref, bank: doc };
-  const loaded = Object.freeze({ ref: Object.freeze({ ...ref }), bank: freezeMotionDocument(doc) });
-  VERIFIED_MOTION_BANKS.set(loaded, Object.freeze({ bankSha256: verifiedSha256,
-    sourceAssetId: doc.sourceAssetId, rigId: doc.rigId }));
-  return loaded;
-}
-
 function attestInstanceMotion(root, motionBank, controller, options) {
-  const receipt = VERIFIED_MOTION_BANKS.get(motionBank), identity = options.packageIdentity;
+  const receipt = verifiedMotionReceipt(motionBank), identity = options.packageIdentity;
   const actual = root?.userData?.spacefaceRenderPackage, owner = options.residencyOwner;
   const ownerId = owner?.userData?.presentationEntityId;
   const ownerGeneration = owner?.userData?.presentationOccupantGeneration;

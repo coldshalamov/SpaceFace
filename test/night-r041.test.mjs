@@ -1,37 +1,9 @@
-// R041 — authoredMotion loadMotionBank async census trials (night 20261219T000100Z).
-//
-// Census (src/render/authoredMotion.js):
-// - `await subtle.digest(...)` in sha256Hex: sole caller is loadMotionBankOperation below;
-//   transient local digest, retained nowhere. Plain await (no signal).
-// - `await fetcher(ref.uri, { cache: 'no-cache' })`: live caller is assetLoader.js
-//   `loadMotionBank(motionRef, fetchAuthoredAsset)` inside prepareDecoded. Abort signals are
-//   not threaded today (no live caller supplies one); dead abort plumbing was deleted in
-//   round 2. Wiring signals later means forwarding `{ signal }` plus throwIfAborted at the
-//   two named sites — renderPackageLoader's prepareDecoded call and assetLoader's
-//   prepareDecoded signature — outside this packet's write set.
-// - Retained state in loadMotionBank: none besides in-flight P1 map entries and verified
-//   results in VERIFIED_MOTION_BANKS (WeakMap keyed by the returned object).
-// - LANDED (P1): one in-flight operation per equivalent request (same fetcher function +
-//   identical pin tuple: uri + bytes + sha256 + rigId), overlap-conditional (sequential
-//   loads refetch). Creator and joiners share p; identity-guarded clear is attached via
-//   p.then(clear, clear) at creation so it runs before any caller continuation. Unpinned
-//   refs never share.
-// - `await response.arrayBuffer()` / `await sha256Hex(bytes)`: plain awaits, transient
-//   locals, no signal race.
-// - attachAuthoredMotionDriverSteps generator yields: caller-driven sync suspension,
-//   abandonment already funnels through finally/bankTransferred guard and detach.
-//
-// Trial shapes: equivalent A/B share one fetch; sequential refetch (anti-cache);
-// retry-from-settled-continuation sees entry gone (creation-attached clear ordering);
-// non-equivalent B settles first, then A resolves / A rejects (separate cases);
-// shared failure rejects both joiners with the same error, retry succeeds;
-// unpinned/different-fetcher boundaries; protocol/pin errors and default options shape.
-
+// Motion-bank fetch sharing, pin validation and retry after failure.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 
-import { loadMotionBank } from '../src/render/authoredMotion.js';
+import { loadMotionBank } from '../src/render/motionBank.js';
 
 function deferred() {
   let resolve;

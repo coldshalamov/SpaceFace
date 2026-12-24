@@ -23,7 +23,7 @@ import { pinTextureBankForSector, textureBankStats } from './textureBank.js';
 import { enforceCanonicalMaterialContract } from './canonicalMaterials.js';
 import { cloneMaterialPreservingUserData, projectUserDataForClone, restoreProjectedUserData } from './userDataClone.js';
 import { createRenderPackageLoader, disposeDecodedResources, startMeshoptWorkerPool } from './renderPackageLoader.js';
-import { loadMotionBank } from './authoredMotion.js';
+import { loadMotionBank } from './motionBank.js';
 import { lookupAsset } from './assetIndex.js';
 import { dedupeGltfTextureSources, imageSourceDedupeStats, imageSourceKeyAsync } from './imageSourceDedupe.js';
 import {

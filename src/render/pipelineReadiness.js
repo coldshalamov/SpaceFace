@@ -42,7 +42,6 @@ import { armCallbackAfterPresent } from './compilePresentSlice.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { cookLiveSceneGpu } from './liveSceneCook.js';
 import { openingPlanIsCurrent } from './openingSubmissionPlan.js';
-import { settleOpeningCompositionTail } from './precompile.js';
 import { yieldToBrowser } from './residencyManager.js';
 import { wallNowMs as ledgerNow } from '../core/wallNow.js';
 
@@ -2754,6 +2753,10 @@ export async function waitForOpeningGpuResources(state, options = {}) {
   const settleTail = async () => {
     if (options.settleTail !== true || !(state && state.mode === 'loading')) return;
     const tailStarted = ledgerNow();
+    // Only the opening gate drains the scene. A static import here makes every
+    // material readiness check load the full ship, sector and VFX builders.
+    const { settleOpeningCompositionTail } = await import('./precompile.js');
+    if (state.mode !== 'loading') return;
     const tail = await settleOpeningCompositionTail(state);
     if (render) render.openingCompositionTail = tail;
     recordOpeningCookStep(render, 'opening.compositionTail', tailStarted,

@@ -22,7 +22,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createRenderPackageLoader } from '../src/render/renderPackageLoader.js';
 import { hasBoundRigidMotionNode, motionBindDiagnostics } from '../src/contracts/motionBank.js';
-import { loadMotionBank } from '../src/render/authoredMotion.js';
+import { loadMotionBank } from '../src/render/motionBank.js';
 import { createResidencyPlanTable } from '../src/render/residency/planTable.js';
 import { bindResidencyDevice, residencyDevice, retireResidencyDevice } from '../src/render/contextResourceLifecycle.js';
 import { assembleRenderPackageRecord, prepareRenderPackageBlueprint, loadAuthoredPart } from '../src/render/assetLoader.js';
