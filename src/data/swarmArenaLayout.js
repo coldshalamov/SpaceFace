@@ -1,5 +1,7 @@
 /** Foundry (Helios) arena identity. */
 export const FOUNDRY_ARENA_ID = 'helios_core';
+/** Top of the factory floor (world y). Ships hover on the play plane at y = 0. */
+export const FOUNDRY_FLOOR_TOP_Y = -24;
 
 // Persisted body names. Wave zero belongs to the permanent architecture, while
 // the same furniture in two successive rounds has distinct physics occupants.

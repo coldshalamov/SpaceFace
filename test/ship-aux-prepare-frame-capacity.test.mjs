@@ -8,7 +8,7 @@ import {
   ensureShipAuxPoolCapacityForFrame,
   syncShipAuxPools,
   waitForShipAuxPoolGrowth,
-} from '../src/render/renderer.js';
+} from '../src/render/shipEffectPools.js';
 
 function shipFixture(id) {
   const root = new THREE.Group();

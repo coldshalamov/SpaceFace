@@ -6,7 +6,7 @@ import {
   createDynamicBufferCoordinator,
   unregisterDynamicBufferOwner,
 } from '../src/render/dynamicBufferRanges.js';
-import { createShipAuxPool, syncShipAuxPools } from '../src/render/renderer.js';
+import { createShipAuxPool, syncShipAuxPools } from '../src/render/shipEffectPools.js';
 import { addShieldContact, clearShieldContacts } from '../src/render/weapons/shieldContacts.js';
 
 function createShipFixture(id) {

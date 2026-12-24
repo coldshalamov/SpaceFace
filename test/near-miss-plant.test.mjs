@@ -26,7 +26,7 @@ import {
   createShipAuxPool,
   syncShipAuxPools,
   tickShieldShellClock,
-} from '../src/render/renderer.js';
+} from '../src/render/shipEffectPools.js';
 import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
 function makeCivilian(id = 'civ_hauler_1', { x = 0, z = 30, role = 'hauler', team = 2, radius = 6 } = {}) {

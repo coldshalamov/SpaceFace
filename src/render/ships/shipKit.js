@@ -22,7 +22,7 @@ import {
 import { attachDamageStateDriver } from './shipDamage.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';
 import { installIllustratedSurface } from '../illustratedSurface.js';
-import { SHIELD_SHELL_GLSL, SHIELD_FLEX_GLSL, shieldShellUniforms } from '../weapons/shieldShell.js';
+import { SHIELD_SHELL_GLSL, SHIELD_FLEX_GLSL, shieldShellUniforms, shieldBubbleGeometry } from '../weapons/shieldShell.js';
 
 const TAU = Math.PI * 2;
 const DRIVE_POSE_KEY = 'spacefaceDrivePose';
@@ -456,7 +456,7 @@ export function addSocket(parent, name, position, role, forward = [1, 0, 0]) {
  * panel walls, on the grazing limb, and wherever a contact is actually landing — never as a flat
  * alpha over the silhouette, which is what filled the hull with an opaque pastel disc on every hit.
  */
-export { SHIELD_SHELL_GLSL };
+export { SHIELD_SHELL_GLSL, shieldBubbleGeometry };
 
 const SHIELD_VERT = /* glsl */`
   ${SHIELD_FLEX_GLSL}
@@ -497,11 +497,6 @@ const SHIELD_FRAG = /* glsl */`
       sfShieldPanels(normalize(vObjDir)), sfShieldRim(N, V), uFlash, uBase, contact, uColor);
   }
 `;
-let _shieldGeo = null;
-export function shieldBubbleGeometry() {
-  if (!_shieldGeo) _shieldGeo = noDispose(new THREE.IcosahedronGeometry(1, 2));
-  return _shieldGeo;
-}
 export function createShieldBubble(color = '#5fd0ff', radius = 12) {
   const mat = new THREE.ShaderMaterial({
     vertexShader: SHIELD_VERT,

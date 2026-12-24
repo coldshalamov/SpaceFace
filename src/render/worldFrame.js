@@ -2,7 +2,6 @@
 // One immutable record survives the entire callback, including cap skips and free frames.
 // Time is in seconds except wallNowMs and the worker's deadlineMs (same monotonic epoch).
 import { SIM_DT } from '../core/clock.js';
-import { tableVfxDrawWuFromState } from './tabletopPolicy.js';
 
 export const WORLD_DT_MAX_S = 0.25;
 const DRAW_DELAY = 1.5 * SIM_DT;
@@ -268,10 +267,9 @@ export function worldTickFor(state) {
 let presentationSimS = 0;
 let tableDrawWuS = NaN;
 
-export function notePresentationFrame(state) {
+export function notePresentationFrame(state, draw) {
   const t = worldNowFor(state);
   if (Number.isFinite(t)) presentationSimS = t;
-  const draw = tableVfxDrawWuFromState(state || {});
   if (Number.isFinite(draw) && draw > 0) tableDrawWuS = draw;
 }
 

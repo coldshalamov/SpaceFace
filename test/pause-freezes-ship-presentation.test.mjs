@@ -50,7 +50,8 @@ test('syncEntityViews feeds simNow to the world-anchored closures', () => {
   // The shield clock lives in the pooled helper and reads the same world moment, so a pause or a
   // held world holds the shell with the rest of the picture.
   assert.match(src, /tickShieldShellClock\(this\._shipAuxPool, this\.state\)/);
-  assert.match(src, /setShieldShellClock\(material, worldTime\(\), motionReduce\)/);
+  const effects = readFileSync(new URL('./shipEffectPools.js', RENDERER), 'utf8');
+  assert.match(effects, /setShieldShellClock\(material, worldTime\(\), motionReduce\)/);
 });
 
 test('the per-entity motion block and flash decay ride the scaled presentation delta', () => {

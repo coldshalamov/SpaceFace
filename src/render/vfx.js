@@ -12016,7 +12016,9 @@ export const vfx = {
     if (this._destroyed === true) return;
     this._frameLowContactEmits = 0;
     this._vfxFrameSeq = (this._vfxFrameSeq || 0) + 1;
-    notePresentationFrame(this.state);
+    // Capture the same camera envelope for the frame clock and all local effects.
+    this._tableVfxDrawWu = tableVfxDrawWuFromState(this.state);
+    notePresentationFrame(this.state, this._tableVfxDrawWu);
     // Refresh the Tier-1 sink once per frame: spawn paths then pay a single null check.
     const tier1Perf = this.state && this.state.perfRuntime;
     const tier1Counter = tier1Perf && tier1Perf.tier1;
@@ -12081,7 +12083,6 @@ export const vfx = {
     this._materialFieldLocalizer ||= ((x,z,out)=>this._toLocalXZ(x,z,out));
     publishMaterialFields(this._scene,this.state,this._materialFieldLocalizer);
     this._updateCauseMarks(dt);
-    this._tableVfxDrawWu = tableVfxDrawWuFromState(this.state);
     // Owned exceptional-speed scalar: read once per update and shared by every
     // projectile surface this frame (presenter ribbons, trail-plan wakes).
     this._exceptionalSpeed = (this.state.settings && this.state.settings.video

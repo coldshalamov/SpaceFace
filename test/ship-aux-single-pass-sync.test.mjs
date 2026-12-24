@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { createShipAuxPool, shouldPresentShieldBubble, syncShipAuxPools } from '../src/render/renderer.js';
+import { createShipAuxPool, shouldPresentShieldBubble, syncShipAuxPools } from '../src/render/shipEffectPools.js';
 import { addShieldContact, clearShieldContacts } from '../src/render/weapons/shieldContacts.js';
 
 assert.equal(shouldPresentShieldBubble(100, 0), false, 'an idle charged shield is not a permanent sphere');

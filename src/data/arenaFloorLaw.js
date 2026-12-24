@@ -21,8 +21,7 @@
 // - `landingMinSpeed`: the vertical speed at which a body hitting the floor is a landing (dust,
 //   sparks, clang) rather than settling.
 
-import { FOUNDRY_FLOOR_TOP_Y } from './foundryHall.js';
-import { FOUNDRY_ARENA_ID } from './swarmArenaLayout.js';
+import { FOUNDRY_ARENA_ID, FOUNDRY_FLOOR_TOP_Y } from './swarmArenaLayout.js';
 
 export const FOUNDRY_FLOOR_LAW = Object.freeze({
   id: 'foundry_floor',

@@ -6,7 +6,7 @@ import {
   createDynamicBufferCoordinator,
   unregisterDynamicBufferOwner,
 } from '../src/render/dynamicBufferRanges.js';
-import { createContactShadowPool, syncContactShadowPool } from '../src/render/renderer.js';
+import { createContactShadowPool, syncContactShadowPool } from '../src/render/shipEffectPools.js';
 
 const previousDocument = globalThis.document;
 if (!globalThis.document) {

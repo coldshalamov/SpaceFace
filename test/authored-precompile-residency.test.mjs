@@ -9,7 +9,7 @@ import {
   precompileGlobalPipelines,
 } from '../src/render/precompile.js';
 import { getAuthoredUpgradeQueueStats } from '../src/render/partsLibrary.js';
-import { createShipAuxPool } from '../src/render/renderer.js';
+import { createShipAuxPool } from '../src/render/shipEffectPools.js';
 import { preloadRockSurfaceLibrary } from '../src/render/rockSurfaceLibrary.js';
 
 test('synthetic shader precompile creates zero authored asset residency demand', async () => {
