@@ -70,6 +70,19 @@ test('world-site fixture mounts are tagged so place freeze cannot stop their pul
   assert.match(source, /userData\.animated = true/);
 });
 
+test('carrier handoffs preserve direct draw order and each part’s original group', () => {
+  const root = new THREE.Group(), turret = new THREE.Group();
+  const nodes = [root, new THREE.Mesh(), turret, new THREE.Mesh(), new THREE.Mesh(), new THREE.Mesh()];
+  const body = createBodyTable(nodes, [0, 0, 0, 2, 2, 0]);
+  assert.deepEqual(body.draws, [1, 3, 4, 5]);
+  for (const i of [5, 3, 1, 3]) body.setDirect(i, false);
+  assert.deepEqual(body.draws, [4]);
+  assert.ok(body.orders[0] === turret);
+  for (const i of [5, 1, 3]) body.setDirect(i, true);
+  assert.ok(body.orders[0] === root && body.orders[1] === turret && body.orders[3] === root);
+  assert.deepEqual(body.draws, [1, 3, 4, 5]);
+});
+
 test('a hidden mount skips its whole branch, keeps its sibling live and returns at its latest pose', () => {
   const root = new THREE.Group(), mount = new THREE.Group(), fitting = new THREE.Group();
   const lamp = new THREE.Mesh(), tip = new THREE.Mesh(), sister = new THREE.Mesh();

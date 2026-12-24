@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { hasAttestedIllustratedPlowRimHook } from './illustratedSurface.js';
+import { hasAttestedIllustratedPlowRimHook } from './shaderPoseProvenance.js';
 
 // The normal Three traversal reads this only on Groups. Symbols keep clones
 // and serialised scenes free of the runtime ownership records.
@@ -182,37 +182,72 @@ export const BODY_HIDDEN = 4;
 // The scene pass whose rows are current. The renderer clears it once that picture is listed.
 export const bodyPass = THREE.Object3D._sfBodyPass = { serial: 0, scene: null };
 
+// A refit or a change of detail can hand hundreds of parts to a carrier
+// together. Toggle one bit per handoff, then publish both lists in source
+// order on the next read. A temporary cover can return a part mid-frame.
+const CUSTOM = 1, DRAW = 2, BORROWED = 4;
+
+class BodyTable {
+  constructor(nodes, parents) {
+    this.nodes = nodes;
+    this.parents = Int32Array.from(parents);
+    this.flags = new Uint8Array(nodes.length);
+    this.state = new Uint8Array(nodes.length);
+    this.ends = new Uint32Array(nodes.length);
+    this.groups = [];
+    this.lists = true;
+    this.serial = -1;
+    this.dirty = true;
+    this.indices = [];
+    this.orderGroups = [];
+  }
+
+  setDirect(i, direct) {
+    if (!this.lists || !(this.flags[i] & DRAW)) return;
+    const next = direct ? this.flags[i] & ~BORROWED : this.flags[i] | BORROWED;
+    if (next === this.flags[i]) return;
+    this.flags[i] = next;
+    this.dirty = true;
+  }
+
+  publish() {
+    const { flags, groups, indices, orderGroups } = this;
+    let n = 0;
+    for (let i = 0; i < flags.length; i++) {
+      if ((flags[i] & (DRAW | BORROWED)) !== DRAW) continue;
+      indices[n] = i;
+      orderGroups[n++] = groups[i];
+    }
+    indices.length = orderGroups.length = n;
+    this.dirty = false;
+  }
+
+  get draws() { if (this.dirty) this.publish(); return this.indices; }
+  get orders() { if (this.dirty) this.publish(); return this.orderGroups; }
+}
+
 export function createBodyTable(nodes, parents) {
-  const own = [], draws = [], orders = [], groups = [];
-  let lists = true;
+  const body = new BodyTable(nodes, parents);
+  const { flags, groups, ends } = body;
   for (let i = 0; i < nodes.length; ++i) {
     const node = nodes[i];
-    // Cameras and other bodies with a matrix rule of their own keep it.
-    own[i] = node.updateMatrixWorld !== nativeMatrixWorldUpdate
-      && node.updateMatrixWorld !== updateStaticLodLeafMatrixWorld;
+    if (node.updateMatrixWorld !== nativeMatrixWorldUpdate
+        && node.updateMatrixWorld !== updateStaticLodLeafMatrixWorld) flags[i] = CUSTOM;
     groups[i] = node.isGroup ? node : i ? groups[parents[i]] : null;
-    // A detail switch picks its child inside the walk, and four or more loose
-    // copies share one draw there. Both keep the ordinary walk.
-    if (node.isLOD || node.sfRigidGroup?.batch) lists = false;
-    if (node.isGroup) continue;
-    if (node.isLight || node.isLightProbeGrid || node.isSprite || node.isMesh || node.isLine || node.isPoints
-        || (node.geometry && node.material)) {
-      draws.push(i);
-      orders.push(groups[i]);
-    }
+    // Detail switches and rigid copies retain their ordinary traversal.
+    if (node.isLOD || node.sfRigidGroup?.batch) body.lists = false;
+    if (!node.isGroup && (node.isLight || node.isLightProbeGrid || node.isSprite
+        || node.isMesh || node.isLine || node.isPoints || (node.geometry && node.material))) flags[i] |= DRAW;
   }
-  // The compiler emits depth-first rows. The last child of each branch
-  // gives its exclusive end, so a hidden group can skip all its parts.
-  const ends = new Uint32Array(nodes.length);
+  // Depth-first order gives each hidden branch a single skip distance.
   for (let i = nodes.length - 1; i > 0; i--) {
     if (!ends[parents[i]]) ends[parents[i]] = ends[i] || i + 1;
   }
-  return { nodes, parents: Int32Array.from(parents), own, draws, orders, lists, ends,
-    state: new Uint8Array(nodes.length), serial: -1 };
+  return body;
 }
 
 export function updateBodyTable(body, force) {
-  const { nodes, parents, own, state } = body;
+  const { nodes, parents, flags, state } = body;
   body.serial = bodyPass.serial;
   for (let i = 0; i < nodes.length; ++i) {
     const node = nodes[i], above = i ? state[parents[i]] : (force ? MOVED : 0);
@@ -231,7 +266,7 @@ export function updateBodyTable(body, force) {
       }
       hidden = BODY_HIDDEN;
     }
-    if (own[i]) {
+    if (flags[i] & CUSTOM) {
       node.updateMatrixWorld((above & MOVED) !== 0);
       state[i] = MOVED | hidden;
       continue;

@@ -13,7 +13,8 @@ import { WEAR_GLSL } from './illustratedWear.js';
 import { LOOK_SURFACE_UNIFORMS } from './look.js';
 import { installNocturneProbeShader, NOCTURNE_PROBE_UNIFORMS } from './nocturne/probes.js';
 import { SHADE_REGION_GAIN_GLSL, SHADE_REGION_UNIFORMS, installShadeRegionShader } from './nocturne/shadeRegions.js';
-import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
+import { registerIllustratedRimHook, registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
+export { hasAttestedIllustratedPlowRimHook } from './shaderPoseProvenance.js';
 import { PLOW_RIM_COLOR_UNIFORM, PLOW_RIM_GAIN, PLOW_RIM_POWER } from './forceLanguage/plowRim.js';
 // Hostile hulls read against black space: a linear albedo floor on the paint and a warm
 // fresnel rim on the key side. The hull builder flags the hostile clone (userData.sfHostile =
@@ -32,7 +33,6 @@ export const ILLUSTRATED_SURFACE_KEY = 'spaceface-illustrated-surface-v23-noctur
 const TAG = 'spacefaceIllustratedSurfaceHook';
 const LIGHT_NEEDLE = '#include <lights_fragment_end>';
 const OUTPUT_NEEDLE = 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
-const rimOnlyRenderHooks = new WeakSet();
 // All values are numeric and owned by the pass. Samplers and per-object
 // uniforms must always go through the ordinary draw bindings.
 const PASS_UNIFORMS = Object.freeze({
@@ -41,11 +41,6 @@ const PASS_UNIFORMS = Object.freeze({
 // Values the draw hook writes for each ship. The renderer sends these on every draw: two ships that
 // share one paint are otherwise drawn with the first one's.
 const PER_SHIP_UNIFORMS = Object.freeze(['sfPlowRim', 'sfFrost']);
-
-export function hasAttestedIllustratedPlowRimHook(material) {
-  return rimOnlyRenderHooks.has(material.onBeforeRender)
-    && isKnownGeometryPreservingShaderHook(material.onBeforeCompile);
-}
 
 // Capture local RGB after Three has evaluated point/spot attenuation, material response and
 // real shadow visibility. Reuse the existing directional loop for the smooth geometric term;
@@ -744,7 +739,7 @@ export function installIllustratedSurface(material) {
     frostUniform.value = Number(hull?.userData?.cryoFrost) || 0;
   };
   material.onBeforeRender.sfObjectUniforms = PER_SHIP_UNIFORMS;
-  if (rimOnly) rimOnlyRenderHooks.add(material.onBeforeRender);
+  if (rimOnly) registerIllustratedRimHook(material.onBeforeRender);
   // Pair the actual compile and draw hooks. A replacement or an unknown
   // predecessor keeps Three's full refresh, even if it copied userData.
   if (rimOnly && known) Object.defineProperties(illustratedSurfaceShader, {

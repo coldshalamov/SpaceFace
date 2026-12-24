@@ -35,9 +35,8 @@ import * as THREE from 'three';
 import { instanceLampPhase } from '../lampBus.js';
 export { createSurfaceMaterial, createSurfaceMaterialLease } from '../materials/registry.js';
 
-/** Shared by the authored hull and the rock batch. Keep warm metal readable under bloom. */
-export const INSTANCE_FLASH_COLOR = Object.freeze([1.0, 0.82, 0.55]);
-export const INSTANCE_FLASH_INTENSITY = 0.7;
+import { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY } from '../forceLanguage/plowRim.js';
+export { INSTANCE_FLASH_COLOR, INSTANCE_FLASH_INTENSITY };
 
 // The spot rides the three free lanes of the wear row: scene x and z, then its colour, reach (quarter
 // units) and power (1/255) in one whole number the vertex shader takes apart. 0 is no spot.
