@@ -113,7 +113,7 @@ export const salvageTender = {
     if (this._row.discovered) return { ok: true, existing: true, worldRecordId: TENDER_BODY_ID };
     if (!anchor) anchor = this._discoveryAnchor();
     if (!discoverTenderState(this._row, { sectorId, anchor }, this.state.simTime)) return fail('No clear recovery pocket is available.');
-    this.physical.ensure(this._row); this.physical.spawnRecovery(this._row);
+    this.physical.ensure(this._row); this.physical.spawnRecovery(this._row, null);
     this.bus.emit('salvageTender:discovered', { worldRecordId: TENDER_BODY_ID, sectorId, pos: { ...anchor } });
     return { ok: true, worldRecordId: TENDER_BODY_ID };
   },
@@ -160,7 +160,7 @@ export const salvageTender = {
       this.discover();
     }
     if (!row.discovered) return;
-    this.physical.ensure(row); this.physical.spawnRecovery(row); this.physical.step(dt, row);
+    this.physical.ensure(row); this.physical.spawnRecovery(row, null); this.physical.step(dt, row);
     const body = this.physical.find(row), player = this._player();
     const d = this._sameSector() ? distance(body?.pos, player?.pos) : Infinity;
     if (row.owned && d > C.departureRange && !row.away) {
@@ -173,7 +173,7 @@ export const salvageTender = {
         : `Home again. Return ${row.arrivals}; the workshop remembers its unfinished work.`);
     }
     // Paid work pauses outside the physical berth, including leaving the sector. No remote healing.
-    const service = stepTenderService(this.ctx, row, dt, this._serviceGate());
+    const service = row.service && stepTenderService(this.ctx, row, dt, this._serviceGate());
     if (service?.completed) this._remember(service.job.type === 'refuel' ? 'provision' : 'repair',
       service.job.type === 'refuel' ? 'The pump knocks twice. Your next departure is fueled.' : 'The tool falls quiet. That patch came from something you brought back.');
     const nearbyCrate = this._nearbyCrate();
@@ -222,9 +222,7 @@ export const salvageTender = {
 
   _nearbyCrate() {
     if (!this._sameSector()) return null;
-    const player = this._player();
-    return this.physical.recoveryBodies(this._row).filter(e => (e.data.cargoManifest?.totalQty > 0 || this._row.owned)
-      && distance(player?.pos, e.pos) <= 110).sort((a, b) => distance(player.pos, a.pos) - distance(player.pos, b.pos))[0] || null;
+    return this.physical.nearestRecovery(this._row, this._player()?.pos, 110);
   },
 
   inspect(page = 'home') {
@@ -317,13 +315,14 @@ export const salvageTender = {
       }
     } else if (this._page === 'cargo') {
       detail = `Match a pod’s speed within 75 m to take supplies${row.owned ? '; empty pods can be repacked' : ''}.`;
-      const nearby = this.physical.recoveryBodies(row).filter(e => this.physical.canUnload(row, e.id).ok)
+      const bodies = this.physical.recoveryBodies(row);
+      const nearby = bodies.filter(e => this.physical.canUnload(row, e.id).ok)
         .sort((a, b) => distance(this._player()?.pos, a.pos) - distance(this._player()?.pos, b.pos) || a.id - b.id)[0];
       // The pod that yields take-one buttons needs no second row of the deck.
       const crates = row.physical.recovery.filter(r => r.status !== 'lost' && r.manifest.totalQty > 0
         && r.id !== nearby?.data?.worldRecordId);
       for (const r of crates) {
-        const e = this.physical.recoveryBodies(row).find(e => e.data.worldRecordId === r.id);
+        const e = bodies.find(e => e.data.worldRecordId === r.id);
         const can = e && this.physical.canUnload(row, e.id);
         const contents = r.manifest.lines.filter(l => l.qty > 0).map(l => `${l.qty} ${commodityName(l.commodityId)}`).join(' · ');
         choices.push(choice(`crate_${r.key}`, `${r.name} · ${can?.ok ? 'transfer mixed load' : `${r.manifest.totalQty} units`}`, { action: can?.ok ? 'unload' : 'recovery', bodyId: e?.id, sourceId: r.id }, true,
@@ -341,13 +340,15 @@ export const salvageTender = {
       if (row.owned) choices.push(choice('restock_menu', 'Rack / pack / patch Morrowlight', { action: 'menu', page: 'restock' }));
     } else if (this._page === 'restock') {
       detail = 'Pack one unsealed supply from your hold into a chosen pod.';
-      for (const r of row.physical.recovery.filter(r => r.status !== 'lost')) {
-        const e = this.physical.recoveryBodies(row).find(e => e.data.worldRecordId === r.id);
+      const bodies = this.physical.recoveryBodies(row);
+      for (const r of row.physical.recovery) {
+        if (r.status === 'lost') continue;
+        const e = bodies.find(e => e.data.worldRecordId === r.id);
         if (e) choices.push(choice(`pack_${r.key}`, `${r.name} · ${r.manifest.totalQty} units`,
           { action: 'packing', bodyId: e.id, generation: e.occupantGeneration, sourceId: r.id }));
       }
       if (row.stage >= 3) {
-        const target = this._rackCandidate();
+        const target = this._rackCandidate(bodies);
         if (row.physical.rackId) choices.push(choice('release', 'Release the original rack pod', { bodyId: target?.id }));
         else choices.push(choice('stow', 'Clamp nearest supply pod into rack', { bodyId: target?.id }, !!target && gate.ok, 'Bring one stocked original slowly within 95 m.'));
       }
@@ -387,8 +388,8 @@ export const salvageTender = {
     return { ok: true, offer };
   },
 
-  _rackCandidate() {
-    const bodies = this.physical.recoveryBodies(this._row), home = this.physical.find(this._row);
+  _rackCandidate(bodies = this.physical.recoveryBodies(this._row)) {
+    const home = this.physical.find(this._row);
     if (this._row.physical.rackId) return bodies.find(e => e.data.worldRecordId === this._row.physical.rackId) || null;
     return bodies.filter(e => e.data.cargoManifest?.totalQty > 0)
       .sort((a, b) => distance(a.pos, home?.pos) - distance(b.pos, home?.pos) || a.id - b.id)[0] || null;

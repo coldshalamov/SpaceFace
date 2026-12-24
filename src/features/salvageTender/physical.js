@@ -134,8 +134,7 @@ export function createTenderPhysical(ctx) {
   // Read-only is an explicit save-projection option, never the gameplay default: it
   // shares every identity check below but must not add/delete a binding or mark the
   // live record. Any missing/lost result lands on the caller's projected record.
-  const byIdentity = (row, id, { readOnly = false } = {}) => {
-    const record = recordFor(row, id);
+  const byRecord = (record, readOnly = false, id = record?.id) => {
     // Once the original custody is lost, copied public markers cannot reopen it on a
     // later lookup. Only a new run or the explicit save restore boundary replaces this row.
     if (!record || record.status === 'missing' || record.status === 'lost') return null;
@@ -160,6 +159,7 @@ export function createTenderPhysical(ctx) {
     if (!readOnly) bindings.set(id, { entity, generation: entity.occupantGeneration });
     return entity;
   };
+  const byIdentity = (row, id) => byRecord(recordFor(row, id), false, id);
   const kernel = () => getCombatKernel(ctx);
   const attachments = () => kernel().attachments;
   const nativeReady = entity => {
@@ -258,7 +258,7 @@ export function createTenderPhysical(ctx) {
 
   function spawn(row, record, isTender) {
     if (restoring || !activeSector(row) || record.status === 'missing' || record.status === 'lost' || record.status === 'empty') return null;
-    const existing = byIdentity(row, record.id);
+    const existing = byRecord(record);
     if (existing) return existing;
     if (record.status === 'missing' || record.status === 'lost') return null;
     // SaveSystem owns reconstruction of every already-published persistent body. A
@@ -276,7 +276,7 @@ export function createTenderPhysical(ctx) {
   function capture(row, { readOnly = false } = {}) {
     const p = physical(row); if (!p) return;
     for (const record of [p.tender, ...p.recovery]) {
-      const e = byIdentity(row, record.id, { readOnly }); if (!e) continue;
+      const e = byRecord(record, readOnly); if (!e) continue;
       record.pose = pose(e); record.hull = e.hull;
       if (record !== p.tender && e.data.cargoManifest) record.manifest = clone(e.data.cargoManifest);
     }
@@ -301,12 +301,32 @@ export function createTenderPhysical(ctx) {
     return spawn(row, physical(row).tender, true);
   }
   function recoveryBodies(row) {
-    return physical(row)?.recovery.map(r => byIdentity(row, r.id)).filter(Boolean) || [];
+    const bodies = [];
+    if (physical(row)) for (const record of row.physical.recovery) {
+      const body = byRecord(record);
+      if (body) bodies.push(body);
+    }
+    return bodies;
   }
-  function spawnRecovery(row) {
+  // Resolve every binding in authored order, including out-of-range crates.
+  // A lost original still needs its terminal stamp. Equal distances keep the first.
+  function nearestRecovery(row, pos, range) {
+    let nearest = null, best = Infinity;
+    if (physical(row)) for (const record of row.physical.recovery) {
+      const e = byRecord(record);
+      if (!e || !(e.data.cargoManifest?.totalQty > 0 || row.owned)) continue;
+      const d = distance(pos, e.pos);
+      if (d <= range && d < best) { nearest = e; best = d; }
+    }
+    return nearest;
+  }
+  function spawnRecovery(row, out = []) {
     currentRow = row;
-    if (!physical(row) || restoring) return [];
-    return physical(row).recovery.map(r => spawn(row, r, false)).filter(Boolean);
+    if (physical(row) && !restoring && activeSector(row)) for (const record of row.physical.recovery) {
+      const body = spawn(row, record, false);
+      if (body) out?.push(body);
+    }
+    return out;
   }
   function canSecure(row) {
     const p = physical(row), e = byIdentity(row, TENDER_BODY_ID), pilot = player();
@@ -581,11 +601,11 @@ export function createTenderPhysical(ctx) {
   function step(dt, row) {
     currentRow = row;
     if (restoring || !physical(row)) return;
-    const p = physical(row), e = byIdentity(row, TENDER_BODY_ID), pilot = player();
+    const p = physical(row), e = byIdentity(row, TENDER_BODY_ID);
     if (!e) return;
     const sheltered = syncTenderProtection(row, e);
     for (const record of p.recovery) {
-      const cargo = byIdentity(row, record.id);
+      const cargo = byRecord(record);
       if (cargo) cargo.flags.invuln = row.owned === true && record.id === p.rackId && sheltered;
     }
     p.tender.hull = e.hull;
@@ -603,7 +623,7 @@ export function createTenderPhysical(ctx) {
     }
     const r = p.recovery.find(c => c.id === p.rackId);
     if (r) {
-      const crate = byIdentity(row, r.id), line = lineBetween(e, crate);
+      const crate = byRecord(r), line = lineBetween(e, crate);
       const expected = attachments().get(r.rackAttachmentId);
       const awaitingNativeLine = expected?.state === 'active' && expected.controlMode === 'salvage_tender_rack'
         && crate && expected.ownerId === e.id && expected.targetId === crate.id
@@ -634,7 +654,9 @@ export function createTenderPhysical(ctx) {
   }
   function destroy(row) {
     capture(row);
-    for (const e of readTenderPhysicalBodies(state).recovery.concat(findTenderBody(state) || [])) {
+    const { tender, recovery } = readTenderPhysicalBodies(state);
+    if (tender) recovery.push(tender);
+    for (const e of recovery) {
       retired.add(e); helpers.removeEntity?.(e.id, { immediate: true, reason: 'salvage_tender_reset' });
     }
     bindings.clear(); currentRow = null; restoring = false; transferStates.delete(state);
@@ -679,7 +701,7 @@ export function createTenderPhysical(ctx) {
     nativeReady, hasPlayerLine: row => lineBetween(player(), byIdentity(row, TENDER_BODY_ID)),
     beginTow, cancelTow, canSecure, secure, step, capture, captureProjected, afterRestore, shelve, destroy,
     handleDamage, isDisabled: row => physical(row)?.disabled === true,
-    spawnRecovery, recoveryBodies, canUnload, unloadRecovery, podPatchQuote, patchFromRecovery, restockQuote, restockRecovery, stowRecovery, releaseRecovery,
+    spawnRecovery, recoveryBodies, nearestRecovery, canUnload, unloadRecovery, podPatchQuote, patchFromRecovery, restockQuote, restockRecovery, stowRecovery, releaseRecovery,
     dispose(row) { destroy(row); for (const off of subscriptions) if (typeof off === 'function') off(); subscriptions.length = 0; },
   };
 }
