@@ -46,6 +46,16 @@ export function maxFittedModuleMod(state, key, fallback = 0) {
   return found ? maximum : fallback;
 }
 
+// Mask and filter fittings use the strongest reduction, with 1 as neutral.
+export function fittedReductionMultiplier(state, key) {
+  let mult = 1;
+  for (const id of getLivePlayerFittings(state)) {
+    const value = MODULE_BY_ID.get(id)?.mods?.[key];
+    if (Number.isFinite(value) && value > 0 && value < mult) mult = value;
+  }
+  return mult;
+}
+
 export function sumFittedModuleMod(state, key) {
   let total = 0;
   for (const id of getLivePlayerFittings(state)) {

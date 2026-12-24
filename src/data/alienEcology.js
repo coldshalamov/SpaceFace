@@ -785,8 +785,19 @@ export const ALIEN_SITES = Object.freeze({
   }),
 });
 
+// The catalog is immutable. Keep its authored order for overlapping fields
+// and sterile zones; per-visit relocation and contamination stay in state.
+const sectorSites = new Map();
+const noSites = Object.freeze([]);
+for (const site of Object.values(ALIEN_SITES)) {
+  let rows = sectorSites.get(site.sectorId);
+  if (!rows) sectorSites.set(site.sectorId, rows = []);
+  rows.push(site);
+}
+for (const rows of sectorSites.values()) Object.freeze(rows);
+
 export function alienSitesForSector(sectorId) {
-  return Object.values(ALIEN_SITES).filter((site) => site.sectorId === sectorId);
+  return sectorSites.get(sectorId) || noSites;
 }
 
 /** SiteId -> first shepherd (in list order) for that site. Shepherds without a
