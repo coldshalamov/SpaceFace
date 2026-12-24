@@ -1013,7 +1013,7 @@ const PIN_REASON_BIT = Object.freeze({
 const CLASSIFY_VERIFY = typeof process !== 'undefined' && !!process && !!process.env
   && process.env.SF_CLASSIFY_VERIFY === '1';
 const LOCAL_TETHER = 1, LOCAL_ESCORT = 2, LOCAL_MISSION = 4, LOCAL_ITINERARY = 8;
-const LOCAL_FOUNDRY = 16, LOCAL_COMBAT = 32, LOCAL_NAMED = 64;
+const LOCAL_FOUNDRY = 16, LOCAL_AGGREGATE = 32;
 const marginRetainStats = { armed: 0, retained: 0, verified: 0 };
 
 export function getClassifyMarginRetainStats() {
@@ -1029,31 +1029,34 @@ if (CLASSIFY_VERIFY && typeof process.on === 'function') {
 }
 
 // Entity-local classification inputs that no revision or version tracks; re-read every tick.
-function bodyLocalBits(entity, data, runtime, ai = null, sector = undefined) {
+function bodyLocalBits(entity, data, runtime, ai, sector, bands) {
   let bits = 0;
   const flags = entity.flags;
   if (flags?.tethered || data.tethered === true) bits |= LOCAL_TETHER;
   const craft = entity.type === 'ship' || entity.type === 'drone';
   if (data.escort || (craft && (ai?.escort || ai?.follow))) bits |= LOCAL_ESCORT;
-  if (data.itinerary) bits |= LOCAL_ITINERARY;
-  if (data.foundryHallPiece) bits |= LOCAL_FOUNDRY;
+  // Only off-screen bodies can demote. Crossing the glass recomputes
+  // these fields before the new tier is chosen. Walls also use foundry
+  // membership to decide whether they can enter the quiet lane.
+  if (!(bands & GLASS) && data.itinerary) bits |= LOCAL_ITINERARY;
+  if ((!(bands & GLASS) || entity.type === 'station') && data.foundryHallPiece) bits |= LOCAL_FOUNDRY;
   if (entity === runtime.tallyClearanceBody
-      || hasMissionPin(entity, data, flags, craft ? ai : null, runtime.state)) bits |= LOCAL_MISSION;
+      || hasMissionPin(entity, data, flags, craft ? ai : null, runtime.state)) return bits | LOCAL_MISSION;
   if (!craft) return bits;
-
-  // Cache outcomes consumed by the classifier, not every possible combination of AI inputs.
-  if (data.named) bits |= LOCAL_NAMED;
-  if (ai && (ai.combatant === true || ai.engagementTrigger != null || ai.huntPlayer === true
-      || ai.forcePlayerTarget === true || ai.activity?.kind === 'attack_run' || ai.squadId != null)) {
-    bits |= LOCAL_COMBAT;
-  }
-  if (bits & LOCAL_MISSION) return bits;
   if (data.namedAceId || data.aceMemory?.aceId || ai?.namedAceId
       || (sector !== undefined && data.homeSectorId === sector && (isRedKiteEntity(entity)
         || data.persistenceOwner === 'palletJack' || data.persistenceOwner === 'mothlight'
-        || data.persistenceOwner === 'secondRinse'))
-      || ((bits & LOCAL_COMBAT) && ai.passive === false && data.factionPresence?.source === 'depth-program-k1')) {
-    bits |= LOCAL_MISSION;
+        || data.persistenceOwner === 'secondRinse'))) return bits | LOCAL_MISSION;
+
+  // Named and combatant ships have the same aggregate exclusion. Only
+  // depth-program combatants can turn that exclusion into a mission pin.
+  const aggregate = entity.type === 'ship' && !(bands & (GLASS | SUBMIT)) && !(bits & LOCAL_ITINERARY);
+  const depth = ai?.passive === false && data.factionPresence?.source === 'depth-program-k1';
+  if (depth || aggregate) {
+    const combat = ai && (ai.combatant === true || ai.engagementTrigger != null || ai.huntPlayer === true
+      || ai.forcePlayerTarget === true || ai.activity?.kind === 'attack_run' || ai.squadId != null);
+    if (depth && combat) return bits | LOCAL_MISSION;
+    if (aggregate && !combat && !data.named) bits |= LOCAL_AGGREGATE;
   }
   return bits;
 }
@@ -1061,22 +1064,26 @@ function bodyLocalBits(entity, data, runtime, ai = null, sector = undefined) {
 // box separate from the prefetch disc (an off-screen ship can be in just the disc),
 // and test both hysteresis edges so an S1 exit and an S2 entry stay distinct.
 const GLASS = 1, SUBMIT = 2, PREFETCH = 4, ENTER_NEAR = 8, EXIT_NEAR = 16;
-function measureBody(pass, entity, visual) {
+function measureBody(pass, entity) {
   const pos = entity.pos;
   const x = pos?.x, z = pos?.z;
   const dx = (Number.isFinite(x) ? x : 0) - pass.origin.x;
   const dz = (Number.isFinite(z) ? z : 0) - pass.origin.z;
   pass.dx = dx;
   pass.dz = dz;
-  pass.d2 = dx * dx + dz * dz;
-  pass.visual = visual;
-}
-
-function activityBands(pass) {
-  const x = Math.abs(pass.dx), z = Math.abs(pass.dz), d2 = pass.d2, visual = pass.visual;
+  const d2 = pass.d2 = dx * dx + dz * dz;
+  // On-glass is itself an exact pin and the highest presentation tier. A
+  // centre inside the glass needs no authored envelope or outer bands. A
+  // zero envelope here also gives quietWall a conservative edge distance.
+  const ax = Math.abs(dx), az = Math.abs(dz);
+  if (ax <= pass.glass.halfX && az <= pass.glass.halfZ) {
+    pass.visual = 0;
+    return GLASS;
+  }
+  const visual = pass.visual = entityPresenceRadius(entity);
+  if (ax <= pass.glass.halfX + visual && az <= pass.glass.halfZ + visual) return GLASS;
   const radius = pass.prefetchR + visual;
-  return (x <= pass.glass.halfX + visual && z <= pass.glass.halfZ + visual ? GLASS : 0)
-    | (x <= pass.submit.halfX + visual && z <= pass.submit.halfZ + visual ? SUBMIT : 0)
+  return (ax <= pass.submit.halfX + visual && az <= pass.submit.halfZ + visual ? SUBMIT : 0)
     | (d2 <= radius * radius ? PREFETCH : 0)
     | (d2 <= pass.enter2 ? ENTER_NEAR : 0)
     | (d2 <= pass.exit2 ? EXIT_NEAR : 0);
@@ -1104,9 +1111,8 @@ function fillClassifyContext(runtime, pass, ctx, entity) {
   const eid = entity.id;
   const facts = pass.facts;
   const simTime = pass.simTime;
-  measureBody(pass, entity, entityPresenceRadius(entity));
+  const bands = measureBody(pass, entity);
   ctx.distanceSquared = entity.pos ? pass.d2 : Infinity;
-  const bands = activityBands(pass);
   pass.bands = bands;
   const onGlass = !!(bands & GLASS);
   ctx.visibleOnGlass = ctx.onGlass = onGlass;
@@ -1116,7 +1122,7 @@ function fillClassifyContext(runtime, pass, ctx, entity) {
   ctx.projectileThreat = pass.hasProjThreat && facts.projectileThreat.has(eid);
   ctx.fieldDriven = pass.hasFieldDriven && facts.fieldDriven.has(eid);
   ctx.physicalInterest = pass.hasPhysInterest && facts.physicalInterest.has(eid);
-  const local = bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId);
+  const local = bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId, bands);
   pass.localBits = local;
   ctx.tetherOrAttachment = !!(local & LOCAL_TETHER) || (pass.hasTether && facts.tether.has(eid));
   ctx.dockingOrLanding = pass.hasDockId && eid === facts.dockId;
@@ -1145,10 +1151,7 @@ function fillClassifyContext(runtime, pass, ctx, entity) {
   // With no collision authority the lookahead is computed from the two bodies, so this is
   // never skipped on an empty id set.
   ctx.imminentCollision = imminentCollisionFor(pass, entity);
-  ctx.aggregateOnly = entityType === 'ship'
-    && !onGlass
-    && !(bands & SUBMIT)
-    && !(local & (LOCAL_ITINERARY | LOCAL_NAMED | LOCAL_COMBAT | LOCAL_MISSION));
+  ctx.aggregateOnly = !!(local & LOCAL_AGGREGATE);
   ctx.dormant = false;
 }
 
@@ -1208,8 +1211,7 @@ export function mirroredRenderFrame(state) {
   for (let i = 0; i < list.length; i++) {
     const entity = list[i];
     if (!entity || entity.alive === false || isPlainBoundBullet(entity)) continue;
-    measureBody(pass, entity, entityPresenceRadius(entity));
-    const bands = activityBands(pass);
+    const bands = measureBody(pass, entity);
     const activity = entity.activity || attachStamp(entity, {});
     if (entity.workerPinnedExact != null) activity.pinnedExact = entity.workerPinnedExact;
     if (bands & GLASS) {
@@ -1530,7 +1532,7 @@ function refreshTallyClearance(state, runtime) {
 //     withdrawal or a forced partition refresh;
 //   - a wake falling due (stamp / data / AI / world-record nextEventAtT);
 //   - a glass, runway, prefetch or near-band crossing, or an imminent collision;
-//   - its type, presence radius, physics body, local mission/tether/escort bits or the
+//   - its type, physics body, local mission/tether/escort bits or the
 //     craft/AI terms its tier reads changing.
 // Spawn/retire/type, request, withdrawal, pin-fact, collision-authority and due
 // deadline (scheduled wake + damage expiry) invalidations merge into one ordered
@@ -1786,7 +1788,7 @@ function ownerEnsureRec(runtime, owner, entity) {
     entity, id: entity.id, life: occupantLifeOf(entity), seq: owner.nextSeq++, type: entity.type, stamp: null,
     bodyRef: entity.physicsBody, published: false, simTier: null, presentationTier: null,
     partition: 0, s3Mobile: false, settled: false, bands: 0,
-    untilT: Infinity, wakeAtT: Infinity, visual: 0, radius: 0, localBits: 0,
+    wakeAtT: Infinity, imminent: false, localBits: 0,
     listed: false, queued: 0,
     wall: null, quietUntil: -1, quietReach: -1,
     _aiTick: -999999, _trafficTick: -999999,
@@ -1801,23 +1803,13 @@ function ownerEnsureRec(runtime, owner, entity) {
 function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
   rec.settled = false;
   if (!stamp || !stamp.pins || entity.isPlayer === true || entity.id === pass.playerId) return;
-  if (imminent === true || scheduledWakeDue === true) return;
+  if (scheduledWakeDue === true) return;
   if (!(stamp.graceUntilT < 0)) return;
-  const { dx, dz, visual } = pass;
+  const { dx, dz } = pass;
   if (finite(entity.pos?.x) - pass.origin.x !== dx || finite(entity.pos?.z) - pass.origin.z !== dz) return;
-  const facts = pass.facts;
-  let untilT = Infinity;
-  if (facts) {
-    const by = facts.damagedByPlayerUntil && facts.damagedByPlayerUntil.get(entity.id);
-    if (Number.isFinite(by) && by < untilT) untilT = by;
-    const pl = facts.damagedPlayerUntil && facts.damagedPlayerUntil.get(entity.id);
-    if (Number.isFinite(pl) && pl < untilT) untilT = pl;
-  }
   rec.bands = pass.bands;
-  rec.untilT = untilT;
+  rec.imminent = imminent;
   rec.wakeAtT = stamp.nextEventAtT;
-  rec.visual = visual;
-  rec.radius = entity.radius;
   rec.localBits = pass.localBits;
   marginRetainStats.armed++;
   rec.settled = true;
@@ -1827,7 +1819,7 @@ function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
 // can ignore rock pins after checking deadlines, but never a due wake.
 function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOnly = false) {
   const stamp = entity.activity;
-  if (simTime > rec.untilT || isDue(rec.wakeAtT, simTime)) return true;
+  if (isDue(rec.wakeAtT, simTime)) return true;
   if (checkShared) {
     if (!rec.settled || pass.rebase || entity.physicsBody !== rec.bodyRef
         || !stamp || stamp !== rec.stamp || stamp.nextEventAtT !== rec.wakeAtT
@@ -1847,14 +1839,14 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOn
   }
   if (shotsOnly && !ai && entity.type === 'asteroid') return false;
   if (checkShared) {
-    if ((pass.hasProjThreat && pass.facts.projectileThreat.has(entity.id))
-        || entity.radius !== rec.radius || entityPresenceRadius(entity) !== rec.visual) return true;
-    measureBody(pass, entity, rec.visual);
-    if (activityBands(pass) !== rec.bands || imminentCollisionFor(pass, entity)) return true;
+    // The fact ledger queues threat changes and both damage expiries by id.
+    // Geometry can change without a writer event. Compare the outcomes,
+    // including a contact that persists across several ticks of a fight.
+    if (measureBody(pass, entity) !== rec.bands || imminentCollisionFor(pass, entity) !== rec.imminent) return true;
     pass.retainedAi = ai !== null;
     pass.retainedTraffic = !!data.trafficRole;
   }
-  return rec.settled && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId) !== rec.localBits;
+  return rec.settled && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId, rec.bands) !== rec.localBits;
 }
 
 function verifyOwnerSettled(runtime, pass, entity, stamp) {
@@ -1915,7 +1907,7 @@ function quietWall(owner, pass, rec) {
     Math.abs(d - Math.sqrt(pass.enter2)),
     Math.abs(d - Math.sqrt(pass.exit2)),
   );
-  rec.quietReach = travel + d - Math.max(0, finite(rec.radius)) - pass.playerRadius;
+  rec.quietReach = travel + d - Math.max(0, finite(rec.entity.radius)) - pass.playerRadius;
 }
 
 function wallIsQuiet(owner, rec) {
@@ -2030,7 +2022,7 @@ function sweepOwnerRecords(state, runtime, owner, pass, ctx, records, occupancy,
           if (isExactTier(stamp.simTier)) stamp.lastExactT = simTime;
         }
         rec.wall ??= entity.physicsBody?.dynamic === false && isFixedRoomWall(entity);
-        if (rec.wall && rec.settled) quietWall(owner, pass, rec);
+        if (rec.wall && rec.settled && !rec.imminent) quietWall(owner, pass, rec);
         else if (pass.retainedAi || pass.retainedTraffic) {
           ownerSyncActive(state, runtime, rec, entity, false, tick, pass);
         }
