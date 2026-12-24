@@ -374,7 +374,7 @@ function authoritativeCollisionIds(state) {
 function imminentCollisionFor(pass, entity) {
   if (!pass.player?.pos || entity.id === pass.playerId || !entity.pos) return false;
   const ids = pass.collisionIds;
-  if (ids && (typeof ids.has === 'function' ? ids.has(entity.id) : Array.isArray(ids) && ids.includes(entity.id))) {
+  if (ids && typeof ids.has === 'function' && ids.has(entity.id)) {
     return true;
   }
   const rpx = pass.dx, rpz = pass.dz, d2 = pass.d2;
@@ -1078,10 +1078,10 @@ function bodyLocalBits(entity, data, runtime, ai = null, sector = undefined) {
   let bits = 0;
   const flags = entity.flags;
   if (flags?.tethered || data.tethered === true) bits |= LOCAL_TETHER;
-  if (data.escort || ai?.escort || ai?.follow) bits |= LOCAL_ESCORT;
+  const craft = entity.type === 'ship' || entity.type === 'drone';
+  if (data.escort || (craft && (ai?.escort || ai?.follow))) bits |= LOCAL_ESCORT;
   if (data.itinerary) bits |= LOCAL_ITINERARY;
   if (data.foundryHallPiece) bits |= LOCAL_FOUNDRY;
-  const craft = entity.type === 'ship' || entity.type === 'drone';
   if (entity === runtime.tallyClearanceBody
       || hasMissionPin(entity, data, flags, craft ? ai : null, runtime.state)) bits |= LOCAL_MISSION;
   if (!craft) return bits;
@@ -1161,7 +1161,7 @@ function fillClassifyContext(runtime, pass, ctx, entity) {
   ctx.projectileThreat = pass.hasProjThreat && facts.projectileThreat.has(eid);
   ctx.fieldDriven = pass.hasFieldDriven && facts.fieldDriven.has(eid);
   ctx.physicalInterest = pass.hasPhysInterest && facts.physicalInterest.has(eid);
-  const local = bodyLocalBits(entity, data, runtime, isCraft ? ai : null, pass.currentSectorId);
+  const local = bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId);
   pass.localBits = local;
   ctx.tetherOrAttachment = !!(local & LOCAL_TETHER) || (pass.hasTether && facts.tether.has(eid));
   ctx.dockingOrLanding = pass.hasDockId && eid === facts.dockId;
@@ -1274,12 +1274,16 @@ export function mirroredRenderFrame(state) {
 
 function readClassifyInputs(state, runtime, player, simTime) {
   const inputs = readGeometryInputs(state, runtime, player);
-  // A settled body already passed the same local checks as a freshly
-  // classified one. Only a new frame of reference reopens the whole set.
-  inputs.changed ||= inputs.time !== simTime || inputs.x !== player?.pos?.x || inputs.z !== player?.pos?.z;
+  // All settled bodies see the same pilot move. A change triggers a full
+  // spatial sweep, so there is no per-body epoch to allocate or compare.
+  const x = player?.pos?.x, z = player?.pos?.z;
+  const dx = finite(x) - finite(inputs.x), dz = finite(z) - finite(inputs.z);
+  inputs.rebase = simTime < inputs.time || simTime - inputs.time > SETTLED_EPOCH_GAP_S
+    || dx * dx + dz * dz > BAND_REBASE_WU * BAND_REBASE_WU;
+  inputs.changed ||= inputs.time !== simTime || inputs.x !== x || inputs.z !== z;
   inputs.time = simTime;
-  inputs.x = player?.pos?.x;
-  inputs.z = player?.pos?.z;
+  inputs.x = x;
+  inputs.z = z;
   inputs.facts = runtime.pinFacts;
   rebuildPinFacts(state, player, inputs.facts, simTime);
   return inputs;
@@ -1298,8 +1302,7 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
     hasDockId: false, hasHailId: false, hasMiningId: false,
     // Per-body scratch written by fillClassifyContext.
     dx: 0, dz: 0, d2: 0, visual: 0, bands: 0,
-    // This pass's time and pilot place, shared by every record it checks.
-    epoch: null,
+    rebase: false,
     worldRec: null, scheduledWakeDue: false, retainedAi: false, retainedTraffic: false,
   });
   // One coherent pilot sample for the pass. Reading a live ColumnVec3
@@ -1317,10 +1320,7 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
   pass.exit2 = (Math.max(0, finite(reach)) + NEAR_EXIT_PAD_WU) ** 2;
   pass.simTime = simTime;
   pass.facts = facts;
-  const epoch = pass.epoch;
-  if (epoch === null || epoch.t !== simTime || epoch.x !== pass.origin.x || epoch.z !== pass.origin.z) {
-    pass.epoch = { t: simTime, x: pass.origin.x, z: pass.origin.z };
-  }
+  pass.rebase = inputs.rebase;
   pass.player = player;
   pass.playerId = player && player.id;
   // Normalize once per pass: an array authority would otherwise pay an O(ids) includes
@@ -1892,9 +1892,9 @@ function ownerEnsureRec(runtime, owner, entity) {
   rec = {
     entity, id: entity.id, life: occupantLifeOf(entity), seq: owner.nextSeq++, type: entity.type, stamp: null,
     bodyRef: entity.physicsBody, published: false, simTier: null, presentationTier: null,
-    partition: 0, s3Mobile: false, settled: false, bands: 0, t: 0,
+    partition: 0, s3Mobile: false, settled: false, bands: 0,
     untilT: Infinity, wakeAtT: Infinity, visual: 0, radius: 0, localBits: 0,
-    seen: null, listed: false, queued: 0,
+    listed: false, queued: 0,
     wall: null, quietUntil: -1, quietReach: -1,
     _aiTick: -999999, _trafficTick: -999999,
   };
@@ -1921,94 +1921,49 @@ function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
     if (Number.isFinite(pl) && pl < untilT) untilT = pl;
   }
   rec.bands = pass.bands;
-  rec.t = pass.simTime;
   rec.untilT = untilT;
   rec.wakeAtT = stamp.nextEventAtT;
   rec.visual = visual;
   rec.radius = entity.radius;
   rec.localBits = pass.localBits;
-  rec.seen = pass.epoch;
   marginRetainStats.armed++;
   rec.settled = true;
 }
 
-/**
- * Shared retained-stamp inputs both lanes re-read at every required boundary: the unversioned due fields (live data, stamp and
- * durable record), envelope sizes, and the spatial bands. True when any shared
- * input moved since the stamp was armed, so the class may have moved.
- * A player rebase or a span of skipped epochs since the previous check
- * invalidates outright; otherwise the exact band bits and the collision
- * lookahead decide.
- */
-function settleSharedInvalidated(pass, rec, entity, simTime, wake) {
-  if (!rec.settled) return true;
-  const stamp = entity.activity;
-  if (!stamp || stamp !== rec.stamp) return true;
-  if (entity.type !== rec.type) return true;
-  if (entity.isPlayer === true || entity.id === pass.playerId) return true;
-  if (!(stamp.graceUntilT < 0)) return true;
-  if (stamp.nextEventAtT !== rec.wakeAtT || simTime < rec.t) return true;
-  // Skipped epochs and rebases are judged between consecutive checks of this
-  // stamp, never since arming: a body that stays settled stays cheap.
-  const epoch = pass.epoch;
-  const seen = rec.seen;
-  if (seen !== epoch) {
-    rec.seen = epoch;
-    if (simTime - seen.t > SETTLED_EPOCH_GAP_S) return true;
-    const opx = epoch.x - seen.x;
-    const opz = epoch.z - seen.z;
-    if (opx * opx + opz * opz > BAND_REBASE_WU * BAND_REBASE_WU) return true;
-  }
-  if (Number.isFinite(wake) && wake !== rec.wakeAtT) return true;
-  // Sweep threat: the threat corridor names this body now.
-  if (pass.hasProjThreat && pass.facts.projectileThreat.has(entity.id)) return true;
-  if (entityPresenceRadius(entity) !== rec.visual) return true;
-  if (entity.radius !== rec.radius) return true;
-  measureBody(pass, entity, rec.visual);
-  return activityBands(pass) !== rec.bands || imminentCollisionFor(pass, entity);
-}
-
-/**
- * The owner sweep's one per-record check. First the due sim-time deadlines (scheduled
- * wakes on the stamp, durable record and live data/AI fields, plus spent damage-pin
- * expiries), due by the clock alone with no band test. Then, when `checkShared`, the
- * owner's authority read (the physics-body identity the partition follows) and the
- * shared retained-stamp inputs. The deadline reads happen once and their results
- * (data, AI record, durable wake) feed the shared check, which skips repeating them.
- * The simulation rebuilds active traffic membership even for retained stamps, so
- * traffic role alone never invalidates here.
- */
+// Direct pin writes still count between full sweeps. A shot-only append
+// can ignore rock pins after checking deadlines, but never a due wake.
 function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOnly = false) {
-  // An unarmed record always needs a full evaluation at the shared boundary.
-  if (checkShared && (!rec.settled || entity.physicsBody !== rec.bodyRef)) return true;
   const stamp = entity.activity;
-  if (isDue(rec.wakeAtT, simTime) || simTime > rec.untilT
-      || (stamp && stamp.nextEventAtT !== rec.wakeAtT && isDue(stamp.nextEventAtT, simTime))) return true;
+  if (simTime > rec.untilT || isDue(rec.wakeAtT, simTime)) return true;
+  if (checkShared) {
+    if (!rec.settled || pass.rebase || entity.physicsBody !== rec.bodyRef
+        || !stamp || stamp !== rec.stamp || stamp.nextEventAtT !== rec.wakeAtT
+        || !(stamp.graceUntilT < 0) || entity.type !== rec.type
+        || entity.isPlayer === true || entity.id === pass.playerId) return true;
+  } else if (stamp && stamp.nextEventAtT !== rec.wakeAtT && isDue(stamp.nextEventAtT, simTime)) return true;
+
   const data = entity.data || EMPTY_FACT_BAG;
   if (isDue(data.nextEventAtT, simTime)) return true;
   const ai = ownerAiRecord(entity, data);
-  if (ai !== null) {
-    if (isDue(ai.nextEventAtT, simTime)) return true;
-    const aiActivity = ai.activity && typeof ai.activity === 'object' ? ai.activity : null;
-    if (aiActivity && isDue(aiActivity.nextEventAtT, simTime)) return true;
-  }
+  if (ai && (isDue(ai.nextEventAtT, simTime) || isDue(ai.activity?.nextEventAtT, simTime))) return true;
   const recId = data.worldRecordId;
-  const worldWake = recId && pass.recordBag ? pass.recordBag[recId]?.nextEventAtT : null;
-  if (isDue(worldWake, simTime)) return true;
-  // A new shot does not alter scenery pins. Still check deadlines above and
-  // honor explicit reclassifications, AI writes and mixed producer passes.
+  if (recId && pass.recordBag) {
+    const wake = pass.recordBag[recId]?.nextEventAtT;
+    if (Number.isFinite(wake) && ((checkShared && wake !== rec.wakeAtT)
+        || (wake >= 0 && simTime >= wake))) return true;
+  }
   if (shotsOnly && !ai && entity.type === 'asteroid') return false;
-  // A changed band already requires a full local read. On a retained
-  // body, check direct pin writes even between geometry checks.
   if (checkShared) {
-    if (settleSharedInvalidated(pass, rec, entity, simTime, recId ? worldWake : recId)) return true;
+    if ((pass.hasProjThreat && pass.facts.projectileThreat.has(entity.id))
+        || entity.radius !== rec.radius || entityPresenceRadius(entity) !== rec.visual) return true;
+    measureBody(pass, entity, rec.visual);
+    if (activityBands(pass) !== rec.bands || imminentCollisionFor(pass, entity)) return true;
     pass.retainedAi = ai !== null;
     pass.retainedTraffic = !!data.trafficRole;
   }
   return rec.settled && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId) !== rec.localBits;
 }
 
-/** SF_CLASSIFY_VERIFY: re-run the full evaluation (no writes) for a settled body and compare. */
 function verifyOwnerSettled(runtime, pass, entity, stamp) {
   const vctx = runtime._verifyCtx || (runtime._verifyCtx = {
     pinScratch: [],
