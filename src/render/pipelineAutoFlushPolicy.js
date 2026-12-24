@@ -13,7 +13,6 @@ import {
 } from './admissionSliceBudget.js';
 
 export const ADMISSION_SLICE_UNCLOCKED_YIELD_CAP = 6;
-export const LIVING_MACHINE_FLOOR = 0.35;
 export const HITCH_RING_LENGTH = 16;
 export const HITCH_PRESENT_MS = 33.4;
 export const POSE_JUMP_WU = 1e6;
@@ -134,35 +133,19 @@ export function openingAdmissionKeepsVisibleCohort(beforeCount, afterCount) {
   return (afterCount | 0) === (beforeCount | 0);
 }
 
-/**
- * One score for decorative motion. The player always stays awake. Off-glass
- * sleeps. A ship or station on the glass stays awake even when it is stopped.
- * Ambient props sleep unless they are close or moving. Presentation only.
- */
-export function livingMachineScore({
-  isPlayer = false,
-  onGlass = false,
-  distanceWu = Infinity,
-  speedWu = 0,
-  role = '',
-  glassRadiusWu = 800,
-} = {}) {
-  if (isPlayer) return 1;
-  if (!onGlass) return 0;
-  const roleName = String(role || '');
-  const roleBoost = roleName === 'ship' || roleName === 'station' || roleName === 'place' ? 0.4 : 0.08;
-  const radius = Number.isFinite(Number(glassRadiusWu)) && Number(glassRadiusWu) > 0
-    ? Number(glassRadiusWu)
-    : 800;
-  const dist = Number.isFinite(Number(distanceWu)) ? Math.max(0, Number(distanceWu)) : radius;
-  const proximity = Math.max(0, 1 - dist / radius);
-  const speed = Number.isFinite(Number(speedWu)) ? Math.max(0, Number(speedWu)) : 0;
-  const motion = Math.min(1, speed / 40);
-  return Math.min(1, proximity * 0.45 + motion * 0.35 + roleBoost);
-}
-
-export function livingMachineStaysInMotion(score, floor = LIVING_MACHINE_FLOOR) {
-  return Number(score) >= floor;
+// The role bonus alone keeps ships, stations and places over the 0.35
+// threshold. Only ambient bodies need proximity and speed to decide.
+export function livingMachineAwake(player, onGlass, role, entity, position, bounds, span) {
+  if (player || !onGlass) return player;
+  if (role === 'ship' || role === 'station' || role === 'place') return true;
+  const radius = span > 0 && Number.isFinite(span) ? span : 800;
+  const distance = Math.hypot(position.x - (bounds.x || 0), position.z - (bounds.z || 0));
+  const proximity = Number.isFinite(distance) ? Math.max(0, 1 - distance / radius) : 0;
+  if (proximity * 0.45 + 0.08 >= 0.35) return true;
+  const speed = Number.isFinite(entity?.speed) ? entity.speed
+    : entity?.vel ? Math.hypot(Number(entity.vel.x) || 0, Number(entity.vel.z) || 0) : 0;
+  const motion = Number.isFinite(speed) ? Math.min(1, Math.max(0, speed) / 40) : 0;
+  return proximity * 0.45 + motion * 0.35 + 0.08 >= 0.35;
 }
 
 /** Plain opaque standard/physical families whose production draw is the instanced chunk. */

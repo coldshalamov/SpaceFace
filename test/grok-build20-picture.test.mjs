@@ -18,7 +18,6 @@ import { mulberry32 } from '../src/core/rng.js';
 import {
   ARRIVAL_ROSTER_MISS_PRESENTS,
   HITCH_RING_LENGTH,
-  LIVING_MACHINE_FLOOR,
   POSE_JUMP_WU,
   VISIBILITY_OFF_GLASS_PRESENTS,
   ambientAdmissionShouldYield,
@@ -28,8 +27,7 @@ import {
   consumePresentInputEdge,
   createAmbientAdmissionYield,
   createHitchRing,
-  livingMachineScore,
-  livingMachineStaysInMotion,
+  livingMachineAwake,
   noteArrivalRosterMiss,
   noteHitchRing,
   openingAdmissionBlocksControl,
@@ -172,32 +170,15 @@ test('row 39 — ambient yield spends the slice, then waits for the next present
   assert.equal(presents, 1);
 });
 
-test('row 45 — living-machine score keeps the player and glass ships awake, seed 4242', () => {
-  const state = { seed: SEED, simTime: 12, rng: mulberry32(SEED) };
-  assert.equal(state.seed, SEED);
-  state.rng();
-  assert.equal(livingMachineScore({ isPlayer: true, onGlass: false }), 1);
-  assert.equal(livingMachineStaysInMotion(livingMachineScore({ isPlayer: true })), true);
-  assert.equal(livingMachineScore({ onGlass: false, role: 'ship', speedWu: 80 }), 0);
-  const stoppedShip = livingMachineScore({
-    onGlass: true,
-    role: 'ship',
-    speedWu: 0,
-    distanceWu: 900,
-    glassRadiusWu: 400,
-  });
-  assert.ok(stoppedShip >= LIVING_MACHINE_FLOOR);
-  assert.equal(livingMachineStaysInMotion(stoppedShip), true);
-  const farRock = livingMachineScore({
-    onGlass: true,
-    role: 'asteroid',
-    speedWu: 0,
-    distanceWu: 2000,
-    glassRadiusWu: 400,
-  });
-  assert.ok(farRock < LIVING_MACHINE_FLOOR);
-  assert.equal(livingMachineStaysInMotion(farRock), false);
-  assert.equal(state.simTime, 12);
+test('decorative motion stays live for the pilot, visible craft and near or moving props', () => {
+  const awake = (x, speed) => livingMachineAwake(false, true, 'asteroid', { speed }, { x, z: 0 }, {}, 400);
+  assert.equal(livingMachineAwake(true, false), true);
+  assert.equal(livingMachineAwake(false, false, 'ship'), false);
+  for (const role of ['ship', 'station', 'place']) assert.equal(livingMachineAwake(false, true, role), true);
+  assert.equal(awake(160, 0), true);
+  assert.equal(awake(161, 0), false);
+  assert.equal(awake(2000, 0), false);
+  assert.equal(awake(2000, 31), true);
 });
 
 test('row 139/MACH-08 — default soft cap holds full sectors (256 MiB); null cap is governor ceiling and pinned roles stay', () => {
@@ -421,7 +402,6 @@ test('rows 31-259 — renderer wires the picture policies and does not drop the 
   assert.match(source, /reason: 'opening-admission-pending'/);
   assert.doesNotMatch(source, /openingControlReady/);
   assert.doesNotMatch(source, /openingAdmissionKeepsVisibleCohort\(pendingAdmission,\s*pendingAdmission\)/);
-  assert.match(source, /livingMachineScore/);
   assert.match(source, /livingMachineAwake/);
   const motion = await readFile(new URL('../src/render/entityViewMotion.js', import.meta.url), 'utf8');
   assert.match(motion, /const machineAwake = userData\.livingMachineAwake !== false/);

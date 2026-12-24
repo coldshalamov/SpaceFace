@@ -513,8 +513,7 @@ import {
   consumePresentInputEdge,
   createAmbientAdmissionYield,
   createHitchRing,
-  livingMachineScore,
-  livingMachineStaysInMotion,
+  livingMachineAwake,
   noteArrivalRosterMiss,
   noteHitchRing,
   POSE_JUMP_WU,
@@ -923,16 +922,6 @@ const _shadowFallbackEntity = { id: undefined, type: '' };
 // nothing, so one frozen literal replaces the fresh `{ framePass: true }` per ship/station/place per
 // presented frame (syncEntityViews' hot loop).
 const _shadowPolicyFrameExtra = Object.freeze({ framePass: true });
-// livingMachineScore destructures its options synchronously — same contract as the
-// scratches above: every field is rewritten per entity, nothing retains the struct.
-const _livingMachineOptions = {
-  isPlayer: false,
-  onGlass: false,
-  distanceWu: 0,
-  speedWu: 0,
-  role: '',
-  glassRadiusWu: 800,
-};
 // liveGeometryAdmissionDue options: same pooled-bag contract as the scratches
 // above — every field rewritten at the one call site in the visible sweep.
 const _liveGeometryAdmissionOptions = {
@@ -19928,22 +19917,8 @@ export const render = {
         // real screen. The presented pose inside the live glass extents wins over the runway deny.
         const glassRadius = Math.max(lodRadius, world.radii[slot] || 0);
         const onLiveGlass = rootOnLiveGlass(bounds, liveViewFrustum, drawPosition, glassRadius);
-        _livingMachineOptions.isPlayer = isPlayer;
-        _livingMachineOptions.onGlass = onLiveGlass;
-        // Players and off-camera bodies have a fixed score. Only a visible
-        // background actor needs either Euclidean distance.
-        if (onLiveGlass && !isPlayer) {
-          _livingMachineOptions.distanceWu = Math.hypot(
-            drawPosition.x - (bounds.x || 0), drawPosition.z - (bounds.z || 0),
-          );
-          _livingMachineOptions.speedWu = Number.isFinite(entity?.speed) ? entity.speed
-            : entity?.vel ? Math.hypot(Number(entity.vel.x) || 0, Number(entity.vel.z) || 0) : 0;
-          _livingMachineOptions.role = typeName;
-          _livingMachineOptions.glassRadiusWu = glassSpan;
-        }
-        const machineScore = livingMachineScore(_livingMachineOptions);
-        userData.livingMachineScore = machineScore;
-        userData.livingMachineAwake = livingMachineStaysInMotion(machineScore);
+        userData.livingMachineAwake = livingMachineAwake(isPlayer, onLiveGlass, typeName, entity,
+          drawPosition, bounds, glassSpan);
         if (living) {
           if (userData.livingMachineAwake) living.awake += 1;
           else living.asleep += 1;
@@ -19983,7 +19958,7 @@ export const render = {
         // latched pending, so without the unresident arm their fresh buffers
         // would never upload (the stranded switchyard rails). The subtree walk
         // behind the verdict is cached per root (see the pooled helper by
-        // _livingMachineOptions): steady state is one flag read per frame.
+        // _liveGeometryAdmissionOptions): steady state is one flag read per frame.
         if (liveScreen && entity && wantsVisible
             && (userData.geometryPending === true || userData.spacefaceGeometryResident !== true)) {
           _liveGeometryAdmissionOptions.mode = this.state.mode;
