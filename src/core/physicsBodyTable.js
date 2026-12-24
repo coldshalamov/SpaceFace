@@ -124,8 +124,9 @@ export class PhysicsBodyTable {
     this.poseX = new Float32Array(0);
     this.poseZ = new Float32Array(0);
     this.flags = new Uint8Array(0);
-    this.posePending = new Uint8Array(0);
-    this.stamp = new Int32Array(0);
+    // 0 is unused, +serial is live and -serial is awaiting a pose check.
+    // Store the full JS counter so pending and live never alias at int32 wrap.
+    this.stamp = new Float64Array(0);
     this.post = new Float32Array(0);
     this.staged = new Float64Array(0);
     this.postFlags = new Uint8Array(0);
@@ -161,8 +162,7 @@ export class PhysicsBodyTable {
     this.poseZ = copy(Float32Array, this.poseZ);
     this.reach = copy(Float64Array, this.reach);
     this.flags = copy(Uint8Array, this.flags);
-    this.posePending = copy(Uint8Array, this.posePending);
-    this.stamp = copy(Int32Array, this.stamp, -1);
+    this.stamp = copy(Float64Array, this.stamp);
     this.handle = copy(Float64Array, this.handle, NaN);
     this.slot = copy(Int32Array, this.slot, -1);
     this.pred = copy(Float64Array, this.pred, 0, POST_STRIDE);
@@ -220,8 +220,7 @@ export class PhysicsBodyTable {
     this._rosterDirty = true;
     this.reachSpines[row] = null;
     this.reach[row] = 0;
-    this.posePending[row] = 0;
-    this.stamp[row] = -1;
+    this.stamp[row] = 0;
     this.postFlags[row] = 0;
     const w = row * WORKFLEET_INPUT_SLOTS;
     for (let i = 0; i < WORKFLEET_INPUT_SLOTS; i++) this.workfleetInputs[w + i] = undefined;
@@ -283,8 +282,7 @@ export class PhysicsBodyTable {
     this._rosterDirty = true;
     this.reachSpines[row] = null;
     this.flags[row] = 0;
-    this.posePending[row] = 0;
-    this.stamp[row] = -1;
+    this.stamp[row] = 0;
     this.postFlags[row] = 0;
     const w = row * WORKFLEET_INPUT_SLOTS;
     for (let i = 0; i < WORKFLEET_INPUT_SLOTS; i++) this.workfleetInputs[w + i] = undefined;

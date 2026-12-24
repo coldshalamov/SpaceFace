@@ -234,7 +234,6 @@ export class Sg02DynamicBodyOwner {
     this._poseReseed = false;
     this._worldPoseDrained = 0;
     this._worldPoseResynced = 0;
-    this._posePendingRows = [];
     this._parkedPlace = 0;
   }
 
@@ -337,31 +336,16 @@ export class Sg02DynamicBodyOwner {
       // Only the dynamic roster was compared by the old per-row pose test; in-place static
       // pose handling keeps its static-version reference path.
       if (rec.spec.dynamic !== true) return;
-      // Coalesce every write to this body before this sync into one pending reference resync,
-      // consumed in the dynamic roster's existing activity order during syncFromEntityLayers.
       const row = table.owns(rec._row, rec) ? rec._row : this._ensureRow(rec);
       resolved++;
-      if (table.posePending[row] === 0) {
-        table.posePending[row] = 1;
-        this._posePendingRows.push(row);
-      }
+      // A negative stamp reserves a pose comparison at this body's place in
+      // the next roster. Admission replaces it, and skipped marks expire
+      // automatically even if a full rebuild intervenes.
+      table.stamp[row] = -(this._syncSerial + 1);
     }, entities);
     if (reseed) this._poseReseed = true;
     this._worldPoseDrained = resolved;
     return resolved;
-  }
-
-  // Clear any pose-change marks not consumed by a sync pass (removed rows, skipped layers, or
-  // an unbudgeted full sync that reconciled every record through the reference path already).
-  _clearPosePendingRows() {
-    const pending = this._posePendingRows;
-    if (pending.length === 0) return;
-    const table = this._bodyTable;
-    for (let i = 0; i < pending.length; i++) {
-      const row = pending[i];
-      if (row >= 0 && row < table.capacity) table.posePending[row] = 0;
-    }
-    pending.length = 0;
   }
 
   // A retired or independently rebound view must take the live comparison.
@@ -453,7 +437,6 @@ export class Sg02DynamicBodyOwner {
   *syncFromEntitiesSteps(entities = [], yieldEvery = 16) {
     if (!this._bodyPlugins.custody.mutationReady(this)) return false;
     this._poseReseed = false;
-    this._clearPosePendingRows();
     const every = Math.max(1, Math.floor(Number(yieldEvery) || 1));
     this._syncSerial++;
     const live = this._liveEntityIds;
@@ -629,7 +612,8 @@ export class Sg02DynamicBodyOwner {
           row = table.owns(record._row, record) ? record._row : this._ensureRow(record);
         }
       }
-      const live = (row >= 0 && table.stamp[row] === serial) || (dynamicLive.size !== 0 && dynamicLive.has(id));
+      const stamp = row < 0 ? 0 : table.stamp[row];
+      const live = stamp === serial || (dynamicLive.size !== 0 && dynamicLive.has(id));
       // `orderedEntities` preserves canonical cross-layer body creation order when a static
       // version changes. An existing dynamic encountered there has already consumed this tick's
       // authoritative entity object, so visiting it again here only repeats pose/WASM reads.
@@ -637,13 +621,14 @@ export class Sg02DynamicBodyOwner {
         dynamicCount++;
         continue;
       }
-      if (this._pendingNativeRebuilds.size && this._playerNativeRebuildBackedOff(entity)) {
+      const pending = this._pendingNativeRebuilds.size && this._pendingNativeRebuilds.get(id);
+      if (pending && this._playerNativeRebuildBackedOff(entity, pending)) {
         if (!live) liveCount++;
         dynamicLive.add(id);
         dynamicCount++;
         continue;
       }
-      if (row >= 0 && this._reconcileBoundRosterRow(record, row, entity, id, body, type, poseReseed)) {
+      if (row >= 0 && !pending && this._reconcileBoundRosterRow(record, row, entity, id, body, type, poseReseed, stamp === -serial)) {
         if (!live) liveCount++;
         table.stamp[row] = serial;
         if (byInput[index] !== row) byInput[index] = row;
@@ -690,7 +675,6 @@ export class Sg02DynamicBodyOwner {
       this._mintBudget = this._removeBudget = null;
       return false;
     }
-    this._clearPosePendingRows();
     this._diagnostics.rosterObjectVisits = rosterObjectVisits;
     if (sphOn) { sph.record('body.roster', nowNs() - sphT); sphT = nowNs(); }
     if (this._pendingNativeRebuilds.size || this._suspendedAttachments.size) {
@@ -739,13 +723,12 @@ export class Sg02DynamicBodyOwner {
 
   // Validate the binding once. Roster shuffles, live motion and CCD changes
   // share the settled row's proxy lookup and only touch native state on change.
-  _reconcileBoundRosterRow(rec, row, entity, id, body, type, reseed) {
+  _reconcileBoundRosterRow(rec, row, entity, id, body, type, reseed, pendingPose) {
     const table = this._bodyTable;
     const binding = table.rosterKey[row];
     if (!body || table.entities[row] !== entity || binding?.body !== body
       || table.rosterLife[row] !== entity.occupantGeneration || binding.type !== type
-      || binding.revision !== body.revision
-      || (this._pendingNativeRebuilds.size && this._pendingNativeRebuilds.has(id))) return false;
+      || binding.revision !== body.revision) return false;
     if (table.resting(row)) checkRestingInputs(table, row, entity);
     const spec = table.rosterSpec[row];
     const authored = body.collisionProxyManifest;
@@ -763,14 +746,10 @@ export class Sg02DynamicBodyOwner {
     // reference path for untracked positions, an unknown mirror, noInterp and rebound bodies
     // while those writers still invalidate bindings through their own flags.
     const flags = entity.flags;
-    const pendingPose = table.posePending[row] !== 0;
-    if (this._reboundEntityIds.size !== 0 && this._reboundEntityIds.has(id)) {
-      this._reboundEntityIds.delete(id);
-      if (pendingPose) table.posePending[row] = 0;
-      this._maybeResyncBodyPose(rec, entity, row, true);
-    } else if (reseed || pendingPose || flags?.noInterp
+    const rebound = this._reboundEntityIds.size && this._reboundEntityIds.delete(id);
+    if (rebound || reseed || pendingPose || flags?.noInterp
       || !table.poseKnown(row) || !this._isTrackedWorldPose(entity, row, id)) {
-      if (pendingPose) { table.posePending[row] = 0; this._worldPoseResynced++; }
+      if (pendingPose && !rebound) this._worldPoseResynced++;
       this._maybeResyncBodyPose(rec, entity, row, true);
     }
     // CCD gate from the velocity columns (the binding proved the spec dynamic).
@@ -2511,9 +2490,7 @@ export class Sg02DynamicBodyOwner {
     return pending;
   }
 
-  _playerNativeRebuildBackedOff(entity) {
-    if (this._pendingNativeRebuilds.size === 0) return false;
-    const pending = this._pendingNativeRebuilds.get(entity.id);
+  _playerNativeRebuildBackedOff(entity, pending = this._pendingNativeRebuilds.size && this._pendingNativeRebuilds.get(entity.id)) {
     return !!(pending && pending.entity === entity && pending.life === entity.occupantGeneration
       && entity.isPlayer === true && this._syncSerial < (pending.nextRetrySerial ?? 0));
   }
