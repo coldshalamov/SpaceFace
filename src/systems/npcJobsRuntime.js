@@ -108,7 +108,7 @@ import {
   berthServiceTier,
 } from '../data/heistFacilities.js';
 import { berthWorkerRecordId } from './heistFacilities.js';
-import { entityIndexLaneVersion, findLivingWorldActor, forEachFieldRock, forEachJobInteractable, forEachLivingWorldActor, indexedWorldRecordEntity, isLivingWorldActor, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
+import { entityIndexLaneVersion, findLivingWorldActor, forEachFieldRock, indexedShipLikeScan, forEachLivingWorldActor, indexedWorldRecordEntity, isLivingWorldActor, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { getAsteroidFieldRock, promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { resourceBodyIdentityKey } from '../world/resourceBodyRecords.js';
 import { requestActivityReclassify } from '../world/activityRuntime.js';
@@ -405,11 +405,11 @@ const SALVOR_LINE = {
 };
 const SWEEPER_LINE = {
   headId: 'elastic_whip', phases: NPC_SWEEPER_LINE_PHASES, clearOffPhase: true,
-  findTarget: (owner, entry, entity) => owner._findSweeperWhipTarget(entry, entity),
+  findTarget: TUG_LINE.findTarget,
 };
 const PATROL_LINE = {
   headId: 'elastic_whip', phases: NPC_PATROL_LINE_PHASES, clearOffPhase: true,
-  findTarget: (owner, entry, entity) => owner._findPatrolNetTarget(entry, entity),
+  findTarget: (owner, entry, entity) => owner._findNearestOccupationalTarget(entry, entity, isPatrolNetTarget),
 };
 const NPC_CERES_SCAVENGER_ADOPT_LIMIT = 1;
 
@@ -996,49 +996,33 @@ function isOwnedCargoBody(target) {
     || d.lotId || d.lotSource || d.custody || d.reservedBy);
 }
 
-function isTowableCargoTarget(target, ownerRecordId = null) {
+function isTowableCargoTarget(target, ownerRecordId = null, tractor = false) {
   if (!target || target.alive === false || (target.type !== 'payload' && target.type !== 'wreck')) return false;
-  if (!allowsMasslineBody(target)) return false;
   const data = target.data;
-  if (!data || data.npcTowedByJobId != null) return false;
-  if (isOwnedCargoBody(target)) return false;
+  if (!data || data.npcTowedByJobId != null || !allowsMasslineBody(target)) return false;
   if (data.salvorClaimedBy != null && data.salvorClaimedBy !== ownerRecordId) return false;
-  // Authored site structure and pinned scenery are never freight. The nearest-body fallback scan
-  // below runs inside a 390 WU pocket that on Ceres holds nineteen `world_site_*` proxies at mass
-  // 1e9; binding one would draw a line to an immovable object and misreport an authored place as
-  // loose salvage. traffic.js applies the same two gates from its side.
-  if (data.worldSiteId != null || data.worldObjectId != null) return false;
-  if (Number(target.mass) >= NPC_TOW_PINNED_BODY_MASS) return false;
-  // Existing industrial payloads and salvage wrecks carry a finite salvagePool. A producer may
-  // additionally mark a finite cargo manifest as towable, but the marker alone is never enough.
+  const mass = Number(target.mass);
+  if (mass >= NPC_TOW_PINNED_BODY_MASS) return false;
+  // Only a salvor's tractor can work a genuinely dynamic site body. A tug or
+  // sweeper must leave even movable site hardware alone.
+  if ((data.worldSiteId != null || data.worldObjectId != null)
+    && !(tractor && mass > 0 && target.physicsBody?.dynamic === true)) return false;
+  if (!data.salvagePool && !(data.towable === true && data.cargoManifest)) return false;
+  if (isOwnedCargoBody(target)) return false;
   return finiteSalvageQuantity(data.salvagePool) > 0
     || (data.towable === true && finiteManifestQuantity(data.cargoManifest) > 0);
 }
 
-function isDynamicSalvageBody(target) {
-  if (!target || target.alive === false) return false;
-  if (target.type !== 'payload' && target.type !== 'wreck') return false;
-  const data = target.data || {};
-  const salvage = finiteSalvageQuantity(data.salvagePool) > 0
-    || (data.towable === true && finiteManifestQuantity(data.cargoManifest) > 0);
-  if (!salvage) return false;
-  if (!(Number(target.mass) > 0) || Number(target.mass) >= NPC_TOW_PINNED_BODY_MASS) return false;
-  if (data.role === 'world_site_payload' || data.worldSiteTargetable === true) {
-    const body = target.physicsBody;
-    return !!(body && body.dynamic === true);
-  }
-  const body = target.physicsBody;
-  return !!(body && body.dynamic === true);
+function isSalvorTractorTarget(target, ownerRecordId) {
+  return isTowableCargoTarget(target, ownerRecordId, true);
 }
 
-function isSalvorTractorTarget(target, ownerRecordId = null) {
-  if (isTowableCargoTarget(target, ownerRecordId)) return true;
-  if (isOwnedCargoBody(target)) return false;
-  if (!isDynamicSalvageBody(target)) return false;
-  const data = target.data;
-  if (!data || data.npcTowedByJobId != null) return false;
-  if (data.salvorClaimedBy != null && data.salvorClaimedBy !== ownerRecordId) return false;
-  return true;
+function bookedTowId(entity, job, tractor = false) {
+  const marked = entity.data?.towTargetId, payload = job?.payload;
+  if (marked != null && marked !== '') return marked;
+  if (tractor && payload?.targetId != null && payload.targetId !== '') return payload.targetId;
+  const tow = payload?.towTargetId;
+  return tow != null && tow !== '' ? tow : null;
 }
 
 const THREAT_QUERY_DIAGNOSTIC_FIELDS = Object.freeze([
@@ -2819,55 +2803,64 @@ export const npcJobsRuntime = {
       : null;
   },
 
-  _findTugTowTarget(entry, entity) {
-    const data = entity && entity.data;
-    const ownerRecordId = data && typeof data.worldRecordId === 'string' ? data.worldRecordId : null;
-    const payload = entry && entry.job && entry.job.payload;
-    const explicitId = data && data.towTargetId != null && data.towTargetId !== ''
-      ? data.towTargetId
-      : payload && payload.towTargetId != null && payload.towTargetId !== ''
-        ? payload.towTargetId
-        : null;
-    const entities = this.state && this.state.entities;
-    if (explicitId != null) {
-      const explicit = entities && typeof entities.get === 'function' ? entities.get(explicitId) : null;
-      if (!explicit || !isTowableCargoTarget(explicit, ownerRecordId)
-        || !explicit.pos || !entity.pos
-        || Math.hypot(explicit.pos.x - entity.pos.x, explicit.pos.z - entity.pos.z) > NPC_TOW_MAX_RANGE_WU) {
-        return null;
-      }
-      const targetSector = explicit.data && explicit.data.sectorId;
-      if (targetSector && entry.sectorId && targetSector !== entry.sectorId) return null;
-      return explicit;
-    }
+  _findTugTowTarget(entry, entity, tractor = false) {
+    const accept = tractor ? isSalvorTractorTarget : isTowableCargoTarget;
+    const id = bookedTowId(entity, entry.job, tractor);
+    if (id == null) return this._findNearestOccupationalTarget(entry, entity, accept);
 
-    return this._findNearestOccupationalTarget(entry, entity, isTowableCargoTarget);
+    // Keep even a distant booking. A recycled allocator slot must not redirect
+    // a cutter to an unrelated wreck, or start a nearest-cargo search.
+    const target = this.state.entities?.get?.(id);
+    if (!target) return null;
+    if (tractor) {
+      const booked = entry._salvorBookedTarget;
+      if (booked?.id === id && booked.entity !== target) return null;
+      if (booked?.id !== id) entry._salvorBookedTarget = { id, entity: target };
+    }
+    const sector = target.data?.sectorId;
+    if (sector && entry.sectorId && sector !== entry.sectorId) return null;
+    if (!target.pos || !entity.pos) return null;
+    const distance = Math.hypot(target.pos.x - entity.pos.x, target.pos.z - entity.pos.z);
+    if (tractor ? !(distance <= NPC_TOW_MAX_RANGE_WU) : distance > NPC_TOW_MAX_RANGE_WU) return null;
+    const owner = entity.data?.worldRecordId;
+    return accept(target, typeof owner === 'string' ? owner : null) ? target : null;
   },
 
   _findNearestOccupationalTarget(entry, entity, accept) {
-    const data = entity && entity.data;
-    const ownerRecordId = data && typeof data.worldRecordId === 'string' ? data.worldRecordId : null;
-    const entities = this.state && this.state.entities;
+    const { entities, entityIndex, entityList } = this.state;
     if (!entities || !entity?.pos || typeof accept !== 'function') return null;
+    const owner = entity.data?.worldRecordId;
+    const ownerId = typeof owner === 'string' ? owner : null;
     const { x, z } = entity.pos;
     const sectorId = entry?.sectorId;
+    const patrol = accept === isPatrolNetTarget;
     let best = null;
     let bestDistance = NPC_TOW_MAX_RANGE_WU * NPC_TOW_MAX_RANGE_WU;
-    forEachJobInteractable(this.state, (candidate) => {
-      if (candidate === entity || (candidate.type !== 'payload' && candidate.type !== 'wreck') || !candidate.pos) return;
-      // Only a reachable winner needs a live binding, custody and manifest check.
-      // The boundary is inclusive. Equal distances retain the stable string-id tie break.
-      const dx = candidate.pos.x - x;
-      const dz = candidate.pos.z - z;
-      const distanceSq = dx * dx + dz * dz;
-      if (!(distanceSq <= bestDistance) ||
-          (best && distanceSq === bestDistance && String(candidate.id) >= String(best.id))) return;
-      const targetSector = candidate.data && candidate.data.sectorId;
-      if (targetSector && sectorId && targetSector !== sectorId) return;
-      if (entities.get(candidate.id) !== candidate || !accept(candidate, ownerRecordId)) return;
-      best = candidate;
-      bestDistance = distanceSq;
-    });
+    // Keep the encounter order and inclusive range. Only reachable contenders
+    // need map identity, custody, manifest or hostility checks.
+    const visit = (lane) => {
+      if (!lane) return;
+      for (let i = 0; i < lane.length; i++) {
+        const candidate = lane[i];
+        if (!candidate?.pos || candidate === entity || candidate.alive === false) continue;
+        if (patrol ? candidate.type !== 'ship' : candidate.type !== 'payload' && candidate.type !== 'wreck') continue;
+        const dx = candidate.pos.x - x, dz = candidate.pos.z - z;
+        const d2 = dx * dx + dz * dz;
+        if (!(d2 <= bestDistance) || (best && d2 === bestDistance && String(candidate.id) >= String(best.id))) continue;
+        const sector = candidate.data?.sectorId;
+        if (sector && sectorId && sector !== sectorId) continue;
+        if (entities.get(candidate.id) !== candidate) continue;
+        if (patrol ? !isPatrolNetTarget(candidate, entity, this.state.playerId) : !accept(candidate, ownerId)) continue;
+        best = candidate;
+        bestDistance = d2;
+      }
+    };
+    if (patrol) visit(indexedShipLikeScan(this.state));
+    else if (!entityIndexReady(this.state)) visit(entityList);
+    else {
+      visit(entityIndex.wrecks);
+      visit(entityIndex.payloads);
+    }
     return best;
   },
 
@@ -2904,20 +2897,20 @@ export const npcJobsRuntime = {
     const recordPrefix = sectorId === CERES_ACTIVITY_SECTOR_ID
       ? 'ceres:occupation:scavenger'
       : `${sectorId}:occupation:scavenger`;
-    forEachLivingWorldActor(this.state, (entity) => {
-      if (adopted >= NPC_CERES_SCAVENGER_ADOPT_LIMIT) return;
-      if (entity.type !== 'ship' || !entity.pos) return;
+    for (const entity of indexedShipLikeScan(this.state)) {
+      if (adopted >= NPC_CERES_SCAVENGER_ADOPT_LIMIT) break;
+      if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos) continue;
       const data = entity.data || (entity.data = {});
-      if (data.ceresActivityCast === true || data.activityActorSlotId) return;
-      if ((data.trafficRole || data.role) !== 'scavenger') return;
-      if (data.jobId) return;
+      if (data.ceresActivityCast === true || data.activityActorSlotId) continue;
+      if ((data.trafficRole || data.role) !== 'scavenger') continue;
+      if (data.jobId) continue;
       // A straggler owned by another sector is not this sector's labor (D207): adopting it
       // stamped its sectorId — and its tow target's — with the wrong sector, corrupting both
       // the census and the residency teardown. Homeless hulls (legacy saves) still adopt.
-      if (data.homeSectorId && data.homeSectorId !== sectorId) return;
+      if (data.homeSectorId && data.homeSectorId !== sectorId) continue;
       const target = this._findNearestOccupationalTarget(probe, entity, isTowableCargoTarget);
-      if (!target || !target.pos) return;
-      if (target.data && target.data.sectorId != null && target.data.sectorId !== sectorId) return;
+      if (!target || !target.pos) continue;
+      if (target.data && target.data.sectorId != null && target.data.sectorId !== sectorId) continue;
       if (!data.worldRecordId) {
         data.worldRecordId = stableRecordId(
           seed,
@@ -2943,7 +2936,7 @@ export const npcJobsRuntime = {
       const stations = traffic?._sectorStations?.() || [];
       const home = traffic?._salvorHomeForTarget?.(stations, sectorId, target);
       const jobSpec = traffic?._buildSalvorJobSpec?.(home, target, sectorId, { deferTargetKey: true });
-      if (!jobSpec) return;
+      if (!jobSpec) continue;
       // Ecology workers are adopted beside their live wreck, not spawned at the yard. Keep the
       // kernel's initial transit origin at this real spawn pose; traffic migrates that origin to
       // the canonical yard only after the exact finite extraction is aboard.
@@ -2967,12 +2960,12 @@ export const npcJobsRuntime = {
         // assign refused — the latched target was never attached, so unpin it here or its
         // latch leaks a permanent 'tethered' persistence anchor.
         unpinOccupationalLatch(target);
-        return;
+        continue;
       }
       data.jobKind = 'salvor';
       data.towTargetId = target.id;
       adopted += 1;
-    });
+    }
     return adopted;
   },
 
@@ -3043,7 +3036,7 @@ export const npcJobsRuntime = {
   },
 
   _findSalvorTractorTarget(entry, entity) {
-    const bookedSource = this.helpers.traffic?.salvorSourceTarget?.(entry, entity);
+    const bookedSource = this.helpers?.traffic?.salvorSourceTarget?.(entry, entity);
     if (bookedSource !== undefined) {
       // The physical cutter and its tractor share traffic's durable source resolution.
       // Continue or a recycled allocator slot cannot make the line grab another body.
@@ -3051,72 +3044,7 @@ export const npcJobsRuntime = {
         && Math.hypot(bookedSource.pos.x - entity.pos.x, bookedSource.pos.z - entity.pos.z) <= NPC_TOW_MAX_RANGE_WU
         ? bookedSource : null;
     }
-    const data = entity && entity.data;
-    const ownerRecordId = data && typeof data.worldRecordId === 'string' ? data.worldRecordId : null;
-    const payload = entry && entry.job && entry.job.payload;
-    const explicitId = data && data.towTargetId != null && data.towTargetId !== ''
-      ? data.towTargetId
-      : payload && payload.targetId != null && payload.targetId !== ''
-        ? payload.targetId
-        : payload && payload.towTargetId != null && payload.towTargetId !== ''
-          ? payload.towTargetId
-          : null;
-    const entities = this.state && this.state.entities;
-    if (explicitId != null) {
-      const explicit = entities && typeof entities.get === 'function' ? entities.get(explicitId) : null;
-      const booked = entry._salvorBookedTarget;
-      if (booked && booked.id === explicitId && explicit && booked.entity !== explicit) return null;
-      if (explicit && (!booked || booked.id !== explicitId)) {
-        // Remember the actual booked body even while it is outside tractor reach.
-        // A recycled numeric id cannot turn the existing job into unrelated salvage.
-        entry._salvorBookedTarget = { id: explicitId, entity: explicit };
-      }
-      if (explicit && isSalvorTractorTarget(explicit, ownerRecordId)
-        && explicit.pos && entity.pos
-        && Math.hypot(explicit.pos.x - entity.pos.x, explicit.pos.z - entity.pos.z) <= NPC_TOW_MAX_RANGE_WU) {
-        const targetSector = explicit.data && explicit.data.sectorId;
-        if (!(targetSector && entry.sectorId && targetSector !== entry.sectorId)) return explicit;
-      }
-      // A booked workpiece is the job, even while displaced beyond tractor reach.
-      // General salvage discovery applies only to a cutter that has no booked object.
-      return null;
-    }
-    return this._findNearestOccupationalTarget(entry, entity, isSalvorTractorTarget);
-  },
-
-  _findSweeperWhipTarget(entry, entity) {
-    // Scrap sweepers yank loose debris, not the belt's authored rock. Asteroids often have no
-    // tether socket, and a line to a 1e6-mass face is scenery, not the whip verb.
-    return this._findTugTowTarget(entry, entity);
-  },
-
-  _findPatrolNetTarget(entry, entity) {
-    const entities = this.state && this.state.entities;
-    if (!entity || !entity.pos) return null;
-    const playerId = this.state.playerId;
-    let best = null;
-    let bestDistance = Infinity;
-    let bestId = '';
-    const maxDistanceSq = NPC_TOW_MAX_RANGE_WU * NPC_TOW_MAX_RANGE_WU;
-    forEachLivingWorldActor(this.state, (candidate) => {
-      if (!isPatrolNetTarget(candidate, entity, playerId)
-        || !candidate.pos
-        || !entities || entities.get(candidate.id) !== candidate) return;
-      const targetSector = candidate.data && candidate.data.sectorId;
-      if (targetSector && entry.sectorId && targetSector !== entry.sectorId) return;
-      const dx = candidate.pos.x - entity.pos.x;
-      const dz = candidate.pos.z - entity.pos.z;
-      const distanceSq = dx * dx + dz * dz;
-      if (!Number.isFinite(distanceSq) || distanceSq > maxDistanceSq) return;
-      const candidateId = String(candidate.id);
-      if (distanceSq < bestDistance
-        || (distanceSq === bestDistance && candidateId < bestId)) {
-        best = candidate;
-        bestDistance = distanceSq;
-        bestId = candidateId;
-      }
-    });
-    return best;
+    return this._findTugTowTarget(entry, entity, true);
   },
 
   _occupationalLinePlan(entry, entity) {
@@ -3180,6 +3108,30 @@ export const npcJobsRuntime = {
     return !!attachment || attachmentId != null;
   },
 
+  // The attachment remains authoritative. Mirror it to both bodies for
+  // observers after creation, restore and every live refresh.
+  _stampTow(entry, entity, target, id) {
+    const jobId = `job:${entry.worldRecordId}`;
+    if (entity.data) {
+      entity.data.npcTowAttachmentId = id;
+      entity.data.npcTowJobId = jobId;
+    }
+    if (target?.data) {
+      target.data.npcTowAttachmentId = id;
+      target.data.npcTowedByJobId = jobId;
+    }
+    return true;
+  },
+
+  _bindTow(entry, entity, target, line, targetId) {
+    entry.towAttachmentId = line.id;
+    entry.towTargetId = targetId;
+    entry.towOwnerRef = entity;
+    entry.towTargetRef = target;
+    this._goneIndexDirty = true;
+    return this._stampTow(entry, entity, target, line.id);
+  },
+
   _tryAttachOccupationalLine(entry, entity, simT = finite(this.state && this.state.simTime, 0)) {
     const plan = this._occupationalLinePlan(entry, entity);
     if (!plan) return false;
@@ -3196,7 +3148,7 @@ export const npcJobsRuntime = {
     }
     const attachments = this._combatAttachments();
     if (!attachments) return false;
-    const salvorSource = this.helpers.traffic?.salvorSourceTarget?.(entry, entity);
+    const salvorSource = this.helpers?.traffic?.salvorSourceTarget?.(entry, entity);
     if (salvorSource !== undefined && entry.towAttachmentId != null
       && (!salvorSource || entry.towTargetRef !== salvorSource)) {
       this._clearTugAttachment(entry, 'npc_salvor_source_changed');
@@ -3206,25 +3158,10 @@ export const npcJobsRuntime = {
       const existing = attachments.get(entry.towAttachmentId);
       if (existing && existing.state === 'active' && existing.ownerId === entity.id
         && existing.controlMode === NPC_LINE_CONTROL_MODE) {
-        // Re-stamp the owner markers rather than returning bare. They are observer-facing joins, and
-        // they do NOT survive on their own: `deserialize` deletes them by design, and a hull that
-        // rematerializes arrives with a fresh `data`. Measured 2026-09-06 on the Ceres reference
-        // pocket — a five-minute capture found the load carrying `npcTowedByJobId` for 33 samples
-        // while the tug towing it reported no attachment at all, because this path never wrote the
-        // marker back. The live attachment stays the authority; this only keeps the join honest.
         stampNpcMasslineHead(entity, plan.headId);
-        if (entity.data) {
-          entity.data.npcTowAttachmentId = existing.id;
-          entity.data.npcTowJobId = `job:${entry.worldRecordId}`;
-        }
-        const towed = entry.towTargetRef
-          || (entry.towTargetId != null && this.state.entities
-            && this.state.entities.get(entry.towTargetId));
-        if (towed && towed.data) {
-          towed.data.npcTowAttachmentId = existing.id;
-          towed.data.npcTowedByJobId = `job:${entry.worldRecordId}`;
-        }
-        return true;
+        const target = entry.towTargetRef
+          || (entry.towTargetId != null && this.state.entities?.get(entry.towTargetId));
+        return this._stampTow(entry, entity, target, existing.id);
       }
       this._clearTugAttachment(entry, 'npc_tow_stale');
     }
@@ -3241,20 +3178,8 @@ export const npcJobsRuntime = {
           && candidate.controlMode === NPC_LINE_CONTROL_MODE);
       if (restored) {
         stampNpcMasslineHead(entity, plan.headId);
-        entry.towAttachmentId = restored.id;
-        entry.towTargetId = restored.targetId;
-        this._goneIndexDirty = true;
-        entry.towOwnerRef = entity;
-        entry.towTargetRef = this.state.entities && this.state.entities.get(restored.targetId) || null;
-        if (entity.data) {
-          entity.data.npcTowAttachmentId = restored.id;
-          entity.data.npcTowJobId = `job:${entry.worldRecordId}`;
-        }
-        if (entry.towTargetRef && entry.towTargetRef.data) {
-          entry.towTargetRef.data.npcTowAttachmentId = restored.id;
-          entry.towTargetRef.data.npcTowedByJobId = `job:${entry.worldRecordId}`;
-        }
-        return true;
+        const target = this.state.entities?.get(restored.targetId) || null;
+        return this._bindTow(entry, entity, target, restored, restored.targetId);
       }
     }
 
@@ -3281,20 +3206,8 @@ export const npcJobsRuntime = {
       unpinOccupationalLatch(target);
       return false;
     }
-    const attachment = created.attachment;
-    entry.towAttachmentId = attachment.id;
-    entry.towTargetId = target.id;
-    this._goneIndexDirty = true;
-    entry.towOwnerRef = entity;
-    entry.towTargetRef = target;
-    if (data) {
-      data.npcTowAttachmentId = attachment.id;
-      data.npcTowJobId = `job:${entry.worldRecordId}`;
-    }
-    target.data = target.data || {};
-    target.data.npcTowAttachmentId = attachment.id;
-    target.data.npcTowedByJobId = `job:${entry.worldRecordId}`;
-    return true;
+    target.data ||= {};
+    return this._bindTow(entry, entity, target, created.attachment, target.id);
   },
 
   // Numeric entity ids recycle: a dead actor's slot can be reoccupied by an unrelated entity
@@ -5600,11 +5513,7 @@ export const npcJobsRuntime = {
     // the authored route's yard leg. Once the coupler is on, the ordinary controller below flies
     // the route and the attachment law carries the load.
     if (isTugJob(entry, entity) && entry.towAttachmentId == null) {
-      const data = entity.data;
-      const bookedId = (data && data.towTargetId != null && data.towTargetId !== '')
-        ? data.towTargetId
-        : (job.payload && job.payload.towTargetId != null && job.payload.towTargetId !== ''
-          ? job.payload.towTargetId : null);
+      const bookedId = bookedTowId(entity, job);
       const body = bookedId != null && this.state.entities
         ? this.state.entities.get(bookedId)
         : null;
