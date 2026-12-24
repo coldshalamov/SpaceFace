@@ -1,5 +1,6 @@
-import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { isAscii } from 'node:buffer';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import esbuild from 'esbuild';
 import { createSourceModuleUrlRewritePlugin } from './sourceModuleUrlRewrite.mjs';
@@ -155,6 +156,7 @@ function served(artifact, extra) {
     get code() { return artifact.bytes.toString('latin1'); },
     digest: artifact.digest,
     inputCount: artifact.fingerprints.size,
+    fromDisk: !!artifact.fromDisk,
     ...extra,
   };
 }
@@ -184,6 +186,44 @@ export function createDevSimWorkerBundleProvider({
   const retryDelay = Number.isFinite(retryDelayMs) && retryDelayMs >= 0 ? retryDelayMs : BUILD_RETRY_DELAY_MS;
   let readyArtifact = null;
   let inFlight = null;
+
+  // Keep one worker across server restarts. Inputs are still checked by content
+  // on every delivery. A disk miss is never eligible for the live-edit fallback.
+  const cache = buildApi === esbuild ? join(projectRoot, 'node_modules/.cache/spaceface/dev-sim.bin') : null;
+  let toolKey;
+  function cacheKey() {
+    return toolKey ??= Promise.all(['devSimWorkerBundle.mjs', 'sourceModuleUrlRewrite.mjs', 'staticCachePolicy.cjs']
+      .map(name => readFile(new URL(name, import.meta.url))))
+      .then(files => sha256(JSON.stringify([entry, importMapFile, esbuild.version, ...files.map(sha256)])));
+  }
+
+  async function readCache() {
+    try {
+      const file = await readFile(cache);
+      const end = file.indexOf(10, 65);
+      if (end < 66 || end === file.length - 1) return null;
+      const digest = file.toString('ascii', 0, 64);
+      if (sha256(file.subarray(65)) !== digest) return null;
+      const { tools, inputs, importMapFingerprint } = JSON.parse(file.toString('utf8', 65, end));
+      if (tools !== await cacheKey()) return null;
+      const fingerprints = new Map(inputs.map(([name, stamp]) =>
+        [containedPath(projectRoot, resolve(projectRoot, name)), stamp]));
+      if (!fingerprints.has(entry)) return null;
+      return { bytes: file.subarray(end + 1), digest, fingerprints, importMapFingerprint, fromDisk: true };
+    } catch { return null; }
+  }
+
+  async function storeCache(artifact) {
+    const temp = cache + '.' + randomUUID();
+    try {
+      await mkdir(dirname(cache), { recursive: true });
+      // Write the header and raw bytes without allocating a second bundle.
+      await writeFile(temp, [artifact.digest + '\n', artifact.header, artifact.bytes], { flag: 'wx' });
+      await rename(temp, cache);
+    } catch {
+      await unlink(temp).catch(() => {});
+    }
+  }
 
   async function buildFresh() {
     const importMapBytes = await readFileOrChanged(importMapFile);
@@ -228,7 +268,7 @@ export function createDevSimWorkerBundleProvider({
     });
     const outputs = result.outputFiles || [];
     const output = outputs.find((file) => file.path.endsWith('.js'));
-    if (outputs.length !== 1 || !output || !output.text) {
+    if (outputs.length !== 1 || !(output?.contents?.length || output?.text)) {
       throw new Error('Dev sim worker build must emit exactly one standalone JavaScript bundle');
     }
     const inputPaths = Object.keys(result.metafile?.inputs || {}).map((input) => {
@@ -244,12 +284,14 @@ export function createDevSimWorkerBundleProvider({
       fingerprints.set(filePath, stamp);
     }
 
-    const code = staticCachePolicy.asciiSource(output.text);
-    const digest = createHash('sha256').update(code).update(JSON.stringify({
-      importMap: importMapFingerprint,
-      inputs: [...fingerprints].sort(([a], [b]) => a.localeCompare(b)),
-    })).digest('hex');
-    return { bytes: Buffer.from(code, 'latin1'), digest, fingerprints, importMapFingerprint };
+    const bytes = output.contents && isAscii(output.contents)
+      ? Buffer.from(output.contents.buffer, output.contents.byteOffset, output.contents.byteLength)
+      : Buffer.from(staticCachePolicy.asciiSource(output.text), 'latin1');
+    const inputs = [...fingerprints].map(([path, stamp]) => [relative(projectRoot, path), stamp])
+      .sort(([a], [b]) => a.localeCompare(b));
+    const header = JSON.stringify({ tools: cache ? await cacheKey() : null, inputs, importMapFingerprint }) + '\n';
+    const digest = createHash('sha256').update(header).update(bytes).digest('hex');
+    return { bytes, digest, fingerprints, importMapFingerprint, header };
   }
 
   // A file that cannot be re-read in the verification phase is treated as one more
@@ -328,15 +370,18 @@ export function createDevSimWorkerBundleProvider({
     throw lastError;
   }
 
+  async function currentBundle() {
+    const candidate = readyArtifact || (cache && await readCache());
+    if (await isCurrent(candidate)) return candidate;
+    const artifact = await buildWithRetries();
+    if (cache) await storeCache(artifact);
+    delete artifact.header;
+    return artifact;
+  }
+
   function buildOnce() {
-    if (inFlight) return inFlight;
-    inFlight = isCurrent(readyArtifact).then(fresh => fresh ? readyArtifact : buildWithRetries()).then((artifact) => {
-      readyArtifact = artifact;
-      return artifact;
-    }).finally(() => {
-      inFlight = null;
-    });
-    return inFlight;
+    return inFlight ??= currentBundle().then(artifact => (readyArtifact = artifact))
+      .finally(() => { inFlight = null; });
   }
 
   function warnFallback(error) {
