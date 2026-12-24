@@ -8,8 +8,23 @@ import {
   isGovernorEntryEvictable,
   isGovernorOwnerEvictable,
   selectEvictions,
+  residencyLimits,
 } from '../src/render/resourceGovernor.js';
 import { applySectorExitResidency, createAssetResidencyRegistry } from '../src/render/residencyManager.js';
+
+test('shared memory trims disposable warmth without evicting a live hull', () => {
+  const mib = 1024 * 1024;
+  const compact = residencyLimits({ tier: 'integrated' }, 16);
+  assert.deepEqual(compact, residencyLimits({ tier: 'discrete' }, 4));
+  assert.equal(compact.maxPackageCacheOnlyBytes, 64 * mib);
+  const entries = [
+    { key: 'player', roles: ['player'], bytes: 130 * mib },
+    { key: 'old', roles: ['warm-previous-sector'], bytes: 20 * mib },
+  ];
+  const plan = options => createResourceGovernor(options).plan(entries).evict;
+  assert.deepEqual(plan(compact), ['old']);
+  assert.deepEqual(plan(residencyLimits({ tier: 'discrete' }, 16)), []);
+});
 
 test('player and opening shell outrank previous-sector warmth', () => {
   assert.ok(evictionPriority({ role: 'player' }) < evictionPriority({ role: 'warm-previous-sector' }));

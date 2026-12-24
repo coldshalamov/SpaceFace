@@ -4,8 +4,8 @@
 // for one 1024px fbm pass — and visualFactory keeps every texture alive precisely because
 // generation is the costly part. This module persists the built canvases as lossless PNG
 // blobs in IndexedDB keyed by the texture key: the first boot
-// builds and backfills, later boots preload the stored set while the loading screens play and
-// the builders never run. Same pixels by construction (PNG is lossless and the builders are
+// builds and backfills, later boots prefetch a bounded selection while loading.
+// Same pixels by construction (PNG is lossless and the builders are
 // pure given their args and seed), so nothing visible changes.
 //
 // Stored pixels carry a builder stamp: bump CANVAS_TEXTURE_STORE_VERSION whenever a builder's
@@ -200,6 +200,7 @@ export function persistCanvasTexture(key, texture) {
     t: Date.now(),
     blob: null, // filled by the drain's encode
     meta: {
+      rgba: (image.width || 0) * (image.height || 0) * 4,
       srgb: texture.colorSpace === THREE.SRGBColorSpace,
       anisotropy: texture.anisotropy || ANISOTROPY_MAX,
       repeat: [texture.repeat.x, texture.repeat.y],
@@ -315,14 +316,79 @@ function textureFromRecord(record) {
   });
 }
 
-// Hydrate the stored set once at module load. Returns a promise of the key -> texture map
-// (empty when storage is unavailable or a version bump cleared it); callers treat it as a
-// race they may lose — any key that misses simply builds as before. The optional
-// shouldHydrate(key) predicate (default: hydrate everything) is consulted per record
-// before its bitmap decode: a false return skips the decode entirely (no
-// createImageBitmap call, no entry in the returned map) for a key the caller already
-// owns, while the seeded byte ledger and the persisted row stay untouched.
-export async function hydrateCanvasTextures(shouldHydrate) {
+// Index one row at a time. A Blob handle can pin its backing store, so keep
+// only byte counts and keys until we actually want to prefetch that texture.
+function readIndex(db) {
+  return new Promise(resolve => {
+    const fail = () => resolve(null);
+    try {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      tx.onabort = tx.onerror = fail;
+      const store = tx.objectStore(IDB_STORE);
+      const metadata = r => r?.v === CANVAS_TEXTURE_STORE_VERSION && r.blob instanceof Blob && r.meta
+        ? { key: r.key, t: r.t || 0, size: r.blob.size || 0, rgba: r.meta.rgba || 0 } : null;
+      if (!store.openCursor) {
+        const req = store.getAll();
+        req.onerror = fail;
+        req.onsuccess = () => resolve((req.result || []).map(r => {
+          const entry = metadata(r);
+          return entry && { ...entry, record: r };
+        }));
+        return;
+      }
+      const req = store.openCursor();
+      const rows = [];
+      req.onerror = fail;
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) return resolve(rows);
+        rows.push(metadata(cursor.value));
+        cursor.continue();
+      };
+    } catch { fail(); }
+  });
+}
+
+function readTexture(db, entry) {
+  if (entry.record) return entry.record;
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(IDB_STORE, 'readonly').objectStore(IDB_STORE).get(entry.key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = reject;
+  });
+}
+
+// Builders are synchronous. Prefetch shared maps first, then the most recent
+// palettes. A miss always builds the same full-resolution texture.
+async function prefetch(db, records, out, shouldHydrate, budget) {
+  const shared = key => /^(noise|hullnrm|wreck-surface-v2):/.test(key);
+  records.sort((a, b) => shared(b.key) - shared(a.key) || b.t - a.t);
+  let next = 0;
+  async function decode() {
+    while (next < records.length && budget > 0) {
+      const entry = records[next++];
+      if (entry.rgba > budget) continue;
+      try {
+        if (shouldHydrate?.(entry.key) === false) continue;
+        const record = await readTexture(db, entry);
+        if (record?.v !== CANVAS_TEXTURE_STORE_VERSION || record.key !== entry.key) continue;
+        const texture = await textureFromRecord(record);
+        const bytes = texture.image.width * texture.image.height * 4;
+        if (bytes > budget) {
+          closeHydratedBitmap(texture.image);
+          texture.dispose();
+          budget = 0;
+        } else {
+          budget -= bytes;
+          out.set(entry.key, texture);
+        }
+      } catch { /* one corrupt row never blocks the set or uncounts stored bytes */ }
+    }
+  }
+  await Promise.all([decode(), decode()]);
+}
+
+export async function hydrateCanvasTextures(shouldHydrate, budget = 24 * 1024 * 1024) {
   const db = await idbOpenDb();
   if (!db) return new Map();
   const out = new Map();
@@ -330,18 +396,7 @@ export async function hydrateCanvasTextures(shouldHydrate) {
   // the stored rows have been read and the ledger seeded from them, or the stale-row
   // invalidation below has settled. A snapshot that fails to read exposes nothing
   // and leaves the ledger at zero, exactly like a store that never opened.
-  const records = await new Promise((resolve) => {
-    let done = false;
-    const finish = (value) => { if (!done) { done = true; resolve(value); } };
-    try {
-      const tx = db.transaction(IDB_STORE, 'readonly');
-      tx.onerror = () => finish(null);
-      tx.onabort = () => finish(null);
-      const req = tx.objectStore(IDB_STORE).getAll();
-      req.onsuccess = () => finish(req.result || []);
-      req.onerror = () => finish(null);
-    } catch { finish(null); }
-  });
+  const records = await readIndex(db);
   if (!records) {
     idbMeta.clear();
     idbBytes = 0;
@@ -350,8 +405,7 @@ export async function hydrateCanvasTextures(shouldHydrate) {
     notifyCanvasTextureQueuedIfRunnable(); // runnable fell to zero; sync the edge cache
     return new Map();
   }
-  const usable = records.filter((r) => r && r.v === CANVAS_TEXTURE_STORE_VERSION && r.blob instanceof Blob && r.meta);
-  if (usable.length !== records.length) {
+  if (records.includes(null)) {
     // A version bump left stale rows behind: clear once so the store tracks reality.
     await idbClearAll(db);
     idbBytes = 0;
@@ -363,28 +417,13 @@ export async function hydrateCanvasTextures(shouldHydrate) {
     // counts toward the retained bytes, including one whose bitmap decode fails
     // below — the row still occupies the store and can still be evicted as oldest.
     idbMeta.clear();
-    let seededBytes = 0;
-    for (const record of usable) {
-      const size = record.blob.size || 0;
-      idbMeta.set(record.key, { t: record.t || 0, size });
-      seededBytes += size;
+    idbBytes = 0;
+    for (const { key, t, size } of records) {
+      idbMeta.set(key, { t, size });
+      idbBytes += size;
     }
-    idbBytes = seededBytes;
-    // Ownership of the ledger transferred by assignment above, before the decode await:
-    // bump here, not only at expose, so a put/encode started under the old generation
-    // settling during the decode is stale and cannot publish over this reseed.
     storeGeneration += 1;
-    await Promise.all(usable.map((record) => Promise.resolve()
-      .then(() => {
-        if (typeof shouldHydrate === 'function') {
-          let wanted = true;
-          try { wanted = shouldHydrate(record.key); } catch { wanted = true; }
-          if (wanted === false) return null;
-        }
-        return textureFromRecord(record);
-      })
-      .then((texture) => { if (texture) out.set(record.key, texture); })
-      .catch(() => { /* one bad record never blocks the set, and never uncounts its bytes */ })));
+    await prefetch(db, records, out, shouldHydrate, budget);
     storeStats.hydrated = out.size;
   }
   idbDb = db;

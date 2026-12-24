@@ -340,15 +340,28 @@ if (typeof globalThis !== 'undefined') globalThis.__SF_VISUAL_FALLBACK_COUNT__ =
 // Procedural-texture persistence (B5): the store hydrates while the loading screens play and
 // getTexture serves from it; any key that loses the race (or the first boot ever) builds and
 // backfills. Same pixels by construction — the store keeps lossless PNG of the seeded build.
-let _storedTex = new Map();
+const _storedTex = new Map();
+let prefetchActive = true;
+
+// Ownership transfers to _tex on use. Only unclaimed bitmaps can be closed
+// on return to title, since a retained material can still reference its map.
+export function releaseCanvasPrefetch() {
+  prefetchActive = false;
+  for (const t of _storedTex.values()) {
+    t.dispose();
+    t.image?.close?.();
+  }
+  _storedTex.clear();
+}
 // The predicate spends no bitmap decode on a key this boot already owns (fresh-built
 // or already retained); installHydratedTextures rechecks ownership when the decoded
 // set lands, releasing any hydrated texture that lost the decode race instead of
 // discarding it with its ImageBitmap still open.
-hydrateCanvasTextures((key) => !_tex.has(key) && !_storedTex.has(key)).then((stored) => {
+hydrateCanvasTextures((key) => prefetchActive && !_tex.has(key) && !_storedTex.has(key)).then((stored) => {
   // Keys already built this boot keep their fresh texture; the rest waits in the
   // store map for getTexture to serve them.
   installHydratedTextures(stored, _tex, _storedTex);
+  if (!prefetchActive) releaseCanvasPrefetch();
 }).catch(() => { /* an unreadable store behaves like an empty one */ });
 
 function noDispose(obj) { obj.dispose = () => {}; return obj; }

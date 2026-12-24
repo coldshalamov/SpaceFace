@@ -152,7 +152,7 @@ import {
   resolveIblSource,
 } from './foundryEnvironment.js';
 import { wreckIsHauled } from './haulPresentation.js';
-import { asteroidLeafResources, asteroidPoolWarmResources, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
+import { releaseCanvasPrefetch, asteroidLeafResources, asteroidPoolWarmResources, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
 import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
   beginScenePipelineReadinessBatch,
@@ -605,7 +605,7 @@ import {
   resolveDecodeTaskBudgetLimit,
 } from './decodeTasks.js';
 import {
-  GOVERNOR_CPU_RESIDENCY_BYTE_CEILING,
+  residencyLimits,
   GOVERNOR_RESIDENCY_BYTE_CEILING,
 } from './resourceGovernor.js';
 import { isMobileRenderContext, shouldAwaitOpeningGpuCook } from './renderCapabilityProfile.js';
@@ -6956,6 +6956,15 @@ function createPassProfiler(renderer) {
   }
 }
 
+function releaseSectorLeases(owner, reason) {
+  const current = owner._adventureSector;
+  const next = owner._nextAdventureSector;
+  owner._crossingStock = owner._adventureSector = owner._nextAdventureSector = null;
+  current?.departure?.lease.release(reason);
+  current?.lease.release(reason);
+  next?.lease.release(reason);
+}
+
 // The recook can be the first consumer of the sector promise. Record its
 // actual wait separately from the later exact-picture and crossing legs.
 async function timedAdventureSector(owner, picture, ownerIsActive, yieldToMain, sliceMs) {
@@ -7513,12 +7522,7 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   if (contextLost) {
     try { residency?.handleContextLost?.(); } catch (_) { /* best effort */ }
   }
-  owner._adventureSector?.departure?.lease.release('renderer-destroyed');
-  owner._adventureSector?.lease.release('renderer-destroyed');
-  owner._adventureSector = null;
-  owner._nextAdventureSector?.lease.release('renderer-destroyed');
-  owner._nextAdventureSector = null;
-  owner._crossingStock = null;
+  releaseSectorLeases(owner, 'renderer-destroyed');
   try { owner._sectorArchetypeBank?.dispose?.('renderer-destroyed'); } catch (_) { /* best effort */ }
   // Restore temporary diagnostic overrides before disposing the scene they reference.
   try { state?.render?.perfEntityIsolation?.restore?.(); } catch (_) { /* best effort */ }
@@ -9050,10 +9054,7 @@ export const render = {
     if (this._phaseBlinkPresentation) this._phaseBlinkPresentation.attach(scene, this.bus);
     // Register the Hitch's logical lights with the scene's fixed Nocturne pool.
     if (!this._overheadCues) this._overheadCues = createFlightOverheadPresentation(this.scene);
-    this._assetResidency = getAssetResidency(renderer, {
-      maxGpuBytes: GOVERNOR_RESIDENCY_BYTE_CEILING,
-      maxCpuBytes: GOVERNOR_CPU_RESIDENCY_BYTE_CEILING,
-    });
+    this._assetResidency = getAssetResidency(renderer, residencyLimits(gpu));
     if (this._assetResidency) {
       const initialSectorId = state.world && state.world.currentSectorId;
       if (initialSectorId) this._assetResidency.rotateSector(initialSectorId);
@@ -14559,6 +14560,13 @@ export const render = {
     onBus('game:exitToMenu', () => {
       this._releaseHullRoster();
       if (getLoadSession(this).opening.requestMeshes) dropLoadSession(this, state, 'exit-to-menu');
+      releaseSectorLeases(this, 'exit-to-menu');
+      this._sectorArchetypeBank?.releaseAll('exit-to-menu');
+      releaseCanvasPrefetch();
+      // Runtime and visible roots retain their leases (including Play Again).
+      this._assetResidency?.releaseUnreferencedCacheOwners('exit-to-menu', {
+        cacheRolesOnly: true, maxCacheOnlyBytes: 0,
+      });
     });
     onBus('save:restoring', () => {
       this._releaseHullRoster();
