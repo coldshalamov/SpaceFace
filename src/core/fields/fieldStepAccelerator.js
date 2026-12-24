@@ -3,16 +3,13 @@
 
 import { finite, positive } from '../math.js';
 import { gatherStepRadius, orderStepBodies, queryStepRadius } from '../spatialQuery.js';
-import { FIELD_KINDS, FIELD_COUPLING, FIELD_MAX_ACCEL } from '../../data/fields.js';
-import { fieldContainsPoint, sampleFieldAcceleration } from './fieldKernel.js';
+import { FIELD_KINDS, FIELD_MAX_ACCEL } from '../../data/fields.js';
+import { couplingScale, fieldAffectsBody, fieldContainsPoint, sampleFieldAcceleration } from './fieldKernel.js';
 import { FIELD_EMITTER_TYPE } from './fieldReadModel.js';
 import { isAnchoredPhysicalBody, isPhysicalMissionBody } from '../physicalResponse.js';
 import { isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec } from '../physicsAuthority.js';
 import { queryAsteroidField } from '../../world/asteroidField.js';
 import { SAUCER_ID } from '../../data/saucer.js';
-import { ATTACK_TRAITS } from '../../data/attackTraits.js';
-import { MODULES } from '../../data/modules.js';
-import { WEAPONS } from '../../data/weapons.js';
 import { indexedTypeScan } from '../../world/livingWorldViews.js';
 import { readRecentImpulseProvenance, recordImpulseProvenance, refreshAssistChainRoot } from '../../combat/impulseKernel.js';
 import { deliverContinuousImpulseInto } from '../../combat/physicalEffects.js';
@@ -22,59 +19,7 @@ const AMBIENT_TERRAIN_TYPES = new Set(['asteroid', 'wreck', 'debris', 'payload',
 const AMBIENT_TERRAIN_DRIFT_CAP_WU_S = 14;
 const AMBIENT_TERRAIN_CONE_DRIFT_CAP_WU_S = 24;
 const LOOSE_GATHER_TYPES = new Set(['pickup', 'wreck', 'payload', 'mine', 'debris', 'cargo_pod']);
-const NON_ENV_BODY_TYPES = new Set(['ship', 'drone', 'projectile', 'station', 'gate', 'planet', 'structure', 'fx']);
 const INERT_PASS_MATERIALS = new Set(['token', 'precursor_composite', 'mineral']);
-const MAX_DENSE_SLOT_ID = 65536;
-const BOOST_COUPLE = Number.isFinite(FIELD_COUPLING.boostCouple) ? FIELD_COUPLING.boostCouple : 0.28;
-
-// Precomputed trait/module/weapon lookup sets for zero-alloc per-tick gates.
-const ORBIT_TRAIT_IDS = new Set();
-for (let i = 0; i < ATTACK_TRAITS.length; i++) {
-  const trait = ATTACK_TRAITS[i];
-  const stack = trait && trait.stack;
-  if (!Array.isArray(stack)) continue;
-  for (let j = 0; j < stack.length; j++) {
-    const entry = stack[j];
-    if (entry && String(entry.target || '').startsWith('propagation.orbit')) {
-      ORBIT_TRAIT_IDS.add(trait.id);
-      break;
-    }
-  }
-}
-
-function defHasOrbitTrait(def) {
-  if (!def || !Array.isArray(def.attackTraits)) return false;
-  const traits = def.attackTraits;
-  for (let i = 0; i < traits.length; i++) {
-    const entry = traits[i];
-    let id = null;
-    if (typeof entry === 'string') id = entry;
-    else if (Array.isArray(entry)) id = typeof entry[0] === 'string' ? entry[0] : null;
-    else if (entry && typeof entry === 'object') id = entry.id || entry.traitId || null;
-    if (id && ORBIT_TRAIT_IDS.has(id)) return true;
-  }
-  return false;
-}
-
-const ORBIT_CARRYING_IDS = new Set(ORBIT_TRAIT_IDS);
-const PULL_COLLECTOR_IDS = new Set();
-for (let i = 0; i < MODULES.length; i++) {
-  const def = MODULES[i];
-  if (!def || !def.id) continue;
-  if (defHasOrbitTrait(def)) ORBIT_CARRYING_IDS.add(def.id);
-  if (def.mods && Number.isFinite(def.mods.pullCollector) && def.mods.pullCollector > 0) {
-    PULL_COLLECTOR_IDS.add(def.id);
-  }
-}
-for (let i = 0; i < WEAPONS.length; i++) {
-  const def = WEAPONS[i];
-  if (!def || !def.id) continue;
-  if (defHasOrbitTrait(def)) ORBIT_CARRYING_IDS.add(def.id);
-  if (def.mods && Number.isFinite(def.mods.pullCollector) && def.mods.pullCollector > 0) {
-    PULL_COLLECTOR_IDS.add(def.id);
-  }
-}
-
 function compareEntityIds(a, b) {
   if (Number.isFinite(a) && Number.isFinite(b)) return a - b;
   const sa = String(a);
@@ -153,37 +98,6 @@ function readOwnerIdFast(entity) {
   return entity && entity.ownerId != null ? entity.ownerId : null;
 }
 
-function fieldAffectsSlot(field, slot, entity) {
-  if (!slot.anchored && !slot.dynamic) return false;
-  const filters = field.filters;
-  if (!filters) return true;
-  if (Array.isArray(filters.types) && !filters.types.includes(slot.type)) return false;
-  if (filters.includeId != null && slot.id !== filters.includeId) return false;
-  if (Number.isSafeInteger(filters.includeGeneration) && slot.gen !== filters.includeGeneration) return false;
-  if (filters.excludeId != null && slot.id === filters.excludeId) return false;
-  if (Array.isArray(filters.excludeIds) && filters.excludeIds.includes(slot.id)) return false;
-  if (Array.isArray(filters.excludeTeams) && slot.team != null) {
-    const st = String(slot.team);
-    let matched = false;
-    for (let i = 0; i < filters.excludeTeams.length; i++) {
-      if (String(filters.excludeTeams[i]) === st) { matched = true; break; }
-    }
-    if (matched) return false;
-  }
-  if (Array.isArray(filters.excludeOwnerIds)) {
-    const oid = readOwnerIdFast(entity);
-    if (oid != null) {
-      const so = String(oid);
-      let matched = false;
-      for (let i = 0; i < filters.excludeOwnerIds.length; i++) {
-        if (String(filters.excludeOwnerIds[i]) === so) { matched = true; break; }
-      }
-      if (matched) return false;
-    }
-  }
-  return true;
-}
-
 function fieldEnergisesBodyFast(field, isShipOrDrone, playerId) {
   if (!field) return false;
   if (field.ownerId != null) {
@@ -209,17 +123,12 @@ function createEntitySlot() {
     mass: undefined,
     radius: undefined,
     team: undefined,
-    isPlayerFlag: false,
-    defId: undefined,
-    eligible: false,
     forceable: false,
     anchored: false,
     dynamic: false,
     isAmbientTerrain: false,
     isShipOrDrone: false,
     isSaucer: false,
-    isEnvBody: false,
-    envResponse: 1,
     hullMass: 1,
     baseCouple: 1,
     authoredResponse: 1,
@@ -246,12 +155,6 @@ function createEntitySlot() {
     affectedIndex: -1,
     firstMeta: null, energiser: null, passiveEnv: false, envHasDamping: false, envHasCone: false,
     sortDistSq: 0,
-    fbPass: 0,
-    fbTick: -1,
-    fbGen: null,
-    fbAx: 0,
-    fbAz: 0,
-    fbFields: [],
     feedback: { ax: 0, az: 0, tick: -1, pass: 0, generation: null, fields: null },
   };
 }
@@ -303,15 +206,7 @@ function isPrimedLightFast(chargesSys, hasIsPrimed, hasArmedOn, chargesList, cha
 function syncProfileForComplexPath(slot, entity, state, mass, fieldResponseMult, boosting, hitchedTo, physicsMassScale, primed, hasBoundaryField, runtime, tick) {
   const p = slot.profile;
   p.mass = mass;
-  p.radius = slot.radius;
-  p.type = slot.type;
-  p.anchored = slot.anchored;
-  p.team = slot.team;
-  p.id = slot.id;
-  p.occupantGeneration = slot.gen;
   p.ownerId = readOwnerIdFast(entity);
-  p.dynamic = slot.dynamic;
-  p.kinematic = !slot.dynamic;
   p.materialCategory = hasBoundaryField ? readMaterialCategoryFast(entity) : null;
   let coated = false;
   if (hasBoundaryField && state.combat && state.combat.statuses && runtime && runtime.statuses) {
@@ -327,33 +222,15 @@ function syncProfileForComplexPath(slot, entity, state, mass, fieldResponseMult,
   return p;
 }
 
+// The common radial sample uses the same mass law as the predictor. Re-evaluate
+// it only for a temporary tow load, combat modifier or active boost.
 function computeCouple(slot, mass, hitchMass, fieldResponseMult, boosting) {
-  const type = slot.type;
-  if (type === 'projectile') return FIELD_COUPLING.projectileCouple;
-  if (type === 'pickup') return FIELD_COUPLING.pickupCouple;
-  let base;
-  if (hitchMass === 0) {
-    base = slot.baseCouple;
-  } else if (slot.anchored) {
-    base = 0.08;
-  } else if (slot.isEnvBody) {
-    base = slot.envResponse;
-  } else {
-    const m = mass > FIELD_COUPLING.refMass ? mass : FIELD_COUPLING.refMass;
-    const ratio = FIELD_COUPLING.refMass / m;
-    base = ratio < FIELD_COUPLING.minShipCouple ? FIELD_COUPLING.minShipCouple : (ratio > 1 ? 1 : ratio);
-  }
-  let scale;
-  if (fieldResponseMult === 1) scale = base;
-  else if (fieldResponseMult < 1) scale = base * fieldResponseMult;
-  else {
-    const boosted = Math.min(base * fieldResponseMult, FIELD_COUPLING.markedCap);
-    scale = Math.max(base, boosted);
-  }
-  if (boosting) {
-    scale = Math.max(FIELD_COUPLING.minShipCouple, scale * BOOST_COUPLE);
-  }
-  return scale;
+  if (!hitchMass && fieldResponseMult === 1 && !boosting) return slot.baseCouple;
+  const p = slot.profile;
+  p.mass = mass;
+  p.fieldResponseMult = fieldResponseMult;
+  p.boosting = boosting;
+  return couplingScale(p);
 }
 
 function sampleSimpleRadialInto(fm, posX, posZ, velSample, couple, out, receipts = null) {
@@ -420,8 +297,10 @@ function sampleSimpleRadialInto(fm, posX, posZ, velSample, couple, out, receipts
 }
 
 export function createFieldStepAccelerator() {
+  // Game IDs are dense and recycled. Keep sparse/custom IDs out of the array.
   const slots = new Array(4096);
-  const slowSlots = new WeakMap();
+  let overflow = new WeakMap();
+  const dense = id => typeof id === 'number' && (id >>> 0) === id && id < 65536;
 
   const rawScratch = [];
   const compactScratch = [];
@@ -450,79 +329,37 @@ export function createFieldStepAccelerator() {
 
   function peekSlot(entity) {
     if (!entity) return null;
-    const id = entity.id;
-    let slot = null;
-    if (typeof id === 'number' && id >= 0 && id < slots.length && (id | 0) === id) {
-      slot = slots[id];
-    } else {
-      slot = slowSlots.get(entity);
-    }
+    const slot = dense(entity.id) ? slots[entity.id] : overflow.get(entity);
     return slot && slot.entity === entity && slot.gen === entity.occupantGeneration ? slot : null;
   }
 
   function resolveSlot(entity) {
     const id = entity.id;
-    let slot = null;
-    if (typeof id === 'number' && id >= 0 && (id | 0) === id && id < MAX_DENSE_SLOT_ID) {
-      if (id >= slots.length) {
-        let nextLen = slots.length;
-        while (nextLen <= id) nextLen *= 2;
-        slots.length = nextLen;
-      }
-      slot = slots[id];
-      if (!slot) slot = slots[id] = createEntitySlot();
-    } else {
-      slot = slowSlots.get(entity);
-      if (!slot) {
-        slot = createEntitySlot();
-        slowSlots.set(entity, slot);
-      }
+    let slot;
+    if (dense(id)) slot = slots[id] ??= createEntitySlot();
+    else {
+      slot = overflow.get(entity);
+      if (!slot) overflow.set(entity, slot = createEntitySlot());
     }
-
+    // Tests and live fitting edits can change fields without replacing the body.
     const pb = entity.physicsBody;
-    const pbObj = pb && typeof pb === 'object' ? pb : null;
-    const pbRev = pbObj ? (pbObj.revision ?? -1) : (pb === false ? -3 : -1);
-    const pbMass = pbObj ? pbObj.mass : undefined;
-    const pbDyn = pbObj ? pbObj.dynamic : undefined;
-    const pbAR = pbObj ? pbObj.anchorRecoil : undefined;
-    const pbFR = pbObj ? pbObj.fieldResponseMult : undefined;
-    const data = entity.data || null;
-    const type = entity.type;
-    const eMass = entity.mass;
-    const eRadius = entity.radius;
-    const eTeam = entity.team;
-    const isPlayerFlag = entity.isPlayer === true;
-    const defId = data ? data.defId : undefined;
-    const gen = entity.occupantGeneration;
+    const isSaucer = entity.isPlayer === true && entity.data?.defId === SAUCER_ID;
+    if (slot.entity === entity && slot.gen === entity.occupantGeneration && slot.pb === pb
+        && slot.pbRev === pb?.revision && slot.pbMass === pb?.mass && slot.pbDyn === pb?.dynamic
+        && slot.pbAR === pb?.anchorRecoil && slot.pbFR === pb?.fieldResponseMult
+        && slot.dataRef === entity.data && slot.type === entity.type && slot.mass === entity.mass
+        && slot.radius === entity.radius && slot.team === entity.team && slot.isSaucer === isSaucer
+        && slot.type !== 'fx') return slot;
+    return refreshSlot(slot, entity, isSaucer);
+  }
 
-    if (
-      slot.entity === entity
-      && slot.gen === gen
-      && slot.pb === pb
-      && slot.pbRev === pbRev
-      && slot.pbMass === pbMass
-      && slot.pbDyn === pbDyn
-      && slot.pbAR === pbAR
-      && slot.pbFR === pbFR
-      && slot.dataRef === data
-      && slot.type === type
-      && slot.mass === eMass
-      && slot.radius === eRadius
-      && slot.team === eTeam
-      && slot.isPlayerFlag === isPlayerFlag
-      && slot.defId === defId
-      && type !== 'fx'
-    ) {
-      return slot;
-    }
-
+  function refreshSlot(slot, entity, isSaucer) {
+    const { id, type, mass: eMass, radius: eRadius, team: eTeam, occupantGeneration: gen, physicsBody: pb } = entity;
     // Identity changed (id reuse / fresh entity): retire any old feedback or pass stamps.
     if (slot.entity !== entity || slot.gen !== gen) {
       slot.affectedPass = 0;
       slot.affectedIndex = -1;
-      slot.fbPass = 0;
-      slot.fbTick = -1;
-      slot.fbFields.length = 0;
+      slot.feedback.fields = null;
     }
 
     // Match physicalEffects.eligible(entity, true) exact logic and normalization side-effects.
@@ -550,23 +387,19 @@ export function createFieldStepAccelerator() {
       && (dyn || anchoredPhys);
     const profileAnchored = anchoredPhys && (!livePbObj || livePbObj.anchorRecoil !== false);
     const hullMass = positive(livePbObj && livePbObj.mass, positive(eMass, 1));
-    // couplingScale reads the kernel PROFILE, not the entity. That profile carries type and
-    // radius but no mission-fx data, so even a physical mission fx follows the ordinary fx
-    // (non-environmental) mass class there. Keep the admission special-case above, but mirror
-    // the profile classification here exactly.
-    const isEnvBody = !NON_ENV_BODY_TYPES.has(type);
-    const rNum = Number(eRadius);
-    const envResponse = Math.max(0.55, Math.min(1.25, 16 / (Number.isFinite(rNum) && rNum > 0 ? rNum : 16)));
-    let baseCouple;
-    if (type === 'projectile') baseCouple = FIELD_COUPLING.projectileCouple;
-    else if (type === 'pickup') baseCouple = FIELD_COUPLING.pickupCouple;
-    else if (profileAnchored) baseCouple = 0.08;
-    else if (isEnvBody) baseCouple = envResponse;
-    else {
-      const m = hullMass > FIELD_COUPLING.refMass ? hullMass : FIELD_COUPLING.refMass;
-      const ratio = FIELD_COUPLING.refMass / m;
-      baseCouple = ratio < FIELD_COUPLING.minShipCouple ? FIELD_COUPLING.minShipCouple : (ratio > 1 ? 1 : ratio);
-    }
+    // The kernel sees a force profile, not the entity (notably for mission fx).
+    const p = slot.profile;
+    p.radius = eRadius;
+    p.type = type;
+    p.anchored = profileAnchored;
+    p.team = eTeam;
+    p.id = id;
+    p.occupantGeneration = gen;
+    p.dynamic = dyn;
+    p.kinematic = !dyn;
+    p.mass = hullMass;
+    p.boosting = false;
+    p.fieldResponseMult = 1;
     const rawFR = livePbObj && livePbObj.fieldResponseMult;
     const authoredResponse = Number.isFinite(rawFR) ? (rawFR > 0 ? rawFR : 0) : 1;
 
@@ -574,29 +407,24 @@ export function createFieldStepAccelerator() {
     slot.id = id;
     slot.gen = gen;
     slot.pb = livePb;
-    slot.pbRev = livePbObj ? (livePbObj.revision ?? -1) : (livePb === false ? -3 : -1);
-    slot.pbMass = livePbObj ? livePbObj.mass : undefined;
-    slot.pbDyn = livePbObj ? livePbObj.dynamic : undefined;
-    slot.pbAR = livePbObj ? livePbObj.anchorRecoil : undefined;
-    slot.pbFR = livePbObj ? livePbObj.fieldResponseMult : undefined;
-    slot.dataRef = data;
+    slot.pbRev = livePb?.revision;
+    slot.pbMass = livePb?.mass;
+    slot.pbDyn = livePb?.dynamic;
+    slot.pbAR = livePb?.anchorRecoil;
+    slot.pbFR = livePb?.fieldResponseMult;
+    slot.dataRef = entity.data;
     slot.type = type;
     slot.mass = eMass;
     slot.radius = eRadius;
     slot.team = eTeam;
-    slot.isPlayerFlag = isPlayerFlag;
-    slot.defId = defId;
-    slot.eligible = isElig;
     slot.forceable = isForceable;
     slot.anchored = profileAnchored;
     slot.dynamic = dyn;
     slot.isAmbientTerrain = AMBIENT_TERRAIN_TYPES.has(type);
     slot.isShipOrDrone = type === 'ship' || type === 'drone';
-    slot.isSaucer = isPlayerFlag && defId === SAUCER_ID;
-    slot.isEnvBody = isEnvBody;
-    slot.envResponse = envResponse;
+    slot.isSaucer = isSaucer;
     slot.hullMass = hullMass;
-    slot.baseCouple = baseCouple;
+    slot.baseCouple = couplingScale(p);
     slot.authoredResponse = authoredResponse;
     return slot;
   }
@@ -614,19 +442,8 @@ export function createFieldStepAccelerator() {
 
   function reset() {
     clearAffected();
-    for (let i = 0; i < slots.length; i++) {
-      const s = slots[i];
-      if (!s) continue;
-      s.entity = null;
-      s.pb = null;
-      s.dataRef = null;
-      s.affectedPass = 0;
-      s.fbPass = 0;
-      s.fbFields.length = 0;
-      s.feedback.pass = 0;
-      s.feedback.tick = -1;
-      s.feedback.fields = null;
-    }
+    slots.fill(undefined);
+    overflow = new WeakMap();
     rawScratch.length = 0;
     compactScratch.length = 0;
     unionSlots.length = 0;
@@ -962,7 +779,8 @@ export function createFieldStepAccelerator() {
             continue;
           }
           if (hasFilters) {
-            if (!fieldAffectsSlot(field, slot, e)) continue;
+            if (field.filters?.excludeOwnerIds) slot.profile.ownerId = readOwnerIdFast(e);
+            if (!fieldAffectsBody(field, slot.profile)) continue;
           } else if (!slot.anchored && !slot.dynamic) {
             continue;
           }
@@ -1210,29 +1028,15 @@ export function createFieldStepAccelerator() {
       }
 
       // Record accepted-field feedback directly on the cached entity slot (zero WeakMap).
-      slot.fbAx = delivered.x / (mass * dt);
-      slot.fbAz = delivered.z / (mass * dt);
-      slot.fbTick = tick;
-      slot.fbPass = pass;
-      slot.fbGen = slot.gen;
-      const fbFields = slot.fbFields;
-      if (mfLen === 1) {
-        const f0 = mf[0];
-        if (fbFields.length !== 1 || fbFields[0] !== f0) {
-          fbFields.length = 1;
-          fbFields[0] = f0;
-        }
-      } else {
-        fbFields.length = mfLen;
-        for (let fi = 0; fi < mfLen; fi++) fbFields[fi] = mf[fi];
-      }
       const feedback = slot.feedback;
-      feedback.ax = slot.fbAx;
-      feedback.az = slot.fbAz;
+      feedback.ax = delivered.x / (mass * dt);
+      feedback.az = delivered.z / (mass * dt);
       feedback.tick = tick;
       feedback.pass = pass;
       feedback.generation = slot.gen;
-      feedback.fields = fbFields;
+      const fields = feedback.fields ??= [];
+      if (fields.length !== mfLen) fields.length = mfLen;
+      for (let j = 0; j < mfLen; j++) fields[j] = mf[j];
 
       if (evidence.provenance && evidence.provenance.actorId != null) {
         recordImpulseProvenance(e, {
@@ -1242,33 +1046,16 @@ export function createFieldStepAccelerator() {
         });
       }
 
-      if (hasTumbleField) {
-        if (!profile) {
-          profile = syncProfileForComplexPath(
-            slot, e, state, profileMass, fieldResponseMult, boosting, hitchedTo,
-            physicsMassScale, primed, hasBoundaryField, runtime, tickInt,
-          );
-        }
-        sys._applyFieldTumble(e, mf, profile, accel, dt, state);
+      const trackExit = hasActiveWellDelta && slot.isShipOrDrone && slot.id !== playerId;
+      if (!profile && (hasTumbleField || trackExit || hasClusterWatch)) {
+        profile = syncProfileForComplexPath(
+          slot, e, state, profileMass, fieldResponseMult, boosting, hitchedTo,
+          physicsMassScale, primed, hasBoundaryField, runtime, tickInt,
+        );
       }
-      if (hasActiveWellDelta && slot.isShipOrDrone && slot.id !== playerId) {
-        if (!profile) {
-          profile = syncProfileForComplexPath(
-            slot, e, state, profileMass, fieldResponseMult, boosting, hitchedTo,
-            physicsMassScale, primed, hasBoundaryField, runtime, tickInt,
-          );
-        }
-        sys._accumulateWellDelta(e, mf, profile, accel, dt, state, sys._wellContributions);
-      }
-      if (hasClusterWatch) {
-        if (!profile) {
-          profile = syncProfileForComplexPath(
-            slot, e, state, profileMass, fieldResponseMult, boosting, hitchedTo,
-            physicsMassScale, primed, hasBoundaryField, runtime, tickInt,
-          );
-        }
-        sys._noteWellClusterBody(e, hasClusterWell ? fieldsList : null, profile, accel, state);
-      }
+      if (hasTumbleField) sys._applyFieldTumble(e, mf, profile, accel, dt, state);
+      if (trackExit) sys._accumulateWellDelta(e, mf, profile, accel, dt, state, sys._wellContributions);
+      if (hasClusterWatch) sys._noteWellClusterBody(e, hasClusterWell ? fieldsList : null, profile, accel, state);
 
       appliedCount++;
       accelSum += Math.hypot(ax, az);
