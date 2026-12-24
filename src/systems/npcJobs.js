@@ -577,14 +577,6 @@ export function restoreJob(input) {
 // ─── Route geometry (shared by all kinds) ─────────────────────────────────────────────────────────
 
 /**
- * The index this job is currently sitting at (just arrived, or about to leave). Always a valid index
- * into job.route. For miner this toggles 0/1 (home/field); hauler advances forward; patrol wraps.
- */
-function originIndex(job) {
-  return job.routeIndex;
-}
-
-/**
  * The index the current transit/return leg is heading toward. Kind-specific:
  *   miner   — the OTHER endpoint of its two-way hop (0↔1).
  *   hauler  — routeIndex + 1, clamped (the destination is the final waypoint).
@@ -626,7 +618,7 @@ export function convoyPhaseIntent(job, startT, from) {
 export function transitTargetId(job) {
   if (!job || job.corrupt || !Array.isArray(job.route) || job.route.length < 2
       || (job.phase !== NPC_JOB_PHASE.TRANSIT && job.phase !== NPC_JOB_PHASE.RETURN)
-      || !waypoint(job, originIndex(job))) return null;
+      || !waypoint(job, job.routeIndex)) return null;
   return waypoint(job, targetIndex(job))?.id ?? null;
 }
 
@@ -643,19 +635,25 @@ function headingToward(job, from, to) {
  * appears exactly where it would have been had it been stepped live — never teleported, never reset.
  */
 export function routePosition(job) {
+  return routePositionInto(job, {});
+}
+
+export function routePositionInto(job, out) {
   if (!job || job.corrupt || !Array.isArray(job.route) || job.route.length < 2) return null;
-  const phase = job.phase;
-  if (phase === NPC_JOB_PHASE.TRANSIT || phase === NPC_JOB_PHASE.RETURN) {
-    const o = waypoint(job, originIndex(job));
-    const t = waypoint(job, targetIndex(job));
-    if (!o || !t) return o ? { x: o.pos.x, z: o.pos.z } : null;
-    const p = clamp01(job.progress);
-    return { x: o.pos.x + (t.pos.x - o.pos.x) * p, z: o.pos.z + (t.pos.z - o.pos.z) * p };
-  }
-  // stationary phases (commission/depart/approach/work/load/unload/hold/flee/complete) sit at the
-  // current waypoint. approach is a short final-close at the target, modeled as sitting at target.
   const here = waypoint(job, job.routeIndex);
-  return here ? { x: here.pos.x, z: here.pos.z } : null;
+  if (!here) return null;
+  const moving = job.phase === NPC_JOB_PHASE.TRANSIT || job.phase === NPC_JOB_PHASE.RETURN;
+  const target = moving && waypoint(job, targetIndex(job));
+  const pos = here.pos;
+  if (target) {
+    const p = clamp01(job.progress);
+    out.x = pos.x + (target.pos.x - pos.x) * p;
+    out.z = pos.z + (target.pos.z - pos.z) * p;
+  } else {
+    out.x = pos.x;
+    out.z = pos.z;
+  }
+  return out;
 }
 
 // ─── Phase durations & progress ───────────────────────────────────────────────────────────────────
@@ -679,7 +677,7 @@ function phaseDuration(job) {
       return job.dwellS;
     case NPC_JOB_PHASE.TRANSIT:
     case NPC_JOB_PHASE.RETURN: {
-      const o = waypoint(job, originIndex(job));
+      const o = waypoint(job, job.routeIndex);
       const t = waypoint(job, targetIndex(job));
       if (!o || !t) return job.approachS; // safety: degenerate leg → short finite duration
       const d = dist2D(o.pos, t.pos);
@@ -742,7 +740,7 @@ function emitCompletionFor(job, intents, sink, finishedPhase) {
       emit(job, intents, sink, 'depart', { phase: finishedPhase, from: waypoint(job, job.routeIndex)?.id || null, pos });
       break;
     case NPC_JOB_PHASE.TRANSIT:
-      emit(job, intents, sink, 'transit', { phase: finishedPhase, from: waypoint(job, originIndex(job))?.id || null, to: waypoint(job, targetIndex(job))?.id || null, pos, heading: job.heading });
+      emit(job, intents, sink, 'transit', { phase: finishedPhase, from: waypoint(job, job.routeIndex)?.id || null, to: waypoint(job, targetIndex(job))?.id || null, pos, heading: job.heading });
       break;
     case NPC_JOB_PHASE.APPROACH:
       emit(job, intents, sink, 'approach', { phase: finishedPhase, target: waypoint(job, job.routeIndex)?.id || null, pos });
@@ -774,7 +772,7 @@ function emitCompletionFor(job, intents, sink, finishedPhase) {
       // RETURN completes on ARRIVAL at the destination (home for a miner). The `to` field must name
       // the destination actually reached (targetIndex), and `from` the origin the leg left. Using
       // routeIndex here would name the origin (field) and lie about where the job arrived.
-      const from = waypoint(job, originIndex(job));
+      const from = waypoint(job, job.routeIndex);
       const to = waypoint(job, targetIndex(job));
       emit(job, intents, sink, 'return', { phase: finishedPhase, from: from?.id || null, to: to?.id || null, pos });
       break;
@@ -908,7 +906,7 @@ function transition(job, intents, sink, finishedPhase) {
 
   // 3. On entering a transit/return phase, face the new target so materialization is truthful.
   if (next === NPC_JOB_PHASE.TRANSIT || next === NPC_JOB_PHASE.RETURN) {
-    const o = waypoint(job, originIndex(job));
+    const o = waypoint(job, job.routeIndex);
     const t = waypoint(job, targetIndex(job));
     if (o && t) job.heading = headingToward(job, o.pos, t.pos);
   }

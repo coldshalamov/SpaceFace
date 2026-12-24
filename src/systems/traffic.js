@@ -406,7 +406,7 @@ export function compactStableIds(value, cap, reuseLive = false) {
     seen.add(item);
     out.push(item);
   }
-  return out.slice(Math.max(0, out.length - cap));
+  return out.length > cap ? out.slice(Math.max(0, out.length - cap)) : out;
 }
 
 /** Reserve one normal ambient slot for the authored Tethys service without expanding population. */
@@ -1497,16 +1497,7 @@ export function leftoverSlotTargetsStation(entry, stationId) {
 export function leftoverNormalizeDisruptedStationIds(value, reuseLive = false) {
   // The normalizer remains uncapped for legacy saves. Only the common short live list takes
   // the allocation-free path; longer lists keep the existing linear normalization.
-  if (reuseLive && stableIdsAlreadyNormalized(value, DISRUPTED_ROUTE_STATION_CAP)) return value;
-  const ids = [];
-  const seen = new Set();
-  const list = Array.isArray(value) ? value : [];
-  for (const id of list) {
-    if (typeof id !== 'string' || !id || seen.has(id)) continue;
-    seen.add(id);
-    ids.push(id);
-  }
-  return ids;
+  return compactStableIds(value, Infinity, reuseLive && value?.length <= DISRUPTED_ROUTE_STATION_CAP);
 }
 
 function ceresActivityJobSpec(entry) {
@@ -1843,7 +1834,6 @@ export const traffic = {
     this._townCallsignSaltByShip = new Map();
     this._active = []; // entity ids we spawned (for cleanup)
     this._stationScratch = [];
-    this._activeTrafficIdsScratch = new Set();
     this._recordIndexByIdScratch = new Map();
     this._pendingJobActionIds = new Set();
     this._pendingMinerWorkIds = new Set();
@@ -4424,16 +4414,14 @@ export const traffic = {
     const inCeres = state.world?.currentSectorId === CERES_ACTIVITY_SECTOR_ID;
     const trafficUrgent = this._trafficTokenUrgent || (this._trafficTokenUrgent = []);
     const trafficRest = this._trafficTokenRest || (this._trafficTokenRest = []);
-    const activeTrafficIds = this._activeTrafficIdsScratch || (this._activeTrafficIdsScratch = new Set());
     const wards = this._escortFrame;
     if (wards) { wards.count = wards.step = 0; wards.hasEscort = false; }
     trafficUrgent.length = trafficRest.length = 0;
-    activeTrafficIds.clear();
     // Keep activity order first, followed by legacy records in reverse roster
     // order. Authored cast and apron pilots need an immediate braking turn.
     for (const e of getActivityOwnerEntities(state, 'traffic')) {
       queueTrafficPilot(e, inCeres, trafficUrgent, trafficRest);
-      activeTrafficIds.add(e.id);
+      recordIndex.set(e.id, undefined); // queued, but no live roster row seen yet
     }
     for (let i = list.length - 1; i >= 0; i--) {
       const rec = list[i];
@@ -4446,15 +4434,14 @@ export const traffic = {
         list.splice(i, 1);
         continue;
       }
-      recordIndex.set(rec.id, i);
       if (wards) this._noteEscortWard(wards, e, rec.role);
       if (rec.worldSiteRoute) anyWorldSiteRoute = true;
       // Legacy/fixture traffic records may predate data.trafficRole. Preserve their exact/near
       // behavior without re-admitting remote passive records to the owner loop.
-      if (!activeTrafficIds.has(e.id) && (!player || entityNeedsAiThink(e, state))) {
+      if (!recordIndex.has(e.id) && (!player || entityNeedsAiThink(e, state))) {
         queueTrafficPilot(e, inCeres, trafficUrgent, trafficRest);
-        activeTrafficIds.add(e.id);
       }
+      recordIndex.set(rec.id, i);
     }
     if (wards) {
       if (!wards.hasEscort) this._escortFrame = null;

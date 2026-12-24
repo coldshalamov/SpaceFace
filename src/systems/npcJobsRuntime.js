@@ -73,7 +73,7 @@ import {
   virtualize,
   materialize,
   transitTargetId,
-  routePosition,
+  routePositionInto,
   serializeJob,
   restoreJob,
   summarizeJob,
@@ -443,6 +443,27 @@ const CERES_ESCORT_MAX_THROTTLE = 0.65;
 const CERES_ESCORT_TURN_ONLY_RAD = 0.4;
 const CERES_ESCORT_VELOCITY_EPSILON = 0.001;
 const CERES_ESCORT_RELATIVE_OVERSPEED_WU_S = 2;
+
+// Travel throttle is a speed command. Leave slow routes above the drive's
+// dead zone. Escorts also cap it to keep their formation corrections gentle.
+function authoredPropulsionOf(entity) {
+  return entity.data?.derived?.propulsion || entity.propulsion || entity.flightModel?.propulsion;
+}
+
+function governorSpeed(profile, fallback = 1) {
+  return Math.max(1, finite(profile && profile.combatSpeed, fallback));
+}
+
+function throttleFloor(profile, cap) {
+  return Math.min(cap, Math.max(0, finite(profile && profile.assist && profile.assist.deadInput, 0.025)) + 0.001);
+}
+
+function routeThrottle(profile, speed, governed = governorSpeed(profile)) {
+  return clamp(Math.max(speed / governed, throttleFloor(profile, 1)), 0, 1);
+}
+
+// Only scalar deltas escape before profile resolution or a helm callback.
+const plannedPosition = { x: 0, z: 0 };
 
 function isPriorityCourierTransitJob(job, entity) {
   const marker = job && job.payload && job.payload.priorityCourierService;
@@ -1066,8 +1087,7 @@ export const npcJobsRuntime = {
         // Wanted-player proximity remains on the existing explicit merge path below, which
         // preserves its established distance/tie behavior independently of ordinary AI threats.
         if (candidate.id === state?.playerId) return false;
-        const observer = request && state.entities && state.entities.get(request.sourceEntityId);
-        return this._isJobThreat(candidate, observer);
+        return this._isJobThreat(candidate, request.observer ?? state.entities?.get(request.sourceEntityId));
       },
     });
   },
@@ -4591,15 +4611,19 @@ export const npcJobsRuntime = {
         const entity = this.state.entities && this.state.entities.get(entry.entityId);
         if (!entity || !entity.alive || !entity.pos) continue;
         if (entry.control || entry.job.corrupt || entry.job.phase === NPC_JOB_PHASE.COMPLETE) continue;
-        threatQueries.request(
+        const request = threatQueries.request(
           jobId,
           entity.id,
           entity.pos.x,
           entity.pos.z,
           entry.job.phase === NPC_JOB_PHASE.FLEE ? RESUME_RADIUS : FLEE_RADIUS,
         );
+        // No callbacks between submission and the synchronous query. Resolve
+        // the observer once, not again for every neighboring ship.
+        request.observer = entity;
       }
       threatRequests = threatQueries.execute();
+      for (const request of threatRequests) request.observer = null;
       // A budgeted slice is in rotating stable-id order. Deliver those results
       // by job id while preserving insertion order for all flight writers.
       if (threatIds !== ids) {
@@ -5008,9 +5032,7 @@ export const npcJobsRuntime = {
     }
     const aim = Math.atan2(directionZ, directionX);
 
-    const derivedPropulsion = entity.data && entity.data.derived && entity.data.derived.propulsion;
-    const authoredPropulsion = derivedPropulsion || entity.propulsion
-      || (entity.flightModel && entity.flightModel.propulsion);
+    const authoredPropulsion = authoredPropulsionOf(entity);
     const velocity = entity.vel;
     const closingSpeed = velocity && Number.isFinite(velocity.x) && Number.isFinite(velocity.z)
       ? Math.max(0, velocity.x * directionX + velocity.z * directionZ)
@@ -5028,13 +5050,8 @@ export const npcJobsRuntime = {
       return true;
     }
 
-    const governedSpeed = Math.max(1,
-      finite(authoredPropulsion && authoredPropulsion.combatSpeed, entity.maxSpeed || 1));
-    const deadInput = Math.max(0, finite(
-      authoredPropulsion && authoredPropulsion.assist && authoredPropulsion.assist.deadInput,
-      0.025,
-    ));
-    const minimumThrottle = clamp(deadInput + 0.001, 0, CERES_ESCORT_MAX_THROTTLE);
+    const governedSpeed = governorSpeed(authoredPropulsion, entity.maxSpeed || 1);
+    const minimumThrottle = throttleFloor(authoredPropulsion, CERES_ESCORT_MAX_THROTTLE);
     if (Math.abs(shortestAngleDelta(aim, entity.rot)) > CERES_ESCORT_TURN_ONLY_RAD) {
       this._writeIntent(entity, 0, 0, false, aim, true);
       return true;
@@ -5161,16 +5178,9 @@ export const npcJobsRuntime = {
     // Traffic publishes the exact Wasp's derived propulsion scalars. Read them directly here:
     // resolvePropulsionProfile legitimately merges partial authored profiles with fresh objects,
     // which is useful off the hot path but would violate this controller's zero-allocation tick.
-    const derivedPropulsion = entity.data && entity.data.derived && entity.data.derived.propulsion;
-    const authoredPropulsion = derivedPropulsion || entity.propulsion
-      || (entity.flightModel && entity.flightModel.propulsion);
-    const governedSpeed = Math.max(1,
-      finite(authoredPropulsion && authoredPropulsion.combatSpeed, entity.maxSpeed || 1));
-    const deadInput = Math.max(0, finite(
-      authoredPropulsion && authoredPropulsion.assist && authoredPropulsion.assist.deadInput,
-      0.025,
-    ));
-    const minimumThrottle = clamp(deadInput + 0.001, 0, CERES_ESCORT_MAX_THROTTLE);
+    const authoredPropulsion = authoredPropulsionOf(entity);
+    const governedSpeed = governorSpeed(authoredPropulsion, entity.maxSpeed || 1);
+    const minimumThrottle = throttleFloor(authoredPropulsion, CERES_ESCORT_MAX_THROTTLE);
     const wardThrottle = wardSpeed > CERES_ESCORT_VELOCITY_EPSILON
       ? clamp(Math.max(wardSpeed / governedSpeed, minimumThrottle), 0, CERES_ESCORT_MAX_THROTTLE)
       : 0;
@@ -5531,10 +5541,9 @@ export const npcJobsRuntime = {
           return;
         }
         const profile = resolvePropulsionProfile(entity, this.state);
-        const governedSpeed = Math.max(1, finite(profile && profile.combatSpeed, 1));
-        const deadInput = Math.max(0, finite(profile && profile.assist && profile.assist.deadInput, 0.025));
+        const governedSpeed = governorSpeed(profile);
         const approachSpeed = Math.min(governedSpeed, NPC_TOW_APPROACH_SPEED_WU);
-        const throttle = clamp(Math.max(approachSpeed / governedSpeed, deadInput + 0.001), 0, 1);
+        const throttle = routeThrottle(profile, approachSpeed, governedSpeed);
         const brake = dist <= NPC_TOW_APPROACH_HOLD_WU + approachSpeed * 2;
         this._writeIntent(entity, 0, brake ? 0 : throttle, false, aim, brake);
         return;
@@ -5555,15 +5564,13 @@ export const npcJobsRuntime = {
           return;
         }
         const hProfile = resolvePropulsionProfile(entity, this.state);
-        const governed = Math.max(1, finite(hProfile && hProfile.combatSpeed, 1));
-        const deadInput = Math.max(0, finite(hProfile && hProfile.assist && hProfile.assist.deadInput, 0.025));
         const hSpeed = Math.min(job.speed || 35, 24);
-        const throttle = clamp(Math.max(hSpeed / governed, deadInput + 0.001), 0, 1);
+        const throttle = routeThrottle(hProfile, hSpeed);
         const brake = dh <= hSpeed * ROUTE_BRAKE_WINDOW_S;
         this._writeIntent(entity, 0, brake ? 0 : throttle, false, aimH, brake);
         return;
       }
-      const planned = routePosition(job);
+      const planned = routePositionInto(job, plannedPosition);
       const target = this._targetWaypointPos(job);
       if (planned && target) {
         const dx = target.x - planned.x;
@@ -5608,14 +5615,7 @@ export const npcJobsRuntime = {
           return;
         }
 
-        const governedSpeed = Math.max(1, finite(profile && profile.combatSpeed, 1));
-        const deadInput = Math.max(0, finite(profile && profile.assist && profile.assist.deadInput, 0.025));
-        // Assisted Flight V3 treats forward throttle as a speed command. Keep the command just above
-        // its authored dead zone for unusually slow routes; otherwise job.speed maps directly to the
-        // drive's combat-speed envelope. No physical pose/velocity participates in route authority.
-        const throttle = speed > 0
-          ? clamp(Math.max(speed / governedSpeed, deadInput + 0.001), 0, 1)
-          : 0;
+        const throttle = speed > 0 ? routeThrottle(profile, speed) : 0;
         const brake = speed > 0 && remaining <= speed * ROUTE_BRAKE_WINDOW_S;
         const prioritySprint = phase === NPC_JOB_PHASE.TRANSIT
           && isPriorityCourierTransitJob(job, entity);
@@ -5634,8 +5634,7 @@ export const npcJobsRuntime = {
   },
 
   /** The world position of the waypoint the current transit/return leg is heading toward, or null. */
-  _targetWaypointPos(job) {
-    const id = transitTargetId(job);
+  _targetWaypointPos(job, id = transitTargetId(job)) {
     if (id != null) for (const wp of job.route) if (wp?.id === id) return wp.pos;
     return null;
   },
@@ -5664,10 +5663,10 @@ export const npcJobsRuntime = {
       entry.berthWaitSince = null;
       return;
     }
-    const wp = Array.isArray(job.route) ? job.route.find((w) => w && w.id === targetId) : null;
-    if (!wp || !wp.pos) { entry.berthWaitSince = null; return; }
-    const dx = wp.pos.x - entity.pos.x;
-    const dz = wp.pos.z - entity.pos.z;
+    const berth = this._targetWaypointPos(job, targetId);
+    if (!berth) { entry.berthWaitSince = null; return; }
+    const dx = berth.x - entity.pos.x;
+    const dz = berth.z - entity.pos.z;
     if (dx * dx + dz * dz > NPC_BERTH_QUEUE_ZONE_WU * NPC_BERTH_QUEUE_ZONE_WU) {
       // Outside the apron: fly the leg, the corridor is still open.
       entry.berthWaitSince = null;
@@ -5717,8 +5716,8 @@ export const npcJobsRuntime = {
     }
     // Queue point: stand off the berth on the waiter's own side, one lateral step per place
     // in line — visible separation, no collision body, no corridor block.
-    const bx = wp.pos.x;
-    const bz = wp.pos.z;
+    const bx = berth.x;
+    const bz = berth.z;
     let nx = entity.pos.x - bx;
     let nz = entity.pos.z - bz;
     const len = Math.hypot(nx, nz) || 1;

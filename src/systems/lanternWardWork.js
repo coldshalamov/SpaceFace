@@ -233,14 +233,17 @@ function claimActor(owner, e) {
   if (!e || e.alive === false || e.playerOwned || e.data?.playerOwned) return false;
   const jobs = owner.helpers?.npcJobs;
   if (!jobs) return false;
-  let entry = jobs.byEntity?.(e.id), jobId = entry?.job?.jobId || entry?.job?.id || e.data?.jobId;
-  if (!jobId || !jobs.get?.(jobId)) {
+  const entry = jobs.byEntity?.(e.id);
+  let jobId = entry?.job?.jobId || entry?.job?.id || e.data?.jobId;
+  const existing = jobId && jobs.get?.(jobId);
+  if (!existing) {
     jobId = jobs.assign(e, { kind: 'hauler', sectorId: LANTERN_WARD_SECTOR, speed: 10,
       route: [{ id: 'lantern:work', pos: { ...e.pos } }, { id: 'lantern:hold', pos: { ...e.pos } }],
       payload: { lanternWard: true } });
   }
   if (!jobId) return false;
-  const granted = jobs.claimControl?.(jobId, { claimId: CONTROL, holder: CONTROL })?.granted === true;
+  const granted = existing?.control?.claimId === CONTROL
+    || jobs.claimControl?.(jobId, { claimId: CONTROL, holder: CONTROL })?.granted === true;
   if (granted && e.data?.itinerary?.lanternWard) e.data.itinerary.lanternWard.workLease = CONTROL;
   return granted;
 }
@@ -293,53 +296,64 @@ function pointSegmentDistance(p, a, b) {
   return Math.hypot(p.x - (a.x + dx * t), p.z - (a.z + dz * t));
 }
 
-function segmentDistance(a, b, c, d) {
+function laneSegmentClear(a, b, c, d) {
   const cross = (p, q, r) => (q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x);
   if (cross(a, b, c) * cross(a, b, d) <= 0 && cross(c, d, a) * cross(c, d, b) <= 0
       && Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x)) <= Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x))
-      && Math.max(Math.min(a.z, b.z), Math.min(c.z, d.z)) <= Math.min(Math.max(a.z, b.z), Math.max(c.z, d.z))) return 0;
-  return Math.min(pointSegmentDistance(a, c, d), pointSegmentDistance(b, c, d),
-    pointSegmentDistance(c, a, b), pointSegmentDistance(d, a, b));
+      && Math.max(Math.min(a.z, b.z), Math.min(c.z, d.z)) <= Math.min(Math.max(a.z, b.z), Math.max(c.z, d.z))) return false;
+  return pointSegmentDistance(a, c, d) >= 24 && pointSegmentDistance(b, c, d) >= 24
+    && pointSegmentDistance(c, a, b) >= 24 && pointSegmentDistance(d, a, b) >= 24;
+}
+
+// Clearance tests and the actual cargo route use the same swept lane.
+// Only the district geometry persists. Occupancy is always read live.
+function districtRoutes(owner, anchor) {
+  const r = runtime(owner);
+  if (r.routes?.x === anchor.x && r.routes.z === anchor.z) return r.routes;
+  const cut = position(anchor, 'obstruction'), loadTarget = position(anchor, 'receiver', 0, 45);
+  const home = position(anchor, 'cradle', -40, 28), west = position(anchor, 'bypassWest');
+  const stand = position(anchor, 'receiver', -22, 16);
+  const lanes = [0, -22, 22].map(offset => {
+    const z = cut.z + offset, entry = { x: cut.x - 40, z };
+    return { offset, load: [entry, { x: cut.x + 35, z }, loadTarget],
+      tug: [entry, { x: cut.x + 6, z }, stand] };
+  });
+  return r.routes = {
+    x: anchor.x, z: anchor.z, cut, loadTarget, home, lanes,
+    cradle: position(anchor, 'cradle'), lamp: position(anchor, 'lamp'),
+    clearing: position(anchor, 'cradle', -15, 130),
+    source: position(anchor, 'maintenanceSource', 55, 73), stand: position(anchor, 'maintenanceFace', 23, 90),
+    // Keep the waiting operator clear of every loaded lane.
+    bypass: [{ x: cut.x - 70, z: cut.z + 80 }, { x: cut.x + 70, z: cut.z + 100 },
+      { x: cut.x + 70, z: cut.z + 65 }, position(anchor, 'receiver', 45, 45)],
+    returning: [position(anchor, 'receiver', 45, 195),
+      position(anchor, 'cradle', 25, 150), position(anchor, 'cradle', 25, 50), home],
+    stops: [west, { x: anchor.x + 5, z: anchor.z + 210 }, position(anchor, 'passengerDock', 0, 35),
+      west, position(anchor, 'bypassEast', 65, -38), position(anchor, 'passengerDockFar', 45, 18)],
+  };
+}
+
+function currentLane(routes, w) {
+  return routes.lanes[w.clearanceLane === -22 ? 1 : w.clearanceLane === 22 ? 2 : 0];
 }
 
 /** Clearance measures the current fallen mast, including arbitrary rotations. */
-function clearCutLane(owner, anchor, obstacle) {
+function clearCutLane(owner, routes, obstacle) {
   const pose = nativePose(owner, obstacle);
-  if (!pose) return obstacle && distance(obstacle.pos, position(anchor, 'obstruction')) <= 200 ? null : 0;
-  const cut = position(anchor, 'obstruction'), c = Math.cos(pose.rot), s = Math.sin(pose.rot);
+  if (!pose) return obstacle && distance(obstacle.pos, routes.cut) <= 200 ? null : 0;
+  const c = Math.cos(pose.rot), s = Math.sin(pose.rot);
   const a = { x: pose.pos.x - 29 * c, z: pose.pos.z - 29 * s };
   const b = { x: pose.pos.x + 29 * c, z: pose.pos.z + 29 * s };
-  // The procession occupies a 36 WU swept envelope. Either real side route
-  // through the 84 WU throat is sufficient; any force can earn this fact.
-  // Test the swept route, not only the throat's centre point. A mast pushed
-  // halfway through the cut still blocks the rig downstream of that point.
-  const loadTarget = position(anchor, 'receiver', 0, 45);
-  return [0, -22, 22].find(z => {
-    const entry = { x: cut.x - 40, z: cut.z + z }, exit = { x: cut.x + 35, z: cut.z + z };
-    return segmentDistance(entry, exit, a, b) >= 24 && segmentDistance(exit, loadTarget, a, b) >= 24;
-  }) ?? null;
+  for (const { offset, load } of routes.lanes) {
+    if (laneSegmentClear(load[0], load[1], a, b) && laneSegmentClear(load[1], load[2], a, b)) return offset;
+  }
+  return null;
 }
 
-function crewStand(anchor, w) {
-  // A borrowed load arrives from the open east side. A cut-route operator
-  // attends beside the receiver's west approach, clear of every loaded lane.
-  // The old center stand was in the cradle's swept path: arriving first could
-  // pin the rig there forever, including after Continue.
-  return w.tugRouteMode === 'bypass' ? position(anchor, 'receiver', 45, 45)
-    : position(anchor, 'receiver', -22, 16);
-}
-
-function flyTugToWork(owner, tug, anchor, w, blocked) {
+function flyTugToWork(owner, tug, routes, w, blocked) {
   const mode = blocked ? 'bypass' : 'cut';
   if (w.tugRouteMode !== mode) { w.tugRouteMode = mode; w.tugRouteStage = 0; }
-  const cut = position(anchor, 'obstruction');
-  const points = blocked ? [
-    { x: cut.x - 70, z: cut.z + 80 }, { x: cut.x + 70, z: cut.z + 100 },
-    { x: cut.x + 70, z: cut.z + 65 }, crewStand(anchor, w),
-  ] : [
-    { x: cut.x - 40, z: cut.z + w.clearanceLane },
-    { x: cut.x + 6, z: cut.z + w.clearanceLane }, crewStand(anchor, w),
-  ];
+  const points = blocked ? routes.bypass : currentLane(routes, w).tug;
   const index = Math.min(w.tugRouteStage, points.length - 1);
   const load = entityFor(owner, 'cradle');
   const following = w.phase === 'transit' && load && distance(load.pos, tug.pos) < 70;
@@ -348,13 +362,9 @@ function flyTugToWork(owner, tug, anchor, w, blocked) {
   return at && index === points.length - 1;
 }
 
-function flyTugHome(owner, tug, anchor, w, obstacle) {
-  const home = position(anchor, 'cradle', -40, 28);
-  if (clearCutLane(owner, anchor, obstacle) != null) { w.tugReturnStage = 0; return fly(owner, tug, home, 8, 4); }
-  // The return carries no lamp. A still-blocked cut remains blocked: use the
-  // open freight rim, outside the installed cradle and the household tender.
-  const points = [position(anchor, 'receiver', 45, 195),
-    position(anchor, 'cradle', 25, 150), position(anchor, 'cradle', 25, 50), home];
+function flyTugHome(owner, tug, routes, w, obstacle) {
+  if (clearCutLane(owner, routes, obstacle) != null) { w.tugReturnStage = 0; return fly(owner, tug, routes.home, 8, 4); }
+  const points = routes.returning;
   const index = Math.min(w.tugReturnStage, points.length - 1);
   const at = fly(owner, tug, points[index], 8, 4);
   if (at && index < points.length - 1) w.tugReturnStage = index + 1;
@@ -404,11 +414,11 @@ function custody(piece, holder, line = null) {
   if (data.cargoManifest) data.cargoManifest.custody = { holderId: IDS[holder] || holder };
 }
 
-function theft(owner, role, e, anchor) {
+function theft(owner, role, e, routes) {
   if (!e || !playerLine(owner, e)) return;
   const w = ward(owner);
   if (role === 'cradle') w.history.borrowed = true;
-  if (distance(e.pos, position(anchor, 'cradle')) <= 280) return;
+  if (distance(e.pos, routes.cradle) <= 280) return;
   if (role === 'cradle' && w.firstCompletionReceipt?.playerHelped) return;
   const key = role === 'lamp' ? 'lampStolen' : 'cradleStolen';
   if (w.history[key]) return;
@@ -422,10 +432,10 @@ function theft(owner, role, e, anchor) {
   });
 }
 
-function updateMaintenance(owner, dt, anchor, tender, face, part) {
+function updateMaintenance(owner, dt, routes, tender, face, part) {
   const w = ward(owner);
   if (!tender || !face) return;
-  const source = position(anchor, 'maintenanceSource', 55, 73), stand = position(anchor, 'maintenanceFace', 23, 90);
+  const { source, stand } = routes;
   if (!isLanternWardWorkpieceEligible(part) || !nativePose(owner, part)) {
     face.data.lanternWardRepaired = false;
     setPhase(face, 'waiting'); w.maintenanceS = 0;
@@ -518,19 +528,9 @@ function blocksCommuter(owner, body, from, target, checkRange) {
     && pointSegmentDistance(body.pos, from, target) < 40 && !!nativePose(owner, body);
 }
 
-function updateCommuter(owner, dt, anchor, commuter, tug, cradle) {
+function updateCommuter(owner, dt, routes, commuter, tug, cradle) {
   if (!commuter) return;
-  const w = ward(owner), r = runtime(owner);
-  // Route geometry belongs to the district. Occupancy and arrival always
-  // read the current bodies, including after a player moves the load.
-  if (r.routeX !== anchor.x || r.routeZ !== anchor.z) {
-    r.routeX = anchor.x; r.routeZ = anchor.z;
-    const west = position(anchor, 'bypassWest');
-    r.stops = [west, { x: anchor.x + 5, z: anchor.z + 210 },
-      position(anchor, 'passengerDock', 0, 35), west,
-      position(anchor, 'bypassEast', 65, -38), position(anchor, 'passengerDockFar', 45, 18)];
-  }
-  const stops = r.stops, target = stops[w.commuterLeg % stops.length];
+  const w = ward(owner), stops = routes.stops, target = stops[w.commuterLeg % stops.length];
   const occupied = !!(blocksCommuter(owner, tug, commuter.pos, target, true)
     || blocksCommuter(owner, cradle, commuter.pos, target, true));
   commuter.data.lanternWardYielding = occupied;
@@ -610,15 +610,15 @@ export function stepLanternWard(owner, dt) {
   const eligibleLamp = isLanternWardWorkpieceEligible(lamp);
   w.lampMissing = !lamp || !eligibleLamp;
   w.receiverMissing = !receiver;
-  const cradleHome = position(anchor, 'cradle');
+  const routes = districtRoutes(owner, anchor), cradleHome = routes.cradle;
   w.cradleAway = !cradle || distance(cradle.pos, cradleHome) > 280;
   if (playerNear(owner, cradleHome, 240)) {
     w.observedS += dt; if (w.firstSeenAtS == null) w.firstSeenAtS = now(owner);
   }
-  updateMaintenance(owner, dt, anchor, maintenance, face, part);
-  updateCommuter(owner, dt, anchor, commuter, tug, cradle);
-  theft(owner, 'cradle', cradle, anchor);
-  if (eligibleLamp) theft(owner, 'lamp', lamp, anchor);
+  updateMaintenance(owner, dt, routes, maintenance, face, part);
+  updateCommuter(owner, dt, routes, commuter, tug, cradle);
+  theft(owner, 'cradle', cradle, routes);
+  if (eligibleLamp) theft(owner, 'lamp', lamp, routes);
   // A live player line supersedes crew clamps even when damage or a missing
   // operator stops the job below. Keep the finite manifest's custody truthful.
   if (eligibleLamp && playerLine(owner, lamp)) {
@@ -640,7 +640,7 @@ export function stepLanternWard(owner, dt) {
     w.workS = 0; setPhase(receiver, 'waiting'); setPhase(lamp, 'waiting');
     if (receiver) receiver.data.lanternWardLit = false;
     if (lamp) lamp.data.lanternWardLit = false;
-    if (tug) fly(owner, tug, position(anchor, 'cradle', -40, 28), 7, 4);
+    if (tug) fly(owner, tug, routes.home, 7, 4);
     return;
   }
   for (const e of [cradle, lamp]) if (e) e.data.lanternWardDamage01 = clamp(1 - finite(e.hull) / Math.max(1, finite(e.hullMax, 1)), 0, 1);
@@ -650,8 +650,8 @@ export function stepLanternWard(owner, dt) {
     lamp.data.lanternWardLit = false; receiver.data.lanternWardLit = false;
     setPhase(lamp, 'damaged'); setPhase(receiver, 'damaged');
     if (tug) {
-      if (lamp.pos.x < position(anchor, 'obstruction').x) fly(owner, tug, position(anchor, 'cradle', -40, 28), 7, 4);
-      else flyTugToWork(owner, tug, anchor, w, clearCutLane(owner, anchor, obstruction) == null);
+      if (lamp.pos.x < routes.cut.x) fly(owner, tug, routes.home, 7, 4);
+      else flyTugToWork(owner, tug, routes, w, clearCutLane(owner, routes, obstruction) == null);
     }
     return;
   }
@@ -673,19 +673,19 @@ export function stepLanternWard(owner, dt) {
       if (hasWorkPower(owner, receiver)) workForce(owner, lamp, seat, .5, 30);
       // Nessa's return visibly has no family component; the cradle stays where
       // a player left it. Completion never recalls the yard's property.
-      flyTugHome(owner, tug, anchor, w, obstruction);
+      flyTugHome(owner, tug, routes, w, obstruction);
       return;
     }
     w.needsReinstall = true;
     custody(lamp, playerLine(owner, lamp) ? 'player' : 'loose');
   }
   if (!tug) { w.phase = 'missing'; w.workS = 0; return; }
-  const lane = clearCutLane(owner, anchor, obstruction), blocked = lane == null;
+  const lane = clearCutLane(owner, routes, obstruction), blocked = lane == null;
   if (lane != null) w.clearanceLane = lane;
   w.blocked = blocked;
   if (blocked) w.blockedS += dt;
   if (playerLine(owner, lamp) || playerLine(owner, cradle)) {
-    if (distance(lamp.pos, position(anchor, 'lamp')) > 18) w.history.playerCarried = true;
+    if (distance(lamp.pos, routes.lamp) > 18) w.history.playerCarried = true;
     dropLine(owner, 'tow', 'lantern_player_borrow');
   }
   if (!blocked && w.blockedS > 0 && !w.history.ignored && w.obstructionTouchedAtS != null
@@ -694,7 +694,7 @@ export function stepLanternWard(owner, dt) {
   const atService = distance(lamp.pos, seat) <= 48;
   if (!atService) {
     w.workS = 0; setPhase(receiver, 'waiting');
-    if (!cradle) { w.phase = 'missing'; fly(owner, tug, position(anchor, 'cradle', -40, 28), 7, 4); return; }
+    if (!cradle) { w.phase = 'missing'; fly(owner, tug, routes.home, 7, 4); return; }
     const originalSeat = lanternWardSocketWorld(cradle, 'lamp_seat');
     const loadLine = distance(lamp.pos, originalSeat) <= 6 && !playerLine(owner, lamp)
       ? lineBetween(owner, 'load', cradle, lamp, originalSeat, lamp.pos) : null;
@@ -713,7 +713,7 @@ export function stepLanternWard(owner, dt) {
       if (!loaded && distance(lamp.pos, originalSeat) <= 6
           && !playerLine(owner, lamp) && !playerLine(owner, cradle)) {
         fly(owner, tug, { x: cradle.pos.x - 40, z: cradle.pos.z + 28 }, 7, 4);
-      } else flyTugToWork(owner, tug, anchor, w, blocked);
+      } else flyTugToWork(owner, tug, routes, w, blocked);
       return;
     }
     if (distance(tug.pos, cradle.pos) >= 90 && !playerLine(owner, cradle)) {
@@ -723,14 +723,14 @@ export function stepLanternWard(owner, dt) {
       fly(owner, tug, { x: cradle.pos.x - 40, z: cradle.pos.z + 28 }, 28, 5);
       return;
     }
-    const cut = position(anchor, 'obstruction'), loadTarget = position(anchor, 'receiver', 0, 45);
+    const cut = routes.cut, loadTarget = routes.loadTarget;
     const deliveredPastCut = cradle.pos.x >= cut.x + 35 && distance(cradle.pos, loadTarget) < 120;
     if (blocked && !deliveredPastCut) {
       w.phase = 'blocked'; setPhase(cradle, 'waiting');
       if (nativePose(owner, tug) && distance(tug.pos, cradle.pos) < 90 && !playerLine(owner, cradle))
-        workForce(owner, cradle, position(anchor, 'cradle'), 3, 2);
+        workForce(owner, cradle, routes.cradle, 3, 2);
       const late = w.firstSeenAtS != null && now(owner) - w.firstSeenAtS >= 420;
-      fly(owner, tug, position(anchor, 'cradle', late ? -15 : -40, late ? 130 : 28), late ? 5 : 7, 3);
+      fly(owner, tug, late ? routes.clearing : routes.home, late ? 5 : 7, 3);
       // The watch deadline belongs to world simTime. A return after leaving
       // meets an injured schedule and a real clearing crew, never a timer-minted lamp.
       if (late && obstruction && distance(tug.pos, obstruction.pos) < 180) {
@@ -744,24 +744,22 @@ export function stepLanternWard(owner, dt) {
     w.phase = 'transit'; setPhase(cradle, 'approach');
     // The cradle's repurposed manoeuvring bells follow the attended tug's job;
     // both bodies remain interruptible by ordinary forces and player Masslines.
-    const loadPoints = [{ x: cut.x - 40, z: cut.z + w.clearanceLane },
-      { x: cut.x + 35, z: cut.z + w.clearanceLane }, loadTarget];
+    const loadPoints = currentLane(routes, w).load;
     if (deliveredPastCut) w.cradleRouteStage = 2;
     const loadIndex = Math.min(w.cradleRouteStage, 2);
     const routeTarget = loadPoints[loadIndex];
     if (loadIndex < 2 && distance(cradle.pos, routeTarget) < 4) w.cradleRouteStage = loadIndex + 1;
     const attending = distance(tug.pos, cradle.pos) < 90 && !!nativePose(owner, tug);
-    flyTugToWork(owner, tug, anchor, w, blocked);
+    flyTugToWork(owner, tug, routes, w, blocked);
     if (attending) workForce(owner, cradle, routeTarget, 5, 2);
     return;
   }
-  const crewAt = crewStand(anchor, w);
   let cradleParked = true;
   if (cradle && !playerLine(owner, cradle) && nativePose(owner, tug) && distance(tug.pos, cradle.pos) < 90
-      && (activeLine(owner, 'load', cradle, lamp) || distance(cradle.pos, position(anchor, 'receiver', 0, 45)) < 12)) {
-    cradleParked = workForce(owner, cradle, position(anchor, 'receiver', 0, 45), 3, 4);
+      && (activeLine(owner, 'load', cradle, lamp) || distance(cradle.pos, routes.loadTarget) < 12)) {
+    cradleParked = workForce(owner, cradle, routes.loadTarget, 3, 4);
   }
-  const attended = flyTugToWork(owner, tug, anchor, w, blocked) && hasWorkPower(owner, tug) && nativePose(owner, receiver)
+  const attended = flyTugToWork(owner, tug, routes, w, blocked) && hasWorkPower(owner, tug) && nativePose(owner, receiver)
     && nativePose(owner, lamp) && distance(lamp.pos, seat) <= 48;
   if (!attended || playerLine(owner, lamp)) { w.workS = 0; w.phase = 'brace'; setPhase(receiver, 'brace', 0, false); return; }
   // Brake the powered cradle in the turning court before releasing its actual

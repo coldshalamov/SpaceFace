@@ -195,9 +195,10 @@ export const yourBerthOps = {
     const now = finite(state.simTime, 0);
 
     // Any dispatch tick can carry the scheduled morning tow.
-    for (const [stationId] of this._yourBerthMemoryMap()) {
-      const row = this._yourBerthMemoryMap().get(stationId);
-      if (row && row.towDueAt >= 0) this._yourBerthFireTow(stationId, now);
+    const memory = this._yourBerthMemoryMap();
+    if (!memory.size && !this._trafficReactionLeases?.size) return false;
+    for (const [stationId, row] of memory) {
+      if (row && row.towDueAt >= 0 && now >= row.towDueAt) this._yourBerthFireTow(stationId, now);
     }
 
     const data = e.data || {};

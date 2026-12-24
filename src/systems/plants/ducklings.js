@@ -81,6 +81,21 @@ export function ducklingRowFor(memory, hullId, now, cap = DUCKLING_TUNING.memory
   return row;
 }
 
+// A join aims for the head of its lane. Once riding, each pair trails
+// another ten units behind the preceding pair.
+function followTow(host, e, player, slot, joining) {
+  const behind = Math.atan2(finite(player.vel.z), finite(player.vel.x)) + Math.PI;
+  const pair = Math.floor(slot / 2);
+  const lateral = (slot % 2 === 0 ? 1 : -1) * (pair + 1) * DUCKLING_TUNING.slotSpreadWu;
+  const distance = DUCKLING_TUNING.followDistWu + (joining ? 0 : pair * 10);
+  const fx = finite(player.pos.x) + Math.cos(behind) * distance + Math.cos(behind + Math.PI / 2) * lateral;
+  const fz = finite(player.pos.z) + Math.sin(behind) * distance + Math.sin(behind + Math.PI / 2) * lateral;
+  return requestTrafficReaction(host, e, {
+    moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null,
+    aimAngle: Math.atan2(fz - finite(e.pos.z), fx - finite(e.pos.x)), brake: false,
+  }, DUCKLING_TUNING.followDurationS);
+}
+
 export const ducklingsOps = {
   _initDucklings(ctx = {}) {
     this._ducklingMemory = new Map();
@@ -114,14 +129,6 @@ export const ducklingsOps = {
     if (typeof entities.get === 'function') return entities.get(id) || null;
     if (Array.isArray(entities)) return entities.find((e) => e && e.id === id) || null;
     return null;
-  },
-
-  _ducklingActive() {
-    const out = [];
-    for (const [hullId, row] of this._ducklingMemoryMap()) {
-      if (row.phase === 'riding') out.push({ hullId, row });
-    }
-    return out;
   },
 
   _onDucklingImpact(payload) {
@@ -173,32 +180,28 @@ export const ducklingsOps = {
     const towingBig = towTarget && towTarget.alive !== false
       && finite(towTarget.radius, 0) >= DUCKLING_TUNING.bigRadiusWu;
     if (!towingBig) {
-      // The tow is gone: slots peel off.
-      for (const { hullId } of this._ducklingActive()) {
-        const hull = this._ducklingEntityById(hullId);
+      // Snapshot before releasing control, which can notify listeners.
+      if (!memory.size) return false;
+      let leaving;
+      for (const [id, row] of memory) if (row.phase === 'riding') (leaving ??= []).push(id);
+      if (leaving) for (const id of leaving) {
+        const hull = this._ducklingEntityById(id);
         if (hull) releaseTrafficReaction(this, hull);
-        memory.get(hullId).phase = 'none';
+        memory.get(id).phase = 'none';
       }
       return false;
     }
 
-    const riding = this._ducklingActive();
-
-    // This hull already has a slot: fly the follow beat.
-    if (isDucklingSkiff(e, rec, state) && memory.has(e.id)) {
-      const row = memory.get(e.id);
-      if (row.phase === 'riding' && now >= row.lastJoinAt) {
+    if (!isDucklingSkiff(e, rec, state)) return false;
+    const rider = memory.get(e.id);
+    // Count in insertion order. A rider's slot is the number of riders
+    // before it, while a new skiff joins at the end.
+    let slot = 0;
+    for (const row of memory.values()) {
+      if (row.phase !== 'riding') continue;
+      if (row === rider && now >= row.lastJoinAt) {
         row.lastAt = now;
-        const slot = riding.findIndex((r) => r.hullId === e.id);
-        const behind = Math.atan2(finite(player.vel.z), finite(player.vel.x)) + Math.PI;
-        const lateral = (slot % 2 === 0 ? 1 : -1) * Math.floor(slot / 2 + 1) * DUCKLING_TUNING.slotSpreadWu;
-        const fx = finite(player.pos.x) + Math.cos(behind) * (DUCKLING_TUNING.followDistWu + Math.floor(slot / 2) * 10) + Math.cos(behind + Math.PI / 2) * lateral;
-        const fz = finite(player.pos.z) + Math.sin(behind) * (DUCKLING_TUNING.followDistWu + Math.floor(slot / 2) * 10) + Math.sin(behind + Math.PI / 2) * lateral;
-        const aim = Math.atan2(fz - finite(e.pos.z), fx - finite(e.pos.x));
-        const owned = requestTrafficReaction(this, e, {
-          moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: false,
-        }, DUCKLING_TUNING.followDurationS);
-        if (!owned) {
+        if (!followTow(this, e, player, slot, false)) {
           row.phase = 'none';
           return false; // refused: abort, the job keeps its course
         }
@@ -242,10 +245,10 @@ export const ducklingsOps = {
         }
         return true;
       }
+      slot++;
     }
 
-    // A new skiff may tuck in, one by one, while there is room.
-    if (!isDucklingSkiff(e, rec, state) || riding.length >= DUCKLING_TUNING.maxDucklings) return false;
+    if (slot >= DUCKLING_TUNING.maxDucklings) return false;
     const d = Math.hypot(finite(e.pos.x) - finite(player.pos.x), finite(e.pos.z) - finite(player.pos.z));
     if (d > DUCKLING_TUNING.joinRangeWu) return false;
 
@@ -254,17 +257,7 @@ export const ducklingsOps = {
     row.lastAt = now;
     if (row.phase === 'riding' || now - row.lastJoinAt < DUCKLING_TUNING.hullCooldownS) return false;
 
-    const slot = riding.length;
-    const behind = Math.atan2(finite(player.vel.z), finite(player.vel.x)) + Math.PI;
-    const lateral = (slot % 2 === 0 ? 1 : -1) * Math.floor(slot / 2 + 1) * DUCKLING_TUNING.slotSpreadWu;
-    const fx = finite(player.pos.x) + Math.cos(behind) * DUCKLING_TUNING.followDistWu + Math.cos(behind + Math.PI / 2) * lateral;
-    const fz = finite(player.pos.z) + Math.sin(behind) * DUCKLING_TUNING.followDistWu + Math.sin(behind + Math.PI / 2) * lateral;
-    const aim = Math.atan2(fz - finite(e.pos.z), fx - finite(e.pos.x));
-    const owned = requestTrafficReaction(this, e, {
-      moveX: 0, moveZ: 1, boost: false, fire: false, fireGroup: null, aimAngle: aim, brake: false,
-    }, DUCKLING_TUNING.followDurationS);
-    if (!owned) return false; // refused: abort
-
+    if (!followTow(this, e, player, slot, true)) return false;
     row.phase = 'riding';
     row.since = now;
     row.towStartX = finite(player.pos.x);
