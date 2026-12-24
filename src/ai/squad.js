@@ -11,6 +11,7 @@ import {
   stableId,
   wrapAngle,
 } from './contracts.js';
+import { commandContacts } from './perception.js';
 import { normalizeCombatDoctrineId } from './combatDoctrine.js';
 import { normalizeFactionBehaviorProfile, sameFactionBehaviorProfile, sameStringList } from './factionBehavior.js';
 import { TWIST_CLAUSES, WING_COMPOSITION_GRAMMAR } from '../data/combatDefs.js';
@@ -303,13 +304,7 @@ export class SquadCommander {
     for (const perception of perceptions) {
       lowHullTotal += 1 - perception.self.hullFraction;
       disabledTotal += perception.self.disabled ? 1 : 0;
-      // Held-member detection lives on each member's own perception frame: the merged squad
-      // tether record keeps whichever endpoint fields arrived with the highest-confidence copy,
-      // so a member held by a line can be invisible to the merged contact (its targetId then
-      // points at another endpoint). Only a line an overload dash can actually snap justifies
-      // diverting a member mid-fight; a tether whose break policy ignores ship thrust (the
-      // standard player Massline) never resolves the objective while the wing is fighting, so
-      // the member must stay on ordinary combat orders instead.
+      // A wing's best merged sighting can describe a different endpoint. Use the member's own frame.
       if (!memberTetheredOverloads && memberShouldOverload(perception, hostilesPresent)) {
         memberTetheredOverloads = true;
       }
@@ -468,7 +463,7 @@ function mergeContacts(perceptions, freeze, merged, out, traceContacts, summary)
   // the winning fix by reference while this command is being computed.
   let count = 0;
   for (const perception of perceptions) {
-    for (const contact of perception.contacts) {
+    for (const contact of traceContacts ? perception.contacts : commandContacts(perception)) {
       const kind = contact.kind;
       if (kind === ContactKind.HAZARD || (!traceContacts && kind !== ContactKind.SHIP
         && kind !== ContactKind.OBJECTIVE && kind !== ContactKind.TETHER)) continue;
@@ -798,53 +793,24 @@ function assignmentRoleRank(role) {
   return 3;
 }
 
-// Whether the member is the held endpoint of a line rather than its owner. A member anchoring a
-// tether of its own is the holder, not the held — it keeps working its own capture plan instead
-// of being diverted into an escape that was never aimed at it. The member's own contact frame
-// always includes its endpoint lines, so a tethered flag without a visible own-target line keeps
-// the benefit of the doubt (the same convention memberLineOverloadable uses).
-function memberHeldByForeignLine(perception) {
-  const self = perception && perception.self;
-  const selfId = self && self.id;
-  if (selfId == null || !self.tethered) return false;
-  const contacts = perception.contacts;
-  if (!Array.isArray(contacts)) return true;
-  let sawOwnLine = false;
-  for (const contact of contacts) {
-    if (!contact || contact.kind !== ContactKind.TETHER) continue;
-    if (contact.targetId !== selfId && contact.ownerId !== selfId) continue;
-    sawOwnLine = true;
-    if (contact.targetId === selfId) return true;
-  }
-  return !sawOwnLine;
-}
-
-// Whether a held member should divert into the canonical overload-dash escape. A line that can
-// actually snap under ship thrust always justifies it. A line whose break policy ignores thrust
-// — the standard player Massline — still justifies it while the wing is not in a firefight: an
-// idle held member works the rope loose as the authored counterplay beat, but a fighting member
-// keeps its combat orders so tethering a hostile cannot permanently disarm it.
+// A holder keeps its capture plan. A held ship tries to break a line
+// during combat only if thrust can snap it. A merged tether flag without
+// a visible endpoint still gives the member the benefit of the doubt.
 function memberShouldOverload(perception, hostilesPresent) {
-  if (!memberHeldByForeignLine(perception)) return false;
-  if (memberLineOverloadable(perception)) return true;
-  return !hostilesPresent;
-}
-
-// Whether the line holding this member can realistically be snapped by an overload dash. The
-// member's own tether contacts always include its endpoint lines, so an absent contact means the
-// tethered flag arrived through merged squad data and counterplay keeps the benefit of the doubt.
-function memberLineOverloadable(perception) {
-  const selfId = perception && perception.self && perception.self.id;
-  const contacts = perception && perception.contacts;
-  if (selfId == null || !Array.isArray(contacts)) return true;
-  let sawOwnLine = false;
+  const self = perception?.self;
+  if (self?.id == null || !self.tethered) return false;
+  const contacts = commandContacts(perception);
+  if (!Array.isArray(contacts)) return true;
+  let held = false, attached = false, canBreak = !hostilesPresent;
   for (const contact of contacts) {
-    if (!contact || contact.kind !== ContactKind.TETHER) continue;
-    if (contact.targetId !== selfId && contact.ownerId !== selfId) continue;
-    sawOwnLine = true;
-    if (Array.isArray(contact.tags) && contact.tags.includes('overloadable')) return true;
+    if (contact?.kind !== ContactKind.TETHER) continue;
+    if (contact.targetId !== self.id && contact.ownerId !== self.id) continue;
+    attached = true;
+    if (contact.targetId === self.id) held = true;
+    if (Array.isArray(contact.tags) && contact.tags.includes('overloadable')) canBreak = true;
+    if (held && canBreak) return true;
   }
-  return !sawOwnLine;
+  return !attached;
 }
 
 function freezeObjective(kind, targetId, reason, freeze = Object.freeze, targetObserved, extra) {
@@ -898,7 +864,7 @@ function stepSquadWithdrawal(squad, tick, perceptions, focus, leaderPerception) 
   const sameWard = previous && previous.wardId === wardId;
   const escaped = sameWard && wardEscaped(ward, previous, focus);
   const coverGone = sameWard && previous.coverId != null && !covererHealthy(perceptions, previous.coverId, wardId);
-  const blocked = sameWard && corridorBlocked(perceptions, previous.corridor, focus);
+  const blocked = sameWard && corridorBlocked(perceptions, previous.corridor);
   const stalled = sameWard && tick - (previous.stillSince || previous.sinceTick) >= WITHDRAWAL_STALL_TICKS;
   const expired = sameWard && tick - previous.sinceTick > WITHDRAWAL_COMMIT_TICKS;
   const leaderMoved = sameWard && previous.anchorLeaderGeneration != null && leaderRejected
@@ -984,13 +950,12 @@ function covererHealthy(perceptions, coverId, wardId) {
   return false;
 }
 
-function corridorBlocked(perceptions, corridor, focus) {
+function corridorBlocked(perceptions, corridor) {
   if (!corridor) return true;
   for (const perception of perceptions) {
-    for (const contact of perception.contacts || []) {
+    for (const contact of commandContacts(perception) || []) {
       if (!contact || contact.alive === false || !contact.pos) continue;
       if (contact.kind !== ContactKind.SHIP || contact.hostile !== true) continue;
-      if (focus && contact.id === focus.id && pointDistance(contact.pos, corridor) <= WITHDRAWAL_BLOCK) return true;
       if (pointDistance(contact.pos, corridor) <= WITHDRAWAL_BLOCK) return true;
     }
   }

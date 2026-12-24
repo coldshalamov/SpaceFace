@@ -11,6 +11,7 @@ import {
   stableId,
   wrapAngle,
 } from './contracts.js';
+import { commandContacts } from './perception.js';
 import { normalizeFactionBehaviorProfile } from './factionBehavior.js';
 import { VENT_PRESS_REASON, ventPressRange } from './ventPress.js';
 import { SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
@@ -291,7 +292,7 @@ export function selectDoctrineTarget(doctrineId, perception, friendlyRows = null
   const ward = doctrine === CombatDoctrineId.ESCORT_SCREEN ? escortWard(perception, null, friendlyRows) : null;
   let best = null;
   let bestScore = -Infinity;
-  for (const contact of perception.contacts) {
+  for (const contact of commandContacts(perception)) {
     const fortifyObjective = contact?.kind === ContactKind.OBJECTIVE && contact.fortifyTarget === true;
     if (!contact || (contact.kind !== ContactKind.SHIP && !fortifyObjective) || contact.hostile !== true) continue;
     // A CONTROL/ambush-dispatched assignment arrives as a reported track — the responder is
@@ -328,7 +329,7 @@ function escortWard(perception, self, friendlyRows = null) {
  */
 function escortFriendlyRows(perception, selfPos) {
   const rows = [];
-  for (const contact of perception.contacts) {
+  for (const contact of commandContacts(perception)) {
     if (!contact || contact.kind !== ContactKind.SHIP || contact.hostile === true) continue;
     if (contact.alive !== true || contact.visible !== true || !contact.pos) continue;
     const d = selfPos
@@ -756,7 +757,7 @@ export function updateTetherRaider(record, tick, entityId, perception, self, tar
 
 export function updateScissorwake(record, tick, perception, self, target) {
   const age = tick - record.phaseStartedTick;
-  const lines = (perception.contacts || []).filter(c => c.kind === ContactKind.TETHER
+  const lines = (commandContacts(perception) || []).filter(c => c.kind === ContactKind.TETHER
     && c.alive === true && c.valid === true && c.visible === true && c.pos
     && (String(c.ownerId) === String(target.id) || String(c.targetId) === String(target.id)));
   if (record.phase === 'flank') {
@@ -819,7 +820,7 @@ function escortCustody(record, perception, self, friendlyRows = null) {
   if (self?.swarmSpecialistKind === 'warden') {
     // The bounded sensor hint comes from the same sticky candidate that owns the guard link.
     // No second nearest-friendly choice: that could screen another Warden or the wrong wave.
-    const ward = self.swarmWardTargetId == null ? null : perception?.contacts?.find((contact) =>
+    const ward = self.swarmWardTargetId == null ? null : commandContacts(perception)?.find((contact) =>
       contact && contact.kind === ContactKind.SHIP && contact.hostile !== true
       && contact.alive === true && contact.visible === true && contact.pos
       && stableId(contact.id) === stableId(self.swarmWardTargetId));
@@ -916,7 +917,7 @@ export function updateEscort(record, tick, perception, self, target, distance, f
  */
 function escortBreached(record, perception, ward) {
   if (!ward || !ward.pos || !perception || !Array.isArray(perception.contacts)) return false;
-  return perception.contacts.some((contact) => contact
+  return commandContacts(perception).some((contact) => contact
     && contact.kind === ContactKind.SHIP
     && contact.hostile === true
     && contact.alive === true
@@ -2029,7 +2030,7 @@ function egressPoint(self, target, side) {
  */
 function contestedByForeignLine(perception, entityId, targetId) {
   if (!perception || !Array.isArray(perception.contacts) || targetId == null) return false;
-  return perception.contacts.some((contact) => contact
+  return commandContacts(perception).some((contact) => contact
     && contact.kind === ContactKind.TETHER
     && contact.targetId === targetId
     && contact.ownerId !== entityId);
@@ -2037,7 +2038,7 @@ function contestedByForeignLine(perception, entityId, targetId) {
 
 function ownedTether(perception, entityId, targetId) {
   return perception && Array.isArray(perception.contacts)
-    ? perception.contacts.find((contact) => contact && contact.kind === ContactKind.TETHER &&
+    ? commandContacts(perception).find((contact) => contact && contact.kind === ContactKind.TETHER &&
       contact.ownerId === entityId && (targetId == null || contact.targetId === targetId)) || null
     : null;
 }
