@@ -117,12 +117,24 @@ test('the unsorted queue can admit a live boundary released while its pass was p
   const steps = rendererModule.enqueueMissingMeshBuildsSteps(
     [asteroid, ship], meshes, new Set(), queue, () => true,
   );
-  // Four classify yields precede the ship's enqueue turn (ships, then other rows).
-  for (let visit = 0; visit < 5; visit++) assert.equal(steps.next().done, false);
+  // Park just before enqueue. Releasing a boundary during the pause must
+  // still admit the ship ahead of the asteroid.
+  for (const row of [asteroid, ship]) assert.equal(steps.next().done, false);
+  assert.equal(steps.next().done, false);
   assert.deepEqual(queue, []);
   meshes.delete(ship.id);
   while (!steps.next().done) { /* resume the parked enqueue */ }
   assert.deepEqual(queue, [ship.id, asteroid.id]);
+});
+
+test('ranked builds grade unowned candidates once and preserve urgency and ship priority', () => {
+  const rows = ['ship', 'ship', 'asteroid', 'ship', 'asteroid', 'ship', 'asteroid']
+    .map((type, id) => ({ id, type, alive: true, seconds: [8, 2, 1, 5, 9, 1, 7][id] }));
+  const graded = [], queue = [0];
+  enqueueMissingMeshBuilds(rows, new Map([[4, {}]]), new Set(queue), queue,
+    row => { graded.push(row.id); return true; }, row => row.seconds < 4, row => row.seconds);
+  assert.deepEqual(graded, [1, 2, 3, 5, 6]);
+  assert.deepEqual(queue, [0, 5, 1, 2, 3, 6]);
 });
 
 test('render residency keeps the active sector and a seam runway without building distant sectors', () => {

@@ -1368,12 +1368,15 @@ function needsPacketCargoMesh(entity, mesh) {
   return !file || mounted.combatCargoFile !== file;
 }
 
-function enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, shouldQueue = null) {
-  if (!entity || entity.alive === false || entity._noMesh
-      || queuedIds.has(entity.id)) return false;
+function needsMeshBuild(entity, meshes, queuedIds) {
+  if (!entity || entity.alive === false || entity._noMesh || queuedIds.has(entity.id)) return false;
   const mounted = meshes.get(entity.id);
   if (mounted && !needsPacketCargoMesh(entity, mounted)) return false;
-  if (entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity)) return false;
+  return entity.type !== 'projectile' || !projectileSkipsVisualFactoryMesh(entity);
+}
+
+function enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, shouldQueue = null) {
+  if (!needsMeshBuild(entity, meshes, queuedIds)) return false;
   if (shouldQueue && !shouldQueue(entity)) return false;
   queue.push(entity.id);
   queuedIds.add(entity.id);
@@ -1664,71 +1667,32 @@ export function enqueueMissingMeshBuilds(entityList, meshes, queuedIds, queue, s
   while (!it.next().done) { /* inline drain — identical order */ }
 }
 
-/**
- * Generator twin of enqueueMissingMeshBuilds — yields once per row inside each
- * walk and once per enqueue, so a cook/poll driver can spread the two list-wide
- * classify passes + two sorts across the slice clock instead of paying them
- * inside one task. Pass-local buffers: a suspended instance must not hold the
- * module scratches where a second sync drain could clobber them.
- */
+// Keep buckets local: a second build can run while this pass is parked.
+// Ranked passes grade each unowned candidate once. FIFO passes defer all
+// ownership and camera checks to enqueue so a newly freed boundary can enter.
 export function* enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, queue, shouldQueue = null, isUrgent = null, urgencyOf = null, onRowBoundary = null) {
-  // When isUrgent is supplied, urgent candidates (about to cross the glass) drain
-  // ahead of ordinary ones within the same per-frame budget; ships keep their
-  // lead inside each urgency tier.
-  // onRowBoundary runs on each resume after a yield — callers whose shouldQueue/
-  // urgency closures read suspended-scan environment terms re-mint them here so
-  // a multi-beat span stops serving verdicts stamped beats ago.
-  const rowBoundary = typeof onRowBoundary === 'function' ? onRowBoundary : null;
-  const passes = isUrgent ? 2 : 1;
-  const byUrgency = typeof urgencyOf === 'function'
-    ? (a, b) => urgencyOf(a) - urgencyOf(b)
-    : null;
-  // A ship-first FIFO pass needs no relevance verdict before enqueue. Let the build owner
-  // reject mounted, queued and meshless rows first. A parked row can still be graded with
-  // the latest camera and boundary ownership when its enqueue turn arrives.
-  const enqueueFilter = isUrgent || byUrgency ? null : shouldQueue;
-  const scanFilter = enqueueFilter ? null : shouldQueue;
-  const passShips = [];
-  const passOthers = [];
+  const ranked = !!(isUrgent || urgencyOf);
+  const tiers = isUrgent ? [[], [], [], []] : [[], []];
+  const byUrgency = urgencyOf && ((a, b) => urgencyOf(a) - urgencyOf(b));
+  for (const entity of entityList) {
+    yield;
+    onRowBoundary?.();
+    if (!entity || entity.alive === false) continue;
+    if (ranked && (!needsMeshBuild(entity, meshes, queuedIds) || (shouldQueue && !shouldQueue(entity)))) continue;
+    const tier = isUrgent && !isUrgent(entity) ? 2 : 0;
+    tiers[tier + (entity.type === 'ship' ? 0 : 1)].push(entity);
+  }
   let enqueued = 0;
-  for (let pass = 0; pass < passes; pass++) {
-    const urgentPass = isUrgent ? pass === 0 : false;
-    passShips.length = 0;
-    passOthers.length = 0;
-    for (const entity of entityList) {
+  for (const candidates of tiers) {
+    if (byUrgency) candidates.sort(byUrgency);
+    for (const entity of candidates) {
       yield;
-      if (rowBoundary) rowBoundary();
-      if (!entity || entity.alive === false || entity.type !== 'ship') continue;
-      if (scanFilter && !scanFilter(entity)) continue;
-      if (isUrgent && urgentPass !== isUrgent(entity)) continue;
-      passShips.push(entity);
-    }
-    for (const entity of entityList) {
-      yield;
-      if (rowBoundary) rowBoundary();
-      if (!entity || entity.alive === false || entity.type === 'ship') continue;
-      if (scanFilter && !scanFilter(entity)) continue;
-      if (isUrgent && urgentPass !== isUrgent(entity)) continue;
-      passOthers.push(entity);
-    }
-    if (byUrgency) {
-      passShips.sort(byUrgency);
-      passOthers.sort(byUrgency);
-    }
-    for (const entity of passShips) {
-      yield;
-      if (rowBoundary) rowBoundary();
-      if (enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, enqueueFilter)) enqueued += 1;
-    }
-    for (const entity of passOthers) {
-      yield;
-      if (rowBoundary) rowBoundary();
-      if (enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, enqueueFilter)) enqueued += 1;
+      onRowBoundary?.();
+      if (enqueueMeshBuildCandidate(entity, meshes, queuedIds, queue, ranked ? null : shouldQueue)) enqueued++;
     }
   }
   return enqueued;
 }
-
 
 // A seam-retained row whose stamped home sector already flipped still earns capped
 // decode starts / boundary-upgrade picks until its radius evict retires it — and the
@@ -1880,6 +1844,98 @@ export function shouldRetainVisibleEntityMesh(entity, mesh, scene = null) {
   if (entity.type !== 'ship' && entity.type !== 'wreck') return false;
   if (scene && mesh.parent !== scene) return false;
   return true;
+}
+
+// One scan per service beat, shared by eviction, upgrade and discovery.
+// A paused generator refreshes before grading against a moved camera.
+function createResidencySweep(owner) {
+  const state = owner.state;
+  const deadlines = new Map();
+  let beat;
+  const sweep = {
+    scan: null, radius: 0, hullRadius: 0,
+    refresh() {
+      if (sweep.scan && owner._residencySweepBeatStamp === beat) return;
+      beat = owner._residencySweepBeatStamp;
+      const scan = sweep.scan = makeHoldExemptScanContext(state);
+      const cam = liveTableCamera(state);
+      sweep.radius = residencyEvictRadius(scan.travelSpeedWu, cam.prefetchZoom, cam.fov, cam.aspect, cam.tilt);
+      sweep.hullRadius = Math.max(sweep.radius, authoredResidencyEvictRadius(scan.travelSpeedWu));
+      deadlines.clear();
+    },
+    tGlass(entity) {
+      let seconds = deadlines.get(entity);
+      if (seconds === undefined) {
+        seconds = entityTimeToGlassSeconds(entity, sweep.scan.env, state);
+        deadlines.set(entity, seconds);
+      }
+      return seconds;
+    },
+  };
+  sweep.refresh();
+  return sweep;
+}
+
+function sectorAdmissionActive(state) {
+  return !!state.render && (state.render.liveSectorGpuAdmission === true
+    || getLoadSession(state).holds.sectorShellAdmission === true);
+}
+
+function departingMesh(entity, state) {
+  const home = entity.homeSectorId || entity.data?.homeSectorId;
+  return !!home && home !== state.world?.currentSectorId && sectorAdmissionActive(state);
+}
+
+// A full repair checks identity and rebinds survivors after building. A
+// distance poll only collects statistics and upgrades its survivors in place.
+// Both defer destruction so one large eviction never blocks the display.
+function* sweepResidentMeshes(owner, sweep, stats, keepResidentSet = false) {
+  const { state } = owner;
+  owner._meshReleaseBatchBegin?.();
+  try {
+    for (const [id, mesh] of owner._meshes) {
+      yield;
+      sweep.refresh();
+      if (stats) stats.meshVisits++;
+      const entity = resolveWorldPresentationEntity(state, id);
+      const current = entity && entity.alive !== false && (stats !== null || presentationMeshMatchesEntity(entity, mesh, state));
+      const evict = current && !keepResidentSet && !sectorAdmissionActive(state)
+        && flightMeshEvictionDue(owner, entity, mesh,
+          entity.type === 'ship' || entity.type === 'wreck' ? sweep.hullRadius : sweep.radius, sweep);
+      if (current && !evict) {
+        if (stats && !departingMesh(entity, state)) queueOrRequestAuthoredUpgrade(owner, entity, mesh, state, sweep.scan);
+        continue;
+      }
+      owner._appearanceReplacements?.get(id)?.cancel('appearance-owner-evicted');
+      if (evict) noteOnGlassResidencyEviction(state, entity);
+      owner._unbindPresentationMesh(id, mesh, true);
+      releaseAsteroidInstancesForEntity(owner._asteroidInstancePool, id);
+      owner.scene.remove(mesh);
+      if (!owner._despawnDisposeQueue) {
+        owner._despawnDisposeQueue = [];
+        owner._despawnDisposeHead = 0;
+      }
+      owner._despawnDisposeQueue.push(mesh);
+      owner._meshes.delete(id);
+      owner._meshesVersion++;
+      clearEntityMeshReference(entity, mesh);
+      if (stats) stats.evicted++;
+    }
+  } finally {
+    owner._meshReleaseBatchEnd?.();
+  }
+
+  const list = [];
+  yield* warmNearbyLedgerRowsSteps(state);
+  yield* collectMeshPresentationEntitiesChunked(state, list);
+  return list;
+}
+
+function* pruneResidencyRecords(owner, list) {
+  if (!owner._pruneMotionTrackerRecords || !residencyPruneSweepDue(owner)) return;
+  yield;
+  if (owner._pruneMotionTrackerRecordsSteps) yield* owner._pruneMotionTrackerRecordsSteps(list);
+  else owner._pruneMotionTrackerRecords(list);
 }
 
 // Both reconciliation paths must agree. The sim can drop a tier ahead of
@@ -2168,8 +2224,7 @@ export function* reattachResidentGpuMeshesSteps(owner) {
   let scanned = 0;
   // Matched rows pay _bindPresentationMesh subtree walks — a pure row-count
   // stride can't bound that, so the wall clock yields on a >=2 ms stride too.
-  const reattachNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const reattachNow = renderClockMs;
   let reattachStrideAt = reattachNow();
   // Iterate the live map: a key deleted-then-re-added mid-yield (despawn →
   // respawn, another bind lane) lands at the end and would re-visit the row
@@ -2513,8 +2568,7 @@ function flushDisposeQueueLane(owner, queueField, headField) {
 function drainDisposeQueueLane(owner, queueField, headField, iterField, ledgerField, budgetMs) {
   const queue = owner && owner[queueField];
   if (!queue || owner[headField] >= queue.length) return 0;
-  const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const now = renderClockMs;
   // Backlog-aware escalation: push rate is O(1) per corpse while per-frame
   // drain cost stays bounded, so under a sustained despawn storm the queue
   // (and the GL memory it retains) grows linearly. Double the per-frame budget
@@ -2678,8 +2732,7 @@ function driveProtectedFirstFlightDrain(owner, skipSweptDiscovery = false) {
       ? owner._drainProtectedFirstFlightBuilds(skipSweptDiscovery) : 0;
   }
   const drainEpoch = serviceFaultEpoch(owner.state);
-  const drainClockNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const drainClockNow = renderClockMs;
   // Bounded in-epoch retry, same contract as the flight reconcile/poll lanes:
   // a transient fault heals in ~1 s instead of leaving exempt repartitions
   // parked for the whole enter; a persistent fault still parks.
@@ -3194,9 +3247,60 @@ export function updateStreamingCensus(owner, sampledAtS = performance.now() / 10
   return census;
 }
 
+function renderClockMs() {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now() : Date.now();
+}
+
+// All residency generators share the same frame budget and must get one
+// step even on a busy frame. Only the loading recovery pass gets 16 ms.
+// Never clear a successor installed by the finishing step.
+function advanceResidencySlice(holder, field, degraded = false) {
+  const start = renderClockMs();
+  try {
+    do {
+      const it = holder[field];
+      if (!it) return false;
+      if (it.next().done) {
+        if (holder[field] !== it) return false;
+        holder[field] = null;
+        return true;
+      }
+    } while (renderClockMs() - start < (degraded ? 16 : 4)
+      && (degraded || pacedFrameSpend() < PACED_FRAME_BUDGET_MS));
+    return false;
+  } finally {
+    notePacedFrameSpend(renderClockMs() - start);
+  }
+}
+
+// The epoch is part of the retry key. A bad sector can never disable
+// a later arrival or strand a repair across a save restore.
+function recordResidencyRetry(owner, prefix, epoch, lane, error) {
+  const failures = owner[prefix + 'FaultEpoch'] === epoch
+    ? (owner[prefix + 'FaultRetries'] | 0) + 1 : 1;
+  owner[prefix + 'FaultEpoch'] = epoch;
+  owner[prefix + 'FaultRetries'] = failures;
+  owner[prefix + 'RetryAt'] = renderClockMs() + 1000;
+  noteLaneFault(owner.state, lane, failures >= 3);
+  laneWarn(owner.state, lane, '[render] ' + lane + (failures >= 3 ? ' parked until next enter' : ' will retry'), error);
+}
+
+function advanceMeshReconcile(owner) {
+  owner._residencySweepBeatStamp = (owner._residencySweepBeatStamp || 0) + 1;
+  try {
+    if (advanceResidencySlice(owner, '_reconcileIter', owner._reconcileDegraded === true)) {
+      owner._reconcileEpoch = owner._reconcileKeepGpu = owner._reconcileDegraded = null;
+    }
+  } catch (error) {
+    abandonReconcile(owner);
+    owner._meshReconcileDirty = true;
+    recordResidencyRetry(owner, '_reconcile', serviceFaultEpoch(owner.state), 'residencyReconcile', error);
+  }
+}
+
 export function serviceRenderMeshResidency(owner, frameDt) {
-  const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const now = renderClockMs;
   const liveLaneStarted = now();
   drainDespawnDisposeQueue(owner);
   // The warm lane drains only what the live lane left of the shared corpse
@@ -3280,32 +3384,15 @@ export function serviceRenderMeshResidency(owner, frameDt) {
       if (owner._residentReattachIter._remap !== liveReattachRemap) {
         mintResidentReattachSweep(owner);
       }
-      const sweepStart = now();
-      for (;;) {
-        const iterator = owner._residentReattachIter;
-        if (!iterator) break;
-        let step;
-        try {
-          step = iterator.next();
-        } catch (err) {
-          // Park the lane for this enter rather than rethrowing through the
-          // service tail — the mint gate above re-arms on the next serial.
-          // Close the suspended generator like the sibling lanes.
-          closeCookStepsIter(owner._residentReattachIter);
-          owner._residentReattachIter = null;
-          owner._residentReattachFaultEpoch = serviceFaultEpoch(st);
-          noteLaneFault(st, 'residentReattach', true);
-          laneWarn(st, 'residentReattach', '[render] resident reattach sweep faulted; parked until the next enter', err);
-          break;
-        }
-        if (step.done) {
-          if (owner._residentReattachIter === iterator) owner._residentReattachIter = null;
-          break;
-        }
-        if (now() - sweepStart >= 4
-            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
+      try {
+        advanceResidencySlice(owner, '_residentReattachIter');
+      } catch (err) {
+        closeCookStepsIter(owner._residentReattachIter);
+        owner._residentReattachIter = null;
+        owner._residentReattachFaultEpoch = serviceFaultEpoch(st);
+        noteLaneFault(st, 'residentReattach', true);
+        laneWarn(st, 'residentReattach', '[render] resident reattach failed until the next enter', err);
       }
-      notePacedFrameSpend(now() - sweepStart);
     }
     // A sweep that faulted this epoch reads "done" (iter === null) to the
     // reconcile mint gate below — reconcile would release every dead-id mesh
@@ -3407,51 +3494,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
       if (owner._reconcileEpoch !== liveEpoch) {
         abandonReconcile(owner);
         owner._meshReconcileDirty = true;
-      } else {
-        owner._residencySweepBeatStamp = (owner._residencySweepBeatStamp || 0) + 1;
-        const reconcileSliceStart = now();
-        for (;;) {
-          const iterator = owner._reconcileIter;
-          if (!iterator) break;
-          let step;
-          try {
-            step = iterator.next();
-          } catch (err) {
-            // Re-request so the dropped pass still retries on the next
-            // enter — but park the lane for this one instead of rethrowing
-            // into every service tick of the keep-gpu window.
-            abandonReconcile(owner);
-            owner._meshReconcileDirty = true;
-            const reconcileFaultEpoch = serviceFaultEpoch(st);
-            if (owner._reconcileFaultEpoch !== reconcileFaultEpoch) owner._reconcileFaultRetries = 0;
-            owner._reconcileFaultEpoch = reconcileFaultEpoch;
-            owner._reconcileFaultRetries = (owner._reconcileFaultRetries | 0) + 1;
-            owner._reconcileRetryAt = now() + 1000;
-            noteLaneFault(st, 'residencyReconcile',
-              (owner._reconcileFaultRetries | 0) >= 3);
-            laneWarn(st, 'residencyReconcile', '[render] mesh reconcile drive failed; parked until the next enter', err);
-            break;
-          }
-          if (step.done) {
-            if (owner._reconcileIter === iterator) {
-              owner._reconcileIter = null;
-              owner._reconcileEpoch = null;
-              owner._reconcileKeepGpu = null;
-              owner._reconcileDegraded = null;
-            }
-            break;
-          }
-          // A degrade-minted iter is the keepGpu rescue lane itself — pace it
-          // at an escalated slice per shell tick and keep it off the presented
-          // ledger consult (a busy stretch otherwise pauses the rescue back
-          // toward the ~210 s gate it exists to beat).
-          const degradeSlice = owner._reconcileDegraded === true ? 16 : 4;
-          if (now() - reconcileSliceStart >= degradeSlice
-              || (owner._reconcileDegraded !== true
-                && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS)) break;
-        }
-        notePacedFrameSpend(now() - reconcileSliceStart);
-      }
+      } else advanceMeshReconcile(owner);
     }
     if (owner._meshBuildQueueHead < owner._meshBuildQueue.length) owner._drainPendingMeshBuilds();
     return 'session-recook-keep-gpu';
@@ -3707,26 +3750,12 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   // its O(assets) walk plus the release/dispose tail used to land inside one
   // presented frame on exactly the post-jump warm tails it exists to reclaim.
   if (owner._cacheLeaseIter) {
-    const leaseSliceStart = now();
-    for (;;) {
-      const iterator = owner._cacheLeaseIter;
-      if (!iterator) break;
-      let step;
-      try {
-        step = iterator.next();
-      } catch (_) {
-        try { iterator.return?.(); } catch (_) { /* best effort */ }
-        owner._cacheLeaseIter = null;
-        break;
-      }
-      if (step.done) {
-        if (owner._cacheLeaseIter === iterator) owner._cacheLeaseIter = null;
-        break;
-      }
-      if (now() - leaseSliceStart >= 4
-          || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
+    try {
+      advanceResidencySlice(owner, '_cacheLeaseIter');
+    } catch {
+      closeCookStepsIter(owner._cacheLeaseIter);
+      owner._cacheLeaseIter = null;
     }
-    notePacedFrameSpend(now() - leaseSliceStart);
   }
   // The sector:exit cache cleanup rides the same paced slice clock — it used
   // to pay two O(assets x owners) census passes plus their release/dispose
@@ -3734,104 +3763,69 @@ export function serviceRenderMeshResidency(owner, frameDt) {
   // No epoch guard here: the cleanup exists precisely to drain across the
   // enterSerial seam, so it must not be dropped when the serial flips.
   if (owner._sectorExitCleanupIter) {
-    const exitSliceStart = now();
-    for (;;) {
-      const iterator = owner._sectorExitCleanupIter;
-      if (!iterator) break;
-      let step;
-      try {
-        step = iterator.next();
-      } catch (err) {
-        noteLaneFault(owner.state, 'sectorExitCleanup');
-        laneWarn(owner.state, 'sectorExitCleanup', '[render] sector-exit cleanup iterator faulted; dropped', err);
-        try { iterator.return?.(); } catch (_) { /* best effort */ }
-        try { iterator.onAbandoned?.(); } catch (_) { /* best effort */ }
-        // A fault in the primary leg used to forfeit the never-started post-dispatch
-        // leg with it — its cache-only rows then sat resident until the decay sweep's
-        // age/byte gates. Re-mint just that leg once; a post-dispatch fault drops the
-        // drive for real (the 10s decay sweep is the documented backstop).
-        if (owner._sectorExitCleanupPendingPost) {
-          owner._sectorExitCleanupPendingPost = false;
-          const residency = owner._assetResidency;
-          const postLeg = residency
-            && typeof residency.releaseUnreferencedCacheOwnersSteps === 'function'
-            ? residency.releaseUnreferencedCacheOwnersSteps(
-              owner._sectorExitCleanupPostReason || 'sector-exit-cache-only:post-dispatch')
-            : null;
-          // A faulted primary leg forfeits leg 3 with it — the over-ceiling state
-          // then sits unenforced until the next seam. Chain the enforce behind the
-          // re-minted post-dispatch leg exactly as the clean fused iterator does,
-          // with the same per-leg guards: a post-dispatch fault drops only itself.
-          const enforceLeg = residency
-            && typeof residency.enforceBudgetSteps === 'function'
-            ? () => residency.enforceBudgetSteps('gpu')
-            : null;
-          const dropLeg = (err, leg) => {
-            noteLaneFault(owner.state, 'sectorExitCleanup');
-            laneWarn(owner, 'sectorExitCleanup',
-              `[render] sector-exit cleanup re-minted ${leg} leg faulted; dropped`, err);
-          };
-          owner._sectorExitCleanupIter = postLeg || enforceLeg
-            ? (function* () {
-              if (postLeg) {
-                try { yield* postLeg; } catch (err) { dropLeg(err, 'post-dispatch'); }
-              }
-              if (enforceLeg) {
-                try { yield* enforceLeg(); } catch (err) { dropLeg(err, 'enforce'); }
-              }
-            })()
-            : null;
-        } else {
-          owner._sectorExitCleanupIter = null;
-        }
-        break;
+    const iterator = owner._sectorExitCleanupIter;
+    try {
+      advanceResidencySlice(owner, '_sectorExitCleanupIter');
+    } catch (err) {
+      noteLaneFault(owner.state, 'sectorExitCleanup');
+      laneWarn(owner.state, 'sectorExitCleanup', '[render] sector-exit cleanup iterator faulted; dropped', err);
+      try { iterator.return?.(); } catch (_) { /* best effort */ }
+      try { iterator.onAbandoned?.(); } catch (_) { /* best effort */ }
+      // A fault in the primary leg used to forfeit the never-started post-dispatch
+      // leg with it — its cache-only rows then sat resident until the decay sweep's
+      // age/byte gates. Re-mint just that leg once; a post-dispatch fault drops the
+      // drive for real (the 10s decay sweep is the documented backstop).
+      if (owner._sectorExitCleanupPendingPost) {
+        owner._sectorExitCleanupPendingPost = false;
+        const residency = owner._assetResidency;
+        const postLeg = residency
+          && typeof residency.releaseUnreferencedCacheOwnersSteps === 'function'
+          ? residency.releaseUnreferencedCacheOwnersSteps(
+            owner._sectorExitCleanupPostReason || 'sector-exit-cache-only:post-dispatch')
+          : null;
+        // A faulted primary leg forfeits leg 3 with it — the over-ceiling state
+        // then sits unenforced until the next seam. Chain the enforce behind the
+        // re-minted post-dispatch leg exactly as the clean fused iterator does,
+        // with the same per-leg guards: a post-dispatch fault drops only itself.
+        const enforceLeg = residency
+          && typeof residency.enforceBudgetSteps === 'function'
+          ? () => residency.enforceBudgetSteps('gpu')
+          : null;
+        const dropLeg = (err, leg) => {
+          noteLaneFault(owner.state, 'sectorExitCleanup');
+          laneWarn(owner, 'sectorExitCleanup',
+            `[render] sector-exit cleanup re-minted ${leg} leg faulted; dropped`, err);
+        };
+        owner._sectorExitCleanupIter = postLeg || enforceLeg
+          ? (function* () {
+            if (postLeg) {
+              try { yield* postLeg; } catch (err) { dropLeg(err, 'post-dispatch'); }
+            }
+            if (enforceLeg) {
+              try { yield* enforceLeg(); } catch (err) { dropLeg(err, 'enforce'); }
+            }
+          })()
+          : null;
+      } else {
+        owner._sectorExitCleanupIter = null;
       }
-      if (step.done) {
-        if (owner._sectorExitCleanupIter === iterator) owner._sectorExitCleanupIter = null;
-        break;
-      }
-      if (now() - exitSliceStart >= 4
-          || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
     }
-    notePacedFrameSpend(now() - exitSliceStart);
   }
-  // The arrival roster minted by the sector:enter emit rides the same paced
-  // slice clock — each yield is a bounded scan segment, so a few beats after
-  // the enter the roster/reserve stamps land complete instead of the whole
-  // O(entityList)+O(field.rocks) walk landing inside the emit tail.
-  if (getLoadSession(owner).roster.arrivalIter) {
-    if (owner.state && owner.state.mode === 'flight') {
-      const rosterSliceStart = now();
-      for (;;) {
-        const iterator = getLoadSession(owner).roster.arrivalIter;
-        if (!iterator) break;
-        let step;
-        try {
-          step = iterator.next();
-        } catch (err) {
-          closeCookStepsIter(iterator);
-          getLoadSession(owner).roster.arrivalIter = null;
-          // The roster publish is telemetry-only, but the minted-once-per-enter
-          // tail owns the asteroid capacity reserve — flag a reserve-only pass
-          // so one transient fault can't strand it for the whole sector.
-          owner._arrivalReservePending = true;
-          noteLaneFault(owner.state, 'arrivalRoster');
-          laneWarn(owner.state, 'arrivalRoster', '[render] arrival roster drive failed; flagging the capacity reserve', err);
-          break;
-        }
-        if (step.done) {
-          if (getLoadSession(owner).roster.arrivalIter === iterator) getLoadSession(owner).roster.arrivalIter = null;
-          break;
-        }
-        if (now() - rosterSliceStart >= 4
-            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
-      }
-      notePacedFrameSpend(now() - rosterSliceStart);
+  const roster = getLoadSession(owner).roster;
+  if (roster.arrivalIter) {
+    if (owner.state?.mode !== 'flight') {
+      closeCookStepsIter(roster.arrivalIter);
+      roster.arrivalIter = null;
     } else {
-      // The roster belongs to the flight emit that minted it; a mode flip makes
-      // the stale publish useless — the transition clears the fields anyway.
-      try { getLoadSession(owner).roster.arrivalIter.return(); } catch (_) { /* best effort */ }
-      getLoadSession(owner).roster.arrivalIter = null;
+      try {
+        advanceResidencySlice(roster, 'arrivalIter');
+      } catch (err) {
+        closeCookStepsIter(roster.arrivalIter);
+        roster.arrivalIter = null;
+        owner._arrivalReservePending = true;
+        noteLaneFault(owner.state, 'arrivalRoster');
+        laneWarn(owner.state, 'arrivalRoster', '[render] arrival roster failed, retrying capacity reserve', err);
+      }
     }
   }
   // Reserve-only retry after a roster drive fault: the reserve tallies
@@ -3872,36 +3866,14 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     }
   }
   if (owner._arrivalReserveIter) {
-    const reserveSliceStart = now();
-    for (;;) {
-      const iterator = owner._arrivalReserveIter;
-      if (!iterator) break;
-      let step;
-      try {
-        step = iterator.next();
-      } catch (err) {
-        closeCookStepsIter(owner._arrivalReserveIter);
-        owner._arrivalReserveIter = null;
-        if (owner._arrivalReserveFaultEpoch !== arrivalLiveEpoch) {
-          owner._arrivalReserveFaultRetries = 0;
-        }
-        owner._arrivalReserveFaultEpoch = arrivalLiveEpoch;
-        owner._arrivalReserveFaultRetries = (owner._arrivalReserveFaultRetries | 0) + 1;
-        owner._arrivalReserveRetryAt = now() + 1000;
-        noteLaneFault(owner.state, 'arrivalReserve',
-          (owner._arrivalReserveFaultRetries | 0) >= 3);
-        owner._arrivalReservePending = true;
-        laneWarn(owner.state, 'arrivalReserve', '[render] arrival capacity reserve failed; retrying under cooldown', err);
-        break;
-      }
-      if (step.done) {
-        if (owner._arrivalReserveIter === iterator) owner._arrivalReserveIter = null;
-        break;
-      }
-      if (now() - reserveSliceStart >= 4
-          || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
+    try {
+      advanceResidencySlice(owner, '_arrivalReserveIter');
+    } catch (error) {
+      closeCookStepsIter(owner._arrivalReserveIter);
+      owner._arrivalReserveIter = null;
+      owner._arrivalReservePending = true;
+      recordResidencyRetry(owner, '_arrivalReserve', arrivalLiveEpoch, 'arrivalReserve', error);
     }
-    notePacedFrameSpend(now() - reserveSliceStart);
   }
   // A retained reconcile or poll can spend this frame walking rows without enqueueing any.
   // Give an empty queue its current-glass slice before either early return. A nonempty queue
@@ -3947,55 +3919,8 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     }
     if (owner._reconcileIter) {
       reconcileWorked = true;
-      // Once per pump invocation: a suspended sweep re-mints its scan env on
-      // resume under a newer stamp (the refreshOnNewerBeat mechanism).
-      owner._residencySweepBeatStamp = (owner._residencySweepBeatStamp || 0) + 1;
-      const reconcileSliceStart = now();
-      for (;;) {
-        const iterator = owner._reconcileIter;
-        if (!iterator) break;
-        let step;
-        try {
-          step = iterator.next();
-        } catch (err) {
-          // A throwing pass must not leave a closed iterator parked — next
-          // frame would read done and treat a partial sweep as complete.
-          // Re-dirty so the dropped pass retries next enter; the fault stamp
-          // parks it for this one instead of rethrowing into every frame.
-          abandonReconcile(owner);
-          owner._meshReconcileDirty = true;
-          const reconcileFaultEpoch = serviceFaultEpoch(owner.state);
-          if (owner._reconcileFaultEpoch !== reconcileFaultEpoch) owner._reconcileFaultRetries = 0;
-          owner._reconcileFaultEpoch = reconcileFaultEpoch;
-          owner._reconcileFaultRetries = (owner._reconcileFaultRetries | 0) + 1;
-          owner._reconcileRetryAt = now() + 1000;
-          noteLaneFault(owner.state, 'residencyReconcile',
-            (owner._reconcileFaultRetries | 0) >= 3);
-          laneWarn(owner.state, 'residencyReconcile', '[render] mesh reconcile drive failed; parked until the next enter', err);
-          break;
-        }
-        if (step.done) {
-          if (owner._reconcileIter === iterator) {
-            owner._reconcileIter = null;
-            owner._reconcileEpoch = null;
-            owner._reconcileKeepGpu = null;
-          }
-          break;
-        }
-        // Private 4ms clock plus the shared paced ledger — a frame that already
-        // spent its paced budget doesn't get this slicer's whole wallet too.
-        // The check sits post-step so every frame still advances ≥1 pass.
-        if (now() - reconcileSliceStart >= 4
-            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
-      }
-      // Completing slices debit too — the ledger is the frame's spend record, not
-      // a suspension receipt.
-      notePacedFrameSpend(now() - reconcileSliceStart);
+      advanceMeshReconcile(owner);
     }
-    // A reconcile frame used to return before draining, so every poll cadence spent
-    // a whole build budget on bookkeeping and queued work waited a frame per poll.
-    // The drain is budgeted and the late-present gate already throttles it on heavy
-    // frames, so fold the drain into the same frame instead of stranding it.
     if (owner._meshBuildQueueHead < owner._meshBuildQueue.length) owner._drainPendingMeshBuilds();
     // A dirty flag banked behind the fault-epoch park mints no work — returning
     // 'full' would starve the residency poll for the rest of the epoch, so a
@@ -4021,39 +3946,12 @@ export function serviceRenderMeshResidency(owner, frameDt) {
     }
     if (owner._residencyPollIter) {
       owner._residencySweepBeatStamp = (owner._residencySweepBeatStamp || 0) + 1;
-      const pollSliceStart = now();
-      for (;;) {
-        const iterator = owner._residencyPollIter;
-        if (!iterator) break;
-        let step;
-        try {
-          step = iterator.next();
-        } catch (err) {
-          // Parked for this enter the same way the reconcile lane is — the
-          // next poll cadence after a fresh serial re-mints.
-          abandonResidencyPoll(owner);
-          const pollFaultEpoch = serviceFaultEpoch(owner.state);
-          if (owner._residencyPollFaultEpoch !== pollFaultEpoch) owner._residencyPollFaultRetries = 0;
-          owner._residencyPollFaultEpoch = pollFaultEpoch;
-          owner._residencyPollFaultRetries = (owner._residencyPollFaultRetries | 0) + 1;
-          owner._residencyPollRetryAt = now() + 1000;
-          noteLaneFault(owner.state, 'residencyPoll',
-            (owner._residencyPollFaultRetries | 0) >= 3);
-          laneWarn(owner.state, 'residencyPoll', '[render] residency poll drive failed; parked until the next enter', err);
-          break;
-        }
-        if (step.done) {
-          if (owner._residencyPollIter === iterator) {
-            owner._residencyPollIter = null;
-            owner._residencyPollEpoch = null;
-          }
-          break;
-        }
-        if (now() - pollSliceStart >= 4
-            || pacedFrameSpend() >= PACED_FRAME_BUDGET_MS) break;
+      try {
+        if (advanceResidencySlice(owner, '_residencyPollIter')) owner._residencyPollEpoch = null;
+      } catch (error) {
+        abandonResidencyPoll(owner);
+        recordResidencyRetry(owner, '_residencyPoll', serviceFaultEpoch(owner.state), 'residencyPoll', error);
       }
-      // Completing slices debit too — see the reconcile pump above.
-      notePacedFrameSpend(now() - pollSliceStart);
     }
     if (owner._meshBuildQueueHead < owner._meshBuildQueue.length) owner._drainPendingMeshBuilds();
     return 'poll';
@@ -4177,8 +4075,7 @@ function* holdExemptDegradeWalk(owner, state, evaluator) {
 }
 
 function driveHoldExemptDegrade(owner, state, sliceMs) {
-  const clock = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const clock = renderClockMs;
   const started = clock();
   const degradeEpoch = serviceFaultEpoch(state);
   if (owner._holdExemptDegradeEpoch !== degradeEpoch) {
@@ -4335,8 +4232,7 @@ function enqueueHoldExemptMeshBuildsSliced(owner, sliceMs) {
     abandonHoldExemptCollect(owner);
     iterator = null;
   }
-  const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const now = renderClockMs;
   // Mint before the first refill: the spatial ledger query is the collect's biggest
   // single step — debited inside this beat's slice instead of stacked off-clock.
   const started = now();
@@ -5029,12 +4925,28 @@ export function promoteOnGlassPipelineLatch(owner, mesh) {
  * about to stop the drain with glass work still buried — the inside-that-window
  * promotion the poll cannot see yet.
  */
-// Stepped twin of hoistDeadlineGlassMeshBuilds: the O(tail) verdict scan yields
-// every `rowsPerSlice` rows so the drain's gate and budget-trip steps stay
-// bounded — a refused start used to pay the whole tail scan inside one next()
-// on every heavy frame. Same stable partition, same glassCount return.
+// Reprioritize only ids still pending. While a scan was paused another
+// drain may have consumed, appended or requeued rows, or replaced the queue.
+// The live tail sets ambient order and collapses requeued duplicates.
+function promoteMeshBuilds(owner, queue, priority) {
+  if (queue !== owner._meshBuildQueue) return 0;
+  const head = owner._meshBuildQueueHead | 0;
+  const pending = new Set();
+  for (let i = head; i < queue.length; i++) {
+    const id = queue[i];
+    if (!owner._meshBuildQueuedIds || owner._meshBuildQueuedIds.has(id)) pending.add(id);
+  }
+  queue.length = head;
+  for (const id of priority) if (pending.delete(id)) queue.push(id);
+  const promoted = queue.length - head;
+  for (const id of pending) queue.push(id);
+  return promoted;
+}
+
+// A scan can pause across a queue reorder, a concurrent drain or a world
+// transition. Memoize by id and commit only against the current live tail.
 export function* hoistDeadlineGlassMeshBuildsSteps(owner, verdictMemo, rowsPerSlice = 256, inFrameOnly = false) {
-  const queue = owner && owner._meshBuildQueue;
+  const queue = owner?._meshBuildQueue;
   if (!queue) return false;
   const head = owner._meshBuildQueueHead | 0;
   if (head >= queue.length) return 0;
@@ -5043,138 +4955,54 @@ export function* hoistDeadlineGlassMeshBuildsSteps(owner, verdictMemo, rowsPerSl
   const admission = render?.admissionRunGeneration;
   const enter = world?.enterSerial;
   const context = state.contextRestoreSeq;
+  const every = Math.max(1, Math.floor(Number(rowsPerSlice) || 1));
   const scan = makeHoldExemptScanContext(state);
-  const verdicts = verdictMemo instanceof Map ? verdictMemo : new Map();
-  const classify = (id) => {
-    const cached = verdicts.get(id);
+  const verdicts = verdictMemo instanceof Map ? verdictMemo : queue.length - head >= every ? new Map() : null;
+  const visible = inFrameOnly ? entityIsOnInFrameGlassScan : entityIsOnDeadlineGlassScan;
+  const classify = id => {
+    const cached = verdicts?.get(id);
     if (cached !== undefined) return cached;
-    const entity = resolveWorldPresentationEntity(state, id);
-    const glass = inFrameOnly ? entityIsOnInFrameGlassScan(entity, state, scan)
-      : entityIsOnDeadlineGlassScan(entity, state, scan);
-    verdicts.set(id, glass);
+    const glass = visible(resolveWorldPresentationEntity(state, id), state, scan);
+    verdicts?.set(id, glass);
     return glass;
   };
-  const every = Math.max(1, Math.floor(Number(rowsPerSlice) || 1));
-  let glassCount = 0;
-  let reordered = false;
-  let seenNonGlass = false;
-  let sinceYield = 0;
-  let yielded = false;
-  for (let i = head; i < queue.length; i++) {
-    sinceYield += 1;
-    if (sinceYield >= every) {
-      sinceYield = 0;
-      yielded = true;
-      yield;
+  if (queue.length - head >= every) {
+    for (let i = head; i < queue.length; i++) {
+      if ((i - head + 1) % every === 0) yield;
+      classify(queue[i]);
     }
-    if (classify(queue[i])) {
-      glassCount++;
-      if (seenNonGlass) reordered = true;
-    } else seenNonGlass = true;
+    if (owner._meshBuildQueue !== queue || owner.state !== state || state.render !== render || state.world !== world
+        || render?.admissionRunGeneration !== admission || world?.enterSerial !== enter
+        || state.contextRestoreSeq !== context) return false;
   }
-  if (owner._meshBuildQueue !== queue || owner.state !== state || state.render !== render || state.world !== world
-      || render?.admissionRunGeneration !== admission || world?.enterSerial !== enter
-      || state.contextRestoreSeq !== context) return false;
-  if (reordered || yielded) {
-    // A second drain can consume or reorder the shared queue during a yield.
-    // An apparently ordered scan can have counted one ID twice and missed another.
-    // Count and partition the current pending IDs using the verdict for each ID.
-    const liveHead = owner._meshBuildQueueHead | 0;
-    const queued = owner._meshBuildQueuedIds;
-    const hoisted = [];
-    const remainder = [];
-    let liveReorder = false;
-    for (let i = liveHead; i < queue.length; i++) {
-      const id = queue[i];
-      if (queued && !queued.has(id)) continue;
-      if (classify(id)) {
-        if (remainder.length > 0) liveReorder = true;
-        hoisted.push(id);
-      } else {
-        remainder.push(id);
+  // Leave an ordered prefix in place. On the first inversion, save only
+  // the ambient rows and compact the glass ids forward without a second sort.
+  const start = owner._meshBuildQueueHead | 0;
+  const queued = owner._meshBuildQueuedIds;
+  let write = start, rest = null;
+  for (let i = start; i < queue.length; i++) {
+    const id = queue[i];
+    if (queued && !queued.has(id)) {
+      if (!rest) rest = queue.slice(write, i);
+      continue;
+    }
+    if (classify(id)) {
+      if (i !== write) {
+        if (!rest) rest = queue.slice(write, i);
+        queue[write] = id;
       }
-    }
-    glassCount = hoisted.length;
-    if (liveReorder) {
-      queue.length = liveHead;
-      for (let i = 0; i < hoisted.length; i++) queue.push(hoisted[i]);
-      for (let i = 0; i < remainder.length; i++) queue.push(remainder[i]);
-    }
+      write++;
+    } else if (rest) rest.push(id);
   }
-  // Return the deadline-glass count, not the permutation flag: callers gate on whether
-  // on-glass work exists, not on whether the tail needed reordering.
-  return glassCount;
+  if (rest) {
+    queue.length = write;
+    for (const id of rest) queue.push(id);
+  }
+  return write - start;
 }
 
 export function hoistDeadlineGlassMeshBuilds(owner, verdictMemo) {
-  const queue = owner && owner._meshBuildQueue;
-  if (!queue) return false;
-  const head = owner._meshBuildQueueHead | 0;
-  // Single scan pass: glass count and the partition's reordered flag both fall out of the
-  // walk — the three tail-sized arrays are only built when a permutation is actually
-  // needed (an already-ordered tail, the common steady case, allocates nothing).
-  const tail = queue.length - head;
-  if (tail <= 0) return 0;
-  const scan = makeHoldExemptScanContext(owner.state);
-  // Per-drain verdict memo: verdicts are per-id and read-only within a drain call, so the
-  // refused-start and mid-drain hoists share them instead of re-walking the tail — during
-  // refused starts that halves a whole tail scan per heavy frame.
-  const verdictFor = verdictMemo instanceof Map
-    ? (id) => {
-      const hit = verdictMemo.get(id);
-      if (hit !== undefined) return hit;
-      const glass = entityIsOnDeadlineGlassScan(resolveWorldPresentationEntity(owner.state, id), owner.state, scan);
-      verdictMemo.set(id, glass);
-      return glass;
-    }
-    : (id) => entityIsOnDeadlineGlassScan(resolveWorldPresentationEntity(owner.state, id), owner.state, scan);
-  let glassCount = 0;
-  let reordered = false;
-  let seenNonGlass = false;
-  let firstNonGlassIdx = -1;
-  // Verdict scratch: 0 non-glass, 1 glass, 2 not-yet-evaluated — allocated only on the first
-  // proven out-of-order element so an already-ordered tail keeps the zero-alloc path.
-  let verdicts = null;
-  for (let i = head; i < queue.length; i++) {
-    const glass = verdictFor(queue[i]);
-    if (verdicts) verdicts[i - head] = glass ? 1 : 0;
-    if (glass) {
-      glassCount++;
-      if (seenNonGlass && !reordered) {
-        reordered = true;
-        verdicts = new Uint8Array(tail).fill(2);
-        for (let j = 0; j < firstNonGlassIdx - head; j++) verdicts[j] = 1;
-        // (firstNonGlassIdx, i) is provably non-glass — a glass element in that range would
-        // have tripped this same branch earlier — so stamp it 0 instead of letting pass 2
-        // re-evaluate predicates it can only confirm.
-        verdicts.fill(0, firstNonGlassIdx - head, i - head);
-        verdicts[i - head] = 1;
-      }
-    } else if (!seenNonGlass) {
-      seenNonGlass = true;
-      firstNonGlassIdx = i;
-    }
-  }
-  if (reordered) {
-    const hoisted = [];
-    const remainder = [];
-    for (let i = head; i < queue.length; i++) {
-      const id = queue[i];
-      const v = verdicts[i - head];
-      if (v === 1 || (v === 2 && entityIsOnDeadlineGlassScan(resolveWorldPresentationEntity(owner.state, id), owner.state, scan))) {
-        hoisted.push(id);
-      } else {
-        remainder.push(id);
-      }
-    }
-    queue.length = head;
-    for (let i = 0; i < hoisted.length; i++) queue.push(hoisted[i]);
-    for (let i = 0; i < remainder.length; i++) queue.push(remainder[i]);
-  }
-  // Return the deadline-glass count, not the permutation flag: callers gate on whether
-  // glass work exists in the tail, and an already-ordered glass prefix is still work
-  // that must build (a refused late-present start admits the glass prefix only).
-  return glassCount;
+  return hoistDeadlineGlassMeshBuildsSteps(owner, verdictMemo, Infinity).next().value;
 }
 
 /**
@@ -11853,8 +11681,7 @@ export const render = {
         // then rehearse one real scene pass behind the shell: the same trick the
         // opening first-draw gate uses, and the context-restore path's residency
         // re-admission before presents resume.
-        const recookNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-          ? performance.now() : Date.now());
+        const recookNow = renderClockMs;
         // Again / same-sector recook lands here: open live-sector GPU admission behind the shell
         // and overlap the run's flight stock with the mesh drain and rehearsal; the veil still
         // waits for the stock so opening spawned ships claim it instead of building on glass.
@@ -12682,8 +12509,7 @@ export const render = {
       // (RAF/timeout never ran). Slice the queue so the loading shell can present.
       // The named playable check also gives Launch only 90s; an 18+25+10+18+cook+20
       // stack never reaches flight. Budget the whole cook so New Game can leave.
-      const prepareNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-        ? performance.now() : Date.now());
+      const prepareNow = renderClockMs;
       const prepareStarted = prepareNow();
       // PQ-210.00 — a survival arena is bounded and every parked build/compose/pool chunk
       // releases at the ~20 s deferred-hold latch INSIDE the fight (links + first-draw uploads
@@ -13030,8 +12856,7 @@ export const render = {
       // Same deterministic arm as the jump census: registered sector:enter spawners fire
       // inside the opening cook too, so opening-flight spawns land in the composition set
       // instead of arriving on listener order after the veil lifts.
-      const openingProviderNow = () => (typeof performance !== 'undefined'
-        && typeof performance.now === 'function' ? performance.now() : Date.now());
+      const openingProviderNow = renderClockMs;
       const openingCookProviders = this._simHelpers && this._simHelpers.sectorCookProviders;
       if (Array.isArray(openingCookProviders)) {
         const openingSector = state.world && state.world.sectors
@@ -14289,8 +14114,7 @@ export const render = {
         await Promise.race([this.creatureSkinLibraryReady, new Promise((resolve) => setTimeout(resolve, 4000))]);
       }
       parallaxLayers.seatReadyRockSurfaceTextures();
-      const openingNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-        ? performance.now() : Date.now());
+      const openingNow = renderClockMs;
       let openingStepStarted = openingNow();
       const restoreLivingHullWarmup = options.required !== true && this._livingHullPresentation
         ? this._livingHullPresentation.beginGpuWarmup()
@@ -15746,8 +15570,7 @@ export const render = {
     // Yield the browser only once a slice of cohort work actually cost ~8ms —
     // big rosters pace across gaps while a small emit (or a CLI driver) still
     // mints the whole cohort inside its own task.
-    const cohortNow = () => (typeof performance !== 'undefined'
-      && typeof performance.now === 'function' ? performance.now() : Date.now());
+    const cohortNow = renderClockMs;
     let cohortLap = cohortNow();
     // Sync check: `await` on a resolved promise still suspends to a microtask —
     // callers gate the await itself so an under-budget slice never leaves the
@@ -20488,121 +20311,14 @@ export const render = {
     // requestDecodeRunwayPromote in world.update). Spawning here is for dirty/full
     // rebuilds, not the present beat.
     const buildBudget = this._initialMeshReconcileComplete ? RUNTIME_MESH_BUILD_BUDGET : Infinity;
-    // The evict radius is fixed for a beat except the authored ship/wreck cap —
-    // a suspended sweep resumes under the driver-bumped _residencySweepBeatStamp
-    // and re-derives camera/speed/scan/env terms before grading more rows, so a
-    // suspended mint can't grade crossing traffic on a departed frame's terms
-    // (the decode kick's refreshOnNewerBeat shape). reconcileScanOpts.scan is
-    // mutated in place so iterators minted mid-pass grade on the fresher scan
-    // after a resume as well.
-    let reconcileSpeed;
-    let reconcileCam;
-    let reconcileEvictBase;
-    let reconcileEvictShipWreck;
-    let env;
-    const reconcileScanOpts = { scan: null };
-    // One time-to-glass value per entity for the whole pass: isUrgent plus every sort
-    // comparison used to recompute it per call (O(n log n) recomputes on the sort).
-    const tGlassMemo = new Map();
-    const tGlass = (entity) => {
-      let s = tGlassMemo.get(entity);
-      if (s === undefined) {
-        s = entityTimeToGlassSeconds(entity, env, state);
-        tGlassMemo.set(entity, s);
-      }
-      return s;
-    };
-    const refreshReconcileEnv = () => {
-      reconcileSpeed = tableTravelSpeed(state);
-      reconcileCam = liveTableCamera(state);
-      reconcileEvictBase = residencyEvictRadius(
-        reconcileSpeed, reconcileCam.prefetchZoom, reconcileCam.fov, reconcileCam.aspect, reconcileCam.tilt);
-      reconcileEvictShipWreck = Math.max(
-        reconcileEvictBase, authoredResidencyEvictRadius(reconcileSpeed));
-      reconcileScanOpts.scan = makeHoldExemptScanContext(state);
-      env = renderAdmissionEnv(state);
-    };
-    refreshReconcileEnv();
-    let sweepBeatSeen = this._residencySweepBeatStamp || 0;
-    const refreshOnNewerSweepBeat = () => {
-      if (this._residencySweepBeatStamp === sweepBeatSeen) return;
-      sweepBeatSeen = this._residencySweepBeatStamp || 0;
-      refreshReconcileEnv();
-      tGlassMemo.clear();
-    };
-    // Remove dead ownership and evict distant reduced-sector views. Simulation residency remains
-    // untouched; only the render-owned Object3D boundary and its authored residency are released.
-    // While a live-sector cook owns the departing sweep (its teardown is sliced), letting
-    // residency evict here would run the identical dispose storm UNSLICED inside the
-    // presented transition frame. Dead/destroyed/mismatched meshes still evict — only the
-    // residency decision defers to the cook (or to this same pass once the latch releases).
-    // Read LIVE per row: a cook arming mid-sweep must switch the remaining rows
-    // off the evict/upgrade verdicts now, not next pass (the reverse direction
-    // only defers evictions one sweep — the benign side).
-    const liveShellLatched = () => !!(state && state.render && (
-      state.render.liveSectorGpuAdmission === true
-      || getLoadSession(state).holds.sectorShellAdmission === true));
-    this._meshReleaseBatchBegin?.();
-    try {
-      for (const [id, m] of this._meshes) {
-        yield;
-        refreshOnNewerSweepBeat();
-        const e = resolveWorldPresentationEntity(state, id);
-        // A recycled numeric id can resolve to a different logical entity after a save restore;
-        // the mesh's stamped stable key disproves that pairing so the stale mesh is released
-        // instead of drawn on the wrong boundary.
-        const mismatched = !!(e && e.alive !== false
-          && !presentationMeshMatchesEntity(e, m, state));
-        // Residency eviction of an on-glass entity is the visible "pop out of
-        // existence" defect — count it so probes can prove the class stays at 0.
-        const residencyEvict = !liveShellLatched()
-          && !!(e && e.alive !== false && !mismatched)
-          && !keepResidentSet
-          && flightMeshEvictionDue(this, e, m,
-            e.type === 'ship' || e.type === 'wreck' ? reconcileEvictShipWreck : reconcileEvictBase,
-            reconcileScanOpts);
-        if (!e || e.alive === false || mismatched || residencyEvict) {
-          this._appearanceReplacements?.get(id)?.cancel('appearance-owner-evicted');
-          if (residencyEvict) noteOnGlassResidencyEviction(state, e);
-          this._unbindPresentationMesh(id, m, true);
-          releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id);
-          // GL disposal rides the bounded despawn queue (drained ~2 ms/frame by the residency
-          // service): a different-sector restore would otherwise pay the whole kept working
-          // set's dispose in one synchronous pass under the loading veil.
-          this.scene.remove(m);
-          if (!this._despawnDisposeQueue) { this._despawnDisposeQueue = []; this._despawnDisposeHead = 0; }
-          this._despawnDisposeQueue.push(m);
-          this._meshes.delete(id); this._meshesVersion += 1;
-          clearEntityMeshReference(e, m);
-        }
-      }
-    } finally {
-      this._meshReleaseBatchEnd?.();
-    }
-    // Queue relevant ships first, then relevant world geometry. Distant reduced-sector entities
-    // continue to exist in state and are admitted automatically as the player approaches.
-    // LOCAL array: a suspended walk can't host on a shared scratch another collect
-    // writes across beats (same rule as the cook collect sites).
-    const presentationList = [];
-    // The refill's grid walk rides the slice clock segment-by-segment; each memo
-    // key still commits only when its walk completes, so a suspended refill
-    // never stamps a half-filled disc for downstream readers.
-    if (typeof warmNearbyLedgerRowsSteps === 'function') {
-      yield* warmNearbyLedgerRowsSteps(state);
-    } else {
-      warmNearbyLedgerRows(state);
-    }
-    for (const _ of collectMeshPresentationEntitiesChunked(state, presentationList)) yield;
-    for (const _ of kickDecodeRunwayAssetsSteps(this, presentationList)) yield;
+    const sweep = createResidencySweep(this);
+    const presentationList = yield* sweepResidentMeshes(this, sweep, null, keepResidentSet);
+    yield* kickDecodeRunwayAssetsSteps(this, presentationList);
     yield* enqueueMissingMeshBuildsSteps(
-      presentationList,
-      this._meshes,
-      this._meshBuildQueuedIds,
-      this._meshBuildQueue,
-      (entity) => isEntityRenderRelevant(entity, state, null, reconcileScanOpts),
-      (entity) => tGlass(entity) <= TABLE_BUILD_URGENT_SECONDS,
-      (entity) => tGlass(entity),
-      refreshOnNewerSweepBeat,
+      presentationList, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue,
+      entity => isEntityRenderRelevant(entity, state, null, sweep),
+      entity => sweep.tGlass(entity) <= TABLE_BUILD_URGENT_SECONDS,
+      sweep.tGlass, sweep.refresh,
     );
     yield;
     const built = typeof this._drainMeshBuildQueueSteps === 'function'
@@ -20612,32 +20328,14 @@ export const render = {
     // reconciliation. Requesting is idempotent; resolved bootstrap assets install synchronously.
     for (const [id, mesh] of this._meshes) {
       yield;
-      refreshOnNewerSweepBeat();
+      sweep.refresh();
       const entity = resolveWorldPresentationEntity(state, id);
-      if (!entity || entity.alive === false) continue;
-      // Same latched home-sector skip as the residency poll: while the cook's teardown owns
-      // the departing sweep, upgrade classification on departed-home rows stamps requests
-      // scoped to the current sector — the mis-scope the pick-site guards already reject.
-      if (liveShellLatched()) {
-        const homeSectorId = entity.homeSectorId || (entity.data && entity.data.homeSectorId);
-        if (homeSectorId && homeSectorId !== (state.world && state.world.currentSectorId)) continue;
-      }
+      if (!entity || entity.alive === false || departingMesh(entity, state)) continue;
       // One bind per identity: a body whose bind inputs are unchanged is not bound again.
       if (!presentationBindIsCurrent(this, entity, mesh)) this._bindPresentationMesh(entity, mesh);
-      queueOrRequestAuthoredUpgrade(this, entity, mesh, state, reconcileScanOpts.scan);
+      queueOrRequestAuthoredUpgrade(this, entity, mesh, state, sweep.scan);
     }
-    // Reissued or destroyed ids leave orphaned motion-tracker records holding mesh
-    // references — sweep them now that the live set is freshly computed. Guarded for
-    // the same lightweight residency fixtures as reconcileMeshResidency.
-    if (typeof this._pruneMotionTrackerRecords === 'function'
-        && residencyPruneSweepDue(this)) {
-      yield;
-      if (typeof this._pruneMotionTrackerRecordsSteps === 'function') {
-        yield* this._pruneMotionTrackerRecordsSteps(presentationList);
-      } else {
-        this._pruneMotionTrackerRecords(presentationList);
-      }
-    }
+    yield* pruneResidencyRecords(this, presentationList);
     // A remaining queue is a bounded build drain, not a reason to repeat the four
     // collection passes on every following display frame. _meshReconcileDirty was
     // cleared at pass start — a re-dirty during this pass re-runs the sweep.
@@ -20675,139 +20373,22 @@ export const render = {
     stats.queuedOther = 0;
     stats.evicted = 0;
     stats.built = 0;
-
-    // Same latch exemption as reconcileMeshes: the cook's sliced teardown owns the departing
-    // sweep — don't pay its dispose storm unsliced inside a presented transition frame.
-    // The latch reads LIVE per row so a cook arming mid-poll defers immediately, and the
-    // minted env terms re-derive on resume under the driver-bumped sweep-beat stamp —
-    // residencyScanOpts.scan is mutated in place so iterators minted mid-pass grade on
-    // the fresher scan too.
-    let speed;
-    let cam;
-    let evictRadiusBase;
-    let evictRadiusShipWreck;
-    let env;
-    let residencyScan;
-    const residencyScanOpts = { scan: null };
-    // entityTimeToGlassSeconds is a pure function of (entity, env, state) within one poll —
-    // the candidate scan, the four tier sorts and the urgent re-hoist used to each recompute
-    // it per call; cache one value per entity for the whole pass.
-    const tGlassCache = this._meshResidencyTtGCache || (this._meshResidencyTtGCache = new Map());
-    const tGlass = (entity) => {
-      let s = tGlassCache.get(entity);
-      if (s === undefined) {
-        s = entityTimeToGlassSeconds(entity, env, state);
-        tGlassCache.set(entity, s);
-      }
-      return s;
-    };
-    const refreshResidencyEnv = () => {
-      speed = tableTravelSpeed(state);
-      cam = liveTableCamera(state);
-      evictRadiusBase = residencyEvictRadius(
-        speed, cam.prefetchZoom, cam.fov, cam.aspect, cam.tilt);
-      evictRadiusShipWreck = Math.max(evictRadiusBase, authoredResidencyEvictRadius(speed));
-      // One scan context serves the whole poll: player/look-at/env are fixed within it.
-      residencyScan = makeHoldExemptScanContext(state);
-      residencyScanOpts.scan = residencyScan;
-      env = renderAdmissionEnv(state);
-      tGlassCache.clear();
-    };
-    refreshResidencyEnv();
-    let sweepBeatSeen = this._residencySweepBeatStamp || 0;
-    const refreshOnNewerSweepBeat = () => {
-      if (this._residencySweepBeatStamp === sweepBeatSeen) return;
-      sweepBeatSeen = this._residencySweepBeatStamp || 0;
-      refreshResidencyEnv();
-    };
-    const liveShellLatched = () => !!(state && state.render && (
-      state.render.liveSectorGpuAdmission === true
-      || getLoadSession(state).holds.sectorShellAdmission === true));
-    this._meshReleaseBatchBegin?.();
-    try {
-      for (const [id, mesh] of this._meshes) {
-        yield;
-        refreshOnNewerSweepBeat();
-        stats.meshVisits++;
-        const entity = resolveWorldPresentationEntity(state, id);
-        const evictRadius = entity && (entity.type === 'ship' || entity.type === 'wreck')
-          ? evictRadiusShipWreck
-          : evictRadiusBase;
-        const residencyEvict = !liveShellLatched()
-          && !!(entity && entity.alive !== false)
-          && flightMeshEvictionDue(this, entity, mesh, evictRadius, residencyScanOpts);
-        if (!entity || entity.alive === false || residencyEvict) {
-          this._appearanceReplacements?.get(id)?.cancel('appearance-owner-evicted');
-          if (residencyEvict) noteOnGlassResidencyEviction(state, entity);
-          this._unbindPresentationMesh(id, mesh, true);
-          releaseAsteroidInstancesForEntity(this._asteroidInstancePool, id);
-          this.scene.remove(mesh);
-          // Dead-class evicts are deliberately not gated by the shell latch — ghost meshes
-          // must leave the picture — but only bookkeeping needs to land inline. The
-          // traverse + GL-free tail rides the bounded despawn-dispose drain like the
-          // kill-burst path, so a mass-depart sweep stops paying its dispose storm inside
-          // the presented transition frame.
-          if (!this._despawnDisposeQueue) { this._despawnDisposeQueue = []; this._despawnDisposeHead = 0; }
-          this._despawnDisposeQueue.push(mesh);
-          this._meshes.delete(id);
-          this._meshesVersion += 1;
-          clearEntityMeshReference(entity, mesh);
-          stats.evicted++;
-          continue;
-        }
-        // While the shell latch is set, rows whose home sector already departed are the
-        // cook's teardown sweep's business — running authored-upgrade classification on
-        // them every latched poll pays camera trig + retry scans on entities that cannot
-        // admit anyway. Skip by the cheap home-sector compare; the first unlatched poll
-        // classifies them normally.
-        if (liveShellLatched()) {
-          const homeSectorId = entity.homeSectorId || (entity.data && entity.data.homeSectorId);
-          if (homeSectorId && homeSectorId !== (state.world && state.world.currentSectorId)) continue;
-        }
-        queueOrRequestAuthoredUpgrade(this, entity, mesh, state, residencyScan);
-      }
-    } finally {
-      this._meshReleaseBatchEnd?.();
-    }
-
-    // LOCAL array (same suspended-walk rule as the cook collect sites): a buffer
-    // spanning beats can't be shared with another walk's collect without drops.
-    const presentationList = [];
-    // The refill's grid walk rides the slice clock segment-by-segment; each memo
-    // key still commits only when its walk completes.
-    if (typeof warmNearbyLedgerRowsSteps === 'function') {
-      yield* warmNearbyLedgerRowsSteps(state);
-    } else {
-      warmNearbyLedgerRows(state);
-    }
-    for (const _ of collectMeshPresentationEntitiesChunked(state, presentationList)) yield;
-    // Distance evictions above already released record mesh refs; this sweeps records
-    // whose entity ids vanished entirely (destruction, save-restore reissue) between
-    // full reconciles. Optional on minimal contexts: residency-poll fixtures drive this
-    // method through lightweight stubs that carry no motion tracker.
-    if (typeof this._pruneMotionTrackerRecords === 'function'
-        && residencyPruneSweepDue(this)) {
-      yield;
-      if (typeof this._pruneMotionTrackerRecordsSteps === 'function') {
-        yield* this._pruneMotionTrackerRecordsSteps(presentationList);
-      } else {
-        this._pruneMotionTrackerRecords(presentationList);
-      }
-    }
-    for (const _ of kickDecodeRunwayAssetsSteps(this, presentationList)) yield;
-    yield;
+    const sweep = createResidencySweep(this);
+    const presentationList = yield* sweepResidentMeshes(this, sweep, stats);
+    yield* pruneResidencyRecords(this, presentationList);
+    yield* kickDecodeRunwayAssetsSteps(this, presentationList);
     yield;
     const approaching = this._meshResidencyApproaching || (this._meshResidencyApproaching = []);
     approaching.length = 0;
     for (let index = 0; index < presentationList.length; index++) {
       yield;
-      refreshOnNewerSweepBeat();
+      sweep.refresh();
       const entity = presentationList[index];
       stats.entityVisits++;
       if (!entity || this._meshes.has(entity.id)
-          || !isEntityRenderRelevant(entity, state, null, residencyScanOpts)) continue;
+          || !isEntityRenderRelevant(entity, state, null, sweep)) continue;
       const ship = entity.type === 'ship';
-      if (tGlass(entity) <= RESIDENCY_LOOKAHEAD_S) {
+      if (sweep.tGlass(entity) <= RESIDENCY_LOOKAHEAD_S) {
         approaching.push(entity);
         if (ship) stats.queuedShips++;
         else stats.queuedOther++;
@@ -20815,116 +20396,46 @@ export const render = {
     }
     // One deadline order across classes. A rock due now goes ahead of a
     // more distant fighter. Leave the ambient ship-first ordering intact.
-    const byTimeToGlass = (a, b) => tGlass(a) - tGlass(b)
-      || landmarkKeepDistanceWuScan(a, state, residencyScan) - landmarkKeepDistanceWuScan(b, state, residencyScan);
-    approaching.sort(byTimeToGlass);
-    shipCandidates.sort(byTimeToGlass);
-    otherCandidates.sort(byTimeToGlass);
-    for (let index = 0; index < approaching.length; index++) {
-      yield;
-      enqueueMeshBuildCandidate(approaching[index], this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue);
-    }
-    approaching.length = 0;
-    for (let index = 0; index < shipCandidates.length; index++) {
-      yield;
-      enqueueMeshBuildCandidate(
-        shipCandidates[index],
-        this._meshes,
-        this._meshBuildQueuedIds,
-        this._meshBuildQueue,
-      );
-    }
-    for (let index = 0; index < otherCandidates.length; index++) {
-      yield;
-      enqueueMeshBuildCandidate(
-        otherCandidates[index],
-        this._meshes,
-        this._meshBuildQueuedIds,
-        this._meshBuildQueue,
-      );
-    }
+    const byTimeToGlass = (a, b) => sweep.tGlass(a) - sweep.tGlass(b)
+      || landmarkKeepDistanceWuScan(a, state, sweep.scan) - landmarkKeepDistanceWuScan(b, state, sweep.scan);
     stats.queuedShips += shipCandidates.length;
     stats.queuedOther += otherCandidates.length;
-    shipCandidates.length = 0;
-    otherCandidates.length = 0;
-    // Enqueue order is captured once; an entity admitted at the prefetch rim can still
-    // accelerate toward the glass while older far entries sit ahead of it. Re-hoist
-    // already-queued ids whose deadline is now inside the urgent window so the bounded
-    // drain always serves the nearest deadline, not the order entities happened to
-    // become relevant in.
-    const pendingBuilds = this._meshBuildQueue;
-    if (pendingBuilds && this._meshBuildQueueHead < pendingBuilds.length) {
-      refreshOnNewerSweepBeat();
-      // Fresh verdicts, not the classify-time memo: a hull that decayed across the
-      // urgent boundary mid-pass must rehoist on the position it holds NOW. Write
-      // the repartitioned tail back in place — a spread-args splice would throw
-      // RangeError on a pathological tail (>~65k arguments).
-      const urgentNow = this._meshResidencyRehoistUrgent
-        || (this._meshResidencyRehoistUrgent = []);
-      const restNow = this._meshResidencyRehoistRest
-        || (this._meshResidencyRehoistRest = []);
-      urgentNow.length = 0;
-      restNow.length = 0;
-      let rehoistVisited = 0;
-      for (let index = this._meshBuildQueueHead; index < pendingBuilds.length; index++) {
-        if (++rehoistVisited % 256 === 0) {
+    for (const tier of [approaching, shipCandidates, otherCandidates]) {
+      tier.sort(byTimeToGlass);
+      for (const entity of tier) {
+        yield;
+        enqueueMeshBuildCandidate(entity, this._meshes, this._meshBuildQueuedIds, this._meshBuildQueue);
+      }
+      tier.length = 0;
+    }
+
+    // Already admitted rows can overtake newly queued candidates. Use their
+    // current positions, not the deadlines from an earlier classification.
+    const queue = this._meshBuildQueue;
+    if (this._meshBuildQueueHead < queue.length) {
+      const urgent = this._meshResidencyRehoistUrgent ??= [];
+      urgent.length = 0;
+      sweep.refresh();
+      let visited = 0;
+      for (let i = this._meshBuildQueueHead; i < queue.length; i++) {
+        if (++visited % 256 === 0) {
           yield;
-          refreshOnNewerSweepBeat();
+          sweep.refresh();
         }
-        const pendingId = pendingBuilds[index];
-        // Rows consumed while the scan was suspended lost their queuedIds stamp —
-        // repacking them into the tail would mint ghost entries the drain wastes
-        // budget on and re-enqueue could duplicate.
-        if (this._meshBuildQueuedIds && !this._meshBuildQueuedIds.has(pendingId)) continue;
-        const entity = resolveWorldPresentationEntity(state, pendingId);
-        const seconds = entity ? entityTimeToGlassSeconds(entity, env, state) : Infinity;
+        const id = queue[i];
+        if (!this._meshBuildQueuedIds.has(id)) continue;
+        const entity = resolveWorldPresentationEntity(state, id);
+        if (!entity) continue;
+        const seconds = entityTimeToGlassSeconds(entity, sweep.scan.env, state);
         if (seconds <= RESIDENCY_LOOKAHEAD_S) {
-          urgentNow.push({ entry: pendingId, seconds, distance: landmarkKeepDistanceWuScan(entity, state, residencyScan) });
-        } else {
-          restNow.push(pendingId);
+          urgent.push({ id, seconds, distance: landmarkKeepDistanceWuScan(entity, state, sweep.scan) });
         }
       }
-      if (urgentNow.length > 0) {
-        // Within the urgent prefix the nearest deadline drains first — enqueue FIFO order
-        // can strand a hull crossing now behind one crossing in seconds on a burst admit.
-        urgentNow.sort((a, b) => a.seconds - b.seconds || a.distance - b.distance);
-        const liveQueue = this._meshBuildQueue;
-        const liveHead = this._meshBuildQueueHead | 0;
-        // A compaction mid-scan detached the scanned array — ordering is advisory,
-        // so skip the write-back rather than mutate the dead one. Otherwise rebuild
-        // the live tail: classified survivors first (urgent-sorted), rows appended
-        // past the scan window untouched behind them. Stamp re-checks at write
-        // time drop rows consumed since their classify; the seen-set collapses a
-        // consumed-then-re-added id to one entry.
-        if (liveQueue === pendingBuilds) {
-          const queued = this._meshBuildQueuedIds;
-          const classifiedIds = new Set();
-          for (let i = 0; i < urgentNow.length; i++) classifiedIds.add(urgentNow[i].entry);
-          for (let i = 0; i < restNow.length; i++) classifiedIds.add(restNow[i]);
-          const appended = [];
-          for (let i = liveHead; i < liveQueue.length; i++) {
-            const liveId = liveQueue[i];
-            if (!classifiedIds.has(liveId)) appended.push(liveId);
-          }
-          const seen = new Set();
-          liveQueue.length = liveHead;
-          for (let i = 0; i < urgentNow.length; i++) {
-            const id = urgentNow[i].entry;
-            if (seen.has(id) || (queued && !queued.has(id))) continue;
-            seen.add(id);
-            liveQueue.push(id);
-          }
-          for (let i = 0; i < restNow.length; i++) {
-            const id = restNow[i];
-            if (seen.has(id) || (queued && !queued.has(id))) continue;
-            seen.add(id);
-            liveQueue.push(id);
-          }
-          for (let i = 0; i < appended.length; i++) liveQueue.push(appended[i]);
-        }
+      if (urgent.length) {
+        urgent.sort((a, b) => a.seconds - b.seconds || a.distance - b.distance);
+        promoteMeshBuilds(this, queue, urgent.map(row => row.id));
+        urgent.length = 0;
       }
-      urgentNow.length = 0;
-      restNow.length = 0;
     }
     yield;
     stats.built = typeof this._drainMeshBuildQueueSteps === 'function'
@@ -20980,61 +20491,21 @@ export const render = {
       const frame = this._activityFrame;
       const glassIds = frame && frame.renderGlassIds;
       const exempt = makeHoldExemptMeshBuildEvaluator(this.state, glassIds);
-      // Stable partition of the pending tail in one pass — exempt ids keep scan order
-      // ahead of the rest. splice-per-move paid O(tail) shifts per hoisted id; slice+push
-      // pays the same ordering once.
       const tail = queue.slice(head);
       const hoisted = [];
-      const remainder = [];
       for (let i = 0; i < tail.length; i++) {
         if (i % 256 === 0) {
-          // The repartition leg is the only tail eval that doesn't self-post — the
-          // yield*ed drain below debits its own segments, so charge each suspended
-          // repartition span here rather than let it ride sibling wallets.
           notePacedFrameSpend(now() - segStartedAtMs);
           yield;
           segStartedAtMs = now();
         }
         const id = tail[i];
-        (exempt(resolveWorldPresentationEntity(this.state, id))
-          && !(this._holdExemptPersistentSkips && this._holdExemptPersistentSkips.has(id))
-          ? hoisted : remainder).push(id);
+        if (!this._holdExemptPersistentSkips?.has(id) && exempt(resolveWorldPresentationEntity(this.state, id))) {
+          hoisted.push(id);
+        }
       }
       notePacedFrameSpend(now() - segStartedAtMs);
-      segStartedAtMs = now();
-      const liveQueue = this._meshBuildQueue;
-      const liveHead = this._meshBuildQueueHead | 0;
-      // Re-anchor on the live tail like the hoist twin: truncating at the mint
-      // head would bury rows appended while the repartition was parked (their
-      // queuedIds stamps survive, so nothing re-queues them — terminal for the
-      // exempt cohort this partition exists to serve). Consumed rows drop via
-      // the stamp re-check; rows appended past the snapshot pass through at the
-      // tail; a compaction that detached the array skips the advisory write.
-      if (liveQueue === queue) {
-        const queued = this._meshBuildQueuedIds;
-        const snapshotIds = new Set(tail);
-        const appended = [];
-        const seen = new Set();
-        for (let i = liveHead; i < liveQueue.length; i++) {
-          const liveId = liveQueue[i];
-          seen.add(liveId);
-          if (!snapshotIds.has(liveId)) appended.push(liveId);
-        }
-        const keep = (id) => seen.has(id) && (!queued || queued.has(id));
-        let exemptWritten = 0;
-        liveQueue.length = liveHead;
-        for (let i = 0; i < hoisted.length; i++) {
-          if (!keep(hoisted[i])) continue;
-          liveQueue.push(hoisted[i]);
-          exemptWritten += 1;
-        }
-        for (let i = 0; i < remainder.length; i++) {
-          if (!keep(remainder[i])) continue;
-          liveQueue.push(remainder[i]);
-        }
-        for (let i = 0; i < appended.length; i++) liveQueue.push(appended[i]);
-        this._holdExemptRemaining = exemptWritten;
-      }
+      if (this._meshBuildQueue === queue) this._holdExemptRemaining = promoteMeshBuilds(this, queue, hoisted);
     }
     const hoistedLeft = Math.min(Number(this._holdExemptRemaining) || 0,
       this._meshBuildQueue.length - (this._meshBuildQueueHead | 0));
@@ -22724,8 +22195,7 @@ export const render = {
     // freeze-queue work — a 128-row stride can still blow the slice wallet, so
     // the sweeps yield on wall clock as well as row count. Identical visit
     // order either way.
-    const viewSweepNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now() : Date.now());
+    const viewSweepNow = renderClockMs;
     let viewSweepStrideAt = paced ? viewSweepNow() : 0;
 
     const innerView = viewHalfExtents(
@@ -24260,8 +23730,7 @@ export const render = {
     // Same stride-cost bound as the shadow-caster census: each row can pay a
     // subtree bounds walk + an upgrade mint, so a fat 64-row stride yields
     // early on wall clock instead of blowing the paced step.
-    const upgradeNow = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-      ? performance.now() : Date.now());
+    const upgradeNow = renderClockMs;
     let upgradeStrideAt = upgradeNow();
     const attachments = admission?.attachments?.(this._meshes, entities) || this._meshes;
     for (const [id, root, accepted] of attachments) {
@@ -27394,8 +26863,7 @@ const ENV_REBIND_LEDGER_MAX_SKIPS = 2;
 function drainSceneEnvRebindQueue(owner) {
   const queue = owner && owner._envRebindQueue;
   if (!queue || queue.length === 0) return;
-  const now = () => (typeof performance !== 'undefined' && typeof performance.now === 'function'
-    ? performance.now() : Date.now());
+  const now = renderClockMs;
   const pacedSpent = pacedFrameSpend() >= PACED_FRAME_BUDGET_MS;
   if (pacedSpent
       && ((owner._envRebindLedgerSkips | 0) < ENV_REBIND_LEDGER_MAX_SKIPS

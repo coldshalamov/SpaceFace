@@ -911,44 +911,6 @@ test('the live geometry admission queue drains nearest-deadline-first', () => {
     'priorityOf must take the per-pick env the queue passes as its third argument');
 });
 
-// Within each build tier the drain used to be FIFO, so collection order — not the deadline —
-// decided which of several same-tier candidates spent the bounded per-frame build budget.
-test('mesh build candidates drain nearest-deadline-first inside each tier', () => {
-  const pollStart = RENDERER_SOURCE.indexOf('_reconcileMeshResidencySteps() {');
-  assert.ok(pollStart >= 0, 'the residency poll must exist');
-  const drainIndex = pollStart + RENDERER_SOURCE.slice(pollStart)
-    .search(/stats\.built = (?:typeof this\._drainMeshBuildQueueSteps === 'function'|this\._drainMeshBuildQueue)/);
-  assert.ok(drainIndex > pollStart, 'the poll must drain builds after enqueueing');
-  const between = RENDERER_SOURCE.slice(pollStart, drainIndex);
-  assert.match(between, /tGlass\(a\) - tGlass\(b\)/,
-    'each tier must be sorted by predicted time-to-glass before enqueue');
-  const reconcileStart = RENDERER_SOURCE.search(/enqueueMissingMeshBuildsSteps\(\r?\n\s+presentationList/);
-  assert.ok(reconcileStart >= 0, 'the full reconcile enqueue must exist');
-  const reconcileCall = RENDERER_SOURCE.slice(reconcileStart, reconcileStart + 900);
-  assert.match(reconcileCall, /\(entity\) => tGlass\(entity\)/,
-    'the full reconcile must pass the same deadline ordering');
-});
-
-// Enqueue order is captured once; an entity admitted at the prefetch rim can still accelerate
-// toward the glass while older far entries sit ahead of it. The poll must re-hoist already-queued
-// ids whose deadline moved inside the urgent window, not only sort new candidates.
-test('the poll re-hoists queued builds whose deadline moved inside the urgent window', () => {
-  const pollStart = RENDERER_SOURCE.indexOf('_reconcileMeshResidencySteps() {');
-  assert.ok(pollStart >= 0, 'the residency poll must exist');
-  const drainIndex = pollStart + RENDERER_SOURCE.slice(pollStart)
-    .search(/stats\.built = (?:typeof this\._drainMeshBuildQueueSteps === 'function'|this\._drainMeshBuildQueue)/);
-  assert.ok(drainIndex > pollStart, 'the poll must drain builds after enqueueing');
-  const between = RENDERER_SOURCE.slice(pollStart, drainIndex);
-  assert.match(between, /liveQueue\.length = liveHead/,
-    'the already-queued tail must be repartitioned, not just newly enqueued candidates');
-  assert.match(between, /liveQueue\.push\(id\)/,
-    'the repartitioned tail must write classified survivors back at the live queue head');
-  assert.match(between, /seconds <= TABLE_BUILD_URGENT_SECONDS/,
-    'the hoist must re-grade on fresh verdicts at the same urgent deadline as the enqueue tiers');
-  assert.match(between, /urgentNow\.sort\(\(a, b\) => a\.seconds - b\.seconds\)/,
-    'the urgent prefix must drain nearest-deadline-first, not enqueue FIFO');
-});
-
 // The exempt set only changes on sim ticks and spawn events; a full entity scan every display
 // frame is wasted work through the whole 20 s first-flight hold — the busiest window the game
 // has. The first frame of the hold still collects immediately.

@@ -17,6 +17,7 @@ import {
 import { insertFarActor } from '../src/world/farActorTable.js';
 import { applyAsteroidFieldPresentationDelta, insertAsteroidFieldRock } from '../src/world/asteroidField.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
+import { renderAdmissionEnv } from '../src/render/runtime/residencyAdmissionQueries.js';
 
 function entity(id, {
   type = 'asteroid',
@@ -83,6 +84,34 @@ test('inbound hulls retain their cooked roots across repeated outer decode runwa
       assert.deepEqual(removed, [root]);
     }
   }
+});
+
+test('full repair and flight polls order builds by deadline and promote an approaching queued rock', () => {
+  const player = entity(1, { type: 'ship' });
+  player.isPlayer = true;
+  const rocks = [entity(2), entity(3), entity(4)];
+  const entityList = [player, ...rocks];
+  const state = {
+    mode: 'flight', playerId: 1, player: {}, world: {}, entityList,
+    entities: new Map(entityList.map(row => [row.id, row])),
+  };
+  const edge = renderAdmissionEnv(state).glassR;
+  for (const [i, rock] of rocks.entries()) {
+    rock.pos.x = edge + [100, 45, 65][i];
+    rock.vel = { x: -100, z: 0 };
+  }
+  const owner = {
+    state, renderer: {}, scene: { remove() {} }, _meshes: new Map([[1, mesh('player')]]),
+    _meshBuildQueueHead: 0, _meshBuildQueue: [], _meshBuildQueuedIds: new Set(),
+    _meshResidencyShipCandidates: [], _meshResidencyOtherCandidates: [], _meshResidencySweep: {},
+    _initialMeshReconcileComplete: true, _drainMeshBuildQueue() { return 0; },
+    _publishAssetResidencyDiagnostics() {}, _bindPresentationMesh() {}, _unbindPresentationMesh() {},
+  };
+  render.reconcileMeshes.call(owner);
+  assert.deepEqual(owner._meshBuildQueue, [3, 4, 2]);
+  rocks[0].pos.x = edge;
+  render.reconcileMeshResidency.call(owner);
+  assert.deepEqual(owner._meshBuildQueue, [2, 3, 4]);
 });
 
 test('ordinary residency poll keeps exact runway semantics in two retained collection passes', () => {
