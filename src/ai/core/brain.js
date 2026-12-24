@@ -1444,11 +1444,20 @@ export class AICoreBrain {
 
   // One obstacle query per nearby group. A new tick always uses live poses.
   _refreshHazardsBatch(state, recs, tick) {
-    const cell = stepSpatialCellSize(state);
     const bins = this.hazardGroups;
     const center = this.hazardCenterScratch;
     const pilot = state.entities?.get(state.playerId)?.pos;
     try {
+      if (recs.length === 1) {
+        const rec = recs[0];
+        rec.hzTick = tick;
+        rec.hzCount = 0;
+        if (!rec.entity?.pos) return 0;
+        const solids = queryStepObstacles(state, rec.entity.pos, HAZARD_QUERY_WU, this.hazardScratch);
+        this._selectHazards(rec, solids, false, pilot);
+        return 1;
+      }
+      const cell = stepSpatialCellSize(state);
       for (const rec of recs) {
         rec.hzTick = tick;
         rec.hzCount = 0;
@@ -1461,8 +1470,9 @@ export class AICoreBrain {
         center.z = (group.minZ + group.maxZ) * 0.5;
         const half = Math.max(group.maxX - group.minX, group.maxZ - group.minZ) * 0.5;
         const solids = queryStepObstacles(state, center, HAZARD_QUERY_WU + half, this.hazardScratch);
-        this._projectHazards(solids, pilot);
-        for (const rec of group.members) this._selectHazards(rec, solids);
+        const shared = group.members.length > 1;
+        if (shared) this._projectHazards(solids, pilot);
+        for (const rec of group.members) this._selectHazards(rec, solids, shared, pilot);
       }
       return groups.length;
     } finally {
@@ -1476,13 +1486,10 @@ export class AICoreBrain {
   _projectHazards(solids, pilot) {
     let n = 0;
     for (const b of solids) {
-      if (b.type === 'pickup' || b.type === 'fieldEmitter' || b.type === 'fx') continue;
       const box = b.data && (b.data.foundryHallBox || b.data.levelSolidBox);
+      const r = hazardRadius(b, box, pilot);
+      if (!r) continue;
       const { x, z } = b.pos;
-      // The pilot inside a curved hull's bounds proves there is open space.
-      if (box && pilot && Math.abs(pilot.x - x) < box.hx && Math.abs(pilot.z - z) < box.hz) continue;
-      const r = box ? BOX_SURFACE_RADIUS : steeringRadius(b);
-      if (!box && r < 6) continue;
       const shape = this.hazardShapes[n] ??= {};
       shape.x = x; shape.z = z; shape.r = r;
       shape.reach = HAZARD_QUERY_WU + (b.radius || 0);
@@ -1492,7 +1499,7 @@ export class AICoreBrain {
     solids.length = n;
   }
 
-  _selectHazards(rec, solids) {
+  _selectHazards(rec, solids, shared, pilot) {
     const { x, z } = rec.entity.pos;
     const hz = rec.hz;
     const bodies = rec.hzBodies ||= new Array(HAZARD_SLOTS);
@@ -1502,8 +1509,21 @@ export class AICoreBrain {
     let worst = -1;
     let worstGap = -Infinity;
     for (let i = 0; i < solids.length; i++) {
-      const { x: bx, z: bz, r, reach, box, hx, hz: halfZ } = this.hazardShapes[i];
-      if (Math.abs(bx - x) > reach || Math.abs(bz - z) > reach) continue;
+      let bx, bz, r, box, hx, halfZ;
+      if (shared) {
+        const shape = this.hazardShapes[i];
+        bx = shape.x; bz = shape.z;
+        if (Math.abs(bx - x) > shape.reach || Math.abs(bz - z) > shape.reach) continue;
+        r = shape.r; box = shape.box; hx = shape.hx; halfZ = shape.hz;
+      } else {
+        // A solo query already fits the pilot. Skip both projection storage and bounds checks.
+        const b = solids[i];
+        box = b.data && (b.data.foundryHallBox || b.data.levelSolidBox);
+        r = hazardRadius(b, box, pilot);
+        if (!r) continue;
+        bx = b.pos.x; bz = b.pos.z;
+        if (box) { hx = box.hx; halfZ = box.hz; }
+      }
       // Each pilot steers off the nearest point on the wall, not its bounding disc.
       const cx = box ? Math.max(bx - hx, Math.min(bx + hx, x)) : bx;
       const cz = box ? Math.max(bz - halfZ, Math.min(bz + halfZ, z)) : bz;
@@ -2573,6 +2593,17 @@ function lockRunBearing(rec, ex, ez, px, pz, pvx, pvz, speed, laneX, laneZ) {
   const x = ip.x + laneX - ex, z = ip.z + laneZ - ez;
   const len = Math.sqrt(x * x + z * z) || 1;
   rec.strikeX = x / len; rec.strikeZ = z / len;
+}
+
+function hazardRadius(b, box, pilot) {
+  if (b.type === 'pickup' || b.type === 'fieldEmitter' || b.type === 'fx') return 0;
+  if (box) {
+    // The pilot inside a curved hull's bounds proves there is open space.
+    if (pilot && Math.abs(pilot.x - b.pos.x) < box.hx && Math.abs(pilot.z - b.pos.z) < box.hz) return 0;
+    return BOX_SURFACE_RADIUS;
+  }
+  const r = steeringRadius(b);
+  return r < 6 ? 0 : r;
 }
 
 // Surface time and direction costs live in the same sweep.
