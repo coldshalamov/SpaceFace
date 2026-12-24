@@ -9,7 +9,7 @@ import { GOVERNOR_RESIDENCY_BYTE_CEILING } from '../resourceGovernor.js';
 import {
   assertPackageGeometryRefillReady, isPackageGeometryDetached, rehydrateDetachedGeometries, retainPackageGeometryCpu,
 } from '../packageCpuDetach.js';
-import { createCrowdRange, crowdPoseChanged, writeCrowdPart } from './instanceLayer.js';
+import { createCrowdRange, crowdPoseChanged, packedPoseChanged, writeCrowdPart } from './instanceLayer.js';
 import { detachHullFlash, isDirectHullFlash, rebindHullFlash } from '../hullHitFlash.js';
 import { bindSurfaceRow } from './instanceAppearance.js';
 import {
@@ -393,7 +393,7 @@ function isWarmDropRow(row) {
   return row.range?.warmDrop === true && !bindingChanged(row);
 }
 
-function drawable(row) {
+function drawable(row, body) {
   const { leaf, actor } = row;
   const adopted = row.loan && row.adopt;
   if (!(row.mask & 1) || (actor.chip && row.mask !== 1)
@@ -404,7 +404,7 @@ function drawable(row) {
       || leaf.userData.pipelinesPending || leaf.userData.geometryPending) return false;
   // A hidden branch needs no pose, pulse or winding test. On re-entry the
   // new seat forces a fresh matrix and finish even if the actor stood still.
-  const { parents, state } = actor.root.sfBody;
+  const { parents, state } = body;
   if (row.node !== 0 && (row.ordered || (state[parents[row.node]] & BODY_HIDDEN))) return false;
   // The flight matrix walk defers invisible leaves, including those hidden
   // by a carrier. Sample any turn first and finish only the deferred leaf.
@@ -666,8 +666,12 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       forget(actor, true);
       root.addEventListener('removed', actor.invalidate);
     }
+    // Geology has its own keyed instance pool. Keep its body table for
+    // matrix propagation and direct draws, without fitting or validating
+    // every rock detail a second time in the hull/pickup pass.
+    const geology = actor.type === 'asteroid' && !actor.hardware;
     const fittings = new Map();
-    const resolveSurface = createSurfaceResolver();
+    const resolveSurface = geology ? null : createSurfaceResolver();
     const hull = actor.category === 'hull';
     const motionAncestors = !demand && hull ? new Set() : null;
     const parents = [];
@@ -688,7 +692,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       animated ||= !!(groupId || data.animated || tags?.animated || tags?.motionGroup
         || data.isTurret || data.fan === true || tags?.fan || tags?.turret || tags?.drive === 'fan');
       moving ||= node !== root && (node.matrixAutoUpdate || data.animated || tags?.motionGroup);
-      if (node.isMesh || data.spacefaceInstanceProxy) {
+      if ((!geology || node.samplePickupPulse) && (node.isMesh || data.spacefaceInstanceProxy)) {
         if (motionAncestors && typeof groupId === 'string' && groupId) {
           for (let current = node; current; current = current.parent) {
             motionAncestors.add(current);
@@ -1032,21 +1036,24 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     range.lastUse = frame;
   }
 
+  function currentBody(actor) {
+    // A parked body, a new fitting and a sync outside a picture need a
+    // fresh table. The main matrix pass already solved other moving bodies.
+    const body = actor.root.sfBody;
+    if (bodyPass.scene !== scene || body.serial !== bodyPass.serial) updateBodyTable(body, false);
+    return body;
+  }
+
   function selectActor(actor, checked, contactOnly) {
     if (actor.motionAncestors && countMotionWriters(actor.motionAncestors) !== actor.motionWriters) {
       actor.dirty = true;
     }
     let rebound = actor.dirty;
     if (rebound) compile(actor);
-    let body = null;
+    let body = currentBody(actor);
+    if (!actor.rows.length) return;
     for (let i = 0; i < actor.rows.length; ++i) {
       const row = actor.rows[i];
-      // The matrix pass filled the rows of every moving body already. A parked
-      // body, a fresh fitting and a sync outside a picture fill their own.
-      if (body !== actor.root.sfBody) {
-        body = actor.root.sfBody;
-        if (bodyPass.scene !== scene || body.serial !== bodyPass.serial) updateBodyTable(body, false);
-      }
       // A still-hidden tier with no carrier seat cannot draw. Validate
       // its bindings on re-entry. Shared resource witnesses still cover
       // their visible siblings, and flash and handoff owners stay live.
@@ -1060,6 +1067,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
           return;
         }
         compile(actor);
+        body = currentBody(actor);
         rebound = true;
         i = -1;
         continue;
@@ -1069,7 +1077,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       // original mesh has exact per-leaf frustum culling, unlike the
       // all-or-nothing InstancedMesh. Leave shadow casters and multi-draw
       // (which already culls its parts) on their ordinary path.
-      if ((contactOnly && row.cullBySource && row.leaf.frustumCulled) || !drawable(row)) {
+      if ((contactOnly && row.cullBySource && row.leaf.frustumCulled) || !drawable(row, body)) {
         unseat(row);
         if (row.flash) keepHitVisible(row);
       } else if (row.index < 0) {
@@ -1170,6 +1178,19 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     }
     if (chipCapacity !== Infinity) stats.capacity = chipCapacity;
     const flying = Math.min(ghostCount, chipCapacity);
+    const liveSeats = chipCapacity - flying;
+    // Reserve the tail before writing the live prefix. One Euler/quaternion
+    // solve feeds all four chip parts, even when their prefix lengths differ.
+    for (let g = 0; g < flying; g++) {
+      const pose = composeGhostMatrix(ghosts[g], origin);
+      for (const range of buckets) {
+        const slot = Math.min(range.rows.length, liveSeats) + g;
+        ghostPart.multiplyMatrices(pose, range.localMatrix);
+        if (!packedPoseChanged(range.mesh, slot, ghostPart)) continue;
+        range.mesh.setMatrixAt(slot, ghostPart);
+        range.poses.mark(slot);
+      }
+    }
     let kept = 0;
     for (const range of active) {
       const rows = range.rows;
@@ -1189,7 +1210,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       range.lastUse = frame;
       active[kept++] = range;
       const single = count === 1 && !range.warmDrop && !(rows[0].surface && (range.mesh || range.pending));
-      const available = carrier ? chipCapacity - flying : single ? 0 : range.reserve(count);
+      const available = carrier ? liveSeats : single ? 0 : range.reserve(count);
       const written = Math.min(count, available);
       // The previous carrier can still be live while a burst grows past its
       // capacity. Only the unsubmitted rows need a private hit this pass.
@@ -1209,15 +1230,8 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         writeCrowdPart(mesh, i, row);
         transitionSlot(row, true);
       }
-      let total = written;
-      if (carrier) {
-        for (let g = 0; g < flying; g++) {
-          ghostPart.multiplyMatrices(composeGhostMatrix(ghosts[g], origin), range.localMatrix);
-          mesh.setMatrixAt(total++, ghostPart);
-        }
-        if (flying) range.poses.mark(written, flying);
-        stats.chips = written + ghostCount;
-      }
+      const total = carrier ? written + flying : written;
+      if (carrier) stats.chips = written + ghostCount;
       range.publish(total);
       stats.instances += total;
       stats.drawCalls += Array.isArray(range.material) ? range.geometry.groups.length : 1;

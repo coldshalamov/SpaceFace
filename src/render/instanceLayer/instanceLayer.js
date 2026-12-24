@@ -153,11 +153,17 @@ function disposeCarrier(mesh) {
 export function crowdPoseChanged(row) {
   const range = row.range;
   if (row.revision !== range.revision || row.index < 0) return true;
-  const mesh = range.mesh;
+  return packedPoseChanged(range.mesh, row.index, row.leaf.matrixWorld);
+}
+
+export function packedPoseChanged(mesh, slot, matrix) {
   const values = mesh.isBatchedMesh ? mesh._matricesTexture.image.data : mesh.instanceMatrix.array;
-  const elements = row.leaf.matrixWorld.elements;
-  const base = row.index * MAT;
-  for (let i = 0; i < MAT; ++i) if (values[base + i] !== Math.fround(elements[i])) return true;
+  const elements = matrix.elements;
+  const base = slot * MAT;
+  // A translating hull can carry hundreds of fittings at a fixed heading.
+  // Compare translation first, then the complete basis for turns and scale.
+  for (let i = 12; i < MAT; ++i) if (values[base + i] !== Math.fround(elements[i])) return true;
+  for (let i = 0; i < 12; ++i) if (values[base + i] !== Math.fround(elements[i])) return true;
   return false;
 }
 
