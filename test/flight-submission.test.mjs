@@ -7,6 +7,7 @@ import { flightProgramFactory, useStockProgram } from '../src/render/programTabl
 import { releaseStaticBatchGeometryForObject } from '../src/render/staticBatchGeometryCache.js';
 import { beginOpeningFirstDrawObservation } from '../src/render/residencyManager.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
+import { canonicalizeAuthoredProgramState } from '../src/render/programCanon.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
 import { ContrailTrail } from '../src/render/thruster/ribbon/contrailTrail.js';
 import {
@@ -77,6 +78,38 @@ function createContext(uniforms = [{ name: 'map', type: 0x8b5e, size: 1 }]) {
   });
   return { canvas, context, draws };
 }
+
+test('admission pins the native compiled program once across material retirement and releases it on teardown', () => {
+  const { canvas, context } = createContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context, idleProgramLimit: 0 });
+  renderer.spacefaceProgramFactory = flightProgramFactory;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera();
+  const geometry = new THREE.PlaneGeometry();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+  scene.add(mesh);
+  const links = [];
+  context.linkProgram = handle => links.push(handle);
+  function admit() {
+    canonicalizeAuthoredProgramState(scene, { retainPrograms: true });
+    const selected = new Set();
+    renderer.compile(scene, camera, scene, selected);
+    assert.equal(scene.children.length, 1);
+    assert.equal(selected.size, 1);
+    return [...selected][0];
+  }
+  const program = admit();
+  mesh.material.dispose();
+  assert.equal(program.usedTimes, 1, 'a single cache reference keeps the program alive');
+  mesh.material = new THREE.MeshBasicMaterial({ color: 0x246aff });
+  assert.equal(admit() === program, true);
+  mesh.material.dispose();
+  assert.equal(links.length, 1, 'no new link and no proxy material variant');
+  assert.equal(program.usedTimes, 1, 'no additional pin on a repeated admission');
+  geometry.dispose();
+  renderer.dispose();
+  assert.equal(program.usedTimes, 0);
+});
 
 test('adjacent crowd palette rows upload in one rectangle, with sparse float offsets and byte fallback', () => {
   const { canvas, context } = createContext();

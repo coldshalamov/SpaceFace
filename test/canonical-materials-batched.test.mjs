@@ -7,10 +7,8 @@ import {
   enforceCanonicalMaterialContract,
 } from '../src/render/canonicalMaterials.js';
 import {
-  canonicalProgramSpecimenPoolSize,
-  canonicalProgramSpecimenSignature,
-  mountCanonicalProgramSpecimens,
-  settleCanonicalProgramSpecimens,
+  canonicalProgramSpecimenSignature, canonicalizeAuthoredProgramState, canonicalProgramsLinked,
+  noteCanonicalProgramsLinked,
 } from '../src/render/programCanon.js';
 
 test('canonicalMaterials warmup group includes BatchedMesh, InstancedMesh, AlphaMask, and Opaque PBR specimens', () => {
@@ -34,7 +32,7 @@ test('canonicalMaterials warmup group includes BatchedMesh, InstancedMesh, Alpha
   assert.ok(alphaMaskCount >= 2, 'includes AlphaMask single & instanced variants');
 });
 
-test('programCanon supports BatchedMesh specimens instead of skipping them', () => {
+test('programCanon retains the live coloured BatchedMesh program and preserves its distinct layout', () => {
   const geo = new THREE.BoxGeometry(1, 1, 1);
   const mat = new THREE.MeshStandardMaterial({ name: 'SF_BatchedSpecimenTest', roughness: 0.5 });
   const batched = new THREE.BatchedMesh(1, 24, 36, mat);
@@ -43,23 +41,17 @@ test('programCanon supports BatchedMesh specimens instead of skipping them', () 
   batched.setMatrixAt(iid, new THREE.Matrix4());
   batched.setColorAt(iid, new THREE.Color(0xffffff));
 
-  const sig = canonicalProgramSpecimenSignature(mat, batched);
-  assert.ok(sig && sig.length > 0, 'BatchedMesh produces a valid canonical program signature');
-
   const root = new THREE.Group();
   root.add(batched);
-  const before = canonicalProgramSpecimenPoolSize();
-  const mount = mountCanonicalProgramSpecimens(root);
-  assert.ok(mount, 'BatchedMesh mounts a pinned canonical specimen');
-  assert.equal(mount.children.length, 1);
-  assert.equal(mount.children[0].isBatchedMesh, true, 'specimen preserves BatchedMesh program axis');
-  assert.equal(
-    canonicalProgramSpecimenSignature(mount.children[0].material, mount.children[0]),
-    sig,
-    'BatchedMesh specimen signature matches source exactly',
-  );
-  assert.equal(canonicalProgramSpecimenPoolSize(), before + 1);
-  settleCanonicalProgramSpecimens(root, mount);
+  canonicalizeAuthoredProgramState(root, { retainPrograms: true });
+  assert.equal(root.children.length, 1);
+  assert.equal(mat.sfRetainFlightProgram, true);
+  const sig = canonicalProgramSpecimenSignature(mat, batched);
+  assert.ok(sig);
+  assert.notEqual(sig, canonicalProgramSpecimenSignature(mat, new THREE.Mesh(geo, mat)));
+  noteCanonicalProgramsLinked(root);
+  assert.equal(canonicalProgramsLinked(root), true);
+  batched.dispose();
   geo.dispose();
 });
 

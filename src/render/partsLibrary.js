@@ -294,9 +294,7 @@ import { configureTransparentSinglePassSurfaces } from './transparentSinglePassP
 import {
   canonicalizeAuthoredProgramState,
   canonicalProgramsLinked,
-  mountCanonicalProgramSpecimens,
   noteCanonicalProgramsLinked,
-  settleCanonicalProgramSpecimens,
 } from './programCanon.js';
 import { installWorldSitePresentation } from './worldSitePresentation.js';
 import { resolveCollisionProxyManifest, effectiveCorridorBearingDeg } from '../data/collisionProxyManifests.js';
@@ -10447,7 +10445,7 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   };
   await pacePolicyWalk(() => configureRealtimeCanopyMaterials(root));
   await pacePolicyWalk(() => configureTransparentSinglePassSurfaces(root));
-  await pacePolicyWalk(() => canonicalizeAuthoredProgramState(root));
+  await pacePolicyWalk(() => canonicalizeAuthoredProgramState(root, { retainPrograms: true }));
   // Flight only: loading owns its own census. A stock reserve needs the full receipt.
   if (options.yieldBetweenGpuStages === true && options.deferFoundryColor !== true
       && options.isBodyOnCard?.(root) === true) {
@@ -10457,17 +10455,10 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
     return { skipped: false, pipelines: onCard, gpuResidency: onCard,
       policiesMs: Math.round(policiesMs), compileMs: 0, residencyMs: 0 };
   }
-  // Repeat-archetype early lane: the three canonicalization walks above have already fixed this
-  // root's program axes. If every program it needs is linked from an earlier admission, the
-  // remaining specimen/twin mounts are cache-hit binds and must not each pay a present yield.
-  // One yield for the whole group replaces four to six frames of serialized queue wall-time.
-  // The late check below still covers axes that only became provable after those mounts.
-  const residentProgramLaneEarly = options.yieldBetweenGpuStages === true
-    && canonicalProgramsLinked(root);
-  if (residentProgramLaneEarly) options.yieldBetweenGpuStages = false;
-  // Retained program specimens ride this admission's own compile (cache-hit binds, no extra
-  // links) and keep each covered program key alive after the boundary's materials release.
-  const programSpecimenMount = await pacePolicyWalk(() => mountCanonicalProgramSpecimens(root));
+  // An already linked root can also skip pacing the parked instanced twins.
+  if (options.yieldBetweenGpuStages === true && canonicalProgramsLinked(root)) {
+    options.yieldBetweenGpuStages = false;
+  }
   // A parked render-package pool candidate stays a direct draw until a second same-key owner
   // promotes it â€” the deferred chunk then links the USE_INSTANCING program variant wherever
   // that promotion lands, in-flight for mid-round traffic hulls (frame-solid
@@ -10478,16 +10469,8 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
   const poolCandidateTwinMount = await pacePolicyWalk(
     () => mountPackagePoolCandidateInstancedTwins(root),
   );
-  // Resident-program fast lane: canonicalization and the specimen mounts above have fixed
-  // this boundary's program axes, so a repeat-archetype subject (the swarm crowd, traffic
-  // families) can now prove every program it needs already linked through an earlier
-  // admission. Its remaining stages are cache-hit binds and bookkeeping â€” pacing them
-  // across presents only serializes seconds of queue wall-time behind the flight lane.
-  // The verdict lives on the job's own options so the compile, residency, publication
-  // and commit/dispose legs all unpace for this subject only.
-  if (options.yieldBetweenGpuStages === true && canonicalProgramsLinked(root)) {
-    options.yieldBetweenGpuStages = false;
-  }
+  // Only the twin mount can introduce more program axes here. A missing
+  // signature on the root cannot become linked by adding more children.
   const tier1 = tier1CausalCounters();
   if (tier1) {
     tier1.countPipelinePreparation('material-policies', 1);
@@ -10502,7 +10485,6 @@ export async function prepareAuthoredVisualPipelines(root, options = {}, phaseOb
       ? await waitForAuthoredGpuSettlement(preparePipelines(root), options)
       : { skipped: true, reason: 'pipeline compiler unavailable' };
   } finally {
-    settleCanonicalProgramSpecimens(root, programSpecimenMount);
     settlePackagePoolCandidateInstancedTwins(root, poolCandidateTwinMount);
   }
   const compileMs = Math.max(0, monotonicNow() - compileStartedAtMs);

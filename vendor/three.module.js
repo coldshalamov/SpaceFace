@@ -8201,6 +8201,9 @@ function WebGLPrograms( renderer, extensions, capabilities, bindingStates, clipp
 	const programs = [];
 	const programsMap = new Map();
 	const idlePrograms = new Map();
+	// SpaceFace: pin each admitted source once instead of manufacturing and
+	// binding up to 512 duplicate materials, meshes and attribute layouts.
+	const authoredPrograms = new Set();
 	// MEMORY-2: accidental cache-key splits must not compile duplicate byte-identical GLSL.
 	// Aliases remember which canonical cache key a split key resolved to even while the canonical
 	// program is idle-cached; shaderSourcePrograms is the final-GLSL canonical index.
@@ -8832,6 +8835,7 @@ function WebGLPrograms( renderer, extensions, capabilities, bindingStates, clipp
 		const abandoned = cache.abandonedPrograms ??= new WeakSet();
 		if ( abandoned.has( program ) ) return false;
 		abandoned.add( program );
+		authoredPrograms.delete( program );
 		const index = programs.indexOf( program );
 		const idle = idlePrograms.get( program.cacheKey ) === program;
 		const source = shaderSourcePrograms.get( program.shaderSourceKey ) === program;
@@ -8916,6 +8920,16 @@ function WebGLPrograms( renderer, extensions, capabilities, bindingStates, clipp
 
 	}
 
+	function retainAuthoredProgram( program ) {
+
+		// Declared recipes already hold a context-lifetime reference.
+		if ( authoredPrograms.size >= 512 || authoredPrograms.has( program ) ||
+			program.cacheKey.startsWith( 'flight:declared:' ) ) return;
+		authoredPrograms.add( program );
+		++ program.usedTimes;
+
+	}
+
 	function releaseProgram( program ) {
 
 		if ( cache.abandonedPrograms?.has( program ) ) return;
@@ -8962,6 +8976,8 @@ function WebGLPrograms( renderer, extensions, capabilities, bindingStates, clipp
 
 	function dispose() {
 
+		for ( const program of authoredPrograms ) releaseProgram( program );
+		authoredPrograms.clear();
 		for ( const program of idlePrograms.values() ) destroyProgram( program );
 		idlePrograms.clear();
 		programsMap.clear();
@@ -8984,6 +9000,7 @@ function WebGLPrograms( renderer, extensions, capabilities, bindingStates, clipp
 		getUniforms: getUniforms,
 		acquireProgram: acquireProgram,
 		releaseProgram: releaseProgram,
+		retainAuthoredProgram: retainAuthoredProgram,
 		abandonDeadProgram: abandonDeadProgram,
 		abandonedPrograms: null,
 		releaseShaderCache: releaseShaderCache,
@@ -18763,6 +18780,11 @@ class WebGLRenderer {
 		function prepareVariant( material, scene, object, programs ) {
 
 			const program = getProgram( material, scene, object );
+			if ( program && material.sfRetainFlightProgram === true && _this.spacefaceProgramFactory ) {
+
+				programCache.retainAuthoredProgram( program );
+
+			}
 			if ( programs && program ) programs.add( program );
 
 		}
