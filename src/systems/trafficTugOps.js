@@ -3,12 +3,16 @@
 import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { hash32 } from '../core/rng.js';
 import { makeShipEntitySpec } from './ships.js';
-import { forEachJobInteractable } from '../world/livingWorldViews.js';
+import { queryTagMembers, registerEntityTag } from '../core/entityQuery.js';
+import { forEachJobInteractable, isJobInteractable } from '../world/livingWorldViews.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { NPC_JOB_PHASE } from './npcJobs.js';
 import { firstMinuteQuiet } from '../onboarding/openingQuiet.js';
 import { CHARON_SUPPLY } from '../world/charonSupplyReadout.js';
 import { CIVILIAN_MANIFEST_PAYLOAD_TYPE, MAX_GENERAL_SALVORS_PER_SECTOR, MAX_YARD_TUGS_PER_SECTOR, PINNED_BODY_MASS, TOWABLE_BODY_MIN_RADIUS_WU, TRAFFIC_ROLES, YARD_TUG_LOT, factionHullFor, stationIdentity } from './traffic.js';
+
+// yardTugLot is stamped at spawn, before the entity enters the index.
+const YARD_LOT = registerEntityTag('yardTugLot', e => e.data?.yardTugLot === true);
 
 export const trafficTugOps = {
   // ── Yard tugs: the ordinary-life tow (PQ-143.01) ───────────────────────────────────────────────
@@ -298,26 +302,29 @@ export const trafficTugOps = {
   // completed at the yard, or the tug that was hired for it is gone. A lot the PLAYER is working
   // (its pool already opened) is left alone — that is their salvage now, not the yard's freight.
   _retireDeliveredYardTugLots() {
-    const byId = this.state.npcJobs && this.state.npcJobs.byId;
-    forEachJobInteractable(this.state, (ent) => {
-      if (!ent.data || ent.data.yardTugLot !== true) return;
-      if (ent.data.npcTowedByJobId != null) {
-        // Under tow: alive by definition, and its owning job is the authority.
-        const owner = ent.data.npcTowedByJobId;
-        if (byId && byId[owner]) return;
-      }
-      let owned = false;
-      for (const rec of this.state.traffic.freighters || []) {
-        if (!rec || rec.role !== 'tug') continue;
-        const tug = this.state.entities && this.state.entities.get && this.state.entities.get(rec.id);
-        if (!tug || tug.alive === false || !tug.data || !tug.data.jobId) continue;
-        const entry = byId && byId[tug.data.jobId];
-        const payload = entry && entry.job && entry.job.payload;
-        if (payload && payload.towTargetId === ent.id) { owned = true; break; }
-      }
-      if (owned) return;
-      this._despawnYardTugLot(ent);
-    });
+    // The yard hires one tug. An imported sector with several outstanding
+    // lots still retires them in legacy lane order across despawn callbacks.
+    const byId = this.state.npcJobs?.byId;
+    const lots = queryTagMembers(this.state, YARD_LOT, this._yardLotScratch ||= []);
+    if (!lots.size && !lots.length) return;
+    if ((lots.size ?? lots.length) > 1) {
+      forEachJobInteractable(this.state, ent => {
+        if (ent.data?.yardTugLot === true) this._retireYardLot(ent, byId);
+      });
+    } else {
+      for (const ent of lots) if (isJobInteractable(ent)) this._retireYardLot(ent, byId);
+    }
+  },
+
+  _retireYardLot(ent, byId) {
+    if (ent.data.npcTowedByJobId != null && byId?.[ent.data.npcTowedByJobId]) return;
+    for (const rec of this.state.traffic.freighters || []) {
+      if (rec?.role !== 'tug') continue;
+      const tug = this.state.entities?.get?.(rec.id);
+      if (tug?.alive === false || !tug?.data?.jobId) continue;
+      if (byId?.[tug.data.jobId]?.job?.payload?.towTargetId === ent.id) return;
+    }
+    this._despawnYardTugLot(ent);
   },
 
   _dispatchGeneralSalvors(sectorId) {

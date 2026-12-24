@@ -14,7 +14,7 @@
 // - Near miss plant evaluates passes within a ship length (clearance <= 24 wu) at speed.
 // - General horn ladder (trafficNearMiss) handles wider passes (up to 42 wu).
 
-import { hash32 } from '../core/rng.js';
+import { TRAFFIC_PASS_TUNING, predictTrafficPass, trafficPassSwerve } from './trafficPass.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isShipDisabled, isSurvivalCohort, stationIdentity } from './traffic.js';
 
@@ -23,17 +23,9 @@ export const NEAR_MISS_FLASH_EVENT = 'traffic:nearMissFlash';
 export const NEAR_MISS_REPORT_EVENT = 'traffic:nearMissReported';
 
 export const NEAR_MISS_PLANT_TUNING = Object.freeze({
-  minPlayerSpeedWu: 80,   // player must be moving at speed
-  minRelSpeedWu: 110,     // closing / crossing speed
+  ...TRAFFIC_PASS_TUNING,
   shipLengthWu: 24,       // clearance within one ship-length (~24 wu)
-  lookAheadS: 0.9,        // approach trajectory lookahead
-  lookBackS: 0.25,        // approach trajectory lookback
-  maxRangeWu: 260,        // maximum evaluation range
-  swerveS: 1.2,           // swerve duration
-  swerveYawRad: 0.75,     // swerve nose turn angle clamp
   flashDurationS: 2.0,    // how long the lamps flash
-  hullCooldownS: 3.5,     // cooldown between passes on the same hull
-  memoryS: 45,            // memory window for repeat passes to escalate
   reportThreshold: 3,     // the third pass triggers the report
   memoryCap: 64,          // bounded memory cap
 });
@@ -45,17 +37,6 @@ export const NEAR_MISS_CONTROL_LOG = 'CONTROL: reckless flight report logged.';
 function finite(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
-}
-
-function reachOf(entity) {
-  return Math.max(0, finite(entity && entity.radius, 0));
-}
-
-function wrapAngle(a) {
-  let x = a;
-  while (x > Math.PI) x -= Math.PI * 2;
-  while (x < -Math.PI) x += Math.PI * 2;
-  return x;
 }
 
 /**
@@ -93,67 +74,12 @@ export function isNearMissPlantEligible(entity, rec = null, state = null) {
   return true;
 }
 
-/**
- * Pure trajectory prediction: evaluates whether the player passes a civilian within a ship length at speed.
- * Returns pass geometry or null.
- */
 export function predictNearMissPlantPass(player, hull, tuning = NEAR_MISS_PLANT_TUNING) {
-  if (!player || !hull || !player.pos || !hull.pos) return null;
-
-  const pvx = finite(player.vel && player.vel.x);
-  const pvz = finite(player.vel && player.vel.z);
-  const playerSpeed = Math.hypot(pvx, pvz);
-  if (!(playerSpeed >= tuning.minPlayerSpeedWu)) return null;
-
-  const rx = finite(player.pos.x) - finite(hull.pos.x);
-  const rz = finite(player.pos.z) - finite(hull.pos.z);
-  const dist = Math.hypot(rx, rz);
-  if (!(dist <= tuning.maxRangeWu)) return null;
-
-  const vx = pvx - finite(hull.vel && hull.vel.x);
-  const vz = pvz - finite(hull.vel && hull.vel.z);
-  const rel2 = vx * vx + vz * vz;
-  const relSpeed = Math.sqrt(rel2);
-  if (!(relSpeed >= tuning.minRelSpeedWu)) return null;
-
-  const tca = -(rx * vx + rz * vz) / rel2;
-  if (!(tca >= -tuning.lookBackS && tca <= tuning.lookAheadS)) return null;
-
-  const cx = rx + vx * tca;
-  const cz = rz + vz * tca;
-  const missWu = Math.hypot(cx, cz);
-  const reach = reachOf(hull) + reachOf(player);
-  const clearanceWu = missWu - reach;
-
-  // Must pass within a ship-length
-  if (!(clearanceWu <= tuning.shipLengthWu)) return null;
-
-  return { relSpeed, playerSpeed, tca, missWu, clearanceWu, cx, cz, vx, vz, dist };
+  return predictTrafficPass(player, hull, tuning, true);
 }
 
-/**
- * Calculates evasive jink intent away from the approaching player pass line.
- */
 export function swerveForNearMissPlant(hull, pass, seed, tuning = NEAR_MISS_PLANT_TUNING) {
-  const heading = finite(hull && hull.rot, 0);
-  let ex = -finite(pass && pass.cx);
-  let ez = -finite(pass && pass.cz);
-  let len = Math.hypot(ex, ez);
-  if (!(len > 1e-3)) {
-    const vx = finite(pass && pass.vx);
-    const vz = finite(pass && pass.vz);
-    const vlen = Math.hypot(vx, vz) || 1;
-    const side = (hash32(seed == null ? 0 : seed, 'nearMissSide', String(hull && hull.id)) & 1) ? 1 : -1;
-    ex = (-vz / vlen) * side;
-    ez = (vx / vlen) * side;
-    len = 1;
-  }
-  ex /= len;
-  ez /= len;
-  const escape = Math.atan2(ez, ex);
-  const turn = Math.max(-tuning.swerveYawRad, Math.min(tuning.swerveYawRad, wrapAngle(escape - heading)));
-  const lateral = ex * -Math.sin(heading) + ez * Math.cos(heading);
-  return { aim: heading + turn, strafe: lateral >= 0 ? 1 : -1 };
+  return trafficPassSwerve(hull, pass, seed, tuning, 'nearMissSide');
 }
 
 export const nearMissPlantOps = {
@@ -222,13 +148,9 @@ export const nearMissPlantOps = {
       return !!this._routeIntent(e, memory.strafe, 1, false, memory.aim, false);
     }
 
-    if (!player || player.alive === false || !isNearMissPlantEligible(e, rec, state)) {
-      return false;
-    }
-
+    if (!player || player.alive === false) return false;
     const pass = predictNearMissPlantPass(player, e);
-    if (!pass) return false;
-
+    if (!pass || !isNearMissPlantEligible(e, rec, state)) return false;
     const row = this._nearMissPlantMemoryFor(e, now);
     if (now - row.lastAt < NEAR_MISS_PLANT_TUNING.hullCooldownS) {
       return false;

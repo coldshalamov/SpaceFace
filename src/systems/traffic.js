@@ -1753,7 +1753,7 @@ export const traffic = {
   // First claim wins for both the authored cast and ambient traffic. Direct calls give
   // each reaction a stable call site in the per-pilot loop.
   _runTrafficPlantReactions(e, rec, stations, state, player) {
-    return !!(this._reactRoadRage(e, rec, stations, state, player)
+    return !!((this._roadRageMem?.size && this._reactRoadRage(e, rec, stations, state, player))
       || this._reactTailgater(e, rec, stations, state, player)
       || (this._rubberneckersMemory?.size && this._reactRubberneckers(e, rec, stations, state, player))
       || this._reactNearMissPlant(e, rec, stations, state, player)
@@ -1771,7 +1771,7 @@ export const traffic = {
       || (e.data?.plantsSweepSquad === true && this._reactSweepingLine(e, rec, stations, state, player))
       || this._reactWrongWay(e, rec, stations, state, player)
       || this._reactGutterRun(e, rec, stations, state, player)
-      || this._reactLesson(e, rec, stations, state, player)
+      || ((this._lessonRun || this._lessonArmed) && this._reactLesson(e, rec, stations, state, player))
       || this._reactUmbrella(e, rec, stations, state, player)
       || this._reactSpareKit(e, rec, stations, state, player)
       || this._reactWake(e, rec, stations, state, player)
