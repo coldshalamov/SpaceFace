@@ -211,24 +211,6 @@ export function createBodyTable(nodes, parents) {
     state: new Uint8Array(nodes.length), serial: -1 };
 }
 
-// A part's matrix never projects, so its bottom row stays 0 0 0 1 and the terms
-// that multiply by it drop out of the ordinary product unchanged.
-function placePart(out, a, b) {
-  const a0 = a[0], a1 = a[1], a2 = a[2], a4 = a[4], a5 = a[5], a6 = a[6], a8 = a[8], a9 = a[9], a10 = a[10];
-  for (let c = 0; c < 12; c += 4) {
-    const x = b[c], y = b[c + 1], z = b[c + 2];
-    out[c] = a0 * x + a4 * y + a8 * z;
-    out[c + 1] = a1 * x + a5 * y + a9 * z;
-    out[c + 2] = a2 * x + a6 * y + a10 * z;
-    out[c + 3] = 0;
-  }
-  const x = b[12], y = b[13], z = b[14];
-  out[12] = a0 * x + a4 * y + a8 * z + a[12];
-  out[13] = a1 * x + a5 * y + a9 * z + a[13];
-  out[14] = a2 * x + a6 * y + a10 * z + a[14];
-  out[15] = 1;
-}
-
 export function updateBodyTable(body, force) {
   const { nodes, parents, own, state } = body;
   body.serial = bodyPass.serial;
@@ -263,7 +245,7 @@ export function updateBodyTable(body, force) {
       continue;
     }
     if (node.matrixWorldAutoUpdate || node.userData.sfStaticWorld === true) {
-      if (node.parent) placePart(node.matrixWorld.elements, node.parent.matrixWorld.elements, node.matrix.elements);
+      if (node.parent) node.matrixWorld.multiplyMatrices(node.parent.matrixWorld, node.matrix);
       else node.matrixWorld.copy(node.matrix);
     }
     node.matrixWorldNeedsUpdate = false;

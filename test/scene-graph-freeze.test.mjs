@@ -24,6 +24,27 @@ test('vendored add()/attach() clear sfMatrixFrozen up the ancestor chain', () =>
   assert.match(SRC, /spacefaceUnfreezeStaticAncestors/);
 });
 
+test('affine transforms and projected products retain winding and allow aliased operands', () => {
+  const parent = new THREE.Matrix4().makeRotationY(0.44).setPosition(125, 6, -71);
+  const part = new THREE.Matrix4().set(-2, 1, 0, 12, 0, 3, 0, -1, 0, 0, 5, 4, 0, 0, 0, 1);
+  const projection = new THREE.PerspectiveCamera(58, 16 / 9, 1, 750).projectionMatrix;
+  assert.equal(part.determinant(), -30);
+  assert.equal(new THREE.Matrix4().makeScale(0, 3, 1).determinant(), 0);
+  for (const [left, right] of [[parent, part], [projection, parent], [part, projection]]) {
+    const expected = Array.from({ length: 16 }, (_, index) => {
+      let value = 0;
+      for (let k = 0; k < 4; k++) {
+        value += left.elements[4 * k + (index & 3)] * right.elements[(index & ~3) + k];
+      }
+      return value;
+    });
+    for (const product of [left.clone().multiply(right), right.clone().premultiply(left)]) {
+      assert.ok(product.elements.every((v, i) => v === expected[i]));
+      assert.ok(Math.abs(product.determinant() - left.determinant() * right.determinant()) < 1e-10);
+    }
+  }
+});
+
 function visitCounts(root) {
   const counts = new Map();
   root.traverse((node) => {

@@ -14,6 +14,9 @@
  *  it was bound with, so a define round trip keeps src/render/programTable.js effect stamps.
  *
  * Scene graph and matrices
+ *  - WebGLGeometries tracks the last upload frame at registration. WebGLBindingStates
+ *    passes the current index binding through to indexed and multi-draw submission.
+ *  - three.core.js shortens affine Matrix4 products and winding tests for world and view transforms.
  *  - Object3D.castShadow accessor, _shadowCasterRegistry, eachShadowCaster, exported
  *    spacefaceShadowCastersIn: shadow maps walk a caster registry, not the scene (Pole E).
  *    userData.sfShadowCastSubset narrows it: src/render/shadowDepthAdmission.js.
@@ -714,30 +717,32 @@ function WebGLAttributes( gl, info, renderer ) {
 
 		if ( attribute.isInterleavedBufferAttribute ) attribute = attribute.data;
 
+		// SpaceFace: return the same resolved binding that the VAO and indexed
+		// draw need, including the first upload and external buffer changes.
+		let data = buffers.get( attribute );
+
 		if ( attribute.isGLBufferAttribute ) {
 
-			const cached = buffers.get( attribute );
+			if ( ! data || data.version < attribute.version ) {
 
-			if ( ! cached || cached.version < attribute.version ) {
-
-				buffers.set( attribute, {
+				data = {
 					buffer: attribute.buffer,
 					type: attribute.type,
 					bytesPerElement: attribute.elementSize,
 					version: attribute.version
-				} );
+				};
+				buffers.set( attribute, data );
 
 			}
 
-			return;
+			return data;
 
 		}
 
-		const data = buffers.get( attribute );
-
 		if ( data === undefined ) {
 
-			buffers.set( attribute, createBuffer( attribute, bufferType ) );
+			data = createBuffer( attribute, bufferType );
+			buffers.set( attribute, data );
 
 		} else if ( data.version < attribute.version ) {
 
@@ -766,6 +771,8 @@ function WebGLAttributes( gl, info, renderer ) {
 			data.version = attribute.version;
 
 		}
+
+		return data;
 
 	}
 
@@ -2100,28 +2107,26 @@ function WebGLBindingStates( gl, attributes ) {
 
 		}
 
-		const updateBuffers = needsUpdate( object, geometry, program, index );
+		const updateBuffers = forceUpdate || needsUpdate( object, geometry, program, index );
 		if ( updateBuffers ) saveCache( object, geometry, program, index );
 
-		if ( index !== null ) {
+		const binding = index !== null ? attributes.update( index, gl.ELEMENT_ARRAY_BUFFER ) : null;
 
-			attributes.update( index, gl.ELEMENT_ARRAY_BUFFER );
-
-		}
-
-		if ( updateBuffers || forceUpdate ) {
+		if ( updateBuffers ) {
 
 			forceUpdate = false;
-
 			setupVertexAttributes( object, material, program, geometry );
 
-			if ( index !== null ) {
+		}
 
-				gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, attributes.get( index ).buffer );
+		// The attribute can keep its identity while its backing GL buffer changes.
+		if ( binding && ( updateBuffers || currentState.indexBuffer !== binding.buffer ) ) {
 
-			}
+			gl.bindBuffer( gl.ELEMENT_ARRAY_BUFFER, binding.buffer );
 
 		}
+		currentState.indexBuffer = binding?.buffer;
+		return binding;
 
 	}
 
@@ -4714,31 +4719,41 @@ function WebGLGeometries( gl, attributes, info, bindingStates, disposeListeners 
 
 	}
 
-	function get( object, geometry ) {
+	// SpaceFace: one renderer-local entry both owns the disposal subscription
+	// and records the upload frame. Private admission uploads leave no frame
+	// receipt, so a refill before the next real draw is never suppressed.
+	function update( geometry, frame = - 1 ) {
 
-		if ( geometries[ geometry.id ] === true ) return geometry;
+		const id = geometry.id;
+		const prior = geometries[ id ];
+		if ( prior === frame && frame !== - 1 ) return;
+		if ( prior === undefined ) {
 
-		geometry.addEventListener( 'dispose', onGeometryDispose );
+			geometry.addEventListener( 'dispose', onGeometryDispose );
+			info.memory.geometries ++;
+			geometries[ id ] = - 1;
 
-		geometries[ geometry.id ] = true;
+		}
 
-		info.memory.geometries ++;
+		// An interleaved vertex page backs several consecutive attributes.
+		// Update that buffer once. Index ownership stays with the VAO.
+		const inputs = geometry.attributes;
+		let previous = null;
+		for ( const name in inputs ) {
 
-		return geometry;
+			const input = inputs[ name ];
+			const owner = input.isInterleavedBufferAttribute ? input.data : input;
+			if ( owner !== previous ) attributes.update( owner, gl.ARRAY_BUFFER );
+			previous = owner;
+
+		}
+		if ( geometries[ id ] !== undefined ) geometries[ id ] = frame;
 
 	}
 
-	function update( geometry ) {
+	function invalidate( geometry ) {
 
-		const geometryAttributes = geometry.attributes;
-
-		// Updating index buffer in VAO now. See WebGLBindingStates.
-
-		for ( const name in geometryAttributes ) {
-
-			attributes.update( geometryAttributes[ name ], gl.ARRAY_BUFFER );
-
-		}
+		if ( geometries[ geometry.id ] !== undefined ) geometries[ geometry.id ] = - 1;
 
 	}
 
@@ -4839,7 +4854,7 @@ function WebGLGeometries( gl, attributes, info, bindingStates, disposeListeners 
 
 	return {
 
-		get: get,
+		invalidate: invalidate,
 		update: update,
 
 		getWireframeAttribute: getWireframeAttribute
@@ -5193,10 +5208,8 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 
 		for ( const geometry of buffers ) {
 
-			geometries.get( null, geometry );
 			geometries.update( geometry );
 			if ( geometry.index ) attributes.update( geometry.index, gl.ELEMENT_ARRAY_BUFFER );
-			updateMap.delete( geometry );
 
 		}
 
@@ -5217,17 +5230,7 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 		const frame = info.render.frame;
 
 		const geometry = object.geometry;
-		const buffergeometry = geometries.get( object, geometry );
-
-		// Update once per frame
-
-		if ( updateMap.get( buffergeometry ) !== frame ) {
-
-			geometries.update( buffergeometry );
-
-			updateMap.set( buffergeometry, frame );
-
-		}
+		geometries.update( geometry, frame );
 
 		if ( object.isInstancedMesh ) updateInstances( object, frame );
 
@@ -5245,7 +5248,7 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 
 		}
 
-		return buffergeometry;
+		return geometry;
 
 	}
 
@@ -5275,7 +5278,7 @@ function WebGLObjects( gl, geometries, attributes, bindingStates, info, disposeL
 		initBuffers: initBuffers,
 		invalidateGeometry( geometry, emptyRecord ) {
 
-			updateMap.delete( geometry );
+			geometries.invalidate( geometry );
 			if ( emptyRecord ) {
 
 				if ( attributes.get( emptyRecord )?.size === 0 ) attributes.remove( emptyRecord );
@@ -18629,14 +18632,10 @@ class WebGLRenderer {
 
 			//
 
-			bindingStates.setup( object, material, program, geometry, index );
-
-			let attribute;
+			const attribute = bindingStates.setup( object, material, program, geometry, index );
 			let renderer = bufferRenderer;
 
 			if ( index !== null ) {
-
-				attribute = attributes.get( index );
 
 				renderer = indexedBufferRenderer;
 				renderer.setIndex( attribute );
@@ -18697,7 +18696,7 @@ class WebGLRenderer {
 					const starts = object._multiDrawStarts;
 					const counts = object._multiDrawCounts;
 					const drawCount = object._multiDrawCount;
-					const bytesPerElement = index ? attributes.get( index ).bytesPerElement : 1;
+					const bytesPerElement = attribute ? attribute.bytesPerElement : 1;
 					const uniforms = properties.get( material ).currentProgram.getUniforms();
 					for ( let i = 0; i < drawCount; i ++ ) {
 
