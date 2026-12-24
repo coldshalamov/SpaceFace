@@ -844,24 +844,34 @@ function layoutOf(draw) {
 export function flightBindings(roots, leavesOnly = false) {
   const seen = new Map();
   const draws = [];
-  const nodes = new Set();
-  const stack = [...roots];
+  // The missing-layout pass already deduplicated leaves. A single layout per
+  // material is by far the common case, so allocate a Set only for a second.
+  const nodes = leavesOnly ? null : new Set();
+  function firstUse(material, layout) {
+    if (!material) return false;
+    const prior = seen.get(material);
+    if (prior === layout) return false;
+    if (prior === undefined) seen.set(material, layout);
+    else if (typeof prior === 'number') seen.set(material, new Set([prior, layout]));
+    else if (prior.has(layout)) return false;
+    else prior.add(layout);
+    return true;
+  }
+  const stack = Array.from(roots);
   while (stack.length) {
     const draw = stack.pop();
-    if (!draw || nodes.has(draw)) continue;
-    nodes.add(draw);
-    if (!leavesOnly && draw.children) for (const child of draw.children) stack.push(child);
+    if (!draw || nodes?.has(draw)) continue;
+    if (nodes) {
+      nodes.add(draw);
+      if (draw.children) for (const child of draw.children) stack.push(child);
+    }
     if (!draw.material || !draw.geometry || !(draw.isMesh || draw.isLine || draw.isPoints || draw.isSprite)) continue;
     const layout = layoutOf(draw);
+    const material = draw.material;
     let fresh = false;
-    for (const material of Array.isArray(draw.material) ? draw.material : [draw.material]) {
-      if (!material) continue;
-      let layouts = seen.get(material);
-      if (!layouts) seen.set(material, layouts = new Set());
-      if (layouts.has(layout)) continue;
-      layouts.add(layout);
-      fresh = true;
-    }
+    if (Array.isArray(material)) {
+      for (const m of material) if (firstUse(m, layout)) fresh = true;
+    } else fresh = firstUse(material, layout);
     if (fresh) draws.push(draw);
   }
   return {

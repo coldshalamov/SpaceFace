@@ -18926,6 +18926,8 @@ class WebGLRenderer {
 		// SpaceFace needs every selected variant, including cached back faces and
 		// mixed instance layouts sharing a material. A material has only one currentProgram.
 		this.compile.collectsPrograms = true;
+		// SpaceFace can budget a streamed traversal from each visit's selection.
+		this.compile.selectsDuringTraversal = true;
 
 		// compileAsync
 

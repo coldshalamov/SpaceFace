@@ -69,6 +69,38 @@ function slicedPace(clock, order, afterConsultation = () => {}) {
   return { pace, counts };
 }
 
+test('streamed compilation budgets distinct links after a long run of cached materials', async () => {
+  const scene = bindingScene(80);
+  const expected = flightBindings([scene]).draws;
+  const { renderer, issued } = issueRenderer([], () => {});
+  const shared = { program: {}, isReady: () => true, getUniforms() {} };
+  const turns = [];
+  let active = 0, max = 0;
+  renderer.compile = (view, camera, lights, selected) => {
+    const before = issued.length;
+    view.traverse(draw => {
+      issued.push(draw);
+      if (issued.length <= 68) selected.add(shared);
+      else {
+        max = Math.max(max, ++active);
+        let linked = false;
+        selected.add({ program: {}, isReady() {
+          if (!linked) { active--; linked = true; }
+          return true;
+        }, getUniforms() {} });
+      }
+    });
+    turns.push(issued.length - before);
+  };
+  renderer.compile.collectsPrograms = renderer.compile.selectsDuringTraversal = true;
+  const receipt = await prepareFlightPrograms(renderer, 'flight', {}, scene, [scene]);
+  assert.equal(receipt.table, 13);
+  assert.ok(issued.length === expected.length && issued.every((draw, i) => draw === expected[i]));
+  assert.ok(Math.max(...turns) > 8, 'cached materials amortize device turns');
+  assert.ok(max > 0 && max <= 3, 'a cache-hit streak cannot oversubscribe the compiler');
+  assert.equal(renderer.getRenderTarget(), 'screen');
+});
+
 test('a program-table issue no longer buys a presented-frame yield for the device turn it already waited for', async () => {
   // Forty bindings: three a turn while a new program is linking, then eight: seven turns, six idle 4 ms hops
   // between them. A clock that ran through the hops read 4 ms by the second turn and 8 ms by the third.

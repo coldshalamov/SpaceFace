@@ -3141,37 +3141,62 @@ function programDraws(subject) {
 
 function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace, stats = null) {
   const draws = native && subject.traverse ? programDraws(subject) : null;
+  const feedback = native && renderer.compile.selectsDuringTraversal;
   const known = new Set();
-  // Most bodies reuse a linked program and cost nothing to walk: go carefully only while new ones appear.
+  const started = [];
   let first = 0, linkingNow = true;
+  function variants(draw) {
+    const m = draw.material;
+    return m?.transparent && m.side === THREE.DoubleSide && m.forceSinglePass === false ? 2 : 1;
+  }
+  function traverseVisible(visit) {
+    if (subject !== scene) subject.traverseVisible?.(visit);
+  }
   return issueProgramSlices(gl, turn => {
     if (stats) stats.issueTurns++;
     if (!active()) return true;
     let chunk = subject;
     if (draws?.length) {
-      const room = linkRoom(gl, turn);
+      let room = linkRoom(gl, turn);
       if (!room) return 'wait';
-      const limit = Math.min(deviceBudgetRemaining(turn), linkingNow ? Math.max(2, room) : Infinity);
-      let end = first, units = 0;
-      while (end < draws.length) {
-        // A body can be torn down between the call and its turn.
-        const mat = draws[end].material;
-        const cost = mat?.transparent && mat.side === THREE.DoubleSide && mat.forceSinglePass === false ? 2 : 1;
-        if (units + cost > limit) break;
-        units += cost;
-        end++;
+      if (feedback) {
+        // Three selects and records each face synchronously inside visit().
+        // Charge a unit per novel program but only one for eight cache hits.
+        // Still check elapsed CPU time and reserve BOTH faces before a visit.
+        if (variants(draws[first]) > room) return 'wait';
+        if (variants(draws[first]) > deviceBudgetRemaining(turn)) return false;
+        chunk = { traverseVisible, traverse(visit) {
+          let cached = 0;
+          while (first < draws.length) {
+            const cost = variants(draws[first]);
+            if (cost > room || cost > deviceBudgetRemaining(turn)) break;
+            const before = programs.size;
+            visit(draws[first++]);
+            const selected = programs.size - before;
+            room -= selected;
+            if (selected) turn.queries += selected;
+            else if ((cached++ & 7) === 0) turn.queries++;
+          }
+        } };
+      } else {
+        // Older compile adapters report only at batch end.
+        const limit = Math.min(deviceBudgetRemaining(turn), linkingNow ? Math.max(2, room) : Infinity);
+        let end = first, units = 0;
+        while (end < draws.length) {
+          const cost = variants(draws[end]);
+          if (units + cost > limit) break;
+          units += cost;
+          end++;
+        }
+        if (first === end) return false;
+        turn.queries += units;
+        if (first || end < draws.length) {
+          const slice = draws.slice(first, end);
+          chunk = { draws: slice, materials: subject.materials, traverseVisible,
+            traverse(visit) { for (const draw of slice) visit(draw); } };
+        }
+        first = end;
       }
-      if (first === end) return false;
-      turn.queries += units;
-      if (first || end < draws.length) {
-        const slice = draws.slice(first, end);
-        chunk = {
-          draws: slice, materials: subject.materials,
-          traverse(visit) { for (const draw of slice) visit(draw); },
-          traverseVisible(visit) { if (subject !== scene) subject.traverseVisible?.(visit); },
-        };
-      }
-      first = end;
     } else turn.queries++;
 
     // Even a retry can run between two presented frames. Borrow the target
@@ -3185,10 +3210,16 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
       renderer.setRenderTarget?.(target);
       if (native) {
         renderer.compile(chunk, camera, scene, programs);
-        const started = [];
-        for (const program of programs) if (!known.has(program)) { known.add(program); if (typeof program?.isReady === 'function') started.push(program); }
+        started.length = 0;
+        if (known.size !== programs.size) {
+          for (const program of programs) {
+            if (known.has(program)) continue;
+            known.add(program);
+            if (typeof program?.isReady === 'function') started.push(program);
+          }
+        }
         linkingNow = started.length > 0;
-        noteLinksStarted(gl, started);
+        if (linkingNow) noteLinksStarted(gl, started);
       } else {
         const materials = compileWithProgramCapture(renderer, chunk, camera, scene, programs);
         for (const material of materials ?? []) {
@@ -3247,7 +3278,7 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
     }
   }
   if (!active()) return superseded;
-  const view = gpuPass ? flightBindings([...missing.keys()], true) : flightBindings(roots, leavesOnly);
+  const view = gpuPass ? flightBindings(missing.keys(), true) : flightBindings(roots, leavesOnly);
   const bind = (bindings, selected, counts = null) => bindings.draws.length
     ? issueTargetPrograms(renderer, gl, target ?? null, bindings, camera, scene, selected, active,
       !!declared || renderer.compile.collectsPrograms, yieldToMain, counts)
@@ -3282,7 +3313,7 @@ export async function prepareFlightPrograms(renderer, target, camera, scene, roo
     // original target and finish the stock programs before releasing the cook.
     if (fallbacks.size) {
       const replacements = new Set();
-      await bind(flightBindings([...fallbacks], true), replacements);
+      await bind(flightBindings(fallbacks, true), replacements);
       if (!active()) return;
       if (!replacements.size) throw new Error('Flight recovery did not bind a replacement program');
       await prepare(replacements, true);
