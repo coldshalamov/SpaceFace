@@ -109,18 +109,24 @@ export function selectContactShadowsOnReceivers(selection, frameOrRecords, meshe
   const casters = Array.isArray(frameOrRecords?.contactShadows) ? frameOrRecords.contactShadows : source;
   const receivers = selection.receivers, output = selection.records;
   receivers.length = 0; output.length = 0;
+  if (!casters.length) return output;
   for (const item of source) {
     const entity = item?.entity || item;
     if (entity?.type !== 'station' || entity.alive === false || entity.data?.isGate || entity.data?.isWormhole) continue;
     const root = item?.mesh || meshes?.get(entity.id);
     if (!root) continue;
-    const scene = visibleScene(root), declarations = receiverDeclarations(root);
-    if (!scene || !declarations) continue;
+    const declarations = receiverDeclarations(root);
+    if (!declarations?.length) continue;
+    const scene = visibleScene(root);
+    if (!scene) continue;
     for (const row of cachedReceivers(selection, root, declarations)) {
       if (updateReceiver(row, scene)) receivers.push(row);
     }
   }
   const floorY = Number.isFinite(selection.floorY) ? selection.floorY : null;
+  // Open space has no receiving surface. Skip every caster's ancestor
+  // walk and world-matrix update, including ships outside the color pass.
+  if (floorY === null && !receivers.length) return output;
   for (const item of casters) {
     const entity = item?.entity || item;
     if (!entity || entity.alive === false || entity._noShadow) continue;

@@ -85,7 +85,6 @@ export function createContactShadowPool(scene, options = {}) {
     mesh: null,
     receiverSelection: createContactShadowSelection(),
     records: new Map(),
-    seen: new Set(),
     deferGrowth: options.deferGrowth === true,
     yieldToPostPaint: typeof options.yieldToPostPaint === 'function'
       ? options.yieldToPostPaint : null,
@@ -142,23 +141,6 @@ function ensureContactShadowCapacity(pool, desired) {
     if (typeof previous.dispose === 'function') previous.dispose();
   }
   if (pool.scene) pool.scene.add(mesh);
-}
-
-// Mirror the record filters in syncContactShadowPool so growth demand counts only the records
-// that can actually occupy a slot — filtered records must not trigger a pool swap.
-function contactShadowCapacityDemand(records, meshes) {
-  let demand = 0;
-  for (const item of records) {
-    const entity = item && item.entity || item;
-    if (!entity || entity.alive === false || entity._noShadow) continue;
-    const mesh = item && item.mesh || (meshes && meshes.get(entity.id));
-    // FLOOR-GRAVITY-1: a free body on an arena floor casts the same pooled ink.
-    const freeBody = !!(mesh && mesh.userData && mesh.userData.freeAttitude === true);
-    if (entity.type !== 'ship' && entity.type !== 'station' && !freeBody) continue;
-    if (!mesh || mesh.visible === false || !(mesh.userData && (mesh.userData.hasContactShadow || freeBody))) continue;
-    demand++;
-  }
-  return demand;
 }
 
 function queueContactShadowGrowth(pool, demand) {
@@ -241,56 +223,43 @@ export function syncContactShadowPool(pool, frameOrRecords, meshes) {
   // the pool defers: demand beyond capacity queues a detached replacement that is uploaded
   // post-paint and activated atomically; this frame's overflow simply skips a shadow.
   const deferred = pool.deferGrowth === true && pool.shouldDeferGrowth() === true;
-  if (deferred) {
-    const demand = contactShadowCapacityDemand(records, meshes);
-    if (demand > pool.capacity) queueContactShadowGrowth(pool, demand);
-  } else {
-    ensureContactShadowCapacity(pool, records.length);
-  }
+  // The receiver pass already selected exactly the eligible, supported
+  // shadows in submit order. Its size is both demand and the write limit.
+  if (!deferred) ensureContactShadowCapacity(pool, records.length);
+  else if (records.length > pool.capacity) queueContactShadowGrowth(pool, records.length);
   assertDynamicBufferOwnerWritable(pool.dynamicBufferOwner);
-  let count = 0;
+  const count = Math.min(records.length, pool.capacity);
+  const priorRecords = pool.records;
+  let membershipChanged = count !== priorRecords.size;
   let dirty = false;
-  const priorRecords = pool.records || (pool.records = new Map());
-  const seen = pool.seen || (pool.seen = new Set());
-  seen.clear();
-  for (const item of records) {
-    const entity = item && item.entity || item;
-    if (!entity || entity.alive === false || entity._noShadow) continue;
-    const mesh = item && item.mesh || (meshes && meshes.get(entity.id));
-    // FLOOR-GRAVITY-1: a free body on an arena floor casts the same pooled ink.
-    const freeBody = !!(mesh && mesh.userData && mesh.userData.freeAttitude === true);
-    if (entity.type !== 'ship' && entity.type !== 'station' && !freeBody) continue;
-    if (!mesh || mesh.visible === false || !(mesh.userData && (mesh.userData.hasContactShadow || freeBody))) continue;
-    if (deferred) {
-      if (count >= pool.capacity) break;
-    } else {
-      ensureContactShadowCapacity(pool, count + 1);
-    }
-    const radius = item.shadowRadius;
-    // The receiver selector returns world-space ink wholly supported by the deck.
+  for (let index = 0; index < count; index++) {
+    const item = records[index];
+    const id = item.entity.id, radius = item.shadowRadius;
     const x = item.shadowX, y = item.shadowY, z = item.shadowZ;
-    seen.add(entity.id);
-    let prev = priorRecords.get(entity.id);
-    if (!prev || prev.index !== count ||
-        Math.abs(prev.x - x) > 0.01 || Math.abs(prev.y - y) > 0.01 || Math.abs(prev.z - z) > 0.01 || Math.abs(prev.radius - radius) > 0.01) {
+    let prev = priorRecords.get(id);
+    const reseated = !prev || prev.index !== index;
+    if (reseated || Math.abs(prev.x - x) > 0.01 || Math.abs(prev.y - y) > 0.01
+        || Math.abs(prev.z - z) > 0.01 || Math.abs(prev.radius - radius) > 0.01) {
+      if (reseated) membershipChanged = true;
       CONTACT_SHADOW_POS.set(x, y, z);
       CONTACT_SHADOW_SCALE.set(radius, radius, radius);
       CONTACT_SHADOW_MATRIX.compose(CONTACT_SHADOW_POS, CONTACT_SHADOW_QUAT, CONTACT_SHADOW_SCALE);
-      assertDynamicBufferOwnerWritable(pool.dynamicBufferOwner);
-      markDynamicBufferItems(pool.dynamicBufferOwner, CONTACT_SHADOW_MATRIX_BINDING, count);
-      pool.mesh.setMatrixAt(count, CONTACT_SHADOW_MATRIX);
-      if (!prev) {
-        prev = { index: count, x, y, z, radius };
-        priorRecords.set(entity.id, prev);
-      } else {
-        prev.index = count; prev.x = x; prev.y = y; prev.z = z; prev.radius = radius;
+      markDynamicBufferItems(pool.dynamicBufferOwner, CONTACT_SHADOW_MATRIX_BINDING, index);
+      pool.mesh.setMatrixAt(index, CONTACT_SHADOW_MATRIX);
+      if (!prev) priorRecords.set(id, { index, x, y, z, radius });
+      else {
+        prev.index = index; prev.x = x; prev.y = y; prev.z = z; prev.radius = radius;
       }
       dirty = true;
     }
-    count++;
   }
-  for (const id of priorRecords.keys()) {
-    if (!seen.has(id)) priorRecords.delete(id);
+  // A live record points back to its seat. No second ID set or per-frame
+  // sweep is needed when all the same bodies stayed in the same seats.
+  if (!count && priorRecords.size) priorRecords.clear();
+  else if (membershipChanged) {
+    for (const [id, prev] of priorRecords) {
+      if (prev.index >= count || records[prev.index].entity.id !== id) priorRecords.delete(id);
+    }
   }
   pool.mesh.visible = count > 0;
   if (pool.dynamicBufferOwner) {
