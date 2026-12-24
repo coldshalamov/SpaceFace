@@ -1163,7 +1163,6 @@ export function syncAsteroidInstancePool(pool, options = {}) {
   // sync; the outgoing batch is released the frame its replacement clears the admission latch.
   pool.dirty = retiring;
   pool.motionDirty = false;
-  pool.appearanceQueue.clear();
   return stats;
 }
 
@@ -1339,35 +1338,31 @@ function writeRockAppearance(mesh, owner, slot, record) {
   return true;
 }
 
-function updateDrawnAppearance(record, bridgeOnly, touchedOwners) {
+// Retained slots keep their colours through motion and camera changes.
+// During growth the bridge and its replacement both need the queued paint.
+// Commit each affected owner once after all its writes.
+const _appearanceTouchedOwners = new Set();
+function updateDrawnAppearance(record) {
   const { bucket, slot, bridgeSlot } = record;
   const bridge = bucket.retiring;
-  if (bridge && bridge.instanceRecords[bridgeSlot] === record) {
-    if (writeRockAppearance(bridge.mesh, bridge.owner, bridgeSlot, record) && bridge.owner) {
-      if (touchedOwners) touchedOwners.add(bridge.owner);
-      else commitDynamicBufferOwner(bridge.owner, bridge.mesh.count);
-    }
-  } else if (!bridgeOnly && bucket.submittedRecords[slot] === record) {
-    const owner = bucket.dynamicBufferOwner;
-    if (writeRockAppearance(bucket.mesh, owner, slot, record) && owner) {
-      if (touchedOwners) touchedOwners.add(owner);
-      else commitDynamicBufferOwner(owner, bucket.mesh.count);
-    }
+  if (bridge && bridge.instanceRecords[bridgeSlot] === record
+      && writeRockAppearance(bridge.mesh, bridge.owner, bridgeSlot, record) && bridge.owner) {
+    _appearanceTouchedOwners.add(bridge.owner);
+  }
+  const owner = bucket.dynamicBufferOwner;
+  if (bucket.submittedRecords[slot] === record && writeRockAppearance(bucket.mesh, owner, slot, record) && owner) {
+    _appearanceTouchedOwners.add(owner);
   }
 }
 
-// One commit per touched owner per flush, not one per record: the marks are
-// already per-slot (writeRockAppearance skips unchanged colours), and no
-// publication can interleave this synchronous loop.
-const _appearanceTouchedOwners = new Set();
-function flushRockAppearance(pool, bridgeOnly = false) {
+function flushRockAppearance(pool) {
   try {
     for (const record of pool.appearanceQueue) {
-      if (!record.detail) updateDrawnAppearance(record, bridgeOnly, _appearanceTouchedOwners);
+      if (!record.detail) updateDrawnAppearance(record);
       const keys = pool.byDetailOwner.get(record.entityId);
       if (keys) for (const key of keys) {
         const detail = pool.byDetail.get(key)?.record;
-        if (detail) updateDrawnAppearance(detail, bridgeOnly, _appearanceTouchedOwners);
+        if (detail) updateDrawnAppearance(detail);
       }
     }
   } finally {
@@ -1536,15 +1531,10 @@ function syncPoolBucket(pool, bucket, viewFrustumReady, shadowFrustumReady, glob
       continue;
     }
     const previous = record.slot;
-    const retained = !reclassify && previous >= 0 && slots[previous] === record;
-    const slot = retained ? previous : submitted++;
-    const root = record.ownerRoot;
-    if (reclassify && !root[rockPoseChanged] && slot === previous && slots[slot] === record) {
-      if (pool.appearanceQueue.size && pool.appearanceQueue.has(root[ROCK_APPEARANCE])) {
-        writeRockAppearance(bucket.mesh, dynamicBufferOwner, slot, record);
-      }
-      continue;
-    }
+    const seated = previous >= 0 && slots[previous] === record;
+    const slot = !reclassify && seated ? previous : submitted++;
+    const retained = seated && slot === previous;
+    if (reclassify && retained && !record.ownerRoot[rockPoseChanged]) continue;
     if (writeRockMatrix(matrixArray, dynamicBufferOwner, slot, record, !reclassify && !retained)) {
       matrixDirty = true;
       if (record.inShadow) shadowDirty = true;

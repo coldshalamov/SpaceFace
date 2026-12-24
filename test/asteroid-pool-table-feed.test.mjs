@@ -9,6 +9,7 @@ import {
   asteroidChanges, beginRenderEntityFrame, classifyRenderEntity, createRenderEntityFrame, detachRenderEntity,
 } from '../src/render/renderEntityFrame.js';
 import { beginFrameRecord } from '../src/render/presentedFrameRecord.js';
+import { setRockHitFlash } from '../src/render/forceLanguage/plowRim.js';
 import {
   createAsteroidInstancePool, disposeAsteroidInstancePool, readAsteroidTablePosition, registerAsteroidBaseLeaf, releaseAsteroidInstancesForEntity, resolveAsteroidInstanceEntityId, syncAsteroidInstancePool,
 } from '../src/render/instanceLayer/instanceLayer.js';
@@ -205,6 +206,26 @@ test('a camera pan reuses static transforms and compacts picks while a towed roc
   } finally {
     disposeAsteroidInstancePool(pool);
   }
+});
+
+test('camera motion and a moving rock retain the finish until a hit changes it', t => {
+  const { pool, make, camera } = setup();
+  t.after(() => disposeAsteroidInstancePool(pool));
+  const root = make(rock(1, 0, 0), 0, 0);
+  const options = { camera, records: [{ id: 1, renderDirty: true }], recordsDirty: true };
+  syncAsteroidInstancePool(pool, options);
+  const mesh = pool.variants[0].mesh;
+  let reads = 0;
+  Object.defineProperty(root.userData, 'powerPlowRim', { get() { reads++; return 0; } });
+  root.position.x = camera.position.x = 10;
+  syncAsteroidInstancePool(pool, options);
+  assert.equal(mesh.instanceMatrix.array[12], 10);
+  assert.equal(reads, 0, 'a pose edit alone should not repack the colour');
+  root.position.x = camera.position.x = 20;
+  setRockHitFlash(root, 0.5);
+  syncAsteroidInstancePool(pool, options);
+  assert.equal(mesh.instanceColor.getY(0), -1.5);
+  assert.equal(reads, 1, 'the appearance queue applies the hit once');
 });
 
 test('a stationary camera compacts removals and culls together before seating new and moving rocks', t => {
