@@ -19,7 +19,9 @@ function harness() {
     getClearColor(out) { return out.copy(color); },
     getClearAlpha: () => alpha,
     setClearColor(value, nextAlpha) { color.copy(value); alpha = nextAlpha; },
-    clear() { clears.push({ target, color: color.clone(), alpha }); },
+    clear() {
+      clears.push({ target, color: color.clone(), alpha, clip: target?.scissorTest ? target.scissor.clone() : null });
+    },
     initRenderTarget(value) { initialized.push(value); },
     render(scene) {
       const uniforms = scene.children?.[0]?.material?.uniforms;
@@ -58,6 +60,12 @@ test('the graph bounds live haze and moving fronts, then drops a fully off-scree
     assert.equal(clears.length, 1);
     assert.ok(rect.x < 0.375 && rect.x > 0.35 && rect.y < 0.425 && rect.y > 0.4);
     assert.ok(rect.z > 0.555 && rect.z < 0.58 && rect.w > 0.52 && rect.w < 0.55);
+    const { width, height, scissorTest } = graph.distortionTarget;
+    const clip = clears[0].clip;
+    assert.ok(clip.width < width && clip.height < height);
+    assert.ok(clip.x <= rect.x * width - 1 && clip.y <= rect.y * height - 1);
+    assert.ok(clip.x + clip.width >= rect.z * width + 1 && clip.y + clip.height >= rect.w * height + 1);
+    assert.equal(scissorTest, false);
     field.mesh.position.x = 200;
     graph._renderDistortion(camera);
     assert.equal(graph.diagnostics().passFamilies.distortion, 0);
@@ -68,6 +76,7 @@ test('the graph bounds live haze and moving fronts, then drops a fully off-scree
     assert.deepEqual(rect.toArray(), [0, 0, 1, 1], 'extra geometry requires the unrestricted scene path');
     assert.equal(quads.length, 1);
     assert.equal(draws.length, 2);
+    assert.equal(clears[1].clip, null, 'unbounded producers clear the entire field again');
   } finally { graph.dispose(); field.dispose(); }
 });
 

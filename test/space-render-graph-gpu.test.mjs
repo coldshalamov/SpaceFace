@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { HalfFloatType, OneFactor, PerspectiveCamera, RedFormat, Scene, UnsignedByteType, UnsignedInt101111Type } from 'three';
+import { createHallShafts } from '../src/render/post/hallShafts.js';
 import { RETRY_WORLD_DRAW, SpaceRenderGraph } from '../src/render/post/spaceRenderGraph.js';
 import { BLOOM_DOWNSAMPLE_FRAG, BLOOM_UPSAMPLE_FRAG } from '../src/render/post/postPresentation.js';
 
@@ -119,6 +120,49 @@ test('one static triangle covers all post draws and follows the active bloom tar
   } finally {
     if (graph.sceneTarget) graph.dispose();
   }
+});
+
+test('only discard world depth when no later pass reads it', () => {
+  let bound, discards = 0;
+  const gl = {
+    FRAMEBUFFER: 0x8d40, DEPTH_ATTACHMENT: 0x8d00,
+    invalidateFramebuffer(buffer, attachments) {
+      assert.ok(bound === graph.sceneTarget);
+      assert.equal(buffer, this.FRAMEBUFFER);
+      assert.deepEqual(attachments, [this.DEPTH_ATTACHMENT]);
+      discards++;
+    },
+  };
+  const renderer = {
+    isWebGLRenderer: true, capabilities: { isWebGL2: true, maxSamples: 0 },
+    getRenderTarget: () => bound, setRenderTarget(next) { bound = next; },
+    getContext: () => gl, clear() {}, render() {},
+  };
+  const graph = new SpaceRenderGraph(renderer, { ao: false, packedHdr: 'off', bloomStrength: 1 });
+  const camera = new PerspectiveCamera(), scene = new Scene(), room = new Scene();
+  scene.add(room);
+  const hall = createHallShafts(scene, room, { x: 0, dir: 1, hx: 60, z: 0, doorHalfWidth: 8 }, 0, []);
+  const draw = expected => {
+    assert.ok(graph.render(scene, camera));
+    assert.equal(discards, expected);
+  };
+  try {
+    graph.setSize(801, 603);
+    draw(1);
+    hall.frame(0, camera, null, 0, 1, 1, false);
+    draw(1);
+    assert.ok(graph.bloomDownsampleMaterial.uniforms.tHallDepth.value === graph.depthTexture);
+    room.visible = false;
+    graph.setOptions({ ao: true });
+    draw(1);
+    graph.setOptions({ ao: false, bloom: false });
+    graph.attachAtmosphere({ active: true, setSize() {}, invalidateHistory() {}, render() {}, bindComposite() {} });
+    draw(1);
+    graph.atmosphere.active = false;
+    draw(2);
+    graph.sceneTarget.samples = 4;
+    draw(2);
+  } finally { hall.dispose(); graph.dispose(); }
 });
 
 function fixture({ ao, shadows, fail = false } = {}) {

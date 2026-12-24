@@ -290,6 +290,15 @@ export function scaleViewportRect(rect, from, to) {
   return width > 0 && height > 0 ? { x, y, width, height } : null;
 }
 
+// Round outward in physical texels. The filter radius belongs to the read,
+// so it is added after conversion to the source texture's dimensions.
+function filterClip(out, target, left, bottom, right, top, pad) {
+  const x = Math.max(0, Math.floor(left) - pad);
+  const y = Math.max(0, Math.floor(bottom) - pad);
+  return out.set(x, y, Math.min(target.width, Math.ceil(right) + pad) - x,
+    Math.min(target.height, Math.ceil(top) + pad) - y);
+}
+
 // Trace the visible part of the board backwards through the actual pyramid.
 // The final bilinear read needs one extra texel. Each earlier pass needs at
 // most two texels of filter support plus a linear-filter neighbour. Expanding
@@ -307,12 +316,9 @@ function scopeBloom(passes, area, sceneTarget) {
     const scale = pass.material.uniforms.uUvScale.value;
     if (scale.x !== 1 || scale.y !== 1 || to.scissorTest || to.viewport.x || to.viewport.y
         || to.viewport.z !== to.width || to.viewport.w !== to.height) return false;
-    const pad = i === passes.length - 1 ? 1 : 3;
-    const x = Math.max(0, Math.floor(rect.x * to.width / from.width) - pad);
-    const y = Math.max(0, Math.floor(rect.y * to.height / from.height) - pad);
-    const right = Math.min(to.width, Math.ceil((rect.x + rect.width) * to.width / from.width) + pad);
-    const top = Math.min(to.height, Math.ceil((rect.y + rect.height) * to.height / from.height) + pad);
-    rect = pass.clip.set(x, y, right - x, top - y);
+    rect = filterClip(pass.clip, to, rect.x * to.width / from.width, rect.y * to.height / from.height,
+      (rect.x + rect.width) * to.width / from.width, (rect.y + rect.height) * to.height / from.height,
+      i === passes.length - 1 ? 1 : 3);
     from = to;
   }
   return true;
@@ -461,6 +467,7 @@ export class SpaceRenderGraph {
     this._singleDistortion = [];
     this.distortionProducers = null;
     this.distortionTarget = null;
+    this._distortionClip = new THREE.Vector4();
     this._distortionLive = false;
     this._distortionProducerLiveCount = 0;
     // Runtime owns the shared pass; the graph owns only its binding and already-existing depth.
@@ -607,6 +614,7 @@ export class SpaceRenderGraph {
         target.scissorTest = true;
         renderer.setRenderTarget(target);
         if (renderer.render(scene, camera) === false) return false;
+        this._discardUnusedDepth(camera, true);
         if (this._bloomActive() && this._renderBloom(null, null, area) === false) return false;
         u.uSceneUvRect.value.set(area.x / target.width, area.y / target.height,
           area.width / target.width, area.height / target.height);
@@ -668,7 +676,7 @@ export class SpaceRenderGraph {
         const timedBloom = gpu?.begin('graphBloom', gpuOrigin);
         try { if (this._renderBloom(scene, camera) === false) return false; }
         finally { if (timedBloom) gpu.end(); }
-      }
+      } else this._discardUnusedDepth(camera);
       this._renderDistortion(camera, gpu, gpuOrigin);
       let maskTexture = null;
       if (this.slowTimeMask && SLOW_TIME_POST_UNIFORMS.uSlowTime.value > SLOW_TIME_MASK_THRESHOLD) {
@@ -1122,6 +1130,22 @@ export class SpaceRenderGraph {
     return aoOk;
   }
 
+  // At the last depth consumer, let a tiled GPU drop the world depth store
+  // before we switch framebuffers. Only the color survives presentation.
+  // The board clears the entire target per view and uses no depth effects.
+  // Flight must keep depth for the atmosphere composite even after its march.
+  _discardUnusedDepth(camera, board = false) {
+    const target = this.sceneTarget, renderer = this.renderer;
+    if (target.samples !== 0 || camera?.isArrayCamera || renderer.xr?.isPresenting) return;
+    if (!board && (target.scissorTest || this.options.ao
+        || (this.atmosphere && this.atmosphere.active !== false))) return;
+    if (renderer.getRenderTarget() !== target) return;
+    const gl = renderer.getContext?.();
+    if (gl?.invalidateFramebuffer) {
+      gl.invalidateFramebuffer(gl.FRAMEBUFFER, this._depthDiscard ??= [gl.DEPTH_ATTACHMENT]);
+    }
+  }
+
   _renderBloom(scene, camera, area = null) {
     const renderer = this.renderer;
     const levels = this.bloomTargets.length;
@@ -1129,6 +1153,7 @@ export class SpaceRenderGraph {
     const down = this.bloomDownsampleMaterial.uniforms;
     const shaftLevel = bindHallShafts(down, scene, camera, this.sceneTarget.depthTexture,
       this.blackBloomTexture, this._firstBloomDivisor(), levels);
+    if (scene && shaftLevel < 0) this._discardUnusedDepth(camera);
     const hasDust = down.uHallDust.needsUpdate;
     const exposure = this.options.exposure;
     down.uThreshold.value = this.options.bloomThreshold / exposure;
@@ -1292,15 +1317,29 @@ export class SpaceRenderGraph {
     } else {
       rect.set(0, 0, 1, 1);
     }
+    const target = this.distortionTarget;
     const quad = bounded && typeof renderer.renderQuadPass === 'function';
     const priorClearAlpha = renderer.getClearAlpha();
     renderer.getClearColor(this._rendererClearColorScratch);
     const priorAutoClear = renderer.autoClear;
     const timedDistortion = gpu?.begin('graphDistortion', gpuOrigin);
+    const scissor = target.scissor;
     renderer.autoClear = false;
     try {
+      // The composite only samples inside rect. Clear every texel a linear
+      // read at either inclusive UV edge can touch, including roundoff. Use
+      // the full viewport so projected quads and fragment coordinates match.
+      if (bounded && !target.scissorTest) {
+        const { width, height } = target;
+        const clip = filterClip(this._distortionClip, target, rect.x * width, rect.y * height,
+          rect.z * width, rect.w * height, 2);
+        if (clip.width < width || clip.height < height) {
+          target.scissor = clip;
+          target.scissorTest = true;
+        }
+      }
       renderer.setClearColor(this._distortionNeutralClear, 0);
-      renderer.setRenderTarget(this.distortionTarget);
+      renderer.setRenderTarget(target);
       renderer.clear(true, false, false);
       for (let i = first; i < producers.length; i++) {
         const producer = producers[i];
@@ -1311,6 +1350,10 @@ export class SpaceRenderGraph {
         if (this.drawCensus) this.drawCensus.lap(renderer, 'distortion');
       }
     } finally {
+      if (target.scissor !== scissor) {
+        target.scissor = scissor;
+        target.scissorTest = false;
+      }
       if (timedDistortion) gpu.end();
       renderer.autoClear = priorAutoClear;
       renderer.setClearColor(this._rendererClearColorScratch, priorClearAlpha);
