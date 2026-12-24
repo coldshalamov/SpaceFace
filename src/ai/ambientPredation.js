@@ -34,7 +34,7 @@ import {
   RulesOfEngagement,
   setEntityDoctrine,
 } from './doctrine.js';
-import { normalizeCombatDoctrineId } from './combatDoctrine.js';
+import { normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
 import { compareEntityIds } from './contracts.js';
 import {
   AMBIENT_OBJECTIVE_KIND,

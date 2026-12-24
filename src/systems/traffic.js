@@ -83,7 +83,7 @@ import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { getFarActor } from '../world/farActorTable.js';
 import { resolveClearSpawnPos } from './spawnClearance.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from './ships.js';
-import { CombatDoctrineId } from '../ai/combatDoctrine.js';
+import { CombatDoctrineId } from '../data/aiPhaseTable.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
 import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
 import {

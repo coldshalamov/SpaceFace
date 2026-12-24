@@ -29,7 +29,7 @@ import {
   CERES_ACTIVITY_SECTOR_ID,
 } from '../data/sectorActivityPockets.js';
 import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
-import { CombatDoctrineId, normalizeCombatDoctrineId } from '../ai/combatDoctrine.js';
+import { CombatDoctrineId, normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
 import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../ai/doctrine.js';
 import { MANEUVER_SPEED_CAPS } from '../ai/maneuver.js';
 import { deriveEnemyMotionScale, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';

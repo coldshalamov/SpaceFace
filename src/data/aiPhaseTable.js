@@ -21,6 +21,21 @@ export const CombatDoctrineId = Object.freeze({
   DETONATOR_RUN: 'detonator_run',
 });
 
+// Both modes promise at least 0.6 seconds of warning at 60 fixed ticks per second.
+export const DOCTRINE_TELEGRAPH_TICKS = 36;
+export const SWARM_TELL_FLOOR_TICKS = DOCTRINE_TELEGRAPH_TICKS;
+export const MIN_AI_RESPONSE_WINDOW_S = 1;
+export function doctrineTellTicks() {
+  return DOCTRINE_TELEGRAPH_TICKS;
+}
+
+const IDS = new Set(Object.values(CombatDoctrineId));
+export function normalizeCombatDoctrineId(value, fallback = null) {
+  const id = String(value || '');
+  if (IDS.has(id)) return id;
+  return fallback && IDS.has(String(fallback)) ? String(fallback) : null;
+}
+
 export const STALKER_REJOIN_RANGE_WU = 580;
 const { INTERCEPT, ORBIT, FORMATION, RETREAT, HOLD, APPROACH_SOCKET } = ManeuverKind;
 const BURST = 'action_burst';

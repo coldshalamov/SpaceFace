@@ -8,7 +8,7 @@ import { capitalBossOrder } from '../capitalBossOrders.js';
 import { nemesisFireAllowed } from '../nemesisTactics.js';
 import { occupantGenerationOf } from '../../core/entity.js';
 import { clearAIFiringIntent } from '../../systems/aiFireIntent.js';
-import { doctrineTellTicks } from '../combatDoctrine.js';
+import { doctrineTellTicks } from '../../data/aiPhaseTable.js';
 import { namedFrameFor } from '../core/worldView.js';
 
 // Only minds normalized and published by this live owner may bypass restoration.

@@ -67,7 +67,7 @@ import {
 } from '../data/combatDefs.js';
 import { ENEMY_TYPES, isEliteCombatant } from '../data/enemies.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
-import { CombatDoctrineId, normalizeCombatDoctrineId } from '../ai/combatDoctrine.js';
+import { CombatDoctrineId, normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
 import { stepEgressExits } from '../ai/egressExit.js';
 import { setThrusterHealth, isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';

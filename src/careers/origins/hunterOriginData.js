@@ -1,6 +1,6 @@
 // M3 Hunter origin chain — pure data (no systems, no Math.random, no wall clock).
 
-import { CombatDoctrineId } from '../../ai/combatDoctrine.js';
+import { CombatDoctrineId } from '../../data/aiPhaseTable.js';
 
 export const HUNTER_ORIGIN_ID = 'hunter';
 export const HUNTER_ORIGIN_SCHEMA_VERSION = 1;

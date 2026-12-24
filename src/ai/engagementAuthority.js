@@ -1,6 +1,6 @@
 import { entityIndexReady, entityIndexVersion } from '../core/entityIndexRead.js';
 import { entityIndexFresh, queryLane, queryVersion } from '../core/entityQuery.js';
-import { MIN_AI_RESPONSE_WINDOW_S, normalizeCombatDoctrineId } from './combatDoctrine.js';
+import { MIN_AI_RESPONSE_WINDOW_S, normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
 import { adventureFireSense, SENSE_STATE } from './adventureSenses.js';
 import { validFactionBehaviorProfile } from './factionBehavior.js';
 import {

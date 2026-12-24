@@ -17,7 +17,7 @@ import { hash32 } from '../core/rng.js';
 import { applyLastArgumentSpawnSpec } from '../data/lastArgumentBody.js';
 import { applyIronKrakenSpawnSpec } from '../data/ironKraken.js';
 import { normalizeActivity, normalizeRoe, roeForActivity } from '../ai/doctrine.js';
-import { CombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS, MIN_AI_RESPONSE_WINDOW_S, normalizeCombatDoctrineId } from '../ai/combatDoctrine.js';
+import { CombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS, MIN_AI_RESPONSE_WINDOW_S, normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
 import { contactGrammarFor } from '../data/factionContactGrammar.js';
 import { sampleFactionBehavior } from '../data/factionDoctrines.js';
 

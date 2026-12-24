@@ -1,7 +1,7 @@
 // Enemy-doctrine audio signatures, moved whole out of src/audio/audioSystem.js
 // (FND-STRUCT-SPLIT-AUDIO). Same frozen table, same values; audioSystem re-exports
 // it so existing imports do not move.
-import { CombatDoctrineId } from '../ai/combatDoctrine.js';
+import { CombatDoctrineId } from './aiPhaseTable.js';
 import { LINE_STRAIN_COOLDOWN_S } from '../audio/elementaryVoices.js';
 
 export const DOCTRINE_AUDIO_SIGNATURES = Object.freeze({

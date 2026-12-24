@@ -190,7 +190,7 @@ import { slotUnitsFit, unitsPerSlotForDef } from '../data/cargoSlots.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
 
 import { shipTrickOf } from '../data/ships.js';
-import { CombatDoctrineId } from '../ai/combatDoctrine.js';
+import { CombatDoctrineId } from '../data/aiPhaseTable.js';
 import { createBandBedRuntime } from './bandBeds.js';
 import {
   createCuePriorityBus,

@@ -22,7 +22,7 @@ import {
 } from '../ai/contracts.js';
 import { activityAllowsOffense, authoritativeAssignmentTargetId, effectiveActivityForAI, normalizeRoe, rosterRevisionFor } from '../ai/doctrine.js';
 import { towedLureContactFor } from '../ai/towedLure.js';
-import { CombatDoctrineId, normalizeCombatDoctrineId } from '../ai/combatDoctrine.js';
+import { CombatDoctrineId, normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
 import { mountFollowsAimAngle } from '../ai/fireDiscipline.js';
 import { normalizeFactionBehaviorProfile, sameFactionBehaviorProfile, sameStringList } from '../ai/factionBehavior.js';
 import { copySensorContactFields, POOLED_SENSOR_CONTACT } from '../ai/perception.js';

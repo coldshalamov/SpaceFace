@@ -3,7 +3,7 @@
 // window ends; that is the mistake a counter is allowed to punish.
 
 import { wrapAngle } from '../contracts.js';
-import { doctrineTellTicks } from '../combatDoctrine.js';
+import { doctrineTellTicks } from '../../data/aiPhaseTable.js';
 import { contactByRole, predictReleasePoint, segmentBlocked } from './observe.js';
 import {
   holdManeuver,

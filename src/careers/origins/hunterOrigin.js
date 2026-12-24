@@ -7,7 +7,7 @@
 // Determinism: state.rng / own rngSeed + state.simTime only. No unseeded PRNG or wall clock.
 
 import { stepMulberry32 } from '../../core/rng.js';
-import { normalizeCombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS } from '../../ai/combatDoctrine.js';
+import { normalizeCombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS } from '../../data/aiPhaseTable.js';
 import { isPlayerWanted, THRESHOLD as WANTED_THRESHOLD } from '../../systems/heat.js';
 import { contactStateWord, isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import {

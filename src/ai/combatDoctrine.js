@@ -20,29 +20,13 @@ import { capitalOpeningAnnouncement, resolveCapitalOpening } from '../combat/sub
 import { SCISSORWAKE } from '../data/scissorwake.js';
 import { validMothlightGunCadence } from '../data/mothlight.js';
 
-import { CombatDoctrineId, STALKER_REJOIN_RANGE_WU } from '../data/aiPhaseTable.js';
+import { CombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS, doctrineTellTicks, normalizeCombatDoctrineId, STALKER_REJOIN_RANGE_WU } from '../data/aiPhaseTable.js';
 import { SWARM_FIGHT_PAIRS, pairRadius, pairReach } from '../data/aiBehaviours.js';
 import { phaseGeometry } from './core/geometry.js';
 
-export { CombatDoctrineId };
+export { CombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS, doctrineTellTicks, normalizeCombatDoctrineId };
+export { MIN_AI_RESPONSE_WINDOW_S, SWARM_TELL_FLOOR_TICKS } from '../data/aiPhaseTable.js';
 
-// CW-TELLS (INV-21 item 3): every attack telegraphs at least 0.6 s (design/overhaul/03_COMBAT.md
-// §9, doc 19) — 36 fixed ticks, not the old 0.5 s adventure beat. The Swarm floor below is the
-// same number, so the two doors now read one tell clock.
-export const DOCTRINE_TELEGRAPH_TICKS = 36;
-export const MIN_AI_RESPONSE_WINDOW_S = 1;
-// S7 — the Crucible Swarm character sheet promises every dangerous ability a visible tell at
-// least 0.6 s (36 fixed ticks) before it lands. Cohort hulls carry data.ai.swarmTellFloor
-// (stamped at swarm materialization); their cue beats stretch to the floor while adventure
-// hulls keep the authored beat (now the same 36-tick floor).
-export const SWARM_TELL_FLOOR_TICKS = 36;
-export function doctrineTellTicks(record) {
-  return record && record.swarmTellFloor === true
-    ? Math.max(DOCTRINE_TELEGRAPH_TICKS, SWARM_TELL_FLOOR_TICKS)
-    : DOCTRINE_TELEGRAPH_TICKS;
-}
-
-const IDS = new Set(Object.values(CombatDoctrineId));
 const STRIKE_CLOSE_CAP_TICKS = 240;
 // SF-2b (#4): an egress leg (extend / breakaway / peel / disengage / escape) must point out of the
 // target's reach: its heading is clamped into a cone of this cosine around the away-from-target
@@ -278,12 +262,6 @@ const PRESSURE_BREAK_OUTCOME = 'pressure_break';
 // kill, so it should DRAW the swarm rather than repel it. See targetScore() for why this replaced a
 // flat -100 veto and how the magnitude is derived.
 const TETHERED_PREY_BONUS = 8;
-
-export function normalizeCombatDoctrineId(value, fallback = null) {
-  const id = String(value || '');
-  if (IDS.has(id)) return id;
-  return fallback && IDS.has(String(fallback)) ? String(fallback) : null;
-}
 
 export function selectDoctrineTarget(doctrineId, perception, friendlyRows = null) {
   const doctrine = normalizeCombatDoctrineId(doctrineId);

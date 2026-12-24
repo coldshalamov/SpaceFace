@@ -3,7 +3,7 @@
 // Tether-cutting, escort screening, and the charging field anchor already ship elsewhere;
 // those candidates are not repeated here.
 
-import { CombatDoctrineId } from '../combatDoctrine.js';
+import { CombatDoctrineId } from '../../data/aiPhaseTable.js';
 
 export const REACTION_DELAY_TICKS = 12;
 

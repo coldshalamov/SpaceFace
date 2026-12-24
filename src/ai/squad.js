@@ -14,7 +14,7 @@ import {
   wrapAngle,
 } from './contracts.js';
 import { commandContacts } from './perception.js';
-import { normalizeCombatDoctrineId } from './combatDoctrine.js';
+import { normalizeCombatDoctrineId } from '../data/aiPhaseTable.js';
 import { normalizeFactionBehaviorProfile, sameFactionBehaviorProfile, sameStringList } from './factionBehavior.js';
 import { TWIST_CLAUSES, WING_COMPOSITION_GRAMMAR } from '../data/combatDefs.js';
 import { squadCallsign } from '../data/factionDoctrines.js';
