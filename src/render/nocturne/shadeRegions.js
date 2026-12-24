@@ -231,7 +231,9 @@ export function installShadeRegionShader(shader) {
   `);
 }
 
-// Expects sfFacetWorldNormal (unit world-space facet normal) and initializes
+// Derivatives stay in a uniform branch. Outside sectors with shade regions
+// the whole draw skips facet reconstruction and its world-space transform.
+// Leaves sfFacetNormal in view space for the cut-wall key and initializes
 // sfShadeRegionGain (0 outside claimed regions), sfShadeBroadFloor (1 outside),
 // sfShadeFacetBias (0 outside), and sfShadeFacetContrast (0 outside).
 export const SHADE_REGION_GAIN_GLSL = /* glsl */`
@@ -239,7 +241,15 @@ export const SHADE_REGION_GAIN_GLSL = /* glsl */`
   float sfShadeBroadFloor = 1.0;
   float sfShadeFacetBias = 0.0;
   float sfShadeFacetContrast = 0.0;
+  vec3 sfFacetNormal = nonPerturbedNormal;
   if (sfShadeEnabled > 0.5 && sfShadeCount > 0.5) {
+    vec3 sfFacetCross = cross(dFdx(-vViewPosition), dFdy(-vViewPosition));
+    float sfFacetLen = length(sfFacetCross);
+    sfFacetNormal = sfFacetLen > 1e-6 ? (sfFacetCross / sfFacetLen) : nonPerturbedNormal;
+    if (dot(sfFacetNormal, nonPerturbedNormal) < 0.0) sfFacetNormal = -sfFacetNormal;
+    vec3 sfWorldNormalRaw = mat3(sfNocturneViewToWorld) * sfFacetNormal;
+    float sfWorldNormalLen = length(sfWorldNormalRaw);
+    vec3 sfFacetWorldNormal = sfWorldNormalLen > 1e-5 ? (sfWorldNormalRaw / sfWorldNormalLen) : vec3(0.0, 1.0, 0.0);
     vec3 sfShadePosition = (sfNocturneViewToWorld * vec4(-vViewPosition, 1.0)).xyz;
     float sfShadeWeightSum = 0.0;
     float sfShadeFloorAcc = 0.0;

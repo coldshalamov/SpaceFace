@@ -174,13 +174,6 @@ export const ILLUSTRATED_SURFACE_GLSL = /* glsl */`
     * pow(sfGrazing, sfLookRimPower) * (1.0 - 0.55 * sfBodyLight));
   // Claimed rock shade regions keep zero gain outside their bounds; inside, derive flat facet
   // normals and step the key response into distinct LOOK-04 bands for cut wall readability.
-  vec3 sfFacetCross = cross(dFdx(-vViewPosition), dFdy(-vViewPosition));
-  float sfFacetLen = length(sfFacetCross);
-  vec3 sfFacetNormal = sfFacetLen > 1e-6 ? (sfFacetCross / sfFacetLen) : nonPerturbedNormal;
-  if (dot(sfFacetNormal, nonPerturbedNormal) < 0.0) sfFacetNormal = -sfFacetNormal;
-  vec3 sfWorldNormalRaw = mat3(sfNocturneViewToWorld) * sfFacetNormal;
-  float sfWorldNormalLen = length(sfWorldNormalRaw);
-  vec3 sfFacetWorldNormal = sfWorldNormalLen > 1e-5 ? (sfWorldNormalRaw / sfWorldNormalLen) : vec3(0.0, 1.0, 0.0);
   ${SHADE_REGION_GAIN_GLSL}
   float sfCutS2 = 0.0;
   float sfCutStepLevel = 1.0;
