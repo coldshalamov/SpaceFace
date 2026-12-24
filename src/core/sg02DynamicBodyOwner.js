@@ -53,7 +53,7 @@ import { observeAppliedImpulse, recordOwnedContact, journalFor } from '../combat
 import { observeAppliedSurfaceTorque } from '../combat/stuntProjectileEvidence.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { SIM_TIER } from '../world/activityClassification.js';
-import { dressingDirtyYawRowsForLayer } from '../world/solidDressing.js';
+import { dressingDirtyYawRowsForLayer } from '../world/dressingTable.js';
 import {
   createAttachment, setAttachmentReel, cutAttachment, getAttachmentTelemetry, applyAttachmentSprings,
   rebindReplacedLines, unlinkAttachment, parkRecordAttachments, resumeSuspendedAttachments, localAnchorFromWorld,
@@ -67,7 +67,7 @@ import {
   SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT, STEP_PLAYER, STEP_FLOOR, STEP_PREDICTED,
   STEP_TUMBLING, STEP_HELM_LOCKED, STEP_SAUCER, STEP_DEFER_TELEMETRY, SNAPSHOT_SCALARS, boundedYawRate,
   recordBelongsToPriorLife, CONTROL_FORCE, CONTROL_TORQUE, resetBodyForces, velocityAtPointInto, writeEntityVelFromBody,
-  recordTakesOffCentreImpulse, floorBodyPointAtHeight, yawFromQuat, zero3, positive, clamp, finite,
+  recordTakesOffCentreImpulse, floorBodyPointAtHeight, yawFromQuat, yawFromRow, zero3, positive, clamp, finite,
   SANE_MAX_YAW_RATE, _vecWriteScratch, stageYaw, cachePreStepAngular,
   openPreStepSamples, closePreStepSamples, invalidatePreStepYaw, vector3,
   quatFromYaw, compareIds, wrapAngle, coincidentSpineForCollider, spineFromShape, floorBodyInertia,
@@ -587,8 +587,8 @@ export class Sg02DynamicBodyOwner {
       table.rosterByInput = grown;
     }
     const byInput = table.rosterByInput;
-    // A wave of scripted displacements shares a conservative partner index
-    // only while the roster is stable. A mint or a swap ends that interval.
+    // Teleports and consecutive mints share one conservative index. Append
+    // each new partner in admission order. A replacement starts a fresh index.
     const moves = this._coincident;
     moves.indexed = false;
     let rosterObjectVisits = 0;
@@ -634,7 +634,7 @@ export class Sg02DynamicBodyOwner {
         dynamicCount++;
         continue;
       }
-      moves.indexed = false;
+      if (record) moves.indexed = false;
       let spec = null;
       try {
         spec = resolvePhysicsBodySpec(entity);
@@ -649,12 +649,15 @@ export class Sg02DynamicBodyOwner {
       if (!spec || !(spec.radius > 0) || !spec.dynamic) continue;
       if (!live) liveCount++;
       dynamicCount++;
-      const reconciled = this._syncRecord(entity, spec, id, requireDynamicMints);
+      const admission = record === undefined;
+      const shareBands = admission && (moves.indexed || index + 1 < dynamicEntities.length);
+      const reconciled = this._syncRecord(entity, spec, id, requireDynamicMints, shareBands);
       if (reconciled?.spec.dynamic !== true) {
         dynamicLive.add(id);
         matchedDynamicRoster = false;
         if (requireDynamicMints) (requiredMissing ??= []).push(entity);
       } else {
+        if (admission && moves.indexed && index + 1 < dynamicEntities.length) this._indexMovePartner(reconciled);
         const row = reconciled._row;
         byInput[index] = row;
         // A mint owns a row too. One spawn must not force a second hash
@@ -725,14 +728,14 @@ export class Sg02DynamicBodyOwner {
     const table = this._bodyTable;
     const binding = table.rosterKey[row];
     if (!body || table.entities[row] !== entity || binding?.body !== body
-      || table.rosterLife[row] !== entity.occupantGeneration || binding.type !== type
+      || binding.life !== entity.occupantGeneration || binding.type !== type
       || binding.revision !== body.revision) return false;
     if (table.resting(row)) checkRestingInputs(table, row, entity);
     const spec = table.rosterSpec[row];
     const authored = body.collisionProxyManifest;
     const proxyId = table.cachedProxyId(row, entity, body, spec, type, binding, authored);
     const resolvedId = proxyId !== undefined ? proxyId : proxyIdForEntity(entity, spec);
-    if (resolvedId !== table.rosterProxyId[row]) return false;
+    if (resolvedId !== binding.proxyId) return false;
     const rowFlags = table.rosterFlags[row];
     if ((authored != null || (rowFlags & ROSTER_WORKFLEET))
       && this._bodyPlugins.needsSync(table, row, entity, body, rec)) {
@@ -1779,8 +1782,14 @@ export class Sg02DynamicBodyOwner {
     const table = this._bodyTable;
     const o = row * POST_STRIDE;
     const useAngularSample = rec._preStepAngularCaptureOpen && rec._preStepAngularValid;
+    // On a new row, wake or discontinuity, sample the missing pose alongside
+    // the velocities. The prediction replaces these native inputs in-place.
+    const useYaw = rec._preStepYawCaptureOpen === true && rec._preStepYawValid === true;
+    let px = table.poseX[row], pz = table.poseZ[row];
+    const needsPose = !(table.flags[row] & ROW_FLAG_POSE_KNOWN) || !Number.isFinite(px) || !Number.isFinite(pz);
     const pred = table.pred;
-    const missing = (BODY_LINVEL | (useAngularSample ? 0 : BODY_ANGVEL)) & ~sampledMotion;
+    const missing = ((BODY_LINVEL | (useAngularSample ? 0 : BODY_ANGVEL)) & ~sampledMotion)
+      | (useYaw ? 0 : BODY_ROTATION) | (needsPose ? BODY_TRANSLATION : 0);
     if (missing) this._batchIO.readRow(this.world, table.handle, row, pred, missing);
     let vx = finite(pred[o + PLANAR_VX]), vz = finite(pred[o + PLANAR_VZ]);
     const wx = useAngularSample ? rec._preStepAngvelX : pred[o + PLANAR_WX];
@@ -1815,20 +1824,12 @@ export class Sg02DynamicBodyOwner {
       rec._playerYawCeilingApplied = yawClampedByWrite || over;
       if (over) wyPredicted = clamp(wyPredicted, -SANE_MAX_YAW_RATE, SANE_MAX_YAW_RATE);
     }
-    let baseYaw;
-    if (rec._preStepYawCaptureOpen === true && rec._preStepYawValid === true) {
-      baseYaw = rec._preStepYaw;
-    } else {
-      baseYaw = yawFromQuat(bodyRotation(rec.body));
-      // A wake can replace the previous yaw even without subsequent spin.
-      if (rec._preStepYawCaptureOpen && Number.isFinite(baseYaw)) rec._preStepYaw = baseYaw;
-    }
+    const baseYaw = useYaw ? rec._preStepYaw : yawFromRow(pred, o);
+    if (!useYaw && rec._preStepYawCaptureOpen && Number.isFinite(baseYaw)) rec._preStepYaw = baseYaw;
     const yaw = wrapAngle(baseYaw + wyPredicted * dt);
-    let px = table.poseX[row], pz = table.poseZ[row];
-    if (!(table.flags[row] & ROW_FLAG_POSE_KNOWN) || !Number.isFinite(px) || !Number.isFinite(pz)) {
-      const p = bodyTranslation(rec.body);
-      px = Math.fround(p.x);
-      pz = Math.fround(p.z);
+    if (needsPose) {
+      px = pred[o + PLANAR_TX];
+      pz = pred[o + PLANAR_TZ];
       table.setPose(row, px, pz);
     }
     const dx = vx * dt, dz = vz * dt;
@@ -1925,7 +1926,7 @@ export class Sg02DynamicBodyOwner {
     // the next sync for dt=0 init, noInterp, sleep-eligible, and static records alike.
     if (!material.ghost && entity.pos
       && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)) {
-      const slotted = this._resolveCoincidentSpawnSlot(posX, posZ, entity, spec, replacing);
+      const slotted = this._resolveCoincidentSpawnSlot(posX, posZ, entity, spec, replacing, options?.shareBands, material);
       if (slotted !== posX) {
         if (preparation) plugins.custody.refuseNudge();
         posX = slotted;
@@ -2214,19 +2215,27 @@ export class Sg02DynamicBodyOwner {
     rec.mount.band = key;
   }
 
+  _rigidPartnerReach(rec, row) {
+    if (!rec.coincidentSpines) return Infinity;
+    const t = this._bodyTable;
+    if (t.reachSpines[row] !== rec.coincidentSpines) {
+      t.reachSpines[row] = rec.coincidentSpines;
+      t.reach[row] = coincidentPartnerReach(rec);
+    }
+    return t.reach[row];
+  }
+
   _indexMovePartner(rec) {
-    // A nudge moves only along X. A partner smaller than one band can
-    // touch its two neighbours. Unknown or changing spines stay unbounded.
+    // A nudge only moves along X. Bodies smaller than one Z band can touch
+    // just their two neighbours. Articulated spines are never cached.
     const t = this._bodyTable, row = rec._row;
-    const local = t.owns(row, rec) && t.poseKnown(row) && t.reachSpines[row] != null
-      && t.reachSpines[row] === rec.coincidentSpines && t.reach[row] < 64;
+    const local = t.owns(row, rec) && t.poseKnown(row) && !this._bodyPlugins.articulated(rec)
+      && this._rigidPartnerReach(rec, row) < 64;
     this._coincident.bands[local ? Math.floor(t.poseZ[row] / 64) & 63 : 64].push(rec);
   }
 
-  _resolveCoincidentSpawnSlot(posX, posZ, candidateEntity, candidateSpec, exclude = null, moving = false) {
-    // Ghost/sensor candidates (projectiles, pickups with ghost material) never form narrow-phase
-    // contact pairs with any body, so the coincident-spawn nudge ladder is always a no-op.
-    const candidateMaterial = contactMaterialFor(candidateEntity, candidateSpec);
+  _resolveCoincidentSpawnSlot(posX, posZ, candidateEntity, candidateSpec, exclude = null,
+    useBands = false, candidateMaterial = contactMaterialFor(candidateEntity, candidateSpec)) {
     if (candidateMaterial.ghost) return posX;
     const candidateGroups = computeCollisionGroups(candidateEntity, candidateSpec, candidateMaterial);
     if (candidateGroups === 0) return posX;
@@ -2251,7 +2260,7 @@ export class Sg02DynamicBodyOwner {
       const split = room && this.records.size === this.dynamicRecords.size + this.staticRecords.size + room.members;
       // Roster moves share the first scan. Keep the permanent wall index out
       // of the transient one, including in a wave with hundreds of walls.
-      const index = moving && this.records.size >= 64;
+      const index = useBands && this.records.size >= 64;
       if (!index || !query.indexed) {
         if (index) {
           query.bands ??= Array.from({ length: 65 }, () => []);
@@ -2298,9 +2307,10 @@ export class Sg02DynamicBodyOwner {
           break;
         }
       }
-      if (!coincident) return posX;
+      if (!coincident) break;
       posX += COINCIDENT_SPAWN_NUDGE;
     }
+    partners.length = 0;
     return posX;
   }
 
@@ -2326,19 +2336,8 @@ export class Sg02DynamicBodyOwner {
       partnerZ = pose.z;
     }
     if (!Number.isFinite(partnerX) || !Number.isFinite(partnerZ)) return;
-    let reach;
-    const spines = other.coincidentSpines;
-    if (!owned) {
-      reach = coincidentPartnerReach(other);
-    } else if (this._bodyPlugins.articulated(other) || table.reachSpines[row] !== spines) {
-      reach = coincidentPartnerReach(other);
-      if (!this._bodyPlugins.articulated(other)) {
-        table.reachSpines[row] = spines;
-        table.reach[row] = reach;
-      }
-    } else {
-      reach = table.reach[row];
-    }
+    const reach = owned && !this._bodyPlugins.articulated(other)
+      ? this._rigidPartnerReach(other, row) : coincidentPartnerReach(other);
     if (Math.abs(query.posZ - partnerZ) > reach) return;
     if (partnerX + reach < query.posX || partnerX - reach > query.ladderEnd) return;
     if (!query.dynamic && !(other.spec && other.spec.dynamic)) return;
@@ -2696,7 +2695,7 @@ export class Sg02DynamicBodyOwner {
   }
 
   // `id` is the caller's single read of entity.id (the lean sync pass); other callers omit it.
-  _syncRecord(entity, spec, id = entity.id, requiredMint = false) {
+  _syncRecord(entity, spec, id = entity.id, requiredMint = false, shareBands = false) {
     const authoredBody = entity.physicsBody;
     const pending=this._pendingNativeRebuilds.get(id);
     if (pending) {
@@ -2758,7 +2757,7 @@ export class Sg02DynamicBodyOwner {
     let next;
     try {
       next = held ? this._createRecord(entity, spec, rec)
-        : this._createRecord(entity, spec, null, { budgeted: !requiredMint, replacing });
+        : this._createRecord(entity, spec, null, { budgeted: !requiredMint, replacing, shareBands });
     } catch (error) {
       if (!isIsolatedNativeAllocationFailure(error)) throw error;
       if (held) {
@@ -2791,19 +2790,17 @@ export class Sg02DynamicBodyOwner {
     const table = this._bodyTable;
     const type = entity.type;
     const life = entity.occupantGeneration;
-    // A resolved proxy already carries the immutable body binding. Share
-    // that key so the steady roster validates body/type/revision just once.
+    // Keep the installed key separate from the mutable selector. A LOS query
+    // can replace that selector before the next body sync.
     const fp = entity._collisionProxyResolve?.fp;
-    const revision = rec.spec.revision;
-    const binding = table.rosterKey[row];
-    if (table.entities[row] === entity && binding?.body === body && binding?.type === type && binding.revision === revision
-      && table.rosterSpec[row] === rec.spec && table.rosterLife[row] === life && (!fp || binding === fp)) return;
+    const revision = rec.spec.revision, proxyId = rec.proxyId;
+    const binding = fp || table.rosterKey[row];
+    const matches = binding && binding.body === body && binding.type === type && binding.revision === revision
+      && binding.life === life && binding.proxyId === proxyId;
+    if (matches && table.rosterKey[row] === binding && table.entities[row] === entity && table.rosterSpec[row] === rec.spec) return;
     table.entities[row] = entity;
-    table.rosterKey[row] = fp && fp.body === body && fp.type === type && fp.revision === revision
-      ? fp : { body, type, revision };
+    table.rosterKey[row] = matches ? binding : { body, type, revision, life, proxyId };
     table.rosterSpec[row] = rec.spec;
-    table.rosterLife[row] = life;
-    table.rosterProxyId[row] = rec.proxyId;
     const pos = entity.pos;
     table.slot[row] = ColumnVec3.tableOf(pos) ? ColumnVec3.slotOf(pos) : -1;
     table.rosterFlags[row] = (rec.ccdEnabled ? ROSTER_CCD : 0)
@@ -2974,10 +2971,10 @@ export class Sg02DynamicBodyOwner {
     // Coincident-center guard (same invariant as _createRecord): a scripted teleport must not
     // land the body concentric with another either — the degenerate narrow phase does not care
     // how the pair got there. The record is excluded so it can never match itself.
-    if (!contactMaterialFor(entity, rec.spec).ghost && entity.pos
-      && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)) {
+    const material = contactMaterialFor(entity, rec.spec);
+    if (!material.ghost && entity.pos && Number.isFinite(entity.pos.x) && Number.isFinite(entity.pos.z)) {
       const slotted = this._resolveCoincidentSpawnSlot(
-        resyncX, resyncZ, entity, rec.spec, rec, moving);
+        resyncX, resyncZ, entity, rec.spec, rec, moving, material);
       if (slotted !== resyncX) {
         resyncX = slotted;
         const g = frameToGlobal({ x: resyncX, z: resyncZ }, this._frameOrigin, this._globalScratch);

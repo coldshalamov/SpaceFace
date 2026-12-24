@@ -241,12 +241,10 @@ const MEASURED_HULL_BOUNDS = new WeakMap();
 
 const SKIN_DYNAMIC_TYPES = new Set(['ship', 'drone', 'asteroid', 'wreck', 'debris', 'payload', 'pod', 'prop', 'buoy']);
 
-function hasAuthoredSkinOverride(entity) {
-  const body = entity && entity.physicsBody;
+function hasAuthoredSkinOverride(body, type, authored) {
   if (!body || typeof body !== 'object') return false;
-  if (body.useMeasuredSkin === false) return true;
-  if (body.collisionProxyManifest) return true;
-  const canonical = (entity.type === 'ship' || entity.type === 'drone') ? 'capsule' : 'ball';
+  if (body.useMeasuredSkin === false || authored) return true;
+  const canonical = (type === 'ship' || type === 'drone') ? 'capsule' : 'ball';
   return typeof body.shape === 'string' && body.shape !== canonical;
 }
 
@@ -282,13 +280,14 @@ export function measuredSkinAllowedFor(entity) {
 // Null declines the measured skin. Otherwise the boolean selects its dynamic or fixed form.
 // Read live authoring here since the cached native body spec follows revision changes.
 function measuredSkinDynamicMode(entity) {
-  if (!entity || entity.physicsBody === false || entity.collides === false) return null;
+  const body = entity?.physicsBody;
+  if (!entity || body === false || entity.collides === false) return null;
   const type = entity.type;
   if (type === 'projectile' || type === 'pickup' || type === 'sensor') return null;
   if (type === 'fx' && !declaresMeasuredSkinProxy(entity)) return null;
   const material = physicsBodyMaterial(entity);
   if (material === 'sensor' || PHYSICS_MATERIALS[material]?.ghost === true) return null;
-  if (hasAuthoredSkinOverride(entity)) return null;
+  if (hasAuthoredSkinOverride(body, type, body?.collisionProxyManifest)) return null;
   const dynamic = isDynamicPhysicsBodyEntity(entity);
   return !dynamic || isCompoundSkinDynamicEligible(entity) ? dynamic : null;
 }
@@ -310,17 +309,25 @@ function authoredProxyManifest(entity) {
   return manifest;
 }
 
+// Only the retired hoop, gate and explicit skin IDs consult the model
+// census after a declaration. Use the same rule on cache hits and misses.
+function fixedProxyDeclaration(id) {
+  return typeof id === 'string' && id !== '' && id !== 'station_ring_hub'
+    && id !== 'helios_trade_hub' && id !== 'gate_jump_ring' && !id.startsWith('skin:');
+}
+
 // Only cache selectors with a known dependency set. The native roster, LOS
 // and sweeps read the same key. An in-place hull or material edit must be
 // visible even if a different system already queried this body this tick.
 const BY_DEF = 1, BY_PLACE = 2, BY_FALLBACK = 3, BY_TYPE = 4, BY_GEOMETRY = 5;
 
 function cacheSelection(entity, body, data, type, manifest, previous) {
-  const revision = body?.revision, prior = previous?.fp;
-  // The native row shares only the body key. A shell replacement can retire
-  // the rest of the selector without keeping old gameplay data alive.
+  // The native row retains this immutable key, never the data shell. A query
+  // may resolve a new proxy before sync, so it must not overwrite the installed id.
+  const revision = body?.revision, life = entity.occupantGeneration, proxyId = manifest?.id ?? null;
+  const prior = previous?.fp;
   const fp = prior && prior.body === body && prior.type === type && prior.revision === revision
-    ? prior : { body, type, revision };
+    && prior.life === life && prior.proxyId === proxyId ? prior : { body, type, revision, life, proxyId };
   const slot = {
     fp, manifest, fastDynamicKind: 0, data, collides: entity.collides, proxy: data?.collisionProxy,
     authored: body?.collisionProxyManifest, material: body?.material, measuredSkin: body?.useMeasuredSkin,
@@ -338,7 +345,7 @@ function cacheSelection(entity, body, data, type, manifest, previous) {
     slot.placeId = data?.placeId;
     slot.isGate = data?.isGate;
     slot.isWormhole = data?.isWormhole;
-  } else if (hasAuthoredSkinOverride(entity)) {
+  } else if (hasAuthoredSkinOverride(body, type, slot.authored) || fixedProxyDeclaration(slot.proxy)) {
     // Explicit geometry (notably a wreck's capsule) never consults the
     // model census. Only the body, authored stamp or declared proxy can
     // change the answer. Articulation is checked separately by the owner.
@@ -380,23 +387,20 @@ function cacheSelection(entity, body, data, type, manifest, previous) {
 function selectionMatches(slot, entity, body, data, type, binding, authored) {
   const fp = slot.fp;
   if (binding !== fp && (fp.body !== body || fp.type !== type || fp.revision !== body?.revision)) return false;
-  if (slot.data !== data) return false;
-  // A shape override with no declared proxy stays unskinned irrespective
-  // of material or hull identity. Recheck the live opt-out on every read.
-  if (slot.fastDynamicKind === BY_GEOMETRY && slot.manifest === null && !authored
-      && !data?.collisionProxy && hasAuthoredSkinOverride(entity)) return true;
-  if (slot.collides !== entity.collides || slot.authored !== authored
-    || (authored && slot.authoredId !== authored.id)
-    || slot.material !== body?.material || slot.measuredSkin !== body?.useMeasuredSkin
-    || slot.shape !== body?.shape || slot.dynamic !== body?.dynamic || slot.proxy !== data?.collisionProxy) return false;
+  if (slot.data !== data || slot.authored !== authored || (authored && slot.authoredId !== authored.id)
+    || slot.proxy !== data?.collisionProxy || slot.dynamic !== body?.dynamic) return false;
+  const kind = slot.fastDynamicKind;
+  // The stamp is unchanged. If it still owns the geometry, material, model
+  // and measured skin eligibility cannot replace its proxy.
+  if (kind === BY_GEOMETRY) return hasAuthoredSkinOverride(body, type, authored) || fixedProxyDeclaration(slot.proxy);
+  if (slot.collides !== entity.collides || slot.material !== body?.material
+    || slot.measuredSkin !== body?.useMeasuredSkin || slot.shape !== body?.shape) return false;
   if (type === 'station') {
     return slot.radius === entity.radius && slot.kind === entity.kind
       && slot.roomOwner === data?.roomOwner && slot.roomKind === data?.roomKind
       && slot.stationTypeId === data?.stationTypeId && slot.archetypeGlb === data?.archetypeGlb
       && slot.placeId === data?.placeId && slot.isGate === data?.isGate && slot.isWormhole === data?.isWormhole;
   }
-  const kind = slot.fastDynamicKind;
-  if (kind === BY_GEOMETRY) return true;
   if (!data) return kind === BY_FALLBACK && slot.id === entity.id;
   if (slot.defId !== data.defId || slot.capitalBodyId !== data.capitalBodyId
     || slot.dressing !== (data.bossDressing?.kind ?? data.bossDressing)) return false;
@@ -461,9 +465,7 @@ function resolveCollisionProxyManifestInner(entity) {
   }
   const id = data && typeof data.collisionProxy === 'string' ? data.collisionProxy : null;
   const declared = id && COLLISION_PROXY_MANIFESTS[id] || null;
-  // Only the retired hoop, gate and explicit skin IDs can replace a stamped proxy.
-  if (id && id !== 'station_ring_hub' && id !== 'helios_trade_hub'
-    && id !== 'gate_jump_ring' && !id.startsWith('skin:')) return declared;
+  if (fixedProxyDeclaration(id)) return declared;
   // Eligibility owns the opt-outs: sensors, ghosts, and authored geometry never take a skin —
   // the unknown skin id resolves to nothing and the body falls back to its capsule/ball.
   const dynamic = measuredSkinDynamicMode(entity);

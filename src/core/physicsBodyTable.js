@@ -114,8 +114,6 @@ export class PhysicsBodyTable {
     this.rosterFlags = new Uint8Array(0);
     this.rosterKey = [];
     this.rosterSpec = [];
-    this.rosterLife = [];
-    this.rosterProxyId = [];
     this._rosterCount = 0;
     this._rosterDirty = true;
     // Coincident-spawn partner reach, cached against the spine array it was computed from.
@@ -197,8 +195,6 @@ export class PhysicsBodyTable {
     pushFill(this.ids, added, null);
     pushFill(this.rosterKey, added, null);
     pushFill(this.rosterSpec, added, null);
-    pushFill(this.rosterLife, added, undefined);
-    pushFill(this.rosterProxyId, added, null);
     pushFill(this.reachSpines, added, null);
     pushFill(this.workfleetInputs, added * WORKFLEET_INPUT_SLOTS, undefined);
     this.capacity = next;
@@ -277,8 +273,6 @@ export class PhysicsBodyTable {
     this.rosterFlags[row] = 0;
     this.rosterKey[row] = null;
     this.rosterSpec[row] = null;
-    this.rosterLife[row] = undefined;
-    this.rosterProxyId[row] = null;
     this._rosterDirty = true;
     this.reachSpines[row] = null;
     this.flags[row] = 0;
