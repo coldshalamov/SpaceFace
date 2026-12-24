@@ -85,7 +85,7 @@ import { telekinesisStage, telekinesisStagePrompt, verbChip, verbChipKey } from 
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
 import { POWER_SLOT, liveTeachVerb, readRailModel } from './powerRail.js';
-import { flightWarningByState } from './hudAvoidRects.js';
+import { afterLayout, cancelHudSize, flightWarningByState, requestHudSize } from './hudAvoidRects.js';
 import { teachLaneRect } from './threatHalo.js';
 import { claimVoice, releaseVoice, voiceFloorIsDanger } from './calloutVoice.js';
 import { CHANNEL_PRIORITY } from './voiceArbiter.js';
@@ -737,10 +737,15 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
    * during a 180 ms hand-over, the host's box is the honest union of the card leaving and the
    * card arriving (the exit drop measures again once the old card is gone).
    */
+  let detached = false;
   function measureLane() {
     const live = visibleRecord();
     if (!live) { clearTeachLaneRect(); return; }
     liveTeachVerb.mechanic = clean(live.card.mechanic);
+    if (!afterLayout(doc, readLane)) readLane();
+  }
+  function readLane() {
+    if (detached || !visibleRecord()) return;
     const host = doc.getElementById(SWARM_TEACHING_LANE_ID);
     if (!host || typeof host.getBoundingClientRect !== 'function') { clearTeachLaneRect(); return; }
     let box = null;
@@ -810,7 +815,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     const host = laneEl();
     rec.el = cardElement(doc, rec.card);
     host.appendChild(rec.el);
-    measureLane(); // before the slide-in starts; the host box is not transformed by it anyway
+    measureLane();
     if (rec.settleCancel) { const cancel = rec.settleCancel; rec.settleCancel = null; cancel(); }
     try {
       if (!reducedMotion()) {
@@ -1067,7 +1072,16 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     }
     el.setAttribute('aria-label', line);
     el.dataset.lesson = rl.lesson.id;
-    // One measure per change of words, never per frame.
+    // Resolve once per change of words. The observer runs before paint.
+    if (requestHudSize(el, (w, h) => {
+      if (detached || !rl.visible || rl.line !== line) return;
+      pinBox = { w, h };
+      const pt = subjectPoint(rl.subjectIds);
+      if (pt) placeLesson(pt, rl);
+    })) {
+      pinBox = null;
+      return;
+    }
     let box = null;
     try { box = el.getBoundingClientRect(); } catch { box = null; }
     pinBox = { w: Number(box?.width) || 0, h: Number(box?.height) || 0 };
@@ -1121,6 +1135,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
    * the point itself.
    */
   function placeLesson(pt, rl) {
+    if (!pinBox) return;
     const el = pinEl(false);
     if (!el) return;
     const vw = Number(doc.defaultView?.innerWidth) || 1280;
@@ -1176,7 +1191,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
   function hideLesson(rl) {
     releaseVoice('teach:' + rl.lesson.id);
     const el = pinEl(false);
-    if (el) el.hidden = true;
+    if (el) { cancelHudSize(el); el.hidden = true; }
     pinAt = { x: NaN, y: NaN, side: '' };
     countRead(rl);
     rl.visible = false;
@@ -1717,6 +1732,8 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
     lesson: swarmRoundLessonState,
     laneEl,
     destroy() {
+      detached = true;
+      cancelHudSize(doc.getElementById(LESSON_PIN_ID));
       const id = visibleTeachingCardId() || shownLesson()?.lesson.id;
       if (id) releaseVoice('teach:' + id);
       for (const off of unsubs) if (typeof off === 'function') off();

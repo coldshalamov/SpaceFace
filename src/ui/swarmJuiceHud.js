@@ -20,7 +20,7 @@
 import { ensureStyle } from './kit/style.js';
 import { bindCalloutVoice, claimCalloutVoice, claimVoice, resetCalloutVoice, unbindCalloutVoice } from './calloutVoice.js';
 import { CHANNEL_PRIORITY } from './voiceArbiter.js';
-import { flightWarningByState, invalidateAvoidRects } from './hudAvoidRects.js';
+import { cancelHudSize, flightWarningByState, invalidateAvoidRects, requestHudSize } from './hudAvoidRects.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
 import { subjectHullScreenRect } from './masslineHud.js';
 import { readIronMawMouth } from '../combat/capitalBossGeometry.js';
@@ -307,6 +307,7 @@ export const swarmJuiceHud = {
 
   destroy() {
     unbindCalloutVoice();
+    cancelHudSize(this._dom?.haulWord);
     yieldRoundPlate(this._dom, false);
     seatAdventureInstruction(this._dom, false);
     this._clearImpactPopups();
@@ -720,14 +721,25 @@ export const swarmJuiceHud = {
     if (!drawn) return;
     let { x, y, behind } = at;
     if (!word.width) {
+      if (word.measuring === node) return;
       node.textContent = word.text;
       node.dataset.size = word.burst ? 'burst' : 'grown';
-      const line = word.burst ? WORD_HEIGHT : SCORE_HEIGHT;
-      word.width = node.offsetWidth || word.text.length * line * 0.7;
-      word.height = node.offsetHeight || line;
       if (this._level === 'full') {
         node.animate?.([{ scale: '1.14' }, { scale: '1' }], { duration: 90, easing: 'ease-out' });
       }
+      if (requestHudSize(node, (w, h) => {
+        if (word !== this._haul || node !== this._dom?.haulWord) return;
+        word.measuring = null;
+        word.width = Math.round(w);
+        word.height = Math.round(h);
+        this._paintHaulWord(worldNowFor(this.state));
+      })) {
+        word.measuring = node;
+        return;
+      }
+      const line = word.burst ? WORD_HEIGHT : SCORE_HEIGHT;
+      word.width = node.offsetWidth || word.text.length * line * 0.7;
+      word.height = node.offsetHeight || line;
     }
     const view = this._dom.root.ownerDocument?.defaultView;
     const width = view?.innerWidth || Infinity, height = view?.innerHeight || Infinity;
@@ -849,6 +861,7 @@ export const swarmJuiceHud = {
   },
 
   _dropHaulWord() {
+    if (this._haul?.measuring) cancelHudSize(this._haul.measuring);
     this._haul = null;
     setHidden(this._dom?.haulWord, true);
   },

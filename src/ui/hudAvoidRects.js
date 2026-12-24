@@ -99,6 +99,44 @@ export function seatBelowColumn(columnRects, gap = 10) {
 export const AFTER_LAYOUT_BUDGET_MS = 2;
 const layoutPasses = new WeakMap();
 
+// One-shot sizes for transient flight labels. Read the border box (unscaled
+// by entrance/impact transforms) in the browser's layout delivery, then
+// retire the observation before a placement can change the size again.
+const sizeQueues = new WeakMap();
+export function requestHudSize(el, ready) {
+  const doc = el?.ownerDocument;
+  const Observer = doc?.defaultView?.ResizeObserver;
+  if (typeof Observer !== 'function') return false;
+  let queue = sizeQueues.get(doc);
+  if (!queue) {
+    const pending = new WeakMap();
+    const observer = new Observer(entries => {
+      for (const entry of entries) {
+        const node = entry.target;
+        const apply = pending.get(node);
+        if (!apply) continue;
+        const box = entry.borderBoxSize?.[0] ?? entry.borderBoxSize;
+        const width = box?.inlineSize ?? node.offsetWidth;
+        const height = box?.blockSize ?? node.offsetHeight;
+        if (!(width > 0 && height > 0)) continue;
+        observer.unobserve(node);
+        pending.delete(node);
+        apply(width, height);
+      }
+    });
+    queue = { observer, pending };
+    sizeQueues.set(doc, queue);
+  }
+  if (!queue.pending.has(el)) queue.observer.observe(el, { box: 'border-box' });
+  queue.pending.set(el, ready);
+  return true;
+}
+
+export function cancelHudSize(el) {
+  const queue = sizeQueues.get(el?.ownerDocument);
+  if (queue?.pending.delete(el)) queue.observer.unobserve(el);
+}
+
 function layoutPassFor(doc) {
   let pass = layoutPasses.get(doc);
   if (!pass) {
@@ -176,7 +214,7 @@ export function runAfterLayout(doc, pass = doc && layoutPasses.get(doc)) {
 /**
  * The UI frame's read point (uiRoot.frame, before any HUD write): mark this document as frame-driven
  * and run the queued post-layout batch. Avoid-plate rects are refreshed by hudGeometry's own
- * ResizeObserver callback / post-paint task, so there is no snapshot sweep here.
+ * ResizeObserver callback / pre-write read phase, so there is no snapshot sweep here.
  */
 export function pullAfterLayout(doc) {
   const pass = doc && layoutPasses.get(doc);

@@ -261,6 +261,43 @@ test('each assist that steers is named in plain words, and the pilot flying alon
   assert.equal(resolveFlightSteerer(docked), null);
 });
 
+test('the berth prompt seats from an observed border box, with no after-write layout query', () => {
+  const dom = installDom();
+  try {
+    let deliver;
+    const observed = new Set();
+    dom.document.defaultView = { ResizeObserver: class {
+      constructor(read) { deliver = read; }
+      observe(node) { observed.add(node); }
+      unobserve(node) { observed.delete(node); }
+    } };
+    const root = dom.document.createElement('div');
+    const state = world({ stations: [{ ...station(10, 453, 0), name: 'Helios Station' }] });
+    const at = { x: 1800, y: 318, onScreen: false };
+    const helm = createFlightHelm(root, state, { worldToScreen: () => at });
+    const chip = root.querySelector('.sf-helm-offer');
+    for (const key of ['offsetWidth', 'offsetHeight']) {
+      Object.defineProperty(chip, key, { get() { assert.fail('synchronous ' + key); } });
+    }
+    const draw = () => helm.frame(1 / 30, 1280, 720);
+    draw();
+    assert.equal(chip.style.visibility, 'hidden');
+    assert.equal(observed.has(chip), true);
+    deliver([{ target: chip, borderBoxSize: [{ inlineSize: 312, blockSize: 32 }] }]);
+    assert.equal(chip.style.visibility, '');
+    assert.match(chip.style.transform, /translate3d\(944px,/);
+    draw();
+    assert.equal(observed.size, 0, 'steady frames reuse the measured size');
+    helm.resize();
+    draw();
+    assert.equal(observed.size, 1);
+    helm.destroy();
+    assert.equal(observed.size, 0, 'teardown retires a pending prompt');
+  } finally {
+    dom.restore();
+  }
+});
+
 test('at 720p the full berth offer clears the Ceres replies and follows the station again when they close', () => {
   const dom = installDom();
   try {
