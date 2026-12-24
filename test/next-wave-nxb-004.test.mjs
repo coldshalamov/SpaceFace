@@ -16,12 +16,36 @@ import { createPropulsionRuntime, stepPropulsion } from '../src/core/flight/prop
 import { PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
 import {
   combatDriveScale,
-  composePlayerDriveAuthority,
+  composePlayerDriveAuthority, composeEntityDriveAuthority, driveAuthorityUnavailable,
 } from '../src/core/flight/driveAuthority.js';
 import { flightV3 } from '../src/systems/flightV3.js';
 import { getDerivedStats } from '../src/systems/ships.js';
 
 import { IONIZED_STATUS_ID, SHIPJACK_SHUTDOWN_STATUS_ID } from '../src/data/combatDefs.js';
+
+test('helm admission agrees with live drive channels across shutdown, ride, damage and repair', () => {
+  const ship = { id: 3, type: 'ship', data: { swarmAffix: 'rider' }, occupantGeneration: 1 };
+  const statuses = {};
+  const state = { tick: 4, run: { kind: 'survival', ruleset: 'swarm', phase: 'active' },
+    combat: { entities: { 3: { statuses } } }, entities: new Map([[3, ship]]) };
+  function check() {
+    const { forward, reverse, strafe, yaw } = composeEntityDriveAuthority(ship, state);
+    assert.equal(driveAuthorityUnavailable(ship, state), Math.max(forward, reverse, strafe, yaw) === 0);
+  }
+  check();
+  ship.data.swarmRide = { life: 1, until: 30 };
+  statuses[IONIZED_STATUS_ID] = { expiresTick: 20 };
+  check();
+  statuses[SHIPJACK_SHUTDOWN_STATUS_ID] = {};
+  check();
+  delete statuses[SHIPJACK_SHUTDOWN_STATUS_ID];
+  for (const health of [0, 0.5, 1]) {
+    for (const thruster of ship.physicsBody.thrusters) thruster.health = health;
+    check();
+  }
+  ship.data.shipjackDriveRemoved = true;
+  check();
+});
 
 test('a retained helm recovers all channels across ionization, shutdown and repair', () => {
   const out = {};
