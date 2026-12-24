@@ -505,7 +505,7 @@ function takeHelm(row, tick, seed) {
     lastRot: finite(entity.rot), lastRotTick: tick, lastTick: undefined,
     smoothedForward: 0, smoothedRight: 0, smoothedTorqueYaw: 0,
     dirX: Math.cos(finite(entity.rot)), dirZ: Math.sin(finite(entity.rot)),
-    lastThinkTick: -1,
+    lastThinkTick: -1, decideNow: false,
     req: null,
     reqKind: ManeuverKind.INTERCEPT,
     // hazard cache: x, z, r per slot
@@ -554,7 +554,7 @@ export class AICoreBrain {
     this.hazardGaps = new Float64Array(HAZARD_SLOTS);
     this.surfaceLimits = new Float64Array(HAZARD_SLOTS * 3);
     this.hazardDueRecs = [];
-    this.hazardDecideScratch = [];
+    this.pilotMotion = { x: 0, z: 0, vx: 0, vz: 0 };
     this.hazardGroups = new ObserverGroups();
     this.hazardShapes = [];
     this.hazardCenterScratch = { x: 0, z: 0 };
@@ -1234,15 +1234,22 @@ export class AICoreBrain {
     return frames;
   }
 
+  // Only the numbers are shared: a cloaked pilot still has a separate
+  // remembered fix per observer. Catch-up steering takes a new reading.
+  _samplePilot(player) {
+    const motion = this.pilotMotion;
+    motion.x = player.pos.x;
+    motion.z = player.pos.z;
+    motion.vx = player.vel ? player.vel.x : 0;
+    motion.vz = player.vel ? player.vel.z : 0;
+  }
+
   planFighters(state, ctx, tick) {
     const units = this.units;
     const player = state.entities?.get(state.playerId);
     const playerLive = !!(player && player.alive !== false && player.pos);
     this.trackObservers = !!state.aiAwareness || cloakRuntimeFor(state, player)?.active === true;
-    const px = playerLive ? player.pos.x : 0;
-    const pz = playerLive ? player.pos.z : 0;
-    const pvx = playerLive && player.vel ? player.vel.x : 0;
-    const pvz = playerLive && player.vel ? player.vel.z : 0;
+    if (playerLive) this._samplePilot(player);
     let thinks = 0;
     let hazardQueries = 0;
     this.planBudget = ENEMY_MIND_TUNING.maxThinksPerUpdate;
@@ -1251,8 +1258,6 @@ export class AICoreBrain {
     // each pilot still picks its own hazard slots from the shared candidates.
     const due = this.hazardDueRecs;
     due.length = 0;
-    const decides = this.hazardDecideScratch;
-    decides.length = units.length;
     for (let i = 0; i < units.length; i++) {
       const rec = units[i];
       const e = rec.entity;
@@ -1262,11 +1267,15 @@ export class AICoreBrain {
       // keep their exact tick while the standing cadence costs a third of the old near rate.
       let decide = rec.arch.useDoctrine ? !!rec.frame
         : ((tick + rec.decideOffset) % rec.period) === 0 || rec.req == null || rec.decideHull === undefined;
-      const urgentHit = Number.isFinite(e.hull) && Number.isFinite(rec.decideHull) && e.hull < rec.decideHull;
+      const hull = e.hull;
+      const urgentHit = Number.isFinite(hull) && Number.isFinite(rec.decideHull) && hull < rec.decideHull;
       if (!decide && (urgentHit || decideUrgentNow(rec, state, ctx, tick))) decide = true;
       rec.planNow = urgentHit;
-      if (decide) rec.decideHull = Number.isFinite(e.hull) ? e.hull : (rec.decideHull ?? 0);
-      decides[i] = decide;
+      rec.decideNow = decide;
+      if (decide) {
+        thinks++;
+        rec.decideHull = Number.isFinite(hull) ? hull : (rec.decideHull ?? 0);
+      }
       // Every motor steers each tick. Waiting for the unrelated attack clock
       // here would delay a slot and bunch later refreshes onto the same tick.
       if (rec.hzTick < 0 || tick >= rec.nextHazard) {
@@ -1281,9 +1290,7 @@ export class AICoreBrain {
     }
     for (let i = 0; i < units.length; i++) {
       const rec = units[i];
-      const decide = decides[i];
-      if (decide) thinks++;
-      this._think(state, ctx, rec, tick, playerLive ? player : null, px, pz, pvx, pvz, decide);
+      this._think(state, ctx, rec, tick, playerLive ? player : null, rec.decideNow);
       if (rec.arch.useDoctrine) rec.frame = null;
     }
     this.lastStats.units = units.length;
@@ -1352,7 +1359,8 @@ export class AICoreBrain {
     for (let i = 0; i < n; i++) {
       const e = ships[i];
       const ok = e && e.alive !== false && e.pos;
-      this.px[i] = ok ? e.pos.x : 1e9; this.pz[i] = ok ? e.pos.z : 1e9;
+      const x = ok ? e.pos.x : 1e9, z = ok ? e.pos.z : 1e9;
+      this.px[i] = x; this.pz[i] = z;
       // CSR orders numeric rows, not identities. A same-cell swap or a new
       // occupant keeps that exact order. Test the rounded columns it sorts.
       if (!rebuild && !this.shipGrid.containsRow(i, this.px[i], this.pz[i])) rebuild = true;
@@ -1373,7 +1381,7 @@ export class AICoreBrain {
         this.dodgers[i] = rec;
         rec.incoming.length = 0;
         // Include the actual coordinate rounding error of the Float32 grid.
-        const pad = Math.max(Math.abs(this.px[i] - e.pos.x), Math.abs(this.pz[i] - e.pos.z));
+        const pad = Math.max(Math.abs(this.px[i] - x), Math.abs(this.pz[i] - z));
         this.maxDodgeRadius = Math.max(this.maxDodgeRadius, finite(e.radius, 12) + pad);
       }
       const ai = e.data.ai;
@@ -1446,8 +1454,8 @@ export class AICoreBrain {
   _projectBodies(state) {
     const scratch = this.neighborScratch;
     const rows = entityIndexLane(state, 'physicsBodies') || EMPTY;
-    for (const b of rows) {
-      const v = b?.vel;
+    for (let row = 0; row < rows.length; row++) {
+      const b = rows[row], v = b?.vel;
       if (!v) continue;
       const vx = v.x, vz = v.z;
       if (vx * vx + vz * vz < BODY_SPEED_MIN * BODY_SPEED_MIN
@@ -1582,7 +1590,7 @@ export class AICoreBrain {
     rec.hzCount = count;
   }
 
-  _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, decide = true, checkedHelm = null) {
+  _think(state, ctx, rec, tick, player, decide, checkedHelm = null) {
     const e = rec.entity;
     const arch = rec.arch;
     const ai = e.data.ai;
@@ -1596,7 +1604,10 @@ export class AICoreBrain {
     // A tumbling hull has lost its helm: no drive, no torque, no gun.
     const dart = arch.attack === 'ram_fuse';
     const redirected = dart && (e.data.detonatorLineRelease || ctx.isLineDart?.(e));
-    if (redirected || isTumbling(state, e)) {
+    // An ordinary AI helm already checked tumble and capital authority.
+    // Scores and transferred controllers can return before the tumble gate.
+    const helm = redirected ? null : checkedHelm || this.cast.resolveHelm(e, state, 'pack');
+    if (redirected || helm.phase === 'tumbling' || (helm.helm !== 'ai' && isTumbling(state, e))) {
       if (rec.pass) { rec.pass.slot = -1; rec.pass.exitSide = 0; }
       if (arch.useDoctrine) {
         cancelDoctrineRow(rec, ctx, state, tick);
@@ -1608,8 +1619,6 @@ export class AICoreBrain {
       rec.lastTick = tick;
       return;
     }
-    // On catch-up steps submitControls already resolved this pilot at the current pose.
-    const helm = checkedHelm || this.cast.resolveHelm(e, state, 'pack');
     if (!helm.ok) {
       clearPackFire(e);
       if (helm.reason === 'drive_unavailable') {
@@ -1626,7 +1635,7 @@ export class AICoreBrain {
       return;
     }
 
-    const score = arch.capital && capitalBossOrder(state, rec.id);
+    const score = arch.capital && helm.order;
     if (score?.scoreOwnsAttacks) {
       // The combat score already owns its tell, target, shot and recovery.
       // Drive the actual yaw motor even when the order supplies only a heading.
@@ -1644,7 +1653,7 @@ export class AICoreBrain {
     // shared position and drift are already authoritative.
     const fix = this.trackObservers ? playerFixFor(state, e, this._fix || (this._fix = {})) : null;
     const searching = !!fix && !fix.seen;
-    if (fix) { px = fix.x; pz = fix.z; pvx = fix.vx; pvz = fix.vz; }
+    const { x: px, z: pz, vx: pvx, vz: pvz } = fix || this.pilotMotion;
     // A Dart commits on ITS last visible lead. The shared fix can be unseeded when a cloak
     // engages before any fix was taken (then it falls back to the live pose), so the row
     // keeps its own last seen pose and flies blind on that — never on the cloaked hull.
@@ -1814,9 +1823,10 @@ export class AICoreBrain {
     const waiting = formation?.second === rec && formation.wait;
     // The pilot has parked between machines (ctx.levelLine is null elsewhere): go round for a line
     // before diving, never at him through a wall.
+    let diveReach;
     const round = !!pairs && !dart && rec.phase === PACK_PHASE.APPROACH && !held && !fleeing && !searching
       && tick >= rec.cooldownUntil && typeof ctx.levelLine === 'function'
-      && ctx.levelLine(e, player, pairReach(toPx, toPz, pairs.dive) <= 1, this.linePoint);
+      && ctx.levelLine(e, player, (diveReach = pairReach(toPx, toPz, pairs.dive)) <= 1, this.linePoint);
     if (decide && arch.tool && !held) ctx.workTool?.(e, state, tick);
     // The phase decision uses the pilot's current pose and live lane. Read
     // phaseTick again since a flee order above can already have reset it.
@@ -1825,7 +1835,7 @@ export class AICoreBrain {
       switch (rec.phase) {
         case PACK_PHASE.APPROACH: {
           const armed = arch.attack !== 'tow' && !round && !waiting && !peel && !held && !holdFire && !cover && !panicked && !fleeing && !searching && tick >= rec.cooldownUntil
-            && (pairs ? pairReach(toPx, toPz, pairs.dive) <= (inComb ? 1.2 : 1) : dist <= arch.ingressWU);
+            && (pairs ? (diveReach ?? pairReach(toPx, toPz, pairs.dive)) <= (inComb ? 1.2 : 1) : dist <= arch.ingressWU);
           // Retry is deferred ONLY when an authorization attempt was actually made and denied:
           // bumping while the retry gate itself is closed pushes the deadline 14 ticks further
           // every think, so a wasp denied once inside its no-fire response window never attacks.
@@ -2258,10 +2268,8 @@ export class AICoreBrain {
         continue;
       }
       if (rec.lastSteerTick !== state.tick) {
-        this._think(state, ctx, rec, state.tick, playerLive ? player : null,
-          playerLive ? player.pos.x : 0, playerLive ? player.pos.z : 0,
-          playerLive && player.vel ? player.vel.x : 0, playerLive && player.vel ? player.vel.z : 0,
-          false, helm);
+        if (playerLive) this._samplePilot(player);
+        this._think(state, ctx, rec, state.tick, playerLive ? player : null, false, helm);
       }
       if (!rec.req) continue;
       submit(e, rec.req, rec, this.cast);
