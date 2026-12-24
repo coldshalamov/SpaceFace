@@ -365,46 +365,32 @@ function sectorSecurityFor(state) {
   return runtime && Number.isFinite(Number(runtime.security)) ? Number(runtime.security) : 0;
 }
 
-/**
- * One bounded near scan for the escape verb (only ever run while WANTED, in live flight):
- * is any lawful hull close enough to see the pilot (`lawfulNear`), and is the pilot inside a
- * rock field (`inRocks`) — either inside an authored field's cluster, or among enough real
- * asteroid bodies. Both read false when there is no player entity to measure from.
- */
-function nearPlayerScan(state, entity) {
-  if (!entity || !entity.pos || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) {
-    return { lawfulNear: false, inRocks: false };
-  }
-  const px = entity.pos.x, pz = entity.pos.z;
-  let lawfulNear = false;
-  let rocksNear = 0;
-  const list = Array.isArray(state && state.entityList) ? state.entityList : [];
+// Within the search circle the pilot needs both cover and no witnesses.
+// Outside, only the witness at the instant of a level drop matters.
+function unseenByLaw(state, entity, needsCover) {
+  const px = entity?.pos?.x, pz = entity?.pos?.z;
+  if (!Number.isFinite(px) || !Number.isFinite(pz)) return !needsCover;
+  let missing = needsCover ? HEAT_ROCK_FIELD_MIN_ROCKS : 0;
+  const list = Array.isArray(state.entityList) ? state.entityList : [];
   for (const other of list) {
     if (!other || other === entity || other.alive === false || !other.pos) continue;
-    const dx = other.pos.x - px;
-    const dz = other.pos.z - pz;
+    const witness = other.data?.ai?.lawful === true;
+    const rock = missing > 0 && other.type === 'asteroid';
+    if (!witness && !rock) continue;
+    const dx = other.pos.x - px, dz = other.pos.z - pz;
     const d2 = dx * dx + dz * dz;
-    if (!lawfulNear && d2 <= HEAT_UNSEEN_RADIUS_WU * HEAT_UNSEEN_RADIUS_WU
-      && other.data && other.data.ai && other.data.ai.lawful === true) {
-      lawfulNear = true;
-    }
-    if (rocksNear < HEAT_ROCK_FIELD_MIN_ROCKS && other.type === 'asteroid'
-      && d2 <= HEAT_ROCK_FIELD_RADIUS_WU * HEAT_ROCK_FIELD_RADIUS_WU) {
-      rocksNear += 1;
-    }
-    if (lawfulNear && rocksNear >= HEAT_ROCK_FIELD_MIN_ROCKS) break;
+    if (witness && d2 <= HEAT_UNSEEN_RADIUS_WU * HEAT_UNSEEN_RADIUS_WU) return false;
+    if (rock && d2 <= HEAT_ROCK_FIELD_RADIUS_WU * HEAT_ROCK_FIELD_RADIUS_WU) missing--;
   }
-  let inRocks = rocksNear >= HEAT_ROCK_FIELD_MIN_ROCKS;
-  if (!inRocks) {
-    const sector = activeSectorId(state) ? SECTOR_BY_ID.get(activeSectorId(state)) : null;
-    for (const field of (sector && sector.fields) || []) {
-      if (!field || !field.center || !Number.isFinite(field.clusterRadius) || field.clusterRadius <= 0) continue;
-      const dx = px - field.center.x;
-      const dz = pz - field.center.z;
-      if (dx * dx + dz * dz <= field.clusterRadius * field.clusterRadius) { inRocks = true; break; }
-    }
+  if (!missing) return true;
+  const id = activeSectorId(state);
+  const sector = id ? SECTOR_BY_ID.get(id) : null;
+  for (const field of sector?.fields || []) {
+    if (!field?.center || !Number.isFinite(field.clusterRadius) || field.clusterRadius <= 0) continue;
+    const dx = px - field.center.x, dz = pz - field.center.z;
+    if (dx * dx + dz * dz <= field.clusterRadius * field.clusterRadius) return true;
   }
-  return { lawfulNear, inRocks };
+  return false;
 }
 
 function heatValueForLevel(level) {
@@ -851,7 +837,7 @@ export const heat = {
     if (!Number.isFinite(player.heat)) player.heat = 0;
     if (!player.heat) {
       publishWantedTier(player);
-      this._clearZone();
+      this._clearZone(zone);
       return;
     }
     const level = heatLevelFor(player.heat);
@@ -861,7 +847,7 @@ export const heat = {
       // the WANTED gate and accumulate there until a signed clear lands. Zeroing the
       // residue here made the plateau and the repeat-runner price unreachable — every
       // sub-threshold write was discarded one tick later.
-      this._clearZone();
+      this._clearZone(zone);
       return;
     }
     if (state.mode !== 'flight') return; // frozen in menus
@@ -869,48 +855,40 @@ export const heat = {
     const entity = playerEntity(state);
     const docked = !!((player.flags && player.flags.docked) || (entity && entity.flags && entity.flags.docked));
     if (docked) return;
-    this._refreshZone(false);
+    this._refreshZone(false, zone, level);
     // Inactive covers "clean" and "the search circle is in another sector".
     // Leaving the sector must not zero the escape clock or count as time outside.
     if (!zone.active) return;
-    // OUTLAW-HOUR hiding: inside the circle but unseen among the rocks, the search timer
-    // starts after HIDDEN_ROCK_S of broken line of sight and then runs like being outside.
-    // Seen again (a lawful hull inside the witness radius) or out of the rocks, both clocks
-    // reset — hiding is a place you stay in, not a banked credit.
-    const near = nearPlayerScan(state, entity);
-    if (!outsideHeatZone(entity, zone)) {
-      if (!near.lawfulNear && near.inRocks && wantedTierFor(player.heat) !== WANTED_TIER.IMPOUND) {
-        zone.hiddenS = Math.max(0, zone.hiddenS || 0) + Math.max(0, dt || 0);
-        if (zone.hiddenS < HIDDEN_ROCK_S) {
-          zone.outsideS = 0;
-          return;
-        }
-      } else {
-        zone.hiddenS = 0;
+    // The pound is a place. Neither distance nor hiding clears an impound.
+    if (WANTED_TIER_BY_LEVEL[level] === WANTED_TIER.IMPOUND) {
+      zone.outsideS = zone.hiddenS = 0;
+      return;
+    }
+    const elapsed = Math.max(0, dt || 0);
+    const outside = outsideHeatZone(entity, zone);
+    if (outside) zone.hiddenS = 0;
+    else {
+      const hidden = unseenByLaw(state, entity, true);
+      zone.hiddenS = hidden ? Math.max(0, zone.hiddenS || 0) + elapsed : 0;
+      if (zone.hiddenS < HIDDEN_ROCK_S) {
         zone.outsideS = 0;
         return;
       }
-    } else {
-      zone.hiddenS = 0;
     }
-    // The pound is a place, not a cone. Flying away does not drop the impound band.
-    if (wantedTierFor(player.heat) === WANTED_TIER.IMPOUND) {
-      zone.outsideS = 0;
-      zone.hiddenS = 0;
-      return;
-    }
-    const levelBeforeDecay = heatLevelFor(player.heat);
-    zone.outsideS += Math.max(0, dt || 0);
+    zone.outsideS += elapsed;
+    if (zone.outsideS < zone.clearAfterS) return;
+    // Sample before the first synchronous heat event, including multi-level drops.
+    const unseen = !outside || unseenByLaw(state, entity, false);
     while (zone.active && zone.outsideS >= zone.clearAfterS && heatLevelFor(player.heat) > 0) {
       zone.outsideS -= zone.clearAfterS;
-      this._dropOneLevel(heatLevelFor(player.heat) <= 1 && !near.lawfulNear ? 'lost them' : undefined);
+      this._dropOneLevel(heatLevelFor(player.heat) <= 1 && unseen ? 'lost them' : undefined);
     }
     // The clean heat:changed packet owns the sting. Only an unseen escape earns the call and bonus.
-    if (levelBeforeDecay > 0 && heatLevelFor(player.heat) <= 0 && !near.lawfulNear
+    if (heatLevelFor(player.heat) <= 0 && unseen
       && this.bus && typeof this.bus.emit === 'function') {
       player.heatEscapeBonus = { at: Number.isFinite(state.simTime) ? state.simTime : 0 };
       this.bus.emit('heat:escaped', {
-        heatLevel: levelBeforeDecay, unseen: true, fencePayMult: HEAT_ESCAPE_FENCE_PAY_MULT,
+        heatLevel: level, unseen: true, fencePayMult: HEAT_ESCAPE_FENCE_PAY_MULT,
       });
       // The 'lost them' reason picks the bell, so the radio's lost-search line is told here.
       this.bus.emit('band:lostWantedSearch', { unseen: true });
@@ -921,16 +899,8 @@ export const heat = {
     }
   },
 
-  _refreshZone(recenter) {
-    const player = this.state.player;
-    if (!player) return;
-    const level = heatLevelFor(player.heat || 0);
-    const zone = ensureHeatZone(player);
-    if (level <= 0) {
-      this._clearZone();
-      return;
-    }
-    const entity = playerEntity(this.state);
+  _refreshZone(recenter, zone = ensureHeatZone(this.state.player), level = heatLevelFor(this.state.player?.heat)) {
+    if (level <= 0) return this._clearZone(zone);
     const here = activeSectorId(this.state);
     const away = !!(zone.sectorId && here && zone.sectorId !== here);
     // The circle is the sector where the heat opened. A jump keeps the heat and
@@ -940,7 +910,7 @@ export const heat = {
       zone.active = false;
       return;
     }
-    if (recenter || (!zone.sectorId && !zone.active)) setZoneCenter(zone, entity, this.state);
+    if (recenter || (!zone.sectorId && !zone.active)) setZoneCenter(zone, playerEntity(this.state), this.state);
     else if (!zone.sectorId && here) zone.sectorId = here;
     zone.active = true;
     zone.level = level;
@@ -1142,10 +1112,7 @@ export const heat = {
     if (player.heat !== before) this._emitChanged(reason, true, before);
   },
 
-  _clearZone() {
-    const player = this.state.player;
-    if (!player) return;
-    const zone = ensureHeatZone(player);
+  _clearZone(zone = ensureHeatZone(this.state.player)) {
     zone.active = false;
     zone.radius = 0;
     zone.level = 0;
