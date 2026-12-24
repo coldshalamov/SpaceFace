@@ -1,6 +1,7 @@
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
+  createRowPublisher,
   markDynamicBufferItems,
   registerDynamicBufferOwner,
   unregisterDynamicBufferOwner,
@@ -51,22 +52,11 @@ function beamKey(payload) {
   return `${String(payload.ownerId)}:${payload.hardpointIdx || 0}`;
 }
 
-function createBeamBatch(THREE, capacity, name) {
-  const positions = new Float32Array(capacity * 4 * 3);
-  const colors = new Float32Array(capacity * 4 * 3);
+// Both layers follow the same slot and lifetime. Their moving vertices and
+// world-distance coordinate travel together. Paint and lifecycle move on a
+// separate stream so that a thermal contact never republishes the endpoints.
+function createBeamLayers(THREE, capacity) {
   const uvs = new Float32Array(capacity * 4 * 2);
-  // World distance from the aperture to this vertex. Packets are phased on THIS, never on the
-  // normalized uv, so a beam that lengthens as its target runs cannot stretch its own energy
-  // structure like a rubber band. Deliberately OUTSIDE the dynamic-buffer owner: it is 64 floats
-  // for the whole pool, and leaving it unregistered keeps the ranged-publication accounting for
-  // position and colour exactly as it was.
-  const axial = new Float32Array(capacity * 4);
-  // Lifecycle clocks are per-vertex attributes so the shader can show an aperture arrival and a
-  // directional drain without rebuilding geometry or allocating a second mesh for every beam.
-  const born = new Float32Array(capacity * 4);
-  const thermal = new Float32Array(capacity * 4);
-  const stopTimes = new Float32Array(capacity * 4);
-  stopTimes.fill(-1);
   const indices = new Uint16Array(capacity * 6);
   for (let slot = 0; slot < capacity; slot++) {
     const vertex = slot * 4;
@@ -77,40 +67,35 @@ function createBeamBatch(THREE, capacity, name) {
     indices[index + 3] = vertex;
     indices[index + 4] = vertex + 2;
     indices[index + 5] = vertex + 3;
-    // Static per-quat axial/cross coordinates: u runs muzzle(0) -> contact(1), v runs across.
-    // Written once; _writeSlotQuad only ever moves positions, so this never costs a frame.
+    // Static per-quad axial/cross coordinates: u runs muzzle(0) -> contact(1), v runs across.
     const uv = slot * 8;
     uvs[uv] = 0; uvs[uv + 1] = 0;
     uvs[uv + 2] = 0; uvs[uv + 3] = 1;
     uvs[uv + 4] = 1; uvs[uv + 5] = 1;
     uvs[uv + 6] = 1; uvs[uv + 7] = 0;
   }
-  const geometry = new THREE.BufferGeometry();
-  geometry.name = name;
-  geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-  const position = new THREE.BufferAttribute(positions, 3);
-  const color = new THREE.BufferAttribute(colors, 3);
-  position.setUsage(THREE.DynamicDrawUsage);
-  color.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('position', position);
-  geometry.setAttribute('color', color);
-  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  const axialAttribute = new THREE.BufferAttribute(axial, 1);
-  axialAttribute.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('aSfAxial', axialAttribute);
-  const bornAttribute = new THREE.BufferAttribute(born, 1);
-  const stopAttribute = new THREE.BufferAttribute(stopTimes, 1);
-  bornAttribute.setUsage(THREE.DynamicDrawUsage);
-  stopAttribute.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('aSfBorn', bornAttribute);
-  geometry.setAttribute('aSfStop', stopAttribute);
-  const thermalAttribute = new THREE.BufferAttribute(thermal, 1);
-  thermalAttribute.setUsage(THREE.DynamicDrawUsage);
-  geometry.setAttribute('aSfThermal', thermalAttribute);
-  return {
-    geometry, positions, colors, position, color, axial, axialAttribute,
-    born, stopTimes, bornAttribute, stopAttribute, thermal, thermalAttribute,
-  };
+  const sharedUV = new THREE.BufferAttribute(uvs, 2);
+  const sharedIndex = new THREE.BufferAttribute(indices, 1);
+  const stream = stride => new THREE.InterleavedBuffer(
+    new Float32Array(capacity * 4 * stride), stride,
+  ).setUsage(THREE.DynamicDrawUsage);
+  const poses = stream(7); // core.xyz, sheath.xyz, axial distance
+  const styles = stream(9); // core.rgb, sheath.rgb, birth, stop, thermal class
+  for (let i = 7; i < styles.array.length; i += styles.stride) styles.array[i] = -1;
+  function layer(name, offset) {
+    const g = new THREE.BufferGeometry();
+    g.name = name;
+    g.setIndex(sharedIndex);
+    g.setAttribute('uv', sharedUV);
+    g.setAttribute('position', new THREE.InterleavedBufferAttribute(poses, 3, offset));
+    g.setAttribute('color', new THREE.InterleavedBufferAttribute(styles, 3, offset));
+    g.setAttribute('aSfAxial', new THREE.InterleavedBufferAttribute(poses, 1, 6));
+    g.setAttribute('aSfBorn', new THREE.InterleavedBufferAttribute(styles, 1, 6));
+    g.setAttribute('aSfStop', new THREE.InterleavedBufferAttribute(styles, 1, 7));
+    g.setAttribute('aSfThermal', new THREE.InterleavedBufferAttribute(styles, 1, 8));
+    return g;
+  }
+  return { poses, styles, core: layer('sf-combat-beam-core-batch', 0), halo: layer('sf-combat-beam-sheath-batch', 3) };
 }
 
 // A sustained beam is an energy conduit, not a colored rectangle. The injected structure gives
@@ -347,14 +332,15 @@ export class PersistentCombatBeamPool {
     // zero-pixel failure mode seen with a live InstancedMesh whose instance transforms were valid
     // but did not survive the normal-route render path. Slots are rewritten in place; no objects or
     // typed arrays are allocated by update().
-    this._coreBatch = createBeamBatch(THREE, this.maxBeams, 'sf-combat-beam-core-batch');
-    this._haloBatch = createBeamBatch(THREE, this.maxBeams, 'sf-combat-beam-sheath-batch');
-    this.geometry = this._coreBatch.geometry;
+    const layers = createBeamLayers(THREE, this.maxBeams);
+    this._poses = layers.poses;
+    this._styles = layers.styles;
+    this.geometry = layers.core;
     const beamMaterials = createBeamLayerMaterials(THREE, this._beamShaderShared);
     this.coreMaterial = beamMaterials.coreMaterial;
     this.haloMaterial = beamMaterials.haloMaterial;
-    this.core = new THREE.Mesh(this._coreBatch.geometry, this.coreMaterial);
-    this.halo = new THREE.Mesh(this._haloBatch.geometry, this.haloMaterial);
+    this.core = new THREE.Mesh(layers.core, this.coreMaterial);
+    this.halo = new THREE.Mesh(layers.halo, this.haloMaterial);
     this.core.name = 'sf-combat-beam-core-pool';
     this.halo.name = 'sf-combat-beam-sheath-pool';
     this.core.frustumCulled = false;
@@ -368,23 +354,16 @@ export class PersistentCombatBeamPool {
     this.group.add(this.halo, this.core);
     this.group.visible = false;
 
-    const scene = options.scene;
-    this._coreBatch.dynamicBufferOwner = registerDynamicBufferOwner(scene, {
-      id: 'persistent-combat-beam-core',
+    this._owner = registerDynamicBufferOwner(options.scene, {
+      id: 'persistent-combat-beams',
       mesh: this.core,
       attributes: [
-        { name: 'position', attribute: this._coreBatch.position },
-        { name: 'color', attribute: this._coreBatch.color },
+        { name: 'poses', attribute: this._poses },
+        { name: 'styles', attribute: this._styles },
       ],
     });
-    this._haloBatch.dynamicBufferOwner = registerDynamicBufferOwner(scene, {
-      id: 'persistent-combat-beam-sheath',
-      mesh: this.halo,
-      attributes: [
-        { name: 'position', attribute: this._haloBatch.position },
-        { name: 'color', attribute: this._haloBatch.color },
-      ],
-    });
+    this._direct = this._owner ? null : [createRowPublisher(this._poses), createRowPublisher(this._styles)];
+    this._dirty = false;
   }
 
   upsert(payload, timeS, profile = null, packetWrite = false) {
@@ -449,10 +428,7 @@ export class PersistentCombatBeamPool {
     entry.contactLife = payload.contactLife ?? null;
     entry.contactLocalX = payload.contactLocalX ?? null;
     entry.contactLocalZ = payload.contactLocalZ ?? null;
-    this._writeThermalClass(entry);
     entry.lastSeen = finite(timeS, 0);
-    this._writeSlotLifecycle(this._coreBatch, entry.slot, entry.bornAt, entry.stopAt);
-    this._writeSlotLifecycle(this._haloBatch, entry.slot, entry.bornAt, entry.stopAt);
     const birth = beamBirthGlow(entry.lastSeen - entry.bornAt);
     // Shader arrival supplies the directional load, but the source lip needs enough authored
     // material on frame zero to avoid the black first-frame failure in a normal-speed capture.
@@ -464,16 +440,12 @@ export class PersistentCombatBeamPool {
     entry.coreR = this._color.r * radiance;
     entry.coreG = this._color.g * radiance;
     entry.coreB = this._color.b * radiance;
-    this._writeSlotColor(this._coreBatch, entry.slot,
-      entry.coreR * birthIntensity, entry.coreG * birthIntensity, entry.coreB * birthIntensity);
     this._color.set(colorValue(profile && profile.accentColor, 0x66ccff));
     entry.haloR = this._color.r * radiance;
     entry.haloG = this._color.g * radiance;
     entry.haloB = this._color.b * radiance;
-    this._writeSlotColor(this._haloBatch, entry.slot,
-      entry.haloR * birthIntensity, entry.haloG * birthIntensity, entry.haloB * birthIntensity);
-    this._commitBatch(this._coreBatch);
-    this._commitBatch(this._haloBatch);
+    this._writeStyle(entry, birthIntensity);
+    this._commit();
     this.group.visible = true;
     return true;
   }
@@ -560,8 +532,6 @@ export class PersistentCombatBeamPool {
     ));
     this._beamShaderShared.time.value = now;
     this._beamShaderShared.pulse.value = reducedFlash ? 0.3 : 1;
-    let matricesChanged = false;
-    let colorsChanged = false;
     for (let entryIndex = 0; entryIndex < this._entries.length; entryIndex++) {
       const entry = this._entries[entryIndex];
       if (!entry.active) continue;
@@ -615,8 +585,7 @@ export class PersistentCombatBeamPool {
       if (entry.thermalClass) {
         // HDR color is reduced on the actual retained geometry, not just on the spark sprites.
         const intensity = (0.24 + 0.76 * birth) * (reducedFlash ? 0.42 : 1);
-        if (this._writeSlotColor(this._coreBatch, entry.slot, entry.coreR * intensity, entry.coreG * intensity, entry.coreB * intensity)) colorsChanged = true;
-        if (this._writeSlotColor(this._haloBatch, entry.slot, entry.haloR * intensity, entry.haloG * intensity, entry.haloB * intensity)) colorsChanged = true;
+        this._writeStyle(entry, intensity);
       }
       // Compare final render-space inputs so a moving muzzle, a changed zoom
       // floor or an origin shift still redraws even on a repeated sim receipt.
@@ -633,14 +602,19 @@ export class PersistentCombatBeamPool {
       entry.quadStopping = entry.stopping;
       entry.quadThermal = thermal; entry.quadReduced = reducedFlash;
       const length = Math.max(0.01, Math.hypot(bx - ax, bz - az));
-      this._writeSlotQuad(this._coreBatch, entry.slot, ax, az, bx, bz, entry.y, width, length);
-      this._writeSlotQuad(this._haloBatch, entry.slot, ax, az, bx, bz, entry.y - 0.01, width * (entry.thermalClass ? 4.0 : 3.4), length);
-      matricesChanged = true;
+      this._mark(0, entry.slot);
+      const nx = -(bz - az) / length, nz = (bx - ax) / length;
+      const start = entry.slot * 4;
+      this._quad(this.core.geometry.attributes.position, start, ax, az, bx, bz, entry.y, nx, nz, width);
+      this._quad(this.halo.geometry.attributes.position, start, ax, az, bx, bz, entry.y - 0.01, nx, nz,
+        width * (thermal ? 4.0 : 3.4));
+      // The aperture stays at zero. Both contacts carry true world length
+      // so a moving target never stretches the packet wavelength.
+      const axial = this.geometry.attributes.aSfAxial;
+      axial.setX(start + 2, length);
+      axial.setX(start + 3, length);
     }
-    if (matricesChanged || colorsChanged) {
-      if (!this._commitBatch(this._coreBatch) && matricesChanged) this._coreBatch.position.needsUpdate = true;
-      if (!this._commitBatch(this._haloBatch) && matricesChanged) this._haloBatch.position.needsUpdate = true;
-    }
+    this._commit();
     this.group.visible = this.activeCount > 0;
     return this.activeCount;
   }
@@ -655,10 +629,9 @@ export class PersistentCombatBeamPool {
   dispose() {
     this.clear();
     if (this.group.parent) this.group.parent.remove(this.group);
-    unregisterDynamicBufferOwner(this._coreBatch.dynamicBufferOwner);
-    unregisterDynamicBufferOwner(this._haloBatch.dynamicBufferOwner);
-    this._coreBatch.geometry.dispose();
-    this._haloBatch.geometry.dispose();
+    unregisterDynamicBufferOwner(this._owner);
+    this.core.geometry.dispose();
+    this.halo.geometry.dispose();
     this.coreMaterial.dispose();
     this.haloMaterial.dispose();
   }
@@ -700,17 +673,17 @@ export class PersistentCombatBeamPool {
     entry.packetTick = -1;
     entry.weaponId = null;
     entry.thermalClass = 0;
-    this._writeThermalClass(entry);
     entry.lastSeen = -Infinity;
     entry.bornAt = -Infinity;
     entry.stopping = false;
     entry.explicitStop = false;
     entry.stopAt = -Infinity;
     this.activeCount = Math.max(0, this.activeCount - 1);
-    this._clearSlot(this._coreBatch, entry.slot);
-    this._clearSlot(this._haloBatch, entry.slot);
-    this._commitBatch(this._coreBatch);
-    this._commitBatch(this._haloBatch);
+    this._mark(0, entry.slot);
+    const span = this._poses.stride * 4;
+    this._poses.array.fill(0, entry.slot * span, (entry.slot + 1) * span);
+    this._writeStyle(entry);
+    this._commit();
     this.group.visible = this.activeCount > 0;
   }
 
@@ -719,103 +692,56 @@ export class PersistentCombatBeamPool {
     entry.stopping = true;
     entry.explicitStop = explicitStop;
     entry.stopAt = finite(timeS, entry.lastSeen);
-    this._writeSlotLifecycle(this._coreBatch, entry.slot, entry.bornAt, entry.stopAt);
-    this._writeSlotLifecycle(this._haloBatch, entry.slot, entry.bornAt, entry.stopAt);
+    this._writeStyle(entry);
+    this._commit();
   }
 
-  _writeThermalClass(entry) {
-    const start = entry.slot * 4;
-    for (const batch of [this._coreBatch, this._haloBatch]) {
-      if (batch.thermal[start] === entry.thermalClass) continue;
-      batch.thermal.fill(entry.thermalClass, start, start + 4);
-      batch.thermalAttribute.needsUpdate = true;
+  _writeStyle(entry, gain = null) {
+    const { array: data, stride } = this._styles;
+    const start = entry.slot * 4 * stride;
+    const cr = gain === null ? data[start] : Math.fround(entry.coreR * gain);
+    const cg = gain === null ? data[start + 1] : Math.fround(entry.coreG * gain);
+    const cb = gain === null ? data[start + 2] : Math.fround(entry.coreB * gain);
+    const hr = gain === null ? data[start + 3] : Math.fround(entry.haloR * gain);
+    const hg = gain === null ? data[start + 4] : Math.fround(entry.haloG * gain);
+    const hb = gain === null ? data[start + 5] : Math.fround(entry.haloB * gain);
+    const born = Math.fround(finite(entry.bornAt, 0));
+    const stop = Math.fround(finite(entry.stopAt, -1));
+    if (data[start] === cr && data[start + 1] === cg && data[start + 2] === cb
+        && data[start + 3] === hr && data[start + 4] === hg && data[start + 5] === hb
+        && data[start + 6] === born && data[start + 7] === stop && data[start + 8] === entry.thermalClass) return;
+    this._mark(1, entry.slot);
+    for (let i = start; i < start + 4 * stride; i += stride) {
+      data[i] = cr; data[i + 1] = cg; data[i + 2] = cb;
+      data[i + 3] = hr; data[i + 4] = hg; data[i + 5] = hb;
+      data[i + 6] = born; data[i + 7] = stop; data[i + 8] = entry.thermalClass;
     }
   }
 
-  _writeSlotColor(batch, slot, r, g, b) {
-    const start = slot * 12;
-    if (batch.colors[start] === Math.fround(r) && batch.colors[start + 1] === Math.fround(g)
-        && batch.colors[start + 2] === Math.fround(b)) return false;
-    const tracked = this._markSlot(batch, 1, slot);
-    for (let vertex = 0; vertex < 4; vertex++) {
-      const offset = start + vertex * 3;
-      batch.colors[offset] = r;
-      batch.colors[offset + 1] = g;
-      batch.colors[offset + 2] = b;
-    }
-    if (!tracked) batch.color.needsUpdate = true;
-    return true;
+  _quad(position, start, ax, az, bx, bz, y, nx, nz, width) {
+    const hx = nx * width * 0.5, hz = nz * width * 0.5;
+    position.setXYZ(start, ax + hx, y, az + hz);
+    position.setXYZ(start + 1, ax - hx, y, az - hz);
+    position.setXYZ(start + 2, bx - hx, y, bz - hz);
+    position.setXYZ(start + 3, bx + hx, y, bz + hz);
   }
 
-  _writeSlotLifecycle(batch, slot, bornAt, stopAt) {
-    const start = slot * 4;
-    const born = finite(bornAt, 0);
-    const stopped = Number.isFinite(stopAt) ? stopAt : -1;
-    if (batch.born[start] !== Math.fround(born)) {
-      batch.born.fill(born, start, start + 4);
-      batch.bornAttribute.needsUpdate = true;
-    }
-    if (batch.stopTimes[start] !== Math.fround(stopped)) {
-      batch.stopTimes.fill(stopped, start, start + 4);
-      batch.stopAttribute.needsUpdate = true;
-    }
+  _mark(binding, slot) {
+    if (this._owner) {
+      assertDynamicBufferOwnerWritable(this._owner);
+      markDynamicBufferItems(this._owner, binding, slot * 4, 4);
+    } else this._direct[binding].mark(slot * 4, 4);
+    this._dirty = true;
   }
 
-  _writeSlotQuad(batch, slot, ax, az, bx, bz, y, width, length) {
-    this._markSlot(batch, 0, slot);
-    const nx = -(bz - az) / length;
-    const nz = (bx - ax) / length;
-    const hx = nx * width * 0.5;
-    const hz = nz * width * 0.5;
-    const start = slot * 12;
-    const p = batch.positions;
-    p[start] = ax + hx; p[start + 1] = y; p[start + 2] = az + hz;
-    p[start + 3] = ax - hx; p[start + 4] = y; p[start + 5] = az - hz;
-    p[start + 6] = bx - hx; p[start + 7] = y; p[start + 8] = bz - hz;
-    p[start + 9] = bx + hx; p[start + 10] = y; p[start + 11] = bz + hz;
-    // uv.x runs aperture(0) -> contact(1); the axial coordinate is the same run measured in world
-    // units, so the travelling packets keep one physical wavelength at any beam length.
-    const axialStart = slot * 4;
-    const axial = batch.axial;
-    if (axial) {
-      axial[axialStart] = 0;
-      axial[axialStart + 1] = 0;
-      axial[axialStart + 2] = length;
-      axial[axialStart + 3] = length;
-      batch.axialAttribute.needsUpdate = true;
+  _commit() {
+    if (!this._dirty) return;
+    // Indexed quads keep stable seats. The active slot may be the very last.
+    if (this._owner) commitDynamicBufferOwner(this._owner, this._poses.count);
+    else {
+      this._direct[0].flush();
+      this._direct[1].flush();
     }
-  }
-
-  _clearSlot(batch, slot) {
-    const tracked = this._markSlot(batch, 0, slot);
-    const start = slot * 12;
-    batch.positions.fill(0, start, start + 12);
-    if (batch.axial) {
-      batch.axial.fill(0, slot * 4, slot * 4 + 4);
-      batch.axialAttribute.needsUpdate = true;
-    }
-    batch.born.fill(0, slot * 4, slot * 4 + 4);
-    batch.stopTimes.fill(-1, slot * 4, slot * 4 + 4);
-    batch.bornAttribute.needsUpdate = true;
-    batch.stopAttribute.needsUpdate = true;
-    if (!tracked) batch.position.needsUpdate = true;
-  }
-
-  _markSlot(batch, bindingIndex, slot) {
-    const owner = batch.dynamicBufferOwner;
-    if (!owner) return false;
-    assertDynamicBufferOwnerWritable(owner);
-    markDynamicBufferItems(owner, bindingIndex, slot * 4, 4);
-    return true;
-  }
-
-  _commitBatch(batch) {
-    const owner = batch.dynamicBufferOwner;
-    if (!owner) return false;
-    // The indexed geometry always addresses every preallocated slot. Mesh.count is only the
-    // coordinator's item-domain bound here; ordinary Mesh rendering continues to use the exact
-    // same fixed index and degenerate inactive quads as before.
-    commitDynamicBufferOwner(owner, batch.position.count);
-    return true;
+    this._dirty = false;
   }
 }

@@ -483,10 +483,10 @@ test('a sustained beam can follow a moving socket without inventing its contact 
   assert.equal(entry.fromX, 4);
 
   // The world axial coordinate tracks the real beam length, which is what keeps packets stable.
-  const axial = pool._coreBatch.axial;
+  const axial = pool.geometry.attributes.aSfAxial;
   const length = Math.hypot(entry.toX - entry.fromX, entry.toZ - entry.fromZ);
-  assert.equal(axial[entry.slot * 4], 0, 'the aperture vertex sits at axial zero');
-  assert.ok(Math.abs(axial[entry.slot * 4 + 2] - length) < 1e-3,
-    `contact vertex carries the world length (${axial[entry.slot * 4 + 2]} vs ${length})`);
+  assert.equal(axial.getX(entry.slot * 4), 0, 'the aperture vertex sits at axial zero');
+  assert.ok(Math.abs(axial.getX(entry.slot * 4 + 2) - length) < 1e-3,
+    `contact vertex carries the world length (${axial.getX(entry.slot * 4 + 2)} vs ${length})`);
   pool.dispose();
 });

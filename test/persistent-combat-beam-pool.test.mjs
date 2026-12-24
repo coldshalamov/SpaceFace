@@ -54,9 +54,9 @@ test('persistent combat beams update in place with a bounded two-draw pool', () 
   assert.equal(pool.startCount, 1);
   assert.ok(Array.from(pool.geometry.attributes.position.array.slice(0, 12)).some((value) => value !== 0),
     'active beam must write non-degenerate gameplay-plane vertices');
-  assert.ok(Array.from(pool.geometry.attributes.color.array.slice(0, 12)).some((value) => value > 0),
+  assert.ok(pool.geometry.attributes.color.getX(0) > 0,
     'the ignition frame must carry authored material instead of a black first-frame line');
-  assert.equal(pool.geometry.getAttribute('aSfBorn').array[0], 1,
+  assert.equal(pool.geometry.getAttribute('aSfBorn').getX(0), 1,
     'loaded-beam lifecycle must carry its authoritative birth clock');
   const stablePositionBuffer = pool.geometry.attributes.position.array;
   assert.equal(pool.retarget({ attackerId: 'ship', weaponId: 'beam', pos: { x: 8, z: 2 } }, 1.02), 1);
@@ -77,7 +77,7 @@ test('persistent combat beams update in place with a bounded two-draw pool', () 
   pool.update(1.05 + BEAM_COOLING_S + 0.01, identityLocal);
   assert.equal(pool.activeCount, 0);
   assert.equal(pool.group.visible, false);
-  assert.deepEqual(Array.from(pool.geometry.attributes.position.array.slice(0, 12)), Array(12).fill(0),
+  assert.deepEqual(Array.from(pool.geometry.attributes.position.array.slice(0, 28)), Array(28).fill(0),
     'released beam slot must collapse without allocating or leaving stale pixels');
   pool.dispose();
 });
@@ -122,12 +122,12 @@ test('persistent beam uploads retain sparse slots and publish only the changed q
     scene,
   });
   scene.add(pool.group);
-  const attributes = [
-    pool._coreBatch.position,
-    pool._coreBatch.color,
-    pool._haloBatch.position,
-    pool._haloBatch.color,
-  ];
+  const { position, color, aSfAxial, aSfThermal } = pool.core.geometry.attributes;
+  const attributes = [position.data, color.data];
+  assert.equal(aSfAxial.data, position.data);
+  assert.equal(aSfThermal.data, color.data);
+  assert.equal(pool.halo.geometry.attributes.position.data, position.data);
+  assert.equal(pool.halo.geometry.attributes.color.data, color.data);
 
   for (let slot = 0; slot < 16; slot++) {
     pool.upsert({
@@ -176,13 +176,13 @@ test('persistent beam uploads retain sparse slots and publish only the changed q
   epoch = coordinator.arm();
   scene.onBeforeRender({}, scene, camera, null);
   for (const attribute of attributes) {
-    assert.deepEqual(attribute.updateRanges, [{ start: 15 * 12, count: 12 }],
+    assert.deepEqual(attribute.updateRanges, [{ start: 15 * 4 * attribute.stride, count: 4 * attribute.stride }],
       'one sparse beam rewrite must upload one four-vertex quad, not the full pool');
   }
   const requestedAfter = coordinator.getDiagnostics().owners
     .reduce((sum, owner) => sum + owner.requestedUploadBytes, 0);
   const fullUploadBytes = attributes.reduce((sum, attribute) => sum + attribute.array.byteLength, 0);
-  assert.equal(requestedAfter - requestedBefore, 4 * 12 * Float32Array.BYTES_PER_ELEMENT);
+  assert.equal(requestedAfter - requestedBefore, 4 * (7 + 9) * Float32Array.BYTES_PER_ELEMENT);
   assert.equal((requestedAfter - requestedBefore) / fullUploadBytes, 1 / 16,
     'the production-sized one-beam update must request 93.75% fewer bytes');
   acknowledgePublished(attributes);
