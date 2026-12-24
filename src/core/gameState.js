@@ -1,6 +1,7 @@
 // createGameState() — the single flat state tree (ARCHITECTURE §3). Every field has one
 // owning system. Systems populate their own subtrees in init()/newGame(); here we provide
 // safe empty defaults so any system can read any field at boot without hitting `undefined`.
+import { EntityRoster } from './entity.js';
 import { mulberry32 } from './rng.js';
 import { createEntityTransforms } from './transformTable.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
@@ -101,7 +102,7 @@ export function createGameState(seed, transforms = createEntityTransforms()) {
     timeScale: 1,          // transient derived scalar; only core/timeEffects.js mutates after init
 
     // --- core sim runtime ---
-    entities: new Map(),
+    entities: new EntityRoster(),
     transforms,
     entityList: [],
     // Built by core init for full stepping states (ready on an empty list, reconciled once from

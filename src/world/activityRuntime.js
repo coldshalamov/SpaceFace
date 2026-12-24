@@ -30,7 +30,7 @@ import {
   physicsReachWu,
   PIN_REASON,
 } from './activityClassification.js';
-import { occupantLifeOf } from '../core/entity.js';
+import { EntityRoster, occupantLifeOf } from '../core/entity.js';
 import { hasNearWorkSlot, shouldOwnerThink } from '../core/activityScheduler.js';
 import { isPlainBoundBullet } from '../core/projectileFlight.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
@@ -1554,6 +1554,7 @@ function newActivityOwner() {
     seeded: false,
     sectorId: undefined,
     listRef: null,
+    roster: null,
     records: new Map(),
     // The same records in the map's own order, walked by index. A departed record is unlisted at
     // once and leaves the array when the pass ends; one admitted mid-walk is reached later in it.
@@ -2326,27 +2327,25 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
       }
     }
   }
-  // Occupancy pre-retire (boundary, membership change, or uncovered passes —
-  // the passes that already walk or discover roster-wide, never clean
-  // candidate-only passes): an equal-size foreign replacement balances
-  // records+shotOnly against the roster, so roster accounting alone would
-  // defer its discovery by a full boundary while the sweep retires the old
-  // record. Retire records whose entity is no longer the occupant NOW, in
-  // this same pass, so the accounting below sees the gap and discovery
-  // accounts the current occupant in this pass — never another boundary.
+  // A same-size replacement can evade the count check below. Only IDs which
+  // lost a body since the last boundary can now name a different occupant.
+  // Plain maps (including presentation mirrors) have no mutation history.
+  const vacated = entities instanceof EntityRoster ? entities.vacatedIds : null;
+  const checkAll = boundary || membershipChanged || journalUncovered;
+  const checkedOccupancy = entities && (checkAll || vacated?.size === 0);
   let occupancyMismatch = false;
-  const checkedOccupancy = entities && (boundary || membershipChanged || journalUncovered);
-  if (checkedOccupancy) {
-    owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.records.size;
-    const order = owner.order;
-    for (let i = 0, n = order.length; i < n; i++) {
-      const rec = order[i];
-      if (!rec.listed) continue;
-      if (entities.get(rec.id) !== rec.entity) {
-        ownerRetire(runtime, owner, rec, entities.get(rec.id) !== undefined);
-        occupancyMismatch = true;
-      }
+  if (checkAll && entities) {
+    const ids = vacated || owner.owners;
+    owner.stats.totalVisits += ids.size;
+    for (const id of ids.keys()) {
+      const rec = owner.owners.get(id);
+      if (!rec) continue;
+      const occupant = entities.get(id);
+      if (occupant === rec.entity) continue;
+      ownerRetire(runtime, owner, rec, occupant !== undefined);
+      occupancyMismatch = true;
     }
+    vacated?.clear();
   }
   const covered = membershipChanged && canWriteWorld && owner.records.size + owner.shotOnly.size === list.length
     && index && index === owner.sourceIndex && index.laneEpoch === owner.sourceEpoch
@@ -2546,6 +2545,8 @@ function seedActivityOwner(state, runtime, owner) {
   owner.seeded = true;
   owner.sectorId = state.world ? state.world.currentSectorId : undefined;
   owner.listRef = state.entityList || null;
+  owner.roster = state.entities;
+  if (owner.roster instanceof EntityRoster) owner.roster.vacatedIds.clear();
   owner.lastMembership = entityIndexVersion(state);
   owner.sourceIndex = state.entityIndex;
   owner.sourceEpoch = state.entityIndex?.laneEpoch;
@@ -2747,7 +2748,7 @@ export function ensureActivityClassified(state) {
   const list = state.entityList || [];
   const sectorId = state.world ? state.world.currentSectorId : undefined;
   const needsSeed = owner.seeded !== true || !runtime.ready
-    || owner.sectorId !== sectorId || tick < owner.lastTick || owner.listRef !== list;
+    || owner.sectorId !== sectorId || tick < owner.lastTick || owner.listRef !== list || owner.roster !== state.entities;
   if (!needsSeed) {
     const pendingCount = owner.journal.length
       + (runtime.requestedReclassifyIds?.size || 0) + (runtime.forcePartitionIds?.size || 0)
