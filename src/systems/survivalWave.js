@@ -253,6 +253,20 @@ function swarmBossHoldsOff(census, row) {
     && (row.entity?.data?.swarmBossWing == null || census.actionable > SWARM_HUNT_MAX);
 }
 
+// A shelved hull can have no local pilot contact. Both the tail hunt and
+// the stray recovery wake it at this instant with the same reported track.
+function wakeSwarmHunter(state, entity, reason, startedTick) {
+  const data = entity.data;
+  data.ai.swarmHunt = true;
+  const wakeAt = Number.isFinite(state.simTime) ? state.simTime : Math.max(0, startedTick / 60);
+  data.ai.nextEventAtT = wakeAt;
+  data.nextEventAtT = wakeAt;
+  setEntityDoctrine(entity, {
+    activity: { kind: 'attack_run', reason, targetId: state.playerId, anchor: null, startedTick },
+  });
+  requestActivityReclassify(state, entity);
+}
+
 const _wayRound = { x: 0, z: 0 };
 
 /**
@@ -1226,40 +1240,40 @@ export const survivalWave = {
 
   // ---- dispatch -------------------------------------------------------------
 
+  _arrivalHeld(entry) {
+    return (Number.isInteger(entry.atTick) ? entry.atTick : 0) > this._cursor
+      || (entry.afterOpeningBeat === true && !!this._openingBeat) || this._closerHeld(entry);
+  },
+
   _dispatchDue() {
     if (!this._pending || this._pending.length === 0) return;
     const plan = this._plan;
     if (!plan) return;
+    const ownerId = waveOwnerId(this._wave);
+    if (!this._owners.includes(ownerId)) this._owners.push(ownerId);
+    // A held arrival can open on this very tick. Check the live debt, but
+    // only snapshot it once a batch can actually be dispatched.
+    let first = 0;
+    while (first < this._pending.length && this._arrivalHeld(this._pending[first].entry)) first++;
+    if (first === this._pending.length) return;
     const run = liveSurvivalRun(this.state);
     const seed = run && Number.isInteger(run.seed) ? run.seed : 1;
     const pressCast = this._cast?.pressApproaches ? this._cast : null;
     // The swarm always materializes at swarmLevel 1 so scaleCombatant cannot inflate hull.
     const level = this._swarm ? swarmLevel(this._wave) : levelForWave(this._wave);
-    const ownerId = waveOwnerId(this._wave);
-    if (!this._owners.includes(ownerId)) this._owners.push(ownerId);
 
     // Read a copy: a row that is both short of ledger and partly refused leaves two debts, and the second one
     // written over the next unread row made this loop chase its own tail until the array blew up.
-    const due = this._pending.slice();
-    let write = 0;
+    const due = this._pending.slice(first);
+    let write = first;
     for (const item of due) {
       const entry = item.entry;
+      // Earlier dispatches can change the live hold on a later entry.
+      if (this._arrivalHeld(entry)) {
+        this._pending[write++] = item;
+        continue;
+      }
       const atTick = Number.isInteger(entry.atTick) ? entry.atTick : 0;
-      if (atTick > this._cursor) {
-        this._pending[write++] = item;
-        continue;
-      }
-      // PRI-11a — an entry the cast owes to the opening beat stays pending while the
-      // beat is open. The tick it ends, this falls through to the ordinary
-      // owed-arrival path on its own gate — same clamp, same retry, never a burst.
-      if (entry.afterOpeningBeat === true && this._openingBeat) {
-        this._pending[write++] = item;
-        continue;
-      }
-      if (this._closerHeld(entry)) {
-        this._pending[write++] = item;
-        continue;
-      }
       const mawReserve = run?.ruleset === SWARM_RULESET && this._swarm?.bossScoreId === CAPITAL_BOSS_ENCOUNTER_ID
         && entry.staged === true && entry.enemyId === 'detonator_dart';
       const maw = mawReserve ? this.state.capitalBossEncounters?.fights?.[bossFightId('swarm', this._wave)] : null;
@@ -1481,9 +1495,9 @@ export const survivalWave = {
       }
       this._publishThreat();
       if (receipt.arrival && receipt.admitted > 0) this._lightArrivalGate(receipt);
-      const reservedDart = maw && receipt.spawnedIds.length > 0 ? this.state.entities.get(receipt.spawnedIds[0]) : null;
       // The batch says whether its bodies are a boss: the arrival beat asks the record the hull carries.
       const bossBody = receipt.spawnedIds.length > 0 ? this.state.entities.get(receipt.spawnedIds[0]) : null;
+      const reservedDart = maw && bossBody;
       const bossRec = bossBody && bossBody.data && bossBody.data.boss;
       this._emit('run:waveMaterialized', {
         wave: this._wave,
@@ -1842,25 +1856,22 @@ export const survivalWave = {
     const emergencyOnly = opts.emergencyOnly === true;
     if (!emergencyOnly && (this._cleared || !this._active)) return;
     if (!emergencyOnly && this._cursor < 0) return;
-    // The pending total cannot change inside this consult (nothing dispatches between
-    // the reads below), so one lazy scan serves roomIsEmpty, alive and remaining —
-    // lazy, so the common gap early-return still spends no scan when the room is held.
-    let pendingBodies = -1;
-    const pendingBodyTotal = () => (pendingBodies < 0 ? (pendingBodies = this._pendingBodies()) : pendingBodies);
-    // Refill an empty active fight promptly while the quota is still owed. The finite
-    // remainder below stops arrivals after the earned clear; the armory owns that breathing room.
-    // A held closer is still owed, but it is not in the room: an empty room must not wait for a ship
-    // that is waiting for the room.
-    let heldClosers = 0;
-    for (const item of this._pending || []) if (this._closerHeld(item?.entry)) heldClosers += item.entry.count;
-    const roomIsEmpty = this._cohort.size === 0 && pendingBodyTotal() === heldClosers;
-    if (emergencyOnly && !roomIsEmpty) return;
+    // A nonempty room cannot trigger an emergency refill. During a normal
+    // gap it does not need to count either the schedule or the freight.
+    if (emergencyOnly && this._cohort.size) return;
     let gap = this._reinforceGap;
     if (lesson && Number.isFinite(lesson.holdTicks)) {
       const openedAt = Number.isInteger(this._lessonOpenedAt) ? this._lessonOpenedAt : lesson.holdTicks;
       if (this._cursor - openedAt < OPENING_ARRIVAL_WINDOW_TICKS) gap = Math.max(gap, OPENING_ARRIVAL_GAP_TICKS);
     }
-    if (!emergencyOnly && !roomIsEmpty && this._cursor - this._lastReinforceTick < gap) return;
+    const cooling = !emergencyOnly && this._cursor - this._lastReinforceTick < gap;
+    if (cooling && this._cohort.size) return;
+    // A held closer is still owed but cannot keep an otherwise empty room waiting.
+    let heldClosers = 0;
+    for (const item of this._pending || []) if (this._closerHeld(item?.entry)) heldClosers += item.entry.count;
+    const pendingBodies = this._pendingBodies();
+    const roomIsEmpty = this._cohort.size === 0 && pendingBodies === heldClosers;
+    if ((emergencyOnly || cooling) && !roomIsEmpty) return;
 
     // Current rounds build pressure with resolved quota progress. Timed plans use elapsed
     // time only for compatibility with older saved/replay plans.
@@ -1869,7 +1880,7 @@ export const survivalWave = {
       ? this._resolved / Math.max(1, this._plannedBodies)
       : (durationSeconds > 0 ? Math.max(0, Math.min(1, this._elapsedSeconds() / durationSeconds)) : 1);
     const target = Math.min(this._concurrent, Math.round(swarmPressureAt(this._wave, progress) * this._pressureScale));
-    const alive = this._cohort.size + pendingBodyTotal() - heldClosers;
+    const alive = this._cohort.size + pendingBodies - heldClosers;
     if (alive >= target) {
       // The consult is suppressed by a full ledger — but a standing breath's clock only
       // moves inside the consult itself, so skipping it here would freeze the hold open
@@ -1881,7 +1892,7 @@ export const survivalWave = {
     }
 
     const remaining = this._swarm.killTarget
-      ? Math.max(0, this._plannedBodies - this._admittedTotal - pendingBodyTotal())
+      ? Math.max(0, this._plannedBodies - this._admittedTotal - pendingBodies)
       : target;
     if (remaining <= 0) return;
     const clump = this._clump();
@@ -2074,11 +2085,9 @@ export const survivalWave = {
    * scatter, a pacing pin-release, a pirate break-off — never resolves a hull: the round ends
    * on its ships, not on their fear. Boss phases keep their existing defeat authority.
    */
-  _memberOutOfFight(id, entity) {
-    if (!entity || !entity.data) return false;
-    if (this._bossIds && this._bossIds.has(id)) return false;
-    const data = entity.data;
-    if (data.boss != null) return false;
+  _memberOutOfFight(id, entity, boss = this._bossIds?.has(id) || entity?.data?.boss != null) {
+    const data = entity?.data;
+    if (!data || boss) return false;
     const ai = data.ai;
     if (ai && ai.swarmPanicked === true) return true;
     if (data.pirateDisengage?.phase === 'surrender') return true;
@@ -2145,12 +2154,11 @@ export const survivalWave = {
         row.combat = combat;
         row.bossId = !!(bossIds && bossIds.has(id));
         row.dataBoss = !!(entity && entity.data && entity.data.boss != null);
-        row.outOfFight = entity ? this._memberOutOfFight(id, entity) : false;
+        row.outOfFight = this._memberOutOfFight(id, entity, row.bossId || row.dataBoss);
         row.disabled = entity ? memberDisabled(entity, combat) : false;
         row.actionable = !!entity && entity.alive !== false && !row.outOfFight && !row.disabled;
-        row.dist2 = entity && entity.pos && px === px
-          ? (entity.pos.x - px) * (entity.pos.x - px) + (entity.pos.z - pz) * (entity.pos.z - pz)
-          : NaN;
+        const pos = entity?.pos;
+        row.dist2 = pos && px === px ? (pos.x - px) ** 2 + (pos.z - pz) ** 2 : NaN;
         if (row.actionable) actionable++;
         if (row.disabled) disabledCount++;
       }
@@ -2320,23 +2328,7 @@ export const survivalWave = {
       const data = entity.data || (entity.data = {});
       const ai = data.ai || (data.ai = {});
       if (ai.swarmHunt !== true) {
-        ai.swarmHunt = true;
-        // A far hull is shelved out of the AI owner view (the same reason it drifts: no think
-        // reaches it). The hunt order is a scheduled wake at this sim instant, so the next
-        // classify admits the body and the stack can fly the boost approach.
-        const wakeAt = Number.isFinite(state.simTime) ? state.simTime : Math.max(0, this._cursor / 60);
-        ai.nextEventAtT = wakeAt;
-        if (data) data.nextEventAtT = wakeAt;
-        setEntityDoctrine(entity, {
-          activity: {
-            kind: 'attack_run',
-            reason: `${SWARM_HUNT_REASON_PREFIX}${this._wave}`,
-            targetId: state.playerId,
-            anchor: null,
-            startedTick: this._cursor,
-          },
-        });
-        requestActivityReclassify(state, entity);
+        wakeSwarmHunter(state, entity, `${SWARM_HUNT_REASON_PREFIX}${this._wave}`, this._cursor);
       }
       ids.push(id);
     }
@@ -2401,24 +2393,7 @@ export const survivalWave = {
         if (escort) breakSwarmGuard(entity, state.tick);
         data.ai.combatDoctrineId = SWARM_LAST_STAND_DOCTRINE;
         data.ai.swarmLastStand = true;
-        data.ai.swarmHunt = true;
-        // The doctrine flag alone cannot close a hull parked behind the hall: it may have no
-        // sensor contact with the pilot at all. Give the straggler the same authoritative
-        // attack order the tail hunt uses so aiPorts injects the pilot as a reported track and
-        // the posture cadence cannot park it in a stand-off orbit.
-        const wakeAt = Number.isFinite(state.simTime) ? state.simTime : Math.max(0, this._cursor / 60);
-        data.ai.nextEventAtT = wakeAt;
-        data.nextEventAtT = wakeAt;
-        setEntityDoctrine(entity, {
-          activity: {
-            kind: 'attack_run',
-            reason: huntReason,
-            targetId: state.playerId,
-            anchor: null,
-            startedTick: this._cursor,
-          },
-        });
-        requestActivityReclassify(state, entity);
+        wakeSwarmHunter(state, entity, huntReason, this._cursor);
       }
       // A boss flies itself back to the pilot. One still far off after half a minute is caught on something.
       // A blocked recovery is a deferred spawn. Never repeat a full seat
@@ -2472,17 +2447,12 @@ export const survivalWave = {
       const budgetSeconds = authored > 0 ? authored / 60 : this._durationSeconds();
       if (this._elapsedSeconds() < budgetSeconds) return;
     }
-    const rows = [];
     const census = this._census();
+    if (census.actionable > SWARM_LAST_STAND_MAX) return;
     for (let i = 0; i < census.count; i++) {
       const row = census.rows[i];
-      if (!row.actionable) continue;
-      rows.push([row.id, row.member]);
-      if (rows.length > SWARM_LAST_STAND_MAX) return;
-    }
-    for (const [id, member] of rows) {
-      if (this._bossIds && this._bossIds.has(id)) continue;
-      const entity = this._resolveCohortEntity(id, member);
+      if (!row.actionable || this._bossIds?.has(row.id)) continue;
+      const entity = this._resolveCohortEntity(row.id, row.member);
       const data = entity && entity.data;
       if (!data || !data.ai || data.ai.swarmLastStand === true) continue;
       // A boss hull is never the tail this commitment exists to close.
@@ -2508,8 +2478,7 @@ export const survivalWave = {
     if (!Array.isArray(this._pending)) return;
     const entities = this.state && this.state.entities;
     if (!entities || typeof entities.get !== 'function') return;
-    const run = liveSurvivalRun(this.state);
-    const seed = run && Number.isInteger(run.seed) ? run.seed : 1;
+    let seed;
     const census = this._census();
     for (let i = 0; i < census.count; i++) {
       const row = census.rows[i];
@@ -2525,6 +2494,10 @@ export const survivalWave = {
       const threshold = Number.isFinite(call.hullThreshold) ? call.hullThreshold : 0.3;
       const hullMax = Number.isFinite(entity.hullMax) && entity.hullMax > 0 ? entity.hullMax : 1;
       if (!Number.isFinite(entity.hull) || entity.hull / hullMax > threshold) continue;
+      if (seed === undefined) {
+        const run = liveSurvivalRun(this.state);
+        seed = run && Number.isInteger(run.seed) ? run.seed : 1;
+      }
       data.swarmPackCalled = true;
       const index = (this._packCallIndex = (this._packCallIndex || 0) + 1);
       const rng = mulberry32(swarmStreamSeed(seed, this._wave, SWARM_PACK_CALL_SEED_OFFSET + index));

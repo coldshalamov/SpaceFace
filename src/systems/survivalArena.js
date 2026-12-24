@@ -191,15 +191,7 @@ const _arenaTypeScratch = [];
 const _throatImpulseResult = { accepted: false, x: 0, y: 0, z: 0 };
 const _throatScratch = [];
 
-// Type-lane reads in the arena keep the replaced walk's source preference: the indexed list
-// when fresh, the entity Map fallback when the index is stale (minimal fixtures), else the list.
-function queryArenaTypes(state, types, out = _arenaTypeScratch, order = null) {
-  if (order) return queryTypes(state, types, out, order);
-  if (entityIndexFresh(state)) return queryTypes(state, types, out, 'list');
-  const entities = state && state.entities;
-  if (entities && typeof entities.values === 'function') return queryTypes(state, types, out, 'map');
-  return queryTypes(state, types, out, 'list');
-}
+const ARENA_HULL_TYPES = Object.freeze(['ship', 'drone']);
 
 function arenaDynamicBodies(state) {
   if (entityIndexFresh(state) && Array.isArray(state.entityIndex.physicsDynamics)) {
@@ -954,21 +946,37 @@ function sortArenaBodiesById(list) {
     return ka < kb ? -1 : ka > kb ? 1 : 0;
   });
   for (let i = 0; i < n; i++) list[i] = values[order[i]];
+  values.length = 0;
+  return list;
+}
+
+// The toys use String(id) order, not roster order. A numeric lane has
+// unique sort keys, so gather once directly from it. For mixed IDs keep the
+// roster tie-break (e.g. 2 and "2") and the unindexed Map/list fallback.
+function snapshotToyBodies(state, shots) {
+  const list = shots ? _arenaProjectileScratch : _arenaBodiesScratch;
+  list.length = 0;
+  const indexed = entityIndexFresh(state);
+  const lane = indexed && (shots ? state.entityIndex.projectiles : state.entityIndex.shipLike);
+  if (Array.isArray(lane)) {
+    let numeric = true;
+    for (const e of lane) {
+      if (!e || e.alive === false || !e.pos) continue;
+      if (!Number.isSafeInteger(e.id)) { numeric = false; break; }
+      list.push(e);
+    }
+    if (numeric) return list;
+  }
+  list.length = 0;
+  const order = !indexed && typeof state.entities?.values === 'function' ? 'map' : 'list';
+  const rows = queryTypes(state, shots ? 'projectile' : ARENA_HULL_TYPES, _arenaTypeScratch, order);
+  for (const e of rows) if (e.pos) list.push(e);
+  rows.length = 0;
   return list;
 }
 
 function liveArenaBodies(state) {
-  const list = _arenaBodiesScratch;
-  list.length = 0;
-  const rows = queryArenaTypes(state, ['ship', 'drone'], _arenaTypeScratch);
-  for (let i = 0; i < rows.length; i++) {
-    const entity = rows[i];
-    if (!entity || entity.alive === false || !entity.pos) continue;
-    if (entity.type && entity.type !== 'ship' && entity.type !== 'drone') continue;
-    list.push(entity);
-  }
-  sortArenaBodiesById(list);
-  return list;
+  return sortArenaBodiesById(snapshotToyBodies(state, false));
 }
 
 function bodySnapshot(entity) {
@@ -1005,19 +1013,6 @@ function toyBodyOf(entity) {
     mass: Number.isFinite(entity && entity.mass) ? entity.mass : ARENA_TOY_LIGHT_MASS,
     radius: Number.isFinite(entity && entity.radius) ? entity.radius : ARENA_TOY_LIGHT_RADIUS,
   };
-}
-
-function liveProjectiles(state) {
-  const list = _arenaProjectileScratch;
-  list.length = 0;
-  const rows = queryArenaTypes(state, 'projectile', _arenaTypeScratch);
-  for (let i = 0; i < rows.length; i++) {
-    const entity = rows[i];
-    if (!entity || entity.alive === false || entity.type !== 'projectile' || !entity.pos) continue;
-    list.push(entity);
-  }
-  sortArenaBodiesById(list);
-  return list;
 }
 
 // A room solid is immovable. Stamped over the pilot (a later round's room is laid out around wherever
@@ -2042,65 +2037,35 @@ export const survivalArena = {
     const elapsed = simTimeOf(state) - (this._installedAt || 0);
     const fields = this._installedFields || [];
     const foundry = this._hall;
-    // GP01 — one cheap descriptor pass BEFORE any toy publishes an event or command
-    // decides which pre-loop snapshots this room actually needs. The gathers below stay
-    // at the original point (before the hall clock and before every toy acts), so a toy
-    // later in the list still cuts/pulls from the same snapshot as before; a skipped
-    // gather is only skipped when no descriptor can reach that consumer this tick.
-    // roomStill mirrors the loop's own skip exactly, for this tick only — a shutter's
-    // materialised body this tick never counts as permanent absence of the predictive cut.
-    let needsBodies = false;
-    let needsProjectiles = false;
-    for (let i = 0; i < toys.length; i++) {
-      const toy = toys[i];
+    // Membership must precede every callback: a press can destroy a shutter
+    // or spawn a shot. Ordering only matters if a predictive shutter actually
+    // cuts. Native shutters instead leave all shot contacts to physics.
+    let needsBodies = false, needsProjectiles = false;
+    for (const toy of toys) {
       if (!toy) continue;
-      const reentryFurnace = toy.kind === 'furnace' && toy.effect === 'reentry_burn';
-      if (roomStill && ((toy.kind === 'crusher' && !toy.ram) || toy.kind === 'shutter' || toy.kind === 'current' || reentryFurnace)) continue;
-      if (toy.kind === 'shutter') {
-        // Any shutter that may run takes the predictive snapshot, materialised or not.
-        needsProjectiles = true;
-      } else if (toy.kind === 'crusher' || toy.kind === 'escapement') {
-        // Ram candidates come from the dynamic lane inside the branch; only a possible
-        // non-ram candidate list (or a swallowing radial throat, which copies the body
-        // snapshot before adding rocks/wrecks) reads `bodies`.
-        if (toy.ram !== true || (toy.fieldKind === 'well' && toy.swallow === true)) needsBodies = true;
-      } else if (toy.kind === 'furnace') {
-        if (reentryFurnace) needsBodies = true;
-      } else if (toy.kind === 'current') {
-        // A cone-backed current is driven by the field kernel; only an uncovered one
-        // loops the body snapshot below, on the same captured `fields` the loop reads.
-        if (!coneFieldBacksCurrent(fields, toy)) needsBodies = true;
-      } else if (toy.kind === 'crane' || toy.kind === 'plate' || toy.kind === 'gate' || toy.kind === 'prop'
-          || toy.kind === 'crate') {
-        // No snapshot consumer in this pass: the crane keeps its own state, plates have
-        // no room branch, gates mark geometry and props ride the cryo pass.
-      } else {
-        // Unsure — keep both gathers rather than guess a consumer away.
-        needsBodies = true;
-        needsProjectiles = true;
+      switch (toy.kind) {
+        case 'shutter':
+          if (!roomStill) needsProjectiles = true;
+          break;
+        case 'crusher':
+          if (roomStill && !toy.ram) break;
+          // fall through
+        case 'escapement':
+          if (toy.ram !== true || (toy.fieldKind === 'well' && toy.swallow === true)) needsBodies = true;
+          break;
+        case 'furnace':
+          if (!roomStill && toy.effect === 'reentry_burn') needsBodies = true;
+          break;
+        case 'current':
+          if (!roomStill && !coneFieldBacksCurrent(fields, toy)) needsBodies = true;
+          break;
       }
+      if (needsBodies && needsProjectiles) break;
     }
-    let bodies;
-    if (needsBodies) {
-      bodies = liveArenaBodies(state);
-    } else {
-      // Clear the skipped scratch so a previous room's entities are not pinned alive.
-      _arenaBodiesScratch.length = 0;
-      bodies = _arenaBodiesScratch;
-    }
-    let projectiles;
-    if (needsProjectiles) {
-      projectiles = liveProjectiles(state);
-    } else {
-      _arenaProjectileScratch.length = 0;
-      projectiles = _arenaProjectileScratch;
-    }
-    if (!needsBodies && !needsProjectiles) {
-      _arenaTypeScratch.length = 0;
-      _arenaIdSortValues.length = 0;
-      _arenaIdSortKeys.length = 0;
-      _arenaIdSortOrder.length = 0;
-    }
+    _arenaBodiesScratch.length = _arenaProjectileScratch.length = 0;
+    const bodies = needsBodies ? liveArenaBodies(state) : _arenaBodiesScratch;
+    const projectiles = needsProjectiles ? snapshotToyBodies(state, true) : _arenaProjectileScratch;
+    let shotsSorted = false;
     // The swallow branch truncates and refills _throatScratch within its own iteration;
     // clear it every tick so a no-swallow tick cannot pin the last swallow room's entities.
     _throatScratch.length = 0;
@@ -2127,7 +2092,6 @@ export const survivalArena = {
         const ram = toy.ram === true;
         const radial = toy.fieldKind === 'well';
         const nativePull = radial || ram;
-        const index = state.entityIndex;
         const foundryPress = toy.hallPress === true && foundry;
         // The presses and the Escapement are hall machines: they rest until the round is live
         // and then run on the hall's machine clock, the one the Foundry set draws them on.
@@ -2227,7 +2191,10 @@ export const survivalArena = {
           this._commandShutter(toy, solidEntity, elapsed, state);
           continue;
         }
-        // Non-authoritative law-arena shutters keep the predictive cut.
+        if (!shotsSorted) {
+          sortArenaBodiesById(projectiles);
+          shotsSorted = true;
+        }
         for (let p = 0; p < projectiles.length; p++) {
           const shot = projectiles[p];
           if (shot.alive === false) continue;
@@ -2472,7 +2439,7 @@ export const survivalArena = {
     }
     let landed = false;
     const hullOrder = state.entities && typeof state.entities.values === 'function' ? 'map' : 'list';
-    for (const entity of queryArenaTypes(state, ['ship', 'drone'], _arenaTypeScratch, hullOrder)) {
+    for (const entity of queryTypes(state, ARENA_HULL_TYPES, _arenaTypeScratch, hullOrder)) {
       if (!entity || entity.alive === false || (entity.type !== 'ship' && entity.type !== 'drone') || !entity.pos) continue;
       const dx = entity.pos.x - landing.x, dz = entity.pos.z - landing.z;
       const reach = billet.radius + finiteOf(entity.radius, 0);
@@ -3063,7 +3030,7 @@ export const survivalArena = {
       });
       return;
     }
-    const command = shutterCommand(toy, elapsed, entity);
+    const command = shutterCommand(toy, elapsed, entity, clock);
     writePhysicsControl(entity, {
       mode: command.mode,
       force: { x: command.force.x, y: 0, z: command.force.z },

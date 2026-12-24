@@ -504,9 +504,11 @@ export function shutterPose(shutter, elapsedS) {
  * servo (force = mass * (gainPos * positionError + gainVel * velocityError)) — the room writes
  * this through writePhysicsControl; it never writes the body's motion itself.
  */
-export function shutterCommand(shutter, elapsedS, body) {
-  const clock = shutterPhase(shutter, elapsedS);
-  const pose = shutterPose(shutter, elapsedS);
+export function shutterCommand(shutter, elapsedS, body, clock = shutterPhase(shutter, elapsedS)) {
+  // The servo needs the centre only. Reuse the jam check's clock and
+  // direction without constructing a pair of unused visual endpoints.
+  const dir = norm(shutter && shutter.dir);
+  const targetPos = add(shutter && shutter.pos, scale(dir, shutterOffset(shutter, clock)));
   const mass = Math.max(1, finite(body && body.mass, SHUTTER_MASS));
   const pos = vec(body && body.pos);
   const vel = vec(body && (body.vel || { x: body.vx, z: body.vz }));
@@ -516,14 +518,13 @@ export function shutterCommand(shutter, elapsedS, body) {
   const rate = clock.phase === 'surge' && cycle.surgeS > 0
     ? distance / cycle.surgeS
     : (clock.phase === 'calm' && cycle.calmS > 0 ? -distance / cycle.calmS : 0);
-  const dir = norm(shutter && shutter.dir);
-  const gx = SHUTTER_SERVO.gainPos * (pose.pos.x - pos.x) + SHUTTER_SERVO.gainVel * (dir.x * rate - vel.x);
-  const gz = SHUTTER_SERVO.gainPos * (pose.pos.z - pos.z) + SHUTTER_SERVO.gainVel * (dir.z * rate - vel.z);
+  const gx = SHUTTER_SERVO.gainPos * (targetPos.x - pos.x) + SHUTTER_SERVO.gainVel * (dir.x * rate - vel.x);
+  const gz = SHUTTER_SERVO.gainPos * (targetPos.z - pos.z) + SHUTTER_SERVO.gainVel * (dir.z * rate - vel.z);
   return {
     mode: `shutter_${clock.phase}`,
     phase: clock.phase,
     force: { x: mass * gx, z: mass * gz },
-    targetPos: pose.pos,
+    targetPos,
     targetVel: { x: dir.x * rate, z: dir.z * rate },
   };
 }

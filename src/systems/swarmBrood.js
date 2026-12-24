@@ -312,9 +312,6 @@ export function createBroodEngine(deps = {}) {
   const rockVX = new Float32Array(ROCK_STORAGE_MAX);
   const rockVZ = new Float32Array(ROCK_STORAGE_MAX);
   const rockCredited = new Uint8Array(ROCK_STORAGE_MAX);
-  // Seat occupants by reference: the cover seat's dedup and any stale-id audit compare
-  // entity objects, never bare ids — a recycled id cannot quietly inherit a reservation.
-  const rockEntities = new Array(ROCK_STORAGE_MAX).fill(null);
   const handledRocks = new Array(HANDLED_ROCK_CACHE_MAX).fill(null);
   const handledDistances = new Float64Array(HANDLED_ROCK_CACHE_MAX);
   let rockCount = 0;
@@ -331,7 +328,10 @@ export function createBroodEngine(deps = {}) {
   const movMass = new Float32Array(MOVER_CACHE_MAX);
   const movRad = new Float32Array(MOVER_CACHE_MAX);
   const movIsPlayer = new Uint8Array(MOVER_CACHE_MAX);
-  const movIsEnemy = new Uint8Array(MOVER_CACHE_MAX);
+  // Ordinary enemy hulls can cut a beam, but only thrown enemies plow the
+  // flock. Preserve the full cache for beams and compact the plow subset once.
+  const plowSlots = new Uint16Array(MOVER_CACHE_MAX);
+  let plowCount = 0, firstRemain = 0;
   const movIsHead = new Uint8Array(MOVER_CACHE_MAX);
   const movCredited = new Uint8Array(MOVER_CACHE_MAX);
   // W-BLOOM-LOW remains movers: splashRadius/glueS the moving remain carries, and its entity
@@ -1321,9 +1321,18 @@ export function createBroodEngine(deps = {}) {
     return readPlayerAssistChain(entity, state, { observeOnly: true }) != null;
   }
 
+  function cacheRock(e, credited) {
+    const r = rockCount++;
+    rockCredited[r] = credited ? 1 : 0;
+    rockX[r] = finite(e.pos.x);
+    rockZ[r] = finite(e.pos.z);
+    rockR[r] = finite(e.radius, 10) * 1.05;
+    rockVX[r] = finite(e.vel?.x);
+    rockVZ[r] = finite(e.vel?.z);
+  }
+
   function cacheRocks(state) {
     rockCount = 0;
-    rockEntities.fill(null);
     const cover = bankCover?.entity;
     let coverSeated = false;
     const list = indexedTypeScan(state, 'asteroids');
@@ -1337,14 +1346,7 @@ export function createBroodEngine(deps = {}) {
       // fallback every entity lands here, and without the guard the worm eats its own neck.
       if (e.data && e.data.lootTableId === TENDRIL_HEAD_LOOT_ID) continue;
       if (e === cover) coverSeated = true;
-      rockEntities[rockCount] = e;
-      rockCredited[rockCount] = playerOwnsBody(state, e) ? 1 : 0;
-      rockX[rockCount] = finite(e.pos.x);
-      rockZ[rockCount] = finite(e.pos.z);
-      rockR[rockCount] = finite(e.radius, 10) * 1.05;
-      rockVX[rockCount] = finite(e.vel && e.vel.x);
-      rockVZ[rockCount] = finite(e.vel && e.vel.z);
-      rockCount += 1;
+      cacheRock(e, playerOwnsBody(state, e));
     }
     if (cacheBossChunks(state, cover)) coverSeated = true;
     // A late original must not become transparent merely because old fragments
@@ -1379,35 +1381,24 @@ export function createBroodEngine(deps = {}) {
     for (let i = 0; i < handledCount && rockCount < ROCK_STORAGE_MAX; i++) {
       const e = handledRocks[i];
       if (e === cover) coverSeated = true;
-      rockEntities[rockCount] = e;
-      rockCredited[rockCount] = 1;
-      rockX[rockCount] = e.pos.x; rockZ[rockCount] = e.pos.z;
-      rockR[rockCount] = finite(e.radius, 10) * 1.05;
-      rockVX[rockCount] = finite(e.vel?.x); rockVZ[rockCount] = finite(e.vel?.z);
-      rockCount++;
+      cacheRock(e, true);
     }
     // A selected Bank stone is physical shelter even when the pilot never
     // touches it. Preserve all ordinary/handled seats and the separate chunk seats.
     // Never grant custody, replace a destroyed life, or reuse a restored identity.
-    if (cover && bankCover.wave === liveWave && state.run?.wave === liveWave
+    if (cover && !coverSeated && bankCover.wave === liveWave && state.run?.wave === liveWave
       && rockCount < ROCK_STORAGE_MAX
       && state.entities?.get?.(cover.id) === cover
       && cover.occupantGeneration === bankCover.generation
       && cover.type === 'asteroid' && cover.alive !== false && cover.collides !== false
       && cover.physicsBody !== false && physicsBodyNativeReady(cover)
       && Number.isFinite(cover.pos?.x) && Number.isFinite(cover.pos?.z)
-      && Number.isFinite(cover.vel?.x) && Number.isFinite(cover.vel?.z)
-      && !coverSeated) {
+      && Number.isFinite(cover.vel?.x) && Number.isFinite(cover.vel?.z)) {
       const body = resolvePhysicsBodySpec(cover);
       if (body?.dynamic && body.radius > 0 && body.mass > 0
         && body.material !== 'sensor' && body.material !== 'massline_sensor'
         && PHYSICS_MATERIALS[body.material]?.ghost !== true) {
-        rockEntities[rockCount] = cover;
-        rockCredited[rockCount] = playerOwnsBody(state, cover) ? 1 : 0;
-        rockX[rockCount] = cover.pos.x; rockZ[rockCount] = cover.pos.z;
-        rockR[rockCount] = finite(cover.radius, 10) * 1.05;
-        rockVX[rockCount] = cover.vel.x; rockVZ[rockCount] = cover.vel.z;
-        rockCount++;
+        cacheRock(cover, playerOwnsBody(state, cover));
       }
     }
   }
@@ -1452,20 +1443,31 @@ export function createBroodEngine(deps = {}) {
       const e = chunkRefs[i];
       if (!chunkIsLive(state, e)) continue;
       if (e === cover) coverSeated = true;
-      rockEntities[rockCount] = e;
-      rockCredited[rockCount] = playerOwnsBody(state, e) ? 1 : 0;
-      rockX[rockCount] = finite(e.pos.x);
-      rockZ[rockCount] = finite(e.pos.z);
-      rockR[rockCount] = finite(e.radius, 10) * 1.05;
-      rockVX[rockCount] = finite(e.vel.x);
-      rockVZ[rockCount] = finite(e.vel.z);
-      rockCount += 1;
+      cacheRock(e, playerOwnsBody(state, e));
     }
     return coverSeated;
   }
 
+  function cacheMover(state, e, isPlayer, isEnemy, isHead, remain) {
+    const m = movCount++;
+    const credited = playerOwnsBody(state, e);
+    if (!isEnemy || credited) plowSlots[plowCount++] = m;
+    movX[m] = finite(e.pos.x);
+    movZ[m] = finite(e.pos.z);
+    movVX[m] = finite(e.vel.x);
+    movVZ[m] = finite(e.vel.z);
+    movMass[m] = finite(e.mass, 1);
+    movRad[m] = finite(e.radius, 6);
+    movIsPlayer[m] = isPlayer ? 1 : 0;
+    movCredited[m] = credited ? 1 : 0;
+    movIsHead[m] = isHead ? 1 : 0;
+    movRemainId[m] = remain ? e.id : -1;
+    movSplashR[m] = finite(remain?.splashRadius);
+    movGlueS[m] = finite(remain?.glueS);
+  }
+
   function cacheMovers(state) {
-    movCount = 0;
+    movCount = plowCount = 0;
     headFound = false;
     const list = indexedShipLikeScan(state);
     const playerId = state.playerId;
@@ -1486,44 +1488,19 @@ export function createBroodEngine(deps = {}) {
       }
       const isPlayer = e.id === playerId;
       const isEnemy = !isPlayer && ((e.team != null && e.team !== playerTeam) || e.data?.runCohort === 'survival');
-      movX[movCount] = finite(e.pos.x);
-      movZ[movCount] = finite(e.pos.z);
-      movVX[movCount] = finite(e.vel.x);
-      movVZ[movCount] = finite(e.vel.z);
-      movMass[movCount] = finite(e.mass, 1);
-      movRad[movCount] = finite(e.radius, 6);
-      movIsPlayer[movCount] = isPlayer ? 1 : 0;
-      movIsEnemy[movCount] = isEnemy ? 1 : 0;
-      movCredited[movCount] = playerOwnsBody(state, e) ? 1 : 0;
-      movIsHead[movCount] = isHead ? 1 : 0;
-      movRemainId[movCount] = -1;
-      movSplashR[movCount] = 0;
-      movGlueS[movCount] = 0;
-      movCount += 1;
+      cacheMover(state, e, isPlayer, isEnemy, isHead, null);
     }
     // W-BLOOM-LOW remains: bodies the brood left are real thrown mass — the line's catch and
     // the free fling both plow the flock through this cache. Only payload entities carrying
     // the broodRemain stamp opt in; every other payload keeps its own semantics and stays out.
+    firstRemain = movCount;
     const payloads = indexedTypeScan(state, 'payloads');
     for (let i = 0; i < payloads.length && movCount < MOVER_CACHE_MAX; i++) {
       const e = payloads[i];
       if (!e || e.alive === false || !e.pos || !e.vel) continue;
       const rem = e.data && e.data.broodRemain;
       if (!rem) continue;
-      movX[movCount] = finite(e.pos.x);
-      movZ[movCount] = finite(e.pos.z);
-      movVX[movCount] = finite(e.vel.x);
-      movVZ[movCount] = finite(e.vel.z);
-      movMass[movCount] = finite(e.mass, 1);
-      movRad[movCount] = finite(e.radius, 6);
-      movIsPlayer[movCount] = 0;
-      movIsEnemy[movCount] = 0;
-      movCredited[movCount] = playerOwnsBody(state, e) ? 1 : 0;
-      movIsHead[movCount] = 0;
-      movRemainId[movCount] = e.id;
-      movSplashR[movCount] = finite(rem.splashRadius);
-      movGlueS[movCount] = finite(rem.glueS);
-      movCount += 1;
+      cacheMover(state, e, false, false, false, rem);
     }
   }
 
@@ -2092,8 +2069,8 @@ export function createBroodEngine(deps = {}) {
       //    the ship itself — whatever the massline latches and releases is exactly such a body.
       //    SWARM-TRUTH-1: enemy ships under their own power never plow Brood into piles of
       //    remains; only a player-thrown/flung enemy ship (movCredited) plows its own Brood.
-      for (let m = 0; m < movCount; m++) {
-        if (movIsEnemy[m] && !movCredited[m]) continue;
+      for (let p = 0; p < plowCount; p++) {
+        const m = plowSlots[p];
         const dx = px[i] - movX[m];
         const dz = pz[i] - movZ[m];
         const rr = movRad[m] + rad;
@@ -3042,7 +3019,7 @@ export function createBroodEngine(deps = {}) {
   function nearestRemainMov(i, maxD) {
     let best = -1;
     let bestD = maxD * maxD;
-    for (let m = 0; m < movCount; m++) {
+    for (let m = firstRemain; m < movCount; m++) {
       if (movRemainId[m] < 0) continue;
       const dx = movX[m] - px[i];
       const dz = movZ[m] - pz[i];
@@ -3090,7 +3067,7 @@ export function createBroodEngine(deps = {}) {
     const need = Math.max(2, Math.trunc(def.assembleDebrisMin) || 2);
     let first = -1;
     let near = 0;
-    for (let m = 0; m < movCount; m++) {
+    for (let m = firstRemain; m < movCount; m++) {
       if (movRemainId[m] < 0) continue;
       const dx = movX[m] - px[i];
       const dz = movZ[m] - pz[i];
@@ -3114,7 +3091,7 @@ export function createBroodEngine(deps = {}) {
     const id = channelEntity[i];
     if (id < 0) return true;
     const reach = (def.repairs ? def.repairRange * 2.5 : def.assembleRange * 1.5) || 30;
-    for (let m = 0; m < movCount; m++) {
+    for (let m = firstRemain; m < movCount; m++) {
       if (movRemainId[m] !== id) continue;
       teleX[i] = movX[m];
       teleZ[i] = movZ[m];
@@ -3133,7 +3110,7 @@ export function createBroodEngine(deps = {}) {
     phase[i] = BROOD_PHASE_FLOCK;
     attackAfter[i] = attackClock + 1.5;
     if (def.repairs) {
-      for (let m = 0; m < movCount; m++) {
+      for (let m = firstRemain; m < movCount; m++) {
         if (movRemainId[m] === id) {
           emitRemainSpent(m);
           mintMachine(px[i] + 4, pz[i] + 4, def.repairYieldId);
@@ -3145,7 +3122,7 @@ export function createBroodEngine(deps = {}) {
     const reach = def.assembleRange > 0 ? def.assembleRange : 30;
     const need = Math.max(1, Math.trunc(def.assembleDebrisMin) || 2);
     let available = 0;
-    for (let m = 0; m < movCount; m++) {
+    for (let m = firstRemain; m < movCount; m++) {
       if (movRemainId[m] < 0) continue;
       const dx = movX[m] - px[i];
       const dz = movZ[m] - pz[i];
@@ -3153,7 +3130,7 @@ export function createBroodEngine(deps = {}) {
     }
     if (available < need) return;
     let ate = 0;
-    for (let m = 0; m < movCount && ate < need; m++) {
+    for (let m = firstRemain; m < movCount && ate < need; m++) {
       if (movRemainId[m] < 0) continue;
       const dx = movX[m] - px[i];
       const dz = movZ[m] - pz[i];
@@ -3348,9 +3325,9 @@ export function createBroodEngine(deps = {}) {
       if (!segAlive[i]) continue;
       // Deaths by plow — everything the flock dies to, EXCEPT its own head (the worm cannot
       // eat itself mid-weave; the head sweeping its own chain is the weave, not a throw).
-      for (let m = 0; m < movCount; m++) {
+      for (let p = 0; p < plowCount; p++) {
+        const m = plowSlots[p];
         if (movIsHead[m]) continue;
-        if (movIsEnemy[m] && !movCredited[m]) continue;
         const dx = segX[i] - movX[m];
         const dz = segZ[i] - movZ[m];
         const rr = movRad[m] + TENDRIL_SEG_RADIUS;

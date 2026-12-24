@@ -656,3 +656,26 @@ test('Q04: Cryo rider is excluded on cold and published paths while the control 
     assert.equal(run.controlHull, 100, `${label}: unplaced Swarm enemy takes no hull damage from the lane`);
   }
 });
+
+test('a freight contact can put a second hull in the path of a later container this tick', t => {
+  const h = boot({ published: true });
+  t.after(() => h.destroy());
+  h.state.tick = FREIGHT_FIRST_DEPART_S * 60 - 1;
+  h.tick();
+  const members = h.freightMembers().sort((a, b) => a.data.freightIndex - b.data.freightIndex);
+  assert.equal(members.length, FREIGHT_STRING_COUNT);
+  const lead = members[0], tail = members.at(-1);
+  const hull = pos => h.spawn({ pos, mass: 200, radius: 6, hull: 100, hullMax: 100, collides: true });
+  const first = hull(tail.pos), next = hull({ x: -1000, z: -1000 });
+  const touched = [];
+  h.bus.on('freight:contact', ({ targetId, containerId }) => {
+    if (targetId !== first.id && targetId !== next.id) return;
+    touched.push([targetId, containerId]);
+    if (targetId === first.id) {
+      Object.assign(next.pos, lead.pos);
+      syncStepSpatialQuery(h.state, DT);
+    }
+  });
+  h.tick();
+  assert.deepEqual(touched, [[first.id, tail.id], [next.id, lead.id]]);
+});

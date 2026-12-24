@@ -702,9 +702,12 @@ function liveCohortCount(state) {
   if (!state) return 0;
   const playerId = state.playerId;
   let n = 0;
-  const order = entityIndexFresh(state) ? 'list'
-    : (state.entities && typeof state.entities.values === 'function' ? 'map' : 'list');
-  for (const entity of queryTypes(state, ARENA_HULL_TYPES, _arenaCohortScratch, order)) {
+  // A count needs no roster sort or scratch copy.
+  const rows = entityIndexFresh(state) && Array.isArray(state.entityIndex.shipLike)
+    ? state.entityIndex.shipLike
+    : queryTypes(state, ARENA_HULL_TYPES, _arenaCohortScratch,
+      typeof state.entities?.values === 'function' ? 'map' : 'list');
+  for (const entity of rows) {
     if (!entity || entity.alive === false) continue;
     if (entity.id === playerId) continue;
     if (entity.type && entity.type !== 'ship' && entity.type !== 'drone') continue;
