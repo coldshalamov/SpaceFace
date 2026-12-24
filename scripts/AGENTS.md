@@ -16,12 +16,15 @@ Checks, probes, index builders, launch helpers and agent tools. Find the public 
   A plain nonempty packet or open job is enough. A numeric `Budget:` can shorten the limit.
   Each run keeps its own TASK.md under .devshots/fleet/runs. Keep Ember off 3D work.
 
-## Fast looks, no game boot
+## Focused runs
 
 - `node scripts/agent-loop.mjs sim <scenarios...>` runs lab scenarios; `--trace` adds a drawing of the motion. See
   [`../docs/AGENT_FAST_LOOP.md`](../docs/AGENT_FAST_LOOP.md).
 - `node scripts/ui-bench.mjs --shot=<id>` for screens, `scripts/engine/world-stills.mjs` for the world.
-- `node scripts/bench-sim-fight.mjs --profile` shows where a crowded tick goes.
+- `npm run fight -- --profile` breaks down a Swarm worker tick. Add `--scene=adventure` for Adventure.
+  Use `--source-baseline=<commit>` without profiling to compare equal fights.
+- `npm run flight -- <commit>` compares both openings. These commands handle their own game locks.
+  If memory pressure returns exit 75, give the host room and keep editing. One agent can retry the batch.
 
 ## For the batch verifier
 

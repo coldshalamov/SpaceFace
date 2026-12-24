@@ -26,6 +26,7 @@ Read the nearest area's `AGENTS.md` for local facts. Pick the route you need.
 |---|---|
 | Pick work | `node scripts/fleet/fnd-next.mjs 5 --briefs` or `node plans/first-hour/fh2-status.mjs --find=rope` |
 | Trace code | `node scripts/sf.mjs where flight` finds the live binding, callers and tests. Also accepts `src/...js`, function names and `event:name`. |
+| Compare speed | `npm run flight -- HEAD` measures both openings. `npm run fight -- --source-baseline=HEAD` isolates the worker. Replace HEAD with the starting commit for a batch. [Fast loop](docs/AGENT_FAST_LOOP.md) |
 | See the whole game | [Modules](docs/MODULE_MAP.md) · [system order](docs/SYSTEM_REGISTRY.md) · [events](docs/EVENT_ROUTING.md) · [architecture](ARCHITECTURE.md) |
 | Add content | [Recipes](docs/BUILD_RECIPES.md) · [design](design/bible/README.md) · [owner's vision](design/overhaul/01_THE_GAME.md) |
 | Diagnose | [Symptoms](docs/TASK_ROUTER.md) · [common bugs](docs/COMMON_BUGS.md) · [performance](plans/first-hour/PERFORMANCE-PLAN.md) |
