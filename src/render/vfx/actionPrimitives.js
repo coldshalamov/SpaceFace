@@ -218,10 +218,17 @@ export class ActionPrimitiveComposer {
   constructor(batch, particles, toLocal = null) {
     this.batch=batch;this.particles=particles;this.toLocal=toLocal;this.local={x:0,z:0};
     this.d=new Float32Array(SURFACE_FLOATS);
-    this.burst={kind:'current',x:0,y:1,z:0,dx:1,dz:0,radius:8,seed:0,count:5,life:.5,strength:1};
+    this.burst={kind:'current',x:0,y:1,z:0,dx:1,dz:0,radius:8,seed:0,count:5,life:.5,strength:1,deferUpload:true};
     batch.material.name='SF_ActionPrimitiveMatter';
     batch.material.vertexShader=VERTEX;batch.material.fragmentShader=FRAGMENT;
     batch.material.needsUpdate=true;
+  }
+  // Surface and particle draws share a parent. A draining particle tail or
+  // attached detail must keep that parent visible after the surfaces retire.
+  endFrame(detailVisible = false) {
+    this.batch.end();
+    this.particles.publish();
+    this.batch.mesh.visible = this.batch.count > 0 || this.particles.live > 0 || detailVisible;
   }
   // Public composing seam for other receipt owners. Same retained slot contract;
   // reading this alias creates no wrapper, rest array, or bound function per call.

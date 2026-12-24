@@ -455,8 +455,8 @@ export function createEmergentPrimitivePools() {
   }
   const [arcs,rings,gels,prisms]=meshes;
   const particles=new ForceParticleFlow(group,{capacity:96});
-  const particleFlags={reducedMotion:false,reducedFlash:false};
-  const burst={kind:'current',x:0,z:0,y:0.5,dx:1,dz:0,radius:1,seed:0,count:6,life:0.22,strength:1};
+  const particleFlags={reducedMotion:false,reducedFlash:false,deferUpload:true};
+  const burst={kind:'current',x:0,z:0,y:0.5,dx:1,dz:0,radius:1,seed:0,count:6,life:0.22,strength:1,deferUpload:true};
   let originX=0,originZ=0,originSet=false;
   const local={x:0,z:0},counts={arcs:0,rings:0,gels:0,prisms:0},admitted=new Uint16Array(4);
   // Keep separate chains for the previous and current frame. Hashes select a
@@ -516,13 +516,12 @@ export function createEmergentPrimitivePools() {
       uniforms.uFlash.value=video?.flashReduce||a11y?.flashReduce||a11y?.reducedFlash?0.24:1;
       particleFlags.reducedMotion=reducedMotion;particleFlags.reducedFlash=uniforms.uFlash.value<1;
       map(0,0,toLocal);
-      if(originSet&&(local.x!==originX||local.z!==originZ))particles.reproject(local.x-originX,local.z-originZ);
+      if(originSet&&(local.x!==originX||local.z!==originZ))particles.reproject(local.x-originX,local.z-originZ,particleFlags.deferUpload);
       originX=local.x;originZ=local.z;originSet=true;
       // Quarks disposes a system updated outside a Scene. Keep the public pool usable before
       // attachment (prewarm/tests) without destroying its future renderer on the first update.
       let renderRoot=group;while(renderRoot.parent)renderRoot=renderRoot.parent;
       particles.update(renderRoot.isScene?dt:0,particleFlags);
-      let emitted=false;
       for(let family=0;family<4;family++) {
         admitted[family]=0;
         const index=lookup[family],rows=slots[family];
@@ -601,7 +600,7 @@ export function createEmergentPrimitivePools() {
           burst.dx=family===0?local.x-ax:1;burst.dz=family===0?local.z-az:0;
           burst.radius=family===0?Math.hypot(local.x-ax,local.z-az):extent;
           burst.count=family===0?6:10;burst.life=family===0?0.22:0.32;burst.strength=family===0?1.1:0.8;
-          if(particles.emit(burst)>0)emitted=true;
+          particles.emit(burst);
         }
         matrix.compose(position,quaternion,scaleVec);
         const target=inst.instanceMatrix.array,offset=index*16,values=matrix.elements;
@@ -627,7 +626,7 @@ export function createEmergentPrimitivePools() {
         for(const slot of slots[family])if(!slot.seen)slot.key=null;
       }
       counts.arcs=admitted[0];counts.rings=admitted[1];counts.gels=admitted[2];counts.prisms=admitted[3];
-      if(emitted)particles.batch.update();
+      particles.publish();
       return counts;
     },
     dispose() {

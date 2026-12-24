@@ -38,7 +38,7 @@ export class StationOperationVfx {
     this.slots=Array.from({length:STATIONS+JOBS},slot);this.time=0;this.live=0;this.disposed=false;
     this.box=new THREE.Box3();this.center=new THREE.Vector3();this.origin={x:0,z:0};
     this.a={x:0,z:0,y:0,angle:0};this.b={x:0,z:0,y:0,angle:0};this.look={x:0,z:0};
-    this.particleOptions={reducedMotion:false,reducedFlash:false};
+    this.particleOptions={reducedMotion:false,reducedFlash:false,deferUpload:true};
   }
   _measure(body,out,state){
     out.body=body||null;out.generation=body?.occupantGeneration;out.x=finite(body?.pos?.x);out.z=finite(body?.pos?.z);out.rot=finite(body?.rot);
@@ -292,7 +292,7 @@ export class StationOperationVfx {
       if(s.type==='station')this._station(s,now,reduced,flash,state);
       else if(this._visible(s,state))this._job(s,now,reduced,flash);
     }
-    this.batch.end();this.mesh.visible=this.batch.count>0||this.particles.live>0;return this.live;
+    this.composer.endFrame();return this.live;
   }
   clear(type=null){
     for(const s of this.slots)if(!type||s.type===type)s.alive=false;

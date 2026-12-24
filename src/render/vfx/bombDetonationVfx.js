@@ -35,7 +35,7 @@ export class BombDetonationVfx {
     this.mesh=this.batch.mesh;this.particles=new ForceParticleFlow(this.mesh,{capacity:256});
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.toLocal=toLocal;this.local={x:0,z:0};this.pose={pos:{}};
-    this.options={reducedMotion:false,reducedFlash:false};
+    this.options={reducedMotion:false,reducedFlash:false,deferUpload:true};
     this.burst={kind:'heat',x:0,y:.8,z:0,dx:1,dz:0,radius:10,seed:0,count:6,life:.6,strength:1,deferUpload:true};
     this.slots=Array.from({length:this.capacity},()=>({alive:false,id:null,event:null,mode:null,payload:null,
       x:0,y:0,z:0,angle:0,radius:1,born:0,life:1,seed:0,recipe:null,particlePulse:-1,
@@ -288,7 +288,7 @@ export class BombDetonationVfx {
       }
       this.live++;this._contacts(s,state);this.stats.contacts+=s.targetCount;this._draw(s,now,reduced,flash);
     }
-    this.batch.end();this.particles.publish();this.mesh.visible=this.batch.count>0||this.particles.live>0;
+    this.composer.endFrame();
     this.stats.live=this.live;this.stats.surfaces=this.batch.count;this.stats.particles=this.particles.live;
     return this.live;
   }

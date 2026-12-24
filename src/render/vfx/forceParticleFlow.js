@@ -200,6 +200,7 @@ export class ForceParticleFlow {
   constructor(parent, { capacity = 384 } = {}) {
     this.capacity = clamp(Math.floor(finite(capacity, 384)), 1, 2048);
     this.disposed = false; this.ordinal = 0; this.reducedMotion = false; this.reducedFlash = false;
+    this._pending = false;
     this.event = { kind: 0, x: 0, y: 0.5, z: 0, dx: 1, dz: 0, radius: 10, seed: 0, strength: 1, life: 0.8,
       halfAngle: 0.56, halfWidth: 52, age: 0, environment: null };
     this.stats = { emitted: 0, dropped: 0, updates: 0, aura: 0 };
@@ -317,17 +318,19 @@ export class ForceParticleFlow {
         this.system.particles[i] = this.system.particles[last]; this.system.particles[last] = expired;
       } else i++;
     }
-    // Callers emit after their update phase. Publish this burst immediately, including when
-    // the next simulation frame is paused; uploading is not a lifecycle/transport step.
+    // Standalone bursts draw immediately. A composer publishes the combined
+    // transport and all its new bursts after the final emitter on this frame.
+    if (this.live > first) this._pending = true;
     if (!deferUpload) this.publish();
     this.stats.emitted += Math.max(0, this.live - first);
     return this.live - first;
   }
   publish() {
-    if (this.disposed) return;
+    if (this.disposed || !this._pending) return;
     this.batch.update();
     this._publishShape();
     this.renderer.visible = this.live > 0;
+    this._pending = false;
   }
   _publishShape() {
     registerMaterialOwner(this);
@@ -374,6 +377,8 @@ export class ForceParticleFlow {
   }
   update(dt, { reducedMotion = false, reducedFlash = false, deferUpload = false } = {}) {
     if (this.disposed) return;
+    // The flash setting also controls the shape stream and contact light on pause.
+    if (this.live && this.reducedFlash !== reducedFlash) this._pending = true;
     this.reducedMotion = reducedMotion; this.reducedFlash = reducedFlash;
     if (!Number.isFinite(dt) || dt <= 0 || !this.live) return;
     registerMaterialOwner(this);
@@ -389,10 +394,11 @@ export class ForceParticleFlow {
       if (this.renderer.systemToBatchIndex.has(this.system)) this.system.update(step);
       remaining -= step;
     }
+    this._pending = true;
     if (!deferUpload) this.publish();
   }
-  reproject(dx, dz) {
-    if (this.disposed || !Number.isFinite(dx) || !Number.isFinite(dz)) return;
+  reproject(dx, dz, deferUpload = false) {
+    if (!this.live || !Number.isFinite(dx) || !Number.isFinite(dz)) return;
     for (let i = 0; i < this.live; i++) {
       const p = this.system.particles[i]; p.forceFlow[1] += dx; p.forceFlow[3] += dz;
       p.position.x += dx; p.position.z += dz;
@@ -400,11 +406,12 @@ export class ForceParticleFlow {
       const n = p.forceContactCount | 0, c = p.forceContacts;
       for (let j = 0; j < n; j++) { c[j * CONTACT_STRIDE] += dx; c[j * CONTACT_STRIDE + 1] += dz; }
     }
-    // Upload without advancing lifecycle or transport, including paused origin shifts.
-    this.batch.update(); this._publishShape();
+    this._pending = true;
+    if (!deferUpload) this.publish();
   }
   clear() {
     if (this.disposed) return;
+    this._pending = false;
     this.system.particleNum = 0; this.batch.geometry.instanceCount = 0; this.renderer.visible = false;
     this.contactLight.active = false; this.contactLight.intensity = 0;
   }

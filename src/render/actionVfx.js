@@ -134,7 +134,7 @@ export class ActionVfx {
     this.batch=new SweptSurfaceBatch(scene,{capacity:256,name:'SF_ActionAnswers',fieldVolume:true});
     this.mesh=this.batch.mesh;this.toLocal=toLocal;
     this.particles=new ForceParticleFlow(this.mesh,{capacity:192});
-    this.particleOptions={reducedMotion:false,reducedFlash:false};
+    this.particleOptions={reducedMotion:false,reducedFlash:false,deferUpload:true};
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.anchor={x:0,z:0};this.origin={x:0,z:0};this.socketWorld=new THREE.Vector3();
     this.bodyBounds=new THREE.Box3();this.bodyCenter=new THREE.Vector3();
@@ -442,7 +442,7 @@ export class ActionVfx {
         }
       }
     }
-    this.batch.end();this.mesh.visible=this.batch.count>0||this.particles.live>0;return this.live;
+    this.composer.endFrame();return this.live;
   }
   inspect(){return {schema:'spaceface.action-primitives.v1',time:this.time,active:this.live,
     surfaces:this.batch.count,particles:this.particles.live,capacity:this.slots.length,

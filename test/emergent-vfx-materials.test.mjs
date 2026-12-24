@@ -210,9 +210,13 @@ test('reduced-motion discharge retains width but still communicates cooling and 
 test('sparse transport bursts once per active packet, stays bounded, and retires without respawning each frame',()=>{
   const pools=createEmergentPrimitivePools(),state=fixture();
   const scene=new THREE.Scene();scene.add(pools.group);
+  const stream=pools.particles.flowStream,initial=stream.version;
   pools.update(state);assert.equal(pools.particles.live,16);
+  assert.equal(stream.version,initial+1,'arc and ring bursts share one shape upload');
+  assert.equal(pools.particles.batch.geometry.instanceCount,16);
   const first=pools.particles.system.particles[0],start=first.position.clone();
   pools.update(state);assert.equal(pools.particles.live,16);assert.ok(first.position.equals(start));
+  assert.equal(stream.version,initial+1,'a held packet has no pending upload');
   // The thermal publisher creates another overlapping receipt every tick. These are updates
   // to powered contact, not permission for an unbounded spray on every rendered frame.
   for(let i=0;i<30;i++) {

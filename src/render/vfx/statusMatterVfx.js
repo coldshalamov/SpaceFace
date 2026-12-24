@@ -217,7 +217,7 @@ export class StatusMatterVfx {
     this.particles=new ForceParticleFlow(this.mesh,{capacity:128});
     this.composer=new ActionPrimitiveComposer(this.batch,this.particles,toLocal);
     this.toLocal=toLocal;this.local={x:0,z:0};this.pose={x:0,z:0};
-    this.options={reducedMotion:false,reducedFlash:false};
+    this.options={reducedMotion:false,reducedFlash:false,deferUpload:true};
     this.burst={kind:'heat',x:0,y:0,z:0,dx:1,dz:0,radius:3,seed:0,count:2,life:.25,strength:.7,deferUpload:true};
     this.slots=Array.from({length:STATUS_CAP+SINK_CAP},()=>({alive:false,id:null,entity:null,statusId:null,
       kind:null,recipe:null,seed:0,born:0,last:0,stopped:-1,expiresTick:0,stacks:1,particlePulse:-1,
@@ -613,7 +613,7 @@ export class StatusMatterVfx {
       if(s.kind==='ionized'||s.kind==='cryo')this._drawDetails(s,state);
       else this._draw(s,now,reduced,flash);
     }
-    this.batch.end();this.particles.publish();this.mesh.visible=this.batch.count>0||this.particles.live>0||this.detailLive>0;
+    this.composer.endFrame(this.detailLive > 0);
     this.stats.live=this.live;this.stats.surfaces=this.batch.count;this.stats.particles=this.particles.live;
     return this.live;
   }
