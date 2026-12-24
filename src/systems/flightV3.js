@@ -816,7 +816,8 @@ export const flightV3 = {
       result.maxSpeed = Infinity;
       // The field is intrinsic. Boost still pays the existing meter, not acceleration-energy
       // designed for thrusters (a 90-degree turn must not drain a fictitious engine impulse).
-      result.resourceDelta = { energy: 0, heat: 0 };
+      result.resourceDelta.energy = result.resourceDelta.fuel = -0;
+      result.resourceDelta.heat = 0;
     }
     const helmCommand = helmFor(result, input, driveAuthority, cryoScale,
       saucer ? 'player-saucer-inertialess' : 'player-flight-v3');
@@ -1625,7 +1626,17 @@ function finishDrive(entity, input, result, profile, dt, boosting, forwardSpeed)
   (entity.flags ||= {}).boosting = boosting;
   result.telemetry.mode = input.assistMode;
   entity._flightFrame = result.telemetry;
-  applyResourceDelta(entity, result.resourceDelta);
+  // The kernel has already sanitized and signed these deltas. The ship's
+  // ledger counts gross consumption, while runtime heat also includes cooling.
+  const data = entity.data ||= {};
+  const ledger = data.propulsionResources ||= { energySpent: 0, heat: 0, fuelSpent: 0 };
+  const { energy, heat, fuel } = result.resourceDelta;
+  ledger.energySpent += -energy;
+  ledger.heat = Math.max(0, ledger.heat + heat);
+  ledger.fuelSpent += -fuel;
+  if (Number.isFinite(entity.energy)) entity.energy = Math.max(0, entity.energy + energy);
+  if (Number.isFinite(entity.heat)) entity.heat = Math.max(0, entity.heat + heat);
+  if (Number.isFinite(entity.fuel)) entity.fuel = Math.max(0, entity.fuel + fuel);
   updateBank(entity, dt, profile, forwardSpeed);
 }
 
@@ -2564,19 +2575,6 @@ function flightEnvironment(state, profile) {
   o.fieldDirection.z = dir.z;
   o.fieldStrength = Math.max(0, finite(hazard?.fieldStrength, sector?.fieldStrength || 0));
   return o;
-}
-
-function applyResourceDelta(entity, delta) {
-  if (!delta) return;
-  const data = entity.data ||= {};
-  const ledger = data.propulsionResources ||= { energySpent: 0, heat: 0, fuelSpent: 0 };
-  const energy = finite(delta.energy), heat = finite(delta.heat), fuel = finite(delta.fuel);
-  ledger.energySpent += Math.max(0, -energy);
-  ledger.heat = Math.max(0, ledger.heat + Math.max(0, heat));
-  ledger.fuelSpent += Math.max(0, -fuel);
-  if (Number.isFinite(entity.energy)) entity.energy = Math.max(0, entity.energy + energy);
-  if (Number.isFinite(entity.heat)) entity.heat = Math.max(0, entity.heat + heat);
-  if (Number.isFinite(entity.fuel)) entity.fuel = Math.max(0, entity.fuel + fuel);
 }
 
 function emitPropulsionEvents(bus, entity, events) {

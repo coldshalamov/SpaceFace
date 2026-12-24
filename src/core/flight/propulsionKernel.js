@@ -191,13 +191,8 @@ const TAU = Math.PI * 2;
 // treats 0 as "missing" and substitutes the catalog fallback.
 let stepAuthority = null;
 let stepResult = null;
-// SIM-34 maneuver-owned step: the same-step helm resolution (flightV3 npcFlightHelmOwner)
-// already decided another authority writes this hull's control, so this solve's force,
-// torque and impulse are discarded at the physics membrane. The flag branches each family
-// AFTER its resource-demand calculation — the last point common to both paths, because
-// demand prices fuel/heat from the solved acceleration and feeds the saved runtime — and
-// skips only the force-only work past it. Bookkeeping (demand, runtime, telemetry fields,
-// transition events) is computed identically on both paths; see makeResult.
+// Maneuver-owned hulls still price thrust and publish nozzle telemetry, but
+// only the helm owner may submit force, torque or a pulse to physics.
 let stepManeuverOwned = false;
 const SAMPLE_LAYOUT = Symbol('propulsion telemetry layout');
 
@@ -272,13 +267,13 @@ function runDrive(dt, body, input, profile, source, environment, authority, out,
       Object.defineProperty(t, SAMPLE_LAYOUT, { value: layout });
       stepResult.telemetry = t;
     }
-    if (!(dt > 0)) return idleResult(body, profile, runtime, input);
+    if (!(dt > 0)) return idleResult(body, profile, input);
 
-    if (input.rendezvous) return stepRendezvous(body, input, profile, runtime, environment, dt, preset);
+    if (input.rendezvous) return stepRendezvous(body, input, profile, environment, dt, preset);
 
     switch (profile.family) {
       case DRIVE_FAMILIES.GRAVIMETRIC:
-        return stepGravimetric(body, input, profile, runtime, environment, dt);
+        return stepGravimetric(body, input, profile, environment, dt);
       case DRIVE_FAMILIES.PULSE_PLATE:
         return stepPulsePlate(body, input, profile, runtime, environment, dt);
       case DRIVE_FAMILIES.TORCH:
@@ -287,7 +282,7 @@ function runDrive(dt, body, input, profile, source, environment, authority, out,
         return stepFieldSail(body, input, profile, runtime, environment, dt);
       case DRIVE_FAMILIES.REACTION:
       default:
-        return stepReaction(body, input, profile, runtime, environment, dt, preset);
+        return stepReaction(body, input, profile, environment, dt, preset);
     }
   } finally {
     stepAuthority = null;
@@ -477,7 +472,7 @@ function derivedProfile(cache, profile, overrides) {
 
 // An explicitly engaged flight computer may command a moving frame. This is a bounded
 // thruster servo, not a velocity write; collisions, missing drives and inertia still matter.
-function stepRendezvous(body, input, profile, runtime, environment, dt, preset) {
+function stepRendezvous(body, input, profile, environment, dt, preset) {
   const axes = body.axes;
   const errorX = finite(input.rendezvous.velocity.x) - finite(body.vel.x);
   const errorZ = finite(input.rendezvous.velocity.z) - finite(body.vel.z);
@@ -507,12 +502,12 @@ function stepRendezvous(body, input, profile, runtime, environment, dt, preset) 
   add2(_worldVecScratch, environmental, _accelVecScratch);
   const accel = _accelVecScratch;
   const yaw = computeHeadingControl(body, input.rendezvous.heading, profile, dt, input);
-  const demand = resourceDemand(profile, accel, false, dt);
+  settleDrive(profile, input, accel, dt, false);
   const telemetry = stepResult.telemetry;
   telemetry.driveState = 'rendezvous';
   telemetry.targetYawRate = yaw.targetYawRate;
   telemetry.environmentalAcceleration = environmental;
-  return makeResult(body, profile, input, runtime, accel, yaw.angularAcceleration, null, Infinity, demand, dt, null, preset);
+  return makeResult(body, profile, input, accel, yaw.angularAcceleration, null, Infinity, preset);
 }
 
 const _reactionCombined = { forward: 0, lateral: 0 };
@@ -565,7 +560,7 @@ function thrustYaw(body, input, profile, dt, effective, limits, governor, accel,
   return yaw;
 }
 
-function stepReaction(hull, input, profile, runtime, environment, dt, preset) {
+function stepReaction(hull, input, profile, environment, dt, preset) {
   // A locked thrust line (input.thrustHeading): governor, assists and vectoring all work in the
   // line's frame, so the ship commits to it while yaw stays the pilot's.
   const locked = input.thrustHeading != null;
@@ -612,7 +607,7 @@ function stepReaction(hull, input, profile, runtime, environment, dt, preset) {
 
   // Resource demand is taken from the thrust the pilot and the ordinary assist commanded; the
   // vectoring assist below redirects that thrust rather than burning more, so it adds no cost.
-  const demand = resourceDemand(profile, accel, input.boost, dt);
+  settleDrive(profile, input, accel, dt);
   const yaw = thrustYaw(body, input, profile, dt, profile, limits, governor, accel, boostMult, locked);
   const telemetry = stepResult.telemetry;
   telemetry.driveState = 'thrust';
@@ -628,7 +623,7 @@ function stepReaction(hull, input, profile, runtime, environment, dt, preset) {
   if (locked) telemetry.thrustHeading = body.rot;
   else if (telemetry.thrustHeading !== undefined) delete telemetry.thrustHeading;
 
-  return makeResult(hull, profile, input, runtime, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, profile), demand, dt, null, preset);
+  return makeResult(hull, profile, input, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, profile), preset);
 }
 
 // Assisted-mode speed governor: any positive translation command is a speed command toward
@@ -770,7 +765,7 @@ function poweredTurnLead(body, input, profile, dt) {
   return clamp(Math.sign(rate) * Math.min(Math.abs(rate), Math.abs(demand)) * profile.turnLeadS, -0.2, 0.2);
 }
 
-function stepGravimetric(body, input, profile, runtime, environment, dt) {
+function stepGravimetric(body, input, profile, environment, dt) {
   const axes = body.axes;
   const reverseCap = manualReverseCap(input, profile);
   const maxSpeed = reverseCap > 0 ? reverseCap : input.boost
@@ -778,13 +773,12 @@ function stepGravimetric(body, input, profile, runtime, environment, dt) {
     : positive(profile.maxSpeed, 150);
   // clampMagnitude({throttle, strafe}, 1) as scalars: same hypot, same
   // copy-or-scale branch, same 1/len factor — no ephemeral vector pair.
-  const desiredLen = Math.hypot(finite(input.throttle), finite(input.strafe));
-  let desiredX = finite(input.throttle);
-  let desiredZ = finite(input.strafe);
-  if (desiredLen > 1 && desiredLen > EPS) {
+  let desiredX = finite(input.throttle), desiredZ = finite(input.strafe);
+  const desiredLen = Math.hypot(desiredX, desiredZ);
+  if (desiredLen > 1) {
     const s = 1 / desiredLen;
-    desiredX = finite(input.throttle) * s;
-    desiredZ = finite(input.strafe) * s;
+    desiredX *= s;
+    desiredZ *= s;
   }
   const manual = profile.turnLeadS && input.velocityVectoring && input.assistMode === 'assisted'
     && !input.brake && !input.anchoredOrbit && input.orbitYawRate == null;
@@ -842,14 +836,14 @@ function stepGravimetric(body, input, profile, runtime, environment, dt) {
   const bound = manual && input.turn && !input.strafe && !input.physicsEarnedMomentum
     ? assistedTurnBound(body, input, profile, accel, dt) : null;
   const yaw = computeYawControl(body, input, profile, dt, bound);
-  const demand = resourceDemand(profile, accel, input.boost, dt, positive(profile.resources && profile.resources.idleEnergyPerS, 0));
+  settleDrive(profile, input, accel, dt, input.boost, positive(profile.resources?.idleEnergyPerS, 0));
 
   telemetry.driveState = 'velocity-servo';
   telemetry.targetYawRate = yaw.targetYawRate;
   telemetry.coastHelm = !!yaw.coastHelm;
   telemetry.desiredHeading = null;
   telemetry.boostFraction = input.boost ? 1 : 0;
-  return makeResult(body, profile, input, runtime, accel, yaw.angularAcceleration, null, Math.min(reverseCap > 0 ? reverseCap : maxSpeed * 1.04, finiteOrInfinity(profile.solverSpeedLimit)), demand, dt);
+  return makeResult(body, profile, input, accel, yaw.angularAcceleration, null, Math.min(reverseCap > 0 ? reverseCap : maxSpeed * 1.04, finiteOrInfinity(profile.solverSpeedLimit)));
 }
 
 function stepPulsePlate(body, input, profile, runtime, environment, dt) {
@@ -940,12 +934,7 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
     ? computeYawControl(body, input, profile, dt)
     : computeHeadingControl(body, desiredHeading, profile, dt, input);
 
-  const chargeEnergy = charging ? positive(profile.resources && profile.resources.energyPerChargeS, 0) * dt : 0;
-  const chargeHeat = charging ? positive(profile.resources && profile.resources.heatPerChargeS, 0) * dt : 0;
-  const pulseHeat = firedDv > 0 ? positive(profile.resources && profile.resources.heatPerPulse, 0) : 0;
-  const demand = resourceDemand(profile, accel, false, dt);
-  demand.energy += chargeEnergy;
-  demand.heat = demand.heat + chargeHeat + pulseHeat;
+  settleDrive(profile, input, accel, dt, false, 0, charging, pulseEvent);
   runtime.chargeS = Math.max(0, finite(chargeS));
   runtime.pulseCooldownS = firedDv > 0 ? positive(profile.pulseCooldownS, 0.3) : cooldown;
   runtime.autoFlipBurn = !!autoFlipBurn;
@@ -959,7 +948,7 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
   telemetry.headingError = desiredHeading == null ? 0 : wrapAngle(desiredHeading - body.rot);
   telemetry.targetYawRate = yaw.targetYawRate;
   telemetry.coastHelm = !!yaw.coastHelm;
-  return makeResult(body, profile, input, runtime, accel, yaw.angularAcceleration, impulse, controlMadeSpeedLimit(governor, profile), demand, dt, pulseEvent);
+  return makeResult(body, profile, input, accel, yaw.angularAcceleration, impulse, controlMadeSpeedLimit(governor, profile));
 }
 
 function stepTorch(body, input, profile, runtime, environment, dt) {
@@ -994,7 +983,7 @@ function stepTorch(body, input, profile, runtime, environment, dt) {
   environmentalDragAcceleration(body, environment, _envVecScratch);
   add2(_worldVecScratch, _envVecScratch, _accelVecScratch);
   const accel = _accelVecScratch;
-  const demand = resourceDemand(profile, accel, input.boost, dt, spool > 0 ? positive(profile.resources && profile.resources.idleFuelPerS, 0) : 0);
+  settleDrive(profile, input, accel, dt, input.boost, spool > 0 ? positive(profile.resources?.idleFuelPerS, 0) : 0);
   runtime.spool = clamp(finite(spool), 0, 1);
   const yaw = thrustYaw(body, input, profile, dt, effective, limits, governor, accel, effective.boostAccelMult, false);
 
@@ -1007,7 +996,7 @@ function stepTorch(body, input, profile, runtime, environment, dt) {
   telemetry.desiredHeading = null;
   telemetry.governor = governor;
 
-  return makeResult(body, profile, input, runtime, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, effective), demand, dt);
+  return makeResult(body, profile, input, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, effective));
 }
 
 function stepFieldSail(body, input, profile, runtime, environment, dt) {
@@ -1056,7 +1045,7 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
   const accel = _accelVecScratch;
 
   const yaw = computeYawControl(body, input, profile, dt);
-  const demand = resourceDemand(profile, accel, false, dt, deployed > 0 ? positive(profile.resources && profile.resources.idleEnergyPerS, 0) : 0);
+  settleDrive(profile, input, accel, dt, false, deployed > 0 ? positive(profile.resources?.idleEnergyPerS, 0) : 0);
   runtime.deployed = clamp(finite(deployed), 0, 1);
 
   const telemetry = stepResult.telemetry;
@@ -1068,7 +1057,7 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
   telemetry.targetYawRate = yaw.targetYawRate;
   telemetry.coastHelm = !!yaw.coastHelm;
   telemetry.desiredHeading = null;
-  return makeResult(body, profile, input, runtime, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, profile), demand, dt);
+  return makeResult(body, profile, input, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, profile));
 }
 
 function settleAxis(v, tau, floor, scale) {
@@ -1503,30 +1492,37 @@ function environmentalDragAcceleration(body, environment, out = {}) {
   return out;
 }
 
-function resourceDemand(profile, acceleration, boosting, dt, idle = 0) {
+// Price the actual thrust before any free vectoring. Charge the saved drive
+// and publish signed ship deltas from those same values, once per live step.
+function settleDrive(profile, input, acceleration, dt, boosting = input.boost, idle = 0, charging = false, pulseEvent = null) {
   const resources = profile.resources || EMPTY_SETTINGS;
   const a = length2(acceleration);
   const boostHeat = boosting ? positive(resources.boostHeatMult, 1) : 1;
-  // Consume positive costs in settleDrive before publishing their signed deltas.
-  const costs = stepResult.resourceDelta || (stepResult.resourceDelta = {});
-  costs.energy = Math.max(0, idle * dt + a * positive(resources.energyPerAccel, 0) * dt);
-  costs.heat = Math.max(0, a * positive(resources.heatPerAccel, 0) * boostHeat * dt);
-  costs.fuel = Math.max(0, idle * dt + a * positive(resources.fuelPerAccel, 0) * dt);
-  return costs;
-}
+  const idleCost = idle * dt;
+  let energy = Math.max(0, idleCost + a * positive(resources.energyPerAccel, 0) * dt);
+  let heat = Math.max(0, a * positive(resources.heatPerAccel, 0) * boostHeat * dt);
+  const fuel = Math.max(0, idleCost + a * positive(resources.fuelPerAccel, 0) * dt);
+  if (charging) {
+    energy += positive(resources.energyPerChargeS, 0) * dt;
+    heat += positive(resources.heatPerChargeS, 0) * dt;
+  }
+  if (pulseEvent?.deltaV > 0) heat += positive(resources.heatPerPulse, 0);
 
-function settleDrive(runtime, input, profile, demand, dt, pulseEvent) {
+  const runtime = stepResult.runtime;
+  runtime.heat = Math.max(0, runtime.heat + heat - positive(resources.coolingPerS, 0) * dt);
+  runtime.energySpent += energy;
+  runtime.fuelSpent += fuel;
+  const delta = stepResult.resourceDelta ||= {};
+  delta.energy = -finite(energy);
+  delta.heat = finite(heat);
+  delta.fuel = -finite(fuel);
+
   const events = stepResult.events ||= [];
   events.length = 0;
-  if (!demand) return; // zero-dt solve: no costs or boost edge
-  const cooling = positive(profile.resources?.coolingPerS, 0);
-  runtime.heat = Math.max(0, runtime.heat + demand.heat - cooling * dt);
-  runtime.energySpent = Math.max(0, runtime.energySpent + demand.energy);
-  runtime.fuelSpent = Math.max(0, runtime.fuelSpent + demand.fuel);
   if (!!input.boost !== runtime.boosting) {
+    runtime.boosting = !!input.boost;
     events.push({ type: input.boost ? 'propulsion:boostStart' : 'propulsion:boostStop', driveId: profile.id });
   }
-  runtime.boosting = !!input.boost;
   if (pulseEvent) events.push(pulseEvent);
 }
 
@@ -1536,12 +1532,10 @@ function writeAssist(telemetry, local) {
   saved.lateral = local.lateral;
 }
 
-function makeResult(body, profile, input, runtime, acceleration, angularAcceleration, impulse, maxSpeed, demand, dt, pulseEvent = null, preset) {
-  settleDrive(runtime, input, profile, demand, dt, pulseEvent);
+function makeResult(body, profile, input, acceleration, angularAcceleration, impulse, maxSpeed, preset) {
   const result = stepResult;
   const force = result.force || (result.force = {});
   const torque = result.torque || (result.torque = {});
-  const resourceDelta = result.resourceDelta || (result.resourceDelta = {});
   const t = result.telemetry;
   const accelerationOut = t.acceleration;
   accelerationOut.x = finite(acceleration.x, 0);
@@ -1557,9 +1551,6 @@ function makeResult(body, profile, input, runtime, acceleration, angularAccelera
   result.schemaVersion = PROPULSION_RUNTIME_SCHEMA_VERSION;
   result.driveId = profile.id; result.family = profile.family; result.impulse = impulse;
   result.maxSpeed = finiteOrInfinity(maxSpeed);
-  resourceDelta.energy = -Math.max(0, finite(demand && demand.energy, 0));
-  resourceDelta.heat = Math.max(0, finite(demand && demand.heat, 0));
-  resourceDelta.fuel = -Math.max(0, finite(demand && demand.fuel, 0));
   t.family = profile.family; t.driveId = profile.id; t.assistMode = input.assistMode;
   t.force = force; t.torque = torque;
   t.speed = body.speed;
@@ -1576,9 +1567,17 @@ function makeResult(body, profile, input, runtime, acceleration, angularAccelera
   return result;
 }
 
-function idleResult(body, profile, runtime, input) {
+function idleResult(body, profile, input) {
+  // A zero-dt sample clears prior outputs without advancing clocks or boost edges.
   stepResult.telemetry.driveState = 'idle';
-  return makeResult(body, profile, input, runtime, _idleAccel, 0, null, finiteOrInfinity(profile.solverSpeedLimit), null, 0);
+  (stepResult.events ||= []).length = 0;
+  stepResult.force ||= {};
+  stepResult.torque ||= {};
+  const delta = stepResult.resourceDelta ||= {};
+  delta.energy = -0;
+  delta.heat = 0;
+  delta.fuel = -0;
+  return makeResult(body, profile, input, _idleAccel, 0, null, finiteOrInfinity(profile.solverSpeedLimit));
 }
 
 export function createPropulsionRuntime(profileLike = {}) {
