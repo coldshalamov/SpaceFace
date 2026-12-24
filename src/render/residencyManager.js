@@ -2851,12 +2851,6 @@ export function createAssetResidencyRegistry(options = {}) {
   const visibilityHolds = new Map();
   let visibilityPresent = 0;
   let visibilityTime = 0;
-  // Write counter bumped on every SEMANTIC visibilityHolds mutation (row
-  // create, offGlass change, held flip) — never on idempotent present
-  // restamps. The noteOwnerVisibility memo keys on it, so a write landing
-  // between two same-present consults invalidates the stale verdict.
-  let visibilityWriteSeq = 0;
-  const ownerVisibilityMemo = new Map();
   // Whether this present's advance pass already ran. Staleness is virtual
   // (row.offGlass + elapsed un-noted presents); the current present counts
   // toward it only once its advance has run — consults before the advance
@@ -2887,7 +2881,7 @@ export function createAssetResidencyRegistry(options = {}) {
     if (isOwnerReleased(owner)) return null;
     let state = owners.get(owner);
     if (!state && create) {
-      state = { owner, assets: new Set(), requests: new Set(), released: false, removalOff: null, assetsVersion: 0 };
+      state = { owner, assets: new Set(), requests: new Set(), released: false, removalOff: null };
       owners.set(owner, state);
       if (owner && typeof owner.addEventListener === 'function') {
         const onRemoved = () => releaseOwner(owner, 'boundary-removed');
@@ -3136,7 +3130,6 @@ export function createAssetResidencyRegistry(options = {}) {
     }
     entry.lastWarmClaimAtMs = now();
     state.assets.add(entry);
-    state.assetsVersion += 1;
     noteWarmCoverageEntryMutation(entry);
     emit('asset-retained', {
       key: entry.key,
@@ -3343,7 +3336,6 @@ export function createAssetResidencyRegistry(options = {}) {
       if (!entry.owners.delete(owner)) continue;
       noteOwnerMembershipUnindexed(entry, releasedMetadata);
       state.assets.delete(entry);
-      state.assetsVersion += 1;
       noteWarmCoverageEntryMutation(entry);
       entry.lastReleaseAtMs = now();
       released++;
@@ -3452,7 +3444,6 @@ export function createAssetResidencyRegistry(options = {}) {
     if (!entry || !state || !entry.owners.delete(owner)) return false;
     noteOwnerMembershipUnindexed(entry, releasedMetadata);
     state.assets.delete(entry);
-    state.assetsVersion += 1;
     noteWarmCoverageEntryMutation(entry);
     entry.lastReleaseAtMs = now();
     emit('asset-released', {
@@ -3474,7 +3465,6 @@ export function createAssetResidencyRegistry(options = {}) {
   function cleanupOwnerState(state) {
     if (!state || state.assets.size || state.requests.size) return;
     if (state.removalOff) state.removalOff();
-    ownerVisibilityMemo.delete(state.owner);
     owners.delete(state.owner);
   }
 
@@ -4183,12 +4173,8 @@ export function createAssetResidencyRegistry(options = {}) {
     }
   }
 
-  // Staleness is virtual: a row's off-glass count is row.offGlass plus the
-  // presents elapsed since its last note, materialized on consult instead of
-  // by a per-present full-table advance. Boundary matches the old eager
-  // sweep: a row noted at present P stays held through P+8's tail and drops
-  // at P+9's advance, so consult answers are unchanged; only row lifetime in
-  // the table defers to the amortized GC below.
+  // A missing note counts as off-glass only after this present's advance.
+  // Expire on read so a delayed cleanup can never extend a pin.
   function visibilityRowOffGlass(row) {
     const elapsed = visibilityPresent - row.present - 1
       + (visibilityAdvancedThisPresent ? 1 : 0);
@@ -4198,7 +4184,7 @@ export function createAssetResidencyRegistry(options = {}) {
   function visibilityHeld(entry) {
     if (entry?.lastVisibleAtMs != null && now() - entry.lastVisibleAtMs < FLIGHT_KEEP_SECONDS * 1000) return true;
     const row = entry && visibilityHolds.get(entry.key);
-    return !!(row && row.held && visibilityRowOffGlass(row) < VISIBILITY_OFF_GLASS_PRESENTS);
+    return !!(row && visibilityRowOffGlass(row) < VISIBILITY_OFF_GLASS_PRESENTS);
   }
 
   function visibilityKeysForOwners(ownerList) {
@@ -4273,90 +4259,64 @@ export function createAssetResidencyRegistry(options = {}) {
   function noteVisibility(key, visible) {
     if (key == null) return false;
     const id = String(key);
-    let row = visibilityHolds.get(id);
+    const row = visibilityHolds.get(id);
     if (!row) {
-      row = { held: false, offGlass: 0, present: -1 };
-      visibilityHolds.set(id, row);
-      visibilityWriteSeq += 1;
-    }
-    const seenThisPresent = row.present === visibilityPresent;
-    if (visible) {
-      if (!seenThisPresent || !row.held || row.offGlass !== 0) visibilityWriteSeq += 1;
+      if (!visible) return false;
+      visibilityHolds.set(id, { key: id, offGlass: 0, present: visibilityPresent });
+    } else if (visible) {
       row.present = visibilityPresent;
-      row.held = true;
       row.offGlass = 0;
-    } else if (!seenThisPresent && row.held) {
-      // Count every un-noted present elapsed since the last note, including
-      // this one — the old eager sweep added one per present; folding the
-      // whole gap here keeps the count identical without the sweep.
-      row.offGlass += Math.max(1,
-        visibilityPresent - row.present + (visibilityAdvancedThisPresent ? 1 : 0));
+    } else if (row.present !== visibilityPresent) {
+      // Fold in unreported presents and count this negative note once.
+      row.offGlass += visibilityPresent - row.present + (visibilityAdvancedThisPresent ? 1 : 0);
+      if (row.offGlass >= VISIBILITY_OFF_GLASS_PRESENTS) {
+        visibilityHolds.delete(id);
+        return false;
+      }
       row.present = visibilityPresent;
-      visibilityWriteSeq += 1;
-      if (row.offGlass >= VISIBILITY_OFF_GLASS_PRESENTS) row.held = false;
     }
-    return row.held;
+    return true;
   }
 
-  // Pin every asset key this glass owner already retains. Eviction looks up
-  // entry.key, so the pin has to be that same key.
-  // The visible-row consult runs twice per presented frame per entity with
-  // frame-stable inputs — memo the verdict on (present, visible, assets
-  // version, holds write seq) so the second consult skips the O(owner's
-  // whole retained set) walk. Any semantic mutation to the owner's set or
-  // the shared holds table bumps its version and re-proves the next consult.
+  // Mesh and entity owners can retain the same package. A positive note wins
+  // for the whole present, even if the other owners are all off-glass.
   function noteOwnerVisibility(owner, visible) {
-    if (owner == null) return false;
-    const state = owners.get(owner);
-    if (!state || state.released || state.assets.size === 0) return false;
-    const memo = ownerVisibilityMemo.get(owner);
-    if (memo
-      && memo.present === visibilityPresent
-      && memo.visible === visible
-      && memo.assetsVersion === state.assetsVersion
-      && memo.writeSeq === visibilityWriteSeq) {
-      return memo.held;
-    }
+    const state = owner != null && owners.get(owner);
+    if (!state || state.released || !state.assets.size) return false;
     let held = false;
     for (const entry of state.assets) {
-      if (visible) entry.lastVisibleAtMs = visibilityTime;
+      if (entry.lastVisiblePresent === visibilityPresent) {
+        held = true;
+        continue;
+      }
+      if (visible) {
+        entry.lastVisiblePresent = visibilityPresent;
+        entry.lastVisibleAtMs = visibilityTime;
+      }
       if (noteVisibility(entry.key, visible)) held = true;
     }
-    ownerVisibilityMemo.set(owner, {
-      present: visibilityPresent,
-      visible,
-      assetsVersion: state.assetsVersion,
-      writeSeq: visibilityWriteSeq,
-      held,
-    });
     return held;
   }
 
-  // Pure GC now: consults expire rows lazily via visibilityRowOffGlass, so
-  // this pass only frees dead rows. It sweeps a bounded share per present —
-  // enough to complete a full pass of the table within the 8-present expiry
-  // horizon — instead of iterating every row every presented frame.
+  // Sweep one share per present. Reading an expired row already returns false.
   let visibilityGcIter = null;
   function advanceVisibilityHysteresis() {
     visibilityAdvancedThisPresent = true;
-    // Rows cross the expiry boundary when this present's virtual increment
-    // lands — re-prove any memoized owner verdicts against it.
-    visibilityWriteSeq += 1;
-    if (visibilityHolds.size === 0) {
+    if (!visibilityHolds.size) {
       visibilityGcIter = null;
       return;
     }
-    const target = Math.max(256, Math.ceil(visibilityHolds.size / VISIBILITY_OFF_GLASS_PRESENTS));
-    if (!visibilityGcIter) visibilityGcIter = visibilityHolds.entries();
+    const target = Math.ceil(visibilityHolds.size / VISIBILITY_OFF_GLASS_PRESENTS);
+    if (!visibilityGcIter) visibilityGcIter = visibilityHolds.values();
     for (let swept = 0; swept < target; swept++) {
       const next = visibilityGcIter.next();
       if (next.done) {
         visibilityGcIter = null;
         break;
       }
-      const [key, row] = next.value;
-      if (!row.held || visibilityRowOffGlass(row) >= VISIBILITY_OFF_GLASS_PRESENTS) {
-        visibilityHolds.delete(key);
+      const row = next.value;
+      if (visibilityRowOffGlass(row) >= VISIBILITY_OFF_GLASS_PRESENTS) {
+        visibilityHolds.delete(row.key);
       }
     }
   }
