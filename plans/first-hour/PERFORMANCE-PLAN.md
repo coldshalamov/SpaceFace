@@ -18,6 +18,14 @@ One row for each integrated batch, newest first. See the [director's order](../.
 
 The source rows ran on a machine busy with builders and with different preparation. They show the range and do not show a speedup. The pass line and the loading targets are under [Target](#target).
 
+## Reading the fight benchmark
+
+Run `node scripts/fleet/game-lock.mjs run -- node scripts/bench-sim-fight.mjs --scene=swarm12 --crowd=0 --warm=300 --steps=360 --hash` for ordinary Swarm. Use `--scene=adventure` for the Adventure fight or `--scene=swarm12 --crowd=30` for sustained pressure. Use matching seeds, flags and hardware for comparisons.
+
+- `meanMs`, `p95`, `p99` and `over16` cover worker commands, including reply packing. Compare the final hash and fight census before drawing timing conclusions.
+- `wallS` and `measuredSimS` cover the same interval. `simTime` includes setup and warmup. The pressure run calls the wave materializer between steps to replace losses. Its time is in `crowd.topUpMs` and `wallS`. Ordinary wave arrivals still count against their step.
+- These measurements exclude drawing and input-to-display latency. A faster refill can dominate the crowded benchmark while leaving frame times nearly unchanged.
+
 ## December 19 integration check
 
 Source 143991ae7b, hardware Chromium, Intel 7D45 D3D11, 1280×720, one session. Both doors accepted thrust, produced moving frames and paused. Swarm retired to title. No console warnings or errors. Canvas comparisons suppress the HUD. These are source observations, not retail FPS or physical-phone acceptance.

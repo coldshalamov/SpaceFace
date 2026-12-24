@@ -881,7 +881,7 @@ async function runArm(label) {
       });
       gcObserver.observe({ entryTypes: ['gc'] });
     }
-    let measuredFrom = null;
+    let measuredFrom = null, simFrom = 0, topUpMs = 0;
     // --load=god: hold 30 hulls (topped up through materializeWaveBatch, the wave owner's own door)
     // and 400 live bolts (by firing faster: the player's mounts' rate and heat, never spawned rows).
     const god = LOAD.god ? createGodLoadHolder() : null;
@@ -937,6 +937,7 @@ async function runArm(label) {
       if (i === WARM) {
         if (PROFILE) profiler.reset();
         for (const row of rowCollectors) row.start?.();
+        simFrom = state.simTime || 0;
         measuredFrom = now();
         deaths = 0;
         spawned = 0;
@@ -953,7 +954,12 @@ async function runArm(label) {
         if (sub === 6) { if (turn) commands.push(key('keyup', turn)); if (beat % 3 === 0) commands.push(key('keyup', power)); }
         keepAlive();
       }
-      if (out.crowd && state.run?.phase === 'active') topUpCrowd(h, crowdTarget);
+      if (out.crowd && state.run?.phase === 'active') {
+        // The stress rig fills the room before each timed worker command.
+        const start = now();
+        topUpCrowd(h, crowdTarget);
+        if (i >= WARM) topUpMs += now() - start;
+      }
       if (god) await holdGodLoad();
       if (i >= WARM) for (const row of stepCollectors) row.beforeStep?.(i - WARM);
       const t0 = now();
@@ -1036,6 +1042,10 @@ async function runArm(label) {
       if (i % 60 === 59) await new Promise((ok) => setImmediate(ok));
     }
     if (soak) return { ...out, soak: soak.samples, ticks: total, deaths, spawned };
+    // Use matching endpoints. Setup and warmup already advanced the world clock.
+    out.wallS = r2((now() - measuredFrom) / 1000);
+    out.measuredSimS = r2((state.simTime || 0) - simFrom);
+    if (out.crowd) out.crowd.topUpMs = r2(topUpMs);
     if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();
     for (const row of rowCollectors) row.afterRun?.(out, times);
     const sorted = times.slice().sort((a, b) => a - b);
@@ -1188,7 +1198,6 @@ async function runArm(label) {
       out.crowd.aiProfile = Object.fromEntries(['tacticalAI', 'tacticalAI.pack'].map((id) =>
         [id, rows.find((row) => row.id === id)?.meanMsPerTick ?? 0]));
     }
-    out.wallS = r2((now() - measuredFrom) / 1000);
     if (parity) {
       // Release the trigger after the timed span. Give outstanding rounds their
       // actual remaining flight, so the window never turns a late hit into a miss.
@@ -1336,10 +1345,11 @@ if (SOURCE_AB) {
   const res = await runArm(LABEL);
   if (SOURCE_ARM) res.sourceOverlay = installedSources.finish();
   results.push(res);
-  if (!EMIT_RESULT) console.log(`bench-sim-fight ${SCENE} on ${os.cpus()[0].model.trim()} (${res.wallS} s wall for ${res.simTime} s sim)`);
+  if (!EMIT_RESULT) console.log(`bench-sim-fight ${SCENE} on ${os.cpus()[0].model.trim()} (${res.wallS} s wall for ${res.measuredSimS} s sim)`);
   console.log(line(res));
   printRows('summary', res);
   if (res.crowd) {
+    console.log(`crowd refill outside step timing: ${res.crowd.topUpMs} ms total`);
     console.log(`crowd mean AI ships per step: ${r2(res.crowd.meanAiShips)} (target ${res.crowd.effective})`);
     if (res.crowd.aiProfile) for (const [id, ms] of Object.entries(res.crowd.aiProfile)) {
       console.log(`  ${id} ${ms} ms/step`);
