@@ -1,29 +1,6 @@
-// RESIDUALS_LEDGER §D onboarding residual — replay stability of the stranger swing→release.
-//
-// The recorded blocker (design/program/roadmap/receipts/onboarding/2026-09-19-thesis-first-
-// first-hour.md lines 72-77): "Identical code + seed gives different swing/raid tow outcomes
-// across sessions (the async backend's impulse resolution is not replay-stable), so the blind
-// stranger still fails some runs at the swing-release roll." The far-field-demotion theory in
-// the same receipt was disproven (d313b4db4) and is not under test here.
-//
-// This fixture pins (or honestly disproves) the claim IN-PROCESS: the seeded stranger
-// archetype drives the real production runtime (rapier-dynamic async backend) through the
-// opening rail — attach → rescue swing (release the rock at the derelict) → raid tow — TWICE,
-// each on a fresh state/physics world, and the two outcome records must be identical:
-// same victims, same times, same phases (the fields the receipt names).
-//
-// Vehicle: the A6/B10 opening-slice foundation (createAuthoritativeRuntime, production
-// profile, no-op input system) driving the stranger pilot THE PUBLIC PLAYTHROUGH DRIVER
-// RIDES — scripts/run-actual-game-playthrough.mjs imports createStrangerPilot from
-// scripts/lib/bench/playthroughPilots.mjs, so that is the copy measured here. (The unit-named
-// scripts/lib/bench/playthroughStrangerPilot.mjs is an extracted, since-diverged evolving
-// copy of the same archetype.)
-//
-// HONEST LIMITS: both runs share this process and its module-singleton systems (each run
-// re-inits them against a fresh state; dispose frees the Rapier world between runs). A green
-// result pins IN-PROCESS determinism only — the receipt's cross-session (separate process)
-// claim stays open unless a red appears here. A red here (run A ≠ run B on identical
-// code+seed) IS the instability reproduced in-process, with numbers.
+// Run the public playthrough's stranger pilot through rescue and raid twice.
+// Each run initializes a fresh Rapier world. This checks seeded in-process
+// determinism, including victims, timing and phases, across world resets.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
