@@ -541,7 +541,7 @@ export class AICoreBrain {
     this.shipGridVersion = 0;
     this.flightKeys = new Map();
     this.flightCount = 0;
-    this.flightSum = new Float64Array(64 * 5); // x, z, vx, vz, n
+    this.flightSum = new Float64Array(64 * 5); // centre x, z, flow direction x, z, n
     this.dodgers = [];
     this.hazardScratch = [];
     this.hazardGaps = new Float64Array(HAZARD_SLOTS);
@@ -1411,7 +1411,13 @@ export class AICoreBrain {
     const s = this.flightSum;
     for (let f = 0; f < count; f++) {
       const k = s[f * 5 + 4] || 1;
-      s[f * 5] /= k; s[f * 5 + 1] /= k; s[f * 5 + 2] /= k; s[f * 5 + 3] /= k;
+      const i = f * 5;
+      s[i] /= k; s[i + 1] /= k;
+      // Every pilot in the wing uses the same direction, also on catch-up steps.
+      const vx = s[i + 2] / k, vz = s[i + 3] / k;
+      const speed = Math.sqrt(vx * vx + vz * vz);
+      s[i + 2] = speed > 15 ? vx / speed : 0;
+      s[i + 3] = speed > 15 ? vz / speed : 0;
     }
   }
 
@@ -1553,7 +1559,7 @@ export class AICoreBrain {
     rec.hzCount = count;
   }
 
-  _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, decide = true) {
+  _think(state, ctx, rec, tick, player, px, pz, pvx, pvz, decide = true, checkedHelm = null) {
     const e = rec.entity;
     const arch = rec.arch;
     const ai = e.data.ai;
@@ -1579,8 +1585,8 @@ export class AICoreBrain {
       rec.lastTick = tick;
       return;
     }
-    // Resolve the live pilot control before computing any motor for this row.
-    const helm = this.cast.resolveHelm(e, state, 'pack');
+    // On catch-up steps submitControls already resolved this pilot at the current pose.
+    const helm = checkedHelm || this.cast.resolveHelm(e, state, 'pack');
     if (!helm.ok) {
       this._holdFire(e);
       if (helm.reason === 'drive_unavailable') {
@@ -1687,7 +1693,6 @@ export class AICoreBrain {
     // Swarm rows keep their distances as side/vertical pairs; `reach` 1 is on the pair's line.
     const { pairs } = arch;
     const stand = pairs ? waitPairFor(state.run?.wave) : null;
-    const huntRangeWU = pairs ? pairRadius(toPx / dist, toPz / dist, stand) : Math.max(80, finite(arch.ringWU, 210));
     // Pursuit may close distance during recovery but never rewind the attack
     // clock. A Wasp can already signal at 330 WU while pursuit holds to 290.
     // A closed level's hold (the Foundry gatehouse, until its door stands open): ctx.levelHold is
@@ -1700,7 +1705,9 @@ export class AICoreBrain {
       else if (rec.farTick < 0) rec.farTick = tick;
       if (!held && rec.farTick >= 0 && tick - rec.farTick >= wait) hunting = true;
     }
-    const huntingApproach = hunting && !held && !fleeing && dist > huntRangeWU + (arch.huntPadWU ?? HUNT_APPROACH_PAD_WU)
+    const huntingApproach = hunting && !held && !fleeing
+      && dist > (pairs ? pairRadius(toPx / dist, toPz / dist, stand) : Math.max(80, finite(arch.ringWU, 210)))
+        + (arch.huntPadWU ?? HUNT_APPROACH_PAD_WU)
       && (arch.useDoctrine || (rec.phase !== PACK_PHASE.WINDUP && rec.phase !== PACK_PHASE.STRIKE));
     const huntSpeed = !pairs || arch.useDoctrine ? cruise * HUNT_SPEED_MULT
       : clamp(cruise * HUNT_SPEED_MULT + (dist - SPRINT_FROM_WU) * SPRINT_PER_WU, cruise * HUNT_SPEED_MULT, cruise * SPRINT_SPEED_MULT);
@@ -2102,8 +2109,7 @@ export class AICoreBrain {
     // direct line and must not be bent by the flight's old orbit.
     if (!routed && !screen && !wingPass && !huntingApproach && hasFlight && rec.phase !== PACK_PHASE.STRIKE && !inComb && !pass?.exitSide) {
       const fvx = fs[f * 5 + 2]; const fvz = fs[f * 5 + 3];
-      const fl = Math.sqrt(fvx * fvx + fvz * fvz);
-      if (fl > 15) addInterest(interest, fvx / fl, fvz / fl, w.flow * 0.6);
+      if (fvx || fvz) addInterest(interest, fvx, fvz, w.flow * 0.6);
       const cx = fs[f * 5] - ex; const cz = fs[f * 5 + 1] - ez;
       const cl = Math.sqrt(cx * cx + cz * cz);
       const spread = arch.separationWU * 2.2;
@@ -2234,10 +2240,10 @@ export class AICoreBrain {
         this._think(state, ctx, rec, state.tick, playerLive ? player : null,
           playerLive ? player.pos.x : 0, playerLive ? player.pos.z : 0,
           playerLive && player.vel ? player.vel.x : 0, playerLive && player.vel ? player.vel.z : 0,
-          false);
+          false, helm);
       }
       if (!rec.req) continue;
-      submit(e, rec.req, rec);
+      submit(e, rec.req, rec, this.cast);
       written++;
     }
     return written;
@@ -2372,8 +2378,9 @@ export class AICoreBrain {
       ang = fb + spread;
     }
     // A Swarm ring is as wide and as tall as the glass, not round.
-    if (stand) ring = ring / rec.arch.ringWU * pairRadius(Math.cos(ang), Math.sin(ang), stand);
-    const tx = cx + Math.cos(ang) * ring; const tz = cz + Math.sin(ang) * ring;
+    const ux = Math.cos(ang), uz = Math.sin(ang);
+    if (stand) ring = ring / rec.arch.ringWU * pairRadius(ux, uz, stand);
+    const tx = cx + ux * ring; const tz = cz + uz * ring;
     const out = this._slot || (this._slot = { x: 0, z: 0 });
     out.x = tx - ex; out.z = tz - ez;
     return out;

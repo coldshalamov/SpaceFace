@@ -134,11 +134,15 @@ export const aiPorts = {
     this._pendingOrder = [];
     // Every hull has one slot at the physics boundary. A row reuses its entry
     // across steps, superseding any order queued before the lease changed.
-    this._queueCoreControl = (entity, request, row) => {
-      const helm = this._resolveRequestHelm(entity, this.state, 'pack');
-      if (!helm.ok) {
-        this._rejectManeuver(helm.reason);
-        return;
+    this._queueCoreControl = (entity, request, row, submittingCast) => {
+      // submitControls checked the live pilot just before staging. A distinct
+      // port authority still gets its own vote. Every write is rechecked below.
+      if (!submittingCast || submittingCast !== this._cast()) {
+        const helm = this._resolveRequestHelm(entity, this.state, 'pack');
+        if (!helm.ok) {
+          this._rejectManeuver(helm.reason);
+          return;
+        }
       }
       let entry = row.controlEntry;
       if (!entry || entry.entity !== entity || entry.generation !== entity.occupantGeneration) {
@@ -375,15 +379,20 @@ export const aiPorts = {
       if (this._pendingManeuvers.size === 0 && this._pendingOrder.length) this._pendingOrder.length = 0;
       const order = this._pendingOrder;
       const id = entity.id;
-      let lo = 0;
-      let hi = order.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >> 1;
-        const other = this._pendingManeuvers.get(order[mid]);
-        if (other && compareIds(other.entity.id, id) <= 0) lo = mid + 1;
-        else hi = mid;
+      // Pack rows arrive sorted. Only interleaved squad/job orders need insertion.
+      const tail = order.length && this._pendingManeuvers.get(order[order.length - 1]);
+      if (!tail || compareIds(tail.entity.id, id) <= 0) order.push(key);
+      else {
+        let lo = 0;
+        let hi = order.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          const other = this._pendingManeuvers.get(order[mid]);
+          if (other && compareIds(other.entity.id, id) <= 0) lo = mid + 1;
+          else hi = mid;
+        }
+        order.splice(lo, 0, key);
       }
-      order.splice(lo, 0, key);
     }
     this._pendingManeuvers.set(key, entry);
   },

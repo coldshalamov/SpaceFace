@@ -6,6 +6,8 @@ import { isTumbling } from '../../combat/tumbleStatus.js';
 
 const TRANSFERRED = Object.freeze({ ok: false, reason: 'helm_transferred' });
 const ROUTE = Object.freeze({ ok: true, helm: 'intent' });
+const PACK = Object.freeze({ ok: true, helm: 'ai', owner: 'pack' });
+const SQUAD = Object.freeze({ ok: true, helm: 'ai', owner: 'squad' });
 
 // The job runtime steers its own dispatches, rescues and tows. Traffic can
 // borrow a job hull only under its service or reaction lease.
@@ -103,5 +105,8 @@ export function resolvePilotHelm(cast, entity, state, producer, jobs = cast?.job
   if (producer !== 'fire' && driveAuthorityUnavailable(entity, state)) {
     return { ok: false, reason: 'drive_unavailable', phase: 'drive_unavailable' };
   }
-  return { ok: true, helm: 'ai', owner: counterplay ? 'counterplay' : rowOwner || producer };
+  const owner = counterplay ? 'counterplay' : rowOwner || producer;
+  if (owner === 'pack') return PACK;
+  if (owner === 'squad') return SQUAD;
+  return { ok: true, helm: 'ai', owner };
 }
