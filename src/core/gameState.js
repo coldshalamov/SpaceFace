@@ -6,6 +6,7 @@ import { mulberry32 } from './rng.js';
 import { createEntityTransforms } from './transformTable.js';
 import { CURRENT_VERSION } from '../data/saveVersion.js';
 import { AI_CONTRACT_VERSION } from '../ai/contracts.js';
+import { createRunUiState } from './runUiState.js';
 import { createRunState } from './runState.js';
 import { defaultSettings } from './defaultSettings.js';
 import { OVERHEAD_TILT_DEG } from '../data/cameraFraming.js';
@@ -182,17 +183,7 @@ export function createGameState(seed, transforms = createEntityTransforms()) {
     drill: null,
     claims: { bodies: [] },
     traffic: { freighters: [] },
-    ui: {
-      // Dock session fields are declared here so run resets that Object.assign(fresh.ui) clear
-      // them like `docked` — a quit-while-docked New Game must not leak the last berth's id or
-      // range latch into the fresh run (capitalBossRuntime reads dockedStationId!=null as docked).
-      screenStack: [], docked: false, dockedStationId: null, dockInRange: false, dockInRangeStationId: null,
-      activeStationTab: 'market', radarRange: 4000, toasts: [], alerts: [],
-      trackedMissionId: null,
-      // One-shot map-authority open payload (mapAuthority.js → galaxyMap.onShow). Not gameplay-critical;
-      // cleared on consume. Defaults null so saves without the field hydrate cleanly.
-      mapOpenIntent: null,
-    },
+    ui: createRunUiState(),
 
     // --- static catalogs (filled from src/data/* at boot; NOT serialized) ---
     content: {},

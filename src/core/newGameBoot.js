@@ -17,7 +17,6 @@ import { createTimeEffects } from './timeEffects.js';
 import { resetFreshRunSystems } from './runReset.js';
 import { makeShipEntitySpec } from '../systems/ships.js';
 import { NEW_GAME, resolveNewGameStarter } from '../data/newGameDefaults.js';
-import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { applyRacingLoadout } from '../data/racingLoadouts.js';
 import { configureRacingCorridorSession, isRacingCorridorSession } from '../world/racingCorridor.js';
 import { defaultShipAppearance } from './shipAppearance.js';
@@ -27,7 +26,8 @@ import { markFieldRockAtRest } from '../systems/spawnClearance.js';
 import { NOCTURNE_LAYOUTS, NOCTURNE_LIGHT_PROFILES } from '../data/nocturneLighting.js';
 import { GameStartReadinessError } from './newGameStartTransition.js';
 import { shouldGrantKeepsake } from './newGamePlus.js';
-import { laneInputWrite } from './simLaneCommands.js';
+import { newGameDoor, resetCombatInputMode, resetRunUiState } from './newGameUi.js';
+export { newGameDoor, resetCombatInputMode, resetRunUiState, resolveNewGamePlusOverlay } from './newGameUi.js';
 
 // Minimal playable scene so the engine is verifiable before subsystems exist:
 // player ship + a station + an asteroid ring.
@@ -149,46 +149,6 @@ function applyStarterPick(state, ships, opts) {
   if (ships && typeof ships.publishActiveRoleContext === 'function') {
     ships.publishActiveRoleContext({ source: 'new_game', announce: true });
   }
-}
-
-export async function resolveNewGamePlusOverlay(registry, opts = {}) {
-  const request = opts && opts.newGamePlus;
-  if (!request) return null;
-  const saveSystem = registry && typeof registry.get === 'function' ? registry.get('save') : null;
-  const overlay = saveSystem && typeof saveSystem.prepareNewGamePlusAsync === 'function'
-    ? await saveSystem.prepareNewGamePlusAsync(request)
-    : (saveSystem && typeof saveSystem.prepareNewGamePlus === 'function'
-      ? saveSystem.prepareNewGamePlus(request) : null);
-  if (overlay) return overlay;
-  throw new GameStartReadinessError(
-    'NEW_GAME_PLUS_UNAVAILABLE',
-    'new-game-plus',
-    'The selected completed-run save is no longer available for New Run+.',
-  );
-}
-
-export function resetCombatInputMode(state, registry) {
-  if (!state || !state.input) return;
-  laneInputWrite(state, 'input.autoFire', false);
-  // The worker owns this system during the worker lane and its new-game boot already resets the
-  // native owner. Do not ask the presentation registry for a missing facade (which would emit a
-  // facade-miss warning); main-lane/test registries still use the real public seam when present.
-  const workerLane = !!(registry && registry.ctx && registry.ctx.simLane === 'worker');
-  const assist = workerLane || !registry || typeof registry.get !== 'function'
-    ? null : registry.get('autoTargetAssist');
-  if (assist && typeof assist.reset === 'function') {
-    assist.reset();
-  } else if (assist && assist._runtime) {
-    assist._runtime.lastActive = false;
-    assist._runtime.lastReason = 'runtime-reset';
-  }
-}
-
-// Resolve before the worker constructs its world. Other Crucible rulesets
-// still enter through the regular flight scene.
-export function newGameDoor(opts) {
-  return opts?.crucibleLaunch === true && opts.crucibleSetup?.survivalRuleset === SWARM_RULESET
-    ? 'swarm' : 'flight';
 }
 
 // The worker's caller guard only knows whether the lane is closed. A newer
@@ -372,7 +332,8 @@ export function resetRunState(state, opts = {}) {
   const seed = Number.isFinite(requestedSeed) && requestedSeed > 0
     ? (requestedSeed >>> 0)
     : (((Date.now() ^ Math.floor(Math.random() * 0xffffffff)) >>> 0) || 1);
-  const fresh = createGameState(seed);
+  // The live transform table was reset in place. Only the fresh run fields are copied.
+  const fresh = createGameState(seed, state.transforms ?? null);
   const cameraObj = state.camera && state.camera.obj;
   const cameraFocus = state.camera && state.camera.focus;
   const cameraShake = state.camera && state.camera.shakeOffset;
@@ -455,15 +416,4 @@ export function resetRunState(state, opts = {}) {
   // The ironman latch is run-scoped but lives in session settings: a new game may still
   // choose it. It re-stamps itself once the new run accrues playtime.
   if (state.settings && state.settings.gameplay) delete state.settings.gameplay.ironmanChoiceLocked;
-}
-
-// The ui reset step of resetRunState — exported separately because the main
-// realm owns state.ui: under the worker lane this body runs on the worker's
-// throwaway ui, and the main-side call site must replay the same write for the
-// mirrored facade to match a main-lane boot.
-export function resetRunUiState(state, freshUi = null) {
-  const ui = state.ui || (state.ui = {});
-  const screenStack = Array.isArray(ui.screenStack) ? ui.screenStack : [];
-  screenStack.length = 0;
-  Object.assign(ui, freshUi || createGameState(0).ui, { screenStack });
 }
