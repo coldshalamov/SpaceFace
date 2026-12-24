@@ -57,18 +57,11 @@ function legacyReeled(line) {
   return line.reelRevision > 0 && line.spring?.canonicalizeReplay === true;
 }
 
-function changeReel(owner, rec, delta) {
-  rec._legacyReels = (rec._legacyReels || 0) + delta;
-  if (rec._legacyReels) owner._sleepReeled.add(rec);
-  else owner._sleepReeled.delete(rec);
-}
-
 export function linkAttachment(owner, line) {
   owner.attachments.set(line.id, line);
   for (const rec of [line.owner, line.target]) {
     (rec._lines ??= new Set()).add(line);
-    owner._sleepHeld.add(rec);
-    if (legacyReeled(line)) changeReel(owner, rec, 1);
+    if (legacyReeled(line)) rec._legacyReels++;
     wakeSleepingBody(owner, rec);
   }
 }
@@ -77,8 +70,7 @@ export function unlinkAttachment(owner, line) {
   owner.attachments.delete(line.id);
   for (const rec of [line.owner, line.target]) {
     rec._lines.delete(line);
-    if (!rec._lines.size) owner._sleepHeld.delete(rec);
-    if (legacyReeled(line)) changeReel(owner, rec, -1);
+    if (legacyReeled(line)) rec._legacyReels--;
   }
 }
 
@@ -139,8 +131,8 @@ export function setAttachmentReel(bodyOwner, input = {}) {
   if (requested < attachment.restLength && attachment.springState) attachment.springState.reelSlip = true;
   attachment.restLength = safeReelRestLength(attachment, requested, bodyOwner.fixedDt);
   if (!attachment.reelRevision && attachment.spring.canonicalizeReplay === true) {
-    changeReel(bodyOwner, attachment.owner, 1);
-    changeReel(bodyOwner, attachment.target, 1);
+    attachment.owner._legacyReels++;
+    attachment.target._legacyReels++;
   }
   attachment.reelRevision = Math.max(
     Math.max(0, Math.trunc(finite(attachment.reelRevision))) + 1,
@@ -174,7 +166,7 @@ export function cutAttachment(bodyOwner, input = {}) {
   unlinkAttachment(bodyOwner, attachment);
   if (bodyOwner._floorLaw) {
     for (const rec of [attachment.target, attachment.owner]) {
-      if (rec.floorBody && !bodyOwner._sleepHeld.has(rec) && !rec.entity.data?.orbitHeld) {
+      if (rec.floorBody && !rec._lines?.size && !rec.entity.data?.orbitHeld) {
         flyLevelOnRelease(rec, bodyOwner.fixedDt);
       }
     }

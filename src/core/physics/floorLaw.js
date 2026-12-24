@@ -528,7 +528,7 @@ export class FloorLaw {
       && rec.controlTorque.y === 0 && rec.appliedTorque.y === 0
       && entType !== 'ship' && entType !== 'drone'
       && table.kinKnown(row) && entity.rot === table.kinYaw[row]
-      && !this.owner._sleepReeled.has(rec);
+      && !rec._legacyReels;
     let qX = 0;
     let qY = 0;
     let qZ = 0;

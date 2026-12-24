@@ -948,8 +948,6 @@ export class Sg02DynamicBodyOwner {
   }
 
   _retireBodies() {
-    this._sleepHeld.clear();
-    this._sleepReeled.clear();
     retireSg02Bodies(this);
   }
 
@@ -1527,7 +1525,7 @@ export class Sg02DynamicBodyOwner {
       if (give) giveRows[giveCount++] = row;
       // Contact evidence reads the corrected solver pose before plane enforcement. Floor and
       // reeled bodies have their own ordered native writes. Ordinary rows need neither barrier.
-      if (give || rec._hadContactTick === this.tick || (stepFlags[row] & STEP_FLOOR) || this._sleepReeled.has(rec)) {
+      if (give || rec._hadContactTick === this.tick || (stepFlags[row] & STEP_FLOOR) || rec._legacyReels > 0) {
         outPending[pendingCount++] = i;
         continue;
       }
@@ -1607,7 +1605,7 @@ export class Sg02DynamicBodyOwner {
     for (let i = 0; i < publishCount; i++) {
       const row = outPending[i];
       const rec = records[row];
-      if (!(stepFlags[row] & STEP_FLOOR) && this._sleepReeled.has(rec)) this._canonicalizeManualSpringBody(rec, row);
+      if (!(stepFlags[row] & STEP_FLOOR) && rec._legacyReels > 0) this._canonicalizeManualSpringBody(rec, row);
       publishedSleeping += this._publishBodyRow(rec, row);
     }
     for (const rec of recoilRecords) this._syncEntityFromKinematics(rec, rec.floorBody === true ? this.floorPhysics.floorKinematics(rec) : this.floorPhysics.enforcePlane(rec));
@@ -1814,7 +1812,7 @@ export class Sg02DynamicBodyOwner {
     }
     table.setPrediction(row, px + vx * dt, pz + vz * dt, vx, vz, yaw, wyPredicted);
     if (rec._skippedSleepKinematics && rec.spec.ccd) this.contactResponse.gateWakeCcd(rec, vx, 0, vz);
-    if (table.hasRestingRows && (this._restoredSleep || rec.ccdEnabled || rec._hadCommand || this._sleepHeld.has(rec))) {
+    if (table.hasRestingRows && (this._restoredSleep || rec.ccdEnabled || rec._hadCommand || rec._lines?.size)) {
       wakeSweptContacts(this, rec, vx * dt, vz * dt);
     }
     // No later pre-step owner path consumes this cache. Closing it also prevents a public
@@ -2114,7 +2112,7 @@ export class Sg02DynamicBodyOwner {
       _tumbling: undefined, _tumbleMaterial: undefined, _carryBounceMaterial: undefined,
       _carryHook: undefined, _impulseStampTick: undefined,
       _pierceSource: undefined, _pendingPierceScale: undefined,
-      _lines: undefined, _legacyReels: undefined,
+      _lines: undefined, _legacyReels: 0,
       _floorCarried: undefined, _craneHeld: undefined, _floorThrow: undefined,
       depthBox: undefined, _depthBounds: undefined, _depthExit: undefined,
       _sleepAllowed: undefined, _skippedSleepKinematics: undefined,
@@ -2317,7 +2315,7 @@ export class Sg02DynamicBodyOwner {
       consumeProjectileContinuation(rec.entity);
       parkRecordAttachments(this, rec);
     }
-    if (this._sleepHeld.has(rec)) {
+    if (rec._lines?.size) {
       if (live) return false;
       for (const attachment of rec._lines) this.cutAttachment({ attachmentId: attachment.id });
     }
@@ -2689,7 +2687,7 @@ export class Sg02DynamicBodyOwner {
         return rec;
       }
       this._reboundEntityIds.delete(entity.id);
-      if (rec && rec.entity === entity && this._sleepHeld.has(rec)) {
+      if (rec && rec.entity === entity && rec._lines?.size) {
         const held = Array.from(rec._lines);
         // A real shape/body-mode revision is an atomic native handover, not a cut or
         // suspension. Build first, excluding the old body from coincident admission;

@@ -699,7 +699,7 @@ export class ContactResponse {
 
     const cumulative = rec._playerContactCumulativeDeltaV || 0;
     const preservesSolverResponse = rec._tumbling === true
-      || this.owner._sleepHeld.has(rec)
+      || !!rec._lines?.size
       // A dynamic partner keeps the opposite solver impulse. Restoring just the
       // player's graze velocity would create momentum/energy on every contact.
       || hasDynamicContact

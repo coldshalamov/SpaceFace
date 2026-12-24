@@ -106,8 +106,6 @@ export function initializeSg02NativeWorld(owner, RAPIER, options, createRecord) 
   // authoritative Rapier body remains alive. These ids skip one forced scalar pose write after
   // a verified rebind, preserving the body's private numerical continuity across that swap.
   owner._reboundEntityIds = new Set();
-  owner._sleepHeld = new Set();
-  owner._sleepReeled = new Set();
   owner._commandWakes = new Set();
   // FLOOR-GRAVITY-1: the arena's floor law (null in open space: Y locked, gravity 0, exactly
   // the planar owner). setFloorLaw owns these four fields.

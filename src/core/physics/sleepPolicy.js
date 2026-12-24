@@ -75,7 +75,7 @@ export function checkRestingInputs(table, row, entity) {
 }
 
 export function refreshBodySleepPolicy(owner, rec, activeCarry, type, player, data) {
-  const held = owner._sleepHeld.size !== 0 && owner._sleepHeld.has(rec);
+  const held = !!rec._lines?.size;
   const floor = rec.floorBody === true;
   if (floor) {
     // FLOOR-GRAVITY-1: a body on a line rides at the line's height (the Massline carries its
@@ -136,7 +136,7 @@ export function sleepingRecordSkipsCpu(owner, rec, afterStep) {
   if (rec.floorBody) return afterStep || !rec._hadCommand;
   return shouldSkipSleepingKinematics(rec.entity, rec.spec, {
     sleeping: true,
-    held: owner._sleepReeled.has(rec),
+    held: rec._legacyReels > 0,
     hadCommand: afterStep ? false : rec._hadCommand === true,
   });
 }
@@ -151,7 +151,7 @@ export function restoreSleepingRows(owner, mirrors) {
     if (!rec.body.isSleeping()) continue;
     owner._captureRosterBinding(rec, entity, entity.physicsBody);
     if (entity.carry || entity.data?.orbitHeld || entity.data?.craneHeld
-      || owner._sleepHeld.has(rec) || rec._tumbleMaterial || (!rec.floorBody && !mayRapierIslandSleep(entity, rec.spec))) continue;
+      || rec._lines?.size || rec._tumbleMaterial || (!rec.floorBody && !mayRapierIslandSleep(entity, rec.spec))) continue;
     // Restore already aligned the saved pose and previous pose. Consume only
     // that teleport with the transaction, so later teleports still wake.
     if (entity.flags?.noInterp) mirrors.push({ entity: entity.flags, key: 'noInterp', value: false });

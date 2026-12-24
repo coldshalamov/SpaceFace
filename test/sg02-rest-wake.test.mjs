@@ -176,34 +176,38 @@ test('shared holds and legacy reels follow the live endpoints through replacemen
     sync(owner, bodies);
     owner.step(dt);
     const old = owner.records.get(load.id);
+    const activeReels = () => bodies.map(e => owner.records.get(e.id)?._legacyReels ?? 0);
     assert.ok(owner.createAttachment({ attachmentId: 'legacy', ownerId: oreA.id, targetId: load.id,
       restLength: 60, spring: { canonicalizeReplay: true } }));
     assert.ok(owner.createAttachment({ attachmentId: 'modern', ownerId: oreB.id, targetId: load.id,
       restLength: 60, reelRevision: 4 }));
-    assert.equal(owner._sleepReeled.size, 0);
+    assert.deepEqual(activeReels(), [0, 0, 0]);
     for (const restLength of [55, 50]) owner.setAttachmentReel({ attachmentId: 'legacy', restLength });
-    assert.equal(owner._sleepReeled.has(old), true);
+    assert.deepEqual(activeReels(), [1, 1, 0]);
+    assert.equal(old._lines.size, 2);
     load.physicsBody.radius = load.radius = 5;
     load.physicsBody.revision++;
     sync(owner, bodies);
     const current = owner.records.get(load.id);
     assert.notEqual(current, old);
-    assert.equal(owner._sleepHeld.has(old), false);
-    assert.equal(owner._sleepReeled.has(old), false);
-    assert.equal(owner._sleepReeled.has(current), true);
+    assert.equal(old._lines.size, 0);
+    assert.equal(old._legacyReels, 0);
+    assert.deepEqual(activeReels(), [1, 1, 0]);
+    assert.equal(current._lines.size, 2);
     const spec = oreA.physicsBody;
     oreA.physicsBody = false;
     sync(owner, bodies);
-    assert.equal(owner._sleepReeled.size, 0);
-    assert.equal(owner._sleepHeld.has(current), true);
+    assert.deepEqual(activeReels(), [0, 0, 0]);
+    assert.deepEqual(Array.from(current._lines, line => line.id), ['modern']);
     oreA.physicsBody = spec;
     sync(owner, bodies);
-    assert.equal(owner._sleepReeled.has(current), true);
+    assert.deepEqual(activeReels(), [1, 1, 0]);
+    assert.equal(current._lines.size, 2);
     assert.ok(owner.cutAttachment({ attachmentId: 'legacy' }));
-    assert.equal(owner._sleepReeled.size, 0);
-    assert.equal(owner._sleepHeld.has(current), true);
+    assert.deepEqual(activeReels(), [0, 0, 0]);
+    assert.deepEqual(Array.from(current._lines, line => line.id), ['modern']);
     assert.ok(owner.cutAttachment({ attachmentId: 'modern' }));
-    assert.equal(owner._sleepHeld.size, 0);
+    for (const e of bodies) assert.equal(owner.records.get(e.id)._lines?.size || 0, 0);
   } finally { owner.dispose(); }
 });
 
