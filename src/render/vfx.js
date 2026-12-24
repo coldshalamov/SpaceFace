@@ -1539,6 +1539,50 @@ const weaponImpacts = createWeaponImpactVfxMethods({
 
 // Stationary strips own one anchor in the render frame. A rebase translates that
 // anchor directly; only a change to the authored shape publishes position data.
+// One indexed strip per effect, with one stable position/color binding
+// order. Traces stage changed runs against the last submitted data. Other
+// writers own their live arrays and publish whole active prefixes.
+function createCueStrip(scene, name, scratch, order, { gain = 1.1, opacity = 0, staged = false, map = null } = {}) {
+  const geometry = new THREE.BufferGeometry();
+  const attribute = data => new THREE.BufferAttribute(staged ? new Float32Array(data.length) : data, 3)
+    .setUsage(THREE.DynamicDrawUsage);
+  const position = attribute(scratch.positions);
+  const color = attribute(scratch.colors);
+  geometry.setAttribute('position', position);
+  geometry.setAttribute('color', color);
+  if (map) geometry.setAttribute('uv', new THREE.BufferAttribute(scratch.uvs, 2));
+  geometry.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
+  geometry.setDrawRange(0, 0);
+  const material = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(gain, gain, gain), map, vertexColors: true,
+    transparent: true, opacity, depthWrite: false, depthTest: true,
+    blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
+  });
+  if (map) material.addEventListener('dispose', () => map.dispose());
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'sf-' + name;
+  mesh.frustumCulled = mesh.visible = false;
+  mesh.renderOrder = order;
+  scene.add(mesh);
+  const dynamicBufferOwner = registerDynamicBufferOwner(scene, {
+    id: 'vfx-' + name, mesh,
+    attributes: [{ name: 'position', attribute: position }, { name: 'color', attribute: color }],
+  });
+  return { mesh, scratch, dynamicBufferOwner };
+}
+
+// The global XZ membrane is a translation. Sample it once for the whole
+// strip, including rebases. Keep the local Float32 positions in the scratch.
+function localizeCueStrip(host, { positions, indexCount }) {
+  const delta = host._toLocalXZ(0, 0, host._spawnLocalXZ);
+  const count = indexCount * 2; // 6 indices per 4 xyz vertices
+  for (let i = 0; i < count; i += 3) {
+    const x = positions[i], z = positions[i + 2];
+    positions[i] = (Number.isFinite(x) ? x : 0) + delta.x;
+    positions[i + 2] = (Number.isFinite(z) ? z : 0) + delta.z;
+  }
+}
+
 function clearCueParts(record) {
   const root = record.mesh;
   for (let i = root.children.length - 1; i >= 0; i--) {
@@ -7570,26 +7614,6 @@ export const vfx = {
     this._tetherColorWhite = new THREE.Color('#e6fdff');
   },
 
-  // Ranged commit for the apron/dock/storm family: binding 0 is position and
-  // binding 1 is color where the geometry has one — the order every init here registers.
-  // Only the live vertex prefix is marked; the coordinator uploads just that range at the
-  // next presented frame, retains unpublished edits across hidden draws, and uploads
-  // nothing while the mesh is hidden. A zero count commits inactive without marking.
-  // Returns false only when no owner exists (bare test scenes): the caller then keeps its
-  // original full needsUpdate, exactly like the seam-marker fallback below.
-  _commitDynamicStrip(record, vertexCount) {
-    const owner = record.dynamicBufferOwner;
-    if (!owner) return false;
-    if (vertexCount > 0) {
-      markDynamicBufferItems(owner, 0, 0, vertexCount);
-      if (record.mesh.geometry.attributes.color) {
-        markDynamicBufferItems(owner, 1, 0, vertexCount);
-      }
-    }
-    commitDynamicBufferOwner(owner, vertexCount);
-    return true;
-  },
-
   _ensureWorldSegment(slot, color) {
     if (this[slot]) return this[slot];
     if (!this._scene) return null;
@@ -8019,43 +8043,11 @@ export const vfx = {
     if (!this._scene) return;
     const trace = createMasslineSwingTrace(MASSLINE_SWING_TRACE_CAPACITY);
     const scratch = createMasslineSwingTraceGeometry();
-    const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(new Float32Array(scratch.positions.length), 3);
-    const color = new THREE.BufferAttribute(new Float32Array(scratch.colors.length), 3);
-    position.usage = THREE.DynamicDrawUsage;
-    color.usage = THREE.DynamicDrawUsage;
-    geo.setAttribute('position', position);
-    geo.setAttribute('color', color);
-    geo.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
-    geo.setDrawRange(0, 0);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.25, 1.25, 1.25),
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'sf-massline-swing-trace';
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 7;
-    mesh.visible = false;
-    this._scene.add(mesh);
-    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-massline-swing-trace',
-      mesh,
-      attributes: [
-        { name: 'position', attribute: position },
-        { name: 'color', attribute: color },
-      ],
-    });
-    this._masslineSwingTrace = { mesh, trace, scratch, haul: createSwingHaul(), samplePos: { x: 0, z: 0 }, dynamicBufferOwner,
-      look: { nowS: 0, lifeS: 1, reachRad: MASSLINE_SWING_TRACE_REACH_RAD, fade: 0, y: 1.35, width: 6, brightness: 0.3 } };
+    this._masslineSwingTrace = {
+      ...createCueStrip(this._scene, 'massline-swing-trace', scratch, 7, { gain: 1.25, staged: true }),
+      trace, haul: createSwingHaul(), samplePos: { x: 0, z: 0 },
+      look: { nowS: 0, lifeS: 1, reachRad: MASSLINE_SWING_TRACE_REACH_RAD, fade: 0, y: 1.35, width: 6, brightness: 0.3 },
+    };
     this._swingTraceQuietIdle = false;
   },
 
@@ -8340,14 +8332,7 @@ export const vfx = {
       return false;
     }
     this._swingTraceQuietIdle = false;
-    const positions = geometry.positions;
-    const vertexCount = (geometry.indexCount / 6) * 4;
-    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
-    }
+    localizeCueStrip(this, geometry);
     commitLineStrip(st, geometry.indexCount);
     st.mesh.material.opacity = Math.min(0.8, trace.fade * 0.8);
     st.mesh.visible = true;
@@ -8366,46 +8351,9 @@ export const vfx = {
     if (!this._scene || this._masslineChainReadout) return;
     const record = createMasslineChainReadout();
     const scratch = createMasslineChainReadoutGeometry(record.capacity);
-    const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(new Float32Array(scratch.positions.length), 3);
-    const color = new THREE.BufferAttribute(new Float32Array(scratch.colors.length), 3);
-    position.usage = THREE.DynamicDrawUsage;
-    color.usage = THREE.DynamicDrawUsage;
-    geo.setAttribute('position', position);
-    geo.setAttribute('color', color);
-    geo.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
-    geo.setDrawRange(0, 0);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1, 1, 1),
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.85,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'sf-massline-chain-readout';
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 7;
-    mesh.visible = false;
-    this._scene.add(mesh);
-    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-massline-chain-readout',
-      mesh,
-      attributes: [
-        { name: 'position', attribute: position },
-        { name: 'color', attribute: color },
-      ],
-    });
     this._masslineChainReadout = {
-      mesh,
-      dynamicBufferOwner,
+      ...createCueStrip(this._scene, 'massline-chain-readout', scratch, 7, { gain: 1, opacity: 0.85, staged: true }),
       record,
-      scratch,
       plan: {
         visible: false, phase: 'idle', fade: 0, markerWu: 0, segWidthWu: 0, y: 0,
         nodeCount: 0, resolved: false, hasAftermath: false,
@@ -8459,14 +8407,7 @@ export const vfx = {
       commitLineStrip(chain, 0);
       return false;
     }
-    const positions = geometry.positions;
-    const vertexCount = (geometry.indexCount / 6) * 4;
-    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
-    }
+    localizeCueStrip(this, geometry);
     commitLineStrip(chain, geometry.indexCount);
     chain.mesh.visible = true;
     return true;
@@ -8620,44 +8561,10 @@ export const vfx = {
 
   _initDockingCradle() {
     if (!this._scene) return;
-    const cradle = createDockingCradle();
-    const scratch = createDockingCradleGeometry();
-    const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(scratch.positions, 3);
-    const color = new THREE.BufferAttribute(scratch.colors, 3);
-    position.usage = THREE.DynamicDrawUsage;
-    color.usage = THREE.DynamicDrawUsage;
-    geo.setAttribute('position', position);
-    geo.setAttribute('color', color);
-    geo.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
-    geo.setDrawRange(0, 0);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.1, 1.1, 1.1),
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'sf-docking-cradle';
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 6;
-    mesh.visible = false;
-    this._scene.add(mesh);
-    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-docking-cradle',
-      mesh,
-      attributes: [
-        { name: 'position', attribute: position },
-        { name: 'color', attribute: color },
-      ],
-    });
-    this._dockingCradle = { mesh, cradle, scratch, dynamicBufferOwner };
+    this._dockingCradle = {
+      ...createCueStrip(this._scene, 'docking-cradle', createDockingCradleGeometry(), 6),
+      cradle: createDockingCradle(),
+    };
     this._dockingCradleQuietHidden = false;
   },
 
@@ -8918,43 +8825,7 @@ export const vfx = {
   // -------------------------------------------------------------------------
   _initStormZones() {
     if (!this._scene) return;
-    const scratch = createStormZoneGeometry();
-    const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(scratch.positions, 3);
-    const color = new THREE.BufferAttribute(scratch.colors, 3);
-    position.usage = THREE.DynamicDrawUsage;
-    color.usage = THREE.DynamicDrawUsage;
-    geo.setAttribute('position', position);
-    geo.setAttribute('color', color);
-    geo.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
-    geo.setDrawRange(0, 0);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.1, 1.1, 1.1),
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'sf-storm-zones';
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 5;
-    mesh.visible = false;
-    this._scene.add(mesh);
-    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-storm-zones',
-      mesh,
-      attributes: [
-        { name: 'position', attribute: position },
-        { name: 'color', attribute: color },
-      ],
-    });
-    this._stormZones = { mesh, scratch, dynamicBufferOwner };
+    this._stormZones = createCueStrip(this._scene, 'storm-zones', createStormZoneGeometry(), 5);
   },
 
   _updateStormZones() {
@@ -9039,43 +8910,7 @@ export const vfx = {
 
   _initFreightLane() {
     if (!this._scene) return;
-    const scratch = createDockingCradleGeometry(FREIGHT_LANE_QUADS);
-    const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(scratch.positions, 3);
-    const color = new THREE.BufferAttribute(scratch.colors, 3);
-    position.usage = THREE.DynamicDrawUsage;
-    color.usage = THREE.DynamicDrawUsage;
-    geo.setAttribute('position', position);
-    geo.setAttribute('color', color);
-    geo.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
-    geo.setDrawRange(0, 0);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.1, 1.1, 1.1),
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'sf-freight-lane';
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 6;
-    mesh.visible = false;
-    this._scene.add(mesh);
-    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-freight-lane',
-      mesh,
-      attributes: [
-        { name: 'position', attribute: position },
-        { name: 'color', attribute: color },
-      ],
-    });
-    this._freightLane = { mesh, scratch, dynamicBufferOwner };
+    this._freightLane = createCueStrip(this._scene, 'freight-lane', createDockingCradleGeometry(FREIGHT_LANE_QUADS), 6);
   },
 
   _onFreightLaneWarning(p) {
@@ -9176,47 +9011,9 @@ export const vfx = {
 
   _initBerthSplat() {
     if (!this._scene) return;
-    const scratch = createBerthSplatGeometry();
-    const falloff = createBerthSplatTexture();
-    const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(scratch.positions, 3);
-    const color = new THREE.BufferAttribute(scratch.colors, 3);
-    position.usage = THREE.DynamicDrawUsage;
-    color.usage = THREE.DynamicDrawUsage;
-    geo.setAttribute('position', position);
-    geo.setAttribute('color', color);
-    geo.setAttribute('uv', new THREE.BufferAttribute(scratch.uvs, 2));
-    geo.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
-    geo.setDrawRange(0, 0);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.1, 1.1, 1.1),
-      map: falloff,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      toneMapped: false,
+    this._berthSplat = createCueStrip(this._scene, 'berth-splat', createBerthSplatGeometry(), 5, {
+      map: createBerthSplatTexture(),
     });
-    mat.addEventListener('dispose', () => falloff.dispose());
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'sf-berth-splat';
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 5;
-    mesh.visible = false;
-    this._scene.add(mesh);
-    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-berth-splat',
-      mesh,
-      attributes: [
-        { name: 'position', attribute: position },
-        { name: 'color', attribute: color },
-      ],
-    });
-    this._berthSplat = { mesh, scratch, dynamicBufferOwner };
   },
 
   _hideBerthSplat() {
@@ -9406,43 +9203,8 @@ export const vfx = {
 
   _initSalvageLamp() {
     if (!this._scene) return;
-    const scratch = createSalvageLampGeometry();
-    const geo = new THREE.BufferGeometry();
-    const position = new THREE.BufferAttribute(scratch.positions, 3);
-    const color = new THREE.BufferAttribute(scratch.colors, 3);
-    position.usage = THREE.DynamicDrawUsage;
-    color.usage = THREE.DynamicDrawUsage;
-    geo.setAttribute('position', position);
-    geo.setAttribute('color', color);
-    geo.setIndex(new THREE.BufferAttribute(scratch.indices, 1));
-    geo.setDrawRange(0, 0);
-    const mat = new THREE.MeshBasicMaterial({
-      color: new THREE.Color(1.1, 1.1, 1.1),
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.62,
-      depthWrite: false,
-      depthTest: true,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      forceSinglePass: true,
-      toneMapped: false,
-    });
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.name = 'sf-salvage-lamps';
-    mesh.frustumCulled = false;
-    mesh.renderOrder = 5;
-    mesh.visible = false;
-    this._scene.add(mesh);
-    const dynamicBufferOwner = registerDynamicBufferOwner(this._scene, {
-      id: 'vfx-salvage-lamps',
-      mesh,
-      attributes: [
-        { name: 'position', attribute: position },
-        { name: 'color', attribute: color },
-      ],
-    });
-    this._salvageLamp = { mesh, scratch, idle: false, dynamicBufferOwner };
+    this._salvageLamp = createCueStrip(this._scene, 'salvage-lamps', createSalvageLampGeometry(), 5, { opacity: 0.62 });
+    this._salvageLamp.idle = false;
   },
 
   _updateSalvageLamp(dt) {
@@ -9489,21 +9251,9 @@ export const vfx = {
       if (sl.mesh.visible) { sl.mesh.visible = false; sl.mesh.geometry.setDrawRange(0, 0); }
       return false;
     }
-    const positions = scratch.positions;
-    const vertexCount = (scratch.indexCount / 6) * 4;
-    for (let vertex = 0; vertex < vertexCount; vertex += 1) {
-      const offset = vertex * 3;
-      const local = this._toLocalXZ(positions[offset], positions[offset + 2], this._spawnLocalXZ);
-      positions[offset] = local.x;
-      positions[offset + 2] = local.z;
-    }
+    localizeCueStrip(this, scratch);
     sl.mesh.geometry.setDrawRange(0, scratch.indexCount);
-    if (!this._commitDynamicStrip(sl, vertexCount)) {
-      sl.mesh.geometry.attributes.position.needsUpdate = true;
-      sl.mesh.geometry.attributes.color.needsUpdate = true;
-    }
-    sl.mesh.material.opacity = Math.min(0.62, 0.62 * Math.max(0.3, gain));
-    sl.mesh.visible = true;
+    publishCue(sl, scratch.indexCount / 6 * 4, true, Math.min(0.62, 0.62 * Math.max(0.3, gain)));
     return true;
   },
 
@@ -12049,7 +11799,6 @@ export const vfx = {
       // bolt tracers and particles for the first 20 s of every run.
       // Exception: the Massline cable is already in the scene from init and is the taut-line
       // picture. Skipping it here left TWO_BODY swings with a live tether and a dark chord.
-      this._syncFrameMembrane();
       if (this._wakeRegistry) this._wakeFrozenLast = true;
       const freezeDt = this._worldStep(frameDt);
       if (this._tetherCableActive()) this._updateTetherCable(freezeDt || 0);
@@ -12059,8 +11808,6 @@ export const vfx = {
       }
       return;
     }
-    // Observe frameOriginSeq even if renderer already reprojected — same-origin is a no-op.
-    this._syncFrameMembrane();
     if (this._wakeFrozenLast) {
       // The opening hold ran only the cable: every updater re-checks on the first live frame.
       this._wakeFrozenLast = false;
