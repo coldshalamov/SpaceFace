@@ -142,8 +142,6 @@ import {
 } from '../missions/corridorOpeningReadModel.js';
 import {
   admitReceipt,
-  contactRosterExpanded,
-  formatRosterCount,
   hudJobFromState,
   resolveHudAttention,
   createHudQuietTracker,
@@ -178,7 +176,7 @@ import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { createMarkerCanvas, paintFlightMarkers, masslineMarkRecord } from './markerCanvas.js';
 import {
-  createHudLeanInputs, createHudLeanView, captureHudLeanInputs,
+  createHudLeanInputs, createHudLeanView, captureHudFrameInputs, captureHudContextInputs,
   HUD_FAMILY, HUD_SLOT, HUD_QUANTA, HUD_MISSING, quantiseHudInput,
 } from './hudLeanInputs.js';
 import { heldPower } from '../systems/powerVerbs.js';
@@ -1321,23 +1319,67 @@ export function contactDisplayBand(contact, targetId) {
   return 5;
 }
 
-/** Compact, truthful receipt for contacts omitted by the responsive row cap. */
-export function contactOverflowSummary(contacts, visibleCount) {
-  const omitted = (contacts || []).slice(Math.max(0, visibleCount | 0));
-  if (!omitted.length) return '';
-  const counts = { threat: 0, ally: 0, wreck: 0, other: 0 };
-  for (const contact of omitted) {
-    if (contact.hostile) counts.threat++;
-    else if (contact.ally) counts.ally++;
-    else if (contact.isWreck) counts.wreck++;
-    else counts.other++;
-  }
+function countOverflow(counts, contact) {
+  if (contact.hostile) counts.threat++;
+  else if (contact.ally) counts.ally++;
+  else if (contact.isWreck) counts.wreck++;
+  else counts.other++;
+}
+
+function formatOverflow(counts) {
+  const total = counts.threat + counts.ally + counts.wreck + counts.other;
+  if (!total) return '';
   const parts = [];
   for (const [key, count] of Object.entries(counts)) {
     if (count) parts.push(`${count} ${pluralWord(count, key.toUpperCase(), key.toUpperCase() + 'S')}`);
   }
-  if (parts.length === 1) return `+${parts[0]}`;
-  return `+${omitted.length} · ${parts.join(' · ')}`;
+  return parts.length === 1 ? `+${parts[0]}` : `+${total} · ${parts.join(' · ')}`;
+}
+
+/** Compact, truthful receipt for contacts omitted by the responsive row cap. */
+export function contactOverflowSummary(contacts, visibleCount) {
+  const counts = { threat: 0, ally: 0, wreck: 0, other: 0 };
+  for (let i = Math.max(0, visibleCount | 0); i < (contacts?.length || 0); i++) {
+    countOverflow(counts, contacts[i]);
+  }
+  return formatOverflow(counts);
+}
+
+function compareContacts(a, b) {
+  if (a.band !== b.band) return a.band - b.band;
+  if (a.hostile && b.hostile && a.threatTier !== b.threatTier) return b.threatTier - a.threatTier;
+  return a.dist - b.dist;
+}
+
+// The next candidate occupies rows[count]. Insertion after ties preserves
+// census order. Once the seats fill, only the rejected row enters the totals.
+function seatContact(rows, count, limit, omitted) {
+  const next = rows[count];
+  let at = count;
+  while (at > 0 && compareContacts(next, rows[at - 1]) < 0) {
+    rows[at] = rows[at - 1];
+    at--;
+  }
+  rows[at] = next;
+  if (count < limit) return count + 1;
+  countOverflow(omitted, rows[count]);
+  return count;
+}
+
+// The Cinder objective band can mix ships and wrecks. Threat tier only
+// breaks ties between hostiles, so retain the original stable full sort
+// there. A bounded insertion cannot reproduce every mixed comparison.
+function finishRoster(rows, count, limit, cinder, omitted) {
+  if (cinder) {
+    rows.length = count;
+    rows.sort(compareContacts);
+    while (count > limit) countOverflow(omitted, rows[--count]);
+  }
+  if (rows.length > count) {
+    rows.length = count + 1;
+    rows[count].e = null;
+  }
+  return count;
 }
 
 /**
@@ -2774,7 +2816,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     const waiting = awardLight.startedAt === null;
     const hold = waiting && cargoBarUp ? plateBox(elCargoBar) : null;
     const travel = stepAwardLight(awardLight, now, {
-      outranked: awardOutranked({ seat: lastVoiceSeat, tell: anyLiveTell(), lowHull: lowHullActive,
+      outranked: awardOutranked({ seat: lastVoiceSeat, tell: liveTellCount > 0, lowHull: lowHullActive,
         lineNearLimit: threatRing.tether === 'strain', lastHitAt: lastPlayerHitAt, now }),
       ready: !waiting || (!!hold && !!p && typeof helpers.worldToScreen === 'function'),
     });
@@ -3633,6 +3675,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     return el;
   })();
   const tellSlots = [];
+  let liveTellCount = 0;
   // Obstacles come from the shared geometry cache; layout moves and plate show/hide edges arrive
   // through invalidateAvoidRects (receipt lane, captions, panels, resize), never a TTL sweep.
   const tellPhoneAvoid = createAvoidRects(document, { exclude: (el) => !!el.closest?.('.sf-tells') });
@@ -3730,6 +3773,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     slot.tellId = null;
     slot.startedTick = -1;
     slot.expiresAtTick = -1;
+    liveTellCount--;
     slot.age = Infinity;
     slot.announced = '';
     // The binder owns is-on/is-offscreen/is-compact on slot.el (setClass re-seats them on
@@ -3805,6 +3849,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     slot.tellId = tellId;
     slot.startedTick = tick;
     slot.expiresAtTick = tick + (dangerTell ? dangerTell.durationTicks : durationTicks);
+    if (slot.age === Infinity) liveTellCount++;
     slot.age = 0;
     // Several live tells of one kind (three Fuse carriers at once) each keep their slot, but only the
     // first carries the answer: the same words stacked three times read as clutter (lead look).
@@ -3885,7 +3930,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   on('run:resultsReady', retireAllDoctrineTells);
 
   function updateDoctrineTells(frameDt, swarm) {
-    if (!tellSlots.some(slot => slot.age < Infinity)) return;
+    if (!liveTellCount) return;
     const canProject = typeof helpers.worldToScreen === 'function';
     const tick = Number.isInteger(state.tick) ? state.tick : 0;
     const w = projections.width;
@@ -4752,36 +4797,22 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   let overviewStamp = 0;               // marks the rows touched by the current reconcile pass
   let overviewFooter = null;           // retained overflow footer (detached when there is no overflow)
   let overviewFooterAttached = false;
-  let overviewCountMode = false;       // JS-side latch for the sf-overview--count class
-  const _overviewContacts = [];        // retained scratch: cleared per call, never reallocated
+  const _overviewContacts = []; // Visible seats and one reusable candidate.
   const _overviewOrder = [];           // retained scratch: this sample's rows, in display order
   let _overviewIdScratch = new Set();  // retained scratch: swapped with _knownContactIds each call
-  // Compact contacts roster (GDD 2.0 "Radar & Contacts"): only a lock mounts it (Wave G7), and an
-  // empty sample hides it even then. While mounted, scan/threat reveals and the manual PIN
-  // (state.settings.ui.overviewOpen, O key) expand it from the count line to full rows.
   const OVERVIEW_HOSTILE_REVEAL_R = 2600;   // a hostile inside this radius keeps the strip open
   const OVERVIEW_HOSTILE_DISARM_R = 2900;   // …and only an EMPTY band out here lets it stand down
-  const OVERVIEW_SCAN_REVEAL_MS = 7000;     // how long a scan pulse holds the strip open
-  const OVERVIEW_CONTACT_REVEAL_MS = 5000;  // how long a newly-arrived contact holds it open
-  let _overviewRevealUntil = 0;
   // Threat-channel hysteresis: a hostile oscillating across the reveal radius used to flip five
   // coupled visuals (ring, arcs, lamp, data-threat, roster reveal) at the 5 Hz sample rate.
   let _threatNearLatch = false;
   let _threatNearLastAt = -1e9;
   let _overviewEmptyAllowedAt = 0;
   let _knownContactIds = new Set();
-  function revealOverview(ms) {
-    const until = performance.now() + ms;
-    if (until > _overviewRevealUntil) _overviewRevealUntil = until;
-  }
-  // A scan holds the expanded roster once one is mounted.
-  on('scan:completed', () => { revealOverview(OVERVIEW_SCAN_REVEAL_MS); updateOverview(); });
-  on('scan:pulse', () => revealOverview(OVERVIEW_SCAN_REVEAL_MS));
+  on('scan:completed', updateOverview);
 
   if (!state.settings) state.settings = {};
   if (!state.settings.ui) state.settings.ui = {};
   if (state.settings.ui.overviewOpen === undefined) {
-    // Default to on-demand (unpinned): the strip speaks only when scanned or when a threat arrives.
     laneWriteSetting(state, 'settings.ui.overviewOpen', false);
   }
 
@@ -4790,7 +4821,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // Settings live on the main HUD. Send the same change to the worker for saves.
     state.settings.ui.overviewOpen = pinned;
     laneWriteSetting(state, 'settings.ui.overviewOpen', pinned);
-    if (pinned) revealOverview(OVERVIEW_SCAN_REVEAL_MS);
     updateOverview();
     ctx.bus.emit('toast', {
       text: pinned ? 'Contacts strip pinned' : 'Contacts strip on-demand',
@@ -5065,11 +5095,30 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }
     const playerTeam = player.team;
 
-    // Retained scratch list: cleared and refilled, never reallocated (this runs at 5 Hz forever).
+    const targetId = state.player?.targetId;
+    const roster = {
+      locked, pinned: state.settings?.ui?.overviewOpen === true,
+      fight: root.getAttribute('data-hud-attention') === 'fight',
+      opening: openingQuiet(state), eligibleContactCount: 1,
+    };
+    // The lamp and ring always use every contact. Only build rows if a
+    // non-empty roster could be mounted (pinned or selected).
+    const limit = contactRosterVisible(roster) ? contactDisplayLimit(
+      typeof window !== 'undefined' ? window.innerWidth : 1280,
+      typeof window !== 'undefined' ? window.innerHeight : 720,
+    ) : 0;
+    const panelVisible = targetPanel.el.style.display !== 'none';
     const contacts = _overviewContacts;
-    contacts.length = 0;
+    let visibleCount = 0;
+    const omitted = { threat: 0, ally: 0, wreck: 0, other: 0 };
+    const curIds = _overviewIdScratch;
+    curIds.clear();
+    let hostileContacts = 0;
+    let stillNear = false;
+    let nearbyHostile = false;
+    threatRing.count = 0;
     const trackedId = state.ui?.trackedMissionId;
-    const cinder = !swarmRound && trackedId != null && state.missions?.active?.find(m =>
+    const cinder = limit && !swarmRound && trackedId != null && state.missions?.active?.find(m =>
       m.id === trackedId && m.storyTag === CINDER_TAG && m.destSectorId === state.world?.currentSectorId);
     const consider = (e, precalc = null) => {
       if (!e || !e.alive || e === player) return;
@@ -5091,12 +5140,38 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       if (dist > 5200 && !(dist <= 5500 && _knownContactIds.has(e.id))) return;
 
       const hostile = precalc ? precalc.hostile : isHostileToPlayer(e, playerTeam, state);
-      const ally = !hostile && !isWreck && playerTeam !== 0 && e.team === playerTeam;
-      contacts.push({
-        e, dist, dx, dz, isWreck, hostile, ally,
-        cinderObjective: cinder ? isCinderObjectiveContact(cinder, e) : false,
-        threatTier: contactThreatTier(e, hostile),
-      });
+      curIds.add(e.id);
+      if (hostile) {
+        hostileContacts++;
+        if (dist < OVERVIEW_HOSTILE_DISARM_R) stillNear = true;
+        if (dist < OVERVIEW_HOSTILE_REVEAL_R) {
+          nearbyHostile = true;
+          // Ring order is census order, including contacts owned by the target panel.
+          if (threatRing.count < threatRing.arcs.length) {
+            const arc = threatRing.arcs[threatRing.count++];
+            const bearing = Math.atan2(-dz, -dx);
+            if (arc.bearing !== bearing) {
+              arc.bearing = bearing;
+              arc.start = threatArcEndpoint(bearing - .28);
+              arc.end = threatArcEndpoint(bearing + .28);
+            }
+          }
+        }
+      }
+      if (!limit || (panelVisible && (e.id === frameContact.subjectId || e.id === frameContact.engaged?.id))) return;
+
+      const row = contacts[visibleCount] ??= {};
+      row.e = e;
+      row.dist = dist;
+      row.dx = dx;
+      row.dz = dz;
+      row.isWreck = isWreck;
+      row.hostile = hostile;
+      row.ally = !hostile && !isWreck && playerTeam !== 0 && e.team === playerTeam;
+      row.cinderObjective = cinder ? isCinderObjectiveContact(cinder, e) : false;
+      row.threatTier = contactThreatTier(e, hostile);
+      row.band = contactDisplayBand(row, targetId);
+      visibleCount = cinder ? visibleCount + 1 : seatContact(contacts, visibleCount, limit, omitted);
     };
     // Ship-like contacts ride the shared per-tick census (src/ui/contactCensus.js) so hostility
     // and distance are not re-derived here on top of the halo and contact-mark passes. Its rows
@@ -5118,137 +5193,28 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       }
     }
 
-    // On-demand reveal bookkeeping: a fresh hostile/derelict arriving, or a hostile closing inside
-    // the reveal radius, surfaces the strip for a beat even when it isn't pinned (one-voice rule).
-    const nowMs = performance.now();
-    // Double-buffered id sets. _knownContactIds must stay the PREVIOUS sample's set while the
-    // current one is filled, so the two are swapped rather than aliased or reallocated.
-    const curIds = _overviewIdScratch;
-    curIds.clear();
-    let nearbyHostile = false;
-    let hostileContacts = 0;
-    for (const c of contacts) {
-      curIds.add(c.e.id);
-      if (c.hostile) hostileContacts += 1;
-      if (c.hostile && c.dist < OVERVIEW_HOSTILE_REVEAL_R) nearbyHostile = true;
-      if (!_knownContactIds.has(c.e.id) && (c.hostile || c.isWreck)) revealOverview(OVERVIEW_CONTACT_REVEAL_MS);
-    }
-    // The threat channel (FRONTEND_PROGRAM §2, option B): red is reserved for threat, so the HUD
-    // publishes one state the threat lamp and the red-only marks read — clear / contact / near.
-    // Latched with hysteresis (see the constants above): arm inside 2600, stand down only after a
-    // full second with nobody inside 2900 — a chasing hostile oscillating across the radius must
-    // not pulse the ring, arcs and lamp at sample rate.
-    if (nearbyHostile) {
-      _threatNearLatch = true;
-      _threatNearLastAt = nowMs;
-    } else {
-      let stillNear = false;
-      for (const c of contacts) {
-        if (c.hostile && c.dist < OVERVIEW_HOSTILE_DISARM_R) { stillNear = true; break; }
-      }
-      if (stillNear) _threatNearLastAt = nowMs;
-      if (!stillNear && nowMs - _threatNearLastAt > 1000) _threatNearLatch = false;
-    }
-    nearbyHostile = _threatNearLatch;
-    const threatState = nearbyHostile ? 'near' : (hostileContacts ? 'contact' : 'clear');
-    threatRing.threat = threatState;
-    setAttr(root, 'data-threat', threatState);
-    // Threat bearings: a red arc on the ring around the ship points at each near hostile. The chase
-    // view has a fixed orientation (tacticalMapGrammar projectRadarPoint: a world offset dx,dz
-    // lies on screen toward -dx,-dz), so bearing needs no per-contact screen projection.
-    threatRing.count = 0;
-    if (nearbyHostile && player.pos) {
-      for (const c of contacts) {
-        if (threatRing.count >= threatRing.arcs.length) break;
-        if (!c.hostile || !(c.dist < OVERVIEW_HOSTILE_REVEAL_R) || !c.e || !c.e.pos) continue;
-        const arc = threatRing.arcs[threatRing.count++];
-        const bearing = Math.atan2(-(c.e.pos.z - player.pos.z), -(c.e.pos.x - player.pos.x));
-        if (arc.bearing === bearing) continue;
-        arc.bearing = bearing;
-        arc.start = threatArcEndpoint(bearing - .28);
-        arc.end = threatArcEndpoint(bearing + .28);
-      }
-    }
     _overviewIdScratch = _knownContactIds;
     _knownContactIds = curIds;
+    visibleCount = finishRoster(contacts, visibleCount, limit, cinder, omitted);
 
-    // The target panel already identifies the selection and the ship under fire.
-    if (targetPanel.el.style.display !== 'none') {
-      for (let i = contacts.length - 1; i >= 0; i--) {
-        const id = contacts[i].e.id;
-        if (id === frameContact.subjectId || id === frameContact.engaged?.id) contacts.splice(i, 1);
-      }
-    }
-    const pinned = state.settings?.ui?.overviewOpen === true;
-    const fight = root.getAttribute('data-hud-attention') === 'fight';
-    const visible = contactRosterVisible({
-      locked, pinned, eligibleContactCount: contacts.length, fight,
-      opening: openingQuiet(state),
-    });
-    if (!mountContactRoster(rightDock, elOverview, minimap.el, visible)) return;
-    // A lock mounts the list (G7), but a lock on something the roster cannot list — a target that
-    // died, drifted past 5200 WU, or is not a ship/derelict — leaves nothing to show. The inline
-    // display below would beat the stylesheet's `:empty { display:none }`, so an empty list would
-    // sit on the deck as a bare glass bar. Hide it here instead; rows stay retained while hidden
-    // and the next non-empty sample reconciles them back to the truth.
-    if (!contacts.length) {
-      // The strip sits in a bottom-anchored column: an empty sample between two non-empty ones
-      // yanked the target panel. Retire only after the roster has been empty for a beat; during
-      // the hold the retained rows simply keep their last written state.
-      if (nowMs > _overviewEmptyAllowedAt) {
-        setDisplay(elOverview, false);
-        return;
-      }
+    // Arm inside 2600. Stand down after a full second with nobody inside
+    // 2900, so the ring and lamp stay steady through a turn at the boundary.
+    const nowMs = performance.now();
+    if (nearbyHostile) _threatNearLatch = true;
+    if (stillNear) _threatNearLastAt = nowMs;
+    else if (nowMs - _threatNearLastAt > 1000) _threatNearLatch = false;
+    threatRing.threat = _threatNearLatch ? 'near' : (hostileContacts ? 'contact' : 'clear');
+    setAttr(root, 'data-threat', threatRing.threat);
+
+    roster.eligibleContactCount = visibleCount;
+    if (!mountContactRoster(rightDock, elOverview, minimap.el, contactRosterVisible(roster))) return;
+    // Hold a briefly empty roster so the bottom-anchored target card stays put.
+    if (!visibleCount) {
+      if (nowMs > _overviewEmptyAllowedAt) setDisplay(elOverview, false);
       return;
     }
     _overviewEmptyAllowedAt = nowMs + 1500;
-
-    const targetId = state.player.targetId;
-    const expanded = contactRosterExpanded({
-      pinned,
-      nearbyHostile,
-      revealActive: nowMs < _overviewRevealUntil,
-      selected: targetId != null,
-    });
-    if (!expanded) {
-      setDisplay(elOverview, true, 'flex');
-      if (!overviewCountMode) {
-        overviewCountMode = true;
-        elOverview.classList.add('sf-overview--count');
-      }
-      const countText = formatRosterCount(contacts);
-      if (!overviewFooter) {
-        overviewFooter = document.createElement('div');
-        overviewFooter.className = 'sf-overview-footer';
-      }
-      setText(overviewFooter, countText);
-      setAttr(overviewFooter, 'data-hostile', hostileContacts ? 'true' : 'false');
-      if (!overviewFooter.parentNode) elOverview.appendChild(overviewFooter);
-      overviewFooterAttached = true;
-      for (const rec of overviewRows.values()) {
-        if (rec.attached && rec.el.parentNode) rec.el.parentNode.removeChild(rec.el);
-        rec.attached = false;
-      }
-      return;
-    }
-    if (overviewCountMode) {
-      overviewCountMode = false;
-      elOverview.classList.remove('sf-overview--count');
-    }
-    contacts.sort((a, b) => {
-      const bandDelta = contactDisplayBand(a, targetId) - contactDisplayBand(b, targetId);
-      if (bandDelta) return bandDelta;
-      if (a.hostile && b.hostile && a.threatTier !== b.threatTier) return b.threatTier - a.threatTier;
-      return a.dist - b.dist;
-    });
-
-    const displayLimit = contactDisplayLimit(
-      typeof window !== 'undefined' ? window.innerWidth : 1280,
-      typeof window !== 'undefined' ? window.innerHeight : 720,
-    );
     setDisplay(elOverview, true, 'flex');
-
-    const visibleCount = Math.min(displayLimit, contacts.length);
 
     // --- keyed reconcile -------------------------------------------------------------------
     // Pass 1: stamp the rows that survive into this sample, so stale rows can be dropped BEFORE
@@ -5296,7 +5262,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       }
     }
 
-    const overflow = contactOverflowSummary(contacts, visibleCount);
+    const overflow = formatOverflow(omitted);
     if (overflow) {
       if (!overviewFooter) {
         overviewFooter = document.createElement('div');
@@ -5675,6 +5641,17 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   }
 
   function runContextRowTick() {
+    // Only this task consumes the receipt and prompt inputs. Sample at its
+    // turn, including an immediate request after a card or deck change.
+    const v = hudLeanView;
+    v.alertCards = alertsEl ? laneCardSignature(alertsEl, 'sf-alert', null) : 0;
+    v.toastCards = toastsLaneEl ? laneCardSignature(toastsLaneEl, 'sf-toast', 'sf-toast--out') : 0;
+    v.externalCaptions = externalFlightCaptions.size;
+    v.captionShown = !!(caption && !caption.hidden && caption.classList.contains('show'));
+    v.tellsLive = liveTellCount;
+    const body = typeof document !== 'undefined' ? document.body : null;
+    v.decisionOpen = !!(body && body.classList && body.classList.contains('sf-flight-decision-open'));
+    captureHudContextInputs(hudLean, v);
     // Lean: the receipt-lane safety tick, decision line, context classes and voice seat run when
     // a card, caption, tell or decision came or went (2 Hz floor for everything else).
     if (!leanFamilyDue(HUD_FAMILY.CONTEXT_ROW)) return;
@@ -5686,8 +5663,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // region) mounted in both lanes, so a child count read an empty lane as busy forever.
     const laneBusy = (toastsLaneEl && liveToastEls(toastsLaneEl).length > 0)
       || (alertsEl && liveAlertEls(alertsEl).length > 0)
-      || externalFlightCaptions.size > 0
-      || (caption && !caption.hidden && caption.classList.contains('show'));
+      || v.externalCaptions > 0 || v.captionShown;
     receiptIdleSlowTicks = laneBusy ? 0 : receiptIdleSlowTicks + 1;
     if (laneBusy) {
       // Busy lane: keep the cadence but re-place from the last measured geometry. Real content
@@ -5839,15 +5815,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   // ---------------------------------------------------------------------------------------------
   // Lean presentation (track D): input capture and the per-family gates. Every helper here is
   // ---------------------------------------------------------------------------------------------
-  function anyLiveTell() {
-    for (let i = 0; i < tellSlots.length; i++) if (tellSlots[i].age < Infinity) return true;
-    return false;
-  }
-  function countLiveTells() {
-    let n = 0;
-    for (let i = 0; i < tellSlots.length; i++) if (tellSlots[i].age < Infinity) n += 1;
-    return n;
-  }
   // The yaw flightBearingAngle measures a stern-view bearing against, in degrees.
   function leanCameraYawDeg() {
     return flightViewYaw(state, state.entities?.get?.(state.playerId)) * 180 / Math.PI;
@@ -5904,16 +5871,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     if (statuses && typeof statuses === 'object') for (const _k in statuses) { statusLive = true; break; }
     v.targetStatusLive = statusLive;
     v.heldPower = heldPower(state);
-    // Count cards, not children (see runContextRowTick): the Stage mounts every card inside the
-    // lane's .sf-stage__flow column, so the lane's own child count never moves.
-    v.alertCards = alertsEl ? laneCardSignature(alertsEl, 'sf-alert', null) : 0;
-    v.toastCards = toastsLaneEl ? laneCardSignature(toastsLaneEl, 'sf-toast', 'sf-toast--out') : 0;
-    v.externalCaptions = externalFlightCaptions.size;
-    v.captionShown = !!(caption && !caption.hidden && caption.classList.contains('show'));
-    v.tellsLive = countLiveTells();
-    const body = typeof document !== 'undefined' ? document.body : null;
-    v.decisionOpen = !!(body && body.classList && body.classList.contains('sf-flight-decision-open'));
-    captureHudLeanInputs(hudLean, state, p, target, v);
+    v.tellsLive = liveTellCount;
+    captureHudFrameInputs(hudLean, state, p, target, v);
     if (leanFamilyDue(HUD_FAMILY.FLIGHT_TEXT)) {
       setAttr(root, 'data-speed', String(hudLean.values[HUD_SLOT.speedText]));
     }
@@ -6148,7 +6107,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     if (overlayTick) floatingText.update(overlayPassDt || frameDt);
     // The warning yields to this frame's selected bearing and Swarm floor labels.
     warning.placement = null;
-    if (anyLiveTell()) updateDoctrineTells(frameDt, hudLeanView.swarmGlass);
+    updateDoctrineTells(frameDt, hudLeanView.swarmGlass);
 
     // directional damage indicators advance + reposition on the overlay cadence.
     if (overlayTick && dmgInd.active()) {
@@ -7729,15 +7688,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       lastReceiptObstacle = activeReceipt;
       lastCaptionObstacleVisible = captionVisible;
     }
-    if (!activeReceipt && !captionVisible) {
-      placeExternalFlightCaptions(layout, w, h);
-      refreshFlightTextObstacleSnapshot(receiptCards);
-      return;
-    }
     if (!activeReceipt) {
-      // The ordinary caption owner computes these same bands. Do not measure and discard
-      // both receipt/caption slots before calling it when no receipt is present.
-      placeOrdinaryCaptionInSafeBands(layout, w, h);
+      if (captionVisible) placeOrdinaryCaptionInSafeBands(layout, w, h);
       placeExternalFlightCaptions(layout, w, h);
       refreshFlightTextObstacleSnapshot(receiptCards);
       return;
@@ -7752,12 +7704,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     if (captionVisible) prepareReceiptCaptionSize(captionSlot);
     const bands = freeOverlayBands(slot, h, layout);
     let captionBands = slot.captionSlot ? freeOverlayBands(captionSlot, h, layout) : bands;
-    if (!activeReceipt) {
-      placeOrdinaryCaptionInSafeBands(layout, w, h);
-      placeExternalFlightCaptions(layout, w, h);
-      refreshFlightTextObstacleSnapshot(receiptCards);
-      return;
-    }
     const receiptGap = Math.max(0, parseFloat(geometry.style(laneRoot)?.rowGap) || 0);
     const receiptHeight = Math.max(lane.height,
       receiptCards.reduce((sum, card) => sum + (readReceiptRect(card)?.height || 0), 0)

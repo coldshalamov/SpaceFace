@@ -293,9 +293,15 @@ export function createHudLeanInputs() {
 /**
  * Fill the record's shared inputs from state, the player, the selected target and the HUD's own
  * view (`view` carries what only the HUD knows: reticle element, tether, viewport, lane counts).
- * Called once per HUD frame, before any family decides. Allocation-free.
+ * The live HUD samples the context row on its own tick. Callers taking
+ * a complete snapshot can fill both groups together.
  */
 export function captureHudLeanInputs(record, state, player, target, view) {
+  captureHudFrameInputs(record, state, player, target, view);
+  captureHudContextInputs(record, view);
+}
+
+export function captureHudFrameInputs(record, state, player, target, view) {
   const S = HUD_SLOT;
   const Q = HUD_QUANTA;
   const p = player || null;
@@ -387,16 +393,17 @@ export function captureHudLeanInputs(record, state, player, target, view) {
   record.put(S.trackerModeCode, modeCode);
   record.put(S.trackerRunCode, runCode);
 
-  // CONTEXT_ROW
+  record.put(S.tellsLiveCount, view.tellsLive | 0);
+}
+
+export function captureHudContextInputs(record, view) {
+  const S = HUD_SLOT;
   record.put(S.alertCards, view.alertCards | 0);
   record.put(S.toastCards, view.toastCards | 0);
   record.put(S.externalCaptions, view.externalCaptions | 0);
   record.put(S.captionShown, view.captionShown ? 1 : 0);
   record.put(S.tellsLive, view.tellsLive | 0);
   record.put(S.decisionOpen, view.decisionOpen ? 1 : 0);
-
-  // DOCTRINE_TELLS
-  record.put(S.tellsLiveCount, view.tellsLive | 0);
 }
 
 /** The HUD-owned view object captureHudLeanInputs reads; reuse one per HUD. */
