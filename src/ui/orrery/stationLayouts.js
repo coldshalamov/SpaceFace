@@ -58,7 +58,7 @@ const S = 'html body #screens > .sx-berth.orr-station';
 const D = 'html:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station';
 const BONE = '236 230 216';
 
-const CSS = `
+const buildStyles = () => `
 /* ---- the head: one title size on every tab, a bone rule, the finder as a word ---------------- */
 ${S} .sxb-berth__name, ${S} .sxb-berth__name.k-t-hero, ${S} .sxb-berth__name.k-t-title,
 ${S} .sxb-berth__name.fh-hero, ${S} .sxb-berth__name.fh-title {
@@ -974,5 +974,5 @@ export function injectOrreryStation(doc = globalThis.document) {
   injectOrreryMobileScreens(doc);
   if (!doc?.head || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

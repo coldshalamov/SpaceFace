@@ -25,7 +25,7 @@ const SLD = 'html:root:not([data-sf-mobile="1"]) body #screens > .k-screen.of-sa
 /** SL with one class more, for the flat-system block at the end of the sheet (above the shared sheet and the filmstrip's). */
 const SLF = 'html:root:root body #screens > .k-screen.of-saveload.orr-saveload.orr-saveload.orr-saveload';
 
-const CSS = `
+const buildStyles = () => `
 /* the save-name field: a quiet hover, a focus the eye finds, a disabled state that reads.
    The crossfade rides the kit's focus-duration token, which is 0ms under the game's
    reduced-motion setting (html.sf-reduce-motion) — no motion of our own to gate. */
@@ -139,5 +139,5 @@ ${SLF} .k-word--danger { color:#ff7b6e !important; }
 `;
 
 export function injectSaveLoadLayouts(doc = globalThis.document) {
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

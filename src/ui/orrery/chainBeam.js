@@ -21,7 +21,7 @@ import { requestUiFrame, cancelUiFrame } from '../uiFrameClock.js';
 const STYLE_ID = 'orr-chain-beam-style';
 const BONE = '236 230 216';
 
-const CSS = `
+const buildStyles = () => `
 .orr-chain { position:relative; width:100%; height:100%; min-height:150px; isolation:isolate; --orr-chain-s:1; }
 .orr-chain::before { content:""; position:absolute; z-index:-1; inset:-14% -12% -14% -6%; pointer-events:none; background:radial-gradient(closest-side, rgb(6 8 11 / .8), rgb(6 8 11 / .55) 60%, rgb(6 8 11 / 0)); }
 .orr-chain > svg { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
@@ -142,7 +142,7 @@ export function createChainBeam(host, { onLayout = null } = {}) {
   const inert = { el: host, set() {}, relayout() {}, active: () => false, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-chain', 'is-off');
   const layer = svg('svg', { class: 'orr-svg', 'aria-hidden': 'true', focusable: 'false' });
   host.appendChild(layer);

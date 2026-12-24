@@ -19,7 +19,7 @@ const RIVETS = 'linear-gradient(#3a3631 0 0) left 2px top 2px / 4px 4px no-repea
   + ' linear-gradient(#3a3631 0 0) left 2px bottom 2px / 4px 4px no-repeat,'
   + ' linear-gradient(#3a3631 0 0) right 2px bottom 2px / 4px 4px no-repeat';
 
-const CSS = `
+const buildStyles = () => `
 /* FX-RESULTS-PLATE-SKIN: the fabrication reading and the blueprint rack are square riveted
    plate (2px border in #3a3631, corner rivets, square corners), with stencilled section
    headings — the same skin as the rest of the station. No shade-pool ::before lives on
@@ -192,5 +192,5 @@ ${D} .sx-ind .sx-fab-build.orr-lampkey:not(:disabled):is(:hover, :focus-visible)
 export function injectOrreryStationIndustry(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

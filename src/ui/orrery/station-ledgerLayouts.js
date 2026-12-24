@@ -16,7 +16,7 @@ const READ = `html:root ${T.slice(5)} .sx-ledger .sx-ledger__right .sx-ledger__r
 // one class deeper than stationTabsLayouts.js's desktop eligibility rules (D … .sx-ledger__right > .dust-em)
 const EM = `html:root:not([data-sf-mobile="1"]) ${T.slice(5)} .sx-ledger .sx-ledger__right > .dust-em`;
 
-const CSS = `
+const buildStyles = () => `
 @layer base {
 ${KEY(`${T} .sx-ledger .sx-ledger-first > button`)}
 ${T} .sx-ledger > .sx-ledger-first {
@@ -78,5 +78,5 @@ ${READ}::before { content:none !important; display:none !important; }
 export function injectOrreryStationLedger(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

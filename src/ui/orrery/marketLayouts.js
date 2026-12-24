@@ -111,7 +111,7 @@ const RULE_H = 'repeating-linear-gradient(90deg, rgb(236 230 216 / .34) 0 1.5px,
   + ' linear-gradient(rgb(236 230 216 / .55), rgb(236 230 216 / .55)) 0 100% / 100% 2px no-repeat,'
   + ' linear-gradient(rgb(236 230 216 / .27), rgb(236 230 216 / .27)) 0 100% / 100% 7px no-repeat';
 
-const CSS = `
+const buildStyles = () => `
 /* ---- the Ladder: the exchange as a rail of goods, the Hand at the chosen one ------------------- */
 ${M} .sx-mkt-browser { position:relative; }
 ${M} .sx-mkt-browser__mode { margin:0 !important; padding-right:min(46%, 230px) !important; min-height:30px; display:flex !important; align-items:flex-end; }
@@ -641,7 +641,7 @@ const compactBerth = (M, MQ) => `
   ${M} .sx-qty .sx-qty__b[data-q]::before, ${M} .sx-qty .sx-qty__b[data-q]::after { content:none !important; }
 }
 `;
-const CSS_TAIL = `
+const marketTail = () => `
 /* …in that 96px dial QUANTITY (~95px at the label's width and tracking) sat across the ring's lower
    arc, and "› QUOTE BREAKDOWN" took two lines, so at 960×540 the console ran 14px past the stage and
    BUY 1 / SELL were cut off under it. The number rides 4px higher and QUANTITY sets at the plain
@@ -1203,5 +1203,5 @@ ${M} .so-trade-breakdown[open] .sx-trade__rows > li > .k-row__num { flex:1 1 aut
 export function injectOrreryMarket(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS + compactBerth(M, '(max-width:1100px) and (max-height:800px)') + compactBerth(MD, NARROW_TALL) + CSS_TAIL);
+  ensureStyle(doc, STYLE_ID, () => buildStyles() + compactBerth(M, '(max-width:1100px) and (max-height:800px)') + compactBerth(MD, NARROW_TALL) + marketTail());
 }

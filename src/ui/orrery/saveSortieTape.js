@@ -19,7 +19,7 @@ import { labelCaseLine } from '../labelCase.js';
 const STYLE_ID = 'sf-orrery-sortie-tape-style';
 const BONE = '236 230 216';
 
-const CSS = `
+const buildStyles = () => `
 .orr-tape { position:relative; display:block; outline:none; touch-action:none; user-select:none; cursor:ew-resize; }
 .orr-tape[aria-disabled="true"] { cursor:default; }
 .orr-tape__stops { position:absolute; left:0; top:0; width:100%; height:100%; pointer-events:none; }
@@ -87,7 +87,7 @@ export function createSortieTape({ host, onScrub = null } = {}) {
   const doc = (host && host.ownerDocument) || globalThis.document;
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return INERT;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-tape');
   // the tape is a group of stops (the launch, each moment, the loss): a keyboard walks them with the
   // arrows, a controller's d-pad with the shared spatial move, a pointer drags anywhere along it

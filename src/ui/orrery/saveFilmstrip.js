@@ -26,7 +26,7 @@ import { injectOrrery } from './tokens.js';
 const STYLE_ID = 'sf-orrery-savefilm-style';
 const BONE = '232 226 212';
 
-const CSS = `
+const buildStyles = () => `
 .orr-film__rail { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:0; }
 .orr-film__rail .orr-film__band { fill:none; stroke-width:18; opacity:.07; }
 .orr-film__rail .orr-film__core { fill:none; stroke-width:2; }
@@ -91,7 +91,7 @@ export function createSaveFilmstrip({ host, frameSel = '.sf-slot-frame', berthSe
   const doc = (host && host.ownerDocument) || globalThis.document;
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return INERT;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 
   const gradId = `orr-film-grad-${++gradSeq}`;
   const layer = svg('svg', { class: 'orr-svg orr-film__rail', 'aria-hidden': 'true', focusable: 'false' });

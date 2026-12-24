@@ -99,7 +99,7 @@ export function settingEffect(label, value = '', settings = {}) {
   return lines[k] || '';
 }
 
-const CSS = `
+const buildStyles = () => `
 .orr-set-preview { position:relative; min-width:0; min-height:0; display:grid; grid-template-rows:auto minmax(0, 1fr) auto; row-gap:16px;
   color:rgb(${BONE}); pointer-events:none; }
 /* promise-scale hairline card (ui-polish-399): one quiet edge round legend + instrument, no shade pool.
@@ -650,7 +650,7 @@ const schemeName = (settings) => {
 export function createSettingsPreview(doc = globalThis.document) {
   if (!doc || typeof doc.createElementNS !== 'function' || typeof doc.createElement !== 'function' || !doc.head) return null;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   const el = doc.createElement('section');
   el.className = 'orr-set-preview';
   el.setAttribute('aria-hidden', 'true');

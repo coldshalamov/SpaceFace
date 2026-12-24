@@ -42,7 +42,7 @@ const f = (n) => Math.round(n * 100) / 100;
 /** A stable phase in [0, 1) from a key (FNV-1a): cosmetic staggering without Math.random. */
 const phaseOf = (key) => { let h = 2166136261; for (let i = 0; i < key.length; i += 1) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 1000) / 1000; };
 
-const CSS = `
+const buildStyles = () => `
 .con-sky { position:absolute; inset:0; isolation:isolate; overflow:hidden; cursor:grab; touch-action:none; }
 .con-sky.is-dragging { cursor:grabbing; }
 /* a moved sky is a map under glass: it fades out under the screen's heading and at the frame's edges */
@@ -641,7 +641,7 @@ export function createConstellation(host, { onPick = null, measure = null, wrap 
   const inert = { el: host, set() {}, choose() {}, focusChosen() {}, sweepInto() {}, relayout() {}, arrive() {}, setActive() {}, button: () => null, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('con-sky', 'is-off');
   const layer = svg('svg', { class: 'orr-svg con-sky__svg', 'aria-hidden': 'true', focusable: 'false' });
   const starLayer = doc.createElement('div');

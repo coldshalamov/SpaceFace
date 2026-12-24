@@ -60,7 +60,7 @@ const SCROLL_FACE = 'background:transparent !important; border-radius:0 !importa
 const INDEX_EDGE = `border:0 !important; border-right:1px solid ${LINE_SOFT} !important;`;
 const RACK = '.dp-work__index.dp-frame__scroll.sx-ind__list';
 
-const CSS = `
+const buildStyles = () => `
 /* ==== shared finish vocabulary (--dp-fin-*) across the whole station ========================== */
 ${S} { font-synthesis:none; font-variant-numeric:tabular-nums; }
 ${S} :where(*) { text-shadow:none !important; }
@@ -341,7 +341,7 @@ export function injectOrreryStationFlat(doc = globalThis.document) {
   injectOrrery(doc);
   // ensureStyle returns null when the sheet is already in this document: its keep-last observer is
   // already watching <head>, so a second station or ship-screen mount must not stack another one.
-  const sheet = ensureStyle(doc, STYLE_ID, CSS);
+  const sheet = ensureStyle(doc, STYLE_ID, buildStyles);
   if (!sheet) return;
   // a tab sheet injected the first time its tab renders lands after this one; move back to the end so the
   // flat system stays the top layer at equal specificity

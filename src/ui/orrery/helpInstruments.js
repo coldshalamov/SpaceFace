@@ -43,7 +43,7 @@ const LABEL = 'font-family:var(--dp-face-label, "Archivo"); font-stretch:112%; f
 const BODY = 'font-family:var(--dp-face-body, "Instrument Sans"), system-ui, sans-serif;';
 const f = (n) => Math.round(n * 100) / 100;
 
-const CSS = `
+const buildStyles = () => `
 .orr-hi-svg { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
 .orr-hi-svg .orr-hi__band { fill:none; stroke:rgb(${BONE} / var(--orr-band-a, .3)); stroke-linecap:butt; }
 .orr-hi-svg .orr-hi__edge { fill:none; stroke:rgb(${BONE} / .58); stroke-width:1.6px; }
@@ -338,7 +338,7 @@ export function createLoopOrrery(host, { loops = [], onPick = () => {} } = {}) {
   const inert = { set() {}, dispose() {} };
   if (!doc || !loops.length) return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-hloop', 'is-off');
   const n = loops.length;
   const STEP = 360 / n;
@@ -647,7 +647,7 @@ export function createHullDial(host, { maxima = {} } = {}) {
   const inert = { set() {}, dispose() {} };
   if (!doc) return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-hdial', 'is-off');
   const pool = doc.createElement('i'); pool.className = 'orr-hdial__pool';
   const under = svg('svg', { class: 'orr-hi-svg', 'aria-hidden': 'true', focusable: 'false' });
@@ -903,7 +903,7 @@ export function createPriceDial(host, { items = [], glyph = () => '', onPick = (
   const inert = { set() {}, dispose() {} };
   if (!doc || !items.length) return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-hpdial', 'is-off');
   host.tabIndex = 0;
   host.setAttribute('role', 'slider');
@@ -1160,7 +1160,7 @@ export function createOreMix(host, { asteroids = [], ores = [], onPickRock = () 
   const inert = { set() {}, dispose() {} };
   if (!doc || !asteroids.length) return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   const box = doc.createElement('div');
   box.className = 'orr-hmix is-off';
   host.appendChild(box);

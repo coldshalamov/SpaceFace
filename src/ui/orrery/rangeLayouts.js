@@ -21,7 +21,7 @@ const T = `${R} #sf-range`;
 // one class more than the in-file sheet's desktop rules (range.js), for the flat-system block below
 const TX = `${R}:root #sf-range`;
 
-const CSS = `
+const buildStyles = () => `
 /* ui-polish-365: densify short desktop ≤1100 × ≤500 (covers 651/700/801×461). The in-file
    very-short band stopped at max-height:460, so 461 kept the ≤640 packing — title ~185px and a
    five-row ladder — and pushed RULES / BESTIARY / CLOSE + the run gauge off the foot while the
@@ -125,5 +125,5 @@ ${TX} .sf-range__run :is(.sf-range__run-best, .sf-range__run-clock) { color: #f2
 
 /** Idempotent: the Range mounts once per bench/session; the densify sheet lands once per doc. */
 export function injectRangeLayouts(doc = globalThis.document) {
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

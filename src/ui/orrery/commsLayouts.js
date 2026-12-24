@@ -8,7 +8,7 @@ const STYLE_ID = 'sf-orrery-comms';
 const F = 'html body #sf-commsfan';
 const D = 'html body .sf-drawer--haildeck';
 
-const CSS = `
+const buildStyles = () => `
 ${F} { box-sizing:border-box; width:min(380px,calc(100vw - 32px));
   /* Above the flight vitals at desktop heights. Short screens centre it below. */
   bottom:max(270px, 28vh); max-height:calc(95dvh - 270px);
@@ -120,6 +120,6 @@ ${D} :is(.sf-drawer__verb, .sf-drawer__x):focus-visible { outline:2px solid var(
 export function injectCommsLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   injectMenuSlip(doc);
 }

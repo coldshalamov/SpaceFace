@@ -22,7 +22,7 @@ const BODY = 'font-family:var(--dp-face-body, "Instrument Sans"), system-ui, san
 const PLAIN = 'background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; clip-path:none !important; border-radius:0 !important;';
 const DISPLAY = 'font-family:var(--dp-face-display, "Archivo") !important; font-stretch:125% !important; font-variation-settings:"wdth" 125, "wght" 800 !important; font-weight:800 !important;';
 
-const CSS = `
+const buildStyles = () => `
 /* the screen: the title band over one stage row (the dial and its reading) */
 ${S} { --fp-s:max(1, var(--k-s, 1)); grid-template-columns:minmax(0, 1fr) !important; grid-template-rows:auto minmax(0, 1fr) !important; grid-template-areas:"title" "stage" !important;
   row-gap:clamp(14px, 2.6vh, 36px) !important; padding-bottom:calc(var(--k-margin) * .55) !important; padding-top:calc(var(--k-margin) * .7) !important; }
@@ -334,5 +334,5 @@ ${SF} .fp-answer .k-word:not(.orr-lampkey)[aria-disabled="true"] { background:#1
 export function injectFootprintLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

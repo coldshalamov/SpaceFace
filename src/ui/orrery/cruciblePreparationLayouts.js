@@ -8,7 +8,7 @@ import { injectOrrery } from './tokens.js';
 const BONE = '236 230 216';
 const VOID = '5 7 10';
 const D = 'html body #screens > .k-screen.orr-crucible.sf-crucible-door.orr-preparation[data-prep-step]';
-const CSS = `
+const buildStyles = () => `
 ${D} .orr-prep-daily { color:rgb(255 255 255 / .66); font:500 14px var(--dp-face-read, "Instrument Sans"),sans-serif; margin:8px 0 12px; }
 ${D} .orr-cabinet-preview { position:absolute; top:14px; right:14px; width:min(78%, 360px); max-width:360px; padding:8px 10px; z-index:3; pointer-events:none; border:1px solid rgb(255 255 255 / .36); border-top:2px solid rgb(255 255 255 / .66); border-radius:2px; background:rgb(27 27 28 / .85); box-shadow:0 10px 24px rgb(0 0 1 / .6); }
 ${D} .orr-cabinet-preview[hidden] { display:none !important; }
@@ -462,5 +462,5 @@ html body #screens#screens > .k-screen.orr-crucible.sf-crucible-door:not([data-d
 export function injectCruciblePreparation(doc = globalThis.document) {
   if (!doc?.head || doc.getElementById('orr-crucible-preparation-style')) return;
   injectOrrery(doc);
-  ensureStyle(doc, 'orr-crucible-preparation-style', CSS);
+  ensureStyle(doc, 'orr-crucible-preparation-style', buildStyles);
 }

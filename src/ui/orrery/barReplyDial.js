@@ -22,7 +22,7 @@ import { voicePhrases } from './waveform.js';
 const STYLE_ID = 'orr-bardial-style';
 const BONE = '236 230 216';
 
-const CSS = `
+const buildStyles = () => `
 /* the dial has body: a luminous band (about 2.5:1 on the glass) under a 2px core, ticks cut through it */
 .orr-voicearc .orr-bardial__band { fill:none; stroke:rgb(${BONE} / .3); stroke-width:9px; stroke-linecap:butt; }
 .orr-voicearc .orr-bardial__core { fill:none; stroke:rgb(${BONE} / .62); stroke-width:2px; stroke-linecap:butt; }
@@ -73,7 +73,7 @@ export function createReplyDial(voice, { replies = [], R = 0, angles = null, foc
   if (!voice || !voice.layer || !replies.length) return null;
   const doc = voice.layer.ownerDocument;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   const { cx, cy, r, from, to, n, scale } = voice;
   const rad = R > 0 ? R : voice.reach + 26 + 10 * scale;
   const leanOf = (i) => (Array.isArray(leans) ? (leans[i] > 0 ? 1 : leans[i] < 0 ? -1 : 0) : 0);

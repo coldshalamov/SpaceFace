@@ -1052,7 +1052,7 @@ html.sf-reduce-motion :is(${S}, ${C}) > .orr-spot { transition:none; }
 @media (forced-colors: active) { :is(${S}, ${C}) > .orr-spot { display:none; } }
 `;
 
-const CSS = `${SPOT_CSS}
+const buildStyles = () => `${SPOT_CSS}
 ${SETTINGS_CSS}
 ${CREDITS_CSS}
 ${SCROLL_EXTENT_CSS}`;
@@ -1061,7 +1061,7 @@ export function injectOrrerySettings(doc = globalThis.document) {
   injectOrreryMobileScreens(doc);
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }
 
 // The pane is a kit scrolling stack bounded by its stage track: no JS fold cuts its height

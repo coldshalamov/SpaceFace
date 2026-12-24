@@ -18,7 +18,7 @@ const BONE = '232 226 212';
 // widest side numeral the starters produce ("5.5k" + " wu/s") — reserved so the fit never
 // measures the per-frame reading.
 const NUM_RESERVE = 92;
-const CSS = `
+const buildStyles = () => `
 .orr-hullring { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
 .orr-hullring__track { fill:none; stroke:rgb(${BONE} / .26); stroke-width:1.2; }
 .orr-hullring__ticks { fill:none; stroke:rgb(${BONE} / .34); stroke-width:1; }
@@ -57,7 +57,7 @@ export function createHullRing({ host, anchor } = {}) {
     return { paint() {}, layout() {}, dispose() {} };
   }
   injectOrrery();
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   const layer = svg('svg', { class: 'orr-svg orr-hullring', 'aria-hidden': 'true', style: '--orr-w-band:9px; --orr-band-a:.1' });
   host.appendChild(layer);
   let stats = null;

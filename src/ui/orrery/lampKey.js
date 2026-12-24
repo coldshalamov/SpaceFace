@@ -28,7 +28,7 @@ const RADIUS = 2;
 /** the last stretch of the perimeter before the cut, where the hold commits */
 const COMMIT_LEN = 40;
 
-const CSS = `
+const buildStyles = () => `
 .orr-lampkey { position:relative; display:inline-flex !important; align-items:center; gap:0; min-height:44px !important; height:auto !important;
   padding:0 22px !important; margin:0; border:0 !important; border-radius:${RADIUS}px !important; background:none !important; box-shadow:none !important; clip-path:none !important;
   color:var(--dp-fin-lamp-ink, #1c1406) !important; cursor:pointer; overflow:visible !important; isolation:isolate; text-shadow:none !important;
@@ -119,7 +119,7 @@ html.sf-reduce-motion .orr-lampkey::after { animation:none; }
 export function injectLampKey(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, LAMPKEY_STYLE_ID, CSS);
+  ensureStyle(doc, LAMPKEY_STYLE_ID, buildStyles);
 }
 
 /** The key's silhouette in the ring's own box (which stands RING_OUT outside the field on every side). */

@@ -47,7 +47,7 @@ const W = 'html body .sf-wradial';
 // phone tier (scale .72 + its own type compensation) does.
 const NARROW = '@media (max-width:1400px) and (min-width:761px) and (min-height:561px)';
 
-const CSS = `
+const buildStyles = () => `
 /* ── wingman dial: the condensed tier holds the 12px floor on composited pixels ─────────────── */
 ${NARROW} {
   ${W} { --wr-type:15px; }
@@ -114,5 +114,5 @@ export function syncRadialOwnsFrame(doc = globalThis.document) {
 export function injectFlightRadialsLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

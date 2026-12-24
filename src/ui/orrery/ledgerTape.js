@@ -21,7 +21,7 @@ const STYLE_ID = 'orr-ledger-tape-style';
 const BONE = '236 230 216';
 const THREAT_TYPES = new Set(['loss', 'scar', 'patch']);
 
-const CSS = `
+const buildStyles = () => `
 .orr-ltape { position:relative; display:block; width:100%; min-height:120px; isolation:isolate; }
 /* a dissolved pool under the whole tape: the lit set never runs through its figures */
 .orr-ltape::before { content:""; position:absolute; z-index:-1; inset:-26px -34px -8px -34px; pointer-events:none;
@@ -109,7 +109,7 @@ export function createLedgerTape(host, { onPick = null, purseHost = null, readin
   const inert = { el: host, set() {}, relayout() {}, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-ltape', 'is-off');
   const layer = svg('svg', { class: 'orr-svg orr-ltape__svg', 'aria-hidden': 'true', focusable: 'false' });
   host.appendChild(layer);

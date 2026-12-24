@@ -42,7 +42,7 @@ const REST_MARK = '.orr-cluster .orr-cluster__key[data-power]:not(.is-armed):not
 const ANSWERING = '.orr-cluster .orr-cluster__key:hover:not(.is-cooldown):not(.is-locked):not(.is-empty)';
 const ANSWERING_NODE = '.orr-cluster .orr-cluster__key.is-node:hover:not(.is-cooldown):not(.is-locked):not(.is-empty)';
 
-const CSS = `
+const buildStyles = () => `
 /* ---- 1. rest light: warm bone, the law of the instrument ---------------------------------------- */
 ${REST_MARK} { color:var(--dp-ink, #e8e2d4); }
 /* collapsed nodes keep their quieter mark (flightCluster sets .66); the unfolded key is full */
@@ -90,5 +90,5 @@ html.sf-reduce-motion .orr-cluster .orr-cluster__key svg { transition:none !impo
 export function injectPowerRailLayouts(doc = globalThis.document) {
   if (!doc || !doc.head || typeof doc.getElementById !== 'function' || typeof doc.createElement !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

@@ -28,7 +28,7 @@ export function crestUrl(factionId) {
   return id ? `${CREST_ROOT}faction_${id}.webp` : '';
 }
 
-const CSS = `
+const buildStyles = () => `
 .orr-crestorbit { position:relative; width:100%; height:100%; min-height:240px; isolation:isolate; }
 .orr-crestorbit::before { content:""; position:absolute; z-index:-1; left:50%; top:50%; width:112%; height:112%; transform:translate(-50%, -50%); pointer-events:none;
   background:radial-gradient(closest-side, rgb(6 8 11 / .8), rgb(6 8 11 / .58) 58%, rgb(6 8 11 / 0)); }
@@ -160,7 +160,7 @@ export function createCrestOrbit(host, { crestSize = 50, centreSize = 150 } = {}
   const inert = { el: host, set() {}, relayout() {}, active: () => false, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-crestorbit', 'is-off');
   const layer = svg('svg', { class: 'orr-svg', 'aria-hidden': 'true', focusable: 'false' });
   host.appendChild(layer);

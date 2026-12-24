@@ -19,7 +19,7 @@ const BONE = '236 230 216';
 // one class deeper than stationTabsLayouts.js selectors, so same-property overrides win ties
 const ROW = `${T} .sx-fac__rows .sx-fac-row`;
 
-const CSS = `
+const buildStyles = () => `
 /* ==== RUGGEDIZED METAL-AND-GLASS FACTIONS TACTICAL TERMINAL ================================= */
 /* Fix broken 2-column grid in .sx-fac__stage: syncScrollExtent(stageEl) inserts <i class="orr-extent">
    as first child of .sx-fac__stage, which occupied Grid Column 1 Row 1, pushed .orr-fac-orbit into
@@ -200,5 +200,5 @@ ${T} .sx-fac__stage[data-overflow="0"] { -webkit-mask-image:none; mask-image:non
 export function injectOrreryStationFactions(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

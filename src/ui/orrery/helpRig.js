@@ -98,7 +98,7 @@ export function rigParts(marks, hullId = 'ship_kestrel') {
   };
 }
 
-const CSS = `
+const buildStyles = () => `
 .orr-hrig { position:relative; width:100%; height:100%; min-height:260px; isolation:isolate; user-select:none; -webkit-user-select:none; }
 .orr-hrig.is-off > :not(.orr-hrig__foot) { display:none; }
 .orr-hrig__pool { position:absolute; pointer-events:none; border-radius:50%; z-index:0;
@@ -337,7 +337,7 @@ export function createControlsRig(host, { onPreview = null, onDevice = null, pad
   };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-hrig', 'is-off');
 
   const pool = doc.createElement('i'); pool.className = 'orr-hrig__pool';

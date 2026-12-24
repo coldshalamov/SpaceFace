@@ -31,7 +31,7 @@ const KEYS = `
 const DOOR_ROOMS = [['contracts', 'dispatch-hall', '28% 12%'], ['market', 'trade-floor', '50% 6%'], ['shipworks', 'dry-dock', '22% 12%'], ['bar', 'bar-room', '30% 14%'], ['industry', 'works-floor', '50% 30%']]
   .map(([door, room, at]) => `${HUB} .sx-cc-door[data-cc-door="${door}"] { --room:url("${placeUrl(room)}"); --room-at:${at}; }`).join('\n');
 
-const CSS = `
+const buildStyles = () => `
 ${DOOR_ROOMS}
 @layer base {
 ${ANY} .sx-seller { display:flex; align-items:center; gap:16px; font:600 clamp(16px,1.5vw,24px)/1.25 var(--dp-face-read); color:#f6f1e4; }
@@ -393,4 +393,4 @@ ${WIDE} {
 @keyframes sf-door-name { from { translate:-34px 0; opacity:0; } to { translate:0 0; } }
 `;
 
-export function injectStationPlaceLayouts(doc = globalThis.document) { return ensureStyle(doc, 'sf-station-place-style', fitUnits(CSS) + roomScale('.sx-berth.orr-station', 1)); }
+export function injectStationPlaceLayouts(doc = globalThis.document) { return ensureStyle(doc, 'sf-station-place-style', () => fitUnits(buildStyles()) + roomScale('.sx-berth.orr-station', 1)); }

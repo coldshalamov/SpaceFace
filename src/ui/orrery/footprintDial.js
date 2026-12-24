@@ -178,7 +178,7 @@ export function timeToValue(rd, value) {
   return acc;
 }
 
-const CSS = `
+const buildStyles = () => `
 .fp-dial { position:relative; width:100%; height:100%; min-width:0; min-height:0; isolation:isolate; touch-action:none; user-select:none; -webkit-user-select:none; }
 .fp-dial.is-dragging { cursor:grabbing; }
 .fp-dial__pool { position:absolute; border-radius:50%; pointer-events:none; z-index:-1;
@@ -422,7 +422,7 @@ export function createHeatDial(host, { onTrace = null, onEnter = null } = {}) {
   const doc = host && host.ownerDocument;
   if (!doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return INERT;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('fp-dial');
   host.classList.toggle('is-hint-retired', hintRetired);
 

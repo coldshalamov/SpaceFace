@@ -47,7 +47,7 @@ const LM = 22;
 const STAGGER = [0.9, 0, -0.45, 0.5];
 const wrap180 = (a) => { let x = a % 360; if (x > 180) x -= 360; if (x <= -180) x += 360; return x; };
 
-const CSS = `
+const buildStyles = () => `
 .con-morr { position:absolute; inset:0; isolation:isolate; }
 .con-morr.is-off > * { display:none !important; }
 .con-morr__pool { position:absolute; z-index:-1; left:var(--mo-cx, 50%); top:var(--mo-cy, 50%); width:var(--mo-pool, 900px); height:var(--mo-pool, 900px);
@@ -250,7 +250,7 @@ export function createMedalOrrery(host, { onPick = null, onEdge = null, glyph = 
   const inert = { el: host, list: null, set() {}, choose() {}, focusChosen() {}, arrive() {}, strike() {}, button: () => null, dispose() {} };
   if (!host || !doc || typeof doc.createElement !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('con-morr', 'is-off');
   const canDraw = typeof doc.createElementNS === 'function';
   const pool = doc.createElement('div');
@@ -889,7 +889,7 @@ export function createWordScale(wrap, list, { counts = null } = {}) {
   const inert = { update() {}, dispose() {} };
   if (!wrap || !list || !doc || typeof doc.createElementNS !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   wrap.classList.add('con-wordscale');
   const face = svg('svg', { class: 'orr-svg con-wordscale__face', 'aria-hidden': 'true', focusable: 'false' });
   wrap.appendChild(face);

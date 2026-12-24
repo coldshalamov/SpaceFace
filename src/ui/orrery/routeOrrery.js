@@ -24,7 +24,7 @@ const STYLE_ID = 'orr-route-orrery-style';
 const BONE = '236 230 216';
 const CAPTION_HEIGHT = 36;
 
-const CSS = `
+const buildStyles = () => `
 .orr-route { position:relative; width:100%; height:100%; min-height:200px; isolation:isolate; --orr-route-caption-height:${CAPTION_HEIGHT}px; }
 /* a pool of shade under the instrument, no edge: its rest light survives a lit set behind it */
 .orr-route::before { content:""; position:absolute; z-index:-1; left:50%; top:50%; width:118%; height:118%; transform:translate(-50%, -50%); pointer-events:none;
@@ -174,7 +174,7 @@ export function createRouteOrrery(host, { maxRings = 3, caption: captionMode = '
   const inert = { el: host, set() {}, relayout() {}, active: () => false, dispose() {} };
   if (!host || !doc || typeof doc.createElementNS !== 'function' || typeof host.getBoundingClientRect !== 'function') return inert;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
   host.classList.add('orr-route', 'is-off');
   if (captionMode === 'tether') host.classList.add('is-tether');
 

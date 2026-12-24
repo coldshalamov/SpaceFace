@@ -19,7 +19,7 @@ const TAB = `${T} .k-panel.sx-ct`;
 // the same tab in a desktop window (a phone's mobile sheet owns its own one-scroll column)
 const DTAB = 'html:root:not([data-sf-mobile="1"]) body #screens > .sx-berth.orr-station .k-panel.sx-ct';
 
-const CSS = `
+const buildStyles = () => `
 /* ui-polish-402: the contract dossier wears the promise-scale hairline card (1px bone ~18% / radius 10 /
    faint fill / padded), the factions reading's grammar (ui-polish-401). The shade-pool ::before that
    stationTabsLayouts.js paints under the dossier stands down. One class deeper than that sheet
@@ -151,5 +151,5 @@ ${TAB} .orr-ct-scale__blade.is-high rect { fill: var(--dp-danger, #ff5038); }
 export function injectOrreryStationContracts(doc = globalThis.document) {
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }

@@ -91,7 +91,7 @@ const LABEL = 'font-family:var(--dp-face-label, "Archivo") !important; font-stre
 const PLAIN = 'background:none !important; border:0 !important; border-image:none !important; box-shadow:none !important; clip-path:none !important;';
 const HAND = 'clip-path:polygon(0 0, 100% 50%, 0 100%, 26% 50%) !important;';
 
-const CSS = `
+const buildStyles = () => `
 /* ---- the jig: where the hull has a drawing, the stage is the drawing in its dial ---------------- */
 ${W} .orr-sw-jig { position:absolute; inset:0 0 34px 0; z-index:3; }
 @media (max-height:800px) {
@@ -1937,5 +1937,5 @@ export function injectOrreryShipworks(doc = globalThis.document) {
   injectOrreryMobileScreens(doc);
   if (!doc?.head || typeof doc.createElement !== 'function' || typeof doc.getElementById !== 'function') return;
   injectOrrery(doc);
-  ensureStyle(doc, STYLE_ID, CSS);
+  ensureStyle(doc, STYLE_ID, buildStyles);
 }
