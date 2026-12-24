@@ -388,47 +388,6 @@ export class Sg02DynamicBodyOwner {
     return slot >= 0 && world.isLive(slot) && world.entityIds[slot] === entity.id;
   }
 
-  syncFromEntities(entities = []) {
-    if (!this._bodyPlugins.custody.mutationReady(this)) return false;
-    this._poseReseed = false;
-    this._clearPosePendingRows();
-    this._syncSerial++;
-    const live = this._liveEntityIds;
-    live.clear();
-    let count = 0;
-    for (const entity of entities) {
-      if (!entity || entity.alive === false || entity.physicsBody === false) continue;
-      if (entity.type === 'projectile') continue; // flown by physics._integrateProjectiles, never a Rapier body
-      if (this._playerNativeRebuildBackedOff(entity)) {
-        live.add(entity.id);
-        count++;
-        continue;
-      }
-      let spec = null;
-      try {
-        spec = resolvePhysicsBodySpec(entity);
-      } catch (error) {
-        if (isNativeModuleTrap(error)) throw error;
-        live.add(entity.id);
-        count++;
-        this._queuePreEngineSpecFailure(entity, error);
-        continue;
-      }
-      if (!spec || !(spec.radius > 0)) continue;
-      live.add(entity.id);
-      count++;
-      this._syncRecord(entity, spec);
-    }
-
-    for (const [id, rec] of this.records) {
-      if (!live.has(id)) {const world=this.world;this._removeRecord(id, rec, {orchardResidency:true});if(this.world!==world)return false;}
-    }
-    resumeSuspendedAttachments(this, live);
-    this._staticLayerVersion = null;
-    this._writeSyncDiagnostics('full', count, 0, 0, -1);
-    this._bodyPlugins.afterSync(this);
-  }
-
   /** A scripted teleport of a live body (physics' world:playerRelocated seam): push the entity's
    * pose into its native body now instead of at the next sync, so no step in between can write
    * the body's old pose back over it. False when the entity has no current record here. */
@@ -501,9 +460,13 @@ export class Sg02DynamicBodyOwner {
     return result;
   }
 
-  // Stepped twin of syncFromEntities: identical mint/removal/resume order, with a
-  // yield every `yieldEvery` collider mints so a mature save's rebuild paces across
-  // presented beats instead of one atomic WASM-build span inside the veil window.
+  syncFromEntities(entities = []) {
+    // With no yield boundary the first next() completes the entire pass.
+    return this.syncFromEntitiesSteps(entities, Infinity).next().value;
+  }
+
+  // The ordinary full rebuild and paced load share admission order, quarantine,
+  // removal and tether resumption. Pacing only pauses between admitted records.
   *syncFromEntitiesSteps(entities = [], yieldEvery = 16) {
     if (!this._bodyPlugins.custody.mutationReady(this)) return false;
     this._poseReseed = false;
@@ -536,16 +499,27 @@ export class Sg02DynamicBodyOwner {
       live.add(entity.id);
       count++;
       this._syncRecord(entity, spec);
-      if (++minted % every === 0) yield;
+      if (++minted === every) {
+        minted = 0;
+        yield;
+      }
     }
 
     for (const [id, rec] of this.records) {
-      if (!live.has(id)) {const world=this.world;this._removeRecord(id, rec, {orchardResidency:true});if(this.world!==world)return false;}
+      if (!live.has(id) && !this._removeAbsentRecord(id, rec)) return false;
     }
     resumeSuspendedAttachments(this, live);
     this._staticLayerVersion = null;
     this._writeSyncDiagnostics('full', count, 0, 0, -1);
     this._bodyPlugins.afterSync(this);
+  }
+
+  // Orchard recovery can install a new world while releasing a record. Never
+  // continue a sweep over the old world's rows after that handoff.
+  _removeAbsentRecord(id, rec) {
+    const world = this.world;
+    this._removeRecord(id, rec, { orchardResidency: true });
+    return this.world === world;
   }
 
   syncFromEntityLayers(staticEntities = [], dynamicEntities = [], staticVersion = 0, orderedEntities = null, options = null) {
@@ -617,7 +591,10 @@ export class Sg02DynamicBodyOwner {
       }
       for (const [id, rec] of this.records) {
         if (!rec.spec.dynamic && !staticLive.has(id)) {
-          const world=this.world;this._removeRecord(id, rec, {orchardResidency:true});if(this.world!==world){this._mintBudget=null;this._removeBudget=null;return false;}
+          if (!this._removeAbsentRecord(id, rec)) {
+            this._mintBudget = this._removeBudget = null;
+            return false;
+          }
         }
       }
       this._staticLayerVersion = this._deferredStaticLayer ? null : version;
@@ -711,7 +688,10 @@ export class Sg02DynamicBodyOwner {
     if (!matchedDynamicRoster || liveCount !== this.dynamicRecords.size) {
       for (const [id, rec] of this.records) {
         if (rec.spec.dynamic && !this._dynamicLiveThisPass(id, rec)) {
-          const world=this.world;this._removeRecord(id, rec, {orchardResidency:true});if(this.world!==world){this._mintBudget=null;this._removeBudget=null;return false;}
+          if (!this._removeAbsentRecord(id, rec)) {
+            this._mintBudget = this._removeBudget = null;
+            return false;
+          }
         }
       }
     }
