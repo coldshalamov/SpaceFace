@@ -1440,26 +1440,10 @@ function emitCloakFadeContact(state, self, other, kind, now, attachmentIndex, fr
   const confidence = Math.max(0, track.conf * fraction);
   const hostile = isHostileForAI(state, self, other);
   const base = cacheOwner._contactBaseFor(other, attachmentIndex, kind);
-  const threat = threatFor(state, self, other, hostile);
-  const ghostPos = freeze({ x: track.x + track.vx * age, z: track.z + track.vz * age });
-  const ghostVel = freeze({ x: track.vx, z: track.vz });
-  if (records) {
-    const rec = fillSensorContact(ensureSensorContactRecord(records, out.length), base, confidence, threat, hostile);
-    rec.pos = ghostPos;
-    rec.vel = ghostVel;
-    rec.visible = false;
-    out.push(rec);
-  } else {
-    out.push({
-      ...base,
-      pos: ghostPos,
-      vel: ghostVel,
-      visible: false,
-      confidence,
-      threat,
-      hostile,
-    });
-  }
+  const ghost = writeContact(out, records, base, other, confidence, hostile);
+  ghost.pos = freeze({ x: track.x + track.vx * age, z: track.z + track.vz * age });
+  ghost.vel = freeze({ x: track.vx, z: track.vz });
+  ghost.visible = false;
 }
 
 function pruneCloakTrackMap(tracks, now) {
@@ -1480,58 +1464,15 @@ function pruneCloakTrackLedger(ledger, now) {
   }
 }
 
-function makeSensorContactRecord() {
-  const record = {
-    id: null,
-    kind: null,
-    team: null,
-    classification: null,
-    pos: null,
-    vel: null,
-    radius: 0,
-    planarRadius: 0,
-    alive: true,
-    valid: true,
-    visible: true,
-    targetId: null,
-    ownerId: null,
-    disabled: false,
-    tumbling: false,
-    tethered: false,
-    exposed: false,
-    ownedBySelf: false,
-    objectiveValue: 0,
-    massClass: 1,
-    operationalMassBand: null,
-    mobilityBand: null,
-    cargoBand: null,
-    tetherabilityBand: null,
-    tags: null,
-    confidence: 0,
-    threat: 0,
-    hostile: false,
-    fortifyTarget: false,
-  };
-  Object.defineProperty(record, POOLED_SENSOR_CONTACT, { value: true });
-  return record;
-}
-
-function ensureSensorContactRecord(records, index) {
-  let rec = records[index];
-  if (rec) return rec;
-  rec = makeSensorContactRecord();
-  records[index] = rec;
-  return rec;
-}
-
-/** Fill a retained contact record from a cached base + observer-relative fields (no object spread). */
-function fillSensorContact(out, base, confidence, threat, hostile) {
-  copySensorContactFields(out, base, confidence, threat, hostile);
-  // Drop tether-only keys so recycled slots match spread-alloc shape (no undefined own props).
-  if ('attachmentId' in out) delete out.attachmentId;
-  if ('sourceSocketId' in out) delete out.sourceSocketId;
-  if ('targetSocketId' in out) delete out.targetSocketId;
-  return out;
+// Entity observations own their slots. Tether contacts are appended separately.
+function writeContact(out, records, base, target, confidence, hostile, index = out.length) {
+  const threat = hostile ? threatFor(target) : 0;
+  const contact = records
+    ? records[index] ??= Object.defineProperty({}, POOLED_SENSOR_CONTACT, { value: true })
+    : {};
+  copySensorContactFields(contact, base, confidence, threat, hostile);
+  out[index] = contact;
+  return contact;
 }
 
 function hasActiveCloakRuntime(state, other) {
@@ -1617,17 +1558,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
       if (wing) wing.base[ci] = base;
     }
     const confidence = confidenceFor(Math.sqrt(distanceSq), range, confidenceScale);
-    const threat = hostile ? threatFor(state, self, other, true) : 0;
-    if (records) {
-      out.push(fillSensorContact(ensureSensorContactRecord(records, out.length), base, confidence, threat, hostile));
-    } else {
-      out.push({
-        ...base,
-        confidence,
-        threat,
-        hostile,
-      });
-    }
+    writeContact(out, records, base, other, confidence, hostile);
     // Keep the per-observer last fix for every live SHIP contact — any ship may go dark next
     // tick (an NPC's data.cloak only exists from the moment its producer engages it), and the
     // fade ledger needs the fix that was current at that moment. A never-seen target has no
@@ -1670,42 +1601,21 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     if (fix.seen && (existing < 0 || out[existing].visible === false)) {
       const hostile = isHostileForAI(state, self, pilot);
       const base = cacheOwner._contactBaseFor(pilot, attachmentIndex, ContactKind.SHIP);
-      const threat = threatFor(state, self, pilot, hostile);
-      const at = existing < 0 ? out.length : existing;
-      if (records) {
-        out[at] = fillSensorContact(ensureSensorContactRecord(records, at), base, 1, threat, hostile);
-      } else {
-        out[at] = { ...base, confidence: 1, threat, hostile };
-      }
+      writeContact(out, records, base, pilot, 1, hostile, existing < 0 ? out.length : existing);
     } else if (!fix.seen && existing < 0) {
       const reported = { ...pilot, pos: { x: fix.x, z: fix.z }, vel: { x: 0, z: 0 } };
       const hostile = isHostileForAI(state, self, pilot);
       const base = buildContactBase(state, reported, combatRuntimeFor(state, pilot.id),
         attachmentIndex, 'ship', freeze);
-      const threat = threatFor(state, self, reported, hostile);
-      if (records) {
-        const rec = fillSensorContact(ensureSensorContactRecord(records, out.length), base, REPORTED_TRACK_CONFIDENCE, threat, hostile);
-        rec.visible = false;
-        out.push(rec);
-      } else {
-        out.push({ ...base, visible: false, confidence: REPORTED_TRACK_CONFIDENCE, threat, hostile });
-      }
+      writeContact(out, records, base, reported, REPORTED_TRACK_CONFIDENCE, hostile).visible = false;
     }
   }
-  // A CONTROL-dispatched responder carries its offender as a reported track, not a sensor guess —
-  // the same broadcast-objective semantics as the Crucible pilot. The jurisdiction witnessed the
-  // offense and feeds the assignment to its own units; a responder dispatched from beyond its own
-  // sensor reach still closes on the scene instead of drifting on a null intercept. Cloaking still
-  // breaks the track; hostility and fire authority are resolved per contact as usual.
+  // A dispatch snapshot is a last known position. A live sighting always wins.
   const selfAi = (self.data && self.data.ai) || self.ai || {};
   const securityTargetId = selfAi.securityTargetId;
   const offender = securityTargetId != null ? getEntity(state, securityTargetId) : null;
   if (offender && offender.alive && !out.some(c => c.id === offender.id)
     && !cloakHidesPlayerFrom(state, self, offender)) {
-    // INF-029: the reported track carries last-seen information, never a live feed. When the
-    // dispatch snapshot exists the contact holds the scene's position with unknown velocity,
-    // marked reported (unseen, reported confidence); live sightings still win outright via the
-    // guard above, so reacquisition restores the accurate picture.
     const snap = selfAi.securityTargetPos;
     const reported = snap && Number.isFinite(Number(snap.x)) && Number.isFinite(Number(snap.z))
       ? { ...offender, pos: { x: Number(snap.x), z: Number(snap.z) }, vel: { x: 0, z: 0 } }
@@ -1713,33 +1623,11 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     const hostile = isHostileForAI(state, self, offender);
     const base = buildContactBase(state, reported, combatRuntimeFor(state, offender.id),
       attachmentIndex, 'ship', freeze);
-    const threat = threatFor(state, self, reported, hostile);
     const confidence = reported === offender ? 1 : REPORTED_TRACK_CONFIDENCE;
-    if (records) {
-      const rec = fillSensorContact(ensureSensorContactRecord(records, out.length), base, confidence, threat, hostile);
-      if (reported !== offender) rec.visible = false;
-      out.push(rec);
-    } else {
-      out.push({
-        ...base,
-        ...(reported === offender
-          ? { confidence: 1 }
-          : { visible: false, confidence: REPORTED_TRACK_CONFIDENCE }),
-        threat,
-        hostile,
-      });
-    }
+    const track = writeContact(out, records, base, reported, confidence, hostile);
+    if (reported !== offender) track.visible = false;
   }
-  // D93: an AUTHORITATIVE ASSIGNMENT (doctrine.authoritativeAssignmentTargetId — the PQ-195 heist
-  // pressure element's attack_run on the tug, an ambush's marked prey, a warrant) is a
-  // dispatcher's report, not a sensor guess — the same broadcast-objective semantics as the two
-  // tracks above. Without it a raider dispatched from beyond its own sensor reach
-  // (DEFAULT_SENSOR_RANGE 1600 WU; the PQ-195 launch parks the tug ~2500 WU from the assembly)
-  // never perceives its assignment: the squad commander reads a weak contact picture, allocates
-  // HOLD, and the wedge station-keeps around the anchor — measured 1966 -> 2225 WU AWAY from the
-  // tug over 360 ticks. The track is reported (unseen, reported confidence) so a live sighting
-  // still wins outright via the guard; hostility and fire authority are resolved per contact as
-  // usual (fire needs its own sighting), and cloaking breaks it.
+  // A distant assignment tells a squad where to go. Fire still needs a sighting.
   const assignedTargetId = authoritativeAssignmentTargetId(selfAi.activity);
   const assigned = assignedTargetId != null && assignedTargetId !== self.id
     ? getEntity(state, assignedTargetId) : null;
@@ -1750,21 +1638,9 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     && !out.some(c => c.id === assigned.id) && !cloakHidesPlayerFrom(state, self, assigned)) {
     const hostile = isHostileForAI(state, self, assigned);
     const base = cacheOwner._contactBaseFor(assigned, attachmentIndex, assignedKind);
-    const threat = threatFor(state, self, assigned, hostile);
-    if (records) {
-      const rec = fillSensorContact(ensureSensorContactRecord(records, out.length), base, REPORTED_TRACK_CONFIDENCE, threat, hostile);
-      rec.visible = false;
-      out.push(rec);
-    } else {
-      out.push({ ...base, visible: false, confidence: REPORTED_TRACK_CONFIDENCE, threat, hostile });
-    }
+    writeContact(out, records, base, assigned, REPORTED_TRACK_CONFIDENCE, hostile).visible = false;
   }
-  // RW-02 second slice — the towed bell is LOUD. An observer already prosecuting the towing
-  // hull (or holding its own lure claim on it) hears the signature as an objective contact —
-  // the same sensed-objective family a freight pod reads as — so the pursuit can re-acquire
-  // the bell through the ordinary contact→intercept path instead of steering on a ghost.
-  // Range-gated like any live sighting: no signature, no contact, and a cold lure simply
-  // drops out of the frame again.
+  // Only a warm, in-range lure emits a signature.
   const towedLure = towedLureContactFor(state, self, state.player && state.player.tether);
   if (towedLure && towedLure.alive !== false && towedLure.pos
     && !out.some(c => c.id === towedLure.id)) {
@@ -1774,13 +1650,8 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     if (lureDistanceSq <= rangeSq) {
       const base = cacheOwner._contactBaseFor(towedLure, attachmentIndex, ContactKind.OBJECTIVE);
       const hostile = isHostileForAI(state, self, towedLure);
-      const threat = threatFor(state, self, towedLure, hostile);
       const confidence = confidenceFor(Math.sqrt(lureDistanceSq), range, confidenceScale);
-      if (records) {
-        out.push(fillSensorContact(ensureSensorContactRecord(records, out.length), base, confidence, threat, hostile));
-      } else {
-        out.push({ ...base, confidence, threat, hostile });
-      }
+      writeContact(out, records, base, towedLure, confidence, hostile);
     }
   }
   return out;
@@ -2503,13 +2374,12 @@ function pilotReport(state, row, witness) {
   const contact = report.track;
   contact.id = player.id;
   contact.pos = witness?.pos ?? player.pos;
-  contact.threat = threatFor(state, actor, witness ?? player, true);
+  contact.threat = threatFor(witness ?? player);
   report.contacts.push(contact);
   return report;
 }
 
-function threatFor(state, self, other, hostile = isHostileForAI(state, self, other)) {
-  if (!hostile) return 0;
+function threatFor(other) {
   const armed = other.data && Array.isArray(other.data.weapons) && other.data.weapons.length ? 0.2 : 0;
   return clamp(0.45 + armed + positive(other.mass, 1) / 400, 0, 1);
 }
