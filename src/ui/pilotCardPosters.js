@@ -369,68 +369,68 @@ export const SUBJECTS = Object.freeze({
   // The hold points at the money: a crate with its tag on, a sign's arrow out of it, and a stack of coins where it points.
   trader_best_buyer: (s) => {
     s.field('ne');
-    s.speckle({ clear: [250, 250, 190] });
-    s.star(346, 150, 86, { tips: 7, inner: 0.5, colour: s.navy, turn: 0.3, uneven: 0.3 });
-    s.crate(138, 338, 132, { angle: -6 });
-    const tag = s.turned([[0, 0], [34, -20], [70, 0], [70, 70], [0, 70]], 18, 0, 0).map(([x, y]) => [x + 214, y + 346]);
-    s.line([[196, 392], [tag[0][0] + 15, tag[0][1] + 17]], 5, { colour: s.navy, outline: 0 });
+    s.speckle({ clear: [250, 250, 205] });
+    s.star(336, 168, 96, { tips: 7, inner: 0.5, colour: s.navy, turn: 0.3, uneven: 0.3 });
+    s.crate(146, 336, 150, { angle: -6 });
+    const tag = s.turned([[0, 0], [38, -22], [78, 0], [78, 78], [0, 78]], 18, 0, 0).map(([x, y]) => [x + 226, y + 344]);
+    s.line([[206, 392], [tag[0][0] + 17, tag[0][1] + 19]], 5, { colour: s.navy, outline: 0 });
     s.poly(tag);
-    s.disc(tag[0][0] + 15, tag[0][1] + 17, 6, { fill: s.navy, under: false, far: 0 });
-    s.line([[196, 288], [262, 222]], 52, { bridges: [0.5] });
-    s.poly([[313, 273], [329, 155], [211, 171]]);
-    s.ticks(346, 150, { from: -2.9, to: -0.3, count: 5, r0: 62, r1: 92, width: 8 });
-    for (const [drop, r] of [[40, 40], [20, 41], [0, 42]]) s.disc(346, 150 + drop, r);
-    s.ring(346, 150, 29, 8, s.navy);
-    s.star(346, 150, 16, { tips: 4, inner: 0.4, colour: s.navy });
+    s.disc(tag[0][0] + 17, tag[0][1] + 19, 7, { fill: s.navy, under: false, far: 0 });
+    s.line([[208, 282], [266, 224]], 60, { bridges: [0.5] });
+    s.poly([[322, 280], [338, 152], [206, 170]]);
+    s.ticks(336, 168, { from: -2.9, to: -0.3, count: 5, r0: 70, r1: 104, width: 9 });
+    for (const [drop, r] of [[46, 45], [23, 46], [0, 47]]) s.disc(336, 168 + drop, r);
+    s.ring(336, 168, 32, 9, s.navy);
+    s.star(336, 168, 18, { tips: 4, inner: 0.4, colour: s.navy });
   },
   // A beam that keeps the good bits: the cut ore rides it, and the slag drops off on the way.
   prospector_steady_beam: (s) => {
     s.field('nw');
-    s.speckle({ clear: [250, 280, 190] });
-    const a = [110, 374];
-    const b = [410, 172];
-    s.ticks(b[0], b[1], { from: -1.39, to: 0.21, count: 7, r0: 70, r1: 108, width: 8 });
-    for (const [x, y, r] of [[262, 386, 24], [330, 342, 19], [386, 300, 15]]) {
-      s.line([[x + 4, y - 50], [x, y - r - 12]], 7, { colour: s.navy, outline: 0 });
+    s.speckle({ clear: [250, 280, 205] });
+    const a = [108, 376];
+    const b = [404, 176];
+    s.ticks(b[0], b[1], { from: -1.39, to: 0.21, count: 7, r0: 82, r1: 126, width: 9 });
+    for (const [x, y, r] of [[258, 398, 27], [330, 350, 22], [392, 316, 17]]) {
+      s.line([[x + 4, y - 56], [x, y - r - 14]], 8, { colour: s.navy, outline: 0 });
       s.lump(x, y, r, { sides: 6, spread: 0.3, fill: s.navy });
     }
     // The beam widens as it goes. Its underside is printed in the ink, as any lit shape's is.
-    s.poly([[-9, 384], [56, 480], [132, 429], [68, 333]], { fill: s.navy });
-    s.poly([[121, 391], [444, 222], [377, 122], [99, 357]]);
-    s.poly([a, b, [444, 222], [121, 391]], { fill: s.ink, width: 0, under: false, far: 0 });
-    s.disc(100, 381, 50, { fill: s.navy });
-    s.ring(100, 381, 32, 10);
-    s.rivets([[30, 400], [74, 462], [112, 418]], 6);
-    for (const [at, r, turn] of [[0.3, 24, 0.2], [0.48, 28, -0.3], [0.66, 32, 0.25], [0.86, 37, -0.15]]) {
+    s.poly([[-13, 383], [56, 486], [133, 434], [63, 331]], { fill: s.navy });
+    s.poly([[123, 398], [447, 239], [361, 113], [93, 355]]);
+    s.poly([a, b, [447, 239], [123, 398]], { fill: s.ink, width: 0, under: false, far: 0 });
+    s.disc(98, 383, 58, { fill: s.navy });
+    s.ring(98, 383, 37, 11);
+    s.rivets([[26, 402], [74, 470], [118, 424]], 7);
+    for (const [at, r, turn] of [[0.3, 27, 0.2], [0.48, 31, -0.3], [0.66, 36, 0.25], [0.86, 42, -0.15]]) {
       s.gem(a[0] + (b[0] - a[0]) * at, a[1] + (b[1] - a[1]) * at, r, { turn });
     }
   },
   // Built flush: the machine's tongue sits in the rock's notch, and the ore shows at the joint.
   builder_tight_seams: (s) => {
     s.field('ne');
-    s.speckle({ clear: [258, 260, 200] });
+    s.speckle({ clear: [258, 260, 215] });
     s.poly([
-      [244, 104], [340, 98], [404, 130], [442, 194], [428, 268], [448, 332], [398, 396], [318, 418], [244, 400],
-      [244, 312], [324, 336], [324, 184], [244, 208],
+      [244, 92], [344, 86], [412, 120], [452, 188], [436, 266], [456, 334], [404, 404], [318, 430], [244, 410],
+      [244, 318], [330, 342], [330, 178], [244, 202],
     ], { fill: s.navy, rough: 3 });
-    for (const crack of [[[352, 132], [376, 168], [366, 204]], [[340, 392], [372, 360], [404, 352]], [[414, 236], [396, 208], [402, 180]]]) {
+    for (const crack of [[[354, 118], [382, 160], [370, 200]], [[338, 404], [374, 368], [412, 358]], [[422, 236], [402, 204], [408, 172]]]) {
       s.line(crack, 6, { colour: s.shade, outline: 0 });
     }
     // The plate and its tongue in one piece. Its far side is shaded by hand: the press's own shading
     // would take the tongue too, and the tongue must stay lit inside the rock.
-    s.poly([[72, 128], [244, 128], [244, 214], [318, 190], [318, 330], [244, 306], [244, 392], [72, 392]], { far: 0 });
-    s.poly([[150, 392], [244, 306], [244, 392]], { fill: s.ink, width: 0, under: false, far: 0 });
-    s.poly([[244, 260], [318, 260], [318, 330], [244, 306]], { fill: s.ink, width: 0, under: false, far: 0 });
-    s.rivets([[94, 150], [94, 370], [220, 150], [220, 370]]);
-    s.gear(150, 236, 50, { fill: s.ink });
-    s.disc(150, 236, 15, { fill: s.navy, under: false, far: 0 });
-    s.gear(206, 296, 26, { fill: s.ink, teeth: 8 });
-    s.disc(206, 296, 9, { fill: s.navy, under: false, far: 0 });
-    s.line([[244, 118], [238, 150], [248, 180]], 8, { outline: 0 });
-    s.line([[244, 314], [238, 350], [246, 384]], 8, { outline: 0 });
-    s.gem(244, 150, 17, { turn: 0.2 });
-    s.gem(243, 352, 16, { turn: -0.2 });
-    s.star(284, 262, 48, { fill: s.ink });
+    s.poly([[68, 112], [244, 112], [244, 210], [324, 186], [324, 336], [244, 312], [244, 410], [68, 410]], { far: 0 });
+    s.poly([[140, 410], [244, 312], [244, 410]], { fill: s.ink, width: 0, under: false, far: 0 });
+    s.poly([[244, 263], [324, 263], [324, 336], [244, 312]], { fill: s.ink, width: 0, under: false, far: 0 });
+    s.rivets([[90, 134], [90, 388], [220, 134], [220, 388]]);
+    s.gear(150, 232, 58, { fill: s.ink });
+    s.disc(150, 232, 17, { fill: s.navy, under: false, far: 0 });
+    s.gear(214, 322, 30, { fill: s.ink, teeth: 8 });
+    s.disc(214, 322, 11, { fill: s.navy, under: false, far: 0 });
+    s.line([[244, 104], [238, 150], [248, 194]], 9, { outline: 0 });
+    s.line([[244, 322], [238, 362], [246, 402]], 9, { outline: 0 });
+    s.gem(244, 150, 19, { turn: 0.2 });
+    s.gem(243, 364, 18, { turn: -0.2 });
+    s.star(290, 262, 56, { fill: s.ink });
   },
 });
 
