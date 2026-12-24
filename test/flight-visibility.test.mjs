@@ -6,7 +6,7 @@ import { createPresentationPublisher } from '../src/render/presentationPublisher
 import { createPresentationWorld } from '../src/render/presentationWorld.js';
 import { createCrowdDraw } from '../src/render/instanceLayer/bodyArchetypes.js';
 import { createBodyFamilyLedger, bodyAdmissionFamilyKey } from '../src/render/bodyAdmissionFamilies.js';
-import { yieldAfterPresent } from '../src/render/compilePresentSlice.js';
+import { afterPresent } from '../src/core/pacedSlice.js';
 import { combatSpawnableExemplarSpecs, createVisualFactory } from '../src/render/visualFactory.js';
 import { stampOccupantGeneration } from '../src/core/entity.js';
 import { stageLoadSession } from '../src/core/loadSession.js';
@@ -246,7 +246,9 @@ test('published chips reuse admitted carriers without scheduling a second native
     admitted[0].userData.pipelinesPending = true;
     const fallback = publish(21);
     assert.equal(pool.hasAdmittedChip(fallback), false);
-    await yieldAfterPresent();
+    // Join the mesh-build queue behind this fallback. A separate paint
+    // timer can fire while the shared queue is still paying off its budget.
+    await afterPresent();
     assert.equal(compiled.length, 1);
     assert.strictEqual(compiled[0], fallback);
   } finally {
