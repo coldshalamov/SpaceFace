@@ -183,14 +183,28 @@ const BILATERAL_FRAG = /* glsl */`
   uniform float uSharpness;
 
   void main() {
-    float centerDepth = texture2D(tDepth, vUv).x;
+    // In open space every tap is white. Its weighted sum equals its
+    // weight sum for any depth, so neither depths nor weights are needed.
+    vec2 strideUv = uDirection * uInvResolution;
+    float taps[7];
+    float darkest = 1.0;
+    for (int i = 0; i < 7; i++) {
+      float ao = texture2D(tAo, vUv + strideUv * float(i - 3)).r;
+      taps[i] = ao;
+      darkest = min(darkest, ao);
+    }
+    if (darkest == 1.0) { gl_FragColor = vec4(1.0); return; }
+
+    // Explicit level zero after the non-uniform exit. The depth target
+    // has no mip chain, and the original center and tap UVs are unchanged.
+    float centerDepth = textureLod(tDepth, vUv, 0.0).x;
     float sum = 0.0;
     float wsum = 0.0;
-    for (int i=-3; i<=3; i++) {
-      float fi = float(i);
-      vec2 uv = vUv + uDirection * uInvResolution * fi;
-      float d = i == 0 ? centerDepth : texture2D(tDepth, uv).x;
-      float ao = texture2D(tAo, uv).r;
+    for (int i=0; i<7; i++) {
+      float fi = float(i - 3);
+      vec2 uv = vUv + strideUv * fi;
+      float d = i == 3 ? centerDepth : textureLod(tDepth, uv, 0.0).x;
+      float ao = taps[i];
       float spatial = exp(-fi * fi * 0.34);
       float depthW = exp(-abs(d - centerDepth) * uSharpness);
       float w = spatial * depthW;
@@ -274,6 +288,34 @@ export function scaleViewportRect(rect, from, to) {
   const width = edge(rect.x + rect.width, from.width, to.width) - x;
   const height = edge(rect.y + rect.height, from.height, to.height) - y;
   return width > 0 && height > 0 ? { x, y, width, height } : null;
+}
+
+// Trace the visible part of the board backwards through the actual pyramid.
+// The final bilinear read needs one extra texel. Each earlier pass needs at
+// most two texels of filter support plus a linear-filter neighbour. Expanding
+// on the way back down also covers the values preserved by additive blending.
+// Use physical edge coordinates and round outwards, including on odd sizes.
+function scopeBloom(passes, area, sceneTarget) {
+  let from = sceneTarget;
+  let rect = area;
+  if (!(rect.width > 0 && rect.height > 0 && rect.x >= 0 && rect.y >= 0
+      && rect.x + rect.width <= from.width && rect.y + rect.height <= from.height)
+      || (rect.width === from.width && rect.height === from.height)) return false;
+  for (let i = passes.length - 1; i >= 0; i--) {
+    const pass = passes[i];
+    const to = pass.target;
+    const scale = pass.material.uniforms.uUvScale.value;
+    if (scale.x !== 1 || scale.y !== 1 || to.scissorTest || to.viewport.x || to.viewport.y
+        || to.viewport.z !== to.width || to.viewport.w !== to.height) return false;
+    const pad = i === passes.length - 1 ? 1 : 3;
+    const x = Math.max(0, Math.floor(rect.x * to.width / from.width) - pad);
+    const y = Math.max(0, Math.floor(rect.y * to.height / from.height) - pad);
+    const right = Math.min(to.width, Math.ceil((rect.x + rect.width) * to.width / from.width) + pad);
+    const top = Math.min(to.height, Math.ceil((rect.y + rect.height) * to.height / from.height) + pad);
+    rect = pass.clip.set(x, y, right - x, top - y);
+    from = to;
+  }
+  return true;
 }
 
 // Three stores the canvas viewport in logical units. Restore those before rebinding
@@ -546,8 +588,8 @@ export class SpaceRenderGraph {
       const ao = u.uAoStrength.value;
       const photo = u.uPhotoGrade.value;
       try {
-        // Neutral padding for the resolve taps and bloom pyramid. Each downsample
-        // overwrites its whole level before the additive upsample reads it.
+        // Neutral padding for resolve taps and the first bloom downsample.
+        // Later passes read only the expanded regions written on this frame.
         target.scissorTest = false;
         renderer.setRenderTarget(target);
         renderer.setClearColor(0, 1);
@@ -557,7 +599,7 @@ export class SpaceRenderGraph {
         target.scissorTest = true;
         renderer.setRenderTarget(target);
         if (renderer.render(scene, camera) === false) return false;
-        if (this._bloomActive() && this._renderBloom() === false) return false;
+        if (this._bloomActive() && this._renderBloom(null, null, area) === false) return false;
         u.uSceneUvRect.value.set(area.x / target.width, area.y / target.height,
           area.width / target.width, area.height / target.height);
         u.uPresentationScale.value.set(1, 1);
@@ -1072,9 +1114,10 @@ export class SpaceRenderGraph {
     return aoOk;
   }
 
-  _renderBloom(scene, camera) {
+  _renderBloom(scene, camera, area = null) {
     const renderer = this.renderer;
     const levels = this.bloomTargets.length;
+    const scoped = area && scopeBloom(this._bloomPasses, area, this.sceneTarget);
     const down = this.bloomDownsampleMaterial.uniforms;
     const shaftLevel = bindHallShafts(down, scene, camera, this.sceneTarget.depthTexture,
       this.blackBloomTexture, this._firstBloomDivisor(), levels);
@@ -1095,7 +1138,19 @@ export class SpaceRenderGraph {
       } else {
         u.uScatter.value = pass.scatter;
       }
-      if (!this.quad.render(renderer, pass.material, pass.target)) return false;
+      const target = pass.target;
+      if (scoped && (pass.clip.width < target.width || pass.clip.height < target.height)) {
+        // A scissor preserves the original full-level UVs and filter footprint.
+        const previous = target.scissor;
+        target.scissor = pass.clip;
+        target.scissorTest = true;
+        try {
+          if (!this.quad.render(renderer, pass.material, target)) return false;
+        } finally {
+          target.scissor = previous;
+          target.scissorTest = false;
+        }
+      } else if (!this.quad.render(renderer, pass.material, target)) return false;
       if (this.drawCensus) this.drawCensus.lap(renderer, 'bloom');
     }
     return true;
@@ -1166,7 +1221,7 @@ export class SpaceRenderGraph {
     const passes = this._bloomPasses;
     passes.length = 0;
     const add = (material, source, target, spacing, gain) => passes.push({
-      material, source, target, scatter: gain,
+      material, source, target, scatter: gain, clip: new THREE.Vector4(),
       texel: new THREE.Vector2(spacing / source.width, spacing / source.height),
     });
     for (let i = 0; i < levels; i++) {
