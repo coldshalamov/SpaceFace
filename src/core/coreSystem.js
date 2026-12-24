@@ -19,7 +19,7 @@ import { EntityRoster, allocateEntityId, makeEntity, stampOccupantGeneration, st
 
 import { mulberry32, hash32, wrapAngle } from './rng.js';
 import {
-  buildStepSpatialQuery, flushStepSpatialCounters, queryCollidableCenters,
+  buildStepSpatialQuery, flushStepSpatialCounters, queryCollidableCenters, queryCraftAndPayloadCenters,
 } from './spatialQuery.js';
 import { initializePresentationAdmission } from './presentationAdmission.js';
 import { markPlayerVisualRevision } from './playerVisualRevision.js';
@@ -683,7 +683,9 @@ export const core = {
     // Multi-corpse removal for sweep/despawn bursts; indices are list positions, applied
     // highest-first exactly like the callers' reverse walks.
     const removeEntitiesAtIndices = (indices, opts) => this._removeEntitiesAtIndices(indices, state, opts);
-    const queryRadius = (pos, r, out) => queryCollidableCenters(state, pos, r, out);
+    const queryRadius = (pos, r, out, domain) => domain === 'craftAndPayloads'
+      ? queryCraftAndPayloadCenters(state, pos, r, out)
+      : queryCollidableCenters(state, pos, r, out);
     const player = () => state.entities.get(state.playerId) || null;
     const initialIndex = ensureEntityIndex(state);
     if (!projectileStoreFor(state).adopted) restoreProjectileStore(state, initialIndex.projectiles);

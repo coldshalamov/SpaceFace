@@ -1,7 +1,7 @@
 import { STEP_QUERIES, NO_BODIES, addSupplement, currentGrid } from './spatialStep.js';
 export { recordStepSpatialSpawn } from './spatialStep.js';
 import { entityIndexLane, entityIndexMarked, entityIndexReady } from './entityIndexRead.js';
-import { entityListPosition } from './entityQuery.js';
+import { entityIndexFresh, entityListPosition } from './entityQuery.js';
 import { isPlainBoundBullet, projectileStoreFor } from './projectileFlight.js';
 import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
 import { dressingStaticLayerFor } from '../world/dressingTable.js';
@@ -638,6 +638,33 @@ export function queryCollidableCenters(state, pos, radius, out = []) {
     if (body) appendCandidate(body, false, request, out);
   }
   return out;
+}
+
+// Planet bands can span most of a sector. The two typed lanes avoid gathering
+// and sorting every collidable rock, prop and projectile inside that radius.
+// A cold or mixed-id grid retains the original source order and stable ties.
+export function queryCraftAndPayloadCenters(state, pos, radius, out = []) {
+  const grid = currentGrid(state);
+  const index = state.entityIndex;
+  if (!grid?.published || grid.mayOverlap || !index?._numericSpatialIds || !entityIndexFresh(state)
+      || index._indexedIds.size !== state.entityList.length
+      || !Array.isArray(index.shipLike) || !Array.isArray(index.payloads)) {
+    queryCollidableCenters(state, pos, radius, out);
+    let count = 0;
+    for (const body of out) {
+      if (body.type === 'ship' || body.type === 'drone' || body.type === 'payload') out[count++] = body;
+    }
+    out.length = count;
+    return out;
+  }
+  out.length = 0;
+  if (!pos || !hasFinitePose(pos) || !(radius >= 0)) return out;
+  const request = { mask: ENTITIES | COLLIDABLE, x: pos.x, z: pos.z, radius };
+  for (const body of index.shipLike) appendCandidate(body, false, request, out);
+  for (const body of index.payloads) appendCandidate(body, false, request, out);
+  grid.counts.queries++;
+  grid.counts.candidates += out.length;
+  return out.length > 1 ? orderBodies(out, grid.byOffset) : out;
 }
 
 // Callers with a narrower contact set can order only the surviving rows.
