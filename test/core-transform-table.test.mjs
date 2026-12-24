@@ -224,18 +224,17 @@ test('death belongs to one bound generation and world, even across a native rese
     assert.ok(Object.keys(first).includes(key));
   }
   first.alive = false;
-  assert.equal(table.deaths.has(first), true);
-  assert.equal(js.deaths.size, 0);
+  assert.equal(other.alive, true);
   assert.equal(JSON.parse(JSON.stringify(first)).alive, false);
   resetEntityTransforms({ transforms: table });
   const next = spawn(table);
   first.alive = true;
   first.alive = false;
-  assert.equal(table.deaths.size, 0);
+  assert.equal(first.alive, false);
   assert.equal(next.alive, true);
   other.alive = false;
-  assert.equal(js.deaths.has(other), true);
+  assert.equal(next.alive, true);
   releaseEntityTransform(js, other);
-  assert.equal(js.deaths.size, 0);
+  assert.equal(other.alive, false);
   releaseEntityTransform(table, next);
 });

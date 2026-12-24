@@ -28,7 +28,7 @@
 // The solver's own writeback calls `notePoseWriteback`: it lists the slot for the pose-dirty pass
 // but does not add it to the world log, and a writeback that lands over a logged world write marks
 // that entry as writeback so the owner does not wake itself from its own solver pose.
-import { SimVector3, bindEntityLife, retireEntityLife } from './entity.js';
+import { SimVector3 } from './entity.js';
 
 export const FIELD_NAMES = ['pos', 'prevPos', 'vel'];
 const COLUMN_COUNT = FIELD_NAMES.length * 3 + 1; // + entityId column
@@ -57,9 +57,6 @@ export class TransformTable {
     this._slotGen = new Uint32Array(capacity);
     this._bound = new WeakMap(); // entity -> slot generation * capacity + slot
     this._owners = new Array(capacity);
-    // A body, not its recyclable id, identifies one generation. Only pending
-    // deaths are retained here, including a defeated pilot until respawn.
-    this.deaths = new Set();
     if (slots) {
       // Native tables already have an allocator and a spawn-order list.
       this._next = slots.next;
@@ -120,7 +117,6 @@ export class TransformTable {
   }
 
   // Reuse the JS columns after a load just as the native allocator does.
-  // A retained receipt must not hold the previous world's whole death set.
   clear() {
     for (const s of this) {
       this._retireSlot(s);
@@ -147,11 +143,10 @@ export class TransformTable {
   }
 
   /** Record that `entity` owns slot `s`, whatever vectors it holds later. */
-  bind(entity, s, entityId, alive = entity.alive) {
+  bind(entity, s, entityId) {
     if (this._owners[s] === entity) return;
     if (this._owners[s]) throw new Error('Transform slot already bound');
     this.entityIds[s] = entityId;
-    bindEntityLife(entity, this.deaths, alive);
     this._owners[s] = entity;
     this._bound.set(entity, this._slotGen[s] * this.capacity + s);
   }
@@ -223,11 +218,7 @@ export class TransformTable {
   }
 
   _retireSlot(s) {
-    const owner = this._owners[s];
-    if (owner) {
-      retireEntityLife(owner);
-      this._owners[s] = undefined;
-    }
+    this._owners[s] = undefined;
     const views = this._views;
     for (let i = s; i < views.length; i += this.capacity) {
       const view = views[i];

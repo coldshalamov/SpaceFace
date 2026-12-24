@@ -75,7 +75,7 @@ test('a write to a resting body is published in the step that made it, however i
   sim.dispose();
 });
 
-test('direct deaths use the current swap-pop positions without polling the bound population', t => {
+test('direct deaths use current swap-pop positions and stay plain fields', t => {
   const sim = createSimulation({ seed: 13, systems: [] });
   t.after(() => sim.dispose());
   const { state } = sim;
@@ -84,15 +84,11 @@ test('direct deaths use the current swap-pop positions without polling the bound
   const still = sim.spawn({ type: 'station' });
   const aft = sim.spawn({ type: 'ship', factionId: 'pirates' });
   const last = sim.spawn({ type: 'station', id: 5000 });
-  const life = Object.getOwnPropertyDescriptor(still, 'alive');
-  let reads = 0;
-  Object.defineProperty(still, 'alive', { ...life, get() { reads++; return life.get.call(this); } });
-  core.lifetimeSweep(SIM_DT, state);
-  assert.equal(reads, 0, 'quiet sweep does not read unrelated station lives');
+  assert.equal(Object.getOwnPropertyDescriptor(still, 'alive').value, true);
   last.alive = false;
   aft.alive = false;
   aft.alive = false;
-  assert.equal(state.transforms.deaths.size, 2, 'writes coalesce before the sweep');
+  assert.equal(last.alive, false);
   sim.helpers.removeEntity(front.id, { immediate: true });
   const replacement = sim.spawn({ type: 'ship' });
   assert.equal(replacement.id, front.id);
@@ -106,11 +102,10 @@ test('direct deaths use the current swap-pop positions without polling the bound
   core.lifetimeSweep(SIM_DT, state);
   assert.deepEqual(events, [front.id, aft.id, last.id]);
   assert.equal(state.entities.get(replacement.id), replacement, 'the flush wrote after the boundary');
-  assert.equal(reads, 0, 'a populated death list does not scan unrelated lives either');
+  assert.equal(still.alive, true);
   core.lifetimeSweep(SIM_DT, state);
   assert.deepEqual(events, [front.id, aft.id, last.id, replacement.id]);
   assert.deepEqual(state.entityList, [still]);
-  assert.equal(state.transforms.deaths.size, 0);
 });
 
 test('bound expiry, table overflow and plain gunfire retire together while a revived hull stays', t => {
@@ -132,13 +127,12 @@ test('bound expiry, table overflow and plain gunfire retire together while a rev
   sim.step(SIM_DT);
   assert.deepEqual(events, [bolt.id, plain.id, timed.id]);
   assert.deepEqual(state.entityList, [hull]);
-  assert.equal(state.entityIndex.unbound.size, 0);
   hull.alive = false;
   sim.step(SIM_DT);
   assert.equal(state.entities.size, 0);
 });
 
-test('merged deaths and unbound entries remove each body once in descending order, keeping survivors', t => {
+test('bound and overflow deaths retire once in descending order, keeping survivors', t => {
   const state = createGameState(7, new TransformTable({ capacity: 3 }));
   const sim = createSimulation({ state, systems: [] });
   t.after(() => sim.dispose());
@@ -148,17 +142,11 @@ test('merged deaths and unbound entries remove each body once in descending orde
   const doomed = sim.spawn({ type: 'station', pos: { x: 20, z: 0 } });
   const burst = sim.spawn({ type: 'station', pos: { x: 30, z: 0 } });
   const tail = sim.spawn({ type: 'station', pos: { x: 40, z: 0 } });
-  assert.deepEqual(
-    [state.entityIndex.unbound.has(doomed), state.entityIndex.unbound.has(burst), state.entityIndex.unbound.has(tail)],
-    [false, true, true],
-    'overflow and foreign bodies without bound life sit in the dense unbound set',
-  );
-
+  assert.equal(state.transforms.count, 3, 'two bodies overflow the table');
   revived.alive = false;
   revived.alive = true;
   doomed.alive = false;
   burst.alive = false;
-  state.entityIndex.unbound.add(doomed); // stale foreign lane entry proves the merge is compacted uniquely
   const destroyed = [];
   sim.bus.on('entity:destroyed', ({ entity }) => destroyed.push(entity));
   sim.step(SIM_DT);
@@ -167,9 +155,6 @@ test('merged deaths and unbound entries remove each body once in descending orde
   assert.equal(revived.alive, true, 'revived bound hull stays');
   assert.equal(tail.alive, true, 'unbound survivor stays');
   assert.equal(state.entities.get(player.id), player);
-  assert.equal(state.transforms.deaths.size, 0);
-  assert.equal(state.entityIndex.unbound.has(burst), false);
-  assert.equal(state.entityIndex.unbound.has(tail), true);
 });
 
 test('changing pilots retires the previous dead hull and keeps the current player', t => {

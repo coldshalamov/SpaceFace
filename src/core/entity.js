@@ -225,10 +225,6 @@ export function occupantLifeOf(entity) {
   return Number.isSafeInteger(value) && value >= 1 ? value : null;
 }
 
-function v3(src) {
-  return new SimVector3(src && src.x || 0, 0, src && src.z || 0);
-}
-
 /** Stamp transient ordnance with its original shooter's existing occupant identity.
  * Split/optic children copy data, so an inherited (including unknown) source is never rebound.
  */
@@ -289,32 +285,23 @@ export class EntityRoster extends Map {
 
 /** Build a fully-formed simulation entity from a partial spec. Does not assign or insert an id. */
 export function makeEntity(spec = {}, transforms = null) {
-  // One literal holds every default field. Copying 45 fields onto an empty Object.create() shell
-  // (the legacy shape) tips V8 into dictionary mode, so every `entity.x` read in every system was a
-  // hash-table probe. Re-parenting the literal itself keeps it a fast object whose default fields
-  // live in-object. Same own keys, order, values and prototype either way.
-  // The stable literal also carries the fields the fight writes later. Adding those one at a time
-  // forks the shared map until V8 deprecates it, and the next read of a station migrates the body
-  // to dictionary mode. They have to be born inside the literal, not assigned afterwards.
-  const fields = stableEntityFields(spec);
-  // Column transforms: pos/prevPos/vel are views onto one slot of state.transforms (TARGET.md section 1).
-  // Callers without a state (unit harnesses) or a full table get plain vectors rather than a failed spawn.
-  let colPrev = null;
-  if (transforms && transforms.count < transforms.capacity) {
-    const slot = transforms.allocSlot(0);
-    const pos = transforms.vec('pos', slot), vel = transforms.vec('vel', slot);
-    pos.copy(fields.pos); vel.copy(fields.vel);
-    colPrev = transforms.vec('prevPos', slot);
-    fields.pos = pos; fields.vel = vel; fields.prevPos = colPrev;
-  }
-  const e = Object.setPrototypeOf(fields, ENTITY_PROTO);
+  // Build the actual live body once. Column-backed bodies never allocate
+  // temporary vectors. Plain bodies use the same layout when the table fills.
+  const { pos: start, vel: velocity } = spec;
+  const slot = transforms && transforms.count < transforms.capacity ? transforms.allocSlot(0) : -1;
+  const pos = slot >= 0 ? transforms.vec('pos', slot) : new SimVector3();
+  const vel = slot >= 0 ? transforms.vec('vel', slot) : new SimVector3();
+  const prevPos = slot >= 0 ? transforms.vec('prevPos', slot) : new SimVector3();
+  pos.set(start?.x || 0, 0, start?.z || 0);
+  vel.set(velocity?.x || 0, 0, velocity?.z || 0);
+  const e = stableEntityFields(spec, pos, vel, prevPos);
   for (const k in spec) {
     if (k === 'pos' || k === 'vel' || k === 'rot') continue;
     if (k === 'flags' && spec.flags) { Object.assign(e.flags, spec.flags); continue; }
     e[k] = spec[k];
   }
   if (e.collisionMask === 0) e.collisionMask = DEFAULT_MASK[e.type] || 0;
-  if (colPrev !== null && e.prevPos !== colPrev) { colPrev.copy(e.prevPos); e.prevPos = colPrev; }
+  if (slot >= 0) e.prevPos = prevPos;
   e.prevPos.copy(e.pos);
   e.prevRot = e.rot;
   e.prevBank = e.bank;
@@ -322,7 +309,11 @@ export function makeEntity(spec = {}, transforms = null) {
   // Shared accessors keep the entity's hidden class stable across spawns.
   Object.defineProperty(e, 'hp', HP_ACCESSOR);
   Object.defineProperty(e, 'maxHp', MAX_HP_ACCESSOR);
-  declareStableHiddenSlots(e);
+  // A collision cache must start non-enumerable. Changing that attribute on
+  // a live body moves every property into dictionary storage in V8.
+  Object.defineProperty(e, '_collisionProxyResolve', HIDDEN_SLOT);
+  Object.defineProperty(e, 'activity', HIDDEN_SLOT);
+  Object.defineProperty(e, 'occupantGeneration', HIDDEN_SLOT);
   return e;
 }
 
@@ -332,79 +323,25 @@ const HP_ACCESSOR = Object.freeze({
 const MAX_HP_ACCESSOR = Object.freeze({
   get() { return this.hullMax; }, set(v) { this.hullMax = v; }, configurable: true, enumerable: false,
 });
-const ACTIVITY_SLOT = Object.freeze({
-  value: null, writable: true, configurable: true, enumerable: false,
-});
-const OCCUPANT_SLOT = Object.freeze({
+const HIDDEN_SLOT = Object.freeze({
   value: null, writable: true, configurable: true, enumerable: false,
 });
 
-// Only the write needs the world. The shared getter is a single field read,
-// with no map lookup, slot check or per-entity closure. Keep the
-// three vector references as ordinary data fields.
-const ALIVE = Symbol('alive');
-const DEATHS = Symbol('deaths');
-const BOUND_ALIVE = Object.freeze({
-  enumerable: true, configurable: true,
-  get() { return this[ALIVE]; },
-  set(value) {
-    const was = this[ALIVE];
-    if (was === value) return;
-    this[ALIVE] = value;
-    const deaths = this[DEATHS];
-    if (!deaths) return;
-    if (value) deaths.delete(this);
-    else deaths.add(this);
-  },
-});
-
-export function bindEntityLife(entity, deaths, alive) {
-  Object.defineProperty(entity, ALIVE, { value: alive, writable: true });
-  Object.defineProperty(entity, DEATHS, { value: deaths, writable: true });
-  Object.defineProperty(entity, 'alive', BOUND_ALIVE);
-  if (!alive) deaths.add(entity);
-}
-
-export function retireEntityLife(entity) {
-  const deaths = entity && entity[DEATHS];
-  if (!deaths) return;
-  deaths.delete(entity);
-  entity[DEATHS] = null;
-}
-
-// Staged publication and native custody snapshot only own data. Unwrap our
-// exact accessor pair via its non-configurable backing field, never by
-// dispatching a supplied getter. A plain field has a boolean writable flag,
-// so replacing the pair with a data property also invalidates the snapshot.
-export function entityFieldDescriptor(object, key) {
-  const d = Object.getOwnPropertyDescriptor(object, key);
-  if (key === 'alive' && d?.get === BOUND_ALIVE.get && d.set === BOUND_ALIVE.set) {
-    const backing = Object.getOwnPropertyDescriptor(object, ALIVE);
-    if (backing && 'value' in backing) {
-      return { value: backing.value, enumerable: d.enumerable, configurable: d.configurable };
-    }
-  }
-  return d;
-}
-
-export function hasBoundLife(entity) {
-  return !!entity[DEATHS];
-}
-
-function stableEntityFields(spec) {
+function stableEntityFields(spec, pos, vel, prevPos) {
   return {
-    id: 0, type: 'fx', alive: true, factionId: null,
-    pos: v3(spec.pos), vel: v3(spec.vel), prevPos: new SimVector3(),
-    rot: spec.rot || 0, prevRot: spec.rot || 0, angVel: 0,
-    bank: 0, prevBank: 0, bankVel: 0,
-    pitch: 0, prevPitch: 0,
-    radius: 1, mass: defaultEntityMass(spec.type),
-    hull: defaultEntityHull(spec.type), hullMax: defaultEntityHull(spec.type), armorHp: 0, armorMax: 0, armorFlat: 0,
-    shield: 0, shieldMax: 0, shieldRegenRate: 0, shieldRegenDelay: 3, lastDamageT: -1e9,
-    cap: 0, capMax: 0, capRegen: 0,
-    thrust: 0, turnRate: 0, maxSpeed: 0, drag: 0,
-    ttl: Infinity, collides: true, collisionMask: 0,
-    team: 0, ownerId: null,
+    __proto__: ENTITY_PROTO,
+    id: heapNum(0), type: 'fx', alive: true, factionId: null,
+    pos, vel, prevPos,
+    rot: heapNum(spec.rot || 0), prevRot: heapNum(spec.rot || 0), angVel: heapNum(0),
+    bank: heapNum(0), prevBank: heapNum(0), bankVel: heapNum(0),
+    pitch: heapNum(0), prevPitch: heapNum(0),
+    radius: heapNum(1), mass: heapNum(defaultEntityMass(spec.type)),
+    hull: heapNum(defaultEntityHull(spec.type)), hullMax: heapNum(defaultEntityHull(spec.type)), armorHp: heapNum(0), armorMax: heapNum(0), armorFlat: heapNum(0),
+    shield: heapNum(0), shieldMax: heapNum(0), shieldRegenRate: heapNum(0), shieldRegenDelay: heapNum(3), lastDamageT: heapNum(-1e9),
+    cap: heapNum(0), capMax: heapNum(0), capRegen: heapNum(0),
+    thrust: heapNum(0), turnRate: heapNum(0), maxSpeed: heapNum(0), drag: heapNum(0),
+    ttl: Infinity, collides: true, collisionMask: heapNum(0),
+    team: heapNum(0), ownerId: null,
     flags: { boosting: false, docked: false, invuln: false, noInterp: false },
     data: null,
     physicsBody: undefined,
@@ -423,19 +360,17 @@ function stableEntityFields(spec) {
     _indexActivityObjectSlotId: undefined,
     _indexActivityActorSlotId: undefined,
     _wrIndexStamp: undefined,
-    _collisionProxyResolve: undefined,
     _physicsPartition: undefined,
     _wasBoosting: undefined,
     _nearWorkAlwaysAwake: undefined,
     _flightFrame: undefined,
     _killerId: undefined,
     physicsTelemetryRequested: undefined,
+    _sfNpcFieldData: undefined, _sfNpcFieldAi: undefined,
+    _sfNpcFieldRole: undefined, _sfNpcFieldRoleCached: undefined,
+    _noMesh: undefined, _invulnUntil: undefined, _breakRoll: undefined,
+    name: undefined, heat: undefined, secondRinseMotionFrame: undefined,
   };
-}
-
-function declareStableHiddenSlots(e) {
-  Object.defineProperty(e, 'activity', ACTIVITY_SLOT);
-  Object.defineProperty(e, 'occupantGeneration', OCCUPANT_SLOT);
 }
 
 const HEAP_NUM = new Float64Array(1);
@@ -448,84 +383,6 @@ function heapNum(value) {
   if (typeof value !== 'number') return value;
   HEAP_NUM[0] = value;
   return HEAP_NUM[0];
-}
-
-/**
- * Copy a constructed entity onto one literal so it does not keep makeEntity's map.
- * Nested pos/vel/data/flags/physicsBody keep their identity.
- */
-function liveFields(entity) {
-  return {
-    __proto__: ENTITY_PROTO,
-    id: heapNum(entity.id), type: entity.type, factionId: entity.isPlayer === true ? entity.factionId : (entity.factionId ?? null),
-    pos: entity.pos, vel: entity.vel, prevPos: entity.prevPos,
-    rot: heapNum(entity.rot || 0), prevRot: heapNum(entity.prevRot || 0), angVel: heapNum(entity.angVel || 0),
-    bank: heapNum(entity.bank || 0), prevBank: heapNum(entity.prevBank || 0), bankVel: heapNum(entity.bankVel || 0),
-    pitch: heapNum(entity.pitch || 0), prevPitch: heapNum(entity.prevPitch || 0),
-    radius: heapNum(entity.radius), mass: heapNum(entity.mass),
-    hull: heapNum(entity.hull), hullMax: heapNum(entity.hullMax), armorHp: heapNum(entity.armorHp || 0), armorMax: heapNum(entity.armorMax || 0), armorFlat: heapNum(entity.armorFlat || 0),
-    shield: heapNum(entity.shield || 0), shieldMax: heapNum(entity.shieldMax || 0), shieldRegenRate: heapNum(entity.shieldRegenRate || 0), shieldRegenDelay: heapNum(entity.shieldRegenDelay), lastDamageT: heapNum(entity.lastDamageT),
-    cap: heapNum(entity.cap || 0), capMax: heapNum(entity.capMax || 0), capRegen: heapNum(entity.capRegen || 0),
-    thrust: heapNum(entity.thrust || 0), turnRate: heapNum(entity.turnRate || 0), maxSpeed: heapNum(entity.maxSpeed || 0), drag: heapNum(entity.drag || 0),
-    ttl: heapNum(entity.ttl), collides: entity.collides, collisionMask: heapNum(entity.collisionMask || 0),
-    team: heapNum(entity.team), ownerId: entity.ownerId ?? null,
-    flags: entity.flags, data: entity.data,
-    physicsBody: entity.physicsBody,
-    presentationAdmission: entity.presentationAdmission,
-    homeSectorId: entity.homeSectorId,
-    physicsSleeping: entity.physicsSleeping,
-    physicsIslandId: entity.physicsIslandId,
-    isPlayer: entity.isPlayer,
-    flightClass: entity.flightClass,
-    flightModel: entity.flightModel,
-    propulsion: entity.propulsion,
-    boost: entity.boost,
-    bankFactor: entity.bankFactor,
-    _indexSectorKey: entity._indexSectorKey,
-    _indexType: entity._indexType,
-    _indexActivityObjectSlotId: entity._indexActivityObjectSlotId,
-    _indexActivityActorSlotId: entity._indexActivityActorSlotId,
-    _wrIndexStamp: entity._wrIndexStamp,
-    _collisionProxyResolve: entity._collisionProxyResolve,
-    _physicsPartition: entity._physicsPartition,
-    _wasBoosting: entity._wasBoosting,
-    _nearWorkAlwaysAwake: entity._nearWorkAlwaysAwake,
-    _flightFrame: entity._flightFrame,
-    _killerId: entity._killerId,
-    physicsTelemetryRequested: entity.physicsTelemetryRequested,
-    // Give ordinary ships, rocks, stations and wrecks a common layout.
-    // Keep instance-only cache values absent from JSON until first use.
-    _sfNpcFieldData: entity._sfNpcFieldData,
-    _sfNpcFieldAi: entity._sfNpcFieldAi,
-    _sfNpcFieldRole: entity._sfNpcFieldRole,
-    _sfNpcFieldRoleCached: entity._sfNpcFieldRoleCached,
-    _noMesh: entity._noMesh,
-    _invulnUntil: entity._invulnUntil,
-    _breakRoll: entity._breakRoll,
-    name: entity.name,
-    heat: entity.heat,
-    secondRinseMotionFrame: entity.secondRinseMotionFrame,
-  };
-}
-
-export function sealFastEntity(entity, table = null, slot = -1) {
-  if (!entity || typeof entity !== 'object') return entity;
-  const sealed = liveFields(entity);
-  if (entity.isPlayer === true) sealed._playerSeal = 1;
-  for (const key of Object.keys(entity)) {
-    if (key !== 'alive' && !Object.prototype.hasOwnProperty.call(sealed, key)) sealed[key] = entity[key];
-  }
-  Object.defineProperty(sealed, 'hp', HP_ACCESSOR);
-  Object.defineProperty(sealed, 'maxHp', MAX_HP_ACCESSOR);
-  Object.defineProperty(sealed, 'activity', ACTIVITY_SLOT);
-  sealed.activity = entity.activity ?? null;
-  Object.defineProperty(sealed, 'occupantGeneration', OCCUPANT_SLOT);
-  sealed.occupantGeneration = heapNum(entity.occupantGeneration ?? null);
-  // Install alive once. Converting an existing own data property to an
-  // accessor here would push every field on the live body into dictionary mode.
-  if (table && slot >= 0) table.bind(sealed, slot, entity.id, entity.alive);
-  else sealed.alive = entity.alive;
-  return sealed;
 }
 
 function defaultEntityMass(type) {

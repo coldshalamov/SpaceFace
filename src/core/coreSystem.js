@@ -1,8 +1,8 @@
 // Core system: owns the entity store + lifecycle, the per-step prelude (tick/time/snapshot),
 // the end-of-step lifetime sweep, and the cross-cutting helpers exposed via ctx.helpers (§4.3).
-import { releaseEntityTransform, ColumnVec3 } from './transformTable.js';
+import { bindEntityTransform, releaseEntityTransform, ColumnVec3 } from './transformTable.js';
 import { bindBoltColumns, freeProjectileSlot, isPlainBoundBullet, makeGunBoltView, projectileStoreFor, projectileStoreOf, releaseProjectileStore, restoreProjectileStore } from './projectileFlight.js';
-import { EntityRoster, allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime, entityFieldDescriptor, hasBoundLife } from './entity.js';
+import { EntityRoster, allocateEntityId, makeEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
 import {
@@ -19,7 +19,7 @@ import { resolveAimPoint } from '../combat/aimPoint.js';
 import { bindSelection } from '../combat/targetIdentity.js';
 import {
   addEntityTypeMember, removeEntityTypeMember, appendEntityTags, removeEntityTags, seedEntityTagSets,
-  syncEntityTagsInIndex, entityListPosition, entityTagMaskOf, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
+  syncEntityTagsInIndex, entityTagMaskOf, noteEntityListPush, noteEntityListSwapPop, noteEntityMapAdd, noteEntityMapDelete,
   entityQueryVerifyEnabled, auditEntityQueries, bindTypeLaneSync, syncEntityListPositions,
 } from './entityQuery.js';
 import {
@@ -62,38 +62,17 @@ function moverClockAdmitted(e) {
   }
 }
 
-// Resolve positions at the consumer boundary: an immediate removal may have
-// swapped a pending body since it died. A death stays pending until retirement
-// or revival, so changing pilots also releases the previous dead hull.
-function collectDeathIndices(state, unbound, indices) {
-  const list = state.entityList, deaths = state.transforms?.deaths;
-  const entities = state.entities;
+// Snapshot before publishing removals. Event handlers can kill another body
+// during publication, which retires at the next boundary. Reverse order gives
+// the swap-pop consumer sorted positions without allocating or sorting.
+function collectDeathIndices(state, indices) {
+  const { entityList, playerId, entities } = state;
   indices.length = 0;
-  if (deaths?.size) {
-    for (const e of deaths) {
-      if (!e || e.alive || e.id === state.playerId || state.entities.get(e.id) !== e) continue;
-      const i = entityListPosition(list, e);
-      if (i >= 0) indices.push(i);
-    }
-  }
-  // Only plain bolts, table overflow and foreign inserts lack a write owner.
-  if (unbound.size) {
-    for (const e of unbound) {
-      if (!e || e.alive || e.id === state.playerId) continue;
-      const occupant = entities && typeof entities.get === 'function' ? entities.get(e.id) : undefined;
-      if (occupant !== undefined && occupant !== e) continue;
-      const i = entityListPosition(list, e);
-      if (i >= 0) indices.push(i);
-    }
-  }
-  if (indices.length > 1) {
-    indices.sort((a, b) => b - a);
-    // A body can sit in both sets across a foreign bind; removal is one swap-pop per index.
-    let write = 1;
-    for (let read = 1; read < indices.length; read++) {
-      if (indices[read] !== indices[write - 1]) indices[write++] = indices[read];
-    }
-    indices.length = write;
+  for (let i = entityList.length - 1; i >= 0; i--) {
+    const e = entityList[i];
+    if (!e || e.alive || e.id === playerId) continue;
+    const occupant = entities?.get(e.id);
+    if (occupant === undefined || occupant === e) indices.push(i);
   }
 }
 
@@ -211,7 +190,7 @@ function clearRecycledEntityPointersBatch(state, recycledIds) {
 // Proxy storage and replaced global JS intrinsics are outside this bounded core contract.
 const STAGED_STORAGE_UNSUPPORTED = Symbol('unsupported-staged-storage');
 function stagedOwnValue(object, key) {
-  const d=object && entityFieldDescriptor(object,key);
+  const d=object && Object.getOwnPropertyDescriptor(object,key);
   return d && 'value' in d ? d.value : undefined;
 }
 function captureStagedIndexInputs(entity, transition = false) {
@@ -219,7 +198,7 @@ function captureStagedIndexInputs(entity, transition = false) {
   const retain=(object,keys)=>{
     if(!object || typeof object!=='object')return false;
     for(const key of keys){
-      const d=entityFieldDescriptor(object,key);
+      const d=Object.getOwnPropertyDescriptor(object,key);
       if(d && !('value' in d))return false;
       rows.push([object,key,d]);
     }
@@ -271,7 +250,7 @@ function captureStagedIndexInputs(entity, transition = false) {
   const same=(a,b)=>a===undefined?b===undefined:!!b && 'value' in b && Object.is(a.value,b.value)
     && a.writable===b.writable && a.enumerable===b.enumerable && a.configurable===b.configurable;
   return ()=>keySets.every(([object,keys])=>{const now=Object.keys(object);return now.length===keys.size && now.every(key=>keys.has(key));})
-    && rows.every(([object,key,d])=>same(d,entityFieldDescriptor(object,key)));
+    && rows.every(([object,key,d])=>same(d,Object.getOwnPropertyDescriptor(object,key)));
 }
 function prepareStagedPublication(state,entities,list,index,entity,transitionBody = null) {
   const journal=ensureDirtyJournal(state),nodes=[],copies=new Map(),originals=new Map();
@@ -551,10 +530,8 @@ export const core = {
       // A reserved id and a freeIds recycle are both a new occupant of that number.
       stampOccupantGeneration(state, e);
       stampAttackSource(state, e);
-      // Reseat onto a fresh literal after the id and occupant stamp. makeEntity's map is shared
-      // with every other spec shape; once that transition tree deprecates, the next read of a
-      // station migrates it to dictionary mode. The sealed literal is not part of that tree.
-      return sealFastEntity(e, state.transforms, ColumnVec3.slotOf(e.pos));
+      bindEntityTransform(state.transforms, e, id);
+      return e;
       } catch (error) { releaseEntityTransform(state.transforms, e); throw error; }
     };
     const publishIndexed = (index, e, gun = null) => {
@@ -1094,7 +1071,7 @@ export const core = {
     const transforms = state.transforms;
     // Deferred spawns participate in this step's clocks and death publication.
     this._drainDeferredSpawnJobs();
-    const index = state.entityIndex?.unbound ? state.entityIndex : ensureEntityIndex(state);
+    const index = state.entityIndex?.__spacefaceEntityIndexV1 ? state.entityIndex : ensureEntityIndex(state);
     // A list someone else pushed into stays unsynced here; the next preStep rebuilds it.
     if (!index.ready) reconcileEntityIndexSource(index, list, state);
     const clocks = index.movables;
@@ -1126,7 +1103,7 @@ export const core = {
       markMovedPose(state, e, transforms);
     }
     const corpseIndices = this._lifetimeCorpseIndices || (this._lifetimeCorpseIndices = []);
-    collectDeathIndices(state, index.unbound, corpseIndices);
+    collectDeathIndices(state, corpseIndices);
     // The worker table already publishes the poses of every journaled life. Skip the dirty
     // roster and its entity lookups there, but keep gameplay dirty bits and life events intact.
     const journal = this.presentationJournal;
@@ -1150,7 +1127,7 @@ export const core = {
     }
     const tier1 = state.perfRuntime && state.perfRuntime.tier1;
     if (tier1 && tier1.isEnabled()) {
-      tier1.countEntityVisits(clocks.length + index.unbound.size + (transforms?.deaths?.size || 0), 'lifetime-sweep');
+      tier1.countEntityVisits(clocks.length + list.length, 'lifetime-sweep');
     }
     if (corpseIndices.length === 1) this._removeEntityAtIndex(corpseIndices[0], state);
     else if (corpseIndices.length > 1) this._removeEntitiesAtIndices(corpseIndices, state, { sortedUniqueDesc: true });
@@ -1198,7 +1175,6 @@ function ensureEntityIndex(state) {
     payloads: [],
     containers: [],
     movables: [],
-    unbound: new Set(),
     stations: [],
     dockStations: [],
     gates: [],
@@ -1283,10 +1259,6 @@ function repairEntityIndex(index) {
   if (!Array.isArray(index.payloads)) index.payloads = [];
   if (!Array.isArray(index.containers)) index.containers = [];
   if (!Array.isArray(index.movables)) index.movables = [];
-  if (!(index.unbound instanceof Set)) {
-    index.unbound = new Set();
-    index.ready = false;
-  }
   if (!Array.isArray(index.stations)) index.stations = [];
   if (!Array.isArray(index.dockStations)) index.dockStations = [];
   if (!Array.isArray(index.gates)) index.gates = [];
@@ -1388,7 +1360,6 @@ function clearEntityIndex(index) {
   index.payloads.length = 0;
   index.containers.length = 0;
   index.movables.length = 0;
-  index.unbound.clear();
   index.stations.length = 0;
   index.dockStations.length = 0;
   index.gates.length = 0;
@@ -1564,7 +1535,6 @@ function isPlainBulletMaskCorpse(e, m) {
 
 function appendEntityIndex(index, e, bindingShot = false) {
   if (!index || !index.__spacefaceEntityIndexV1 || !e) return;
-  if (!hasBoundLife(e)) index.unbound.add(e);
   if (!e.alive) return;
   if (e.id != null) {
     if (index._indexedIds.has(e.id)) return;
@@ -1809,7 +1779,6 @@ function appendTypeRows(index, e) {
 function removeEntityIndex(index, e) {
   if (!index || !index.__spacefaceEntityIndexV1 || !e) return;
   repairEntityIndex(index);
-  index.unbound.delete(e);
   if (e.id != null && !index._indexedIds.has(e.id)) return;
   if (e.id != null) index._indexedIds.delete(e.id);
   // Capture before the stamps clear below: the type the entity was indexed under
@@ -2259,7 +2228,6 @@ function removeEntitiesFromIndex(index, corpses) {
   let unionMask = 0;
   for (let i = 0; i < corpses.length; i++) {
     const e = corpses[i];
-    index.unbound.delete(e);
     if (!e || (e.id != null && !index._indexedIds.has(e.id))) continue;
     if (e.id != null) index._indexedIds.delete(e.id);
     removed.add(e);
@@ -2318,7 +2286,7 @@ function entityIndexFullySynced(index, list) {
   return !!(index && index.__spacefaceEntityIndexV1 === true && index.ready === true
     && Array.isArray(list) && index._sourceList === list && index._sourceLength === list.length
     && index.byType instanceof Map && index.byTag instanceof Map
-    && index._indexedIds instanceof Set && index.unbound instanceof Set);
+    && index._indexedIds instanceof Set);
 }
 
 function reconcileEntityIndexSource(index, list, state) {
