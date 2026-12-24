@@ -3505,6 +3505,11 @@ export function createBroodEngine(deps = {}) {
     return out;
   }
 
+  // A normal round only needs its first life ID. Promote to a set if it pierces.
+  function alreadyStruck(struck, id) {
+    return typeof struck === 'string' ? struck === id : struck?.has(id);
+  }
+
   /** Commit a projectile contact only while the exact Brood slot life still matches. */
   function commitProjectileHit(candidate, { projectileId, ownerId, damage, sourceId, damageType } = {}) {
     const state = getState();
@@ -3512,25 +3517,27 @@ export function createBroodEngine(deps = {}) {
     const projectile = projectileId == null ? null : state?.entities?.get?.(projectileId);
     if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight' || !candidate
       || candidate.wave !== liveWave || !projectile || projectile.type !== 'projectile'
-      || projectile.id !== projectileId || state.entities.get(projectileId) !== projectile
-      || projectileHitObjects.get(projectile)?.has(candidateId(candidate))) {
+      || projectile.id !== projectileId || state.entities.get(projectileId) !== projectile) {
       return { ok: false, reason: 'stale_brood_contact' };
     }
+    const targetId = candidateId(candidate);
+    if (alreadyStruck(projectileHitObjects.get(projectile), targetId)) return { ok: false, reason: 'stale_brood_contact' };
     if (!candidateIsLive(candidate)) return { ok: false, reason: 'stale_brood_life' };
     const amount = Number(damage);
     if (!Number.isFinite(amount) || amount <= 0) return { ok: false, reason: 'invalid_damage' };
     const credited = isCreditedDirectSource(ownerId, state);
-    const target = contactTarget(candidate);
+    const target = contactTarget(candidate.kind === 'cell', candidate.slot, targetId);
     const result = applyDirectHit(candidate, amount, credited);
     if (!result.ok) return result;
     const struck = projectileHitObjects.get(projectile);
-    if (struck) struck.add(candidateId(candidate));
-    else projectileHitObjects.set(projectile, new Set([candidateId(candidate)]));
+    if (!struck) projectileHitObjects.set(projectile, targetId);
+    else if (typeof struck === 'string') projectileHitObjects.set(projectile, new Set([struck, targetId]));
+    else struck.add(targetId);
     flushKills(state);
     publish();
     const receipt = {
       projectileId, ownerId: ownerId ?? null, sourceId: sourceId || null, damageType: damageType || null,
-      wave: liveWave, targetKind: candidate.kind, targetId: candidateId(candidate),
+      wave: liveWave, targetKind: candidate.kind, targetId,
       targetLife: candidate.life, pos: { x: candidate.x, z: candidate.z }, damage: result.damage,
       hullBefore: result.hullBefore, hullAfter: result.hullAfter, killed: result.killed,
     };
@@ -3539,9 +3546,8 @@ export function createBroodEngine(deps = {}) {
   }
 
   /** The struck body as a plain target, read before the hit can free its slot. */
-  function contactTarget({ kind, slot, ...candidate }) {
-    const cell = kind === 'cell';
-    return { id: `brood:${candidateId({ kind, slot, life: candidate.life })}`, type: 'brood', alive: true,
+  function contactTarget(cell, slot, id) {
+    return { id: `brood:${id}`, type: 'brood', alive: true,
       pos: cell ? { x: px[slot], z: pz[slot] } : { x: segX[slot], z: segZ[slot] },
       vel: cell ? { x: vx[slot], z: vz[slot] } : { x: segVX[slot], z: segVZ[slot] },
       radius: cell ? liveFamilyRadius[family[slot]] : TENDRIL_SEG_RADIUS };
@@ -3568,7 +3574,6 @@ export function createBroodEngine(deps = {}) {
       directHitScratch.t = directHitT[i];
       directHitScratch.x = from.x + (to.x - from.x) * directHitScratch.t;
       directHitScratch.z = from.z + (to.z - from.z) * directHitScratch.t;
-      if (!candidateIsLive(directHitScratch, cause)) continue;
       const result = applyDirectHit(directHitScratch, amount, credited, cause);
       if (!result.ok) continue;
       hits++;
@@ -3610,9 +3615,10 @@ export function createBroodEngine(deps = {}) {
     const x = pos.x, z = pos.z;
     const strikeHits = [];
     const consider = (kind, slot, bx, bz, r) => {
-      const dx = bx - x, dz = bz - z;
+      const dx = bx - x, dz = bz - z, reach = radius + r;
+      if (Math.abs(dx) > reach || Math.abs(dz) > reach) return;
       const d = Math.hypot(dx, dz);
-      if (d > radius + r) return;
+      if (d > reach) return;
       if (dir && d > r) {
         const off = Math.abs(Math.atan2(dir.x * dz - dir.z * dx, dir.x * dx + dir.z * dz));
         if (off > halfAngleDeg * Math.PI / 180 + Math.asin(Math.min(1, r / d))) return;
@@ -3666,8 +3672,14 @@ export function createBroodEngine(deps = {}) {
     if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight'
       || !finitePoint(pos) || !(range > 0)) return out;
     for (let i = 0; i < CAP; i++) {
-      if (!alive[i] || !directDamageAllowed(i) || Math.hypot(px[i] - pos.x, pz[i] - pos.z) > range) continue;
-      out.push({ ...contactTarget({ kind: 'cell', slot: i, life: serial[i] }), valid: true, score: 0, statuses: [] });
+      if (!alive[i]) continue;
+      const dx = px[i] - pos.x, dz = pz[i] - pos.z;
+      if (Math.abs(dx) > range || Math.abs(dz) > range || Math.hypot(dx, dz) > range || !directDamageAllowed(i)) continue;
+      const target = contactTarget(true, i, `cell:${serial[i]}`);
+      target.valid = true;
+      target.score = 0;
+      target.statuses = [];
+      out.push(target);
     }
     return out;
   }
@@ -3675,7 +3687,7 @@ export function createBroodEngine(deps = {}) {
   /** The first body on a line, or null. */
   function targetOnLine(request) {
     const hit = queryProjectileHit(request, {});
-    return hit ? contactTarget(hit) : null;
+    return hit ? contactTarget(hit.kind === 'cell', hit.slot, candidateId(hit)) : null;
   }
 
   /** Hit one body named by targetsNear. */
@@ -3736,7 +3748,7 @@ export function createBroodEngine(deps = {}) {
     const t = segmentCircleT(from, to, x, z, bodyRadius + radius);
     if (t == null) return count;
     if (first) {
-      if (struck?.has(kind === 0 ? `cell:${life}` : `segment:${slot}`)) return count;
+      if (struck && alreadyStruck(struck, kind === 0 ? `cell:${life}` : `segment:${slot}`)) return count;
       // Segment identity is its slot. Its published lifetime is the wave.
       if (!count || directCandidateBefore(t, kind, kind === 0 ? life : slot, first.t, first.kind, first.life)) {
         first.t = t; first.kind = kind; first.slot = slot; first.life = life;
@@ -4436,7 +4448,7 @@ export function createBroodEngine(deps = {}) {
     if (!hiveMode) return 0;
     const now = finite(getState()?.simTime);
     armGriefAt(finite(x), finite(z), now);
-    const mourners = griefMournerCount(now);
+    const mourners = countActive(griefUntil, now);
     if (mourners > 0) publish();
     return mourners;
   }
@@ -4459,7 +4471,7 @@ export function createBroodEngine(deps = {}) {
     if (!Number.isFinite(x) || !Number.isFinite(z)) return 0;
     const now = finite(state?.simTime);
     armAggressionAt(x, z, now);
-    const members = aggressionCount(now);
+    const members = countActive(aggrUntil, now);
     if (members > 0) {
       if (bus) {
         bus.emit('swarm:broodAggression', {
@@ -4484,53 +4496,9 @@ export function createBroodEngine(deps = {}) {
     return (hiveMode && sacBudget > 0 && !sacTidePendingAt(now)) ? sacBudget : 0;
   }
 
-  // The mourning census: living cells still bending toward a corpse.
-  function griefLive(now) {
-    for (let j = 0; j < CAP; j++) {
-      if (alive[j] && griefUntil[j] > finite(now)) return true;
-    }
-    return false;
-  }
-
-  function griefMournerCount(now) {
+  function countActive(until, now) {
     let count = 0;
-    for (let j = 0; j < CAP; j++) {
-      if (alive[j] && griefUntil[j] > finite(now)) count += 1;
-    }
-    return count;
-  }
-
-  // The panic census: living cells mid-scatter or mid-knot (scatter always ends before its
-  // knot does, so one upper bound answers both).
-  function panicLive(now) {
-    for (let j = 0; j < CAP; j++) {
-      if (alive[j] && knotUntil[j] > finite(now)) return true;
-    }
-    return false;
-  }
-
-  function panicCount(now) {
-    let count = 0;
-    for (let j = 0; j < CAP; j++) {
-      if (alive[j] && knotUntil[j] > finite(now)) count += 1;
-    }
-    return count;
-  }
-
-  // The aggression census: living cells mid-rush (the window is one flat authored band, so
-  // one clock answers the whole kind — unlike panic's scatter-then-knot pair).
-  function aggressionLive(now) {
-    for (let j = 0; j < CAP; j++) {
-      if (alive[j] && aggrUntil[j] > finite(now)) return true;
-    }
-    return false;
-  }
-
-  function aggressionCount(now) {
-    let count = 0;
-    for (let j = 0; j < CAP; j++) {
-      if (alive[j] && aggrUntil[j] > finite(now)) count += 1;
-    }
+    for (let i = 0; i < CAP; i++) if (alive[i] && until[i] > now) count++;
     return count;
   }
 
@@ -4593,57 +4561,36 @@ export function createBroodEngine(deps = {}) {
     view.segAliveCount = segAliveCount;
     view.hive = hiveMode;
     view.sacBudget = sacBudget;
-    view.sacStranded = sacStrandedAt(finite(getState()?.simTime));
-    // B-BLOOM cascade kind on the view — the data contract's own seam ("published on the
-    // view"); the authored urgency order reads panic (the pack breaking), then aggression
-    // (the pack rushing you), then grief (the pack mourning) while each window is live.
-    const cascadeNow = finite(getState()?.simTime);
-    view.cascade = panicLive(cascadeNow) ? BROOD_CASCADE_PANIC
-      : (aggressionLive(cascadeNow) ? BROOD_CASCADE_AGGRESSION
-      : (griefLive(cascadeNow) ? BROOD_CASCADE_GRIEF : BROOD_CASCADE_NONE));
+    const state = getState();
+    const now = finite(state?.simTime);
+    view.sacStranded = sacStrandedAt(now);
     view.reserveFamily = reserveFamily;
     view.reserveBudget = reserveBudget;
     view.strain = strainDef ? strainDef.id : null;
-    // The Machine's instruments — retained records, refilled every publish. A turret
-    // mid-windup publishes its promised arc (state 0) so the pivot reads before the
-    // beam exists; live sweeps publish the walking edge (state 1).
     view.machineReserve = machineReserve;
-    // Retained records refilled at a write cursor: truncating to `length = 0` would drop
-    // the refs and force a fresh {} per record per publish — the cursor keeps the pool.
-    let beamRecN = 0;
-    for (let i = 0; i < CAP; i++) {
-      if (!alive[i] || beamState[i] !== 1) continue;
-      const def = liveFamilyDef[family[i]];
-      if (!def || !def.beam) continue;
-      let rec = viewBeams[beamRecN];
-      if (!rec) rec = viewBeams[beamRecN] = {};
-      const arc = def.beamArc > 0 ? def.beamArc : 1.6;
-      rec.x = px[i]; rec.z = pz[i];
-      rec.a0 = teleDir[i] - arc * 0.5; rec.a1 = teleDir[i] + arc * 0.5;
-      rec.t = 0; rec.total = 1;
-      rec.range = def.beamRange > 0 ? def.beamRange : 130;
-      rec.width = def.beamWidth > 0 ? def.beamWidth : 5;
-      rec.state = 0;
-      beamRecN += 1;
-    }
-    for (let b = 0; b < BEAM_MAX; b++) {
-      if (!beamAlive[b]) continue;
-      let rec = viewBeams[beamRecN];
-      if (!rec) rec = viewBeams[beamRecN] = {};
-      rec.x = beamX[b]; rec.z = beamZ[b];
-      rec.a0 = beamA0[b]; rec.a1 = beamA1[b];
-      rec.t = beamT[b]; rec.total = beamTotal[b];
-      rec.range = beamReach[b]; rec.width = beamWidth[b];
-      rec.state = 1;
-      beamRecN += 1;
-    }
-    viewBeams.length = beamRecN;
-    let linkRecN = 0;
-    let auraRecN = 0;
+    // Hits can publish several times in one step. Read the cascade and all
+    // instruments together, preserving slot order within each view.
+    let cascade = BROOD_CASCADE_NONE;
+    let beamRecN = 0, linkRecN = 0, auraRecN = 0;
     for (let i = 0; i < CAP; i++) {
       if (!alive[i]) continue;
+      if (knotUntil[i] > now) cascade = BROOD_CASCADE_PANIC;
+      else if (cascade !== BROOD_CASCADE_PANIC && aggrUntil[i] > now) cascade = BROOD_CASCADE_AGGRESSION;
+      else if (cascade === BROOD_CASCADE_NONE && griefUntil[i] > now) cascade = BROOD_CASCADE_GRIEF;
       const def = liveFamilyDef[family[i]];
       if (!def) continue;
+      if (beamState[i] === 1 && def.beam) {
+        let rec = viewBeams[beamRecN];
+        if (!rec) rec = viewBeams[beamRecN] = {};
+        const arc = def.beamArc > 0 ? def.beamArc : 1.6;
+        rec.x = px[i]; rec.z = pz[i];
+        rec.a0 = teleDir[i] - arc * 0.5; rec.a1 = teleDir[i] + arc * 0.5;
+        rec.t = 0; rec.total = 1;
+        rec.range = def.beamRange > 0 ? def.beamRange : 130;
+        rec.width = def.beamWidth > 0 ? def.beamWidth : 5;
+        rec.state = 0;
+        beamRecN += 1;
+      }
       if (def.linkShield && linkPartner[i] >= 0 && alive[linkPartner[i]]) {
         let rec = viewLinks[linkRecN];
         if (!rec) rec = viewLinks[linkRecN] = {};
@@ -4659,12 +4606,25 @@ export function createBroodEngine(deps = {}) {
         auraRecN += 1;
       }
     }
+    view.cascade = cascade;
+    // Promised arcs always precede active beams.
+    for (let b = 0; b < BEAM_MAX; b++) {
+      if (!beamAlive[b]) continue;
+      let rec = viewBeams[beamRecN];
+      if (!rec) rec = viewBeams[beamRecN] = {};
+      rec.x = beamX[b]; rec.z = beamZ[b];
+      rec.a0 = beamA0[b]; rec.a1 = beamA1[b];
+      rec.t = beamT[b]; rec.total = beamTotal[b];
+      rec.range = beamReach[b]; rec.width = beamWidth[b];
+      rec.state = 1;
+      beamRecN += 1;
+    }
+    viewBeams.length = beamRecN;
     viewLinks.length = linkRecN;
     viewAuras.length = auraRecN;
     // The radius the damage queries add the victim's reach to, so the drawn footprints can use the
     // SAME number (telegraphFootprint.js). Runtime mirror, never serialized.
     view.victimRadius = playerRad;
-    const state = getState();
     if (state && state[SWARM_BROOD_STATE_KEY] !== view) {
       // Assign once; the view identity is stable for the engine's whole life.
       state[SWARM_BROOD_STATE_KEY] = view;
@@ -4716,9 +4676,9 @@ export function createBroodEngine(deps = {}) {
       const now = finite(getState()?.simTime);
       return { alive: aliveCount, cap: CAP, min: SWARM_BROOD_MIN, wave: liveWave, sacBudget,
         sacStranded: sacStrandedAt(now), reserveBudget, machineReserve,
-        mourners: griefMournerCount(now),
-        panicking: panicCount(now),
-        aggravated: aggressionCount(now),
+        mourners: countActive(griefUntil, now),
+        panicking: countActive(knotUntil, now),
+        aggravated: countActive(aggrUntil, now),
         body: { px, pz, vx, vz, alive, family, heading, hp, phase, timer, teleX, teleZ, teleDir,
           serial, seedPhase, gluedUntil, birthLeft, birthTold, liveFamilyId, liveFamilyRadius,
           affix, commandBuff, shielded, linkPartner, channelEntity, squadId, squadSlot, beamState },
