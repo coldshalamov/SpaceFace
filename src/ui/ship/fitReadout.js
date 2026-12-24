@@ -62,22 +62,41 @@ export function acceleratorHasGun(shipDef, fittings) {
   });
 }
 
-export function sustainedFireForFit(shipId, fittings = [], player = null) {
-  const shipDef = SHIP_BY_ID.get(shipId);
-  const derived = shipDef ? getDerivedStats(shipId, fittings, player) : null;
+// One pass over the simulator's runtime weapons. The engineering clock counts
+// the legacy starter fallback, but only installed or intrinsic guns contribute
+// to the six-stat sheet. Each gun has its own duty cycle. The capacitor clock
+// uses the combined draw, so adding a launcher cannot penalise a direct gun.
+export function fittedFireReadings(shipDef, fittings, derived) {
   const runtimes = shipDef ? buildWeaponList(shipDef, fittings, true, derived) : [];
+  const capMax = finite(derived?.capMax);
+  const capRegenPerS = finite(derived?.capRegen);
   let gunCount = 0, energyDrawPerS = 0;
+  let firepower = 0, hasDamagingGuns = false;
   for (const runtime of runtimes) {
     const def = WEAPON_BY_ID.get(runtime.defId);
     if (!def) continue;
-    const rate = fittedFireRates(runtime, def);
-    if (!rate.shotsPerS) continue;
-    gunCount++;
-    energyDrawPerS += rate.energyPerS;
+    const { shotsPerS, energyPerS } = fittedFireRates(runtime, def);
+    if (shotsPerS) {
+      gunCount++;
+      energyDrawPerS += energyPerS;
+    }
+    if (!runtime.intrinsic && runtime.defId !== fittings?.[runtime.slotIndex]) continue;
+    if (finite(runtime.dmg) > 0) hasDamagingGuns = true;
+    const dmg = finite(runtime.dmg, finite(def.dmg));
+    if (!(dmg > 0)) continue;
+    const duration = secondsUntilEmpty(capMax, energyPerS, capRegenPerS);
+    const duty = 0.55 + 0.45 * Math.max(0, Math.min(1, duration / 6));
+    firepower += dmg * shotsPerS * duty;
   }
-  const capMax = finite(derived?.capMax);
-  const capRegenPerS = finite(derived?.capRegen);
   const seconds = gunCount ? secondsUntilEmpty(capMax, energyDrawPerS, capRegenPerS) : null;
+  return { gunCount, energyDrawPerS, capMax, capRegenPerS, seconds, firepower, hasDamagingGuns,
+    fittedSeconds: hasDamagingGuns ? round3(seconds) : null };
+}
+
+export function sustainedFireForFit(shipId, fittings = [], player = null) {
+  const shipDef = SHIP_BY_ID.get(shipId);
+  const derived = shipDef ? getDerivedStats(shipId, fittings, player) : null;
+  const { gunCount, energyDrawPerS, capMax, capRegenPerS, seconds } = fittedFireReadings(shipDef, fittings, derived);
   const limit = !gunCount ? 'none' : Number.isFinite(seconds) ? 'energy' : 'open';
   let sentence = 'No gun fitted.';
   if (gunCount && !energyDrawPerS) sentence = 'Hold fire continuously, even with an empty capacitor.';

@@ -30,8 +30,7 @@
 
 import { numberOr as finite } from '../../core/math.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
-import { WEAPON_BY_ID } from '../../data/weapons.js';
-import { buildWeaponList, getDerivedStats } from '../../systems/shipSpec.js';
+import { getDerivedStats } from '../../systems/shipSpec.js';
 import {
   forwardAccelFor,
   governedFightSpeedFor,
@@ -40,7 +39,7 @@ import {
   towClassMassFor,
   yawResponseFor,
 } from '../../systems/shipCapabilities.js';
-import { sustainedFireForFit, fittedFireRates, secondsUntilEmpty } from './fitReadout.js';
+import { fittedFireReadings, sustainedFireForFit } from './fitReadout.js';
 
 
 /** The six stats, in the order every surface prints them. Nothing else may be added here. */
@@ -178,38 +177,7 @@ export function statTenthsFor(score) {
  * is not fitted; it is ignored here (the Saucer's intrinsic emitters are marked and do count).
  */
 export function firepowerRawFor(shipDef, fittings, player, derived) {
-  if (!shipDef) return 0;
-  const runtimes = realWeaponRuntimes(shipDef, fittings, player, derived);
-  if (!runtimes.length) return 0;
-  const capMax = finite(derived && derived.capMax, 0);
-  const capRegen = finite(derived && derived.capRegen, 0);
-  let sustained = 0;
-  for (const runtime of runtimes) {
-    const def = WEAPON_BY_ID.get(runtime.defId);
-    if (!def) continue;
-    const dmg = finite(runtime.dmg, finite(def.dmg));
-    if (!(dmg > 0)) continue;
-    const { shotsPerS, energyPerS } = fittedFireRates(runtime, def);
-    const seconds = secondsUntilEmpty(capMax, energyPerS, capRegen);
-    const duty = 0.55 + 0.45 * clamp(seconds / 6, 0, 1);
-    sustained += dmg * shotsPerS * duty;
-  }
-  return sustained;
-}
-
-/** The fitted weapon runtimes, excluding the starter fallback the player does not actually carry. */
-function realWeaponRuntimes(shipDef, fittings, player, derived) {
-  const fit = Array.isArray(fittings) ? fittings : [];
-  const runtimes = buildWeaponList(shipDef, fit, true, derived) || [];
-  return runtimes.filter((runtime) => {
-    if (!runtime) return false;
-    if (runtime.intrinsic) return true;
-    const fittedId = fit[runtime.slotIndex];
-    // The runtime must be the gun that is actually in that slot. A weapon id sitting in the slot
-    // is not enough: an illegal mount makes `buildWeaponList` inject the starter fallback on the
-    // same slot index, and a Vector Mine alone must not count a phantom Pulse Laser.
-    return !!(runtime.defId && runtime.defId === fittedId && WEAPON_BY_ID.has(runtime.defId));
-  });
+  return fittedFireReadings(shipDef, Array.isArray(fittings) ? fittings : [], derived).firepower;
 }
 
 /**
@@ -282,14 +250,13 @@ export function powerRawFor(shipId, fittings, player, derived) {
   if (!derived) return 0;
   const fit = Array.isArray(fittings) ? fittings : [];
   const shipDef = SHIP_BY_ID.get(shipId);
-  const hasRealGuns = !!(shipDef && realWeaponRuntimes(shipDef, fit, player, derived)
-    .some((runtime) => finite(runtime.dmg, 0) > 0));
-  if (hasRealGuns) {
-    const sustain = sustainedFireForFit(shipId, fit, player);
-    if (sustain && Number.isFinite(sustain.seconds) && sustain.seconds > 0) {
-      return Math.max(0, sustain.seconds);
-    }
-  }
+  // Standalone callers may supply a different reserve from the player's fit.
+  const fire = fittedFireReadings(shipDef, fit, derived);
+  return powerReading(derived, fire.hasDamagingGuns ? sustainedFireForFit(shipId, fit, player).seconds : null);
+}
+
+function powerReading(derived, seconds) {
+  if (Number.isFinite(seconds) && seconds > 0) return seconds;
   const cap = finite(derived.capMax, finite(derived.cap, 0));
   const regen = finite(derived.capRegen, 0);
   return Math.max(0, (cap + 5 * regen) / POWER_REFERENCE_DRAW_PER_S);
@@ -305,13 +272,15 @@ export function powerRawFor(shipId, fittings, player, derived) {
  * block.
  */
 export function muscleRawFor(derived) {
-  if (!derived) return 0;
+  return derived ? ramPower(derived, Math.max(0, towClassMassFor(derived))) : 0;
+}
+
+function ramPower(derived, tow) {
   // Rated at dry mass, like the tow law: cargo makes the live collision heavier, but a consumable
   // hold must not buy a permanent-looking hull trait. Cargo still costs Ram power through the tow term.
   const mass = Math.max(0, finite(derived.dryMass, finite(derived.mass, 0)));
   const dashImpulse = Math.max(0, finite(derived.boost && derived.boost.dashImpulse, 0));
   const ramAuthority = mass * mass * dashImpulse / 1000;
-  const tow = Math.max(0, towClassMassFor(derived));
   return ramAuthority * (1 + tow / 1200);
 }
 
@@ -321,19 +290,6 @@ export function muscleRawFor(derived) {
  * lives in `shipCapabilities.js` so the sheet and the capability band share one definition.
  */
 export { hasTowRating };
-
-const RAW_READERS = Object.freeze({
-  firepower: (shipDef, fittings, player, derived) => firepowerRawFor(shipDef, fittings, player, derived),
-  toughness: (shipDef, fittings, player, derived) => toughnessRawFor(derived),
-  speed: (shipDef, fittings, player, derived) => speedRawFor(derived),
-  handling: (shipDef, fittings, player, derived) => handlingRawFor(derived),
-  power: (shipDef, fittings, player, derived) => powerRawFor(shipDef && shipDef.id, fittings, player, derived),
-  muscle: (shipDef, fittings, player, derived) => muscleRawFor(derived),
-});
-
-// ---------------------------------------------------------------------------------------------
-// THE SHEET
-// ---------------------------------------------------------------------------------------------
 
 /**
  * The six-stat sheet for one fit. Pure: same inputs, same output, no DOM, no state.
@@ -350,19 +306,25 @@ export function shipStatSheet(input = {}) {
   if (!derived) return null;
   const towRating = hasTowRating(derived);
   const liveTow = Math.max(0, towClassMassFor(derived));
-  const runtimes = realWeaponRuntimes(shipDef, fit, player, derived);
-  const hasGuns = runtimes.length > 0;
-  const hasDamagingGuns = runtimes.some((runtime) => finite(runtime.dmg, 0) > 0);
+  const { firepower, hasDamagingGuns, fittedSeconds } = fittedFireReadings(shipDef, fit, derived);
+  const readings = {
+    firepower,
+    toughness: toughnessRawFor(derived),
+    speed: speedRawFor(derived),
+    handling: handlingRawFor(derived),
+    power: powerReading(derived, fittedSeconds),
+    muscle: ramPower(derived, liveTow),
+  };
 
   const stats = SHIP_STAT_DEFS.map((def) => {
-    const raw = finite(RAW_READERS[def.id](shipDef, fit, player, derived), 0);
+    const raw = finite(readings[def.id], 0);
     const score = statScoreFor(def, raw);
     // One rounding path: the tenths are authoritative, the headline is those tenths read whole.
     const tenths = statTenthsFor(score);
     const value = clamp(Math.round(tenths / 10), 1, 10);
     let meaning = def.meaning;
     let note = null;
-    if (def.id === 'firepower' && (!hasGuns || !(raw > 0))) {
+    if (def.id === 'firepower' && !(raw > 0)) {
       note = 'No damaging gun fitted.';
       meaning = 'No damaging gun fitted. Nothing on this fit puts damage on a target.';
     }
@@ -419,12 +381,7 @@ export function shipStatSheet(input = {}) {
       accel: Math.round(forwardAccelFor(derived)),
       towClass: Math.round(liveTow * 10) / 10,
       towRated: towRating,
-      sustainedFireS: (() => {
-        if (!hasDamagingGuns) return null;
-        const sustain = sustainedFireForFit(shipId, fit, player);
-        if (!sustain) return null;
-        return Number.isFinite(sustain.seconds) ? Math.round(sustain.seconds * 10) / 10 : null;
-      })(),
+      sustainedFireS: Number.isFinite(fittedSeconds) ? Math.round(fittedSeconds * 10) / 10 : null,
     }),
   });
 }
@@ -552,34 +509,40 @@ const COMPARISON_MID_TENTHS = Math.round(((COMPARISON_SCALE.min + COMPARISON_SCA
  */
 export function shipSheetComparedWith(sheet, others = []) {
   if (!sheet || !Array.isArray(sheet.stats) || !sheet.stats.length) return sheet;
-  const offered = [];
+  if (!Array.isArray(others) || !others.length) return sheet;
   const seen = new Set();
-  for (const entry of [sheet, ...(Array.isArray(others) ? others : [])]) {
-    if (!entry || !Array.isArray(entry.stats) || !entry.stats.length) continue;
+  const ranges = new Map();
+  let lowTenths = Infinity;
+  let highTenths = -Infinity;
+  function include(entry) {
+    if (!Array.isArray(entry?.stats) || !entry.stats.length) return;
     // A caller passes the whole offered set including the chosen sheet; the same ship must not
     // count twice and turn "the other two" into "the other three".
     const key = entry.shipId || entry;
-    if (seen.has(key)) continue;
+    if (seen.has(key)) return;
     seen.add(key);
-    offered.push(entry);
-  }
-  if (offered.length < 2) return sheet;
-
-  const ranges = new Map();
-  for (const entry of offered) {
     for (const stat of entry.stats) {
       const tenths = finite(stat.tenths, finite(stat.value, 1) * 10);
-      const range = ranges.get(stat.id) || { lowTenths: Infinity, highTenths: -Infinity };
-      range.lowTenths = Math.min(range.lowTenths, tenths);
-      range.highTenths = Math.max(range.highTenths, tenths);
-      ranges.set(stat.id, range);
+      lowTenths = Math.min(lowTenths, tenths);
+      highTenths = Math.max(highTenths, tenths);
+      const range = ranges.get(stat.id);
+      if (range) {
+        range.lowTenths = Math.min(range.lowTenths, tenths);
+        range.highTenths = Math.max(range.highTenths, tenths);
+      } else {
+        ranges.set(stat.id, { lowTenths: tenths, highTenths: tenths });
+      }
     }
   }
+  include(sheet);
+  for (const entry of others) include(entry);
+  if (seen.size < 2) return sheet;
+
   const band = (COMPARISON_SCALE.max - COMPARISON_SCALE.min) * 10;
   const levels = [];
   const stats = sheet.stats.map((stat) => {
     const absoluteTenths = finite(stat.tenths, finite(stat.value, 1) * 10);
-    const range = ranges.get(stat.id) || { lowTenths: absoluteTenths, highTenths: absoluteTenths };
+    const range = ranges.get(stat.id);
     const span = range.highTenths - range.lowTenths;
     const level = !(span > COMPARISON_FLAT_SPREAD);
     if (level) levels.push(stat.id);
@@ -601,9 +564,7 @@ export function shipSheetComparedWith(sheet, others = []) {
     });
   });
 
-  const comparedWith = offered.length - 1;
-  const lowTenths = Math.min(...[...ranges.values()].map((range) => range.lowTenths));
-  const highTenths = Math.max(...[...ranges.values()].map((range) => range.highTenths));
+  const comparedWith = seen.size - 1;
   return Object.freeze({
     ...sheet,
     stats: Object.freeze(stats),
