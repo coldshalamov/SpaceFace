@@ -45,10 +45,7 @@ export const SCANDAL_TUNING = Object.freeze({
   memoryCap: 10,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 const SCALE_SALT = hash32('plantsPl247scale', SCANDAL_TUNING.sectorId);
 
@@ -81,20 +78,17 @@ export const pl247TheScandal = {
   modes: ['flight'],
   name: 'plantsPl247',
 
+  ...encounter.localVisit(SCANDAL_TUNING, (plant) => plant._clear()),
+
   init(ctx) {
-    encounter.beginEncounter(this, ctx);
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._rowId = null;
     this._postId = null;
     this._argueUntil = -Infinity;
     this._lastQuietAt = new Map();   // entityId -> last quiet weigh (bounded)
     this._scandalIds = new Map();    // entityId -> arguedAt; a wreck argues once per placement
-    const on = encounter.listenIfPresent(this);
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === SCANDAL_TUNING.sectorId) this._clear();
-    });
-    on('save:loaded', () => this._clear());
-    on('game:newGame', () => this._clear());
+    encounter.bindLocalVisit(this);
   },
 
   destroy: encounter.destroyAndClear,
@@ -170,11 +164,7 @@ export const pl247TheScandal = {
     return pos;
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== SCANDAL_TUNING.sectorId) { this._clear(); return; }
-
+  _visit(s, dt) {
     const pad = this._ensureScale(s);
     const now = this._now(s);
     const t = SCANDAL_TUNING;
@@ -190,9 +180,7 @@ export const pl247TheScandal = {
       post.data.swarmFloorPad.label = PAD_LABEL;
     }
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     const entities = s.entities;
     if (arguing || !entities) return;

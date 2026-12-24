@@ -88,6 +88,8 @@ export const pl346FixedRope = {
   modes: ['flight'],
   name: 'plantsPl346',
 
+  ...encounter.localVisit(FIXED_ROPE_TUNING, (plant) => plant._drop()),
+
   init(ctx) {
     encounter.beginVisit(this, ctx);
     this._acc = 0;
@@ -181,14 +183,9 @@ export const pl346FixedRope = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== FIXED_ROPE_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    const step = this._acc;
-    this._acc = 0;
+  _visit(s, dt) {
+    const step = encounter.visitSecond(this, dt);
+    if (!step) return;
 
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!player || player.alive === false || !player.pos) return;

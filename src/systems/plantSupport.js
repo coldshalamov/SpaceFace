@@ -280,6 +280,51 @@ export function beginVisit(plant, ctx) {
   plant._visiting = false;
 }
 
+// Scene clocks pause when anchors or actors are absent. Each scene calls
+// this where its own clock advances, retaining the full step on a crossing.
+export function visitSecond(plant, dt) {
+  plant._acc += finite(dt);
+  if (plant._acc < 1) return 0;
+  const step = plant._acc;
+  plant._acc = 0;
+  return step;
+}
+
+// A local scene can own scenery anywhere in its sector, without a station.
+// Its own turn controls cadence (some props move between one-second checks).
+function localTurn(dt, state) {
+  const s = state || this.state;
+  if (!s || (s.mode && s.mode !== 'flight')) return;
+  if (s.world?.currentSectorId !== this.sectors[0]) {
+    if (this._visiting) this._leaveVisit();
+    return;
+  }
+  // Only a visit in the bound world owns teardown through its helpers.
+  if (s === this.state) this._visiting = true;
+  this._visit(s, dt);
+}
+
+export function localVisit(tuning, leave) {
+  return {
+    sectors: Object.freeze([tuning.sectorId]),
+    update: localTurn,
+    _leaveVisit() {
+      this._visiting = false;
+      leave(this);
+    },
+  };
+}
+
+export function bindLocalVisit(plant) {
+  const on = listenIfPresent(plant);
+  const leave = () => plant._leaveVisit();
+  on('sector:exit', (p = {}) => {
+    if (!p.sectorId || p.sectorId === plant.sectors[0]) leave();
+  });
+  on('save:loaded', leave);
+  on('game:newGame', leave);
+}
+
 export function bindVisit(plant, { keepBodies = false, resetOnLoad = false } = {}) {
   const on = listenIfPresent(plant);
   const options = keepBodies ? { removeEntities: false } : undefined;
@@ -318,10 +363,8 @@ function visitTurn(dt, state) {
   }
   let step = dt;
   if (this.outpost) {
-    this._acc += finite(dt);
-    if (this._acc < 1) return;
-    step = this._acc;
-    this._acc = 0;
+    step = visitSecond(this, dt);
+    if (!step) return;
   }
   let station = this._station(s);
   if (this.outpost) station = syncPlantAnchor(this, station);

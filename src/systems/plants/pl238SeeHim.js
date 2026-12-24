@@ -37,10 +37,7 @@ export const SEE_HIM_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 const REY_SALT = hash32('plantsPl238rey', SEE_HIM_TUNING.sectorId);
 
@@ -66,20 +63,17 @@ export const pl238SeeHim = {
   modes: ['flight'],
   name: 'plantsPl238',
 
+  ...encounter.localVisit(SEE_HIM_TUNING, (plant) => plant._despawnAll()),
+
   init(ctx) {
-    encounter.beginEncounter(this, ctx);
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._reyId = null;
     this._flagLampIds = [];
     this._seeHoldS = 0;
     this._unseeingHoldS = 0;
     this._lastSeenAt = -Infinity;
-    const on = encounter.listenIfPresent(this);
-    on('sector:exit', (p = {}) => {
-      if (!p.sectorId || p.sectorId === SEE_HIM_TUNING.sectorId) this._despawnAll();
-    });
-    on('save:loaded', () => this._despawnAll());
-    on('game:newGame', () => this._despawnAll());
+    encounter.bindLocalVisit(this);
   },
 
   destroy: encounter.destroyAndDespawn,
@@ -178,11 +172,7 @@ export const pl238SeeHim = {
     }
   },
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== SEE_HIM_TUNING.sectorId) { this._despawnAll(); return; }
-
+  _visit(s, dt) {
     this._ensureCast(s, this._now(s));
     const rey = this._entity(s, this._reyId);
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
@@ -191,9 +181,7 @@ export const pl238SeeHim = {
     const now = this._now(s);
     const t = SEE_HIM_TUNING;
 
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+    if (!encounter.visitSecond(this, dt)) return;
 
     const d = Math.hypot(player.pos.x - rey.pos.x, player.pos.z - rey.pos.z);
     if (d > t.seeRadiusWu) {

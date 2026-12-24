@@ -83,6 +83,8 @@ export const pl333NoQuestionsShelf = {
   modes: ['flight'],
   name: 'plantsPl333',
 
+  ...encounter.localVisit(SHELF_TUNING, (plant) => plant._drop()),
+
   init(ctx) {
     encounter.beginVisit(this, ctx);
     this._acc = 0;
@@ -240,13 +242,8 @@ export const pl333NoQuestionsShelf = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== SHELF_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
+  _visit(s, dt) {
+    if (!encounter.visitSecond(this, dt)) return;
 
     const now = this._now(s);
     const t = SHELF_TUNING;
