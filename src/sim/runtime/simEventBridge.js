@@ -68,15 +68,43 @@ export function isSimObjectRef(value) {
     && ('alive' in value || ('pos' in value && 'vel' in value)));
 }
 
-// A receipt can outlive its entity's numeric slot. Never turn an old-life reference into the
-// slot's new occupant after the reply applies its destroy/spawn journal ahead of its events.
+function sameOccupant(row, generation) {
+  return !Number.isSafeInteger(generation) || row.occupantGeneration === generation;
+}
+
+// A receipt can outlive the occupant of its numeric slot.
 export function resolveEventEntityRef(value, entities) {
   if (!value || typeof value !== 'object' || !Number.isFinite(value.entityRef)) return value;
-  const entity = entities && typeof entities.get === 'function' ? entities.get(value.entityRef) : null;
-  if (!entity) return value;
-  if (Number.isSafeInteger(value.occupantGeneration)
-    && entity.occupantGeneration !== value.occupantGeneration) return value;
-  return entity;
+  const row = typeof entities?.get === 'function' ? entities.get(value.entityRef) : null;
+  return row && sameOccupant(row, value.occupantGeneration) ? row : value;
+}
+
+// Both lanes bind direct fields and array members. Presentation receipts
+// can also name the subject at the root, either as a token or by entityId.
+// Resolve the latter last so we never walk the entity we just attached.
+export function restoreEventReferences(payload, entities, presentation = false) {
+  if (!payload || typeof payload !== 'object' || !entities) return payload;
+  if (presentation && Number.isFinite(payload.entityRef)) return resolveEventEntityRef(payload, entities);
+  for (const key in payload) {
+    if (!Object.hasOwn(payload, key)) continue;
+    const v = payload[key];
+    if (!v || typeof v !== 'object') continue;
+    if (Number.isFinite(v.entityRef)) payload[key] = resolveEventEntityRef(v, entities);
+    else if (Array.isArray(v)) {
+      for (let i = 0; i < v.length; i++) {
+        if (Number.isFinite(v[i]?.entityRef)) v[i] = resolveEventEntityRef(v[i], entities);
+      }
+    }
+  }
+  if (presentation && payload.entity === undefined && Number.isFinite(payload.entityId)) {
+    const row = entities.get(payload.entityId);
+    if (row) {
+      const generation = payload.occupantGeneration;
+      payload.entity = sameOccupant(row, generation) ? row
+        : { entityRef: payload.entityId, occupantGeneration: generation };
+    }
+  }
+  return payload;
 }
 
 function isPlainObject(value) {

@@ -66,7 +66,7 @@ import {
   snapshotCombatImpactCue,
   snapshotDoctrineTell,
 } from './requiredCombatOutcomes.js';
-import { observeBridgeTraffic, projectBridgeEvent, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
+import { observeBridgeTraffic, projectBridgeEvent, restoreEventReferences } from '../sim/runtime/simEventBridge.js';
 import { createBoundRuntime } from './createBoundRuntime.js';
 import { loadWorkerSystemFactoryTable } from './workerSystemFactoryTable.js';
 import { createLiveFlightStep } from './liveFlightStep.js';
@@ -2309,21 +2309,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
       emitBusEvent: (type, payload) => {
         if (!host.bus || typeof host.bus.emit !== 'function' || typeof type !== 'string') return;
         if (type === 'game:load' && !beginWorkerRestore(payload, msg.admissionGeneration)) return;
-        // Mirror of remapEventPayload on the main side: forwarded { entityRef }
-        // tokens resolve back to live entities so sim listeners see the same
-        // shape a local emit would carry.
-        if (payload && typeof payload === 'object' && state.entities) {
-          const ref = (v) => v && typeof v === 'object' && Number.isFinite(v.entityRef);
-          for (const k of Object.keys(payload)) {
-            const v = payload[k];
-            if (ref(v)) payload[k] = resolveEventEntityRef(v, state.entities);
-            else if (Array.isArray(v)) {
-              for (let i = 0; i < v.length; i++) {
-                if (ref(v[i])) v[i] = resolveEventEntityRef(v[i], state.entities);
-              }
-            }
-          }
-        }
+        restoreEventReferences(payload, state.entities);
         host.lastBusEmit = type;
         host.suppressedEmitTypes.set(type, (host.suppressedEmitTypes.get(type) | 0) + 1);
         try { host.bus.emit(type, payload); } finally { host.suppressedEmitTypes.set(type, host.suppressedEmitTypes.get(type) - 1); }

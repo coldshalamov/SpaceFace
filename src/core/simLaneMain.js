@@ -53,7 +53,7 @@ import {
 } from './simPoseTable.js';
 import { clearWorldHoldPlate, prepareWorldHoldPicture, worldHoldPlateVisible,
   worldHoldPlateWillClearOnSubmit } from '../render/focusPausePlate.js';
-import { flattenEventPayload, observeBridgeTraffic, resolveEventEntityRef } from '../sim/runtime/simEventBridge.js';
+import { flattenEventPayload, observeBridgeTraffic, restoreEventReferences } from '../sim/runtime/simEventBridge.js';
 import { MAIN_TO_SIM_BUS_EVENTS, KNOWN_UNFORWARDED_BUS_EVENTS } from './mainToSimEventSurface.js';
 import {
   buildSimInitParts, buildSimInitPayload, createRenderTableExpansionCoordinator,
@@ -485,34 +485,8 @@ function buildLane({
     }
   }
 
-  // Event payloads cross the wire deep-flattened — live entities collapse to
-  // { entityRef: <id> } tokens or an entityId field (simEventBridge adapters).
-  // Rehydrate them to the mirrored row before emit: a listener mutating the
-  // clone (mesh bind, decode kick, flag write) would otherwise touch an object
-  // nothing else sees. Unresolvable refs stay as shipped.
-  function isEntityRef(v) {
-    return !!v && typeof v === 'object' && Number.isFinite(v.entityRef);
-  }
-  function remapEventPayload(p) {
-    if (isEntityRef(p)) return resolveEventEntityRef(p, readModel.entities);
-    if (!p || typeof p !== 'object') {
-      return p;
-    }
-    if (p.entity === undefined && Number.isFinite(p.entityId)) {
-      const row = readModel.entities.get(p.entityId);
-      if (row) p.entity = resolveEventEntityRef({ entityRef: p.entityId,
-        occupantGeneration: p.occupantGeneration }, readModel.entities);
-    }
-    for (const k of Object.keys(p)) {
-      const v = p[k];
-      if (isEntityRef(v)) p[k] = resolveEventEntityRef(v, readModel.entities);
-      else if (Array.isArray(v)) {
-        for (let i = 0; i < v.length; i++) {
-          if (isEntityRef(v[i])) v[i] = resolveEventEntityRef(v[i], readModel.entities);
-        }
-      }
-    }
-    return p;
+  function remapEventPayload(payload) {
+    return restoreEventReferences(payload, readModel.entities, true);
   }
 
   const domainTouched = new Set();
