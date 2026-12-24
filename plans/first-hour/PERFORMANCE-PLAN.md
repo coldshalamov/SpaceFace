@@ -20,7 +20,16 @@ The source rows ran on a machine busy with builders and with different preparati
 
 ## Reading the fight benchmark
 
-Run `node scripts/fleet/game-lock.mjs run -- node scripts/bench-sim-fight.mjs --scene=swarm12 --crowd=0 --warm=300 --steps=360 --hash` for ordinary Swarm. Use `--scene=adventure` for the Adventure fight or `--scene=swarm12 --crowd=30` for sustained pressure. Use matching seeds, flags and hardware for comparisons.
+Run `npm run fight` for ordinary Swarm 12. Add `-- --scene=adventure` for the Adventure fight
+or `-- --crowd=30` for sustained Swarm pressure. The command runs 300 warmup steps and measures 520.
+Use `-- --profile` to see which systems and operations account for the time.
+
+For a before/after comparison append `--source-baseline=<commit>`. The runner captures changed JavaScript under
+`src/` once, handles additions, moves and deletions, and alternates run order for two pairs. It reports a throughput
+ratio only when final state and population agree. Add `--source-modules=src/core/physics.js,src/core/csrGrid.js`
+to isolate an edit. Named modules must exist and load on both sides. Both versions share the current runner,
+assets, native binaries, fixtures and unchanged files. Keep those fixed for the run. Use a separate process per
+test file when checking native physics or AI, since some of those suites install global providers.
 
 - `meanMs`, `p95`, `p99` and `over16` cover worker commands, including reply packing. Compare the final hash and fight census before drawing timing conclusions.
 - `wallS` and `measuredSimS` cover the same interval. `simTime` includes setup and warmup. The pressure run calls the wave materializer between steps to replace losses. Its time is in `crowd.topUpMs` and `wallS`. Ordinary wave arrivals still count against their step.

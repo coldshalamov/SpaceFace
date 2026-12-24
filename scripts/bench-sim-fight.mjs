@@ -10,8 +10,8 @@
 //        [--budget]             the exact counters the budget gate reads (run with node --expose-gc and a large
 //                               semi-space; scripts/engine/budget-check.mjs does that): bytes allocated, entity-list
 //                               walks, systems stepped, AI thinks and projectile hits per tick; prints BUDGET_ROWS <json>
-//        [--source-baseline=<ref> --source-modules=src/a.js,src/b.js]
-//                               compare the named Git files against their working-tree versions
+//        [--source-baseline=<ref> [--source-modules=src/a.js,src/b.js]]
+//                               compare all changed src JS (or just named modules) against Git
 //                               with identical flags. All other files come from the working tree.
 //        [--hash]               print a state hash (run twice: the same seed must give the same hash)
 //        [--full-replies]       the old bench shape: full vitals and domain detail on every reply (A/B only)
@@ -45,7 +45,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
-import { parseLoadArgs, rankNodesFor, createGodLoadHolder } from './lib/simBenchGodLoad.mjs';
 import { loadBenchRows } from './lib/bench-rows/index.mjs';
 
 process.env.SPACEFACE_PLAYER_STORE_DIR = '';
@@ -71,8 +70,8 @@ if (argv.help === true) {
   --parity                        Aimed player hit ratio and first contact of each round
   --reference-tape=<json>         Recorded public input tape
   --rounds=2                      Alternating revision pairs
-  --source-baseline=<ref> --source-modules=src/a.js,src/b.js
-                                  Matched Git-versus-working-tree comparison of those modules
+  --source-baseline=<ref> [--source-modules=src/a.js,src/b.js]
+                                  Compare changed src JS against Git. Optionally restrict to named modules.
   --out=<file> --label=<name>     Report destination and label
   --emit-result                  Print machine-readable result`);
   process.exit(0);
@@ -82,6 +81,19 @@ if (SOAK && (argv.soak !== '20min' || typeof global.gc !== 'function'
     || Object.keys(argv).some(k => !['soak', 'out', 'label'].includes(k)))) {
   throw new Error('Use node --expose-gc scripts/bench-sim-fight.mjs --soak=20min [--out=file]');
 }
+const SOURCE_ARM = argv['source-arm'] === true;
+const SOURCE_AB = argv['source-baseline'] != null || argv['source-modules'] != null;
+const EMIT_RESULT = argv['emit-result'] === true;
+if (SOURCE_AB && (EMIT_RESULT || typeof argv['source-baseline'] !== 'string' || !argv['source-baseline']
+    || (argv['source-modules'] != null && typeof argv['source-modules'] !== 'string'))) {
+  throw new Error('Source comparison requires --source-baseline=<ref> without --emit-result');
+}
+if (SOURCE_ARM && (SOURCE_AB || !EMIT_RESULT)) throw new Error('--source-arm is reserved for source comparison children');
+const sourceOverlay = SOURCE_AB || SOURCE_ARM ? await import('./lib/simBenchSourceOverlay.mjs') : null;
+const installedSources = SOURCE_ARM
+  ? sourceOverlay.installBenchSourceSnapshot(ROOT, JSON.parse(readFileSync(0, 'utf8')))
+  : null;
+const { parseLoadArgs, rankNodesFor, createGodLoadHolder } = await import('./lib/simBenchGodLoad.mjs');
 const LOAD = parseLoadArgs(argv);
 const SCENE = SOAK ? 'swarm12' : String(argv.scene || (LOAD.god ? 'swarm12' : 'swarm6'));
 const TAPE_PATH = typeof argv['reference-tape'] === 'string' ? resolve(ROOT, argv['reference-tape']) : null;
@@ -96,15 +108,12 @@ const WARM = SOAK ? 0 : TAPE ? 0 : Number(argv.warm || 900);
 const TAIL = argv.tail === true;
 const PROFILE = argv.profile === true || TAIL || LOAD.god || argv.budget === true;
 const GC = argv.gc === true;
-const SOURCE_ARM = argv['source-arm'] === true;
 const HASH = argv.hash === true || SOURCE_ARM;
 // Production-shaped by default: scheduled vitals, detail about every sixth step, flight-step host.
 const ORDINARY_REPLIES = argv['full-replies'] !== true;
 const MORTAL = argv.mortal === true;
 const ROUNDS = Number(argv.rounds || 2);
-if (argv.ab != null || argv.on != null || argv.off != null) throw new Error('Use --source-baseline and --source-modules to compare simulation changes');
-const SOURCE_AB = argv['source-baseline'] != null || argv['source-modules'] != null;
-const EMIT_RESULT = argv['emit-result'] === true;
+if (argv.ab != null || argv.on != null || argv.off != null) throw new Error('Use --source-baseline=<ref> to compare simulation changes');
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
 const PARITY = argv.parity === true || (ARENA && Object.keys(argv).every(k => ['arena', 'out'].includes(k)));
@@ -117,19 +126,10 @@ const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
   : join(ROOT, '.devshots/sim-bench', `${SCENE}${SOAK ? "-soak" : ""}${SOURCE_AB ? '-source-ab' : ''}${ORDINARY_REPLIES ? '' : '-full-replies'}.json`);
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
 
-if (SOURCE_AB && (EMIT_RESULT || typeof argv['source-baseline'] !== 'string' || !argv['source-baseline']
-    || typeof argv['source-modules'] !== 'string' || !argv['source-modules'])) {
-  throw new Error('Source comparison requires both --source-baseline and --source-modules without --emit-result');
-}
 if (SOURCE_AB && (!Number.isSafeInteger(ROUNDS) || ROUNDS < 1 || !Number.isSafeInteger(STEPS) || STEPS < 1
     || !Number.isSafeInteger(WARM) || WARM < 0)) {
   throw new Error('Source comparison requires positive integer rounds and measured steps, and nonnegative integer warm-up');
 }
-if (SOURCE_ARM && (SOURCE_AB || !EMIT_RESULT)) throw new Error('--source-arm is reserved for source comparison children');
-const sourceOverlay = SOURCE_AB || SOURCE_ARM ? await import('./lib/simBenchSourceOverlay.mjs') : null;
-const installedSources = SOURCE_ARM
-  ? sourceOverlay.installBenchSourceSnapshot(ROOT, JSON.parse(readFileSync(0, 'utf8')))
-  : null;
 const benchRows = SOAK ? [] : await loadBenchRows();
 
 // Only an arm imports the simulation graph, after installing its exact source snapshot.
@@ -1248,13 +1248,16 @@ function printRows(section, result) {
 if (SOURCE_AB) {
   // Give each revision a fresh Rapier heap.
   const self = fileURLToPath(import.meta.url);
-  const snapshots = sourceOverlay.captureBenchSourceSnapshots(ROOT, argv['source-baseline'], argv['source-modules']);
+  const snapshots = await sourceOverlay.captureBenchSourceSnapshots(ROOT, argv['source-baseline'], argv['source-modules']);
   const [baseline, candidate] = ['BASE', 'WORKTREE'];
   const armArgs = (label) => {
-    const args = [self, `--scene=${SCENE}`, `--steps=${STEPS}`, `--warm=${WARM}`, '--emit-result'];
+    const heap = process.execArgv.filter(flag => /^--(?:max-old|max-semi|min-semi)-space-size=/.test(flag));
+    const args = [...heap, self, `--scene=${SCENE}`, `--steps=${STEPS}`, `--warm=${WARM}`, '--emit-result'];
     if (TAPE_PATH) args.push(`--reference-tape=${TAPE_PATH}`);
     if (ARENA) args.push(`--arena=${ARENA}`);
-    if (CROWD > 0) args.push(`--crowd=${CROWD}`);
+    args.push(`--crowd=${CROWD}`);
+    if (LOAD.god) args.push('--load=god', '--ranks=' + LOAD.ranks);
+    if (LOAD.gateMs) args.push('--gate=' + LOAD.gateMs);
     args.push('--hash', '--source-arm');
     if (!ORDINARY_REPLIES) args.push('--full-replies');
     if (MORTAL) args.push('--mortal');
@@ -1293,20 +1296,28 @@ if (SOURCE_AB) {
       results.push(res);
     }
   }
-  const med = (arr) => { const s = arr.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+  const med = (arr) => {
+    if (!arr.length) return null;
+    arr.sort((a, b) => a - b);
+    return r2((arr[(arr.length - 1) >> 1] + arr[arr.length >> 1]) / 2);
+  };
   const firstFight = TAPE && referenceFightKey(results[0]);
   const tapeMismatch = TAPE && (!firstFight || !results.every(result => referenceFightKey(result) === firstFight));
-  const mismatch = sourceOverlay.benchSourceMismatch(results, STEPS)
+  const mismatch = (!results.some(row => row.sourceOverlay.files.length) && 'No changed module loaded in this scene')
+    || sourceOverlay.benchSourceMismatch(results, STEPS)
     || (tapeMismatch && 'Reference fight state or census diverged');
   console.log(`Source comparison: ${baseline} ${snapshots.baseline.revision}, ${candidate} at ${snapshots.candidate.revision}`);
   for (const res of results) res.sourceComparison = { matched: !mismatch, reason: mismatch || null };
   if (mismatch) {
     console.log(`${mismatch}. Timing comparison withheld.`);
+    for (const row of results) console.log(row.label, row.hash, row.deaths, 'deaths,', row.spawned, 'spawns');
     exitCode = 1;
   } else {
     const baselineResults = results.filter((x) => x.label === baseline);
     const candidateResults = results.filter((x) => x.label === candidate);
     for (const res of results) console.log(line(res));
+    const step = x => x.meanMs;
+    console.log('Worker throughput ratio: ' + r2(med(baselineResults.map(step)) / med(candidateResults.map(step))) + 'x');
     for (const k of ['meanMs', 'cpuMeanMs', 'p50', 'p95', 'p99', 'worst10sMeanMs']) {
       const off = med(baselineResults.map((x) => x[k]));
       const on = med(candidateResults.map((x) => x[k]));
