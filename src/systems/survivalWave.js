@@ -236,6 +236,21 @@ const SWARM_HUNT_RANGE_WU = 360;
 const SWARM_HUNT_QUIET_TICKS = 6 * 60;
 const SWARM_HUNT_REASON_PREFIX = 'swarm_hunt:';
 
+function shapeSwarmMemberFire(entity) {
+  if (!entity || entity.alive === false || !entity.pos || !entity.data?.ai) return;
+  const ai = entity.data.ai;
+  // A hive node is a rooted sac with no guns: it holds fire because it has nothing to fire.
+  if (entity.data.circuitNode === true) {
+    ai.swarmFireHeld = true;
+    ai.roe = 'hold_fire';
+    return;
+  }
+  // The threat rim follows this hull's current radius without changing its collision shape.
+  const bodyR = Math.max(2, Number(entity.radius) || 2);
+  entity.data.swarmMarkRadius = bodyR * SWARM_THREAT_MARK_SCALE;
+  ai.swarmFireHeld = false;
+}
+
 function swarmStragglerLeashFor(entity, structuralLeash) {
   const activity = entity && entity.data && entity.data.ai && entity.data.ai.activity;
   const preferred = Number.isFinite(activity && activity.preferredRange) ? activity.preferredRange : 240;
@@ -1751,26 +1766,7 @@ export const survivalWave = {
     const state = this.state;
     // The pilot's first act still opens damage admission elsewhere; it no longer gates fire.
     if (swarmPilotIsActing(state)) noteSwarmPilotAction(state);
-    if (!this._swarm) return;
-    const census = this._census();
-    for (let i = 0; i < census.count; i++) {
-      const entity = census.rows[i].entity;
-      if (!entity || entity.alive === false || !entity.pos || !entity.data?.ai) continue;
-      const ai = entity.data.ai;
-      // A hive node is a rooted sac with no guns: it holds fire because it has nothing to fire.
-      if (entity.data.circuitNode === true) {
-        ai.swarmFireHeld = true;
-        ai.roe = 'hold_fire';
-        continue;
-      }
-      // Opt-in bracket. The default plate stays on entity.radius so a hull without
-      // this field cannot grow a halo. The stroke stays just outside the hull
-      // (see SWARM_THREAT_MARK_SCALE). The in-hull glyph is what lifts the dark
-      // body off the sky; widening this rim paints the background ring.
-      const bodyR = Math.max(2, Number(entity.radius) || 2);
-      entity.data.swarmMarkRadius = bodyR * SWARM_THREAT_MARK_SCALE;
-      ai.swarmFireHeld = false;
-    }
+    if (this._swarm) this._census(true);
   },
 
   /**
@@ -2102,66 +2098,79 @@ export const survivalWave = {
    * takes a hull out of the fight mid-tick goes through the cohort (set/delete) or bumps the
    * revision, so every later read in the same tick sees the change.
    */
-  _census() {
+  _census(shapeFire = false) {
     const cohort = this._cohort;
-    const c = this._censusState || (this._censusState = {
-      rows: [], count: 0, actionable: 0, disabled: 0,
+    const c = this._censusState ??= {
+      rows: [], callers: [], hunters: [], count: 0, actionable: 0, positioned: 0, disabled: 0,
       cohort: null, rev: -1, cursor: NaN, player: null,
-    });
-    if (c.cohort === cohort && cohort && typeof cohort.rev === 'number'
-      && c.rev === cohort.rev && c.cursor === this._cursor) return c;
-    this._censusBuilds = (this._censusBuilds || 0) + 1;
-    const state = this.state;
-    const entities = state && state.entities && typeof state.entities.get === 'function' ? state.entities : null;
-    const player = entities ? entities.get(state.playerId) : null;
-    const px = player && player.alive !== false && player.pos ? player.pos.x : NaN;
-    const pz = player && player.alive !== false && player.pos ? player.pos.z : NaN;
-    const runtimes = this._combatRuntimes();
-    const bossIds = this._bossIds;
+    };
     const rows = c.rows;
-    let n = 0;
-    let actionable = 0;
-    let disabledCount = 0;
-    if (cohort) {
-      for (const [id, member] of cohort) {
-        const row = rows[n] || (rows[n] = {
-          id: null, member: null, entity: null, combat: null, actionable: false, disabled: false,
-          outOfFight: false, bossId: false, dataBoss: false, dist2: NaN,
-        });
-        n++;
-        const entity = this._resolveCohortEntity(id, member);
-        // The combat-runtime record rides the census row; the per-tick read is an index lookup
-        // on the runtime table, never a minted String(id).
-        const combat = runtimes ? runtimes[id] || null : null;
+    const sameRoster = c.cohort === cohort && typeof cohort?.rev === 'number' && c.rev === cohort.rev;
+    if (sameRoster && c.cursor === this._cursor) {
+      // A caller may have requested a census before this tick's fire pass.
+      if (shapeFire) for (let i = 0; i < c.count; i++) shapeSwarmMemberFire(rows[i].entity);
+      return c;
+    }
+    // Only a membership revision can change the ordered pairs. Plain Maps in standalone
+    // hosts have no revision and are enumerated on every census as before.
+    if (!sameRoster) {
+      let count = 0;
+      if (cohort) for (const [id, member] of cohort) {
+        const row = rows[count++] ??= {};
         row.id = id;
         row.member = member;
-        row.entity = entity;
-        row.combat = combat;
-        row.bossId = !!(bossIds && bossIds.has(id));
-        row.dataBoss = !!(entity && entity.data && entity.data.boss != null);
-        row.outOfFight = this._memberOutOfFight(id, entity, row.bossId || row.dataBoss);
-        row.disabled = entity ? memberDisabled(entity, combat) : false;
-        row.actionable = !!entity && entity.alive !== false && !row.outOfFight && !row.disabled;
-        const pos = entity?.pos;
-        row.dist2 = pos && px === px ? (pos.x - px) ** 2 + (pos.z - pz) ** 2 : NaN;
-        if (row.actionable) actionable++;
-        if (row.disabled) disabledCount++;
       }
+      c.count = count;
+      c.cohort = cohort;
+      c.rev = cohort?.rev ?? -1;
     }
-    c.count = n;
+    this._censusBuilds = (this._censusBuilds || 0) + 1;
+    const state = this.state;
+    const player = typeof state?.entities?.get === 'function' ? state.entities.get(state.playerId) : null;
+    const position = player?.alive !== false && player?.pos;
+    const px = position ? position.x : NaN;
+    const pz = position ? position.z : NaN;
+    const runtimes = this._combatRuntimes();
+    const bossIds = this._bossIds;
+    let actionable = 0;
+    let disabledCount = 0;
+    let positioned = 0;
+    let callers = 0;
+    for (let i = 0; i < c.count; i++) {
+      const row = rows[i];
+      const { id, member } = row;
+      const entity = this._resolveCohortEntity(id, member);
+      // The combat-runtime record rides the census row; the per-tick read is an index lookup
+      // on the runtime table, never a minted String(id).
+      const combat = runtimes ? runtimes[id] || null : null;
+      row.entity = entity;
+      row.combat = combat;
+      row.bossId = !!(bossIds && bossIds.has(id));
+      row.dataBoss = !!(entity && entity.data && entity.data.boss != null);
+      row.outOfFight = this._memberOutOfFight(id, entity, row.bossId || row.dataBoss);
+      row.disabled = entity ? memberDisabled(entity, combat) : false;
+      row.actionable = !!entity && entity.alive !== false && !row.outOfFight && !row.disabled;
+      const pos = entity?.pos;
+      row.dist2 = pos && px === px ? (pos.x - px) ** 2 + (pos.z - pz) ** 2 : NaN;
+      if (row.actionable) {
+        actionable++;
+        if (pos) positioned++;
+      }
+      if (row.disabled) disabledCount++;
+      // Reinforcements are authored on spawn. Keep their live health and turret gates
+      // at the original point of use, after stragglers, hunt and last stand.
+      if (entity?.data?.reinforcements) c.callers[callers++] = row;
+      if (shapeFire) shapeSwarmMemberFire(entity);
+    }
+    c.callers.length = callers;
     c.actionable = actionable;
+    c.positioned = positioned;
     c.disabled = disabledCount;
-    c.cohort = cohort;
-    c.rev = cohort && typeof cohort.rev === 'number' ? cohort.rev : -1;
     c.cursor = this._cursor;
     c.player = player;
     return c;
   },
 
-  /**
-   * A pilot can outrun the pack by thousands of units. Distant survivors commit to pursuit
-   * after a grace window; they remain physical members of the wave and must still be resolved.
-   */
   /**
    * S10 — the last three come to you. A kill-round down to SWARM_LAST_THREE_MAX or fewer
    * actionable hulls, with every one of them sitting off-frame, commits them all to
@@ -2177,31 +2186,26 @@ export const survivalWave = {
     if (!state || !state.entities) return;
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false || !player.pos) return;
-    let rows;
-    let committed = 0;
-    const off2 = SWARM_LAST_THREE_OFFSCREEN_WU * SWARM_LAST_THREE_OFFSCREEN_WU;
     const census = this._census();
+    if (!census.positioned || census.positioned > SWARM_LAST_THREE_MAX) return;
+    const announce = !this._lastThreeAnnounced && !this._pending?.length;
+    const off2 = SWARM_LAST_THREE_OFFSCREEN_WU * SWARM_LAST_THREE_OFFSCREEN_WU;
+    let rows;
     for (let i = 0; i < census.count; i++) {
-      const row = census.rows[i];
-      if (!row.actionable) continue;
-      if (row.bossId) return;
-      const id = row.id;
-      const member = row.member;
-      const entity = row.entity;
-      if (!entity || !entity.pos) continue;
-      const data = entity && entity.data;
-      if (data && data.boss != null) return;
-      if (rows?.length === SWARM_LAST_THREE_MAX) return;
-      if (data && data.ai && data.ai.swarmLastStand === true) committed++;
+      const { actionable, bossId, id, member, entity } = census.rows[i];
+      if (!actionable) continue;
+      if (bossId) return;
+      if (!entity.pos) continue;
+      if (entity.data?.boss != null) return;
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
-      if (dx * dx + dz * dz <= off2) return; // one is still in frame — the fight is live
-      (rows ??= []).push([id, member, entity]);
+      if (dx * dx + dz * dz <= off2) return;
+      // Snapshot before the announcement can change the roster. A committed tail
+      // with nothing new to report needs no per-tick tuples.
+      if (announce || entity.data?.ai?.swarmLastStand !== true) (rows ??= []).push([id, member, entity]);
     }
     if (!rows) return;
-    // Few and far off, they come to you whenever it happens. They are the last three only once nobody
-    // else is on the way.
-    if (!this._lastThreeAnnounced && !(this._pending && this._pending.length)) {
+    if (announce) {
       this._lastThreeAnnounced = true;
       this._emit('swarm:lastThree', {
         wave: this._wave,
@@ -2210,7 +2214,6 @@ export const survivalWave = {
         tick: this._cursor,
       });
     }
-    if (committed === rows.length) return;
     for (const [, member, entity] of rows) {
       const data = entity && entity.data;
       if (!data || !data.ai || data.ai.swarmLastStand === true) continue;
@@ -2273,51 +2276,39 @@ export const survivalWave = {
       if (!row.actionable || swarmBossHoldsOff(census, row)) continue;
       const entity = row.entity;
       // A ship still riding the freight is on its way: the train brings it, no order does.
-      if (!entity || !entity.pos || entity.data?.swarmFreightRider) continue;
+      if (!entity?.pos || entity.data?.swarmFreightRider) continue;
+      if (eligibleCount < SWARM_HUNT_MAX) census.hunters[eligibleCount] = row;
       eligibleCount++;
       const dx = entity.pos.x - player.pos.x;
       const dz = entity.pos.z - player.pos.z;
       const distance2 = dx * dx + dz * dz;
-      // Nothing in _commitHunt writes before this scan (the census read above is the only
-      // producer call), so a hull already in reach resets the quiet clock at once; the
-      // scalars gathered so far are discarded by that reset either way. There is no early
-      // exit on the count: a distant pack above SWARM_HUNT_MAX still accrues quiet ticks.
+      // Any reachable hull resets the whole pack's quiet clock.
       if (distance2 <= range2 && !swarmMemberWalledOff(hall, entity, player, false)) {
         this._huntQuietTicks = 0;
         return;
       }
     }
-    // The quiet clock tracks how long the remaining field has been out of reach, even while
-    // the round is still above the tail count: a fourth kill can leave three hulls that have
-    // already been alone for six seconds, and those must hunt at once rather than wait another
-    // six. An empty field (or one already in contact) resets it.
+    // Even a larger pack accrues time at range. Killing the fourth ship can order
+    // an immediate hunt if the rest have already spent six seconds out of reach.
     if (eligibleCount === 0) {
       this._huntQuietTicks = 0;
       return;
     }
     this._huntQuietTicks = (this._huntQuietTicks || 0) + 1;
     if (eligibleCount > SWARM_HUNT_MAX || this._huntQuietTicks < SWARM_HUNT_QUIET_TICKS) return;
-    // Actual commit only: snapshot the eligible group (at most SWARM_HUNT_MAX hulls) from
-    // the same census, in census order, before any effect below can mutate a member or
-    // entity. The snapshot is local to this call and is never retained across ticks.
-    const rows = [];
-    for (let i = 0; i < census.count; i++) {
-      const row = census.rows[i];
-      if (!row.actionable || swarmBossHoldsOff(census, row)) continue;
-      const entity = row.entity;
-      if (!entity || !entity.pos || entity.data?.swarmFreightRider) continue;
-      rows.push([row.id, row.member, entity]);
-    }
-    const ids = [];
-    for (const [id, member, entity] of rows) {
+    // The same ordered shortlist is valid through these doctrine writes. The only
+    // event is the announcement after the last order, and it owns its own id array.
+    const ids = this._huntAnnounced ? null : [];
+    for (let i = 0; i < eligibleCount; i++) {
+      const { id, entity } = census.hunters[i];
       const data = entity.data || (entity.data = {});
       const ai = data.ai || (data.ai = {});
       if (ai.swarmHunt !== true) {
         wakeSwarmHunter(state, entity, `${SWARM_HUNT_REASON_PREFIX}${this._wave}`, this._cursor);
       }
-      ids.push(id);
+      if (ids) ids.push(id);
     }
-    if (!this._huntAnnounced) {
+    if (ids) {
       this._huntAnnounced = true;
       // One pulse for the off-screen arrows: the pilot learns the tail is coming before it
       // re-enters the frame. Presentation only; no order depends on this receipt.
@@ -2463,19 +2454,17 @@ export const survivalWave = {
     if (this._bossRouted) return;
     if (!Array.isArray(this._pending)) return;
     const entities = this.state && this.state.entities;
-    if (!entities || typeof entities.get !== 'function') return;
+    if (typeof entities?.get !== 'function') return;
     let seed;
-    const census = this._census();
-    for (let i = 0; i < census.count; i++) {
-      const row = census.rows[i];
-      const id = row.id;
-      const entity = row.entity;
+    const { callers } = this._census();
+    for (let i = 0; i < callers.length; i++) {
+      const { id, entity, combat } = callers[i];
       if (!entity || entity.alive === false) continue;
       const data = entity.data;
       const call = data && data.reinforcements;
       if (!call || data.swarmPackCalled === true) continue;
       if (Number.isFinite(call.turretsLostAtLeast)) {
-        if (turretLossCount(row.combat) < call.turretsLostAtLeast) continue;
+        if (turretLossCount(combat) < call.turretsLostAtLeast) continue;
       }
       const threshold = Number.isFinite(call.hullThreshold) ? call.hullThreshold : 0.3;
       const hullMax = Number.isFinite(entity.hullMax) && entity.hullMax > 0 ? entity.hullMax : 1;
