@@ -41,13 +41,6 @@ export function doctrineTellTicks(record) {
 }
 
 const IDS = new Set(Object.values(CombatDoctrineId));
-const INTERCEPTOR_STRIKE_MIN_TICKS = 24;
-const INTERCEPTOR_STRIKE_MAX_TICKS = 54;
-// SF-2b (#4): the strike's max clock only runs once the pass is inside its band. A run that has not
-// closed yet keeps closing (bounded by STRIKE_CLOSE_CAP_TICKS) instead of timing out at 290 WU and
-// "extending" from a pass that never happened.
-const INTERCEPTOR_STRIKE_BAND_WU = 225;
-const SWARM_STRIKE_BAND_WU = 180;
 const STRIKE_CLOSE_CAP_TICKS = 240;
 // SF-2b (#4): an egress leg (extend / breakaway / peel / disengage / escape) must point out of the
 // target's reach: its heading is clamped into a cone of this cosine around the away-from-target
@@ -87,13 +80,6 @@ export function committedAttackPhase(phase) {
 export function exposedRecoveryPhase(phase) {
   return EXPOSED_RECOVERY_PHASES.has(phase);
 }
-const INTERCEPTOR_EXTEND_TICKS = 75;
-const INTERCEPTOR_EXTEND_MAX_TICKS = 180;
-const INTERCEPTOR_REFORM_TICKS = 45;
-// How far a flyby runs before it wheels back. 520 carried the whole pack off-screen at the default
-// chase camera, so every pass read as flies leaving and returning; 380 keeps the gap readable
-// but the pack in frame.
-const INTERCEPTOR_EXTEND_DISTANCE_WU = 380;
 // Below this speed the target cannot maneuver out of a re-attack: a parked or drifting craft
 // gains nothing from the flyby's long extend leg, so the run wheels straight back into reform.
 // Only a CONTROL-dispatched responder takes that shortcut (securityDispatched). Every other
@@ -101,8 +87,6 @@ const INTERCEPTOR_EXTEND_DISTANCE_WU = 380;
 // player: applied to everyone, the shortcut erased the readable gap between passes whenever the
 // player came to rest, which hands-off assisted flight does by design.
 const INTERCEPTOR_STATIONARY_TARGET_SPEED = 8;
-const BRAWLER_COMMIT_MIN_TICKS = 90;
-const BRAWLER_COMMIT_MAX_TICKS = 120;
 // The commit drive is a mass-committed charge through a fixed forecast point: the run solves the
 // target's position at arrival using a nominal approach speed, then extends well past it so the
 // arrival brake can never engage mid-run. A late sidestep leaves the hull blowing through the
@@ -113,36 +97,11 @@ const BRAWLER_CHARGE_OVERSHOOT_WU = 420;
 // time, and the window may refine inside ±cap but never re-track a dodge.
 const SNIPER_AIM_CORRECTION_RAD = 0.1;
 const SNIPER_CORRIDOR_NOMINAL_SPEED = 340;
-// LW-03: the committed-approach doctrines telegraph a FIRING lane, not a hull heading. The
-// wind-up's first tick stamps the forecast fire solution (the same corridorBearing machinery
-// the ranged corridor uses); the whole run — cue, drawn attackLine, and released volley —
-// refines only inside a bounded wedge of that line. All three read the same stamp, so the
-// warning is the real shot.
-//   Cap sizing: a dodge beats the corridor once the target's lateral offset L outgrows the
-//   wedge — |fresh - stamped| ≈ atan(L / range). The cue is 30 ticks, so a ~60 WU/s lateral
-//   burn puts an early dodge ~30+ WU off the announced line before the run even commits:
-//   interceptor_flyby — a crossing pass; honest fire lands early in the strike band
-//     (~150-300 WU release range). 0.20 rad keeps a held-course pass inside the wedge while
-//     a ~30-45 WU early dodge walks out (30 WU escapes under ~148 WU; 45 WU under ~222).
-//   brawler_commit — a mass-committed collision course: the charge itself compresses range,
-//     so the same offset subtends far more at release. 0.40 rad is the modest mid-run
-//     correction the heavy hull needs to keep a held-course target covered through the pass;
-//     a sustained dodge still escapes (~100 WU beats it under ~245 WU).
-//   A dodge started only a few ticks before release displaces too little to leave either
-//   wedge — that dodge eats the volley.
-const INTERCEPTOR_AIM_CORRECTION_RAD = 0.2;
-const BRAWLER_AIM_CORRECTION_RAD = 0.4;
 // The run corridor spans the wind-up cue and the committed attack phase — the same span the
 // ranged corridor gets across charge_cue -> fire_window. Membership is checked against the
 // record's doctrine id so shared phase names (swarm engine_flare/strike, detonator commit)
 // stay untouched.
 const RUN_CORRIDOR_PHASES = Object.freeze(new Set(['engine_flare', 'strike', 'commit']));
-const BRAWLER_BREAKAWAY_TICKS = 105;
-// Distance-gated egress exits also need a clock: a breakaway that requires separation never
-// happens when the target keeps chasing, and without a hatch the "break" inverts into a hull
-// that runs from a pursuer forever and never re-commits. Same pattern as INTERCEPTOR_EXTEND_MAX.
-const BRAWLER_BREAKAWAY_MAX_TICKS = 240;
-const BRAWLER_REFORM_TICKS = 60;
 const TETHER_ATTACH_TICKS = 15;
 const TETHER_CONTROL_TICKS = 90;
 const TETHER_ESCAPE_TICKS = 90;
@@ -184,21 +143,6 @@ const RANGED_FIRE_MAX_TICKS = 160;
 // relocation leg to a new flank before the next charge cue.
 const STALKER_MIN_FIRE_RANGE_WU = 520;
 const STALKER_RELOCATE_MAX_TICKS = 75;
-// Swarm pack: the light-hull identity. Short synchronized passes instead of the raider flyby's
-// measured cycle — the fight reads as a swarm, not as three lone interceptors taking turns.
-// The strike window has to outlive the action cooldown race (burst cooldown 12t + executor
-// blocked-retry backoff) or the pass ends before a single salvo lands.
-const SWARM_STRIKE_MIN_TICKS = 20;
-const SWARM_STRIKE_MAX_TICKS = 44;
-const SWARM_EXTEND_TICKS = 30;
-// SF-2b (#4): 90 ticks was shorter than a light hull needs to turn off a pass and open range, so
-// most swarm extends ended still inside the strike band. The 320 WU exit is unchanged.
-const SWARM_EXTEND_MAX_TICKS = 150;
-const SWARM_REFORM_TICKS = 24;
-// Start the full half-second cue before the close pass, while a light hull still has room to
-// line up its fixed gun. At 200 WU the target crosses most of the firing band during the cue;
-// return fire then knocks the fragile attacker off aim before its first useful salvo.
-const SWARM_INGRESS_RANGE_WU = 340;
 // Pack pursuit stays inside the fight. No breakaway, no 960 WU egress point.
 const PACK_PRESS_RANGE_WU = 200;
 const PACK_ORBIT_RANGE_WU = 130;
@@ -246,36 +190,44 @@ const MINE_DROP_TICKS = 70;
 const MINE_DISENGAGE_TICKS = 45;
 const MINE_DISENGAGE_MAX_TICKS = 180;
 const MINE_REFORM_TICKS = 40;
-// Shield-breaker: close through the engagement band, telegraph the lance, land the ion/plasma
-// burst, peel while the target's capacitor is scrambled. Hit-and-run rhythm, never a grind.
-const SHIELD_CLOSE_RANGE_WU = 300;
-const SHIELD_LANCE_TICKS = 36;
-const SHIELD_PEEL_TICKS = 36;
-const SHIELD_PEEL_MAX_TICKS = 150;
-const SHIELD_REFORM_TICKS = 30;
-// detonator_run: a kamikaze dart's whole fight is WHERE it dies. Close to fuse range, read a
-// telegraphed wind-up (the dart keeps closing while lit), then commit to one straight final
-// run. There is no fire window — the hull is the payload and impulseCharges owns the pop.
-const DETONATOR_FUSE_RANGE_WU = 240;
-const DETONATOR_FUSE_TICKS = DOCTRINE_TELEGRAPH_TICKS;
-const DETONATOR_COMMIT_MIN_TICKS = 20;
-const DETONATOR_COMMIT_MAX_TICKS = 150;
-// A run only counts as a completed pass once the dart has actually carried its line through the
-// blast envelope AND is receding again. runHasPassed's velocity-vector clause reads a terrain
-// dodge's tangential heading as a fly-past — the Ceres dart's commit ended at closest 119 while
-// it was still rounding the rock on its run line and still closing (measured: 162→119 in 50
-// ticks). A genuine fly-past transits the authored fuse/blast ring first and then separates, so
-// for this doctrine the miss is the distance derivative, not the heading; a run turned away
-// before the envelope never counts as a pass and keeps driving until the commit cap.
-const DETONATOR_PASS_ENVELOPE_WU = 120;
-const DETONATOR_PASS_SEPARATION_WU = 32;
-const DETONATOR_BREAKAWAY_TICKS = 50;
-const DETONATOR_REFORM_TICKS = 50;
-// The fuse announce covers the whole armed window — the cue beat plus the longest commit —
-// because the dart is a live bomb for ALL of it: the halo keeps the edge mark lit through the
-// terminal run, the hull's fuse-burn vfx inherits the same duration, and a pop anywhere inside
-// the window still death-pairs its own cue. Egress without contact retires the announce early.
-export const DETONATOR_TELEGRAPH_TICKS = DETONATOR_FUSE_TICKS + DETONATOR_COMMIT_MAX_TICKS;
+// Attack-run timings live alongside each other. Only interceptors and
+// brawlers announce a firing corridor and use the Swarm's screen-shaped
+// range gates. A new attack cycle always returns to the row's start phase.
+const INTERCEPTOR = Object.freeze({
+  start: 'ingress', range: 420, cue: 'engine_flare', tell: 'engine_flare', correction: 0.2,
+  attack: 'strike', minTicks: 24, maxTicks: 54, band: 225, outcome: 'attack_run_complete',
+  exit: 'extend', clear: 380, exitTicks: 75, exitLimit: 180, reformTicks: 45,
+});
+const BRAWLER = Object.freeze({
+  start: 'ingress', range: 460, cue: 'engine_flare', tell: 'engine_flare', correction: 0.4,
+  attack: 'commit', minTicks: 90, maxTicks: 120, band: 0, outcome: 'brawler_commit_complete',
+  exit: 'breakaway', clear: 600, exitTicks: 105, exitLimit: 240, reformTicks: 60,
+});
+const SWARM_PASS = Object.freeze({
+  start: 'ingress', range: 340, cue: 'engine_flare', tell: 'engine_flare', correction: 0,
+  attack: 'strike', minTicks: 20, maxTicks: 44, band: 180, outcome: 'swarm_pass_complete',
+  exit: 'extend', clear: 320, exitTicks: 30, exitLimit: 150, reformTicks: 24,
+});
+const SHIELD_LANCE = Object.freeze({
+  start: 'close', range: 300, cue: 'lance_cue', tell: 'shield_lance', correction: 0,
+  attack: 'lance', minTicks: 36, maxTicks: 72, band: 0, outcome: 'shield_lanced',
+  exit: 'peel', clear: 380, exitTicks: 36, exitLimit: 150, reformTicks: 30,
+});
+const DETONATOR = Object.freeze({
+  start: 'ingress', range: 240, cue: 'fuse_cue', tell: 'detonator_fuse', correction: 0,
+  attack: 'commit', minTicks: 20, maxTicks: 150, band: 0, outcome: 'detonator_missed',
+  exit: 'breakaway', clear: 420, exitTicks: 50, exitLimit: 150, reformTicks: 50,
+});
+// A live fuse stays marked for the entire armed window, including the final charge.
+export const DETONATOR_TELEGRAPH_TICKS = DOCTRINE_TELEGRAPH_TICKS + DETONATOR.maxTicks;
+const ATTACK_RUNS = Object.freeze({
+  __proto__: null,
+  [CombatDoctrineId.INTERCEPTOR_FLYBY]: INTERCEPTOR,
+  [CombatDoctrineId.BRAWLER_COMMIT]: BRAWLER,
+  [CombatDoctrineId.SWARM_PACK]: SWARM_PASS,
+  [CombatDoctrineId.SHIELD_BREAKER]: SHIELD_LANCE,
+  [CombatDoctrineId.DETONATOR_RUN]: DETONATOR,
+});
 // Identity doctrines own their engagement band: factionBehavior.preferredRange would otherwise
 // re-flatten every identity onto its faction's sampled range and re-collapse the vocabulary.
 // The boss choreographies are staged the same way — the act table owns the standoff.
@@ -710,110 +662,70 @@ function holdFireOffTheGlass(record, self, target) {
   if (reach != null) record.fireWindow = reach <= 1;
 }
 
-export function updateInterceptor(record, tick, self, target, distance, dispatched = false) {
-  if (record.flightProfile === 'brawler_commit') {
-    updateBrawler(record, tick, self, target, distance);
-    return;
-  }
+function stepAttackRun(run, record, tick, self, target, distance, dispatched = false) {
+  const screenRange = run === INTERCEPTOR || run === BRAWLER;
+  const phase = record.phase;
   const age = tick - record.phaseStartedTick;
-  if (record.phase === 'ingress' && runMayStart(record, self, target, distance, 420)) {
-    enter(record, 'engine_flare', tick, 'engine_flare');
-    // LW-03: the flare telegraph IS the firing-lane announcement — commit the corridor now.
-    stampRunCorridor(record, tick, self, target, INTERCEPTOR_AIM_CORRECTION_RAD, STRIKE_CLOSE_CAP_TICKS);
-  } else if (record.phase === 'engine_flare' && runCorridorEscaped(record, tick, self, target)) {
-    // The announced lane is dead before the pass began — wave off into the authored egress.
-    beginEgress(record, 'extend', tick, self, target, 'corridor_escaped');
-  } else if (record.phase === 'engine_flare' && age >= doctrineTellTicks(record)) {
-    record.closestDistance = distance;
-    enter(record, 'strike', tick, null);
-  } else if (record.phase === 'strike') {
-    record.closestDistance = Math.min(record.closestDistance, distance);
-    const passed = runHasPassed(record, self, target, distance);
-    if ((age >= INTERCEPTOR_STRIKE_MIN_TICKS && passed) || strikeTimedOut(record, tick, age, distance, INTERCEPTOR_STRIKE_MAX_TICKS, INTERCEPTOR_STRIKE_BAND_WU)) {
-      if (dispatched && interceptorTargetStationary(target)) beginReform(record, tick);
-      else beginEgress(record, 'extend', tick, self, target, 'attack_run_complete');
+  if (phase === run.start) {
+    if (screenRange ? runMayStart(record, self, target, distance, run.range) : distance <= run.range) {
+      enter(record, run.cue, tick, run.tell, run === DETONATOR ? DETONATOR_TELEGRAPH_TICKS : undefined);
+      if (run.correction) stampRunCorridor(record, tick, self, target, run.correction,
+        run.band ? STRIKE_CLOSE_CAP_TICKS : run.maxTicks);
     }
-    // No corridor-escape hatch here: once the pass is flying, the crossing geometry carries
-    // the target off the stamped bearing anyway — the corridor keeps released shots honest
-    // (they can only land inside the warned lane), and the authored pass/timeout ends the run.
-  } else if (record.phase === 'extend' && age >= INTERCEPTOR_EXTEND_TICKS &&
-    (runHasCleared(record, self, target, distance, INTERCEPTOR_EXTEND_DISTANCE_WU) || age >= INTERCEPTOR_EXTEND_MAX_TICKS)) {
-    beginReform(record, tick);
-  } else if (record.phase === 'breakaway' && age >= INTERCEPTOR_EXTEND_TICKS &&
-    (runHasCleared(record, self, target, distance, INTERCEPTOR_EXTEND_DISTANCE_WU) || age >= INTERCEPTOR_EXTEND_MAX_TICKS)) {
-    // A completed-disable egress lands here so the hull never re-approaches its spared target.
-    // While the target stays disabled the caller re-pins this phase each tick; a repaired
-    // target must release the ship back to its cycle instead of parking on a stale egress.
-    beginReform(record, tick);
-  } else if (record.phase === 'reform' && age >= INTERCEPTOR_REFORM_TICKS) {
-    advanceCycle(record, tick, 'ingress');
+  } else if (phase === run.cue) {
+    // Only a dodge during the cue can cancel the lane. Once committed,
+    // the heavy drives through its original forecast point even on a miss.
+    if (run.correction && runCorridorEscaped(record, tick, self, target)) {
+      beginEgress(record, run.exit, tick, self, target, 'corridor_escaped');
+    } else if (age >= doctrineTellTicks(record)) {
+      record.closestDistance = distance;
+      if (run === BRAWLER) record.flightPoint = committedChargePoint(self, target, distance);
+      enter(record, run.attack, tick, null);
+    }
+  } else if (phase === run.attack) {
+    record.closestDistance = Math.min(record.closestDistance, distance);
+    // A Dart rounding a rock can point away before it has crossed the
+    // blast envelope. Require actual separation after a close approach.
+    const passed = run === DETONATOR
+      ? record.closestDistance <= 120 && distance > record.closestDistance + 32
+      : runHasPassed(record, self, target, distance);
+    if ((age >= run.minTicks && passed) || (run.band
+      ? strikeTimedOut(record, tick, age, distance, run.maxTicks, run.band)
+      : age >= run.maxTicks)) {
+      if (run === INTERCEPTOR && dispatched && interceptorTargetStationary(target)) beginReform(record, tick);
+      else beginEgress(record, run.exit, tick, self, target, run.outcome);
+    }
+  } else if (phase === run.exit || (run === INTERCEPTOR && phase === 'breakaway')) {
+    // An interceptor can also break away after disabling its target.
+    // Cap the exit so a pursuing player cannot trap a ship in recovery.
+    if (age >= run.exitTicks && ((screenRange
+      ? runHasCleared(record, self, target, distance, run.clear)
+      : distance >= run.clear) || age >= run.exitLimit)) beginReform(record, tick);
+  } else if (phase === 'reform' && age >= run.reformTicks) {
+    advanceCycle(record, tick, run.start);
   }
-  if (record.phase === 'strike') holdFireOffTheGlass(record, self, target);
+  if (screenRange && record.phase === run.attack) holdFireOffTheGlass(record, self, target);
+}
+
+export function updateInterceptor(record, tick, self, target, distance, dispatched = false) {
+  const run = record.flightProfile === 'brawler_commit' ? BRAWLER : INTERCEPTOR;
+  stepAttackRun(run, record, tick, self, target, distance, dispatched);
 }
 
 export function updateBrawler(record, tick, self, target, distance) {
-  const age = tick - record.phaseStartedTick;
-  if (record.phase === 'ingress' && runMayStart(record, self, target, distance, 460)) {
-    enter(record, 'engine_flare', tick, 'engine_flare');
-    // LW-03: the flare telegraph IS the firing-lane announcement — commit the corridor now.
-    stampRunCorridor(record, tick, self, target, BRAWLER_AIM_CORRECTION_RAD, BRAWLER_COMMIT_MAX_TICKS);
-  } else if (record.phase === 'engine_flare' && runCorridorEscaped(record, tick, self, target)) {
-    // The announced lane is dead before the charge began — wave off into the authored egress.
-    beginEgress(record, 'breakaway', tick, self, target, 'corridor_escaped');
-  } else if (record.phase === 'engine_flare' && age >= doctrineTellTicks(record)) {
-    record.closestDistance = distance;
-    // Mass commitment: the run drives at a fixed world point — the target's forecast position
-    // extended past it — so the charge cannot re-plan around a late sidestep. Overshoot and a
-    // possible wall/body meet are the authored payoff; beginEgress owns the recovery beat.
-    record.flightPoint = committedChargePoint(self, target, distance);
-    enter(record, 'commit', tick, null);
-  } else if (record.phase === 'commit') {
-    record.closestDistance = Math.min(record.closestDistance, distance);
-    const passed = runHasPassed(record, self, target, distance);
-    if ((age >= BRAWLER_COMMIT_MIN_TICKS && passed) || age >= BRAWLER_COMMIT_MAX_TICKS) {
-      beginEgress(record, 'breakaway', tick, self, target, 'brawler_commit_complete');
-    }
-    // No corridor-escape hatch here either: the mass-committed charge drives through a fixed
-    // world point regardless — the corridor clamps the volley to the announced lane (honest
-    // shots, possibly into empty space), and the overshoot/breakaway owns the recovery.
-  } else if (record.phase === 'breakaway' && age >= BRAWLER_BREAKAWAY_TICKS &&
-    (runHasCleared(record, self, target, distance, 600) || age >= BRAWLER_BREAKAWAY_MAX_TICKS)) {
-    beginReform(record, tick);
-  } else if (record.phase === 'reform' && age >= BRAWLER_REFORM_TICKS) {
-    advanceCycle(record, tick, 'ingress');
-  }
-  if (record.phase === 'commit') holdFireOffTheGlass(record, self, target);
+  stepAttackRun(BRAWLER, record, tick, self, target, distance);
 }
 
-/**
- * Kamikaze run: ingress -> fuse_cue (telegraphed, still closing) -> commit (one straight final
- * approach). The doctrine never advertises a weapon — `commit` sets fireWindow through enter()
- * so a hurt dart can pressure-break like any other committed attacker, but allowedActionId
- * stays null and engagementAuthority names no fire phase for this doctrine. The blast itself is
- * a physics fact owned by impulseCharges (proximity fuse + death pop), not a fire intent.
- * A missed run (overshot the target) egresses, reforms, and lights the fuse again — every pass
- * re-announces itself, which is the readable part.
- */
 export function updateDetonator(record, tick, self, target, distance) {
-  const age = tick - record.phaseStartedTick;
-  if (record.phase === 'ingress' && distance <= DETONATOR_FUSE_RANGE_WU) {
-    enter(record, 'fuse_cue', tick, 'detonator_fuse', DETONATOR_TELEGRAPH_TICKS);
-  } else if (record.phase === 'fuse_cue' && age >= Math.max(DETONATOR_FUSE_TICKS, doctrineTellTicks(record))) {
-    record.closestDistance = distance;
-    enter(record, 'commit', tick, null);
-  } else if (record.phase === 'commit') {
-    record.closestDistance = Math.min(record.closestDistance, distance);
-    const passed = record.closestDistance <= DETONATOR_PASS_ENVELOPE_WU
-      && distance > record.closestDistance + DETONATOR_PASS_SEPARATION_WU;
-    if ((age >= DETONATOR_COMMIT_MIN_TICKS && passed) || age >= DETONATOR_COMMIT_MAX_TICKS) {
-      beginEgress(record, 'breakaway', tick, self, target, 'detonator_missed');
-    }
-  } else if (record.phase === 'breakaway' && age >= DETONATOR_BREAKAWAY_TICKS
-    && (distance >= 420 || age >= DETONATOR_BREAKAWAY_TICKS * 3)) {
-    beginReform(record, tick);
-  } else if (record.phase === 'reform' && age >= DETONATOR_REFORM_TICKS) {
-    advanceCycle(record, tick, 'ingress');
-  }
+  stepAttackRun(DETONATOR, record, tick, self, target, distance);
+}
+
+export function updateSwarmPack(record, tick, self, target, distance) {
+  stepAttackRun(SWARM_PASS, record, tick, self, target, distance);
+}
+
+export function updateShieldBreaker(record, tick, self, target, distance) {
+  stepAttackRun(SHIELD_LANCE, record, tick, self, target, distance);
 }
 
 export function updateTetherRaider(record, tick, entityId, perception, self, target, distance) {
@@ -1079,21 +991,13 @@ function pressureBreakDue(record, self, tick) {
 /** Each doctrine breaks to its own authored egress phase so the maneuver vocabulary stays coherent. */
 function egressPhaseFor(record) {
   const doctrineId = record && record.doctrineId;
-  // A heavy/capital-mass interceptor flies the brawler profile (flightProfileFor), so every phase
-  // of its record is advanced by updateBrawler — which has no 'extend' branch. Breaking it to
-  // 'extend' parked the hull on a stale egress point in a phase nothing would ever advance.
-  // The break must name the egress phase of the PROFILE actually driving the record.
-  if (doctrineId === CombatDoctrineId.INTERCEPTOR_FLYBY) {
-    return record && record.flightProfile === 'brawler_commit' ? 'breakaway' : 'extend';
-  }
-  if (doctrineId === CombatDoctrineId.BRAWLER_COMMIT) return 'breakaway';
+  const run = ATTACK_RUNS[doctrineId];
+  // Heavy interceptors fly the brawler profile and must break to its phase.
+  if (run) return run === INTERCEPTOR && record.flightProfile === 'brawler_commit' ? BRAWLER.exit : run.exit;
   if (doctrineId === CombatDoctrineId.TETHER_CONTROL_RAIDER || doctrineId === CombatDoctrineId.SCISSORWAKE) return 'escape';
   if (doctrineId === CombatDoctrineId.FIELD_ANCHOR_CONTROLLER) return 'recover';
   if (doctrineId === CombatDoctrineId.ESCORT_SCREEN) return 'regroup';
-  if (doctrineId === CombatDoctrineId.SWARM_PACK) return 'extend';
   if (doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) return 'disengage';
-  if (doctrineId === CombatDoctrineId.SHIELD_BREAKER) return 'peel';
-  if (doctrineId === CombatDoctrineId.DETONATOR_RUN) return 'breakaway';
   if (doctrineId === CombatDoctrineId.RANGED_STALKER) return 'relocate';
   // The capital has no generic retreat machine: broadside_shift is its authored reposition beat
   // (timer exit back to broadside_charge), so a broken-off capital re-enters its cycle instead of
@@ -1473,26 +1377,6 @@ function retreatFleePoint(self, target) {
   return { x: selfPos.x + dx * PACK_RETREAT_FLEE_WU, z: selfPos.z + dz * PACK_RETREAT_FLEE_WU };
 }
 
-export function updateSwarmPack(record, tick, self, target, distance) {
-  const age = tick - record.phaseStartedTick;
-  if (record.phase === 'ingress' && distance <= SWARM_INGRESS_RANGE_WU) enter(record, 'engine_flare', tick, 'engine_flare');
-  else if (record.phase === 'engine_flare' && age >= doctrineTellTicks(record)) {
-    record.closestDistance = distance;
-    enter(record, 'strike', tick, null);
-  } else if (record.phase === 'strike') {
-    record.closestDistance = Math.min(record.closestDistance, distance);
-    const passed = runHasPassed(record, self, target, distance);
-    if ((age >= SWARM_STRIKE_MIN_TICKS && passed) || strikeTimedOut(record, tick, age, distance, SWARM_STRIKE_MAX_TICKS, SWARM_STRIKE_BAND_WU)) {
-      beginEgress(record, 'extend', tick, self, target, 'swarm_pass_complete');
-    }
-  } else if (record.phase === 'extend' && age >= SWARM_EXTEND_TICKS &&
-    (distance >= 320 || age >= SWARM_EXTEND_MAX_TICKS)) {
-    beginReform(record, tick);
-  } else if (record.phase === 'reform' && age >= SWARM_REFORM_TICKS) {
-    advanceCycle(record, tick, 'ingress');
-  }
-}
-
 /**
  * The mine-layer identity: flank to the wake band, telegraph the salted wake (cue `wake_mines`,
  * the same cue the minefield_wake encounter telegraphs), fly the drop line while the tacticalAI
@@ -1511,31 +1395,6 @@ export function updateMineLayer(record, tick, self, target, distance) {
     beginReform(record, tick);
   } else if (record.phase === 'reform' && age >= MINE_REFORM_TICKS) {
     advanceCycle(record, tick, 'flank');
-  }
-}
-
-/**
- * The shield-breaker identity: a committed closer that spears the shield layer (its burst carries
- * the ion channel + status_ionized) and peels BEFORE the grind — the counterplay is capacitor
- * discipline and catching the peel, not out-DPS-ing a committed brawler.
- */
-export function updateShieldBreaker(record, tick, self, target, distance) {
-  const age = tick - record.phaseStartedTick;
-  if (record.phase === 'close' && distance <= SHIELD_CLOSE_RANGE_WU) enter(record, 'lance_cue', tick, 'shield_lance');
-  else if (record.phase === 'lance_cue' && age >= doctrineTellTicks(record)) {
-    record.closestDistance = distance;
-    enter(record, 'lance', tick, null);
-  } else if (record.phase === 'lance') {
-    record.closestDistance = Math.min(record.closestDistance, distance);
-    const passed = runHasPassed(record, self, target, distance);
-    if ((age >= SHIELD_LANCE_TICKS && passed) || age >= SHIELD_LANCE_TICKS * 2) {
-      beginEgress(record, 'peel', tick, self, target, 'shield_lanced');
-    }
-  } else if (record.phase === 'peel' && age >= SHIELD_PEEL_TICKS &&
-    (distance >= 380 || age >= SHIELD_PEEL_MAX_TICKS)) {
-    beginReform(record, tick);
-  } else if (record.phase === 'reform' && age >= SHIELD_REFORM_TICKS) {
-    advanceCycle(record, tick, 'close');
   }
 }
 
@@ -1946,8 +1805,7 @@ function initialPhase(doctrineId) {
     || doctrineId === CombatDoctrineId.CAPITAL_BROADSIDE_ALA) return 'broadside_approach';
   if (doctrineId === CombatDoctrineId.ESCORT_SCREEN) return 'screen_approach';
   if (doctrineId === CombatDoctrineId.MINE_LAYER_WAKE) return 'flank';
-  if (doctrineId === CombatDoctrineId.SHIELD_BREAKER) return 'close';
-  return 'ingress';
+  return ATTACK_RUNS[doctrineId]?.start ?? 'ingress';
 }
 
 function flightProfileFor(doctrineId, self) {
