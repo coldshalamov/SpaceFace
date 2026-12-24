@@ -216,11 +216,14 @@ function sweepPair(pair, x0, z0, x1, z1, radius) {
  *   { pair, pairId, kind, t, x, z, cx, cz, nx, nz, side, part }
  * `t` is the fraction along the path; (x,z) is the contact on the panel surface; (nx,nz) points
  * back at the attacker's side. `opts`: { fallbackTeam, sourceLife, exemptId, ignoreStartInside }.
+ * A flying projectile can supply its delayed source stamp directly. Only
+ * read it if a live surface overlaps the segment's bounds.
  */
-export function interceptSegment(state, kind, sourceId, x0, z0, x1, z1, radius = 0, opts = null) {
+export function interceptSegment(state, kind, sourceId, x0, z0, x1, z1, radius = 0, opts = null, projectile = null) {
   const m = pylonMirror(state);
   const b = bellMirror(state);
   const h = heldMirror(state);
+  if (!m && !b && !h) return null;
   // Preserve the surface order for equal contact times. Reject distant paths
   // before loading either endpoint. The attack's source is shared within this
   // sweep only; panel owners, allegiance and pending debits remain live.
@@ -234,7 +237,10 @@ export function interceptSegment(state, kind, sourceId, x0, z0, x1, z1, radius =
       if (pair?.bounds && !segmentMayTouchBounds(pair.bounds, x0, z0, x1, z1, radius)) continue;
       if (!pairBlocking(state, pair) || (opts?.exemptId != null && isPairEndpoint(pair, opts.exemptId))) continue;
       if (!resolved) {
-        subject = resolveSourceSubject(state, sourceId, opts?.fallbackTeam, opts?.sourceLife);
+        const stamp = projectile?.data?.attackSource;
+        subject = projectile
+          ? resolveSourceSubject(state, sourceId, stamp?.team ?? projectile.team, stamp?.life ?? null)
+          : resolveSourceSubject(state, sourceId, opts?.fallbackTeam, opts?.sourceLife);
         resolved = true;
       }
       const owner = state.entities?.get(pair.ownerId);

@@ -1518,29 +1518,25 @@ export const physics = {
         // SAME path. The shared geometry read decides (relation-selective: the owner's and allies'
         // rounds pass), the round ends at the intercept and never also hits the target behind it, and
         // the accepted contact is only RECORDED here - the shieldPylons system debits it once.
-        if (hasBlockingPanels(state)) {
-          const wall = interceptSegment(state, PYLON_CONTACT.PROJECTILE, ownerId,
-            start.x, start.z, end.x, end.z, radius, { fallbackTeam: proj.data?.attackSource?.team ?? proj.team, sourceLife: proj.data?.attackSource?.life ?? null });
-          // A held shield's disc sits exactly on its body's own collider, so the two contacts
-          // tie: the shield wins the tie or the round would hit the body without ever being
-          // recorded as intercepted (SIM-HELD-BODY-BLOCKS).
-          const wallBeatsEntity = wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t
-            || (wall.t <= this._bestSegmentHitScratch.t && typeof wall.pairId === 'string' && wall.pairId.startsWith('held_')));
-          const wallBeatsBrood = wall && (!broodCandidate || wall.t <= broodCandidate.t);
-          if (wallBeatsEntity && wallBeatsBrood) {
-            freezeRemainder();
-            const publishStart = profile ? nowNs() : 0;
-            proj.pos.x = wall.cx;
-            proj.pos.z = wall.cz;
-            acceptIntercept(state, wall, PYLON_CONTACT.PROJECTILE, { damage: projectileDamageOf(proj) }, proj.ownerId);
-            this.bus.emit('shieldPylon:intercepted', {
-              projectileId: proj.id, ownerId: proj.ownerId, team: proj.team, pairId: wall.pairId,
-              x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, tick: state && Number.isInteger(state.tick) ? state.tick : 0,
-            });
-            if (slot < 0 || store.generation[slot] === generation) retireContinuingProjectile(proj);
-            if (profile) publicationNs += nowNs() - publishStart;
-            break;
-          }
+        const wall = interceptSegment(state, PYLON_CONTACT.PROJECTILE, ownerId,
+          start.x, start.z, end.x, end.z, radius, null, proj);
+        // A held disc coincides with its body and wins that tie. Other
+        // panels lose entity ties. All shields win ties with the Brood.
+        if (wall && (!bestTarget || wall.t < this._bestSegmentHitScratch.t
+          || (wall.t <= this._bestSegmentHitScratch.t && typeof wall.pairId === 'string' && wall.pairId.startsWith('held_')))
+          && (!broodCandidate || wall.t <= broodCandidate.t)) {
+          freezeRemainder();
+          const publishStart = profile ? nowNs() : 0;
+          proj.pos.x = wall.cx;
+          proj.pos.z = wall.cz;
+          acceptIntercept(state, wall, PYLON_CONTACT.PROJECTILE, { damage: projectileDamageOf(proj) }, proj.ownerId);
+          this.bus.emit('shieldPylon:intercepted', {
+            projectileId: proj.id, ownerId: proj.ownerId, team: proj.team, pairId: wall.pairId,
+            x: wall.x, z: wall.z, nx: wall.nx, nz: wall.nz, tick: state && Number.isInteger(state.tick) ? state.tick : 0,
+          });
+          if (slot < 0 || store.generation[slot] === generation) retireContinuingProjectile(proj);
+          if (profile) publicationNs += nowNs() - publishStart;
+          break;
         }
         // Only hits can bank. Leave the velocity facade untouched on misses.
         let vx, vz;
@@ -1667,6 +1663,7 @@ export const physics = {
     const holder = state.entities?.get(state.playerId);
     const end = this._laneEnd ||= { x: 0, z: 0 };
     const dx = -Math.sin(dir) * reach, dz = Math.cos(dir) * reach;
+    const panelSource = this._volleyPanelSource ??= {};
     let left = -Infinity, right = Infinity;
     for (let side = -1; side <= 1; side += 2) {
       end.x = muzzle.x + dx * side;
@@ -1674,8 +1671,10 @@ export const physics = {
       const target = this._bestProjectileTarget(shot, muzzle, end, near, null, false, pad, holder, radius, owner.id);
       let t = target ? this._bestSegmentHitScratch.t : Infinity;
       if (hasBlockingPanels(state)) {
+        panelSource.fallbackTeam = owner.team;
+        panelSource.sourceLife = owner.occupantGeneration;
         const panel = interceptSegment(state, PYLON_CONTACT.PROJECTILE, owner.id,
-          muzzle.x, muzzle.z, end.x, end.z, radius, { fallbackTeam: owner.team, sourceLife: owner.occupantGeneration });
+          muzzle.x, muzzle.z, end.x, end.z, radius, panelSource);
         if (panel) t = Math.min(t, panel.t);
       }
       if (side < 0) left = -t * reach;
@@ -1747,6 +1746,8 @@ export const physics = {
     if (!list?.length || (bestTarget && this._bestSegmentHitScratch.t === 0)) return bestTarget;
     const hit = this._segmentHitScratch;
     const bestHit = this._bestSegmentHitScratch;
+    const sx = start.x, sz = start.z, dx = end.x - sx, dz = end.z - sz;
+    const len2 = dx * dx + dz * dz;
     for (let i = 0; i < list.length; i++) {
       const tgt = list[i];
       if (!tgt || !tgt.alive || tgt === proj || !tgt.collides || tgt.type === 'projectile' || !physicsBodyNativeReady(tgt)) continue;
@@ -1754,7 +1755,9 @@ export const physics = {
       if (visited.length && visited.includes(tgt)) continue;
       if (tgt.type === 'bomb' && tgt.data && tgt.data.ownerId === ownerId) continue;
       const admittedRadius = padReject >= 0 ? radius + (tgt.radius || 0) + padReject : null;
-      if (admittedRadius !== null && !segmentCircleHitInto(null, start, end, tgt.pos, admittedRadius)) continue;
+      const entry = admittedRadius === null ? undefined
+        : segmentCircleEntry(sx - tgt.pos.x, sz - tgt.pos.z, dx, dz, len2, admittedRadius);
+      if (entry < 0) continue;
       // An orbiting plate or a haul blocks hostile rounds even when its
       // underlying mask excludes them. Friendly rounds see the core alone.
       const isHaul = tgt._haul === 'core';
@@ -1763,8 +1766,8 @@ export const physics = {
       const blocks = held && ownerId !== orbitHolder.id
         && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
       if (!blocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
-      if (!(isHaul && !blocks ? segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0))
-        : projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02, undefined, admittedRadius))) continue;
+      if (!(isHaul && !blocks ? segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0), padReject === 0 ? entry : undefined)
+        : projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02, undefined, admittedRadius, entry))) continue;
       if (!bestTarget || hit.t < bestHit.t) {
         bestTarget = tgt;
         copySegmentHit(bestHit, hit);
@@ -1800,11 +1803,14 @@ export const physics = {
     // shared budget on successful promotions in the original order.
     const ids = this._sweepAdmitIds ??= [];
     ids.length = 0;
+    const sx = start.x, sz = start.z, dx = end.x - sx, dz = end.z - sz;
+    const len2 = dx * dx + dz * dz;
     for (let i = 0; i < records.length; i++) {
       const rec = records[i];
       if (!rec || rec.alive === false || !rec.pos
           || (rocks ? rec.liveEntityId != null : rec.collides === false)) continue;
-      if (segmentCircleHitInto(null, start, end, rec.pos, radius + (rec.radius || 0))) ids.push(rec.id);
+      if (segmentCircleEntry(sx - rec.pos.x, sz - rec.pos.z, dx, dz, len2, radius + (rec.radius || 0)) < 0) continue;
+      ids.push(rec.id);
     }
     if (ids.length) freezeRemainder();
     for (let i = 0; i < ids.length && this._sweepPromoteBudget > 0; i++) {
@@ -2590,43 +2596,58 @@ function projectileSweepLimitInto(out, projectile, start, end) {
 // A point test for an ongoing crossing must use exactly the same solid
 // as the entry sweep. Shields and authored optic receivers use the sphere.
 // A proxy's broad circle can contain open mouths and corridors.
-function projectileHullHit(hit, proj, tgt, start, end, radius, owner, exitHull, admittedRadius) {
+function projectileHullHit(hit, proj, tgt, start, end, radius, owner, exitHull, admittedRadius, entry) {
   if (isFloorLawBody(tgt) && owner) return owner.sweepFloorBody(hit, tgt, start, end, radius);
   // The shield of a living ship in a haul covers that ship, not the wrecks stuck to it.
   const manifest = (exitHull === undefined && tgt.shield > 0 && tgt._haul !== 'core') || authoredOpticReceiver(tgt, proj)
     ? null : exitHull === undefined ? resolveCollisionProxyManifest(tgt) : exitHull;
   const reach = radius + projectileProxyRadius(tgt, manifest);
-  if (!manifest) return segmentCircleHitInto(hit, start, end, tgt.pos, reach);
-  // A compound only needs the circle as an overlap test. Reuse the exact
-  // admission when the world padding and this hull's overhang coincide.
-  return (admittedRadius === reach || segmentCircleHitInto(null, start, end, tgt.pos, reach))
-    && sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius);
+  // Reuse an identical admission circle for both discs and compounds. Only
+  // real discs need the surface normal. A proxy keeps its exact narrow phase.
+  if (!manifest) return segmentCircleHitInto(hit, start, end, tgt.pos, reach, admittedRadius === reach ? entry : undefined);
+  if (admittedRadius !== reach && !segmentCircleHitInto(null, start, end, tgt.pos, reach)) return false;
+  return sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius);
 }
 
-// A null output requests overlap only. Build a contact normal only for a real circle hit.
-function segmentCircleHitInto(out, start, end, center, radius) {
+// Time only. A negative value is a miss. Keep the original root order and
+// near-stationary point convention for tangencies and continuing crossings.
+function segmentCircleEntry(x, z, dx, dz, len2, radius) {
+  if (len2 <= 0.000001) return (Math.hypot(x, z) || 0.0001) > radius ? -1 : 0;
+  const r2 = radius * radius;
+  const d2 = x * x + z * z;
+  if (d2 <= r2) return 0;
+  const b = 2 * (x * dx + z * dz);
+  if (b >= 0) return -1;
+  const disc = b * b - 4 * len2 * (d2 - r2);
+  if (disc < 0) return -1;
+  const root = Math.sqrt(disc);
+  const invDenom = 1 / (2 * len2);
+  const t = (-b - root) * invDenom;
+  if (!(t < 0 || t > 1)) return t;
+  const far = (-b + root) * invDenom;
+  return far < 0 || far > 1 ? -1 : far;
+}
+
+function segmentCircleHitInto(out, start, end, center, radius, entry) {
   const sx = start.x, sz = start.z, cx = center.x, cz = center.z;
   const dx = end.x - sx, dz = end.z - sz;
   const len2 = dx * dx + dz * dz;
   const relX = sx - cx, relZ = sz - cz;
+  const t = entry ?? segmentCircleEntry(relX, relZ, dx, dz, len2, radius);
   if (out) out.hit = false;
+  if (t < 0) return false;
+  if (!out) return true;
   if (len2 <= 0.000001) {
     const d = Math.hypot(relX, relZ) || 0.0001;
-    if (d > radius) return false;
-    if (out) {
-      out.hit = true;
-      out.t = 0;
-      out.x = sx; out.z = sz;
-      out.nx = relX / d; out.nz = relZ / d;
-    }
+    out.hit = true;
+    out.t = 0;
+    out.x = sx; out.z = sz;
+    out.nx = relX / d; out.nz = relZ / d;
     return true;
   }
-  const r2 = radius * radius;
-  const startDist2 = relX * relX + relZ * relZ;
-  let t = 0, nx, nz;
-  if (startDist2 <= r2) {
-    if (!out) return true;
-    const d = Math.sqrt(startDist2);
+  let nx, nz;
+  if (t === 0 && relX * relX + relZ * relZ <= radius * radius) {
+    const d = Math.sqrt(relX * relX + relZ * relZ);
     if (d > 0.0001) {
       nx = relX / d; nz = relZ / d;
     } else {
@@ -2634,18 +2655,6 @@ function segmentCircleHitInto(out, start, end, center, radius) {
       nx = -dx / len; nz = -dz / len;
     }
   } else {
-    const b = 2 * (relX * dx + relZ * dz);
-    if (b >= 0) return false;
-    const disc = b * b - 4 * len2 * (startDist2 - r2);
-    if (disc < 0) return false;
-    const root = Math.sqrt(disc);
-    const invDenom = 1 / (2 * len2);
-    t = (-b - root) * invDenom;
-    if (t < 0 || t > 1) {
-      t = (-b + root) * invDenom;
-      if (t < 0 || t > 1) return false;
-    }
-    if (!out) return true;
     const ox = sx + dx * t - cx, oz = sz + dz * t - cz;
     const d = Math.hypot(ox, oz) || 0.0001;
     nx = ox / d; nz = oz / d;
