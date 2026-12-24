@@ -27234,6 +27234,7 @@ class BatchedMesh extends Mesh {
 		} ) );
 		this._instanceInfo = source._instanceInfo.map( info => ( { ...info } ) );
 		this._sfBatchBounds = undefined;
+		this._visibilityChanged = true;
 
 		this._availableInstanceIds = source._availableInstanceIds.slice();
 		this._availableGeometryIds = source._availableGeometryIds.slice();
@@ -27359,16 +27360,29 @@ class BatchedMesh extends Mesh {
 		// writers clear source; native geometry edits replace the source sphere.
 		const bounds = this._sfBatchBounds;
 		const sort = this.sortObjects;
-		for ( let i = 0, l = instanceInfo.length; i < l; i ++ ) {
+		// SpaceFace grows carriers geometrically and retains their high-water
+		// capacity. Trim inactive seats only on visibility edits, never on
+		// camera or pose changes. The native visibility flag covers ID reuse.
+		if ( this._visibilityChanged ) {
+
+			let end = instanceInfo.length;
+			while ( end && ! ( instanceInfo[ end - 1 ].visible && instanceInfo[ end - 1 ].active ) ) end --;
+			this._sfVisibleEnd = end;
+
+		}
+
+		let poseEnd = 0;
+		for ( let i = 0, l = this._sfVisibleEnd; i < l; i ++ ) {
 
 			const instance = instanceInfo[ i ];
 			if ( ! instance.visible || ! instance.active ) continue;
 
 			const geometryId = instance.geometryIndex;
 			const info = geometryInfoList[ geometryId ];
+			let sphere;
 			if ( perObjectFrustumCulled || sort ) {
 
-				const sphere = bounds ? ( bounds[ i ] ??= new Sphere() ) : _sphere$2;
+				sphere = bounds ? ( bounds[ i ] ??= new Sphere() ) : _sphere$2;
 				if ( ! bounds || ! sphere.source || sphere.source !== info.boundingSphere ) {
 
 					this.getMatrixAt( i, _matrix$1 );
@@ -27378,13 +27392,17 @@ class BatchedMesh extends Mesh {
 				}
 
 				if ( perObjectFrustumCulled && ! frustum.intersectsSphere( sphere, camera ) ) continue;
-				if ( sort ) {
 
-					const z = _temp.subVectors( sphere.center, _vector$5 ).dot( _forward$1 );
-					_renderList.push( info.start, info.count, z, i );
-					continue;
+			}
 
-				}
+			// Keep native IDs (also used by colour and finish textures). Only
+			// the matrix prefix ending at the highest surviving ID is sampled.
+			poseEnd = i + 1;
+			if ( sort ) {
+
+				const z = _temp.subVectors( sphere.center, _vector$5 ).dot( _forward$1 );
+				_renderList.push( info.start, info.count, z, i );
+				continue;
 
 			}
 
@@ -27438,6 +27456,7 @@ class BatchedMesh extends Mesh {
 
 		// A later pass with the same lookup can reuse the upload.
 		if ( indirectChanged ) indirectTexture.needsUpdate = true;
+		this._sfPoseEnd = sort && this.customSort !== null ? undefined : poseEnd;
 		this._multiDrawCount = multiDrawCount;
 		this._visibilityChanged = false;
 

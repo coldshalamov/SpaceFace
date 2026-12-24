@@ -18603,6 +18603,12 @@ class WebGLRenderer {
 		// Foundry Tap admission can require an already-prepared program before drawing.
 		this.renderBufferDirect = function ( camera, scene, geometry, material, object, group, admitProgram, run ) {
 
+			// SpaceFace: the crowd just culled every row for this camera. Preserve
+			// program admission / staging and all before/after callbacks.
+			if ( object.isBatchedMesh && object._sfBatchBounds && object._multiDrawCount === 0 &&
+				_this.__sfRawFlightScene && ( scene === null || scene === _this.__sfRawFlightScene ) &&
+				! _this.__sfExactTargetTouch && ! admitProgram ) return;
+
 			if ( scene === null ) scene = _emptyScene;
 			const frontFaceCW = ( object.isMesh && object.matrixWorld.determinant() < 0 );
 			const version = material.version;
@@ -20756,29 +20762,34 @@ class WebGLRenderer {
 
 			if ( object.isBatchedMesh ) {
 
-				// Per-frame small rigid transforms already live in a packed mat4
-				// array. Let the linked shader's uniform capacity choose the carrier.
-				// Large cohorts still use the full-size matrix texture.
+				// SpaceFace: stage against full capacity, then size the inline
+				// arrays to this view's live prefix. A sparse high ID still needs
+				// its actual matrix slot, even if just one part made the cut.
 				const poses = object._matricesTexture, ids = object._indirectTexture;
-				const inline = poses?.image?.data?.length <= ( p_uniforms.map.sfBatchPose?.size || 0 ) * 16
-					&& ids?.image?.data?.length <= ( p_uniforms.map.sfBatchIds?.size || 0 );
+				const pose = p_uniforms.map.sfBatchPose, id = p_uniforms.map.sfBatchIds;
+				const trim = _this.__sfRawFlightScene && ! _this.__sfExactTargetTouch && ! admitProgram && object._sfPoseEnd > 0;
+				const poseCount = trim ? object._sfPoseEnd : poses?.image?.data?.length / 16;
+				const idCount = trim ? object._multiDrawCount : ids?.image?.data?.length;
+				const inline = !! pose && !! id && poseCount <= pose.size && idCount <= id.size;
 				p_uniforms.setValue( _gl, 'sfBatchInline', inline );
 				if ( inline ) {
 
-					// Keep the last binding on the actual linked program. No object
-					// references are pinned across a disposal or context restore.
-					if ( p_uniforms.sfPoseId !== poses.id || p_uniforms.sfPoseVersion !== poses.version ) {
+					// WebGL2 accepts a source offset and length without allocating
+					// subarray views. Visibility can grow without a texture edit.
+					if ( pose.sfId !== poses.id || pose.sfVersion !== poses.version || pose.sfCount < poseCount ) {
 
-						p_uniforms.setValue( _gl, 'sfBatchPose', poses.image.data );
-						p_uniforms.sfPoseId = poses.id;
-						p_uniforms.sfPoseVersion = poses.version;
+						_gl.uniformMatrix4fv( pose.addr, false, poses.image.data, 0, poseCount * 16 );
+						pose.sfId = poses.id;
+						pose.sfVersion = poses.version;
+						pose.sfCount = poseCount;
 
 					}
-					if ( p_uniforms.sfIdsId !== ids.id || p_uniforms.sfIdsVersion !== ids.version ) {
+					if ( id.sfId !== ids.id || id.sfVersion !== ids.version || id.sfCount < idCount ) {
 
-						p_uniforms.setValue( _gl, 'sfBatchIds', ids.image.data );
-						p_uniforms.sfIdsId = ids.id;
-						p_uniforms.sfIdsVersion = ids.version;
+						_gl.uniform1uiv( id.addr, ids.image.data, 0, idCount );
+						id.sfId = ids.id;
+						id.sfVersion = ids.version;
+						id.sfCount = idCount;
 
 					}
 

@@ -275,6 +275,59 @@ test('a compact batch sends its real draw ids and matrices once per changed bind
   renderer.dispose();
 });
 
+test('a grown flight batch uploads the drawn prefix and keeps sparse high IDs on textures', () => {
+  const { canvas, context, draws } = createContext([
+    { name: 'sfBatchIds[0]', type: 0x1405, size: 16 },
+    { name: 'sfBatchPose[0]', type: 0x8b5c, size: 16 },
+    { name: 'sfBatchInline', type: 0x8b56, size: 1 },
+  ]);
+  const inline = [], poses = [], ids = [];
+  context.uniform1i = (loc, value) => { if (loc === 'sfBatchInline') inline.push(!!value); };
+  context.uniform1uiv = (_, data, start, length) => ids.push([...data.slice(start, start + length)]);
+  context.uniformMatrix4fv = (_, transpose, data, start, length) => poses.push(data.slice(start, start + length));
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const camera = new THREE.PerspectiveCamera();
+  const scene = new THREE.Scene();
+  const batch = new THREE.BatchedMesh(32, 4, 6, new THREE.MeshBasicMaterial());
+  batch.frustumCulled = batch.perObjectFrustumCulled = batch.sortObjects = false;
+  batch._sfBatchBounds = [];
+  const id = batch.addGeometry(new THREE.PlaneGeometry());
+  for (let i = 0; i < 32; i++) batch.setVisibleAt(batch.addInstance(id), i === 0);
+  batch.setMatrixAt(7, new THREE.Matrix4().makeTranslation(14, 0, 0));
+  scene.add(batch);
+  const frame = () => renderer.render(scene, camera);
+  frame();
+  assert.equal(inline.at(-1), false, 'warm the full texture route before revealing the scene');
+  renderer.__sfRawFlightScene = scene;
+  frame();
+  frame();
+  assert.equal(inline.at(-1), true);
+  assert.deepEqual(ids, [[0]]);
+  assert.deepEqual(poses.map(a => a.length), [16]);
+  batch.setVisibleAt(7, true);
+  frame();
+  assert.deepEqual(ids.at(-1), [0, 7]);
+  assert.equal(poses[1].length, 8 * 16);
+  assert.equal(poses[1][7 * 16 + 12], 14, 'reveal a matrix without a pose version change');
+  batch.setVisibleAt(0, false);
+  batch.setVisibleAt(7, false);
+  batch.setVisibleAt(28, true);
+  frame();
+  assert.equal(inline.at(-1), false, 'one high ID cannot be remapped into a lower material slot');
+  assert.equal(batch._indirectTexture.image.data[0], 28);
+  batch.setVisibleAt(28, false);
+  frame();
+  assert.equal(draws.length, 6);
+  batch.deleteInstance(7);
+  assert.equal(batch.addInstance(id), 7);
+  frame();
+  assert.deepEqual(ids.at(-1), [7]);
+  assert.equal(poses.at(-1)[7 * 16 + 12], 0, 'reusing a seat uploads its replacement matrix');
+  assert.equal(draws.length, 7);
+  batch.dispose();
+  renderer.dispose();
+});
+
 test('a geometry admission uploads two shared stores and preserves each draw and edit offset', () => {
   const { canvas, context, draws } = createContext();
   context.STATIC_DRAW = THREE.StaticDrawUsage;
