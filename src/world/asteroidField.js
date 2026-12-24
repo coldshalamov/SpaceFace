@@ -1,4 +1,4 @@
-import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, queryGridDisc } from './fieldGridDisc.js';
+import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, queryGridDisc, queryGridDiscSteps } from './fieldGridDisc.js';
 import { entityListPosition } from '../core/entityQuery.js';
 // Compact asteroid field. Dormant rocks are not GameState combat entities.
 // Promote into entityList for mine / ram / tether, NPC mining picks, and a
@@ -293,65 +293,11 @@ export function applyAsteroidFieldPresentationDelta(state, upserts = [], removal
   }
 }
 
-// Chunked twin: yields per grid column (cell path) or per `batchRows` scanned
-// keys (oversize-disc path) so a corridor-wide refill can ride a slice clock.
-// `out` accumulates across suspensions; the caller commits its memo key only
-// on completion. Row order (therefore `out` contents) is identical to the
-// sync drain.
+// Streaming yields per column, or per batch of sparse cells for a wide disc.
 export function* queryAsteroidFieldSteps(state, pos, radius, out = [], batchRows = 1024) {
-  out.length = 0;
-  const field = state && state.world && state.world.asteroidField;
-  if (!field || !pos || !Number.isFinite(radius) || !(radius > 0)) return out;
-  const grid = field.grid;
-  if (!grid || grid.size === 0) return out;
-  const x = finite(pos.x);
-  const z = finite(pos.z);
-  const r = radius;
-  const minC = Math.floor((x - r) / ASTEROID_FIELD_CELL);
-  const maxC = Math.floor((x + r) / ASTEROID_FIELD_CELL);
-  const minR = Math.floor((z - r) / ASTEROID_FIELD_CELL);
-  const maxR = Math.floor((z + r) / ASTEROID_FIELD_CELL);
-  const inspectBucket = (bucket) => {
-    if (!bucket) return;
-    for (let i = 0; i < bucket.length; i++) {
-      const rec = bucket[i];
-      if (!rec || rec.alive === false || rec.liveEntityId != null || !rec.pos) continue;
-      const dx = rec.pos.x - x;
-      const dz = rec.pos.z - z;
-      const reach = r + finite(rec.radius);
-      // reach >= r always (rec.radius >= 0.5), so a second d2 <= r*r branch is dead.
-      if (dx * dx + dz * dz <= reach * reach) out.push(rec);
-    }
-  };
-  const cellSpan = (maxC - minC + 1) * (maxR - minR + 1);
-  const batch = Number.isFinite(batchRows) ? Math.max(1, batchRows | 0) : Infinity;
-  if (!Number.isSafeInteger(minC) || !Number.isSafeInteger(maxC)
-      || !Number.isSafeInteger(minR) || !Number.isSafeInteger(maxR)
-      || !Number.isFinite(cellSpan) || cellSpan > grid.size) {
-    const keys = [];
-    let scanned = 0;
-    for (const key of grid.keys()) {
-      const cx = Math.floor(key / CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
-      const cz = (key % CELL_KEY_STRIDE) - CELL_KEY_OFFSET;
-      if (cx >= minC && cx <= maxC && cz >= minR && cz <= maxR) keys.push(key);
-      if (++scanned % batch === 0) yield;
-    }
-    keys.sort((a, b) => a - b);
-    for (let i = 0; i < keys.length; i++) {
-      inspectBucket(grid.get(keys[i]));
-      if ((i + 1) % batch === 0) yield;
-    }
-    return out;
-  }
-  for (let cx = minC; cx <= maxC; cx++) {
-    // Numeric key, same encoding as cellKey(): (cx + OFFSET) * STRIDE + (cz + OFFSET).
-    const rowBase = (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + CELL_KEY_OFFSET;
-    for (let cz = minR; cz <= maxR; cz++) {
-      inspectBucket(grid.get(rowBase + cz));
-    }
-    yield;
-  }
-  return out;
+  if (!pos) { out.length = 0; return out; }
+  return yield* queryGridDiscSteps(state?.world?.asteroidField?.grid, ASTEROID_FIELD_CELL,
+    finite(pos.x), finite(pos.z), radius, out, collectBucketInRadius, batchRows);
 }
 
 // Nearest-first whole-field twin: emits every live unpromoted record exactly

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
 import {
   ensureFarActorTable,
-  queryFarActors,
+  queryFarActors, queryFarActorsSteps, queryFarActorCorridor,
   FAR_ACTOR_CELL,
   FAR_ROW_BUDGET,
 } from '../src/world/farActorTable.js';
@@ -50,6 +50,27 @@ test('wide-disc far query matches grid walk (row-scan path)', () => {
   assert.equal(hits.length, expected.length);
   const ids = new Set(hits.map((r) => r.id));
   for (const rec of expected) assert.ok(ids.has(rec.id));
+});
+
+test('streaming resumes in order across projectile searches at other positions', () => {
+  const state = createGameState();
+  const table = seedFarRows(state, 20, FAR_ACTOR_CELL);
+  const origin = { x: 0, z: 0 };
+  const wide = 15 * FAR_ACTOR_CELL;
+  const ids = rows => rows.map(r => r.id);
+  const cellOrder = [1000, 1010, 1001, 1011];
+  assert.deepEqual(ids(queryFarActorCorridor(state, 0, 0, wide)).slice(0, 4), cellOrder);
+  for (const [radius, expected] of [[wide, ids(table.rows)], [1.5 * FAR_ACTOR_CELL, cellOrder]]) {
+    assert.deepEqual(ids(queryFarActors(state, origin, radius)), expected);
+    const out = [];
+    let yields = 0;
+    for (const _ of queryFarActorsSteps(state, origin, radius, out, 5)) {
+      yields++;
+      queryFarActorCorridor(state, -3000, 40, 50);
+    }
+    assert.equal(yields, 4);
+    assert.deepEqual(ids(out), expected);
+  }
 });
 
 test('tight-disc far query still finds local rows (grid path)', () => {

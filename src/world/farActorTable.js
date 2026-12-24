@@ -1,4 +1,4 @@
-import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, queryGridDisc } from './fieldGridDisc.js';
+import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, gridDiscFits, queryGridDisc, queryGridDiscSteps } from './fieldGridDisc.js';
 import { isTallyCourier, tallyPauseId } from '../data/tethysTallyPassage.js';
 import {claimsTallyAssessor,canPromoteTallyAssessor,decorateTallyAssessorSpec} from './tallyThreeIdentity.js';
 // LAST_ARGUMENT_INTEGRATION_V1
@@ -953,79 +953,33 @@ function pushFarInRadius(out, rec, x, z, r2) {
   if (dx * dx + dz * dz <= r2) out.push(rec);
 }
 
-function farGridBounds(x, z, r, count) {
-  const minC = Math.floor((x - r) / FAR_ACTOR_CELL);
-  const maxC = Math.floor((x + r) / FAR_ACTOR_CELL);
-  const minR = Math.floor((z - r) / FAR_ACTOR_CELL);
-  const maxR = Math.floor((z + r) / FAR_ACTOR_CELL);
-  const cellSpan = (maxC - minC + 1) * (maxR - minR + 1);
-  const safeRange = Number.isSafeInteger(minC) && Number.isSafeInteger(maxC)
-    && Number.isSafeInteger(minR) && Number.isSafeInteger(maxR)
-    && Number.isFinite(cellSpan);
-  return safeRange && cellSpan <= count ? { minC, maxC, minR, maxR } : null;
+function farDiscTable(state) {
+  const table = state?.world?.farActors;
+  return Array.isArray(table?.rows) && table.rows.length ? table : null;
 }
 
-// Chunked twin: yields per grid column (cell path) or per `batchRows` rows
-// (linear-scan path) so a corridor-wide disc refill can ride a slice clock
-// across presented frames. `out` accumulates across suspensions — the caller
-// commits the memo key only when the walk completes, so a suspended refill
-// never serves a half-filled scratch as a stamped disc. Row order (therefore
-// `out` contents) is identical to the sync drain.
-export function* queryFarActorsSteps(state, pos, radius, out = [], batchRows = 1024) {
-  out.length = 0;
-  const table = state && state.world && state.world.farActors;
-  if (!table || !pos || !Number.isFinite(radius) || !(radius > 0)) return out;
-  const rows = table.rows;
-  const grid = table.grid;
-  if (!Array.isArray(rows) || rows.length === 0 || !grid || grid.size === 0) return out;
-  const x = finite(pos.x);
-  const z = finite(pos.z);
-  const r = radius;
+function collectFarBucket(bucket, x, z, r, out, start = 0, end = bucket.length) {
   const r2 = r * r;
-  const bounds = farGridBounds(x, z, r, rows.length);
-  const batch = Number.isFinite(batchRows) ? Math.max(1, batchRows | 0) : Infinity;
-  // Prefetch / enter discs are often thousands of WU while the far table stays ≤ FAR_ROW_BUDGET.
-  // Walking empty grid cells then dominates; a linear row scan is correct and cheaper whenever
-  // the disc covers more cells than live rows (typical quiet Ceres + decode runway).
-  if (!bounds) {
-    for (let i = 0; i < rows.length; i++) {
-      pushFarInRadius(out, rows[i], x, z, r2);
-      if ((i + 1) % batch === 0) yield;
-    }
-    return out;
-  }
-  const { minC, maxC, minR, maxR } = bounds;
-  for (let cx = minC; cx <= maxC; cx++) {
-    const rowBase = (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + CELL_KEY_OFFSET;
-    for (let cz = minR; cz <= maxR; cz++) {
-      const bucket = grid.get(rowBase + cz);
-      if (!bucket) continue;
-      for (let i = 0; i < bucket.length; i++) pushFarInRadius(out, bucket[i], x, z, r2);
-    }
-    yield;
-  }
-  return out;
+  for (let i = start; i < end; i++) pushFarInRadius(out, bucket[i], x, z, r2);
+}
+
+export function* queryFarActorsSteps(state, pos, radius, out = [], batchRows = 1024) {
+  const table = farDiscTable(state);
+  if (!table || !pos) { out.length = 0; return out; }
+  return yield* queryGridDiscSteps(table.grid, FAR_ACTOR_CELL, finite(pos.x), finite(pos.z), radius,
+    out, collectFarBucket, batchRows, table.rows);
 }
 
 export function queryFarActors(state, pos, radius, out = []) {
-  const iterator = queryFarActorsSteps(state, pos, radius, out, Infinity);
-  for (;;) {
-    if (iterator.next().done) break;
-  }
-  return out;
+  const table = farDiscTable(state);
+  if (!table || !pos) { out.length = 0; return out; }
+  return queryGridDisc(table.grid, FAR_ACTOR_CELL, finite(pos.x), finite(pos.z), radius,
+    out, collectFarBucket, table.rows);
 }
 
-// Preserve numeric cell order for projectile ties even on the sparse-grid path.
-// The chunked streaming query above can visit rows in table order instead.
-function collectFarBucket(bucket, x, z, r, out) {
-  const r2 = r * r;
-  for (let i = 0; i < bucket.length; i++) pushFarInRadius(out, bucket[i], x, z, r2);
-}
-
+// Projectile ties follow numeric cell order even when a wide stream would scan rows.
 export function queryFarActorCorridor(state, x, z, r, out = []) {
-  const table = state?.world?.farActors;
-  const grid = Array.isArray(table?.rows) && table.rows.length ? table.grid : null;
-  return queryGridDisc(grid, FAR_ACTOR_CELL, finite(x), finite(z), r, out, collectFarBucket);
+  return queryGridDisc(farDiscTable(state)?.grid, FAR_ACTOR_CELL, finite(x), finite(z), r, out, collectFarBucket);
 }
 
 export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
@@ -1274,7 +1228,7 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
     // Small queries still visit grid buckets in their original tie-break order.
     const x = finite(player.pos.x), z = finite(player.pos.z);
     const linear = table.grid.size && radii.enter > 0 && Number.isFinite(radii.enter)
-      && !farGridBounds(x, z, radii.enter, table.rows.length);
+      && !gridDiscFits(FAR_ACTOR_CELL, x, z, radii.enter, table.rows.length);
     const scanR = farLedgerScanRadius(state);
     const scan2 = scanR * scanR;
     for (let i = 0; i < table.rows.length; i++) {
