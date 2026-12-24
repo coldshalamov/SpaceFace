@@ -165,14 +165,14 @@ test('the live-sector cook yields to the browser while the context table links o
 
 test('settled Swarm composition advances the cook while the general upgrade queue drains', async () => {
   const renderer = await readFile(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const start = renderer.indexOf('const openingPromise = recook');
-  const end = renderer.indexOf('if (!recook && this._sectorArchetypeBank', start);
+  const start = renderer.indexOf('const openingPromise = waitForOpeningCompositionSettled');
+  const end = renderer.indexOf('if (this._sectorArchetypeBank', start);
   assert.ok(start >= 0 && end > start);
   const driveEarlyCook = new Function('fixture', `
     const { state, waitForOpeningCompositionSettled, waitForAuthoredUpgradeQueueIdle,
       observePipelineAdmission, startLeanManifestProof, recordOpeningCookStep,
       survivalRunHoldsArena } = fixture;
-    const recook = false, scene = {}, renderer = {}, liveStepStarted = 0;
+    const scene = {}, renderer = {}, liveStepStarted = 0;
     const cookStale = () => false, remainingMs = () => 12000;
     const yieldLiveSectorGpu = async () => {};
     const loadPolicy = { compositionSettleMs: 12000 };

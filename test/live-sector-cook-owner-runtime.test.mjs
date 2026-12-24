@@ -1355,6 +1355,21 @@ test('the actual preflight owner stops at its next await after loading admission
   assert.deepEqual(f.marks, [], 'cancelled work cannot hold/freeze a replacement presentation');
 });
 
+test('leaving Swarm during preparation cannot publish a picture for the replacement run', async () => {
+  const f = preflightFixture();
+  let inArena = true;
+  const prepare = evaluate(preflightCode, f.owner, {
+    ...f.values, survivalRunHoldsArena: () => inArena,
+  });
+  const flight = prepare();
+  await nextTurn();
+  inArena = false;
+  f.opening.resolve({ settled: true });
+  assert.equal((await flight).reason, 'sector-superseded');
+  assert.equal(f.state.render.openingCompositionSettle, undefined);
+  assert.deepEqual(f.marks, []);
+});
+
 function mobilePreflightFixture() {
   const f = preflightFixture();
   f.values.survivalRunHoldsArena = () => false;

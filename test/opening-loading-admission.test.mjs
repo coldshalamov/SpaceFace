@@ -1701,7 +1701,7 @@ test('final live-sector handover replaces only stale composition samples with a 
   const start = source.indexOf('let finalOpening = opening;');
   const end = source.indexOf('\n      } finally {', start);
   const reserveStart = source.indexOf('let leanManifestProof = null;');
-  const reserveEnd = source.indexOf('if (!recook && this._simHelpers)', reserveStart);
+  const reserveEnd = source.indexOf('if (this._simHelpers) requestDecodeRunwayPromote', reserveStart);
   const paceStart = source.indexOf('const yieldLiveSectorGpuSlice =');
   const paceEnd = source.indexOf('const yieldCookWork =', paceStart);
   assert.ok(paceStart > 0 && paceEnd > paceStart);
@@ -1716,7 +1716,7 @@ test('final live-sector handover replaces only stale composition samples with a 
     }) };
     const owner = { _meshes: new Map(), prepareOpeningFirstPicture: async () => true,
       _parkBoundedWarmRoots: () => ({ roots: 0, nodes: 0 }) }, rows = [];
-    const env = { state, opening: initial, recook: false, sectorId: 'helios',
+    const env = { state, opening: initial, sectorId: 'helios',
       resumed: null, upgrades: null, pending: null, cook: null, leftover: null,
       renderer: {}, scene: {}, cookSuperseded: {}, cookStale: () => false,
       prepareNow: () => 0, checkOpeningGpuResult,

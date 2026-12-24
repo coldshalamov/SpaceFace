@@ -250,10 +250,10 @@ test('packed-ORM family keys drop compile-source concatenation', () => {
   assert.doesNotMatch(renderer, /_opaqueBatchEnabled|opaqueMaterialBatch/);
   assert.match(renderer, /precompileFlightTable\(renderer, state.render\)/);
   assert.doesNotMatch(renderer, /installProgramBinaryCache/, 'the dead shader binary cache stays deleted; Chromium owns program persistence');
-  // cf9d2fe9b re-admitted the decode-runway promote under a !recook guard for approach
-  // admissions — pin the guarded form so the recook path still cannot reach it.
-  assert.match(renderer, /if \(!recook && this\._simHelpers\) requestDecodeRunwayPromote\(state, this\._simHelpers\)/);
-  // Exactly one call site — the guarded one above; a second unguarded promote fails the count.
+  // Same-sector GPU reuse exits before the fresh arena publishes its decode runway.
+  const reused = renderer.indexOf("reason: 'session-recook-keep-gpu'");
+  const fresh = renderer.indexOf('if (this._simHelpers) requestDecodeRunwayPromote(state, this._simHelpers)');
+  assert.ok(reused > 0 && fresh > reused);
   assert.equal((renderer.match(/requestDecodeRunwayPromote\(state, this\._simHelpers\)/g) || []).length, 1);
 });
 
