@@ -1,5 +1,22 @@
 // The render manifest and traffic planner share the same roster of possible hulls.
 import { CERES_ACTIVITY_POCKETS, CERES_ACTIVITY_SERVICE_SLOTS } from './sectorActivityPockets.js';
+import { FACTION_KITS } from './factions.js';
+
+export const FLEET_BY_FACTION = new Map();
+for (const kit of FACTION_KITS) {
+  if (!Array.isArray(kit.shipRoles)) continue;
+  const groups = kit.shipRoles.filter(entry => Array.isArray(entry.hullIds) && entry.hullIds.length);
+  if (groups.length) FLEET_BY_FACTION.set(kit.id, groups);
+}
+
+// First matching group wins for both the spawn roll and its presentation reserves.
+export function factionTrafficHulls(factionId, anchor) {
+  const groups = FLEET_BY_FACTION.get(factionId);
+  if (groups) {
+    for (const group of groups) if (group.hullIds.includes(anchor)) return group.hullIds;
+  }
+  return null;
+}
 
 export const TRAFFIC_ROLES = {
   hauler:   { ship: 'ship_mule',     team: 2, speed: 26, archetype: 'fleeing_trader', weight: 30,

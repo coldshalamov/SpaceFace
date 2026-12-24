@@ -2,10 +2,11 @@ import { routeIntentSlot, submitRouteIntent } from './aiPorts.js';
 import { stationIdentity } from './trafficReactionRole.js';
 export { isShipDisabled, isSurvivalCohort, stationIdentity } from './trafficReactionRole.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
+import { factionTrafficHulls } from '../data/trafficRoles.js';
 import { CERES_CAUSAL_CHAIN_EVENT } from '../contracts/trafficEvents.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { MAX_PER_SECTOR, CORE_MIN_TRAFFIC, priorityCourierServiceForSector,
-  FLEET_BY_FACTION, TRAFFIC_ROLES, CERES_TENDER_SLOT_ID, CERES_ACTIVITY_CAST,
+  TRAFFIC_ROLES, CERES_TENDER_SLOT_ID, CERES_ACTIVITY_CAST,
   CERES_ACTIVITY_CAST_BY_SLOT_ID, sectorHasAuthoredRock, trafficRoleMixForSector,
   sectorEnterTrafficShipStubs, ambientCountForSector, ceresActivityActorWorldRecordId,
 } from '../data/trafficPresentationReads.js';
@@ -556,11 +557,9 @@ const ASTEROID_BY_ID = new Map(ASTEROIDS.map((def) => [def.id, def]));
 // hull, returns the anchor unchanged AND never draws from the RNG, so its traffic stream is
 // byte-identical to before. Nine of the fourteen factions are in that state today.
 export function factionHullFor(anchorHull, factionId, rng) {
-  const groups = FLEET_BY_FACTION.get(factionId);
-  if (!groups) return anchorHull;
-  const group = groups.find((entry) => entry.hullIds.includes(anchorHull));
-  if (!group || group.hullIds.length < 2) return anchorHull;
-  return group.hullIds[Math.floor(rng() * group.hullIds.length)] || anchorHull;
+  const hulls = factionTrafficHulls(factionId, anchorHull);
+  if (!hulls || hulls.length < 2) return anchorHull;
+  return hulls[Math.floor(rng() * hulls.length)] || anchorHull;
 }
 
 export const HELIOS_TALLY_REACH = 70;

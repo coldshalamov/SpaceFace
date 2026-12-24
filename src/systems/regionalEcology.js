@@ -104,8 +104,7 @@ function ensureState(state) {
   return own;
 }
 
-function ensureSector(state, sectorId) {
-  const own = ensureState(state);
+function ensureSector(state, sectorId, own = ensureState(state)) {
   if (!own.sectors[sectorId] || typeof own.sectors[sectorId] !== 'object') own.sectors[sectorId] = freshSectorState();
   const row = own.sectors[sectorId];
   row.trafficDelta = clamp(Number(row.trafficDelta) || 0, -0.40, 0.40);
@@ -122,9 +121,14 @@ function sectorIdFor(state, sectorId) {
     || null;
 }
 
-function openCausesFor(state, sectorId) {
-  const own = ensureState(state);
-  return Object.values(own.causes).filter((cause) => cause && cause.sectorId === sectorId && cause.status === 'open');
+function openCausesFor(causes, sectorId) {
+  const out = [];
+  for (const key in causes) {
+    if (!Object.hasOwn(causes, key)) continue;
+    const cause = causes[key];
+    if (cause?.sectorId === sectorId && cause.status === 'open') out.push(cause);
+  }
+  return out;
 }
 
 function counterBiasFor(openCauses) {
@@ -139,26 +143,37 @@ function counterBiasFor(openCauses) {
   return out;
 }
 
-// Lightweight core shared by the public readout and the weight loops: profile, sector row,
-// wound, cause bias and the open causes themselves (one scan), with no display summary or copies.
+function resourceYield(profile, row) {
+  return clamp(profile.resource.yieldMultiplier + row.resourceDelta, 0.70, 1.40);
+}
+
+function trafficDensity(profile, row) {
+  return clamp(profile.traffic.densityMultiplier + row.trafficDelta, 0.45, 1.55);
+}
+
+function securityFor(profile, row, wound) {
+  return clamp(profile.law.security + row.lawDelta - wound.law, 0, 1);
+}
+
+// Only consumers of cause effects need this scan. Weights ask for a single effect
+// and leave the full encounter bias map to the public readout.
 function regionalEcologyLightCore(state, requestedSectorId = null) {
   const sectorId = sectorIdFor(state, requestedSectorId);
   const profile = getRegionalEcologyProfile(sectorId);
   if (!profile) return null;
   const row = ensureSector(state, sectorId);
-  const openCauses = openCausesFor(state, sectorId);
-  const causeBias = counterBiasFor(openCauses);
-  const wound = woundPressureFor(openCauses);
-  return { sectorId, profile, row, wound, causeBias, openCauses };
+  const openCauses = openCausesFor(state.regionalEcology.causes, sectorId);
+  return { sectorId, profile, row, openCauses };
 }
 
 /** Read-only, compact regional simulation inputs for gameplay consumers. */
 export function regionalEcologyReadout(state, requestedSectorId = null) {
   const core = regionalEcologyLightCore(state, requestedSectorId);
   if (!core) return null;
-  const { sectorId, profile, row, wound, causeBias, openCauses } = core;
+  const { sectorId, profile, row, openCauses } = core;
+  const wound = woundPressureFor(openCauses);
   // Compact card for existing map/scanner/postcard seams — no new HUD chrome.
-  const effectiveLaw = clamp(profile.law.security + row.lawDelta - wound.law, 0, 1);
+  const effectiveLaw = securityFor(profile, row, wound);
   const effectiveDanger = clamp(profile.danger.baseline + row.dangerDelta + wound.danger, 0, 1);
   const summary = [
     profile.familyLabel || profile.familyId,
@@ -176,12 +191,12 @@ export function regionalEcologyReadout(state, requestedSectorId = null) {
     summary,
     traffic: {
       baselinePerMin: profile.traffic.baselinePerMin,
-      densityMultiplier: clamp(profile.traffic.densityMultiplier + row.trafficDelta, 0.45, 1.55),
+      densityMultiplier: trafficDensity(profile, row),
       roleBias: { ...profile.traffic.roleBias },
     },
     resource: {
       kind: profile.resource.kind,
-      yieldMultiplier: clamp(profile.resource.yieldMultiplier + row.resourceDelta, 0.70, 1.40),
+      yieldMultiplier: resourceYield(profile, row),
     },
     hazards: {
       types: profile.hazards.types.slice(),
@@ -214,25 +229,27 @@ export function regionalEcologyReadout(state, requestedSectorId = null) {
     },
     encounters: {
       shapeBias: { ...profile.encounters.shapeBias },
-      counterShapeBias: causeBias,
+      counterShapeBias: counterBiasFor(openCauses),
       unresolvedCauses: openCauses.length,
     },
   };
 }
 
 export function regionalResourceYieldMultiplier(state, sectorId) {
-  const readout = regionalEcologyReadout(state, sectorId);
-  return readout ? readout.resource.yieldMultiplier : 1;
+  const id = sectorIdFor(state, sectorId);
+  const profile = getRegionalEcologyProfile(id);
+  return profile ? resourceYield(profile, ensureSector(state, id)) : 1;
 }
 
 export function effectiveRegionalSecurity(state, sectorId, fallback = 0.5) {
-  const readout = regionalEcologyReadout(state, sectorId);
-  return readout ? readout.law.effective : clamp(Number(fallback) || 0, 0, 1);
+  const core = regionalEcologyLightCore(state, sectorId);
+  return core ? securityFor(core.profile, core.row, woundPressureFor(core.openCauses)) : clamp(Number(fallback) || 0, 0, 1);
 }
 
 export function regionalTrafficDensityMultiplier(state, sectorId) {
-  const readout = regionalEcologyReadout(state, sectorId);
-  return readout ? readout.traffic.densityMultiplier : 1;
+  const id = sectorIdFor(state, sectorId);
+  const profile = getRegionalEcologyProfile(id);
+  return profile ? trafficDensity(profile, ensureSector(state, id)) : 1;
 }
 
 export function regionalTrafficRoleWeights(state, sectorId, baseWeights = {}) {
@@ -241,11 +258,11 @@ export function regionalTrafficRoleWeights(state, sectorId, baseWeights = {}) {
   const flow = clamp(1 + core.row.trafficDelta, 0.60, 1.40);
   const securityNeed = core.openCauses.some((cause) => cause.consequenceKind === 'security') ? 1.25 : 1;
   const out = {};
-  for (const [role, weight] of Object.entries(baseWeights || {})) {
+  for (const role of Object.keys(baseWeights || {})) {
     let multiplier = Number(core.profile.traffic.roleBias[role]) || 1;
-    if (['hauler', 'courier', 'miner'].includes(role)) multiplier *= flow;
+    if (role === 'hauler' || role === 'courier' || role === 'miner') multiplier *= flow;
     if (role === 'patrol' || role === 'escort') multiplier *= securityNeed;
-    out[role] = Math.max(0, (Number(weight) || 0) * multiplier);
+    out[role] = Math.max(0, (Number(baseWeights[role]) || 0) * multiplier);
   }
   return out;
 }
@@ -259,7 +276,11 @@ export function regionalEncounterWeight(state, sectorId, encounter) {
   if (!core || !encounter) return base;
   const shapeId = encounter.id || encounter.shapeId;
   const authored = Number(core.profile.encounters.shapeBias[shapeId]) || 1;
-  const counter = Number(core.causeBias[shapeId]) || 1;
+  let counter = 1;
+  for (const cause of core.openCauses) {
+    const bias = COUNTER_SHAPE_BIAS[cause.motiveId]?.[shapeId];
+    if (typeof bias === 'number') counter = Math.min(2.5, Math.max(counter, bias));
+  }
   return base * authored * counter;
 }
 
@@ -300,7 +321,6 @@ export const regionalEcology = {
     if (!sectorId || !getRegionalEcologyProfile(sectorId)) return null;
     const own = ensureState(this.state);
     own.activeSectorId = sectorId;
-    ensureSector(this.state, sectorId);
     const readout = regionalEcologyReadout(this.state, sectorId);
     this._emit('regionalEcology:applied', clonePlain(readout));
     return readout;
@@ -314,7 +334,7 @@ export const regionalEcology = {
     const own = ensureState(this.state);
     if (own.settled[fingerprint]) return false;
     own.settled[fingerprint] = { sectorId, t: Number(this.state.simTime) || 0 };
-    const row = ensureSector(this.state, sectorId);
+    const row = ensureSector(this.state, sectorId, own);
     const disrupted = payload.outcome === 'route_disrupted' || payload.outcome === 'flagged';
     const sign = disrupted ? -1 : 1;
     row.trafficDelta = clamp(row.trafficDelta + effect.traffic * sign, -0.40, 0.40);
@@ -373,36 +393,22 @@ export const regionalEcology = {
     return true;
   },
 
-  _onCauseRemedied(payload) {
+  _closeCause(payload, kind) {
     const own = ensureState(this.state);
     const cause = payload.fingerprint && own.causes[payload.fingerprint];
     if (!cause) return false;
     delete own.causes[payload.fingerprint];
     if (own.activeSectorId === cause.sectorId) {
       this._emit('regionalEcology:changed', {
-        cause: { fingerprint: payload.fingerprint, kind: 'aftermath_remedied' },
+        cause: { fingerprint: payload.fingerprint, kind },
         readout: clonePlain(regionalEcologyReadout(this.state, cause.sectorId)),
       });
     }
     return true;
   },
 
-  // The board stopped offering this wound (three failed remedies) — it stops pressing the sector
-  // state too, so a stale open cause cannot lean danger forever. The cause text survives on the
-  // wreck markers in aftermathWrecks; only the sector-state wound closes here.
-  _onCauseExhausted(payload) {
-    const own = ensureState(this.state);
-    const cause = payload.fingerprint && own.causes[payload.fingerprint];
-    if (!cause) return false;
-    delete own.causes[payload.fingerprint];
-    if (own.activeSectorId === cause.sectorId) {
-      this._emit('regionalEcology:changed', {
-        cause: { fingerprint: payload.fingerprint, kind: 'aftermath_exhausted' },
-        readout: clonePlain(regionalEcologyReadout(this.state, cause.sectorId)),
-      });
-    }
-    return true;
-  },
+  _onCauseRemedied(payload) { return this._closeCause(payload, 'aftermath_remedied'); },
+  _onCauseExhausted(payload) { return this._closeCause(payload, 'aftermath_exhausted'); },
 
   _decay() {
     const own = ensureState(this.state);

@@ -1,12 +1,11 @@
 // Read-only traffic identity and authored warm planning shared with presentation.
-import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from './trafficRoles.js';
-export { TRAFFIC_ROLES, CERES_TENDER_SLOT_ID, CERES_ACTIVITY_CAST } from './trafficRoles.js';
+import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST, factionTrafficHulls } from './trafficRoles.js';
+export { TRAFFIC_ROLES, CERES_TENDER_SLOT_ID, CERES_ACTIVITY_CAST, FLEET_BY_FACTION } from './trafficRoles.js';
 import { isRunSealed } from '../core/runSeal.js';
-import { FACTION_KITS } from './factions.js';
 import { PRIORITY_COURIER_SERVICE, NAMED_LANE_CONTACTS } from './laneContacts.js';
 import { CERES_ACTIVITY_SERVICE_SLOTS, CERES_ACTIVITY_SECTOR_ID, activityPocketsForSector } from './sectorActivityPockets.js';
 import { regionalTrafficDensityMultiplier, regionalTrafficRoleWeights } from '../systems/regionalEcology.js';
-import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
+import { RECORD_KIND, stableRecordId } from '../world/worldRecordIdentity.js';
 
 export const MAX_PER_SECTOR = 8;
 export const CORE_MIN_TRAFFIC = 4;    // high-sec cores keep a legible floor; Helios' authored cast is 4
@@ -14,13 +13,6 @@ export const DEFAULT_TRAFFIC = 3;     // sectors without explicit trafficPerMin 
 
 export function priorityCourierServiceForSector(sectorId) {
   return sectorId === PRIORITY_COURIER_SERVICE.sectorId ? PRIORITY_COURIER_SERVICE : null;
-}
-
-export const FLEET_BY_FACTION = new Map();
-for (const kit of FACTION_KITS) {
-  const groups = (Array.isArray(kit.shipRoles) ? kit.shipRoles : [])
-    .filter((entry) => Array.isArray(entry.hullIds) && entry.hullIds.length > 0);
-  if (groups.length) FLEET_BY_FACTION.set(kit.id, groups);
 }
 
 /** A hull with a harbour trade. When it runs into something that is an accident, not an attack; a raider's ram is. */
@@ -43,30 +35,6 @@ function embodimentDensityPayload(state, sectorId) {
     }
   }
   return null;
-}
-
-function sectorServiceSet(sector) {
-  const set = new Set();
-  const stations = sector && sector.stations;
-  if (!Array.isArray(stations)) return set;
-  for (const station of stations) {
-    const services = station && station.services;
-    if (!Array.isArray(services)) continue;
-    for (const service of services) {
-      if (typeof service === 'string' && service) set.add(service);
-    }
-  }
-  return set;
-}
-
-function hazardTypeSet(sector) {
-  const set = new Set();
-  const hazards = sector && sector.hazards;
-  if (!Array.isArray(hazards)) return set;
-  for (const hazard of hazards) {
-    if (hazard && typeof hazard.type === 'string' && hazard.type) set.add(hazard.type);
-  }
-  return set;
 }
 
 /**
@@ -99,22 +67,34 @@ function applySectorPopulationFlags(weights, sector) {
     out.smuggler *= 1.9;
     out.courier *= 0.75;
   }
-  const hazards = hazardTypeSet(sec);
-  if (hazards.has('nebula')) out.surveyor *= 1.12;
-  if (hazards.has('radiation')) out.tender *= 1.18;
-  if (hazards.has('debris')) out.sweeper *= 1.22;
-  if (hazards.has('dense_asteroid')) out.prospector *= 1.08;
+  // Each hazard contributes once, even when the sector has multiple fields of the same type.
+  let nebula = false, radiation = false, debris = false, dense = false;
+  if (Array.isArray(sec.hazards)) for (const hazard of sec.hazards) {
+    switch (hazard?.type) {
+      case 'nebula': nebula = true; break;
+      case 'radiation': radiation = true; break;
+      case 'debris': debris = true; break;
+      case 'dense_asteroid': dense = true; break;
+    }
+  }
+  if (nebula) out.surveyor *= 1.12;
+  if (radiation) out.tender *= 1.18;
+  if (debris) out.sweeper *= 1.22;
+  if (dense) out.prospector *= 1.08;
   const numericSecurity = Number.isFinite(sec.security) ? sec.security : null;
   const tier = Number.isFinite(sec.tier) ? sec.tier : 0;
   const threat = sec.threat || sec.danger;
   const lowBand = threat === 'high' || sec.security === 'lawless'
     || (numericSecurity != null && numericSecurity <= 0.35) || tier >= 3;
   if (lowBand && numericSecurity != null) out.patrol *= (0.85 + numericSecurity);
-  const services = sectorServiceSet(sec);
-  const highCore = numericSecurity != null && numericSecurity >= 0.9;
+  if (numericSecurity != null && numericSecurity >= 0.9) return out;
   const escorted = (out.escort || 0) > 0 || (out.patrol || 0) > 0;
-  if (!highCore && services.has('refuel') && ((out.pirate || 0) <= 0 || escorted)) out.tanker = 6;
-  if (!highCore && (services.has('scan') || services.has('toll'))) out.customs = 6;
+  if (Array.isArray(sec.stations)) for (const station of sec.stations) {
+    const services = station?.services;
+    if (!Array.isArray(services)) continue;
+    if (services.includes('refuel') && ((out.pirate || 0) <= 0 || escorted)) out.tanker = 6;
+    if (services.includes('scan') || services.includes('toll')) out.customs = 6;
+  }
   return out;
 }
 
@@ -131,7 +111,7 @@ export function sectorHasAuthoredRock(sec) {
 export function trafficRoleMixForSector(sector, state = null) {
   const sec = sector || {};
   const out = {};
-  for (const [id, role] of Object.entries(TRAFFIC_ROLES)) out[id] = role.weight;
+  for (const id of Object.keys(TRAFFIC_ROLES)) out[id] = TRAFFIC_ROLES[id].weight;
   const numericSecurity = Number.isFinite(sec.security) ? sec.security : null;
   const tier = Number.isFinite(sec.tier) ? sec.tier : 0;
   // Industrial (mining/refinery) sectors: more miners + haulers. The ore barge plies the same
@@ -141,19 +121,7 @@ export function trafficRoleMixForSector(sector, state = null) {
     out.miner *= 2.5; out.hauler *= 1.5; out.ore_carrier *= 2.5;
     out.prospector *= 2.5; out.sweeper *= 1.7;
   }
-  // A sector with authored ROCK is a sector somebody cuts, whether or not an `industries` flag was
-  // ever set on it. Read the contents, not only the label.
-  //
-  // Concrete case this exists for: `sector_helios_prime` authors 70 asteroids across two named
-  // fields — the comments in sectors.js call one of them "the starter seam" — and Helios Station
-  // carries a standing iron shortage (`marketEquilibriumFactors: { cmdty_ore_iron: 0.09 }`). It has
-  // no `industries` flag, so the miner weight stayed at its base 16 while the `security >= 0.9`
-  // branch below multiplied patrol x1.6 and hauler x1.4 on top of it. Measured result across
-  // repeated live captures of the sector every new player starts in: **zero barges**, consistently
-  // 1 hauler + 4 patrols. The economy said iron was short and nobody was mining it.
-  //
-  // Deliberately weaker than the explicit flag (x1.7 vs x2.5) and NOT applied on top of it: a
-  // declared mining economy should still out-mine a core sector that merely happens to have rocks.
+  // Authored rocks still draw miners in a sector without an explicit industrial flag.
   else if (sectorHasAuthoredRock(sec)) {
     out.miner *= 1.7;
   }
@@ -192,19 +160,17 @@ export function trafficRoleMixForSector(sector, state = null) {
   out.tanker = 0;
   out.customs = 0;
   out.tourist = (sec.scenic || sec.tourism) ? 4 : 0;
-  let weights = state ? regionalTrafficRoleWeights(state, sec.id, out) : out;
+  const weights = state ? regionalTrafficRoleWeights(state, sec.id, out) : out;
   // Live field read: the retained traffic_density recipe's roleMixBias tilts the mix toward what
   // the sector's danger/scarcity/influence actually projects (more miners under mining industry,
   // more raiders under Reach pressure). Deterministic per epoch; absent cache → authored mix.
   const bias = state && sec && sec.id ? embodimentDensityPayload(state, sec.id) : null;
   const mix = bias && bias.roleMixBias;
   if (mix && typeof mix === 'object') {
-    const adjusted = { ...weights };
-    for (const role of Object.keys(adjusted)) {
+    for (const role of Object.keys(weights)) {
       const factor = Number(mix[role]);
-      if (Number.isFinite(factor)) adjusted[role] = Math.max(0, adjusted[role] * factor);
+      if (Number.isFinite(factor)) weights[role] = Math.max(0, weights[role] * factor);
     }
-    weights = adjusted;
   }
   return applySectorPopulationFlags(weights, sec);
 }
@@ -227,11 +193,8 @@ export function sectorEnterTrafficShipStubs(sector, state) {
   };
   const pushWithFactionGroup = (anchorDefId, role) => {
     push(anchorDefId, role);
-    const groups = FLEET_BY_FACTION.get(factionId);
-    const group = groups && groups.find((entry) => entry.hullIds.includes(anchorDefId));
-    if (group && group.hullIds.length > 1) {
-      for (const hullId of group.hullIds) push(hullId, role);
-    }
+    const hulls = factionTrafficHulls(factionId, anchorDefId);
+    if (hulls && hulls.length > 1) for (const hullId of hulls) push(hullId, role);
   };
   if (!sector) return out;
   if (ambientCountForSector(sector, state) > 0) {

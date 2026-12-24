@@ -1,11 +1,10 @@
+import { MAW_WORKSITE_VERSION, MAW_OWNER as OWNER, MAW_TAG as TAG, isIntactMawWorksiteBody } from '../data/mawWorksiteIdentity.js';
+export { MAW_WORKSITE_VERSION, isIntactMawWorksiteBody, isMawWorksiteBody } from '../data/mawWorksiteIdentity.js';
 import { makeShipEntitySpec } from '../systems/shipSpec.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { lineRelationWord, linePlayerMassT, lineHandlingAdvice } from '../ui/lineRelation.js';
 // A finite Ceres worksite owned by missions, using existing massline bodies and visuals.
 // No ecology AI, inventory, rewards, or second world-record writer.
-export const MAW_WORKSITE_VERSION = 1;
-const OWNER = 'missionMawWorksite';
-const TAG = 'campaign47a:b3:maw';
 const SECTOR = 'sector_ceres_belt';
 // Continue the existing infested-hauler worksite: furnaceWorksite.js places its hauler
 // at (1880,1810). The Maw sits 330 WU farther out; the throw bank is 170 WU east.
@@ -31,18 +30,8 @@ export function isMawWorksite(m) {
   return m?.storyTag === TAG && m.type === 'tow_recovery' && m.destSectorId === SECTOR
     && m.params?.mawWorksiteVersion === MAW_WORKSITE_VERSION;
 }
-export function isMawWorksiteBody(e) {
-  // Non-ore lineage includes material fragments; objective identity below is narrower.
-  return e?.type === 'asteroid' && e.data?.persistenceOwner === OWNER
-    && e.data.mawWorksiteVersion === MAW_WORKSITE_VERSION && e.data.mawSlot === 0
-    && e.data.missionStoryTag === TAG && typeof e.data.mawMissionId === 'string'
-    && e.data.mawMissionId.length > 0 && e.data.furnaceMaw === true;
-}
-export function isIntactMawWorksiteBody(e) {
-  return isMawWorksiteBody(e) && e.data.materialFragment !== true;
-}
 function belongs(e, m, slot) {
-  return e?.data?.persistenceOwner === OWNER && e.data.mawWorksiteVersion === 1
+  return e?.data?.persistenceOwner === OWNER && e.data.mawWorksiteVersion === MAW_WORKSITE_VERSION
     && e.data.mawMissionId === m.id && e.data.missionStoryTag === TAG
     && e.data.mawSlot === slot && (slot === 0 ? isIntactMawWorksiteBody(e)
       : e.type === 'payload' && e.data.materialFragment !== true);
@@ -92,7 +81,7 @@ function specFor(m, row) {
     radius, mass: maw ? 120 : 40, hull: row.hull, hullMax: 220, collides: true,
     physicsBody: { radius: maw ? radius * 1.16 : radius, mass: maw ? 120 : 40, dynamic: true, ccd: true },
     flags: { missionPinned: true },
-    data: { persistenceOwner: OWNER, mawWorksiteVersion: 1, mawMissionId: m.id,
+    data: { persistenceOwner: OWNER, mawWorksiteVersion: MAW_WORKSITE_VERSION, mawMissionId: m.id,
       mawSlot: row.slot, missionTag: m.id, missionId: m.id, missionStoryTag: TAG,
       missionPinned: true, homeSectorId: SECTOR, tetherable: true,
       physicalRole: maw ? 'slag_core' : 'maw_slag',
