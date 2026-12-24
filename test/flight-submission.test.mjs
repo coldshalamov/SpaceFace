@@ -712,12 +712,20 @@ test('illustrated paints reuse numeric pass data until a private hook or a new p
 });
 
 test('ships that share one paint each draw with their own lit edge, plates drawn as one included', () => {
-  const { canvas, context } = createContext([{ name: 'sfPlowRim', type: 0x1406, size: 1 }]);
-  let sent = 0;
-  const drawn = [];
-  context.uniform1f = (location, value) => { if (location === 'sfPlowRim') sent = value; };
-  context.drawElements = () => drawn.push(sent);
-  context.drawElementsInstanced = () => drawn.push(sent);
+  const { canvas, context } = createContext([
+    { name: 'sfPlowRim', type: 0x1406, size: 1 },
+    { name: 'sfFrost', type: 0x1406, size: 1 },
+  ]);
+  let sent = 0, frost = 0;
+  const drawn = [], ice = [];
+  context.uniform1f = (location, value) => {
+    if (location === 'sfPlowRim') sent = value;
+    if (location === 'sfFrost') frost = value;
+  };
+  context.drawElements = context.drawElementsInstanced = () => {
+    drawn.push(sent);
+    ice.push(frost);
+  };
   const renderer = new THREE.WebGLRenderer({ canvas, context });
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
   camera.position.z = 5;
@@ -732,11 +740,25 @@ test('ships that share one paint each draw with their own lit edge, plates drawn
     scene.add(ship);
     return ship;
   });
+  const guard = createUnreadyDrawableGuard(renderer, { isRevealed: () => true, disarmOnSettle: true });
+  const draw = () => {
+    guard.hide(scene);
+    try { renderer.render(scene, camera); } finally { guard.restore(); }
+  };
+  let binds = 0;
+  const setMaterial = renderer.state.setMaterial;
+  renderer.state.setMaterial = (...args) => { binds++; setMaterial(...args); };
+  ships[0].userData.cryoFrost = 0.7;
+  ships[2].userData.cryoFrost = 0.25;
   markPlowRim(ships[1], 0.5);
-  renderer.render(scene, camera);
+  draw();
+  assert.equal(binds, 1, 'adjacent illustrated hulls share their material binding');
+  assert.deepEqual(ice.splice(0), [0.7, 0, 0.25]);
   assert.deepEqual(drawn.splice(0), [0, 0.5, 0], 'only the ship on the haul');
   markPlowRim(ships[1], 0); markPlowRim(ships[0], 0.25);
-  renderer.render(scene, camera);
+  scene.sfFrostActive = false;
+  draw();
+  assert.deepEqual(ice.splice(0), [0, 0, 0]);
   assert.deepEqual(drawn.splice(0), [0.25, 0, 0], 'the mark moves with the haul');
 
   scene.remove(...ships);
@@ -744,11 +766,6 @@ test('ships that share one paint each draw with their own lit edge, plates drawn
   for (let i = 0; i < 4; i++) plates.add(new THREE.Mesh(geometry, paint));
   scene.add(plates);
   freezeStaticChildMatrices(plates);
-  const guard = createUnreadyDrawableGuard(renderer, { isRevealed: () => true, disarmOnSettle: true });
-  const draw = () => {
-    guard.hide(scene);
-    try { renderer.render(scene, camera); } finally { guard.restore(); }
-  };
   draw();
   markPlowRim(plates, 0.5);
   draw();

@@ -53,7 +53,8 @@
  *  - projectMesh shares the world-space sphere centre with the depth key.
  *  - sfMatrixUpload keeps one float32 upload cache per linked matrix uniform.
  *  - sfStockDraw: adjacent opaque draws can reuse material state during settled
- *    flight. Any hook or guarded draw breaks the run. VAOs and poses stay per draw.
+ *    flight. Private hooks and guarded draws break the run. VAOs, poses and
+ *    illustrated rim and frost values stay per draw.
  *  - Static group projection reuses leaf rows from staticChildMatrices.js and repairs
  *    changed bindings while the native walk checks layers, visibility and descendants.
  *  - renderQuadPass (W140 F-A): fullscreen post quad without the render() prelude.
@@ -18626,7 +18627,7 @@ class WebGLRenderer {
 			}
 
 			if ( currentRenderList?.refused?.size ) currentRenderList.refused.delete( object );
-			if ( reuse ) uploadObjectMatrices( program.getUniforms(), object, geometry, material );
+			if ( reuse ) uploadObjectUniforms( program.getUniforms(), object, geometry, material, run.uniforms );
 			if ( ! reuse || run.frontFaceCW !== frontFaceCW ) state.setMaterial( material, frontFaceCW );
 			if ( run ) {
 
@@ -18640,6 +18641,7 @@ class WebGLRenderer {
 					run.colorSize = geometry.attributes.color?.itemSize;
 					run.tangent = !! geometry.attributes.tangent;
 					run.program = program;
+					run.uniforms = material.onBeforeRender.sfObjectUniforms ? properties.get( material ).uniforms : undefined;
 					run.serial = _sfRenderSerial;
 
 				}
@@ -20087,8 +20089,9 @@ class WebGLRenderer {
 
 		}
 
-		// SpaceFace: the settled flight list is sorted by material. No callbacks,
-		// object textures or per-object lighting may intervene in a stock run.
+		// SpaceFace: the settled flight list is sorted by material. Illustrated
+		// paints attest the exact hook that only changes named object uniforms.
+		// Private hooks, object textures and local lighting break the run.
 		function sfStockDraw( object, material, geometry ) {
 
 			return object.isMesh && ! object.isBatchedMesh && ! object.isSkinnedMesh && ! object.morphTexture &&
@@ -20096,8 +20099,9 @@ class WebGLRenderer {
 				( material.isMeshBasicMaterial || material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) &&
 				! geometry.morphAttributes.position && ! geometry.morphAttributes.normal && ! geometry.morphAttributes.color &&
 				object.onBeforeRender === stockObjectBeforeRender && object.onAfterRender === stockObjectAfterRender &&
-				material.onBeforeCompile === stockMaterialBeforeCompile && material.onBeforeRender === stockMaterialBeforeRender &&
-				material.customProgramCacheKey === stockMaterialProgramCacheKey &&
+				( material.onBeforeCompile.sfFlightBeforeRender === material.onBeforeRender ||
+					( material.onBeforeCompile === stockMaterialBeforeCompile && material.onBeforeRender === stockMaterialBeforeRender &&
+						material.customProgramCacheKey === stockMaterialProgramCacheKey ) ) &&
 				! ( geometry.index && Object.hasOwn( geometry.index, 'onUploadCallback' ) );
 
 		}
@@ -20516,7 +20520,21 @@ class WebGLRenderer {
 
 		}
 
-		function uploadObjectMatrices( uniforms, object, geometry, material ) {
+		function uploadObjectUniforms( uniforms, object, geometry, material, values ) {
+
+			// A full material refresh has already sent the named values. Both
+			// ordinary repeats and settled runs still need them on every draw.
+			const names = values && material.onBeforeRender.sfObjectUniforms;
+			if ( names ) {
+
+				for ( let i = 0; i < names.length; i ++ ) {
+
+					const own = values[ names[ i ] ];
+					if ( own !== undefined ) uniforms.setValue( _gl, names[ i ], own.value );
+
+				}
+
+			}
 
 			uniforms.setValue( _gl, 'modelViewMatrix', object.modelViewMatrix );
 			uniforms.setValue( _gl, 'normalMatrix', object.normalMatrix );
@@ -20889,29 +20907,13 @@ class WebGLRenderer {
 
 			}
 
-			// SpaceFace: a draw hook may write values that belong to the object, not the material.
-			// Consecutive draws of one material upload nothing above, so the named ones go here.
-			const objectUniforms = material.onBeforeRender.sfObjectUniforms;
-			if ( objectUniforms !== undefined && refreshMaterial === false ) {
-
-				for ( let i = 0; i < objectUniforms.length; i ++ ) {
-
-					const own = m_uniforms[ objectUniforms[ i ] ];
-					if ( own !== undefined ) p_uniforms.setValue( _gl, objectUniforms[ i ], own.value );
-
-				}
-
-			}
-
 			if ( material.isSpriteMaterial ) {
 
 				p_uniforms.setValue( _gl, 'center', object.center );
 
 			}
 
-			// common matrices
-
-			uploadObjectMatrices( p_uniforms, object, geometry, material );
+			uploadObjectUniforms( p_uniforms, object, geometry, material, refreshMaterial ? undefined : m_uniforms );
 
 			// UBOs
 
