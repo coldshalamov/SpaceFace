@@ -236,11 +236,13 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
   vec3 sampleSpaceIllustratedSceneBounded(sampler2D sceneTexture, vec2 uv, vec2 uvMax, out float outEdgeDetail) {
     vec2 texel = 1.0 / vec2(textureSize(sceneTexture, 0));
     vec2 hi = max(uvMax - texel * 0.5, vec2(0.0));
-    vec3 c = texture2D(sceneTexture, clamp(uv, vec2(0.0), hi)).rgb;
-    vec3 rgbNW = texture2D(sceneTexture, clamp(uv + texel * vec2(-1.0, 1.0), vec2(0.0), hi)).rgb;
-    vec3 rgbNE = texture2D(sceneTexture, clamp(uv + texel, vec2(0.0), hi)).rgb;
-    vec3 rgbSW = texture2D(sceneTexture, clamp(uv - texel, vec2(0.0), hi)).rgb;
-    vec3 rgbSE = texture2D(sceneTexture, clamp(uv + texel * vec2(1.0, -1.0), vec2(0.0), hi)).rgb;
+    // The scene colour target fills its allocation and clamps at its outer
+    // texels. Give the sampler constant offsets, even for a bent lens UV.
+    vec3 c = texture2D(sceneTexture, uv).rgb;
+    vec3 rgbNW = textureOffset(sceneTexture, uv, ivec2(-1, 1)).rgb;
+    vec3 rgbNE = textureOffset(sceneTexture, uv, ivec2( 1, 1)).rgb;
+    vec3 rgbSW = textureOffset(sceneTexture, uv, ivec2(-1,-1)).rgb;
+    vec3 rgbSE = textureOffset(sceneTexture, uv, ivec2( 1,-1)).rgb;
     float lumaNW = dot(rgbNW, vec3(0.2126, 0.7152, 0.0722));
     float lumaNE = dot(rgbNE, vec3(0.2126, 0.7152, 0.0722));
     float lumaSW = dot(rgbSW, vec3(0.2126, 0.7152, 0.0722));
@@ -272,6 +274,7 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
       float lumaB = dot(rgbB, vec3(0.2126, 0.7152, 0.0722));
       resolved = (lumaB < lumaMin || lumaB > lumaMax) ? rgbA : rgbB;
     }
+    if (uLookInk == 0.0) return resolved;
     float y = dot(resolved, vec3(0.2126, 0.7152, 0.0722));
     float solid = smoothstep(0.008, 0.045, y) * (1.0 - smoothstep(0.8, 1.8, y));
     if (solid < 0.002) return resolved;
@@ -439,15 +442,15 @@ export const SPACE_POST_PRESENTATION_GLSL = /* glsl */`
     vec3 color = mix(clamp(hdr, 0.0, 1.0), filmic, acesAmount);
     // Broad perceptual value steps unify photographed sky and authored 3D. Blend the
     // shoulders so movement does not turn into flickering hard posterization.
-    float inkY = dot(color, vec3(0.2126, 0.7152, 0.0722));
-    float inkValue = sqrt(max(inkY, 0.0));
-    float inkStep = inkValue * 7.0;
-    float inkBand = (floor(inkStep) + smoothstep(0.28, 0.72, fract(inkStep))) / 7.0;
-    // The surface shader owns strong bands. A softer screen finish preserves painted skies,
-    // thin markings and moving highlights rather than quantizing those a second time.
-    float inkMix = 0.24 * uLookInk * smoothstep(0.035, 0.12, inkValue);
-    float inkPaint = mix(inkValue, inkBand, inkMix);
-    color *= (inkY > 0.00001 ? inkPaint * inkPaint / inkY : 1.0);
+    if (uLookInk != 0.0) {
+      float inkY = dot(color, vec3(0.2126, 0.7152, 0.0722));
+      float inkValue = sqrt(max(inkY, 0.0));
+      float inkStep = inkValue * 7.0;
+      float inkBand = (floor(inkStep) + smoothstep(0.28, 0.72, fract(inkStep))) / 7.0;
+      float inkMix = 0.24 * uLookInk * smoothstep(0.035, 0.12, inkValue);
+      float inkPaint = mix(inkValue, inkBand, inkMix);
+      color *= (inkY > 0.00001 ? inkPaint * inkPaint / inkY : 1.0);
+    }
     color = applySpacePostPresentation(color,
       uv, gradeAmount, toeAmount, vignetteAmount);
     vec3 srgb = spaceLinearToSrgb(color);

@@ -55,31 +55,44 @@ export const NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL = /* glsl */`
     float n = uNocturneNearFar.x, f = uNocturneNearFar.y;
     return mix(n * f / max(f - d * (f - n), 0.00001), n + d * (f - n), uNocturneOrthographic);
   }
+  float depthWeight(vec2 h, bool sky, float viewDepth, float tolerance) {
+    if (sky != (h.y > 0.5)) return 0.0;
+    return exp(-abs(viewDepth - (exp2(h.x) - 1.0)) / tolerance);
+  }
   vec4 sampleNocturneAtmosphere(vec2 uv, vec2 depthUv) {
     float depth = texture2D(tNocturneSceneDepth, depthUv).r;
     float viewDepth = nocturneViewDepth(depth);
     vec2 p = uv / uNocturneTexel - 0.5;
-    vec2 base = floor(p);
-    vec2 f = fract(p);
-    vec4 sum = vec4(0.0);
-    float total = 0.0;
-    for (int i = 0; i < 4; i++) {
-      vec2 corner = vec2(float(i - (i / 2) * 2), float(i / 2));
-      vec2 tap = clamp((base + corner + 0.5) * uNocturneTexel,
-        uNocturneTexel * 0.5, vec2(1.0) - uNocturneTexel * 0.5);
-      vec2 h = texture2D(tNocturneDepth, tap).rg;
-      float distance = exp2(h.x) - 1.0;
-      float edge = exp(-abs(viewDepth - distance) / max(0.5, viewDepth * 0.015));
-      // Sky pixels cannot bleed across foreground silhouettes, even at extreme camera far planes.
-      edge *= (depth > 0.999999) == (h.y > 0.5) ? 1.0 : 0.0;
-      vec2 w = mix(vec2(1.0) - f, f, corner);
-      float weight = w.x * w.y * edge;
-      sum += texture2D(tNocturneScatter, tap) * weight;
-      total += weight;
+    ivec2 base = ivec2(floor(p));
+    ivec2 last = textureSize(tNocturneDepth, 0) - 1;
+    ivec2 lo = clamp(base, ivec2(0), last);
+    ivec2 hi = clamp(base + 1, ivec2(0), last);
+    vec2 a = texelFetch(tNocturneDepth, lo, 0).rg;
+    vec2 b = texelFetch(tNocturneDepth, ivec2(hi.x, lo.y), 0).rg;
+    vec2 c = texelFetch(tNocturneDepth, ivec2(lo.x, hi.y), 0).rg;
+    vec2 d = texelFetch(tNocturneDepth, hi, 0).rg;
+    bool sky = depth > 0.999999;
+    float tolerance = max(0.5, viewDepth * 0.015);
+    float wa = depthWeight(a, sky, viewDepth, tolerance);
+    // Equal depth AND sky tags give the four taps one common factor.
+    // It cancels in the normalized filter, so use the scatter target's
+    // hardware bilinear interpolation. Keep the old rejection threshold.
+    if (a == b && a == c && a == d && wa > 0.00011) {
+      return textureLod(tNocturneScatter, uv, 0.0);
     }
+    vec2 f = fract(p);
+    vec2 g = 1.0 - f;
+    vec4 weights = vec4(g.x * g.y, f.x * g.y, g.x * f.y, f.x * f.y)
+      * vec4(wa, depthWeight(b, sky, viewDepth, tolerance),
+                 depthWeight(c, sky, viewDepth, tolerance), depthWeight(d, sky, viewDepth, tolerance));
+    float total = dot(weights, vec4(1.0));
     // At a thin foreground edge none of the coarse rays may hit the same surface. Failing clear
     // preserves the edge; borrowing a background ray would paint a luminous halo through it.
-    return total > 0.0001 ? sum / total : vec4(0.0, 0.0, 0.0, 1.0);
+    if (total <= 0.0001) return vec4(0.0, 0.0, 0.0, 1.0);
+    return (texelFetch(tNocturneScatter, lo, 0) * weights.x
+          + texelFetch(tNocturneScatter, ivec2(hi.x, lo.y), 0) * weights.y
+          + texelFetch(tNocturneScatter, ivec2(lo.x, hi.y), 0) * weights.z
+          + texelFetch(tNocturneScatter, hi, 0) * weights.w) / total;
   }
   vec3 composeNocturneAtmosphere(vec3 scene, vec2 uv, vec2 depthUv) {
     if (uNocturneAtmosphere < 0.5) return scene;
@@ -153,9 +166,9 @@ const FRAGMENT = /* glsl */`
     for (int k = 0; k < 4; k++) {
       vec2 o = vec2(float(k - (k / 2) * 2), float(k / 2)) - 0.5;
       vec2 uv = s.xy + o * uShadowTexel;
-      if (uShadowEncoding > 1.5) lit += texture(tShadowCompare, vec3(uv, compare));
+      if (uShadowEncoding > 1.5) lit += textureLod(tShadowCompare, vec3(uv, compare), 0.0);
       else {
-        vec4 texel = texture(tShadow, uv);
+        vec4 texel = textureLod(tShadow, uv, 0.0);
         float depth = uShadowEncoding > 0.5 ? texel.r : unpackRGBAToDepth(texel);
         lit += mix(step(compare, depth), step(depth, compare), uShadowReversed);
       }
@@ -164,39 +177,40 @@ const FRAGMENT = /* glsl */`
   }
   float phaseHG(float cosine, float g) {
     float d = max(0.04, 1.0 + g * g - 2.0 * g * cosine);
-    return (1.0 - g * g) / (12.5663706144 * d * sqrt(d));
+    return (1.0 - g * g) * (1.0 / 12.5663706144) * inversesqrt(d) / d;
+  }
+  vec3 scatterLight(int j, vec3 p, vec3 viewDirection, float g, float visibility) {
+    vec3 toLight = uLightPosition[j].xyz - p;
+    float d2 = dot(toLight, toLight);
+    vec3 L = toLight * inversesqrt(max(d2, 1e-8));
+    float kind = uLightPosition[j].w;
+    float range = uLightShape[j].x;
+    float r2 = range > 0.0 ? d2 / (range * range) : 0.0;
+    float fade = max(1.0 - r2 * r2, 0.0);
+    // Limit irradiance inside the lamp's 12 WU body. Work in squared
+    // distances through the quartic range cutoff and inverse power law.
+    float attenuation = fade * fade * pow(max(d2, 144.0), -0.5 * uLightShape[j].y);
+    float cone = uLightDirection[j].w;
+    float angle = dot(-L, uLightDirection[j].xyz);
+    attenuation *= kind < 0.5 ? 1.0 : smoothstep(cone, max(cone + 0.00001, uLightShape[j].z), angle);
+    L = kind > 1.5 ? -uLightDirection[j].xyz : L;
+    attenuation = kind > 1.5 ? 1.0 : attenuation;
+    if (j == uShadowLight) attenuation *= visibility;
+    return uLightColor[j].rgb * (uLightColor[j].a * attenuation * phaseHG(dot(L, -viewDirection), g));
   }
   vec3 illumination(vec3 p, vec3 viewDirection, float g) {
     vec3 light = vec3(0.0);
-    for (int j = 0; j < ${NOCTURNE_SCATTER_LIGHT_CAP}; j++) {
-      if (j >= uLightCount) break;
-      vec3 toLight = uLightPosition[j].xyz - p;
-      float distance = length(toLight);
-      vec3 L = toLight / max(distance, 0.0001);
-      float kind = uLightPosition[j].w;
-      float attenuation = 1.0;
-      if (kind > 1.5) L = -uLightDirection[j].xyz;
-      else {
-        float range = uLightShape[j].x;
-        float cutoff = range > 0.0 ? pow(clamp(1.0 - pow(distance / range, 4.0), 0.0, 1.0), 2.0) : 1.0;
-        // A lamp has a body: floor the falloff at a 12 WU radius so dust beside a hot source glows instead of
-        // clipping into a flat plate (1/d^2 diverges at the light).
-        attenuation = cutoff / max(pow(max(distance, 12.0), uLightShape[j].y), 1.0);
-        if (kind > 0.5) {
-          float angle = dot(-L, uLightDirection[j].xyz);
-          attenuation *= smoothstep(uLightDirection[j].w, max(uLightDirection[j].w + 0.00001, uLightShape[j].z), angle);
-        }
-      }
-      if (j == uShadowLight) attenuation *= shadowVisibility(p);
-      light += uLightColor[j].rgb * (uLightColor[j].a * attenuation * phaseHG(dot(L, -viewDirection), g));
-    }
+    float visibility = uShadowLight >= 0 ? shadowVisibility(p) : 1.0;
+    // Constant indices let ANGLE reuse uniform-only light terms across the march.
+    ${Array.from({ length: NOCTURNE_SCATTER_LIGHT_CAP }, (_, j) =>
+      `if (uLightCount > ${j}) light += scatterLight(${j}, p, viewDirection, g, visibility);`
+    ).join('\n    ')}
     return light;
   }
   void main() {
     float depth = texture(tDepth, vUv * uDepthScale).r;
     vec3 surface = reconstruct(vUv, depth);
-    vec3 nearPoint = reconstruct(vUv, 0.0);
-    vec3 ro = mix(uCamera, nearPoint, uOrthographic);
+    vec3 ro = uOrthographic > 0.5 ? reconstruct(vUv, 0.0) : uCamera;
     vec3 rd = normalize(surface - ro);
     float surfaceDistance = length(surface - ro);
     float viewDepth = max(0.0, -(uView * vec4(surface, 1.0)).z);
@@ -220,6 +234,7 @@ const FRAGMENT = /* glsl */`
       if (s >= uSteps || transmittance < 0.008) break;
       float distance = enter + (float(s) + jitter) * stepSize;
       vec3 p = ro + rd * distance;
+      float dust = 0.6 + 0.4 * sin(p.x * 0.093 + sin(p.z * 0.051)) * sin(p.y * 0.077 + p.z * 0.043);
       float extinction = 0.0, g = 0.0;
       vec3 albedo = vec3(0.0);
       for (int i = 0; i < ${NOCTURNE_MEDIA_CAP}; i++) {
@@ -227,7 +242,7 @@ const FRAGMENT = /* glsl */`
         vec3 normalized = (p - uMediumCenter[i].xyz) / uMediumRadii[i].xyz;
         float r2 = dot(normalized, normalized);
         float envelope = 1.0 - smoothstep(0.64, 1.0, r2);
-        float noise = mix(1.0, 0.6 + 0.4 * sin(p.x * 0.093 + sin(p.z * 0.051)) * sin(p.y * 0.077 + p.z * 0.043), uMediumRadii[i].w);
+        float noise = mix(1.0, dust, uMediumRadii[i].w);
         float density = uMediumCenter[i].w * envelope * noise;
         extinction += density;
         albedo += uMediumAlbedo[i].rgb * density;
