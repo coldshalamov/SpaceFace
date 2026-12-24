@@ -1467,9 +1467,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     return ctx.state && ctx.state.ui && ctx.state.ui.docked === true ? ctx.state.ui.dockedStationId : null;
   }
 
-  function syncShopGoalUi() {
+  function syncShopGoalUi(goal = resolveShopGoal(ctx.state, currentShopStationId())) {
     if (host !== 'dock') return;
-    const goal = resolveShopGoal(ctx.state, currentShopStationId());
     const nextSig = shopGoalSig(goal);
     const html = shopGoalBannerHtml(goal);
     const sigChanged = nextSig !== lastGoalSig;
@@ -4579,7 +4578,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
               shipGoalToggle) +
         `</ul>` +
         (usedHull ? lotDeskHtml(credits) : '');
-      if (host === 'dock') lastGoalSig = shopGoalSig(activeGoal);
       dressSide();
       syncCompactLotDesk(hullLabel);
       drawBuyRim();
@@ -4757,7 +4755,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         panel.appendChild(bestSwarmRunBlock(model.best, openRig));
       }
       const fleetGoal = host === 'dock' ? resolveShopGoal(ctx.state, currentShopStationId()) : null;
-      if (host === 'dock') lastGoalSig = shopGoalSig(fleetGoal);
       sideEl.querySelector('.sx-sw-circuit')?.prepend(panel);
       if (host === 'dock') {
         const slotEl = document.createElement('div');
@@ -5078,7 +5075,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const firstBuyDefId = firstBuyLineHeadDefId(ctx.state.player || {},
       compat.map((d) => ({ d, purchase: purchaseByDefId.get(d.id) })));
     const activeGoal = host === 'dock' ? resolveShopGoal(ctx.state, shopStationId) : null;
-    if (host === 'dock') lastGoalSig = shopGoalSig(activeGoal);
     const list = intentGroupedHtml(compat, (d) => {
       const headConflict = findMasslineHeadConflict(fittings, slotIndex, d);
       const equipped = d.id === fittedId;
@@ -6663,13 +6659,12 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         preview: hover >= 0 ? hover : focus,
       });
     }
-    if (periodicCtx === ctx) {
-      if (host === 'dock') {
-        const nextSig = shopGoalSig(resolveShopGoal(ctx.state, currentShopStationId()));
-        if (nextSig !== lastGoalSig) syncShopGoalUi();
-      }
-      return;
+    // A full refresh also leaves the open Rig chooser mounted.
+    if (host === 'dock') {
+      const goal = resolveShopGoal(ctx.state, currentShopStationId());
+      if (shopGoalSig(goal) !== lastGoalSig) syncShopGoalUi(goal);
     }
+    if (periodicCtx === ctx) return;
     renderRail();
     // Periodic station refreshes must not erase a pointer/focus after-fittings preview.
     if (!(ghostActive && ghostSource === 'module')) renderCenter();

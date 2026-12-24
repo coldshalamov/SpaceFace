@@ -227,7 +227,7 @@ function shipworksDom() {
         control.textContent = match[1].replace(/<[^>]+>/g, '');
         control.disabled = /\sdisabled(?:\s|>)/.test(openTag);
         control.parentNode = node;
-        control.closest = (sel) => sel === `[${attr[1]}]` ? control : null;
+        control.closest = (sel) => sel.split(',').some(part => part.trim() === `[${attr[1]}]`) ? control : null;
         const saveId = control.getAttribute('data-save-goal-id');
         if (saveId) node._goalButtons.set(saveId, control);
         return control;
