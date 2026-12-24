@@ -120,7 +120,8 @@ test('PERF-138 transform-signature memo: unchanged nodes skip compose, world out
 
   // Pass one composes + stores the signature (first-seen fields are never "clean").
   scene.updateMatrixWorld();
-  assert.ok(parent.userData.sfTransformSig, 'signature stored at first compose');
+  assert.ok(parent.sfTransformSig, 'signature stored at first compose');
+  assert.equal('sfTransformSig' in parent.userData, false, 'runtime poses stay out of cloned asset data');
   let composed = 0;
   const base = parent.updateMatrix.bind(parent);
   parent.updateMatrix = () => { composed++; return base(); };
@@ -235,4 +236,21 @@ test('world matrices stay identical to an unmarked walk after grafts and repose'
   const graft = new THREE.Object3D();
   parent.add(graft);
   assert.notEqual(parent.userData.sfMatrixFrozen, true);
+});
+
+test('a copied object owns its transform cache and dropping a pivot restores the local pose', () => {
+  const hull = new THREE.Group();
+  hull.position.set(11, 0, 6);
+  hull.scale.set(2, 3, 4);
+  hull.pivot = new THREE.Vector3(1, 0, 1);
+  hull.updateMatrixWorld();
+  assert.equal(hull.matrixWorld.elements[12], 10);
+  const copy = hull.clone();
+  copy.pivot = null;
+  copy.updateMatrixWorld();
+  assert.equal(copy.matrixWorld.elements[12], 11);
+  assert.notEqual(copy.sfTransformSig, hull.sfTransformSig);
+  hull.pivot = null;
+  hull.updateMatrixWorld();
+  assert.equal(hull.matrixWorld.elements[12], 11);
 });

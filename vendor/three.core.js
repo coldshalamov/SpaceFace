@@ -11958,6 +11958,9 @@ class Object3D extends EventDispatcher {
 		 */
 		this.matrix = new Matrix4();
 
+		// SpaceFace: local transform cache, separate from authored userData.
+		this.sfTransformSig = null;
+
 		/**
 		 * Represents the object's transformation matrix in world space.
 		 * If the 3D object has no parent, then it's identical to the local transformation matrix
@@ -13360,6 +13363,7 @@ class Object3D extends EventDispatcher {
 
 		this.matrixWorldAutoUpdate = source.matrixWorldAutoUpdate;
 		this.matrixWorldNeedsUpdate = source.matrixWorldNeedsUpdate;
+		this.sfTransformSig = null;
 
 		this.layers.mask = source.layers.mask;
 		this.visible = source.visible;

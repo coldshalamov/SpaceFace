@@ -224,31 +224,33 @@ export { spacefaceSelectedProgramDeferred };
 // is dead work AND the flag it mints is what force-descends static subtrees. Skip the
 // compose on an unchanged signature: the node pays ~13 compares instead of
 // compose+multiply, and its subtree evaluates its own flags instead of being forced.
-// The signature lives in userData so Object3D.copy() deep-copies it into clones — a clone
-// inherits a sig matching its own copied transform and skips correctly; a writer that
-// mutates this.matrix.elements directly was already stomped by the unconditional compose
-// upstream, and setting matrixWorldNeedsUpdate still re-runs compose on the next pass.
+// Cache on the node: userData has a different shape per asset, is serialized
+// and can be replaced independently of the transform. A copy recomposes once.
 function sfTransformSignatureClean( object ) {
 
-	const sig = object.userData.sfTransformSig;
+	const sig = object.sfTransformSig;
 	if ( !sig ) return false;
 	const p = object.position, q = object.quaternion, s = object.scale, v = object.pivot;
 	return sig[ 0 ] === p.x && sig[ 1 ] === p.y && sig[ 2 ] === p.z
 		&& sig[ 3 ] === q.x && sig[ 4 ] === q.y && sig[ 5 ] === q.z && sig[ 6 ] === q.w
 		&& sig[ 7 ] === s.x && sig[ 8 ] === s.y && sig[ 9 ] === s.z
-		&& sig[ 10 ] === ( v ? v.x : 0 ) && sig[ 11 ] === ( v ? v.y : 0 ) && sig[ 12 ] === ( v ? v.z : 0 );
+		&& ( v ? sig[ 10 ] === v.x && sig[ 11 ] === v.y && sig[ 12 ] === v.z : sig.length === 10 );
 
 }
 
 function sfTransformSignatureStore( object ) {
 
 	const p = object.position, q = object.quaternion, s = object.scale, v = object.pivot;
-	let sig = object.userData.sfTransformSig;
-	if ( !sig ) sig = object.userData.sfTransformSig = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ];
+	let sig = object.sfTransformSig;
+	if ( ! sig ) sig = object.sfTransformSig = [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ];
 	sig[ 0 ] = p.x; sig[ 1 ] = p.y; sig[ 2 ] = p.z;
 	sig[ 3 ] = q.x; sig[ 4 ] = q.y; sig[ 5 ] = q.z; sig[ 6 ] = q.w;
 	sig[ 7 ] = s.x; sig[ 8 ] = s.y; sig[ 9 ] = s.z;
-	sig[ 10 ] = v ? v.x : 0; sig[ 11 ] = v ? v.y : 0; sig[ 12 ] = v ? v.z : 0;
+	if ( v ) {
+
+		sig[ 10 ] = v.x; sig[ 11 ] = v.y; sig[ 12 ] = v.z;
+
+	} else if ( sig.length !== 10 ) sig.length = 10;
 
 }
 
