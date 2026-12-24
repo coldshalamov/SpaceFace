@@ -34,6 +34,9 @@ effects and other visual systems through the existing model/system records as we
 does not claim to discover every procedural visual. Do not delete or change a source merely because
 its runtime linkage is unresolved.
 
+[file-events.jsonl](file-events.jsonl) holds earlier reviews, one row per asset path.
+Refresh reads this once and gives later individual reviews precedence.
+
 Individual non-package files can be reviewed by adding a JSON event in `file-events/`, named as the SHA-256 of the UTF-8 repository-relative path. Include `path`, `sha256` of the file bytes, `status`, the views inspected, changes, and remaining work. Refresh marks the event stale if the file changes. Package render files inherit their package review unless they have their own file event.
 
 `systems/` records procedural environments that are not render packages, including their source hash, inspected route and unresolved work. A source hash change requires rechecking that system before carrying its review forward.

@@ -9,6 +9,11 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const out = resolve(root, 'design/program/fleet/graphics-asset-review/material-pass');
 const events = resolve(out, 'events');
 const fileEvents = resolve(out, 'file-events');
+const history = resolve(out, 'file-events.jsonl');
+const reviews = new Map();
+function indexReview(row, source) {
+  reviews.set(row.path, { row, source: slash(relative(root, source)) });
+}
 const extensions = new Set([
   '.glb', '.gltf', '.fbx', '.obj', '.mtl', '.dae', '.stl', '.blend',
   '.png', '.jpg', '.jpeg', '.webp', '.ktx2', '.ktx', '.basis', '.hdr', '.exr',
@@ -34,6 +39,18 @@ function glbJson(bytes) {
 
 await mkdir(events, { recursive: true });
 await mkdir(fileEvents, { recursive: true });
+// Read the archive once, then overlay individual edits. An unreviewed file
+// no longer costs a hash, filesystem lookup and rejected promise.
+for (const line of (await readFile(history, 'utf8')).split('\n')) {
+  if (line) indexReview(JSON.parse(line), history);
+}
+for (const name of await readdir(fileEvents)) {
+  if (!name.endsWith('.json')) continue;
+  const path = resolve(fileEvents, name);
+  const row = JSON.parse(await readFile(path, 'utf8'));
+  if (name !== createHash('sha256').update(row.path).digest('hex') + '.json') throw new Error('Wrong review key: ' + name);
+  indexReview(row, path);
+}
 const pilots = JSON.parse(await readFile(resolve(root, 'assets/ships/render-packages/pilots.json'), 'utf8')).pilots;
 const packageRows = [];
 for (const pilot of pilots) {
@@ -89,10 +106,8 @@ for (const path of visualFiles.sort()) {
   const packageRow = packageByPath.get(rel);
   const packageInput = packageBySourcePath.get(rel);
   if (packageInput) scope = 'render-package-input';
-  const eventPath = resolve(fileEvents, `${createHash('sha256').update(rel).digest('hex')}.json`);
-  let fileReview = null;
-  try { fileReview = JSON.parse(await readFile(eventPath, 'utf8')); }
-  catch (error) { if (error.code !== 'ENOENT') throw error; }
+  const review = reviews.get(rel);
+  const fileReview = review?.row;
   let status = packageRow?.status || (packageInput ? 'package-input' : 'unreviewed-file');
   if (fileReview) {
     const sha256 = createHash('sha256').update(await readFile(path)).digest('hex');
@@ -100,7 +115,7 @@ for (const path of visualFiles.sort()) {
   }
   visualRows.push({ path: rel, scope, bytes: info.size, status,
     ...(packageInput ? { renderPackage: packageInput.package } : {}),
-    ...(fileReview ? { reviewEvent: slash(relative(root, eventPath)) } :
+    ...(fileReview ? { reviewEvent: review.source } :
       packageRow?.reviewEvent ? { reviewEvent: packageRow.reviewEvent } : {}) });
 }
 await writeFile(resolve(out, 'packages.jsonl'), packageRows.map((row) => JSON.stringify(row)).join('\n') + '\n');
