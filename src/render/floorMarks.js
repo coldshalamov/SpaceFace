@@ -134,7 +134,7 @@ export const SHADOW_FOOTPRINT_ATLAS_PX = 1024;
 const SHADOW_FOOTPRINT_GUARD_PX = (SHADOW_FOOTPRINT_SLOT_PX - SHADOW_FOOTPRINT_PX) / 2;
 const SHADOW_FOOTPRINT_PAD = 0.05;
 const SHADOW_MAX_BUCKETS = 60;
-const SHADOW_SWEEP_TAPS = 8;
+const SHADOW_SWEEP_TAPS = 8; // Two vec4s of per-instance mip levels in the laid-shadow shader.
 const INITIAL_SHADOW_CAPACITY = 512;
 const SHADOW_MAX_LOD = 3.8;
 // An axis seen edge-on still lays this share of its footprint, so a flat hull lays a thin line.
@@ -1836,11 +1836,10 @@ const LAID_SHADOW_VERTEX_SHADER = /* glsl */`
 
   varying vec2 vLocal;
   varying vec2 vSweep;
-  varying vec2 vThrow;
-  varying float vStretch;
   varying float vStrength;
-  varying vec2 vLod;
-  varying float vBlurCap;
+  varying vec4 vNearLod;
+  varying vec4 vFarLod;
+  varying float vSoftLod;
 
   void main() {
     vec4 c0 = instanceMatrix[0];
@@ -1857,15 +1856,26 @@ const LAID_SHADOW_VERTEX_SHADER = /* glsl */`
     // Where this vertex sits in the footprint's own units (the shape spans -0.5..0.5).
     vLocal = ext * position.xz + sweep * 0.5;
     vSweep = sweep;
-    vThrow = vec2(c2.y, c0.y);
-    vStretch = c1.z;
+    // Stretch is linear in local position. Apply it once at the corners.
+    vec2 throwDir = vec2(c2.y, c0.y);
+    vLocal -= throwDir * dot(vLocal, throwDir) * (c1.z / (1.0 + c1.z));
     vStrength = c2.w;
-    vBlurCap = c3.w > 0.0 ? float(${SHADOW_BLUR_SPAN_SHARE}) * c3.w : 1.0e3;
+    float blurCap = c3.w > 0.0 ? float(${SHADOW_BLUR_SPAN_SHARE}) * c3.w : 1.0e3;
     // Blur is chosen in world units: the tile's texels per WU (it spans ext tile units over the
     // basis vectors), and the distance between taps in WU.
     vec2 sweepWorld = b0 * (sweep.x / ext.x) + b2 * (sweep.y / ext.y);
-    vLod = vec2(0.5 * uTileTexels * (ext.x / max(1e-5, length(b0)) + ext.y / max(1e-5, length(b2))),
-      length(sweepWorld) / ${SHADOW_SWEEP_TAPS}.0);
+    float density = 0.5 * uTileTexels * (ext.x / max(1e-5, length(b0)) + ext.y / max(1e-5, length(b2)));
+    float halfStep = length(sweepWorld) / (2.0 * ${SHADOW_SWEEP_TAPS}.0);
+    // All eight mip choices depend only on the instance. Compute the two
+    // groups of four here instead of evaluating a log per covered pixel per tap.
+    float nearWu = ${FLOOR_MARK_SHADOW_EDGE_NEAR_WU}.0;
+    float tipWu = ${FLOOR_MARK_SHADOW_EDGE_TIP_WU}.0;
+    vec4 t = vec4(0.5, 1.5, 2.5, 3.5) / ${SHADOW_SWEEP_TAPS}.0;
+    vec4 first = min(max(mix(vec4(nearWu), vec4(tipWu), t), halfStep), blurCap);
+    vec4 last = min(max(mix(vec4(nearWu), vec4(tipWu), t + 0.5), halfStep), blurCap);
+    vNearLod = min(log2(max(first * density, 1.0)), ${SHADOW_MAX_LOD});
+    vFarLod = min(log2(max(last * density, 1.0)), ${SHADOW_MAX_LOD});
+    vSoftLod = min(log2(max(1.0, min(tipWu, blurCap) * density)), ${SHADOW_MAX_LOD});
 
     vec3 world = vec3(c3.x, uShadowY, c3.z) + vec3(b0.x, 0.0, b0.y) * position.x + vec3(b2.x, 0.0, b2.y) * position.z;
     gl_Position = projectionMatrix * viewMatrix * vec4(world, 1.0);
@@ -1880,11 +1890,10 @@ const LAID_SHADOW_FRAGMENT_SHADER = /* glsl */`
 
   varying vec2 vLocal;
   varying vec2 vSweep;
-  varying vec2 vThrow;
-  varying float vStretch;
   varying float vStrength;
-  varying vec2 vLod;
-  varying float vBlurCap;
+  varying vec4 vNearLod;
+  varying vec4 vFarLod;
+  varying float vSoftLod;
 
   float footprint(vec2 s, float lod) {
     vec2 q = clamp(vec2(s.x + 0.5, 0.5 - s.y), vec2(0.0), vec2(1.0));
@@ -1893,9 +1902,6 @@ const LAID_SHADOW_FRAGMENT_SHADER = /* glsl */`
 
   void main() {
     if (vStrength <= 0.002) discard;
-    vec2 p = vLocal;
-    // A thrown body's shadow stretches along its throw.
-    p -= vThrow * dot(p, vThrow) * (vStretch / (1.0 + vStretch));
 
     // The footprint is swept from under the body out to the tip of its shadow. Each tap is the body
     // one step further out, and weighs less the further it is: under the body the full darkness,
@@ -1904,20 +1910,18 @@ const LAID_SHADOW_FRAGMENT_SHADER = /* glsl */`
     // blurred footprint: crisp (2 WU) at the body, dissolving (8 WU) toward the tip, and never
     // wider than a share of the body itself, so a fighter is not dissolved to nothing.
     // (The quad's basis already carries the body's tilt, so the tile is read as it was baked.)
-    float softLod = min(log2(max(1.0, min(${FLOOR_MARK_SHADOW_EDGE_TIP_WU}.0, vBlurCap) * vLod.x)), ${SHADOW_MAX_LOD});
     float best = 0.0;
     for (int i = 0; i < ${SHADOW_SWEEP_TAPS}; i++) {
       // The atlas stores coverage in [0,1]. No remaining tap can beat this one's weight.
       float weight = 1.0 - float(i) / ${SHADOW_SWEEP_TAPS}.0;
       if (best >= weight) break;
       float t = (float(i) + 0.5) / ${SHADOW_SWEEP_TAPS}.0;
-      vec2 s = p - t * vSweep;
-      float blurWu = min(max(mix(${FLOOR_MARK_SHADOW_EDGE_NEAR_WU}.0, ${FLOOR_MARK_SHADOW_EDGE_TIP_WU}.0, t), vLod.y * 0.5), vBlurCap);
-      float lod = min(log2(max(1.0, blurWu * vLod.x)), ${SHADOW_MAX_LOD});
+      vec2 s = vLocal - t * vSweep;
+      float lod = i < 4 ? vNearLod[i] : vFarLod[i - 4];
       float cov = footprint(s, lod);
       // Small hulls often hit the same mip cap for both samples at this coordinate.
-      if (t > 0.25 && lod != softLod) {
-        cov = mix(cov, footprint(s, softLod), smoothstep(0.25, 1.0, t));
+      if (t > 0.25 && lod != vSoftLod) {
+        cov = mix(cov, footprint(s, vSoftLod), smoothstep(0.25, 1.0, t));
       }
       best = max(best, cov * weight);
     }
