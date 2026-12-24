@@ -10,6 +10,8 @@
 // deliberately: `pins` (ordered evidence pageIds) and `links` ([a,b] unordered pairs). It is
 // created lazily by the owner APIs at the bottom of this file and exists on no untouched run.
 
+import { projectStorySoFar, storyPhaseName, ledgerText as text } from './storySoFar.js';
+export { projectStorySoFar, formatStorySoFarProse } from './storySoFar.js';
 import { hash32 } from '../core/rng.js';
 import { pluralWord } from '../core/numberFormat.js';
 import { livingHullScars, livingHullRenown } from '../core/livingHull.js';
@@ -97,11 +99,6 @@ function isRecord(value) {
 function boundedInt(value, min, max, fallback = min) {
   const number = Number.isFinite(Number(value)) ? Math.trunc(Number(value)) : fallback;
   return Math.max(min, Math.min(max, number));
-}
-
-function text(value, fallback = 'unfiled') {
-  const out = String(value == null ? fallback : value).replace(/\s+/g, ' ').trim();
-  return out || fallback;
 }
 
 function humanizeId(value, fallback = 'unnamed') {
@@ -1013,27 +1010,6 @@ function quoteCandidates(entries, enabled) {
     }));
 }
 
-// PQ-149.03 — story so far. Pure sentence over receipts already on the page: rhythm (what you
-// were doing), the first cited escalation beat (what arrived), and the cause token 149.01 already
-// files as `because of the ${cause}`. No writer. No dialogue tree.
-const STORY_SO_FAR_PHASES = Object.freeze([
-  'work', 'travel', 'curiosity', 'opportunity', 'tension', 'violence', 'aftermath', 'quiet',
-]);
-const STORY_SO_FAR_DOING = Object.freeze({
-  work: 'ordinary work',
-  travel: 'travel',
-  curiosity: 'looking around',
-  opportunity: 'chasing an opening',
-  tension: 'holding tension',
-  violence: 'fighting',
-  aftermath: 'the aftermath',
-  quiet: 'quiet work',
-});
-
-function storyPhaseName(value) {
-  return STORY_SO_FAR_PHASES.includes(value) ? value : '';
-}
-
 function rhythmPhaseOf(state) {
   if (!isRecord(state)) return '';
   const direct = isRecord(state.sessionRhythm) ? state.sessionRhythm : null;
@@ -1043,51 +1019,6 @@ function rhythmPhaseOf(state) {
   if (direct && storyPhaseName(direct.phase)) return direct.phase;
   if (nested && storyPhaseName(nested.phase)) return nested.phase;
   return '';
-}
-
-function citedStoryTurns(rows, fromSeed) {
-  const out = [];
-  for (const row of sourceArray(rows)) {
-    if (!row) continue;
-    const cause = text(row.cause, '');
-    const beat = text(row.beat, '');
-    if (!cause || !beat) continue;
-    const at = fromSeed
-      ? (row.arrivedAt != null ? finite(row.arrivedAt, 0)
-        : row.seededAt != null ? finite(row.seededAt, 0)
-        : finite(row.at, 0))
-      : finite(row.at, 0);
-    out.push({ cause, beat, at: Math.max(0, at) });
-  }
-  return out;
-}
-
-export function formatStorySoFarProse(doing, then, so) {
-  return `I was doing ${text(doing, 'ordinary work')}, then ${text(then, 'nothing turned')}, so I ${text(so, 'kept the book')}.`;
-}
-
-/**
- * Deterministic { doing, then, so, prose } from already-projected receipts.
- * A caller who only has a ledger page or a telemetry ring can use this without the sim.
- */
-export function projectStorySoFar(input = {}) {
-  const phase = storyPhaseName(input && input.phase) || '';
-  let turns = citedStoryTurns(input && input.entries, false);
-  if (!turns.length) turns = citedStoryTurns(input && input.escalations, true);
-  turns.sort((a, b) => a.at - b.at || a.cause.localeCompare(b.cause) || a.beat.localeCompare(b.beat));
-  const turn = turns[0] || null;
-  const doing = STORY_SO_FAR_DOING[phase] || STORY_SO_FAR_DOING.work;
-  const then = turn ? `a ${turn.beat} arrived` : 'nothing turned';
-  const so = turn ? `carry the ${turn.beat} because of the ${turn.cause}` : 'kept the book';
-  return {
-    doing,
-    then,
-    so,
-    prose: formatStorySoFarProse(doing, then, so),
-    phase: phase || 'work',
-    cause: turn ? turn.cause : '',
-    beat: turn ? turn.beat : '',
-  };
 }
 
 /**

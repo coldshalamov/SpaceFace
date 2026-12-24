@@ -34,8 +34,9 @@ import {
   pairLeftoverDeathTelegraph,
   leftoverTelegraphKind,
   CONTINUOUS_TELEGRAPH_KINDS,
-} from '../ui/threatHalo.js';
-import { projectStorySoFar } from './shipLedger.js';
+} from '../combat/telegraphCues.js';
+import { renderStorySoFarFromRing } from './storySoFar.js';
+export { renderStorySoFarFromRing };
 import { compactKillCausality } from '../combat/killCausality.js';
 import { pageProfile } from '../save/store/saveFileStore.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
@@ -74,6 +75,27 @@ function profileStore() {
 function genSessionId() {
   const r = Math.floor(Math.random() * 0xffffffff).toString(36);
   return 's_' + Date.now().toString(36) + '_' + r;
+}
+
+// Overwrite the oldest entry in constant time. Only readers need a copy
+// in chronological order, including equal-tick cues after a wrap.
+function recentLog(capacity) {
+  const rows = [];
+  let next = 0;
+  return {
+    push(row) {
+      rows[next] = row;
+      next = (next + 1) % capacity;
+    },
+    recent(limit) {
+      const count = limit > 0 ? Math.min(Math.ceil(limit), rows.length) : rows.length;
+      const start = (next + capacity - count) % capacity;
+      const end = start + count;
+      if (end <= capacity) return rows.slice(start, end);
+      return rows.slice(start).concat(rows.slice(0, end - capacity));
+    },
+    clear() { rows.length = next = 0; },
+  };
 }
 
 function emptyAggregates() {
@@ -146,7 +168,7 @@ export function createTelemetry(bus, state, options) {
 
   const store = profileStore();
   const unsubs = [];
-  const ring = [];               // bounded ring buffer of recent meaningful events
+  const ring = recentLog(RING_CAP);
   let ringSeq = 0;
   let session = emptyAggregates();
   let lastSpawnMark = now();     // lifespan anchor (game start / respawn)
@@ -156,14 +178,13 @@ export function createTelemetry(bus, state, options) {
   // Recent ai:telegraph cues, held only long enough to pair the next player death (PQ-161.01).
   // This is the live done-when instrument: the death site records whether a matching announcement
   // led it by 0.5-1 s over the real cause taxonomy. Bounded like the ring — no unbounded growth.
-  const telegraphLog = [];
+  const telegraphLog = recentLog(TELEGRAPH_LOG_CAP);
 
   // ----------------------------------------------------------------------------------------------
   // ring buffer (cap RING_CAP, drop-oldest)
   // ----------------------------------------------------------------------------------------------
   function pushRing(type, data) {
     ring.push({ seq: ringSeq++, atMs: now() - session.startedSimMark, simTime: simNow(), type, data });
-    if (ring.length > RING_CAP) ring.splice(0, ring.length - RING_CAP);
   }
 
   function simNow() {
@@ -217,10 +238,10 @@ export function createTelemetry(bus, state, options) {
     }
   }
 
-  function readAllSessions() {
+  function readAllSessions(raw) {
     if (!store) return [];
     try {
-      const raw = store.getItem(STORAGE_KEY);
+      if (raw === undefined) raw = store.getItem(STORAGE_KEY);
       if (!raw) return [];
       const parsed = JSON.parse(raw);
       if (!parsed || parsed.schema !== SCHEMA_VERSION || !Array.isArray(parsed.sessions)) return [];
@@ -230,16 +251,28 @@ export function createTelemetry(bus, state, options) {
     }
   }
 
+  // Only the current session changes on a normal flush. Keep the encoded
+  // prior sessions until another writer replaces the profile or reset() runs.
+  let lastWrite = null, historyPrefix = null;
   function persist() {
     if (!store || disposed) return;
     session.endedAt = Date.now();
     session.durationMs = Math.max(0, now() - session.startedSimMark);
     try {
-      const sessions = readAllSessions().filter((s) => s && s.sessionId !== session.sessionId);
-      sessions.push(serializeSession());
-      // rotate oldest beyond the cap
-      while (sessions.length > MAX_SESSIONS) sessions.shift();
-      store.setItem(STORAGE_KEY, JSON.stringify({ schema: SCHEMA_VERSION, sessions }));
+      const raw = store.getItem(STORAGE_KEY);
+      let prefix = historyPrefix;
+      if (!prefix || raw !== lastWrite) {
+        const prior = readAllSessions(raw)
+          .filter(s => s && s.sessionId !== session.sessionId)
+          .slice(1 - MAX_SESSIONS);
+        // Leave the sessions array open for the live record.
+        prefix = JSON.stringify({ schema: SCHEMA_VERSION, sessions: prior }).slice(0, -2);
+        if (prior.length) prefix += ',';
+      }
+      const encoded = prefix + JSON.stringify(serializeSession()) + ']}';
+      store.setItem(STORAGE_KEY, encoded);
+      lastWrite = encoded;
+      historyPrefix = prefix;
     } catch (_err) {
       // quota / private-mode / serialization — drop this write, keep running in memory
     }
@@ -361,13 +394,9 @@ export function createTelemetry(bus, state, options) {
     };
     if (durationTicks != null) record.durationTicks = durationTicks;
     telegraphLog.push(record);
-    if (telegraphLog.length > TELEGRAPH_LOG_CAP) {
-      telegraphLog.splice(0, telegraphLog.length - TELEGRAPH_LOG_CAP);
-    }
   }
 
   function telegraphMatchForDeath(payload) {
-    if (telegraphLog.length === 0) return null;
     return pairLeftoverDeathTelegraph({
       tick: Number.isInteger(payload.tick) ? payload.tick
         : (Number.isInteger(state && state.tick) ? state.tick : 0),
@@ -375,7 +404,7 @@ export function createTelemetry(bus, state, options) {
       mineId: payload.mineId != null ? payload.mineId
         : (payload.origin && payload.origin.kind === 'mine' ? payload.origin.id : null),
       origin: payload.origin,
-    }, telegraphLog);
+    }, telegraphLog.recent());
   }
 
   // ----------------------------------------------------------------------------------------------
@@ -448,57 +477,24 @@ export function createTelemetry(bus, state, options) {
   });
 
   // TETHER & SWING VERBS (PQ-167)
-  sub('tether:latched', () => {
-    markFunnel('firstSwingAt');
-    bump(session.verbs, 'latch');
-    scheduleSave();
-  });
+  sub('tether:latched', () => recordVerb('latch'));
   sub('tether:attached', (p) => {
-    markFunnel('firstSwingAt');
-    bump(session.verbs, 'latch');
     if (p && state && state.playerId != null && p.actorId === state.playerId) markTool('rope');
-    scheduleSave();
+    recordVerb('latch');
   });
-  sub('tether:reel', () => {
-    bump(session.verbs, 'reel');
-    scheduleSave();
-  });
-  sub('tether:released', () => {
-    markFunnel('firstSwingAt');
-    bump(session.verbs, 'release');
-    scheduleSave();
-  });
-  sub('tether:releaseRated', () => {
-    // Only mark funnel milestone; verb bump is owned by tether:released/broke/cut to avoid double-counting
-    markFunnel('firstSwingAt');
-  });
-  sub('tether:cut', () => {
-    markFunnel('firstSwingAt');
-    bump(session.verbs, 'release');
-    scheduleSave();
-  });
-  sub('tether:broke', () => {
-    markFunnel('firstSwingAt');
-    bump(session.verbs, 'release');
-    scheduleSave();
-  });
-  sub('massline:selfSling', () => {
-    markFunnel('firstSwingAt');
-    bump(session.verbs, 'throw');
-    scheduleSave();
-  });
+  sub('tether:reel', () => recordVerb('reel'));
+  for (const event of ['tether:released', 'tether:cut', 'tether:broke']) {
+    sub(event, () => recordVerb('release'));
+  }
+  // The rated release accompanies one of the above, so do not count it twice.
+  sub('tether:releaseRated', () => markFunnel('firstSwingAt'));
+  sub('massline:selfSling', () => recordVerb('throw'));
 
   // SHOVE & IMPULSE VERBS (PQ-167)
-  sub('combat:shove', () => {
-    markFunnel('firstShoveAt');
-    bump(session.verbs, 'shove');
-    scheduleSave();
-  });
-  sub('tether:whipImpact', () => {
-    markFunnel('firstShoveAt');
-    bump(session.verbs, 'shove');
-    scheduleSave();
-  });
+  for (const event of ['combat:shove', 'tether:whipImpact', 'field:repulsor', 'weapons:mineDetonated']) {
+    sub(event, () => recordVerb('shove'));
+  }
+  sub('field:well', () => recordVerb('well'));
   sub('fields:deployed', (p) => {
     p = p || {};
     // Production emits sourceId = the field emitter's entity id, stamped ownerId = the deployer —
@@ -513,29 +509,12 @@ export function createTelemetry(bus, state, options) {
       || (!p.planted && p.sourceId == null);
     if (!isPlayer) return;
     if (p.kind === 'repulsor') {
-      markFunnel('firstShoveAt');
       markTool('shove');
-      bump(session.verbs, 'shove');
-      scheduleSave();
+      recordVerb('shove');
     } else if (p.kind === 'well') {
       markTool('pull');
-      bump(session.verbs, 'well');
-      scheduleSave();
+      recordVerb('well');
     }
-  });
-  sub('field:repulsor', () => {
-    markFunnel('firstShoveAt');
-    bump(session.verbs, 'shove');
-    scheduleSave();
-  });
-  sub('field:well', () => {
-    bump(session.verbs, 'well');
-    scheduleSave();
-  });
-  sub('weapons:mineDetonated', () => {
-    markFunnel('firstShoveAt');
-    bump(session.verbs, 'shove');
-    scheduleSave();
   });
 
   // HEAT & LAW ESCALATION (PQ-167)
@@ -550,28 +529,11 @@ export function createTelemetry(bus, state, options) {
   });
 
   // GENERIC PLAYER VERB ACTIVATION (PQ-167 / PQ-173)
-  sub('verb:used', (p) => {
-    if (!p) return;
-    const verb = p.verb || p.name;
-    if (verb) {
-      bump(session.verbs, verb);
-      if (verb === 'thrust' || verb === 'boost' || verb === 'brake') markFunnel('firstFlightAt');
-      if (verb === 'latch' || verb === 'release' || verb === 'swing' || verb === 'throw') markFunnel('firstSwingAt');
-      if (verb === 'shove') markFunnel('firstShoveAt');
-      scheduleSave();
-    }
-  });
-  sub('player:verb', (p) => {
-    if (!p) return;
-    const verb = p.verb || p.name;
-    if (verb) {
-      bump(session.verbs, verb);
-      if (verb === 'thrust' || verb === 'boost' || verb === 'brake') markFunnel('firstFlightAt');
-      if (verb === 'latch' || verb === 'release' || verb === 'swing' || verb === 'throw') markFunnel('firstSwingAt');
-      if (verb === 'shove') markFunnel('firstShoveAt');
-      scheduleSave();
-    }
-  });
+  function onVerb(payload) {
+    if (payload) recordVerb(payload.verb || payload.name);
+  }
+  sub('verb:used', onVerb);
+  sub('player:verb', onVerb);
 
   // ECONOMY — trade volume (NOT money). economy.js:504
   sub('economy:tradeCompleted', (p) => {
@@ -611,7 +573,9 @@ export function createTelemetry(bus, state, options) {
   sub('entity:killed', (p) => {
     if (!p) return;
     if (state && state.playerId != null && p.killerId !== state.playerId) return; // NPC-vs-NPC: ignore
-    if (compactKillCausality(p, state && state.playerId).throwKind != null) markStranger('firstSwingKillAt');
+    if (session.stranger.firstSwingKillAt < 0 && compactKillCausality(p, state && state.playerId).throwKind != null) {
+      markStranger('firstSwingKillAt');
+    }
     if (dryWindow) {
       const at = simNow();
       if (dryWindow.lastKillAt != null) {
@@ -977,12 +941,11 @@ export function createTelemetry(bus, state, options) {
   }
 
   function getRecentEvents(limit) {
-    const n = limit && limit > 0 ? Math.min(limit, ring.length) : ring.length;
-    return ring.slice(ring.length - n);
+    return ring.recent(limit);
   }
 
   function getStorySoFar() {
-    return renderStorySoFarFromRing(ring);
+    return renderStorySoFarFromRing(ring.recent());
   }
 
   // Explicitly record a player verb activation (PQ-167 / PQ-173).
@@ -1005,11 +968,8 @@ export function createTelemetry(bus, state, options) {
   function getSessionReport(sessionId) {
     const s = findSession(sessionId);
     if (!s) return null;
-    return {
-      data: buildSessionReportData(s),
-      markdown: renderSessionReportMarkdown(s),
-      json: exportSessionReportJson(s),
-    };
+    const data = buildSessionReportData(s);
+    return { data, markdown: renderSessionReportMarkdown(data), json: exportSessionReportJson(s) };
   }
 
   function exportSessionReport(sessionId) {
@@ -1035,8 +995,9 @@ export function createTelemetry(bus, state, options) {
   // clear the stored sessions). A fresh session id is minted so the next persist() appends cleanly.
   function reset(clearStored) {
     session = emptyAggregates();
-    ring.length = 0;
-    telegraphLog.length = 0;
+    ring.clear();
+    telegraphLog.clear();
+    lastWrite = historyPrefix = null;
     ringSeq = 0;
     lastSpawnMark = now();
     lastThrustActive = false;
@@ -1084,41 +1045,6 @@ export function createTelemetry(bus, state, options) {
     try { window.__SF_TELEMETRY__ = api; } catch (_err) { /* ignore */ }
   }
   return api;
-}
-
-const STORY_SO_FAR_ORDINARY = new Set(['work', 'travel', 'quiet']);
-
-/**
- * Blind story-so-far from the live rhythm / escalation ring. Same { doing, then, so, prose }
- * shape as the ledger projection. Does not read the sim.
- */
-export function renderStorySoFarFromRing(events) {
-  let phase = '';
-  let ordinary = '';
-  const escalations = [];
-  const rows = Array.isArray(events) ? events : [];
-  for (const event of rows) {
-    if (!event || typeof event !== 'object') continue;
-    const data = event.data && typeof event.data === 'object' ? event.data : {};
-    if (event.type === 'rhythm:phase' && typeof data.phase === 'string') {
-      phase = data.phase;
-      if (STORY_SO_FAR_ORDINARY.has(data.phase)) ordinary = data.phase;
-      continue;
-    }
-    if (event.type === 'economy:sinkCharged') {
-      if (!data.cause || !data.kind) continue;
-      const sinkAt = Number.isFinite(data.simTime) ? data.simTime : 0;
-      escalations.push({
-        cause: data.cause, beat: data.kind, at: sinkAt, arrivedAt: sinkAt, seededAt: sinkAt,
-      });
-      continue;
-    }
-    if (event.type !== 'escalation:seeded' && event.type !== 'escalation:arrived') continue;
-    if (!data.cause || !data.beat) continue;
-    const at = Number.isFinite(data.simTime) ? data.simTime : 0;
-    escalations.push({ cause: data.cause, beat: data.beat, at, arrivedAt: at, seededAt: at });
-  }
-  return projectStorySoFar({ phase: ordinary || phase, escalations });
 }
 
 export default createTelemetry;
