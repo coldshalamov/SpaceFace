@@ -26358,6 +26358,7 @@ class BatchedMesh extends Mesh {
 
 		}
 
+		if ( this._sfBatchBounds ) this._sfBatchBounds[ drawId ] = undefined;
 		const matricesTexture = this._matricesTexture;
 		_matrix$1.identity().toArray( matricesTexture.image.data, drawId * 16 );
 		matricesTexture.needsUpdate = true;
@@ -26845,6 +26846,8 @@ class BatchedMesh extends Mesh {
 		const matricesTexture = this._matricesTexture;
 		const matricesArray = this._matricesTexture.image.data;
 		matrix.toArray( matricesArray, instanceId * 16 );
+		const bound = this._sfBatchBounds?.[ instanceId ];
+		if ( bound ) bound.source = null;
 		matricesTexture.needsUpdate = true;
 
 		return this;
@@ -26970,6 +26973,7 @@ class BatchedMesh extends Mesh {
 		this.validateGeometryId( geometryId );
 
 		this._instanceInfo[ instanceId ].geometryIndex = geometryId;
+		this._visibilityChanged = true;
 
 		return this;
 
@@ -27225,6 +27229,7 @@ class BatchedMesh extends Mesh {
 			boundingSphere: info.boundingSphere !== null ? info.boundingSphere.clone() : null,
 		} ) );
 		this._instanceInfo = source._instanceInfo.map( info => ( { ...info } ) );
+		this._sfBatchBounds = undefined;
 
 		this._availableInstanceIds = source._availableInstanceIds.slice();
 		this._availableGeometryIds = source._availableGeometryIds.slice();
@@ -27343,36 +27348,56 @@ class BatchedMesh extends Mesh {
 			_vector$5.setFromMatrixPosition( camera.matrixWorld ).applyMatrix4( _matrix$1 );
 			_forward$1.set( 0, 0, -1 ).transformDirection( camera.matrixWorld ).transformDirection( _matrix$1 );
 
-			for ( let i = 0, l = instanceInfo.length; i < l; i ++ ) {
+		}
 
-				if ( instanceInfo[ i ].visible && instanceInfo[ i ].active ) {
+		// SpaceFace crowd carriers publish sparse poses. Retain each sphere in
+		// batch space across cameras, shadow passes and unchanged frames. Pose
+		// writers clear source; native geometry edits replace the source sphere.
+		const bounds = this._sfBatchBounds;
+		const sort = this.sortObjects;
+		for ( let i = 0, l = instanceInfo.length; i < l; i ++ ) {
 
-					const geometryId = instanceInfo[ i ].geometryIndex;
+			const instance = instanceInfo[ i ];
+			if ( ! instance.visible || ! instance.active ) continue;
 
-					// get the bounds in world space
+			const geometryId = instance.geometryIndex;
+			const info = geometryInfoList[ geometryId ];
+			if ( perObjectFrustumCulled || sort ) {
+
+				const sphere = bounds ? ( bounds[ i ] ??= new Sphere() ) : _sphere$2;
+				if ( ! bounds || ! sphere.source || sphere.source !== info.boundingSphere ) {
+
 					this.getMatrixAt( i, _matrix$1 );
-					this.getBoundingSphereAt( geometryId, _sphere$2 ).applyMatrix4( _matrix$1 );
+					this.getBoundingSphereAt( geometryId, sphere ).applyMatrix4( _matrix$1 );
+					if ( bounds ) sphere.source = info.boundingSphere;
 
-					// determine whether the batched geometry is within the frustum
-					let culled = false;
-					if ( perObjectFrustumCulled ) {
+				}
 
-						culled = ! frustum.intersectsSphere( _sphere$2, camera );
+				if ( perObjectFrustumCulled && ! frustum.intersectsSphere( sphere, camera ) ) continue;
+				if ( sort ) {
 
-					}
-
-					if ( ! culled ) {
-
-						// get the distance from camera used for sorting
-						const geometryInfo = geometryInfoList[ geometryId ];
-						const z = _temp.subVectors( _sphere$2.center, _vector$5 ).dot( _forward$1 );
-						_renderList.push( geometryInfo.start, geometryInfo.count, z, i );
-
-					}
+					const z = _temp.subVectors( sphere.center, _vector$5 ).dot( _forward$1 );
+					_renderList.push( info.start, info.count, z, i );
+					continue;
 
 				}
 
 			}
+
+			multiDrawStarts[ multiDrawCount ] = info.start * bytesPerElement * multiDrawMultiplier;
+			multiDrawCounts[ multiDrawCount ] = info.count * multiDrawMultiplier;
+			if ( indirectArray[ multiDrawCount ] !== i ) {
+
+				indirectArray[ multiDrawCount ] = i;
+				indirectChanged = true;
+
+			}
+
+			multiDrawCount ++;
+
+		}
+
+		if ( sort ) {
 
 			// Sort the draw ranges and prep for rendering
 			const list = _renderList.list;
@@ -27404,45 +27429,6 @@ class BatchedMesh extends Mesh {
 			}
 
 			_renderList.reset();
-
-		} else {
-
-			for ( let i = 0, l = instanceInfo.length; i < l; i ++ ) {
-
-				if ( instanceInfo[ i ].visible && instanceInfo[ i ].active ) {
-
-					const geometryId = instanceInfo[ i ].geometryIndex;
-
-					// determine whether the batched geometry is within the frustum
-					let culled = false;
-					if ( perObjectFrustumCulled ) {
-
-						// get the bounds in world space
-						this.getMatrixAt( i, _matrix$1 );
-						this.getBoundingSphereAt( geometryId, _sphere$2 ).applyMatrix4( _matrix$1 );
-						culled = ! frustum.intersectsSphere( _sphere$2, camera );
-
-					}
-
-					if ( ! culled ) {
-
-						const geometryInfo = geometryInfoList[ geometryId ];
-						multiDrawStarts[ multiDrawCount ] = geometryInfo.start * bytesPerElement * multiDrawMultiplier;
-						multiDrawCounts[ multiDrawCount ] = geometryInfo.count * multiDrawMultiplier;
-						if ( indirectArray[ multiDrawCount ] !== i ) {
-
-							indirectArray[ multiDrawCount ] = i;
-							indirectChanged = true;
-
-						}
-
-						multiDrawCount ++;
-
-					}
-
-				}
-
-			}
 
 		}
 

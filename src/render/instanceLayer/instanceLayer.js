@@ -120,6 +120,8 @@ function createSurfaceCarrier(geometries, carrier, lease, capacity) {
     if (i) mesh.setVisibleAt(i, false);
   }
   mesh.sortObjects = false;
+  // Vendored BatchedMesh reuses transformed bounds until a pose or shape changes.
+  mesh._sfBatchBounds = [];
   mesh[surfaceStream] = {
     values, finish, count: 1,
     publish: createBufferPublisher(palette, SURFACE_STRIDE),
@@ -188,6 +190,8 @@ export function writeCrowdPart(mesh, slot, row) {
   range.poseEnd = Math.max(range.poseEnd, slot + 1);
   if (mesh.isBatchedMesh) {
     row.leaf.matrixWorld.toArray(mesh._matricesTexture.image.data, slot * MAT);
+    const bound = mesh._sfBatchBounds[slot];
+    if (bound) bound.source = null;
   } else mesh.setMatrixAt(slot, row.leaf.matrixWorld);
 }
 
