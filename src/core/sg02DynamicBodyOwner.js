@@ -586,12 +586,6 @@ export class Sg02DynamicBodyOwner {
     let requiredMissing = null;
     const table = this._bodyTable;
     const serial = this._syncSerial;
-    if (dynamicEntities.length > table.rosterByInput.length) {
-      const grown = new Int32Array(Math.max(dynamicEntities.length, table.rosterByInput.length * 2));
-      grown.set(table.rosterByInput);
-      table.rosterByInput = grown;
-    }
-    const byInput = table.rosterByInput;
     let rosterObjectVisits = 0;
     let liveCount = dynamicLive.size;
     // Resolve once in activity order. A cached row is a hint only: validate it against the
@@ -604,9 +598,12 @@ export class Sg02DynamicBodyOwner {
       if (body === false || type === 'projectile') continue; // projectiles fly outside Rapier
       const id = entity.id;
       const record = this.records.get(id);
+      // Index by actual bodies. Shots entering or leaving the activity list
+      // must not displace the cached rows of every ship that follows them.
+      const input = dynamicCount;
       let row = -1;
       if (record !== undefined) {
-        row = byInput[index];
+        row = table.rosterByInput[input];
         if (table.records[row] !== record || table.ids[row] !== id) {
           rosterObjectVisits++;
           row = table.owns(record._row, record) ? record._row : this._ensureRow(record);
@@ -631,7 +628,7 @@ export class Sg02DynamicBodyOwner {
       if (row >= 0 && !pending && this._reconcileBoundRosterRow(record, row, entity, id, body, type, poseReseed, stamp === -serial)) {
         if (!live) liveCount++;
         table.stamp[row] = serial;
-        if (byInput[index] !== row) byInput[index] = row;
+        if (table.rosterByInput[input] !== row) table.rosterByInput[input] = row;
         dynamicCount++;
         continue;
       }
@@ -657,7 +654,7 @@ export class Sg02DynamicBodyOwner {
         if (requireDynamicMints) (requiredMissing ??= []).push(entity);
       } else {
         const row = reconciled._row;
-        byInput[index] = row;
+        table.rosterByInput[input] = row;
         // A mint owns a row too. One spawn must not force a second hash
         // lookup for every subsequent body in this activity list.
         table.stamp[row] = serial;
@@ -1715,6 +1712,7 @@ export class Sg02DynamicBodyOwner {
     if (this._coincident.indexed && !rec.mount) this._indexMovePartner(rec);
     if (rec.spec.dynamic) {
       this.dynamicRecords.add(rec);
+      this._bodyTable.registerDynamic(rec, this.dynamicRecords.size);
       return;
     }
     // A mount owns one collider, never the shared room transform. A late

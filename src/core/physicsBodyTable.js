@@ -96,7 +96,7 @@ export class PhysicsBodyTable {
     this._ordinal = new Int32Array(0);
     this._stepBits = new Uint32Array(0);
     this._stepRows = new Int32Array(0);
-    this._stepDirty = true;
+    this._compactCount = -1; // Rebuild only when sleep membership changes.
     this._restingHandles = new Map();
     // The resting rows packed at the front, with each row's place in that list.
     this._restRows = new Int32Array(0);
@@ -114,7 +114,8 @@ export class PhysicsBodyTable {
     this.rosterKey = [];
     this.rosterSpec = [];
     this._rosterCount = 0;
-    this._rosterDirty = true;
+    this._stepRosterCount = 0;
+    this._rosterChanges = 0;
     // Coincident-spawn partner reach, cached against the spine array it was computed from.
     this.reachSpines = [];
     this.reach = new Float64Array(0);
@@ -168,6 +169,7 @@ export class PhysicsBodyTable {
     this.outPending = copy(Int32Array, this.outPending);
     this.outMasks = copy(Uint8Array, this.outMasks);
     this.rosterRows = copy(Int32Array, this.rosterRows);
+    this.rosterByInput = copy(Int32Array, this.rosterByInput);
     this._ordinal = copy(Int32Array, this._ordinal);
     this._restRows = copy(Int32Array, this._restRows);
     this._sweepReach = copy(Float64Array, this._sweepReach);
@@ -212,7 +214,7 @@ export class PhysicsBodyTable {
     this.entities[row] = entity;
     this.ids[row] = entity ? entity.id : null;
     this.handle[row] = rec?.body?.handle ?? NaN;
-    this._rosterDirty = true;
+    if (rec?.spec?.dynamic !== false) this._rosterChanges++;
     this.reachSpines[row] = null;
     this.reach[row] = 0;
     this.stamp[row] = 0;
@@ -272,7 +274,7 @@ export class PhysicsBodyTable {
     this.rosterFlags[row] = 0;
     this.rosterKey[row] = null;
     this.rosterSpec[row] = null;
-    this._rosterDirty = true;
+    if (rec?.spec?.dynamic !== false) this._rosterChanges++;
     this.reachSpines[row] = null;
     this.flags[row] = 0;
     this.stamp[row] = 0;
@@ -302,23 +304,36 @@ export class PhysicsBodyTable {
   /** True when `row` belongs to `rec` in this table. */
   owns(row, rec) { return row >= 0 && row < this.capacity && this._live[row] === 1 && this.records[row] === rec; }
 
-  // The ordered projection is rebuilt on row lifetime edges. A stand-in record without an
-  // owned row is picked up by reconciliation and the next projection includes its new row.
+  // Ordinary admission appends to the native Set immediately after taking
+  // one row. Staged rows, swaps and removals still reconcile from the Set.
+  registerDynamic(rec, size) {
+    if (this._rosterChanges !== 1 || this._rosterCount + 1 !== size || !this.owns(rec._row, rec)) return;
+    this._appendDynamic(rec._row);
+    this._rosterChanges = 0;
+  }
+
+  _appendDynamic(row) {
+    const i = this._rosterCount++;
+    this.rosterRows[i] = row;
+    this._ordinal[row] = i;
+    if (!this.resting(row)) {
+      this._stepBits[i >>> 5] |= 1 << (i & 31);
+      if (this._compactCount >= 0) this._stepRows[this._compactCount++] = row;
+    }
+  }
+
   orderDynamicRows(dynamicRecords) {
-    if (this._rosterDirty || this._rosterCount !== dynamicRecords.size) {
-      let count = 0;
+    if (this._rosterChanges || this._rosterCount !== dynamicRecords.size) {
+      this._rosterCount = this._rosterChanges = 0;
       this._stepBits.fill(0);
+      this._compactCount = this._restCount ? 0 : -1;
       for (const rec of dynamicRecords) {
         const row = rec._row;
-        if (!this.owns(row, rec)) continue;
-        this._ordinal[row] = count;
-        if (!this.resting(row)) this._stepBits[count >>> 5] |= 1 << (count & 31);
-        this.rosterRows[count++] = row;
+        if (this.owns(row, rec)) this._appendDynamic(row);
       }
-      this._rosterCount = count;
-      this._rosterDirty = false;
-      this._stepDirty = true;
     }
+    // Both halves of a solve use the same prefix, even if a callback admits a new row.
+    this._stepRosterCount = this._rosterCount;
     return this._rosterCount;
   }
 
@@ -428,7 +443,7 @@ export class PhysicsBodyTable {
     this._restRows[this._restCount++] = row;
     const i = this._ordinal[row];
     this._stepBits[i >>> 5] &= ~(1 << (i & 31));
-    this._stepDirty = true;
+    this._compactCount = -1;
   }
 
   activate(row) {
@@ -442,7 +457,7 @@ export class PhysicsBodyTable {
     this._restAt[last] = this._restAt[row];
     const i = this._ordinal[row];
     this._stepBits[i >>> 5] |= 1 << (i & 31);
-    this._stepDirty = true;
+    this._compactCount = -1;
   }
 
   // The island manager also reports contact wakes below the force-event
@@ -462,11 +477,11 @@ export class PhysicsBodyTable {
     }
   }
 
-  get stepCount() { return this._rosterCount - this._restingHandles.size; }
+  get stepCount() { return this._stepRosterCount - this._restingHandles.size; }
 
   stepRows() {
     if (!this._restingHandles.size) return this.rosterRows;
-    if (this._stepDirty) {
+    if (this._compactCount < 0) {
       let count = 0;
       for (let word = 0; word * 32 < this._rosterCount; word++) {
         let bits = this._stepBits[word];
@@ -476,7 +491,7 @@ export class PhysicsBodyTable {
           bits &= bits - 1;
         }
       }
-      this._stepDirty = false;
+      this._compactCount = count;
     }
     return this._stepRows;
   }
