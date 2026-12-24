@@ -399,11 +399,6 @@ import {
   swingTraceWidth,
   writeMasslineSwingTraceGeometry,
 } from './masslineSwingTrace.js';
-import {
-  createMasslineLatchRim,
-  resolveMasslineLatchRimPlan,
-  updateMasslineLatchRim,
-} from './masslineLatchRim.js';
 import { createPowerPreview } from './powerPreview.js';
 import { createTelekinesisVfx } from './telekinesisVfx.js';
 import { createPointerRay } from '../core/pointerRay.js';
@@ -2242,8 +2237,6 @@ export const vfx = {
     this._powerPreviewPlan = null;
     disposeVfxRoot(this._seamMarkers && this._seamMarkers.mesh, disposeState);
     disposeVfxRoot(this._masslineSwingTrace && this._masslineSwingTrace.mesh, disposeState);
-    disposeVfxRoot(this._masslineLatchRim && this._masslineLatchRim.mesh, disposeState);
-    this._masslineLatchRim = null;
     disposeVfxRoot(this._masslineChainReadout && this._masslineChainReadout.mesh, disposeState);
     disposeVfxRoot(this._dockingCradle && this._dockingCradle.mesh, disposeState);
     disposeVfxRoot(this._stormZones && this._stormZones.mesh, disposeState);
@@ -2409,7 +2402,6 @@ export const vfx = {
     if (this._miningBeam) { add(this._miningBeam.mesh); add(this._miningBeam.glow); }
     add(this._tetherCable?.mesh);
     add(this._masslineReleaseArc && this._masslineReleaseArc.mesh);
-    add(this._masslineLatchRim && this._masslineLatchRim.mesh);
     add(this._apexFlare && this._apexFlare.mesh);
     add(this._monofilamentBlade && this._monofilamentBlade.mesh);
     add(this._telekinesisVfx && this._telekinesisVfx.group);
@@ -7906,21 +7898,8 @@ export const vfx = {
     this._swingTraceQuietIdle = false;
   },
 
-  _masslineLatchRim: null,
-  _initMasslineLatchRim() {
-    if (!this._scene) return;
-    const rim = createMasslineLatchRim();
-    rim.mesh.name = 'sf-massline-latch-rim';
-    rim.mesh.renderOrder = 7;
-    this._scene.add(rim.mesh);
-    this._masslineLatchRim = rim;
-  },
-
-  // Row 492: the latched body wears the Line's colour on its rim. Reads the same presented
-  // tether mirror the swing trace uses (remote massline wins, player tether otherwise); load
-  // and whip are the published presentation reads — no second strain law here.
-  _updateMasslineLatchRim(dt) {
-    const rim = this._masslineLatchRim;
+  // This wake channel now drives only the shield contact on a strained cable.
+  _updateMasslineLatchRim() {
     const state = this.state;
     const playerTether = state && state.player && state.player.tether;
     const remoteTether = state && state.player && state.player.remoteMassline;
@@ -7952,10 +7931,7 @@ export const vfx = {
         }
       }
     }
-    if (!rim) return false;
-    const plan = resolveMasslineLatchRimPlan(tether, target, load, whip, rim.plan);
-    this._latchRimLocalizer ||= (x, z) => this._toLocalXZ(x, z, this._spawnLocalXZ);
-    return updateMasslineLatchRim(rim, plan, dt, this._latchRimLocalizer);
+    return false;
   },
 
   _powerFx: null,
@@ -13309,21 +13285,6 @@ export const vfx = {
     }
   },
 
-  /**
-   * Fleet owns every live family at init — no per-frame rebind/dispose.
-   * Kept as a no-op alias so older call sites remain safe.
-   */
-  _ensureProductionThrusterFamily(profileId) {
-    const energy = this._energy;
-    if (!energy || !energy.fleet) return;
-    const id = profileId || 'engine_ion_small';
-    energy.engineProfileId = id;
-    energy.recipePack = resolveThrusterRecipes(id);
-    energy.plumeSystem = energy.fleet.familyPlume(id) || energy.plumeSystem;
-    energy.rcsSystem = energy.fleet.playerRcsSystem() || energy.rcsSystem;
-    this._productionEngineProfileId = id;
-  },
-
   _updateEnergyPlume(dt) {
     const energy = this._energy;
     if (!energy) {
@@ -13439,7 +13400,11 @@ export const vfx = {
           ? fleet.retainShip(e.id, profileId, hero, e.occupantGeneration)
           : fleet.admitShip(e.id, profileId, hero, e.occupantGeneration);
         if (!ship) continue;
-        const socketCount = this._writeProductionPlumeSockets(e, !hero);
+        // The fleet copies each pose into its retained slot. NPCs can feed it directly
+        // from this row. Keep the hero scratch for the plasma stream and event lights.
+        const plume = !hero && row.plume?.count > 0 ? row.plume : null;
+        const socketCount = plume ? Math.min(this._productionPlumeSockets.length, plume.count)
+          : this._writeProductionPlumeSockets(e, !hero);
         const driveInfo = row.drive;
         fleet.setShipDrive(ship, driveInfo);
         if (hero && energy.plasmaStream) {
@@ -13449,7 +13414,7 @@ export const vfx = {
           energy.plasmaStream.update(dt, this._productionPlumeSocketView,
             plumeAchievedPicture(driveInfo, this._actuatorsFor(e)), a11y, e, worldNowFor(this.state), profileId, driveInfo.driveSubsystem);
         } else {
-          fleet.setShipSockets(ship, this._productionPlumeSocketView, socketCount);
+          fleet.setShipSockets(ship, plume ? plume.poses : this._productionPlumeSocketView, socketCount);
         }
         if (hero) {
           energy.engineProfileId = profileId;
