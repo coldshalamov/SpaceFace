@@ -31,7 +31,7 @@ import { composeEntityDriveAuthority, driveAuthorityUnavailable } from '../core/
 import { capitalBossOrder } from '../ai/capitalBossOrders.js';
 import { clearAITrigger, recheckStagedAIFiringIntent } from './aiFireIntent.js';
 import { resolvePilotHelm } from '../ai/core/helm.js';
-import { resolveFlightProfile } from '../core/flightDynamics.js';
+import { createFlightProfileReader } from '../core/flightDynamics.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { gatherStepRadius, queryStepRadius, stepSpatialCellSize } from '../core/spatialQuery.js';
 import { projectileStoreFor } from '../core/projectileFlight.js';
@@ -84,7 +84,13 @@ const WING_FADE_MIN_COLLIDABLES = 96;
 // (above the doctrine 0.55 engagement floor) but never certain: the sighting is old.
 const REPORTED_TRACK_CONFIDENCE = 0.6;
 const PILOT_FIX_SCRATCH = {};
-const MANEUVER_AUTHORITY = {};
+// Both physics writers copy these fields into the hull's own command slot
+// synchronously. Never expose this intermediate record to the AI or a lease.
+const maneuverProfile = createFlightProfileReader();
+const MANEUVER_CONTROL = {
+  source: 'sg06-ai-maneuver', mode: null, maxSpeed: 0, authority: {},
+  force: { x: 0, y: 0, z: 0 }, torque: { x: 0, y: 0, z: 0 },
+};
 const LAW_JOB_RESPONSE_HOLDER = 'lawSecurity';
 const CERES_LAW_JOB_SLOTS_BY_ID = new Map(CERES_ACTIVITY_POCKETS.flatMap((pocket) => (
   pocket.actorSlots
@@ -878,7 +884,7 @@ export const aiPorts = {
   _recentEventsFor(entity, tick, freeze = Object.freeze) {
     if (this._recentEventCacheTick !== tick) {
       this._recentEventCacheTick = tick;
-      this._recentEventsByTarget = recentEventIndexFor(this.state, tick);
+      indexRecentEvents(this.state, tick, this._recentEventsByTarget);
     }
     const list = this._recentEventsByTarget.get(entity && entity.id) || EMPTY_ATTACHMENTS;
     if (freeze === identity) return list;
@@ -1120,9 +1126,9 @@ function rejectEncounterCommand(reason) {
 }
 
 function controlFromManeuver(entity, request, dt, state) {
-  const profile = resolveFlightProfile(entity, state);
-  const authority = composeEntityDriveAuthority(entity, state, state && state.tick, MANEUVER_AUTHORITY);
-  const axes = localAxes(entity.rot || 0);
+  const profile = maneuverProfile(entity, state);
+  const authority = composeEntityDriveAuthority(entity, state, state && state.tick, MANEUVER_CONTROL.authority);
+  const fx = Math.cos(entity.rot || 0), fz = Math.sin(entity.rot || 0);
   const boostMult = request.boost ? profile.boostMult : 1;
   // Ambient hulls (traffic convoys, job patrol actors) carry an all-zero legacy flightModel —
   // they cruise on the propulsion catalog, not on derived thrust. When a claim re-tasks one for
@@ -1150,11 +1156,9 @@ function controlFromManeuver(entity, request, dt, state) {
   const forwardAuthority = forwardInput >= 0 ? authority.forward : authority.reverse;
   const forwardAccel = forwardInput * (forwardInput >= 0 ? mainAccel : reverseAccel) * forwardAuthority * boostMult;
   const rightAccel = rightInput * strafeAccel * authority.strafe * boostMult;
-  const force = {
-    x: (axes.fx * forwardAccel + axes.rx * rightAccel) * profile.mass,
-    y: 0,
-    z: (axes.fz * forwardAccel + axes.rz * rightAccel) * profile.mass,
-  };
+  const force = MANEUVER_CONTROL.force;
+  force.x = (fx * forwardAccel - fz * rightAccel) * profile.mass;
+  force.z = (fz * forwardAccel + fx * rightAccel) * profile.mass;
   if (request.brake) addBrakeForce(force, entity, profile, dt);
   // Torque must be sized against the body that actually rotates. Tuned hulls keep
   // physicsBody.inertiaY synced to the flight model, but ambient hulls carry the geometric
@@ -1165,14 +1169,10 @@ function controlFromManeuver(entity, request, dt, state) {
     : finite(propulsion && propulsion.yawAccel, 0);
   const inertia = positive(entity.physicsBody && entity.physicsBody.inertiaY, positive(profile.inertia, 1));
   const torqueYaw = clamp(request.torqueYaw, -1, 1) * angularAccel * inertia * authority.yaw;
-  return {
-    source: 'sg06-ai-maneuver',
-    mode: profile.mode,
-    force,
-    torque: { x: 0, y: torqueYaw, z: 0 },
-    authority,
-    maxSpeed: maxSpeed * (request.boost ? profile.boostMaxSpeedMult : profile.normalMaxSpeedMult),
-  };
+  MANEUVER_CONTROL.mode = profile.mode;
+  MANEUVER_CONTROL.torque.y = torqueYaw;
+  MANEUVER_CONTROL.maxSpeed = maxSpeed * (request.boost ? profile.boostMaxSpeedMult : profile.normalMaxSpeedMult);
+  return MANEUVER_CONTROL;
 }
 
 function addBrakeForce(force, entity, profile, dt) {
@@ -1922,10 +1922,14 @@ function traceTickOrdered(events) {
   return true;
 }
 
-function recentEventIndexFor(state, tick) {
+// Trace entries survive many sensor turns. Reuse their immutable sensor
+// values, while each turn owns a fresh ordered list for each affected pilot.
+const EVENT_READS = new WeakMap();
+
+function indexRecentEvents(state, tick, byTarget) {
   const events = state.combat && state.combat.trace && Array.isArray(state.combat.trace.events)
-    ? state.combat.trace.events : [];
-  const byTarget = new Map();
+    ? state.combat.trace.events : EMPTY_ATTACHMENTS;
+  byTarget.clear();
   const ordered = traceTickOrdered(events);
   for (let index = events.length - 1; index >= 0; index--) {
     const event = events[index];
@@ -1933,34 +1937,27 @@ function recentEventIndexFor(state, tick) {
     if (!event || event.targetId == null) continue;
     const age = tick - (Number.isInteger(event.tick) ? event.tick : tick);
     if (age < 0 || age > RECENT_EVENT_TICKS) continue;
+    const damage = event.kind === 'damage.routed';
+    if (!damage && event.kind !== 'subsystem.disabled') continue;
     let out = byTarget.get(event.targetId);
     if (!out) {
       out = [];
       byTarget.set(event.targetId, out);
     }
     if (out.length >= 12) continue;
-    if (event.kind === 'damage.routed') {
-      out.push({
-        type: 'damage_received',
-        // The trace names the attacker `actorId` and the applied total `applied` (damage.js).
-        sourceId: event.actorId == null ? null : event.actorId,
-        targetId: event.targetId,
-        magnitude: finite(event.applied, 0),
-        tags: ['combat'],
-      });
-    } else if (event.kind === 'subsystem.disabled') {
-      out.push({
-        type: 'subsystem_disabled',
-        // A subsystem transition record names no attacker.
-        sourceId: null,
-        targetId: event.targetId,
-        magnitude: 1,
-        tags: [String(event.subsystemId || 'unknown')],
-      });
+    const type = damage ? 'damage_received' : 'subsystem_disabled';
+    const sourceId = damage ? event.actorId ?? null : null;
+    const magnitude = damage ? finite(event.applied, 0) : 1;
+    const tag = damage ? 'combat' : String(event.subsystemId || 'unknown');
+    let read = EVENT_READS.get(event);
+    if (!read || read.type !== type || read.sourceId !== sourceId || read.targetId !== event.targetId
+        || !Object.is(read.magnitude, magnitude) || read.tags[0] !== tag) {
+      read = Object.freeze({ type, sourceId, targetId: event.targetId, magnitude, tags: Object.freeze([tag]) });
+      EVENT_READS.set(event, read);
     }
+    out.push(read);
   }
   for (const out of byTarget.values()) out.reverse();
-  return byTarget;
 }
 
 function normalizeManeuverRequest(request, fallbackTick) {
@@ -2457,12 +2454,6 @@ function getEntity(state, id) {
 
 function isLiveCraft(entity) {
   return !!(entity && entity.alive !== false && (entity.type === 'ship' || entity.type === 'drone'));
-}
-
-function localAxes(rot) {
-  const fx = Math.cos(rot);
-  const fz = Math.sin(rot);
-  return { fx, fz, rx: -fz, rz: fx };
 }
 
 function vec2(value, freeze = Object.freeze) {
