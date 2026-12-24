@@ -249,29 +249,9 @@ export const physics = {
     this._bestSegmentHitScratch = createSegmentHitRecord();
     this._nearMissClosestScratch = { x: 0, z: 0, distance: 0 };
     this._nearMissEmitted = new WeakSet();
-    this._pairMaterialScratch = createPairMaterialRecord();
-    // Dedicated scratch for the SG-02 receipt emit path. emitPhysicsImpact copies every field into
-    // a fresh payload synchronously, so a reused record is safe as long as every option field is
-    // rewritten per receipt — including writing undefined over a prior receipt's measured fields.
-    // Kept separate from _impactOptionsScratch so the custom-backend path never inherits stale
-    // player-receipt fields if the backend flips on load.
     this._sg02FreshImpactEndpoints = [];
     this._impactContactWorld = null;
     this._impactContacts = new Map();
-    this._sg02ImpactOptionsScratch = {
-      backend: 'rapier-dynamic',
-      tick: 0,
-      normal: { x: 0, z: 0 },
-      causalActorId: null,
-      playerCaused: false,
-      preSolveClosingSpeed: 0,
-      appliedPlayerDeltaV: undefined,
-      solverPlayerHeadingRad: undefined,
-      solverPlayerYawRateKick: undefined,
-      solverPlayerCourseRad: undefined,
-      appliedPlayerHeadingRad: undefined,
-      appliedPlayerCourseRad: undefined,
-    };
     this._dockStationId = null;
     this._gateEntityId = null;
     this._sg02 = null;
@@ -1187,35 +1167,7 @@ export const physics = {
         b = capturedB;
       }
       const playerCaused = consequences?.hasPlayerContactCause?.(a, b, state.tick) === true;
-      const options = this._sg02ImpactOptionsScratch;
-      const material = pairMaterialInto(this._pairMaterialScratch, a, b);
-      // Every option field is rewritten per receipt; receipt fields absent on non-player
-      // receipts come through as undefined, matching the old literal's Number.isFinite checks.
-      options.backend = 'rapier-dynamic';
-      options.contactAdmitted = true;
-      options.pairKey = pairKey;
-      options.presentationOnly = presentationOnly;
-      options.impactProfile = impactProfile;
-      options.aGeneration = receipt.aGeneration;
-      options.bGeneration = receipt.bGeneration;
-      // Owner tick is lifetime-local and restarts whenever SG-02 is rebuilt. Consequence
-      // provenance/status expiry belongs to the canonical simulation tick.
-      options.tick = state.tick;
-      options.normal = receipt.normal;
-      options.causalActorId = receipt.causalActorId;
-      options.playerCaused = playerCaused;
-      options.preSolveClosingSpeed = receipt.preSolveClosingSpeed;
-      options.appliedPlayerDeltaV = receipt.appliedPlayerDeltaV;
-      // PQ-137.11: what the solver tried to do to the player's nose and course, beside what the
-      // structural-give rule let through. Per-tick angles — every receipt of a tick carries the
-      // whole tick's value, so a reader sums per unique tick, never across receipts.
-      options.solverPlayerHeadingRad = receipt.solverPlayerHeadingRad;
-      options.solverPlayerYawRateKick = receipt.solverPlayerYawRateKick;
-      options.solverPlayerCourseRad = receipt.solverPlayerCourseRad;
-      options.appliedPlayerHeadingRad = receipt.appliedPlayerHeadingRad;
-      options.appliedPlayerCourseRad = receipt.appliedPlayerCourseRad;
-      const dp = emitPhysicsImpact(this.bus, state, a, b, receipt.impulse, material, receipt.pos, options);
-      return dp > 0;
+      return emitPhysicsImpact(this.bus, state, a, b, receipt, playerCaused, presentationOnly, pairKey, impactProfile) > 0;
     }
   },
 
@@ -2376,25 +2328,6 @@ function materialFor(e) {
   return COLLISION_MATERIALS[e.type] || DEFAULT_MATERIAL;
 }
 
-function createPairMaterialRecord() {
-  return {
-    push: DEFAULT_MATERIAL.push,
-    restitution: DEFAULT_MATERIAL.restitution,
-    tangentDamping: DEFAULT_MATERIAL.tangentDamping,
-    impactScale: DEFAULT_MATERIAL.impactScale,
-  };
-}
-
-function pairMaterialInto(out, a, b) {
-  const ma = materialFor(a);
-  const mb = materialFor(b);
-  out.push = Math.min(ma.push, mb.push);
-  out.restitution = Math.min(ma.restitution, mb.restitution);
-  out.tangentDamping = Math.max(ma.tangentDamping, mb.tangentDamping);
-  out.impactScale = Math.min(ma.impactScale, mb.impactScale);
-  return out;
-}
-
 // emitPhysicsImpact is synchronous and non-reentrant — the trauma-call context literal it used
 // to allocate per contact lives here and never escapes the emit.
 const _impactTraumaCtx = {
@@ -2418,29 +2351,45 @@ function snapshotImpactPayload(p) {
 // Only the authority's own pooled receipt has this fixed, clone-safe shape.
 // Synthetic or future producer objects still go through the generic bridge.
 export function snapshotNativePhysicsImpact(payload) {
-  return payload === _impactPayload ? snapshotImpactPayload(payload) : undefined;
+  return nativeImpactPayloads.has(payload) ? snapshotImpactPayload(payload) : undefined;
 }
-// Optional measurement channels are deliberately NOT owned by the retained literal: an
-// unmeasured receipt field must stay a hole on the wire. `emitPhysicsImpact` writes the
-// key only when a finite value lands and deletes it otherwise, so neither a ghost key
-// nor a prior contact's measured value can leak into the emit.
-const _impactPayload = {
-  consequenceKernelVersion: 1,
-  backend: 'custom',
-  tick: 0,
-  aId: null,
-  bId: null,
-  pairKey: '',
-  dp: 0,
-  trauma: 0,
-  impulse: 0,
-  playerInvolved: false,
-  playerCaused: false,
-  playerDeltaV: 0,
-  causalActorId: null,
-  pos: { x: 0, z: 0 },
-  normal: { x: 0, z: 0 },
-};
+
+// Missing channels must be absent on the wire. Keep a record per combination
+// of measured fields (normally pilot or non-pilot) instead of deleting keys.
+const nativeImpactPayloads = new WeakSet();
+const impactShapes = [];
+function impactPayloadFor(r) {
+  const shape = (Number.isFinite(r.aGeneration) ? 1 : 0)
+    | (Number.isFinite(r.bGeneration) ? 2 : 0)
+    | (Number.isFinite(r.preSolveClosingSpeed) ? 4 : 0)
+    | (Number.isFinite(r.appliedPlayerDeltaV) ? 8 : 0)
+    | (Number.isFinite(r.solverPlayerHeadingRad) ? 16 : 0)
+    | (Number.isFinite(r.solverPlayerYawRateKick) ? 32 : 0)
+    | (Number.isFinite(r.solverPlayerCourseRad) ? 64 : 0)
+    | (Number.isFinite(r.appliedPlayerHeadingRad) ? 128 : 0)
+    | (Number.isFinite(r.appliedPlayerCourseRad) ? 256 : 0);
+  let p = impactShapes[shape];
+  if (!p) {
+    p = impactShapes[shape] = {
+      consequenceKernelVersion: 1, backend: 'rapier-dynamic', tick: 0,
+      aId: null, bId: null, pairKey: '', dp: 0, trauma: 0, impulse: 0,
+      playerInvolved: false, playerCaused: false, playerDeltaV: 0,
+      causalActorId: null, pos: { x: 0, z: 0 }, normal: { x: 0, z: 0 },
+      contactAdmitted: true,
+    };
+    nativeImpactPayloads.add(p);
+  }
+  if (shape & 1) p.aGeneration = r.aGeneration;
+  if (shape & 2) p.bGeneration = r.bGeneration;
+  if (shape & 4) p.preSolveClosingSpeed = r.preSolveClosingSpeed;
+  if (shape & 8) p.appliedPlayerDeltaV = r.appliedPlayerDeltaV;
+  if (shape & 16) p.solverPlayerHeadingRad = r.solverPlayerHeadingRad;
+  if (shape & 32) p.solverPlayerYawRateKick = r.solverPlayerYawRateKick;
+  if (shape & 64) p.solverPlayerCourseRad = r.solverPlayerCourseRad;
+  if (shape & 128) p.appliedPlayerHeadingRad = r.appliedPlayerHeadingRad;
+  if (shape & 256) p.appliedPlayerCourseRad = r.appliedPlayerCourseRad;
+  return p;
+}
 
 // Pair keys are interned per unordered id pair — the nested lookup allocates nothing, so a
 // contact storm pays the `${a}\0${b}` template once per pair instead of once per contact.
@@ -2480,10 +2429,12 @@ function impactPairKeyFor(aKey, bKey) {
 // module cannot observe it, so caching the armed bus here would leave a cleared-and-reused
 // bus permanently delivering the mutable pooled payload — not its emit-time clone — to
 // deferred presentation tails. Do not re-hoist this without a bus-side generation check.
-function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options = {}) {
+function emitPhysicsImpact(bus, state, a, b, receipt, playerCaused, presentationOnly, pairKey, impactProfile) {
   if (!bus || typeof bus.emit !== 'function') return 0;
   if (bus.setPayloadSnapshot) bus.setPayloadSnapshot('physics:impact', snapshotImpactPayload);
-  const dp = Math.max(0, finiteOrZero(impulseMag) * Math.max(0, finiteOrZero(material && material.impactScale) || 1));
+  const impactScale = Math.min(materialFor(a).impactScale, materialFor(b).impactScale);
+  const { impulse, pos, normal, preSolveClosingSpeed } = receipt;
+  const dp = Math.max(0, finiteOrZero(impulse) * Math.max(0, finiteOrZero(impactScale) || 1));
   if (!(dp > 0)) return 0;
   const playerId = state && state.playerId;
   const playerInvolved = playerId != null && (a.id === playerId || b.id === playerId);
@@ -2495,33 +2446,32 @@ function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options 
   const ctx = _impactTraumaCtx;
   ctx.mode = state && state.mode || 'flight';
   ctx.playerDeltaV = playerDeltaV;
-  ctx.feelDeltaV = options.preSolveClosingSpeed;
-  ctx.preSolveClosingSpeed = options.preSolveClosingSpeed;
+  ctx.feelDeltaV = ctx.preSolveClosingSpeed = preSolveClosingSpeed;
   ctx.playerContact = playerInvolved;
   const trauma = traumaFromContact(dp, ctx);
   // audio/vfx/hud each used to re-derive the same `min\0max` pair string per emit to dedupe;
   // the interned key is allocated once per unordered pair and reused by every consumer.
-  const payload = _impactPayload;
-  payload.backend = String(options.backend || 'custom');
-  if (options.contactAdmitted === true) payload.contactAdmitted = true;
-  else delete payload.contactAdmitted;
-  payload.tick = Number.isFinite(options.tick) ? Math.max(0, Math.trunc(options.tick)) : Math.max(0, Math.trunc(state && state.tick || 0));
+  const payload = impactPayloadFor(receipt);
+  payload.backend = 'rapier-dynamic';
+  payload.contactAdmitted = true;
+  // Provenance and expiry follow the simulation clock, even after a world rebuild.
+  payload.tick = Math.max(0, Math.trunc(state.tick || 0));
   payload.aId = a.id;
   payload.bId = b.id;
-  payload.pairKey = options.pairKey ?? impactPairKeyFor(idKey(a.id), idKey(b.id));
+  payload.pairKey = pairKey ?? impactPairKeyFor(idKey(a.id), idKey(b.id));
   payload.dp = dp;
   payload.trauma = trauma;
-  payload.impulse = finiteOrZero(impulseMag);
+  payload.impulse = finiteOrZero(impulse);
   payload.playerInvolved = playerInvolved;
-  payload.playerCaused = options.playerCaused === true;
+  payload.playerCaused = playerCaused;
   payload.playerDeltaV = playerDeltaV;
-  payload.causalActorId = options.causalActorId == null ? null : options.causalActorId;
+  payload.causalActorId = receipt.causalActorId ?? null;
   const payloadPos = payload.pos;
   payloadPos.x = finiteOrZero(pos && pos.x);
   payloadPos.z = finiteOrZero(pos && pos.z);
   const payloadNormal = payload.normal;
-  const normX = finiteOrZero(options.normal && options.normal.x);
-  const normZ = finiteOrZero(options.normal && options.normal.z);
+  const normX = finiteOrZero(normal && normal.x);
+  const normZ = finiteOrZero(normal && normal.z);
   const normLen = Math.hypot(normX, normZ);
   if (normLen > 1e-9) {
     payloadNormal.x = normX / normLen;
@@ -2530,21 +2480,7 @@ function emitPhysicsImpact(bus, state, a, b, impulseMag, material, pos, options 
     payloadNormal.x = 0;
     payloadNormal.z = 0;
   }
-  // Every receipt field is rewritten each emit — an unmeasured channel loses its key so a
-  // prior contact's measured value can leak neither as a stale number nor as a ghost field.
-  setOptionalImpactChannel(payload, 'aGeneration', options.aGeneration);
-  setOptionalImpactChannel(payload, 'bGeneration', options.bGeneration);
-  setOptionalImpactChannel(payload, 'preSolveClosingSpeed', options.preSolveClosingSpeed);
-  setOptionalImpactChannel(payload, 'appliedPlayerDeltaV', options.appliedPlayerDeltaV);
-  // PQ-137.11 owner receipts. Emitted only when the authority measured them, so a missing field
-  // stays a hole rather than becoming a confident zero.
-  setOptionalImpactChannel(payload, 'solverPlayerHeadingRad', options.solverPlayerHeadingRad);
-  setOptionalImpactChannel(payload, 'solverPlayerYawRateKick', options.solverPlayerYawRateKick);
-  setOptionalImpactChannel(payload, 'solverPlayerCourseRad', options.solverPlayerCourseRad);
-  setOptionalImpactChannel(payload, 'appliedPlayerHeadingRad', options.appliedPlayerHeadingRad);
-  setOptionalImpactChannel(payload, 'appliedPlayerCourseRad', options.appliedPlayerCourseRad);
-  const impactProfile = options.impactProfile;
-  if (options.presentationOnly === true) {
+  if (presentationOnly) {
     bus.emitPresentationOnly('physics:impact', payload);
   } else if (impactProfile) {
     const emitStarted = nowNs();
@@ -2568,14 +2504,6 @@ function emitProfiledProjectileHit(bus, payload, profile, receiptStart) {
   if (typeof bus.emitProfiledImpact === 'function') bus.emitProfiledImpact(payload, profile, 'projectile:hit');
   else bus.emit('projectile:hit', payload);
   profile.emitNs += nowNs() - started;
-}
-
-// An unmeasured channel is a hole, not an undefined value: key presence on the wire is the
-// contract (`'solverPlayerHeadingRad' in payload` must be false when nothing was measured),
-// and deleting the leftover key is also what stops a prior emit's number leaking forward.
-function setOptionalImpactChannel(payload, key, value) {
-  if (Number.isFinite(value)) payload[key] = value;
-  else delete payload[key];
 }
 
 function finiteOrZero(value) {
