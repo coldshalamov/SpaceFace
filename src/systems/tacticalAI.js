@@ -117,14 +117,17 @@ export function emitIncomingMassCue(state, bus) {
     if (!v || body === player) continue;
     const x = v.x, z = v.z;
     if (!(x * x + z * z >= INCOMING_MASS_MIN_SPEED_SQ)
-        || !body.alive || body.collides === false || !body.pos || !_sameOccupant(state, body)) continue;
+        || !body.alive || body.collides === false || !body.pos) continue;
     const type = body.type;
     if (type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') continue;
+    // Most fast bodies are piloted. Only a genuine contender for the
+    // warning needs its dynamic-body spec and recycled-id check.
     const ship = type === 'ship' || type === 'drone';
     const tumbling = ship && isTumbling(state, body);
-    if (!tumbling && !isDynamicPhysicsBodyEntity(body)) continue;
-    if (ship && !tumbling && state.combat?.entities?.[String(body.id)]?.capabilities?.drive !== false) continue;
-    threat = rankIncomingBodyThreat(player, body, playerR, threat);
+    if (ship && !tumbling && state.combat?.entities?.[body.id]?.capabilities?.drive !== false) continue;
+    const candidate = rankIncomingBodyThreat(player, body, playerR, threat);
+    if (candidate !== threat && (tumbling || isDynamicPhysicsBodyEntity(body))
+        && _sameOccupant(state, body)) threat = candidate;
   }
   if (!threat) {
     massWarnings.delete(state);
@@ -166,7 +169,7 @@ export function stepHostileBodyLaunches(state, bus, runtime, doctrineRuntime, ca
     || queryLane(state, 'shipLike', _launcherShipScratch,
       state.entities && typeof state.entities.values === 'function' ? 'map' : 'list');
   for (const enemy of launcherRows) {
-    if (!enemy || enemy.alive === false || enemy.id === player.id || !_sameOccupant(state, enemy) || !isBodyLauncherEnemy(enemy)
+    if (!isBodyLauncherEnemy(enemy) || enemy.id === player.id || !_sameOccupant(state, enemy)
       || !isHostileForAI(state, enemy, player)
       || (cast ? cast.excluded.has(enemy) : isCounterplayOwned(enemy, state))) continue;
     let rt = runtime.get(enemy.id);
@@ -259,29 +262,20 @@ export const PRODUCTION_ENEMY_MIND_CONFIG = Object.freeze({
  * turn-before-burn gate from making a heavy hull stop dead and rotate like a turret. It only
  * shapes a normalized request, never an entity transform or physics state.
  */
-export function shapeHeavyManeuverRequest(request, state) {
-  if (!request || !HEAVY_TURN_MANEUVERS.has(request.kind) || request.brake) return request;
-  const entity = entityForManeuver(state, request.entityId);
+export function shapeHeavyManeuverRequest(request, state, actor = null) {
+  if (!request?.forceLocal || request.brake || !HEAVY_TURN_MANEUVERS.has(request.kind)) return request;
+  const entity = actor && actor.id === request.entityId ? actor : entityForManeuver(state, request.entityId);
   const motion = heavyMotionForEntity(entity);
-  if (!motion || !request.forceLocal) return request;
-  const speed = Math.hypot(
-    finite(entity && entity.vel && entity.vel.x),
-    finite(entity && entity.vel && entity.vel.z),
-  );
-  if (speed < motion.minTurnSpeed) return request;
-  const heading = finite(request.targetHeading, finite(entity && entity.rot));
-  const turnError = Math.abs(wrapAngle(heading - finite(entity && entity.rot)));
-  if (turnError < motion.turnStartAngle) return request;
-  if (finite(request.forceLocal.forward) >= motion.turnCarryForward) return request;
-
-  const nextForward = motion.turnCarryForward;
+  if (!motion || finite(request.forceLocal.forward) >= motion.turnCarryForward) return request;
+  const rot = finite(entity.rot);
+  if (Math.abs(wrapAngle(finite(request.targetHeading, rot) - rot)) < motion.turnStartAngle
+      || Math.hypot(finite(entity.vel?.x), finite(entity.vel?.z)) < motion.minTurnSpeed) return request;
   if (!Object.isFrozen(request) && !Object.isFrozen(request.forceLocal)) {
-    request.forceLocal.forward = nextForward;
+    request.forceLocal.forward = motion.turnCarryForward;
     return request;
   }
 
-  const nextForce = { ...request.forceLocal, forward: nextForward };
-  if (Object.isFrozen(request.forceLocal) || Object.isFrozen(request)) Object.freeze(nextForce);
+  const nextForce = Object.freeze({ ...request.forceLocal, forward: motion.turnCarryForward });
   const next = { ...request, forceLocal: nextForce };
   if (request[NORMALIZED_THRUSTER_REQUEST_FLAG] === true) {
     Object.defineProperty(next, NORMALIZED_THRUSTER_REQUEST_FLAG, { value: true });
@@ -299,11 +293,9 @@ export function shapeHeavyManeuverRequest(request, state) {
  * A capital boss whose score owns its attacks is never steered by the motor (returns null).
  * `steered` is the motor's mutable view.
  */
-export function shapeSteeredManeuver(steered, state) {
-  if (!steered) return steered;
-  if (state && state.capitalBossEncounters && capitalScoreControls(state, steered.entityId)) return null;
-  if (!HEAVY_TURN_MANEUVERS.has(steered.kind) || steered.brake) return steered;
-  return shapeHeavyManeuverRequest(steered, state);
+export function shapeSteeredManeuver(steered, state, actor) {
+  if (steered && capitalScoreControls(state, steered.entityId)) return null;
+  return shapeHeavyManeuverRequest(steered, state, actor);
 }
 
 export { shapeAdventureSenseManeuverRequest } from '../ai/core/actions.js';
@@ -335,15 +327,12 @@ function shapeIntroDartApproach(behavior, state, entityId) {
 
 function heavyMotionForEntity(entity) {
   if (!entity || typeof entity !== 'object') return null;
-  const hull = SHIP_BY_ID.get(hullIdFromEntity(entity));
-  const authored = hull && hull.heavyMotion;
-  const derived = entity.data && entity.data.derived;
-  const mass = finite(
-    entity.physicsBody && entity.physicsBody.mass,
-    finite(entity.mass, finite(derived && (derived.operationalMass ?? derived.mass), hull && hull.mass)),
-  );
+  const derived = entity.data?.derived;
+  const mass = finite(entity.physicsBody?.mass, finite(entity.mass, finite(derived?.operationalMass ?? derived?.mass, NaN)));
   if (mass < HEAVY_MASS_THRESHOLD) return null;
-  return authored || DEFAULT_HEAVY_MOTION;
+  const hull = SHIP_BY_ID.get(hullIdFromEntity(entity));
+  if (!Number.isFinite(mass) && finite(hull?.mass) < HEAVY_MASS_THRESHOLD) return null;
+  return hull?.heavyMotion || DEFAULT_HEAVY_MOTION;
 }
 
 function finite(value, fallback = 0) {
@@ -510,8 +499,10 @@ export function createTacticalAISystem({
     prepare(state, tick, owner) {
       if (cast.hasCohorts) markCheapCohortMembers(state, cast.formationShips);
       stampManeuverIdentities(state, cast.squadShips, cast.rows);
-      restoreShovePanics(state, this.ships);
-      stepVentPressRestores(state, this.ships);
+      if (cast.temporaryOrders.length) {
+        stepShovePanicRestores(state, cast.temporaryOrders);
+        stepVentPressRestores(state, cast.temporaryOrders);
+      }
       assignAutoSquadRecipes(state, cast.formationShips, owner.seed, flights);
     },
   };
@@ -571,7 +562,7 @@ export function createTacticalAISystem({
 
   const capitalLegPoint = { x: 0, z: 0, speed: Infinity };
   function shapeCapitalMotion(request, state, actor) {
-    const shaped = shapeCapitalBossManeuverRequest(shapeHeavyManeuverRequest(request, state), state);
+    const shaped = shapeCapitalBossManeuverRequest(shapeHeavyManeuverRequest(request, state, actor), state);
     if (actor?.data?.missionTag === 'capital_boss' && state
       && (foundryCapitalSeat(state, actor, capitalLegPoint) || spaceCapitalLeg(state, actor, capitalLegPoint))) {
       return shapeLevelTransitRequest(shaped, state, actor, capitalLegPoint);
@@ -752,11 +743,6 @@ export function createTacticalAISystem({
     if (!next) return;
     ai.shovePanicBase = ai.activity || null;
     ai.activity = next;
-  }
-
-  /** Expired panics hand the authored activity record back exactly once (stash/handback). */
-  function restoreShovePanics(state, shipLikeList) {
-    stepShovePanicRestores(state, shipLikeList);
   }
 
   /**
@@ -969,8 +955,8 @@ export function createTacticalAISystem({
         publishDoctrine(decision, entity, state, tick, brainOwner);
       }
       applyHeldSpecialistVerb(cast, state, tick, ctxRef);
-      driveChoreographyMembers(brainOwner, state, tick, result.decisions, flights.squads.members, dueMembers);
-      driveCohortMembers(brainOwner, state, tick, flights.cohorts.members);
+      driveFormationMembers(brainOwner, state, tick, flights.squads, result.decisions, dueMembers);
+      driveFormationMembers(brainOwner, state, tick, flights.cohorts);
       applySquadTokenFireGate(brainOwner, flights.squads.members);
       // Runs after the mind veto and the Nemesis denial gate: those vetoes still close fire, and a
       // score-owned capital/wing must not double-fire its authored attacks through stock intent.
@@ -1380,7 +1366,6 @@ function addFormationMember(index, state, entity) {
 // squadRecipe wins; specialist/capital doctrines and fodder cohorts keep their own orders,
 // fewer than AUTO_SQUAD_MIN_SIZE survivors releases the stamp so the frame dissolves.
 const AUTO_SQUAD_MIN_SIZE = 2;
-const AUTO_SQUAD_FLIGHT_SIZE = 4;
 const AUTO_SQUAD_FAST_DOCTRINES = new Set([
   CombatDoctrineId.INTERCEPTOR_FLYBY,
   CombatDoctrineId.SWARM_PACK,
@@ -1403,73 +1388,31 @@ function autoSquadEligible(entity, state) {
   return autoSquadKeyFor(ai) != null;
 }
 
+// The first marksman trades seats with the rear pilot. The other
+// three keep their lead, left and right order, even in a short flight.
+const FLIGHT_SOCKETS = [SQUAD_SOCKET.LEAD, SQUAD_SOCKET.LEFT, SQUAD_SOCKET.RIGHT, SQUAD_SOCKET.REAR];
+const AUTO_SQUAD_FLIGHT_SIZE = FLIGHT_SOCKETS.length;
+
 function autoRecipeForSquad(members, squadKey, seed) {
-  let ranged = 0;
-  let fast = 0;
+  const prefix = squadKey + '#';
+  let best = null, votes = 0, counts, ranged = false, fast = true;
   for (const member of members) {
-    const d = normalizeCombatDoctrineId(member.data && member.data.ai && member.data.ai.combatDoctrineId);
-    if (d === CombatDoctrineId.RANGED_DISENGAGER || d === CombatDoctrineId.RANGED_STALKER) ranged += 1;
-    else if (AUTO_SQUAD_FAST_DOCTRINES.has(d)) fast += 1;
+    const ai = member.entity.data.ai;
+    const doctrine = normalizeCombatDoctrineId(ai.combatDoctrineId);
+    member.marksman = doctrine === CombatDoctrineId.RANGED_DISENGAGER || doctrine === CombatDoctrineId.RANGED_STALKER;
+    ranged ||= member.marksman;
+    fast &&= AUTO_SQUAD_FAST_DOCTRINES.has(doctrine);
+    // Existing auto flights keep their recipe through a doctrine reassignment.
+    // Majority wins with a stable lexical tie-break.
+    const recipe = ai.squadRecipe;
+    if (ai.autoSquadRecipe !== true || typeof recipe !== 'string' || !getSquadRecipe(recipe)
+        || typeof ai.squadFrameId !== 'string' || !ai.squadFrameId.startsWith(prefix)) continue;
+    counts ??= new Map();
+    const n = (counts.get(recipe) || 0) + 1;
+    counts.set(recipe, n);
+    if (n > votes || (n === votes && recipe < best)) { votes = n; best = recipe; }
   }
-  // A marksman on the squad anchors everyone behind the firing line.
-  if (ranged > 0) return SQUAD_RECIPE_STANDOFF_GUNLINE;
-  return crossingRecipe(seed, squadKey, fast === members.length).id;
-}
-
-function incumbentAutoRecipe(members, squadKey) {
-  // Hysteresis: a flight that already carries an auto stamp keeps it while members
-  // stay engaged, so one member's doctrine reassignment (e.g. enemy mind promoting a
-  // striker to shield_breaker) can't re-derive the recipe and reset everyone's frame
-  // mid-fight. Majority wins; lowest recipe id breaks ties deterministically.
-  const counts = new Map();
-  for (const member of members) {
-    const ai = member.data && member.data.ai;
-    if (!ai || ai.autoSquadRecipe !== true) continue;
-    if (typeof ai.squadRecipe !== 'string' || !getSquadRecipe(ai.squadRecipe)) continue;
-    if (typeof ai.squadFrameId !== 'string' || !ai.squadFrameId.startsWith(`${squadKey}#`)) continue;
-    counts.set(ai.squadRecipe, (counts.get(ai.squadRecipe) || 0) + 1);
-  }
-  let best = null;
-  let bestCount = 0;
-  for (const [recipeId, count] of counts) {
-    if (count > bestCount || (count === bestCount && best != null && recipeId < best)) {
-      best = recipeId;
-      bestCount = count;
-    }
-  }
-  return best;
-}
-
-function autoSocketsFor(members) {
-  const free = new Set([SQUAD_SOCKET.LEAD, SQUAD_SOCKET.LEFT, SQUAD_SOCKET.RIGHT, SQUAD_SOCKET.REAR]);
-  const out = new Map();
-  const take = (entity, want) => {
-    if (out.has(entity.id)) return;
-    if (want && free.has(want)) {
-      free.delete(want);
-      out.set(entity.id, want);
-    }
-  };
-  // Marksman doctrines ride the rear socket so the firing line keeps its support wing.
-  for (const m of members) {
-    const d = normalizeCombatDoctrineId(m.data && m.data.ai && m.data.ai.combatDoctrineId);
-    if (d === CombatDoctrineId.RANGED_DISENGAGER || d === CombatDoctrineId.RANGED_STALKER) take(m, SQUAD_SOCKET.REAR);
-  }
-  for (let i = 0; i < members.length; i++) {
-    const m = members[i];
-    if (out.has(m.id)) continue;
-    const want = i === 0 ? SQUAD_SOCKET.LEAD
-      : (i % 2 === 1 ? SQUAD_SOCKET.LEFT : SQUAD_SOCKET.RIGHT);
-    take(m, want);
-    if (!out.has(m.id)) {
-      const first = free.values().next();
-      if (!first.done) {
-        free.delete(first.value);
-        out.set(m.id, first.value);
-      }
-    }
-  }
-  return out;
+  return best || (ranged ? SQUAD_RECIPE_STANDOFF_GUNLINE : crossingRecipe(seed, squadKey, fast).id);
 }
 
 // Keep one ordered admission record for each hull that can affect a formation.
@@ -1519,21 +1462,21 @@ export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan
   roster.length = count;
   if (flights) resetFlights(flights, true);
   const byKey = new Map();
-  const assigned = new Set();
-  for (const { key, entity } of roster) {
+  for (const member of roster) {
+    member.assigned = false;
+    const key = member.key;
     if (key == null) continue;
     let group = byKey.get(key);
     if (!group) {
       group = [];
       byKey.set(key, group);
     }
-    group.push(entity);
+    group.push(member);
   }
   let stamped = 0;
   for (const [key, members] of byKey) {
     if (members.length < AUTO_SQUAD_MIN_SIZE) continue;
-    const recipeId = incumbentAutoRecipe(members, String(key))
-      || autoRecipeForSquad(members, String(key), seed);
+    const recipeId = autoRecipeForSquad(members, String(key), seed);
     members.sort((a, b) => {
       const ai = String(a.id);
       const bi = String(b.id);
@@ -1545,11 +1488,14 @@ export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan
       const end = Math.min(start + AUTO_SQUAD_FLIGHT_SIZE, members.length);
       if (end - start < AUTO_SQUAD_MIN_SIZE) continue;
       const flightId = `${key}#${Math.floor(start / AUTO_SQUAD_FLIGHT_SIZE)}`;
-      let sockets;
+      let rear = AUTO_SQUAD_FLIGHT_SIZE - 1;
       for (let i = start; i < end; i++) {
-        const entity = members[i];
-        assigned.add(entity);
-        const ai = entity.data.ai;
+        if (members[i].marksman) { rear = i - start; break; }
+      }
+      for (let i = start; i < end; i++) {
+        const member = members[i];
+        member.assigned = true;
+        const ai = member.entity.data.ai;
         // A live recipe re-stamps nothing; a recipe change (squad attrition shifting the
         // mix across the line) moves the whole flight at once.
         if (ai.squadRecipe === recipeId && ai.squadFrameId === flightId) continue;
@@ -1557,12 +1503,10 @@ export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan
         ai.autoSquadRecipe = true;
         ai.squadFrameId = flightId;
         if (!ai.squadSocket) {
-          sockets ||= autoSocketsFor(members.slice(start, end));
-          const socket = sockets.get(entity.id);
-          if (socket) {
-            ai.squadSocket = socket;
-            ai.autoSquadSocket = true;
-          }
+          const seat = i - start;
+          ai.squadSocket = seat === rear ? SQUAD_SOCKET.REAR
+            : FLIGHT_SOCKETS[seat === AUTO_SQUAD_FLIGHT_SIZE - 1 ? rear : seat];
+          ai.autoSquadSocket = true;
         }
         stamped += 1;
       }
@@ -1573,7 +1517,7 @@ export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan
   for (const member of roster) {
     const entity = member.entity;
     const ai = entity.data.ai;
-    if (ai.autoSquadRecipe === true && !assigned.has(entity)) {
+    if (ai.autoSquadRecipe === true && !member.assigned) {
       delete ai.squadRecipe;
       delete ai.autoSquadRecipe;
       delete ai.squadFrameId;
@@ -1592,37 +1536,42 @@ export function assignAutoSquadRecipes(state, shipLikeList = indexedShipLikeScan
   return stamped;
 }
 
-function gatherFormations(state, ships, cohort) {
-  const index = formationIndex(cohort);
-  for (const entity of ships || []) addFormationMember(index, state, entity);
+export function gatherCohorts(state, shipLikeList = indexedShipLikeScan(state)) {
+  const index = formationIndex(true);
+  for (const entity of shipLikeList || []) addFormationMember(index, state, entity);
   return index.groups;
 }
 
-export function gatherCohorts(state, shipLikeList = indexedShipLikeScan(state)) {
-  return gatherFormations(state, shipLikeList, true);
-}
+const choreographyPlannedScratch = new Set();
 
-function driveCohortMembers(brainOwner, state, tick, members) {
-  const director = brainOwner.fodderCohorts;
+// Every cohort needs a fresh motor command. A squad needs one only when
+// its pilot hasn't already planned a maneuver from this tick's formation.
+function driveFormationMembers(brain, state, tick, index, decisions, dueMembers) {
+  const { cohort, members } = index;
+  const director = cohort ? brain.fodderCohorts : brain.maneuver.squadFrames;
   if (!director || !members.length) return;
-  const maneuverPort = brainOwner.ports.maneuver;
+  let planned = dueMembers;
+  if (!cohort && !planned) {
+    planned = choreographyPlannedScratch;
+    planned.clear();
+    for (const decision of decisions) planned.add(decision.entityId);
+  }
+  const port = brain.ports.maneuver;
   for (const entity of members) {
     if (entity.alive === false) continue;
     const plan = director.planFor(entity.id);
-    stampFodder(entity, plan, plan && director.cohorts.get(plan.squadId));
-    if (brainOwner.cast) {
-      const helm = brainOwner.cast.resolveHelm(entity, state, 'squad');
+    if (cohort) stampFodder(entity, plan, plan && director.cohorts.get(plan.squadId));
+    else {
+      stampChoreography(entity, plan, director);
+      if (planned.has(entity.id)) continue;
+    }
+    if (brain.cast) {
+      const helm = brain.cast.resolveHelm(entity, state, 'squad');
       if (!helm.ok || helm.phase === 'tumbling') continue;
     }
-    // Cohort plans are published fresh every tick and the desired-state chain assumes a
-    // per-tick submission: a quiet-latched member reusing its last maneuver would fly its
-    // old slot while the plan redirects it — a thrown body's clearance nudge, a dodge —
-    // and grind through exactly the contact the plan is avoiding (M11 5↔6/6↔10). Active
-    // cohorts only exist inside a live encounter, so this stays off the quiet-host path.
-    const request = planChoreographyManeuver(brainOwner, state, entity, tick);
-    if (request && maneuverPort && typeof maneuverPort.request === 'function') {
-      maneuverPort.request(request);
-    }
+    if (!cohort && entityNeedsAiThink(entity, state) === false) continue;
+    const request = planChoreographyManeuver(brain, state, entity, tick);
+    if (request && typeof port?.request === 'function') port.request(request);
   }
 }
 
@@ -1642,35 +1591,6 @@ function stampFodder(entity, plan, cohort) {
   stamp.usedSpatialHash = false;
   stamp.queryMode = plan?.queryMode ?? 'none';
   stamp.laneId = plan ? plan.laneId : null;
-}
-
-const choreographyPlannedScratch = new Set();
-
-function driveChoreographyMembers(brainOwner, state, tick, decisions, members, dueMembers) {
-  const director = brainOwner.maneuver.squadFrames;
-  if (!director || !members.length) return;
-  // Off-slot pilots still take a fresh formation motor command. Only pilots with a fresh
-  // brain order already have one this turn.
-  const planned = dueMembers || choreographyPlannedScratch;
-  if (!dueMembers) {
-    planned.clear();
-    for (const decision of decisions) planned.add(decision.entityId);
-  }
-  const maneuverPort = brainOwner.ports.maneuver;
-  for (const entity of members) {
-    if (entity.alive === false) continue;
-    stampChoreography(entity, director.planFor(entity.id), director);
-    if (planned.has(entity.id)) continue;
-    if (brainOwner.cast) {
-      const helm = brainOwner.cast.resolveHelm(entity, state, 'squad');
-      if (!helm.ok || helm.phase === 'tumbling') continue;
-    }
-    if (entityNeedsAiThink(entity, state) === false) continue;
-    const request = planChoreographyManeuver(brainOwner, state, entity, tick);
-    if (request && maneuverPort && typeof maneuverPort.request === 'function') {
-      maneuverPort.request(request);
-    }
-  }
 }
 
 function planChoreographyManeuver(brainOwner, state, entity, tick) {

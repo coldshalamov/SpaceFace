@@ -6,8 +6,15 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 
 export const capitalOrderKey = id => `${typeof id}:${String(id)}`;
+// The encounter owner keeps an empty orders object between fights. Test it
+// without allocating keys or formatting a lookup string for every helm and gun.
+function activeOrders(state) {
+  const orders = state?.capitalBossEncounters?.orders;
+  if (orders) for (const key in orders) return orders;
+  return null;
+}
 export function capitalBossOrder(state,entityId) {
-  return state?.capitalBossEncounters?.orders?.[capitalOrderKey(entityId)] || null;
+  return activeOrders(state)?.[capitalOrderKey(entityId)] || null;
 }
 export function capitalScoreControls(state,entityId) {
   return capitalBossOrder(state,entityId)?.scoreOwnsAttacks === true;
@@ -50,8 +57,10 @@ export function shapeCapitalBossManeuverRequest(request,state) {
 }
 export function applyCapitalBossFireGate(state,entities,clearIntent) {
   if(typeof clearIntent!=='function') throw new TypeError('Use the tactical owner clearAIFiringIntent');
+  const orders = activeOrders(state);
+  if (!orders) return;
   for(const e of entities||[]) {
-    if(capitalBossOrder(state,e.id)?.suppressStockFire && e.data?.intent)
+    if(orders[capitalOrderKey(e.id)]?.suppressStockFire && e.data?.intent)
       clearIntent(e.data.intent,'capital_score');
   }
 }

@@ -377,7 +377,8 @@ export function unopposedTeam(entity) {
 
 /** Fresh hostility oracle for tactical perception and final execution authority. */
 export function isHostileForAI(state, self, other) {
-  if (!self || !other || self.team == null || other.team == null) return false;
+  const selfTeam = self?.team, otherTeam = other?.team;
+  if (selfTeam == null || otherTeam == null) return false;
   if (self.id === other.id) return false;
 
   // Avoid `|| {}` — empty-object fallback allocated on every miss and still paid property reads.
@@ -423,7 +424,7 @@ export function isHostileForAI(state, self, other) {
   // sprung cohort would close to contact and never get a fire bit. This is the only sanctioned
   // pirate→loaded-hauler hostility path, and only while the authored encounter is in conflict.
   // Gate on team + authored zone before the deep relation (most pairs never qualify).
-  if (other.team === 2
+  if (otherTeam === 2
     && selfAi
     && selfAi.zoneId === CERES_ACTIVITY_AMBUSH_ZONE_ID
     && isAuthorizedCeresAmbushPreyRelation(state, self, other)) {
@@ -446,7 +447,7 @@ export function isHostileForAI(state, self, other) {
       return true;
     }
   }
-  if (self.team === other.team) return false;
+  if (selfTeam === otherTeam) return false;
 
   const playerId = state && state.playerId;
   const selfIsPlayer = playerId != null && self.id === playerId;
@@ -454,25 +455,29 @@ export function isHostileForAI(state, self, other) {
   // Team 0 is the player flight (player + wingmen). Lawful WANTED gating must cover the whole
   // flight — wingmen share the player's team but not the playerId, so id-only checks left them
   // exposed to team-mismatch hostility while the clean player was ignored.
-  if (selfIsPlayer) return lawfulAwareHostileToPlayer(other, self.team, state);
-  if (otherIsPlayer) return lawfulAwareHostileToPlayer(self, other.team, state);
-  // The fold is the player's category error, not the sector's. Wingmen and civilians
-  // do not inherit it; the player already answered above.
-  if ((selfData && selfData.foldAberrant) || (otherData && otherData.foldAberrant)) return false;
-  // The pack is there for the pilot. A harmless ship crossing the arena (the Gold Wasp) is not a target.
-  if (selfData && selfData.runCohort === 'survival' && otherData && otherData.nonHostile === true) return false;
-  const selfIsPlayerSide = self.team === 0;
-  const otherIsPlayerSide = other.team === 0;
+  if (selfIsPlayer) return lawfulAwareHostileToPlayer(other, selfTeam, state);
+  if (otherIsPlayer) return lawfulAwareHostileToPlayer(self, otherTeam, state);
+  return nonPlayerHostility(state, selfTeam, otherTeam, selfData, otherData);
+}
 
-  if ((selfAi && selfAi.passive) || (otherAi && otherAi.passive)
-    || self.team === 2 || other.team === 2) return false;
-  if (selfAi && selfAi.lawful && otherIsPlayerSide) {
+// A wing has already checked both hulls for scripted hostility exceptions.
+// Player relations still need the surrender and WANTED rules above. A cloak
+// callback discards the whole projection before another pair can use it.
+export function projectedHostility(state, self, other, selfTeam, otherTeam) {
+  if (selfTeam == null || otherTeam == null) return isHostileForAI(state, self, other);
+  if (selfTeam === otherTeam || self.id === other.id) return false;
+  if (self.id === state.playerId || other.id === state.playerId) return isHostileForAI(state, self, other);
+  return nonPlayerHostility(state, selfTeam, otherTeam, self.data, other.data);
+}
+
+function nonPlayerHostility(state, selfTeam, otherTeam, a, b) {
+  // Civilians and the Fold stay neutral. A survival pack also ignores the Gold Wasp.
+  if (selfTeam === 2 || otherTeam === 2 || a?.ai?.passive || b?.ai?.passive
+      || a?.foldAberrant || b?.foldAberrant || (a?.runCohort === 'survival' && b?.nonHostile === true)) return false;
+  if ((a?.ai?.lawful && otherTeam === 0) || (b?.ai?.lawful && selfTeam === 0)) {
     return isPlayerWanted(state) && !acceptedPlayerSurrenderCovers(state);
   }
-  if (otherAi && otherAi.lawful && selfIsPlayerSide) {
-    return isPlayerWanted(state) && !acceptedPlayerSurrenderCovers(state);
-  }
-  return self.team !== other.team;
+  return true;
 }
 
 function hasFactionFirstFireAuthority(actor, ai, target) {

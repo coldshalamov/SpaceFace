@@ -5,6 +5,8 @@ import {
   authorizeAIEngagement,
   inspectFirstSessionAttackerOwnership,
   isHostileForAI,
+  projectedHostility,
+  unopposedTeam,
   isOffensiveActionDef,
   maintainFirstSessionAttackerOwnership,
   notePilotAttachment,
@@ -85,6 +87,23 @@ function stateWith(ai = authorizedAI(), options = {}) {
     combat: { trace: { events: options.events || [] } },
   };
 }
+
+test('batched hostility matches live relations across watch, wing, civilian and incident targets', () => {
+  const state = { playerId: 1, lawSecurity: { playerSurrender: { asked: true, phase: 'holding' } } };
+  const actors = [
+    ship(1, 0), ship(2, 0), ship(3, 1, {}, { lawful: true }), ship(4, 1), ship(5, 2),
+    ship(6, 1, {}, { retaliationTargetId: 4 }), ship(7, 3, {}, { passive: true }),
+    ship(8, 4), ship(9, 3), ship(10, 0), ship(11, null),
+  ];
+  actors[3].data.runCohort = 'survival';
+  actors[7].data.nonHostile = true;
+  actors[8].data.foldAberrant = true;
+  actors[9].data.strangeLit = true;
+  for (const a of actors) for (const b of actors) {
+    assert.equal(projectedHostility(state, a, b, unopposedTeam(a), unopposedTeam(b)),
+      isHostileForAI(state, a, b), a.id + ' observing ' + b.id);
+  }
+});
 
 test('pilot grip follows the player’s standard and action Masslines from latch through same-tick cut', () => {
   const state = stateWith();

@@ -25,7 +25,7 @@ import { CombatDoctrineId, normalizeCombatDoctrineId } from '../ai/combatDoctrin
 import { mountFollowsAimAngle } from '../ai/fireDiscipline.js';
 import { normalizeFactionBehaviorProfile, sameFactionBehaviorProfile, sameStringList } from '../ai/factionBehavior.js';
 import { copySensorContactFields, POOLED_SENSOR_CONTACT } from '../ai/perception.js';
-import { authorizeAIEngagement, isHostileForAI, isOffensiveActionDef, playerGripsFighter, unopposedTeam } from '../ai/engagementAuthority.js';
+import { authorizeAIEngagement, isHostileForAI, isOffensiveActionDef, playerGripsFighter, projectedHostility, unopposedTeam } from '../ai/engagementAuthority.js';
 import { isDynamicPhysicsBodyEntity, writePhysicsControl, writeOwnedPhysicsControl, cancelOwnedPhysicsControl, ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { composeEntityDriveAuthority, driveAuthorityUnavailable } from '../core/flight/driveAuthority.js';
 import { capitalBossOrder } from '../ai/capitalBossOrders.js';
@@ -146,11 +146,11 @@ export const aiPorts = {
       }
       let entry = row.controlEntry;
       if (!entry || entry.entity !== entity || entry.generation !== entity.occupantGeneration) {
-        entry = row.controlEntry = { entity, generation: entity.occupantGeneration, request: null, core: true };
+        entry = row.controlEntry = { entity, generation: entity.occupantGeneration, key: stableId(entity.id), request: null, core: true };
       }
       entry.request = request;
       entry.core = true;
-      this._stageManeuver(entity, stableId(entity.id), entry);
+      this._stageManeuver(entry);
     };
     this._capabilityCache = new WeakMap();
     this._subsystemFractionCacheTick = -1;
@@ -248,9 +248,12 @@ export const aiPorts = {
       return;
     }
 
+    // Pack rows arrive in order. Interleaved producers may not. Order only
+    // the winning requests, once, before the first physical write.
+    if (this._sortPending) order.sort(compareManeuvers);
     const cast = this._cast();
     for (let i = 0; i < order.length; i++) {
-      const key = order[i];
+      const key = order[i].key;
       const entry = pending.get(key);
       if (!entry) continue;
       pending.delete(key);
@@ -371,36 +374,27 @@ export const aiPorts = {
     return { ok: true, helm: 'ai' };
   },
 
-  _stageManeuver(entity, key, entry) {
-    // A reused row can outlive a scripted activity. Only this request's live
-    // lease, attached by _requestActivityManeuver, may cancel this control.
+  _stageManeuver(entry) {
     this._maneuverEntryOwners.delete(entry);
-    if (!this._pendingManeuvers.has(key)) {
-      if (this._pendingManeuvers.size === 0 && this._pendingOrder.length) this._pendingOrder.length = 0;
-      const order = this._pendingOrder;
-      const id = entity.id;
-      // Pack rows arrive sorted. Only interleaved squad/job orders need insertion.
-      const tail = order.length && this._pendingManeuvers.get(order[order.length - 1]);
-      if (!tail || compareIds(tail.entity.id, id) <= 0) order.push(key);
-      else {
-        let lo = 0;
-        let hi = order.length - 1;
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          const other = this._pendingManeuvers.get(order[mid]);
-          if (other && compareIds(other.entity.id, id) <= 0) lo = mid + 1;
-          else hi = mid;
-        }
-        order.splice(lo, 0, key);
-      }
+    const pending = this._pendingManeuvers;
+    const order = this._pendingOrder;
+    if (!pending.size) {
+      order.length = 0;
+      this._sortPending = false;
     }
-    this._pendingManeuvers.set(key, entry);
+    if (!pending.has(entry.key)) {
+      if (!this._sortPending && order.length && compareManeuvers(order[order.length - 1], entry) > 0) {
+        this._sortPending = true;
+      }
+      order.push(entry);
+    }
+    pending.set(entry.key, entry);
   },
 
   _unstageManeuver(key) {
     if (!this._pendingManeuvers.delete(key)) return;
     const order = this._pendingOrder;
-    const at = order.indexOf(key);
+    const at = order.findIndex(entry => entry.key === key);
     if (at >= 0) order.splice(at, 1);
   },
 
@@ -490,18 +484,17 @@ export const aiPorts = {
       return this._rejectManeuver(helm.reason);
     }
     const normalized = normalizeManeuverRequest(request, state.tick);
-    const key = stableId(normalized.entityId);
-    const cast = this._cast();
-    const row = cast ? cast.rowFor(entity) : null;
+    const row = this._cast()?.rowFor(entity);
+    const key = row?.controlEntry?.key ?? stableId(normalized.entityId);
     let entry = row?.controlEntry || this._pendingManeuvers.get(key);
     if (!entry || entry.entity !== entity || entry.generation !== entity.occupantGeneration) {
-      entry = { entity, generation: entity.occupantGeneration, request: null, core: false };
+      entry = { entity, generation: entity.occupantGeneration, key, request: null, core: false };
       if (row) row.controlEntry = entry;
     }
     entry.request = normalized;
     entry.core = false;
     entry.producer = resolvedProducer;
-    this._stageManeuver(entity, key, entry);
+    this._stageManeuver(entry);
     this._diag.acceptedManeuvers++;
     return true;
   },
@@ -570,25 +563,18 @@ export const aiPorts = {
       row.frame.contacts = contacts.sort(contactOrder);
       return row.frame;
     }
+    const frame = live ? row.frame : {};
     if (live) {
-      const frame = row.frame;
       frame.revision++;
       if (frame[NORMALIZED_SENSOR_FRAME_FLAG] !== true) {
         Object.defineProperty(frame, NORMALIZED_SENSOR_FRAME_FLAG, { value: true });
       }
-      frame.tick = tick;
-      frame.self = sensorSelf(state, entity, this._capabilitiesFor(entity, tick), attachmentIndex, freeze, this);
-      frame.contacts = contacts;
-      frame.events = this._recentEventsFor(entity, tick, freeze);
-      return frame;
     }
-    const frame = {
-      tick,
-      self: sensorSelf(state, entity, this._capabilitiesFor(entity, tick), attachmentIndex, freeze, this),
-      contacts,
-      events: this._recentEventsFor(entity, tick, freeze),
-    };
-    return normalizeSensorFrame(frame, entityId, tick);
+    frame.tick = tick;
+    frame.self = sensorSelf(state, entity, this._capabilitiesFor(entity, tick), attachmentIndex, freeze, this);
+    frame.contacts = contacts;
+    frame.events = this._recentEventsFor(entity, tick, freeze);
+    return live ? frame : normalizeSensorFrame(frame, entityId, tick);
   },
 
   _sensorFramesFor(entityIds, tick, options = null) {
@@ -916,11 +902,10 @@ export const aiPorts = {
 function clearIneligibleAIFiringSource(state, helpers, source, demoted = false) {
   let cleared = 0;
   for (const entity of source || EMPTY_ATTACHMENTS) {
-    if (!entity || entity.id === state.playerId || entity.type !== 'ship' || entity.alive === false
-      || !_sameLiveOccupant(state, entity)) continue;
+    if (!entity || entity.id === state.playerId || entity.type !== 'ship' || entity.alive === false) continue;
     const data = entity.data;
-    const intent = (data && data.intent) || entity.intent;
-    if (!intent || (!intent.fire && intent.fireGroup == null)) continue;
+    const intent = data?.intent || entity.intent;
+    if (!intent || (!intent.fire && intent.fireGroup == null) || !_sameLiveOccupant(state, entity)) continue;
     const ai = (data && data.ai) || entity.ai;
     const disabledNonlethalTarget = disabledNonlethalTargetFor(state, entity, ai);
     const teamTwoDisarmed = entity.team === 2
@@ -1219,13 +1204,11 @@ function steeringPlanarRadius(entity) {
   return value;
 }
 
-function sensorSelf(state, entity, capabilities, attachmentIndex = null, freeze = Object.freeze, cacheOwner = null) {
+function sensorSelf(state, entity, capabilities, attachmentIndex, freeze, cacheOwner) {
   const runtime = combatRuntimeFor(state, entity.id);
   const ai = entity.data && entity.data.ai || {};
   const heatMax = positive(runtime && runtime.heatMax, 100);
-  const subsystemFractionView = cacheOwner && typeof cacheOwner._subsystemFractionsFor === 'function'
-    ? cacheOwner._subsystemFractionsFor(entity, runtime)
-    : freeze(subsystemFractions(runtime));
+  const subsystemFractionView = cacheOwner._subsystemFractionsFor(entity, runtime);
   const activity = effectiveActivityForAI(ai);
   const tethered = attachmentsFor(attachmentIndex, entity.id).length > 0;
   const disabled = isDisabled(runtime, entity);
@@ -1509,7 +1492,12 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   const records = row?.contactRecords;
   const dressingBatch = row?.dressingBatch;
   let wing = dressingBatch && !dressingBatch.dirty ? row.request.wing : null;
-  const candidates = wing ? row.request.out : nearbyEntities(state, self, range, cacheOwner._sensorCandidateScratch);
+  // A populated ledger is normal even with no cloaks. Only an established
+  // ghost can make the padded annulus visible to an individual observer.
+  const checkFades = wing ? dressingBatch.activeCloaks.length !== 0 : hasTrackedCloak(state, self.id);
+  const candidates = wing ? row.request.out : queryStepRadius(state, self.pos,
+    checkFades ? paddedSensorRadius(range, stepSpatialCellSize(state)) : range,
+    cacheOwner._sensorCandidateScratch);
   const rangeSq = range * range;
   // Massline cloak: a cloaked ship OUTSIDE
   // its live detection radius is never made a fresh contact, so the brain genuinely
@@ -1581,8 +1569,9 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
       seenTracks ??= observerTracks(state, self.id, cloakNow);
       noteCloakTrackSeen(seenTracks, other, confidence, cloakNow);
     }
-    const hostile = !(wing && neutralTeam != null && neutralTeam === wing.neutralTeam[ci])
-      && isHostileForAI(state, self, other);
+    const hostile = wing
+      ? projectedHostility(state, self, other, neutralTeam, wing.neutralTeam[ci])
+      : isHostileForAI(state, self, other);
     if (targetsOnly && !hostile) continue;
     let base = wing && wing.base[ci];
     if (!base) {
@@ -1596,8 +1585,8 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   }
   // The spatial footprint can no longer contain a ship that has moved away. Its
   // established fix still fades even after the live hull leaves the broad phase.
-  const tracks = state.massline2?.cloakTracks?.get(self.id);
-  if (tracks && (!dressingBatch || dressingBatch.dirty || dressingBatch.activeCloaks.length)) {
+  const tracks = (checkFades || dressingBatch?.dirty) && state.massline2?.cloakTracks?.get(self.id);
+  if (tracks) {
     for (const [targetId, track] of tracks) {
       if (track.lost) continue;
       const other = getEntity(state, targetId);
@@ -1822,7 +1811,9 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
   contact.id = other.id;
   contact.kind = kind;
   contact.team = (slot >= 0 ? store.team[slot] : other.team) ?? null;
-  contact.classification = classificationFor(other);
+  const role = data?.scenarioRole || data?.role || data?.archetype;
+  contact.classification = role ? String(role) : other.type === 'ship' && other.factionId
+    ? other.factionId + '_ship' : String(other.type || 'unknown');
   contact.radius = positive(slot >= 0 ? store.radius[slot] : other.radius, 0);
   contact.planarRadius = slot >= 0 ? contact.radius : steeringPlanarRadius(other);
   contact.targetId = data?.combat ? data.combat.targetId : null;
@@ -1830,13 +1821,13 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
   contact.disabled = disabled;
   contact.tumbling = !!runtime && isTumbling(state, other);
   contact.tethered = tethered;
-  contact.objectiveValue = objectiveValueFor(other);
+  contact.objectiveValue = other.type === 'pickup' ? 0.7 : Math.max(0, finite(data?.objectiveValue));
   contact.fortifyTarget = data?.swarmFortify?.schemaVersion === 1;
   if (!row?.base || row.mass !== other.mass) {
     contact.massClass = Math.max(1, Math.round(Math.log2(positive(other.mass, 1) + 1)));
     if (row) row.mass = other.mass;
   }
-  return writeOperationalBands(contact, state, other, tethered, disabled);
+  return writeOperationalBands(contact, state, other, tethered, disabled, data);
 }
 
 function appendAttachmentContacts(state, self, range, confidenceScale, attachments, freeze, out, batch) {
@@ -2083,15 +2074,15 @@ function paddedSensorRadius(range, cell) {
   return Math.SQRT2 * (range + cell);
 }
 
-function nearbyEntities(state, self, range, scratch) {
-  // The center query already tests the exact range. Only established tracks
-  // can emit a ghost from the padded cell corners before another visible contact.
-  const tracks = state.massline2?.cloakTracks?.get(self.id);
-  const radius = tracks?.size
-    ? paddedSensorRadius(range, stepSpatialCellSize(state)) : range;
-  return queryStepRadius(state, self.pos, radius, scratch || []);
+function hasTrackedCloak(state, observerId) {
+  const tracks = state.massline2?.cloakTracks?.get(observerId);
+  if (tracks) for (const [targetId, track] of tracks) {
+    if (track.lost) continue;
+    const target = getEntity(state, targetId);
+    if (target?.alive && hasActiveCloakRuntime(state, target)) return true;
+  }
+  return false;
 }
-
 
 // Circumscribed circle of a padded-disc bounding box (the enclosure the old
 // whole-wing union used, per group).
@@ -2246,11 +2237,13 @@ function matchesRosterMember(snap, entity, ai, owner, tick, pass) {
   return true;
 }
 
-function writeOperationalBands(out, state, entity, tethered, disabled) {
-  const mass = operationalMassFor(state, entity);
-  const maxSpeed = positive(entity && entity.maxSpeed, positive(entity && entity.flightModel && entity.flightModel.maxSpeed, 0));
-  const turnRate = positive(entity && entity.turnRate, positive(entity && entity.flightModel && entity.flightModel.maxYawRate, 0));
-  const cargoMass = cargoMassFor(state, entity);
+function writeOperationalBands(out, state, entity, tethered, disabled, data = entity.data) {
+  const derivedMass = entity.id === state.playerId ? data?.derived?.operationalMass : null;
+  const mass = Number.isFinite(derivedMass) ? Math.max(1, derivedMass)
+    : positive(entity.mass, 0) || positive(entity.physicsBody?.mass, 1);
+  const maxSpeed = positive(entity.maxSpeed, 0) || positive(entity.flightModel?.maxSpeed, 0);
+  const turnRate = positive(entity.turnRate, 0) || positive(entity.flightModel?.maxYawRate, 0);
+  const cargoMass = finite(data?.cargoMass, finite(data?.derived?.cargoMass));
   out.operationalMassBand = mass < 40 ? 'light' : mass < 140 ? 'medium' : mass < 700 ? 'heavy' : 'capital';
   out.mobilityBand = maxSpeed >= 135 || turnRate >= 2 ? 'high' : (maxSpeed > 0 && maxSpeed < 80) || (turnRate > 0 && turnRate < 0.8) ? 'low' : 'medium';
   out.cargoBand = cargoMass < 1 ? 'empty' : cargoMass < 10 ? 'light' : cargoMass < 40 ? 'valuable' : 'rich';
@@ -2308,21 +2301,6 @@ function packOrbitRingFor(state, entity, ai) {
     * (1 + PACK_ORBIT_RING_OFFSETS[ring] + jitter * PACK_ORBIT_RING_JITTER);
 }
 
-function operationalMassFor(state, entity) {
-  if (!entity) return 1;
-  if (state && entity.id === state.playerId) {
-    const derived = entity.data && entity.data.derived;
-    if (Number.isFinite(derived && derived.operationalMass)) return Math.max(1, derived.operationalMass);
-  }
-  return positive(entity.mass, positive(entity.physicsBody && entity.physicsBody.mass, 1));
-}
-
-function cargoMassFor(state, entity) {
-  if (!entity) return 0;
-  const data = entity.data || {};
-  return Math.max(0, finite(data.cargoMass, finite(data.derived && data.derived.cargoMass)));
-}
-
 function combatRuntimeFor(state, entityId) {
   return state.combat && state.combat.entities && state.combat.entities[entityId] || null;
 }
@@ -2371,19 +2349,6 @@ function contactKindFor(entity) {
     if (!ghost) return ContactKind.HAZARD;
   }
   return null;
-}
-
-function classificationFor(entity) {
-  const role = entity.data && (entity.data.scenarioRole || entity.data.role || entity.data.archetype);
-  if (role) return String(role);
-  if (entity.type === 'ship' && entity.factionId) return `${entity.factionId}_ship`;
-  return String(entity.type || 'unknown');
-}
-
-function objectiveValueFor(entity) {
-  if (entity.type === 'pickup') return 0.7;
-  if (entity.data && entity.data.objectiveValue != null) return Math.max(0, finite(entity.data.objectiveValue));
-  return 0;
 }
 
 // A pack pilot steers from a player fix, even when the score owns its guns.
@@ -2502,6 +2467,10 @@ function distance2(a, b) {
 
 function confidenceFor(distance, range, confidenceScale) {
   return clamp((1 - distance / Math.max(1, range)) * confidenceScale, 0.1, 1);
+}
+
+function compareManeuvers(a, b) {
+  return compareIds(a.entity.id, b.entity.id);
 }
 
 function compareIds(a, b) {
