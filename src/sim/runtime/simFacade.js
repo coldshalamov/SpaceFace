@@ -1418,7 +1418,14 @@ export function applyDomainPathUpdate(domains, u, touched) {
     node = next;
   }
   const last = u.segs[u.segs.length - 1];
-  node[last] = deepAssignInPlace(node[last], u.v, touched);
+  if (u.removed) {
+    // Combat-table deltas preserve the identities of all surviving row objects.
+    const rows = node[last];
+    for (const id of u.removed) delete rows[id];
+    for (const id of Object.keys(u.v)) rows[id] = deepAssignInPlace(rows[id], u.v[id], touched);
+  } else {
+    node[last] = deepAssignInPlace(node[last], u.v, touched);
+  }
 }
 
 // Facade accessor — the post-flip stand-in for `state.<key>` /

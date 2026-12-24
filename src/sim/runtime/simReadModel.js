@@ -1151,6 +1151,38 @@ export function createDomainDiffer(options = {}) {
     return metadata;
   }
 
+  // Combat rows are independent. Sign on the table's original cadence and keep
+  // the same full-table probe, but clone and transmit only changed combatants.
+  // The first publication and explicit replays always replace the entire table.
+  function signCombatRows(node, rows) {
+    const fresh = !node.combatRows || node.lastSign < 0;
+    const prior = fresh ? new Map() : node.combatRows;
+    let bytes = 4, patch = null; // o:{}
+    const ids = Object.keys(rows);
+    for (const id of ids) {
+      const row = rows[id];
+      const { h1, h2, h3, len } = hashDomainValue(row, hashScratch);
+      const old = prior.get(id);
+      const keySize = old?.keySize ?? JSON.stringify(id).length + 1;
+      bytes += (bytes === 4 ? 0 : 1) + keySize + len;
+      if (old && old.h1 === h1 && old.h2 === h2 && old.h3 === h3 && old.len === len) continue;
+      prior.set(id, { h1, h2, h3, len, keySize });
+      if (fresh) continue;
+      patch ??= { segs: node.segs, v: {}, removed: [], bytes: 4 };
+      patch.v[id] = cloneDomainValue(row, cloneScratch);
+      patch.bytes += keySize + len + (patch.bytes === 4 ? 0 : 1);
+    }
+    if (prior.size > ids.length) for (const [id, old] of prior) {
+      if (Object.hasOwn(rows, id)) continue;
+      prior.delete(id);
+      patch ??= { segs: node.segs, v: {}, removed: [], bytes: 4 };
+      patch.removed.push(id);
+      patch.bytes += old.keySize;
+    }
+    node.combatRows = prior;
+    return { bytes, fresh, patch };
+  }
+
   function walk(node, v, tick, updates, stats, npcJobsRevision, runContext, state,
     walkSegs = node.segs) {
     const path = node.path;
@@ -1184,6 +1216,7 @@ export function createDomainDiffer(options = {}) {
           node.h3 = 0;
         }
       }
+      if (node.combatRows) node.combatRows = null;
       node.leaf = false;
       // Cable admission, cuts and history pruning must accompany this tick's bodies. Unlike
       // cold domain inventories, this bounded table cannot wait ten replies to enumerate.
@@ -1286,9 +1319,17 @@ export function createDomainDiffer(options = {}) {
       node.urgentSign = false;
       return;
     }
-    hashDomainValue(pv, hashScratch);
-    const sigLen = hashScratch.len;
-    const changed = node.lastSign < 0 || sigLen !== node.bytes
+    const roster = path === 'combat.entities' && isCanonicalObject(pv)
+      ? signCombatRows(node, pv) : null;
+    if (!roster) {
+      if (node.combatRows) {
+        node.combatRows = null;
+        node.lastSign = -1;
+      }
+      hashDomainValue(pv, hashScratch);
+    }
+    const sigLen = roster ? roster.bytes : hashScratch.len;
+    const changed = roster ? roster.fresh || !!roster.patch : node.lastSign < 0 || sigLen !== node.bytes
       || hashScratch.h1 !== node.h1 || hashScratch.h2 !== node.h2 || hashScratch.h3 !== node.h3;
     stats.signedBytes += sigLen;
     node.urgentSign = false;
@@ -1313,11 +1354,12 @@ export function createDomainDiffer(options = {}) {
       // this pass's updates. The seen map never survives the pass, so
       // mutated-in-place content is re-cloned next pass and clones never
       // alias across publications; each clone stays detached from live state.
-      updates.push({ segs, v: cloneDomainValue(pv, cloneScratch), bytes: sigLen });
-      stats.shipBytes += sigLen;
+      const update = roster?.patch ?? { segs, v: cloneDomainValue(pv, cloneScratch), bytes: sigLen };
+      updates.push(update);
+      stats.shipBytes += update.bytes;
       stats.ships++;
-      if (sigLen > DOMAIN_SHIP_CAP_BYTES && stats.oversize.length < 32) {
-        stats.oversize.push({ path, bytes: sigLen, tick });
+      if (update.bytes > DOMAIN_SHIP_CAP_BYTES && stats.oversize.length < 32) {
+        stats.oversize.push({ path, bytes: update.bytes, tick });
       }
     }
   }

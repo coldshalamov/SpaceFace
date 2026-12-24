@@ -125,3 +125,44 @@ test('a due scalar leaf retains exact signature bytes and publishes signed zero 
   assert.deepEqual(find(due(7)), { segs, v: 0, bytes: 3 });
   assert.equal(slot.digest, initialDigest);
 });
+
+test('combat table sends one roster, then preserves retained rows across corrections, recycling and full replay', () => {
+  configureDomainMirroring({});
+  const state = { combat: { entities: {} } };
+  const rows = state.combat.entities;
+  for (let id = 1; id <= 48; id++) rows[id] = { entityId: id, heat: 2, statuses: {}, occupantGeneration: 1 };
+  const diff = createDomainDiffer({ probe: true });
+  const mirror = new Map();
+  const checker = createDomainProbeChecker(mirror);
+  let tick = 0;
+  function publish(republish = false) {
+    diff.invalidateSubtree('combat.entities', { republish });
+    const { updates, probe } = diff.diff(state, tick++);
+    for (const update of structuredClone(updates)) applyDomainPathUpdate(mirror, update, new Set());
+    assert.deepEqual(checker.consume(probe).events, []);
+    assert.deepEqual(mirror.get('combat').entities, state.combat.entities);
+    return updates.find(u => u.segs.join('.') === 'combat.entities');
+  }
+
+  const initial = publish();
+  const roster = mirror.get('combat').entities;
+  const retained = roster[3];
+  assert.equal(publish(), undefined);
+  rows[3].statuses.ion = { until: 8 };
+  delete rows[1];
+  rows[51] = { heat: 8, occupantGeneration: 2 };
+  const delta = publish();
+  assert.deepEqual(delta.removed, ['1']);
+  assert.deepEqual(Object.keys(delta.v), ['3', '51']);
+  assert.ok(delta.bytes < initial.bytes / 4);
+  assert.equal(roster[3], retained);
+  rows[3] = { heat: 9, occupantGeneration: 3 };
+  publish();
+  assert.equal(publish(true).removed, undefined);
+  state.combat.entities = null;
+  publish();
+  state.combat.entities = {};
+  publish();
+  state.combat.entities = null;
+  publish();
+});
