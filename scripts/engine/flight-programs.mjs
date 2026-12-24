@@ -2,7 +2,7 @@
 // procedural effects. Group by shader interface, never by material name, object ID or traversal order.
 import { readFile } from 'node:fs/promises';
 import { PLACE_CATALOG } from '../lib/cookedPlaces.mjs';
-import { readFileSync, openSync, readSync, closeSync, existsSync } from 'node:fs';
+import { readFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -167,21 +167,40 @@ export function buildEffects(recipes) {
 // The built-in families use stock Three chunks with authored inserts. Weave
 // only the inserts into a shared body. Never duplicate the lighting loop.
 // Locate matching lines around each hook (including edits to non-chunk GLSL).
-function inserts(before,after) {
-  const a=before.split('\n'), b=after.split('\n'), result=[];
-  function compare(x,y,i,j) {
-    while(x<y&&i<j&&a[x]===b[i]){x++;i++}
-    while(x<y&&i<j&&a[y-1]===b[j-1]){y--;j--}
-    if(x===y&&i===j)return;
-    let best=0,at=0,bt=0;
-    for(let m=x;m<y;m++)for(let n=i;n<j;n++)if(a[m]===b[n]&&a[m].trim()){
-      let k=1;while(m+k<y&&n+k<j&&a[m+k]===b[n+k])k++;
-      if(k>best){best=k;at=m;bt=n}
+function inserts(a, source) {
+  const b = source.split('\n'), result = [];
+  let positions;
+  function compare(x, y, i, j) {
+    while (x < y && i < j && a[x] === b[i]) { x++; i++; }
+    while (x < y && i < j && a[y - 1] === b[j - 1]) { y--; j--; }
+    if (x === y && i === j) return;
+    // Index only the unmatched middle. Visit equal nonblank anchors in
+    // source order so equal-length matches keep their original tie break.
+    if (!positions && x < y && i < j) {
+      positions = new Map();
+      for (let n = i; n < j; n++) {
+        if (!b[n].trim()) continue;
+        if (!positions.has(b[n])) positions.set(b[n], []);
+        positions.get(b[n]).push(n);
+      }
     }
-    if(!best){result.push([x,y,b.slice(i,j).join('\n')]);return}
-    compare(x,at,i,bt);compare(at+best,y,bt+best,j)
+    let best = 0, at = 0, bt = 0;
+    for (let m = x; m + best < y && best < j - i; m++) {
+      const matches = positions.get(a[m]);
+      if (!matches) continue;
+      for (const n of matches) {
+        if (n < i) continue;
+        if (n + best >= j) break;
+        let k = 1;
+        while (m + k < y && n + k < j && a[m + k] === b[n + k]) k++;
+        if (k > best) { best = k; at = m; bt = n; }
+      }
+    }
+    if (!best) { result.push([x, y, b.slice(i, j).join('\n')]); return; }
+    compare(x, at, i, bt);
+    compare(at + best, y, bt + best, j);
   }
-  compare(0,a.length,0,b.length);
+  compare(0, a.length, 0, b.length);
   return result;
 }
 
@@ -222,14 +241,21 @@ function surfaceBody(p, stage) {
 }
 
 function weave(modes, stage) {
-  const sources = modes.map(p => surfaceBody(p, stage));
+  const bodies = new Map();
+  const sources = modes.map(p => {
+    if (!bodies.has(p[stage])) bodies.set(p[stage], surfaceBody(p, stage));
+    return bodies.get(p[stage]);
+  });
   const base = sources.reduce((a, b) => a.length <= b.length ? a : b);
   const lines = base.split('\n');
   const main = lines.findIndex(line => line.includes('void main'));
   if (main < 0) throw Error('shader has no entry');
   const changes = new Map();
+  const patches = new Map();
   for (const [mode, source] of sources.entries()) {
-    for (const [start, end, text] of inserts(base, source)) {
+    if (source === base) continue;
+    if (!patches.has(source)) patches.set(source, inserts(lines, source));
+    for (const [start, end, text] of patches.get(source)) {
       if (!changes.has(start)) changes.set(start, { end, alternatives: new Map() });
       const slot = changes.get(start);
       if (slot.end !== end) throw Error('overlapping inserts at ' + lines[start]);
@@ -353,13 +379,20 @@ function canonicalRecipeInput(recipe = {}) {
 
 /** A changed recipe, ABI, capability profile or generator invalidates this fingerprint; generated output does not feed it. */
 export function recipesFingerprint(recipes = [], options = {}) {
-  const rows = recipes.map(canonicalRecipeInput).map(row => JSON.stringify(row)).sort();
-  return sha256(JSON.stringify({
+  const rows = recipes.map(recipe => JSON.stringify(canonicalRecipeInput(recipe))).sort();
+  // Stream the same canonical JSON, including the escaping of each recipe
+  // string, instead of allocating another complete copy of every shader.
+  const header = JSON.stringify({
     abi: options.abi || FLIGHT_PROGRAM_ABI,
     generator: options.generator || GENERATOR_SOURCE_SHA,
     profiles: options.profiles || null,
-    recipes: rows,
-  }));
+  });
+  const hash = createHash('sha256').update(header.slice(0, -1)).update(',"recipes":[');
+  for (let i = 0; i < rows.length; i++) {
+    if (i) hash.update(',');
+    hash.update(JSON.stringify(rows[i] ?? null));
+  }
+  return hash.update(']}').digest('hex');
 }
 export const flightCollectionFingerprint = recipesFingerprint;
 
@@ -526,26 +559,28 @@ export function createCaptureRenderer(THREE, profile, factory, options = {}) {
     materialFamily: new Map(),
     links: 0,
   };
-  const shaderSrc = new WeakMap();
-  const attached = new WeakMap();
-  const VERTEX = gl.VERTEX_SHADER;
-  const FRAGMENT = gl.FRAGMENT_SHADER;
-  gl.createShader = type => ({ type });
-  gl.shaderSource = (shader, source) => { shaderSrc.set(shader, source); };
-  gl.attachShader = (program, shader) => {
-    const pair = attached.get(program) || {};
-    pair[shader.type] = shaderSrc.get(shader);
-    attached.set(program, pair);
-  };
+  // Baking only needs source hashes for descriptor passes. Recipe collection,
+  // background setup and profile validation consume link counts alone. The
+  // exported capture API still retains the exact shader pairs for diagnostics.
+  const capture = !options.bake || options.descriptors;
+  if (capture) {
+    gl.shaderSource = (shader, source) => { shader.source = source; };
+    gl.attachShader = (program, shader) => { program[shader.type] = shader.source; };
+    gl.deleteShader = shader => { shader.source = null; };
+  }
+  const VERTEX = gl.VERTEX_SHADER, FRAGMENT = gl.FRAGMENT_SHADER;
   gl.linkProgram = program => {
     state.links++;
-    const pair = attached.get(program) || {};
-    const vertex = pair[VERTEX], fragment = pair[FRAGMENT];
+    if (!capture) return true;
+    const vertex = program[VERTEX], fragment = program[FRAGMENT];
+    if (options.bake) program[VERTEX] = program[FRAGMENT] = null;
     if (vertex && fragment) {
-      const key = createHash('sha256').update(JSON.stringify([vertex, fragment])).digest('hex');
+      const key = sha256(JSON.stringify([vertex, fragment]));
       const prev = state.sources.get(key);
       if (!prev) {
-        state.sources.set(key, { key, vertex, fragment, recipe: state.pendingRecipe, pass: state.pass });
+        const row = { key, recipe: state.pendingRecipe, pass: state.pass };
+        if (!options.bake) { row.vertex = vertex; row.fragment = fragment; }
+        state.sources.set(key, row);
       } else if (!prev.recipe && state.pendingRecipe) {
         prev.recipe = state.pendingRecipe;
         prev.pass = state.pass;
@@ -554,15 +589,32 @@ export function createCaptureRenderer(THREE, profile, factory, options = {}) {
     state.pendingRecipe = null;
     return true;
   };
+  // Keep the real shader strings as the map keys. Serializing the complete
+  // shader pair for every material duplicates many kilobytes per binding.
+  const recipeVariants = options.bake && options.recipes ? new Map() : null;
+  function firstRecipe(vertex, fragment, defines) {
+    if (!recipeVariants) {
+      const key = JSON.stringify([vertex, fragment, defines]);
+      if (state.recipeKeys.has(key)) return false;
+      state.recipeKeys.add(key);
+      return true;
+    }
+    let fragments = recipeVariants.get(vertex ?? null);
+    if (!fragments) recipeVariants.set(vertex ?? null, fragments = new Map());
+    let variants = fragments.get(fragment ?? null);
+    if (!variants) fragments.set(fragment ?? null, variants = new Set());
+    const key = JSON.stringify(defines ?? null);
+    if (variants.has(key)) return false;
+    variants.add(key);
+    return true;
+  }
   const wrapped = {
     ...factory,
     onBinding() {},
     bind(p, existing, sourceKey) {
       if (options.recipes && !existing) {
         const { vertexShader, fragmentShader, defines, shaderID, shaderType } = p;
-        const k = JSON.stringify([vertexShader, fragmentShader, defines]);
-        if (!state.recipeKeys.has(k)) {
-          state.recipeKeys.add(k);
+        if (firstRecipe(vertexShader, fragmentShader, defines)) {
           state.recipes.push({
             vertexShader, fragmentShader, defines: defines || {}, shaderID, shaderType,
             uniforms: Object.keys(p.uniforms || {}),
@@ -570,7 +622,7 @@ export function createCaptureRenderer(THREE, profile, factory, options = {}) {
         }
       }
       const result = factory.bind(p, existing, sourceKey);
-      if (options.descriptors && !existing && captureCurrentMaterial) {
+      if (options.descriptors && !existing && captureCurrentMaterial && (!options.bake || options.families)) {
         if (p.flightEffect) state.materialFamily.set(captureCurrentMaterial, { kind: 'effect', family: p.flightEffect.name });
         else if (p.flightSurface) state.materialFamily.set(captureCurrentMaterial, { kind: 'surface', family: p.flightSurface });
       }
@@ -643,36 +695,21 @@ function geometryForScenario(THREE, scenario, extra = {}) {
   return g;
 }
 
-function objectForScenario(THREE, scenario, layout = 'native', batchedGeometry = null) {
+function objectForScenario(THREE, scenario, layout, shapes) {
   const material = scenario.material;
-  const geo = geometryForScenario(THREE, scenario, scenario.geometryFlags || {});
   if (material.isSpriteMaterial || scenario.kind === 'sprite') return new THREE.Sprite(material);
   if (material.isPointsMaterial || scenario.kind === 'points') {
-    const g = scenario.geometry || geometryForScenario(THREE, scenario, { normal: false, uv: true });
+    const g = scenario.geometry || (shapes.points ??= geometryForScenario(THREE, {}, { normal: false }));
     return new THREE.Points(g, material);
   }
   if (scenario.kind === 'line') {
-    const g = scenario.geometry || geometryForScenario(THREE, scenario, { normal: false, uv: false });
+    const g = scenario.geometry || (shapes.line ??= geometryForScenario(THREE, {}, { normal: false, uv: false }));
     return new THREE.Line(g, material);
   }
-  if (layout === 'instanced') {
-    const mesh = new THREE.InstancedMesh(geo, material, 1);
-    mesh.count = 1;
-    mesh.setMatrixAt(0, new THREE.Matrix4());
-    if (scenario.instancingColor) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
-    return mesh;
-  }
   if (layout === 'batched') {
-    const batchGeo = batchedGeometry || (() => {
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
-      g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
-      g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
-      g.setAttribute('tangent', new THREE.Float32BufferAttribute([1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1], 4));
-      g.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 4));
-      g.setIndex([0, 1, 2]);
-      return g;
-    })();
+    const batchGeo = shapes.batch ??= geometryForScenario(THREE, {}, {
+      tangent: true, color: true, colorSize: 4,
+    }).setIndex([0, 1, 2]);
     const mesh = new THREE.BatchedMesh(1, 4, 6, material);
     // The crowd's batches carry their finish in a palette, never a batch colour.
     const coloured = scenario.layout !== 'instance';
@@ -686,6 +723,14 @@ function objectForScenario(THREE, scenario, layout = 'native', batchedGeometry =
     if (coloured && mesh._colorsTexture === null) {
       mesh._colorsTexture = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
     }
+    return mesh;
+  }
+  const geo = scenario.geometry || (scenario.geometryFlags
+    ? geometryForScenario(THREE, scenario, scenario.geometryFlags)
+    : shapes.mesh ??= geometryForScenario(THREE, {}));
+  if (layout === 'instanced') {
+    const mesh = new THREE.InstancedMesh(geo, material, 1);
+    if (scenario.instancingColor) mesh.setColorAt(0, new THREE.Color(1, 1, 1));
     return mesh;
   }
   return new THREE.Mesh(geo, material);
@@ -714,28 +759,20 @@ function layoutsForScenario(scenario) {
 export function runCapturePass(THREE, profile, factory, scenarios, options = {}) {
   const { renderer, state } = createCaptureRenderer(THREE, profile, factory, {
     recipes: options.recipes === true, descriptors: options.descriptors !== false,
+    bake: options.bake, families: options.families,
   });
   const { scene, camera } = options.noLights
     ? { scene: new THREE.Scene(), camera: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) }
     : lightingScene(THREE, profile);
-  let batchedGeometry = null;
+  const shapes = {};
   const target = options.offscreen ? new THREE.WebGLRenderTarget(4, 4) : null;
   const restoredVisibility = [];
   const addScenario = (scenario, layout) => {
-    if (layout === 'batched' && !batchedGeometry) {
-      batchedGeometry = new THREE.BufferGeometry();
-      batchedGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
-      batchedGeometry.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
-      batchedGeometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
-      batchedGeometry.setAttribute('tangent', new THREE.Float32BufferAttribute([1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1], 4));
-      batchedGeometry.setAttribute('color', new THREE.Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], 4));
-      batchedGeometry.setIndex([0, 1, 2]);
-    }
     if (scenario.material && scenario.material.visible === false) {
       restoredVisibility.push(scenario.material);
       scenario.material.visible = true;
     }
-    const obj = scenario.object || objectForScenario(THREE, scenario, layout, batchedGeometry);
+    const obj = scenario.object || objectForScenario(THREE, scenario, layout, shapes);
     obj.position.set(0, 0, -5);
     obj.frustumCulled = false;
     if (obj.name === '') obj.name = scenario.label || scenario.source || '';
@@ -749,7 +786,12 @@ export function runCapturePass(THREE, profile, factory, scenarios, options = {})
   if (target) renderer.setRenderTarget(target);
   state.pass = options.pass || (options.offscreen ? 'offscreen' : 'screen');
   try {
-    renderer.compile(scene, camera);
+    const materials = renderer.compile(scene, camera);
+    // Shared materials survive into the next pass. Detach only this context's
+    // callbacks, without disposing them or firing application listeners.
+    if (options.bake) for (const listener of renderer.properties.spacefaceDisposeListeners.materials) {
+      for (const material of materials) material.removeEventListener('dispose', listener);
+    }
   } catch (error) {
     state.compileError = error;
   } finally {
@@ -757,6 +799,12 @@ export function runCapturePass(THREE, profile, factory, scenarios, options = {})
   }
   if (target) renderer.setRenderTarget(null);
   captureCurrentMaterial = null;
+  if (options.bake) {
+    target?.dispose();
+    renderer.dispose();
+    if (state.compileError) throw state.compileError;
+    return { state, sources: state.sources.values() };
+  }
   return { renderer, state, sources: [...state.sources.values()] };
 }
 
@@ -800,7 +848,7 @@ function runShadowDepthPass(THREE, profile, factory) {
   let compileError = null;
   for (const caster of shadowCasters(THREE)) {
     const { renderer, state } = createCaptureRenderer(THREE, profile, factory, {
-      recipes: false, descriptors: true,
+      bake: true, recipes: false, descriptors: true,
     });
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -821,6 +869,7 @@ function runShadowDepthPass(THREE, profile, factory) {
     } catch (error) {
       compileError ??= error;
     }
+    renderer.dispose();
     for (const source of state.sources.values()) {
       if (source.recipe?.shaderID === 'depth' && !sources.has(source.key)) sources.set(source.key, source);
     }
@@ -836,7 +885,7 @@ async function runEnvironmentPass(THREE, profile, factory) {
     createSpaceReflectionEnvironment, SPACE_REFLECTION_PMREM_CUBE_SIZE, SPACE_REFLECTION_PMREM_SIGMA_RADIANS,
   } = await import('../../src/render/spaceReflectionEnvironment.js');
   const { renderer, state } = createCaptureRenderer(THREE, profile, factory, {
-    recipes: false, descriptors: true,
+    bake: true, recipes: false, descriptors: true,
   });
   state.pass = 'environment';
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -862,22 +911,27 @@ async function runEnvironmentPass(THREE, profile, factory) {
     reflection.dispose?.();
     pmrem.dispose();
     equirect.dispose();
+    renderer.dispose();
   }
-  return { renderer, state, sources: [...state.sources.values()] };
+  return { state, sources: state.sources.values() };
 }
 
-async function readGlbJsonSync(THREE, path) {
-  let fd;
-  try {
-    fd = openSync(path, 'r');
-    const head = Buffer.alloc(20);
-    if (readSync(fd, head, 0, 20, 0) < 20) return null;
-    if (head.toString('ascii', 0, 4) !== 'glTF') return null;
-    const len = head.readUInt32LE(12);
-    const buf = Buffer.alloc(len);
-    readSync(fd, buf, 0, len, 20);
-    return JSON.parse(buf.toString('utf8').trim());
-  } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
+// The table needs only each GLB's leading JSON chunk. Reuse one buffer
+// across the sorted package scan and drop it before composing the cast.
+function glbJsonReader() {
+  const head = Buffer.allocUnsafe(20);
+  let bytes = Buffer.allocUnsafe(16384);
+  return path => {
+    let fd;
+    try {
+      fd = openSync(path, 'r');
+      if (readSync(fd, head, 0, 20, 0) !== 20 || head.toString('ascii', 0, 4) !== 'glTF') return null;
+      const len = head.readUInt32LE(12);
+      if (len > bytes.length) bytes = Buffer.allocUnsafe(len);
+      if (readSync(fd, bytes, 0, len, 20) !== len) return null;
+      return JSON.parse(bytes.toString('utf8', 0, len).trim());
+    } catch { return null; } finally { if (fd !== undefined) closeSync(fd); }
+  };
 }
 
 function tokenForAsset(assetId, key, rockFamily) {
@@ -1004,18 +1058,26 @@ export async function buildSwarmCast(repoRoot = REPO_ROOT, { enemyIds = null, st
 
   const loaders = [];
   const records = new Map();
+  const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  const blank = (_source, done) => done(new THREE.CompressedTexture([], 4, 4));
+  parser.setKTX2Loader({ parse: blank, load: blank });
+  parser.register(registerEmbeddedKtx2Textures);
+  // A package loader lives until all the captures finish. Keep the file
+  // buffer local to the decode so the loader never pins the GLB as well.
+  async function decode(url) {
+    const bytes = await readFile(url);
+    const buffer = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
+      ? bytes.buffer : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    return parser.parseAsync(buffer, '');
+  }
   const loadPackage = async file => {
     const row = lookupAsset(file);
     if (!row?.metadataUrl) throw new Error(`Swarm cast: no render package for ${file}`);
     const url = pathToFileURL(resolve(repoRoot, row.metadataUrl));
     const metadata = JSON.parse(await readFile(url, 'utf8'));
-    const bytes = await readFile(new URL(metadata.render.uri, url));
-    const parser = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const blank = (_source, done) => done(new THREE.CompressedTexture([], 4, 4));
-    parser.setKTX2Loader({ parse: blank, load: blank });
-    parser.register(registerEmbeddedKtx2Textures);
+    const glb = new URL(metadata.render.uri, url);
     const loader = createRenderPackageLoader({
-      loadGlb: () => parser.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), ''),
+      loadGlb: () => decode(glb),
       prepareDecoded: (decoded, meta, _, plan) => prepareRenderPackageBlueprint(row, decoded, meta, { plan }),
     });
     loaders.push(loader);
@@ -1068,6 +1130,7 @@ export async function buildSwarmCast(repoRoot = REPO_ROOT, { enemyIds = null, st
     }
   } finally {
     if (previousSelf === undefined) delete globalThis.self;
+    records.clear();
   }
 
   // Every rock a round can put on the floor: each common-rock bucket, the metal and crystal stones,
@@ -1153,6 +1216,9 @@ export async function collectCrowdScenarios(repoRoot, { foundryLighting, disposa
   for (const ship of bodies) bindEnvironmentToStandardMaterials(ship.root, sky);
   const reflectiveByGroup = new Map();
   for (const [group, ships] of groups) reflectiveByGroup.set(group, crowdProgramLayouts(ships.map(ship => ship.root), { foundry: hall }));
+  // The private cast has yielded both carrier sets. Only a caller-supplied
+  // cast (room census) needs to keep the entire assembled ship graph.
+  if (!givenCast) cast.ships.length = cast.wrecks.length = 0;
   const rocks = cast.rockDraws();
   const releaseRockLight = hall.tintExemplars(rocks);
   disposables.push(
@@ -1232,10 +1298,9 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
   const { makeEnemySpawnSpec } = await import('../../src/systems/enemySpawnSpec.js');
 
   const seen = new Set();
+  const readGlbJson = glbJsonReader();
   for (const [key, row] of entries) {
-    const glbPath = resolve(repoRoot, row.releaseGlb);
-    if (!existsSync(glbPath)) continue;
-    const gltf = await readGlbJsonSync(THREE, glbPath);
+    const gltf = readGlbJson(resolve(repoRoot, row.releaseGlb));
     if (!gltf) continue;
     const assetMeta = gltf.asset?.extras?.spacefaceAsset || {};
     if (assetMeta.lod && /^lod[1-9]/i.test(String(assetMeta.lod)) && /-lod\d+$/i.test(key)) continue;
@@ -1274,17 +1339,9 @@ async function collectAuthoredScenarios(THREE, repoRoot, { places = null, foundr
       if (seen.has(signature)) continue;
       seen.add(signature);
       const material = createGltfMaterial(THREE, record, flags);
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
-      geometry.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
-      if (flags.uv || Object.keys(record.pbrMetallicRoughness?.baseColorTexture || {}).length) {
-        geometry.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1], 2));
-      }
-      if (flags.tangent) geometry.setAttribute('tangent', new THREE.Float32BufferAttribute([1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1], 4));
-      if (flags.color) {
-        geometry.setAttribute('color', new THREE.Float32BufferAttribute(
-          new Array(3 * flags.colorSize).fill(1), flags.colorSize));
-      }
+      const geometry = geometryForScenario(THREE, {}, {
+        ...flags, uv: flags.uv || Object.keys(record.pbrMetallicRoughness?.baseColorTexture || {}).length > 0,
+      });
       const mesh = new THREE.Mesh(geometry, material);
       const root = new THREE.Group();
       root.add(mesh);
@@ -1857,10 +1914,11 @@ function descriptorLayout(descriptor = {}) {
 
 function verifyCapabilityProfile(THREE, profile, factory) {
   const { renderer, state } = createCaptureRenderer(THREE, profile, factory, {
-    recipes: false, descriptors: false,
+    bake: true, recipes: false, descriptors: false,
   });
   const recipes = factory.declaredPrograms(profile);
   const compiled = renderer.compileFlightPrograms(recipes);
+  renderer.dispose();
   if (compiled.length !== recipes.length) {
     throw new Error(`Capability profile ${profile.id}: compiled ${compiled.length} of ${recipes.length} programs`);
   }
@@ -1891,10 +1949,11 @@ export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, 
     try {
     const foundryLighting = await createBakeFoundryLighting(disposables);
     const authored = await collectAuthoredScenarios(THREE, repoRoot, { places, foundryLighting, log });
-    const preRenderer = createCaptureRenderer(THREE, desktop, programTable.flightProgramFactory).renderer;
+    const preRenderer = createCaptureRenderer(THREE, desktop, programTable.flightProgramFactory, { bake: true }).renderer;
     const procedural = await collectProceduralScenarios(THREE, repoRoot, {
       backgroundRenderer: preRenderer, foundryLighting, make2dCanvas, disposables, log,
     });
+    preRenderer.dispose();
     const crowd = await collectCrowdScenarios(repoRoot, { foundryLighting, disposables });
     const scenarios = [...authored, ...procedural, ...crowd];
     if (log) {
@@ -1905,11 +1964,9 @@ export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, 
     if (!scenarios.length) throw new Error('No flight program recipes were collected');
 
     // Pass 1: deduplicated raw recipes (post-hook) through the live factory.
-    const pass1 = runCapturePass(THREE, desktop, programTable.flightProgramFactory, scenarios, {
-      recipes: true, descriptors: false, layoutsFor: () => ['native'],
-    });
-    if (pass1.state.compileError) throw pass1.state.compileError;
-    const recipes = pass1.state.recipes;
+    const recipes = runCapturePass(THREE, desktop, programTable.flightProgramFactory, scenarios, {
+      bake: true, recipes: true, descriptors: false, layoutsFor: () => ['native'],
+    }).state.recipes;
     const effects = buildEffects(recipes);
     const surfaces = buildSurfaces(recipes);
     const fingerprint = recipesFingerprint(recipes, {
@@ -1932,9 +1989,8 @@ export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, 
     const postScreenScenarios = scenarios.filter(s => s.pass === 'post-screen' || s.pass === 'post-both');
 
     const worldPass = runCapturePass(THREE, desktop, candidate, worldScenarios, {
-      descriptors: true, pass: 'offscreen', offscreen: true,
+      bake: true, families: true, pass: 'offscreen', offscreen: true,
     });
-    if (worldPass.state.compileError) throw worldPass.state.compileError;
     const familyByMaterial = worldPass.state.materialFamily;
 
     // Reachable layout combinations for each surface family (no Cartesian product).
@@ -1960,19 +2016,19 @@ export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, 
       }
     }
     const layoutPass = runCapturePass(THREE, desktop, candidate, layoutScenarios, {
-      descriptors: true, pass: 'offscreen', offscreen: true,
+      bake: true, pass: 'offscreen', offscreen: true,
       layoutsFor: scenario => [scenario.layoutTarget],
     });
 
     const distortionPass = runCapturePass(THREE, desktop, candidate, distortionScenarios, {
-      descriptors: true, pass: 'offscreen', offscreen: true, noLights: true,
+      bake: true, pass: 'offscreen', offscreen: true, noLights: true,
     });
     const postOffscreen = runCapturePass(THREE, desktop, candidate, postOffscreenScenarios, {
-      descriptors: true, pass: 'offscreen', offscreen: true, noLights: true,
+      bake: true, pass: 'offscreen', offscreen: true, noLights: true,
       layoutsFor: () => ['native'],
     });
     const postScreen = runCapturePass(THREE, desktop, candidate, postScreenScenarios, {
-      descriptors: true, pass: 'screen', offscreen: false, noLights: true,
+      bake: true, pass: 'screen', offscreen: false, noLights: true,
       layoutsFor: () => ['native'],
     });
     const shadowPass = runShadowDepthPass(THREE, desktop, candidate);
@@ -2047,8 +2103,8 @@ export async function bakeFlightPrograms({ repoRoot = REPO_ROOT, places = null, 
 }
 
 export function flightCollectionSource(recipes, programs = [], options = {}) {
-  const effects = buildEffects(recipes);
-  const surfaces = buildSurfaces(recipes);
+  const effects = options.effects ?? buildEffects(recipes);
+  const surfaces = options.surfaces ?? buildSurfaces(recipes);
   if (options.log) options.log(effects.map(r => r.name + '=' + r.keys.length).join(' '));
   const budget = options.budget ?? FLIGHT_PROGRAM_BUDGET;
   if (programs.length > budget) throw new Error('Flight program budget exceeded: ' + programs.length);

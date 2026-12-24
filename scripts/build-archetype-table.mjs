@@ -510,9 +510,7 @@ export async function cookArchetypeTables({ repoRoot = REPO_ROOT, maxWave, log =
   // family records to every Swarm place closure.
   const { bakeFlightPrograms, flightCollectionSource } = await import('./engine/flight-programs.mjs');
   const bakedPrograms = await bakeFlightPrograms({ repoRoot, places: cookedPlaces, log });
-  files.set(FLIGHT_PROGRAMS_PATH, flightCollectionSource(bakedPrograms.recipes, bakedPrograms.programs, {
-    fingerprint: bakedPrograms.fingerprint, profiles: bakedPrograms.profiles,
-  }));
+  files.set(FLIGHT_PROGRAMS_PATH, flightCollectionSource(bakedPrograms.recipes, bakedPrograms.programs, bakedPrograms));
   const zeroBytesByPreset = Object.fromEntries(Object.values(PRESET_NEED_SETS).map(preset => [preset.id, 0]));
   for (const entry of swarmPlaces) {
     for (const effect of bakedPrograms.effects) {
