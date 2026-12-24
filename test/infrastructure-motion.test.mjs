@@ -88,6 +88,27 @@ test('infrastructure motion: space station habitation centrifuges rotate continu
   assert.notEqual(r2, r2After, 'secondary ring 2 counter-rotated');
 });
 
+test('bare station props skip spin work but still pick up a newly attached ring', () => {
+  const tracker = createInfrastructureMotionTracker();
+  const mesh = { userData: {}, children: [] };
+  let sizeReads = 0;
+  const station = { id: 'bare_prop', get radius() { sizeReads++; return 60; } };
+  tracker.updateStationMotion(station, mesh, 1, 0.1);
+  assert.equal(sizeReads, 0);
+
+  const ring = { name: 'kit_ring2', rotation: { z: 0 }, userData: {} };
+  mesh.children.push(ring);
+  tracker.updateStationMotion(station, mesh, 2, 0.1);
+  const angle = ring.rotation.z;
+  assert.ok(angle < 0);
+
+  ring.userData.gapLocked = true;
+  sizeReads = 0;
+  tracker.updateStationMotion(station, mesh, 3, 0.1);
+  assert.equal(ring.rotation.z, angle);
+  assert.equal(sizeReads, 0);
+});
+
 test('infrastructure motion: derelict wrecks drift with zero-G angular momentum', () => {
   const tracker = createInfrastructureMotionTracker();
   const mesh = createMockWreckMesh();
