@@ -1,9 +1,9 @@
 // Arena floor, loose-body motion and the planar publication pass share the native body table.
 import { POST_HAS, POST_P_DIRTY, POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ } from '../physicsBodyTable.js';
 import {
-  BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ,
+  BODY_ALL, BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ,
   PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, writeRow,
-  bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel, setBodyTranslation, setBodyLinvel, setBodyAngvel,
+  bodyTranslation, bodyLinvel, bodyAngvel, setBodyTranslation, setBodyLinvel, setBodyAngvel,
   applyBodyImpulse,
 } from '../rapierBodyIO.js';
 import { FLOOR_LAW_LOOSE_TYPES } from '../../data/arenaFloorLaw.js';
@@ -318,59 +318,64 @@ export class FloorLaw {
   }
 
   captureFloorExpected(rec, row) {
+    // A single solver row contains the whole 3D pose and both velocities.
+    // Prediction replaces only the planar fields after the last native read.
+    const owner = this.owner, table = owner._bodyTable;
+    const pred = table.pred, o = row * PLANAR_STRIDE;
+    const dt = owner.fixedDt, law = owner._floorLaw;
+    owner._batchIO.readRow(owner.world, table.handle, row, pred, BODY_ALL);
+    const px = pred[o + PLANAR_TX], pz = pred[o + PLANAR_TZ];
     // Judged by the speed it goes into the step with, on the step it is let go too. The solver stops a
     // light body on the ship it breaks, and the push that carries it through (askHaulVelocity) has only
     // just landed. Below the speed that breaks a ship it falls: a slow release is a set-down.
-    if (rec._floorThrow?.released) {
-      const v = bodyLinvel(rec.body);
-      if (Math.hypot(finite(v.x), finite(v.z)) < HAUL.breakSpeed) endFloorThrow(rec);
+    if (rec._floorThrow?.released && Math.hypot(finite(pred[o + PLANAR_VX]), finite(pred[o + PLANAR_VZ])) < HAUL.breakSpeed) {
+      endFloorThrow(rec);
     }
-    if ((rec._floorCarried === true || rec._floorThrow?.released) && this.owner._floorLaw) {
+    if ((rec._floorCarried === true || rec._floorThrow?.released) && law) {
       // Critically damped lift to the line's height (about half a second from the floor). The
       // line holds its load up and brakes it onto that height, but never presses it down harder
       // than its own weight: a load that comes to rest on another body is not pinned there, and
       // slides off when the line pulls. A load taken from overhead drops on its own (dropOntoLine).
       // A body flying off its line keeps that height the same way, whatever it knocks into.
-      const p0 = bodyTranslation(rec.body);
-      const v0 = bodyLinvel(rec.body);
-      const dt = this.owner.fixedDt;
-      const law = this.owner._floorLaw;
+      const vy = finite(pred[o + PLANAR_VY]);
       const ay = Math.max(-positive(law.gravity, 0),
-        -FLOOR_CARRY_STIFFNESS * (finite(p0.y) - floorCarryY(rec, law)) - FLOOR_CARRY_DAMPING * finite(v0.y));
-      _vecWriteScratch.x = finite(v0.x);
-      _vecWriteScratch.y = finite(v0.y) + ay * dt;
-      _vecWriteScratch.z = finite(v0.z);
+        -FLOOR_CARRY_STIFFNESS * (finite(pred[o + PLANAR_TY]) - floorCarryY(rec, law)) - FLOOR_CARRY_DAMPING * vy);
+      _vecWriteScratch.x = finite(pred[o + PLANAR_VX]);
+      _vecWriteScratch.y = vy + ay * dt;
+      _vecWriteScratch.z = finite(pred[o + PLANAR_VZ]);
       setBodyLinvel(rec.body, _vecWriteScratch, true);
+      // Retain the exact native f32 result, including constrained bodies.
+      owner._batchIO.readRow(owner.world, table.handle, row, pred, BODY_LINVEL);
       // The line's lift is gameplay-owned: it may rise faster than a contact squeeze.
       rec._floorRiseAllow = Math.max(finite(rec._floorRiseAllow), finite(_vecWriteScratch.y));
     }
-    const v = bodyLinvel(rec.body);
-    const w = bodyAngvel(rec.body);
-    const p = bodyTranslation(rec.body);
-    const dt = this.owner.fixedDt;
     if (rec._floorThrow) {
-      rec._floorThrow.x = p.x;
-      rec._floorThrow.z = p.z;
+      rec._floorThrow.x = px;
+      rec._floorThrow.z = pz;
     }
     const mass = positive(rec.effectiveMass, rec.spec.mass);
-    const vx = finite(v.x) + rec.controlForce.x / mass * dt;
-    const vz = finite(v.z) + rec.controlForce.z / mass * dt;
-    const wy = -finite(w.y);
-    const yaw = wrapAngle(yawFromQuat(bodyRotation(rec.body)) + wy * dt);
-    this.owner._bodyTable.setPrediction(row, finite(p.x) + vx * dt, finite(p.z) + vz * dt, vx, vz, yaw, wy);
-    if (rec._skippedSleepKinematics && rec.spec.ccd) this.owner.contactResponse.gateWakeCcd(rec, vx, v.y, vz);
+    const vx = finite(pred[o + PLANAR_VX]) + rec.controlForce.x / mass * dt;
+    const vz = finite(pred[o + PLANAR_VZ]) + rec.controlForce.z / mass * dt;
+    const wy = -finite(pred[o + PLANAR_WY]);
+    const q = _quatReadScratch;
+    q.x = pred[o + PLANAR_QX]; q.y = pred[o + PLANAR_QY];
+    q.z = pred[o + PLANAR_QZ]; q.w = pred[o + PLANAR_QW];
+    const yaw = wrapAngle(yawFromQuat(q) + wy * dt);
+    const vy = pred[o + PLANAR_VY];
+    table.setPrediction(row, finite(px) + vx * dt, finite(pz) + vz * dt, vx, vz, yaw, wy);
+    if (rec._skippedSleepKinematics && rec.spec.ccd) owner.contactResponse.gateWakeCcd(rec, vx, vy, vz);
     closePreStepAngular(rec);
     closePreStepYaw(rec);
+    return vy;
   }
 
   // The floor body's post-step publication: full 3D pose from the solver, no plane. The entity's
   // rot stays its heading (gameplay reads x/z and heading); pos.y and quat carry the picture.
   // Writes land at once; returns the row whose kin columns now hold the published motion.
-  floorKinematics(rec) {
+  floorKinematics(rec, row = this.owner._ensureRow(rec)) {
     const law = this.owner._floorLaw;
     const table = this.owner._bodyTable;
     const post = table.post;
-    const row = this.owner._ensureRow(rec);
     const o = this.owner._postPose(rec, row);
     const pX = post[o + PLANAR_TX];
     const pY = post[o + PLANAR_TY];
@@ -385,8 +390,10 @@ export class FloorLaw {
     }
     this.owner._postLinvel(row);
     this.owner._postAngvel(row);
-    // The floor publication always takes the solver's live attitude.
-    this.owner._readBodyRow(row, BODY_ROTATION);
+    // A solver read includes the attitude. Recoil-only rows outside
+    // that pass and any native correction still require a live value.
+    if (rec._postStepReadTick === this.owner.tick) this.owner._postRotation(row);
+    else this.owner._readBodyRow(row, BODY_ROTATION);
     const q = _quatReadScratch;
     q.x = post[o + PLANAR_QX];
     q.y = post[o + PLANAR_QY];
@@ -414,7 +421,10 @@ export class FloorLaw {
       this.owner._diagnostics.floorRescues = (this.owner._diagnostics.floorRescues | 0) + 1;
     }
     const ceiling = law ? law.maxSpeed : Infinity;
-    const speed = Math.hypot(vx, vy, vz);
+    // Skip the scaled hypot and its temporary argument storage for ordinary
+    // floor motion. Preserve the exact comparison and scale near the limit.
+    const speed = vx * vx + vy * vy + vz * vz >= ceiling * ceiling * 0.999999
+      ? Math.hypot(vx, vy, vz) : 0;
     if (speed > ceiling) {
       const k = ceiling / speed;
       vx *= k; vy *= k; vz *= k;
@@ -423,14 +433,15 @@ export class FloorLaw {
     }
     const riseMax = Math.min(FLOOR_RISE_MAX,
       Math.max(FLOOR_CONTACT_RISE_MAX, finite(rec._floorRiseAllow)));
-    if (law && (vy > riseMax || Math.hypot(finite(wX), finite(wY), finite(wZ)) > FLOOR_SPIN_MAX)) {
+    if (law && (vy > riseMax || (!(wX * wX + wY * wY + wZ * wZ < FLOOR_SPIN_MAX * FLOOR_SPIN_MAX * 0.999999)
+      && Math.hypot(finite(wX), finite(wY), finite(wZ)) > FLOOR_SPIN_MAX))) {
       boundFloorBodyMotion(rec, riseMax);
       if (vy > riseMax) vy = riseMax;
     }
     if (rec._floorRiseAllow > 0) {
       rec._floorRiseAllow = Math.max(0, rec._floorRiseAllow - (law ? positive(law.gravity, 0) : 0) * this.owner.fixedDt);
     }
-    this.owner._setBodyPose(rec, pX, pZ);
+    table.setPose(row, pX, pZ);
     invalidatePreStepYaw(rec);
     table.setKinematics(row, finite(pX), finite(pZ), vx, vz, wrapAngle(yawFromQuat(q)), -finite(wY) || 0);
     const entity = rec.entity;

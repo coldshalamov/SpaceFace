@@ -238,12 +238,12 @@ const delta = { ...still }, center = { ...still }, half = { ...still };
 
 // Use the motion after impulses, springs and drive overrides. Only Rapier's
 // actual shapes can wake a sleeper. A bounding-box near miss must stay at rest.
-export function wakeSweptContacts(owner, rec, dx, dz) {
+export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
   const table = owner._bodyTable;
   if (!table.hasRestingRows) return;
   const dt = owner.fixedDt;
   const dy = rec.floorBody
-    ? (bodyLinvel(rec.body).y - (rec._floorCarried || rec._floorThrow ? 0 : (owner._floorLaw?.gravity || 0) * dt)) * dt : 0;
+    ? ((floorVy ?? bodyLinvel(rec.body).y) - (rec._floorCarried || rec._floorThrow ? 0 : (owner._floorLaw?.gravity || 0) * dt)) * dt : 0;
   if (!dx && !dz && !dy) return;
   const radius = articulatedColliderRadius(rec);
   const row = rec._row;

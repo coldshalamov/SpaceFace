@@ -1586,7 +1586,7 @@ export class Sg02DynamicBodyOwner {
         if (rec._postStepReadTick !== this.tick) {
           this._readPostStepKinematics(rec, row, (stepFlags[row] & STEP_PLAYER) !== 0);
         }
-        if (stepFlags[row] & STEP_FLOOR) this.floorPhysics.floorKinematics(rec);
+        if (stepFlags[row] & STEP_FLOOR) this.floorPhysics.floorKinematics(rec, row);
         else mask = this.floorPhysics.planeRow(rec, row) | this.contactResponse.clampSpeed(rec, row);
       }
       if (mask) {
@@ -1728,9 +1728,9 @@ export class Sg02DynamicBodyOwner {
 
   _captureExpectedKinematics(rec, row = this._ensureRow(rec), sampledLinear = false) {
     if (rec.floorBody === true) {
-      this.floorPhysics.captureFloorExpected(rec, row);
+      const vy = this.floorPhysics.captureFloorExpected(rec, row);
       if (this._bodyTable.hasRestingRows && (this._restoredSleep || rec.ccdEnabled || rec._hadCommand || rec._floorCarried || rec._floorThrow?.released)) {
-        wakeSweptContacts(this, rec, rec.expected.vx * this.fixedDt, rec.expected.vz * this.fixedDt);
+        wakeSweptContacts(this, rec, rec.expected.vx * this.fixedDt, rec.expected.vz * this.fixedDt, vy);
       }
       return;
     }
@@ -1816,11 +1816,11 @@ export class Sg02DynamicBodyOwner {
     this._batchIO.readRow(this.world, table.handle, row, table.post, mask);
   }
 
-  // Craft always consume the quaternion, as do spinning planar bodies. Fetch it
+  // Craft, floor loads and spinning planar bodies consume the quaternion. Fetch it
   // beside the vectors when known, deferring only rows that may reuse a still yaw.
   _readPostStepKinematics(rec, row = this._ensureRow(rec), player = rec.entity?.isPlayer === true) {
     const table = this._bodyTable;
-    const rotation = player || (table.stepFlags[row] & STEP_HELM_LOCKED)
+    const rotation = player || (table.stepFlags[row] & (STEP_HELM_LOCKED | STEP_FLOOR))
       || table.pred[row * POST_STRIDE + PLANAR_WY] !== 0;
     rec._postStepReadTick = this.tick;
     this._readBodyRow(row, rotation ? POST_READ_FULL : POST_READ_BODY);
@@ -2099,6 +2099,9 @@ export class Sg02DynamicBodyOwner {
       coincidentSpines: mount ? mount.spines : preparation ? plugins.custody.spines(preparation) : colliders.map(coincidentSpineForCollider),
       _createdCanSleep: spec.dynamic === true && (floorBody || mayRapierIslandSleep(entity, spec) === true),
       floorBody,
+      _floorPrevVy: 0,
+      _floorRiseAllow: 0,
+      collectorSweepRadius: null,
       keel,
       _postStepSleepSkip: false,
       _postStepReadTick: -1,

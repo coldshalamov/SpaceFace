@@ -100,6 +100,7 @@ export class PhysicsBodyTable {
     this._restingHandles = new Map();
     // The resting rows packed at the front, with each row's place in that list.
     this._restRows = new Int32Array(0);
+    this._sweepReach = new Float64Array(0);
     this._restAt = new Int32Array(0);
     this._restCount = 0;
     this._sweepTick = -1;
@@ -170,6 +171,7 @@ export class PhysicsBodyTable {
     this.rosterRows = copy(Int32Array, this.rosterRows);
     this._ordinal = copy(Int32Array, this._ordinal);
     this._restRows = copy(Int32Array, this._restRows);
+    this._sweepReach = copy(Float64Array, this._sweepReach);
     this._restAt = copy(Int32Array, this._restAt);
     this._stepRows = copy(Int32Array, this._stepRows);
     const bits = new Uint32Array(Math.ceil(next / 32));
@@ -344,11 +346,16 @@ export class PhysicsBodyTable {
     // queries, support checks outside the solve and small sets stay linear.
     let count = this._restCount;
     let index = null;
+    // Radius lookups in a dense volley used to cross from typed positions
+    // into the body record once per candidate per shot. Reuse each numeric
+    // value for this prediction pass only. Articulation and keel changes are
+    // evaluated afresh next tick, and support checks outside it stay live.
+    if (sweepTick !== undefined && sweepTick !== this._sweepTick) {
+      this._sweepTick = sweepTick;
+      this._sweepCount = 0;
+      this._sweepReach.fill(0);
+    }
     if (count >= 32 && sweepTick !== undefined) {
-      if (sweepTick !== this._sweepTick) {
-        this._sweepTick = sweepTick;
-        this._sweepCount = 0;
-      }
       if (++this._sweepCount === 4) this._indexSleepers();
       if (this._sweepCount >= 4) {
         index = this._sleepGrid;
@@ -361,7 +368,8 @@ export class PhysicsBodyTable {
       const row = index ? index.rows[index.hits[i]] : this._restRows[i];
       if (index && !this.resting(row)) continue;
       if (!this.poseKnown(row)) return true;
-      const reach = articulatedColliderRadius(this.records[row]);
+      const reach = sweepTick === undefined ? articulatedColliderRadius(this.records[row])
+        : this._sweepReach[row] || (this._sweepReach[row] = articulatedColliderRadius(this.records[row]));
       if (!(Math.abs(this.poseX[row] - x) > halfX + reach || Math.abs(this.poseZ[row] - z) > halfZ + reach)) return true;
     }
     return false;
@@ -389,7 +397,8 @@ export class PhysicsBodyTable {
       index.rows[i] = row;
       index.xs[i] = x;
       index.zs[i] = z;
-      reach = Math.max(reach, articulatedColliderRadius(this.records[row]));
+      const r = this._sweepReach[row] || (this._sweepReach[row] = articulatedColliderRadius(this.records[row]));
+      reach = Math.max(reach, r);
     }
     // Pad the broad query only. The same per-row bound still decides admission.
     index.reach = reach + 1e-4;

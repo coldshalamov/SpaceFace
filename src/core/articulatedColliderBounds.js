@@ -5,7 +5,11 @@
 // to the exact intersection test. In-place changes to compound offsets or the keel
 // must invalidate this bound even when the rigid body itself survives.
 export function articulatedColliderRadius(rec) {
-  if (rec.collectorSweepRadius != null) return rec.collectorSweepRadius;
+  return rec.collectorSweepRadius ?? measureColliderRadius(rec);
+}
+
+// Keep native shape access and iterator setup off the cached read path.
+function measureColliderRadius(rec) {
   let bound = 0;
   for (const collider of rec.colliders) {
     const shape = collider.shape;
