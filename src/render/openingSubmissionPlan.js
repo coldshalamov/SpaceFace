@@ -771,30 +771,28 @@ function textureSourceIdentity(texture) {
   ) || null;
 }
 
-function materialProgramSubjectManifest(material, retained = false) {
+// The validated snapshot already owns every manifest field. Project the two
+// identities from it without enumerating or executing the material again.
+function materialProgramSubjectManifest(snap, retained) {
   const textures = {};
-  for (const [field, value] of Object.entries(material || {})) {
-    if (value?.isTexture !== true) continue;
-    // Only the retained compiler can share links across image sources. Texture
-    // reservations, uploads and visible admission always use source identity.
-    textures[field] = retained ? retainedTextureTuple(field, value) : textureSourceIdentity(value);
+  for (const { field, own, retained: tuple, sourceId } of snap.textureFields) {
+    if (own) textures[field] = retained ? tuple : sourceId;
   }
   return {
-    type: String(material && material.type || 'Material'),
-    customProgramCacheKey: safeCustomProgramCacheKey(material),
-    defines: material && material.defines || null,
-    transparent: material && material.transparent === true,
-    depthWrite: material && material.depthWrite !== false,
-    depthTest: material && material.depthTest !== false,
-    side: material && material.side,
-    blending: material && material.blending,
-    vertexColors: material && material.vertexColors === true,
-    fog: material && material.fog !== false,
-    lights: material && material.lights === true,
-    toneMapped: material && material.toneMapped !== false,
-    declaredProgramKey: manifestDeclaredProgramKey(material),
-    shader: `${shaderSourceSignature(material && material.vertexShader)}|${
-      shaderSourceSignature(material && material.fragmentShader)}`,
+    type: snap.type,
+    customProgramCacheKey: snap.customKey,
+    defines: snap.definesRef,
+    transparent: snap.transparent,
+    depthWrite: snap.depthWrite,
+    depthTest: snap.depthTest,
+    side: snap.side,
+    blending: snap.blending,
+    vertexColors: snap.vertexColors,
+    fog: snap.fog,
+    lights: snap.lights,
+    toneMapped: snap.toneMapped,
+    declaredProgramKey: snap.declaredKey,
+    shader: `${snap.vertexSig}|${snap.fragmentSig}`,
     textures,
   };
 }
@@ -843,8 +841,7 @@ function retainedTextureTuple(field, texture) {
 // Snapshot of exactly the fields materialProgramSubjectManifest consumes, in the
 // normalized form the manifest uses. Validation compares these tracked values
 // directly — no manifest object, stable string, or hash is rebuilt on a hit.
-function subjectSnapshot(material) {
-  const customKey = safeCustomProgramCacheKey(material);
+function subjectSnapshot(material, customKey) {
   const defines = material.defines || null;
   let definesEntries = null;
   let definesUncacheable = false;
@@ -863,7 +860,7 @@ function subjectSnapshot(material) {
     const value = material[field];
     if (!value || value.isTexture !== true) continue;
     textureFields.push({
-      field,
+      field, own: Object.hasOwn(material, field),
       texture: value,
       sourceId: textureSourceIdentity(value),
       retained: retainedTextureTuple(field, value),
@@ -893,10 +890,10 @@ function subjectSnapshot(material) {
   };
 }
 
-function subjectSnapshotValid(material, snap) {
+function subjectSnapshotValid(material, snap, customKey) {
   if (snap.epoch !== openingSubjectEpoch || snap.definesUncacheable) return false;
   if (String(material.type || 'Material') !== snap.type) return false;
-  if (safeCustomProgramCacheKey(material) !== snap.customKey) return false;
+  if (customKey !== snap.customKey) return false;
   if ((material.defines || null) !== snap.definesRef) return false;
   if (snap.definesEntries) {
     const defines = material.defines;
@@ -927,7 +924,7 @@ function subjectSnapshotValid(material, snap) {
     const recorded = snap.textureFields[index];
     index += 1;
     if (!recorded || recorded.field !== field || recorded.texture !== value) return false;
-    if (textureSourceIdentity(value) !== recorded.sourceId) return false;
+    if (recorded.own !== Object.hasOwn(material, field) || textureSourceIdentity(value) !== recorded.sourceId) return false;
     const retained = recorded.retained;
     if ((value.channel ?? 0) !== retained[0] || value.mapping !== retained[1]
         || value.format !== retained[2] || value.type !== retained[3]
@@ -939,12 +936,12 @@ function subjectSnapshotValid(material, snap) {
   return index === snap.textureFields.length;
 }
 
-export function openingProgramSubjectKey(material, purpose = null) {
+export function openingProgramSubjectKey(material, purpose = null, customKey = safeCustomProgramCacheKey(material)) {
   if (!material) return null;
   const retained = purpose === 'retained';
   const slot = retained ? 'retained' : 'std';
   let snap = openingSubjectMemo.get(material);
-  if (snap && subjectSnapshotValid(material, snap)) {
+  if (snap && subjectSnapshotValid(material, snap, customKey)) {
     const hit = snap.keys[slot];
     if (hit) {
       openingRepeatWork.subjectCacheHits += 1;
@@ -953,11 +950,11 @@ export function openingProgramSubjectKey(material, purpose = null) {
     // Snapshot is current but this purpose was never hashed: the fields above are
     // shared, so only the purpose-specific manifest leg remains to compute.
   } else {
-    snap = subjectSnapshot(material);
+    snap = subjectSnapshot(material, customKey);
     openingSubjectMemo.set(material, snap);
   }
   openingRepeatWork.subjectHashes += 1;
-  const manifest = materialProgramSubjectManifest(material, retained);
+  const manifest = materialProgramSubjectManifest(snap, retained);
   const key = `producer-program:${contentHashForProducerManifest(manifest)}`;
   snap.keys[slot] = key;
   return key;

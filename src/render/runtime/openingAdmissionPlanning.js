@@ -113,7 +113,7 @@ function compileIssueMaterialKey(material, retained) {
   // texture identity. Reuse it for both the hit check and a fresh issue key.
   let subjectKey;
   try {
-    subjectKey = openingProgramSubjectKey(material, retained ? 'retained' : null);
+    subjectKey = openingProgramSubjectKey(material, retained ? 'retained' : null, String(patch));
   } catch { return null; }
   if (!subjectKey) return null;
   const cached = !retained && _compileIssueMaterialKeys.get(material);
@@ -143,20 +143,19 @@ function compileIssueMaterialKey(material, retained) {
  */
 export function openingCompileIssueKey(subject, purpose = null) {
   if (!subject || typeof subject !== 'object') return null;
-  const materials = Array.isArray(subject.material)
-    ? subject.material.filter(Boolean)
-    : (subject.material ? [subject.material] : []);
-  if (materials.length === 0) return null;
-  // Each material's full signature is multi-KB (shader source + customProgramCacheKey). Interned to
-  // a compact id once per distinct signature, so a subject's key is short: the dedupe Set hashes a
-  // few dozen characters per subject instead of rebuilding and hashing KBs for every one of the
-  // thousands of subjects an opening cook walks (0.9 s of main thread in the 2026-10-13 launch profile).
+  // The common leaf has one material. Keep its signature compact without a
+  // wrapper array. Multi-material order still contributes to the signature.
+  const retained = purpose === 'retained';
   let parts = '';
-  for (let i = 0; i < materials.length; i++) {
-    const key = compileIssueMaterialKey(materials[i], purpose === 'retained');
-    if (!key) return null;
-    parts += (i > 0 ? ',' : '') + key;
-  }
+  if (Array.isArray(subject.material)) {
+    for (const material of subject.material) {
+      if (!material) continue;
+      const key = compileIssueMaterialKey(material, retained);
+      if (!key) return null;
+      parts += (parts ? ',' : '') + key;
+    }
+  } else parts = compileIssueMaterialKey(subject.material, retained);
+  if (!parts) return null;
   const geometry = subject.geometry;
   const { attributes, morphs } = compileIssueGeometrySignature(geometry);
   const drawClass = (subject.isInstancedMesh === true ? 'I' : '')
@@ -183,8 +182,9 @@ function openingResourceVersion(resource) {
   return `${openingResourceIds.get(resource)}:${resource.version || resource.data?.version || 0}`
     + `:${resource.array ? openingResourceVersion(resource.array) : ''}`;
 }
-export function openingPreparedLeafKey(subject, context = '') {
-  const program = openingCompileIssueKey(subject);
+// An attachment already captured this exact program in the same synchronous
+// visit. Standalone readers and every later visit still validate the live draw.
+export function openingPreparedLeafKey(subject, context = '', program = openingCompileIssueKey(subject)) {
   if (!program || !subject.geometry) return null;
   const geometry = subject.geometry;
   const versions = Object.entries(geometry.attributes || {}).map(([name, attribute]) => (

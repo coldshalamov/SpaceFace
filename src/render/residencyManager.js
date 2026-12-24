@@ -11063,21 +11063,24 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
   const hasInstances = draw => gpu.hasBuffer(draw, draw.instanceMatrix);
   function entry(draw) {
     const geometry = draw?.geometry;
-    const materials = materialList(draw);
-    if (!geometry || !materials.length) return null;
+    if (!geometry || !draw.material) return null;
+    const materials = Array.isArray(draw.material) ? materialList(draw) : null;
+    const first = materials ? materials[0] : draw.material;
+    if (!first) return null;
     const content = contentOf(geometry);
     const layout = openingCompileIssueKey(draw);
-    const ids = materials.map(material => material.id ?? material.uuid).join(',');
+    const ids = materials ? materials.map(material => material.id ?? material.uuid).join(',') : (first.id ?? first.uuid);
     // An unkeyable shader must never borrow another draw's link.
     const key = `${passKey}|${content}|${ids}|${layout ?? draw.uuid}`;
-    const row = gpu.layout(geometry, materials[0], key);
+    const row = gpu.layout(geometry, first, key);
     const buffer = draw.isInstancedMesh || draw.isBatchedMesh || draw.isSkinnedMesh ? draw : geometry;
-    return { row, buffer };
+    return { row, buffer, program: layout };
   }
   function hasBuffers(draw) {
     if (!hasGeometry(draw.geometry) || !geometryGpuResident(draw.geometry) || instanceResidencyReason(draw)
         || (draw.isInstancedMesh && !hasInstances(draw))) return false;
-    for (const material of materialList(draw)) if (materialTextureFault(material, renderer)) return false;
+    if (!Array.isArray(draw.material)) return !materialTextureFault(draw.material, renderer);
+    for (const material of draw.material) if (material && materialTextureFault(material, renderer)) return false;
     return true;
   }
   function ready(draw, layout = entry(draw)) {
@@ -11090,7 +11093,7 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
   function attached(draw) {
     const layout = entry(draw);
     return ready(draw, layout)
-      && gpu.attached(layout, draw, openingPreparedLeafKey(draw, options.context?.()));
+      && gpu.attached(layout, draw, openingPreparedLeafKey(draw, options.context?.(), layout.program));
   }
   function attach(draw, life, missing) {
     const layout = entry(draw);
@@ -11098,7 +11101,7 @@ export function captureGpuResidencyPass(renderer, target, pass = 'color') {
       if (missing && layout && current() && life.current(draw)) missing.push(draw);
       return false;
     }
-    return gpu.attach(layout, draw, life, openingPreparedLeafKey(draw, options.context?.()));
+    return gpu.attach(layout, draw, life, openingPreparedLeafKey(draw, options.context?.(), layout.program));
   }
   function attachSubject(root, life, touch, missing, openingDraws) {
     if (missing) missing.length = 0;
