@@ -236,7 +236,7 @@ export function contextUiAllowed(state, uiAction) {
 
 /** Stock bindings consulted after the player's saved rebinds. Swarm keeps S5's overlay. */
 export function contextStockBindings(state) {
-  return inputContextFor(state) === 'swarm' ? SWARM_DEFAULT_BINDINGS : null;
+  return isSwarmControls(state) ? SWARM_DEFAULT_BINDINGS : null;
 }
 
 // ---- Help card -------------------------------------------------------------------------------
