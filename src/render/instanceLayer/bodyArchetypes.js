@@ -635,6 +635,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     }
     if (fitting) {
       row.surface = true;
+      row.cullBySource = actor.category === 'hull' && !actor.player && !cast && !fitting.carrier.batched;
       row.flashingRows = flashingRows;
     }
     range.refs++;
@@ -1056,7 +1057,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
     range.lastUse = frame;
   }
 
-  function selectActor(actor, checked) {
+  function selectActor(actor, checked, contactOnly) {
     if (actor.motionAncestors && countMotionWriters(actor.motionAncestors) !== actor.motionWriters) {
       actor.dirty = true;
     }
@@ -1089,7 +1090,11 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         continue;
       }
       if (!row.range) continue;
-      if (!drawable(row)) {
+      // A contact outside the real camera still owns a drawable. Its
+      // original mesh has exact per-leaf frustum culling, unlike the
+      // all-or-nothing InstancedMesh. Leave shadow casters and multi-draw
+      // (which already culls its parts) on their ordinary path.
+      if ((contactOnly && row.cullBySource && row.leaf.frustumCulled) || !drawable(row)) {
         unseat(row);
         if (row.flash) keepHitVisible(row);
       } else if (row.index < 0) {
@@ -1166,7 +1171,7 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         actor ||= bind(root, null, null, null, hardwareRoot(root) ? data.kind : 'pickup', null);
         root.updateWorldMatrix(true, true);
       }
-      selectActor(actor, pending);
+      selectActor(actor, pending, state && record.contactOnly);
     }
     // The renderer supplies the current view, so a missing root is also a
     // visibility edge, even if the actor itself remains alive off screen.

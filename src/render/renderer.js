@@ -1043,6 +1043,7 @@ const _craftMicroMotionOptions = {
 // Both sweeps have a camera verdict. The activity/ledger fallback in
 // shouldSubmitEntityMesh is for callers without a live view. A glass hit
 // already admits the body, so only misses need a second contact test.
+const CONTACT_ONLY_VIEW = Object.freeze({ contactOnly: true });
 const _submitVisibilityOptions = {
   isPlayer: false, forceRender: false, neverCull: false,
   hidden: false, snapshotMissing: false, alreadyDrawn: false,
@@ -22169,7 +22170,9 @@ export const render = {
         submitPresentedBody(this.state, mesh, entity, entityId, posed, flags, onFrustum, radii, slot);
         const wantsVisible = mesh.visible !== false;
         if (entity) {
-          classifyRenderEntity(this._entityFrame, entity, mesh, !onFrustum && !_submitVisibilityOptions.contactHorizon);
+          const contact = _submitVisibilityOptions.contactHorizon;
+          classifyRenderEntity(this._entityFrame, entity, mesh,
+            liveViewFrustum && contact ? CONTACT_ONLY_VIEW : !onFrustum && !contact);
         }
         if (!wantsVisible && mesh.userData && mesh.userData.asteroidInstanceBody) {
           mesh.userData.asteroidInstanceViewCulled = true;
@@ -22514,7 +22517,8 @@ export const render = {
         }
 
         if (entity) {
-          classifyRenderEntity(this._entityFrame, entity, mesh, !onLiveGlass && !contactHorizon);
+          classifyRenderEntity(this._entityFrame, entity, mesh,
+            liveViewFrustum && contactHorizon ? CONTACT_ONLY_VIEW : !onLiveGlass && !contactHorizon);
         }
         fullSynced++;
 

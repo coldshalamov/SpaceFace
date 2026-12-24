@@ -250,6 +250,7 @@ export function classifyRenderEntity(frame, entity, mesh, options = false) {
     record = attachRenderEntity(frame, entity, mesh, record?.run);
   }
   record.entity = entity;
+  record.contactOnly = typeof options === 'object' && options?.contactOnly === true;
   if (entity.alive === false) {
     clearMemberships(frame, record);
     record.visible = false;
@@ -380,6 +381,7 @@ function createRecord(id) {
     initialized: false,
     visible: false,
     viewCulled: true,
+    contactOnly: false,
     transformDirty: false,
     visibilityDirty: false,
     detailDirty: false,

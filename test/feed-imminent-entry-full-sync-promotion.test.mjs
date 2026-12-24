@@ -81,11 +81,16 @@ test('approach, view and submission share a rigid envelope and remeasure a chang
   ship.type = 'structure';
   ship.vel.x = 0;
   bounds.x = -700; // outside the camera, but reachable in under two seconds
+  const camera = new THREE.OrthographicCamera(-40, 40, 40, -40, 1, 500);
+  camera.position.set(-700, 100, 0);
+  camera.lookAt(-700, 0, 0);
+  view.cam = { obj: camera };
   let reads = 0;
   mesh.userData.visualBounds = { get size() { reads++; return [12, 8, 8]; } };
   view.syncEntityViews(1);
   assert.equal(view._presentationQueryOptions.contactIds.has(ship.id), true);
   assert.equal(mesh.visible, true);
+  assert.equal(view._entityFrame.byId.get(ship.id).contactOnly, true);
   assert.equal(reads, 1);
   mesh.userData.lod = { level: 'lod0', resolve: () => 'lod0' };
   mesh.userData.updateLod = () => {};

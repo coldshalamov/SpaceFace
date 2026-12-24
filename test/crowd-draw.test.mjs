@@ -176,9 +176,11 @@ function liveScene(t, onMeshCreated, admit) {
     scene.add(mesh);
     assert.equal(owner._bindPresentationMesh(entity, mesh), true);
   }
-  function draw() {
+  function draw(contactOnlyId = null) {
     beginRenderEntityFrame(owner._entityFrame);
-    for (const [id, mesh] of owner._meshes) classifyRenderEntity(owner._entityFrame, state.entities.get(id), mesh);
+    for (const [id, mesh] of owner._meshes) {
+      classifyRenderEntity(owner._entityFrame, state.entities.get(id), mesh, id === contactOnlyId ? { contactOnly: true } : false);
+    }
     owner._foundrySet?.tintBodies(owner._entityFrame.shipAux);
     return owner._renderPostRoute(POST_PROCESS_ROUTE.GRAPH, scene, camera);
   }
@@ -500,6 +502,30 @@ test('two hull batches and a repeated fitting share materials by carrier kind wh
   assert.equal(materials, 2);
   assert.deepEqual(draw().parts, survivor.parts);
   assert.notEqual(scene.children.find(m => m.isBatchedMesh).material, b.material);
+});
+
+test('off-camera contacts retain a culled native mesh and rejoin the ship batch on the first visible frame', t => {
+  const { scene, bind, draw } = liveScene(t);
+  const geometry = new THREE.BoxGeometry(), material = new THREE.MeshStandardMaterial();
+  const ships = [];
+  for (const id of [10, 11, 12]) {
+    const root = new THREE.Group();
+    root.position.x = id === 12 ? 580 : id;
+    root.add(new THREE.Mesh(geometry, material));
+    bind({ id, type: 'ship', occupantGeneration: 1, pos: root.position, data: {} }, root);
+    ships.push(root);
+  }
+  const before = draw();
+  const range = scene.children.find(m => m.isInstancedMesh);
+  const leaf = ships[2].children[0];
+  assert.equal(range.count, 3);
+  assert.deepEqual(draw(12).parts, before.parts, 'the same exact drawable remains available');
+  assert.equal(range.count, 2, 'the GPU does not process the contact in the uncullable batch');
+  assert.equal(leaf.layers.mask, 1);
+  assert.ok(leaf.frustumCulled);
+  assert.deepEqual(draw().parts, before.parts);
+  assert.equal(range.count, 3);
+  assert.equal(leaf.layers.mask, 0);
 });
 
 test('wreck fractures, private paint, glass and occupant reuse follow the bound graph', t => {
