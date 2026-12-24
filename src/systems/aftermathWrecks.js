@@ -1,3 +1,4 @@
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { ownsFiniteWinnowManifest } from '../world/vestaWinnowRecovery.js';
 import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js';
 // aftermathWrecks.js - BP-01/C11 Battle-Aftermath Persistence.
@@ -127,10 +128,6 @@ for (const sector of SECTORS) {
       sectorId: sector.id,
     });
   }
-}
-
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
 export function ensureAftermathState(state) {

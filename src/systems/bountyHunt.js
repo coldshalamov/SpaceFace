@@ -2,6 +2,7 @@
 //
 // Keeps contract hunters scanner-neutral while they chase an NPC quarry, then flips the same hunter
 // hostile only when contractTargetId is the player. No scanner/combat/director edits.
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import {
   BOUNTY_HUNTER_NEUTRAL_CONTEXT,
   BOUNTY_HUNTER_PLAYER_CONTEXT,
@@ -36,7 +37,6 @@ function publishBountyHuntQuiet(state, latched) {
   rt.emptyQuietLatched = !!latched;
 }
 
-
 export {
   BOUNTY_HUNTER_NEUTRAL_CONTEXT,
   makeBountyHunterSpec,
@@ -53,7 +53,6 @@ const STATE_VERSION = 1;
 const TOW_CONTEST_RANGE = 900;
 const TOW_LATCH_RANGE = 120;
 const TOW_RESPONSE_S = 2;
-
 
 export const bountyHunt = {
   name: 'bountyHunt',
@@ -1247,10 +1246,6 @@ function ensureState(state) {
 
 function emit(bus, evt, payload) {
   if (bus && typeof bus.emit === 'function') bus.emit(evt, payload);
-}
-
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
 function finite(value, fallback) {

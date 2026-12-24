@@ -3,6 +3,7 @@
 // Durable lifecycle owner: records named-ace outcomes, schedules director-owned first contacts,
 // spawns only its established promoted-return crews, and emits the station-news seam. It never
 // owns first-contact entities or changes hostility.
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { WEAPONS, WEAPON_BY_ID } from '../data/weapons.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import {
@@ -2524,11 +2525,6 @@ function rememberActiveReturn(state, entityId, aceId, requestId, role = null) {
 
 function emit(bus, evt, payload) {
   if (bus && typeof bus.emit === 'function') bus.emit(evt, payload);
-}
-
-function clonePlain(v) {
-  if (v == null) return v;
-  return JSON.parse(JSON.stringify(v));
 }
 
 export default aceMemory;

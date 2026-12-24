@@ -1,3 +1,4 @@
+import { copyJsonTree, copyRecordValue as clonePlain } from '../core/jsonTree.js';
 import { isDetachedCapitalPlate, isCapitalPlateRecord, captureCapitalPlateSource, capitalPlateSpecFromRecord } from '../combat/capitalPlatePersistence.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { forEachLivingWorldActor, indexedTypeScan } from './livingWorldViews.js';
@@ -271,12 +272,6 @@ function finiteXZ(value) {
 function cloneXZ(value) {
   if (!finiteXZ(value)) return { x: 0, z: 0 };
   return { x: value.x, z: value.z };
-}
-
-function clonePlain(value) {
-  if (value == null) return value;
-  if (typeof value !== 'object') return value;
-  try { return JSON.parse(JSON.stringify(value)); } catch (_) { return null; }
 }
 
 /**
@@ -765,11 +760,12 @@ export function serializeRecordsBag(bag) {
   const byId = {};
   for (const id of Object.keys(normalized.byId).sort()) {
     const rec = normalized.byId[id];
-    // Drop runtime-only fields if present. `durable` still shallow-aliases the live record's
-    // nested fields (pos/vel/itinerary/cargoManifest/ai/...) — clone so the saveSnapshotOwned
-    // contract holds: the serializer must own every byte it emits.
-    const { liveEntityId: _live, rematerializedTick: _rt, ...durable } = rec;
-    byId[id] = clonePlain(durable) || durable;
+    // Normalized rows can alias the live bag. Copy once, then remove the
+    // two optional live bindings without first spreading every durable field.
+    const durable = copyJsonTree(rec);
+    delete durable.liveEntityId;
+    delete durable.rematerializedTick;
+    byId[id] = durable;
   }
   const serialized = {
     schemaId: WORLD_RECORDS_SCHEMA_ID,

@@ -1,3 +1,4 @@
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { finite } from '../core/math.js';
 import { CERES_WORKFLEET_CONTRACT as CERES_FLEET } from '../data/ceresWorkfleet.js';
 // PQ-017 — pure deterministic grammar/reducer for persistent World Sites.
@@ -1247,10 +1248,6 @@ function boundedPlainArray(value, limit) {
   if (!Array.isArray(value)) return [];
   const out = value.filter((entry) => isPlainObject(entry) && nonJsonPaths(entry).length === 0).slice(-limit);
   return clonePlain(out);
-}
-
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
 function deepFreeze(value) {

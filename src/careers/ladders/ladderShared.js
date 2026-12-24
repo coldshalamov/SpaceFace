@@ -3,6 +3,8 @@
 // Never writes credits, cargo, rep, heat, missions, or story beatIndex.
 // Branch ladders (Hauler/Hunter/Prospector) register data definitions later.
 
+import { copyJsonTree as clonePlain } from '../../core/jsonTree.js';
+export { clonePlain };
 import { hash32 } from '../../core/rng.js';
 
 export const CAREER_LADDERS_SCHEMA_ID = 'spaceface.careerLadders.v1';
@@ -133,11 +135,6 @@ export function clampInt(value, min, max, fallback = 0) {
   const n = Number(value);
   if (!Number.isFinite(n)) return fallback;
   return Math.max(min, Math.min(max, Math.floor(n)));
-}
-
-export function clonePlain(value) {
-  if (value == null) return value;
-  return JSON.parse(JSON.stringify(value));
 }
 
 export function emitOn(bus, event, payload) {

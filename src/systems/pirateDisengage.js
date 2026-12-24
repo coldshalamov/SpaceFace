@@ -3,6 +3,7 @@
 // Trigger layer only: detects lawful patrol pressure, bad robbery economics, critical damage, and
 // wing collapse, waits a short nerve beat, then supplies existing AI-facing surrender/flee fields
 // and one readable bark. Authored bosses, aces, fanatics, and named hunters remain exempt.
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { barkFor, FRONTIER_FIRST_NAMES, FRONTIER_LAST_NAMES } from '../data/barks.js';
 import { pirateDoctrineForEntity } from '../data/pirateDoctrines.js';
 import { hash32 } from '../core/rng.js';
@@ -463,10 +464,6 @@ export const pirateDisengage = {
 
 function freshState() {
   return { squads: {}, baselines: {} };
-}
-
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
 function isPlainBag(value) {

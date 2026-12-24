@@ -4,6 +4,7 @@
 // an approximate global_v1 search circle. World owns purchased/resolved records; bar and map code
 // consume the pure offer/read helpers here.
 
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { TETHYS_BLACK_MARKET_DISCOVERY, TETHYS_BLACK_MARKET_RUN, hasTethysBlackMarketAccess } from './tethysBlackMarket.js';
 export {
   TETHYS_BLACK_MARKET_DISCOVERY, TETHYS_BLACK_MARKET_RUN, tethysBlackMarketRun,
@@ -162,10 +163,6 @@ const FIELD_LABELS = Object.freeze({
   ast_rare_exotic: 'exotic',
   ast_gas_cloud: 'gas-cloud',
 });
-
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
-}
 
 function finite(value, fallback = 0) {
   return Number.isFinite(Number(value)) ? Number(value) : fallback;

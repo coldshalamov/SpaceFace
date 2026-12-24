@@ -3,6 +3,7 @@
 // It does not write credits, cargo, ship inventory, lossLedger, world discovery, or T4c aftermath
 // state. Rewards route through cargo's pickup:collected seam and ships.grantModule().
 
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { FLAVOR_SOURCE_BY_REF } from '../data/flavor/index.generated.js';
 import { ENCOUNTERS, ENCOUNTER_MODULES } from '../data/encounters/index.generated.js';
 import { NAMED_CAPTAINS } from '../data/encounters.js';
@@ -173,10 +174,6 @@ export const SECTOR_RUMOR_SURFACES = Object.freeze({
     extra: { sender: 'DIONE DOCK' },
   },
 });
-
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
-}
 
 function finite(value, fallback = 0) {
   return Number.isFinite(Number(value)) ? Number(value) : fallback;

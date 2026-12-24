@@ -4,6 +4,7 @@
 // ordinary offer/active-mission `cause`; the ordinary mission boards and receipts remain the only
 // persistence authorities. These helpers are therefore pure over state + cursor/settlement.
 
+import { copyJsonTree as clone } from '../core/jsonTree.js';
 import * as missionData from '../data/missions.js';
 import { clauseById } from '../data/contractClauses.js';
 import { FLAVOR_SOURCE_BY_REF } from '../data/flavor/index.generated.js';
@@ -14,10 +15,6 @@ export const SET_PIECE_MISSION_SOURCE = 'setPieceMission';
 
 const RETRY_REWARD_MULT = 0.90;
 const RETRY_COLLATERAL_MULT = 0.85;
-
-function clone(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
-}
 
 function catalog() {
   return Array.isArray(missionData.SET_PIECE_MISSIONS) ? missionData.SET_PIECE_MISSIONS : [];

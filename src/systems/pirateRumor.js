@@ -2,6 +2,7 @@
 //
 // Reader/aggregator only: derives lane rumors from real spawned pirate encounters and civilian
 // traffic deaths. It never spawns and never writes economy state.
+import { copyJsonTree as clonePlain } from '../core/jsonTree.js';
 import { pickVariant } from '../core/rng.js';
 import { zoneAt, zonesForSector } from '../data/sectorZones.js';
 import { hash32 } from '../core/rng.js';
@@ -718,10 +719,6 @@ function roundWeight(n) {
 
 function clamp(n, lo, hi) {
   return Math.max(lo, Math.min(hi, Number(n) || 0));
-}
-
-function clonePlain(value) {
-  return value == null ? value : JSON.parse(JSON.stringify(value));
 }
 
 export default pirateRumor;

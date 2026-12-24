@@ -1,6 +1,7 @@
 // M3 Hunter origin — deterministic save schema + migration (isolated candidate).
 // Lead wires serialize into saveSystem; this module never touches shared save code.
 
+import { copyJsonTree as clonePlain } from '../../core/jsonTree.js';
 import {
   HUNTER_ORIGIN_ID,
   HUNTER_ORIGIN_REWARD,
@@ -12,11 +13,6 @@ import {
 
 function finiteNumber(v, fallback = 0) {
   return Number.isFinite(v) ? v : fallback;
-}
-
-function clonePlain(value) {
-  if (value == null) return value;
-  return JSON.parse(JSON.stringify(value));
 }
 
 /** Fresh runtime + save blob shape. */

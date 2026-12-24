@@ -7,6 +7,7 @@
 // (like shipbreakingYardSavePlanEntry); this adapter is the concrete candidate
 // seam so the feature works before the controller lands that one line.
 
+import { copyJsonTree as cloneSaveTree } from '../../core/jsonTree.js';
 import { finite } from '../../core/math.js';
 import {
   BREAKWATER_ROW_VERSION, BREAKWATER_SAVE_SECTION, BREAKWATER_PHASE,
@@ -184,10 +185,6 @@ export function serializeBreakwaterSpurState(state) {
 export function deserializeBreakwaterSpurState(state, raw) {
   if (!state?.world) return;
   state.world.breakwaterSpur = normalizeBreakwaterSpurRow(raw);
-}
-
-function cloneSaveTree(v) {
-  return v == null ? v : JSON.parse(JSON.stringify(v));
 }
 
 // Instance-scoped adapter on the exact shipped save owner, same seam the

@@ -26,6 +26,7 @@
 // here; the fence desk pays the buyer. Any other berth leaves the pod on the cable.
 // Spawn gated out of curated scenarios (salvor pattern).
 
+import { copyJsonTree as clone } from '../core/jsonTree.js';
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { entityIndexObject } from '../core/entityIndexRead.js';
 import { hash32 } from '../core/rng.js';
@@ -138,10 +139,6 @@ function freshState() {
     promotedByPoint: {},
     causal: { byEntityId: {}, receipts: [] },
   };
-}
-
-function clone(obj) {
-  return obj == null ? obj : JSON.parse(JSON.stringify(obj));
 }
 
 function entityForPoint(state, point) {

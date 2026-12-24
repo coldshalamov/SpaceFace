@@ -2,6 +2,7 @@
 // Aggregate belt memory stays in fieldDepletion. This answers "is this the
 // same rock and what remains in it?"
 
+import { copyRecordValue as clonePlain } from '../core/jsonTree.js';
 import { hash32 } from '../core/rng.js';
 
 export const RESOURCE_BODY_SCHEMA_ID = 'spaceface.resourceBodyRecords.v2';
@@ -40,12 +41,6 @@ function finiteXZ(value) {
 function cloneXZ(value) {
   if (!finiteXZ(value)) return { x: 0, z: 0 };
   return { x: value.x, z: value.z };
-}
-
-function clonePlain(value) {
-  if (value == null) return value;
-  if (typeof value !== 'object') return value;
-  try { return JSON.parse(JSON.stringify(value)); } catch (_) { return null; }
 }
 
 function finiteNumber(value) {
