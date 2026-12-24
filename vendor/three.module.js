@@ -70,6 +70,7 @@
  *    invalidateGeometryUpload also drops an empty buffer and its geometry's VAOs on refill.
  *  - getEmptyShadowTexture: a shadow sampler with no map yet binds a comparison depth texture.
  *  - WebGLShadowMap uses an unwritten R8 attachment for built-in 2D PCF depth draws.
+ *    Built-in depth and distance shaders only bind surface maps for cutouts.
  *    Both WebGLLights and Nocturne sample the full-size comparison depth texture.
  *  - _sfTransmissionTargets / sfReleaseIdleTransmissionTargets, renderer.sfTransmissionTargetStats:
  *    a per-camera transmission target unused for 10 s releases its GPU storage at the end of an
@@ -10521,9 +10522,12 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 
 		}
 
-		result.alphaMap = material.alphaMap;
 		result.alphaTest = ( material.alphaToCoverage === true ) ? 0.5 : material.alphaTest; // approximate alphaToCoverage by using a fixed alphaTest value
-		result.map = material.map;
+		// SpaceFace: stock depth and distance outputs ignore diffuse color. A
+		// custom shader can still read either texture even with no alpha test.
+		const samplesAlpha = customMaterial !== undefined || result.alphaTest > 0 || result.alphaHash === true;
+		result.alphaMap = samplesAlpha ? material.alphaMap : null;
+		result.map = samplesAlpha ? material.map : null;
 
 		result.clipShadows = material.clipShadows;
 		result.clippingPlanes = material.clippingPlanes;

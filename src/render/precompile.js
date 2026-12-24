@@ -1680,15 +1680,13 @@ function addCommonRockShadowDepthWarmups(root, commonRockWarmup) {
   root.userData.commonRockShadowDepthWarm = true;
   const shadowRoot = getCommonRockShadowDepthRoot(root);
   const layouts = [
-    { id: 'shadow-depth-map-instanced', mapped: true, instanced: true },
-    { id: 'shadow-depth-map-mesh', mapped: true, instanced: false },
-    { id: 'shadow-depth-solid-mesh', mapped: false, instanced: false },
+    { id: 'shadow-depth-solid-instanced', instanced: true },
+    { id: 'shadow-depth-solid-mesh', instanced: false },
   ];
   for (let index = 0; index < layouts.length; index++) {
     const layout = layouts[index];
     const geometry = new THREE.PlaneGeometry(2, 2);
     const material = new THREE.MeshDepthMaterial({
-      map: layout.mapped ? warmupTexture([128, 128, 128, 255]) : null,
       // WebGLShadowMap flips ordinary FrontSide casters to BackSide for PCF shadow rendering.
       side: THREE.BackSide,
     });

@@ -810,7 +810,7 @@ export function runCapturePass(THREE, profile, factory, scenarios, options = {})
 
 // Exercise Three's real WebGLShadowMap.getDepthMaterial path on representative casters so
 // the shadow depth recipes match live play (mapped, unmapped, double-sided, alpha-cutout, batched).
-// Casters without a cutout share one depth material whose side and map change per draw without
+// Casters without a cutout share one texture-free depth material whose side changes without
 // always changing its program, so whichever caster draws first in a context picks the variant.
 // Draw each caster as the first in its own context to cover every first-use program.
 function shadowCasters(THREE) {

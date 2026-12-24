@@ -1335,6 +1335,7 @@ test('live Wasp refit, boss and salvage materials match declared programs; shado
 
   const depth = declared.filter(p => p.shaderID === 'depth');
   assert.ok(depth.length >= 2);
+  assert.ok(depth.every(p => !p.map || p.alphaTest), 'solid shadow casters share texture-free depth programs');
   assert.ok(depth.some(p => p.depthPacking === THREE.BasicDepthPacking && p.doubleSided === true
     && p.outputColorSpace === THREE.LinearSRGBColorSpace && p.toneMapping === THREE.NoToneMapping), 'double-sided shadow depth is declared');
   assert.ok(depth.some(p => p.map && p.alphaTest && p.depthPacking === THREE.BasicDepthPacking

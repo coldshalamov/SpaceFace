@@ -3582,38 +3582,21 @@ export function shadowCensusEpoch() {
   return shadowCensusMutationEpoch;
 }
 
-// The variant substring's inputs are ~9 primitive reads — intern it per material
-// so repeat collects on the same casters don't re-alloc the discriminant string
-// every slice. A mutation that changes any input re-mints under the new bits.
-const _depthVariantCache = new WeakMap();
+// The settle check reads this for every material. Two bits per Three side
+// leave a distinct value for automatic shadow winding (null vs FrontSide=0).
 function casterDepthVariant(material) {
-  const bits = [
-    material.alphaTest > 0 ? 1 : 0,
-    material.alphaTest > 0 && material.map ? 1 : 0,
-    material.alphaTest > 0 && material.alphaMap ? 1 : 0,
-    material.displacementMap && material.displacementScale !== 0 ? 1 : 0,
-    material.alphaToCoverage === true ? 1 : 0,
-    material.clipShadows === true ? 1 : 0,
-    material.side == null ? 0 : material.side,
-    material.shadowSide == null ? 0 : material.shadowSide,
-    material.alphaHash === true ? 1 : 0,
-    material.vertexColors === true ? 1 : 0,
-  ];
-  const cached = _depthVariantCache.get(material);
-  if (cached && cached.bits.length === bits.length
-      && cached.bits.every((bit, i) => bit === bits[i])) return cached.variant;
-  const variant = `a${bits[0]}`
-    + `m${bits[1]}`
-    + `x${bits[2]}`
-    + `d${bits[3]}`
-    + `c${bits[4]}`
-    + `p${bits[5]}`
-    + `s${bits[6]}`
-    + `h${bits[7]}`
-    + `z${bits[8]}`
-    + `v${bits[9]}`;
-  _depthVariantCache.set(material, { bits, variant });
-  return variant;
+  const coverage = material.alphaToCoverage === true;
+  const cutout = material.alphaTest > 0 || coverage;
+  return (cutout ? 1 : 0)
+    | (cutout && material.map ? 2 : 0)
+    | (cutout && material.alphaMap ? 4 : 0)
+    | (material.displacementMap && material.displacementScale !== 0 ? 8 : 0)
+    | (coverage ? 16 : 0)
+    | (material.clipShadows === true ? 32 : 0)
+    | ((material.side ?? 0) << 6)
+    | ((material.shadowSide ?? 3) << 8)
+    | (material.alphaHash === true ? 1024 : 0)
+    | (material.vertexColors === true ? 2048 : 0);
 }
 
 function casterDepthSignatures(caster, lightSig) {
