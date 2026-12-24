@@ -135,10 +135,7 @@ export function evaluateReflexes(seed, ctx) {
     && (intent.committedRun === true || (intent.exposedRecovery === true
       && rs.burst.kind !== REFLEX_KIND.VOLLEY_JINK))) rs.burst = null;
 
-  // Update the observation registers every call, burst or not. One fused scan reads the
-  // contact frame once for every lane (ally loss, nearest projectile, marked, thrown
-  // bodies, occluders): the predicates are the per-lane ones verbatim, in contact order,
-  // over the same snapshot — positions cannot move inside this synchronous pass.
+  // Keep observation clocks live even while a burst is in progress.
   let hullHit = 0;
   if (!bodyOnly) {
     const hull = Number.isFinite(self.hullFraction) ? self.hullFraction : 1;
@@ -146,7 +143,7 @@ export function evaluateReflexes(seed, ctx) {
     rs.lastHull = hull;
   }
   const { allies, incoming, marked, body } = observeReflexFrame(
-    seed, entityId, tick, self, contacts, temperament, rs, bodyOnly);
+    seed, entityId, tick, self, contacts, temperament, rs, bodyOnly, ctx.movingBodies);
 
   // ── stance: simmer ──────────────────────────────────────────────────────────
   // Hot ships throttle off and refuse boost until the plates cool. Continuous,
@@ -386,16 +383,9 @@ function pickBurst(seed, ctx, obs) {
 
 // ── observation helpers (all reads come from the member's own sensor frame) ────
 
-/**
- * The fused per-tick observation scan. Replaces the former per-lane scans
- * (trackAllies / nearestIncoming / markedByHostile / nearestIncomingBody), each of which
- * walked the same contact frame: one pass now feeds every lane with the identical
- * predicates, in contact order, over the identical snapshot. Body candidates are
- * collected geometrically in the pass, then occlusion-filtered against the occluder rows
- * the same pass collected (the former bodyOccluded rescan per qualifying body), then the
- * rear/notice gates and the watch-register tail run exactly as before.
- */
-function observeReflexFrame(seed, entityId, tick, self, contacts, temperament, rs, bodyOnly) {
+// One sensor pass. Cover matters only after a moving body is actually
+// on course to hit us and the pilot notices it.
+function observeReflexFrame(seed, entityId, tick, self, contacts, temperament, rs, bodyOnly, movingBodies) {
   const tier = bodyDodgeTierFor(self);
   const tierAmp = BODY_TIER_AMP[tier] ?? 0;
   // A detonator run, and fodder (the ammunition the throw exists for), never dodges a thrown
@@ -405,8 +395,6 @@ function observeReflexFrame(seed, entityId, tick, self, contacts, temperament, r
     || tier === BODY_DODGE_TIER.CAPITAL;
   const bodyEligible = tierAmp > 0 && !stoic && !!self.pos;
   const selfR = bodyEligible ? planarBodyRadius(self, 16) : 0;
-  const svx = bodyEligible && self.vel ? self.vel.x : 0;
-  const svz = bodyEligible && self.vel ? self.vel.z : 0;
   const noticeBase = bodyEligible
     ? clamp(0.18 + 0.32 * temperament.dash + 0.18 * (1 - temperament.aim), 0.08, 0.7)
     : 0;
@@ -416,9 +404,9 @@ function observeReflexFrame(seed, entityId, tick, self, contacts, temperament, r
   let lostRecently = false;
   let incoming = null;
   let marked = false;
-  const occluders = bodyEligible ? [] : null;
-  let geometric = null;
-  for (const c of contacts) {
+  let qualifying = null;
+  const observations = track ? contacts : bodyEligible ? movingBodies ?? contacts : [];
+  for (const c of observations) {
     if (track) {
       // Ally-loss register (was trackAllies): friendly ships only, contact order.
       if (c.kind === ContactKind.SHIP && c.id !== self.id && c.hostile !== true
@@ -453,35 +441,19 @@ function observeReflexFrame(seed, entityId, tick, self, contacts, temperament, r
         if (d > 160 && d < 900) marked = true;
       }
     }
-    if (occluders && c.pos
-      && (c.kind === ContactKind.HAZARD
-        || (c.kind === ContactKind.SHIP && (c.operationalMassBand === 'heavy' || c.operationalMassBand === 'capital')))) {
-      occluders.push({ id: c.id, x: c.pos.x, z: c.pos.z, r: planarBodyRadius(c) });
-    }
-    if (bodyEligible && c.id !== self.id && c.pos && c.vel && c.visible !== false) {
-      const kindOk = c.kind === ContactKind.SHIP
-        ? (c.tumbling === true || c.disabled === true)
-        : (c.kind === ContactKind.HAZARD || c.kind === ContactKind.OBJECTIVE);
-      if (kindOk && Math.hypot(c.vel.x, c.vel.z) >= MOVING_BODY_MIN_SPEED) {
-        const dx = c.pos.x - self.pos.x, dz = c.pos.z - self.pos.z;
-        const vx = c.vel.x - svx, vz = c.vel.z - svz;
-        const speed2 = vx * vx + vz * vz;
-        if (speed2 >= 1) {
-          const approach = -(dx * vx + dz * vz);
-          const dist = Math.hypot(dx, dz);
-          if (dist >= 1e-6 && approach / dist >= BODY_MIN_CLOSING_SPEED) {
-            const eta = approach / speed2;
-            if (eta > 0 && eta <= BODY_MAX_ETA) {
-              const miss = Math.hypot(dx + vx * eta, dz + vz * eta);
-              if (miss < selfR + planarBodyRadius(c) + BODY_MISS_PAD) {
-                if (!geometric) geometric = [];
-                geometric.push({ c, eta, dx, dz, vx, vz });
-              }
-            }
-          }
-        }
-      }
-    }
+    if (!bodyEligible || c.id === self.id || !c.pos || !c.vel || c.visible === false) continue;
+    const kindOk = c.kind === ContactKind.SHIP
+      ? c.tumbling === true || c.disabled === true
+      : c.kind === ContactKind.HAZARD || c.kind === ContactKind.OBJECTIVE;
+    if (!kindOk) continue;
+    const entry = incomingCourse(self, c, selfR);
+    if (!entry) continue;
+    const rear = Math.abs(wrapPi(Math.atan2(entry.dz, entry.dx) - (Number.isFinite(self.rot) ? self.rot : 0))) > BODY_REAR_ARC;
+    const notice = noticeBase * (rear ? 0.5 : 1);
+    if (!(hashUnit(seed, entityId, c.id, 'body_dodge_notice') < notice)) continue;
+    if (bodyOccluded(self, c, contacts)) continue;
+    entry.rear = rear;
+    (qualifying ??= []).push(entry);
   }
   let allies = NO_ALLY_LOSS;
   if (track) {
@@ -491,20 +463,8 @@ function observeReflexFrame(seed, entityId, tick, self, contacts, temperament, r
     }
     allies = { lostRecently };
   }
-  let body = null;
-  if (geometric) {
-    let qualifying = null;
-    for (const entry of geometric) {
-      if (occludedByRows(self, entry.c, occluders)) continue;
-      const rear = Math.abs(wrapPi(Math.atan2(entry.dz, entry.dx) - (Number.isFinite(self.rot) ? self.rot : 0))) > BODY_REAR_ARC;
-      const notice = noticeBase * (rear ? 0.5 : 1);
-      if (!(hashUnit(seed, entityId, entry.c.id, 'body_dodge_notice') < notice)) continue;
-      entry.rear = rear;
-      if (!qualifying) qualifying = [];
-      qualifying.push(entry);
-    }
-    if (qualifying) body = finishBodyThreat(seed, entityId, tier, tierAmp, tick, temperament, rs, qualifying);
-  }
+  const body = qualifying
+    ? finishBodyThreat(seed, entityId, tier, tierAmp, tick, temperament, rs, qualifying) : null;
   if (!body && rs.bodyWatch) rs.bodyWatch = null;
   return { allies, incoming, marked, body };
 }
@@ -561,20 +521,30 @@ export function planarBodyRadius(body, fallback = 0) {
   return Number(body && body.radius) || fallback;
 }
 
-/** Rank a source-admitted body against the current player warning. */
-export function rankIncomingBodyThreat(self, body, selfR, best) {
-  if (body.id === self.id || !(Math.hypot(body.vel.x, body.vel.z) >= MOVING_BODY_MIN_SPEED)) return best;
-  const dx = body.pos.x - self.pos.x, dz = body.pos.z - self.pos.z;
-  const vx = body.vel.x - (self.vel?.x || 0), vz = body.vel.z - (self.vel?.z || 0);
+// The HUD warning and the pilot's dodge share one closest-approach law.
+function incomingCourse(self, c, selfR) {
+  const v = c.vel;
+  if ((!v.x && !v.z) || !(Math.hypot(v.x, v.z) >= MOVING_BODY_MIN_SPEED)) return null;
+  const dx = c.pos.x - self.pos.x, dz = c.pos.z - self.pos.z;
+  const vx = v.x - (self.vel?.x || 0), vz = v.z - (self.vel?.z || 0);
   const speed2 = vx * vx + vz * vz;
-  const distance = Math.hypot(dx, dz);
+  if (!(speed2 >= 1)) return null;
   const approach = -(dx * vx + dz * vz);
-  const closingSpeed = approach / distance;
-  if (!(distance >= 1e-6 && speed2 >= 1 && closingSpeed >= BODY_MIN_CLOSING_SPEED)) return best;
   const eta = approach / speed2;
-  if (!(eta > 0 && eta <= BODY_MAX_ETA)) return best;
+  if (!(eta > 0 && eta <= BODY_MAX_ETA)) return null;
+  const distance = Math.hypot(dx, dz);
+  const closingSpeed = approach / distance;
+  if (!(distance >= 1e-6 && closingSpeed >= BODY_MIN_CLOSING_SPEED)) return null;
   const miss = Math.hypot(dx + vx * eta, dz + vz * eta);
-  if (!(miss < selfR + planarBodyRadius(body) + BODY_MISS_PAD)) return best;
+  return miss < selfR + planarBodyRadius(c) + BODY_MISS_PAD
+    ? { c, eta, dx, dz, vx, vz, closingSpeed, miss } : null;
+}
+
+export function rankIncomingBodyThreat(self, body, selfR, best) {
+  if (body.id === self.id) return best;
+  const hit = incomingCourse(self, body, selfR);
+  if (!hit) return best;
+  const { eta, closingSpeed, miss } = hit;
   if (!best || eta < best.eta || (eta === best.eta && String(body.id) < String(best.bodyId))) {
     return { bodyId: body.id, eta, closingSpeed, miss };
   }
@@ -588,12 +558,13 @@ function segmentClearance(ax, az, bx, bz, px, pz) {
   return Math.hypot(px - (ax + sx * t), pz - (az + sz * t));
 }
 
-function occludedByRows(self, body, occluders) {
-  for (const row of occluders) {
-    if (row.id === body.id || row.id === self.id) continue;
-    if (segmentClearance(self.pos.x, self.pos.z, body.pos.x, body.pos.z, row.x, row.z) < 0.85 * row.r) {
-      return true;
-    }
+function bodyOccluded(self, body, contacts) {
+  for (const c of contacts) {
+    if (!c.pos || c.id === body.id || c.id === self.id) continue;
+    if (c.kind !== ContactKind.HAZARD && !(c.kind === ContactKind.SHIP
+      && (c.operationalMassBand === 'heavy' || c.operationalMassBand === 'capital'))) continue;
+    if (segmentClearance(self.pos.x, self.pos.z, body.pos.x, body.pos.z, c.pos.x, c.pos.z)
+      < 0.85 * planarBodyRadius(c)) return true;
   }
   return false;
 }

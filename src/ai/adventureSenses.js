@@ -10,6 +10,7 @@
 // state object, so saves never see them. Swarm and 47-A/scripted enemies are exempt: the
 // arena owns its own aggression and scripted actors keep their authored behavior.
 
+import { entityIndexFresh, entityListPosition, queryLane } from '../core/entityQuery.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { recentlyDamagedBy } from '../combat/trace.js';
 
@@ -190,14 +191,16 @@ function advanceSense(state, entity, target, bag, nowS, damaged, opts, callers) 
   const ex = entity.pos ? entity.pos.x : 0;
   const ez = entity.pos ? entity.pos.z : 0;
   const dist = Math.hypot(tx - ex, tz - ez);
-  const distFromPost = Math.hypot(ex - rec.postX, ez - rec.postZ);
+  const distFromPost = opts || prevSense === SENSE_STATE.ENGAGED || prevSense === SENSE_STATE.RETURNING
+    ? Math.hypot(ex - rec.postX, ez - rec.postZ) : 0;
 
   let perception = Math.max(150, Number(entity.data && entity.data.ai && entity.data.ai.perceptionRange || entity.sensorRange) || DEFAULT_ADVENTURE_PERCEPTION_WU);
   const stealth = Number.isFinite(opts?.stealthFactor) ? opts.stealthFactor : cloakFactor(state, entity, target);
   if (stealth < 1) perception *= Math.max(0.5, stealth);
 
   // A wingman's call matters only when sight, damage, or an existing alert has not made contact.
-  if (damaged || opts?.allyAlerted === true || dist <= perception
+  if (dist <= perception || damaged || opts?.allyAlerted === true
+    || (!opts && recentlyDamagedBy(state, entity.id, state.playerId))
     || heardEngagedWingman(entity, recs, ex, ez,
       callers ?? engagedWingmanSubset(state, bag) ?? wingmanCandidates(state))) {
     rec.sense = SENSE_STATE.ENGAGED;
@@ -327,8 +330,12 @@ export function updateAdventureSenses(state, bus = null) {
   const hostileForAI = updateAdventureSenses._hostileForAI || null;
   const nowS = Number.isFinite(state.simTime) ? state.simTime : 0;
   let advanced = 0;
-  const list = state.entityList || [];
+  const all = state.entityList || [];
   const bag = bagFor(state);
+  // Core retires ships and debris by swapping rows independently. Preserve
+  // entityList order: a wingman's alert reaches later pilots on this tick.
+  let list = entityIndexFresh(state) && state.entityIndex.shipLike?.length * 2 < all.length
+    ? queryLane(state, 'shipLike', bag.pilots ??= [], 'list') : all;
   const recs = bag.recs;
   // Seed once from live members. A call spreads immediately to later listeners,
   // and the record check in heardEngagedWingman silences ships that break off.
@@ -336,7 +343,8 @@ export function updateAdventureSenses(state, bus = null) {
   for (const member of wingmanCandidates(state) || []) {
     if (member && currentRecord(recs, member)?.sense === SENSE_STATE.ENGAGED) callers.push(member);
   }
-  for (const entity of list) {
+  for (let i = 0; i < list.length; i++) {
+    const entity = list[i];
     if (!entity || entity.alive === false || !entity.pos) continue;
     if (!isAdventureSensesActive(state, entity)) continue;
     // Only threats to the player ever grow suspicious — peaceful civilians/friendlies never do.
@@ -345,14 +353,17 @@ export function updateAdventureSenses(state, bus = null) {
     } else if (entity.team != null && player.team != null && entity.team === player.team) continue;
     const rec = currentRecord(recs, entity);
     const prev = rec ? rec.sense : SENSE_STATE.UNAWARE;
-    // Your own gunfire gives you away: the combat trace still shows the player's last hit on this
-    // hull. A hit from anyone else is not the player's doing, so it gives nothing away here.
-    const damaged = recentlyDamagedBy(state, entity.id, state.playerId);
-    const after = advanceSense(state, entity, player, bag, nowS, damaged, undefined, callers);
+    const after = advanceSense(state, entity, player, bag, nowS, false, undefined, callers);
     if (after && after.sense !== prev) {
       if (after.sense === SENSE_STATE.ENGAGED) callers.push(entity);
       advanced += 1;
       if (bus && typeof bus.emit === 'function') {
+        // A synchronous listener can spawn or retire a later hull. Resume
+        // on the live array at exactly the position its iterator would use.
+        if (list !== all) {
+          i = entityListPosition(all, entity);
+          list = all;
+        }
         bus.emit('ai:senseTransition', {
           entityId: entity.id, from: prev, to: after.sense,
           occupantGeneration: entity.occupantGeneration, sectorId: state.world?.currentSectorId ?? null,
@@ -362,6 +373,7 @@ export function updateAdventureSenses(state, bus = null) {
       }
     }
   }
+  if (bag.pilots) bag.pilots.length = 0;
   return advanced;
 }
 

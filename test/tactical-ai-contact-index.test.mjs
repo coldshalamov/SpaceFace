@@ -4,9 +4,34 @@ import assert from 'node:assert/strict';
 import { ContactKind, makeTrustedSensorFrame, ManeuverKind } from '../src/ai/contracts.js';
 import { ManeuverPlanner } from '../src/ai/maneuver.js';
 import { PerceptionMemory } from '../src/ai/perception.js';
+import { stepSpatialCellSize } from '../src/core/spatialQuery.js';
 import { createSimulation } from '../src/core/sim.js';
 import { aiPorts } from '../src/systems/aiPorts.js';
 import { engageEntityCloak } from '../src/systems/cloak.js';
+import { updateAdventureSenses } from '../src/ai/adventureSenses.js';
+
+test('a swap-pop and a synchronous reinforcement preserve list order for wing alerts', t => {
+  const sim = createSimulation({ seed: 47, systems: [], updateOrder: [] });
+  t.after(() => sim.dispose());
+  const { state } = sim;
+  state.mode = 'flight';
+  state.playerId = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 } }).id;
+  const rock = sim.spawn({ type: 'asteroid', pos: { x: 3000, z: 0 } });
+  const ship = x => sim.spawn({ type: 'ship', team: 1, pos: { x, z: 0 },
+    data: { ai: { archetype: 'pirate', perceptionRange: 900 } } });
+  const mate = ship(1250);
+  for (let i = 0; i < 15; i++) sim.spawn({ type: 'asteroid', pos: { x: 4000 + i, z: 0 } });
+  const spotter = ship(850);
+  sim.helpers.removeEntity(rock.id, { immediate: true });
+  const seen = [];
+  let reinforcement;
+  sim.bus.on('ai:senseTransition', event => {
+    seen.push([event.entityId, event.to]);
+    if (event.entityId === spotter.id) reinforcement = ship(1650);
+  });
+  assert.equal(updateAdventureSenses(state, sim.bus), 3);
+  assert.deepEqual(seen, [spotter, mate, reinforcement].map(e => [e.id, 'engaged']));
+});
 
 test('a replacement hull gets its own live sensor pose and tags when an ID recycles within a tick', t => {
   const sim = createSimulation({ seed: 47, systems: [aiPorts], updateOrder: [] });
@@ -81,7 +106,8 @@ test('a small patrol shares the gather and keeps its own braking distance and gh
   assert.ok(!first.get(ids[0]).contacts.some(c => c.id === rock.id));
   assert.ok(first.get(ids[1]).contacts.some(c => c.id === rock.id), 'the approaching hull brakes earlier');
   assert.ok(first.get(ids[2]).contacts.some(c => c.id === rock.id), 'radius counts at the range edge');
-  target.pos.x = 1300;
+  // Straddle the two padded search discs even when the spatial grid is retuned.
+  target.pos.x = Math.SQRT2 * (800 + stepSpatialCellSize(state)) + 100;
   engageEntityCloak(target, 40, 0.1);
   state.tick++;
   state.simTime = 0.3;

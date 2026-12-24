@@ -24,17 +24,12 @@ import { createSquadFrameDirector } from './squadFrame.js';
 import { temperamentFor } from './temperament.js';
 import {
   MOVING_BODY_MIN_SPEED,
+  planarBodyRadius as bodyRadius,
   REFLEX_KIND,
   emptyReflexState,
   evaluateReflexes,
   reflexAllowedForIntent,
 } from './reflexes.js';
-
-function bodyRadius(body) {
-  const measured = Number(body && body.planarRadius);
-  if (measured > 0) return measured;
-  return Number(body && body.radius) || 0;
-}
 
 const GAP_QUEUE_PAD = 4;
 // A persistent formation queue is only valid for stationary cover. Keep the tolerance below
@@ -65,6 +60,10 @@ const COMMIT_ARRIVAL_BRAKE = 60;
  * Does not write radius or collisionRadius.
  */
 export function gapWaitingPositions(anchor, members, obstacles) {
+  return waitingPositions(anchor, members, obstacles, null);
+}
+
+function waitingPositions(anchor, members, obstacles, index) {
   if (!obstacles || obstacles.length < 2) return null;
   const roster = [];
   let largest = 0, next = 0;
@@ -77,7 +76,11 @@ export function gapWaitingPositions(anchor, members, obstacles) {
     else if (r > next) next = r;
   }
   if (roster.length < 2 || !anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.z)) return null;
-  const gap = narrowWaitingGap(obstacles, largest + next);
+  // Clearance depends on the two largest hulls, not their current slot.
+  // Reuse the ordered gap sweep until this pilot gets another contact revision.
+  const abreast = largest + next;
+  const gap = index?.abreast === abreast ? index.gap : narrowWaitingGap(obstacles, abreast);
+  if (index) { index.gap = gap; index.abreast = abreast; }
   if (!gap) return null;
   const near = Math.hypot(anchor.x - gap.mouth.x, anchor.z - gap.mouth.z);
   if (near > largest * 2 + gap.width + 40) return null;
@@ -167,7 +170,9 @@ function narrowWaitingGap(obstacles, abreast) {
   return best;
 }
 
-function queuedGapSlot(self, anchor, ships, obstacles) {
+function queuedGapSlot(self, anchor, index) {
+  const { ships, obstacles } = index;
+  if (obstacles.length < 2 || !ships.length) return null;
   const members = [];
   if (self && self.pos) members.push(self);
   for (const contact of ships || []) {
@@ -177,7 +182,7 @@ function queuedGapSlot(self, anchor, ships, obstacles) {
     if (contact.alive === false) continue;
     members.push(contact);
   }
-  const points = gapWaitingPositions(anchor, members, obstacles);
+  const points = waitingPositions(anchor, members, obstacles, index);
   if (!points || !self) return null;
   return points.get(self.id) || null;
 }
@@ -399,8 +404,7 @@ export class ManeuverPlanner {
       const queued = queuedGapSlot(
         selfPose,
         intent.formationSlot || selfPose.pos,
-        contactSource.ships,
-        contactSource.obstacles,
+        contactSource,
       );
       if (queued) intent = { ...intent, formationSlot: { x: queued.x, z: queued.z } };
     }
@@ -506,6 +510,7 @@ export class ManeuverPlanner {
     if (!choreo && reflexAllowedForIntent(intent.kind)) {
       reflex = evaluateReflexes(this.seed, {
         bodyDodgeOnly: mindOwned,
+        movingBodies: contactSource.movingBodies,
         entityId,
         tick,
         self: selfPose,
@@ -987,6 +992,7 @@ export class ManeuverPlanner {
         friends: [],
         tethers: [],
         obstacles: [],
+        movingBodies: [],
       };
       if (cacheable) this.contactIndexes.set(perception, index);
     }
@@ -999,7 +1005,8 @@ export class ManeuverPlanner {
     index.ships.length = 0;
     index.friends.length = 0;
     index.tethers.length = 0;
-    index.obstacles.length = 0;
+    index.obstacles.length = index.movingBodies.length = 0;
+    index.abreast = index.gap = null;
     // A plan looks up one target. Resolve its first matching row in the existing lane scan.
     let seekTarget = targetId != null;
     for (const contact of contacts) {
@@ -1012,7 +1019,18 @@ export class ManeuverPlanner {
         if (contact.team === index.self.team && contact.id !== index.self.id) index.friends.push(contact);
       }
       if (contact.kind === ContactKind.TETHER) index.tethers.push(contact);
-      if (contact.kind === ContactKind.HAZARD || contact.tags.includes('solid')) index.obstacles.push(contact);
+      // The mind already owns all other reflexes. Only moving bodies can
+      // interrupt its waypoint. Keep the full frame for occlusion.
+      if ((contact.vel?.x || contact.vel?.z)
+          && (contact.kind === ContactKind.HAZARD || contact.kind === ContactKind.OBJECTIVE
+            || (contact.kind === ContactKind.SHIP && (contact.tumbling || contact.disabled)))) {
+        index.movingBodies.push(contact);
+      }
+      // Live ships already own a moving pass-around. Only hulks are static cover.
+      if (contact.kind === ContactKind.HAZARD ||
+          ((contact.kind !== ContactKind.SHIP || contact.alive === false) && contact.tags.includes('solid'))) {
+        index.obstacles.push(contact);
+      }
     }
     return index;
   }
@@ -1205,41 +1223,17 @@ function intercept(self, target, horizonTicks, lateralSign = 0, commitSpeed = 72
 // ring tangent each tick), then the smallest rotation. Rotation stays under half a turn, so the
 // authored orbit side never flips, and the pick re-computes every plan so the moment the ring
 // ahead is clear the raw tangent wins again — no mode to forget to exit.
-const ORBIT_TERRAIN_FAN = Object.freeze([-1.35, -0.95, -0.62, -0.34, 0, 0.34, 0.62, 0.95, 1.35]);
+// The nine headings are fixed. The center ray is also the normal course.
+const ORBIT_TERRAIN_FAN = [-1.35, -0.95, -0.62, -0.34, 0, 0.34, 0.62, 0.95, 1.35]
+  .map(offset => ({ offset, c: Math.cos(offset), s: Math.sin(offset), x: 0, z: 0, free: 0 }));
 
-// One row per obstacle per orbit pass: the solid/cover filter and the self-relative
-// offsets resolve once, then every fan ray sweeps the same rows (formerly each of the
-// ten rays re-filtered the obstacle list and re-derived the offsets/radii). The per-ray
-// arithmetic is unchanged.
-function orbitObstacleRows(self, obstacles) {
-  const rows = [];
-  for (const contact of obstacles) {
-    if (contact.kind !== ContactKind.HAZARD && !contact.tags.includes('solid')) continue;
-    // Mirrors applyObstacleAvoidance: live ships are moving contacts handled by the ship
-    // pass-around; dead hulks and terrain are cover the ring must respect.
-    if (contact.kind === ContactKind.SHIP && contact.alive !== false) continue;
-    rows.push({
-      id: contact.id,
-      dx: contact.pos.x - self.pos.x,
-      dz: contact.pos.z - self.pos.z,
-      radius: bodyRadius(contact),
-    });
-  }
-  return rows;
-}
-
-function orbitRowsFreeRun(rows, dir, lookahead, margin, skipId) {
-  let free = lookahead;
-  for (const row of rows) {
-    if (row.id === skipId) continue;
-    const ahead = row.dx * dir.x + row.dz * dir.z;
-    const across = -row.dx * dir.z + row.dz * dir.x;
-    const clearance = margin + row.radius;
-    if (ahead < 0 || ahead > lookahead + clearance || Math.abs(across) >= clearance) continue;
-    const entry = ahead - Math.sqrt(Math.max(0, clearance * clearance - across * across));
-    if (entry < free) free = Math.max(0, entry);
-  }
-  return free;
+function freeRun(dx, dz, x, z, lookahead, clearance, free) {
+  const ahead = dx * x + dz * z;
+  if (ahead < 0 || ahead > lookahead + clearance) return free;
+  const across = -dx * z + dz * x;
+  if (Math.abs(across) >= clearance) return free;
+  const entry = ahead - Math.sqrt(Math.max(0, clearance * clearance - across * across));
+  return entry < free ? Math.max(0, entry) : free;
 }
 
 function orbit(self, target, radius, seed, entityId, lateralSign = 0, obstacles = null, config = null) {
@@ -1258,34 +1252,50 @@ function orbit(self, target, radius, seed, entityId, lateralSign = 0, obstacles 
   const selfRadius = bodyRadius(self);
   const margin = Math.min(config && config.obstacleClearance || 55, Math.max(6, selfRadius * 0.6)) + selfRadius;
   const dir = unit2(base.x, base.z, tangentX, tangentZ);
-  const rows = orbitObstacleRows(self, obstacles);
-  if (orbitRowsFreeRun(rows, dir, lookahead, margin, target.id) >= lookahead) return base;
-
-  const fans = ORBIT_TERRAIN_FAN.map((offset) => {
-    const c = Math.cos(offset), s = Math.sin(offset);
-    const cand = { x: dir.x * c - dir.z * s, z: dir.x * s + dir.z * c };
-    return { offset, dir: cand, free: orbitRowsFreeRun(rows, cand, lookahead, margin, target.id) };
-  });
-  let best = fans[0], bestScore = -Infinity;
-  for (let i = 0; i < fans.length; i++) {
-    const entry = fans[i];
-    const feasible = entry.free >= lookahead;
-    // A wider safe arc means the pick sits inside a contiguous run of feasible directions —
-    // a single threading ray between two bodies is not a lane to hold an orbit on.
-    let arc = 0;
-    if (feasible) {
-      arc = 1;
-      for (let j = i - 1; j >= 0 && fans[j].free >= lookahead; j--) arc++;
-      for (let j = i + 1; j < fans.length && fans[j].free >= lookahead; j++) arc++;
-    }
-    const continuity = speed > 1 ? (entry.dir.x * vx + entry.dir.z * vz) / speed : 0;
-    const score = (feasible ? 10000 : 0) + arc * 300 + continuity * 60
-      - Math.abs(entry.offset) * 25 + Math.min(entry.free, lookahead) * 0.5;
-    if (score > bestScore) { bestScore = score; best = entry; }
+  // Most courses are clear. Check that ray directly without allocating
+  // per-obstacle rows, then fan out only when we actually need a detour.
+  let center = lookahead;
+  for (const c of obstacles) {
+    if (c.id === target.id) continue;
+    center = freeRun(c.pos.x - self.pos.x, c.pos.z - self.pos.z, dir.x, dir.z,
+      lookahead, margin + bodyRadius(c), center);
+    if (center < lookahead) break;
   }
-  if (!best || best.offset === 0) return base;
+  if (center >= lookahead) return base;
+
+  // Sweep each obstacle once against all headings. Scratch never escapes.
+  const fan = ORBIT_TERRAIN_FAN;
+  for (const ray of fan) {
+    ray.x = dir.x * ray.c - dir.z * ray.s;
+    ray.z = dir.x * ray.s + dir.z * ray.c;
+    ray.free = lookahead;
+  }
+  for (const c of obstacles) {
+    if (c.id === target.id) continue;
+    const dx = c.pos.x - self.pos.x, dz = c.pos.z - self.pos.z;
+    const clearance = margin + bodyRadius(c);
+    for (let i = 0; i < fan.length; i++) {
+      const ray = fan[i];
+      ray.free = freeRun(dx, dz, ray.x, ray.z, lookahead, clearance, ray.free);
+    }
+  }
+  let best = 0, bestScore = -Infinity;
+  for (let i = 0, end = 0, arc = 0; i < fan.length; i++) {
+    if (i >= end) {
+      end = i;
+      while (end < fan.length && fan[end].free >= lookahead) end++;
+      arc = end - i;
+    }
+    const { x, z, free, offset } = fan[i];
+    const continuity = speed > 1 ? (x * vx + z * vz) / speed : 0;
+    const score = (arc ? 10000 : 0) + arc * 300 + continuity * 60
+      - Math.abs(offset) * 25 + Math.min(free, lookahead) * 0.5;
+    if (score > bestScore) { bestScore = score; best = i; }
+  }
+  const { offset, x, z } = fan[best];
+  if (offset === 0) return base;
   const mag = Math.hypot(base.x, base.z) || 1;
-  return { x: best.dir.x * mag, z: best.dir.z * mag, arrivalDistance: base.arrivalDistance };
+  return { x: x * mag, z: z * mag, arrivalDistance: base.arrivalDistance };
 }
 
 // INF-024: a screen holds station — it leans toward the threat but never farther than it
@@ -1599,6 +1609,7 @@ function maneuverSeeksContact(kind) {
 }
 
 function applyObstacleAvoidance(desired, self, contacts, intent, config) {
+  if (!contacts.length) return desired;
   const dir = unit2(desired.x, desired.z, Math.cos(self.rot), Math.sin(self.rot));
   const dirX = dir.x, dirZ = dir.z;
   const selfX = self.pos.x, selfZ = self.pos.z;
@@ -1621,13 +1632,6 @@ function applyObstacleAvoidance(desired, self, contacts, intent, config) {
   for (let i = 0; i < contacts.length; i++) {
     const contact = contacts[i];
     const kind = contact.kind;
-    if (kind !== ContactKind.HAZARD && !contact.tags.includes('solid')) continue;
-    // A live ship is a moving contact, not cover: applyShipCollisionAvoidance already plans the
-    // pass-around with memory, and it never vetoes faceTarget. Letting the obstacle sweep claim
-    // ships too made a packed orbit ring read as an obstacle every tick — the firing face was
-    // stolen ~9 out of 10 plans, the nose chased a whipping dodge route, and fixed mounts sprayed
-    // past the target (D38). Dead hulks still count as cover.
-    if (kind === ContactKind.SHIP && contact.alive !== false) continue;
     // Reject contacts behind the ship before checking velocity/radius (~50% culled in 4 flops).
     let cx = contact.pos.x, cz = contact.pos.z, boxRadius = -1;
     if (levelBox) {
