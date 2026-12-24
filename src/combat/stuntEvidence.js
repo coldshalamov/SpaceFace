@@ -39,11 +39,31 @@ export const angleBetween = (a, b) => {
   return m > 1e-9 ? Math.acos(Math.max(-1, Math.min(1, (a.x * b.x + a.z * b.z) / m))) * 180 / Math.PI : 0;
 };
 
+// In a busy fight, newer contacts usually evict the oldest at capacity
+// long before their time limit. The lower bound may lag evictions but can
+// never delay expiry, even when a replay inserts an older contact.
+class ContactHistory extends Map {
+  #oldest = Infinity;
+  set(key, value) {
+    if (value.tick < this.#oldest) this.#oldest = value.tick;
+    return super.set(key, value);
+  }
+
+  prune(tick) {
+    if (tick - this.#oldest <= EVIDENCE_LIMITS.gap) return;
+    this.#oldest = Infinity;
+    this.forEach((contact, key) => {
+      if (tick - contact.tick > EVIDENCE_LIMITS.gap) this.delete(key);
+      else if (contact.tick < this.#oldest) this.#oldest = contact.tick;
+    });
+  }
+}
+
 export function bindStuntEvidence(state) {
   activeState = state;
   let journal = JOURNALS.get(state);
   if (!journal) {
-    journal = { revision: EVIDENCE_REVISION, sequence: 0, lives: new Map(), livesByEntity: new WeakMap(), roots: new Map(), bodies: new Map(), contacts: new Map(), constraints: new Map(), bridles: new Map(), withheld: 0,
+    journal = { revision: EVIDENCE_REVISION, sequence: 0, lives: new Map(), livesByEntity: new WeakMap(), roots: new Map(), bodies: new Map(), contacts: new ContactHistory(), constraints: new Map(), bridles: new Map(), withheld: 0,
       referenceMass: REFERENCE_HULL.mass, referenceCruise: getPropulsionProfile(REFERENCE_HULL.driveId).combatSpeed };
     JOURNALS.set(state, journal);
   }
@@ -230,11 +250,25 @@ export function contactKey(tick, a, b) {
   return ka <= kb ? `${tick}|${ka}|${kb}` : `${tick}|${kb}|${ka}`;
 }
 export function observeContact(a, b, contact, state = activeState) {
+  return recordOwnedContact(a, b, { ...contact }, state);
+}
+
+// The solver already assembled a private observation separate from its
+// receipt. Complete that record in place. External observers keep their input.
+export function recordOwnedContact(a, b, contact, state = activeState) {
   const j = journalFor(state);
   if (!j || state.entities?.get(a.id)!==a || state.entities?.get(b.id)!==b || !contact.beforeA || !contact.beforeB) return;
   const tick = finite(state.tick), la = bodyLife(a, state), lb = bodyLife(b, state);
-  const record = { ...contact, tick, aId: a.id, bId: b.id, aLife: la.id, bLife: lb.id,
-    aPos: point(contact.positionA??a.pos), bPos: point(contact.positionB??b.pos), aRef: { ...la, entity: undefined }, bRef: { ...lb, entity: undefined }, paths: [] };
+  contact.tick = tick;
+  contact.aId = a.id;
+  contact.bId = b.id;
+  contact.aLife = la.id;
+  contact.bLife = lb.id;
+  contact.aPos = point(contact.positionA ?? a.pos);
+  contact.bPos = point(contact.positionB ?? b.pos);
+  contact.aRef = { ...la, entity: undefined };
+  contact.bRef = { ...lb, entity: undefined };
+  contact.paths = [];
   // Both sides observe the same pre-contact ancestry. A transfer cannot bounce back in this loop.
   const ia=j.bodies.get(la.id),ib=j.bodies.get(lb.id);
   for (let direction = 0; direction < 2; direction++) {
@@ -248,7 +282,7 @@ export function observeContact(a, b, contact, state = activeState) {
     const influence = forward ? ia : ib;
     const root = influence && liveRoot(j, influence.rootId, tick);
     if (!root || tick < influence.lastTick || tick - influence.lastTick > EVIDENCE_LIMITS.gap || influence.edges >= EVIDENCE_LIMITS.edges) continue;
-    const sourcePos=source===a?record.aPos:record.bPos,targetPos=target===a?record.aPos:record.bPos;
+    const sourcePos=source===a?contact.aPos:contact.bPos,targetPos=target===a?contact.aPos:contact.bPos;
     const axis = { x: targetPos.x - sourcePos.x, z: targetPos.z - sourcePos.z };
     const mag = Math.hypot(axis.x, axis.z);
     if (!(mag > 0)) continue;
@@ -316,7 +350,7 @@ export function observeContact(a, b, contact, state = activeState) {
       tick, edges: influence.edges + 1, usefulDeltaV: useful, closingSpeed: Math.max(normalClosing, radialClosing),
       missDistance,changedCorridor,submaterialSource,submaterialTarget,priorSpeed,normal: axis, sourceVelocity: point(sv), targetVelocity: point(tv),
       momentum: (target.physicsBody?.dynamic === false || ['asteroid','station','planet'].includes(target.type) ? sl.mass : sl.mass*tl.mass/(sl.mass+tl.mass)) * Math.max(0,(sv.x-tv.x)*axis.x+(sv.z-tv.z)*axis.z) };
-    record.paths.push(path);
+    contact.paths.push(path);
     // One per-direction pass for ongoing + prior-transfer (first match each, as the two
     // finds did), pure and before the contact push below, so a cap-failure continue stays
     // exact; the intercept find further down is unchanged and sees the same first match.
@@ -382,7 +416,7 @@ export function observeContact(a, b, contact, state = activeState) {
         origin:continuing?carried.origin:{pos:point(target.pos),before,tick},contactTick:contactNode.tick });
     }
   }
-  j.contacts.set(contactKey(tick,a.id,b.id), record);
+  j.contacts.set(contactKey(tick,a.id,b.id), contact);
   if(j.contacts.size>256)j.contacts.delete(j.contacts.keys().next().value);
 }
 function segmentSeparation(a,b,c,d) {
@@ -422,7 +456,7 @@ export function pruneEvidence(state, tick, livesSweepEvery = 1) {
   j.roots.forEach((r, id) => { if (tick - r.tick > 480 || tick < r.tick) j.roots.delete(id); });
   j.pendingRootTicks?.forEach((saved, id) => { if (tick - saved > 480 || tick < saved) j.pendingRootTicks.delete(id); });
   j.bodies.forEach((b, id) => { if (!j.roots.has(b.rootId)) j.bodies.delete(id); });
-  j.contacts.forEach((c, id) => { if (tick - c.tick > 180) j.contacts.delete(id); });
+  j.contacts.prune(tick);
   j.constraints.forEach((c, id) => { if (!c.attached && tick - c.lastTick > 480) j.constraints.delete(id); });
   j.bridles?.forEach((b, id) => {
     if (tick - b.startTick > EVIDENCE_LIMITS.horizon || tick < b.startTick) j.bridles.delete(id);

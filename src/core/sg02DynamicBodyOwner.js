@@ -47,7 +47,7 @@ import { resolveCraftProportions } from './craftProportions.js';
 import { frameToGlobal, globalToFrame } from './coordinates.js';
 import { occupantGenerationOf } from './entity.js';
 import { loadRapierCompatRuntime } from './rapierCompatRuntime.js';
-import { observeAppliedImpulse, observeContact, journalFor } from '../combat/stuntEvidence.js';
+import { observeAppliedImpulse, recordOwnedContact, journalFor } from '../combat/stuntEvidence.js';
 import { observeAppliedSurfaceTorque } from '../combat/stuntProjectileEvidence.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { SIM_TIER } from '../world/activityClassification.js';
@@ -1648,7 +1648,7 @@ export class Sg02DynamicBodyOwner {
       const j = table.owns(b._row, b) ? b._row * POST_STRIDE : -1;
       const pa = a.mount || (i < 0 ? bodyTranslation(a.body) : null);
       const pb = b.mount || (j < 0 ? bodyTranslation(b.body) : null);
-      observeContact(a.entity, b.entity, {
+      recordOwnedContact(a.entity, b.entity, {
         ...receipt,
         positionA: { x: (pa ? pa.x : post[i + PLANAR_TX]) + x, z: (pa ? pa.z : post[i + PLANAR_TZ]) + z },
         positionB: { x: (pb ? pb.x : post[j + PLANAR_TX]) + x, z: (pb ? pb.z : post[j + PLANAR_TZ]) + z },
