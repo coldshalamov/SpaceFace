@@ -1103,6 +1103,7 @@ export const pauseScreen = {
     if (labOpen && !inRun) mk('Sandbox', () => nav(ctx, 'pushScreen', 'sandbox'), { icon: 'utility' });
     mk('Save session note', async () => {
       ctx.bus.emit('game:sessionNoteSaved', { source: 'pause' });
+      const state = ctx.state;
       const telemetry = typeof window !== 'undefined' ? window.__SF_TELEMETRY__ : null;
       const sessions = telemetry && typeof telemetry.getAllSessions === 'function' ? telemetry.getAllSessions() : [];
       const current = sessions.at(-1) || null;

@@ -4,6 +4,7 @@ import { SHIP_BY_ID } from './ships.js';
 import { COMMODITIES } from './commodities.js';
 import { aceById } from './namedAces.js';
 import { QUILL } from './quill.js';
+import { counted } from '../core/numberFormat.js';
 
 // Field classification is a crew's practical taxonomy, not a claim about common ancestry.
 export const FAUNA_FAMILIES = Object.freeze({

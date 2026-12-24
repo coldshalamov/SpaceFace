@@ -82,7 +82,6 @@ export function createPl370HousewarmingPart() {
       on(PL_146_CALL_EVENT, (p = {}) => this._onFirstStranger(p));
       on('economy:chargeCredits', (p = {}) => this._onFeeReceipt(p));
       on('entity:killed', (p = {}) => this._onPartDestroyed(p));
-      on('sector:exit', () => { this._claim = this._claim; /* claim persists across sectors */ });
       on('save:loaded', () => this._resyncFromFlags());
       on('game:newGame', () => this._hardReset());
       this._resyncFromFlags();

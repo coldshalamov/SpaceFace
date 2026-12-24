@@ -166,7 +166,7 @@ export function bouncerMuscleSpec(recordKey, slot = 0) {
 /** Where a markless muscle hull holds: a perimeter berth on the ring, golden-angle
  *  spread by patrol slot so the paid hands never stack on one seat. */
 export function bouncerMusclePatrolPost(slot) {
-  const a = ((Number(slot) || 0) * 2.39996322972865332) % (Math.PI * 2);
+  const a = ((Number(slot) || 0) * 2.3999632297286535) % (Math.PI * 2);
   const r = BOUNCER.ringRadius * 0.92;
   return { x: BOUNCER.center.x + Math.cos(a) * r, z: BOUNCER.center.z + Math.sin(a) * r };
 }

@@ -587,6 +587,7 @@ import {
   createOpeningSubmissionReceipt,
   openingSubmissionUnboundSubjects,
   validateOpeningSubmissionReceipt,
+  createOpeningProducerCensus,
 } from './openingSubmissionPlan.js';
 import {
   admitOpeningUnitsAcrossSlices,

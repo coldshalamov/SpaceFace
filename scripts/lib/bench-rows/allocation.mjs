@@ -1,13 +1,16 @@
 // Diagnostic runs only. No inspector, wrappers, or heap reads in the game.
 export const id = 'allocation';
 
-function topSites(node, totals = new Map()) {
+// A builtin (next, keys, push) or a vendor binding names no line anyone can edit, so it is
+// reported with the nearest game function that called it.
+function topSites(node, totals = new Map(), callers = []) {
   const { functionName, url, lineNumber } = node.callFrame;
+  const own = url.includes('/src/') ? `${url.split('/src/').at(-1)}:${lineNumber + 1} ${functionName}` : '';
   if (node.selfSize) {
-    const site = `${url.split('/src/').at(-1) || 'V8'}:${lineNumber + 1} ${functionName}`;
+    const site = [own || `${url.split('/').at(-1) || 'V8'} ${functionName}`, ...callers].join(' <- ');
     totals.set(site, (totals.get(site) || 0) + node.selfSize);
   }
-  for (const child of node.children || []) topSites(child, totals);
+  for (const child of node.children || []) topSites(child, totals, own ? [own, ...callers].slice(0, 3) : callers);
   return totals;
 }
 
@@ -55,7 +58,7 @@ export async function collect({ argv, host }) {
     async afterRun(out, times) {
       if (session) {
         const { profile } = await session.post('HeapProfiler.stopSampling');
-        out.allocationSites = [...topSites(profile.head)].sort((a, b) => b[1] - a[1]).slice(0, 20)
+        out.allocationSites = [...topSites(profile.head)].sort((a, b) => b[1] - a[1]).slice(0, 45)
           .map(([site, bytes]) => ({ site, bytesPerTick: Math.round(bytes / times.length) }));
       }
       if (sampleSystems) out.allocationBySystem = rows.filter(r => r.calls).sort((a, b) => b.bytes - a.bytes)

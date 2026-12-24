@@ -56,7 +56,7 @@ function finiteDeathNumber(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : NaN;
 }
 
-function isCapitalDeathVictim(victim) {
+export function isCapitalDeathVictim(victim) {
   if (!victim) return false;
   if (victim.capital) return true;
   if ((Number(victim.radius) || 0) >= 55) return true;

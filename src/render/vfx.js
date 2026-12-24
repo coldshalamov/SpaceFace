@@ -366,6 +366,7 @@ import {
   resolveDeathPresentationClass,
   resolveKillBeat,
   scaleDeathExplosionRadius,
+  isCapitalDeathVictim,
 } from '../data/killBeat.js';
 export {
   DEATH_MASS_TIER_THRESHOLDS,

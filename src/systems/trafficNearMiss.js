@@ -18,6 +18,7 @@
 // A slow drift, a parked player, a hull already fleeing violence, a disabled or towed hull and the
 // law's own hulls never react. A pass is not a crime: nothing here touches heat, standing or hostility.
 import { numberOr as finite } from '../core/math.js';
+import { hash32 } from '../core/rng.js';
 import { TRAFFIC_PASS_TUNING, predictTrafficPass, trafficPassSwerve } from './trafficPass.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { bubblesFor } from '../data/stationBubbles.js';

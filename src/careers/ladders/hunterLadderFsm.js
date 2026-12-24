@@ -639,7 +639,6 @@ export function createHunterLadderFsm(opts = {}) {
           const after = activeLeaf(this.ladders, this.state);
           if (after) {
             after.ledgerPath = 'law';
-            after.capturePreferred = after.capturePreferred;
             if (!after.flags || typeof after.flags !== 'object') after.flags = {};
             after.flags.ledgerPath = 'law';
           }

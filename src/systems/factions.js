@@ -731,7 +731,7 @@ export const factions = {
 
   _bastionBerthWorld(slotIndex, mode) {
     const anchor = mode === 'gate' ? NINER_BASTION.gateLocal : NINER_BASTION.berthLocal;
-    const a = (slotIndex * 2.39996322972865332) % (Math.PI * 2);
+    const a = (slotIndex * 2.3999632297286535) % (Math.PI * 2);
     const r = mode === 'gate' ? 60 + slotIndex * 30 : 120 + slotIndex * 45;
     return sectorLocalToGlobalForSector(
       { x: anchor.x + Math.cos(a) * r, z: anchor.z + Math.sin(a) * r },

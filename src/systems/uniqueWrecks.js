@@ -1667,7 +1667,6 @@ export const uniqueWrecks = {
       data.authoredSalvagePool = { ...pool };
       data.salvagePool = salvagePoolForWreck(entity, data.authoredSalvagePool);
       data.authoredScanLabel = data.scanLabel;
-      data.scanLabel = data.scanLabel;
       if (arm) {
         data.unstableReactor = {
           dueAt: finite(deferredEnterNow(this.state)) + def.reactor.timerS,

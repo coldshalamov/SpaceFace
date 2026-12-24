@@ -378,6 +378,7 @@ export const vergeCourt = {
     on('contraband:scanned', (p) => this._onContrabandScanned(p));
   },
 
+  /** The last pilot's marks are not this one's. */
   newGame() {
     this.state.verge = null;
     ensureVergeState(this.state);
@@ -388,12 +389,6 @@ export const vergeCourt = {
       try { off && off(); } catch { /* listener hygiene */ }
     }
     this._unsubs = [];
-  },
-
-  /** The last pilot's marks are not this one's. */
-  newGame() {
-    this.state.verge = null;
-    ensureVergeState(this.state);
   },
 
   // ── persistence: the whole record rides the save as one plain-JSON bag ──────

@@ -757,8 +757,6 @@ export function createCounterweightCircuitSystem() {
     _row: row,
     _physical: () => physical,
   };
-  const initOrig = init;
-  init = function (context) { system.ctx = context; return initOrig(context); };
-  system.init = init;
+  system.init = function (context) { system.ctx = context; return init(context); };
   return system;
 }
