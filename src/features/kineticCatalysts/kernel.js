@@ -45,8 +45,9 @@ function frameView(frame = {}) {
   const player = bodyView(frame.player);
   const bodies = [], index = new Map();
   // The adapter sends a deterministic bounded neighbourhood, with referenced bodies first.
-  for (const raw of (Array.isArray(frame.bodies) ? frame.bodies : []).slice(0, L.maxBodies)) {
-    const body = bodyView(raw);
+  const count = Array.isArray(frame.bodies) ? Math.min(frame.bodies.length, L.maxBodies) : 0;
+  for (let i = 0; i < count; i++) {
+    const body = bodyView(frame.bodies[i]);
     if (!body || index.has(body.id)) continue;
     bodies.push(body); index.set(body.id, body);
   }
@@ -332,9 +333,13 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
     }
   }
 
+  function echoReady(now) {
+    return state.echo && now + 1e-9 >= state.echo.dueAt;
+  }
+
   function echoStep(frame, out) {
+    if (!echoReady(frame.now)) return;
     const echo = state.echo;
-    if (!echo || frame.now + 1e-9 < echo.dueAt) return;
     state.echo = null; // retire before effects: a synchronous callback cannot echo the echo.
     const candidates = [...frame.bodies.filter(b => b.id !== frame.player.id), frame.player]
       .filter(body => distance(body.pos, echo.center) < echo.radius)
@@ -609,5 +614,23 @@ export function createKineticCatalystKernel({ seed = 1 } = {}) {
 
   function clear(reason = 'cleanup') { const out = result(); clearTransient(reason, out); return out; }
 
-  return { setFitted, handlePower, step, transferImpulse, serialize, restore, snapshot, clear };
+  // Runtime queries need only live IDs. Keep the richer, detached snapshot
+  // for callers inspecting the effect, and never hand out mutable kernel rows.
+  function collectBindings(add) {
+    for (const ref of state.orbit) add(ref.id);
+    if (state.bridge) { add(state.bridge.a.id); add(state.bridge.b.id); }
+    if (state.bridgeAnchor) add(state.bridgeAnchor.id);
+  }
+  function echoCenterDue(now) {
+    return echoReady(clamp(finite(now), 0, 1e12)) ? { ...state.echo.center } : null;
+  }
+  function matchesFit(id, player) {
+    return id === state.fittedId && (!player || (state.ownerId === player.id
+      && state.ownerGeneration === (player.occupantGeneration ?? null)));
+  }
+  return { setFitted, handlePower, step, transferImpulse, serialize, restore, snapshot, clear,
+    collectBindings, echoCenterDue, matchesFit,
+    get rigActive() { return state.rigActive; },
+    get bridgeIds() { return state.bridge && { aId: state.bridge.a.id, bId: state.bridge.b.id }; },
+  };
 }

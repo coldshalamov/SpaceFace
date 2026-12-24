@@ -35,7 +35,6 @@ function isHitched(state, entity) {
   return false;
 }
 function isPinned(state, entity) {
-  if (isHitched(state, entity)) return true;
   const statuses = state.combat?.entities?.[String(entity.id)]?.statuses;
   const pin = statuses?.status_pinned;
   if (!pin) return false;
@@ -50,10 +49,11 @@ function projectBody(state, e, delta = null) {
   const scale = state.combat?.entities?.[String(e.id)]?.physicsResponse?.massScale;
   const mass = spec.mass * (Number.isFinite(scale) ? Math.max(0.25, Math.min(8, scale)) : 1);
   if (!(mass >= KINETIC_LIMITS.minMass && mass <= KINETIC_LIMITS.maxMass)) return null;
+  const hitched = isHitched(state, e);
   return { id: e.id, generation: e.occupantGeneration ?? null, kind: e.type,
     pos: copyPoint(e.pos), vel: { x: e.vel.x + finite(delta?.x), z: e.vel.z + finite(delta?.z) },
     mass, baseMass: spec.mass, radius: spec.radius, alive: true, dynamic: true,
-    pinned: isPinned(state, e), hitched: isHitched(state, e) };
+    pinned: hitched || isPinned(state, e), hitched };
 }
 function persistent(state) {
   if (!state.kineticCatalysts || typeof state.kineticCatalysts !== 'object') {
@@ -69,7 +69,7 @@ export function createKineticCatalystsRuntime() {
   let lastTick = -1, eventTick = -1, eventCount = 0, impulseTick = -1, postPhysicsTick = -1;
   let fixedDt = 1 / 60;
   let sectorId = null, playerId = null, playerGeneration = null, activeShipIndex = null;
-  let processing = false, disposed = true;
+  let processing = false, disposed = true, lastFit = null;
   const query = [], candidates = new Map(), projectedDeltas = new Map(), recentImpacts = new Map();
 
   function player() { return liveEntity(state, state?.playerId); }
@@ -128,12 +128,9 @@ export function createKineticCatalystsRuntime() {
     if (ownPull) body.ownPullAcceleration = { x: sample.ax, z: sample.az };
     return body;
   }
-  function ownerFrame(dt = 0) {
-    const owner = player(), p = projectBody(state, owner);
-    if (p) { p.cap = Math.max(0, finite(owner.cap)); p.rot = finite(owner.rot); }
-    return { now: finite(state.simTime), dt, tick: Math.max(0, state.tick | 0), player: p, bodies: [] };
-  }
-  function frame(dt = 0, center = null, extraIds = [], predict = true) {
+  // The kernel can only acquire a new body on a pull, a due echo or a
+  // restore. Servo ticks, transfers and displays read the existing links.
+  function frame({ dt = 0, center, event, bodyId, discover = false, predict = true } = {}) {
     syncDeltaTick();
     const owner = player();
     const fields = predict ? registry?.get?.('fields') : null;
@@ -143,22 +140,26 @@ export function createKineticCatalystsRuntime() {
     p.cap = Math.max(0, finite(owner.cap));
     p.rot = finite(owner.rot);
     candidates.clear();
-    const anchor = point(center) ? center : owner.pos;
     const add = e => {
       if (candidates.size >= KINETIC_LIMITS.maxBodies || !e || e.id === owner.id
         || state.entities.get(e.id) !== e) return;
       const body = projectedBody(e, fields, fieldList, predict);
       if (body) candidates.set(body.id, body);
     };
-    // Already-owned relationships are considered before the neighborhood cap. IDs are re-resolved.
-    const snap = kernel.snapshot();
-    for (const id of extraIds.slice(0, 8)) add(liveEntity(state, id));
-    for (const row of (snap.orbit || []).slice(0, 3)) add(liveEntity(state, row.bodyId ?? row.id));
-    if (snap.bridge) {
-      add(liveEntity(state, snap.bridge.aId)); add(liveEntity(state, snap.bridge.bId));
+    const addId = id => add(liveEntity(state, id));
+    if (event) { addId(event.bodyId); addId(event.targetId); }
+    else if (bodyId != null) addId(bodyId);
+    kernel.collectBindings(addId);
+    if (discover) {
+      addId(state.player?.targetId);
+      gatherNearby(point(center) ? center : owner.pos, add);
     }
-    if (snap.pinnedId != null) add(liveEntity(state, snap.pinnedId));
-    add(liveEntity(state, state.player?.targetId));
+    return { now: finite(state.simTime), dt: Math.max(0, Math.min(KINETIC_LIMITS.maxStep, finite(dt))),
+      tick: Math.max(0, state.tick | 0), player: p,
+      bodies: [...candidates.values()].sort((a, b) => compareId(a.id, b.id)) };
+  }
+
+  function gatherNearby(anchor, add) {
     query.length = 0;
     const nearby = hasStepSpatialQuery(state)
       ? queryCollidableCenters(state, anchor, MAX_QUERY_RADIUS, query)
@@ -179,9 +180,6 @@ export function createKineticCatalystsRuntime() {
       add(e);
     }
     query.length = 0;
-    return { now: finite(state.simTime), dt: Math.max(0, Math.min(KINETIC_LIMITS.maxStep, finite(dt))),
-      tick: Math.max(0, state.tick | 0), player: p,
-      bodies: [...candidates.values()].sort((a, b) => compareId(a.id, b.id)) };
   }
   function remember(cue) {
     const bodyIds = Array.isArray(cue.bodyIds) ? cue.bodyIds.slice(0, KINETIC_LIMITS.maxBodies) : [];
@@ -242,7 +240,7 @@ export function createKineticCatalystsRuntime() {
   function syncFitted() {
     if (!state || !kernel) return null;
     const p = player();
-    const fit = readFittedCatalyst(state);
+    const fit = lastFit = readFittedCatalyst(state, lastFit);
     const currentSector = state.world?.currentSectorId || null;
     if (playerId !== state.playerId || playerGeneration !== (p?.occupantGeneration ?? null)
       || activeShipIndex !== fit.shipIndex || sectorId !== currentSector) {
@@ -250,17 +248,19 @@ export function createKineticCatalystsRuntime() {
       playerId = state.playerId; playerGeneration = p?.occupantGeneration ?? null;
       activeShipIndex = fit.shipIndex; sectorId = currentSector;
     }
-    // setFitted only needs the owner's identity and available cap. An unfitted ship
-    // performs no neighborhood/field scan on the simulation's hot path.
-    const f = ownerFrame();
-    apply(kernel.setFitted(fit.valid ? fit.id : null, f));
+    // The fitting machine only changes on a different module or live owner.
+    // If the ship was not admitted last time, matchesFit remains false until
+    // the native body is ready and the kernel has accepted that occupant.
+    if (!kernel.matchesFit(fit.id, p)) {
+      apply(kernel.setFitted(fit.id, { player: projectBody(state, p) }));
+    }
     // A fitting can be installed while the existing Rig is already running, or
     // restored after its owner has rehydrated. Read an explicit owner flag only;
     // absent state never manufactures a toggle or overrides confirmed events.
     const cone = state.fields?.coneActive, scoop = state.planet?.player?.collectorOn;
     if (fit.valid && fit.id && (typeof cone === 'boolean' || typeof scoop === 'boolean')) {
       const active = cone === true || scoop === true;
-      if (kernel.snapshot().rigActive !== active) {
+      if (kernel.rigActive !== active) {
         apply(kernel.handlePower({ power: 'rig', sourceId: state.playerId, active,
           eventId: `rig:owner_state:${fit.id}:${state.tick}:${active}` }, frame()));
       }
@@ -273,11 +273,12 @@ export function createKineticCatalystsRuntime() {
   }
   function cast(event) {
     if (disposed || processing || !flightReady() || !eventBudget()) return false;
-    syncFitted();
-    if (!readFittedCatalyst(state).id) return false;
+    const fit = syncFitted();
+    if (!fit?.id) return false;
     processing = true;
     try {
-      return apply(kernel.handlePower(event, frame(0, event.center, [event.bodyId, event.targetId])));
+      return apply(kernel.handlePower(event, frame({ event, center: event.center,
+        discover: event.power === 'pull' && fit.id !== 'aftershock_core' })));
     } finally { processing = false; }
   }
   function fieldOwned(payload) {
@@ -326,7 +327,7 @@ export function createKineticCatalystsRuntime() {
     if (fit?.id !== 'load_bridge') return false;
     processing = true;
     try {
-      const f = frame(0, entity.pos, [entity.id]);
+      const f = frame({ bodyId: entity.id });
       const result = kernel.transferImpulse({ bodyId: entity.id, x: impulse.x, z: impulse.z,
         impulse: { x: impulse.x, z: impulse.z }, chainId, depth: 0, alreadyApplied, ...extra }, f);
       if (!result.accepted) return false;
@@ -354,7 +355,7 @@ export function createKineticCatalystsRuntime() {
     if (recentImpacts.size > 64) recentImpacts.delete(recentImpacts.keys().next().value);
     // The live physics receipt normal points a -> b. Solver impulse is -J on a, +J on b.
     // A pair already connected by this bridge is an internal collision, not new input momentum.
-    const link = kernel.snapshot().bridge;
+    const link = kernel.bridgeIds;
     if (!link || ((a.id === link.aId || a.id === link.bId) && (b.id === link.aId || b.id === link.bId))) return;
     const endpoint = a.id === link.aId || a.id === link.bId ? a : b.id === link.aId || b.id === link.bId ? b : null;
     if (!endpoint) return;
@@ -363,7 +364,7 @@ export function createKineticCatalystsRuntime() {
       z: sign * payload.normal.z * payload.impulse }, `contact:${pair}:${tick}`, true);
   }
   function clear(reason) {
-    if (kernel) apply(kernel.clear(reason, state ? frame() : undefined));
+    if (kernel) apply(kernel.clear(reason));
     projectedDeltas.clear(); recentImpacts.clear(); lastTick = postPhysicsTick = -1;
     if (state && state.kineticCatalystsPublic != null) state.kineticCatalystsPublic = null;
   }
@@ -373,7 +374,7 @@ export function createKineticCatalystsRuntime() {
     if (pendingRestore) {
       const restored = pendingRestore; pendingRestore = null;
       if (restored.sectorId === (state.world?.currentSectorId || null)) {
-        kernel.restore(restored.kernel, frame());
+        kernel.restore(restored.kernel, frame({ discover: true }));
         syncFitted();
       }
     }
@@ -427,12 +428,11 @@ export function createKineticCatalystsRuntime() {
       }
       if (state.tick === lastTick) return;
       lastTick = state.tick;
-      const snap = kernel.snapshot();
-      const center = snap.echo ? { x: snap.echo.x ?? snap.echo.center?.x, z: snap.echo.z ?? snap.echo.center?.z } : null;
-      apply(kernel.step(frame(dt, center)));
+      const center = kernel.echoCenterDue(state.simTime);
+      apply(kernel.step(frame({ dt, center, discover: !!center })));
       // fields owns the accepted acceleration sample. Its impulses are already queued this
       // tick: we redistribute a share, not replay the source force or replace its owner.
-      const bridge = kernel.snapshot().bridge;
+      const bridge = kernel.bridgeIds;
       const fields = registry?.get?.('fields');
       if (bridge && typeof fields?.readAcceptedFieldAcceleration === 'function') {
         for (const id of [bridge.aId, bridge.bId]) {
@@ -459,8 +459,8 @@ export function createKineticCatalystsRuntime() {
       if (disposed || processing || inputEvidence?.provenance?.source === 'kineticCatalysts'
         || inputEvidence?.depth > 0 || !flightReady()) return queuePhysicsImpulse(entity, impulse, inputEvidence);
       const fit = syncFitted();
-      const body = projectBody(state, entity);
-      if (fit?.id !== 'load_bridge' || !body) return queuePhysicsImpulse(entity, impulse, inputEvidence);
+      const body = fit?.id === 'load_bridge' && projectBody(state, entity);
+      if (!body) return queuePhysicsImpulse(entity, impulse, inputEvidence);
       // Submit base J once, then a same-tick equal/opposite redistribution. This also lets
       // source command admission fail before any partner receives momentum.
       if (!queuePhysicsImpulse(entity, impulse, inputEvidence)) return false;
@@ -475,7 +475,7 @@ export function createKineticCatalystsRuntime() {
       if (disposed) return null;
       // Rendering describes solved world motion. Pending command predictions belong
       // only to the force admission calculation, never to velocity arrows or mirrors.
-      const f = kernel.snapshot().catalystId ? frame(0, null, [], false) : ownerFrame();
+      const f = frame({ predict: false });
       const snap = kernel.snapshot(f);
       const byId = new Map(f.bodies.map(body => [body.id, body]));
       const projected = body => body ? { id: body.id, generation: body.generation,
