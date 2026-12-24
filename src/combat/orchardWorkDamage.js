@@ -3,10 +3,8 @@
 import { hash32 } from '../core/rng.js';
 import { queryTypes } from '../core/entityQuery.js';
 import { PLANET_SITE } from '../data/planets.js';
-import { COMBAT_PROFILES, SUBSYSTEM_DEFS, DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
+import { COMBAT_PROFILE_BY_ID, SUBSYSTEM_BY_ID, DEFAULT_COMBAT_PROFILE_BY_TYPE } from '../data/combatDefs.js';
 const FIELD = 'orchardSubsystemDamage';
-const defs = new Map(SUBSYSTEM_DEFS.map(d => [d.id, d]));
-const profiles = new Map(COMBAT_PROFILES.map(p => [p.id, p]));
 const orchardHullScratch = [];
 function identity(state, entity) {
   const d = entity?.data, route = d?.itinerary;
@@ -32,12 +30,12 @@ function identity(state, entity) {
 function snapshot(state, entity) {
   const id = identity(state, entity), runtime = state?.combat?.entities?.[entity?.id];
   if (!id || !runtime || runtime.orchardDamageUnresolved === true || orchardDamageUnavailable(state, entity)) return undefined; // No live damage authority: keep a prior cold record.
-  const profile = profiles.get(runtime.profileId);
+  const profile = COMBAT_PROFILE_BY_ID.get(runtime.profileId);
   if (!profile || runtime.entityId !== entity.id
     || runtime.profileId !== (entity.data.combatProfileId || DEFAULT_COMBAT_PROFILE_BY_TYPE[entity.type])) return undefined;
   const rows = [];
   for (const name of profile.subsystemIds || []) {
-    const sub = runtime.subsystems?.[name], def = defs.get(name);
+    const sub = runtime.subsystems?.[name], def = SUBSYSTEM_BY_ID.get(name);
     if (!sub || !def || !Number.isFinite(sub.health) || sub.health < 0
       || sub.health > def.health || sub.maxHealth !== def.health) return undefined;
     // Resolve the already-earned damage/repair outcome, never its runtime tick or
@@ -94,17 +92,17 @@ export function hasOrchardWorkDamage(state, entity) {
 export function isCanonicalOrchardDamageActor(state, entity) { return !!identity(state, entity); }
 export function orchardDamageUnavailable(state, entity) {
   if (!hasOrchardWorkDamage(state, entity)) return false;
-  const profile = profiles.get(entity?.data?.combatProfileId || DEFAULT_COMBAT_PROFILE_BY_TYPE[entity?.type]);
-  return !validatedSnapshot(state, entity, profile, { subsystems: defs });
+  const profile = COMBAT_PROFILE_BY_ID.get(entity?.data?.combatProfileId || DEFAULT_COMBAT_PROFILE_BY_TYPE[entity?.type]);
+  return !validatedSnapshot(state, entity, profile, { subsystems: SUBSYSTEM_BY_ID });
 }
 // Read-only cold status. Runtime modifiers remain the authority once instantiated.
 export function orchardSavedDriveOffline(state, entity) {
-  const profile = profiles.get(entity?.data?.combatProfileId || DEFAULT_COMBAT_PROFILE_BY_TYPE[entity?.type]);
-  const saved = validatedSnapshot(state, entity, profile, { subsystems: defs });
+  const profile = COMBAT_PROFILE_BY_ID.get(entity?.data?.combatProfileId || DEFAULT_COMBAT_PROFILE_BY_TYPE[entity?.type]);
+  const saved = validatedSnapshot(state, entity, profile, { subsystems: SUBSYSTEM_BY_ID });
   if (!saved) return false;
   const disabled = new Set(saved.subsystems.filter(s => s.destroyed).map(s => s.id));
   for (let pass = 0; pass < profile.subsystemIds.length; pass++)
     for (const id of profile.subsystemIds)
-      if ((defs.get(id)?.dependencies || []).some(dep => disabled.has(dep))) disabled.add(id);
+      if ((SUBSYSTEM_BY_ID.get(id)?.dependencies || []).some(dep => disabled.has(dep))) disabled.add(id);
   return disabled.has('subsystem_drive');
 }

@@ -817,3 +817,6 @@ export const TWIST_CLAUSES = Object.freeze({
     targeting: 'weakest_hull',
   }),
 });
+
+export const COMBAT_PROFILE_BY_ID = new Map(COMBAT_PROFILES.map(p => [p.id, p]));
+export const SUBSYSTEM_BY_ID = new Map(SUBSYSTEM_DEFS.map(s => [s.id, s]));

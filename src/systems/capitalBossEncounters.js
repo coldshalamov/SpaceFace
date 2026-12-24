@@ -17,7 +17,7 @@ import { capitalOrderKey } from '../ai/capitalBossOrders.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { stepCapitalBossField, onCapitalBossKnock, startCapitalBossField, enterCapitalBossAct } from '../combat/capitalBossFields.js';
 import { isPlayerOwnedActor, readPlayerAssistChain } from '../combat/impulseKernel.js';
-import { SUBSYSTEM_DEFS } from '../data/combatDefs.js';
+import { SUBSYSTEM_BY_ID } from '../data/combatDefs.js';
 import { bossOf, fightModeOf, fightWaveOf, stampBoss } from './capitalBossRecord.js';
 import { swarmGateFor, swarmLevel, SWARM_BREATH_TICKS, SWARM_RULESET } from '../data/swarmMode.js';
 import { SWARM_SPAWN_RETRY_TICKS } from './swarmSafety.js';
@@ -37,7 +37,6 @@ const MAW_SOLID_CONTACT_SPEED = 55;
 const MAW_SWEEP_ORIGIN = Object.freeze({ x: 0, z: 0 });
 const MAW_SUPPLY_WAIT_TICKS = SWARM_BREATH_TICKS + SWARM_SPAWN_RETRY_TICKS + 1;
 const MAW_FOOD_PACKAGE_INDEX = 65;
-const CAPITAL_SUBSYSTEM_BY_ID = new Map(SUBSYSTEM_DEFS.map((def) => [def.id, def]));
 const MAW_FOOD_SKIP_TYPES = new Set(['projectile', 'fx', 'beacon', 'station', 'wall', 'obstacle']);
 const MAW_FOOD_TYPES = Object.freeze(['ship', 'drone']);
 const THROWN_MASS_ROLE_FALLBACK = Object.freeze([
@@ -60,7 +59,7 @@ function thrownMassSubsystemOrder(capital, encounterId) {
 }
 
 function capitalSubsystemWorldPos(entity, subsystemId) {
-  const def = CAPITAL_SUBSYSTEM_BY_ID.get(subsystemId);
+  const def = SUBSYSTEM_BY_ID.get(subsystemId);
   const center = def && def.volume && Array.isArray(def.volume.center) ? def.volume.center : [0, 0];
   const radius = Math.max(1, Number(entity && entity.radius) || 20);
   const lx = (Number(center[0]) || 0) * radius;

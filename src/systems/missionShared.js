@@ -23,7 +23,7 @@ import { stationMinRepFor } from '../data/dockDeny.js';
 import { hash32 } from '../core/rng.js';
 import { FRONTIER_FIRST_NAMES, FRONTIER_LAST_NAMES, PASSENGER_WHY_LINES } from '../data/barks.js';
 import { starterRamSentence } from '../data/starterJobs.js';
-import { SUBSYSTEM_DEFS } from '../data/combatDefs.js';
+import { SUBSYSTEM_BY_ID } from '../data/combatDefs.js';
 import { Masks } from '../core/entity.js';
 import {
   TICK_CONDITION_IDS, serializableMissionCondition, missionConditionById, TWIST_MUTATIONS,
@@ -179,7 +179,7 @@ export const CAPITAL_SUBSYSTEM_ORDER = Object.freeze([
   'subsystem_weapon',
   'subsystem_tether_spool',
 ]);
-export const CAPITAL_SUBSYSTEM_BY_ID = new Map(SUBSYSTEM_DEFS.map((def) => [def.id, def]));
+export { SUBSYSTEM_BY_ID as CAPITAL_SUBSYSTEM_BY_ID };
 export const THROWN_MASS_SUBSYSTEM_DAMAGE = 40;
 
 export function authoredDefinitionOf(mission) {
@@ -363,7 +363,7 @@ export function completedEndgamePull(state, pullId) {
 }
 
 export function capitalSubsystemWorldPos(entity, subsystemId) {
-  const def = CAPITAL_SUBSYSTEM_BY_ID.get(subsystemId);
+  const def = SUBSYSTEM_BY_ID.get(subsystemId);
   const center = def && def.volume && Array.isArray(def.volume.center) ? def.volume.center : [0, 0];
   const radius = Math.max(1, Number(entity && entity.radius) || 20);
   const lx = (Number(center[0]) || 0) * radius;

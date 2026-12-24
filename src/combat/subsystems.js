@@ -1,6 +1,6 @@
 import { clamp01 } from '../core/math.js';
 import { appendCombatTrace } from './trace.js';
-import { STATUS_DEFS, SUBSYSTEM_DEFS } from '../data/combatDefs.js';
+import { STATUS_DEFS, SUBSYSTEM_BY_ID } from '../data/combatDefs.js';
 
 /** The capital opening follows this battery, not a hull-fraction act. */
 export const CAPITAL_OPENING_SUBSYSTEM_ID = 'subsystem_weapon';
@@ -310,7 +310,6 @@ export function repairSubsystem(context, entity, runtime, subsystemId, amount, r
 }
 
 const STATUS_BY_ID = new Map(STATUS_DEFS.map((def) => [def.id, def]));
-const SUBSYSTEM_BY_ID = new Map(SUBSYSTEM_DEFS.map((def) => [def.id, def]));
 
 function tagBlockSource(runtime, tag) {
   const subsystems = runtime && runtime.subsystems || {};
