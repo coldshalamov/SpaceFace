@@ -438,7 +438,7 @@ export class ContactResponse {
     return (victimBound === undefined ? this.victimDvBound(rec) : victimBound) + slack;
   }
 
-  playerContactClosingFraction(rec) {
+  playerContactClosingFraction(rec, incomingSpeed) {
     const receipts = rec.stepContacts;
     if (!receipts || !receipts.length) return null;
     const own = rec.entity && rec.entity.id;
@@ -466,7 +466,7 @@ export class ContactResponse {
       }
     }
     if (!involved) return null;
-    const incomingSpeed = Math.hypot(finite(rec.expected && rec.expected.vx), finite(rec.expected && rec.expected.vz));
+    if (!Number.isFinite(incomingSpeed)) incomingSpeed = Math.hypot(finite(rec.expected?.vx), finite(rec.expected?.vz));
     return incomingSpeed > 1e-3 ? maxClosing / incomingSpeed : 0;
   }
 
@@ -475,7 +475,7 @@ export class ContactResponse {
   // braking: it may stay below the ordinary-contact threshold even while Rapier has removed the
   // player's incoming normal velocity. Record only that normal stopping component; a simultaneous
   // dynamic shove remains subject to the ordinary give budget.
-  playerHasNativeFixedContactBraking(rec) {
+  playerHasNativeFixedContactBraking(rec, postVx, postVz) {
     const allowance = this.owner._playerFixedBrakingScratch;
     allowance.x = 0;
     allowance.z = 0;
@@ -483,10 +483,6 @@ export class ContactResponse {
     if (!receipts || !receipts.length) return false;
     const own = rec.entity && rec.entity.id;
     const e = rec.expected;
-    const row = this.owner._ensureRow(rec);
-    const ov = this.owner._postFields(rec, row, BODY_LINVEL);
-    const postVx = finite(this.owner._bodyTable.post[ov + PLANAR_VX]);
-    const postVz = finite(this.owner._bodyTable.post[ov + PLANAR_VZ]);
     for (let i = 0; i < receipts.length; i++) {
       const r = receipts[i];
       if (r.aId !== own && r.bId !== own) continue;
@@ -588,44 +584,42 @@ export class ContactResponse {
     return count;
   }
 
-  // Authoritative "is the player's hull actually touching anything" answer, straight from the
-  // narrow phase. Contact-force receipts are a gameplay signal gated by a per-pair force
-  // threshold; a light grind or a scrape distributed over compound colliders does contact
-  // work without ever earning one. Pairs between the record's own colliders (a compound
-  // hull's primitives pack tightly enough to neighbour each other) are self-contact, not
-  // contact work. Consulted on unexplained delta-V, either to admit a dynamic
-  // partner's solver response or classify receiptless contact work.
-  playerInLiveContact(rec, dynamicOnly = false) {
-    // Force receipts retain contacts that separated during the solve; the live
-    // narrow phase below also covers light dynamic contact with no force receipt.
-    if (dynamicOnly) {
-      const own = rec.entity && rec.entity.id;
-      for (const receipt of rec.stepContacts || []) {
-        const otherId = receipt.aId === own ? receipt.bId : receipt.bId === own ? receipt.aId : null;
-        const other = otherId == null ? null : this.owner.records.get(otherId);
-        if (other && other !== rec && other.spec.dynamic === true && other.body.isDynamic()) return true;
-      }
+  // A force receipt may outlive the pair. For lighter contacts, distinguish
+  // a real dynamic partner from ordinary surface work in one narrow-phase
+  // walk, including self-overlap of a compound hull and unowned colliders.
+  playerContactKind(rec) {
+    const own = rec.entity?.id;
+    for (const receipt of rec.stepContacts || []) {
+      const otherId = receipt.aId === own ? receipt.bId : receipt.bId === own ? receipt.aId : null;
+      const other = otherId == null ? null : this.owner.records.get(otherId);
+      if (other && other !== rec && other.spec.dynamic === true && other.body.isDynamic()) return 'dynamic';
     }
-    const colliders = rec && rec.colliders;
-    const world = this.owner.world;
-    if (!Array.isArray(colliders) || colliders.length === 0
-        || !world || typeof world.contactPairsWith !== 'function') return false;
-    for (let i = 0; i < colliders.length; i++) {
-      let touching = false;
+    const { world, _colliderOwners: owners } = this.owner;
+    const colliders = rec.colliders;
+    if (!Array.isArray(colliders) || !colliders.length || typeof world?.contactPairsWith !== 'function') return null;
+    let result = null, pair, failed;
+    const visit = other => {
+      if (pair === 'dynamic') return;
+      const owned = owners.get(other.handle);
+      if (!owned || owned.rec !== rec) pair = 'surface';
+      // A failed native body read invalidates this collider's dynamic
+      // result only. Ordinary pair detection still sees its other contacts.
+      if (!owned || failed) return;
       try {
-        world.contactPairsWith(colliders[i], (other) => {
-          if (touching) return;
-          const owned = this.owner._colliderOwners.get(other.handle);
-          if (dynamicOnly && (!owned || owned.rec.spec.dynamic !== true
-            || !owned.rec.body.isDynamic() || other.isSensor())) return;
-          if (!owned || owned.rec !== rec) touching = true;
-        });
-      } catch (_) {
-        touching = false;
-      }
-      if (touching) return true;
+        const partner = owned.rec;
+        if (partner.spec.dynamic === true && partner.body.isDynamic() && !other.isSensor()
+            && partner !== rec) pair = 'dynamic';
+      } catch { failed = true; }
+    };
+    for (const collider of colliders) {
+      pair = null;
+      failed = false;
+      try { world.contactPairsWith(collider, visit); }
+      catch { continue; }
+      if (pair === 'dynamic') return pair;
+      if (pair) result = pair;
     }
-    return false;
+    return result;
   }
 
   // Both give paths start with the solver's vectors. A yaw correction
@@ -654,12 +648,12 @@ export class ContactResponse {
   // The player is not ammunition: the solver's planar velocity response is REAL and passes
   // through untouched, but contact may never spin or kick the hull — yaw pose and rate restore
   // to the _captureExpectedKinematics() baseline, yaw-rate ceiling included.
-  applyPlayerStructuralGive(rec) {
+  applyPlayerStructuralGive(rec, row) {
     const e = rec.expected;
     if (!e) return 0;
     const table = this.owner._bodyTable;
     const post = table.post;
-    const row = this.owner._ensureRow(rec);
+    row ??= this.owner._ensureRow(rec);
     const ov = this.owner._postFields(rec, row, BODY_LINVEL | BODY_ANGVEL | BODY_ROTATION);
     const vRawX = post[ov + PLANAR_VX];
     const vRawZ = post[ov + PLANAR_VZ];
@@ -687,24 +681,18 @@ export class ContactResponse {
     const rawDvx = Number(vRawX) - e.vx;
     const rawDvz = Number(vRawZ) - e.vz;
     const rawDv = Math.hypot(rawDvx, rawDvz);
-    const hasNativeFixedBraking = this.playerHasNativeFixedContactBraking(rec);
+    const hasNativeFixedBraking = this.playerHasNativeFixedContactBraking(rec, vx, vz);
     const nativeFixedBrakingX = hasNativeFixedBraking ? this.owner._playerFixedBrakingScratch.x : 0;
     const nativeFixedBrakingZ = hasNativeFixedBraking ? this.owner._playerFixedBrakingScratch.z : 0;
     const residualDvx = rawDvx - nativeFixedBrakingX;
     const residualDvz = rawDvz - nativeFixedBrakingZ;
-    const residualDv = Math.hypot(residualDvx, residualDvz);
+    const residualDv = hasNativeFixedBraking ? Math.hypot(residualDvx, residualDvz) : rawDv;
 
-    const closingFraction = this.playerContactClosingFraction(rec);
+    const closingFraction = this.playerContactClosingFraction(rec, expectedSpeedForCourse);
     const unexplained = rawDv > PLAYER_CONTACT_ACTIVITY_EPSILON;
-    const hasDynamicContact = unexplained && this.playerInLiveContact(rec, true);
-    // A contact-force receipt only exists for collider pairs that crossed the gameplay
-    // threshold (SG02_CONTACT_FORCE_EVENT_THRESHOLD_N): a sustained light grind, or a
-    // scrape spread across the primitives of compound colliders, stays receiptless while
-    // still doing real contact work. Genuinely uncoupled delta-V — rope/joint constraint
-    // work, island noise — leaves no receipt AND no live contact pair; only that carries
-    // solver momentum the give pass must not rewrite.
-    const receiptlessContact = closingFraction == null && unexplained
-      && (hasDynamicContact || this.playerInLiveContact(rec));
+    const contact = unexplained && this.playerContactKind(rec);
+    const hasDynamicContact = contact === 'dynamic';
+    const receiptlessContact = closingFraction == null && !!contact;
     const isActive = unexplained && (closingFraction != null || receiptlessContact);
     const tickNow = Number.isFinite(this.owner._simTick) ? this.owner._simTick : this.owner.tick;
     if (isActive) {
@@ -741,7 +729,7 @@ export class ContactResponse {
     const usesNativeFixedAllowance = hasNativeFixedBraking && !preservesSolverResponse;
     const budgetDvx = usesNativeFixedAllowance ? residualDvx : rawDvx;
     const budgetDvz = usesNativeFixedAllowance ? residualDvz : rawDvz;
-    const budgetDv = Math.hypot(budgetDvx, budgetDvz);
+    const budgetDv = usesNativeFixedAllowance ? residualDv : rawDv;
     let contactDvBudget;
     let victimBound;
     if (preservesSolverResponse) {
@@ -803,16 +791,7 @@ export class ContactResponse {
       }
       this.writeContactVelocity(rec, row, acceptedVx, acceptedVz);
       if (preservesSolverPose) {
-        const predictedX = Number.isFinite(e.x)
-          ? e.x : finite(this.owner._bodyPose(rec).x) + e.vx * this.owner.fixedDt;
-        const predictedZ = Number.isFinite(e.z)
-          ? e.z : finite(this.owner._bodyPose(rec).z) + e.vz * this.owner.fixedDt;
-        const nextX = predictedX + (acceptedVx - e.vx) * this.owner.fixedDt;
-        const nextY = rec.depthBox != null ? finite(post[this.owner._postFields(rec, row, BODY_TRANSLATION) + PLANAR_TY]) : 0;
-        const nextZ = predictedZ + (acceptedVz - e.vz) * this.owner.fixedDt;
-        setBodyTranslationXYZ(rec.body, nextX, nextY, nextZ);
-        this.owner._setBodyPose(rec, nextX, nextZ);
-        table.markPostDirty(row, POST_P_DIRTY);
+        this.rewriteContactPose(rec, row, e, acceptedVx - e.vx, acceptedVz - e.vz);
       } else {
         // The episode ceiling bounds the kick, never the wall: the budgeted branch keeps the
         // solver's post-solve translation so contact de-penetration still carries the hull out
@@ -829,15 +808,15 @@ export class ContactResponse {
     // response subject to the same numerical safety bound as a direct slam. The existing
     // attachment cache is refreshed before every solve, so no contact-time scan or
     // serialized entity metadata decides whether the player is physically coupled.
-    const actualPlayerDeltaV = Math.hypot(acceptedVx - e.vx, acceptedVz - e.vz);
+    const actualPlayerDeltaV = !needsRewrite && Number.isFinite(rawDv)
+      ? rawDv : Math.hypot(acceptedVx - e.vx, acceptedVz - e.vz);
     if (isActive && !preservesSolverResponse) {
       // Inward components the live fixed-contact clamp removed are the wall's own braking —
       // admitted contact work like nativeFixedBraking, not knock drawing on the episode budget.
-      const budgetedAppliedDeltaV = usesNativeFixedAllowance
+      const budgetedAppliedDeltaV = usesNativeFixedAllowance || clampedInwardX !== 0 || clampedInwardZ !== 0
         ? Math.hypot(acceptedVx - e.vx - nativeFixedBrakingX - clampedInwardX,
           acceptedVz - e.vz - nativeFixedBrakingZ - clampedInwardZ)
-        : Math.hypot(acceptedVx - e.vx - clampedInwardX,
-          acceptedVz - e.vz - clampedInwardZ);
+        : actualPlayerDeltaV;
       rec._playerContactCumulativeDeltaV = cumulative + budgetedAppliedDeltaV;
     }
 
@@ -848,20 +827,17 @@ export class ContactResponse {
     this.writeContactSpin(rec, row, finite(e.wy));
 
     rec._lastAppliedPlayerDeltaV = actualPlayerDeltaV;
-    // What the solver asked for, and what the rule answered. Heading applied is ZERO BY
-    // CONSTRUCTION — the pose is restored to the no-contact prediction — and it is published
-    // anyway, because a number that is always zero because the rule holds is evidence, and a
-    // number that is always zero because nobody measured it is not. Applied course is the
-    // solver's real course: the velocity answer passed through whole.
     rec._lastSolverPlayerHeadingRad = solverHeadingKickRad;
     rec._lastSolverPlayerYawRateKick = solverYawRateKick;
     rec._lastSolverPlayerCourseRad = solverCourseKickRad;
     rec._lastAppliedPlayerHeadingRad = 0;
-    const appliedSpeed = Math.hypot(acceptedVx, acceptedVz);
-    rec._lastAppliedPlayerCourseRad = (expectedSpeedForCourse > PLAYER_CONTACT_ACTIVITY_EPSILON
-      && appliedSpeed > PLAYER_CONTACT_ACTIVITY_EPSILON)
-      ? wrapAngle(Math.atan2(acceptedVz, acceptedVx) - Math.atan2(e.vz, e.vx))
-      : 0;
+    let course = solverCourseKickRad;
+    if (needsRewrite) {
+      course = expectedSpeedForCourse > PLAYER_CONTACT_ACTIVITY_EPSILON
+        && Math.hypot(acceptedVx, acceptedVz) > PLAYER_CONTACT_ACTIVITY_EPSILON
+        ? wrapAngle(Math.atan2(acceptedVz, acceptedVx) - Math.atan2(e.vz, e.vx)) : 0;
+    }
+    rec._lastAppliedPlayerCourseRad = course;
     return actualPlayerDeltaV;
   }
 
@@ -895,22 +871,25 @@ export class ContactResponse {
     }
   }
 
-  // Clamp the solver-contact contribution to this tick's velocity change (see MAX_CONTACT_DV).
-  // Angular damping also lands in the "excess" term but at ≤0.7% of the rate per tick it never
-  // approaches the clamp. The absolute yaw ceiling is the final sanity net: nothing in the game
-  // may leave a body spinning faster than SANE_MAX_YAW_RATE, contacts or otherwise.
-  // Powered craft keep their helm: contact may shove them off a rock, but leftover contact
-  // yaw is stripped so the nose stays on the pilot/AI heading. Combat/Massline torque is
-  // already inside expected.wy, so authored tumbles still spin.
-  // Restores the no-contact predicted pose when world.step left the body past the impossible
-  // bound (SANE_MAX_SOLVER_POSE_JUMP). Runs before both give branches: the receiptless
-  // detonation fails their dv-budget gate ("not involved" → Infinity), so without this a hull
-  // teleported by the degenerate narrow phase kept the fling pose while its velocity was
-  // clamped — stranding it megameters out on a slow drive home. The repair restores the pose
-  // only; the ordinary dv clamps below still bound whatever velocity the detonation left.
-  repairSolverPoseJump(rec, e) {
+  // Both give paths start at the no-contact prediction and retain the
+  // accepted displacement. A depth-enabled body keeps its native height.
+  rewriteContactPose(rec, row, e, dx, dz) {
+    const owner = this.owner, table = owner._bodyTable;
+    const dt = owner.fixedDt;
+    const x = Number.isFinite(e.x) ? e.x : finite(owner._bodyPose(rec).x) + e.vx * dt;
+    const z = Number.isFinite(e.z) ? e.z : finite(owner._bodyPose(rec).z) + e.vz * dt;
+    const nextX = x + dx * dt, nextZ = z + dz * dt;
+    const y = rec.depthBox != null ? finite(table.post[owner._postFields(rec, row, BODY_TRANSLATION) + PLANAR_TY]) : 0;
+    setBodyTranslationXYZ(rec.body, nextX, y, nextZ);
+    owner._setBodyPose(rec, nextX, nextZ);
+    table.markPostDirty(row, POST_P_DIRTY);
+  }
+
+  // A degenerate solver jump can occur without receipts. Restore that pose
+  // before applying ordinary velocity bounds, including for the pilot.
+  repairSolverPoseJump(rec, e, row) {
     if (!rec.body || typeof rec.body.translation !== 'function') return;
-    const row = this.owner._ensureRow(rec);
+    row ??= this.owner._ensureRow(rec);
     const op = this.owner._postFields(rec, row, BODY_TRANSLATION);
     const px = Number(this.owner._bodyTable.post[op + PLANAR_TX]);
     const pz = Number(this.owner._bodyTable.post[op + PLANAR_TZ]);
@@ -925,10 +904,10 @@ export class ContactResponse {
 
   applyStructuralGive(rec, row) {
     const e = rec.expected;
-    this.repairSolverPoseJump(rec, e);
+    this.repairSolverPoseJump(rec, e, row);
     const table = this.owner._bodyTable;
     if (table.stepFlags[row] & STEP_PLAYER) {
-      this.applyPlayerStructuralGive(rec);
+      this.applyPlayerStructuralGive(rec, row);
       return;
     }
     const ov = this.owner._postFields(rec, row, BODY_LINVEL | BODY_ANGVEL);
@@ -941,57 +920,32 @@ export class ContactResponse {
     let touched = false;
     const rawDvx = Number(vRawX) - e.vx;
     const rawDvz = Number(vRawZ) - e.vz;
-    // One bound per solve: victimDvBound reads only this tick's receipts and partner
-    // stamps, which nothing in this pass mutates (body writes below touch the Rapier
-    // body and dirty flags, never expected/stepContacts/stamps).
-    let dvBound;
+    // Both correction limits use the same solver delta and receipt bound.
+    // A nonfinite result restores the prediction before the angular checks.
     if (!(Math.abs(rawDvx) + Math.abs(rawDvz) <= CONTACT_DV_NO_CORRECTION)) {
-      const rawDv = Math.hypot(rawDvx, rawDvz);
-      const rawDvFinite = Number.isFinite(rawDv);
-      dvBound = this.victimDvBound(rec);
-      const contactDvBudget = (!rawDvFinite || rawDv > dvBound)
-        ? this.contactResponseDvBudget(rec, dvBound)
-        : Infinity;
-      if (!rawDvFinite || rawDv > contactDvBudget) {
-        let acceptedDvx = 0;
-        let acceptedDvz = 0;
-        if (rawDvFinite && rawDv > 0) {
-          const scale = contactDvBudget / rawDv;
-          acceptedDvx = rawDvx * scale;
-          acceptedDvz = rawDvz * scale;
+      const dv = Math.hypot(rawDvx, rawDvz);
+      const invalid = !Number.isFinite(dv);
+      const bound = this.victimDvBound(rec);
+      const budget = invalid || dv > bound ? this.contactResponseDvBudget(rec, bound) : Infinity;
+      if (invalid) {
+        this.rewriteContactPose(rec, row, e, 0, 0);
+        vx = e.vx;
+        vz = e.vz;
+        touched = true;
+      } else {
+        if (dv > budget) {
+          const scale = budget / dv;
+          this.rewriteContactPose(rec, row, e, rawDvx * scale, rawDvz * scale);
         }
-        const predictedX = Number.isFinite(e.x)
-          ? e.x : finite(this.owner._bodyPose(rec).x) + e.vx * this.owner.fixedDt;
-        const predictedZ = Number.isFinite(e.z)
-          ? e.z : finite(this.owner._bodyPose(rec).z) + e.vz * this.owner.fixedDt;
-        const nextX = predictedX + acceptedDvx * this.owner.fixedDt;
-        const nextY = rec.depthBox != null ? finite(table.post[this.owner._postFields(rec, row, BODY_TRANSLATION) + PLANAR_TY]) : 0;
-        const nextZ = predictedZ + acceptedDvz * this.owner.fixedDt;
-        setBodyTranslationXYZ(rec.body, nextX, nextY, nextZ);
-        this.owner._setBodyPose(rec, nextX, nextZ);
-        table.markPostDirty(row, POST_P_DIRTY);
-        if (!rawDvFinite) {
-          vx = e.vx;
-          vz = e.vz;
+        const base = swarmFeelContact(rec.entity) ? bound
+          : rec._tumbling === true || rec.tumblingPartner ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV;
+        const limit = Math.max(base, Math.hypot(e.vx, e.vz) + base);
+        if (dv > limit) {
+          const scale = limit / dv;
+          vx = e.vx + (vx - e.vx) * scale;
+          vz = e.vz + (vz - e.vz) * scale;
           touched = true;
         }
-      }
-    }
-    const dvx = vx - e.vx;
-    const dvz = vz - e.vz;
-    if (Math.abs(dvx) + Math.abs(dvz) > CONTACT_DV_NO_CORRECTION) {
-      const dv = Math.hypot(dvx, dvz);
-      const closingDv = Math.hypot(e.vx, e.vz);
-      const baseLimit = swarmFeelContact(rec && rec.entity)
-        ? (dvBound === undefined ? (dvBound = this.victimDvBound(rec)) : dvBound)
-        : (rec._tumbling === true || rec.tumblingPartner
-          ? TUMBLE_MAX_CONTACT_DV : MAX_CONTACT_DV);
-      const maxContactDv = Math.max(baseLimit, closingDv + baseLimit);
-      if (dv > maxContactDv) {
-        const scale = maxContactDv / dv;
-        vx = e.vx + dvx * scale;
-        vz = e.vz + dvz * scale;
-        touched = true;
       }
     }
     const dw = wy - e.wy;
