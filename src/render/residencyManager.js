@@ -8235,39 +8235,56 @@ export function collectOpeningResidencySubjects(plan) {
   return [...subjects];
 }
 
-export function collectStartupTextures(subjects) {
-  const textures = new Set();
-  const seenMaterials = new Set();
+// Sync callers can use custom .traverse implementations. Paced callers walk in
+// the same order with one reusable stack so they can pause before a node.
+const SYNC_CENSUS = Symbol('sync-census');
+function* walkAdmissionSubjects(subjects, visit, sliceEvery, leavesOnly = false, dedupeRoots = true) {
   const roots = subjectRoots(subjects);
-  const coverage = listedRootCoverage(roots);
+  const sync = sliceEvery === SYNC_CENSUS;
+  const coverage = dedupeRoots && !leavesOnly && listedRootCoverage(roots);
+  const covered = coverage ? coverage.covered
+    : leavesOnly && dedupeRoots && roots.length > 1 ? new Set() : null;
+  const visitSync = coverage ? (object) => {
+    if (coverage.listed.has(object)) covered.add(object);
+    visit(object);
+  } : visit;
+  const stack = [];
+  const every = sync ? 0 : Math.max(1, Math.floor(Number(sliceEvery) || 1));
+  let visited = 0;
+  let strideAt = sync ? 0 : clockNow();
   for (const root of roots) {
-    if (root && root.isTexture === true) {
-      textures.add(root);
+    if (!root) continue;
+    if (typeof root.traverse !== 'function') {
+      visit(root, true);
       continue;
     }
-    if (!root || typeof root.traverse !== 'function') continue;
-    if (coverage && coverage.covered.has(root)) continue;
-    root.traverse((object) => {
-      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
-      const material = object.material;
-      if (Array.isArray(material)) {
-        for (let i = 0; i < material.length; i++) {
-          materialTextures(material[i], textures, seenMaterials);
-        }
-      } else {
-        materialTextures(material, textures, seenMaterials);
+    if (covered?.has(root)) continue;
+    if (sync) {
+      root.traverse(visitSync);
+      continue;
+    }
+    if (leavesOnly) covered?.add(root);
+    stack.push(root);
+    while (stack.length) {
+      const object = stack.pop();
+      if (!object) continue;
+      if (coverage && coverage.listed.has(object)) covered.add(object);
+      if (++visited % every === 0 || clockNow() - strideAt >= 2) {
+        yield;
+        // Exclude the driver's frame wait from the following slice.
+        strideAt = clockNow();
       }
-    });
+      visit(object);
+      const children = !leavesOnly && object.children;
+      if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+    }
   }
-  return [...textures];
 }
 
-/**
- * Stepped twin — identical traversal (explicit stack, same pre-order as
- * traverse) and identical texture-set contents; yields every `sliceEvery`
- * visited objects so an async admission driver paces a cohort's collect
- * instead of paying the whole traverse inside one task.
- */
+export function collectStartupTextures(subjects) {
+  return finishAdmissionSteps(collectStartupTexturesSteps(subjects, SYNC_CENSUS));
+}
+
 export function* collectStartupTexturesSteps(subjects, sliceEvery = 256, leavesOnly = false) {
   const resources = yield* collectStartupAdmissionResourcesSteps(subjects, { includeGeometries: false, leavesOnly }, sliceEvery);
   return resources.textures;
@@ -8324,56 +8341,26 @@ export function* collectStartupAdmissionResourcesSteps(subjects, options = {}, s
   const textures = includeTextures ? new Set() : null;
   const seenMaterials = includeTextures ? new Set() : null;
   const geometries = includeGeometries ? new Set() : null;
-  const collectGeometry = includeGeometries ? (object) => {
-    if (!drawableHasWork(object, options)) return;
+  yield* walkAdmissionSubjects(subjects, (object, bareRoot) => {
+    if (textures) {
+      if (bareRoot) {
+        if (object.isTexture === true) textures.add(object);
+      } else {
+        const material = object.material;
+        if (material && !(skipTextures && skipTextures(object))) {
+          if (Array.isArray(material)) {
+            for (const part of material) materialTextures(part, textures, seenMaterials);
+          } else materialTextures(material, textures, seenMaterials);
+        }
+      }
+    }
+    if (!geometries || !drawableHasWork(object, options)) return;
     geometries.add(object.geometry);
     const tiers = object.userData?.spacefaceQualityTierGeometries;
     if (Array.isArray(tiers)) for (const geometry of tiers) if (geometry) geometries.add(geometry);
-  } : null;
-  const every = Math.max(1, Math.floor(Number(sliceEvery) || 1));
-  let visited = 0;
-  // Row-count yields alone under-pace: a fat stride of material-heavy nodes
-  // can still overrun — same wall-clock disjunct as the census family.
-  let strideAt = clockNow();
-  const roots = subjectRoots(subjects);
-  const coverage = listedRootCoverage(roots);
-  for (const root of roots) {
-    if (root && root.isTexture === true) {
-      textures?.add(root);
-      continue;
-    }
-    if (!root) continue;
-    if (typeof root.traverse !== 'function') {
-      collectGeometry?.(root);
-      continue;
-    }
-    if (coverage && coverage.covered.has(root)) continue;
-    const stack = [root];
-    while (stack.length > 0) {
-      const object = stack.pop();
-      if (!object) continue;
-      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
-      if ((++visited % every) === 0 || clockNow() - strideAt >= 2) {
-        yield;
-        // Reset AFTER the yield: the driver awaits a present (a whole frame) before resuming, and a stride
-        // clock stamped before that wait reads as >= 2 ms over on the very next node, so every node after the
-        // first stride yielded too (680 frame-long waits for no work in the 2026-10-13 warm launch).
-        strideAt = clockNow();
-      }
-      if (textures && !(skipTextures && object.material && skipTextures(object))) {
-        const material = object.material;
-        if (Array.isArray(material)) {
-          for (let i = 0; i < material.length; i++) {
-            materialTextures(material[i], textures, seenMaterials);
-          }
-        } else {
-          materialTextures(material, textures, seenMaterials);
-        }
-      }
-      collectGeometry?.(object);
-      const children = !leavesOnly && object.children;
-      if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
-    }
+  }, sliceEvery, leavesOnly);
+  if (textures && Array.isArray(options.extraTextures)) {
+    for (const texture of options.extraTextures) if (texture?.isTexture === true) textures.add(texture);
   }
   return {
     textures: textures ? [...textures] : [],
@@ -8404,101 +8391,35 @@ function drawableHasWork(object, options = {}) {
 
 /** Exact drawable objects whose vertex/index/instance buffers can reach a later submission. */
 export function collectStartupGeometryDrawables(subjects, options = {}) {
-  const drawables = [];
-  const seen = new Set();
-  const roots = subjectRoots(subjects);
-  const coverage = listedRootCoverage(roots);
-  for (const root of roots) {
-    if (!root) continue;
-    if (coverage && coverage.covered.has(root)) continue;
-    const visit = (object) => {
-      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
-      if (!drawableHasWork(object, options) || seen.has(object)) return;
-      seen.add(object);
-      drawables.push(object);
-      // Quality-tier systems (continuous plume, RCS impulse) carry alternate geometries and swap
-      // mesh.geometry on a live frame; an unstamped tier uploads inside the presented pass.
-      const tiers = object.userData && object.userData.spacefaceQualityTierGeometries;
-      if (Array.isArray(tiers)) {
-        for (const tierGeo of tiers) {
-          if (!tierGeo || tierGeo === object.geometry) continue;
-          const facade = Object.create(object);
-          facade.geometry = tierGeo;
-          drawables.push(facade);
-        }
-      }
-    };
-    if (typeof root.traverse === 'function') root.traverse(visit);
-    else visit(root);
-  }
-  return drawables;
+  return finishAdmissionSteps(collectStartupGeometryDrawablesSteps(subjects, options, SYNC_CENSUS));
 }
 
-/**
- * Stepped twin — identical drawable set via an explicit stack (same pre-order as traverse),
- * yielding every `sliceEvery` visited objects so an async residency leg paces the cohort
- * collect instead of paying the whole traverse inside one task.
- */
 export function* collectStartupGeometryDrawablesSteps(subjects, options = {}, sliceEvery = 256) {
   const drawables = [];
   const seen = new Set();
-  const every = Math.max(1, Math.floor(Number(sliceEvery) || 1));
-  let visited = 0;
-  let strideAt = clockNow();
-  const visit = (object) => {
-    if (!drawableHasWork(object, options) || seen.has(object)) return;
+  yield* walkAdmissionSubjects(subjects, (object) => {
+    if (seen.has(object) || !drawableHasWork(object, options)) return;
     seen.add(object);
     drawables.push(object);
-    const tiers = object.userData && object.userData.spacefaceQualityTierGeometries;
-    if (Array.isArray(tiers)) {
-      for (const tierGeo of tiers) {
-        if (!tierGeo || tierGeo === object.geometry) continue;
-        const facade = Object.create(object);
-        facade.geometry = tierGeo;
-        drawables.push(facade);
-      }
+    // Plumes and RCS can switch geometries live. Upload those tiers with
+    // the same drawable attributes without changing the active mesh.
+    const tiers = object.userData?.spacefaceQualityTierGeometries;
+    if (!Array.isArray(tiers)) return;
+    for (const geometry of tiers) {
+      if (!geometry || geometry === object.geometry) continue;
+      const facade = Object.create(object);
+      facade.geometry = geometry;
+      drawables.push(facade);
     }
-  };
-  const roots = subjectRoots(subjects);
-  const coverage = listedRootCoverage(roots);
-  for (const root of roots) {
-    if (!root) continue;
-    if (typeof root.traverse !== 'function') {
-      visit(root);
-      continue;
-    }
-    if (coverage && coverage.covered.has(root)) continue;
-    const stack = [root];
-    while (stack.length > 0) {
-      const object = stack.pop();
-      if (!object) continue;
-      if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
-      if ((++visited % every) === 0 || clockNow() - strideAt >= 2) {
-        yield;
-        // Reset AFTER the yield: the driver awaits a present (a whole frame) before resuming, and a stride
-        // clock stamped before that wait reads as >= 2 ms over on the very next node, so every node after the
-        // first stride yielded too (680 frame-long waits for no work in the 2026-10-13 warm launch).
-        strideAt = clockNow();
-      }
-      visit(object);
-      const children = !options.leavesOnly && object.children;
-      if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
-    }
-  }
+  }, sliceEvery, sliceEvery !== SYNC_CENSUS && options.leavesOnly);
   return drawables;
 }
 
-/**
- * Unique drawable geometries under the subjects — the pending-gate census for cpu-detached
- * package geometry. Quality-tier alternates ride the drawable collector's facade objects, so
- * their geometries land in the same set.
- */
+// A geometry-only census needs neither a drawable list nor tier facades.
 export function collectStartupGeometries(subjects, options = {}) {
-  const geometries = new Set();
-  for (const drawable of collectStartupGeometryDrawables(subjects, options)) {
-    if (drawable && drawable.geometry) geometries.add(drawable.geometry);
-  }
-  return [...geometries];
+  return finishAdmissionSteps(collectStartupGeometriesSteps(subjects, {
+    ...options, includeGeometries: true, leavesOnly: false,
+  }, SYNC_CENSUS));
 }
 
 /** Stepped twin of collectStartupGeometries — same set, paced collect. */
@@ -8515,66 +8436,20 @@ export function* collectStartupGeometriesSteps(subjects, options = {}, sliceEver
  * unstamped instanced set gives the bounded post-cook seal its exact work list.
  */
 export function collectUnresidentInstancedDrawables(subjects) {
-  const drawables = [];
-  for (const root of subjectRoots(subjects)) {
-    if (!root) continue;
-    const visit = (object) => {
-      if (!object || object.isInstancedMesh !== true || !object.geometry) return;
-      // A capacity-0 pool has no instance bytes to upload; the driver's proxy is deliberately
-      // not uploadable. Treat it as resident so it is not re-listed forever (growth is covered
-      // by the manager's capacity proof when the pool activates).
-      if (geometryGpuResident(object.geometry)) {
-        // Stamped = proven upload: instanced pools share package leaf geometry and never run a
-        // per-subject residency, so retry the mirror release here (idempotent until it lands).
-        detachPackageGeometry(object.geometry);
-        return;
-      }
-      if (!(Number(object.instanceMatrix && object.instanceMatrix.count) > 0)) return;
-      drawables.push(object);
-    };
-    if (typeof root.traverse === 'function') root.traverse(visit);
-    else visit(root);
-  }
-  return drawables;
+  return finishAdmissionSteps(collectUnresidentInstancedDrawablesSteps(subjects, SYNC_CENSUS));
 }
 
-/** Stepped twin — same unstamped-instanced set via an explicit stack, yielding per slice. */
 export function* collectUnresidentInstancedDrawablesSteps(subjects, sliceEvery = 256) {
   const drawables = [];
-  const every = Math.max(1, Math.floor(Number(sliceEvery) || 1));
-  let visited = 0;
-  let strideAt = clockNow();
-  const visit = (object) => {
+  yield* walkAdmissionSubjects(subjects, (object) => {
     if (!object || object.isInstancedMesh !== true || !object.geometry) return;
     if (geometryGpuResident(object.geometry)) {
+      // A shared package may have missed mirror release at its original upload.
       detachPackageGeometry(object.geometry);
-      return;
+    } else if (Number(object.instanceMatrix?.count) > 0) {
+      drawables.push(object);
     }
-    if (!(Number(object.instanceMatrix && object.instanceMatrix.count) > 0)) return;
-    drawables.push(object);
-  };
-  for (const root of subjectRoots(subjects)) {
-    if (!root) continue;
-    if (typeof root.traverse !== 'function') {
-      visit(root);
-      continue;
-    }
-    const stack = [root];
-    while (stack.length > 0) {
-      const object = stack.pop();
-      if (!object) continue;
-      if ((++visited % every) === 0 || clockNow() - strideAt >= 2) {
-        yield;
-        // Reset AFTER the yield: the driver awaits a present (a whole frame) before resuming, and a stride
-        // clock stamped before that wait reads as >= 2 ms over on the very next node, so every node after the
-        // first stride yielded too (680 frame-long waits for no work in the 2026-10-13 warm launch).
-        strideAt = clockNow();
-      }
-      visit(object);
-      const children = object.children;
-      if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
-    }
-  }
+  }, sliceEvery, false, false);
   return drawables;
 }
 
@@ -8641,8 +8516,18 @@ function geometryByteLength(geometry) {
   return bytes;
 }
 
-function* createGeometryWorkItemsSteps(drawables, options = {}) {
-  const work = [];
+// Build the two driver upload lists as we census, in the same order as the
+// fallback proxy draws. Every instance pool owes its own bytes, even when
+// another pool has already paid for the shared mesh in an earlier batch.
+function* planGeometryUploadsSteps(drawables, options) {
+  const maxDrawables = Math.max(1, Number(options.geometryBatchDrawables)
+    || (options.unSliced ? 64 : STARTUP_GEOMETRY_BATCH_DRAWABLES));
+  const maxBytes = Math.max(1, Number(options.geometryBatchBytes)
+    || STARTUP_GEOMETRY_BATCH_BYTES);
+  const batches = [];
+  let batch = null;
+  let geometryWorkItems = 0;
+  let totalBytes = 0;
   const seenGeometries = new Set();
   const ignoreStamps = options.ignoreResidentStamps === true;
   let visited = 0;
@@ -8666,35 +8551,19 @@ function* createGeometryWorkItemsSteps(drawables, options = {}) {
       estimatedBytes += startupAttributeByteLength(object.instanceMatrix);
       estimatedBytes += startupAttributeByteLength(object.instanceColor);
     }
-    work.push({ object, geometry, estimatedBytes, bufferNeeded, instancesNeeded: !!instancesNeeded });
-  }
-  return { work, uniqueGeometries: seenGeometries.size };
-}
-
-function* partitionGeometryWorkSteps(work, options = {}) {
-  // One unsliced admission can fill a shared vertex/index pair. Keep the
-  // existing byte ceiling and the smaller yield interval for paced work.
-  const maxDrawables = Math.max(1, Number(options.geometryBatchDrawables)
-    || (options.unSliced ? 64 : STARTUP_GEOMETRY_BATCH_DRAWABLES));
-  const maxBytes = Math.max(1, Number(options.geometryBatchBytes)
-    || STARTUP_GEOMETRY_BATCH_BYTES);
-  const batches = [];
-  let current = [];
-  let bytes = 0;
-  let visited = 0;
-  for (const item of work) {
-    if ((++visited % 1024) === 0) yield;
-    if (current.length > 0
-        && (current.length >= maxDrawables || bytes + item.estimatedBytes > maxBytes)) {
-      batches.push({ work: current, estimatedBytes: bytes });
-      current = [];
-      bytes = 0;
+    if (!batch || batch.work.length >= maxDrawables || batch.estimatedBytes + estimatedBytes > maxBytes) {
+      batch = { work: [], buffers: [], instances: [], estimatedBytes: 0 };
+      batches.push(batch);
     }
-    current.push(item);
-    bytes += item.estimatedBytes;
+    const item = { object, geometry, estimatedBytes, bufferNeeded, instancesNeeded: !!instancesNeeded };
+    batch.work.push(item);
+    if (bufferNeeded) batch.buffers.push(geometry);
+    if (instancesNeeded) batch.instances.push(item);
+    batch.estimatedBytes += estimatedBytes;
+    geometryWorkItems++;
+    totalBytes += estimatedBytes;
   }
-  if (current.length > 0) batches.push({ work: current, estimatedBytes: bytes });
-  return batches;
+  return { batches, uniqueGeometries: seenGeometries.size, geometryWorkItems, totalBytes };
 }
 
 function residencyProgramLinked(renderer, material) {
@@ -8917,7 +8786,8 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
   const drawables = await collect(collectStartupGeometryDrawablesSteps(subjects, options));
   options.onGeometryCensus?.(drawables);
   await yieldWhileActive();
-  const { work, uniqueGeometries } = await collect(createGeometryWorkItemsSteps(drawables, options));
+  const { batches, uniqueGeometries, geometryWorkItems, totalBytes } =
+    await collect(planGeometryUploadsSteps(drawables, options));
   if (!renderer || typeof renderer.render !== 'function'
       || typeof renderer.setRenderTarget !== 'function'
       || typeof renderer.getRenderTarget !== 'function') {
@@ -8929,7 +8799,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
       batches: [],
     };
   }
-  if (work.length === 0) {
+  if (!batches.length) {
     return {
       skipped: true,
       reason: 'no drawable geometry',
@@ -8955,7 +8825,6 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
     scheduleTask: postTaskAtBackgroundPriorityBounded, paceQueue,
   });
   await yieldToMain();
-  const batches = await collect(partitionGeometryWorkSteps(work, options));
   const geometryProgress = beginBootWork(renderer, 'geometry', batches.length);
   const direct = typeof renderer.initGeometryBuffers === 'function';
   const material = direct ? null : residencyMaterialFor(renderer);
@@ -9033,9 +8902,10 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
           }
           // The work list can contain shared package geometry detached by another context
           // while this batch waited. Hold its CPU bytes through this renderer's actual upload.
-          const batchGeometries = direct
-            ? batch.work.filter(item => item.bufferNeeded).map(item => item.geometry)
-            : [...new Set(batch.work.map(item => item.geometry))];
+          // A proxy draw also binds the vertex data for instance-only work.
+          const allGeometries = batch.buffers.length === batch.work.length
+            ? batch.buffers : [...new Set(batch.work.map(item => item.geometry))];
+          const batchGeometries = direct ? batch.buffers : allGeometries;
           releaseCpu = retainPackageGeometryCpu(batchGeometries);
           const pending = batchGeometries.filter(geometry => detachedGeometryUploadPending(geometry, renderer));
           if (pending.length) {
@@ -9059,7 +8929,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
             }
             try {
               if (direct) {
-                renderer.initGeometryBuffers(batchGeometries, batch.work.filter(item => item.instancesNeeded));
+                renderer.initGeometryBuffers(batchGeometries, batch.instances);
                 if (renderer.getContext?.()?.isContextLost?.()) throw new Error('Geometry upload lost its context');
               } else {
                 applyResidencyRendererState(renderer, target);
@@ -9082,7 +8952,7 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
                 index,
                 count: batches.length,
                 drawables: batch.work.length,
-                geometries: new Set(batch.work.map((item) => item.geometry)).size,
+                geometries: allGeometries.length,
                 estimatedBytes: batch.estimatedBytes,
                 success,
               };
@@ -9146,9 +9016,9 @@ export async function prepareStartupGeometryResidency(renderer, subjects, option
     skipped: false,
     mode: direct ? 'buffer-upload' : 'bounded-1x1-render',
     drawables: drawables.length,
-    geometryWorkItems: work.length,
+    geometryWorkItems,
     geometries: uniqueGeometries,
-    estimatedBytes: work.reduce((sum, item) => sum + item.estimatedBytes, 0),
+    estimatedBytes: totalBytes,
     geometriesBefore,
     geometriesAfter,
     newGeometries: geometriesBefore !== null && geometriesAfter !== null
@@ -9331,27 +9201,20 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
       return true;
     }
     : null;
-  if (skipProvenTextures) {
-    const collectIt = collectStartupAdmissionResourcesSteps(subjects, { includeGeometries: false, skipTextures: skipProvenTextures });
-    for (;;) {
-      const collectStep = collectIt.next();
-      if (collectStep.done) { textures = collectStep.value.textures; break; }
-      await yieldToMain();
-      assertCurrent();
+  const collectIt = collectStartupAdmissionResourcesSteps(subjects, {
+    includeGeometries: false,
+    skipTextures: skipProvenTextures,
+    leavesOnly: !skipProvenTextures && options.leavesOnly,
+    extraTextures: options.textures,
+  });
+  for (;;) {
+    const step = collectIt.next();
+    if (step.done) {
+      textures = step.value.textures;
+      break;
     }
-  } else if (typeof collectStartupTexturesSteps === 'function') {
-    const collectIt = collectStartupTexturesSteps(subjects, 256, options.leavesOnly);
-    for (;;) {
-      const collectStep = collectIt.next();
-      if (collectStep.done) { textures = collectStep.value; break; }
-      await yieldToMain();
-      assertCurrent();
-    }
-  } else {
-    textures = collectStartupTextures(subjects);
-  }
-  for (const texture of Array.isArray(options.textures) ? options.textures : []) {
-    if (texture && texture.isTexture === true && !textures.includes(texture)) textures.push(texture);
+    await yieldToMain();
+    assertCurrent();
   }
   // This pass yields before queued uploads execute. Keep each selected CPU payload alive
   // until the texture phase finishes, including while other residency owners run between slices.
