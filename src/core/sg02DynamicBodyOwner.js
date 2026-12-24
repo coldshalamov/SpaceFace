@@ -590,7 +590,6 @@ export class Sg02DynamicBodyOwner {
     // A wave of scripted displacements shares a conservative partner index
     // only while the roster is stable. A mint or a swap ends that interval.
     const moves = this._coincident;
-    moves.scans = 0;
     moves.indexed = false;
     let rosterObjectVisits = 0;
     let liveCount = dynamicLive.size;
@@ -635,7 +634,6 @@ export class Sg02DynamicBodyOwner {
         dynamicCount++;
         continue;
       }
-      moves.scans = 0;
       moves.indexed = false;
       let spec = null;
       try {
@@ -2218,22 +2216,13 @@ export class Sg02DynamicBodyOwner {
     rec.mount.band = key;
   }
 
-  _indexMovePartners(query) {
-    // The nudge ladder moves solely along X. Bucket the previous scan's
-    // bounded partners by Z. A 64-unit reach can cross one band in either
-    // direction. Hash collisions only add candidates. Unbounded, articulated
-    // and changed shapes stay in the always-visited final band.
-    const bands = query.bands ??= Array.from({ length: 65 }, () => []);
-    if (query.used) for (const band of bands) band.length = 0;
-    query.used = true;
-    const t = this._bodyTable;
-    for (const rec of this.records.values()) {
-      const row = rec._row;
-      const local = t.owns(row, rec) && t.poseKnown(row) && t.reachSpines[row] != null
-        && t.reachSpines[row] === rec.coincidentSpines && t.reach[row] < 64;
-      bands[local ? Math.floor(t.poseZ[row] / 64) & 63 : 64].push(rec);
-    }
-    query.indexed = true;
+  _indexMovePartner(rec) {
+    // A nudge moves only along X. A partner smaller than one band can
+    // touch its two neighbours. Unknown or changing spines stay unbounded.
+    const t = this._bodyTable, row = rec._row;
+    const local = t.owns(row, rec) && t.poseKnown(row) && t.reachSpines[row] != null
+      && t.reachSpines[row] === rec.coincidentSpines && t.reach[row] < 64;
+    this._coincident.bands[local ? Math.floor(t.poseZ[row] / 64) & 63 : 64].push(rec);
   }
 
   _resolveCoincidentSpawnSlot(posX, posZ, candidateEntity, candidateSpec, exclude = null, moving = false) {
@@ -2258,26 +2247,39 @@ export class Sg02DynamicBodyOwner {
     partners.length = 0;
     // The verdict is "any eligible partner", order-free. A callback walk leaves no garbage where
     // an iterator over two kinds of collection made a result object per body.
-    if (moving && query.dynamic && this.records.size >= 64 && ++query.scans >= 3) {
-      if (!query.indexed) this._indexMovePartners(query);
-      const b = Math.floor(posZ / 64) & 63;
-      const bands = query.bands;
-      bands[(b - 1) & 63].forEach(this._notePartner, this);
-      bands[b].forEach(this._notePartner, this);
-      bands[(b + 1) & 63].forEach(this._notePartner, this);
-      bands[64].forEach(this._notePartner, this);
-    } else if (!query.dynamic) this.dynamicRecords.forEach(this._notePartner, this);
+    if (!query.dynamic) this.dynamicRecords.forEach(this._notePartner, this);
     else {
       const room = this._fixedRoom;
-      if (room && this.records.size === this.dynamicRecords.size + this.staticRecords.size + room.members) {
-        this.dynamicRecords.forEach(this._notePartner, this);
-        this.staticRecords.forEach(this._notePartner, this);
+      const split = room && this.records.size === this.dynamicRecords.size + this.staticRecords.size + room.members;
+      // Roster moves share the first scan. Keep the permanent wall index out
+      // of the transient one, including in a wave with hundreds of walls.
+      const index = moving && this.records.size >= 64;
+      if (!index || !query.indexed) {
+        if (index) {
+          query.bands ??= Array.from({ length: 65 }, () => []);
+          if (query.used) for (const band of query.bands) band.length = 0;
+          query.used = query.indexed = true;
+        }
+        const visit = index ? this._indexMovePartner : this._notePartner;
+        if (split) {
+          this.dynamicRecords.forEach(visit, this);
+          this.staticRecords.forEach(visit, this);
+        } else this.records.forEach(visit, this);
+      }
+      if (index) {
+        const b = Math.floor(posZ / 64) & 63, bands = query.bands;
+        bands[(b - 1) & 63].forEach(this._notePartner, this);
+        bands[b].forEach(this._notePartner, this);
+        bands[(b + 1) & 63].forEach(this._notePartner, this);
+        bands[64].forEach(this._notePartner, this);
+      }
+      if (split) {
         const b = Math.floor(posZ / 32);
         room.bands.get(b - 1)?.forEach(this._notePartner, this);
         room.bands.get(b)?.forEach(this._notePartner, this);
         room.bands.get(b + 1)?.forEach(this._notePartner, this);
         room.bands.get(Infinity)?.forEach(this._notePartner, this);
-      } else this.records.forEach(this._notePartner, this);
+      }
     }
     query.entity = query.exclude = null;
     if (!query.hit) { partners.length = 0; return posX; }
