@@ -6,7 +6,7 @@ import { deliveryCheck, inApproachShelf, boundedServo, violatesRegister } from '
 import { createBus } from '../src/core/eventBus.js';
 import { makeEntity } from '../src/core/entity.js';
 import { consumePhysicsCommand } from '../src/core/physicsAuthority.js';
-import { PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, TABLE_CLOCK_IDS } from '../src/runtime/authoritativeSystemManifest.js';
+import { bindSystemIdleProbe, PRODUCTION_INIT_ORDER, PRODUCTION_UPDATE_ORDER, TABLE_CLOCK_IDS } from '../src/runtime/authoritativeSystemManifest.js';
 import { isHostileToPlayer } from '../src/systems/scanner.js';
 import { save } from '../src/save/saveSystem.js';
 import { RECIPES } from '../src/data/audioRecipes.js';
@@ -56,6 +56,25 @@ test('does not appear in survival, lab, or another sector',()=>{
   const f=fixture();f.state.run.kind=kind;f.state.world.currentSectorId=sector;f.bus.emit('sector:enter',{});
   for(let i=0;i<180;i++)f.step();assert.equal(f.system._entity(),null);
  }
+});
+test('resident heartbeat keeps travel and stale-body repair live between scheduled turns', () => {
+  const { state, helpers, system, bus, step } = fixture();
+  const awake = bindSystemIdleProbe(system);
+  assert.ok(awake(state));
+  state.world.currentSectorId = 'elsewhere';
+  bus.emit('sector:enter', {});
+  assert.equal(awake(state), false);
+  const stale = helpers.spawnEntity(docketEntitySpec());
+  state.simTime += 2;
+  assert.ok(awake(state));
+  step();
+  assert.equal(stale.alive, false);
+  assert.equal(awake(state), false);
+  state.world.currentSectorId = C.sectorId;
+  bus.emit('sector:enter', {});
+  assert.ok(awake(state));
+  assert.ok(system._entity()?.alive);
+  system.destroy();
 });
 test('scan wakes the manifest, brief names the address, told lines do not repeat',()=>{
  const f=fixture();f.scan();assert.equal(f.state.docket.met,true);assert.ok(voices(f).includes('hello'));

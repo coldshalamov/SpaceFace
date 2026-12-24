@@ -5,7 +5,8 @@ import { MORROW, MORROW_LINES, freshMorrowMemory, normalizeMorrowMemory } from '
 import { furnaceCableSliver } from '../story/campaign47a/campaignReceipts.js';
 import { isAnonymousMorrowTwin } from '../world/farActorTable.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
+import { sectorResident } from './sectorCast.js';
+import { deferredEnterNow } from '../core/sectorEnterDefer.js';
 
 const TAU = Math.PI * 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -63,33 +64,7 @@ export function morrowLaunchDelta(velocity) {
 
 export function createMorrow() {
   return {
-    name: 'morrow',
-    init(ctx) {
-      this.destroy();
-      this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
-      this.state.morrow = normalizeMorrowMemory(this.state.morrow, this.state.simTime || 0);
-      this._reset();
-      this._unsubs = [];
-      const on = (event, fn) => {
-        const off = this.bus?.on(event, fn); if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('scan:pulse', (p) => this._scan(p));
-      on('combat:damage', (p) => this._damage(p));
-      on('entity:killed', (p) => this._killed(p));
-      on('game:newGame', () => this.newGame());
-      on('save:restoring', () => this._reset());
-      on('save:loaded', () => { this._reset(); this._syncEntity(); });
-      // Live GPU + flight + hard enter: defer into the cook's FIFO — the census
-      // drains the same reset+sync under its slice clock in listener order.
-      on('sector:enter', (p) => {
-        if (deferSectorEnterMaterialization(this.state, p, this._cookProvider)) return;
-        this._scanSeq = 0; this._syncEntity();
-      });
-      // Census arm: the morrow entity materializes inside the sector cook deterministically.
-      this._cookProvider = () => { this._scanSeq = 0; return this._syncEntitySteps(); };
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = []))
-        .push(this._cookProvider);
-    },
+    ...sectorResident('morrow', MORROW.sectorId, freshMorrowMemory, normalizeMorrowMemory),
     _reset() {
       this._id = null; this._nextSync = 0; this._scanSeq = 0; this._scanSource = null;
       this._phase = this.state?.morrow?.met ? 'idle' : 'sleep'; this._until = 0; this._releaseAt = -1; this._lastVoice = -100;
@@ -99,57 +74,11 @@ export function createMorrow() {
       this._poseGestureAt = -100; this._poseGesture = ''; this._launchAt = -100;
       this._launchYaw = 0; this._charge = 0;
     },
-    newGame() {
-      this._removeOwned(); this.state.morrow = freshMorrowMemory(); this._reset();
-    },
-    serialize() {
-      const e = this._entity();
-      const raw = { ...this.state.morrow, hull: e?.alive ? e.hull : this.state.morrow.hull };
-      return normalizeMorrowMemory(raw, this.state.simTime || 0);
-    },
-    deserialize(raw) {
-      this._removeOwned();
-      this.state.morrow = normalizeMorrowMemory(raw, this.state.simTime || 0);
-      this._reset(); // No armed/half-spent impulse crosses a load boundary.
-    },
-    destroy() {
-      for (const off of this._unsubs || []) off();
-      this._unsubs = []; this._notes = [];
-      this._removeOwned();
-    },
-    _entity() {
-      const e = this.state?.entities?.get(this._id);
-      return e?.alive && e.data?.morrow === true ? e : null;
-    },
-    _player() { return this.state?.entities?.get(this.state.playerId); },
-    _adventure() {
-      const run = this.state.run;
-      return (!run || !run.kind || run.kind === 'adventure' || run.kind === 'campaign')
-        && this.state.world?.currentSectorId === MORROW.sectorId;
-    },
-    _removeOwned() {
-      // Rare lifecycle pass, not a per-frame scan; repair duplicates from stale/imported entities.
-      for (const e of this.state?.entityList || []) {
-        if (e?.data?.morrow === true && e.alive) this.helpers?.removeEntity?.(e.id);
-      }
-      this._id = null;
-    },
-    _syncEntity() {
-      // Sync lane (emit listener, save:loaded, tick sweep): drain the chunked steps
-      // inline — the census drive holds the same generator across its slices.
-      for (const _ of this._syncEntitySteps()) { /* inline */ }
-    },
     *_syncEntitySteps() {
       if (!this._adventure() || this.state.morrow.destroyed) {
         this._removeOwned(); this._inside = false; this._cancel(false); return;
       }
-      let found = null;
-      for (const e of (this.state.entityList || []).slice()) {
-        yield;
-        if (!e?.alive || e.data?.morrow !== true) continue;
-        if (found) this.helpers.removeEntity?.(e.id);
-        else found = e;
-      }
+      let found = yield* this._findResident();
       // A live update() sweep can run the sync twin while this pass sleeps between
       // slices — re-resolve before minting or the suspended snapshot mints a double.
       // D189: old saves (and long pre-fix sessions) can also hold LIVE markerless twins —

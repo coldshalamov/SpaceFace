@@ -3,8 +3,7 @@
 import { RAVEL as C, RAVEL_LINES, freshRavelMemory, normalizeRavelMemory } from '../data/ravel.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
-import { farActorTableRadius } from '../world/farActorTable.js';
+import { streamedCast } from './sectorCast.js';
 import { finiteXZ, clamp, distanceXZ, spoolGoal, boundedServo, sweptWaveHit, playerOwnsSpoolLine } from '../characters/ravelRules.js';
 
 export const RAVEL_GLOBAL_ANCHOR = Object.freeze(sectorLocalToGlobalForSector(C.anchor, C.sectorId));
@@ -34,19 +33,7 @@ export function createRavel() {
  return {
   name:'ravel',
   init(ctx) {
-    this.destroy(); this.state=ctx.state;this.bus=ctx.bus;this.helpers=ctx.helpers||{};
-    this.state.ravel=normalizeRavelMemory(this.state.ravel);this._unsubs=[];this._restoring=false;
-    this._reset();
-    const on=(name,fn)=>{const off=this.bus.on(name,fn);if(typeof off==='function')this._unsubs.push(off);};
-    on('scan:pulse',p=>this._scan(p));
-    on('combat:damage',p=>this._damage(p));
-    on('entity:killed',p=>this._killed(p));
-    on('game:newGame',()=>this.newGame());
-    on('save:restoring',()=>{this._restoring=true;this._cancel(false);});
-    on('save:loaded',()=>{this._restoring=false;this._reset();this._sync();});
-    on('sector:enter',p=>{if(!deferSectorEnterMaterialization(this.state,p,this._cookProvider))this._sync();});
-    this._cookProvider=()=>this._syncSteps();
-    (this.helpers.sectorCookProviders||(this.helpers.sectorCookProviders=[])).push(this._cookProvider);
+    this._initCast(ctx, normalizeRavelMemory, () => this._cancel(false));
   },
   _reset() {
     this._coreRef=null;this._spools=[null,null,null];this._phase=this.state?.ravel?.pacified?'peace':this.state?.ravel?.met?'idle':'sleep';
@@ -55,37 +42,11 @@ export function createRavel() {
     this._touched=[-100,-100,-100];this._held=[0,0,0];this._lastDistance=[0,0,0];
     this._previousPlayer=null;this._goal={x:0,z:0};this._delta={x:0,z:0};this._outImpulse={x:0,z:0};
   },
-  _entity(ref){return ref&&this.state?.entities?.get(ref.id)===ref&&ref.alive?ref:null;},
   _core(){return this._entity(this._coreRef);},
-  _player(){return this.state?.entities?.get(this.state.playerId);},
-  _adventure(){const r=this.state.run;return (!r||!r.kind||r.kind==='adventure'||r.kind==='campaign')
-    &&this.state.world?.currentSectorId===C.sectorId;},
-  _live(){const p=this._player();return !this._restoring&&this._adventure()&&this.state.mode==='flight'
-    &&this.state.timeScale>0&&p?.alive&&!p.flags?.docked&&finiteXZ(p.pos)&&finiteXZ(p.vel);},
-  /** The far-actor table's exit radius: past it a drone is shelved and later promoted as an anonymous shell. */
-  _exitRadius(){
-    try{const r=farActorTableRadius(this.state);if(r&&Number.isFinite(r.exit)&&r.exit>400)return r.exit;}
-    catch(_){/* minimal harness: no far-actor table */}
-    return C.farFallback;
-  },
-  /** Distance streaming with hysteresis: the encounter is alive only while the player is near enough that the
-   * far-actor table would leave it alone. The hysteresis band is also the roam bound — core and spools stay
-   * within ~200 WU of the anchor (servo goals; a cast excursion is far inside the band). */
-  _streamed(){
-    const p=this._player();
-    if(!p||!finiteXZ(p.pos))return this._streaming;
-    const exit=this._exitRadius(),d=distanceXZ(p.pos,RAVEL_GLOBAL_ANCHOR);
-    const limit=this._streaming?exit-C.streamOutMargin:exit-C.streamInMargin;
-    return (this._streaming=d<=Math.max(limit,250));
-  },
+  ...streamedCast(C, RAVEL_GLOBAL_ANCHOR),
   _removeOwned(){/* Snapshot: removeEntity may splice the live list mid-walk, stranding every other part. */
     for(const e of (this.state?.entityList||[]).slice())if(e?.alive&&e.data?.ravelPart)this.helpers?.removeEntity?.(e.id);
     this._coreRef=null;this._spools=[null,null,null];},
-  _sync() {
-    // Sync lane (emit listener, save:loaded): drain the chunked steps inline —
-    // the census drive holds the same generator across its slices.
-    for(const _ of this._syncSteps()) { /* inline */ }
-  },
   *_syncSteps() {
     if(this._restoring)return;
     const m=this.state.ravel;
@@ -114,14 +75,6 @@ export function createRavel() {
   newGame(){this._removeOwned();this.state.ravel=freshRavelMemory();this._restoring=false;this._reset();},
   serialize(){return normalizeRavelMemory({...this.state.ravel,hull:this._core()?.hull??this.state.ravel.hull});},
   deserialize(raw){this._removeOwned();this.state.ravel=normalizeRavelMemory(raw);this._reset();},
-  destroy(){
-    for(const off of this._unsubs||[])off();this._unsubs=[];this._removeOwned();
-    const providers=this.helpers?.sectorCookProviders;
-    if(providers){const i=providers.indexOf(this._cookProvider);if(i>=0)providers.splice(i,1);}
-    const q=this.state?.render?.deferredEnterMaterializers;
-    if(q)for(let i=q.length-1;i>=0;i--)if(q[i].provider===this._cookProvider)q.splice(i,1);
-    this._cookProvider=null;
-  },
   _say(key,important=false){const now=this.state.simTime||0;
     if(!RAVEL_LINES[key]||(!important&&now-this._lastVoice<C.voiceCooldown))return false;
     this._lastVoice=now;const text=RAVEL_LINES[key];

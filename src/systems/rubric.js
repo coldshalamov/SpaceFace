@@ -12,10 +12,9 @@ import { RUBRIC as C, RUBRIC_LINES as L, RUBRIC_QUIET, RUBRIC_TRUTH as T,
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { deferSectorEnterMaterialization } from '../core/sectorEnterDefer.js';
 import { hash32 } from '../core/rng.js';
 import { isHostileToPlayer } from './scanner.js';
-import { farActorTableRadius } from '../world/farActorTable.js';
+import { streamedCast } from './sectorCast.js';
 import { queryLane } from '../core/entityQuery.js';
 import { finiteXZ, clamp, distanceXZ, speedOf, stillness, playerHoldsLine, mooringGoal, boundedServo,
   workPoint, truthFacts, truthLine, markStyle, scoreTarget, hostileNear } from '../characters/rubricRules.js';
@@ -71,22 +70,7 @@ export function createRubric() {
   return {
     name: 'rubric',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state; this.bus = ctx.bus; this.helpers = ctx.helpers || {};
-      this.state.rubric = normalizeRubricMemory(this.state.rubric);
-      this._unsubs = []; this._restoring = false;
-      this._reset();
-      const on = (name, fn) => { const off = this.bus.on(name, fn); if (typeof off === 'function') this._unsubs.push(off); };
-      on('scan:pulse', p => this._scan(p));
-      on('voice:surface', p => this._surfaced(p));
-      on('combat:damage', p => this._damage(p));
-      on('entity:killed', p => this._killed(p));
-      on('game:newGame', () => this.newGame());
-      on('save:restoring', () => { this._restoring = true; this._abortWork(); });
-      on('save:loaded', () => { this._restoring = false; this._reset(); this._sync(); });
-      on('sector:enter', p => { if (!deferSectorEnterMaterialization(this.state, p, this._cookProvider)) this._sync(); });
-      this._cookProvider = () => this._syncSteps();
-      (this.helpers.sectorCookProviders || (this.helpers.sectorCookProviders = [])).push(this._cookProvider);
+      this._initCast(ctx, normalizeRubricMemory, () => this._abortWork());
     },
     _reset() {
       const m = this.state?.rubric;
@@ -103,42 +87,15 @@ export function createRubric() {
       this._tmp = { x: 0, z: 0 }; this._dv = { x: 0, z: 0 }; this._goal = { x: 0, z: 0 };
     },
     // ----- entity handles -------------------------------------------------------------------
-    _entity(ref) { return ref && this.state?.entities?.get(ref.id) === ref && ref.alive ? ref : null; },
     _body() { return this._entity(this._bodyRef); },
     _hull() { return this._entity(this._hullRef); },
-    _player() { return this.state?.entities?.get(this.state.playerId); },
-    _adventure() {
-      const r = this.state.run;
-      return (!r || !r.kind || r.kind === 'adventure' || r.kind === 'campaign')
-        && this.state.world?.currentSectorId === C.sectorId;
-    },
-    _live() {
-      const p = this._player();
-      return !this._restoring && this._adventure() && this.state.mode === 'flight' && this.state.timeScale > 0
-        && p?.alive && !p.flags?.docked && finiteXZ(p.pos) && finiteXZ(p.vel);
-    },
-    /** The far-actor table's exit radius: beyond it a drone or wreck is shelved and later promoted as an anonymous shell. */
-    _exitRadius() {
-      try { const r = farActorTableRadius(this.state); if (r && Number.isFinite(r.exit) && r.exit > 400) return r.exit; }
-      catch (_) { /* minimal harness: no far-actor table */ }
-      return C.farFallback;
-    },
-    /** Distance streaming with hysteresis: the encounter is alive only while the player is near enough that the
-     * far-actor table would leave it alone. */
-    _streamed() {
-      const p = this._player();
-      if (!p || !finiteXZ(p.pos)) return this._streaming;
-      const exit = this._exitRadius(), d = distanceXZ(p.pos, RUBRIC_GLOBAL_ANCHOR);
-      const limit = this._streaming ? exit - C.streamOutMargin : exit - C.streamInMargin;
-      return (this._streaming = d <= Math.max(limit, 250));
-    },
+    ...streamedCast(C, RUBRIC_GLOBAL_ANCHOR),
     _removeOwned() {
       for (const e of this.state?.entityList || []) if (e?.alive && e.data?.rubricPart) this.helpers?.removeEntity?.(e.id);
       this._bodyRef = null; this._hullRef = null; this._marks.clear(); this._workMark = null;
       this._wreckKeys.clear(); this._wreckRows.length = 0;
     },
     // ----- census: adopt what exists, mint what is missing ----------------------------------
-    _sync() { for (const _ of this._syncSteps()) { /* drained inline */ } },
     *_syncSteps() {
       if (this._restoring) return;
       const m = this.state.rubric;
@@ -251,16 +208,6 @@ export function createRubric() {
       return normalizeRubricMemory({ ...m, hull: this._body()?.hull ?? m.hull });
     },
     deserialize(raw) { this._removeOwned(); this.state.rubric = normalizeRubricMemory(raw); this._reset(); },
-    destroy() {
-      for (const off of this._unsubs || []) off();
-      this._unsubs = [];
-      if (this.state) this._removeOwned();
-      const providers = this.helpers?.sectorCookProviders;
-      if (providers) { const i = providers.indexOf(this._cookProvider); if (i >= 0) providers.splice(i, 1); }
-      const q = this.state?.render?.deferredEnterMaterializers;
-      if (q) for (let i = q.length - 1; i >= 0; i--) if (q[i].provider === this._cookProvider) q.splice(i, 1);
-      this._cookProvider = null;
-    },
     // ----- voice ----------------------------------------------------------------------------
     _say(key, important = false) { return this._speak(L[key], key, important); },
     _speak(text, key, important = false) {

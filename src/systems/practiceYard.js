@@ -461,6 +461,7 @@ export function createPracticeYard() {
         crusherPropId: this._crusherPropId,
       });
     },
+    hasWork(state) { return this._materialized || this._inScope(state); },
     update(dt, state) {
       const s = state || this.state;
       if (!s) return;

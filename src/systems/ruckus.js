@@ -77,6 +77,7 @@ export function createRuckus() {
     },
     _entity(part) { const e = this._refs?.[part]; return e?.alive && this.state?.entities?.get(e.id) === e ? e : null; },
     _player() { return this.state?.entities?.get(this.state.playerId); },
+    hasWork() { return this._streaming || this._adventure(); },
     _adventure() {
       const kind = this.state?.run?.kind;
       return (!kind || kind === 'adventure' || kind === 'campaign') && this.state?.world?.currentSectorId === C.sectorId;
