@@ -24,8 +24,16 @@ Run `npm run fight` for ordinary Swarm 12. Add `-- --scene=adventure` for the Ad
 or `-- --crowd=30` for sustained Swarm pressure. The command runs 300 warmup steps and measures 520.
 Use `-- --profile` to see which systems and operations account for the time.
 
+To isolate a hitch, choose one probe. Use `--gc` to correlate pauses with ticks,
+`--alloc-profile` for V8 allocation sites, `--alloc-by-system` for approximate heap deltas,
+or `--walks` for direct entity list traversals. For a save spike, run
+`npm run fight -- --scene=adventure --warm=900 --steps=900 --save-profile --gc`.
+The save rows time the synchronous capture and name the expensive sections. Zero captures
+means the measured window missed the save. Remove the probes for the speed comparison.
+
 For a before/after comparison append `--source-baseline=<commit>`. The runner captures changed JavaScript under
-`src/` once, handles additions, moves and deletions, and alternates run order for two pairs. It reports a throughput
+`src/` once, handles additions, moves and deletions, and randomizes the first side then alternates for three pairs with two seconds between runs.
+Use `--rounds=1 --cooldown-ms=0` for a quick comparison. It reports a throughput
 ratio only when final state and population agree. Add `--source-modules=src/core/physics.js,src/core/csrGrid.js`
 to isolate an edit. Named modules must exist and load on both sides. Both versions share the current runner,
 assets, native binaries, fixtures and unchanged files. Keep those fixed for the run. Use a separate process per

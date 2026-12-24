@@ -57,7 +57,7 @@ if (argv.help === true) {
   console.log(`Usage: node scripts/bench-sim-fight.mjs [options]
   --scene=swarm6|swarm12|adventure  Scene (default swarm6)
   --crowd=N                     Top the Swarm room to N AI ships (1–60, bench only)
-  --steps=3600 --warm=900          Measured and warm-up steps
+  --steps=3600 --warm=900          Measured and warm-up steps (Adventure warms 1200)
   --soak=20min                   Swarm 12 retention check (node --expose-gc, no profiler)
   --weapon=<id>                   Fit one weapon using the existing ships owner
   --status-stats                  Burning stack/spread bounds and kills by cause
@@ -69,7 +69,11 @@ if (argv.help === true) {
   --arena=<id> --mortal           Arena selection and player mortality
   --parity                        Aimed player hit ratio and first contact of each round
   --reference-tape=<json>         Recorded public input tape
-  --rounds=2                      Alternating revision pairs
+  --rounds=3 --cooldown-ms=2000   Balanced revision pairs with randomized first arm
+  --save-profile                  Measure atomic save captures and their section costs
+  --alloc-by-system               Heap deltas by update (diagnostic, affects timings)
+  --alloc-profile                 V8 sampled allocation sites, including garbage
+  --walks                         Trace direct entity list sweeps (diagnostic)
   --source-baseline=<ref> [--source-modules=src/a.js,src/b.js]
                                   Compare changed src JS against Git. Optionally restrict to named modules.
   --out=<file> --label=<name>     Report destination and label
@@ -104,15 +108,16 @@ if (TAPE_PATH && (TAPE?.schema !== 'spaceface.reference-input-tape.v1'
   throw new Error('Reference tape must match the requested Swarm round');
 }
 const STEPS = SOAK ? 72000 : TAPE ? TAPE.commands.at(-1).tick + 1 : Number(argv.steps || 3600);
-const WARM = SOAK ? 0 : TAPE ? 0 : Number(argv.warm || 900);
+const WARM = SOAK ? 0 : TAPE ? 0 : Number(argv.warm ?? (SCENE === 'adventure' ? 1200 : 900));
 const TAIL = argv.tail === true;
 const PROFILE = argv.profile === true || TAIL || LOAD.god || argv.budget === true;
-const GC = argv.gc === true;
 const HASH = argv.hash === true || SOURCE_ARM;
 // Production-shaped by default: scheduled vitals, detail about every sixth step, flight-step host.
 const ORDINARY_REPLIES = argv['full-replies'] !== true;
 const MORTAL = argv.mortal === true;
-const ROUNDS = Number(argv.rounds || 2);
+const ROUNDS = Number(argv.rounds ?? 3);
+const COOLDOWN = Number(argv['cooldown-ms'] ?? 2000);
+const DIAGNOSTICS = ['budget', 'alloc-by-system', 'alloc-profile', 'walks', 'save-profile'].filter(flag => argv[flag] === true);
 if (argv.ab != null || argv.on != null || argv.off != null) throw new Error('Use --source-baseline=<ref> to compare simulation changes');
 const LABEL = typeof argv.label === 'string' ? argv.label : SCENE;
 const ARENA = typeof argv.arena === 'string' ? argv.arena : null;
@@ -127,8 +132,8 @@ const OUTPUT = typeof argv.out === 'string' ? resolve(ROOT, argv.out)
 const RESULT_SENTINEL = 'BENCH_RESULT_JSON ';
 
 if (SOURCE_AB && (!Number.isSafeInteger(ROUNDS) || ROUNDS < 1 || !Number.isSafeInteger(STEPS) || STEPS < 1
-    || !Number.isSafeInteger(WARM) || WARM < 0)) {
-  throw new Error('Source comparison requires positive integer rounds and measured steps, and nonnegative integer warm-up');
+    || !Number.isSafeInteger(COOLDOWN) || COOLDOWN < 0 || !Number.isSafeInteger(WARM) || WARM < 0)) {
+  throw new Error('Source comparison requires positive integer rounds and measured steps, and nonnegative integer warm-up and cooldown');
 }
 const benchRows = SOAK ? [] : await loadBenchRows();
 
@@ -952,7 +957,7 @@ async function runArm(label) {
     for (let i = 0; i < total; i++) {
       if (i === WARM) {
         if (PROFILE) profiler.reset();
-        for (const row of rowCollectors) row.start?.();
+        for (const row of rowCollectors) if (row.start) await row.start();
         simFrom = state.simTime || 0;
         measuredFrom = now();
         deaths = 0;
@@ -1063,7 +1068,7 @@ async function runArm(label) {
     out.measuredSimS = r2((state.simTime || 0) - simFrom);
     if (out.crowd) out.crowd.topUpMs = r2(topUpMs);
     if (TAPE) out.referenceTape = lane.host.referenceInputTape.readProgress();
-    for (const row of rowCollectors) row.afterRun?.(out, times);
+    for (const row of rowCollectors) if (row.afterRun) await row.afterRun(out, times);
     const sorted = times.slice().sort((a, b) => a - b);
     out.ticks = times.length;
     if (out.crowd) out.crowd.meanAiShips = crowdTotal / Math.max(1, out.ticks);
@@ -1267,7 +1272,8 @@ if (SOURCE_AB) {
   const snapshots = await sourceOverlay.captureBenchSourceSnapshots(ROOT, argv['source-baseline'], argv['source-modules']);
   const [baseline, candidate] = ['BASE', 'WORKTREE'];
   const armArgs = (label) => {
-    const heap = process.execArgv.filter(flag => /^--(?:max-old|max-semi|min-semi)-space-size=/.test(flag));
+    // Forward memory controls, never inherited inspectors or main-module loaders.
+    const heap = process.execArgv.filter(flag => /^--(?:(?:max-old|max-semi|min-semi)-space-size=|expose-gc$)/.test(flag));
     const args = [...heap, self, `--scene=${SCENE}`, `--steps=${STEPS}`, `--warm=${WARM}`, '--emit-result'];
     if (TAPE_PATH) args.push(`--reference-tape=${TAPE_PATH}`);
     if (ARENA) args.push(`--arena=${ARENA}`);
@@ -1279,7 +1285,7 @@ if (SOURCE_AB) {
     if (MORTAL) args.push('--mortal');
     if (PROFILE) args.push('--profile');
     if (TAIL) args.push('--tail');
-    if (GC) args.push('--gc');
+    args.push('--gc', ...DIAGNOSTICS.map(flag => '--' + flag));
     if (FLOOR_STATS) args.push('--floor-stats');
     if (PAY) args.push('--pay');
     if (WEAPON_ID) args.push(`--weapon=${WEAPON_ID}`);
@@ -1287,8 +1293,10 @@ if (SOURCE_AB) {
     args.push(`--label=${label}`);
     return args;
   };
+  const first = (await import('node:crypto')).randomInt(2);
   for (let r = 0; r < ROUNDS; r++) {
-    for (const on of r % 2 === 0 ? [false, true] : [true, false]) {
+    for (const on of r % 2 === first ? [false, true] : [true, false]) {
+      if (results.length && COOLDOWN) await new Promise(done => setTimeout(done, COOLDOWN));
       const label = on ? candidate : baseline;
       const arm = spawnSync(process.execPath, armArgs(label), {
         encoding: 'utf8',
@@ -1309,6 +1317,7 @@ if (SOURCE_AB) {
         throw new Error('bench arm produced no result row');
       }
       const res = JSON.parse(sentinel.slice(RESULT_SENTINEL.length));
+      res.pair = r + 1;
       results.push(res);
     }
   }
@@ -1332,8 +1341,14 @@ if (SOURCE_AB) {
     const baselineResults = results.filter((x) => x.label === baseline);
     const candidateResults = results.filter((x) => x.label === candidate);
     for (const res of results) console.log(line(res));
+    for (let i = 0; i < ROUNDS; i++) {
+      const a = baselineResults[i], b = candidateResults[i];
+      const gc = x => x.gcHitch ? x.gcHitch.pauseCount + '/' + x.gcHitch.totalMs + 'ms' : 'unavailable';
+      console.log(`Pair ${i+1} (${results[i * 2].label} first): ${a.meanMs} → ${b.meanMs} ms; Δ ${r2(b.meanMs-a.meanMs)} ms; GC count/ms ${gc(a)} → ${gc(b)}`);
+    }
     const step = x => x.meanMs;
-    console.log('Worker throughput ratio: ' + r2(med(baselineResults.map(step)) / med(candidateResults.map(step))) + 'x');
+    if (DIAGNOSTICS.length) console.log('Instrumented comparison (' + DIAGNOSTICS.join(', ') + '), timing includes probe overhead.');
+    else console.log('Worker throughput ratio: ' + r2(med(baselineResults.map(step)) / med(candidateResults.map(step))) + 'x');
     for (const k of ['meanMs', 'cpuMeanMs', 'p50', 'p95', 'p99', 'worst10sMeanMs']) {
       const off = med(baselineResults.map((x) => x[k]));
       const on = med(candidateResults.map((x) => x[k]));

@@ -34,11 +34,55 @@ function burstSampler(host) {
   };
 }
 
-export async function collect({ argv, scene, host, profiler, profile }) {
-  if (argv.budget !== true && !profile) return null;
+// The query fallback counter misses direct loops. In a diagnostic run only,
+// count passes starting at either end of the live array, including for..of.
+// Count consecutive reads, not length checks or a lone list[0] lookup.
+function traceList(state) {
+  const list = state.entityList;
+  const sites = new Map();
+  let previous, walks = 0, sample = false;
+  const view = new Proxy(list, {
+    get(target, key, receiver) {
+      if (key === '0' || key === '1' || key === String(target.length - 1) || key === String(target.length - 2)) {
+        const index = Number(key);
+        if ((index === 1 && previous === 0) || (index === target.length - 2 && previous === target.length - 1)) {
+          walks++;
+          if (sample) {
+            const site = new Error().stack.split('\n').slice(2, 6).map(s => s.trim()).join(' ← ');
+            sites.set(site, (sites.get(site) || 0) + 1);
+          }
+        }
+        previous = index;
+      } else if (key !== 'length') previous = undefined;
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  // Bind before warmup: replacing the list after warmup invalidates the
+  // activity owner's roster and would inflate the first measured tick.
+  state.entityList = view;
+  return {
+    start() { walks = 0; previous = undefined; sample = true; },
+    afterStep() { sample = false; previous = undefined; },
+    finish(out) {
+      if (state.entityList !== view) throw new Error('Entity roster replaced while tracing list walks');
+      const dest = out.budgetRows ?? out;
+      dest.rawEntityListWalksPerTick = r3(walks / out.ticks);
+      dest.firstTickWalkSites = [...sites].sort((a, b) => b[1] - a[1]).slice(0, 10);
+    },
+    dispose() { if (state.entityList === view) state.entityList = list; },
+  };
+}
+
+export async function collect({ argv, scene, host, profiler, profile, state }) {
+  const trace = argv.walks === true ? traceList(state) : null;
+  if (argv.budget !== true && !profile) return trace;
   const bursts = burstSampler(host);
   if (argv.budget !== true) {
-    return { afterStep: bursts.afterStep, finish(out) { out.maxPerTick = bursts.peaks; } };
+    return {
+      start: trace?.start, dispose: trace?.dispose,
+      afterStep() { bursts.afterStep(); trace?.afterStep(); },
+      finish(out) { out.maxPerTick = bursts.peaks; trace?.finish(out); },
+    };
   }
   const { AICoreBrain } = await import('../../../src/ai/core/brain.js');
   const { EnemyMindRuntime } = await import('../../../src/ai/enemyMind/runtime.js');
@@ -66,6 +110,7 @@ export async function collect({ argv, scene, host, profiler, profile }) {
 
   return {
     start() {
+      trace?.start();
       budget.measuring = true;
       budget.thinks = 0;
       budget.hits = 0;
@@ -78,6 +123,7 @@ export async function collect({ argv, scene, host, profiler, profile }) {
       }
     },
     afterStep(at) {
+      trace?.afterStep();
       bursts.afterStep();
       if (at % 60 === 59 && budget.h0 > 0) {
         const d = process.memoryUsage().heapUsed - budget.h0;
@@ -103,8 +149,10 @@ export async function collect({ argv, scene, host, profiler, profile }) {
         projectileHitsPerTick: r3(budget.hits / ticks),
         allocWindows: w.length,
       };
+      trace?.finish(out);
     },
     dispose() {
+      trace?.dispose();
       AICoreBrain.prototype.step = packStep;
       EnemyMindRuntime.prototype.step = mindStep;
       offHit();
@@ -113,6 +161,9 @@ export async function collect({ argv, scene, host, profiler, profile }) {
 }
 
 export function format(res, { section }) {
+  if (section === 'summary' && res.rawEntityListWalksPerTick != null) {
+    return { lines: ['List walks/tick ' + res.rawEntityListWalksPerTick, ...res.firstTickWalkSites.map(([s, n]) => n + ' × ' + s)] };
+  }
   if (section === 'summary' && res.budgetRows) {
     return { lines: ['BUDGET_ROWS ' + JSON.stringify(res.budgetRows)] };
   }
