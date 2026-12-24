@@ -21,7 +21,7 @@ export function arsenalTimeS(state) {
  * (bombs `commandDetonate`: phase 'drift', not retired, past its arming time) and planted
  * sticky-detonator charges (emergentPrimitives `detonateStickies`).
  */
-export function armedOrdnanceCounts(state, nowS = arsenalTimeS(state), command = null) {
+export function armedOrdnanceCounts(state, nowS = arsenalTimeS(state), command = null, bay = null) {
   const owner = state && state.playerId;
   let charges = 0;
   for (const e of indexedTypeScan(state, 'charges')) {
@@ -30,16 +30,7 @@ export function armedOrdnanceCounts(state, nowS = arsenalTimeS(state), command =
       command?.charges.push(e);
     }
   }
-  let bombs = 0;
-  const source = entityIndexLane(state, 'bombs')
-    || ((state && state.entityList) || []);
-  for (const e of source) {
-    if (!e || !e.alive || e.type !== 'bomb' || !e.data) continue;
-    if (e.data.ownerId === owner && e.data.phase === 'drift' && !e.data.retired && nowS >= e.data.armedAt) {
-      bombs++;
-      command?.bombs.push(e);
-    }
-  }
+  const bombs = countArmedBombs(state, nowS, command, bay);
   let plants = 0;
   const stickies = state && state.emergent && state.emergent.stickies;
   if (Array.isArray(stickies)) for (const s of stickies) if (s && s.armed && s.ownerId === owner) {
@@ -47,6 +38,34 @@ export function armedOrdnanceCounts(state, nowS = arsenalTimeS(state), command =
     command?.plants.add(s);
   }
   return { charges, bombs, plants, total: charges + bombs + plants };
+}
+
+// The bay also reports world capacity and lingering fields. Its drift indicator
+// includes a retired bomb until it leaves play, even though a press cannot detonate it.
+export function countArmedBombs(state, nowS, command = null, bay = null) {
+  const owner = state?.playerId;
+  let bombs = 0, worldCount = 0, deployed = 0, fields = 0, armedCount = 0;
+  const source = entityIndexLane(state, 'bombs') || state?.entityList || [];
+  for (const e of source) {
+    if (!e?.alive || e.type !== 'bomb') continue;
+    worldCount++;
+    const data = e.data;
+    if (data?.ownerId !== owner) continue;
+    deployed++;
+    if (data?.phase === 'field') fields++;
+    if (data?.phase !== 'drift' || !(nowS >= data.armedAt)) continue;
+    armedCount++;
+    if (data.retired) continue;
+    bombs++;
+    command?.bombs.push(e);
+  }
+  if (bay) {
+    bay.deployed = deployed;
+    bay.armedCount = armedCount;
+    bay.fields = fields;
+    bay.worldCount = worldCount;
+  }
+  return bombs;
 }
 
 // Only a Bomb edge snapshots membership. All three owners read this same step's

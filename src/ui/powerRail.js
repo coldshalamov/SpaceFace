@@ -1,40 +1,12 @@
-// src/ui/powerRail.js — J06 The Power Rail (build_map §11.12).
-//
-// THE FIVE POWERS (owner 2026-10-22, src/systems/powerVerbs.js). Eight overlapping verbs (Charge,
-// Blast, Seed, Well, Repel, Cone, Skim, Bomb) became five, one job each, and the rank shows exactly
-// those five on the number row, plus the Line and the travel-drive lamp:
-//   1 PULL   a gravity well at the aim point; it grips the locked target three times as hard.
-//   2 SHOVE  the repulsor pulse at the ship (clearing shove; does not detonate bombs).
-//   3 PIN    the anchor Mass Seed; stakes a body under the cursor or plants a post for the Line.
-//   4 BOMB   the selected ordnance: press 4 again while armed to detonate (Comma cycles).
-//   5 PLOW   the forward debris wedge; the planetary scoop is a separate system.
-//   LINE     the tether (Space / F).
-// Each power is its own band, so the ORRERY Cluster prints each one by name with its key
-// ("PULL 1 · SHOVE 2 …") instead of hiding several behind a group label. Nothing here invents a
-// verb: every power drives an owner that already existed.
-//
-// ── Two design rules that are load-bearing ──────────────────────────────────────────────────────
-//
-// 1. NO rAF, EVER. `check:ui-frame-sleep` asserts the UI stops doing frame work at rest, and a
-//    nine-slot rail redrawing cooldown sweeps every frame is exactly the kind of thing that keeps a
-//    tab awake forever. The radial sweep is an SVG `stroke-dashoffset` CSS animation whose duration
-//    is written ONCE when the cooldown starts; the compositor runs it and JS never ticks. When
-//    nothing is cooling, this module does no work at all.
-//
-// 2. KEY LABELS COME FROM THE BINDING TABLE. Every flight verb here is rebindable
-//    (`src/systems/input.js`), so a hardcoded "4" would lie the moment a player remapped it. Slots
-//    render the label their action actually resolves to, and an unbound action renders as an empty
-//    socket rather than a phantom key.
-//
+// Live flight powers. Sim clocks own readiness, and the pilot's bindings own
+// the key labels. The mounted rail animates its sweeps in CSS without a JS clock.
 import { telekinesisPrompt } from './controlPrompts.js';
 import { displayedPlayerLine } from '../core/inputCapture.js';
-import { entityIndexLane } from '../core/entityIndexRead.js';
 import { BOMB_DEFS, BOMB_DRIFT, bombDef } from '../data/bombs.js';
 import { runOwnsReward } from '../combat/rewardEligibility.js';
-import { repulsionTrapFitted, resolveImpulseChargeCapacity } from '../data/impulseChargeReadModel.js';
+import { armedOrdnanceCounts, countArmedBombs, resolveImpulseChargeCapacity } from '../data/impulseChargeReadModel.js';
 import { cruiseChargeProgress, isCharging, isCruising } from '../systems/cruise.js';
 import { isSwarmRuleset } from '../systems/survivalSwarm.js';
-import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { bombUsesCharge, playerImpulseCharges } from '../systems/powerVerbs.js';
 import { telekinesisLevelFor, telekinesisRechargeFor } from '../data/telekinesis.js';
 import { injectPowerRailLayouts } from './orrery/power-railLayouts.js';
@@ -45,11 +17,9 @@ import { injectPowerRailLayouts } from './orrery/power-railLayouts.js';
 // does no work. What the sheet owns (rest-light law, hover/focus/press states): see the header of
 // src/ui/orrery/power-railLayouts.js.
 injectPowerRailLayouts();
-import { armedOrdnanceCounts } from '../data/arsenalPresentation.js';
 import { staticVerbSentence } from '../data/arsenalWords.js';
 import { collectorRailSlot } from '../data/collectorKnot.js';
 import { collectorFitted, playerFieldRadius, wellDeployRange } from '../core/fields/fieldReadModel.js';
-import { pluralWord } from './numberFormat.js';
 import { formatBindingCode, resolveActionLabel } from '../data/inputBindingLabels.js';
 
 
@@ -63,18 +33,6 @@ export const BAND_RIG = 'RIG';
 export const BAND_LINE = 'ROPE';
 export const BAND_TK = 'TELEKINESIS';
 
-// The rank. `action` names an entry in the input binding table; `null` is an authored empty socket
-// (a slot the design reserves but nothing fills yet) — deliberately visible, because a gap the
-// player can SEE reads as "this fills in later", while a hidden gap reads as "there is nothing".
-// Glyphs name the kit's produced filled family (drawn from `assets/ui/kit/icons/24/`). That
-// family carries a mark for every verb here — seed, well, repel, cone, skim and line exist
-// nowhere else in the game — because it was drawn for these sockets. The
-// old values borrowed generic menu line-icons (`danger` twice, `target` for Seed, `boost` for
-// Repel); two slots wearing the same outline is precisely what made the rail unreadable at a glance.
-//
-// `description` is the player-facing "what pressing this does" bank. It is enumerated here, at the
-// one write site, and read verbatim by every surface that explains a verb (tier-2 `[data-why]` tips,
-// the ORRERY Cluster's ordnance keys, the rail's own aria/title) — no surface composes its own prose.
 /**
  * Canonical flight HUD names and one-line captions for the six powers (Adventure and Swarm share
  * one grammar). Old internal words (Well, Repulsor, Seed, Field, Cone, Rig, Gyre, Massline,
@@ -241,10 +199,9 @@ export function resolveSlotLabels(bindings) {
  * Every key a player can press for each slot, `['3', 'Space', 'F']` — the tip's key line. The
  * displayed label first (what the socket prints), then the rest in binding order.
  */
-export function resolveSlotKeys(bindings) {
+export function resolveSlotKeys(bindings, labels = resolveSlotLabels(bindings)) {
   const table = bindings || {};
   const out = {};
-  const labels = resolveSlotLabels(table);
   for (const slot of ALL_SLOTS) {
     if (!slot.action) { out[slot.index] = ''; continue; }
     const rest = slotCodes(table, slot.action)
@@ -277,36 +234,8 @@ export function railSlotTip({ name, keys = '', description = '', why = '' } = {}
   return [head, why].filter(Boolean).join('\n');
 }
 
-/**
- * Read the live slot model out of game state.
- *
- * Pure and exported so the rail's honesty is testable without a running sim — this function is the
- * one place where "what the HUD claims" and "what the systems actually own" have to agree, and each
- * field below is read from that system's real writer, not from a HUD-local mirror:
- *
- *   1 pull   state.fields.cooldowns.well              (fields.js, seconds, runtime-only)
- *   2 shove  state.fields.cooldowns.repulsor
- *   3 pin    state.player.massSeed.cooldownUntil      (massSeed.js, seconds)
- *   4 bomb   the sticky charge while one is aboard, else the bomb bay model (bombUsesCharge), plus armed-detonate state
- *   5 plow   state.fields.coneActive / active player cone field; never the planetary scoop
- *   6 line   state.player.tether
- *
- * `nowS` is sim seconds, matching the cooldown clocks.
- */
-// ── SWARM-03: the rail answers "why now" (SWARM_EXPANSION §10) ─────────────────────────
-// In a live Swarm run a slot gains `live: true` the moment its verb is tactically real:
-//
-//   2 Shove — armed ordnance is actually on the field (the state already says ARMED; the
-//             pulse is the "a pack is near it" cue — the swarm room always has one)
-//   6 Line  — the massline's own acquisition receipt has a READY hostile on it. The
-//             tether system publishes that candidate every tick; the pulse quotes it
-//             rather than re-deriving range/obstruction rules the latch already owns
-//   1 Pull  — a deployed well is holding a pack (≥2 run bodies inside its footprint),
-//             OR a pack is clumped inside one well footprint within deploy range, so
-//             dropping one now would catch them
-//
-// Adventure keeps the quiet rail: the flags are computed only while `liveSwarmRail`
-// holds, so a campaign flight never sees a pulse it did not earn.
+// Swarm pulses highlight throw opportunities. The Bomb pulse follows the
+// detonation state; Pull and Rope read the floor only when the verb is available.
 export const SWARM_WELL_PACK_MIN = 2;        // bodies inside a live footprint that make it "holding"
 export const SWARM_WELL_OPPORTUNITY_MIN = 3; // a clump this size is worth a fresh well
 /** The slot a tactically-live verb is on. Exported so tests pin the contract, not the layout.
@@ -318,18 +247,6 @@ function liveSwarmRail(s) {
   return !!(run && typeof run === 'object' && !Array.isArray(run)
     && run.kind === 'survival' && run.phase !== 'inactive' && run.phase !== 'ended'
     && isSwarmRuleset(run.ruleset));
-}
-
-function swarmHostiles(s) {
-  const out = [];
-  const entities = s && s.entities;
-  if (!entities || typeof entities.values !== 'function') return out;
-  for (const e of entities.values()) {
-    if (!e || e.alive === false || !e.pos) continue;
-    if (!runOwnsReward(e)) continue;
-    out.push(e);
-  }
-  return out;
 }
 
 /**
@@ -350,149 +267,139 @@ function swarmLineLive(s) {
  * a well you already dropped is HOLDING a pack (throw the charge, now), or a pack is
  * clumped inside one well footprint close enough to catch with a fresh deploy.
  */
-function swarmWellLive(s, hostiles, player) {
+function swarmWellLive(s, player) {
+  if (typeof s.entities?.values !== 'function') return null;
   const wellR = playerFieldRadius('well', player, s);
-  const deployed = s && s.fields && s.fields.deployed;
+  const deployed = s.fields?.deployed;
+  const wells = [];
   if (deployed && typeof deployed === 'object') {
     for (const rec of Object.values(deployed)) {
-      if (!rec || rec.kind !== 'well' || rec.emitterId == null) continue;
-      const emitter = s.entities && typeof s.entities.get === 'function'
-        ? s.entities.get(rec.emitterId) : null;
-      if (!emitter || emitter.alive === false || !emitter.pos) continue;
+      if (rec?.kind !== 'well' || rec.emitterId == null) continue;
+      const emitter = s.entities.get?.(rec.emitterId);
+      if (!emitter?.pos || emitter.alive === false) continue;
       // A drop or an earlier cast may have a different footprint from the next press.
       const radius = emitter.data?.radius ?? s.fields.active?.find(f => f.id === rec.fieldId)?.radius ?? wellR;
-      let inside = 0;
-      for (const h of hostiles) {
-        const dx = h.pos.x - emitter.pos.x;
-        const dz = h.pos.z - emitter.pos.z;
-        if (dx * dx + dz * dz <= radius * radius) inside += 1;
-      }
-      if (inside >= SWARM_WELL_PACK_MIN) return 'Pulling a pack';
+      wells.push({ pos: emitter.pos, r2: radius * radius, inside: 0 });
     }
   }
-  // No deployed pull: is there a clump the deploy range can reach? Any hostile with at
-  // least SWARM_WELL_OPPORTUNITY_MIN-1 neighbours inside one footprint is a pack.
-  if (player && player.pos) {
-    const reach = wellDeployRange(player, s);
-    for (const h of hostiles) {
-      const pdx = h.pos.x - player.pos.x;
-      const pdz = h.pos.z - player.pos.z;
-      if (pdx * pdx + pdz * pdz > reach * reach) continue;
-      let neighbours = 0;
-      for (const other of hostiles) {
-        if (other === h) continue;
-        const dx = other.pos.x - h.pos.x;
-        const dz = other.pos.z - h.pos.z;
-        if (dx * dx + dz * dz <= wellR * wellR) neighbours += 1;
-        if (neighbours >= SWARM_WELL_OPPORTUNITY_MIN - 1) return 'A pack is in pull range';
+  const origin = player?.pos;
+  if (!origin && !wells.length) return null;
+  const reach = origin ? wellDeployRange(player, s) : 0;
+  const span = Math.abs(reach) + Math.abs(wellR);
+  const nearby = [], counts = [];
+  let opportunity = null, centres = 0;
+  for (const h of s.entities.values()) {
+    if (!h?.pos || h.alive === false || !runOwnsReward(h)) continue;
+    const { x, z } = h.pos;
+    for (const well of wells) {
+      const dx = x - well.pos.x, dz = z - well.pos.z;
+      if (dx * dx + dz * dz <= well.r2 && ++well.inside >= SWARM_WELL_PACK_MIN) return 'Pulling a pack';
+    }
+    if (opportunity || !origin) continue;
+    const dx = x - origin.x, dz = z - origin.z;
+    if (Math.abs(dx) > span || Math.abs(dz) > span) continue;
+    // Each pair contributes in both directions. Bodies past deploy range can be
+    // neighbours, but never centres. A deployed pack takes priority over a new cast.
+    const inRange = !(dx * dx + dz * dz > reach * reach);
+    if (inRange) centres++;
+    let count = inRange ? 1 : 0;
+    if (centres) for (let i = 0; i < nearby.length; i++) {
+      const other = nearby[i];
+      if (h === other || (!inRange && !counts[i])) continue;
+      const ox = x - other.pos.x, oz = z - other.pos.z;
+      if (!(ox * ox + oz * oz <= wellR * wellR)) continue;
+      if (inRange) count++;
+      if (counts[i]) counts[i]++;
+      if (count >= SWARM_WELL_OPPORTUNITY_MIN || counts[i] >= SWARM_WELL_OPPORTUNITY_MIN) {
+        opportunity = 'A pack is in pull range';
+        if (!wells.length) return opportunity;
+        break;
       }
     }
+    nearby.push(h);
+    counts.push(count);
   }
-  return null;
+  return opportunity;
 }
 
-function activePlayerFieldKind(fields, kind) {
-  const active = Array.isArray(fields && fields.active) ? fields.active : null;
-  if (!active) return false;
-  for (let i = 0; i < active.length; i++) {
-    const rec = active[i];
-    if (!rec || rec.kind !== kind) continue;
-    if (rec.tag === 'environmental' || rec.tag === 'npc') continue;
-    return true;
-  }
-  return false;
+function cooldownMs(s, slot, now) {
+  const until = Number(slot === POWER_SLOT.pull ? s.fields?.cooldowns?.well
+    : slot === POWER_SLOT.shove ? s.fields?.cooldowns?.repulsor
+      : slot === POWER_SLOT.pin ? s.player?.massSeed?.cooldownUntil : NaN);
+  return Number.isFinite(until) && until > now ? (until - now) * 1000 : 0;
 }
 
-// The one writer of the Plow load is the sim (`systems/plow.js` ensurePlow/tickPlow): `held` is
-// the array of rocks the wedge is carrying, and the presentation projection publishes that same
-// array. The count is its length; there is no separate numeric key.
-function readPlowRockCount(fields) {
-  const held = fields && typeof fields === 'object' ? fields.plow?.held : null;
-  return Array.isArray(held) ? held.length : 0;
+function fieldSlot(index, ms, running, ready = 'Ready') {
+  if (ms > 0) return { state: 'cooling', cooldownMs: ms, running, why: `Recharging — ${Math.ceil(ms / 1000)}s` };
+  return { state: running ? 'armed' : 'ready', running, why: running ? `${FLIGHT_POWER_COPY[index].name} active` : ready };
+}
+
+// A second Bomb press detonates live ordnance even with an empty rack. Report
+// the stock of the next throw without building a bay description for a charge.
+function bombSlot(s, now, swarm) {
+  const bay = {};
+  const counts = armedOrdnanceCounts(s, now, null, bay);
+  let slot;
+  if (bombUsesCharge(s)) {
+    const charges = playerImpulseCharges(s);
+    const hull = s.entities?.get?.(s.playerId);
+    const throwCd = Math.max(0, hull?.data?.impulseCharges?.throwCdT || 0);
+    const capacity = resolveImpulseChargeCapacity(s);
+    const why = throwCd > 0 ? `Recharging — ${Math.ceil(throwCd)}s` : 'Ready';
+    slot = {
+      name: `Bomb ×${charges}`, glyph: 'munitions', stock: charges,
+      state: throwCd > 0 ? 'cooling' : 'ready', cooldownMs: throwCd * 1000,
+      capacity, badge: 'CHARGE', charge: true,
+      why: `${why} · up to ${capacity}`, description: FLIGHT_POWER_COPY[4].caption,
+    };
+  } else slot = readBombBayModel(s, now, bay);
+  if (counts.total > 0 || bay.armedCount > 0 || Number(s.player?.armedChargeCount) > 0) {
+    slot.unowned = false;
+    slot.state = 'armed';
+    slot.detonate = slot.running = true;
+    slot.live = swarm || undefined;
+    slot.name = 'Detonate';
+    slot.why = 'Charge armed — press again to detonate';
+  }
+  return slot;
+}
+
+// Lessons need one key's availability, never the full rail or a search for packs.
+export function railPowerReady(s, slot) {
+  const time = Number(s.simTime);
+  const now = Number.isFinite(time) ? time : 0;
+  if (slot === POWER_SLOT.bomb) {
+    const row = bombSlot(s, now, false);
+    return !row.unowned && (row.state === 'ready' || row.state === 'armed');
+  }
+  if (!cooldownMs(s, slot, now)) return true;
+  return slot === POWER_SLOT.pull && collectorRailSlot(s, collectorFitted(s))?.state === 'armed';
 }
 
 export function readRailModel(state, nowS) {
   const s = state || {};
-  const player = s.player || {};
   const fields = s.fields || {};
-  const cooldowns = fields.cooldowns || {};
   const now = Number.isFinite(nowS) ? nowS : 0;
-
-  const cooling = (until) => {
-    const readyAt = Number(until);
-    if (!Number.isFinite(readyAt) || readyAt <= now) return null;
-    return { state: 'cooling', cooldownMs: Math.max(0, (readyAt - now) * 1000) };
-  };
-
-  const seedCd = cooling(player.massSeed && player.massSeed.cooldownUntil);
-  const wellCd = cooling(cooldowns.well);
-  const repCd = cooling(cooldowns.repulsor);
-  const pullRunning = activePlayerFieldKind(fields, 'well');
-  const shoveRunning = activePlayerFieldKind(fields, 'repulsor');
+  let pullRunning = false, shoveRunning = false, plowRunning = !!fields.coneActive;
+  if (Array.isArray(fields.active)) for (const field of fields.active) {
+    if (!field || field.tag === 'environmental' || field.tag === 'npc') continue;
+    if (field.kind === 'well') pullRunning = true;
+    if (field.kind === 'repulsor') shoveRunning = true;
+    if (field.kind === 'cone') plowRunning = true;
+  }
   const pinPhase = s.massSeed && s.massSeed.phase;
   const pinRunning = pinPhase === 'travel' || pinPhase === 'locking' || pinPhase === 'active' || pinPhase === 'warning';
   const lineRunning = !!displayedPlayerLine(s);
-  const hull = s.entities?.get?.(s.playerId);
-  const charges = playerImpulseCharges(s);
-  const throwCd = Math.max(0, hull?.data?.impulseCharges?.throwCdT || 0);
-  const capacity = resolveImpulseChargeCapacity(s);
-  const chargeWhy = charges <= 0 ? 'No charges in cargo'
-    : throwCd > 0 ? `Recharging — ${Math.ceil(throwCd)}s` : 'Ready';
-  // Armed charges, planted charges, or armed drift bombs make Bomb (slot 4) read "Detonate".
-  const armedCounts = armedOrdnanceCounts(s, now);
-  const armed = armedCounts.charges + armedCounts.plants > 0;
-
-  const bay = readBombBayModel(s, now);
-  // SWARM-03 — tactical-live flags, swarm runs only. Computed once here so both presenters
-  // (the DOM rail's [data-live] and the ORRERY Cluster's is-live) quote the same answer.
   const swarm = liveSwarmRail(s);
-  let lineLiveWhy = null;
-  let wellLiveWhy = null;
-  if (swarm) {
-    const hostiles = swarmHostiles(s);
-    if (!lineRunning && swarmLineLive(s)) lineLiveWhy = 'Target in hook reach';
-    wellLiveWhy = swarmWellLive(s, hostiles, hull);
-  }
-  const armedOrdnance = armed || bay.armedCount > 0 || armedCounts.total > 0
-    || (Number(player.armedChargeCount) > 0);
-  const blastLive = swarm && armedOrdnance;
-  // BOMB throws the sticky charge while one is aboard, unless the ordnance cycle chose a drift bomb —
-  // the same predicate the input layer uses, so the socket and the press agree.
-  const baseBombSlot = bombUsesCharge(s) ? {
-    name: `Bomb${charges > 0 ? ` ×${charges}` : ''}`,
-    glyph: 'munitions',
-    stock: charges,
-    state: throwCd > 0 ? 'cooling' : 'ready', cooldownMs: throwCd * 1000,
-    capacity, badge: 'CHARGE', charge: true,
-    why: `${chargeWhy} · up to ${capacity}`,
-    description: FLIGHT_POWER_COPY[4].caption,
-  } : bay;
-  const bombSlot = armedOrdnance
-    ? {
-      ...baseBombSlot,
-      // A deployed charge is actionable even after the rack empties.
-      unowned: false,
-      state: 'armed',
-      detonate: true,
-      running: true,
-      live: blastLive || undefined,
-      name: 'Detonate',
-      why: 'Charge armed — press again to detonate',
-    }
-    : baseBombSlot;
-  // VERB-16: the 3 s cruise spool is a verb-shelf meter. The rail owns no cruise clock — it
-  // reads the cruise system's writer (state.player.cruise) through its query helpers, so the
-  // shelf shows the spool rising 0→1 while charging and the engaged state after. ORRERY owns
-  // how this paints; this model only makes the numbers reachable on the default route.
+  const lineLiveWhy = swarm && !lineRunning && swarmLineLive(s) ? 'Target in hook reach' : null;
+  const wellCd = cooldownMs(s, POWER_SLOT.pull, now);
+  const wellLiveWhy = swarm && !wellCd ? swarmWellLive(s, s.entities?.get?.(s.playerId)) : null;
+  const pull = fieldSlot(POWER_SLOT.pull, wellCd, pullRunning, wellLiveWhy || 'Ready');
+  pull.live = wellLiveWhy != null || undefined;
+  Object.assign(pull, collectorRailSlot(s, collectorFitted(s)));
   const cruiseProgress = cruiseChargeProgress(s);
   const cruiseState = isCruising(s) ? 'cruising' : (isCharging(s) ? 'charging' : 'off');
-  // FB-002 slot 0 — the travel-drive latch reads its own published kernel record
-  // (state.input.travelDrive, one address, systems/input.js owns the write). The socket is a
-  // state lamp, not an ordnance key: engaged/spooling read armed, the cooldown reads cooling,
-  // and an absent record reads ready like every inert verb.
-  const travelDrive = (s.input && s.input.travelDrive && typeof s.input.travelDrive === 'object')
-    ? s.input.travelDrive : null;
-  const driveState = travelDrive && typeof travelDrive.state === 'string' ? travelDrive.state : 'off';
+  const driveState = s.input?.travelDrive?.state;
   return {
     cruiseChargeProgress: cruiseProgress,
     cruiseEngaged: cruiseState === 'cruising',
@@ -506,25 +413,11 @@ export function readRailModel(state, nowS) {
           : driveState === 'cooldown' ? 'Drive cooling'
             : 'Drive latched off',
     },
-    // 1 PULL.
-    1: { ...(wellCd || { state: pullRunning ? 'armed' : 'ready' }),
-      running: pullRunning,
-      live: wellCd ? undefined : (wellLiveWhy != null || undefined),
-      why: wellCd ? `Recharging — ${Math.ceil(wellCd.cooldownMs / 1000)}s` : (pullRunning ? 'Pull active' : (wellLiveWhy || 'Ready')),
-      // The Collector Maw (packet 05): the socket names the current role and the next press.
-      ...(collectorRailSlot(s, collectorFitted(s)) || {}) },
-    // 2 SHOVE.
-    2: repCd
-      ? { ...repCd, running: shoveRunning, why: `Recharging — ${Math.ceil(repCd.cooldownMs / 1000)}s` }
-      : { state: shoveRunning ? 'armed' : 'ready', running: shoveRunning, why: shoveRunning ? 'Shove active' : 'Ready' },
-    // 3 PIN.
-    3: seedCd
-      ? { ...seedCd, running: pinRunning, why: `Recharging — ${Math.ceil(seedCd.cooldownMs / 1000)}s` }
-      : { state: pinRunning ? 'armed' : 'ready', running: pinRunning, why: pinRunning ? 'Pin active' : 'Ready' },
-    // 4 BOMB (reads "Detonate" while a charge is armed).
-    4: bombSlot,
-    // 5 PLOW (reads "Launch" with rock count while holding rocks).
-    5: rigSlotState(s),
+    1: pull,
+    2: fieldSlot(POWER_SLOT.shove, cooldownMs(s, POWER_SLOT.shove, now), shoveRunning),
+    3: fieldSlot(POWER_SLOT.pin, cooldownMs(s, POWER_SLOT.pin, now), pinRunning),
+    4: bombSlot(s, now, swarm),
+    5: rigSlotState(fields, plowRunning),
     // 6 LINE.
     6: { state: lineRunning ? 'armed' : 'ready',
       name: lineRunning ? 'Let go' : FLIGHT_POWER_COPY[6].name,
@@ -538,22 +431,21 @@ export function readRailModel(state, nowS) {
 /** Derived only: this HUD never owns ammo, readiness, selection or countdown clocks.
  * PQ-205.03: the socket shows the LOADED rack only. A bag with no `rack` (hand-built
  * fixtures that predate the fitted rack) reads exactly as it did before. */
-export function readBombBayModel(state, nowS) {
+export function readBombBayModel(state, nowS, bay = null) {
   const rt = state.bombs || {};
   const cells = rt.rack && Array.isArray(rt.rack.cells) ? rt.rack.cells : null;
-  const loaded = cells ? cells.filter((c) => c && c.count > 0) : null;
-  const cell = loaded ? loaded.find((c) => c.id === rt.selectedId) || loaded[0] : null;
-  const def = cells ? (cell ? bombDef(cell.id) : null) : bombDef(rt.selectedId);
-  let deployed = 0, armedCount = 0, fields = 0, worldCount = 0;
-  const source = entityIndexLane(state, 'bombs') || state.entityList || [];
-  for (const e of source) {
-    if (!e?.alive || e.type !== 'bomb') continue;
-    worldCount++;
-    if (e.data?.ownerId !== state.playerId) continue;
-    deployed++;
-    if (e.data.phase === 'field') fields++;
-    if (e.data.phase === 'drift' && nowS >= e.data.armedAt) armedCount++;
+  let cell = null;
+  if (cells) for (const item of cells) {
+    if (!(item?.count > 0)) continue;
+    if (item.id === rt.selectedId) { cell = item; break; }
+    cell ??= item;
   }
+  const def = cells ? (cell ? bombDef(cell.id) : null) : bombDef(rt.selectedId);
+  if (!bay) {
+    bay = {};
+    countArmedBombs(state, nowS, null, bay);
+  }
+  const { deployed, armedCount, fields, worldCount } = bay;
   const until = def ? Math.max(rt.cooldownUntil || 0, rt.cooldowns?.[def.id] || 0) : 0;
   const bayFull = deployed >= BOMB_DRIFT.maxActive;
   const worldFull = worldCount >= BOMB_DRIFT.maxWorldActive;
@@ -613,10 +505,9 @@ function dryFittedBomb(cells) {
 }
 
 // PLOW reads the sustained bow wedge state and the load the sim is actually holding.
-function rigSlotState(state) {
-  const fields = state && state.fields;
-  const plowRunning = !!(fields && (fields.coneActive || activePlayerFieldKind(fields, 'cone')));
-  const plowRocks = plowRunning ? readPlowRockCount(fields) : 0;
+function rigSlotState(fields, plowRunning) {
+  const held = fields.plow?.held;
+  const plowRocks = plowRunning && Array.isArray(held) ? held.length : 0;
   if (plowRunning) {
     return {
       state: 'armed',

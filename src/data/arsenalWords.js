@@ -35,6 +35,13 @@ export function detonationText(counts) {
 
 // ── per-verb static records (cached) ────────────────────────────────────────────────────────────
 
+/** Shared by the in-flight key tips and the full arsenal projection. */
+export function arsenalUnboundHint(action, name) {
+  if (action === 'rig') return 'Bind Plow in Settings → Controls to turn it on or off.';
+  if (action === 'tether') return '';
+  return `Bind ${name} in Settings → Controls to use it.`;
+}
+
 export function pullWords() {
   const well = FIELD_DEFS.well;
   return {

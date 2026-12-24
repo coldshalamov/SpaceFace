@@ -24,7 +24,7 @@ import { IMPULSE_CHARGES } from './impulseCharges.js';
 import { WEAPON_BY_ID } from './weapons.js';
 import { armedOrdnanceCounts, resolveImpulseChargeCapacity, arsenalTimeS as simNow } from './impulseChargeReadModel.js';
 import {
-  bombWords, cloakWords, detonationText, finite, gyreWords, lineWords, payloadShortName, pinWords, plural, pullWords,
+  arsenalUnboundHint, bombWords, cloakWords, detonationText, finite, gyreWords, lineWords, payloadShortName, pinWords, plural, pullWords,
   rigWords, shoveWords, travelWords, wu,
 } from './arsenalWords.js';
 import {
@@ -357,7 +357,7 @@ export function createArsenalPresentation() {
         ? (powerUsesReleasePreview(state, id)
           ? `Hold ${entry.binding.label} to preview, then release to use. A quick tap also works.`
           : `Tap ${entry.binding.label} to use immediately.`)
-        : `Bind ${entry.name} in Settings → Controls to use it.`];
+        : arsenalUnboundHint(id, entry.name)];
     }
     // — Shove: R17 — ship-centered repulsor pulse only; detonation rides Bomb (4).
     const shove = entries.shove;
@@ -389,7 +389,7 @@ export function createArsenalPresentation() {
     rig.label = `Plow · ${rigTarget === 'skim' ? 'Scoop' : 'Wedge'} ${rigOn ? 'ON' : 'OFF'}`;
     rig.hints = [...(rig.hints || []), rig.binding.bound
       ? `Tap ${rig.binding.label} to turn it ${rigOn ? 'off' : 'on'}.`
-      : 'Bind Plow in Settings → Controls to turn it on or off.'];
+      : arsenalUnboundHint('rig', rig.name)];
     // — Gather: gather / release.
     const g = gyreRead(state);
     const gyre = entries.gyre;

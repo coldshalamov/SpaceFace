@@ -4907,7 +4907,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       stamp: 0,
       // Last value written to each field. A write happens only when one of these changes.
       name: '', iffColor: '', icon: '', glyph: '', stateWord: '', stateCls: '',
-      tier: -1, dist: null, distText: null, pipKey: null, speed: '', detail: '', selected: false, unscanned: false,
+      tier: -1, dist: null, distText: null, pipCount: 0, pipFast: false, speed: '', detail: '', selected: false, unscanned: false,
       objectiveGeneration: null,
     };
 
@@ -4935,8 +4935,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   }
 
   /** Write only the fields of a retained row whose value actually changed this sample. */
-  function syncOverviewRow(rec, c, playerTeam, player, targetId) {
-    const fight = fightGlassOn(state, root);
+  function syncOverviewRow(rec, c, playerTeam, player, targetId, fight) {
     const e = c.e;
     rec.objectiveGeneration = c.cinderObjective ? e.occupantGeneration : null;
     const iff = getIffData(e, playerTeam);
@@ -4970,8 +4969,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     const rvz = ((e.vel && e.vel.z) || 0) - ((player.vel && player.vel.z) || 0);
     const closingSpeed = -((rvx * c.dx + rvz * c.dz) / (c.dist || 1));
     // the bare numeral: a lone arrow glyph before it read as noise, not as a direction
-    const speedIcon = '';
-    const rawSpeedText = Math.abs(closingSpeed) >= 0.5 ? `${speedIcon}${Math.round(Math.abs(closingSpeed))}` : '';
+    const rawSpeedText = Math.abs(closingSpeed) >= 0.5 ? String(Math.round(Math.abs(closingSpeed))) : '';
     // INF-019: the per-sample marker holds a beat once accepted — no threshold flicker,
     // no digit churn, and still exactly one textContent write per accepted change.
     const speedMark = steadyClosingMarker(rec.speedMark, rawSpeedText, performance.now());
@@ -5016,12 +5014,10 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       // mean the guns reach it, two mean it is inside twice the Rope, one means far; the
       // pips turn red on a fast close. distText stays null so the calm path below rewrites
       // the text the moment the fight ends.
-      const count = rangePipCount(c.dist, gunRangeWu(player), ropeReachWu(player, state));
+      const count = rangePipCount(c.dist, fight.gun, fight.rope);
       const fast = closingSpeed > RANGE_PIP_CLOSING_FAST;
-      const pipKey = `${count}|${fast}`;
-      if (rec.pipKey !== pipKey) {
+      if (!rec.pipCount) {
         rec.distEl.textContent = '';
-        rec.distEl.style.setProperty('color', fast ? 'var(--dp-danger, #ff5038)' : '');
         for (let i = 0; i < 3; i++) {
           const pip = document.createElement('span');
           pip.style.setProperty('display', 'inline-block');
@@ -5030,19 +5026,29 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
           pip.style.setProperty('border', '1px solid currentColor');
           pip.style.setProperty('border-radius', '50%');
           pip.style.setProperty('margin-left', '2px');
-          if (i < count) pip.style.setProperty('background', 'currentColor');
           rec.distEl.appendChild(pip);
         }
         setTitle(rec.distEl, '');
+      }
+      if (rec.pipFast !== fast) {
+        rec.pipFast = fast;
+        rec.distEl.style.setProperty('color', fast ? 'var(--dp-danger, #ff5038)' : '');
+      }
+      if (rec.pipCount !== count) {
+        const start = Math.min(count, rec.pipCount), end = Math.max(count, rec.pipCount);
+        for (let i = start; i < end; i++) {
+          rec.distEl.children[i].style.setProperty('background', i < count ? 'currentColor' : '');
+        }
         setAttr(rec.distEl, 'aria-label', count === 3 ? 'In gun range' : count === 2 ? 'In Rope reach' : 'Far');
-        rec.pipKey = pipKey;
+        rec.pipCount = count;
       }
       rec.distText = null;
     } else {
       // Leaving a fight: drop the pips' inline danger colour so the calm distance
       // text inherits the row colour again instead of staying red.
-      if (rec.pipKey !== null) {
-        rec.pipKey = null;
+      if (rec.pipCount) {
+        rec.pipCount = 0;
+        rec.pipFast = false;
         rec.distEl.style.setProperty('color', '');
       }
       // SHIFT-58: a contact docked at the player's own berth is not "0 m away" — drop the
@@ -5203,7 +5209,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     _overviewEmptyAllowedAt = nowMs + 1500;
     setDisplay(elOverview, true, 'flex');
 
-    // Bind once per id. A new sample updates the retained rows in place.
+    // All rows refer to one ship and one loadout for this sample.
+    const fight = fightGlassOn(state, root) ? { gun: gunRangeWu(player), rope: ropeReachWu(player, state) } : null;
     const order = _overviewOrder;
     order.length = visibleCount;
     overviewStamp++;
@@ -5217,7 +5224,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       }
       if (rec.stamp !== overviewStamp) retained++;
       rec.stamp = overviewStamp;
-      syncOverviewRow(rec, c, playerTeam, player, targetId);
+      syncOverviewRow(rec, c, playerTeam, player, targetId, fight);
       order[i] = rec.el;
     }
 

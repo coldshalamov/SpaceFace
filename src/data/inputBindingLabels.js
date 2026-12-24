@@ -298,6 +298,7 @@ export function resolveActionLabel(state, action, { sep = '/', arrows = 'glyph',
     if (action === 'fire') return MOUSE_ACTION_LABELS.fire;
     return empty;
   }
+  if (codes.length === 1) return formatBindingCode(codes[0], { arrows });
   if (codes.length === 2 && codes.includes('ShiftLeft') && codes.includes('ShiftRight')) return 'Shift';
   // Two codes that print the same glyph (Backslash / IntlBackslash) are one label, not "\/\\".
   const keyboard = Array.from(new Set(codes.map((c) => formatBindingCode(c, { arrows })).filter(Boolean))).join(sep);
