@@ -2,7 +2,7 @@
 // the end-of-step lifetime sweep, and the cross-cutting helpers exposed via ctx.helpers (§4.3).
 import { releaseEntityTransform, ColumnVec3 } from './transformTable.js';
 import { bindBoltColumns, freeProjectileSlot, isPlainBoundBullet, makeGunBoltView, projectileStoreFor, projectileStoreOf, releaseProjectileStore, restoreProjectileStore } from './projectileFlight.js';
-import { allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime, entityFieldDescriptor, hasBoundLife } from './entity.js';
+import { EntityRoster, allocateEntityId, makeEntity, sealFastEntity, stampOccupantGeneration, stampAttackSource, worldLedgerHoldsId, clearEntityRuntime, entityFieldDescriptor, hasBoundLife } from './entity.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from './physicsAuthority.js';
 import { mulberry32, hash32, wrapAngle } from './rng.js';
 import {
@@ -293,7 +293,8 @@ function prepareStagedPublication(state,entities,list,index,entity,transitionBod
         values.push(d.value);copy.push(d.value);
       }
     }else if(kind==='map' || kind==='set'){
-      if(proto!==(kind==='map'?Map.prototype:Set.prototype) || keys.length)throw STAGED_STORAGE_UNSUPPORTED;
+      const roster = source === entities && proto === EntityRoster.prototype;
+      if (keys.length || (!roster && proto !== (kind === 'map' ? Map.prototype : Set.prototype))) throw STAGED_STORAGE_UNSUPPORTED;
       copy=kind==='map'?new Map():new Set();values=kind==='map'?mapEntries(source):setValues(source);
     }else if(kind==='typed'){
       if(proto!==Uint32Array.prototype || keys.length!==source.length)throw STAGED_STORAGE_UNSUPPORTED;

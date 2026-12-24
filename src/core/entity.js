@@ -265,6 +265,28 @@ export function scrubRestoredNumericFields(spec) {
   return spec;
 }
 
+// Activity already receives lifecycle events from core. Keep only the IDs
+// that could have lost an occupant, including direct map edits by other
+// writers. A new ID cannot displace a record. There is one draining reader.
+// Private fields stay outside enumeration, serialization and staged snapshots.
+export class EntityRoster extends Map {
+  #vacated = new Set();
+  set(id, body) {
+    if (this.has(id)) this.#vacated.add(id);
+    return super.set(id, body);
+  }
+  delete(id) {
+    if (!super.delete(id)) return false;
+    this.#vacated.add(id);
+    return true;
+  }
+  clear() {
+    for (const id of this.keys()) this.#vacated.add(id);
+    super.clear();
+  }
+  get vacatedIds() { return this.#vacated; }
+}
+
 /** Build a fully-formed simulation entity from a partial spec. Does not assign or insert an id. */
 export function makeEntity(spec = {}, transforms = null) {
   // One literal holds every default field. Copying 45 fields onto an empty Object.create() shell
