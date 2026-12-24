@@ -1,4 +1,6 @@
-import { BufferAttribute, InterleavedBuffer } from 'three';
+import {
+  BufferAttribute, DynamicDrawUsage, InstancedInterleavedBuffer, InterleavedBuffer, InterleavedBufferAttribute,
+} from 'three';
 
 const DEFAULT_UPLOAD_CALLBACK = BufferAttribute.prototype.onUploadCallback;
 const DEFAULT_INTERLEAVED_UPLOAD_CALLBACK = InterleavedBuffer.prototype.onUploadCallback;
@@ -123,6 +125,30 @@ function isTrackableBuffer(attribute) {
 function bufferItemSize(attribute) {
   const size = attribute.isInterleavedBuffer === true ? attribute.stride : attribute.itemSize;
   return Math.max(1, Math.floor(Number(size) || 1));
+}
+
+// Group attributes only when their rows are rewritten together. Keep static UVs,
+// indices and any independently changing attributes outside this stream.
+export function createDynamicStream(geometry, capacity, layout, instanced = true) {
+  const stride = Object.values(layout).reduce((sum, size) => sum + size, 0);
+  const BufferType = instanced ? InstancedInterleavedBuffer : InterleavedBuffer;
+  const stream = new BufferType(new Float32Array(capacity * stride), stride).setUsage(DynamicDrawUsage);
+  let offset = 0;
+  for (const [name, size] of Object.entries(layout)) {
+    geometry.setAttribute(name, new InterleavedBufferAttribute(stream, size, offset));
+    offset += size;
+  }
+  return stream;
+}
+
+// Direct draw only. Every visible row is rewritten, so this prefix supersedes
+// even an unacknowledged upload. Hidden rows will be rewritten before reuse.
+export function publishDynamicPrefix(stream, count) {
+  if (!count) return;
+  const range = stream.sfPrefix ??= { start: 0, count: 0 };
+  range.count = count * stream.stride;
+  stream.updateRanges[0] = range;
+  stream.needsUpdate = true;
 }
 
 function defaultUploadCallback(attribute) {

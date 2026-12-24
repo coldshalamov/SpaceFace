@@ -129,9 +129,9 @@ test('a long frame advances every transport substep but packs only the final pic
     assert.equal(packs, 1);
     for (const dt of [maxStep, maxStep, maxStep, elapsed - maxStep - maxStep - maxStep]) stepped.update(dt);
     assert.deepEqual(sample(flow), sample(stepped));
-    assert.deepEqual(flow.flowShape, stepped.flowShape);
-    assert.deepEqual(flow.flowTail, stepped.flowTail);
-    assert.deepEqual(flow.flowMid, stepped.flowMid);
+    const { aFlowShape, aFlowTail, aFlowMid } = flow.batch.geometry.attributes;
+    assert.deepEqual([aFlowShape.offset, aFlowTail.offset, aFlowMid.offset, flow.flowStream.stride], [0, 4, 7, 10]);
+    assert.deepEqual(flow.flowStream.array, stepped.flowStream.array);
     assert.equal(flow.batch.geometry.instanceCount, 6);
     assert.deepEqual(flow.batch.geometry.getAttribute('offset').array,
       stepped.batch.geometry.getAttribute('offset').array);

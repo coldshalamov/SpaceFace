@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createDynamicStream, publishDynamicPrefix } from '../dynamicBufferRanges.js';
 import { readWorldRasterSize } from '../worldRaster.js';
 
 export const DISTORTION_CAPACITY = 64;
@@ -82,12 +83,6 @@ const FRAGMENT_SHADER = /* glsl */`
   }
 `;
 
-function dynamicAttribute(length, itemSize) {
-  const attribute = new THREE.InstancedBufferAttribute(new Float32Array(length), itemSize);
-  attribute.setUsage(THREE.DynamicDrawUsage);
-  return attribute;
-}
-
 // The hull shares the existing scene-colour producer and its raster size.
 const worldFields = new WeakMap();
 export function presentHullRefraction(world, mesh, enabled) {
@@ -116,16 +111,14 @@ export class DistortionField {
       mode: 0, maxPixels: 12, arcStart: 0, arcSpan: 1.1, width: 2.5, from: 0, speed: 0,
     }));
     this.geometry = new THREE.PlaneGeometry(1, 1);
-    this.pos = dynamicAttribute(this.capacity * 3, 3);
-    this.radius = dynamicAttribute(this.capacity, 1);
-    this.strength = dynamicAttribute(this.capacity, 1);
-    this.shape = dynamicAttribute(this.capacity * 4, 4);
-    this.width = dynamicAttribute(this.capacity, 1);
-    this.geometry.setAttribute('aPos', this.pos);
-    this.geometry.setAttribute('aRadius', this.radius);
-    this.geometry.setAttribute('aStrength', this.strength);
-    this.geometry.setAttribute('aShape', this.shape);
-    this.geometry.setAttribute('aWidth', this.width);
+    this.stream = createDynamicStream(this.geometry, this.capacity, {
+      aPos: 3, aRadius: 1, aStrength: 1, aShape: 4, aWidth: 1,
+    });
+    this.pos = this.geometry.attributes.aPos;
+    this.radius = this.geometry.attributes.aRadius;
+    this.strength = this.geometry.attributes.aStrength;
+    this.shape = this.geometry.attributes.aShape;
+    this.width = this.geometry.attributes.aWidth;
     this.material = new THREE.ShaderMaterial({
       name: 'SF_PowerSceneRefraction', vertexShader: VERTEX_SHADER, fragmentShader: FRAGMENT_SHADER,
       transparent: true, uniforms: { uTime: { value: 0 }, uResolution: { value: new THREE.Vector2(1920,1080) } },
@@ -179,8 +172,7 @@ export class DistortionField {
       live++;
     }
     this.live = live; this.mesh.count = live;
-    this.pos.needsUpdate = this.radius.needsUpdate = this.strength.needsUpdate = true;
-    this.shape.needsUpdate = this.width.needsUpdate = true;
+    publishDynamicPrefix(this.stream, live);
     this.mesh.visible = live > 0; return live;
   }
 

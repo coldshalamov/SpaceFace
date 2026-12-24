@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createDynamicStream, publishDynamicPrefix } from '../dynamicBufferRanges.js';
 import { materialFieldsForScene } from './materialEnvironment.js';
 import { registerMaterialOwner, unregisterMaterialOwner, createMaterialContactRead } from './materialDirector.js';
 import { MATERIAL_FLOW_KINDS as KINDS, MATERIAL_FLOW_RECIPES } from './livingVfxCatalog.js';
@@ -220,14 +221,9 @@ export class ForceParticleFlow {
     this.system.neededToUpdateRender = false;
     this.batch = this.renderer.batches[this.renderer.systemToBatchIndex.get(this.system)];
     this.batch.maxParticles = this.capacity; this.batch.setupBuffers();
-    this.flowShape = new Float32Array(this.capacity * 4);
-    this.flowShapeAttribute = new THREE.InstancedBufferAttribute(this.flowShape, 4).setUsage(THREE.DynamicDrawUsage);
-    this.batch.geometry.setAttribute('aFlowShape', this.flowShapeAttribute);
-    this.flowTail = new Float32Array(this.capacity * 3); this.flowMid = new Float32Array(this.capacity * 3);
-    this.flowTailAttribute = new THREE.InstancedBufferAttribute(this.flowTail, 3).setUsage(THREE.DynamicDrawUsage);
-    this.flowMidAttribute = new THREE.InstancedBufferAttribute(this.flowMid, 3).setUsage(THREE.DynamicDrawUsage);
-    this.batch.geometry.setAttribute('aFlowTail', this.flowTailAttribute);
-    this.batch.geometry.setAttribute('aFlowMid', this.flowMidAttribute);
+    this.flowStream = createDynamicStream(this.batch.geometry, this.capacity, {
+      aFlowShape: 4, aFlowTail: 3, aFlowMid: 3,
+    });
     // Quarks owns instancing and transforms; this response only filters the actual leaf silhouette.
     const mat = this.batch.material;
     mat.name = 'SF_FilteredForceParticleTransport'; mat.toneMapped = false;
@@ -336,22 +332,22 @@ export class ForceParticleFlow {
   _publishShape() {
     registerMaterialOwner(this);
     const light = this.contactLight; light.active = false; light.intensity = 0;
-    const data = this.flowShape;
+    const { array: data, stride } = this.flowStream;
     for (let i = 0; i < this.live; i++) {
-      const p = this.system.particles[i], k = p.forceKinematics, j = i * 4;
+      const p = this.system.particles[i], k = p.forceKinematics, j = i * stride;
       data[j] = k[12];
       data[j + 1] = this.reducedFlash ? 0 : k[8];
       data[j + 2] = k[6]; data[j + 3] = p.forceFlow[0];
       const m = p.forceFlow, tail = Math.max(18, 18 + (k[50] - 1) * 3), mid = Math.min(30, tail);
       // Displayed history is a mote-length read, not a spoke from the field edge to its
       // centre. The parcel's transported position and collision response stay truthful.
-      const q = i * 3, R = Math.min(m[6], 6), c = m[4], sn = m[5];
+      const R = Math.min(m[6], 6), c = m[4], sn = m[5];
       let dx = (k[tail] - k[0]) * R, dz = (k[tail + 2] - k[2]) * R;
-      this.flowTail[q] = c * dx - sn * dz; this.flowTail[q + 1] = (k[tail + 1] - k[1]) * R;
-      this.flowTail[q + 2] = sn * dx + c * dz;
+      data[j + 4] = c * dx - sn * dz; data[j + 5] = (k[tail + 1] - k[1]) * R;
+      data[j + 6] = sn * dx + c * dz;
       dx = (k[mid] - k[0]) * R; dz = (k[mid + 2] - k[2]) * R;
-      this.flowMid[q] = c * dx - sn * dz; this.flowMid[q + 1] = (k[mid + 1] - k[1]) * R;
-      this.flowMid[q + 2] = sn * dx + c * dz;
+      data[j + 7] = c * dx - sn * dz; data[j + 8] = (k[mid + 1] - k[1]) * R;
+      data[j + 9] = sn * dx + c * dz;
       // Only material that really touched a retained body, or a body-local telekinetic
       // aura mote, may request local reflected light. One shared slot still owns it.
       const aura = p.forceAura === true;
@@ -368,14 +364,7 @@ export class ForceParticleFlow {
         light.range = Math.min(aura ? 160 : 75, Math.max(aura ? 56 : 16, p.forceFlow[6] * (aura ? 1.6 : .45)));
       }
     }
-    if (this.live) {
-      this.flowShapeAttribute.clearUpdateRanges();
-      this.flowShapeAttribute.addUpdateRange(0, this.live * 4);
-      this.flowShapeAttribute.needsUpdate = true;
-      this.flowTailAttribute.clearUpdateRanges(); this.flowTailAttribute.addUpdateRange(0, this.live * 3);
-      this.flowMidAttribute.clearUpdateRanges(); this.flowMidAttribute.addUpdateRange(0, this.live * 3);
-      this.flowTailAttribute.needsUpdate = this.flowMidAttribute.needsUpdate = true;
-    }
+    publishDynamicPrefix(this.flowStream, this.live);
   }
   inspect() {
     let contacts = 0;

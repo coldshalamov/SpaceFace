@@ -49,6 +49,8 @@ test('GasVolumeField caps raymarch steps and overlapping volumes under vfxBudget
 
   // Nearest volumes are kept (closest z around 0..100, farthest dropped) and still sorted far-to-near.
   const pose = gas.mesh.geometry.getAttribute('aGasPose');
+  assert.equal(gas.mesh.geometry.getAttribute('aGasOcclude').data, pose.data);
+  assert.deepEqual(pose.data.updateRanges, [{ start: 0, count: drawnOn * 20 }]);
   for (let i = 1; i < drawnOn; i++) {
     const dPrev = Math.hypot(pose.getX(i - 1), pose.getY(i - 1) - 140, pose.getZ(i - 1));
     const dCur = Math.hypot(pose.getX(i), pose.getY(i) - 140, pose.getZ(i));
