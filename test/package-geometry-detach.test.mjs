@@ -1008,7 +1008,7 @@ test('source pins: every remaining F2 gate/detach/ledger call site exists verbat
     'the shared colour scheduler reattaches the draw list before touching');
   assert.match(rendererSrc, /await rehydrateDetachedGeometries\(detachedPendingGeometry, { yieldToMain: admissionPaceYield }\);/,
     'exact-target seam rehydrates pending geometry before the touch');
-  assert.match(rendererSrc, /const releaseRestoreGeometryLeases = retainPackageGeometryCpu\(restoreGeometries\);[\s\S]*?await rehydrateDetachedGeometries\(restoreGeometries, { yieldToMain: yieldRestore }\);[\s\S]*?await prepareStartupGpuResidency\(renderer, scene, {[\s\S]*?finally {\s*releaseRestoreTextureLeases\(\);\s*releaseRestoreGeometryLeases\(\);/,
+  assert.match(rendererSrc, /const releaseRestoreGeometryLeases = retainPackageGeometryCpu\(restoreGeometries\);[\s\S]*?await rehydrateDetachedGeometries\(restoreGeometries, { yieldToMain: yieldRestore }\);[\s\S]*?await prepareFlightPrograms\(renderer,[\s\S]*?upload: \(\) => prepareStartupGpuResidency\(renderer, scene, {[\s\S]*?finally {\s*releaseRestoreTextureLeases\(\);\s*releaseRestoreGeometryLeases\(\);/,
     'context restore holds the geometry lease from serial refill through restored GPU residency');
   const preview = read('src/ui/shipPreviewMount.js');
   assert.match(preview, /detachedGeometryUploadPending\(geometry, renderer\)/);
