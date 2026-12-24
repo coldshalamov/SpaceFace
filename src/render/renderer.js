@@ -6943,9 +6943,8 @@ export const POST_PROCESS_ROUTE = Object.freeze({
   GRAPH: 'renderGraph',
 });
 
-// Timing is an observer. Both builds submit the same graph, but only a
-// development context needs driver queries around each pass. Gameplay never
-// depends on the extension or a completed query.
+// Driver queries are opt-in outside development. Gameplay never depends
+// on the extension or a completed query.
 function createPassProfiler(renderer) {
   try {
     const timers = createGpuTimers(renderer.getContext?.());
@@ -6955,6 +6954,30 @@ function createPassProfiler(renderer) {
     console.warn('[render] GPU profiling unavailable:', error);
     return null;
   }
+}
+
+// The recook can be the first consumer of the sector promise. Record its
+// actual wait separately from the later exact-picture and crossing legs.
+async function timedAdventureSector(owner, picture, ownerIsActive, yieldToMain, sliceMs) {
+  const state = owner.state;
+  const sectorStarted = performance.now();
+  let report;
+  try {
+    report = await owner._prepareAdventureSector(ownerIsActive, yieldToMain, { sliceMs });
+  } catch (error) {
+    recordOpeningCookStep(state.render, picture + '.adventureSector', sectorStarted, 'error', {
+      sectorId: state.world?.currentSectorId,
+    });
+    throw error;
+  }
+  recordOpeningCookStep(state.render, picture + '.adventureSector', sectorStarted,
+    !report ? 'skipped' : report.failed ? 'error'
+      : report.prepared >= report.requested ? 'resolved' : 'incomplete',
+    {
+      sectorId: report?.sectorId, requested: report?.requested, prepared: report?.prepared,
+      carried: report?.carried, ms: report?.ms,
+    });
+  return report;
 }
 
 export function selectGpuDrawTimingPolicy(owner, route) {
@@ -8040,6 +8063,7 @@ export const render = {
     // during normal dev and perf probes avoids a readback-friendly WebGL path that players never use.
     const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : null;
     const devShot = !!(query && query.get('dev') === 'shipshot');
+    const profilePasses = SF_DEV || query?.get('gpuTimers') === '1';
     const glFlags = resolveWebGlRendererFlags({
       video: state.settings && state.settings.video,
       preserveDrawingBuffer: devShot,
@@ -8823,7 +8847,7 @@ export const render = {
               restoringContext: true,
             });
             this._lostEnvMap = null;
-            this._gpuTimers = state.render.gpuTimers = SF_DEV ? createPassProfiler(this.renderer) : null;
+            this._gpuTimers = state.render.gpuTimers = profilePasses ? createPassProfiler(this.renderer) : null;
             // Re-apply post uniforms directly. Emitting a generic settings:changed event here used to
             // call onResize(), whose space-background rebuild disposed the complete old-context graph
             // after the NEW context was active. Canvas dimensions/settings did not change, so retain
@@ -9465,7 +9489,7 @@ export const render = {
       origin: null,
       blend: null,
     };
-    this._gpuTimers = state.render.gpuTimers = SF_DEV ? createPassProfiler(renderer) : null;
+    this._gpuTimers = state.render.gpuTimers = profilePasses ? createPassProfiler(renderer) : null;
     this._postNativeFallbackReason = null;
     this._postFrameOptions = { time: 0 };
     const drawCensus = createDrawCensus({
@@ -11515,7 +11539,7 @@ export const render = {
       }
       const recookSectorId = state.world && state.world.currentSectorId;
       if (recookSectorId && state.run?.kind === 'adventure') {
-        await this._prepareAdventureSector(() => !recookStale());
+        await timedAdventureSector(this, 'live.sessionRecook', () => !recookStale());
         if (recookStale()) return { skipped: true, reason: 'sector-superseded' };
       }
       // Same-sector evidence must stay valid across the whole keep-GPU path: a
@@ -17165,23 +17189,7 @@ export const render = {
   async _admitAdventureFlightStock(ownerIsActive, yieldToMain, picture, { sliceMs } = {}) {
     const state = this.state;
     if (state.run?.kind !== 'adventure' || !ownerIsActive()) return;
-    const sectorStarted = performance.now();
-    let report;
-    try {
-      report = await this._prepareAdventureSector(ownerIsActive, yieldToMain, { sliceMs });
-    } catch (error) {
-      recordOpeningCookStep(state.render, picture + '.adventureSector', sectorStarted, 'error', {
-        sectorId: state.world?.currentSectorId,
-      });
-      throw error;
-    }
-    recordOpeningCookStep(state.render, picture + '.adventureSector', sectorStarted,
-      !report ? 'skipped' : report.failed ? 'error'
-        : report.prepared >= report.requested ? 'resolved' : 'incomplete',
-      {
-        sectorId: report?.sectorId, requested: report?.requested, prepared: report?.prepared,
-        carried: report?.carried, ms: report?.ms,
-      });
+    const report = await timedAdventureSector(this, picture, ownerIsActive, yieldToMain, sliceMs);
     if (!ownerIsActive() || report?.superseded || this._adventureSector?.report !== report) return;
     const rows = [
       ...adventureTrafficVisualReserveRows(state.world?.currentSectorId, representativeCombatActorRecipe),

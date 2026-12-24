@@ -909,7 +909,9 @@ function adaptDeclaredRecipe(p, profile) {
 // Only the shader is shared. Textures, draw state and uniforms remain per owner.
 export function createFlightProgramFactory(table = null) {
   const families = table || { collection, effects, surfaces, fingerprint: generatedFingerprint };
-  const maps = buildFamilyMaps(families.effects || [], families.surfaces || [], families.collection || []);
+  const maps = table
+    ? buildFamilyMaps(families.effects || [], families.surfaces || [], families.collection || [])
+    : defaultFamilyMaps;
   const { bindFlightProgram, lookup } = createBindFlightProgram(maps);
   function declaredPrograms(profile = null) {
     const resolved = resolveFlightCapabilityProfile(profile);
