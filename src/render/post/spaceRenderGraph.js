@@ -210,6 +210,7 @@ const COMPOSITE_FRAG = /* glsl */`
   uniform sampler2D tBloom0;
   uniform sampler2D tDistortion;
   uniform float uDistortion;
+  uniform vec4 uDistortionRect;
   uniform float uBloomWeight;
   uniform float uAoStrength;
   uniform float uExposure;
@@ -231,8 +232,11 @@ const COMPOSITE_FRAG = /* glsl */`
   ${NOCTURNE_ATMOSPHERE_COMPOSITE_GLSL}
   void main() {
     vec2 uv = uSceneUvRect.xy + vUv * uSceneUvRect.zw;
-    if (uDistortion > 0.5) {
-      vec3 distortion = texture2D(tDistortion, uv).rgb;
+    if (uDistortion > 0.5 && all(greaterThanEqual(uv, uDistortionRect.xy))
+        && all(lessThanEqual(uv, uDistortionRect.zw))) {
+      // The offset field has only level zero. A pixel outside its padded
+      // footprint would sample a zero displacement from the clear color.
+      vec3 distortion = textureLod(tDistortion, uv, 0.0).rgb;
       uv = clamp(uv + distortion.xy * step(1e-5, distortion.z), vec2(0.0), vec2(1.0));
     }
     slowTimeMaskUv = uv;
@@ -389,6 +393,7 @@ export class SpaceRenderGraph {
       uSceneUvRect: new THREE.Vector4(0, 0, 1, 1),
       tScene:null, tAo:null, tBloom0:null,
       tDistortion: this.blackBloomTexture, uDistortion: 0,
+      uDistortionRect: new THREE.Vector4(0, 0, 1, 1),
       uBloomWeight:0, uAoStrength:this.options.aoStrength,
       uExposure:this.options.exposure, uAces:this.options.acesToneMapping === false ? 0 : 1,
       uGrade:this.options.grade, uToe:this.options.toe,
@@ -1208,6 +1213,23 @@ export class SpaceRenderGraph {
     if (first === producers.length) return;
     let liveCount = 0;
     const renderer = this.renderer;
+    const rect = this.compositeMaterial.uniforms.uDistortionRect.value;
+    rect.set(Infinity, Infinity, -Infinity, -Infinity);
+    let bounded = !renderer.xr?.isPresenting && !camera.isArrayCamera;
+    for (let i = first; bounded && i < producers.length; i++) {
+      const producer = producers[i];
+      if (producer?.hasLive && producer.scene) bounded = producer.extendDistortionBounds?.(camera, rect) === true;
+    }
+    if (bounded) {
+      // Cover both bilinear neighbours and rasterization rounding. This is
+      // the support of the offset texture, independent of the bend strength.
+      const dx = 2 / this.distortionTarget.width, dy = 2 / this.distortionTarget.height;
+      rect.set(rect.x - dx, rect.y - dy, rect.z + dx, rect.w + dy);
+      if (rect.x > 1 || rect.y > 1 || rect.z < 0 || rect.w < 0) return;
+    } else {
+      rect.set(0, 0, 1, 1);
+    }
+    const quad = bounded && typeof renderer.renderQuadPass === 'function';
     const priorClearAlpha = renderer.getClearAlpha();
     renderer.getClearColor(this._rendererClearColorScratch);
     const priorAutoClear = renderer.autoClear;
@@ -1216,11 +1238,12 @@ export class SpaceRenderGraph {
     try {
       renderer.setClearColor(this._distortionNeutralClear, 0);
       renderer.setRenderTarget(this.distortionTarget);
-      renderer.clear(true, true, false);
+      renderer.clear(true, false, false);
       for (let i = first; i < producers.length; i++) {
         const producer = producers[i];
         if (!producer?.hasLive || !producer.scene) continue;
-        renderer.render(producer.scene, camera);
+        if (quad) renderer.renderQuadPass(producer.scene, camera);
+        else renderer.render(producer.scene, camera);
         liveCount++;
         if (this.drawCensus) this.drawCensus.lap(renderer, 'distortion');
       }

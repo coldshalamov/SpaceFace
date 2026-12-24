@@ -85,6 +85,8 @@ const FRAGMENT_SHADER = /* glsl */`
 
 // The hull shares the existing scene-colour producer and its raster size.
 const worldFields = new WeakMap();
+const fieldView = new THREE.Matrix4();
+const corner = new THREE.Vector4();
 export function presentHullRefraction(world, mesh, enabled) {
   const field = worldFields.get(world);
   mesh.visible = !!(field && enabled);
@@ -174,6 +176,43 @@ export class DistortionField {
     this.live = live; this.mesh.count = live;
     publishDynamicPrefix(this.stream, live);
     this.mesh.visible = live > 0; return live;
+  }
+
+  // Extend the composite's UV bounds from the same float32 records as the
+  // vertex shader. The producer is one unsorted quad draw only in this case.
+  // Hull refraction, external geometry and eye-plane crossings stay unbounded.
+  extendDistortionBounds(camera, bounds) {
+    const { mesh, scene } = this;
+    if (!camera?.projectionMatrix || !camera.matrixWorldInverse || !mesh.count
+        || scene.children.length !== 1 || scene.children[0] !== mesh || mesh.children.length
+        || scene.overrideMaterial || scene.background || mesh.material !== this.material) return false;
+    mesh.updateWorldMatrix(true, false);
+    fieldView.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
+    for (let i = 0; i < mesh.count; i++) {
+      const x = this.pos.getX(i), y = this.pos.getY(i), z = this.pos.getZ(i);
+      const radius = this.radius.getX(i);
+      const front = this.shape.getX(i) > 1.5;
+      for (let j = 0; j < 4; j++) {
+        const u = j & 1 ? radius : -radius, v = j & 2 ? radius : -radius;
+        if (front) {
+          corner.set(x + u, y, z + v, 1).applyMatrix4(fieldView);
+        } else {
+          corner.set(x, y, z, 1).applyMatrix4(fieldView);
+          corner.x += u;
+          corner.y += v;
+        }
+        corner.applyMatrix4(camera.projectionMatrix);
+        if (!(corner.w > 0 && corner.z >= -corner.w)) return false;
+        const s = 0.5 + 0.5 * corner.x / corner.w;
+        const t = 0.5 + 0.5 * corner.y / corner.w;
+        if (!Number.isFinite(s + t)) return false;
+        bounds.x = Math.min(bounds.x, s);
+        bounds.y = Math.min(bounds.y, t);
+        bounds.z = Math.max(bounds.z, s);
+        bounds.w = Math.max(bounds.w, t);
+      }
+    }
+    return true;
   }
 
   get hasLive() { return this.live > 0 || !!(this.hull?.visible && this.hull.parent === this.scene); }
