@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
+import { combatAI, frame, idleActionPort, longestGap, observeCadence, ship } from './helpers/aiCadence.mjs';
 import { createEnemyMindPort } from '../src/ai/enemyMind/port.js';
 import { AICoreBrain } from '../src/ai/core/brain.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
@@ -37,60 +37,11 @@ test('the stack refresh period and batch spread follow the think interval, with 
 });
 
 function runSchedule({ interval, ticks = 72, farX = null }) {
-  const player = ship(100, 0, 0);
-  const hulls = [30, 31, 32, 33, 34, 35, 36].map((id, index) => ship(id, 1, 200 + index * 40, combatAI()));
-  if (farX != null) for (const hull of hulls) hull.pos.x = farX;
-  const actors = new Map([player, ...hulls].map((entity) => [entity.id, entity]));
-  const refreshTicks = new Map(hulls.map((entity) => [entity.id, []]));
-  let requests = 0;
-  const tactical = createTacticalAISystem({
-    seed: 47,
-    config: {
-      runtime: { decisionIntervalTicks: interval, memberBatchSize: 3, memberBatchSpreadTicks: 3 },
-      trace: { enabled: false },
-    },
-    sensors: {
-      frameFor(entityId, tick) {
-        refreshTicks.get(entityId).push(tick);
-        return frame(actors.get(entityId), player, tick);
-      },
-    },
-    roster: {
-      listSquads(tick) {
-        return [{
-          id: 'lean_fixture', doctrine: 'patrol', faction: 'fixture', tick,
-          members: hulls.map((entity) => ({
-            id: entity.id,
-            capabilities: ['drive', 'sensor', 'weapon', 'ranged'],
-            combatDoctrineId: 'interceptor_flyby',
-            team: entity.team, alive: true, pos: entity.pos, passive: false,
-            playerId: player.id, playerTeam: player.team,
-            authorityOrigin: player.pos, authorityRadius: 50000,
-          })),
-        }];
-      },
-    },
-    maneuver: { request(request) { if (request) requests++; return true; } },
-    actionPortFactory: () => idleActionPort(),
+  const { period, refreshTicks, requestTicks, hulls } = observeCadence({
+    squadId: 'lean_fixture', interval, ticks, farX, count: 7, authorityRadius: 50000,
   });
-  const state = {
-    tick: 0, playerId: player.id, player: { heat: 0 },
-    world: { currentSectorId: 'sector_ceres_belt' },
-    entities: actors, entityList: [player, ...hulls], combat: { trace: { events: [] } },
-  };
-  tactical.init({ state, bus: null, helpers: {} });
-  for (let tick = 0; tick < ticks; tick++) {
-    state.tick = tick;
-    tactical.update(1 / 60, state);
-  }
-  assert.equal(tactical.brain.thinkPeriodTicks, interval, 'the system interval and the stack period agree');
-  return { refreshTicks, requests, hulls: hulls.length };
-}
-
-function gaps(ticks, end) {
-  let max = 0;
-  for (let index = 1; index < ticks.length; index++) max = Math.max(max, ticks[index] - ticks[index - 1]);
-  return Math.max(max, end - ticks.at(-1));
+  assert.equal(period, interval, 'the system interval and the stack period agree');
+  return { refreshTicks, requests: requestTicks.length, hulls };
 }
 
 test('every near doctrine hull thinks on its own id % 6 slot, steering every tick', () => {
@@ -104,7 +55,7 @@ test('every near doctrine hull thinks on its own id % 6 slot, steering every tic
       perTick.set(tick, (perTick.get(tick) || 0) + 1);
     }
     assert.ok(list.length >= 12 && list.length <= 13, `hull ${id} refreshed ${list.length} times in ${ticks} ticks`);
-    assert.ok(gaps(list, ticks - 1) <= 6, `hull ${id} went ${gaps(list, ticks - 1)} ticks without a picture`);
+    assert.ok(longestGap(list, ticks - 1) <= 6, `hull ${id} went ${longestGap(list, ticks - 1)} ticks without a picture`);
   }
   // Ids 30..36 bucket 0..5,0: at most two hulls on any one step.
   assert.ok(Math.max(...perTick.values()) <= 2);
@@ -121,7 +72,7 @@ test('hulls beyond FAR_DOCTRINE_WU think on alternate 12-tick windows (5 Hz)', (
     }
     // Two slots per 24 ticks: 5 Hz on average, two refreshes 6 ticks apart then an 18-tick gap.
     assert.ok(list.length >= 8 && list.length <= 9, `far hull ${id} refreshed ${list.length} times in ${ticks} ticks`);
-    assert.ok(gaps(list, ticks - 1) <= 18, `far hull ${id} went ${gaps(list, ticks - 1)} ticks without a picture`);
+    assert.ok(longestGap(list, ticks - 1) <= 18, `far hull ${id} went ${longestGap(list, ticks - 1)} ticks without a picture`);
   }
 });
 
@@ -137,57 +88,6 @@ function fixturePorts(members) {
     roster: { listSquads() { return members; } },
     maneuver: { request() { return true; } },
     actions: idleActionPort(),
-  };
-}
-
-function frame(entity, player, tick) {
-  return {
-    tick,
-    self: {
-      id: entity.id, team: entity.team, pos: entity.pos, vel: entity.vel, rot: entity.rot,
-      radius: entity.radius, hullFraction: 1, energyFraction: 1, heatFraction: 0,
-      disabled: false, tethered: false, capabilities: ['drive', 'sensor', 'weapon', 'ranged'],
-      subsystemFractions: {}, activity: entity.data.ai.activity || null, roe: entity.data.ai.roe,
-      combatDoctrineId: 'interceptor_flyby',
-    },
-    contacts: [{
-      id: player.id, kind: 'ship', team: player.team, classification: 'live_hostile',
-      pos: player.pos, vel: player.vel, radius: player.radius, confidence: 1, threat: 0.9,
-      hostile: true, alive: true, valid: true, visible: true, tags: ['armed'],
-    }],
-    events: [],
-  };
-}
-
-function idleActionPort() {
-  return {
-    list() { return []; },
-    canStart() { return { ok: false, reason: 'idle_fixture' }; },
-    start() { return null; },
-    status() { return 'idle'; },
-    interrupt() { return true; },
-  };
-}
-
-function ship(id, team, x, ai = null) {
-  return {
-    id, type: 'ship', alive: true, team,
-    factionId: team === 1 ? 'faction_reach' : 'faction_free',
-    pos: { x, z: 0 }, vel: { x: 0, z: 0 }, rot: 0, radius: 12,
-    data: { ...(ai ? { ai } : {}), intent: { fire: false }, combat: {}, weapons: [{ projSpeed: 420 }] },
-  };
-}
-
-function combatAI() {
-  return {
-    passive: false, lawful: false, forcePlayerTarget: true, hostileTeams: [0],
-    motive: 'assigned_interdiction', engagementTrigger: 'authorized_hostile_spawn',
-    zoneId: 'zone_ceres_belt', combatDoctrineId: 'interceptor_flyby',
-    activity: normalizeActivity({
-      kind: ActivityKind.ATTACK_RUN, reason: 'test_attack_run', anchor: { x: 0, z: 0 },
-      leashRadius: 2200, startedTick: 0,
-    }),
-    roe: RulesOfEngagement.WEAPONS_FREE,
   };
 }
 

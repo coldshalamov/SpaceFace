@@ -8,17 +8,12 @@ import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 
 const TARGET_ID = 1;
 
-test('recycled tactical AI ids do not inherit the prior actor decision or fire revalidation', () => {
-  let state = null;
-  const sensorCalls = [];
-  const maneuvers = [];
-  const starts = [];
-  const actionState = new Map();
+function actorPorts(getState, squadId, capabilities, sensorCalls) {
   const helpers = {};
 
   const actorView = (entity) => ({
     id: entity.id,
-    capabilities: ['drive', 'weapon', 'ranged'],
+    capabilities: capabilities.slice(),
     combatDoctrineId: null,
     team: entity.team,
     alive: entity.alive !== false,
@@ -33,9 +28,9 @@ test('recycled tactical AI ids do not inherit the prior actor decision or fire r
 
   helpers.aiSensors = {
     frameFor(entityId, tick) {
-      const entity = state.entities.get(entityId);
+      const entity = getState().entities.get(entityId);
       const contacts = entity && entity._sensorContacts ? entity._sensorContacts : [];
-      sensorCalls.push({ entityId, tick, contactCount: contacts.length });
+      sensorCalls?.push({ entityId, tick, contactCount: contacts.length });
       return {
         tick,
         self: {
@@ -50,7 +45,7 @@ test('recycled tactical AI ids do not inherit the prior actor decision or fire r
           heatFraction: 0,
           disabled: false,
           tethered: false,
-          capabilities: ['drive', 'weapon', 'ranged'],
+          capabilities: capabilities.slice(),
           subsystemFractions: {},
           activity: null,
           roe: 'weapons_free',
@@ -63,10 +58,10 @@ test('recycled tactical AI ids do not inherit the prior actor decision or fire r
   };
   helpers.aiRoster = {
     listSquads(tick) {
-      const actor = [...state.entities.values()]
+      const actor = [...getState().entities.values()]
         .find((entity) => entity.id !== TARGET_ID && entity.type === 'ship');
       return actor && actor.alive !== false ? [{
-        id: 'recycled_id_fixture',
+        id: squadId,
         doctrine: 'scavenger',
         faction: 'fixture',
         formation: 'wedge',
@@ -77,6 +72,48 @@ test('recycled tactical AI ids do not inherit the prior actor decision or fire r
       }] : [];
     },
   };
+  return helpers;
+}
+
+function spawnPair(sim) {
+  const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 160, z: 0 }, radius: 12 });
+  const actor = sim.spawn({
+    type: 'ship',
+    team: 2,
+    pos: { x: 0, z: 0 },
+    radius: 12,
+    data: {
+      ai: { passive: false },
+      intent: { fire: false },
+    },
+  });
+  actor._sensorContacts = [{
+    id: target.id,
+    kind: 'ship',
+    team: target.team,
+    classification: 'live_hostile',
+    pos: target.pos,
+    vel: target.vel,
+    radius: target.radius,
+    confidence: 1,
+    threat: 0.9,
+    hostile: true,
+    alive: true,
+    valid: true,
+    visible: true,
+    tags: ['armed'],
+  }];
+
+  return { actor, target };
+}
+
+test('recycled tactical AI ids do not inherit the prior actor decision or fire revalidation', () => {
+  let state = null;
+  const sensorCalls = [];
+  const maneuvers = [];
+  const starts = [];
+  const actionState = new Map();
+  const helpers = actorPorts(() => state, 'recycled_id_fixture', ['drive', 'weapon', 'ranged'], sensorCalls);
   helpers.aiManeuver = {
     request(request) {
       maneuvers.push({
@@ -121,33 +158,7 @@ test('recycled tactical AI ids do not inherit the prior actor decision or fire r
   state = sim.state;
   state.playerId = 999;
 
-  const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 160, z: 0 }, radius: 12 });
-  const actorA = sim.spawn({
-    type: 'ship',
-    team: 2,
-    pos: { x: 0, z: 0 },
-    radius: 12,
-    data: {
-      ai: { passive: false },
-      intent: { fire: false },
-    },
-  });
-  actorA._sensorContacts = [{
-    id: target.id,
-    kind: 'ship',
-    team: target.team,
-    classification: 'live_hostile',
-    pos: target.pos,
-    vel: target.vel,
-    radius: target.radius,
-    confidence: 1,
-    threat: 0.9,
-    hostile: true,
-    alive: true,
-    valid: true,
-    visible: true,
-    tags: ['armed'],
-  }];
+  const { actor: actorA, target } = spawnPair(sim);
 
   sim.step();
   const firstDecision = tactical.brain.lastResult.decisions[0];
@@ -232,67 +243,7 @@ test('a deferred destroy receipt cannot invalidate a same-tick replacement decis
   let actorB = null;
   let replacementCount = 0;
   const maneuvers = [];
-  const helpers = {};
-
-  const actorView = (entity) => ({
-    id: entity.id,
-    capabilities: ['drive'],
-    combatDoctrineId: null,
-    team: entity.team,
-    alive: entity.alive !== false,
-    pos: entity.pos,
-    passive: false,
-    playerId: 999,
-    playerTeam: null,
-    authorityOrigin: { x: 0, z: 0 },
-    authorityRadius: 2500,
-    activity: null,
-  });
-
-  helpers.aiSensors = {
-    frameFor(entityId, tick) {
-      const entity = state.entities.get(entityId);
-      return {
-        tick,
-        self: {
-          id: entityId,
-          team: entity?.team,
-          pos: entity?.pos,
-          vel: entity?.vel,
-          rot: entity?.rot || 0,
-          radius: entity?.radius || 12,
-          hullFraction: 1,
-          energyFraction: 1,
-          heatFraction: 0,
-          disabled: false,
-          tethered: false,
-          capabilities: ['drive'],
-          subsystemFractions: {},
-          activity: null,
-          roe: 'weapons_free',
-          combatDoctrineId: null,
-        },
-        contacts: entity?._sensorContacts || [],
-        events: [],
-      };
-    },
-  };
-  helpers.aiRoster = {
-    listSquads(tick) {
-      const actor = [...state.entities.values()]
-        .find((entity) => entity.id !== TARGET_ID && entity.type === 'ship');
-      return actor && actor.alive !== false ? [{
-        id: 'deferred_destroy_fixture',
-        doctrine: 'scavenger',
-        faction: 'fixture',
-        formation: 'wedge',
-        formationSpacing: 72,
-        formationBound: 170,
-        members: [actorView(actor)],
-        tick,
-      }] : [];
-    },
-  };
+  const helpers = actorPorts(() => state, 'deferred_destroy_fixture', ['drive']);
   helpers.aiManeuver = {
     request(request) {
       maneuvers.push({ entityId: request.entityId, tick: request.tick, kind: request.kind });
@@ -343,30 +294,7 @@ test('a deferred destroy receipt cannot invalidate a same-tick replacement decis
   state = sim.state;
   state.playerId = 999;
 
-  const target = sim.spawn({ type: 'ship', team: 1, pos: { x: 160, z: 0 }, radius: 12 });
-  actorA = sim.spawn({
-    type: 'ship',
-    team: 2,
-    pos: { x: 0, z: 0 },
-    radius: 12,
-    data: { ai: { passive: false }, intent: { fire: false } },
-  });
-  actorA._sensorContacts = [{
-    id: target.id,
-    kind: 'ship',
-    team: target.team,
-    classification: 'live_hostile',
-    pos: target.pos,
-    vel: target.vel,
-    radius: target.radius,
-    confidence: 1,
-    threat: 0.9,
-    hostile: true,
-    alive: true,
-    valid: true,
-    visible: true,
-    tags: ['armed'],
-  }];
+  actorA = spawnPair(sim).actor;
 
   sim.step();
   assert.equal(state.tick, 1);

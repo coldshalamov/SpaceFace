@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ActivityKind, RulesOfEngagement, normalizeActivity } from '../src/ai/doctrine.js';
+import { combatAI, frame, idleActionPort, longestGap, observeCadence, ship } from './helpers/aiCadence.mjs';
 import { AICoreBrain } from '../src/ai/core/brain.js';
 import { createEnemyMindPort } from '../src/ai/enemyMind/port.js';
 import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
@@ -13,83 +13,7 @@ import { createTacticalAISystem } from '../src/systems/tacticalAI.js';
 // on replayed decisions. These fixtures pin that the per-hull refresh slots are deterministic and
 // that every hull still refreshes once per window.
 
-function run({ doctrine = true, ticks = 30, batch = false } = {}) {
-  const player = ship(100, 0, 0);
-  const hulls = [ship(30, 1, 200, combatAI()),
-    ship(31, 1, 240, combatAI()),
-    ship(32, 1, 280, combatAI()),
-    ship(33, 1, 320, combatAI())];
-  const actors = new Map([player, ...hulls].map((entity) => [entity.id, entity]));
-  const refreshTicks = new Map(hulls.map((entity) => [entity.id, []]));
-  const requestTicks = [];
-  const frameFor = (entityId, tick) => {
-    refreshTicks.get(entityId).push(tick);
-    return frame(actors.get(entityId), player, tick, doctrine);
-  };
-  const tactical = createTacticalAISystem({
-    seed: 47,
-    config: {
-      runtime: { decisionIntervalTicks: 3, memberBatchSize: 3, memberBatchSpreadTicks: 3 },
-      trace: { enabled: false },
-    },
-    sensors: {
-      frameFor,
-      ...(batch ? {
-        liveFramesFor(ids, tick) {
-          // A missing batch result must still refresh through the single-frame port.
-          return new Map(ids.slice(1).map(id => [id, frameFor(id, tick)]));
-        },
-      } : {}),
-    },
-    roster: {
-      listSquads(tick) {
-        return [{
-          id: 'phased_fixture', doctrine: 'patrol', faction: 'fixture', tick,
-          members: hulls.map((entity) => ({
-            id: entity.id,
-            capabilities: ['drive', 'sensor', 'weapon', 'ranged'],
-            combatDoctrineId: doctrine ? 'interceptor_flyby' : null,
-            team: entity.team,
-            alive: true,
-            pos: entity.pos,
-            passive: false,
-            playerId: player.id,
-            playerTeam: player.team,
-            authorityOrigin: player.pos,
-            authorityRadius: 5000,
-          })),
-        }];
-      },
-    },
-    maneuver: { request(request) { if (request) requestTicks.push(request.tick ?? state.tick); return true; } },
-    actionPortFactory: () => idleActionPort(),
-  });
-  const state = {
-    tick: 0,
-    playerId: player.id,
-    player: { heat: 0 },
-    world: { currentSectorId: 'sector_ceres_belt' },
-    entities: actors,
-    entityList: [player, ...hulls],
-    combat: { trace: { events: [] } },
-  };
-  tactical.init({ state, bus: null, helpers: {} });
-  for (let tick = 0; tick < ticks; tick++) {
-    state.tick = tick;
-    tactical.update(1 / 60, state);
-  }
-  return { refreshTicks, requestTicks };
-}
-
-function longestGap(ticks, end) {
-  let gap = 0;
-  let last = null;
-  for (const tick of ticks) {
-    if (last != null) gap = Math.max(gap, tick - last);
-    last = tick;
-  }
-  return Math.max(gap, end - (last ?? 0));
-}
+const run = (options) => observeCadence({ squadId: 'phased_fixture', ...options });
 
 test('the opening Swarm Dart uses the live pilot bearing and half speed until its exact lesson tick', () => {
   function dartRequests({ ruleset = 'swarm', marked = true, tumbling = false } = {}) {
@@ -204,93 +128,6 @@ test('phased think keeps 60 Hz maneuver authority and a deterministic schedule',
     assert.deepEqual(second.refreshTicks.get(id), ticks, `hull ${id} refreshed on different ticks between runs`);
   }
 });
-
-function frame(entity, player, tick, doctrine) {
-  return {
-    tick,
-    self: {
-      id: entity.id,
-      team: entity.team,
-      pos: entity.pos,
-      vel: entity.vel,
-      rot: entity.rot,
-      radius: entity.radius,
-      hullFraction: 1,
-      energyFraction: 1,
-      heatFraction: 0,
-      disabled: false,
-      tethered: false,
-      capabilities: ['drive', 'sensor', 'weapon', 'ranged'],
-      subsystemFractions: {},
-      activity: entity.data.ai.activity || null,
-      roe: entity.data.ai.roe,
-      combatDoctrineId: doctrine ? 'interceptor_flyby' : null,
-    },
-    contacts: [{
-      id: player.id,
-      kind: 'ship',
-      team: player.team,
-      classification: 'live_hostile',
-      pos: player.pos,
-      vel: player.vel,
-      radius: player.radius,
-      confidence: 1,
-      threat: 0.9,
-      hostile: true,
-      alive: true,
-      valid: true,
-      visible: true,
-      tags: ['armed'],
-    }],
-    events: [],
-  };
-}
-
-function idleActionPort() {
-  return {
-    list() { return []; },
-    canStart() { return { ok: false, reason: 'idle_fixture' }; },
-    start() { return null; },
-    status() { return 'idle'; },
-    interrupt() { return true; },
-  };
-}
-
-function ship(id, team, x, ai = null) {
-  return {
-    id,
-    type: 'ship',
-    alive: true,
-    team,
-    factionId: team === 1 ? 'faction_reach' : 'faction_free',
-    pos: { x, z: 0 },
-    vel: { x: 0, z: 0 },
-    rot: 0,
-    radius: 12,
-    data: { ...(ai ? { ai } : {}), intent: { fire: false }, combat: {}, weapons: [{ projSpeed: 420 }] },
-  };
-}
-
-function combatAI() {
-  return {
-    passive: false,
-    lawful: false,
-    forcePlayerTarget: true,
-    hostileTeams: [0],
-    motive: 'assigned_interdiction',
-    engagementTrigger: 'authorized_hostile_spawn',
-    zoneId: 'zone_ceres_belt',
-    combatDoctrineId: 'interceptor_flyby',
-    activity: normalizeActivity({
-      kind: ActivityKind.ATTACK_RUN,
-      reason: 'test_attack_run',
-      anchor: { x: 0, z: 0 },
-      leashRadius: 2200,
-      startedTick: 0,
-    }),
-    roe: RulesOfEngagement.WEAPONS_FREE,
-  };
-}
 
 test('batched perception refresh retains the same schedule and fallback observations', () => {
   assert.deepEqual(run({ batch: true }), run());
