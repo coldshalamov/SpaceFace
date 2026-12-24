@@ -46,6 +46,20 @@ function fixture(t, { source = false, worldOwner = false } = {}) {
   return { sim, s, sys, jobs, yard, wreck, cutter, entry, events, spawn, tickJobs, stageCut };
 }
 
+test('a work decision samples each body once and sees displacement on the next decision', t => {
+  const h = fixture(t); h.stageCut();
+  const read = h.sys._salvorBodyState;
+  const ids = [];
+  h.sys._salvorBodyState = function (body) {
+    ids.push(body.id);
+    return read.call(this, body);
+  };
+  assert.equal(h.sys._salvorWorkTarget(h.entry, h.cutter).settled, true);
+  assert.deepEqual(ids, [h.cutter.id, h.wreck.id]);
+  h.wreck.pos.x += 4000;
+  assert.equal(h.sys._salvorWorkTarget(h.entry, h.cutter).settled, false);
+});
+
 test('a displaced or fast-moving wreck pauses its cut; matching drift resumes exactly once', t => {
   const h = fixture(t); h.stageCut();
   h.wreck.pos.x += 4000;

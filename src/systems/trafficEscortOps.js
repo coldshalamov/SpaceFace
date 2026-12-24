@@ -781,12 +781,12 @@ export const trafficEscortOps = {
     const entity = entityWithWorldRecord(this.state, worldRecordId);
     if (!entity || !entity.data || entity.data.jobId !== jobId) return null;
 
-    this._ensureState();
-    const rec = this.state.traffic.freighters.find((candidate) => candidate && candidate.id === entity.id);
-    const accepted = Array.isArray(acceptedTrafficRoles)
-      ? acceptedTrafficRoles
-      : [acceptedTrafficRoles];
-    if (!rec || !accepted.includes(rec.role)) return null;
+    // A live role probe reads the roster. Normalizing the whole traffic
+    // save on every movement and attachment probe is unnecessary.
+    if (!Array.isArray(this.state.traffic?.freighters)) this._ensureState();
+    const rec = this.state.traffic.freighters.find((candidate) => candidate?.id === entity.id);
+    if (!rec || !(Array.isArray(acceptedTrafficRoles)
+      ? acceptedTrafficRoles.includes(rec.role) : rec.role === acceptedTrafficRoles)) return null;
     return { jobId, worldRecordId, entity, rec };
   },
 

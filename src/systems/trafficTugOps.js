@@ -22,16 +22,27 @@ export const trafficTugOps = {
   // want the same wreck in the same moment, which `_salvorClaimantOf` and `npcTowedByJobId` already
   // enforce from both sides.
 
-  _countYardTugs() {
-    let n = 0;
-    for (const rec of this.state.traffic.freighters || []) {
-      if (!rec || rec.role !== 'tug') continue;
-      const ent = this.state.entities && this.state.entities.get && this.state.entities.get(rec.id);
-      if (!ent || ent.alive === false || !ent.data) continue;
-      if (ent.data.ceresActivityCast === true || ent.data.activityActorSlotId) continue;
-      if (ent.data.jobId) n += 1;
+  _cleanupHull(rec, role) {
+    if (rec?.role !== role) return null;
+    const hull = this.state.entities?.get?.(rec.id);
+    return hull?.data && hull.alive !== false && hull.data.ceresActivityCast !== true
+      && !hull.data.activityActorSlotId ? hull : null;
+  },
+
+  _countCleanupCrews(role) {
+    let count = 0;
+    for (const rec of this.state.traffic.freighters) {
+      if (this._cleanupHull(rec, role)?.data.jobId) count++;
     }
-    return n;
+    return count;
+  },
+
+  _idleCleanupCrew(role) {
+    for (const rec of this.state.traffic.freighters) {
+      const entity = this._cleanupHull(rec, role);
+      if (entity && !entity.data.jobId) return { entity, rec };
+    }
+    return null;
   },
 
   // A towable body is a salvageable body heavy enough to be worth a tug and not already spoken for
@@ -52,24 +63,7 @@ export const trafficTugOps = {
   },
 
   _pickUnclaimedTowTarget(anchor) {
-    const ax = anchor && anchor.pos && Number.isFinite(anchor.pos.x) ? anchor.pos.x : 0;
-    const az = anchor && anchor.pos && Number.isFinite(anchor.pos.z) ? anchor.pos.z : 0;
-    let best = null;
-    let bestD2 = Infinity;
-    let bestId = '';
-    for (const target of this._listSalvageTargets()) {
-      if (!this._isTowableBody(target) || this._deferOrdinaryCleanupClaim(target)) continue;
-      if (!this._salvorNoticeReady(target, deferredEnterNow(this.state) || 0)) continue;
-      const dx = target.pos.x - ax;
-      const dz = target.pos.z - az;
-      const d2 = dx * dx + dz * dz;
-      if (!Number.isFinite(d2)) continue;
-      const id = String(target.id);
-      // Distance first, id second: a stable total order, so two ticks with the same world pick the
-      // same body and the choice never depends on entity iteration order.
-      if (d2 < bestD2 || (d2 === bestD2 && id < bestId)) { best = target; bestD2 = d2; bestId = id; }
-    }
-    return best;
+    return this._pickUnclaimedSalvageTarget(anchor, true);
   },
 
   _spawnYardTugNear(home, sectorId, seq) {
@@ -195,7 +189,7 @@ export const trafficTugOps = {
     const stations = this._sectorStations();
     if (stations.length < 2) return 0; // a tow needs somewhere to take the body
 
-    let active = this._countYardTugs();
+    let active = this._countCleanupCrews('tug');
     if (active >= MAX_YARD_TUGS_PER_SECTOR) return 0;
 
     // Two ways a tow exists. FIRST, a loose body already drifting in the pocket — the honest case,
@@ -221,21 +215,8 @@ export const trafficTugOps = {
       const home = existing ? (this._nearestStationTo(stations, existing) || berth) : berth;
       if (!home || !home.pos) break;
 
-      // Prefer an idle tug hull already in the sector before adding another body to the pocket.
-      let pair = null;
-      for (const rec of this.state.traffic.freighters || []) {
-        if (!rec || rec.role !== 'tug') continue;
-        const ent = this.state.entities && this.state.entities.get && this.state.entities.get(rec.id);
-        if (!ent || ent.alive === false || !ent.data) continue;
-        if (ent.data.ceresActivityCast === true || ent.data.activityActorSlotId) continue;
-        if (ent.data.jobId) continue;
-        pair = { entity: ent, rec };
-        break;
-      }
-      if (!pair) {
-        pair = this._spawnYardTugNear(home, sectorId, active + dispatched);
-        if (!pair) break;
-      }
+      const pair = this._idleCleanupCrew('tug') || this._spawnYardTugNear(home, sectorId, active + dispatched);
+      if (!pair) break;
 
       // The finite work lot the tug books for this run. Stamped before assign so the job kernel and
       // the npcJobsRuntime manifest gate see the same numbers the economy owner wrote.
@@ -348,36 +329,23 @@ export const trafficTugOps = {
     const stations = this._sectorStations();
     if (!stations.length) return 0;
 
-    let active = this._countGeneralSalvors();
+    let active = this._countCleanupCrews('salvor');
     if (active >= MAX_GENERAL_SALVORS_PER_SECTOR) return 0;
 
     let dispatched = 0;
     const targets = this._listSalvageTargets();
+    const now = deferredEnterNow(this.state) || 0;
     for (const target of targets) {
       if (active >= MAX_GENERAL_SALVORS_PER_SECTOR) break;
-      if (this._salvorClaimantOf(target) || this._deferOrdinaryCleanupClaim(target)) continue;
-      if (!this._salvorNoticeReady(target, deferredEnterNow(this.state) || 0)) continue;
+      if (!this._cleanupCandidateReady(target, now)) continue;
       // The authored Vesta cutter must return to Forge, not whichever pocket station happens to
       // be first in the current entity ordering. Missing Forge means no Vesta dispatch, never a
       // fallback trip to another sector's service route.
       const home = this._salvorHomeForTarget(stations, sectorId, target);
       if (!home || !home.pos) continue;
 
-      // Prefer an existing idle salvor hull; otherwise spawn one near the yard.
-      let pair = null;
-      for (const rec of this.state.traffic.freighters || []) {
-        if (!rec || rec.role !== 'salvor') continue;
-        const ent = this.state.entities && this.state.entities.get && this.state.entities.get(rec.id);
-        if (!ent || ent.alive === false || !ent.data) continue;
-        if (ent.data.ceresActivityCast === true || ent.data.activityActorSlotId) continue;
-        if (ent.data.jobId) continue;
-        pair = { entity: ent, rec };
-        break;
-      }
-      if (!pair) {
-        pair = this._spawnGeneralSalvorNear(home, sectorId, active + dispatched);
-        if (!pair) break;
-      }
+      const pair = this._idleCleanupCrew('salvor') || this._spawnGeneralSalvorNear(home, sectorId, active + dispatched);
+      if (!pair) break;
 
       const spec = this._buildSalvorJobSpec(home, target, sectorId);
       if (!spec) continue;
@@ -472,7 +440,6 @@ export const trafficTugOps = {
         ent.data.salvageSource = source.sourceKey;
         ent.data.salvagePointId = source.salvagePointId || null;
       }
-      const target = site ? this._resolveSalvorTargetFromWaypoint(site.id, job.payload) : null;
       const hasCargo = !!(ent.data.cargoManifest
         && Array.isArray(ent.data.cargoManifest.lines)
         && ent.data.cargoManifest.totalQty > 0);
@@ -484,8 +451,9 @@ export const trafficTugOps = {
           || (job.phase === NPC_JOB_PHASE.APPROACH && job.routeIndex === 1)
           || job.phase === NPC_JOB_PHASE.WORK);
       if (!beforeClaim) continue;
-      if (target && this._isSalvageableBody(target)
-        && (!this._salvorClaimantOf(target) || this._salvorClaimantOf(target) === ent.data.worldRecordId)) {
+      const target = site ? this._resolveSalvorTargetFromWaypoint(site.id, job.payload) : null;
+      const claimant = target && this._salvorClaimantOf(target);
+      if (target && this._isSalvageableBody(target) && (!claimant || claimant === ent.data.worldRecordId)) {
         // Continue rematerializes the durable source with a new numeric entity id. Keep the job's
         // save-stable key, then refresh only the volatile waypoint/id/position from the live wreck.
         if (site) site.id = `${target.type === 'payload' ? 'payload' : 'hulk'}:${target.id}`;
@@ -508,21 +476,10 @@ export const trafficTugOps = {
         // A competing reservation is a refusal, not proof that the current work was lost.
         // Keep its job/custody intact and retry; only an admitted source resets the cut below.
         if (!this._stampSalvorClaim(next, ent.data.worldRecordId)) continue;
-        const kind = next.type === 'payload' ? 'payload' : 'hulk';
         const nextSource = this._salvageSourceBinding(next);
-        site.id = `${kind}:${next.id}`;
-        site.pos = { x: next.pos.x, z: next.pos.z };
-        site.label = kind === 'payload' ? 'Loose Cargo' : 'Hulk';
-        job.payload = {
-          targetId: next.id,
-          targetType: next.type,
-          ...(!nextSource ? { targetKey: this._salvorTargetKey(next) } : {}),
-          ...(nextSource ? {
-            salvageSource: nextSource.sourceKey,
-            salvagePointId: nextSource.salvagePointId,
-          } : {}),
-          extracted: false,
-        };
+        const booking = this._salvorBooking(next, nextSource);
+        Object.assign(site, booking.site);
+        job.payload = booking.payload;
         if (nextSource) {
           ent.data.salvageSource = nextSource.sourceKey;
           ent.data.salvagePointId = nextSource.salvagePointId || null;
