@@ -2,12 +2,10 @@
 // One recipe expands into the bodies world.js spawns. Cells share OPTIC_LATTICE_SPACING
 // so an 8-way prism hits the next cell or a stone border and nothing else.
 
-import {
-  OPTIC_LATTICE_SPACING,
-  OPTIC_MATERIALS,
-} from '../combat/opticField.js';
+import { OPTIC_LATTICE_SPACING, OPTIC_SITE_IDS } from './opticLattice.js';
+import { OPTIC_MATERIALS } from '../combat/opticField.js';
 
-export const CERES_PRISM_GALLERY_ID = 'optic_ceres_prism_gallery';
+export const CERES_PRISM_GALLERY_ID = OPTIC_SITE_IDS.CERES_PRISM_GALLERY;
 export const CERES_PRISM_GALLERY_ORIGIN = Object.freeze({ x: 1680, z: -2100 });
 
 function cellKey(ix, iz) {
@@ -88,7 +86,7 @@ export function ceresPrismGalleryCells() {
 // One recipe per site, each pinned where pilots already fight — a gate-camp lane
 // and a wreck drift. Every spec carries the zone it was authored against.
 
-export const SKER_GATEMOUTH_WICK_ID = 'optic_sker_gatemouth_wick';
+export const SKER_GATEMOUTH_WICK_ID = OPTIC_SITE_IDS.SKER_GATEMOUTH_WICK;
 // Gateward rim of zone_sker_gatecamp, on the bearing of the Pallas Drift gate.
 export const SKER_GATEMOUTH_WICK_ORIGIN = Object.freeze({ x: 1730, z: -1630 });
 
@@ -113,7 +111,7 @@ export function skerGatemouthWickCells() {
   return [...map.values()].sort((a, b) => (a.ix - b.ix) || (a.iz - b.iz));
 }
 
-export const VESTA_FREIGHTER_POCKET_ID = 'optic_vesta_freighter_pocket';
+export const VESTA_FREIGHTER_POCKET_ID = OPTIC_SITE_IDS.VESTA_FREIGHTER_POCKET;
 // Inside zone_vesta_derelict, just off the Dead Freighter hulk toward the Forge.
 export const VESTA_FREIGHTER_POCKET_ORIGIN = Object.freeze({ x: 768, z: -1340 });
 
@@ -133,7 +131,7 @@ export function vestaFreighterPocketCells() {
   return [...map.values()].sort((a, b) => (a.ix - b.ix) || (a.iz - b.iz));
 }
 
-export const IO_BOLTHOLE_ID = 'optic_io_bolthole';
+export const IO_BOLTHOLE_ID = OPTIC_SITE_IDS.IO_BOLTHOLE;
 // North lee of the Cruiser Graveyard hulk, zone_io_derelict — the shelter stands
 // where the Vigilant's escorts died covering the lane, door facing the wreck.
 export const IO_BOLTHOLE_ORIGIN = Object.freeze({ x: -1420, z: -700 });
@@ -172,7 +170,7 @@ export function ioBoltholeCells() {
   return [...map.values()].sort((a, b) => (a.ix - b.ix) || (a.iz - b.iz));
 }
 
-export const PALLAS_AMBUSH_KNOT_ID = 'optic_pallas_ambush_knot';
+export const PALLAS_AMBUSH_KNOT_ID = OPTIC_SITE_IDS.PALLAS_AMBUSH_KNOT;
 // Southeast shoulder of the drifting wreck in zone_pallas_ambush — the camp's
 // own kill sits at the zone core; the knot lies across the Sker-run bend.
 export const PALLAS_AMBUSH_KNOT_ORIGIN = Object.freeze({ x: 1750, z: 1080 });
@@ -202,7 +200,7 @@ export function pallasAmbushKnotCells() {
   return [...map.values()].sort((a, b) => (a.ix - b.ix) || (a.iz - b.iz));
 }
 
-export const ASHFALL_PICKET_REDOUBT_ID = 'optic_ashfall_picket_redoubt';
+export const ASHFALL_PICKET_REDOUBT_ID = OPTIC_SITE_IDS.ASHFALL_PICKET_REDOUBT;
 // Gateward shoulder of zone_ashfall_approach, off the arena signal on the
 // inbound leg from the Charon gate — the Iron Maw's picket works the lane.
 // At 863 WU from station_ashcache the stamp sits inside the 1100 WU ambient

@@ -60,7 +60,7 @@ export const OPTIC_DAMAGE_SCALE = 0.92;
 export const OPTIC_RAY_RANGE = 1600;
 export const OPTIC_RAY_RADIUS = 2.2;
 export const OPTIC_RAY_SPEED = 220;
-export const OPTIC_LATTICE_SPACING = 64;
+export { OPTIC_LATTICE_SPACING } from '../data/opticLattice.js';
 export const OPTIC_RAY_CLEARANCE = 1.5;
 // A spent prism rekindles after this many sim-seconds without an optic energy hit on it —
 // the field heals on the away-clock, never mid-volley. Two minutes matches the ore-field

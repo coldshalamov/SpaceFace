@@ -5,7 +5,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createGameState } from '../src/core/gameState.js';
+import { applyAsteroidFieldPresentationDelta } from '../src/world/asteroidFieldRows.js';
+import { armAuxJournal } from '../src/world/auxRowJournal.js';
 import {
+  dropAsteroidFieldSector,
+  dropAsteroidFieldStableKeys,
   ensureAsteroidField,
   insertAsteroidFieldRock,
   queryAsteroidField,
@@ -46,4 +50,24 @@ test('sync asteroid query returns exactly what the generator drain returns', () 
     if (expected.length) nonEmpty++;
   }
   assert.ok(nonEmpty >= 4, 'probes must actually hit rocks');
+});
+
+test('a mixed field keeps insertion order across sector exit and restore', () => {
+  const state = createGameState();
+  applyAsteroidFieldPresentationDelta(state, [1, 2, 3, 4, 5, 6].map(id => ({
+    id, kind: 'rock', sectorId: id % 2 ? 'away' : 'here', x: id, z: 1,
+    rockAppearance: { worldRecordId: String(id) },
+  })));
+  const field = state.world.asteroidField, rows = field.rocks;
+  const journal = armAuxJournal(field);
+  journal.armed = true;
+  assert.equal(dropAsteroidFieldSector(state, 'away'), 3);
+  assert.ok(rows === field.rocks);
+  assert.deepEqual(rows.map(r => r.id), [2, 4, 6]);
+  assert.equal(dropAsteroidFieldStableKeys(state, new Set(['world:4'])), 1);
+  assert.deepEqual([...journal.removed], [5, 3, 1, 4]);
+  assert.deepEqual([...field.byId.keys()], [2, 6]);
+  assert.deepEqual(queryAsteroidField(state, { x: 0, z: 0 }, 10).map(r => r.id), [2, 6]);
+  assert.equal(dropAsteroidFieldSector(state, 'here'), 2);
+  assert.equal(rows.length, 0);
 });
