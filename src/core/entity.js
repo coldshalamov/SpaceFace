@@ -432,9 +432,10 @@ function heapNum(value) {
  * Copy a constructed entity onto one literal so it does not keep makeEntity's map.
  * Nested pos/vel/data/flags/physicsBody keep their identity.
  */
-function nullFactionFields(entity) {
+function liveFields(entity) {
   return {
-    id: heapNum(entity.id), type: entity.type, factionId: entity.factionId ?? null,
+    __proto__: ENTITY_PROTO,
+    id: heapNum(entity.id), type: entity.type, factionId: entity.isPlayer === true ? entity.factionId : (entity.factionId ?? null),
     pos: entity.pos, vel: entity.vel, prevPos: entity.prevPos,
     rot: heapNum(entity.rot || 0), prevRot: heapNum(entity.prevRot || 0), angVel: heapNum(entity.angVel || 0),
     bank: heapNum(entity.bank || 0), prevBank: heapNum(entity.prevBank || 0), bankVel: heapNum(entity.bankVel || 0),
@@ -470,105 +471,28 @@ function nullFactionFields(entity) {
     _flightFrame: entity._flightFrame,
     _killerId: entity._killerId,
     physicsTelemetryRequested: entity.physicsTelemetryRequested,
-  };
-}
-
-// The player picks up flight fields (bank snaps, boost, a run-up counter) that the other
-// faction ships never store. Sharing their map uses up its transitions and the next store
-// normalizes the player to dictionary mode. This literal is only the player's.
-function playerFields(entity) {
-  return {
-    id: heapNum(entity.id), type: entity.type, factionId: entity.factionId,
-    pos: entity.pos, vel: entity.vel, prevPos: entity.prevPos,
-    rot: heapNum(entity.rot || 0), prevRot: heapNum(entity.prevRot || 0), angVel: heapNum(entity.angVel || 0),
-    bank: heapNum(entity.bank || 0), prevBank: heapNum(entity.prevBank || 0), bankVel: heapNum(entity.bankVel || 0),
-    pitch: heapNum(entity.pitch || 0), prevPitch: heapNum(entity.prevPitch || 0),
-    radius: heapNum(entity.radius), mass: heapNum(entity.mass),
-    hull: heapNum(entity.hull), hullMax: heapNum(entity.hullMax), armorHp: heapNum(entity.armorHp || 0), armorMax: heapNum(entity.armorMax || 0), armorFlat: heapNum(entity.armorFlat || 0),
-    shield: heapNum(entity.shield || 0), shieldMax: heapNum(entity.shieldMax || 0), shieldRegenRate: heapNum(entity.shieldRegenRate || 0), shieldRegenDelay: heapNum(entity.shieldRegenDelay), lastDamageT: heapNum(entity.lastDamageT),
-    cap: heapNum(entity.cap || 0), capMax: heapNum(entity.capMax || 0), capRegen: heapNum(entity.capRegen || 0),
-    thrust: heapNum(entity.thrust || 0), turnRate: heapNum(entity.turnRate || 0), maxSpeed: heapNum(entity.maxSpeed || 0), drag: heapNum(entity.drag || 0),
-    ttl: heapNum(entity.ttl), collides: entity.collides, collisionMask: heapNum(entity.collisionMask || 0),
-    team: heapNum(entity.team), ownerId: entity.ownerId ?? null,
-    flags: entity.flags, data: entity.data,
-    physicsBody: entity.physicsBody,
-    presentationAdmission: entity.presentationAdmission,
-    homeSectorId: entity.homeSectorId,
-    physicsSleeping: entity.physicsSleeping,
-    physicsIslandId: entity.physicsIslandId,
-    isPlayer: entity.isPlayer,
-    flightClass: entity.flightClass,
-    flightModel: entity.flightModel,
-    propulsion: entity.propulsion,
-    boost: entity.boost,
-    bankFactor: entity.bankFactor,
-    _indexSectorKey: entity._indexSectorKey,
-    _indexType: entity._indexType,
-    _indexActivityObjectSlotId: entity._indexActivityObjectSlotId,
-    _indexActivityActorSlotId: entity._indexActivityActorSlotId,
-    _wrIndexStamp: entity._wrIndexStamp,
-    _collisionProxyResolve: entity._collisionProxyResolve,
-    _physicsPartition: entity._physicsPartition,
-    _wasBoosting: entity._wasBoosting,
-    _nearWorkAlwaysAwake: entity._nearWorkAlwaysAwake,
-    _flightFrame: entity._flightFrame,
-    _killerId: entity._killerId,
-    physicsTelemetryRequested: entity.physicsTelemetryRequested,
-    _playerSeal: 1,
-  };
-}
-
-function stringFactionFields(entity) {
-  return {
-    id: heapNum(entity.id), type: entity.type, factionId: entity.factionId,
-    pos: entity.pos, vel: entity.vel, prevPos: entity.prevPos,
-    rot: heapNum(entity.rot || 0), prevRot: heapNum(entity.prevRot || 0), angVel: heapNum(entity.angVel || 0),
-    bank: heapNum(entity.bank || 0), prevBank: heapNum(entity.prevBank || 0), bankVel: heapNum(entity.bankVel || 0),
-    pitch: heapNum(entity.pitch || 0), prevPitch: heapNum(entity.prevPitch || 0),
-    radius: heapNum(entity.radius), mass: heapNum(entity.mass),
-    hull: heapNum(entity.hull), hullMax: heapNum(entity.hullMax), armorHp: heapNum(entity.armorHp || 0), armorMax: heapNum(entity.armorMax || 0), armorFlat: heapNum(entity.armorFlat || 0),
-    shield: heapNum(entity.shield || 0), shieldMax: heapNum(entity.shieldMax || 0), shieldRegenRate: heapNum(entity.shieldRegenRate || 0), shieldRegenDelay: heapNum(entity.shieldRegenDelay), lastDamageT: heapNum(entity.lastDamageT),
-    cap: heapNum(entity.cap || 0), capMax: heapNum(entity.capMax || 0), capRegen: heapNum(entity.capRegen || 0),
-    thrust: heapNum(entity.thrust || 0), turnRate: heapNum(entity.turnRate || 0), maxSpeed: heapNum(entity.maxSpeed || 0), drag: heapNum(entity.drag || 0),
-    ttl: heapNum(entity.ttl), collides: entity.collides, collisionMask: heapNum(entity.collisionMask || 0),
-    team: heapNum(entity.team), ownerId: entity.ownerId ?? null,
-    flags: entity.flags, data: entity.data,
-    physicsBody: entity.physicsBody,
-    presentationAdmission: entity.presentationAdmission,
-    homeSectorId: entity.homeSectorId,
-    physicsSleeping: entity.physicsSleeping,
-    physicsIslandId: entity.physicsIslandId,
-    isPlayer: entity.isPlayer,
-    flightClass: entity.flightClass,
-    flightModel: entity.flightModel,
-    propulsion: entity.propulsion,
-    boost: entity.boost,
-    bankFactor: entity.bankFactor,
-    _indexSectorKey: entity._indexSectorKey,
-    _indexType: entity._indexType,
-    _indexActivityObjectSlotId: entity._indexActivityObjectSlotId,
-    _indexActivityActorSlotId: entity._indexActivityActorSlotId,
-    _wrIndexStamp: entity._wrIndexStamp,
-    _collisionProxyResolve: entity._collisionProxyResolve,
-    _physicsPartition: entity._physicsPartition,
-    _wasBoosting: entity._wasBoosting,
-    _nearWorkAlwaysAwake: entity._nearWorkAlwaysAwake,
-    _flightFrame: entity._flightFrame,
-    _killerId: entity._killerId,
-    physicsTelemetryRequested: entity.physicsTelemetryRequested,
-    _factionSeal: 1,
+    // Give ordinary ships, rocks, stations and wrecks a common layout.
+    // Keep instance-only cache values absent from JSON until first use.
+    _sfNpcFieldData: entity._sfNpcFieldData,
+    _sfNpcFieldAi: entity._sfNpcFieldAi,
+    _sfNpcFieldRole: entity._sfNpcFieldRole,
+    _sfNpcFieldRoleCached: entity._sfNpcFieldRoleCached,
+    _noMesh: entity._noMesh,
+    _invulnUntil: entity._invulnUntil,
+    _breakRoll: entity._breakRoll,
+    name: entity.name,
+    heat: entity.heat,
+    secondRinseMotionFrame: entity.secondRinseMotionFrame,
   };
 }
 
 export function sealFastEntity(entity, table = null, slot = -1) {
   if (!entity || typeof entity !== 'object') return entity;
-  const sealed = (entity.isPlayer === true
-    ? playerFields
-    : (typeof entity.factionId === 'string' ? stringFactionFields : nullFactionFields))(entity);
+  const sealed = liveFields(entity);
+  if (entity.isPlayer === true) sealed._playerSeal = 1;
   for (const key of Object.keys(entity)) {
     if (key !== 'alive' && !Object.prototype.hasOwnProperty.call(sealed, key)) sealed[key] = entity[key];
   }
-  Object.setPrototypeOf(sealed, ENTITY_PROTO);
   Object.defineProperty(sealed, 'hp', HP_ACCESSOR);
   Object.defineProperty(sealed, 'maxHp', MAX_HP_ACCESSOR);
   Object.defineProperty(sealed, 'activity', ACTIVITY_SLOT);

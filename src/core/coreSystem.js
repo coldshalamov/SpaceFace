@@ -421,46 +421,44 @@ function snapshotMover(state, e, admitPose) {
   const pos = e.pos;
   const x = pos.x, z = pos.z;
   if (admitPose) admitPose(e, x, z);
-  const noInterp = !!(e.flags && e.flags.noInterp);
   const vel = e.vel;
   const vx = vel ? (+vel.x || 0) : 0;
   const vz = vel ? (+vel.z || 0) : 0;
   const prev = e.prevPos;
   const poseStill = !!(prev && prev.x === x && prev.z === z && e.prevRot === e.rot);
-  if (e.physicsSleeping === true && !noInterp) {
+  const speed2 = vx * vx + vz * vz;
+  if (e.physicsSleeping === true && !e.flags?.noInterp) {
     const swy = +e.angVel || 0;
-    if (vx * vx + vz * vz <= 1e-8 && swy * swy <= 1e-8 && poseStill) return;
+    if (speed2 <= 1e-8 && swy * swy <= 1e-8 && poseStill) return;
   }
   prev.copy(pos);
   e.prevRot = e.rot;
   e.prevBank = e.bank;
   e.prevPitch = e.pitch;
-  if ((vx * vx + vz * vz) > 1e-8 || !poseStill) markDirty(state, e.id, DIRTY.POSE);
+  if (speed2 > 1e-8 || !poseStill) markDirty(state, e.id, DIRTY.POSE);
 }
 
+// Both the ordered projectile iterator and the mover loop admit only live bodies.
+// Only a clock reaching its deadline can turn this visit into a removal.
 function advanceLifetime(state, e, store, slot, dt) {
-  if (!e.alive) return;
   const life = slot >= 0 ? store.life[slot] : e.ttl;
+  let expired = false;
   if (life !== Infinity) {
     const remaining = life - dt;
     if (slot >= 0) store.life[slot] = remaining;
     else e.ttl = remaining;
-    if (remaining <= 0) e.alive = false;
+    expired = remaining <= 0;
   }
-  if (e.alive && e.data?.despawnAt != null && state.simTime >= e.data.despawnAt) {
-    const release = e.data.despawnAtReason;
-    if (release?.at === e.data.despawnAt && typeof release.reason === 'string') {
-      deferredRemovalReasons.set(e, release.reason);
-    }
-    e.alive = false;
+  if (!expired) {
+    const data = e.data, due = data?.despawnAt;
+    if (due == null || !(state.simTime >= due)) return;
+    const release = data.despawnAtReason;
+    if (release?.at === due && typeof release.reason === 'string') deferredRemovalReasons.set(e, release.reason);
   }
-  if (!e.alive) {
-    if (e.type === 'projectile') store.retire(e);
-    // Journal the flip itself: removal follows in the sweep, but consumers later
-    // in this step must already see the hull gone from steering/collision.
-    noteActivityEntityDied(state, e);
-    markDirty(state, e.id, DIRTY.MEMBERSHIP);
-  }
+  e.alive = false;
+  if (e.type === 'projectile') store.retire(e);
+  noteActivityEntityDied(state, e);
+  markDirty(state, e.id, DIRTY.MEMBERSHIP);
 }
 
 function markMovedPose(state, e, transforms) {
@@ -558,9 +556,10 @@ export const core = {
       return sealFastEntity(e, state.transforms, ColumnVec3.slotOf(e.pos));
       } catch (error) { releaseEntityTransform(state.transforms, e); throw error; }
     };
-    const publishIndexed = (index, e) => {
+    const publishIndexed = (index, e, gun = null) => {
       const id = e.id;
-      bindBoltColumns(e, state.tick, projectileStoreFor(state));
+      if (e.type === 'projectile') bindBoltColumns(e, state.tick, projectileStoreFor(state), gun);
+      if (gun) stampAttackSource(state, e);
       const entities = state.entities, hadKey = entities.has(id);
       entities.set(id, e);
       noteEntityMapAdd(entities, e, hadKey);
@@ -577,12 +576,9 @@ export const core = {
     const spawnIndexed = (spec, plainGun) => {
       const index = ensureEntityIndex(state);
       reconcileEntityIndexSource(index, state.entityList, state);
-      const e = plainGun ? makeGunBoltView(spec, allocateEntityId(state)) : constructEntity(spec);
-      if (plainGun) {
-        stampOccupantGeneration(state, e);
-        stampAttackSource(state, e);
-      }
-      publishIndexed(index, e);
+      const e = plainGun ? makeGunBoltView(spec, allocateEntityId(state), true) : constructEntity(spec);
+      if (plainGun) stampOccupantGeneration(state, e);
+      publishIndexed(index, e, plainGun ? spec : null);
       announceSpawn(e);
       return e;
     };

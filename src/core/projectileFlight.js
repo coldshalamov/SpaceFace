@@ -183,21 +183,33 @@ const boltFields = {
 // table slot. Keep only a view for the ordered world index, fields, attack
 // listeners and saves. Its world-space vectors also retain the final pose
 // after a row is freed. Local f32 flight still has one owner below.
-export function makeGunBoltView(spec, id) {
+export function makeGunBoltView(spec, id, bindOnPublish = false) {
   const pos = new SimVector3().copy(spec.pos);
-  return {
+  // Core stamps the life before admitting the row. Install column accessors
+  // directly there to avoid converting own data fields to getters.
+  const bolt = {
     id, type: 'projectile', alive: true,
     pos, prevPos: pos.clone(), vel: new SimVector3().copy(spec.vel),
     rot: spec.rot, prevRot: spec.rot, angVel: 0,
     bank: 0, prevBank: 0, pitch: 0, prevPitch: 0,
     mass: spec.mass, hull: 1, hullMax: 1, collides: true, collisionMask: DEFAULT_MASK.projectile,
-    team: spec.team, ownerId: spec.ownerId, factionId: spec.factionId,
-    flags: { boosting: false, docked: false, invuln: false, noInterp: false },
-    ttl: spec.ttl, radius: spec.radius, data: spec.data,
+    factionId: spec.factionId, data: spec.data,
   };
+  if (!bindOnPublish || spec.data?.kind !== 'bullet') {
+    bolt.team = spec.team;
+    bolt.ownerId = spec.ownerId;
+    bolt.flags = gunFlags();
+    bolt.ttl = spec.ttl;
+    bolt.radius = spec.radius;
+  }
+  return bolt;
 }
 
-export function bindBoltColumns(entity, tick = 0, store = null) {
+function gunFlags() {
+  return { boosting: false, docked: false, invuln: false, noInterp: false };
+}
+
+export function bindBoltColumns(entity, tick = 0, store = null, gun = null) {
   if (entity.type !== 'projectile') return;
   const bullet = entity.data?.kind === 'bullet';
   store ||= boltStores.get(entity) || null;
@@ -206,17 +218,19 @@ export function bindBoltColumns(entity, tick = 0, store = null) {
     throw new Error('bindBoltColumns requires an owning ProjectileStore');
   }
   if (!bullet) { store.admit(entity); return; }
-  const life = entity.ttl, radius = entity.radius;
+  const source = gun || entity;
+  const life = source.ttl, radius = source.radius;
   const slot = store.alloc(entity);
   store.columnBound[slot] = true; store.boundCount++;
   store.life[slot] = life; store.radius[slot] = radius; store.spawnTick[slot] = tick;
   store.damage[slot] = entity.data.damage || 0;
-  store.team[slot] = entity.team; store.owner[slot] = entity.ownerId; store.flags[slot] = entity.flags;
+  store.team[slot] = source.team; store.owner[slot] = source.ownerId;
+  store.flags[slot] = gun ? gunFlags() : entity.flags;
   boltStores.set(entity, store);
   dataStores.set(entity.data, store);
   dataSlots.set(entity.data, slot);
   Object.defineProperties(entity.data, dataFields);
-  if (Object.hasOwn(entity, 'team') && Object.hasOwn(entity, 'ownerId') && Object.hasOwn(entity, 'flags')) {
+  if (gun || (Object.hasOwn(entity, 'team') && Object.hasOwn(entity, 'ownerId') && Object.hasOwn(entity, 'flags'))) {
     Object.defineProperties(entity, boltFields);
   } else {
     for (const key in boltFields) {
