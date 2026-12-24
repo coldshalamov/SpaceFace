@@ -711,7 +711,7 @@ export const weapons = {
     this.helpers = ctx.helpers;
     this._weaponsUnsubs=[];
     const on=(event,fn)=>{const off=ctx.bus.on(event,fn);this._weaponsUnsubs.push(typeof off==='function'?off:()=>ctx.bus.off?.(event,fn));};
-    this._weaponsUnsubs.push(registerStuntImpulseObserver(ctx.state,event=>observeProjectileRedirect(this.state,event)));
+    this._weaponsUnsubs.push(registerStuntImpulseObserver(ctx.state,event=>observeProjectileRedirect(this.state,event), 'projectile'));
     on('combat:damage',payload=>observeProjectileDamage(this.state,payload,this.bus));
     on('entity:killed',payload=>observeProjectileDeath(this.state,payload,this.bus));
     on('entity:destroyed', ({ entity } = {}) => {

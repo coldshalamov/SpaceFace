@@ -1167,7 +1167,7 @@ export class Sg02DynamicBodyOwner {
     // Only a tow or the pilot's velocity override can change a second time
     // before the solver. Reuse the post-step candidate column until then.
     const deferred = table.giveRows;
-    const inputs = this._inputScratch ??= { continuation: null, receipt: null };
+    const inputs = this._inputScratch ??= { continuation: null, receipt: null, notified: false };
     let deferredCount = 0;
     const candidates = this._publishChipCandidates || (this._publishChipCandidates = []);
     let chipCount = 0;
@@ -1247,18 +1247,17 @@ export class Sg02DynamicBodyOwner {
         }
         rec._hadCommand = !!command;
         const asleep = !command && !continuation && sleepingRecordSkipsCpu(this, rec, false);
-        let sampledMotion = false;
+        let sampledMotion = 0;
         if (!asleep) {
           if (rec._forcesDirty) resetBodyForces(rec);
           if (command?.bodyResponse || rec.bodyResponseMassScale !== 1 || rec.bodyResponseInertiaScale !== 1) {
             this.contactResponse.applyBodyResponse(rec, command?.bodyResponse);
           }
           if (command) {
-            // Forces change velocity only at the solve. Reuse the same native
-            // sample unless an immediate write or a tow can intervene.
-            sampledMotion = !!command.control && !player && !held && !rec.floorBody
-              && !continuation && rec._pendingPierceScale == null && !command.impulses?.length;
-            this._applyCommand(rec, command, row, sampledMotion);
+            // A tow, drive override, continuation or pierce can still
+            // change the velocity before prediction.
+            const direct = !player && !held && !rec.floorBody && !continuation && rec._pendingPierceScale == null;
+            sampledMotion = this._applyCommand(rec, command, row, direct, inputs);
             // A receipt belongs to this exact native record/body. The future tick prevents
             // presentation if world.step fails before the force was actually integrated.
             rec._ownedControlReceipt = ownedReceipt;
@@ -1328,7 +1327,7 @@ export class Sg02DynamicBodyOwner {
           table.pred[o + PLANAR_VX] = Math.fround(command.x);
           table.pred[o + PLANAR_VZ] = Math.fround(command.z);
         }
-        this._captureExpectedKinematics(rec, row, sampled);
+        this._captureExpectedKinematics(rec, row, sampled ? BODY_LINVEL : 0);
         table.stepFlags[row] |= STEP_PREDICTED | (rec._tumbling === true ? STEP_TUMBLING : 0);
       }
 
@@ -1767,7 +1766,7 @@ export class Sg02DynamicBodyOwner {
     table.setKinematics(row, x, z, vx, vz, yaw, wy);
   }
 
-  _captureExpectedKinematics(rec, row = this._ensureRow(rec), sampledMotion = false) {
+  _captureExpectedKinematics(rec, row = this._ensureRow(rec), sampledMotion = 0) {
     if (rec.floorBody === true) {
       const vy = this.floorPhysics.captureFloorExpected(rec, row);
       if (this._bodyTable.hasRestingRows && (this._restoredSleep || rec.ccdEnabled || rec._hadCommand || rec._floorCarried || rec._floorThrow?.released)) {
@@ -1775,15 +1774,14 @@ export class Sg02DynamicBodyOwner {
       }
       return;
     }
-    // Direct controls already left both native vectors in this exact prediction row.
-    // Deferred or impulsed bodies use the last owner yaw write and reread linear motion.
+    // A control, impulse witness or drive override may already have
+    // supplied part of this row. Read only the missing native vectors.
     const table = this._bodyTable;
     const o = row * POST_STRIDE;
     const useAngularSample = rec._preStepAngularCaptureOpen && rec._preStepAngularValid;
     const pred = table.pred;
-    if (!sampledMotion) {
-      this._batchIO.readRow(this.world, table.handle, row, pred, BODY_LINVEL | (useAngularSample ? 0 : BODY_ANGVEL));
-    }
+    const missing = (BODY_LINVEL | (useAngularSample ? 0 : BODY_ANGVEL)) & ~sampledMotion;
+    if (missing) this._batchIO.readRow(this.world, table.handle, row, pred, missing);
     let vx = finite(pred[o + PLANAR_VX]), vz = finite(pred[o + PLANAR_VZ]);
     const wx = useAngularSample ? rec._preStepAngvelX : pred[o + PLANAR_WX];
     const wy = useAngularSample ? rec._preStepAngvelY : pred[o + PLANAR_WY];
@@ -3112,8 +3110,10 @@ export class Sg02DynamicBodyOwner {
     diag.syncStaticVersion = staticVersion;
   }
 
-  _applyCommand(rec, command, row, sampledMotion) {
+  _applyCommand(rec, command, row, direct, inputs) {
     const control = command.control;
+    const impulses = command.impulses?.length;
+    const sampledMotion = control && direct && !impulses;
     if (control) {
       const fx = finite(control.force?.x), fz = finite(control.force?.z);
       const { handle, pred } = this._bodyTable;
@@ -3147,12 +3147,22 @@ export class Sg02DynamicBodyOwner {
     }
     // The ordinary helm has no immediate impulses. Keep both loops out of
     // the control path, including their journal and floor-throw machinery.
-    if (command.impulses?.length || command.torqueImpulses?.length) this._applyCommandImpulses(rec, command);
+    if (impulses || command.torqueImpulses?.length) {
+      const motion = this._applyCommandImpulses(rec, command, inputs);
+      if (direct && motion) {
+        const pred = this._bodyTable.pred, o = row * POST_STRIDE;
+        pred[o + PLANAR_VX] = motion.x;
+        pred[o + PLANAR_VZ] = motion.z;
+        return BODY_LINVEL;
+      }
+    }
+    return sampledMotion ? BODY_LINVEL | BODY_ANGVEL : 0;
   }
 
-  _applyCommandImpulses(rec, command) {
+  _applyCommandImpulses(rec, command, inputs) {
+    let motion = null;
     for (const impulse of command.impulses || []) {
-      const before = journalFor() ? bodyLinvel(rec.body) : null;
+      const before = journalFor() ? motion || bodyLinvel(rec.body) : null;
       const push = planeForceInto(impulse, _planeForceScratch);
       if (impulse.launch) {
         const v = before || bodyLinvel(rec.body), m = positive(rec.effectiveMass, rec.spec.mass);
@@ -3172,7 +3182,15 @@ export class Sg02DynamicBodyOwner {
       // S1: impulse provenance — a queued impulse moved this body, so it reads as "thrown"
       // for the bowling-pin rule inside the provenance window. Cost is one int per impulse.
       if (finite(impulse.x) || finite(impulse.z)) rec._impulseStampTick = this.tick;
-      if (before) observeAppliedImpulse(rec.entity, before, bodyLinvel(rec.body), impulse.provenance, impulse.tick ?? this.tick, impulse.kind);
+      // Each post-hit sample is the next impulse's starting velocity and
+      // the final prediction input, unless a listener could have intervened.
+      motion = null;
+      if (before) {
+        const after = bodyLinvel(rec.body);
+        observeAppliedImpulse(rec.entity, before, after, impulse.provenance, impulse.tick ?? this.tick,
+          impulse.kind, undefined, inputs);
+        if (!inputs.notified) motion = after;
+      }
     }
     for (const impulse of command.torqueImpulses || []) {
       // A hull already loose in the previous native solve received the contact's angular
@@ -3182,6 +3200,7 @@ export class Sg02DynamicBodyOwner {
       if (impulse.kind === 'contact_tumble_entry' && rec._tumbleMaterial === true) continue;
       applyYawTorqueImpulse(rec, impulse, impulse);
     }
+    return motion;
   }
 
   // PQ-133.04: apply a consumed projectile bounce continuation to the real Rapier body.

@@ -14,7 +14,8 @@ import {
   writePhysicsTelemetry,
 } from '../src/core/physicsAuthority.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
-import { BODY_ANGVEL } from '../src/core/rapierBodyIO.js';
+import { BODY_ANGVEL, BODY_LINVEL } from '../src/core/rapierBodyIO.js';
+import { bindStuntEvidence, registerStuntImpulseObserver, unbindStuntEvidence } from '../src/combat/stuntEvidence.js';
 import { createSimulation } from '../src/core/sim.js';
 import { FOUNDRY_FLOOR_LAW } from '../src/data/arenaFloorLaw.js';
 import { SIM_TIER } from '../src/world/activityClassification.js';
@@ -288,6 +289,44 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
     assert.equal(solverReads, 8);
     assert.equal(rowReads, 16, 'one input and one output row per ordinary steering tick');
   } finally {
+    owner.dispose();
+  }
+});
+
+test('impulse prediction reuses native evidence until a live observer can intervene', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false, fixedDt: DT });
+  const actor = ship(1);
+  const state = { entities: new Map([[actor.id, actor]]), playerId: 2, tick: 1 };
+  bindStuntEvidence(state);
+  try {
+    owner.syncFromEntities([actor]);
+    owner.step(DT);
+    const rec = owner.records.get(actor.id), io = owner._batchIO;
+    let predictionReads = 0;
+    owner._batchIO = { ...io, readRow(world, handles, row, data, mask) {
+      if (data === owner._bodyTable.pred && (mask & BODY_LINVEL)) predictionReads++;
+      io.readRow(world, handles, row, data, mask);
+    } };
+    registerStuntImpulseObserver(state, () => assert.fail('a ship is not a projectile'), 'projectile');
+    const push = () => queuePhysicsImpulse(actor, { x: 24, z: 0 }, { tick: state.tick });
+    const initial = rec.body.linvel().x;
+    push();
+    push();
+    owner.step(DT);
+    assert.ok(rec.expected.vx > initial);
+    assert.equal(predictionReads, 0);
+
+    state.tick++;
+    const stop = registerStuntImpulseObserver(state, () => {
+      stop();
+      rec.body.setLinvel({ x: 29, y: 0, z: 0 }, true);
+    });
+    push();
+    owner.step(DT);
+    assert.equal(predictionReads, 1);
+    assert.equal(rec.expected.vx, 29);
+  } finally {
+    unbindStuntEvidence(state);
     owner.dispose();
   }
 });

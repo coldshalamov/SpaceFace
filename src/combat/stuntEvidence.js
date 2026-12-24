@@ -9,9 +9,11 @@ export const EVIDENCE_REVISION = 2;
 export const EVIDENCE_LIMITS = Object.freeze({ episodes: 32, nodes: 32, terminals: 8, edges: 4, horizon: 480, gap: 180 });
 const JOURNALS = new WeakMap();
 const IMPULSE_OBSERVERS=new WeakMap();
-export function registerStuntImpulseObserver(state,fn) {
-  let listeners=IMPULSE_OBSERVERS.get(state);if(!listeners){listeners=new Set();IMPULSE_OBSERVERS.set(state,listeners);}
-  listeners.add(fn);return ()=>listeners.delete(fn);
+export function registerStuntImpulseObserver(state, fn, entityType = null) {
+  let listeners = IMPULSE_OBSERVERS.get(state);
+  if (!listeners) IMPULSE_OBSERVERS.set(state, listeners = new Map());
+  listeners.set(fn, entityType);
+  return () => listeners.delete(fn);
 }
 let activeState = null;
 const finite = (n) => Number.isFinite(n) ? n : 0;
@@ -115,7 +117,8 @@ function liveRoot(j, id, tick) {
   const root = j.roots.get(id);
   return root && !root.truncated && tick >= root.tick && tick - root.tick <= EVIDENCE_LIMITS.horizon ? root : null;
 }
-export function observeAppliedImpulse(entity, before, after, provenance, tick, kind = 'impulse', state = activeState) {
+export function observeAppliedImpulse(entity, before, after, provenance, tick, kind = 'impulse', state = activeState, delivery = null) {
+  if (delivery) delivery.notified = false;
   const j = journalFor(state);
   if (!j || !entity || state.entities?.get(entity.id)!==entity || !before || !after || !Number.isFinite(tick)) return null;
   if(tick>state.tick || tick<state.tick-480)return null;
@@ -125,7 +128,15 @@ export function observeAppliedImpulse(entity, before, after, provenance, tick, k
   const life = bodyLife(entity, state);
   const dv = { x: dvx, z: dvz };
   const delivered=root=>{
-    for(const fn of IMPULSE_OBSERVERS.get(state)??[])fn({entity,before,after,provenance,tick,kind,root});
+    // Read the live subscription order on every delivery. A callback may
+    // touch native motion, even if it unregisters itself before returning.
+    const listeners = IMPULSE_OBSERVERS.get(state);
+    if (listeners) for (const fn of listeners.keys()) {
+      const type = listeners.get(fn);
+      if (type != null && type !== entity.type) continue;
+      fn({entity,before,after,provenance,tick,kind,root});
+      if (delivery) delivery.notified = true;
+    }
     return root;
   };
   const existing = j.bodies.get(life.id);
