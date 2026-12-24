@@ -11,22 +11,20 @@ export function isAuthoredPendingStatus(status) {
     || status === 'compiling-pipelines';
 }
 
+// Both renderer sweeps already know the live camera's exact verdict.
+// A missing pose may hold a drawn occupant, never introduce a new one.
+// Contact reach can override the glass, but never concealment or identity.
+export function liveMeshSubmission(protectedBody, poseReady, hidden, contact, onGlass) {
+  if (protectedBody) return true;
+  if (!poseReady || hidden) return false;
+  return contact || onGlass;
+}
+
 export function shouldSubmitEntityMesh(options = {}) {
-  // Only deliberate concealment or the camera's cull may remove a submitted body.
-  if (isProtectedEntityMesh(options)) return true;
-  // A new identity cannot draw an old occupant’s pose; a presented body keeps its last pose.
-  if (options.snapshotMissing === true && options.alreadyDrawn !== true) return false;
-  if (options.hidden === true) return false;
-  // Contact horizon (STREAM-BUILD-1): a solid body inside the collision reach can be hit
-  // inside one approach window. Leaving it runway-parked or glass-denied there is the
-  // "crash into nothing" hole — the player cannot see what the camera cannot show, but it
-  // can still hit it. The residency/pending gates above still ran first, so a root that
-  // reaches this line holds resident data to draw.
-  if (options.contactHorizon === true) return true;
-  // The sim glass uses a conservative aspect and can lag camera zoom/glide. Letting its
-  // membership override a measured miss submits off-screen roots; letting a stale tier
-  // override a measured hit makes a ready body pop out until the next sim publication.
-  if (typeof options.onLiveGlass === 'boolean') return options.onLiveGlass;
+  const live = liveMeshSubmission(isProtectedEntityMesh(options),
+    options.snapshotMissing !== true || options.alreadyDrawn === true,
+    options.hidden === true, options.contactHorizon === true, options.onLiveGlass);
+  if (typeof live === 'boolean') return live;
   const frame = options.activityFrame;
   const entityId = options.entityId;
   if (frame && entityId != null) {

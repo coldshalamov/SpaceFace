@@ -300,7 +300,7 @@ import {
 import { createPresentationPublisher } from './presentationPublisher.js';
 const LIVE_POSE_PUBLICATION = Object.freeze({ atomic: true });
 const LIVE_POSE_RECOVERY = Object.freeze({ atomic: true, retainPlayerPose: true });
-import { createPresentationQueries } from './presentationQueries.js';
+import { createContactSlots, createPresentationQueries } from './presentationQueries.js';
 import {
   applyRepresentativeActorPose,
   representativeActorForId,
@@ -480,7 +480,7 @@ import {
   isAuthoredPendingStatus,
   liveGeometryAdmissionDue,
   noteBodyDrawn,
-  shouldSubmitEntityMesh,
+  liveMeshSubmission,
 } from './entityMeshVisibility.js';
 import { createDrawMisses, createFlightVisibility } from './flightVisibility.js';
 import { authoredUpgradeConcurrencyLimit, survivalDefersArenaDressingJob } from './authoredUpgradePolicy.js';
@@ -967,52 +967,40 @@ const _worldSiteA11y = { reducedMotion: false, reducedFlash: false };
 // syncEntityViews per-entity option scratches. Every callee reads the fields synchronously and
 // none retains the object. All fields a callee can
 // read are rewritten at each call site so a stale flag can never leak from the previous entity.
-// Both sweeps have a camera verdict. The activity/ledger fallback in
-// shouldSubmitEntityMesh is for callers without a live view. A glass hit
-// already admits the body, so only misses need a second contact test.
 const CONTACT_ONLY_VIEW = Object.freeze({ contactOnly: true });
-const _submitVisibilityOptions = {
-  isPlayer: false, forceRender: false, neverCull: false,
-  hidden: false, snapshotMissing: false, alreadyDrawn: false,
-  onLiveGlass: false, contactHorizon: false,
-};
+const PROTECTED_BODY = PRESENTATION_FLAGS.PLAYER | PRESENTATION_FLAGS.FORCE_RENDER | PRESENTATION_FLAGS.NEVER_CULL;
+const SUBMIT_CHANGED = 1;
+const SUBMIT_CONTACT = 2;
 // Both sweeps combine the packed life with current flags before posing.
 // A later protection can be added but never dropped during this binding.
 function presentedBodyFlags(mesh, packed, entity, id, playerId) {
   if (id === playerId || (entity && entity.id === playerId)) packed |= PRESENTATION_FLAGS.PLAYER;
   if (entity?.flags?.forceRender) packed |= PRESENTATION_FLAGS.FORCE_RENDER;
   if (entity?.flags?.neverCull) packed |= PRESENTATION_FLAGS.NEVER_CULL;
-  if ((packed & (PRESENTATION_FLAGS.PLAYER | PRESENTATION_FLAGS.FORCE_RENDER | PRESENTATION_FLAGS.NEVER_CULL))
-      && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
+  if ((packed & PROTECTED_BODY) && mesh.__sfResidencyProtected !== true) mesh.__sfResidencyProtected = true;
   return packed;
 }
 
-function submitPresentedBody(state, mesh, entity, id, posed, flags, onGlass, radii, slot) {
+function submitPresentedBody(state, mesh, entity, id, posed, flags, onGlass, radii, slot, contacts) {
   const isPlayer = !!(flags & PRESENTATION_FLAGS.PLAYER);
   const concealed = !isPlayer && entityRidesConcealed(entity, state);
-  if (mesh.userData && (mesh.userData.presentationConcealed === true) !== concealed) {
-    mesh.userData.presentationConcealed = concealed;
-  }
-  syncResolvingMarker(mesh, state);
-  const options = _submitVisibilityOptions;
-  const life = entity?.occupantGeneration;
-  options.isPlayer = isPlayer;
-  options.forceRender = !!(flags & PRESENTATION_FLAGS.FORCE_RENDER);
-  options.neverCull = !!(flags & PRESENTATION_FLAGS.NEVER_CULL);
-  options.hidden = concealed;
-  options.snapshotMissing = !posed;
-  options.alreadyDrawn = !posed && bodyDrawn(id, life);
-  options.onLiveGlass = onGlass;
-  // The marker or a hull adjustment can change the fitted envelope while
-  // posing. Rigid root motion alone leaves local extents unchanged.
   const data = mesh.userData;
-  options.contactHorizon = !onGlass && entityInsideNearSolidDeadlineBand(entity, state, mesh, null,
-    data?.resolvingMarker || data?.hull || data?.fieldPromotionPose ? null : radii, slot);
-  const wantsVisible = shouldSubmitEntityMesh(options);
-  // The only denials here are deliberate hides and unpresented lives.
-  const changed = applyEntityMeshVisibility(mesh, wantsVisible);
+  if (data && (data.presentationConcealed === true) !== concealed) data.presentationConcealed = concealed;
+  if (data?.resolvingMarker || data?.wantsBoundaryResolvingMarker === true) syncResolvingMarker(mesh, state);
+  let contact = false;
+  if (!onGlass) {
+    const rigidRadii = data?.resolvingMarker || data?.hull || data?.fieldPromotionPose ? null : radii;
+    // LOD, pooling and animated layout changes invalidate radii[slot].
+    // Never reuse an earlier survey after that or across a paced yield.
+    const known = rigidRadii?.[slot] && contacts?.[slot];
+    contact = known ? known === 1
+      : entityInsideNearSolidDeadlineBand(entity, state, mesh, null, rigidRadii, slot);
+  }
+  const life = entity?.occupantGeneration;
+  const submit = liveMeshSubmission(flags & PROTECTED_BODY, posed || bodyDrawn(id, life), concealed, contact, onGlass);
+  const changed = applyEntityMeshVisibility(mesh, submit);
   noteBodyDrawn(id, mesh.visible !== false, life);
-  return changed;
+  return (changed ? SUBMIT_CHANGED : 0) | (contact ? SUBMIT_CONTACT : 0);
 }
 const _viewBandOptions = {
   isPlayer: false,
@@ -4621,7 +4609,8 @@ export function entityInsideNearSolidDeadlineBand(entity, state, root = null, kn
  */
 function collectContactHorizonIds(owner, world, radii) {
   const state = owner.state;
-  const target = owner._contactHorizonIds ||= new Set();
+  let target = owner._contactHorizonIds;
+  if (target?.world !== world) target = owner._contactHorizonIds = createContactSlots(world);
   target.clear();
   if (state.mode === 'menu') return target;
   const player = playerEntityForRenderState(state);
@@ -4630,7 +4619,7 @@ function collectContactHorizonIds(owner, world, radii) {
   // Share the presentation grid. Static bodies can enter the band by the
   // player's travel alone. Keep fast closing bodies outside that rectangle
   // on the same slot generations as the pose feed, even on a held picture.
-  const candidates = owner._contactSlots ||= [];
+  const candidates = target.slots;
   const movers = owner._contactMovers ||= new Set();
   const reset = owner._contactWorld !== world || owner._contactSector !== state.world?.enterSerial
     || getWorldFrame().jumped;
@@ -4647,7 +4636,6 @@ function collectContactHorizonIds(owner, world, radii) {
         && STREAM_CENSUS_SOLID_TYPES.has(entity.type)) movers.add(slot);
     else movers.delete(slot);
   }
-  candidates.length = 0;
   const x = player.pos.x, z = player.pos.z;
   const reach = Math.max(STREAM_CENSUS_CONTACT_WU, world.maxRadius
     + Math.hypot(player.vel?.x || 0, player.vel?.z || 0) * RESIDENCY_LOOKAHEAD_S);
@@ -4656,11 +4644,20 @@ function collectContactHorizonIds(owner, world, radii) {
     if (!world.alive[slot]) movers.delete(slot);
     else if (Math.abs(world.x[slot] - x) > reach || Math.abs(world.z[slot] - z) > reach) candidates.push(slot);
   }
+  // Compact in place. A mover can also be in the grid's outermost cells.
+  const marks = target.marks;
+  let countInside = 0;
   for (let i = 0; i < candidates.length; i++) {
     const slot = candidates[i], entity = world.entityRefs[slot];
-    if (!entity || entity.id === state.playerId) continue;
-    if (entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot], player, radii, slot)) target.add(entity.id);
+    if (marks[slot] || !entity || entity.id === state.playerId) continue;
+    const inside = entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot], player, radii, slot);
+    marks[slot] = inside ? 1 : -1;
+    if (inside) {
+      target.ids.push(entity.id);
+      candidates[countInside++] = slot;
+    }
   }
+  candidates.length = countInside;
   return target;
 }
 
@@ -20856,6 +20853,7 @@ export const render = {
     }
     queryOptions.contactIds = collectContactHorizonIds(this, world, radii);
     const query = this._presentationQueries.query(queryOptions);
+    const contacts = paced ? null : queryOptions.contactIds.marks;
     const bandDt = worldFrame.jumped ? 0 : presFrameDt;
     const bandCamVX = bandDt > 0 ? query.cameraDeltaX / bandDt : 0;
     const bandCamVZ = bandDt > 0 ? query.cameraDeltaZ / bandDt : 0;
@@ -20872,6 +20870,8 @@ export const render = {
       ? (this._snapshotFence?.latestSnapshot() ?? null) : undefined;
     const selectedAlpha = selectedSnapshot && query.visibleCount
       ? this._resolvePresentationPoseAlpha(selectedSnapshot, alpha) : alpha;
+    // Bind the upload renderer once even when every submitted root is fully authored.
+    setStandInUploadRenderer(this.state.render?.renderer);
     let transformed = 0;
     let fullSynced = 0;
     const motion = { owner: this, a11y: _worldSiteA11y, simNow, presFrameDt, authoredNow, reduceHitFlash,
@@ -20955,7 +20955,7 @@ export const render = {
         const entity = world.entityRefs[slot];
         if (world.doomed && world.doomed[slot] === 1) {
           // Doomed rows are already quarantined out of exactVisible; the hide must not
-          // route through shouldSubmitEntityMesh — its protected-root bypass would keep
+          // route through liveMeshSubmission — its protected-root bypass would keep
           // a player/forceRender/neverCull doom drawing. The pose write, cull refresh,
           // and options fill are dead work here: the mesh is hidden this same iteration
           // and a revived row re-poses through the visible loop on re-entry.
@@ -20984,10 +20984,11 @@ export const render = {
           ? this._keepFieldPromotionPose(slot, mesh, entity, applied) || applied : applied;
         const flags = presentedBodyFlags(mesh, packedFlags, entity, entityId, this.state.playerId);
         const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position, cullRadius);
-        submitPresentedBody(this.state, mesh, entity, entityId, posed, flags, onFrustum, radii, slot);
+        const submission = submitPresentedBody(this.state, mesh, entity, entityId, posed,
+          flags, onFrustum, radii, slot, contacts);
         const wantsVisible = mesh.visible !== false;
         if (entity) {
-          const contact = _submitVisibilityOptions.contactHorizon;
+          const contact = submission & SUBMIT_CONTACT;
           classifyRenderEntity(this._entityFrame, entity, mesh,
             liveViewFrustum && contact ? CONTACT_ONLY_VIEW : !onFrustum && !contact);
         }
@@ -21276,10 +21277,10 @@ export const render = {
         } else if (userData.onGlassPendingSince != null) {
           userData.onGlassPendingSince = null;
         }
-        const visibilityChanged = submitPresentedBody(this.state, mesh, entity, entityId, posed,
-          flags, onLiveGlass, radii, slot);
+        const submission = submitPresentedBody(this.state, mesh, entity, entityId, posed,
+          flags, onLiveGlass, radii, slot, contacts);
         const wantsVisible = mesh.visible !== false;
-        const contactHorizon = _submitVisibilityOptions.contactHorizon;
+        const contactHorizon = submission & SUBMIT_CONTACT;
         // Live-geometry admission, submitted roots only: this arm runs after the
         // submit verdict above (onLiveGlass included), so runway and other
         // non-submitted visible-query roots never enqueue from here — latched
@@ -21320,7 +21321,7 @@ export const render = {
           // Quiet parked cast-band roots: root TRS unchanged → skip sub-texel compare.
           // (In-function bit-identical early-out held ~0.87×; call-site skip is the cut.)
           _shadowCastPoseGate.poseApplied = poseApplied;
-          _shadowCastPoseGate.visibilityChanged = visibilityChanged;
+          _shadowCastPoseGate.visibilityChanged = !!(submission & SUBMIT_CHANGED);
           _shadowCastPoseGate.policyRefreshed = shadowPolicyRefreshed;
           if (shouldNoteRealtimeShadowCasterPose(mesh, _shadowCastPoseGate)) {
             _shadowCasterPoseOptions.visualRadius = lodRadius;

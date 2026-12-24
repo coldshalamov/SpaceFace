@@ -350,8 +350,11 @@ export function createFlightVisibility(owner, counters) {
     // Reuse the contact query's swept set: a fast crossing can reach the
     // screen in between two compact pose publications.
     const world = owner._presentationWorld;
-    if (world && owner._contactHorizonIds) for (const id of owner._contactHorizonIds) {
-      const slot = world.getSlotForEntityId(id);
+    const contacts = owner._contactHorizonIds;
+    if (world && contacts) for (let i = 0; i < contacts.ids.length; i++) {
+      const id = contacts.ids[i], surveyed = contacts.slots[i];
+      // A rebind between survey and draw can move the ID to another slot.
+      const slot = world.entityIds[surveyed] === id ? surveyed : world.getSlotForEntityId(id);
       if (slot < 0 || world.doomed[slot]) continue;
       carryBoundary(id, world.entityRefs[slot], world.meshRefs[slot], draw);
     }

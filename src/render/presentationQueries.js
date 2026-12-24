@@ -5,6 +5,24 @@ import { segmentTouchesView } from './entityViewSyncBand.js';
 
 const INVALID_SLOT = -1;
 
+// Keep the contact survey in presentation slots all the way through this
+// query and submit pass. 1 = inside, -1 = outside, 0 = not surveyed.
+// The ID facade is for callers inspecting the frame, never for the slot walk.
+export function createContactSlots(world) {
+  return {
+    world,
+    slots: [],
+    ids: [],
+    marks: new Int8Array(world.capacity),
+    clear() {
+      this.slots.length = this.ids.length = 0;
+      if (this.marks.length < world.capacity) this.marks = new Int8Array(world.capacity);
+      else this.marks.fill(0);
+    },
+    has(id) { return this.marks[world.getSlotForEntityId(id)] === 1; },
+  };
+}
+
 // Quiet settled retain: when presentationWorld.dirtyCount is 0, layout/maxRadius are
 // unchanged, and the cull rectangle + origin + playerId are bit-identical, the visible
 // set cannot change — skip spatial collect / sort / exactVisible / hidden diff.
@@ -87,13 +105,13 @@ export function createPresentationQueries(world) {
     diagnostics.capacityGrowths++;
   }
 
-  function exactVisible(slot, bounds, origin, playerId, contactIds) {
+  function exactVisible(slot, bounds, origin, playerId, contactMarks) {
     // Tombstones take priority over every bypass, including the player.
     if (world.doomed?.[slot] || world.alive[slot] !== 1 || !world.meshRefs[slot]) return false;
     const id = world.entityIds[slot];
     const flags = world.flags[slot];
     if (id === playerId || (flags & (PRESENTATION_FLAGS.FORCE_RENDER | PRESENTATION_FLAGS.NEVER_CULL))
-        || contactIds?.has(id)) return true;
+        || contactMarks?.[slot] === 1) return true;
     const pos = world.entityRefs[slot]?.pos;
     if (pos && (!Number.isFinite(pos.x) || !Number.isFinite(pos.z))) return true;
     const radius = world.radii[slot];
@@ -135,12 +153,28 @@ export function createPresentationQueries(world) {
     playerId: null,
   };
 
+  // External callers can pass a Set of IDs. Only that path needs a lookup.
+  let fromIds = null;
+  function contactSurvey(ids) {
+    if (!ids || typeof ids.has !== 'function') return null;
+    if (ids.world === world && ids.marks) return ids;
+    const survey = fromIds ||= createContactSlots(world);
+    survey.clear();
+    for (const id of ids) {
+      const slot = world.getSlotForEntityId(id);
+      if (slot < 0) continue;
+      survey.ids.push(id);
+      survey.slots.push(slot);
+      survey.marks[slot] = 1;
+    }
+    return survey;
+  }
+
   function sameContacts(ids) {
     if (!ids) return !retainedContacts.length;
-    if (ids.size !== undefined && ids.size !== retainedContacts.length) return false;
-    let index = 0;
-    for (const id of ids) if (id !== retainedContacts[index++]) return false;
-    return index === retainedContacts.length;
+    if (ids.length !== retainedContacts.length) return false;
+    for (let i = 0; i < ids.length; i++) if (ids[i] !== retainedContacts[i]) return false;
+    return true;
   }
 
   function hide(slot, generation) {
@@ -212,8 +246,8 @@ export function createPresentationQueries(world) {
         entryCandidates.push(slot);
       }
     }
-    const contactIds = options.contactIds && typeof options.contactIds.has === 'function'
-      ? options.contactIds : null;
+    const contacts = contactSurvey(options.contactIds);
+    const contactMarks = contacts?.marks;
     newlyVisibleSlots.length = 0;
     newlyVisibleGenerations.length = 0;
     hiddenSlots.length = 0;
@@ -232,7 +266,7 @@ export function createPresentationQueries(world) {
         && retainCache.originX === origin.x
         && retainCache.originZ === origin.z
         && retainCache.playerId === playerId
-        && sameContacts(contactIds);
+        && sameContacts(contacts?.ids);
 
     if (retainKeyMatches) {
       // No layout change and only motion inside the previous view: test
@@ -250,7 +284,7 @@ export function createPresentationQueries(world) {
       if (retained) {
         for (let i = 0; i < count; i++) {
           const slot = world.dirtySlots[i];
-          if (!exactVisible(slot, bounds, origin, playerId, contactIds)) hide(slot, visibleLives[slot]);
+          if (!exactVisible(slot, bounds, origin, playerId, contactMarks)) hide(slot, visibleLives[slot]);
         }
         if (hiddenSlots.length) {
           let write = 0;
@@ -282,10 +316,11 @@ export function createPresentationQueries(world) {
     world.collectSpecialSlots(collected);
     for (let i = 0; i < entryCandidates.length; i++) collected.push(entryCandidates[i]);
     retainedContacts.length = 0;
-    if (contactIds) for (const id of contactIds) {
-      retainedContacts.push(id);
-      const slot = world.getSlotForEntityId(id);
-      if (slot >= 0) collected.push(slot);
+    if (contacts) {
+      for (let i = 0; i < contacts.slots.length; i++) {
+        retainedContacts.push(contacts.ids[i]);
+        collected.push(contacts.slots[i]);
+      }
     }
     const playerSlot = Number.isSafeInteger(playerId) ? world.getSlotForEntityId(playerId) : INVALID_SLOT;
     if (playerSlot >= 0) collected.push(playerSlot);
@@ -311,7 +346,7 @@ export function createPresentationQueries(world) {
 
     for (let i = 0; i < count; i++) {
       const slot = candidateSlots[i];
-      if (!exactVisible(slot, bounds, origin, playerId, contactIds)) continue;
+      if (!exactVisible(slot, bounds, origin, playerId, contactMarks)) continue;
       const generation = world.slotGenerations[slot];
       marks[slot] = -epoch;
       nextVisibleSlots.push(slot);

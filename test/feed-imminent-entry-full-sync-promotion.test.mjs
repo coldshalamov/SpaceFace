@@ -96,5 +96,16 @@ test('approach, view and submission share a rigid envelope and remeasure a chang
   mesh.userData.updateLod = () => {};
   view.syncEntityViews(1);
   assert.equal(reads, 3, 'a new frame and a tier change each require a fresh measurement');
+
+  // Same camera and unchanged structure. Only the pilot's closing speed changes.
+  const pilot = view.state.entities.get(1);
+  pilot.vel.x = 0;
+  view.syncEntityViews(1);
+  assert.equal(view._presentationQueryOptions.contactIds.has(ship.id), false);
+  assert.equal(mesh.visible, false);
+  pilot.vel.x = 400;
+  view.syncEntityViews(1);
+  assert.equal(mesh.visible, true);
+  assert.equal(view._entityFrame.byId.get(ship.id).contactOnly, true);
   assert.equal(mesh.userData.sfRowFaultedEpoch, undefined);
 });
