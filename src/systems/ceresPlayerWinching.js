@@ -2,6 +2,7 @@
 // and releases a real Line in its open mouth; the existing clamp does the winching.
 // No actor pose, mass, class, payment or site receipt is written here.
 import { CERES_WORKFLEET_CONTRACT as C } from '../data/ceresWorkfleet.js';
+import { findActiveAttachment as findActive } from '../combat/attachments.js';
 import { hasPendingCeresWorkfleetAttachments } from '../combat/persistence.js';
 
 const offers = new WeakMap();
@@ -10,16 +11,8 @@ const creating = new WeakMap();
 const wrap = n => Math.atan2(Math.sin(n), Math.cos(n));
 const live = (s, e) => e?.alive !== false && e?.hull > 0 && s.entities.get(e.id) === e
   && Number.isSafeInteger(e.occupantGeneration) && e.occupantGeneration > 0;
-// Iterate the owner's live rows without materializing a filtered array on the
-// per-tick path. `fn` returning false stops the walk early.
-function eachActive(service, e, fn) {
-  const list = e && service?.listForEntity?.(e.id);
-  if (list) for (const a of list) if (a?.state === 'active' && fn(a) === false) return false;
-  return true;
-}
-const someActive = (service, e, fn) => !eachActive(service, e, a => fn(a) ? false : true);
-const findActive = (service, e, fn) => { let hit = null; eachActive(service, e, a => fn(a) ? (hit = a, false) : true); return hit; };
-const noneActive = (service, e) => eachActive(service, e, () => false);
+const someActive = (service, e, fn) => !!findActive(service, e, fn);
+const noneActive = (service, e) => !findActive(service, e);
 
 /** An aligned, slow load on the open apron; neither the back nor a rail is an entrance. */
 export function ceresPlayerWinchApproach(cradle, section) {
@@ -64,7 +57,7 @@ export function ceresPlayerWinchReady(state) {
     && row.section.occupantGeneration === row.life && lineLives(row.line, row.player, row.section)
     && receiverAvailable(state, row, row.ports)
     && noneActive(row.ports.service, row.cradle)
-    && eachActive(row.ports.service, row.section, a => a === row.line)
+    && !someActive(row.ports.service, row.section, a => a !== row.line)
     && readyGeometry(state, row.player, row.cradle, row.section, row.breaker, row.cutterHead);
 }
 
@@ -80,7 +73,7 @@ export function ceresPlayerWinchReceiverLine(state, job, cradle, section, servic
     && a?.defId === 'attachment_transport_clamp' && a.controlMode === 'ceres_workfleet'
     && a.controllerId == null && a.sourceSocketId === 'SOCKET_Service_Head' && a.targetSocketId === 'socket_tether_anchor'
     && lineLives(a, cradle, section)
-    && eachActive(service, cradle, row => row === a) && eachActive(service, section, row => row === a) ? a : null;
+    && !someActive(service, cradle, row => row !== a) && !someActive(service, section, row => row !== a) ? a : null;
 }
 
 /** Snapshot the attachment owner's committed row even inside tether:attached. */

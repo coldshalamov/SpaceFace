@@ -177,6 +177,8 @@ test('rebind and transfer keep the cached rope rating and plating set correct', 
     holdAttachedPlatingLifetimes(state, 1 / 60);
     const prot = referenceProtected(state);
     for (const [id, e] of state.entities) {
+      assert.ok(service.findActiveForEntity(e) === (service.listForEntity(id)[0] ?? null),
+        `line endpoint ${id} ${label}`);
       assert.equal(e.ttl !== before.get(id), prot.has(id) && e.type === 'wreck', `ttl hold ${id} ${label}`);
     }
   };

@@ -458,6 +458,18 @@ function lineEnvelopeTiming(def) {
   };
 }
 
+// Read-only endpoint probes use the same stable order as listForEntity.
+// A legacy attachment port may only implement the list operation.
+export function findActiveAttachment(service, entity, accept, arg) {
+  if (!entity || !service) return null;
+  if (service.findActiveForEntity) return service.findActiveForEntity(entity, accept, arg);
+  const rows = service.listForEntity?.(entity.id);
+  if (rows) for (const row of rows) {
+    if (isActiveAttachment(row) && (!accept || accept(row, entity, arg))) return row;
+  }
+  return null;
+}
+
 export function createAttachmentService(context) {
   const { state, catalog, helpers, bus } = context;
 
@@ -1285,6 +1297,15 @@ export function createAttachmentService(context) {
     return addStoredLineLoad(attachment, load) / WINCH_BRACE.snapLoad;
   }
 
+  function findActiveForEntity(entity, accept, arg) {
+    const id = entity.id;
+    for (const row of orderedAttachments(true)) {
+      if ((row.ownerId === id || row.targetId === id) && isActiveAttachment(row)
+          && (!accept || accept(row, entity, arg))) return row;
+    }
+    return null;
+  }
+
   function listForEntity(entityId, activeOnly = true) {
     return orderedAttachments(activeOnly)
       .filter((attachment) => attachment.ownerId === entityId || attachment.targetId === entityId);
@@ -1295,7 +1316,7 @@ export function createAttachmentService(context) {
       .filter((attachment) => attachment.controllerId === controllerId);
   }
 
-  return Object.freeze({ get, breakPolicy, reelPolicy, physicsContract, create, reel, cut, breakAttachment, breakOwnedBy, breakOrphans, reconcilePhysics, transfer, rebind, solvedTelemetry, updateTelemetryAndBreak, addStoredLoad, listForEntity, listControlledBy, targetSocketBlocker });
+  return Object.freeze({ get, breakPolicy, reelPolicy, physicsContract, create, reel, cut, breakAttachment, breakOwnedBy, breakOrphans, reconcilePhysics, transfer, rebind, solvedTelemetry, updateTelemetryAndBreak, addStoredLoad, listForEntity, findActiveForEntity, listControlledBy, targetSocketBlocker });
 
   function combatPhysics() {
     return helpers && helpers.combatPhysics;

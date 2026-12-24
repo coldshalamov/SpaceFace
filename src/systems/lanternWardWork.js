@@ -4,7 +4,7 @@ import { lanternWardActorSpec } from '../world/lanternWardActors.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { removeCargo, sellableCargoQty } from './cargo.js';
 import { writeOwnedPhysicsControl, cancelOwnedPhysicsControl, physicsBodyNativeReady, queuePhysicsImpulse } from '../core/physicsAuthority.js';
-import { attachmentBindsOccupant } from '../combat/attachments.js';
+import { attachmentBindsOccupant, findActiveAttachment } from '../combat/attachments.js';
 import { emitCommissionCue } from '../audio/commissionCues.js';
 import {
   LANTERN_WARD_ID, LANTERN_WARD_SECTOR, LANTERN_WARD_BODY_CONTRACTS,
@@ -167,8 +167,8 @@ function lineBetween(owner, key, a, b, source, target, defId = 'attachment_trans
   const service = attachments(owner);
   // Continue can restore a real native attachment before this job restores its
   // transient map. Adopt only an exact generation-bound link with our control mode.
-  const existing = service?.listForEntity?.(a.id)?.find(row => row.state === 'active'
-    && row.controlMode === CONTROL && row.defId === defId && row.ownerId === a.id && row.targetId === b.id
+  const existing = findActiveAttachment(service, a, row =>
+    row.controlMode === CONTROL && row.defId === defId && row.ownerId === a.id && row.targetId === b.id
     && attachmentBindsOccupant(row, a.id, a.occupantGeneration)
     && attachmentBindsOccupant(row, b.id, b.occupantGeneration));
   if (existing) { runtime(owner).attachments.set(key, existing.id); return existing; }
@@ -190,13 +190,13 @@ function playerNear(owner, at, radius = 220) {
   const p = owner.state.entities?.get(owner.state.playerId);
   return !!p && p.alive !== false && distance(p.pos, at) <= radius;
 }
-function playerLine(owner, e) {
-  if (!e) return false;
-  return (attachments(owner)?.listForEntity?.(e.id) || []).some(line => line.state === 'active'
-    && line.controlMode !== CONTROL && (line.ownerId === owner.state.playerId || line.controllerId === owner.state.playerId)
-    && attachmentBindsOccupant(line, e.id, e.occupantGeneration));
+function isPlayerLine(line, e, playerId) {
+  return line.controlMode !== CONTROL && (line.ownerId === playerId || line.controllerId === playerId)
+    && attachmentBindsOccupant(line, e.id, e.occupantGeneration);
 }
-
+function playerLine(owner, e) {
+  return !!e && !!findActiveAttachment(attachments(owner), e, isPlayerLine, owner.state.playerId);
+}
 
 // Resolve each original once in steady flight. A spawn can synchronously
 // replace a body, so only that path rechecks the full cast before steering.
@@ -658,8 +658,9 @@ export function stepLanternWard(owner, dt) {
   if (w.firstCompletionReceipt) {
     if (!nativePose(owner, lamp) || !nativePose(owner, receiver)) return;
     const seat = lanternWardSocketWorld(receiver, 'lamp_seat');
-    const seated = distance(lamp.pos, seat) < 5 && !playerLine(owner, lamp);
-    if (playerLine(owner, lamp)) dropLine(owner, 'installed', 'lantern_lamp_taken');
+    const taken = playerLine(owner, lamp);
+    const seated = distance(lamp.pos, seat) < 5 && !taken;
+    if (taken) dropLine(owner, 'installed', 'lantern_lamp_taken');
     if (seated && !w.needsReinstall) lineBetween(owner, 'installed', receiver, lamp, seat, lamp.pos);
     const installed = seated && !w.needsReinstall && !!activeLine(owner, 'installed', receiver, lamp);
     lamp.data.lanternWardLit = installed; receiver.data.lanternWardLit = installed;

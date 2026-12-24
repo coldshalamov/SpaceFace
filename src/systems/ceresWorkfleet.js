@@ -110,6 +110,7 @@ import { sweepCollisionProxyInto } from '../core/collisionProxySweep.js';
 import { entityIndexVersion } from '../world/livingWorldViews.js';
 import { entityIndexReady, entityIndexLane } from '../core/entityIndexRead.js';
 import { queryTypes } from '../core/entityQuery.js';
+import { findActiveAttachment } from '../combat/attachments.js';
 import { hasPendingCeresWorkfleetAttachments } from '../combat/persistence.js';
 import { CERES_WORKFLEET_SLIDE_SECONDS } from '../data/ceresWorkfleetArticulation.js';
 import { SIM_DT } from '../core/sim.js';
@@ -307,9 +308,11 @@ function recoveryCommandClear(state,job,target,options,headReturnPoint=null){
   }
   return recoveryMotionClear(native,state,b,target,options,job.phase).ok;
 }
+function foreignLine(line, e, job) {
+  return line.id !== job.mountId && line.id !== job.towId && line.id !== job.receiverId;
+}
 function hasForeignAttachment(service,e,job) {
-  return (service?.listForEntity(e.id)||[]).some(a=>a.state==='active'
-    &&![job.mountId,job.towId,job.receiverId].includes(a.id));
+  return !!findActiveAttachment(service, e, foreignLine, job);
 }
 // A stopped recovery never resumes its work, but the player can still take its
 // original bodies. Only an accepted same-life player line grants this handoff;
@@ -320,8 +323,7 @@ function terminalPlayerClaims(state,job,b,service) {
   for(const [role,e] of Object.entries(b)) {
     if(!e||e.alive===false||!(e.hull>0)||!Number.isSafeInteger(e.occupantGeneration))continue;
     if(playerCustody(state,e)){claims.add(role);continue;}
-    if(playerLive&&(service?.listForEntity(e.id)||[]).some(line=>line.state==='active'
-      &&service.get(line.id)===line&&![job.mountId,job.towId,job.receiverId].includes(line.id)
+    if(playerLive&&findActiveAttachment(service,e,line=>service.get(line.id)===line&&foreignLine(line,e,job)
       &&line.controlMode!=='ceres_workfleet'&&(line.controllerId==null
         ||line.controllerId===player.id&&line.controllerGeneration===player.occupantGeneration)
       &&line.ownerId===player.id&&line.ownerGeneration===player.occupantGeneration
@@ -915,11 +917,19 @@ export function stepCeresWorkfleet(owner,dt) {
   if(['reacquire','extract','seat','loaded','receiver','unshoe','withdraw','pads','secured',...RECOVERY_PHASES].includes(job.phase)&&!currentLine(service,job.mountId,head,breaker)) {
     stop(owner,job,'head-disabled',`head-coupling-${service.get(job.mountId)?.breakReason||'missing'}`);return;
   }
-  const foreign=[breaker,cradle,section,head].flatMap(e=>service.listForEntity(e.id)||[]).filter(a=>a.state==='active'&&![job.mountId,job.towId,job.receiverId].includes(a.id));
-  if(foreign.length) {
-    const playerClaim=foreign.some(a=>playerCustody(state,state.entities.get(a.ownerId)));
-    if(playerClaim)stop(owner,job,'player-retained');else pauseForForeignCustody(owner,job,b);return;
+  // Any pilot claim outranks another line, even when it is not the first
+  // attachment on that endpoint. Keep looking until a pilot claim is found.
+  let foreign = false;
+  function pilotClaim(line, body) {
+    if (!foreignLine(line, body, job)) return false;
+    foreign = true;
+    return playerCustody(state, state.entities.get(line.ownerId));
   }
+  if (findActiveAttachment(service, breaker, pilotClaim) || findActiveAttachment(service, cradle, pilotClaim)
+      || findActiveAttachment(service, section, pilotClaim) || findActiveAttachment(service, head, pilotClaim)) {
+    stop(owner, job, 'player-retained'); return;
+  }
+  if (foreign) { pauseForForeignCustody(owner, job, b); return; }
   if(['foreign-custody','recovery-pose-outside-route'].includes(job.blockedReason)) {
     if(!ceresWorkfleetCanResume(job,b)){pauseForForeignCustody(owner,job,b,'recovery-pose-outside-route');return;}
     job.blockedReason=null;for(const role of ROLES)b[role].data.ceresWorkfleetSlideDisabled=false;
