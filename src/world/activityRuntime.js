@@ -6,7 +6,6 @@ import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/
 import { entityIndexFresh, isFixedRoomWall } from '../core/entityQuery.js';
 import { isDynamicPhysicsBodyEntity, shouldSyncPhysicsBodyEntity } from '../core/physicsAuthority.js';
 import { isRedKiteEntity } from '../data/redKiteBody.js';
-import { isRoutineConvoy } from './convoyResidency.js';
 import { pendingTallyClearanceBody } from './tethysTallyResidency.js';
 import {
   TABLE_REFERENCE_SPEED_WU,
@@ -27,6 +26,7 @@ import {
   SIM_TIER,
   classifyActivity,
   entityPresenceRadius,
+  hasMissionPin,
   physicsReachWu,
   PIN_REASON,
 } from './activityClassification.js';
@@ -100,11 +100,11 @@ function ownerViewNeedsWakeWithEdge(entity, state, wakeDue) {
   return wakeDue === true || ownerViewNeedsWake(entity, state);
 }
 
-function ownerAiRecord(entity, data) {
-  if (!entity) return null;
-  if (entity.ai && typeof entity.ai === 'object') return entity.ai;
-  data ??= entity.data;
-  return data && data.ai && typeof data.ai === 'object' ? data.ai : null;
+function ownerAiRecord(entity, data = entity?.data) {
+  const direct = entity?.ai;
+  if (direct && typeof direct === 'object') return direct;
+  const nested = data?.ai;
+  return nested && typeof nested === 'object' ? nested : null;
 }
 
 function dueAt(value, simTime) {
@@ -120,11 +120,8 @@ function durableWakeDue(record, simTime) {
   return record && isDue(record.nextEventAtT, simTime);
 }
 
-function liveWakeDue(entity, simTime) {
-  if (!entity) return null;
+function liveWakeDue(entity, simTime, data, ai) {
   const activity = entity.activity;
-  const data = entity.data || {};
-  const ai = ownerAiRecord(entity);
   const aiActivity = ai && ai.activity && typeof ai.activity === 'object' ? ai.activity : null;
   return dueAt(activity && activity.nextEventAtT, simTime)
     ?? dueAt(data.nextEventAtT, simTime)
@@ -775,14 +772,11 @@ function rebuildPinFacts(state, player, facts, simTime) {
     }
     if (playerId != null) {
       const combat = data.combat || EMPTY_FACT_BAG;
-      const ai = ownerAiRecord(e) || EMPTY_FACT_BAG;
-      const activity = ai.activity && typeof ai.activity === 'object' ? ai.activity : EMPTY_FACT_BAG;
-      if (combat.targetId === playerId
-        || combat.lockTarget === playerId
-        || activity.targetId === playerId
-        || ai.retaliationTargetId === playerId
-        || ai.securityTargetId === playerId) {
-        aggroScratch.push(e.id);
+      if (combat.targetId === playerId || combat.lockTarget === playerId) aggroScratch.push(e.id);
+      else {
+        const ai = ownerAiRecord(e, data);
+        if (ai && (ai.retaliationTargetId === playerId || ai.securityTargetId === playerId
+          || (typeof ai.activity === 'object' && ai.activity?.targetId === playerId))) aggroScratch.push(e.id);
       }
     }
   }
@@ -1079,25 +1073,18 @@ if (CLASSIFY_VERIFY && typeof process.on === 'function') {
   });
 }
 
-// Shared local pins. Both the worker and the presentation mirror watch in-place edits.
-const NAMED_SLOT = /[a-z]/i;
-function bodyMissionCritical(entity, data, runtime) {
-  if (entity === runtime.tallyClearanceBody || entity.flags?.missionPinned) return true;
-  return !!((data.jobId && !isRoutineConvoy(entity, runtime.state)) || data.missionId || data.missionTag
-    || data.missionPinned || data.activityActorSlotId
-    || (typeof data.activityObjectSlotId === 'string' && NAMED_SLOT.test(data.activityObjectSlotId))
-    || data.transitCritical === true || data.predationRole || data.freightCustodyPersistence || data.freightCustody);
-}
-
 // Entity-local classification inputs that no revision or version tracks; re-read every tick.
 function bodyLocalBits(entity, data, runtime, ai = null, sector = undefined) {
   let bits = 0;
-  if (entity.flags?.tethered || data.tethered === true) bits |= LOCAL_TETHER;
+  const flags = entity.flags;
+  if (flags?.tethered || data.tethered === true) bits |= LOCAL_TETHER;
   if (data.escort || ai?.escort || ai?.follow) bits |= LOCAL_ESCORT;
   if (data.itinerary) bits |= LOCAL_ITINERARY;
   if (data.foundryHallPiece) bits |= LOCAL_FOUNDRY;
-  if (bodyMissionCritical(entity, data, runtime)) bits |= LOCAL_MISSION;
-  if (entity.type !== 'ship' && entity.type !== 'drone') return bits;
+  const craft = entity.type === 'ship' || entity.type === 'drone';
+  if (entity === runtime.tallyClearanceBody
+      || hasMissionPin(entity, data, flags, craft ? ai : null, runtime.state)) bits |= LOCAL_MISSION;
+  if (!craft) return bits;
 
   // Cache outcomes consumed by the classifier, not every possible combination of AI inputs.
   if (data.named) bits |= LOCAL_NAMED;
@@ -1110,9 +1097,9 @@ function bodyLocalBits(entity, data, runtime, ai = null, sector = undefined) {
       || (sector !== undefined && data.homeSectorId === sector && (isRedKiteEntity(entity)
         || data.persistenceOwner === 'palletJack' || data.persistenceOwner === 'mothlight'
         || data.persistenceOwner === 'secondRinse'))
-      || ((bits & LOCAL_COMBAT) && ai.passive === false && data.factionPresence?.source === 'depth-program-k1')
-      || ai?.securityTargetId != null || ai?.witnessRole != null || ai?.predationRole || ai?.predationStatus
-      || (typeof ai?.spawnContext === 'string' && ai.spawnContext.includes('zone_hostile'))) bits |= LOCAL_MISSION;
+      || ((bits & LOCAL_COMBAT) && ai.passive === false && data.factionPresence?.source === 'depth-program-k1')) {
+    bits |= LOCAL_MISSION;
+  }
   return bits;
 }
 // Both owners compare the actual predicates used by classification. Keep the submit
@@ -1150,7 +1137,15 @@ function verifyFail(entity, what, got, want) {
  * every classifier context field into `ctx`. No writes outside those two objects, so the
  * SF_CLASSIFY_VERIFY re-evaluation runs the same code as the real pass.
  */
-function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCraft, ai) {
+function fillClassifyContext(runtime, pass, ctx, entity) {
+  // Sample the mutable owner fields once, including non-craft wake sources.
+  // Only craft AI contributes escort, combat and mission pins here.
+  const data = entity.data || EMPTY_FACT_BAG;
+  const entityType = entity.type;
+  const isCraft = entityType === 'ship' || entityType === 'drone';
+  const ai = ownerAiRecord(entity, data);
+  pass.retainedAi = ai !== null;
+  pass.retainedTraffic = !!data.trafficRole;
   const eid = entity.id;
   const facts = pass.facts;
   const simTime = pass.simTime;
@@ -1166,7 +1161,7 @@ function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCra
   ctx.projectileThreat = pass.hasProjThreat && facts.projectileThreat.has(eid);
   ctx.fieldDriven = pass.hasFieldDriven && facts.fieldDriven.has(eid);
   ctx.physicalInterest = pass.hasPhysInterest && facts.physicalInterest.has(eid);
-  const local = bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId);
+  const local = bodyLocalBits(entity, data, runtime, isCraft ? ai : null, pass.currentSectorId);
   pass.localBits = local;
   ctx.tetherOrAttachment = !!(local & LOCAL_TETHER) || (pass.hasTether && facts.tether.has(eid));
   ctx.dockingOrLanding = pass.hasDockId && eid === facts.dockId;
@@ -1184,7 +1179,7 @@ function fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCra
   const recId = recordBag ? data.worldRecordId : null;
   const worldRec = recId ? recordBag[recId] : null;
   const scheduledWakeDue = (worldRec ? durableWakeDue(worldRec, simTime) : false)
-    || liveWakeDue(entity, simTime) != null;
+    || liveWakeDue(entity, simTime, data, ai) != null;
   pass.worldRec = worldRec;
   pass.scheduledWakeDue = scheduledWakeDue;
   ctx.hasItinerary = !!(local & LOCAL_ITINERARY) || scheduledWakeDue;
@@ -1322,14 +1317,16 @@ function prepareClassifyContext(runtime, player, simTime, origin, reach, facts) 
  * the caller owns tier lists, counts, owner views, physics partition and retain arming. Leaves
  * pass.scheduledWakeDue / pass.worldRec and ctx.imminentCollision for the caller.
  */
-function stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld) {
+function stampActivityBody(state, runtime, pass, ctx, entity, canWriteWorld) {
   const eid = entity.id;
   const simTime = pass.simTime;
   // A restamped body's previous-life stamp must be gone BEFORE the classify
   // context reads priorSimTier/graceUntilT from it: the new life classifies
   // from its own facts alone and establishes a fresh stamp in applyStamp.
   const discardedStaleStamp = discardStaleActivityStamp(entity);
-  fillClassifyContext(runtime, pass, ctx, entity, data, entityType, isCraft, ai);
+  fillClassifyContext(runtime, pass, ctx, entity);
+  const entityType = entity.type;
+  const ai = pass.retainedAi && (entityType === 'ship' || entityType === 'drone');
   const worldRec = pass.worldRec;
   const scheduledWakeDue = pass.scheduledWakeDue;
   let activityRecord = runtime.activityRecordsById.get(eid);
@@ -1389,7 +1386,6 @@ function classifyWorld(state, runtime, owner) {
   const simTime = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60;
   const inputs = readClassifyInputs(state, runtime, player, simTime);
   const { reach, facts } = inputs;
-  runtime._reclassifyPassIds?.clear();
   runtime.classifyMode = 'full';
   runtime.classifyVisits = 0;
 
@@ -1444,13 +1440,9 @@ function classifyWorld(state, runtime, owner) {
     const entity = visit[i];
     if (!entity || entity.alive === false) continue;
     runtime.classifyVisits++;
-    const data = entity.data || EMPTY_FACT_BAG;
-    const entityType = entity.type;
-    const isCraft = entityType === 'ship' || entityType === 'drone';
     const eid = entity.id;
-    const ai = isCraft ? ownerAiRecord(entity) : null;
     currentEntityIds?.add(eid);
-    const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
+    const stamp = stampActivityBody(state, runtime, pass, ctx, entity, canWriteWorld);
     const scheduledWakeDue = pass.scheduledWakeDue;
     if (owner && isPlainBoundBullet(entity)) {
       // Seed exclusivity: a plain bound bullet never takes an ordinary record,
@@ -1467,7 +1459,7 @@ function classifyWorld(state, runtime, owner) {
     countPresentation(counts, stamp.presentationTier);
     pushActivityIds(runtime, entity, stamp);
     const rec = ownerEnsureRec(runtime, owner, entity);
-    ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, state.tick | 0);
+    ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, state.tick | 0, pass);
     let partition = entity._physicsPartition;
     if (partition !== 0 && partition !== 1 && partition !== 2) {
       partition = refreshPhysicsPartition(entity);
@@ -1572,7 +1564,7 @@ function newActivityOwner() {
     // Monotonic admission stamp retained for diagnostics; walk and
     // candidate order follow the record map (seeded in tier+id order), never
     // this seq, so evaluation order matches the pre-journal owner exactly.
-    nextSeq: 0,
+    nextSeq: 0, passNo: 0,
     // Plain bound bullets the owner never records: the store lane owns their
     // flight, so classifying them would only re-evaluate every moving row.
     // Single ownership path: a body is in records XOR shotOnly, never both.
@@ -1869,13 +1861,13 @@ function ownerEnsureRec(runtime, owner, entity) {
   discardStaleActivityStamp(entity);
   owner.shotOnly.delete(entity);
   rec = {
-    entity, id: entity.id, life: occupantLifeOf(entity), seq: owner.nextSeq++, type: entity.type, stamp: null, data: entity.data || null,
+    entity, id: entity.id, life: occupantLifeOf(entity), seq: owner.nextSeq++, type: entity.type, stamp: null,
     bodyRef: entity.physicsBody, published: false, simTier: null, presentationTier: null,
     partition: 0, s3Mobile: false, settled: false, bands: 0, t: 0,
     untilT: Infinity, wakeAtT: Infinity, visual: 0, radius: 0, localBits: 0,
-    seen: null, listed: false,
+    seen: null, listed: false, queued: 0,
     wall: null, quietUntil: -1, quietReach: -1,
-    forcePartition: false, _aiTick: -999999, _trafficTick: -999999,
+    _aiTick: -999999, _trafficTick: -999999,
   };
   listOwnerRecord(owner, rec);
   owner.owners.set(entity.id, rec);
@@ -1912,8 +1904,7 @@ function armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue) {
 }
 
 /**
- * Shared retained-stamp inputs both lanes re-read at every required boundary (each caller has
- * already compared the unversioned local bits): the unversioned due fields (live data, stamp and
+ * Shared retained-stamp inputs both lanes re-read at every required boundary: the unversioned due fields (live data, stamp and
  * durable record), envelope sizes, and the spatial bands. True when any shared
  * input moved since the stamp was armed, so the class may have moved.
  * A player rebase or a span of skipped epochs since the previous check
@@ -1978,17 +1969,14 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOn
   // A new shot does not alter scenery pins. Still check deadlines above and
   // honor explicit reclassifications, AI writes and mixed producer passes.
   if (shotsOnly && !ai && entity.type === 'asteroid') return false;
-  // Local pin bits (escort/follow, tether, mission, itinerary, combat flags)
-  // are not in the centrally diffed fact maps. A settled record whose bits
-  // moved is dirty even when the shared retained-stamp recheck is gated off,
-  // so a same-tick pin acquisition cannot hide behind unchanged pass inputs.
-  if (rec.settled && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId) !== rec.localBits) return true;
-  if (!checkShared) return false;
-  // A retained record is consumed immediately in the ordered sweep. Keep its
-  // two owner flags next to the band sample instead of resolving its AI twice.
-  pass.retainedAi = ai !== null;
-  pass.retainedTraffic = !!data.trafficRole;
-  return settleSharedInvalidated(pass, rec, entity, simTime, recId ? worldWake : recId);
+  // A changed band already requires a full local read. On a retained
+  // body, check direct pin writes even between geometry checks.
+  if (checkShared) {
+    if (settleSharedInvalidated(pass, rec, entity, simTime, recId ? worldWake : recId)) return true;
+    pass.retainedAi = ai !== null;
+    pass.retainedTraffic = !!data.trafficRole;
+  }
+  return rec.settled && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId) !== rec.localBits;
 }
 
 /**
@@ -1999,7 +1987,7 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOn
 function presentationBodyInvalidated(runtime, pass, rec, entity, simTime) {
   const data = entity.data || EMPTY_FACT_BAG;
   if (data.trafficRole) return true;
-  if (ownerAiRecord(entity) !== null) return true;
+  if (ownerAiRecord(entity, data) !== null) return true;
   if (isDue(data.nextEventAtT, simTime)
     || isDue(rec.wakeAtT, simTime) || simTime > rec.untilT) return true;
   if (rec.settled && bodyLocalBits(entity, data, runtime, null, pass.currentSectorId) !== rec.localBits) return true;
@@ -2019,9 +2007,7 @@ function verifyOwnerSettled(runtime, pass, entity, stamp) {
   vctx.physicsReachWu = pass.reach;
   vctx.currentTargetId = pass.facts.targetId;
   vctx.pinsNormalized = false;
-  const data = entity.data || EMPTY_FACT_BAG;
-  const isCraft = entity.type === 'ship' || entity.type === 'drone';
-  fillClassifyContext(runtime, pass, vctx, entity, data, entity.type, isCraft, isCraft ? ownerAiRecord(entity) : null);
+  fillClassifyContext(runtime, pass, vctx, entity);
   if (pass.scheduledWakeDue) verifyFail(entity, 'scheduledWakeDue', false, true);
   const c = classifyActivity(entity, vctx);
   if (c.simTier !== stamp.simTier) verifyFail(entity, 'simTier', stamp.simTier, c.simTier);
@@ -2073,12 +2059,13 @@ function quietWall(owner, pass, rec) {
 
 function wallIsQuiet(owner, rec) {
   const quiet = owner.quiet;
-  return rec.quietUntil > quiet.travel && rec.quietReach > quiet.reach
-    && rec.entity.alive !== false && rec.entity.physicsBody === rec.bodyRef;
+  if (!(rec.quietUntil > quiet.travel && rec.quietReach > quiet.reach)) return false;
+  const entity = rec.entity;
+  return entity.alive !== false && entity.physicsBody === rec.bodyRef;
 }
 
-function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick,
-  ai = ownerAiRecord(entity) !== null, traffic = !!entity.data?.trafficRole) {
+function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick, pass) {
+  const ai = pass.retainedAi, traffic = pass.retainedTraffic;
   if (!ai && !traffic && rec._aiTick !== tick && rec._trafficTick !== tick) return;
   const wake = ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue);
   if (ai && wake) {
@@ -2097,31 +2084,103 @@ function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick,
 
 // Same-tick changes are published once per output list when the change
 // actually happens. Earlier changes stay visible to consumers later in the step.
-function ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWorld) {
-  const data = entity.data || EMPTY_FACT_BAG;
+function ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWorld, force = false) {
   const entityType = entity.type;
-  const isCraft = entityType === 'ship' || entityType === 'drone';
-  const ai = isCraft ? ownerAiRecord(entity) : null;
   runtime.classifyVisits++;
   owner.stats.evaluated++;
-  const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
+  const stamp = stampActivityBody(state, runtime, pass, ctx, entity, canWriteWorld);
   const scheduledWakeDue = pass.scheduledWakeDue === true;
   const imminent = ctx.imminentCollision === true;
   let partition = entity._physicsPartition;
-  const forcePart = rec.forcePartition === true || rec.bodyRef !== entity.physicsBody
+  const forcePart = force || rec.bodyRef !== entity.physicsBody
     || rec.type !== entityType || (partition !== 0 && partition !== 1 && partition !== 2);
   if (forcePart) partition = refreshPhysicsPartition(entity);
-  rec.forcePartition = false;
   ownerPublish(runtime, rec, entity, stamp, partition);
   rec.stamp = stamp;
   rec.life = occupantLifeOf(entity);
   rec.type = entityType;
-  rec.data = entity.data || null;
   rec.bodyRef = entity.physicsBody;
   rec.wall = null;
   rec.quietUntil = -1;
   armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue);
-  return scheduledWakeDue;
+  ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, state.tick | 0, pass);
+}
+
+// Keep the per-body loop independent of the producer journal and roster
+// reconciliation. A clean pass supplies a snapshot of candidates, otherwise
+// new lives appended to the live order are visited in this same walk.
+function sweepOwnerRecords(state, runtime, owner, pass, ctx, records, occupancy, boundary, sharedCheck, canWriteWorld) {
+  const { stats, passNo, forceParts: forcePartIds } = owner;
+  const select = records === owner.candidates;
+  const simTime = pass.simTime;
+  const tick = state.tick | 0;
+  let visits = 0, settled = 0, quiet = 0;
+  for (let i = 0; i < records.length; i++) {
+    const rec = records[i];
+    if (!rec.listed) continue;
+    if (!select && rec.wall && wallIsQuiet(owner, rec)) {
+      quiet++;
+      if (CLASSIFY_VERIFY && boundary) verifyOwnerSettled(runtime, pass, rec.entity, rec.entity.activity);
+      continue;
+    }
+    visits++;
+    const entity = rec.entity;
+    if (!entity || entity.alive === false || entity.id !== rec.id
+      || (occupancy && occupancy.get(rec.id) !== entity)) {
+      ownerRetire(runtime, owner, rec, false);
+      continue;
+    }
+    if (rec.life !== occupantLifeOf(entity)) {
+      // Restamped body: replace the stale admitted record with the current
+      // life instead of evaluating (or retaining) the previous life's stamp.
+      ownerRetire(runtime, owner, rec, false);
+      if (isPlainBoundBullet(entity)) { owner.shotOnly.add(entity); continue; }
+      const fresh = ownerEnsureRec(runtime, owner, entity);
+      fresh.queued = passNo;
+      if (select) ownerEvaluate(state, runtime, owner, pass, ctx, fresh, entity, canWriteWorld);
+      continue; // walk mode: the appended record is reached later in this iteration
+    }
+    if (entity.type === 'projectile' && isPlainBoundBullet(entity)) {
+      // Same-life ordinary-to-bound transition (the body was bound after
+      // admission, with no life change): the shotOnly lane owns plain
+      // bullets exclusively — seed, discovery and the journal drain all
+      // retire the ordinary record when taking shotOnly — so retire this
+      // record instead of evaluating/publishing it alongside shotOnly.
+      ownerRetire(runtime, owner, rec, false);
+      owner.shotOnly.add(entity);
+      continue;
+    }
+    const force = (forcePartIds.size > 0 && forcePartIds.has(rec.id))
+      || (!boundary && rec.bodyRef !== entity.physicsBody);
+    const dirty = force || rec.queued === passNo
+      || ownerRecDirty(runtime, pass, rec, entity, simTime, sharedCheck);
+    if (dirty) {
+      ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWorld, force);
+    } else {
+      settled++;
+      if (boundary) {
+        if (CLASSIFY_VERIFY) {
+          verifyOwnerSettled(runtime, pass, entity, entity.activity);
+          marginRetainStats.verified++;
+        }
+        const stamp = entity.activity;
+        if (stamp) {
+          stamp.lastObservedT = simTime;
+          if (isExactTier(stamp.simTier)) stamp.lastExactT = simTime;
+        }
+        rec.wall ??= entity.physicsBody?.dynamic === false && isFixedRoomWall(entity);
+        if (rec.wall && rec.settled) quietWall(owner, pass, rec);
+        else if (pass.retainedAi || pass.retainedTraffic) {
+          ownerSyncActive(state, runtime, rec, entity, false, tick, pass);
+        }
+      }
+    }
+  }
+  stats.recordVisits += visits;
+  stats.totalVisits += visits;
+  stats.settled += settled;
+  stats.quiet += quiet;
+  if (boundary) marginRetainStats.retained += settled;
 }
 
 function runActivityOwnerPass(state, runtime, owner, boundary) {
@@ -2144,16 +2203,20 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const ctx = prepareClassifyContext(runtime, player, simTime, origin, inputs.reach, inputs.facts);
   const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
 
-  // One journal for this pass, deduped by id: changed pin facts, collision-
-  // authority diffs, requests, withdrawals and spawn/type entries. The settle
-  // sweep consults it first, then the clock deadlines, then the shared inputs.
-  const journal = runtime._ownerJournal || (runtime._ownerJournal = new Map());
-  journal.clear();
-  const journalAdd = (id) => {
-    if (id == null || journal.has(id)) return;
-    journal.set(id, 1);
-    const named = owner.owners.get(id);
-    if (named) named.quietUntil = -1;
+  // Stamp the live record once at the write side. A sweep reads that flag
+  // directly instead of hashing each body id. A later admission (including
+  // an id recycled in this pass) always queues its own fresh record.
+  const passNo = ++owner.passNo;
+  let queued = 0;
+  const journalAdd = id => {
+    if (id == null) return;
+    const rec = owner.owners.get(id);
+    if (rec) {
+      if (rec.queued === passNo) return;
+      rec.queued = passNo;
+      rec.quietUntil = -1;
+    }
+    queued++;
   };
   const journalSink = { add: journalAdd };
 
@@ -2186,19 +2249,14 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   // their death/retire entries (or the boundary sweep); reclassify and
   // forced-partition candidates re-evaluate a live occupant. Owners
   // without an entity index cannot contradict occupancy and keep every id.
-  const idHasOccupant = (id) => !(state.entities && typeof state.entities.get === 'function')
-    || state.entities.get(id) != null;
+  const entities = typeof state.entities?.get === 'function' ? state.entities : null;
+  const idHasOccupant = id => !entities || entities.get(id) != null;
   if (runtime.forcePartitionIds?.size) {
     for (const id of runtime.forcePartitionIds) if (idHasOccupant(id)) { forcePartIds.add(id); journalAdd(id); }
     runtime.forcePartitionIds.clear();
   }
   if (runtime.requestedReclassifyIds.size) {
-    const requestedPass = runtime._reclassifyPassIds || (runtime._reclassifyPassIds = new Set());
-    requestedPass.clear();
-    for (const id of runtime.requestedReclassifyIds) {
-      requestedPass.add(id);
-      if (idHasOccupant(id)) journalAdd(id);
-    }
+    for (const id of runtime.requestedReclassifyIds) if (idHasOccupant(id)) journalAdd(id);
     runtime.requestedReclassifyIds.clear();
   }
   if (runtime.physicsInterestWithdrawals?.size) {
@@ -2212,11 +2270,10 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   // An entry that cannot be placed — no body, or its body is no longer the occupant
   // and nothing explains the current occupant — marks the tick uncovered and the
   // discovery below runs the full reconciliation instead of trusting the journal.
-  const entities = typeof state.entities?.get === 'function' ? state.entities : null;
   let journalUncovered = owner.journalUncoveredPending === true;
   owner.journalUncoveredPending = false;
   const pendingJournal = owner.journal.length ? owner.journal : EMPTY_OWNER_JOURNAL;
-  let shotsOnly = journal.size === 0;
+  let shotsOnly = queued === 0;
   if (pendingJournal.length) owner.journal = [];
   // Every id any entry touched. After the drain, each touched id's CURRENT
   // occupant must be accounted for (valid record under its current life, or
@@ -2319,12 +2376,11 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
       // discovery below (shotEvictedLiveOccupant) instead of stranding it
       // recordless until a boundary; dead/replaced evictions carry no such
       // need — their journal/occupancy accounting owns them.
-      if (!shot || shot.alive === false || !entities || entities.get(shot.id) !== shot
-        || !isPlainBoundBullet(shot)) {
-        if (shot && shot.alive !== false && entities && entities.get(shot.id) === shot
-          && !isPlainBoundBullet(shot)) shotEvictedLiveOccupant = true;
-        owner.shotOnly.delete(shot);
+      if (shot && shot.alive !== false && entities?.get(shot.id) === shot) {
+        if (isPlainBoundBullet(shot)) continue;
+        shotEvictedLiveOccupant = true;
       }
+      owner.shotOnly.delete(shot);
     }
   }
   // A same-size replacement can evade the count check below. Only IDs which
@@ -2368,7 +2424,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     owner.stats.totalVisits = (owner.stats.totalVisits | 0) + candidates.length;
     const profile = unstampedScanProfile;
     const start = profile ? nowNs() : 0;
-    const before = journal.size;
+    const before = queued;
     for (let i = 0; i < candidates.length; i++) {
       const entity = candidates[i];
       if (!entity || entity.alive === false || entity.id == null) continue;
@@ -2395,7 +2451,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     if (profile) {
       profile.scans++;
       profile.visits += candidates.length;
-      profile.candidates += journal.size - before;
+      profile.candidates += queued - before;
       getSimStepProfiler().record('activity.unstampedMembershipScan', nowNs() - start);
     }
   }
@@ -2404,120 +2460,32 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   owner.sourceEpoch = index?.laneEpoch;
   owner.lastListLength = list.length;
 
-  // Liveness + settle sweep. Boundary and non-clean passes walk every record
-  // (due clocks, local pin bits and retained stamps are re-read roster-wide).
-  // A clean journal-driven same-tick pass — no tick boundary, unchanged pass
-  // inputs, journal fully placed — visits only its candidates (pass journal
-  // ∪ forced partitions, in record-map order, plus every record the
-  // producer examination below finds HEAD-dirty). The examination candidates
-  // exactly the records the former full walk would have evaluated on this
-  // pass (due clocks and moved local bits), so deferral changes no outcome;
-  // anything else lands at the next boundary, as the former shared-check
-  // gate already deferred it within a tick. recordVisits counts every
-  // record either sweep path examines.
-  const producerPass = pendingJournal.length > 0;
+  const stats = owner.stats;
   const sharedCheck = boundary || inputs.changed || journalUncovered;
-  const visitRecord = (rec, evaluateReplacement) => {
-    const entity = rec.entity;
-    if (!entity || entity.alive === false || entity.id !== rec.id
-      || (!checkedOccupancy && entities && entities.get(rec.id) !== entity)) {
-      ownerRetire(runtime, owner, rec, false);
-      return;
-    }
-    if (rec.life !== occupantLifeOf(entity)) {
-      // Restamped body: replace the stale admitted record with the current
-      // life instead of evaluating (or retaining) the previous life's stamp.
-      ownerRetire(runtime, owner, rec, false);
-      if (isPlainBoundBullet(entity)) { owner.shotOnly.add(entity); return; }
-      const fresh = ownerEnsureRec(runtime, owner, entity);
-      journalAdd(entity.id);
-      if (evaluateReplacement) {
-        const scheduledWakeDue = ownerEvaluate(state, runtime, owner, pass, ctx, fresh, entity, canWriteWorld);
-        ownerSyncActive(state, runtime, fresh, entity, scheduledWakeDue, tick);
-      }
-      return; // walk mode: the appended record is reached later in this iteration
-    }
-    if (entity.type === 'projectile' && isPlainBoundBullet(entity)) {
-      // Same-life ordinary-to-bound transition (the body was bound after
-      // admission, with no life change): the shotOnly lane owns plain
-      // bullets exclusively — seed, discovery and the journal drain all
-      // retire the ordinary record when taking shotOnly — so retire this
-      // record instead of evaluating/publishing it alongside shotOnly.
-      ownerRetire(runtime, owner, rec, false);
-      owner.shotOnly.add(entity);
-      return;
-    }
-    const force = (forcePartIds.size > 0 && forcePartIds.has(rec.id))
-      || (!boundary && rec.bodyRef !== entity.physicsBody);
-    const dirty = force || (journal.size !== 0 && journal.has(rec.id))
-      || ownerRecDirty(runtime, pass, rec, entity, simTime, evaluateReplacement ? true : sharedCheck);
-    if (dirty) {
-      if (force) rec.forcePartition = true;
-      const scheduledWakeDue = ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWorld);
-      ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick);
-    } else {
-      owner.stats.settled++;
-      if (boundary) {
-        marginRetainStats.retained++;
-        if (CLASSIFY_VERIFY) {
-          verifyOwnerSettled(runtime, pass, entity, entity.activity);
-          marginRetainStats.verified++;
-        }
-        const stamp = entity.activity;
-        if (stamp) {
-          stamp.lastObservedT = simTime;
-          if (isExactTier(stamp.simTier)) stamp.lastExactT = simTime;
-        }
-        rec.wall ??= entity.physicsBody?.dynamic === false && isFixedRoomWall(entity);
-        if (rec.wall && rec.settled) quietWall(owner, pass, rec);
-        else if (pass.retainedAi || pass.retainedTraffic) {
-          ownerSyncActive(state, runtime, rec, entity, false, tick, pass.retainedAi, pass.retainedTraffic);
-        }
-      }
-    }
-  };
-  const cleanJournalPass = !boundary && !inputs.changed && !journalUncovered && producerPass;
-  if (cleanJournalPass) {
-    // Select in record order before evaluating anything. Evaluation can retire or append
-    // records. Quiet or dead records still need a visit when explicitly journaled.
-    const candidates = owner.candidates;
-    candidates.length = 0;
-    owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.records.size;
+  const select = !sharedCheck && pendingJournal.length > 0;
+  const records = select ? owner.candidates : owner.order;
+  if (select) {
+    // A clean producer pass samples direct writes before evaluating any
+    // candidate. A full boundary walks the live order, including new arrivals.
+    records.length = 0;
+    stats.totalVisits += owner.records.size;
     for (let i = 0; i < owner.order.length; i++) {
       const rec = owner.order[i];
       if (!rec.listed) continue;
-      if (!journal.size || !journal.has(rec.id)) {
-        // Due clocks and local pin writes (e.g. escort assignments) may have no event.
+      if (rec.queued !== passNo) {
         const entity = rec.entity;
-        if (wallIsQuiet(owner, rec) || !entity || entity.alive === false || entity.id !== rec.id
+        if ((rec.wall && wallIsQuiet(owner, rec)) || !entity || entity.alive === false || entity.id !== rec.id
           || (!checkedOccupancy && entities && entities.get(rec.id) !== entity)
           || !ownerRecDirty(runtime, pass, rec, entity, simTime, false, shotsOnly)) continue;
-        journalAdd(rec.id);
+        rec.queued = passNo;
+        rec.quietUntil = -1;
       }
-      if (owner.owners.get(rec.id) === rec) candidates.push(rec);
-    }
-    for (let i = 0; i < candidates.length; i++) {
-      const rec = candidates[i];
-      if (owner.owners.get(rec.id) !== rec) continue;
-      owner.stats.recordVisits++;
-      owner.stats.totalVisits = (owner.stats.totalVisits | 0) + 1;
-      visitRecord(rec, true);
-    }
-    candidates.length = 0;
-  } else {
-    for (let i = 0; i < owner.order.length; i++) {
-      const rec = owner.order[i];
-      if (!rec.listed) continue;
-      if (wallIsQuiet(owner, rec)) {
-        owner.stats.quiet++;
-        if (CLASSIFY_VERIFY && boundary) verifyOwnerSettled(runtime, pass, rec.entity, rec.entity.activity);
-        continue;
-      }
-      owner.stats.recordVisits++;
-      owner.stats.totalVisits = (owner.stats.totalVisits | 0) + 1;
-      visitRecord(rec, false);
+      records.push(rec);
     }
   }
+  sweepOwnerRecords(state, runtime, owner, pass, ctx, records, checkedOccupancy ? null : entities,
+    boundary, sharedCheck, canWriteWorld);
+  if (select) records.length = 0;
   compactOwnerOrder(owner);
 
   // Every lane removal requested during this sweep lands now, before any post-pass reader
@@ -2925,28 +2893,26 @@ function collectFacts(runtime, facts, playerId, ledger, stats) {
 }
 
 function leanEvaluate(state, runtime, lean, pass, ctx, rec, entity, canWriteWorld) {
-  const data = entity.data || EMPTY_FACT_BAG;
   const entityType = entity.type;
   const isCraft = entityType === 'ship' || entityType === 'drone';
-  const ai = isCraft ? ownerAiRecord(entity) : null;
   runtime.classifyVisits++;
   lean.stats.evaluated++;
-  const stamp = stampActivityBody(state, runtime, pass, ctx, entity, data, entityType, isCraft, ai, canWriteWorld);
+  const stamp = stampActivityBody(state, runtime, pass, ctx, entity, canWriteWorld);
   const scheduledWakeDue = pass.scheduledWakeDue;
   // Owner views are rebuilt every pass from bodies evaluated this pass. Every member is evaluated
   // every pass: craft never reuse a stamp, and traffic bodies never settle.
-  if (ai && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) runtime.activeAiEntities.push(entity);
-  if (data.trafficRole && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) {
-    runtime.activeTrafficEntities.push(entity);
+  const traffic = pass.retainedTraffic;
+  const ai = isCraft && pass.retainedAi;
+  if ((ai || traffic) && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) {
+    if (ai) runtime.activeAiEntities.push(entity);
+    if (traffic) runtime.activeTrafficEntities.push(entity);
   }
   let partition = entity._physicsPartition;
   if (partition !== 0 && partition !== 1 && partition !== 2) partition = refreshPhysicsPartition(entity);
   ownerPublish(runtime, rec, entity, stamp, partition, lean);
   rec.stamp = stamp;
-  rec.data = entity.data;
-  rec.flags = entity.flags;
   rec.type = entityType;
-  if (isCraft || data.trafficRole || entityType === 'projectile' || ownerAiRecord(entity)) rec.settled = false;
+  if (isCraft || traffic || entityType === 'projectile' || pass.retainedAi) rec.settled = false;
   else armSettle(pass, rec, entity, stamp, ctx.imminentCollision, scheduledWakeDue);
 }
 
@@ -3031,15 +2997,8 @@ function runLeanActivityPass(state, runtime, lean, reseed) {
   const dirty = lean.dirtyIds;
   dirty.clear();
   lean.facts.markChanged(dirty);
-  const requestedPass = runtime._reclassifyPassIds || (runtime._reclassifyPassIds = new Set());
-  requestedPass.clear();
-  if (runtime.requestedReclassifyIds.size) {
-    for (const id of runtime.requestedReclassifyIds) {
-      requestedPass.add(id);
-      dirty.add(id);
-    }
-    runtime.requestedReclassifyIds.clear();
-  }
+  for (const id of runtime.requestedReclassifyIds) dirty.add(id);
+  runtime.requestedReclassifyIds.clear();
   if (runtime.physicsInterestWithdrawals?.size) {
     for (const entity of runtime.physicsInterestWithdrawals) addId(dirty, entity && entity.id);
   }
@@ -3061,7 +3020,7 @@ function runLeanActivityPass(state, runtime, lean, reseed) {
       const prior = lean.owners.get(entity.id);
       if (prior !== undefined && prior.entity !== entity) leanRetire(lean, runtime, prior, true);
       rec = {
-        entity, id: entity.id, passNo: 0, stamp: null, data: null, flags: null,
+        entity, id: entity.id, passNo: 0, stamp: null,
         published: false, simTier: null, presentationTier: null, partition: 0, s3Mobile: false,
         settled: false, bands: 0, t: 0, untilT: 0, wakeAtT: 0,
         radius: 0, visual: 0, localBits: 0, type: null,
@@ -3248,7 +3207,7 @@ function consumeActivityWakesAtOwnerBoundary(state, runtime) {
     const recId = data.worldRecordId;
     const durable = recId && bag ? bag[recId] : null;
     const durableDue = durableWakeDue(durable, simTime);
-    const liveDue = liveWakeDue(entity, simTime);
+    const liveDue = liveWakeDue(entity, simTime, data, ownerAiRecord(entity, data));
     if (!durableDue && liveDue == null) continue;
     const source = durableDue
       ? durable

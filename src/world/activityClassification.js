@@ -151,6 +151,22 @@ export function normalizePinReasons(list, scratch = null) {
   return out;
 }
 
+// A job is not always a pin. Test the ordinary local flags before
+// consulting the live convoy lease, which can change without an event.
+const NAMED_SLOT = /[a-z]/i;
+export function hasMissionPin(entity, data, flags, ai, state) {
+  if (flags?.missionPinned) return true;
+  if (!data) return false;
+  if (data.missionPinned || data.missionId || data.missionTag || data.activityActorSlotId
+      || data.transitCritical === true || data.predationRole || data.freightCustodyPersistence
+      || data.freightCustody) return true;
+  const slot = data.activityObjectSlotId;
+  if (typeof slot === 'string' && NAMED_SLOT.test(slot)) return true;
+  if (ai && (ai.securityTargetId != null || ai.witnessRole != null || ai.predationRole || ai.predationStatus
+      || (typeof ai.spawnContext === 'string' && ai.spawnContext.includes('zone_hostile')))) return true;
+  return !!data.jobId && !isRoutineConvoy(entity, state);
+}
+
 /**
  * Collect explicit pins. Never infers independently from unrelated systems —
  * callers pass the facts they already own.
@@ -175,18 +191,8 @@ export function resolvePins(entity, context = {}) {
   if (context.hailOrConversation === true) pins.push(PIN_REASON.HAIL_OR_SCRIPTED_CONVERSATION);
   if (context.hostileAggro === true) pins.push(PIN_REASON.HOSTILE_AGGRO);
   if (context.imminentCollision === true) pins.push(PIN_REASON.IMMINENT_COLLISION);
-  if (context.missionCritical === true || (context.missionCriticalResolved !== true && (flags?.missionPinned || (d && (
-    d.missionPinned || d.missionId || d.missionTag || (d.jobId && !isRoutineConvoy(entity, context.state))
-    // A live convoy's transit cast is mission-critical from data alone — the run must
-    // physically complete regardless of the owner's context fill (check §J).
-    || d.transitCritical === true
-    || d.activityActorSlotId
-    || (typeof d.activityObjectSlotId === 'string' && /[a-z]/i.test(d.activityObjectSlotId))
-    || d.predationRole || ai?.predationRole || ai?.predationStatus
-    || d.freightCustodyPersistence || d.freightCustody
-    || (typeof ai?.spawnContext === 'string' && ai.spawnContext.includes('zone_hostile'))
-    // A law response must remain exact while pursuing an aggressor or holding a wreck.
-    || (ai && (ai.securityTargetId != null || ai.witnessRole != null))))))) {
+  if (context.missionCritical === true
+      || (context.missionCriticalResolved !== true && hasMissionPin(entity, d, flags, ai, context.state))) {
     pins.push(PIN_REASON.MISSION_CRITICAL);
   }
   if (context.physicalInterest === true) pins.push(PIN_REASON.PHYSICAL_INTEREST);
