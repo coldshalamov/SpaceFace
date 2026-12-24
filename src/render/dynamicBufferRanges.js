@@ -606,80 +606,108 @@ class UploadRanges {
   }
 }
 
-// Direct draws own one publisher per backing store. The shadow records the last
-// submitted values, including writes still owed by an offscreen or refused draw.
-// Batch textures also travel through inline uniforms, so every changed publish
-// advances the version even when a texture upload is still outstanding.
-export function createBufferPublisher(buffer, textureItemSize = 4) {
+// A direct producer that already compares against the packed GPU rows can
+// queue the writes as it goes. No second copy or rescan of the carrier.
+// Ranges survive skipped draws. Each flush still advances the version because
+// small batches can also be read through inline uniforms before a texture draw.
+export function createRowPublisher(buffer, stride = bufferItemSize(buffer), initialize) {
   const texture = buffer.isDataTexture === true;
-  const itemSize = texture ? textureItemSize : bufferItemSize(buffer);
-  let data = texture ? buffer.image.data : buffer.array;
-  let width = texture ? buffer.image.width * 4 : Infinity;
-  let shadow = new data.constructor(data.length);
-  let initialized = false;
-  let full = false;
   const ranges = buffer.updateRanges;
-  const spans = new UploadRanges(ranges);
+  const pending = new UploadRanges(ranges);
   const previous = texture ? buffer.onUpdate : buffer.onUploadCallback;
+  let full = texture, dirty = false;
+
   function uploaded(source) {
-    // bufferData / fresh texture storage always takes the entire backing store.
-    // It can be the first contact, before a producer has changed a single row.
-    if (!initialized) {
-      shadow.set(data);
-      initialized = true;
-    }
     ranges.length = 0;
     full = false;
+    initialize?.();
     if (texture) previous?.call(buffer, source);
     else previous?.call(buffer);
   }
   if (texture) buffer.onUpdate = uploaded;
   else buffer.onUpload(uploaded);
 
-  function queue(start, end) {
-    if (!full) full = !spans.add(start, end, width);
+  function mark(first, count = 1) {
+    if (count <= 0) return;
+    dirty = true;
+    if (full) return;
+    let start = first * stride;
+    let end = start + count * stride;
+    const width = texture ? buffer.image.width * 4 : Infinity;
+    if (texture) {
+      start -= start % 4;
+      end = Math.ceil(end / 4) * 4;
+    }
+    const last = ranges[ranges.length - 1];
+    // Streaming adjacent actors is the common case. A pending range on
+    // another scanline still needs a separate texture region.
+    if (last && last.start + last.count === start &&
+        (!texture || end <= (Math.floor(last.start / width) + 1) * width)) {
+      last.count += end - start;
+      return;
+    }
+    while (start < end) {
+      const next = texture ? Math.min(end, (Math.floor(start / width) + 1) * width) : end;
+      if (!pending.add(start, next, width)) { full = true; break; }
+      start = next;
+    }
   }
 
+  function flush() {
+    if (!dirty) return;
+    buffer.needsUpdate = true;
+    dirty = false;
+  }
+
+  function replace() {
+    ranges.length = 0;
+    full = texture;
+  }
+  return { mark, flush, replace };
+}
+
+// Legacy producers that only know a candidate interval compare the submitted
+// attributes once. An offscreen write stays queued in the same range list.
+export function createBufferPublisher(buffer, textureItemSize = 4) {
+  const texture = buffer.isDataTexture === true;
+  const itemSize = texture ? textureItemSize : bufferItemSize(buffer);
+  let data = texture ? buffer.image.data : buffer.array;
+  let width = texture && buffer.image.width;
+  let shadow;
+  const rows = createRowPublisher(buffer, 1, () => { shadow ??= data.slice(); });
   return function publish(first, count) {
     if (count <= 0) return 0;
-    const array = texture ? buffer.image.data : buffer.array;
-    if (array !== data || (texture && buffer.image.width * 4 !== width)) {
-      data = array;
-      width = texture ? buffer.image.width * 4 : Infinity;
-      shadow = new data.constructor(data.length);
-      initialized = false;
+    const next = texture ? buffer.image.data : buffer.array;
+    if (next !== data || (texture && buffer.image.width !== width)) {
+      data = next;
+      width = texture && buffer.image.width;
+      rows.replace();
+      shadow = null;
     }
-    if (!initialized) {
-      shadow.set(data);
-      initialized = true;
-      full = texture;
-      ranges.length = 0;
-      // Attribute storage may already be in use before the publisher is
-      // attached. Keep the producer's initial active interval in that case.
-      if (!texture) queue(first * itemSize, Math.min(data.length, (first + count) * itemSize));
+    let start = first * itemSize;
+    const end = Math.min(data.length, start + count * itemSize);
+    if (!shadow) {
+      shadow = data.slice();
+      rows.mark(start, end - start);
     } else {
-      let lo = first * itemSize;
-      let end = Math.min(data.length, lo + count * itemSize);
-      while (lo < end && data[lo] === shadow[lo]) ++lo;
-      if (lo >= end) return 0;
-      while (data[end - 1] === shadow[end - 1]) --end;
-      let start = lo, last = lo;
-      let boundary = texture ? (Math.floor(lo / width) + 1) * width : Infinity;
-      for (let i = lo; i < end; ++i) {
+      while (start < end && data[start] === shadow[start]) ++start;
+      if (start >= end) return 0;
+      let last = start;
+      for (let i = start; i < end; ++i) {
         if (data[i] === shadow[i]) continue;
-        if (!full && (i >= boundary || i - last > MERGE_GAP + 1)) {
-          queue(start, last + 1);
+        if (i - last > MERGE_GAP + 1) {
+          rows.mark(start, last + 1 - start);
           start = i;
-          if (texture) boundary = (Math.floor(i / width) + 1) * width;
         }
         shadow[i] = data[i];
         last = i;
       }
-      queue(start, end);
+      rows.mark(start, last + 1 - start);
     }
-    buffer.needsUpdate = true;
-    if (full) return data.byteLength;
+    rows.flush();
     let components = 0;
+    const ranges = buffer.updateRanges;
+    if (texture && !ranges.length) return data.byteLength;
     for (let i = 0; i < ranges.length; ++i) components += ranges[i].count;
     return components * data.BYTES_PER_ELEMENT;
   };

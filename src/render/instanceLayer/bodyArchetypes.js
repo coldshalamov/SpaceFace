@@ -1198,12 +1198,11 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
       }
       let total = written;
       if (carrier) {
-        if (flying) range.poseStart = Math.min(range.poseStart, total);
         for (let g = 0; g < flying; g++) {
           ghostPart.multiplyMatrices(composeGhostMatrix(ghosts[g], origin), range.localMatrix);
           mesh.setMatrixAt(total++, ghostPart);
         }
-        if (flying) range.poseEnd = total;
+        if (flying) range.poses.mark(written, flying);
         stats.chips = written + ghostCount;
       }
       range.publish(total);

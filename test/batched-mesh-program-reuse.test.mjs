@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from '../vendor/three.module.js';
 import { writeCrowdPart } from '../src/render/instanceLayer/instanceLayer.js';
+import { createRowPublisher } from '../src/render/dynamicBufferRanges.js';
 
 const renderer = readFileSync(new URL('../vendor/three.module.js', import.meta.url), 'utf8');
 test('changing the batch colour layout selects a program exactly once in either direction', () => {
@@ -62,7 +63,8 @@ test('hull parts share batch-space bounds across passes while each camera culls 
 
   const matrixWorld = new THREE.Matrix4().makeTranslation(20, 0, 0);
   writeCrowdPart(mesh, 0, {
-    range: { revision: 1, poseStart: Infinity, poseEnd: 0 }, revision: 1, poseChanged: true, leaf: { matrixWorld },
+    range: { revision: 1, poses: createRowPublisher(mesh._matricesTexture, 16) },
+    revision: 1, poseChanged: true, leaf: { matrixWorld },
   });
   assert.deepEqual(ids(), []);
   assert.deepEqual(ids(true), [0, 1]);

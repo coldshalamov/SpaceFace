@@ -37,7 +37,7 @@ import { composePoseOffset } from './poseOffsets.js';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
-  createBufferPublisher,
+  createRowPublisher,
   markDynamicBufferItems,
   registerDynamicBufferOwner,
   releaseDynamicBufferOwner,
@@ -100,7 +100,7 @@ function createSurfaceCarrier(geometries, carrier, lease, capacity) {
     });
     const mesh = new THREE.InstancedMesh(geometry, finish.material, capacity);
     registerPackageGeometryView(geometries[0], mesh);
-    mesh[surfaceStream] = { values, finish, publish: createBufferPublisher(buffer) };
+    mesh[surfaceStream] = { values, finish, finishes: createRowPublisher(buffer) };
     return mesh;
   }
   let vertices = 0, indices = 0;
@@ -124,8 +124,8 @@ function createSurfaceCarrier(geometries, carrier, lease, capacity) {
   mesh._sfBatchBounds = [];
   mesh[surfaceStream] = {
     values, finish, count: 1,
-    publish: createBufferPublisher(palette, SURFACE_STRIDE),
-    publishPoses: createBufferPublisher(mesh._matricesTexture, MAT),
+    finishes: createRowPublisher(palette, SURFACE_STRIDE),
+    poses: createRowPublisher(mesh._matricesTexture, MAT),
   };
   return mesh;
 }
@@ -170,12 +170,10 @@ export function writeCrowdPart(mesh, slot, row) {
     const gain = Math.fround(1 + row.pulseIntensity / range.pulse.emissiveIntensity);
     if (row.revision !== range.revision || mesh.instanceColor.getZ(slot) !== gain) {
       mesh.instanceColor.setXYZ(slot, 1, -1, gain);
-      range.finishStart = Math.min(range.finishStart, slot);
-      range.finishEnd = Math.max(range.finishEnd, slot + 1);
+      range.finishes.mark(slot);
     }
   } else if (stream && writeSurface(stream.values, slot, row)) {
-    range.finishStart = Math.min(range.finishStart, slot);
-    range.finishEnd = Math.max(range.finishEnd, slot + 1);
+    range.finishes.mark(slot);
   }
   // A swap-delete or carrier replacement invalidates the old seat even
   // when the actor's matrix itself did not move.
@@ -186,8 +184,7 @@ export function writeCrowdPart(mesh, slot, row) {
   }
   if (!reseated && !row.poseChanged) return;
   row.revision = range.revision;
-  range.poseStart = Math.min(range.poseStart, slot);
-  range.poseEnd = Math.max(range.poseEnd, slot + 1);
+  range.poses.mark(slot);
   if (mesh.isBatchedMesh) {
     row.leaf.matrixWorld.toArray(mesh._matricesTexture.image.data, slot * MAT);
     const bound = mesh._sfBatchBounds[slot];
@@ -203,11 +200,10 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     ?? surfaceCarrier(createSurfaceResolver()(material, geometry), surfaces.length > 1));
   const range = {
     geometry, material, label, mesh: null, pending: null, capacity: 0,
-    publishMatrices: null, publishColors: null, rows: [],
+    poses: null, finishes: null, rows: [],
     cast: options.cast, receive: options.receive, order: options.order,
     pulse: options.pulse, chip: options.chip, surface: !!surfaces, localMatrix: options.localMatrix,
     lastUse: 0, refs: 0, pins: 0, retryAt: 0, active: false, revision: 0,
-    poseStart: Infinity, poseEnd: 0, finishStart: Infinity, finishEnd: 0,
   };
 
   function retire(mesh) {
@@ -354,9 +350,9 @@ export function createCrowdRange(scene, geometry, material, label, options) {
       range.mesh.count = 0;
       range.pending = null;
       range.capacity = range.mesh.maxInstanceCount ?? range.mesh.instanceMatrix.count;
-      range.publishMatrices = range.mesh[surfaceStream]?.publishPoses
-        || createBufferPublisher(range.mesh.instanceMatrix);
-      range.publishColors = range.pulse ? createBufferPublisher(range.mesh.instanceColor) : null;
+      const stream = range.mesh[surfaceStream];
+      range.poses = stream?.poses ?? createRowPublisher(range.mesh.instanceMatrix);
+      range.finishes = stream?.finishes ?? (range.pulse ? createRowPublisher(range.mesh.instanceColor) : null);
     }
     return ready(range.mesh) ? range.capacity : 0;
   };
@@ -374,15 +370,10 @@ export function createCrowdRange(scene, geometry, material, label, options) {
       stream.count = count;
     }
     if (mesh.visible !== (count > 0)) mesh.visible = count > 0;
-    if (count && range.finishStart < range.finishEnd) {
-      const publish = stream?.publish ?? range.publishColors;
-      publish(range.finishStart, range.finishEnd - range.finishStart);
+    if (count) {
+      range.finishes?.flush();
+      range.poses.flush();
     }
-    if (count && range.poseStart < range.poseEnd) {
-      range.publishMatrices(range.poseStart, range.poseEnd - range.poseStart);
-    }
-    range.poseStart = range.finishStart = Infinity;
-    range.poseEnd = range.finishEnd = 0;
   };
 
   range.dispose = () => {
@@ -390,7 +381,7 @@ export function createCrowdRange(scene, geometry, material, label, options) {
     retire(range.pending);
     retire(range.mesh);
     range.mesh = range.pending = null;
-    range.publishMatrices = range.publishColors = null;
+    range.poses = range.finishes = null;
     range.active = false;
     range.capacity = range.retryAt = 0;
     range.rows.length = 0;
