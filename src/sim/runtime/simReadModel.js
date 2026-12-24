@@ -2002,167 +2002,29 @@ function isPlainAsciiJsonString(str) {
 }
 
 export function writeDomainSignature(value, parts, seen) {
-  if (value === null) {
-    parts.push('null');
-    return;
-  }
-  const t = typeof value;
-  if (t === 'number') {
-    parts.push('n:', Object.is(value, -0) ? '-0' : String(value));
-    return;
-  }
-  if (t === 'string') {
-    if (isPlainAsciiJsonString(value)) parts.push('s:"', value, '"');
-    else parts.push('s:', JSON.stringify(value));
-    return;
-  }
-  if (t === 'boolean') {
-    parts.push('b:', String(value));
-    return;
-  }
-  if (t === 'bigint') {
-    parts.push('g:', String(value));
-    return;
-  }
-  if (t !== 'object') {
-    parts.push(SIG_OPAQUE);
-    return;
-  }
-  if (seen.has(value)) {
-    parts.push(SIG_CYCLE);
-    return;
-  }
-  if (Array.isArray(value)) {
-    seen.add(value);
-    parts.push('a:[');
-    for (let i = 0; i < value.length; i++) {
-      if (i) parts.push(',');
-      writeDomainSignature(value[i], parts, seen);
-    }
-    parts.push(']');
-    seen.delete(value);
-    return;
-  }
-  if (value instanceof Map) {
-    seen.add(value);
-    const entries = [];
-    for (const [k, v] of value) {
-      const keyParts = [];
-      writeDomainSignature(k, keyParts, seen);
-      entries.push([keyParts.join(''), v]);
-    }
-    entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-    parts.push('m:{');
-    for (let i = 0; i < entries.length; i++) {
-      if (i) parts.push(',');
-      parts.push(entries[i][0], '=>');
-      writeDomainSignature(entries[i][1], parts, seen);
-    }
-    parts.push('}');
-    seen.delete(value);
-    return;
-  }
-  if (value instanceof Set) {
-    seen.add(value);
-    const sigs = [];
-    for (const item of value) {
-      const itemParts = [];
-      writeDomainSignature(item, itemParts, seen);
-      sigs.push(itemParts.join(''));
-    }
-    sigs.sort();
-    parts.push('e:{', sigs.join(','), '}');
-    seen.delete(value);
-    return;
-  }
-  if (value instanceof Date) {
-    parts.push('d:', String(value.getTime()));
-    return;
-  }
-  if (value instanceof RegExp) {
-    parts.push('r:', value.source, '/', value.flags);
-    return;
-  }
-  if (ArrayBuffer.isView(value)) {
-    if (value instanceof DataView) {
-      parts.push('y:DataView:[', String(value.byteLength), ']');
-      return;
-    }
-    parts.push('y:', value.constructor.name, ':[');
-    for (let i = 0; i < value.length; i++) {
-      if (i) parts.push(',');
-      writeDomainSignature(value[i], parts, seen);
-    }
-    parts.push(']');
-    return;
-  }
-  seen.add(value);
-  const keys = Object.keys(value);
-  const n = keys.length;
-  if (n === 0) {
-    parts.push('o:{}');
-    seen.delete(value);
-    return;
-  }
-  if (n === 1) {
-    const k = keys[0];
-    parts.push('o:{');
-    if (isPlainAsciiJsonString(k)) parts.push('"', k, '"=');
-    else parts.push(JSON.stringify(k), '=');
-    let field;
-    try { field = value[k]; } catch (_) { field = undefined; }
-    writeDomainSignature(field, parts, seen);
-    parts.push('}');
-    seen.delete(value);
-    return;
-  }
-  if (n === 2) {
-    let k0 = keys[0], k1 = keys[1];
-    if (k0 > k1) { const tmp = k0; k0 = k1; k1 = tmp; }
-    parts.push('o:{');
-    if (isPlainAsciiJsonString(k0)) parts.push('"', k0, '"=');
-    else parts.push(JSON.stringify(k0), '=');
-    let f0;
-    try { f0 = value[k0]; } catch (_) { f0 = undefined; }
-    writeDomainSignature(f0, parts, seen);
-    parts.push(',');
-    if (isPlainAsciiJsonString(k1)) parts.push('"', k1, '"=');
-    else parts.push(JSON.stringify(k1), '=');
-    let f1;
-    try { f1 = value[k1]; } catch (_) { f1 = undefined; }
-    writeDomainSignature(f1, parts, seen);
-    parts.push('}');
-    seen.delete(value);
-    return;
-  }
-  let sorted = true;
-  for (let i = 1; i < n; i++) {
-    if (keys[i - 1] > keys[i]) { sorted = false; break; }
-  }
-  if (!sorted) keys.sort();
-  parts.push('o:{');
-  for (let i = 0; i < n; i++) {
-    if (i) parts.push(',');
-    const k = keys[i];
-    if (isPlainAsciiJsonString(k)) parts.push('"', k, '"=');
-    else parts.push(JSON.stringify(k), '=');
-    let field;
-    try {
-      field = value[k];
-    } catch (_) {
-      field = undefined; // throwing getter — opaque leaf
-    }
-    writeDomainSignature(field, parts, seen);
-  }
-  parts.push('}');
-  seen.delete(value);
+  writeCanonical(value, { output: parts, seen, parts: [], shapes: [] });
 }
 
+// Worker replies stream straight into the hash. Probes and sorted Map/Set
+// keys request the exact same tokens as text, never a second encoding.
 function createDomainHashScratch() {
-  return { h1: 0, h2: 0, h3: 0, len: 0, seen: new Set(), parts: [] };
+  // Only ancestors count as cycles. The live stack is usually two or
+  // three entries, so reuse it instead of adding and deleting Set nodes.
+  const stack = [];
+  const seen = {
+    has(value) { return stack.includes(value); },
+    add(value) { stack.push(value); },
+    delete() { stack.pop(); },
+    clear() { stack.length = 0; },
+  };
+  return { h1: 0, h2: 0, h3: 0, len: 0, seen, parts: [], shapes: [], output: null };
 }
 
-function feedDomainHashStr(ctx, str) {
+function feedToken(ctx, str) {
+  if (ctx.output) {
+    ctx.output.push(str);
+    return;
+  }
   const n = str.length;
   ctx.len += n;
   let h1 = ctx.h1;
@@ -2181,63 +2043,63 @@ function feedDomainHashStr(ctx, str) {
 
 function feedDomainKey(ctx, key) {
   if (isPlainAsciiJsonString(key)) {
-    feedDomainHashStr(ctx, '"');
-    feedDomainHashStr(ctx, key);
-    feedDomainHashStr(ctx, '"=');
+    feedToken(ctx, '"');
+    feedToken(ctx, key);
+    feedToken(ctx, '"=');
   } else {
-    feedDomainHashStr(ctx, JSON.stringify(key));
-    feedDomainHashStr(ctx, '=');
+    feedToken(ctx, JSON.stringify(key));
+    feedToken(ctx, '=');
   }
 }
 
-function hashDomainWrite(value, ctx) {
+function writeCanonical(value, ctx) {
   if (value === null) {
-    feedDomainHashStr(ctx, 'null');
+    feedToken(ctx, 'null');
     return;
   }
   const t = typeof value;
   if (t === 'number') {
-    feedDomainHashStr(ctx, 'n:');
-    feedDomainHashStr(ctx, Object.is(value, -0) ? '-0' : String(value));
+    feedToken(ctx, 'n:');
+    feedToken(ctx, Object.is(value, -0) ? '-0' : String(value));
     return;
   }
   if (t === 'string') {
     if (isPlainAsciiJsonString(value)) {
-      feedDomainHashStr(ctx, 's:"');
-      feedDomainHashStr(ctx, value);
-      feedDomainHashStr(ctx, '"');
+      feedToken(ctx, 's:"');
+      feedToken(ctx, value);
+      feedToken(ctx, '"');
     } else {
-      feedDomainHashStr(ctx, 's:');
-      feedDomainHashStr(ctx, JSON.stringify(value));
+      feedToken(ctx, 's:');
+      feedToken(ctx, JSON.stringify(value));
     }
     return;
   }
   if (t === 'boolean') {
-    feedDomainHashStr(ctx, value ? 'b:true' : 'b:false');
+    feedToken(ctx, value ? 'b:true' : 'b:false');
     return;
   }
   if (t === 'bigint') {
-    feedDomainHashStr(ctx, 'g:');
-    feedDomainHashStr(ctx, String(value));
+    feedToken(ctx, 'g:');
+    feedToken(ctx, String(value));
     return;
   }
   if (t !== 'object') {
-    feedDomainHashStr(ctx, SIG_OPAQUE);
+    feedToken(ctx, SIG_OPAQUE);
     return;
   }
   const seen = ctx.seen;
   if (seen.has(value)) {
-    feedDomainHashStr(ctx, SIG_CYCLE);
+    feedToken(ctx, SIG_CYCLE);
     return;
   }
   if (Array.isArray(value)) {
     seen.add(value);
-    feedDomainHashStr(ctx, 'a:[');
+    feedToken(ctx, 'a:[');
     for (let i = 0; i < value.length; i++) {
-      if (i) feedDomainHashStr(ctx, ',');
-      hashDomainWrite(value[i], ctx);
+      if (i) feedToken(ctx, ',');
+      writeCanonical(value[i], ctx);
     }
-    feedDomainHashStr(ctx, ']');
+    feedToken(ctx, ']');
     seen.delete(value);
     return;
   }
@@ -2251,14 +2113,14 @@ function hashDomainWrite(value, ctx) {
       entries.push([keyParts.join(''), v]);
     }
     entries.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-    feedDomainHashStr(ctx, 'm:{');
+    feedToken(ctx, 'm:{');
     for (let i = 0; i < entries.length; i++) {
-      if (i) feedDomainHashStr(ctx, ',');
-      feedDomainHashStr(ctx, entries[i][0]);
-      feedDomainHashStr(ctx, '=>');
-      hashDomainWrite(entries[i][1], ctx);
+      if (i) feedToken(ctx, ',');
+      feedToken(ctx, entries[i][0]);
+      feedToken(ctx, '=>');
+      writeCanonical(entries[i][1], ctx);
     }
-    feedDomainHashStr(ctx, '}');
+    feedToken(ctx, '}');
     seen.delete(value);
     return;
   }
@@ -2272,95 +2134,84 @@ function hashDomainWrite(value, ctx) {
       sigs.push(itemParts.join(''));
     }
     sigs.sort();
-    feedDomainHashStr(ctx, 'e:{');
+    feedToken(ctx, 'e:{');
     for (let i = 0; i < sigs.length; i++) {
-      if (i) feedDomainHashStr(ctx, ',');
-      feedDomainHashStr(ctx, sigs[i]);
+      if (i) feedToken(ctx, ',');
+      feedToken(ctx, sigs[i]);
     }
-    feedDomainHashStr(ctx, '}');
+    feedToken(ctx, '}');
     seen.delete(value);
     return;
   }
   if (value instanceof Date) {
-    feedDomainHashStr(ctx, 'd:');
-    feedDomainHashStr(ctx, String(value.getTime()));
+    feedToken(ctx, 'd:');
+    feedToken(ctx, String(value.getTime()));
     return;
   }
   if (value instanceof RegExp) {
-    feedDomainHashStr(ctx, 'r:');
-    feedDomainHashStr(ctx, value.source);
-    feedDomainHashStr(ctx, '/');
-    feedDomainHashStr(ctx, value.flags);
+    feedToken(ctx, 'r:');
+    feedToken(ctx, value.source);
+    feedToken(ctx, '/');
+    feedToken(ctx, value.flags);
     return;
   }
   if (ArrayBuffer.isView(value)) {
     if (value instanceof DataView) {
-      feedDomainHashStr(ctx, 'y:DataView:[');
-      feedDomainHashStr(ctx, String(value.byteLength));
-      feedDomainHashStr(ctx, ']');
+      feedToken(ctx, 'y:DataView:[');
+      feedToken(ctx, String(value.byteLength));
+      feedToken(ctx, ']');
       return;
     }
-    feedDomainHashStr(ctx, 'y:');
-    feedDomainHashStr(ctx, value.constructor.name);
-    feedDomainHashStr(ctx, ':[');
+    feedToken(ctx, 'y:');
+    feedToken(ctx, value.constructor.name);
+    feedToken(ctx, ':[');
     for (let i = 0; i < value.length; i++) {
-      if (i) feedDomainHashStr(ctx, ',');
-      hashDomainWrite(value[i], ctx);
+      if (i) feedToken(ctx, ',');
+      writeCanonical(value[i], ctx);
     }
-    feedDomainHashStr(ctx, ']');
+    feedToken(ctx, ']');
     return;
   }
   seen.add(value);
-  const keys = Object.keys(value);
-  const n = keys.length;
-  if (n === 0) {
-    feedDomainHashStr(ctx, 'o:{}');
-    seen.delete(value);
-    return;
+  const fields = Object.keys(value);
+  const n = fields.length;
+  let keys = fields, tokens = null;
+  // Adjacent records usually share a schema. Bound the cache to one small
+  // shape per width and verify every field before reusing a sorted key order.
+  // It holds strings only, never an owner object or a previous field value.
+  if (n > 0 && n <= 48) {
+    const shape = ctx.shapes[n];
+    let i = 0;
+    if (shape) while (i < n && fields[i] === shape.fields[i]) i++;
+    if (i === n) {
+      if (!shape.tokens) {
+        shape.keys = fields.sort();
+        shape.tokens = fields.map((k, j) => (j ? ',' : 'o:{') + JSON.stringify(k) + '=');
+      }
+      keys = shape.keys;
+      tokens = shape.tokens;
+    } else {
+      // Compile only after a repeat. Dynamic dictionaries still take the
+      // ordinary canonical path without allocating escaped tokens.
+      ctx.shapes[n] = { fields: fields.slice(), keys: null, tokens: null };
+    }
   }
-  if (n === 1) {
-    const k = keys[0];
-    feedDomainHashStr(ctx, 'o:{');
-    feedDomainKey(ctx, k);
-    let field;
-    try { field = value[k]; } catch (_) { field = undefined; }
-    hashDomainWrite(field, ctx);
-    feedDomainHashStr(ctx, '}');
-    seen.delete(value);
-    return;
+  if (!tokens) {
+    if (n > 1) keys.sort();
+    feedToken(ctx, 'o:{');
   }
-  if (n === 2) {
-    let k0 = keys[0], k1 = keys[1];
-    if (k0 > k1) { const tmp = k0; k0 = k1; k1 = tmp; }
-    feedDomainHashStr(ctx, 'o:{');
-    feedDomainKey(ctx, k0);
-    let f0;
-    try { f0 = value[k0]; } catch (_) { f0 = undefined; }
-    hashDomainWrite(f0, ctx);
-    feedDomainHashStr(ctx, ',');
-    feedDomainKey(ctx, k1);
-    let f1;
-    try { f1 = value[k1]; } catch (_) { f1 = undefined; }
-    hashDomainWrite(f1, ctx);
-    feedDomainHashStr(ctx, '}');
-    seen.delete(value);
-    return;
-  }
-  let sorted = true;
-  for (let i = 1; i < n; i++) {
-    if (keys[i - 1] > keys[i]) { sorted = false; break; }
-  }
-  if (!sorted) keys.sort();
-  feedDomainHashStr(ctx, 'o:{');
   for (let i = 0; i < n; i++) {
-    if (i) feedDomainHashStr(ctx, ',');
     const k = keys[i];
-    feedDomainKey(ctx, k);
+    if (tokens) feedToken(ctx, tokens[i]);
+    else {
+      if (i) feedToken(ctx, ',');
+      feedDomainKey(ctx, k);
+    }
     let field;
     try { field = value[k]; } catch (_) { field = undefined; }
-    hashDomainWrite(field, ctx);
+    writeCanonical(field, ctx);
   }
-  feedDomainHashStr(ctx, '}');
+  feedToken(ctx, '}');
   seen.delete(value);
 }
 
@@ -2370,7 +2221,7 @@ function hashDomainValue(value, scratch) {
   scratch.h3 = 0x27d4eb2d | 0;
   scratch.len = 0;
   scratch.seen.clear();
-  hashDomainWrite(value, scratch);
+  writeCanonical(value, scratch);
   return scratch;
 }
 
@@ -2595,7 +2446,7 @@ export function createDomainDiffer(options = {}) {
   const rootAliasSegs = new Array(DOMAIN_MIRROR_KEYS.length);
   const sigScratch = {};
   const hashScratch = createDomainHashScratch();
-  const cloneScratch = {};
+  const cloneScratch = new Map();
   let nextSlot = 0;
   // Probe slot table: leaf paths interned to stable integer slots so the
   // per-tick probe ships [slot, digest] pairs instead of path strings.
@@ -2953,13 +2804,13 @@ export function createDomainDiffer(options = {}) {
       node.signature = null;
       node.digest = probeEnabled ? domainSigDigest(canonicalSignature(pv, sigScratch)) : null;
       node.probeChanged = true;
-      // One clone graph per diff pass (cloneScratch.seen is rebuilt in diff):
+      // One clone graph per diff pass (the map is cleared at publication):
       // a live subtree shipped under two paths in this pass — the missions
       // leaf and missions.active, say — is cloned once and shared between
       // this pass's updates. The seen map never survives the pass, so
       // mutated-in-place content is re-cloned next pass and clones never
       // alias across publications; each clone stays detached from live state.
-      updates.push({ segs, v: cloneDomainValue(pv, cloneScratch.seen), bytes: sigLen });
+      updates.push({ segs, v: cloneDomainValue(pv, cloneScratch), bytes: sigLen });
       stats.shipBytes += sigLen;
       stats.ships++;
       if (sigLen > DOMAIN_SHIP_CAP_BYTES && stats.oversize.length < 32) {
@@ -3014,9 +2865,8 @@ export function createDomainDiffer(options = {}) {
       const start = nowNs();
       const updates = [];
       const stats = { shipBytes: 0, ships: 0, signedBytes: 0, oversize: [] };
-      // Fresh clone graph per pass (see the clone site in walk): sharing is
-      // publication-local by construction.
-      cloneScratch.seen = new Map();
+      // Recover after a thrown projection as well as a normal previous reply.
+      if (cloneScratch.size) cloneScratch.clear();
       const npcJobsRevision = resolveDomainValue(state, 'npcJobs.revision');
       const runContext = resolveDomainValue(state, 'run');
       for (let rootIndex = 0; rootIndex < DOMAIN_MIRROR_KEYS.length; rootIndex++) {
@@ -3058,7 +2908,7 @@ export function createDomainDiffer(options = {}) {
         };
       }
       stats.diffMs = Number(nowNs() - start) / 1e6;
-      cloneScratch.seen.clear();
+      cloneScratch.clear();
       return { updates, probe, ...stats };
     },
   };

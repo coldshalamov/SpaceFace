@@ -43,6 +43,34 @@ test('production signature comparison preserves complete probe wire values throu
   assert.equal(mirror.get('run'), null);
 });
 
+test('repeated cable shapes keep canonical field order, cycles and per-reply aliases', () => {
+  configureDomainMirroring({});
+  const differ = createDomainDiffer();
+  const motor = { phase: -0, 'gear"': 1 };
+  motor.link = motor;
+  const byId = { a: { tension: 1, motor }, b: { tension: 2, motor } };
+  const state = { combat: { attachments: { byId } } };
+  const read = tick => differ.diff(state, tick).updates.filter(u => u.segs.length === 4 && u.segs[2] === 'byId');
+  const first = read(0);
+  assert.equal(first.length, 2);
+  assert.equal(first[0].v.motor, first[1].v.motor);
+  assert.equal(first[0].v.motor.link, first[0].v.motor);
+  assert.equal(first[0].bytes, canonicalSignature(byId.a).length);
+  byId.b = { motor, tension: 2 };
+  assert.deepEqual(read(1), []);
+  motor.phase = 0;
+  const changed = read(2);
+  assert.equal(changed.length, 2);
+  assert.equal(changed[0].v.motor, changed[1].v.motor);
+  assert.notEqual(changed[0].v.motor, first[0].v.motor);
+  assert.ok(Object.is(first[0].v.motor.phase, -0));
+  delete motor['gear"'];
+  motor.stage = 1;
+  const renamed = read(3);
+  assert.equal(renamed.length, 2);
+  assert.equal(renamed[0].bytes, canonicalSignature(byId.a).length);
+});
+
 test('a due scalar leaf retains exact signature bytes and publishes signed zero and kind changes', () => {
   configureDomainMirroring({});
   const differ = createDomainDiffer({ probe: true });
