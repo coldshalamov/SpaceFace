@@ -69,6 +69,8 @@
  *    Zero-byte allocations report their renderer to src/render/packageCpuDetach.js.
  *    invalidateGeometryUpload also drops an empty buffer and its geometry's VAOs on refill.
  *  - getEmptyShadowTexture: a shadow sampler with no map yet binds a comparison depth texture.
+ *  - WebGLShadowMap uses an unwritten R8 attachment for built-in 2D PCF depth draws.
+ *    Both WebGLLights and Nocturne sample the full-size comparison depth texture.
  *  - _sfTransmissionTargets / sfReleaseIdleTransmissionTargets, renderer.sfTransmissionTargetStats:
  *    a per-camera transmission target unused for 10 s releases its GPU storage at the end of an
  *    outermost render and is set up again by the next transmissive draw. No caller needed.
@@ -10263,7 +10265,11 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 
 					} else {
 
-						shadow.map = new WebGLRenderTarget( _shadowMapSize.x, _shadowMapSize.y );
+						// SpaceFace: keep a color-renderable attachment for Three's framebuffer
+						// setup. Only the native depth texture feeds a 2D PCF sampler.
+						const depthOnly = this.type === PCFShadowMap;
+						shadow.map = new WebGLRenderTarget( _shadowMapSize.x, _shadowMapSize.y, depthOnly ? { format: RedFormat } : undefined );
+						shadow.map.__sfDepthOnly = depthOnly;
 						shadow.map.depthTexture = new DepthTexture( _shadowMapSize.x, _shadowMapSize.y, UnsignedIntType );
 
 					}
@@ -10308,7 +10314,8 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 					if ( face === 0 ) {
 
 						renderer.setRenderTarget( shadow.map );
-						renderer.clear();
+						if ( shadow.map.__sfDepthOnly === true ) renderer.clearDepth();
+						else renderer.clear();
 
 					}
 
@@ -10366,7 +10373,15 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 				// receiveShadow-only objects the registry does not track.
 				if ( this.type !== VSMShadowMap ) {
 
-					renderShadowCasters( scene, camera, shadow.camera, light, this.type, exactTargetDrawables );
+					try {
+
+						renderShadowCasters( scene, camera, shadow.camera, light, this.type, exactTargetDrawables );
+
+					} finally {
+
+						if ( shadow.map.__sfDepthOnly === true ) _state.buffers.color.setMask( true );
+
+					}
 
 				} else {
 
@@ -10487,6 +10502,10 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 
 			}
 
+			// Set on the selected built-in variant on every use, including after a
+			// shadow type change. Custom depth and distance materials own their masks.
+			result.colorWrite = light.shadow.map.__sfDepthOnly !== true;
+
 		}
 
 		result.visible = material.visible;
@@ -10546,8 +10565,7 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 
 	// SpaceFace (Pole E): flat path over the maintained registry — each entry re-proves the
 	// same per-object gates renderObject runs; ancestor visibility and scene membership come
-	// from eachShadowCaster instead of recursion. getDepthMaterial is untouched, so depth /
-	// distance material variants (skinning, morphs, clip shadows, alpha) are identical.
+	// from eachShadowCaster instead of recursion. Both paths use the same depth variants.
 	function renderShadowCasters( scene, camera, shadowCamera, light, type, exactTargetDrawables ) {
 
 		if ( scene.visible === false ) return;
