@@ -392,6 +392,8 @@ export function createBroodEngine(deps = {}) {
   const directHitSlot = new Int32Array(DIRECT_HIT_MAX);
   const directHitLife = new Int32Array(DIRECT_HIT_MAX);
   const directHitT = new Float64Array(DIRECT_HIT_MAX);
+  // A projectile query can run inside a beam hit listener. Leave its ordered rows intact.
+  const firstHit = { kind: 0, slot: 0, life: 0, t: 0 };
   const directHitScratch = { ok: false, wave: 0, kind: '', slot: -1, life: 0, t: 0, x: 0, z: 0 };
   const segmentQueryBounds = { minX: 0, minZ: 0, maxX: 0, maxZ: 0 };
   // A projectile entity is the bounded lifetime identity. Weak membership prevents a reused
@@ -3415,15 +3417,28 @@ export function createBroodEngine(deps = {}) {
 
   /** Read-only nearest physical Brood target on a projectile's already-swept segment. */
   function queryProjectileHit({ from, to, radius = 0, projectile = null } = {}, out = {}) {
+    if (aliveCount <= 0 && segAliveCount <= 0) return null;
     const state = getState();
-    const run = liveSwarmRun(state);
-    if (!run || run.phase !== 'active' || run.wave !== liveWave || state.mode !== 'flight'
+    if (state?.mode !== 'flight' || state.run?.phase !== 'active' || state.run.wave !== liveWave
       || !finitePoint(from) || !finitePoint(to)) return null;
-    return nearestDirectHit(from, to, radius, out, projectile ? projectileHitObjects.get(projectile) : null);
+    // A miss cannot publish or consume a life. Validate the live run before
+    // returning a candidate, without re-reading its entire schema for misses.
+    const struck = projectile ? projectileHitObjects.get(projectile) : null;
+    if (!collectSegmentHits(from, to, radius, 1, 'direct', firstHit, struck) || !liveSwarmRun(state)) return null;
+    out.ok = true;
+    out.wave = liveWave;
+    out.kind = firstHit.kind === 0 ? 'cell' : 'segment';
+    out.slot = firstHit.slot;
+    out.life = firstHit.life;
+    out.t = firstHit.t;
+    out.x = from.x + (to.x - from.x) * firstHit.t;
+    out.z = from.z + (to.z - from.z) * firstHit.t;
+    return out;
   }
 
   /** Read-only nearest direct-damageable Brood life for a bounded turret target query. */
   function queryNearestDirectTarget({ from, range } = {}, out = {}) {
+    if (aliveCount <= 0 && segAliveCount <= 0) return null;
     const state = getState();
     const run = liveSwarmRun(state);
     const reach = Number(range);
@@ -3460,7 +3475,7 @@ export function createBroodEngine(deps = {}) {
         }
       }
     }
-    for (let slot = 0; slot < TENDRIL_SEG_MAX; slot++) {
+    if (segAliveCount) for (let slot = 0; slot < TENDRIL_SEG_MAX; slot++) {
       if (segAlive[slot] !== 1 || !(segHp[slot] > 0)) continue;
       const dx = segX[slot] - from.x;
       const dz = segZ[slot] - from.z;
@@ -3687,83 +3702,51 @@ export function createBroodEngine(deps = {}) {
     return false;
   }
 
-  function nearestDirectHit(from, to, queryRadius, out, struck = null) {
-    let bestT = Infinity, bestKind = 2, bestSlot = -1, bestLife = 0;
-    const radius = Math.max(0, finite(queryRadius));
-    if (gridReady) {
-      setSegmentQueryBounds(from, to, radius);
-      const bounds = segmentQueryBounds;
-      for (let gx = bounds.minX; gx <= bounds.maxX; gx++) {
-        for (let gz = bounds.minZ; gz <= bounds.maxZ; gz++) {
-          for (let i = gridHead[cellKey(gx, gz)]; i !== -1; i = gridNext[i]) {
-            if (gridCellX[i] !== gx || gridCellZ[i] !== gz || !alive[i] || !(hp[i] > 0) || !directDamageAllowed(i)
-              || struck?.has(`cell:${serial[i]}`)) continue;
-            const hitT = segmentCircleT(from, to, px[i], pz[i], directRadiusFor(i) + radius);
-            if (hitT == null || !directCandidateBefore(hitT, 0, serial[i], bestT, bestKind, bestLife)) continue;
-            bestT = hitT; bestKind = 0; bestSlot = i; bestLife = serial[i];
-          }
-        }
-      }
-    } else {
-      for (let i = 0; i < CAP; i++) {
-        if (!alive[i] || !(hp[i] > 0) || !directDamageAllowed(i) || struck?.has(`cell:${serial[i]}`)) continue;
-        const hitT = segmentCircleT(from, to, px[i], pz[i], directRadiusFor(i) + radius);
-        if (hitT == null || !directCandidateBefore(hitT, 0, serial[i], bestT, bestKind, bestLife)) continue;
-        bestT = hitT; bestKind = 0; bestSlot = i; bestLife = serial[i];
-      }
-    }
-    for (let i = 0; i < TENDRIL_SEG_MAX; i++) {
-      if (!segAlive[i] || !(segHp[i] > 0) || struck?.has(`segment:${i}`)) continue;
-      const hitT = segmentCircleT(from, to, segX[i], segZ[i], TENDRIL_SEG_RADIUS + radius);
-      if (hitT == null || !directCandidateBefore(hitT, 1, i, bestT, bestKind, bestLife)) continue;
-      bestT = hitT; bestKind = 1; bestSlot = i; bestLife = liveWave;
-    }
-    if (bestSlot < 0) return null;
-    out.ok = true;
-    out.wave = liveWave;
-    out.kind = bestKind === 0 ? 'cell' : 'segment';
-    out.slot = bestSlot;
-    out.life = bestLife;
-    out.t = bestT;
-    out.x = from.x + (to.x - from.x) * bestT;
-    out.z = from.z + (to.z - from.z) * bestT;
-    return out;
-  }
-
-  function collectSegmentHits(from, to, queryRadius, limit, cause) {
+  function collectSegmentHits(from, to, queryRadius, limit, cause, first = null, struck = null) {
     let count = 0;
     const radius = Math.max(0, finite(queryRadius));
     setSegmentQueryBounds(from, to, radius);
     const bounds = segmentQueryBounds;
     // A long ray's box holds more cells than the room holds bodies.
-    const useGrid = gridReady && (bounds.maxX - bounds.minX + 1) * (bounds.maxZ - bounds.minZ + 1) <= CAP;
+    const useGrid = gridReady && (bounds.maxX - bounds.minX + 1) * (bounds.maxZ - bounds.minZ + 1) <= CAP
+      && Number.isSafeInteger(bounds.minX) && Number.isSafeInteger(bounds.maxX)
+      && Number.isSafeInteger(bounds.minZ) && Number.isSafeInteger(bounds.maxZ);
     if (useGrid) for (let gx = bounds.minX; gx <= bounds.maxX; gx++) {
       for (let gz = bounds.minZ; gz <= bounds.maxZ; gz++) {
         for (let slot = gridHead[cellKey(gx, gz)]; slot !== -1; slot = gridNext[slot]) {
           if (gridCellX[slot] !== gx || gridCellZ[slot] !== gz || !alive[slot] || !(hp[slot] > 0) || !directDamageAllowed(slot, cause)) continue;
-          count = insertDirectCandidate(from, to, radius, limit, count, 0, slot, serial[slot]);
+          count = insertDirectCandidate(from, to, radius, limit, count, 0, slot, serial[slot], first, struck);
         }
       }
     }
     if (!useGrid) {
       for (let slot = 0; slot < CAP; slot++) {
         if (!alive[slot] || !(hp[slot] > 0) || !directDamageAllowed(slot, cause)) continue;
-        count = insertDirectCandidate(from, to, radius, limit, count, 0, slot, serial[slot]);
+        count = insertDirectCandidate(from, to, radius, limit, count, 0, slot, serial[slot], first, struck);
       }
     }
+    if (!segAliveCount) return count;
     for (let slot = 0; slot < TENDRIL_SEG_MAX; slot++) {
       if (!segAlive[slot] || !(segHp[slot] > 0)) continue;
-      count = insertDirectCandidate(from, to, radius, limit, count, 1, slot, liveWave);
+      count = insertDirectCandidate(from, to, radius, limit, count, 1, slot, liveWave, first, struck);
     }
     return count;
   }
 
-  function insertDirectCandidate(from, to, radius, limit, count, kind, slot, life) {
+  function insertDirectCandidate(from, to, radius, limit, count, kind, slot, life, first, struck) {
     const x = kind === 0 ? px[slot] : segX[slot];
     const z = kind === 0 ? pz[slot] : segZ[slot];
     const bodyRadius = kind === 0 ? directRadiusFor(slot) : TENDRIL_SEG_RADIUS;
     const t = segmentCircleT(from, to, x, z, bodyRadius + radius);
     if (t == null) return count;
+    if (first) {
+      if (struck?.has(kind === 0 ? `cell:${life}` : `segment:${slot}`)) return count;
+      // Segment identity is its slot. Its published lifetime is the wave.
+      if (!count || directCandidateBefore(t, kind, kind === 0 ? life : slot, first.t, first.kind, first.life)) {
+        first.t = t; first.kind = kind; first.slot = slot; first.life = life;
+      }
+      return 1;
+    }
     let at = count;
     if (count === limit) {
       const last = count - 1;
