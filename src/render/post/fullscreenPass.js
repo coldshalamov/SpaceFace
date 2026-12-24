@@ -17,6 +17,23 @@ export function fullscreenTriangle(withUv = true) {
   return geometry;
 }
 
+// With positive clip w the projected box lies inside its corners' convex hull.
+// A box crossing the eye needs the full viewport. Callers expand for any
+// additional filter footprint after including all of their boxes.
+export function extendProjectedBox(bounds, projection, corner, x, y, z, rx, ry, rz) {
+  for (let k = 0; k < 8; k++) {
+    corner.set(x + (k & 1 ? rx : -rx), y + (k & 2 ? ry : -ry),
+      z + (k & 4 ? rz : -rz), 1).applyMatrix4(projection);
+    if (!(corner.w > 0.0001)) return false;
+    const u = 0.5 + 0.5 * corner.x / corner.w, v = 0.5 + 0.5 * corner.y / corner.w;
+    bounds.x = Math.min(bounds.x, u);
+    bounds.y = Math.min(bounds.y, v);
+    bounds.z = Math.max(bounds.z, u);
+    bounds.w = Math.max(bounds.w, v);
+  }
+  return true;
+}
+
 // A full overwrite needs no clear. An additive upsample must keep its destination.
 export function drawFullscreen(renderer, scene, camera) {
   const info = renderer.info;

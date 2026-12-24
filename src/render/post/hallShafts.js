@@ -1,6 +1,7 @@
 // The hall shares the quarter-size HDR pyramid tap on every preset. The
 // resolved scene depth stops the rays at real hulls, doors and machinery.
 import * as THREE from 'three';
+import { extendProjectedBox } from './fullscreenPass.js';
 
 export const HALL_STEPS = 8;
 export const HALL_GRID = 16;
@@ -16,10 +17,26 @@ export function createHallShafts(scene, root, gate, floor, fixtures) {
   const source = new THREE.Vector4();
   const furnace = new THREE.Vector4();
   const toHall = new THREE.Matrix4();
+  const toClip = new THREE.Matrix4(), corner = new THREE.Vector4();
   const eye = new THREE.Vector3();
   let pool = null, active = false, dirty = false;
   const hall = {
     dust, source, aperture, furnace, toHall, root,
+    projectBounds(u) {
+      // Project the same hall space used by the ray, including any rebase.
+      // The march spans floor through floor+68, with the furnace ending at
+      // floor+45. Expand each volume by two world units for float roundoff.
+      toClip.copy(u.uClipToHall.value).invert();
+      const gate = u.uHallGateBounds.value.set(Infinity, Infinity, -Infinity, -Infinity);
+      const mouth = u.uHallMouthBounds.value.set(Infinity, Infinity, -Infinity, -Infinity);
+      if (source.x <= .01) gate.set(1, 1, 0, 0);
+      else if (!extendProjectedBox(gate, toClip, corner, aperture.x + 165, aperture.w + 34, aperture.y,
+          167, 36, 152)) gate.set(0, 0, 1, 1);
+      const radius = 1.5 * furnace.z + 2;
+      if (!furnace.w) mouth.set(1, 1, 0, 0);
+      else if (!extendProjectedBox(mouth, toClip, corner, furnace.x, aperture.w + 22.5, furnace.y,
+          radius, 24.5, radius)) mouth.set(0, 0, 1, 1);
+    },
     // Births stir local dust, which settles on the room clock. The live
     // population stays on the GPU, never read back or walked on the CPU.
     charge(kind, x, y, z) {
@@ -85,6 +102,7 @@ export function hallUniforms(empty) {
   return {
     tHallDepth: empty, uHallDust: new Uint32Array(HALL_GRID * 4), uHallGain: 0, uHallSource: new THREE.Vector4(),
     uHallGate: new THREE.Vector4(), uHallMouth: new THREE.Vector4(), uClipToHall: new THREE.Matrix4(),
+    uHallGateBounds: new THREE.Vector4(), uHallMouthBounds: new THREE.Vector4(),
   };
 }
 
@@ -103,6 +121,7 @@ export function bindHallShafts(u, scene, camera, depth, empty, divisor, levels) 
   u.uHallGate.value.copy(hall.aperture);
   u.uHallMouth.value.copy(hall.furnace);
   u.uClipToHall.value.multiplyMatrices(hall.toHall, camera.matrixWorld).multiply(camera.projectionMatrixInverse);
+  hall.projectBounds(u);
   return divisor === 2 && levels > 1 ? 1 : 0;
 }
 
@@ -125,11 +144,17 @@ export const HALL_SHAFT_GLSL = /* glsl */`
   uniform mat4 uClipToHall;
   uniform vec4 uHallSource, uHallGate, uHallMouth;
   uniform float uHallGain;
+  uniform vec4 uHallGateBounds, uHallMouthBounds;
+
+  bool outsideHallLight(vec2 uv, vec4 bounds) {
+    return any(lessThan(uv, bounds.xy)) || any(greaterThan(uv, bounds.zw));
+  }
 
   vec3 hallRay(vec2 uv) {
+    if (outsideHallLight(uv, uHallGateBounds) && outsideHallLight(uv, uHallMouthBounds)) return vec3(0.0);
     vec2 clip = uv * 2.0 - 1.0;
     vec4 nearP = uClipToHall * vec4(clip, -1.0, 1.0);
-    vec4 hitP = uClipToHall * vec4(clip, 2.0 * texture2D(tHallDepth, uv).x - 1.0, 1.0);
+    vec4 hitP = uClipToHall * vec4(clip, 2.0 * textureLod(tHallDepth, uv, 0.0).x - 1.0, 1.0);
     vec3 start = nearP.xyz / nearP.w;
     vec3 ray = hitP.xyz / hitP.w - start;
     if (ray.y >= -0.001) return vec3(0.0);

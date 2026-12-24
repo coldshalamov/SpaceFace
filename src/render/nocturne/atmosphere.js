@@ -3,7 +3,7 @@
 // extinction and point/spot irradiance, and reprojects its low-resolution history. Empty space
 // has exactly zero optical depth. All GPU/storage budgets are fixed at construction/preset time.
 import * as THREE from 'three';
-import { FullscreenPass } from '../post/fullscreenPass.js';
+import { extendProjectedBox, FullscreenPass } from '../post/fullscreenPass.js';
 
 export const NOCTURNE_MEDIA_CAP = 4;
 export const NOCTURNE_SCATTER_LIGHT_CAP = 6;
@@ -29,25 +29,14 @@ export function nocturneAtmosphereQuality(value) {
   return 'balanced';
 }
 
-// Project the enclosing boxes of exactly the media submitted to the march.
-// With positive clip w, each box projects inside the hull of its corners.
 // Two transport texels cover the composite's bilinear footprint and rounding.
-// If a box crosses the eye, keep the full screen.
 function projectMediaBounds(uniforms, projection, corner, width, height) {
-  const bounds = uniforms.uNocturneBounds.value;
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const bounds = uniforms.uNocturneBounds.value.set(Infinity, Infinity, -Infinity, -Infinity);
   for (let i = 0; i < uniforms.uMediumCount.value; i++) {
     const c = uniforms.uMediumCenter.value[i], r = uniforms.uMediumRadii.value[i];
-    for (let k = 0; k < 8; k++) {
-      corner.set(c.x + (k & 1 ? r.x : -r.x), c.y + (k & 2 ? r.y : -r.y),
-        c.z + (k & 4 ? r.z : -r.z), 1).applyMatrix4(projection);
-      if (!(corner.w > 0.0001)) return bounds.set(0, 0, 1, 1);
-      const u = 0.5 + 0.5 * corner.x / corner.w, v = 0.5 + 0.5 * corner.y / corner.w;
-      x0 = Math.min(x0, u); x1 = Math.max(x1, u);
-      y0 = Math.min(y0, v); y1 = Math.max(y1, v);
-    }
+    if (!extendProjectedBox(bounds, projection, corner, c.x, c.y, c.z, r.x, r.y, r.z)) return bounds.set(0, 0, 1, 1);
   }
-  return bounds.set(x0 - 2 / width, y0 - 2 / height, x1 + 2 / width, y1 + 2 / height);
+  return bounds.set(bounds.x - 2 / width, bounds.y - 2 / height, bounds.z + 2 / width, bounds.w + 2 / height);
 }
 
 const MEDIA_BOUNDS_GLSL = /* glsl */`
