@@ -31,19 +31,10 @@ function locate(row, pos, px, pz) {
  * The shared ship-like contact census for `state`'s current sim moment.
  * `playerRef` lets a caller hand over the player entity it already resolved (harnesses without
  * a state.entities Map, or a caller whose player is authoritative). Returns
- * { player, indexed, rows } — rows carry { e, dx, dz, distSq, hostile }; geometry is refreshed
- * on every call, membership and hostility once per epoch.
+ * { player, indexed, rows } — callers that need only membership and hostility
+ * can omit the distance pass. Measurements in those rows can then be stale.
  */
-export function contactCensus(state, playerRef) {
-  return readContacts(state, playerRef, true);
-}
-
-// Sense pips need only e and hostile. Geometry may be stale until the next contactCensus call.
-export function contactMembership(state, playerRef) {
-  return readContacts(state, playerRef, false).rows;
-}
-
-function readContacts(state, playerRef, geometry) {
+export function contactCensus(state, playerRef, geometry = true) {
   const entities = state?.entities;
   const player = playerRef !== undefined ? playerRef
     : (typeof entities?.get === 'function' ? entities.get(state.playerId) : null);
@@ -95,4 +86,8 @@ function readContacts(state, playerRef, geometry) {
   if (tick === null && time === null) censuses.delete(state);
   else censuses.set(state, { tick, time, version, count, team, census });
   return census;
+}
+
+export function contactMembership(state, playerRef) {
+  return contactCensus(state, playerRef, false).rows;
 }
