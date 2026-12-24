@@ -1,5 +1,7 @@
 import { exportBodyRecords, rebuildWorldFromEntities, rebuildWorldFromEntitiesSteps, commitNativeOwner } from './physics/bodySave.js';
 export { SG02_BODY_RECORDS_SCHEMA_VERSION, normalizePhysicsSavePayload } from './physics/bodySave.js';
+import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from './physics/nativeBudgets.js';
+export { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET };
 import { consumeSaucerVelocity } from './physicsAuthority.js';
 import { isFixedRoomWall } from './entityQuery.js';
 import { planarProxyPrismHalfHeight, planarProxyObbHalfHeight } from './planarProxyGeometry.js';
@@ -121,16 +123,6 @@ const COINCIDENT_SPAWN_BAND = 2.0;           // radial coincidence window, WU
 const COINCIDENT_SPAWN_AXIAL_EPS = 2.0;      // extra WU past each spine end (cap-centre window)
 const COINCIDENT_SPAWN_NUDGE = 2.5;          // WU per ladder step
 const COINCIDENT_SPAWN_MAX_NUDGES = 64;      // 160 WU of pile; a fuller pile keeps the walked slot
-// Kill-wave smoothing (burst-scaled WASM mint/remove cost): a destroyed hull mints
-// 2-5 WASM objects (body + colliders) synchronously inside syncFromEntityLayers, and the
-// mirrored removals run in the same pass. These budgets cap the EXPENSIVE op — a real
-// createRigidBody / removeRigidBody call — per sync pass. Pooled retire/reuse bypasses the
-// budget entirely (setEnabled(false/true) is cheap). An entity whose mint is deferred is
-// already logically alive; its body arrives on a later pass — the same deferral the
-// codebase already accepts for recordBelongsToPriorLife / attachment-held removals.
-// Bodies awaiting disposal are disabled and removed from the authoritative maps.
-export const SG02_SYNC_NATIVE_MINT_BUDGET = 12;     // fresh WASM bodies minted per sync pass
-export const SG02_SYNC_NATIVE_REMOVE_BUDGET = 8;    // non-pooled WASM bodies freed per sync pass
 // Pool bucket granularity for collider geometry. Reuse always re-asserts the exact
 // authored dimensions on the collider, so the bucket only trades pool hit rate for a
 // couple of cheap setter calls — never for a different collision shape.

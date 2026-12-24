@@ -5,7 +5,7 @@
 // spawn to two wreck pieces along one catalog seam. Not a general destruction solver.
 
 import { checkPoolCaps } from '../core/poolCaps.js';
-import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from '../core/sg02DynamicBodyOwner.js';
+import { SG02_SYNC_NATIVE_MINT_BUDGET, SG02_SYNC_NATIVE_REMOVE_BUDGET } from '../core/physics/nativeBudgets.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { forwardSeam, HULL_HALVES } from '../data/hullHalves.js';
 import { wholeHulkVisualForEntity } from '../data/wholeShipVisualIdentity.js';
