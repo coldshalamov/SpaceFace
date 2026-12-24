@@ -117,6 +117,30 @@ export function writePlanar(world, handles, n, data, mask = BODY_ALL, wake = tru
   io.writePlanar(world, handles, n, data, mask, wake, rows);
 }
 
+// A sustained contact needs only the first positive solver count. Impact
+// placement needs the first point of every solved manifold, last finite axis wins.
+export function querySolverPair(world, a, b, out = null) {
+  const ptr = world.narrowPhase?.raw?.__wbg_ptr;
+  const query = ptr && !Object.hasOwn(world, 'contactPair') && rapierBatchIOFor(world)?.queryPair;
+  if (query) return query(ptr, a.handle, b.handle, out);
+  let solved = false;
+  world.contactPair?.(a, b, m => {
+    if (!m.numSolverContacts()) return;
+    solved = true;
+    if (out) {
+      const p = m.solverContactPoint(0);
+      if (p) copyFinitePoint(out, p.x, p.y, p.z);
+    }
+  });
+  return solved;
+}
+
+function copyFinitePoint(out, x, y, z) {
+  if (Number.isFinite(x)) out.x = x;
+  if (Number.isFinite(y)) out.y = y;
+  if (Number.isFinite(z)) out.z = z;
+}
+
 function rawBodySetPtr(world) {
   const raw = world && world.bodies && world.bodies.raw;
   const ptr = raw ? raw.__wbg_ptr >>> 0 : 0;
@@ -195,12 +219,33 @@ function createBatchIO(X) {
     return readVectorInto(X.rawcontactforceevent_max_force_direction(ptr) >>> 0, out);
   }
 
-  function solverContactPoint(manifold, out) {
-    const ptr = manifold.raw?.__wbg_ptr;
-    if (!ptr || !X.rawcontactmanifold_solver_contact_point) return manifold.solverContactPoint(0);
-    const p = X.rawcontactmanifold_solver_contact_point(ptr, 0) >>> 0;
-    return p ? readVectorInto(p, out) : undefined;
-  }
+  // Match NarrowPhase.contactPair without registering short-lived pair and
+  // manifold wrappers. The two owned handles nest, including on early exit.
+  const queryPair = X.rawnarrowphase_contact_pair && X.rawcontactpair_numContactManifolds
+    && X.rawcontactpair_contactManifold && X.rawcontactmanifold_num_solver_contacts
+    && X.rawcontactmanifold_solver_contact_point && X.__wbg_rawcontactmanifold_free
+    && X.__wbg_rawcontactpair_free && function (ptr, a, b, out) {
+      const pair = X.rawnarrowphase_contact_pair(ptr, a, b) >>> 0;
+      if (!pair) return false;
+      let solved = false;
+      try {
+        for (let i = 0, n = X.rawcontactpair_numContactManifolds(pair) >>> 0; i < n; i++) {
+          const manifold = X.rawcontactpair_contactManifold(pair, i) >>> 0;
+          if (!manifold) continue;
+          try {
+            if (!X.rawcontactmanifold_num_solver_contacts(manifold)) continue;
+            if (!out) return true;
+            solved = true;
+            const p = X.rawcontactmanifold_solver_contact_point(manifold, 0) >>> 0;
+            if (p) {
+              readVec(p, singleData, 0);
+              copyFinitePoint(out, singleData[0], singleData[1], singleData[2]);
+            }
+          } finally { X.__wbg_rawcontactmanifold_free(manifold, 0); }
+        }
+      } finally { X.__wbg_rawcontactpair_free(pair, 0); }
+      return solved;
+    };
 
   function readVectorInto(p, out) {
     readVec(p, singleData, 0);
@@ -296,7 +341,7 @@ function createBatchIO(X) {
     X.rawrigidbodyset_rbSetNextKinematicRotation(rawBodySetPtr(world), handle, q.x, q.y, q.z, q.w);
   }
   return Object.freeze({ readPlanar, readRow, writePlanar, addPlaneForce, addYawTorque, impulse, velocityAtPoint,
-    maxForceDirection, solverContactPoint, sweepHits, nextTranslation, nextRotation, direct, scratchPtr: scratch });
+    maxForceDirection, queryPair, sweepHits, nextTranslation, nextRotation, direct, scratchPtr: scratch });
 }
 
 // Allocate one vector and one rotation, compare the payload read from memory against the raw

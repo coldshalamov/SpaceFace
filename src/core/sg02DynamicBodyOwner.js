@@ -21,7 +21,7 @@ import {
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
   setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
   applyBodyImpulse, setBodyNextKinematicTranslation, setBodyType,
-  wakeBody, sleepBody, writeRow,
+  wakeBody, sleepBody, writeRow, querySolverPair,
 } from './rapierBodyIO.js';
 import { ColumnVec3 } from './transformTable.js';
 import {
@@ -1086,20 +1086,18 @@ export class Sg02DynamicBodyOwner {
     if (row?.solved && row.receipt.tick === this.tick &&
         ((row.ownedA.rec === a && row.ownedB.rec === b) ||
          (row.ownedA.rec === b && row.ownedB.rec === a))) return true;
-    let touching = false;
-    const check = manifold => { if (manifold.numSolverContacts() > 0) touching = true; };
     // A direct lookup beats a neighborhood query for simple hulls. For a ship
     // against a compound station, visit only neighbors of the smaller shape.
     if (a.colliders.length === 1 && b.colliders.length === 1) {
-      this.world.contactPair(a.colliders[0], b.colliders[0], check);
-      return touching;
+      return querySolverPair(this.world, a.colliders[0], b.colliders[0]);
     }
+    let touching = false;
     const source = a.colliders.length <= b.colliders.length ? a : b;
     const target = source === a ? b : a;
     for (const collider of source.colliders) {
       this.world.contactPairsWith(collider, other => {
         if (!touching && this._colliderOwners.get(other.handle)?.rec === target) {
-          this.world.contactPair(collider, other, check);
+          touching = querySolverPair(this.world, collider, other);
         }
       });
       if (touching) break;

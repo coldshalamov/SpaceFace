@@ -129,21 +129,7 @@ export function initializeSg02NativeWorld(owner, RAPIER, options, createRecord) 
   // fresh Map per a-id bucket per tick.
   owner._impactByBPool = [];
   owner._impactReceipts = [];
-  owner._contactPointScratch = { x: 0, z: 0 };
-  owner._impactVectorScratch = { x: 1, y: 0, z: 0 };
   owner._playerFixedBrakingScratch = { x: 0, z: 0 };
-  // Bound once so the per-event contactPair callback does not allocate a closure per event.
-  // Reads/writes _contactPointScratch; last manifold wins, same as the inline closure did.
-  owner._contactManifoldCb = (manifold) => {
-    if (manifold.numSolverContacts() < 1) return;
-    const point = owner._batchIO?.solverContactPoint
-      ? owner._batchIO.solverContactPoint(manifold, owner._impactVectorScratch)
-      : manifold.solverContactPoint(0);
-    const s = owner._contactPointScratch;
-    s.solved = true;
-    s.x = finite(point && point.x, s.x);
-    s.z = finite(point && point.z, s.z);
-  };
   owner._diagnostics = {
     schemaVersion: SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION,
     tick: 0,

@@ -6,7 +6,7 @@ import { loadRapierCompatRuntime, rapierRawWasmExports } from '../src/core/rapie
 import {
   BODY_ALL, BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE,
   RAW_BOX_PAYLOAD_BYTE_OFFSET, bindRapierBatchIO, rapierBatchIOAvailable, rapierBatchIOFor,
-  readPlanar, writePlanar, bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
+  readPlanar, writePlanar, bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel, querySolverPair,
   setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel, applyBodyImpulse, bodyVelocityAtPoint,
 } from '../src/core/rapierBodyIO.js';
 
@@ -340,20 +340,22 @@ test('borrowed contact vectors match the public event and manifold without consu
     const a = world.createCollider(R.ColliderDesc.ball(1).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS), mover);
     const b = world.createCollider(R.ColliderDesc.ball(1), world.createRigidBody(R.RigidBodyDesc.fixed()));
     world.step(queue);
-    let direction, expectedDirection, point, expectedPoint;
+    let direction, expectedDirection, expectedPoint;
     queue.drainContactForceEvents((event) => {
       direction = io.maxForceDirection(event, out);
       expectedDirection = { ...event.maxForceDirection() };
     });
     assert.equal(direction, out);
     assert.deepEqual(direction, expectedDirection);
+    assert.equal(typeof io.queryPair, 'function');
+    assert.equal(querySolverPair(world, a, b, out), true);
+    assert.equal(querySolverPair(world, b, a), true);
+    assert.equal(querySolverPair(world, a, a), false);
     world.contactPair(a, b, (manifold) => {
       if (!manifold.numSolverContacts()) return;
-      point = io.solverContactPoint(manifold, out);
       expectedPoint = { ...manifold.solverContactPoint(0) };
     });
-    assert.equal(point, out);
-    assert.deepEqual(point, expectedPoint);
+    assert.deepEqual(out, expectedPoint);
   } finally { queue.free(); world.free(); }
 });
 

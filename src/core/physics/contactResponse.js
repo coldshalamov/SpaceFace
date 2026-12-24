@@ -4,7 +4,7 @@ import {
 } from '../physicsBodyTable.js';
 import {
   BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY,
-  PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, bodyTranslation, setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
+  PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, querySolverPair, bodyTranslation, setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
 } from '../rapierBodyIO.js';
 import { ColumnVec3 } from '../transformTable.js';
 import { PHYSICS_MATERIALS } from '../../data/physicsMaterials.js';
@@ -1145,7 +1145,7 @@ export class ContactResponse {
   captureContactImpacts() {
     if (!this.owner._eventQueue || typeof this.owner._eventQueue.drainContactForceEvents !== 'function') return [];
     const drain = {};
-    const vector = this.owner._impactVectorScratch;
+    const vector = this.owner._impactVectorScratch ??= { x: 1, y: 0, z: 0 };
     const readDirection = this.owner._batchIO?.maxForceDirection;
     // Retained nested-map merge keyed by raw entity ids. A compound pair can emit many
     // collider events, but only its final accepted event contributes the receipt position.
@@ -1299,8 +1299,7 @@ export class ContactResponse {
     });
     for (const byB of merged.values()) {
       for (const row of byB.values()) {
-        row.receipt.pos = this.contactImpactPoint(row.ownedA, row.ownedB);
-        row.solved = this.owner._contactPointScratch.solved;
+        row.receipt.pos = this.contactImpactPoint(row);
         receipts.push(row.receipt);
       }
     }
@@ -1308,14 +1307,11 @@ export class ContactResponse {
     return receipts;
   }
 
-  contactImpactPoint(ownedA, ownedB) {
-    const point = this.owner._contactPointScratch;
-    point.solved = false;
-    point.x = NaN;
-    point.z = NaN;
-    if (typeof this.owner.world.contactPair === 'function') {
-      this.owner.world.contactPair(ownedA.collider, ownedB.collider, this.owner._contactManifoldCb);
-    }
+  contactImpactPoint(row) {
+    const { ownedA, ownedB } = row;
+    const point = this.owner._impactVectorScratch;
+    point.x = point.z = NaN;
+    row.solved = querySolverPair(this.owner.world, ownedA.collider, ownedB.collider, point);
     // A solver point normally supplies both coordinates. For a missing coordinate only,
     // fall back to the midpoint of the native body centers.
     if (!Number.isFinite(point.x) || !Number.isFinite(point.z)) {

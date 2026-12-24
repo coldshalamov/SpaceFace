@@ -291,7 +291,6 @@ export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) 
   mirrors.push(...transfer.mirrors);
   const previousWorld = owner.world, previousQueue = owner._eventQueue;
   const previousFailures = owner._pendingNativeRebuilds;
-  const contactCallback = owner._contactManifoldCb;
   // Native staging must not publish a partial set of sleeping mirrors either. Game entities
   // use ordinary data properties; refuse accessor/read-only destinations before writing any.
   for (const rec of candidate.records.values()) {
@@ -349,7 +348,6 @@ export function commitNativeOwner(owner, candidate, mirrors = [], options = {}) 
   // Keep the passes bound to the live owner when adopting the staged world and its rows.
   descriptors.contactResponse.value = owner.contactResponse;
   descriptors.floorPhysics.value = owner.floorPhysics;
-  descriptors._contactManifoldCb.value = contactCallback;
   // The filter callback closes over the owner that constructed the staged candidate;
   // rebind it so thrown-contact receipts stamp the live owner's current tick after Continue.
   descriptors._contactHooks.value = { filterContactPair: (a, b) => owner._filterThrownContact(a, b) };
