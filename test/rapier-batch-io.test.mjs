@@ -356,3 +356,18 @@ test('borrowed contact vectors match the public event and manifold without consu
     assert.deepEqual(point, expectedPoint);
   } finally { queue.free(); world.free(); }
 });
+
+test('swept wake predicate agrees with full Rapier casts on a hit, a miss and a short sweep', () => {
+  const world = new R.World({ x: 0, y: 0, z: 0 });
+  try {
+    const io = rapierBatchIOFor(world);
+    const a = world.createCollider(R.ColliderDesc.ball(1), world.createRigidBody(R.RigidBodyDesc.dynamic()));
+    const b = world.createCollider(R.ColliderDesc.cuboid(1, 1, 1), world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(5, 0, 0)));
+    const still = { x: 0, y: 0, z: 0 };
+    for (const [x, y, z, hit] of [[6, 0, 0, true], [6, -6, 2, false], [1, 0, 0, false]]) {
+      const delta = { x, y, z };
+      assert.equal(!!a.castCollider(delta, b, still, 0, 1, false), hit);
+      assert.equal(io.sweepHits(a, delta, b, still), hit);
+    }
+  } finally { world.free(); }
+});

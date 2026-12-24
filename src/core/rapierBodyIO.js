@@ -167,6 +167,20 @@ function createBatchIO(X) {
       X.rawrigidbodyset_rbApplyImpulseAtPoint(set, handle, scratch, point.ptr, wake);
     } else X.rawrigidbodyset_rbApplyImpulse(set, handle, scratch, wake);
   }
+  // A wake test only consumes the boolean result of a unit-time cast.
+  // Skip turning a native hit into four witness/normal vectors and a collider.
+  function sweepHits(a, delta, b, still) {
+    const ptr = a.colliderSet?.raw?.__wbg_ptr;
+    if (!ptr || !X.rawcolliderset_coCastCollider || !X.__wbg_rawcollidershapecasthit_free) {
+      return !!a.castCollider(delta, b, still, 0, 1, false);
+    }
+    setScratch(delta.x, delta.y, delta.z);
+    point.set(still.x, still.y, still.z);
+    const hit = X.rawcolliderset_coCastCollider(ptr, a.handle, scratch, b.handle, point.ptr, 0, 1, false) >>> 0;
+    if (hit) X.__wbg_rawcollidershapecasthit_free(hit, 0);
+    return hit !== 0;
+  }
+
   function velocityAtPoint(world, handle, at, out) {
     setScratch(at.x, at.y, at.z);
     const p = X.rawrigidbodyset_rbVelocityAtPoint(rawBodySetPtr(world), handle, scratch) >>> 0;
@@ -282,7 +296,7 @@ function createBatchIO(X) {
     X.rawrigidbodyset_rbSetNextKinematicRotation(rawBodySetPtr(world), handle, q.x, q.y, q.z, q.w);
   }
   return Object.freeze({ readPlanar, readRow, writePlanar, addPlaneForce, addYawTorque, impulse, velocityAtPoint,
-    maxForceDirection, solverContactPoint, nextTranslation, nextRotation, direct, scratchPtr: scratch });
+    maxForceDirection, solverContactPoint, sweepHits, nextTranslation, nextRotation, direct, scratchPtr: scratch });
 }
 
 // Allocate one vector and one rotation, compare the payload read from memory against the raw

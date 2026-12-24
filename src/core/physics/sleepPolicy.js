@@ -236,6 +236,18 @@ const restoredSleepRows = [];
 const still = { x: 0, y: 0, z: 0 };
 const delta = { ...still }, center = { ...still }, half = { ...still };
 
+// Hold only the world-local index and scratch. Both follow the native
+// world when a staged owner transfers its bodies to a restored owner.
+function makeSweepCollector(owners, table, candidates) {
+  return handle => {
+    const target = owners.get(handle)?.rec;
+    // The exact cast below already tests the entire compound.
+    if (target && table.resting(target._row)
+      && (target.colliders.length === 1 || !candidates.includes(target))) candidates.push(target);
+    return true;
+  };
+}
+
 // Use the motion after impulses, springs and drive overrides. Only Rapier's
 // actual shapes can wake a sleeper. A bounding-box near miss must stay at rest.
 export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
@@ -263,21 +275,23 @@ export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
       if (table.resting(row)) candidates.push(table.records[row]);
     }
   } else {
-    owner.world.collidersWithAabbIntersectingAabb(center, half, collider => {
-      const target = owner._colliderOwners.get(collider.handle)?.rec;
-      // One callback per collider, but each exact cast already tests every
-      // member of a compound target. Preserve its first occurrence only.
-      if (target && table.resting(target._row)
-          && (target.colliders.length === 1 || !candidates.includes(target))) candidates.push(target);
-      return true;
-    });
+    // Rapier's World wrapper resolves each handle to a collider solely
+    // so we can look its handle up again. Keep the native visitation order.
+    const world = owner.world;
+    const collect = owner._collectSweepHandle ??= makeSweepCollector(owner._colliderOwners, table, candidates);
+    if (world.broadPhase?.collidersWithAabbIntersectingAabb) {
+      world.broadPhase.collidersWithAabbIntersectingAabb(
+        world.narrowPhase, world.bodies, world.colliders, center, half, collect);
+    } else world.collidersWithAabbIntersectingAabb(center, half, collider => collect(collider.handle));
   }
   if (!candidates.length) return;
   owner.world.propagateModifiedBodyPositionsToColliders();
+  const sweepHits = owner._batchIO?.sweepHits;
   for (const target of candidates) {
     if (!table.resting(target._row)) continue;
     outer: for (const a of rec.colliders) for (const b of target.colliders) {
-      if (canTouch(a, b) && a.castCollider(delta, b, still, 0, 1, false)) {
+      if (!canTouch(a, b)) continue;
+      if (sweepHits ? sweepHits(a, delta, b, still) : a.castCollider(delta, b, still, 0, 1, false)) {
         wakeSleepingBody(owner, target);
         break outer;
       }

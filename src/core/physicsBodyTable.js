@@ -352,7 +352,9 @@ export class PhysicsBodyTable {
     // evaluated afresh next tick, and support checks outside it stay live.
     if (sweepTick !== undefined && sweepTick !== this._sweepTick) {
       this._sweepTick = sweepTick;
-      this._sweepCount = 0;
+      // The parked roster usually survives many solves. Revalidate it
+      // immediately on the next sweep instead of scanning it three times.
+      this._sweepCount = this._sleepGrid?.count === count ? 3 : 0;
       this._sweepReach.fill(0);
     }
     if (count >= 32 && sweepTick !== undefined) {
@@ -386,23 +388,30 @@ export class PhysicsBodyTable {
         xs: new Float32Array(cap), zs: new Float32Array(cap),
       };
     }
-    let reach = 0;
+    let reach = 0, rebuild = index.count !== n;
     for (let i = 0; i < n; i++) {
       const row = this._restRows[i];
       const x = this.poseX[row], z = this.poseZ[row];
       if (!this.poseKnown(row) || !(Math.abs(x) <= CSR_COORD_LIMIT && Math.abs(z) <= CSR_COORD_LIMIT)) {
         index.reach = Infinity;
+        index.count = 0;
         return;
       }
       index.rows[i] = row;
-      index.xs[i] = x;
-      index.zs[i] = z;
+      if (index.xs[i] !== x || index.zs[i] !== z) {
+        index.xs[i] = x;
+        index.zs[i] = z;
+        rebuild = true;
+      }
       const r = this._sweepReach[row] || (this._sweepReach[row] = articulatedColliderRadius(this.records[row]));
       reach = Math.max(reach, r);
     }
     // Pad the broad query only. The same per-row bound still decides admission.
     index.reach = reach + 1e-4;
-    index.grid.build(index.xs, index.zs, n);
+    // Cells map positions to input offsets only. Even row replacement
+    // and shape changes need no grid build if those positions survived.
+    if (rebuild) index.grid.build(index.xs, index.zs, n);
+    index.count = n;
   }
 
   bindSleepingCommands(inbox) {
