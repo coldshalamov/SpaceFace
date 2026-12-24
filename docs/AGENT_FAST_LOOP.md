@@ -1,7 +1,19 @@
 <!-- LIFETIME: STABLE -->
 # agent-loop: try the real game code without booting it
 
-`scripts/agent-loop.mjs` batches the existing scenario lab and screen bench. It adds no second simulator and is not a gate.
+Find the first file to open before running anything. The lookup uses the current checkout, including local edits.
+
+| Question | Command |
+|---|---|
+| Who owns flight, when does it update, and in which modes? | `node scripts/sf.mjs where flight` |
+| Which modules and tests import this code? | `node scripts/sf.mjs where src/core/spatialQuery.js` |
+| Where is the event emitted or consumed? | `node scripts/sf.mjs where entity:killed` |
+
+The first twelve hits per group are shown. Add `--all` for the full list. A caller here is a direct JS import
+or re-export. Event sites are literal matches. Check `otherReferences` for wrappers and indirect dispatch.
+Pick the check that exercises your change. Nothing in the lookup runs the game.
+
+Use `scripts/agent-loop.mjs` to batch scenario lab and screen bench runs.
 
 ```sh
 # Suggest small checks for changed files. Advice only, runs nothing.
