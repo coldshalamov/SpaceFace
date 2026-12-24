@@ -20,7 +20,7 @@ import { BOMB_CHARGE_CHOICE, BOMB_DEFS, BOMB_DRIFT, BOMB_RACK, BOMB_STARTER_KIT,
 import { lockedBody } from '../combat/aimPoint.js';
 import { powerContact, powerOutcome, playerImpulseCharges } from './powerVerbs.js';
 import { shipworksStationAccess } from './shipworksAccess.js';
-import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './playerModifiers.js';
+import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './runModifierReads.js';
 import {
   PILOT_ECHO_DELAY_S,
   PILOT_ECHO_STRENGTH,

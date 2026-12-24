@@ -25,7 +25,7 @@ import { isCeresWorkfleetHardware } from '../data/ceresWorkfleetIdentity.js';
 // Single-writer (§0.6): cargo is owned by the cargo module; we route ore through its addCargo
 // helper / pickup:collected event and only fall back to a direct write while cargo is a stub.
 import { MINING_NOISE_DANGER, ORES, ASTEROIDS, deriveAsteroidSeams, asteroidSignatureFor, hasVolatilePocket } from '../data/mining.js';
-import { swarmMagnetPickupBonus } from './playerModifiers.js';
+import { swarmMagnetPickupBonus } from './runModifierReads.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';

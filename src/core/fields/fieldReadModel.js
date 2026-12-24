@@ -8,7 +8,7 @@ import { indexedTypeScan } from '../../world/livingWorldViews.js';
 import { isHostileToPlayer } from '../../systems/scannerReadModel.js';
 import { maxFittedModuleMod } from '../fittedModules.js';
 import { pilotPowerReachScale } from '../../systems/powerVerbs.js';
-import { swarmFieldRadiusScale } from '../../systems/playerModifiers.js';
+import { swarmFieldRadiusScale } from '../../systems/runModifierReads.js';
 import { pilotHas } from '../../data/pilotTree.js';
 import { powerPressPoint } from '../../data/powerVerbBindings.js';
 

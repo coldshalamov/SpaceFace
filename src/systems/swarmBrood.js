@@ -60,7 +60,7 @@ import { SWARM_FORTIFY_SCHEMA_VERSION } from '../data/swarmFortify.js';
 import { dominoDeltaVelocity } from './swarmLegendaries.js';
 import { playerTowedLure } from '../ai/towedLure.js';
 import { gateBearing } from './waveMaterialization.js';
-import { swarmRamTakenScale } from './playerModifiers.js';
+import { swarmRamTakenScale } from './runModifierReads.js';
 import { findSwarmArrival, findSwarmDebutArrival, fortifiedArrivalCentre } from './swarmSafety.js';
 import { SWARM_COURSE } from '../data/swarmCourse.js';
 import { SWARM_MIN_ARRIVAL_WU } from '../data/swarmMode.js';

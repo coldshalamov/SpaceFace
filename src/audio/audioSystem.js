@@ -20,7 +20,6 @@ import { castPortraitFor } from '../ui/speakerCard.js';
 import { COLLISION_CUE } from '../data/collisionCue.js';
 import { swarmForgeTraits } from '../data/swarmMods.js';
 import { swarmLegendaryByOfferId } from '../data/swarmDraft.js';
-import { swarmForgeRecord } from '../systems/playerModifiers.js';
 import { weaponOwnerForLife, weaponReceiptOwner } from '../runtime/requiredWeaponOutcomes.js';
 import { canRepresentCombatBeam } from '../runtime/combatBeamFrames.js';
 import {

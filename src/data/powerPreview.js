@@ -34,7 +34,7 @@ import {
   isForceableFieldBody, pilotFieldDurationMult, playerFieldSpec, pullMarkTargetEligible,
 } from '../core/fields/fieldReadModel.js';
 import { massSeedLaunchPlan, massSeedPick } from '../systems/massSeed.js';
-import { swarmFieldRadiusScale } from '../systems/playerModifiers.js';
+import { swarmFieldRadiusScale } from '../systems/runModifierReads.js';
 import { chargeThrowPlan } from './impulseChargeReadModel.js';
 import { blastShoveEligible, bombDropPlan, ordnanceClassVerdict, proximityTriggerEligible } from '../systems/bombRules.js';
 import { FURNACE_MITE_KEYS, localFurnaceWorksite } from '../missions/furnaceWorksite.js';

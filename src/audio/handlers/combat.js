@@ -23,7 +23,7 @@ import { impactMaterialForTarget, resolveImpactAudioCue } from '../../presentati
 import { TABLE_HEARING_FAR_WU } from '../../render/tabletopPolicy.js';
 import { canRepresentCombatBeam } from '../../runtime/combatBeamFrames.js';
 import { weaponReceiptOwner } from '../../runtime/requiredWeaponOutcomes.js';
-import { swarmForgeRecord } from '../../systems/playerModifiers.js';
+import { swarmForgeRecord } from '../../systems/runModifierReads.js';
 
 const _impactVoicePerformanceScratch = { force: 1, gainScale: 1, rateScale: 1 };
 

@@ -31,7 +31,7 @@ import { queryStepCandidates, STEP_MASK, syncStepSpatialQuery } from '../core/sp
 import { discEntryFraction } from './spawnClearance.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import { isSwarmSpecialistRun } from '../data/swarmSpecialists.js';
-import { swarmMineMagnetRange } from './playerModifiers.js';
+import { swarmMineMagnetRange } from './runModifierReads.js';
 
 // A01-05 Magnet Hull: the lure's creep speed toward the pilot (WU/s). Slow enough
 // to read as a drift, fast enough for the take to matter inside a lap.

@@ -3,6 +3,8 @@
 // completed steps, the current render roster and a read-only mirror to the
 // window. On failure, close the lane before asking presentation to recover.
 
+// Cockpit estimates must use the same run bonuses as the worker.
+import '../systems/playerDriveModifiers.js';
 import { COMBAT_DRAW_PACKET_SCHEMA } from '../runtime/combatDrawPacket.js';
 import { createCommittedCombatFrameView } from '../runtime/committedCombatFrame.js';
 import {

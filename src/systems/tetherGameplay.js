@@ -59,7 +59,7 @@ import { createCadenceWinch, stepCadenceWinch, readCadencePair, rateCadenceTechn
 // FB-013 — the copy owner for first-use lines. Pure data (no DOM, no Three.js), the same module
 // onboarding's _showHint speaks through, so a head's line and a rail line share one vocabulary.
 import { firstUseLine } from '../onboarding/firstUse.js';
-import { swarmReelRateScale } from './playerModifiers.js';
+import { swarmReelRateScale } from './runModifierReads.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { isFlungRelease } from './masslineThrow.js';
 import { lineLaunchDv } from '../combat/masslineReleaseGeometry.js';

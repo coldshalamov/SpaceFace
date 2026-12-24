@@ -36,7 +36,7 @@ export const PLAYER_YAW_AUTHORITY = 2;
 
 /**
  * External profile scalers — a run-modifier seam. Core cannot reach gameplay
- * ledgers, so a system-side owner (src/systems/playerModifiers.js) registers a
+ * ledgers, so a system-side owner (src/systems/playerDriveModifiers.js) registers a
  * pure `(profile, entity, state) -> profile` hook; resolvers apply every scaler
  * to the resolved profile AFTER merge and translation feel, before cruise
  * derivation. A scaler that returns the input profile allocates nothing.

@@ -27,7 +27,7 @@ import { runLifetime } from './runSession.js';
 import { makeShipEntitySpec } from './ships.js';
 import { isHostileToPlayer } from './scannerReadModel.js';
 import { isSwarmRuleset } from './survivalSwarm.js';
-import { swarmFieldRadiusScale } from './playerModifiers.js';
+import { swarmFieldRadiusScale } from './runModifierReads.js';
 
 /** The smart bomb's blast: radius, throw speed, and the packet a hostile hull inside it takes. */
 export const SMART_BOMB_RADIUS_WU = 240;

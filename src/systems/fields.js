@@ -68,7 +68,7 @@ import { applyThermalFields, normalizeThermalRecipe, thermalPointCooled } from '
 import { createCollectorKnots } from '../matter/collectorKnot.js';
 import { COLLECTOR_KNOT } from '../data/collectorKnot.js';
 import { isSwarmSpecialistRun, swarmSpecialistKind, SWARM_SPECIALIST_TUNING } from '../data/swarmSpecialists.js';
-import { swarmFieldCooldownScale } from './playerModifiers.js';
+import { swarmFieldCooldownScale } from './runModifierReads.js';
 import {
   powerContact, powerOutcome, broodPowerPass,
   PILOT_ECHO_DELAY_S,

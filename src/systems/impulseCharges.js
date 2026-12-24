@@ -49,7 +49,7 @@ import { isSwarmRun } from '../core/runState.js';
 import { collidesFlipEpoch, indexedTypeScan } from '../world/livingWorldViews.js';
 import { MODULES } from '../data/modules.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
-import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './playerModifiers.js';
+import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './runModifierReads.js';
 import {
   powerContact, powerOutcome, chargeCombo, chargeLoad, chargeHostEligible,
   PILOT_ECHO_DELAY_S,

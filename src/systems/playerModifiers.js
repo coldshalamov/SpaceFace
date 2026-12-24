@@ -1,44 +1,21 @@
-// A01-05 — swarm Forge/Tap run-modifier reads and upkeep.
-//
-// ONE seam for every number the Foundry floor sells. A `swarm_tap` / `swarm_forge`
-// record lands in `run.modifiers` through the ordinary run:modifierRecordRequested
-// receipt; this module folds that ledger into the multiplier bag every read site
-// consumes, so no site ever walks the ledger itself and no two sites can disagree
-// about what a mod does.
-//
-// Two consumption patterns:
-//
-//   * PURE READ SITES — weapons (rof/heat/damage/impulse), tetherGameplay (reel
-//     rate), fields (power radius/cooldown), mining (pickup magnet), mines (mine
-//     drift), propulsionCatalog (registered scaler). They call the small scale
-//     helpers below inside their own writes — nothing is stamped.
-//   * UPKEEP — stateful copies the player entity already carries (hullMax, mass +
-//     physicsBody, boost envelope, derived tether spool / ram-taken stamp, the
-//     forged name on the live weapon runtimes, the Hot Core hull burn). Those are
-//     maintained by maintainSwarmPlayerMods(), hosted on swarmElites' per-tick
-//     slot beside the plated-hull passive it already keeps.
-//
-// Maintained fields follow the elite hull-stack pattern: the first value seen is
-// the base, the multiplier re-applies against it, and a foreign rewrite (a refit
-// republish, the passive stack's own add) is re-adopted as the new base rather
-// than fought. Every clock is sim time; the ledger is the only write.
-
+// Swarm Forge and Tap upkeep. swarmElites calls maintainSwarmPlayerMods each tick
+// to apply hull, mass, boost, spool, weapon and Hot Core changes. A refit replaces
+// the base for subsequent multipliers. Ledger reads live in runModifierReads,
+// and playerDriveModifiers registers the shared cockpit and simulation scaler.
+export { PILOT_HUMMINGBIRD_MULT, swarmModFireRateScale } from './playerDriveModifiers.js';
+import { swarmPlayerMods, swarmForgeRecord } from './runModifierReads.js';
+export {
+  swarmPlayerMods, swarmTapAvailable, swarmTapCount, swarmTapsSoldOut, swarmOwnedTapMods,
+  swarmForgeRecord, swarmReelRateScale, swarmFieldRadiusScale, swarmFieldCooldownScale,
+  swarmMineMagnetRange, swarmRamTakenScale, swarmRamDealtScale, swarmMagnetPickupBonus,
+} from './runModifierReads.js';
 import { liveSwarmRun } from '../core/runState.js';
 import { buildSlotList } from '../data/rigShelves.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
-import {
-  EMPTY_SWARM_MODS,
-  SWARM_FORGE_DMG_MULT,
-  SWARM_FORGE_IMPULSE_MULT,
-  SWARM_TAP_MAX_PURCHASES,
-  aggregateSwarmModifiers,
-  swarmAvailableTapMods,
-  swarmOwnedTapModDefinitions,
-  swarmTapPurchaseCount,
-} from '../data/swarmMods.js';
+import { SWARM_FORGE_DMG_MULT, SWARM_FORGE_IMPULSE_MULT } from '../data/swarmMods.js';
 import { syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
-import { registerPropulsionScaler, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
+import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { pilotHas, activePilotRecord } from '../data/pilotTree.js';
 import { SWARM_RANK_MAX, SWARM_RANK_KNOCK_ID, SWARM_RANK_KNOCK_PER_RANK, SWARM_RANK_PLATING_ID, SWARM_PLATING_HEAVY_RANK, pilotRankIn, swarmRunRank } from '../data/swarmRanks.js';
@@ -50,54 +27,6 @@ const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 // The one Swarm run gate lives in runState; re-exported for existing importers.
 export { liveSwarmRun };
 
-// ---- the aggregate ----------------------------------------------------------
-// The ordered read and fold live with the modifier catalog (src/data/swarmMods.js) so the
-// live owners, HUD and tests all consume one stable-id application of the run ledger.
-
-// run.modifiers is cloned by the wallet on every commit, so identity changes the
-// moment a purchase lands — the aggregate caches on the array, never on a tick.
-const AGG_CACHE = new WeakMap();
-
-/** The folded multiplier bag for the live swarm run (or the all-1 empty bag). */
-export function swarmPlayerMods(state) {
-  const run = liveSwarmRun(state);
-  if (!run || !Array.isArray(run.modifiers)) return EMPTY_SWARM_MODS;
-  let hit = AGG_CACHE.get(run);
-  if (!hit || hit.modifiers !== run.modifiers) {
-    hit = { modifiers: run.modifiers, agg: aggregateSwarmModifiers(run) };
-    AGG_CACHE.set(run, hit);
-  }
-  return hit.agg;
-}
-
-/** Mods not yet owned on this run — the pool a tap may draw from. */
-export function swarmTapAvailable(run, excludeIds = []) {
-  return swarmAvailableTapMods(run, excludeIds);
-}
-
-/** How many tap purchases this run has committed — the price step index. */
-export function swarmTapCount(run) {
-  return swarmTapPurchaseCount(run);
-}
-
-/** Whether the till will sell another mod at all this run. */
-export function swarmTapsSoldOut(run) {
-  return swarmTapCount(run) >= SWARM_TAP_MAX_PURCHASES;
-}
-
-/** Owned tap mods in purchase order — the HUD's small row reads these. */
-export function swarmOwnedTapMods(state) {
-  const run = liveSwarmRun(state);
-  if (!run || !Array.isArray(run.modifiers)) return [];
-  return swarmOwnedTapModDefinitions(run).slice();
-}
-
-// ---- forge reads ------------------------------------------------------------
-
-/** The forge receipt for a gun, or null — once per gun defId per run. */
-export function swarmForgeRecord(state, defId) {
-  return swarmPlayerMods(state).forged.get(defId) || null;
-}
 
 /**
  * "The gun you hold" — the primary mount: the lowest-index weapon fitting on the
@@ -158,12 +87,6 @@ export function pilotCueSightBounces(state) {
   return pilotHas(state, 'bruiser_cue_sight') ? 2 : 1;
 }
 
-/** rigger_hummingbird — orbiting an anchor, ship and guns run a third faster. */
-export const PILOT_HUMMINGBIRD_MULT = 1.3;
-function hummingbirdActive(state) {
-  const tether = state && state.player && state.player.tether;
-  return !!(tether && tether.active && pilotHas(state, 'rigger_hummingbird'));
-}
 
 /** Pierce rank a forged slug carries into the attack spec (Wrecking Ball = 2). */
 export function swarmWeaponPierceRank(state, entity, defId) {
@@ -179,71 +102,6 @@ function pilotPierceRank(state) {
   return state.player?.tether?.active && pilotHas(state, 'evolution_orbital_saw') ? PILOT_ORBITAL_SAW_PIERCE : 0;
 }
 
-// ---- pure read-site scales (player only; 1 outside a live swarm run) ---------
-
-export function swarmModFireRateScale(state) {
-  return swarmPlayerMods(state).rofMult * (hummingbirdActive(state) ? PILOT_HUMMINGBIRD_MULT : 1);
-}
-export function swarmReelRateScale(state) {
-  return swarmPlayerMods(state).reelRateMult;
-}
-export function swarmFieldRadiusScale(state) {
-  return swarmPlayerMods(state).powerRadiusMult;
-}
-export function swarmFieldCooldownScale(state) {
-  return swarmPlayerMods(state).powerCdMult;
-}
-export function swarmMineMagnetRange(state) {
-  return swarmPlayerMods(state).mineMagnetRange;
-}
-/** Bumper Rails take: contact/ram damage the player's hull pays, ×0.5 when owned. */
-export function swarmRamTakenScale(state) {
-  return swarmPlayerMods(state).ramTakenMult;
-}
-/** Bumper Rails give: authored ram packets (the swarm plate perk) pay ×2. */
-export function swarmRamDealtScale(state) {
-  return swarmPlayerMods(state).ramDealtMult;
-}
-/** Magnet Hull give: additive scrap reach on the resolved magnet number. */
-export function swarmMagnetPickupBonus(state) {
-  return swarmPlayerMods(state).magnetPickupRange;
-}
-
-// ---- propulsion scaler -------------------------------------------------------
-
-// The resolver caches merged profiles per entity and is a core lib — it cannot
-// reach the swarm ledger itself. playerModifiers registers one scaler; the
-// catalog applies it for the player craft alongside its own translation feel.
-const PROP_ACCEL_KEYS = [
-  'mainAccel', 'reverseAccel', 'strafeAccel', 'brakeAccel', 'brakeStrafeAccel',
-  'maxAccel', 'maxBrakeAccel', 'rcsForwardAccel', 'rcsReverseAccel',
-  'rcsStrafeAccel', 'fieldAccel', 'trimAccel',
-];
-const PROP_TURN_KEYS = ['maxYawRate', 'yawAccel', 'yawBrake'];
-// The governed top speed lives in combat/precision/travel ceilings; the derived
-// boost ceiling and solver bound scale too — absent keys (catalog profiles) skip.
-const PROP_SPEED_KEYS = [
-  'combatSpeed', 'precisionSpeed', 'travelCeiling',
-  'boostMaxSpeed', 'solverSpeedLimit',
-];
-const SCALED_PROFILE_CACHE = new WeakMap();
-
-registerPropulsionScaler((profile, _entity, state) => {
-  const mods = swarmPlayerMods(state);
-  // rigger_hummingbird — on the Line, the hull itself runs a third faster.
-  const hum = hummingbirdActive(state) ? PILOT_HUMMINGBIRD_MULT : 1;
-  const a = mods.accelMult * hum, t = mods.turnMult, s = mods.topSpeedMult * hum;
-  if (a === 1 && t === 1 && s === 1) return profile;
-  const hit = SCALED_PROFILE_CACHE.get(profile);
-  if (hit && hit.accel === a && hit.turn === t && hit.speed === s) return hit.scaled;
-  const scaled = { ...profile };
-  for (const key of PROP_ACCEL_KEYS) if (Number.isFinite(scaled[key])) scaled[key] *= a;
-  for (const key of PROP_TURN_KEYS) if (Number.isFinite(scaled[key])) scaled[key] *= t;
-  for (const key of PROP_SPEED_KEYS) if (Number.isFinite(scaled[key])) scaled[key] *= s;
-  Object.freeze(scaled);
-  SCALED_PROFILE_CACHE.set(profile, { accel: a, turn: t, speed: s, scaled });
-  return scaled;
-}, { playerOnly: true });
 
 // ---- upkeep ------------------------------------------------------------------
 
