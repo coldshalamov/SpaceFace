@@ -3,6 +3,7 @@
 // Invariants: anchored to the Foundry hall; canonical throw attribution shared with the
 // box seat and the gong; the taped-up return lives on run.telemetry.pl64TapedUp.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { activeFoundryHall, isFoundryHallRun, swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PL64_SILENCED_EVENT = 'plants:pl64:silenced';
@@ -31,19 +32,12 @@ export const pl64TheHeckler = {
   name: 'plants64',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._droneId = null;
     this._wave = -1;
     this._knockedOutWave = null; // the wave it was silenced on: stays off the rail for that round
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('run:ended', () => { this._droneId = null; this._knockedOutWave = null; });
     on('run:started', () => { this._knockedOutWave = null; });
@@ -123,8 +117,7 @@ export const pl64TheHeckler = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._droneId = null;

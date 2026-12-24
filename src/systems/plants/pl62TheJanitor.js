@@ -3,6 +3,7 @@
 // Invariants: deterministic (state.simTime / hash32); spawn through helpers.spawnEntity;
 // scrap returns through the ordinary 'loot:drop' seam — never a wallet write.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { swarmArenaCenter } from '../foundryHallRuntime.js';
 
@@ -28,19 +29,12 @@ export const pl62TheJanitor = {
   name: 'plants62',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._botId = null;
     this._carried = 0;
     this._progress = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('run:ended', () => this._clear());
   },
@@ -93,8 +87,7 @@ export const pl62TheJanitor = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._clear();

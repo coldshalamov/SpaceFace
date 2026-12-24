@@ -58,20 +58,13 @@ export function createPl150ItsSpot() {
   return {
     name: 'plantsPl150',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._spot = null;        // { x, z }
       this._claim = null;       // cached claim:claimed body pos
       this._plinthId = null;
       this._builtAt = null;
       this._lastHomeBeatDay = -1;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('claim:claimed', (p = {}) => this._onClaimed(p));
       on('claim:moduleBuilt', (p = {}) => this._onModuleBuilt(p));
       on('sector:exit', () => { /* the plinth persists in its sector record */ });

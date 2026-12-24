@@ -2,6 +2,7 @@
 // small boxes. Follow the trail and pick them up for pocket money, or bump the door shut and the
 // hauler flashes thanks.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL24_BOX_CLAIMED_EVENT = 'plants:pl24:boxClaimed';
@@ -30,21 +31,14 @@ export const pl24LeakingContainer = {
   name: 'plants24',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._spawned = false;
     this._containerId = null;
     this._boxIds = [];
     this._nextLeakAt = 0;
     this._doorShut = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
   },
 
@@ -137,8 +131,7 @@ export const pl24LeakingContainer = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._spawned = false;

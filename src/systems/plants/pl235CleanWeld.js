@@ -56,21 +56,14 @@ export const pl235CleanWeld = {
   name: 'plantsPl235',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx);
     this._acc = 0;
     this._hullId = null;
     this._noticeHoldS = 0;
     this._noticedAt = -Infinity;
     this._saidThisVisit = false;
     this._spookedThisVisit = false;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listenIfPresent(this);
     on('physics:impact', (p = {}) => this._onImpact(p));
     on('entity:killed', (p = {}) => this._onKilled(p));
     on('sector:exit', (p = {}) => {
@@ -81,10 +74,7 @@ export const pl235CleanWeld = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    encounter.unsubscribeSafely(this);
     this._despawn();
     this.state = null;
     this.bus = null;

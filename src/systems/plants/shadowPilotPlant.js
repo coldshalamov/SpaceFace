@@ -59,18 +59,8 @@ export const shadowPilotPlant = {
   name: 'plants133',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
-    this._owned = new Map();
-    this._memory = new Map();
-    this._accum = 0;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    encounter.beginOwned(this, ctx);
+    const on = encounter.listen(this);
     on('sector:enter', (p) => this._onSectorEnter(p));
     on('sector:exit', () => this._resetSector());
     on('save:loaded', () => this._resetAll('save_loaded'));

@@ -75,18 +75,11 @@ export function createPl372WreckersCourtesy() {
   return {
     name: 'plantsPl372',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._claim = null;
       this._shipId = null;
       this._lastCourtesyAt = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('claim:claimed', (p = {}) => this._onClaimed(p));
       on('claim:defenseResolved', (p = {}) => this._onDefenseResolved(p));
       on('claim:raidRepelled', (p = {}) => this._onRaidRepelled(p));
@@ -97,10 +90,7 @@ export function createPl372WreckersCourtesy() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._removeOwned();
       this._claim = null;
       this._lastCourtesyAt = -Infinity;

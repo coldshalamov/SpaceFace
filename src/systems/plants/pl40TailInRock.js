@@ -1,6 +1,7 @@
 // PL-40 The tail in the rock — a ship's tail wedged in a big Pallas rock, and it weighs twice
 // what it should. Put the Line on it and pull.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL40_FREED_EVENT = 'plants:pl40:pulledFree';
@@ -19,20 +20,13 @@ export const pl40TailInRock = {
   name: 'plants40',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._spawned = false;
     this._rockId = null;
     this._tailId = null;
     this._freed = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('tether:releaseRated', (p) => this._onYank(p));
     on('tether:whipImpact', (p) => this._onYank(p));
   },
@@ -122,8 +116,7 @@ export const pl40TailInRock = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._spawned = false;

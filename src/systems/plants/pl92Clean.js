@@ -1,6 +1,7 @@
 // PL-92 Clean — a full sim-hour of Adventure flight without a crime, and the patrols
 // at the gate queue just wave you through. Enjoy it while it lasts.
 
+import * as lifecycle from '../plantLifecycle.js';
 export const PL92_WAVED_EVENT = 'plants:pl92:wavedPast';
 
 export const PL92_TUNING = Object.freeze({
@@ -14,11 +15,7 @@ export const pl92Clean = {
   name: 'plants92',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._lastHeat = null;
     this._waved = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;

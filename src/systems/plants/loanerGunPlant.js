@@ -64,20 +64,13 @@ export const loanerGunPlant = {
   name: 'plants324',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._gateScratch = [];
     this._resetRun();
     this._defaulted = false;
     this._stoppedReported = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('run:transitioned', (p) => this._onTransitioned(p));
     on('run:waveStarted', (p) => this._onWaveStarted(p));
     on('run:ended', () => this._reset());
@@ -120,8 +113,7 @@ export const loanerGunPlant = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    encounter.unsubscribe(this);
     this._despawn();
     this._defaulted = false;
     this._stoppedReported = false;

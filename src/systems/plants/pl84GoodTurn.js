@@ -1,6 +1,7 @@
 // PL-84 A good turn — help three strangers in a sector and the lane remembers.
 // The next time you are dead in the water there, a passing tug pushes you dockward.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 
 export const PL84_PUSHED_EVENT = 'plants:pl84:tugPushedToDock';
@@ -26,11 +27,7 @@ export const pl84GoodTurn = {
   name: 'plants84',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._pushedKey = null;
     this._tugId = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;

@@ -1,6 +1,7 @@
 // PL-86 Itemised — wreck three parked ships and Tolliver arrives with a clipboard,
 // reading the list. You can settle it at a dock, or you can try to lose him.
 
+import * as lifecycle from '../plantLifecycle.js';
 export const PL86_ARRIVED_EVENT = 'plants:pl86:tolliverArrived';
 export const PL86_PAID_EVENT = 'plants:pl86:paid';
 export const PL86_LOST_EVENT = 'plants:pl86:lostHim';
@@ -18,19 +19,12 @@ export const pl86Itemised = {
   name: 'plants86',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._active = false;
     this._tolliverId = null;
     this._resolved = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('entity:killed', (p) => {
       const state = this.state;
       if (!state || this._resolved) return;

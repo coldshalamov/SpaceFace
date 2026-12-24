@@ -3,6 +3,7 @@
 // Invariants: deterministic (state.simTime / hash32); spawn through helpers.spawnEntity;
 // session state on `this` only.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -34,11 +35,7 @@ export const pl12TheSofa = {
   name: 'plants12',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._sofaId = null;
     this._parkedSince = null;
     this._lastQuietAt = -Infinity;
@@ -96,8 +93,7 @@ export const pl12TheSofa = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._sofaId = null;

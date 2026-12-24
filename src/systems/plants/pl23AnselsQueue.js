@@ -2,6 +2,7 @@
 // slow behind the queue and Ansel patches your hull on the house. Jump it at speed and every
 // ship in line honks you out of the lane.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -119,8 +120,7 @@ export const pl23AnselsQueue = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._reset();

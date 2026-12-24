@@ -78,20 +78,13 @@ export function createPl373HearthLamp() {
   return {
     name: 'plantsPl373',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._claim = null;
       this._warmed = new Map();   // visitorId -> true, bounded
       this._chatterAt = -Infinity;
       this._lampScratch = [];
       this._visitorScratch = [];
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('claim:claimed', (p = {}) => this._onClaimed(p));
       on(PL_146_CALL_EVENT, (p = {}) => this._onCall(p));
       on(PL_146_SNUFFED_EVENT, () => { this._warmed.clear(); });
@@ -102,10 +95,7 @@ export function createPl373HearthLamp() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._hardReset();
     },
 

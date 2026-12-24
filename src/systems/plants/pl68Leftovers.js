@@ -5,6 +5,7 @@
 // damage goes through helpers.routeCombatDamage when the harness offers it, otherwise a bounded
 // impulse + hull-impact event — never a silent hull write.
 
+import * as lifecycle from '../plantLifecycle.js';
 export const PL68_SNAPPED_EVENT = 'plants:pl68:snapped';
 
 export const PL68_TUNING = Object.freeze({
@@ -32,19 +33,12 @@ export const pl68Leftovers = {
   name: 'plants68',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._jawId = null;
     this._snaps = 0;
     this._rearmAt = -Infinity;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('entity:killed', (p) => this._onKilled(p));
     on('run:ended', () => this._clear());
   },
@@ -143,8 +137,7 @@ export const pl68Leftovers = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._clear();

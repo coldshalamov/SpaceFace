@@ -107,21 +107,14 @@ export function createPl246WallTime() {
   return {
     name: 'plantsPl246',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._plateIds = [];
       this._ventId = null;
       this._parkerIds = [];
       this._warnedCycle = null;
       this._firedCycle = null;
       this._playerParkedCycle = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._resetVisit());
       on('save:loaded', () => this._resetVisit());
       on('game:new', () => this._resetSession());

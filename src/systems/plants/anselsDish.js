@@ -83,11 +83,7 @@ export function createAnselsDish() {
     // activation list both read it.
     sectors: Object.freeze([ANSELS_DISH_TUNING.sectorId]),
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._sillId = null;
       this._bellId = null;
       this._dishId = null;
@@ -101,10 +97,7 @@ export function createAnselsDish() {
       this._thanksNight = -1;
       this._scrapedAt = null;
       this._lastNight = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('physics:impact', (p = {}) => this._onImpact(p));
       on('dock:range', (p) => this._onDock(p));
       // The sector transition owns leaving: sector:exit drops the props, and sector:enter for

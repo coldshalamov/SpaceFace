@@ -13,6 +13,7 @@
 // - Session-only memory of completed readings decides when she reads yours; leaving
 //   mid-reading marks her past it for the rest of the session.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -53,11 +54,7 @@ export const sennaReadsPlant = {
   name: 'plants120',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._ownedIds = new Set();
     this._completedSittings = 0;   // nights you sat out to the end, this session
     this._readYours = false;       // she reads yours once per session
@@ -66,10 +63,7 @@ export const sennaReadsPlant = {
     this._announcedPast = null;    // night key she was announced past for
     this._accum = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('sector:exit', () => this._onSectorExit());
     // game:newGame: the lamp ledger is only ever cleared in destroy, so `have = size`
     // would count wiped lamps and _hangLamps would spawn none or fewer forever; the arc

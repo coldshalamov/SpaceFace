@@ -71,21 +71,14 @@ export const pl172ShadeMarket = {
   name: 'plantsPl172',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx);
     this._acc = 0;
     this._stalls = new Map();      // rowId -> expireAt (bounded)
     this._riding = false;
     this._lastStallAt = -Infinity;
     this._sitHoldS = 0;
     this._lastRentAt = -Infinity;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listenIfPresent(this);
     on('sector:exit', (p = {}) => {
       if (!p.sectorId || p.sectorId === SHADE_MARKET_TUNING.sectorId) this._clear();
     });

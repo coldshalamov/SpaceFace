@@ -1,6 +1,7 @@
 // PL-80 The scale cheater — a hull with its nose on the Nereid Scale, tipping the reading.
 // Move them off it and the board flips back true. Fair Tobias has two words.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
@@ -21,16 +22,9 @@ export const pl80ScaleCheater = {
   name: 'plants80',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('save:loaded', () => this._resume());
     on('game:new', () => this._forget());
@@ -117,8 +111,7 @@ export const pl80ScaleCheater = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._forget();

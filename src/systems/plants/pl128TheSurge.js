@@ -72,20 +72,13 @@ export function createPl128TheSurge() {
   return {
     name: 'plantsPl128',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._accum = 0;
       this._surge = null;      // { shiftIndex, lane, until, moverIds[], parted, crossed }
       this._box = null;        // { shiftIndex, berth, tugIds[], until, boxed }
       this._laneSide = 0;
       this._lastShift = null;      // null, not -1: shiftIndex 0 must start the surge
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._reset());
       on('save:loaded', () => this._reset());
       on('game:newGame', () => this._reset());

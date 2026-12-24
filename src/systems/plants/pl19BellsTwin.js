@@ -5,6 +5,7 @@
 // physical bodies; the cache pays once through economy:grantCredits; the crack event feeds the
 // already-authored Static composition `plants:radio:bellCracked` / `plants:pl135:bellCracked`.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL19_RUNG_EVENT = 'plants:pl19:twinBellRung';
@@ -27,20 +28,13 @@ export const pl19BellsTwin = {
   name: 'plants19',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._bellId = null;
     this._cacheId = null;
     this._twinRungAt = -Infinity;
     this._mainRungAt = -Infinity;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     // The main Bell's ring, whatever seam speaks it: the bell plant's own ring event is canonical.
     on('plants:pl245:ring', () => { this._mainRungAt = this._now(); });
     on('ceresBell:rung', () => { this._mainRungAt = this._now(); });
@@ -156,8 +150,7 @@ export const pl19BellsTwin = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._bellId = null;

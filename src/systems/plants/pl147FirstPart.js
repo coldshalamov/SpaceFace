@@ -62,20 +62,13 @@ export function createPl147FirstPart() {
   return {
     name: 'plantsPl147',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._yard = null;           // { bodyId, x, z }
       this._partIds = new Set();   // live wrong parts
       this._pendingAt = null;      // armed spawn beat
       this._modulesBuilt = 0;
       this._lastScrapAt = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('claim:claimed', (p = {}) => this._onClaimed(p));
       on('claim:moduleBuilt', (p = {}) => this._onModuleBuilt(p));
       on('entity:killed', (p = {}) => this._onKilled(p));

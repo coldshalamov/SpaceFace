@@ -1,6 +1,7 @@
 // PL-47 The hot container — one glowing box in a Vesta convoy, and every other hull in the
 // convoy keeping a wide berth. They know something. Now you know too.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 import { plantBodiesInRadius, plantOwnsBody } from '../plantEntityViews.js';
@@ -28,17 +29,10 @@ export const pl47HotContainer = {
   name: 'plants47',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._reset();
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('tether:attached', (p) => {
       const targetId = p && (p.targetId != null ? p.targetId : p.entityId);
@@ -154,8 +148,7 @@ export const pl47HotContainer = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._reset();

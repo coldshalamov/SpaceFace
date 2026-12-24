@@ -69,18 +69,11 @@ export const pl171Rattle = {
   name: 'plantsPl171',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx);
     this._acc = 0;
     this._toldThisVisit = false;
     this._lastRowKnowsAt = -Infinity;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listenIfPresent(this);
     on('sector:exit', (p = {}) => {
       if (!p.sectorId || p.sectorId === RATTLE_IN_B_TUNING.sectorId) this._endVisit();
     });
@@ -89,10 +82,7 @@ export const pl171Rattle = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    encounter.unsubscribeSafely(this);
     this._endVisit();
     this.state = null;
     this.bus = null;

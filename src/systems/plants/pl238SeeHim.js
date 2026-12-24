@@ -67,21 +67,14 @@ export const pl238SeeHim = {
   name: 'plantsPl238',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx);
     this._acc = 0;
     this._reyId = null;
     this._flagLampIds = [];
     this._seeHoldS = 0;
     this._unseeingHoldS = 0;
     this._lastSeenAt = -Infinity;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listenIfPresent(this);
     on('sector:exit', (p = {}) => {
       if (!p.sectorId || p.sectorId === SEE_HIM_TUNING.sectorId) this._despawnAll();
     });

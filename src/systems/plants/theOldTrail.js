@@ -11,6 +11,7 @@
 // - Anchors sector_ashfall_reach / poi_ashfall_burn_lamp (the Burn Lamp field) with
 //   station_ashcache as fallback; never edits src/data.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -60,11 +61,7 @@ export const theOldTrailPlant = {
   name: 'plants169',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._ownedIds = new Set();
     this._markerIds = [];
     this._lampId = null;
@@ -76,10 +73,7 @@ export const theOldTrailPlant = {
     this._ploughPoses = [];
     this._accum = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('massline:throw', (p) => this._onThrow(p));
     on('sector:exit', () => this._resetVisit());
     // game:newGame: no sector:exit fires at the boot boundary, so the trail's markers,

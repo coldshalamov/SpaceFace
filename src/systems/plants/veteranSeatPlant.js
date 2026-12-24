@@ -58,17 +58,10 @@ export const veteranSeatPlant = {
   name: 'plants329',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._resetRun();
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('run:transitioned', (p) => this._onTransitioned(p));
     on('run:waveStarted', () => this._despawn());
     on('combat:fire', (p) => this._onFire(p));
@@ -114,8 +107,7 @@ export const veteranSeatPlant = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    encounter.unsubscribe(this);
     this._despawn();
   },
 

@@ -59,20 +59,13 @@ export function createPl130TheStamp() {
   return {
     name: 'plantsPl130',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._accum = 0;
       this._plate = null;
       this._lastPlateIndex = -1;
       this._stampedIds = new Map();  // entityId -> simTime, bounded by memoryCap
       this._placeRowId = null;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._reset());
       on('save:loaded', () => this._reset());
       on('game:newGame', () => this._reset());

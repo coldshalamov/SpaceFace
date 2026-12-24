@@ -41,18 +41,11 @@ export function createPl262GatheredPile() {
     name: 'plantsPl262',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._pending = new Map();   // dumpKey -> { podIds, at }
       this._piles = new Map();     // markerId -> { podIds, mine, strays, at }
       this._podToPile = new Map(); // podId -> markerId
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('cargo:jettisoned', (p = {}) => this._onJettison(p));
       on('pickup:collected', (p = {}) => this._onPickup(p || {}));
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
@@ -63,10 +56,7 @@ export function createPl262GatheredPile() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._despawnMarkers();
       if (this._pending) this._pending.clear();
       if (this._piles) this._piles.clear();

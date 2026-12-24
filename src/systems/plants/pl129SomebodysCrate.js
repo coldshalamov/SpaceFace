@@ -58,19 +58,12 @@ export function createPl129SomebodysCrate() {
   return {
     name: 'plantsPl129',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._brightPourDueAt = 0;
       this._lastCrateAt = -Infinity;
       this._lastBillAt = -Infinity;
       this._billPending = null;   // { at } — set by a crate feed, answered at the next dock
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('furnace:fed', (p = {}) => this._onFed(p));
       on('dock:docked', (p = {}) => this._onDocked(p));
       on('sector:exit', () => this._reset());

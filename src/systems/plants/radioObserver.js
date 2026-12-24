@@ -25,6 +25,7 @@
 //   other systems' state, or anything serialized.
 // - Never invents the world: every composition reads a real entity stamp or a real event.
 
+import * as lifecycle from '../plantLifecycle.js';
 export const RADIO_BEAT_TUG_EVENT = 'plants:radio:beatTugToWreck';
 export const RADIO_BELL_CRACKED_EVENT = 'plants:radio:bellCracked';
 export const RADIO_THREE_RACE_WINS_EVENT = 'plants:radio:threeRaceWins';
@@ -78,11 +79,7 @@ export const radioObserverPlant = {
   name: 'plantsRadioObserver',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._hardReset();
     const on = (event, fn) => {
       if (!this.bus || typeof this.bus.on !== 'function') return;
@@ -99,10 +96,7 @@ export const radioObserverPlant = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    lifecycle.unsubscribeSafely(this);
     this._hardReset();
   },
 

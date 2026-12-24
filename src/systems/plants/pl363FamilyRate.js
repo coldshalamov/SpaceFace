@@ -55,11 +55,7 @@ export function createPl363FamilyRate() {
     name: 'plantsPl363',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._dwellS = 0;
       _clearAll.call(this);
       this._docks = new Set();
@@ -69,10 +65,7 @@ export function createPl363FamilyRate() {
       this._hullMax = null;
       this._visitStation = null;   // the station-visit gift latch (stationId + arrival edge)
       this._visitGifted = false;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('sector:exit', () => this._reset());
       on('save:loaded', () => this._reset());

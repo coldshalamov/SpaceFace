@@ -104,19 +104,12 @@ export function createPl365LampGarden() {
   return {
     name: 'plantsPl365',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._rockIds = new Map();  // rockId -> anchor {x,z}, bounded
       this._sitStartAt = null;
       this._lastSatAt = -Infinity;
       this._dimAnnounced = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('entity:killed', (p = {}) => this._onRockDestroyed(p));
       on('sector:exit', () => this._despawnProps());
       on('save:loaded', () => this._despawnProps());
@@ -124,10 +117,7 @@ export function createPl365LampGarden() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._despawnProps();
       this._sitStartAt = null;
       this._lastSatAt = -Infinity;

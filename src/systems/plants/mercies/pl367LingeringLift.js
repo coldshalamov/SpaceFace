@@ -125,11 +125,7 @@ export function createPl367LingeringLift() {
   return {
     name: 'plantsPl367',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._stationId = null;
       this._carId = null;
       this._giftPodId = null;
@@ -137,10 +133,7 @@ export function createPl367LingeringLift() {
       this._riding = false;
       this._carveStartAt = null;
       this._giftAtRideStart = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('pickup:collected', (p = {}) => {
         // The gift taken is the stash spent: no thanks beat, and no new stash.
         if (p && p.pickupId != null && p.pickupId === this._giftPodId) this._giftPodId = null;
@@ -151,10 +144,7 @@ export function createPl367LingeringLift() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._despawnProps();
       this._riding = false;
       this._carveStartAt = null;

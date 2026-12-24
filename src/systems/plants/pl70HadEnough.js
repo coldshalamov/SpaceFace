@@ -5,6 +5,7 @@
 // ordinary retirement seam so wave-clear accounting never sticks; the survivor ledger lives on
 // state.run.telemetry.pl70ScarfSurvivor.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { entityIndexFresh, queryLane } from '../../core/entityQuery.js';
 import { activeFoundryHall, isFoundryHallRun, swarmArenaCenter } from '../foundryHallRuntime.js';
@@ -46,11 +47,7 @@ export const pl70HadEnough = {
   name: 'plants70',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._returnedForWave = new Set();
     if (!this.bus || typeof this.bus.on !== 'function') return;
     const offRunStarted = this.bus.on('run:started', () => this._returnedForWave.clear());
@@ -134,8 +131,7 @@ export const pl70HadEnough = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     if (this._returnedForWave) this._returnedForWave.clear();

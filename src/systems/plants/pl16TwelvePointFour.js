@@ -4,6 +4,7 @@
 // (-1650, -1450), far outside the 47-A replay corridor); the found-ledger is a bounded plain
 // object keyed by sector; Kessler speaks once, ever.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL16_FOUND_EVENT = 'plants:pl16:markFound';
@@ -28,17 +29,10 @@ export const pl16TwelvePointFour = {
   name: 'plants16',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._markIds = new Map(); // sectorId -> entityId (session-only)
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('dock:docked', () => this._maybeKessler());
   },
 
@@ -107,8 +101,7 @@ export const pl16TwelvePointFour = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     if (this._markIds) this._markIds.clear();

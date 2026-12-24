@@ -1,3 +1,4 @@
+import * as lifecycle from '../plantLifecycle.js';
 import { eventOnly } from '../plantSupport.js';
 
 // PL-63 Crowd-pleaser — three player-caused collision kills inside two seconds and the house
@@ -30,10 +31,7 @@ export const pl63CrowdPleaser = {
     this._kills = []; // simTimes, ascending
     this._lastFlashAt = -Infinity;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('entity:killed', (p) => this._onKilled(p));
     on('swarm:broodKills', (p) => this._onBroodKills(p));
     on('run:ended', () => { this._kills.length = 0; });
@@ -42,8 +40,7 @@ export const pl63CrowdPleaser = {
   update: eventOnly,
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this._kills = [];
     this.state = null;
     this.bus = null;

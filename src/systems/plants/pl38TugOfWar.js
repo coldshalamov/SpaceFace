@@ -1,6 +1,7 @@
 // PL-38 The tug of war — two Io pirates pulling opposite ends of one crate on a shared rope.
 // Cut the rope and it floats free; throw a third rope on it and haul it clear and it is yours.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL38_ROPE_CUT_EVENT = 'plants:pl38:ropeCut';
@@ -26,11 +27,7 @@ export const pl38TugOfWar = {
   name: 'plants38',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._spawned = false;
     this._crateId = null;
     this._pirateIds = [];
@@ -38,10 +35,7 @@ export const pl38TugOfWar = {
     this._thirdRopeLatchPos = null;
     this._rewarded = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('tether:cut', (p) => this._onCut(p));
     on('tether:broken', (p) => this._onCut(p));
     on('physics:impact', (p) => this._onImpact(p));
@@ -152,8 +146,7 @@ export const pl38TugOfWar = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._spawned = false;

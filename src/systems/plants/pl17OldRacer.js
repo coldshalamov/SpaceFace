@@ -3,6 +3,7 @@
 // Invariants: deterministic on state.simTime; the racer is one physical hull; there is no comms
 // line on the loss — the silence is the point, so the only cue is a lamp flash through vfx:burst.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL17_PACING_EVENT = 'plants:pl17:pacingStart';
@@ -26,11 +27,7 @@ export const pl17OldRacer = {
   name: 'plants17',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._racerId = null;
     this._matchS = 0;
     this._pacing = false;
@@ -112,8 +109,7 @@ export const pl17OldRacer = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._racerId = null;

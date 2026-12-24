@@ -59,11 +59,7 @@ export const redMinutePlant = {
   name: 'plants119',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._ownedIds = new Set();
     this._heldPads = new Map();   // cutter id -> holdUntil (bounded by memoryCap)
     this._flareId = null;
@@ -72,10 +68,7 @@ export const redMinutePlant = {
     this._playerSeenWhole = true;
     this._accum = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('pickup:collected', (p) => this._onWorked(p));
     on('salvage:placed', (p) => this._onWorked(p));
     on('sector:exit', () => this._cleanup());

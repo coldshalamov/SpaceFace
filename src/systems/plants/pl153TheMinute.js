@@ -44,20 +44,13 @@ export function createPl153TheMinute() {
   return {
     name: 'plantsPl153',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._session = null;       // { startedAt, asteroidId }
       this._lastShiftSeen = -1;
       this._minuteOpenAt = null;
       this._minuteDone = false;
       this._tap2At = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('drill:start', (p = {}) => {
         this._session = { startedAt: this._now(), asteroidId: p.asteroidId ?? null };
         this._lastShiftSeen = -1;

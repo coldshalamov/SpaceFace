@@ -1,6 +1,7 @@
 // PL-29 The crate dice — two hulls opposite a tumbling crate in Sker, rolling it on a rhythm.
 // Touch the roll and each one swears it was the other.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL29_ROLL_EVENT = 'plants:pl29:roll';
@@ -24,11 +25,7 @@ export const pl29CrateDice = {
   name: 'plants29',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._spawned = false;
     this._crateId = null;
     this._hullIds = [];
@@ -36,10 +33,7 @@ export const pl29CrateDice = {
     this._rollCount = 0;
     this._blamed = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onDisturb(p, 'physics:impact'));
     on('tether:whipImpact', (p) => this._onDisturb(p, 'tether:whipImpact'));
   },
@@ -120,8 +114,7 @@ export const pl29CrateDice = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._spawned = false;

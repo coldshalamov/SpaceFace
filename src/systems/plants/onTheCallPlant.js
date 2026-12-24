@@ -53,10 +53,7 @@ export const onTheCallPlant = {
     this._roundName = null;
     this._sayingUntil = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('run:waveStarted', (p) => this._onWaveStarted(p));
     on('entity:killed', (p) => this._onKilled(p));
     on('run:ended', () => this._reset());
@@ -65,8 +62,7 @@ export const onTheCallPlant = {
   update: encounter.eventOnly,
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    encounter.unsubscribe(this);
     this._shoutedWave = 0;
     this._roundName = null;
     this._sayingUntil = 0;

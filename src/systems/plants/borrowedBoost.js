@@ -71,19 +71,12 @@ export const borrowedBoostPlant = {
   name: 'plants296',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx);
     this._owned = new Map();
     this._memory = new Map();
     this._queueTicks = 0;
     this._accum = 0;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('sector:exit', () => this._reset('sector_exit'));
     on('save:loaded', () => this._reset('save_loaded'));
     on('game:new', () => this._reset('game_new'));

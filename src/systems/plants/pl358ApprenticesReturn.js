@@ -49,11 +49,7 @@ export function createPl358ApprenticesReturn() {
     name: 'plantsPl358',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._memory = new Map();
       this._decentAt = null;
       this._apprenticeId = null;
@@ -64,10 +60,7 @@ export function createPl358ApprenticesReturn() {
       this._warned = false;
       this._lastShoveAt = -Infinity;
       this._tow = null;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       // The summon runs in update() off the live sector read (no enter handler needed).
       on('physics:impact', (p = {}) => this._onImpact(p || {}));
       on('pickup:collected', (p = {}) => this._onPickup(p || {}));

@@ -57,20 +57,13 @@ export function createPl264LaneLight() {
     name: 'plantsPl264',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._lightId = null;
       this._dwellS = 0;
       this._inside = false;
       this._greensEarly = 0;
       this._redYouUntil = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._reset());
       on('save:loaded', () => this._reset());
       on('game:new', () => this._reset());

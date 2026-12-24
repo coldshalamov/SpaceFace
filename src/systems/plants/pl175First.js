@@ -56,20 +56,13 @@ export function createPl175First() {
     // update() opens with a pure guard on this same sector.
     sectors: Object.freeze([FIRST_RACE_TUNING.sectorId]),
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._junoId = null;
       this._wpIndex = 0;
       this._mark = null;          // { beaconId, x, z, armed, armedAt }
       this._tagId = null;
       this._plusHoldS = 0;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('beacon:deployed', (p = {}) => {
         const x = Number(p.pos?.x);
         const z = Number(p.pos?.z);

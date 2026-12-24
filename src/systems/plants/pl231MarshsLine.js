@@ -73,21 +73,14 @@ export function createPl231MarshsLine() {
   return {
     name: 'plantsPl231',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._mazeIds = [];
       this._tethers = new Map();  // attachmentKey -> { targetId } — bounded book
       this._tether = null;        // the watched line { key, actorId, targetId }
       this._insideSince = null;
       this._lastWarnAt = -Infinity;
       this._lastShoveAt = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('tether:attached', (p = {}) => this._onAttached(p));
       on('tether:broken', (p = {}) => this._onReleased(p));
       on('tether:released', (p = {}) => this._onReleased(p));

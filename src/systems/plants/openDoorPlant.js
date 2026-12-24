@@ -57,17 +57,10 @@ export const openDoorPlant = {
   name: 'plants327',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._resetRun();
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('run:transitioned', (p) => this._onTransitioned(p));
     on('run:waveStarted', () => this._closeWindow());
     on('run:ended', () => this._reset());
@@ -108,8 +101,7 @@ export const openDoorPlant = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    encounter.unsubscribe(this);
     this._closeWindow();
     this._reset();
   },

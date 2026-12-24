@@ -71,11 +71,7 @@ export const pl193OneShort = {
   name: 'plantsPl193',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx);
     this._acc = 0;
     this._lampIds = [];
     this._visited = new Set();
@@ -83,10 +79,7 @@ export const pl193OneShort = {
     this._outOfEarshotS = 0;
     this._stoppedThisVisit = false;
     this._countedAt = false;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listenIfPresent(this);
     on('sector:exit', (p = {}) => {
       if (!p.sectorId || p.sectorId === ONE_SHORT_TUNING.sectorId) this._despawnAll();
     });

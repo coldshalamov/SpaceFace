@@ -57,20 +57,13 @@ export const pl239RowansTap = {
   name: 'plantsPl239',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx);
     this._acc = 0;
     this._postId = null;
     this._riftLampId = null;
     this._lastPulseIndex = -1;
     this._react = null;          // { pulseIndex, speed, rot, endAt, resolved }
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listenIfPresent(this);
     on('sector:exit', (p = {}) => {
       if (!p.sectorId || p.sectorId === ROWANS_TAP_TUNING.sectorId) this._despawnAll();
     });

@@ -1,4 +1,6 @@
 import { plantStationById, syncPlantAnchor } from './plantEntityViews.js';
+import { beginEncounter, listenIfPresent, unsubscribeSafely } from './plantLifecycle.js';
+export * from './plantLifecycle.js';
 
 // Shared by encounter definitions in both modes. Methods run on the individual plant;
 // state, entity ownership and subscriptions always stay on that instance.
@@ -7,15 +9,8 @@ export function finite(value, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 
-function unsubscribe(plant) {
-  for (const off of plant._unsubs || []) {
-    try { off(); } catch { /* One failed cleanup must not prevent the others. */ }
-  }
-  plant._unsubs = [];
-}
-
 export function destroySession() {
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._resetSession();
 }
 
@@ -69,7 +64,7 @@ export function voiceTraffic(id, text, ttl = 5) {
 }
 
 export function destroyContext() {
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._reset();
   this.state = null;
   this.bus = null;
@@ -104,7 +99,7 @@ export function sweepExpired(now) {
 }
 
 export function destroyAndReset() {
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._reset();
 }
 
@@ -114,7 +109,7 @@ export function trafficPopup(id, sender, text, ttl = 6) {
 
 export function destroyAfterCleanup() {
   if (!this._unsubs) { this.state = null; this.bus = null; return; }
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._cleanup();
    this.state = null;
   this.bus = null;
@@ -183,7 +178,7 @@ export function lookupMap(id) {
 }
 
 export function destroyAndClear() {
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._clear();
   this.state = null;
   this.bus = null;
@@ -191,7 +186,7 @@ export function destroyAndClear() {
 }
 
 export function destroyAndDespawn() {
-  unsubscribe(this);
+  unsubscribeSafely(this);
   this._despawnAll();
   this.state = null;
   this.bus = null;
@@ -223,19 +218,12 @@ export function entityOf(s, id) {
 // Station scenes keep their own physical props and decisions. Travel and load
 // retire those props immediately, including when the plant's slot is asleep.
 export function beginVisit(plant, ctx) {
-  plant.destroy();
-  plant.state = ctx.state;
-  plant.bus = ctx.bus;
-  plant.helpers = ctx.helpers || {};
-  plant._unsubs = [];
+  beginEncounter(plant, ctx);
   plant._visiting = false;
 }
 
 export function bindVisit(plant, { keepBodies = false, resetOnLoad = false } = {}) {
-  const on = (event, fn) => {
-    const off = plant.bus?.on?.(event, fn);
-    if (typeof off === 'function') plant._unsubs.push(off);
-  };
+  const on = listenIfPresent(plant);
   const options = keepBodies ? { removeEntities: false } : undefined;
   const reset = () => { plant._visiting = false; plant._resetSession(options); };
   on('sector:exit', () => { plant._visiting = false; plant._drop(); });
@@ -250,7 +238,7 @@ export function bindVisit(plant, { keepBodies = false, resetOnLoad = false } = {
 
 export function destroyOutpost() {
   if (this._unsubs) {
-    unsubscribe(this);
+    unsubscribeSafely(this);
     this._drop();
     this._clearLedger?.();
   }

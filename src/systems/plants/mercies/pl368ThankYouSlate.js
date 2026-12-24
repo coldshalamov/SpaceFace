@@ -98,29 +98,19 @@ export function createPl368ThankYouSlate() {
   return {
     name: 'plantsPl368',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._slateId = null;
       this._book = [];          // public entries: { tag, commodityId, amount, junk, at }
       this._pending = [];       // returns in flight: { tag, commodityId, amount, junk, dueAt }
       this._podScratch = [];
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._despawnProps());
       on('save:loaded', () => this._despawnProps());
       on('game:newGame', () => this._hardReset());
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._despawnProps();
       this._book = [];
       this._pending = [];

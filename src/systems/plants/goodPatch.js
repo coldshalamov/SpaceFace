@@ -15,6 +15,7 @@
 //   patch applied outside the dock services), once per approach and capped; the row's
 //   quoted line is used verbatim.
 
+import * as lifecycle from '../plantLifecycle.js';
 export const PLANTS_GOOD_PATCH_EVENT = 'plants:goodPatch';
 
 export const GOOD_PATCH_TUNING = Object.freeze({
@@ -44,11 +45,7 @@ export const goodPatchPlant = {
   name: 'plants143',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._inRange = false;
     this._patchedAt = null;
     this._patchCount = 0;
@@ -56,10 +53,7 @@ export const goodPatchPlant = {
     this._teaDone = false;
     this._patchTimes = new Map();   // approachKey -> simTime (bounded)
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('dock:range', (p) => this._onDockRange(p));
     // game:newGame: simTime restarts near zero and the old station never emits a departure
     // edge, so a stale in-range latch or patched-at stamp would swallow the first visit.

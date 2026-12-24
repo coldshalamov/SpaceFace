@@ -77,20 +77,13 @@ export const pl215SomebodysStall = {
   name: 'plantsPl215',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx);
     this._acc = 0;
     this._postId = null;
     this._crateId = null;
     this._stockedDay = -1;
     this._lastShortAt = -Infinity;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listenIfPresent(this);
     on('sector:exit', (p = {}) => {
       if (!p.sectorId || p.sectorId === STALL_TUNING.sectorId) this._withdraw();
     });
@@ -99,10 +92,7 @@ export const pl215SomebodysStall = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    encounter.unsubscribeSafely(this);
     this._withdraw();
     this.state = null;
     this.bus = null;

@@ -51,17 +51,10 @@ export function createPl261OpenTank() {
     name: 'plantsPl261',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._tanks = new Map();       // stationId -> tank pod id (live offers)
       this._takenAt = new Map();     // stationId -> last take simTime
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('pickup:collected', (p = {}) => this._onPickup(p || {}));
       on('sector:exit', () => this._reset());

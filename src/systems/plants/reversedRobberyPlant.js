@@ -77,18 +77,11 @@ export const reversedRobberyPlant = {
   name: 'plants188',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._spilledRuns = new Map(); // run seed -> true (memoryCap bounded)
     this._kilnSaidThisRun = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('entity:killed', (p) => this._onKilled(p));
     on('run:ended', () => this._reset('run_ended'));
     on('save:loaded', () => this._reset('save_loaded'));
@@ -97,8 +90,7 @@ export const reversedRobberyPlant = {
   update: encounter.eventOnly,
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    encounter.unsubscribe(this);
     if (this._spilledRuns) this._spilledRuns.clear();
     this._kilnSaidThisRun = false;
   },

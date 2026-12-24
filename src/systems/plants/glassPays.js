@@ -1,3 +1,4 @@
+import * as lifecycle from '../plantLifecycle.js';
 import { eventOnly } from '../plantSupport.js';
 
 // PL-140 Glass pays — "Calve a shard on the Pulse and Mr. Glass buys it off your rope on
@@ -61,18 +62,11 @@ export const glassPaysPlant = {
   name: 'plants140',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._poiScratch = [];
     this._cooldowns = new Map();   // key -> simTime (bounded)
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('pickup:collected', (p) => this._onCollected(p));
     on('physics:impact', (p) => this._onImpact(p));
     // game:newGame: the cooldown ledger holds absolute simTimes — with simTime back near

@@ -74,18 +74,11 @@ export const mascotPlant = {
   name: 'plants332',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._perchScratch = [];
     this._resetRun();
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('run:waveStarted', (p) => this._onWaveStarted(p));
     on('entity:killed', (p) => this._onKilled(p));
     on('run:waveCleared', () => this._onRoundCleared());
@@ -151,8 +144,7 @@ export const mascotPlant = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    encounter.unsubscribe(this);
     this._despawn('destroy');
   },
 

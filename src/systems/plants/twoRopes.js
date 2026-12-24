@@ -60,11 +60,7 @@ export const twoRopesPlant = {
   name: 'plants138',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._ownedIds = new Set();
     this._catchId = null;
     this._colmId = null;
@@ -75,10 +71,7 @@ export const twoRopesPlant = {
     this._groanAccum = 0;
     this._accum = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('massline:throw', (p) => this._onThrow(p));
     on('sector:exit', () => this._cleanup());
     // game:newGame: _cleanup drops the stale _colmId/_catchId (its removals no-op — the

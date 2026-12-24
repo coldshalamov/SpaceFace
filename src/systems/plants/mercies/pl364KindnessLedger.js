@@ -133,21 +133,14 @@ export function createPl364KindnessLedger() {
   return {
     name: 'plantsPl364',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._postId = null;
       this._podIds = [];
       this._book = [];          // { kind, at, weight }
       this._lastPayoutAt = null;
       this._forged = 0;
       this._podScratch = [];
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       for (const [kind, type] of KINDNESS_EVENTS) {
         on(type, (p = {}) => this._onKindness(kind, p));
       }
@@ -157,10 +150,7 @@ export function createPl364KindnessLedger() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._despawnProps();
       this._book = [];
       this._forged = 0;

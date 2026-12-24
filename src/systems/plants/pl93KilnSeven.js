@@ -1,6 +1,7 @@
 // PL-93 KILN 7 — a weathered wreck in the Foundry's Scrap Yard with that painted on it.
 // Tow it to the Forge pad and Kiln says nothing at all for one whole round.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { SWARM_FLOOR_PLANS } from '../../data/swarmFloor.js';
 import { activeFoundryHall } from '../foundryHallRuntime.js';
 
@@ -24,10 +25,7 @@ export const pl93KilnSeven = {
     this.bus = ctx.bus || null;
     this.helpers = ctx.helpers || {};
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('run:ended', () => this._resetRun());
   },
 

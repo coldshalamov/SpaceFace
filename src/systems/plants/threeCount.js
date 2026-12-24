@@ -66,11 +66,7 @@ export const threeCountPlant = {
   name: 'plants141',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._ownedIds = new Set();
     this._sabineId = null;
     this._markId = null;
@@ -82,10 +78,7 @@ export const threeCountPlant = {
     this._crossCooldown = 0;
     this._accum = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('sector:exit', () => this._cleanup());
     // game:newGame: _cleanup drops the stale _sabineId/_markId (its removals no-op — the
     // old entities are already gone), and the absolute stamps _crossCooldown/_counterUntil

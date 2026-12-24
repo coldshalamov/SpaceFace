@@ -1,6 +1,7 @@
 // PL-90 Wrong turn — a very large hauler missed the lane and wedged itself diagonal
 // across the gap. Shove its tail round or put the Line on it and the lane clears.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL90_CLEARED_EVENT = 'plants:pl90:cleared';
@@ -22,21 +23,14 @@ export const pl90WrongTurn = {
   sectors: Object.freeze([PL90_TUNING.sector]),
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._spawned = false;
     this._haulerId = null;
     this._cleared = false;
     this._tailHome = null;
     this._nudged = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => {
       const state = this.state;
       if (!state || this._cleared || this._haulerId == null || !p) return;

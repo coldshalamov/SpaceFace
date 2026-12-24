@@ -1,3 +1,4 @@
+import * as lifecycle from '../plantLifecycle.js';
 import { eventOnly } from '../plantSupport.js';
 
 // PL-168 Ruth's knock — "Any wreck in the garden's reach: bump it once before you Line
@@ -54,18 +55,11 @@ export const ruthsKnockPlant = {
   name: 'plants168',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._knocks = new Map();   // wreckId -> knockedAt (bounded)
     this._heldOnce = new Set(); // wrecks that already announced a held beat
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('massline:throw', (p) => this._onThrow(p));
     on('sector:exit', () => { this._knocks = new Map(); this._heldOnce = new Set(); });

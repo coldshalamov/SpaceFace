@@ -66,21 +66,14 @@ export function createPl148TheCount() {
   return {
     name: 'plantsPl148',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._pendingWarning = null; // { bodyId, x, z, encounterId, warnedAt }
       this._skiffId = null;
       this._skiffAngle = 0;
       this._raidsSeen = 0;
       this._suppressNextWarning = false;
       this._lastLinedAt = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('claim:defenseWarning', (p = {}) => this._onWarning(p));
       on('claim:defenseStarted', (p = {}) => this._onRaidStarted(p));
       on('entity:killed', (p = {}) => this._onKilled(p));
@@ -90,10 +83,7 @@ export function createPl148TheCount() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._reset();
       this._raidsSeen = 0;
       this._suppressNextWarning = false;

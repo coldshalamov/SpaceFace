@@ -93,19 +93,12 @@ export function createPl248CrossingShadow() {
     // update() opens with a pure guard on this same sector.
     sectors: Object.freeze([CROSSING_SHADOW_TUNING.sectorId]),
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._cwId = null;
       this._winId = null;
       this._passDay = -1;
       this._witnessedDay = -1;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._drop());
       on('save:loaded', () => this._drop());
       on('game:new', () => this._resetSession());

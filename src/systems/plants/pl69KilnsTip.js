@@ -3,6 +3,7 @@
 // Invariants: deterministic (state.simTime / hash32); spawn through helpers.spawnEntity;
 // the free token rides run.telemetry.freeForgeCharges — written here as the plant's owned row, never credits.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { kilnSilentFor } from '../../data/swarmJuice.js';
 import { hash32 } from '../../core/rng.js';
 import { swarmArenaCenter } from '../foundryHallRuntime.js';
@@ -29,18 +30,11 @@ export const pl69KilnsTip = {
   name: 'plants69',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._waspId = null;
     this._settled = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('tether:latched', (p) => this._onLatched(p));
     on('entity:killed', (p) => this._onKilled(p));
     on('run:ended', () => { this._waspId = null; this._settled = false; });
@@ -65,8 +59,7 @@ export const pl69KilnsTip = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._waspId = null;

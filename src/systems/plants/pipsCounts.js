@@ -13,6 +13,7 @@
 // - Pods aboard are read from this module's own record of survivorPod:boarded receipts
 //   (cleared on sector:exit) — no writes to the pod owner's state.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -73,11 +74,7 @@ export const pipsCountsPlant = {
   name: 'plants118',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._ownedIds = new Set();
     this._podsAboard = 0;        // survivor pods in your custody this visit
     this._lastSide = 0;
@@ -85,10 +82,7 @@ export const pipsCountsPlant = {
     this._accum = 0;
     this._propsBuilt = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('survivorPod:boarded', () => { this._podsAboard += 1; });
     on('sector:exit', () => { this._podsAboard = 0; this._lastSide = 0; this._despawnOwned(); this._propsBuilt = false; });
     // game:newGame: the old session's props are already gone, so _despawnOwned's removals

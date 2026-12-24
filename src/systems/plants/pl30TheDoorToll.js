@@ -1,6 +1,7 @@
 // PL-30 The Door — a heavy hull across the Sker lane approach. One word: "Toll." Pay, show
 // Vane's mark, or try shoving it once and learn why they call it The Door.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -44,20 +45,13 @@ export const pl30TheDoorToll = {
   name: 'plants30',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._spawned = false;
     this._doorId = null;
     this._challenged = false;
     this._passed = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on(PL30_PAY_EVENT, () => this._payToll());
     for (const event of WORLD_REPLACED) on(event, () => this._reset());
     on('physics:impact', (p) => this._onImpact(p));
@@ -170,8 +164,7 @@ export const pl30TheDoorToll = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._reset();

@@ -76,21 +76,14 @@ export function createPl104Inventory() {
     // update() opens with a pure guard on this same sector.
     sectors: Object.freeze([INVENTORY_TUNING.sectorId]),
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._gapId = null;
       this._dwellS = 0;
       this._chalking = false;
       this._chimed = 0;
       this._nightIndex = -1;
       this._chalkedThisSession = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('sector:exit', () => this._leave());
       on('save:loaded', () => this._leave());
       on('game:new', () => this._resetSession());

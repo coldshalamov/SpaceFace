@@ -67,10 +67,7 @@ export const tapCheerPlant = {
     this._unsubs = [];
     this._resetRun();
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('run:waveStarted', () => this._onRoundStart());
     on('run:waveCleared', () => this._onRoundCleared());
     on('run:purchaseResolved', (p) => this._onPurchase(p));
@@ -128,8 +125,7 @@ export const tapCheerPlant = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    encounter.unsubscribe(this);
     this._resetRun();
   },
 

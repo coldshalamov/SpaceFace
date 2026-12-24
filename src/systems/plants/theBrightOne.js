@@ -60,11 +60,7 @@ export const theBrightOnePlant = {
   name: 'plants166',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx, { nullableBus: true });
     this._ownedIds = new Set();
     this._towId = null;
     this._strangerId = null;
@@ -78,10 +74,7 @@ export const theBrightOnePlant = {
     this._receipts = new Map();   // towDay -> 'flashed' | 'bright' (bounded)
     this._accum = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listen(this);
     on('combat:fire', (p) => this._onShot(p));
     on('dock:range', (p) => this._onDockRange(p));
     on('sector:exit', () => this._cleanup());

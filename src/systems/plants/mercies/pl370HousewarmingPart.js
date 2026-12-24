@@ -73,18 +73,11 @@ export function createPl370HousewarmingPart() {
   return {
     name: 'plantsPl370',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._claim = null;
       this._partId = null;
       this._keptAt = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('claim:claimed', (p = {}) => this._onClaimed(p));
       on(PL_146_CALL_EVENT, (p = {}) => this._onFirstStranger(p));
       on('economy:chargeCredits', (p = {}) => this._onFeeReceipt(p));
@@ -96,10 +89,7 @@ export function createPl370HousewarmingPart() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._removeOwned();
       this._claim = null;
       this._keptAt = null;

@@ -1,6 +1,7 @@
 // PL-95 Lost property — a box strapped to the roof of Benny's bus. Line it off at
 // speed and it pops open: it is a hat. Your ship can wear it. (Pairs with PL-126.)
 
+import * as lifecycle from '../plantLifecycle.js';
 import { entityIndexLaneVersion, indexedTypeScan } from '../../world/livingWorldViews.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
@@ -26,19 +27,12 @@ export const pl95LostProperty = {
   name: 'plants95',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._busId = null;
     this._boxId = null;
     this._claimed = false;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     const ratedPull = (p) => {
       // The live release record names the line's owner in sourceId, not ownerId.
       const ownerId = p && (p.sourceId != null ? p.sourceId : p.ownerId);

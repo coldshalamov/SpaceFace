@@ -42,16 +42,9 @@ export const pl192AgainMaybe = {
   name: 'plantsPl192',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx);
     this._armed = null;          // { enteredAt, kills } | null
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listenIfPresent(this);
     on('sector:enter', (p = {}) => {
       if (p?.sectorId === AGAIN_MAYBE_TUNING.sectorId) {
         this._armed = { enteredAt: this._now(this.state), kills: 0 };
@@ -64,10 +57,7 @@ export const pl192AgainMaybe = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
+    encounter.unsubscribeSafely(this);
     this._armed = null;
     this.state = null;
     this.bus = null;

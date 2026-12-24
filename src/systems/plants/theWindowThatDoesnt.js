@@ -13,6 +13,7 @@
 //   the row is lit, the dark window holds your lamplight for a few seconds via the lamp
 //   flash seam, then goes back — it has never lit, any run.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { hash32 } from '../../core/rng.js';
 import { plantPoiById, plantOwnsBody, plantStationById, removePlantProp } from '../plantEntityViews.js';
 
@@ -58,11 +59,7 @@ export const theWindowThatDoesntPlant = {
   name: 'plants170',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._ownedIds = new Set();
     this._windowIds = [];
     this._litCount = 0;
@@ -71,10 +68,7 @@ export const theWindowThatDoesntPlant = {
     this._lookLitUntil = 0;
     this._accum = 0;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('sector:exit', () => { this._lookDone = false; this._lookLitUntil = 0; });
     // game:newGame: the window row's ids survive every sector:exit by design, so without
     // this drop the row never respawns in the new game and _lightNext stamps lamps/pads

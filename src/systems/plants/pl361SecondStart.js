@@ -39,11 +39,7 @@ export function createPl361SecondStart() {
     name: 'plantsPl361',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._kitId = null;
       this._kitAt = null;
       this._holdS = 0;
@@ -51,10 +47,7 @@ export function createPl361SecondStart() {
       this._wasBankrupt = false;
       this._bankruptAt = -Infinity;
       this._takenEver = false;
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('sector:exit', () => this._reset());
       on('save:loaded', () => this._reset());

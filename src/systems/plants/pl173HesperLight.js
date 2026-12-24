@@ -88,21 +88,14 @@ export const pl173HesperLight = {
   name: 'plantsPl173',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginEncounter(this, ctx);
     this._acc = 0;
     this._lampId = null;
     this._lookerId = null;
     this._announcedCycle = -1;
     this._resolvedCycle = -1;
     this._lookerCycle = -1;
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = encounter.listenIfPresent(this);
     on('physics:impact', (p = {}) => this._onImpact(p));
     on('sector:exit', (pp = {}) => {
       if (!pp.sectorId || pp.sectorId === HESPER_LIGHT_TUNING.sectorId) this._despawnAll();

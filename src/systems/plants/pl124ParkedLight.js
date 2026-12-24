@@ -72,11 +72,7 @@ export function createPl124ParkedLight() {
     // update() opens with a pure guard on this same sector.
     sectors: Object.freeze([PARKED_LIGHT_TUNING.sectorId]),
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._startId = null;
       this._farId = null;
       this._legStartAt = null;
@@ -93,10 +89,7 @@ export function createPl124ParkedLight() {
       const flags = this._flags?.() ?? this.state?.story?.flags ?? null;
       this._beats = Math.max(this._beats, Math.max(0, Number(flags?.[PL_124_BEATS_FLAG]) || 0));
       if (flags?.[PL_124_RACE_OVER_FLAG] === true) this._raceOver = true;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('pickup:collected', (p = {}) => this._onPickup(p));
       on('sector:exit', () => this._drop());
       on('save:loaded', () => this._drop());

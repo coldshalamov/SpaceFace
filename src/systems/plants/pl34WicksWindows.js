@@ -1,6 +1,7 @@
 // PL-34 Wick's windows — one window lit in the Ashfall scar for every relief run finished.
 // Count them. The landmark itself keeps the count, and a new light never goes unremarked.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL34_UPDATED_EVENT = 'plants:pl34:windowsUpdated';
@@ -27,17 +28,10 @@ export const pl34WicksWindows = {
   name: 'plants34',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._scarId = null;
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('mission:completed', (p) => this._onRelief(p));
     on('contract:completed', (p) => this._onRelief(p));
     on('ashfall:reliefCompleted', () => this._onRelief({ sectorId: 'sector_ashfall_reach' }));
@@ -97,8 +91,7 @@ export const pl34WicksWindows = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._scarId = null;

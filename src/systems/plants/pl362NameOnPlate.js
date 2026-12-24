@@ -50,20 +50,13 @@ export function createPl362NameOnPlate() {
     name: 'plantsPl362',
 
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._memory = new Map();
       this._marks = new Map();       // sectorId -> earned at
       this._fraud = new Map();       // sectorId -> until
       this._tow = null;
       this._greeted = new Map();     // stationId -> day greeted
-      const on = (event, fn) => {
-        const off = this.bus && this.bus.on ? this.bus.on(event, fn) : null;
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('dock:range', (p = {}) => this._onDockRange(p || {}));
       on('entity:killed', (p = {}) => this._onKilled(p || {}));
       on('sector:exit', () => this._reset());

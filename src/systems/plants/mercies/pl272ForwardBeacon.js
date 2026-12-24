@@ -95,11 +95,7 @@ export function createPl272ForwardBeacon() {
   return {
     name: 'plantsPl272',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginEncounter(this, ctx);
       this._beaconId = null;
       this._stockIds = [];
       this._drops = 0;
@@ -108,10 +104,7 @@ export function createPl272ForwardBeacon() {
       this._refillAt = null;
       this._takeAnnounced = false;
       this._podScratch = [];
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.listenIfPresent(this);
       on('pickup:collected', (p = {}) => this._onPickup(p));
       on('sector:exit', () => this._despawnProps());
       on('save:loaded', () => this._despawnProps());
@@ -119,10 +112,7 @@ export function createPl272ForwardBeacon() {
     },
 
     destroy() {
-      for (const off of this._unsubs || []) {
-        try { off(); } catch (err) { /* cleanup must not throw */ }
-      }
-      this._unsubs = [];
+      encounter.unsubscribeSafely(this);
       this._despawnProps();
       this._drops = 0;
       this._cleanTakes = 0;

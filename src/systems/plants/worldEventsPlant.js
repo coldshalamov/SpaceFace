@@ -1,3 +1,4 @@
+import * as lifecycle from '../plantLifecycle.js';
 import {
   WORLD_EVENT_SECTORS, worldEventLeadPos, worldEventOccurrence, worldEventPathHeading, worldEventsForSector,
 } from '../../data/worldEvents.js';
@@ -229,10 +230,7 @@ export const worldEventsPlant = {
     this._live = null;
     this._spoke = new Set();
     this._unsubs = [];
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('sector:exit', () => this._leave());
     // A loaded save replaces the world: its clock may sit before an announcement this
     // session already spoke, so the spoken history goes with the old world.

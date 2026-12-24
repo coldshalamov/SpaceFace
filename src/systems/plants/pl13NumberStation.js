@@ -4,6 +4,7 @@
 // Invariants: deterministic on state.simTime; the beacon and the cache are real physical bodies
 // spawned through helpers.spawnEntity; the reward settles once through economy:grantCredits.
 
+import * as lifecycle from '../plantLifecycle.js';
 import { sectorLocalToGlobalForSector } from '../../data/sectorCoordinates.js';
 
 export const PL13_PATTERN_EVENT = 'plants:pl13:patternHeard';
@@ -25,11 +26,7 @@ export const pl13NumberStation = {
   name: 'plants13',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._beaconId = null;
     this._cacheId = null;
     this._secondBeaconId = null;
@@ -132,8 +129,7 @@ export const pl13NumberStation = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this.state = null;
     this.bus = null;
     this._beaconId = null;

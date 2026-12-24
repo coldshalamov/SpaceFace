@@ -3,6 +3,7 @@
 // Invariants: deterministic (state.simTime only); bounded session state on `this`;
 // single-writer via bus events — never writes heat/law state directly.
 
+import * as lifecycle from '../plantLifecycle.js';
 export const PL02_ALARM_EVENT = 'plants:pl02:alarm';
 export const PL02_DESCRIBED_EVENT = 'plants:pl02:described';
 
@@ -21,17 +22,10 @@ export const pl02FenderBender = {
   name: 'plants02',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus || null;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    lifecycle.beginEncounter(this, ctx, { nullableBus: true });
     this._bumps = new Map(); // victimId -> { simTime, x, z }
     if (!this.bus || typeof this.bus.on !== 'function') return;
-    const on = (event, fn) => {
-      const off = this.bus.on(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
+    const on = lifecycle.listen(this);
     on('physics:impact', (p) => this._onImpact(p));
     on('game:newGame', () => this._bumps.clear());
   },
@@ -58,8 +52,7 @@ export const pl02FenderBender = {
   },
 
   destroy() {
-    for (const off of this._unsubs || []) if (typeof off === 'function') off();
-    this._unsubs = [];
+    lifecycle.unsubscribe(this);
     this._bumps = new Map();
     this.state = null;
     this.bus = null;
