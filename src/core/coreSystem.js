@@ -1472,32 +1472,6 @@ const IDX_M_DAMAGEABLE_MISC = 1 << 25;
 const IDX_M_SPATIAL_PASSIVE = 1 << 26;
 const IDX_MASK_ALL          = (1 << 27) - 1;
 
-function typedLaneMaskBit(type) {
-  switch (type) {
-    case 'ship': return IDX_M_SHIP;
-    case 'drone': return IDX_M_DRONE;
-    case 'projectile': return IDX_M_PROJECTILE;
-    case 'pickup': return IDX_M_PICKUP;
-    case 'payload': return IDX_M_PAYLOAD;
-    case 'container': return IDX_M_CONTAINER;
-    case 'station': return IDX_M_STATION;
-    case 'asteroid': return IDX_M_ASTEROID;
-    case 'wreck': return IDX_M_WRECK;
-    case 'fauna': return IDX_M_FAUNA;
-    case 'fx': return IDX_M_FX;
-    case 'mine': return IDX_M_MINE;
-    case 'vectormine': return IDX_M_VECTOR_MINE;
-    case 'masslineSnare': return IDX_M_SNARE;
-    case 'charge': return IDX_M_CHARGE;
-    case 'bomb': return IDX_M_BOMB;
-    case 'massSeed':
-    case 'fieldEmitter':
-    case 'masslineSnareAnchor':
-      return IDX_M_DAMAGEABLE_MISC;
-    default: return 0;
-  }
-}
-
 // Rare same-life body publication. Preserve row order in unchanged lanes and invalidate
 // cached static geometry once; the next normal classify pass batches all changed owners.
 export function refreshEntityPhysicsIndex(state, entity, occupantGeneration) {
@@ -1512,26 +1486,27 @@ export function refreshEntityPhysicsIndex(state, entity, occupantGeneration) {
   PHYSICS_INDEX_REFRESH.set(entity,{index,life:occupantGeneration,body,revision:body?.revision,
     proxy:body?.collisionProxyManifest,collides:entity.collides});
   const movable=isMovableEntity(entity), physical=shouldSyncPhysicsBodyEntity(entity);
+  const inMovers = movable && !isBoundShotEntity(entity);
   const dynamic=isDynamicPhysicsBodyEntity(entity), collides=entity.collides===true;
   let membershipChanged=false;
   const set=(rows,wanted)=>{
     const at=rows.indexOf(entity);
     if(wanted && at<0){rows.push(entity);membershipChanged=true;}
-    else if(!wanted && at>=0){removeFromIndexArray(rows,entity);membershipChanged=true;}
+    else if(!wanted && at>=0){rows.splice(at,1);membershipChanged=true;}
   };
   set(index.collidables,collides);
   set(index.spatialStatics,collides&&!movable);set(index.spatialDynamics,collides&&movable);
   set(index.spatialPassive,!collides&&!movable);
   set(index.physicsBodies,physical);
   set(index.physicsStatics,physical&&!dynamic);set(index.physicsDynamics,physical&&dynamic);
-  set(index.movables,movable&&!isBoundShotEntity(entity));
+  set(index.movables,inMovers);
   const prevMask = ENTITY_INDEX_MASK.get(entity);
   if (prevMask !== undefined) {
     let addMask = 0;
     if (collides) addMask |= IDX_M_COLLIDABLE | (movable ? IDX_M_SPATIAL_DYNAMIC : IDX_M_SPATIAL_STATIC);
     else if (!movable) addMask |= IDX_M_SPATIAL_PASSIVE;
     if (physical) addMask |= IDX_M_PHYSICS | (dynamic ? IDX_M_PHYSICS_DYNAMIC : IDX_M_PHYSICS_STATIC);
-    if (movable && !isBoundShotEntity(entity)) addMask |= IDX_M_MOVABLE;
+    if (inMovers) addMask |= IDX_M_MOVABLE;
     ENTITY_INDEX_MASK.set(entity, prevMask | addMask);
   }
   if(membershipChanged){index.version++;index.classifiableVersion++;}
@@ -1720,9 +1695,9 @@ function appendEntityIndex(index, e, bindingShot = false) {
   indexSlotMember(index.bySectorId, e._indexSectorKey, e);
   bumpLaneVersion(index, 'sectorMemberships');
 
-  appendTypedLaneMembership(index, e);
+  mask |= appendTypedLaneMembership(index, e);
   appendEntityTags(index, e);
-  ENTITY_INDEX_MASK.set(e, mask | typedLaneMaskBit(e.type));
+  ENTITY_INDEX_MASK.set(e, mask);
   index.version++;
   // Projectiles are the one member the classifier never needs discovery for — the
   // live lane is visited every pass — so their churn stays off classifiableVersion.
@@ -1734,6 +1709,13 @@ function appendEntityIndex(index, e, bindingShot = false) {
 // records the type it was indexed under as _indexType; removal keys on that stamp so a
 // drifted entity still vacates the lanes it actually occupies.
 function appendTypedLaneMembership(index, e) {
+  const mask = appendTypeRows(index, e);
+  addEntityTypeMember(index, e);
+  e._indexType = e.type;
+  return mask;
+}
+
+function appendTypeRows(index, e) {
   switch (e.type) {
     case 'ship':
       index.ships.push(e);
@@ -1742,28 +1724,28 @@ function appendTypedLaneMembership(index, e) {
       index.damageables.push(e);
       if (e.data && e.data.ai) index.aiShips.push(e);
       if (e.data && e.data.weapons && e.data.weapons.length) index.weaponShips.push(e);
-      break;
+      return IDX_M_SHIP;
     case 'drone':
       index.drones.push(e);
       index.shipLike.push(e);
       bumpLaneVersion(index, 'shipLike');
       index.damageables.push(e);
-      break;
+      return IDX_M_DRONE;
     case 'projectile':
       index.projectiles.push(e);
       bumpLaneVersion(index, 'projectiles');
-      break;
+      return IDX_M_PROJECTILE;
     case 'pickup':
       index.pickups.push(e);
       bumpLaneVersion(index, 'pickups');
-      break;
+      return IDX_M_PICKUP;
     case 'payload':
       index.payloads.push(e);
       bumpLaneVersion(index, 'payloads');
-      break;
+      return IDX_M_PAYLOAD;
     case 'container':
       index.containers.push(e);
-      break;
+      return IDX_M_CONTAINER;
     case 'station': {
       index.stations.push(e);
       bumpLaneVersion(index, 'stations');
@@ -1773,65 +1755,55 @@ function appendTypedLaneMembership(index, e) {
       if (data.isGate) index.gates.push(e);
       else if (data.dockless !== true) index.dockStations.push(e);
       if (data.stationId && !index.byStationId.has(data.stationId)) index.byStationId.set(data.stationId, e);
-      break;
+      return IDX_M_STATION;
     }
     case 'asteroid':
       index.asteroids.push(e);
       bumpLaneVersion(index, 'asteroids');
       index.statics.push(e);
       if (!(e.data && e.data.respawnAt != null)) index.mineables.push(e);
-      break;
+      return IDX_M_ASTEROID;
     case 'wreck':
       index.wrecks.push(e);
       bumpLaneVersion(index, 'wrecks');
       index.mineables.push(e);
-      break;
+      return IDX_M_WRECK;
     case 'fauna':
       index.fauna.push(e);
       bumpLaneVersion(index, 'fauna');
-      break;
+      return IDX_M_FAUNA;
     case 'fx':
       index.fx.push(e);
-      break;
+      return IDX_M_FX;
     case 'mine':
       // W03 physical mines: shootable (damageables) so clearing a wake is counterplay.
       index.damageables.push(e);
       index.mines.push(e);
-      break;
+      return IDX_M_MINE;
     case 'vectormine':
       index.vectorMines.push(e);
-      break;
+      return IDX_M_VECTOR_MINE;
     case 'masslineSnare':
       index.snares.push(e);
-      break;
+      return IDX_M_SNARE;
     case 'charge':
       index.charges.push(e);
-      break;
+      return IDX_M_CHARGE;
     case 'bomb':
       // Drift bombs: kinematic fuze entities. Collidable for projectile sweeps (PQ-205.02)
       // while physicsBody stays false — bombs own their pose. Not a combat damageable;
       // projectile:hit is retired by the bombs owner exactly once.
       index.bombs.push(e);
       bumpLaneVersion(index, 'bombs');
-      break;
+      return IDX_M_BOMB;
     case 'massSeed':
-      // PQ-011 anchor seeds: damageable in every phase (counterplay — hostile fire and stray
-      // blasts can destroy the anchor; there is no protected window).
-      index.damageables.push(e);
-      break;
     case 'fieldEmitter':
-      // PQ-012 deployed Well/Repulsor devices: damageable so shooting one down unregisters its
-      // field the same tick (counterplay + destruction cleanup). The Cone has no emitter entity.
-      index.damageables.push(e);
-      break;
     case 'masslineSnareAnchor':
-      // PQ-030: visible snare endpoints are fixed ghost bodies but remain projectile-damageable;
-      // destroying either endpoint cleanly breaks the authority-owned line.
+      // Fixed ghost targets can still be hit by ordinary gunfire.
       index.damageables.push(e);
-      break;
+      return IDX_M_DAMAGEABLE_MISC;
+    default: return 0;
   }
-  addEntityTypeMember(index, e);
-  e._indexType = e.type;
 }
 
 function removeEntityIndex(index, e) {
@@ -1869,6 +1841,28 @@ function removeEntityIndex(index, e) {
   if (m & IDX_M_RADAR_CONTACT) removeFromIndexArray(index.radarContacts, e);
   if (m & IDX_M_RADAR_ASTEROID) removeFromIndexArray(index.radarAsteroids, e);
   removeTypedLaneMembership(index, e, m);
+  const countedWorldRecordId = releaseIndexKeys(index, e);
+  if (countedWorldRecordId != null) {
+    const source = index._sourceList;
+    if (Array.isArray(source)) {
+      for (const survivor of source) {
+        if (survivor && survivor !== e && survivor.alive !== false
+          && survivor.data && survivor.data.worldRecordId === countedWorldRecordId) {
+          index.byWorldRecordId.set(countedWorldRecordId, survivor);
+          break;
+        }
+      }
+    }
+  }
+  if (removedSpatialStatic) index.spatialStaticVersion++;
+  if (removedPhysicsStatic) index.physicsStaticVersion++;
+  index.version++;
+  if (stampedType !== 'projectile') index.classifiableVersion++;
+}
+
+// Single removals and bulk sweeps retire exactly the keys recorded at admission.
+// Return a vacated world record so the caller can find its next live owner.
+function releaseIndexKeys(index, e) {
   removeEntityTags(index, e);
   if (e.data?.roomSolidId != null) unindexRoomSolid(index, e);
   if (e.data && e.data.machine) bumpLaneVersion(index, 'machines');
@@ -1906,7 +1900,7 @@ function removeEntityIndex(index, e) {
   // Decrement the id the entity was COUNTED under — a post-spawn re-stamp can leave
   // data.worldRecordId pointing at a later id than the one the count incremented.
   const worldRecordId = e.data && e.data.worldRecordId;
-  const countedWorldRecordId = e && e._wrIndexStamp !== undefined ? e._wrIndexStamp : worldRecordId;
+  const countedWorldRecordId = e._wrIndexStamp !== undefined ? e._wrIndexStamp : worldRecordId;
   if (countedWorldRecordId != null && index.byWorldRecordIdCount instanceof Map) {
     const n = (index.byWorldRecordIdCount.get(countedWorldRecordId) || 0) - 1;
     if (n > 0) index.byWorldRecordIdCount.set(countedWorldRecordId, n);
@@ -1919,21 +1913,9 @@ function removeEntityIndex(index, e) {
   e._indexType = undefined;
   if (countedWorldRecordId != null && index.byWorldRecordId.get(countedWorldRecordId) === e) {
     index.byWorldRecordId.delete(countedWorldRecordId);
-    const source = index._sourceList;
-    if (Array.isArray(source)) {
-      for (const survivor of source) {
-        if (survivor && survivor !== e && survivor.alive !== false
-          && survivor.data && survivor.data.worldRecordId === countedWorldRecordId) {
-          index.byWorldRecordId.set(countedWorldRecordId, survivor);
-          break;
-        }
-      }
-    }
+    return countedWorldRecordId;
   }
-  if (removedSpatialStatic) index.spatialStaticVersion++;
-  if (removedPhysicsStatic) index.physicsStaticVersion++;
-  index.version++;
-  if (stampedType !== 'projectile') index.classifiableVersion++;
+  return null;
 }
 
 function bumpLaneVersion(index, lane) {
@@ -2034,15 +2016,17 @@ function removeTypedLaneMembership(index, e, m = IDX_MASK_ALL) {
   if (m & IDX_M_CHARGE) removeFromIndexArray(index.charges, e);
   if ((m & IDX_M_BOMB) && removeFromIndexArray(index.bombs, e)) bumpLaneVersion(index, 'bombs');
   if (m & IDX_M_DAMAGEABLE_MISC) removeFromIndexArray(index.damageables, e);
-  if (stamped === 'station') {
-    const stationId = e.data && e.data.stationId;
-    if (stationId && index.byStationId.get(stationId) === e) {
-      index.byStationId.delete(stationId);
-      for (const station of index.stations) {
-        if (station && station.alive && station.data && station.data.stationId === stationId) {
-          index.byStationId.set(stationId, station);
-          break;
-        }
+  if (stamped === 'station') releaseStation(index, e);
+}
+
+function releaseStation(index, e) {
+  const stationId = e.data && e.data.stationId;
+  if (stationId && index.byStationId.get(stationId) === e) {
+    index.byStationId.delete(stationId);
+    for (const station of index.stations) {
+      if (station && station.alive && station.data && station.data.stationId === stationId) {
+        index.byStationId.set(stationId, station);
+        break;
       }
     }
   }
@@ -2079,7 +2063,7 @@ export function syncEntityTypeLaneMembership(index, e, state = null) {
   const isPhysicsDynamic = isPhysicsSynced && isDynamicPhysicsBodyEntity(e);
   const isRadar = radarLaneForEntity(e);
   removeTypedLaneMembership(index, e);
-  appendTypedLaneMembership(index, e);
+  const typeMask = appendTypedLaneMembership(index, e);
   // Counter-only lanes sit outside the switch — mirror the append-time bumps for the new type.
   if (e.type === 'freighter') bumpLaneVersion(index, 'freighters');
   if (wasInMovables !== isInMovables) {
@@ -2132,7 +2116,7 @@ export function syncEntityTypeLaneMembership(index, e, state = null) {
   }
   const prevMask = ENTITY_INDEX_MASK.get(e);
   if (prevMask !== undefined) {
-    let addMask = typedLaneMaskBit(e.type);
+    let addMask = typeMask;
     if (isInMovables) addMask |= IDX_M_MOVABLE;
     if (isRadar === 'asteroids') addMask |= IDX_M_RADAR_ASTEROID;
     else if (isRadar === 'contacts') addMask |= IDX_M_RADAR_CONTACT;
@@ -2272,7 +2256,7 @@ function removeEntitiesFromIndex(index, corpses) {
   // Corpses whose id is no longer indexed were already stripped once — same early-return
   // removeEntityIndex applies per entity, so they must not be filtered a second time.
   const removed = new Set();
-  const plainShots = new Set();
+  let departingStations = null, vacatedWorldRecordIds = null;
   let indexed = 0;
   let classifiableIndexed = 0;
   let unionMask = 0;
@@ -2283,13 +2267,21 @@ function removeEntitiesFromIndex(index, corpses) {
     if (e.id != null) index._indexedIds.delete(e.id);
     removed.add(e);
     indexed++;
-    const em = ENTITY_INDEX_MASK.get(e);
-    unionMask |= (em !== undefined ? em : IDX_MASK_ALL);
+    const mask = ENTITY_INDEX_MASK.get(e) ?? IDX_MASK_ALL;
+    unionMask |= mask;
     ENTITY_INDEX_MASK.delete(e);
-    if (isPlainBulletMaskCorpse(e, em !== undefined ? em : IDX_MASK_ALL)) plainShots.add(e);
-    // Same stamp rule as removeEntityIndex, read before the stamps clear below.
     const stampedType = e._indexType !== undefined ? e._indexType : e.type;
+    removeEntityTypeMember(index, e, stampedType);
+    if (isPlainBulletMaskCorpse(e, mask)) {
+      if (entityTagMaskOf(e)) removeEntityTags(index, e);
+      e._indexType = undefined;
+      continue;
+    }
     if (stampedType !== 'projectile') classifiableIndexed++;
+    if (stampedType === 'station') (departingStations ??= []).push(e);
+    if (stampedType === 'freighter') bumpLaneVersion(index, 'freighters');
+    const vacated = releaseIndexKeys(index, e);
+    if (vacated != null) (vacatedWorldRecordIds ??= new Set()).add(vacated);
   }
   if (indexed === 0) return;
   if (unionMask & IDX_M_COLLIDABLE) {
@@ -2338,57 +2330,6 @@ function removeEntitiesFromIndex(index, corpses) {
     index.laneVersions.fauna = (index.laneVersions.fauna || 0)
       + removeCorpsesFromIndexArray(index.fauna, removed);
   }
-  for (const e of removed) {
-    // Counter/remap lanes key on the stamped type the entity was indexed under — the live
-    // type can have flipped (syncEntityTypeLaneMembership leaves the stamp as truth).
-    const stampedType = e && e._indexType !== undefined ? e._indexType : (e && e.type);
-    if (plainShots.has(e)) {
-      // Plain shots joined no data-keyed bucket at append; their bucket filters
-      // above already dropped their lane rows with their own version bumps.
-      removeEntityTypeMember(index, e, 'projectile');
-      if (entityTagMaskOf(e)) removeEntityTags(index, e);
-      continue;
-    }
-    removeEntityTypeMember(index, e, stampedType);
-    removeEntityTags(index, e);
-    if (e.data?.roomSolidId != null) unindexRoomSolid(index, e);
-    if (stampedType === 'freighter') {
-      index.laneVersions.freighters = (index.laneVersions.freighters || 0) + 1;
-    }
-    if (e && e.data && e.data.machine) {
-      index.laneVersions.machines = (index.laneVersions.machines || 0) + 1;
-    }
-    if (e && e.data && (e.data.flavorTargetRef != null || e.data.flavorSourceId != null)) {
-      index.laneVersions.flavorCarriers = (index.laneVersions.flavorCarriers || 0) + 1;
-    }
-    if (e && e.data && e.data.role === 'world_site_root') {
-      index.laneVersions.worldSiteRoots = (index.laneVersions.worldSiteRoots || 0) + 1;
-    }
-    if (e && e.data && e.data.worldSiteId != null) {
-      const bucket = index.byWorldSiteId.get(e.data.worldSiteId);
-      if (bucket && bucket.delete(e)) {
-        if (bucket.size === 0) index.byWorldSiteId.delete(e.data.worldSiteId);
-        index.laneVersions.worldSites = (index.laneVersions.worldSites || 0) + 1;
-      }
-    }
-    if (e && e.data && (e.data.capitalBossActorKey || e.data.capitalBossWingKey)
-        && index.capitalBossCast.delete(e)) {
-      index.laneVersions.capitalBossCast = (index.laneVersions.capitalBossCast || 0) + 1;
-    }
-    if (e && e._indexActivityObjectSlotId !== undefined) {
-      unindexSlotMember(index.byActivityObjectSlotId, e._indexActivityObjectSlotId, e);
-      e._indexActivityObjectSlotId = undefined;
-    }
-    if (e && e._indexActivityActorSlotId !== undefined) {
-      unindexSlotMember(index.byActivityActorSlotId, e._indexActivityActorSlotId, e);
-      e._indexActivityActorSlotId = undefined;
-    }
-    if (e && e._indexSectorKey !== undefined) {
-      unindexSlotMember(index.bySectorId, e._indexSectorKey, e);
-      e._indexSectorKey = undefined;
-      index.laneVersions.sectorMemberships = (index.laneVersions.sectorMemberships || 0) + 1;
-    }
-  }
   if (unionMask & (IDX_M_ASTEROID | IDX_M_WRECK)) removeCorpsesFromIndexArray(index.mineables, removed);
   if (unionMask & IDX_M_WRECK) {
     index.laneVersions.wrecks = (index.laneVersions.wrecks || 0)
@@ -2411,48 +2352,9 @@ function removeEntitiesFromIndex(index, corpses) {
     removeCorpsesFromIndexArray(index.aiShips, removed);
     removeCorpsesFromIndexArray(index.weaponShips, removed);
   }
-  // Station-slot remap lands on the first surviving live station with the same stationId —
-  // the sequential rescans also skipped dead stations, so the outcome is identical.
-  for (let i = 0; i < corpses.length; i++) {
-    const e = corpses[i];
-    const stampedType = e && e._indexType !== undefined ? e._indexType : (e && e.type);
-    if (!e || stampedType !== 'station' || !removed.has(e)) continue;
-    const stationId = e.data && e.data.stationId;
-    if (stationId && index.byStationId.get(stationId) === e) {
-      index.byStationId.delete(stationId);
-      for (const station of index.stations) {
-        if (station && station.alive && station.data && station.data.stationId === stationId) {
-          index.byStationId.set(stationId, station);
-          break;
-        }
-      }
-    }
-  }
-  // Same remap for worldRecordId slots, one shared rescan for the whole corpse set — the
-  // sequential path re-scanned the list per vacated key, the batch scans it once. Decrement
-  // the id each corpse was counted under (the _wrIndexStamp lane), not its current stamp.
-  let vacatedWorldRecordIds = null;
-  for (let i = 0; i < corpses.length; i++) {
-    const e = corpses[i];
-    if (!e || !removed.has(e)) continue;
-    if (plainShots.has(e)) { e._indexType = undefined; continue; }
-    const worldRecordId = e.data && e.data.worldRecordId;
-    const countedId = e._wrIndexStamp !== undefined ? e._wrIndexStamp : worldRecordId;
-    if (countedId != null && index.byWorldRecordIdCount instanceof Map) {
-      const n = (index.byWorldRecordIdCount.get(countedId) || 0) - 1;
-      if (n > 0) index.byWorldRecordIdCount.set(countedId, n);
-      else index.byWorldRecordIdCount.delete(countedId);
-    }
-    if (countedId != null) {
-      bumpLaneVersion(index, 'worldRecordIds');
-      e._wrIndexStamp = undefined;
-    }
-    e._indexType = undefined;
-    if (countedId != null && index.byWorldRecordId.get(countedId) === e) {
-      index.byWorldRecordId.delete(countedId);
-      (vacatedWorldRecordIds || (vacatedWorldRecordIds = new Set())).add(countedId);
-    }
-  }
+  // Rebind only after the old stations have left the ordered array. A single
+  // roster walk repairs all world-record keys vacated by this batch.
+  if (departingStations) for (const station of departingStations) releaseStation(index, station);
   if (vacatedWorldRecordIds && Array.isArray(index._sourceList)) {
     for (const survivor of index._sourceList) {
       if (!survivor || survivor.alive === false || !survivor.data) continue;
@@ -2474,7 +2376,8 @@ function removeCorpsesFromIndexArray(list, removed) {
   for (let i = 0; i < list.length; i++) {
     const e = list[i];
     if (removed.has(e)) { dropped++; continue; }
-    list[w++] = e;
+    if (i !== w) list[w] = e;
+    w++;
   }
   if (dropped) list.length = w;
   return dropped;
