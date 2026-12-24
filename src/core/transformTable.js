@@ -55,7 +55,7 @@ export class TransformTable {
     this.poseLogOverflow = false;
     this.poseWriteback = new Uint8Array(capacity);
     this._slotGen = new Uint32Array(capacity);
-    this._bound = new WeakMap(); // entity -> slot generation * capacity + slot
+    this._bound = new WeakMap(); // entity -> last bound slot, checked against _owners
     this._owners = new Array(capacity);
     if (slots) {
       // Native tables already have an allocator and a spawn-order list.
@@ -148,14 +148,13 @@ export class TransformTable {
     if (this._owners[s]) throw new Error('Transform slot already bound');
     this.entityIds[s] = entityId;
     this._owners[s] = entity;
-    this._bound.set(entity, this._slotGen[s] * this.capacity + s);
+    this._bound.set(entity, s);
   }
   /** The slot bound to `entity`: undefined if never bound, -1 if that slot has since been freed. */
   slotOfEntity(entity) {
-    const key = this._bound.get(entity);
-    if (key === undefined) return undefined;
-    const s = key % this.capacity;
-    return key === this._slotGen[s] * this.capacity + s ? s : -1;
+    const s = this._bound.get(entity);
+    if (s === undefined) return undefined;
+    return this._owners[s] === entity ? s : -1;
   }
 
   /** List a slot whose pos/prevPos columns were written (the pose-dirty pass). A pos write also
@@ -198,18 +197,12 @@ export class TransformTable {
       }
     } finally {
       reseed ||= this.poseLogOverflow;
-      this.poseLogCount = 0;
-      this.poseLogOverflow = false;
-      let next = (this.poseLogEpoch + 1) >>> 0;
-      if (next === 0) { this._poseLogStamp.fill(0); next = 1; }
-      this.poseLogEpoch = next;
+      this._resetPoseJournal();
     }
     return reseed;
   }
   _resetPoseJournal() {
-    // No capacity sweep: _retireSlot cleared every live slot's stamp on the way here, and the
-    // epoch bump stales any remaining stamp (e.g. an overflowed mark that never entered the
-    // packed log), so it cannot suppress the slot's next first mark. Wrap fill mirrors drain.
+    // Stale marks, including overflows, expire without a capacity sweep.
     this.poseLogCount = 0;
     this.poseLogOverflow = false;
     let next = (this.poseLogEpoch + 1) >>> 0;
@@ -283,7 +276,11 @@ export class ColumnVec3 {
     this.#s = slot;
     this.#P = table !== null && columnSet !== table.vel ? table : null;
     this.#Pos = table !== null && columnSet === table.pos;
-    Object.defineProperties(this, ColumnVec3.#XYZ);
+    // Install the three shared descriptors directly, avoiding a key-list walk per view.
+    const xyz = ColumnVec3.#XYZ;
+    Object.defineProperty(this, 'x', xyz.x);
+    Object.defineProperty(this, 'y', xyz.y);
+    Object.defineProperty(this, 'z', xyz.z);
   }
 
   #note() {
