@@ -10,6 +10,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 
 import { createBus } from '../src/core/eventBus.js';
+import { FLIPBOOK_SHEETS } from '../src/render/combat/flipbookSprites.js';
 import {
   GPU_PARTICLE_FAMILIES,
   GPU_PARTICLE_RECORD_STRIDE,
@@ -519,7 +520,7 @@ test('a quality resize frees the old GPU buffers', () => {
 // ---- the real VFX owner ------------------------------------------------------------------------
 function makeOwner() {
   const tex = () => new THREE.DataTexture(new Uint8Array(4), 1, 1);
-  const flipbookTextures = { fire: tex(), smoke: tex(), ring: tex(), spark: tex(), wisp: tex() };
+  const flipbookTextures = Object.fromEntries(Object.keys(FLIPBOOK_SHEETS).map(key => [key, tex()]));
   const scene = new THREE.Scene();
   const player = {
     id: 1, type: 'ship', alive: true, pos: { x: 0, z: 0 }, vel: { x: 180, z: 40 }, rot: 0.2,
@@ -571,8 +572,14 @@ const OWNER_RECIPES = [
   ['damage smoke (wound smoke, embers, flame)', ['shard'], ({ system, player }) => {
     for (let k = 0; k < 12; k++) system._emitDamageSmoke(player, 0.04, 0.05);
   }],
-  ['hull dust wake', ['shard'], ({ system, state }) => {
-    for (let k = 0; k < 6; k++) { state.simTime += 0.2; system._hullDustWakeLastStep = null; system._updateHullDustWake(); }
+  ['hull dust wake', ['shard'], ({ system, state, player }) => {
+    // Dust follows measured displacement, so fly the hull between samples.
+    for (let k = 0; k < 6; k++) {
+      state.simTime += 0.2;
+      player.pos.x += player.vel.x * 0.2;
+      player.pos.z += player.vel.z * 0.2;
+      system._updateHullDustWake();
+    }
   }],
   ['projectile trail particles + streak', ['shard', 'puff', 'streak'], ({ system }) => {
     const diag = system._projectileTrailDiag;

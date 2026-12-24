@@ -71,7 +71,7 @@ import {
 
 /** The legacy integrators' reference step; the closed form is exact at whole multiples of it. */
 export const GPU_PARTICLE_REFERENCE_STEP = 1 / 60;
-/** Same floor as vfx.js SMOKE_NEAR_BODY_MIN_OPACITY (VFX-02 protected-hull smoke cap). */
+/** Opacity retained over a protected hull in both sprite passes and the shader. */
 export const GPU_SMOKE_NEAR_BODY_MIN_OPACITY = 0.12;
 /** Protected hull discs passed to the puff family per frame (player + bosses + champions). */
 export const GPU_SMOKE_PROTECTED_HULL_CAP = 16;
@@ -163,6 +163,50 @@ export function particleLifeSize(size0, size1, t) {
 // dilate in lockstep.
 export function spritePuffGrowth(t, seed) { return 1 - Math.pow(1 - t, 1.6 + seed); }
 
+/** Both smoke passes collect live slots in draw order, then sort far to near.
+ * Equal depths keep their original order, including at the budget cutoff. */
+export class PuffOrder {
+  constructor(capacity) {
+    this.slots = new Int32Array(capacity);
+    this.scratch = new Int32Array(capacity);
+    this.depth = new Float64Array(capacity);
+  }
+
+  add(i, slot, dx, dy, dz) {
+    this.slots[i] = slot;
+    this.depth[slot] = dx * dx + dy * dy + dz * dz;
+  }
+
+  sorted(count) {
+    let src = this.slots, dst = this.scratch;
+    const depth = this.depth;
+    // Small clouds need just one insertion pass. Merge dense bursts in bounded runs.
+    const run = 16;
+    for (let start = 0; start < count; start += run) {
+      const end = Math.min(start + run, count);
+      for (let i = start + 1; i < end; i++) {
+        const slot = src[i], key = depth[slot];
+        let j = i;
+        while (j > start && depth[src[j - 1]] < key) { src[j] = src[j - 1]; j--; }
+        src[j] = slot;
+      }
+    }
+    for (let width = run; width < count; width *= 2) {
+      for (let start = 0; start < count; start += width * 2) {
+        const mid = Math.min(start + width, count), end = Math.min(mid + width, count);
+        let left = start, right = mid;
+        for (let k = start; k < end; k++) {
+          dst[k] = right === end || (left < mid && depth[src[left]] >= depth[src[right]])
+            ? src[left++] : src[right++];
+        }
+      }
+      const swap = src; src = dst; dst = swap;
+    }
+    return src;
+  }
+}
+
+
 function smoothstep01(x) {
   const t = x < 0 ? 0 : x > 1 ? 1 : x;
   return t * t * (3 - 2 * t);
@@ -174,30 +218,28 @@ export function trailStreakOpacity(op0, t) {
   return op0 * (1 - t * 0.85) * erode;
 }
 
-/** VFX-02 smoke cap near protected hulls (same maths as vfx._smokeOpacityCapNear). */
+/** Distant smoke keeps full opacity without taking a square root. */
+export function hullSmokeOpacity(dx, dz, radius, hullRadius) {
+  const body = Math.max(2, hullRadius || 2);
+  const edge = radius * 0.5 + body, falloff = Math.max(8, body * 2.4);
+  const outer = edge + falloff;
+  if (dx * dx + dz * dz >= outer * outer) return 1;
+  const t = Math.max(0, Math.min(1, (Math.hypot(dx, dz) - edge) / falloff));
+  return GPU_SMOKE_NEAR_BODY_MIN_OPACITY + (1 - GPU_SMOKE_NEAR_BODY_MIN_OPACITY) * t;
+}
+
 export function smokeOpacityCapNear(hulls, count, x, z, scale) {
-  if (!(count > 0)) return 1;
   const radius = Math.max(0.5, Number(scale) || 0);
   let cap = 1;
-  for (let i = 0; i < count; i++) {
-    const hx = hulls[i * 4];
-    const hz = hulls[i * 4 + 1];
-    const bodyRadius = Math.max(2, hulls[i * 4 + 2] || 2);
-    const distance = Math.hypot(hx - x, hz - z);
-    const overlap = distance - (radius * 0.5 + bodyRadius);
-    const t = Math.max(0, Math.min(1, overlap / Math.max(8, bodyRadius * 2.4)));
-    const allowed = GPU_SMOKE_NEAR_BODY_MIN_OPACITY + (1 - GPU_SMOKE_NEAR_BODY_MIN_OPACITY) * t;
-    if (allowed < cap) cap = allowed;
+  for (let i = 0; i < count * 4; i += 4) {
+    cap = Math.min(cap, hullSmokeOpacity(hulls[i] - x, hulls[i + 1] - z, radius, hulls[i + 2]));
   }
   return cap;
 }
 
-/**
- * Closed form of the legacy damped step on one axis after `age` seconds:
- *   v <- (v + a h) d ; p <- p + v h ; d = 1 - min(1, drag h), h = GPU_PARTICLE_REFERENCE_STEP.
- * Exact at whole multiples of h; continuous between them. Writes {p, v} into out.
- */
-export function dampedAxis(p0, v0, a, drag, age, out) {
+// A record has one drag coefficient for all axes. Compute its sums once for XZ projection.
+const series = { dn: 0, s: 0, ss: 0 };
+function dampedSeries(drag, age) {
   const h = GPU_PARTICLE_REFERENCE_STEP;
   const n = age / h;
   const d = 1 - Math.min(1, Math.max(0, drag) * h);
@@ -213,6 +255,18 @@ export function dampedAxis(p0, v0, a, drag, age, out) {
     s = d * (1 - dn) / (1 - d);
     ss = d / (1 - d) * (n - s);
   }
+  series.dn = dn; series.s = s; series.ss = ss;
+  return series;
+}
+
+/**
+ * Closed form of the legacy damped step on one axis after `age` seconds:
+ *   v <- (v + a h) d ; p <- p + v h ; d = 1 - min(1, drag h), h = GPU_PARTICLE_REFERENCE_STEP.
+ * Exact at whole multiples of h; continuous between them. Writes {p, v} into out.
+ */
+export function dampedAxis(p0, v0, a, drag, age, out) {
+  const h = GPU_PARTICLE_REFERENCE_STEP;
+  const { dn, s, ss } = dampedSeries(drag, age);
   out.v = dn * v0 + a * h * s;
   out.p = p0 + h * (v0 * s + a * h * ss);
   return out;
@@ -798,6 +852,8 @@ export class GpuParticlePool {
     this.ledger = coverLedgerForScene(scene);
     let slots = 0;
     for (const family of this._familyList) { family.coverBase = slots; slots += FAMILY_CAPACITY[family.id]; }
+    this._coverFamily = new Uint8Array(slots);
+    this._familyList.forEach((f, i) => this._coverFamily.fill(i, f.coverBase, f.coverBase + FAMILY_CAPACITY[f.id]));
     this.cover = new CoverReservations(this.ledger, slots);
     this._coverView = this.ledger.viewSerial;
     this.setCoverBudget(coverBudget);
@@ -857,12 +913,13 @@ export class GpuParticlePool {
 
   /** Project a live record where it has flown to. Only a moved view asks for this. */
   _projectRecord(id) {
-    let family = this._familyList[0];
-    for (const f of this._familyList) if (f.coverBase >= 0 && f.coverBase <= id) family = f;
+    const family = this._familyList[this._coverFamily[id]];
     const d = family.data, o = (id - family.coverBase) * STRIDE;
     const age = Math.max(0, this._relativeNow() - d[o + 3]), drag = d[o + 11];
-    const x = dampedAxis(d[o], d[o + 4], d[o + 8], drag, age, _axis).p + this.shiftX;
-    const z = dampedAxis(d[o + 2], d[o + 6], d[o + 10], drag, age, _axis).p + this.shiftZ;
+    const { s, ss } = dampedSeries(drag, age);
+    const h = GPU_PARTICLE_REFERENCE_STEP;
+    const x = d[o] + h * (d[o + 4] * s + d[o + 8] * h * ss) + this.shiftX;
+    const z = d[o + 2] + h * (d[o + 6] * s + d[o + 10] * h * ss) + this.shiftZ;
     this._projectCover(family.id, x, d[o + 1], z, d[o + 4], d[o + 5], d[o + 6],
       d[o + 12], d[o + 13], d[o + 14], d[o + 15]);
   }
@@ -873,12 +930,13 @@ export class GpuParticlePool {
    */
   _coverFactor(id, x, y, z, vx, vy, vz, size0, size1, axis, stretch, priority) {
     const ledger = this.ledger;
+    // advance() expires reservations before births. _claim never changes this footprint,
+    // so _write can reserve the admitted projection directly, even for a clamped birth.
+    this._projectCover(id, x, y, z, vx, vy, vz, size0, size1, axis, stretch);
     if (!ledger.active) return 1;
     const lane = id === 'puff' ? vfxCoverLane(VFX_COVER_LANE.RESIDUAL, priority)
       : id === 'streak' && priority >= STREAK_CUE_PRIORITY ? VFX_COVER_LANE.FORCE
         : vfxCoverLane(VFX_COVER_LANE.MATERIAL, priority);
-    this.cover.expire(this.clock);
-    this._projectCover(id, x, y, z, vx, vy, vz, size0, size1, axis, stretch);
     if (ledger.admits(lane)) return 1;
     // Shrinking only helps where size0 is the peak. A billow is drawn as authored or not at all.
     if (id === 'streak' || (id === 'shard' && size0 > size1)) {
@@ -946,7 +1004,10 @@ export class GpuParticlePool {
     // The one cover charge for this birth. Reusing a live slot releases the old record's first.
     // Solid wreckage is opaque and has no block.
     if (family.coverBase >= 0) {
-      this._projectCover(family.id, x, y, z, vx, vy, vz, size0, size1, axis, stretch);
+      // Sparks and embers bypass _coverFactor, but still contribute to held cover.
+      if (family.id === 'spark' || family.id === 'ember') {
+        this._projectCover(family.id, x, y, z, vx, vy, vz, size0, size1, axis, stretch);
+      }
       this.cover.reserve(family.coverBase + slot, family.death[slot], this.clock);
     }
     if (slot + 1 > family.highWater) family.highWater = slot + 1;
@@ -997,7 +1058,9 @@ export class GpuParticlePool {
       if (victim < 0 && !hero) return;
       this._pendingSpawns.splice(Math.max(0, victim), 1);
     }
-    this._pendingSpawns.push({ method, family, args: Array.from(args), queuedAt: this.clock, life, hero });
+    // Snapshot the array-like arguments without iterating each field through the iterator protocol.
+    const copy = Array.prototype.slice.call(args);
+    this._pendingSpawns.push({ method, family, args: copy, queuedAt: this.clock, life, hero });
   }
 
   _drainSpawns() {
@@ -1114,7 +1177,7 @@ export class GpuParticlePool {
 
   /** One flipbook smoke puff (legacy SPR_PUFF sprite record). */
   spawnPuff(x, y, z, vx, vz, life, size0, size1, op0, op1, r, g, b, roll, seed, aspect, priority) {
-    if (this._coverFactor('puff', x, y, z, vx, 0, vz, size0, size1, 0, 0, priority) < 0) return -1;
+    if (!this.families.puff || this._coverFactor('puff', x, y, z, vx, 0, vz, size0, size1, 0, 0, priority) < 0) return -1;
     const family = this.families.puff;
     const slot = this._claim(family, priority);
     if (slot < 0) { this._queueSpawn('spawnPuff', family, arguments, life, priority); return -1; }
@@ -1228,13 +1291,11 @@ export class GpuParticlePool {
       }
       return out;
     }
-    if (!this._budgetOrder || this._budgetOrder.length < family.capacity) {
-      this._budgetOrder = new Int32Array(family.capacity);
-      this._budgetDist = new Float64Array(family.capacity);
+    if (!this._budgetOrder || this._budgetOrder.slots.length < family.capacity) {
+      this._budgetOrder = new PuffOrder(family.capacity);
       this._budgetPos = new Float64Array(family.capacity * 3);
     }
-    const order = this._budgetOrder;
-    const dist = this._budgetDist;
+    const smoke = this._budgetOrder;
     const pos = this._budgetPos;
     const time = Math.fround(this.clock - this.epoch);
     const cut = this.serialCut;
@@ -1253,21 +1314,9 @@ export class GpuParticlePool {
       const y = d[o + 1] + d[o + 5] * age;
       const z = d[o + 2] + d[o + 6] * age + this.shiftZ;
       pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z;
-      const dx = x - camX;
-      const dy = y - camY;
-      const dz = z - camZ;
-      const distanceSq = dx * dx + dy * dy + dz * dz;
-      // Insertion by descending distance (legacy smoke order); the set changes slowly per frame.
-      let b = n - 1;
-      while (b >= 0 && dist[b] < distanceSq) {
-        order[b + 1] = order[b];
-        dist[b + 1] = dist[b];
-        b--;
-      }
-      order[b + 1] = i;
-      dist[b + 1] = distanceSq;
-      n++;
+      smoke.add(n++, i, x - camX, y - camY, z - camZ);
     }
+    const order = smoke.sorted(n);
     const cap = Number.isFinite(budget.cap) ? budget.cap : Infinity;
     const maxArea = Number.isFinite(budget.maxArea) ? budget.maxArea : Infinity;
     const maxScale = Number.isFinite(budget.maxSmokeScale) ? budget.maxSmokeScale : Infinity;
@@ -1277,11 +1326,11 @@ export class GpuParticlePool {
     for (let k = 0; k < n; k++) {
       const i = order[k];
       const o = i * STRIDE;
-      const t = (time - d[o + 3]) / d[o + 7];
-      const scale = d[o + 12] + (d[o + 13] - d[o + 12]) * spritePuffGrowth(t, d[o + 24]);
-      const drawScale = Math.min(maxScale, Math.max(0.01, scale * 1.3));
       let hide = index >= cap;
       if (!hide) {
+        const t = (time - d[o + 3]) / d[o + 7];
+        const scale = d[o + 12] + (d[o + 13] - d[o + 12]) * spritePuffGrowth(t, d[o + 24]);
+        const drawScale = Math.min(maxScale, Math.max(0.01, scale * 1.3));
         const charge = spriteOverdrawArea(cam, pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2], drawScale);
         if (index >= 4 && area + charge > maxArea) hide = true;
         else { area += charge; index++; }

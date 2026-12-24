@@ -305,6 +305,8 @@ import { createGasSystem } from './combat/gas/gasVolumeField.js';
 import { isVfxBudgetActive, VFX_BUDGET } from './vfx/vfxBudget.js';
 import {
   createGpuParticlePool,
+  hullSmokeOpacity,
+  PuffOrder,
   spritePuffGrowth,
 } from './vfx/gpuParticlePool.js';
 import {
@@ -837,11 +839,6 @@ const FREIGHT_LANE_QUADS = 16;
 const INSTANCED_MATRIX_BUFFER = 0;
 const INSTANCED_COLOR_BUFFER = 1;
 const SPRITE_CAP = 256;
-// VFX-02 smoke proximity cap: the hulls a smoke body may never bury. The player is always one of
-// them; the wave's champion (the capital/champion hull the round is built around) is the other.
-// `SMOKE_NEAR_BODY_MIN_OPACITY` is the floor a smoke body keeps while its disc overlaps a
-// protected hull — enough to still read as matter, never enough to hide what the player is shooting.
-const SMOKE_NEAR_BODY_MIN_OPACITY = 0.12;
 // Status residue on hulls beyond the table draw range is re-checked this often (world seconds)
 // instead of every frame; a victim closing from the edge of that range is still off screen.
 const STATUS_ATTACHED_FAR_RECHECK_S = 0.25;
@@ -2376,7 +2373,7 @@ export const vfx = {
     this._trailStreakColor = null;
     this._activeSprites = null;
     this._activeSpritePos = null;
-    this._smokeSpriteOrder = null;
+    this._smokeOrder = null;
     this._freeSprites = null;
     this._momentumSinkCandidates = null;
     this._momentumSinkCandidateStatuses = null;
@@ -2845,7 +2842,6 @@ export const vfx = {
     this._activeSprites = new Int32Array(SPRITE_CAP);
     // Normal-blended smoke must be written far-to-near. Keep its ordering workspace bounded and
     // resident so dense explosions do not allocate or sort unrelated additive sprite families.
-    this._smokeSpriteOrder = new Int32Array(SPRITE_CAP);
     this._activeSpritePos = new Int32Array(SPRITE_CAP);
     this._activeSpritePos.fill(-1);
     this._freeSprites = new Int32Array(SPRITE_CAP);
@@ -3114,12 +3110,51 @@ export const vfx = {
     // WF-12 law/heat telegraph — authoritative scan + heat observation only (GDX-A25).
     add('player:scannedByPatrol', (p) => this._onLawHeatScan(p));
     add('heat:changed', (p) => this._onLawHeatChanged(p));
-    add('sector:enter', () => { this._markEntityCacheDirty(); this._markProjectileCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._tumbleTrailCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1;  this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearStationSideEvents(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
+    const resetWorldEffects = (sectorChanged) => {
+      this._markEntityCacheDirty();
+      if (sectorChanged) this._markProjectileCacheDirty();
+      this._combatBeams?.clear();
+      this._beamDamageCueNext.clear();
+      this._explosions.clear();
+      this._explosionRupture?.clear();
+      this._arcadeStructural?.clear();
+      this._clearTrailStreaks();
+      this._resetRibbonTrails();
+      this._tumbleVfxCd?.clear();
+      this._tumbleTrailCd?.clear();
+      this.state?.render?.tumbleEvents?.clear?.();
+      this._statusAttachedCd?.clear();
+      this._statusAttachedQuietEmpty = false;
+      this._statusAttachedQuietSeq = -1;
+      this._tumbleBodyQuietEmpty = false;
+      this._tumbleBodyQuietEpoch = -1;
+      this._overlayQuartetQuietEmpty = false;
+      this._lootMagnetQuietEmpty = false;
+      this._lootMagnetQuietIndexVersion = -1;
+      this._gasQuietEmpty = false;
+      this._wreckWispsQuietIdle = false;
+      this._wreckWispsQuietIndexVersion = -1;
+      this._npcJobSignaturesQuietAsleep = false;
+      this._npcJobSignaturesQuietRev = -1;
+      this._resetMomentumSinkPresentation();
+      this._resetCollisionPresentation();
+      if (sectorChanged) this._clearStationSideEvents();
+      this._clearCeresJobActionVfx();
+      this._clearLawHeatTelegraph();
+      this._resetMasslineReleaseArc();
+      this._resetMasslineSwingTrace();
+      this._resetMonofilamentBlade();
+      this._resetApexFlare();
+      this._resetPendingDetonations();
+      this._resetDockingCradle();
+      this._resetEnergyForBoundary();
+    };
+    add('sector:enter', () => resetWorldEffects(true));
     add('sector:exit', () => { this._resetRibbonTrails(); this._clearStationSideEvents(); this._resetMomentumSinkPresentation(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); });
     add('game:new', () => { this._markEntityCacheDirty(); this._resetRibbonTrails(); this._releaseDoctrineTells(); });
-    add('game:newGame', () => { this._markEntityCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._tumbleTrailCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1;  this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
+    add('game:newGame', () => resetWorldEffects(false));
     add('save:restoring', () => this._resetRibbonTrails());
-    add('save:loaded', () => { this._markEntityCacheDirty(); this._markProjectileCacheDirty(); this._combatBeams?.clear(); this._beamDamageCueNext.clear(); this._explosions.clear(); this._explosionRupture?.clear(); this._arcadeStructural?.clear(); this._clearTrailStreaks(); this._resetRibbonTrails(); this._tumbleVfxCd?.clear(); this._tumbleTrailCd?.clear(); this.state?.render?.tumbleEvents?.clear?.(); this._statusAttachedCd?.clear(); this._statusAttachedQuietEmpty = false; this._statusAttachedQuietSeq = -1; this._tumbleBodyQuietEmpty = false; this._tumbleBodyQuietEpoch = -1;  this._overlayQuartetQuietEmpty = false; this._lootMagnetQuietEmpty = false; this._lootMagnetQuietIndexVersion = -1; this._gasQuietEmpty = false; this._wreckWispsQuietIdle = false; this._wreckWispsQuietIndexVersion = -1; this._npcJobSignaturesQuietAsleep = false; this._npcJobSignaturesQuietRev = -1; this._resetMomentumSinkPresentation(); this._resetCollisionPresentation(); this._clearStationSideEvents(); this._clearCeresJobActionVfx(); this._clearLawHeatTelegraph(); this._resetMasslineReleaseArc(); this._resetMasslineSwingTrace(); this._resetMonofilamentBlade(); this._resetApexFlare(); this._resetPendingDetonations(); this._resetDockingCradle(); this._resetEnergyForBoundary(); });
+    add('save:loaded', () => resetWorldEffects(true));
     add('world:playerRelocated', () => this._resetRibbonTrails());
     add('settings:changed', (p) => {
       if (!p || p.section !== 'video') return;
@@ -3397,26 +3432,8 @@ export const vfx = {
   // -------------------------------------------------------------------------
   // Particle / sprite allocation
   // -------------------------------------------------------------------------
-  /**
-   * VFX-02 — how much of a smoke body's authored opacity may be drawn at (x, z).
-   *
-   * A kill's lingering smoke used to be free to grow over anything. Three.js cannot sort the
-   * instances inside one transparent batch, so a billow parked over a boss or over the player's own
-   * hull is drawn either in front of it (hiding the fight) or behind it (a grey halo leaking around
-   * the silhouette). Both read as "the game is covering what I am shooting at".
-   *
-   * The answer is a proximity cap, not a deletion: a smoke body still draws at full authored
-   * opacity in open space, and fades to SMOKE_NEAR_BODY_MIN_OPACITY as its radius closes on a
-   * protected hull. It is measured in world units against the hull's own drawn radius, so it holds
-   * at any zoom or aspect. Nothing here writes simulation state; it only scales an alpha.
-   */
-  /**
-   * The hulls a smoke body may never bury, rebuilt once per smoke publish (the writer clears
-   * `_smokeProtectedFrame` at the top of each pass). Once per pass, not once per billow: smoke
-   * instances are few and the entity list can be long, so a per-billow scan would be the expensive
-   * way to answer a question whose answer cannot change inside one frame. Rebuilding per pass also
-   * keeps a hull that dies mid-fight honest on the very next frame.
-   */
+  // A smoke pass shares one census of the player and living champions. Only proximity to
+  // those hulls attenuates smoke, so open-space billows retain their authored opacity.
   _smokeProtectedHulls() {
     if (this._smokeProtectedFrame === true) return this._smokeProtectedList;
     const state = this.state;
@@ -3465,13 +3482,9 @@ export const vfx = {
     let cap = 1;
     for (let i = 0; i < hulls.length; i++) {
       const hull = hulls[i];
-      const bodyRadius = Math.max(2, Number(hull.radius) || 2);
-      const distance = Math.hypot((hull.pos.x || 0) - x, (hull.pos.z || 0) - z);
-      // Overlap begins when the billow's own disc reaches the hull's disc.
-      const overlap = distance - (radius * 0.5 + bodyRadius);
-      const t = Math.max(0, Math.min(1, overlap / Math.max(8, bodyRadius * 2.4)));
-      const allowed = SMOKE_NEAR_BODY_MIN_OPACITY + (1 - SMOKE_NEAR_BODY_MIN_OPACITY) * t;
-      if (allowed < cap) cap = allowed;
+      cap = Math.min(cap, hullSmokeOpacity(
+        (hull.pos.x || 0) - x, (hull.pos.z || 0) - z, radius, Number(hull.radius),
+      ));
     }
     return cap;
   },
@@ -16487,16 +16500,17 @@ export const vfx = {
     }
     this._spritesPublishedIdle = false;
     resetInstancedSpriteBuckets(this._spriteBatches);
-    {
-      const cam0 = this.state && this.state.render && this.state.render.camera;
-    if (cam0 && cam0.position && Number.isFinite(cam0.fov) && this._spriteBatches.lodCam) {
-      const lc = this._spriteBatches.lodCam;
-      lc.x = cam0.position.x; lc.y = cam0.position.y; lc.z = cam0.position.z;
-      lc.k = 1 / (2 * Math.tan(cam0.fov * Math.PI / 360));
-    }
+    const batches = this._spriteBatches;
+    const camera = this.state?.render?.camera;
+    const eye = camera?.position;
+    const camX = eye?.x ?? 0, camY = eye?.y ?? 0, camZ = eye?.z ?? 0;
+    if (eye && Number.isFinite(camera.fov) && batches.lodCam) {
+      const lc = batches.lodCam;
+      lc.x = camX; lc.y = camY; lc.z = camZ;
+      lc.k = 1 / (2 * Math.tan(camera.fov * Math.PI / 360));
     }
     const st = this._spr, active = this._activeSprites;
-    const smokeOrder = this._smokeSpriteOrder;
+    const smoke = this._smokeOrder ??= new PuffOrder(SPRITE_CAP);
     let smokeCount = 0;
     let cursor = 0;
     while (cursor < this._liveSpriteCount) {
@@ -16522,11 +16536,11 @@ export const vfx = {
         op = s.op0 * (1 - t) * (0.6 + 0.4 * Math.cos(t * Math.PI * 3));
         if (op < 0) op = 0;
       } else if (s.kind === SPR_PUFF) {
-        // Billow then settle: dust reaches most of its dilution early and hangs as a
-        // residual volume, instead of expanding at constant rate until the frame it dies.
-        scale = s.size0 + (s.size1 - s.size0) * spritePuffGrowth(t, s.seed);
-        op = s.op0 + (s.op1 - s.op0) * t;
+        // Normal blending requires back-to-front writes. Defer growth and opacity until then.
         s.x += s.vx * dt; s.z += s.vz * dt;
+        smoke.add(smokeCount++, i, s.x - camX, s.y - camY, s.z - camZ);
+        cursor++;
+        continue;
       } else if (s.kind === SPR_COMBUSTION) {
         // The expanding support contains an advected 3D density/temperature film. Age selects
         // the simulation frame; optical energy remains independently accessibility-adjusted.
@@ -16540,91 +16554,34 @@ export const vfx = {
         op = s.op0 * (1 - t * t);
         s.x += s.vx * dt; s.z += s.vz * dt;
       }
-      if (s.kind === SPR_PUFF) {
-        smokeOrder[smokeCount++] = i;
-        cursor++;
-        continue;
-      }
-      const flip = this._spriteBatches.flip;
-      if (flip && (s.kind === SPR_COMBUSTION || s.kind === SPR_RING || s.kind === SPR_FRESNEL)) {
-        // Authored flipbooks (LOOK-05C): the painted fireball / shock ring replaces the volume
-        // proxy. Restore jet aspect while preserving projected area.
-        const fire = s.kind === SPR_COMBUSTION;
-        const span = scale * (fire ? 1.35 : 1.2);
+      const fire = s.kind === SPR_COMBUSTION;
+      const ring = s.kind === SPR_RING || s.kind === SPR_FRESNEL;
+      let bucket = fire ? 'combustion' : ring;
+      let width, height;
+      if (batches.flip && (fire || ring)) {
+        // Restore the authored jet aspect while preserving its projected area.
+        bucket = fire ? 'flipFire' : 'flipRing';
+        scale *= fire ? 1.35 : 1.2;
         const aspect = fire ? Math.sqrt(s.aspect) : 1;
-        writeInstancedSpriteFields(
-          this._spriteBatches, fire ? 'flipFire' : 'flipRing',
-          s.x, s.y, s.z, span, span * aspect, span / aspect,
-          s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis, s.admissionPriority,
-        );
-        cursor++;
-        continue;
+        width = scale * aspect;
+        height = scale / aspect;
+      } else if (batches.flip && s.kind === SPR_FLASH && scale >= 6) {
+        bucket = 'flipSpark';
+        scale *= 1.15;
+        width = height = scale;
+      } else {
+        width = scale * s.aspect;
+        height = scale / Math.sqrt(s.aspect);
       }
-      if (flip && s.kind === SPR_FLASH && scale >= 6) {
-        // The spark material supplies the radiant core and ejecta together.
-        writeInstancedSpriteFields(
-          this._spriteBatches, 'flipSpark',
-          s.x, s.y, s.z, scale * 1.15, scale * 1.15, scale * 1.15,
-          s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis, s.admissionPriority,
-        );
-        cursor++;
-        continue;
-      }
-      const bucketKind = s.kind === SPR_COMBUSTION
-        ? 'combustion'
-        : (s.kind === SPR_RING || s.kind === SPR_FRESNEL);
       writeInstancedSpriteFields(
-        this._spriteBatches,
-        bucketKind,
-        s.x,
-        s.y,
-        s.z,
-        scale,
-        scale * s.aspect,
-        scale / Math.sqrt(s.aspect),
-        s.roll,
-        s.r,
-        s.g,
-        s.b,
-        op,
-        t,
-        s.seed,
-        s.axis,
-        s.admissionPriority,
+        batches, bucket, s.x, s.y, s.z, scale, width, height,
+        s.roll, s.r, s.g, s.b, op, t, s.seed, s.axis, s.admissionPriority,
       );
       cursor++;
     }
 
-    // Three.js cannot sort the instances inside one transparent InstancedMesh. Sort only the
-    // normal-blended smoke instances by camera distance before writing them; glow and rings stay
-    // in their cheaper additive path. Insertion sort is allocation-free and efficient for this
-    // bounded, usually small pool whose ordering changes gradually between adjacent frames.
-    const camera = this.state && this.state.render && this.state.render.camera;
-    // VFX-02: the protected-hull census is built once here for the whole smoke pass.
     this._smokeProtectedFrame = false;
-    const camX = camera && camera.position ? camera.position.x : 0;
-    const camY = camera && camera.position ? camera.position.y : 0;
-    const camZ = camera && camera.position ? camera.position.z : 0;
-    for (let a = 1; a < smokeCount; a++) {
-      const index = smokeOrder[a];
-      const sprite = st[index];
-      const dx = sprite.x - camX;
-      const dy = sprite.y - camY;
-      const dz = sprite.z - camZ;
-      const distanceSq = dx * dx + dy * dy + dz * dz;
-      let b = a - 1;
-      while (b >= 0) {
-        const previous = st[smokeOrder[b]];
-        const pdx = previous.x - camX;
-        const pdy = previous.y - camY;
-        const pdz = previous.z - camZ;
-        const previousDistanceSq = pdx * pdx + pdy * pdy + pdz * pdz;
-        if (previousDistanceSq >= distanceSq) break;
-        smokeOrder[b + 1] = smokeOrder[b];
-        b--;
-      }
-      smokeOrder[b + 1] = index;
-    }
+    const smokeOrder = smokeCount ? smoke.sorted(smokeCount) : null;
     for (let orderIndex = 0; orderIndex < smokeCount; orderIndex++) {
       const s = st[smokeOrder[orderIndex]];
       const t = s.age / s.life;
@@ -16634,32 +16591,11 @@ export const vfx = {
       // vents) obeys the same rule instead of each one re-deriving it.
       const cap = this._smokeOpacityCapNear(s.x, s.z, scale);
       const smokeOpacity = (s.op0 + (s.op1 - s.op0) * t) * cap;
-      if (this._spriteBatches.flip) {
-        writeInstancedSpriteFields(
-          this._spriteBatches, 'flipSmoke',
-          s.x, s.y, s.z, scale * 1.3, scale * 1.3, scale * 1.3,
-          s.roll, s.r, s.g, s.b, smokeOpacity, t, s.seed, s.axis, s.admissionPriority,
-        );
-        continue;
-      }
+      const span = batches.flip ? scale * 1.3 : scale;
       writeInstancedSpriteFields(
-        this._spriteBatches,
-        'smoke',
-        s.x,
-        s.y,
-        s.z,
-        scale,
-        scale * s.aspect,
-        scale / Math.sqrt(s.aspect),
-        s.roll,
-        s.r,
-        s.g,
-        s.b,
-        smokeOpacity,
-        t,
-        s.seed,
-        s.axis,
-        s.admissionPriority,
+        batches, batches.flip ? 'flipSmoke' : 'smoke', s.x, s.y, s.z, span,
+        batches.flip ? span : span * s.aspect, batches.flip ? span : span / Math.sqrt(s.aspect),
+        s.roll, s.r, s.g, s.b, smokeOpacity, t, s.seed, s.axis, s.admissionPriority,
       );
     }
     commitInstancedSpriteBuckets(this._spriteBatches);
