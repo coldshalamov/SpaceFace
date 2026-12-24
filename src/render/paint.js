@@ -23,7 +23,7 @@ const GRAVITY = 460;
 const TAG_CELL = 256;
 const TAU = Math.PI * 2;
 
-export const STAMP = Object.freeze({ splat: 0, spray: 1, smear: 2, tag: 3, wear: 4 });
+export const STAMP = Object.freeze({ splat: 0, spray: 1, smear: 2, tag: 3, stroke: 4, wear: 9 });
 export const TOON = Object.freeze({ star: 0, puff: 1, slash: 2 });
 export const TAG = Object.freeze({ smiley: 0, cross: 1, runOver: 2, crown: 3, bolt: 4, arrow: 5, paid: 6, drip: 7 });
 
@@ -125,7 +125,7 @@ attribute vec3 position; attribute vec4 aRect; attribute vec4 aHow; attribute ve
 uniform vec2 uHalf; varying vec2 vP; varying vec4 vHow; varying vec4 vInk;
 void main() {
   vP = position.xy; vHow = aHow; vInk = aInk;
-  if (aHow.x > 3.5) { gl_Position = vec4(position.xy, 0.0, 1.0); return; }
+  if (aHow.x > 8.5) { gl_Position = vec4(position.xy, 0.0, 1.0); return; }
   float c = cos(aHow.y), s = sin(aHow.y);
   vec2 q = position.xy * aRect.zw;
   vec2 w = aRect.xy + vec2(q.x * c - q.y * s, q.x * s + q.y * c);
@@ -140,7 +140,7 @@ float h1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 void main() {
   float kind = vHow.x, seed = vHow.z, amount = vHow.w, d = 0.0;
   vec2 p = vP; float r = length(p);
-  if (kind > 3.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, amount); return; }
+  if (kind > 8.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, amount); return; }
   if (kind < 0.5) {
     // A thrown blob: a fat middle, fingers flung out from it, and drops past the fingers.
     float a = atan(p.y, p.x) / 6.2831853;
@@ -164,6 +164,13 @@ void main() {
     float torn = texture2D(uNoise, vec2(seed * 2.3, p.y * 0.62 + seed)).b;
     d = smoothstep(wide + 0.08, wide - 0.2, abs(p.y)) * smoothstep(-0.03, 0.12, along - torn * torn * 1.15 - abs(p.y) * 0.18);
     d *= smoothstep(1.0, 0.8, length(vec2(max(p.x - 0.62, 0.0) / 0.38, p.y * 0.8)));
+  } else if (kind > 3.5) {
+    // One length of a long brush stroke. The bristles depend only on where they sit across the brush, so
+    // lengths laid end to end run on as one stroke; it dries out as the amount falls.
+    float y = p.y * 0.5 + 0.5;
+    float br = texture2D(uNoise, vec2(seed, y * 0.3 + seed)).b * 0.55 + texture2D(uNoise, vec2(seed * 1.3, y * 0.42)).a * 0.45;
+    d = smoothstep(1.0, 0.86, abs(p.y) + 0.1 * br) * smoothstep(1.0 - amount - 0.22, 1.0 - amount + 0.12, br) * smoothstep(1.0, 0.9, abs(p.x));
+    amount = 1.0;
   } else {
     float c = floor(seed + 0.5);
     vec2 uv = (vec2(mod(c, 4.0), floor(c / 4.0)) + p * 0.5 + 0.5) / vec2(4.0, 2.0);
@@ -381,7 +388,7 @@ export function createPaintSystem(scene, { renderer = null } = {}) {
   const land = { at: new Float32Array(LAND_CAP), x: new Float32Array(LAND_CAP), z: new Float32Array(LAND_CAP), size: new Float32Array(LAND_CAP),
     ang: new Float32Array(LAND_CAP), tag: new Int8Array(LAND_CAP).fill(-1), ink: new Array(LAND_CAP).fill(null), n: 0 };
   // Bodies that paint as they go: the ship on boost, a thing on the line, a thing let go.
-  const trail = Array.from({ length: TRAIL_CAP }, () => ({ id: null, x: 0, z: 0, until: 0, ink: null, seen: 0, wide: 0 }));
+  const trail = Array.from({ length: TRAIL_CAP }, () => ({ id: null, x: 0, z: 0, until: 0, ink: null, seen: 0, wide: 0, seed: 0, run: 0 }));
 
   function put(kind, x, z, halfLen, halfWid, angle, seed, amount, ink) {
     if (!floor || stamps >= STAMP_CAP) return;
@@ -453,7 +460,7 @@ export function createPaintSystem(scene, { renderer = null } = {}) {
     let free = null;
     for (const t of trail) { if (t.id === id) { t.until = Math.max(t.until, until); return t; } if (!free && (t.id === null || t.seen < now - 1)) free = t; }
     if (!free) return null;
-    free.id = id; free.ink = ink; free.until = until; free.wide = wide; free.seen = now; free.x = NaN;
+    free.id = id; free.ink = ink; free.until = until; free.wide = wide; free.seen = now; free.x = NaN; free.seed = rand(); free.run = 0;
     return free;
   }
 
@@ -465,7 +472,12 @@ export function createPaintSystem(scene, { renderer = null } = {}) {
     if (l < 420) {
       const a = Math.atan2(dz, dx);
       if (spray) { const n = Math.min(6, Math.ceil(l / step)); for (let i = 0; i < n; i++) { const f = (i + 0.5) / n; put(STAMP.spray, t.x + dx * f, t.z + dz * f, t.wide, t.wide, 0, 0, 0.62, t.ink); } }
-      else put(STAMP.smear, t.x + dx * 0.5, t.z + dz * 0.5, l * 0.5 + t.wide * 1.3, t.wide, a, rand() * 9, 0.8, t.ink);
+      else {
+        // The brush loads up again every so often, so a long swing is a run of strokes and not a pipe.
+        t.run += l;
+        if (t.run > 620) { t.run = 0; t.seed = rand(); }
+        put(STAMP.stroke, t.x + dx * 0.5, t.z + dz * 0.5, l * 0.5 + t.wide * 0.45, t.wide * 1.15, a, t.seed, 1 - t.run / 900, t.ink);
+      }
     }
     t.x = x; t.z = z;
   }
@@ -614,7 +626,7 @@ export function createPaintSystem(scene, { renderer = null } = {}) {
       if (t.id === null || t.id === 'me') { if (t.id && t.seen < now - 0.2) t.id = null; continue; }
       const e = entity(t.id);
       if (t.until < now || !e?.pos || e.alive === false) { t.id = null; continue; }
-      if (Math.hypot(fin(e.vel?.x), fin(e.vel?.z)) > 90) layTrail(t, e.pos.x, e.pos.z, 26, false); else t.x = NaN;
+      if (Math.hypot(fin(e.vel?.x), fin(e.vel?.z)) > 90) layTrail(t, e.pos.x, e.pos.z, 14, false); else t.x = NaN;
     }
   }
 
