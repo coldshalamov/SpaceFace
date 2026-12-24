@@ -1,7 +1,6 @@
 // Regenerates src/render/casHeaders.generated.js from vendor/fidelityfx-cas/.
-// The CAS fragment shader embeds AMD's headers byte-for-byte; this script is the only
-// sanctioned way that text reaches the runtime. Hand-editing the generated file (or
-// paraphrasing the filter) breaks the test/cas-sharpen.test.mjs drift check.
+// The driver needs the GLSL FP32 entry and its helpers. Keep CPU setup,
+// HLSL, packed-half, debug and alternate quality modes in the vendor files.
 //
 //   node scripts/build-cas-shader.mjs            rewrite the generated module
 //   node scripts/build-cas-shader.mjs --check    exit non-zero if it is stale
@@ -13,40 +12,54 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const VENDOR_DIR = join(root, 'vendor', 'fidelityfx-cas');
 const OUT_PATH = join(root, 'src', 'render', 'casHeaders.generated.js');
 
-// GLSL ES 3.00 (WebGL2) has no implicit int->uint conversion, so the upstream line
-// `const1[3]=0;` fails strict compilers like ANGLE's (desktop GLSL/D3D tolerate it).
-// This is the ONLY divergence from vendored text, and it lives in CasSetup — the CPU-side
-// function the runtime ports to JS and never calls on the GPU. CasFilter is untouched.
-const ES3_LEGACY = 'const1[3]=0;';
-const ES3_FIXED = 'const1[3]=0u;';
-
-export function applyEs3Compat(ffxCas) {
-  const count = ffxCas.split(ES3_LEGACY).length - 1;
-  if (count !== 1) {
-    throw new Error(`[cas-shader] expected exactly one '${ES3_LEGACY}' in ffx_cas.h, found ${count}`);
+// The game has always used the default (no CAS_* defines) filter. Strip
+// inactive lines without rewriting any arithmetic, load or branch.
+function defaultFilter(header) {
+  const start = header.indexOf(' void CasFilter(');
+  const end = header.indexOf('\n#endif', start);
+  if (start < 0 || end < 0) throw new Error('Missing FP32 CasFilter');
+  const modes = [];
+  const active = [];
+  for (const raw of header.slice(start, end).split('\n')) {
+    const line = raw.split('//')[0].trimEnd();
+    if (!line) continue;
+    const directive = line.trimStart();
+    if (/^#ifn?def CAS_(DEBUG_CHECKER|BETTER_DIAGONALS|GO_SLOWER|SLOW)$/.test(directive)) {
+      modes.push(directive.startsWith('#ifndef'));
+    } else if (directive === '#else' && modes.length) modes[modes.length - 1] = !modes.at(-1);
+    else if (directive === '#endif' && modes.length) modes.pop();
+    else if (directive.startsWith('#')) throw new Error('Unknown CAS switch ' + directive);
+    else if (modes.every(Boolean)) active.push(line);
   }
-  return ffxCas.replace(ES3_LEGACY, ES3_FIXED);
+  if (modes.length || active.at(-1).trim() !== '}') throw new Error('Truncated FP32 CasFilter');
+  return active.join('\n');
 }
 
 export function renderCasHeadersModule(ffxA, ffxCas) {
-  // JSON.stringify produces an exact, escaping-safe JS string literal — the shader text
-  // reaches the GPU byte-identical to the vendored upstream header (ffxCas arrives already
-  // patched by applyEs3Compat; ffxA is verbatim).
-  return `// GENERATED FILE — do not edit. Regenerate: node scripts/build-cas-shader.mjs
-// Source of truth: vendor/fidelityfx-cas/ffx_a.h and ffx_cas.h (AMD, MIT).
-// FFX_A_H is byte-identical to ffx_a.h. FFX_CAS_H carries exactly one documented change:
-// the ES3 uint-literal fix in CasSetup (see applyEs3Compat in scripts/build-cas-shader.mjs).
-// The CAS shader prepends "#define A_GPU 1" / "#define A_GLSL 1" before FFX_A_H, defines
-// CasLoad/CasInput, then includes FFX_CAS_H — exactly as vendor/fidelityfx-cas/README.md
-// prescribes. CasFilter itself is never rewritten.
-export const FFX_A_H = ${JSON.stringify(ffxA)};
-export const FFX_CAS_H = ${JSON.stringify(ffxCas)};
-`;
+  const filter = defaultFilter(ffxCas);
+  const source = ffxA.slice(ffxA.indexOf('#if defined(A_GLSL) && defined(A_GPU)'));
+  // GLSL is the first GPU backend, followed by HLSL and then the common
+  // approximation functions. Retain the first definition of each dependency.
+  const names = new Set([...filter.matchAll(/\bA\w+/g)].map(match => match[0]));
+  for (const name of ['AU1', 'AU1_AF1', 'AU1_', 'AU1_x', 'AF1_x']) names.add(name);
+  const license = ffxA.slice(ffxA.indexOf('// Copyright'), ffxA.indexOf('//---', ffxA.indexOf('// ARISING FROM')));
+  const helpers = [license.trimEnd()];
+  for (const raw of source.split('\n')) {
+    const name = /^\s*(?:#define|AF1|AU1)\s+(A\w+)\b/.exec(raw)?.[1];
+    if (names.delete(name)) helpers.push(raw.trim());
+  }
+  if (names.size) throw new Error('Missing CAS helpers: ' + [...names]);
+  return [
+    '// Generated from vendor/fidelityfx-cas by scripts/build-cas-shader.mjs.',
+    'export const FFX_A_H = `' + helpers.join('\n') + '`;',
+    'export const FFX_CAS_H = `' + filter + '`;',
+    '',
+  ].join('\n');
 }
 
 export function buildCasHeadersModule({ vendorDir = VENDOR_DIR } = {}) {
-  const ffxA = readFileSync(join(vendorDir, 'ffx_a.h'), 'utf8');
-  const ffxCas = applyEs3Compat(readFileSync(join(vendorDir, 'ffx_cas.h'), 'utf8'));
+  const ffxA = readFileSync(join(vendorDir, 'ffx_a.h'), 'utf8').replaceAll('\r\n', '\n');
+  const ffxCas = readFileSync(join(vendorDir, 'ffx_cas.h'), 'utf8').replaceAll('\r\n', '\n');
   return renderCasHeadersModule(ffxA, ffxCas);
 }
 

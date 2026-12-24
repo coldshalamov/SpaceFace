@@ -56,51 +56,22 @@ test('CAS gate: below-display-resolution frames sharpen, full-res and supersampl
   assert.equal(resolveCasSharpenActive(1440, 810, 1600.5, 900.5), true);
 });
 
-test('CAS fragment shader embeds the vendored AMD headers byte-for-byte — the filter is not rewritten', () => {
-  // The generated module must match a fresh regen of the vendor headers (drift check).
-  const generatedPath = new URL('../src/render/casHeaders.generated.js', import.meta.url);
-  assert.equal(readFileSync(generatedPath, 'utf8'), buildCasHeadersModule(),
-    'casHeaders.generated.js is stale — regenerate with node scripts/build-cas-shader.mjs');
-
-  // Provenance: ffx_a.h is byte-identical to the vendor file; ffx_cas.h differs only by the
-  // generator's documented ES3 uint-literal fix inside CasSetup (CPU-side, never called on
-  // the GPU — the runtime uses the JS port). Nothing else may diverge.
-  const rawA = readFileSync(new URL('../vendor/fidelityfx-cas/ffx_a.h', import.meta.url), 'utf8');
-  const rawCas = readFileSync(new URL('../vendor/fidelityfx-cas/ffx_cas.h', import.meta.url), 'utf8');
-  assert.equal(FFX_A_H, rawA, 'ffx_a.h is byte-identical to vendor');
-  assert.equal(FFX_CAS_H.replace('const1[3]=0u;', 'const1[3]=0;'), rawCas,
-    'the only ffx_cas.h divergence is the documented ES3 uint literal in CasSetup');
-
-  // WebGL2 ES 3.00 has no bitfieldExtract/bitfieldInsert (ES 3.10) — ABfe/ABfiM need the
-  // shim + builtin-name remap injected before ffx_a.h or the headers cannot compile.
-  const posShim = CAS_FRAG.indexOf('sfBitfieldExtract');
-  const posRemap = CAS_FRAG.indexOf('#define bitfieldExtract sfBitfieldExtract');
-  assert.ok(posShim > 0 && posRemap > posShim, 'ES3 bitfield shim precedes the headers');
-
-  // README recipe order: A_GPU/A_GLSL defines -> ffx_a.h -> CasLoad/CasInput -> ffx_cas.h -> main.
-  const defGpu = CAS_FRAG.indexOf('#define A_GPU');
-  const defGlsl = CAS_FRAG.indexOf('#define A_GLSL');
-  const posA = CAS_FRAG.indexOf(FFX_A_H);
-  const posLoad = CAS_FRAG.indexOf('AF3 CasLoad(ASU2 p)');
-  const posInput = CAS_FRAG.indexOf('void CasInput(inout AF1 r,inout AF1 g,inout AF1 b){}');
-  const posCas = CAS_FRAG.indexOf(FFX_CAS_H, posLoad);
-  const posMain = CAS_FRAG.indexOf('void main()', posCas);
-  assert.ok(defGpu >= 0 && defGlsl > defGpu, 'A_GPU/A_GLSL precede the headers');
-  assert.ok(posA > posRemap, 'ffx_a.h ships inside the shader after the bitfield remap');
-  assert.ok(posLoad > posA + FFX_A_H.length - 1, 'CasLoad follows ffx_a.h');
-  assert.ok(posInput > posLoad, 'CasInput follows CasLoad');
-  assert.ok(posCas > posInput, 'ffx_cas.h follows the injection seams');
-  assert.ok(posMain > posCas, 'main() follows ffx_cas.h');
-
-  // Sharpen-only: the noScaling literal is `true` — the browser owns the display upscale.
-  assert.ok(CAS_FRAG.includes('CasFilter(c.r,c.g,c.b,ip,uConst0,uConst1,true)'),
-    'CasFilter is invoked with the noScaling=true literal');
-  // Integer-pixel sampling, edge-clamped — the documented injection seam.
-  assert.ok(CAS_FRAG.includes('texelFetch(tSrc,clamp('), 'CasLoad samples at integer pixels');
-  // One filter, one pass: a second invocation would be the sharpen-twice failure mode.
-  // (Count the exact call; ffx_cas.h's own doc examples also contain the token.)
-  assert.equal(CAS_FRAG.split('CasFilter(c.r,c.g,c.b,ip,uConst0,uConst1,true)').length - 1, 1,
-    'CasFilter is invoked exactly once');
+test('CAS sends only the active AMD FP32 filter to the driver, with both modes in one program', () => {
+  const generated = new URL('../src/render/casHeaders.generated.js', import.meta.url);
+  assert.equal(readFileSync(generated, 'utf8').replaceAll('\r\n', '\n'), buildCasHeadersModule());
+  const vendor = readFileSync(new URL('../vendor/fidelityfx-cas/ffx_cas.h', import.meta.url), 'utf8');
+  const operations = new Set(vendor.split('\n').map(line => line.split('//')[0].trim()));
+  for (const line of FFX_CAS_H.split('\n')) assert.ok(operations.has(line.trim()), line);
+  assert.ok(CAS_FRAG.includes(FFX_A_H) && CAS_FRAG.includes(FFX_CAS_H));
+  assert.match(CAS_FRAG, /Copyright .*Advanced Micro Devices/);
+  assert.doesNotMatch(CAS_FRAG, /CasSetup\(|CasFilterH\(|bitfieldExtract|CAS_GO_SLOWER/);
+  assert.ok(CAS_FRAG.includes('texelFetch(tSrc,clamp('));
+  assert.ok(FFX_CAS_H.includes('if(noScaling)'));
+  assert.ok(FFX_CAS_H.includes('APrxMedRcpF1('));
+  for (const scaling of [true, false]) {
+    const call = 'CasFilter(c.r,c.g,c.b,ip,uConst0,uConst1,' + scaling + ')';
+    assert.equal(CAS_FRAG.split(call).length, 2);
+  }
 });
 
 test('applyCasSetup matches the ffx_cas.h CasSetup contract', () => {
