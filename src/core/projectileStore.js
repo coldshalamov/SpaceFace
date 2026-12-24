@@ -35,9 +35,9 @@ export class ProjectileStore {
     this.pierceLeft = new Float64Array(this.capacity); this.bounceLeft = new Float64Array(this.capacity);
     this.team = []; this.owner = []; this.flags = [];
     this.styleData = []; this.styleKey = []; this.styleRevision = [];
-    this.flightReady = []; this.columnBound = [];
+    this.flightReady = new Uint8Array(this.capacity); this.columnBound = new Uint8Array(this.capacity);
     this.crossings = [];
-    this.entities = []; this.seen = []; this.epoch = 0; this.high = 0; this.lane = null;
+    this.entities = []; this.seen = new Float64Array(this.capacity); this.epoch = 0; this.high = 0; this.lane = null;
     this.freeWords = []; this.freeCount = 0; this.firstFreeWord = 0;
     // Special ordnance rows have no bound columns. Keep their bookkeeping in
     // its own set so stale-row cleanup walks ordnance, never every bullet.
@@ -83,7 +83,7 @@ export class ProjectileStore {
         const next = new Uint32Array(capacity);
         next.set(this.generation); this.generation = next;
       }
-      for (const key of ['startX', 'startZ', 'segmentFraction', 'rot', 'life', 'radius', 'spawnTick', 'damage', 'pierceLeft', 'bounceLeft']) {
+      for (const key of ['startX', 'startZ', 'segmentFraction', 'rot', 'life', 'radius', 'spawnTick', 'damage', 'pierceLeft', 'bounceLeft', 'flightReady', 'columnBound', 'seen']) {
         const column = new this[key].constructor(capacity);
         column.set(this[key].subarray(0, this.high)); this[key] = column;
       }
@@ -269,7 +269,7 @@ export class ProjectileStore {
     const entity = this.entities[slot];
     if (!entity) return;
     const wasBound = this.columnBound[slot];
-    if (entity._slot === slot) delete entity._slot;
+    if (entity._slot === slot) entity._slot = undefined;
     this.entities[slot] = undefined;
     this.crossings[slot] = undefined;
     this.generation[slot]++; this.life[slot] = 0; this.radius[slot] = 0; this.spawnTick[slot] = 0;

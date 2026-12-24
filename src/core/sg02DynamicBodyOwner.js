@@ -517,6 +517,10 @@ export class Sg02DynamicBodyOwner {
     const poseReseed = this._poseReseed;
     this._poseReseed = false;
     this._syncSerial++;
+    if (!this.records.size) {
+      const count = orderedEntities?.length ?? ((staticEntities.length || 0) + (dynamicEntities.length || 0));
+      this._bodyTable.reserve(count);
+    }
     // Rows follow the records map: a record swapped or discarded outside the owner (Orchard
     // recovery, Ceres layout staging) gives its row back here. Never true in steady play.
     if (this._bodyTable.count > this.records.size) this._bodyTable.reclaim(this.records);

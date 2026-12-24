@@ -210,23 +210,23 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
       && cz * width + cx === (sparse ? keys[c] : c);
   }
 
-  function axisInterval(origin, delta, lower, upper) {
-    if (!delta) return origin >= lower && origin < upper ? [0, 1] : null;
-    const first = (lower - origin) / delta;
-    const last = (upper - origin) / delta;
-    return delta > 0 ? [first, last] : [last, first];
-  }
-
   // Step from one cell boundary to the next, visiting the crossed cells in travel order.
   function walkSegment(x0, z0, x1, z1, out) {
     const dx = x1 - x0;
     const dz = z1 - z0;
     if (!width || !out || !Number.isFinite(dx) || !Number.isFinite(dz)) return 0;
-    const xSpan = axisInterval(x0, dx, minX * cell, (minX + width) * cell);
-    const zSpan = axisInterval(z0, dz, minZ * cell, (minZ + height) * cell);
-    if (!xSpan || !zSpan) return 0;
-    const enter = Math.max(0, xSpan[0], zSpan[0]);
-    const exit = Math.min(1, xSpan[1], zSpan[1]);
+    // Clip both axes against the half-open grid without allocating intervals.
+    let enter = 0, exit = 1;
+    const left = minX * cell, right = (minX + width) * cell;
+    const top = minZ * cell, bottom = (minZ + height) * cell;
+    if (dx) {
+      enter = Math.max(enter, ((dx > 0 ? left : right) - x0) / dx);
+      exit = Math.min(exit, ((dx > 0 ? right : left) - x0) / dx);
+    } else if (x0 < left || x0 >= right) return 0;
+    if (dz) {
+      enter = Math.max(enter, ((dz > 0 ? top : bottom) - z0) / dz);
+      exit = Math.min(exit, ((dz > 0 ? bottom : top) - z0) / dz);
+    } else if (z0 < top || z0 >= bottom) return 0;
     if (enter > exit) return 0;
 
     let cx = Math.floor((x0 + dx * enter) / cell) - minX;

@@ -144,6 +144,10 @@ export class PhysicsBodyTable {
     this._grow(Math.max(1, capacity | 0));
   }
 
+  // Reserve the known first roster in one growth. Tiny owners and disposals
+  // retain their small table. Later admissions still grow on demand.
+  reserve(count) { if (count > this.capacity) this._grow(count); }
+
   _grow(min) {
     let next = this.capacity || INITIAL_CAPACITY;
     while (next < min) next *= 2;
@@ -650,10 +654,10 @@ export class RowKinematics {
     this._yaw = table.kinYaw[row]; this._wy = table.kinWy[row];
   }
 
-  _get(column, own) {
+  _get(column, fallback) {
     const row = this._row();
-    if (row >= 0) return this.table.kinKnown(row) ? this.table[column][row] : undefined;
-    return this._known ? this[own] : undefined;
+    if (row >= 0) return this.table.kinKnown(row) ? column[row] : undefined;
+    return this._known ? fallback : undefined;
   }
 
   _set(column, own, value) {
@@ -665,17 +669,17 @@ export class RowKinematics {
     }
   }
 
-  get x() { return this._get('kinX', '_x'); }
+  get x() { return this._get(this.table.kinX, this._x); }
   set x(v) { this._set('kinX', '_x', v); }
-  get z() { return this._get('kinZ', '_z'); }
+  get z() { return this._get(this.table.kinZ, this._z); }
   set z(v) { this._set('kinZ', '_z', v); }
-  get vx() { return this._get('kinVx', '_vx'); }
+  get vx() { return this._get(this.table.kinVx, this._vx); }
   set vx(v) { this._set('kinVx', '_vx', v); }
-  get vz() { return this._get('kinVz', '_vz'); }
+  get vz() { return this._get(this.table.kinVz, this._vz); }
   set vz(v) { this._set('kinVz', '_vz', v); }
-  get yaw() { return this._get('kinYaw', '_yaw'); }
+  get yaw() { return this._get(this.table.kinYaw, this._yaw); }
   set yaw(v) { this._set('kinYaw', '_yaw', v); }
-  get wy() { return this._get('kinWy', '_wy'); }
+  get wy() { return this._get(this.table.kinWy, this._wy); }
   set wy(v) { this._set('kinWy', '_wy', v); }
 
   toJSON() { return { x: this.x, z: this.z, vx: this.vx, vz: this.vz, yaw: this.yaw, wy: this.wy }; }

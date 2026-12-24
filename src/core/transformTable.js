@@ -305,7 +305,7 @@ export class ColumnVec3 {
 
   /** The table this view belongs to, or null for anything that is not a ColumnVec3. */
   static tableOf(v) { return v instanceof ColumnVec3 ? v.#T : null; }
-  static slotOf(v) { return v instanceof ColumnVec3 ? v.#s : -1; }
+  static slotOf(v) { return v instanceof ColumnVec3 ? (v.#T ? v.#s : 0) : -1; }
   static atSlot(v, table, slot) {
     return v instanceof ColumnVec3 && v.#T === table && v.#s === slot;
   }
@@ -338,11 +338,22 @@ export class ColumnVec3 {
    * and stops touching the table. Anything still holding the view (an event payload, a record
    * that aliased entity.pos) reads the final value forever, never the slot's next tenant.
    */
+  static #nextRetired = 64;
+  static #retiredX; static #retiredY; static #retiredZ;
+
   static retire(v) {
     const x = v.#X[v.#s], y = v.#Y[v.#s], z = v.#Z[v.#s];
-    v.#X = new Float64Array(1); v.#Y = new Float64Array(1); v.#Z = new Float64Array(1);
-    v.#X[0] = x; v.#Y[0] = y; v.#Z[0] = z;
-    v.#s = 0; v.#T = null; v.#P = null;
+    // A retired vector remains independently writable. Never recycle a page:
+    // the last retained receipt releases it, without pinning the whole world.
+    if (ColumnVec3.#nextRetired === 64) {
+      ColumnVec3.#retiredX = new Float64Array(64);
+      ColumnVec3.#retiredY = new Float64Array(64);
+      ColumnVec3.#retiredZ = new Float64Array(64);
+      ColumnVec3.#nextRetired = 0;
+    }
+    v.#X = ColumnVec3.#retiredX; v.#Y = ColumnVec3.#retiredY; v.#Z = ColumnVec3.#retiredZ;
+    v.#s = ColumnVec3.#nextRetired++; v.#T = null; v.#P = null;
+    v.#X[v.#s] = x; v.#Y[v.#s] = y; v.#Z[v.#s] = z;
   }
 
   set(x, y, z) { const s = this.#s; this.#X[s] = x; this.#Y[s] = y; this.#Z[s] = z; this.#note(); return this; }

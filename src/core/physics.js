@@ -214,7 +214,7 @@ export function removePhysicsChaosControlBody(owner) {
 }
 
 const IDLE_BODY_DIAGNOSTICS = Object.freeze({
-  sg02Ready: false, sg02Bodies: 0, sg02DynamicBodies: 0, sg02Attachments: 0,
+  sg02Ready: false, sg02Bodies: 0, sg02DynamicBodies: 0, dynamicSleeping: 0, sg02Attachments: 0,
   sg02SyncMode: 'none', sg02SyncFullEntities: 0, sg02SyncStaticEntities: 0, sg02SyncDynamicEntities: 0,
 });
 
@@ -1100,6 +1100,7 @@ export const physics = {
     this._diag.rapierEvents = sg02ImpactCount;
     this._diag.sg02Bodies = sdiag.bodies;
     this._diag.sg02DynamicBodies = sdiag.dynamicBodies || 0;
+    this._diag.dynamicSleeping = sdiag.dynamicSleeping || 0;
     this._diag.sg02Attachments = sdiag.attachments || 0;
     this._diag.sg02SyncMode = sdiag.syncMode || 'none';
     this._diag.sg02SyncFullEntities = sdiag.syncFullEntities || 0;
