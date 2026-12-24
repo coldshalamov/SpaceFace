@@ -423,9 +423,9 @@ test('rows 31-259 — renderer wires the picture policies and does not drop the 
   assert.doesNotMatch(source, /openingAdmissionKeepsVisibleCohort\(pendingAdmission,\s*pendingAdmission\)/);
   assert.match(source, /livingMachineScore/);
   assert.match(source, /livingMachineAwake/);
-  assert.match(source, /const machineAwake = userData\.livingMachineAwake !== false/);
-  assert.match(source, /typeName === 'station' && machineAwake/);
-  assert.match(source, /typeName === 'place' && machineAwake/);
+  const motion = await readFile(new URL('../src/render/entityViewMotion.js', import.meta.url), 'utf8');
+  assert.match(motion, /const machineAwake = userData\.livingMachineAwake !== false/);
+  assert.match(motion, /machineAwake && \(typeName === 'station' \|\| typeName === 'place'\)/);
   assert.match(source, /publishGeometryPending/);
   assert.match(source, /buildArrivalRoster/);
   assert.match(source, /noteHitchRing/);

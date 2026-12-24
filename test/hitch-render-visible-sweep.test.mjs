@@ -18,6 +18,7 @@ test('the visible sweep reuses option bags and gates repeated material-state wri
   assert.match(renderer, /const _viewBandOptions = \{/);
   assert.match(renderer, /const _livingMachineOptions = \{/);
   assert.match(renderer, /userData\._appliedLodLevel !== desiredLod[\s\S]*?userData\.updateLod\(desiredLod\);[\s\S]*?userData\._appliedLodLevel = desiredLod/);
-  assert.match(renderer, /entity\.hull !== userData\._dmgHull \|\| entity\.shield !== userData\._dmgShield[\s\S]*?userData\.updateDamageState\(entity, simNow\);/);
+  const motion = readFileSync(new URL('../src/render/entityViewMotion.js', import.meta.url), 'utf8');
+  assert.match(motion, /entity\.hull !== userData\._dmgHull \|\| entity\.shield !== userData\._dmgShield[\s\S]*?userData\.updateDamageState\(entity, simNow\);/);
   assert.match(renderer, /applyEntityMeshVisibility\(mesh, wantsVisible\)/);
 });

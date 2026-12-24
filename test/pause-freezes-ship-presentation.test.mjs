@@ -44,9 +44,11 @@ test('syncEntityViews feeds simNow to the world-anchored closures', () => {
   // ONE WORLD CLOCK: the closures read the frame's presented moment, not the state mirror.
   assert.match(src, /const worldFrame = getWorldFrame\(\);/);
   assert.match(src, /const simNow = !headless \? worldFrame\.t/);
-  assert.match(src, /updateRuntimeState\(entity, simNow\)/);
-  assert.match(src, /updateDamageState\(entity, simNow\)/);
-  assert.match(src, /updateDriveState\(entity, simNow\)/);
+  const motion = readFileSync(new URL('./entityViewMotion.js', RENDERER), 'utf8');
+  assert.match(src, /updateEntityViewMotion\(motion, entity, mesh,/);
+  assert.match(motion, /updateRuntimeState\(entity, simNow\)/);
+  assert.match(motion, /updateDamageState\(entity, simNow\)/);
+  assert.match(motion, /updateDriveState\(entity, simNow\)/);
   // The shield clock lives in the pooled helper and reads the same world moment, so a pause or a
   // held world holds the shell with the rest of the picture.
   assert.match(src, /tickShieldShellClock\(this\._shipAuxPool, this\.state\)/);
@@ -61,13 +63,14 @@ test('the per-entity motion block and flash decay ride the scaled presentation d
   // rate and is exactly 0 while the world is held, so a pause freezes the flash decay.
   assert.match(src, /const clock = presentationFrame\?\.worldFrame \?\? getWorldFrame\(\);/);
   assert.match(src, /this\._presentationFrameDt = clock\.gameDt;/);
-  assert.match(src, /if \(entity && !farSpeck && presFrameDt > 0\)/);
+  const motion = readFileSync(new URL('./entityViewMotion.js', RENDERER), 'utf8');
+  assert.match(motion, /if \(!farSpeck && presFrameDt > 0\)/);
   // The motion block and ship tilt take the WorldFrame's delta: what the hulls advanced by.
   assert.match(src, /const presFrameDt = !headless \? worldFrame\.dt/);
   assert.match(src, /tryPresentedCall\(this, 'ship-pitch', tailShipPitch, undefined, worldFrame\.dt, worldFrame\.t\)/);
   // No wall-clock dt feeds the micro-motion block: the old fallback would force a
   // motion step during the restore latch that is supposed to publish a held picture.
-  assert.doesNotMatch(src, /const frameDt = this\._lastFrameDt \|\| 0\.016667/);
+  assert.doesNotMatch(motion, /const frameDt = this\._lastFrameDt \|\| 0\.016667/);
 });
 
 test('the WorldFrame game delta the renderer reads is zero while the world is held', () => {

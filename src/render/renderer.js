@@ -1,3 +1,4 @@
+import { updateEntityViewMotion } from './entityViewMotion.js';
 import {
   SHIP_AUX_NAV_GEOMETRY, attachContactShadow, createContactShadowPool, syncContactShadowPool,
   createShipAuxPool, ensureShipAuxPoolCapacityForFrame, waitForShipAuxPoolGrowth,
@@ -269,41 +270,21 @@ import {
   peekSettledAuthoredEntries,
 } from './assetLoader.js';
 import {
-  collectAsteroidInstancePoolRoots,
-  createAsteroidInstancePool,
-  disposeAsteroidInstancePool,
-  invalidateAsteroidInstancePool,
-  invalidateAsteroidInstanceAdmission,
-  isBorrowedAsteroidInstanceResource,
-  asteroidInstanceDetailSubmission,
-  asteroidInstanceMembership,
-  readAsteroidTablePosition,
-  registerAsteroidBaseLeaf,
-  rekeyAsteroidInstanceEntity,
-  releaseAsteroidInstancesForEntity,
-  reserveAsteroidInstanceCapacity,
-  resolveAsteroidInstanceEntityId,
-  translateAsteroidInstancePool,
-  syncAsteroidInstancePool,
-  submitAsteroidPose,
-  collectAsteroidInstancePoolLeafResources,
-  warmAsteroidInstanceKeys,
-  warmAsteroidInstanceVariants,
+  collectAsteroidInstancePoolRoots, createAsteroidInstancePool, disposeAsteroidInstancePool,
+  invalidateAsteroidInstancePool, invalidateAsteroidInstanceAdmission,
+  isBorrowedAsteroidInstanceResource, asteroidInstanceDetailSubmission, asteroidInstanceMembership,
+  readAsteroidTablePosition, registerAsteroidBaseLeaf, rekeyAsteroidInstanceEntity,
+  releaseAsteroidInstancesForEntity, reserveAsteroidInstanceCapacity,
+  resolveAsteroidInstanceEntityId, translateAsteroidInstancePool, syncAsteroidInstancePool,
+  collectAsteroidInstancePoolLeafResources, warmAsteroidInstanceKeys, warmAsteroidInstanceVariants,
 } from './instanceLayer/instanceLayer.js';
 import { createCrowdDraw, crowdBodyType, crowdProgramLayouts } from './instanceLayer/bodyArchetypes.js';
-import { applyLocalMotionPose } from './instanceLayer/poseOffsets.js';
+
 import { createScrapClearFlight } from './scrapClearFlight.js';
 import { clearFoundryTapPreparation } from './foundryTapPreparation.js';
 import {
-  asteroidChanges,
-  attachRenderEntity,
-  beginRenderEntityFrame,
-  classifyRenderEntity,
-  createRenderEntityFrame,
-  detachRenderEntity,
-  endRenderEntityFrame,
-  noteRenderEntityOwnerSignal,
-  rebaseRenderEntityFrame,
+  asteroidChanges, attachRenderEntity, beginRenderEntityFrame, classifyRenderEntity,
+  createRenderEntityFrame, detachRenderEntity, endRenderEntityFrame, rebaseRenderEntityFrame,
   reconcileRenderEntityFrame,
 } from './renderEntityFrame.js';
 import { createCameraOccluderState, updateCameraOccluders } from './cameraOccluders.js';
@@ -369,7 +350,6 @@ import { beginFrameRecord, presentedAlpha, readPresentedXZ, sealFrameRecord } fr
 import { getActivePoseFeed } from '../core/simPoseTable.js';
 import { recordPresentedPoseAge, notePoseAgeRebase } from './poseAgeRecorder.js';
 
-import { isAnimatedDamageState } from './ships/shipDamage.js';
 
 import { presentedLodWidthPx, resolvePresentedLodLevel, projectedShipDiameterPx, shipLodSphereRadius, shipLodMatrixSnapshot } from './lod.js';
 import { resolveWebGlContextAttributes, resolveWebGlRendererFlags } from './presentPath.js';
@@ -432,25 +412,21 @@ import { installLaunchTotemVisuals, spinLaunchedHull, updateLaunchTotemVisuals }
 import { createFlightOverheadPresentation } from './flightOverheadPresentation.js';
 import { writeSlipstreamState } from '../presentation/flightOverheadMath.js';
 import { globalAsteroidMotion } from './asteroidMotionPresentation.js';
-import { globalPickupMotion, pickupMotionTarget } from './pickupMotionPresentation.js';
+import { globalPickupMotion } from './pickupMotionPresentation.js';
 import { globalInfrastructureMotion } from './infrastructureMotion.js';
 import { globalProjectileMotion } from './projectileMotionPresentation.js';
 import { globalOrdnanceMotion } from './ordnanceMotionPresentation.js';
 import { createLivingHullPresentation } from './livingHullPresentation.js';
-import { syncHullHitFlash, warmHullHitFlash } from './hullHitFlash.js';
-import { readHullSeam } from './hullSeam.js';
-import { applyBodyImpactCompression } from './bodyImpactCompression.js';
+import { warmHullHitFlash } from './hullHitFlash.js';
+
+
 import { resolveVfxAccessibilityProfile as resolveHitFlashAccessibility } from './vfxAccessibility.js';
 import { createCrucibleGhostPresentation } from './crucibleGhost.js';
 import { createPhaseBlinkPresentation, createPhaseBlinkWarmSubject } from './phaseBlinkPresentation.js';
 import { createRenderFrameMembrane } from './frameCoordinates.js';
 import { projectileSkipsVisualFactoryMesh } from './weapons/recipes.js';
 import { clearShieldContacts } from './weapons/shieldContacts.js';
-import {
-  shouldPresentShieldBubble,
-  swarmCombatShieldRadius,
-  updateEntityShieldBubblePresentation,
-} from './weapons/shieldBubblePresentation.js';
+import { shouldPresentShieldBubble } from './weapons/shieldBubblePresentation.js';
 import { SECTOR_PALETTE_CLASSES } from '../data/sectors.js';
 import { syncMarrowCone, disposeMarrowCone } from './marrowCone.js';
 import { HeroRig } from './heroRig.js';
@@ -788,7 +764,6 @@ import {
 const _meshLocalXZ = { x: 0, z: 0 };
 
 
-
 // Drive the stepped depth-ceremony twin across a leg's own yield primitive so its
 // censuses pace instead of draining atomically inside a shell/presented frame — the
 // reparent/render/mark window stays atomic inside one next() either way. Epoch drift
@@ -1023,24 +998,8 @@ function writeScreenProjection(out, x, y, onScreen, behind = false) {
 }
 const _socketGlobalXZ = { x: 0, z: 0 };
 const _worldSiteA11y = { reducedMotion: false, reducedFlash: false };
-const _hullSeam = { level: 0, charge: 0, dim: false, half: 1 };
-// Reused per frame by syncEntityViews; updateCraftMicroMotion reads it synchronously and never
-// retains it, so one module-level object replaces a per-ship allocation.
-const _craftMicroMotionOptions = {
-  motionReduce: false,
-  playerMiningActive: false,
-  playerId: 0,
-  playerTargetId: 0,
-  entities: null,
-  run: null,
-  tetherActive: false,
-  tetherTargetId: null,
-  tetherLoad: 0,
-  tetherPhase: '',
-  flashReduce: false,
-};
 // syncEntityViews per-entity option scratches. Every callee reads the fields synchronously and
-// none retains the object — same contract as _craftMicroMotionOptions. All fields a callee can
+// none retains the object. All fields a callee can
 // read are rewritten at each call site so a stale flag can never leak from the previous entity.
 // Both sweeps have a camera verdict. The activity/ledger fallback in
 // shouldSubmitEntityMesh is for callers without a live view. A glass hit
@@ -1099,7 +1058,6 @@ const _viewBandOptions = {
 };
 const _shadowCasterPoseOptions = { visualRadius: 1, extent: 300, mapSize: 1024 };
 const _shadowCastPoseGate = { poseApplied: false, visibilityChanged: false, policyRefreshed: false };
-const _overheadCuesOptions = { reducedFlash: false };
 // Stand-in for syncEntityViews rows whose world record never resolved to a live entity —
 // _shadowPolicyOptions only reads .id, so one frozen-shape object replaces the old
 // per-entity `{ type: typeName }` allocation.
@@ -20988,7 +20946,8 @@ export const render = {
       ? this._resolvePresentationPoseAlpha(selectedSnapshot, alpha) : alpha;
     let transformed = 0;
     let fullSynced = 0;
-    let overheadCuesSeen = false;
+    const motion = { owner: this, a11y: _worldSiteA11y, simNow, presFrameDt, authoredNow, reduceHitFlash,
+      framePlayer, settings, now, overheadCuesSeen: false, craft: null };
     let lodChecked = 0;
     let hlodDetailedVisible = 0;
     let hlodProxyVisible = 0;
@@ -21134,14 +21093,13 @@ export const render = {
     const firstPainted = () => this.state.mode === 'flight'
       && Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt);
     let liveScreen = firstPainted();
-    let craftOptionsReady = false;
     let lodCamera;
     for (let index = 0; index < query.visibleCount; index++) {
       if (paced && ((index & 127) === 127 || viewSweepNow() - viewSweepStrideAt >= 2)) {
         yield;
         viewSweepStrideAt = viewSweepNow();
         liveScreen = firstPainted();
-        craftOptionsReady = false;
+        motion.craft = null;
         lodCamera = undefined;
       }
       const slot = query.visibleSlots[index];
@@ -21456,204 +21414,7 @@ export const render = {
         // Distant LOD2 traffic is a speck: runtime/damage closures cannot change a readable pixel.
         // Off-screen runway (middle band) keeps poses every frame but refreshes closures on cadence.
         const farSpeck = lodLevel === 'lod2' && !isPlayer && !shipFamily;
-        if (entity && runClosures && !farSpeck && userData.updateRuntimeState) userData.updateRuntimeState(entity, simNow);
-        if (entity && (typeName === 'ship' || this._nemesisHullPresentations?.size)) {
-          this._syncNemesisHullPresentation?.(entity, mesh);
-        }
-        if (isPlayer && entity && this._livingHullPresentation) {
-          this._livingHullPresentation.sync(
-            entity.data && entity.data.livingHull,
-            simNow,
-            entity,
-          );
-        }
-        if (isPlayer && entity && this._crucibleGhostPresentation) {
-          this._crucibleGhostPresentation.sync(this.state, mesh);
-        }
-        if (isPlayer && entity && this._phaseBlinkPresentation) {
-          this._phaseBlinkPresentation.sync(
-            this.state,
-            mesh,
-            (pos, out) => {
-              if (this._frameMembrane && typeof this._frameMembrane.toLocal === 'function') {
-                return this._frameMembrane.toLocal(pos, out);
-              }
-              out.x = pos.x;
-              out.z = pos.z;
-              return out;
-            },
-            presFrameDt,
-          );
-        }
-        if (entity && runClosures && !farSpeck && userData.livingMachineAwake !== false
-            && userData.updateWorldSitePresentation) {
-          userData.updateWorldSitePresentation(entity, simNow, _worldSiteA11y);
-        }
-        if (entity && !farSpeck) {
-          const seam = typeName === 'ship' || typeName === 'drone' || typeName === 'freighter'
-            ? readHullSeam(entity, globalShipMicroMotion.peekRecord(entity.id), simNow, _worldSiteA11y, _hullSeam) : null;
-          syncHullHitFlash(entity.id, mesh, simNow, reduceHitFlash, undefined, seam);
-        }
-        if (entity && runClosures && userData.updateDamageState) {
-          // The hull/shield-fraction write (emissive/armor/smoke state) runs on the frame a change
-          // is seen; the alive transition is the readable death boundary.
-          const damageTransition = entity.alive !== userData._dmgAlive;
-          // A wounded hull (damaged/critical) animates continuously — nav-light flicker, plume
-          // sputter — on the frame clock, so it must update every frame even when hull and shield
-          // stop changing; healthy hulls keep the zero-extra-work hull/shield-change gate.
-          const dmgAnimated = entity.alive !== false && isAnimatedDamageState(entity);
-          if (entity.hull !== userData._dmgHull || entity.shield !== userData._dmgShield
-            || damageTransition || dmgAnimated) {
-            // Latches commit after the call: a faulting updateDamageState retried
-            // by the row-fault machinery must still read stale (pre-commit
-            // latches would claim the transition applied and skip it forever).
-            userData.updateDamageState(entity, simNow);
-            noteRenderEntityOwnerSignal(this._entityFrame, entity.id, mesh);
-            userData._dmgHull = entity.hull;
-            userData._dmgShield = entity.shield;
-            userData._dmgAlive = entity.alive;
-          }
-        }
-        if (entity && runClosures && userData.updateDriveState) userData.updateDriveState(entity, simNow);
-        if (entity && runClosures && !farSpeck && userData.livingMachineAwake !== false
-            && userData.updateAuthoredMotion) {
-          userData.updateAuthoredMotion(entity, authoredNow, _worldSiteA11y, this.state);
-        } else if (entity && userData.updateCeresPhysicalState) {
-          // Native shoe/pad poses and consumed-force radiance remain exact when decoration sleeps.
-          userData.updateCeresPhysicalState(entity, _worldSiteA11y);
-        } else if (entity && userData.updateOrchardPhysicalState) {
-          // Physical collars keep their verified pose when decoration sleeps.
-          // This alternate branch must never double-read an awake authored row.
-          userData.updateOrchardPhysicalState(entity, this.state);
-        }
-
-        // A-List dynamic mechanical micro-motion & environmental reactions. Under a zero-scale
-        // freeze presFrameDt is exactly 0 — skipping here also skips the spring CPU, and every
-        // consumer floors its dt so passing 0 would still creep.
-        // The living-machine score decides decorative motion. The player always scores awake.
-        // A ship or station on the glass stays awake. Off-glass bodies sleep their bob, arms,
-        // and tumble. Shots, pickups, ordnance, and a fresh wreck keep moving: those are readable.
-        if (entity && !farSpeck && presFrameDt > 0) {
-          const frameDt = presFrameDt;
-          const simTime = simNow;
-          const machineAwake = userData.livingMachineAwake !== false;
-          if (typeName === 'ship' || typeName === 'drone' || typeName === 'freighter') {
-            if (machineAwake) {
-              // Every hull in this uninterrupted pass reads the same pilot,
-              // tether and arena. A paced resume invalidates the shared bag.
-              if (!craftOptionsReady) {
-                _craftMicroMotionOptions.motionReduce = _worldSiteA11y.reducedMotion;
-                _craftMicroMotionOptions.playerMiningActive = !!(this.state && this.state.player && this.state.player.miningBeam && this.state.player.miningBeam.active);
-                _craftMicroMotionOptions.playerId = this.state && this.state.playerId;
-                _craftMicroMotionOptions.playerTargetId = this.state && this.state.player && this.state.player.targetId;
-                _craftMicroMotionOptions.entities = this.state && this.state.entities;
-                _craftMicroMotionOptions.run = this.state && this.state.run;
-                const tetherView = this.state && this.state.player && this.state.player.tether;
-                _craftMicroMotionOptions.tetherActive = !!(tetherView && tetherView.active);
-                _craftMicroMotionOptions.tetherTargetId = tetherView ? tetherView.targetId : null;
-                _craftMicroMotionOptions.orbit = this.state?.player?.telekinesis?.orbit;
-                _craftMicroMotionOptions.tetherLoad = tetherView && Number.isFinite(tetherView.load) ? tetherView.load : 0;
-                _craftMicroMotionOptions.tetherPhase = tetherView && tetherView.phase ? tetherView.phase : '';
-                _craftMicroMotionOptions.flashReduce = _worldSiteA11y.reducedFlash;
-                _craftMicroMotionOptions.arenaId = this.state?.run?.arenaId || null;
-                craftOptionsReady = true;
-              }
-              // A craft's ambient enrichment (breath, turret settle, drill, gimbal) moves on every
-              // presented frame like everything else on the glass. (It used to re-run on every third
-              // frame for settled craft: 10 Hz at the 30 cap, the "pumps like a lower frame rate"
-              // the owner saw. One world clock means one rate.)
-              globalShipMicroMotion.updateCraftMicroMotion(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
-              globalForgeCrown.updateForgeCrown(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
-              globalLawArenaDressing.updateBossDressing(entity, mesh, simTime, frameDt, _craftMicroMotionOptions);
-            }
-          } else if (typeName === 'projectile') {
-            const pose = globalProjectileMotion.updateProjectileMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
-            if (pose) applyLocalMotionPose(mesh, pose);
-          } else if (typeName === 'asteroid') {
-            // Sample once; the pool composes the pose for both instanced and source-leaf draws.
-            if (machineAwake) {
-              _worldSiteA11y.instancePool = this._asteroidInstancePool;
-              const pose = globalAsteroidMotion.updateAsteroidMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
-              if (pose) submitAsteroidPose(this._asteroidInstancePool, pose.body, pose);
-            }
-          } else if (typeName === 'pickup') {
-            const playerEntity = framePlayer;
-            const pose = globalPickupMotion.updatePickupMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
-            if (pose) applyLocalMotionPose(pickupMotionTarget(mesh), pose);
-          } else if (typeName === 'bomb' || typeName === 'mine' || typeName === 'vectormine'
-              || typeName === 'charge' || typeName === 'payload' || typeName === 'beacon') {
-            const playerEntity = framePlayer;
-            const pose = globalOrdnanceMotion.updateOrdnanceMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
-            if (pose) applyLocalMotionPose(mesh, pose);
-          } else if (typeName === 'station' && machineAwake) {
-            const isGate = entity.data && (entity.data.isGate || entity.data.isWormhole);
-            const playerEntity = framePlayer;
-            if (isGate) {
-              globalInfrastructureMotion.updateGateMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
-            } else {
-              globalInfrastructureMotion.updateStationMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
-              const dockFlashes = this.state && this.state.render && this.state.render.lampFlashes
-                && this.state.render.lampFlashes.dock instanceof Map ? this.state.render.lampFlashes.dock : null;
-              if ((entity.data && entity.data.dockLampsFlashing) || (dockFlashes && dockFlashes.has(entity.id))) {
-                applyStationDockLampFlash(mesh, entity, simTime, _worldSiteA11y?.reducedFlash, dockFlashes);
-              }
-            }
-          } else if (typeName === 'place' && machineAwake) {
-            // Landmarks/props carry authored ANIM_ parts (beacons, dishes, drills); gates
-            // filed as places still get the full gate treatment.
-            const isGate = entity.data && (entity.data.isGate || entity.data.isWormhole);
-            const playerEntity = framePlayer;
-            if (isGate) {
-              globalInfrastructureMotion.updateGateMotion(entity, mesh, simTime, frameDt, playerEntity, _worldSiteA11y);
-            }
-          } else if (typeName === 'wreck' && !isOrchardFrame(entity)) {
-            // Fresh kill wrecks spiral (root-owned) while dead drift continues (child-owned).
-            globalShipMicroMotion.updateDeathSpiral(entity, mesh, simTime, frameDt, _worldSiteA11y);
-            globalInfrastructureMotion.updateWreckMotion(entity, mesh, simTime, frameDt, _worldSiteA11y);
-          }
-        } else if (entity && presFrameDt === 0 && !farSpeck && typeName === 'wreck' && !isOrchardFrame(entity)) {
-          // Photo can rewrite the hull from the snapshot. Restore the pose of the wreck
-          // at the held world time, including the kill hold, without advancing drift.
-          globalShipMicroMotion.updateDeathSpiral(entity, mesh, simNow, 0, _worldSiteA11y);
-        }
-        // The lights follow the presented pose even when hitstop holds the animation clock.
-        if (isPlayer && this.scene) {
-          overheadCuesSeen = true;
-          if (!this._overheadCues) this._overheadCues = createFlightOverheadPresentation(this.scene);
-          _overheadCuesOptions.reducedFlash = _worldSiteA11y.reducedFlash || !!settings.video?.flashReduce;
-          this._overheadCues.sync(entity, mesh, presFrameDt, this.state, _overheadCuesOptions);
-        }
-        // CX-018 Gap 1: restrained metallic impact compression on struck bodies (owned by feel.js,
-        // drawn only; idle bodies take a single Map.get + WeakMap.get).
-        if (entity && !farSpeck) {
-          applyBodyImpactCompression(entity.id, mesh, this.state.render && this.state.render.bodyImpactCompression);
-        }
-
-        // Shield geometry is an impact response, not a permanent bubble. The flash decays each visible
-        // frame and is punched up whenever the entity's shield value drops.
-        const shieldBubble = userData.shieldBubble;
-        if (entity && shieldBubble) {
-          // Per-ship fallback material: same shell clock as the pooled lane, same sim-time source.
-          // Quiet-latches while flash/contact/collapse are cold (see shieldBubblePresentation.js).
-          // simNow already anchors to the presented sample; presFrameDt carries the flash decay so a hard
-          // freeze holds uFlash still instead of decaying on the wall clock.
-          updateEntityShieldBubblePresentation(
-            entity,
-            shieldBubble,
-            now,
-            simNow,
-            _worldSiteA11y && _worldSiteA11y.reducedMotion === true,
-            presFrameDt,
-          );
-          if (this.state.run && this.state.run.kind === 'survival') {
-            const shell = swarmCombatShieldRadius(entity.radius);
-            if (Math.abs(shieldBubble.scale.x - shell) > 0.01
-                || Math.abs(shieldBubble.scale.y - shell) > 0.01
-                || Math.abs(shieldBubble.scale.z - shell) > 0.01) {
-              shieldBubble.scale.setScalar(shell);
-            }
-          }
-        }
+        updateEntityViewMotion(motion, entity, mesh, userData, typeName, isPlayer, runClosures, farSpeck);
 
         const hlod = userData.hlod;
         if (hlod) {
@@ -21692,7 +21453,7 @@ export const render = {
 
     this._scrapGhosts = scrapFlightGhosts;
 
-    if (!overheadCuesSeen) {
+    if (!motion.overheadCuesSeen) {
       if (this._overheadCues) this._overheadCues.sync(null, null, presFrameDt, this.state);
       else writeSlipstreamState(this.state, false, 0);
     }
