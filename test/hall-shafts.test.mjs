@@ -40,9 +40,12 @@ test('a real opening gate and GPU impact feed the existing quarter-scale flight 
         assert.equal(dust, pool.hallShafts.dust);
         assert.equal(dust.byteLength, HALL_GRID * HALL_GRID);
         assert.equal(dust[8 * 4 + 1] & 255, Math.round(255 * .035 * Math.exp(-3.8 / 60)));
+        assert.equal(u.uHallSource.value.w, 2);
         assert.equal(u.uHallDust.needsUpdate, true);
         assert.ok(mat.fragmentShader.includes('i < ' + HALL_STEPS + ';'));
         taps.push([target.width, target.height]);
+      } else {
+        assert.equal(u.uHallDust.needsUpdate, false, 'other pyramid levels never upload dust');
       }
     },
   };

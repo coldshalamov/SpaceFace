@@ -1076,6 +1076,7 @@ export class SpaceRenderGraph {
     const down = this.bloomDownsampleMaterial.uniforms;
     const shaftLevel = bindHallShafts(down, scene, camera, this.sceneTarget.depthTexture,
       this.blackBloomTexture, this._firstBloomDivisor(), levels);
+    const hasDust = down.uHallDust.needsUpdate;
     const exposure = this.options.exposure;
     down.uThreshold.value = this.options.bloomThreshold / exposure;
     down.uKnee.value = this.options.bloomKnee / exposure;
@@ -1086,6 +1087,7 @@ export class SpaceRenderGraph {
       u.uTexel.value.copy(pass.texel);
       if (i < levels) {
         down.uBright.value = i === 0 ? 1 : 0;
+        down.uHallDust.needsUpdate = hasDust && i === shaftLevel;
         // Level 1 contributes half as much as the compact and balanced first level.
         down.uHallGain.value = i === shaftLevel ? (i === 1 ? 2 : 1) : 0;
       } else {

@@ -55,7 +55,8 @@ export function createHallShafts(scene, root, gate, floor, fixtures) {
       }
       if (worldToHall) toHall.copy(worldToHall);
       else toHall.makeTranslation(-root.position.x, 0, -root.position.z);
-      source.set(open, gain, reduceMotion ? 0 : time, 1);
+      // W: 0 before first frame, 1 clear, 2 with nonzero quantized dust.
+      source.set(open, gain, reduceMotion ? 0 : time, active ? 2 : 1);
       // Only the nearest furnace mouth needs the heat-haze accent. Fade it
       // off at distance so changing the nearest seat never flashes the room.
       if (!camera?.position) return;
@@ -97,7 +98,7 @@ export function bindHallShafts(u, scene, camera, depth, empty, divisor, levels) 
   }
   u.tHallDepth.value = depth;
   u.uHallDust.value = hall.dust;
-  u.uHallDust.needsUpdate = true;
+  u.uHallDust.needsUpdate = hall.source.w === 2 && hall.source.x > 0.01;
   u.uHallSource.value.copy(hall.source);
   u.uHallGate.value.copy(hall.aperture);
   u.uHallMouth.value.copy(hall.furnace);
@@ -137,6 +138,21 @@ export const HALL_SHAFT_GLSL = /* glsl */`
     if (from >= to) return vec3(0.0);
     vec3 stepRay = ray * ((to - from) / float(${HALL_STEPS}));
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    // All eight samples lie between the actual jittered endpoints. Reject
+    // a whole ray only outside both lights' support, before any dust or
+    // furnace work. Keep the original sampling order inside that support.
+    vec3 first = start + ray * from + stepRay * jitter;
+    vec3 last = start + ray * from + stepRay * (jitter + ${(HALL_STEPS - 1).toFixed(1)});
+    vec3 lo = min(first, last), hi = max(first, last);
+    bool gate = uHallSource.x > 0.01 && hi.x - uHallGate.x > 0.0 && lo.x - uHallGate.x < 330.0
+      && hi.z - uHallGate.y > -150.0 && lo.z - uHallGate.y < 150.0;
+    // A valid mouth sample has dot(v, v) < 1.5, hence each component
+    // is strictly inside this slightly looser rectangle.
+    float reach = 1.5 * uHallMouth.z;
+    bool mouth = uHallMouth.w > 0.0 && lo.y - uHallGate.w < 45.0
+      && all(greaterThan(hi.xz - uHallMouth.xy, vec2(-reach)))
+      && all(lessThan(lo.xz - uHallMouth.xy, vec2(reach)));
+    if (!gate && !mouth) return vec3(0.0);
     vec3 sum = vec3(0.0);
     for (int i = 0; i < ${HALL_STEPS}; ++i) {
       vec3 p = start + ray * from + stepRay * (jitter + float(i));
@@ -145,18 +161,20 @@ export const HALL_SHAFT_GLSL = /* glsl */`
       // The moving leaves expose the source. Incoming bands fan out and
       // rake down from the gate while lifted dust picks up their light.
       float open = uHallSource.x;
-      if (open > 0.01 && q.x > 0.0 && q.x < 330.0 && abs(q.y) < 150.0) {
+      if (gate && q.x > 0.0 && q.x < 330.0 && abs(q.y) < 150.0) {
         float lane = (q.y - q.x * .10) / (uHallGate.z * open + .17 * q.x);
         float height = (h - 41.0 + .136 * q.x) / (12.0 + q.x * .055);
         float envelope = 1.0 - smoothstep(.18, 1.0, lane * lane + height * height);
-        float grate = .55 + .45 * smoothstep(.26, .4, abs(fract(lane * 2.5) - .5));
-        float dust = hallDust(q / ${SPAN.toFixed(1)} + vec2(.25, .5));
-        float drift = .90 + .10 * sin(q.x * .06 + q.y * .08 + uHallSource.z);
-        float light = open * envelope * grate * drift * (.62 + dust * 1.35)
-          * (1.0 - smoothstep(80.0, 330.0, q.x));
-        sum += vec3(1.0, .63, .31) * light;
+        if (envelope > 0.0) {
+          float grate = .55 + .45 * smoothstep(.26, .4, abs(fract(lane * 2.5) - .5));
+          float dust = uHallSource.w > 1.5 ? hallDust(q / ${SPAN.toFixed(1)} + vec2(.25, .5)) : 0.0;
+          float drift = .90 + .10 * sin(q.x * .06 + q.y * .08 + uHallSource.z);
+          float light = open * envelope * grate * drift * (.62 + dust * 1.35)
+            * (1.0 - smoothstep(80.0, 330.0, q.x));
+          sum += vec3(1.0, .63, .31) * light;
+        }
       }
-      if (uHallMouth.w > 0.0 && h < 45.0) {
+      if (mouth && h < 45.0) {
         vec2 v = (p.xz - uHallMouth.xy) / uHallMouth.z;
         if (dot(v,v) < 1.5) {
           v.x += .12 * sin(h * .26 + v.y * 4.0 - uHallSource.z * 2.8);
