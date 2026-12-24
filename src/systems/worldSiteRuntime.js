@@ -1,6 +1,6 @@
 import { ceresWorkfleetRetainsSection } from './ceresWorkfleet.js';
-import { refreshEntityPhysicsIndex, syncEntitySectorMembership } from '../core/coreSystem.js';
-import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
+import { refreshEntityPhysicsIndex, syncEntitySectorMembership } from '../core/entityIndex.js';
+import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityAdmission.js';
 import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 import { entityIndexMarked, entityIndexLane } from '../core/entityIndexRead.js';
 import { queryLane } from '../core/entityQuery.js';

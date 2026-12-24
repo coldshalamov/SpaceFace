@@ -14,7 +14,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { POOL_CAPS, registerPool } from '../core/poolCaps.js';
 
 import { entityIndexObject } from '../core/entityIndexRead.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { deferSectorEnterMaterialization, deferredEnterNow } from '../core/sectorEnterDefer.js';
 import { liveSurvivalRun } from '../core/runState.js';
 import { salvagePoolFromManifest, spawnJettisonedCargoPod } from './lootShards.js';

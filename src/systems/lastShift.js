@@ -5,8 +5,8 @@ import { getCombatKernel } from '../combat/kernel.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../data/collisionProxyManifests.js';
 import { resolveDockRange, resolveEntityDockRange } from '../core/dockRange.js';
 import { attachmentBindsOccupant } from '../combat/attachments.js';
-import { refreshEntityPhysicsIndex } from '../core/coreSystem.js';
-import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
+import { refreshEntityPhysicsIndex } from '../core/entityIndex.js';
+import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityAdmission.js';
 import { queryLane } from '../core/entityQuery.js';
 
 

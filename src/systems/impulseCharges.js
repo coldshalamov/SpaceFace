@@ -44,7 +44,7 @@ import { entityIndexMarked } from '../core/entityIndexRead.js';
 import {
   appendProximityHullSupplements, DETONATOR_TAG, queryTagMembers, watchProximityHullSpawns,
 } from '../core/entityQuery.js';
-import { hullPhysicsPartitionEpoch } from '../world/activityRuntime.js';
+import { hullPhysicsPartitionEpoch } from '../world/activityAdmission.js';
 import { isSwarmRun } from '../core/runState.js';
 import { collidesFlipEpoch, indexedTypeScan } from '../world/livingWorldViews.js';
 import { MODULES } from '../data/modules.js';

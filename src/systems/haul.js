@@ -28,7 +28,7 @@ import { recordImpulseProvenance } from '../combat/impulseKernel.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { spendPloughCarry } from '../combat/ploughFlight.js';
 import { sweepCollisionProxyInto } from '../core/collisionProxySweep.js';
-import { refreshEntityPhysicsIndex } from '../core/coreSystem.js';
+import { refreshEntityPhysicsIndex } from '../core/entityIndex.js';
 import { consumePhysicsCommand, ensurePhysicsBodySpec, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { isSwarmRun } from '../core/runState.js';
 import { COLLISION_PROXY_SCHEMA_VERSION, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
@@ -37,7 +37,7 @@ import {
   haulSaleLine, haulSeat, haulTouches, haulWordAt, haulWordFor,
 } from '../data/haul.js';
 import { MODULES } from '../data/modules.js';
-import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
+import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityAdmission.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { stampPlayerThrow } from './collisionConsequences.js';
 import { isPlayerWanted } from './heat.js';

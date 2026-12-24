@@ -9,7 +9,7 @@ import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { indexedShipLikeScan, entityIndexVersion, entityIndexLaneVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { queryLane } from '../core/entityQuery.js';
-import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
 import { shouldRunOnTick } from '../core/activityScheduler.js';
 import { normalizeFactionBehaviorProfile } from '../ai/factionBehavior.js';
 import { buildSlotList, makeShipEntitySpec } from './ships.js';

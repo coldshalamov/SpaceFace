@@ -47,7 +47,7 @@ export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { raceGridHolding } from './racingSteer.js';
 import { consumePrecisionBoostIntent } from './racingPrecision.js';
-import { entityNeedsFlightStep } from '../world/activityRuntime.js';
+import { entityNeedsFlightStep } from '../world/activityAdmission.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { breakHomingLocks } from './countermeasures.js';
 import { enemyTellJobFor } from '../data/enemyJobs.js';

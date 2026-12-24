@@ -360,7 +360,7 @@ export {
   resolveCorridorOpeningObjective,
 };
 import { CIVILIAN_MANIFEST_PAYLOAD_TYPE } from './lootShards.js';
-import { syncEntityCollisionIndexMembership, syncEntitySectorMembership, syncEntityTypeLaneMembership } from '../core/coreSystem.js';
+import { syncEntityCollisionIndexMembership, syncEntitySectorMembership, syncEntityTypeLaneMembership } from '../core/entityIndex.js';
 import { getDressingRow } from '../world/dressingTable.js';
 // Cargo single-writer helper (same pattern economy.js uses) — delivery missions consume the
 // required cargo through this so usedVolume/usedMass caches stay correct (§0.6).

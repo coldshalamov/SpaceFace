@@ -23,7 +23,7 @@ import {
 } from '../combat/orbitNodes.js';
 import { appendProximityHullSupplements, queryTagMembers, registerEntityTag } from '../core/entityQuery.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
-import { hullPhysicsPartitionEpoch } from '../world/activityRuntime.js';
+import { hullPhysicsPartitionEpoch } from '../world/activityAdmission.js';
 import { collidesFlipEpoch, indexedShipLikeScan } from '../world/livingWorldViews.js';
 
 const HOST_TYPES = new Set(['ship', 'drone']);

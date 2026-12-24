@@ -10,7 +10,7 @@ import { planUniqueWreckEncounter as planUniqueWreckEncounterPure } from '../dat
 import { salvagePoolForWreck } from '../data/salvageLegality.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { hash32, mulberry32 } from '../core/rng.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } from '../core/sectorEnterDefer.js';
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { normalizeRunShareWreck, runShareWreckId } from '../core/runShareCode.js';

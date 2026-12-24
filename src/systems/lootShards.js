@@ -44,7 +44,7 @@
 import { spawnPayloadEntity } from '../combat/industrialBeam.js';
 import { ownsFiniteWinnowManifest } from '../world/vestaWinnowRecovery.js';
 import { ownsFiniteCharonSupplyManifest } from '../world/charonSalvageSupply.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { peekPendingSlam } from './hullFracture.js';
 import { transferRackLots } from './cargoCustody.js';
 import { createVictimRewardRng, missionOwnsReward, runOwnsReward } from '../combat/rewardEligibility.js';

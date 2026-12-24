@@ -7,7 +7,7 @@ import { setEntityDoctrine } from '../ai/doctrine.js';
 import { witnessLineOfSight } from '../combat/lineOfSight.js';
 import { physicsBodyNativeReady, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { drawSeeded, wrapAngle } from '../core/rng.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 
 const owners = new WeakMap();

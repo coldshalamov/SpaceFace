@@ -75,7 +75,7 @@ import {
 } from '../data/foundryHall.js';
 import { setEntityDoctrine } from '../ai/doctrine.js';
 import { breakSwarmGuard } from '../ai/swarmSpecialistRuntime.js';
-import { requestActivityReclassify } from '../world/activityRuntime.js';
+import { requestActivityReclassify } from '../world/activityAdmission.js';
 
 export const SURVIVAL_WAVE_OWNER_PREFIX = 'survival-wave:';
 // The retired Gauntlet's wave-30 Regent fight id. Nothing in the Swarm mints it any more; the

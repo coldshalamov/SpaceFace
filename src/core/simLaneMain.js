@@ -70,7 +70,7 @@ import {
 import { SimEventRingConsumer, EVENT_READ_INTERVAL } from './simEventRing.js';
 import { LEAN_DURABLE_KIND } from './simGameplayFactChannel.js';
 import { createLeanTransport } from './leanTransport.js';
-import { registerActivityPresentationMirror } from './worldActivityManager.js';
+import { registerActivityPresentationMirror } from '../world/activityJournal.js';
 import { createPrivateSessionOwner } from '../render/pipelineReadiness.js';
 import { applyAsteroidFieldPresentationDelta } from '../world/asteroidField.js';
 import {

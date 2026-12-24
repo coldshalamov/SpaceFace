@@ -5,8 +5,8 @@
 import { CERES_NINTH_MOUTH as CUT, worldPoint } from '../data/ceresNinthMouth.js';
 import { ninthMouthBodySpec, isNinthMouthBodyEligible, ninthMouthRoleForRecord } from '../world/ceresNinthMouthBodies.js';
 import { physicsBodyNativeReady, shouldSyncPhysicsBodyEntity, ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
-import { refreshEntityPhysicsIndex } from '../core/coreSystem.js';
-import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
+import { refreshEntityPhysicsIndex } from '../core/entityIndex.js';
+import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityAdmission.js';
 import { hullEnvelopeWu, proxyOuterRadiusWu } from '../data/collisionProxyManifests.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { asteroidMass } from '../data/sectorPhysical.js';

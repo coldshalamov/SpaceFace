@@ -91,7 +91,7 @@ import {
 } from '../law/authorityResponse.js';
 import { scaleBySector } from '../data/sectorPhysical.js';
 import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
-import { requestActivityReclassify } from '../world/activityRuntime.js';
+import { requestActivityReclassify } from '../world/activityAdmission.js';
 import { SECTORS } from '../data/sectors.js';
 import { lawHeatChallengeCopy } from '../data/lawChallengeCopy.js';
 import { LAW_DOCK_FINE_BASE_CR, LAW_DOCK_FINE_PER_LEVEL_CR } from '../data/lawDeskTariff.js';

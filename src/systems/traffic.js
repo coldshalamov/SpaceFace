@@ -84,7 +84,7 @@ import { resolveClearSpawnPos } from './spawnClearance.js';
 import { fittingsFromDefaultModules, makeShipEntitySpec } from './ships.js';
 import { CombatDoctrineId } from '../ai/combatDoctrine.js';
 import { drawSeeded, hash32 } from '../core/rng.js';
-import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
 import {
   RECORD_KIND,
   stableRecordId,

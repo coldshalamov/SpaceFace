@@ -40,7 +40,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { promoteAsteroidFieldRock, queryAsteroidField } from '../world/asteroidField.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { bumpCollidesFlipEpoch, worldRecordCandidates } from '../world/livingWorldViews.js';
-import { syncEntityCollisionIndexMembership } from '../core/coreSystem.js';
+import { syncEntityCollisionIndexMembership } from '../core/entityIndex.js';
 import { resolveWorldPresentationEntity } from '../world/presentationSources.js';
 import {
   clearPickupAcceptanceRetry,

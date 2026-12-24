@@ -11,7 +11,7 @@ import { sectorGlobalOrigin, sectorMembershipAtGlobal } from '../data/sectorCoor
 import { sweepCollisionProxyInto } from '../core/collisionProxySweep.js';
 import { resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 import { primitiveBlocksSegment } from '../combat/lineOfSight.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { readPalletJackMotionFrame } from '../contracts/palletJackMotionFrame.js';
 
 const owners = new WeakMap(), terminal = new Set(['destroyed', 'collected']);

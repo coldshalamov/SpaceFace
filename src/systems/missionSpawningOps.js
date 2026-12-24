@@ -49,7 +49,7 @@ import { starterRamHail } from '../data/starterJobs.js';
 import { QUIET_BERTH_TYPE, SPLIT_MANIFEST_TYPE } from '../data/yardContracts.js';
 import { AUTHORED_SET_PIECE_TYPE, CAPITAL_BOSS_TYPE } from '../data/missions.js';
 import { QUIET_APPROACH_RANGE_WU } from '../data/missionConditions.js';
-import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
 import { setEntityType } from '../core/entityQuery.js';
 import { registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { CONTRACT_47A_B2_TAG, isStagedAuthoredPiece, missionTargetSlotOf } from './missionShared.js';

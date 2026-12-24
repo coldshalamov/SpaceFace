@@ -200,7 +200,7 @@ import {
   upsertRecord,
 } from '../world/worldRecords.js';
 import { bumpCollidesFlipEpoch, entityIndexLaneVersion, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
-import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntityCollisionIndexMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
 import { queryLane, setEntityType } from '../core/entityQuery.js';
 
 const worldAsteroidScratch = [];

@@ -85,7 +85,7 @@ import { hash32 } from '../core/rng.js';
 import { captainDetourRoute } from './captainMemory.js';
 import { armLaneErrands, applyLaneErrandIntent } from './laneErrands.js';
 import { tickLivedVignettes } from './livedWorldDirector.js';
-import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
 import { takeNearWorkSlice, NEAR_WORK_TOKEN_BUDGET } from '../core/activityScheduler.js';
 import { createNearestEntityQueryService } from '../core/spatialQuery.js';
 import { normalizeRoe, RulesOfEngagement } from '../ai/doctrine.js';
@@ -111,7 +111,7 @@ import { berthWorkerRecordId } from './heistFacilities.js';
 import { entityIndexLaneVersion, findLivingWorldActor, forEachFieldRock, indexedShipLikeScan, forEachLivingWorldActor, indexedWorldRecordEntity, isLivingWorldActor, registerEntityWorldRecordId } from '../world/livingWorldViews.js';
 import { getAsteroidFieldRock, promoteAsteroidFieldRock } from '../world/asteroidField.js';
 import { resourceBodyIdentityKey } from '../world/resourceBodyRecords.js';
-import { requestActivityReclassify } from '../world/activityRuntime.js';
+import { requestActivityReclassify } from '../world/activityAdmission.js';
 import {
   PRIORITY_COURIER_JOB_SCHEMA,
   PRIORITY_COURIER_SERVICE,

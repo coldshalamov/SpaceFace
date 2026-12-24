@@ -16,7 +16,7 @@ import { isRoutineConvoy } from './convoyResidency.js';
 // them. They are not GameState combat entities while shelved.
 
 import { clearEntityRuntime } from '../core/entity.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { authoredPrefetchRadius, farLedgerScanRadius, tableTravelSpeed } from '../render/tabletopPolicy.js';
 import { SIM_TIER, NEAR_ENTER_PAD_WU, NEAR_EXIT_PAD_WU } from './activityClassification.js';
 import {

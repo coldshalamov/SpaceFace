@@ -2,6 +2,22 @@
 // names the Rapier/AI active set. Does not despawn, hide, or reroll identities.
 // Visibility never equals death; pins and physics-reach decide fidelity.
 
+import {
+  isExactTier, requestActivityReclassify, refreshPhysicsPartition,
+} from './activityAdmission.js';
+export {
+  requestActivityReclassify, entityNeedsPhysics, physicsPartitionEpoch, hullPhysicsPartitionEpoch,
+  refreshPhysicsPartition, entityNeedsFlightStep, entityNeedsAiThink,
+} from './activityAdmission.js';
+import {
+  RUNTIMES, STATES_BY_INDEX, PRESENTATION_MIRRORS, EMPTY_OWNER_JOURNAL, newActivityOwner,
+  isActivityPresentationMirror,
+} from './activityJournal.js';
+export {
+  registerActivityPresentationMirror, noteActivityEntitySpawned, noteActivityEntityRetired,
+  noteActivityEntityDied, noteActivityEntityTypeChanged, noteActivityEntityTypeChangedForIndex,
+  isActivityPresentationMirror,
+} from './activityJournal.js';
 import { finite } from '../core/math.js';
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 import { entityIndexFresh, isFixedRoomWall } from '../core/entityQuery.js';
@@ -32,7 +48,7 @@ import {
   PIN_REASON,
 } from './activityClassification.js';
 import { EntityRoster, occupantLifeOf } from '../core/entity.js';
-import { hasNearWorkSlot, shouldOwnerThink } from '../core/activityScheduler.js';
+
 import { isPlainBoundBullet } from '../core/projectileFlight.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
 import { ballisticDrift, consumeScheduledWorldWake } from './worldCatchup.js';
@@ -43,21 +59,11 @@ import {
   upsertRecord,
 } from './worldRecords.js';
 import { registerEntityWorldRecordId } from './livingWorldViews.js';
-import { ActivityFactLedger } from './activityFactLedger.js';
 
-const RUNTIMES = new WeakMap();
-// entityIndex -> state, so core's type-lane sync (which holds only the index) can
-// reach the state whose incremental activity owner must reclassify the flipped body.
-const STATES_BY_INDEX = new WeakMap();
-const PRESENTATION_MIRRORS = new WeakSet();
+
 const RECENT_DAMAGE_TICKS = 120;
 const DAMAGE_PIN_S = 2;
 
-// Bind the exact entity table. It stays a mirror after a worker error, and the
-// in-process boot fallback replaces it with its own authoritative table.
-export function registerActivityPresentationMirror(entities) {
-  PRESENTATION_MIRRORS.add(entities);
-}
 
 // Glass/runway membership is tested per entity per rendered frame
 // (entityMeshVisibility.shouldSubmitEntityMesh + renderer hold-exempt paths), so these must be
@@ -68,9 +74,6 @@ class ActivityIdSet extends Set {
   includes(id) { return this.has(id); }
 }
 
-function isExactTier(tier) {
-  return tier === SIM_TIER.S0_EXACT || tier === SIM_TIER.S1_NEAR;
-}
 
 // Owner views describe which actors are resident in an owner's active domain. S0/S1 actors stay
 // in the view even on a skipped near cadence tick; each owner applies entityNeedsAiThink at its
@@ -892,51 +895,6 @@ export function skipUnstampedRescan(membershipVersion, lastMembershipVersion) {
     && membershipVersion === lastMembershipVersion;
 }
 
-// Wake an offscreen actor on the next pass, including an immediate physics handoff when requested.
-export function requestActivityReclassify(state, entity, options = null) {
-  const runtime = state && RUNTIMES.get(state);
-  if (!runtime || !entity || entity.id == null) {
-    // Fail closed: a cause that cannot be keyed by body+id is uncovered, so the
-    // next pass runs full discovery instead of trusting the journal. Both
-    // cache-current predicates consult this flag, so a same-tick ensure can
-    // never return without discharging it.
-    if (runtime && !(state.entities && PRESENTATION_MIRRORS.has(state.entities))) {
-      (runtime.owner || (runtime.owner = newActivityOwner())).journalUncoveredPending = true;
-    } else if (runtime?.owner) runtime.owner.journalUncoveredPending = true;
-    return;
-  }
-  // Body-derived ID candidates forward only for the current occupant. A
-  // stale body (vacant id, or a successor now holds the id) must fail the
-  // drain's strict occupancy validation without leaving an independent ID
-  // candidate behind: the id sets resolve by id alone at the next pass and
-  // would resurrect the rejected id against the successor's record. The
-  // body+life journal below still queues for the sim owner, so the drain
-  // rejects the ownership mutation while touched-id resolution flags an
-  // unaccounted successor uncovered. Presentation mirrors keep their lean
-  // dirty-id path, and owners without an entity index cannot contradict
-  // occupancy, so both keep the unconditional insert.
-  const presentationMirror = !!(state.entities && PRESENTATION_MIRRORS.has(state.entities));
-  const indexed = !!(state.entities && typeof state.entities.get === 'function');
-  const currentOccupant = presentationMirror || !indexed || state.entities.get(entity.id) === entity;
-  if (currentOccupant) runtime.requestedReclassifyIds.add(entity.id);
-  // Journal the actual body+life beside the id sets so a same-tick refresh can
-  // tell a covered cause from an uncovered one (and retire a replaced life
-  // before admitting its successor). Presentation mirrors never journal: the
-  // lean pass keeps its own dirty-id path.
-  if (runtime.owner && !presentationMirror) {
-    journalOwnerLife(runtime.owner, entity, 'reclassify');
-  }
-  // Same-life physical publication/withdrawal is an immediate authority boundary,
-  // including loading and minimal owners without an entity index. The incremental
-  // owner now discharges it by reclassifying (and re-partitioning) this one body at
-  // the next ensure instead of forcing a whole-world pass; before the owner seeds,
-  // the seed pass visits every body anyway. Ordinary owner wake requests keep their
-  // existing next-classify cadence through requestedReclassifyIds above.
-  if (currentOccupant && options?.physicsPublication === true) {
-    (runtime.forcePartitionIds || (runtime.forcePartitionIds = new Set())).add(entity.id);
-    runtime._staticMembershipDirty = true;
-  }
-}
 
 function physicalInterestGeneration(entity) {
   return entity?.occupantGeneration ?? null;
@@ -1565,8 +1523,7 @@ function refreshTallyClearance(state, runtime) {
 // Incremental activity owner (fh2-perf-classify). One full classifyWorld pass SEEDS the
 // tier buckets on boot / restore / sector change; ordinary ticks after that never rebuild
 // them. A body is reclassified only when something its class reads changed:
-//   - spawn / retire / type change, queued by core's spawn and remove paths (noteActivity*
-//     below) and discharged at the next ensure — so a mid-tick spawn still gets its first
+//   - spawn / retire / type change, queued by core's spawn and remove paths (activityJournal.js) and discharged at the next ensure — so a mid-tick spawn still gets its first
 //     AI/traffic/wake update and its physics lane on the same tick it spawned;
 //   - a pin fact naming it appearing, vanishing or expiring (fact-bit diff, incl. damage
 //     pins, gyre corridor and tally body), a requested reclassify, a physics-interest
@@ -1586,67 +1543,6 @@ function refreshTallyClearance(state, runtime) {
 // Tier lists keep ascending-id order; glass/runway sets, counts, the s3-mobile count and
 // both physics lanes are updated by delta in ownerPublish/ownerUnpublish.
 
-const EMPTY_OWNER_JOURNAL = Object.freeze([]);
-function newActivityOwner() {
-  return {
-    seeded: false,
-    sectorId: undefined,
-    listRef: null,
-    roster: null,
-    records: new Map(),
-    // The same records in the map's own order, walked by index. A departed record is unlisted at
-    // once and leaves the array when the pass ends; one admitted mid-walk is reached later in it.
-    order: [],
-    unlisted: 0,
-    owners: new Map(),
-    // Ordered producer journal: every membership/life cause keyed by the actual
-    // body reference plus its occupant life, drained in append order at the next
-    // owner pass. Pin facts are not journaled here — rebuildPinFacts diffs them
-    // centrally into the pass-local journal instead (no parallel pin journal).
-    journal: [],
-    // Set when a producer cause could not be keyed by body+id at append time
-    // (see journalOwnerLife): the next drain treats the tick as uncovered.
-    journalUncoveredPending: false,
-    // Monotonic admission stamp retained for diagnostics; walk and
-    // candidate order follow the record map (seeded in tier+id order), never
-    // this seq, so evaluation order matches the pre-journal owner exactly.
-    nextSeq: 0, passNo: 0, seedVisits: 0, reseeds: 0,
-    // Plain bound bullets the owner never records: the store lane owns their
-    // flight, so classifying them would only re-evaluate every moving row.
-    // Single ownership path: a body is in records XOR shotOnly, never both.
-    shotOnly: new Set(),
-    facts: new ActivityFactLedger(),
-    collisionPrev: new Set(), collisionNext: new Set(), forceParts: new Set(),
-    touched: new Set(), candidates: [],
-    lastMembership: null,
-    sourceIndex: null,
-    sourceEpoch: null,
-    lastListLength: -1,
-    lastTick: -1,
-    quiet: { travel: 0, reach: 0, x: 0, z: 0, geometry: -1 },
-    // Counter semantics (honest scope): evaluated = full classifications in the
-    // incremental sweep; recordVisits = records examined by that sweep (full
-    // walk roster-wide, clean journal passes candidate-only — seed not counted,
-    // classifyVisits owns seed); totalVisits = traversal charged at the
-    // measured sites only: pin-fact roster scans in rebuildPinFacts (aiShips/
-    // entityList, projectiles, Gyre hulls), fact-set collection
-    // (collectFacts) and fact comparison (ActivityFactLedger.markChanged) in owner
-    // passes and seed, removeActive indexOf searches (charged at full list
-    // length), the shotOnly sweep, the occupancy pre-retire, the producer settled-bit
-    // examination, the discovery candidate scan, lane compaction, plus every
-    // sweep visit recordVisits counts. A clean journal pass can therefore show
-    // small recordVisits while totalVisits includes its roster pin scan.
-    // Explicitly NOT measured here: tier-list insert/remove binary search and
-    // splice shifts, candidate and seed sorts, the seed classifyWorld roster
-    // walk (classifyVisits owns it), rebuildPinFacts' attachments walk and
-    // damage-trace walk, setMatchesList/syncPinSet comparisons, and the
-    // presentation/lean lanes. journalEntries = appended producer entries
-    // after consecutive-duplicate collapse; fullReconciles = passes whose
-    // discovery ran because a journal cause was uncovered, occupancy/roster
-    // accounting mismatched, or a live shotOnly eviction needed rediscovery.
-    stats: { evaluated: 0, settled: 0, spawns: 0, despawns: 0, journalEntries: 0, fullReconciles: 0, recordVisits: 0, quiet: 0, totalVisits: 0 },
-  };
-}
 
 function ownerTierList(runtime, tier) {
   if (tier === SIM_TIER.S0_EXACT) return runtime.exactIds;
@@ -2525,127 +2421,6 @@ function seedActivityOwner(state, runtime, owner) {
   owner.collisionPrev = new Set();
 }
 
-function activityOwnerForEvent(state) {
-  if (!state || typeof state !== 'object') return null;
-  if (state.entities && PRESENTATION_MIRRORS.has(state.entities)) return null;
-  const runtime = RUNTIMES.get(state);
-  if (!runtime) return null;
-  return runtime.owner || (runtime.owner = newActivityOwner());
-}
-
-/**
- * Append one ordered journal entry keyed by the actual body plus its occupant
- * life. Consecutive duplicates (same body, life and cause) collapse so a
- * producer that re-asks on every refresh cannot grow the journal unboundedly;
- * distinct causes for one body keep their order.
- */
-function journalOwnerLife(owner, entity, cause) {
-  if (!owner) return false;
-  if (!entity || entity.id == null) {
-    // Unplaceable cause: fail closed. The next drain sees the pending flag
-    // and runs full discovery instead of silently dropping the invalidation.
-    owner.journalUncoveredPending = true;
-    return false;
-  }
-  const life = occupantLifeOf(entity);
-  const journal = owner.journal || (owner.journal = []);
-  const last = journal[journal.length - 1];
-  if (last && last.body === entity && last.life === life && last.cause === cause) return true;
-  journal.push({ body: entity, id: entity.id, life, cause });
-  owner.stats.journalEntries = (owner.stats.journalEntries | 0) + 1;
-  return true;
-}
-
-/**
- * Spawn feed (core spawnEntity / staged-spawn commit, combat revive): journal
- * only. The next classified ensure evaluates the body and publishes its bucket,
- * owner views and physics lane, so a mid-tick spawn is live for the rest of its
- * tick without any frame version advancing here.
- */
-export function noteActivityEntitySpawned(state, entity) {
-  const owner = activityOwnerForEvent(state);
-  if (!owner) return false;
-  // Fail closed BEFORE any early return reaches journalOwnerLife: a spawn
-  // cause that cannot be keyed by body+id (or names a dead body) is routed
-  // into uncovered handling, never silently dropped.
-  if (!entity || entity.id == null || entity.alive === false) {
-    owner.journalUncoveredPending = true;
-    return false;
-  }
-  // No shotOnly shortcut: a plain bullet spawn journals like every other
-  // spawn, and the drain establishes shotOnly ownership only after strict
-  // occupancy + life validation — retiring any same-life ordinary record,
-  // which is the ordinary-to-bound transition seed/discovery/drain already
-  // use. Taking shotOnly here bypassed that validation, dual-owned a body
-  // that already held an ordinary record, and let a stale note cache-hit
-  // without ever reaching the drain.
-  return journalOwnerLife(owner, entity, 'spawn');
-}
-
-/** Retire feed (core remove paths, entity:kill): journal only; the next pass drops the bucket. */
-export function noteActivityEntityRetired(state, entity) {
-  const owner = activityOwnerForEvent(state);
-  if (!owner) return false;
-  if (!entity || entity.id == null) {
-    owner.journalUncoveredPending = true;
-    return false;
-  }
-  // No immediate shotOnly deletion and no unjournaled early return: a plain
-  // bullet's sole ownership leaves only through validated journal handling
-  // (the drain retires any stray record; the shotOnly sweep rechecks
-  // alive/occupant/plain-bullet eligibility every pass). A stale or
-  // premature retirement note for a still-live shot therefore cannot strip
-  // its ownership unscheduled — the sweep keeps a live current plain bullet.
-  return journalOwnerLife(owner, entity, 'retire');
-}
-
-/**
- * Death feed (combat kill, core lifetime expiry): the alive flip itself, before
- * any removal. Journaling the flip — not just the later removal — is what stops
- * a destroyed hull steering/colliding on the correct step even when removal is
- * deferred or a bolt spawn lands beside it in the same tick.
- *
- * Boundary reliance (explicit): `alive = false` flips outside combat/core
- * (e.g. environment crumble, spent-bomb and aftermath-wreck retirements in
- * systems outside this row's files) journal nothing here. Those bodies retire
- * at the next boundary walk — or sooner when core's lifetime pass journals
- * the death on the following step — so up to one tick of stale publication
- * after the flip is the accepted net for unjournaled producers, pinned by
- * the boundary-retirement test in test/activity-runtime.test.mjs. Journaling
- * a new producer means calling this feed at its flip site.
- */
-export function noteActivityEntityDied(state, entity) {
-  const owner = activityOwnerForEvent(state);
-  if (!owner) return false;
-  if (!entity || entity.id == null) {
-    owner.journalUncoveredPending = true;
-    return false;
-  }
-  // ShotOnly membership is left to the drain/sweep (see the retire feed):
-  // the sweep evicts dead/replaced shots every pass, so a death note for a
-  // revived same-life shot cannot strip its lane unscheduled either.
-  return journalOwnerLife(owner, entity, 'death');
-}
-
-/** Type-change feed (setEntityType's lane sync): journal the one flipped body. */
-export function noteActivityEntityTypeChanged(state, entity) {
-  const owner = activityOwnerForEvent(state);
-  if (!owner) return false;
-  if (!entity || entity.id == null || entity.alive === false) {
-    owner.journalUncoveredPending = true;
-    return false;
-  }
-  return journalOwnerLife(owner, entity, 'type');
-}
-
-/** Index-keyed entry for core's type-lane sync, which holds the index but not the state. */
-export function noteActivityEntityTypeChangedForIndex(index, entity) {
-  if (!index) return false;
-  const state = STATES_BY_INDEX.get(index);
-  if (!state) return false;
-  // A missing body routes through the state-keyed feed, setting uncovered.
-  return noteActivityEntityTypeChanged(state, entity);
-}
 
 /**
  * True when this tick's frame is already classified at the current membership/static
@@ -2733,10 +2508,6 @@ export function ensureActivityClassified(state) {
 }
 
 // ------------------------------------------------------------------------------------------------
-/** True when `state` is the render lane's mirror of the worker's world (never the sim authority). */
-export function isActivityPresentationMirror(state) {
-  return !!(state && state.entities && PRESENTATION_MIRRORS.has(state.entities));
-}
 
 // Same rule as pushActivityIds: a dormant (or aggregate) body that can move itself.
 function isDormantMobile(entity, tier) {
@@ -2963,96 +2734,4 @@ export function getActivityInitialInactiveEntities(state) {
 export function getActivityFarBoundaryEntities(state) {
   const runtime = ensureActivityClassified(state);
   return runtime ? runtime.farBoundaryEntities : [];
-}
-
-export function entityNeedsPhysics(entity) {
-  if (!entity || entity.alive === false) return false;
-  if (entity.type === 'projectile') return true;
-  if (entity.type === 'station') return true;
-  const activity = entity.activity;
-  if (!activity || !activity.simTier) return true;
-  if (activity.pinnedExact) return true;
-  return isExactTier(activity.simTier);
-}
-
-/**
- * Cached classify physics partition: 0 = skip, 1 = static sync, 2 = dynamic sync.
- * Mirrors entityNeedsPhysics + shouldSyncPhysicsBodyEntity + isDynamicPhysicsBodyEntity
- * (projectile forced dynamic). Quiet revisits read the byte; applyStamp refreshes on
- * simTier / pinnedExact flips.
- *
- * Partition flips take an entity in or out of the spatial-hash physics layers — a
- * consumer caching "members the hash cannot see" (the travel-infrastructure
- * uncovered set) latches on this epoch rather than walking entityList every call.
- */
-let PHYSICS_PARTITION_EPOCH = 0;
-let HULL_PHYSICS_PARTITION_EPOCH = 0;
-export function physicsPartitionEpoch() { return PHYSICS_PARTITION_EPOCH; }
-export function hullPhysicsPartitionEpoch() { return HULL_PHYSICS_PARTITION_EPOCH; }
-
-function notePhysicsPartitionChange(entity) {
-  PHYSICS_PARTITION_EPOCH += 1;
-  // Projectile partition churn cannot change the non-projectile hull query.
-  if (entity.type === 'ship' || entity.type === 'drone') HULL_PHYSICS_PARTITION_EPOCH += 1;
-}
-
-export function refreshPhysicsPartition(entity) {
-  const before = entity && entity._physicsPartition;
-  if (!entity || entity.alive === false) {
-    if (entity) {
-      entity._physicsPartition = 0;
-      if (before === 1 || before === 2) notePhysicsPartitionChange(entity);
-    }
-    return 0;
-  }
-  if (!entityNeedsPhysics(entity) || !shouldSyncPhysicsBodyEntity(entity)) {
-    entity._physicsPartition = 0;
-    if (before === 1 || before === 2) notePhysicsPartitionChange(entity);
-    return 0;
-  }
-  const kind = (isDynamicPhysicsBodyEntity(entity) || entity.type === 'projectile') ? 2 : 1;
-  entity._physicsPartition = kind;
-  if (kind !== before) notePhysicsPartitionChange(entity);
-  return kind;
-}
-
-/**
- * Exact/near craft keep the 60 Hz flight integrator. Abstract/dormant/aggregate craft are
- * owned by catch-up / scheduled wakes — continuous drag on a shelved actor fights that
- * authority and burns registry.step on the settled long-tail. A live intent on a wake edge
- * still steps once so the command is consumed.
- */
-export function entityNeedsFlightStep(entity) {
-  if (!entity || entity.alive === false) return false;
-  const activity = entity.activity;
-  if (!activity || !activity.simTier) return true;
-  if (activity.pinnedExact) return true;
-  if (isExactTier(activity.simTier)) return true;
-  const intent = entity.data && entity.data.intent;
-  return !!(intent && typeof intent === 'object');
-}
-
-export function entityNeedsAiThink(entity, state = null) {
-  if (!entity || entity.alive === false) return false;
-  const runtime = state && RUNTIMES.get(state);
-  if (runtime && runtime.wakeTokensById.get(entity.id) === (state.tick | 0)) return true;
-  const activity = entity.activity;
-  if (!activity || !activity.simTier) return true;
-  if (activity.pinnedExact) return true;
-  const tier = activity.simTier;
-  if (tier === SIM_TIER.S0_EXACT) return true;
-  if (tier === SIM_TIER.S1_NEAR) {
-    if (!hasNearWorkSlot(state, entity)) return false;
-    const tick = state && Number.isInteger(state.tick) ? state.tick : 0;
-    return shouldOwnerThink(tick, entity, {
-      nearPeriodTicks: 2,
-      playerId: state && state.playerId,
-    });
-  }
-  if (tier === SIM_TIER.S2_ABSTRACT || tier === SIM_TIER.S3_DORMANT || tier === SIM_TIER.S4_AGGREGATE) {
-    const due = Number(activity.nextEventAtT);
-    const simTime = state && Number.isFinite(state.simTime) ? state.simTime : -1;
-    return Number.isFinite(due) && due >= 0 && simTime >= due;
-  }
-  return isExactTier(tier);
 }

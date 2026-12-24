@@ -10,7 +10,7 @@ import { entityListPosition } from '../core/entityQuery.js';
 import { runIds } from '../core/runIdentity.js';
 import { allocateEntityId, clearEntityRuntime } from '../core/entity.js';
 import { stableEntityKeyOf } from '../core/stableEntityIdentity.js';
-import { syncEntitySectorMembership } from '../core/coreSystem.js';
+import { syncEntitySectorMembership } from '../core/entityIndex.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { OPTIC_STRUCTURES } from '../data/opticStructures.js';
 import { OPTIC_LATTICE_SPACING } from '../combat/opticField.js';

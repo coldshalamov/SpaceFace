@@ -2,9 +2,9 @@ import { getCombatKernel } from '../../combat/kernel.js';
 import { entityLocalPointToWorld } from '../../combat/geometry.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, physicsBodyNativeReady } from '../../core/physicsAuthority.js';
 import { presentationAllowsPlayerFacingAction } from '../../core/presentationAdmission.js';
-import { refreshEntityPhysicsIndex } from '../../core/coreSystem.js';
+import { refreshEntityPhysicsIndex } from '../../core/entityIndex.js';
 import { entityIndexFresh, queryLane } from '../../core/entityQuery.js';
-import { refreshPhysicsPartition, requestActivityReclassify } from '../../world/activityRuntime.js';
+import { refreshPhysicsPartition, requestActivityReclassify } from '../../world/activityAdmission.js';
 import { SITE, getScenario, sitePoint } from './scenarios.js';
 
 // This adapter authors bodies and submits commands. Rapier remains the only writer of live

@@ -56,7 +56,7 @@ import { laneSetNavWaypoint } from '../core/simLaneCommands.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { bumpCollidesFlipEpoch, indexedShipLikeOrEntitiesScan, indexedShipLikeScan, indexedTypeScan } from '../world/livingWorldViews.js';
 import { queryLane } from '../core/entityQuery.js';
-import { syncEntityCollisionIndexMembership } from '../core/coreSystem.js';
+import { syncEntityCollisionIndexMembership } from '../core/entityIndex.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { zonesForSector, zoneAt, zoneThreat } from '../data/sectorZones.js';
 import { ZONE_CERES_THROUGHLINE } from '../data/authoredPlaces.js';

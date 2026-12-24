@@ -1,6 +1,6 @@
 // One reader for the entity-index contract.
 //
-// coreSystem builds `state.entityIndex`; every other module answers "may I read the lanes yet,
+// entityIndex.js builds `state.entityIndex`; every other module answers "may I read the lanes yet,
 // what membership version is this, and which lane did I ask for" here instead of repeating the
 // marker + `ready` + `version` rule inline. Before this leaf the marker string appeared 233 times
 // across 124 files and the version helper nine times, so a change to the contract silently turned
@@ -9,13 +9,13 @@
 // The module imports nothing (leaf): core owns the index, systems/UI/render read it through these
 // functions, and coreSystem can import them without a cycle.
 //
-// Contract, exactly as coreSystem's ensureEntityIndex/repairEntityIndex/clearEntityIndex publish it:
+// Contract, exactly as entityIndex.js's ensureEntityIndex/repairEntityIndex/clearEntityIndex publish it:
 // - `__spacefaceEntityIndexV1 === true` marks the object as an index. An object without the marker
 //   is not an index; readers fall back to their entityList / entities walk.
 // - `ready === true` means the lanes describe the live list. repairEntityIndex clears it when a lane
 //   is missing and the next preStep rebuild sets it again; serving emptied buckets while unready
 //   would diverge from the entityList domain the fallback readers use.
-// - `version` is finite in every index coreSystem creates. It is the membership-version latch key.
+// - `version` is finite in every index entityIndex.js creates. It is the membership-version latch key.
 //
 // SF_QUERY_VERIFY=1 (or setEntityIndexReadVerify(true)) turns on the shape assertion: a marked
 // index must carry a boolean `ready` and a finite `version`, and an object parked on

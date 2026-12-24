@@ -1,11 +1,11 @@
+import { STEP_QUERIES, NO_BODIES, addSupplement, currentGrid } from './spatialStep.js';
+export { recordStepSpatialSpawn } from './spatialStep.js';
 import { entityIndexLane, entityIndexMarked, entityIndexReady } from './entityIndexRead.js';
 import { entityListPosition } from './entityQuery.js';
 import { isPlainBoundBullet, projectileStoreFor } from './projectileFlight.js';
 import { createCsrGrid, CSR_COORD_LIMIT } from './csrGrid.js';
 import { dressingStaticLayerFor } from '../world/solidDressing.js';
 
-const STEP_QUERIES = new WeakMap();
-const NO_BODIES = Object.freeze([]);
 // Each changed slot joins the existing per-query exception list until the
 // next counting sort. Bound that extra work even in a dense projectile wave.
 const MAX_RELOCATED_ROWS = 8;
@@ -167,18 +167,6 @@ function binLayer(layer, source, origin, exclude) {
   if (shots) finishBins(shots);
 }
 
-function addSupplement(query, body, fresh = false) {
-  const shot = body.type === 'projectile';
-  const current = shot ? query.shots.spawned : query.spawned;
-  // Spawn observers also report births already published by core. A new
-  // object has no old grid slot, even if it recycled a previous occupant's ID.
-  if (!fresh) {
-    if (current.has(body)) return;
-    const previous = shot ? query.spawned : query.shots.spawned;
-    if (!previous.delete(body)) query.mayOverlap = true;
-  }
-  current.add(body);
-}
 
 // Core publishes spatialStaticVersion on repair removal, reclassification
 // and geometry refresh. The dressing owner folds its own physical generation
@@ -283,10 +271,6 @@ function buildGrid(state, snapshotMovers) {
   return query;
 }
 
-function currentGrid(state) {
-  const query = STEP_QUERIES.get(state);
-  return query && query.tick === state.tick && query.source === (state.entityList || NO_BODIES) ? query : null;
-}
 
 export function hasStepSpatialQuery(state) {
   return currentGrid(state)?.published === true;
@@ -345,10 +329,6 @@ export function queryRestoredSleepGrid(index, x, z, radius, out) {
   }
 }
 
-export function recordStepSpatialSpawn(state, body, fresh = false) {
-  const query = currentGrid(state);
-  if (query) addSupplement(query, body, fresh);
-}
 
 // Moves this step's grid work into the perf runtime (Combat Lab, perf reports). Counting is a
 // few integer adds per query; the flush happens once per step beside the lifetime sweep.
