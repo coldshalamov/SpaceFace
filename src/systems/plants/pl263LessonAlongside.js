@@ -18,6 +18,7 @@
 //   game-new via RESET not unsubscribe.
 
 import { finite } from '../plantSupport.js';
+import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
 export const PLANTS_LESSON_EVENT = 'plants:pl263:lesson';
@@ -40,15 +41,7 @@ export const PL_263_LEARNED_STAMP = 'plantsPl263LearnedAt';
 
 /** Pure: a worn civilian hauler counts as the older hand. */
 export function isOlderHauler(e, rec = null, state = null) {
-  if (!e || e.alive === false || e.type !== 'ship' || !e.pos) return false;
-  if (state && e.id === state.playerId) return false;
-  const data = e.data || {};
-  if (data.playerOwned || data.wingman || data.isGate || data.isWormhole) return false;
-  if (data.disabled || data.derelict) return false;
-  const role = String(
-    (rec && rec.role) || data.trafficRole || data.role || (data.ai && (data.ai.role || data.ai.archetype)) || '',
-  ).toLowerCase();
-  if (!role.includes('hauler') && !role.includes('freighter') && !role.includes('tanker')) return false;
+  if (!reactionHull(e, state) || !reactionRole(e.data, rec).freight) return false;
   const hullMax = finite(e.hullMax, 0);
   return hullMax > 0 && finite(e.hull, hullMax) < hullMax * LESSON_TUNING.wearFrac;
 }

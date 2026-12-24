@@ -20,6 +20,7 @@
 // - Cooldowns per station key. All session state lives on `this`, never module-level.
 
 import { finite } from '../plantSupport.js';
+import { reactionHull } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { plantStationById, plantStations } from '../plantEntityViews.js';
@@ -310,21 +311,20 @@ export const doorstopOps = {
    */
   _reactDoorstop(e, rec, stations, state, player) {
     if (!state || (state.mode && state.mode !== 'flight')) return false;
-    if (!e || e.alive === false || e.type !== 'ship' || !e.pos) return false;
-    if (state && e.id === state.playerId) return false;
+    if (!reactionHull(e, state)) return false;
     const data = e.data || {};
-    if (data.playerOwned || data.wingman || data.isGate || data.isWormhole) return false;
-    if (data.disabled || data.derelict) return false;
     if (data.plantsFarBerthTug || data.plantsWreckTug || data.plantsSweepSquad || data.plantsPl103Bus) return false;
 
     const now = finite(state.simTime, 0);
+    const memory = this._doorstopMemoryMap();
+    if (memory.size === 0) { releaseTrafficReaction(this, e); return false; }
     const stationList = Array.isArray(stations) && stations.length ? stations : plantStations(state);
 
     // Any station in deflection range with a live reroute?
     let reroute = null;
     for (const station of stationList) {
       if (!station || !station.pos) continue;
-      const row = this._doorstopMemoryMap().get(String((station.data && station.data.stationId) || station.id));
+      const row = memory.get(String((station.data && station.data.stationId) || station.id));
       if (!row || !(now < row.rerouteUntil)) continue;
       const ds = Math.hypot(finite(e.pos.x) - finite(station.pos.x), finite(e.pos.z) - finite(station.pos.z));
       if (ds <= DOORSTOP_TUNING.deflectRangeWu) { reroute = { station, row }; break; }

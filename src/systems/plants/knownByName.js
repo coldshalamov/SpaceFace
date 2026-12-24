@@ -14,6 +14,7 @@
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
 import { finite } from '../plantSupport.js';
+import { reactionHull } from '../trafficReactionRole.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 import { isPlantPort, plantStations } from '../plantEntityViews.js';
 import { queryTypes } from '../../core/entityQuery.js';
@@ -117,13 +118,7 @@ export const knownByNameOps = {
   _reactKnownByName(e, rec, stations, state, player) {
     if (!state || (state.mode && state.mode !== 'flight')) return false;
     if (!player || player.alive === false || !player.pos) return false;
-    if (!e || e.alive === false || e.type !== 'ship' || !e.pos) return false;
-    if (e.id === state.playerId) return false;
-    const data = e.data || {};
-    if (data.playerOwned || data.wingman || data.isGate || data.isWormhole) return false;
-    if (data.disabled || data.derelict) return false;
-    if (data.ai && data.ai.pirate === true) return false;
-
+    if (!reactionHull(e, state) || e.data?.ai?.pirate === true) return false;
     const now = finite(state.simTime, 0);
 
     // A town nearby that has named you? Two sources of truth agree: the chalk writers'
@@ -131,8 +126,7 @@ export const knownByNameOps = {
     let named = false;
     const stationList = Array.isArray(stations) && stations.length ? stations : plantStations(state);
     for (const station of stationList) {
-      if (!station?.pos || !isPlantPort(state, station)) continue;
-      if (!townNamedYou(station, state.playerId)) continue;
+      if (!station?.pos || !townNamedYou(station, state.playerId) || !isPlantPort(state, station)) continue;
       const d = Math.hypot(finite(player.pos.x) - finite(station.pos.x), finite(player.pos.z) - finite(station.pos.z));
       if (d <= KNOWN_BY_NAME_TUNING.namedRangeWu) { named = true; break; }
     }

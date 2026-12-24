@@ -19,6 +19,7 @@
 //   game:newGame.
 
 import { finite } from '../plantSupport.js';
+import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { requestTrafficReaction, releaseTrafficReaction } from '../trafficReactionLease.js';
 
@@ -45,15 +46,7 @@ export const PL_266_KIT_STAMP = 'plantsPl266Kit';
 
 /** Pure: a civilian miner hull (the passing kind). */
 export function isMinerHull(e, rec = null, state = null) {
-  if (!e || e.alive === false || e.type !== 'ship' || !e.pos) return false;
-  if (state && e.id === state.playerId) return false;
-  const data = e.data || {};
-  if (data.playerOwned || data.wingman || data.isGate || data.isWormhole) return false;
-  if (data.disabled || data.derelict) return false;
-  const role = String(
-    (rec && rec.role) || data.trafficRole || data.role || (data.ai && (data.ai.role || data.ai.archetype)) || '',
-  ).toLowerCase();
-  return role.includes('miner') || role.includes('prospector');
+  return reactionHull(e, state) && reactionRole(e.data, rec).miner;
 }
 
 export const spareKitOps = {

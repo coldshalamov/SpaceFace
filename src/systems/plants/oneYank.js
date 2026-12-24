@@ -20,6 +20,7 @@
 // (queuePhysicsImpulse, src/core/physicsAuthority.js) plus the deny beat.
 
 import { finite } from '../plantSupport.js';
+import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { hash32 } from '../../core/rng.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
 import { requestTrafficReaction } from '../trafficReactionLease.js';
@@ -57,20 +58,10 @@ export const ONE_YANK_LANDED_LINE = 'The whole pile. Smooth.';
  * Eligibility: an ambient hauler able to make the practiced yank.
  */
 export function isYankHauler(entity, rec = null, state = null) {
-  if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos) return false;
-  if (state && entity.id === state.playerId) return false;
-  const data = entity.data || {};
-  if (data.playerOwned || data.wingman || data.isGate || data.isWormhole) return false;
-  if (data.disabled || data.derelict || data.plantsSweepSquad || data.plantsWreckTug) return false;
-  if (data.ai && data.ai.pirate === true) return false;
-  const role = String(
-    (rec && rec.role)
-    || data.trafficRole
-    || data.role
-    || (data.ai && (data.ai.role || data.ai.archetype))
-    || '',
-  ).toLowerCase();
-  return role.includes('hauler') || role.includes('freighter') || role.includes('tug');
+  if (!reactionHull(entity, state)) return false;
+  const data = entity.data;
+  return !data?.plantsSweepSquad && !data?.plantsWreckTug && data?.ai?.pirate !== true
+    && reactionRole(data, rec).yank;
 }
 
 /**

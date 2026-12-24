@@ -15,6 +15,7 @@
 // - Cooldowns per hull key. All session state lives on `this`, never module-level.
 
 import { finite } from '../plantSupport.js';
+import { reactionHull, reactionRole } from '../trafficReactionRole.js';
 import { queryLane, queryTypes } from '../../core/entityQuery.js';
 import { plantOwnsBody } from '../plantEntityViews.js';
 
@@ -44,22 +45,8 @@ export const WRONG_WAY_TUNING = Object.freeze({
  * Eligibility: an oncoming civilian hauler running the lane the player is flying against.
  */
 export function isOncomingHauler(entity, rec = null, state = null, player = null) {
-  if (!entity || entity.alive === false || entity.type !== 'ship' || !entity.pos || !player) return false;
-  if (state && entity.id === state.playerId) return false;
-  const data = entity.data || {};
-  if (data.playerOwned || data.wingman || data.isGate || data.isWormhole) return false;
-  if (data.disabled || data.derelict) return false;
-  if (data.ai && data.ai.pirate === true) return false;
-  const role = String(
-    (rec && rec.role)
-    || data.trafficRole
-    || data.jobKind
-    || data.role
-    || (data.ai && (data.ai.role || data.ai.archetype))
-    || '',
-  ).toLowerCase();
-  return role.includes('hauler') || role.includes('freighter') || role.includes('tanker')
-    || role.includes('ore_carrier') || role.includes('cargo');
+  return !!player && reactionHull(entity, state) && entity.data?.ai?.pirate !== true
+    && reactionRole(entity.data, rec, true).oncoming;
 }
 
 /**
