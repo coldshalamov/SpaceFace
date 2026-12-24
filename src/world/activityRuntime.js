@@ -31,7 +31,6 @@ import {
   PIN_REASON,
 } from './activityClassification.js';
 import { occupantLifeOf } from '../core/entity.js';
-import { ColumnVec3 } from '../core/transformTable.js';
 import { hasNearWorkSlot, shouldOwnerThink } from '../core/activityScheduler.js';
 import { isPlainBoundBullet } from '../core/projectileFlight.js';
 import { getSimStepProfiler, nowNs } from '../core/simStepProfiler.js';
@@ -1082,14 +1081,22 @@ if (CLASSIFY_VERIFY && typeof process.on === 'function') {
 
 // Shared local pins. Both the worker and the presentation mirror watch in-place edits.
 const NAMED_SLOT = /[a-z]/i;
+// Most scenery has no mission metadata. Across dozens of unrelated payload
+// layouts, testing for an own key is cheaper than resolving a missing value
+// through the prototype chain. Keep inherited fields on authored objects.
 function bodyMissionCritical(entity, data, runtime) {
-  return !!((data.jobId && !isRoutineConvoy(entity, runtime.state)) || data.missionId || data.missionTag || data.missionPinned
-    || entity === runtime.tallyClearanceBody
-    || data.activityActorSlotId
+  if (entity === runtime.tallyClearanceBody || entity.flags?.missionPinned) return true;
+  const proto = Object.getPrototypeOf(data);
+  if ((!proto || proto === Object.prototype)
+      && !Object.hasOwn(data, 'jobId') && !Object.hasOwn(data, 'missionId')
+      && !Object.hasOwn(data, 'missionTag') && !Object.hasOwn(data, 'missionPinned')
+      && !Object.hasOwn(data, 'activityActorSlotId') && !Object.hasOwn(data, 'activityObjectSlotId')
+      && !Object.hasOwn(data, 'transitCritical') && !Object.hasOwn(data, 'predationRole')
+      && !Object.hasOwn(data, 'freightCustodyPersistence') && !Object.hasOwn(data, 'freightCustody')) return false;
+  return !!((data.jobId && !isRoutineConvoy(entity, runtime.state)) || data.missionId || data.missionTag
+    || data.missionPinned || data.activityActorSlotId
     || (typeof data.activityObjectSlotId === 'string' && NAMED_SLOT.test(data.activityObjectSlotId))
-    || (entity.flags && entity.flags.missionPinned)
-    || data.transitCritical === true
-    || data.predationRole || data.freightCustodyPersistence || data.freightCustody);
+    || data.transitCritical === true || data.predationRole || data.freightCustodyPersistence || data.freightCustody);
 }
 
 // Entity-local classification inputs that no revision or version tracks; re-read every tick.
@@ -1124,16 +1131,7 @@ function bodyLocalBits(entity, data, runtime, ai = null, sector = undefined) {
 const GLASS = 1, SUBMIT = 2, PREFETCH = 4, ENTER_NEAR = 8, EXIT_NEAR = 16;
 function measureBody(pass, entity, visual) {
   const pos = entity.pos;
-  const columns = ColumnVec3.tableOf(pos);
-  let x, z;
-  if (columns !== null) {
-    const slot = ColumnVec3.slotOf(pos);
-    x = columns.pos.x[slot];
-    z = columns.pos.z[slot];
-  } else {
-    x = pos?.x;
-    z = pos?.z;
-  }
+  const x = pos?.x, z = pos?.z;
   const dx = (Number.isFinite(x) ? x : 0) - pass.origin.x;
   const dz = (Number.isFinite(z) ? z : 0) - pass.origin.z;
   pass.dx = dx;
@@ -1560,6 +1558,7 @@ function refreshTallyClearance(state, runtime) {
 // Tier lists keep ascending-id order; glass/runway sets, counts, the s3-mobile count and
 // both physics lanes are updated by delta in ownerPublish/ownerUnpublish.
 
+const EMPTY_OWNER_JOURNAL = Object.freeze([]);
 function newActivityOwner() {
   return {
     seeded: false,
@@ -2221,9 +2220,9 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const entities = typeof state.entities?.get === 'function' ? state.entities : null;
   let journalUncovered = owner.journalUncoveredPending === true;
   owner.journalUncoveredPending = false;
-  const pendingJournal = owner.journal;
+  const pendingJournal = owner.journal.length ? owner.journal : EMPTY_OWNER_JOURNAL;
   let shotsOnly = journal.size === 0;
-  owner.journal = [];
+  if (pendingJournal.length) owner.journal = [];
   // Every id any entry touched. After the drain, each touched id's CURRENT
   // occupant must be accounted for (valid record under its current life, or
   // the shotOnly lane); otherwise the tick is uncovered and discovery below
@@ -2342,7 +2341,8 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   // this same pass, so the accounting below sees the gap and discovery
   // accounts the current occupant in this pass — never another boundary.
   let occupancyMismatch = false;
-  if (entities && (boundary || membershipChanged || journalUncovered)) {
+  const checkedOccupancy = entities && (boundary || membershipChanged || journalUncovered);
+  if (checkedOccupancy) {
     owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.records.size;
     const order = owner.order;
     for (let i = 0, n = order.length; i < n; i++) {
@@ -2427,7 +2427,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const visitRecord = (rec, evaluateReplacement) => {
     const entity = rec.entity;
     if (!entity || entity.alive === false || entity.id !== rec.id
-      || (entities && entities.get(rec.id) !== entity)) {
+      || (!checkedOccupancy && entities && entities.get(rec.id) !== entity)) {
       ownerRetire(runtime, owner, rec, false);
       return;
     }
@@ -2456,7 +2456,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     }
     const force = (forcePartIds.size > 0 && forcePartIds.has(rec.id))
       || (!boundary && rec.bodyRef !== entity.physicsBody);
-    const dirty = force || journal.has(rec.id)
+    const dirty = force || (journal.size !== 0 && journal.has(rec.id))
       || ownerRecDirty(runtime, pass, rec, entity, simTime, evaluateReplacement ? true : sharedCheck);
     if (dirty) {
       if (force) rec.forcePartition = true;
@@ -2491,11 +2491,11 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     for (let i = 0; i < owner.order.length; i++) {
       const rec = owner.order[i];
       if (!rec.listed) continue;
-      if (!journal.has(rec.id)) {
+      if (!journal.size || !journal.has(rec.id)) {
         // Due clocks and local pin writes (e.g. escort assignments) may have no event.
         const entity = rec.entity;
         if (wallIsQuiet(owner, rec) || !entity || entity.alive === false || entity.id !== rec.id
-          || (entities && entities.get(rec.id) !== entity)
+          || (!checkedOccupancy && entities && entities.get(rec.id) !== entity)
           || !ownerRecDirty(runtime, pass, rec, entity, simTime, false, shotsOnly)) continue;
         journalAdd(rec.id);
       }

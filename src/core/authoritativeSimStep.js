@@ -82,6 +82,29 @@ export function createAuthoritativeStepper({
     }
   }
 
+  // One exception boundary for the whole queue. A throwing probe or update
+  // must still close its own timing span, including a skipped idle turn.
+  function runQueue(queue, dt, rec) {
+    let measured = null;
+    try {
+      for (let i = 0; i < queue.length; i++) {
+        const { system, clock, idle } = queue[i];
+        const turn = clock && postInputPartitions.prepareUpdate(system, dt, state, clock);
+        if (rec) { rec.begin(); measured = system; }
+        const admitted = idle ? idle(state) : true;
+        if (admitted) {
+          rec?.count(system.name);
+          const stepDt = turn?.dt ?? dt;
+          if (idle) system.update(stepDt, state, turn?.work, admitted);
+          else system.update(stepDt, state, turn?.work);
+        }
+        if (rec) { measured = null; rec.end(system.name); }
+      }
+    } finally {
+      if (measured) rec.end(measured.name);
+    }
+  }
+
   function step(dt, tickBoundary = null) {
     const perf = getPerf?.(state);
     const start = perf ? perfNow() : 0;
@@ -157,23 +180,7 @@ export function createAuthoritativeStepper({
       try { postInputPartitions.drainStep(dt, state); }
       finally { rec?.end('core.tickDrains'); }
 
-      const queue = stepQueue();
-      for (let i = 0; i < queue.length; i++) {
-        const { system, clock, idle } = queue[i];
-        const turn = clock && postInputPartitions.prepareUpdate(system, dt, state, clock);
-        // Include the idle probe in the timing row, but count only updates.
-        rec?.begin();
-        try {
-          const admitted = idle ? idle(state) : true;
-          if (!admitted) continue;
-          rec?.count(system.name);
-          const stepDt = turn?.dt ?? dt;
-          if (idle) system.update(stepDt, state, turn?.work, admitted);
-          else system.update(stepDt, state, turn?.work);
-        } finally {
-          rec?.end(system.name);
-        }
-      }
+      runQueue(stepQueue(), dt, rec);
 
       if (deferred) bus?.drainStepDeferred?.();
       if (core?.lifetimeSweep) {
