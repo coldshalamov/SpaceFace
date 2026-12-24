@@ -8,6 +8,7 @@ import { releaseStaticBatchGeometryForObject } from '../src/render/staticBatchGe
 import { beginOpeningFirstDrawObservation } from '../src/render/residencyManager.js';
 import { installIllustratedSurface } from '../src/render/illustratedSurface.js';
 import { markPlowRim } from '../src/render/forceLanguage/plowRim.js';
+import { ContrailTrail } from '../src/render/thruster/ribbon/contrailTrail.js';
 import {
   admitStaticProjectionGroup, invalidateStaticProjectionGroup, freezeStaticChildMatrices,
 } from '../src/render/staticChildMatrices.js';
@@ -496,6 +497,48 @@ test('a rigid assembly uses one bound and one draw, retaining live visibility an
   assert.equal(disposed, 1, 'a nested batch retires with the hull, before its shared geometry');
   assert.equal(assembly.sfRigidGroup, null);
   renderer.dispose();
+});
+
+test('DriveHistory uploads only adjacent new samples and recovers after missed draws', t => {
+  const { canvas, context } = createContext([]);
+  const trail = new ContrailTrail(THREE, { samples: 8 });
+  const history = trail._history.sfPackedData;
+  const gpu = new Float32Array(history.length);
+  const writes = [];
+  context.getUniformBlockIndex = (_, name) => name === 'DriveHistory' ? 0 : 0xffffffff;
+  context.bufferSubData = (target, offset, data, start = 0, count = data.length) => {
+    if (target !== context.UNIFORM_BUFFER || data !== history) return;
+    gpu.set(data.subarray(start, start + count), offset / 4);
+    writes.push(count * 4);
+  };
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  trail.attach(scene);
+  t.after(() => { trail.dispose(); renderer.dispose(); });
+  let x = 0;
+  const append = count => {
+    for (let i = 0; i < count; i++) trail._push(++x, 1, 2, 0.5, 0, 1, 1);
+    trail._publish();
+  };
+  function draw(...bytes) {
+    renderer.render(scene, camera);
+    assert.deepEqual(writes.splice(0), bytes);
+    assert.deepEqual(gpu, history);
+  }
+  append(2);
+  draw(history.byteLength);
+  append(1);
+  draw(32);
+  draw();
+  append(2);
+  draw(64);
+  append(1);
+  append(1);
+  draw(history.byteLength);
+  // Free the oldest samples to cross the physical start of the ring.
+  trail._live -= 2;
+  append(2);
+  draw(32, 32);
 });
 
 test('ships that share one paint each draw with their own lit edge, plates drawn as one included', () => {
