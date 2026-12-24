@@ -8395,6 +8395,12 @@ export function openingProgramFamilyKey(key) {
   return comma >= 0 ? value.slice(0, comma) : value;
 }
 
+function finishAdmissionSteps(steps) {
+  let step;
+  do step = steps.next(); while (!step.done);
+  return step.value;
+}
+
 /**
  * Capture the one-frame identity baseline used to attribute a renderer.info count delta back to
  * production objects. Three does not expose WebGLGeometries, so the geometry marker observes the
@@ -8402,35 +8408,9 @@ export function openingProgramFamilyKey(key) {
  * during this existing walk, so a later mutation of a retained Object3D cannot rewrite the census.
  */
 export function captureOpeningAdmissionIdentity(renderer, scene, plan = null) {
-  const planned = new Set(Array.isArray(plan && plan.compileSubjects)
-    ? plan.compileSubjects.filter(Boolean) : []);
-  const objects = new Map();
-  if (scene && typeof scene.traverse === 'function') {
-    scene.traverse((object) => {
-      if (!openingIsDrawable(object)) return;
-      const materials = new Map();
-      for (const material of materialList(object)) {
-        materials.set(material, materialProgramKeys(renderer, material));
-      }
-      objects.set(object, {
-        geometry: object.geometry || null,
-        geometryDisposeListeners: geometryDisposeListenerCount(object.geometry),
-        materials,
-        planned: planned.has(object),
-        resourceIdentitySets: captureOpeningResourceIdentitySets([object], plan && plan.route || {}),
-      });
-    });
-  }
-  return {
-    programKeys: rendererProgramKeys(renderer),
-    objects,
-    resourceIdentitySets: combineResourceIdentities([...objects.values()].map((value) => value.resourceIdentitySets)),
-  };
+  return finishAdmissionSteps(captureOpeningAdmissionIdentitySteps(renderer, scene, plan));
 }
 
-// Stepped twin: same census, iterative document-order DFS with a yield per batch of
-// visited nodes so the driver can spread the baseline across refused first-draw
-// frames and drain only the remainder inside the presented one.
 export function* captureOpeningAdmissionIdentitySteps(renderer, scene, plan = null) {
   const planned = new Set(Array.isArray(plan && plan.compileSubjects)
     ? plan.compileSubjects.filter(Boolean) : []);
@@ -8485,241 +8465,94 @@ function exemptionFor(row, exemptions) {
 export function describeOpeningAdmissionIdentityDelta(
   before, renderer, scene, plan = null, options = {},
 ) {
-  const baseline = before || { programKeys: new Set(), objects: new Map() };
-  const afterProgramKeys = rendererProgramKeys(renderer);
-  const newProgramKeys = [...afterProgramKeys]
-    .filter((key) => !baseline.programKeys.has(key))
-    .sort();
-  const newProgramSet = new Set(newProgramKeys);
-  const newProgramFamilyKeys = [...new Set(newProgramKeys.map(openingProgramFamilyKey))].sort();
-  const planned = new Set(Array.isArray(plan && plan.compileSubjects)
-    ? plan.compileSubjects.filter(Boolean) : []);
-  const lateAdmissions = [];
-  const attributedProgramKeys = new Set();
-
-  if (scene && typeof scene.traverse === 'function') {
-    scene.traverse((object) => {
-      if (!openingIsDrawable(object)) return;
-      const prior = baseline.objects.get(object);
-      const geometryAdmitted = !!object.geometry && (
-        !prior
-        || prior.geometry !== object.geometry
-        || geometryDisposeListenerCount(object.geometry) > prior.geometryDisposeListeners
-      );
-      const materials = materialList(object);
-      const rows = materials.length > 0 ? materials : [null];
-      for (const material of rows) {
-        const priorKeys = prior && prior.materials.get(material) || new Set();
-        const programKeys = [...materialProgramKeys(renderer, material)]
-          .filter((key) => newProgramSet.has(key) && !priorKeys.has(key))
-          .sort();
-        if (!geometryAdmitted && programKeys.length === 0) continue;
-        for (const key of programKeys) attributedProgramKeys.add(key);
-        const root = admissionRoot(object, scene);
-        const row = {
-          root: objectLabel(root),
-          object: objectLabel(object),
-          material: materialLabel(material),
-          materialType: String(material && material.type || 'Material'),
-          geometryAdmitted,
-          programFamilyKeys: [...new Set(programKeys.map(openingProgramFamilyKey))].sort(),
-          programKeys,
-          planned: planned.has(object) || !!(prior && prior.planned),
-          exempted: false,
-          exemptionReason: null,
-        };
-        const reason = exemptionFor(row, options.exemptions);
-        if (reason) {
-          row.exempted = true;
-          row.exemptionReason = reason;
-        }
-        lateAdmissions.push(row);
-      }
-    });
-  }
-
-  lateAdmissions.sort((a, b) => (
-    a.root.localeCompare(b.root)
-    || a.object.localeCompare(b.object)
-    || a.material.localeCompare(b.material)
-  ));
-  const unattributedProgramKeys = newProgramKeys
-    .filter((key) => !attributedProgramKeys.has(key));
-  const unattributedProgramFamilyKeys = [...new Set(
-    unattributedProgramKeys.map(openingProgramFamilyKey),
-  )].sort();
-  const exemptedProgramFamilyKeys = [];
-  const unexplainedProgramFamilies = [];
-  for (const family of unattributedProgramFamilyKeys) {
-    const exemption = exemptionFor({
-      root: '', object: '', material: '', programFamilyKeys: [family],
-    }, options.exemptions);
-    if (exemption) exemptedProgramFamilyKeys.push({ family, reason: exemption });
-    else unexplainedProgramFamilies.push(family);
-  }
-  return {
-    newProgramKeys,
-    newProgramFamilyKeys,
-    lateAdmissions,
-    unattributedProgramKeys,
-    unattributedProgramFamilyKeys: unexplainedProgramFamilies,
-    exemptedProgramFamilyKeys,
-    unexplained: lateAdmissions.some((row) => row.exempted !== true)
-      || unexplainedProgramFamilies.length > 0,
-  };
+  return finishAdmissionSteps(describeOpeningAdmissionIdentityDeltaSteps(before, renderer, scene, plan, options));
 }
 
-// Stepped twin of describeOpeningAdmissionIdentityDelta — the deferred diagnostics
-// drive it in ≤4ms timer-gap slices so the O(scene)+per-material pass never lands
-// whole inside one early-flight frame. Every output row/set is sorted or filtered
-// before returning, so the explicit-stack visit order produces identical output.
+// The same classification serves the immutable first draw and a live scene
+// census. Only submission observations need deduplication across passes.
 export function* describeOpeningAdmissionIdentityDeltaSteps(
   before, renderer, scene, plan = null, options = {},
 ) {
-  if (options.observation) {
-    return yield* describeObservedOpeningAdmissionDeltaSteps(before, options.observation, plan, options);
-  }
-  const baseline = before || { programKeys: new Set(), objects: new Map() };
-  const afterProgramKeys = rendererProgramKeys(renderer);
-  const newProgramKeys = [...afterProgramKeys]
-    .filter((key) => !baseline.programKeys.has(key))
-    .sort();
+  const { observation, exemptions } = options;
+  const previous = new Set(observation ? observation.before.programKeys : before?.programKeys);
+  const programs = observation ? observation.programKeys : rendererProgramKeys(renderer);
+  const newProgramKeys = [...programs].filter(key => !previous.has(key)).sort();
   const newProgramSet = new Set(newProgramKeys);
-  const newProgramFamilyKeys = [...new Set(newProgramKeys.map(openingProgramFamilyKey))].sort();
-  const planned = new Set(Array.isArray(plan && plan.compileSubjects)
-    ? plan.compileSubjects.filter(Boolean) : []);
+  const planned = new Set(plan?.compileSubjects || []);
+  const seen = observation && new Set();
   const lateAdmissions = [];
-  const attributedProgramKeys = new Set();
+  const attributed = new Set();
+  const families = keys => [...new Set(keys.map(openingProgramFamilyKey))].sort();
+  function admit(root, object, material, materialType, geometryAdmitted, programKeys, wasPlanned) {
+    const row = {
+      root, object, material, materialType, geometryAdmitted,
+      programFamilyKeys: families(programKeys), programKeys, planned: wasPlanned,
+      exempted: false, exemptionReason: null,
+    };
+    if (seen) {
+      const identity = JSON.stringify(row);
+      if (seen.has(identity)) return;
+      seen.add(identity);
+    }
+    for (const key of programKeys) attributed.add(key);
+    row.exemptionReason = exemptionFor(row, exemptions);
+    row.exempted = !!row.exemptionReason;
+    lateAdmissions.push(row);
+  }
 
-  if (scene && typeof scene.traverse === 'function') {
+  let visited = 0;
+  if (observation) {
+    const knownGeometry = new Set(observation.before.currentResources.geometryBufferIds);
+    for (const draw of observation.draws) {
+      if (++visited % 128 === 0) yield;
+      const prior = before?.objects?.get(draw.object);
+      const geometryAdmitted = !!draw.geometryId && (!knownGeometry.has(draw.geometryId)
+        || (prior && draw.geometryDisposeListeners > prior.geometryDisposeListeners));
+      const keys = draw.programKeys.filter(key => newProgramSet.has(key)).sort();
+      if (!geometryAdmitted && !keys.length) continue;
+      admit(draw.root, draw.objectName, draw.materialName, draw.materialType, geometryAdmitted,
+        keys, planned.has(draw.object) || !!prior?.planned);
+    }
+  } else if (typeof scene?.traverse === 'function') {
     const stack = [scene];
-    let visited = 0;
     while (stack.length > 0) {
       const object = stack.pop();
-      if ((++visited % 512) === 0) yield;
+      if (++visited % 512 === 0) yield;
       const children = object.children;
-      if (Array.isArray(children)) {
-        for (let i = children.length - 1; i >= 0; i -= 1) stack.push(children[i]);
-      }
+      if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
       if (!openingIsDrawable(object)) continue;
-      const prior = baseline.objects.get(object);
-      const geometryAdmitted = !!object.geometry && (
-        !prior
-        || prior.geometry !== object.geometry
-        || geometryDisposeListenerCount(object.geometry) > prior.geometryDisposeListeners
-      );
+      const prior = before?.objects?.get(object);
+      const geometryAdmitted = !!object.geometry && (!prior || prior.geometry !== object.geometry
+        || geometryDisposeListenerCount(object.geometry) > prior.geometryDisposeListeners);
+      if (!newProgramKeys.length && !geometryAdmitted) continue;
       const materials = materialList(object);
-      const rows = materials.length > 0 ? materials : [null];
-      for (const material of rows) {
-        const priorKeys = prior && prior.materials.get(material) || new Set();
-        const programKeys = [...materialProgramKeys(renderer, material)]
-          .filter((key) => newProgramSet.has(key) && !priorKeys.has(key))
-          .sort();
-        if (!geometryAdmitted && programKeys.length === 0) continue;
-        for (const key of programKeys) attributedProgramKeys.add(key);
-        const root = admissionRoot(object, scene);
-        const row = {
-          root: objectLabel(root),
-          object: objectLabel(object),
-          material: materialLabel(material),
-          materialType: String(material && material.type || 'Material'),
-          geometryAdmitted,
-          programFamilyKeys: [...new Set(programKeys.map(openingProgramFamilyKey))].sort(),
-          programKeys,
-          planned: planned.has(object) || !!(prior && prior.planned),
-          exempted: false,
-          exemptionReason: null,
-        };
-        const reason = exemptionFor(row, options.exemptions);
-        if (reason) {
-          row.exempted = true;
-          row.exemptionReason = reason;
-        }
-        lateAdmissions.push(row);
+      for (const material of materials.length ? materials : [null]) {
+        const priorKeys = prior?.materials.get(material);
+        const keys = newProgramKeys.length ? [...materialProgramKeys(renderer, material)]
+          .filter(key => newProgramSet.has(key) && !priorKeys?.has(key)).sort() : [];
+        if (!geometryAdmitted && !keys.length) continue;
+        admit(objectLabel(admissionRoot(object, scene)), objectLabel(object), materialLabel(material),
+          String(material?.type || 'Material'), geometryAdmitted, keys, planned.has(object) || !!prior?.planned);
       }
     }
   }
-
-  lateAdmissions.sort((a, b) => (
-    a.root.localeCompare(b.root)
-    || a.object.localeCompare(b.object)
-    || a.material.localeCompare(b.material)
-  ));
-  const unattributedProgramKeys = newProgramKeys
-    .filter((key) => !attributedProgramKeys.has(key));
-  const unattributedProgramFamilyKeys = [...new Set(
-    unattributedProgramKeys.map(openingProgramFamilyKey),
-  )].sort();
-  const exemptedProgramFamilyKeys = [];
-  const unexplainedProgramFamilies = [];
-  for (const family of unattributedProgramFamilyKeys) {
-    const exemption = exemptionFor({
-      root: '', object: '', material: '', programFamilyKeys: [family],
-    }, options.exemptions);
-    if (exemption) exemptedProgramFamilyKeys.push({ family, reason: exemption });
-    else unexplainedProgramFamilies.push(family);
-  }
-  return {
-    newProgramKeys,
-    newProgramFamilyKeys,
-    lateAdmissions,
-    unattributedProgramKeys,
-    unattributedProgramFamilyKeys: unexplainedProgramFamilies,
-    exemptedProgramFamilyKeys,
-    unexplained: lateAdmissions.some((row) => row.exempted !== true)
-      || unexplainedProgramFamilies.length > 0,
-  };
-}
-
-function* describeObservedOpeningAdmissionDeltaSteps(before, observation, plan, options) {
-  const newProgramKeys = observation.programKeys
-    .filter((key) => !observation.before.programKeys.includes(key)).sort();
-  const newProgramSet = new Set(newProgramKeys);
-  const knownGeometry = new Set(observation.before.currentResources.geometryBufferIds);
-  const planned = new Set(plan && plan.compileSubjects || []);
-  const attributed = new Set();
-  const lateAdmissions = [];
-  const seen = new Set();
-  let visited = 0;
-  for (const draw of observation.draws) {
-    if (++visited % 128 === 0) yield;
-    const prior = before && before.objects && before.objects.get(draw.object);
-    const geometryAdmitted = !!draw.geometryId && (!knownGeometry.has(draw.geometryId)
-      || (prior && draw.geometryDisposeListeners > prior.geometryDisposeListeners));
-    const programKeys = draw.programKeys.filter((key) => newProgramSet.has(key)).sort();
-    if (!geometryAdmitted && programKeys.length === 0) continue;
-    const row = {
-      root: draw.root, object: draw.objectName, material: draw.materialName,
-      materialType: draw.materialType, geometryAdmitted,
-      programFamilyKeys: [...new Set(programKeys.map(openingProgramFamilyKey))].sort(),
-      programKeys, planned: planned.has(draw.object) || !!(prior && prior.planned),
-      exempted: false, exemptionReason: null,
-    };
-    const identity = JSON.stringify(row);
-    if (seen.has(identity)) continue;
-    seen.add(identity);
-    for (const key of programKeys) attributed.add(key);
-    const reason = exemptionFor(row, options.exemptions);
-    if (reason) { row.exempted = true; row.exemptionReason = reason; }
-    lateAdmissions.push(row);
-  }
   lateAdmissions.sort((a, b) => a.root.localeCompare(b.root)
     || a.object.localeCompare(b.object) || a.material.localeCompare(b.material));
-  const unattributedProgramKeys = newProgramKeys.filter((key) => !attributed.has(key));
+  const unattributedProgramKeys = newProgramKeys.filter(key => !attributed.has(key));
   const exemptedProgramFamilyKeys = [];
   const unexplainedProgramFamilies = [];
-  for (const family of [...new Set(unattributedProgramKeys.map(openingProgramFamilyKey))].sort()) {
-    const exemption = exemptionFor({ root: '', object: '', material: '', programFamilyKeys: [family] }, options.exemptions);
+  for (const family of families(unattributedProgramKeys)) {
+    const exemption = exemptionFor({ root: '', object: '', material: '', programFamilyKeys: [family] }, exemptions);
     if (exemption) exemptedProgramFamilyKeys.push({ family, reason: exemption });
     else unexplainedProgramFamilies.push(family);
   }
   return {
     newProgramKeys,
-    newProgramFamilyKeys: [...new Set(newProgramKeys.map(openingProgramFamilyKey))].sort(),
+    newProgramFamilyKeys: families(newProgramKeys),
     lateAdmissions, unattributedProgramKeys,
     unattributedProgramFamilyKeys: unexplainedProgramFamilies,
     exemptedProgramFamilyKeys,
-    unexplained: lateAdmissions.some((row) => !row.exempted) || unexplainedProgramFamilies.length > 0,
+    unexplained: lateAdmissions.some(row => !row.exempted) || unexplainedProgramFamilies.length > 0,
   };
 }
 

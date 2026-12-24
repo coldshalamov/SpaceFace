@@ -25159,100 +25159,12 @@ export const render = {
         this._sampleDrawHistogram();
       }
     }
-    if (this.state.mode === 'flight'
-        && !getLoadSession(this.state).picture.validation
-        && !getLoadSession(this).picture.diagnosticsDeferred
-        && getLoadSession(this.state).picture.receipt) {
-      const receiptValidation = validateOpeningSubmissionReceipt(
-        getLoadSession(this.state).picture.receipt,
-        this.renderer,
-        getLoadSession(this.state).picture.firstDrawIdentity,
-        getLoadSession(this.state).picture.firstDrawObservation,
-      );
-      const firstVisibleGpuCounts = getLoadSession(this.state).picture.firstVisibleGpuCounts;
-      const firstVisibleAdmissionDelta = firstVisibleGpuCounts && (
-        firstVisibleGpuCounts.delta.geometries > 0
-        || firstVisibleGpuCounts.delta.programs > 0
-      );
-      const lateAdmissionIdentity = firstVisibleGpuCounts
-        && firstVisibleGpuCounts.lateAdmissions;
-      const namedGeometryAdmission = lateAdmissionIdentity
-        && lateAdmissionIdentity.lateAdmissions.some((row) => row.geometryAdmitted === true);
-      const namedProgramAdmission = lateAdmissionIdentity
-        && lateAdmissionIdentity.newProgramKeys.length > 0;
-      const unexplainedFirstVisibleAdmission = firstVisibleAdmissionDelta && (
-        !lateAdmissionIdentity
-        || lateAdmissionIdentity.unexplained === true
-        || (firstVisibleGpuCounts.delta.geometries > 0 && !namedGeometryAdmission)
-        || (firstVisibleGpuCounts.delta.programs > 0 && !namedProgramAdmission)
-      );
-      const firstVisibleAdmissionFailure = firstVisibleGpuCounts
-        && firstVisibleGpuCounts.delta.geometries > 0
-        ? { reason: 'first-visible-geometry-delta' }
-        : { reason: 'first-visible-program-delta' };
-      const validation = unexplainedFirstVisibleAdmission
-        ? {
-          ...receiptValidation,
-          ...firstVisibleAdmissionFailure,
-          ok: false,
-          firstVisibleGpuCounts,
-        }
-        : receiptValidation;
-      getLoadSession(this.state).picture.validation = validation;
-      if (!validation.ok) {
-        // Post-submit diagnostic for late admissions the plan could not name. The evidence stays on
-        // state.render; the mesh defer still releases in the browser task after the first draw.
-        // Informational channel like the other admission diagnostics (first-visible-pass-residency
-        // above): exactly one per document, non-blocking, payload persisted on
-        // getLoadSession(state).picture.validation — a soak's zero-warnings contract must not fail
-        // on it.
-        console.info(
-          `[render] opening submission post-submit validation failed ${JSON.stringify({
-            reason: validation.reason || null,
-            uncaptured: validation.uncaptured || [],
-            uncapturedProgramKeys: (validation.uncapturedProgramKeys || [])
-              .map((key) => String(key).slice(0, 60)),
-            uncapturedGeometryBufferIds: (validation.uncapturedGeometryBufferIds || [])
-              .map((id) => String(id).slice(0, 60)),
-            uncapturedTextureIds: (validation.uncapturedTextureIds || [])
-              .map((id) => String(id).slice(0, 60)),
-            uncapturedShadowResourceIds: (validation.uncapturedShadowResourceIds || [])
-              .map((id) => String(id).slice(0, 60)),
-            missingProgramKeys: (validation.missingProgramKeys || []).length,
-            missingProgramBindings: validation.missingProgramBindings || [],
-            missingGeometryBufferIds: (validation.missingGeometryBufferIds || [])
-              .map((id) => String(id).slice(0, 60)),
-            delta: validation.delta || null,
-            firstVisibleDelta: validation.firstVisibleGpuCounts
-              && validation.firstVisibleGpuCounts.delta || null,
-            firstVisibleNewPrograms: validation.firstVisibleGpuCounts
-              && validation.firstVisibleGpuCounts.lateAdmissions
-              && validation.firstVisibleGpuCounts.lateAdmissions.newProgramFamilyKeys || null,
-            lateAdmissions: validation.firstVisibleGpuCounts
-              && validation.firstVisibleGpuCounts.lateAdmissions
-              && validation.firstVisibleGpuCounts.lateAdmissions.lateAdmissions || null,
-          })}`,
-          validation,
-        );
-        // O(scene) traverseVisible census — failure-path diagnostic state only,
-        // so land it in a timer gap like the rest of the deferred first-draw
-        // diagnostics instead of inside this presented beat.
-        const armedPlanForPbr = getLoadSession(this.state).picture.plan;
-        const stampLatePbr = () => {
-          if (getLoadSession(this.state).picture.plan !== armedPlanForPbr) return;
-          this.state.render.openingSubmissionLateInstancedPbr = describeOpeningInstancedPbrLeaves(
-            this.scene,
-            armedPlanForPbr,
-          );
-        };
-        if (this._rendererLifecycle) {
-          this._rendererLifecycle.setTimeout(this._rendererLifecycle.guard(stampLatePbr), 0);
-        } else setTimeout(stampLatePbr, 0);
-      } else if (!Number.isFinite(getLoadSession(this.state).picture.firstDrawSubmittedAt)) {
-        getLoadSession(this.state).picture.firstDrawSubmittedAt = typeof performance !== 'undefined'
-          ? performance.now()
-          : Date.now();
-      }
+    const submittedPicture = getLoadSession(this.state).picture;
+    if (this.state.mode === 'flight' && !submittedPicture.validation
+        && !getLoadSession(this).picture.diagnosticsDeferred && submittedPicture.receipt) {
+      const validation = render._validateOpeningDraw(this.renderer, submittedPicture,
+        submittedPicture.firstDrawObservation, submittedPicture.firstVisibleGpuCounts);
+      render._publishOpeningValidation(this, submittedPicture, validation);
     }
     if (useCpu) perf.recordRenderWork('drawPreparedFrame', performance.now() - t0);
     // Only a completed world draw counts; Three's frame counter also counts warm-up and
@@ -25305,6 +25217,64 @@ export const render = {
     return true;
   },
 
+  // In-place and timer-driven submissions share a verdict. Calculate it before
+  // publishing either field: a thrown computation must leave both retryable.
+  _validateOpeningDraw(renderer, picture, observation, counts) {
+    const receipt = validateOpeningSubmissionReceipt(
+      picture.receipt, renderer, picture.firstDrawIdentity, observation,
+    );
+    const delta = counts?.delta;
+    if (!(delta?.geometries > 0 || delta?.programs > 0)) return receipt;
+    const named = counts.lateAdmissions;
+    if (named && named.unexplained !== true
+        && (!(delta.geometries > 0) || named.lateAdmissions.some(row => row.geometryAdmitted === true))
+        && (!(delta.programs > 0) || named.newProgramKeys.length)) return receipt;
+    const failure = delta.geometries > 0
+      ? { reason: 'first-visible-geometry-delta' }
+      : { reason: 'first-visible-program-delta' };
+    return { ...receipt, ...failure, ok: false, firstVisibleGpuCounts: counts };
+  },
+
+  _publishOpeningValidation(owner, picture, validation) {
+    picture.validation = validation;
+    if (validation.ok) {
+      if (!Number.isFinite(picture.firstDrawSubmittedAt)) {
+        picture.firstDrawSubmittedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      }
+      return;
+    }
+    const brief = ids => (ids || []).map(id => String(id).slice(0, 60));
+    const counts = validation.firstVisibleGpuCounts;
+    console.info(
+      `[render] opening submission post-submit validation failed ${JSON.stringify({
+        reason: validation.reason || null,
+        uncaptured: validation.uncaptured || [],
+        uncapturedProgramKeys: brief(validation.uncapturedProgramKeys),
+        uncapturedGeometryBufferIds: brief(validation.uncapturedGeometryBufferIds),
+        uncapturedTextureIds: brief(validation.uncapturedTextureIds),
+        uncapturedShadowResourceIds: brief(validation.uncapturedShadowResourceIds),
+        missingProgramKeys: (validation.missingProgramKeys || []).length,
+        missingProgramBindings: validation.missingProgramBindings || [],
+        missingGeometryBufferIds: brief(validation.missingGeometryBufferIds),
+        delta: validation.delta || null,
+        firstVisibleDelta: counts?.delta || null,
+        firstVisibleNewPrograms: counts?.lateAdmissions?.newProgramFamilyKeys || null,
+        lateAdmissions: counts?.lateAdmissions?.lateAdmissions || null,
+      })}`,
+      validation,
+    );
+    // Keep the failure-only scene census off the presented frame. Recooking
+    // invalidates its target even if the same renderer remains alive.
+    const plan = picture.plan;
+    const stampLatePbr = () => {
+      if (getLoadSession(owner.state).picture.plan !== plan) return;
+      owner.state.render.openingSubmissionLateInstancedPbr = describeOpeningInstancedPbrLeaves(owner.scene, plan);
+    };
+    const lifecycle = owner._rendererLifecycle;
+    if (lifecycle) lifecycle.setTimeout(lifecycle.guard(stampLatePbr), 0);
+    else setTimeout(stampLatePbr, 0);
+  },
+
   // Post-paint attribution/validation consumes the immutable submit observation. Sorting and
   // row formatting remain sliced across timer gaps; none of those gaps expands the measured
   // frame to include a later scene, material mutation or unrelated resource retirement.
@@ -25342,120 +25312,19 @@ export const render = {
       console.info(
         `[render] first-visible-pass-residency geometries=${countsBefore.geometries}->${after.geometries} programs=${countsBefore.programs}->${after.programs} geometry-only-brick=${geometryOnlyBrick} lateAdmissions=${JSON.stringify(lateAdmissions)}`,
       );
-      let pendingValidation;
-      if (this.state.mode === 'flight'
-          && !getLoadSession(this.state).picture.validation
-          && getLoadSession(this.state).picture.receipt) {
-        const receiptValidation = validateOpeningSubmissionReceipt(
-          getLoadSession(this.state).picture.receipt,
-          this.renderer,
-          getLoadSession(this.state).picture.firstDrawIdentity,
-          observation,
-        );
-        const firstVisibleAdmissionDelta = firstVisibleGpuCounts && (
-          firstVisibleGpuCounts.delta.geometries > 0
-          || firstVisibleGpuCounts.delta.programs > 0
-        );
-        const lateAdmissionIdentity = firstVisibleGpuCounts
-          && firstVisibleGpuCounts.lateAdmissions;
-        const namedGeometryAdmission = lateAdmissionIdentity
-          && lateAdmissionIdentity.lateAdmissions.some((row) => row.geometryAdmitted === true);
-        const namedProgramAdmission = lateAdmissionIdentity
-          && lateAdmissionIdentity.newProgramKeys.length > 0;
-        const unexplainedFirstVisibleAdmission = firstVisibleAdmissionDelta && (
-          !lateAdmissionIdentity
-          || lateAdmissionIdentity.unexplained === true
-          || (firstVisibleGpuCounts.delta.geometries > 0 && !namedGeometryAdmission)
-          || (firstVisibleGpuCounts.delta.programs > 0 && !namedProgramAdmission)
-        );
-        const firstVisibleAdmissionFailure = firstVisibleGpuCounts
-          && firstVisibleGpuCounts.delta.geometries > 0
-          ? { reason: 'first-visible-geometry-delta' }
-          : { reason: 'first-visible-program-delta' };
-        pendingValidation = unexplainedFirstVisibleAdmission
-          ? {
-            ...receiptValidation,
-            ...firstVisibleAdmissionFailure,
-            ok: false,
-            firstVisibleGpuCounts,
-          }
-          : receiptValidation;
+      const picture = getLoadSession(this.state).picture;
+      if (picture.plan !== armedPlan) return;
+      let validation;
+      if (!picture.validation && picture.receipt) {
+        // A recook can leave flight mid-deferral. Close that stale window
+        // without attributing the restore's admissions to the original draw.
+        validation = this.state.mode === 'flight'
+          ? render._validateOpeningDraw(this.renderer, picture, observation, firstVisibleGpuCounts)
+          : { ok: true, validationState: 'deferred-skipped', firstVisibleGpuCounts };
       }
-      // The slices above span timer gaps — a recook that landed mid-drive has
-      // already reset the slate under a new plan; bailing here keeps the stale
-      // verdict out of the fresh sector's slot just like the entry check.
       if (getLoadSession(this.state).picture.plan !== armedPlan) return;
-      // Persist counts + validation together: a throw in the computation above leaves
-      // neither written, so the next frame's re-arm retries both instead of wedging the
-      // counts-gated arm or silently dropping the receipt verdict.
-      getLoadSession(this.state).picture.firstVisibleGpuCounts = firstVisibleGpuCounts;
-      if (pendingValidation !== undefined) {
-        getLoadSession(this.state).picture.validation = pendingValidation;
-        const validation = pendingValidation;
-        if (!validation.ok) {
-          console.info(
-            `[render] opening submission post-submit validation failed ${JSON.stringify({
-              reason: validation.reason || null,
-              uncaptured: validation.uncaptured || [],
-              uncapturedProgramKeys: (validation.uncapturedProgramKeys || [])
-                .map((key) => String(key).slice(0, 60)),
-              uncapturedGeometryBufferIds: (validation.uncapturedGeometryBufferIds || [])
-                .map((id) => String(id).slice(0, 60)),
-              uncapturedTextureIds: (validation.uncapturedTextureIds || [])
-                .map((id) => String(id).slice(0, 60)),
-              uncapturedShadowResourceIds: (validation.uncapturedShadowResourceIds || [])
-                .map((id) => String(id).slice(0, 60)),
-              missingProgramKeys: (validation.missingProgramKeys || []).length,
-              missingProgramBindings: validation.missingProgramBindings || [],
-              missingGeometryBufferIds: (validation.missingGeometryBufferIds || [])
-                .map((id) => String(id).slice(0, 60)),
-              delta: validation.delta || null,
-              firstVisibleDelta: validation.firstVisibleGpuCounts
-                && validation.firstVisibleGpuCounts.delta || null,
-              firstVisibleNewPrograms: validation.firstVisibleGpuCounts
-                && validation.firstVisibleGpuCounts.lateAdmissions
-                && validation.firstVisibleGpuCounts.lateAdmissions.newProgramFamilyKeys || null,
-              lateAdmissions: validation.firstVisibleGpuCounts
-                && validation.firstVisibleGpuCounts.lateAdmissions
-                && validation.firstVisibleGpuCounts.lateAdmissions.lateAdmissions || null,
-            })}`,
-            validation,
-          );
-          const armedPlanForPbr = getLoadSession(this.state).picture.plan;
-          const stampLatePbr = () => {
-            if (getLoadSession(this.state).picture.plan !== armedPlanForPbr) return;
-            this.state.render.openingSubmissionLateInstancedPbr = describeOpeningInstancedPbrLeaves(
-              this.scene,
-              armedPlanForPbr,
-            );
-          };
-          if (this._rendererLifecycle) {
-            this._rendererLifecycle.setTimeout(this._rendererLifecycle.guard(stampLatePbr), 0);
-          } else setTimeout(stampLatePbr, 0);
-        } else if (!Number.isFinite(getLoadSession(this.state).picture.firstDrawSubmittedAt)) {
-          getLoadSession(this.state).picture.firstDrawSubmittedAt = typeof performance !== 'undefined'
-            ? performance.now()
-            : Date.now();
-        }
-      } else if (getLoadSession(this.state).picture.receipt
-          && !getLoadSession(this.state).picture.validation) {
-        // The deferred compute ran outside a flight frame (a keep-gpu recook
-        // landed mid-deferral): its delta window predates the restore, so a
-        // later in-place validation would attribute reattach-era admissions to
-        // the first draw and stamp the kept slot. Close it with a skipped
-        // verdict — when no receipt exists yet the slot stays open for the
-        // in-place path to validate whenever it arrives.
-        getLoadSession(this.state).picture.validation = {
-          ok: true,
-          validationState: 'deferred-skipped',
-          firstVisibleGpuCounts,
-        };
-        if (!Number.isFinite(getLoadSession(this.state).picture.firstDrawSubmittedAt)) {
-          getLoadSession(this.state).picture.firstDrawSubmittedAt = typeof performance !== 'undefined'
-            ? performance.now()
-            : Date.now();
-        }
-      }
+      picture.firstVisibleGpuCounts = firstVisibleGpuCounts;
+      if (validation) render._publishOpeningValidation(this, picture, validation);
     } finally {
       getLoadSession(this).picture.diagnosticsDeferred = false;
     }
