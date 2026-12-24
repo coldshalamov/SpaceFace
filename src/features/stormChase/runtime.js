@@ -657,6 +657,10 @@ export function createStormChaseRuntime(ctx = {}) {
 export function createStormChaseSystem() { return {
   name: 'stormChase',
   init(ctx) { this.runtime?.detach(); this.runtime = createStormChaseRuntime(ctx); },
+  hasWork(state) {
+    const run = recordOf(state);
+    return !!run && run.phase !== 'finished';
+  },
   update(dt, state) { if (this.runtime?.state === state) return this.runtime.update(dt); return null; },
   snapshot() { return this.runtime?.snapshot() || null; },
   serialize() { return this.runtime?.serialize() || null; },

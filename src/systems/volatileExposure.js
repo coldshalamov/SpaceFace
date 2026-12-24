@@ -37,6 +37,7 @@
 // clock. Presentation observes accepted facts (bus events + presentation:vfxCue lane).
 
 import { hash32 } from '../core/rng.js';
+import { systemCadenceTicks } from '../sim/schedule.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { writePickupRemainder } from '../core/pickupAcceptance.js';
 import { isJettisonedCargoPod, spawnJettisonedCargoPod, EXPLOSIVE_SLAM_CLOSING_SPEED, EXPLOSIVE_BLAST_RADIUS } from './lootShards.js';
@@ -49,7 +50,7 @@ export const VOLATILE_EXPOSURE_SCHEMA = 1;
 // ── Exposure vocabulary (authored, exported so the focused suite pins behavior, not literals) ──
 
 /** Cadence of the heat/cooling pass, in sim ticks (0.25 s at the 60 Hz fixed step). */
-export const EXPOSURE_TICKS = 15;
+export const EXPOSURE_TICKS = systemCadenceTicks('volatileExposure');
 /** Closing speed (WU/s) below which a contact is a brush, not a shock. Below lootShards' 12 slam bar. */
 export const SHOCK_CLOSING_MIN = 5;
 /** dp floor that counts as a shock even at low closing speed (mirrors lootShards' 80 slam dp bar). */

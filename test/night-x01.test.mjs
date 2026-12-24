@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { partitionUpdateSystems, updateQueueForThisStep } from '../src/core/catchupPolicy.js';
 import { createAuthoritativeStepper } from '../src/core/authoritativeSimStep.js';
+import { masslineThrow } from '../src/systems/masslineThrow.js';
 import { createGameState } from '../src/core/gameState.js';
 import { createSimulation, SIM_DT } from '../src/core/sim.js';
 import { advanceFixedTimestep, LOOP_FIXED_DT } from '../src/core/loop.js';
@@ -136,6 +137,29 @@ test('private dispatch rows honor init hooks, warm wrappers and same-tick activa
     owner.update = live;
     sim.runTicks(1);
     assert.deepEqual(log, ['actor', 'wrapped', 'actor', 'actor']);
+  } finally {
+    sim.dispose();
+  }
+});
+
+test('a massline cut wakes the later release slot through validation, then it sleeps', () => {
+  const cut = { name: 'physics', update(dt, state) {
+    if (state.tick === 2) sim.bus.emit('tether:cut', { targetId: 12 });
+  } };
+  const sim = createSimulation({ systems: [cut, masslineThrow], runtimeConfig: { profileId: 'production' } });
+  try {
+    const { state, registry, bus } = sim;
+    state.mode = 'flight';
+    state.playerId = 11;
+    for (const id of [11, 12]) state.entities.set(id, { id, alive: true, pos: { x: id, z: 0 }, vel: { x: 0, z: 0 } });
+    const turns = [], validated = [];
+    bus.on('massline:releaseValidated', r => validated.push([r.entityId, r.releaseTick, r.validatedTick]));
+    const owner = registry.get('masslineThrow');
+    const update = owner.update;
+    owner.update = function (...args) { turns.push(state.tick); return update.apply(this, args); };
+    sim.runTicks(5);
+    assert.deepEqual(turns, [2, 3]);
+    assert.deepEqual(validated, [[12, 2, 3]]);
   } finally {
     sim.dispose();
   }

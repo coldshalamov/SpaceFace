@@ -271,6 +271,10 @@ export const shieldPylons = {
 
   newGame() { this._clearAll(WHY.cleared); },
 
+  hasWork(state) {
+    return !!state.input?.actions?.deployShieldPylon || !!pylonMirror(state);
+  },
+
   update(dt, state) {
     const acts = state.input && state.input.actions;
     const pressed = !!(acts && acts.deployShieldPylon);

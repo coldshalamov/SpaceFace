@@ -44,6 +44,11 @@ export const orbitalGallery = {
   deserialize(raw) { this.live.deserialize(raw); },
   destroy() { for (const off of this._unsubs || []) off(); this._unsubs = []; this.live?.leave(); },
 
+  hasWork(state) {
+    const gallery = state.orbitalGallery;
+    return gallery?.source === 'live' || (gallery?.source === 'exhibit' && gallery.phase === 'live');
+  },
+
   update(dt, state) {
     const gallery = state && state.orbitalGallery;
     if (gallery?.source === 'live') { this.live.update(dt); return; }

@@ -192,6 +192,8 @@ export function createBreakwaterSpurSystem() {
 
     // --- discovery ------------------------------------------------------------
 
+    hasWork(state) { return !state.world?.breakwaterSpur || this._inSector(); },
+
     update(dt) {
       const row = this._row();
       if (!this._inSector()) return;

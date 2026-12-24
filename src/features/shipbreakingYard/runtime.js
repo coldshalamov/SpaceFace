@@ -670,6 +670,8 @@ export const shipbreakingYard = {
     this.bus?.emit('shipbreakingYard:view', view);
   },
 
+  hasWork(state) { return state.world?.currentSectorId === SITE.sectorId; },
+
   update(_dt, state) {
     if (!this._local()) return;
     if (!this._ensureAnchor()) return;

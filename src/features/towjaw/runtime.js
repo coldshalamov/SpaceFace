@@ -18,7 +18,7 @@ const MAX_BODIES = 16;
 const TOWJAW_ENTITY_TYPES = Object.freeze(['ship', 'wreck', 'pickup']);
 const MAX_SHOT_S = 3.4;
 const ACTIVE = new WeakMap();
-const CLOCKS = new WeakSet();
+const CLOCKS = new WeakMap();
 const KEYS = Object.freeze(['jaw', 'winch', 'drive']);
 const clone = value => JSON.parse(JSON.stringify(value));
 const keyFor = (encounterId, slot) => `${encounterId}/${slot}`;
@@ -271,6 +271,8 @@ export function createTowjawRuntime(ctx = {}) {
   function bindRuntime() {
     if (ACTIVE.has(state) && ACTIVE.get(state) !== api) throw new Error('TOWJAW already active in this state');
     ACTIVE.set(state, api);
+    const clock = CLOCKS.get(state);
+    if (clock) clock.updateActive = true;
     unregisterDamage = registerTowjawDamageRoute(state, incoming);
     if (bus?.on) {
       unsubs.push(bus.on('entity:killed', event => {
@@ -623,8 +625,10 @@ export function createTowjawSystem() {
   let ctx = null, pending = null, off = null;
   return {
     name: 'towjaw',
+    updateActive: false,
     init(context) {
-      ctx = context; CLOCKS.add(context.state);
+      ctx = context; CLOCKS.set(context.state, this);
+      this.updateActive = true; // Publish the initial empty view too.
       off?.();
       off = context.bus?.on?.('game:new', () => {
         pending = null;
@@ -645,6 +649,7 @@ export function createTowjawSystem() {
       // Publish the bounded view so the worker-lane mirror can project the fight's
       // warning geometry on the main thread (same convention as the circuit view).
       state.towjawView = after === rt ? (result?.state || null) : (after?.getView() || null);
+      if (!after && !pending) this.updateActive = false;
       return result;
     },
     serialize() { return ctx ? ACTIVE.get(ctx.state)?.snapshot() || pending || null : null; },
@@ -653,6 +658,7 @@ export function createTowjawSystem() {
       if (!ctx) return;
       ACTIVE.get(ctx.state)?.dispose('save_rebind', { retireBodies: false });
       pending = saved && typeof saved === 'object' ? clone(saved) : null;
+      this.updateActive = true; // Rebind, or clear a prior encounter's view.
     },
     newGame() {
       pending = null;

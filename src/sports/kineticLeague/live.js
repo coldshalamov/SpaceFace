@@ -20,6 +20,7 @@ const PUBLIC_EVENTS = EVENTS.map(({ id, title, sport, tier, shots, need, purse }
 export function createLiveKineticLeague() {
   return {
     name: 'kineticLeague',
+    updateActive: false,
     init(ctx) {
       this.destroy(); this.ctx = ctx; this.state = ctx.state; this.bus = ctx.bus;
       this.helpers = ctx.helpers || {}; this.session = null; this._venue = null;
@@ -82,6 +83,7 @@ export function createLiveKineticLeague() {
       this._venue = createPhysicalVenue(this.ctx, { id: 'kinetic-league', bodies: session.bodies,
         solids: session.solids, fields: session.fields, shipAt: ship, markers });
       if (!this._venue.ok) { const fail = this._venue; this._venue = null; return fail; }
+      this.updateActive = true;
       session.authoritative = true; session.liveInput = true;
       this._contacts = []; this._contactAt = new Map(); this._notified = false;
       this._venue.read(session.bodies);
@@ -144,6 +146,7 @@ export function createLiveKineticLeague() {
       if (!(dt > 0) || this.state?.mode !== 'flight') return;
       if (this._pending) {
         const raw = this._pending; this._pending = null;
+        this.updateActive = false;
         const resumed = deserializeSession(raw, {});
         if (resumed.ok) {
           resumed.memory = this.state.kineticLeague; this.session = resumed;
@@ -184,6 +187,7 @@ export function createLiveKineticLeague() {
     },
     leave() {
       this._venue?.close(); this._venue = null; this._pending = null;
+      this.updateActive = false;
       if (this.session && ['play', 'result'].includes(this.session.phase)) {
         this.session.phase = 'cancelled'; this.session.reason = 'left';
       }
@@ -270,7 +274,10 @@ export function createLiveKineticLeague() {
           && ['play', 'result'].includes(saved.phase)
           && Array.isArray(saved.bodies) && saved.bodies.length <= 64
           && saved.bodies.every(body => [body.x, body.z, body.vx, body.vz].every(Number.isFinite))
-          && (!saved.sectorId || saved.sectorId === this.state.world?.currentSectorId)) this._pending = saved;
+          && (!saved.sectorId || saved.sectorId === this.state.world?.currentSectorId)) {
+        this._pending = saved;
+        this.updateActive = true;
+      }
     },
     destroy() { for (const off of this._unsubs || []) off(); this._unsubs = []; this.leave(); this.session = null; },
   };

@@ -232,6 +232,8 @@ export const mines = {
     return ent;
   },
 
+  hasWork(state) { return liveMineList(state).length !== 0; },
+
   update(_dt, state) {
     if (state.mode !== 'flight') return;
     const list = liveMineList(state);

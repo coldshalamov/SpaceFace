@@ -191,6 +191,11 @@ export const dyingHull = {
     if (rt) { rt.byWreckId = {}; rt.count = 0; }
   },
 
+  hasWork(state) {
+    const live = state[DYING_RUNTIME_KEY];
+    return this._kills.size > 0 || (!!live && live.count !== 0);
+  },
+
   update(dt, state) {
     const live = state[DYING_RUNTIME_KEY];
     if (this._kills.size) this._pruneKills(state);

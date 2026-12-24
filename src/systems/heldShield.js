@@ -73,6 +73,13 @@ export const heldShield = {
     this._pinned = new Map();
   },
 
+  hasWork(state) {
+    const mirror = state[HELD_SHIELD_MIRROR_KEY];
+    // The first tick owns mirror creation and the last one must retire any panels.
+    return mirror?.schemaVersion !== 1 || mirror.bells.length > 0 || mirror.blocking !== 0
+      || this._pinned.size > 0 || !!state.player?.tether?.active || !!state.player?.telekinesis?.orbit?.length;
+  },
+
   update(dt, state) {
     if (state.mode !== 'flight') return;
     const pilot = state.entities?.get(state.playerId);

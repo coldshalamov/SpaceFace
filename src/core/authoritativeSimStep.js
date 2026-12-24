@@ -6,7 +6,7 @@ import { advanceCollisionProxyResolveEpoch } from '../data/collisionProxyManifes
 import { bindSystemIdleProbe } from '../runtime/authoritativeSystemManifest.js';
 
 function stepEntry(system, clock) {
-  return { system, clock, idle: bindSystemIdleProbe(system), update: null, name: system.name };
+  return { system, clock, active: true, idle: bindSystemIdleProbe(system), update: null, name: system.name };
 }
 
 // Only installed on the sim's private prototype forks. Keep one live method
@@ -14,6 +14,15 @@ function stepEntry(system, clock) {
 // Focused hosts can pass their own unmodified system arrays to the stepper.
 export function compileSimUpdate(system, clock) {
   const row = stepEntry(system, clock);
+  // Only event-driven, full-rate owners opt in. A wake changes every
+  // prebuilt queue at once, including a later slot in the current step.
+  if (system.updateActive === false && !clock && !Object.hasOwn(system, 'updateActive')) {
+    row.active = false;
+    Object.defineProperty(system, 'updateActive', {
+      get() { return row.active; },
+      set(active) { row.active = active; },
+    });
+  }
   const method = Object.getOwnPropertyDescriptor(system.definition, 'update');
   if (typeof method?.value === 'function' && !Object.hasOwn(system, 'update')) {
     row.update = method.value;
@@ -93,6 +102,7 @@ export function createAuthoritativeStepper({
     try {
       for (let i = 0; i < queue.length; i++) {
         const row = rawEntries ? rawEntries.get(queue[i]) : queue[i];
+        if (!row.active) continue;
         const { system, clock, idle } = row;
         const turn = clock && postInputPartitions.prepareUpdate(system, dt, state, clock);
         if (rec) { rec.begin(); measured = row; }

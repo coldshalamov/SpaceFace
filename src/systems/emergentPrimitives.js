@@ -1322,6 +1322,8 @@ export const emergentPrimitives = {
       while (unsubs.length) unsubs.pop()();
     };
   },
+  hasWork(state) { return !!state.emergent?.hot || this.state !== state; },
+
   update(dt, state) {
     this.state = state;
     if (!state || state.mode !== 'flight') return;
