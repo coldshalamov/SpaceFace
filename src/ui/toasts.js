@@ -33,6 +33,7 @@ import { createToastActionButton, normalizeToastAction, pickEvictionVictim, runT
 import { isSwarmGlass } from './swarmGlass.js';
 import { openingThrowPayoffWait } from '../onboarding/openingQuiet.js';
 import { requestUiFrame } from './uiFrameClock.js';
+import { isRestorableTarget, restoreFocus } from './restoreFocus.js';
 
 const MAX = RECEIPT_MAX;
 // Receipt kind icons — inline SVG from src/ui/glyphs.js (was text ✓ ✕ ! ¢ ◈, which leaned on
@@ -206,51 +207,6 @@ export function createToasts(ctx) {
     if (toastNodeFree.length < TOAST_NODE_POOL_MAX) toastNodeFree.push(node);
   }
 
-  function isRestorableTarget(el) {
-    if (!el || el === document.body || el === document.documentElement) return false;
-    if (!el.isConnected || typeof el.focus !== 'function') return false;
-    if (el.disabled) return false;
-    if (el.hidden) return false;
-    if (el.getAttribute && el.getAttribute('aria-hidden') === 'true') return false;
-    if (el.style && (el.style.display === 'none' || el.style.visibility === 'hidden')) return false;
-    let p = el.parentNode;
-    while (p && p !== document && p !== document.documentElement && p !== document.body) {
-      if (p.hidden) return false;
-      if (p.getAttribute && p.getAttribute('aria-hidden') === 'true') return false;
-      if (p.style && (p.style.display === 'none' || p.style.visibility === 'hidden')) return false;
-      p = p.parentNode;
-    }
-    return true;
-  }
-
-  // Dismiss-path only — never call from push/group (no focus steal on toast arrival).
-  function tryFocus(el) {
-    if (!isRestorableTarget(el)) return false;
-    try {
-      el.focus({ preventScroll: true });
-    } catch (e) {
-      try { el.focus(); } catch (_) { return false; }
-    }
-    return document.activeElement === el;
-  }
-
-  function tryFocusActiveScreen() {
-    const screens = document.getElementById('screens');
-    if (!screens || screens.style.display === 'none') return false;
-    const kids = screens.children || [];
-    for (let i = 0; i < kids.length; i++) {
-      const screenEl = kids[i];
-      if (!screenEl || screenEl.style.display === 'none') continue;
-      const items = screenEl.querySelectorAll
-        ? screenEl.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
-        : [];
-      for (let j = 0; j < items.length; j++) {
-        if (tryFocus(items[j])) return true;
-      }
-    }
-    return false;
-  }
-
   function nearestRemainingToast(removedIndex) {
     // Prefer the toast that shifted into the removed slot (older neighbor), then the newer one.
     if (live[removedIndex]) return live[removedIndex];
@@ -260,18 +216,15 @@ export function createToasts(ctx) {
 
   function restoreFocusAfterDismiss(removedIndex) {
     const nearest = nearestRemainingToast(removedIndex);
-    if (nearest && tryFocus(nearest.el)) return;
-    if (tryFocus(lastExternalFocus)) return;
-    if (tryFocusActiveScreen()) return;
-    // No restorable control — leave focus where the browser places it after removal; do not
-    // invent a body focus target. Callers that still hold focus on the exiting card blur it.
-    const active = document.activeElement;
-    if (active && active !== document.body && typeof active.blur === 'function') {
-      const stillToast = live.some((r) => r.el === active || (r.el && r.el.contains && r.el.contains(active)));
-      if (!stillToast && root && root.contains(active)) {
-        try { active.blur(); } catch (e) {}
-      }
-    }
+    // Nearest remaining toast → pre-toast control → active screen (the shared chain in
+    // restoreFocus.js; dismiss-path only, never on arrival). No restorable control:
+    // leave focus where the browser places it after removal, do not invent a body
+    // target, and blur only focus stranded in the lane on a card that has already
+    // left — never a still-live toast.
+    return restoreFocus([nearest && nearest.el, lastExternalFocus], {
+      blurWithin: root,
+      shouldBlur: (active) => !live.some((r) => r.el === active || (r.el && r.el.contains && r.el.contains(active))),
+    });
   }
 
   function elementHoldsFocus(el) {

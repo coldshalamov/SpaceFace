@@ -2,7 +2,6 @@
 // + UIUX-CONFIRM-MODAL-OWNERSHIP-TESTS-GROK-001
 // Deterministic contract test for toast / confirm / screen-manager focus restoration.
 //
-// Production exports + runtime behavior are primary; light source anchors may supplement.
 // Covers:
 //   1. Status toasts never steal focus on arrival (announce via #toast-live only)
 //   2. Toast removal cannot strand focus (nearest remaining → external → active screen)
@@ -14,17 +13,11 @@
 //   4. Closing a screen restores a valid visible opener, else a deterministic fallback
 //
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
 import { createGameState } from '../src/core/gameState.js';
 import { createToasts } from '../src/ui/toasts.js';
 import { createScreenManager } from '../src/ui/screenManager.js';
 import { confirm, isConfirmOpen, bindConfirmBus, dismissConfirm } from '../src/ui/confirm.js';
-
-const TOASTS_SRC = readFileSync(fileURLToPath(new URL('../src/ui/toasts.js', import.meta.url)), 'utf8');
-const CONFIRM_SRC = readFileSync(fileURLToPath(new URL('../src/ui/confirm.js', import.meta.url)), 'utf8');
-const SCREEN_SRC = readFileSync(fileURLToPath(new URL('../src/ui/screenManager.js', import.meta.url)), 'utf8');
 
 // ── Minimal DOM sufficient for toasts + confirm + screenManager ─────────────
 
@@ -428,57 +421,6 @@ function sleep(ms) {
 
 function toastCards(dom) {
   return dom.toasts.children.filter((c) => c.classList.contains('sf-toast'));
-}
-
-// ── Source anchors (supplement — runtime assertions below are primary) ──────
-
-{
-  assert.match(TOASTS_SRC, /Do NOT call focus\(\)/, 'toasts source documents no focus steal on arrival');
-  assert.match(TOASTS_SRC, /function restoreFocusAfterDismiss/, 'toasts implement dismiss-path focus restore');
-  assert.match(TOASTS_SRC, /function announceStatus/, 'toasts announce via live region helper');
-  assert.match(TOASTS_SRC, /getElementById\('toast-live'\)/, 'toasts write #toast-live');
-
-  // push/group path must not call .focus( — only dismiss restore may.
-  const pushStart = TOASTS_SRC.indexOf('function push(');
-  const dismissStart = TOASTS_SRC.indexOf('function dismiss(');
-  assert.ok(pushStart >= 0 && dismissStart > pushStart, 'toasts push/dismiss bodies locateable');
-  assert.equal(
-    /\.focus\s*\(/.test(TOASTS_SRC.slice(pushStart, dismissStart)),
-    false,
-    'push/group path must not call .focus(',
-  );
-
-  assert.match(CONFIRM_SRC, /const opener = document\.activeElement/, 'confirm captures opener');
-  assert.match(CONFIRM_SRC, /opener\.focus/, 'confirm restores opener focus on close');
-  assert.match(CONFIRM_SRC, /function isRestorableTarget/, 'confirm validates opener restorability');
-  assert.match(CONFIRM_SRC, /function tryFocusActiveScreen/, 'confirm falls back to active screen');
-  assert.match(
-    CONFIRM_SRC,
-    /Keep modal\/input-fence ownership until delayed cleanup/,
-    'confirm retains fence ownership across delayed close',
-  );
-  assert.match(
-    CONFIRM_SRC,
-    /_confirmOwnsModalOpen/,
-    'confirm tracks whether the confirm chain owns ui-modal-open',
-  );
-  assert.match(
-    CONFIRM_SRC,
-    /wasConfirmOpen\s*\n?\s*\?\s*!_confirmOwnsModalOpen/,
-    'confirm inherits modal-open ownership across supersession',
-  );
-  // ui-modal-open must not be cleared in the synchronous close path (only inside setTimeout).
-  const closeFn = CONFIRM_SRC.match(/const close = \(v\) => \{[\s\S]*?\n  \};/);
-  assert.ok(closeFn, 'confirm close body locateable');
-  const syncCloseBody = closeFn[0].split('setTimeout')[0];
-  assert.equal(
-    /classList\.remove\(['"]ui-modal-open['"]\)/.test(syncCloseBody),
-    false,
-    'sync close path must not drop ui-modal-open before delayed cleanup',
-  );
-  assert.match(SCREEN_SRC, /function _isRestorableOpener/, 'screenManager validates openers');
-  assert.match(SCREEN_SRC, /function _restoreFocus/, 'screenManager restores opener focus');
-  assert.match(SCREEN_SRC, /_ensureFocusIn/, 'screenManager falls back to first focusable');
 }
 
 // ── 1. Status toasts never steal focus ──────────────────────────────────────
@@ -1206,16 +1148,7 @@ function mountActiveScreenButton(id = 'confirm-screen-fallback') {
     false,
     'final superseding confirm removes confirm-owned ui-modal-open',
   );
-  // B's captured opener is typically a control from A (superseded), which is already gone;
-  // focus must not remain inside the cleared confirm root.
-  assert.equal(
-    root.contains && root.contains(document.activeElement),
-    false,
-    'focus must not remain inside removed confirm root after chain ends',
-  );
-  assert.notEqual(document.activeElement, document.body, 'focus should not silently drop to body when opener is invalid');
-  // Opener from the outer fixture remains restorable for non-supersession paths; chain end is ownership-focused.
-  assert.ok(opener.isConnected, 'original flight opener remains in the document after confirm chain');
+  assert.ok(document.activeElement === opener, 'superseding dialog restores the original flight opener');
 }
 
 // ── 4. Closing a screen restores valid opener or deterministic fallback ─────
