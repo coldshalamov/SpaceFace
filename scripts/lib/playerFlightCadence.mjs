@@ -141,7 +141,7 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
       return Object.fromEntries(fields.map(field => [field, quantiles(values[field])]));
     };
     const { rawFrameDtMs, callbackMs, ...groups } = costs(truth?.frames,
-      ['rawFrameDtMs', 'callbackMs', 'renderPrepareMs', 'renderDrawMs', 'renderPostMs', 'vfxMs', 'uiMs', 'feelMs']);
+      ['rawFrameDtMs', 'callbackMs', 'renderPrepareMs', 'renderDrawMs', 'renderPostMs', 'vfxMs', 'uiMs', 'feelMs', 'applyMs']);
     const frameGroups = Object.entries(groups)
       .filter(([, cost]) => cost.count > 0 && cost.max > 0)
       .sort((a, b) => b[1].p99 - a[1].p99).map(([group, cost]) => ({ group, ...cost }));
@@ -180,7 +180,7 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
       frameTruthAvailable: !!truth?.frames,
       attributionTruncated: { frames: truncated(truth?.frames), replies: truncated(truth?.replies) },
       browserCallback: rawFrameDtMs ?? null, callbackWork: callbackMs ?? null, frameGroups,
-      workerReplyGroups: costs(truth?.replies, ['stepsMs', 'packMs', 'applyMs', 'steps', 'stallMs']), longWork };
+      workerReplyGroups: costs(truth?.replies, ['stepsMs', 'packMs', 'steps', 'stallMs']), longWork };
   }
 
   const capture = { deadline, finish, close };

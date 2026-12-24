@@ -892,8 +892,9 @@ function formatLaneLines(lane) {
     ? lane.worstReplyWork : null;
   const work = worst || (lane.lastReplyWork && typeof lane.lastReplyWork === 'object'
     ? lane.lastReplyWork : null);
-  const workLine = work
-    ? ` | ${worst ? 'worst' : 'last'} reply fold ${ms(work.applyFoldMs)}`
+  const workLine = Number.isFinite(work?.ringRecords)
+    ? ` | worst drain ${ms(work.applyMs)} over ${work.replies} replies and ${work.ringRecords} ring records`
+    : work ? ` | ${worst ? 'worst' : 'last'} reply fold ${ms(work.applyFoldMs)}`
       + ` reconcile ${ms(work.applyReconcileMs)}`
       + ` events ${ms(work.applyEventsMs)}`
       + (Number.isFinite(Number(worst?.applyMs)) ? ` total ${ms(worst.applyMs)}` : '')

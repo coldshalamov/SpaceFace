@@ -2559,6 +2559,9 @@ function buildLane({
         domainShipBytes: cost(w.domainShipBytes),
         events: Number.isSafeInteger(w.events) ? w.events : 0,
       };
+      // One detail sample per measured turn. Commands, vitals and ring records
+      // without fresh timing must not count the previous turn again.
+      state.frameTruth?.noteWorkerReply?.(workerLastReplyWork);
     }
     replyCount++;
     lastAppliedAtMs = nowMs();
@@ -2623,9 +2626,10 @@ function buildLane({
 
   function drainLeanTransport(frameBoundary, budgetMs) {
     if (!leanActive || !lean || laneClosed) return;
-    if (frameBoundary) leanFrameDrainAtMs = nowMs();
-    // Transport distributions are computed on demand by getDiagnostics().
     const applyStarted = frameBoundary ? nowMs() : 0;
+    if (frameBoundary) leanFrameDrainAtMs = applyStarted;
+    const firstReply = replyCount;
+    const firstSeq = eventConsumer.nextSeq;
     try {
       lean.drain(budgetMs ?? leanBudgetMs());
       const slot = lean.readTable();
@@ -2639,7 +2643,23 @@ function buildLane({
         error && error.stack ? String(error.stack) : null);
       return;
     } finally {
-      if (frameBoundary) workerApplyMs = nowMs() - applyStarted;
+      if (frameBoundary) {
+        // One drain can process several turns, or just read the shared table.
+        workerApplyMs = nowMs() - applyStarted;
+        if (workerApplyMs > 100) workerApplyOver100++;
+        if (workerApplyMs > WORKER_SLOW_APPLY_CAPTURE_MS || workerApplyMs > workerApplyMaxMs) {
+          const work = { applyMs: workerApplyMs, mode: state.mode, replies: replyCount - firstReply,
+            ringRecords: (eventConsumer.nextSeq - firstSeq) >>> 0, atMs: applyStarted };
+          if (workerApplyMs > workerApplyMaxMs) {
+            workerApplyMaxMs = workerApplyMs;
+            workerApplyMaxWork = work;
+          }
+          if (workerApplyMs > WORKER_SLOW_APPLY_CAPTURE_MS) {
+            if (workerSlowApplies.length === WORKER_SLOW_APPLY_RING_N) workerSlowApplies.shift();
+            workerSlowApplies.push(work);
+          }
+        }
+      }
     }
     if (lean.hasPendingWork()) armLeanDrainTimer(frameOwnsReplyApply() ? REPLY_FRAME_FALLBACK_MS : 16);
     // A frame keeps one slow fallback armed for when frames stop (a ring-only turn carries no
@@ -2794,15 +2814,8 @@ function buildLane({
   let workerApplyMs = 0;
   let workerApplyMaxMs = 0;
   let workerApplyOver100 = 0;
-  // MEASURE-SPLIT-1 fix 9: capture every apply over 10 ms (not just the 100 ms
-  // cliff) so the probe can name its event type/listener instead of hunting the
-  // tail blind. `workerApplyOver100` keeps its >100 ms meaning for existing
-  // diagnostics; the ring below is the evidence. Measurement only: the ring is
-  // diagnostic state, never sim state.
   const WORKER_SLOW_APPLY_CAPTURE_MS = 10;
   const WORKER_SLOW_APPLY_RING_N = 64;
-  // The last reply is usually a healthy one; keep the cost block of the worst apply and a small
-  // ring of every >10 ms apply so a rare stall can be attributed after the fact.
   let workerApplyMaxWork = null;
   const workerSlowApplies = [];
   // Event replay is a synchronous bus dispatch: one expensive listener blocks the presented
@@ -3624,12 +3637,6 @@ function buildLane({
       sample.applyMs = workerApplyMs;
       sample.simStepP99Ms = workerClockLastDiagnostics?.flightStep?.simStepP99Ms ?? null;
       sample.wakeLateP99Ms = workerClockLastDiagnostics?.wakeLateP99Ms ?? null;
-      // MEASURE-SPLIT-1 fix 9: per-reply apply split (fold / reconcile / event
-      // replay). Scalars into caller-owned scratch: zero allocation. The slow
-      // ring itself rides getDiagnostics().workerSlowApplies (already exported).
-      sample.applyFoldMs = work && Number.isFinite(work.applyFoldMs) ? work.applyFoldMs : null;
-      sample.applyReconcileMs = work && Number.isFinite(work.applyReconcileMs) ? work.applyReconcileMs : null;
-      sample.applyEventsMs = work && Number.isFinite(work.applyEventsMs) ? work.applyEventsMs : null;
       sample.stallMs = work ? work.stallMs : null;
       sample.replyAgeMs = lastAppliedAtMs >= 0 ? Math.max(0, nowMs() - lastAppliedAtMs) : null;
       return sample;

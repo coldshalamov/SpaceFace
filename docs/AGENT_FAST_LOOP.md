@@ -1,5 +1,5 @@
 <!-- LIFETIME: STABLE -->
-# agent-loop: try the real game code without booting it
+# Find, change and measure game code
 
 Find the first file to open before running anything. The lookup uses the current checkout, including local edits.
 
@@ -14,6 +14,12 @@ Find the first file to open before running anything. The lookup uses the current
 | Which modules and tests import this code? | `node scripts/sf.mjs where src/core/spatialQuery.js` |
 | Where is a function or data table defined and referenced? | `node scripts/sf.mjs where getRenderActivityFrame` |
 | Where is the event emitted or consumed? | `node scripts/sf.mjs where entity:killed` |
+
+Use `HEAD` for uncommitted changes or a commit ID for a series of changes. The flight comparison needs
+the desktop GPU and room for one Electron session. It counts submitted frames over two equally long flights.
+Read each mode's pace and picture age before claiming a speedup. A faster renderer can still be showing old
+simulation data. Use the slowest frame and reply groups to choose where to dig. The worker fight isolates
+simulation cost and checks matching state. It cannot tell you how quickly new pictures reach the screen.
 
 The first twelve hits per group are shown. Add `--all` for the full list. A caller here is a direct JS import
 or re-export. If the only test coverage goes through a shared fixture, `viaFixture` marks those tests. A JavaScript name finds exports, local declarations, and files that mention the same name.

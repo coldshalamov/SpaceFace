@@ -39,7 +39,7 @@ const FRAME_FIELDS = Object.freeze([
   'workerWorkMs',    // newest reply's authoritative step cost
   'workerStepsMs',
   'workerPackMs',
-  'applyMs',         // main-thread apply cost of the newest reply
+  'applyMs',         // main-thread drain, including ring-only turns and shared table reads
   'playoutDelayMs',  // presented clock behind the wall-paced sim moment (fence)
   'extrapolateMs',   // presented clock past the wall-paced sim moment (fence)
   'bufferDepthPacks',// bracket depth: commits between the presented bracket and the newest
@@ -79,7 +79,7 @@ const FRAME_FIELDS = Object.freeze([
 ]);
 
 const REPLY_FIELDS = Object.freeze([
-  'wallMs', 'workMs', 'stepsMs', 'packMs', 'applyMs', 'steps', 'journalRecords', 'events',
+  'wallMs', 'workMs', 'stepsMs', 'packMs', 'steps', 'journalRecords', 'events',
   'stallMs',
 ]);
 
@@ -361,7 +361,7 @@ export function ensureFrameTruth(state) {
     return false;
   };
 
-  // One call per worker reply (2–10 Hz): the authoritative cost chain.
+  // Timed worker turns arrive at the detail cadence. The page drains them in batches.
   recorder.noteWorkerReply = (sample) => {
     if (!sample) return;
     const wall = Number.isFinite(sample.wallMs) ? sample.wallMs : nowMs();
@@ -378,8 +378,7 @@ export function ensureFrameTruth(state) {
       workMs: sample.workMs,
       stepsMs: sample.stepsMs,
       packMs: sample.packMs,
-      applyMs: sample.applyMs,
-      steps: sample.steps,
+      steps: sample.stepsExecuted ?? sample.steps,
       journalRecords: sample.journalRecords,
       events: sample.events,
       stallMs: sample.stallMs,
@@ -577,7 +576,7 @@ export function ensureFrameTruth(state) {
       rawFrame: raw,
       workerWork: ringStats(recorder.replies, 'workMs'),
       workerSteps: ringStats(recorder.replies, 'stepsMs'),
-      workerApply: ringStats(recorder.replies, 'applyMs'),
+      workerApply: ringStats(recorder.frames, 'applyMs'),
       replyStall: ringStats(recorder.replies, 'stallMs'),
       replyInterval: ringStats(recorder.replyIntervals, 'ms'),
       frameCallback: ringStats(recorder.frames, 'callbackMs'),
@@ -644,7 +643,8 @@ export function ensureFrameTruth(state) {
         workMs: ringToArray(recorder.replies, 'workMs'),
         stepsMs: ringToArray(recorder.replies, 'stepsMs'),
         packMs: ringToArray(recorder.replies, 'packMs'),
-        applyMs: ringToArray(recorder.replies, 'applyMs'),
+        // No one-to-one reply application in the shared transport. See columns.applyMs.
+        applyMs: Array(recorder.replies.count).fill(null),
         steps: ringToArray(recorder.replies, 'steps'),
         journalRecords: ringToArray(recorder.replies, 'journalRecords'),
         events: ringToArray(recorder.replies, 'events'),

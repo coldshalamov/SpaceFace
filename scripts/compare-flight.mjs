@@ -20,6 +20,15 @@ function run(...args) {
   if (child.status !== 0) throw new Error(`${args[0]} stopped (${child.signal || child.status})`);
 }
 
+function slowest(groups) {
+  const [name, ms] = groups.filter(([, cost]) => cost?.count && cost.p95 > 0)
+    .map(([name, cost]) => [name.replace(/Ms$/, ''), cost.p95])
+    .sort((a, b) => b[1] - a[1])[0] ?? [];
+  return name ? name + ' ' + ms.toFixed(2) : '-';
+}
+
+const ms = value => Number.isFinite(value) ? +value.toFixed(2) : '-';
+const ratio = (a, b) => b > 0 ? (a / b).toFixed(2) + 'x' : '-';
 const id = 'flight-' + randomUUID().slice(0, 12);
 const pair = ['before', 'after'].map(side => ({
   side, label: id + '-' + side, file: `.devshots/source-baselines/${id}-${side}.json.gz`,
@@ -36,7 +45,8 @@ try {
       '--label=' + arm.label, '--baseline-source=' + arm.file);
     arm.report = JSON.parse(readFileSync(new URL('../.devshots/play-route/' + arm.label + '/report.json', import.meta.url)));
   }
-  const rows = [];
+  const rows = [], costs = [];
+  const total = { before: 0, after: 0 };
   for (const mode of ['SWARM', 'ADVENTURE']) {
     const [base, next] = pair.map(({ side, report }) => {
       const c = report.flightCadenceEvidence?.[mode];
@@ -46,18 +56,35 @@ try {
         throw new Error(`Incomplete or non-reference ${side} ${mode}. See .devshots/play-route/${id}-${side}/report.json`);
       }
       rows.push({ mode, side, 'draws/s': c.submits / 20, 'world s/s': +c.pace.toFixed(3),
-        'p95 ms': c.intervalMs.p95, 'p99 ms': c.intervalMs.p99,
-        'longest gap ms': Math.max(c.intervalMs.max, c.leadingWaitMs, c.trailingWaitMs),
-        'launch ms': report.doorTimes[mode + 'LaunchMs'] });
+        'p95 ms': ms(c.intervalMs.p95), 'p99 ms': ms(c.intervalMs.p99),
+        'longest gap ms': ms(Math.max(c.intervalMs.max, c.leadingWaitMs, c.trailingWaitMs)),
+        'launch ms': ms(report.doorTimes[mode + 'LaunchMs']) });
+      total[side] += c.submits;
+      const replies = Object.entries(c.workerReplyGroups ?? {}).filter(([key]) => key.endsWith('Ms'));
+      costs.push({ mode, side,
+        'frame p95 ms': slowest((c.frameGroups ?? []).map(cost => [cost.group, cost])),
+        'reply p95 ms': slowest(replies),
+        'picture age p95 ms': ms(c.pictureAgeAtSubmitMs?.p95),
+        'partial rings': Object.keys(c.attributionTruncated ?? {}).filter(k => c.attributionTruncated[k]).join(', ') || '-',
+      });
       return c;
     });
     if (base.gpu !== next.gpu || !isDeepStrictEqual(base.startSettings, next.startSettings)) {
       throw new Error(mode + ' GPU or graphics settings changed between runs');
     }
-    rows.at(-1).ratio = (next.submits / base.submits).toFixed(2) + 'x';
+    Object.assign(rows.at(-1), {
+      draws: ratio(next.submits, base.submits),
+      pace: ratio(next.pace, base.pace),
+      'p95 speed': ratio(base.intervalMs.p95, next.intervalMs.p95),
+    });
   }
   console.table(rows);
-  console.log('Opening flight, accepted draws only. Display scanout unmeasured.');
+  console.log('Both openings, 40 seconds per build. Accepted draws/s',
+    total.before / 40, '→', total.after / 40, ratio(total.after, total.before));
+  console.log('Ratios above 1 indicate more draws, faster world time or shorter gaps. Display scanout unmeasured.');
+  console.log('Largest p95 costs by group. Partial rings cover the end of the sample.');
+  console.table(costs);
+  console.log('Reports in .devshots/play-route/', pair.map(arm => arm.label).join(' and '));
 } finally {
   for (const { file } of pair) rmSync(new URL('../' + file, import.meta.url), { force: true });
 }
