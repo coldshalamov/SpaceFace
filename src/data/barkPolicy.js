@@ -45,7 +45,7 @@ export const BARK_TELEGRAPH_LULL_S = 2;
  * Every entry is a decision. All of them are the open world's radio, so none reads over a Pit round.
  */
 export const BARK_SITUATION_MODES = Object.freeze({
-  // ── Contact chatter: BARKS + barkSituationFill cells ──────────────────────────────────
+  // ── Contact chatter: BARKS cells ──────────────────────────────────
   scan: BARK_MODE_ADVENTURE,
   warn: BARK_MODE_ADVENTURE,
   'demand-cargo': BARK_MODE_ADVENTURE,
@@ -106,7 +106,6 @@ export const BARK_CATALOG_MODES = Object.freeze({
   // src/data/barks.js
   KILN_ZONE_BARKS: BARK_MODE_SWARM,
   BARKS: BARK_MODE_ADVENTURE,
-  BARK_SITUATION_FILL: BARK_MODE_ADVENTURE,
   CONTACT_VOICE_REGISTERS: BARK_MODE_ADVENTURE,
   HULL_RECOGNITION: BARK_MODE_ADVENTURE,
   HISTORY_RECOGNITION: BARK_MODE_ADVENTURE,
