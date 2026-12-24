@@ -473,12 +473,10 @@ export function createAsteroidInstancePool(scene, options = {}) {
     keyed: new Map(),
     nextKeyedIndex: 0,
     byEntity: new Map(),
-    // Detail records are 1:N per entity (`entityId#d<index>`); they stay out of byEntity so the
-    // classified-record dirty check keeps comparing presentation rows to body records 1:1.
-    byDetail: new Map(),
-    // entityId -> Set<detailKey> index: a mass-depart evict burst used to scan the
-    // whole byDetail map per released row.
-    byDetailOwner: new Map(),
+    // The leaf owns its identity even when a saved entity id is reissued.
+    // Keep the actual detail records together for motion and appearance writes.
+    byDetail: new Map(),       // leaf -> record
+    byDetailOwner: new Map(),  // entityId -> Set<record>
     // Authors that carry only stamped detail records (no asteroidInstanceBody base record).
     unbasedDetailOwners: new Set(),
     appearanceQueue: new Set(),
@@ -543,22 +541,23 @@ function markOwnerRecordsDirty(pool, entityId, fallbackRecord = null) {
   if (!pool || pool.disposed || entityId == null) return false;
   const base = pool.byEntity.get(entityId)?.record || fallbackRecord;
   if (base) markAsteroidRecordDirty(base);
-  const keys = pool.byDetailOwner.get(entityId);
-  if (keys) {
-    for (const key of keys) markAsteroidRecordDirty(pool.byDetail.get(key)?.record);
+  const details = pool.byDetailOwner.get(entityId);
+  // Table motion, tumble and visibility can all signal this root before a
+  // single submission. New leaves mark themselves when they join.
+  if (details && details.dirtyPass !== rockPosePass) {
+    for (const record of details) markAsteroidRecordDirty(record);
+    details.dirtyPass = rockPosePass;
   }
-  return !!base || !!keys?.size;
+  return !!base || !!details?.size;
 }
 
 function reclassifyEntityDetailBuckets(pool, entityId) {
-  if (!pool || pool.disposed || entityId == null) return;
-  const keys = pool.byDetailOwner.get(entityId);
-  if (!keys) return;
-  for (const key of keys) {
-    const detail = pool.byDetail.get(key);
-    if (!detail?.bucket) continue;
-    detail.bucket.reclassify = true;
-    detail.bucket.dirtyRecords.clear();
+  const details = pool.byDetailOwner.get(entityId);
+  if (!details) return;
+  for (const { bucket } of details) {
+    if (bucket.reclassify) continue;
+    bucket.reclassify = true;
+    bucket.dirtyRecords.clear();
   }
 }
 
@@ -575,13 +574,10 @@ function refreshClassifiedAsteroidDirty(pool, records, includeRenderDirty) {
 
 function primaryTableRecord(pool, entityId, baseRecord) {
   if (baseRecord) return baseRecord;
-  const keys = pool.byDetailOwner.get(entityId);
-  if (!keys || keys.size === 0) return null;
+  const details = pool.byDetailOwner.get(entityId);
+  if (!details) return null;
   let first = null;
-  for (const key of keys) {
-    const owned = pool.byDetail.get(key);
-    const record = owned?.record;
-    if (!record) continue;
+  for (const record of details) {
     if (!first) first = record;
     if (record.ownerRoot && record.ownerRoot[ROCK_APPEARANCE] === record) return record;
   }
@@ -678,11 +674,11 @@ function adoptPoolLeaf(pool, entity, ownerRoot, leaf, detail) {
     // The pool parks leaf.visible=false for the life of the record, so a LOD-hidden detail
     // leaf keeps its "would draw" state in poolLeafVisible (hlod writes it instead of visible).
     if (info.poolLeafVisible === undefined) info.poolLeafVisible = leaf.visible !== false;
-    record.detailKey = `${entity.id}#${leaf.uuid}`;
-    pool.byDetail.set(record.detailKey, { bucket, record });
-    let ownerKeys = pool.byDetailOwner.get(entity.id);
-    if (!ownerKeys) pool.byDetailOwner.set(entity.id, ownerKeys = new Set());
-    ownerKeys.add(record.detailKey);
+    record.detailKey = leaf.uuid;
+    pool.byDetail.set(leaf, record);
+    let details = pool.byDetailOwner.get(entity.id);
+    if (!details) pool.byDetailOwner.set(entity.id, details = new Set());
+    details.add(record);
   } else {
     pool.byEntity.set(entity.id, { bucket, record });
   }
@@ -714,15 +710,14 @@ export function registerAsteroidBaseLeaf(pool, entity, ownerRoot) {
   if (!pool.byEntity.has(entity.id)) {
     adopted = adoptPoolLeaf(pool, entity, ownerRoot, leaf, false);
   }
-  // Stamped detail children share geometry+material across every rock of their kind — each
-  // pools into its own keyed chunk under an `entityId#leafUuid` detail record.
+  // A detail follows its own finish into a keyed draw, even without a pooled base.
   if (typeof ownerRoot.traverse === 'function') {
     ownerRoot.traverse((child) => {
       const ud = child && child.userData;
       if (!ud || ud.asteroidInstanceDetail !== true || ud.asteroidInstanceAdopted === true) return;
       // A retired-bucket direct-draw fallback clears the adopted flag but keeps the record —
       // re-registration must not duplicate it.
-      if (pool.byDetail.has(`${entity.id}#${child.uuid}`)) return;
+      if (pool.byDetail.has(child)) return;
       adoptPoolLeaf(pool, entity, ownerRoot, child, true);
     });
   }
@@ -740,8 +735,7 @@ export function isBorrowedAsteroidInstanceResource(object) {
   ));
 }
 
-function releasePoolRecord(pool, bucket, record) {
-  unbindAppearance(record);
+function releasePoolRecord(bucket, record) {
   const index = bucket.records.indexOf(record);
   if (index >= 0) bucket.records.splice(index, 1);
   const bridge = bucket.retiring;
@@ -766,28 +760,27 @@ function releasePoolRecord(pool, bucket, record) {
     else bridge.mesh.count = last;
     if (last === 0) bridge.mesh.visible = false;
   }
-  const leaf = record.leaf;
-  if (leaf) {
-    rockMember.delete(leaf);
-    const ud = leaf.userData;
-    if (record.detail === true) {
-      leaf.visible = !ud || ud.poolLeafVisible !== false;
-      if (ud) delete ud.poolLeafVisible;
-    } else {
-      leaf.visible = true;
-    }
-    if (ud) ud.asteroidInstanceAdopted = false;
+  bucket.dirtyRecords.delete(record);
+  bucket.releaseDirty = true;
+  detachRockLeaf(record);
+}
+
+function detachRockLeaf(record) {
+  if (record.ownerRoot[ROCK_APPEARANCE] === record) {
+    record.appearanceQueue.delete(record);
+    delete record.ownerRoot[ROCK_APPEARANCE];
   }
   record.active = false;
   record.slot = -1;
-  bucket.dirtyRecords.delete(record);
-  bucket.releaseDirty = true;
-}
-
-function unbindAppearance(record) {
-  if (record.ownerRoot[ROCK_APPEARANCE] !== record) return;
-  record.appearanceQueue.delete(record);
-  delete record.ownerRoot[ROCK_APPEARANCE];
+  const { leaf } = record;
+  if (!leaf) return;
+  rockMember.delete(leaf);
+  const data = leaf.userData;
+  leaf.visible = !record.detail || data?.poolLeafVisible !== false;
+  if (data) {
+    if (record.detail) delete data.poolLeafVisible;
+    data.asteroidInstanceAdopted = false;
+  }
 }
 
 export function releaseAsteroidInstancesForEntity(pool, entityId, ownerRoot = null) {
@@ -795,21 +788,20 @@ export function releaseAsteroidInstancesForEntity(pool, entityId, ownerRoot = nu
   let released = false;
   const owned = pool.byEntity.get(entityId);
   if (owned && (!ownerRoot || owned.record.ownerRoot === ownerRoot)) {
-    releasePoolRecord(pool, owned.bucket, owned.record);
+    releasePoolRecord(owned.bucket, owned.record);
     pool.byEntity.delete(entityId);
     released = true;
   }
-  const ownedKeys = pool.byDetailOwner.get(entityId);
-  if (ownedKeys) {
-    for (const key of ownedKeys) {
-      const ownedDetail = pool.byDetail.get(key);
-      if (!ownedDetail || (ownerRoot && ownedDetail.record.ownerRoot !== ownerRoot)) continue;
-      ownedKeys.delete(key);
-      releasePoolRecord(pool, ownedDetail.bucket, ownedDetail.record);
-      pool.byDetail.delete(key);
+  const details = pool.byDetailOwner.get(entityId);
+  if (details) {
+    for (const record of details) {
+      if (ownerRoot && record.ownerRoot !== ownerRoot) continue;
+      details.delete(record);
+      releasePoolRecord(record.bucket, record);
+      pool.byDetail.delete(record.leaf);
       released = true;
     }
-    if (!ownerRoot || ownedKeys.size === 0) pool.byDetailOwner.delete(entityId);
+    if (!details.size) pool.byDetailOwner.delete(entityId);
   }
   if (pool.byDetailOwner.has(entityId) && !pool.byEntity.has(entityId)) pool.unbasedDetailOwners.add(entityId);
   else if (!pool.byDetailOwner.has(entityId)) pool.unbasedDetailOwners.delete(entityId);
@@ -828,51 +820,30 @@ export function rekeyAsteroidInstanceEntity(pool, oldId, newId) {
   if (!pool || pool.disposed || oldId == null || newId == null || oldId === newId) return false;
   const owned = pool.byEntity.get(oldId);
   if (!owned) return false;
-  pool.byEntity.delete(oldId);
   if (pool.byEntity.has(newId)) {
-    // The new id already owns a different leaf's record — this one can never be reached through
-    // its entity again. Splice it out like a release so it cannot pin its mesh tree forever,
-    // and drop the orphaned entity's detail records alongside it.
-    releasePoolRecord(pool, owned.bucket, owned.record);
-    releaseEntityDetailRecords(pool, oldId);
+    // A successor already owns the destination. Retire every predecessor leaf.
+    releaseAsteroidInstancesForEntity(pool, oldId);
     return false;
   }
+  pool.byEntity.delete(oldId);
   owned.record.entityId = newId;
   owned.record.poseFrame = -1;
   pool.byEntity.set(newId, owned);
-  // Detail records ride the same entity id under their `oldId#leaf` composite keys.
-  const ownedKeys = pool.byDetailOwner.get(oldId);
-  if (ownedKeys) {
+  const details = pool.byDetailOwner.get(oldId);
+  if (details) {
     pool.byDetailOwner.delete(oldId);
-    let newKeys = pool.byDetailOwner.get(newId);
-    if (!newKeys) pool.byDetailOwner.set(newId, newKeys = new Set());
-    for (const key of ownedKeys) {
-      const ownedDetail = pool.byDetail.get(key);
-      if (!ownedDetail) continue;
-      pool.byDetail.delete(key);
-      ownedDetail.record.entityId = newId;
-      ownedDetail.record.detailKey = `${newId}#${ownedDetail.record.leaf && ownedDetail.record.leaf.uuid}`;
-      pool.byDetail.set(ownedDetail.record.detailKey, ownedDetail);
-      newKeys.add(ownedDetail.record.detailKey);
+    const next = pool.byDetailOwner.get(newId);
+    if (!next) pool.byDetailOwner.set(newId, details);
+    else next.dirtyPass = -1;
+    for (const record of details) {
+      record.entityId = newId;
+      next?.add(record);
     }
   }
   markOwnerRecordsDirty(pool, newId, owned.record);
   pool.unbasedDetailOwners.delete(oldId);
   pool.unbasedDetailOwners.delete(newId);
   return true;
-}
-
-function releaseEntityDetailRecords(pool, entityId) {
-  const ownedKeys = pool.byDetailOwner.get(entityId);
-  if (!ownedKeys) return;
-  pool.byDetailOwner.delete(entityId);
-  for (const key of ownedKeys) {
-    const ownedDetail = pool.byDetail.get(key);
-    if (!ownedDetail) continue;
-    releasePoolRecord(pool, ownedDetail.bucket, ownedDetail.record);
-    pool.byDetail.delete(key);
-  }
-  if (!pool.byEntity.has(entityId)) pool.unbasedDetailOwners.delete(entityId);
 }
 
 export function invalidateAsteroidInstancePool(pool, entityId = null) {
@@ -1378,11 +1349,8 @@ function flushRockAppearance(pool) {
   try {
     for (const record of pool.appearanceQueue) {
       if (!record.detail) updateDrawnAppearance(record);
-      const keys = pool.byDetailOwner.get(record.entityId);
-      if (keys) for (const key of keys) {
-        const detail = pool.byDetail.get(key)?.record;
-        if (detail) updateDrawnAppearance(detail);
-      }
+      const details = pool.byDetailOwner.get(record.entityId);
+      if (details) for (const detail of details) updateDrawnAppearance(detail);
     }
   } finally {
     for (const owner of _appearanceTouchedOwners) commitDynamicBufferOwner(owner, owner.mesh.count);
@@ -1624,8 +1592,8 @@ export function resolveAsteroidInstanceEntityId(pool, object, instanceId) {
   const record = bucket.retiring?.mesh === object ? bucket.retiring.instanceRecords[instanceId]
     : bucket.mesh === object ? bucket.submittedRecords[instanceId] : null;
   if (!record) return null;
-  const owned = record.detail ? pool.byDetail.get(record.detailKey) : pool.byEntity.get(record.entityId);
-  return owned?.record === record ? record.entityId : null;
+  const owned = record.detail ? pool.byDetail.get(record.leaf) : pool.byEntity.get(record.entityId)?.record;
+  return owned === record ? record.entityId : null;
 }
 
 // Use the exact pose the player can see, including the outgoing draw during
@@ -1679,17 +1647,11 @@ export function asteroidInstanceMembership(pool, entityId) {
 // Detail-only geology (the authored-skin path has no base asteroidInstanceBody) still draws
 // through keyed instance records. Report those submissions separately from base membership.
 export function asteroidInstanceDetailSubmission(pool, entityId) {
-  const keys = pool && !pool.disposed && pool.byDetailOwner instanceof Map
-    ? pool.byDetailOwner.get(entityId) : null;
-  let registeredCount = 0;
+  const details = pool && !pool.disposed ? pool.byDetailOwner?.get(entityId) : null;
+  const registeredCount = details?.size || 0;
   let submittedCount = 0;
-  if (keys) {
-    for (const key of keys) {
-      const owned = pool.byDetail.get(key);
-      if (!owned) continue;
-      registeredCount += 1;
-      if (owned.bucket.submittedRecords[owned.record.slot] === owned.record) submittedCount += 1;
-    }
+  if (details) for (const record of details) {
+    if (record.bucket.submittedRecords[record.slot] === record) submittedCount++;
   }
   return {
     entityId,
@@ -1703,22 +1665,7 @@ export function asteroidInstanceDetailSubmission(pool, entityId) {
 export function clearAsteroidInstancePool(pool) {
   if (!pool || pool.disposed) return;
   for (const bucket of pool.buckets) {
-    for (const record of bucket.records) {
-      unbindAppearance(record);
-      record.active = false;
-      record.slot = -1;
-      const leaf = record.leaf;
-      if (!leaf) continue;
-      if (record.detail === true) {
-        const ud = leaf.userData;
-        leaf.visible = !ud || ud.poolLeafVisible !== false;
-        if (ud) delete ud.poolLeafVisible;
-      } else {
-        leaf.visible = true;
-      }
-      rockMember.delete(leaf);
-      if (leaf.userData) leaf.userData.asteroidInstanceAdopted = false;
-    }
+    for (const record of bucket.records) detachRockLeaf(record);
     bucket.records.length = 0;
     bucket.submittedRecords.length = 0;
     bucket.reclassify = true;

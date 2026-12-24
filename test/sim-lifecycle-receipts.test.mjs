@@ -147,13 +147,15 @@ test('worker death replay retires only the previous occupant root after id reuse
   oldRoot.userData.presentationOccupantGeneration = 42;
   nextRoot.userData.presentationOccupantGeneration = 43;
   scene.add(oldRoot);
-  const oldDetail = { ownerRoot: oldRoot, leaf: new THREE.Group(), detail: true };
-  const nextDetail = { ownerRoot: nextRoot, leaf: new THREE.Group(), detail: true };
-  const bucket = { records: [oldDetail, nextDetail] };
+  const bucket = { records: [], dirtyRecords: new Set() };
+  const oldDetail = { ownerRoot: oldRoot, leaf: new THREE.Group(), detail: true, bucket };
+  const nextDetail = { ownerRoot: nextRoot, leaf: new THREE.Group(), detail: true, bucket };
+  bucket.records.push(oldDetail, nextDetail);
   const pool = {
     byEntity: new Map(),
-    byDetailOwner: new Map([[id, new Set(['old', 'next'])]]),
-    byDetail: new Map([['old', { bucket, record: oldDetail }], ['next', { bucket, record: nextDetail }]]),
+    byDetailOwner: new Map([[id, new Set(bucket.records)]]),
+    byDetail: new Map(bucket.records.map(record => [record.leaf, record])),
+    unbasedDetailOwners: new Set([id]),
   };
   const owner = {
     state: { mode: 'flight', entities: new Map([[id, next]]) },
@@ -184,8 +186,10 @@ test('worker death replay retires only the previous occupant root after id reuse
   assert.deepEqual(owner._despawnDisposeQueue, [oldRoot]);
   assert.equal(owner._meshesVersion, 1);
   assert.equal(owner._meshReconcileDirty, true);
-  assert.deepEqual(bucket.records, [nextDetail]);
-  assert.deepEqual([...pool.byDetailOwner.get(id)], ['next']);
+  assert.ok(bucket.records.length === 1 && bucket.records[0] === nextDetail);
+  const retained = pool.byDetailOwner.get(id);
+  assert.ok(retained.size === 1 && retained.has(nextDetail));
+  assert.ok(pool.byDetail.size === 1 && pool.byDetail.get(nextDetail.leaf) === nextDetail);
 
   scene.add(nextRoot);
   owner._meshes.set(id, nextRoot);

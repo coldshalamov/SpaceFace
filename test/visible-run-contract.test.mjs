@@ -197,12 +197,12 @@ test('an asteroid submitted only through authored detail instances counts as dra
   });
   const detailRecord = { entityId: 10, detail: true, leaf: { userData: {} }, slot: 0 };
   const bucket = { entityIds: [10], submittedRecords: [detailRecord], records: [detailRecord] };
-  const detailKey = '10#detail';
+  detailRecord.bucket = bucket;
   const pool = {
     disposed: false,
     byEntity: new Map(),
-    byDetail: new Map([[detailKey, { bucket, record: detailRecord }]]),
-    byDetailOwner: new Map([[10, new Set([detailKey])]]),
+    byDetail: new Map([[detailRecord.leaf, detailRecord]]),
+    byDetailOwner: new Map([[10, new Set([detailRecord])]]),
   };
   const census = updateStreamingCensus({ state, meshes: state.render.meshes, scene: null, _asteroidInstancePool: pool }, 10);
   assert.equal(census.solidUndrawn600, 0, 'detail-only authored geology is drawn by its submitted instances');
