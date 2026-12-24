@@ -159,7 +159,7 @@ import {
   stepAwardLight,
   struckSide,
   masslineEnvelopeReading,
-  masslineInstrumentReadout,
+  masslineInstrumentLoad,
   masslineInstrumentVisible,
   openingInstructionSolo,
   alertVoiceChannel,
@@ -176,7 +176,8 @@ import { openingQuiet } from '../onboarding/openingQuiet.js';
 import { requestUiFrame } from './uiFrameClock.js';
 import { createMarkerCanvas, paintFlightMarkers, masslineMarkRecord } from './markerCanvas.js';
 import {
-  createHudLeanInputs, createHudLeanView, captureHudFrameInputs, captureHudContextInputs,
+  createHudLeanInputs, createHudLeanView, captureHudContextInputs, hudFlightSpeed,
+  captureHudReadoutInputs, captureHudTargetInputs, captureHudTrackerInputs,
   HUD_FAMILY, HUD_SLOT, HUD_QUANTA, HUD_MISSING, quantiseHudInput,
 } from './hudLeanInputs.js';
 import { heldPower } from '../systems/powerVerbs.js';
@@ -2259,7 +2260,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       if (receiptGeometryRects.q) {
         receiptGeometryRects.q.delete('.sf-tell.is-on');
         receiptGeometryRects.q.delete('.sf-stuntcall:not([hidden])');
-        receiptGeometryRects.q.delete('#alerts .sf-alert:not([hidden])');
         receiptGeometryRects.q.delete('.sf-caption.show, .sf-toast:not(.sf-toast--out)');
         receiptGeometryRects.q.delete('.sf-crun, .sf-sj__col');
       }
@@ -2604,19 +2604,16 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   // so a full arc is the rating the line fails at. It turns to the danger colour where the rope
   // itself sings (masslineTetherStatus: LINE_ENVELOPE.warnRatio, on any line that can part), the
   // same point as the LINE pill and the tether:nearBreak cue.
-  function updateTetherFeedback(tether, latching, ml) {
-    if (latching && tether) {
-      const status = masslineTetherStatus(tether);
-      threatRing.tether = status.warn ? 'strain' : 'latched';
-      setAttr(root, 'data-tether', threatRing.tether);
-      const working = ml && Number.isFinite(ml.load) ? ml.load : 0;
-      const load = Math.max(0, Math.min(1, Math.max(working, masslineEnvelopeReading(tether))));
+  function updateTetherFeedback(tether, view) {
+    if (view.tetherLatching) {
+      const envelope = masslineEnvelopeReading(tether);
+      threatRing.tether = envelope >= LINE_ENVELOPE.warnRatio ? 'strain' : 'latched';
+      const load = Math.min(1, Math.max(masslineInstrumentLoad(tether), envelope));
       threatRing.load = Math.round(load * 670) / 670;
-      return;
+    } else {
+      threatRing.load = 0;
+      threatRing.tether = view.tetherActive === 2 ? 'ready' : 'idle';
     }
-    threatRing.load = 0;
-    const selected = state.masslineAcquisition && state.masslineAcquisition.selected;
-    threatRing.tether = selected && selected.status === 'ready' ? 'ready' : 'idle';
     setAttr(root, 'data-tether', threatRing.tether);
   }
 
@@ -3118,12 +3115,12 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     return String(Math.round(Math.atan2(b.y - ay, b.x - ax) * 180 / Math.PI));
   }
 
-  function targetPixelRadius(pos, worldRadius, center, entity) {
+  function targetPixelRadius(pos, worldRadius, center, entity, offScreen = worldRadius * 3) {
     targetRadiusWorld.x = pos.x + worldRadius;
     targetRadiusWorld.y = 0;
     targetRadiusWorld.z = pos.z;
     const edge = projections.project(targetRadiusWorld, targetRadiusScreen, entity, worldRadius);
-    if (!edge.onScreen) return worldRadius * 3;
+    if (!edge.onScreen) return offScreen;
     return Math.max(1, Math.abs(edge.x - center.x));
   }
 
@@ -3293,6 +3290,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   // All selected-target instruments consume this frame's single identity and sensor projection.
   const frameContact = {};
   let framePlayer = null;
+  let frameSpeed = 0;
   const selectionWorld = { x: 0, y: 0, z: 0 };
   let selectionAnchor = null;
 
@@ -3414,12 +3412,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   const CONTACT_MARK_RANGE_SQ = 900 * 900;
   // The marks are plain records the marker canvas paints from; no element takes a write.
   const contactMarkRecs = Array.from({ length: CONTACT_MARK_POOL }, () => ({ x: 0, y: 0, relation: 'neutral', shape: 'square', variant: '' }));
-  const contactMarkNear = Array.from({ length: CONTACT_MARK_POOL }, () => ({ e: null, d2: 0 }));
-  const contactMarkClass = {};
-  const contactMarkWorld = { x: 0, y: 0, z: 0 };
-  const contactMarkScreen = { x: 0, y: 0, onScreen: false };
-  const contactMarkEdgeWorld = { x: 0, y: 0, z: 0 };
-  const contactMarkEdgeScreen = { x: 0, y: 0, onScreen: false };
   const threatHalo = createThreatHalo(root, ctx.bus);
   const flightMarkerSource = {
     root,
@@ -4254,7 +4246,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }
     return null;
   }
-  function contactCrunElementLean() {
+  function roundPanelElement() {
     if (contactCrunEl) {
       if (contactCrunEl.isConnected !== false
         && (contactCrunEl.parentNode === leftContext || contactCrunEl.parentNode === root)) return contactCrunEl;
@@ -4269,16 +4261,13 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     contactCrunEl = leanCrunInChildren(leftContext) || leanCrunInChildren(root);
     return contactCrunEl;
   }
-  function roundPanelElement() {
-    return contactCrunElementLean();
-  }
 
   // HUD-FRAME-BREADTH: which contacts earn a mark is decided by the 'contact-marks' scheduler
   // job at 15 Hz into the spec pool below; the transforms are still written every frame so
   // the marks track presented hulls at the render rate. The census scan and classification
   // never run more than 15 times a second.
-  const contactMarkSpecs = [];
-  for (let i = 0; i < CONTACT_MARK_POOL; i++) contactMarkSpecs.push({ e: null, cls: null });
+  const contactMarkNear = [];
+  const contactMarkSpecs = Array.from({ length: CONTACT_MARK_POOL }, () => ({ e: null, life: null, cls: {} }));
   let contactMarkSpecCount = 0;
 
   function contactMarkLifeLost() {
@@ -4293,38 +4282,40 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     contactMarkSpecCount = 0;
     const p = framePlayer;
     if (!p || !p.pos || !helpers.worldToScreen) return;
-    const selectedId = targetTruth.selectedId;
-    let n = 0;
+    // Keep the nearest rows in census order on ties, then classify directly into
+    // the retained specs. Census rows are borrowed only for this solve.
+    const near = contactMarkNear;
     for (const row of contactCensus(state, p).rows) {
-      const e = row.e;
       const d2 = row.distSq;
       if (d2 > CONTACT_MARK_RANGE_SQ) continue;
-      let at = n < CONTACT_MARK_POOL ? n : CONTACT_MARK_POOL - 1;
-      if (n >= CONTACT_MARK_POOL && d2 >= contactMarkNear[at].d2) continue;
-      if (n < CONTACT_MARK_POOL) n += 1;
-      while (at > 0 && contactMarkNear[at - 1].d2 > d2) {
-        contactMarkNear[at].e = contactMarkNear[at - 1].e;
-        contactMarkNear[at].d2 = contactMarkNear[at - 1].d2;
-        at -= 1;
+      let at = near.length;
+      if (at === CONTACT_MARK_POOL) {
+        at--;
+        if (d2 >= near[at].distSq) continue;
       }
-      contactMarkNear[at].e = e;
-      contactMarkNear[at].d2 = d2;
+      while (at > 0 && near[at - 1].distSq > d2) {
+        near[at] = near[at - 1];
+        at--;
+      }
+      near[at] = row;
     }
-    for (let i = 0; i < n && contactMarkSpecCount < CONTACT_MARK_POOL; i++) {
-      const e = contactMarkNear[i].e;
-      classifyContact(state, e, contactMarkClass, { selectedId });
-      if (!contactMarkClass.living || !contactMarkClass.observed || contactMarkClass.selected) continue;
-      const spec = contactMarkSpecs[contactMarkSpecCount++];
+    const opts = { selectedId: targetTruth.selectedId };
+    for (const { e } of near) {
+      const spec = contactMarkSpecs[contactMarkSpecCount];
+      const cls = classifyContact(state, e, spec.cls, opts);
+      if (!cls.living || !cls.observed || cls.selected) continue;
       spec.e = e;
       spec.life = e.occupantGeneration;
-      spec.cls = Object.assign(spec.cls || (spec.cls = {}), contactMarkClass);
+      contactMarkSpecCount++;
     }
+    near.length = 0;
   }
 
+  const markClipRects = [];
   function paintContactMarks(p, selectedId, effectiveId) {
     if (!p || !p.pos || !helpers.worldToScreen || !contactMarkSpecCount) { hideContactMarks(0); return; }
     const panelObstacles = objectiveEdgeObstacles();
-    const markClipRects = [];
+    markClipRects.length = 0;
     if (panelObstacles.left) markClipRects.push(panelObstacles.left);
     if (panelObstacles.right) markClipRects.push(panelObstacles.right);
     if (panelObstacles.orrery) markClipRects.push(panelObstacles.orrery);
@@ -4347,11 +4338,13 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       if (!e || (effectiveId != null && e.id === effectiveId) || e.id === selectedId) continue;
       const anchor = presentedEntityAnchor(e);
       if (!anchor) continue;
-      contactMarkWorld.x = anchor.x; contactMarkWorld.y = 0; contactMarkWorld.z = anchor.z;
-      const c = projections.project(contactMarkWorld, contactMarkScreen, e);
+      const c = projectTargetCenter(anchor, e);
       if (!c.onScreen) continue;
-      const edge = projectPresentedHudAnchor(state, projections, e, contactMarkEdgeWorld, contactMarkEdgeScreen, Number(e.radius) || 8);
-      const px = edge.onScreen ? Math.max(1, Math.abs(edge.x - c.x)) : 0;
+      // A registered root has already supplied its presented pose. Legacy
+      // bodies without a meshes map may still carry a separate local mesh.
+      const edgeAnchor = anchor === e.pos && e.mesh
+        ? readPresentedWorldPosition(state, e, presentedAnchorWorld) : anchor;
+      const px = targetPixelRadius(edgeAnchor, Number(e.radius) || 8, c, e, 0);
       const markX = c.x;
       const markY = c.y - px - 11;
       if (pointInHudPanels(markX, markY, markClipRects, 14) || pointInHudPanels(c.x, c.y, markClipRects, 8)) continue;
@@ -4911,7 +4904,6 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       id: entity.id,
       el, lampEl, iffIcon, glyphEl, nameEl, nameTextEl, stateEl, tierEl, distEl, speedEl,
       detailEl: null,
-      attached: false,
       stamp: 0,
       // Last value written to each field. A write happens only when one of these changes.
       name: '', iffColor: '', icon: '', glyph: '', stateWord: '', stateCls: '',
@@ -5087,7 +5079,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     const player = state.entities && typeof state.entities.get === 'function'
       ? state.entities.get(state.playerId)
       : null;
-    const locked = !!(state.player && state.player.targetId != null);
+    const targetId = state.player?.targetId;
     const swarmRound = hudLeanView.swarmGlass;
     if (!player || !player.pos) {
       mountContactRoster(rightDock, elOverview, minimap.el, false);
@@ -5095,9 +5087,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }
     const playerTeam = player.team;
 
-    const targetId = state.player?.targetId;
     const roster = {
-      locked, pinned: state.settings?.ui?.overviewOpen === true,
+      locked: targetId != null, pinned: state.settings?.ui?.overviewOpen === true,
       fight: root.getAttribute('data-hud-attention') === 'fight',
       opening: openingQuiet(state), eligibleContactCount: 1,
     };
@@ -5121,23 +5112,19 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     const cinder = limit && !swarmRound && trackedId != null && state.missions?.active?.find(m =>
       m.id === trackedId && m.storyTag === CINDER_TAG && m.destSectorId === state.world?.currentSectorId);
     const consider = (e, precalc = null) => {
-      if (!e || !e.alive || e === player) return;
-      // A live Swarm round lists the fight, not the campaign's set dressing: an Adventure world
-      // work site (relay cradle, cargo brace…) beside the arena is not a thing to shoot, line or
-      // work from here, and its roster row leaked "FIELD COIL CRADLE — Select CARGO BRACE first"
-      // over a Swarm round (SWARM-LEAK-01).
-      if (swarmRound && isWorldSiteWorkTargetEntity(e)) return;
-      const isShip = verbAcceptsType('target', e.type); // PQ-015: shared ship|drone membership
-      const isWreck = isWreckLike(e);
-      if (!isShip && !isWreck) return;
-      if (!e.pos) return;
-
+      if (!e || !e.alive || e === player || !e.pos) return;
       const dx = precalc ? precalc.dx : e.pos.x - player.pos.x;
       const dz = precalc ? precalc.dz : e.pos.z - player.pos.z;
       const dist = precalc ? Math.sqrt(precalc.distSq) : Math.hypot(dx, dz);
       // Retention band: a listed contact stays listed to 5500 so a ship riding the 5200 line
       // does not pop its roster row (and shift the target panel) every 5 Hz sample.
       if (dist > 5200 && !(dist <= 5500 && _knownContactIds.has(e.id))) return;
+
+      // Nearby Adventure work sites have no role in a Swarm fight.
+      if (swarmRound && isWorldSiteWorkTargetEntity(e)) return;
+      const isShip = verbAcceptsType('target', e.type); // PQ-015: shared ship|drone membership
+      const isWreck = isWreckLike(e);
+      if (!isShip && !isWreck) return;
 
       const hostile = precalc ? precalc.hostile : isHostileToPlayer(e, playerTeam, state);
       curIds.add(e.id);
@@ -5216,50 +5203,36 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     _overviewEmptyAllowedAt = nowMs + 1500;
     setDisplay(elOverview, true, 'flex');
 
-    // --- keyed reconcile -------------------------------------------------------------------
-    // Pass 1: stamp the rows that survive into this sample, so stale rows can be dropped BEFORE
-    // any reordering (index comparisons below must see only live rows).
+    // Bind once per id. A new sample updates the retained rows in place.
+    const order = _overviewOrder;
+    order.length = visibleCount;
     overviewStamp++;
     let retained = 0;
-    for (let i = 0; i < visibleCount; i++) {
-      const rec = overviewRows.get(contacts[i].e.id);
-      if (rec) { rec.stamp = overviewStamp; retained++; }
-    }
-    if (overviewRows.size > retained) {
-      for (const rec of overviewRows.values()) {
-        if (rec.stamp === overviewStamp) continue;
-        if (rec.attached) { elOverview.removeChild(rec.el); rec.attached = false; }
-        overviewRows.delete(rec.id);
-      }
-    }
-
-    // Pass 2: create only what is new and write only what changed.
-    const order = _overviewOrder;
-    order.length = 0;
     for (let i = 0; i < visibleCount; i++) {
       const c = contacts[i];
       let rec = overviewRows.get(c.e.id);
       if (!rec) {
         rec = createOverviewRow(c.e);
-        rec.stamp = overviewStamp;
         overviewRows.set(rec.id, rec);
       }
+      if (rec.stamp !== overviewStamp) retained++;
+      rec.stamp = overviewStamp;
       syncOverviewRow(rec, c, playerTeam, player, targetId);
-      order.push(rec);
+      order[i] = rec.el;
     }
 
-    // Pass 3: ordering. Check first (a pure read) so the steady state performs zero DOM moves;
-    // a genuine reorder or insert re-appends the whole run, and appendChild MOVES a live node
-    // rather than recreating it.
-    let inOrder = true;
-    for (let i = 0; i < visibleCount; i++) {
-      if (elOverview.children[i] !== order[i].el) { inOrder = false; break; }
-    }
-    if (!inOrder) {
-      for (let i = 0; i < visibleCount; i++) {
-        elOverview.appendChild(order[i].el);
-        order[i].attached = true;
+    // Remove departures before comparing seats. Insertions and promotions
+    // shift their neighbours automatically, leaving unchanged rows mounted.
+    if (overviewRows.size > retained) {
+      for (const rec of overviewRows.values()) {
+        if (rec.stamp === overviewStamp) continue;
+        elOverview.removeChild(rec.el);
+        overviewRows.delete(rec.id);
       }
+    }
+    for (let i = 0; i < visibleCount; i++) {
+      const at = elOverview.children[i];
+      if (at !== order[i]) elOverview.insertBefore(order[i], at || null);
     }
 
     const overflow = formatOverflow(omitted);
@@ -5372,17 +5345,24 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   // every reading, range included: under lean the next run may be far away.
   let leanCardSlow = false;
   function targetCardLeanDue() {
-    if (!targetPanelSlowDue) {
-      if (hudLeanView.swarmGlass && targetPanel.el.style.display === 'none') return false;
-      if (!frameContact.subject && !targetPanel.holdingLoss && targetPanel.el.style.display === 'none') return false;
-      const live = hudLeanView.targetStatusLive === true || targetPanel.holdingLoss;
-      const moved = hudLean.changed(HUD_FAMILY.TARGET_CARD);
-      if (!leanFamilyDue(HUD_FAMILY.TARGET_CARD, live)) return false;
-      leanCardSlow = moved || !live;
+    const view = hudLeanView;
+    if (!targetPanelSlowDue && targetPanel.el.style.display === 'none'
+      && (view.swarmGlass || (!frameContact.subject && !targetPanel.holdingLoss))) return false;
+    view.targetId = frameContact.subjectId;
+    view.targetGunId = frameContact.engaged ? targetTruth.effectiveGunTargetId : null;
+    view.targetDivergent = targetTruth.divergent === true;
+    captureHudTargetInputs(hudLean, state, framePlayer, frameContact.subject, view);
+    if (targetPanelSlowDue) {
+      hudLean.ran(HUD_FAMILY.TARGET_CARD);
+      leanCardSlow = true;
       return true;
     }
+    const statuses = view.targetId != null && state.combat?.entities?.[String(view.targetId)]?.statuses;
+    let live = targetPanel.holdingLoss;
+    if (statuses && typeof statuses === 'object') for (const key in statuses) { live = true; break; }
+    if (!hudLean.due(HUD_FAMILY.TARGET_CARD, live)) return false;
+    leanCardSlow = !live || hudLean.changed(HUD_FAMILY.TARGET_CARD);
     hudLean.ran(HUD_FAMILY.TARGET_CARD);
-    leanCardSlow = true;
     return true;
   }
   const targetPanelTask = hudTasks.register('target-card', () => {
@@ -5394,7 +5374,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     targetPanelSlowDue = false;
     paintTargetPanel(tgtId, target, hudLeanView.targetSurrendered, slow);
   }, { hz: HUD_RATES.targetCard, priority: 3 });
-  const overviewTask = hudTasks.register('contact-roster', () => { updateOverview(); }, { hz: HUD_RATES.contactRoster, priority: 1 });
+  const overviewTask = hudTasks.register('contact-roster', updateOverview, { hz: HUD_RATES.contactRoster, priority: 1 });
   // The two remaining DOM families (the `slow` and `overlayTick` gates below) answer to metronome
   // jobs in the shared frame scheduler: a scheduled job can never run more often than its wanted
   // hz, so at low frame rates both families stay bounded instead of collapsing into every-frame DOM
@@ -5404,33 +5384,30 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   let overlayPassElapsed = 0;
   const slowPassTask = hudTasks.register('hud-slow-pass', () => { slowPassArmed = true; }, { hz: HUD_RATES.readouts });
   const overlayPassTask = hudTasks.register('hud-overlay-pass', () => { overlayPassArmed = true; }, { hz: HUD_RATES.overlayGeometry });
-  // HUD-FRAME-BREADTH: the slow numeric
-  // block splits into three small jobs — readouts, mission tracker, context row — so each pays
-  // only its own cost inside the shared frame-task budget. Contact marks solve at their own rate
-  // while their transforms keep being written every frame.
-  const readoutsTask = hudTasks.register('hud-readouts', () => {
-    runSlowReadouts();
-  }, { hz: HUD_RATES.readouts });
+  const readoutsTask = hudTasks.register('hud-readouts', runSlowReadouts, { hz: HUD_RATES.readouts });
   const missionTrackerTask = hudTasks.register('mission-tracker', () => {
     runMissionTrackerTick();
   }, { hz: HUD_RATES.missionTracker });
-  const contextRowTask = hudTasks.register('context-row', () => {
-    runContextRowTick();
-  }, { hz: HUD_RATES.contextRow });
+  const contextRowTask = hudTasks.register('context-row', runContextRowTick, { hz: HUD_RATES.contextRow });
   let rankContacts = true;
   hudTasks.register('contact-marks', () => {
     rankContacts = true;
   }, { hz: HUD_RATES.contactMarks });
 
-  // The bodies below are the exact statements the `slow` gate used to run inline; the jobs
-  // call them so the same writes land on the scheduler's cadence inside its budget.
-
   function runSlowReadouts() {
-    updateFlightCargoBarFamily();
+    const v = hudLeanView;
+    const index = state.entityIndex;
+    v.contactVersion = index && Number.isFinite(index.version) ? index.version
+      : (state.entityList && Number.isFinite(state.entityList.length) ? state.entityList.length : -1);
+    v.viewportW = typeof window !== 'undefined' ? window.innerWidth : 0;
+    v.viewportH = typeof window !== 'undefined' ? window.innerHeight : 0;
+    v.temporaryCircuit = temporaryCircuit;
+    v.heldPower = heldPower(state);
+    captureHudReadoutInputs(hudLean, state, framePlayer, v);
+    if (leanFamilyDue(HUD_FAMILY.CARGO_BAR)) updateFlightCargoBar();
     forkInstrument.update(state);
     ionStormHud.update();
-    const p = state.entities && typeof state.entities.get === 'function'
-      ? state.entities.get(state.playerId) : null;
+    const p = framePlayer;
     // Lean: the power rail's ordnance read (bindings, rail model, presentation) runs while a
     // socket is live (cooldown, held, firing, running) or when its inputs moved; a settled rail
     // keeps the 2 Hz safety refresh. The per-frame cluster pass (speed, drift, flashes) is untouched.
@@ -5441,8 +5418,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     }
     overrunId = p ? overrunHazardId(state, p) : null;
     overrunPos = overrunId != null ? (state.entities.get(overrunId)?.pos || null) : null;
-    if (!p) return;
-    runSlowTetherBlock(p);
+    if (p) runSlowTetherBlock(p);
   }
 
   // The family gate: true when the family's inputs moved, its own animation is live, or its safety refresh came.
@@ -5470,10 +5446,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     if (leanFamilyDue(HUD_FAMILY.READOUTS)) paintSlowTetherReadouts(hudAttention);
   }
 
-  function paintSlowTetherReadouts(resolvedAttention) {
+  function paintSlowTetherReadouts(hudAttention) {
     const tether = state.player?.tether?.active ? state.player.tether : state.player?.remoteMassline;
-    const hudAttention = resolvedAttention !== undefined
-      ? resolvedAttention : resolveHudAttention(state, { lastPlayerHullHitAt });
     setAttr(root, 'data-hud-attention', hudAttention);
     if (document.body && document.body.dataset) {
       setAttr(document.body, 'data-hud-attention', hudAttention);
@@ -5525,6 +5499,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   let leanTrackerWp = null;
   function runMissionTrackerTick(force = false) {
     speakPlottedRouteTeach(state, ctx.bus);
+    captureHudTrackerInputs(hudLean, state, framePlayer, frameSpeed);
     // The teach line above is an event and always runs; the tracker's text, dial and
     // details repaint when position, speed, nav, missions or the clock second moved (2 Hz floor).
     {
@@ -5644,8 +5619,10 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // Only this task consumes the receipt and prompt inputs. Sample at its
     // turn, including an immediate request after a card or deck change.
     const v = hudLeanView;
-    v.alertCards = alertsEl ? laneCardSignature(alertsEl, 'sf-alert', null) : 0;
-    v.toastCards = toastsLaneEl ? laneCardSignature(toastsLaneEl, 'sf-toast', 'sf-toast--out') : 0;
+    const alerts = scanLane(alertsEl, 'sf-alert');
+    const toasts = scanLane(toastsLaneEl, 'sf-toast');
+    v.alertCards = alerts & 0xffffff;
+    v.toastCards = toasts & 0xffffff;
     v.externalCaptions = externalFlightCaptions.size;
     v.captionShown = !!(caption && !caption.hidden && caption.classList.contains('show'));
     v.tellsLive = liveTellCount;
@@ -5661,8 +5638,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // receipt-lane content is live.
     // Count cards, not children: the Stage keeps its flow column (and the watchlist and live
     // region) mounted in both lanes, so a child count read an empty lane as busy forever.
-    const laneBusy = (toastsLaneEl && liveToastEls(toastsLaneEl).length > 0)
-      || (alertsEl && liveAlertEls(alertsEl).length > 0)
+    const laneBusy = ((alerts | toasts) & LANE_BUSY) !== 0
       || v.externalCaptions > 0 || v.captionShown;
     receiptIdleSlowTicks = laneBusy ? 0 : receiptIdleSlowTicks + 1;
     if (laneBusy) {
@@ -5787,11 +5763,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   ]);
   // The hiding itself is one stylesheet rule keyed on body.sf-swarm-glance (styles/crucible.css,
   // one selector per class above — test/swarm-glance-chrome.test.mjs keeps the two lists equal).
-  // This pass only moves the class when the answer changes. It used to walk the six live class
-  // collections on every tick and write inline display:none; the browser re-collects a live list
-  // after any DOM change and a fight changes the DOM every frame, so that was six whole-document
-  // walks per tick (0.45 ms of every fight frame). The rule also covers a panel that mounts
-  // mid-fight in the same frame it appears, which the polling pass could miss by a tick.
+  // One class change also covers future mounts without polling the document.
   let lastSwarmGlance = null;
   function syncSwarmGlanceChrome(active) {
     const want = !!active;
@@ -5812,12 +5784,9 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     hudUnsubscribers.push(ctx.bus.on('save:restoring', clearSwarmHud));
   }
 
-  // ---------------------------------------------------------------------------------------------
-  // Lean presentation (track D): input capture and the per-family gates. Every helper here is
-  // ---------------------------------------------------------------------------------------------
   // The yaw flightBearingAngle measures a stern-view bearing against, in degrees.
   function leanCameraYawDeg() {
-    return flightViewYaw(state, state.entities?.get?.(state.playerId)) * 180 / Math.PI;
+    return flightViewYaw(state, framePlayer) * 180 / Math.PI;
   }
   function captureLeanFrame(p, frameDt) {
     hudLean.tick(frameDt);
@@ -5840,39 +5809,19 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     // One code for what the tether readout paints: latched, acquisition ready, or idle.
     v.tetherActive = latching ? 1 : (selected && selected.status === 'ready' ? 2 : 0);
     v.tetherLatching = latching;
-    updateTetherFeedback(tether, latching, latching ? masslineInstrumentReadout(tether) : null);
+    updateTetherFeedback(tether, v);
 
     v.tetherTarget = latching ? (tether.targetId ?? tether) : (selected || null);
     v.swarmGlass = isSwarmGlass(state);
-    const index = state.entityIndex;
-    v.contactVersion = index && Number.isFinite(index.version) ? index.version
-      : (state.entityList && Number.isFinite(state.entityList.length) ? state.entityList.length : -1);
-    v.viewportW = typeof window !== 'undefined' ? window.innerWidth : 0;
-    v.viewportH = typeof window !== 'undefined' ? window.innerHeight : 0;
-    v.temporaryCircuit = temporaryCircuit;
-    // The card's subject is engagedContactReadout's (targetPanel.js): the live selection, else the
-    // hull the guns are on when the Massline owns fire control. Same rule, read here without the
-    // row text so a gun-target switch or a divergence flip is a change on the card's own clock.
     framePlayer = p;
     const truth = projectTargetTruth(state, targetTruth);
     projectHudContact(state, truth, frameContact);
-    const { selection, subject: target, engaged } = frameContact;
+    const selection = frameContact.selection;
     selectionAnchor = selection ? presentedEntityAnchorPos(state, selection, selectionWorld) : null;
-    v.targetId = frameContact.subjectId;
-    v.targetGunId = engaged ? truth.effectiveGunTargetId : null;
-    v.targetDivergent = truth.divergent === true;
     v.targetSurrendered = isSurrenderedContact(selection);
-    // Timed statuses on the subject (the card's condition chips count them down).
-    let statusLive = false;
-    const subjectId = v.targetId;
-    const combatRuntime = subjectId != null && state.combat && state.combat.entities
-      ? state.combat.entities[String(subjectId)] : null;
-    const statuses = combatRuntime && combatRuntime.statuses;
-    if (statuses && typeof statuses === 'object') for (const _k in statuses) { statusLive = true; break; }
-    v.targetStatusLive = statusLive;
-    v.heldPower = heldPower(state);
-    v.tellsLive = liveTellCount;
-    captureHudFrameInputs(hudLean, state, p, target, v);
+    frameSpeed = hudFlightSpeed(p);
+    hudLean.put(HUD_SLOT.speedText, Math.round(frameSpeed));
+    hudLean.put(HUD_SLOT.tellsLiveCount, liveTellCount);
     if (leanFamilyDue(HUD_FAMILY.FLIGHT_TEXT)) {
       setAttr(root, 'data-speed', String(hudLean.values[HUD_SLOT.speedText]));
     }
@@ -5884,14 +5833,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   function leanGlocDue(fraction, active) {
     hudLean.put(HUD_SLOT.glocFraction, quantiseHudInput(fraction, HUD_QUANTA.glocFraction));
     hudLean.put(HUD_SLOT.glocActive, active ? (fraction > 0 ? 2 : 1) : 0);
-    if (!hudLean.due(HUD_FAMILY.GLOC)) return false;
-    hudLean.ran(HUD_FAMILY.GLOC);
-    return true;
-  }
-  function updateFlightCargoBarFamily() {
-    if (!hudLean.due(HUD_FAMILY.CARGO_BAR)) return;
-    hudLean.ran(HUD_FAMILY.CARGO_BAR);
-    updateFlightCargoBar();
+    return leanFamilyDue(HUD_FAMILY.GLOC);
   }
   {
     // Inputs the record cannot read cheaply arrive as events: each bumps its family's version.
@@ -6028,12 +5970,13 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
 
     // ORRERY Cluster: ordnance on the readouts scheduler job, speed/drift every frame; its own
     // change detection means a settled frame writes nothing.
+    const flashReduced = getFlashReduced() || !!state.settings?.video?.flashReduce;
     if (orreryCluster) {
       orreryCluster.update(state, p, false,
         Number.isFinite(dt) && dt > 0 ? dt : frameDt, isMotionReduced,
-        getFlashReduced() || state.settings?.video?.flashReduce === true, objectiveEdgeBoxes);
+        flashReduced, objectiveEdgeBoxes);
     }
-    updateAwardLight(p, isMotionReduced, getFlashReduced() || state.settings?.video?.flashReduce === true);
+    updateAwardLight(p, isMotionReduced, flashReduced);
     travelVectorHud.update(p);
 
     // Safety alerts stay live independently of the visual instrument owner.
@@ -6051,7 +5994,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       // 2 wu/s so a stationary ship shows nothing (never animates at rest).
       {
         const vel = p.vel;
-        const spd = vel ? Math.hypot(vel.x, vel.z) : 0;
+        const spd = frameSpeed;
         const wantA = spd > 2 ? 0.9 : 0;
         _proAlpha += (wantA - _proAlpha) * (1 - Math.exp(-6 * frameDt));
         if (_proAlpha <= 0.02 || !helpers.worldToScreen || !p.pos) {
@@ -6129,7 +6072,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
 
     // --- Target Arcs: update every frame for smooth 3D tracking ---
     updateTargetBars();
-    flightMarkerSource.reducedMotion = isMotionReduced || getFlashReduced() || !!(state.settings && state.settings.video && state.settings.video.flashReduce);
+    flightMarkerSource.reducedMotion = isMotionReduced || flashReduced;
     paintFlightMarkers(markerCanvas, flightMarkerSource);
 
   }
@@ -6526,8 +6469,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       && (nowMs - refreshFlightTextObstacleSnapshot._rootCache.at < 100)
       ? refreshFlightTextObstacleSnapshot._rootCache : null;
     if (!cachedSnap) {
-      const groups = rootGroups.map(([owner, selector]) => [owner, Array.from(queryReceiptGeometry(root, selector))]);
-      const stunt = Array.from(queryReceiptGeometry(document, '.sf-stuntcall:not([hidden])'));
+      const groups = rootGroups.map(([owner, selector]) => [owner, queryReceiptGeometry(root, selector)]);
+      const stunt = queryReceiptGeometry(document, '.sf-stuntcall:not([hidden])');
       cachedSnap = { root, at: nowMs, groups, stunt };
       if (canCacheSnap) refreshFlightTextObstacleSnapshot._rootCache = cachedSnap;
     }
@@ -6775,7 +6718,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
     const queries = receiptGeometryRects.q || (receiptGeometryRects.q = new Map());
     let hit = queries.get(selector);
     if (!hit) {
-      queries.set(selector, hit = Array.from(keptGeometryQuery(scope, selector)));
+      queries.set(selector, hit = keptGeometryQuery(scope, selector));
     }
     return hit;
   }
@@ -6852,68 +6795,55 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   }
   function keptEl(scope, selector) { return keptQueryList(scope, selector)[0] || null; }
 
-  // Lane children are walked live rather than kept: membership changes every placement pass
-  // and the walk itself is the cheap part (no selector matching).
-  // Cards shown through the Stage door sit one level down, in the slot's .sf-stage__flow column
-  // inside the lane (stage.js flowFor): #toasts > .sf-stage__flow > .sf-toast. A walk of the
-  // lane's own children alone found no receipts in the live game, so the solver never seated
-  // the lane and its default spot printed the cards over the instrument cluster.
-  function liveLaneChildren(host, cls, rejectCls, out = [], depth = 0) {
-    const kids = host && host.children;
-    if (kids) {
-      for (let i = 0; i < kids.length; i++) {
-        const el = kids[i];
-        const list = el.classList;
-        if (!list) continue;
-        if (list.contains(cls)) {
-          if (!(rejectCls && list.contains(rejectCls))) out.push(el);
-        } else if (depth === 0 && list.contains('sf-stage__flow')) {
-          liveLaneChildren(el, cls, rejectCls, out, 1);
+  // The same walk supplies layout membership or the context tick's signature.
+  // Stage cards live one level below the lane in .sf-stage__flow. Keep three
+  // counts (all, visible, framed) and a separate occupancy bit: a hidden toast
+  // can still reserve space, a fading one cannot. Hidden alerts never do.
+  const LANE_BUSY = 1 << 24;
+  function scanLane(host, cls, cards = null, nested = false) {
+    const kids = host?.children;
+    if (!kids) return 0;
+    let total = 0, live = 0, framed = 0, busy = 0;
+    for (let i = 0; i < kids.length; i++) {
+      const el = kids[i];
+      const list = el.classList;
+      if (!list) continue;
+      if (list.contains(cls)) {
+        const seated = cls === 'sf-toast' ? !list.contains('sf-toast--out') : !el.hidden;
+        if (cards) {
+          if (seated) cards.push(el);
+          continue;
         }
+        total++;
+        if (seated) busy = LANE_BUSY;
+        if (seated && !el.hidden && el.style?.visibility !== 'hidden') live++;
+        if (!el.hidden && list.contains('sf-stage__item')) framed++;
+      } else {
+        const isFrame = !cards && list.contains('sf-stage__item');
+        if (isFrame && !el.hidden) framed++;
+        if (nested || !list.contains('sf-stage__flow')) continue;
+        const inner = scanLane(el, cls, cards, true);
+        busy |= inner & LANE_BUSY;
+        if (isFrame) continue;
+        total += inner & 255;
+        live += (inner >>> 8) & 255;
+        framed += (inner >>> 16) & 255;
       }
     }
-    return out;
-  }
-  // Allocation-free card signature for the lean context-row input: the same walk as
-  // liveLaneChildren (lane children plus one level into the Stage's .sf-stage__flow column), so a
-  // card mounted through the Stage door counts. Folds every card, the live ones (not fading out,
-  // not hidden) and the Stage-framed ones into one number: an arrival, a departure, a fade-out or
-  // a hide is a change on the context row's next tick.
-  function laneCardSignature(host, cls, rejectCls, depth = 0) {
-    const kids = host && host.children;
-    let total = 0;
-    let live = 0;
-    let framed = 0;
-    if (kids) {
-      for (let i = 0; i < kids.length; i++) {
-        const el = kids[i];
-        const list = el.classList;
-        if (!list) continue;
-        if (list.contains(cls)) {
-          total++;
-          if (!(rejectCls && list.contains(rejectCls)) && !el.hidden
-            && !(el.style && el.style.visibility === 'hidden')) live++;
-          if (list.contains('sf-stage__item') && !el.hidden) framed++;
-        } else if (list.contains('sf-stage__item')) {
-          if (!el.hidden) framed++;
-        } else if (depth === 0 && list.contains('sf-stage__flow')) {
-          const inner = laneCardSignature(el, cls, rejectCls, 1);
-          total += inner & 0xff;
-          live += (inner >>> 8) & 0xff;
-          framed += (inner >>> 16) & 0xff;
-        }
-      }
-    }
-    return (Math.min(total, 0xff)) | (Math.min(live, 0xff) << 8) | (Math.min(framed, 0xff) << 16);
+    return busy | Math.min(total, 255) | (Math.min(live, 255) << 8) | (Math.min(framed, 255) << 16);
   }
   function liveToastEls(host) {
     host = host || toastsLaneEl || (typeof document !== 'undefined' ? document.getElementById?.('toasts') : null);
-    return liveLaneChildren(host, 'sf-toast', 'sf-toast--out');
+    const cards = [];
+    scanLane(host, 'sf-toast', cards);
+    return cards;
   }
   function liveAlertEls(host) {
     host = host || (typeof alertsEl !== 'undefined' && alertsEl)
       || (typeof document !== 'undefined' ? document.getElementById?.('alerts') : null);
-    return liveLaneChildren(host, 'sf-alert').filter((el) => !el.hidden);
+    const cards = [];
+    scanLane(host, 'sf-alert', cards);
+    return cards;
   }
   // The Swarm callout column mounts and unmounts with rounds: keep it while connected and
   // re-ask at most every 250 ms while absent, the same contract as the round panel look-up.
@@ -6968,15 +6898,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       case '.sf-caption.show, .sf-toast:not(.sf-toast--out)':
         return keptQueryList(scope, '.sf-caption')
           .filter((el) => el.classList.contains('show')).concat(liveToastEls());
-      case '.sf-toast:not(.sf-toast--out)':
-        return liveToastEls(scope === document ? null : scope);
-      case '.sf-alert:not([hidden])':
-      case '#alerts .sf-alert:not([hidden])':
-        return liveAlertEls(selector.startsWith('#alerts') ? null : scope);
       case '.sf-crun, .sf-sj__col':
         return [roundPanelElement(), swarmColumnElement()].filter(Boolean);
-      case '.sf-mt-details:not([hidden])':
-        return keptQueryList(scope, '.sf-mt-details').filter((el) => !el.hidden);
       case '#race-tape[data-options-open="true"] .race-tape-actions, .sf-mt-details:not([hidden])': {
         const out = keptQueryList(scope, '.race-tape-actions')
           .filter((el) => el.closest('#race-tape')?.dataset?.optionsOpen === 'true');
@@ -7223,7 +7146,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       restoreAlertLanePlacement(lane);
       return;
     }
-    const alertCards = liveLaneChildren(lane, 'sf-alert').filter((el) => !el.hidden);
+    const alertCards = liveAlertEls(lane);
     const nowMs = (typeof performance !== 'undefined' && typeof performance.now === 'function')
       ? performance.now() : Date.now();
     const quickSig = `${w}x${h}|${mobileFlight ? 1 : 0}|${shortSwarm ? 1 : 0}|${runFlight ? 1 : 0}|${alertCards.length}|${alertCards[0]?.getAttribute?.('class') ?? alertCards[0]?.className ?? ''}|${alertCards[0]?.hidden ? 1 : 0}`;
@@ -7679,7 +7602,7 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       return;
     }
     const lane = layout.receipt;
-    const receiptCards = liveLaneChildren(laneRoot, 'sf-toast', 'sf-toast--out');
+    const receiptCards = liveToastEls(laneRoot);
     const activeReceipt = receiptCards[0] || null;
     const captionVisible = caption && !caption.hidden && caption.classList.contains('show');
     if (activeReceipt !== lastReceiptObstacle || captionVisible !== lastCaptionObstacleVisible) {

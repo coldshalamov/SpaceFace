@@ -1,27 +1,9 @@
-// HUD input record (lean presentation, track D step D1).
-//
-// The flight HUD used to run every family of its frame — reticle transform, G-LOC vignette,
-// readouts, target card, cargo bar, power rail, mission tracker, context row, doctrine tells —
-// whenever its clock fired, even when nothing it shows had changed. Each family already compared
-// its DOM writes, so a settled frame wrote nothing, but it still paid the work that decides there
-// is nothing to write: projections, string formatting, model reads, rail scans.
-//
-// The HUD fills ONE reused Float64Array each frame with the inputs its
-// families read, quantised to what a pixel can show. Every family owns a contiguous slice of that
-// array and remembers the slice it last painted from. A family runs only when:
-//   - its slice differs from the slice it last painted from (a dirty bit), or
-//   - its own animation is live (fades, timers, cooldowns, a held line), or
-//   - it was invalidated (resize, settings, rebind, save restore, run end, returning from hidden),
-//   - or, for families whose output also depends on state the record cannot see cheaply (text
-//     built from missions, bindings, prices, hostile ranges), its quiet age reached maxQuietS.
-// That last rule is the same bounded safety refresh the HUD already used for idle receipt
-// placement: a missed input is stale for at most a moment, never forever.
-//
-// Integrators and edge detectors (the g-lag spring, G-LOC build-up, the shield-collapse edge,
-// the recoil bloom decay, hull-hit tracking, kill-feed timers, safety alerts) are NOT families:
-// they step every frame on raw values in hud.js. Only painting is gated here.
-//
-// Pure: no DOM, no THREE, no wall clock. The HUD advances the record's clock with its own frame dt.
+// Each HUD job samples its own slice immediately before comparing against
+// the last paint. A changed value, running animation, explicit invalidation,
+// or maxQuietS deadline wakes that job. A quiet timeout covers information
+// such as mission text or prices that costs too much to sample speculatively.
+// Frame-rate motion, hit detection and timers keep stepping independently.
+// All clocks advance by the HUD's visible frame dt.
 
 /** Quantisation steps, in the units each family paints. */
 export const HUD_QUANTA = Object.freeze({
@@ -192,7 +174,7 @@ export function createHudLeanSlice(capture) {
 }
 
 /**
- * The record. `values` is refilled every frame; `painted` holds, per slot, the value its family
+ * The record. `values` is refilled before each family runs; `painted` holds, per slot, the value its family
  * last ran from. `clock` is the HUD's own elapsed seconds (frame dt), so quiet ages are
  * deterministic and stop while the HUD is hidden.
  */
@@ -290,30 +272,34 @@ export function createHudLeanInputs() {
   return record;
 }
 
-/**
- * Fill the record's shared inputs from state, the player, the selected target and the HUD's own
- * view (`view` carries what only the HUD knows: reticle element, tether, viewport, lane counts).
- * The live HUD samples the context row on its own tick. Callers taking
- * a complete snapshot can fill both groups together.
- */
+// Batch readers can capture the whole HUD. Flight samples each group at the
+// existing job's turn, immediately before comparing it with its last paint.
 export function captureHudLeanInputs(record, state, player, target, view) {
   captureHudFrameInputs(record, state, player, target, view);
   captureHudContextInputs(record, view);
 }
 
 export function captureHudFrameInputs(record, state, player, target, view) {
+  const speed = hudFlightSpeed(player);
+  record.put(HUD_SLOT.speedText, Math.round(speed));
+  captureHudReadoutInputs(record, state, player, view);
+  captureHudTargetInputs(record, state, player, target, view);
+  captureHudTrackerInputs(record, state, player, speed);
+  record.put(HUD_SLOT.tellsLiveCount, view.tellsLive | 0);
+}
+
+export function hudFlightSpeed(player) {
+  const vel = player?.vel;
+  return vel ? Math.hypot(Number(vel.x) || 0, Number(vel.z) || 0) : 0;
+}
+
+export function captureHudReadoutInputs(record, state, p, view) {
   const S = HUD_SLOT;
   const Q = HUD_QUANTA;
-  const p = player || null;
-  const pl = (state && state.player) || null;
-
+  const pl = state?.player;
   // READOUTS
   record.put(S.hull, p ? fractionOf(p.hull, p.hullMax) : HUD_MISSING);
   record.putQ(S.heat, pl ? (pl.heat || 0) : 0, Q.fraction);
-  const vx = p && p.vel ? Number(p.vel.x) || 0 : 0;
-  const vz = p && p.vel ? Number(p.vel.z) || 0 : 0;
-  const speed = Math.hypot(vx, vz);
-  record.put(S.speedText, Math.round(speed));
   record.put(S.autoFire, state && state.input && state.input.autoFire ? 1 : 0);
   record.put(S.tetherActive, Number(view.tetherActive) || 0);
   record.put(S.tetherLatching, view.tetherLatching ? 1 : 0);
@@ -331,27 +317,6 @@ export function captureHudFrameInputs(record, state, player, target, view) {
   const actionMask = hudActionMask(state && state.input && state.input.actions);
   record.put(S.readoutActions, actionMask);
   record.put(S.readoutObjectives, record.values[S.objectivesVersion]);
-
-  // TARGET_CARD
-  const t = target || null;
-  record.put(S.targetId, record.intern(view.targetId));
-  record.put(S.targetAlive, t ? (t.alive === false ? 0 : 1) : HUD_MISSING);
-  record.put(S.targetHull, t ? fractionOf(t.hull, t.hullMax) : HUD_MISSING);
-  record.put(S.targetShield, t ? fractionOf(t.shield, t.shieldMax) : HUD_MISSING);
-  record.put(S.targetArmor, t ? fractionOf(t.armor, t.armorMax) : HUD_MISSING);
-  if (t && t.pos && p && p.pos) {
-    const dx = (Number(t.pos.x) || 0) - (Number(p.pos.x) || 0);
-    const dz = (Number(t.pos.z) || 0) - (Number(p.pos.z) || 0);
-    record.putQ(S.targetRange, Math.hypot(dx, dz), Q.range);
-    record.putQ(S.targetBearing, Math.atan2(dz, dx) * 180 / Math.PI, Q.bearingDeg);
-  } else {
-    record.put(S.targetRange, HUD_MISSING);
-    record.put(S.targetBearing, HUD_MISSING);
-  }
-  record.put(S.targetSurrendered, view.targetSurrendered ? 1 : 0);
-  record.put(S.routeOwnsAttention, state && state.nav && state.nav.waypoint ? 1 : 0);
-  record.put(S.targetGunId, record.intern(view.targetGunId));
-  record.put(S.targetDivergent, view.targetDivergent ? 1 : 0);
 
   // CARGO_BAR
   const cargo = pl && pl.cargo;
@@ -376,7 +341,35 @@ export function captureHudFrameInputs(record, state, player, target, view) {
   record.put(S.railTetherActive, Number(view.tetherActive) || 0);
   record.put(S.railRunCode, runCode);
   record.put(S.railModeCode, modeCode);
+}
 
+export function captureHudTargetInputs(record, state, p, t, view) {
+  const S = HUD_SLOT;
+  const Q = HUD_QUANTA;
+  // TARGET_CARD
+  record.put(S.targetId, record.intern(view.targetId));
+  record.put(S.targetAlive, t ? (t.alive === false ? 0 : 1) : HUD_MISSING);
+  record.put(S.targetHull, t ? fractionOf(t.hull, t.hullMax) : HUD_MISSING);
+  record.put(S.targetShield, t ? fractionOf(t.shield, t.shieldMax) : HUD_MISSING);
+  record.put(S.targetArmor, t ? fractionOf(t.armor, t.armorMax) : HUD_MISSING);
+  if (t && t.pos && p && p.pos) {
+    const dx = (Number(t.pos.x) || 0) - (Number(p.pos.x) || 0);
+    const dz = (Number(t.pos.z) || 0) - (Number(p.pos.z) || 0);
+    record.putQ(S.targetRange, Math.hypot(dx, dz), Q.range);
+    record.putQ(S.targetBearing, Math.atan2(dz, dx) * 180 / Math.PI, Q.bearingDeg);
+  } else {
+    record.put(S.targetRange, HUD_MISSING);
+    record.put(S.targetBearing, HUD_MISSING);
+  }
+  record.put(S.targetSurrendered, view.targetSurrendered ? 1 : 0);
+  record.put(S.routeOwnsAttention, state && state.nav && state.nav.waypoint ? 1 : 0);
+  record.put(S.targetGunId, record.intern(view.targetGunId));
+  record.put(S.targetDivergent, view.targetDivergent ? 1 : 0);
+}
+
+export function captureHudTrackerInputs(record, state, p, speed) {
+  const S = HUD_SLOT;
+  const Q = HUD_QUANTA;
   // MISSION_TRACKER
   record.putQ(S.posX, p && p.pos ? p.pos.x : HUD_MISSING, Q.range);
   record.putQ(S.posZ, p && p.pos ? p.pos.z : HUD_MISSING, Q.range);
@@ -390,10 +383,8 @@ export function captureHudFrameInputs(record, state, player, target, view) {
   record.put(S.storyBeat, Number.isFinite(beat) ? beat : HUD_MISSING);
   const simTime = state ? Number(state.simTime) : NaN;
   record.put(S.simSecond, Number.isFinite(simTime) ? Math.floor(simTime) : HUD_MISSING);
-  record.put(S.trackerModeCode, modeCode);
-  record.put(S.trackerRunCode, runCode);
-
-  record.put(S.tellsLiveCount, view.tellsLive | 0);
+  record.put(S.trackerModeCode, modeCodeOf(state));
+  record.put(S.trackerRunCode, runCodeOf(state?.run));
 }
 
 export function captureHudContextInputs(record, view) {
@@ -420,7 +411,6 @@ export function createHudLeanView() {
     targetId: null,
     targetGunId: null,
     targetDivergent: false,
-    targetStatusLive: false,
     targetSurrendered: false,
     heldPower: null,
     alertCards: 0,

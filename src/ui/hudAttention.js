@@ -630,12 +630,14 @@ export function masslineInstrumentVisible(tether) {
   return !!(tether && tether.active);
 }
 
+export function masslineInstrumentLoad(tether) {
+  return Number.isFinite(tether.load) ? Math.max(0, Math.min(1, tether.load))
+    : Number.isFinite(tether.strain) ? Math.max(0, Math.min(1, tether.strain)) : 0;
+}
+
 export function masslineInstrumentReadout(tether) {
   if (!masslineInstrumentVisible(tether)) return null;
-  const strain = Number.isFinite(tether.strain) ? Math.max(0, tether.strain) : 0;
-  const load = Number.isFinite(tether.load)
-    ? Math.max(0, Math.min(1, tether.load))
-    : Math.min(1, strain);
+  const load = masslineInstrumentLoad(tether);
   const length = Number.isFinite(tether.restLength)
     ? tether.restLength
     : (Number.isFinite(tether.length) ? tether.length : 0);
