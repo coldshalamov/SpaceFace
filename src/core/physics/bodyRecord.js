@@ -1,5 +1,5 @@
 // Body record layout and native operations shared by the owner, springs and sleep policy.
-import { bodyTranslation, bodyLinvel } from '../rapierBodyIO.js';
+import { bodyTranslation, bodyLinvel, bodyVelocityAtPoint } from '../rapierBodyIO.js';
 import { occupantGenerationOf } from '../entity.js';
 
 export const SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION = 1;
@@ -40,14 +40,8 @@ export function effectiveMass(rec) {
 }
 
 export function velocityAtPointInto(out, rec, point) {
-  if (rec.body && typeof rec.body.velocityAtPoint === 'function') {
-    const v = rec.body.velocityAtPoint(point);
-    out.x = finite(v.x);
-    out.y = rec.floorBody ? finite(v.y) : 0;
-    out.z = finite(v.z);
-    return out;
-  }
-  const v = bodyLinvel(rec.body);
+  const v = typeof rec.body?.velocityAtPoint === 'function'
+    ? bodyVelocityAtPoint(rec.body, point, out) : bodyLinvel(rec.body);
   out.x = finite(v.x);
   out.y = rec.floorBody ? finite(v.y) : 0;
   out.z = finite(v.z);

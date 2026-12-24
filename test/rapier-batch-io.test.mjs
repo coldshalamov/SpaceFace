@@ -7,7 +7,7 @@ import {
   BODY_ALL, BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE,
   RAW_BOX_PAYLOAD_BYTE_OFFSET, bindRapierBatchIO, rapierBatchIOAvailable, rapierBatchIOFor,
   readPlanar, writePlanar, bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
-  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
+  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel, applyBodyImpulse, bodyVelocityAtPoint,
 } from '../src/core/rapierBodyIO.js';
 
 const R = await loadRapierCompatRuntime();
@@ -318,5 +318,15 @@ test('single body reads and writes match the class boundary', () => {
     assert.deepEqual(bodyLinvel(right), { ...left.linvel() });
     assert.deepEqual(bodyAngvel(right), { ...left.angvel() });
     assert.deepEqual(snapshotBytes(b.world), snapshotBytes(a.world));
+    const at = { x: -3.2539, y: 1.754, z: 3.552 };
+    const read = {};
+    for (const wake of [false, true]) {
+      left.applyImpulse(v, wake); applyBodyImpulse(right, v, wake);
+      left.applyImpulseAtPoint(v, at, wake); applyBodyImpulse(right, v, wake, at);
+      assert.equal(bodyVelocityAtPoint(right, at, read), read);
+      assert.deepEqual(read, { ...left.velocityAtPoint(at) });
+      a.world.step(); b.world.step();
+      assert.ok(snapshotBytes(b.world).equals(snapshotBytes(a.world)), 'impulses keep the same native state');
+    }
   } finally { a.world.free(); b.world.free(); }
 });

@@ -20,7 +20,7 @@ import {
   PLANAR_VX, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
   setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
-  applyBodyImpulse, applyBodyTorqueImpulse, setBodyNextKinematicTranslation, setBodyType,
+  applyBodyImpulse, setBodyNextKinematicTranslation, setBodyType,
   wakeBody, sleepBody,
 } from './rapierBodyIO.js';
 import { ColumnVec3 } from './transformTable.js';
@@ -1000,7 +1000,7 @@ export class Sg02DynamicBodyOwner {
           applyYawTorqueImpulse(rec, { y: clampedTorqueY }, input);
         }
       } else {
-        rec.body.applyImpulseAtPoint(impulse, localPoint, true);
+        applyBodyImpulse(rec.body, impulse, true, localPoint);
       }
     } else {
       if (input.point) rec._playerOffCentreImpulsesCentred = (rec._playerOffCentreImpulsesCentred || 0) + 1;

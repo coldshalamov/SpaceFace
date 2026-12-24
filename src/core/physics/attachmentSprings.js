@@ -919,7 +919,7 @@ function applyCenterImpulse(rec, impulse) {
 function applyImpulseAtPoint(rec, impulse, point) {
   if (!rec || !rec.spec || !rec.spec.dynamic || !rec.body) return;
   if (recordTakesOffCentreImpulse(rec) && typeof rec.body.applyImpulseAtPoint === 'function') {
-    rec.body.applyImpulseAtPoint(impulse, floorBodyPointAtHeight(rec, point), true);
+    applyBodyImpulse(rec.body, impulse, true, floorBodyPointAtHeight(rec, point));
     return;
   }
   if (!recordTakesOffCentreImpulse(rec)) {

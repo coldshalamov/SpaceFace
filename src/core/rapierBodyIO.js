@@ -53,6 +53,7 @@ export const RAW_BOX_PAYLOAD_BYTE_OFFSET = 4;
 const REQUIRED_EXPORTS = [
   'memory',
   'rawrigidbodyset_rbAddForce', 'rawrigidbodyset_rbAddTorque',
+  'rawrigidbodyset_rbApplyImpulse', 'rawrigidbodyset_rbApplyImpulseAtPoint', 'rawrigidbodyset_rbVelocityAtPoint',
   'rawrigidbodyset_rbTranslation', 'rawrigidbodyset_rbRotation',
   'rawrigidbodyset_rbLinvel', 'rawrigidbodyset_rbAngvel',
   'rawrigidbodyset_rbSetTranslation', 'rawrigidbodyset_rbSetRotation',
@@ -81,16 +82,14 @@ export function bindRapierBatchIO(exports) {
 
 /** Batch I/O for the wasm instance that owns `world`, or null when unavailable. */
 export function rapierBatchIOFor(world) {
-  const ctor = world && world.constructor;
-  if (!ctor) return null;
-  if (ctor === lastWorldClass) { if (lastIO && world.bodies?.raw) WORLD_BY_RAW_SET.set(world.bodies.raw, world); return lastIO; }
-  const io = bindRapierBatchIO(rapierRawWasmExports(ctor));
-  if (io) { lastWorldClass = ctor; lastIO = io; if (world.bodies?.raw) WORLD_BY_RAW_SET.set(world.bodies.raw, world); }
+  const raw = world?.bodies?.raw;
+  const binding = raw && BODY_SET.get(raw);
+  if (binding && binding.world === world) return binding.io;
+  const io = world?.constructor ? bindRapierBatchIO(rapierRawWasmExports(world.constructor)) : null;
+  if (raw && io) BODY_SET.set(raw, { world, io });
   return io;
 }
-const WORLD_BY_RAW_SET = new WeakMap();
-let lastWorldClass = null;
-let lastIO = null;
+const BODY_SET = new WeakMap();
 
 export function rapierBatchIOAvailable(world) { return rapierBatchIOFor(world) !== null; }
 
@@ -148,13 +147,33 @@ function createBatchIO(X) {
   const PAYLOAD = RAW_BOX_PAYLOAD_BYTE_OFFSET >>> 2;
   const direct = layoutMatches(X, view, PAYLOAD);
 
-  // One scratch RawVector per instance, borrowed by rbSetLinvel / rbSetAngvel (they take a
-  // reference; the class path frees its own temporary afterwards). Never freed: one per instance.
-  const scratch = X.rawvector_new(0, 0, 0) >>> 0;
-  const scratchAt = (scratch >>> 2) + PAYLOAD;
-  const setScratch = direct
-    ? (x, y, z) => { const f = view(); f[scratchAt] = x; f[scratchAt + 1] = y; f[scratchAt + 2] = z; }
-    : (x, y, z) => { X.rawvector_set_x(scratch, x); X.rawvector_set_y(scratch, y); X.rawvector_set_z(scratch, z); };
+  // Each call borrows its inputs synchronously. An off-centre impulse
+  // needs both vectors live at once. Both belong to the wasm instance.
+  function vectorSlot() {
+    const ptr = X.rawvector_new(0, 0, 0) >>> 0;
+    const at = (ptr >>> 2) + PAYLOAD;
+    const set = direct
+      ? (x, y, z) => { const f = view(); f[at] = x; f[at + 1] = y; f[at + 2] = z; }
+      : (x, y, z) => { X.rawvector_set_x(ptr, x); X.rawvector_set_y(ptr, y); X.rawvector_set_z(ptr, z); };
+    return { ptr, set };
+  }
+  const { ptr: scratch, set: setScratch } = vectorSlot();
+  const point = vectorSlot();
+  function impulse(world, handle, v, wake, at) {
+    const set = rawBodySetPtr(world);
+    setScratch(v.x, v.y, v.z);
+    if (at) {
+      point.set(at.x, at.y, at.z);
+      X.rawrigidbodyset_rbApplyImpulseAtPoint(set, handle, scratch, point.ptr, wake);
+    } else X.rawrigidbodyset_rbApplyImpulse(set, handle, scratch, wake);
+  }
+  function velocityAtPoint(world, handle, at, out) {
+    setScratch(at.x, at.y, at.z);
+    const p = X.rawrigidbodyset_rbVelocityAtPoint(rawBodySetPtr(world), handle, scratch) >>> 0;
+    readVec(p, singleData, 0);
+    out.x = singleData[0]; out.y = singleData[1]; out.z = singleData[2];
+    return out;
+  }
 
   // Like the velocity setters, the control calls borrow a RawVector synchronously.
   // Keep the same f32 boundary without allocating a vector and registry entry per axis.
@@ -243,7 +262,7 @@ function createBatchIO(X) {
   function nextRotation(world, handle, q) {
     X.rawrigidbodyset_rbSetNextKinematicRotation(rawBodySetPtr(world), handle, q.x, q.y, q.z, q.w);
   }
-  return Object.freeze({ readPlanar, readRow, writePlanar, addPlaneForce, addYawTorque, nextTranslation, nextRotation, direct, scratchPtr: scratch });
+  return Object.freeze({ readPlanar, readRow, writePlanar, addPlaneForce, addYawTorque, impulse, velocityAtPoint, nextTranslation, nextRotation, direct, scratchPtr: scratch });
 }
 
 // Allocate one vector and one rotation, compare the payload read from memory against the raw
@@ -272,23 +291,23 @@ function layoutMatches(X, view, payload) {
 const singleHandle = new Float64Array(1);
 const singleData = new Float64Array(PLANAR_STRIDE);
 function singleIO(body) {
-  const world = WORLD_BY_RAW_SET.get(body.rawSet);
-  if (!world) throw new Error('rapierBodyIO: body has no registered world');
+  const binding = BODY_SET.get(body.rawSet);
+  if (!binding) throw new Error('rapierBodyIO: body has no registered world');
   singleHandle[0] = body.handle;
-  return world;
+  return binding;
 }
 function singleRead(body, mask, offset, rotation = false) {
-  const world = singleIO(body);
-  rapierBatchIOFor(world).readRow(world, singleHandle, 0, singleData, mask);
+  const { world, io } = singleIO(body);
+  io.readRow(world, singleHandle, 0, singleData, mask);
   const value = { x: singleData[offset], y: singleData[offset + 1], z: singleData[offset + 2] };
   if (rotation) value.w = singleData[offset + 3];
   return value;
 }
 function singleWrite(body, value, mask, offset, wake, rotation = false) {
-  const world = singleIO(body);
+  const { world, io } = singleIO(body);
   singleData[offset] = value.x; singleData[offset + 1] = value.y; singleData[offset + 2] = value.z;
   if (rotation) singleData[offset + 3] = value.w;
-  rapierBatchIOFor(world).writePlanar(world, singleHandle, 1, singleData, mask, wake);
+  io.writePlanar(world, singleHandle, 1, singleData, mask, wake);
 }
 export function bodyTranslation(body) { return singleRead(body, BODY_TRANSLATION, PLANAR_TX); }
 export function bodyRotation(body) { return singleRead(body, BODY_ROTATION, PLANAR_QX, true); }
@@ -298,9 +317,20 @@ export function setBodyTranslation(body, v, wake) { singleWrite(body, v, BODY_TR
 export function setBodyRotation(body, v, wake) { singleWrite(body, v, BODY_ROTATION, PLANAR_QX, wake, true); }
 export function setBodyLinvel(body, v, wake) { singleWrite(body, v, BODY_LINVEL, PLANAR_VX, wake); }
 export function setBodyAngvel(body, v, wake) { singleWrite(body, v, BODY_ANGVEL, PLANAR_WX, wake); }
-export function applyBodyImpulse(body, impulse, wake) { body.applyImpulse(impulse, wake); }
-export function applyBodyTorqueImpulse(body, torque, wake) { body.applyTorqueImpulse(torque, wake); }
-export function setBodyNextKinematicTranslation(body, v) { const world = singleIO(body); rapierBatchIOFor(world).nextTranslation(world, body.handle, v); }
+export function applyBodyImpulse(body, impulse, wake, point = null) {
+  const binding = BODY_SET.get(body.rawSet);
+  if (binding) binding.io.impulse(binding.world, body.handle, impulse, wake, point);
+  else if (point) body.applyImpulseAtPoint(impulse, point, wake);
+  else body.applyImpulse(impulse, wake);
+}
+export function bodyVelocityAtPoint(body, point, out) {
+  const binding = BODY_SET.get(body.rawSet);
+  return binding ? binding.io.velocityAtPoint(binding.world, body.handle, point, out) : body.velocityAtPoint(point);
+}
+export function setBodyNextKinematicTranslation(body, v) {
+  const { world, io } = singleIO(body);
+  io.nextTranslation(world, body.handle, v);
+}
 export function setBodyType(body, type, wake) { body.setBodyType(type, wake); }
 export function wakeBody(body) { body.wakeUp(); }
 export function sleepBody(body) { body.sleep(); }
