@@ -817,7 +817,8 @@ export class ContrailTrail {
       const slot = this._slot(i), s = slot * HISTORY_STRIDE;
       const back = corner - this._distance[slot];
       if (back >= YANK_TAPER_WU || this._state[s + 3] !== segment) break;
-      for (let c = 0; c < 3; c++) this._state[s + c] *= yankHeat(back);
+      const heat = yankHeat(back);
+      for (let c = 0; c < 3; c++) this._state[s + c] *= heat;
       this._dirtySamples = Math.max(this._dirtySamples, i + 1);
     }
     this._lineHeading = NaN;
@@ -1090,69 +1091,43 @@ export class ContrailTrail {
         }
       }
 
-      const record = (segment, stepX, stepZ, stepLen) => {
-        this._taperLeft = Math.max(0, this._taperLeft - stepLen);
+      // A break starts a separate segment without bridging the old burn.
+      // Measure turns on the raw bell track, never on the spin-offset path.
+      const dx = x - this._gateX;
+      const dy = y - this._gateY;
+      const dz = z - this._gateZ;
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      const restart = !this._live || !wasEmitting || dist > DISCONTINUITY_WU;
+      let gate = MIN_STEP_WU;
+      if (!restart && this._hasDir && dist > 1e-9) {
+        const turn = 1 - Math.max(-1, Math.min(1,
+          (dx / dist) * this._dirX + (dz / dist) * this._dirZ));
+        const bend = Math.max(0, Math.min(1, turn / CURVE_GATE_REF));
+        gate = MIN_STEP_WU * (1 - bend * (1 - CURVE_GATE_MIN_FRACTION));
+      }
+
+      // Below the gate the newest sample keeps its original position and age.
+      if (restart || dist >= gate) {
+        if (restart) {
+          this._hasDir = false;
+          this._lineHeading = NaN;
+          this._taperLeft = 0;
+        } else {
+          this._fillCurve(d, rx, y, rz, drive, boost, dash);
+          this._taperLeft = Math.max(0, this._taperLeft - dist);
+        }
+        // A tight turn inside _fillCurve can already have started a fresh stroke.
+        const segment = restart && this._live ? this._segmentId + 1 : this._segmentId;
         const heat = yankHeat(YANK_TAPER_WU - this._taperLeft);
         if (this._push(rx, y, rz, drive * heat, boost * heat, dash * heat, segment)) {
+          this._segmentId = segment;
           this._gateX = x; this._gateY = y; this._gateZ = z;
-          // Heading of the step just committed, on the RAW bell track. Used only to decide where
-          // the next sample is worth taking; it never moves a recorded point.
-          if (stepLen > 1e-9) {
-            this._dirX = stepX / stepLen;
-            this._dirZ = stepZ / stepLen;
+          if (!restart && dist > 1e-9) {
+            this._dirX = dx / dist;
+            this._dirZ = dz / dist;
             this._hasDir = true;
           }
-          // E5: the seam's motif advances with emission, never with a clock. The handoff is
-          // resolved once per frame in _resolveSeam, which latches its phase only when this is set.
           this._recorded = true;
-          return true;
-        }
-        return false;
-      };
-
-      if (this._live === 0) {
-        this._hasDir = false; this._lineHeading = NaN; this._taperLeft = 0;
-        record(this._segmentId, 0, 0, 0);
-      } else if (!wasEmitting) {
-        // A period with no burn is not part of the burn history, even when the ship barely moved.
-        // Start a disconnected segment rather than drawing a false bridge through that interval.
-        const nextSegment = this._segmentId + 1;
-        this._hasDir = false; this._lineHeading = NaN; this._taperLeft = 0;
-        if (record(nextSegment, 0, 0, 0)) this._segmentId = nextSegment;
-      } else {
-        const dx = x - this._gateX;
-        const dy = y - this._gateY;
-        const dz = z - this._gateZ;
-        const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-
-        if (dist > DISCONTINUITY_WU) {
-          // Keep old history in place and begin another segment at the new world position.
-          const nextSegment = this._segmentId + 1;
-          this._hasDir = false; this._lineHeading = NaN; this._taperLeft = 0;
-          if (record(nextSegment, 0, 0, 0)) this._segmentId = nextSegment;
-        } else {
-          // CURVATURE-AWARE SAMPLING. The step gate exists so a ship holding station cannot grind
-          // out a pile of samples in one spot. But a slow, hard turn also moves very little per
-          // frame, and a flat gate spent those frames recording nothing — so the tightest, most
-          // interesting part of a pivot came out as the straightest part of the line.
-          //
-          // The gate now shortens with how far the bell's heading has swung since the last recorded
-          // step, so detail lands where the line actually bends. Three properties keep this honest:
-          // the turn is read off the RAW bell track (never the helix-offset recorded point, so a
-          // spun hull samples exactly where an unspun one does), it can only ever ADD a sample, and
-          // the bell occupied it. _fillCurve adds the places a slow picture never saw.
-          let gate = MIN_STEP_WU;
-          if (this._hasDir && dist > 1e-9) {
-            const turn = 1 - Math.max(-1, Math.min(1,
-              (dx / dist) * this._dirX + (dz / dist) * this._dirZ));
-            const bend = Math.max(0, Math.min(1, turn / CURVE_GATE_REF));
-            gate = MIN_STEP_WU * (1 - bend * (1 - CURVE_GATE_MIN_FRACTION));
-          }
-          if (dist >= gate) {
-            this._fillCurve(d, rx, y, rz, drive, boost, dash);
-            record(this._segmentId, dx, dz, dist);
-          }
-          // Below the gate: do nothing. In particular, never move or rejuvenate sample 0.
         }
       }
     }

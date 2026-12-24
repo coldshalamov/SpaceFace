@@ -185,7 +185,6 @@ export class DriveForge {
   _hide(index) {
     this._shown[index] = 0;
     this._poses[index].makeScale(0, 0, 0);
-    this._publishCount();
   }
 
   _publishCount() {
@@ -223,35 +222,41 @@ export class DriveForge {
    */
   update(nozzle, aft, env, index = 0) {
     const slot = Number.isInteger(index) && index >= 0 && index < this.count ? index : 0;
-    if (!nozzle) {
-      this._hide(slot);
-      return;
-    }
+    this._writePose(nozzle, aft, slot, nozzle && this._setEnvelope(env));
+    this._publishCount();
+  }
 
-    // A forge is the live mouth of the current thruster. It must follow the current nozzle axis,
-    // never the tangent of recorded history. Pointing it at the history line recreates the false
-    // visual attachment — a horse-tail connector that bends toward wherever the ship used to be.
-    const hasNozzleAxis = Number.isFinite(nozzle.aftX)
-      && Number.isFinite(nozzle.aftZ)
-      && Math.hypot(nozzle.aftX, nozzle.aftY || 0, nozzle.aftZ) > 1e-6;
-    const aimX = hasNozzleAxis ? nozzle.aftX : aft && aft.x;
-    const aimY = hasNozzleAxis ? (nozzle.aftY || 0) : aft && aft.y;
-    const aimZ = hasNozzleAxis ? nozzle.aftZ : aft && aft.z;
-    const aimLen = Math.hypot(aimX || 0, aimY || 0, aimZ || 0);
-    if (!(aimLen > 1e-6)) {
-      this._hide(slot);
-      return;
+  // The bells share one envelope and one instance buffer. Settle every pose
+  // before choosing the transparent sort anchor or writing any instance.
+  updateNozzles(nozzles, count, env) {
+    const shown = count > 0 && this._setEnvelope(env);
+    for (let i = 0; i < this.count; i++) {
+      this._writePose(i < count ? nozzles[i] : null, null, i, shown);
     }
+    this._publishCount();
+  }
 
-    const drive = Math.max(0, Math.min(1.4, (env && env.drive) || 0));
-    const boost = Math.max(0, (env && env.boost) || 0);
+  _setEnvelope(env) {
+    const drive = Math.max(0, Math.min(1.4, env?.drive || 0));
     const u = this.material.uniforms;
     u.uDrive.value = drive;
-    u.uBoost.value = boost;
-
-    const throat = env && env.throatRadius != null ? env.throatRadius : 1.32;
+    u.uBoost.value = Math.max(0, env?.boost || 0);
+    const throat = env?.throatRadius ?? 1.32;
     u.uMouthRadius.value = throat * this.mouthScale;
     u.uAftRadius.value = throat * this.aftScale;
+    return drive > 0.004;
+  }
+
+  _writePose(nozzle, aft, slot, shown) {
+    if (!nozzle) return this._hide(slot);
+    // A live collar follows its nozzle, never the tangent of recorded history.
+    let aimX = nozzle.aftX, aimY = nozzle.aftY || 0, aimZ = nozzle.aftZ;
+    let aimLen = Number.isFinite(aimX) && Number.isFinite(aimZ) ? Math.hypot(aimX, aimY, aimZ) : 0;
+    if (!(aimLen > 1e-6)) {
+      aimX = aft?.x || 0; aimY = aft?.y || 0; aimZ = aft?.z || 0;
+      aimLen = Math.hypot(aimX, aimY, aimZ);
+      if (!(aimLen > 1e-6)) return this._hide(slot);
+    }
 
     const pose = this._pose;
     pose.position.set(nozzle.x, nozzle.y, nozzle.z);
@@ -261,12 +266,10 @@ export class DriveForge {
       nozzle.z + aimZ / aimLen,
     );
     pose.lookAt(this._aim);
-    const shown = drive > 0.004;
     pose.scale.setScalar(shown ? 1 : 0);
     pose.updateMatrix();
     this._poses[slot].copy(pose.matrix);
     this._shown[slot] = shown ? 1 : 0;
-    this._publishCount();
   }
 
   inspect() {

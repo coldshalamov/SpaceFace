@@ -317,8 +317,8 @@ export class PlayerRetroJets {
     this.bite = 0;
     for (let i = 0; i < this._plumes.length; i++) {
       this._plumes[i].reset();
-      if (this._forge) this._forge.update(null, null, this._shape, i);
     }
+    this._forge?.updateNozzles(null, 0, this._shape);
     for (const hw of this._litHardware) {
       hw.material.emissiveIntensity = hw.idle;
       if (hw.heatMaterial) hw.heatMaterial.emissiveIntensity = hw.heatIdle;
@@ -391,10 +391,8 @@ export class PlayerRetroJets {
 
     for (let i = 0; i < this.maxNozzles; i++) {
       const plume = this._plumes[i];
-      const forge = this._forge;
       if (i >= count) {
         plume.reset();
-        forge.update(null, null, shape, i);
         continue;
       }
       const sock = sockets[i];
@@ -429,8 +427,8 @@ export class PlayerRetroJets {
       nz.aftY = -ay;
       nz.aftZ = -az;
       plume.update(frameDt * anim, nz, shape);
-      forge.update(nz, null, shape, i);
     }
+    this._forge.updateNozzles(this._nozzles, count, shape);
 
     return {
       live: count,
