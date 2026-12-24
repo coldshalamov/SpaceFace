@@ -14,7 +14,7 @@
 //                               compare all changed src JS (or just named modules) against Git
 //                               with identical flags. All other files come from the working tree.
 //        [--hash]               print a state hash (run twice: the same seed must give the same hash)
-//        [--full-replies]       the old bench shape: full vitals and domain detail on every reply (A/B only)
+//        [--full-replies]       full vitals, domains and per-tick input snapshots for diagnostics
 //        [--mortal]             let the player die (default: the hull is refilled so the fight lasts)
 //        [--reference-tape=<json>] reuse one recorded Swarm input tape through the live input owner
 //        [--emit-result]        source comparison child output, result JSON last line
@@ -65,7 +65,7 @@ if (argv.help === true) {
   --profile --tail --hash         Existing diagnostic reports
   --gc                            Long steps (>16.7/>33 ms), 10 worst steps with top 3 buckets,
                                   and GC pauses mapped to the steps they landed in
-  --full-replies                 Full detail on every reply (old bench shape); default is the player build's cadence
+  --full-replies                 Capture all inputs, vitals and domains. Default matches live play.
   --arena=<id> --mortal           Arena selection and player mortality
   --parity                        Aimed player hit ratio and first contact of each round
   --reference-tape=<json>         Recorded public input tape
@@ -135,6 +135,7 @@ const benchRows = SOAK ? [] : await loadBenchRows();
 // Only an arm imports the simulation graph, after installing its exact source snapshot.
 const loadArmModule = (specifier) => SOURCE_AB ? {} : import(specifier);
 const { bootSimHost } = await loadArmModule('./test-kit/simHost.mjs');
+const { createDomainMirroringProfile } = await loadArmModule('../src/sim/runtime/simReadModel.js');
 const { createBus } = await loadArmModule('../src/core/eventBus.js');
 const { SWARM_RULESET } = await loadArmModule('../src/data/swarmMode.js');
 const { crucibleSetupFor, requestCrucibleRun, CRUCIBLE_ARENA_ID, CRUCIBLE_DEFAULT_STARTER_ID } = await loadArmModule('../src/ui/crucibleLaunch.js');
@@ -620,6 +621,9 @@ const CROWD_MIX = Object.freeze(['wasp_swarmer', 'wasp_swarmer', 'reaver_pirate'
   'mine_layer_jackal', 'choir_zealot', 'detonator_dart', 'lancer_sniper']);
 const CROWD_GATES = Object.freeze(['nw', 'ne', 'se', 'sw']);
 
+const { activeFoundryHall } = await loadArmModule('../src/systems/foundryHallRuntime.js');
+const { rankFoundryDoors } = await loadArmModule('../src/data/foundryHall.js');
+
 function crowdAiShips(state) {
   let n = 0;
   for (const e of state.entityIndex?.ships || state.entityList) {
@@ -631,16 +635,24 @@ function crowdAiShips(state) {
 function topUpCrowd(h, target) {
   // Stress the real wave materializer without changing ordinary run density
   // or the per-step mint allowance. Only this in-memory room can exceed 40.
-  const effective = target;
   const state = h.state;
   if (state.spawnBudget) state.spawnBudget.max = Math.max(40, target, state.spawnBudget.max || 0);
   const ctx = { state, registry: h.registry, bus: h.bus, helpers: h.runtime.getHelpers() };
   let admitted = 0;
   let aiShips = crowdAiShips(state);
-  for (let batch = 0; aiShips < effective && batch < 16 && ctx.helpers.spawnBudget.available() > 0; batch++) {
+  // A pack still in the gatehouse makes normal arrivals wait, regardless
+  // of seed or bearing. For the over-cap stress scene, try the usual pack
+  // first, then the four closest ranked door mouths. The real materializer
+  // still checks swept clearance, occupancy and pilot distance at each door.
+  const hall = target > 40 && aiShips < target ? activeFoundryHall(state) : null;
+  const doors = hall ? rankFoundryDoors(hall, state.entities.get(state.playerId)?.pos).slice(0, 4) : null;
+  for (let attempt = 0; aiShips < target && attempt < 16 && ctx.helpers.spawnBudget.available() > 0; attempt++) {
+    const batch = target > 40 ? state.tick * 17 + attempt : attempt;
+    const door = attempt && doors?.length ? doors[(attempt - 1) % doors.length] : null;
     const receipt = materializeWaveBatch(ctx, {
-      swarm: true, enemyId: CROWD_MIX[batch % CROWD_MIX.length], count: Math.min(4, effective - aiShips),
+      swarm: true, enemyId: CROWD_MIX[batch % CROWD_MIX.length], count: Math.min(4, target - aiShips),
       wave: state.run.wave, seed: 73311, gateGroup: CROWD_GATES[batch % CROWD_GATES.length],
+      foundryDoorId: door?.id,
       ownerId: 'survival-wave:bench-crowd-topup', packageIndex: 90, batchIndex: batch,
     });
     if (receipt.admitted > 0) {
@@ -648,7 +660,7 @@ function topUpCrowd(h, target) {
       aiShips = crowdAiShips(state);
     }
   }
-  return { requested: target, effective, admitted, aiShips };
+  return { requested: target, effective: target, admitted, aiShips };
 }
 
 // Keep no timing history during the long run. Otherwise the harness itself
@@ -749,7 +761,7 @@ function aimedShotTally(bus, state) {
 async function runArm(label) {
   let soak;
   const swarmRound = SCENE.startsWith('swarm') ? Number(SCENE.slice(5) || 6) : 0;
-  const out = { label, scene: SCENE };
+  const out = { label, scene: SCENE, replyMode: ORDINARY_REPLIES ? 'station' : 'full' };
   let ordinaryReplyPolicy = null;
   let h = null;
   const rowCollectors = [];
@@ -763,7 +775,11 @@ async function runArm(label) {
       systemProfile: PROFILE,
       // The browser worker always sends combatDrawTransport and hosts the flight step with a commit
       // callback; without both the bench runs a different reply path (and collects weapon VFX rows).
-      initExtra: { combatDrawTransport: 'transfer', ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}) },
+      initExtra: {
+        combatDrawTransport: 'transfer', shipInputSnapshots: !ORDINARY_REPLIES,
+        domainMirroring: ORDINARY_REPLIES ? createDomainMirroringProfile() : null,
+        ...(TAPE ? { clockMode: 'worker-local', referenceInputTape: TAPE } : {}),
+      },
       hostOptions: { onFlightCommit() { soak?.publish(); } },
     });
     if (SOAK) soak = await soakSampler(h);
