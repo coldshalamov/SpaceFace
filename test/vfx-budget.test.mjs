@@ -121,12 +121,12 @@ test('WeaponRibbonPool caps drawn wakes and upload bytes under vfxBudget', () =>
   assert.equal(offLive, 60);
 
   // Clear updateRanges as Three does after upload, then run with budget ON.
-  for (const attr of pool._dynamicAttributes) attr.clearUpdateRanges();
+  pool.stream.clearUpdateRanges();
   pool.setBudgetActive(true);
   pool.update(1 / 60, { x: 0, y: 120, z: 0 });
   assert.equal(pool.live, VFX_BUDGET.ribbonMaxDrawn, 'drawn wakes capped under vfxBudget');
-  // Next frame (after tail clear) uploads only the capped prefix.
-  for (const attr of pool._dynamicAttributes) attr.clearUpdateRanges();
+  // Next frame uploads only the capped prefix.
+  pool.stream.clearUpdateRanges();
   pool.update(1 / 60, { x: 0, y: 120, z: 0 });
   assert.ok(pool.uploadedBytesLastFrame < offBytes * 0.6,
     `uploaded bytes dropped (${offBytes} -> ${pool.uploadedBytesLastFrame})`);

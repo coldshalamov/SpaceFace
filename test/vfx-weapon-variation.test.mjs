@@ -181,7 +181,7 @@ test('sparse wake histories submit only live volume geometry and preserve identi
     assert.equal(pool.drawSlots[first], -1);
     assert.equal(pool.drawSlots[retained], 0, 'GPU output closes the retired slot');
     assert.equal(pool.geometry.drawRange.count, oneWakeIndices);
-    assert.ok(pool.alpha[0] > 0);
+    assert.ok(pool.geometry.attributes.aAlpha.getX(0) > 0);
     assert.equal(pool.hist[retained * pool.segments * 3 + 2], 8);
   } finally { pool.dispose(); }
 });

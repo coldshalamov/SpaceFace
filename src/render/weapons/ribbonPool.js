@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createBufferPublisher } from '../dynamicBufferRanges.js';
+import { createDynamicStream, createRowPublisher } from '../dynamicBufferRanges.js';
 import { CHASE_CAMERA_FOV_DEG, CHASE_CAMERA_VIEWPORT_HEIGHT, tanHalfFov } from './pixelFloor.js';
 import { RIBBON_PROFILE, ribbonProfileForWidth } from './recipes.js';
 import { weaponEffectSeed } from './energyBoltPool.js';
@@ -146,12 +146,7 @@ export class WeaponRibbonPool {
     this.sectionVertices = SECTION;
     const verts = this.capacity * this.segments * SECTION;
     const quads = this.capacity * (this.segments - 1) * (SECTION - 1);
-    this.position = new Float32Array(verts * 3);
-    this.color = new Float32Array(verts * 3);
-    this.alpha = new Float32Array(verts);
     this.uv = new Float32Array(verts * 2);
-    this.normal = new Float32Array(verts * 3);
-    this.shape = new Float32Array(verts * 4);
     // Default pool fits Uint16; explicitly larger pools select their index width safely.
     const index = verts <= 65536 ? new Uint16Array(quads * 6) : new Uint32Array(quads * 6);
     let w = 0;
@@ -170,12 +165,11 @@ export class WeaponRibbonPool {
       }
     }
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(this.position, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('color', new THREE.BufferAttribute(this.color, 3).setUsage(THREE.DynamicDrawUsage));
+    this.stream = createDynamicStream(geo, verts, {
+      position: 3, color: 3, aAlpha: 1, aRibNormal: 3, aShape: 4,
+    }, false);
     geo.setAttribute('aColor', geo.attributes.color);
-    geo.setAttribute('aAlpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aRibNormal', new THREE.BufferAttribute(this.normal, 3).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('aShape', new THREE.BufferAttribute(this.shape, 4).setUsage(THREE.DynamicDrawUsage));
+    this._vertices = createRowPublisher(this.stream);
     geo.setAttribute('uv', new THREE.BufferAttribute(this.uv, 2));
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     geo.setDrawRange(0, 0);
@@ -225,20 +219,8 @@ export class WeaponRibbonPool {
     this.live = 0;
     this._cHead = new THREE.Color();
     this._cTail = new THREE.Color();
-    // Dead slots are zeroed exactly once. Before this, every idle slot in the 256-wide pool
-    // rewrote and re-uploaded its vertices on every active frame.
     this.drawSlots = new Int32Array(this.capacity);
     this.drawSlots.fill(-1);
-    this._spanMin = Infinity;
-    this._spanMax = -Infinity;
-    this._dynamicAttributes = [
-      geo.attributes.position,
-      geo.attributes.color,
-      geo.attributes.aAlpha,
-      geo.attributes.aRibNormal,
-      geo.attributes.aShape,
-    ];
-    this._publishers = this._dynamicAttributes.map(attribute => createBufferPublisher(attribute));
     this.uploadedBytesLastFrame = 0;
     this._fovDeg = CHASE_CAMERA_FOV_DEG;
     this._viewportHeight = CHASE_CAMERA_VIEWPORT_HEIGHT;
@@ -403,28 +385,12 @@ export class WeaponRibbonPool {
     this._writeVertices(cameraPos, reducedMotion);
   }
 
-  _markSlot(slot) {
-    if (slot < this._spanMin) this._spanMin = slot;
-    if (slot > this._spanMax) this._spanMax = slot;
-  }
-
   _writeVertices(cameraPos, reducedMotion) {
     const seg = this.segments;
-    const pos = this.position;
-    const col = this.color;
-    const al = this.alpha;
-    const nrm = this.normal;
-    const shp = this.shape;
+    const { array: data, stride, version, updateRanges } = this.stream;
     const camX = cameraPos ? cameraPos.x : 0;
     const camY = cameraPos ? cameraPos.y : 12;
     const camZ = cameraPos ? cameraPos.z : 0;
-    // The renderer clears updateRanges when it uploads. An untouched range list means the last
-    // publication was consumed, so a fresh span starts; otherwise the span keeps accumulating
-    // and a frame that was written but never drawn cannot strand a ghost wake on the GPU.
-    if (this._dynamicAttributes[0].updateRanges.length === 0) {
-      this._spanMin = Infinity;
-      this._spanMax = -Infinity;
-    }
     const previousLive = this.live;
     const budgetActive = this._budgetActive === true;
     const maxDrawn = budgetActive ? VFX_BUDGET.ribbonMaxDrawn : this.capacity;
@@ -446,7 +412,7 @@ export class WeaponRibbonPool {
       this.dirty[i] = 0;
       this.drawSlots[i] = drawSlot;
       const vb = drawSlot * seg * SECTION;
-      this._markSlot(drawSlot);
+      this._vertices.mark(vb, seg * SECTION);
       // Termination: a released wake unravels from the head backwards, because the round that
       // was feeding it is gone. It never fades as one uniform sheet.
       const releaseT = this.lingerAge[i] > 0
@@ -482,10 +448,9 @@ export class WeaponRibbonPool {
           // Collapse the remaining unused/beyond-arc tail in place without per-segment trig/hypot.
           const tailStart = vb + s * SECTION;
           const tailEnd = vb + seg * SECTION;
-          al.fill(0, tailStart, tailEnd);
-          for (let v = tailStart; v < tailEnd; v++) {
-            const vp = v * 3;
-            pos[vp] = lastX; pos[vp + 1] = lastY; pos[vp + 2] = lastZ;
+          for (let v = tailStart * stride; v < tailEnd * stride; v += stride) {
+            data[v] = lastX; data[v + 1] = lastY; data[v + 2] = lastZ;
+            data[v + 6] = 0;
           }
           break;
         }
@@ -539,56 +504,38 @@ export class WeaponRibbonPool {
             : profileId === RIBBON_PROFILE.FORK ? 0.7 + 0.3 * Math.abs(sn) : 1;
           const lateral = sn * hw * lobe;
           const vertical = cs * hw * depthRatio * lobe;
-          const v = vb + s * SECTION + k;
-          const vp = v * 3;
-          pos[vp] = px + sx * lateral + nx * vertical;
-          pos[vp + 1] = py + sy * lateral + ny * vertical;
-          pos[vp + 2] = pz + sz * lateral + nz * vertical;
-          col[vp] = cr; col[vp + 1] = cg; col[vp + 2] = cb;
-          nrm[vp] = sx * sn + nx * cs / depthRatio;
-          nrm[vp + 1] = sy * sn + ny * cs / depthRatio;
-          nrm[vp + 2] = sz * sn + nz * cs / depthRatio;
-          const sh = v * 4;
-          shp[sh] = profileId; shp[sh + 1] = arc;
-          shp[sh + 2] = phase; shp[sh + 3] = age;
-          al[v] = a;
+          const v = (vb + s * SECTION + k) * stride;
+          data[v] = px + sx * lateral + nx * vertical;
+          data[v + 1] = py + sy * lateral + ny * vertical;
+          data[v + 2] = pz + sz * lateral + nz * vertical;
+          data[v + 3] = cr; data[v + 4] = cg; data[v + 5] = cb;
+          data[v + 6] = a;
+          data[v + 7] = sx * sn + nx * cs / depthRatio;
+          data[v + 8] = sy * sn + ny * cs / depthRatio;
+          data[v + 9] = sz * sn + nz * cs / depthRatio;
+          data[v + 10] = profileId; data[v + 11] = arc;
+          data[v + 12] = phase; data[v + 13] = age;
         }
       }
     }
-    if (live < previousLive) {
-      al.fill(0, live * seg * SECTION, previousLive * seg * SECTION);
-      this._markSlot(live);
-      this._markSlot(previousLive - 1);
-    }
+    // A retiring slot is already outside the draw range. Its next occupant
+    // rewrites the entire section, so clearing its CPU alpha needs no upload.
+    const slotStride = seg * SECTION * stride;
+    for (let v = live * slotStride + 6; v < previousLive * slotStride; v += stride) data[v] = 0;
     this.live = live;
     this.geometry.setDrawRange(0, live * (seg - 1) * (SECTION - 1) * 6);
-    this._publish();
     this.mesh.visible = live > 0;
+    this._vertices.flush();
+    this.uploadedBytesLastFrame = 0;
+    if (version !== this.stream.version) {
+      for (let i = 0; i < updateRanges.length; i++) {
+        this.uploadedBytesLastFrame += updateRanges[i].count * data.BYTES_PER_ELEMENT;
+      }
+    }
   }
 
-  /** Publish only the slot span that actually changed; idle slots never reach the bus. */
-  _publish() {
-    if (this._spanMax < this._spanMin) {
-      this.uploadedBytesLastFrame = 0;
-      return;
-    }
-    const seg = this.segments;
-    const firstVertex = this._spanMin * seg * SECTION;
-    const vertexCount = (this._spanMax - this._spanMin + 1) * seg * SECTION;
-    let bytes = 0;
-    for (let i = 0; i < this._dynamicAttributes.length; i++) {
-      bytes += this._publishers[i](firstVertex, vertexCount);
-    }
-    this.uploadedBytesLastFrame = bytes;
-  }
-
-  /** Bytes a full unranged publication of every dynamic attribute would have cost. */
   get fullUploadBytes() {
-    let bytes = 0;
-    for (let i = 0; i < this._dynamicAttributes.length; i++) {
-      bytes += this._dynamicAttributes[i].array.byteLength;
-    }
-    return bytes;
+    return this.stream.array.byteLength;
   }
 
   clear() {
@@ -599,8 +546,6 @@ export class WeaponRibbonPool {
     this.byEntity.clear();
     this.live = 0;
     this._cursor = 0;
-    this._spanMin = Infinity;
-    this._spanMax = -Infinity;
     this.uploadedBytesLastFrame = 0;
     this.geometry.setDrawRange(0, 0);
     this.mesh.visible = false;

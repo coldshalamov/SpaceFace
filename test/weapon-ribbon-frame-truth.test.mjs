@@ -131,10 +131,8 @@ test('a cut rejects subsequent samples and stationary heads stop publishing afte
     pool.update(.08,null);
     pool.update(.08,null);
     assert.equal(pool.histLen[slot],1);
-    for (const attr of pool._dynamicAttributes) {
-      attr.clearUpdateRanges();
-      attr.onUploadCallback();
-    }
+    pool.stream.clearUpdateRanges();
+    pool.stream.onUploadCallback();
     pool.update(.016,null);
     assert.equal(pool.uploadedBytesLastFrame,0);
     pool.pushHead(1,10,0,0);

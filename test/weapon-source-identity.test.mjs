@@ -213,8 +213,8 @@ test('weapon wakes occupy depth in a world-anchored cross-section', () => {
     pool.spawn({ entityId: 1, x: 0, y: 0.3, z: 0, width: 0.6, colorHead: '#fff', colorTail: '#08f', linger: 0.2 });
     for (let i = 1; i < 8; i++) pool.pushHead(1, -i * 5, 0.3, 0);
     pool.update(1 / 60, camera);
-    const n = new THREE.Vector3(pool.normal[0], pool.normal[1], pool.normal[2]).normalize();
-    const p0 = new THREE.Vector3(pool.position[0], pool.position[1], pool.position[2]);
+    const n = new THREE.Vector3().fromBufferAttribute(pool.geometry.attributes.aRibNormal, 0).normalize();
+    const p0 = new THREE.Vector3().fromBufferAttribute(pool.geometry.attributes.position, 0);
     pool.dispose();
     return { n, p0 };
   };
@@ -237,17 +237,23 @@ test('weapon wakes occupy depth in a world-anchored cross-section', () => {
   volume.spawn({ entityId: 1, x: 0, y: 0, z: 0, width: 1, profile: RIBBON_PROFILE.BRAID });
   volume.pushHead(1, 5, 0, 0);
   volume.update(0.016, { x: 0, y: 55, z: -144 });
-  const first = Array.from(volume.position.slice(0, volume.sectionVertices * 3));
+  const positions = () => {
+    const attr = volume.geometry.attributes.position;
+    const out = [];
+    for (let i = 0; i < attr.count; ++i) out.push(attr.getX(i), attr.getY(i), attr.getZ(i));
+    return out;
+  };
+  const first = positions().slice(0, volume.sectionVertices * 3);
   const ys = first.filter((_, i) => i % 3 === 1);
   const zs = first.filter((_, i) => i % 3 === 2);
   assert.ok(Math.max(...ys) - Math.min(...ys) > 1, 'plasma has actual vertical thickness');
   assert.ok(Math.max(...zs) - Math.min(...zs) > 2, 'plasma has a substantial broad body');
   volume.update(0.05, { x: 0, y: 55, z: -144 });
-  assert.notDeepEqual(Array.from(volume.position.slice(0, volume.sectionVertices * 3)), first,
+  assert.notDeepEqual(positions().slice(0, volume.sectionVertices * 3), first,
     'cross-section transports while its recorded centreline remains fixed');
-  const paused = Array.from(volume.position);
+  const paused = positions();
   volume.update(0, { x: 0, y: 55, z: -144 });
-  assert.deepEqual(Array.from(volume.position), paused, 'pause freezes material transport');
+  assert.deepEqual(positions(), paused, 'pause freezes material transport');
   volume.dispose();
 });
 
@@ -282,11 +288,8 @@ test('wake cross-sections are authored per family and phased on distance, not on
 test('a released wake unravels from the head, and idle slots stop re-uploading', () => {
   const pool = new WeaponRibbonPool(null, { capacity: 64, segments: 8 });
   const publish = () => {
-    for (const attribute of pool._dynamicAttributes) {
-      if (attribute.updateRanges.length === 0) continue;
-      attribute.clearUpdateRanges();
-      attribute.onUploadCallback();
-    }
+    pool.stream.clearUpdateRanges();
+    pool.stream.onUploadCallback();
   };
   pool.spawn({ entityId: 1, x: 0, y: 0.3, z: 0, width: 0.6, colorHead: '#fff', colorTail: '#08f', linger: 0.2 });
   pool.spawn({ entityId: 2, x: 0, y: 0.3, z: 9, width: 0.6, colorHead: '#fff', colorTail: '#08f', linger: 0.2 });
@@ -298,7 +301,9 @@ test('a released wake unravels from the head, and idle slots stop re-uploading',
 
   // Two live wakes in a 64-slot pool publish two slots, not the whole buffer.
   const liveBytes = pool.uploadedBytesLastFrame;
-  assert.deepEqual(pool.geometry.attributes.position.updateRanges, [{ start: 0, count: 2 * 8 * pool.sectionVertices * 3 }]);
+  const { position, aAlpha } = pool.geometry.attributes;
+  assert.equal(position.data, aAlpha.data);
+  assert.deepEqual(position.data.updateRanges, [{ start: 0, count: 2 * 8 * pool.sectionVertices * 14 }]);
   assert.ok(liveBytes / pool.fullUploadBytes < 0.05,
     `two of 64 wakes must not cost a full buffer: ${liveBytes}/${pool.fullUploadBytes}`);
   publish();
@@ -306,21 +311,23 @@ test('a released wake unravels from the head, and idle slots stop re-uploading',
   pool.update(0, { x: 0, y: 55, z: -144 });
   assert.equal(pool.uploadedBytesLastFrame, 0, 'settled wake vertices stay resident during hitstop');
   // While the round is still feeding it, the wake is brightest at the head.
-  assert.ok(pool.alpha[0] > pool.alpha[5 * pool.sectionVertices], 'a live wake is densest at the round');
+  assert.ok(aAlpha.getX(0) > aAlpha.getX(5 * pool.sectionVertices), 'a live wake is densest at the round');
 
   // Termination: the head goes first, because the round feeding it is gone.
   pool.release(1);
   pool.release(2);
   pool.update(0.1, { x: 0, y: 55, z: -144 });
-  const head = pool.alpha[0];
-  const body = pool.alpha[5 * pool.sectionVertices];
+  const head = aAlpha.getX(0);
+  const body = aAlpha.getX(5 * pool.sectionVertices);
   assert.ok(body > 0, 'the far wake is still hanging in space');
   assert.ok(head < body, `head ${head} must unravel before the body ${body}`);
   publish();
 
   pool.update(0.2, { x: 0, y: 55, z: -144 });
   assert.equal(pool.live, 0);
-  assert.ok(pool.uploadedBytesLastFrame > 0, 'the frame a wake dies still clears its slot');
+  assert.equal(aAlpha.getX(0), 0, 'the frame a wake dies still clears its slot');
+  assert.equal(pool.geometry.drawRange.count, 0);
+  assert.equal(pool.uploadedBytesLastFrame, 0, 'retired rows never reach the driver');
   publish();
 
   pool.update(1 / 60, { x: 0, y: 55, z: -144 });
