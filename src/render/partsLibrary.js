@@ -18685,10 +18685,6 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
     activateProxy: typeof options.activateProxy === 'function' ? options.activateProxy : null,
     packageCandidate: options.packageCandidate || null,
     ownerState: null,
-    // The authored proxy is usually two or three nodes below its moving owner. Keep that
-    // narrow branch so camera-cull sync can refresh the matrices it submits without walking
-    // every dedicated mesh, marker, and VFX child under the ship root.
-    instanceWorldPath: null,
   };
   try {
     chunk.slots.set(index, slot);
@@ -19446,91 +19442,45 @@ function packSubmittedInstances(chunk) {
   return count;
 }
 
-function isVisibleToOwner(slot, stats, refreshedProxyAncestors) {
-  const { owner, proxy: object } = slot;
-  if (refreshedProxyAncestors) {
-    const visible = syncNativeInstanceProxyPath(slot, owner, refreshedProxyAncestors);
-    if (visible !== null) {
-      if (!visible && stats) stats.hiddenInstanceSlots++;
-      return visible;
-    }
-    // The original path can repair a reparent or invoke a custom updater. Let
-    // subsequent slots refresh their ancestors after such a call.
-    refreshedProxyAncestors.clear();
-  }
-  updateInstanceProxyWorldPath(slot, owner);
-  for (let current = object; current; current = current.parent) {
-    if (!current.visible) {
-      if (stats) stats.hiddenInstanceSlots++;
-      return false;
-    }
-    if (current === owner) return true;
-  }
-  if (stats) stats.hiddenInstanceSlots++;
-  return false;
-}
-
 const nativeInstanceUpdateWorldMatrix = THREE.Object3D.prototype.updateWorldMatrix;
 const nativeInstanceUpdateMatrix = THREE.Object3D.prototype.updateMatrix;
 
-function syncNativeInstanceProxyPath(slot, owner, refreshedAncestors) {
-  const path = slot.instanceWorldPath;
-  const leafIndex = (path?.length ?? 0) - 1;
-  if (leafIndex < 0 || path[leafIndex] !== slot.proxy) return null;
-  let parent = owner;
-  let visible = !!owner.visible;
-  for (const node of path) {
-    if (node?.parent !== parent || node.updateWorldMatrix !== nativeInstanceUpdateWorldMatrix
+// Ascend the live fitting, stopping at the first ancestor already resolved
+// for a sibling. Unwind in Three's parent-first order. A detached fitting
+// never reaches its owner, so it cannot draw or borrow another body's pose.
+function refreshProxyBranch(node, owner, leaf, shared, visible) {
+  if (node === owner) return !shared || (visible && !!owner.visible);
+  if (!node) return false;
+  if (shared) {
+    if (node.updateWorldMatrix !== nativeInstanceUpdateWorldMatrix
         || node.updateMatrix !== nativeInstanceUpdateMatrix) return null;
-    if (!node.visible) visible = false;
-    parent = node;
+    visible = visible && !!node.visible;
+    if (node !== leaf && shared.has(node)) return visible;
   }
-  // Outgoing LODs retain their slots, not a live transform workload.
-  if (!visible) return false;
-
-  // The owner matrix is current. Preserve Three's parent-first products and
-  // update the unique leaf, sharing only native ancestor work in this sweep.
-  for (let i = 0; i < leafIndex; i++) {
-    const ancestor = path[i];
-    if (refreshedAncestors.has(ancestor)) continue;
-    ancestor.updateWorldMatrix(false, false);
-    refreshedAncestors.add(ancestor);
-  }
-  path[leafIndex].updateWorldMatrix(false, false);
+  const connected = refreshProxyBranch(node.parent, owner, leaf, shared, visible);
+  if (!connected) return connected;
+  node.updateWorldMatrix(false, false);
+  if (shared && node !== leaf) shared.add(node);
   return true;
 }
 
-function updateInstanceProxyWorldPath(slot, owner) {
-  if (!slot || !owner || !slot.proxy) return false;
-  let path = slot.instanceWorldPath;
-  let valid = Array.isArray(path) && path.length > 0 && path[path.length - 1] === slot.proxy;
-  if (valid) {
-    let parent = owner;
-    for (const node of path) {
-      if (!node || node.parent !== parent) {
-        valid = false;
-        break;
-      }
-      parent = node;
-    }
+function isVisibleToOwner(slot, stats, shared) {
+  const { owner, proxy } = slot;
+  let visible = refreshProxyBranch(proxy, owner, proxy, shared, true);
+  if (visible === null) {
+    // Custom writers may move or detach a sibling. Run the original parent
+    // chain, then re-read visibility and make the next proxy resolve afresh.
+    shared.clear();
+    visible = refreshProxyBranch(proxy, owner, proxy, null, true);
+    shared = null;
   }
-  if (!valid) {
-    const reverse = [];
-    let node = slot.proxy;
-    while (node && node !== owner) {
-      reverse.push(node);
-      node = node.parent;
-    }
-    if (node !== owner) {
-      slot.instanceWorldPath = null;
-      return false;
-    }
-    reverse.reverse();
-    path = reverse;
-    slot.instanceWorldPath = path;
+  if (visible && !shared) {
+    let node = proxy;
+    while (node && node.visible && node !== owner) node = node.parent;
+    visible = node === owner && !!owner.visible;
   }
-  for (const node of path) node.updateWorldMatrix(false, false);
-  return true;
+  if (!visible) stats.hiddenInstanceSlots++;
+  return visible;
 }
 
 const INSTANCE_MATRIX_REUSE_EPSILON = 0.00001;

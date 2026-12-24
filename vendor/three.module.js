@@ -17,6 +17,8 @@
  *  - WebGLGeometries tracks the last upload frame at registration. WebGLBindingStates
  *    passes the current index binding through to indexed and multi-draw submission.
  *  - three.core.js shortens affine Matrix4 products and winding tests for world and view transforms.
+ *    Object3D.updateWorldMatrix reuses unchanged native locals via sfQueryLocalClean.
+ *    Object3D.add/remove wake previously composed subtrees when their parent changes.
  *  - Object3D.castShadow accessor, _shadowCasterRegistry, eachShadowCaster, exported
  *    spacefaceShadowCastersIn: shadow maps walk a caster registry, not the scene (Pole E).
  *    userData.sfShadowCastSubset narrows it: src/render/shadowDepthAdmission.js.
@@ -293,6 +295,16 @@ Object3D.prototype.updateWorldMatrix = function ( parents, children ) {
 		if ( this.userData.sfStaticWorld ) this.matrixWorldAutoUpdate = false;
 
 	}
+
+};
+
+// updateWorldMatrix is also used as a read by sockets, lighting, cameras and
+// instance proxies. Keep custom animation callbacks and explicit dirt intact.
+// Only the scene pass consumes dirt and stores the next clean signature.
+Object3D.prototype.sfQueryLocalClean = function () {
+
+	return this.updateMatrix === Object3D.prototype.updateMatrix &&
+		! this.matrixWorldNeedsUpdate && sfTransformSignatureClean( this );
 
 };
 

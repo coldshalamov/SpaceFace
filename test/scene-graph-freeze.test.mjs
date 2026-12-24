@@ -147,6 +147,44 @@ test('PERF-138 transform-signature memo: unchanged nodes skip compose, world out
   assert.equal(composed, 2, 'manual needsUpdate re-runs compose');
 });
 
+test('world-space reads leave a settled hull clean and wake it on movement or graft', () => {
+  const scene = new THREE.Scene();
+  const hull = new THREE.Group();
+  const socket = new THREE.Object3D();
+  const plate = new THREE.Object3D();
+  const target = new THREE.Vector3();
+  scene.add(hull);
+  hull.add(socket, plate);
+  socket.position.set(2, 1, 3);
+  scene.updateMatrixWorld();
+  assert.deepEqual(socket.getWorldPosition(target).toArray(), [2, 1, 3]);
+  assert.equal(hull.matrixWorldNeedsUpdate, false);
+  assert.equal(socket.matrixWorldNeedsUpdate, false);
+
+  hull.position.x = 7;
+  assert.equal(socket.getWorldPosition(target).x, 9);
+  scene.updateMatrixWorld();
+  assert.equal(plate.matrixWorld.elements[12], 7, 'a query may not consume sibling dirt');
+  const carrier = new THREE.Group();
+  carrier.position.x = 30;
+  scene.add(carrier);
+  scene.updateMatrixWorld();
+  carrier.add(hull);
+  assert.equal(socket.getWorldPosition(target).x, 39);
+  scene.updateMatrixWorld();
+  assert.equal(plate.matrixWorld.elements[12], 37);
+  hull.removeFromParent();
+  hull.updateMatrixWorld();
+  assert.equal(plate.matrixWorld.elements[12], 7);
+
+  const base = socket.updateMatrix;
+  socket.updateMatrix = function () {
+    this.position.z += 4;
+    base.call(this);
+  };
+  assert.equal(socket.getWorldPosition(target).z, 7, 'custom query-time writers still run');
+});
+
 test('W140 F-A renderQuadPass keeps the render-state bookkeeping contract', () => {
   assert.match(SRC, /this\.renderQuadPass = function \( scene, camera \)/);
   // Draws each top-level drawable through the same objects.update → renderObject
