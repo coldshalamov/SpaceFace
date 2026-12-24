@@ -2841,58 +2841,32 @@ export const npcJobsRuntime = {
       return explicit;
     }
 
-    if (!entity || !entity.pos) return null;
-    let best = null;
-    let bestDistance = Infinity;
-    let bestId = '';
-    const maxDistanceSq = NPC_TOW_MAX_RANGE_WU * NPC_TOW_MAX_RANGE_WU;
-    forEachJobInteractable(this.state, (candidate) => {
-      if (candidate === entity
-        || !candidate.pos || !entities || entities.get(candidate.id) !== candidate
-        || !isTowableCargoTarget(candidate, ownerRecordId)) return;
-      const targetSector = candidate.data && candidate.data.sectorId;
-      if (targetSector && entry.sectorId && targetSector !== entry.sectorId) return;
-      const dx = candidate.pos.x - entity.pos.x;
-      const dz = candidate.pos.z - entity.pos.z;
-      const distanceSq = dx * dx + dz * dz;
-      if (!Number.isFinite(distanceSq) || distanceSq > maxDistanceSq) return;
-      const candidateId = String(candidate.id);
-      if (distanceSq < bestDistance
-        || (distanceSq === bestDistance && candidateId < bestId)) {
-        best = candidate;
-        bestDistance = distanceSq;
-        bestId = candidateId;
-      }
-    });
-    return best;
+    return this._findNearestOccupationalTarget(entry, entity, isTowableCargoTarget);
   },
 
   _findNearestOccupationalTarget(entry, entity, accept) {
     const data = entity && entity.data;
     const ownerRecordId = data && typeof data.worldRecordId === 'string' ? data.worldRecordId : null;
     const entities = this.state && this.state.entities;
-    if (!entity || !entity.pos || typeof accept !== 'function') return null;
+    if (!entities || !entity?.pos || typeof accept !== 'function') return null;
+    const { x, z } = entity.pos;
+    const sectorId = entry?.sectorId;
     let best = null;
-    let bestDistance = Infinity;
-    let bestId = '';
-    const maxDistanceSq = NPC_TOW_MAX_RANGE_WU * NPC_TOW_MAX_RANGE_WU;
+    let bestDistance = NPC_TOW_MAX_RANGE_WU * NPC_TOW_MAX_RANGE_WU;
     forEachJobInteractable(this.state, (candidate) => {
-      if (candidate === entity
-        || !candidate.pos || !entities || entities.get(candidate.id) !== candidate
-        || !accept(candidate, ownerRecordId)) return;
-      const targetSector = candidate.data && candidate.data.sectorId;
-      if (targetSector && entry && entry.sectorId && targetSector !== entry.sectorId) return;
-      const dx = candidate.pos.x - entity.pos.x;
-      const dz = candidate.pos.z - entity.pos.z;
+      if (candidate === entity || (candidate.type !== 'payload' && candidate.type !== 'wreck') || !candidate.pos) return;
+      // Only a reachable winner needs a live binding, custody and manifest check.
+      // The boundary is inclusive. Equal distances retain the stable string-id tie break.
+      const dx = candidate.pos.x - x;
+      const dz = candidate.pos.z - z;
       const distanceSq = dx * dx + dz * dz;
-      if (!Number.isFinite(distanceSq) || distanceSq > maxDistanceSq) return;
-      const candidateId = String(candidate.id);
-      if (distanceSq < bestDistance
-        || (distanceSq === bestDistance && candidateId < bestId)) {
-        best = candidate;
-        bestDistance = distanceSq;
-        bestId = candidateId;
-      }
+      if (!(distanceSq <= bestDistance) ||
+          (best && distanceSq === bestDistance && String(candidate.id) >= String(best.id))) return;
+      const targetSector = candidate.data && candidate.data.sectorId;
+      if (targetSector && sectorId && targetSector !== sectorId) return;
+      if (entities.get(candidate.id) !== candidate || !accept(candidate, ownerRecordId)) return;
+      best = candidate;
+      bestDistance = distanceSq;
     });
     return best;
   },
@@ -2900,7 +2874,7 @@ export const npcJobsRuntime = {
   _countScavengerJobs(sectorId = null) {
     const byId = this._byId();
     let count = 0;
-    for (const jobId of Object.keys(byId)) {
+    for (const jobId of this._jobIdList(byId)) {
       const entry = byId[jobId];
       if (!entry || !entry.job || entry.job.kind !== NPC_JOB_KIND.SALVOR) continue;
       if (sectorId != null && entry.sectorId !== sectorId) continue;
@@ -2923,12 +2897,13 @@ export const npcJobsRuntime = {
   _adoptScavengerTractors() {
     const sectorId = this.state && this.state.world && this.state.world.currentSectorId;
     if (!sectorId) return 0;
-    if (this._countScavengerJobs(sectorId) >= NPC_CERES_SCAVENGER_ADOPT_LIMIT) return 0;
+    let adopted = this._countScavengerJobs(sectorId);
+    if (adopted >= NPC_CERES_SCAVENGER_ADOPT_LIMIT) return 0;
+    const probe = { sectorId };
     const seed = (this.state.meta && this.state.meta.seed) || 1;
     const recordPrefix = sectorId === CERES_ACTIVITY_SECTOR_ID
       ? 'ceres:occupation:scavenger'
       : `${sectorId}:occupation:scavenger`;
-    let adopted = this._countScavengerJobs(sectorId);
     forEachLivingWorldActor(this.state, (entity) => {
       if (adopted >= NPC_CERES_SCAVENGER_ADOPT_LIMIT) return;
       if (entity.type !== 'ship' || !entity.pos) return;
@@ -2940,7 +2915,6 @@ export const npcJobsRuntime = {
       // stamped its sectorId — and its tow target's — with the wrong sector, corrupting both
       // the census and the residency teardown. Homeless hulls (legacy saves) still adopt.
       if (data.homeSectorId && data.homeSectorId !== sectorId) return;
-      const probe = { job: { payload: {} }, sectorId };
       const target = this._findNearestOccupationalTarget(probe, entity, isTowableCargoTarget);
       if (!target || !target.pos) return;
       if (target.data && target.data.sectorId != null && target.data.sectorId !== sectorId) return;

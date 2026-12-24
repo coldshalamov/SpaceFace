@@ -1708,38 +1708,6 @@ export function normalizeDepotServices(rows) {
   return out;
 }
 
-// Per-tick plant reactions, in claim order. Each returns true when it took the hull for this
-// tick; the first claim wins and the caller syncs the traffic record before continuing. Both
-// the authored Ceres cast and the ambient hulls run this one list.
-const TRAFFIC_PLANT_REACTIONS = Object.freeze([
-  '_reactRoadRage',          // PL-05: twice-shoved civilian shoves back, then flees
-  '_reactTailgater',         // PL-06: loaded hauler cut off pursues for 20 s, horn down
-  '_reactRubberneckers',     // PL-03: passing civilians slow to look at a wreck
-  '_reactNearMissPlant',     // PL-01: swerve, flash lamps, report on the third near miss
-  '_reactScramblePlant',     // PL-04: civilians grab spilled pods and scatter
-  // PL-101..PL-256: world-reacts plants. Each claims a hull for the tick only when its own
-  // row fires; every movement goes through the reaction lease, never a raw write.
-  '_reactBusDoesntMove',
-  '_reactDoorstop',
-  '_reactDucklings',
-  '_reactFarBerth',
-  '_reactFreightManners',
-  '_reactKnownByName',
-  '_reactMistaken',
-  '_reactOneYank',
-  '_reactOrphanWreck',
-  '_reactPerspective',
-  '_reactSweepingLine',
-  '_reactWrongWay',
-  // PL-257..PL-373: small-mercies reactions — claim a hull only when their row fires.
-  '_reactGutterRun',
-  '_reactLesson',
-  '_reactUmbrella',
-  '_reactSpareKit',
-  '_reactWake',
-  '_reactYourBerth',
-]);
-
 export const traffic = {
   ...trafficConvoyOps,
   ...trafficJobOps,
@@ -1782,12 +1750,32 @@ export const traffic = {
   ...anvilTrafficMethods,
   name: 'traffic',
 
-  /** Run the one ordered plant-reaction list; true means a plant claimed this hull's tick. */
+  // First claim wins for both the authored cast and ambient traffic. Direct calls give
+  // each reaction a stable call site in the per-pilot loop.
   _runTrafficPlantReactions(e, rec, stations, state, player) {
-    for (const name of TRAFFIC_PLANT_REACTIONS) {
-      if (this[name](e, rec, stations, state, player)) return true;
-    }
-    return false;
+    return !!(this._reactRoadRage(e, rec, stations, state, player)
+      || this._reactTailgater(e, rec, stations, state, player)
+      || this._reactRubberneckers(e, rec, stations, state, player)
+      || this._reactNearMissPlant(e, rec, stations, state, player)
+      || this._reactScramblePlant(e, rec, stations, state, player)
+      || this._reactBusDoesntMove(e, rec, stations, state, player)
+      || this._reactDoorstop(e, rec, stations, state, player)
+      || this._reactDucklings(e, rec, stations, state, player)
+      || this._reactFarBerth(e, rec, stations, state, player)
+      || this._reactFreightManners(e, rec, stations, state, player)
+      || this._reactKnownByName(e, rec, stations, state, player)
+      || this._reactMistaken(e, rec, stations, state, player)
+      || this._reactOneYank(e, rec, stations, state, player)
+      || this._reactOrphanWreck(e, rec, stations, state, player)
+      || this._reactPerspective(e, rec, stations, state, player)
+      || this._reactSweepingLine(e, rec, stations, state, player)
+      || this._reactWrongWay(e, rec, stations, state, player)
+      || this._reactGutterRun(e, rec, stations, state, player)
+      || this._reactLesson(e, rec, stations, state, player)
+      || this._reactUmbrella(e, rec, stations, state, player)
+      || this._reactSpareKit(e, rec, stations, state, player)
+      || this._reactWake(e, rec, stations, state, player)
+      || this._reactYourBerth(e, rec, stations, state, player));
   },
   // Every serialized field is rebuilt by a normalizer, sliced, or primitive — saveSystem need
   // not defensively clone the (large) traffic payload a second time during autosave capture.
