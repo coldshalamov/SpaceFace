@@ -70,14 +70,19 @@ export function primitiveEntry(p, a, radius, dx, dz) {
   const r = radius + (p.kind === 'capsule' ? p.r : 0);
   // Minkowski sum with a disc: two rectangular strips and round corners. Merely
   // padding both box half-extents would invent solid square corners in empty space.
-  let t = Math.min(boxEntry(sx, sz, vx, vz, f.hx + r, f.hz),
+  if (r === 0) return boxEntry(sx, sz, vx, vz, f.hx, f.hz);
+  const t = Math.min(boxEntry(sx, sz, vx, vz, f.hx + r, f.hz),
     boxEntry(sx, sz, vx, vz, f.hx, f.hz + r));
-  if (r > 0) t = Math.min(t,
+  if (t === 0 || r <= 0) return t;
+  // A capsule's two corners at each end coincide. Test each round end once.
+  if (f.hz === 0) return Math.min(t,
+    circleEntry(sx, sz, vx, vz, -f.hx, 0, r),
+    circleEntry(sx, sz, vx, vz, f.hx, 0, r));
+  return Math.min(t,
     circleEntry(sx, sz, vx, vz, -f.hx, -f.hz, r),
     circleEntry(sx, sz, vx, vz, -f.hx, f.hz, r),
     circleEntry(sx, sz, vx, vz, f.hx, -f.hz, r),
     circleEntry(sx, sz, vx, vz, f.hx, f.hz, r));
-  return t;
 }
 
 /** compactHull is already entity-local in Rapier, without primitive approach/articulation. */

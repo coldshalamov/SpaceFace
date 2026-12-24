@@ -112,6 +112,11 @@ Cancellation or a crash discards the worker.
   `queryStepCandidates` merges both layers and later spawns in stable ID order. Masks select
   eligible bodies before sorting. Field shape, fuse and exact hull contact stay with their
   respective owners. The AI ship view uses the same `createCsrGrid` builder.
+- Dormant rocks and far actors share the ordered cell walk in `src/world/fieldGridDisc.js`.
+  A miss queries only its own corridor. Before a promotion or hit listener can change the
+  field, `sweepProjectiles` captures the remaining shots' candidates. Banks, split children
+  and pierces query their own segments. Keep new mutations behind `freezeRemainder()`.
+  Exercise ordering and promotion limits in `test/projectile-sweep-store.test.mjs`.
 - `src/core/crowdCore/loader.js` and `src/core/crowdCore/coreTransformTable.js`: the lane
   crowd core. It owns the entity transform columns and the projectile-flight kernel
   (`cc_fly_batch`, driven by `src/core/projectileFlight.js`); it does not integrate bodies.

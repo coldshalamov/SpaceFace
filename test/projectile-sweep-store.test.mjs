@@ -479,6 +479,30 @@ test('a single sweep still promotes at most the per-tick dormant cap along a cor
   } finally { sim.dispose(); }
 });
 
+test('a rock inserted by a hit listener waits for the next volley', () => {
+  const sim = createSimulation({ seed: 4242, systems: [physics] });
+  try {
+    const { state } = sim;
+    state.mode = 'flight';
+    const owner = ship(sim, 0, 1000, 0);
+    ship(sim, 10, 0, 1);
+    insertAsteroidFieldRock(state, { pos: { x: 8000, z: 0 }, radius: 8, hull: 100 });
+    const first = bolt(sim, owner.id);
+    const second = bolt(sim, owner.id);
+    second.pos.z = 400;
+    let inserted;
+    sim.bus.on('projectile:hit', hit => {
+      if (hit.projectileId === first.id) {
+        inserted = insertAsteroidFieldRock(state, { pos: { x: 10, z: 400 }, radius: 8, hull: 100 });
+      }
+    });
+    flyAndSweep(sim, first);
+    assert.ok(inserted);
+    assert.equal(getAsteroidFieldRock(state, inserted.id), inserted);
+    assert.equal(second.alive, true);
+  } finally { sim.dispose(); }
+});
+
 test('simultaneous distant volleys leave the untouched field between them dormant', () => {
   const sim = createSimulation({ seed: 4242, systems: [physics] });
   try {
