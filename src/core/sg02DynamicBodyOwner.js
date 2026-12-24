@@ -3310,6 +3310,8 @@ function planeForceInto(value, out) {
   return out;
 }
 
+function readGameYawRate(body) { return -bodyAngvel(body).y; }
+
 function applyYawTorqueImpulse(rec, value, evidence = null) {
   if (!rec || !rec.spec || !rec.spec.dynamic || !rec.body || typeof rec.body.setAngvel !== 'function') return false;
   const impulseY = finite(value && value.y);
@@ -3324,7 +3326,6 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
   } else {
     angular = rec.body.angvel && bodyAngvel(rec.body);
     current = finite(angular && angular.y);
-    cachePreStepAngular(rec, angular && angular.x, angular && angular.y, angular && angular.z);
   }
   // Rapier's applyTorqueImpulse currently produces zero yaw on our Y-only rotation-constrained
   // bodies. The owner is the sanctioned body writer, so apply the identical J = I*deltaOmega
@@ -3344,9 +3345,7 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
   _vecWriteScratch.z = keepZ;
   setBodyAngvel(rec.body, _vecWriteScratch, true);
   cachePreStepAngular(rec, keepX, nextY, keepZ);
-  // The post-write angvel() allocates a fresh Rapier vector; observeAppliedSurfaceTorque
-  // returns early without a journal, so only pay the read when a journal exists.
-  if (journalFor()) observeAppliedSurfaceTorque(rec.entity, -current, -bodyAngvel(rec.body).y, evidence);
+  observeAppliedSurfaceTorque(rec.entity, -current, rec.body, evidence, readGameYawRate);
   return true;
 }
 

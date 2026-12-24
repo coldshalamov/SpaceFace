@@ -30,10 +30,23 @@ function materialSurface(e) {
   return material != null && surfaceResponseFor(material) === SURFACE_RESPONSE.reflect;
 }
 function own(state){const j=journalFor(state);if(!j)return null;STATES.set(j,state);return j.projectiles||=( {revision:2,shots:{},contacts:{},playerHistory:[],surfaceHistory:{},surfaceTorques:{},lastTick:-1} );}
-export function observeAppliedSurfaceTorque(entity,before,after,evidence){const state=STATES.get(journalFor());if(!state||!entity||state.entities.get(entity.id)!==entity||!materialSurface(entity)||!Number.isFinite(before)||!Number.isFinite(after)||before===after)return;
-const record=own(state),life=bodyLife(entity,state);record.surfaceTorques||={};
-if(evidence?.provenance?.actorId!==state.playerId||evidence.tick!==state.tick){delete record.surfaceTorques[life.id];return;}
-record.surfaceTorques[life.id]={lifeId:life.id,id:entity.id,tick:state.tick,rot:entity.rot||0,lastRot:entity.rot||0,before,after,delta:after-before,ownedDegrees:0};}
+// The solver supplies its shared reader and a body. Direct witnesses can
+// supply an already sampled scalar. Only a live reflector needs the read.
+export function observeAppliedSurfaceTorque(entity, before, source, evidence, readAfter) {
+  const state = STATES.get(journalFor());
+  if (!state || !entity || state.entities.get(entity.id) !== entity || !materialSurface(entity)
+      || !Number.isFinite(before)) return;
+  const after = readAfter ? readAfter(source) : source;
+  if (!Number.isFinite(after) || before === after) return;
+  const record = own(state), life = bodyLife(entity, state);
+  record.surfaceTorques ||= {};
+  if (evidence?.provenance?.actorId !== state.playerId || evidence.tick !== state.tick) {
+    delete record.surfaceTorques[life.id];
+    return;
+  }
+  record.surfaceTorques[life.id] = { lifeId: life.id, id: entity.id, tick: state.tick,
+    rot: entity.rot || 0, lastRot: entity.rot || 0, before, after, delta: after - before, ownedDegrees: 0 };
+}
 // Keep the wire format keyed by life id. The live order is compacted as
 // shots retire, so flight never enumerates the entire dictionary per shot.
 const shotOrders = new WeakMap();
