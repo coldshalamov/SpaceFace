@@ -73,15 +73,11 @@ export const kindCheckerPlant = {
   modes: ['flight'],
   name: 'plants300',
 
+  ...encounter.traffic,
+  _memoryCap: KIND_CHECKER_TUNING.memoryCap,
+
   init(ctx) {
-    encounter.beginEncounter(this, ctx);
-    this._owned = new Map();
-    this._memory = new Map();
-    const on = encounter.listen(this);
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('dock:range', (p) => this._onDockRange(p));
   },
 
@@ -90,20 +86,7 @@ export const kindCheckerPlant = {
     this._sweepExpired(this._now());
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= KIND_CHECKER_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _spawnChalkPad(stationId, label, now) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
@@ -218,10 +201,6 @@ export const kindCheckerPlant = {
       });
     }
   },
-
-  _remove: encounter.removeOwned,
-  _sweepExpired: encounter.sweepExpired,
-  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     this._despawnOwned();

@@ -66,48 +66,25 @@ export const ownFaultPlant = {
   modes: ['flight'],
   name: 'plants109',
 
+  ...encounter.traffic,
+  _memoryCap: OWN_FAULT_TUNING.memoryCap,
+
   init(ctx) {
-    encounter.beginOwned(this, ctx);
-    const on = encounter.listen(this);
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('physics:impact', (p) => this._onImpact(p));
     on('tether:snapCatch', (p) => this._onSnapCatch(p));
     on('pickup:collected', (p) => this._onPickupCollected(p));
     on('entity:killed', (p) => this._onKilled(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
+  update: encounter.trafficTurn,
+
+  _stepTraffic(now) {
     this._stepTow(now);
     this._stepGateRadio(now);
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= OWN_FAULT_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _stamp(ent, fields) {
     ent.data = ent.data || {};
@@ -307,8 +284,6 @@ export const ownFaultPlant = {
     this.bus.emit(OWN_FAULT_EVENT, { kind: 'hotshot_dead', hotshotId: p.id, t: this._now() });
   },
 
-  _remove: encounter.removeOwned,
-
   _sweepExpired(now) {
     const enc = this._memory.get('enc');
     if (enc) {
@@ -322,12 +297,8 @@ export const ownFaultPlant = {
       this._memory.delete('tumbleEntityId');
       this._memory.delete('tumbleUntil');
     }
-    for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
-    }
+    encounter.sweepExpired.call(this, now);
   },
-
-  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     for (const id of [...(this._owned ? this._owned.keys() : [])]) {
@@ -341,6 +312,4 @@ export const ownFaultPlant = {
   },
 
   _say: encounter.say,
-  _comms: encounter.trafficComms,
-  _cue: encounter.spatialCue,
 };

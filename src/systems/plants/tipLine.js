@@ -67,28 +67,19 @@ export const tipLinePlant = {
   modes: ['flight'],
   name: 'plants295',
 
+  ...encounter.traffic,
+  _memoryCap: TIP_LINE_TUNING.memoryCap,
+
   init(ctx) {
-    encounter.beginOwned(this, ctx);
-    const on = encounter.listen(this);
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('combat:fire', (p) => this._onShot(p));
     on('dock:range', (p) => this._onDockRange(p));
     on('entity:killed', (p) => this._onKilled(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
+  update: encounter.trafficTurn,
+
+  _stepTraffic(now) {
     // The stranger's visit is short: they give the bearing, linger a moment, and go.
     const tip = this._memory.get('tip');
     if (tip && tip.strangerId != null && now >= tip.leaveAt) {
@@ -108,21 +99,7 @@ export const tipLinePlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= TIP_LINE_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _onSectorEnter(p) {
     this._reset('sector_enter');
@@ -254,19 +231,13 @@ export const tipLinePlant = {
     this.bus.emit(TIP_LINE_EVENT, { kind: 'seam_gone', rockId: p.id, t: this._now() });
   },
 
-  _remove: encounter.removeOwned,
-
   _sweepExpired(now) {
-    for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
-    }
+    encounter.sweepExpired.call(this, now);
     const embargo = this._memory.get('embargo');
     if (embargo && now >= embargo.until) this._memory.delete('embargo');
     const seam = this._memory.get('seam');
     if (seam && this._entity(seam.rockId) == null) this._memory.delete('seam');
   },
-
-  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     // Save/new-game replace the world before this receipt; numeric ids from the outgoing
@@ -283,7 +254,4 @@ export const tipLinePlant = {
       this.bus.emit(TIP_LINE_EVENT, { kind: 'reset', reason, t: this._now() });
     }
   },
-
-  _comms: encounter.trafficComms,
-  _cue: encounter.spatialCue,
 };

@@ -1,5 +1,5 @@
 import { plantStationById, syncPlantAnchor } from './plantEntityViews.js';
-import { beginEncounter, listenIfPresent, unsubscribeSafely } from './plantLifecycle.js';
+import { beginEncounter, beginOwned, listen, listenIfPresent, unsubscribeSafely } from './plantLifecycle.js';
 export * from './plantLifecycle.js';
 
 // Shared by encounter definitions in both modes. Methods run on the individual plant;
@@ -7,6 +7,64 @@ export * from './plantLifecycle.js';
 export function finite(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
+}
+
+// Roadside traffic owns its actors and story memory. Individual encounters
+// override cleanup for props with leases, and subscribe to their own actions
+// after the shared travel and world-replacement listeners.
+export const traffic = Object.freeze({
+  destroy: destroyOwned,
+  _flight: inFlight,
+  _now: numericTime,
+  _player: playerEntity,
+  _entity: findEntity,
+  _remove: removeOwned,
+  _despawnOwned: despawnOwned,
+  _sweepExpired: sweepExpired,
+  _dist: distance,
+  _cue: spatialCue,
+  _comms: trafficComms,
+  _capMemory() {
+    while (this._memory.size >= this._memoryCap) {
+      this._memory.delete(this._memory.keys().next().value);
+    }
+  },
+});
+
+export function beginTraffic(plant, ctx) {
+  beginOwned(plant, ctx);
+  const on = listen(plant);
+  if (plant._onSectorEnter) on('sector:enter', (p) => plant._onSectorEnter(p));
+  on('sector:exit', () => {
+    if (plant._onSectorExit) plant._onSectorExit();
+    else if (plant._resetSector) plant._resetSector();
+    else plant._reset('sector_exit');
+  });
+  const reset = (reason) => plant._resetAll ? plant._resetAll(reason) : plant._reset(reason);
+  on('save:loaded', () => reset('save_loaded'));
+  on('game:new', () => reset('game_new'));
+  on('game:newGame', () => reset('game_new_game'));
+  return on;
+}
+
+// Preserve each encounter's own clock, including time elapsed while idle.
+// Meetings sleep with no actors or memories. Independent stories may start
+// from an empty ledger (a new crossing, or a radio call).
+export function trafficTurn(dt) {
+  if (!this.state || !this.bus) return;
+  this._accum += finite(dt);
+  if (this._accum < 1) return;
+  this._accum = 0;
+  const occupied = this._owned.size || this._memory.size;
+  if (!occupied && !this._stepTraffic) return;
+  const now = this._now();
+  if (occupied) this._sweepExpired(now);
+  if (!this._flight()) return;
+  if (this._stepTraffic) this._stepTraffic(now);
+  else {
+    const enc = this._memory.get('enc');
+    if (enc) this._stepEncounter(enc, now);
+  }
 }
 
 export function destroySession() {

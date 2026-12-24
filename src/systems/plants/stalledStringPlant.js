@@ -61,28 +61,17 @@ export const stalledStringPlant = {
   modes: ['flight'],
   name: 'plants220',
 
+  ...encounter.traffic,
+  _memoryCap: STALLED_STRING_TUNING.memoryCap,
+
   init(ctx) {
-    encounter.beginOwned(this, ctx);
-    const on = encounter.listen(this);
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('physics:impact', (p) => this._onImpact(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
+  update: encounter.trafficTurn,
+
+  _stepEncounter(enc, now) {
     const beacon = this._entity(enc.beaconId);
     if (!beacon) { this._endEncounter(enc); return; }
 
@@ -123,20 +112,7 @@ export const stalledStringPlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= STALLED_STRING_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _spawnBeacon(pos) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
@@ -293,10 +269,6 @@ export const stalledStringPlant = {
     this._memory.delete('enc');
   },
 
-  _remove: encounter.removeOwned,
-  _sweepExpired: encounter.sweepExpired,
-  _despawnOwned: encounter.despawnOwned,
-
   _reset(reason) {
     const enc = this._memory ? this._memory.get('enc') : null;
     if (enc) {
@@ -308,6 +280,4 @@ export const stalledStringPlant = {
       this.bus.emit(STALLED_STRING_EVENT, { kind: 'reset', reason, t: this._now() });
     }
   },
-
-  _cue: encounter.spatialCue,
 };

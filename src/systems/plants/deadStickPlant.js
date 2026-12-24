@@ -50,29 +50,18 @@ export const deadStickPlant = {
   modes: ['flight'],
   name: 'plants249',
 
+  ...encounter.traffic,
+  _memoryCap: DEAD_STICK_TUNING.memoryCap,
+
   init(ctx) {
-    encounter.beginOwned(this, ctx);
-    const on = encounter.listen(this);
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('tether:snapCatch', (p) => this._onSnapCatch(p));
     on('entity:killed', (p) => this._onKilled(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
+  update: encounter.trafficTurn,
+
+  _stepEncounter(enc, now) {
     const hull = this._entity(enc.hullId);
     const player = this._player();
     if (!hull || hull.alive === false) { this._memory.delete('enc'); return; }
@@ -103,15 +92,7 @@ export const deadStickPlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
 
   _nearestStation(pos) {
     const s = this.state;
@@ -125,12 +106,6 @@ export const deadStickPlant = {
       if (dist < bestD) { bestD = dist; best = st; }
     }
     return best;
-  },
-
-  _capMemory() {
-    while (this._memory.size >= DEAD_STICK_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
   },
 
   _spawnDeadStick(pos, targetStation) {
@@ -203,10 +178,6 @@ export const deadStickPlant = {
     this.bus.emit(DEAD_STICK_EVENT, { kind: 'hull_dead', hullId: p.id, t: this._now() });
   },
 
-  _remove: encounter.removeOwned,
-  _sweepExpired: encounter.sweepExpired,
-  _despawnOwned: encounter.despawnOwned,
-
   _reset(reason) {
     this._despawnOwned();
     if (this._memory) this._memory.clear();
@@ -214,7 +185,4 @@ export const deadStickPlant = {
       this.bus.emit(DEAD_STICK_EVENT, { kind: 'reset', reason, t: this._now() });
     }
   },
-
-  _comms: encounter.trafficComms,
-  _cue: encounter.spatialCue,
 };

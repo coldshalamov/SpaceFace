@@ -67,31 +67,17 @@ export const stillEvenPlant = {
   modes: ['flight'],
   name: 'plants110',
 
+  ...encounter.traffic,
+  _memoryCap: STILL_EVEN_TUNING.memoryCap,
+
   init(ctx) {
-    encounter.beginEncounter(this, ctx);
-    this._owned = new Map();
-    this._memory = new Map(); // seed-keyed juno ledger row + encounter row
-    this._accum = 0;
-    const on = encounter.listen(this);
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._resetSector());
-    on('save:loaded', () => this._resetAll('save_loaded'));
-    on('game:new', () => this._resetAll('game_new'));
-    on('game:newGame', () => this._resetAll('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('physics:impact', (p) => this._onImpact(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
+  update: encounter.trafficTurn,
+
+  _stepEncounter(enc, now) {
     const juno = this._entity(enc.junoId);
     const player = this._player();
     if (!juno || juno.alive === false || !player) return;
@@ -126,13 +112,7 @@ export const stillEvenPlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
 
   _closingSpeed(player, juno) {
     if (!player || !juno || !player.vel || !juno.vel) return 0;
@@ -142,15 +122,6 @@ export const stillEvenPlant = {
     const vrx = finite(player.vel.x) - finite(juno.vel.x);
     const vrz = finite(player.vel.z) - finite(juno.vel.z);
     return -(rx * vrx + rz * vrz) / dist;
-  },
-
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= STILL_EVEN_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
   },
 
   _junoRow() {
@@ -232,8 +203,6 @@ export const stillEvenPlant = {
     this.bus.emit(STILL_EVEN_JOBS_DONE_EVENT, { lostSync: true, t: now });
   },
 
-  _remove: encounter.removeOwned,
-
   _sweepExpired(now) {
     const boltEntityId = this._memory.get('boltEntityId');
     const boltUntil = this._memory.get('boltUntil');
@@ -243,12 +212,8 @@ export const stillEvenPlant = {
       this._memory.delete('boltEntityId');
       this._memory.delete('boltUntil');
     }
-    for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
-    }
+    encounter.sweepExpired.call(this, now);
   },
-
-  _despawnOwned: encounter.despawnOwned,
 
   // Sector-scoped reset: the encounter dies, the seed-keyed juno ledger (a session row)
   // survives so her pass count carries to the next sector.
@@ -277,7 +242,4 @@ export const stillEvenPlant = {
     if (this._memory) this._memory.clear();
     if (this.bus) this.bus.emit(STILL_EVEN_EVENT, { kind: 'reset', reason, t: this._now() });
   },
-
-  _comms: encounter.trafficComms,
-  _cue: encounter.spatialCue,
 };

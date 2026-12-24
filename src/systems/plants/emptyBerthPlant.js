@@ -64,27 +64,16 @@ export const emptyBerthPlant = {
   modes: ['flight'],
   name: 'plants157',
 
+  ...encounter.traffic,
+  _memoryCap: EMPTY_BERTH_TUNING.memoryCap,
+
   init(ctx) {
-    encounter.beginOwned(this, ctx);
-    const on = encounter.listen(this);
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
+    encounter.beginTraffic(this, ctx);
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
+  update: encounter.trafficTurn,
+
+  _stepEncounter(enc, now) {
     const lead = this._entity(enc.convoyIds[0]);
     const farBeacon = this._entity(enc.farBeaconId);
     const player = this._player();
@@ -161,21 +150,7 @@ export const emptyBerthPlant = {
     return false;
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= EMPTY_BERTH_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _spawnShip(pos, index) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
@@ -309,10 +284,6 @@ export const emptyBerthPlant = {
     this._memory.delete('enc');
   },
 
-  _remove: encounter.removeOwned,
-  _sweepExpired: encounter.sweepExpired,
-  _despawnOwned: encounter.despawnOwned,
-
   _reset(reason) {
     const enc = this._memory ? this._memory.get('enc') : null;
     if (enc) {
@@ -324,6 +295,4 @@ export const emptyBerthPlant = {
       this.bus.emit(EMPTY_BERTH_EVENT, { kind: 'reset', reason, t: this._now() });
     }
   },
-
-  _cue: encounter.spatialCue,
 };

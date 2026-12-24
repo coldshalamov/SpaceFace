@@ -77,17 +77,12 @@ export const afterHoursCoachPlant = {
   modes: ['flight'],
   name: 'plants304',
 
+  ...encounter.traffic,
+  _memoryCap: AFTER_HOURS_COACH_TUNING.memoryCap,
+
   init(ctx) {
-    encounter.beginEncounter(this, ctx);
-    this._owned = new Map();
-    this._memory = new Map();
+    const on = encounter.beginTraffic(this, ctx);
     this._idleTicks = 0;
-    this._accum = 0;
-    const on = encounter.listen(this);
-    on('sector:exit', () => this._reset('sector_exit'));
-    on('save:loaded', () => this._reset('save_loaded'));
-    on('game:new', () => this._reset('game_new'));
-    on('game:newGame', () => this._reset('game_new_game'));
     on('physics:impact', (p) => this._onImpact(p));
     on('combat:fire', (p) => this._onShot(p));
     on('entity:killed', (p) => this._onKilled(p));
@@ -158,22 +153,9 @@ export const afterHoursCoachPlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
 
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
   _nearestGate: encounter.nearestGate,
-
-  _capMemory() {
-    while (this._memory.size >= AFTER_HOURS_COACH_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _mouthEmptyFor(gateKey, now) {
     const row = this._memory.get(`empty:${gateKey}`);
@@ -296,12 +278,8 @@ export const afterHoursCoachPlant = {
     if (enc.coachId != null) this._remove(enc.coachId);
   },
 
-  _remove: encounter.removeOwned,
-
   _sweepExpired(now) {
-    for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
-    }
+    encounter.sweepExpired.call(this, now);
     const enc = this._memory.get('enc');
     if (enc && this._entity(enc.coachId) == null) this._memory.delete('enc');
     for (const [key, row] of this._memory) {
@@ -309,8 +287,6 @@ export const afterHoursCoachPlant = {
       if (key === 'coached' && now >= finite(row.until, 0)) this._memory.delete(key);
     }
   },
-
-  _despawnOwned: encounter.despawnOwned,
 
   _reset(reason) {
     this._despawnOwned();
@@ -341,6 +317,4 @@ export const afterHoursCoachPlant = {
     }
     this.bus.emit('comms:popup', { id, sender, category: 'traffic', text, ttl });
   },
-
-  _cue: encounter.spatialCue,
 };

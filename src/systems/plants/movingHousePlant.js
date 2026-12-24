@@ -23,7 +23,6 @@
 //   treated as an NPC.
 
 import * as encounter from '../plantSupport.js';
-import { finite } from '../plantSupport.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
 import { hash32 } from '../../core/rng.js';
@@ -63,31 +62,20 @@ export const movingHousePlant = {
   modes: ['flight'],
   name: 'plants108',
 
+  ...encounter.traffic,
+  _memoryCap: MOVING_HOUSE_TUNING.memoryCap,
+
   init(ctx) {
-    encounter.beginEncounter(this, ctx);
-    this._owned = new Map();   // spawned entity id -> { kind, expiresAt }
-    this._memory = new Map();  // encounter row: stamps for the active meeting
-    this._accum = 0;
-    const on = encounter.listen(this);
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._resetSector());
-    on('save:loaded', () => this._resetAll('save_loaded'));
-    on('game:new', () => this._resetAll('game_new'));
-    on('game:newGame', () => this._resetAll('game_new_game'));
+    const on = encounter.beginTraffic(this, ctx);
     on('pickup:collected', (p) => this._onPickupCollected(p));
     on('tether:snapCatch', (p) => this._onSnapCatch(p));
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return; // 1 Hz sweep — no per-frame work
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight() || this._memory.get('enc') == null) return;
+  update: encounter.trafficTurn,
+
+  _stepTraffic(now) {
     const enc = this._memory.get('enc');
+    if (enc == null) return;
     const chair = this._entity(enc.chairPodId);
     if (enc.barkedAt == null && chair && chair.alive !== false && this._dist(chair.pos, this._player()?.pos) <= MOVING_HOUSE_TUNING.barkRangeWu) {
       enc.barkedAt = now;
@@ -96,21 +84,7 @@ export const movingHousePlant = {
     }
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= MOVING_HOUSE_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
-  },
 
   _spawnStranger(defId, pos) {
     const spawnEntity = this.helpers && this.helpers.spawnEntity;
@@ -240,9 +214,6 @@ export const movingHousePlant = {
     this._memory.delete('enc');
   },
 
-  _remove: encounter.removeOwned,
-  _sweepExpired: encounter.sweepExpired,
-
   _despawnOwned() {
     if (!this.helpers || typeof this.helpers.removeEntity !== 'function') {
       if (this._owned) this._owned.clear();
@@ -274,6 +245,4 @@ export const movingHousePlant = {
   },
 
   _say: encounter.say,
-  _comms: encounter.trafficComms,
-  _cue: encounter.spatialCue,
 };

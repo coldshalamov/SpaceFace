@@ -72,27 +72,16 @@ export const measuringHullPlant = {
   modes: ['flight'],
   name: 'plants206',
 
+  ...encounter.traffic,
+  _memoryCap: MEASURING_HULL_TUNING.memoryCap,
+
   init(ctx) {
-    encounter.beginOwned(this, ctx);
-    const on = encounter.listen(this);
-    on('sector:enter', (p) => this._onSectorEnter(p));
-    on('sector:exit', () => this._onSectorExit());
-    on('save:loaded', () => this._resetAll('save_loaded'));
-    on('game:new', () => this._resetAll('game_new'));
-    on('game:newGame', () => this._resetAll('game_new_game'));
+    encounter.beginTraffic(this, ctx);
   },
 
-  update(dt) {
-    const s = this.state;
-    if (!s || !this.bus) return;
-    this._accum += finite(dt, 0);
-    if (this._accum < 1) return;
-    this._accum = 0;
-    const now = finite(s.simTime, 0);
-    this._sweepExpired(now);
-    if (!this._flight()) return;
-    const enc = this._memory.get('enc');
-    if (!enc) return;
+  update: encounter.trafficTurn,
+
+  _stepEncounter(enc, now) {
     const hull = this._entity(enc.hullId);
     const player = this._player();
     if (!hull || hull.alive === false || !player || !player.pos) {
@@ -135,25 +124,10 @@ export const measuringHullPlant = {
     }, 2);
   },
 
-  destroy: encounter.destroyOwned,
-
   // ---- internals ----
-
-  _flight: encounter.inFlight,
-  _now: encounter.numericTime,
-  _dist: encounter.distance,
 
   _paceSpeed(player) {
     return Math.hypot(finite(player.vel && player.vel.x), finite(player.vel && player.vel.z));
-  },
-
-  _player: encounter.playerEntity,
-  _entity: encounter.findEntity,
-
-  _capMemory() {
-    while (this._memory.size >= MEASURING_HULL_TUNING.memoryCap) {
-      this._memory.delete(this._memory.keys().next().value);
-    }
   },
 
   _spawnHull(pos) {
@@ -228,8 +202,6 @@ export const measuringHullPlant = {
     this._resetSector();
   },
 
-  _remove: encounter.removeOwned,
-
   _sweepExpired(now) {
     const bolt = this._memory.get('bolt');
     if (bolt && now >= bolt.until) {
@@ -237,12 +209,8 @@ export const measuringHullPlant = {
       this._remove(bolt.hullId);
       this._memory.delete('bolt');
     }
-    for (const [id, row] of this._owned) {
-      if (Number.isFinite(row.expiresAt) && now >= row.expiresAt) this._remove(id);
-    }
+    encounter.sweepExpired.call(this, now);
   },
-
-  _despawnOwned: encounter.despawnOwned,
 
   // Sector-scoped reset: the pacer dies, the bolt lease stamp (a session row) survives so
   // the bolting hull is still released and despawned politely after the sector line.
@@ -266,6 +234,4 @@ export const measuringHullPlant = {
     if (this._memory) this._memory.clear();
     if (this.bus) this.bus.emit(MEASURING_HULL_EVENT, { kind: 'reset', reason, t: this._now() });
   },
-
-  _comms: encounter.trafficComms,
 };
