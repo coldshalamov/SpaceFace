@@ -443,6 +443,7 @@ export class Sg02DynamicBodyOwner {
     live.clear();
     let count = 0;
     let minted = 0;
+    this._clearMoveBands();
     for (const entity of entities) {
       if (!entity || entity.alive === false || entity.physicsBody === false) continue;
       if (entity.type === 'projectile') continue; // flown by physics._integrateProjectiles, never a Rapier body
@@ -464,12 +465,15 @@ export class Sg02DynamicBodyOwner {
       if (!spec || !(spec.radius > 0)) continue;
       live.add(entity.id);
       count++;
-      this._syncRecord(entity, spec);
+      this._syncRecord(entity, spec, entity.id, false, true);
       if (++minted === every) {
         minted = 0;
+        // External writers can move or replace a record while loading is paused.
+        this._clearMoveBands();
         yield;
       }
     }
+    this._clearMoveBands();
 
     for (const [id, rec] of this.records) {
       if (!live.has(id) && !this._removeAbsentRecord(id, rec)) return false;
@@ -526,6 +530,7 @@ export class Sg02DynamicBodyOwner {
     dynamicLive.clear();
     let sphT = sphOn ? nowNs() : 0;
 
+    this._clearMoveBands();
     let staticCount = 0;
     if (staticChanged) {
       const staticLive = this._liveStaticEntityIds;
@@ -550,14 +555,14 @@ export class Sg02DynamicBodyOwner {
         if (spec.dynamic) {
           if (orderedEntities) {
             dynamicLive.add(entity.id);
-            this._syncRecord(entity, spec);
+            this._syncRecord(entity, spec, entity.id, false, true);
           }
           continue;
         }
         staticLive.add(entity.id);
         if (this._reuseUnchangedStaticRecord(entity, spec)) continue;
         staticCount++;
-        this._syncRecord(entity, spec);
+        this._syncRecord(entity, spec, entity.id, false, true);
       }
       for (const [id, rec] of this.records) {
         if (!rec.spec.dynamic && !staticLive.has(id)) {
@@ -587,10 +592,6 @@ export class Sg02DynamicBodyOwner {
       table.rosterByInput = grown;
     }
     const byInput = table.rosterByInput;
-    // Teleports and consecutive mints share one conservative index. Append
-    // each new partner in admission order. A replacement starts a fresh index.
-    const moves = this._coincident;
-    moves.indexed = false;
     let rosterObjectVisits = 0;
     let liveCount = dynamicLive.size;
     // Resolve once in activity order. A cached row is a hint only: validate it against the
@@ -634,7 +635,6 @@ export class Sg02DynamicBodyOwner {
         dynamicCount++;
         continue;
       }
-      if (record) moves.indexed = false;
       let spec = null;
       try {
         spec = resolvePhysicsBodySpec(entity);
@@ -649,15 +649,13 @@ export class Sg02DynamicBodyOwner {
       if (!spec || !(spec.radius > 0) || !spec.dynamic) continue;
       if (!live) liveCount++;
       dynamicCount++;
-      const admission = record === undefined;
-      const shareBands = admission && (moves.indexed || index + 1 < dynamicEntities.length);
-      const reconciled = this._syncRecord(entity, spec, id, requireDynamicMints, shareBands);
+      const share = this._coincident.indexed || index + 1 < dynamicEntities.length;
+      const reconciled = this._syncRecord(entity, spec, id, requireDynamicMints, share);
       if (reconciled?.spec.dynamic !== true) {
         dynamicLive.add(id);
         matchedDynamicRoster = false;
         if (requireDynamicMints) (requiredMissing ??= []).push(entity);
       } else {
-        if (admission && moves.indexed && index + 1 < dynamicEntities.length) this._indexMovePartner(reconciled);
         const row = reconciled._row;
         byInput[index] = row;
         // A mint owns a row too. One spawn must not force a second hash
@@ -665,11 +663,7 @@ export class Sg02DynamicBodyOwner {
         table.stamp[row] = serial;
       }
     }
-    if (moves.used) {
-      for (const band of moves.bands) band.length = 0;
-      moves.used = false;
-      moves.indexed = false;
-    }
+    this._clearMoveBands();
     const departures = this.dynamicRecords.size - liveCount;
     if ((!matchedDynamicRoster || departures !== 0)
         && !this._removeAbsentDynamics(matchedDynamicRoster && !dynamicLive.size && departures === 1)) {
@@ -1718,6 +1712,7 @@ export class Sg02DynamicBodyOwner {
   _registerRecord(id, rec) {
     this._deferredMintEntities.delete(id);
     this.records.set(id, rec);
+    if (this._coincident.indexed && !rec.mount) this._indexMovePartner(rec);
     if (rec.spec.dynamic) {
       this.dynamicRecords.add(rec);
       return;
@@ -2213,6 +2208,16 @@ export class Sg02DynamicBodyOwner {
     return t.reach[row];
   }
 
+  // One index per uninterrupted admission batch. Keep old references until
+  // the batch ends, but never query a body that was retired or pooled.
+  _clearMoveBands() {
+    const query = this._coincident;
+    if (!query.indexed) return;
+    for (const band of query.bands) band.length = 0;
+    query.retired?.clear();
+    query.indexed = false;
+  }
+
   _indexMovePartner(rec) {
     // A nudge only moves along X. Bodies smaller than one Z band can touch
     // just their two neighbours. Articulated spines are never cached.
@@ -2242,39 +2247,38 @@ export class Sg02DynamicBodyOwner {
     partners.length = 0;
     // The verdict is "any eligible partner", order-free. A callback walk leaves no garbage where
     // an iterator over two kinds of collection made a result object per body.
-    if (!query.dynamic) this.dynamicRecords.forEach(this._notePartner, this);
+    const room = this._fixedRoom;
+    const split = this.records.size === this.dynamicRecords.size + this.staticRecords.size + (room?.members ?? 0);
+    // Staging views may have only the canonical record map. Keep the
+    // permanent room index separate from the shared, moving roster.
+    const count = this.dynamicRecords.size + (query.dynamic ? this.staticRecords.size : 0);
+    if (!split) {
+      (query.dynamic ? this.records : this.dynamicRecords).forEach(this._notePartner, this);
+    } else if (useBands && (query.indexed || count >= 64)) {
+      if (!query.indexed) {
+        query.bands ??= Array.from({ length: 65 }, () => []);
+        query.indexed = true;
+        if (room) {
+          this.dynamicRecords.forEach(this._indexMovePartner, this);
+          this.staticRecords.forEach(this._indexMovePartner, this);
+        } else this.records.forEach(this._indexMovePartner, this);
+      }
+      const b = Math.floor(posZ / 64) & 63, bands = query.bands;
+      bands[(b - 1) & 63].forEach(this._notePartner, this);
+      bands[b].forEach(this._notePartner, this);
+      bands[(b + 1) & 63].forEach(this._notePartner, this);
+      bands[64].forEach(this._notePartner, this);
+    } else if (query.dynamic && !room) this.records.forEach(this._notePartner, this);
     else {
-      const room = this._fixedRoom;
-      const split = room && this.records.size === this.dynamicRecords.size + this.staticRecords.size + room.members;
-      // Roster moves share the first scan. Keep the permanent wall index out
-      // of the transient one, including in a wave with hundreds of walls.
-      const index = useBands && this.records.size >= 64;
-      if (!index || !query.indexed) {
-        if (index) {
-          query.bands ??= Array.from({ length: 65 }, () => []);
-          if (query.used) for (const band of query.bands) band.length = 0;
-          query.used = query.indexed = true;
-        }
-        const visit = index ? this._indexMovePartner : this._notePartner;
-        if (split) {
-          this.dynamicRecords.forEach(visit, this);
-          this.staticRecords.forEach(visit, this);
-        } else this.records.forEach(visit, this);
-      }
-      if (index) {
-        const b = Math.floor(posZ / 64) & 63, bands = query.bands;
-        bands[(b - 1) & 63].forEach(this._notePartner, this);
-        bands[b].forEach(this._notePartner, this);
-        bands[(b + 1) & 63].forEach(this._notePartner, this);
-        bands[64].forEach(this._notePartner, this);
-      }
-      if (split) {
-        const b = Math.floor(posZ / 32);
-        room.bands.get(b - 1)?.forEach(this._notePartner, this);
-        room.bands.get(b)?.forEach(this._notePartner, this);
-        room.bands.get(b + 1)?.forEach(this._notePartner, this);
-        room.bands.get(Infinity)?.forEach(this._notePartner, this);
-      }
+      this.dynamicRecords.forEach(this._notePartner, this);
+      if (query.dynamic) this.staticRecords.forEach(this._notePartner, this);
+    }
+    if (query.dynamic && split && room) {
+      const b = Math.floor(posZ / 32);
+      room.bands.get(b - 1)?.forEach(this._notePartner, this);
+      room.bands.get(b)?.forEach(this._notePartner, this);
+      room.bands.get(b + 1)?.forEach(this._notePartner, this);
+      room.bands.get(Infinity)?.forEach(this._notePartner, this);
     }
     query.entity = query.exclude = null;
     if (!query.hit) { partners.length = 0; return posX; }
@@ -2307,7 +2311,7 @@ export class Sg02DynamicBodyOwner {
   _notePartner(other) {
     const query = this._coincident;
     const table = this._bodyTable;
-    if (!other || other === query.exclude) return;
+    if (!other || other === query.exclude || (!query.dynamic && !other.spec?.dynamic)) return;
     const row = other._row;
     const owned = table.owns(row, other);
     let partnerX;
@@ -2316,6 +2320,7 @@ export class Sg02DynamicBodyOwner {
       partnerX = table.poseX[row];
       partnerZ = table.poseZ[row];
     } else {
+      if (!owned && query.retired?.has(other)) return;
       // A record the table does not hold yet (swapped in outside the owner) or whose mirror
       // is unknown: read the body's f32 pose, the value the mirror would hold.
       if (!other.body) return;
@@ -2328,7 +2333,6 @@ export class Sg02DynamicBodyOwner {
       ? this._rigidPartnerReach(other, row) : coincidentPartnerReach(other);
     if (Math.abs(query.posZ - partnerZ) > reach) return;
     if (partnerX + reach < query.posX || partnerX - reach > query.ladderEnd) return;
-    if (!query.dynamic && !(other.spec && other.spec.dynamic)) return;
     if (!other.entity || other.entity.alive === false) return;
     const otherMaterial = contactMaterialFor(other.entity, other.spec);
     if (otherMaterial.ghost) return;
@@ -2368,6 +2372,7 @@ export class Sg02DynamicBodyOwner {
     }
     const retirement = this._bodyPlugins.custody.prepareRetirement(this, rec, options);
     if (retirement) {
+      this._clearMoveBands(); // A custody handoff may replace the entire world.
       const retired = retirement.run();
       // A record Orchard took out of the owner gives its body-table row back too.
       if(this.records.get(id)!==rec)this._bodyTable.free(rec._row,rec);
@@ -2375,6 +2380,7 @@ export class Sg02DynamicBodyOwner {
     }
     this._bodyPlugins.custody.detach(this, rec, options.destructionReceipt || null);
     wakeLoads(this, rec);
+    if (this._coincident.indexed) (this._coincident.retired ??= new Set()).add(rec);
     this.dynamicRecords.delete(rec);
     if (this.staticRecords.delete(rec)) this._activeAnchoredRecoilRecords.delete(rec);
     this._bodyPlugins.remove(this, rec);
@@ -2727,7 +2733,7 @@ export class Sg02DynamicBodyOwner {
         if (unchanged) this._captureRosterBinding(rec, entity, authoredBody);
         if (this._bodyTable.resting(rec._row)) checkRestingInputs(this._bodyTable, rec._row, entity);
         if (preserveRebound) this._reboundEntityIds.delete(id);
-        else this._maybeResyncBodyPose(rec, entity);
+        else this._maybeResyncBodyPose(rec, entity, this._rowOf(rec), shareBands);
         this.contactResponse.applyCcdGate(rec, entity);
         return rec;
       }
@@ -2741,8 +2747,7 @@ export class Sg02DynamicBodyOwner {
 
     let next;
     try {
-      next = held ? this._createRecord(entity, spec, rec)
-        : this._createRecord(entity, spec, null, { budgeted: !requiredMint, replacing, shareBands });
+      next = this._createRecord(entity, spec, held ? rec : null, { budgeted: !held && !requiredMint, replacing, shareBands });
     } catch (error) {
       if (!isIsolatedNativeAllocationFailure(error)) throw error;
       if (held) {
