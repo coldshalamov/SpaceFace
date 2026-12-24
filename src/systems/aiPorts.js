@@ -1,5 +1,5 @@
 import { isSwarmSpecialistRun, swarmSpecialistKind } from '../data/swarmSpecialists.js';
-import { mergeObserverBins, SensorRows, sensorRow } from '../ai/core/worldView.js';
+import { SensorRows, sensorRow } from '../ai/core/worldView.js';
 import { swarmWardCandidateId } from '../ai/swarmSpecialistRuntime.js';
 import { currentSolidDressingRows, physicalObstacleRadius } from '../core/physicalObstacleQuery.js';
 import { entityIndexLane, entityIndexMarked } from '../core/entityIndexRead.js';
@@ -2259,31 +2259,11 @@ function gatherGroup(state, batch, wing, bounds, members) {
 // a split wing takes one per cluster instead of one union disc over the gap.
 // Requests are never reordered: frames scatter back into the original slots.
 function querySensorBatch(state, requests, batch, owner) {
-  const count = requests.length;
   const cell = stepSpatialCellSize(state);
-  const groups = owner.groups;
-  const bins = owner.cellBins;
-  const occupied = owner.cellOrder;
-  groups.length = 0;
-  bins.clear();
-  occupied.length = 0;
-  for (let i = 0; i < count; i++) {
-    const request = requests[i];
-    const key = Math.floor(request.x / cell) + ',' + Math.floor(request.z / cell);
-    let bin = bins.get(key);
-    if (!bin) {
-      bin = { members: [], minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
-      bins.set(key, bin);
-      occupied.push(bin);
-    }
-    bin.members.push(request);
-    const r = paddedSensorRadius(request.r, cell);
-    if (request.x - r < bin.minX) bin.minX = request.x - r;
-    if (request.x + r > bin.maxX) bin.maxX = request.x + r;
-    if (request.z - r < bin.minZ) bin.minZ = request.z - r;
-    if (request.z + r > bin.maxZ) bin.maxZ = request.z + r;
+  for (const request of requests) {
+    owner.observers.add(request, request.x, request.z, cell, paddedSensorRadius(request.r, cell));
   }
-  mergeObserverBins(occupied, groups);
+  const groups = owner.observers.merge();
   for (let g = 0; g < groups.length; g++) {
     const group = groups[g];
     const wing = owner.nextWing();
