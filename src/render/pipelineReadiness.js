@@ -2976,12 +2976,29 @@ function applyPreparedFlightProgram(renderer, program, outcome, options, roots) 
   return fallBackFromFailedProgram(renderer, program, roots, error);
 }
 
-// Every link in flight takes a processor thread and compiler memory. The whole table at once held every
-// thread for 11 seconds on a cold driver cache, and the title could not show one new picture. The title
-// keeps most threads for itself; a loading cover spends half, so a player who has pressed Play waits less.
-function linksInFlightLimit(render) {
-  const threads = globalThis.navigator?.hardwareConcurrency || 8;
-  return Math.max(2, Math.floor(threads / (getLoadSession(render)?.veil.opaque === true ? 2 : 4)));
+// Every link in flight takes a processor thread and about 75 MB of compiler memory. Eight at once took the
+// graphics process from 270 MB to 900 MB in four seconds with every core busy, and on a laptop short of
+// memory that ended the process and the picture with it. One count for the whole context: the declared table
+// and the scene's own materials share it.
+const LINKS_IN_FLIGHT = 3;
+const LINK_GIVEN_UP_MS = 20_000;
+const linksInFlight = new WeakMap();
+
+/** How many more links this context may start now. A link that never answers stops counting after 20 s. */
+function linkRoom(gl, turn) {
+  const linking = linksInFlight.get(gl);
+  if (!linking) return LINKS_IN_FLIGHT;
+  for (const [program, since] of linking) {
+    if (deviceBudgetSpent(turn)) break;
+    if (shaderPollNow() - since > LINK_GIVEN_UP_MS || programCompletion(gl, program, turn) !== 'pending') linking.delete(program);
+  }
+  return Math.max(0, LINKS_IN_FLIGHT - linking.size);
+}
+
+function noteLinksStarted(gl, programs) {
+  let linking = linksInFlight.get(gl);
+  if (!linking) linksInFlight.set(gl, linking = new Map());
+  for (const program of programs) if (!linking.has(program) && !programCompleted(gl, program)) linking.set(program, shaderPollNow());
 }
 
 export function flightTablePending(renderer) {
@@ -3022,11 +3039,10 @@ export function precompileFlightTable(renderer, render) {
   const table = (async () => {
     const recipes = renderer.spacefaceProgramFactory.declaredPrograms();
     const programs = [];
-    let first = 0, linking = [];
+    let first = 0;
     if (recipes.length) await issueProgramSlices(gl, turn => {
       if (!isActive()) throw new Error('flight program context changed');
-      linking = linking.filter(program => deviceBudgetSpent(turn) || programCompletion(gl, program, turn) === 'pending');
-      const room = linksInFlightLimit(render) - linking.length;
+      const room = linkRoom(gl, turn);
       if (room <= 0) return 'wait';
       const end = Math.min(recipes.length, first + Math.min(room, deviceBudgetRemaining(turn)));
       if (end === first) return false;
@@ -3034,7 +3050,7 @@ export function precompileFlightTable(renderer, render) {
       // Absolute indices keep cache keys unique across issue slices.
       const issued = renderer.compileFlightPrograms(recipes.slice(first, end), first);
       programs.push(...issued);
-      linking.push(...issued);
+      noteLinksStarted(gl, issued);
       first = end;
       return first === recipes.length;
     }, yieldToBrowser);
@@ -3125,13 +3141,17 @@ function programDraws(subject) {
 
 function issueTargetPrograms(renderer, gl, target, subject, camera, scene, programs, active, native, pace, stats = null) {
   const draws = native && subject.traverse ? programDraws(subject) : null;
-  let first = 0;
+  const known = new Set();
+  // Most bodies reuse a linked program and cost nothing to walk: go carefully only while new ones appear.
+  let first = 0, linkingNow = true;
   return issueProgramSlices(gl, turn => {
     if (stats) stats.issueTurns++;
     if (!active()) return true;
     let chunk = subject;
     if (draws?.length) {
-      const limit = deviceBudgetRemaining(turn);
+      const room = linkRoom(gl, turn);
+      if (!room) return 'wait';
+      const limit = Math.min(deviceBudgetRemaining(turn), linkingNow ? Math.max(2, room) : Infinity);
       let end = first, units = 0;
       while (end < draws.length) {
         // A body can be torn down between the call and its turn.
@@ -3163,8 +3183,13 @@ function issueTargetPrograms(renderer, gl, target, subject, camera, scene, progr
     try {
       if (pendingReflections) scene.environment = pendingReflections;
       renderer.setRenderTarget?.(target);
-      if (native) renderer.compile(chunk, camera, scene, programs);
-      else {
+      if (native) {
+        renderer.compile(chunk, camera, scene, programs);
+        const started = [];
+        for (const program of programs) if (!known.has(program)) { known.add(program); if (typeof program?.isReady === 'function') started.push(program); }
+        linkingNow = started.length > 0;
+        noteLinksStarted(gl, started);
+      } else {
         const materials = compileWithProgramCapture(renderer, chunk, camera, scene, programs);
         for (const material of materials ?? []) {
           const program = renderer.properties.get(material)?.currentProgram;

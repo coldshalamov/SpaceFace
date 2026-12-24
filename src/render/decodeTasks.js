@@ -22,10 +22,13 @@ export const DECODER_IDLE_TRIM_MS = 20_000;
 export const DECODERS_KEPT_WARM = 2;
 // Floor of 2 keeps decode parallel on tiny hosts while still leaving the present thread a core.
 const MIN_LIMIT = 2;
+// And no more than this many helpers at once, whatever the processor: a load that opened one for every spare
+// core added hundreds of megabytes of private heaps in a few seconds.
+const MAX_LIMIT = 4;
 
 export function resolveDecodeTaskBudgetLimit(hardwareConcurrency) {
   const cores = Number.isFinite(hardwareConcurrency) ? hardwareConcurrency : FALLBACK_CORES;
-  return Math.max(MIN_LIMIT, Math.floor(cores) - 2);
+  return Math.min(MAX_LIMIT, Math.max(MIN_LIMIT, Math.floor(cores) - 2));
 }
 
 /**

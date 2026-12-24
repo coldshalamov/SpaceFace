@@ -34,7 +34,7 @@
 // always -- --jobs=N is accepted but ignored, because the laptop crashes under parallel boots.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { startBenchServer } from '../lib/benchServer.mjs';
@@ -465,6 +465,8 @@ async function runAll(wanted, flags = {}) {
     // difference between the drawing buffer and the display); WS_SHOT=1 also writes the composited page.
     const [vw, vh] = String(process.env.WS_VIEWPORT || '1280x720').split('x').map(Number);
     context = await browser.newContext({ viewport: { width: vw > 0 ? vw : 1280, height: vh > 0 ? vh : 720 }, deviceScaleFactor: 1 });
+    // WS_HOOK=file.mjs: a probe's own look at the page (its default export gets the browser context).
+    if (process.env.WS_HOOK) await (await import(pathToFileURL(resolve(process.env.WS_HOOK)).href)).default(context);
   };
   const closeBatch = async () => {
     try { if (context) await context.close(); } catch { /* already gone */ }

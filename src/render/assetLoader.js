@@ -569,7 +569,8 @@ export function configureCspSafeKtx2Loader(ktx2, options = {}) {
       ? navigator.hardwareConcurrency
       : 4;
     const limitStartedAt = decoderNowMs();
-    pool.setWorkerLimit(Math.max(4, Math.min(8, cores - 2)));
+    // Each one keeps its own decoder heap (tens of MB). Eight of them added over 300 MB in three seconds of loading.
+    pool.setWorkerLimit(Math.max(2, Math.min(3, cores - 2)));
     pool.spacefaceWorkerLimitSet = true;
     notePresentedFrameDecoderWork('KTX2 pool resize', limitStartedAt);
   }
