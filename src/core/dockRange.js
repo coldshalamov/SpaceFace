@@ -1,7 +1,7 @@
 // Shared range query owned by core/physics.updateDockRange. This is geometry/range only;
 // station access refusals and the flight UI command fence remain separate gates.
 // Keep the nearest-station and gate selection identical for every consumer.
-import { resolveCollisionProxyManifest, resolveDockAnchor } from '../data/collisionProxyManifests.js';
+import { resolveCollisionProxyManifest, resolveDockAnchor, berthSpeedGate } from '../data/collisionProxyManifests.js';
 import { INPUT_WINDOWS } from '../data/inputWindows.js';
 import { entityIndexFresh } from './entityQuery.js';
 import { entityIndexMarked } from './entityIndexRead.js';
@@ -25,19 +25,23 @@ export function dockRadiusOf(station) {
 // Compare motion in the berth's frame. The total relative speed protects against
 // a sideways fly-through even when the radial closing component is small.
 const velocity = v => Number.isFinite(v) ? v : 0;
-export function dockApproachFor(manifest, station, player, out = {}, band = 1) {
+export function dockApproachFor(manifest, station, player, out = {}, band = 1, readyOnly = false) {
   if (!manifest?.docking || !player?.pos) return null;
+  const vx = velocity(player.vel?.x) - velocity(station.vel?.x);
+  const vz = velocity(player.vel?.z) - velocity(station.vel?.z);
+  const speed = Math.hypot(vx, vz);
+  // The range event wants only ready approaches. The HUD still needs the
+  // exact distance and closing speed on a fly-through.
+  if (readyOnly && speed > berthSpeedGate(manifest) * band) return null;
   const anchor = resolveDockAnchor(station, manifest, player);
   if (!anchor || !Number.isFinite(anchor.x) || !Number.isFinite(anchor.z)) return null;
   const dx = player.pos.x - anchor.x, dz = player.pos.z - anchor.z;
-  const vx = velocity(player.vel?.x) - velocity(station.vel?.x);
-  const vz = velocity(player.vel?.z) - velocity(station.vel?.z);
   out.x = anchor.x;
   out.z = anchor.z;
   out.dist = Math.hypot(dx, dz);
   out.radius = anchor.dockRadius * band;
   out.gate = anchor.speedGate * band;
-  out.speed = Math.hypot(vx, vz);
+  out.speed = speed;
   out.closingSpeed = out.dist > 1e-6 ? Math.max(0, -(vx * dx + vz * dz) / out.dist) : 0;
   out.ready = out.dist <= out.radius && out.speed <= out.gate;
   out.overGate = out.dist <= out.radius && out.speed > out.gate;
@@ -106,7 +110,7 @@ export function resolveDockRange(state, out = {}, options = null) {
       const manifest = resolveCollisionProxyManifest(st);
       if (manifest && manifest.docking) {
         const isPrevStation = hysteresis && data.stationId === prevStationId;
-        const approach = dockApproachFor(manifest, st, player, scratch ||= {}, isPrevStation ? exitFactor : 1);
+        const approach = dockApproachFor(manifest, st, player, scratch ||= {}, isPrevStation ? exitFactor : 1, true);
         if (approach?.ready) {
           const dAnchor = approach.dist;
           if (isPrevStation) {

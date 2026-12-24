@@ -869,13 +869,16 @@ function proxyPrimitiveRadialExtent(primitive) {
 export function proxyOuterRadiusWu(manifest, entity) {
   const scale = positive(proxyScaleFor(entity, manifest), 1);
   const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  const primitives = expandedPrimitivesCached(manifest, entity, corridorDeg);
-  let outer = 0;
-  for (const primitive of primitives) {
-    const extent = proxyPrimitiveRadialExtent(primitive);
-    if (extent > outer) outer = extent;
+  const geometry = localDockGeometry(manifest, entity, corridorDeg);
+  if (geometry.outer === undefined) {
+    let outer = 0;
+    for (const primitive of geometry.primitives) {
+      const extent = proxyPrimitiveRadialExtent(primitive);
+      if (extent > outer) outer = extent;
+    }
+    geometry.outer = outer;
   }
-  return outer * scale;
+  return geometry.outer * scale;
 }
 
 /** Signed distance (wu) from the berth point to the nearest proxy surface, measured in the
@@ -886,22 +889,31 @@ export function berthClearanceWu(manifest, entity) {
   if (!docking || !docking.berth) return Infinity;
   const scale = positive(proxyScaleFor(entity, manifest), 1);
   const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  const a = corridorDeg * DEG;
+  const geometry = localDockGeometry(manifest, entity, corridorDeg);
   const r = positive(docking.berth.radius, 0);
-  const berthLocal = { x: Math.cos(a) * r, z: Math.sin(a) * r };
-  const primitives = expandedPrimitivesCached(manifest, entity, corridorDeg);
-  return distanceToProxySet(berthLocal, primitives) * scale;
+  if (geometry.berthRadius !== r) {
+    const a = corridorDeg * DEG;
+    const berthLocal = { x: Math.cos(a) * r, z: Math.sin(a) * r };
+    geometry.clearance = distanceToProxySet(berthLocal, geometry.primitives);
+    geometry.berthRadius = r;
+  }
+  return geometry.clearance * scale;
 }
 
 /** True when the hull's planar envelope clears the berth pocket by the manifest's authored
  * margin. Manifests without a `mooring` block berth every hull (legacy contract unchanged);
  * a null ship or zero envelope always fits. */
 export function berthFitsHull(manifest, entity, ship) {
-  const mooring = manifest && manifest.docking && manifest.docking.mooring;
-  if (!mooring || !ship) return true;
-  const envelope = hullEnvelopeWu(ship);
-  if (!(envelope > 0)) return true;
-  return envelope <= berthClearanceWu(manifest, entity) - positive(mooring.hullMarginWu, 2);
+  const mooring = manifest?.docking?.mooring;
+  return !mooring || !ship || envelopeFits(manifest, entity, hullEnvelopeWu(ship), mooring);
+}
+
+function envelopeFits(manifest, entity, envelope, mooring) {
+  return !(envelope > 0) || envelope <= berthClearanceWu(manifest, entity) - positive(mooring.hullMarginWu, 2);
+}
+
+export function berthSpeedGate(manifest) {
+  return positive(manifest.docking.berth?.speedGate, 12);
 }
 
 /** The dock anchor a hull can physically take: the berth point when its envelope clears the
@@ -912,24 +924,17 @@ export function berthFitsHull(manifest, entity, ship) {
 export function resolveDockAnchor(entity, manifest, ship) {
   const docking = manifest && manifest.docking;
   if (!docking || !docking.berth) return null;
-  const gate = {
-    dockRadius: positive(docking.berth.dockRadius, 12),
-    speedGate: positive(docking.berth.speedGate, 12),
-  };
-  if (berthFitsHull(manifest, entity, ship)) {
-    const berth = resolveBerthWorld(entity, manifest);
-    return { x: berth.x, z: berth.z, ...gate, kind: 'berth' };
-  }
+  const envelope = docking.mooring && ship ? hullEnvelopeWu(ship) : 0;
+  const berth = !docking.mooring || envelopeFits(manifest, entity, envelope, docking.mooring);
   const axis = resolveCorridorAxisWorld(entity, manifest);
-  const mooring = docking.mooring || {};
-  const along = proxyOuterRadiusWu(manifest, entity)
-    + hullEnvelopeWu(ship)
-    + positive(mooring.standoffWu, 4);
+  const along = berth ? docking.berth.radius * proxyScaleFor(entity, manifest)
+    : proxyOuterRadiusWu(manifest, entity) + envelope + positive(docking.mooring.standoffWu, 4);
   return {
-    x: finite(entity && entity.pos && entity.pos.x) + axis.x * along,
-    z: finite(entity && entity.pos && entity.pos.z) + axis.z * along,
-    ...gate,
-    kind: 'mooring',
+    x: finite(entity?.pos?.x) + axis.x * along,
+    z: finite(entity?.pos?.z) + axis.z * along,
+    dockRadius: positive(docking.berth.dockRadius, 12),
+    speedGate: berthSpeedGate(manifest),
+    kind: berth ? 'berth' : 'mooring',
   };
 }
 
@@ -1383,15 +1388,21 @@ function distanceToSegment(p, a, b) {
 // space, and only two points are transformed per query — no per-tick mesh rebuild.
 // -----------------------------------------------------------------------------------------------
 
-const EXPANDED_PRIMITIVE_CACHE = new WeakMap();
+// Many stations share a manifest. Keep normalized geometry per station so
+// successive visits do not evict one another. Scale and world pose are live.
+const LOCAL_DOCK_GEOMETRY = new WeakMap();
 
-function expandedPrimitivesCached(manifest, entity, corridorDeg) {
-  const cached = EXPANDED_PRIMITIVE_CACHE.get(manifest);
+function localDockGeometry(manifest, entity, corridorDeg) {
+  const key = entity && typeof entity === 'object' ? entity : manifest;
+  const cached = LOCAL_DOCK_GEOMETRY.get(key);
   const poseAngle = ceresWorkfleetSlideRole(entity, manifest) ? ceresWorkfleetSlide(entity) : 0;
-  if (cached && cached.entity === entity && cached.corridorDeg === corridorDeg && cached.poseAngle === poseAngle) return cached.primitives;
+  const approach = manifest.frame === 'approach' ? entity?.data?.corridorBearingDeg : 0;
+  if (cached && cached.manifest === manifest && cached.corridorDeg === corridorDeg
+      && cached.poseAngle === poseAngle && cached.approach === approach) return cached;
   const primitives = expandProxyPrimitives(manifest, { corridorBearingDeg: corridorDeg, entity });
-  EXPANDED_PRIMITIVE_CACHE.set(manifest, { entity, corridorDeg, poseAngle, primitives });
-  return primitives;
+  const geometry = { manifest, corridorDeg, poseAngle, approach, primitives };
+  LOCAL_DOCK_GEOMETRY.set(key, geometry);
+  return geometry;
 }
 
 /** True when a straight line from `pos` to `berth` passes through the station's own proxy geometry.
@@ -1411,7 +1422,7 @@ function berthLineBlocked(manifest, entity, pos, berth) {
   const a = toLocal(pos && pos.x, pos && pos.z);
   const b = toLocal(berth && berth.x, berth && berth.z);
   const corridorDeg = effectiveCorridorBearingDeg(manifest, entity);
-  const primitives = expandedPrimitivesCached(manifest, entity, corridorDeg);
+  const { primitives } = localDockGeometry(manifest, entity, corridorDeg);
   for (const primitive of primitives) {
     if (segmentBlockedByPrimitive(a, b, primitive)) return true;
   }
