@@ -8,14 +8,28 @@ import * as THREE from '../vendor/three.module.js';
 import { writeCrowdPart } from '../src/render/instanceLayer/instanceLayer.js';
 
 const renderer = readFileSync(new URL('../vendor/three.module.js', import.meta.url), 'utf8');
-const core = readFileSync(new URL('../vendor/three.core.js', import.meta.url), 'utf8');
-
-test('the program-change check reads the colour texture field BatchedMesh actually has', () => {
-  assert.ok(core.includes('this._colorsTexture = null'), 'BatchedMesh stores its colours in _colorsTexture');
-  const checks = renderer.match(/materialProperties\.batchingColor === (?:true|false) && object\.\w+ [!=]== null/g) || [];
-  assert.equal(checks.length, 2, 'both batching-colour program checks are present');
-  for (const line of checks) assert.ok(line.includes('object._colorsTexture'), `reads _colorsTexture: ${line}`);
-  assert.ok(!/object\.colorTexture\b/.test(renderer), 'no read of the undefined object.colorTexture remains');
+test('changing the batch colour layout selects a program exactly once in either direction', () => {
+  const start = renderer.indexOf('function vertexInputsChanged(');
+  const end = renderer.indexOf('function setProgram(', start);
+  const changed = Function(renderer.slice(start, end) + '; return vertexInputsChanged;')();
+  const mesh = new THREE.BatchedMesh(1, 24, 36, new THREE.MeshBasicMaterial());
+  mesh.addInstance(mesh.addGeometry(new THREE.BoxGeometry()));
+  const bound = {
+    batching: true, batchingColor: false, instancing: false, instancingColor: false,
+    vertexAlphas: false, skinning: false, vertexTangents: false, morphTargets: false,
+    morphNormals: false, morphColors: false, morphTargetsCount: 0,
+  };
+  const redraw = () => changed(bound, mesh.material, mesh, mesh.geometry);
+  assert.equal(redraw(), false);
+  mesh.setColorAt(0, new THREE.Color(0xff0000));
+  assert.equal(redraw(), true);
+  bound.batchingColor = true;
+  assert.equal(redraw(), false);
+  const plain = new THREE.BatchedMesh(1, 24, 36, mesh.material);
+  plain.addGeometry(new THREE.BoxGeometry());
+  assert.equal(changed(bound, plain.material, plain, plain.geometry), true);
+  bound.batchingColor = false;
+  assert.equal(changed(bound, plain.material, plain, plain.geometry), false);
 });
 
 test('hull parts share batch-space bounds across passes while each camera culls independently', () => {
