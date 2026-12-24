@@ -4,7 +4,7 @@
 
 import { FACTION_DOCTRINES } from './factionDoctrines.js';
 import { ENEMY_TYPES } from './enemies.js';
-import { BARKS, barkFor } from './barks.js';
+import { BARKS, barkFor } from './contactBarks.js';
 import { conflictPairsForSector } from './conflictZones.js';
 
 /**
