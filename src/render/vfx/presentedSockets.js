@@ -88,6 +88,8 @@ function newRow(host) {
     propulsionVisible: undefined,
     drive: null,
     driveScratch: {
+      actuators: undefined,
+      actuatorScratch: { main: 0, reverse: 0, lateral: 0, yaw: 0 },
       pull: { active: false, pullX: 0, pullZ: 0, strength: 0, source: 'none' },
       fightingPull: false, drive: 0, throttle: 0, speed: 0, speedDrive: 0, boost: 0,
       cruise: 0, reverse: 0, retroOnly: false, brake: 0, simTime: 0, hullFrac: 1,
@@ -388,7 +390,7 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
       if (e.flags && e.flags.boosting) activity = true;
     }
     if (!activity) {
-      const actuators = typeof host._actuatorsFor === 'function' ? host._actuatorsFor(e) : null;
+      const actuators = drive.actuators === undefined ? host._actuatorsFor?.(e) : drive.actuators;
       if (actuators && (Math.abs(actuators.lateral || 0) > 0.001
         || Math.abs(actuators.yaw || 0) > 0.001 || (actuators.reverse || 0) > 0.001)
         || (actuators && (actuators.main || 0) > 0.03)) activity = true;

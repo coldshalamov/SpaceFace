@@ -615,6 +615,13 @@ export function resetNpcJobContactScratch(slot) {
 }
 
 const EMPTY_VIDEO_SETTINGS = Object.freeze({});
+
+// The active player family also appears in the full fleet roster.
+function warmPlumeSystems(energy) {
+  const systems = new Set([energy.plumeSystem, energy.ceresWorkfleet?.plume, energy.latchNine?.plume]);
+  for (const family of energy.fleet?.families || []) systems.add(family?.plume);
+  return systems;
+}
 // Shared no-options token for _eventLight so light calls stay allocation-free.
 const _FLASH_LIGHT_BLANK_OPTS = Object.freeze({});
 const PROJECTILE_TRAIL_DIAG_CLASSES = Object.freeze([
@@ -1642,15 +1649,6 @@ export const vfx = {
       lowQuality: true,
       qualityTier: 'low',
     };
-    this._productionThrusterOpts = {
-      boost: 0,
-      a11y: this._productionThrusterA11y,
-      cruise: 0,
-      reverse: 0,
-      retroOnly: false,
-      brake: 0,
-      speedDrive: 0,
-    };
     this._rcsOrigins = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
     this._rcsAxes = [[1, 0, 0], [-1, 0, 0], [1, 0, 0], [-1, 0, 0]];
     this._productionRcsFirings = [];
@@ -2481,10 +2479,6 @@ export const vfx = {
       addProvider(this._energy.plasmaStream);
       addProvider(this._energy.retroVolume);
       addProvider(this._energy.fleet);
-      if (!this._energy.fleet) {
-        addProvider(this._energy.plumeSystem);
-        addProvider(this._energy.rcsSystem);
-      }
     }
     return resources;
   },
@@ -12490,45 +12484,25 @@ export const vfx = {
       ribbons += 1;
     }
     const plumeOpts = { boost: 0.4, a11y };
-    const fleetPlumes = new Set();
     const fleetPlumeOpts = { boost: 0.4, a11y: {
       reducedMotion: a11y.reducedMotion, reducedFlash: a11y.reducedFlash,
       lowQuality: true, qualityTier: 'low',
     } };
     let plumes = 0;
-    const seen = new Set();
-    const livePlumes = [];
-    if (energy.plumeSystem) livePlumes.push(energy.plumeSystem);
-    if (energy.ceresWorkfleet?.plume) livePlumes.push(energy.ceresWorkfleet.plume);
-    if(energy.latchNine?.plume)livePlumes.push(energy.latchNine.plume);
-    if (energy.fleet && Array.isArray(energy.fleet.families)) {
-      for (const family of energy.fleet.families) {
-        if (family && family.plume) {
-          livePlumes.push(family.plume);
-          fleetPlumes.add(family.plume);
-        }
-      }
+    for (const plume of warmPlumeSystems(energy)) {
+      if (!plume?.update) continue;
+      const dedicated = plume === energy.ceresWorkfleet?.plume || plume === energy.latchNine?.plume;
+      plume.update(dt, 1, sockets, dedicated ? plumeOpts : fleetPlumeOpts);
+      plumes++;
     }
-    for (const plume of livePlumes) {
-      if (!plume || seen.has(plume) || typeof plume.update !== 'function') continue;
-      seen.add(plume);
-      plume.update(dt, 1, sockets, fleetPlumes.has(plume) ? fleetPlumeOpts : plumeOpts);
-      plumes += 1;
-    }
-    const liveRcs = [];
-    if (energy.rcsSystem) liveRcs.push(energy.rcsSystem);
-    if (energy.fleet && Array.isArray(energy.fleet.families)) {
-      for (const family of energy.fleet.families) {
-        if (family && family.rcs) liveRcs.push(family.rcs);
-      }
-    }
+    const liveRcs = new Set([energy.rcsSystem]);
+    for (const family of energy.fleet?.families || []) liveRcs.add(family?.rcs);
     let rcs = 0;
     for (const system of liveRcs) {
-      if (!system || seen.has(system)) continue;
-      seen.add(system);
-      if (typeof system.fire === 'function') system.fire([0, 0, 0], [1, 0, 0], 1);
-      if (typeof system.update === 'function') system.update(dt, a11y);
-      rcs += 1;
+      if (!system) continue;
+      system.fire?.([0, 0, 0], [1, 0, 0], 1);
+      system.update?.(dt, a11y);
+      rcs++;
     }
     return {
       skipped: false,
@@ -12646,14 +12620,6 @@ export const vfx = {
     let plumes = 0;
     const plumeRe = options.plumeMaterialRe instanceof RegExp ? options.plumeMaterialRe : null;
     if (plumeRe) {
-      const livePlumes = [];
-      if (energy.plumeSystem) livePlumes.push(energy.plumeSystem);
-      if (energy.ceresWorkfleet && energy.ceresWorkfleet.plume) livePlumes.push(energy.ceresWorkfleet.plume);
-      if (energy.latchNine && energy.latchNine.plume) livePlumes.push(energy.latchNine.plume);
-      if (energy.fleet && Array.isArray(energy.fleet.families)) {
-        for (const family of energy.fleet.families) if (family && family.plume) livePlumes.push(family.plume);
-      }
-      const seen = new Set();
       const matches = (plume) => {
         let hit = false;
         const group = plume.group;
@@ -12665,10 +12631,8 @@ export const vfx = {
         });
         return hit;
       };
-      for (const plume of livePlumes) {
-        if (!plume || seen.has(plume) || typeof plume.update !== 'function') continue;
-        seen.add(plume);
-        if (!matches(plume)) continue;
+      for (const plume of warmPlumeSystems(energy)) {
+        if (!plume?.update || !matches(plume)) continue;
         plume.update(dt, 1, sockets, { boost: 0.4, a11y });
         plumes += 1;
       }
@@ -12822,9 +12786,7 @@ export const vfx = {
 
   _updateEnergyPlume(dt) {
     const energy = this._energy;
-    if (!energy) {
-      return;
-    }
+    if (!energy?.fleet) return;
     const table = this._ensurePresentedSockets();
     const player = this.state.entities?.get(this.state.playerId);
     const playerRow = player ? table.rowFor(player.id) : null;
@@ -12840,58 +12802,6 @@ export const vfx = {
     a11y.qualityTier = compactPropulsion
       ? 'low'
       : (particleQuality === 'med' ? 'medium' : particleQuality);
-
-    // Test/harness fallback: single plumeSystem mock without a fleet table.
-    if (!energy.fleet) {
-      // Only the retained fleet table can prove that this is the exact current player rather than
-      // an aggregate/fallback family sample. Keep old single-plume harnesses visual-only.
-      if (!player || !player.alive) {
-        this._hideEnergyPlumes(0);
-        energy.plumeDrive = 0;
-        energy.boostBlend = 0;
-        return;
-      }
-      const driveInfo = playerShipRow ? playerShipRow.drive : this._engineDriveFor(player);
-      const socketCount = this._writeProductionPlumeSockets(player);
-      if (energy.plasmaStream) {
-        const cam = this.state.render && this.state.render.camera;
-        if (cam && typeof energy.plasmaStream.setCamera === 'function') energy.plasmaStream.setCamera(cam);
-        energy.plasmaStream.update(
-          dt,
-          socketCount > 0 ? this._productionPlumeSocketView : null,
-          plumeAchievedPicture(driveInfo, this._actuatorsFor(player)),
-          a11y,
-          player,
-          worldNowFor(this.state),
-          null,
-          driveInfo.driveSubsystem,
-        );
-        energy.plumeDrive = driveInfo.drive;
-        energy.boostBlend = driveInfo.boost;
-      } else {
-        const opts = this._productionThrusterOpts;
-        opts.boost = driveInfo.boost;
-        opts.cruise = driveInfo.cruise;
-        opts.reverse = driveInfo.reverse;
-        opts.retroOnly = driveInfo.retroOnly;
-        opts.brake = driveInfo.brake;
-        opts.speedDrive = driveInfo.speedDrive;
-        opts.a11y = a11y;
-        if (energy.plumeSystem && typeof energy.plumeSystem.update === 'function') {
-          const result = energy.plumeSystem.update(
-            dt,
-            driveInfo.drive,
-            socketCount > 0 ? this._productionPlumeSocketView : null,
-            opts,
-          );
-          energy.plumeDrive = result.drive;
-          energy.boostBlend = result.boostBlend;
-          energy.driveMode = result.mode;
-        }
-      }
-      this._updateProductionRcs(player, dt, a11y);
-      return;
-    }
 
     // The Ceres workfleet and Latch Nine batches walk every entity. With no bound hull thrusting
     // and nothing lit last frame they have nothing to draw: one awake probe, no walk.
@@ -12915,19 +12825,28 @@ export const vfx = {
     const rows = table.rows;
     const ctx = this._trailContext();
     const screenChecks = this._trailScreenChecks();
-    // Existing plumes get first claim on their slots and screen tests. Use the
-    // same socket and drive path for a new arrival, including first-frame boost.
+    // Reclaim every survivor before reusing a slot. Defer only newcomers,
+    // preserving player priority and the order of the screen-check budget.
+    const arrivals = energy.arrivals ??= [];
+    arrivals.length = 0;
     for (let phase = 0; phase < 2; phase++) {
       const retain = phase === 0;
+      const candidates = retain ? rows : arrivals;
       if (!retain) fleet.beginAdmitPhase();
-      for (let i = -1; i < rows.length; i++) {
-        const hero = i === -1;
-        const row = hero ? playerShipRow : rows[i];
-        if (!row || !row.alive) continue;
+      for (let i = retain ? -1 : 0; i < candidates.length; i++) {
+        const row = i < 0 ? playerShipRow : candidates[i];
+        if (!row) continue;
         const e = row.entity;
-        if (!e || !e.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
-        if (!hero && (player?.id === e.id || e.flags?.docked)) continue;
-        if (fleet.hadEntity(e.id) !== retain || fleet.hasEntity(e.id)) continue;
+        const hero = row === playerShipRow;
+        if (retain) {
+          if (!row.alive || !e?.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
+          if (i >= 0 && (player?.id === e.id || e.flags?.docked)) continue;
+          if (!fleet.hadEntity(e.id)) {
+            arrivals.push(row);
+            continue;
+          }
+        }
+        if (fleet.hasEntity(e.id)) continue;
         if (!hero && (!(row.propulsionVisible ??= npcPropulsionVisible(this.state, e, this._scene))
           || this._resolveTrailTier(e, ctx, screenChecks, row) === TRAIL_TIER.SKIP)) continue;
         const profileId = row.profileId;
@@ -12947,7 +12866,7 @@ export const vfx = {
           const cam = this.state.render?.camera;
           if (cam) energy.plasmaStream.setCamera?.(cam);
           energy.plasmaStream.update(dt, this._productionPlumeSocketView,
-            plumeAchievedPicture(driveInfo, this._actuatorsFor(e)), a11y, e, worldNowFor(this.state), profileId, driveInfo.driveSubsystem);
+            plumeAchievedPicture(driveInfo, driveInfo.actuators === undefined ? this._actuatorsFor(e) : driveInfo.actuators), a11y, e, worldNowFor(this.state), profileId, driveInfo.driveSubsystem);
         } else {
           fleet.setShipSockets(ship, plume ? plume.poses : this._productionPlumeSocketView, socketCount);
         }
@@ -12960,6 +12879,7 @@ export const vfx = {
         if (rgb) fleet.setShipFactionRgb(ship, rgb.r, rgb.g, rgb.b, rgb.warmth);
       }
     }
+    arrivals.length = 0;
     const diag = fleet.endFrame(dt);
     energy.fleetDiag = diag;
     this._productionOwnedCount = diag.shipsActive;
@@ -13174,14 +13094,13 @@ export const vfx = {
    * CX-086: Least-squares commanded-force thruster allocation for any ship (player or enemy).
    * Presentation-only, allocation-free (writes into `out`).
    */
-  _allocateShipThrusters(e, actuatorsOverride = null, out = this._thrusterAllocScratch, framePull = null) {
+  _allocateShipThrusters(e, actuators = this._actuatorsFor(e), out = this._thrusterAllocScratch, framePull = null) {
     if (!e || !e.pos) return null;
     const pose = this._rcsPoseScratch;
     pose.x = Number.isFinite(e.pos.x) ? e.pos.x : 0;
     pose.z = Number.isFinite(e.pos.z) ? e.pos.z : 0;
     pose.rot = Number.isFinite(e.rot) ? e.rot : 0;
     pose.radius = Number.isFinite(e.radius) && e.radius > 0 ? e.radius : 6;
-    const actuators = actuatorsOverride !== null ? actuatorsOverride : this._actuatorsFor(e);
     const pull = framePull ?? detectExternalPull(
       this.state,
       e,
@@ -13240,8 +13159,8 @@ export const vfx = {
       this._energy?.retroVolume?.reset();
       this._energy?.rcsSystem?.reset();
     } else {
-      const acts = this._actuatorsFor(player);
       const playerRow = player && this._presentedRowFor(player);
+      const acts = playerRow?.drive?.actuators === undefined ? this._actuatorsFor(player) : playerRow.drive.actuators;
       const alloc = player ? this._allocateShipThrusters(player, acts, this._thrusterAllocScratch, playerRow?.drive?.pull) : null;
       // Retro is a sustained bow jet and does not need the impulse RCS system. Lighting it only
       // after playerRcsSystem() resolved is how reverse demand could sit at 55 while the jets stayed dark.
@@ -13303,7 +13222,7 @@ export const vfx = {
       const tier = this._resolveTrailTier(e, ctx, screenChecks, row);
       if (tier === TRAIL_TIER.SKIP) continue;
 
-      const alloc = this._allocateShipThrusters(e, null, this._thrusterAllocScratch, row.drive?.pull);
+      const alloc = this._allocateShipThrusters(e, row.drive?.actuators, this._thrusterAllocScratch, row.drive?.pull);
       if (!alloc || alloc.litCount === 0) continue;
 
       // Enemy bow retro jets: visible for EVERY braking or pull-fighting enemy hull (including
@@ -13532,11 +13451,7 @@ export const vfx = {
     energy.latchNine?.reset();
     if (energy.plasmaStream) energy.plasmaStream.reset();
     if (energy.retroVolume) energy.retroVolume.reset();
-    if (energy.fleet) energy.fleet.reset();
-    else {
-      if (energy.plumeSystem) energy.plumeSystem.reset();
-      if (energy.rcsSystem) energy.rcsSystem.reset();
-    }
+    energy.fleet?.reset();
     energy.plumeDrive = 0;
     energy.boostBlend = 0;
     energy.rcsCooldown = 0;
@@ -13625,16 +13540,7 @@ export const vfx = {
       this._energy.retroVolume.dispose();
       this._energy.retroVolume = null;
     }
-    if (this._energy.fleet) {
-      this._energy.fleet.dispose();
-    } else {
-      const plumeSystem = this._energy.plumeSystem;
-      const rcsSystem = this._energy.rcsSystem;
-      if (plumeSystem && plumeSystem.group && plumeSystem.group.parent) plumeSystem.group.parent.remove(plumeSystem.group);
-      if (rcsSystem && rcsSystem.group && rcsSystem.group.parent) rcsSystem.group.parent.remove(rcsSystem.group);
-      if (plumeSystem) plumeSystem.dispose();
-      if (rcsSystem) rcsSystem.dispose();
-    }
+    this._energy.fleet?.dispose();
     if (this._energy.ribbon && this._energy.ribbon.parent) this._energy.ribbon.parent.remove(this._energy.ribbon);
     disposeEnergyVolumeMaterials(this._energy.ribbon);
     if (this._energy.ribbonGeo) this._energy.ribbonGeo.dispose();
@@ -13659,7 +13565,7 @@ export const vfx = {
   },
 
   /** Signed applied-acceleration truth published by flightV3; presentation never re-simulates physics. */
-  _actuatorsFor(e) {
+  _actuatorsFor(e, scratch = this._actuatorScratch) {
     const state = this.state;
     // INF-046 — the propulsion kernel publishes applied acceleration into EVERY stepped
     // entity's _flightFrame, so nozzle truth is no longer player-only. The player keeps the
@@ -13674,7 +13580,6 @@ export const vfx = {
     const frame = e && e._flightFrame;
     if (frame && frame.actuators && Number.isFinite(frame.actuators.reverse)) return frame.actuators;
     const acc = frame && frame.acceleration;
-    const scratch = this._actuatorScratch;
     if (!scratch || !acc) return null;
     const rot = e.rot || 0;
     const fx = Math.cos(rot);
@@ -13697,6 +13602,7 @@ export const vfx = {
     }
     if (!e || isCeresWorkfleetPropulsion(e)) {
       out.driveSubsystem = null;
+      out.actuators = undefined;
       out.drive = 0; out.throttle = 0; out.speed = 0; out.speedDrive = 0; out.boost = 0;
       out.cruise = 0; out.reverse = 0; out.retroOnly = false; out.brake = 0;
       out.dashFired = false;
@@ -13744,7 +13650,9 @@ export const vfx = {
     // Prefer actual main force when the drive is producing it (assist/autopilot included).
     // When physics main is zero but the pilot still commands forward, keep pilot throttle so
     // post-boost / at-ceiling coast does not blank the thruster until the player turns.
-    const actuators = this._actuatorsFor(e);
+    // Retain the applied forces alongside this frame's drive. Acceleration-only
+    // hulls need row-local projection scratch so later hulls cannot overwrite it.
+    const actuators = out.actuators = this._actuatorsFor(e, out.actuatorScratch);
     const md = mainDriveDemand(
       actuators,
       this._rcsScaleFor(frame),
@@ -14837,7 +14745,6 @@ export const vfx = {
     this._refreshDamageEmitRanking(table.damagedHulls, ctx.cameraX, ctx.cameraZ, true);
     const screenChecks = this._trailScreenChecks();
     let reducedEmitted = 0;
-    let anyBusy = false;
     this._trailBudgetDiag.trailCandidates = list.length;
 
     for (let i = 0; i < list.length; i++) {
@@ -14859,16 +14766,11 @@ export const vfx = {
         // OVH-06b: a wounded body smokes even at rest (the ladder is hull truth, not throttle).
         if (e.hullMax && e.hull < e.hullMax && bodyDamageTier(e.hull, e.hullMax) > 0) {
           this._emitDamageSmoke(e, e.hull / e.hullMax, step);
-          anyBusy = true;
         }
         continue; // idle ships emit no engine trail
       }
       if (tier === TRAIL_TIER.REDUCED) {
-        if (!this._trailCadenceAllows(e, tier)) {
-          this._trailBudgetDiag.trailEmittersSkipped++;
-          continue;
-        }
-        if (reducedEmitted >= TRAIL_REDUCED_EMIT_CAP) {
+        if (!this._trailCadenceAllows(e, tier) || reducedEmitted >= TRAIL_REDUCED_EMIT_CAP) {
           this._trailBudgetDiag.trailEmittersSkipped++;
           continue;
         }
@@ -14882,23 +14784,14 @@ export const vfx = {
         this._emitEngineTrail(e, driveInfo.drive, step, spawned);
       }
       this._recordTrailBudget(tier, spawned);
-      anyBusy = true;
       // Overflow brake is a bow sheet. Production ships already own an honest retro jet.
       if (braking && !this._usesProductionThruster(e)) {
         const strength = Math.max(driveInfo.reverse || 0, driveInfo.brake || 0, 0.45);
         this._emitReverseNozzleTrail(e, 'reverse-left', strength);
         this._emitReverseNozzleTrail(e, 'reverse-right', strength);
       }
-      // Damage smoke: a wounded ship trails smoke so its state is readable at a glance (V2 §9:
-      // particles are information). Two tiers — wounded (<40% hull) gets wispy grey smoke,
-      // critical (<18%) adds orange embers + denser smoke. Even a stationary/idle damaged ship
-      // smokes, so you can spot a limping enemy without HUD readouts.
-      if (tier !== TRAIL_TIER.SKIP && e.hullMax && e.hull < e.hullMax) {
-        const frac = e.hull / e.hullMax;
-        if (bodyDamageTier(e.hull, e.hullMax) > 0) {
-          this._emitDamageSmoke(e, frac, step);
-          anyBusy = true;
-        }
+      if (e.hullMax && e.hull < e.hullMax && bodyDamageTier(e.hull, e.hullMax) > 0) {
+        this._emitDamageSmoke(e, e.hull / e.hullMax, step);
       }
     }
     this._publishTrailBudgetDiag();
