@@ -45,7 +45,6 @@ import {
   entityPresenceRadius,
   hasMissionPin,
   physicsReachWu,
-  PIN_REASON,
 } from './activityClassification.js';
 import { EntityRoster, occupantLifeOf } from '../core/entity.js';
 
@@ -79,25 +78,14 @@ class ActivityIdSet extends Set {
 // in the view even on a skipped near cadence tick; each owner applies entityNeedsAiThink at its
 // actual work boundary. S2/S3/S4 actors enter only for a deterministic scheduled wake (or an
 // explicit exact pin), so far passive actors still do zero per-tick owner work.
-function ownerViewNeedsWake(entity, state) {
-  if (!entity || entity.alive === false) return false;
+function ownerViewNeedsWake(entity, simTime) {
+  if (entity.alive === false) return false;
   const activity = entity.activity;
-  const data = entity.data || {};
-  const presence = data.factionPresence;
-  // Authored K1 fixed-route craft are an explicit maneuver-owner wake, even when their global
-  // route anchor is outside the player's current bubble. Generic far passive traffic has no such
-  // admission and remains asleep until its durable nextEventAtT.
-  if (presence && presence.source === 'depth-program-k1' && presence.fixedRoute === true) return true;
-  if (!activity || !activity.simTier || isExactTier(activity.simTier) || activity.pinnedExact) return true;
-  const due = Number(activity.nextEventAtT);
-  const simTime = state && Number.isFinite(state.simTime)
-    ? state.simTime
-    : (state && Number.isInteger(state.tick) ? state.tick / 60 : -1);
-  return Number.isFinite(due) && due >= 0 && simTime >= due;
-}
-
-function ownerViewNeedsWakeWithEdge(entity, state, wakeDue) {
-  return wakeDue === true || ownerViewNeedsWake(entity, state);
+  if (!activity?.simTier || isExactTier(activity.simTier) || activity.pinnedExact) return true;
+  // K1 authored routes have to steer outside the player's local bubble.
+  const presence = entity.data?.factionPresence;
+  return (presence?.source === 'depth-program-k1' && presence.fixedRoute === true)
+    || isDue(Number(activity.nextEventAtT), simTime);
 }
 
 function ownerAiRecord(entity, data = entity?.data) {
@@ -178,17 +166,9 @@ function emptyPinFacts() {
     miningId: null,
     dockId: null,
     hailId: null,
-    tether: new Set(),
-    aggro: new Set(),
-    projectileThreat: new Set(),
-    tracked: new Set(),
-    fieldDriven: new Set(),
     physicalInterest: new Set(),
     damagedByPlayerUntil: new Map(),
     damagedPlayerUntil: new Map(),
-    _intentPinsScratch: { dockId: null, hailId: null, targetId: null },
-    _setMatchScratch: new Set(),
-    _last: { tether: [], aggro: [], projectileThreat: [], tracked: [], fieldDriven: [] },
   };
 }
 
@@ -583,26 +563,6 @@ function applyStamp(entity, classified, simTime, runtime, canWriteWorld) {
   return rec;
 }
 
-function setMatchesList(set, list, scratch) {
-  if (set.size === 0) return list.length === 0;
-  if (set.size > list.length) return false;
-  if (set.size === 1) {
-    for (let i = 0; i < list.length; i++) {
-      if (!set.has(list[i])) return false;
-    }
-    return true;
-  }
-  scratch.clear();
-  for (let i = 0; i < list.length; i++) {
-    if (!set.has(list[i])) return false;
-    scratch.add(list[i]);
-  }
-  // Every list entry belongs to set. Equal distinct counts therefore prove equality even
-  // when several live attachments or projectiles repeat an endpoint. Avoid the old reverse
-  // list.includes walk, which made a stable pin collection quadratic in its distinct ids.
-  return scratch.size === set.size;
-}
-
 // Player-intent pins the classify key and the early-quiet latch both watch. Every derivation
 // reads a live record: the legacy player.data *.dockTargetId/*.hailTargetId locations and the
 // state.comms.* family have no writers anywhere (D174).
@@ -613,7 +573,7 @@ function setMatchesList(set, list, scratch) {
 //     (player.lawfulInspection.active.patrolWorldRecordId, resolved through
 //     entityIndex.byWorldRecordId). Scan results are receipts, not a persistent hail target.
 //   targetId — the player combat record (weapons.js writes combat.lockTarget on missile lock).
-function playerIntentPins(state, player, out = null) {
+function playerIntentPins(state, player, out) {
   const ui = state && state.ui;
   const index = state && state.entityIndex;
   let dockId = null;
@@ -634,11 +594,9 @@ function playerIntentPins(state, player, out = null) {
   const targetId = combat && (combat.targetId ?? combat.lockTarget) != null
     ? (combat.targetId ?? combat.lockTarget)
     : null;
-  const result = out || {};
-  result.dockId = dockId;
-  result.hailId = hailId;
-  result.targetId = targetId;
-  return result;
+  out.dockId = dockId;
+  out.hailId = hailId;
+  out.targetId = targetId;
 }
 
 const EMPTY_FACT_BAG = Object.freeze({});
@@ -682,50 +640,34 @@ function advanceDamagePins(state, facts, playerId, simTime) {
   facts.damageTail = tail;
 }
 
-// `last` is the list the set was last checked against. Pins rarely move between steps, and an
-// unchanged list needs no set work at all.
-function syncPinSet(set, ids, scratch, last) {
-  let same = last.length === ids.length;
-  for (let i = 0; same && i < ids.length; i++) same = last[i] === ids[i];
-  if (same) return false;
-  last.length = 0;
-  for (let i = 0; i < ids.length; i++) last.push(ids[i]);
-  if (setMatchesList(set, ids, scratch)) return false;
-  set.clear();
-  for (const id of ids) set.add(id);
-  return true;
-}
-
-function rebuildPinFacts(state, player, facts, simTime) {
+// The same row drives classification and change detection. Repeated endpoints
+// simply OR the same bit, and the next pass drops absent bits and expired hits.
+function rebuildPinFacts(state, player, runtime, simTime) {
+  const facts = runtime.pinFacts;
+  const { facts: ledger, stats: visitStats } = runtime.owner;
+  ledger.begin();
   const playerId = player && player.id;
-  const { targetId, dockId, hailId } = playerIntentPins(state, player, facts._intentPinsScratch);
-  const miningId = state.player?.miningTargetId ?? null;
+  playerIntentPins(state, player, facts);
+  facts.miningId = state.player?.miningTargetId ?? null;
+  ledger.add(playerId, FACT.PLAYER);
+  ledger.add(facts.targetId, FACT.TARGET | FACT.AGGRO);
+  ledger.add(facts.miningId, FACT.MINING);
+  ledger.add(facts.dockId, FACT.DOCK);
+  ledger.add(facts.hailId, FACT.HAIL);
+  ledger.addSet(facts.physicalInterest, FACT.PHYSICAL);
+  if (runtime.tallyClearanceBody) ledger.add(runtime.tallyClearanceBody.id, FACT.CLEARANCE);
   const signalState = state.signalInvestigation;
   const trackedSignal = signalState?.trackedId;
   const attachments = state.combat?.attachments?.byId;
-  let changed = facts.targetId !== targetId || facts.miningId !== miningId
-    || facts.dockId !== dockId || facts.hailId !== hailId;
-  facts.targetId = targetId;
-  facts.miningId = miningId;
-  facts.dockId = dockId;
-  facts.hailId = hailId;
-
-  const aggroScratch = facts._aggroScratch || (facts._aggroScratch = []);
-  aggroScratch.length = 0;
-  const trackedScratch = facts._trackedScratch || (facts._trackedScratch = []);
-  trackedScratch.length = 0;
-  const tetherScratch = facts._tetherScratch || (facts._tetherScratch = []);
-  tetherScratch.length = 0;
-  const threatScratch = facts._threatScratch || (facts._threatScratch = []);
-  threatScratch.length = 0;
-  const fieldScratch = facts._fieldScratch || (facts._fieldScratch = []);
-  fieldScratch.length = 0;
   // A body inside a live field's force radius is externally driven: fields publishes the set it
   // queued impulses on this tick (state.fieldsRuntime.affectedIds). Shelving such a body would
   // freeze it mid-pull and strand its queued physics commands forever.
   const fieldAffected = state && state.fieldsRuntime && state.fieldsRuntime.affectedIds;
   if (fieldAffected) {
-    for (const id of fieldAffected) fieldScratch.push(id);
+    for (const id of fieldAffected) {
+      ledger.add(id, FACT.FIELD);
+      visitStats.totalVisits++;
+    }
   }
 
   // SG-06: player-intent pins read the live state records (playerIntentPins above —
@@ -735,8 +677,8 @@ function rebuildPinFacts(state, player, facts, simTime) {
   const trackedId = trackedSignal;
   const trackedRecord = trackedId && signalState && signalState.records && signalState.records[trackedId];
   if (trackedRecord) {
-    if (trackedRecord.entityId != null) trackedScratch.push(trackedRecord.entityId);
-    if (trackedRecord.sourceId != null) trackedScratch.push(trackedRecord.sourceId);
+    if (trackedRecord.entityId != null) ledger.add(trackedRecord.entityId, FACT.TRACKED);
+    if (trackedRecord.sourceId != null) ledger.add(trackedRecord.sourceId, FACT.TRACKED);
   }
 
   if (attachments && typeof attachments === 'object') {
@@ -749,8 +691,8 @@ function rebuildPinFacts(state, player, facts, simTime) {
       // a pin they produced would vanish across a save/reload while everything downstream of it
       // (physics partition, body residency) kept treating the survivor as restored.
       if (!att || att.state !== 'active') continue;
-      if (att.ownerId != null) tetherScratch.push(att.ownerId);
-      if (att.targetId != null) tetherScratch.push(att.targetId);
+      if (att.ownerId != null) ledger.add(att.ownerId, FACT.TETHER);
+      if (att.targetId != null) ledger.add(att.targetId, FACT.TETHER);
     }
   }
 
@@ -758,50 +700,44 @@ function rebuildPinFacts(state, player, facts, simTime) {
   const ships = index && Array.isArray(index.aiShips) ? index.aiShips : null;
   const scan = ships || (state && state.entityList) || [];
   // Honest traversal accounting: the roster scans below are charged to the
-  // owner stats when a sink is set (owner passes and seed). The attachments
+  // owner stats for incremental passes and the seed. The attachments
   // walk above and the damage-trace walk in advanceDamagePins are not.
-  const visitStats = facts._ownerStats;
-  if (visitStats) visitStats.totalVisits = (visitStats.totalVisits | 0) + scan.length;
+  visitStats.totalVisits += scan.length;
   for (let i = 0; i < scan.length; i++) {
     const e = scan[i];
     if (!e || e.alive === false) continue;
     const data = e.data || EMPTY_FACT_BAG;
     if (data.tracked === true || data.scannerTracked === true
       || (data.scanStatus === 'tracked' && data.scanned === true)) {
-      trackedScratch.push(e.id);
+      ledger.add(e.id, FACT.TRACKED);
     }
     if (playerId != null) {
       const combat = data.combat || EMPTY_FACT_BAG;
-      if (combat.targetId === playerId || combat.lockTarget === playerId) aggroScratch.push(e.id);
+      if (combat.targetId === playerId || combat.lockTarget === playerId) ledger.add(e.id, FACT.AGGRO);
       else {
         const ai = ownerAiRecord(e, data);
         if (ai && (ai.retaliationTargetId === playerId || ai.securityTargetId === playerId
-          || (typeof ai.activity === 'object' && ai.activity?.targetId === playerId))) aggroScratch.push(e.id);
+          || (typeof ai.activity === 'object' && ai.activity?.targetId === playerId))) ledger.add(e.id, FACT.AGGRO);
       }
     }
   }
-  if (facts.targetId != null) aggroScratch.push(facts.targetId);
 
   const projectiles = index && Array.isArray(index.projectiles)
     ? index.projectiles
     : (state && state.entityList) || [];
-  if (visitStats) visitStats.totalVisits = (visitStats.totalVisits | 0) + projectiles.length;
+  visitStats.totalVisits += projectiles.length;
   for (let i = 0; i < projectiles.length; i++) {
     const p = projectiles[i];
     if (!p || p.alive === false || p.type !== 'projectile') continue;
-    const data = p.data || {};
-    const tid = data.targetId;
-    if (tid != null) threatScratch.push(tid);
-    if (playerId != null && (data.ownerId === playerId || p.ownerId === playerId) && tid != null) {
-      aggroScratch.push(tid);
-    }
+    const tid = p.data?.targetId;
+    if (tid == null) continue;
+    const friendly = playerId != null && (p.data.ownerId === playerId || p.ownerId === playerId);
+    ledger.add(tid, friendly ? FACT.THREAT | FACT.AGGRO : FACT.THREAT);
   }
 
   // A Gyre ball is an asteroid, so projectile target-id pins never saw its victims.
   // Admit only hulls along the live ball's swept contact corridor before Rapier steps;
   // otherwise a throw outside the pilot's bubble passes through abstract ships.
-  const gyreThreats = facts._gyreThreatScratch || (facts._gyreThreatScratch = []);
-  gyreThreats.length = 0;
   const gyreBalls = facts._gyreBallScratch || (facts._gyreBallScratch = []);
   gyreBalls.length = 0;
   const gyre = state.gyreSnare;
@@ -824,22 +760,16 @@ function rebuildPinFacts(state, player, facts, simTime) {
       const ahead = speed2 > 0 ? Math.max(0, Math.min(COLLISION_LOOKAHEAD_S, (dx * vx + dz * vz) / speed2)) : 0;
       const reach = entityPresenceRadius(ball) + entityPresenceRadius(target) + PHYSICS_SAFETY_PAD_WU;
       if ((dx - vx * ahead) ** 2 + (dz - vz * ahead) ** 2 > reach * reach) continue;
-      threatScratch.push(target.id);
-      gyreThreats.push(target.id);
+      ledger.add(target.id, FACT.THREAT | FACT.GYRE);
     }
-    if (visitStats) visitStats.totalVisits = (visitStats.totalVisits | 0) + hulls.length;
+    visitStats.totalVisits += hulls.length;
   }
 
   advanceDamagePins(state, facts, playerId, simTime);
-  for (const id of facts.damagedByPlayerUntil.keys()) aggroScratch.push(id);
-  for (const id of facts.damagedPlayerUntil.keys()) aggroScratch.push(id);
-  const scratch = facts._setMatchScratch;
-  if (syncPinSet(facts.tether, tetherScratch, scratch, facts._last.tether)) changed = true;
-  if (syncPinSet(facts.aggro, aggroScratch, scratch, facts._last.aggro)) changed = true;
-  if (syncPinSet(facts.projectileThreat, threatScratch, scratch, facts._last.projectileThreat)) changed = true;
-  if (syncPinSet(facts.tracked, trackedScratch, scratch, facts._last.tracked)) changed = true;
-  if (syncPinSet(facts.fieldDriven, fieldScratch, scratch, facts._last.fieldDriven)) changed = true;
-  if (changed) facts._revision = (facts._revision | 0) + 1;
+  ledger.addDamagedByPlayer(facts.damagedByPlayerUntil, FACT.DAMAGED_BY | FACT.AGGRO);
+  ledger.addDamagedPlayer(facts.damagedPlayerUntil, FACT.DAMAGED_PLAYER | FACT.AGGRO);
+  visitStats.totalVisits += facts.physicalInterest.size + facts.damagedByPlayerUntil.size
+    + facts.damagedPlayerUntil.size;
 }
 
 function countTier(counts, tier, d = 1) {
@@ -924,7 +854,6 @@ function refreshPhysicalInterestTarget(state, runtime, target, targetId) {
   if (active) ids.add(targetId);
   else ids.delete(targetId);
   if (active === before) return;
-  runtime.pinFacts._revision = (runtime.pinFacts._revision | 0) + 1;
   const currentTarget = state.entities?.get?.(targetId) || target;
   if (active) runtime.physicsInterestWithdrawals?.delete(currentTarget);
   else (runtime.physicsInterestWithdrawals || (runtime.physicsInterestWithdrawals = new Set())).add(currentTarget);
@@ -986,24 +915,10 @@ function changedProjectiles(state, list) {
   const projectiles = entityIndexLane(state, 'projectiles') || list;
   return projectiles;
 }
-const PIN_REASON_BIT = Object.freeze({
-  [PIN_REASON.PLAYER]: 1,
-  [PIN_REASON.CURRENT_TARGET]: 2,
-  [PIN_REASON.RECENTLY_DAMAGED_BY_PLAYER]: 4,
-  [PIN_REASON.RECENTLY_DAMAGED_PLAYER]: 8,
-  [PIN_REASON.HOSTILE_AGGRO]: 16,
-  [PIN_REASON.PROJECTILE_THREAT]: 32,
-  [PIN_REASON.TETHER_OR_ATTACHMENT_COMPONENT]: 64,
-  [PIN_REASON.DOCKING_OR_LANDING]: 128,
-  [PIN_REASON.MISSION_CRITICAL]: 256,
-  [PIN_REASON.ESCORT_OR_FOLLOW_RELATION]: 512,
-  [PIN_REASON.HAIL_OR_SCRIPTED_CONVERSATION]: 1024,
-  [PIN_REASON.PLAYER_MINING_TARGET]: 2048,
-  [PIN_REASON.PLAYER_SCANNED_AND_TRACKED]: 4096,
-  [PIN_REASON.IMMINENT_COLLISION]: 8192,
-  [PIN_REASON.VISIBLE_ON_GLASS]: 16384,
-  [PIN_REASON.FIELD_DRIVEN]: 32768,
-  [PIN_REASON.PHYSICAL_INTEREST]: 65536,
+const FACT = Object.freeze({
+  PLAYER: 1, TARGET: 2, DAMAGED_BY: 4, DAMAGED_PLAYER: 8, AGGRO: 16, THREAT: 32,
+  TETHER: 64, DOCK: 128, HAIL: 1024, MINING: 2048, TRACKED: 4096, FIELD: 32768,
+  PHYSICAL: 65536, CLEARANCE: 1 << 29, GYRE: 1 << 30,
 });
 
 // Settled bodies keep their stamps until a real band crossing, pin, wake or collision.
@@ -1109,7 +1024,8 @@ function fillClassifyContext(runtime, pass, ctx, entity) {
   pass.retainedAi = ai !== null;
   pass.retainedTraffic = !!data.trafficRole;
   const eid = entity.id;
-  const facts = pass.facts;
+  const row = runtime.owner.facts.rows.get(eid);
+  const bits = row?.bits ?? 0;
   const simTime = pass.simTime;
   const bands = measureBody(pass, entity);
   ctx.distanceSquared = entity.pos ? pass.d2 : Infinity;
@@ -1118,24 +1034,20 @@ function fillClassifyContext(runtime, pass, ctx, entity) {
   ctx.visibleOnGlass = ctx.onGlass = onGlass;
   ctx.onRunway = !!(bands & (SUBMIT | PREFETCH));
   ctx.mapOrRadar = isCraft || entityType === 'station';
-  ctx.hostileAggro = pass.hasAggro && facts.aggro.has(eid);
-  ctx.projectileThreat = pass.hasProjThreat && facts.projectileThreat.has(eid);
-  ctx.fieldDriven = pass.hasFieldDriven && facts.fieldDriven.has(eid);
-  ctx.physicalInterest = pass.hasPhysInterest && facts.physicalInterest.has(eid);
+  ctx.hostileAggro = !!(bits & FACT.AGGRO);
+  ctx.projectileThreat = !!(bits & FACT.THREAT);
+  ctx.fieldDriven = !!(bits & FACT.FIELD);
+  ctx.physicalInterest = !!(bits & FACT.PHYSICAL);
   const local = bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId, bands);
   pass.localBits = local;
-  ctx.tetherOrAttachment = !!(local & LOCAL_TETHER) || (pass.hasTether && facts.tether.has(eid));
-  ctx.dockingOrLanding = pass.hasDockId && eid === facts.dockId;
+  ctx.tetherOrAttachment = !!((local & LOCAL_TETHER) | (bits & FACT.TETHER));
+  ctx.dockingOrLanding = !!(bits & FACT.DOCK);
   ctx.escortOrFollow = !!(local & LOCAL_ESCORT);
-  ctx.hailOrConversation = pass.hasHailId && eid === facts.hailId;
-  ctx.playerMiningTarget = pass.hasMiningId && eid === facts.miningId;
-  ctx.playerScannedAndTracked = pass.hasTracked && facts.tracked.has(eid);
-  ctx.damagedByPlayerUntilT = pass.hasDmgBy && facts.damagedByPlayerUntil.has(eid)
-    ? facts.damagedByPlayerUntil.get(eid)
-    : -1;
-  ctx.damagedPlayerUntilT = pass.hasDmgPlayer && facts.damagedPlayerUntil.has(eid)
-    ? facts.damagedPlayerUntil.get(eid)
-    : -1;
+  ctx.hailOrConversation = !!(bits & FACT.HAIL);
+  ctx.playerMiningTarget = !!(bits & FACT.MINING);
+  ctx.playerScannedAndTracked = !!(bits & FACT.TRACKED);
+  ctx.damagedByPlayerUntilT = row?.by ?? -1;
+  ctx.damagedPlayerUntilT = row?.player ?? -1;
   const recordBag = pass.recordBag;
   const recId = recordBag ? data.worldRecordId : null;
   const worldRec = recId ? recordBag[recId] : null;
@@ -1242,7 +1154,7 @@ function readClassifyInputs(state, runtime, player, simTime) {
   inputs.x = x;
   inputs.z = z;
   inputs.facts = runtime.pinFacts;
-  rebuildPinFacts(state, player, inputs.facts, simTime);
+  rebuildPinFacts(state, player, runtime, simTime);
   return inputs;
 }
 
@@ -1254,9 +1166,6 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
     glass: null, submit: null, prefetchR: 0, reach: 0, enter2: 0, exit2: 0,
     simTime: 0, facts: null, player: null, playerId: null, collisionIds: null,
     recordBag: null, currentSectorId: undefined,
-    hasAggro: false, hasProjThreat: false, hasFieldDriven: false, hasPhysInterest: false,
-    hasTether: false, hasTracked: false, hasDmgBy: false, hasDmgPlayer: false,
-    hasDockId: false, hasHailId: false, hasMiningId: false,
     // Per-body scratch written by fillClassifyContext.
     dx: 0, dz: 0, d2: 0, visual: 0, bands: 0,
     rebase: false,
@@ -1285,17 +1194,6 @@ function fillClassifyPass(state, runtime, player, origin, simTime, inputs, colli
   pass.collisionIds = Array.isArray(collisionIds) ? new Set(collisionIds) : collisionIds;
   pass.recordBag = passWorldRecordBag;
   pass.currentSectorId = state.world ? state.world.currentSectorId : undefined;
-  pass.hasAggro = facts.aggro.size > 0;
-  pass.hasProjThreat = facts.projectileThreat.size > 0;
-  pass.hasFieldDriven = facts.fieldDriven.size > 0;
-  pass.hasPhysInterest = facts.physicalInterest.size > 0;
-  pass.hasTether = facts.tether.size > 0;
-  pass.hasTracked = facts.tracked.size > 0;
-  pass.hasDmgBy = facts.damagedByPlayerUntil.size > 0;
-  pass.hasDmgPlayer = facts.damagedPlayerUntil.size > 0;
-  pass.hasDockId = facts.dockId != null;
-  pass.hasHailId = facts.hailId != null;
-  pass.hasMiningId = facts.miningId != null;
   return pass;
 }
 
@@ -1465,7 +1363,7 @@ function classifyWorld(state, runtime, owner) {
     countPresentation(counts, stamp.presentationTier);
     pushActivityIds(runtime, entity, stamp);
     const rec = ownerEnsureRec(runtime, owner, entity);
-    ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, state.tick | 0, pass);
+    ownerSyncActive(runtime, rec, entity, scheduledWakeDue, state.tick | 0, pass);
     let partition = entity._physicsPartition;
     if (partition !== 0 && partition !== 1 && partition !== 2) {
       partition = refreshPhysicsPartition(entity);
@@ -1512,7 +1410,6 @@ function refreshTallyClearance(state, runtime) {
   if (tallyBody !== (runtime.tallyClearanceBody || null)) {
     const prior = runtime.tallyClearanceBody;
     runtime.tallyClearanceBody = tallyBody;
-    runtime.pinFacts._revision = (runtime.pinFacts._revision | 0) + 1;
     if (prior) {
       (runtime.physicsInterestWithdrawals || (runtime.physicsInterestWithdrawals = new Set())).add(prior);
       requestActivityReclassify(state, prior, { physicsPublication: true });
@@ -1917,10 +1814,10 @@ function wallIsQuiet(owner, rec) {
   return entity.alive !== false && entity.physicsBody === rec.bodyRef;
 }
 
-function ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, tick, pass) {
+function ownerSyncActive(runtime, rec, entity, scheduledWakeDue, tick, pass) {
   const ai = pass.retainedAi, traffic = pass.retainedTraffic;
   if (!ai && !traffic && rec._aiTick !== tick && rec._trafficTick !== tick) return;
-  const wake = ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue);
+  const wake = scheduledWakeDue || ownerViewNeedsWake(entity, pass.simTime);
   if (ai && wake) {
     if (rec._aiTick !== tick) { runtime.activeAiEntities.push(entity); rec._aiTick = tick; }
   } else if (rec._aiTick === tick) {
@@ -1956,7 +1853,7 @@ function ownerEvaluate(state, runtime, owner, pass, ctx, rec, entity, canWriteWo
   rec.wall = null;
   rec.quietUntil = -1;
   armSettle(pass, rec, entity, stamp, imminent, scheduledWakeDue);
-  ownerSyncActive(state, runtime, rec, entity, scheduledWakeDue, state.tick | 0, pass);
+  ownerSyncActive(runtime, rec, entity, scheduledWakeDue, state.tick | 0, pass);
 }
 
 // Keep the per-body loop independent of the producer journal and roster
@@ -2024,7 +1921,7 @@ function sweepOwnerRecords(state, runtime, owner, pass, ctx, records, occupancy,
         rec.wall ??= entity.physicsBody?.dynamic === false && isFixedRoomWall(entity);
         if (rec.wall && rec.settled && !rec.imminent) quietWall(owner, pass, rec);
         else if (pass.retainedAi || pass.retainedTraffic) {
-          ownerSyncActive(state, runtime, rec, entity, false, tick, pass);
+          ownerSyncActive(runtime, rec, entity, false, tick, pass);
         }
       }
     }
@@ -2044,7 +1941,6 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
     : null;
   const origin = player && player.pos ? player.pos : { x: 0, z: 0 };
   const simTime = Number.isFinite(state.simTime) ? state.simTime : tick / 60;
-  runtime.pinFacts._ownerStats = owner.stats;
   const inputs = readClassifyInputs(state, runtime, player, simTime);
   const collisionIds = authoritativeCollisionIds(state);
   const pass = fillClassifyPass(state, runtime, player, origin, simTime, inputs, collisionIds);
@@ -2074,7 +1970,6 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const journalSink = { add: journalAdd };
 
   // Pin facts naming bodies: only ids whose fact entry moved need a fresh evaluation.
-  collectFacts(runtime, inputs.facts, pass.playerId, owner.facts, owner.stats);
   owner.stats.totalVisits = (owner.stats.totalVisits | 0) + owner.facts.entries + owner.facts.priorEntries;
   owner.facts.markChanged(journalSink);
   if (collisionIds) {
@@ -2365,7 +2260,6 @@ function seedActivityOwner(state, runtime, owner) {
   owner.shotOnly.clear();
   owner.journal = [];
   owner.journalUncoveredPending = false;
-  runtime.pinFacts._ownerStats = owner.stats;
   owner.seeded = true;
   owner.sectorId = state.world ? state.world.currentSectorId : undefined;
   owner.listRef = state.entityList || null;
@@ -2376,6 +2270,7 @@ function seedActivityOwner(state, runtime, owner) {
   owner.sourceEpoch = state.entityIndex?.laneEpoch;
   owner.lastListLength = (state.entityList || []).length;
   owner.lastTick = state.tick | 0;
+  owner.facts.clear();
   classifyWorld(state, runtime, owner);
   owner.reseeds++;
   owner.seedVisits += runtime.classifyVisits;
@@ -2407,9 +2302,6 @@ function seedActivityOwner(state, runtime, owner) {
       listOwnerRecord(owner, rec);
     }
   }
-  const pass = runtime._classifyPass;
-  owner.facts.clear();
-  collectFacts(runtime, pass.facts, pass.playerId, owner.facts, owner.stats);
   owner.collisionPrev = new Set();
 }
 
@@ -2506,40 +2398,6 @@ function isDormantMobile(entity, tier) {
   if (tier === SIM_TIER.S0_EXACT || tier === SIM_TIER.S1_NEAR || tier === SIM_TIER.S2_ABSTRACT) return false;
   const type = entity.type;
   return type !== 'station' && type !== 'projectile' && dormantBodyCanMove(entity);
-}
-
-/**
- * Every id this pass's pin facts name, with the fact bits that name it (small: pins, not bodies).
- * A body whose bits and damage expiries match last pass reads the same facts; only the ids whose
- * entry moved need a fresh evaluation (an expiring damage pin is caught by its armed untilT).
- */
-function collectFacts(runtime, facts, playerId, ledger, stats) {
-  // Charge every fact-set/map entry the loops below iterate.
-  if (stats) {
-    stats.totalVisits = (stats.totalVisits | 0)
-      + facts.tether.size + facts.aggro.size + facts.projectileThreat.size
-      + facts.tracked.size + facts.fieldDriven.size + facts.physicalInterest.size
-      + facts.damagedByPlayerUntil.size + facts.damagedPlayerUntil.size
-      + (facts._gyreThreatScratch ? facts._gyreThreatScratch.length : 0);
-  }
-  ledger.begin();
-  ledger.add(facts.targetId, PIN_REASON_BIT[PIN_REASON.CURRENT_TARGET]);
-  ledger.add(facts.miningId, PIN_REASON_BIT[PIN_REASON.PLAYER_MINING_TARGET]);
-  ledger.add(facts.dockId, PIN_REASON_BIT[PIN_REASON.DOCKING_OR_LANDING]);
-  ledger.add(facts.hailId, PIN_REASON_BIT[PIN_REASON.HAIL_OR_SCRIPTED_CONVERSATION]);
-  ledger.add(playerId, PIN_REASON_BIT[PIN_REASON.PLAYER]);
-  ledger.addSet(facts.tether, PIN_REASON_BIT[PIN_REASON.TETHER_OR_ATTACHMENT_COMPONENT]);
-  ledger.addSet(facts.aggro, PIN_REASON_BIT[PIN_REASON.HOSTILE_AGGRO]);
-  ledger.addSet(facts.projectileThreat, PIN_REASON_BIT[PIN_REASON.PROJECTILE_THREAT]);
-  ledger.addSet(facts.tracked, PIN_REASON_BIT[PIN_REASON.PLAYER_SCANNED_AND_TRACKED]);
-  ledger.addSet(facts.fieldDriven, PIN_REASON_BIT[PIN_REASON.FIELD_DRIVEN]);
-  ledger.addSet(facts.physicalInterest, PIN_REASON_BIT[PIN_REASON.PHYSICAL_INTEREST]);
-  ledger.addDamagedByPlayer(facts.damagedByPlayerUntil, PIN_REASON_BIT[PIN_REASON.RECENTLY_DAMAGED_BY_PLAYER]);
-  ledger.addDamagedPlayer(facts.damagedPlayerUntil, PIN_REASON_BIT[PIN_REASON.RECENTLY_DAMAGED_PLAYER]);
-  // Not pin bits, but pass-wide inputs a body reads: the Gyre corridor and the tally obstacle.
-  const gyre = facts._gyreThreatScratch;
-  if (gyre) for (let i = 0; i < gyre.length; i++) ledger.add(gyre[i], 1 << 30);
-  if (runtime.tallyClearanceBody) ledger.add(runtime.tallyClearanceBody.id, 1 << 29);
 }
 
 // For unclassified births and diagnostic callers, use the same owner as the

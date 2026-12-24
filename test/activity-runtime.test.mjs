@@ -472,10 +472,13 @@ test('duplicate tether endpoints preserve pins and apply missing or replacement 
   assert.equal(pinned(second), true);
   assert.equal(pinned(replacement), false);
 
-  const revision = runtime.pinFacts._revision;
+  const ledger = runtime.owner.facts.rows;
+  const prior = [ledger.get(1), ledger.get(9), ledger.get(10)];
   step();
-  assert.equal(runtime.pinFacts._revision, revision,
-    'repeated owner endpoints must compare equal without rebuilding pin facts');
+  for (const row of prior) {
+    assert.equal(ledger.get(row.id), row, 'the same endpoints keep their pin rows');
+    assert.equal(row.bits, row.priorBits, 'duplicate owners do not change the pin mask');
+  }
 
   // Four endpoint entries now name only two distinct ids. All entries belong to the old
   // set, but id 10 disappeared: checking only list membership would retain its stale pin.
@@ -2079,17 +2082,11 @@ test('journal-pass totalVisits honestly includes the pin scan (aiShips fixture)'
   const totalDelta = owner.stats.totalVisits - totalBefore;
   assert.ok(recordDelta < state.entityList.length / 10,
     `sweep visits only candidates (${recordDelta} of ${state.entityList.length})`);
-  // Honest total: pin scans (aiShips + projectiles), the producer
-  // settled-bit examination (every record), fact-set collection, fact-map
-  // comparison and the victim retirement's removeActive search are all
-  // counted in totalVisits even though the sweep itself visited almost
-  // nothing. Post-pass pin-fact/fact-map sizes equal the sizes charged at
-  // collection/comparison time in this pass (nothing mutates them after).
+  // The pin scan writes directly into the ledger. Only the persistent
+  // physical-interest and damage collections need a separate walk.
   const facts = after.pinFacts;
-  const collectCharge = facts.tether.size + facts.aggro.size + facts.projectileThreat.size
-    + facts.tracked.size + facts.fieldDriven.size + facts.physicalInterest.size
-    + facts.damagedByPlayerUntil.size + facts.damagedPlayerUntil.size
-    + (facts._gyreThreatScratch ? facts._gyreThreatScratch.length : 0);
+  const collectCharge = facts.physicalInterest.size + facts.damagedByPlayerUntil.size
+    + facts.damagedPlayerUntil.size;
   const compareCharge = owner.facts.entries + owner.facts.priorEntries;
   const minimum = aiShips.length + shots.length + owner.records.size + collectCharge + compareCharge + activeBefore;
   assert.ok(totalDelta >= minimum,

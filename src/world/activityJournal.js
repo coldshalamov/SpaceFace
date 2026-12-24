@@ -57,8 +57,8 @@ function newActivityOwner() {
     // walk roster-wide, clean journal passes candidate-only — seed not counted,
     // classifyVisits owns seed); totalVisits = traversal charged at the
     // measured sites only: pin-fact roster scans in rebuildPinFacts (aiShips/
-    // entityList, projectiles, Gyre hulls), fact-set collection
-    // (collectFacts) and fact comparison (ActivityFactLedger.markChanged) in owner
+    // entityList, projectiles, Gyre hulls), affected bodies, physical interests,
+    // damage maps and fact comparison (ActivityFactLedger.markChanged) in owner
     // passes and seed, removeActive indexOf searches (charged at full list
     // length), the shotOnly sweep, the occupancy pre-retire, the producer settled-bit
     // examination, the discovery candidate scan, lane compaction, plus every
@@ -67,7 +67,7 @@ function newActivityOwner() {
     // Explicitly NOT measured here: tier-list insert/remove binary search and
     // splice shifts, candidate and seed sorts, the seed classifyWorld roster
     // walk (classifyVisits owns it), rebuildPinFacts' attachments walk and
-    // damage-trace walk, setMatchesList/syncPinSet comparisons, and the
+    // damage-trace walk and the
     // presentation/lean lanes. journalEntries = appended producer entries
     // after consecutive-duplicate collapse; fullReconciles = passes whose
     // discovery ran because a journal cause was uncovered, occupancy/roster
