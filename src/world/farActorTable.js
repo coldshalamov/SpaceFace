@@ -25,7 +25,7 @@ import {
 } from './activityRuntime.js';
 import { getAsteroidFieldRock } from './asteroidField.js';
 import { getDressingRow } from './dressingTable.js';
-import { advanceWorldRecordInto, itineraryPositionInto, itineraryVelocityInto, normalizeIntent } from './worldCatchup.js';
+import { advanceWorldRecordInto, advanceWorldRecordInDisc, itineraryVelocityInto, normalizeIntent } from './worldCatchup.js';
 import { normalizeRecord, recordShouldRematerialize, RECORD_KIND } from './worldRecords.js';
 import { resolveFarEncounters } from './farEncounterOutcomes.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
@@ -46,9 +46,10 @@ const staticSiteAnatomy = new Map(WORLD_SITE_MANIFESTS.flatMap(manifest => [
     [`${manifest.worldObjectId}/collision/${proxy.id}`, {siteId:manifest.id, role:'world_site_collision'}]),
 ]));
 export function isWorldSiteStaticAnatomy(entity) {
-  const data=entity?.data, identity=staticSiteAnatomy.get(data?.worldRecordId);
-  return !!identity && entity?.type==='wreck' && data?.persistenceOwner==='asteroidSites'
-    && identity?.siteId===data.worldSiteId && identity?.role===data.role;
+  const data = entity?.data;
+  if (entity?.type !== 'wreck' || data?.persistenceOwner !== 'asteroidSites') return false;
+  const identity = staticSiteAnatomy.get(data.worldRecordId);
+  return !!identity && identity.siteId === data.worldSiteId && identity.role === data.role;
 }
 
 export function discardWorldSiteStaticFarRows(state, siteId) {
@@ -96,7 +97,6 @@ export function isStrippedHullEchoTwin(candidate) {
   return data.persistenceOwner === 'alienEcology' && data.hullEchoLossId == null;
 }
 
-const _sweepPos = { x: 0, z: 0 };
 const FAR_ADVANCE_CONTEXT = Object.freeze({});
 
 // Per-world far-actor candidates, maintained across ticks instead of rebuilt from the
@@ -434,6 +434,8 @@ export function shouldVirtualizeFarActor(entity, state) {
   const flags = entity.flags;
   const data = entity.data || {};
 
+  // Reject site-owned anatomy before reading ship, job and encounter state.
+  if (type === 'wreck' && isWorldSiteStaticAnatomy(entity)) return false;
   // Only routine convoys have a reversible projection for a persistent job.
   if (flags?.persistent && !isRoutineConvoy(entity, state)) return false;
 
@@ -450,7 +452,6 @@ export function shouldVirtualizeFarActor(entity, state) {
   // stay live, but ordinary salvage points keep their binding on the row.
   if (type === 'ship' && data.lootTableId === 'last_argument' && data.lastArgumentKey) return false;
   if (typeof data.wreckFieldId === 'string' && data.wreckFieldId.startsWith('salvage:')) return false;
-  if (type === 'wreck' && data.persistenceOwner === 'asteroidSites' && isWorldSiteStaticAnatomy(entity)) return false;
   if (data.ceresWorkfleetRole && ceresWorkfleetRoleForEntity(entity)) return false;
   if (data.anvilWorkLiveness === true && data.transitCritical === true && state.mode === 'flight'
     && state.world?.currentSectorId === PLANET_SITE.sectorId && isAnvilWorker(entity)) return false;
@@ -650,44 +651,33 @@ export function catchUpFarRecord(rec, simTime, table = null, projectedRoute = un
     markAuxRowDirty(table, rec.id);
     return rec;
   }
-  // In-place advance: the per-tick sweep only needs the record's fields to land —
-  // advanceWorldRecordInto skips the {...record} spread + pos/vel/drift literals the
-  // allocating variant pays per row per tick. Field values are identical.
-  // The presentation collect memoizes its walk on table.version, which only a re-key
-  // bumps — a row advanced within one cell across the walked disc's rim would stay
-  // absent from the memoized scratch until its own next cell-cross. Capture the pre-step
-  // position so the disc-rim crossing below can stamp the bump the re-key path gives.
   const prevX = rec.pos ? finite(rec.pos.x) : NaN;
   const prevZ = rec.pos ? finite(rec.pos.z) : NaN;
   advanceWorldRecordInto(rec, fromT, toT, FAR_ADVANCE_CONTEXT, projectedRoute);
+  finishFarAdvance(table, rec, toT, prevX, prevZ);
+  return rec;
+}
+
+// The promotion sweep and explicit catch-up publish the same pose. A cell
+// crossing or entry into the previous presentation disc invalidates its walk.
+function finishFarAdvance(table, rec, toT, prevX, prevZ) {
   rec.lastExactT = toT;
   rec.lastObservedT = toT;
   markAuxRowDirty(table, rec.id);
-  // A moved row must re-key the spatial grid — otherwise query discs centred on the
-  // stale cell keep returning it beside ghosts while its true cell never sees it.
-  if (table && rec.pos) {
-    const key = cellKey(finite(rec.pos.x), finite(rec.pos.z));
-    if (key !== rec._cell) {
-      gridRemove(table, rec);
-      gridAdd(table, rec, key);
-      // The presentation collect memoizes its grid walk on table.version — a silent
-      // re-key would let a memoized disc keep returning a row at its old cell.
-      table.version++;
-    } else {
-      // Same cell: no re-key, so the memoized collect keeps its scratch — unless the
-      // advance just carried the row across the recorded disc's rim (outside → in).
-      const disc = table.collectDisc;
-      if (disc && disc.r > 0 && Number.isFinite(prevX) && (prevX !== rec.pos.x || prevZ !== rec.pos.z)) {
-        const nx = finite(rec.pos.x) - disc.x;
-        const nz = finite(rec.pos.z) - disc.z;
-        if (nx * nx + nz * nz <= disc.r * disc.r
-          && (prevX - disc.x) * (prevX - disc.x) + (prevZ - disc.z) * (prevZ - disc.z) > disc.r * disc.r) {
-          table.version++;
-        }
-      }
-    }
+  if (!table || !rec.pos) return;
+  const x = finite(rec.pos.x), z = finite(rec.pos.z);
+  const key = cellKey(x, z);
+  if (key !== rec._cell) {
+    gridRemove(table, rec);
+    gridAdd(table, rec, key);
+    table.version++;
+    return;
   }
-  return rec;
+  const disc = table.collectDisc;
+  if (!disc || !(disc.r > 0) || !Number.isFinite(prevX) || (prevX === x && prevZ === z)) return;
+  const dx = x - disc.x, dz = z - disc.z, r2 = disc.r * disc.r;
+  if (dx * dx + dz * dz <= r2
+    && (prevX - disc.x) * (prevX - disc.x) + (prevZ - disc.z) * (prevZ - disc.z) > r2) table.version++;
 }
 
 export function insertFarActor(state, entity, simTime = 0, helpers = null) {
@@ -792,17 +782,19 @@ function farRowIsDurable(rec, state, keepPlain = false) {
   const jobId = rec.jobId ?? data.jobId;
   const recordId = rec.worldRecordId ?? data.worldRecordId;
   if (jobId == null && recordId == null) return keepPlain;
-  const jobs = state && state.npcJobs && state.npcJobs.byId;
-  const records = state && state.world && state.world.records && state.world.records.byId;
+  // An absent owner bag cannot disprove an anchor.
   if (jobId != null) {
-    if (!jobs) return true; // unverifiable: keep the exemption
-    if (Object.prototype.hasOwnProperty.call(jobs, jobId)) return true;
+    const jobs = state?.npcJobs?.byId;
+    if (!jobs || Object.hasOwn(jobs, jobId)) return true;
   }
-  if (recordId != null) {
-    if (!records) return true; // unverifiable: keep the exemption
-    if (Object.prototype.hasOwnProperty.call(records, recordId)) return true;
-  }
-  return false; // verifiably anchored to nothing
+  if (recordId == null) return false;
+  const records = state?.world?.records?.byId;
+  return !records || Object.hasOwn(records, recordId);
+}
+
+function spentOrphan(rec, now, state) {
+  const at = Number(rec?.virtualizedAt);
+  return now - at > FAR_ROW_ORPHAN_GRACE_S && Number.isFinite(at) && !farRowIsDurable(rec, state, true);
 }
 
 /** Oldest-first, deterministic (rows is insertion-ordered and restore preserves the order). */
@@ -817,10 +809,7 @@ export function enforceFarRowBudget(state) {
   // walk, insertion order.
   for (let i = table.rows.length - 1; i >= 0; i--) {
     const rec = table.rows[i];
-    // Recent rows cannot be orphans yet. Plain rows only face the size cap below.
-    const shelfT = Number(rec.virtualizedAt);
-    if (!Number.isFinite(shelfT) || !(now - shelfT > FAR_ROW_ORPHAN_GRACE_S)
-      || farRowIsDurable(rec, state, true)) continue;
+    if (!spentOrphan(rec, now, state)) continue;
     removeFarRecord(table, rec, i);
     evicted += 1;
   }
@@ -1034,15 +1023,11 @@ function tableRadii(state, player) {
   const rawSpeed = Math.min(MAX_FAR_TRAVEL_SPEED_WU, tableTravelSpeed(state));
   const decodeR = authoredPrefetchRadius(rawSpeed);
   let enter = Math.max(reach + NEAR_ENTER_PAD_WU, decodeR);
-  let exit = Math.max(
-    reach + NEAR_EXIT_PAD_WU,
-    decodeR + (NEAR_EXIT_PAD_WU - NEAR_ENTER_PAD_WU),
-  );
-  const table = state && state.world && state.world.farActors;
+  const table = state?.world?.farActors;
   if (table && Number.isFinite(table._smoothedEnter) && table._smoothedEnter > enter) {
     enter = Math.max(enter, table._smoothedEnter - FAR_RADII_DECAY_WU_PER_TICK);
   }
-  exit = Math.max(exit, enter + (NEAR_EXIT_PAD_WU - NEAR_ENTER_PAD_WU));
+  const exit = Math.max(reach + NEAR_EXIT_PAD_WU, enter + (NEAR_EXIT_PAD_WU - NEAR_ENTER_PAD_WU));
   if (table) table._smoothedEnter = enter;
   return { enter, exit };
 }
@@ -1066,15 +1051,8 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
   let shelved = 0;
   let restored = 0;
 
-  // Maintain this world's candidates at the classification boundary. Seed on first
-  // sight, after a sector replacement, a backwards clock, or a missed epoch (the
-  // activity output generation advanced by more than the one pass this tick consumed,
-  // so boundary rows were cleared before they could be absorbed); otherwise absorb
-  // this pass's transitions. Still-eligible actors carry forward across ticks —
-  // including ticks that reach the shelving cap — and proximity plus shouldRetain are
-  // re-evaluated on them every tick, so player-only motion shelves them with no
-  // classify transition of their own. Ballistic catch-up and promotion below always
-  // run while far rows exist.
+  // Rebuild only when a sector, clock or classification gap invalidates
+  // the transition stream. Player motion can change eligibility every tick.
   const store = farCandidateStore(state);
   const generation = runtime && Number.isFinite(runtime.outputGeneration)
     ? runtime.outputGeneration : -1;
@@ -1123,12 +1101,8 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
     shelved++;
   }
 
-  // Freshness sweep BEFORE the promote query: shelved rows keep moving, so a row whose
-  // frozen shelf pos sits outside `enter` can have drifted inside it — and every row the
-  // presentation collect can draw reads rec.pos directly. Advance any row whose ballistic
-  // projection lands inside the collect scan disc so promote checks and the draw both see
-  // the true position (catch-up also re-keys the grid). Rows outside the scan stay shelved
-  // and untouched — the sim side keeps them weightless until they matter.
+  // A shelf can drift into the presentation disc before its old cell does.
+  // Advance it first, maintaining the grid for the promotion query below.
   const table = ensureFarActorTable(state);
   const hits = store.hits;
   hits.length = 0;
@@ -1138,26 +1112,25 @@ export function tickFarActors(state, helpers, bus, shouldRetain = null) {
   // A broad promotion query uses insertion order. Fuse it with the freshness
   // pass and test the actual post-catch-up pose (custody can freeze a route).
   // Small queries still visit grid buckets in their original tie-break order.
-  const x = finite(player.pos.x), z = finite(player.pos.z);
+  const playerX = player.pos.x, playerZ = player.pos.z;
+  const x = finite(playerX), z = finite(playerZ);
   const linear = table.grid.size && radii.enter > 0 && Number.isFinite(radii.enter)
     && !gridDiscFits(FAR_ACTOR_CELL, x, z, radii.enter, table.rows.length);
   const scanR = farLedgerScanRadius(state);
   const scan2 = scanR * scanR;
   for (let i = 0; i < table.rows.length; i++) {
     const rec = table.rows[i];
-    // The sweep already touches every shelf timestamp. Before any grace
-    // period expires the budget pass has no work unless the table is full.
-    if (!needsBudget && budgetNow - Number(rec?.virtualizedAt) > FAR_ROW_ORPHAN_GRACE_S) needsBudget = true;
+    // An old durable row is normal on a long flight. Only run the separate
+    // eviction pass if there's an actual orphan or we're over budget.
+    if (!needsBudget && spentOrphan(rec, budgetNow, state)) needsBudget = true;
     if (!rec || rec.alive === false || !rec.pos) continue;
     const fromT = Number.isFinite(rec.lastExactT) ? rec.lastExactT : simTime;
     const drift = simTime - fromT;
     if (drift > 0) {
-      const along = rec.intent ? itineraryPositionInto(rec.intent, simTime, _sweepPos) : null;
-      const px = along ? finite(along.x) : rec.pos.x + finite(rec.vel?.x) * drift;
-      const pz = along ? finite(along.z) : rec.pos.z + finite(rec.vel?.z) * drift;
-      const dx = px - player.pos.x;
-      const dz = pz - player.pos.z;
-      if (dx * dx + dz * dz <= scan2) catchUpFarRecord(rec, simTime, table, along);
+      const prevX = rec.pos.x, prevZ = rec.pos.z;
+      if (advanceWorldRecordInDisc(rec, simTime, drift, playerX, playerZ, scan2)) {
+        finishFarAdvance(table, rec, simTime, finite(prevX), finite(prevZ));
+      }
     }
     if (linear) pushFarInRadius(hits, rec, x, z, enter2);
   }

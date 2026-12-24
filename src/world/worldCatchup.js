@@ -148,100 +148,105 @@ export function regenerateVital(current, max, rate, dt) {
   return clamp(current + r * t, 0, max);
 }
 
-/**
- * Advance a durable world record from fromT to toT. Combat stays exact:
- * this kernel never resolves fights. Returns a new object.
- */
+// A hardware owner can hold a pose only through its saved itinerary.
+// Ordinary traffic uses intent and has no custody record to validate.
+function heldByItinerary(record) {
+  return record.itinerary && (ceresWorkfleetRecordHasCustody(record)
+    || ninthMouthRecordHasCustody(record) || lanternWardRecordHasCustody(record));
+}
+
+// The allocating API detaches the vectors, including for a moving route.
+// Shelf and catch-up callers can instead advance a record's own vectors.
 export function advanceWorldRecord(record, fromT, toT, context = {}) {
-  if (!record || typeof record !== 'object') return null;
-  const a = finite(fromT);
-  const b = finite(toT);
-  const dt = b - a;
-  if (!(dt > 0)) return { ...record };
-  if (record.alive === false || record.outcome === 'destroyed' || record.outcome === 'defeated') {
-    return { ...record };
-  }
-  if (context.unresolvedPlayerCombat === true) {
-    return { ...record, abstractTier: SIM_TIER.S0_EXACT };
-  }
-  if(ceresWorkfleetRecordHasCustody(record))return {...record,lastExactT:b,lastObservedT:b};
-  if(ninthMouthRecordHasCustody(record))return {...record,lastExactT:b,lastObservedT:b};
-  if(lanternWardRecordHasCustody(record))return {...record,lastExactT:b,lastObservedT:b};
-  const copy = {
-    ...record,
-    pos: { x: finite(record.pos?.x), z: finite(record.pos?.z) },
-    vel: { x: finite(record.vel?.x), z: finite(record.vel?.z) },
-    rot: finite(record.rot),
-    angVel: finite(record.angVel),
-  };
-  return advanceMotion(copy, normalizeIntent(record.intent), b, dt);
+  return advanceRecord(record, fromT, toT, context, true);
 }
 
-/**
- * In-place twin of advanceWorldRecord for per-tick catch-up paths: identical math and
- * field values, but advances the record it is given instead of paying a {...record}
- * spread plus fresh pos/vel/drift literals every tick. pos/vel objects mutate in place
- * (collect re-reads each frame; serialization reads fields). Null-safe like the original.
- */
 export function advanceWorldRecordInto(record, fromT, toT, context = {}, projectedRoute = undefined) {
-  if (!record || typeof record !== 'object') return null;
-  const a = finite(fromT);
-  const b = finite(toT);
-  const dt = b - a;
-  if (!(dt > 0)) return record;
-  if (record.alive === false || record.outcome === 'destroyed' || record.outcome === 'defeated') {
-    return record;
-  }
-  if (context.unresolvedPlayerCombat === true) {
-    record.abstractTier = SIM_TIER.S0_EXACT;
-    return record;
-  }
-  if(ceresWorkfleetRecordHasCustody(record)){record.lastExactT=b;record.lastObservedT=b;return record;}
-  if(ninthMouthRecordHasCustody(record)){record.lastExactT=b;record.lastObservedT=b;return record;}
-  if(lanternWardRecordHasCustody(record)){record.lastExactT=b;record.lastObservedT=b;return record;}
-  return advanceMotion(record, normalizeIntentShared(record.intent), b, dt, projectedRoute);
+  return advanceRecord(record, fromT, toT, context, false, projectedRoute);
 }
 
-// The far-table sweep already had to evaluate the route to decide admission.
-// A null projection means no usable route, undefined means it has not been sampled.
-function advanceMotion(record, intent, b, dt, projectedRoute) {
+function advanceRecord(record, fromT, toT, context, copy, projectedRoute) {
+  if (!record || typeof record !== 'object') return null;
+  const result = copy ? { ...record } : record;
+  const b = finite(toT), dt = b - finite(fromT);
+  if (!(dt > 0) || record.alive === false || record.outcome === 'destroyed' || record.outcome === 'defeated') return result;
+  if (context.unresolvedPlayerCombat === true) {
+    result.abstractTier = SIM_TIER.S0_EXACT;
+    return result;
+  }
+  if (heldByItinerary(record)) {
+    result.lastExactT = b;
+    result.lastObservedT = b;
+    return result;
+  }
+  if (copy) {
+    result.pos = { x: finite(record.pos?.x), z: finite(record.pos?.z) };
+    result.vel = { x: finite(record.vel?.x), z: finite(record.vel?.z) };
+    result.rot = finite(record.rot);
+    result.angVel = finite(record.angVel);
+  }
+  const intent = copy ? normalizeIntent(record.intent) : normalizeIntentShared(record.intent);
+  return advanceMotion(result, intent, b, dt, projectedRoute);
+}
+
+const _itineraryScratch = { x: 0, z: 0 };
+const _driftScratch = { x: 0, z: 0, vx: 0, vz: 0 };
+
+function projectDrift(x, z, vel, dt) {
+  const next = _driftScratch;
+  next.vx = finite(vel?.x);
+  next.vz = finite(vel?.z);
+  next.x = x + next.vx * dt;
+  next.z = z + next.vz * dt;
+  return next;
+}
+
+// A range probe never changes an out-of-range record. A non-travel intent
+// can still name a survey position, but its hull drifts when admitted.
+export function advanceWorldRecordInDisc(record, toT, dt, x, z, radius2) {
+  const intent = normalizeIntentShared(record.intent);
+  const along = intent && positionFromSpec(intent, toT, _itineraryScratch);
+  const drift = along ? null : projectDrift(record.pos.x, record.pos.z, record.vel, dt);
+  const dx = (along ? finite(along.x) : drift.x) - x;
+  const dz = (along ? finite(along.z) : drift.z) - z;
+  if (!(dx * dx + dz * dz <= radius2)) return false;
+  if (record.alive !== false && record.outcome !== 'destroyed' && record.outcome !== 'defeated' && !heldByItinerary(record)) {
+    advanceMotion(record, intent, toT, dt, along, drift);
+  }
+  return true;
+}
+
+function advanceMotion(record, intent, b, dt, projectedRoute, drift) {
+  const moving = intent && (intent.kind === INTENT_KIND.TRAVEL
+    || intent.kind === INTENT_KIND.ESCORT || intent.kind === INTENT_KIND.PATROL);
+  const along = moving && (projectedRoute === undefined
+    ? positionFromSpec(intent, b, _itineraryScratch) : projectedRoute);
   const pos = record.pos && typeof record.pos === 'object'
     ? record.pos
     : (record.pos = { x: 0, z: 0 });
   const vel = record.vel && typeof record.vel === 'object'
     ? record.vel
     : (record.vel = { x: 0, z: 0 });
-  const moving = intent && (intent.kind === INTENT_KIND.TRAVEL
-    || intent.kind === INTENT_KIND.ESCORT || intent.kind === INTENT_KIND.PATROL);
-  const along = moving && (projectedRoute === undefined
-    ? positionFromSpec(intent, b, _itineraryScratch) : projectedRoute);
   if (along) {
     pos.x = along.x; pos.z = along.z;
     vel.x = 0; vel.z = 0;
   } else {
-    _driftInto(pos, vel, record, dt);
+    if (!drift || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) {
+      drift = projectDrift(finite(pos.x), finite(pos.z), vel, finite(dt));
+    }
+    pos.x = drift.x; pos.z = drift.z;
+    vel.x = drift.vx; vel.z = drift.vz;
+    const spin = finite(record.angVel);
+    record.rot = wrapAngle(finite(record.rot) + spin * finite(dt));
+    record.angVel = spin;
   }
-  const regen = record.regeneration && typeof record.regeneration === 'object' ? record.regeneration : {};
-  record.shield = regenerateVital(record.shield, record.shieldMax, regen.shieldRate, dt);
-  record.hull = regenerateVital(record.hull, record.hullMax, regen.hullRate, dt);
+  const regen = typeof record.regeneration === 'object' ? record.regeneration : null;
+  record.shield = regenerateVital(record.shield, record.shieldMax, regen?.shieldRate, dt);
+  record.hull = regenerateVital(record.hull, record.hullMax, regen?.hullRate, dt);
   record.lastExactT = b;
   record.lastObservedT = b;
   record.abstractTier = record.abstractTier || SIM_TIER.S2_ABSTRACT;
   return record;
-}
-
-const _itineraryScratch = { x: 0, z: 0 };
-
-function _driftInto(pos, vel, record, dt) {
-  const t = Math.max(0, finite(dt));
-  const vx = finite(vel.x);
-  const vz = finite(vel.z);
-  pos.x = finite(pos.x) + vx * t;
-  pos.z = finite(pos.z) + vz * t;
-  vel.x = vx;
-  vel.z = vz;
-  record.rot = wrapAngle(finite(record.rot) + finite(record.angVel) * t);
-  record.angVel = finite(record.angVel);
 }
 
 export function advanceResourceBody(record, fromT, toT, context = {}) {
