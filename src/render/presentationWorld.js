@@ -205,6 +205,7 @@ export function createPresentationWorld(options = {}) {
     // was selected, including a new occupant with the very same entity ID.
     allocatedAt: new Float64Array(0),
     poseOffsets: new Int32Array(0),
+    poseBinding: { owner: null, layout: -1, epoch: -1, membership: -1, latest: null, writes: -1 },
     radii: new Float64Array(0),
     x: new Float64Array(0),
     y: new Float64Array(0),
@@ -463,7 +464,11 @@ export function createPresentationWorld(options = {}) {
     const moving = differs(live ? prev.x : prev.prevX, x) || differs(live ? prev.y : prev.prevY, y)
       || differs(live ? prev.z : prev.prevZ, z) || differs(source.prevRot, rot)
       || differs(source.prevBank, bank) || differs(source.prevPitch, pitch);
-    return writePoseScalars(slot, x, y, z, rot, bank, pitch, moving) || turned;
+    const changed = writePoseScalars(slot, x, y, z, rot, bank, pitch, moving) || turned;
+    // A local pose writer may supersede the accepted endpoint until the
+    // next table pass. Never substitute that local pose for a worker sample.
+    if (changed && world.poseOffsets[slot] > 0) world.poseBinding.latest = null;
+    return changed;
   }
 
   function differs(previous, current) {
@@ -486,6 +491,9 @@ export function createPresentationWorld(options = {}) {
     let changed = false;
     const previous = world.entityRefs[slot];
     if (previous !== entity) {
+      // A field promotion or replacement can change table eligibility
+      // without allocating a new slot.
+      if (previous?.fieldResident || previous?.dressingResident !== entity.dressingResident) poses.layout = -1;
       if (world.meshRefs[slot] && world.boundEntityRefs[slot] !== entity) world.pendingMeshBindings.add(slot);
       // A dormant rock can hand its bound slot directly to the promoted body.
       // Use that body's life on subsequent pose packets, just as a new slot would.
@@ -761,78 +769,88 @@ export function createPresentationWorld(options = {}) {
     return changed;
   }
 
-  // One binding per local slot. RTB2 membership identifies the *ordered*
-  // roster. Its offsets survive pose-only ticks, but not local slot reuse,
-  // a different worker or an epoch change. No second retirement walk.
-  let poseOwner, poseEpoch, poseMembership, poseLayout;
-  const poseSlots = [];
-  function applySharedPoseTable(snapshot, retireMissing = true, owner = null) {
-    const { rows, count, overflow, journalEnd, omittedCount = 0, stride = POSE_ROW_STRIDE } = snapshot;
-    const retire = retireMissing && !overflow;
+  // RTB2 membership covers ordered IDs, generations and occupants. Resolve
+  // them once per roster change, including local remints and field handoffs.
+  // A positive cell is a verified life, zero is absent, negative is a
+  // different occupant (or a coverage-only legacy omission).
+  const poses = world.poseBinding;
+  const poseSlots = [], retirementSlots = [];
+  function bindPoseRoster(snapshot, owner) {
+    const { rows, count, stride = POSE_ROW_STRIDE, omittedCount = 0 } = snapshot;
     const offset = world.poseOffsets;
-    const retained = owner && Number.isSafeInteger(snapshot.membership) && !omittedCount;
-    const sparse = retained && count < activeCount;
-    if (!retained || poseOwner !== owner || poseEpoch !== snapshot.epoch || poseMembership !== snapshot.membership
-      || poseLayout !== world.layoutVersion) {
-      offset.fill(0, 0, nextSlot);
-      for (let i = 0, o = 0; i < count; i++, o += stride) {
-        const slot = byId.get(rows[o + POSE_ROW.ID]);
-        if (slot !== undefined) offset[slot] = o + 1;
-      }
-      // Legacy omissions contain just ID and occupant. They prove coverage,
-      // never a transform. Negative offsets distinguish them from full rows.
-      for (let i = 0, o = count * stride; i < omittedCount; i++, o += POSE_OMITTED_STRIDE) {
-        const slot = byId.get(rows[o]);
-        if (slot !== undefined) offset[slot] = -o - 1;
-      }
-      poseOwner = omittedCount ? null : owner;
-      poseEpoch = snapshot.epoch;
-      poseMembership = snapshot.membership;
-      poseLayout = world.layoutVersion;
-      // A field or scenery row with neither a packet nor a journal birth can
-      // never move or retire through this table. Compact once in active order.
-      poseSlots.length = 0;
-      if (sparse) {
-        for (let s = 0; s < activeCount; s++) {
-          const slot = world.activeSlots[s];
-          if (offset[slot] || world.spawnSequences[slot] > 0) poseSlots.push(slot);
-        }
-      }
+    offset.fill(0, 0, nextSlot);
+    for (let i = 0, o = 0; i < count; i++, o += stride) {
+      const slot = byId.get(rows[o + POSE_ROW.ID]);
+      if (slot !== undefined) offset[slot] = o + 1;
     }
-
-    const slots = sparse ? poseSlots : world.activeSlots;
-    const size = sparse ? slots.length : activeCount;
-    let applied = 0, hidden = 0;
-    for (let s = 0; s < size; s++) {
-      const slot = slots[s];
+    for (let i = 0, o = count * stride; i < omittedCount; i++, o += POSE_OMITTED_STRIDE) {
+      const slot = byId.get(rows[o]);
+      if (slot !== undefined) offset[slot] = -o - 1;
+    }
+    poseSlots.length = retirementSlots.length = 0;
+    let applied = 0;
+    for (let s = 0; s < activeCount; s++) {
+      const slot = world.activeSlots[s];
       const cell = offset[slot];
-      const occupantGen = world.occupantGenerations[slot];
+      const life = world.occupantGenerations[slot];
       if (cell > 0) {
         const o = cell - 1;
         const generation = rows[o + POSE_ROW.GENERATION] >>> 0;
         const occupant = rows[o + POSE_ROW.OCCUPANT];
-        const sourceGen = world.sourceGenerations[slot];
-        const exact = occupant > 0 && occupantGen > 0;
-        // Journal rebuilds remint source generations. Exact life wins.
-        const matches = exact ? occupant === occupantGen
-          : generation === sourceGen || (sourceGen === 0 && occupantGen === occupant);
-        if (matches && writeSharedPose(slot, rows, o)) applied++;
-        if (exact ? occupant <= occupantGen : generation <= sourceGen) continue;
-      } else if (cell < 0 && !(occupantGen > 0 && rows[-cell] > occupantGen)) continue;
-      if (!retire || world.doomed[slot] === 1) continue;
-      const entity = world.entityRefs[slot];
-      // The worker's first mobile pose can beat the field removal to the renderer.
-      // Until the field hands off this ID it owns the already-drawn static body.
-      if (entity?.fieldResident === true && entity.alive !== false && entity.liveEntityId == null) continue;
-      if (cell === 0) {
-        // Adventure dressing is published by its own table. The live pose
-        // roster can omit those rows even when it covers their spawn sequence.
+        const source = world.sourceGenerations[slot];
+        // Rebuilds remint journal generations. An exact occupant wins.
+        const exact = occupant > 0 && life > 0;
+        if (exact ? occupant === life : generation === source || (source === 0 && life === occupant)) {
+          poseSlots.push(slot);
+          if (writeSharedPose(slot, rows, o)) applied++;
+          // An unstamped local can borrow a pose while the journal catches
+          // up, but a later source life still retires its old drawable.
+          if (!exact && generation > source) retirementSlots.push(slot);
+          continue;
+        }
+        offset[slot] = -cell;
+        if (exact ? occupant <= life : generation <= source) continue;
+      } else if (cell < 0) {
+        if (!(life > 0 && rows[-cell] > life)) continue;
+      } else {
+        // An absent dressing row belongs to the room's auxiliary table.
+        // Only covered journal births can retire through a missing pose.
+        if (!(world.spawnSequences[slot] > 0)) continue;
+        const entity = world.entityRefs[slot];
         if (entity?.dressingResident === true && entity.alive !== false) continue;
-        // A structural spawn can reach the renderer ahead of the pose feed. Absence is
-        // only evidence for lives already covered by this complete roster.
-        const spawnSequence = world.spawnSequences[slot];
-        if (!(spawnSequence > 0 && spawnSequence <= journalEnd)) continue;
       }
+      retirementSlots.push(slot);
+    }
+    poses.owner = owner;
+    poses.epoch = snapshot.epoch;
+    poses.membership = snapshot.membership;
+    poses.layout = world.layoutVersion;
+    return applied;
+  }
+
+  function applySharedPoseTable(snapshot, retireMissing = true, owner = null) {
+    const { rows, overflow, journalEnd } = snapshot;
+    const retained = owner && Number.isSafeInteger(snapshot.membership) && !snapshot.omittedCount;
+    const offset = world.poseOffsets;
+    let applied = 0, hidden = 0;
+    if (!retained || poses.owner !== owner || poses.epoch !== snapshot.epoch
+        || poses.membership !== snapshot.membership || poses.layout !== world.layoutVersion) {
+      applied = bindPoseRoster(snapshot, retained ? owner : null);
+    } else {
+      for (let i = 0; i < poseSlots.length; i++) {
+        const slot = poseSlots[i];
+        if (writeSharedPose(slot, rows, offset[slot] - 1)) applied++;
+      }
+    }
+    poses.latest = snapshot;
+    poses.writes = snapshot.writes;
+    if (!retireMissing || overflow) return applied;
+    for (let i = 0; i < retirementSlots.length; i++) {
+      const slot = retirementSlots[i];
+      if (world.doomed[slot] || (!offset[slot] && !(world.spawnSequences[slot] <= journalEnd))) continue;
+      const entity = world.entityRefs[slot];
+      // A mobile pose can beat the field removal to the renderer.
+      if (entity?.fieldResident === true && entity.alive !== false && entity.liveEntityId == null) continue;
       world.doomed[slot] = 1;
       world.visible[slot] = 0;
       markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
@@ -866,7 +884,7 @@ export function createPresentationWorld(options = {}) {
     if (slot !== undefined && canRetainOccupant(entity)) {
       world.sourceGenerations[slot] = sourceGeneration(record);
       world.spawnSequences[slot] = record.sequence || 0;
-      poseLayout = -1; // A retained slot can acquire journal coverage.
+      poses.layout = -1; // A retained slot can acquire journal coverage.
       world.revisions[slot] = 0;
       world.visualRevisions[slot] = 0;
       applyVisual(record, entity);
@@ -933,7 +951,7 @@ export function createPresentationWorld(options = {}) {
     if (slot < 0 || slot >= world.capacity || world.alive[slot] !== 1 || !entity) return false;
     // The table already placed this life in the culling grid. A late
     // facade must not overwrite that pair or run a second pose comparison.
-    if (reader && reader === poseOwner && world.poseOffsets[slot] > 0 && world.entityRefs[slot] === entity) {
+    if (reader && reader === poses.owner && world.poseOffsets[slot] !== 0 && world.entityRefs[slot] === entity) {
       return refreshMetadata(slot, entity, visualRadius);
     }
     // writePoseScalars and writeAttitude already compare before storing. A
@@ -1131,7 +1149,10 @@ export function createPresentationWorld(options = {}) {
       seen += 1;
       const previousVisual = world.visualRevisions[slot];
       refreshVisibleEntity(slot, entity);
-      world.sourceGenerations[slot] = generation >>> 0;
+      if (world.sourceGenerations[slot] !== (generation >>> 0)) {
+        world.sourceGenerations[slot] = generation >>> 0;
+        poses.layout = -1;
+      }
       world.revisions[slot] = 0;
       const nextVisual = Number.isSafeInteger(entity.presentationVisualRevision)
         ? entity.presentationVisualRevision >>> 0 : 0;
@@ -1307,6 +1328,7 @@ export function createPresentationWorld(options = {}) {
   function dispose() {
     if (disposed) return false;
     clear();
+    poses.owner = poses.latest = null;
     disposed = true;
     return true;
   }

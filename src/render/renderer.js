@@ -21721,11 +21721,15 @@ export const render = {
     out.writes = snap.writes;
     out.simTime = snap.simTime;
     out.advancedForPack = snap.writes !== this._poseFeedPackedWrites;
-    // A fast present with no new pose or structural publication already has
-    // the right rows. Reapply when a journal visit could have changed them.
+    // A late journal packet can contain only room changes. The world knows
+    // whether it actually overwrote a bound pose or reminted a life.
+    const binding = world.poseBinding;
+    const current = feed.tableReader && binding?.owner === feed.tableReader
+      && binding.epoch === snap.epoch && binding.membership === snap.membership
+      && binding.layout === world.layoutVersion && binding.latest === snap && binding.writes === snap.writes;
     if (this._poseFeedAppliedSnapshot === snap && this._poseFeedAppliedWrites === snap.writes
-      && this._poseFeedAppliedWorld === world && publication
-      && !(publication.applied > 0 || publication.rebuilt || publication.refreshed)) {
+      && this._poseFeedAppliedWorld === world && publication && !publication.rebuilt && !publication.refreshed
+      && (current || (!feed.tableReader && !publication.applied))) {
       out.active = true;
       return out;
     }
@@ -22178,12 +22182,14 @@ export const render = {
     const firstPainted = () => this.state.mode === 'flight'
       && Number.isFinite(this.state.render && getLoadSession(this.state).paint.firstPlayableFrameAt);
     let liveScreen = firstPainted();
+    let craftOptionsReady = false;
     let lodCamera;
     for (let index = 0; index < query.visibleCount; index++) {
       if (paced && ((index & 127) === 127 || viewSweepNow() - viewSweepStrideAt >= 2)) {
         yield;
         viewSweepStrideAt = viewSweepNow();
         liveScreen = firstPainted();
+        craftOptionsReady = false;
         lodCamera = undefined;
       }
       const slot = query.visibleSlots[index];
@@ -22262,24 +22268,26 @@ export const render = {
         }
         if (userData.asteroidInstanceBody) userData.asteroidInstanceViewCulled = false;
 
-        // Visible ships retain their authored body. Props still resolve their
-        // detail from projected size after the latest completed pose is applied.
-        _viewBandOptions.isPlayer = isPlayer;
-        _viewBandOptions.dx = drawPosition.x - bounds.x;
-        _viewBandOptions.dz = drawPosition.z - bounds.z;
-        _viewBandOptions.innerHalfX = innerView.halfX;
-        _viewBandOptions.innerHalfZ = innerView.halfZ;
-        _viewBandOptions.radius = viewRadius;
-        _viewBandOptions.forceInner = !!(flags & (PRESENTATION_FLAGS.FORCE_RENDER | PRESENTATION_FLAGS.NEVER_CULL));
-        _viewBandOptions.frameDt = (packedFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) ? 0 : bandDt;
-        _viewBandOptions.vx = (entity?.vel?.x || 0) - bandCamVX;
-        _viewBandOptions.vz = (entity?.vel?.z || 0) - bandCamVZ;
-        const viewBand = classifyEntityViewBand(_viewBandOptions);
-        // _viewBandOptions already carries forceInner; a middle band can only exist with it
-        // false, so the pooled struct answers exactly like the callee's `{}` default.
-        // Off-glass runway closures are throttled on the RENDER frame counter, never the mirror
-        // tick: the mirror stalls with worker replies and froze these in step with it.
-        const runClosures = shouldRunEntityClosures(viewBand, this._viewSyncSeq, slot, _viewBandOptions);
+        // The band gates only presentation callbacks. A scenery row with no
+        // callback still gets exact culling, contacts and visibility below.
+        // A LOD change can mount a new callback within this same visit.
+        let runClosures = false;
+        if (entity && (userData.updateRuntimeState || userData.updateWorldSitePresentation
+            || userData.updateDamageState || userData.updateDriveState || userData.updateAuthoredMotion
+            || userData.updateLod || userData.updateCeresCradleLayout)) {
+          _viewBandOptions.isPlayer = isPlayer;
+          _viewBandOptions.dx = drawPosition.x - bounds.x;
+          _viewBandOptions.dz = drawPosition.z - bounds.z;
+          _viewBandOptions.innerHalfX = innerView.halfX;
+          _viewBandOptions.innerHalfZ = innerView.halfZ;
+          _viewBandOptions.radius = viewRadius;
+          _viewBandOptions.forceInner = !!(flags & (PRESENTATION_FLAGS.FORCE_RENDER | PRESENTATION_FLAGS.NEVER_CULL));
+          _viewBandOptions.frameDt = (packedFlags & PRESENTATION_FLAGS.NO_INTERPOLATION) ? 0 : bandDt;
+          _viewBandOptions.vx = (entity?.vel?.x || 0) - bandCamVX;
+          _viewBandOptions.vz = (entity?.vel?.z || 0) - bandCamVZ;
+          const viewBand = classifyEntityViewBand(_viewBandOptions);
+          runClosures = shouldRunEntityClosures(viewBand, this._viewSyncSeq, slot, _viewBandOptions);
+        }
         const typeName = (entity && entity.type) || (world.getTypeName && world.getTypeName(slot)) || '';
         let lodLevel = userData.lod ? userData.lod.level : null;
         const hlodVisualRadius = userData.hlod && Number(userData.hlod.visualRadius);
@@ -22490,7 +22498,9 @@ export const render = {
         // Off-screen runway (middle band) keeps poses every frame but refreshes closures on cadence.
         const farSpeck = lodLevel === 'lod2' && !isPlayer && !shipFamily;
         if (entity && runClosures && !farSpeck && userData.updateRuntimeState) userData.updateRuntimeState(entity, simNow);
-        if (entity) this._syncNemesisHullPresentation?.(entity, mesh);
+        if (entity && (typeName === 'ship' || this._nemesisHullPresentations?.size)) {
+          this._syncNemesisHullPresentation?.(entity, mesh);
+        }
         if (isPlayer && entity && this._livingHullPresentation) {
           this._livingHullPresentation.sync(
             entity.data && entity.data.livingHull,
@@ -22570,20 +22580,25 @@ export const render = {
           const machineAwake = userData.livingMachineAwake !== false;
           if (typeName === 'ship' || typeName === 'drone' || typeName === 'freighter') {
             if (machineAwake) {
-              _craftMicroMotionOptions.motionReduce = _worldSiteA11y.reducedMotion;
-              _craftMicroMotionOptions.playerMiningActive = !!(this.state && this.state.player && this.state.player.miningBeam && this.state.player.miningBeam.active);
-              _craftMicroMotionOptions.playerId = this.state && this.state.playerId;
-              _craftMicroMotionOptions.playerTargetId = this.state && this.state.player && this.state.player.targetId;
-              _craftMicroMotionOptions.entities = this.state && this.state.entities;
-              _craftMicroMotionOptions.run = this.state && this.state.run;
-              const tetherView = this.state && this.state.player && this.state.player.tether;
-              _craftMicroMotionOptions.tetherActive = !!(tetherView && tetherView.active);
-              _craftMicroMotionOptions.tetherTargetId = tetherView ? tetherView.targetId : null;
-              _craftMicroMotionOptions.orbit = this.state?.player?.telekinesis?.orbit;
-              _craftMicroMotionOptions.tetherLoad = tetherView && Number.isFinite(tetherView.load) ? tetherView.load : 0;
-              _craftMicroMotionOptions.tetherPhase = tetherView && tetherView.phase ? tetherView.phase : '';
-              _craftMicroMotionOptions.flashReduce = _worldSiteA11y.reducedFlash;
-              _craftMicroMotionOptions.arenaId = this.state?.run?.arenaId || null;
+              // Every hull in this uninterrupted pass reads the same pilot,
+              // tether and arena. A paced resume invalidates the shared bag.
+              if (!craftOptionsReady) {
+                _craftMicroMotionOptions.motionReduce = _worldSiteA11y.reducedMotion;
+                _craftMicroMotionOptions.playerMiningActive = !!(this.state && this.state.player && this.state.player.miningBeam && this.state.player.miningBeam.active);
+                _craftMicroMotionOptions.playerId = this.state && this.state.playerId;
+                _craftMicroMotionOptions.playerTargetId = this.state && this.state.player && this.state.player.targetId;
+                _craftMicroMotionOptions.entities = this.state && this.state.entities;
+                _craftMicroMotionOptions.run = this.state && this.state.run;
+                const tetherView = this.state && this.state.player && this.state.player.tether;
+                _craftMicroMotionOptions.tetherActive = !!(tetherView && tetherView.active);
+                _craftMicroMotionOptions.tetherTargetId = tetherView ? tetherView.targetId : null;
+                _craftMicroMotionOptions.orbit = this.state?.player?.telekinesis?.orbit;
+                _craftMicroMotionOptions.tetherLoad = tetherView && Number.isFinite(tetherView.load) ? tetherView.load : 0;
+                _craftMicroMotionOptions.tetherPhase = tetherView && tetherView.phase ? tetherView.phase : '';
+                _craftMicroMotionOptions.flashReduce = _worldSiteA11y.reducedFlash;
+                _craftMicroMotionOptions.arenaId = this.state?.run?.arenaId || null;
+                craftOptionsReady = true;
+              }
               // A craft's ambient enrichment (breath, turret settle, drill, gimbal) moves on every
               // presented frame like everything else on the glass. (It used to re-run on every third
               // frame for settled craft: 10 Hz at the 30 cap, the "pumps like a lower frame rate"

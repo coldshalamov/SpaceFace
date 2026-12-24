@@ -109,14 +109,18 @@ function presentingLive(state) {
   return true;
 }
 
-function speedFor(id, feedIndex, rows, state) {
-  const o = feedIndex ? feedIndex.get(id) : undefined;
-  if (o !== undefined) return Math.hypot(rows[o + POSE_ROW.VX], rows[o + POSE_ROW.VZ]);
-  const e = state.entities && typeof state.entities.get === 'function' ? state.entities.get(id) : null;
-  return e && e.vel ? Math.hypot(Number(e.vel.x) || 0, Number(e.vel.z) || 0) : 0;
+// Nine tracked bodies never need a second full-roster Map. Use the last
+// validated offset, then the same RTB2 index as the fence on roster churn.
+function trackedOffset(feed, snap, id, track) {
+  const stride = snap.stride ?? POSE_ROW_STRIDE;
+  const hint = track.offset;
+  if (hint >= 0 && hint < snap.count * stride && hint % stride === 0 && snap.rows[hint] === id) return hint;
+  if (feed.tableReader?.rowOf) {
+    const row = feed.tableReader.rowOf(snap, id);
+    return row < 0 ? undefined : row * stride;
+  }
+  for (let i = 0; i < snap.count * stride; i += stride) if (snap.rows[i] === id) return i;
 }
-
-const feedIndex = new Map();
 
 /** Once per presented frame, before this frame's poses are seated (measures the last drawn frame). */
 export function recordPresentedPoseAge(state, meshes, feed, world = null) {
@@ -131,10 +135,6 @@ export function recordPresentedPoseAge(state, meshes, feed, world = null) {
   const live = presentingLive(state) && !resumed;
   noteSilentHold(state, now, gap);
   const snap = feed && feed.active === true ? feed.snapshot : null;
-  feedIndex.clear();
-  if (snap) {
-    for (let i = 0, o = 0; i < snap.count; i++, o += (snap.stride ?? POSE_ROW_STRIDE)) feedIndex.set(snap.rows[o], o);
-  }
   // Newest simulation data behind the picture.
   const dataTime = snap ? snap.simTime : Number(state && state.simTime);
   if (dataTime !== rec.dataSimTime) { rec.dataSimTime = dataTime; rec.dataChangedAtMs = now; }
@@ -210,20 +210,19 @@ export function recordPresentedPoseAge(state, meshes, feed, world = null) {
     }
     t.inScene = !!mesh.parent;
     // Identity facts for the diagnosis of a stale row: does the table row match the world slot?
+    const fo = t.offset = snap ? trackedOffset(feed, snap, id, t) : undefined;
     if (snap && world && wslot >= 0) {
-      const o2 = feedIndex.get(id);
-      t.tableGen = o2 === undefined ? null : rows[o2 + POSE_ROW.GENERATION];
-      t.tableOcc = o2 === undefined ? null : rows[o2 + POSE_ROW.OCCUPANT];
+      t.tableGen = fo === undefined ? null : rows[fo + POSE_ROW.GENERATION];
+      t.tableOcc = fo === undefined ? null : rows[fo + POSE_ROW.OCCUPANT];
       t.worldGen = world.sourceGenerations ? world.sourceGenerations[wslot] : null;
       t.worldOcc = world.occupantGenerations ? world.occupantGenerations[wslot] : null;
       t.worldX = world.x ? world.x[wslot] : null;
-      t.tableX = o2 === undefined ? null : rows[o2 + POSE_ROW.X];
+      t.tableX = fo === undefined ? null : rows[fo + POSE_ROW.X];
     }
     // With the pose table, "should be moving" means the simulation actually moved the body
     // recently (a pinned or tethered hull can report velocity yet stand still). Without a table
     // (legacy A/B) the reported velocity is the only signal, since the facade itself may be frozen.
     let moving;
-    const fo = snap ? feedIndex.get(id) : undefined;
     if (fo !== undefined) {
       const tx = rows[fo + POSE_ROW.X]; const tz = rows[fo + POSE_ROW.Z];
       if (!(Math.abs(tx - t.tx) <= MOVED_EPS && Math.abs(tz - t.tz) <= MOVED_EPS)) {
@@ -243,7 +242,8 @@ export function recordPresentedPoseAge(state, meshes, feed, world = null) {
       const ghostMs = now - t.ghostSinceMs;
       if (ghostMs > rec.worstGhostMs) rec.worstGhostMs = ghostMs;
     } else {
-      moving = speedFor(id, null, rows, state) > MOVING_SPEED;
+      const v = state.entities?.get?.(id)?.vel;
+      moving = !!v && Math.hypot(Number(v.x) || 0, Number(v.z) || 0) > MOVING_SPEED;
     }
     const age = moving ? now - t.changedAtMs : 0;
     if (!moving) t.changedAtMs = now;

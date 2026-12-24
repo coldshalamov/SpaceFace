@@ -133,6 +133,46 @@ test('worker endpoints own interpolation while static placements and a settled s
   world.dispose();
 });
 
+test('an accepted roster bypasses static room rows and reuses the grid endpoint until a local write', () => {
+  const world = createPresentationWorld();
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const display = createDisplaySample();
+  const ship = { ...entity(3, { x: 17, bank: 0.1 }), occupantGeneration: 20 };
+  const room = { ...entity(8, { type: 'fx', x: 45 }), dressingResident: true };
+  const slot = world.allocateEntity(ship).slot;
+  world.allocateRecord({ entityId: room.id, generation: 1, sequence: 1, x: room.pos.x }, room);
+  const late = world.allocateRecord({ entityId: 9, generation: 1, sequence: 9 }, entity(9)).slot;
+  let roomVisits = 0, reads = 0, lookups = 0;
+  Object.defineProperty(room, 'dressingResident', { get() { roomVisits++; return true; } });
+  const owner = { rowOf(snapshot, id) { lookups++; return reader.rowOf(snapshot, id); } };
+  function send(tick, journalEnd) {
+    writer.writeTick(stateFor([ship]), tick, tick / 60, tick);
+    const { snapshot } = reader.read(tick);
+    const counted = { ...snapshot, journalEnd, rows: new Proxy(snapshot.rows, {
+      get(target, key) { if (key === '3') reads++; return target[key]; },
+    }) };
+    world.applySharedPoseTable(counted, true, owner);
+    display.publish(world, counted.simTime, 1, { active: true, tableReader: owner, snapshot: counted });
+  }
+  send(1, 7);
+  assert.equal(world.doomed[late], 0);
+  reads = roomVisits = 0;
+  ship.pos.x = 18;
+  send(2, 9);
+  assert.equal(world.doomed[late], 1, 'an unchanged roster still retires newly covered births');
+  assert.equal(display.presentedPose(8).x, 45);
+  assert.equal(display.presentedPose(3).x, 18);
+  assert.equal(reads, 1, 'one read for grid and mesh combined');
+  assert.equal(roomVisits + lookups, 0, 'room owns its position without a table visit or fallback lookup');
+  world.refreshVisibleEntity(slot, { ...ship, pos: { x: 12, y: 0, z: 0 } });
+  assert.equal(world.x[slot], 12);
+  assert.equal(display.presentedPose(3).x, 18, 'a local rewrite cannot replace the selected worker endpoint');
+  display.dispose();
+  world.dispose();
+});
+
 test('live pose bindings follow reordered rows, late births, remints and reused local slots', () => {
   const world = createPresentationWorld();
   const table = createRenderTable({ capacity: 4, shared: false });
