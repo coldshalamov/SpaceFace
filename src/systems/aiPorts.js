@@ -34,7 +34,7 @@ import { clearAITrigger, recheckStagedAIFiringIntent } from './aiFireIntent.js';
 import { resolvePilotHelm } from '../ai/core/helm.js';
 import { createFlightProfileReader } from '../core/flightDynamics.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { gatherStepRadius, orderStepBodies, queryStepRadius, stepSpatialCellSize } from '../core/spatialQuery.js';
+import { gatherStepNonProjectiles, gatherStepRadius, orderStepBodies, queryStepRadius, stepSpatialCellSize } from '../core/spatialQuery.js';
 import { projectileStoreFor } from '../core/projectileFlight.js';
 import { steerManeuverRequest } from '../ai/steeringMotor.js';
 import { cloakHidesEntityFrom, cloakRuntimeFor, cloakTimeS } from './cloak.js';
@@ -48,7 +48,7 @@ import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 import { combatReceiptWindow } from '../combat/traceReceipts.js';
 import { automaticMasslineBreakAllowed } from '../combat/attachments.js';
-import { isRecovering, isTumbling, TUMBLE_STATUS_ID } from '../combat/tumbleStatus.js';
+import { isRecovering, readRuntimeTumbleStatus } from '../combat/tumbleStatus.js';
 import { playerFixFor } from '../ai/playerAwareness.js';
 import { turretPhaseEdges as turretPhaseEdgesFor, turretLossCount } from '../combat/turretSubsystems.js';
 import {
@@ -602,7 +602,9 @@ export const aiPorts = {
             || queryLane(state, 'shipLike', _cloakShipScratch,
               state.entities && typeof state.entities.values === 'function' ? 'map' : 'list');
           for (const ship of cloakRows) {
-            if (ship && ship.alive && ship.pos && _sameLiveOccupant(state, ship) && hasActiveCloakRuntime(state, ship)) dressing.activeCloaks.push(ship);
+            if (ship?.alive && hasActiveCloakRuntime(state, ship) && ship.pos && _sameLiveOccupant(state, ship)) {
+              dressing.activeCloaks.push(ship);
+            }
           }
         }
         dressing.localFades = dressing.activeCloaks.length > 0 && !(entityIndexMarked(index)
@@ -1218,13 +1220,6 @@ function steeringPlanarRadius(entity) {
   return value;
 }
 
-// Both sensor views already have the combat row. Only an active or
-// pending status can require the canonical tumble read.
-function sensorTumbling(state, entity, runtime) {
-  return !!(runtime?.statuses?.[TUMBLE_STATUS_ID] || runtime?.pendingStatuses?.length)
-    && isTumbling(state, entity);
-}
-
 function sensorSelf(state, entity, runtime, capabilities, attachmentIndex, freeze, cacheOwner) {
   const ai = entity.data && entity.data.ai || {};
   const heatMax = positive(runtime && runtime.heatMax, 100);
@@ -1264,7 +1259,7 @@ function sensorSelf(state, entity, runtime, capabilities, attachmentIndex, freez
     disabled,
     // INF-021: the helm reads decontrol off the same frame as everything else, so a yanked
     // ship relents instead of thrusting through its own tumble.
-    tumbling: sensorTumbling(state, entity, runtime),
+    tumbling: readRuntimeTumbleStatus(runtime) !== null,
     // INF-027: post-tumble stabilization reads off the same frame, so tactics can tell a
     // recovering helm (disrupted thrust, silent guns) from a fully re-engaged one.
     recovering: isRecovering(state, entity),
@@ -1527,7 +1522,7 @@ function observerCandidates(state, self, range, targetsOnly, checkFades, out) {
   // A live fade may emit and reclassify later bodies, so keep their full order.
   if (checkFades) return queryStepRadius(state, self.pos, paddedSensorRadius(range, stepSpatialCellSize(state)), out);
   if (!targetsOnly) return queryStepRadius(state, self.pos, range, out);
-  gatherStepRadius(state, self.pos, range, out);
+  gatherStepNonProjectiles(state, self.pos, range, out);
   let count = 0;
   for (const body of out) if (targetCandidate(body)) out[count++] = body;
   out.length = count;
@@ -1556,7 +1551,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   const fadeRadius = wing && dressingBatch.localFades ? paddedSensorRadius(range, stepSpatialCellSize(state)) : Infinity;
   const fadeSq = fadeRadius * fadeRadius;
   const rows = cacheOwner._contactRows;
-  const sightings = wing && (targetsOnly && wing.targets.length ? wing.targets : wing.sightings);
+  const sightings = wing && (targetsOnly && !wing.targetsOnly ? wing.targets : wing.sightings);
   const neutralTeam = wing && unopposedTeam(self);
   let seenTracks;
   for (let i = 0; i < (wing ? sightings.length : candidates.length); i++) {
@@ -1566,8 +1561,9 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     if (!other || other === self || !other.alive) continue;
     const kind = sighting ? sighting.kind : contactKindFor(other);
     if (!kind) continue;
-    const x = sighting ? sighting.x : finite(other.pos?.x);
-    const z = sighting ? sighting.z : finite(other.pos?.z);
+    const pose = sighting || other.pos;
+    const x = sighting ? sighting.x : finite(pose?.x);
+    const z = sighting ? sighting.z : finite(pose?.z);
     const dx = selfX - x, dz = selfZ - z;
     const distanceSq = dx * dx + dz * dz;
     const outOfRange = distanceSq > rangeSq;
@@ -1861,7 +1857,7 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
   contact.targetId = combat ? combat.targetId : null;
   contact.ownerId = (slot >= 0 ? store.owner[slot] : other.ownerId) ?? null;
   contact.disabled = disabled;
-  contact.tumbling = !!runtime && sensorTumbling(state, other, runtime);
+  contact.tumbling = readRuntimeTumbleStatus(runtime) !== null;
   contact.tethered = tethered;
   contact.objectiveValue = type === 'pickup' ? 0.7 : Math.max(0, finite(data?.objectiveValue));
   contact.fortifyTarget = data?.swarmFortify?.schemaVersion === 1;
@@ -2104,7 +2100,7 @@ function gatherGroup(state, batch, wing, center, members) {
   // mid-query, so retain the complete ordered candidate list for that path.
   const targetsOnly = targetPilots === members.length;
   const ordered = batch.activeCloaks.length !== 0;
-  const query = ordered ? queryStepRadius : gatherStepRadius;
+  const query = ordered ? queryStepRadius : targetsOnly ? gatherStepNonProjectiles : gatherStepRadius;
   const bodies = query(state, center, reach + 1e-6, members[0].out);
   // Preserve the original body order for an established fix even when a
   // cloaked hull has since left this group's live sensor discs. A cloak
@@ -2143,6 +2139,7 @@ function gatherGroup(state, batch, wing, center, members) {
   // Mixed wings still need every obstacle for navigation. Give the attack
   // pilots just the ordered ships, fortifications and potential fade events.
   // Both lists point to the very same motion samples and contact bases.
+  wing.targetsOnly = targetsOnly;
   if (targetPilots && !targetsOnly) {
     for (const entry of wing.sightings) {
       if (entry.cloaked || entry.kind === ContactKind.SHIP

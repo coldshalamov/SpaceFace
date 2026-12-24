@@ -97,6 +97,7 @@ class SensorWing {
     this.pool = [];
     this.sightings = [];
     this.targets = [];
+    this.targetsOnly = false;
     this.center = null;
     this.obstacles = [];
     this.reach = 0;

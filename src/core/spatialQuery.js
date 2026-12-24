@@ -18,7 +18,7 @@ const SWARM_BIN = SPATIAL_SECTOR / 2;
 // sweeps only, never in entity queries (including field and mine membership).
 const CRAFT = 1, MASS = 2, OTHER = 4, DRESSING = 8, PICKUP = 512;
 const ENTITIES = CRAFT | MASS | OTHER;
-const OPEN_RADIUS = 1024;
+const OPEN_RADIUS = 1024, EXCLUDE_PROJECTILES = 2048;
 const SOLID = 16, FOOTPRINT = 32, COLLIDABLE = 64, EXCLUDE_BOLTS = 128, COLLISION_RADIUS = 256;
 export const STEP_MASK = Object.freeze({
   ENTITIES, CRAFT, MASS, FOOTPRINT,
@@ -470,7 +470,8 @@ function appendCandidate(body, dressing, request, out) {
     const d2 = dx * dx + dz * dz;
     if (mask & OPEN_RADIUS ? !(d2 < reach * reach) : !(d2 <= reach * reach)) return;
   }
-  if ((mask & EXCLUDE_BOLTS) && body.type === 'projectile' && isPlainBoundBullet(body)) return;
+  if ((mask & (EXCLUDE_BOLTS | EXCLUDE_PROJECTILES)) && body.type === 'projectile'
+      && ((mask & EXCLUDE_PROJECTILES) || isPlainBoundBullet(body))) return;
   out.push(body);
 }
 
@@ -593,7 +594,7 @@ function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0, 
   request.right = end ? Math.max(x, end.x) : x;
   request.top = end ? Math.min(z, end.z) : z;
   request.bottom = end ? Math.max(z, end.z) : z;
-  const includeShots = (mask & OTHER) && !(mask & SOLID);
+  const includeShots = (mask & OTHER) && !(mask & (SOLID | EXCLUDE_PROJECTILES));
   gatherLayer(query, query, request, out);
   if (includeShots) gatherLayer(query, query.shots, request, out);
   // Pickups, like craft, always live in the movable lane.
@@ -670,6 +671,14 @@ export function queryCraftAndPayloadCenters(state, pos, radius, out = []) {
 // Callers with a narrower contact set can order only the surviving rows.
 export function gatherStepRadius(state, pos, radius, out, open = false) {
   collectStepCandidates(state, pos, radius, out, open ? ENTITIES | OPEN_RADIUS : ENTITIES);
+  return out;
+}
+
+// Attack sensors need craft and authored targets on arbitrary body types.
+// Skip the whole shot grid, including arrivals since publication. The mask
+// also rejects shots in an irregular fixed-cover or fallback roster.
+export function gatherStepNonProjectiles(state, pos, radius, out) {
+  collectStepCandidates(state, pos, radius, out, ENTITIES | EXCLUDE_PROJECTILES);
   return out;
 }
 

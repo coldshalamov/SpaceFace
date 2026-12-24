@@ -71,7 +71,7 @@ import { CombatDoctrineId, normalizeCombatDoctrineId } from '../ai/combatDoctrin
 import { stepEgressExits } from '../ai/egressExit.js';
 import { setThrusterHealth, isDynamicPhysicsBodyEntity, queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import { recordImpulseProvenance } from '../combat/impulseKernel.js';
-import { isTumbling } from '../combat/tumbleStatus.js';
+import { readRuntimeTumbleStatus } from '../combat/tumbleStatus.js';
 import { MOVING_BODY_MIN_SPEED, planarBodyRadius, rankIncomingBodyThreat } from '../ai/reflexes.js';
 import { isCounterplayOwned, rebindCounterplayCast } from '../ai/counterplay/live.js';
 import { AICoreBrain, FighterCast, autoSquadKeyFor } from '../ai/core/brain.js';
@@ -111,20 +111,22 @@ export function emitIncomingMassCue(state, bus) {
   const playerR = planarBodyRadius(player, 16);
   let threat = null;
   for (const body of rows) {
-    // Most of the Foundry is stationary. Reject it before following the
-    // occupant map, while still admitting freshly thrown and tumbling hulls.
-    const v = body?.vel;
-    if (!v || body === player) continue;
+    // Exclude whole projectile volleys before sampling motion.
+    const type = body?.type;
+    if (!body || body === player || type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') continue;
+    const v = body.vel;
+    if (!v) continue;
     const x = v.x, z = v.z;
     if (!(x * x + z * z >= INCOMING_MASS_MIN_SPEED_SQ)
         || !body.alive || body.collides === false || !body.pos) continue;
-    const type = body.type;
-    if (type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') continue;
     // Most fast bodies are piloted. Only a genuine contender for the
     // warning needs its dynamic-body spec and recycled-id check.
-    const ship = type === 'ship' || type === 'drone';
-    const tumbling = ship && isTumbling(state, body);
-    if (ship && !tumbling && state.combat?.entities?.[body.id]?.capabilities?.drive !== false) continue;
+    let tumbling = false;
+    if (type === 'ship' || type === 'drone') {
+      const runtime = state.combat?.entities?.[body.id];
+      tumbling = body.id != null && readRuntimeTumbleStatus(runtime) !== null;
+      if (!tumbling && runtime?.capabilities?.drive !== false) continue;
+    }
     const candidate = rankIncomingBodyThreat(player, body, playerR, threat);
     if (candidate !== threat && (tumbling || isDynamicPhysicsBodyEntity(body))
         && _sameOccupant(state, body)) threat = candidate;
