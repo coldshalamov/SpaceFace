@@ -89,12 +89,14 @@ import {
   SHUTTER_SERVO,
   crusherPhase,
   currentCarry,
+  currentFields,
   listArenaToys,
+  prepareCrusher,
   shutterCutsLine,
   shutterCommand,
   shutterJammed,
   shutterPhase,
-  stepCrusher,
+  stepCrusherFrame,
 } from '../data/arenaModuleLibrary.js';
 import { SURVIVAL_ARENA_PHASES as CANONICAL_ARENA_PHASES } from '../data/survivalWaves.js';
 import { FOUNDRY_ARENA_ID, SWARM_VIEW_KEEP_RADIUS, gateBearing, roomSolidId } from '../data/swarmArenaLayout.js';
@@ -979,17 +981,25 @@ function liveArenaBodies(state) {
   return sortArenaBodiesById(snapshotToyBodies(state, false));
 }
 
-function bodySnapshot(entity) {
-  const vel = entity && entity.vel && typeof entity.vel === 'object' ? entity.vel : null;
-  const vx = Number.isFinite(entity && entity.vx) ? entity.vx : (vel && Number.isFinite(vel.x) ? vel.x : 0);
-  const vz = Number.isFinite(entity && entity.vz) ? entity.vz : (vel && Number.isFinite(vel.z) ? vel.z : 0);
-  return {
-    id: entity && entity.id,
-    pos: entity && entity.pos,
-    vx,
-    vz,
-    statuses: Array.isArray(entity && entity.statuses) ? entity.statuses : [],
-  };
+// Only synchronous reads use this scratch. A toy can change a body's velocity
+// before the very next toy sees it, so refresh the values on every visit.
+const toyBody = { pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, mass: 0, radius: 0 };
+function toyVelocity(entity, native = false) {
+  const vel = entity.vel;
+  const out = toyBody.vel;
+  if (native && Number.isFinite(vel?.x) && Number.isFinite(vel.z)) {
+    out.x = vel.x;
+    out.z = vel.z;
+  } else {
+    out.x = finiteOf(entity.vx, finiteOf(vel?.x));
+    out.z = finiteOf(entity.vz, finiteOf(vel?.z));
+  }
+  return out;
+}
+
+function bodySnapshot(entity, statuses) {
+  const vel = toyVelocity(entity);
+  return { id: entity.id, pos: entity.pos, vx: vel.x, vz: vel.z, statuses };
 }
 
 function writeVel(entity, vx, vz) {
@@ -1003,16 +1013,13 @@ function writeVel(entity, vx, vz) {
   entity.vz = vz;
 }
 
-function toyBodyOf(entity) {
-  const snap = bodySnapshot(entity);
-  return {
-    pos: entity && entity.pos,
-    vel: { x: snap.vx, z: snap.vz },
-    vx: snap.vx,
-    vz: snap.vz,
-    mass: Number.isFinite(entity && entity.mass) ? entity.mass : ARENA_TOY_LIGHT_MASS,
-    radius: Number.isFinite(entity && entity.radius) ? entity.radius : ARENA_TOY_LIGHT_RADIUS,
-  };
+function toyBodyOf(entity, spec) {
+  toyBody.pos.x = entity.pos?.x;
+  toyBody.pos.z = entity.pos?.z;
+  toyBody.mass = spec ? spec.mass : finiteOf(entity.mass, ARENA_TOY_LIGHT_MASS);
+  toyBody.radius = finiteOf(entity.radius, ARENA_TOY_LIGHT_RADIUS);
+  toyVelocity(entity, !!spec);
+  return toyBody;
 }
 
 // A room solid is immovable. Stamped over the pilot (a later round's room is laid out around wherever
@@ -1898,9 +1905,9 @@ export const survivalArena = {
     const kernel = getCombatKernel(this.ctx);
     const runtime = ensureCombatant(state, target, kernel.catalog);
     if (!runtime || runtime.immunityTags?.includes('thermal_immune')) return false;
-    const shock = resolveThermalShock({
-      ...bodySnapshot(target), statuses: [lock.statusId, BURNING_STATUS_ID],
-    }, { lineage: createCryoRoomLineage(state.tick, state), sourcePos: parcel.pos });
+    const shock = resolveThermalShock(bodySnapshot(target, [lock.statusId, BURNING_STATUS_ID]), {
+      lineage: createCryoRoomLineage(state.tick, state), sourcePos: parcel.pos,
+    });
     if (!shock?.ok) return false;
     this._spendCryoShock(target, runtime, kernel, shock, state.tick);
     return true;
@@ -1976,7 +1983,7 @@ export const survivalArena = {
       if (burning && burning.expiresTick > tick) {
         for (let stack = 0; stack < Math.max(1, Math.trunc(burning.stacks || 1)); stack++) statusIds.push(BURNING_STATUS_ID);
       }
-      const result = applyCryoDrift({ ...bodySnapshot(entity), statuses: statusIds }, room, { lineage, friendly });
+      const result = applyCryoDrift(bodySnapshot(entity, statusIds), room, { lineage, friendly });
       const hasCanonicalCryo = !!(cryo && cryo.expiresTick > tick);
       const hasCanonicalBurning = !!(burning && burning.expiresTick > tick);
       // D4 extinguishes active Burning under Cryo Lock. The room's plume and portable heat
@@ -2101,10 +2108,11 @@ export const survivalArena = {
         // R13-6: the start press also bites what enters its bed (the trap keeps its own clock).
         const pressClock = foundryPress && toy.trap
           ? this._tickPressTrap(toy, foundry, state, crusherElapsed) : undefined;
-        const pressPhase = crusherPhase(toy, crusherElapsed, pressClock).phase;
+        const clock = crusherPhase(toy, crusherElapsed, pressClock);
         // LOOK-6: the press speaks on its own phase edges (audio-only, out of the replay hash).
-        if (toy.pressId != null) emitFoundryPressCues(toy, pressPhase, this.bus);
-        if (ram && pressPhase !== 'surge') continue;
+        if (toy.pressId != null) emitFoundryPressCues(toy, clock.phase, this.bus);
+        if (ram && clock.phase !== 'surge') continue;
+        const frame = prepareCrusher(toy, crusherElapsed, clock);
         const swallows = radial && toy.swallow === true;
         let candidates = ram ? arenaDynamicBodies(state) : bodies;
         if (swallows) {
@@ -2128,15 +2136,11 @@ export const survivalArena = {
           if (ram && (!entity?.pos || entity.alive === false || entity.physicsBody === false
               || entity.type === 'projectile' || entity.type === 'fx' || entity.type === 'pickup'
               || (entity.pos.x - toy.pos.x) ** 2 + (entity.pos.z - toy.pos.z) ** 2 > ramReachSq)) continue;
-          const body = toyBodyOf(entity);
-          if (nativePull) {
-            const spec = resolvePhysicsBodySpec(entity);
-            if (!spec?.dynamic || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked)) continue;
-            body.mass = spec.mass;
-            if (Number.isFinite(entity.vel?.x) && Number.isFinite(entity.vel.z)) body.vel = entity.vel;
-          }
-          const next = stepCrusher(toy, body, crusherElapsed, step, pressClock);
-          if (nativePull) {
+          const spec = nativePull ? resolvePhysicsBodySpec(entity) : null;
+          if (nativePull && (!spec?.dynamic || entity.flags?.docked || (entity.id === state.playerId && state.ui?.docked))) continue;
+          const body = toyBodyOf(entity, spec);
+          const next = stepCrusherFrame(frame, body, step, nativePull);
+          if (next && nativePull) {
             const dvx = next.vel.x - body.vel.x;
             const dvz = next.vel.z - body.vel.z;
             if (dvx !== 0 || dvz !== 0) {
@@ -2146,7 +2150,7 @@ export const survivalArena = {
                 x: dvx * body.mass, z: dvz * body.mass,
               }, { kind: 'arena_throat' }, step, _throatImpulseResult);
             }
-          } else {
+          } else if (next) {
             writeVel(entity, next.vel.x, next.vel.z);
           }
           // The verdict the room used to throw away: surge-phase jaws meeting a body at
@@ -2154,7 +2158,7 @@ export const survivalArena = {
           // whoever set the body moving — the hazard is a weapon the physics aims. The ram
           // is the same law with a body: surge + a centre inside `anvilRadius` (CX-181 §2 A).
           if (swallows) this._throatStep(entity, toy, step, state);
-          else if (next.crushed) this._crushBody(entity, toy, next, state);
+          else if (next?.crushed) this._crushBody(entity, toy, next, state);
         }
       } else if (reentryFurnace && this.ctx) {
         // An annulus around the planetoid, including both authored edges.
@@ -2176,11 +2180,12 @@ export const survivalArena = {
           }, { attackerId: LAGRANGE_ARENA_ID });
         }
       } else if (toy.kind === 'current' && !coneFieldBacksCurrent(fields, toy)) {
+        const activeFields = currentFields(toy);
         for (let b = 0; b < bodies.length; b++) {
           const entity = bodies[b];
           const body = toyBodyOf(entity);
-          const acc = currentCarry(toy, body);
-          writeVel(entity, body.vx + acc.ax * step, body.vz + acc.az * step);
+          const acc = currentCarry(toy, body, activeFields);
+          writeVel(entity, body.vel.x + acc.ax * step, body.vel.z + acc.az * step);
         }
       } else if (toy.kind === 'shutter') {
         // PQ-133.04 Stage C: a MATERIALIZED shutter is an authoritative dynamic physics body.
@@ -2198,7 +2203,7 @@ export const survivalArena = {
         for (let p = 0; p < projectiles.length; p++) {
           const shot = projectiles[p];
           if (shot.alive === false) continue;
-          const vel = toyBodyOf(shot).vel;
+          const vel = toyVelocity(shot);
           const speed = Math.hypot(vel.x, vel.z);
           if (!(speed > 0)) continue;
           const look = Math.max(speed * step, 40);
@@ -2784,17 +2789,14 @@ export const survivalArena = {
       this._setFoundryApproach(null);
       return;
     }
-    let nearest = Infinity;
-    let warning = null;
     for (const plate of this._roomSolids.values()) {
       if (!plate.alive || !plate.collides || plate.data?.roomDynamic !== false || !plate.data.foundryPlate) continue;
       const hit = predictFoundryPlateContact(plate, pilot, FOUNDRY_APPROACH_HORIZON_S);
-      if (!hit || hit.closingSpeed <= minimum || hit.timeToContactS >= nearest) continue;
-      nearest = hit.timeToContactS;
-      // DEMO-SWARM-UX-2: plain words — 'Bank plate' / 'Rim' are internal names for the wall.
-      warning = 'Wall ahead — turn';
+      if (!hit || hit.closingSpeed <= minimum) continue;
+      // Every plate gives the same warning, so the first predicted hit is enough.
+      return this._setFoundryApproach('Wall ahead — turn');
     }
-    this._setFoundryApproach(warning);
+    this._setFoundryApproach(null);
   },
 
   _setFoundryApproach(text) {
@@ -3021,19 +3023,10 @@ export const survivalArena = {
       phase: clock.phase,
       phaseElapsedS: clock.phaseElapsedS,
     });
-    if (jammed) {
-      writePhysicsControl(entity, {
-        mode: 'shutter_hold',
-        force: { x: 0, y: 0, z: 0 },
-        source: 'survival-arena',
-        maxSpeed: SHUTTER_SERVO.maxSpeed,
-      });
-      return;
-    }
-    const command = shutterCommand(toy, elapsed, entity, clock);
+    const command = jammed ? null : shutterCommand(toy, elapsed, entity, clock);
     writePhysicsControl(entity, {
-      mode: command.mode,
-      force: { x: command.force.x, y: 0, z: command.force.z },
+      mode: command?.mode ?? 'shutter_hold',
+      force: command?.force,
       source: 'survival-arena',
       maxSpeed: SHUTTER_SERVO.maxSpeed,
     });
