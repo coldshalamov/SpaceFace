@@ -42,6 +42,7 @@ import {
   AMBIENT_PREDATION_TRIGGER,
   isAmbientRaidId,
   protectedStationAt,
+  targetIsDisabled,
 } from './engagementAuthority.js';
 import { JETTISONED_CARGO_PAYLOAD_TYPE } from '../systems/lootShards.js';
 import { entityIndexFresh, queryTypes } from '../core/entityQuery.js';
@@ -102,7 +103,7 @@ export function ambientRaidersOf(state) {
   const entities = ambientEntitySubsets(state).ships;
   for (const entity of entities) {
     if (!entity || entity.type !== 'ship') continue;
-    if (ambientObjective(entity) || isAmbientPredationRaider(entity)) {
+    if (isAmbientPredationRaider(entity)) {
       out.push(entity);
       if (out.length >= AMBIENT_PREDATION.maxRaidScan) break;
     }
@@ -183,7 +184,7 @@ export function maintainAmbientPredationRaids(state, ambient, ctx = {}) {
       releaseAmbientRaid(state, raidId, 'target_lost', ctx, { raider });
       continue;
     }
-    if (targetDisabled(state, victim)) {
+    if (targetIsDisabled(state, victim)) {
       releaseAmbientRaid(state, raidId, 'target_disabled', ctx, { raider });
       continue;
     }
@@ -458,11 +459,11 @@ export function ambientRaiderDestroyed(state, entity, ctx = {}) {
   const hasLoot = !!(loot && Array.isArray(loot.lines)
     && loot.lines.some((line) => line && (Number(line.qty) | 0) > 0));
   if (!raidId && !hasLoot) return false;
-  if (objective) respillAmbientSecured(state, entity, objective, ctx);
+  if (objective) respillCargo(state, entity, ctx, objective);
   // A released raider carries its score in ai.stolenLoot — killing it later still drops the
   // freight it kept. Idempotent with entity:killed/entity:destroyed both routing here: the
   // first call drains the ledger so the second drops nothing.
-  if (hasLoot) respillStolenLoot(state, entity, ctx);
+  if (hasLoot) respillCargo(state, entity, ctx);
   if (raidId) releaseAmbientRaid(state, raidId, 'raider_destroyed', ctx, { raider: entity });
   return true;
 }
@@ -495,25 +496,12 @@ export function ambientJettisonUnderPressure(state, entity, attackerId, ctx = {}
   }
   if (!line) return 0;
   const dump = Math.min(line.qty, Math.max(1, Math.ceil(line.qty * AMBIENT_PREDATION.jettisonFraction)));
-  const pod = ctx.spawnCargoPod(state, {
-    pos: { x: entity.pos.x, z: entity.pos.z },
-    vel: { x: (entity.vel && entity.vel.x) || 0, z: (entity.vel && entity.vel.z) || 0 },
-    radius: 6,
-    commodityId: line.commodityId,
-    amount: dump,
-    unitMass: 0.8,
-    factionId: entity.factionId || 'faction_reach',
-    ownerId: entity.id,
-  });
+  const pod = dropCargo(state, entity, ctx, line, dump);
   if (!pod) return 0;
   // The cooldown binds once the ditch actually exists — a failed spawn doesn't burn the window.
   ai.stolenLootNextJettisonAt = now + AMBIENT_PREDATION.jettisonCooldownS;
-  const provenanceVictimId = onObjective
-    ? (objective.targetId != null ? objective.targetId : null)
-    : (loot.victimId != null ? loot.victimId : null);
-  const provenanceManifestId = onObjective
-    ? (objective.manifestId || null)
-    : (loot.manifestId || null);
+  const provenanceVictimId = onObjective ? objective.targetId : loot.victimId;
+  const provenanceManifestId = (onObjective ? objective : loot).manifestId || null;
   if (pod.data) {
     pod.data.spillCause = 'pressure_jettison';
     pod.data.attackerId = attackerId;
@@ -541,88 +529,49 @@ export function ambientJettisonUnderPressure(state, entity, attackerId, ctx = {}
   return dump;
 }
 
-/** The durable half of the same drop: ai.stolenLoot (post-release cargo kept aboard) returns to
- *  the world as ordinary jettisoned pods at the raider's position, with victim/manifest
- *  provenance so the goods still read as what they are — somebody else's freight. */
-function respillStolenLoot(state, raider, ctx) {
-  const ai = raider && raider.data && raider.data.ai;
-  const loot = ai && ai.stolenLoot;
-  const lines = loot && Array.isArray(loot.lines) ? loot.lines : [];
-  if (!lines.length) return 0;
-  if (typeof ctx.spawnCargoPod !== 'function' || !raider.pos) {
-    delete ai.stolenLoot;
-    return 0;
-  }
-  let dropped = 0;
-  const kept = [];
-  for (const line of lines) {
-    if (!line || typeof line.commodityId !== 'string' || !(Number(line.qty) > 0)) continue;
-    const pod = ctx.spawnCargoPod(state, {
-      pos: { x: raider.pos.x, z: raider.pos.z },
-      vel: { x: (raider.vel && raider.vel.x) || 0, z: (raider.vel && raider.vel.z) || 0 },
-      radius: 6,
-      commodityId: line.commodityId,
-      amount: Math.floor(Number(line.qty)),
-      unitMass: 0.8,
-      factionId: raider.factionId || 'faction_reach',
-      ownerId: raider.id,
-    });
-    if (pod) {
-      if (pod.data) {
-        pod.data.spillCause = 'raider_destroyed';
-        if (loot.victimId != null) pod.data.stolenFromId = loot.victimId;
-        if (loot.manifestId != null) pod.data.manifestId = loot.manifestId;
-      }
-      dropped += Math.floor(Number(line.qty));
-    } else {
-      // A line that couldn't take physical form stays on the ledger for a later drain —
-      // killing a raider never makes cargo evaporate silently.
-      kept.push(line);
-    }
-  }
-  if (kept.length) loot.lines = kept;
-  else delete ai.stolenLoot;
-  return dropped;
+function dropCargo(state, raider, ctx, line, amount) {
+  return ctx.spawnCargoPod(state, {
+    pos: { x: raider.pos.x, z: raider.pos.z },
+    vel: { x: raider.vel?.x || 0, z: raider.vel?.z || 0 },
+    radius: 6, commodityId: line.commodityId, amount, unitMass: 0.8,
+    factionId: raider.factionId || 'faction_reach', ownerId: raider.id,
+  });
 }
 
-function respillAmbientSecured(state, raider, objective, ctx) {
-  if (!objective || (objective.securedQty | 0) <= 0) return 0;
-  if (typeof ctx.spawnCargoPod !== 'function' || !raider.pos) {
-    objective.securedQty = 0;
-    objective.secured = [];
-    return 0;
-  }
-  const lines = Array.isArray(objective.secured) ? objective.secured : [];
-  let dropped = 0;
+// A running raid and an escaped pirate use different ledgers. Both keep
+// failed spawns for the next drain and remove only cargo that became a pod.
+function respillCargo(state, raider, ctx, objective = null) {
+  const ai = raider.data.ai;
+  const ledger = objective || ai?.stolenLoot;
+  if (!ledger || (objective && (objective.securedQty | 0) <= 0)) return;
+  const lines = objective ? ledger.secured : ledger.lines;
+  if (!objective && (!Array.isArray(lines) || !lines.length)) return;
   const kept = [];
-  for (const line of lines) {
-    if (!line || typeof line.commodityId !== 'string' || !(Number(line.qty) > 0)) continue;
-    const pod = ctx.spawnCargoPod(state, {
-      pos: { x: raider.pos.x, z: raider.pos.z },
-      vel: { x: (raider.vel && raider.vel.x) || 0, z: (raider.vel && raider.vel.z) || 0 },
-      radius: 6,
-      commodityId: line.commodityId,
-      amount: Math.floor(Number(line.qty)),
-      unitMass: 0.8,
-      factionId: raider.factionId || 'faction_reach',
-      ownerId: raider.id,
-    });
-    if (pod) {
+  let dropped = 0;
+  if (typeof ctx.spawnCargoPod !== 'function' || !raider.pos) {
+    if (objective) objective.securedQty = 0;
+  } else if (Array.isArray(lines)) {
+    for (const line of lines) {
+      if (!line || typeof line.commodityId !== 'string' || !(Number(line.qty) > 0)) continue;
+      const amount = Math.floor(Number(line.qty));
+      const pod = dropCargo(state, raider, ctx, line, amount);
+      if (!pod) { kept.push(line); continue; }
       if (pod.data) {
+        const victim = objective ? ledger.targetId : ledger.victimId;
         pod.data.spillCause = 'raider_destroyed';
-        if (objective.targetId != null) pod.data.stolenFromId = objective.targetId;
-        if (objective.manifestId != null) pod.data.manifestId = objective.manifestId;
+        if (victim != null) pod.data.stolenFromId = victim;
+        if (ledger.manifestId != null) pod.data.manifestId = ledger.manifestId;
       }
-      dropped += Math.floor(Number(line.qty));
-    } else {
-      kept.push(line);
+      dropped += amount;
     }
   }
-  // Unspawnable lines stay on the objective — the ledger only zeroes what actually left the hull.
-  objective.securedQty = Math.max(0, (objective.securedQty | 0) - dropped);
-  objective.secured = kept;
-  return dropped;
+  if (objective) {
+    objective.securedQty = Math.max(0, (objective.securedQty | 0) - dropped);
+    objective.secured = kept;
+  } else if (kept.length) ledger.lines = kept;
+  else delete ai.stolenLoot;
 }
+
 
 // ── clearing ────────────────────────────────────────────────────────────────────────────────────
 
@@ -1221,13 +1170,6 @@ function manifestCarriedBy(entity, manifestId = null) {
   return Array.isArray(manifest.lines)
     && manifest.lines.some((line) => line && typeof line.commodityId === 'string'
       && line.commodityId && Number(line.qty) > 0);
-}
-
-function targetDisabled(state, target) {
-  if (!target || target.alive === false || target.disabled === true) return true;
-  const runtime = state && state.combat && state.combat.entities
-    && state.combat.entities[String(target.id)];
-  return !!(runtime && runtime.capabilities && runtime.capabilities.drive === false);
 }
 
 function entityScan(state) {

@@ -302,131 +302,66 @@ export function isAuthorizedCeresAmbushPreyRelation(state, self, other) {
   return locked == null || locked === other.id;
 }
 
-/**
- * Target-specific authority for authored manifest-predation encounters (curtain convoy,
- * opening hauler raid).
- *
- * Team 2 remains neutral everywhere else. The relation is live only while the director owns the
- * exact encounter, exact raider entity, and exact manifest-carrier identity. Runtime Map identity,
- * stable role keys, drive/custody state, deadline, and leash are all re-read at the final gate so a
- * stale tactical frame or recycled numeric id cannot widen the exception.
- */
+// Final fire authorization reads both live occupants and their shared binding.
+// Return the existing objective to keep the two raid-specific gates allocation-free.
+function liveRaidObjective(state, self, target, kind) {
+  if (!state || self?.type !== 'ship' || target?.type !== 'ship' || self === target) return null;
+  if (self.alive === false || target.alive === false || self.id == null || target.id == null) return null;
+  if (target.id === state.playerId || target.team !== 2) return null;
+  if (entityById(state, self.id) !== self || entityById(state, target.id) !== target) return null;
+  const ai = self.data?.ai, cargo = target.data;
+  if (!ai || ai.passive === true || ai.motiveSatisfied === true || ai.pirateDisengaged === true
+    || self.data.predationRole !== 'raider' || cargo?.predationRole !== 'manifest_carrier') return null;
+  const key = cargo.predationIdentityKey, objective = ai.predationObjective;
+  if (!nonEmpty(key) || cargo.predationEncounterId !== self.data.predationEncounterId
+    || ai.predationTargetId !== target.id || ai.predationTargetIdentityKey !== key
+    || objective?.kind !== kind || objective.targetId !== target.id || objective.targetIdentityKey !== key) return null;
+  const sector = state.world?.currentSectorId;
+  const tick = Number.isInteger(state.tick) ? state.tick : 0;
+  if (!nonEmpty(sector) || ai.sectorId !== sector || !Number.isInteger(objective.deadlineTick)
+    || tick > objective.deadlineTick || targetIsDisabled(state, target)) return null;
+  const leash = Number(ai.predationLeashRadius);
+  if (!Number.isFinite(leash) || leash <= 0 || !self.pos || !target.pos) return null;
+  const dx = self.pos.x - target.pos.x, dz = self.pos.z - target.pos.z;
+  return Number.isFinite(dx) && Number.isFinite(dz) && dx * dx + dz * dz <= leash * leash ? objective : null;
+}
+
+// Authored raids require the exact live encounter and physical custody roles.
 export function isAuthorizedPredationRelation(state, self, target) {
-  if (!state || !self || !target || self === target || self.type !== 'ship' || target.type !== 'ship') return false;
-  if (self.alive === false || target.alive === false || self.id == null || target.id == null) return false;
-  if (target.id === state.playerId || target.team !== 2) return false;
-  if (entityById(state, self.id) !== self || entityById(state, target.id) !== target) return false;
-
-  const selfData = self.data;
-  const targetData = target.data;
-  const ai = selfData && selfData.ai;
-  const targetAi = targetData && targetData.ai;
-  if (!ai || ai.passive === true || ai.predationStatus !== 'active') return false;
-  if (selfData.predationRole !== 'raider' || targetData?.predationRole !== 'manifest_carrier') return false;
-  if (ai.encounterRole !== 'raider' || targetAi?.encounterRole !== 'hauler') return false;
-  if (ai.motive !== 'cargo_raid' || ai.engagementTrigger !== 'manifest_predation') return false;
-  if (ai.motiveSatisfied === true || ai.pirateDisengaged === true) return false;
-
-  const encounterId = selfData.predationEncounterId;
-  const identityKey = targetData.predationIdentityKey;
-  if (!nonEmpty(encounterId) || !nonEmpty(identityKey)) return false;
-  if (targetData.predationEncounterId !== encounterId
-    || ai.encounterId !== encounterId || targetAi?.encounterId !== encounterId) return false;
-  if (ai.predationTargetId !== target.id || ai.predationTargetIdentityKey !== identityKey) return false;
-
-  const live = state.encounterDirector && state.encounterDirector.live
-    && state.encounterDirector.live[encounterId];
-  // The authorized shapes are the encounters that wire a designated raider through the
-  // freight-custody stack: the cold-open curtain convoy and the hot opening hauler raid.
-  if (!live || live.phase === 'done' || live.id !== encounterId
-    || (live.shapeId !== 'curtain_convoy' && live.shapeId !== 'opening_hauler_raid')) return false;
-  if (live.data?.predationStatus !== 'active'
-    || live.data.predationRaiderId !== self.id
-    || live.data.predationTargetId !== target.id
-    || live.data.predationTargetIdentityKey !== identityKey) return false;
-  if (live.roles?.[self.id] !== 'raider' || live.roles?.[target.id] !== 'hauler') return false;
-
-  const sectorId = state.world && state.world.currentSectorId;
-  if (!nonEmpty(sectorId) || live.sectorId !== sectorId
-    || ai.sectorId !== sectorId || targetAi?.sectorId !== sectorId) return false;
-  if (targetIsDisabled(state, target) || !manifestRemainsWithCarrier(target)) return false;
-
-  const objective = ai.predationObjective;
-  const nowTick = Number.isInteger(state.tick) ? state.tick : 0;
-  if (!objective || objective.kind !== 'interdict_manifest'
-    || objective.encounterId !== encounterId
-    || objective.targetId !== target.id
-    || objective.targetIdentityKey !== identityKey
-    || !Number.isInteger(objective.deadlineTick)
-    || nowTick > objective.deadlineTick) return false;
-  if (Number.isFinite(live.data.predationDeadlineAt)
-    && Number.isFinite(state.simTime)
-    && state.simTime > live.data.predationDeadlineAt) return false;
-
-  const leash = Number(ai.predationLeashRadius);
-  if (!Number.isFinite(leash) || leash <= 0 || !self.pos || !target.pos) return false;
-  const dx = self.pos.x - target.pos.x;
-  const dz = self.pos.z - target.pos.z;
-  return Number.isFinite(dx) && Number.isFinite(dz) && dx * dx + dz * dz <= leash * leash;
+  const objective = liveRaidObjective(state, self, target, 'interdict_manifest');
+  if (!objective) return false;
+  const ai = self.data.ai, hauler = target.data.ai, id = self.data.predationEncounterId;
+  if (!nonEmpty(id) || objective.encounterId !== id || ai.encounterId !== id || hauler?.encounterId !== id
+    || ai.predationStatus !== 'active' || ai.encounterRole !== 'raider' || hauler.encounterRole !== 'hauler'
+    || ai.motive !== 'cargo_raid' || ai.engagementTrigger !== 'manifest_predation') return false;
+  const live = state.encounterDirector?.live?.[id];
+  if (!live || live.phase === 'done' || live.id !== id
+    || (live.shapeId !== 'curtain_convoy' && live.shapeId !== 'opening_hauler_raid')
+    || live.sectorId !== ai.sectorId || hauler.sectorId !== ai.sectorId
+    || live.roles?.[self.id] !== 'raider' || live.roles?.[target.id] !== 'hauler') return false;
+  const data = live.data;
+  if (data?.predationStatus !== 'active' || data.predationRaiderId !== self.id
+    || data.predationTargetId !== target.id || data.predationTargetIdentityKey !== objective.targetIdentityKey
+    || (Number.isFinite(data.predationDeadlineAt) && Number.isFinite(state.simTime)
+      && state.simTime > data.predationDeadlineAt)) return false;
+  return manifestRemainsWithCarrier(target);
 }
 
-/**
- * Ambient counterpart to isAuthorizedPredationRelation: a director-assigned pirate stalking or
- * raiding a manifested civilian hauler. The raider's complete hostility set is the bound victim
- * while `telegraph`/`active` — it cannot peel onto the player or other neutrals. Runtime identity,
- * manifest custody, deadline, sector, and leash are all re-read here so a stale frame or recycled
- * id fails closed.
- */
+// Ambient pirates can threaten only their assigned civilian, never a lawful
+// participant or a Ceres carrier, and the original manifest must still be aboard.
 export function isAuthorizedAmbientPredationRelation(state, self, target) {
-  if (!state || !self || !target || self === target || self.type !== 'ship' || target.type !== 'ship') return false;
-  if (self.alive === false || target.alive === false || self.id == null || target.id == null) return false;
-  if (target.id === state.playerId || target.team !== 2) return false;
-  if (entityById(state, self.id) !== self || entityById(state, target.id) !== target) return false;
-
-  const selfData = self.data;
-  const targetData = target.data;
-  const ai = selfData && selfData.ai;
-  const targetAi = targetData && targetData.ai;
-  if (!ai || ai.passive === true || ai.lawful === true) return false;
-  if (ai.predationStatus !== 'telegraph' && ai.predationStatus !== 'active') return false;
-  if (selfData.predationRole !== 'raider' || !targetData || targetData.predationRole !== 'manifest_carrier') return false;
-  if (ai.motive !== AMBIENT_PREDATION_MOTIVE || ai.engagementTrigger !== AMBIENT_PREDATION_TRIGGER) return false;
-  if (ai.motiveSatisfied === true || ai.pirateDisengaged === true) return false;
-  if (targetAi && targetAi.lawful === true) return false;
-
-  const raidId = selfData.predationEncounterId;
-  const identityKey = targetData.predationIdentityKey;
-  if (!isAmbientRaidId(raidId) || !nonEmpty(identityKey)) return false;
-  if (targetData.predationEncounterId !== raidId) return false;
-  if (ai.predationTargetId !== target.id || ai.predationTargetIdentityKey !== identityKey) return false;
-
-  const objective = ai.predationObjective;
-  const nowTick = Number.isInteger(state.tick) ? state.tick : 0;
-  if (!objective || objective.kind !== AMBIENT_OBJECTIVE_KIND
-    || objective.raidId !== raidId
-    || objective.targetId !== target.id
-    || objective.targetIdentityKey !== identityKey
-    || !nonEmpty(objective.manifestId)
-    || !Number.isInteger(objective.deadlineTick)
-    || nowTick > objective.deadlineTick) return false;
-
-  const manifest = targetData.cargoManifest;
-  if (!manifest || manifest.manifestId !== objective.manifestId
-    || !Array.isArray(manifest.lines)
-    || !manifest.lines.some((line) => line && nonEmpty(line.commodityId) && Number(line.qty) > 0)) {
-    return false;
-  }
-  if (targetIsDisabled(state, target)) return false;
-
-  const sectorId = state.world && state.world.currentSectorId;
-  if (!nonEmpty(sectorId) || sectorId === 'sector_ceres_belt' || ai.sectorId !== sectorId) return false;
-
-  const leash = Number(ai.predationLeashRadius);
-  if (!Number.isFinite(leash) || leash <= 0 || !self.pos || !target.pos) return false;
-  const dx = self.pos.x - target.pos.x;
-  const dz = self.pos.z - target.pos.z;
-  return Number.isFinite(dx) && Number.isFinite(dz) && dx * dx + dz * dz <= leash * leash;
+  const objective = liveRaidObjective(state, self, target, AMBIENT_OBJECTIVE_KIND);
+  if (!objective) return false;
+  const ai = self.data.ai, id = self.data.predationEncounterId;
+  if (!isAmbientRaidId(id) || objective.raidId !== id || ai.sectorId === 'sector_ceres_belt'
+    || ai.lawful === true || target.data.ai?.lawful === true
+    || (ai.predationStatus !== 'telegraph' && ai.predationStatus !== 'active')
+    || ai.motive !== AMBIENT_PREDATION_MOTIVE || ai.engagementTrigger !== AMBIENT_PREDATION_TRIGGER) return false;
+  const manifest = target.data.cargoManifest;
+  return nonEmpty(objective.manifestId) && manifest?.manifestId === objective.manifestId
+    && hasManifestGoods(manifest);
 }
+
 
 // During a synchronous sensor gather, two ordinary members of this team
 // cannot be hostile. Any side with an exception still needs the pair oracle.
@@ -551,7 +486,7 @@ function hasFactionFirstFireAuthority(actor, ai, target) {
     && profile.firstFireAgainst.includes(targetFaction);
 }
 
-function targetIsDisabled(state, target) {
+export function targetIsDisabled(state, target) {
   if (!target || target.alive === false) return true;
   if (target.disabled === true) return true;
   const runtime = state && state.combat && state.combat.entities
@@ -559,11 +494,15 @@ function targetIsDisabled(state, target) {
   return !!(runtime && runtime.capabilities && runtime.capabilities.drive === false);
 }
 
+function hasManifestGoods(manifest) {
+  return Array.isArray(manifest.lines)
+    && manifest.lines.some((line) => line && nonEmpty(line.commodityId) && Number(line.qty) > 0);
+}
+
 function manifestRemainsWithCarrier(target) {
   const data = target && target.data;
   const manifest = data && data.cargoManifest;
-  if (!manifest || !nonEmpty(manifest.manifestId) || !Array.isArray(manifest.lines)) return false;
-  if (!manifest.lines.some((line) => line && nonEmpty(line.commodityId) && Number(line.qty) > 0)) return false;
+  if (!manifest || !nonEmpty(manifest.manifestId) || !hasManifestGoods(manifest)) return false;
   const custody = data.freightCustody;
   if (!custody) return true;
   return custody.status === 'carrier'
