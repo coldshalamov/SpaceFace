@@ -67,6 +67,19 @@ test('vitals shadow preserves the legacy changed-row wire and avoids steady rows
   compareStep(state, optimizedShadow, optimizedSeen, referenceShadow);
 });
 
+test('a rider whose data is cleared revokes the previous ride exactly once', () => {
+  const rider = { id: 2, type: 'ship', alive: true, occupantGeneration: 3,
+    data: { swarmAffix: 'rider', swarmRide: { life: 3, until: 10 } } };
+  const state = { entityList: [rider], entities: new Map([[2, rider]]), tick: 1,
+    run: { kind: 'survival', ruleset: 'swarm', phase: 'active' } };
+  const shadow = new Map();
+  const take = () => collectEntityVitals(state, shadow);
+  assert.equal(take()[0][1].swarmRideTell, 3);
+  delete rider.data;
+  assert.equal(take()[0][1].swarmRideTell, -3);
+  assert.deepEqual(take(), []);
+});
+
 test('vitals shadow removes departed ids and emits a recycled id again', () => {
   const state = { entityList: [{ id: 12, hull: 10 }] };
   const optimizedShadow = new Map();
