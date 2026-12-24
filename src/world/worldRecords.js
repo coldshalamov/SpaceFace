@@ -323,13 +323,9 @@ export function* normalizeRecordsBagChunked(input) {
     if (rec) bag.byId[rec.recordId] = rec;
     if (++normalized % 32 === 0) yield 'world-record';
   }
-  const sectors = new Set();
-  for (const rec of Object.values(bag.byId)) {
-    if (rec && rec.sectorId) sectors.add(rec.sectorId);
-    if (rec && rec.homeSectorId) sectors.add(rec.homeSectorId);
-  }
-  for (const sectorId of [...sectors].sort()) {
-    enforceSectorBound(bag, sectorId, { source: 'normalize' });
+  const loads = sectorLoads(bag);
+  for (const sectorId of [...loads.keys()].sort()) {
+    enforceSectorBound(bag, sectorId, 'normalize', loads);
     yield 'world-records-bound';
   }
   return bag;
@@ -720,6 +716,7 @@ export function projectSectorRecords(state, sectorIds, reason) {
     if (entity?.type === 'payload') collect(entity);
   }
 
+  const loads = sectorLoads(records);
   const tick = state.tick | 0;
   const seed = state.meta?.seed || 1;
   const simTime = Number.isFinite(state.simTime) ? state.simTime : tick;
@@ -755,7 +752,7 @@ export function projectSectorRecords(state, sectorIds, reason) {
         record.vel = { x: 0, z: 0 };
         record.angVel = 0;
       }
-      upsertRecord(records, record);
+      upsertRecord(records, record, loads);
       bindings.push({ entity, recordId, refused: false });
     }
   }
@@ -1139,7 +1136,7 @@ export function captureEntityRecord(entity, opts = {}) {
 /**
  * Upsert into bag; enforce per-sector bound. Returns the stored record.
  */
-export function upsertRecord(bag, record) {
+export function upsertRecord(bag, record, loads = null) {
   const b = bag && bag.byId ? bag : createEmptyRecordsBag();
   if (!b.byId) b.byId = {};
   const prior = record && record.recordId ? b.byId[record.recordId] : null;
@@ -1182,8 +1179,13 @@ export function upsertRecord(bag, record) {
     : record;
   const rec = normalizeRecord(merged);
   if (!rec) return null;
+  if (loads) {
+    const replaced = b.byId[rec.recordId];
+    if (replaced) adjustLoad(loads, replaced, -1);
+    adjustLoad(loads, rec, 1);
+  }
   b.byId[rec.recordId] = rec;
-  enforceSectorBound(b, rec.homeSectorId || rec.sectorId, { source: 'upsert' });
+  enforceSectorBound(b, rec.homeSectorId || rec.sectorId, 'upsert', loads);
   return rec;
 }
 
@@ -1193,14 +1195,35 @@ function recordAgeRank(a, b) {
   return a.recordId < b.recordId ? -1 : (a.recordId > b.recordId ? 1 : 0);
 }
 
-function enforceSectorBound(bag, sectorId, opts = {}) {
-  // Counting pass first: the sorted recordsForSector walk below is only needed once the sector
-  // is actually over cap, which is the rare path.
-  const byId = bag && bag.byId ? bag.byId : {};
+// Local to one projection or restore. An eviction can lower a second sector's
+// count, so these totals only prove a sector is safe. Overflow always consults
+// the surviving rows in the original order before issuing a receipt.
+function sectorLoads(bag) {
+  const loads = new Map();
+  for (const rec of Object.values(bag.byId)) if (rec) adjustLoad(loads, rec, 1);
+  return loads;
+}
+
+function adjustLoad(loads, rec, delta) {
+  const tombstones = isAmbientTombstoneWorldRecord(rec) ? delta : 0;
+  const add = id => {
+    let load = loads.get(id);
+    if (!load) loads.set(id, load = { total: 0, tombstones: 0 });
+    load.total += delta;
+    load.tombstones += tombstones;
+  };
+  if (rec.sectorId) add(rec.sectorId);
+  if (rec.homeSectorId && rec.homeSectorId !== rec.sectorId) add(rec.homeSectorId);
+}
+
+function enforceSectorBound(bag, sectorId, source, loads) {
+  const load = loads?.get(sectorId);
+  if (load && load.total <= MAX_RECORDS_PER_SECTOR
+      && load.tombstones <= MAX_AMBIENT_TOMBSTONE_RECORDS_PER_SECTOR) return;
   let sectorCount = 0;
   let ambientTombstones = 0;
-  for (const id of Object.keys(byId)) {
-    const rec = byId[id];
+  for (const id of Object.keys(bag.byId)) {
+    const rec = bag.byId[id];
     if (!rec || (rec.sectorId !== sectorId && rec.homeSectorId !== sectorId)) continue;
     sectorCount++;
     if (isAmbientTombstoneWorldRecord(rec)) ambientTombstones++;
@@ -1219,7 +1242,7 @@ function enforceSectorBound(bag, sectorId, opts = {}) {
     appendRetentionReceipt(bag, {
       receiptId: `wr-tomb:${sectorId}:${(hash32(1, 'wr-tomb', remainingIds.join(','), droppedIds.join(',')) >>> 0).toString(16)}`,
       event: 'world_records_tombstone_cap',
-      source: opts.source || 'runtime',
+      source,
       sectorId: sectorId || null,
       limit: MAX_AMBIENT_TOMBSTONE_RECORDS_PER_SECTOR,
       before: ambientTombstones,
@@ -1265,7 +1288,7 @@ function enforceSectorBound(bag, sectorId, opts = {}) {
   appendRetentionReceipt(bag, {
     receiptId: `wr-cap:${sectorId}:${(hash32(1, 'wr-cap', remainingIds.join(','), droppedIds.join(','), protectedOverflow) >>> 0).toString(16)}`,
     event: 'world_records_cap',
-    source: opts.source || 'runtime',
+    source,
     sectorId: sectorId || null,
     limit: MAX_RECORDS_PER_SECTOR,
     before: list.length,
