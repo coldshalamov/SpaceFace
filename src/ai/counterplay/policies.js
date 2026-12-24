@@ -25,33 +25,22 @@ function enter(memory, tick, phase) {
   return age(memory, tick);
 }
 
-function telegraph(kind, sinceTick, self) {
-  return { kind, sinceTick, readable: true, durationTicks: doctrineTellTicks(self) };
+function telegraph({ doctrine, memory, self }, sinceTick = memory.phaseSince) {
+  return { kind: doctrine.telegraphKind, sinceTick, readable: true, durationTicks: doctrineTellTicks(self) };
 }
 
-function goal(kind, progress) {
+// A policy supplies only its choices. Construct each goal and maneuver once,
+// with the physical objective owned by the same catalogue as the firing rule.
+function pack({ doctrine, tick, self }, phase, {
+  maneuver = holdManeuver(self), telegraph = null, attack = null, verb = null,
+  companions = [], progress = 0, explain = '', cue = null, fallback = null,
+}) {
   const value = Math.max(0, Math.min(1, Number.isFinite(progress) ? progress : 0));
-  return { kind, progress: value, complete: value >= 0.97 };
-}
-
-function pack(doctrine, tick, phase, extra) {
-  const intent = {
-    doctrineId: doctrine.id,
-    tick,
-    phase,
-    telegraph: null,
-    maneuver: holdManeuver(extra && extra.self),
-    attack: null,
-    verb: null,
-    companions: [],
-    goal: goal(doctrine.physical, 0),
-    explain: '',
-    cue: null,
-    fallback: null,
-    ...extra,
+  return {
+    doctrineId: doctrine.id, tick, phase, telegraph, maneuver, attack, verb, companions,
+    goal: { kind: doctrine.physical, progress: value, complete: value >= 0.97 },
+    explain, cue, fallback, self,
   };
-  intent.phase = phase;
-  return intent;
 }
 
 function pointOf(value) {
@@ -77,33 +66,27 @@ export function policyHeavyAnchorGrappler(ctx) {
   const approach = anchor ? { x: anchor.x, z: anchor.z + 90 } : null;
   if (!anchor) {
     enter(memory, tick, 'fallback');
-    return pack(doctrine, tick, 'fallback', {
-      self,
-      maneuver: holdManeuver(self),
+    return pack(ctx, 'fallback', {
       fallback: 'no_anchor',
       explain: 'No heavy anchor was authored for this swing.',
-      goal: goal('rope', 0),
     });
   }
   if (!memory.commit && dist(self.pos, approach) > 70) {
     const lived = enter(memory, tick, 'acquire');
-    return pack(doctrine, tick, 'acquire', {
-      self,
+    return pack(ctx, 'acquire', {
       maneuver: steerToward(self, approach, { boost: lived > 20, boostDist: 40 }),
       explain: 'Closing on the heavy anchor before the spool.',
-      goal: goal('rope', Math.max(0, 1 - dist(self.pos, approach) / 220)),
+      progress: Math.max(0, 1 - dist(self.pos, approach) / 220),
     });
   }
   if (!memory.commit) {
     const lived = enter(memory, tick, 'spool');
     if (lived < tellTicks) {
-      return pack(doctrine, tick, 'spool', {
-        self,
-        maneuver: holdManeuver(self),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
+      return pack(ctx, 'spool', {
+        telegraph: telegraph(ctx),
         cue: { kind: doctrine.telegraphKind, anchor },
         explain: 'Spooling onto the heavy anchor. The swing has not started.',
-        goal: goal('rope', 0.2),
+        progress: 0.2,
       });
     }
     memory.commit = {
@@ -120,24 +103,21 @@ export function policyHeavyAnchorGrappler(ctx) {
   const issue = memory.latchIssued !== true;
   if (issue) memory.latchIssued = true;
   if (tick < memory.commit.untilTick) {
-    return pack(doctrine, tick, 'swing', {
-      self,
+    return pack(ctx, 'swing', {
       maneuver: flankPoint
         ? steerToward(self, flankPoint, { boost: true, arrive: 18, boostDist: 24 })
         : steerHeading(self, memory.commit.snapshot.heading, 1),
       verb: issue ? { kind: 'latch', targetRole: 'anchor', restScale: 1, maxRange: 200 } : null,
-      telegraph: lived < 8 ? telegraph(doctrine.telegraphKind, memory.phaseSince, self) : null,
+      telegraph: lived < 8 ? telegraph(ctx) : null,
       cue: { kind: doctrine.telegraphKind, anchor, flank },
       explain: 'Committed swing on the anchor line. The flank is fixed for this window.',
-      goal: goal('rope', Math.min(1, lived / doctrine.commitTicks)),
+      progress: Math.min(1, lived / doctrine.commitTicks),
     });
   }
   enter(memory, tick, 'done');
-  return pack(doctrine, tick, 'done', {
-    self,
-    maneuver: holdManeuver(self),
+  return pack(ctx, 'done', {
     explain: 'Swing window ended.',
-    goal: goal('rope', 1),
+    progress: 1,
   });
 }
 
@@ -148,11 +128,9 @@ export function policyFeintBreakCourier(ctx) {
   const gate = pointOf(objective && objective.gate);
   if (!feint || !gate) {
     enter(memory, tick, 'fallback');
-    return pack(doctrine, tick, 'fallback', {
-      self,
+    return pack(ctx, 'fallback', {
       fallback: 'no_gate',
       explain: 'Courier has no feint point or gate.',
-      goal: goal('momentum', 0),
     });
   }
   if (!memory.notes.startGate) memory.notes.startGate = dist(self.pos, gate) || 1;
@@ -160,23 +138,21 @@ export function policyFeintBreakCourier(ctx) {
   if (!memory.commit) {
     const lived = enter(memory, tick, 'feint');
     if (lived < tellTicks + doctrine.commitTicks) {
-      return pack(doctrine, tick, 'feint', {
-        self,
+      return pack(ctx, 'feint', {
         maneuver: steerToward(self, feint, { boost: lived > tellTicks, arrive: 80 }),
-        telegraph: lived < tellTicks ? telegraph(doctrine.telegraphKind, memory.phaseSince, self) : null,
+        telegraph: lived < tellTicks ? telegraph(ctx) : null,
         cue: { kind: doctrine.telegraphKind, feint, gateVisible: lived >= tellTicks },
         explain: lived < tellTicks
           ? 'Showing the false burn.'
           : 'Committed to the feint heading.',
-        goal: goal('momentum', gateProgress * 0.25),
+        progress: gateProgress * 0.25,
       });
     }
     memory.commit = { id: 'break', untilTick: tick + 160, snapshot: { gate } };
   }
   const lived = enter(memory, tick, 'break');
   if (dist(self.pos, gate) > 36) {
-    return pack(doctrine, tick, 'break', {
-      self,
+    return pack(ctx, 'break', {
       maneuver: steerToward(self, gate, {
         boost: lived > 15 && dist(self.pos, gate) > 160,
         arrive: 28,
@@ -185,15 +161,13 @@ export function policyFeintBreakCourier(ctx) {
       }),
       cue: { kind: 'break_to_gate', gate },
       explain: 'Breaking off the feint toward the true gate.',
-      goal: goal('momentum', gateProgress),
+      progress: gateProgress,
     });
   }
   enter(memory, tick, 'done');
-  return pack(doctrine, tick, 'done', {
-    self,
-    maneuver: holdManeuver(self),
+  return pack(ctx, 'done', {
     explain: 'Courier reached the gate.',
-    goal: goal('momentum', 1),
+    progress: 1,
   });
 }
 
@@ -206,24 +180,21 @@ export function policyCorridorPackLeader(ctx) {
   const packmate = contactByRole(ctx.sensed, 'packmate');
   if (!park || !lane || !exit) {
     enter(memory, tick, 'fallback');
-    return pack(doctrine, tick, 'fallback', {
-      self,
+    return pack(ctx, 'fallback', {
       fallback: 'no_lane',
       explain: 'No escape lane was authored.',
-      goal: goal('cover', 0),
     });
   }
   const lived = enter(memory, tick, memory.commit ? 'hold_park' : 'show_lane');
   if (!memory.commit) {
     if (lived < tellTicks || dist(self.pos, park) > 50) {
-      return pack(doctrine, tick, 'show_lane', {
-        self,
+      return pack(ctx, 'show_lane', {
         maneuver: steerToward(self, park, { arrive: 24, brakeDist: 30 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
+        telegraph: telegraph(ctx),
         cue: { kind: doctrine.telegraphKind, lane, park },
-        companions: companionHold(packmate) ? [companionHold(packmate)] : [],
+        companions: packmate ? [companionHold(packmate)] : [],
         explain: 'Showing the open lane before parking off it.',
-        goal: goal('cover', Math.max(0.15, 1 - dist(self.pos, park) / 180)),
+        progress: Math.max(0.15, 1 - dist(self.pos, park) / 180),
       });
     }
     memory.commit = { id: 'park', untilTick: tick + doctrine.commitTicks, snapshot: { lane, exit, park } };
@@ -233,19 +204,17 @@ export function policyCorridorPackLeader(ctx) {
   const mouthBlocked = !!(player && dist(player.pos, lane) < 34);
   const holdShort = { x: lane.x - 90, z: lane.z };
   const waypoint = mouthBlocked ? holdShort : (!packmate || dist(packmate.pos, lane) > 36 ? lane : exit);
-  return pack(doctrine, tick, 'hold_park', {
-    self,
+  return pack(ctx, 'hold_park', {
     maneuver: steerToward(self, park, { arrive: 22, brakeDist: 34, brakeSpeed: 6 }),
-    telegraph: age(memory, tick) < 6 ? telegraph(doctrine.telegraphKind, memory.phaseSince, self) : null,
+    telegraph: age(memory, tick) < 6 ? telegraph(ctx) : null,
     cue: { kind: doctrine.telegraphKind, lane, park, exit },
     companions: [{ role: 'packmate', waypoint }],
     explain: 'Holding off the lane so the packmate can take the telegraphed mouth.',
-    goal: goal('cover', mateProgress),
+    progress: mateProgress,
   });
 }
 
 function companionHold(contact) {
-  if (!contact) return null;
   return { role: 'packmate', id: contact.id, maneuver: { ...holdManeuver(contact), brake: true } };
 }
 
@@ -257,33 +226,29 @@ export function policyRescueTow(ctx) {
   const patient = contactByRole(ctx.sensed, 'patient') || (patientPoint && { pos: patientPoint, id: objective.patientId });
   if (!gate || !patientPoint) {
     enter(memory, tick, 'fallback');
-    return pack(doctrine, tick, 'fallback', {
-      self,
+    return pack(ctx, 'fallback', {
       fallback: 'no_patient',
       explain: 'Nothing to tow.',
-      goal: goal('rescue', 0),
     });
   }
   const near = dist(self.pos, patient.pos || patientPoint) < 80;
   if (!memory.commit) {
     if (!near) {
       enter(memory, tick, 'approach');
-      return pack(doctrine, tick, 'approach', {
-        self,
+      return pack(ctx, 'approach', {
         maneuver: steerToward(self, patient.pos || patientPoint, { arrive: 40 }),
         explain: 'Closing to spool the disabled hull.',
-        goal: goal('rescue', 0.1),
+        progress: 0.1,
       });
     }
     const lived = enter(memory, tick, 'spool');
     if (lived < tellTicks) {
-      return pack(doctrine, tick, 'spool', {
-        self,
+      return pack(ctx, 'spool', {
         maneuver: steerToward(self, patient.pos || patientPoint, { arrive: 36, brakeDist: 40 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
+        telegraph: telegraph(ctx),
         cue: { kind: doctrine.telegraphKind, patient: patient.pos || patientPoint, gate },
         explain: 'Spooling the tow. The patient has not moved yet.',
-        goal: goal('rescue', 0.15),
+        progress: 0.15,
       });
     }
     memory.commit = { id: 'tow', untilTick: tick + doctrine.commitTicks, snapshot: { gate } };
@@ -295,21 +260,18 @@ export function policyRescueTow(ctx) {
   const patientPos = patient.pos || patientPoint;
   const progress = Math.max(0, 1 - dist(patientPos, gate) / memory.notes.startGate);
   if (dist(patientPos, gate) > 40 && tick < memory.commit.untilTick) {
-    return pack(doctrine, tick, 'tow', {
-      self,
+    return pack(ctx, 'tow', {
       maneuver: steerToward(self, gate, { boost: true, arrive: 40, boostDist: 30 }),
       verb: issue ? { kind: 'latch', targetRole: 'patient', restScale: 0.92, maxRange: 110 } : null,
       cue: { kind: doctrine.telegraphKind, gate },
       explain: 'Towing the disabled hull toward the gate.',
-      goal: goal('rescue', progress),
+      progress,
     });
   }
   enter(memory, tick, 'done');
-  return pack(doctrine, tick, 'done', {
-    self,
-    maneuver: holdManeuver(self),
+  return pack(ctx, 'done', {
     explain: 'Tow window finished.',
-    goal: goal('rescue', progress),
+    progress,
   });
 }
 
@@ -320,12 +282,10 @@ export function policyPrizeRunner(ctx) {
   if (!prize) {
     const lived = enter(memory, tick, 'search');
     const guess = pointOf(ctx.objective && ctx.objective.prize);
-    return pack(doctrine, tick, 'search', {
-      self,
+    return pack(ctx, 'search', {
       maneuver: guess ? steerToward(self, guess, { boost: lived > 10 }) : holdManeuver(self),
       fallback: lived > 40 ? 'prize_unsensed' : null,
       explain: 'Prize is outside the delayed picture. Searching the last ordered drift.',
-      goal: goal('momentum', 0),
     });
   }
   const lead = {
@@ -337,22 +297,20 @@ export function policyPrizeRunner(ctx) {
   if (!memory.commit) {
     if (gap > 75) {
       enter(memory, tick, 'match');
-      return pack(doctrine, tick, 'match', {
-        self,
+      return pack(ctx, 'match', {
         maneuver: steerToward(self, lead, { boost: gap > 90, arrive: 28, boostDist: 80 }),
         explain: 'Matching the prize velocity before any latch.',
-        goal: goal('momentum', Math.max(0, 1 - gap / 200) * 0.4),
+        progress: Math.max(0, 1 - gap / 200) * 0.4,
       });
     }
     const lived = enter(memory, tick, 'show_match');
     if (lived < tellTicks) {
-      return pack(doctrine, tick, 'show_match', {
-        self,
+      return pack(ctx, 'show_match', {
         maneuver: steerToward(self, prize.pos, { arrive: 22, brakeDist: 34, brakeSpeed: 8 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
+        telegraph: telegraph(ctx),
         cue: { kind: doctrine.telegraphKind, prizeId: prize.id },
         explain: 'Velocity match is visible. The latch is not closed.',
-        goal: goal('momentum', 0.45),
+        progress: 0.45,
       });
     }
     memory.commit = {
@@ -369,13 +327,12 @@ export function policyPrizeRunner(ctx) {
   const matched = gap < 48 && slip < 16;
   if (!memory.notes.matchedTicks) memory.notes.matchedTicks = 0;
   if (matched) memory.notes.matchedTicks += 1;
-  return pack(doctrine, tick, 'latched', {
-    self,
+  return pack(ctx, 'latched', {
     maneuver: steerToward(self, prize.pos, { arrive: 18, brakeDist: 26, brakeSpeed: 6 }),
     verb: issue ? { kind: 'latch', targetRole: 'prize', restScale: 1, maxRange: 90 } : null,
     cue: { kind: doctrine.telegraphKind, prizeId: prize.id },
     explain: 'Holding the matched latch on the moving prize.',
-    goal: goal('momentum', Math.min(1, memory.notes.matchedTicks / 24)),
+    progress: Math.min(1, memory.notes.matchedTicks / 24),
   });
 }
 
@@ -389,23 +346,20 @@ export function policyReleaseOrbitHunter(ctx) {
     if (!body || !anchor) {
       enter(memory, tick, 'search');
       const guess = pointOf(objective && objective.standoff);
-      return pack(doctrine, tick, 'search', {
-        self,
+      return pack(ctx, 'search', {
         maneuver: guess ? steerToward(self, guess) : holdManeuver(self),
         fallback: 'orbit_unsensed',
         explain: 'Orbit body is not in the delayed picture yet.',
-        goal: goal('orbit', 0),
       });
     }
     const lived = enter(memory, tick, 'mark');
     if (lived < tellTicks) {
-      return pack(doctrine, tick, 'mark', {
-        self,
+      return pack(ctx, 'mark', {
         maneuver: steerToward(self, body.pos, { arrive: 120, brakeDist: 80 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
+        telegraph: telegraph(ctx),
         cue: { kind: doctrine.telegraphKind, bodyId: body.id },
         explain: 'Marking the release. The station point is not frozen yet.',
-        goal: goal('orbit', 0.2),
+        progress: 0.2,
       });
     }
     const predicted = predictReleasePoint(anchor, body, doctrine.commitTicks);
@@ -421,22 +375,20 @@ export function policyReleaseOrbitHunter(ctx) {
   if (tick <= memory.commit.untilTick && point) {
     enter(memory, tick, 'station');
     const left = memory.commit.untilTick - tick;
-    return pack(doctrine, tick, 'station', {
-      self,
+    return pack(ctx, 'station', {
       maneuver: steerToward(self, point, { arrive: 30, brakeDist: 40, boost: dist(self.pos, point) > 80 }),
       cue: { kind: doctrine.telegraphKind, predicted: point, untilTick: memory.commit.untilTick, bodyId: memory.commit.targetId },
       explain: 'Committed to the release point from the mark. Later motion does not move the point.',
-      goal: goal('orbit', Math.max(0, 1 - dist(self.pos, point) / 200) * (left < 15 ? 1 : 0.7)),
+      progress: Math.max(0, 1 - dist(self.pos, point) / 200) * (left < 15 ? 1 : 0.7),
     });
   }
   const live = contactByRole(ctx.sensed, 'orbit_body');
   enter(memory, tick, 'fallback');
-  return pack(doctrine, tick, 'fallback', {
-    self,
+  return pack(ctx, 'fallback', {
     maneuver: live ? steerToward(self, live.pos, { arrive: 40 }) : holdManeuver(self),
     fallback: 'release_window_ended',
     explain: 'Release window ended. Chasing only the body that is still in view.',
-    goal: goal('orbit', point ? Math.max(0, 1 - dist(self.pos, point) / 200) : 0),
+    progress: point ? Math.max(0, 1 - dist(self.pos, point) / 200) : 0,
   });
 }
 
@@ -449,23 +401,20 @@ export function policyTetherBaitDecoy(ctx) {
   if (!memory.commit) {
     const lived = enter(memory, tick, 'drift');
     if (!long) {
-      return pack(doctrine, tick, 'drift', {
-        self,
+      return pack(ctx, 'drift', {
         maneuver: { ...holdManeuver(self), brake: true, forward: 0.05 },
-        telegraph: lived < tellTicks ? telegraph(doctrine.telegraphKind, memory.phaseSince, self) : null,
+        telegraph: lived < tellTicks ? telegraph(ctx) : null,
         cue: { kind: doctrine.telegraphKind, wantLongTether: true },
         explain: 'Drifting as bait. No long tether is in the delayed picture.',
-        goal: goal('rope', 0.05),
+        progress: 0.05,
       });
     }
     if (lived < tellTicks) {
-      return pack(doctrine, tick, 'drift', {
-        self,
-        maneuver: holdManeuver(self),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
+      return pack(ctx, 'drift', {
+        telegraph: telegraph(ctx),
         cue: { kind: doctrine.telegraphKind, tetherId: long.id },
         explain: 'Long tether seen. Still showing the drift before the burn.',
-        goal: goal('rope', 0.2),
+        progress: 0.2,
       });
     }
     memory.commit = {
@@ -477,20 +426,18 @@ export function policyTetherBaitDecoy(ctx) {
   if (tick <= memory.commit.untilTick) {
     enter(memory, tick, 'burn');
     const origin = contactByRole(ctx.sensed, 'player');
-    return pack(doctrine, tick, 'burn', {
-      self,
+    return pack(ctx, 'burn', {
       maneuver: steerPerpendicular(self, origin ? origin.pos : { x: self.pos.x - 1, z: self.pos.z }, 1),
       cue: { kind: 'bait_burn', tetherId: memory.commit.snapshot.tetherId },
       explain: 'Burning across the long tether that was taken.',
-      goal: goal('rope', Math.min(1, age(memory, tick) / doctrine.commitTicks)),
+      progress: Math.min(1, age(memory, tick) / doctrine.commitTicks),
     });
   }
   enter(memory, tick, 'done');
-  return pack(doctrine, tick, 'done', {
-    self,
+  return pack(ctx, 'done', {
     maneuver: steerHeading(self, self.rot || 0, 0.4),
     explain: 'Bait burn finished.',
-    goal: goal('rope', 1),
+    progress: 1,
   });
 }
 
@@ -507,12 +454,10 @@ export function policyCollateralHold(ctx) {
   if (!player) {
     enter(memory, tick, 'search');
     const guess = pointOf(ctx.objective && ctx.objective.player);
-    return pack(doctrine, tick, 'search', {
-      self,
+    return pack(ctx, 'search', {
       maneuver: guess ? steerToward(self, guess, { arrive: 180 }) : holdManeuver(self),
       fallback: 'player_unsensed',
       explain: 'No delayed sighting of the player. Holding fire.',
-      goal: goal('collateral', 0),
     });
   }
   const blocked = civilian ? !laneClear(self, player, civilian, 8) : false;
@@ -526,30 +471,28 @@ export function policyCollateralHold(ctx) {
     if (!memory.notes.flankSign) memory.notes.flankSign = 1;
     memory.commit = null;
     delete memory.notes.clearSince;
-    return pack(doctrine, tick, 'show_flank', {
-      self,
+    return pack(ctx, 'show_flank', {
       maneuver: lived < tellTicks ? holdManeuver(self) : steerToward(self, flank, { arrive: 20, brakeDist: 28 }),
-      telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
+      telegraph: telegraph(ctx),
       cue: { kind: doctrine.telegraphKind, flank, flankSign },
       explain: 'Civilian owns the live segment. The gun stays dark.',
-      goal: goal('collateral', 0.15),
+      progress: 0.15,
     });
   }
   if (!Number.isInteger(memory.notes.clearSince)) memory.notes.clearSince = tick;
   if (tick - memory.notes.clearSince < tellTicks) {
     enter(memory, tick, 'show_clear_lane');
-    return pack(doctrine, tick, 'show_clear_lane', { self, maneuver: holdManeuver(self),
-      telegraph: telegraph(doctrine.telegraphKind, memory.notes.clearSince, self),
-      explain: 'Showing the clear lane before requesting a shot.', goal: goal('collateral', 0.3) });
+    return pack(ctx, 'show_clear_lane', {
+      telegraph: telegraph(ctx, memory.notes.clearSince),
+      explain: 'Showing the clear lane before requesting a shot.', progress: 0.3 });
   }
   enter(memory, tick, 'fire');
   const want = dist(self.pos, player.pos) < 230 && tick >= 60 && noseOn(self, player);
-  return pack(doctrine, tick, 'fire', {
-    self,
+  return pack(ctx, 'fire', {
     maneuver: (want || dist(self.pos, player.pos) < 110) ? aimHold(self, player) : steerToward(self, player.pos, { arrive: 140, brakeDist: 100 }),
     attack: want ? fireAt(doctrine, self, player) : null,
     explain: want ? 'Clear lane. Requesting fire through the legal window.' : 'Clear, still closing inside the gun.',
-    goal: goal('collateral', want ? 0.8 : 0.4),
+    progress: want ? 0.8 : 0.4,
   });
 }
 
@@ -561,24 +504,21 @@ export function policyCoverPeel(ctx) {
     || (objective && objective.cover ? { pos: objective.cover, radius: objective.coverRadius || 26, role: 'cover' } : null);
   if (!player && rock && objective?.peel) {
     const lived = enter(memory, tick, 'probe_peel');
-    return pack(doctrine, tick, 'probe_peel', {
-      self, attack: null,
+    return pack(ctx, 'probe_peel', {
       maneuver: lived < tellTicks ? holdManeuver(self) : steerToward(self, objective.peel, { arrive: 24, brakeDist: 32 }),
-      telegraph: lived < tellTicks ? telegraph(doctrine.telegraphKind, memory.phaseSince, self) : null,
+      telegraph: lived < tellTicks ? telegraph(ctx) : null,
       cue: { kind: doctrine.telegraphKind, peel: objective.peel },
       explain: 'No sighting through cover. Probing the charted peek without firing.',
-      goal: goal('cover', Math.max(0, 1 - dist(self.pos, objective.peel) / 200) * 0.3),
+      progress: Math.max(0, 1 - dist(self.pos, objective.peel) / 200) * 0.3,
     });
   }
   if (!player || !rock) {
     enter(memory, tick, 'search');
     const hide = pointOf(objective && objective.hide);
-    return pack(doctrine, tick, 'search', {
-      self,
+    return pack(ctx, 'search', {
       maneuver: hide ? steerToward(self, hide, { arrive: 30 }) : holdManeuver(self),
       fallback: 'cover_unsensed',
       explain: 'Cover or the player is outside the delayed picture. Not firing.',
-      goal: goal('cover', 0),
     });
   }
   const hidden = !laneClear(self, player, rock, 22);
@@ -595,13 +535,12 @@ export function policyCoverPeel(ctx) {
         x: rock.pos.x + (self.pos.x >= rock.pos.x ? 55 : -55),
         z: rock.pos.z,
       };
-      return pack(doctrine, tick, 'show_peel', {
-        self,
+      return pack(ctx, 'show_peel', {
         maneuver: steerToward(self, hide, { arrive: 20, brakeDist: 24 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
+        telegraph: telegraph(ctx),
         cue: { kind: doctrine.telegraphKind, peel, peelSign: side },
         explain: 'Behind the rock. Showing which side the peel will take.',
-        goal: goal('cover', 0.15),
+        progress: 0.15,
       });
     }
     memory.commit = { id: 'peel', untilTick: tick + Math.max(doctrine.commitTicks, 220), snapshot: { peel, peelSign: side } };
@@ -617,15 +556,14 @@ export function policyCoverPeel(ctx) {
     }
     const peeked = Number.isInteger(memory.notes.peekSince) && tick - memory.notes.peekSince >= 45;
     const want = peeked && dist(self.pos, player.pos) < 230 && tick >= 60 && noseOn(self, player);
-    return pack(doctrine, tick, 'peel', {
-      self,
+    return pack(ctx, 'peel', {
       maneuver: want
         ? { ...steerHeading(self, Math.atan2(player.pos.z - self.pos.z, player.pos.x - self.pos.x), 0), brake: true, forward: 0 }
         : steerToward(self, point, { arrive: 22, brakeDist: 28 }),
       attack: want ? fireAt(doctrine, self, player) : null,
       cue: { kind: doctrine.telegraphKind, peel: point, peelSign: memory.commit.snapshot.peelSign },
       explain: want ? 'Peeled clear of the rock. Requesting the window.' : 'Peel is committed. The gun stays dark in shadow.',
-      goal: goal('cover', want ? 0.75 : 0.3),
+      progress: want ? 0.75 : 0.3,
     });
   }
   if (!hidden) {
@@ -633,34 +571,30 @@ export function policyCoverPeel(ctx) {
     const shown = tick - memory.notes.clearSince;
     if (shown < tellTicks) {
       enter(memory, tick, 'show_peel');
-      return pack(doctrine, tick, 'show_peel', {
-        self,
+      return pack(ctx, 'show_peel', {
         maneuver: steerToward(self, player.pos, { arrive: 140, brakeDist: 80 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.notes.clearSince, self),
+        telegraph: telegraph(ctx, memory.notes.clearSince),
         cue: { kind: doctrine.telegraphKind, peelSign: memory.notes.peelSign || 1 },
         explain: 'Line of sight is open. Showing the peel before any shot.',
-        goal: goal('cover', 0.2),
+        progress: 0.2,
       });
     }
     enter(memory, tick, 'fire');
     const want = shown >= 45 && dist(self.pos, player.pos) < 230 && tick >= 60 && noseOn(self, player);
-    return pack(doctrine, tick, 'fire', {
-      self,
+    return pack(ctx, 'fire', {
       maneuver: (want || dist(self.pos, player.pos) < 110) ? aimHold(self, player) : steerToward(self, player.pos, { arrive: 150 }),
       attack: want ? fireAt(doctrine, self, player) : null,
       explain: 'Already out of shadow.',
-      goal: goal('cover', want ? 0.7 : 0.35),
+      progress: want ? 0.7 : 0.35,
     });
   }
   memory.commit = null;
   memory.notes.peelSign = -(memory.notes.peelSign || 1);
   enter(memory, tick, 'show_peel');
-  return pack(doctrine, tick, 'show_peel', {
-    self,
-    maneuver: holdManeuver(self),
-    telegraph: telegraph(doctrine.telegraphKind, tick, self),
+  return pack(ctx, 'show_peel', {
+    telegraph: telegraph(ctx, tick),
     explain: 'Back in shadow. Holding fire.',
-    goal: goal('cover', 0.2),
+    progress: 0.2,
   });
 }
 
@@ -671,43 +605,38 @@ export function policyFieldMechanic(ctx) {
   const patientPoint = pointOf(objective && objective.patient) || (patient && patient.pos);
   if (memory.notes.aborted === true) {
     enter(memory, tick, 'fallback');
-    return pack(doctrine, tick, 'fallback', {
-      self,
+    return pack(ctx, 'fallback', {
       maneuver: steerAway(self, patientPoint || { x: 0, z: 0 }),
       fallback: 'work_aborted',
       explain: 'The work was broken. It does not resume.',
-      goal: goal('repair', Math.min(0.95, (memory.notes.worked || 0) / 80)),
+      progress: Math.min(0.95, (memory.notes.worked || 0) / 80),
     });
   }
   if (!patientPoint) {
     enter(memory, tick, 'fallback');
-    return pack(doctrine, tick, 'fallback', {
-      self,
+    return pack(ctx, 'fallback', {
       fallback: 'no_patient',
       explain: 'No patient to repair.',
-      goal: goal('repair', 0),
     });
   }
   const workPoint = { x: patientPoint.x - 36, z: patientPoint.z };
   if (!memory.commit) {
     if (dist(self.pos, workPoint) > 34) {
       enter(memory, tick, 'approach');
-      return pack(doctrine, tick, 'approach', {
-        self,
+      return pack(ctx, 'approach', {
         maneuver: steerToward(self, workPoint, { arrive: 16, brakeDist: 22 }),
         explain: 'Moving to the repair spot. Not working yet.',
-        goal: goal('repair', 0.1),
+        progress: 0.1,
       });
     }
     const lived = enter(memory, tick, 'show_work');
     if (lived < tellTicks) {
-      return pack(doctrine, tick, 'show_work', {
-        self,
+      return pack(ctx, 'show_work', {
         maneuver: steerToward(self, workPoint, { arrive: 12, brakeDist: 18, brakeSpeed: 4 }),
-        telegraph: telegraph(doctrine.telegraphKind, memory.phaseSince, self),
+        telegraph: telegraph(ctx),
         cue: { kind: doctrine.telegraphKind, patient: patientPoint },
         explain: 'Work telegraph. The drive is not being written yet.',
-        goal: goal('repair', 0.15),
+        progress: 0.15,
       });
     }
     memory.commit = {
@@ -724,8 +653,7 @@ export function policyFieldMechanic(ctx) {
     enter(memory, tick, 'fallback');
     memory.commit = null;
     memory.notes.aborted = true;
-    return pack(doctrine, tick, 'fallback', {
-      self,
+    return pack(ctx, 'fallback', {
       maneuver: steerAway(self, patientPoint),
       fallback: shoved ? 'shoved_off_work' : hurt ? 'hit_during_work' : 'work_window_ended',
       explain: shoved
@@ -733,18 +661,17 @@ export function policyFieldMechanic(ctx) {
         : hurt
           ? 'Hit during the work window. Repair stopped.'
           : 'Work window ended.',
-      goal: goal('repair', Math.min(0.95, (memory.notes.worked || 0) / 80)),
+      progress: Math.min(0.95, (memory.notes.worked || 0) / 80),
     });
   }
   enter(memory, tick, 'work');
   memory.notes.worked = (memory.notes.worked || 0) + 1;
-  return pack(doctrine, tick, 'work', {
-    self,
+  return pack(ctx, 'work', {
     maneuver: steerToward(self, workPoint, { arrive: 10, brakeDist: 16, brakeSpeed: 3 }),
     verb: { kind: 'repair', targetRole: 'patient', subsystemId: 'subsystem_drive', amount: 0.25 },
     cue: { kind: doctrine.telegraphKind, patient: patientPoint },
     explain: 'Holding the work spot and writing field repair into the drive.',
-    goal: goal('repair', Math.min(1, memory.notes.worked / 80)),
+    progress: Math.min(1, memory.notes.worked / 80),
   });
 }
 
