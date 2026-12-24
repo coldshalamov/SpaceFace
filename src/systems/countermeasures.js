@@ -31,8 +31,8 @@
 // data.targetId to a decoy; jams by zeroing data.turnRate (read by weapons._steerHoming). Pure sim
 // state — the VFX (chaff puff / ECM shimmer) is emitted via bus events for the renderer to pick up.
 
-import { MODULES } from '../data/modules.js';
-import { WEAPONS } from '../data/weapons.js';
+import { MODULE_BY_ID } from '../data/modules.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { queryNearbyEntities } from '../core/spatialQuery.js';
 import { entityIndexVersion, entityIndexLaneVersion } from '../world/livingWorldViews.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
@@ -41,7 +41,6 @@ import {
   isPdScreenActor, ensurePdSaturation, pdSaturationAllows, beginPdIntercept,
 } from '../ai/pdScreen.js';
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 
 /** A broken lock cannot be rebuilt on the same contact until this observation window passes. */
 export const LOCK_REACQUIRE_S = 1.2;
@@ -177,7 +176,6 @@ export function relockBrokenSeekers(state, at = null) {
   return remaining;
 }
 
-const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 // Find the equipped countermeasure module def + its config on a ship's fittings, or null.
 function equippedCountermeasure(fittings) {

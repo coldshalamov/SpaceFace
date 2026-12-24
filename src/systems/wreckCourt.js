@@ -8,7 +8,7 @@
 import { DT, ageFromTemperature, temperatureFromAge, bodyVisible, backIntegratePoint } from '../data/wreckCourt/physics.js';
 import { WRECK_COURT_PLACES } from '../data/wreckCourt/places.js';
 import { hash32 } from '../core/rng.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { queuePhysicsImpulse } from '../core/physicsAuthority.js';
 import {
@@ -919,7 +919,7 @@ export function createWreckCourtSystem() {
       if (!body.trajectoryLocked) body.historySpoiled = true;
       if (s.receipt || !(p.applied > 0) || !(p.channels?.thermal > 0 || p.channels?.plasma > 0) || !p.weaponId) return;
       const target = this.entity(body), shooter = state.entities.get(p.attackerId);
-      const weapon = WEAPONS.find(w => w.id === p.weaponId);
+      const weapon = WEAPON_BY_ID.get(p.weaponId);
       if (!target || !shooter || !(weapon?.projSpeed > 0) || body.integrity >= 0.9) return;
       body.claimHeatAt = state.simTime;
       body.temperature = temperatureFromAge(0);

@@ -36,7 +36,7 @@ import { SECTOR_ANCHORS } from '../data/sectorAnchors.js';
 import { zonesForSector } from '../data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { FACTION_BY_ID } from '../data/factions.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { FRONTIER_MODULES } from '../data/factions/free.js';
 import { isShortageGateRepair } from '../data/economyContractTemplates.js';
 import { SET_PIECE_MISSION_SOURCE } from './setPieceMissionOffers.js';
@@ -53,7 +53,7 @@ import { pluralWord } from '../core/numberFormat.js';
 export const TYPE_BY_ID = new Map(MISSION_TYPES.map((t) => [t.type, t]));
 // Offer-mix arrays are ordered to match MISSION_TYPES; remember that order for weighted picks.
 export const TYPE_ORDER = MISSION_TYPES.map((t) => t.type);
-export const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
+export { SHIP_BY_ID };
 
 // station id → mission-board identity resolved from the SECTORS graph. Physical `type` remains
 // the economy/render contract; optional missionProfile/boardAnchorType only shape posted work.

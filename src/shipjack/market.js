@@ -1,10 +1,9 @@
 // Pure BLACK FLAG quotes. Inventory lives in ships; title facts live in shipjack.
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID as HULLS } from '../data/ships.js';
 import { MODULES } from '../data/modules.js';
 import { WEAPONS } from '../data/weapons.js';
 import { hash32 } from '../core/rng.js';
 
-const HULLS = new Map(SHIPS.map((d) => [d.id, d]));
 const PARTS = new Map([...MODULES, ...WEAPONS].map((d) => [d.id, d]));
 const WEAPON_IDS = new Set(WEAPONS.map(d => d.id));
 const finite = (n, fallback = 0) => Number.isFinite(Number(n)) ? Number(n) : fallback;

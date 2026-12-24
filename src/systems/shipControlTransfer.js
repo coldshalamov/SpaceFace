@@ -1,6 +1,6 @@
 // Ships-owned physical helm handoff. Neither body nor native physics handle is replaced.
 // Custody/title eligibility belongs to shipjack; this seam protects body and inventory truth.
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID as HULLS } from '../data/ships.js';
 import { writePhysicsControl } from '../core/physicsAuthority.js';
 import { isAssignedFleetBody, isBlackFlagAdventure, SHIPJACK_HANDOFF_RANGE_WU } from '../shipjack/model.js';
 import { MODULES } from '../data/modules.js';
@@ -10,7 +10,6 @@ import { occupantGenerationOf } from '../core/entity.js';
 
 const TRANSFER_CAP = 1024; // Terminal keys never evict: saturation fails closed, never replays.
 const SAFE_ID = /^[A-Za-z0-9_:.\-]{1,128}$/;
-const HULLS = new Map(SHIPS.map(def => [def.id, def]));
 const COMPONENTS = new Map([...MODULES, ...WEAPONS].map(def => [def.id, def]));
 const WEAPON_IDS = new Set(WEAPONS.map(def => def.id));
 

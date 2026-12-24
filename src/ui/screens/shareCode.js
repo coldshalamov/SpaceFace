@@ -28,7 +28,7 @@ import {
 import { SWARM_BUILD_NAMES, isSwarmRankCardId, pickBuildName } from '../../data/swarmRanks.js';
 import { COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
 import { survivalArenaById } from '../../data/survivalArenas.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../../data/ships.js';
 import {
   CRUCIBLE_ARENA_ID,
   CRUCIBLE_RULESETS,
@@ -186,7 +186,7 @@ export function applyRunShareCode(code) {
   // A code written before starter ids learned 'hull:' still carries the hull it launched: the
   // bare-hull starter is re-derivable from `h` + an empty `l`.
   if (!starterId && fields.hullId && fields.loadout.length === 0
-    && SHIPS.some((ship) => ship.id === fields.hullId)) {
+    && SHIP_BY_ID.has(fields.hullId)) {
     starterId = `hull:${fields.hullId}`;
   }
   if (!starterId) {

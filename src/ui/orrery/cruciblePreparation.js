@@ -1,7 +1,7 @@
 // Crucible preparation is a presentation adapter, not another launch path. Existing controls are
 // moved intact; their handlers, unlocks, share codes and seed validation remain the screen owner's.
 import { COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { MODULES } from '../../data/modules.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
@@ -32,7 +32,7 @@ const SLOT_SIZE_LABELS = { S: 'Small', M: 'Medium', L: 'Large' };
 
 /** One hull of each starter, for the stat ring's fractions against the largest of them. */
 const STARTER_HULLS = COMBAT_LAB_STARTER_PACKAGES
-  .map(s => SHIPS.find(h => h.id === s.hullId)).filter(Boolean);
+  .map(s => SHIP_BY_ID.get(s.hullId)).filter(Boolean);
 const RING_MAX = {
   mass: Math.max(1, ...STARTER_HULLS.map(h => h.mass || 0)),
   energyCap: Math.max(1, ...STARTER_HULLS.map(h => h.energyCap || 0)),
@@ -54,7 +54,7 @@ function hullRingStats(hull) {
 export function preparationLoadout(starterId, weeklyMutatorId = null) {
   const starter = COMBAT_LAB_STARTER_PACKAGES.find(s => s.id === starterId);
   const hullId = starter?.hullId || (String(starterId).startsWith('hull:') ? starterId.slice(5) : null);
-  const hull = SHIPS.find(s => s.id === hullId);
+  const hull = SHIP_BY_ID.get(hullId);
   if (!hull) return null;
   const entries = (starter?.loadout || []).map(s => ({ ...s }));
   const effective = weeklyMutatorId === 'weapons_cold' ? applyWeaponsColdLoadout(entries) : entries;

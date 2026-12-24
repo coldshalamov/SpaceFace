@@ -6,8 +6,8 @@ import { isModelTruthCensusLoaded } from '../data/modelTruth.js';
 import { SAUCER_ID, SAUCER_WEAPON_SLOTS } from '../data/saucer.js';
 import { FLIGHT_TUNING } from '../data/flightTuning.js';
 import { buildSlotList, fits, sizeFits, mountClassOf, hardpointClassOf, mountRefusal } from '../data/rigShelves.js';
-import { TURRET_RING_OUTPUT, WEAPONS, npcWeaponDef, usesOrdnance } from '../data/weapons.js';
-import { MODULES } from '../data/modules.js';
+import { TURRET_RING_OUTPUT, WEAPON_BY_ID, npcWeaponDef, usesOrdnance } from '../data/weapons.js';
+import { MODULE_BY_ID } from '../data/modules.js';
 import { BEAMS } from '../data/mining.js';
 import { slotCountForCargoCap } from '../data/cargoSlots.js';
 import { LINE_HEAD_BY_ID, PROVENANCE_TIERS } from '../data/lineProgression.js';
@@ -32,8 +32,6 @@ for (const hull of SHIPS) {
     DRIVE_REFERENCE_BY_ID.set(hull.driveId, { mass, handling });
   }
 }
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
-const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 const BEAM_BY_ID = new Map(BEAMS.map((b) => [b.id, b]));
 export function isWeaponFitting(id) { return WEAPON_BY_ID.has(id); }

@@ -1,5 +1,5 @@
 import { numberOr as finite } from '../../core/math.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { describeHullRole } from '../../data/shipRoleLattice.js';
 import { hash32 } from '../../core/rng.js';
 import { getDerivedStats } from '../../systems/shipSpec.js';
@@ -9,7 +9,6 @@ import { counted } from '../numberFormat.js';
 
 export const LOADOUT_PRESET_CAP_PER_HULL = 6;
 
-const SHIP_BY_ID = new Map(SHIPS.map((row) => [row.id, row]));
 
 const LABEL_TEXT_BY_KEY = Object.freeze({
   tow_and_swing: 'Tow & Swing',

@@ -95,9 +95,9 @@ import {
 import { hydrateCanvasTextures, installHydratedTextures, persistCanvasTexture, storeStats } from './canvasTextureStore.js';
 import { FACTION_PALETTES, SHIP_RECIPES, WEAR_BY_CLASS, civilLiveryDecalId, paintProfileFor, paintDecalForPersonality, PLAYER_NOSE_ART, wearClassFor } from '../data/palettes.js';
 import { paletteWithShipAppearance, resolveShipDecal } from '../core/shipAppearance.js';
-import { SHIPS } from '../data/ships.js';
-import { WEAPONS } from '../data/weapons.js';
-import { MODULES } from '../data/modules.js';
+import { SHIP_BY_ID } from '../data/ships.js';
+import { WEAPON_BY_ID as WPN_BY_ID } from '../data/weapons.js';
+import { MODULE_BY_ID as MOD_BY_ID } from '../data/modules.js';
 import { commodityPresentationFor } from '../data/commodities.js';
 import { SITE_MACHINE_BY_ID } from '../data/sites.js';
 import { buildPickupGeometry, pickupShapeForCommodity } from './pickupShapes.js';
@@ -167,9 +167,6 @@ import { foundryGeologyRecipes } from '../runtime/representativeCombatActors.js'
 // ---------------------------------------------------------------------------------------------
 // Lookups + palette resolution
 // ---------------------------------------------------------------------------------------------
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
-const WPN_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
-const MOD_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 // Player cyan / hostile red; otherwise the faction palette (else a neutral fallback).
 const PLAYER_PAL = { hull: '#9fb2c8', accent: '#39d0ff', emissive: '#39d0ff', thruster: '#7fe0ff' };

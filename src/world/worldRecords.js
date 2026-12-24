@@ -29,7 +29,7 @@ import { SIM_TIER } from './activityClassification.js';
 import { normalizeIntent } from './worldCatchup.js';
 import { SECTORS } from '../data/sectors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { PLANET_SITE } from '../data/planets.js';
 import { makeShipEntitySpec } from '../systems/shipSpec.js';
 
@@ -238,7 +238,7 @@ export function recordPlayerHullLoss(state) {
   const data = entity?.data || {};
   const owned = state.player?.ownedShips?.[state.player.activeShipIndex || 0];
   const shipDefId = data.defId || owned?.defId;
-  const def = SHIPS.find(ship => ship.id === shipDefId);
+  const def = SHIP_BY_ID.get(shipDefId);
   const sectorId = state.world?.currentSectorId;
   if (!entity || !def || !sectorId) return null;
   const bag = ensureWorldRecords(state.world);

@@ -1,13 +1,11 @@
 // Shared deterministic attack readers used by presentation and simulation.
 import { compileAttackSpec, attackModifiersFromRun, normalizeModifierStacks } from './attackSpec.js';
 import { ATTACK_TRAIT_BY_ID } from '../data/attackTraits.js';
-import { MODULES } from '../data/modules.js';
-import { WEAPONS } from '../data/weapons.js';
+import { MODULE_BY_ID } from '../data/modules.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { SWARM_RANK_SHOT_ID, SWARM_RANK_TRAITS, swarmRankAttackStacks } from '../data/swarmRanks.js';
 import { adventureFittedAttackStacks, effectivePilotRank } from '../data/pilotAdventure.js';
 
-const MODULE_BY_ID = new Map(MODULES.map((def) => [def.id, def]));
-const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 
 /** The shared compiler. Tests assert this is the same function combat uses. */
 export const SHARED_ATTACK_COMPILER = compileAttackSpec;

@@ -1,12 +1,11 @@
 // Catalyst fitting is a reader of ships' authoritative occupancy, never another inventory.
 // The only writes here are our small reward receipt. ships owns every module transfer.
 import { resolveCatalyst } from './catalog.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID as HULLS } from '../../data/ships.js';
 
 export const CATALYST_TRIAL_RECEIPT_ID = 'kinetic_catalysts_field_trial_v1';
 const MAX_SLOTS = 64;
 const CLAIMING = new WeakSet();
-const HULLS = new Map(SHIPS.map(def => [def.id, def]));
 // Exactly the canonical buildSlotList order preceding utility; no mount indices are authored here.
 const BEFORE_UTILITY = ['weapon', 'shield', 'engine', 'cargo', 'mining'];
 

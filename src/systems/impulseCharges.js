@@ -47,7 +47,7 @@ import {
 import { hullPhysicsPartitionEpoch } from '../world/activityAdmission.js';
 import { isSwarmRun } from '../core/runState.js';
 import { collidesFlipEpoch, indexedTypeScan } from '../world/livingWorldViews.js';
-import { MODULES } from '../data/modules.js';
+import { MODULE_BY_ID } from '../data/modules.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './runModifierReads.js';
 import {
@@ -90,7 +90,6 @@ const DETONATOR_LINE_DEFS = new Set([
 
 const BLAST_DAMAGE_TYPES = new Set(['ship', 'station', 'drone']);
 const CHARGE_BY_ID = new Map(Object.entries(IMPULSE_CHARGES));
-const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 // Bounded causal blast payload for presentation. A radial mine may shove many hulls; VFX may
 // only illustrate the strongest real directions, never one invented global axis.
 export const IMPULSE_CHARGE_SHOVE_CAP = 8;

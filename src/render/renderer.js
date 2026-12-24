@@ -444,7 +444,7 @@ import { releaseFoundryBodyTint } from './arenaSets/foundrySet.js';
 import { joinStandInBatch, leaveStandInBatch, syncStandInBatches } from './standInBatch.js';
 import { arenaStageRunForEntry } from './arenaSets/arenaStageSet.js';
 import { tickLampBus } from './lampBus.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPONS, WEAPON_BY_ID } from '../data/weapons.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import {
   MANIFEST_BODY_FAMILY_FEEDER,
@@ -1362,7 +1362,7 @@ export function buildRunContentManifest(state, wavePlan, rows) {
   // bounded weapon catalog rather than only the loadout that happened to be mounted.
   for (const weapon of WEAPONS) if (weapon && weapon.id) weaponIds.add(weapon.id);
   for (const weaponId of weaponIds) {
-    const weapon = WEAPONS.find((entry) => entry && entry.id === weaponId);
+    const weapon = WEAPON_BY_ID.get(weaponId);
     if (weapon) add('projectile', runManifestProjectileSpec(weapon, `run-manifest:projectile:${weapon.id}`), 'bounded-cook-exemplar');
   }
   if (player) add('player', player, 'opening-exact-instance');
@@ -14370,7 +14370,7 @@ export const render = {
       if (staleRun()) return;
       if (this._rosterPrewarmWeaponIds.has(weaponId)) continue;
       this._rosterPrewarmWeaponIds.add(weaponId);
-      const weapon = WEAPONS.find((entry) => entry && entry.id === weaponId);
+      const weapon = WEAPON_BY_ID.get(weaponId);
       if (!weapon) continue;
       try {
         const mesh = this.vf.build({

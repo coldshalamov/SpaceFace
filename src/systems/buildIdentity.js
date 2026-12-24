@@ -3,13 +3,11 @@
 // Classifies a scanned ship's fitted modules into a readable archetype badge. This is deliberately
 // informational: it writes only entity.data.buildIdentity / scanRevealed.buildIdentity so UI surfaces
 // can render the badge without scanner, target-panel, combat, or module-stat edits.
-import { SHIPS } from '../data/ships.js';
-import { MODULES } from '../data/modules.js';
+import { SHIP_BY_ID } from '../data/ships.js';
+import { MODULE_BY_ID } from '../data/modules.js';
 import { compactSynergy, explainSynergy, synergiesForFittings } from '../data/synergies.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
-const MODULE_BY_ID = new Map(MODULES.map((mod) => [mod.id, mod]));
 
 function cleanId(id) {
   return typeof id === 'string' && id ? id : null;

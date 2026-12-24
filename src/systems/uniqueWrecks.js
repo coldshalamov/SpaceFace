@@ -15,7 +15,7 @@ import { deferSectorEnterMaterialization, deferredEnterNow, deferredEnterTick } 
 import { fittedModuleDefs } from '../core/fittedModules.js';
 import { normalizeRunShareWreck, runShareWreckId } from '../core/runShareCode.js';
 import { blackBoxRecording } from '../sim/blackBoxTape.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import {
   complicationEncounterId,
   deterministicTimer,
@@ -1407,7 +1407,7 @@ export const uniqueWrecks = {
       const id = runShareWreckId(wreck);
       if (this._findLive(id)) continue;
       // A hull id that left the catalog still gets a physical, scannable husk rather than a throw.
-      const ship = SHIPS.find((def) => def.id === wreck.hullId) || { name: 'hull', radius: 10, mass: 100 };
+      const ship = SHIP_BY_ID.get(wreck.hullId) || { name: 'hull', radius: 10, mass: 100 };
       const fittings = [];
       for (const entry of wreck.loadout) fittings[entry.slotIndex] = entry.defId;
       const entity = this.helpers.spawnEntity({

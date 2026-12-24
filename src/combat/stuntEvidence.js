@@ -1,7 +1,7 @@
 // PQ-146: bounded observations of applied physics. This module never changes motion or damage.
 // The journal belongs to the registered grammar; physics supplies observations, not awards.
 import { resolveGovernedCombatSpeed, getPropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
 import { resolveCollisionConsequence } from './impulseKernel.js';
 import { isHostileForAI } from '../ai/hostility.js';
 import { witnessLineOfSight } from './lineOfSight.js';
@@ -19,7 +19,7 @@ let activeState = null;
 const finite = (n) => Number.isFinite(n) ? n : 0;
 const point = (v) => ({ x: finite(v?.x), z: finite(v?.z) });
 const idKey = (id) => `${typeof id}:${String(id)}`;
-const REFERENCE_HULL = SHIPS.find(s=>s.id==='ship_kestrel');
+const REFERENCE_HULL = SHIP_BY_ID.get('ship_kestrel');
 const SHIP_MASS_BY_ID = new Map(SHIPS.map(s => [s.id, s.mass]));
 // THE WORLD ANSWERS (toy chest): who a body was, as the journal saw it at first observation. A live
 // hull carries its faction; a wreck remembers the hull it was (aftermathWrecks hulkFactionId); a

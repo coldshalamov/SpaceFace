@@ -19,7 +19,7 @@
 //   free_forge    run.telemetry.freeForge (run keys are closed: an unknown key invalidates the run)
 
 import { mulberry32 } from '../core/rng.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { liveSwarmRun } from '../core/runState.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { HEAVY_AS_TERRAIN_MASS, isPlayerCreditedKill } from '../combat/impulseKernel.js';
@@ -44,7 +44,6 @@ import {
   selectSwarmDrop,
 } from '../data/swarmDrops.js';
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const THROWN_WINDOW_S = 8;
 const CONTACT_REPEAT_S = 1;
 const RACK_CHARGE_CEILING = 6;

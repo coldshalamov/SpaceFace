@@ -29,7 +29,7 @@ import { swarmMagnetPickupBonus } from './runModifierReads.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
 import { WRECK_COLLIDER_PROPORTIONS } from '../data/wreckClasses.js';
 import { COMMODITY_BY_ID } from '../data/commodities.js';
-import { MODULES } from '../data/modules.js';
+import { MODULE_BY_ID } from '../data/modules.js';
 import { hasStepSpatialQuery, queryNearbyEntities } from '../core/spatialQuery.js';
 import { entityIndexVersion } from '../core/entityIndexRead.js';
 import { entityIndexFresh, queryLane, queryTypes } from '../core/entityQuery.js';
@@ -243,7 +243,6 @@ const BEAM_HEAT_EMIT_STEP = 0.02;
 
 const ORE_BY_ID = new Map(ORES.map((o) => [o.id, o]));
 const AST_BY_ID = new Map(ASTEROIDS.map((a) => [a.id, a]));
-const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 // ── FB-090 owner-local quiet latch ─────────────────────────────────────────────
 // Mining's tick is a chain of self-gated no-ops at rest —

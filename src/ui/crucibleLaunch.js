@@ -15,7 +15,7 @@ import { offerDraft } from '../data/survivalDraft.js';
 import { swarmRigShelf } from '../data/rigShelves.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned, saucerRevealed, saucerFlightAvailable } from '../data/swarmCrossover.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
 import { buildSlotList } from '../data/rigShelves.js';
 import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
@@ -57,7 +57,7 @@ export function crucibleStarterIdForSetup(setup) {
   if (match) return match.id;
   // A bare-hull launch has no package: its starter id names the hull itself, so the door and a
   // share code re-derive the same launch instead of falling back to an authored kit.
-  if (typeof setup?.hullId === 'string' && SHIPS.some(ship => ship.id === setup.hullId)) {
+  if (typeof setup?.hullId === 'string' && SHIP_BY_ID.has(setup.hullId)) {
     return `hull:${setup.hullId}`;
   }
   return CRUCIBLE_DEFAULT_STARTER_ID;
@@ -126,7 +126,7 @@ export function crucibleHullSetupFor({
   hullId, seed, arenaId = CRUCIBLE_ARENA_ID, ruleset = CRUCIBLE_DEFAULT_RULESET, swarmStake = null,
   startWave = 1, swarmThreats = null, loadout = null,
 } = {}) {
-  const shipDef = SHIPS.find((entry) => entry && entry.id === hullId);
+  const shipDef = SHIP_BY_ID.get(hullId);
   if (!shipDef) return { ok: false, issues: [{ path: 'hullId', message: 'Unknown hull' }] };
   // SAVE-AND-SOAK-1 Part B: a resume rebuild names its fittings — the slot list the
   // interrupted run flew — where a bare-hull launch stays empty on purpose.
@@ -478,7 +478,7 @@ export const SWARM_DEFAULT_GUN_ID = 'wpn_autocannon_s';
  */
 export function swarmOpeningGuns(hullId) {
   if (hullId === 'ship_saucer') return [];
-  if (!SHIPS.some((ship) => ship && ship.id === hullId)) return [];
+  if (!SHIP_BY_ID.has(hullId)) return [];
   const draft = offerDraft({ seed: 1, wave: 0, hullId, fittings: [], ruleset: SWARM_RULESET, count: 1000 });
   return swarmRigShelf(draft?.offers);
 }
@@ -494,7 +494,7 @@ export function lastSwarmDoorPick() {
   try { raw = JSON.parse(readPageProfileItem(DOOR_PICK_KEY) || 'null'); } catch { raw = null; }
   const pick = raw && typeof raw === 'object' ? raw : {};
   const arenaId = rememberedSwarmArenaId(pick);
-  const hull = typeof pick.hullId === 'string' ? SHIPS.find((ship) => ship && ship.id === pick.hullId) : null;
+  const hull = typeof pick.hullId === 'string' ? SHIP_BY_ID.get(pick.hullId) : null;
   const hullId = hull && (!hull.swarmEarned || swarmCrossoverEarned(hull.swarmEarned)) ? hull.id : null;
   const guns = pick.guns && typeof pick.guns === 'object' ? { ...pick.guns } : {};
   const pilot = rememberedSwarmPilot(pick);

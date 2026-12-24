@@ -16,7 +16,7 @@
 //   dist   optional camera-distance multiplier (pulls every view back along its view ray)
 // Driver: scripts/fleet-look.mjs. Verification harness, not a shipped feature.
 import * as THREE from 'three';
-import { SHIPS } from '../data/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
 import { RACING_RIG_DEFAULT } from '../systems/racingSteer.js';
 import { BOMB_DEFS } from '../data/bombs.js';
 import { BOMB_PROXY_RADIUS, BOMB_VISUAL_RADIUS } from '../systems/bombs.js';
@@ -884,7 +884,7 @@ export function installFleetLook(SF) {
   // cruising velocity keeps the drive plume/emissive live for the chase frame, matching what a
   // player sees in flight rather than the parked Shipworks iris.
   async function buildProcKestrelPreview() {
-    const def = SHIPS.find((s) => s.id === 'ship_kestrel');
+    const def = SHIP_BY_ID.get('ship_kestrel');
     if (!def) throw new Error('no ship def ship_kestrel');
     const entity = {
       id: 900000 + stablePreviewId('kestrel-hero'), type: 'ship', isPlayer: true,
@@ -976,7 +976,7 @@ export function installFleetLook(SF) {
         siteId: entity.data.ecology.siteId, strainId: entity.data.strainId, entityRadius: entity.radius,
         driveState: entity.data.ecology.driveState, aggregate: entity.data.ecology.aggregate, rootName: root.name } };
     }
-    const def = SHIPS.find((s) => s.id === opts.defId);
+    const def = SHIP_BY_ID.get(opts.defId);
     if (!def) throw new Error('no ship def ' + opts.defId);
     const vf = state.render.vf || (await import('./visualFactory.js')).createVisualFactory();
     // The preview entity id must be a stable function of the def, not ambient entropy. visualFactory

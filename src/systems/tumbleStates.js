@@ -5,7 +5,7 @@
 // The player ship never tumbles. RCS disruption is a named non-impulse exception with its
 // authored ~1.6 s drift semantics, still written here so there is one control owner.
 import { finite } from '../core/math.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import {
   ensurePhysicsBodySpec,
   measureThrusterAuthority,
@@ -52,7 +52,6 @@ import {
 const RCS_TRIGGER_MAXAGE_TICKS = 8;
 const RCS_DEFAULT_S = 1.6;
 const RCS_PROVENANCE = 'rcs_disruptor_spike';
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 // The impulse record a rope throw leaves on the thrown hull. `massline` is the rope family's weapon
 // id (collisionConsequences RAM_SHADOW_ROPE_WEAPON) and `massline_throw` its tag, so the ram/flail
 // identity check still treats it as the rope's doing and not as a fresh contact cause.

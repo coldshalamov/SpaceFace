@@ -30,7 +30,7 @@ import { SWARM_TEACH_MECHANIC } from '../../data/swarmTeaching.js';
 import { bindToolDiscoveries, loadCrucibleMeta } from '../../systems/survivalRecords.js';
 import { SWARM_TOOL_ROUNDS, swarmToolShown } from '../../data/pilotRecord.js';
 import { massDeclarationForTarget, physicalMassT } from '../../systems/cargoCustody.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { lineBodyFixed, lineBodyMassT, lineWeightWord } from '../lineRelation.js';
 import { swarmRailSlotAllowed } from '../../data/swarmControls.js';
 import { displayedPlayerLine } from '../../core/inputCapture.js';
@@ -47,7 +47,6 @@ import { digitIndex, getPromptDeck } from '../promptDeck.js';
 // adapter chain in); re-exported here so the read adapter supplies it, per the brief.
 export { championNameplateFor, liveChampionNameplate } from '../hudBrackets.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 
 // The six flight powers: one name per power everywhere on the flight HUD.
 const GROUP_NAME = Object.freeze({ TELEKINESIS: 'Telekinesis', PULL: 'Pull', SHOVE: 'Shove', PIN: 'Pin', BAY: 'Bomb', RIG: 'Plow', ROPE: 'Rope' });

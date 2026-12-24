@@ -10,7 +10,7 @@ import {
   opticMaterialOf,
   traceOpticRay,
 } from '../combat/opticField.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID as WEAPON_DEF_BY_ID } from '../data/weapons.js';
 
 export const FRIENDLY_FIRE_CORRIDOR_WU = 6;
 const CLEAR = Object.freeze({ clear: true, blockerId: null, reason: null });
@@ -65,7 +65,6 @@ export function assessFriendlyFireLane({ shooter, target, aimAngle, entities, co
   return Object.freeze({ clear: false, blockerId: blocker.id, reason: 'ally_in_lane' });
 }
 
-const WEAPON_DEF_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 const OPTIC_HEADINGS = opticHeadings(OPTIC_RAY_COUNT);
 export const OPTIC_SPLINTER_RETURN_REASON = 'optic_splinter_return';
 

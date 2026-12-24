@@ -12,7 +12,7 @@ import {
   NEW_GAME_STARTERS,
   starterById,
 } from '../../data/newGameDefaults.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { describeHullRole } from '../../data/shipRoleLattice.js';
 import { WEAPONS } from '../../data/weapons.js';
 import { fittingsFromDefaultModules } from '../../systems/shipSpec.js';
@@ -45,7 +45,6 @@ import { readPageProfileItem, writePageProfileItem } from '../../save/store/save
 /** The New Game screen's one line: the game's own hook. */
 export const NEW_GAME_PITCH = "I went to prison for moving things I shouldn't. They gave me a ship that can move anything.";
 const DEFAULT_STARTER = starterById(DEFAULT_STARTER_ID) || NEW_GAME_STARTERS[0];
-const SHIP_BY_ID = new Map(SHIPS.map((def) => [def.id, def]));
 const FITTABLE_BY_ID = new Map();
 for (const item of [...WEAPONS, ...MODULES]) FITTABLE_BY_ID.set(item.id, item);
 const DIFFICULTIES = [

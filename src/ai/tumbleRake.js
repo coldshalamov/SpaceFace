@@ -20,7 +20,7 @@
 //     auto_turret mounts). Beams and ordnance are not part of it; a hull with none has nothing
 //     to rake with.
 import { finite } from '../core/math.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { wrapAngle } from './contracts.js';
 
 /** Heavy-band floor: aiPorts.operationalBandsFor — light <40, medium <140, heavy <700, capital. */
@@ -34,7 +34,6 @@ export const TUMBLE_RAKE_MIN_DWELL_SCALE = 0.15;
 /** The bark (barkDirector) only speaks while the line is near the player's picture. */
 export const TUMBLE_RAKE_BARK_RANGE = 1600;
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const RAY_PAD_WU = 2;
 const SEED_KEY = 'tumbleRakeSeed';
 const RECORD_KEY = 'tumbleRake';

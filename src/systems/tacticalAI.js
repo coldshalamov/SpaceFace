@@ -45,7 +45,7 @@ import {
   isHostileForAI,
 } from '../ai/engagementAuthority.js';
 import { hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { recipeIdFromEntity } from '../ai/squadFrame.js';
 import { cohortRecipeFromEntity } from '../ai/fodderCohort.js';
 import { activityClassificationCurrent, ensureActivityClassified, entityNeedsAiThink } from '../world/activityRuntime.js';
@@ -232,7 +232,6 @@ const DEFAULT_HEAVY_MOTION = Object.freeze({
   turnStartAngle: 0.68,
   turnCarryForward: 0.12,
 });
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 
 /**
  * Production Enemy Mind configuration (packet 05 overlay). Applied at both production construction

@@ -24,7 +24,7 @@
 //   - Reduced motion (sf-reduce-motion, sf-reduce-flash, prefers-reduced-motion, arcadeEffects=reduced):
 //     no flash, pulse, or climb pop; all words still update immediately.
 
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { gamepadGlyphForAction, getPromptDevice } from './bindings.js';
 import { ensureStyle } from './kit/style.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
@@ -834,7 +834,7 @@ export function createSwarmRunHud({ bus = null, readView }) {
         if (d.nextShip.getAttribute?.('data-key') !== key) d.nextShip.setAttribute?.('data-key', key);
         if (stampUntil == null) {
           const id = state.entities?.get(state.playerId)?.data?.defId || state.player?.ownedShips?.[state.player.activeShipIndex]?.defId;
-          const hull = SHIPS.find(s => s.id === id);
+          const hull = SHIP_BY_ID.get(id);
           if (hull) {
             d.shipStamp.textContent = hull.name;
             stampUntil = state.simTime + 1;

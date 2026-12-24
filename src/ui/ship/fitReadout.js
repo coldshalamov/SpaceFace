@@ -4,15 +4,12 @@
 // Use the same classification as fitting, prediction and live fire.
 
 import { numberOr as finite } from '../../core/math.js';
-import { MODULES } from '../../data/modules.js';
+import { MODULE_BY_ID } from '../../data/modules.js';
 import { arsenalSentence } from '../../data/arsenalIdentity.js';
-import { WEAPONS, usesOrdnance } from '../../data/weapons.js';
-import { SHIPS } from '../../data/ships.js';
+import { WEAPON_BY_ID, usesOrdnance } from '../../data/weapons.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { buildWeaponList, getDerivedStats } from '../../systems/shipSpec.js';
 
-const MODULE_BY_ID = new Map(MODULES.map((moduleDef) => [moduleDef.id, moduleDef]));
-const WEAPON_BY_ID = new Map(WEAPONS.map((weaponDef) => [weaponDef.id, weaponDef]));
-const SHIP_BY_ID = new Map(SHIPS.map((shipDef) => [shipDef.id, shipDef]));
 
 function round3(value) {
   if (!Number.isFinite(value)) return value;

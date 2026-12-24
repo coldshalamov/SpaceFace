@@ -13,7 +13,7 @@
 //
 // Rounds 1-9 are not represented: their golden is byte-frozen (test/swarm-course-golden.test.mjs).
 
-import { WEAPONS } from './weapons.js';
+import { WEAPON_BY_ID } from './weapons.js';
 
 export const SWARM_BOSS_TRICK_VERSION = 1;
 
@@ -183,7 +183,7 @@ export function nearestSlotSpacing(slots) {
  * The Mirrorjaw test compares a thrown body against this; the echo fires the same burst back.
  */
 export function weaponBurst(weaponId, seconds = MIRROR_ECHO_BURST_SECONDS) {
-  const def = WEAPONS.find((weapon) => weapon && weapon.id === weaponId) || null;
+  const def = WEAPON_BY_ID.get(weaponId) || null;
   if (!def) return null;
   const window = Math.max(0, Number(seconds) || 0);
   // Burst guns author dmg x rof; a continuous beam authors dps with rof 0, so its second

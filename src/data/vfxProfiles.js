@@ -6,7 +6,7 @@
 // src/data/gunFamilies.js), and UI icons (src/ui/icons/itemThumbnails.js) all read this table so
 // eye, ear, icon, and rock cue never disagree.
 
-import { WEAPONS } from './weapons.js';
+import { WEAPONS, WEAPON_BY_ID } from './weapons.js';
 
 // One-based projectile keys in combat draw packets. Keep this wire order stable.
 export const WEAPON_DRAW_VARIANTS = Object.freeze([
@@ -391,7 +391,6 @@ export const WEAPON_FAMILY_VOICE = Object.freeze({
   tumbler: 'sfx_wpn_tumbler',
 });
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 
 /**
  * THE weapon classifier — the one place a mount becomes a presentation family.

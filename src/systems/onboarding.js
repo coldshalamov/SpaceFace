@@ -42,7 +42,7 @@ import { CONTRACT_47A_B0_TAG } from './missionShared.js';
 import { openingJob } from '../onboarding/openingQuiet.js';
 import { isThrowableRock } from './masslineThrow.js';
 import { WHIP_IMPACT_SOLID } from './masslineImpacts.js';
-import { MODULES } from '../data/modules.js';
+import { MODULES, MODULE_BY_ID } from '../data/modules.js';
 import { DROP_KICK_CRUISE_SPEED } from './jettisonImpulse.js';
 import { readCadencePair, rateCadenceTechnique, STRAIN_GLOW_DANGER_THRESHOLD } from './masslineControlLaw.js';
 import { resolveActionLabel, MOUSE_ACTION_LABELS } from '../data/inputBindingLabels.js';
@@ -50,7 +50,7 @@ import { decoyAnswersLock } from './countermeasures.js';
 import { fitFeelRowFor, pickFitFelt } from '../onboarding/fitFeel.js';
 import { WEAPONS } from '../data/weapons.js';
 import { buildSlotList, exclusivityRepMet, findMasslineHeadConflict, fits, getDerivedStats, outfitBudgetBlocker, stationShopOffer } from './ships.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { substanceFor } from '../core/physicsAuthority.js';
 import { towClassMassFor } from './shipCapabilities.js';
 import { asteroidColliderRadius } from '../data/asteroidColliders.js';
@@ -744,7 +744,7 @@ export const onboarding = {
     // Fitting the Repulsion Trap adds a verb beside the sticky plate instead of replacing it:
     // one line, once per profile, naming both verbs on the player's own bound keys.
     this._unsubs.push(bus.on('module:equipped', (p) => {
-      if (!p || !MODULES.find((m) => m.id === p.defId)?.mods?.repulsionTrap) return;
+      if (!p || !MODULE_BY_ID.get(p.defId)?.mods?.repulsionTrap) return;
       const throwKey = resolveActionLabel(this.state, 'chargeThrow', { empty: 'THROW' });
       const brakeKey = resolveActionLabel(this.state, 'brake', { empty: 'BRAKE' });
       this._showHint('repulsionTrapVerbs',
@@ -1419,7 +1419,7 @@ export const onboarding = {
     if (!stationId || !player) return null;
     const owned = Array.isArray(player.ownedShips) ? player.ownedShips[player.activeShipIndex || 0] : null;
     const shipDefId = typeof owned === 'string' ? owned : owned && owned.defId;
-    const shipDef = SHIPS.find((hull) => hull && hull.id === shipDefId);
+    const shipDef = SHIP_BY_ID.get(shipDefId);
     if (!shipDef) return null;
     const fittings = (owned && typeof owned === 'object' && Array.isArray(owned.fittings)) ? owned.fittings : [];
     const held = new Set();

@@ -17,7 +17,7 @@
 // the Swarm bars because it is the Adventure fit.
 
 import { NEW_GAME_STARTERS } from '../data/newGameDefaults.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { buildSlotList } from '../data/rigShelves.js';
 import { fittingsFromDefaultModules } from '../systems/shipSpec.js';
 import { shipStatSheet } from './ship/shipStats.js';
@@ -43,7 +43,6 @@ const STARTER_BY_ID = new Map([...NEW_GAME_STARTERS, ...EXTRAS].map(starter => [
 export function swarmDoorStarterById(id) {
   return STARTER_BY_ID.get(id) || null;
 }
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 
 /** The starter's own role word, falling back to the authored tag the list has always carried. */
 export function swarmDoorRoleWord(starter) {

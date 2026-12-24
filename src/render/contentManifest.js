@@ -51,7 +51,7 @@ import {
   EVERYDAY_SPACE_KIT_PLACE_FILE_BY_ID, POSTCARD_LANDMARK_PLACE_FILE_BY_ID, everydaySpaceKitPoolForSector,
 } from '../data/everydaySpaceKitDressing.js';
 import { HEIST_LAUNCH_VARIANTS, PQ019_HEIST_SECTOR_ID } from '../data/heistFacilities.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
 import { TRAFFIC_ROLES, CERES_ACTIVITY_CAST } from '../data/trafficRoles.js';
 import { CERES_ACTIVITY_SECTOR_ID } from '../data/sectorActivityPockets.js';
 import { WRECK_AFTERMATH_PLACE_FILE_BY_ID, wreckAftermathPoolForSector } from '../data/wreckAftermathDressing.js';
@@ -189,7 +189,6 @@ export const swarmPackLevelId = (bossId) => `swarm:pack:${bossId}`;
 export const sectorLevelId = (sectorId) => `sector:${sectorId}`;
 export const adventurePackLevelId = (shapeId) => `adventure:pack:${shapeId}`;
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 /** The hulls a sector's ambient traffic always shows (the cast preload's default traffic set). */
 const DEFAULT_TRAFFIC_SHIP_DEF_IDS = Object.freeze([
   'ship_wasp', 'ship_kestrel', 'ship_mule', 'ship_pelican', 'ship_drifter', 'ship_hornet', 'ship_hawser',

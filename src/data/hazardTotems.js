@@ -9,7 +9,7 @@
 // Units: WU, seconds, tonnes (the physics owner's mass unit). The Swarm starter (Ricochet Runner, a
 // Hornet) is a 36 t body in the live physics owner.
 
-import { SHIPS } from './ships.js';
+import { SHIP_BY_ID } from './ships.js';
 import { SHIELD_PYLON_DEF } from './shieldPylons.js';
 
 /** The entity data tag every hazard body carries (its value is the kind id). */
@@ -126,7 +126,7 @@ export const INDUCTION_CRUCIBLE = Object.freeze({
   label: 'Induction Crucible',
   scanLabel: 'INDUCTION CRUCIBLE',
   radius: 24,
-  mass: SHIPS.find((ship) => ship.id === 'ship_kestrel').mass * 1.5,
+  mass: SHIP_BY_ID.get('ship_kestrel').mass * 1.5,
   hull: ARC_COIL.hull,
   // The look (render reads these; sim never does). The body shares the Arc Coil's steel and copper.
   look: Object.freeze({

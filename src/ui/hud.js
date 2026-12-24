@@ -68,7 +68,7 @@ import { STORY_BEATS } from '../data/missions.js';
 import { CONTRACT_47A_B0_TAG } from '../missions/contractSettlement.js';
 import { CINDER_TAG, isCinderObjectiveContact } from '../missions/cinderRoute.js';
 import { PERSISTENT_CARGO } from '../data/narrative.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { formatDistance, travelFromPose } from './units.js';
 import { BINDINGS, getPromptDevice, promptLabel } from './bindings.js';
 import { plottedRouteEngageTeach, episodeRingMarkers } from './chart/chartObjective.js';
@@ -383,7 +383,6 @@ export function contactDockedAtPlayerBerth(state, contact, player) {
   return !(contactBerthId && playerBerthId && String(contactBerthId) !== String(playerBerthId));
 }
 const PERSISTENT_CARGO_BY_ID = new Map(PERSISTENT_CARGO.map((c) => [c.id, c]));
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 
 function cargoDisplayName(id) {
   const c = COMMODITY_BY_ID.get(id) || PERSISTENT_CARGO_BY_ID.get(id);

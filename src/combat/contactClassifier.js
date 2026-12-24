@@ -21,13 +21,12 @@ import { LIFECYCLE, lifecycleOf } from './lifecycle.js';
 import { concealedFromPlayer } from './targetIdentity.js';
 import { compileAttackSpec, mergeWeaponView } from './attackSpec.js';
 import { collectAttackModifiers } from './adventureAttackReaders.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID as WPN } from '../data/weapons.js';
 import { witnessLineOfSight } from './lineOfSight.js';
 import { hasBlockingPanels, interceptSegment } from './pylonShieldQuery.js';
 import { PYLON_CONTACT } from './pylonShieldPolicy.js';
 import { occupantGenerationOf } from '../core/entity.js';
 
-const WPN = new Map(WEAPONS.map((w) => [w.id, w]));
 
 // Live surrender remains an AI-owned contact fact. Keep this small pure reader in the shared
 // contact-classification layer so presentation can inspect it without importing the recovery tick.

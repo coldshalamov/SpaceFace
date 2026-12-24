@@ -13,11 +13,11 @@
 // dispose those (the factory may reuse them); we only dispose the tuning clones and geometry we add.
 import * as THREE from 'three';
 import { releaseStaticBatchGeometryForObject } from '../render/staticBatchGeometryCache.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { normalizeShipAppearance, shipAppearanceSignature } from '../core/shipAppearance.js';
 import { modelTruthMountFractions } from '../data/modelTruth.js';
-import { WEAPONS } from '../data/weapons.js';
-import { MODULES } from '../data/modules.js';
+import { WEAPONS, WEAPON_BY_ID as WPN_BY_ID } from '../data/weapons.js';
+import { MODULES, MODULE_BY_ID as MOD_BY_ID } from '../data/modules.js';
 import { loadAuthoredPart } from '../render/assetLoader.js';
 import { compileScenePipelinesSafely } from '../render/compilePipelinesSafely.js';
 import { retireWhenProgramsReady } from './previewContextRetire.js';
@@ -221,9 +221,6 @@ function groupFromBlueprint(record) {
   return root;
 }
 
-const WPN_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
-const MOD_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 
 function fastPreviewMaterial(key, color, opts = {}) {
   let material = FAST_PREVIEW_MATERIALS.get(key);

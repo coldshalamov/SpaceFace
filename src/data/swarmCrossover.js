@@ -26,7 +26,7 @@
 //
 // Pure frozen data + pure functions. No bus, no RNG, no DOM.
 
-import { WEAPONS } from './weapons.js';
+import { WEAPONS, WEAPON_BY_ID } from './weapons.js';
 import { SHIPS } from './ships.js';
 import { SWARM_RANK_TRAITS, SWARM_RANK_BOUNCE_ID, SWARM_RANK_FLAME_ID, SWARM_RANK_MIND_ID } from './swarmRanks.js';
 
@@ -110,7 +110,6 @@ export function emptyCrossover() {
 }
 
 const WEAPON_IDS = new Set(WEAPONS.map((w) => w.id));
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 const HULL_IDS = new Set(SHIPS.map((h) => h.id || h.defId));
 const HULL_BY_ID = new Map(SHIPS.map((h) => [h.id || h.defId, h]));
 

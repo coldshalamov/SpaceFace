@@ -21,7 +21,7 @@ import { FIELD_DEFS } from './fields.js';
 import { GYRE_SNARE } from './gyreSnare.js';
 import { BOMB_DEFS, bombDef } from './bombs.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
-import { WEAPONS } from './weapons.js';
+import { WEAPON_BY_ID } from './weapons.js';
 import { armedOrdnanceCounts, resolveImpulseChargeCapacity, arsenalTimeS as simNow } from './impulseChargeReadModel.js';
 import {
   bombWords, cloakWords, detonationText, finite, gyreWords, lineWords, payloadShortName, pinWords, plural, pullWords,
@@ -153,7 +153,6 @@ export function readCloakState(state) {
 
 // ── fitted weapons ──────────────────────────────────────────────────────────────────────────────
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((w) => [w.id, w]));
 
 function fittedIds(state) {
   const p = state && state.player;

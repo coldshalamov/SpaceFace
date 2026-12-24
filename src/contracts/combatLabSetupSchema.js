@@ -1,7 +1,7 @@
 // spaceface.combatLabSetup.v1 — Combat Lab launch contract.
 // Pure module: validation, normalization, and stable digest INPUT. No bus, registry, DOM, or I/O.
 
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
 import { ENEMY_TYPES } from '../data/enemies.js';
@@ -14,7 +14,6 @@ import { buildSlotList, fits } from '../data/rigShelves.js';
 
 export const COMBAT_LAB_SETUP_SCHEMA = 'spaceface.combatLabSetup.v1';
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const DEF_BY_ID = new Map([...WEAPONS, ...MODULES].map((def) => [def.id, def]));
 const ENEMY_IDS = new Set(ENEMY_TYPES.map((enemy) => enemy.id));
 const ENEMY_PACKAGE_BY_ID = new Map(COMBAT_LAB_ENEMY_PACKAGES.map((pkg) => [pkg.id, pkg]));

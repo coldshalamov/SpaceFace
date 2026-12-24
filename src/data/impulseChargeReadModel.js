@@ -4,7 +4,7 @@ import { entityIndexLane } from '../core/entityIndexRead.js';
 import { compareBombEntityIds } from '../combat/bombDynamics.js';
 import { indexedTypeScan } from '../world/livingWorldViews.js';
 import { IMPULSE_CHARGES } from './impulseCharges.js';
-import { MODULES } from './modules.js';
+import { MODULE_BY_ID } from './modules.js';
 import { powerPressPoint } from './powerVerbBindings.js';
 
 export function arsenalTimeS(state) {
@@ -66,7 +66,6 @@ export function bombCommand(state) {
 }
 
 const CHARGE_BY_ID = new Map(Object.entries(IMPULSE_CHARGES));
-const MODULE_BY_ID = new Map(MODULES.map((module) => [module.id, module]));
 
 export const BOMB_PROPULSION_DIALS = Object.freeze({
   standoffRadii: 2.25,

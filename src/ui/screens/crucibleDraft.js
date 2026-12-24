@@ -1,5 +1,5 @@
 // The Bench reads live ship and wallet receipts. Foundry Block retains the small rearm hand.
-import { MODULES } from '../../data/modules.js';
+import { MODULES, MODULE_BY_ID } from '../../data/modules.js';
 import { arsenalIdentity } from '../../data/arsenalIdentity.js';
 import { swarmSellPrice } from '../../data/survivalDraft.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
@@ -747,7 +747,7 @@ export const crucibleRefitScreen = {
     const control = this._controls.find(b => b.dataset.control === 'mount');
     if (control) {
       control.title = arsenalIdentity(defId)?.sentence
-        || catalogBlurbFor(WEAPON_DEF_BY_ID.get(defId) || MODULES.find(def => def.id === defId)) || '';
+        || catalogBlurbFor(WEAPON_DEF_BY_ID.get(defId) || MODULE_BY_ID.get(defId)) || '';
       if (defId?.startsWith('mod_')) decorateEntityNode(control.lastElementChild, 'module:' + defId);
     }
     // Stay on this mount once it is stripped: the next press fits it, not the next gun along.

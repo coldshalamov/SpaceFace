@@ -15,7 +15,7 @@
 import { BODY_TIER_SPARKS, bodyDamageTier } from '../render/vfx/bodyHitRead.js';
 import { ACTION_DEFS } from '../data/combatDefs.js';
 import { HEAVY_AS_TERRAIN_MASS } from '../combat/impulseKernel.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID as WEAPON_DEF_BY_ID } from '../data/weapons.js';
 import { adventureSenseFor, isAdventureSensesActive } from '../ai/adventureSenses.js';
 
 // The powered attack verb the control statuses already govern: the specialists' burst pays
@@ -76,7 +76,6 @@ function fireGate(runtime, entity, tick) {
   return null;
 }
 
-const WEAPON_DEF_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 
 function playerWeaponDefs(state) {
   const defs = [];

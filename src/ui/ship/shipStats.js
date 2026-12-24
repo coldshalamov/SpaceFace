@@ -29,8 +29,8 @@
 // visible, and "+0.4" is still a number on a scale the player can see the end of.
 
 import { numberOr as finite } from '../../core/math.js';
-import { SHIPS } from '../../data/ships.js';
-import { WEAPONS } from '../../data/weapons.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
+import { WEAPON_BY_ID } from '../../data/weapons.js';
 import { buildWeaponList, getDerivedStats } from '../../systems/shipSpec.js';
 import {
   forwardAccelFor,
@@ -42,8 +42,6 @@ import {
 } from '../../systems/shipCapabilities.js';
 import { sustainedFireForFit, fittedFireRates, secondsUntilEmpty } from './fitReadout.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((shipDef) => [shipDef.id, shipDef]));
-const WEAPON_BY_ID = new Map(WEAPONS.map((weaponDef) => [weaponDef.id, weaponDef]));
 
 /** The six stats, in the order every surface prints them. Nothing else may be added here. */
 export const SHIP_STAT_DEFS = Object.freeze([

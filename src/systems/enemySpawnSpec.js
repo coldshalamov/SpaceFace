@@ -1,9 +1,9 @@
 // Canonical deterministic hostile-spec builder shared by simulation and worker materializers.
 // combat.js re-exports this API; its bounded repeat caches stay with the builder so callers that
 // only create spawn specs do not load the damage/update system.
-import { WEAPONS, npcWeaponDef } from '../data/weapons.js';
+import { WEAPON_BY_ID as WPN, npcWeaponDef } from '../data/weapons.js';
 import { ENEMY_TYPES , ENEMY_BY_ID as ENEMY } from '../data/enemies.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID as SHIP } from '../data/ships.js';
 import { dedupWarn } from '../core/warnDedup.js';
 import { kilnbackPhysicalBody } from '../data/kilnbackBody.js';
 import { kilnbackFlightModel } from '../data/kilnback.js';
@@ -21,8 +21,7 @@ import { CombatDoctrineId, DOCTRINE_TELEGRAPH_TICKS, MIN_AI_RESPONSE_WINDOW_S, n
 import { contactGrammarFor } from '../data/factionContactGrammar.js';
 import { sampleFactionBehavior } from '../data/factionDoctrines.js';
 
-export const WPN = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
-const SHIP = new Map(SHIPS.map((ship) => [ship.id, ship]));
+export { WPN };
 
 const BASE_AI_CAPABILITIES = Object.freeze(['drive', 'sensor', 'weapon']);
 const ARCHETYPE_TACTICAL_CAPABILITIES = Object.freeze({
@@ -246,7 +245,7 @@ export function makeEnemySpawnSpec(enemyTypeId, level, pos, opts = {}) {
   if (def.weakPoint && typeof def.weakPoint === 'object') spec.data.weakPoint = { ...def.weakPoint };
   // Keep the render-facing fittings in sync with the NPC's assigned weapons so its barrels render
   // at the right hardpoints (combat bypasses the fittings path that the player shipyard uses).
-  const shipDef = SHIP.get(def.shipId) || SHIPS.find((s) => s.id === def.shipId);
+  const shipDef = SHIP.get(def.shipId);
   if (shipDef) spec.data.fittings = fittingsFromWeapons(shipDef, ws);
   // Visual tier scales with danger level: a tougher enemy (higher level) reads as an upgraded Mk.II/III
   // hull so higher-danger zones are visibly more threatening. Maps level→minTier thresholds (≈Mk.II at

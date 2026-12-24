@@ -1,10 +1,9 @@
 // Elite VFX profile resolver — maps authored part IDs + weapon defs to presentation lanes.
 // Cosmetic only; sim never imports this module.
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { classifyWeaponFamily, weaponDrawKey, WEAPON_DRAW_VARIANTS } from '../data/vfxProfiles.js';
 import { boltHueFor } from './weapons/boltHue.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 
 const DEFAULT_ENGINE = Object.freeze({
   id: 'engine_ion_small',

@@ -2,15 +2,13 @@
 //
 // Pure readout helper for fitting screens. It surfaces only risks already
 // represented in shipped data/derived stats; it does not create drawbacks.
-import { MODULES } from '../../data/modules.js';
-import { SHIPS } from '../../data/ships.js';
+import { MODULE_BY_ID } from '../../data/modules.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { fittingsFromDefaultModules, getDerivedStats } from '../../systems/shipSpec.js';
 
 export const HEAVY_MODULE_MASS = 10;
 export const HEAVY_BUILD_MASS_RATIO = 1.2;
 
-const MODULE_BY_ID = new Map(MODULES.map((moduleDef) => [moduleDef.id, moduleDef]));
-const SHIP_BY_ID = new Map(SHIPS.map((shipDef) => [shipDef.id, shipDef]));
 
 export const MODULE_RISK_GLYPHS = Object.freeze({
   contraband: Object.freeze({

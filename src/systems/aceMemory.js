@@ -3,7 +3,7 @@
 // Durable lifecycle owner: records named-ace outcomes, schedules director-owned first contacts,
 // spawns only its established promoted-return crews, and emits the station-news seam. It never
 // owns first-contact entities or changes hostility.
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPONS, WEAPON_BY_ID } from '../data/weapons.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import {
   ACE_RAM_PASS_TELEGRAPH_BARK,
@@ -2088,7 +2088,7 @@ export function applyStyleLoadoutToSpec(spec, loadout) {
     const weapons = Array.isArray(spec.data.weapons) ? spec.data.weapons : (spec.data.weapons = []);
     for (const defId of loadout.weapons) {
       if (!defId || weapons.some((entry) => entry && entry.defId === defId)) continue;
-      const base = WEAPONS.find((entry) => entry.id === defId);
+      const base = WEAPON_BY_ID.get(defId);
       if (!base) continue;
       weapons.push({
         ...base,

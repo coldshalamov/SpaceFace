@@ -1,7 +1,7 @@
 // AttackSpec compiler (PQ-133 / CRU-020). Appendix A.4 is the compiled shape.
 // Pure: same weapon + modifiers → same immutable spec + digest. No bus, DOM, or physics.
 
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import {
   ATTACK_TRAIT_BY_ID,
   ATTACK_TRAIT_SCHEMA_VERSION,
@@ -13,7 +13,6 @@ import { describeVolley } from './attackPropagation.js';
 
 export const ATTACK_SPEC_SCHEMA_VERSION = 1;
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 const FNV_OFFSET = 0x811c9dc5;
 const FNV_PRIME = 0x01000193;
 

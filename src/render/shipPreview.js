@@ -7,7 +7,7 @@
 // This is a verification harness, not a shipped feature. It reuses the live renderer/scene/camera
 // exposed on the render system (window.SF.state.render.*) and the public visual factory.
 import * as THREE from 'three';
-import { SHIPS } from '../data/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { MODULES } from '../data/modules.js';
 import { wrapShipWithAuthoredParts } from './partsLibrary.js';
@@ -220,7 +220,7 @@ export async function runShipPreview(SF) {
   ];
   const variantHulls = ['ship_kestrel', 'ship_bastion'];   // a small hull + a warship
   for (const defId of variantHulls) {
-    const shipDef = SHIPS.find((s) => s.id === defId);
+    const shipDef = SHIP_BY_ID.get(defId);
     if (!shipDef) continue;
     const tiers = (shipDef.visuals && shipDef.visuals.tiers) || [{ name: 'Mk.I' }];
     const topTier = tiers[tiers.length - 1];

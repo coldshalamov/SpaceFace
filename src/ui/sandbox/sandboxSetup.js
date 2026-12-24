@@ -16,10 +16,10 @@
 //   3. applySandboxSetup(ctx, config) runs the writers in dependency-safe order.
 
 import { NEW_GAME } from '../../data/newGameDefaults.js';
-import { WEAPONS } from '../../data/weapons.js';
+import { WEAPONS, WEAPON_BY_ID } from '../../data/weapons.js';
 import { MODULES } from '../../data/modules.js';
 import { TECH_NODES } from '../../data/tech.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { FACTION_META } from '../../data/factions.js';
 import { SECTOR_ZONES } from '../../data/sectorZones.js';
 import {
@@ -601,7 +601,7 @@ function autoEquipBestWeapon(ctx) {
   if (!ships || typeof ships.fitModule !== 'function') return;
   const owned = ctx.state.player.ownedShips[ctx.state.player.activeShipIndex];
   if (!owned) return;
-  const shipDef = SHIPS.find((s) => s.id === owned.defId);
+  const shipDef = SHIP_BY_ID.get(owned.defId);
   if (!shipDef) return;
   const slots = buildSlotList(shipDef);
   const firstWeaponIdx = slots.findIndex((s) => s && s.type === 'weapon');
@@ -610,7 +610,7 @@ function autoEquipBestWeapon(ctx) {
   // real fit blocker (slot type/size/budget/tech) so an unsuitable pick is skipped, not forced.
   const inv = ctx.state.player.moduleInventory || [];
   const candidates = inv
-    .map((m) => ({ inst: m, def: WEAPONS.find((w) => w.id === m.defId) }))
+    .map((m) => ({ inst: m, def: WEAPON_BY_ID.get(m.defId) }))
     .filter((c) => c.def)
     .sort((a, b) => (b.def.dps || 0) - (a.def.dps || 0));
   for (const c of candidates) {
@@ -766,7 +766,7 @@ function findEmptySlotFor(ctx, def) {
   const p = ctx.state.player;
   const owned = p.ownedShips[p.activeShipIndex];
   if (!owned || !ships) return -1;
-  const shipDef = SHIPS.find((s) => s.id === owned.defId);
+  const shipDef = SHIP_BY_ID.get(owned.defId);
   if (!shipDef) return -1;
   const slots = buildSlotList(shipDef);
   for (const s of slots) {
@@ -807,7 +807,7 @@ function applyPhysicsLoadout(ctx, loadoutId) {
   if (!loadout || !ships || loadout.itemIds.length === 0) return;
   const p = ctx.state.player;
   const owned = p.ownedShips[p.activeShipIndex];
-  const shipDef = owned && SHIPS.find((item) => item.id === owned.defId);
+  const shipDef = owned && SHIP_BY_ID.get(owned.defId);
   if (!owned || !shipDef) return;
   const slots = buildSlotList(shipDef);
   const RANK = { S: 1, M: 2, L: 3 };

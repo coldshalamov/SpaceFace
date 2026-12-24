@@ -25,15 +25,13 @@
 // browse today; do not describe this as a catalogue-wide sort.
 
 import { numberOr as finite } from '../../core/math.js';
-import { MODULES } from '../../data/modules.js';
-import { WEAPONS } from '../../data/weapons.js';
+import { MODULE_BY_ID } from '../../data/modules.js';
+import { WEAPON_BY_ID } from '../../data/weapons.js';
 import { BOMB_DEFS, BOMB_IDS } from '../../data/bombs.js';
 import { ATTACK_TRAIT_BY_ID } from '../../data/attackTraits.js';
 import { arsenalSentence, arsenalIdentity } from '../../data/arsenalIdentity.js';
 import { formatWeaponShopFigures } from '../../data/gunFamilies.js';
 
-const MODULE_BY_ID = new Map(MODULES.map((def) => [def.id, def]));
-const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 const BOMB_BY_ID = new Map(BOMB_IDS.map((id) => [id, BOMB_DEFS[id]]).filter(([, def]) => def));
 
 /**

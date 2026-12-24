@@ -1,6 +1,6 @@
 // BLACK FLAG identity/custody facts. Owned hulls/fittings stay with ships, money with economy.
 import { hash32 } from '../core/rng.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID as HULLS } from '../data/ships.js';
 import { sanitizeYardPersistence, inspectVessel } from './market.js';
 import { witnessLineOfSight } from '../combat/lineOfSight.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -12,7 +12,6 @@ export function registryOwnerLabel(owner){return ({player:'you',captain_mara_ven
 export const SHIPJACK_VERSION = 1;
 export const SHIPJACK_HANDOFF_RANGE_WU = 115;
 export const SHIPJACK_LIMITS = Object.freeze({ vessels: 96, attempts: 8, receipts: 96, history: 12, claims: 32, terminals: 2048 });
-const HULLS = new Map(SHIPS.map(row => [row.id, row]));
 const TERMINAL = new Set(['destroyed', 'returned', 'sold', 'expired', 'escaped']);
 const PHASES = new Set(['observed', 'probed', 'exposed', 'foothold', 'secured', 'transferring', 'aborted', 'escaped', 'destroyed', 'expired']);
 const plain = value => !!value && typeof value === 'object' && !Array.isArray(value);

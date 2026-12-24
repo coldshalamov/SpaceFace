@@ -3,9 +3,9 @@
 // Pure helpers for the scanner add-on. The system writes the returned payload to
 // entity.data.scanRevealed for UI consumers only; AI/combat never read this.
 import { finite } from '../core/math.js';
-import { SHIPS } from './ships.js';
+import { SHIP_BY_ID } from './ships.js';
 import { pluralWord } from '../core/numberFormat.js';
-import { WEAPONS } from './weapons.js';
+import { WEAPON_BY_ID } from './weapons.js';
 import { weakPointForEntity } from './weakPoints.js';
 import { hash32 } from '../core/rng.js';
 import { fittedModuleDefs, maxFittedModuleMod } from '../core/fittedModules.js';
@@ -19,8 +19,6 @@ export const SCAN_REVEAL_DEEP_RADIUS = 520;
 // retargeted — a stale read must SAY it is old instead of lying in the present tense.
 export const SCAN_REVEAL_CONFIRMED_STALE_S = 240;
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
-const WEAPON_BY_ID = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
 
 function pos2(pos) {
   return { x: finite(pos && pos.x), z: finite(pos && pos.z) };

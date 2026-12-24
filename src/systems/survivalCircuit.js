@@ -12,7 +12,7 @@ import { COMBAT_LAB_ARENAS } from '../data/combatLabSetups.js';
 import { SWARM_BOSS_ROTATION, swarmBossFor } from '../data/swarmMode.js';
 import { promotedPilotIdentity } from '../data/pilotCallsigns.js';
 import { MODULES } from '../data/modules.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID as CIRCUIT_SHIP_BY_ID } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { SWARM_ROOM_LEGENDARIES } from '../data/swarmDraft.js';
 import { buildSlotList, fits } from '../data/rigShelves.js';
@@ -300,7 +300,6 @@ function circuitEventAnswers(stage, wave, revision) {
   ];
 }
 
-const CIRCUIT_SHIP_BY_ID = new Map(SHIPS.map((def) => [def.id, def]));
 const CIRCUIT_SALVAGE_MODULES = Object.freeze([...MODULES]
   .filter((def) => def && typeof def.id === 'string' && !def.intrinsicHull && !def.swarmEarned
     && !def.requiresTech && !def.exclusivity)

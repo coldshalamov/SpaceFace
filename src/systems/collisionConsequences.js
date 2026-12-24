@@ -47,7 +47,7 @@ import {
 import { appendCombatTrace } from '../combat/trace.js';
 import { pilotHas } from '../data/pilotTree.js';
 import { telekinesisDeltaV, telekinesisEligible, telekinesisLevelFor, TELEKINESIS_ORBIT_THROW_BOXES } from '../data/telekinesis.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { resolveGovernedCombatSpeed } from '../core/flight/propulsionCatalog.js';
 import { isRepairCanisterEntity } from '../core/pickupKind.js';
 import { isBilletStrike } from '../data/foundryArenaPlan.js';
@@ -152,7 +152,7 @@ const TEAROFF_SECOND_PIECE_COUNT = 14;
 // OVH-01c1 — the canonical Thump kick for juggernaut_shoulder_check: the medium concussion
 // cannon's authored impulsePerHit (read live so a data retune follows it).
 const PILOT_THUMP_KICK_MOMENTUM = (() => {
-  const def = WEAPONS.find((w) => w && w.id === 'wpn_concussion_cannon_m');
+  const def = WEAPON_BY_ID.get('wpn_concussion_cannon_m');
   return Number.isFinite(def && def.impulsePerHit) ? def.impulsePerHit : 920;
 })();
 

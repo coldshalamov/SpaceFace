@@ -24,11 +24,11 @@
 
 import { mulberry32 } from '../core/rng.js';
 import { MODULES } from './modules.js';
-import { SHIPS } from './ships.js';
+import { SHIP_BY_ID } from './ships.js';
 import { SWARM_DRAFT_OFFERS } from './swarmDraft.js';
 import { isSwarmRelevantDef, swarmCatalogOffers, swarmCategoryFor, swarmFightReason } from './swarmCatalog.js';
 import { SWARM_RULESET } from './swarmMode.js';
-import { WEAPONS } from './weapons.js';
+import { WEAPONS, WEAPON_BY_ID } from './weapons.js';
 import { buildSlotList, fits } from './rigShelves.js';
 import { outfitBudgetForFittings } from '../systems/shipSpec.js';
 
@@ -60,7 +60,6 @@ export function swarmSellPrice(defId) {
   return price == null ? null : Math.floor(price / 2);
 }
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 // Weapons AND modules, so fits and names resolve for gear from either table. The arc's pool is
 // weapons only and reads the same map; a module id it never names simply never comes out of it.
 const FITTING_BY_ID = new Map([
@@ -72,7 +71,6 @@ const FITTING_BY_ID = new Map([
 export function fittingName(defId) {
   return FITTING_BY_ID.get(defId)?.name || null;
 }
-const SHIP_BY_ID = new Map(SHIPS.map((def) => [def.id, def]));
 
 function freezeDeep(value) {
   if (!value || typeof value !== 'object') return value;

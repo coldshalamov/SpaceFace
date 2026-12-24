@@ -1,6 +1,6 @@
 import { numberOr as finite } from '../../core/math.js';
-import { SHIPS } from '../../data/ships.js';
-import { MODULES } from '../../data/modules.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
+import { MODULES, MODULE_BY_ID } from '../../data/modules.js';
 import { TECH_NODES } from '../../data/tech.js';
 import {
   LIVING_HULL_HEAT_SCORCH_MAX,
@@ -14,8 +14,6 @@ import { shipCapabilityVerbs, withArticle } from '../../systems/shipCapabilities
 import { describeTechNodeReadiness } from '../screens/techTree.js';
 import { formatDistance } from '../units.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((shipDef) => [shipDef.id, shipDef]));
-const MODULE_BY_ID = new Map(MODULES.map((moduleDef) => [moduleDef.id, moduleDef]));
 // One plain-words verb per hull-burst type (the type is the build): what the nose does when you press the burst key.
 const BURST_VERB = Object.freeze({
   gravity: 'Throw whatever the nose touches',

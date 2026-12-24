@@ -25,7 +25,7 @@
 import { deepFreeze, defineEncounter } from './catalog.js';
 import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from '../../ai/doctrine.js';
 import { occupantGenerationOf } from '../../core/entity.js';
-import { WEAPONS } from '../weapons.js';
+import { WEAPON_BY_ID } from '../weapons.js';
 import { solveLeadAngle } from '../../combat/leadAngle.js';
 
 export const encounterOrder = 8305;
@@ -104,7 +104,6 @@ function dist(a, b) {
 
 function tick60(now) { return Math.round(now * 60); }
 
-const WEAPON_BY_ID = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
 
 /**
  * Presentation cues in the shape the adapters honour. A bare `presentation:cue`

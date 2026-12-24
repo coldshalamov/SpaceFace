@@ -4,7 +4,7 @@ import { fitCanvas } from '../kit/canvas.js';
 import { dressLampKey } from '../orrery/lampKey.js';
 import { injectRangeLayouts } from '../orrery/rangeLayouts.js';
 import { awardRangeLicence, readRangeLicence, storeRangeLicence, rangeMedalLabel } from '../rangeLicence.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { ENEMY_TYPES , ENEMY_BY_ID } from '../../data/enemies.js';
 import { masslineCounterByHead } from '../../data/masslineCounters.js';
 import { WEAK_POINTS_BY_CLASS } from '../../data/weakPoints.js';
@@ -518,7 +518,6 @@ const DRAWER_LABELS = Object.freeze({ rules: 'Rules', bestiary: 'Bestiary' });
 // moved to src/data/rangeRails.js — stable content the sim side (src/combat/playerDefeat.js)
 // reads without importing a screen. Everything is re-exported below so this module's public
 // surface is unchanged.
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const RAIL_ROWS = RANGE_RAIL_ROWS;
 
 export {

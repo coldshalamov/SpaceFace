@@ -44,10 +44,9 @@ import {
 import { LAWFUL_STATION_FACTIONS } from '../data/factions/index.js';
 import { deedLine } from '../data/deedPhrases.js';
 import { STATION_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { DEED_KINDS, hullPaperDeed } from './deedRecord.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const OVERBORE_ACCEL_KEYS = Object.freeze(['mainAccel', 'maxAccel', 'rcsForwardAccel', 'fieldAccel']);
 const OVERBORE_MIN = 1.05;
 const OVERBORE_MAX = 1.25;

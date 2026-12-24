@@ -11,8 +11,8 @@ export {
 } from './runModifierReads.js';
 import { liveSwarmRun } from '../core/runState.js';
 import { buildSlotList } from '../data/rigShelves.js';
-import { SHIPS } from '../data/ships.js';
-import { WEAPONS } from '../data/weapons.js';
+import { SHIP_BY_ID } from '../data/ships.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { SWARM_FORGE_DMG_MULT, SWARM_FORGE_IMPULSE_MULT } from '../data/swarmMods.js';
 import { syncDerivedPhysicsMass } from '../core/physicsAuthority.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
@@ -21,8 +21,6 @@ import { pilotHas, activePilotRecord } from '../data/pilotTree.js';
 import { SWARM_RANK_MAX, SWARM_RANK_KNOCK_ID, SWARM_RANK_KNOCK_PER_RANK, SWARM_RANK_PLATING_ID, SWARM_PLATING_HEAVY_RANK, pilotRankIn, swarmRunRank } from '../data/swarmRanks.js';
 import { adventureFittedRank } from '../data/pilotAdventure.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
-const WEAPON_BY_ID = new Map(WEAPONS.map((def) => [def.id, def]));
 
 // The one Swarm run gate lives in runState; re-exported for existing importers.
 export { liveSwarmRun };

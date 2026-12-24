@@ -22,7 +22,7 @@
 // decloaked with a full charge — noted in the ledger). Fitted-module detection reads the
 // owned-ship fittings directly so ships.js's derived shape stays untouched.
 import { finite, positive } from '../core/math.js';
-import { MODULES } from '../data/modules.js';
+import { MODULE_BY_ID } from '../data/modules.js';
 import { indexedShipLikeOrEntitiesScan } from '../world/livingWorldViews.js';
 import { pilotHas } from '../data/pilotTree.js';
 
@@ -39,7 +39,6 @@ const CLOAK_SCAN_BURN_RADIUS = 4200; // the player's ring blooms past sensor env
 const SCAN_PULSE_RADIUS_WU = 1200;   // mirrors scanner.js NEAR_SCAN_RADIUS; payload.radius wins
                                      // when the event grows the field
 
-const MODULE_BY_ID = new Map(MODULES.map((m) => [m.id, m]));
 
 // --- The Stealth branch (Pilot Tree, progression lead 2026-11-20) -----------------------------
 // ghost_cloak is the branch's root: it gives the ship a cloak on V with no module fitted (about

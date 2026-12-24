@@ -21,7 +21,7 @@ import { deliverPhysicalImpulse, queryPhysicalBodies } from '../combat/physicalE
 import { queryLane } from '../core/entityQuery.js';
 import { isAnchoredPhysicalBody } from '../core/physicalResponse.js';
 import { solveLeadAngle } from '../combat/leadAngle.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { spendSwarmCallin, swarmCallinById, swarmCallinCount, swarmCallinPile } from '../data/swarmDraft.js';
 import { runLifetime } from './runSession.js';
 import { makeShipEntitySpec } from './ships.js';
@@ -51,7 +51,7 @@ export const LANCE_DAMAGE = 70;
 /** What each called gun fires: one round at the nearest thing, on its own beat (sim ticks). */
 export const ALLY_RANGE_WU = 320;
 const ALLY_BEAT = Object.freeze({ turret_drop: 9, drone_wing: 24 });
-const ALLY_GUN = WEAPONS.find((row) => row.id === 'wpn_autocannon_s');
+const ALLY_GUN = WEAPON_BY_ID.get('wpn_autocannon_s');
 const ALLY_MOUNT = Object.freeze({ defId: ALLY_GUN.id, slotIndex: 0, damageType: 'kinetic',
   dmg: ALLY_GUN.dmg, projSpeed: ALLY_GUN.projSpeed, range: ALLY_RANGE_WU });
 /** The dome: how long the planted wall holds, and the rim the pack is stopped at. */

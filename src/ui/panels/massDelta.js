@@ -3,8 +3,8 @@
 // Pure before/after fitting readout. It splices a candidate fitting, calls the
 // shipped getDerivedStats path for both sides, and reports the handling deltas a
 // fitting UI can render later.
-import { MODULES } from '../../data/modules.js';
-import { SHIPS } from '../../data/ships.js';
+import { MODULE_BY_ID } from '../../data/modules.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { buildSlotList, fits } from '../../data/rigShelves.js';
 import { getDerivedStats } from '../../systems/shipSpec.js';
 import { estimateBrakingSolution } from '../../core/flight/flightTelemetry.js';
@@ -27,8 +27,6 @@ export const MASS_DELTA_METRICS = Object.freeze([
   Object.freeze({ id: 'massRatio', label: 'Mass ratio', source: 'derived.mass/baseMass', unit: 'raw', basis: 'fit', verbDown: 'lighter', verbUp: 'heavier' }),
 ]);
 
-const MODULE_BY_ID = new Map(MODULES.map((moduleDef) => [moduleDef.id, moduleDef]));
-const SHIP_BY_ID = new Map(SHIPS.map((shipDef) => [shipDef.id, shipDef]));
 
 export function spliceCandidateFitting(shipId, beforeFittings = [], candidate = {}) {
   const shipDef = SHIP_BY_ID.get(shipId);

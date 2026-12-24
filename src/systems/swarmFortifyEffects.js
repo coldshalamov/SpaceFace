@@ -2,12 +2,11 @@ import { positive } from '../core/math.js';
 import { swarmPilotHasActed } from './swarmSafety.js';
 import { solveLeadAngle } from '../combat/leadAngle.js';
 import { SWARM_FORTIFY_SCHEMA_VERSION, swarmFortifyDevice } from '../data/swarmFortify.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID as FORTIFY_WEAPON_BY_ID } from '../data/weapons.js';
 import { buildWeaponDamagePacket } from './weapons.js';
 import { isHostileToPlayer } from './scanner.js';
 import { queryLane } from '../core/entityQuery.js';
 
-const FORTIFY_WEAPON_BY_ID = new Map(WEAPONS.map((weapon) => [weapon.id, weapon]));
 const MAX_TESLA_TARGETS_PER_SWEEP = 4;
 const TESLA_BEAM_RADIUS = 4;
 

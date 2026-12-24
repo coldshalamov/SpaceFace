@@ -27,7 +27,7 @@ import { SAUCER_ID, saucerFittingRefusal, SAUCER_BRIEF, SAUCER_WEAPON_SLOTS } fr
 import { liveSurvivalRun } from '../core/runState.js';
 import { runLifetime } from './runSession.js';
 import { MODULES } from '../data/modules.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIPS, SHIP_BY_ID as SHIP_DEF_BY_ID } from '../data/ships.js';
 import {
   SURVIVAL_DRAFT_CHOICES,
   auditDraftCatalog,
@@ -95,7 +95,6 @@ const MODULE_DEF_BY_ID = new Map([
   ...MODULES.map((def) => [def.id, def]),
   ...WEAPONS.map((def) => [def.id, def]),
 ]);
-const SHIP_DEF_BY_ID = new Map(SHIPS.map((def) => [def.id, def]));
 
 function heldDefIds(state) {
   const held = new Set();

@@ -15,7 +15,7 @@ import { isTextEntryTarget } from '../../input/textEntry.js';
 import { COMBAT_LAB_ARENAS, COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { todayRankedRuns } from '../../chronicler/recordsWall.js';
-import { SHIPS } from '../../data/ships.js';
+import { SHIP_BY_ID } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
 
 import {
@@ -1357,7 +1357,7 @@ export const crucibleScreen = {
       const hullPick = typeof starterId === 'string' && starterId.startsWith('hull:')
         ? starterId.slice(5)
         : null;
-      const hullShip = hullPick ? SHIPS.find((s) => s.id === hullPick) : null;
+      const hullShip = hullPick ? SHIP_BY_ID.get(hullPick) : null;
       if (hullShip) {
         delete hullSentence.dataset.kind;
         const name = entityLabel('hull:' + hullShip.id) || hullShip.name;
@@ -4015,7 +4015,7 @@ function revealInLedger(node) {
 export function swarmBuildReceipt(result) {
   if (result?.ruleset !== SWARM_RULESET || !result.outcome || !result.swarmBuild) return null;
   const { hullId, nodes } = result.swarmBuild;
-  const hull = SHIPS.find(ship => ship.id === hullId)?.name;
+  const hull = SHIP_BY_ID.get(hullId)?.name;
   const room = survivalArenaById(result.arenaId)?.label;
   const round = runOverRound(result);
   if (!hull || !room || !Number.isInteger(round) || round < 1 || !Array.isArray(nodes)) return null;
@@ -4316,7 +4316,7 @@ function bindRunOverConfirm(screenDef, rootEl, ctx, button) {
 function appendAgainFace(button, result) {
   const setup = lastCrucibleSetup();
   const arenaName = ARENA_DESCRIPTIONS[result?.arenaId]?.[0] || ARENA_DESCRIPTIONS[setup?.arenaId]?.[0];
-  const hull = SHIPS.find(ship => ship.id === setup?.hullId)?.name;
+  const hull = SHIP_BY_ID.get(setup?.hullId)?.name;
   const difficulty = setup?.swarmStake && swarmStakeFor(setup.swarmStake).label;
   const threats = normalizeThreatIds(setup?.swarmThreats).map(id => SWARM_THREAT_BY_ID[id].name);
   const info = [arenaName, hull, difficulty, ...threats].filter(Boolean);
@@ -4990,7 +4990,7 @@ export const crucibleResultsScreen = {
     const player = ctx?.state?.player;
     const ship = Array.isArray(player?.ownedShips) ? player.ownedShips[player.activeShipIndex || 0] : null;
     const hullId = result.swarmBuild?.hullId || result.openingEquipment?.hullId || ship?.defId || lastCrucibleSetup()?.hullId || null;
-    const hullName = (SHIPS.find((s) => s.id === hullId) || {}).name || null;
+    const hullName = (SHIP_BY_ID.get(hullId) || {}).name || null;
     // The build, as ONE sentence (fh2-x-title-and-run-over): the ranked commitment's name,
     // when one is held, ahead of the hull, its gun and the branches — each said once. It is
     // a sentence to read, not a button (FND-PLAY-BETWEEN-RUNS deleted the read-only tree

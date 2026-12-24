@@ -77,7 +77,7 @@ import { normalizeModuleProvenance } from '../../../data/lineProgression.js';
 import { hullNameForOwnedShip, SHIP_NAME_MAX } from '../../../data/hullIdentity.js';
 import { buildParkedHoldModel } from '../../navigation/cargoDeck.js';
 import { forwardAccelFor, governedFightSpeedFor, travelSpeedFor, turnRecordText } from '../../../systems/shipCapabilities.js';
-import { SHIPS } from '../../../data/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../../../data/ships.js';
 import { adventureRigShelf } from '../../../data/rigShelves.js';
 import { techDisplayName } from '../../../data/tech.js';
 import { describeHullRole } from '../../../data/shipRoleLattice.js';
@@ -147,7 +147,6 @@ import { applyFirstHourDefaults } from '../../../data/firstHourProfileKeys.js';
 import { requestUiFrame, cancelUiFrame } from '../../uiFrameClock.js';
 
 
-const SHIP_BY_ID = new Map(SHIPS.map((s) => [s.id, s]));
 export function shipworksHullName(defId) {
   return SHIP_BY_ID.get(defId)?.name || 'Unidentified hull';
 }

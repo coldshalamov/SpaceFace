@@ -19,8 +19,8 @@
 
 import { numberOr as finite } from '../core/math.js';
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
-import { MODULES } from '../data/modules.js';
-import { SHIPS } from '../data/ships.js';
+import { MODULE_BY_ID } from '../data/modules.js';
+import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
 import { HULL_DRIVE_ACCEL_MASS_EXPONENT, massLoadFactor } from './shipSpec.js';
 import { PLAYER_TRANSLATION_RESPONSIVENESS, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsionKernel.js';
@@ -31,8 +31,6 @@ import {
 } from '../combat/impulseKernel.js';
 import { effectiveTetherBreak } from '../combat/attachments.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((row) => [row.id, row]));
-const MODULE_BY_ID = new Map(MODULES.map((row) => [row.id, row]));
 const ATTACHMENT_BY_ID = new Map(ATTACHMENT_DEFS.map((row) => [row.id, row]));
 
 /** The player's Massline is the standard tether (src/systems/tetherGameplay.js). */

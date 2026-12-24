@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { releaseStaticBatchGeometryForObject } from './staticBatchGeometryCache.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIPS, SHIP_BY_ID } from '../data/ships.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { WEAPONS } from '../data/weapons.js';
@@ -59,7 +59,6 @@ import { createCanonicalShaderWarmupGroup } from './canonicalMaterials.js';
 import { createStatusMatterPrewarmGroup } from './vfx/statusMatterVfx.js';
 import { createFireHazardPrewarmGroup } from './vfx/hazardFireVfx.js';
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
 const COMPILE_GRID_SPACING = 92;
 export const POINT_LIGHT_BUDGET_STAGING_NAME = 'SF_Precompile_EventLight_Staging';
 const compiledShipKeysByRenderer = new WeakMap();
