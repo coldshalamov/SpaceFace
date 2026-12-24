@@ -1865,8 +1865,7 @@ export class Sg02DynamicBodyOwner {
     let yawRate;
     let material;
     let proxyManifest;
-    let poolGeo;
-    let poolKey;
+    let poolGeo, poolKey, canSleep;
     // FLOOR-GRAVITY-1: under an arena floor law a loose body is a free 3D rigid body that falls to
     // the floor. Craft keep their plane and use a height-bounded keel for loose bodies.
     const law = this._floorLaw;
@@ -1881,12 +1880,11 @@ export class Sg02DynamicBodyOwner {
       floorBody = law !== null && floorLawLooseEligible(this, law, entity, spec, material);
       keel = law !== null && !floorBody && spec.dynamic === true && !material.ghost
         && (entity.type === 'ship' || entity.type === 'drone');
-    // The retired-body pool covers every single-collider dynamic mint, ghost or solid. A
-    // pool hit skips the createRigidBody + createCollider WASM burst entirely; a pool miss
-    // still mints, but only while the per-sync budget has room. Deferral returns BEFORE any
-    // entity.pos writeback — the authored pose is retried with the next sync's nudge pass.
-      poolGeo = floorBody || keel ? null : poolGeometryFor(plugins, entity, spec, proxyManifest, preparation);
-      poolKey = poolGeo ? this._bodyPoolKey(entity, spec, material, poolGeo) : null;
+      // A reusable body and its fresh twin must share the exact collider and sleep policy.
+      canSleep = spec.dynamic === true && (floorBody || mayRapierIslandSleep(entity, spec));
+      poolGeo = spec.dynamic === true && !floorBody && !keel && !proxyManifest
+        && !preparation && !plugins.requiresFreshBody(entity) ? simpleColliderGeometry(entity, spec) : null;
+      poolKey = poolGeo ? this._bodyPoolKey(entity, spec, material, poolGeo, canSleep) : null;
     } catch (error) {
       // Nothing above has entered the native world. Unless the WASM module itself trapped,
       // this is one malformed body/spec/proxy input: mark it entity-local so the caller's
@@ -1896,11 +1894,10 @@ export class Sg02DynamicBodyOwner {
     }
     let posX = local.x;
     const posZ = local.z;
-    if (poolKey == null || !this._hasPooledBody(poolKey)) {
-      if (this._mintBudget != null) {
-        if (this._mintBudget <= 0 && options && options.budgeted === true) return BODY_MINT_DEFERRED;
-        if (this._mintBudget > 0) this._mintBudget--;
-      }
+    // Defer before the nudge writes a pose. Pooled bodies cost no native allocation.
+    if (this._mintBudget != null && !this._retiredBodyPool.get(poolKey)?.length) {
+      if (this._mintBudget <= 0 && options?.budgeted) return BODY_MINT_DEFERRED;
+      if (this._mintBudget > 0) this._mintBudget--;
     }
     // Coincident-center guard (see COINCIDENT_SPAWN_* above). Ghost-material bodies skip the
     // ladder entirely: their collision groups join no contact pairs and a projectile's swept
@@ -1929,58 +1926,50 @@ export class Sg02DynamicBodyOwner {
     const wall = !spec.dynamic && !floorBody && !recovery && !preparation
       && !entity.physicsBody?.anchorRecoil && isFixedRoomWall(entity);
     const room = wall && this._fixedRoom;
+    // Room walls and reused bodies already have native storage. Build descriptions only
+    // for bodies that will actually be inserted into the world.
+    const pooled = poolKey ? this._takePooledBody(poolKey) : null;
     let desc;
-    try {
-      if (wall) {
-        if (!room) desc = R.RigidBodyDesc.fixed().setTranslation(posX, 0, posZ);
-      } else if (floorBody) {
-        desc = R.RigidBodyDesc.dynamic()
-          .setTranslation(posX, floorSpawnY(entity, law, spec), posZ)
-          .setRotation(floorSpawnQuat(entity))
-          .setLinvel(vel.x, finite(vel.y), vel.z)
-          .setAngvel({ x: 0, y: -yawRate, z: 0 })
-          .setCcdEnabled(true)
-          .setCanSleep(true)
-          .setAngularDamping(law.angularDamping)
-          .setLinearDamping(law.linearDamping)
-          .setAdditionalMassProperties(spec.mass, vector3(spec.centerOfMass), floorBodyInertia(entity, spec), { x: 0, y: 0, z: 0, w: 1 });
-      } else {
-      desc = (spec.dynamic ? R.RigidBodyDesc.dynamic() : entity.physicsBody?.anchorRecoil ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed())
-        .setTranslation(posX, 0, posZ)
-        .setRotation(quatFromYaw(finite(entity.rot)))
-        .setLinvel(vel.x, 0, vel.z)
-        .setAngvel({ x: 0, y: -yawRate, z: 0 })
-        .enabledTranslations(true, false, true)
-        .enabledRotations(false, true, false)
-        .setCcdEnabled(!!spec.ccd);
-      if (spec.dynamic && typeof desc.setCanSleep === 'function') {
-        desc.setCanSleep(mayRapierIslandSleep(entity, spec));
+    if (!room && !pooled) {
+      try {
+        if (wall) {
+          desc = R.RigidBodyDesc.fixed().setTranslation(posX, 0, posZ);
+        } else if (floorBody) {
+          desc = R.RigidBodyDesc.dynamic()
+            .setTranslation(posX, floorSpawnY(entity, law, spec), posZ)
+            .setRotation(floorSpawnQuat(entity))
+            .setLinvel(vel.x, finite(vel.y), vel.z)
+            .setAngvel({ x: 0, y: -yawRate, z: 0 })
+            .setCcdEnabled(true)
+            .setCanSleep(true)
+            .setAngularDamping(law.angularDamping)
+            .setLinearDamping(law.linearDamping)
+            .setAdditionalMassProperties(spec.mass, vector3(spec.centerOfMass), floorBodyInertia(entity, spec), { x: 0, y: 0, z: 0, w: 1 });
+        } else {
+          desc = spec.dynamic ? R.RigidBodyDesc.dynamic()
+            : entity.physicsBody?.anchorRecoil ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.fixed();
+          desc.setTranslation(posX, 0, posZ)
+            .setRotation(quatFromYaw(finite(entity.rot)))
+            .setLinvel(vel.x, 0, vel.z)
+            .setAngvel({ x: 0, y: -yawRate, z: 0 })
+            .enabledTranslations(true, false, true)
+            .enabledRotations(false, true, false)
+            .setCcdEnabled(!!spec.ccd);
+          if (spec.dynamic) {
+            desc.setCanSleep?.(canSleep);
+            if (material.angularDamping > 0) desc.setAngularDamping?.(material.angularDamping);
+            desc.setAdditionalMassProperties?.(spec.mass, vector3(spec.centerOfMass),
+              { x: 1, y: spec.inertiaY, z: 1 }, { x: 0, y: 0, z: 0, w: 1 });
+          }
+        }
+      } catch (error) {
+        // A desc can allocate binding-side storage, but it is not inserted into the world and
+        // cannot tear solver state. Non-trap failures here are still one bad body description.
+        if (!isNativeModuleTrap(error)) markIsolatedNativeAllocationFailure(error);
+        throw error;
       }
-      if (spec.dynamic && material.angularDamping > 0 && typeof desc.setAngularDamping === 'function') {
-        desc.setAngularDamping(material.angularDamping);
-      }
-      if (spec.dynamic && typeof desc.setAdditionalMassProperties === 'function') {
-        desc.setAdditionalMassProperties(
-          spec.mass,
-          vector3(spec.centerOfMass),
-          { x: 1, y: spec.inertiaY, z: 1 },
-          { x: 0, y: 0, z: 0, w: 1 },
-        );
-      }
-      }
-    } catch (error) {
-      // A desc can allocate binding-side storage, but it is not inserted into the world and
-      // cannot tear solver state. Non-trap failures here are still one bad body description.
-      if (!isNativeModuleTrap(error)) markIsolatedNativeAllocationFailure(error);
-      throw error;
     }
 
-    // A retired body is interchangeable with a fresh one at the same collider contract —
-    // the pose/velocity reset below restores the exact creation-desc state, and with zero
-    // gravity and retire-time normalization the motion is identical. Ghost bodies were the
-    // original case (no contact pairs at all); single-collider solid debris reuses the same
-    // machinery with groups/material/geometry all bound into the pool key.
-    const pooled = poolKey && !wall ? this._takePooledBody(poolKey) : null;
     const mount = wall ? { x: posX, z: posZ, yaw: finite(entity.rot), spines: [] } : null;
     let body;
     let colliders;
@@ -1994,7 +1983,7 @@ export class Sg02DynamicBodyOwner {
         setBodyLinvel(body, { x: vel.x, y: 0, z: vel.z }, true);
         setBodyAngvel(body, { x: 0, y: -yawRate, z: 0 }, true);
         body.setEnabled(true);
-        this._conformPooledBody(pooled, spec, poolGeo);
+        this._conformPooledBody(pooled, poolGeo);
       } else {
         assertConstructionCurrent();
         try {
@@ -2011,10 +2000,12 @@ export class Sg02DynamicBodyOwner {
           colliderDescs = [buildFloorBodyColliderDesc(this.RAPIER, entity, spec, material, law, this.captureContactImpacts)];
         } else if (proxyManifest) {
           colliderDescs = buildCompoundProxyColliderDescs(this.RAPIER, entity, proxyManifest, material, spec, this.captureContactImpacts, this.world.integrationParameters);
-        } else if (spec.shape === 'capsule' || (!spec.shape && (entity.type === 'ship' || entity.type === 'drone'))) {
-          colliderDescs = [buildCraftCapsuleColliderDesc(this.RAPIER, entity, spec, material, this.captureContactImpacts)];
         } else {
-          colliderDescs = [buildBallColliderDesc(this.RAPIER, spec, material, this.captureContactImpacts, entity)];
+          const geo = poolGeo || simpleColliderGeometry(entity, spec);
+          const shape = geo.kind === 'ball' ? R.ColliderDesc.ball(geo.radius)
+            : R.ColliderDesc.capsule(geo.halfHeight, geo.capRadius)
+              .setTranslation(geo.comX, 0, geo.comZ).setRotation(capsulePlanarQuat(1, 0));
+          colliderDescs = [dressCollider(R, shape, entity, spec, material, this.captureContactImpacts)];
         }
         if (keel) colliderDescs.push(buildKeelColliderDesc(this.RAPIER, entity, spec, material, law, this.captureContactImpacts));
         colliders = [];
@@ -2062,7 +2053,7 @@ export class Sg02DynamicBodyOwner {
       const dormantOre = entity.type === 'asteroid' && entity.data?.fieldId != null
         && entity.activity?.simTier === SIM_TIER.S3_DORMANT && !entity.data.physicalBreakup;
       if (!floorBody && !replacing && !options?.replacing && !entity.flags?.noInterp
-        && entity.physicsSleeping === true && mayRapierIslandSleep(entity, spec)
+        && entity.physicsSleeping === true && canSleep
         && vel.x === 0 && vel.z === 0 && (yawRate === 0 || dormantOre)
         && typeof body.sleep === 'function') {
         sleepBody(body);
@@ -2110,7 +2101,7 @@ export class Sg02DynamicBodyOwner {
       // updated in place when an explicitly articulated compound changes its local pose.
       mount,
       coincidentSpines: mount ? mount.spines : preparation ? plugins.custody.spines(preparation) : colliders.map(coincidentSpineForCollider),
-      _createdCanSleep: spec.dynamic === true && (floorBody || mayRapierIslandSleep(entity, spec) === true),
+      _createdCanSleep: canSleep,
       floorBody,
       _floorPrevVy: 0,
       _floorRiseAllow: 0,
@@ -2557,11 +2548,6 @@ export class Sg02DynamicBodyOwner {
     }
   }
 
-  _hasPooledBody(key) {
-    const bucket = this._retiredBodyPool.get(key);
-    return !!(bucket && bucket.length);
-  }
-
   _takePooledBody(key) {
     const bucket = this._retiredBodyPool.get(key);
     if (!bucket || !bucket.length) return null;
@@ -2593,10 +2579,10 @@ export class Sg02DynamicBodyOwner {
   // geometry, collision groups, material identity, and the two body flags with no runtime
   // setter (canSleep is desc-only; authored ccd is restored at retirement). Mass, inertia,
   // contact overrides and pose/velocity are re-asserted per reuse and stay OUT of the key.
-  _bodyPoolKey(entity, spec, material, geo) {
+  _bodyPoolKey(entity, spec, material, geo, sleepEligible) {
     const groups = computeCollisionGroups(entity, spec, material);
     const matId = this._poolMaterialId(material);
-    const canSleep = mayRapierIslandSleep(entity, spec) ? 1 : 0;
+    const canSleep = sleepEligible ? 1 : 0;
     const ccd = spec.ccd ? 1 : 0;
     if (geo.kind === 'cap') {
       return `cap|${bodyPoolBucket(this, geo.capRadius)}|${bodyPoolBucket(this, geo.halfHeight)}|${geo.comX}|${geo.comZ}|${groups}|${matId}|${canSleep}|${ccd}`;
@@ -2627,7 +2613,7 @@ export class Sg02DynamicBodyOwner {
   // and a bucket-quantized entry may need its exact authored dims re-asserted on the collider.
   // Runs after setEnabled(true): a wake call on a disabled body is a no-op in some compat
   // builds, and a fresh desc is always awake.
-  _conformPooledBody(pooled, spec, geo) {
+  _conformPooledBody(pooled, geo) {
     const body = pooled.body;
     if (typeof body.wakeUp === 'function') wakeBody(body);
     const stored = pooled.geo;
@@ -3433,10 +3419,8 @@ function bodyPoolBucket(owner, value) {
   return Math.round(value / BODY_POOL_RADIUS_QUANTUM);
 }
 
-// The single-collider geometry a fresh mint would build, mirroring the collider-desc
-// selection in _createRecord. Multi-collider classes (compound proxies) are rejected by
-// the caller's proxyManifest check, so only the ball and craft-capsule paths remain.
-function pooledColliderGeometry(entity, spec) {
+// One geometry contract for both fresh colliders and pool conformance.
+function simpleColliderGeometry(entity, spec) {
   if (spec.shape === 'capsule' || (!spec.shape && (entity.type === 'ship' || entity.type === 'drone'))) {
     const proportions = resolveCraftProportions(entity, spec);
     const ref = positive(spec && spec.radius, positive(entity && entity.radius, 14));
@@ -3452,15 +3436,6 @@ function pooledColliderGeometry(entity, spec) {
     };
   }
   return { kind: 'ball', radius: spec.radius };
-}
-
-// Pool eligibility: dynamic, single-collider, and built by the ordinary desc path. Orchard
-// frames/pods and workfleet-articulated bodies carry post-mint collider mutation the pool
-// cannot replay, so they mint fresh (and retire by removal, not reuse).
-function poolGeometryFor(plugins, entity, spec, proxyManifest, preparation) {
-  if (!spec || spec.dynamic !== true || proxyManifest || preparation) return null;
-  if (plugins.requiresFreshBody(entity)) return null;
-  return pooledColliderGeometry(entity, spec);
 }
 
 export {
@@ -3568,40 +3543,6 @@ function pointHitsCoincidentWindow(rec, partnerX, partnerZ, posX, posZ) {
   return false;
 }
 
-function buildCraftCapsuleColliderDesc(R, entity, spec, material, captureContactImpacts = true) {
-  const proportions = resolveCraftProportions(entity, spec);
-  const R_ref = positive(spec && spec.radius, positive(entity && entity.radius, 14));
-  const length = Math.max(0.1, positive(proportions && proportions.length, 1.35) * R_ref);
-  const halfWidth = Math.max(0.1, positive(proportions && proportions.halfWidth, 0.42) * R_ref);
-  const capRadius = halfWidth;
-  const halfHeight = Math.max(0, (length * 0.5) - capRadius);
-  const com = (spec && spec.centerOfMass) || {};
-  const comX = finite(com.x, 0);
-  const comZ = finite(com.z, 0);
-
-  const colliderDesc = R.ColliderDesc.capsule(halfHeight, capRadius)
-    .setTranslation(comX, 0, comZ)
-    .setRotation(capsulePlanarQuat(1, 0))
-    .setDensity(0);
-  applyColliderContactMaterial(R, colliderDesc, material);
-
-  if (typeof colliderDesc.setCollisionGroups === 'function') {
-    colliderDesc.setCollisionGroups(computeCollisionGroups(entity, spec, material));
-  }
-  if (captureContactImpacts) configureContactEvents(R, colliderDesc, material);
-  return colliderDesc;
-}
-
-function buildBallColliderDesc(R, spec, material, captureContactImpacts = true, entity = null) {
-  const colliderDesc = R.ColliderDesc.ball(spec.radius).setDensity(0);
-  applyColliderContactMaterial(R, colliderDesc, material);
-  if (typeof colliderDesc.setCollisionGroups === 'function') {
-    colliderDesc.setCollisionGroups(computeCollisionGroups(entity, spec, material));
-  }
-  if (captureContactImpacts) configureContactEvents(R, colliderDesc, material);
-  return colliderDesc;
-}
-
 function convexPrismDesc(R, verts, scale, parameters) {
   const halfY = planarProxyPrismHalfHeight(verts, scale, parameters);
   const points = new Float32Array(verts.length * 6);
@@ -3619,7 +3560,7 @@ function convexPrismDesc(R, verts, scale, parameters) {
   return R.ColliderDesc.convexHull(points);
 }
 
-function dressProxyColliderDesc(R, desc, entity, spec, material, captureContactImpacts) {
+function dressCollider(R, desc, entity, spec, material, captureContactImpacts) {
   desc.setDensity(0);
   applyColliderContactMaterial(R, desc, material);
   if (typeof desc.setCollisionGroups === 'function') {
@@ -3666,13 +3607,13 @@ function buildCompoundProxyColliderDescs(R, entity, manifest, material, spec, ca
         throw new Error(`Invalid authored convex part: ${manifest.id}/${part?.id}`);
       const desc = convexPrismDesc(R, part.points, scale, parameters);
       if (!desc) throw new Error(`Degenerate authored convex part: ${manifest.id}/${part.id}`);
-      return dressProxyColliderDesc(R, desc, entity, spec, material, captureContactImpacts);
+      return dressCollider(R, desc, entity, spec, material, captureContactImpacts);
     });
   }
   if (Array.isArray(manifest.compactHull) && manifest.compactHull.length >= 3 && hasConvexHull) {
     const hullDesc = convexPrismDesc(R, manifest.compactHull, scale, parameters);
     if (hullDesc) {
-      return [dressProxyColliderDesc(R, hullDesc, entity, spec, material, captureContactImpacts)];
+      return [dressCollider(R, hullDesc, entity, spec, material, captureContactImpacts)];
     }
   }
   if (Array.isArray(manifest.planarPolygon)
@@ -3690,7 +3631,7 @@ function buildCompoundProxyColliderDescs(R, entity, manifest, material, spec, ca
       descs.push(desc);
     }
     if (ok && descs.length) {
-      for (const desc of descs) dressProxyColliderDesc(R, desc, entity, spec, material, captureContactImpacts);
+      for (const desc of descs) dressCollider(R, desc, entity, spec, material, captureContactImpacts);
       return descs;
     }
   }
@@ -3723,17 +3664,10 @@ function buildCompoundProxyColliderDescs(R, entity, manifest, material, spec, ca
         .setTranslation(primitive.x * scale, 0, primitive.z * scale)
         .setRotation(quatFromYaw(finite(primitive.angleDeg) * (Math.PI / 180)));
     }
-    if (!desc) continue;
-    desc.setDensity(0);
-    applyColliderContactMaterial(R, desc, material);
-    if (typeof desc.setCollisionGroups === 'function') {
-      desc.setCollisionGroups(computeCollisionGroups(entity, spec, material));
-    }
-    if (captureContactImpacts) configureContactEvents(R, desc, material);
-    descs.push(desc);
+    if (desc) descs.push(dressCollider(R, desc, entity, spec, material, captureContactImpacts));
   }
-  // Fail-closed: a malformed manifest must not remove collision — fall back to the legacy ball.
-  if (!descs.length) return [buildBallColliderDesc(R, spec, material, captureContactImpacts, entity)];
+  // Empty primitive sets retain a solid fallback.
+  if (!descs.length) descs.push(dressCollider(R, R.ColliderDesc.ball(spec.radius), entity, spec, material, captureContactImpacts));
   return descs;
 }
 
