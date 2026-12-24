@@ -128,8 +128,7 @@ import { EVENT_LIGHT_BUDGET } from './dynamicLightPool.js';
 export { EVENT_LIGHT_TRANSIENT_RESERVE } from './dynamicLightPool.js';
 import {
   collectStatusAttachedVictims,
-  planStatusAttachedEmit,
-  statusAttachedAccessibility,
+  statusAttachedCadence,
 } from './statusAttachedVfx.js';
 import { planPlayerShieldSplash } from './weapons/playerSurfaceSplash.js';
 import { addShieldContact } from './weapons/shieldContacts.js';
@@ -13788,7 +13787,6 @@ export const vfx = {
       && nowS >= this._statusAttachedFarFrom && nowS < this._statusAttachedFarUntil) {
       return;
     }
-    const acc = statusAttachedAccessibility(this.state.settings);
     const victims = collectStatusAttachedVictims(this.state, this._statusAttachedVictims);
     const live = this._statusAttachedLive || (this._statusAttachedLive = new Set());
     live.clear();
@@ -13797,7 +13795,6 @@ export const vfx = {
     const drawWu = this._tableVfxDrawWu || tableVfxDrawWuFromState(this.state);
     const draw2 = drawWu * drawWu;
     let inRange = 0;
-    this._spawnFlashAccessibilityBypass = true;
     for (let i = 0; i < victims.length; i++) {
       const victim = victims[i];
       // Beyond the draw range the residue would only be drawn off screen: no cadence, no slot.
@@ -13805,18 +13802,14 @@ export const vfx = {
       inRange++;
       const key = victim.key;
       live.add(key);
-      const plan = planStatusAttachedEmit(victim, cd.get(key) || 0, acc, frameDt);
+      const plan = statusAttachedCadence(victim, cd.get(key) || 0, frameDt);
       cd.set(key, plan.nextCadenceAgeS);
       if (!plan.emit) continue;
       this._ensureStatusMatterVfx()?.touchStatus(victim, this.state);
     }
-    this._spawnFlashAccessibilityBypass = false;
-    const stale = this._statusAttachedStale || (this._statusAttachedStale = []);
-    stale.length = 0;
-    for (const key of cd.keys()) {
-      if (!live.has(key)) stale.push(key);
+    if (cd.size > live.size) {
+      for (const key of cd.keys()) if (!live.has(key)) cd.delete(key);
     }
-    for (let i = 0; i < stale.length; i++) cd.delete(stale[i]);
     if (victims.length === 0 && cd.size === 0) {
       this._statusAttachedQuietEmpty = true;
       this._statusAttachedQuietSeq = pendingSeq;

@@ -316,10 +316,7 @@ export function createTransientSpriteMethods({
     ) {
       if (getLoadSession(this.state?.render)?.holds.vfxFrozen === true) return null;
       if (!this._scene) return null;
-      // Status-attached marks arrive pre-scaled by their own accessibility plan and life-clipped to
-      // the owning status; a second pass here would double-dim them and clamp short-lived marks'
-      // life UP past the status owner (flashMinLife), so they spawn with the bypass raised.
-      if ((kind === SPR_FLASH || kind === SPR_COMBUSTION) && !this._spawnFlashAccessibilityBypass) {
+      if (kind === SPR_FLASH || kind === SPR_COMBUSTION) {
         // A reduced harness may construct this owner without init(); keep the first flash
         // from dereferencing a missing pooled scratch.
         const authored = this._flashAccessibilityScratch
