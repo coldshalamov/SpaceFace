@@ -990,6 +990,24 @@ function callin(events, holdFrames) {
   };
 }
 
+/** A crowd ploughed through: a dozen kills of mixed kinds around the pilot and one big haul let go. The live ships of the
+ *  replay stay in the picture, so it also shows whether they read against the painted deck. */
+function painted(holdFrames) {
+  return ({ state, spawn }) => {
+    const pl = state.entities.get(state.playerId), kinds = ['wasp_swarmer', 'reaver_pirate', 'bruiser_brawler', 'choir_zealot', 'detonator_dart', 'tether_control_raider'];
+    const events = [];
+    for (let i = 0; i < 13; i++) {
+      const a = i * 2.4, r = 40 + i * 13, x = pl.pos.x + Math.cos(a) * r * 1.35, z = pl.pos.z + Math.sin(a) * r * 0.8;
+      // The body stands far off; only its kind and its colour are wanted here.
+      const e = spawn({ ...makeEnemySpawnSpec(kinds[i % kinds.length], 1, { x: pl.pos.x + 900 + i * 40, z: pl.pos.z }), rot: 0 });
+      if (e) events.push(['entity:killed', { id: e.id, type: 'ship', killerId: pl.id, pos: { x, z }, radius: e.radius, mass: e.mass, victimClass: e.data?.shipClass || 'ship',
+        simTime: state.simTime, tick: state.tick, presentation: { direction: { x: Math.cos(a + 0.9), z: Math.sin(a + 0.9) } } }]);
+    }
+    events.push(['haul:burst', { count: 9, coreId: null, x: pl.pos.x + 120, z: pl.pos.z - 55, radius: 40, speed: 380, word: '', reason: 'ship', struck: 3 }]);
+    return { events, holdFrames };
+  };
+}
+
 export const STAGES = Object.freeze({
   'callin-bomb': callin(['swarm:smartBomb'], 9),
   'callin-lance-paint': callin(['swarm:callinTelegraph'], 24),
@@ -998,6 +1016,7 @@ export const STAGES = Object.freeze({
   'star-quiet': starRead(0), 'star-half': starRead(30), 'star-brim': starRead(57),
   'star-swell': starRead(60, { swell: true }), 'star-burst': starRead(0, { burst: true }),
   'haul-swing': haulSwing,
+  'paint-blast': painted(13), 'paint-floor': painted(130),
   'ship-halves': shipHalves(6), 'ship-halves-late': shipHalves(90),
   'ship-lineup': shipLineup,
   'enemy-tells': enemyTells,

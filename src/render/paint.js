@@ -236,7 +236,7 @@ void main() {
   float pull = 1.0 + min(sp / 170.0, 2.4);
   vec2 q = vec2(position.x * s * pull, position.y * s / sqrt(pull));
   c.xy += vec2(q.x * dir.x - q.y * dir.y, q.x * dir.y + q.y * dir.x);
-  vP = position.xy; vInk = aInk.rgb; vAge = t / life;
+  vP = position.xy; vInk = aInk.rgb * (uDrag > 0.0 ? 1.0 - 0.75 * smoothstep(0.15, 0.7, t / life) : 1.0); vAge = t / life;
   gl_Position = projectionMatrix * c;
 }`;
 
@@ -401,7 +401,7 @@ export function createPaintSystem(scene, { renderer = null } = {}) {
   function throwGlob(x, y, z, vx, vy, vz, size, ink, sticks) {
     if (!active) return;
     // Down to the deck: y + vy t - g t²/2 = floor.
-    const drop = Math.max(0, y - floorY), t = floor ? (vy + Math.sqrt(Math.max(0, vy * vy + 2 * GRAVITY * drop))) / GRAVITY : 1.6 + rand() * 3;
+    const drop = Math.max(0, y - floorY), t = floor ? (vy + Math.sqrt(Math.max(0, vy * vy + 2 * GRAVITY * drop))) / GRAVITY : 0.8 + rand() * 1.5;
     if (!floor) { vx *= 1.5; vy *= 0.25; vz *= 1.5; }
     const i = globHead * 4, a = glob.aFrom.array, b = glob.aFly.array, c = glob.aInk.array;
     a[i] = x; a[i + 1] = y; a[i + 2] = z; a[i + 3] = now;

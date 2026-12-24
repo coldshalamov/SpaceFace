@@ -72,6 +72,8 @@ export const STILLS = [
   { id: 'ship-halves', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-halves', covers: 'Dart, Rig, Lode and Rig Hook just parted by a thrown rock: bow, stern and white cuts' },
   { id: 'ship-halves-late', replay: 'swarm-r1', hull: {}, tick: 1, stage: 'ship-halves-late', covers: 'The same halves a second and a half on, cuts cooling' },
   { id: 'wreck-pileup-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'wreck-pileup', covers: '60-chip wreck pile-up: two crushed hulls and a spray of tear-off chips ahead of the pilot' },
+  { id: 'paint-blast-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'paint-blast', covers: 'A crowd going off: drawn bursts and thrown paint over the real fireballs' },
+  { id: 'paint-floor-foundry', replay: 'swarm-r12-tape', tick: 700, stage: 'paint-floor', covers: 'Two seconds on: the painted deck with live ships over it' },
   { id: 'haul-swing-foundry', replay: 'swarm-r1', tick: 100, stage: 'haul-swing', covers: 'The haul in mid swing at 15 pictures a second: a rock on the Rope with three broken Wasps jammed on it, its trail behind it, and a live Wasp to compare' },
   { id: 'verb-hull-accretion-foundry', replay: 'swarm-r1', tick: 100, stage: 'hull-accretion', covers: 'Hull Accretion: gathered rubble stuck on the pilot nose, riding the hull as rigid mass' },
   { id: 'verb-bolts-r12', replay: 'boss-iron_maw', tick: 800, stage: 'bolts', covers: 'A bolt storm: 400 player bolts and 60 enemy bolts on screen' },
