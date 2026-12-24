@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileVignette } from '../src/systems/vignetteInterpreter.js';
-import { spec as convoy } from '../src/data/encounters/423-lived-refinery-approach-convoy-helix-k1.js';
+import lived from '../src/data/encounters/lived.generated.js';
+const { spec: convoy } = lived.find(m => m.encounterOrder === 423);
 
 // Position fixtures isolate observation semantics; native navigation is a separate proof.
 function fixture(steps = null) {

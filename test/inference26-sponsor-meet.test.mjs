@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createGameState } from '../src/core/gameState.js';
-import * as anomaly from '../src/data/encounters/403-lived-anomaly-deep-escort-none-logic.js';
-import * as refinery from '../src/data/encounters/423-lived-refinery-approach-convoy-helix-k1.js';
-import * as nebula from '../src/data/encounters/429-lived-nebula-fog-escort-verge-layers-none.js';
+import lived from '../src/data/encounters/lived.generated.js';
 
-const scenes = [anomaly, refinery, nebula];
+const scenes = [403, 423, 429].map(order => lived.find(m => m.encounterOrder === order));
+
+// Each slot must be present, including both refinery and nebula variants.
+assert.ok(scenes.every(Boolean));
 
 // Real compiled scene/interpreter; entity poses below exercise the physical predicate,
 // not native-flight acceptance. The helm destinations verify that the paid handoff

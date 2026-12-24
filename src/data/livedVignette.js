@@ -1,5 +1,43 @@
+import { deepFreeze, defineEncounter } from './encounters/catalog.js';
+import { lazyVignette } from '../systems/vignetteInterpreter.js';
+
+// The catalog needs the choice cards on load. Allocate ships and their phase
+// graphs only when a director first uses a scene. Slot names are saved IDs.
+const CAST_X = [0, -150, 160], CAST_Z = [0, 90, 70];
+export function livedEncounter({
+  order, id, title, factionId, voice, archetype, count, choices, story, shape,
+  stranger, physical, primaryLine = story.hail, receipts = story.spoken,
+}) {
+  let cast, phases;
+  const timeoutChoice = choices[choices.length - 1].id;
+  const spec = {
+    id, title, factionId, start: 'spawn',
+    get cast() {
+      return cast ??= Array.from({ length: count }, (_, i) => ({
+        role: 'hull_' + i, archetype, factionId,
+        dx: CAST_X[i] ?? -80 - 140 * (i - 2),
+        dz: CAST_Z[i] ?? -110,
+        scanLabel: voice + ' ' + (i + 1),
+      }));
+    },
+    choices, timeoutChoice,
+    get phases() { return phases ??= buildPhases(spec, story); },
+  };
+  const trigger = deepFreeze(livedTrigger(id, shape.place));
+  const encounter = defineEncounter(trigger, {
+    shape, livedVignette: true, ...(stranger && { stranger }),
+    motive: 'lane_courtesy', engagementTrigger: 'hailed',
+    title, primaryLine, factionId, choices, timeoutChoice, receipts,
+    ...(physical && { livedRotation: true, livedPhysical: physical }),
+  });
+  return Object.freeze({
+    encounterOrder: order, trigger, runtime: lazyVignette(spec), default: encounter,
+    ...(physical && { spec }),
+  });
+}
+
 // Orders 372–566 share the same choreography. Keep their authored lines, choices and
-// physical requirements in the scene files. Build only the graphs a session visits.
+// physical requirements in scripts/build-lived-vignettes.mjs.
 // Phase ids and ordering are save data, including silent beats and zero-credit grants.
 // RC-16 — the pre-offer beat used to run 25–35 s of silent motion before the choice
 // appeared. Cap the total timed orbit before 'offer' at ten seconds: a short move,
@@ -10,7 +48,7 @@ const COLOR_PAUSE_S = 1;
 // RC-14 — a toll is a debit: "Pay the count" charges the count instead of granting it.
 const TOLL_CR = 36;
 
-export function livedTrigger(id, place) {
+function livedTrigger(id, place) {
   return {
     id,
     tier: 'ambient',
@@ -25,15 +63,6 @@ export function livedTrigger(id, place) {
     rare: true,
     gates: { externalOnly: true },
   };
-}
-
-export function livedSpec({ id, title, factionId, start, cast, choices, timeoutChoice, story }) {
-  let phases;
-  const spec = {
-    id, title, factionId, start, cast, choices, timeoutChoice,
-    get phases() { return phases ??= buildPhases(spec, story); },
-  };
-  return spec;
 }
 
 function buildPhases(spec, story) {

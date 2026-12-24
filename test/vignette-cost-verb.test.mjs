@@ -6,7 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compileVignette } from '../src/systems/vignetteInterpreter.js';
-import * as toll562 from '../src/data/encounters/562-lived-border-checkpoint-toll-mule-trader-depth.js';
+import lived from '../src/data/encounters/lived.generated.js';
+const toll562 = lived.find(m => m.encounterOrder === 562);
 
 const TOLL_ID = 'lived_border_checkpoint_toll_mule_trader_depth';
 

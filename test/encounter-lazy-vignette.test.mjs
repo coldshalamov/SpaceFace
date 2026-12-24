@@ -1,21 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { ENCOUNTER_MODULES, ENCOUNTERS } from '../src/data/encounters/index.generated.js';
 import { lazyVignette, compiledVignette, compileVignette } from '../src/systems/vignetteInterpreter.js';
 
-const DIR = path.resolve('src/data/encounters');
-const lazyFiles = fs.readdirSync(DIR).filter((f) => /^\d.*\.js$/.test(f)
-  && fs.readFileSync(path.join(DIR, f), 'utf8').includes('= lazyVignette(spec)'));
-
-test('every lazily compiled vignette spec still compiles (validation moved from boot to first use)', async () => {
-  assert.ok(lazyFiles.length >= 200, `expected the generated vignettes to be lazy, saw ${lazyFiles.length}`);
-  for (const file of lazyFiles) {
-    const mod = await import(pathToFileURL(path.join(DIR, file)).href);
-    assert.ok(mod && mod.runtime, `${file}: module and runtime exist`);
-    // tick on a finished scene compiles the spec (throws on a bad phase graph) and does nothing else.
+test('each lived scene compiles successfully on its first use', () => {
+  const scenes = ENCOUNTER_MODULES.filter(m => m.default.livedVignette);
+  assert.ok(scenes.length >= 200);
+  for (const mod of scenes) {
+    assert.equal(typeof mod.runtime?.tick, 'function', mod.trigger.id);
     mod.runtime.tick({}, { phase: 'done' }, {}, 0);
   }
 });
@@ -57,7 +49,7 @@ test('lazy compile is the same compile: exported specs yield the same phase grap
 });
 
 test('a real lived encounter plays end to end through the lazy compile: fire, offer, choose, resolve', async () => {
-  const mod = await import('../src/data/encounters/401-lived-nebula-fog-yard-dmc-k1.js');
+  const mod = ENCOUNTER_MODULES.find(m => m.encounterOrder === 401);
   const calls = [];
   const ents = new Map();
   let t = 0;

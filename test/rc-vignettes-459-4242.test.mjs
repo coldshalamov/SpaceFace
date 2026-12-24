@@ -4,9 +4,7 @@
 // boundaries (labeled predicate tests, not native-flight acceptance).
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { readdirSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { join } from 'node:path';
+import lived from '../src/data/encounters/lived.generated.js';
 import { createSimulation } from '../src/core/sim.js';
 import { encounterDirector } from '../src/systems/encounterDirector.js';
 import { __setStrangersForTest, tickLivedVignettes } from '../src/systems/livedWorldDirector.js';
@@ -23,7 +21,6 @@ import { zonesForSector, zoneAt } from '../src/data/sectorZones.js';
 import { sectorLocalToGlobalForSector } from '../src/data/sectorCoordinates.js';
 __setStrangersForTest([]); // this file measures the thirty curated scenes; strangers fire from their marks and have their own tests.
 
-const DIR = fileURLToPath(new URL('../src/data/encounters', import.meta.url));
 const CURATED_ORDERS = new Set([
   401, 402, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 413, 414, 415,
   416, 417, 418, 419, 420, 421, 422, 423, 424, 425, 426, 427, 428, 429, 536,
@@ -31,15 +28,9 @@ const CURATED_ORDERS = new Set([
 const LEGACY_PHASES = ['spawn', 'hail', 'move', 'work', 'work_line', 'offer',
   'say_a', 'say_b', 'say_c', 'done_a', 'done_b', 'done_c'];
 
-async function loadCurated() {
-  const out = [];
-  for (const name of readdirSync(DIR).sort()) {
-    const m = /^(\d{3})-/.exec(name);
-    if (!m || !CURATED_ORDERS.has(Number(m[1]))) continue;
-    const mod = await import(pathToFileURL(join(DIR, name)).href);
-    out.push({ file: name, order: Number(m[1]), mod });
-  }
-  return out;
+function loadCurated() {
+  return lived.filter(m => CURATED_ORDERS.has(m.encounterOrder))
+    .map(mod => ({ order: mod.encounterOrder, mod }));
 }
 
 const SECTOR = 'sector_helios';

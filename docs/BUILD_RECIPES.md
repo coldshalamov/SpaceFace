@@ -363,6 +363,12 @@ No single announcer module. The owners:
 
 ### World recipe 2 · Story beat (example: Act II, journeyActs.js:23)
 
+For a local encounter with its own cast and choices, edit the story in
+[`scripts/build-lived-vignettes.mjs`](../scripts/build-lived-vignettes.mjs).
+Orders 372–566 share [one runtime](../src/data/livedVignette.js). Keep existing actor slots and phase IDs stable for saves.
+Run `node scripts/build-lived-vignettes.mjs --write`, then `node scripts/build-encounter-index.mjs`.
+Check the path from hail to settlement with `npm test -- test/encounter-lazy-vignette.test.mjs`.
+
 1. src/data/journeyActs.js:12 — JOURNEY_ACTS only groups beats into acts (title, goal, graffiti line). It triggers nothing.
 2. Beats fire in missionStoryOps.js:2657 _advanceStory. It pays, sets flags, sets beatIndex and emits story:beatAdvanced.
 3. src/systems/story.js:165 listens. It plays src/data/narrative.js:365 BEAT_CONTENT: hint, graffiti, comms, hudLie.

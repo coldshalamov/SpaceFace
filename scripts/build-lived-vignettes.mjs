@@ -1,26 +1,17 @@
 #!/usr/bin/env node
-// Writes externalOnly lived-vignette encounter modules (orders 372+).
+// Writes one shared encounter catalog and the specialized ambient scenes.
 // Edit story inputs here. Shared timing, branch ids and settlements live in
 // src/data/livedVignette.js and expand only when a scene is first used.
 // A plain run is a dry run: it reports drift and writes nothing. Pass --write to
 // regenerate, then run scripts/build-encounter-index.mjs.
-import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { validateEncounterShape } from '../src/data/encounters/shape.js';
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 const DIR = join(ROOT, 'src/data/encounters');
 
-// Dry runs capture every emission instead of writing it, so the driver can report
-// drift without touching a file. The sliced-emitter tests never set this flag and
-// keep capturing through their writeFileSync stub.
-let captureWrites = false;
-const capturedWrites = new Map();
-function writeOut(path, text) {
-  if (captureWrites) { capturedWrites.set(path, text); return; }
-  writeFileSync(path, text);
-}
 const ZONE_TYPES = [
   'civilian_core', 'trade_lane', 'patrol_corridor', 'border_checkpoint',
   'refinery_approach', 'mining_belt', 'colony', 'derelict_field',
@@ -1145,7 +1136,7 @@ function stampHardwareChoice(row) {
 
 // Authored interstitials added on the live scene route. Keep their phase IDs and
 // position between a2 and p2 when regenerating the surrounding baseline modules.
-const AUTHORED_COLOR_INTERSTITIALS = {
+export const AUTHORED_COLOR_INTERSTITIALS = {
   391: 'The hull ahead is paying in clipped coin and a long apology.',
   433: 'Someone on the civilian band is already praying for the caller by count, not by name.',
   448: 'A second pin on the board has been marked sold three times this hour.',
@@ -1356,85 +1347,41 @@ function rowText(row) {
   }
   const recipe = RC459_RECIPES[row.order] || null;
   const choices = recipe ? curatedChoiceRows(row, recipe) : row.choices;
-  const cast = [];
-  const arch = ARCH[row.actor];
-  const offsets = [[0, 0], [-150, 90], [160, 70]];
-  const castCount = recipe && Number(recipe.cast) ? Math.max(row.cast, recipe.cast) : row.cast;
-  for (let i = 0; i < castCount; i++) {
-    const off = offsets[i % offsets.length];
-    cast.push({
-      role: `hull_${i}`,
-      archetype: arch,
-      factionId: row.factionId,
-      dx: i < offsets.length ? off[0] : -80 - 140 * (i - offsets.length + 1),
-      dz: i < offsets.length ? off[1] : -110,
-      scanLabel: `${row.voice} ${i + 1}`,
-    });
-  }
-  const spec = {
-    id: row.id,
-    title: row.title,
-    factionId: row.factionId,
-    start: 'spawn',
-    cast,
-    choices,
-    timeoutChoice: choices[choices.length - 1].id,
-    story: recipe ? physicalStory(row, recipe) : storyFor(row),
+  const story = recipe ? physicalStory(row, recipe) : storyFor(row);
+  const primaryLine = recipe ? curatedHail(row) : (voicePass?.primaryLine ?? row.hail);
+  const receipts = recipe
+    ? Object.fromEntries(Object.entries(curatedReceipts(row, recipe)).map(([k, line]) => [k, line + ' — ' + row.title + '.']))
+    : row.receipts;
+  const data = {
+    order: row.order, id: row.id, title: row.title, factionId: row.factionId,
+    voice: row.voice, archetype: ARCH[row.actor], count: Math.max(row.cast, Number(recipe?.cast) || 0),
+    choices, story,
+    shape: { situation: row.situation, place: row.place, twist: row.twist, actor: row.actor },
+    stranger: STRANGERS[row.id],
+    physical: recipe ? { recipeId: recipe.kind, hasProp: recipe.prop === true } : undefined,
+    primaryLine: primaryLine === story.hail ? undefined : primaryLine,
+    receipts: JSON.stringify(receipts) === JSON.stringify(story.spoken) ? undefined : receipts,
   };
-  const body = {
-    shape: {
-      situation: row.situation,
-      place: row.place,
-      twist: row.twist,
-      actor: row.actor,
-    },
-    livedVignette: true,
-    ...(STRANGERS[row.id] ? { stranger: STRANGERS[row.id] } : {}),
-    motive: 'lane_courtesy',
-    engagementTrigger: 'hailed',
-    title: row.title,
-    primaryLine: recipe ? curatedHail(row) : (voicePass?.primaryLine ?? row.hail),
-    factionId: row.factionId,
-    choices,
-    timeoutChoice: spec.timeoutChoice,
-    receipts: recipe
-      // Once-ever scenes must each speak their own closing line — the recipe receipt
-      // already names the scene's noun/place/price; the title tail keeps it unique.
-      ? Object.fromEntries(Object.entries(curatedReceipts(row, recipe)).map(([k, line]) => [
-        k, `${line} — ${row.title}.`,
-      ]))
-      : row.receipts,
-  };
-  // Curated modules mark themselves for live rotation and carry the physical recipe the
-  // director prefers in the first hour. spec is exported so the focused test can inspect
-  // the actual compiled inputs; compatibility modules keep spec private.
-  if (recipe) {
-    body.livedRotation = true;
-    body.livedPhysical = { recipeId: recipe.kind, hasProp: recipe.prop === true };
-  }
-  const specLine = recipe ? `export const spec = ` : `const spec = `;
-  const voiceNote = voicePass
-    ? `// DUST P1d voice pass: ${voicePass.card} card (src/data/communityPersonality.js). Text only.\n` : '';
-  const voiceImport = voicePass?.importName
-    ? `import { ${voicePass.importName} } from '../communityPersonality.js';\n` : '';
-  const text = `// ${row.title} — lived vignette. External-only: the day planner must not roll this.\n`
-    + voiceNote
-    + `import { deepFreeze, defineEncounter } from './catalog.js';\n`
-    + `import { lazyVignette } from '../../systems/vignetteInterpreter.js';\n`
-    + `import { livedSpec, livedTrigger } from '../livedVignette.js';\n`
-    + voiceImport + `\n`
-    + `${specLine}livedSpec(${JSON.stringify(spec, null, 2)});\n\n`
-    + `export const encounterOrder = ${row.order};\n`
-    + `export const trigger = deepFreeze(livedTrigger(spec.id, ${JSON.stringify(row.place)}));\n`
-    + `export const runtime = lazyVignette(spec);\n`
-    + `export default defineEncounter(trigger, ${bodyText(body, spec)});\n`;
+  const fields = Object.entries(data).filter(([, value]) => value !== undefined);
+  const text = '  {\n' + fields.map(([key, value]) =>
+    '    ' + key + ': ' + JSON.stringify(value) + ',').join('\n') + '\n  },';
   return voicePass?.expr
     ? text.replace(`"__VOICE_PASS_EXPR_${row.order}__"`, () => voicePass.expr)
     : text;
 }
 
-function emit(row) {
-  writeOut(join(DIR, row.file), rowText(row));
+function renderCatalog(rows) {
+  const voices = [...new Set(Object.values(VOICE_PASS).map(v => v.importName).filter(Boolean))];
+  return [
+    '// Generated by scripts/build-lived-vignettes.mjs. Edit the stories there.',
+    "import { livedEncounter } from '../livedVignette.js';",
+    "import { " + voices.join(', ') + " } from '../communityPersonality.js';",
+    '',
+    'export default Object.freeze([',
+    ...rows.map(rowText),
+    '].map(livedEncounter));',
+    '',
+  ].join('\n');
 }
 
 // RC-14 — ambient choice 'a' is not always paid work. fare_dodger_chase settles the
@@ -1550,7 +1497,7 @@ export const runtime = Object.freeze({
 `;
 }
 
-function emitAmbient(row) {
+function renderAmbient(row) {
   const title = row.id.split('_').map((part) => part[0].toUpperCase() + part.slice(1)).join(' ');
   const encounterId = `scene_${row.id}`;
   const offsets = [[0, 0], [-150, 90], [160, 70]];
@@ -1705,8 +1652,7 @@ function emitAmbient(row) {
       + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
       + `export const runtime = createStruckBellRuntime(spec);\n`
       + `export default defineEncounter(trigger, ${JSON.stringify(body, null, 2)});\n`;
-    writeOut(join(DIR, row.file), bellText);
-    return;
+    return bellText;
   }
   // Sweep Window alone uses the canonical machinery clock and arrival-earned settlement.
   // Keep this separate from other scenes' emitter/runtime specializations.
@@ -1722,17 +1668,14 @@ function emitAmbient(row) {
       + `export const trigger = deepFreeze(${JSON.stringify(trigger, null, 2)});\n`
       + `export const runtime = createSweepWindowRuntime(spec);\n`
       + `export default defineEncounter(trigger, ${JSON.stringify(body, null, 2)});\n\n`;
-    writeOut(join(DIR, row.file), sweepText);
-    return;
+    return sweepText;
   }
   // Pilgrim-only initial placement follows the scheduler's actual bearing.
   if (row.id === 'pilgrim_lamp_walk') {
     const alignedRuntime = "const compiledRuntime = compileVignette(spec);\nexport const runtime = Object.freeze({\n  ...compiledRuntime,\n  fire(d, live, state) {\n    const axis = live.data && live.data.sceneAxis;\n    const length = axis && Math.hypot(axis.ux, axis.uz);\n    const ux = length > 0 && Number.isFinite(length) ? axis.ux / length : 1;\n    const uz = length > 0 && Number.isFinite(length) ? axis.uz / length : 0;\n    // Only initial spawn coordinates rotate. Native navigation owns every later pose.\n    const aligned = { ...spec, cast: spec.cast.map((member) => ({\n      ...member, dx: member.dx * ux - member.dz * uz,\n      dz: member.dx * uz + member.dz * ux,\n    })) };\n    compileVignette(aligned).fire(d, live, state);\n  },\n});";
-    writeOut(join(DIR, row.file),
-      text.replace('export const runtime = compileVignette(spec);', alignedRuntime));
-    return;
+    return text.replace('export const runtime = compileVignette(spec);', alignedRuntime);
   }
-  writeOut(join(DIR, row.file), text);
+  return text;
 }
 
 const existingIds = new Set();
@@ -1786,87 +1729,34 @@ for (const name of readdirSync(DIR)) {
 for (const row of ambientRows) {
   if (existingIds.has(row.encounterId)) throw new Error(`id collides with shipped encounter ${row.encounterId}`);
 }
-const keep = new Set([...names, ...ambientRows.map((row) => row.file)]);
-const baseName = (path) => path.split(/[\\/]/).pop();
-function reportDrift(label, changed, created, stale) {
-  for (const name of [...changed].sort()) console.log(`${label}: would change ${name}`);
-  for (const name of [...created].sort()) console.log(`${label}: would create ${name}`);
-  for (const name of [...stale].sort()) console.log(`${label}: would remove stale ${name}`);
-  console.log(`${label}: ${changed.length} would change, ${created.length} new, ${stale.length} stale removed; nothing written. Pass --write to regenerate, then run scripts/build-encounter-index.mjs.`);
-  process.exit(changed.length || created.length || stale.length ? 1 : 0);
+for (const key of Object.keys(RC459_RECIPES)) {
+  if (!all.some(r => r.order === Number(key))) throw new Error('Missing physical recipe order ' + key);
 }
-// Writing needs an explicit --write: a plain run only reports drift (and exits 1 when
-// the shipped modules do not match what this generator would emit).
-const writeFlag = process.argv.includes('--write');
-// --row=459 regenerates ONLY the thirty curated modules: no ambient pass, no stale-file
-// sweep, no roster or index writes. Write-if-changed so the pathspec stays tight.
-const row459 = process.argv.includes('--row=459') || process.argv.some((a) => a === '--row' && process.argv[process.argv.indexOf(a) + 1] === '459');
-if (row459) {
-  const changed = [], created = [];
-  const curatedRows = all.filter((row) => RC459_RECIPES[row.order]);
-  if (curatedRows.length !== Object.keys(RC459_RECIPES).length) {
-    const missing = Object.keys(RC459_RECIPES).filter((o) => !curatedRows.some((r) => r.order === Number(o)));
-    throw new Error(`--row=459: generated scene list does not cover orders ${missing.join(',')}`);
-  }
-  for (const row of curatedRows) {
-    const path = join(DIR, row.file);
-    const before = existsSync(path) ? readFileSync(path, 'utf8') : null;
-    const text = rowText(row);
-    if (before !== text) {
-      (before === null ? created : changed).push(row.file);
-      if (writeFlag) writeOut(path, text);
+
+// The shared catalog is atomic. --row=459 also refreshes the two ambient
+// modules whose rotation flags move together with the physical recipes.
+export function renderLivedVignettes(curatedOnly = false) {
+  const outputs = new Map([['lived.generated.js', renderCatalog(structuredClone(all))]]);
+  for (const row of ambientRows) {
+    if (!curatedOnly || ['pilgrim_lamp_walk', 'archive_record_tail'].includes(row.id)) {
+      outputs.set(row.file, renderAmbient(structuredClone(row)));
     }
   }
-  // Row 459 also retires the two ambient scenes from the rotation tag: rewrite their
-  // modules at their existing slots (never the full run — that would renumber them past
-  // the occupied 4-digit orders and break every importer).
-  for (const id of ['pilgrim_lamp_walk', 'archive_record_tail']) {
-    const row = AMBIENT.find((entry) => entry.id === id);
-    if (!row) throw new Error(`--row=459: ambient row ${id} missing`);
-    const dashed = id.replace(/_/g, '-');
-    const name = readdirSync(DIR).find((entry) => new RegExp(`^\\d{3,4}-scene-${dashed}\\.js$`).test(entry));
-    if (!name) throw new Error(`--row=459: ambient module for ${id} not found on disk`);
-    const order = Number(name.slice(0, name.indexOf('-')));
+  return outputs;
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  const curatedOnly = process.argv.includes('--row=459')
+    || process.argv.some((a, i) => a === '--row' && process.argv[i + 1] === '459');
+  const write = process.argv.includes('--write');
+  let drift = 0;
+  for (const [name, text] of renderLivedVignettes(curatedOnly)) {
     const path = join(DIR, name);
-    const before = readFileSync(path, 'utf8');
-    captureWrites = !writeFlag;
-    try { emitAmbient({ ...row, order, file: name, encounterId: `scene_${id}` }); }
-    finally { captureWrites = false; }
-    const after = writeFlag ? readFileSync(path, 'utf8') : capturedWrites.get(path);
-    capturedWrites.delete(path);
-    if (after !== before) changed.push(name);
+    if (existsSync(path) && readFileSync(path, 'utf8').replaceAll('\r\n', '\n') === text) continue;
+    drift++;
+    if (write) writeFileSync(path, text);
+    else console.log('Would update ' + path);
   }
-  if (!writeFlag) reportDrift('--row=459 dry run', changed, created, []);
-  console.log(`--row=459: regenerated ${changed.length + created.length} modules`);
-  process.exit(0);
+  console.log(`${all.length} lived vignettes, ${ambientRows.length} ambient scenes, ${drift} ${write ? 'written' : 'pending'}`);
+  if (!write && drift) process.exitCode = 1;
 }
-// The sweep covers 4-digit orders too: a generated scene parked at e.g. 1300- to free
-// a 3-digit slot keeps its generated header, and leaving it would ship a duplicate
-// encounter id next to the regenerated copy.
-const stale = [];
-for (const name of readdirSync(DIR)) {
-  if (!/^\d{3,4}-/.test(name)) continue;
-  const order = Number(name.slice(0, name.indexOf('-')));
-  if (order >= 372 && !keep.has(name)) {
-    const path = join(DIR, name);
-    const header = readFileSync(path, 'utf8').split('\n', 1)[0];
-    if (/^\/\/ .* — lived vignette\. External-only:/.test(header)) stale.push(name);
-  }
-}
-captureWrites = true;
-try {
-  for (const row of all) emit(row);
-  for (const row of ambientRows) emitAmbient(row);
-} finally { captureWrites = false; }
-const planned = new Map(capturedWrites);
-capturedWrites.clear();
-const changed = [], created = [];
-for (const [path, text] of planned) {
-  const before = existsSync(path) ? readFileSync(path, 'utf8') : null;
-  if (before === null) created.push(baseName(path));
-  else if (before !== text) changed.push(baseName(path));
-}
-if (!writeFlag) reportDrift('dry run', changed, created, stale);
-for (const name of stale) unlinkSync(join(DIR, name));
-for (const [path, text] of planned) writeOut(path, text);
-console.log(`wrote ${all.length} lived vignettes (${HAND.length} authored, ${extra.length} extended) and ${ambientRows.length} ambient scenes`);
