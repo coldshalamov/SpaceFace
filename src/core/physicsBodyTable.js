@@ -112,9 +112,8 @@ export class PhysicsBodyTable {
     };
     this.rosterByInput = new Int32Array(0);
     this.rosterFlags = new Uint8Array(0);
-    this.rosterBody = [];
+    this.rosterKey = [];
     this.rosterSpec = [];
-    this.rosterType = [];
     this.rosterLife = [];
     this.rosterProxyId = [];
     this._rosterCount = 0;
@@ -196,9 +195,8 @@ export class PhysicsBodyTable {
     pushFill(this.records, added, null);
     pushFill(this.entities, added, null);
     pushFill(this.ids, added, null);
-    pushFill(this.rosterBody, added, null);
+    pushFill(this.rosterKey, added, null);
     pushFill(this.rosterSpec, added, null);
-    pushFill(this.rosterType, added, undefined);
     pushFill(this.rosterLife, added, undefined);
     pushFill(this.rosterProxyId, added, null);
     pushFill(this.reachSpines, added, null);
@@ -278,9 +276,8 @@ export class PhysicsBodyTable {
     this.pred.fill(0, predOffset, predOffset + POST_STRIDE);
     this.stepFlags[row] = 0;
     this.rosterFlags[row] = 0;
-    this.rosterBody[row] = null;
+    this.rosterKey[row] = null;
     this.rosterSpec[row] = null;
-    this.rosterType[row] = undefined;
     this.rosterLife[row] = undefined;
     this.rosterProxyId[row] = null;
     this._rosterDirty = true;
@@ -542,9 +539,9 @@ export class PhysicsBodyTable {
 
   // The roster already proved the binding and revision. Validate the mutable
   // fields once against the very same answer used by the collision queries.
-  cachedProxyId(row, entity, body, spec, type = entity.type) {
+  cachedProxyId(row, entity, body, spec, type = entity.type, binding = null, authored) {
     if (this.rosterSpec[row] !== spec) return undefined;
-    return cachedDynamicProxyId(entity, body, type);
+    return cachedDynamicProxyId(entity, body, type, binding, authored);
   }
 
   // ---- Ceres workfleet verdict cache ----

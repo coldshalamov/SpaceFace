@@ -741,17 +741,19 @@ export class Sg02DynamicBodyOwner {
   // share the settled row's proxy lookup and only touch native state on change.
   _reconcileBoundRosterRow(rec, row, entity, id, body, type, reseed) {
     const table = this._bodyTable;
-    if (!body || table.entities[row] !== entity || table.rosterBody[row] !== body
-      || table.rosterLife[row] !== entity.occupantGeneration || table.rosterType[row] !== type
-      || table.rosterSpec[row].revision !== body.revision
+    const binding = table.rosterKey[row];
+    if (!body || table.entities[row] !== entity || binding?.body !== body
+      || table.rosterLife[row] !== entity.occupantGeneration || binding.type !== type
+      || binding.revision !== body.revision
       || (this._pendingNativeRebuilds.size && this._pendingNativeRebuilds.has(id))) return false;
     if (table.resting(row)) checkRestingInputs(table, row, entity);
     const spec = table.rosterSpec[row];
-    const proxyId = table.cachedProxyId(row, entity, body, spec, type);
+    const authored = body.collisionProxyManifest;
+    const proxyId = table.cachedProxyId(row, entity, body, spec, type, binding, authored);
     const resolvedId = proxyId !== undefined ? proxyId : proxyIdForEntity(entity, spec);
     if (resolvedId !== table.rosterProxyId[row]) return false;
     const rowFlags = table.rosterFlags[row];
-    if ((body.collisionProxyManifest != null || (rowFlags & ROSTER_WORKFLEET))
+    if ((authored != null || (rowFlags & ROSTER_WORKFLEET))
       && this._bodyPlugins.needsSync(table, row, entity, body, rec)) {
       this._syncBodyPlugins(rec);
       if (this._coincident.indexed) this._coincident.bands[64].push(rec);
@@ -2814,12 +2816,17 @@ export class Sg02DynamicBodyOwner {
     const table = this._bodyTable;
     const type = entity.type;
     const life = entity.occupantGeneration;
-    if (table.entities[row] === entity && table.rosterBody[row] === body
-      && table.rosterSpec[row] === rec.spec && table.rosterType[row] === type && table.rosterLife[row] === life) return;
+    // A resolved proxy already carries the immutable body binding. Share
+    // that key so the steady roster validates body/type/revision just once.
+    const fp = entity._collisionProxyResolve?.fp;
+    const revision = rec.spec.revision;
+    const binding = table.rosterKey[row];
+    if (table.entities[row] === entity && binding?.body === body && binding?.type === type && binding.revision === revision
+      && table.rosterSpec[row] === rec.spec && table.rosterLife[row] === life && (!fp || binding === fp)) return;
     table.entities[row] = entity;
-    table.rosterBody[row] = body;
+    table.rosterKey[row] = fp && fp.body === body && fp.type === type && fp.revision === revision
+      ? fp : { body, type, revision };
     table.rosterSpec[row] = rec.spec;
-    table.rosterType[row] = type;
     table.rosterLife[row] = life;
     table.rosterProxyId[row] = rec.proxyId;
     const pos = entity.pos;

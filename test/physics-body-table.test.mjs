@@ -5,7 +5,7 @@ import test from 'node:test';
 import {
   PhysicsBodyTable, ROW_FLAG_POSE_KNOWN, ROW_FLAG_WORKFLEET,
 } from '../src/core/physicsBodyTable.js';
-import { advanceCollisionProxyResolveEpoch, resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
+import { resolveCollisionProxyManifest } from '../src/data/collisionProxyManifests.js';
 import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 import { ColumnVec3, createEntityTransforms, TransformTable } from '../src/core/transformTable.js';
 
@@ -389,11 +389,10 @@ test('owner: a hull swap without a body revision still re-runs the proxy selecto
   } finally { owner.dispose(); }
 });
 
-test('a roster check invalidates the shared worker cache on same-step authoring edits', async () => {
+test('native roster and queries agree on same-step authoring edits', async () => {
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   try {
     const ship = craft(1, 0);
-    advanceCollisionProxyResolveEpoch();
     owner.syncFromEntityLayers([], [ship], 0);
     resolveCollisionProxyManifest(ship);
     const slot = ship._collisionProxyResolve;
@@ -405,13 +404,63 @@ test('a roster check invalidates the shared worker cache on same-step authoring 
   } finally { owner.dispose(); }
 });
 
+test('a bound native hull reads its revision and authored proxy only once', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  try {
+    const ship = craft(1, 0);
+    owner.syncFromEntityLayers([], [ship], 0);
+    const body = ship.physicsBody;
+    const revision = body.revision, authored = body.collisionProxyManifest;
+    let revisions = 0, declarations = 0;
+    Object.defineProperties(body, {
+      revision: { configurable: true, get() { revisions++; return revision; } },
+      collisionProxyManifest: { configurable: true, get() { declarations++; return authored; } },
+    });
+    owner.syncFromEntityLayers([], [ship], 0);
+    assert.deepEqual([revisions, declarations], [1, 1]);
+  } finally { owner.dispose(); }
+});
+
+test('same-shell boss, freight and material edits reach queries and the native roster immediately', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  try {
+    const ship = craft(1, 0);
+    const sync = () => owner.syncFromEntityLayers([], [ship], 0);
+    sync();
+    const check = () => {
+      // Spread drops the non-enumerable cache and forces a fresh selection.
+      const expected = resolveCollisionProxyManifest({ ...ship })?.id ?? null;
+      assert.equal(resolveCollisionProxyManifest(ship)?.id ?? null, expected);
+      sync();
+      assert.equal(owner.records.get(1).proxyId, expected);
+      return expected;
+    };
+    ship.data.bossDressing = { kind: 'tidal_engine' };
+    assert.match(check(), /^skin:tidal_engine\b/);
+    ship.data.bossDressing.kind = 'manifold_warden';
+    assert.match(check(), /^skin:manifold_warden\b/);
+    delete ship.data.bossDressing;
+    ship.data.defId = 'ship_mule';
+    ship.data.team = 0;
+    const pilot = check();
+    ship.data.team = 2;
+    ship.factionId = 'faction_free';
+    assert.notEqual(check(), pilot);
+    ship.factionId = 'faction_pitborn';
+    check();
+    ship.data.trafficRole = 'shuttle';
+    check();
+    ship.physicsBody.material = 'sensor';
+    assert.equal(check(), null);
+  } finally { owner.dispose(); }
+});
+
 test('local scenery bypasses empty proxy fingerprints but rechecks live opt-ins', () => {
   const table = new PhysicsBodyTable();
   const entity = craft(1, 0, { type: 'beacon' });
   const row = table.alloc({}, entity, 0, 0);
   const spec = table.rosterSpec[row] = { dynamic: true };
   const select = () => table.cachedProxyId(row, entity, entity.physicsBody, spec);
-  advanceCollisionProxyResolveEpoch();
   assert.equal(resolveCollisionProxyManifest(entity), null);
   assert.equal(select(), null);
   entity.data.compoundSkin = true;

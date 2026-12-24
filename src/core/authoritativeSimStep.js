@@ -2,7 +2,6 @@
 import { runHiddenKeepalive, shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { resolveActiveSimMode, SIM_MODE, updateQueueForThisStep } from './catchupPolicy.js';
 import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
-import { advanceCollisionProxyResolveEpoch } from '../data/collisionProxyManifests.js';
 import { bindSystemIdleProbe } from '../runtime/authoritativeSystemManifest.js';
 
 function stepEntry(system, clock) {
@@ -160,7 +159,6 @@ export function createAuthoritativeStepper({
         );
       }
 
-      if (worker) advanceCollisionProxyResolveEpoch();
       const profile = profiler.active;
       const measure = perf?.shouldMeasureSystemsThisStep(state.tick) || profile;
       let rec = null;
@@ -204,8 +202,6 @@ export function createAuthoritativeStepper({
         finally { rec?.end('core.lifetimeSweep'); }
       }
       if (profile) profiler.endTick(state.tick);
-      // RPCs and materialization between worker steps start with a fresh resolve cache.
-      if (worker) advanceCollisionProxyResolveEpoch();
       return 'gameplay';
     } finally {
       if (hasDispatchMode) bus.setDispatchMode(prevDispatchMode);
