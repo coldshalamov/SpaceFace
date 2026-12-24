@@ -96,6 +96,9 @@ test('production aux pools pre-size at opening and replace overflow only after p
   assert.equal(pool.nav.mesh.count, 0);
   assert.notStrictEqual(pool.shield.mesh, openingShield);
   assert.notStrictEqual(pool.nav.mesh, openingNav);
+  assert.ok(pool.shield.mesh.parent === scene && pool.nav.mesh.parent === scene,
+    'both admitted replacements must be mounted in the live scene');
+  assert.ok(!openingShield.parent && !openingNav.parent, 'the old carriers must no longer draw');
   assert.ok(pool.shield.capacity >= 72);
   assert.ok(pool.nav.capacity >= 144);
 

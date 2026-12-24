@@ -1299,14 +1299,12 @@ const CONTACT_SHADOW_QUAT = new THREE.Quaternion().setFromEuler(new THREE.Euler(
 const CONTACT_SHADOW_MATRIX_BINDING = 0;
 const SHIP_AUX_SHIELD_INITIAL_CAPACITY = 32;
 const SHIP_AUX_NAV_INITIAL_CAPACITY = 64;
-const SHIP_AUX_SHIELD_MATRIX = 0;
-const SHIP_AUX_SHIELD_COLOR = 1;
+const SHIP_AUX_MATRIX = 0;
+const SHIP_AUX_COLOR_BINDING = 1;
 const SHIP_AUX_SHIELD_FLASH = 2;
 const SHIP_AUX_SHIELD_BASE = 3;
 const SHIP_AUX_SHIELD_HIT0 = 4;
 const EMPTY_SHIELD_HITS = new Float32Array(SHIELD_HIT_SLOTS * 4);
-const SHIP_AUX_NAV_MATRIX = 0;
-const SHIP_AUX_NAV_COLOR = 1;
 const SHIP_AUX_NAV_GEOMETRY = new THREE.SphereGeometry(0.025, 8, 6);
 SHIP_AUX_NAV_GEOMETRY.dispose = () => {};
 const SHIP_AUX_LOCAL_MATRIX = new THREE.Matrix4();
@@ -6283,8 +6281,8 @@ export function createShipAuxPool(scene, options = {}) {
     requestedShieldCapacity: 0,
     requestedNavCapacity: 0,
   };
-  ensureShieldAuxCapacity(pool.shield, SHIP_AUX_SHIELD_INITIAL_CAPACITY, scene);
-  ensureNavLightAuxCapacity(pool.nav, SHIP_AUX_NAV_INITIAL_CAPACITY, scene);
+  ensureShipAuxCapacity(pool, 'shield', SHIP_AUX_SHIELD_INITIAL_CAPACITY);
+  ensureShipAuxCapacity(pool, 'nav', SHIP_AUX_NAV_INITIAL_CAPACITY);
   return pool;
 }
 
@@ -6311,143 +6309,84 @@ function createNavLightAuxMaterial() {
   });
 }
 
-function registerShieldAuxDynamicOwner(scene, mesh) {
-  const attributes = [
+// Both auxiliary draws start with matrix and colour. The shield appends
+// flash, base and one binding per strike. Growth, upload and the standalone
+// fallback all use this same order so no attribute is lost during a handoff.
+function createShipAuxBatch(pool, kind, capacity, preserve = 0) {
+  const previous = pool[kind];
+  const shield = kind === 'shield';
+  const geometry = shield ? shieldBubbleGeometry().clone() : SHIP_AUX_NAV_GEOMETRY;
+  const attribute = size => new THREE.InstancedBufferAttribute(new Float32Array(capacity * size), size)
+    .setUsage(THREE.DynamicDrawUsage);
+  const mesh = new THREE.InstancedMesh(geometry, previous.material, capacity);
+  mesh.name = shield ? 'ShipShieldBubble_Pool' : 'ShipNavLight_Pool';
+  mesh.count = 0;
+  mesh.visible = false;
+  mesh.renderOrder = shield ? 2 : 3;
+  mesh.frustumCulled = false;
+  mesh.userData.spacefaceTags = shield ? { vfxRole: 'shieldBubblePool' } : { damageRole: 'navLightPool' };
+  mesh.userData.shipAuxPool = shield ? 'shieldBubble' : 'navLight';
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.instanceColor = attribute(3);
+  const bindings = [
     { name: 'matrix', attribute: mesh.instanceMatrix },
     { name: 'color', attribute: mesh.instanceColor },
-    { name: 'flash', attribute: mesh.geometry.getAttribute('instanceFlash') },
-    { name: 'base', attribute: mesh.geometry.getAttribute('instanceBase') },
   ];
-  for (let i = 0; i < SHIELD_HIT_SLOTS; i++) {
-    attributes.push({
-      name: `hit${i}`,
-      attribute: mesh.geometry.getAttribute(`instanceHit${i}`),
-    });
+  if (shield) {
+    const add = (name, key, size) => {
+      const buffer = attribute(size);
+      geometry.setAttribute(key, buffer);
+      bindings.push({ name, attribute: buffer });
+    };
+    add('flash', 'instanceFlash', 1);
+    add('base', 'instanceBase', 1);
+    for (let i = 0; i < SHIELD_HIT_SLOTS; i++) add('hit' + i, 'instanceHit' + i, 4);
   }
-  return registerDynamicBufferOwner(scene, {
-    id: `ship-aux-shield-${mesh.id}`,
-    mesh,
-    attributes,
-  });
+  stampShipAuxPoolPackage(mesh, kind, capacity);
+  if (preserve) for (let i = 0; i < bindings.length; i++) {
+    const source = previous.bindings[i].attribute;
+    bindings[i].attribute.array.set(source.array.subarray(0, preserve * source.itemSize));
+  }
+  return { kind, mesh, capacity, bindings, dirtyMask: 0, dynamicBufferOwner: null };
 }
 
-function registerNavAuxDynamicOwner(scene, mesh) {
-  return registerDynamicBufferOwner(scene, {
-    id: `ship-aux-nav-${mesh.id}`,
-    mesh,
-    attributes: [
-      { name: 'matrix', attribute: mesh.instanceMatrix },
-      { name: 'color', attribute: mesh.instanceColor },
-    ],
-  });
+function disposeShipAuxMesh(mesh) {
+  if (mesh.geometry !== SHIP_AUX_NAV_GEOMETRY) mesh.geometry.dispose();
+  mesh.dispose();
 }
 
-function ensureShieldAuxCapacity(pool, desired, scene, preserveCount = 0) {
-  if (!pool || desired <= pool.capacity) return;
-  const nextCapacity = Math.max(desired, pool.capacity ? pool.capacity * 2 : SHIP_AUX_SHIELD_INITIAL_CAPACITY);
-  const previous = pool.mesh;
-  const geometry = shieldBubbleGeometry().clone();
-  geometry.setAttribute('instanceFlash', new THREE.InstancedBufferAttribute(new Float32Array(nextCapacity), 1).setUsage(THREE.DynamicDrawUsage));
-  geometry.setAttribute('instanceBase', new THREE.InstancedBufferAttribute(new Float32Array(nextCapacity), 1).setUsage(THREE.DynamicDrawUsage));
-  for (let i = 0; i < SHIELD_HIT_SLOTS; i++) {
-    geometry.setAttribute(
-      `instanceHit${i}`,
-      new THREE.InstancedBufferAttribute(new Float32Array(nextCapacity * 4), 4).setUsage(THREE.DynamicDrawUsage),
-    );
-  }
-  const mesh = new THREE.InstancedMesh(geometry, pool.material, nextCapacity);
-  mesh.name = 'ShipShieldBubble_Pool';
-  mesh.count = 0;
-  mesh.visible = false;
-  mesh.renderOrder = 2;
-  mesh.frustumCulled = false;
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  mesh.userData.spacefaceTags = { vfxRole: 'shieldBubblePool' };
-  mesh.userData.shipAuxPool = 'shieldBubble';
-  stampShipAuxPoolPackage(mesh, 'shield', nextCapacity);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nextCapacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  if (previous && preserveCount > 0) {
-    mesh.instanceMatrix.array.set(previous.instanceMatrix.array.subarray(0, preserveCount * 16));
-    if (previous.instanceColor) {
-      mesh.instanceColor.array.set(previous.instanceColor.array.subarray(0, preserveCount * 3));
+function installShipAuxBatches(pool, batches) {
+  try {
+    // Register all prepared buffers before detaching either live draw.
+    for (const batch of batches) {
+      batch.dynamicBufferOwner = registerDynamicBufferOwner(pool.scene, {
+        id: 'ship-aux-' + batch.kind + '-' + batch.mesh.id, mesh: batch.mesh, attributes: batch.bindings,
+      });
     }
-    const previousFlash = previous.geometry.getAttribute('instanceFlash');
-    const previousBase = previous.geometry.getAttribute('instanceBase');
-    if (previousFlash) geometry.getAttribute('instanceFlash').array.set(previousFlash.array.subarray(0, preserveCount));
-    if (previousBase) geometry.getAttribute('instanceBase').array.set(previousBase.array.subarray(0, preserveCount));
-    for (let i = 0; i < SHIELD_HIT_SLOTS; i++) {
-      const previousHit = previous.geometry.getAttribute(`instanceHit${i}`);
-      if (previousHit) {
-        geometry.getAttribute(`instanceHit${i}`).array.set(
-          previousHit.array.subarray(0, preserveCount * 4),
-        );
+    for (const batch of batches) {
+      const target = pool[batch.kind], old = target.mesh;
+      if (target.dynamicBufferOwner) unregisterDynamicBufferOwner(target.dynamicBufferOwner);
+      Object.assign(target, batch);
+      if (old) {
+        old.removeFromParent();
+        disposeShipAuxMesh(old);
       }
+      pool.scene?.add(batch.mesh);
     }
-  }
-  let dynamicBufferOwner = null;
-  try {
-    dynamicBufferOwner = registerShieldAuxDynamicOwner(scene, mesh);
-    if (pool.dynamicBufferOwner) unregisterDynamicBufferOwner(pool.dynamicBufferOwner);
   } catch (error) {
-    if (dynamicBufferOwner) unregisterDynamicBufferOwner(dynamicBufferOwner);
-    geometry.dispose();
-    mesh.dispose();
+    for (const batch of batches) {
+      if (pool[batch.kind].mesh === batch.mesh) continue;
+      if (batch.dynamicBufferOwner) unregisterDynamicBufferOwner(batch.dynamicBufferOwner);
+      disposeShipAuxMesh(batch.mesh);
+    }
     throw error;
   }
-  pool.mesh = mesh;
-  pool.capacity = nextCapacity;
-  pool.dynamicBufferOwner = dynamicBufferOwner;
-  if (previous && scene) {
-    scene.remove(previous);
-    if (previous.geometry && typeof previous.geometry.dispose === 'function') previous.geometry.dispose();
-    if (typeof previous.dispose === 'function') previous.dispose();
-  }
-  if (scene) scene.add(mesh);
 }
 
-function ensureNavLightAuxCapacity(pool, desired, scene, preserveCount = 0) {
-  if (!pool || desired <= pool.capacity) return;
-  const nextCapacity = Math.max(desired, pool.capacity ? pool.capacity * 2 : SHIP_AUX_NAV_INITIAL_CAPACITY);
-  const previous = pool.mesh;
-  const mesh = new THREE.InstancedMesh(SHIP_AUX_NAV_GEOMETRY, pool.material, nextCapacity);
-  mesh.name = 'ShipNavLight_Pool';
-  mesh.count = 0;
-  mesh.visible = false;
-  mesh.renderOrder = 3;
-  mesh.frustumCulled = false;
-  mesh.castShadow = false;
-  mesh.receiveShadow = false;
-  mesh.userData.spacefaceTags = { damageRole: 'navLightPool' };
-  mesh.userData.shipAuxPool = 'navLight';
-  stampShipAuxPoolPackage(mesh, 'nav', nextCapacity);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(nextCapacity * 3), 3).setUsage(THREE.DynamicDrawUsage);
-  if (previous && preserveCount > 0) {
-    mesh.instanceMatrix.array.set(previous.instanceMatrix.array.subarray(0, preserveCount * 16));
-    if (previous.instanceColor) {
-      mesh.instanceColor.array.set(previous.instanceColor.array.subarray(0, preserveCount * 3));
-    }
-  }
-  let dynamicBufferOwner = null;
-  try {
-    dynamicBufferOwner = registerNavAuxDynamicOwner(scene, mesh);
-    if (pool.dynamicBufferOwner) unregisterDynamicBufferOwner(pool.dynamicBufferOwner);
-  } catch (error) {
-    if (dynamicBufferOwner) unregisterDynamicBufferOwner(dynamicBufferOwner);
-    mesh.dispose();
-    throw error;
-  }
-  pool.mesh = mesh;
-  pool.capacity = nextCapacity;
-  pool.dynamicBufferOwner = dynamicBufferOwner;
-  if (previous && scene) {
-    scene.remove(previous);
-    if (previous.geometry && previous.geometry !== SHIP_AUX_NAV_GEOMETRY && typeof previous.geometry.dispose === 'function') previous.geometry.dispose();
-    if (typeof previous.dispose === 'function') previous.dispose();
-  }
-  if (scene) scene.add(mesh);
+function ensureShipAuxCapacity(pool, kind, desired, preserve = 0) {
+  const current = pool[kind].capacity;
+  if (desired <= current) return;
+  installShipAuxBatches(pool, [createShipAuxBatch(pool, kind, Math.max(desired, current * 2), preserve)]);
 }
 
 function shipAuxCapacityDemand(frameOrEntities, meshes) {
@@ -6480,63 +6419,9 @@ function shipAuxCapacityDemand(frameOrEntities, meshes) {
 export function ensureShipAuxPoolCapacityForFrame(pool, frameOrEntities, meshes) {
   if (!pool) return { shield: 0, nav: 0 };
   const demand = shipAuxCapacityDemand(frameOrEntities, meshes);
-  ensureShieldAuxCapacity(pool.shield, demand.shield, pool.scene);
-  ensureNavLightAuxCapacity(pool.nav, demand.nav, pool.scene);
+  ensureShipAuxCapacity(pool, 'shield', demand.shield);
+  ensureShipAuxCapacity(pool, 'nav', demand.nav);
   return demand;
-}
-
-function createDetachedShipAuxReplacements(pool, shieldCapacity, navCapacity) {
-  const replacements = { shield: null, nav: null };
-  if (shieldCapacity > pool.shield.capacity) {
-    const detached = { capacity: 0, mesh: null, material: pool.shield.material };
-    ensureShieldAuxCapacity(detached, shieldCapacity, null);
-    replacements.shield = detached;
-  }
-  if (navCapacity > pool.nav.capacity) {
-    const detached = { capacity: 0, mesh: null, material: pool.nav.material };
-    ensureNavLightAuxCapacity(detached, navCapacity, null);
-    replacements.nav = detached;
-  }
-  return replacements;
-}
-
-function disposeDetachedShipAuxReplacements(replacements) {
-  const shield = replacements && replacements.shield && replacements.shield.mesh;
-  if (shield) {
-    if (shield.geometry && typeof shield.geometry.dispose === 'function') shield.geometry.dispose();
-    if (typeof shield.dispose === 'function') shield.dispose();
-  }
-  const nav = replacements && replacements.nav && replacements.nav.mesh;
-  if (nav && typeof nav.dispose === 'function') nav.dispose();
-}
-
-function activateShieldAuxReplacement(pool, replacement, dynamicBufferOwner) {
-  if (!replacement || !replacement.mesh) return false;
-  const previous = pool.mesh;
-  if (pool.dynamicBufferOwner) unregisterDynamicBufferOwner(pool.dynamicBufferOwner);
-  pool.mesh = replacement.mesh;
-  pool.capacity = replacement.capacity;
-  pool.dynamicBufferOwner = dynamicBufferOwner;
-  if (previous && pool.scene) pool.scene.remove(previous);
-  if (pool.scene) pool.scene.add(replacement.mesh);
-  if (previous) {
-    if (previous.geometry && typeof previous.geometry.dispose === 'function') previous.geometry.dispose();
-    if (typeof previous.dispose === 'function') previous.dispose();
-  }
-  return true;
-}
-
-function activateNavAuxReplacement(pool, replacement, dynamicBufferOwner) {
-  if (!replacement || !replacement.mesh) return false;
-  const previous = pool.mesh;
-  if (pool.dynamicBufferOwner) unregisterDynamicBufferOwner(pool.dynamicBufferOwner);
-  pool.mesh = replacement.mesh;
-  pool.capacity = replacement.capacity;
-  pool.dynamicBufferOwner = dynamicBufferOwner;
-  if (previous && pool.scene) pool.scene.remove(previous);
-  if (pool.scene) pool.scene.add(replacement.mesh);
-  if (previous && typeof previous.dispose === 'function') previous.dispose();
-  return true;
 }
 
 function queueShipAuxPoolGrowth(pool, shieldCapacity, navCapacity) {
@@ -6557,60 +6442,34 @@ function queueShipAuxPoolGrowth(pool, shieldCapacity, navCapacity) {
   const growth = Promise.resolve().then(async () => {
     await yieldToPostPaint();
     if (pool._destroyed === true || pool.shouldDeferGrowth() !== true) return false;
-    const replacements = createDetachedShipAuxReplacements(
-      pool,
-      pool.requestedShieldCapacity,
-      pool.requestedNavCapacity,
-    );
-    const roots = [replacements.shield && replacements.shield.mesh, replacements.nav && replacements.nav.mesh]
-      .filter(Boolean);
-    if (roots.length === 0) return false;
-    if (pool._destroyed === true) {
-      disposeDetachedShipAuxReplacements(replacements);
-      return false;
+    const batches = [];
+    if (pool.requestedShieldCapacity > pool.shield.capacity) {
+      batches.push(createShipAuxBatch(pool, 'shield', pool.requestedShieldCapacity));
     }
-    const residencyCounts = roots.map((root) => root.count);
-    let shieldOwner = null;
-    let navOwner = null;
+    if (pool.requestedNavCapacity > pool.nav.capacity) {
+      batches.push(createShipAuxBatch(pool, 'nav', pool.requestedNavCapacity));
+    }
+    if (!batches.length) return false;
+    let handedOff = false;
     try {
-      // Detached pools are intentionally invisible with count=0, but the geometry residency pass
-      // rejects zero-count InstancedMesh roots because they cannot submit. Give only its clipped
-      // proxy pass one instance, then restore the unpublished production counts before activation.
-      for (const root of roots) root.count = Math.max(1, Number(root.count) || 0);
-      try {
-        await prepareGpuResidency(roots);
-      } finally {
-        for (let index = 0; index < roots.length; index++) roots[index].count = residencyCounts[index];
-      }
-      if (pool._destroyed === true) {
-        disposeDetachedShipAuxReplacements(replacements);
-        return false;
-      }
-      if (replacements.shield) {
-        shieldOwner = registerShieldAuxDynamicOwner(pool.scene, replacements.shield.mesh);
-      }
-      if (replacements.nav) {
-        navOwner = registerNavAuxDynamicOwner(pool.scene, replacements.nav.mesh);
-      }
-      if (replacements.shield) {
-        activateShieldAuxReplacement(pool.shield, replacements.shield, shieldOwner);
-        shieldOwner = null;
-      }
-      if (replacements.nav) {
-        activateNavAuxReplacement(pool.nav, replacements.nav, navOwner);
-        navOwner = null;
-      }
+      // Only the clipped residency pass may draw an unpublished allocation.
+      const roots = batches.map(batch => batch.mesh);
+      for (const root of roots) root.count = 1;
+      await prepareGpuResidency(roots);
+      for (const root of roots) root.count = 0;
+      if (pool._destroyed === true) return false;
+      handedOff = true;
+      installShipAuxBatches(pool, batches);
       return true;
     } catch (error) {
-      if (shieldOwner) unregisterDynamicBufferOwner(shieldOwner);
-      if (navOwner) unregisterDynamicBufferOwner(navOwner);
-      disposeDetachedShipAuxReplacements(replacements);
       pool.requestedShieldCapacity = pool.shield.capacity;
       pool.requestedNavCapacity = pool.nav.capacity;
       pool._growthFaultRetryAt = Date.now() + 1000;
       stormWarn('pool-ship-aux-growth',
         '[render] deferred ship auxiliary pool admission failed', error);
       return false;
+    } finally {
+      if (!handedOff) for (const batch of batches) disposeShipAuxMesh(batch.mesh);
     }
   }).finally(() => {
     if (pool.pendingGrowth === growth) pool.pendingGrowth = null;
@@ -6822,24 +6681,6 @@ function shadowPolicyRootOf(mesh, scene) {
   return topmost;
 }
 
-// Geometry attribute refs are fixed at mesh creation; memoize per mesh instead of
-// re-resolving 6 keyed getAttribute lookups per shielded ship per frame.
-const SHIELD_AUX_ATTRS = new WeakMap();
-function shieldAuxAttrs(mesh) {
-  let attrs = SHIELD_AUX_ATTRS.get(mesh);
-  if (!attrs) {
-    const hits = [];
-    for (let i = 0; i < SHIELD_HIT_SLOTS; i++) hits.push(mesh.geometry.getAttribute(`instanceHit${i}`));
-    attrs = {
-      flash: mesh.geometry.getAttribute('instanceFlash'),
-      base: mesh.geometry.getAttribute('instanceBase'),
-      hits,
-    };
-    SHIELD_AUX_ATTRS.set(mesh, attrs);
-  }
-  return attrs;
-}
-
 export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && pool.state) {
   if (!pool) return;
   const now = (pool && Number(pool.simTime)) || worldTime();
@@ -6859,12 +6700,7 @@ export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && 
     && state.render.lampFlashes.ship instanceof Map ? state.render.lampFlashes.ship : null;
   let shieldCount = 0;
   let navCount = 0;
-  let shieldMatrixDirty = false;
-  let shieldColorDirty = false;
-  let shieldFlashDirty = false;
-  let shieldBaseDirty = false;
-  let navMatrixDirty = false;
-  let navColorDirty = false;
+  const { shield, nav } = pool;
   let entitiesVisited = classifiedFrame ? classifiedFrame.entitiesVisited : 0;
   const sceneTruthArmed = (typeof __SPACEFACE_DEV__ === 'undefined' || __SPACEFACE_DEV__) && globalThis.__SF_SCENE_TRUTH_WITNESS__ === true;
   for (const item of entities) {
@@ -6881,44 +6717,17 @@ export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && 
       const flash = uniforms && uniforms.uFlash ? uniforms.uFlash.value || 0 : 0;
       const contacts = readShieldContacts(entity.id);
       if (shouldPresentShieldBubble(entity.shield, flash, !!contacts)) {
-        if (pool.deferGrowth !== true) {
-          ensureShieldAuxCapacity(pool.shield, shieldCount + 1, pool.scene, shieldCount);
-        }
-        const shieldIndex = shieldCount++;
-        if (shieldIndex < pool.shield.capacity) {
-          const shieldMesh = pool.shield.mesh;
-          if (sceneTruthArmed) bubble.userData.sceneTruthShieldInstance = shieldIndex;
-          const shieldAttrs = shieldAuxAttrs(shieldMesh);
-          const flashAttr = shieldAttrs.flash;
-          const baseAttr = shieldAttrs.base;
+        const index = shieldCount++;
+        if (index >= shield.capacity && !pool.deferGrowth) ensureShipAuxCapacity(pool, 'shield', shieldCount, index);
+        if (index < shield.capacity) {
+          if (sceneTruthArmed) bubble.userData.sceneTruthShieldInstance = index;
           bubble.updateWorldMatrix(true, false);
-          if (writeInstanceMatrixIfChanged(
-            shieldMesh, shieldIndex, bubble.matrixWorld,
-            pool.shield.dynamicBufferOwner, SHIP_AUX_SHIELD_MATRIX,
-          )) shieldMatrixDirty = true;
-          const color = uniforms && uniforms.uColor && uniforms.uColor.value;
-          if (writeInstanceColorIfChanged(
-            shieldMesh, shieldIndex, color && color.isColor ? color : SHIP_AUX_COLOR.set(0x5fd0ff),
-            pool.shield.dynamicBufferOwner, SHIP_AUX_SHIELD_COLOR,
-          )) shieldColorDirty = true;
-          if (writeScalarAttributeIfChanged(
-            flashAttr, shieldIndex, uniforms && uniforms.uFlash ? uniforms.uFlash.value || 0 : 0,
-            pool.shield.dynamicBufferOwner, SHIP_AUX_SHIELD_FLASH,
-          )) shieldFlashDirty = true;
-          if (writeScalarAttributeIfChanged(
-            baseAttr, shieldIndex, uniforms && uniforms.uBase ? uniforms.uBase.value || 0.0 : 0.0,
-            pool.shield.dynamicBufferOwner, SHIP_AUX_SHIELD_BASE,
-          )) shieldBaseDirty = true;
-          const hits = contacts || EMPTY_SHIELD_HITS;
-          for (let hit = 0; hit < SHIELD_HIT_SLOTS; hit++) {
-            const hitAttr = shieldAttrs.hits[hit];
-            const o = hit * 4;
-            if (writeVec4AttributeIfChanged(
-              hitAttr, shieldIndex,
-              hits[o], hits[o + 1], hits[o + 2], hits[o + 3],
-              pool.shield.dynamicBufferOwner, SHIP_AUX_SHIELD_HIT0 + hit,
-            )) shieldBaseDirty = true;
-          }
+          writeAuxMatrix(shield, index, bubble.matrixWorld);
+          const color = uniforms?.uColor?.value;
+          writeAuxColor(shield, index, color?.isColor ? color : SHIP_AUX_COLOR.set(0x5fd0ff));
+          writeAuxScalar(shield, index, SHIP_AUX_SHIELD_FLASH, flash);
+          writeAuxScalar(shield, index, SHIP_AUX_SHIELD_BASE, uniforms?.uBase?.value || 0);
+          writeShieldHits(shield, index, contacts || EMPTY_SHIELD_HITS);
         }
       }
     }
@@ -6929,10 +6738,9 @@ export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && 
       const sourceCount = Math.max(0, source.count || 0);
       if (!sourceCount) continue;
       source.updateWorldMatrix(true, false);
-      if (pool.deferGrowth !== true) {
-        ensureNavLightAuxCapacity(pool.nav, navCount + sourceCount, pool.scene, navCount);
+      if (navCount + sourceCount > nav.capacity && !pool.deferGrowth) {
+        ensureShipAuxCapacity(pool, 'nav', navCount + sourceCount, navCount);
       }
-      const navMesh = pool.nav.mesh;
       const mat = Array.isArray(source.material) ? source.material[0] : source.material;
       const base = mat && mat.emissive && mat.emissive.isColor ? mat.emissive : (mat && mat.color && mat.color.isColor ? mat.color : SHIP_AUX_COLOR.set(0x88eeff));
       let intensity = mat && Number.isFinite(mat.emissiveIntensity) ? mat.emissiveIntensity : 1;
@@ -6943,46 +6751,16 @@ export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && 
       if (mat && Number.isFinite(mat.opacity)) SHIP_AUX_COLOR.multiplyScalar(Math.max(0, mat.opacity));
       for (let i = 0; i < sourceCount; i++) {
         const navIndex = navCount++;
-        if (navIndex >= pool.nav.capacity) continue;
+        if (navIndex >= nav.capacity) continue;
         source.getMatrixAt(i, SHIP_AUX_LOCAL_MATRIX);
         SHIP_AUX_WORLD_MATRIX.multiplyMatrices(source.matrixWorld, SHIP_AUX_LOCAL_MATRIX);
-        if (writeInstanceMatrixIfChanged(
-          navMesh, navIndex, SHIP_AUX_WORLD_MATRIX,
-          pool.nav.dynamicBufferOwner, SHIP_AUX_NAV_MATRIX,
-        )) navMatrixDirty = true;
-        if (writeInstanceColorIfChanged(
-          navMesh, navIndex, SHIP_AUX_COLOR,
-          pool.nav.dynamicBufferOwner, SHIP_AUX_NAV_COLOR,
-        )) navColorDirty = true;
+        writeAuxMatrix(nav, navIndex, SHIP_AUX_WORLD_MATRIX);
+        writeAuxColor(nav, navIndex, SHIP_AUX_COLOR);
       }
     }
   }
-
-  const shieldMesh = pool.shield.mesh;
-  const visibleShieldCount = Math.min(shieldCount, pool.shield.capacity);
-  const flashAttr = shieldMesh.geometry.getAttribute('instanceFlash');
-  const baseAttr = shieldMesh.geometry.getAttribute('instanceBase');
-  shieldMesh.visible = visibleShieldCount > 0;
-  if (pool.shield.dynamicBufferOwner) {
-    commitDynamicBufferOwner(pool.shield.dynamicBufferOwner, visibleShieldCount);
-  } else {
-    if (shieldMesh.count !== visibleShieldCount) shieldMesh.count = visibleShieldCount;
-    if (shieldMatrixDirty) shieldMesh.instanceMatrix.needsUpdate = true;
-    if (shieldColorDirty && shieldMesh.instanceColor) shieldMesh.instanceColor.needsUpdate = true;
-    if (shieldFlashDirty) flashAttr.needsUpdate = true;
-    if (shieldBaseDirty) baseAttr.needsUpdate = true;
-  }
-
-  const navMesh = pool.nav.mesh;
-  const visibleNavCount = Math.min(navCount, pool.nav.capacity);
-  navMesh.visible = visibleNavCount > 0;
-  if (pool.nav.dynamicBufferOwner) {
-    commitDynamicBufferOwner(pool.nav.dynamicBufferOwner, visibleNavCount);
-  } else {
-    if (navMesh.count !== visibleNavCount) navMesh.count = visibleNavCount;
-    if (navMatrixDirty) navMesh.instanceMatrix.needsUpdate = true;
-    if (navColorDirty && navMesh.instanceColor) navMesh.instanceColor.needsUpdate = true;
-  }
+  commitShipAuxBatch(shield, shieldCount);
+  commitShipAuxBatch(nav, navCount);
 
   pool.entityPasses = 1;
   pool.entitiesVisited = entitiesVisited;
@@ -6992,59 +6770,74 @@ export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && 
   }
 }
 
-function writeInstanceMatrixIfChanged(mesh, index, matrix, dynamicBufferOwner = null, bindingIndex = 0, epsilon = 1e-6) {
-  const target = mesh && mesh.instanceMatrix && mesh.instanceMatrix.array;
-  const source = matrix && matrix.elements;
-  if (!target || !source) return false;
+function markShipAuxWrite(batch, binding, index) {
+  const owner = batch.dynamicBufferOwner;
+  if (!owner) {
+    batch.dirtyMask |= 1 << binding;
+    return;
+  }
+  assertDynamicBufferOwnerWritable(owner);
+  markDynamicBufferItems(owner, binding, index);
+}
+
+function commitShipAuxBatch(batch, demand) {
+  const count = Math.min(demand, batch.capacity);
+  batch.mesh.visible = count > 0;
+  if (batch.dynamicBufferOwner) {
+    commitDynamicBufferOwner(batch.dynamicBufferOwner, count);
+    return;
+  }
+  batch.mesh.count = count;
+  for (let i = 0, bits = batch.dirtyMask; bits; bits >>>= 1, i++) {
+    if (bits & 1) batch.bindings[i].attribute.needsUpdate = true;
+  }
+  batch.dirtyMask = 0;
+}
+
+function writeAuxMatrix(batch, index, matrix) {
+  const target = batch.mesh.instanceMatrix.array, source = matrix.elements;
   const offset = index * 16;
   for (let i = 0; i < 16; i++) {
-    // At travel distances a static translation can round by much more
-    // than epsilon. Only publish a change the float32 carrier can store.
+    // A parked body's world coordinates can round by much more than epsilon.
     const previous = target[offset + i];
-    if (Math.abs(previous - source[i]) > epsilon && previous !== Math.fround(source[i])) {
-      assertDynamicBufferOwnerWritable(dynamicBufferOwner);
-      markDynamicBufferItems(dynamicBufferOwner, bindingIndex, index);
-      mesh.setMatrixAt(index, matrix);
-      return true;
+    if (Math.abs(previous - source[i]) > 1e-6 && previous !== Math.fround(source[i])) {
+      markShipAuxWrite(batch, SHIP_AUX_MATRIX, index);
+      batch.mesh.setMatrixAt(index, matrix);
+      return;
     }
   }
-  return false;
 }
 
-function writeInstanceColorIfChanged(mesh, index, color, dynamicBufferOwner = null, bindingIndex = 0, epsilon = 1e-6) {
-  const target = mesh && mesh.instanceColor && mesh.instanceColor.array;
-  if (!target || !color) return false;
+function writeAuxColor(batch, index, color) {
+  const target = batch.mesh.instanceColor.array;
   const offset = index * 3;
-  if (Math.abs(target[offset] - color.r) <= epsilon
-      && Math.abs(target[offset + 1] - color.g) <= epsilon
-      && Math.abs(target[offset + 2] - color.b) <= epsilon) return false;
-  assertDynamicBufferOwnerWritable(dynamicBufferOwner);
-  markDynamicBufferItems(dynamicBufferOwner, bindingIndex, index);
-  mesh.setColorAt(index, color);
-  return true;
+  if (Math.abs(target[offset] - color.r) <= 1e-6
+      && Math.abs(target[offset + 1] - color.g) <= 1e-6
+      && Math.abs(target[offset + 2] - color.b) <= 1e-6) return;
+  markShipAuxWrite(batch, SHIP_AUX_COLOR_BINDING, index);
+  batch.mesh.setColorAt(index, color);
 }
 
-function writeScalarAttributeIfChanged(attribute, index, value, dynamicBufferOwner = null, bindingIndex = 0, epsilon = 1e-6) {
-  if (!attribute || !attribute.array) return false;
-  if (Math.abs(attribute.array[index] - value) <= epsilon) return false;
-  assertDynamicBufferOwnerWritable(dynamicBufferOwner);
-  markDynamicBufferItems(dynamicBufferOwner, bindingIndex, index);
+function writeAuxScalar(batch, index, binding, value) {
+  const attribute = batch.bindings[binding].attribute;
+  if (Math.abs(attribute.array[index] - value) <= 1e-6) return;
+  markShipAuxWrite(batch, binding, index);
   attribute.setX(index, value);
-  return true;
 }
 
-function writeVec4AttributeIfChanged(attribute, index, x, y, z, w, dynamicBufferOwner = null, bindingIndex = 0, epsilon = 1e-5) {
-  if (!attribute || !attribute.array) return false;
+function writeShieldHits(batch, index, hits) {
   const offset = index * 4;
-  const arr = attribute.array;
-  if (Math.abs(arr[offset] - x) <= epsilon
-      && Math.abs(arr[offset + 1] - y) <= epsilon
-      && Math.abs(arr[offset + 2] - z) <= epsilon
-      && Math.abs(arr[offset + 3] - w) <= epsilon) return false;
-  assertDynamicBufferOwnerWritable(dynamicBufferOwner);
-  markDynamicBufferItems(dynamicBufferOwner, bindingIndex, index);
-  attribute.setXYZW(index, x, y, z, w);
-  return true;
+  for (let hit = 0; hit < SHIELD_HIT_SLOTS; hit++) {
+    const binding = SHIP_AUX_SHIELD_HIT0 + hit;
+    const attribute = batch.bindings[binding].attribute;
+    const array = attribute.array, start = hit * 4;
+    if (Math.abs(array[offset] - hits[start]) <= 1e-5
+        && Math.abs(array[offset + 1] - hits[start + 1]) <= 1e-5
+        && Math.abs(array[offset + 2] - hits[start + 2]) <= 1e-5
+        && Math.abs(array[offset + 3] - hits[start + 3]) <= 1e-5) continue;
+    markShipAuxWrite(batch, binding, index);
+    attribute.setXYZW(index, hits[start], hits[start + 1], hits[start + 2], hits[start + 3]);
+  }
 }
 
 function getPooledNavLightSources(root) {
@@ -7502,6 +7295,7 @@ function disposeShipAuxPool(pool, scene, disposeGpu) {
       invokeRendererDisposer(branch.mesh, 'ship auxiliary pool mesh', true);
     }
     branch.material = null;
+    branch.bindings = null;
     branch.dynamicBufferOwner = null;
     branch.mesh = null;
     branch.capacity = 0;
