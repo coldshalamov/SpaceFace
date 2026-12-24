@@ -44,24 +44,6 @@ function shortLivedClockLanesEmpty(index) {
     && empty(index.snares);
 }
 
-// Only movers can run a clock, and only on their own admission: a deadline
-// can be assigned after spawn, including on the last quiet tick before the
-// deadline itself. Any mover may carry a direct data.despawnAt edit; finite
-// ttl is admitted for the wreck and asteroid types that use it. Untimed
-// movers (and their ttl getters) stay untouched — ttl is read only here for
-// an admitted wreck or asteroid, or inside advanceLifetime when a clock is
-// already running for this mover.
-function moverClockAdmitted(e) {
-  if (e.data?.despawnAt != null) return true;
-  switch (e.type) {
-    case 'wreck':
-    case 'asteroid':
-      return e.ttl !== Infinity;
-    default:
-      return false;
-  }
-}
-
 // Snapshot before publishing removals. Event handlers can kill another body
 // during publication, which retires at the next boundary. Reverse order gives
 // the swap-pop consumer sorted positions without allocating or sorting.
@@ -455,23 +437,25 @@ function snapshotMover(state, e, admitPose) {
   const vx = vel ? (+vel.x || 0) : 0;
   const vz = vel ? (+vel.z || 0) : 0;
   const prev = e.prevPos;
-  const poseStill = !!(prev && prev.x === x && prev.z === z && e.prevRot === e.rot);
-  const speed2 = vx * vx + vz * vz;
-  if (e.physicsSleeping === true && !e.flags?.noInterp) {
+  // Motion alone requires a pose mark. Compare the old pose only for a
+  // stationary body, which can still have been repositioned or turned.
+  const changed = vx * vx + vz * vz > 1e-8
+    || !prev || prev.x !== x || prev.z !== z || e.prevRot !== e.rot;
+  if (!changed && e.physicsSleeping === true && !e.flags?.noInterp) {
     const swy = +e.angVel || 0;
-    if (speed2 <= 1e-8 && swy * swy <= 1e-8 && poseStill) return;
+    if (swy * swy <= 1e-8) return;
   }
-  prev.copy(pos);
+  if (prev instanceof ColumnVec3) prev.set(x || 0, pos.y || 0, z || 0);
+  else prev.copy(pos);
   e.prevRot = e.rot;
   e.prevBank = e.bank;
   e.prevPitch = e.pitch;
-  if (speed2 > 1e-8 || !poseStill) markDirty(state, e.id, DIRTY.POSE);
+  if (changed) markDirty(state, e.id, DIRTY.POSE);
 }
 
 // Both the ordered projectile iterator and the mover loop admit only live bodies.
 // Only a clock reaching its deadline can turn this visit into a removal.
-function advanceLifetime(state, e, store, slot, dt) {
-  const life = slot >= 0 ? store.life[slot] : e.ttl;
+function advanceLifetime(state, e, store, slot, dt, life) {
   let expired = false;
   if (life !== Infinity) {
     const remaining = life - dt;
@@ -481,7 +465,7 @@ function advanceLifetime(state, e, store, slot, dt) {
   }
   if (!expired) {
     const data = e.data, due = data?.despawnAt;
-    if (due == null || !(state.simTime >= due)) return;
+    if (due == null || !(state.simTime >= due)) return false;
     const release = data.despawnAtReason;
     if (release?.at === due && typeof release.reason === 'string') deferredRemovalReasons.set(e, release.reason);
   }
@@ -489,6 +473,7 @@ function advanceLifetime(state, e, store, slot, dt) {
   if (e.type === 'projectile') store.retire(e);
   noteActivityEntityDied(state, e);
   markDirty(state, e.id, DIRTY.MEMBERSHIP);
+  return true;
 }
 
 function markMovedPose(state, e, transforms) {
@@ -603,7 +588,6 @@ export const core = {
     const announceSpawn = e => bus.emit('entity:spawned', { id: e.id, type: e.type, entity: e });
     const spawnIndexed = (spec, plainGun) => {
       const index = ensureEntityIndex(state);
-      reconcileEntityIndexSource(index, state.entityList, state);
       const e = plainGun ? makeGunBoltView(spec, allocateEntityId(state), true) : constructEntity(spec);
       if (plainGun) stampOccupantGeneration(state, e);
       publishIndexed(index, e, plainGun ? spec : null);
@@ -614,7 +598,6 @@ export const core = {
     // the entire group and settle its reservation before the first spawn listener.
     const spawnEntityBatch = (specs, settle) => {
       const index = ensureEntityIndex(state);
-      reconcileEntityIndexSource(index, state.entityList, state);
       const bodies = [];
       try {
         for (const spec of specs) {
@@ -638,7 +621,7 @@ export const core = {
     const spawnGunBolt = (spec) => spawnIndexed(spec, true);
     // The normal allocator/constructor is shared; only publication is staged.
     const stageEntitySpawn = (spec) => {
-      const index=ensureEntityIndex(state);reconcileEntityIndexSource(index,state.entityList,state);
+      const index = ensureEntityIndex(state);
       const entities=state.entities,list=state.entityList,epoch=privateSpawnEpoch,laneEpoch=index.laneEpoch;
       const context=()=>stagedOwnValue(this,'state')===state && privateSpawnEpoch===epoch && stagedOwnValue(state,'entities')===entities
         && stagedOwnValue(state,'entityList')===list && stagedOwnValue(state,'entityIndex')===index && stagedOwnValue(index,'laneEpoch')===laneEpoch;
@@ -929,7 +912,6 @@ export const core = {
     state.simTime += dt;
     state.meta.playtimeS += dt;
     const index = ensureEntityIndex(state);
-    reconcileEntityIndexSource(index, state.entityList, state);
     refreshVolatileEntityIndex(index, state);
     beginDirtyTick(state, state.tick);
     if (state.mode === 'flight') buildStepSpatialQuery(state, snapshotMovers);
@@ -1125,10 +1107,8 @@ export const core = {
     // A list someone else pushed into stays unsynced here; the next preStep rebuilds it.
     if (!index.ready) reconcileEntityIndexSource(index, list, state);
     const clocks = index.movables;
-    // One walk of the mover lane carries both clocks and pose marks. A
-    // short-lived lane runs every mover clock as before; otherwise a mover
-    // clocks only on its own admission (moverClockAdmitted), so a stationary
-    // craft still wakes on its deadline while untimed ttl stays unread.
+    // Detonations, pickups and other short-lived lanes run every mover's
+    // clock. Otherwise only wrecks, rocks and explicit deadlines can expire.
     const clocksRunning = !shortLivedClockLanesEmpty(index);
     const store = projectileStoreFor(state);
     if (store.boundCount > 0) {
@@ -1139,16 +1119,18 @@ export const core = {
       // its presence already runs the short-lived clocks; boundCount keeps the
       // same clock for a store-only row that lane cannot see.
       store.visitOrdered((e, slot) => {
-        if (slot < 0) return;
-        advanceLifetime(state, e, store, slot, dt);
-        markMovedPose(state, e, transforms);
+        if (slot >= 0 && !advanceLifetime(state, e, store, slot, dt, store.life[slot])) markMovedPose(state, e, transforms);
       });
     }
     for (let i = 0; i < clocks.length; i++) {
       const e = clocks[i];
-      if (!e || e.id === state.playerId) continue;
-      if (e.alive && (clocksRunning || moverClockAdmitted(e))) {
-        advanceLifetime(state, e, store, -1, dt);
+      if (!e || e.id === state.playerId || !e.alive) continue;
+      // Inspect late, unjournaled deadlines even on a quiet tick. Leave
+      // unrelated ttl getters untouched and read a wreck's clock only once.
+      const scheduled = clocksRunning || e.data?.despawnAt != null;
+      if (scheduled || e.type === 'wreck' || e.type === 'asteroid') {
+        const life = e.ttl;
+        if ((scheduled || life !== Infinity) && advanceLifetime(state, e, store, -1, dt, life)) continue;
       }
       markMovedPose(state, e, transforms);
     }
@@ -1193,12 +1175,8 @@ export const core = {
 function ensureEntityIndex(state) {
   const existing = state.entityIndex;
   if (existing && existing.__spacefaceEntityIndexV1) {
-    repairEntityIndex(existing);
-    // Creation/hydrate or a lost freshness stamp: build the lanes once from the live list
-    // instead of leaving a marked index claiming to describe entities it never tracked.
-    if (Array.isArray(state.entityList) && !entityIndexFullySynced(existing, state.entityList)) {
-      reconcileEntityIndexSource(existing, state.entityList, state);
-    }
+    // This is the admission boundary for both preStep and every spawn.
+    reconcileEntityIndexSource(existing, state.entityList, state);
     return existing;
   }
   const index = {
@@ -1395,8 +1373,6 @@ function repairEntityIndex(index) {
 }
 
 function clearEntityIndex(index) {
-  if (!index || !index.__spacefaceEntityIndexV1) return;
-  repairEntityIndex(index);
   // Membership may already be gone when this runs (entities.clear() precedes the index wipe on
   // the wholesale-save path). Version-latched caches must see a bump so no stale row outlives
   // the wipe — an extra bump only costs a re-walk, a missed one leaks a dead entity.
@@ -2332,16 +2308,11 @@ function removeCorpsesFromIndexArray(list, removed) {
   return dropped;
 }
 
-function entityIndexFullySynced(index, list) {
-  return !!(index && index.__spacefaceEntityIndexV1 === true && index.ready === true
-    && Array.isArray(list) && index._sourceList === list && index._sourceLength === list.length
-    && index.byType instanceof Map && index.byTag instanceof Map
-    && index._indexedIds instanceof Set);
-}
-
 function reconcileEntityIndexSource(index, list, state) {
   repairEntityIndex(index);
-  if (entityIndexFullySynced(index, list)) return;
+  if (!Array.isArray(list)) return;
+  if (index.__spacefaceEntityIndexV1 === true && index.ready === true && entityIndexSourceSynced(index, list)
+      && index.byType instanceof Map && index.byTag instanceof Map && index._indexedIds instanceof Set) return;
   clearEntityIndex(index);
   for (const e of list) appendEntityIndex(index, e);
   syncEntityListPositions(list);

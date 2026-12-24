@@ -20,6 +20,10 @@ function numericId(id) {
 function growColumns(journal, minId) {
   const need = minId + 1;
   let next = journal.capacity || 0;
+  // ensureDirtyJournal validated the two main columns. Only allocate or
+  // repair on a capacity miss or an older journal without occupant stamps.
+  if (need <= next && journal.entityGen.length >= next && journal.entityBits.length >= next
+      && journal.entityOcc instanceof Uint32Array && journal.entityOcc.length >= next) return;
   if (need > next) {
     next = Math.max(64, next || 64);
     while (next < need) next *= 2;
@@ -162,17 +166,18 @@ export function hasDirty(state, mask) {
 }
 
 export function collectDirtyIds(state, mask, out = []) {
-  out.length = 0;
   const journal = state && state.dirtyJournal;
-  if (!journal || !(journal.ids instanceof Uint32Array)) return out;
+  if (!journal || !(journal.ids instanceof Uint32Array)) { out.length = 0; return out; }
+  let written = 0;
   const want = mask | 0;
   const generation = journal.generation;
   const count = journal.count | 0;
   for (let i = 0; i < count; i++) {
     const id = journal.ids[i];
     if (journal.entityGen[id] !== generation) continue;
-    if ((journal.entityBits[id] & want) !== 0) out.push(id);
+    if ((journal.entityBits[id] & want) !== 0) out[written++] = id;
   }
+  out.length = written;
   return out;
 }
 
