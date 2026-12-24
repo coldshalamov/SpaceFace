@@ -1362,7 +1362,9 @@ export class ContactResponse {
   // Column kernel over the row's published velocity: stages the clamped linvel into table.staged
   // and returns BODY_LINVEL when it clamps, else 0. The caller writes the staged row.
   clampSpeed(rec, row) {
-    if (!Number.isFinite(rec.maxSpeed)) return 0;
+    // This limit removes only added thrust. A coasting or purely turning
+    // ship keeps its momentum, even above the cap after a tow or impact.
+    if (!Number.isFinite(rec.maxSpeed) || (rec.controlForce.x === 0 && rec.controlForce.z === 0)) return 0;
     const table = this.owner._bodyTable;
     const vx = table.kinVx[row];
     const vz = table.kinVz[row];

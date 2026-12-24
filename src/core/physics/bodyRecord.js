@@ -16,6 +16,22 @@ export const STEP_SAUCER = 32;
 export const STEP_DEFER_TELEMETRY = 128;
 export const SNAPSHOT_SCALARS = Symbol('snapshotScalars');
 
+// Publish one complete diagnostic sample. Teleports and restores use the
+// same field order as normal step output, even when global coordinates do
+// not round-trip through the current local frame.
+export function stampBodySnapshot(rec, id, x, z, yaw, vx, vz, wy) {
+  const snapshot = rec.snapshot;
+  const pose = snapshot[SNAPSHOT_SCALARS];
+  snapshot.id = id;
+  pose.x = x;
+  pose.z = z;
+  pose.yaw = yaw;
+  pose.vx = vx;
+  pose.vz = vz;
+  pose.wy = wy;
+  snapshot.revision = rec.revision;
+}
+
 export function boundedYawRate(value) {
   return clamp(finite(value), -SANE_MAX_YAW_RATE, SANE_MAX_YAW_RATE);
 }

@@ -11,7 +11,7 @@ import {
   setBodyTranslation, setBodyRotation, setBodyYaw, setBodyLinvel, setBodyAngvel, sleepBody,
 } from '../rapierBodyIO.js';
 import { restoreAttachmentRecords, cloneSpringState, normalizeLocalAnchor } from './attachmentSprings.js';
-import { SNAPSHOT_SCALARS, boundedYawRate, finite, invalidatePreStepYaw } from './bodyRecord.js';
+import { stampBodySnapshot, boundedYawRate, finite, invalidatePreStepYaw } from './bodyRecord.js';
 
 // The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
 export const SG02_BODY_RECORDS_SCHEMA_VERSION = 5;
@@ -242,15 +242,7 @@ function restoreBodyRecords(owner, restore, originalContracts, entities) {
       owner._setBodyPose(rec, local.x, local.z);
       owner._markPostDirty(rec, POST_P_DIRTY | POST_V_DIRTY);
       owner._bodyTable.setKinematics(owner._ensureRow(rec), local.x, local.z, saved.vx, saved.vz, saved.yaw, wy);
-      rec.snapshot.id = entity.id;
-      const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
-      snapshot.x = saved.x;
-      snapshot.z = saved.z;
-      snapshot.yaw = saved.yaw;
-      snapshot.vx = saved.vx;
-      snapshot.vz = saved.vz;
-      snapshot.wy = wy;
-      rec.snapshot.revision = rec.revision;
+      stampBodySnapshot(rec, entity.id, saved.x, saved.z, saved.yaw, saved.vx, saved.vz, wy);
     }
     // Everything below describes the body AS SAVED; an entity that moved since is a different body.
     if (!sameBodyPose(entity, saved)) continue;

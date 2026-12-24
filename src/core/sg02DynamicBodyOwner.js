@@ -65,7 +65,7 @@ import {
 } from './physics/sleepPolicy.js';
 import {
   SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT, STEP_PLAYER, STEP_FLOOR, STEP_PREDICTED,
-  STEP_TUMBLING, STEP_HELM_LOCKED, STEP_SAUCER, STEP_DEFER_TELEMETRY, SNAPSHOT_SCALARS, boundedYawRate,
+  STEP_TUMBLING, STEP_HELM_LOCKED, STEP_SAUCER, STEP_DEFER_TELEMETRY, SNAPSHOT_SCALARS, stampBodySnapshot, boundedYawRate,
   recordBelongsToPriorLife, CONTROL_FORCE, CONTROL_TORQUE, resetBodyForces, velocityAtPointInto, writeEntityVelFromBody,
   recordTakesOffCentreImpulse, floorBodyPointAtHeight, yawFromQuat, yawFromRow, zero3, positive, clamp, finite,
   SANE_MAX_YAW_RATE, _vecWriteScratch, stageYaw, cachePreStepAngular,
@@ -1322,9 +1322,9 @@ export class Sg02DynamicBodyOwner {
           closePreStepSamples(rec);
           continue;
         }
-        // The override was the final native write. Its f32 velocity and the
-        // current angular sample together replace the full prediction read.
-        const sampled = !!command && rec._preStepAngularValid && !rec.floorBody;
+        // The override was the final velocity write. Reuse its f32 values
+        // even when yaw still needs a native read. Floor motion reads all axes.
+        const sampled = !!command && !rec.floorBody;
         if (sampled) {
           const o = row * POST_STRIDE;
           table.pred[o + PLANAR_VX] = Math.fround(command.x);
@@ -3020,15 +3020,7 @@ export class Sg02DynamicBodyOwner {
     invalidatePreStepYaw(rec);
     wakeSleepingBody(this, rec);
     table.setKinematics(row, resyncX, resyncZ, vx, vz, yaw, wy);
-    rec.snapshot.id = entity.id;
-    const snapshot = rec.snapshot[SNAPSHOT_SCALARS];
-    snapshot.x = entity.pos && entity.pos.x;
-    snapshot.z = entity.pos && entity.pos.z;
-    snapshot.yaw = yaw;
-    snapshot.vx = vx;
-    snapshot.vz = vz;
-    snapshot.wy = wy;
-    rec.snapshot.revision = rec.revision;
+    stampBodySnapshot(rec, entity.id, entity.pos && entity.pos.x, entity.pos && entity.pos.z, yaw, vx, vz, wy);
     if (noInterp && entity.flags) entity.flags.noInterp = false;
     return true;
   }
@@ -3284,16 +3276,7 @@ export class Sg02DynamicBodyOwner {
     ColumnVec3.publishPlanar(pos, vel, gx, gz, vx, vz);
     entity.rot = yaw;
     entity.angVel = wy;
-    const snapshotRecord = rec.snapshot;
-    snapshotRecord.id = entity.id;
-    const snapshot = snapshotRecord[SNAPSHOT_SCALARS];
-    snapshot.x = gx;
-    snapshot.z = gz;
-    snapshot.yaw = yaw;
-    snapshot.vx = vx;
-    snapshot.vz = vz;
-    snapshot.wy = wy;
-    snapshotRecord.revision = rec.revision;
+    stampBodySnapshot(rec, entity.id, gx, gz, yaw, vx, vz, wy);
   }
 
   _publishTelemetry(rec) {
