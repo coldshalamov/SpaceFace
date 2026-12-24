@@ -15,7 +15,7 @@ import { WEAPONS } from '../../data/weapons.js';
 import { indexedTypeScan } from '../../world/livingWorldViews.js';
 import { readRecentImpulseProvenance, recordImpulseProvenance, refreshAssistChainRoot } from '../../combat/impulseKernel.js';
 import { deliverContinuousImpulseInto } from '../../combat/physicalEffects.js';
-import { isFloorLawBody } from '../../data/arenaFloorLaw.js';
+import { FLOOR_LAW_LOOSE_TYPES, isFloorLawBody } from '../../data/arenaFloorLaw.js';
 
 const AMBIENT_TERRAIN_TYPES = new Set(['asteroid', 'wreck', 'debris', 'payload', 'cargo_pod']);
 const AMBIENT_TERRAIN_DRIFT_CAP_WU_S = 14;
@@ -641,7 +641,7 @@ export function createFieldStepAccelerator() {
     perFieldSlots.length = 0;
   }
 
-  function admitToAffected(slot, entity, fm, affectedIds, sys) {
+  function admitToAffected(slot, entity, fm, sys) {
     // Fold the force flags into the admission. The ordered field list remains
     // authoritative for sampling, contacts and feedback, including overlaps.
     if (slot.affectedPass !== affectedPass) {
@@ -650,7 +650,6 @@ export function createFieldStepAccelerator() {
       slot.affectedIndex = idx;
       affectedSlots[idx] = slot;
       affectedFields[idx] ??= [];
-      affectedIds.add(entity.id);
       slot.firstMeta = fm;
       slot.passiveEnv = fm.passiveEnv;
       slot.envHasDamping = fm.hasDamping;
@@ -962,7 +961,7 @@ export function createFieldStepAccelerator() {
           } else if (!slot.anchored && !slot.dynamic) {
             continue;
           }
-          admitToAffected(slot, e, fm, affectedIds, sys);
+          admitToAffected(slot, e, fm, sys);
           fieldAffected++;
           if (fieldAffected >= maxAffected) break;
         }
@@ -980,6 +979,9 @@ export function createFieldStepAccelerator() {
       }
     }
 
+    // A field may overlap a body without driving it. Keep discovery order
+    // for pins, combo reads and feedback, and publish activity after overlaps.
+    metaSummary.affectedIds = affectedIds;
     membershipOutScratch.queries = queries;
     membershipOutScratch.phT = phT;
     return membershipOutScratch;
@@ -1053,13 +1055,16 @@ export function createFieldStepAccelerator() {
 
       // Ambient drift never moves a loose floor body. Preserve membership
       // and mass pins above. A punch front can still emit its own contact.
-      const ambientTerrain = slot.passiveEnv && !conveyorRuleset && slot.isAmbientTerrain;
+      const passive = slot.passiveEnv && !conveyorRuleset;
+      const ambientTerrain = passive && slot.isAmbientTerrain;
+      const floorLawAmbient = passive && isFloorLawBody(e)
+        && (slot.isAmbientTerrain || FLOOR_LAW_LOOSE_TYPES.has(slot.type));
+      if (floorLawAmbient && !hasAnyPressureFront) continue;
+      metaSummary.affectedIds.add(slot.id);
       const playerHandledTerrain = ambientTerrain && (
         (tetheredId != null && slot.id === tetheredId)
         || (playerId != null && readRecentImpulseProvenance(e, tick)?.actorId === playerId)
       );
-      const floorLawAmbient = ambientTerrain && isFloorLawBody(e);
-      if (floorLawAmbient && !hasAnyPressureFront) continue;
 
       // Dynamic per-tick body properties (combat status, hitchMass, boost, primed).
       const runtime = combatEntities ? combatEntities[slot.id] : null;

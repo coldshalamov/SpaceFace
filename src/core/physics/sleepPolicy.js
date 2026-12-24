@@ -21,11 +21,18 @@ export function mayRapierIslandSleep(entity, spec) {
   return permitsSleep(entity, spec, entity.type, entity.isPlayer, entity.data);
 }
 
-function permitsSleep(entity, spec, type, player, data) {
+function permitsSleep(entity, spec, type, player, data, table, row) {
   if (spec.material === 'projectile' || type === 'projectile' || player === true) return false;
   if (!isLooseRestingBody(type)) {
     const tier = entity.activity?.simTier;
-    if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) return false;
+    if (tier !== SIM_TIER.S2_ABSTRACT && tier !== SIM_TIER.S3_DORMANT && tier !== SIM_TIER.S4_AGGREGATE) {
+      if (type !== 'beacon' && type !== 'buoy' && type !== 'prop' && type !== 'pod') return false;
+      // The descriptor needs a lifetime capability, even when launched moving.
+      // Near the player preserve arbitrarily slow drift and spin. Only a fully
+      // stationary prop can enter the ordinary island sleep countdown.
+      if (table && (!table.kinKnown(row) || table.kinVx[row] !== 0
+        || table.kinVz[row] !== 0 || table.kinWy[row] !== 0)) return false;
+    }
   }
   // noInterp is a one-frame wake condition (including Continue). It must
   // never disable the native descriptor's ability to sleep for this life.
@@ -100,7 +107,7 @@ export function refreshBodySleepPolicy(owner, rec, activeCarry, type, player, da
   }
   // A dynamic row has already passed the dynamic-spec gate. Active craft
   // cannot sleep, so only check rest inputs and rim speed on eligible rows.
-  const allow = (floor || permitsSleep(rec.entity, rec.spec, type, player, data))
+  const allow = (floor || permitsSleep(rec.entity, rec.spec, type, player, data, owner._bodyTable, rec._row))
     && !held && !activeCarry && !data?.orbitHeld && !rec._craneHeld && !rec._floorThrow
     && !rec.entity.flags?.noInterp
     && (floor || data?.physicalBreakup !== true || !owner._bodyTable.fragmentMoving(rec._row, rec.spec.radius));

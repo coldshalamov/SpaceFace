@@ -22,6 +22,33 @@ function sync(owner, bodies) {
   owner.syncFromEntityLayers([], bodies, 1, null, { budgetMints: false });
 }
 
+test('idle local scenery sleeps and wakes on command without damping tiny motion', async () => {
+  const owner = await createSg02DynamicBodyOwner({ captureContactImpacts: false });
+  try {
+    const bodies = ['beacon', 'buoy', 'prop', 'pod', 'prop', 'pod', 'beacon'].map((type, i) => ({
+      ...ore(i + 1), type, data: {}, activity: null, physicsSleeping: false,
+    }));
+    const [, , , , drifting, spinning, job] = bodies;
+    drifting.vel.x = 0.005;
+    spinning.angVel = 0.005;
+    job.data.jobId = 'patrol';
+    sync(owner, bodies);
+    for (let i = 0; i < 170; i++) owner.step(dt, i, summary);
+    for (const e of bodies.slice(0, 4)) {
+      assert.equal(e.physicsSleeping, true, e.type);
+      queuePhysicsImpulse(e, { x: e.mass, z: 0 });
+    }
+    assert.equal(job.physicsSleeping, false);
+    assert.equal(drifting.vel.x, Math.fround(0.005));
+    assert.ok(spinning.angVel > 0);
+    owner.step(dt, 170, summary);
+    for (const e of bodies.slice(0, 4)) {
+      assert.equal(e.physicsSleeping, false);
+      assert.ok(e.vel.x > 0);
+    }
+  } finally { owner.dispose(); }
+});
+
 test('resting ore stays queryable and wakes on the contact solve even without impact events', async () => {
   const owner = await createSg02DynamicBodyOwner({ captureContactImpacts: false });
   try {

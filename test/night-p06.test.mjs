@@ -120,6 +120,28 @@ function affectedRows(acc) {
   return rows;
 }
 
+test('passive fields keep floor membership without pinning loose bodies as driven', () => {
+  const t = boot();
+  try {
+    const loose = ['asteroid', 'prop', 'pod'].map((type, i) => {
+      const e = t.sim.spawn({ type, pos: { x: 20 + 10 * i, z: 4 }, radius: 3, collides: true,
+        physicsBody: { schemaVersion: 1, mass: 5, radius: 3, dynamic: true }, data: {} });
+      e.quat = { x: 0, y: 0, z: 0, w: 1 };
+      return e;
+    });
+    const well = { kind: FIELD_KINDS.WELL, center: { x: 0, z: 0 }, radius: 120, strength: 80, falloff: 1 };
+    plant(t.sys, { ...well, id: 'ambient', tag: 'environmental' });
+    t.sim.step(1 / 60);
+    for (const e of loose) {
+      assert.equal(t.sys._affected.has(e), true, e.type);
+      assert.equal(t.state.fieldsRuntime.affectedIds.has(e.id), false, e.type);
+    }
+    plant(t.sys, { ...well, id: 'pilot', ownerId: t.player.id, sourceId: t.player.id });
+    t.sim.step(1 / 60);
+    for (const e of loose) assert.equal(t.state.fieldsRuntime.affectedIds.has(e.id), true, e.type);
+  } finally { t.sim.dispose(); }
+});
+
 function boltRow(t, id) {
   return affectedRows(t.sys._fieldStepAccelerator).find((r) => r.id === id);
 }
