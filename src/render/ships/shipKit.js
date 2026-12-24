@@ -1,18 +1,6 @@
-// Shared construction kit for bespoke ship builders (the gold standard set by kestrelHero.js).
-//
-// Before this module, every bespoke faction ship (concordPatrol, reaverPirate, meridianTrader,
-// driftBarge, quietRaider, vaelSniper) redefined its own inline stdMat/addBox/addCylX closures and
-// built flat colored boxes with bare MeshStandardMaterial — no normal maps, no bevels, no greeble,
-// no drive motion, no LOD, no damage. The Kestrel hero had a real procedural toolkit
-// (loftXGeometry, extrudeXZGeometry, mergeStaticByMaterial, ...) but it was module-private. This
-// module lifts that toolkit into a shared sibling so the faction ships can compose at the same
-// craft level instead of duplicating primitives 6×.
-//
-// Contract honored by every helper: +X forward, +Y up, +Z starboard, metres (matches the renderer,
-// which sets mesh.rotation.y = -entity.rot so +X points forward). Build never throws from geometry.
-// Materials from pbrHullMaterial() use the already-shared canvasTextures.js generators (so texture
-// caching is global and deterministic per seed) and are noDispose()'d so the renderer's per-entity
-// disposer can't free buffers still referenced by other live ships.
+// Geometry, materials and animated fittings shared by the procedural ships.
+// +X forward, +Y up, +Z starboard, metres. Keep moving and damage-addressable
+// meshes separate from the painted static shell.
 import * as THREE from 'three';
 import { attachLodState } from '../lod.js';
 import {
@@ -26,11 +14,7 @@ import { SHIELD_SHELL_GLSL, SHIELD_FLEX_GLSL, shieldShellUniforms, shieldBubbleG
 
 const TAU = Math.PI * 2;
 const DRIVE_POSE_KEY = 'spacefaceDrivePose';
-const DRIVE_BBOX_CORNERS = [
-  [0, 0, 0], [0, 0, 1], [0, 1, 0], [0, 1, 1],
-  [1, 0, 0], [1, 0, 1], [1, 1, 0], [1, 1, 1],
-];
-const DRIVE_TMP_VECTOR = new THREE.Vector3();
+const LOCK_NOZZLE = { lockForwardEdgeX: true };
 
 function finiteScale(value) {
   return Number.isFinite(value) && Math.abs(value) > 1e-6 ? value : 1;
@@ -41,18 +25,24 @@ function driveMeshMaxParentX(mesh, scale) {
   if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
   const box = mesh.geometry.boundingBox;
   if (!box) return 0;
+  const { x, y, z, w } = mesh.quaternion;
+  const x0 = box.min.x * scale.x, x1 = box.max.x * scale.x;
+  // Most nozzles point along X. Rolling the fan about X never moves its lip.
+  if (y === 0 && z === 0) {
+    const front = Math.max(x0, x1);
+    return Number.isFinite(front) ? front : 0;
+  }
+  // Tilted mounts only need the X component of Vector3.applyQuaternion.
+  // Keep its evaluation order even for axes that almost cancel.
+  const y0 = box.min.y * scale.y, y1 = box.max.y * scale.y;
+  const z0 = box.min.z * scale.z, z1 = box.max.z * scale.z;
   let maxX = -Infinity;
-  for (const corner of DRIVE_BBOX_CORNERS) {
-    DRIVE_TMP_VECTOR.set(
-      corner[0] ? box.max.x : box.min.x,
-      corner[1] ? box.max.y : box.min.y,
-      corner[2] ? box.max.z : box.min.z,
-    );
-    DRIVE_TMP_VECTOR.x *= scale.x;
-    DRIVE_TMP_VECTOR.y *= scale.y;
-    DRIVE_TMP_VECTOR.z *= scale.z;
-    DRIVE_TMP_VECTOR.applyQuaternion(mesh.quaternion);
-    maxX = Math.max(maxX, DRIVE_TMP_VECTOR.x);
+  for (let i = 0; i < 8; i++) {
+    const vx = i & 4 ? x1 : x0, vy = i & 2 ? y1 : y0, vz = i & 1 ? z1 : z0;
+    const tx = 2 * (y * vz - z * vy);
+    const ty = 2 * (z * vx - x * vz);
+    const tz = 2 * (x * vy - y * vx);
+    maxX = Math.max(maxX, vx + w * tx + y * tz - z * ty);
   }
   return Number.isFinite(maxX) ? maxX : 0;
 }
@@ -66,7 +56,6 @@ export function captureDrivePose(object) {
     position: object.position.clone(),
     scale,
     frontOffsetX: driveMeshMaxParentX(object, scale),
-    _nextScale: new THREE.Vector3(),
   };
   userData[DRIVE_POSE_KEY] = pose;
   return pose;
@@ -81,17 +70,15 @@ export function readDrivePoseScaleFactors(object, pose, target = new THREE.Vecto
   );
 }
 
-export function applyDrivePoseScale(object, pose, factors, options = {}) {
+export function applyDrivePoseScale(object, pose, factors, options) {
   if (!object || !pose) return;
   const sx = typeof factors === 'number' ? factors : factors && Number.isFinite(factors.x) ? factors.x : 1;
   const sy = typeof factors === 'number' ? factors : factors && Number.isFinite(factors.y) ? factors.y : sx;
   const sz = typeof factors === 'number' ? factors : factors && Number.isFinite(factors.z) ? factors.z : sx;
-  const next = pose._nextScale || (pose._nextScale = new THREE.Vector3());
-  next.set(pose.scale.x * sx, pose.scale.y * sy, pose.scale.z * sz);
-  object.scale.copy(next);
+  object.scale.set(pose.scale.x * sx, pose.scale.y * sy, pose.scale.z * sz);
   object.position.copy(pose.position);
-  if (options.lockForwardEdgeX) {
-    const currentFrontOffsetX = driveMeshMaxParentX(object, next);
+  if (options?.lockForwardEdgeX) {
+    const currentFrontOffsetX = driveMeshMaxParentX(object, object.scale);
     object.position.x = pose.position.x + pose.frontOffsetX - currentFrontOffsetX;
   }
 }
@@ -108,17 +95,12 @@ export function hashSeed(str) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// GEOMETRY — the hull loft + profile extrude (lifted verbatim from kestrelHero.js where they were
-// module-private). These are the single biggest craft levers: a lofted hull reads as a real
-// pressure shell with curvature, not a crate.
-// ---------------------------------------------------------------------------------------------
-
 // Loft a tube along +X from a series of elliptical cross-sections. sections = [{x, halfY, halfZ, y?}]
 // where x is the station along the hull axis, halfY/halfZ are the half-extents of the ellipse at
 // that station, and optional y offsets the centerline (for a dorsal hump or ventral keel). The belly
 // is flattened slightly (sy < -0.25) so it reads as a working hull, not a perfect aircraft ellipse.
 // Both ends are capped. radialSegments controls tube smoothness (6 = faceted/crystalline, 12 = smooth).
-export function loftXGeometry(sections, radialSegments = 12) {
+export function loftXGeometry(sections, radialSegments = 12, { painted = true } = {}) {
   const positions = [];
   const indices = [];
   for (const section of sections) {
@@ -153,6 +135,10 @@ export function loftXGeometry(sections, radialSegments = 12) {
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
+  if (!painted) {
+    geometry.computeBoundingSphere();
+    return geometry;
+  }
   // Painted hulls use UV-mapped panel textures. Duplicate the radial seam so the final
   // side quad wraps from v=(segments-1)/segments to v=1 instead of stretching to v=0.
   // Copy the already-computed normals to preserve the original hull shading at that seam.
@@ -259,8 +245,8 @@ export function standardMaterial(color, roughness = 0.55, metalness = 0.45, opti
   return material;
 }
 
-export function emissiveMaterial(color, intensity = 1.5, opacity = 1) {
-  const driveLike = intensity >= 3;
+export function emissiveMaterial(color, intensity = 1.5, opacity = 1,
+  role = intensity >= 3 ? SHARED_MATERIAL_ROLE.PLUME : SHARED_MATERIAL_ROLE.HULL) {
   return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
     color,
     emissive: new THREE.Color(color),
@@ -270,7 +256,7 @@ export function emissiveMaterial(color, intensity = 1.5, opacity = 1) {
     transparent: opacity < 1,
     opacity,
     depthWrite: opacity >= 1,
-  }), driveLike ? SHARED_MATERIAL_ROLE.PLUME : SHARED_MATERIAL_ROLE.HULL);
+  }), role);
 }
 
 // Large lit surfaces (veins, cargo faces, hazard blocks). A full-bright base color plus
@@ -628,51 +614,62 @@ function smallGeo(key, build) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// STATIC BATCH MERGE — lifted from kestrelHero.js. Groups a parent's opaque child meshes by
-// material and merges each group into one draw call (cloning + transforming + concatenating
-// positions/normals/UVs). Meshes in `keepSeparate` or with userData.keepSeparate survive the merge
-// (animated drive parts, alpha-tested decals, damage-modulated parts).
-// ---------------------------------------------------------------------------------------------
-export function mergeStaticByMaterial(parent, keepSeparate) {
+// Transform only the attributes the ship draws. Expand directly into the
+// final buffers instead of cloning each geometry, expanding it, then copying
+// its triangles via a second set of growing JavaScript arrays.
+function staticBatchGeometry(meshes, painted) {
+  const hasUv = painted && !!meshes[0].geometry.attributes.uv;
+  let count = 0, lit = true;
+  for (const { geometry } of meshes) {
+    if (painted && !!geometry.attributes.uv !== hasUv) return null;
+    if (!geometry.attributes.normal) lit = false;
+    count += geometry.index?.count ?? geometry.attributes.position.count;
+  }
+  const position = new THREE.BufferAttribute(new Float32Array(count * 3), 3);
+  const normal = lit ? new THREE.BufferAttribute(new Float32Array(count * 3), 3) : null;
+  const uv = hasUv ? new THREE.BufferAttribute(new Float32Array(count * 2), 2) : null;
+  const matrix = new THREE.Matrix3();
+  let out = 0;
+  for (const mesh of meshes) {
+    mesh.updateMatrix();
+    const { attributes, index } = mesh.geometry;
+    const p = attributes.position.clone().applyMatrix4(mesh.matrix);
+    const n = lit ? attributes.normal.clone().applyNormalMatrix(matrix.getNormalMatrix(mesh.matrix)) : null;
+    const corners = index?.count ?? p.count;
+    for (let i = 0; i < corners; i++, out++) {
+      const from = index ? index.getX(i) : i;
+      position.copyAt(out, p, from);
+      if (n) normal.copyAt(out, n, from);
+      if (uv) uv.setXY(out, attributes.uv.getX(from), attributes.uv.getY(from));
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', position);
+  if (uv) geometry.setAttribute('uv', uv);
+  if (normal) geometry.setAttribute('normal', normal);
+  else geometry.computeVertexNormals();
+  geometry.computeBoundingSphere();
+  return geometry;
+}
+
+export function mergeStaticByMaterial(parent, keepSeparate, { painted = true, name = parent.name || 'Ship' } = {}) {
   const keep = keepSeparate instanceof Set ? keepSeparate : new Set(keepSeparate || []);
   const groups = new Map();
-  for (const child of [...parent.children]) {
+  for (const child of parent.children) {
     if (!child.isMesh || keep.has(child) || child.userData.keepSeparate) continue;
-    const key = child.material && child.material.uuid;
+    const key = child.material?.uuid;
     if (!key) continue;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(child);
+    const group = groups.get(key);
+    if (group) group.push(child);
+    else groups.set(key, [child]);
   }
   for (const meshes of groups.values()) {
     if (meshes.length < 2) continue;
-    // Do not discard UVs or invent coordinates for a mesh that has none. Mixed groups stay
-    // separate so their existing material mapping remains unchanged.
-    const hasUvs = meshes.map((mesh) => !!mesh.geometry.getAttribute('uv'));
-    if (hasUvs.some(Boolean) && !hasUvs.every(Boolean)) continue;
-    const positions = [];
-    const normals = [];
-    const uvs = [];
-    for (const mesh of meshes) {
-      mesh.updateMatrix();
-      let geometry = mesh.geometry.clone();
-      geometry.applyMatrix4(mesh.matrix);
-      if (geometry.index) geometry = geometry.toNonIndexed();
-      const p = geometry.getAttribute('position');
-      const n = geometry.getAttribute('normal');
-      const uv = geometry.getAttribute('uv');
-      for (let i = 0; i < p.array.length; i++) positions.push(p.array[i]);
-      if (n) for (let i = 0; i < n.array.length; i++) normals.push(n.array[i]);
-      if (uv) for (let i = 0; i < uv.count; i++) uvs.push(uv.getX(i), uv.getY(i));
-      geometry.dispose();
-    }
-    const mergedGeometry = new THREE.BufferGeometry();
-    mergedGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    if (hasUvs[0]) mergedGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-    if (normals.length === positions.length) mergedGeometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-    else mergedGeometry.computeVertexNormals();
-    mergedGeometry.computeBoundingSphere();
-    const merged = new THREE.Mesh(mergedGeometry, meshes[0].material);
-    merged.name = `${parent.name || 'Ship'}_Static_${(meshes[0].material.name || meshes[0].material.uuid.slice(0, 8))}`;
+    const geometry = staticBatchGeometry(meshes, painted);
+    if (!geometry) continue; // Mixed UV availability on a painted hull.
+    const material = meshes[0].material;
+    const merged = new THREE.Mesh(geometry, material);
+    merged.name = `${name}_Static_${material.name || material.uuid.slice(0, 8)}`;
     for (const mesh of meshes) {
       parent.remove(mesh);
       if (!(mesh.geometry.userData && mesh.geometry.userData.spacefaceSharedAsset)) {
@@ -714,6 +711,22 @@ export function buildDrive(parent, opts) {
 }
 
 // ---------------------------------------------------------------------------------------------
+export function attachShipDecals(root, decals) {
+  // ---- LOD reaction: keep decals through LOD1. That band is still a readable contact
+  //      (lod.js LOD1_BELOW). Drop them only at LOD2, where the hull is a distant speck.
+  //      Silhouette, sockets, drive, and damage state stay at every level.
+  let lastLod = 'lod0';
+  root.userData.updateLod = function updateLod(level) {
+    if (level === lastLod) return;
+    lastLod = level;
+    const showDecals = level !== 'lod2';
+    for (const d of decals) {
+      if (d) d.visible = showDecals;
+    }
+  };
+  attachLodState(root);
+}
+
 // FINALIZE — the glue that gives every ship the Kestrel's three "alive" behaviors: LOD reaction,
 // drive micro-motion, and readable damage. Call ONCE at the end of a builder, after all geometry is
 // placed but BEFORE returning. options:
@@ -736,62 +749,51 @@ export function finalizeShip(options) {
     hull.scale.setScalar(entity.radius / designRadius);
   }
 
-  // ---- LOD reaction: keep decals through LOD1. That band is still a readable contact
-  //      (lod.js LOD1_BELOW). Drop them only at LOD2, where the hull is a distant speck.
-  //      Silhouette, sockets, drive, and damage state stay at every level.
-  let lastLod = 'lod0';
-  root.userData.updateLod = function updateLod(level) {
-    if (level === lastLod) return;
-    lastLod = level;
-    const showDecals = level !== 'lod2';
-    for (const d of decals) {
-      if (d) d.visible = showDecals;
-    }
-  };
-  attachLodState(root);
+  attachShipDecals(root, decals);
 
   // ---- drive micro-motion: fan spins + core pulses + plume scales with speed. Restrained and
   //      state-linked - the drive responds to actual speed, no ornamental animation.
   //      Updated from the renderer's presentation pass so it runs once per frame, independent of
   //      post-processing render passes.
-  if (driveParts) {
-    const { fan, driveCore, plume, plumeMat, basePlumeOpacity, flicker } = driveParts;
+  if (driveParts?.fan) {
+    const { fan, driveCore, plume, plumeMat, flicker } = driveParts;
     const driveCorePose = captureDrivePose(driveCore);
     const plumePose = captureDrivePose(plume);
-    if (fan) {
-      // The rotor carries its own angle and spool. Multiplying the clock by a changing rate
-      // would jump the blades every time the ship changed speed.
-      let rotorClock = null;
-      let rotorSpool = 0;
-      root.userData.updateDriveState = function updateDriveState(liveEntity, now) {
-        const t = Number.isFinite(now)
-          ? now
-          : (typeof performance !== 'undefined' ? performance.now() * 0.001 : 0);
-        const src = liveEntity || entity;
-        const vx = src && src.vel && Number.isFinite(src.vel.x) ? src.vel.x : 0;
-        const vz = src && src.vel && Number.isFinite(src.vel.z) ? src.vel.z : 0;
-        const speed = Math.hypot(vx, vz);
-        const drive = Math.min(1, speed / 135);
-        const dt = rotorClock == null ? 0 : Math.min(0.25, Math.max(0, t - rotorClock));
-        rotorClock = t;
-        // A parked drive runs down and stops. `working` fades every pulse out with it.
-        const working = Math.min(1, speed / 6);
-        const spoolRate = working > rotorSpool ? 5 : 2.5;
-        rotorSpool += (working - rotorSpool) * (1 - Math.exp(-spoolRate * dt));
-        if (working === 0 && rotorSpool < 0.002) rotorSpool = 0;
-        fan.rotation.x = (fan.rotation.x + (1.5 + drive * 8.0) * rotorSpool * dt) % (Math.PI * 2);
-        const pulse = 1 + Math.sin(t * 9.0) * (0.025 + drive * 0.025) * working;
-        if (driveCore) applyDrivePoseScale(driveCore, driveCorePose, pulse * (0.92 + drive * 0.16));
-        if (plume) {
-          const flick = flicker
-            ? (0.85 + (Math.sin(t * 17.3) * 0.1 + Math.sin(t * 31.7) * 0.05) * working) : 1;
-          applyDrivePoseScale(plume, plumePose,
-            (0.88 + drive * 0.40 + Math.sin(t * 7.0) * 0.025 * working) * flick,
-            { lockForwardEdgeX: true });
-        }
-        if (plumeMat) plumeMat.opacity = (0.30 + drive * 0.35) * (flicker ? (0.8 + Math.sin(t * 13.0) * 0.15 * working) : 1);
-      };
-    }
+    // The rotor carries its own angle and spool. Multiplying the clock by a changing rate
+    // would jump the blades every time the ship changed speed.
+    let rotorClock = null;
+    let rotorSpool = 0;
+    root.userData.updateDriveState = function updateDriveState(liveEntity, now) {
+      const t = Number.isFinite(now)
+        ? now
+        : (typeof performance !== 'undefined' ? performance.now() * 0.001 : 0);
+      const src = liveEntity || entity;
+      const vx = src && src.vel && Number.isFinite(src.vel.x) ? src.vel.x : 0;
+      const vz = src && src.vel && Number.isFinite(src.vel.z) ? src.vel.z : 0;
+      const speed = Math.hypot(vx, vz);
+      const drive = Math.min(1, speed / 135);
+      const dt = rotorClock == null ? 0 : Math.min(0.25, Math.max(0, t - rotorClock));
+      rotorClock = t;
+      // A parked drive runs down and stops. `working` fades every pulse out with it.
+      const working = Math.min(1, speed / 6);
+      const spoolRate = working > rotorSpool ? 5 : 2.5;
+      if (working !== rotorSpool) rotorSpool += (working - rotorSpool) * (1 - Math.exp(-spoolRate * dt));
+      if (working === 0 && rotorSpool < 0.002) rotorSpool = 0;
+      const angle = (fan.rotation.x + (1.5 + drive * 8.0) * rotorSpool * dt) % TAU;
+      if (!Object.is(angle, fan.rotation.x)) fan.rotation.x = angle;
+      if (driveCore) {
+        const pulse = working ? 1 + Math.sin(t * 9.0) * (0.025 + drive * 0.025) * working : 1;
+        applyDrivePoseScale(driveCore, driveCorePose, pulse * (0.92 + drive * 0.16));
+      }
+      if (plume) {
+        const flick = flicker
+          ? (0.85 + (Math.sin(t * 17.3) * 0.1 + Math.sin(t * 31.7) * 0.05) * working) : 1;
+        applyDrivePoseScale(plume, plumePose,
+          (0.88 + drive * 0.40 + Math.sin(t * 7.0) * 0.025 * working) * flick,
+          LOCK_NOZZLE);
+      }
+      if (plumeMat) plumeMat.opacity = (0.30 + drive * 0.35) * (flicker ? (0.8 + Math.sin(t * 13.0) * 0.15 * working) : 1);
+    };
   }
 
   // ---- readable damage (spec §9.11): a per-frame driver modulates nav-light groups, destabilizes

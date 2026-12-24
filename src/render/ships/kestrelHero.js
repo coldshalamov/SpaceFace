@@ -3,12 +3,15 @@
 // +X forward, +Y up, +Z starboard, metres. The finished hull is 28 m long, ~14 m wide, ~6 m tall.
 import * as THREE from 'three';
 import { attachDamageStateDriver } from './kestrelDamage.js';
-import { attachLodState } from '../lod.js';
+import {
+  addBox, addCylinderX, addMesh, addSocket, addTorusX, attachShipDecals,
+  emissiveMaterial, extrudeXZGeometry, glowMaterial, loftXGeometry,
+  mergeStaticByMaterial, mirroredXZ, standardMaterial,
+} from './shipKit.js';
 import { presentationSimTime } from '../worldFrame.js';
 import { SHARED_MATERIAL_ROLE, stampSharedMaterialRole } from '../sharedMaterialRoles.js';
-import { installIllustratedSurface } from '../illustratedSurface.js';
-
-const TAU = Math.PI * 2;
+// The hero has untextured static shell parts. Only separate decals carry UVs.
+const SHELL = { painted: false, name: 'Kestrel' };
 const DESIGN_RADIUS = 14;
 
 export const KESTREL_HERO_COLORS = Object.freeze({
@@ -25,144 +28,6 @@ export const KESTREL_HERO_COLORS = Object.freeze({
   rust: '#6b3f2b',
   canopy: '#061a22',
 });
-
-// Opaque hero hull/metal carries the shared illustrated surface, matching the released GLB fleet
-// and the procedural faction builders. Canopy/decals/emitters keep their own response.
-function standardMaterial(color, roughness = 0.55, metalness = 0.45, options = {}) {
-  const material = stampSharedMaterialRole(
-    new THREE.MeshStandardMaterial({ color, roughness, metalness, ...options }),
-    SHARED_MATERIAL_ROLE.HULL,
-  );
-  installIllustratedSurface(material);
-  return material;
-}
-
-function emissiveMaterial(color, intensity = 1.5, opacity = 1) {
-  const driveLike = intensity >= 2.4;
-  return stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color,
-    emissive: new THREE.Color(color),
-    emissiveIntensity: intensity,
-    roughness: 0.22,
-    metalness: 0.05,
-    transparent: opacity < 1,
-    opacity,
-    depthWrite: opacity >= 1,
-  }), driveLike ? SHARED_MATERIAL_ROLE.PLUME : SHARED_MATERIAL_ROLE.HULL);
-}
-
-function glowMaterial(color, opacity = 0.55) {
-  return new THREE.MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-    side: THREE.DoubleSide,
-  });
-}
-
-function loftXGeometry(sections, radialSegments = 10) {
-  const positions = [];
-  const indices = [];
-  for (const section of sections) {
-    const { x, halfY, halfZ, y = 0 } = section;
-    for (let i = 0; i < radialSegments; i++) {
-      const a = TAU * i / radialSegments;
-      const sy = Math.sin(a);
-      // Flatten the belly slightly: a working hull, not a perfect aircraft ellipse.
-      const belly = sy < -0.25 ? (Math.abs(sy) - 0.25) * halfY * 0.12 : 0;
-      positions.push(x, y + sy * halfY + belly, Math.cos(a) * halfZ);
-    }
-  }
-  for (let s = 0; s < sections.length - 1; s++) {
-    const a = s * radialSegments;
-    const b = (s + 1) * radialSegments;
-    for (let i = 0; i < radialSegments; i++) {
-      const j = (i + 1) % radialSegments;
-      indices.push(a + i, b + i, b + j, a + i, b + j, a + j);
-    }
-  }
-  const aftCenter = positions.length / 3;
-  positions.push(sections[0].x, sections[0].y || 0, 0);
-  const foreCenter = positions.length / 3;
-  const last = sections[sections.length - 1];
-  positions.push(last.x, last.y || 0, 0);
-  for (let i = 0; i < radialSegments; i++) {
-    const j = (i + 1) % radialSegments;
-    indices.push(aftCenter, j, i);
-    const off = (sections.length - 1) * radialSegments;
-    indices.push(foreCenter, off + i, off + j);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-function extrudeXZGeometry(points, thickness = 0.3, yCenter = 0) {
-  const positions = [];
-  const indices = [];
-  const n = points.length;
-  const y0 = yCenter - thickness * 0.5;
-  const y1 = yCenter + thickness * 0.5;
-  for (const [x, z] of points) positions.push(x, y0, z);
-  for (const [x, z] of points) positions.push(x, y1, z);
-  for (let i = 1; i < n - 1; i++) {
-    indices.push(0, i + 1, i);
-    indices.push(n, n + i, n + i + 1);
-  }
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    indices.push(i, j, n + j, i, n + j, n + i);
-  }
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setIndex(indices);
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-function mirroredXZ(points) {
-  return points.map(([x, z]) => [x, -z]).reverse();
-}
-
-function addMesh(parent, geometry, material, name, position = null, rotation = null) {
-  const mesh = new THREE.Mesh(geometry, material);
-  mesh.name = name;
-  if (position) mesh.position.set(position[0], position[1], position[2]);
-  if (rotation) mesh.rotation.set(rotation[0], rotation[1], rotation[2]);
-  parent.add(mesh);
-  return mesh;
-}
-
-function addBox(parent, material, name, size, position, rotation = null) {
-  return addMesh(parent, new THREE.BoxGeometry(size[0], size[1], size[2]), material, name, position, rotation);
-}
-
-function addCylinderX(parent, material, name, radius, length, position, segments = 12) {
-  const geometry = new THREE.CylinderGeometry(radius, radius, length, segments, 1, false);
-  geometry.rotateZ(Math.PI / 2);
-  return addMesh(parent, geometry, material, name, position);
-}
-
-function addTorusX(parent, material, name, major, tube, position, radial = 6, tubular = 18) {
-  const geometry = new THREE.TorusGeometry(major, tube, radial, tubular);
-  geometry.rotateY(Math.PI / 2);
-  return addMesh(parent, geometry, material, name, position);
-}
-
-function addSocket(parent, name, position, role, forward = [1, 0, 0]) {
-  const socket = new THREE.Object3D();
-  socket.name = name;
-  socket.position.set(position[0], position[1], position[2]);
-  socket.userData = { spacefaceSocket: true, role, forward };
-  parent.add(socket);
-  return socket;
-}
 
 let borrowedTimeTexture = null;
 let sharkTeethTexture = null;
@@ -285,46 +150,6 @@ function addFadedSharkTeeth(parent) {
 }
 
 
-function mergeStaticByMaterial(parent, keepSeparate) {
-  const groups = new Map();
-  for (const child of [...parent.children]) {
-    if (!child.isMesh || keepSeparate.has(child) || child.userData.keepSeparate) continue;
-    const key = child.material && child.material.uuid;
-    if (!key) continue;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(child);
-  }
-
-  for (const meshes of groups.values()) {
-    if (meshes.length < 2) continue;
-    const positions = [];
-    const normals = [];
-    for (const mesh of meshes) {
-      mesh.updateMatrix();
-      let geometry = mesh.geometry.clone();
-      geometry.applyMatrix4(mesh.matrix);
-      if (geometry.index) geometry = geometry.toNonIndexed();
-      const p = geometry.getAttribute('position');
-      const n = geometry.getAttribute('normal');
-      for (let i = 0; i < p.array.length; i++) positions.push(p.array[i]);
-      if (n) for (let i = 0; i < n.array.length; i++) normals.push(n.array[i]);
-      geometry.dispose();
-    }
-    const mergedGeometry = new THREE.BufferGeometry();
-    mergedGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    if (normals.length === positions.length) mergedGeometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-    else mergedGeometry.computeVertexNormals();
-    mergedGeometry.computeBoundingSphere();
-    const merged = new THREE.Mesh(mergedGeometry, meshes[0].material);
-    merged.name = `Kestrel_Static_${meshes[0].material.name || meshes[0].material.uuid.slice(0, 8)}`;
-    for (const mesh of meshes) {
-      parent.remove(mesh);
-      mesh.geometry.dispose();
-    }
-    parent.add(merged);
-  }
-}
-
 function buildMaterials() {
   const materials = {
     shell: standardMaterial(KESTREL_HERO_COLORS.shell, 0.58, 0.18),
@@ -352,7 +177,7 @@ function buildMaterials() {
     // Sensors stay readable cyan but stay subordinate to the hull silhouette.
     sensor: emissiveMaterial(KESTREL_HERO_COLORS.frontier, 0.95),
     practical: emissiveMaterial(KESTREL_HERO_COLORS.practical, 1.15),
-    drive: emissiveMaterial(KESTREL_HERO_COLORS.frontier, 2.4),
+    drive: emissiveMaterial(KESTREL_HERO_COLORS.frontier, 2.4, 1, SHARED_MATERIAL_ROLE.PLUME),
     driveCore: emissiveMaterial(KESTREL_HERO_COLORS.driveCore, 3.2),
     driveGlow: glowMaterial(KESTREL_HERO_COLORS.frontier, 0.62),
   };
@@ -385,7 +210,7 @@ export function buildKestrelHero(entity) {
     { x: 4.8, halfY: 1.90, halfZ: 2.35, y: 0.12 },
     { x: 9.4, halfY: 1.25, halfZ: 1.62, y: 0.06 },
     { x: 13.90, halfY: 0.20, halfZ: 0.22, y: -0.03 },
-  ], 12), mat.shell, 'Kestrel_Pressure_Hull');
+  ], 12, SHELL), mat.shell, 'Kestrel_Pressure_Hull');
   pressureHull.castShadow = true;
 
   // Exposed mechanical keel and dorsal armor spine: readable layering, not decorative noise.
@@ -426,7 +251,7 @@ export function buildKestrelHero(entity) {
     { x: 1.6, halfY: 0.18, halfZ: 1.22, y: 1.88 },
     { x: 4.8, halfY: 0.62, halfZ: 1.08, y: 1.98 },
     { x: 7.1, halfY: 0.34, halfZ: 0.74, y: 1.72 },
-  ], 10), mat.canopy, 'Kestrel_Recessed_Canopy');
+  ], 10, SHELL), mat.canopy, 'Kestrel_Recessed_Canopy');
   addBox(hull, mat.graphite, 'Kestrel_Armored_Brow', [4.7, 0.38, 2.45], [7.0, 1.75, 0]);
   for (const z of [-0.72, 0.72]) {
     addBox(hull, mat.sensor, `Kestrel_Sensor_Slit_${z < 0 ? 'Port' : 'Starboard'}`, [1.1, 0.16, 0.26], [10.55, 0.68, z], [0, z < 0 ? -0.10 : 0.10, 0]);
@@ -517,20 +342,10 @@ export function buildKestrelHero(entity) {
   addBorrowedTimeDecal(hull);
   addFadedSharkTeeth(hull);
 
-  // Projected-screen-size LOD (spec §12.4). Decals stay through the readable LOD1 band
-  // (lod.js: "small but readable contacts", about 120px). They drop only at LOD2, the
-  // distant speck. Hiding them at the LOD1 cut took the marks off while they still read.
   const decals = [];
-  hull.traverse((o) => { if (o.name && o.name.startsWith('Kestrel_Decal_')) decals.push(o); });
+  hull.traverse(o => { if (o.name?.startsWith('Kestrel_Decal_')) decals.push(o); });
   root.userData.detailDecals = decals;
-  let lastLod = 'lod0';
-  root.userData.updateLod = function updateLod(level) {
-    if (level === lastLod) return;
-    lastLod = level;
-    const showDecals = level !== 'lod2';
-    for (const d of decals) d.visible = showDecals;
-  };
-  attachLodState(root);
+  attachShipDecals(root, decals);
 
   // Gameplay/art contract. These marker transforms intentionally use the same canonical authored
   // space as the committed GLB reference and are available to future VFX/module integration.
@@ -567,7 +382,7 @@ export function buildKestrelHero(entity) {
     plume.material.opacity = drive * (tier >= 3 ? 0.74 : 0.65);
   };
 
-  mergeStaticByMaterial(hull, new Set([fan, driveCore, plume]));
+  mergeStaticByMaterial(hull, new Set([fan, driveCore, plume]), SHELL);
 
   // Damage-state system (spec §9.11): attach a per-frame driver that reads the entity's live hull
   // fraction and modulates the addressable light groups / armor / drive / secondary parts so damage is
