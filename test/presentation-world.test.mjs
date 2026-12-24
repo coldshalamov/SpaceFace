@@ -61,6 +61,26 @@ function bind(world, value) {
   return { handle, mesh };
 }
 
+test('full and sliced publications retain every new row across growth and retire only absences', () => {
+  for (const paced of [false, true]) {
+    const world = createPresentationWorld({ capacity: 16 });
+    const rows = Array.from({ length: 72 }, (_, i) => entity(i + 1));
+    function publish(sample) {
+      if (paced) {
+        for (const _ of world.updateFromEntitiesSteps(sample, null, null, 7)) { /* resume */ }
+      } else world.updateFromEntities(sample);
+    }
+    publish([...rows, rows[68]]);
+    assert.equal(world.activeCount, 72);
+    assert.equal(world.diagnostics.duplicateIdRejects, 1);
+    const handle = world.handleForEntityId(70);
+    publish(rows.slice(20));
+    assert.equal(world.activeCount, 52);
+    assert.ok(world.isHandleValid(handle));
+    world.dispose();
+  }
+});
+
 test('PresentationWorld reuses dense slots without accepting stale handles', () => {
   const world = createPresentationWorld({ capacity: 16, cellSize: 64 });
   const first = entity(7, { x: 12 });

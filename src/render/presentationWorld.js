@@ -1149,216 +1149,27 @@ export function createPresentationWorld(options = {}) {
   // land where pose/metadata actually moved); absent ids retire; new ids
   // allocate. Bookkeeping stamps exactly what a fresh alloc would mint.
   function updateFromEntities(entities, generationForEntity = null, options = null) {
-    ensureAlive();
-    if (!Array.isArray(entities)) throw new TypeError('PresentationWorld update requires an entity array');
-    // `options.retire === false` marks a partial sample (an in-flight collect's
-    // prefix): not-yet-collected ids must hold their last pose, so the retire
-    // sweep is suppressed by construction. Retained + new rows still apply.
-    const retireSuppressed = options && options.retire === false;
-    // Slot-indexed seen stamps instead of a Set(N): every entityId maps to the
-    // one slot its id owns (byId is id-keyed), so lastSeenSeq[slot] === seq is
-    // the duplicate test with zero alloc.
-    updateSeq = (updateSeq + 1) >>> 0;
-    if (updateSeq === 0) {
-      updateSeq = 1;
-      world.lastSeenSeq.fill(0);
-    }
-    const seq = updateSeq;
-    const lastSeenSeq = world.lastSeenSeq;
-    let retainedHits = 0;
-    let skippedIds = null;
-    if (retireSuppressed && options.hiddenIds) {
-      // Eager doom at apply-mint — twin of the stepped apply's head pass:
-      // hiddenIds are suppressed-destroy ids never pushed by the live sample,
-      // so the defer-to-completion semantics just delayed the hide.
-      for (const hiddenId of options.hiddenIds) {
-        const slot = byId.get(hiddenId);
-        if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-            && world.doomed[slot] !== 1) {
-          const resident = world.entityRefs[slot];
-          if (resident && resident === world.boundEntityRefs[slot]
-              && resident.alive !== false) continue;
-          const wasVisible = world.visible[slot] === 1;
-          world.doomed[slot] = 1;
-          world.visible[slot] = 0;
-          if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-        }
-      }
-    }
-    for (const entity of entities) {
-      if (!entity || entity.alive === false) continue;
-      const entityId = sourceEntityId(entity);
-      if (entityId === 0) continue;
-      // The push-time eligibility predicates aren't spawn-static — _noMesh
-      // tombstones post-push after repeated build failures — so the apply
-      // recheck mirrors the journal/push halves or a dead-eligible row keeps
-      // minting rows on every prefix/completed feed until the next collect.
-      // A skipped entity that still owns a row draws its last pose through
-      // the suspension window (the dense retire sweep is suppressed for
-      // partial feeds) — doom it through the same channel as hiddenIds.
-      if (entity._noMesh === true
-          || (entity.type === 'projectile' && projectileSkipsVisualFactoryMesh(entity))) {
-        if (retireSuppressed && byId.get(entityId) !== undefined) {
-          (skippedIds || (skippedIds = [])).push(entityId);
-        }
-        continue;
-      }
-      const generation = typeof generationForEntity === 'function'
-        ? generationForEntity(entity)
-        : 0;
-      let slot = byId.get(entityId);
-      if (slot !== undefined && lastSeenSeq[slot] === seq) {
-        diagnostics.duplicateIdRejects++;
-        continue;
-      }
-      if (slot === undefined || world.alive[slot] !== 1) {
-        allocateEntity(entity, generation);
-        slot = byId.get(entityId);
-        if (slot !== undefined) {
-          lastSeenSeq[slot] = seq;
-          if (world.doomed[slot] === 1) {
-            world.doomed[slot] = 0;
-            if (world.visible[slot] === 0) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
-        }
-        continue;
-      }
-      lastSeenSeq[slot] = seq;
-      // A respawn pushed by this feed clears its doom atomically — the row
-      // re-enters the visible set through the ordinary path, zero frames hidden.
-      // The VISIBILITY re-stamp is what re-admits it: the doom's visible=0
-      // stamp was already consumed by the hide sweep, and a clean static slot
-      // is never re-examined by the TRANSFORM-only retain paths.
-      if (world.doomed[slot] === 1) {
-        world.doomed[slot] = 0;
-        if (!world.meshRefs[slot]) world.pendingMeshBindings.add(slot);
-        if (world.visible[slot] === 0) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-      }
-      retainedHits += 1;
-      const previousVisual = world.visualRevisions[slot];
-      refreshVisibleEntity(slot, entity);
-      world.sourceGenerations[slot] = generation >>> 0;
-      world.revisions[slot] = 0;
-      const nextVisual = Number.isSafeInteger(entity.presentationVisualRevision)
-        ? entity.presentationVisualRevision >>> 0 : 0;
-      world.visualRevisions[slot] = nextVisual;
-      if (nextVisual !== previousVisual) {
-        markDirtyBits(slot, PRESENTATION_DIRTY.VISUAL);
-      }
-    }
-    // Suppressed mid-collect destroys and feed-skip tombstones name ids this
-    // partial sample never pushed — their stale rows would keep drawing until
-    // the publish retire. Doom them for the window: the doomed flag fails
-    // exactVisible before every bypass, so the slot evicts into hiddenSlots →
-    // a real applyEntityMeshVisibility(mesh, false) → the hidden loop's
-    // clearDirty consumes the VISIBILITY mark and both retain paths restore.
-    // A respawned id arriving in a feed clears the doom at its stamp above, so
-    // a doom never mints for a row this feed pushed.
-    if (retireSuppressed && (options.hiddenIds || skippedIds)) {
-      // Doom reads the ROW's stored occupant, not the id map: a bound respawn
-      // already refreshed entityRefs (bindMesh's refreshMetadata write), so a
-      // live resident means the row belongs to a real occupant — skip. A dead
-      // or stale resident means the row still shows the destroyed body —
-      // doom it; a later bindMesh re-admits the occupant via its doom clear.
-      if (options.hiddenIds) {
-        for (const hiddenId of options.hiddenIds) {
-          const slot = byId.get(hiddenId);
-          if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-              && world.doomed[slot] !== 1) {
-            const resident = world.entityRefs[slot];
-            if (resident && resident === world.boundEntityRefs[slot]
-                && resident.alive !== false) continue;
-            // Only a prior-visible row ever enters hiddenSlots, so a mark minted
-            // on an already-invisible slot is never consumed — it would pin both
-            // query retains for the slot's whole residency.
-            const wasVisible = world.visible[slot] === 1;
-            world.doomed[slot] = 1;
-            world.visible[slot] = 0;
-            if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
-        }
-      }
-      // Feed-skip tombstones name eligibility-fail occupants — they can never
-      // push or legitimately bind, so no occupant verdict applies: doom the row.
-      if (skippedIds) {
-        for (const hiddenId of skippedIds) {
-          const slot = byId.get(hiddenId);
-          if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-              && world.doomed[slot] !== 1) {
-            const wasVisible = world.visible[slot] === 1;
-            world.doomed[slot] = 1;
-            world.visible[slot] = 0;
-            if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
-        }
-      }
-    }
-    if (retireSuppressed) {
-      // Tombstones minted before the collect never enter a feed to name their id
-      // (pushAlive excludes them from collectOut), so skippedIds can't cover them:
-      // sweep resident rows this partial feed didn't push and doom the ones the
-      // push predicate already fails — the mirror is verbatim or live rows flicker.
-      const refs = world.entityRefs;
-      const doomed = world.doomed;
-      const actives = world.activeSlots;
-      const deadResidents = [];
-      for (let s = 0; s < activeCount; s++) {
-        const slot = actives[s];
-        if (lastSeenSeq[slot] === seq) continue;
-        const resident = refs[slot];
-        if (!resident) continue;
-        if (resident.alive === false) {
-          // A suppressed destroy mints no record, so no later replay retires
-          // the dead occupant's row — free the slot here instead of leaking
-          // it until the next full rebuild. The byId owner check keeps the
-          // verdict slot-exact if its id recycled into a fresh row. Retire
-          // precedes the doom skip: a tombstone minted by the eager passes
-          // must not shield the dead resident's slot from being freed.
-          if (byId.get(world.entityIds[slot]) === slot) deadResidents.push(slot);
-          continue;
-        }
-        if (doomed[slot] === 1) continue;
-        if (resident._noMesh === true
-            || (resident.type === 'projectile' && projectileSkipsVisualFactoryMesh(resident))) {
-          const wasVisible = world.visible[slot] === 1;
-          doomed[slot] = 1;
-          world.visible[slot] = 0;
-          if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-        }
-      }
-      for (const slot of deadResidents) retireSlot(slot);
-    }
-    // Rows absent from the collect retire — snapshot the id list since retire
-    // mutates byId mid-iteration. All-retained is the hot case: nothing can be
-    // absent, so the id-array alloc and second walk are skipped. A partial
-    // sample suppresses the sweep outright.
-    if (!retireSuppressed && retainedHits !== byId.size) {
-      // Dense active list instead of a byId key spread or a capacity walk: absents are
-      // the minority during churn, retire mutates byId mid-walk so the ids collect
-      // first, and capacity grows but never shrinks — activeCount tracks the live set.
-      // The byId.get guard keeps the verdict slot-exact.
-      const aliveCols = world.alive;
-      const idCols = world.entityIds;
-      const actives = world.activeSlots;
-      const absent = [];
-      for (let s = 0; s < activeCount; s++) {
-        const slot = actives[s];
-        if (aliveCols[slot] === 1 && lastSeenSeq[slot] !== seq
-            && byId.get(idCols[slot]) === slot) absent.push(idCols[slot]);
-      }
-      for (const entityId of absent) retire(entityId);
-    }
-    diagnostics.rebuilds++;
-    return true;
+    return updateFromEntitiesSteps(entities, generationForEntity, options, Infinity).next().value;
   }
 
-  // Stepped twin of updateFromEntities — identical per-row apply, hiddenIds /
-  // skippedIds doom passes, resident and absent sweeps, all indexed so a
-  // presented-frame driver can park the walk between yields and resume it next
-  // present. Per-row writes are atomic (each row completes before the next
-  // yield), so a parked apply leaves a consistent row-wise-partial world — the
-  // verbatim mirror holds per row. The whole-set sweeps stay deferred to apply
-  // completion exactly like the sync path's tail.
+  function hideSlot(slot) {
+    world.doomed[slot] = 1;
+    if (world.visible[slot] === 1) {
+      world.visible[slot] = 0;
+      markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
+    }
+  }
+
+  function hideMissing(id, seq, protectBound) {
+    const slot = byId.get(id);
+    if (slot === undefined || !world.alive[slot] || world.lastSeenSeq[slot] === seq || world.doomed[slot]) return;
+    const resident = world.entityRefs[slot];
+    if (protectBound && resident && resident === world.boundEntityRefs[slot] && resident.alive !== false) return;
+    hideSlot(slot);
+  }
+
+  // Row writes are atomic. During a partial publication, hide a departed body
+  // before yielding, but keep any live row the producer hasn't reached yet.
   function* updateFromEntitiesSteps(entities, generationForEntity = null, options = null, yieldEvery = 256) {
     ensureAlive();
     if (!Array.isArray(entities)) throw new TypeError('PresentationWorld update requires an entity array');
@@ -1369,57 +1180,32 @@ export function createPresentationWorld(options = {}) {
       world.lastSeenSeq.fill(0);
     }
     const seq = updateSeq;
-    const lastSeenSeq = world.lastSeenSeq;
     const every = Math.max(1, Math.floor(Number(yieldEvery) || 1));
-    let sinceYield = 0;
-    let retainedHits = 0;
+    const paced = every !== Infinity;
+    let remaining = every, seen = 0;
     let skippedIds = null;
     if (retireSuppressed && options.hiddenIds) {
-      // Eager doom at apply-mint: a parked apply used to leave a suppressed
-      // destroy's target alive+visible for the apply's WHOLE suspension span
-      // ("pops out of existence late"). hiddenIds are suppressed-destroy ids —
-      // never pushed by the live sample — and lastSeenSeq predates seq here,
-      // so the guard admits every resident row; a push in this feed still
-      // re-clears the doom via the retained-hit re-stamp.
-      for (const hiddenId of options.hiddenIds) {
-        const slot = byId.get(hiddenId);
-        if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-            && world.doomed[slot] !== 1) {
-          const resident = world.entityRefs[slot];
-          if (resident && resident === world.boundEntityRefs[slot]
-              && resident.alive !== false) continue;
-          const wasVisible = world.visible[slot] === 1;
-          world.doomed[slot] = 1;
-          world.visible[slot] = 0;
-          if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-        }
-      }
+      for (const id of options.hiddenIds) hideMissing(id, seq, true);
     }
-    if (retireSuppressed) {
+    if (retireSuppressed && paced) {
       // Extend the mint-time doom to the classes the deferred sweeps would doom
       // anyway: a parked apply otherwise leaves dead residents and
       // _noMesh/projectile-ineligible rows drawing at their last pose for the
       // whole suspension span. Dead residents still retire in the deferred
       // sweep — only the tombstone lands eagerly.
-      const refs = world.entityRefs;
-      const doomed = world.doomed;
-      const actives = world.activeSlots;
       for (let s = 0; s < activeCount; s++) {
-        const slot = actives[s];
-        const resident = refs[slot];
-        if (!resident || doomed[slot] === 1) continue;
+        const slot = world.activeSlots[s];
+        const resident = world.entityRefs[slot];
+        if (!resident || world.doomed[slot] === 1) continue;
         if (resident.alive === false
             || resident._noMesh === true
             || (resident.type === 'projectile' && projectileSkipsVisualFactoryMesh(resident))) {
-          const wasVisible = world.visible[slot] === 1;
-          doomed[slot] = 1;
-          world.visible[slot] = 0;
-          if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
+          hideSlot(slot);
         }
       }
     }
     for (const entity of entities) {
-      if ((++sinceYield % every) === 0) yield;
+      if (paced && --remaining === 0) { remaining = every; yield; }
       if (!entity || entity.alive === false) continue;
       const entityId = sourceEntityId(entity);
       if (entityId === 0) continue;
@@ -1433,33 +1219,25 @@ export function createPresentationWorld(options = {}) {
       const generation = typeof generationForEntity === 'function'
         ? generationForEntity(entity)
         : 0;
-      let slot = byId.get(entityId);
-      if (slot !== undefined && lastSeenSeq[slot] === seq) {
+      const slot = byId.get(entityId);
+      if (slot !== undefined && world.lastSeenSeq[slot] === seq) {
         diagnostics.duplicateIdRejects++;
         continue;
       }
       if (slot === undefined || world.alive[slot] !== 1) {
-        allocateEntity(entity, generation);
-        slot = byId.get(entityId);
-        if (slot !== undefined) {
-          lastSeenSeq[slot] = seq;
-          if (world.doomed[slot] === 1) {
-            world.doomed[slot] = 0;
-            // The doom's visible=0 stamp was consumed by the hide sweep — only
-            // a non-TRANSFORM dirty bit re-opens both retain fast paths, so an
-            // un-doomed static row would strand hidden without the re-stamp.
-            if (world.visible[slot] === 0) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
-        }
+        // Growth can replace every column, including the sequence stamps.
+        // Count births too so an append-only feed needs no absence sweep.
+        const handle = allocateEntity(entity, generation);
+        if (handle) { world.lastSeenSeq[handle.slot] = seq; seen++; }
         continue;
       }
-      lastSeenSeq[slot] = seq;
+      world.lastSeenSeq[slot] = seq;
       if (world.doomed[slot] === 1) {
         world.doomed[slot] = 0;
         if (!world.meshRefs[slot]) world.pendingMeshBindings.add(slot);
         if (world.visible[slot] === 0) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
       }
-      retainedHits += 1;
+      seen += 1;
       const previousVisual = world.visualRevisions[slot];
       refreshVisibleEntity(slot, entity);
       world.sourceGenerations[slot] = generation >>> 0;
@@ -1471,47 +1249,28 @@ export function createPresentationWorld(options = {}) {
         markDirtyBits(slot, PRESENTATION_DIRTY.VISUAL);
       }
     }
-    if (retireSuppressed && (options.hiddenIds || skippedIds)) {
-      if (options.hiddenIds) {
-        for (const hiddenId of options.hiddenIds) {
-          if ((++sinceYield % every) === 0) yield;
-          const slot = byId.get(hiddenId);
-          if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-              && world.doomed[slot] !== 1) {
-            const resident = world.entityRefs[slot];
-            if (resident && resident === world.boundEntityRefs[slot]
-                && resident.alive !== false) continue;
-            const wasVisible = world.visible[slot] === 1;
-            world.doomed[slot] = 1;
-            world.visible[slot] = 0;
-            if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
+    if (retireSuppressed) {
+      // A parked pass can receive new suppression ids while it sleeps.
+      if (paced && options.hiddenIds) {
+        for (const id of options.hiddenIds) {
+          if (paced && --remaining === 0) { remaining = every; yield; }
+          hideMissing(id, seq, true);
         }
       }
       if (skippedIds) {
-        for (const hiddenId of skippedIds) {
-          if ((++sinceYield % every) === 0) yield;
-          const slot = byId.get(hiddenId);
-          if (slot !== undefined && world.alive[slot] === 1 && lastSeenSeq[slot] !== seq
-              && world.doomed[slot] !== 1) {
-            const wasVisible = world.visible[slot] === 1;
-            world.doomed[slot] = 1;
-            world.visible[slot] = 0;
-            if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
-          }
+        for (const id of skippedIds) {
+          if (paced && --remaining === 0) { remaining = every; yield; }
+          hideMissing(id, seq, false);
         }
       }
     }
     if (retireSuppressed) {
-      const refs = world.entityRefs;
-      const doomed = world.doomed;
-      const actives = world.activeSlots;
       const deadResidents = [];
       for (let s = 0; s < activeCount; s++) {
-        if ((++sinceYield % every) === 0) yield;
-        const slot = actives[s];
-        if (lastSeenSeq[slot] === seq) continue;
-        const resident = refs[slot];
+        if (paced && --remaining === 0) { remaining = every; yield; }
+        const slot = world.activeSlots[s];
+        if (world.lastSeenSeq[slot] === seq) continue;
+        const resident = world.entityRefs[slot];
         if (!resident) continue;
         if (resident.alive === false) {
           // Retire precedes the doom skip — an eagerly-minted tombstone must not
@@ -1521,13 +1280,10 @@ export function createPresentationWorld(options = {}) {
           }
           continue;
         }
-        if (doomed[slot] === 1) continue;
+        if (world.doomed[slot] === 1) continue;
         if (resident._noMesh === true
             || (resident.type === 'projectile' && projectileSkipsVisualFactoryMesh(resident))) {
-          const wasVisible = world.visible[slot] === 1;
-          doomed[slot] = 1;
-          world.visible[slot] = 0;
-          if (wasVisible) markDirtyBits(slot, PRESENTATION_DIRTY.VISIBILITY);
+          hideSlot(slot);
         }
       }
       // The collect swept under pacing; the retire burst it built must not run
@@ -1535,7 +1291,7 @@ export function createPresentationWorld(options = {}) {
       // hitch this generator exists to amortize. retireSlot is row-atomic, so
       // a mid-burst park leaves a consistent world.
       for (const { slot, gen, resident } of deadResidents) {
-        if ((++sinceYield % every) === 0) yield;
+        if (paced && --remaining === 0) { remaining = every; yield; }
         // The burst is a suspension-window snapshot: a destroy+spawn pair may
         // have recycled the slot while this generator parked. Re-validate the
         // row is still the dead resident that was minted before retiring it.
@@ -1544,26 +1300,25 @@ export function createPresentationWorld(options = {}) {
         retireSlot(slot);
       }
     }
-    if (!retireSuppressed && retainedHits !== byId.size) {
-      const aliveCols = world.alive;
-      const idCols = world.entityIds;
-      const actives = world.activeSlots;
+    if (!retireSuppressed && seen !== byId.size) {
       const absent = [];
       for (let s = 0; s < activeCount; s++) {
-        if ((++sinceYield % every) === 0) yield;
-        const slot = actives[s];
-        if (aliveCols[slot] === 1 && lastSeenSeq[slot] !== seq
-            && byId.get(idCols[slot]) === slot) {
-          absent.push({ id: idCols[slot], gen: world.sourceGenerations[slot] });
+        if (paced && --remaining === 0) { remaining = every; yield; }
+        const slot = world.activeSlots[s];
+        if (world.alive[slot] === 1 && world.lastSeenSeq[slot] !== seq
+            && byId.get(world.entityIds[slot]) === slot) {
+          absent.push(slot, world.slotGenerations[slot], world.sourceGenerations[slot]);
         }
       }
       // Same pacing the dead-resident burst got: a large absent set retires
       // rows one-by-one, so the burst must not run atomic at generator end.
-      for (const { id, gen } of absent) {
-        if ((++sinceYield % every) === 0) yield;
+      for (let i = 0; i < absent.length; i += 3) {
+        if (paced && --remaining === 0) { remaining = every; yield; }
         // Same generation contract the journal DESTROY path uses: a same-id
         // resurrection minted while this burst parked must not be retired.
-        retire(id, gen);
+        const slot = absent[i];
+        if (world.alive[slot] && world.slotGenerations[slot] === absent[i + 1]
+            && world.sourceGenerations[slot] === absent[i + 2]) retireSlot(slot);
       }
     }
     diagnostics.rebuilds++;
