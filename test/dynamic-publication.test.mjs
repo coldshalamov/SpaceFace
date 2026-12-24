@@ -169,6 +169,34 @@ test('crowd rows retain pending changes across culling and coalesce sequential w
   assert.deepEqual(texture.updateRanges, [{ start: 48, count: 16 }]);
 });
 
+test('crowd palette and pose runs cross eight scanlines without publishing the reserved tail', () => {
+  for (const [width, stride] of [[5, 20], [16, 16]]) {
+    const texture = new DataTexture(new Float32Array(width * 64 * 4), width, 64, RGBAFormat, FloatType);
+    const rows = createRowPublisher(texture, stride);
+    ack(texture);
+    const perLine = width * 4 / stride;
+    for (let seat = 3 * perLine; seat < 17 * perLine; seat++) rows.mark(seat);
+    rows.flush();
+    assert.equal(texture.updateRanges.length, 14);
+    for (let i = 0; i < 14; i++) {
+      assert.deepEqual(texture.updateRanges[i], { start: (3 + i) * width * 4, count: width * 4 });
+    }
+    // No draw acknowledged this change. Overlapping and earlier edits must
+    // merge with the pending run, without uploading all 64 reserved lines.
+    rows.mark(perLine);
+    rows.mark(15 * perLine, 3 * perLine);
+    rows.flush();
+    assert.equal(texture.updateRanges.length, 16);
+    assert.ok(covered(texture, width * 4));
+    assert.ok(covered(texture, 18 * width * 4 - 1));
+    assert.ok(!covered(texture, 18 * width * 4));
+    ack(texture);
+    rows.mark(37 * perLine);
+    rows.flush();
+    assert.deepEqual(texture.updateRanges, [{ start: 37 * width * 4, count: stride }]);
+  }
+});
+
 test('matrix textures preserve unacknowledged rows and split a change at a scanline', () => {
   const data = new Float32Array(128 * 8 * 4);
   const texture = new DataTexture(data, 128, 8, RGBAFormat, FloatType);

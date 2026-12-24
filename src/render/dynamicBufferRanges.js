@@ -1,5 +1,6 @@
 import {
-  BufferAttribute, DynamicDrawUsage, InstancedInterleavedBuffer, InterleavedBuffer, InterleavedBufferAttribute,
+  BufferAttribute, DynamicDrawUsage, FloatType, InstancedInterleavedBuffer, InterleavedBuffer,
+  InterleavedBufferAttribute, RGBAFormat,
 } from 'three';
 
 const DEFAULT_UPLOAD_CALLBACK = BufferAttribute.prototype.onUploadCallback;
@@ -559,16 +560,16 @@ class UploadRanges {
     this.ranges[index] = record;
   }
 
-  add(start, end, width = Infinity) {
+  add(start, end, width = Infinity, gap = MERGE_GAP) {
     const ranges = this.ranges;
-    let left = start - MERGE_GAP, right = end + MERGE_GAP;
+    let left = start - gap, right = end + gap;
     if (width !== Infinity) {
       // Texture uploads must stay within a single RGBA row, even at a seam.
       const row = Math.floor(start / width) * width;
       start -= start % 4;
       end = Math.ceil(end / 4) * 4;
-      left = Math.max(row + 1, start - MERGE_GAP);
-      right = Math.min(row + width - 1, end + MERGE_GAP);
+      left = Math.max(row + 1, left);
+      right = Math.min(row + width - 1, right);
     }
     let first = 0;
     while (first < ranges.length && ranges[first].start + ranges[first].count < left) first++;
@@ -606,19 +607,51 @@ class UploadRanges {
   }
 }
 
+// Vendored Three sends adjacent full float RGBA scanlines as one rectangle.
+// Budget the changed intervals before splitting them into Three's legal rows.
+// Otherwise nine consecutive edits to a ship's finish upload the entire fleet.
+function publishTextureRows(texture, pending, output) {
+  const width = texture.image.width * 4;
+  const ranges = pending.ranges;
+  let size = 0;
+  for (let i = 0; i < ranges.length; i++) size += ranges[i].count;
+  // Dense changes are cheaper as a single write, including the partial edges.
+  if (size > MAX_UPLOAD_SPANS * width && size * 4 >= texture.image.data.length * 3) {
+    output.ranges.length = 0;
+    return true;
+  }
+  let count = 0;
+  for (let i = 0; i < ranges.length; i++) {
+    const span = ranges[i];
+    const end = span.start + span.count;
+    let start = span.start;
+    while (start < end) {
+      const next = Math.min(end, start + width - start % width);
+      output.write(count++, start, next - start);
+      start = next;
+    }
+  }
+  output.ranges.length = count;
+  return false;
+}
+
 // A direct producer that already compares against the packed GPU rows can
 // queue the writes as it goes. No second copy or rescan of the carrier.
 // Ranges survive skipped draws. Each flush still advances the version because
 // small batches can also be read through inline uniforms before a texture draw.
 export function createRowPublisher(buffer, stride = bufferItemSize(buffer), initialize) {
   const texture = buffer.isDataTexture === true;
-  const ranges = buffer.updateRanges;
-  const pending = new UploadRanges(ranges);
+  const packed = texture && stride >= 4 && stride % 4 === 0 && !buffer.flipY
+    && buffer.type === FloatType && buffer.format === RGBAFormat;
+  const output = packed ? new UploadRanges(buffer.updateRanges) : null;
+  const pending = new UploadRanges(packed ? [] : buffer.updateRanges);
+  const ranges = pending.ranges;
   const previous = texture ? buffer.onUpdate : buffer.onUploadCallback;
   let full = texture, dirty = false;
 
   function uploaded(source) {
     ranges.length = 0;
+    if (output) output.ranges.length = 0;
     full = false;
     initialize?.();
     if (texture) previous?.call(buffer, source);
@@ -633,34 +666,35 @@ export function createRowPublisher(buffer, stride = bufferItemSize(buffer), init
     if (full) return;
     let start = first * stride;
     let end = start + count * stride;
-    const width = texture ? buffer.image.width * 4 : Infinity;
-    if (texture) {
+    const width = texture && !packed ? buffer.image.width * 4 : Infinity;
+    if (texture && !packed) {
       start -= start % 4;
       end = Math.ceil(end / 4) * 4;
     }
     const last = ranges[ranges.length - 1];
-    // Streaming adjacent actors is the common case. A pending range on
-    // another scanline still needs a separate texture region.
+    // Adjacent packed records share one span even across a scanline.
     if (last && last.start + last.count === start &&
-        (!texture || end <= (Math.floor(last.start / width) + 1) * width)) {
+        (width === Infinity || end <= (Math.floor(last.start / width) + 1) * width)) {
       last.count += end - start;
       return;
     }
     while (start < end) {
-      const next = texture ? Math.min(end, (Math.floor(start / width) + 1) * width) : end;
-      if (!pending.add(start, next, width)) { full = true; break; }
+      const next = width === Infinity ? end : Math.min(end, (Math.floor(start / width) + 1) * width);
+      if (!pending.add(start, next, width, packed ? 0 : MERGE_GAP)) { full = true; break; }
       start = next;
     }
   }
 
   function flush() {
     if (!dirty) return;
+    if (packed && !full) full = publishTextureRows(buffer, pending, output);
     buffer.needsUpdate = true;
     dirty = false;
   }
 
   function replace() {
     ranges.length = 0;
+    if (output) output.ranges.length = 0;
     full = texture;
   }
   return { mark, flush, replace };
