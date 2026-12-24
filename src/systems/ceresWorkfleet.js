@@ -171,8 +171,9 @@ function liveBodies(state) {
       &&(role==='section'?exactSection(e):ceresWorkfleetRoleForEntity(e)===role)))return prior.found;
   const found={},contenders=[];
   const index=state.entityIndex;
-  const byRecord=entityIndexReady(state)&&index?.byWorldRecordId instanceof Map?index.byWorldRecordId:null;
-  const counts=entityIndexReady(state)&&index?.byWorldRecordIdCount instanceof Map?index.byWorldRecordIdCount:null;
+  const ready=entityIndexReady(state);
+  const byRecord=ready&&index?.byWorldRecordId instanceof Map?index.byWorldRecordId:null;
+  const counts=ready&&index?.byWorldRecordIdCount instanceof Map?index.byWorldRecordIdCount:null;
   let indexed=false;
   if(byRecord&&counts){
     let ambiguous=false;
@@ -437,11 +438,15 @@ function clearActivityPins(state) {
   ACTIVITY_PINS.delete(state);
 }
 /** Existing activity fact, leased to three exact live bodies; never serialized as a durable job pin. */
-export function syncCeresWorkfleetActivity(owner) {
-  const state=owner.state,job=jobOf(state),b=liveBodies(state),service=attachmentsOf(owner);
-  const valid=state.mode==='flight'&&state.world?.currentSectorId===C.sectorId&&siteRecord(state)?.completedOperations?.brace_long_plate
-    &&job?.id===CERES_WORKFLEET_JOB_ID&&job.worker===C.identities.worker&&job.head===C.identities.cutterHead
-    &&job.cradle===C.identities.cradle&&job.section===C.identities.payload&&!TERMINAL.has(job.phase)&&exactSection(b.section)
+export function syncCeresWorkfleetActivity(owner, bodies) {
+  const state=owner.state,job=jobOf(state);
+  if(state.mode!=='flight'||state.world?.currentSectorId!==C.sectorId||!siteRecord(state)?.completedOperations?.brace_long_plate
+    ||job?.id!==CERES_WORKFLEET_JOB_ID||job.worker!==C.identities.worker||job.head!==C.identities.cutterHead
+    ||job.cradle!==C.identities.cradle||job.section!==C.identities.payload||TERMINAL.has(job.phase)){
+    clearActivityPins(state);return;
+  }
+  const b=bodies||liveBodies(state),service=attachmentsOf(owner);
+  const valid=exactSection(b.section)
     &&b.section.alive!==false&&b.section.hull>0&&!controlled(state,b.section)
     &&ROLES.every(role=>{const e=b[role];return e&&e.alive!==false&&e.hull>0&&Number.isSafeInteger(e.occupantGeneration)
       &&e.data.persistenceOwner==='worldRecords'&&ceresWorkfleetRoleForEntity(e)===role;})
@@ -546,7 +551,8 @@ export function authorizeCeresBreakerControl(entity,state,job,target,options={})
   return true;
 }
 export function consumeCeresBreakerControl(entity,state) {
-  const r=CONTROL.get(entity);CONTROL.delete(entity);
+  const r=CONTROL.get(entity);
+  if(r)CONTROL.delete(entity);
   if(!r||r.state!==state||r.render!==state.render||r.scene!==state.render?.scene||state.render?.contextRecovery?.pending
     ||state.tick<r.tick||state.tick>r.tick+1||r.life!==entity.occupantGeneration
     ||jobOf(state)!==r.job||r.job.phase!==r.phase||(entity.data&&entity.data.intent)!==r.input||!healthy(state,entity)
@@ -659,8 +665,8 @@ function reconcileCeresWorkfleetEntity(e,state,owner) {
   markMachineryEffective(e,state,place);
 }
 export function reconcileCeresWorkfleetPresentation(owner) {
-  syncCeresWorkfleetActivity(owner);
   const state=owner.state,bodies=liveBodies(state);
+  syncCeresWorkfleetActivity(owner,bodies);
   for(const {role,e} of LIVE.get(state)?.contenders||[]) {
     if(role==='section')continue;
     if(bodies[role]===e)reconcileCeresWorkfleetEntity(e,state,owner);

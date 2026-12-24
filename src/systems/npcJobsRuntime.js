@@ -209,6 +209,7 @@ const NPC_BERTH_OCCUPY_RADIUS_WU = 320;
 const NPC_BERTH_HOLD_OFFSET_WU = 130;
 const NPC_BERTH_HOLD_STACK_WU = 55;
 const NPC_BERTH_HOLD_TIMEOUT_S = 60;
+const JOB_LEDGERS = ['siteCouriers', 'lots', 'surveyMarks'];
 const NPC_BERTH_OCCUPY_PHASES = new Set([
   NPC_JOB_PHASE.COMMISSION, NPC_JOB_PHASE.DEPART, NPC_JOB_PHASE.APPROACH,
   NPC_JOB_PHASE.WORK, NPC_JOB_PHASE.LOAD, NPC_JOB_PHASE.UNLOAD, NPC_JOB_PHASE.HOLD,
@@ -1283,31 +1284,24 @@ export const npcJobsRuntime = {
     if (!state.npcJobs || typeof state.npcJobs !== 'object') {
       state.npcJobs = { byId: {}, siteCouriers: {}, revision: 0 };
     }
-    if (!Number.isInteger(state.npcJobs.revision)) state.npcJobs.revision = 0;
-    if (!state.npcJobs.byId || typeof state.npcJobs.byId !== 'object') {
-      state.npcJobs.byId = {};
+    const jobs = state.npcJobs;
+    if (!Number.isInteger(jobs.revision)) jobs.revision = 0;
+    if (!jobs.byId || typeof jobs.byId !== 'object') {
+      jobs.byId = {};
       this._invalidateJobIds();
     }
-    if (!state.npcJobs.siteCouriers || typeof state.npcJobs.siteCouriers !== 'object'
-      || Array.isArray(state.npcJobs.siteCouriers)) {
-      state.npcJobs.siteCouriers = {};
+    for (const key of JOB_LEDGERS) {
+      const ledger = jobs[key];
+      if (!ledger || typeof ledger !== 'object' || Array.isArray(ledger)) jobs[key] = {};
     }
-    // INF-071: the handoff ledger. One lot slot per sector: a miner's UNLOAD posts the lot,
-    // a hauler's LOAD claims it (same cargo identity on both intents). A claimed lot leaves
-    // the slot — it is aboard the hull and dies with it. Standing stock persists (and saves).
-    if (!state.npcJobs.lots || typeof state.npcJobs.lots !== 'object'
-      || Array.isArray(state.npcJobs.lots)) {
-      state.npcJobs.lots = {};
-    }
-    // SF-078: the survey ledger. A bounded FIFO list per sector of what surveyors measured —
-    // durable knowledge, so it persists like the lot ledger.
-    if (!state.npcJobs.surveyMarks || typeof state.npcJobs.surveyMarks !== 'object'
-      || Array.isArray(state.npcJobs.surveyMarks)) {
-      state.npcJobs.surveyMarks = {};
-    }
-    return state.npcJobs;
+    return jobs;
   },
-  _byId() { return this._ensureState().byId; },
+  // A job lookup must see an in-place replacement immediately. Ledger validation
+  // belongs to the tick boundary and ledger writers, outside the per-hull loop.
+  _byId() {
+    const byId = this.state.npcJobs?.byId;
+    return byId && typeof byId === 'object' ? byId : this._ensureState().byId;
+  },
   _lots() { return this._ensureState().lots; },
   _surveyMarks() { return this._ensureState().surveyMarks; },
   _invalidateJobIds() {
@@ -2405,20 +2399,26 @@ export const npcJobsRuntime = {
     if (this._goneIndex?.byId === byId && this._goneIndexDirty !== true) return this._goneIndex;
     const byEntity = new Map();
     const byTowTarget = new Map();
-    const assists = [], salvors = [];
+    // Job kinds are fixed at commission. Reuse the ordered ids, but always
+    // read current leases, hulls and route fields from the live bag.
+    const assists = [], salvors = [], miners = [], tenders = [], prey = [];
     for (const jobId of this._jobIdList(byId)) {
       const entry = byId[jobId];
       if (!entry) continue;
       if (entry.entityId != null && !byEntity.has(entry.entityId)) byEntity.set(entry.entityId, { jobId, entry });
       if (entry.towAssist) assists.push(jobId);
-      if (entry.job?.kind === NPC_JOB_KIND.SALVOR) salvors.push(jobId);
+      const kind = entry.job?.kind;
+      if (kind === NPC_JOB_KIND.SALVOR) salvors.push(jobId);
+      if (kind === NPC_JOB_KIND.TENDER) tenders.push(jobId);
+      if (kind === NPC_JOB_KIND.MINER || kind === NPC_JOB_KIND.HAULER) prey.push(jobId);
+      if (entry.kind === NPC_JOB_KIND.MINER) miners.push(jobId);
       if (entry.towTargetId != null) {
         let bucket = byTowTarget.get(entry.towTargetId);
         if (!bucket) { bucket = []; byTowTarget.set(entry.towTargetId, bucket); }
         bucket.push({ jobId, entry });
       }
     }
-    this._goneIndex = { byId, byEntity, byTowTarget, assists, salvors };
+    this._goneIndex = { byId, byEntity, byTowTarget, assists, salvors, miners, tenders, prey };
     this._goneIndexDirty = false;
     return this._goneIndex;
   },
@@ -2427,7 +2427,7 @@ export const npcJobsRuntime = {
     if (entityId == null) return null;
     let index = this._ensureGoneIndex();
     let rec = index.byEntity.get(entityId);
-    if (rec && this._byId()[rec.jobId] !== rec.entry) {
+    if (rec && index.byId[rec.jobId] !== rec.entry) {
       // A byId slot was swapped without a link site (wrapper replacement, ad-hoc restore) —
       // other rows can be just as stale; rebuild rather than trust a healed slot.
       this._goneIndexDirty = true;
@@ -2474,12 +2474,8 @@ export const npcJobsRuntime = {
    */
   noteSiteCourier(spec) {
     if (!spec || typeof spec.worldRecordId !== 'string' || !spec.worldRecordId) return null;
-    if (!this.state.npcJobs) this.state.npcJobs = { byId: {}, siteCouriers: {}, revision: 0 };
-    if (!this.state.npcJobs.siteCouriers || typeof this.state.npcJobs.siteCouriers !== 'object'
-      || Array.isArray(this.state.npcJobs.siteCouriers)) {
-      this.state.npcJobs.siteCouriers = {};
-    }
-    const prior = this.state.npcJobs.siteCouriers[spec.worldRecordId];
+    const couriers = this._ensureState().siteCouriers;
+    const prior = couriers[spec.worldRecordId];
     if (prior) return prior;
     const rec = {
       worldRecordId: spec.worldRecordId,
@@ -2491,7 +2487,7 @@ export const npcJobsRuntime = {
       launchT: Number(spec.launchT) || 0,
       arriveT: Number(spec.arriveT) || 0,
     };
-    this.state.npcJobs.siteCouriers[spec.worldRecordId] = rec;
+    couriers[spec.worldRecordId] = rec;
     return rec;
   },
 
@@ -2971,8 +2967,8 @@ export const npcJobsRuntime = {
     const entities = this.state && this.state.entities;
     let best = null;
     let bestDistance = Infinity;
-    const byId = this._byId();
-    for (const jobId of this._jobIdList(byId)) {
+    const { byId, prey } = this._ensureGoneIndex();
+    for (const jobId of prey) {
       const entry = byId[jobId];
       if (!entry || !entry.job || entry.entityId == null) continue;
       const kind = entry.job.kind;
@@ -3963,8 +3959,8 @@ export const npcJobsRuntime = {
   },
 
   _discoverExhaustedMinerFields() {
-    const byId = this._byId();
-    for (const jobId of this._jobIdList(byId)) {
+    const { byId, miners } = this._ensureGoneIndex();
+    for (const jobId of miners) {
       const entry = byId[jobId];
       if (!entry || entry.kind !== NPC_JOB_KIND.MINER || !entry.job || entry.job.corrupt) continue;
       const field = this._fieldWaypointForMinerJob(entry.job);
@@ -4076,8 +4072,8 @@ export const npcJobsRuntime = {
       ? NPC_MINER_BASE_WORK_S
       : Math.round((NPC_MINER_BASE_WORK_S + (NPC_MINER_THIN_WORK_S - NPC_MINER_BASE_WORK_S)
         * Math.min(1, cadenceT)) * 1000) / 1000;
-    const byId = this._byId();
-    for (const jobId of this._jobIdList(byId)) {
+    const { byId, miners } = this._ensureGoneIndex();
+    for (const jobId of miners) {
       const entry = byId[jobId];
       if (!entry || entry.kind !== NPC_JOB_KIND.MINER || !entry.job || entry.job.corrupt) continue;
       const field = this._fieldWaypointForMinerJob(entry.job);
@@ -4531,7 +4527,7 @@ export const npcJobsRuntime = {
       this._reconcileStaleJobRecordPins();
     }
     this._ensureHeliosStarterMiner();
-    const byId = this._byId();
+    const byId = this._ensureState().byId;
     const ids = this._jobIdList(byId);
     const step = Math.max(0, finite(dt, 0));
     const simT = finite(this.state.simTime, 0);
@@ -6116,23 +6112,31 @@ export const npcJobsRuntime = {
     const player = playerId != null && this.state.entities
       ? this.state.entities.get(playerId)
       : null;
-    if (!player || !player.pos) return null;
+    return this._nearestTender(player, false);
+  },
+
+  _nearestCrewTender(casualty) {
+    return this._nearestTender(casualty, true);
+  },
+
+  _nearestTender(client, crew) {
+    if (!client?.pos) return null;
+    const range = crew ? CREW_RESPONSE_RANGE_WU : YARD_DISPATCH_RANGE_WU;
     const currentSector = this.state.world && this.state.world.currentSectorId;
     const byId = this._byId();
     let best = null;
     let bestD2 = Infinity;
     let bestId = '';
-    for (const jobId of Object.keys(byId)) {
+    for (const jobId of crew ? this._ensureGoneIndex().tenders : Object.keys(byId)) {
       const entry = byId[jobId];
-      if (!entry || !entry.job || entry.job.kind !== NPC_JOB_KIND.TENDER) continue;
-      if (entry.control || entry.job.corrupt || entry.job.phase === NPC_JOB_PHASE.COMPLETE) continue;
-      if (entry.sectorId !== currentSector || entry.entityId == null) continue;
+      if (entry?.job?.kind !== NPC_JOB_KIND.TENDER || entry.control || entry.job.corrupt
+        || entry.job.phase === NPC_JOB_PHASE.COMPLETE || entry.sectorId !== currentSector || entry.entityId == null) continue;
+      if (crew && (entry.transient === true || entry.entityId === client.id)) continue;
       const hull = this.state.entities.get(entry.entityId);
-      if (!hull || hull.alive === false || !hull.pos) continue;
-      const dx = hull.pos.x - player.pos.x;
-      const dz = hull.pos.z - player.pos.z;
+      if (!hull || hull.alive === false || !hull.pos || (crew && this._crewDriveState(hull.id) === true)) continue;
+      const dx = hull.pos.x - client.pos.x, dz = hull.pos.z - client.pos.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 > YARD_DISPATCH_RANGE_WU * YARD_DISPATCH_RANGE_WU) continue;
+      if (d2 > range * range) continue;
       if (d2 < bestD2 || (d2 === bestD2 && String(jobId) < bestId)) {
         best = { jobId, entry, hull };
         bestD2 = d2;
@@ -6567,14 +6571,12 @@ export const npcJobsRuntime = {
       if (!entry || entry.entityId == null || entry.sectorId !== this.state.world?.currentSectorId
         || entry.control || entry.job?.corrupt || entry.job?.phase === NPC_JOB_PHASE.COMPLETE
         || this._crewDriveState(entry.entityId) !== true) continue;
-      const casualty = this.state.entities?.get(entry.entityId);
-      if (!casualty || !this._nearestCrewTender(casualty)) continue;
-      this._onCrewDriveDown({ targetId: entry.entityId, subsystemId: YARD_DISPATCH_DRIVE_ID });
+      this._onCrewDriveDown({ targetId: entry.entityId, subsystemId: YARD_DISPATCH_DRIVE_ID }, true);
       if (this._crewResponse) return;
     }
   },
 
-  _onCrewDriveDown(p) {
+  _onCrewDriveDown(p, polling = false) {
     if (this.state == null || this._crewResponse) return;
     if (p.targetId == null || p.targetId === this.state.playerId) return;
     const now = finite(this.state.simTime, 0);
@@ -6603,11 +6605,16 @@ export const npcJobsRuntime = {
         && serviceIncident.state !== 'failed'
         && serviceIncident.minerWorldRecordId === casualtyWorldId) return;
     }
-    const casualtyJobId = this._jobIdForEntity(p.targetId);
-    if (casualtyJobId == null) return;
-    const casualtyEntry = this._byId()[casualtyJobId];
+    const link = this._jobLinkForEntity(p.targetId);
+    if (!link) return;
+    const { jobId: casualtyJobId, entry: casualtyEntry } = link;
     if (!casualtyEntry || !casualtyEntry.job || casualtyEntry.job.corrupt || casualtyEntry.control) return;
     if (casualtyEntry.job.phase === NPC_JOB_PHASE.COMPLETE) return;
+
+    // Polling cannot manufacture a distress call without a responder. A live
+    // drive-down event still interrupts the crew and reports unanswered calls.
+    const found = this._nearestCrewTender(casualty);
+    if (polling && !found) return;
 
     // The casualty's own distress: flee the attacker (the kernel's sticky threat state).
     // interruptJob is idempotent — a hull the player was already shooting is already fleeing.
@@ -6623,7 +6630,6 @@ export const npcJobsRuntime = {
     };
     this.interruptJob(casualtyJobId, threat);
 
-    const found = this._nearestCrewTender(casualty);
     if (!found) {
       // Nobody on the clock within reach: the honest answer is the old one — the hull sits.
       // Still on the record, so the difference between "answered" and "unanswered" is data.
@@ -6659,37 +6665,6 @@ export const npcJobsRuntime = {
       jobId: found.jobId, casualtyJobId, casualtyEntityId: p.targetId, attackerId,
       pos: { x: casualty.pos.x, z: casualty.pos.z },
     });
-  },
-
-  /** Nearest working tender for a crew casualty: the player call-out's search, anchored on
-   *  the casualty instead of the player and refusing to answer with the casualty itself. */
-  _nearestCrewTender(casualty) {
-    if (!casualty || !casualty.pos) return null;
-    const currentSector = this.state.world && this.state.world.currentSectorId;
-    const byId = this._byId();
-    let best = null;
-    let bestD2 = Infinity;
-    let bestId = '';
-    for (const jobId of this._jobIdList(byId)) {
-      const entry = byId[jobId];
-      if (!entry || !entry.job || entry.job.kind !== NPC_JOB_KIND.TENDER) continue;
-      if (entry.control || entry.job.corrupt || entry.job.phase === NPC_JOB_PHASE.COMPLETE) continue;
-      if (entry.sectorId !== currentSector || entry.entityId == null) continue;
-      if (entry.transient === true) continue;
-      if (entry.entityId === casualty.id) continue;
-      const hull = this.state.entities.get(entry.entityId);
-      if (!hull || hull.alive === false || !hull.pos || this._crewDriveState(hull.id) === true) continue;
-      const dx = hull.pos.x - casualty.pos.x;
-      const dz = hull.pos.z - casualty.pos.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 > CREW_RESPONSE_RANGE_WU * CREW_RESPONSE_RANGE_WU) continue;
-      if (d2 < bestD2 || (d2 === bestD2 && String(jobId) < bestId)) {
-        best = { jobId, entry, hull };
-        bestD2 = d2;
-        bestId = String(jobId);
-      }
-    }
-    return best;
   },
 
   _stepCrewResponse(dt) {
@@ -7368,7 +7343,8 @@ export const npcJobsRuntime = {
   lanternWardRepair(target) { return repairLanternWardLamp(this, target); },
 
   serialize() {
-    const byId = this._byId();
+    const jobs = this._ensureState();
+    const byId = jobs.byId;
     const out = { byId: {} };
     const ninthMouth = serializeCeresNinthMouth(this);
     if (ninthMouth) out.ceresNinthMouth = ninthMouth;
@@ -7411,21 +7387,9 @@ export const npcJobsRuntime = {
         };
       }
     }
-    const couriers = this.state.npcJobs && this.state.npcJobs.siteCouriers;
-    if (couriers && typeof couriers === 'object' && !Array.isArray(couriers) && Object.keys(couriers).length) {
-      out.siteCouriers = JSON.parse(JSON.stringify(couriers));
-    }
-    // INF-071: standing handoff stock persists across Continue — material sitting at the
-    // pocket does not vanish on load. Validated on the way back in (see deserialize).
-    const lots = this.state.npcJobs && this.state.npcJobs.lots;
-    if (lots && typeof lots === 'object' && !Array.isArray(lots) && Object.keys(lots).length) {
-      out.lots = JSON.parse(JSON.stringify(lots));
-    }
-    // SF-078: survey marks are durable knowledge — a Continue restores what the sweep
-    // already measured; the same freshness window decides whether it still steers work.
-    const marks = this.state.npcJobs && this.state.npcJobs.surveyMarks;
-    if (marks && typeof marks === 'object' && !Array.isArray(marks) && Object.keys(marks).length) {
-      out.surveyMarks = JSON.parse(JSON.stringify(marks));
+    for (const key of JOB_LEDGERS) {
+      const ledger = jobs[key];
+      if (Object.keys(ledger).length) out[key] = JSON.parse(JSON.stringify(ledger));
     }
     return out;
   },

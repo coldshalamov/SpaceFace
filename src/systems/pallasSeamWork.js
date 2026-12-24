@@ -1,7 +1,7 @@
 // The existing crew works actual finite field bodies. This module owns neither ore nor cargo.
 import { PALLAS_SEAM as C, pallasSeamRole, pallasSeamCenter } from '../data/pallasSeamWork.js';
 import { BEAMS } from '../data/mining.js';
-import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
+import { nativeJobPose } from './jobBodyPose.js';
 import { forEachFieldRock } from '../world/livingWorldViews.js';
 import { promoteAsteroidFieldRock } from '../world/asteroidField.js';
 const beam = BEAMS.find(b => b.id === 'beam_mk1');
@@ -21,23 +21,8 @@ function actor(owner, entry, entity) {
 function pose(owner, entity) {
   if (!entity || entity.alive === false) return null;
   if (owner.state.settings?.gameplay?.physicsBackend !== 'rapier-dynamic') return { pos: entity.pos, vel: entity.vel };
-  const physics = owner.registry?.get('physics'), native = physics?._sg02;
-  const r = native?.records?.get(entity.id), b = r?.body;
-  if (physics?._nativeRestorePending || physics?._nativeRestoreDeferred || !physicsBodyNativeReady(entity)
-    || r?.entity !== entity || !b || native.world.getRigidBody(b.handle) !== b
-    || !Number.isInteger(native._simTick) || owner.state.tick - native._simTick < 0 || owner.state.tick - native._simTick > 2
-    || (r.spec.dynamic !== false && r._postStepReadTick !== native.tick) || !r.colliders?.length) return null;
-  try {
-    if (!b.isEnabled() || b.numColliders() !== r.colliders.length || r.colliders.some((c, i) => !c.isEnabled()
-      || b.collider(i) !== c || native.world.getCollider(c.handle) !== c || c.parent() !== b)) return null;
-    const p = b.translation(), v = b.linvel(), rotation = b.rotation(), angular = b.angvel();
-    const o = native._frameOrigin || { x: 0, z: 0 };
-    if (![p.x, p.y, p.z, v.x, v.y, v.z, rotation.x, rotation.y, rotation.z, rotation.w, angular.x, angular.y, angular.z].every(Number.isFinite)) return null;
-    const result = { pos: { x: p.x + o.x, z: p.z + o.z }, vel: { x: v.x, z: v.z } };
-    // Native pose is authoritative. Public legacy presentation writers can lag this read;
-    // never use that scalar mirror to certify work or rewrite a native body.
-    return result;
-  } catch { return null; }
+  // A lagging presentation mirror cannot authorize or reject a seam cut.
+  return nativeJobPose(owner.state, owner.registry, entity, true);
 }
 const sourceSlot = rock => rock?.data?.activityObjectSlotId || rock?.data?.asteroidSlotId || rock?.data?.slotId;
 function source(owner, entry) {
@@ -79,8 +64,10 @@ function source(owner, entry) {
   return rock;
 }
 export function pallasSeamTarget(owner, entry, entity) {
-  const role = actor(owner, entry, entity);
-  if (!role || ['flee', 'complete'].includes(entry.job.phase)) return null;
+  return targetForRole(owner, entry, entity, actor(owner, entry, entity));
+}
+function targetForRole(owner, entry, entity, role) {
+  if (!role || entry.job.phase === 'flee' || entry.job.phase === 'complete') return null;
   const workPose = pose(owner, entity);
   if (!workPose) return { blocked: true };
   if (role === 'miner') {
@@ -103,7 +90,7 @@ export function pallasSeamTarget(owner, entry, entity) {
 }
 export function pallasSeamMeasurement(owner, entry, entity) {
   if (actor(owner, entry, entity) !== 'surveyor') return null;
-  const target = pallasSeamTarget(owner, entry, entity);
+  const target = targetForRole(owner, entry, entity, 'surveyor');
   return target && !target.blocked && distance(target.workPose.pos, target.pos) <= target.reach
     && Math.hypot(target.workPose.vel.x, target.workPose.vel.z) <= 8 ? target.workPose.pos : null;
 }

@@ -15,9 +15,9 @@ export const PALLAS_SHIFT = Object.freeze({
 });
 
 export function pallasShiftSlot(id) {
-  return activityPocketsForSector(PALLAS_SHIFT.sectorId)
-    .flatMap(pocket => pocket.actorSlots.map(slot => ({ pocket, slot })))
-    .find(entry => entry.slot.id === id);
+  for (const pocket of activityPocketsForSector(PALLAS_SHIFT.sectorId)) {
+    for (const slot of pocket.actorSlots) if (slot.id === id) return { pocket, slot };
+  }
 }
 
 export function pallasShiftRecordId(state, id) {
@@ -64,17 +64,41 @@ export function normalizePallasShift(raw, seed) {
   return row;
 }
 
-export function pallasShiftActor(state, id) {
-  const expected = pallasShiftRecordId(state, id);
-  const entry = pallasShiftSlot(id);
-  const candidates = (state.entityList || [])
-    .filter(entity => entity.alive !== false && entity.data?.worldRecordId === expected);
-  if (!entry || candidates.length !== 1) return null;
-  const entity = candidates[0], data = entity.data;
-  return entity.type === 'ship' && entity.hull > 0 && data.activityActorSlotId === id
+function checkedActor(state, entity, id) {
+  if (!entity) return null;
+  const data = entity.data, entry = pallasShiftSlot(id);
+  return !!entry && entity.type === 'ship' && entity.hull > 0 && data.activityActorSlotId === id
     && data.authoredActivityCast === true && data.identityKey === entry.slot.worldRecordSlotId
     && data.homeSectorId === PALLAS_SHIFT.sectorId && state.entities?.get(entity.id) === entity
     ? entity : null;
+}
+
+// Resolve both originals in the same live census. A second claimant, even
+// one with invalid role tags, must disqualify that record for this call.
+export function pallasShiftActors(state) {
+  const h = pallasShiftRecordId(state, PALLAS_SHIFT.hauler);
+  const e = pallasShiftRecordId(state, PALLAS_SHIFT.escort);
+  let hauler, escort;
+  for (const entity of state.entityList || []) {
+    if (entity.alive === false) continue;
+    const id = entity.data?.worldRecordId;
+    if (id === h) hauler = hauler === undefined ? entity : null;
+    if (id === e) escort = escort === undefined ? entity : null;
+  }
+  return { hauler: checkedActor(state, hauler, PALLAS_SHIFT.hauler),
+    escort: checkedActor(state, escort, PALLAS_SHIFT.escort) };
+}
+
+export function pallasShiftActor(state, id) {
+  const expected = pallasShiftRecordId(state, id);
+  if (!expected) return null;
+  let found;
+  for (const entity of state.entityList || []) {
+    if (entity.alive === false || entity.data?.worldRecordId !== expected) continue;
+    if (found) return null;
+    found = entity;
+  }
+  return checkedActor(state, found, id);
 }
 
 // Read only a current job bound to one original cast hull. Shared with the UI read model;
@@ -83,6 +107,12 @@ export function pallasShiftJob(state, entity) {
   const slot = entity?.data?.activityActorSlotId;
   if (![PALLAS_SHIFT.hauler, PALLAS_SHIFT.escort].includes(slot)
     || pallasShiftActor(state, slot) !== entity) return null;
+  return boundJob(state, entity);
+}
+
+function boundJob(state, entity) {
+  if (!entity) return null;
+  const slot = entity.data.activityActorSlotId;
   const id = entity.data.jobId;
   const entry = id && state.npcJobs?.byId?.[id];
   const kind = slot === PALLAS_SHIFT.hauler ? 'hauler' : 'patrol';
@@ -103,11 +133,11 @@ export function pallasShiftStatus(state, entity) {
   const id = entity?.data?.activityActorSlotId;
   if (!state || ![PALLAS_SHIFT.hauler, PALLAS_SHIFT.escort].includes(id)
     || row?.schema !== 2 || row.id !== PALLAS_SHIFT.id || row.seed !== state.meta?.seed
-    || state.world?.currentSectorId !== PALLAS_SHIFT.sectorId
-    || pallasShiftActor(state, id) !== entity) return null;
-  if (!['arrived', 'lost'].includes(row.phase)
-    && [PALLAS_SHIFT.hauler, PALLAS_SHIFT.escort].some(slot =>
-      pallasShiftJob(state, pallasShiftActor(state, slot))?.job.phase === 'flee')) {
+    || state.world?.currentSectorId !== PALLAS_SHIFT.sectorId) return null;
+  const { hauler, escort } = pallasShiftActors(state);
+  if ((id === PALLAS_SHIFT.hauler ? hauler : escort) !== entity) return null;
+  if (row.phase !== 'arrived' && row.phase !== 'lost'
+    && (boundJob(state, hauler)?.job.phase === 'flee' || boundJob(state, escort)?.job.phase === 'flee')) {
     return { label: 'SKER RUN UNDER THREAT',
       text: 'Our crew is avoiding danger. The passage is on hold; keep clear of the fleeing hulls.' };
   }

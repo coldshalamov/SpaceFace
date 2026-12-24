@@ -235,7 +235,7 @@ function claimActor(owner, e) {
   if (!jobs) return false;
   const entry = jobs.byEntity?.(e.id);
   let jobId = entry?.job?.jobId || entry?.job?.id || e.data?.jobId;
-  const existing = jobId && jobs.get?.(jobId);
+  const existing = jobId && (entry && owner.state.npcJobs?.byId?.[jobId] === entry ? entry : jobs.get?.(jobId));
   if (!existing) {
     jobId = jobs.assign(e, { kind: 'hauler', sectorId: LANTERN_WARD_SECTOR, speed: 10,
       route: [{ id: 'lantern:work', pos: { ...e.pos } }, { id: 'lantern:hold', pos: { ...e.pos } }],
@@ -248,8 +248,7 @@ function claimActor(owner, e) {
   return granted;
 }
 
-function fly(owner, e, target, maxSpeed = 9, radius = 3) {
-  const pose = nativePose(owner, e);
+function fly(owner, e, target, maxSpeed = 9, radius = 3, pose = nativePose(owner, e)) {
   if (!pose || !target || !claimActor(owner, e)) return false;
   const dx = target.x - pose.pos.x, dz = target.z - pose.pos.z, d = Math.hypot(dx, dz);
   const desired = Math.min(maxSpeed, d * 0.7), scale = desired / Math.max(d, 1e-9);
@@ -282,7 +281,7 @@ function workForce(owner, e, target, maxSpeed = 4, maxAccel = 5) {
 
 function stopPreviousWorkForces(owner) {
   const r = runtime(owner);
-  for (const [e] of r.controls) {
+  for (const e of r.controls.keys()) {
     if (e.alive !== false && owner.state.entities?.get(e.id) === e) {
       writeOwnedPhysicsControl(e, { source: CONTROL, mode: 'work_released', force: { x: 0, z: 0 }, torque: { y: 0 } });
     }
@@ -350,14 +349,14 @@ function clearCutLane(owner, routes, obstacle) {
   return null;
 }
 
-function flyTugToWork(owner, tug, routes, w, blocked) {
+function flyTugToWork(owner, tug, routes, w, blocked, pose) {
   const mode = blocked ? 'bypass' : 'cut';
   if (w.tugRouteMode !== mode) { w.tugRouteMode = mode; w.tugRouteStage = 0; }
   const points = blocked ? routes.bypass : currentLane(routes, w).tug;
   const index = Math.min(w.tugRouteStage, points.length - 1);
   const load = entityFor(owner, 'cradle');
   const following = w.phase === 'transit' && load && distance(load.pos, tug.pos) < 70;
-  const at = fly(owner, tug, points[index], following ? 4 : 8, 3);
+  const at = fly(owner, tug, points[index], following ? 4 : 8, 3, pose);
   if (at && index < points.length - 1) w.tugRouteStage = index + 1;
   return at && index === points.length - 1;
 }
@@ -716,7 +715,8 @@ export function stepLanternWard(owner, dt) {
       } else flyTugToWork(owner, tug, routes, w, blocked);
       return;
     }
-    if (distance(tug.pos, cradle.pos) >= 90 && !playerLine(owner, cradle)) {
+    const tugDistance = distance(tug.pos, cradle.pos);
+    if (tugDistance >= 90) {
       w.phase = 'recovering'; setPhase(cradle, 'waiting');
       // A traffic strike does not abandon the original loaded platform. The
       // operator catches it under ordinary flight authority before driving it.
@@ -727,10 +727,11 @@ export function stepLanternWard(owner, dt) {
     const deliveredPastCut = cradle.pos.x >= cut.x + 35 && distance(cradle.pos, loadTarget) < 120;
     if (blocked && !deliveredPastCut) {
       w.phase = 'blocked'; setPhase(cradle, 'waiting');
-      if (nativePose(owner, tug) && distance(tug.pos, cradle.pos) < 90 && !playerLine(owner, cradle))
+      const tugPose = nativePose(owner, tug);
+      if (tugDistance < 90 && tugPose)
         workForce(owner, cradle, routes.cradle, 3, 2);
       const late = w.firstSeenAtS != null && now(owner) - w.firstSeenAtS >= 420;
-      fly(owner, tug, late ? routes.clearing : routes.home, late ? 5 : 7, 3);
+      fly(owner, tug, late ? routes.clearing : routes.home, late ? 5 : 7, 3, tugPose);
       // The watch deadline belongs to world simTime. A return after leaving
       // meets an injured schedule and a real clearing crew, never a timer-minted lamp.
       if (late && obstruction && distance(tug.pos, obstruction.pos) < 180) {
@@ -749,17 +750,19 @@ export function stepLanternWard(owner, dt) {
     const loadIndex = Math.min(w.cradleRouteStage, 2);
     const routeTarget = loadPoints[loadIndex];
     if (loadIndex < 2 && distance(cradle.pos, routeTarget) < 4) w.cradleRouteStage = loadIndex + 1;
-    const attending = distance(tug.pos, cradle.pos) < 90 && !!nativePose(owner, tug);
-    flyTugToWork(owner, tug, routes, w, blocked);
+    const tugPose = nativePose(owner, tug);
+    const attending = distance(tug.pos, cradle.pos) < 90 && !!tugPose;
+    flyTugToWork(owner, tug, routes, w, blocked, tugPose);
     if (attending) workForce(owner, cradle, routeTarget, 5, 2);
     return;
   }
   let cradleParked = true;
-  if (cradle && !playerLine(owner, cradle) && nativePose(owner, tug) && distance(tug.pos, cradle.pos) < 90
+  const tugPose = nativePose(owner, tug);
+  if (cradle && !playerLine(owner, cradle) && tugPose && distance(tug.pos, cradle.pos) < 90
       && (activeLine(owner, 'load', cradle, lamp) || distance(cradle.pos, routes.loadTarget) < 12)) {
     cradleParked = workForce(owner, cradle, routes.loadTarget, 3, 4);
   }
-  const attended = flyTugToWork(owner, tug, routes, w, blocked) && hasWorkPower(owner, tug) && nativePose(owner, receiver)
+  const attended = flyTugToWork(owner, tug, routes, w, blocked, tugPose) && hasWorkPower(owner, tug) && nativePose(owner, receiver)
     && nativePose(owner, lamp) && distance(lamp.pos, seat) <= 48;
   if (!attended || playerLine(owner, lamp)) { w.workS = 0; w.phase = 'brace'; setPhase(receiver, 'brace', 0, false); return; }
   // Brake the powered cradle in the turning court before releasing its actual

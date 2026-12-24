@@ -1,7 +1,7 @@
 // Pallas's original hauler and patrol fly one paired passage through their authored Sker marks
 // to the actual Hollow Hub. NPC jobs own all movement. No clock fabricates freight or arrivals.
-import { PALLAS_SHIFT as C, freshPallasShift, normalizePallasShift, pallasShiftActor, pallasShiftRecordId, pallasShiftMarks, pallasShiftSlot } from '../data/pallasWorkShift.js';
-import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
+import { PALLAS_SHIFT as C, freshPallasShift, normalizePallasShift, pallasShiftActors as actors, pallasShiftRecordId, pallasShiftMarks, pallasShiftSlot } from '../data/pallasWorkShift.js';
+import { nativeJobPose } from './jobBodyPose.js';
 import { resolveDockAnchor, resolveCollisionProxyManifest } from '../data/collisionProxyManifests.js';
 // Retained export for callers; these are measured passage stages, not the obsolete cargo claims.
 export const PALLAS_HANDOFF_ORDER = Object.freeze(['escort_join', 'sker_marks', 'hollow_hub']);
@@ -14,58 +14,26 @@ const copy = p => ({
 const stopped = p => p && Math.hypot(p.vel.x, p.vel.z) <= 8;
 const roles = [['hauler', C.hauler], ['escort', C.escort]];
 function bodyPose(owner, entity) {
-  if (!entity || !['x', 'z'].every(key => Number.isFinite(entity.pos?.[key]) && Number.isFinite(entity.vel?.[key]))) return null;
-  const state = owner.state;
-  if (state.settings?.gameplay?.physicsBackend !== 'rapier-dynamic') {
-    return {
-      pos: entity.pos,
-      vel: entity.vel
-    };
-  }
-  const physics = owner._registry?.get('physics'),
-    native = physics?._sg02;
-  const record = native?.records?.get(entity.id),
-    body = record?.body;
-  if (physics?._nativeRestorePending || physics?._nativeRestoreDeferred || !physicsBodyNativeReady(entity) || record?.entity !== entity || !body || !Number.isInteger(native._simTick) || state.tick - native._simTick < 0 || state.tick - native._simTick > 2 || record._postStepReadTick !== native.tick) return null;
-  try {
-    if (!body.isEnabled() || native.world.getRigidBody(body.handle) !== body || !record.colliders?.length || body.numColliders() !== record.colliders.length || record.colliders.some((collider, index) => !collider.isEnabled() || body.collider(index) !== collider || native.world.getCollider(collider.handle) !== collider || collider.parent() !== body)) return null;
-    const position = body.translation(),
-      velocity = body.linvel(),
-      angular = body.angvel();
-    const rotation = body.rotation(),
-      origin = native._frameOrigin || {
-        x: 0,
-        z: 0
-      };
-    if (![position.x, position.y, position.z, velocity.x, velocity.y, velocity.z, angular.x, angular.y, angular.z, rotation.x, rotation.y, rotation.z, rotation.w].every(Number.isFinite)) return null;
-    const pos = {
-      x: position.x + origin.x,
-      z: position.z + origin.z
-    };
-    const vel = {
-      x: velocity.x,
-      z: velocity.z
-    };
-    if (dist(pos, entity.pos) > .1 || dist(vel, entity.vel) > .1) return null;
-    return {
-      pos,
-      vel
-    };
-  } catch {
-    return null;
-  }
+  if (!Number.isFinite(entity?.pos?.x) || !Number.isFinite(entity.pos.z)
+    || !Number.isFinite(entity.vel?.x) || !Number.isFinite(entity.vel.z)) return null;
+  if (owner.state.settings?.gameplay?.physicsBackend !== 'rapier-dynamic') return { pos: entity.pos, vel: entity.vel };
+  const pose = nativeJobPose(owner.state, owner._registry, entity);
+  if (!pose || dist(pose.pos, entity.pos) > .1 || dist(pose.vel, entity.vel) > .1) return null;
+  return pose;
 }
 function rowOf(state) {
   let r = state.traffic?.pallasWorkLoop;
   if (r?.schema !== 2 || r.id !== C.id || r.seed !== state.meta.seed) r = (state.traffic ||= {}).pallasWorkLoop = freshPallasShift(state.meta.seed);
   return r;
 }
-function actors(state) {
-  return Object.fromEntries(roles.map(([role, id]) => [role, pallasShiftActor(state, id)]));
-}
 function station(state) {
-  const list = (state.entityList || []).filter(e => e.alive !== false && e.type === 'station' && e.data?.stationId === C.stationId);
-  return list.length === 1 ? list[0] : null;
+  let found = null;
+  for (const e of state.entityList || []) {
+    if (e.alive === false || e.type !== 'station' || e.data?.stationId !== C.stationId) continue;
+    if (found) return null;
+    found = e;
+  }
+  return found;
 }
 function destination(state, row, hauler) {
   if (row.leg < 2) return pallasShiftMarks()[row.leg];
@@ -156,7 +124,7 @@ export function pallasWorkTarget(owner, entry, entity) {
   };
   const h = bodyPose(owner, cast.hauler),
     e = bodyPose(owner, cast.escort),
-    work = bodyPose(owner, entity);
+    work = entity === cast.hauler ? h : e;
   if (!h || !e || !work || !row.origin) {
     if (row.phase === 'running') row.holding = true;
     return {
