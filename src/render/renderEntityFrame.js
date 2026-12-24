@@ -52,6 +52,7 @@ export function createRenderEntityFrame() {
     records: [],
     _nextOrder: 1,
     _dirtyRecords: [],
+    _asteroidChanges: [],
     contactShadows: [],
     shipAux: [],
     authored: [],
@@ -182,6 +183,7 @@ export function rebuildRenderEntityFrame(frame) {
   frame.authoredAnimated.clear();
   for (const name of CATEGORY_FLAGS) frame[CATEGORY_ARRAYS[name]].length = 0;
   frame._dirtyRecords.length = 0;
+  frame._asteroidChanges.length = 0;
   frame.entitiesVisited = 0;
   for (const record of frame.byId.values()) {
     for (const flag of CATEGORY_FLAGS) record[flag] = false;
@@ -337,6 +339,27 @@ export function noteRenderEntityOwnerSignal(frame, entityId, mesh) {
     frame.authoredAnimated.delete(record);
   }
   return changed;
+}
+
+// The instance pool retains its own roster. Feed it only changes when
+// sparse, in the same order as the shadow-caster list so newly visible
+// rocks take identical picking slots. A cut or reordered visit uses that
+// list directly instead of sorting or copying a second dense array.
+export function asteroidChanges(frame) {
+  const changes = frame._asteroidChanges;
+  const dirty = frame._dirtyRecords;
+  if (!dirty) return frame.asteroids;
+  changes.length = 0;
+  if (dirty.length >= frame.asteroids.length) return frame.asteroids;
+  let previous = 0;
+  for (let i = 0; i < dirty.length; i++) {
+    const record = dirty[i];
+    if (!record.asteroidInstance) continue;
+    if (record.order < previous) return frame.asteroids;
+    changes.push(record);
+    previous = record.order;
+  }
+  return changes;
 }
 
 export function endRenderEntityFrame(frame) {

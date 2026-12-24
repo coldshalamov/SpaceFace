@@ -282,6 +282,7 @@ import { applyLocalMotionPose } from './instanceLayer/poseOffsets.js';
 import { createScrapClearFlight } from './scrapClearFlight.js';
 import { clearFoundryTapPreparation } from './foundryTapPreparation.js';
 import {
+  asteroidChanges,
   attachRenderEntity,
   beginRenderEntityFrame,
   classifyRenderEntity,
@@ -23327,7 +23328,7 @@ export const render = {
     for (const res of Array.isArray(resources) ? resources : []) {
       if (!stillLive()) break;
       if (!res || !res.geometry || !res.material || Array.isArray(res.material)) continue;
-      // createKeyedBucket defaults undefined flags to true (castShadow !== false);
+      // Pool buckets default undefined flags to true (castShadow !== false);
       // a === true twin minted a cold false-flag variant the live bucket never uses.
       const castShadow = res.castShadow !== false;
       const receiveShadow = res.receiveShadow !== false;
@@ -23514,7 +23515,11 @@ export const render = {
       Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0,
       opts,
     );
-    if (moved && this._asteroidInstancePool) invalidateAsteroidInstancePool(this._asteroidInstancePool);
+    if (moved && this._asteroidInstancePool) {
+      // Recompose only those roots that dipped or rose. A ducking station
+      // or a single passing rock must not refresh the whole asteroid field.
+      for (const id of occluders.changedIds) invalidateAsteroidInstancePool(this._asteroidInstancePool, id);
+    }
     if (this.state && this.state.render) {
       // occludingCount is maintained inside the pass — diagnostics() would rebuild the
       // same number from a per-frame {active,deepest,entries[]} + per-entry allocs.
@@ -23527,10 +23532,9 @@ export const render = {
     const options = this._asteroidInstanceSyncOptions;
     options.camera = this.cam.obj;
     options.shadowCamera = shadowCamera || null;
-    options.records = this._entityFrame.asteroids;
+    options.records = asteroidChanges(this._entityFrame);
     options.recordById = this._entityFrame.byId;
-    options.recordsDirty = this._presentationWorld.consumeAsteroidDirty()
-      || this._cameraOccluderState?.sinksDirty === true;
+    options.recordsDirty = this._presentationWorld.consumeAsteroidDirty();
     // Rock poses come from the render table through presented(); a new presented moment moves them.
     const frameRecord = this.state && this.state.render && this.state.render.frameRecord;
     options.presented = frameRecord && typeof frameRecord.presented === 'function' ? frameRecord.presented : null;
@@ -23538,14 +23542,6 @@ export const render = {
 
     // Classification and submission share one sample, even across repeated draws.
     options.poseFrame = frameRecord?.frame;
-    const alpha = presentedAlpha(this.state);
-    options.poseDirty = !!frameRecord && (frameRecord.display?.presentedTimeS !== this._rockPoseTimeS
-      || alpha !== this._rockPoseAlpha || frameRecord.sequence !== this._rockPoseSequence);
-    if (frameRecord) {
-      this._rockPoseTimeS = frameRecord.display?.presentedTimeS;
-      this._rockPoseAlpha = alpha;
-      this._rockPoseSequence = frameRecord.sequence;
-    }
     const result = syncAsteroidInstancePool(this._asteroidInstancePool, options);
     if ((result?.shadowMatrixUploads || 0) > 0) {
       // rfx shadowCadence: a tumbling debris field uploads shadow-relevant matrices every frame,

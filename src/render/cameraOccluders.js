@@ -70,6 +70,7 @@ export function createCameraOccluderState() {
     // owner root -> depth, for the authored-instance pool submission path (keyed by the owner
     // object the slots hang their proxies under, not the entity id).
     sinkByOwner: new Map(),
+    changedIds: [],
     sinksDirty: false,
     occludingCount: 0,
   };
@@ -85,23 +86,6 @@ export function occluderDuckCandidate(entity) {
 function occluderRadius(entity) {
   const radius = Number(entity && entity.radius);
   return Number.isFinite(radius) ? Math.abs(radius) : 0;
-}
-
-// Shortest distance from point C to segment AB, plus the projection parameter. Scratch-free:
-// callers pass plain numbers, results ride the shared `_hit` row.
-const _hit = { t: 0, dx: 0, dy: 0, dz: 0, dist: 0, rayY: 0 };
-
-function segmentApproach(ax, ay, az, bx, by, bz, cx, cy, cz) {
-  const abx = bx - ax, aby = by - ay, abz = bz - az;
-  const lenSq = abx * abx + aby * aby + abz * abz;
-  let t = 0;
-  if (lenSq > 1e-9) t = ((cx - ax) * abx + (cy - ay) * aby + (cz - az) * abz) / lenSq;
-  _hit.t = t;
-  const px = ax + abx * t, py = ay + aby * t, pz = az + abz * t;
-  _hit.dx = cx - px; _hit.dy = cy - py; _hit.dz = cz - pz;
-  _hit.rayY = py;
-  _hit.dist = Math.sqrt(_hit.dx * _hit.dx + _hit.dy * _hit.dy + _hit.dz * _hit.dz);
-  return _hit;
 }
 
 /**
@@ -128,7 +112,9 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
   const recordById = opts.recordById;
   const recordFrameId = opts.recordFrameId;
   const camX = cameraPos.x, camY = cameraPos.y, camZ = cameraPos.z;
-  const fx = focusPos.x, fy = Number.isFinite(focusPos.y) ? focusPos.y : 0, fz = focusPos.z;
+  const dx = focusPos.x - camX, dz = focusPos.z - camZ;
+  const dy = (Number.isFinite(focusPos.y) ? focusPos.y : 0) - camY;
+  const lengthSq = dx * dx + dy * dy + dz * dz;
 
   if (Array.isArray(records) && floorStages.size === 0) {
     for (let i = 0; i < records.length; i++) {
@@ -144,31 +130,29 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
       // presented height the pose pass stamped before this pass ran.
       const centreY = Number.isFinite(record.y) ? record.y : 0;
       const radius = occluderRadius(entity);
-      const hit = segmentApproach(
-        camX, camY, camZ,
-        fx, fy, fz,
-        record.x, centreY, record.z,
-      );
+      const x = record.x - camX, z = record.z - camZ;
+      const t = lengthSq > 1e-9 ? (x * dx + (centreY - camY) * dy + z * dz) / lengthSq : 0;
       // A station's dock and towers can enclose the pilot even when its collision
       // core is behind them. A measured opening (zero) must stay open. Only fall
       // back to the core when there is no committed roof to query.
       const stationDip = entity.type === 'station'
         ? stationSightlineDip(mesh, cameraPos, focusPos, CLEARANCE_WU) : null;
       let required = stationDip ?? 0;
-      if (stationDip === null && hit.t > 0.02 && hit.t < 0.98) {
+      if (stationDip === null && t > 0.02 && t < 0.98) {
         const entry = entries.get(entity.id);
-        const lateral = Math.sqrt(hit.dx * hit.dx + hit.dz * hit.dz);
+        const rayY = camY + dy * t;
+        const lateralX = x - dx * t, lateralZ = z - dz * t;
         // Corridor: the ray must pass through the body's cylinder laterally AND below its top.
         // Once engaged the corridor widens slightly so borderline bodies do not oscillate.
         const pad = entry && entry.dip > 0 ? radius * EXIT_PAD_RADIUS_FACTOR : 0;
         const bodyTop = centreY + radius; // collision radius ≈ visual extent above the presented centre
         const bodyBottom = centreY - radius;
-        const blocksSightline = lateral < radius + pad
-          && bodyTop > hit.rayY - CLEARANCE_WU
-          && bodyBottom < hit.rayY + CLEARANCE_WU;
+        const blocksSightline = lateralX * lateralX + lateralZ * lateralZ < (radius + pad) * (radius + pad)
+          && bodyTop > rayY - CLEARANCE_WU
+          && bodyBottom < rayY + CLEARANCE_WU;
         if (blocksSightline) {
           const maxDip = radius * MAX_DIP_RADIUS_FACTOR + MAX_DIP_PAD_WU;
-          required = Math.min(Math.max(0, bodyTop - (hit.rayY - CLEARANCE_WU)), maxDip);
+          required = Math.min(Math.max(0, bodyTop - (rayY - CLEARANCE_WU)), maxDip);
         }
       }
       if (required > 0 || entries.has(entity.id)) {
@@ -196,7 +180,8 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
   }
 
   // Ease every live entry toward its target; restore and purge entities no longer in the set.
-  let sinksMoved = false;
+  const changedIds = state.changedIds;
+  changedIds.length = 0;
   const rateDown = DIP_DOWN_WU_PER_S * dt;
   const rateUp = DIP_UP_WU_PER_S * dt;
   for (const [id, entry] of entries) {
@@ -217,7 +202,7 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
         // Entity left the classified set this frame — restore the root once, then forget it.
         restoreOccluderDip(entry);
         entries.delete(id);
-        sinksMoved = true;
+        changedIds.push(id);
         continue;
       }
     }
@@ -228,7 +213,7 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
     // The pose pass rewrites position.y = 0 every synced frame, so an active duck must be
     // re-written every frame — `applied` records depth changes for the instanced pools' dirty
     // gates, not whether the write is still needed.
-    if (dip !== entry.applied) sinksMoved = true;
+    if (dip !== entry.applied) changedIds.push(id);
     if (dip > 0) {
       applyOccluderDip(entry, dip);
       state.occludingCount++;
@@ -240,8 +225,8 @@ export function updateCameraOccluders(state, records, cameraPos, focusPos, dt, o
     }
     if (dip === 0 && target === 0) entries.delete(id);
   }
-  state.sinksDirty = sinksMoved;
-  return sinksMoved;
+  state.sinksDirty = changedIds.length > 0;
+  return state.sinksDirty;
 }
 
 function applyOccluderDip(entry, dip) {

@@ -177,6 +177,19 @@ test('sinkByOwner maps owner roots to depths for the authored-instance path', ()
   assert.equal(sink, cameraOccluderDiagnostics(state).entries[0].dip);
 });
 
+test('only moving and restored occluders invalidate their matching rock instances', () => {
+  const state = createCameraOccluderState();
+  const rocks = [record(1, 'asteroid', 30, 0, 30), record(2, 'asteroid', 30, 500, 30)];
+  const update = list => updateCameraOccluders(state, list, CAM, FOCUS, 1, { playerId: 99 });
+  assert.equal(update(rocks), true);
+  assert.deepEqual(state.changedIds, [1]);
+  assert.equal(update(rocks), false);
+  assert.deepEqual(state.changedIds, []);
+  assert.equal(update([]), true);
+  assert.deepEqual(state.changedIds, [1]);
+  assert.equal(rocks[0].mesh.position.y, 0);
+});
+
 test('renderer wiring: duck runs after cam.follow and reaches both instanced paths', () => {
   // The camera gate (R23) hands follow the world-frame dt and the presented player pose;
   // the occluder must still read the settled camera, so it runs directly after that call.
@@ -189,8 +202,8 @@ test('renderer wiring: duck runs after cam.follow and reaches both instanced pat
     'both instanced submissions run after the duck writes root positions');
   assert.ok(RENDERER_SRC.includes('options.occluderSinks'),
     'authored pool receives the owner-sink map');
-  assert.ok(RENDERER_SRC.includes('invalidateAsteroidInstancePool(this._asteroidInstancePool)'),
-    'asteroid pool is invalidated when sinks move');
+  assert.ok(RENDERER_SRC.includes('invalidateAsteroidInstancePool(this._asteroidInstancePool, id)'),
+    'asteroid pool receives only changed owners');
   assert.ok(PARTS_SRC.includes('context.occluderSinks') && PARTS_SRC.includes('ownerState.occluderSink'),
     'partsLibrary consumes the sink map to break the clean-frame early-out');
   assert.ok(POOL_SRC.includes('updateWorldMatrix(true, true)'),

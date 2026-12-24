@@ -433,26 +433,7 @@ function createVariantStats(variant) {
 }
 
 export function createAsteroidInstancePool(scene, options = {}) {
-  const variants = new Array(ASTEROID_INSTANCE_VARIANT_COUNT);
-  const variantStats = new Array(ASTEROID_INSTANCE_VARIANT_COUNT);
-  for (let variant = 0; variant < ASTEROID_INSTANCE_VARIANT_COUNT; variant++) {
-    variants[variant] = {
-      variant,
-      geometry: null,
-      material: null,
-      mesh: null,
-      dynamicBufferOwner: null,
-      retiring: null,
-      capacity: 0,
-      reservedCapacity: 0,
-      records: [],
-      submittedRecords: [],
-      reclassify: true,
-      releaseDirty: false,
-      dirtyRecords: new Set(),
-    };
-    variantStats[variant] = createVariantStats(variant);
-  }
+  const variants = Array.from({ length: ASTEROID_INSTANCE_VARIANT_COUNT }, (_, variant) => createPoolBucket(variant));
   const pool = {
     scene,
     // A freshly created variant InstancedMesh carries a never-compiled instanced program. The
@@ -464,6 +445,9 @@ export function createAsteroidInstancePool(scene, options = {}) {
     // withheld authored castShadow after the variant links. Read at mint time only.
     shadowStageGate: typeof options.shadowStageGate === 'function' ? options.shadowStageGate : null,
     variants,
+    // Common variants first, then keyed buckets in registration order.
+    // The submission pass needs one stable, allocation-free traversal.
+    buckets: variants.slice(),
     // Beyond the five fixed common-rock variant buckets, every other repeated asteroid leaf
     // (non-common bodies, tinted rocks, optic cells, and stamped detail children — veins,
     // crystal shards, prism inclusions) pools into buckets keyed by the exact shared
@@ -484,7 +468,6 @@ export function createAsteroidInstancePool(scene, options = {}) {
     _lastOriginX: 0,
     _lastOriginZ: 0,
     _presentedFeed: null,
-    _retainMembership: false,
     _worldInvalidatedAt: 0,
     stats: {
       registered: 0,
@@ -498,7 +481,7 @@ export function createAsteroidInstancePool(scene, options = {}) {
       powerOfTwoRebuilds: 0,
       reservedRosterCount: 0,
       reservedCapacityCount: 0,
-      variants: variantStats,
+      variants: variants.map(bucket => bucket.stats),
       keyed: [],
     },
     dirty: true,
@@ -515,7 +498,8 @@ export function createAsteroidInstancePool(scene, options = {}) {
 export function collectAsteroidInstancePoolRoots(pool) {
   if (!pool || pool.disposed || !Array.isArray(pool.variants)) return [];
   const roots = [];
-  for (const bucket of allBuckets(pool)) {
+  const buckets = pool.buckets ?? [...pool.variants, ...pool.keyed.values()];
+  for (const bucket of buckets) {
     // Dormant buckets are admission subjects too: count is still zero when the opening
     // cook runs, but the first activation is a real bloom-scene draw. The leaf/pooled
     // censuses decide what is drawable; hiding them here would defer exactly the
@@ -528,11 +512,6 @@ export function collectAsteroidInstancePoolRoots(pool) {
   return roots;
 }
 
-function* allBuckets(pool) {
-  for (const bucket of pool.variants) yield bucket;
-  for (const bucket of pool.keyed.values()) yield bucket;
-}
-
 function markAsteroidRecordDirty(record) {
   if (!record || record.active === false || !record.bucket) return;
   // Flag the root even if a reclassification will already visit the bucket.
@@ -543,16 +522,14 @@ function markAsteroidRecordDirty(record) {
 }
 
 function markOwnerRecordsDirty(pool, entityId, fallbackRecord = null) {
-  if (!pool || pool.disposed || entityId == null) return;
-  const owned = pool.byEntity.get(entityId);
-  if (owned?.record) markAsteroidRecordDirty(owned.record);
-  else if (fallbackRecord) markAsteroidRecordDirty(fallbackRecord);
+  if (!pool || pool.disposed || entityId == null) return false;
+  const base = pool.byEntity.get(entityId)?.record || fallbackRecord;
+  if (base) markAsteroidRecordDirty(base);
   const keys = pool.byDetailOwner.get(entityId);
-  if (!keys) return;
-  for (const key of keys) {
-    const detail = pool.byDetail.get(key);
-    if (detail?.record) markAsteroidRecordDirty(detail.record);
+  if (keys) {
+    for (const key of keys) markAsteroidRecordDirty(pool.byDetail.get(key)?.record);
   }
+  return !!base || !!keys?.size;
 }
 
 function reclassifyEntityDetailBuckets(pool, entityId) {
@@ -593,15 +570,15 @@ function primaryTableRecord(pool, entityId, baseRecord) {
   return first;
 }
 
-function createKeyedBucket(key, geometry, material, castShadow, receiveShadow, logicalKey) {
+function createPoolBucket(variant, key = null, source = null, logicalKey = null) {
   return {
-    variant: -1,
+    variant,
     key,
     logicalKey,
-    geometry,
-    material,
-    castShadow: castShadow !== false,
-    receiveShadow: receiveShadow !== false,
+    geometry: source?.geometry ?? null,
+    material: source?.material ?? null,
+    castShadow: source?.castShadow !== false,
+    receiveShadow: source?.receiveShadow !== false,
     mesh: null,
     dynamicBufferOwner: null,
     // Outgoing batch kept drawing while a grown replacement clears the admission latch.
@@ -614,15 +591,16 @@ function createKeyedBucket(key, geometry, material, castShadow, receiveShadow, l
     releaseDirty: false,
     dirtyRecords: new Set(),
     retiredOwnerCount: 0,
-    stats: createVariantStats(logicalKey || key),
+    stats: createVariantStats(variant >= 0 ? variant : logicalKey || key),
   };
 }
 
-function keyedBucketFor(pool, key, leaf) {
+function keyedBucketFor(pool, key, source, logicalKey = null) {
   let bucket = pool.keyed.get(key);
   if (!bucket) {
-    bucket = createKeyedBucket(key, leaf.geometry, leaf.material, leaf.castShadow, leaf.receiveShadow, null);
+    bucket = createPoolBucket(-1, key, source, logicalKey);
     pool.keyed.set(key, bucket);
+    pool.buckets.push(bucket);
     pool.stats.keyed.push(bucket.stats);
   }
   return bucket;
@@ -885,24 +863,7 @@ export function invalidateAsteroidInstancePool(pool, entityId = null) {
     pool.dirty = true;
     return true;
   }
-  // A single owner's root was posed outside the table (field rows, occluders):
-  // mark only its records for pose/appearance reconciliation.
-  let marked = false;
-  const owned = pool.byEntity.get(entityId);
-  if (owned?.record) {
-    markAsteroidRecordDirty(owned.record);
-    marked = true;
-  }
-  const keys = pool.byDetailOwner.get(entityId);
-  if (keys) {
-    for (const key of keys) {
-      const record = pool.byDetail.get(key)?.record;
-      if (!record) continue;
-      markAsteroidRecordDirty(record);
-      marked = true;
-    }
-  }
-  return marked;
+  return markOwnerRecordsDirty(pool, entityId);
 }
 
 export function submitAsteroidPose(pool, body, pose) {
@@ -936,7 +897,7 @@ export function invalidateAsteroidInstanceAdmission(pool, mesh) {
 // and write nothing.
 export function translateAsteroidInstancePool(pool, dx, dz) {
   if (!pool || pool.disposed || (!dx && !dz)) return;
-  for (const bucket of allBuckets(pool)) {
+  for (const bucket of pool.buckets) {
     translateRockBatch(bucket.mesh, bucket.dynamicBufferOwner, dx, dz);
     const bridge = bucket.retiring;
     if (bridge) translateRockBatch(bridge.mesh, bridge.owner, dx, dz);
@@ -1110,12 +1071,8 @@ export function warmAsteroidInstanceKeys(pool, resources, requiredByKey) {
     const floor = requiredByKey
       ? Math.max(0, Math.trunc(Number(typeof requiredByKey.get === 'function' ? requiredByKey.get(logical) : requiredByKey[logical]) || 0))
       : 0;
-    let bucket = pool.keyed.get(key);
-    if (!bucket) {
-      bucket = createKeyedBucket(key, res.geometry, res.material, res.castShadow, res.receiveShadow, res.key || key);
-      pool.keyed.set(key, bucket);
-      pool.stats.keyed.push(bucket.stats);
-    } else if (bucket.mesh && bucket.capacity >= Math.max(1, floor)) {
+    const bucket = keyedBucketFor(pool, key, res, logical);
+    if (bucket.mesh && bucket.capacity >= Math.max(1, floor)) {
       // Bound resources are authoritative — an identical re-warm is a no-op, not a rebuild.
       continue;
     }
@@ -1168,7 +1125,7 @@ export function syncAsteroidInstancePool(pool, options = {}) {
 
   let anyBucketWork = globalReclassify || pool.motionDirty;
   if (!anyBucketWork) {
-    for (const bucket of allBuckets(pool)) {
+    for (const bucket of pool.buckets) {
       if (bucket.reclassify || bucket.releaseDirty || bucket.dirtyRecords.size > 0 || bucket.retiring) {
         anyBucketWork = true;
         break;
@@ -1178,12 +1135,8 @@ export function syncAsteroidInstancePool(pool, options = {}) {
   if (!anyBucketWork) {
     if (pool.appearanceQueue.size) flushRockAppearance(pool);
     stats.matrixReuses = stats.visibleBatches;
-    for (let variant = 0; variant < pool.variants.length; variant++) {
-      const variantStats = stats.variants[variant];
-      variantStats.uploads = 0;
-      variantStats.reuses = variantStats.submitted > 0 ? 1 : 0;
-    }
-    for (const bucketStats of stats.keyed) {
+    for (const bucket of pool.buckets) {
+      const bucketStats = bucket.stats;
       bucketStats.uploads = 0;
       bucketStats.reuses = bucketStats.submitted > 0 ? 1 : 0;
     }
@@ -1192,7 +1145,6 @@ export function syncAsteroidInstancePool(pool, options = {}) {
 
   // The render table feeds the rock poses (presented()); the pool writes the root pose itself.
   pool._presentedFeed = typeof options.presented === 'function' && options.origin ? options : null;
-  pool._retainMembership = !globalReclassify;
   const viewFrustumReady = prepareFrustum(options.camera, _viewProjection, _viewFrustum);
   const shadowFrustumReady = prepareFrustum(options.shadowCamera, _shadowProjection, _shadowFrustum);
   rockPosePass++;
@@ -1201,13 +1153,8 @@ export function syncAsteroidInstancePool(pool, options = {}) {
   stats.visibleBatches = 0;
 
   let retiring = false;
-  for (let variant = 0; variant < pool.variants.length; variant++) {
-    const bucket = pool.variants[variant];
-    syncPoolBucket(pool, bucket, stats.variants[variant], viewFrustumReady, shadowFrustumReady, globalReclassify);
-    if (settleRetiringBucketMesh(pool, bucket)) retiring = true;
-  }
-  for (const bucket of pool.keyed.values()) {
-    syncPoolBucket(pool, bucket, bucket.stats, viewFrustumReady, shadowFrustumReady, globalReclassify);
+  for (const bucket of pool.buckets) {
+    syncPoolBucket(pool, bucket, viewFrustumReady, shadowFrustumReady, globalReclassify);
     if (settleRetiringBucketMesh(pool, bucket)) retiring = true;
   }
   if (pool.appearanceQueue.size) flushRockAppearance(pool);
@@ -1429,45 +1376,48 @@ function flushRockAppearance(pool, bridgeOnly = false) {
   }
 }
 
-const _slotCompaction = { matrixDirty: false, shadowDirty: false };
-
-// Remove one record from a bucket's committed slot list and shift the later slots down,
-// carrying each moved record's matrix and appearance together with its reverse identity.
-// Submission order is pinned by the pool's consumers, so the tail really moves; the whole
-// tail now travels as one typed-array memmove with one dirty span per attribute instead
-// of a 16-component loop and one mark per record.
-function removeSubmittedAsteroidSlot(bucket, dynamicBufferOwner, record, shadowFrustumReady, state) {
-  const submittedRecords = bucket.submittedRecords;
-  const slot = record.slot;
-  const last = submittedRecords.length - 1;
-  if (slot < 0 || slot > last || submittedRecords[slot] !== record) {
-    record.slot = -1;
-    return;
-  }
-  if (slot < last) {
-    const mesh = bucket.mesh;
-    const movedCount = last - slot;
-    mesh.instanceMatrix.array.copyWithin(slot * MAT, (slot + 1) * MAT, (last + 1) * MAT);
-    if (dynamicBufferOwner) markDynamicBufferItems(dynamicBufferOwner, 0, slot, movedCount);
-    const colorAttribute = mesh.instanceColor;
-    if (colorAttribute) {
-      colorAttribute.array.copyWithin(slot * 3, (slot + 1) * 3, (last + 1) * 3);
-      if (dynamicBufferOwner) markDynamicBufferItems(dynamicBufferOwner, 1, slot, movedCount);
-      else colorAttribute.needsUpdate = true;
-    }
-    for (let index = slot; index < last; index++) {
-      const moved = submittedRecords[index + 1];
-      moved.slot = index;
-      submittedRecords[index] = moved;
-      if (moved.inShadow !== false || !shadowFrustumReady) state.shadowDirty = true;
-    }
-    state.matrixDirty = true;
-  }
-  submittedRecords.pop();
-  record.slot = -1;
+// Both the camera sweep and individual motion use this same submission
+// test. An outgoing batch covers only its own rows until admission settles.
+function classifyRock(pool, record, bridge, viewReady, shadowReady) {
+  const { ownerRoot: root, leaf } = record;
+  if (!root || !leaf || record.active === false) return false;
+  const detailHidden = record.detail === true && leaf.userData?.poolLeafVisible === false;
+  leaf.visible = !!bridge && !bridge.has(record) && !detailHidden;
+  if (detailHidden || !root.parent || root.visible === false) return false;
+  syncRockWorld(pool, record, root);
+  let inShadow = true;
+  if (viewReady || shadowReady) {
+    const geometry = leaf.geometry;
+    if (!geometry?.attributes?.position) return false;
+    if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+    if (!geometry.boundingSphere) return false;
+    _worldSphere.copy(geometry.boundingSphere).applyMatrix4(leaf.matrixWorld);
+    const casts = shadowReady && _shadowFrustum.intersectsSphere(_worldSphere);
+    if (!casts && !(viewReady && _viewFrustum.intersectsSphere(_worldSphere))) return false;
+    inShadow = !shadowReady || casts;
+  } else if (root.userData.asteroidInstanceViewCulled) return false;
+  pool.stats.matrixEvaluations++;
+  record.inShadow = inShadow;
+  return true;
 }
 
-function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrustumReady, globalReclassify) {
+// Matrix storage is float32. After the first changed component, write the
+// rest directly and mark the slot just once, before touching tracked bytes.
+function writeRockMatrix(matrixArray, owner, slot, record, fresh) {
+  const offset = slot * MAT;
+  const m = record.leaf.matrixWorld.elements;
+  let i = 0;
+  if (!fresh) {
+    while (i < MAT && matrixArray[offset + i] === Math.fround(m[i])) i++;
+    if (i === MAT) return false;
+  }
+  markDynamicBufferItems(owner, 0, slot);
+  for (; i < MAT; i++) matrixArray[offset + i] = m[i];
+  return true;
+}
+
+function syncPoolBucket(pool, bucket, viewFrustumReady, shadowFrustumReady, globalReclassify) {
+  const variantStats = bucket.stats;
   const stats = pool.stats;
   variantStats.registered = bucket.records.length;
   variantStats.submitted = 0;
@@ -1515,8 +1465,7 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
   }
   const dynamicBufferOwner = bucket.dynamicBufferOwner;
   if (replacementPending) bucket.reclassify = true;
-  const localReclassify = bucket.reclassify;
-  const reclassify = globalReclassify || localReclassify;
+  const reclassify = globalReclassify || bucket.reclassify;
   if (!reclassify && !bucket.releaseDirty && bucket.dirtyRecords.size === 0) {
     // Stable bucket: retain every rock slot untouched and skip pose/slot reconciliation.
     submitted = bucket.submittedRecords.length;
@@ -1531,242 +1480,83 @@ function syncPoolBucket(pool, bucket, variantStats, viewFrustumReady, shadowFrus
   }
   assertDynamicBufferOwnerWritable(dynamicBufferOwner);
   const matrixArray = bucket.mesh.instanceMatrix.array;
-  if (reclassify) {
-    // Reclassify the bucket when view/light frusta, origin, detail visibility, rebuild,
-    // replacement or bucket membership moved: rebuild slots from the live records.
-    const retained = pool._retainMembership && !localReclassify;
-    for (let index = 0; index < bucket.records.length; index++) {
-      const record = bucket.records[index];
-      if (record.active === false) { record.slot = -1; continue; }
-      const root = record.ownerRoot;
-      const leaf = record.leaf;
-      if (!root || !leaf) continue;
-      const previous = record.slot;
-      record.slot = -1;
-      // The old batch covers only the records in its last published matrices.
-      // Keep newcomers and previously culled records on the ordinary leaf draw path.
-      leaf.visible = !!bridgedRecords && !bridgedRecords.has(record)
-        && (record.detail !== true || leaf.userData?.poolLeafVisible !== false);
-      // A LOD-hidden detail leaf (hlod parks it via poolLeafVisible, not visible) submits
-      // nothing while the hide holds.
-      if (record.detail === true && leaf.userData && leaf.userData.poolLeafVisible === false) continue;
-      if (!root.parent || root.visible === false) continue;
-      // Per-record leaf.updateWorldMatrix(true, false) re-walks the whole ancestor chain for every
-      // record — updateWorldMatrix has no dirty gate. One refresh per root covers its leaves too.
-      syncRockWorld(pool, record, root);
-      const sameSlot = !root[rockPoseChanged] && previous === submitted
-        && bucket.submittedRecords[submitted] === record;
-      if (retained && !root[rockPoseChanged] && previous < 0) continue;
-      // With no live shadow ortho the upload cannot move a readable texel anyway, so records
-      // stay shadow-relevant whenever the shadow frustum was not tested.
-      let recordInShadow = true;
-      const classify = !retained || !sameSlot;
-      if (classify && (viewFrustumReady || shadowFrustumReady)) {
-        const geometry = leaf.geometry;
-        if (!geometry || !geometry.attributes || !geometry.attributes.position) continue;
-        if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-        if (!geometry.boundingSphere) continue;
-        const localSphere = geometry.boundingSphere;
-        _worldSphere.center.copy(localSphere.center).applyMatrix4(leaf.matrixWorld);
-        _worldSphere.radius = localSphere.radius * leaf.matrixWorld.getMaxScaleOnAxis();
-        const inView = viewFrustumReady && _viewFrustum.intersectsSphere(_worldSphere);
-        const inShadow = shadowFrustumReady && _shadowFrustum.intersectsSphere(_worldSphere);
-        if (!inView && !inShadow) continue;
-        recordInShadow = !shadowFrustumReady || inShadow;
-      } else if (classify && root.userData.asteroidInstanceViewCulled) {
-        continue;
+  const slots = bucket.submittedRecords;
+  const dirty = bucket.dirtyRecords;
+  if (!reclassify) {
+    // Mark every departure before moving anything. Shifting the whole tail
+    // once per disappearance made a wave of hidden rocks quadratic.
+    for (const record of dirty) {
+      if (record?.bucket === bucket && classifyRock(pool, record, null, viewFrustumReady, shadowFrustumReady)) continue;
+      dirty.delete(record);
+      if (record?.bucket === bucket && record.slot >= 0 && slots[record.slot] === record) {
+        slots[record.slot] = null;
+        record.slot = -1;
+        bucket.releaseDirty = true;
       }
-      if (classify) {
-        stats.matrixEvaluations++;
-        record.inShadow = recordInShadow;
-      }
-      // A pan still tests both frusta. Only a moved rock or a compacted slot
-      // needs a fresh transform and colour in the upload buffer.
-      if (sameSlot) {
-        if (pool.appearanceQueue.size && pool.appearanceQueue.has(root[ROCK_APPEARANCE])) {
-          writeRockAppearance(bucket.mesh, dynamicBufferOwner, submitted, record);
-        }
-        record.slot = submitted++;
-        continue;
-      }
-      const elements = leaf.matrixWorld.elements;
-      const offset = submitted * 16;
-      let slotDirty = false;
-      for (let component = 0; component < 16; component++) {
-        const value = Math.fround(elements[component]);
-        if (matrixArray[offset + component] !== value) {
-          if (!slotDirty) {
-            markDynamicBufferItems(dynamicBufferOwner, 0, submitted);
-            slotDirty = true;
-            matrixDirty = true;
-            if (recordInShadow) shadowDirty = true;
-          }
-          matrixArray[offset + component] = value;
-        }
-      }
-      writeRockAppearance(bucket.mesh, dynamicBufferOwner, submitted, record);
-      record.slot = submitted;
-      bucket.submittedRecords[submitted] = record;
-      submitted++;
     }
-    bucket.reclassify = false;
-    bucket.dirtyRecords.clear();
-    bucket.releaseDirty = false;
-  } else {
-    // View, light frustum, origin and membership are stable: process only the dirty records.
-    submitted = bucket.submittedRecords.length;
     if (bucket.releaseDirty) {
-      // Order-preserving compaction (submission order is a pinned contract),
-      // with each contiguous moved run travelling as one memmove and one
-      // dirty span instead of a component loop and a mark per record. A run
-      // ends where the destination offset changes (after a released slot);
-      // destinations always trail sources, so a run never clobbers a row a
-      // later run still has to read.
-      const count = bucket.submittedRecords.length;
-      const colorAttribute = bucket.mesh.instanceColor;
-      const colorArray = colorAttribute ? colorAttribute.array : null;
+      // Retirements and culls leave the same holes. Copy each surviving
+      // run once, preserving picking order and carrying its colours along.
+      const colors = bucket.mesh.instanceColor;
       let write = 0;
-      let runDest = 0, runSrc = 0, runCount = 0;
-      let colorMoved = false;
-      const flushRun = () => {
-        if (!runCount) return;
-        matrixArray.copyWithin(runDest * MAT, runSrc * MAT, (runSrc + runCount) * MAT);
-        if (dynamicBufferOwner) markDynamicBufferItems(dynamicBufferOwner, 0, runDest, runCount);
-        if (colorArray) {
-          colorArray.copyWithin(runDest * 3, runSrc * 3, (runSrc + runCount) * 3);
-          if (dynamicBufferOwner) markDynamicBufferItems(dynamicBufferOwner, 1, runDest, runCount);
-          else colorMoved = true;
-        }
-        runCount = 0;
-      };
-      for (let read = 0; read < count; read++) {
-        const record = bucket.submittedRecords[read];
-        if (!record || record.active === false || record.bucket !== bucket) {
-          if (record && record.bucket === bucket) record.slot = -1;
+      for (let read = 0; read < slots.length;) {
+        if (!slots[read] || slots[read].active === false || slots[read].bucket !== bucket) {
+          read++;
           continue;
         }
-        if (write !== read) {
-          if (runCount && runDest + runCount === write && runSrc + runCount === read) runCount++;
-          else {
-            flushRun();
-            runDest = write;
-            runSrc = read;
-            runCount = 1;
-          }
+        if (read === write) { read++; write++; continue; }
+        const start = read, dest = write;
+        do {
+          const record = slots[read++];
+          if (!shadowFrustumReady || record.inShadow !== false) shadowDirty = true;
           record.slot = write;
-          bucket.submittedRecords[write] = record;
-          matrixDirty = true;
-          if (record.inShadow !== false || !shadowFrustumReady) shadowDirty = true;
+          slots[write++] = record;
+        } while (read < slots.length && slots[read] && slots[read].active !== false && slots[read].bucket === bucket);
+        const count = write - dest;
+        matrixArray.copyWithin(dest * MAT, start * MAT, read * MAT);
+        if (dynamicBufferOwner) markDynamicBufferItems(dynamicBufferOwner, 0, dest, count);
+        if (colors) {
+          colors.array.copyWithin(dest * 3, start * 3, read * 3);
+          if (dynamicBufferOwner) markDynamicBufferItems(dynamicBufferOwner, 1, dest, count);
         }
-        write++;
+        matrixDirty = true;
       }
-      flushRun();
-      // Ownerless scenes upload the whole colour array on the next bind whenever
-      // its version passes the cached one (updateRanges stays empty here), so
-      // one bump for the compaction uploads identical bytes to one per run.
-      if (colorMoved) colorAttribute.needsUpdate = true;
-      bucket.submittedRecords.length = write;
-      submitted = write;
-      bucket.releaseDirty = false;
+      if (matrixDirty && colors && !dynamicBufferOwner) colors.needsUpdate = true;
+      slots.length = write;
     }
-    if (bucket.dirtyRecords.size) {
-      for (const record of bucket.dirtyRecords) {
-        if (!record || record.active === false || record.bucket !== bucket) continue;
-        const root = record.ownerRoot;
-        const leaf = record.leaf;
-        if (!root || !leaf) continue;
-        leaf.visible = false;
-        if (record.detail === true && leaf.userData && leaf.userData.poolLeafVisible === false) {
-          if (record.slot >= 0 && bucket.submittedRecords[record.slot] === record) {
-            _slotCompaction.matrixDirty = false;
-            _slotCompaction.shadowDirty = false;
-            removeSubmittedAsteroidSlot(bucket, dynamicBufferOwner, record, shadowFrustumReady, _slotCompaction);
-            if (_slotCompaction.matrixDirty) matrixDirty = true;
-            if (_slotCompaction.shadowDirty) shadowDirty = true;
-            submitted = bucket.submittedRecords.length;
-          }
-          continue;
-        }
-        if (!root.parent || root.visible === false) {
-          if (record.slot >= 0 && bucket.submittedRecords[record.slot] === record) {
-            _slotCompaction.matrixDirty = false;
-            _slotCompaction.shadowDirty = false;
-            removeSubmittedAsteroidSlot(bucket, dynamicBufferOwner, record, shadowFrustumReady, _slotCompaction);
-            if (_slotCompaction.matrixDirty) matrixDirty = true;
-            if (_slotCompaction.shadowDirty) shadowDirty = true;
-            submitted = bucket.submittedRecords.length;
-          }
-          continue;
-        }
-        syncRockWorld(pool, record, root);
-        let recordInShadow = true;
-        let eligible = true;
-        if (viewFrustumReady || shadowFrustumReady) {
-          const geometry = leaf.geometry;
-          if (!geometry || !geometry.attributes || !geometry.attributes.position) eligible = false;
-          else {
-            if (!geometry.boundingSphere) geometry.computeBoundingSphere();
-            if (!geometry.boundingSphere) eligible = false;
-            else {
-              const localSphere = geometry.boundingSphere;
-              _worldSphere.center.copy(localSphere.center).applyMatrix4(leaf.matrixWorld);
-              _worldSphere.radius = localSphere.radius * leaf.matrixWorld.getMaxScaleOnAxis();
-              const inView = viewFrustumReady && _viewFrustum.intersectsSphere(_worldSphere);
-              const inShadow = shadowFrustumReady && _shadowFrustum.intersectsSphere(_worldSphere);
-              if (!inView && !inShadow) eligible = false;
-              recordInShadow = !shadowFrustumReady || inShadow;
-            }
-          }
-        } else if (root.userData.asteroidInstanceViewCulled) {
-          eligible = false;
-        }
-        if (!eligible) {
-          if (record.slot >= 0 && bucket.submittedRecords[record.slot] === record) {
-            _slotCompaction.matrixDirty = false;
-            _slotCompaction.shadowDirty = false;
-            removeSubmittedAsteroidSlot(bucket, dynamicBufferOwner, record, shadowFrustumReady, _slotCompaction);
-            if (_slotCompaction.matrixDirty) matrixDirty = true;
-            if (_slotCompaction.shadowDirty) shadowDirty = true;
-            submitted = bucket.submittedRecords.length;
-          }
-          continue;
-        }
-        stats.matrixEvaluations++;
-        record.inShadow = recordInShadow;
-        const slot = record.slot;
-        const elements = leaf.matrixWorld.elements;
-        if (slot >= 0 && slot < submitted && bucket.submittedRecords[slot] === record) {
-          const offset = slot * 16;
-          let slotDirty = false;
-          for (let component = 0; component < 16; component++) {
-            const value = Math.fround(elements[component]);
-            if (matrixArray[offset + component] !== value) {
-              if (!slotDirty) {
-                markDynamicBufferItems(dynamicBufferOwner, 0, slot);
-                slotDirty = true;
-                matrixDirty = true;
-                if (recordInShadow) shadowDirty = true;
-              }
-              matrixArray[offset + component] = value;
-            }
-          }
-        } else {
-          const offset = submitted * 16;
-          for (let component = 0; component < 16; component++) {
-            matrixArray[offset + component] = Math.fround(elements[component]);
-          }
-          if (dynamicBufferOwner) markDynamicBufferItems(dynamicBufferOwner, 0, submitted);
-          matrixDirty = true;
-          if (recordInShadow) shadowDirty = true;
-          writeRockAppearance(bucket.mesh, dynamicBufferOwner, submitted, record);
-          record.slot = submitted;
-          bucket.submittedRecords[submitted] = record;
-          submitted++;
-        }
+    submitted = slots.length;
+  }
+
+  // A frustum change rebuilds in authored order. A motion-only update
+  // keeps surviving slots in place and appends arrivals in discovery order.
+  for (const record of reclassify ? bucket.records : dirty) {
+    if (reclassify && !classifyRock(pool, record, bridgedRecords, viewFrustumReady, shadowFrustumReady)) {
+      record.slot = -1;
+      continue;
+    }
+    const previous = record.slot;
+    const retained = !reclassify && previous >= 0 && slots[previous] === record;
+    const slot = retained ? previous : submitted++;
+    const root = record.ownerRoot;
+    if (reclassify && !root[rockPoseChanged] && slot === previous && slots[slot] === record) {
+      if (pool.appearanceQueue.size && pool.appearanceQueue.has(root[ROCK_APPEARANCE])) {
+        writeRockAppearance(bucket.mesh, dynamicBufferOwner, slot, record);
       }
-      bucket.dirtyRecords.clear();
+      continue;
+    }
+    if (writeRockMatrix(matrixArray, dynamicBufferOwner, slot, record, !reclassify && !retained)) {
+      matrixDirty = true;
+      if (record.inShadow) shadowDirty = true;
+    }
+    if (!retained) {
+      writeRockAppearance(bucket.mesh, dynamicBufferOwner, slot, record);
+      record.slot = slot;
+      slots[slot] = record;
     }
   }
+  bucket.reclassify = false;
+  bucket.releaseDirty = false;
+  dirty.clear();
 
   const countChanged = bucket.mesh.count !== submitted;
   if (dynamicBufferOwner) commitDynamicBufferOwner(dynamicBufferOwner, submitted);
@@ -1875,7 +1665,7 @@ export function asteroidInstanceDetailSubmission(pool, entityId) {
 
 export function clearAsteroidInstancePool(pool) {
   if (!pool || pool.disposed) return;
-  for (const bucket of allBuckets(pool)) {
+  for (const bucket of pool.buckets) {
     for (const record of bucket.records) {
       unbindAppearance(record);
       record.active = false;
@@ -1920,7 +1710,7 @@ export function disposeAsteroidInstancePool(pool) {
   if (!pool || pool.disposed) return false;
   clearAsteroidInstancePool(pool);
   const scene = pool.scene;
-  for (const bucket of allBuckets(pool)) {
+  for (const bucket of pool.buckets) {
     const mesh = bucket.mesh;
     if (mesh) disposeOwnedInstanceMesh(mesh, bucket.dynamicBufferOwner, scene);
     else if (bucket.dynamicBufferOwner) releaseDynamicBufferOwner(bucket.dynamicBufferOwner);
@@ -1929,16 +1719,11 @@ export function disposeAsteroidInstancePool(pool) {
     bucket.material = null;
     bucket.mesh = null;
     bucket.capacity = 0;
-    bucket.records.length = 0;
-    bucket.reclassify = true;
-    bucket.releaseDirty = false;
-    bucket.dirtyRecords.clear();
+    const stats = bucket.stats;
+    stats.registered = stats.submitted = stats.capacity = stats.uploads = stats.reuses = 0;
   }
   pool.keyed.clear();
-  pool.byEntity.clear();
-  pool.byDetail.clear();
-  pool.byDetailOwner.clear();
-  pool.unbasedDetailOwners.clear();
+  pool.buckets.length = pool.variants.length;
   pool.stats.registered = 0;
   pool.stats.registeredDetails = 0;
   pool.stats.submitted = 0;
@@ -1946,20 +1731,6 @@ export function disposeAsteroidInstancePool(pool) {
   pool.stats.matrixUploads = 0;
   pool.stats.matrixReuses = 0;
   pool.stats.matrixEvaluations = 0;
-  for (const variantStats of pool.stats.variants) {
-    variantStats.registered = 0;
-    variantStats.submitted = 0;
-    variantStats.capacity = 0;
-    variantStats.uploads = 0;
-    variantStats.reuses = 0;
-  }
-  for (const keyedStats of pool.stats.keyed) {
-    keyedStats.registered = 0;
-    keyedStats.submitted = 0;
-    keyedStats.capacity = 0;
-    keyedStats.uploads = 0;
-    keyedStats.reuses = 0;
-  }
   pool.dirty = false;
   pool.disposed = true;
   pool.cameraState = null;
