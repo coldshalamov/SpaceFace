@@ -821,10 +821,11 @@ export function createTacticalAISystem({
     },
 
     serialize() {
-      if (!brain || !ctxRef?.state) return null;
+      if (!brain?.lastResult || !ctxRef?.state) return null;
+      const bodyLaunches = new Map();
+      for (const [id, { actor, ...row }] of bodyLaunchRt) bodyLaunches.set(id, row);
       return captureTacticalRuntime(brain, ctxRef.state, {
-        lastDecisionTick, lastOwnershipRefreshTick, lastManeuverRequests: [],
-        bodyLaunches: new Map([...bodyLaunchRt].map(([id, { actor, ...row }]) => [id, row])),
+        lastDecisionTick, lastOwnershipRefreshTick, lastManeuverRequests: [], bodyLaunches,
       }, packCtx.restoredFighters);
     },
 
