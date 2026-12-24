@@ -201,7 +201,7 @@ test('clearcoat sun lobe skips zero-facing lights before half-vector work', () =
 //
 // The reference is a fresh module instance (empty memo), which is the pre-change code path.
 async function uncachedInstalledKey(material) {
-  const fresh = await import(`../src/render/illustratedSurface.js?perf-hot-04=${uncachedInstalledKey.seq++}`);
+  const fresh = await import(`../src/render/surfaceProgramKeys.js?perf-hot-04=${uncachedInstalledKey.seq++}`);
   fresh.canonicalizeInstalledSurfaceProgramKey(material);
   return String(material.customProgramCacheKey());
 }

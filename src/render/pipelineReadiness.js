@@ -5,7 +5,7 @@ import {
 } from './shaderLinkReporter.js';
 export { programWrapperDead, retireScenePipelineReadinessPrograms } from './shaderLinkReporter.js';
 import { flightBindings, useStockProgram } from './programTable.js';
-import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
+import { canonicalizeObjectSurfaceProgramKeys } from './surfaceProgramKeys.js';
 import { materialTextureFault } from './residencyManager.js';
 import { wallNowMs as unreadyGuardNowMs } from '../core/wallNow.js';
 import { captureGpuResidencyPass, touchSubjectOnExactTarget } from './residencyManager.js';
