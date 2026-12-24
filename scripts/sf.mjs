@@ -18,11 +18,11 @@ const command = args.shift() || 'help';
 if (command === 'help' || command === '--help' || command === '-h') usage(0);
 
 if (command === 'where') {
-  if (!args[0]?.trim() || args.length > 2 || (args[1] && args[1] !== '--all')) usage(1, 'Supply a system name, source path or bus event.');
+  if (!args[0]?.trim() || args.length > 2 || (args[1] && args[1] !== '--all')) usage(1, 'Supply a system, source path, JavaScript name or bus event.');
   const { locate } = await import('./lib/locate.mjs');
   const result = await locate(args[0]);
   if (!args.includes('--all')) {
-    for (const key of ['callers', 'tests', 'emits', 'listens', 'otherReferences']) {
+    for (const key of ['callers', 'tests', 'defined', 'forwarded', 'references', 'emits', 'listens', 'otherReferences']) {
       if (result[key]?.length > 12) {
         result[key + 'Total'] = result[key].length;
         result[key].length = 12;
@@ -191,7 +191,7 @@ function parseJson(text) {
 function usage(code, message) {
   if (message) process.stderr.write(message + '\n');
   process.stderr.write('Usage:\n');
-  process.stderr.write('  node scripts/sf.mjs where <system|src/path.js|event:name> [--all]\n');
+  process.stderr.write('  node scripts/sf.mjs where <system|src/path.js|symbol|event:name> [--all]\n');
   process.stderr.write('  node scripts/sf.mjs validate [test/47a.inputs.json test/47a.telemetry.save-v27.expected.json src/data/scenarios/47a.scenario.json]\n');
   process.stderr.write('  node scripts/sf.mjs validate asset assets/ships/kestrel/kestrel_reference.glb\n');
   process.stderr.write('  node scripts/sf.mjs validate scenario src/data/scenarios/47a.scenario.json\n');

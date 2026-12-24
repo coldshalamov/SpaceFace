@@ -7,14 +7,42 @@ import { init, parse } from 'es-module-lexer';
 import { scanEvents, systemLocations } from '../build-code-index.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-function matches(terms, paths) {
+function matches(terms, paths, word = false) {
   try {
-    return execFileSync('git', ['grep', '--threads=2', '--untracked', '-IlzF', ...terms.flatMap(t => ['-e', t]), '--', ...paths],
+    return execFileSync('git', ['grep', '--threads=2', '--untracked', word ? '-IlzFw' : '-IlzF', ...terms.flatMap(t => ['-e', t]), '--', ...paths],
       { cwd: root, encoding: 'utf8', windowsHide: true }).split('\0').filter(Boolean);
   } catch (error) {
     if (error.status === 1) return [];
     throw error;
   }
+}
+
+// A binding name can cross several barrels. Keep its usage sites separate from
+// imports of unrelated exports in the same (sometimes very large) module.
+async function symbolSites(name) {
+  const defined = [], forwarded = [], references = [], tests = [];
+  const word = new RegExp('\\b' + name + '\\b');
+  const local = new RegExp('^\\s*(?:export\\s+)?(?:async\\s+)?(?:function\\b\\s*\\*?\\s*|(?:const|let|var|class)\\s+)' + name + '\\b');
+  await init;
+  for (const file of matches([name], ['src/*.js', 'test/*.test.mjs', 'test/*.spec.mjs'], true)) {
+    const source = readFileSync(join(root, file), 'utf8');
+    if (isTest(file)) { tests.push(file); continue; }
+    const sites = new Set();
+    try {
+      for (const entry of parse(source)[1]) if (entry.name === name) {
+        const line = source.slice(0, entry.start).split('\n').length;
+        (entry.type === 'reexport' ? forwarded : defined).push(file + ':' + line);
+        sites.add(line);
+      }
+    } catch { /* still locate literals in a file being edited */ }
+    const lines = source.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (sites.has(i + 1) || !word.test(line) || /^\s*(?:\/\/|\/\*|\*)/.test(line)) continue;
+      (local.test(line) ? defined : references).push(file + ':' + (i + 1));
+    }
+  }
+  if (defined.length || forwarded.length) return { symbol: name, defined, forwarded, references, tests };
 }
 
 export async function locate(query) {
@@ -36,6 +64,10 @@ export async function locate(query) {
 
   const file = sourceFor(name);
   if (!/^src\/.+\.js$/.test(file) || !existsSync(join(root, file))) {
+    if (/^[A-Za-z_]\w*$/.test(name)) {
+      const sites = await symbolSites(name);
+      if (sites) return sites;
+    }
     return { query, suggestions: systemLocations.filter(d => d.file.toLowerCase().includes(name.toLowerCase()))
       .slice(0, 12).map(d => d.id) };
   }
