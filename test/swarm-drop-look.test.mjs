@@ -19,17 +19,26 @@ test('Swarm drops are merged dark-metal cartridges with only the lens emissive',
   assert.equal(body.name, 'SwarmDropCartridge');
   assert.equal(body.scale.x, 7, 'visual scale is 1.4× the collect-radius scale');
   assert.ok(Array.isArray(body.material), 'one merged cartridge uses material groups');
-  assert.equal(body.geometry.groups.length, 4, 'hex slab, lens and two clamps');
-  const triangles = (body.geometry.index ? body.geometry.index.count : body.geometry.attributes.position.count) / 3;
-  assert.ok(triangles < 200, `cartridge stays under 200 triangles, got ${triangles}`);
+  const { groups, index, attributes } = body.geometry;
+  assert.deepEqual(groups, [
+    { start: 0, count: 48 * 3, materialIndex: 0 },
+    { start: 48 * 3, count: 72 * 3, materialIndex: 1 },
+  ], 'one metal draw for the hex slab and clamps, then the recessed lens');
+  assert.equal(index.count, 120 * 3);
+  // The shell spans both clamp tips, while the raised lens stays in its recess.
+  const xAt = i => attributes.position.getX(index.getX(i));
+  const shellX = Array.from({ length: groups[0].count }, (_, i) => xAt(i));
+  assert.ok(Math.min(...shellX) < -0.77 && Math.max(...shellX) > 0.77);
+  for (let i = groups[1].start; i < index.count; i++) {
+    assert.ok(Math.abs(xAt(i)) < 0.421 && attributes.position.getY(index.getX(i)) > 0.17);
+  }
 
   const shell = body.material[0];
   assert.equal(shell.color.getHexString(), '3a3530');
   assert.equal(shell.metalness, 0.8);
   assert.equal(shell.roughness, 0.35);
   assert.equal(shell.emissiveIntensity, 0, 'the metal body never glows');
-  assert.equal(body.material[2], shell, 'both clamps share the dark metal');
-  assert.equal(body.material[3], shell, 'both clamps share the dark metal');
+  assert.equal(body.material.length, 2);
 
   const lens = root.userData.lensMaterial;
   assert.equal(body.material[1], lens, 'only the recessed lens owns the drop hue');

@@ -291,7 +291,7 @@ test('repeated pickups share their authored parts and preserve individual pulse,
   const stats = pool.sync(roots);
   assert.equal(stats.chips, 0);
   assert.equal(stats.instances, 22, 'two sets of seven cell parts, two charge parts, scrap and lens cartridges');
-  assert.equal(stats.drawCalls, 13, 'two crown bars share one geometry and one draw with both cells');
+  assert.equal(stats.drawCalls, 11, 'six repair draws, two charge, one scrap, and two for cartridge shell and lens');
   const part = (name) => admitted.find(mesh => mesh.name.includes(name));
   const crown = part('SwarmRepairCrossBar');
   assert.equal(crown.count, 4);

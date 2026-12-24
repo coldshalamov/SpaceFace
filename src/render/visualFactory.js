@@ -3460,7 +3460,7 @@ function buildGate(e, pal) {
   }
 
   // Animate: pulse blinkers. Ring spin, portal swirl, and hub glow live in infrastructureMotion.
-  animateGate(outerRing, blinkers);
+  animateStation(outerRing, blinkers);
   // Gates carry the faction's paint profile too (grimy frontier jump-rings vs pristine chrome
   // core gates) so the world reads consistently across stations and travel infrastructure.
   applyStructureProfile(g, pal, R, hashId(e.id));
@@ -3487,23 +3487,6 @@ function gateHullMaterial(pal, isWormhole) {
     }), SHARED_MATERIAL_ROLE.STATION);
   });
 }
-
-// Blinkers only — inner-ring spin, portal swirl, and hub-glow breath are owned by
-// infrastructureMotion (sim-time, player-approach reactive, reduced-motion aware). Wall-clock
-// absolute writes here ran after the tracker every render pass and silently defeated it.
-function animateGate(host, blinkers) {
-  if (!host || !blinkers.length) return;
-  host.frustumCulled = false;
-  host.onBeforeRender = () => {
-    const t = nowSec();
-    for (let i = 0; i < blinkers.length; i++) {
-      const b = blinkers[i], bl = b.userData.blink;
-      const on = (((t * bl.hz + bl.phase) % 1) + 1) % 1 > 0.5 ? 1 : 0.25;
-      b.material.emissiveIntensity = bl.base * (0.18 + 0.82 * on);
-    }
-  };
-}
-
 
 function addStationSolidity(g, R, material) {
   // The fallback ring needs a load-bearing floor below the flight plane, not a
@@ -3549,7 +3532,7 @@ function buildStation(e) {
     const geoBuilder = () => (i % 2 === 0
       ? new THREE.CylinderGeometry(0.10, 0.12, 0.20, 6)
       : new THREE.CylinderGeometry(0.12, 0.10, 0.18, 8));
-    const box = new THREE.Mesh(getGeometry(`stat:gb${i}`, geoBuilder), m);
+    const box = new THREE.Mesh(getGeometry(`stat:gb${i % 2}`, geoBuilder), m);
     box.userData.spacefaceTags = { greeble: true };
     const a = (i / 8) * Math.PI * 2;
     box.position.set(Math.cos(a) * R * (0.35 + rnd() * 0.2), (rnd() - 0.5) * R * 0.5, Math.sin(a) * R * (0.35 + rnd() * 0.2));
@@ -3709,40 +3692,27 @@ function isCreditChipEntity(e) {
   return d.kind === 'credit_chip' || d.kind === 'credits';
 }
 
-// Minted salvage-rights chit: a short hexagonal token with a raised stamp and rim.
-// Top-down it reads as a coin; from the side it has thickness. Not a recolored
-// ore octahedron and not a camera-facing glow card.
+function mergePickupPieces(parts, name) {
+  const merged = mergeCompatibleGeometries(parts);
+  for (const part of parts) part.dispose();
+  if (!merged) throw new Error(name + ' geometry could not be merged');
+  return merged;
+}
+
+function pickupFinish(key, color, emissive, emissiveIntensity, metalness, roughness) {
+  return getMaterial(key, () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
+    color, emissive, emissiveIntensity, metalness, roughness,
+  }), SHARED_MATERIAL_ROLE.HULL));
+}
+
+// Minted salvage-rights chit with a raised stamp and rim.
 function buildCreditChip(e) {
   const R = Math.max(1.4, Number(e && e.radius) || 2.2);
   const g = new THREE.Group();
-  const bodyMat = getMaterial('creditchip:body', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xd4aa54,
-    emissive: 0x5c3a0e,
-    emissiveIntensity: 0.42,
-    metalness: 0.88,
-    roughness: 0.24,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const rimMat = getMaterial('creditchip:rim', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x5a4220,
-    emissive: 0x1a1004,
-    emissiveIntensity: 0.12,
-    metalness: 0.78,
-    roughness: 0.42,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const stampMat = getMaterial('creditchip:stamp', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xf6d884,
-    emissive: 0xb87a1c,
-    emissiveIntensity: 0.85,
-    metalness: 0.74,
-    roughness: 0.2,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const insetMat = getMaterial('creditchip:inset', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x2a2112,
-    emissive: 0x6a4810,
-    emissiveIntensity: 0.35,
-    metalness: 0.55,
-    roughness: 0.38,
-  }), SHARED_MATERIAL_ROLE.HULL));
+  const bodyMat = pickupFinish('creditchip:body', 0xd4aa54, 0x5c3a0e, 0.42, 0.88, 0.24);
+  const rimMat = pickupFinish('creditchip:rim', 0x5a4220, 0x1a1004, 0.12, 0.78, 0.42);
+  const stampMat = pickupFinish('creditchip:stamp', 0xf6d884, 0xb87a1c, 0.85, 0.74, 0.20);
+  const insetMat = pickupFinish('creditchip:inset', 0x2a2112, 0x6a4810, 0.35, 0.55, 0.38);
 
   const stack = new THREE.Group();
   stack.name = 'CreditChipStack';
@@ -3758,11 +3728,8 @@ function buildCreditChip(e) {
         new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), rot),
         new THREE.Vector3(scale, scale, scale)),
     ));
-    const merged = mergeCompatibleGeometries(parts);
     source.dispose();
-    for (const part of parts) part.dispose();
-    if (!merged) throw new Error('credit chip stack geometry could not be merged');
-    return merged;
+    return mergePickupPieces(parts, 'credit chip stack');
   });
   const chip = new THREE.Mesh(chipGeo, bodyMat);
   chip.name = 'CreditChipBody';
@@ -3818,10 +3785,6 @@ const CARGO_AMBER_PLACARD = '#ffaa2b';
 const SCRAP_WARM_METAL_ALBEDO = 0xd9a86c;
 const SCRAP_WARM_METAL_GLINT = '#a86c28';
 
-function isSwarmRepairEntity(e) {
-  return isRepairCanisterEntity(e);
-}
-
 // A pulse keeps its own intensity when drawn directly. The pickup instance
 // batch borrows the original shared finish and transports just that scalar.
 function pickupPulseMaterial(base) {
@@ -3856,29 +3819,13 @@ function buildSwarmRepairCell(e) {
   const R = Math.max(1.4, Number(e && e.radius) || 2.2);
   const g = new THREE.Group();
   g.name = 'SF_SwarmRepairCell';
-  const shell = getMaterial('swarmrepair:shell', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xc2d2c6, emissive: 0x16281e, emissiveIntensity: 0.28,
-    metalness: 0.44, roughness: 0.46,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const band = getMaterial('swarmrepair:band', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x38423c, emissive: 0x0a140f, emissiveIntensity: 0.25,
-    metalness: 0.74, roughness: 0.40,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const weld = getMaterial('swarmrepair:weld', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x202b25, emissive: new THREE.Color('#f2fff8'), emissiveIntensity: 2.4,
-    metalness: 0.1, roughness: 0.3,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  // CX-093: green-white lit band wrapping the canister waist so repair canisters read from any angle.
-  const litBand = pickupPulseMaterial(getMaterial('swarmrepair:litband', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0xdcfff2, emissive: new THREE.Color(REPAIR_BAND_GLOW), emissiveIntensity: 2.6,
-    metalness: 0.12, roughness: 0.22,
-  }), SHARED_MATERIAL_ROLE.HULL)));
-  // The crown cross is the heal mark; the material is cloned per drop so the breathe below
-  // never paints a sibling cell (same per-entity clone convention as the gem glint).
-  const cross = pickupPulseMaterial(getMaterial('swarmrepair:cross', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x0c2218, emissive: new THREE.Color(SWARM_REPAIR_GLOW), emissiveIntensity: 2.0,
-    metalness: 0.15, roughness: 0.4,
-  }), SHARED_MATERIAL_ROLE.HULL)));
+  const shell = pickupFinish('swarmrepair:shell', 0xc2d2c6, 0x16281e, 0.28, 0.44, 0.46);
+  const band = pickupFinish('swarmrepair:band', 0x38423c, 0x0a140f, 0.25, 0.74, 0.40);
+  const weld = pickupFinish('swarmrepair:weld', 0x202b25, '#f2fff8', 2.4, 0.1, 0.3);
+  const litBand = pickupPulseMaterial(
+    pickupFinish('swarmrepair:litband', 0xdcfff2, REPAIR_BAND_GLOW, 2.6, 0.12, 0.22));
+  const cross = pickupPulseMaterial(
+    pickupFinish('swarmrepair:cross', 0x0c2218, SWARM_REPAIR_GLOW, 2.0, 0.15, 0.4));
 
   const body = new THREE.Group();
   body.name = 'SwarmRepairCellBody';
@@ -3890,23 +3837,17 @@ function buildSwarmRepairCell(e) {
     return m;
   };
   // The static barrel/lid and clamp bands each share one material and move as one body.
-  const mergeRepairPieces = (parts) => {
-    const merged = mergeCompatibleGeometries(parts);
-    for (const part of parts) part.dispose();
-    if (!merged) throw new Error('repair cell geometry could not be merged');
-    return merged;
-  };
   // Squat barrel on a planted flange — the upright stance is half the identity at a glance.
-  add('swarmrepair:shell-pair', () => mergeRepairPieces([
+  add('swarmrepair:shell-pair', () => mergePickupPieces([
     new THREE.CylinderGeometry(0.46, 0.54, 0.66, 10).translate(0, -0.02, 0),
     new THREE.CylinderGeometry(0.5, 0.45, 0.18, 10).translate(0, 0.37, 0),
-  ]), shell, 'SwarmRepairBarrel');
+  ], 'repair cell'), shell, 'SwarmRepairBarrel');
   add('swarmrepair:flange', () => new THREE.CylinderGeometry(0.64, 0.7, 0.12, 10),
     band, 'SwarmRepairFootFlange', [0, -0.37, 0]);
-  add('swarmrepair:band-pair', () => mergeRepairPieces([
+  add('swarmrepair:band-pair', () => mergePickupPieces([
     new THREE.TorusGeometry(0.52, 0.05, 6, 18).rotateX(Math.PI / 2).translate(0, -0.16, 0),
     new THREE.TorusGeometry(0.52, 0.05, 6, 18).rotateX(Math.PI / 2).translate(0, 0.14, 0),
-  ]), band, 'SwarmRepairClampBandLo');
+  ], 'repair cell'), band, 'SwarmRepairClampBandLo');
   // Green-white lit band recessed between the two gunmetal clamp bands (CX-093).
   const litBandMesh = add('swarmrepair:litband', () => new THREE.CylinderGeometry(0.535, 0.565, 0.22, 12),
     litBand, 'SwarmRepairLitBand', [0, -0.01, 0]);
@@ -3952,14 +3893,9 @@ function buildPowerChargeCell(e) {
   const g = new THREE.Group();
   g.name = 'SF_PowerChargeCell';
 
-  const housingMat = getMaterial('powercharge:housing', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x2c3040, emissive: 0x0e081c, emissiveIntensity: 0.24,
-    metalness: 0.84, roughness: 0.30,
-  }), SHARED_MATERIAL_ROLE.HULL));
-  const coreMat = pickupPulseMaterial(getMaterial('powercharge:core', () => stampSharedMaterialRole(new THREE.MeshStandardMaterial({
-    color: 0x3c146c, emissive: new THREE.Color(POWER_CHARGE_VIOLET), emissiveIntensity: 2.8,
-    metalness: 0.12, roughness: 0.18,
-  }), SHARED_MATERIAL_ROLE.HULL)));
+  const housingMat = pickupFinish('powercharge:housing', 0x2c3040, 0x0e081c, 0.24, 0.84, 0.30);
+  const coreMat = pickupPulseMaterial(
+    pickupFinish('powercharge:core', 0x3c146c, POWER_CHARGE_VIOLET, 2.8, 0.12, 0.18));
 
   const body = new THREE.Group();
   body.name = 'PowerChargeCellBody';
@@ -3976,10 +3912,7 @@ function buildPowerChargeCell(e) {
       strut.translate(Math.cos(a) * 0.48, -0.01, Math.sin(a) * 0.48);
       parts.push(strut);
     }
-    const merged = mergeCompatibleGeometries(parts);
-    for (const part of parts) part.dispose();
-    if (!merged) throw new Error('power charge housing geometry could not be merged');
-    return merged;
+    return mergePickupPieces(parts, 'power charge housing');
   });
   const housing = new THREE.Mesh(housingGeo, housingMat);
   housing.name = 'PowerChargeHousing';
@@ -3997,9 +3930,7 @@ function buildPowerChargeCell(e) {
       geo.dispose();
       return flat;
     });
-    const merged = mergeCompatibleGeometries(parts);
-    for (const part of parts) part.dispose();
-    if (!merged) throw new Error('power charge core geometry could not be merged');
+    const merged = mergePickupPieces(parts, 'power charge core');
     merged.computeBoundingSphere();
     return merged;
   });
@@ -4047,7 +3978,13 @@ function swarmDropCartridgeGeometry() {
   const lens = new THREE.CylinderGeometry(0.42, 0.42, 0.08, 18, 1, false).translate(0, 0.22, 0);
   const clampL = new THREE.BoxGeometry(0.16, 0.34, 0.62).translate(-0.61, 0, 0);
   const clampR = new THREE.BoxGeometry(0.16, 0.34, 0.62).translate(0.61, 0, 0);
-  return mergeCompatibleGeometries([slab, lens, clampL, clampR], { useGroups: true });
+  // Three submits one draw per group. Both clamps use the slab finish.
+  const shellCount = slab.index.count + clampL.index.count + clampR.index.count;
+  const lensCount = lens.index.count;
+  const cartridge = mergePickupPieces([slab, clampL, clampR, lens], 'swarm drop');
+  cartridge.addGroup(0, shellCount, 0);
+  cartridge.addGroup(shellCount, lensCount, 1);
+  return cartridge;
 }
 
 function buildSwarmDrop(e) {
@@ -4065,7 +4002,7 @@ function buildSwarmDrop(e) {
   }), SHARED_MATERIAL_ROLE.HULL)));
   const body = new THREE.Mesh(
     getGeometry('swarmdrop:cartridge:v1', swarmDropCartridgeGeometry),
-    [shell, lens, shell, shell],
+    [shell, lens],
   );
   body.name = 'SwarmDropCartridge';
   body.scale.setScalar(R * 1.4);
@@ -4092,7 +4029,7 @@ function buildPickup(e) {
   // the warning regardless of which spawn path dropped it.
   if (e.data && (e.data.volatileClass || e.data.volatileLamp)) return buildVolatilePod(e);
   if (isPowerChargeEntity(e)) return buildPowerChargeCell(e);
-  if (isSwarmRepairEntity(e)) return buildSwarmRepairCell(e);
+  if (isRepairCanisterEntity(e)) return buildSwarmRepairCell(e);
   if (e.data && (e.data.freightCustodyPod || e.data.kind === 'cargo')) {
     const canister = buildPayload(e);
     canister.userData.kind = 'pickup';
