@@ -7,7 +7,7 @@
 // position, size, colour and opacity in closed form; a slot that is not yet drawn or is past its
 // life collapses to a degenerate primitive (vertex cost only, no fragments). Per frame the CPU does
 // nothing for a live record: it advances one uniform and uploads the slots written that frame as
-// one dirty range of one interleaved buffer.
+// bounded dirty ranges of one interleaved buffer.
 //
 // Slots are allocated first-fit (the lowest dead slot) and the drawn count trims down from the top
 // as records retire, so a family draws its live peak, never the whole ring: steady emission of N
@@ -65,7 +65,11 @@ import { CoverReservations, coverLedgerForScene } from './vfxBudget.js';
 import {
   assertDynamicBufferOwnerWritable,
   commitDynamicBufferOwner,
+  createDynamicComponentSpan,
+  createRowPublisher,
+  markDynamicComponentRange,
   markDynamicBufferItems,
+  resetDynamicComponentSpan,
   registerDynamicBufferOwner,
 } from '../dynamicBufferRanges.js';
 
@@ -752,16 +756,16 @@ function createFamily(scene, id, capacity, smokeSheet, solid = null, smokeFlow =
     highWater: 0, // drawn instance count: one past the highest live (or just-written) slot
     anyHidden: false, // some record carries the draw-budget hidden flag
     committedCount: -1,
-    dirtyMin: Infinity,
-    dirtyMax: -1,
-    fullDirty: false,
+    dirty: createDynamicComponentSpan(buffer.array.length),
+    direct: owner ? null : createRowPublisher(buffer, STRIDE),
     spawned: 0,
   };
 }
 
-function markDirty(family, slot) {
-  if (slot < family.dirtyMin) family.dirtyMin = slot;
-  if (slot > family.dirtyMax) family.dirtyMax = slot;
+// Keep first-fit births together, but don't upload a whole family when a distant
+// expiring slot also changes. The scene coordinator's gap and span limits apply.
+function markDirty(family, slot, count = 1) {
+  markDynamicComponentRange(family.dirty, slot * STRIDE, count * STRIDE);
 }
 
 function trimHighWater(family, now) {
@@ -1373,7 +1377,7 @@ export class GpuParticlePool {
         d[i * STRIDE] += this.shiftX;
         d[i * STRIDE + 2] += this.shiftZ;
       }
-      family.fullDirty = family.highWater > 0 || family.fullDirty;
+      if (family.highWater) markDirty(family, 0, family.highWater);
     }
     this.shiftX = 0;
     this.shiftZ = 0;
@@ -1391,7 +1395,7 @@ export class GpuParticlePool {
         d[o] = d[o] === now32 ? 0 : d[o] - delta;
         if (d[o + 25] > -9999) d[o + 25] -= delta;
       }
-      family.fullDirty = family.highWater > 0 || family.fullDirty;
+      if (family.highWater) markDirty(family, 0, family.highWater);
     }
     this.epoch = this.clock;
   }
@@ -1409,9 +1413,7 @@ export class GpuParticlePool {
       family.overflowAt = -1;
       family.anyHidden = false;
       family.highWater = 0;
-      family.dirtyMin = Infinity;
-      family.dirtyMax = -1;
-      family.fullDirty = false;
+      resetDynamicComponentSpan(family.dirty);
       // Slots at or above the high-water mark are never drawn, and every slot below it is
       // rewritten before the mark passes it again, so the stale records need no upload.
       this._commitFamily(family, this.clock - this.epoch);
@@ -1486,9 +1488,9 @@ export class GpuParticlePool {
     family.head = family.fadeHead = family.priorityHead = family.cueHead = 0;
     family.evict = 0;
     family.highWater = keep;
-    family.fullDirty = keep > 0;
-    family.dirtyMin = Infinity;
-    family.dirtyMax = -1;
+    family.dirty = createDynamicComponentSpan(buffer.array.length);
+    family.direct = family.owner ? null : createRowPublisher(buffer, STRIDE);
+    if (keep) markDirty(family, 0, keep);
     // The kept records hold their cover again under their new slots.
     for (let slot = 0; slot < keep; slot++) {
       this._projectRecord(family.coverBase + slot);
@@ -1499,7 +1501,7 @@ export class GpuParticlePool {
 
   /**
    * Once per frame: set the clock uniforms and upload the slots written since the last commit
-   * (one range per family). Retired records at the top of a family stop being drawn, so its
+   * (bounded ranges per family). Retired records at the top of a family stop being drawn, so its
    * instance count follows the live peak; an all-dead family publishes an empty draw.
    */
   commit() {
@@ -1528,41 +1530,32 @@ export class GpuParticlePool {
     u.uGpTime.value = rel;
     u.uGpSerialCut.value = this.serialCut;
     u.uGpShift.value.set(this.shiftX, this.shiftZ);
-    let start = family.dirtyMin;
-    // Records written above the drawn count retired before their first draw: nothing to upload.
-    let end = Math.min(family.dirtyMax, family.highWater - 1);
-    if (family.fullDirty) { start = 0; end = family.highWater - 1; }
-    const count = end >= start ? end - start + 1 : 0;
     const active = family.highWater;
-    // Age, scroll and world shifts are uniforms. No record or count change
-    // means no submission. A pending upload still belongs to the coordinator.
-    if (count === 0 && family.committedCount === active && family.mesh.count === active) {
-      family.dirtyMin = Infinity;
-      family.dirtyMax = -1;
-      family.fullDirty = false;
-      family.material.visible = active > 0;
-      return;
+    const { owner, dirty, direct } = family;
+    // Slots retired before the draw need no upload. First-fit always overwrites
+    // them before they can reappear. Earlier undrawn commits stay queued.
+    let floats = 0;
+    for (let i = 0; i < dirty.ranges.length; i++) {
+      const { start, count } = dirty.ranges[i];
+      const visible = Math.min(count, active * STRIDE - start);
+      if (visible <= 0) break;
+      if (owner) markDynamicBufferItems(owner, 0, start / STRIDE, visible / STRIDE);
+      else direct.mark(start / STRIDE, visible / STRIDE);
+      floats += visible;
     }
-    family.committedCount = active;
-    if (family.owner) {
-      if (count > 0) markDynamicBufferItems(family.owner, 0, start, count);
-      commitDynamicBufferOwner(family.owner, active);
-    } else {
-      family.mesh.count = active;
-      if (count > 0) {
-        family.buffer.clearUpdateRanges?.();
-        family.buffer.addUpdateRange?.(start * STRIDE, count * STRIDE);
-        family.buffer.needsUpdate = true;
-      }
-    }
-    if (count > 0) {
-      this.stats.uploads++;
-      this.stats.uploadFloats += count * STRIDE;
-    }
+    if (dirty.ranges.length) resetDynamicComponentSpan(dirty);
     family.material.visible = active > 0;
-    family.dirtyMin = Infinity;
-    family.dirtyMax = -1;
-    family.fullDirty = false;
+    if (!floats && family.committedCount === active && family.mesh.count === active) return;
+    family.committedCount = active;
+    if (owner) commitDynamicBufferOwner(owner, active);
+    else {
+      family.mesh.count = active;
+      if (floats) direct.flush();
+    }
+    if (floats) {
+      this.stats.uploads++;
+      this.stats.uploadFloats += floats;
+    }
   }
 
   dispose() {
