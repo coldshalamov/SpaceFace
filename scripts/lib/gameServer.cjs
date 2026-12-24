@@ -203,7 +203,11 @@ const devReleaseReceiptCache = new Map(); // ordinary root or strict root + serv
 const APP_SOURCE_BUILD_RECEIPT = 'spaceface-release-build.json';
 const APP_SOURCE_BUILD_COOKIE = 'sf-build';
 const SOURCE_OVERLAY_SCHEMA = 'spaceface.sourceBaseline.v1';
-const SOURCE_OVERLAY_RUNTIME_PATH_POLICY = 'index.html + vendor/three.module.js + src/**/*.{js,json} + scripts/lib/**/*.{js,mjs,cjs} + styles/**/*';
+const SOURCE_OVERLAY_RUNTIME_PATH_POLICY = 'index.html + vendor/three.{module,core}.js + src/**/*.{js,json} + scripts/lib/**/*.{js,mjs,cjs} + styles/**/*';
+const LEGACY_OVERLAY_POLICY = 'index.html + vendor/three.module.js + src/**/*.{js,json} + scripts/lib/**/*.{js,mjs,cjs} + styles/**/*';
+function isFullRuntimePolicy(policy) {
+  return policy === SOURCE_OVERLAY_RUNTIME_PATH_POLICY || policy === LEGACY_OVERLAY_POLICY;
+}
 // Probe-only source overlays may pin the complete runtime map (index + src/**/*.js and JSON,
 // plus worker mirror modules and explicit asset snapshots). Keep the validator bounded while leaving room for the current
 // checkout's measured ~68 MiB map; ordinary launches never use this path. The cap is a sanity
@@ -254,7 +258,7 @@ function normalizeSourceOverlayPath(value) {
 
 function isSourceOverlayRuntimePath(relativePath) {
   const filePath = String(relativePath || '').replace(/\\/g, '/');
-  if (filePath === 'index.html' || filePath === 'vendor/three.module.js') return true;
+  if (filePath === 'index.html' || filePath === 'vendor/three.module.js' || filePath === 'vendor/three.core.js') return true;
   if (filePath.startsWith('src/')) return /\.(?:js|json)$/i.test(filePath);
   if (filePath.startsWith('scripts/lib/')) return /\.(?:js|mjs|cjs)$/i.test(filePath);
   return filePath.startsWith('styles/');
@@ -278,19 +282,18 @@ function sourceOverlayRequestPath(decodedPath) {
   return hadTrailingSlash ? `${relative.replace(/\/+$/, '')}/index.html` : relative;
 }
 
+function readSourceOverlayJson(file) {
+  if (fs.statSync(file).size > SOURCE_OVERLAY_MAX_JSON_BYTES) {
+    throw new Error('source overlay manifest exceeds the JSON byte limit');
+  }
+  const bytes = fs.readFileSync(file);
+  return JSON.parse(path.extname(file).toLowerCase() === '.gz'
+    ? gunzipSync(bytes, { maxOutputLength: SOURCE_OVERLAY_MAX_JSON_BYTES }) : bytes);
+}
+
 function loadSourceOverlayManifest(sourceOverlay) {
   if (!sourceOverlay) return null;
-  let manifest = sourceOverlay;
-  if (typeof sourceOverlay === 'string') {
-    const file = path.resolve(sourceOverlay);
-    if (fs.statSync(file).size > SOURCE_OVERLAY_MAX_JSON_BYTES) {
-      throw new Error('source overlay manifest exceeds the JSON byte limit');
-    }
-    const text = path.extname(file).toLowerCase() === '.gz'
-      ? gunzipSync(fs.readFileSync(file), { maxOutputLength: SOURCE_OVERLAY_MAX_JSON_BYTES }).toString('utf8')
-      : fs.readFileSync(file, 'utf8');
-    manifest = JSON.parse(text);
-  }
+  const manifest = typeof sourceOverlay === 'string' ? readSourceOverlayJson(sourceOverlay) : sourceOverlay;
   if (!manifest || typeof manifest !== 'object' || manifest.schema !== SOURCE_OVERLAY_SCHEMA) {
     throw new Error(`invalid source overlay manifest schema (expected ${SOURCE_OVERLAY_SCHEMA})`);
   }
@@ -348,7 +351,7 @@ function loadSourceOverlayManifest(sourceOverlay) {
     throw new Error('source overlay aggregate digest mismatch');
   }
   const strictRuntimeIsolation = manifest.captureScope === 'all-runtime'
-    && manifest.runtimePathPolicy === SOURCE_OVERLAY_RUNTIME_PATH_POLICY;
+    && isFullRuntimePolicy(manifest.runtimePathPolicy);
   const identity = Object.freeze({
     schema: SOURCE_OVERLAY_SCHEMA,
     sourceCommit: String(manifest.sourceCommit).toLowerCase(),
@@ -1272,6 +1275,7 @@ module.exports = {
   decodeRequestPath,
   resolveContainedFile,
   normalizeSourceOverlayPath,
+  SOURCE_OVERLAY_RUNTIME_PATH_POLICY, isFullRuntimePolicy, readSourceOverlayJson,
   SOURCE_OVERLAY_MAX_FILES,
   SOURCE_OVERLAY_MAX_FILE_BYTES,
   SOURCE_OVERLAY_MAX_TOTAL_BYTES,

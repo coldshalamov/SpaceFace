@@ -57,7 +57,7 @@ test('all-runtime frozen baselines include Three, the command channel, source JS
   assert.equal(manifest.workingTree, false);
   assert.equal(
     manifest.runtimePathPolicy,
-    'index.html + vendor/three.module.js + src/**/*.{js,json} + scripts/lib/**/*.{js,mjs,cjs} + styles/**/*',
+    'index.html + vendor/three.{module,core}.js + src/**/*.{js,json} + scripts/lib/**/*.{js,mjs,cjs} + styles/**/*',
   );
   assert.deepEqual(manifest.omittedPaths, []);
   assert.equal(manifest.sourceOverlayDigest, sourceOverlayDigest(manifest.files));
@@ -66,6 +66,7 @@ test('all-runtime frozen baselines include Three, the command channel, source JS
   const knownCss = 'styles/ui.css';
   const importedJson = 'src/data/anvilOrchardGeometry.json';
   const fetchedJson = 'src/data/scenarios/rescue-opening.scenario.json';
+  assertExactEntry(manifest, 'vendor/three.core.js', frozenBytes(manifest.sourceCommit, 'vendor/three.core.js'));
   assertExactEntry(manifest, 'vendor/three.module.js', frozenBytes(manifest.sourceCommit, 'vendor/three.module.js'));
   assertExactEntry(manifest, commandChannel, frozenBytes(manifest.sourceCommit, commandChannel));
   assertExactEntry(manifest, knownCss, frozenBytes(manifest.sourceCommit, knownCss));
@@ -108,6 +109,7 @@ test('all-runtime working-tree baselines pin Three and imported, fetched, and ne
   assert.equal(manifest.workingTree, true);
   assert.equal(manifest.sourceOverlayDigest, sourceOverlayDigest(manifest.files));
   assert.deepEqual(manifest.omittedPaths, []);
+  assertExactEntry(manifest, 'vendor/three.core.js', await readFile(path.join(ROOT, 'vendor/three.core.js')));
   assertExactEntry(manifest, 'vendor/three.module.js', await readFile(path.join(ROOT, 'vendor/three.module.js')));
   assertExactEntry(manifest, 'src/sim/runtime/simCommandChannel.js', currentCommandChannel);
   assertExactEntry(manifest, 'styles/ui.css', currentCss);
