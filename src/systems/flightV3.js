@@ -557,7 +557,7 @@ export const flightV3 = {
         this._cancelPlayerBoost(player);
         cancelPhaseBlink(player);
       }
-      const raw = active ? state.input : neutralInput();
+      const raw = active ? state.input : NEUTRAL_INPUT;
       this._stepCraft(player, raw, dt, state, true);
       // Emit boost start/stop on the TRUE transition. _stepCraft set flags.boosting to the
       // resource-gated value; re-deriving it from raw input would desync audio/VFX when energy
@@ -592,11 +592,12 @@ export const flightV3 = {
         pass.source = pass.environment = pass.assist = null;
         continue;
       }
-      if (!npcFlightNeedsCommand(entity)) continue;
+      const intent = entity.data?.intent;
+      if (!npcDriveRequested(entity, intent)) continue;
       const helm = npcFlightHelmOwner(entity, state, this.helpers);
       // A gripped or dead hull keeps its momentum: no authorised drive computes or writes.
       if (helm === 'none') continue;
-      stepNpcDrive(this, entity, entity.data?.intent || NEUTRAL_INPUT, dt, state, helm === 'intent', pass);
+      stepNpcDrive(this, entity, intent || NEUTRAL_INPUT, dt, state, helm === 'intent', pass);
     }
     pass.source = null;
     pass.missiles.length = 0;
@@ -608,7 +609,7 @@ export const flightV3 = {
   _stepCraft(entity, rawInput, dt, state, isPlayer, writeControl = true) {
     if (!isPlayer) return stepNpcDrive(this, entity, rawInput, dt, state, writeControl);
     const saucer = isPlayerSaucer(entity);
-    if (saucer && rawInput?.blocked) rawInput = neutralInput();
+    if (saucer && rawInput?.blocked) rawInput = NEUTRAL_INPUT;
     const baseProfile = applyFeelEnvelope(resolvePropulsionProfile(entity, state), hullIdFromEntity(entity), entity.flightClass);
     const runtime = propulsionRuntime(entity, baseProfile);
     const gridHeld = raceGridHolding(state);
@@ -623,17 +624,12 @@ export const flightV3 = {
 
     // Hero maneuvers publish bounded V3 inputs only. The choreography owner cannot write a
     // pose or velocity; its life- and tick-bound packet is consumed here before propulsion.
-    const maneuverIntent = !saucer ? state.heroManeuverRuntime?.heroManeuverIntent : null;
-    const heroManeuverActive = !!(maneuverIntent && maneuverIntent.version === 1
-      && maneuverIntent.tick === state.tick
-      && maneuverIntent.playerId === entity.id
-      && maneuverIntent.occupantGeneration === entity.occupantGeneration);
-    const pinballBoostRequest = !saucer ? state.heroManeuverRuntime?.heroManeuverBoost : null;
-    const pinballBoostActive = !!(pinballBoostRequest && pinballBoostRequest.version === 1
-      && pinballBoostRequest.tick === state.tick
-      && pinballBoostRequest.playerId === entity.id
-      && pinballBoostRequest.occupantGeneration === entity.occupantGeneration
-      && pinballBoostRequest.suppressBoost === true);
+    const maneuvers = !saucer && state.heroManeuverRuntime;
+    const maneuverIntent = maneuvers?.heroManeuverIntent;
+    const heroManeuverActive = currentManeuver(maneuverIntent, entity, state);
+    const pinballBoostRequest = maneuvers?.heroManeuverBoost;
+    const pinballBoostActive = currentManeuver(pinballBoostRequest, entity, state)
+      && pinballBoostRequest.suppressBoost === true;
     if (heroManeuverActive) {
       input.throttle = clamp(finite(maneuverIntent.throttle), -1, 1);
       input.strafe = clamp(finite(maneuverIntent.strafe), -1, 1);
@@ -2235,7 +2231,8 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
   const baseZ = distance > 0.0001 ? (target.z - pz) / distance : Math.sin(finite(player.rot));
   const perpX = -baseZ;
   const perpZ = baseX;
-  const speed = Math.hypot(finite(player.vel && player.vel.x), finite(player.vel && player.vel.z));
+  const vx = finite(player.vel?.x), vz = finite(player.vel?.z);
+  const speed = Math.hypot(vx, vz);
   const lookAhead = Math.max(AUTOPILOT_MIN_LOOKAHEAD, Math.min(AUTOPILOT_MAX_LOOKAHEAD, speed * 3.2 + distance * 0.24));
   let steerX = baseX;
   let steerZ = baseZ;
@@ -2272,23 +2269,50 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
   // `corridorInLane` gate released the lock as the hull crossed the berth — exactly where the park
   // now happens — which is how a terminal run could lap the station instead of stopping.
   const berthLaneLocked = !!(target && target.dockingProxyId && target.dockingStage === 'berth');
-  const maxProjection = berthLaneLocked ? 0 : Math.max(0, Math.min(distance - arrivalRadius, lookAhead));
+  const maxProjection = berthLaneLocked ? Math.min(lookAhead, Math.max(70, speed * 2.2))
+    : Math.max(0, Math.min(distance - arrivalRadius, lookAhead));
   let trafficHold = null;
   if (maxProjection > 0) {
-    const obstacles = autopilotObstacles(state, player, target, baseX, baseZ, maxProjection);
+    // The target station still blocks a course to its corridor mouth.
+    const ignore = target.dockingProxyId && target.dockingStage === 'corridor-mouth' ? null : target.entity;
     const hullRadius = positive(player.radius, 0);
+    const half = maxProjection * 0.5;
+    const obstacles = courseObstacles(state, player, px, pz, baseX, baseZ,
+      half, half + (hullRadius + 58 + 70), ignore);
     const clearanceSlack = 58 + Math.min(70, speed * 0.22);
-    let weightedLateral = 0;
-    let totalStrength = 0;
+    let weightedLateral = 0, totalStrength = 0;
+    let positiveDeflect = 0, negativeDeflect = 0;
     for (const obstacle of obstacles) {
       const ox = finite(obstacle.pos && obstacle.pos.x) - px;
       const oz = finite(obstacle.pos && obstacle.pos.z) - pz;
       const projection = ox * baseX + oz * baseZ;
       const lateral = ox * perpX + oz * perpZ;
       const contactReach = hullRadius + positive(obstacle.radius, 0);
+      if (berthLaneLocked) {
+        // Pace the nearest blocker instead of steering out of the berth lane.
+        if (projection > 0 && projection <= maxProjection && Math.abs(lateral) <= contactReach + 20
+            && projection < nearestBlockerProjection) {
+          trafficHold = nearestBlockerProjection = projection;
+          nearestBlockerLateral = lateral;
+        }
+        continue;
+      }
       const strength = autopilotObstacleStrength(projection, lateral, maxProjection, contactReach, contactReach + clearanceSlack);
       weightedLateral += lateral * strength;
       totalStrength += strength;
+
+      // The weighted centre selects the passing side only after the scan. Keep
+      // the largest required sine on either side while the projection is live.
+      // A tip reaching in from astern or a hull dead ahead constrains both.
+      const passReach = contactReach + AUTOPILOT_PASS_MARGIN;
+      const ahead = projection > 0;
+      const gap = ahead ? Math.abs(lateral) : Math.hypot(projection, lateral);
+      const needed = passReach - gap;
+      if (!(needed > 0)) continue;
+      const distanceToBody = ahead ? Math.hypot(projection, lateral) : gap;
+      const sine = needed / Math.max(distanceToBody, passReach, 1);
+      if ((!ahead || lateral <= AUTOPILOT_PASS_MARGIN) && sine > positiveDeflect) positiveDeflect = sine;
+      if ((!ahead || -lateral <= AUTOPILOT_PASS_MARGIN) && sine > negativeDeflect) negativeDeflect = sine;
     }
 
     if (totalStrength > 0) {
@@ -2300,85 +2324,24 @@ export function computeAutopilotGuidance(state, player, target, distance, arriva
           : deterministicAvoidanceSide(baseX, baseZ);
         if (autopilot) autopilot._avoidanceSide = side;
       }
-
-      // The sidestep is as large as the nearest body on the far side of the line actually needs,
-      // and no larger. A body 3 wu off the line 70 wu ahead demands a few degrees, not a hard
-      // turn: a fixed full-strength sum made the computer fly a permanent 45 degree offset that
-      // carried it past the corridor mouth and around the station again (DEMO-BERTH-1). Once the
-      // body passes, the demand falls to zero and the course closes on the aim by itself.
-      let deflect = 0;
-      for (const obstacle of obstacles) {
-        const ox = finite(obstacle.pos && obstacle.pos.x) - px;
-        const oz = finite(obstacle.pos && obstacle.pos.z) - pz;
-        const projection = ox * baseX + oz * baseZ;
-        const lateral = ox * perpX + oz * perpZ;
-        const contactReach = hullRadius + positive(obstacle.radius, 0) + AUTOPILOT_PASS_MARGIN;
-        // Distance from the body's centre to the course ray. A centre astern still matters when
-        // its physical reach crosses the line ahead of the hull — a truss tip over the nose —
-        // so the aft case measures from the hull itself rather than discarding the body.
-        const distanceToLine = projection > 0 ? Math.abs(lateral) : Math.hypot(projection, lateral);
-        const needed = contactReach - distanceToLine;
-        if (needed <= 0) continue;
-        // Steering to `side` only clears a body on the far side of the line. A second body on
-        // the dodge side is what the side choice above already weighed; adding more angle here
-        // would drive the hull into it. "On the line" counts as far side — a body dead ahead is
-        // the one case that must always be dodged, and a few wu of float noise either way must
-        // not decide it.
-        if (projection > 0 && lateral * side > AUTOPILOT_PASS_MARGIN) continue;
-        // Turning the course by theta swings the line sideways by (distance to the body) x sin
-        // theta at that body. Solving that for the missing clearance is what keeps the sidestep
-        // proportionate: a body 285 wu ahead needs ~8 degrees, while one already against the
-        // hull needs most of a right angle because there is no room left to walk it off.
-        const radius = Math.max(Math.hypot(projection, lateral), contactReach, 1);
-        const angle = Math.asin(clamp(needed / radius, 0, 1));
-        if (angle > deflect) deflect = angle;
-      }
-      deflect = Math.min(deflect, AUTOPILOT_MAX_DEFLECT);
+      const sine = side > 0 ? positiveDeflect : negativeDeflect;
+      const deflect = Math.min(Math.asin(clamp(sine, 0, 1)), AUTOPILOT_MAX_DEFLECT);
       if (deflect > 1e-4) {
         const push = Math.tan(deflect);
         steerX += perpX * side * push;
         steerZ += perpZ * side * push;
         avoiding = true;
-      } else {
-        clearAutopilotAvoidance(autopilot, false);
-      }
-    } else {
-      clearAutopilotAvoidance(autopilot, false);
-    }
-  } else {
-    clearAutopilotAvoidance(autopilot, false);
-    // Lane-locked berth runs hold the authored heading, but traffic still crosses the corridor.
-    // Pace behind a blocker squarely ahead — a virtual arrival point — rather than ram it; a
-    // sustained grind against hull or hull-adjacent contact is how a docked-loop soak ship gets
-    // expelled toward the void.
-    if (berthLaneLocked) {
-      const holdProjection = Math.min(lookAhead, Math.max(70, speed * 2.2));
-      const blockers = autopilotObstacles(state, player, target, baseX, baseZ, holdProjection);
-      for (const obstacle of blockers) {
-        const ox = finite(obstacle.pos && obstacle.pos.x) - px;
-        const oz = finite(obstacle.pos && obstacle.pos.z) - pz;
-        const projection = ox * baseX + oz * baseZ;
-        if (projection <= 0 || projection > holdProjection) continue;
-        const signedLateral = ox * perpX + oz * perpZ;
-        const lateral = Math.abs(signedLateral);
-        if (lateral <= positive(player.radius, 0) + positive(obstacle.radius, 0) + 20) {
-          trafficHold = trafficHold == null ? projection : Math.min(trafficHold, projection);
-          if (projection < nearestBlockerProjection) {
-            nearestBlockerProjection = projection;
-            nearestBlockerLateral = signedLateral;
-          }
-        }
       }
     }
   }
+  if (!avoiding) clearAutopilotAvoidance(autopilot, false);
   if (autopilot) {
     // Steer round a progress stall: straight course, no closing, no progress for
     // AUTOPILOT_PROGRESS_STALL_TICKS calls. Bend the course by the same quarter-turn bound the
     // obstacle sidestep uses, to the side away from the nearest lane blocker (or the other side
     // when a previous bend round the same body made no progress). The resolve-side speed stall
     // escape stays as the backstop for a hull fully pressed to a stop.
-    const closingSpeed = finite(player.vel && player.vel.x) * baseX
-      + finite(player.vel && player.vel.z) * baseZ;
+    const closingSpeed = vx * baseX + vz * baseZ;
     if (!(autopilot._steerRoundTicks > 0) && !avoiding && distance > arrivalRadius * 2
       && (autopilot._progressTicks | 0) >= AUTOPILOT_PROGRESS_STALL_TICKS
       && closingSpeed < AUTOPILOT_PROGRESS_CLOSING_MAX) {
@@ -2448,83 +2411,37 @@ function deterministicAvoidanceSide(baseX, baseZ) {
     : (baseZ >= 0 ? 1 : -1);
 }
 
-// Reused scratch buffer: this runs every sim tick while autopilot is steering, so a fresh
-// array per call was steady GC churn. Callers consume it before the next tick, and nothing
-// downstream retains the array or its entries.
-const AUTOPILOT_OBSTACLE_SCRATCH = [];
-const AUTOPILOT_OBSTACLE_QUERY_SCRATCH = [];
-const AUTOPILOT_OBSTACLE_QUERY_POS = { x: 0, z: 0 };
-const AUTOPILOT_DRESSING_BOUNDS = [];
+// Swept hull and autopilot consume their contacts synchronously. A circle
+// around the course covers the segment plus its clearance. The query adds
+// physical reach and always returns our scratch, so compact it in place.
+const COURSE_CONTACTS = [];
+const COURSE_MIDPOINT = { x: 0, z: 0 };
+const COURSE_DRESSING_BOUNDS = [];
 
-// One circle covers the lookahead segment and the widest lateral steering clearance.
-// The obstacle query also accounts for physical reach, including bodies near the segment ends.
-function autopilotObstacles(state, player, target, baseX, baseZ, maxProjection) {
-  const out = AUTOPILOT_OBSTACLE_SCRATCH;
-  out.length = 0;
-  const px = finite(player.pos && player.pos.x);
-  const pz = finite(player.pos && player.pos.z);
-  const halfProjection = Math.max(0, maxProjection) * 0.5;
-  const clearanceSlack = positive(player.radius, 0) + 58 + 70;
-  AUTOPILOT_OBSTACLE_QUERY_POS.x = px + baseX * halfProjection;
-  AUTOPILOT_OBSTACLE_QUERY_POS.z = pz + baseZ * halfProjection;
-  const list = queryNearbyPhysicalObstacles(
-    state,
-    AUTOPILOT_OBSTACLE_QUERY_POS,
-    halfProjection + clearanceSlack,
-    AUTOPILOT_OBSTACLE_QUERY_SCRATCH,
-  );
+function courseObstacles(state, player, px, pz, dx, dz, half, radius, ignore) {
+  COURSE_MIDPOINT.x = px + dx * half;
+  COURSE_MIDPOINT.z = pz + dz * half;
+  const list = queryNearbyPhysicalObstacles(state, COURSE_MIDPOINT, radius, COURSE_CONTACTS);
+  let count = 0;
   for (const e of list) {
-    // A public station course resolves to its authored corridor mouth. From the far bearing,
-    // the straight path to that point can cross the station itself, so keep the target station
-    // in obstacle guidance until the ship is aligned for the final berth lane.
-    const targetStationBlocksMouthApproach = e === target.entity
-      && !!target.dockingProxyId && target.dockingStage === 'corridor-mouth';
-    if (e === player || (e === target.entity && !targetStationBlocksMouthApproach)) continue;
-    const obstacle = physicalObstacleBody(e, AUTOPILOT_DRESSING_BOUNDS, out.length, player);
-    if (obstacle) out.push(obstacle);
+    if (e === player || e === ignore) continue;
+    const obstacle = physicalObstacleBody(e, COURSE_DRESSING_BOUNDS, count, player);
+    if (obstacle) list[count++] = obstacle;
   }
-  return out;
+  list.length = count;
+  return list;
 }
 
-// Reused scratch for the player's swept-hull advisory (same discipline as the autopilot obstacle
-// scratch above: consumed synchronously inside the tick, nothing downstream retains the array).
-const SWEPT_HULL_OBSTACLE_SCRATCH = [];
-const SWEPT_HULL_QUERY_SCRATCH = [];
-const SWEPT_HULL_QUERY_POS = { x: 0, z: 0 };
-const SWEPT_HULL_NO_CONTACTS = [];
-const SWEPT_HULL_DRESSING_BOUNDS = [];
-
-// The sweep capsule runs along the CURRENT velocity out to the advisory horizon. One circle
-// covering that capsule returns every possible contributor — the hash buckets entities by their
-// full radius coverage, so a large-radius hull whose center sits off-axis is still captured (the
-// same reasoning as autopilotObstacles; the fallback path returns the entity list and the
-// per-entity predicate below stays the authority either way). The predicate is deliberately
-// identical to the autopilot's: what counts as a hull must not depend on who is asking.
 function sweptHullContacts(state, entity) {
-  const vx = finite(entity.vel && entity.vel.x);
-  const vz = finite(entity.vel && entity.vel.z);
+  const vx = finite(entity.vel?.x), vz = finite(entity.vel?.z);
   const speed = Math.hypot(vx, vz);
-  if (!(speed > 0.001)) return SWEPT_HULL_NO_CONTACTS;
-  const hullRadius = positive(entity.radius, 0);
-  const halfProjection = (SWEPT_HULL_DEFAULTS.horizonS * speed) * 0.5;
-  const px = finite(entity.pos && entity.pos.x);
-  const pz = finite(entity.pos && entity.pos.z);
-  SWEPT_HULL_QUERY_POS.x = px + (vx / speed) * halfProjection;
-  SWEPT_HULL_QUERY_POS.z = pz + (vz / speed) * halfProjection;
-  const list = queryNearbyPhysicalObstacles(
-    state,
-    SWEPT_HULL_QUERY_POS,
-    halfProjection + hullRadius + SWEPT_HULL_DEFAULTS.grazeGapWU,
-    SWEPT_HULL_QUERY_SCRATCH,
-  );
-  const out = SWEPT_HULL_OBSTACLE_SCRATCH;
-  out.length = 0;
-  for (const e of list) {
-    if (e === entity) continue;
-    const obstacle = physicalObstacleBody(e, SWEPT_HULL_DRESSING_BOUNDS, out.length, entity);
-    if (obstacle) out.push(obstacle);
+  if (!(speed > 0.001)) {
+    COURSE_CONTACTS.length = 0;
+    return COURSE_CONTACTS;
   }
-  return out;
+  const half = (SWEPT_HULL_DEFAULTS.horizonS * speed) * 0.5;
+  return courseObstacles(state, entity, finite(entity.pos?.x), finite(entity.pos?.z),
+    vx / speed, vz / speed, half, half + positive(entity.radius, 0) + SWEPT_HULL_DEFAULTS.grazeGapWU);
 }
 
 // Retained emit payload — `flight:sweptHull` subscribers read synchronously during emit, mirroring
@@ -2668,9 +2585,9 @@ function emitPropulsionEvents(bus, entity, events) {
 }
 
 function updateBank(entity, dt, profile, forwardSpeed) {
-  const bankMax = positive(profile.bankMax, DEFAULT_BANK_MAX);
   const wy = finite(entity.angVel);
   if (!wy) return settleBank(entity, dt);
+  const bankMax = positive(profile.bankMax, DEFAULT_BANK_MAX);
   const rot = finite(entity.rot);
   // The kernel wraps yaw into (-pi, pi]. Preserve raw-angle trig outside that range.
   if (forwardSpeed === undefined || rot <= -Math.PI || rot > Math.PI) {
@@ -2680,16 +2597,20 @@ function updateBank(entity, dt, profile, forwardSpeed) {
     + (1 - BANK_STANDSTILL) * clamp(Math.abs(forwardSpeed) / BANK_SPEED_REF, 0, 1);
   const style = finite(entity.bankFactor, 0.6) / 0.6;   // authored bankFactor keeps its meaning
   const target = clamp(wy * BANK_RATE_GAIN * authority * style, -bankMax, bankMax);
-  const rollingIn = Math.abs(target) > Math.abs(finite(entity.bank));
-  entity.bank = damp(finite(entity.bank), target, rollingIn ? BANK_RESPONSE : BANK_RETURN, dt);
-  if (Math.abs(entity.bank) < 0.0005 && Math.abs(target) < 0.0005) entity.bank = 0;
+  const bank = finite(entity.bank);
+  const rollingIn = Math.abs(target) > Math.abs(bank);
+  const next = damp(bank, target, rollingIn ? BANK_RESPONSE : BANK_RETURN, dt);
+  entity.bank = Math.abs(next) < 0.0005 && Math.abs(target) < 0.0005 ? 0 : next;
 }
 
 function settleBank(entity, dt) {
-  entity.bank = damp(finite(entity.bank), 0, BANK_RETURN, dt);
-  if (Math.abs(entity.bank) < 0.0005) entity.bank = 0;
+  const next = damp(finite(entity.bank), 0, BANK_RETURN, dt);
+  entity.bank = Math.abs(next) < 0.0005 ? 0 : next;
 }
-function neutralInput() { return NEUTRAL_INPUT; }
+function currentManeuver(request, entity, state) {
+  return request?.version === 1 && request.tick === state.tick
+    && request.playerId === entity.id && request.occupantGeneration === entity.occupantGeneration;
+}
 function playerFlightSimActive(state, player) {
   if (!player || player.alive === false) return false;
   if (player.flags && player.flags.defeated) return false;
@@ -2729,37 +2650,36 @@ function npcFlightHelmOwner(entity, state, helpers) {
 
 /** Still NPCs must not emit a zero-force command that would wake a sleeping Rapier island. */
 export function npcFlightNeedsCommand(entity) {
-  if (!entity || entity.alive === false) return false;
-  const intent = entity.data && entity.data.intent;
-  if (entity.physicsSleeping === true) return npcIntentIsLive(entity, intent);
-  const vx = entity.vel ? Number(entity.vel.x) || 0 : 0;
-  const vz = entity.vel ? Number(entity.vel.z) || 0 : 0;
-  if (vx * vx + vz * vz > 1e-8) return true;
-  const wy = Number(entity.angVel) || 0;
-  if (wy * wy > 1e-8) return true;
-  return npcIntentIsLive(entity, intent);
+  return !!entity && entity.alive !== false && npcDriveRequested(entity, entity.data?.intent);
 }
 
-function npcIntentIsLive(entity, intent) {
-  if (!intent || typeof intent !== 'object') return false;
-  if (intent.boost || intent.fire) return true;
-  const rendezvous = rendezvousCommand(intent.rendezvous);
-  if (rendezvous) {
-    const vx = rendezvous.velocity.x - finite(entity.vel?.x);
-    const vz = rendezvous.velocity.z - finite(entity.vel?.z);
-    if (vx * vx + vz * vz > 1e-8
-      || Math.abs(wrapAngle(rendezvous.heading - finite(entity.rot))) > 0.01) return true;
+// A live stick, weapon or boost already requires a drive solve. Leave column
+// reads to the solver in that case. Sleeping hulls wake only on live intent.
+function npcDriveRequested(entity, intent) {
+  if (typeof intent !== 'object') intent = null;
+  if (intent && (intent.boost || intent.fire || Number(intent.moveZ) || Number(intent.moveX)
+    || Number(intent.turnIntent))) return true;
+  const rendezvous = intent && rendezvousCommand(intent.rendezvous);
+  const sleeping = entity.physicsSleeping === true;
+  if (!sleeping || rendezvous) {
+    const vel = entity.vel, vx = vel?.x, vz = vel?.z;
+    if (!sleeping) {
+      const x = Number(vx) || 0, z = Number(vz) || 0;
+      if (x * x + z * z > 1e-8) return true;
+      const wy = Number(entity.angVel) || 0;
+      if (wy * wy > 1e-8) return true;
+    }
+    if (rendezvous) {
+      const dx = rendezvous.velocity.x - finite(vx);
+      const dz = rendezvous.velocity.z - finite(vz);
+      if (dx * dx + dz * dz > 1e-8
+        || Math.abs(wrapAngle(rendezvous.heading - finite(entity.rot))) > 0.01) return true;
+    }
   }
-  const mx = Number(intent.moveX) || 0;
-  const mz = Number(intent.moveZ) || 0;
-  const turn = Number(intent.turnIntent) || 0;
-  if (mx !== 0 || mz !== 0 || turn !== 0) return true;
-  if (Number.isFinite(intent.aimAngle)
-    && Math.abs(intent.aimAngle - (Number(entity.rot) || 0)) > 0.01) {
-    return true;
-  }
-  return false;
+  return Number.isFinite(intent?.aimAngle)
+    && Math.abs(intent.aimAngle - (Number(entity.rot) || 0)) > 0.01;
 }
+
 function normalizeFlightComputerMode(mode) {
   return mode === 'cruise' || mode === 'lane' ? mode : 'manual';
 }
