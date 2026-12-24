@@ -503,74 +503,99 @@ const _batchNormal = new THREE.Matrix3();
 const _batchPos = new THREE.Vector3();
 const _batchNrm = new THREE.Vector3();
 
-export function optimizeStaticBatchesForRoot(root) {
-  optimizeStaticBatches(root);
-  mergeRigidOpaqueAcrossRoot(root);
+// Ship parts move with their parent. Rigid stations and places also fold
+// matching groups across parents, while payloads keep their hidden pieces
+// mounted for presenters that inspect the recipe.
+function optimizeStaticBatches(root) {
+  if (root) {
+    root.updateMatrixWorld(true);
+    mergeStaticGroups(root, 'siblings');
+  }
   return root;
 }
 
-/**
- * Merge rigid opaque leaves across the whole root by material, not just siblings.
- * A unique station like Helios has ~12 materials and 100+ plates under many parents;
- * per-parent merge cannot collapse that. Far-detail (greeble/decal) stays in its own
- * bucket so projected HLOD can still hide it.
- */
+export function optimizeStaticBatchesForRoot(root) {
+  optimizeStaticBatches(root);
+  if (root) mergeStaticGroups(root, 'root');
+  return root;
+}
+
 export function mergeRigidOpaqueAcrossRoot(root) {
-  if (!root) return { groups: 0, mergedMeshes: 0, sourceMeshes: 0 };
-  root.updateMatrixWorld(true);
+  root?.updateMatrixWorld(true);
+  return mergeStaticGroups(root, 'root');
+}
+
+function mergeStaticGroups(root, scope) {
+  const acrossRoot = scope === 'root';
+  const keepSources = scope === 'payload';
   const groups = new Map();
-  root.traverse((obj) => {
-    if (!isBatchCandidate(obj)) return;
-    if (obj.userData && obj.userData.spacefaceSocket) return;
-    const far = isFarDetailSurface(obj) ? 'far' : 'body';
-    const key = `${far}|${batchKey(obj, root)}`;
+  const layouts = new Map();
+  function collect(mesh) {
+    if (!isBatchCandidate(mesh) || (acrossRoot && mesh.userData?.spacefaceSocket)) return;
+    const parent = acrossRoot ? root : mesh.parent;
+    if (!parent) return;
+    const g = mesh.geometry;
+    let layout = layouts.get(g);
+    if (!layout) {
+      layout = Object.keys(g.attributes).sort().map(name => {
+        const a = g.attributes[name];
+        return `${name}:${a.itemSize}:${a.normalized ? 1 : 0}:${a.array.constructor.name}`;
+      }).join('|');
+      layouts.set(g, layout);
+    }
+    // Sibling merges were historically unindexed. Preserve their logical
+    // cohort even when the physical buffer kept a compact index.
+    const index = g.index && mesh.userData?.staticMerge !== true ? g.index.array.constructor.name : 'noidx';
+    const far = isFarDetailSurface(mesh);
+    const order = mesh.renderOrder || 0;
+    const key = `${parent.uuid}|${far}|${mesh.material.uuid}|${order}|${index}|${layout}`;
     let rec = groups.get(key);
     if (!rec) {
-      rec = {
-        parent: root,
-        material: obj.material,
-        renderOrder: obj.renderOrder || 0,
-        far,
-        meshes: [],
-        vertexCount: 0,
-      };
+      rec = { parent, material: mesh.material, order, far, meshes: [], vertexCount: 0, cast: false, receive: false };
       groups.set(key, rec);
     }
-    rec.meshes.push(obj);
-    const pos = obj.geometry.getAttribute('position');
-    rec.vertexCount += obj.geometry.index ? obj.geometry.index.count : (pos ? pos.count : 0);
-  });
+    rec.meshes.push(mesh);
+    rec.vertexCount += g.index ? g.index.count : g.getAttribute('position').count;
+    rec.cast ||= mesh.castShadow;
+    rec.receive ||= mesh.receiveShadow;
+  }
+  if (keepSources) {
+    for (const child of root.children) collect(child);
+  } else root?.traverse(collect);
 
-  let mergedMeshes = 0;
-  let sourceMeshes = 0;
+  let mergedMeshes = 0, sourceMeshes = 0;
   for (const rec of groups.values()) {
     if (rec.meshes.length < BATCH_MIN_MESHES || rec.vertexCount <= 0) continue;
-    let mergedMesh;
+    let merged;
     try {
       const geometry = mergeMeshGeometries(rec);
       if (!geometry) continue;
-      mergedMesh = new THREE.Mesh(geometry, rec.material);
-      retainStaticBatchGeometryForObject(mergedMesh);
-      mergedMesh.name = rec.far === 'far' ? 'sf-static-merge-far' : 'sf-static-merge-body';
-      mergedMesh.renderOrder = rec.renderOrder;
-      mergedMesh.userData.staticMerge = true;
-      mergedMesh.userData.spacefaceTags = rec.far === 'far' ? { greeble: true } : {};
-      if (rec.meshes.some((m) => m.castShadow)) mergedMesh.castShadow = true;
-      if (rec.meshes.some((m) => m.receiveShadow)) mergedMesh.receiveShadow = true;
-      rec.parent.add(mergedMesh);
+      merged = new THREE.Mesh(geometry, rec.material);
+      retainStaticBatchGeometryForObject(merged);
+      merged.name = acrossRoot ? (rec.far ? 'sf-static-merge-far' : 'sf-static-merge-body') : 'sf-static-merge';
+      merged.renderOrder = rec.order;
+      merged.userData.staticMerge = true;
+      if (!keepSources && rec.far) merged.userData.spacefaceTags = { greeble: true };
+      else if (acrossRoot) merged.userData.spacefaceTags = {};
+      merged.castShadow = rec.cast;
+      merged.receiveShadow = rec.receive;
+      rec.parent.add(merged);
+      // Only the new meshes need a world matrix for the across-root pass.
+      // Their vertices are already in parent space, so the local pose is identity.
+      merged.matrixWorld.copy(rec.parent.matrixWorld);
       for (const mesh of rec.meshes) {
-        if (mesh.parent) mesh.parent.remove(mesh);
-        releaseStaticBatchGeometryForObject(mesh);
+        if (keepSources) mesh.visible = false;
+        else {
+          mesh.removeFromParent();
+          releaseStaticBatchGeometryForObject(mesh);
+        }
       }
-      mergedMeshes += 1;
+      mergedMeshes++;
       sourceMeshes += rec.meshes.length;
     } catch (_) {
-      if (mergedMesh && mergedMesh.parent) mergedMesh.parent.remove(mergedMesh);
-      releaseStaticBatchGeometryForObject(mergedMesh);
-      if (mergedMesh && mergedMesh.geometry
-        && !(mergedMesh.geometry.userData && mergedMesh.geometry.userData.spacefaceSharedAsset)) {
-        mergedMesh.geometry.dispose();
-      }
+      merged?.removeFromParent();
+      releaseStaticBatchGeometryForObject(merged);
+      if (merged && !merged.geometry.userData.spacefaceSharedAsset) merged.geometry.dispose();
     }
   }
   return { groups: groups.size, mergedMeshes, sourceMeshes };
@@ -585,69 +610,6 @@ function freezeStaticPresentation(root, options = {}) {
   // The root itself only transforms at mount/seat/repose — those writers call updateMatrix()
   // through the matrixAutoUpdate === false dirty hook (PERF-59).
   freezeStaticTransformRootMarked(root);
-  return root;
-}
-
-function optimizeStaticBatches(root) {
-  if (!root) return root;
-  root.updateMatrixWorld(true);
-
-  const groups = new Map();
-  root.traverse((obj) => {
-    if (!isBatchCandidate(obj)) return;
-    const parent = obj.parent;
-    if (!parent) return;
-    const key = batchKey(obj, parent);
-    let rec = groups.get(key);
-    if (!rec) {
-      rec = {
-        parent,
-        material: obj.material,
-        renderOrder: obj.renderOrder || 0,
-        meshes: [],
-        vertexCount: 0,
-      };
-      groups.set(key, rec);
-    }
-    rec.meshes.push(obj);
-    const pos = obj.geometry.getAttribute('position');
-    rec.vertexCount += obj.geometry.index ? obj.geometry.index.count : (pos ? pos.count : 0);
-  });
-
-  for (const rec of groups.values()) {
-    if (rec.meshes.length < BATCH_MIN_MESHES || rec.vertexCount <= 0) continue;
-    let mergedMesh;
-    try {
-      const geometry = mergeMeshGeometries(rec);
-      if (!geometry) continue;
-      mergedMesh = new THREE.Mesh(geometry, rec.material);
-      retainStaticBatchGeometryForObject(mergedMesh);
-      mergedMesh.name = 'sf-static-merge';
-      mergedMesh.renderOrder = rec.renderOrder;
-      mergedMesh.userData.staticMerge = true;
-      if (rec.meshes.some((mesh) => isFarDetailSurface(mesh))) {
-        mergedMesh.userData.spacefaceTags = { greeble: true };
-      }
-      // GR-2: preserve shadow intent across the merge. If ANY source mesh was a shadow caster or
-      // receiver, the merged mesh inherits it — otherwise optimizeStaticBatches would silently strip
-      // the per-mesh receiveShadow/castShadow flags set by the builders (station pads, asteroid rock).
-      if (rec.meshes.some((m) => m.castShadow)) mergedMesh.castShadow = true;
-      if (rec.meshes.some((m) => m.receiveShadow)) mergedMesh.receiveShadow = true;
-      rec.parent.add(mergedMesh);
-      for (const mesh of rec.meshes) {
-        rec.parent.remove(mesh);
-        releaseStaticBatchGeometryForObject(mesh);
-      }
-    } catch (_) {
-      if (mergedMesh && mergedMesh.parent) mergedMesh.parent.remove(mergedMesh);
-      releaseStaticBatchGeometryForObject(mergedMesh);
-      if (mergedMesh && mergedMesh.geometry
-        && !(mergedMesh.geometry.userData && mergedMesh.geometry.userData.spacefaceSharedAsset)) {
-        mergedMesh.geometry.dispose();
-      }
-    }
-  }
-
   return root;
 }
 
@@ -693,12 +655,6 @@ function rememberStaticMergeGeometry(signature, geometry) {
 
 function mergeMeshGeometries(rec) {
   const first = rec.meshes[0].geometry;
-  const attrNames = Object.keys(first.attributes).sort();
-  const attrDefs = attrNames.map((name) => {
-    const attr = first.getAttribute(name);
-    return { name, itemSize: attr.itemSize, normalized: attr.normalized, Ctor: attr.array.constructor };
-  });
-
   // Signature pass: the merged bytes are a pure function of each source geometry plus its
   // parent-relative transform. Identical builds therefore share the cached merge.
   _batchInv.copy(rec.parent.matrixWorld).invert();
@@ -706,7 +662,7 @@ function mergeMeshGeometries(rec) {
   for (const mesh of rec.meshes) {
     _batchLocal.multiplyMatrices(_batchInv, mesh.matrixWorld);
     sigParts.push(mesh.geometry.uuid);
-    sigParts.push(Array.prototype.join.call(_batchLocal.elements, ','));
+    sigParts.push(_batchLocal.elements.join(','));
   }
   const signature = sigParts.join('|');
   const cached = _staticMergeGeometryCache.get(signature);
@@ -724,138 +680,100 @@ function mergeMeshGeometries(rec) {
   // only referenced source vertices, then retain the original triangle order with one index.
   // Non-indexed meshes can join the same batch: their vertices receive sequential indices.
   // Keep the old non-indexed output when an index would be larger than the bytes it saves.
-  const remaps = new Array(rec.meshes.length);
+  // Repeated plates and spars share one remap per source geometry.
+  const remaps = new Map();
   let uniqueVertices = 0;
-  let hasIndexedMesh = false;
-  for (let mi = 0; mi < rec.meshes.length; mi++) {
-    const geometry = rec.meshes[mi].geometry;
+  for (const { geometry } of rec.meshes) {
     const position = geometry.getAttribute('position');
     const index = geometry.index;
     if (!index) {
       uniqueVertices += position.count;
       continue;
     }
-    hasIndexedMesh = true;
-    const remap = new Uint32Array(position.count);
-    let count = 0;
-    for (let i = 0; i < index.count; i++) {
-      const original = index.getX(i);
-      if (remap[original] === 0) remap[original] = ++count;
+    let remap = remaps.get(geometry);
+    if (!remap) {
+      const slots = new Uint32Array(position.count);
+      let count = 0;
+      for (let i = 0; i < index.count; i++) {
+        const original = index.getX(i);
+        if (slots[original] === 0) slots[original] = ++count;
+      }
+      remap = { slots, count, firstIndex: -1, firstVertex: 0 };
+      remaps.set(geometry, remap);
     }
-    remaps[mi] = remap;
-    uniqueVertices += count;
+    uniqueVertices += remap.count;
   }
+
+  const attributes = Object.keys(first.attributes).sort().map(name => ({
+    name, src: first.getAttribute(name), dst: null,
+  }));
   const indexBytes = uniqueVertices > 65535 ? 4 : 2;
-  const bytesPerVertex = attrDefs.reduce((bytes, def) => bytes + def.itemSize * def.Ctor.BYTES_PER_ELEMENT, 0);
-  const indexed = hasIndexedMesh
+  const bytesPerVertex = attributes.reduce((bytes, { src }) => bytes + src.itemSize * src.array.BYTES_PER_ELEMENT, 0);
+  const indexed = remaps.size > 0
     && uniqueVertices * bytesPerVertex + rec.vertexCount * indexBytes < rec.vertexCount * bytesPerVertex;
   const count = indexed ? uniqueVertices : rec.vertexCount;
-  const arrays = new Map();
-  for (const def of attrDefs) arrays.set(def.name, new def.Ctor(count * def.itemSize));
-
-  if (indexed) {
-    const mergedIndex = indexBytes === 2 ? new Uint16Array(rec.vertexCount) : new Uint32Array(rec.vertexCount);
-    let vertexBase = 0;
-    let indexWrite = 0;
-    for (let mi = 0; mi < rec.meshes.length; mi++) {
-      const mesh = rec.meshes[mi];
-      const g = mesh.geometry;
-      const index = g.index;
-      const sourceCount = g.getAttribute('position').count;
-      const remap = remaps[mi];
-      const sources = attrDefs.map((def) => g.getAttribute(def.name));
-      const destinations = attrDefs.map((def) => arrays.get(def.name));
-      _batchLocal.multiplyMatrices(_batchInv, mesh.matrixWorld);
-      _batchNormal.getNormalMatrix(_batchLocal);
-      let meshVertices = 0;
-      for (let sourceIndex = 0; sourceIndex < sourceCount; sourceIndex++) {
-        const mapped = remap ? remap[sourceIndex] : sourceIndex + 1;
-        if (mapped === 0) continue;
-        meshVertices++;
-        const vertex = vertexBase + mapped - 1;
-        for (let ai = 0; ai < attrDefs.length; ai++) {
-          const def = attrDefs[ai], src = sources[ai], dst = destinations[ai];
-          const offset = vertex * def.itemSize;
-          if (def.name === 'position') {
-            _batchPos.fromBufferAttribute(src, sourceIndex).applyMatrix4(_batchLocal);
-            dst[offset] = _batchPos.x; dst[offset + 1] = _batchPos.y; dst[offset + 2] = _batchPos.z;
-          } else if (def.name === 'normal') {
-            _batchNrm.fromBufferAttribute(src, sourceIndex).applyNormalMatrix(_batchNormal);
-            dst[offset] = _batchNrm.x; dst[offset + 1] = _batchNrm.y; dst[offset + 2] = _batchNrm.z;
-          } else {
-            for (let c = 0; c < def.itemSize; c++) dst[offset + c] = src.getComponent(sourceIndex, c);
-          }
-        }
-      }
-      const length = index ? index.count : sourceCount;
-      for (let i = 0; i < length; i++) {
-        mergedIndex[indexWrite++] = vertexBase + (index ? remap[index.getX(i)] - 1 : i);
-      }
-      vertexBase += meshVertices;
-    }
-    const geometry = new THREE.BufferGeometry();
-    for (const def of attrDefs) {
-      geometry.setAttribute(def.name, new THREE.BufferAttribute(arrays.get(def.name), def.itemSize, def.normalized));
-    }
-    geometry.setIndex(new THREE.BufferAttribute(mergedIndex, 1));
-    geometry.computeBoundingBox();
-    geometry.computeBoundingSphere();
-    rememberStaticMergeGeometry(signature, geometry);
-    return geometry;
+  const geometry = new THREE.BufferGeometry();
+  for (const attr of attributes) {
+    const { src, name } = attr;
+    attr.dst = new src.array.constructor(count * src.itemSize);
+    geometry.setAttribute(name, new THREE.BufferAttribute(attr.dst, src.itemSize, src.normalized));
   }
-
-  let write = 0;
+  const mergedIndex = indexed
+    ? (indexBytes === 2 ? new Uint16Array(rec.vertexCount) : new Uint32Array(rec.vertexCount)) : null;
+  let vertexWrite = 0, indexWrite = 0;
   for (const mesh of rec.meshes) {
     const g = mesh.geometry;
     const index = g.index;
-    const count = index ? index.count : g.getAttribute('position').count;
+    const sourceCount = g.getAttribute('position').count;
+    const length = index ? index.count : sourceCount;
+    const remap = indexed && index ? remaps.get(g) : null;
+    const slots = remap?.slots;
+    const vertexBase = vertexWrite;
+    const copyCount = indexed ? sourceCount : length;
+    for (const attr of attributes) attr.src = g.getAttribute(attr.name);
     _batchLocal.multiplyMatrices(_batchInv, mesh.matrixWorld);
     _batchNormal.getNormalMatrix(_batchLocal);
 
-    for (let i = 0; i < count; i++) {
-      const srcIndex = index ? index.getX(i) : i;
-      for (const def of attrDefs) {
-        const src = g.getAttribute(def.name);
-        const dst = arrays.get(def.name);
-        const offset = write * def.itemSize;
-        if (def.name === 'position') {
-          _batchPos.fromBufferAttribute(src, srcIndex).applyMatrix4(_batchLocal);
+    // Indexed output visits each referenced vertex once. Expanded output
+    // walks the triangle stream. Both use the same attribute transforms.
+    for (let i = 0; i < copyCount; i++) {
+      if (slots && !slots[i]) continue;
+      const source = !indexed && index ? index.getX(i) : i;
+      const vertex = slots ? vertexBase + slots[i] - 1 : vertexWrite;
+      vertexWrite++;
+      for (let ai = 0; ai < attributes.length; ai++) {
+        const { name, src, dst } = attributes[ai];
+        const offset = vertex * src.itemSize;
+        if (name === 'position') {
+          _batchPos.fromBufferAttribute(src, source).applyMatrix4(_batchLocal);
           dst[offset] = _batchPos.x; dst[offset + 1] = _batchPos.y; dst[offset + 2] = _batchPos.z;
-        } else if (def.name === 'normal') {
-          _batchNrm.fromBufferAttribute(src, srcIndex).applyNormalMatrix(_batchNormal);
+        } else if (name === 'normal') {
+          _batchNrm.fromBufferAttribute(src, source).applyNormalMatrix(_batchNormal);
           dst[offset] = _batchNrm.x; dst[offset + 1] = _batchNrm.y; dst[offset + 2] = _batchNrm.z;
         } else {
-          for (let c = 0; c < def.itemSize; c++) dst[offset + c] = src.getComponent(srcIndex, c);
+          for (let c = 0; c < src.itemSize; c++) dst[offset + c] = src.getComponent(source, c);
         }
       }
-      write++;
+    }
+    if (!indexed) continue;
+    if (!remap) {
+      for (let i = 0; i < length; i++) mergedIndex[indexWrite++] = vertexBase + i;
+    } else if (remap.firstIndex < 0) {
+      remap.firstIndex = indexWrite;
+      remap.firstVertex = vertexBase;
+      for (let i = 0; i < length; i++) mergedIndex[indexWrite++] = vertexBase + slots[index.getX(i)] - 1;
+    } else {
+      // The first copy already resolved the source indices. Rebase those
+      // contiguous output bytes instead of chasing the same slots again.
+      const delta = vertexBase - remap.firstVertex;
+      for (let i = 0; i < length; i++) mergedIndex[indexWrite++] = mergedIndex[remap.firstIndex + i] + delta;
     }
   }
-
-  const geometry = new THREE.BufferGeometry();
-  for (const def of attrDefs) {
-    geometry.setAttribute(def.name, new THREE.BufferAttribute(arrays.get(def.name), def.itemSize, def.normalized));
-  }
+  if (indexed) geometry.setIndex(new THREE.BufferAttribute(mergedIndex, 1));
   geometry.computeBoundingBox();
   geometry.computeBoundingSphere();
   rememberStaticMergeGeometry(signature, geometry);
   return geometry;
-}
-
-function batchKey(obj, parent) {
-  const g = obj.geometry;
-  const attrs = Object.keys(g.attributes).sort().map((name) => {
-    const a = g.attributes[name];
-    return `${name}:${a.itemSize}:${a.normalized ? 1 : 0}:${a.array.constructor.name}`;
-  }).join('|');
-  // A first-stage merge used to produce non-indexed geometry regardless of its inputs.
-  // Preserve that logical grouping for the across-root pass, even when we physically
-  // retain indices, so it merges exactly the same material/shadow cohorts as before.
-  const idx = obj.userData?.staticMerge === true
-    ? 'noidx'
-    : (g.index ? `idx:${g.index.array.constructor.name}` : 'noidx');
-  const far = isFarDetailSurface(obj) ? 'far' : 'body';
-  return `${parent.uuid}|${far}|${obj.material.uuid}|${obj.renderOrder || 0}|${idx}|${attrs}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -8049,52 +7967,9 @@ function remainMesh(parent, geoKey, geoBuild, material, name, pos, rotY, extra =
   return m;
 }
 
-// PERF-03: these payload groups' leaves never move relative to their root — the ordnance
-// tumble and every intake/scoop pose writer transforms the group, no leaf — so every
-// same-material leaf batch bakes into one content-keyed merged geometry (shared across
-// same-spec entities, like the primitive cache). The authored leaf meshes stay mounted,
-// hidden: each body still reads as its composed pieces to any presenter that walks the
-// recipe, while the field pays one draw per material per body instead of one per leaf.
-// Transparent glass keeps its own leaves — batch candidates already exclude it.
-function consolidateStaticGroupDrawCalls(g) {
-  g.updateMatrixWorld(true);
-  const groups = new Map();
-  for (const child of g.children) {
-    if (!isBatchCandidate(child)) continue;
-    const key = batchKey(child, g);
-    let rec = groups.get(key);
-    if (!rec) {
-      rec = { parent: g, material: child.material, renderOrder: child.renderOrder || 0, meshes: [], vertexCount: 0 };
-      groups.set(key, rec);
-    }
-    rec.meshes.push(child);
-    const pos = child.geometry.getAttribute('position');
-    rec.vertexCount += child.geometry.index ? child.geometry.index.count : (pos ? pos.count : 0);
-  }
-  for (const rec of groups.values()) {
-    if (rec.meshes.length < BATCH_MIN_MESHES || rec.vertexCount <= 0) continue;
-    let mergedMesh;
-    try {
-      const geometry = mergeMeshGeometries(rec);
-      if (!geometry) continue;
-      mergedMesh = new THREE.Mesh(geometry, rec.material);
-      retainStaticBatchGeometryForObject(mergedMesh);
-      mergedMesh.name = 'sf-static-merge';
-      mergedMesh.renderOrder = rec.renderOrder;
-      mergedMesh.userData.staticMerge = true;
-      if (rec.meshes.some((m) => m.castShadow)) mergedMesh.castShadow = true;
-      if (rec.meshes.some((m) => m.receiveShadow)) mergedMesh.receiveShadow = true;
-      g.add(mergedMesh);
-      for (const mesh of rec.meshes) mesh.visible = false;
-    } catch (_) {
-      if (mergedMesh && mergedMesh.parent) mergedMesh.parent.remove(mergedMesh);
-      releaseStaticBatchGeometryForObject(mergedMesh);
-      if (mergedMesh && mergedMesh.geometry
-        && !(mergedMesh.geometry.userData && mergedMesh.geometry.userData.spacefaceSharedAsset)) {
-        mergedMesh.geometry.dispose();
-      }
-    }
-  }
+function consolidateStaticGroupDrawCalls(root) {
+  root.updateMatrixWorld(true);
+  mergeStaticGroups(root, 'payload');
 }
 
 // husk_shards — a mite's chipped carapace: a scatter of thin jagged flakes plus one splinter.
