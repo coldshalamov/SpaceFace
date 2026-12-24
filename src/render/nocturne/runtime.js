@@ -61,7 +61,6 @@ export class NocturneRuntime {
     this.graph = null;
     this.exposure = 1;
     this.exposureBase = 1;
-    this._exposureOptions = { exposure: 1 };
     this._options = { meshes: null, camera: null, playerLamp: true, npcLamps: true, reducedFlash: false };
     this._lightInputs = [this.playerHeadlight, ...this.pointLights];
     this._subscriptions = [];
@@ -185,8 +184,7 @@ export class NocturneRuntime {
     const factor = enabled ? Math.max(range[0], Math.min(range[1], this.content.exposureTarget)) : 1;
     const target = this.exposureBase * factor;
     this.exposure += (target - this.exposure) * (1 - Math.exp(-step / 2.5));
-    this._exposureOptions.exposure = this.exposure;
-    this.graph?.setOptions(this._exposureOptions);
+    this.graph?.setExposure(this.exposure);
     if (this.renderer) this.renderer.toneMappingExposure = this.exposure;
     const diag = this._diagnostics;
     diag.enabled = enabled; diag.quality = this.quality; diag.composition = this.content.compositionId;

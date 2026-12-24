@@ -497,6 +497,15 @@ export class SpaceRenderGraph {
     if (options || resized) this.setOptions(options || {});
   }
 
+  // Nocturne animates this every relit frame. The composite reads the
+  // uniform and bloom reads options.exposure when it computes its knee.
+  // Neither the target layout nor the rest of the grade depends on it.
+  setExposure(value) {
+    const exposure = finite(value, POST_DEFAULTS.exposure);
+    this.options.exposure = exposure;
+    this.compositeMaterial.uniforms.uExposure.value = exposure;
+  }
+
   setOptions(patch = {}) {
     const previousAoScale = this.options.aoScale;
     const previousAo = this.options.ao;
@@ -513,7 +522,7 @@ export class SpaceRenderGraph {
     this.options.bloom = post.bloom !== false;
     this.options.bloomStrength = post.bloomStrength;
     this.options.bloomThreshold = post.bloomThreshold;
-    this.options.exposure = post.exposure;
+    this.setExposure(post.exposure);
     this.options.acesToneMapping = post.acesToneMapping;
     this.options.grade = post.grade;
     this.options.toe = post.toe;
@@ -521,7 +530,6 @@ export class SpaceRenderGraph {
     this.options.grain = post.grain;
     const u = this.compositeMaterial.uniforms;
     u.uAoStrength.value = this.options.ao ? finite(this.options.aoStrength, 0.72) : 0;
-    u.uExposure.value = finite(this.options.exposure, 1);
     u.uAces.value = this.options.acesToneMapping === false ? 0 : 1;
     u.uGrade.value = finite(this.options.grade, 0);
     u.uToe.value = finite(this.options.toe, 0);

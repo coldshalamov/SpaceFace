@@ -30,6 +30,26 @@ test('fullscreen changes resize the final world once and retain an unchanged cap
   } finally { graph.dispose(); }
 });
 
+test('animated exposure matches a full options update without rechecking post storage', () => {
+  const graph = new SpaceRenderGraph({
+    isWebGLRenderer: true, capabilities: { isWebGL2: true, maxSamples: 0 },
+  }, { qualityPreset: 'medium', packedHdr: 'off' });
+  try {
+    graph.setSize(1280, 720);
+    graph.setOptions({ exposure: 0.923 });
+    const reference = { ...graph.options };
+    const uniform = graph.compositeMaterial.uniforms.uExposure;
+    graph._resolveTargetFormat = () => assert.fail('target format probe during adaptation');
+    graph._syncBloomTargets = () => assert.fail('bloom reconfiguration during adaptation');
+    graph.setExposure(1.125);
+    assert.equal(uniform.value, 1.125);
+    assert.equal(graph.options.exposure, 1.125);
+    graph.setExposure(0.923);
+    assert.equal(uniform.value, reference.exposure);
+    assert.deepEqual(graph.options, reference);
+  } finally { graph.dispose(); }
+});
+
 test('post options keep compatible storage and prepare every new attachment at unchanged display size', async () => {
   const initialized = new Set();
   const graph = new SpaceRenderGraph({
