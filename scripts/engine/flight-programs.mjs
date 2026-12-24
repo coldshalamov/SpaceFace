@@ -51,7 +51,7 @@ function effectFamily({ vertexShader: v, fragmentShader: f, uniforms: u }) {
   // Keep the cooked effect|composite ID for the two pyramid filters.
   // The final draw keeps its native screen and offscreen programs.
   if (has('tBloom0')) return null;
-  if (has('uUvScale')) return 'composite';
+  if (has('tDiffuse') && (has('uBright') || has('uScatter'))) return 'composite';
   if (has('uKlass') || has('uDpr') || v.includes('attribute vec4 fA;')) return 'target';
   if (has('uGrazeGain') || has('uResolution')) return 'refraction';
   if (has('uTension') || has('uKind') || has('uRopeOf')) return 'cable';

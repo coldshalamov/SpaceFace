@@ -603,8 +603,7 @@ export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
   precision highp float;
   varying vec2 vUv;
   uniform sampler2D tDiffuse;
-  uniform vec2 uTexel;     // 1.0 / allocated source size (content packed at origin)
-  uniform vec2 uUvScale;   // contentSize / allocatedSize — remaps vUv into the active sub-rect
+  uniform vec2 uTexel;     // sample spacing in source UVs (two texels on the compact first pass)
   uniform float uThreshold;
   uniform float uKnee;
   uniform float uBright;   // 1.0 = apply bright-pass (level 0 only), 0.0 = passthrough
@@ -620,10 +619,8 @@ export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
     return c * scale;
   }
 
-  // All levels start at the texture origin. Clamp-to-edge handles the
-  // lower bound; the last active tap can be wider than one source texel.
   vec3 tap(vec2 uv) {
-    return max(texture2D(tDiffuse, min(uv, uUvScale - uTexel * 0.5)).rgb, vec3(0.0));
+    return max(texture2D(tDiffuse, uv).rgb, vec3(0.0));
   }
 
   // Karis average (Brian Karis, "Real Shading in Unreal Engine 4"): on the first level each 2x2
@@ -638,21 +635,29 @@ export const BLOOM_DOWNSAMPLE_FRAG = /* glsl */`
     // Advanced Warfare" (SIGGRAPH 2014) — the filter Unreal and HDRP bloom are built on. Five
     // overlapping 2x2 boxes (one centre box at 0.5, four corner boxes at 0.125) give a wide,
     // round, alias-free footprint instead of a box that shimmers and squares off.
-    vec2 base = vUv * uUvScale;
-    vec2 t = uTexel;
-    vec3 a = tap(base + t * vec2(-2.0, -2.0));
-    vec3 b = tap(base + t * vec2( 0.0, -2.0));
-    vec3 c = tap(base + t * vec2( 2.0, -2.0));
-    vec3 d = tap(base + t * vec2(-1.0, -1.0));
-    vec3 e = tap(base + t * vec2( 1.0, -1.0));
-    vec3 f = tap(base + t * vec2(-2.0,  0.0));
-    vec3 g = tap(base);
-    vec3 h = tap(base + t * vec2( 2.0,  0.0));
-    vec3 i = tap(base + t * vec2(-1.0,  1.0));
-    vec3 j = tap(base + t * vec2( 1.0,  1.0));
-    vec3 k = tap(base + t * vec2(-2.0,  2.0));
-    vec3 l = tap(base + t * vec2( 0.0,  2.0));
-    vec3 m = tap(base + t * vec2( 2.0,  2.0));
+    // Each target is allocated at its exact size, including odd levels.
+    // Share five coordinates per axis across the thirteen taps. ClampToEdge
+    // handles the low edge; the compact first pass stops a full texel inside
+    // the high edge, so retain its half-stride limit.
+    vec2 endUv = 1.0 - uTexel * 0.5;
+    vec2 lo = vUv - 2.0 * uTexel;
+    vec2 nearLo = vUv - uTexel;
+    vec2 midUv = min(vUv, endUv);
+    vec2 nearHi = min(vUv + uTexel, endUv);
+    vec2 hi = min(vUv + 2.0 * uTexel, endUv);
+    vec3 a = tap(lo);
+    vec3 b = tap(vec2(midUv.x, lo.y));
+    vec3 c = tap(vec2(hi.x, lo.y));
+    vec3 d = tap(nearLo);
+    vec3 e = tap(vec2(nearHi.x, nearLo.y));
+    vec3 f = tap(vec2(lo.x, midUv.y));
+    vec3 g = tap(midUv);
+    vec3 h = tap(vec2(hi.x, midUv.y));
+    vec3 i = tap(vec2(nearLo.x, nearHi.y));
+    vec3 j = tap(nearHi);
+    vec3 k = tap(vec2(lo.x, hi.y));
+    vec3 l = tap(vec2(midUv.x, hi.y));
+    vec3 m = tap(hi);
     if (uBright > 0.5) {
       // Luminance is a convex combination of RGB, and the other term
       // is only 82% of peak. Below the knee all thirteen outputs must
@@ -698,19 +703,18 @@ export const BLOOM_UPSAMPLE_FRAG = /* glsl */`
   varying vec2 vUv;
   uniform sampler2D tDiffuse; // the coarser level, already holding everything below it
   uniform vec2 uTexel;        // 1.0 / allocated size of the coarser level
-  uniform vec2 uUvScale;      // coarser level contentSize / allocatedSize
   uniform float uScatter;
 
   vec3 tapUp(vec2 uv) {
-    return texture2D(tDiffuse, clamp(uv, vec2(0.0), uUvScale - uTexel * 0.5)).rgb;
+    return texture2D(tDiffuse, uv).rgb;
   }
 
   void main() {
     // At fractional texel phase f, the 1:2:1 tent over linearly sampled
     // texels has weights (1-f, 2-f, 1+f, f) / 4 on the four source texels.
     // Pair adjacent weights so the sampler interpolates each pair. Using
-    // the actual phase also handles odd pyramid sizes and content subrects.
-    vec2 pixel = vUv * uUvScale / uTexel - 0.5;
+    // the actual phase also handles odd pyramid sizes. ClampToEdge folds outer pairs.
+    vec2 pixel = vUv / uTexel - 0.5;
     vec2 f = fract(pixel);
     vec2 center = floor(pixel) + 0.5;
     vec2 right = 1.0 + 2.0 * f;

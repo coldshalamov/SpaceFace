@@ -313,8 +313,7 @@ function scopeBloom(passes, area, sceneTarget) {
   for (let i = passes.length - 1; i >= 0; i--) {
     const pass = passes[i];
     const to = pass.target;
-    const scale = pass.material.uniforms.uUvScale.value;
-    if (scale.x !== 1 || scale.y !== 1 || to.scissorTest || to.viewport.x || to.viewport.y
+    if (to.scissorTest || to.viewport.x || to.viewport.y
         || to.viewport.z !== to.width || to.viewport.w !== to.height) return false;
     rect = filterClip(pass.clip, to, rect.x * to.width / from.width, rect.y * to.height / from.height,
       (rect.x + rect.width) * to.width / from.width, (rect.y + rect.height) * to.height / from.height,
@@ -419,7 +418,6 @@ export class SpaceRenderGraph {
       ...hallUniforms(this.blackBloomTexture),
       tDiffuse: null,
       uTexel: new THREE.Vector2(1, 1),
-      uUvScale: new THREE.Vector2(1, 1),
       uThreshold: this.options.bloomThreshold,
       uKnee: this.options.bloomKnee,
       uBright: 1,
@@ -427,7 +425,6 @@ export class SpaceRenderGraph {
     this.bloomUpsampleMaterial = shaderMaterial(BLOOM_UPSAMPLE_FRAG, {
       tDiffuse: null,
       uTexel: new THREE.Vector2(1, 1),
-      uUvScale: new THREE.Vector2(1, 1),
       uScatter: 1,
     });
     this.bloomUpsampleMaterial.blending = THREE.CustomBlending;
