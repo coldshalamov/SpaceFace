@@ -42,6 +42,7 @@ const U_SEGS = 32;
 const V_SEGS = 6;
 const NAMES = ['fA', 'fB', 'fC', 'fD', 'fE', 'fF'];
 const STRIDE = 4;
+const RECORD_FLOATS = NAMES.length * STRIDE;
 
 const VERTEX = /* glsl */`
 attribute vec4 fA; // origin xyz (scene-local), birth
@@ -659,10 +660,17 @@ function sheetGridGeometry(uSegments = U_SEGS, vSegments = V_SEGS) {
   return g;
 }
 
-function makeSheetBatch(root, material, name, arrays, geometry = sheetGridGeometry()) {
-  const attrs = arrays.map((array, i) => {
-    const attr = new THREE.InstancedBufferAttribute(array, STRIDE).setUsage(THREE.DynamicDrawUsage);
-    geometry.setAttribute(NAMES[i], attr);
+function makeSheetBatch(root, material, name, capacity, { geometry = sheetGridGeometry(), transient = false } = {}) {
+  // A sustained sheet changes as one record. Transients keep independent dirty
+  // spans, so moving a lingering sheet need not re-upload its colors.
+  const arrays = transient ? sheetArrays(capacity) : null;
+  const stream = transient ? null : new THREE.InstancedInterleavedBuffer(
+    new Float32Array(capacity * RECORD_FLOATS), RECORD_FLOATS,
+  ).setUsage(THREE.DynamicDrawUsage);
+  const attrs = NAMES.map((attribute, i) => {
+    const attr = stream ? new THREE.InterleavedBufferAttribute(stream, STRIDE, i * STRIDE)
+      : new THREE.InstancedBufferAttribute(arrays[i], STRIDE).setUsage(THREE.DynamicDrawUsage);
+    geometry.setAttribute(attribute, attr);
     return attr;
   });
   const mesh = new THREE.Mesh(geometry, material);
@@ -672,7 +680,7 @@ function makeSheetBatch(root, material, name, arrays, geometry = sheetGridGeomet
   mesh.visible = false;
   geometry.instanceCount = 0;
   root.add(mesh);
-  return { mesh, geometry, arrays, attrs };
+  return { mesh, geometry, arrays, attrs, stream, span: { start: 0, count: 0 }, first: 0 };
 }
 
 function setSheetCount(batch, count) {
@@ -744,19 +752,19 @@ export class ForceSheetField {
     this.material = createForceSheetMaterial();
     this.root = new THREE.Object3D();
     this.root.name = `${name}_Root`;
-    const sustainedArrays = this.arrays.map(array => array.subarray(0, this.sustainedCapacity * STRIDE));
-    this.sustained = makeSheetBatch(this.root, this.material, name, sustainedArrays);
+    this.sustained = makeSheetBatch(this.root, this.material, name, this.sustainedCapacity);
     // Sibling draw order preserves the original premultiplied blend order.
-    this.straight = makeSheetBatch(this.root, this.material, `${name}_Straight`, sheetArrays(this.sustainedCapacity),
-      sheetGridGeometry(1, 2));
+    this.straight = makeSheetBatch(this.root, this.material, `${name}_Straight`, this.sustainedCapacity,
+      { geometry: sheetGridGeometry(1, 2) });
     const viewport = new THREE.Vector4();
     this.straight.mesh.onBeforeRender = renderer => {
       renderer.getCurrentViewport(viewport);
       this.material.uniforms.uRasterHeight.value = Math.max(1, viewport.w);
       this.material.uniformsNeedUpdate = true;
     };
-    this.trailing = makeSheetBatch(this.root, this.material, `${name}_Trailing`, sheetArrays(this.sustainedCapacity));
-    this.transient = makeSheetBatch(this.root, this.material, `${name}_Transient`, sheetArrays(this.transientCapacity));
+    this.trailing = makeSheetBatch(this.root, this.material, `${name}_Trailing`, this.sustainedCapacity);
+    this.transient = makeSheetBatch(this.root, this.material, `${name}_Transient`, this.transientCapacity,
+      { transient: true });
     this.batches = [this.sustained, this.straight, this.trailing, this.transient];
     this.mesh = this.sustained.mesh;
     this.geometry = this.sustained.geometry;
@@ -850,8 +858,8 @@ export class ForceSheetField {
     const i = this.sustainedCursor++;
     this._writeSlot(this.arrays, i, s, -1.0);
     // Plow emits one contiguous ribbon run. Preserve ordering if a caller emits another run.
-    if (straight && this.trailingCount === 0) this._writeSlot(this.straight.arrays, this.straightCount++, s, -1.0);
-    else if (this.straightCount > 0) this._writeSlot(this.trailing.arrays, this.trailingCount++, s, -1.0);
+    if (straight && this.trailingCount === 0) this.straightCount++;
+    else if (this.straightCount > 0) this.trailingCount++;
     // A held power is the readable picture: always drawn, charged to this frame only.
     this._project(s);
     this.ledger.chargeFrame(this.ledger.sheets);
@@ -931,9 +939,10 @@ export class ForceSheetField {
       }
     }
     this.prevSustainedCount = this.sustainedCursor;
-    this._publishSustained(this.sustained, this.sustainedCursor - this.straightCount - this.trailingCount);
-    this._publishSustained(this.straight, this.straightCount);
-    this._publishSustained(this.trailing, this.trailingCount);
+    const leading = this.sustainedCursor - this.straightCount - this.trailingCount;
+    this._publishSustained(this.sustained, 0, leading);
+    this._publishSustained(this.straight, leading, this.straightCount);
+    this._publishSustained(this.trailing, leading + this.straightCount, this.trailingCount);
     const sheetTime = Math.fround(time);
     if (this.transientDirty || sheetTime >= this.nextTransientChange || time < previousTime) {
       this._publishTransients(sheetTime);
@@ -943,9 +952,25 @@ export class ForceSheetField {
     return this.sustainedCursor > 0 || this.transient.geometry.instanceCount > 0;
   }
 
-  _publishSustained(batch, count) {
-    for (const attr of batch.attrs) addSheetUpdate(attr, 0, count * STRIDE);
+  _publishSustained(batch, first, count) {
     setSheetCount(batch, count);
+    if (!count) return;
+    batch.first = first;
+    const { stream, span } = batch;
+    const dst = stream.array;
+    let out = 0;
+    for (let row = first * STRIDE, end = (first + count) * STRIDE; row < end; row += STRIDE) {
+      for (let i = 0; i < NAMES.length; i++) {
+        const src = this.arrays[i];
+        dst[out++] = src[row]; dst[out++] = src[row + 1];
+        dst[out++] = src[row + 2]; dst[out++] = src[row + 3];
+      }
+    }
+    // Always replace the full visible prefix, including after a skipped draw.
+    // The next growth rewrites the newly exposed rows before drawing them.
+    span.count = out;
+    stream.updateRanges[0] = span;
+    stream.needsUpdate = true;
   }
 
   _publishTransients(time) {
@@ -1004,18 +1029,17 @@ export class ForceSheetField {
     const sCount = Math.max(this.sustainedCursor, this.prevSustainedCount);
     shiftRange(this.arrays, 0, sCount);
     shiftRange(this.arrays, this.transientBase, this.highWater);
-    const rebase = (batch, liveCount) => {
-      const count = Math.max(liveCount, batch.geometry.instanceCount);
-      shiftRange(batch.arrays, 0, count);
-      addSheetUpdate(batch.attrs[0], 0, count * STRIDE);
-      addSheetUpdate(batch.attrs[1], 0, count * STRIDE);
-    };
-    const leadingCount = Math.max(this.sustainedCursor - this.straightCount - this.trailingCount, this.geometry.instanceCount);
-    addSheetUpdate(this.attrs[0], 0, leadingCount * STRIDE);
-    addSheetUpdate(this.attrs[1], 0, leadingCount * STRIDE);
-    rebase(this.straight, this.straightCount);
-    rebase(this.trailing, this.trailingCount);
-    rebase(this.transient, 0);
+    for (const batch of this.batches) {
+      const count = batch.geometry.instanceCount;
+      if (!count) continue;
+      if (batch.stream) {
+        this._publishSustained(batch, batch.first, count);
+      } else {
+        shiftRange(batch.arrays, 0, count);
+        addSheetUpdate(batch.attrs[0], 0, count * STRIDE);
+        addSheetUpdate(batch.attrs[1], 0, count * STRIDE);
+      }
+    }
     if (this.highWater > 0) {
       this.transientDirty = true;
     }

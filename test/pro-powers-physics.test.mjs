@@ -416,10 +416,10 @@ for (const mode of ['low', 'reducedMotion', 'reducedFlash']) {
       const cone = t.state.fields.active.find(f => f.kind === 'cone' && f.ownerId === t.player.id);
       assert.notEqual(cone.dir.z, start);
       assert.equal(fx.plow.dz, cone.dir.z);
-      const end = fx.sheets.straight.arrays[1];
+      const end = fx.sheets.straight.geometry.getAttribute('fB');
       const theta = Math.atan2(cone.dir.z, cone.dir.x) - cone.halfAngleRad;
-      assert.ok(Math.abs(end[12] - cone.center.x - cone.radius * Math.cos(theta)) < 0.001);
-      assert.ok(Math.abs(end[14] - cone.center.z - cone.radius * Math.sin(theta)) < 0.001);
+      assert.ok(Math.abs(end.getX(3) - cone.center.x - cone.radius * Math.cos(theta)) < 0.001);
+      assert.ok(Math.abs(end.getZ(3) - cone.center.z - cone.radius * Math.sin(theta)) < 0.001);
       t.sim.registry.get('input').ingestLaneDomEvent({ type: 'cursorProjection', x: -120, z: -110 });
       const first = fx.sparks.cursor;
       tap('Digit5');
