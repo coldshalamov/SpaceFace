@@ -6188,35 +6188,10 @@ export function createAssetResidencyRegistry(options = {}) {
   }
 
   function evictOldestSoftEntries(candidates, maxBytes, totalBytes, matches) {
-    const ceiling = residencyEvictionCeiling(maxBytes);
-    sortSoftEvictionCandidates(candidates);
-    let evicted = 0;
-    for (const entry of candidates) {
-      if (totalBytes <= ceiling) break;
-      if (!assets.has(entry.key) || !matches(entry) || hasActiveRequestForEntry(entry)) continue;
-      if (visibilityHeld(entry) || entryHasPinnedRole(entry) || entryPinnedBySector(entry)) continue;
-      const entryBytes = assetResidentBytes(entry);
-      for (const owner of [...entry.owners.keys()]) {
-        // This release's byte demand is already inside the enforce that owns this
-        // loop — suppressing only the arm (never the inline path, already
-        // depth-guarded) stops every evicted row booking a redundant next-drain
-        // census. The suppress lives only inside the release() call: a foreign
-        // retain/release landing mid-park of the Steps twin still arms normally.
-        softBudgetArmSuppressed++;
-        try { release(entry.key, owner, 'soft-residency-budget'); }
-        finally { softBudgetArmSuppressed--; }
-      }
-      if (!assets.has(entry.key)) {
-        evicted++;
-        totalBytes -= entryBytes;
-      }
-    }
-    return evicted;
+    return evictOldestSoftEntriesSteps(candidates, maxBytes, totalBytes, matches, Infinity).next().value;
   }
 
-  // Stepped twin: same eviction order and verdicts — the sort stays atomic (it
-  // defines that order); the release/dispose tail yields per visited batch so a
-  // genuine overage stops paying every eviction inside one step.
+  // Sort once. Only sliced callers yield between releases.
   function* evictOldestSoftEntriesSteps(candidates, maxBytes, totalBytes, matches, batchEntries = 64) {
     const ceiling = residencyEvictionCeiling(maxBytes);
     sortSoftEvictionCandidates(candidates);
@@ -7068,202 +7043,34 @@ export function createAssetResidencyRegistry(options = {}) {
     };
   }
 
-  function enforceBudget(kind = 'gpu') {
-    const before = budgetTotals();
-    const initialResidentBytes = kind === 'cpu' ? before.cpuPackageBytes : before.gpuResidentBytes;
-    // One pending-request snapshot per call keeps each census map O(assets)+O(requests) —
-    // the inline per-entry scan was O(assets x requests) and ran twice (before + after
-    // entries). The per-candidate re-check below still consults live requests through the
-    // default governorEntry path, so a plan can never outrace a decode completing mid-call.
-    const governorCapBytes = kind === 'cpu' ? governor.maxCpuBytes : governor.maxGpuBytes;
-    // Every census input is funnelled behind the two mutation seqs; identical
-    // seqs + byte ledgers + cap reproduce the last receipt verbatim, so a
-    // residency poll that changed nothing serves the frozen plan in O(1)
-    // instead of re-walking O(blocked). An evicting call mutates through a
-    // funnel, so a memoized plan can never skip live evictions.
+  function budgetReceipt(kind) {
     const memo = enforcePlanMemo;
-    if (memo
-      && memo.kind === kind
-      && memo.residencyMutationSeq === residencyMutationSeq
-      && memo.pendingRequestSeq === pendingRequestSeq
-      && memo.cpuPackageBytes === before.cpuPackageBytes
-      && memo.gpuResidentBytes === before.gpuResidentBytes
-      && memo.unaccountedResources === before.unaccountedResources
-      && memo.governorCapBytes === governorCapBytes) {
-      return memo.receipt;
-    }
-    const overBudgetKnown = initialResidentBytes > governorCapBytes;
-    const activePendingKeys = activePendingKeySet();
-    const entries = [];
-    // Blocked rows are collected inside the same census walk — a planned evict
-    // can only remove evictable rows, so the blocked set survives to the
-    // after-table unchanged; the membership filter below stays for mutations
-    // that raced the census itself. Each blocked row's reasons mint on this pass
-    // too: the planner consumes them (plus the unit-owner index) as option
-    // projections, and the after-table breakdown reuses them — the blocked set
-    // is walked once, not three times. Under the cap the plan can only be
-    // evict:[], so the entries list and unit-owner index are skipped outright.
-    const blockedRows = [];
-    const blockedReasons = new Map();
-    const unitOwners = overBudgetKnown ? new Map() : null;
-    const entryUnitIds = overBudgetKnown ? [] : null;
-    let hasMemoryModel = false;
-    if (overBudgetKnown) {
-      for (const entry of assets.values()) {
-        const row = governorEntry(entry, kind, activePendingKeys);
-        const index = entries.length;
-        entries.push(row);
-        if (Array.isArray(row.memoryUnits)) hasMemoryModel = true;
-        const units = row.validatedUnits !== undefined ? row.validatedUnits : memoryUnitList(row);
-        const effective = units && units.length > 0
-          ? units
-          : [{ identity: row, bytes: numericBytes(row, kind) }];
-        const ids = [];
-        for (const unit of effective) {
-          if (!unit || unit.bytes <= 0) continue;
-          ids.push(unit.identity);
-          let record = unitOwners.get(unit.identity);
-          if (!record) {
-            record = { bytes: unit.bytes, entryIndexes: new Set() };
-            unitOwners.set(unit.identity, record);
-          } else {
-            record.bytes = Math.max(record.bytes, unit.bytes);
-          }
-          record.entryIndexes.add(index);
-        }
-        entryUnitIds[index] = ids;
-      }
-    }
-    // Blocked rows mint off the live member set for both paths — per-member re-qualify
-    // on this call's pending snapshot keeps the set exact while the per-row policy
-    // check drops out of the census entirely (O(blocked), O(1) when the set is empty).
-    for (const entry of governorBlockedMembers) {
-      if (assets.get(entry.key) !== entry) continue;
-      const row = governorEntry(entry, kind, activePendingKeys);
-      if (!isGovernorEntryEvictable(row)) {
-        blockedRows.push(row);
-        blockedReasons.set(row, governorEntryBlockReasons(row));
-      }
-    }
-    const memoryUnitOwners = hasMemoryModel ? unitOwners : null;
-    // Under the named ceiling the planner can only return evict:[] — selectEvictions
-    // takes its early-out before touching evictions — so the spread/sort/index build
-    // is skipped outright; the receipt still carries the same fields, and the blocked
-    // breakdown below reports the real composition from `entries` like before.
-    const plan = initialResidentBytes <= governorCapBytes
-      ? {
-        overBudget: false,
-        residentBytes: initialResidentBytes,
-        initialResidentBytes,
-        remainingBytes: initialResidentBytes,
-        evictedBytes: 0,
-        plannedEvictedBytes: 0,
-        budgetBytes: governorCapBytes,
-        budgetSatisfied: true,
-        protectedShortfallBytes: 0,
-        kind,
-        blockedBytesByRole: Object.freeze({}),
-        blockedBytesByReason: Object.freeze({}),
-        evict: Object.freeze([]),
-      }
-      : governor.plan(entries, kind, { initialResidentBytes, blockedRows, blockedReasons, memoryUnitOwners, entryUnitIds });
-    const evicted = [];
-    for (const key of plan.evict) {
-      const entry = assets.get(String(key || ''));
-      if (!entry) continue;
-      const candidate = governorEntry(entry, kind);
-      // Re-check against live owners and requests. A plan can race a decode completion or a new
-      // presentation retain between planning and execution; releasing only a fully evictable
-      // candidate keeps the planner/executor contract fail-closed.
-      if (!isGovernorEntryEvictable(candidate)) continue;
-      let everyOwnerEvictable = true;
-      for (const metadata of entry.owners.values()) {
-        if (!isGovernorOwnerEvictable(metadata)) {
-          everyOwnerEvictable = false;
-          break;
-        }
-      }
-      if (!everyOwnerEvictable) continue;
-      if (visibilityHeld(entry)) continue;
-      for (const owner of [...entry.owners.keys()]) release(entry.key, owner, 'governor-budget');
-      evictIfUnowned(entry, 'governor-budget');
-      if (!assets.has(String(key))) evicted.push(key);
-    }
-    // An empty plan.evict means no release() ran — the blocked rows collected in
-    // the census are byte-identical to the after-table's. A non-empty evict plan
-    // can only remove evictable rows, so the blocked set needs no filter there;
-    // the same filter covers mutations that raced the census itself (mid-flight
-    // releases in the stepped twin).
-    const afterBlockedRows = plan.evict.length === 0
-      ? blockedRows
-      : blockedRows.filter((row) => assets.has(row.key));
-    const after = budgetTotals();
-    const beforeBytes = Number(kind === 'cpu' ? before.cpuPackageBytes : before.gpuResidentBytes) || 0;
-    const remainingBytes = Number(kind === 'cpu' ? after.cpuPackageBytes : after.gpuResidentBytes) || 0;
-    const evictedBytes = Math.max(0, beforeBytes - remainingBytes);
-    const blocked = blockedBreakdown(afterBlockedRows, blockedReasons);
-    const budgetBytes = Number(plan.budgetBytes);
-    const gpuAccountingAuthoritative = kind !== 'gpu' || after.unaccountedResources === 0;
-    const indeterminate = !gpuAccountingAuthoritative;
-    const budgetSatisfied = indeterminate
-      ? false
-      : Number.isFinite(budgetBytes) ? remainingBytes <= budgetBytes : true;
-    const receipt = Object.freeze({
-      ...plan,
-      evicted: Object.freeze(evicted),
-      evictedBytes,
-      remainingBytes,
-      // GPU remains the compatibility receipt. `remainingBytes` is the selected budget kind.
-      residentBytes: after.gpuResidentBytes,
-      gpuResidentBytes: after.gpuResidentBytes,
-      cpuPackageBytes: after.cpuPackageBytes,
-      budgetSatisfied,
-      overBudget: indeterminate ? null : !budgetSatisfied,
-      indeterminate,
-      gpuAccountingAuthoritative,
-      unaccountedResources: after.unaccountedResources,
-      protectedShortfallBytes: indeterminate ? null : budgetSatisfied ? 0 : remainingBytes - budgetBytes,
-      blockedBytesByRole: blocked.byRole,
-      blockedBytesByReason: blocked.byReason,
-    });
-    enforcePlanMemo = {
-      kind,
-      residencyMutationSeq,
-      pendingRequestSeq,
-      cpuPackageBytes: after.cpuPackageBytes,
-      gpuResidentBytes: after.gpuResidentBytes,
-      unaccountedResources: after.unaccountedResources,
-      governorCapBytes,
-      receipt,
-    };
-    return receipt;
+    if (memo && memo.kind === kind && memo.residencyMutationSeq === residencyMutationSeq
+      && memo.pendingRequestSeq === pendingRequestSeq && memo.cpuPackageBytes === cpuPackageBytesTotal
+      && memo.gpuResidentBytes === totalGpuResidentBytes() && memo.unaccountedResources === unaccountedResourceCount
+      && memo.governorCapBytes === (kind === 'cpu' ? governor.maxCpuBytes : governor.maxGpuBytes)) return memo.receipt;
+    return null;
   }
 
-  // Stepped twin of enforceBudget: identical plan/evict/receipt semantics with the
-  // O(assets) census and the evict loop batched under the caller's slice clock —
-  // the sector:exit seam was the last site paying the whole mint inside one emit.
+  // A stable poll needs neither a totals object nor an iterator. On a miss
+  // run the same eviction plan as a sliced sector exit, without suspending.
+  function enforceBudget(kind = 'gpu') {
+    return budgetReceipt(kind) ?? applyBudgetSteps(kind, Infinity).next().value;
+  }
+
   function* enforceBudgetSteps(kind = 'gpu', batchEntries = 256) {
+    return budgetReceipt(kind) ?? (yield* applyBudgetSteps(kind, batchEntries));
+  }
+
+  function* applyBudgetSteps(kind, batchEntries) {
     const before = budgetTotals();
     const initialResidentBytes = kind === 'cpu' ? before.cpuPackageBytes : before.gpuResidentBytes;
     const governorCapBytes = kind === 'cpu' ? governor.maxCpuBytes : governor.maxGpuBytes;
-    // Same memo as the sync twin — the consult runs at first .next(), so a mint
-    // held across frames still re-validates the seqs at drive time.
-    const memo = enforcePlanMemo;
-    if (memo
-      && memo.kind === kind
-      && memo.residencyMutationSeq === residencyMutationSeq
-      && memo.pendingRequestSeq === pendingRequestSeq
-      && memo.cpuPackageBytes === before.cpuPackageBytes
-      && memo.gpuResidentBytes === before.gpuResidentBytes
-      && memo.unaccountedResources === before.unaccountedResources
-      && memo.governorCapBytes === governorCapBytes) {
-      return memo.receipt;
-    }
     const overBudgetKnown = initialResidentBytes > governorCapBytes;
     const activePendingKeys = activePendingKeySet();
     const entries = [];
     const blockedRows = [];
-    // Same single-fold census as the sync twin: blocked reasons mint once off the member
+    // Blocked reasons are computed once from the member
     // set and serve both the planner's blocked loop and the after-table breakdown; the
     // entries list and unit-owner index mint only when the ledger is already over the cap
     // (the plan can only be evict:[] otherwise). Yield cadence keeps its
