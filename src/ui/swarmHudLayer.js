@@ -27,6 +27,7 @@
 import { SHIP_BY_ID } from '../data/ships.js';
 import { gamepadGlyphForAction, getPromptDevice } from './bindings.js';
 import { ensureStyle } from './kit/style.js';
+import { setAttr, setHidden, setScaleX, setStyle, setText } from './kit/bind.js';
 import { swarmCourseFor } from '../data/swarmCourse.js';
 import { SWARM_ROOM_KILL_PAY, swarmRoomPayForPhrase } from '../data/swarmJuice.js';
 import { isSwarmDeepRun } from '../systems/survivalSwarm.js';
@@ -114,7 +115,6 @@ const SCRAP_CHIP_SVG = '<svg class="sf-swhud__chip-svg" viewBox="0 0 20 20" widt
 
 export function createSwarmHudLayer(onNextShip = null) {
   let dom = null;
-  const cache = Object.create(null);
   let lastStateRef = null;
   const viewChanged = createHudLeanSlice((out, v) => {
     let i = 0;
@@ -125,7 +125,6 @@ export function createSwarmHudLayer(onNextShip = null) {
     out[i++] = v.xpFlashing;
     out[i++] = v.look;
     out[i++] = v.pilotQuip;
-    out[i++] = v.banked;
     out[i++] = v.pickText;
     out[i++] = v.pickPulsing;
     out[i++] = v.pickPulseAt;
@@ -155,9 +154,7 @@ export function createSwarmHudLayer(onNextShip = null) {
     out[i++] = v.chainTier;
     out[i++] = v.chainOverdrive;
     out[i++] = v.chainUrgency;
-    out[i++] = v.chainDepleteQ;
     out[i++] = v.chainAria;
-    out[i++] = v.scrapVal;
     out[i++] = v.scrapText;
     out[i++] = v.roomMultText;
     out[i++] = v.roomFlashAt;
@@ -183,11 +180,7 @@ export function createSwarmHudLayer(onNextShip = null) {
   let xpFlashPhase = '';
   let lastAwardAt = -Infinity;
   let awardPhase = '';
-  const swapPhases = Object.create(null);
-
   function resetCache() {
-    for (const k of Object.keys(cache)) delete cache[k];
-    for (const k of Object.keys(swapPhases)) delete swapPhases[k];
     lastChainBump = 0;
     chainBumpPhase = '';
     lastPickPulseAt = -Infinity;
@@ -200,57 +193,45 @@ export function createSwarmHudLayer(onNextShip = null) {
     awardPhase = '';
   }
 
-  function setText(node, text) {
-    if (!node) return;
-    const val = text == null ? '' : String(text);
-    const key = `${node.__swKey}:t`;
-    if (cache[key] === val) return;
-    cache[key] = val;
-    node.textContent = val;
-  }
-
   // Crossfade + subtle vertical slide when round/boss/chain copy changes after initial seat.
   function setTextSwap(node, text, reduced, instant) {
     if (!node) return;
     const val = text == null ? '' : String(text);
-    const key = `${node.__swKey}:t`;
-    if (cache[key] === val) return;
-    const hadPrev = cache[key] !== undefined && cache[key] !== '';
-    cache[key] = val;
-    node.textContent = val;
-    if (reduced || instant || !val || !hadPrev) {
-      setData(node, 'swap', '');
-    } else {
-      const next = swapPhases[key] === 'a' ? 'b' : 'a';
-      swapPhases[key] = next;
-      setData(node, 'swap', next);
+    const prev = node._sfText;
+    if (prev === val) return;
+    setText(node, val);
+    if (reduced || instant || !val || !prev) setData(node, 'swap', '');
+    else {
+      node._swSwap = node._swSwap === 'a' ? 'b' : 'a';
+      setData(node, 'swap', node._swSwap);
     }
   }
 
-  // Weak-point pips: one small lamp per authored plate, lit while attached. `pips` is a string
-  // of '1'/'0' (attached/torn); the children are rebuilt only when the string changes.
+  // Each authored plate keeps its lamp when the boss sheds a part.
   function setPips(node, pips) {
-    if (!node) return;
     const val = pips == null ? '' : String(pips);
-    const key = `${node.__swKey}:pips`;
-    if (cache[key] === val) return;
-    cache[key] = val;
-    node.hidden = val === '';
-    while (node.firstChild) node.removeChild(node.firstChild);
+    if (node._swPips === val) return;
+    node._swPips = val;
+    setHidden(node, !val);
+    for (let i = node.children.length - 1; i >= val.length; i--) node.removeChild(node.children[i]);
     for (let i = 0; i < val.length; i++) {
-      const pip = document.createElement('span');
-      pip.className = 'sf-swhud__boss-pip';
-      pip.dataset.attached = val[i];
-      node.appendChild(pip);
+      let pip = node.children[i];
+      if (!pip) {
+        pip = document.createElement('span');
+        pip.className = 'sf-swhud__boss-pip';
+        node.appendChild(pip);
+      }
+      setData(pip, 'attached', val[i]);
     }
   }
 
   function setPhaseTicks(node, ticks, near) {
     const value = ticks || '';
-    const key = `${node.__swKey}:ticks`;
-    if (cache[key] !== value) {
-      cache[key] = value;
-      while (node.firstChild) node.removeChild(node.firstChild);
+    if (node._swTicks === value && node._swNear === near) return;
+    node._swNear = near;
+    if (node._swTicks !== value) {
+      node._swTicks = value;
+      for (let i = node.children.length - 1; i >= 0; i--) node.removeChild(node.children[i]);
       for (const fraction of value.split(',').map(Number).filter(n => n > 0 && n < 1).sort((a, b) => a - b)) {
         const tick = document.createElement('span');
         tick.style.left = `${fraction * 100}%`;
@@ -265,54 +246,20 @@ export function createSwarmHudLayer(onNextShip = null) {
     }
   }
 
-  function setHidden(node, hidden) {
-    if (!node) return;
-    const next = !!hidden;
-    const key = `${node.__swKey}:h`;
-    if (cache[key] === next) return;
-    cache[key] = next;
-    node.hidden = next;
-  }
-
-  function setAttr(node, name, value) {
-    if (!node) return;
-    const val = value == null ? null : String(value);
-    const key = `${node.__swKey}:a:${name}`;
-    if (cache[key] === val) return;
-    cache[key] = val;
-    if (val === null) {
-      if (typeof node.removeAttribute === 'function') node.removeAttribute(name);
-    } else if (typeof node.setAttribute === 'function') {
-      node.setAttribute(name, val);
-    }
-  }
-
   function setData(node, prop, value) {
-    if (!node || !node.dataset) return;
-    const val = value == null ? '' : String(value);
-    const key = `${node.__swKey}:d:${prop}`;
-    if (cache[key] === val) return;
-    cache[key] = val;
-    if (val === '') delete node.dataset[prop];
-    else node.dataset[prop] = val;
-  }
-
-  function setScaleX(node, value) {
-    if (!node || !node.style) return;
-    const q = quantScale(value);
-    const key = `${node.__swKey}:sx`;
-    if (cache[key] === q) return;
-    cache[key] = q;
-    node.style.transform = `scaleX(${q})`;
+    if (!node?.dataset) return;
+    const record = node._swData ??= Object.create(null);
+    if (record[prop] === value) return;
+    record[prop] = value;
+    if (value === '') delete node.dataset[prop];
+    else node.dataset[prop] = value;
   }
 
   function setTipX(node, value) {
-    if (!node || !node.style) return;
     const q = quantScale(value);
-    const key = `${node.__swKey}:tx`;
-    if (cache[key] === q) return;
-    cache[key] = q;
-    node.style.transform = `translateX(${(q * 100).toFixed(1)}%)`;
+    if (node._swTip === q) return;
+    node._swTip = q;
+    setStyle(node, 'transform', `translateX(${(q * 100).toFixed(1)}%)`);
   }
 
   // The Swarm event plate (swarmJuiceHud's column) seats below the top-centre lane, but the lane
@@ -367,11 +314,9 @@ export function createSwarmHudLayer(onNextShip = null) {
     if (!host) return null;
     injectCss(document);
 
-    let seq = 0;
     const mk = (tag, cls, parent) => {
       const el = document.createElement(tag);
       if (cls) el.className = cls;
-      el.__swKey = `s${seq++}`;
       if (parent) parent.appendChild(el);
       return el;
     };
@@ -571,6 +516,9 @@ export function createSwarmHudLayer(onNextShip = null) {
     lastStateRef = state;
     setHidden(d.root, false);
 
+    // The chain drains on the sim clock even when every word stays put.
+    const showChain = !view.bannerOwnsTop && !view.subCallActive && !!view.chainVisible;
+    if (showChain) setScaleX(d.chainFill, view.chainDepleteQ);
     if (!viewChanged(view) && !freshMount) return;
 
     setData(d.root, 'reduced', view.reduced ? '1' : '');
@@ -599,8 +547,8 @@ export function createSwarmHudLayer(onNextShip = null) {
       setData(d.xpFlash, 'flash', '');
     }
 
-    if (view.look !== cache.look) {
-      cache.look = view.look;
+    if (view.look !== d.look) {
+      d.look = view.look;
       setHidden(d.pilotFace, !view.look);
       if (view.look) {
         d.pilotFace.alt = view.look.name;
@@ -632,7 +580,6 @@ export function createSwarmHudLayer(onNextShip = null) {
     // it (swarmJuiceHud seats the event column under the plate); the header always keeps
     // `ROUND N · Name · X left` readable. The sub-lane yields instead, so the chain/quip line
     // never draws through an event word.
-    const eventLineUp = !!view.bannerOwnsTop;
     const showBoss = !!view.bossVisible;
     const showRound = !showBoss;
 
@@ -664,7 +611,7 @@ export function createSwarmHudLayer(onNextShip = null) {
       const open = view.bossOpenTo != null && view.bossOpenTo < view.bossFracQ;
       setHidden(d.bossWindow, !open);
       setData(d.boss, 'open', open ? '1' : '');
-      if (open) d.bossWindow.style.clipPath = 'inset(0 ' + (100 - view.bossFracQ * 100) + '% 0 ' + view.bossOpenTo * 100 + '%)';
+      if (open) setStyle(d.bossWindow, 'clipPath', 'inset(0 ' + (100 - view.bossFracQ * 100) + '% 0 ' + view.bossOpenTo * 100 + '%)');
       setAttr(d.boss, 'aria-valuenow', Math.round(view.bossFracQ * 100));
       setAttr(d.boss, 'aria-label', view.bossAria);
       const hasInst = !!view.bossInst;
@@ -676,7 +623,6 @@ export function createSwarmHudLayer(onNextShip = null) {
     if (view.bossBuildName) setText(d.buildPlate, view.bossBuildName);
 
     // --- 3. Under the Round/Boss plate — Chain (only while live & clear of events/calls) --
-    const showChain = !eventLineUp && !view.subCallActive && !!view.chainVisible;
     setHidden(d.chain, !showChain);
     if (showChain) {
       setText(d.chainMult, view.chainMult);
@@ -698,7 +644,6 @@ export function createSwarmHudLayer(onNextShip = null) {
         setData(d.chainMult, 'bump', '');
       }
       lastChainBump = view.chainCount;
-      setScaleX(d.chainFill, view.chainDepleteQ);
       const aria = pays && view.chainAria
         ? view.chainAria.replace(`Chain ${view.chainMult}`, `Chain ${view.chainMult} · Scrap`)
         : view.chainAria;
@@ -747,8 +692,8 @@ export function createSwarmHudLayer(onNextShip = null) {
 
     if (anyNotes) {
       setHidden(d.cast, !hasCast);
-      if (hasCast && cache.__castSig !== view.castSig) {
-        cache.__castSig = view.castSig;
+      if (hasCast && d.castSig !== view.castSig) {
+        d.castSig = view.castSig;
         d.castGlyphs.innerHTML = view.castGlyphsHtml || '';
         setHidden(d.castGlyphs, !view.castGlyphsHtml);
         setText(d.castLine, view.castLine || '');

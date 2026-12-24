@@ -15,6 +15,7 @@
 //
 // NOTE: consumers interpolate this into a template literal, so it must never contain a backtick.
 
+import { entityIndexLane } from '../core/entityIndexRead.js';
 import { SWARM_AFFIX_BY_ID } from '../data/swarmThreats.js';
 import { ENEMY_KIND_WORD_BY_ID } from '../data/enemies.js';
 
@@ -73,6 +74,10 @@ export const INK_SHADOW = '0 1px 2px #000, 0 0 7px rgba(0,0,0,.9)';
 // with '+'). Dead, unaffixed, and unknown-affix hulls wear no plate.
 // ---------------------------------------------------------------------------
 
+// Hull plate, boss bar and offscreen arrow share the same immutable copy.
+// A worker row can be retagged or reused, so compare the values that print.
+const championPlates = new WeakMap();
+
 /**
  * The live champion's nameplate words for one entity, or null when the hull
  * wears none (dead, never affixed, or carrying a trick outside the catalog).
@@ -82,26 +87,28 @@ export const INK_SHADOW = '0 1px 2px #000, 0 0 7px rgba(0,0,0,.9)';
  */
 export function championNameplateFor(entity) {
   if (!entity || entity.alive === false) return null;
-  const data = entity.data || {};
+  const data = entity.data;
+  if (!data?.swarmAffix) return null;
   const primary = SWARM_AFFIX_BY_ID[data.swarmAffix];
   if (!primary) return null;
-  const second = SWARM_AFFIX_BY_ID[data.swarmAffix2] || null;
-  const tricks = second && second.id !== primary.id ? [primary, second] : [primary];
-  const bossName = data.boss && typeof data.boss.name === 'string' ? data.boss.name.trim() : '';
-  const kind = ENEMY_KIND_WORD_BY_ID.get(data.enemyTypeId) || ENEMY_KIND_WORD_BY_ID.get(data.lootTableId) || '';
-  const name = bossName || kind || 'Champion';
-  const trickText = tricks.map((t) => t.name).join(' + ');
+  const second = SWARM_AFFIX_BY_ID[data.swarmAffix2];
+  const extra = second && second.id !== primary.id ? second.name : undefined;
+  const bossName = typeof data.boss?.name === 'string' ? data.boss.name.trim() : '';
+  const name = bossName || ENEMY_KIND_WORD_BY_ID.get(data.enemyTypeId) || ENEMY_KIND_WORD_BY_ID.get(data.lootTableId) || 'Champion';
+  const isBoss = data.boss != null;
+  const id = entity.id ?? null;
+  const prior = championPlates.get(entity);
+  if (prior && prior.name === name && prior.id === id && prior.isBoss === isBoss
+    && prior.trick === primary.name && prior.tricks[1] === extra) return prior;
+  const tricks = Object.freeze(extra === undefined ? [primary.name] : [primary.name, extra]);
+  const trickText = tricks.join(' + ');
   const label = `${name} · ${trickText}`;
-  return Object.freeze({
-    id: entity.id ?? null,
-    entity,
-    name,
-    trick: primary.name,
-    tricks: Object.freeze(tricks.map((t) => t.name)),
-    isBoss: data.boss != null,
-    label,
+  const plate = Object.freeze({
+    id, entity, name, trick: primary.name, tricks, isBoss, label,
     shortLabel: label.length > 34 ? `${name.slice(0, 24).trim()} · ${trickText}` : label,
   });
+  championPlates.set(entity, plate);
+  return plate;
 }
 
 /** The one affixed champion still standing in this state, or null. Pure read. */
@@ -109,7 +116,8 @@ export function liveChampionNameplate(state) {
   const entities = state && state.entities;
   if (!entities) return null;
   if (typeof entities.values === 'function') {
-    for (const entity of entities.values()) {
+    // Like the boss census, only spawned combat hulls can own the champion mark.
+    for (const entity of entityIndexLane(state, 'shipLike') || entities.values()) {
       const plate = championNameplateFor(entity);
       if (plate) return plate;
     }

@@ -18,6 +18,7 @@
 // intents; the only outbound traffic is its own DOM.
 
 import { ensureStyle } from './kit/style.js';
+import { setStyle, setText } from './kit/bind.js';
 import { bindCalloutVoice, claimCalloutVoice, claimVoice, resetCalloutVoice, unbindCalloutVoice } from './calloutVoice.js';
 import { CHANNEL_PRIORITY } from './voiceArbiter.js';
 import { cancelHudSize, flightWarningByState, invalidateAvoidRects, requestHudSize } from './hudAvoidRects.js';
@@ -216,7 +217,14 @@ function setHidden(el, value) {
 // One name for the round on the glass: the run plate steps aside while the card is up.
 // The plates are a live collection, so a remounted plate is found in either order.
 function yieldRoundPlate(dom, on) {
-  for (const plate of Array.from(dom?.roundPlates || [])) plate.classList?.toggle?.('is-titled', on);
+  const plates = dom?.roundPlates;
+  if (!plates) return;
+  for (let i = 0; i < plates.length; i++) {
+    const plate = plates[i];
+    if (plate._swTitle === on) continue;
+    plate._swTitle = on;
+    plate.classList?.toggle?.('is-titled', on);
+  }
 }
 
 // In Adventure, put the instruction and stamp in the banner's own flex flow.
@@ -349,7 +357,6 @@ export const swarmJuiceHud = {
     this._bossDownUntil = 0;
     this._bossDownWord = null;
     this._lastKillCause = null;
-    this._championPlateText = '';
     this._mawAperture = {};
     this._stamp = null;
     this._stampQueue = [];
@@ -420,7 +427,7 @@ export const swarmJuiceHud = {
         && (this._impactPending.length > 0 || this._popups.length > 0);
       const showStamp = flight && this._level !== 'off' && !!this._stamp;
       if (!showImpact && !showStamp) {
-        this._clearImpactPopups();
+        if (this._popups.length || this._impactPending.length || this._haul) this._clearImpactPopups();
         this._hide();
         return;
       }
@@ -429,9 +436,10 @@ export const swarmJuiceHud = {
       this._show(dom);
       yieldRoundPlate(dom, false);
       seatAdventureInstruction(dom, run.kind === 'adventure' && showStamp);
-      for (const item of [dom.calls, dom.title, dom.tally, dom.bossDown]) {
-        setHidden(item, true);
-      }
+      setHidden(dom.calls, true);
+      setHidden(dom.title, true);
+      setHidden(dom.tally, true);
+      setHidden(dom.bossDown, true);
       if (dom.root.dataset.level !== this._level) dom.root.dataset.level = this._level;
       swarmChainBridge.bannerActive = false;
       swarmChainBridge.subCallActive = false;
@@ -453,7 +461,6 @@ export const swarmJuiceHud = {
     if (dom.root.dataset.arena !== run.arenaId) dom.root.dataset.arena = run.arenaId || '';
 
     const simNow = Number.isFinite(st.simTime) ? st.simTime : 0;
-    const step = Math.max(0, Number(dt) || 0);
 
     // --- the announcer ------------------------------------------------------------
     const activeCall = this._calls[0];
@@ -540,17 +547,12 @@ export const swarmJuiceHud = {
       } else {
         setHidden(dom.tally, false);
         this._text(dom.tallyTitle, `Round ${this._clear.wave} clear`);
-        this._clear.rows.forEach((row, i) => {
-          const node = dom.tallyRows[i];
-          if (!node) return;
-          const on = age >= i * TALLY_ROW_STAGGER_S;
-          setHidden(node, !on);
-          if (on) this._text(node, `${row.label}  ${row.value}`);
-        });
-        // A shorter clear than the last one must not leave its old tail rows on the glass:
-        // that is how 'BEST CHAIN' printed twice under two different rounds.
-        for (let i = this._clear.rows.length; i < dom.tallyRows.length; i++) {
-          setHidden(dom.tallyRows[i], true);
+        const rows = this._clear.rows;
+        for (let i = 0; i < dom.tallyRows.length; i++) {
+          const row = rows[i];
+          const on = !!row && age >= i * TALLY_ROW_STAGGER_S;
+          setHidden(dom.tallyRows[i], !on);
+          if (on) this._text(dom.tallyRows[i], `${row.label}  ${row.value}`);
         }
         const lineReady = !firstClear || age >= Math.max(1, this._clear.rows.length) * TALLY_ROW_STAGGER_S;
         const kiln = lineReady && this._clear.kiln;
@@ -564,29 +566,30 @@ export const swarmJuiceHud = {
       this._text(dom.tallyTitle, `Round ${run.wave || 1}`);
       // The title already names the round; a repeated row was a second 'Round N', and a chain is
       // a count, not a multiplier (DEMO-SWARM-UX-2).
-      const rows = [];
-      if (this._chainBest > 0) rows.push(`Best chain  ${this._chainBest}`);
-      dom.tallyRows.forEach((node, i) => {
-        setHidden(node, i >= rows.length);
-        if (rows[i]) this._text(node, rows[i]);
-      });
+      for (let i = 0; i < dom.tallyRows.length; i++) {
+        const on = i === 0 && this._chainBest > 0;
+        setHidden(dom.tallyRows[i], !on);
+        if (on) this._text(dom.tallyRows[i], `Best chain  ${this._chainBest}`);
+      }
     } else {
       setHidden(dom.tally, true);
     }
-    void step; void reduced;
 
     // --- the mastery stamp (a once-ever first; top-centre with the other beats) ---
     this._glassHeld = bannerOwnsTop || !!teaching;
     if (this._glassHeld && this._stamp) { this._cutStamp(simNow); this._word = null; }
     this._advanceStamp(simNow);
-    if (arcadeEffectsLevel(st.settings) === 'off') this._clearImpactPopups();
-    else this._paintImpactPopups(worldNowFor(st), reduced);
+    if (this._haul || this._popups.length || this._impactPending.length) {
+      if (level === 'off') this._clearImpactPopups();
+      else this._paintImpactPopups(worldNowFor(st), reduced);
+    }
     // After the words at the hits: one of them may just have taken the glass from it.
     const showStamp = !beat && !this._glassHeld && level !== 'off' && !!this._stamp;
     setHidden(dom.stamp, !showStamp);
     if (showStamp) this._text(dom.stamp, this._stamp.text);
     this._placePraise(dom, showStamp ? this._stamp : subCallActive && this._calls[0]);
-    this._paintChampionPlate(st);
+    if (level === 'off') setHidden(dom.championPlate, true);
+    else this._paintChampionPlate(st);
     this._freight?.update(bannerOwnsTop || !!this._stamp || this._popups.some(p => p.kind !== 'score'), dom.championPlate.parentNode, this._haul);
   },
 
@@ -602,33 +605,25 @@ export const swarmJuiceHud = {
     const dom = this._dom;
     const plate = dom && dom.championPlate;
     if (!plate) return;
-    const hide = () => setHidden(plate, true);
-    const run = st && st.run;
-    const live = !!(run && run.kind === 'survival' && run.phase !== 'inactive' && isSwarmRuleset(run.ruleset));
-    if (!live || st.mode !== 'flight' || (st.ui && st.ui.docked)
-      || arcadeEffectsLevel(st.settings) === 'off') { hide(); return; }
     const project = this.helpers?.worldToScreen;
-    const champion = liveChampionNameplate(st);
-    const entity = champion && champion.entity;
-    if (!entity || !project || !entity.pos
-      || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) { hide(); return; }
+    const champion = project && liveChampionNameplate(st);
+    const entity = champion?.entity;
+    if (!entity?.pos
+      || !Number.isFinite(entity.pos.x) || !Number.isFinite(entity.pos.z)) return setHidden(plate, true);
     _world.x = entity.pos.x; _world.y = 0; _world.z = entity.pos.z;
     const screen = project(_world, _screen);
     const onScreen = screen && screen.onScreen !== false
       && Number.isFinite(screen.x) && Number.isFinite(screen.y);
-    if (!onScreen) { hide(); return; }
-    if (this._championPlateText !== champion.label) {
-      this._championPlateText = champion.label;
-      plate.textContent = champion.label;
-    }
+    if (!onScreen) return setHidden(plate, true);
+    setText(plate, champion.label);
     const x = Math.round(screen.x);
     const y = Math.round(screen.y) - 12;
-    const transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
-    if (plate._sfChampionTransform !== transform) {
-      plate._sfChampionTransform = transform;
-      plate.style.transform = transform;
+    if (plate._championX !== x || plate._championY !== y) {
+      plate._championX = x;
+      plate._championY = y;
+      plate.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
     }
-    if (plate.style.opacity !== '1') plate.style.opacity = '1';
+    setStyle(plate, 'opacity', '1');
     setHidden(plate, false);
   },
 
@@ -646,6 +641,7 @@ export const swarmJuiceHud = {
     this._impactPending.length = keep;
     const project = this.helpers?.worldToScreen;
     if (!project || !this._popups.length) return;
+    let anyVisible = false;
     for (const p of this._popups) {
       _world.x = p.pos.x; _world.z = p.pos.z;
       const screen = project(_world, _screen);
@@ -654,6 +650,7 @@ export const swarmJuiceHud = {
         && Number.isFinite(screen.x) && Number.isFinite(screen.y);
       setHidden(p.node, !onScreen);
       if (!onScreen) continue;
+      anyVisible = true;
       p.entry.x = screen.x; p.entry.y = screen.y;
       const age = Math.max(0, now - p.atS) / IMPACT_POPUP_LIFE_S;
       p.lineY = Math.round(screen.y - (reduced ? 0 : 22 * age));
@@ -663,6 +660,7 @@ export const swarmJuiceHud = {
         p.node.style.opacity = String(opacity);
       }
     }
+    if (!anyVisible) return;
     const blocks = this._wordBlocks(project);
     const view = this._dom?.root?.ownerDocument?.defaultView;
     const width = view?.innerWidth || Infinity;
@@ -774,22 +772,26 @@ export const swarmJuiceHud = {
     seatWord(word, x, y - h / 2, half, h, blocks, HAUL_EDGE, width, height, false);
     blocks.length = 0;
     // `translate`, not `transform`: the stamp scales about the word's own middle.
-    node.style.translate = `${Math.round(word.x - half)}px ${word.y}px`;
+    setStyle(node, 'translate', `${Math.round(word.x - half)}px ${word.y}px`);
   },
 
   _placePraise(dom, item) {
     const view = dom.root.ownerDocument?.defaultView;
     if (!item || !view || !this.helpers?.worldToScreen) {
-      if (dom.col.style.left) dom.col.style.left = dom.col.style.top = dom.col.style.visibility = '';
+      if (dom.col.style.left) {
+        setStyle(dom.col, 'left', '');
+        setStyle(dom.col, 'top', '');
+        setStyle(dom.col, 'visibility', '');
+      }
       return;
     }
     const blocks = this._wordBlocks(this.helpers.worldToScreen);
     const { innerWidth: w, innerHeight: h } = view;
     const half = Math.min(w / 2 - 12, item.text.length * 10 + 16);
     const fits = seatWord(item, w * .21, 62, half, 30, blocks, 12, w, h, true);
-    dom.col.style.left = item.x + 'px';
-    dom.col.style.top = item.y + 'px';
-    dom.col.style.visibility = fits ? '' : 'hidden';
+    setStyle(dom.col, 'left', item.x + 'px');
+    setStyle(dom.col, 'top', item.y + 'px');
+    setStyle(dom.col, 'visibility', fits ? '' : 'hidden');
     blocks.length = 0;
   },
 
@@ -835,7 +837,9 @@ export const swarmJuiceHud = {
     this._calls = [];
     this._cutStamp(now);
     this._dropHaulWord();
-    for (const p of this._popups.slice()) if (p.kind !== 'score') this._removeImpactPopup(p);
+    for (let i = this._popups.length - 1; i >= 0; i--) {
+      if (this._popups[i].kind !== 'score') this._removeImpactPopup(this._popups[i]);
+    }
     return true;
   },
 
@@ -900,7 +904,8 @@ export const swarmJuiceHud = {
   _showImpactPopup(popup) {
     if (this._haul) return; // the charge stands alone
     // A first is said by its stamp. While the glass is held no stamp can be struck, so the word says it.
-    const first = popup.deed && [this._stamp, ...this._stampQueue].find((s) => s && STAMP_DEED[s.id] === popup.deed);
+    const first = popup.deed && (STAMP_DEED[this._stamp?.id] === popup.deed
+      ? this._stamp : this._stampQueue.find(s => STAMP_DEED[s.id] === popup.deed));
     if (first && !this._glassHeld) return;
     if (popup.kind !== 'score' && popup.kind !== 'hero' && !this._onGlass(popup.pos)) return;
     if (popup.kind !== 'score'
@@ -908,8 +913,9 @@ export const swarmJuiceHud = {
     const priority = popup.kind === 'score' ? FT_PRIORITY.status : FT_PRIORITY.earned;
     const adm = floatLedger.admit({ text: popup.text, priority, mergeable: false });
     if (adm.action !== 'new') return;
-    const node = this._popupPool.find((n) => !this._popups.some((p) => p.node === n));
+    const node = this._popupPool.find(n => !n._swOccupied);
     if (!node) { floatLedger.release(adm.entry); return; }
+    node._swOccupied = true;
     node.textContent = popup.text;
     node.dataset.cause = popup.cause;
     node.dataset.kind = popup.kind;
@@ -930,13 +936,17 @@ export const swarmJuiceHud = {
   },
 
   _removeImpactPopup(popup) {
-    this._popups.splice(this._popups.indexOf(popup), 1);
+    const index = this._popups.indexOf(popup);
+    if (index === -1) return;
+    this._popups.splice(index, 1);
+    popup.node._swOccupied = false;
     setHidden(popup.node, true);
     floatLedger.release(popup.entry);
   },
 
   _clearImpactPopups() {
     for (const p of this._popups || []) {
+      p.node._swOccupied = false;
       setHidden(p.node, true);
       floatLedger.release(p.entry);
     }
@@ -1107,7 +1117,7 @@ export const swarmJuiceHud = {
   _hide() {
     yieldRoundPlate(this._dom, false);
     seatAdventureInstruction(this._dom, false);
-    if (this._dom && this._dom.root) this._dom.root.hidden = true;
+    setHidden(this._dom?.root, true);
     this._releaseStageBanner();
     swarmChainBridge.bannerActive = false;
     swarmChainBridge.subCallActive = false;

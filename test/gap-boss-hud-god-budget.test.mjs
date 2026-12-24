@@ -224,7 +224,7 @@ function bossRound(t, doctrineId) {
   survivalHud.init({ state, bus });
   const view = () => {
     survivalHud.update(1 / 60, state);
-    return survivalHud._swarmView;
+    return survivalHud.swarmRunView(state);
   };
   return { state, registry, bus, player, boss, view };
 }
