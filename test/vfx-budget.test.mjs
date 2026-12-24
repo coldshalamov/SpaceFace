@@ -81,6 +81,31 @@ test('SparkField streams only births on both sides of the ring, retaining spans 
   sparks.dispose();
 });
 
+test('SparkField retires wrapped tails at full quality and keeps future births and hidden rows', () => {
+  const sparks = new SparkField(new THREE.Scene(), { capacity: VFX_BUDGET.sparkMaxInstances + 2 });
+  const p = sparkSpec();
+  for (let i = 0; i < sparks.capacity; i++) sparks.emit(p);
+  sparks.update(0.1);
+  assert.equal(sparks.geometry.instanceCount, sparks.capacity);
+  sparks.update(0.1, { budgetActive: true });
+  assert.equal(sparks.geometry.instanceCount, VFX_BUDGET.sparkMaxInstances);
+  sparks.update(0.1, { budgetActive: false });
+  assert.equal(sparks.geometry.instanceCount, sparks.capacity);
+  p.birth = 0.4;
+  sparks.emit(p);
+  p.birth = 0.8;
+  sparks.emit(p);
+  sparks.update(0.6);
+  assert.equal(sparks.geometry.instanceCount, 2, 'only the wrapped prefix and its future birth remain');
+  const version = sparks.stream.version;
+  sparks.update(0.2);
+  assert.equal(sparks.geometry.instanceCount, sparks.capacity, 'a clock rewind can reveal the tail');
+  sparks.update(1);
+  assert.equal(sparks.geometry.instanceCount, 2);
+  assert.equal(sparks.stream.version, version, 'no reupload for time or count changes');
+  sparks.dispose();
+});
+
 test('SparkField trims dead tail and caps active ring and puff/glow overdraw under vfxBudget', () => {
   const scene = new THREE.Scene();
   const sparks = new SparkField(scene);
