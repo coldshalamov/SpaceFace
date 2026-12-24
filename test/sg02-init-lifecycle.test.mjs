@@ -28,7 +28,6 @@ function boot() {
   const sim = createSimulation({ seed: 260926, bus, systems: [physics] });
   const { state } = sim;
   state.mode = 'flight';
-  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
   const player = sim.spawn({
     type: 'ship', team: 0, pos: { x: 0, z: 0 }, radius: 12, mass: 24,
     hull: 100, hullMax: 100, collides: true,
@@ -82,16 +81,17 @@ test('a discarded init releases the slot so the authority re-initializes', async
   phys._updateSg02DynamicAuthority(0, state);
   const init = phys._sg02Init;
   assert.ok(init, 'update must start async bring-up');
-  // The backend flag flickers off before bring-up resolves: the arriving owner is discarded.
-  state.settings.gameplay.physicsBackend = 'custom';
+  // The initiating world is superseded before async bring-up resolves.
+  const current = phys.helpers.nativeWorldCurrent;
+  phys.helpers.nativeWorldCurrent = () => false;
   await init;
-  assert.equal(phys._sg02, null);
+  assert.ok(phys._sg02 === null, 'discard the superseded world without exposing its bodies');
   assert.equal(phys._sg02Init, null,
     'a discarded init must free the slot — a settled promise here pinned flight forever (D26)');
 
-  state.settings.gameplay.physicsBackend = 'rapier-dynamic';
+  phys.helpers.nativeWorldCurrent = current;
   sim.step(SIM_DT);
-  assert.ok(phys._sg02Init, 'the authority must re-initialize once the backend returns');
+  assert.ok(phys._sg02Init, 'the authority must re-initialize once the world is current');
   await phys._sg02Init;
   assert.ok(phys._sg02, 'the retried bring-up must deliver a live owner');
   for (let i = 0; i < 3; i++) {

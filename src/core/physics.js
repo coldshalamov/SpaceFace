@@ -214,6 +214,18 @@ export function removePhysicsChaosControlBody(owner) {
   return true;
 }
 
+const IDLE_BODY_DIAGNOSTICS = Object.freeze({
+  sg02Ready: false, sg02Bodies: 0, sg02DynamicBodies: 0, sg02Attachments: 0,
+  sg02SyncMode: 'none', sg02SyncFullEntities: 0, sg02SyncStaticEntities: 0, sg02SyncDynamicEntities: 0,
+});
+
+function unsubscribePhysics(host) {
+  const offs = host._unsubs;
+  if (!offs) return;
+  for (const off of offs) if (typeof off === 'function') off();
+  offs.length = 0;
+}
+
 export const physics = {
   name: 'physics',
   // The snapshot payload is a freshly allocated plain object (base64 string + handle map);
@@ -270,7 +282,7 @@ export const physics = {
     this._authoritativeStepReceipt = null;
     // Test seam: replaces the authority factory (a rejecting stub reproduces a failed Rapier init).
     this._sg02OwnerFactory = null;
-    this._clearSg02Stall(true);
+    this._clearSg02Stall();
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
     this._nativeRestoreDeferred = false;
@@ -278,12 +290,10 @@ export const physics = {
     this._nativeRestoreLease = null;
     this._sg02CombatPhysics = createDeferredSg02CombatPhysicsPort(this);
     if (ctx.helpers && !ctx.helpers.combatPhysics) ctx.helpers.combatPhysics = this._sg02CombatPhysics;
+    // Reinitialization owns the same cleanup as destruction, including a switch to no bus.
+    unsubscribePhysics(this);
     if (this.bus && typeof this.bus.on === 'function') {
-      // Re-init on a live bus must drop the stale handlers first — otherwise every
-      // save:loaded / newGame / sector:exit fires once per past registration.
-      const offs = this._unsubs || (this._unsubs = []);
-      for (const off of offs) if (typeof off === 'function') off();
-      offs.length = 0;
+      const offs = this._unsubs ??= [];
       offs.push(this.bus.on('save:loaded', () => { clearPhysicalEffects(this.state); this._resetSg02AfterLoad(); }));
       offs.push(this.bus.on('game:newGame', () => {
         if (this._nativeRestoreLease) this.cancelRestore();
@@ -315,14 +325,7 @@ export const physics = {
       set ccdBodies(value) { ccdBodyCount = value; },
       rapierContacts: 0,
       rapierEvents: 0,
-      sg02Ready: false,
-      sg02Bodies: 0,
-      sg02DynamicBodies: 0,
-      sg02Attachments: 0,
-      sg02SyncMode: 'none',
-      sg02SyncFullEntities: 0,
-      sg02SyncStaticEntities: 0,
-      sg02SyncDynamicEntities: 0,
+      ...IDLE_BODY_DIAGNOSTICS,
       sweptShipContacts: 0,
       sweptProjectileHits: 0,
       nearMissReceipts: 0,
@@ -345,10 +348,7 @@ export const physics = {
   destroy() {
     if (this._nativeRestoreLease) this.cancelRestore();
     this._authoritativeStepReceipt = null;
-    if (Array.isArray(this._unsubs)) {
-      for (const off of this._unsubs) if (typeof off === 'function') off();
-      this._unsubs.length = 0;
-    }
+    unsubscribePhysics(this);
   },
 
   update(dt, state) {
@@ -463,7 +463,6 @@ export const physics = {
   hasCompletedAuthoritativeStep(state, tick) {
     const receipt = this._authoritativeStepReceipt;
     return !!receipt && receipt.state === state && receipt.tick === tick
-      && usesSg02DynamicAuthority(state)
       && this._nativeStepCurrent(state, receipt.owner, receipt.world, receipt.epoch, receipt.tail, tick);
   },
 
@@ -525,30 +524,21 @@ export const physics = {
       && owner.orchardAuthorityAvailable();
   },
 
-  readOrchardFramePose(entity) {
-    const state = this.state, owner = this._sg02, world = owner?.world;
-    const life = entity?.occupantGeneration, entities = state?.entities;
-    const current = () => this.state === state && this._sg02 === owner && owner?.world === world
-      && isCurrentOrchardPoseReader(state, this) && state.entities === entities && entities?.get(entity?.id) === entity
-      && entity?.occupantGeneration === life && !this._nativeRestorePending && !this._nativeRestoreDeferred
-      && !owner?._pendingNativeRebuilds?.size && owner?.orchardAuthorityAvailable() && this._diag.sg02Ready === true && usesSg02DynamicAuthority(state);
-    try {
-      if (!owner || !entity || !current()) return null;
-      const pose = owner.readOrchardFramePose(entity);
-      return current() ? pose : null;
-    } catch (_) { return null; }
-  },
+  readOrchardFramePose(entity) { return this._readOrchardBody(entity, false); },
+  readOrchardPodReady(entity) { return this._readOrchardBody(entity, true); },
 
-  readOrchardPodReady(entity) {
+  // A native read may cross a restore or entity replacement. Both readers
+  // must still own the same body on return.
+  _readOrchardBody(entity, pod) {
     const state = this.state, owner = this._sg02, world = owner?.world;
     const life = entity?.occupantGeneration, entities = state?.entities;
     const current = () => this.state === state && this._sg02 === owner && owner?.world === world
       && isCurrentOrchardPoseReader(state, this) && state.entities === entities && entities?.get(entity?.id) === entity
       && entity?.occupantGeneration === life && !this._nativeRestorePending && !this._nativeRestoreDeferred
-      && !owner?._pendingNativeRebuilds?.size && owner?.orchardAuthorityAvailable() && this._diag.sg02Ready === true && usesSg02DynamicAuthority(state);
+      && !owner?._pendingNativeRebuilds?.size && owner?.orchardAuthorityAvailable() && this._diag.sg02Ready === true;
     try {
       if (!owner || !entity || !current()) return null;
-      const pose = owner.readOrchardPodReady(entity,state);
+      const pose = pod ? owner.readOrchardPodReady(entity, state) : owner.readOrchardFramePose(entity);
       return current() ? pose : null;
     } catch (_) { return null; }
   },
@@ -596,12 +586,18 @@ export const physics = {
   // before autosave capture or visual admission. No clock/polling or second restore loop.
   completeRestore(options = {}) {
     if (this._nativeRestoreLease) return;
-    const boundary=ORCHARD_COLD_RESTORE_BOUNDARIES.get(this);ORCHARD_COLD_RESTORE_BOUNDARIES.delete(this);
-    const cold=!!boundary && boundary.state===this.state && boundary.payload===this._pendingSg02Snapshot && this._nativeRestorePending && this._nativeRestoreDeferred;
-    this._nativeRestoreDeferred = false;
-    this._nativeRestoreContext = cold?options:null;
-    this._nativeRestorePending = true;
+    this._beginNativeRestore(options);
     if (this._sg02) this._finishNativeRestore();
+  },
+
+  _beginNativeRestore(options) {
+    const boundary = ORCHARD_COLD_RESTORE_BOUNDARIES.get(this);
+    ORCHARD_COLD_RESTORE_BOUNDARIES.delete(this);
+    const cold = boundary && boundary.state === this.state && boundary.payload === this._pendingSg02Snapshot
+      && this._nativeRestorePending && this._nativeRestoreDeferred;
+    this._nativeRestoreDeferred = false;
+    this._nativeRestoreContext = cold ? options : null;
+    this._nativeRestorePending = true;
   },
 
   cancelRestore() {
@@ -620,11 +616,7 @@ export const physics = {
   // batches bodies under syncFromEntitiesSteps and commits atomically.
   *completeRestoreSteps(options = {}) {
     if (this._nativeRestoreLease) return 'superseded';
-    const boundary=ORCHARD_COLD_RESTORE_BOUNDARIES.get(this);ORCHARD_COLD_RESTORE_BOUNDARIES.delete(this);
-    const cold=!!boundary && boundary.state===this.state && boundary.payload===this._pendingSg02Snapshot && this._nativeRestorePending && this._nativeRestoreDeferred;
-    this._nativeRestoreDeferred = false;
-    this._nativeRestoreContext = cold?options:null;
-    this._nativeRestorePending = true;
+    this._beginNativeRestore(options);
     if (!this._sg02) return false;
     return yield* this._driveNativeRestoreSteps();
   },
@@ -642,38 +634,57 @@ export const physics = {
     }
   },
 
-  *_finishNativeRestoreSteps(lease) {
+  // Reconcile and commit once for both callers. The immediate path never yields
+  // or takes a lease. The paced path verifies its lease after every pause.
+  *_finishNativeRestoreSteps(lease, paced = true) {
     const live = () => this._sg02 && this._nativeRestorePending && !this._nativeRestoreDeferred;
     if (!live()) return false;
     const state = this.state;
     const payload = this._pendingSg02Snapshot;
     const restoreTick = state.tick;
-    const restoreContext=this._nativeRestoreContext,context=restoreContext || {},owner=this._sg02,epoch=this._sg02Token;
+    const owner = this._sg02, restoreContext = this._nativeRestoreContext;
+    const context = restoreContext || {};
     const restoreIdRemap = context.entityIdRemap || state.sessionEntityIdRemap;
-    const retainedCells=[['state',state],['_sg02',owner],['_sg02Token',epoch],['_nativeRestoreContext',restoreContext],['_pendingSg02Snapshot',payload],['_nativeRestorePending',true],['_nativeRestoreDeferred',false]];
-    const current=()=>this._nativeRestoreLease===lease && retainedCells.every(([key,value])=>{const d=Object.getOwnPropertyDescriptor(this,key);return d && 'value' in d && d.value===value;});
-    if(restoreContext!==null && !bodyRestore.contextCurrent(restoreContext)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
+    const retainedCells = [
+      ['state', state], ['_sg02', owner], ['_sg02Token', this._sg02Token],
+      ['_nativeRestoreContext', restoreContext], ['_pendingSg02Snapshot', payload],
+      ['_nativeRestorePending', true], ['_nativeRestoreDeferred', false],
+    ];
+    const current = () => (!paced || this._nativeRestoreLease === lease) && retainedCells.every(([key, value]) => {
+      const field = Object.getOwnPropertyDescriptor(this, key);
+      return field && 'value' in field && field.value === value;
+    });
+    if (restoreContext !== null && !bodyRestore.contextCurrent(restoreContext)) {
+      this._diag.rapierReady = this._diag.sg02Ready = false;
+      return false;
+    }
     resetActivityRuntimeForRestore(state);
-    yield 'native-restore-activity-reset';
-    if (!live() || !current()) return 'superseded';
+    if (paced) {
+      yield 'native-restore-activity-reset';
+      if (!live() || !current()) return 'superseded';
+    }
     reconcileMachineryBeforePhysics(state);
-    yield 'native-restore-machinery-reconciled';
-    if (!live() || !current()) return 'superseded';
+    if (paced) {
+      yield 'native-restore-machinery-reconciled';
+      if (!live() || !current()) return 'superseded';
+    }
     reconcileLatchBeforePhysics(state);
-    yield 'native-restore-latch-reconciled';
-    if (!live() || !current()) return 'superseded';
+    if (paced) {
+      yield 'native-restore-latch-reconciled';
+      if (!live() || !current()) return 'superseded';
+    }
     const activity = ensureActivityClassified(state);
     const entities = activity ? [...activity.physicsStatics, ...activity.physicsDynamics] : state.entityList;
-    if(!current())return 'superseded';
-    // Match the synchronous restore: recoil selects the body type and saved pose
+    if (!current()) return 'superseded';
+    // Recoil selects the body type and saved pose
     // before native adoption or fallback rebuild claims the regenerated entities.
     applyAnchoredRecoil(this._pendingAnchoredRecoil, entities, state);
     this._pendingAnchoredRecoil = null;
-    if(!current())return 'superseded';
+    if (!current()) return 'superseded';
     const orchardRestoreInputs = bodyRestore.capture(restoreContext, state, entities, this, ORCHARD_RESTORE_CAPABILITIES.get(this));
     if (orchardRestoreInputs === false) { this._diag.rapierReady = false; this._diag.sg02Ready = false; return false; }
     // The one load path: Rapier is rebuilt from the entities and the saved body records are applied to it.
-    for (const step of owner.rebuildWorldFromEntitiesSteps(entities, {
+    const inputs = {
       frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
       floorLaw: resolveArenaFloorLaw(state),
       bodyRecords: payload, bodyRecordsTick: restoreTick,
@@ -683,12 +694,15 @@ export const physics = {
       orchardRestoreInputs,
       orchardColdRestore:this._nativeRestoreContext!==null,
       orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
-    })) {
-      yield step;
-      // Closing the staged iterator disposes its scratch world before it can commit.
-      if (!current()) return 'superseded';
-    }
-    if(!current())return 'superseded';
+    };
+    if (paced) {
+      for (const step of owner.rebuildWorldFromEntitiesSteps(entities, inputs)) {
+        yield step;
+        // Closing the staged iterator disposes its scratch world before it can commit.
+        if (!current()) return 'superseded';
+      }
+    } else owner.rebuildWorldFromEntities(entities, inputs);
+    if (!current()) return 'superseded';
     owner.reseedWorldPoseBindings?.();
     this._pendingSg02Snapshot = null;
     this._nativeRestorePending = false;
@@ -711,50 +725,7 @@ export const physics = {
       for (const step of this._driveNativeRestoreSteps()) onStage(step ?? 'roster-chunk');
       return !this._nativeRestorePending;
     }
-    const state = this.state;
-    const payload = this._pendingSg02Snapshot;
-    const restoreTick = state.tick;
-    const restoreContext=this._nativeRestoreContext,context=restoreContext || {},owner=this._sg02,epoch=this._sg02Token;
-    const restoreIdRemap = context.entityIdRemap || state.sessionEntityIdRemap;
-    const retainedCells=[['state',state],['_sg02',owner],['_sg02Token',epoch],['_nativeRestoreContext',restoreContext],['_pendingSg02Snapshot',payload],['_nativeRestorePending',true],['_nativeRestoreDeferred',false]];
-    const current=()=>retainedCells.every(([key,value])=>{const d=Object.getOwnPropertyDescriptor(this,key);return d && 'value' in d && d.value===value;});
-    if(restoreContext!==null && !bodyRestore.contextCurrent(restoreContext)){this._diag.rapierReady=false;this._diag.sg02Ready=false;return false;}
-    resetActivityRuntimeForRestore(state);
-    reconcileMachineryBeforePhysics(state);
-    reconcileLatchBeforePhysics(state);
-    const activity = ensureActivityClassified(state);
-    const entities = activity ? [...activity.physicsStatics, ...activity.physicsDynamics] : state.entityList;
-    if(!current())return false;
-    // Recoil must be on the body spec before adoption claims handles or a rebuild picks
-    // the kinematic body type; its rest pose is the regenerated spawn, not the saved pose.
-    applyAnchoredRecoil(this._pendingAnchoredRecoil, entities, state);
-    this._pendingAnchoredRecoil = null;
-    if(!current())return false;
-    const orchardRestoreInputs = bodyRestore.capture(restoreContext, state, entities, this, ORCHARD_RESTORE_CAPABILITIES.get(this));
-    if (orchardRestoreInputs === false) { this._diag.rapierReady = false; this._diag.sg02Ready = false; return false; }
-    this._sg02.rebuildWorldFromEntities(entities, {
-      frameOrigin: worldFrameOrigin(state), frameOriginSeq: worldFrameOriginSeq(state),
-      floorLaw: resolveArenaFloorLaw(state),
-      bodyRecords: payload, bodyRecordsTick: restoreTick,
-      bodyRecordsCurrent: () => current() && state.tick === restoreTick
-        && (context.entityIdRemap || state.sessionEntityIdRemap) === restoreIdRemap,
-      entityIdRemap: restoreIdRemap,
-      orchardRestoreInputs,
-      orchardColdRestore:this._nativeRestoreContext!==null,
-      orchardFiniteState:this._nativeRestoreContext!==null?state:undefined,
-    });
-    if(!current())return false;
-    this._sg02.reseedWorldPoseBindings?.();
-    this._pendingSg02Snapshot = null;
-    this._nativeRestorePending = false;
-    this._nativeRestoreContext = null;
-    // Same boundary promise as the stepped twin: a committed restore answers reads at the
-    // saved pose. Refusals above keep the pair fail-closed.
-    this._diag.rapierReady = true;
-    this._diag.sg02Ready = true;
-    if (!state.physicsRuntime) state.physicsRuntime = {};
-    state.physicsRuntime.nativeRestore = nativeRestoreReceipt(payload, context);
-    return true;
+    return this._finishNativeRestoreSteps(null, false).next().value === true;
   },
 
   async prepareBackend(state, options = {}) {
@@ -1047,14 +1018,7 @@ export const physics = {
 
     if (!this._sg02) {
       this._diag.rapierReady = false;
-      this._diag.sg02Ready = false;
-      this._diag.sg02Bodies = 0;
-      this._diag.sg02DynamicBodies = 0;
-      this._diag.sg02Attachments = 0;
-      this._diag.sg02SyncMode = 'none';
-      this._diag.sg02SyncFullEntities = 0;
-      this._diag.sg02SyncStaticEntities = 0;
-      this._diag.sg02SyncDynamicEntities = 0;
+      Object.assign(this._diag, IDLE_BODY_DIAGNOSTICS);
       this._noteSg02Unavailable(state);
       return;
     }
@@ -1292,9 +1256,7 @@ export const physics = {
 
   _resetSg02AfterLoad() {
     const state = this.state;
-    if (!usesSg02DynamicAuthority(state)) {
-      this._disableSg02DynamicAuthority();
-    } else if (!this._nativeRestoreDeferred) {
+    if (!this._nativeRestoreDeferred) {
       this.completeRestore({ entityIdRemap: state.sessionEntityIdRemap });
     }
     // Entity restore rebuilds station/gate objects while UI docking alerts were cleared by the
@@ -1402,18 +1364,16 @@ export const physics = {
         stalledMs: Math.round(perfNow() - this._sg02StallNotifiedAt),
       });
     }
-    this._clearSg02Stall(true);
+    this._clearSg02Stall();
   },
 
-  _clearSg02Stall(includingLatch) {
+  _clearSg02Stall() {
     this._sg02StallSince = -1;
     this._sg02StallSeenAt = 0;
     this._sg02StallTicks = 0;
-    if (includingLatch) {
-      this._sg02StallNotified = false;
-      this._sg02StallNotifiedAt = 0;
-      this._sg02StallRejected = false;
-    }
+    this._sg02StallNotified = false;
+    this._sg02StallNotifiedAt = 0;
+    this._sg02StallRejected = false;
   },
 
   _disableSg02DynamicAuthority() {
@@ -1421,19 +1381,12 @@ export const physics = {
     if (this._sg02 || this._sg02Init) this._sg02Token++;
     this._sg02DiagnosticsOwner = null;
     // A teardown (load boundary, backend change) ends the episode being timed; a fresh one starts.
-    this._clearSg02Stall(true);
+    this._clearSg02Stall();
     if (this._sg02 && typeof this._sg02.dispose === 'function') this._sg02.dispose();
     this._sg02 = null;
     this._sg02Init = null;
     this._sg02InitArmedAt = 0;
-    this._diag.sg02Ready = false;
-    this._diag.sg02Bodies = 0;
-    this._diag.sg02DynamicBodies = 0;
-    this._diag.sg02Attachments = 0;
-    this._diag.sg02SyncMode = 'none';
-    this._diag.sg02SyncFullEntities = 0;
-    this._diag.sg02SyncStaticEntities = 0;
-    this._diag.sg02SyncDynamicEntities = 0;
+    Object.assign(this._diag, IDLE_BODY_DIAGNOSTICS);
   },
 
   _reconcileCombatPhysicsBeforeStep() {
@@ -1996,8 +1949,6 @@ export const physics = {
 
 };
 
-function usesSg02DynamicAuthority() { return true; }
-
 /**
  * Contact-receipt body resolution: solver bodies that are not entities (solid dressing rows)
  * still owe their contact receipts an impact event, so fall back to the dressing table.
@@ -2220,37 +2171,16 @@ function createDeferredSg02CombatPhysicsPort(host) {
       }
       return runtime.applyImpulse(input);
     },
-    settlePassiveBody(input) {
-      const runtime = owner();
-      return runtime ? runtime.settlePassiveBody(input) : false;
-    },
-    applyTorqueImpulse(input) {
-      const runtime = owner();
-      return runtime ? runtime.applyTorqueImpulse(input) : false;
-    },
-    createAttachment(input, targetToAdmit) {
-      const runtime = owner();
-      return runtime ? runtime.createAttachment(input, targetToAdmit) : false;
-    },
-    setAttachmentReel(input) {
-      const runtime = owner();
-      return runtime ? runtime.setAttachmentReel(input) : false;
-    },
-    cutAttachment(input) {
-      const runtime = owner();
-      return runtime ? runtime.cutAttachment(input) : false;
-    },
+    settlePassiveBody(input) { return owner()?.settlePassiveBody(input) ?? false; },
+    applyTorqueImpulse(input) { return owner()?.applyTorqueImpulse(input) ?? false; },
+    createAttachment(input, targetToAdmit) { return owner()?.createAttachment(input, targetToAdmit) ?? false; },
+    setAttachmentReel(input) { return owner()?.setAttachmentReel(input) ?? false; },
+    cutAttachment(input) { return owner()?.cutAttachment(input) ?? false; },
     sweepFloorBody(out, entity, start, end, radius) {
       return owner()?.sweepFloorBody(out, entity, start, end, radius) ?? false;
     },
-    sampleSolidContacts(entityId, options) {
-      const runtime = owner();
-      return runtime ? runtime.sampleSolidContacts(entityId, options) : [];
-    },
-    getAttachmentTelemetry(input) {
-      const runtime = owner();
-      return runtime ? runtime.getAttachmentTelemetry(input) : null;
-    },
+    sampleSolidContacts(entityId, options) { return owner()?.sampleSolidContacts(entityId, options) ?? []; },
+    getAttachmentTelemetry(input) { return owner()?.getAttachmentTelemetry(input) ?? null; },
   });
 }
 

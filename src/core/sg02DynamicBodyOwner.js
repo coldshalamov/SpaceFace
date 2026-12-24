@@ -2201,8 +2201,6 @@ export class Sg02DynamicBodyOwner {
     if (candidateMaterial.ghost) return posX;
     const candidateGroups = computeCollisionGroups(candidateEntity, candidateSpec, candidateMaterial);
     if (candidateGroups === 0) return posX;
-    const candidateFilter = candidateGroups & 0xffff;
-    const candidateDynamic = candidateSpec && candidateSpec.dynamic === true;
     // Eligible partner windows, built from one full scan: every filter in _notePartner except the
     // position tests is nudge-invariant, so the ladder only re-tests the +x window overlap.
     // The ladder only ever walks +x to posX + NUDGE*MAX, and posZ is constant, so a partner can
@@ -2228,11 +2226,10 @@ export class Sg02DynamicBodyOwner {
     if (!query.hit) { partners.length = 0; return posX; }
     partners.sort((a, b) => (a.x - a.reach) - (b.x - b.reach));
     posX += COINCIDENT_SPAWN_NUDGE;
+    // Each nudge moves right. Once a partner is behind the entire band
+    // it cannot overlap a later position on this ladder.
+    let lo = 0;
     for (let attempts = 1; attempts < COINCIDENT_SPAWN_MAX_NUDGES; attempts++) {
-      // Sorted by (x - reach); the ladder only walks +x, so a two-pointer window covers
-      // every partner whose canReach square could still contain posX. The |posZ - z| test
-      // completes the square bound — both halves together equal canReachCoincidentWindow.
-      let lo = 0;
       while (lo < partners.length && partners[lo].x + partners[lo].reach < posX) lo++;
       let coincident = false;
       for (let j = lo; j < partners.length; j++) {
@@ -3422,13 +3419,6 @@ function collisionPairsForm(entityA, specA, entityB, specB) {
   return (memberA & (groupsB & 0xffff)) !== 0 && (memberB & (groupsA & 0xffff)) !== 0;
 }
 
-// The degenerate narrow-phase window for one collider, captured in body-local planar terms.
-// A capsule's hazard is its whole spine segment: a partner centre within the band around the
-// segment leaves EPA without a unique closest feature, and the Package D solver detonates on
-// the residual overlap (Package D measured it detonating even at the cap-centre boundary, so
-// the window extends COINCIDENT_SPAWN_AXIAL_EPS past each end). Balls, cuboids, and offset
-// primitives degenerate only about their own centre — the halfLen-0 special case that matches
-// the original measured ±~1.5-2 WU concentric window.
 // Compose the original proxy's local orientation with the wall's XZ yaw.
 // A capsule can tilt off the Y axis, so the full quaternion matters.
 function mountOnRoom(desc, yaw, x, z) {
@@ -3440,22 +3430,7 @@ function mountOnRoom(desc, yaw, x, z) {
     z: w * q.z - y * q.x, w: w * q.w - y * q.y });
 }
 
-function canReachCoincidentWindow(spines, dx, dz) {
-  if (!spines?.length) return true; // preserve the existing point fallback
-  const distance = Math.max(Math.abs(dx), Math.abs(dz));
-  for (const spine of spines) {
-    // An axis-aligned bound of the rotated offset, spine and its two margins.
-    // Read current offsets because authored articulation can change them.
-    const reach = Math.abs(spine.ox) + Math.abs(spine.oz) + spine.halfLen
-      + COINCIDENT_SPAWN_AXIAL_EPS + COINCIDENT_SPAWN_BAND;
-    if (!(distance > reach)) return true;
-  }
-  return false;
-}
-
-// Square half-extent a partner can possibly reach, matching canReachCoincidentWindow's
-// max(|dx|,|dz|) bound: the largest spine reach, or Infinity for spine-less records whose
-// fallback never early-outs. Used by the sorted partner index in _resolveCoincidentSpawnSlot.
+// Conservative XZ bound for the entire nudge ladder, including articulated offsets.
 function coincidentPartnerReach(rec) {
   const spines = rec && rec.coincidentSpines;
   if (!spines || !spines.length) return Infinity;
