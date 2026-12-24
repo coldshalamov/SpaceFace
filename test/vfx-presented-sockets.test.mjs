@@ -169,6 +169,24 @@ test('presented socket table builds once per update and exposes socket poses', (
   }
 });
 
+test('only the control roles in use read sockets, once per presented frame', () => {
+  const o = makeHarness();
+  try {
+    const reads = [];
+    o.system._queryBodySockets = (entity, role) => { reads.push(role); return []; };
+    const row = o.system._buildPresentedSockets(0).rowFor(o.player.id);
+    const port = row.controlPose('rcs-bow-port');
+    assert.equal(port.present, false);
+    assert.ok(row.controlPose('rcs-bow-port') === port);
+    assert.deepEqual(reads, ['rcs-bow-port']);
+    row.controlPose('retro-starboard');
+    assert.deepEqual(reads, ['rcs-bow-port', 'retro-starboard']);
+    o.system._buildPresentedSockets(0);
+    row.controlPose('rcs-bow-port');
+    assert.equal(reads.length, 3, 'a new picture invalidates the earlier role');
+  } finally { o.system.destroy(); }
+});
+
 test('a spawned ship resolves its engine profile once and refreshes on life/loadout change', () => {
   const o = makeHarness();
   try {

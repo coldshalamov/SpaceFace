@@ -237,7 +237,7 @@ test('luminous velocity ribbons honor flash, motion, quality, and engine-trail s
   assert.equal(trail.getMesh().visible, false, 'low quality does not leave stale high-quality ribbon geometry');
 });
 
-test('dense fleets keep ribbon owners and full NPC history rebuilds bounded', () => {
+test('dense fleets reserve the selected ribbon and update only the live end between samples', () => {
   const scene = new THREE.Scene();
   const player = {
     id: 1, type: 'ship', alive: true, radius: 12, rot: 0,
@@ -252,7 +252,7 @@ test('dense fleets keep ribbon owners and full NPC history rebuilds bounded', ()
       alive: true,
       radius: 24,
       rot: 0,
-      pos: { x: 2400 + i * 3, z: 40 },
+      pos: { x: i === RIBBON_NPC_OWNER_CAP * 3 - 1 ? 24000 : 40 + i * 3, z: 40 },
       vel: { x: 60, z: 0 },
       maxSpeed: 120,
       flags: {},
@@ -274,7 +274,6 @@ test('dense fleets keep ribbon owners and full NPC history rebuilds bounded', ()
   };
   const system = Object.create(vfx);
   system.init({ state, bus: createBus(), helpers: {} });
-  system._trailTierFor = (e, ctx) => (e.id === ctx.targetId ? 'full' : 'reduced');
 
   const frames = 12;
   for (let frame = 0; frame < frames; frame++) {
@@ -286,81 +285,42 @@ test('dense fleets keep ribbon owners and full NPC history rebuilds bounded', ()
     system._updateRibbonTrails(1 / 60);
   }
 
-  let rebuildsBeforeRepeatedToken = 0;
-  for (const [id, trail] of system._ribbonTrails) {
-    if (id !== player.id && id !== state.player.targetId) {
-      rebuildsBeforeRepeatedToken += trail.inspect().fullRebuildCount;
-    }
-  }
-  for (let i = 0; i < entityList.length; i++) entityList[i].pos.x += entityList[i].vel.x / 120;
+  assert.equal(system._ribbonTrails.has(player.id), false, 'the player has a dedicated wake');
+  assert.equal(system._ribbonTrails.size, RIBBON_NPC_OWNER_CAP);
+  assert.ok(system._ribbonTrails.has(state.player.targetId),
+    'a selected target outside the table still claims the reserved slot');
+  const batch = system._ribbonTrails.get(state.player.targetId).getMesh().geometry;
+  const { position, aTrailUv } = batch.attributes;
+  const before = position.array.slice();
+  position.clearUpdateRanges();
+  aTrailUv.clearUpdateRanges();
+  for (const e of entityList) e.pos.x += e.vel.x / 120;
   system._updateRibbonTrails(1 / 120);
-  let rebuildsAfterRepeatedToken = 0;
+  assert.equal(aTrailUv.updateRanges.length, 0, 'no history sample or taper change between ticks');
+  assert.equal(position.updateRanges.length, 1, 'all live ends share one driver call');
+  let end = 0;
   for (const [id, trail] of system._ribbonTrails) {
-    if (id !== player.id && id !== state.player.targetId) {
-      rebuildsAfterRepeatedToken += trail.inspect().fullRebuildCount;
-    }
-  }
-  assert.equal(rebuildsAfterRepeatedToken, rebuildsBeforeRepeatedToken,
-    'a high-refresh display frame sharing the same trail tick must not repeat full NPC uploads');
-
-  assert.equal(system._ribbonTrails.has(player.id), false,
-    'the player never enters _ribbonTrails');
-  assert.ok(system._ribbonTrails.size <= RIBBON_NPC_OWNER_CAP,
-    `dense fleet created ${system._ribbonTrails.size} ribbons above the NPC cap`);
-  let npcOwners = 0;
-  let headSyncs = 0;
-  for (const [id, trail] of system._ribbonTrails) {
-    if (id === player.id) continue;
-    npcOwners++;
     const stats = trail.inspect();
-    assert.equal(stats.capacity, 24, 'NPC ribbon capacity must remain fixed');
-    if (id === state.player.targetId) {
-      assert.ok(stats.fullRebuildCount > Math.ceil(frames / 3),
-        'the selected target must retain full-rate presentation inside the fixed owner budget');
-    } else {
-      assert.ok(stats.fullRebuildCount <= Math.ceil(frames / 3),
-        `reduced NPC ${id} rebuilt full history ${stats.fullRebuildCount} times in ${frames} frames`);
-      const geo = trail.getMesh().geometry;
-      if (trail.getMesh().name === 'SF_RibbonTrailBatch') {
-        // Shared-buffer parity: the cadence contract is still a two-vertex head upload, now
-        // coalesced into the fleet buffer's single dirty span. Drive one lane's sync in
-        // isolation and the published span must be exactly its own head pair — 24 bytes at
-        // the lane's slot offset, not the whole pooled buffer.
-        geo.attributes.position.updateRanges.length = 0;
-        assert.equal(trail.syncHead(0.7, 0.2, 1.5, 1.5), true);
-        const range = geo.attributes.position.updateRanges[0];
-        const slotBase = stats.slot * stats.capacity * 2;
-        assert.equal(range && range.start, slotBase * 3,
-          `batched NPC ${id} head sync must publish at its own slot offset`);
-        assert.equal(range && range.count, 6,
-          `batched NPC ${id} must publish a two-vertex partial upload on repeated trail ticks`);
-        assert.equal(range.count * Float32Array.BYTES_PER_ELEMENT, 24,
-          `batched NPC ${id} head upload must remain 24 bytes`);
-      } else {
-        const range = geo.attributes.position.updateRanges[0];
-        assert.equal(range && range.count, 6,
-          `cadenced NPC ${id} must publish a two-vertex partial upload on repeated trail ticks`);
-        assert.equal(range.count * Float32Array.BYTES_PER_ELEMENT, 24,
-          `cadenced NPC ${id} head upload must remain 24 bytes`);
-      }
+    assert.equal(stats.capacity, 24);
+    assert.ok(stats.fullRebuildCount > Math.ceil(frames / 3), 'the live tier keeps full-rate motion');
+    const start = stats.slot * stats.capacity * 6;
+    end = Math.max(end, start + 12);
+    for (let i = start + 12; i < start + stats.capacity * 6; i++) {
+      assert.equal(position.array[i], before[i], 'committed history stays put');
     }
-    headSyncs += stats.headSyncCount;
     const entity = state.entities.get(id);
     const positions = trail.getMesh().geometry.attributes.position.array;
     const headBase = trail.getMesh().name === 'SF_RibbonTrailBatch'
       ? stats.slot * stats.capacity * 6
       : 0;
     const headX = (positions[headBase] + positions[headBase + 3]) * 0.5;
-    const expectedNozzleX = entity.pos.x - entity.radius * 0.88;
+    const expectedNozzleX = Math.fround(entity.pos.x - entity.radius * 0.88);
     assert.ok(Math.abs(headX - expectedNozzleX) < 5e-4,
-      `cadenced NPC ${id} head ${headX} detached from live nozzle ${expectedNozzleX}`);
+      `NPC ${id} head ${headX} detached from live nozzle ${expectedNozzleX}`);
   }
-  assert.equal(npcOwners, RIBBON_NPC_OWNER_CAP,
-    'dense fleet must retain exactly the bounded NPC presentation budget');
-  assert.ok(system._ribbonTrails.has(state.player.targetId),
-    'a late-list selected target must claim the reserved high-fidelity NPC slot');
-  assert.ok(headSyncs > 0,
-    'cadence-reduced NPC ribbons must use cheap live-head synchronization between rebuilds');
+  const range = position.updateRanges[0];
+  assert.equal(range.start + range.count, end, 'the last slot publishes just the two moving pairs');
+  system.destroy();
 });
 
 test('Massline accessibility freezes rapid motion/pulses while retaining a steady structural read', () => {

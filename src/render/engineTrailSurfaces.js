@@ -621,7 +621,6 @@ function createRibbonLane(sink) {
   let renderedCount = 0;
   let fullRebuildCount = 0;
   let headSyncCount = 0;
-  let lastCadenceToken = null;
   // INF-047 — retirement clock (render-clock seconds, -1 = earning). Set by retire(),
   // cancelled by any new sample. While set, rebuild() fades the committed wake by age
   // alone and releases it once fully aged; positions are never touched.
@@ -727,7 +726,6 @@ function createRibbonLane(sink) {
     ownerIdentity = owner ?? null;
     sink.setDrawnPairs(0, renderedCount);
     renderedCount = 0;
-    lastCadenceToken = null;
     sink.setVisible(false);
   };
 
@@ -740,7 +738,6 @@ function createRibbonLane(sink) {
     lastUvCount = -1;
     sink.setDrawnPairs(0, renderedCount);
     renderedCount = 0;
-    lastCadenceToken = null;
     sink.setVisible(false);
   };
 
@@ -859,11 +856,6 @@ function createRibbonLane(sink) {
       markPairs('position', 0, 1);
       markPairs('aTrailNormal', 0, 1);
       headSyncCount++;
-      return true;
-    },
-    claimCadence(token) {
-      if (lastCadenceToken === token) return false;
-      lastCadenceToken = token;
       return true;
     },
     rebuild(opacity, scroll, time, radiance) {
@@ -1190,7 +1182,7 @@ export function createRibbonTrailBatch(scene, options = {}) {
     liveCount: 0,
     /**
      * Check out one ribbon lane. Returns the shared lane API (follow/rebuild/syncHead/
-     * retire/clear/reproject/claimCadence/inspect/getMesh/getMaterial/dispose — the
+     * retire/clear/reproject/inspect/getMesh/getMaterial/dispose — the
      * createRibbonTrail contract) or null when every slot is occupied.
      */
     acquire(colorCss, baseWidth) {
