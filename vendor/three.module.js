@@ -41,6 +41,10 @@
  *  - canFilterExactTargetDrawables, renderExactTargetDrawables, projectObject
  *    exactTargetDrawables/pruneBranches, __sfExactTargetTouch: src/render/openingGpuAdmission.js.
  * Projection and quad pass
+ *  - projectMesh shares the world-space sphere centre with the depth key.
+ *  - sfMatrixUpload keeps one float32 upload cache per linked matrix uniform.
+ *  - sfStockDraw: adjacent opaque draws can reuse material state during settled
+ *    flight. Any hook or guarded draw breaks the run. VAOs and poses stay per draw.
  *  - Static group projection reuses leaf rows from staticChildMatrices.js and repairs
  *    changed bindings while the native walk checks layers, visibility and descendants.
  *  - renderQuadPass (W140 F-A): fullscreen post quad without the render() prelude.
@@ -5617,12 +5621,6 @@ const emptyCubeTexture = /*@__PURE__*/ new CubeTexture();
 const arrayCacheF32 = [];
 const arrayCacheI32 = [];
 
-// Float32Array caches used for uploading Matrix uniforms
-
-const mat4array = new Float32Array( 16 );
-const mat3array = new Float32Array( 9 );
-const mat2array = new Float32Array( 4 );
-
 // Flattening for arrays of vectors and matrices
 
 function flatten( array, nBlocks, blockSize ) {
@@ -5826,84 +5824,48 @@ function setValueV4f( gl, v ) {
 
 // Single matrix (from flat array or THREE.MatrixN)
 
-function setValueM2( gl, v ) {
+// SpaceFace: compare in WebGL's own precision, then write the changed
+// suffix straight into the upload buffer. A shared scratch array requires
+// a second copy per draw and double-only changes cannot affect a shader.
+function sfMatrixUpload( uniform, value ) {
 
-	const cache = this.cache;
-	const elements = v.elements;
+	const values = value.elements ?? value;
+	const n = values.length;
+	let data = uniform.cache;
+	let i = 0;
+	if ( data.length === n ) {
 
-	if ( elements === undefined ) {
-
-		if ( arraysEqual( cache, v ) ) return;
-
-		gl.uniformMatrix2fv( this.addr, false, v );
-
-		copyArray( cache, v );
+		while ( i < n && data[ i ] === Math.fround( values[ i ] ) ) i ++;
+		if ( i === n ) return null;
 
 	} else {
 
-		if ( arraysEqual( cache, elements ) ) return;
-
-		mat2array.set( elements );
-
-		gl.uniformMatrix2fv( this.addr, false, mat2array );
-
-		copyArray( cache, elements );
+		data = uniform.cache = new Float32Array( n );
 
 	}
+	for ( ; i < n; i ++ ) data[ i ] = values[ i ];
+	return data;
+
+}
+
+function setValueM2( gl, v ) {
+
+	const data = sfMatrixUpload( this, v );
+	if ( data ) gl.uniformMatrix2fv( this.addr, false, data );
 
 }
 
 function setValueM3( gl, v ) {
 
-	const cache = this.cache;
-	const elements = v.elements;
-
-	if ( elements === undefined ) {
-
-		if ( arraysEqual( cache, v ) ) return;
-
-		gl.uniformMatrix3fv( this.addr, false, v );
-
-		copyArray( cache, v );
-
-	} else {
-
-		if ( arraysEqual( cache, elements ) ) return;
-
-		mat3array.set( elements );
-
-		gl.uniformMatrix3fv( this.addr, false, mat3array );
-
-		copyArray( cache, elements );
-
-	}
+	const data = sfMatrixUpload( this, v );
+	if ( data ) gl.uniformMatrix3fv( this.addr, false, data );
 
 }
 
 function setValueM4( gl, v ) {
 
-	const cache = this.cache;
-	const elements = v.elements;
-
-	if ( elements === undefined ) {
-
-		if ( arraysEqual( cache, v ) ) return;
-
-		gl.uniformMatrix4fv( this.addr, false, v );
-
-		copyArray( cache, v );
-
-	} else {
-
-		if ( arraysEqual( cache, elements ) ) return;
-
-		mat4array.set( elements );
-
-		gl.uniformMatrix4fv( this.addr, false, mat4array );
-
-		copyArray( cache, elements );
-
-	}
+	const data = sfMatrixUpload( this, v );
+	if ( data ) gl.uniformMatrix4fv( this.addr, false, data );
 
 }
 
@@ -18582,20 +18544,44 @@ class WebGLRenderer {
 		let _sfRenderSerial = 0;
 
 		// Foundry Tap admission can require an already-prepared program before drawing.
-		this.renderBufferDirect = function ( camera, scene, geometry, material, object, group, admitProgram ) {
+		this.renderBufferDirect = function ( camera, scene, geometry, material, object, group, admitProgram, run ) {
 
 			if ( scene === null ) scene = _emptyScene;
 			const frontFaceCW = ( object.isMesh && object.matrixWorld.determinant() < 0 );
-			const program = setProgram( camera, scene, geometry, material, object, admitProgram );
+			const version = material.version;
+			const variant = object.isInstancedMesh ? ( object.instanceColor === null ? 1 : 2 ) : 0;
+			const reuse = run && run.material === material && run.version === version && run.variant === variant &&
+				run.receiveShadow === object.receiveShadow && run.serial === _sfRenderSerial &&
+				run.colorSize === geometry.attributes.color?.itemSize && run.tangent === !! geometry.attributes.tangent;
+			const program = reuse ? run.program : setProgram( camera, scene, geometry, material, object, admitProgram );
 			if ( program === null ) {
 
+				if ( run ) run.material = null;
 				currentRenderList?.refused?.add( object );
 				return false;
 
 			}
 
 			if ( currentRenderList?.refused?.size ) currentRenderList.refused.delete( object );
-			state.setMaterial( material, frontFaceCW );
+			if ( reuse ) uploadObjectMatrices( program.getUniforms(), object, geometry, material );
+			if ( ! reuse || run.frontFaceCW !== frontFaceCW ) state.setMaterial( material, frontFaceCW );
+			if ( run ) {
+
+				run.frontFaceCW = frontFaceCW;
+				if ( ! reuse ) {
+
+					run.material = material;
+					run.version = version;
+					run.variant = variant;
+					run.receiveShadow = object.receiveShadow;
+					run.colorSize = geometry.attributes.color?.itemSize;
+					run.tangent = !! geometry.attributes.tangent;
+					run.program = program;
+					run.serial = _sfRenderSerial;
+
+				}
+
+			}
 
 			let index = geometry.index;
 			let rangeFactor = 1;
@@ -18746,6 +18732,7 @@ class WebGLRenderer {
 		};
 
 		this.renderBufferDirect.spacefaceSelectsPresentedProgram = true;
+		const sfNativeDraw = this.renderBufferDirect;
 
 		this.sfAbandonDeadProgram = function ( program, retireLink = false ) {
 
@@ -19557,36 +19544,38 @@ class WebGLRenderer {
 
 		}
 
-		function projectObjectSortZ( center, matrixWorld ) {
-
-			const x = center.x, y = center.y, z = center.z, w = center.w !== undefined ? center.w : 1;
-			const matrix = matrixWorld.elements;
-			return projectSortZ( _projScreenMatrix.elements,
-				matrix[ 0 ] * x + matrix[ 4 ] * y + matrix[ 8 ] * z + matrix[ 12 ] * w,
-				matrix[ 1 ] * x + matrix[ 5 ] * y + matrix[ 9 ] * z + matrix[ 13 ] * w,
-				matrix[ 2 ] * x + matrix[ 6 ] * y + matrix[ 10 ] * z + matrix[ 14 ] * w,
-				matrix[ 3 ] * x + matrix[ 7 ] * y + matrix[ 11 ] * z + matrix[ 15 ] * w );
-
-		}
+		// SpaceFace: culling and depth ordering use the same transformed
+		// centre. Keep the undivided coordinates for clip-space ordering.
+		const _sfProjectedSphere = { center: new Vector3(), radius: 0 };
 
 		function projectMesh( object, groupOrder, sortObjects, admittedMaterial, covered ) {
 
 			// Empty instance pools can still own children. Only skip their draw.
 			if ( object.isInstancedMesh === true && ! ( object.count > 0 ) ) return;
-			if ( ! covered && object.frustumCulled && ! _frustum.intersectsObject( object ) ) return;
+			const cull = ! covered && object.frustumCulled;
+			if ( cull || sortObjects ) {
+
+				const source = object.boundingSphere !== undefined ? object : object.geometry;
+				if ( source.boundingSphere === null ) source.computeBoundingSphere();
+				const sphere = source.boundingSphere;
+				const { x, y, z } = sphere.center;
+				const m = object.matrixWorld.elements;
+				const wx = m[ 0 ] * x + m[ 4 ] * y + m[ 8 ] * z + m[ 12 ];
+				const wy = m[ 1 ] * x + m[ 5 ] * y + m[ 9 ] * z + m[ 13 ];
+				const wz = m[ 2 ] * x + m[ 6 ] * y + m[ 10 ] * z + m[ 14 ];
+				const w = m[ 3 ] * x + m[ 7 ] * y + m[ 11 ] * z + m[ 15 ];
+				if ( cull ) {
+
+					_sfProjectedSphere.center.set( wx, wy, wz ).multiplyScalar( 1 / w );
+					_sfProjectedSphere.radius = sphere.radius * object.matrixWorld.getMaxScaleOnAxis();
+					if ( ! _frustum.intersectsSphere( _sfProjectedSphere ) ) return;
+
+				}
+				if ( sortObjects ) _projectedZ = projectSortZ( _projScreenMatrix.elements, wx, wy, wz, w );
+
+			}
 			const geometry = objects.update( object );
 			const material = object.material;
-			if ( sortObjects ) {
-				let center;
-				if ( object.boundingSphere !== undefined ) {
-					if ( object.boundingSphere === null ) object.computeBoundingSphere();
-					center = object.boundingSphere.center;
-				} else {
-					if ( geometry.boundingSphere === null ) geometry.computeBoundingSphere();
-					center = geometry.boundingSphere.center;
-				}
-				_projectedZ = projectObjectSortZ( center, object.matrixWorld );
-			}
 			if ( material === admittedMaterial || ! Array.isArray( material ) ) {
 				if ( material.visible ) currentRenderList.push( object, geometry, material, groupOrder, _projectedZ, null );
 			} else {
@@ -20032,9 +20021,26 @@ class WebGLRenderer {
 
 		}
 
+		// SpaceFace: the settled flight list is sorted by material. No callbacks,
+		// object textures or per-object lighting may intervene in a stock run.
+		function sfStockDraw( object, material, geometry ) {
+
+			return object.isMesh && ! object.isBatchedMesh && ! object.isSkinnedMesh && ! object.morphTexture &&
+				! material.transparent && ! material.transmission && ! material.wireframe && ! material.uniformsGroups &&
+				( material.isMeshBasicMaterial || material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) &&
+				! geometry.morphAttributes.position && ! geometry.morphAttributes.normal && ! geometry.morphAttributes.color &&
+				object.onBeforeRender === stockObjectBeforeRender && object.onAfterRender === stockObjectAfterRender &&
+				material.onBeforeCompile === stockMaterialBeforeCompile && material.onBeforeRender === stockMaterialBeforeRender &&
+				material.customProgramCacheKey === stockMaterialProgramCacheKey &&
+				! ( geometry.index && Object.hasOwn( geometry.index, 'onUploadCallback' ) );
+
+		}
+
 		function renderObjects( renderList, scene, camera ) {
 
 			const overrideMaterial = scene.isScene === true ? scene.overrideMaterial : null;
+			const run = _this.__sfRawFlightScene === scene && ! overrideMaterial && ! _clippingEnabled &&
+				! currentRenderState.state.lightProbeGridArray.length && renderList === currentRenderList.opaque ? {} : null;
 
 			for ( let i = 0, l = renderList.length; i < l; i ++ ) {
 
@@ -20051,7 +20057,11 @@ class WebGLRenderer {
 
 				if ( object.layers.test( camera.layers ) ) {
 
-					renderObject( object, scene, camera, geometry, material, group );
+					const stock = run && ( run.material === material || renderList[ i + 1 ]?.material === material ) &&
+						_this.renderBufferDirect === sfNativeDraw && ! _this.__sfUnreadyDrawGuardDepth &&
+						! _this.__sfExactTargetTouch && sfStockDraw( object, material, geometry );
+					if ( run && ! stock ) run.material = null;
+					renderObject( object, scene, camera, geometry, material, group, stock ? run : null );
 
 				}
 
@@ -20059,7 +20069,7 @@ class WebGLRenderer {
 
 		}
 
-		function renderObject( object, scene, camera, geometry, material, group ) {
+		function renderObject( object, scene, camera, geometry, material, group, run ) {
 
 			object.onBeforeRender( _this, scene, camera, geometry, material, group );
 
@@ -20079,6 +20089,10 @@ class WebGLRenderer {
 				_this.renderBufferDirect( camera, scene, geometry, material, object, group );
 
 				material.side = DoubleSide;
+
+			} else if ( run ) {
+
+				sfNativeDraw( camera, scene, geometry, material, object, group, undefined, run );
 
 			} else {
 

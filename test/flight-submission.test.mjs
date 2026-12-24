@@ -543,6 +543,76 @@ test('ships that share one paint each draw with their own lit edge, plates drawn
   renderer.dispose();
 });
 
+test('settled opaque runs keep each pose and break on hooks, shadow changes, layout changes and winding', () => {
+  const { canvas, context } = createContext([
+    { name: 'modelMatrix', type: 0x8b5c, size: 1 },
+    { name: 'normalMatrix', type: 0x8b5b, size: 1 },
+    { name: 'receiveShadow', type: 0x8b56, size: 1 },
+  ]);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 2, .1, 100);
+  camera.position.z = 20;
+  const material = new THREE.MeshLambertMaterial();
+  const geometry = new THREE.PlaneGeometry(0.5, 0.5);
+  const submissions = [];
+  let pose, normal, winding, shadow, stateChanges = 0, hooks = 0;
+  context.uniformMatrix4fv = (_, transpose, data) => { pose = data[12]; };
+  context.uniformMatrix3fv = (_, transpose, data) => { normal = data[0]; };
+  context.uniform1i = (_, value) => { shadow = value; };
+  const setMaterial = renderer.state.setMaterial;
+  renderer.state.setMaterial = (paint, clockwise) => {
+    stateChanges++;
+    winding = clockwise;
+    setMaterial(paint, clockwise);
+  };
+  context.drawElements = () => submissions.push([pose, normal, winding, shadow]);
+  context.drawElementsInstanced = context.drawElements;
+  for (let i = 0; i < 12; i++) {
+    const mesh = i === 10 ? new THREE.InstancedMesh(geometry, material, 1)
+      : new THREE.Mesh(i % 2 ? geometry.clone() : geometry, material);
+    mesh.renderOrder = i;
+    mesh.receiveShadow = i >= 4;
+    mesh.position.x = i;
+    if (i === 6) mesh.scale.x = -1;
+    if (i === 8) mesh.onBeforeRender = () => { hooks++; };
+    scene.add(mesh);
+  }
+  renderer.render(scene, camera);
+  const full = submissions.splice(0);
+  assert.equal(full.length, 12);
+  assert.equal(stateChanges, 12);
+  stateChanges = 0;
+  const guard = createUnreadyDrawableGuard(renderer, { isRevealed: () => true, disarmOnSettle: true });
+  guard.hide(scene);
+  try { renderer.render(scene, camera); } finally { guard.restore(); }
+  assert.deepEqual(submissions, full);
+  assert.equal(hooks, 2);
+  assert.equal(stateChanges, 8, 'one state bind per compatible run, preserving all twelve draws');
+  renderer.dispose();
+});
+
+test('a matrix uniform tracks its uploaded precision through in-place edits and replacement', () => {
+  const { canvas, context } = createContext([{ name: 'basis', type: 0x8b5c, size: 1 }]);
+  const writes = [];
+  context.uniformMatrix4fv = (name, transpose, data) => writes.push([...data]);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const basis = { value: new THREE.Matrix4().makeTranslation(1, 0, 0) };
+  const material = new THREE.ShaderMaterial({ uniforms: { basis } });
+  scene.add(new THREE.Mesh(new THREE.PlaneGeometry(), material));
+  renderer.render(scene, camera);
+  basis.value.elements[12] += Number.EPSILON;
+  renderer.render(scene, camera);
+  basis.value.elements[12] = 2;
+  renderer.render(scene, camera);
+  basis.value = new Float32Array(16);
+  renderer.render(scene, camera);
+  assert.deepEqual(writes.map(row => row[12]), [1, 2, 0]);
+  assert.deepEqual(writes[2], Array(16).fill(0));
+  renderer.dispose();
+});
+
 test('ordinary projection retains fifty rows across append and repairs a swapped resource in place', async () => {
   const { canvas, context } = createContext();
   const renderer = new THREE.WebGLRenderer({ canvas, context });
