@@ -13,6 +13,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { SquadFrameDirector } from '../src/ai/squadFrame.js';
+import { createFodderCohortDirector } from '../src/ai/fodderCohort.js';
 import { SQUAD_RECIPE_INTERCEPTOR_SCISSORS } from '../src/data/squadChoreography.js';
 
 const RECIPE = SQUAD_RECIPE_INTERCEPTOR_SCISSORS;
@@ -40,6 +41,21 @@ function squad(extraMembers = []) {
     targetId: null,
   };
 }
+
+test('a survivor keeps its new flight plan when the previous cohort splits or retires', () => {
+  const director = createFodderCohortDirector({ seed: 42 });
+  const [lead, left, right] = squad().members;
+  const state = { entityList: [lead, left, right], tick: 0 };
+  const step = (...groups) => director.stepAll(++state.tick, 1 / 60, groups, () => null, state);
+  step({ id: 'old', members: [lead, left, right] });
+  step({ id: 'new', members: [lead] }, { id: 'old', members: [left, right] });
+  assert.equal(director.planFor(lead.id)?.squadId, 'new', 'the old wing cannot overwrite a new order');
+  step({ id: 'new', members: [lead, left] });
+  assert.equal(director.planFor(left.id)?.squadId, 'new', 'retiring the old wing cannot clear a new order');
+  assert.equal(director.planFor(right.id), null);
+  step({ id: 'new', members: [lead] });
+  assert.equal(director.planFor(left.id), null, 'an unassigned hull has no drive command');
+});
 
 function run({ killAtTick = null, joinAtTick = null } = {}) {
   const director = new SquadFrameDirector({ seed: 4242 });

@@ -162,7 +162,9 @@ export class FodderCohortDirector {
   _retire(cohortId) {
     const cohort = this.cohorts.get(cohortId);
     if (!cohort) return;
-    for (const id of cohort.members.keys()) this.byEntity.delete(id);
+    for (const id of cohort.members.keys()) {
+      if (this.byEntity.get(id)?.cohortId === cohortId) this.byEntity.delete(id);
+    }
     this.cohorts.delete(cohortId);
   }
 
@@ -1333,6 +1335,12 @@ function publishPlans(director, cohort, recipe, tick) {
   const bound = Math.max(90, (cohort.spacing || recipe.densityTarget) * 2.2);
   const reason = `fodder_cohort:${cohort.recipeId}:${cohort.phase}`;
   for (const rec of cohort.members.values()) {
+    const previous = director.byEntity.get(rec.id);
+    // Vacant slots still affect integrity. The hull may already fly a different group's plan.
+    if (!rec.alive) {
+      if (previous?.cohortId === cohort.id) director.byEntity.delete(rec.id);
+      continue;
+    }
     const plan = memberPlan(cohort, rec, tick, bound, cohort.targetId, reason);
     plan.role = 'fodder';
     plan.socket = plan.token = plan.rejoinTick = null;
@@ -1344,7 +1352,7 @@ function publishPlans(director, cohort, recipe, tick) {
     plan.shapeError = rec.shapeError;
     plan.neighborCount = rec.neighborCount;
     plan.queryMode = cohort.lastCost.queryMode;
-    if (director.byEntity.get(rec.id)?.plan !== plan) director.byEntity.set(rec.id, { cohortId: cohort.id, plan });
+    if (previous?.plan !== plan) director.byEntity.set(rec.id, { cohortId: cohort.id, plan });
   }
 }
 
