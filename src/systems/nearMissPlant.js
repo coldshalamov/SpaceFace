@@ -16,7 +16,7 @@
 
 import { TRAFFIC_PASS_TUNING, predictTrafficPass, trafficPassSwerve } from './trafficPass.js';
 import { occupantGenerationOf } from '../core/entity.js';
-import { isShipDisabled, isSurvivalCohort, stationIdentity } from './traffic.js';
+import { isShipDisabled, isSurvivalCohort, reactionRole } from './trafficReactionRole.js';
 
 export const NEAR_MISS_PLANT_EVENT = 'traffic:nearMissPlant';
 export const NEAR_MISS_FLASH_EVENT = 'traffic:nearMissFlash';
@@ -54,20 +54,8 @@ export function isNearMissPlantEligible(entity, rec = null, state = null) {
   if (ai.pirate === true || ai.lawful === true || ai.hostile === true) return false;
   if (entity.team === 1 || data.isHostile === true) return false;
 
-  const role = String(
-    (rec && rec.role)
-    || data.trafficRole
-    || data.jobKind
-    || data.role
-    || ai.role
-    || ai.archetype
-    || ''
-  ).toLowerCase();
-
-  if (role.includes('patrol') || role.includes('police') || role.includes('security') || role.includes('customs')) {
-    return false;
-  }
-
+  const role = reactionRole(data, rec, true);
+  if (role.patrol || role.customs) return false;
   if (isSurvivalCohort(entity)) return false;
   if (isShipDisabled(entity, state)) return false;
 

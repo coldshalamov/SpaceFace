@@ -21,7 +21,7 @@ import { TRAFFIC_PASS_TUNING, predictTrafficPass, trafficPassSwerve } from './tr
 import { occupantGenerationOf } from '../core/entity.js';
 import { bubblesFor } from '../data/stationBubbles.js';
 import { laneHornClassForRole, laneHornCueFor, clampLaneHornStep } from '../data/laneHorns.js';
-import { isShipDisabled, isSurvivalCohort, stationIdentity } from './traffic.js';
+import { isShipDisabled, isSurvivalCohort, stationIdentity } from './trafficReactionRole.js';
 
 export const NEAR_MISS_EVENT = 'traffic:nearMiss';
 

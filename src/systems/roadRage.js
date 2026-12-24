@@ -11,6 +11,8 @@
 // Deterministic: uses state.simTime for timing and state.rng for any variance.
 // Preserves single intent writer: mixed into traffic.js so traffic owns the civilian's intent.
 
+import { isRoadCivilian as isCivilianShip } from './trafficReactionRole.js';
+export { isCivilianShip };
 import { occupantGenerationOf } from '../core/entity.js';
 import { HITSTUN_IMPULSE_EVENT } from '../combat/impulseKernel.js';
 import { requestTrafficReaction, releaseTrafficReaction } from './trafficReactionLease.js';
@@ -28,35 +30,6 @@ export const ROAD_RAGE_TUNING = Object.freeze({
 function finite(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
-}
-
-const CIVILIAN_ROLES = new Set([
-  'hauler', 'courier', 'miner', 'trader', 'tourist', 'tug',
-  'ore_carrier', 'prospector', 'civilian', 'fleeing_trader',
-]);
-
-/**
- * "Civilian" means a non-hostile, non-police, non-player ship.
- */
-export function isCivilianShip(entity) {
-  if (!entity || entity.type !== 'ship' || entity.alive === false) return false;
-  const data = entity.data || {};
-  const ai = data.ai || {};
-
-  // Non-police / non-lawful:
-  if (ai.lawful === true) return false;
-  const role = String(data.trafficRole || data.role || data.presentationRole || ai.role || ai.archetype || '').toLowerCase();
-  if (role.includes('patrol') || role.includes('police') || role.includes('security')) return false;
-
-  // Non-hostile:
-  if (entity.team === 1 || ai.hostile === true || data.isHostile === true) return false;
-
-  // Civilian:
-  if (entity.team === 2 || ai.spawnContext === 'convoy_civilian') return true;
-  for (const word of CIVILIAN_ROLES) {
-    if (role.includes(word)) return true;
-  }
-  return false;
 }
 
 // A gun hit, a bomb blast, a hull-grip hold, a tether share or a gravity well also publish a

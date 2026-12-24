@@ -11,7 +11,7 @@
 // Deterministic: uses state.simTime only. No wall time or ambient randomness.
 // Preserves single intent writer: mixed into traffic.js as tailgaterOps.
 
-import { reactionRole } from './trafficReactionRole.js';
+import { reactionRole, isShipDisabled } from './trafficReactionRole.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { requestTrafficReaction, releaseTrafficReaction } from './trafficReactionLease.js';
 
@@ -88,16 +88,6 @@ export function isHaulerLoaded(entity, rec = null) {
   return Number(data.cargoUnits) > 0 || Number(data.cargoAmount) > 0;
 }
 
-function isEntityDisabled(entity) {
-  if (!entity || entity.alive === false) return true;
-  const data = entity.data || {};
-  if (data.disabled || data.derelict || data.engineDead || data.deadInWater || data.surrendered) return true;
-  if (entity.flags && (entity.flags.disabled || entity.flags.derelict)) return true;
-  if (data.hp != null && data.maxHp && data.hp <= data.maxHp * 0.25) return true;
-  if (entity.hull != null && entity.hullMax && entity.hull <= entity.hullMax * 0.25) return true;
-  return false;
-}
-
 /**
  * Returns true if the entity is a valid civilian loaded hauler eligible to tailgate.
  */
@@ -109,7 +99,7 @@ export function isLoadedHauler(entity, rec = null, state = null) {
   if (data.tethered || (entity.flags && entity.flags.tethered) || data.npcTowedByJobId != null) return false;
   if (data.ai && (data.ai.pirate === true || data.ai.lawful === true)) return false;
   if (data.runCohort === 'survival') return false;
-  return reactionRole(data, rec, true).tailgater && !isEntityDisabled(entity) && isHaulerLoaded(entity, rec);
+  return reactionRole(data, rec, true).tailgater && !isShipDisabled(entity) && isHaulerLoaded(entity, rec);
 }
 
 /**

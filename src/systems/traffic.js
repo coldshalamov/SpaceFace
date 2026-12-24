@@ -1,4 +1,6 @@
 import { routeIntentSlot, submitRouteIntent } from './aiPorts.js';
+import { stationIdentity } from './trafficReactionRole.js';
+export { isShipDisabled, isSurvivalCohort, stationIdentity } from './trafficReactionRole.js';
 import { entityIndexMarked } from '../core/entityIndexRead.js';
 import { CERES_CAUSAL_CHAIN_EVENT } from '../contracts/trafficEvents.js';
 import { occupantGenerationOf } from '../core/entity.js';
@@ -531,21 +533,6 @@ const CERES_LAW_RESPONSE_WASP_FITTINGS = Object.freeze(
   fittingsFromDefaultModules('ship_wasp', ['wpn_pulse_laser_s']),
 );
 const ASTEROID_BY_ID = new Map(ASTEROIDS.map((def) => [def.id, def]));
-
-export function isShipDisabled(entity, state = null) {
-  if (!entity || entity.alive === false || entity.type !== 'ship') return false;
-  const data = entity.data || {};
-  if (data.disabled || data.derelict || data.engineDead || data.deadInWater || data.surrendered) return true;
-  if (entity.flags && (entity.flags.disabled || entity.flags.derelict)) return true;
-  if (data.hp != null && data.maxHp && data.hp <= data.maxHp * 0.25) return true;
-  if (entity.hull != null && entity.hullMax && entity.hull <= entity.hullMax * 0.25) return true;
-  const combat = (state && state.combat) || null;
-  const runtime = combat && combat.entities && combat.entities[String(entity.id)];
-  const drive = runtime && runtime.subsystems && runtime.subsystems.subsystem_drive;
-  if (drive && (drive.destroyed === true || drive.effectiveDisabled === true)) return true;
-  return false;
-}
-
 
 // Causal traffic roles (spec §12.1). Each role is a distinct, READABLE behavior — not a combat-AI
 // skin. The hull + speed + archetype encode the role's identity; the update loop encodes its
@@ -5006,13 +4993,6 @@ export function industryHaulerEligible(rec, entity) {
   return role === 'hauler' || data.jobKind === 'hauler';
 }
 
-export function stationIdentity(station) {
-  if (!station) return null;
-  const data = station.data || {};
-  const id = data.stationId || data.id || station.id;
-  return id == null ? null : String(id);
-}
-
 export function dominantAsteroidCommodity(asteroid) {
   const data = asteroid && asteroid.data || {};
   if (typeof data.commodityId === 'string' && data.commodityId) return data.commodityId;
@@ -5068,10 +5048,6 @@ export function entityPos(entity) {
   const z = Number(pos && pos.z);
   if (!Number.isFinite(x) || !Number.isFinite(z)) return null;
   return pos;
-}
-
-export function isSurvivalCohort(entity) {
-  return !!(entity && entity.data && entity.data.runCohort === 'survival');
 }
 
 function needsPriorityCourier(owner, roster) {

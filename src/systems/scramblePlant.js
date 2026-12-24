@@ -23,6 +23,8 @@
 //   Thief drop:  "Take it! I'm out!"                  (4 words)
 //   Owner thanks:"Much obliged! You saved my haul."   (6 words)
 
+import { isCivilianShip, isEntityDisabled } from './trafficReactionRole.js';
+export { isCivilianShip, isEntityDisabled };
 import { occupantGenerationOf } from '../core/entity.js';
 import { queryLane, queryTypes } from '../core/entityQuery.js';
 import { plantWalkOrder } from './plantEntityViews.js';
@@ -64,41 +66,6 @@ const TEARDOWN_DESTROY_REASONS = new Set(['save_restore', 'run_reset', 'sector_t
 function finite(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
-}
-
-const CIVILIAN_ROLES = new Set([
-  'hauler', 'courier', 'miner', 'trader', 'tourist', 'tug',
-  'ore_carrier', 'prospector', 'civilian', 'fleeing_trader',
-  'shuttle', 'salvor', 'tender', 'sweeper',
-]);
-
-/** True when the entity is an eligible civilian ship (not law, not hostile). */
-export function isCivilianShip(entity) {
-  if (!entity || entity.type !== 'ship' || entity.alive === false) return false;
-  const data = entity.data || {};
-  const ai = data.ai || {};
-  if (ai.lawful === true) return false;
-  const role = String(
-    data.trafficRole || data.role || data.presentationRole || ai.role || ai.archetype || '',
-  ).toLowerCase();
-  if (role.includes('patrol') || role.includes('police') || role.includes('security') || role.includes('customs')) {
-    return false;
-  }
-  if (entity.team === 1 || ai.hostile === true || data.isHostile === true) return false;
-  if (entity.team === 2 || ai.spawnContext === 'convoy_civilian') return true;
-  for (const word of CIVILIAN_ROLES) {
-    if (role.includes(word)) return true;
-  }
-  return false;
-}
-
-export function isEntityDisabled(entity) {
-  if (!entity || entity.alive === false) return true;
-  const data = entity.data || {};
-  if (data.disabled || data.derelict || data.engineDead || data.deadInWater || data.surrendered) return true;
-  if (entity.flags && (entity.flags.disabled || entity.flags.derelict)) return true;
-  if (data.hp != null && data.maxHp && data.hp <= data.maxHp * 0.25) return true;
-  return false;
 }
 
 /**
