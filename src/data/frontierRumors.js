@@ -4,6 +4,11 @@
 // an approximate global_v1 search circle. World owns purchased/resolved records; bar and map code
 // consume the pure offer/read helpers here.
 
+import { TETHYS_BLACK_MARKET_DISCOVERY, TETHYS_BLACK_MARKET_RUN, hasTethysBlackMarketAccess } from './tethysBlackMarket.js';
+export {
+  TETHYS_BLACK_MARKET_DISCOVERY, TETHYS_BLACK_MARKET_RUN, tethysBlackMarketRun,
+  hasTethysBlackMarketAccess,
+} from './tethysBlackMarket.js';
 import { ashCacheAccessRecord } from '../story/campaign47a/ashCacheAccess.js';
 import { playerBearingLetter } from '../core/playerCompass.js';
 import { hash32 } from '../core/rng.js';
@@ -74,54 +79,8 @@ export const AUTHORED_DOCK_RUMORS = Object.freeze({
   station_customs: 'Weigh-and-release runs the whole junction through our clamp — every hull pays its second on the line, no exceptions we admit to. The witness desk buys clean testimony about what the breakaway yard drops when it thinks the clamp is looking away. Clean means clean; the clamp remembers every hull it ever held.',
 });
 
-// PQ-048.11: this is a remembered physical discovery, not a new contact or mission authority.
-// World owns its acquired -> contacted transition after scanner investigation of the existing buoy.
-export const TETHYS_BLACK_MARKET_DISCOVERY = Object.freeze({
-  rumorId: 'frontier-rumor:station_tethys:tethys-black-market',
-  stationId: 'station_tethys',
-  sectorId: 'sector_tethys_junction',
-  poiId: 'poi_blackmkt',
-  contactId: 'quiet:tethys-black-market',
-  opportunityType: 'heist_intercept',
-});
-
-export const TETHYS_BLACK_MARKET_RUN = Object.freeze({
-  runId: 'tethys:pallas-entrance:1',
-  parcelId: 'tethys:pallas-entrance:parcel',
-  scannerId: 'tethys:pallas-entrance:customs',
-  receiverId: 'tethys:pallas-entrance:receiver',
-  sectorId: 'sector_pallas_drift',
-  stationId: 'station_smuggler',
-  commodityId: 'cmdty_narcotics',
-  amount: 8,
-});
-
-export function tethysBlackMarketRun(state) {
-  const record = state?.world?.frontierRumors?.byId?.[TETHYS_BLACK_MARKET_DISCOVERY.rumorId];
-  return record?.phase === 'contacted' && record.contactId === TETHYS_BLACK_MARKET_DISCOVERY.contactId
-    ? record.entranceRun || null : null;
-}
-
-export function hasTethysBlackMarketAccess(state) {
-  const run = tethysBlackMarketRun(state);
-  return run?.runId === TETHYS_BLACK_MARKET_RUN.runId && run.phase === 'delivered';
-}
-
-/**
- * The full berth-admission contract for a station RECORD (or a derived info record —
- * either carries id + the resolved floor): every structural refusal `dockDenyReason`
- * reads on a record must hold false, standing must clear the dock gate's own minimum,
- * AND every dynamic access rule must hold. Today the only dynamic rule is the
- * Smuggler's Den entrance run — world.js stamps `dockDeny: 'private'` on that berth
- * until the parcel lands, so any picker that names a dock from catalog data must make
- * the same read or it writes a contract the world cannot settle. The record-level
- * flags mirror the live gate's so a future authored `private`/`quarantine` record is
- * refused here before the entity ever spawns.
- *
- * @param {object} st    station record or station-info record
- * @param {number} rep   pilot standing with the station's resolved faction
- * @param {object} state live game state (may be null; treats access as unearned)
- */
+// The offer and docking checks use the same commissioned berth, standing,
+// Tethys parcel and unpaid-fine rules. A missing state grants no earned access.
 export function stationBerthAdmits(st, rep, state) {
   st = ashCacheAccessRecord(state, st);
   return !!st

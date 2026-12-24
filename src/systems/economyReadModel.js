@@ -4,7 +4,7 @@ import { traderFeeScale, traderServiceScale, traderVolumeBuyScale, traderVolumeS
 import { ECONOMY_BALANCE as BALANCE } from '../data/economyDerived.js';
 import { stationInfo, toleratesContraband } from '../economy/stationMarketProfile.js';
 import { normalizedTradeQuantity, settleCredits, commodityStandingMultipliers } from '../economy/economyMath.js';
-import { hasTethysBlackMarketAccess, TETHYS_BLACK_MARKET_RUN } from '../data/frontierRumors.js';
+import { hasTethysBlackMarketAccess, TETHYS_BLACK_MARKET_RUN } from '../data/tethysBlackMarket.js';
 import { liveStationConditions, stationServiceMult, stationTradeMultParts, fuelTankBuyMult } from '../economy/stationConditions.js';
 import { RECIPES } from '../data/mining.js';
 import { reservedCargoQuantity, sellableCargoQuantity, slotFitFor } from './cargo.js';

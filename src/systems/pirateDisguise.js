@@ -44,7 +44,7 @@ import {
 import { cargoIdentityOf } from '../data/cargoIdentity.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isJettisonedCargoPod } from './lootShards.js';
-import { hasTethysBlackMarketAccess, TETHYS_BLACK_MARKET_RUN } from '../data/frontierRumors.js';
+import { hasTethysBlackMarketAccess, TETHYS_BLACK_MARKET_RUN } from '../data/tethysBlackMarket.js';
 import {
   forEachLivingWorldActor,
   indexedShipLikeScan,

@@ -51,7 +51,7 @@ import { averageBoundedPrice, normalizedTradeQuantity } from '../economy/economy
 import { resourceIntent, restoreResourceWork, serializeResourceWork } from '../economy/economyResources.js';
 import { createEconomyPulse, recordEconomyPulse, recordEconomyCash, restoreEconomyPulse, economyPulseReport } from '../economy/economyPulse.js';
 import { presenceServiceForStation } from '../data/factionPresence.js';
-import { hasTethysBlackMarketAccess, TETHYS_BLACK_MARKET_RUN } from '../data/frontierRumors.js';
+import { hasTethysBlackMarketAccess, TETHYS_BLACK_MARKET_RUN } from '../data/tethysBlackMarket.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { planSurveyFix, commitSurveyFix, openSurveyFix, soldBearingOpen, bearingCharted, SURVEY_FIX_PRICE } from './surveyFix.js';
 import { FACTION_BY_ID } from '../data/factions.js';
