@@ -30,7 +30,6 @@ import {
   pushReaction,
   reapReactiveWorld,
   spawnReactiveBody,
-  worldHasLaws,
 } from './world.js';
 
 const BUDGET = REACTIVE_BUDGETS;
@@ -40,14 +39,6 @@ export function sanitizeDt(dt) {
   if (dt < BUDGET.dtMin) return { dt: BUDGET.dtMin, clamped: true };
   if (dt > BUDGET.dtMax) return { dt: BUDGET.dtMax, clamped: true };
   return { dt, clamped: false };
-}
-
-function sortedBodies(world) {
-  return [...world.bodies.values()].sort(byId);
-}
-
-function sortedMachines(world) {
-  return [...world.machines.values()].sort(byId);
 }
 
 function emptyResult(world, dt, clamped) {
@@ -133,7 +124,7 @@ function applyHeat(world, bodies, contacts, dt) {
 }
 
 function planFerro(world, bodies, dt, out) {
-  const machines = sortedMachines(world).filter((machine) => machine.enabled);
+  const machines = [...world.machines.values()].sort(byId).filter(machine => machine.enabled);
   for (let i = 0; i < bodies.length; i++) {
     const body = bodies[i];
     if (!body.laws.ferromagnetic || body.phase !== 'intact' || body.anchored || body.isPlayer) continue;
@@ -515,28 +506,17 @@ function fractureBrittle(world, body, nx, nz, out, publishSplit) {
   return true;
 }
 
-function considerVolatile(world, bodies, contacts, out) {
-  for (let i = 0; i < bodies.length; i++) {
-    const body = bodies[i];
-    if (!body.laws.volatile || body.phase !== 'intact') continue;
-    out.lawEvals += 1;
+// Both queues follow the same body order. Resolve impact once for materials
+// with both laws. The drain still handles the entire volatile chain first.
+function considerReactions(bodies, contacts, out) {
+  for (const body of bodies) {
+    const { volatile, brittle } = body.laws;
+    if (body.phase !== 'intact' || !(volatile || brittle)) continue;
+    out.lawEvals += volatile && brittle ? 2 : 1;
     const impact = maxClosing(contacts, body.id);
-    if (body.heat >= VOLATILE_HEAT_THRESHOLD || impact >= BUDGET.volatileImpactSpeed) {
+    if (volatile && (body.heat >= VOLATILE_HEAT_THRESHOLD || impact >= BUDGET.volatileImpactSpeed)) {
       out.chain.push({ id: body.id, depth: 1, cause: impact >= BUDGET.volatileImpactSpeed ? 'impact' : 'heat' });
-    }
-  }
-}
-
-function considerBrittle(world, bodies, contacts, out) {
-  for (let i = 0; i < bodies.length; i++) {
-    const body = bodies[i];
-    if (!body.laws.brittle || body.phase !== 'intact') continue;
-    out.lawEvals += 1;
-    const impact = maxClosing(contacts, body.id);
-    if (body.heat >= BRITTLE_HEAT_THRESHOLD || impact >= BUDGET.brittleImpactSpeed) {
-      if (body.laws.volatile && body.phase === 'intact' && (body.heat >= VOLATILE_HEAT_THRESHOLD || impact >= BUDGET.volatileImpactSpeed)) {
-        continue;
-      }
+    } else if (brittle && (body.heat >= BRITTLE_HEAT_THRESHOLD || impact >= BUDGET.brittleImpactSpeed)) {
       out.brittle.push({ id: body.id, ...contactNormal(contacts, body.id) });
     }
   }
@@ -603,7 +583,18 @@ export function stepReactiveMatter(world, input = {}) {
   for (const machine of world.machines.values()) {
     if (machine.flipEvery > 0 && world.tick % machine.flipEvery === 0) machine.polarity *= -1;
   }
-  for (const body of world.bodies.values()) body.age += 1;
+  // Age even dormant bodies, and discover active laws in the same walk.
+  let ferro = false, elastic = false, reactive = false, release = false;
+  for (const body of world.bodies.values()) {
+    body.age += 1;
+    const laws = body.laws;
+    if (laws.ferromagnetic) ferro = true;
+    if (laws.volatile || laws.brittle) reactive = true;
+    if (laws.elastic) {
+      elastic = true;
+      if (body.stored > BUDGET.elasticReleaseMin) release = true;
+    }
+  }
 
   const out = emptyResult(world, dt, sanitized.clamped);
   out.droppedContacts = Math.max(0, contactsIn.length - contacts.length);
@@ -613,26 +604,30 @@ export function stepReactiveMatter(world, input = {}) {
   out.chain = [];
   out.brittle = [];
 
-  if (!worldHasLaws(world)) {
+  if (!(ferro || elastic || reactive)) {
     reapReactiveWorld(world);
     return out;
   }
 
-  const bodies = sortedBodies(world);
-  applyHeat(world, bodies, contacts, dt);
-  planFerro(world, bodies, dt, out);
-  planElastic(world, bodies, contacts, dt, out);
-
-  for (let i = 0; i < world.deferred.length; i++) {
-    const item = world.deferred[i];
-    if (item.law === 'brittle') out.brittle.push(item);
-    else out.chain.push(item);
+  const magnets = ferro && world.machines.size;
+  const springs = release || (elastic && contacts.length);
+  const heat = world.fields.length || contacts.length;
+  if (world.deferred.length) {
+    for (const item of world.deferred) {
+      if (item.law === 'brittle') out.brittle.push(item);
+      else out.chain.push(item);
+    }
+    world.deferred = [];
   }
-  world.deferred = [];
+  if (reactive || magnets || springs || heat) {
+    const bodies = [...world.bodies.values()].sort(byId);
+    if (heat) applyHeat(world, bodies, contacts, dt);
+    if (magnets) planFerro(world, bodies, dt, out);
+    if (springs) planElastic(world, bodies, contacts, dt, out);
+    if (reactive) considerReactions(bodies, contacts, out);
+  }
   // The drain below is the first point where reactions can replace bodies.
-  considerVolatile(world, bodies, contacts, out);
-  considerBrittle(world, bodies, contacts, out);
-  drainQueue(world, out, input.publishSplit);
+  if (out.chain.length || out.brittle.length) drainQueue(world, out, input.publishSplit);
   world.dissipatedImpulse += out.dissipatedImpulse;
 
   const reaped = reapReactiveWorld(world);

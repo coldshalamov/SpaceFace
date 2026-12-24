@@ -7,7 +7,6 @@ import {
   REACTIVE_SCHEMA,
 } from '../../data/reactiveMatter/budgets.js';
 import { modelById } from '../../data/reactiveMatter/models.js';
-import { emptyLaws } from '../../data/reactiveMatter/families.js';
 
 const BUDGET = REACTIVE_BUDGETS;
 
@@ -252,12 +251,13 @@ export function claimReactiveSalvage(world, salvageId) {
 
 export function reapReactiveWorld(world) {
   const doomed = [];
+  let debris = 0;
   for (const body of world.bodies.values()) {
-    const reapable = body.role === 'debris' || body.role === 'shard' || body.phase === 'spent';
-    if (reapable && body.age >= BUDGET.reapAge) doomed.push(body.id);
+    const fragment = body.role === 'debris' || body.role === 'shard';
+    if (fragment) debris++;
+    if ((fragment || body.phase === 'spent') && body.age >= BUDGET.reapAge) doomed.push(body.id);
   }
-  doomed.sort();
-  let debris = debrisCount(world);
+  if (doomed.length > 1) doomed.sort();
   if (debris > BUDGET.maxDebrisAlive) {
     const extra = [];
     for (const body of world.bodies.values()) {
@@ -468,16 +468,4 @@ export function loadReactiveWorld(data) {
     })),
   };
   return world;
-}
-
-export function bodyHasLaws(body) {
-  const laws = body && body.laws ? body.laws : emptyLaws();
-  return laws.ferromagnetic || laws.volatile || laws.brittle || laws.elastic;
-}
-
-export function worldHasLaws(world) {
-  for (const body of world.bodies.values()) {
-    if (bodyHasLaws(body)) return true;
-  }
-  return false;
 }
