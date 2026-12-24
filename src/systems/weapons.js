@@ -2413,7 +2413,7 @@ export const weapons = {
     const projectile = projectileAtContact(this.state, payload);
     if (payload.bolt && !projectile) return { keepAlive: false, pierce: false };
     if (payload.brood && projectile) splashFrom(this, projectile, { center: payload.pos, ownerId: payload.ownerId, baseImpulse: splashImpulseOf(projectile) });
-    else applyProjectilePhysicalContact(this, payload);
+    else if (projectile && !payload.physicalDelivered) deliverProjectileContact(this, payload, projectile);
     const intercepted = handleOpticProjectileHit(this, payload);
     prepareProjectileContact(this.state, payload);
     let attack;
@@ -2472,22 +2472,19 @@ export const weapons = {
       ? this.helpers.getEntity(payload.targetId)
       : (state.entities && state.entities.get && state.entities.get(payload.targetId)));
     if (target && !targetGenerationMatches(payload, target)) return;
-    // Everybody this round may hop, bank or steer to: hulls and the pack alike.
-    const near = (origin, reach) => {
+    const tick = Number.isInteger(state.tick) ? state.tick : 0;
+    const chain = live.spec?.propagation?.chain;
+    const steer = live.spec?.trajectory?.afterBounceSteer;
+    const steerRange = Number.isFinite(projectile.data?.maxDistance) ? projectile.data.maxDistance : 600;
+    // A chain passes its hop range. A bank requests the same list at full reach
+    // only when it actually reflects, never on an ordinary pierce or spent shot.
+    const near = chain || steer ? (origin, reach = steerRange) => {
+      const scratch = this._attackQueryScratch || (this._attackQueryScratch = []);
       const list = collectAttackCandidates(state, origin, reach, scratch, projectile.ownerId,
         projectile.data?.attackSource?.team ?? projectile.team, projectile.data?.attackSource?.life ?? null);
       return projectile.ownerId === state.playerId && this.helpers?.brood
         ? this.helpers.brood.targetsNear(origin, reach, list) : list;
-    };
-    const scratch = this._attackQueryScratch || (this._attackQueryScratch = []);
-    const tick = state && Number.isInteger(state.tick) ? state.tick : 0;
-    const chain = live.spec && live.spec.propagation && live.spec.propagation.chain;
-    const range = chain && Number.isFinite(chain.range) ? chain.range : 0;
-    const steer = live.spec && live.spec.trajectory && live.spec.trajectory.afterBounceSteer;
-    const steerRange = projectile.data && Number.isFinite(projectile.data.maxDistance)
-      ? projectile.data.maxDistance
-      : 600;
-    const hostiles = steer ? near(projectile.pos, steerRange) : null;
+    } : null;
     const mine = projectile.ownerId === state.playerId;
     const pinball = mine && swarmPairLive(state.run, 'pinball');
     const result = resolveLiveAttackHit({
@@ -2499,9 +2496,9 @@ export const weapons = {
       payload,
       tick,
       tetherAnchorId: tetherAnchorIdOf(state),
-      hostiles,
-      candidates: range > 0 ? (origin) => near(origin, range) : [],
-      applyHopDamage: (hop) => applyAttackHopDamage(this, projectile, live.spec, hop),
+      hostiles: steer ? near : null,
+      candidates: near,
+      applyHopDamage: chain ? (hop) => applyAttackHopDamage(this, projectile, live.spec, hop) : null,
     });
     if (result.children && result.children.length) {
       spawnSplitChildren(this, projectile, live.spec, result.children, payload);
@@ -2542,7 +2539,7 @@ export const weapons = {
         // ricochet uses — the entity mirror updates now, the real body turns next step.
         const outgoing = back ? { x: -incoming.x, z: -incoming.z }
           : steerAfterBounce(reflectVelocity(incoming, normal), point, live.spec,
-            steer ? near(point, steerRange) : null, live.runtime.visitedTargets);
+            steer ? near(point) : null, live.runtime.visitedTargets);
         queueProjectileContinuation(projectile, {
           velocity: outgoing,
           yaw: Math.atan2(outgoing.z, outgoing.x),
@@ -3514,15 +3511,22 @@ export function applyProjectilePhysicalContact(host, payload) {
   const state = host && host.state;
   if (!state || !payload || payload.physicalDelivered) return;
   const projectile = projectileAtContact(state, payload);
+  if (projectile) deliverProjectileContact(host, payload, projectile);
+}
+
+function settlePhysicalPacket(payload, impulse) {
+  payload.physicalDelivered = true;
+  payload.impulse = impulse;
+  if (payload.damagePacket) payload.damagePacket = { ...payload.damagePacket, impulse: null };
+  if (payload.packet) payload.packet = { ...payload.packet, impulse: null };
+}
+
+function deliverProjectileContact(host, payload, projectile) {
+  const state = host.state;
   const target = state.entities?.get(payload.targetId);
-  if (!projectile || !target || target.alive === false || !targetGenerationMatches(payload, target)) return;
+  if (!target || target.alive === false || !targetGenerationMatches(payload, target)) return;
   const stamp = `${state.tick}:${target.id}`;
-  if (PHYSICAL_CONTACTS.get(projectile) === stamp) {
-    payload.physicalDelivered = true;
-    payload.impulse = null;
-    for (const key of ['damagePacket', 'packet']) if (payload[key]) payload[key] = { ...payload[key], impulse: null };
-    return;
-  }
+  if (PHYSICAL_CONTACTS.get(projectile) === stamp) return settlePhysicalPacket(payload, null);
   PHYSICAL_CONTACTS.set(projectile, stamp);
   let appliedImpulse = null;
   const data = projectile.data || {};
@@ -3541,7 +3545,7 @@ export function applyProjectilePhysicalContact(host, payload) {
   const swarmAllyPlink = actorId !== state.playerId
     && target.team != null && projectile.team != null && target.team === projectile.team
     && target.data && target.data.runCohort === 'survival';
-  if (!swarmAllyPlink && Math.hypot(ix || 0, iz || 0) > 0) {
+  if (!swarmAllyPlink && (ix || iz)) {
     const provenance = { actorId, weaponId: data.weaponId, tag: source.impulseProvenance || 'weapon_hit', appliedTick: state.tick };
     // OVH-01c1 bruiser_heavy_slugs — a Thump-family shot from the player carries 30 % more kick
     // (impulse, never damage): scale the delivered momentum before the physics read.
@@ -3621,18 +3625,14 @@ export function applyProjectilePhysicalContact(host, payload) {
       }
     }
   }
-  payload.physicalDelivered = true;
-  payload.impulse = appliedImpulse;
-  for (const key of ['damagePacket', 'packet']) {
-    if (payload[key]) payload[key] = { ...payload[key], impulse: null };
-  }
+  settlePhysicalPacket(payload, appliedImpulse);
   // Reflected and split contacts still transfer heat/status once through their independent owner.
   if (opticMaterialOf(target) && packet && host.helpers?.routeCombatDamage) {
     host.helpers.routeCombatDamage({ attackerId: payload.ownerId ?? projectile.ownerId, targetId: target.id,
       targetGeneration: occupantGenerationOf(target),
       packet: { ...packet, channels: {}, impulse: null }, origin: { kind: 'weapon', id: data.weaponId } });
   }
-  splashFrom(host, projectile, {
+  if (projectile.data?.splashRadius > 0) splashFrom(host, projectile, {
     center: { x: payload.pos?.x ?? target.pos.x, z: payload.pos?.z ?? target.pos.z },
     baseImpulse: Number(impulse?.magnitude) || Math.hypot(ix || 0, iz || 0),
     ownerId: payload.ownerId, excludeId: target.id,
@@ -3717,10 +3717,11 @@ function handleOpticProjectileHit(host, payload) {
   if (!state || !payload || payload.projectileId == null || payload.targetId == null) return false;
   const entities = state.entities;
   if (!entities || typeof entities.get !== 'function') return false;
-  const projectile = projectileAtContact(state, payload);
   const target = entities.get(payload.targetId);
-  if (!projectile || projectile.alive === false || projectile.type !== 'projectile'
-      || !targetGenerationMatches(payload, target) || !opticMaterialOf(target)) return false;
+  if (!targetGenerationMatches(payload, target) || !opticMaterialOf(target)) return false;
+  // Impulse listeners can retire the bolt. Resolve again at this boundary for optics only.
+  const projectile = projectileAtContact(state, payload);
+  if (!projectile || projectile.alive === false || projectile.type !== 'projectile') return false;
   if (!host._opticFamilies) host._opticFamilies = new Map();
   const book = opticBookFor(host._opticFamilies, opticFamilyIdOf(projectile));
   trackOpticProjectile(host, book, projectile);

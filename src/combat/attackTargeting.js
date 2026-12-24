@@ -7,9 +7,11 @@ function distSq(a, b) {
   return dx * dx + dz * dz;
 }
 
-function stableId(value) {
-  if (value == null) return '';
-  return String(value);
+function compareRank(score, distance, id, other) {
+  if (score !== other.score) return other.score - score;
+  if (distance !== other.distance) return distance - other.distance;
+  const a = String(id), b = String(other.candidate.id);
+  return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**
@@ -27,14 +29,16 @@ export function selectTargets(candidates, options = {}) {
   const requireStatus = options.requireStatus || null;
   const sourcePos = options.sourcePos || { x: 0, z: 0 };
   const list = Array.isArray(candidates) ? candidates : [];
-  const scored = [];
+  // A hop or a bank needs only the winner. Keep one rank instead of sorting the field.
+  const scored = count > 1 ? [] : null;
+  let best = null;
 
   for (let i = 0; i < list.length; i++) {
     const candidate = list[i];
     if (!candidate || candidate.id == null) continue;
     if (candidate.valid === false) continue;
     if (visited && typeof visited.has === 'function' && visited.has(candidate.id)) continue;
-    if (visited && visited instanceof Set && visited.has(candidate.id)) continue;
+    if (candidate.id === options.excludeId) continue;
     if (requireStatus) {
       const statuses = candidate.statuses;
       const has = Array.isArray(statuses)
@@ -42,25 +46,20 @@ export function selectTargets(candidates, options = {}) {
         : !!(statuses && statuses[requireStatus]);
       if (!has) continue;
     }
-    const pos = candidate.pos || { x: 0, z: 0 };
+    const distance = distSq(candidate.pos, sourcePos);
+    if (options.chainRangeSq != null && (!(distance > 0) || distance > options.chainRangeSq)) continue;
     const score = Number.isFinite(candidate.score) ? candidate.score : 0;
-    scored.push({
-      id: candidate.id,
-      score,
-      distSq: distSq(pos, sourcePos),
-      stable: stableId(candidate.id),
-      candidate,
-    });
+    if (scored) scored.push({ candidate, score, distance });
+    else if (!best) best = { candidate, score, distance };
+    else if (compareRank(score, distance, candidate.id, best) < 0) {
+      best.candidate = candidate;
+      best.score = score;
+      best.distance = distance;
+    }
   }
 
-  scored.sort((a, b) => {
-    if (a.score !== b.score) return b.score - a.score;
-    if (a.distSq !== b.distSq) return a.distSq - b.distSq;
-    if (a.stable < b.stable) return -1;
-    if (a.stable > b.stable) return 1;
-    return 0;
-  });
-
+  if (!scored) return best ? [best.candidate] : [];
+  scored.sort((a, b) => compareRank(a.score, a.distance, a.candidate.id, b));
   const selected = [];
   for (let i = 0; i < scored.length && selected.length < count; i++) {
     selected.push(scored[i].candidate);

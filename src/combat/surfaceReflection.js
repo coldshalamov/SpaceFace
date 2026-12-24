@@ -125,7 +125,8 @@ export function resolveRicochet(runtime, spec, receipt, body, options = {}) {
     preSteer,
     receipt.point,
     spec,
-    options.hostiles,
+    // Resolve the live neighborhood only after a valid reflection spends its bounce.
+    typeof options.hostiles === 'function' ? options.hostiles(body.pos) : options.hostiles,
     runtime && runtime.visitedTargets,
   );
   const steered = outgoing.x !== preSteer.x || outgoing.z !== preSteer.z;

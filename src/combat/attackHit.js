@@ -320,19 +320,14 @@ export function resolveLiveAttackHit(input = {}) {
   let current = runtime;
   let from = target;
   const chain = spec.propagation && spec.propagation.chain;
-  const range = chain && Number.isFinite(chain.range) ? chain.range : 0;
-  const canHop = range > 0;
-  if (canHop) {
+  if (Number.isFinite(chain?.range) && chain.range > 0) {
     for (;;) {
       const origin = from.pos || payload.pos || projectile.pos;
-      const candidates = typeof input.candidates === 'function'
-        ? input.candidates(origin, range, current)
-        : (input.candidates || []);
       const hop = tryChain(current, spec, {
         targetId: from.id,
         tick,
         pos: origin,
-      }, candidates);
+      }, input.candidates);
       if (!hop.ok) break;
       const hopResolved = resolvePayload(spec, {
         targetId: hop.target.id,
