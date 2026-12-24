@@ -18696,8 +18696,9 @@ function allocateInstance(scene, owner, proxy, geometry, material, label, option
     state.poolTopologyDirty = true;
     let ownerState = state.ownerSlots.get(owner);
     if (!ownerState) {
-      ownerState = { slots: new Set(), submittedCount: 0, dirty: true };
+      ownerState = { owner, slots: new Set(), submittedCount: 0, dirty: true, occluderSink: 0 };
       state.ownerSlots.set(owner, ownerState);
+      if (state.activeFrameOwners.has(owner)) state.activeFrameOwners.set(owner, ownerState);
     }
     ownerState.slots.add(slot);
     ownerState.dirty = true;
@@ -18769,7 +18770,10 @@ function releaseInstanceSlot(state, pool, slot, options = {}) {
   ownerState?.slots.delete(slot);
   if (ownerState && !ownerState.slots.size) {
     state.ownerSlots.delete(owner);
-    state.activeFrameOwners.delete(owner);
+    // Losing the last slot need not mean losing the body. A later fitting
+    // can arrive while the same visible owner and its pose remain unchanged.
+    if (state.frameAuthoredSource && state.activeFrameOwners.has(owner)) state.activeFrameOwners.set(owner, null);
+    else state.activeFrameOwners.delete(owner);
     state.pendingOwnerSync?.delete(owner);
     state.sunkOwners?.delete(owner);
   }
@@ -19075,9 +19079,7 @@ function syncSceneState(state, opts = {}) {
     state.censusDirtyChunks.clear();
     state.shadowCandidates.clear();
     state.sunkOwners.clear();
-    state.sinkChangedOwners.clear();
     state.frameAuthoredSource = null;
-    state.frameAuthoredMode = null;
     acknowledgeAuthoredFrameFeed(opts);
     return stats;
   }
@@ -19105,43 +19107,36 @@ function ownerChanged(state, record, slots, hidden) {
     || slots.rim !== data.powerPlowRim || !state.activeFrameOwners.has(owner);
 }
 
-function syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
-  hidden, stamp, shareProxyAncestors) {
-  if (!owner || !ownerState || (ownerState.syncStamp === stamp && ownerState.hidden === hidden)) {
-    return false;
-  }
-  ownerState.syncStamp = stamp;
-  const sharedAncestors = shareProxyAncestors && ownerState.slots.size > 1
+function syncOwnerSlotsOnce(state, context, stats, slots, hidden) {
+  if (!slots || (slots.syncStamp === state.syncStamp && slots.hidden === hidden)) return;
+  slots.syncStamp = state.syncStamp;
+  const shared = state.shareProxyAncestors && slots.slots.size > 1
     ? (state.refreshedProxyAncestors ||= new Set()) : null;
   try {
-    syncOwnerSlots(owner, ownerState, context, stats, affectedChunks, hidden, sharedAncestors);
+    syncOwnerSlots(slots.owner, slots, context, stats, state.affectedChunks, hidden, shared);
   } finally {
-    sharedAncestors?.clear();
+    shared?.clear();
   }
-  return true;
 }
 
 function syncSceneStateFromFrame(state, context, stats) {
   const affectedChunks = state.affectedChunks;
   affectedChunks.clear();
-  const shareProxyAncestors = globalThis.__sfRfx?.retainedAuthoredProxyPaths !== false;
-  const stamp = (state.syncStamp = (state.syncStamp || 0) + 1);
-  const feed = context.authoredChanges instanceof Set
-    && context.authoredRemovals instanceof Set;
-  if (!feed) {
-    syncSceneStateFromFrameLegacy(state, context, stats, affectedChunks, shareProxyAncestors);
-  } else if (state.frameAuthoredMode !== 'frame-feed'
-      || state.frameAuthoredSource !== context.entityFrame) {
-    // A new frame object (boot, reset or context restore) or the first bounded frame after
-    // an unbounded preview: align the retained owner set once, then consume the feed.
-    syncSceneStateFromFrameReconcile(state, context, stats, affectedChunks, shareProxyAncestors);
-    context.authoredChanges.clear();
-    context.authoredRemovals.clear();
-    state.pendingOwnerSync.clear();
-    state.frameAuthoredSource = context.entityFrame;
-    state.frameAuthoredMode = 'frame-feed';
+  state.shareProxyAncestors = globalThis.__sfRfx?.retainedAuthoredProxyPaths !== false;
+  state.syncStamp++;
+  const feed = !!(context.authoredChanges && context.authoredRemovals);
+  if (feed && state.frameAuthoredSource === context.entityFrame) {
+    consumeAuthoredFrameFeed(state, context, stats);
   } else {
-    consumeAuthoredFrameFeed(state, context, stats, affectedChunks, stamp, shareProxyAncestors);
+    // Boot, a new frame, return from preview and record-only callers all
+    // reconcile the same list. Only a retained feed can skip it next time.
+    reconcileFrameOwners(state, context, stats, feed);
+    if (feed) {
+      context.authoredChanges.clear();
+      context.authoredRemovals.clear();
+    }
+    state.pendingOwnerSync.clear();
+    state.frameAuthoredSource = feed ? context.entityFrame : null;
   }
   for (const chunk of affectedChunks) finalizeInstanceChunk(chunk, true, stats, context);
   applyInstanceChunkPolicies(state, context, stats);
@@ -19155,244 +19150,105 @@ function syncSceneStateFromFrame(state, context, stats) {
   }
 }
 
-function syncSceneStateFromFrameLegacy(state, context, stats, affectedChunks, shareProxyAncestors) {
-  const nextOwners = state.nextFrameOwners;
-  nextOwners.clear();
-  for (const record of context.authoredRecords) {
-    const owner = record && record.mesh;
-    const ownerState = owner && state.ownerSlots.get(owner);
-    if (!owner || !ownerState) continue;
-    const hidden = ownerHidden(record);
-    nextOwners.add(owner);
-    // Sightline-duck: the owner root's y moved outside the pose path, so the frame record is
-    // clean while every descendant matrixWorld changed. Track the applied depth per owner.
-    const occluderSink = context.occluderSinks ? context.occluderSinks.get(owner) || 0 : 0;
-    const occluderMoved = occluderSink !== (ownerState.occluderSink || 0);
-    if (occluderMoved) ownerState.occluderSink = occluderSink;
-    // Under a moving camera only an actual visibility transition changes
-    // a parked owner's submissions. Its world sphere is still current.
-    const needsSync = occluderMoved || ownerChanged(state, record, ownerState, hidden)
-      || (context.cameraDirty && !hidden && ownerState.inView !== isOwnerInCullContext(owner, context));
-    if (!needsSync) {
-      stats.matrixReuses += ownerState.submittedCount;
-      continue;
-    }
-    const sharedAncestors = shareProxyAncestors && ownerState.slots.size > 1
-      ? (state.refreshedProxyAncestors ||= new Set()) : null;
-    try {
-      syncOwnerSlots(owner, ownerState, context, stats, affectedChunks, hidden, sharedAncestors);
-    } finally {
-      sharedAncestors?.clear();
-    }
-  }
-
-  // Owners omitted from this frame were hidden, culled, destroyed, or replaced. Clear only those
-  // previously-active owners instead of rescanning every pool/chunk/slot for ghosts.
-  for (const owner of state.activeFrameOwners) {
-    if (nextOwners.has(owner)) continue;
-    const ownerState = state.ownerSlots.get(owner);
-    if (ownerState) syncOwnerSlots(owner, ownerState, context, stats, affectedChunks, true);
-  }
-  const previousOwners = state.activeFrameOwners;
-  state.activeFrameOwners = nextOwners;
-  state.nextFrameOwners = previousOwners;
-  state.nextFrameOwners.clear();
-  state.pendingOwnerSync.clear();
-  state.frameAuthoredSource = null;
-  state.frameAuthoredMode = 'frame-scan';
+function setOwnerSink(state, slots, sink) {
+  if (slots.occluderSink === sink) return false;
+  slots.occluderSink = sink;
+  if (sink) state.sunkOwners.add(slots.owner);
+  else state.sunkOwners.delete(slots.owner);
+  return true;
 }
 
-function syncSceneStateFromFrameReconcile(state, context, stats, affectedChunks, shareProxyAncestors) {
-  const nextOwners = state.nextFrameOwners;
-  nextOwners.clear();
-  const stamp = state.syncStamp;
+function reconcileFrameOwners(state, context, stats, feed) {
+  const next = state.nextFrameOwners;
   for (const record of context.authoredRecords) {
-    const owner = record && record.mesh;
+    const owner = record?.mesh;
     if (!owner) continue;
+    const slots = state.ownerSlots.get(owner);
     const hidden = ownerHidden(record);
-    if (!hidden) nextOwners.add(owner);
-    const ownerState = state.ownerSlots.get(owner);
-    if (!ownerState) continue;
-    const occluderSink = context.occluderSinks ? context.occluderSinks.get(owner) || 0 : 0;
-    const occluderMoved = occluderSink !== (ownerState.occluderSink || 0);
-    if (occluderMoved) ownerState.occluderSink = occluderSink;
-    const needsSync = occluderMoved || ownerChanged(state, record, ownerState, hidden)
-      || (context.cameraDirty && !hidden && ownerState.inView !== isOwnerInCullContext(owner, context));
-    if (!needsSync) {
-      stats.matrixReuses += ownerState.submittedCount;
-      continue;
-    }
-    syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
-      hidden, stamp, shareProxyAncestors);
+    // Record-only callers provide a complete scan. A retained feed must
+    // also remember visible bodies still waiting for their first fitting.
+    if (feed ? !hidden : slots) next.set(owner, slots || null);
+    if (!slots) continue;
+    if (setOwnerSink(state, slots, hidden ? 0 : Number(context.occluderSinks?.get(owner)) || 0)
+        || ownerChanged(state, record, slots, hidden)
+        || (context.cameraDirty && !hidden && slots.inView !== isOwnerInCullContext(owner, context))) {
+      syncOwnerSlotsOnce(state, context, stats, slots, hidden);
+    } else stats.matrixReuses += slots.submittedCount;
   }
-  for (const owner of state.activeFrameOwners) {
-    if (nextOwners.has(owner)) continue;
-    const ownerState = state.ownerSlots.get(owner);
-    if (ownerState) {
-      syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
-        true, stamp, shareProxyAncestors);
-    }
+  const previous = state.activeFrameOwners;
+  for (const slots of previous.values()) {
+    if (!slots || next.has(slots.owner)) continue;
+    setOwnerSink(state, slots, 0);
+    syncOwnerSlotsOnce(state, context, stats, slots, true);
   }
-  const previousOwners = state.activeFrameOwners;
-  state.activeFrameOwners = nextOwners;
-  state.nextFrameOwners = previousOwners;
-  state.nextFrameOwners.clear();
-  state.sinkChangedOwners.clear();
-  state.sunkOwners.clear();
-  if (context.occluderSinks instanceof Map) {
-    for (const [owner, rawSink] of context.occluderSinks) {
-      if ((Number(rawSink) || 0) === 0 || !state.ownerSlots.has(owner)) continue;
-      state.sunkOwners.add(owner);
-    }
-  }
+  state.activeFrameOwners = next;
+  previous.clear();
+  state.nextFrameOwners = previous;
 }
 
-function consumeAuthoredFrameFeed(state, context, stats, affectedChunks, stamp, shareProxyAncestors) {
-  const changes = context.authoredChanges;
-  const removals = context.authoredRemovals;
-  const animated = context.authoredAnimated instanceof Set ? context.authoredAnimated : null;
-  const sinks = context.occluderSinks instanceof Map ? context.occluderSinks : null;
-  const sinkChanged = state.sinkChangedOwners;
-  const sunkOwners = state.sunkOwners;
-  sinkChanged.clear();
+function hideFrameOwner(state, context, stats, owner) {
+  const active = state.activeFrameOwners;
+  const slots = active.get(owner);
+  active.delete(owner);
+  if (!slots) return;
+  setOwnerSink(state, slots, 0);
+  syncOwnerSlotsOnce(state, context, stats, slots, true);
+}
 
-  // Sightline-duck depths land before any owner matrix read, so an owner synced for any
-  // reason this frame already sees the dipped root.
-  if (sinks) {
-    for (const [owner, rawSink] of sinks) {
-      const ownerState = state.ownerSlots.get(owner);
-      if (!ownerState || !state.activeFrameOwners.has(owner)) continue;
-      const sink = Number(rawSink) || 0;
-      if ((ownerState.occluderSink || 0) !== sink) {
-        ownerState.occluderSink = sink;
-        if (sink !== 0) sunkOwners.add(owner);
-        else sunkOwners.delete(owner);
-        sinkChanged.add(owner);
-      } else if (sink !== 0) {
-        sunkOwners.add(owner);
-      }
-    }
-  }
-  if (sunkOwners.size) {
-    for (const owner of sunkOwners) {
-      const sink = sinks ? (Number(sinks.get(owner)) || 0) : 0;
-      if (sink !== 0) continue;
-      sunkOwners.delete(owner);
-      const ownerState = state.ownerSlots.get(owner);
-      if (ownerState && (ownerState.occluderSink || 0) !== 0) {
-        ownerState.occluderSink = 0;
-        if (state.activeFrameOwners.has(owner)) sinkChanged.add(owner);
-      }
-    }
-  }
+function consumeAuthoredFrameFeed(state, context, stats) {
+  const { authoredChanges, authoredRemovals, authoredAnimated, occluderSinks } = context;
+  const { activeFrameOwners: active, pendingOwnerSync: pending, sunkOwners } = state;
+  for (const owner of authoredRemovals) hideFrameOwner(state, context, stats, owner);
+  authoredRemovals.clear();
 
-  // A record that left the authored set or was detached hides its owner once.
-  for (const mesh of removals) {
-    if (!mesh) continue;
-    const wasActive = state.activeFrameOwners.delete(mesh);
-    sunkOwners.delete(mesh);
-    state.pendingOwnerSync.delete(mesh);
-    if (!wasActive) continue;
-    const ownerState = state.ownerSlots.get(mesh);
-    if (ownerState) {
-      syncOwnerSlotsOnce(state, context, stats, affectedChunks, mesh, ownerState,
-        true, stamp, shareProxyAncestors);
-    }
-  }
-  removals.clear();
-
-  // Entering/changed authored owners: pose, LOD, rim or damage signal transitions.
-  for (const record of changes) {
-    if (!record || record.authored !== true || !record.mesh) continue;
-    const mesh = record.mesh;
-    if (!mesh.parent || ownerHidden(record)) {
-      const wasActive = state.activeFrameOwners.delete(mesh);
-      sunkOwners.delete(mesh);
-      if (wasActive) {
-        const ownerState = state.ownerSlots.get(mesh);
-        if (ownerState) {
-          syncOwnerSlotsOnce(state, context, stats, affectedChunks, mesh, ownerState,
-            true, stamp, shareProxyAncestors);
-        }
-      }
+  // A change can introduce a new owner. All the remaining sources of work
+  // operate on these exact active slots, including async fittings.
+  for (const record of authoredChanges) {
+    if (!record?.authored || !record.mesh) continue;
+    const owner = record.mesh;
+    if (ownerHidden(record)) {
+      hideFrameOwner(state, context, stats, owner);
       continue;
     }
-    state.activeFrameOwners.add(mesh);
-    const ownerState = state.ownerSlots.get(mesh);
-    if (!ownerState) continue;
-    syncOwnerSlotsOnce(state, context, stats, affectedChunks, mesh, ownerState,
-      false, stamp, shareProxyAncestors);
+    const slots = state.ownerSlots.get(owner);
+    active.set(owner, slots || null);
+    if (!slots) continue;
+    setOwnerSink(state, slots, Number(occluderSinks?.get(owner)) || 0);
+    syncOwnerSlotsOnce(state, context, stats, slots, false);
   }
-  changes.clear();
+  authoredChanges.clear();
 
-  // Under a moving camera a parked owner's record stays clean while the pool's own
-  // frustum verdict can flip. Re-submit only the owners whose verdict actually moved.
-  if (context.cameraDirty) {
-    for (const owner of state.activeFrameOwners) {
-      const ownerState = state.ownerSlots.get(owner);
-      if (!ownerState || ownerState.hidden || !owner.parent) continue;
-      if (ownerState.inView === isOwnerInCullContext(owner, context)) continue;
-      syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
-        false, stamp, shareProxyAncestors);
+  // The sightline duck moves the root after classification. Its pool work
+  // can share the same pending set as a newly activated fitting.
+  if (occluderSinks) for (const [owner, raw] of occluderSinks) {
+    const slots = active.get(owner);
+    if (slots && setOwnerSink(state, slots, Number(raw) || 0)) pending.add(owner);
+  }
+  for (const owner of sunkOwners) {
+    if (occluderSinks?.has(owner)) continue;
+    const slots = active.get(owner);
+    if (slots && setOwnerSink(state, slots, 0)) pending.add(owner);
+  }
+
+  // Moving bodies already got this exact camera's verdict in syncOwnerSlots.
+  // A parked owner's matrices survive a camera turn until its visibility flips.
+  if (context.cameraDirty) for (const slots of active.values()) {
+    if (!slots || slots.syncStamp === state.syncStamp || slots.hidden || !slots.owner.parent) continue;
+    if (slots.inView !== isOwnerInCullContext(slots.owner, context)) {
+      syncOwnerSlotsOnce(state, context, stats, slots, false);
     }
   }
 
-  // Damaged/critical owners animate their pooled lamp signal every frame.
-  if (animated) {
-    for (const record of animated) {
-      if (!record || record.authored !== true || !record.mesh) continue;
-      const mesh = record.mesh;
-      if (!state.activeFrameOwners.has(mesh)) continue;
-      const ownerState = state.ownerSlots.get(mesh);
-      if (!ownerState) continue;
-      if (ownerHidden(record)) {
-        state.activeFrameOwners.delete(mesh);
-        sunkOwners.delete(mesh);
-        syncOwnerSlotsOnce(state, context, stats, affectedChunks, mesh, ownerState,
-          true, stamp, shareProxyAncestors);
-        continue;
-      }
-      syncOwnerSlotsOnce(state, context, stats, affectedChunks, mesh, ownerState,
-        false, stamp, shareProxyAncestors);
-    }
+  if (authoredAnimated) for (const record of authoredAnimated) {
+    if (!record?.authored || !record.mesh) continue;
+    if (ownerHidden(record)) hideFrameOwner(state, context, stats, record.mesh);
+    else syncOwnerSlotsOnce(state, context, stats, active.get(record.mesh), false);
   }
-
-  // Newly allocated or activated slots on an already-authored owner.
-  if (state.pendingOwnerSync.size) {
-    for (const owner of state.pendingOwnerSync) {
-      if (!state.activeFrameOwners.has(owner)) continue;
-      const ownerState = state.ownerSlots.get(owner);
-      if (!ownerState) continue;
-      if (!owner.parent) {
-        state.activeFrameOwners.delete(owner);
-        sunkOwners.delete(owner);
-        syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
-          true, stamp, shareProxyAncestors);
-        continue;
-      }
-      syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
-        false, stamp, shareProxyAncestors);
-    }
-    state.pendingOwnerSync.clear();
+  for (const owner of pending) {
+    if (!owner.parent) hideFrameOwner(state, context, stats, owner);
+    else syncOwnerSlotsOnce(state, context, stats, active.get(owner), false);
   }
-
-  if (sinkChanged.size) {
-    for (const owner of sinkChanged) {
-      if (!state.activeFrameOwners.has(owner)) continue;
-      const ownerState = state.ownerSlots.get(owner);
-      if (!ownerState) continue;
-      if (!owner.parent) {
-        state.activeFrameOwners.delete(owner);
-        sunkOwners.delete(owner);
-        syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
-          true, stamp, shareProxyAncestors);
-        continue;
-      }
-      syncOwnerSlotsOnce(state, context, stats, affectedChunks, owner, ownerState,
-        false, stamp, shareProxyAncestors);
-    }
-  }
-  sinkChanged.clear();
+  pending.clear();
 }
 
 function syncSceneStateFallback(state, context, stats) {
@@ -19400,15 +19256,17 @@ function syncSceneStateFallback(state, context, stats) {
   affectedChunks.clear();
   state.activeFrameOwners.clear();
   state.pendingOwnerSync.clear();
-  state.sinkChangedOwners.clear();
   state.sunkOwners.clear();
   state.frameAuthoredSource = null;
-  state.frameAuthoredMode = 'fallback';
   // An unbounded sync can be followed by a bounded frame. Track every
   // submitted owner so the next frame can hide omitted ships immediately.
   for (const [owner, ownerState] of state.ownerSlots) {
     syncOwnerSlots(owner, ownerState, context, stats, affectedChunks, !owner.parent);
-    if (ownerState.submittedCount) state.activeFrameOwners.add(owner);
+    if (ownerState.occluderSink) {
+      ownerState.dirty = true;
+      ownerState.occluderSink = 0;
+    }
+    if (ownerState.submittedCount) state.activeFrameOwners.set(owner, ownerState);
   }
   for (const pool of state.pools.values()) {
     for (const chunk of pool.chunks) finalizeInstanceChunk(chunk, affectedChunks.has(chunk), stats, context);
@@ -19721,16 +19579,15 @@ function sceneState(scene) {
       packageCandidates: new Map(),
       stats: createPoolStats(),
       ownerSlots: new Map(),
-      activeFrameOwners: new Set(),
-      nextFrameOwners: new Set(),
+      activeFrameOwners: new Map(),
+      nextFrameOwners: new Map(),
       affectedChunks: new Set(),
       pendingOwnerSync: new Set(),
       shadowCandidates: new Set(),
       censusDirtyChunks: new Set(),
       sunkOwners: new Set(),
-      sinkChangedOwners: new Set(),
       frameAuthoredSource: null,
-      frameAuthoredMode: null,
+      shareProxyAncestors: true,
       syncStamp: 0,
       poolTopologyDirty: true,
       poolTopology: {},
@@ -20051,7 +19908,9 @@ function buildInstanceCullContext(state, opts) {
     context.cameraPosition = null;
     return context;
   }
-  camera.updateMatrixWorld();
+  // getWorldPosition updates the camera and its ancestors, including its
+  // inverse view. The frustum and the far-distance test use that same pose.
+  camera.getWorldPosition(CULL_CAMERA_POSITION);
   if (typeof camera.updateProjectionMatrix === 'function') {
     // Projection only changes with the camera's frustum params â€” recompute on drift
     // instead of unconditionally per frame.
@@ -20068,7 +19927,7 @@ function buildInstanceCullContext(state, opts) {
   state.stats.frameBounded = frameBounded;
   context.camera = camera;
   context.frustum = CULL_FRUSTUM;
-  context.cameraPosition = camera.getWorldPosition(CULL_CAMERA_POSITION);
+  context.cameraPosition = CULL_CAMERA_POSITION;
   return context;
 }
 

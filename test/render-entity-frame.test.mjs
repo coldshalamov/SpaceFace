@@ -315,6 +315,52 @@ test('authored instance pools consume bounded frame records, clean omissions, an
   assert.equal(result.afterRelease.submittedInstanceSlots, 1, 'removed owner leaves no ghost instance');
 });
 
+test('a parked owner can acquire and replace its first slot without moving', async () => {
+  const scene = new THREE.Scene();
+  const frame = createRenderEntityFrame();
+  const entity = { id: 8, type: 'ship', alive: true };
+  const owner = meshFor(entity);
+  const keeper = new THREE.Group();
+  const geometry = new THREE.BoxGeometry(), material = new THREE.MeshStandardMaterial();
+  const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
+  owner.position.set(0, 0, -12);
+  scene.add(owner, keeper);
+  let checks = 0;
+  Object.defineProperty(owner.userData, 'spacefaceCullRadius', { get() { checks++; return 1; } });
+  function fit(root) {
+    const proxy = new THREE.Object3D();
+    root.add(proxy);
+    return partsLibrary.authoredInstancePoolProbeSeam.allocateInstance(scene, root, proxy, geometry, material, 'Parked');
+  }
+  function draw() {
+    beginRenderEntityFrame(frame);
+    classifyRenderEntity(frame, entity, owner);
+    endRenderEntityFrame(frame);
+    return partsLibrary.syncAuthoredInstancePools(scene, { entityFrame: frame, camera });
+  }
+  const keep = fit(keeper);
+  assert.equal(draw().submittedInstanceSlots, 0);
+  owner.userData.authoredAssetState = 'authored';
+  const first = fit(owner);
+  assert.equal(draw().submittedInstanceSlots, 1);
+  await first.release();
+  const second = fit(owner);
+  assert.equal(draw().submittedInstanceSlots, 1);
+  assert.equal(draw().ownersVisited, 0);
+
+  checks = 0;
+  owner.position.x = 2;
+  camera.position.x = 1;
+  assert.equal(draw().submittedInstanceSlots, 1);
+  assert.equal(checks, 1, 'a camera turn does not cull a moving owner twice');
+  camera.position.x = 90;
+  assert.equal(draw().submittedInstanceSlots, 0, 'the camera can still cull a parked owner');
+  await second.release();
+  await keep.release();
+  geometry.dispose();
+  material.dispose();
+});
+
 test('an authored chunk with no live instances stays dormant until its first visible frame', () => {
   const result = poolProbes.runAuthoredInstanceDormancyContractProbe();
 
