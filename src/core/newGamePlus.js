@@ -5,7 +5,7 @@
 // aceMemory rebuilds grudges, titles restore leftover titles, story stores the visible
 // leftover receipt and leftover postEnding flags).
 import { livingHullScars, normalizeHullScar } from './livingHull.js';
-import { MODULES } from '../data/modules.js';
+import { FITTING_BY_ID } from '../data/fittings.js';
 import { ENDGAME_CHOICES } from '../data/narrative.js';
 import { PIRATE_PROMOTION_MAX_TIER, aceById } from '../data/namedAces.js';
 import {
@@ -15,7 +15,6 @@ import {
   TITLES,
   TITLES_SEEN_LIMIT,
 } from '../data/titles.js';
-import { WEAPONS } from '../data/weapons.js';
 import { endingDef } from '../story/endings/endingDefs.js';
 import {
   createPostEndingContinuity,
@@ -30,7 +29,6 @@ const TITLE_BY_NAME = new Map(TITLES.map((def) => [String(def.title || '').toLow
 const LIVING_HULL_SCAR_CARRY_MAX = 24;
 const WORLD_FACT_FLAG_MAX = 16;
 
-const ITEM_BY_ID = new Map([...MODULES, ...WEAPONS].map((def) => [def.id, def]));
 const ENDING_BY_ID = new Map(ENDGAME_CHOICES.map((ending) => [ending.id, ending]));
 
 export function completedEndingChoiceFromStory(story) {
@@ -223,7 +221,7 @@ export function storyNewGamePlusRecord(overlay, seed = 0) {
   if (!overlay || overlay.schema !== NEW_GAME_PLUS_SCHEMA) return null;
   const sourceEnding = String(overlay.sourceEnding || '').toUpperCase();
   const ending = ENDING_BY_ID.get(sourceEnding);
-  const keepsakeDef = ITEM_BY_ID.get(overlay.keepsake && overlay.keepsake.defId);
+  const keepsakeDef = FITTING_BY_ID.get(overlay.keepsake && overlay.keepsake.defId);
   if (!ending || !keepsakeDef) return null;
   const grudgeCount = Array.isArray(overlay.grudges) ? overlay.grudges.length : overlay.hunterGrudgeCount;
   return {
@@ -248,7 +246,7 @@ export function normalizeStoryNewGamePlusRecord(input) {
   if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
   const sourceEnding = String(input.sourceEnding || '').toUpperCase();
   const ending = ENDING_BY_ID.get(sourceEnding);
-  const keepsakeDef = ITEM_BY_ID.get(input.keepsakeId);
+  const keepsakeDef = FITTING_BY_ID.get(input.keepsakeId);
   if (!ending || !keepsakeDef) return null;
   // Records written before the grudge was named carry neither field; both migrate to ''. A known
   // ace id re-reads its name from the authored roster, like the ending title above.
@@ -274,15 +272,15 @@ export function normalizeStoryNewGamePlusRecord(input) {
 function ownedKeepsakeOptions(player) {
   const owned = new Set();
   for (const item of player && Array.isArray(player.moduleInventory) ? player.moduleInventory : []) {
-    if (item && ITEM_BY_ID.has(item.defId)) owned.add(item.defId);
+    if (item && FITTING_BY_ID.has(item.defId)) owned.add(item.defId);
   }
   for (const ship of player && Array.isArray(player.ownedShips) ? player.ownedShips : []) {
     for (const defId of ship && Array.isArray(ship.fittings) ? ship.fittings : []) {
-      if (ITEM_BY_ID.has(defId)) owned.add(defId);
+      if (FITTING_BY_ID.has(defId)) owned.add(defId);
     }
   }
   return [...owned]
-    .map((defId) => ITEM_BY_ID.get(defId))
+    .map((defId) => FITTING_BY_ID.get(defId))
     .sort((a, b) => Number(b.unique === true) - Number(a.unique === true)
       || finite(b.tier) - finite(a.tier)
       || String(a.name || a.id).localeCompare(String(b.name || b.id)))

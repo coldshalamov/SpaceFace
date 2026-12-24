@@ -1,19 +1,18 @@
 /** Pure identity and ordering rules for save-slot keys and SFS cards. */
 import STORAGE_KEYS from './storageKeys.json' with { type: 'json' };
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 
-const LIVE_SHIP_IDS = new Set(SHIPS.map((ship) => ship.id));
 
 export function retiredHullIn(data) {
   if (!data || typeof data !== 'object') return false;
   const owned = data.player && Array.isArray(data.player.ownedShips) ? data.player.ownedShips : [];
   for (const ship of owned) {
     const id = ship && typeof ship === 'object' ? ship.defId : null;
-    if (typeof id === 'string' && id && !LIVE_SHIP_IDS.has(id)) return true;
+    if (typeof id === 'string' && id && !SHIP_BY_ID.has(id)) return true;
   }
   const entity = data.entities && data.entities.player;
   const entityHull = entity && ((entity.data && typeof entity.data === 'object' && entity.data.defId) || entity.defId);
-  if (typeof entityHull === 'string' && entityHull && !LIVE_SHIP_IDS.has(entityHull)) return true;
+  if (typeof entityHull === 'string' && entityHull && !SHIP_BY_ID.has(entityHull)) return true;
   return false;
 }
 
@@ -54,7 +53,7 @@ export function adventureSaveIssue(record) {
     if (retiredHullIn(data)) return 'older_version';
   } else {
     for (const id of [record?.shipName, record?.build]) {
-      if (typeof id === 'string' && id.startsWith('ship_') && !LIVE_SHIP_IDS.has(id)) return 'older_version';
+      if (typeof id === 'string' && id.startsWith('ship_') && !SHIP_BY_ID.has(id)) return 'older_version';
     }
   }
   return null;

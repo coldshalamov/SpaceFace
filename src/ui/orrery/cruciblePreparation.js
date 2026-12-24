@@ -2,8 +2,7 @@
 // moved intact; their handlers, unlocks, share codes and seed validation remain the screen owner's.
 import { COMBAT_LAB_STARTER_PACKAGES } from '../../data/combatLabSetups.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
-import { WEAPONS } from '../../data/weapons.js';
-import { MODULES } from '../../data/modules.js';
+import { FITTING_BY_ID } from '../../data/fittings.js';
 import { catalogBlurbFor } from '../../data/swarmCatalog.js';
 import { swarmStakeFor, swarmStakeYield } from '../../data/swarmStakes.js';
 import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
@@ -26,7 +25,6 @@ import { seatPlace } from '../placeBackdrop.js';
 import { createDoorDemo } from './swarmDoorDemo.js';
 import { injectPitDoorLayouts } from './pitDoorLayouts.js';
 
-const defs = new Map([...WEAPONS, ...MODULES].map(d => [d.id, d]));
 const modeName = rules => ({ swarm: 'Swarm', scored: 'Gauntlet', block: 'Foundry Block' })[rules] || 'Swarm';
 const SLOT_SIZE_LABELS = { S: 'Small', M: 'Medium', L: 'Large' };
 
@@ -61,7 +59,7 @@ export function preparationLoadout(starterId, weeklyMutatorId = null) {
   const fit = new Map(effective.map(s => [s.slotIndex, s.defId]));
   return { hull, name: starter?.label || `${hull.name} · bare hull`, slots: buildSlotList(hull).map(slot => {
     const defId = fit.get(slot.index) || null;
-    return { ...slot, defId, name: defs.get(defId)?.name || (defId ? defId : 'Empty') };
+    return { ...slot, defId, name: FITTING_BY_ID.get(defId)?.name || (defId ? defId : 'Empty') };
   }) };
 }
 
@@ -295,7 +293,7 @@ export function createCruciblePreparation({ root, stage, title, foot, enter, rea
         b.addEventListener('click', () => {
           lit = slot.index; showView(1);
           for (const sibling of manifest.children) sibling.setAttribute('aria-pressed', String(sibling === b));
-          const description = catalogBlurbFor(defs.get(slot.defId));
+          const description = catalogBlurbFor(FITTING_BY_ID.get(slot.defId));
           fitNote.textContent = [label, slot.name, description].filter(Boolean).join(' · ');
         });
         manifest.appendChild(b);

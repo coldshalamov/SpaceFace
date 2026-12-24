@@ -16,7 +16,7 @@ import { COMBAT_LAB_ARENAS, COMBAT_LAB_STARTER_PACKAGES } from '../../data/comba
 import { FOUNDRY_LIGHT } from '../../data/lookMoods.js';
 import { todayRankedRuns } from '../../chronicler/recordsWall.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
-import { WEAPONS } from '../../data/weapons.js';
+import { WEAPON_BY_ID } from '../../data/weapons.js';
 
 import {
   CRUCIBLE_ARENA_ID,
@@ -3121,7 +3121,6 @@ function plainRevision(value, known) {
  * take the copy handed back by lastResult() and never touch a system.
  * --------------------------------------------------------------------------------------------- */
 
-const WEAPON_NAME_BY_ID = new Map(WEAPONS.map((def) => [def.id, def.name]));
 
 /**
  * The bearings a defeat receipt actually carries (impactDirection in src/combat/playerDefeat.js
@@ -3158,7 +3157,7 @@ export function breachPhrase(layer) {
  */
 export function weaponDisplayName(weaponId) {
   if (!weaponId) return 'Direct fire';
-  const known = WEAPON_NAME_BY_ID.get(weaponId);
+  const known = WEAPON_BY_ID.get(weaponId)?.name;
   if (known) return known;
   const words = String(weaponId).replace(/^(wpn|unique)_/, '').split('_').filter(Boolean);
   if (!words.length) return 'Direct fire';
@@ -3861,10 +3860,9 @@ export function causalKindsFromPicks(picks) {
     if (pick && typeof pick.defId === 'string' && pick.defId) ids.push(pick.defId);
   }
   if (!ids.length) return [];
-  const weaponIds = new Set(WEAPONS.map((w) => w && w.id).filter(Boolean));
-  const weaponId = ids.find((id) => weaponIds.has(id)) || null;
+  const weaponId = ids.find((id) => WEAPON_BY_ID.has(id)) || null;
   if (!weaponId) return [];
-  const modifiers = ids.filter((id) => id !== weaponId && !weaponIds.has(id));
+  const modifiers = ids.filter((id) => id !== weaponId && !WEAPON_BY_ID.has(id));
   const compile = (mods) => {
     try {
       const out = compileAttackSpec({ weapon: weaponId, modifiers: mods });
@@ -5869,8 +5867,8 @@ export function runOverFinalGunId(result, ship) {
   if (fittings) {
     const slot = opening && Number.isInteger(opening.slotIndex) ? opening.slotIndex : null;
     const atSlot = slot != null ? fittings[slot] : null;
-    if (atSlot && WEAPON_NAME_BY_ID.has(atSlot)) return atSlot;
-    return fittings.find((defId) => defId && WEAPON_NAME_BY_ID.has(defId)) || null;
+    if (atSlot && WEAPON_BY_ID.has(atSlot)) return atSlot;
+    return fittings.find((defId) => defId && WEAPON_BY_ID.has(defId)) || null;
   }
   return (opening && opening.defId) || null;
 }

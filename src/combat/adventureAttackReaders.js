@@ -1,7 +1,7 @@
 // Shared deterministic attack readers used by presentation and simulation.
 import { compileAttackSpec, attackModifiersFromRun, normalizeModifierStacks } from './attackSpec.js';
 import { ATTACK_TRAIT_BY_ID } from '../data/attackTraits.js';
-import { MODULE_BY_ID } from '../data/modules.js';
+import { defById } from '../data/fittings.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
 import { SWARM_RANK_SHOT_ID, SWARM_RANK_TRAITS, swarmRankAttackStacks } from '../data/swarmRanks.js';
 import { adventureFittedAttackStacks, effectivePilotRank } from '../data/pilotAdventure.js';
@@ -32,9 +32,6 @@ function traitsFromDef(def, bag) {
   }
 }
 
-function defById(id) {
-  return MODULE_BY_ID.get(id) || WEAPON_BY_ID.get(id) || null;
-}
 
 /**
  * Trait stacks from a long-lived fit. Never reads state.run.

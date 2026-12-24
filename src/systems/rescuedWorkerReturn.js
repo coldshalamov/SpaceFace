@@ -21,7 +21,7 @@
 // Consequences stay with their owners: this module writes only its own record state and emits
 // advisory events/toasts. It never writes credits, reputation, heat or cargo.
 import { makeShipEntitySpec } from './ships.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { hash32 } from '../core/rng.js';
 import { occupantGenerationOf } from '../core/entity.js';
 import { isSurvivalRunLive } from './adventureMigration.js';
@@ -29,7 +29,6 @@ import { indexedWorldRecordEntity } from '../world/livingWorldViews.js';
 
 // makeShipEntitySpec silently falls back to ship_kestrel for an unknown defId — a return must
 // never come back as a kestrel wearing a person's record, so spawnable ids are validated here.
-const SPAWNABLE_SHIP_IDS = new Set(SHIPS.map((ship) => ship.id));
 
 export const RESCUED_WORKERS_SCHEMA = 'spaceface.rescuedWorkers.v1';
 
@@ -481,7 +480,7 @@ export function createRescuedWorkerReturn(owner) {
       if (record.returnedAtS != null) continue; // one return per rescue, never a duplicate
 
       // Unknown defIds are skipped, not kestrelled: no fabricated body for this person.
-      if (!record.defId || !SPAWNABLE_SHIP_IDS.has(record.defId)) continue;
+      if (!record.defId || !SHIP_BY_ID.has(record.defId)) continue;
       const home = record.workplace.route[0]?.pos || { x: 0, z: 0 };
       const off = (hash32(state.meta?.seed || 1, record.personKey, 'returnOffset') % 60) + 30;
       let entity = null;

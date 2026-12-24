@@ -1,6 +1,5 @@
 // Read-only component evidence and shop quotations. Inventory and settlement belong to ships.
-import { MODULES } from '../data/modules.js';
-import { WEAPONS } from '../data/weapons.js';
+import { FITTING_BY_ID } from '../data/fittings.js';
 import { fenceAppearedAt, fenceForStation, fenceSituation } from '../data/fences.js';
 import { deniableBoardEpoch, isFenceBurned } from '../data/deniableAftermath.js';
 import { SECTORS } from '../data/sectors.js';
@@ -8,7 +7,6 @@ import { hash32 } from '../core/rng.js';
 import { isBlackFlagAdventure } from './model.js';
 import { componentCondition } from './market.js';
 
-const DEFINITIONS = new Map([...MODULES, ...WEAPONS].map(def => [def.id, def]));
 const STATIONS = new Map(SECTORS.flatMap(sector => (sector.stations || []).map(station => [station.id, station])));
 const sourceId = item => item?.provenance?.sourceVesselId || item?.provenance?.vesselId || null;
 const records = state => state?.player?.shipjack?.vesselsById || state?.shipjack?.vesselsById || {};
@@ -53,7 +51,7 @@ export function inspectComponentProvenance(state, item) {
     ? 'Component registry unresolved — obtain lawful salvage title or sell to a named fence; returning the shell does not release retained parts'
     : null;
   return { tracked: true, unresolved, sourceVesselId: vesselId, titleAtExtraction, title,
-    reason, findings: unresolved ? [`${DEFINITIONS.get(item.defId)?.name || 'Fitted component'}: equipment title traces to ${vessel?.name || 'an unresolved source frame'}`] : [] };
+    reason, findings: unresolved ? [`${FITTING_BY_ID.get(item.defId)?.name || 'Fitted component'}: equipment title traces to ${vessel?.name || 'an unresolved source frame'}`] : [] };
 }
 
 export function inspectFittedComponents(state, fittedInstances, { grade = 2 } = {}) {
@@ -78,7 +76,7 @@ export function quoteModuleSale(state, { instanceId } = {}) {
   }
   const matches = (state.player?.moduleInventory || []).filter(item => item?.instanceId === instanceId);
   if (matches.length !== 1) return bad('That exact spare component is no longer available');
-  const item = matches[0], definition = DEFINITIONS.get(item.defId);
+  const item = matches[0], definition = FITTING_BY_ID.get(item.defId);
   if (!definition || definition.intrinsicHull || !Number.isFinite(definition.price) || definition.price <= 0) return bad('This component has no resale market');
   if (item.provenance?.source === 'issued') return bad(`${item.provenance.label}. Yours to fly, not to sell`);
   const inspection = inspectComponentProvenance(state, item);

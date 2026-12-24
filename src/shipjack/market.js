@@ -1,11 +1,9 @@
 // Pure BLACK FLAG quotes. Inventory lives in ships; title facts live in shipjack.
 import { SHIP_BY_ID as HULLS } from '../data/ships.js';
-import { MODULES } from '../data/modules.js';
-import { WEAPONS } from '../data/weapons.js';
+import { FITTING_BY_ID } from '../data/fittings.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { hash32 } from '../core/rng.js';
 
-const PARTS = new Map([...MODULES, ...WEAPONS].map((d) => [d.id, d]));
-const WEAPON_IDS = new Set(WEAPONS.map(d => d.id));
 const finite = (n, fallback = 0) => Number.isFinite(Number(n)) ? Number(n) : fallback;
 const money = (n) => Math.max(0, Math.floor(finite(n)));
 export function componentCondition(value) {
@@ -13,13 +11,13 @@ export function componentCondition(value) {
   if (value === 'scarred') return 0.8;
   return Math.max(0, Math.min(1, finite(value, 1)));
 }
-export function componentDefinition(defId) { return PARTS.get(defId) || null; }
+export function componentDefinition(defId) { return FITTING_BY_ID.get(defId) || null; }
 /** Canonical combat groups; shield emitters have no separate combat subsystem. */
 export function componentSubsystemId(defId) {
-  const def = PARTS.get(defId);
+  const def = FITTING_BY_ID.get(defId);
   if (!def) return null;
   if (def.slotType === 'engine') return 'subsystem_drive';
-  if (WEAPON_IDS.has(defId)) return 'subsystem_weapon';
+  if (WEAPON_BY_ID.has(defId)) return 'subsystem_weapon';
   if (def.slotType === 'reactor' || def.slotType === 'power') return 'subsystem_power';
   if (def.slotType === 'sensor' || def.mods?.revealCargo || def.mods?.radarRangePct
     || def.mods?.scannerRadiusMult) return 'subsystem_sensor';
@@ -34,7 +32,7 @@ export function valuationBreakdown(vessel, owned, { illicit = false, saturation 
   const removedDrive = owned?.shipjackDriveRemoved === true;
   const shell = money(hullBase * 0.35 * integrity * (removedDrive ? 0.65 : 1));
   const parts = (owned?.fittings || []).map((defId, slotIndex) => {
-    const def = PARTS.get(defId);
+    const def = FITTING_BY_ID.get(defId);
     if (!def) return null;
     const instance = owned?.fittedInstances?.[slotIndex];
     const condition = componentCondition(instance?.condition);
@@ -52,7 +50,7 @@ export function valuationBreakdown(vessel, owned, { illicit = false, saturation 
   // never at a fence's discounted redemption price. Removed parts keep their own
   // disputed provenance; purchasing this hull does not launder inventory.
   const claimantCompensation = money(money(hull?.price) * integrity
-    + parts.reduce((n, p) => n + money(PARTS.get(p.defId)?.price * p.condition), 0));
+    + parts.reduce((n, p) => n + money(FITTING_BY_ID.get(p.defId)?.price * p.condition), 0));
   const titleServiceFee = Math.max(300, money(claimantCompensation * 0.1));
   return { hullBase, integrity, shell, parts, componentValue, legalFactor, demandFactor,
     claimantCompensation, titleServiceFee, titleSettlementCost: claimantCompensation + titleServiceFee,
@@ -105,7 +103,7 @@ export function createYardQuote({ vessel, owned, stationId, action, slotIndex, s
   const value = valuationBreakdown(vessel, owned, { illicit, saturation });
   const part = value.parts.find((p) => p.slotIndex === slotIndex);
   const amounts = { sell: value.intact, return: value.returnFee, extract: -(part?.labor || 0),
-    repair_module: -Math.max(40, money((PARTS.get(part?.defId)?.price || 0) * (1 - (part?.condition ?? 1)) * 0.18)),
+    repair_module: -Math.max(40, money((FITTING_BY_ID.get(part?.defId)?.price || 0) * (1 - (part?.condition ?? 1)) * 0.18)),
     register: -value.registrationCost, settle_title: -value.titleSettlementCost, forge_broadcast: -value.forgeryCost,
     repaint: -Math.max(150, money(value.hullBase * 0.025)), settle_lien: -value.lien };
   return { version: 1, vesselId: vessel?.vesselId, stationId, action, slotIndex: slotIndex ?? null,

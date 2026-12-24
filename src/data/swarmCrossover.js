@@ -26,8 +26,8 @@
 //
 // Pure frozen data + pure functions. No bus, no RNG, no DOM.
 
-import { WEAPONS, WEAPON_BY_ID } from './weapons.js';
-import { SHIPS } from './ships.js';
+import { WEAPON_BY_ID } from './weapons.js';
+import { SHIP_BY_ID } from './ships.js';
 import { SWARM_RANK_TRAITS, SWARM_RANK_BOUNCE_ID, SWARM_RANK_FLAME_ID, SWARM_RANK_MIND_ID } from './swarmRanks.js';
 
 export const SWARM_SAUCER_EARN_WAVE = 10;
@@ -109,9 +109,6 @@ export function emptyCrossover() {
   return { earned: {}, seenWeapons: {}, seenHulls: {} };
 }
 
-const WEAPON_IDS = new Set(WEAPONS.map((w) => w.id));
-const HULL_IDS = new Set(SHIPS.map((h) => h.id || h.defId));
-const HULL_BY_ID = new Map(SHIPS.map((h) => [h.id || h.defId, h]));
 
 function migrateSeenBag(raw, validIds) {
   const out = {};
@@ -146,8 +143,8 @@ export function migrateCrossover(raw) {
   for (const key of ['saucerOffered', 'saucerFlown', 'saucerClaimed']) {
     if (raw?.[key] === true) out[key] = true;
   }
-  out.seenWeapons = migrateSeenBag(raw && raw.seenWeapons, WEAPON_IDS);
-  out.seenHulls = migrateSeenBag(raw && raw.seenHulls, HULL_IDS);
+  out.seenWeapons = migrateSeenBag(raw && raw.seenWeapons, WEAPON_BY_ID);
+  out.seenHulls = migrateSeenBag(raw && raw.seenHulls, SHIP_BY_ID);
   // Optional on older profiles. A discovery is a shopping lead, never an earned blueprint.
   const seen = Array.isArray(raw?.seenRanks) ? raw.seenRanks.filter(id => Object.hasOwn(SWARM_RANK_TRAITS, id)) : [];
   if (seen.length) {
@@ -182,16 +179,16 @@ export function recordSwarmDiscovery(crossover, { weaponIds = [], hullId = null,
     };
   };
   for (const id of Array.isArray(weaponIds) ? weaponIds : []) {
-    if (typeof id === 'string' && WEAPON_IDS.has(id)) record('seenWeapons', id, freshWeapons);
+    if (typeof id === 'string' && WEAPON_BY_ID.has(id)) record('seenWeapons', id, freshWeapons);
   }
-  if (typeof hullId === 'string' && HULL_IDS.has(hullId)) record('seenHulls', hullId, freshHulls);
+  if (typeof hullId === 'string' && SHIP_BY_ID.has(hullId)) record('seenHulls', hullId, freshHulls);
   return { crossover: next, freshWeapons, freshHulls };
 }
 
 /** One crisp Adventure line for a weapon the Swarm run put in the pilot's hands. */
 export function adventureSourceClueForWeapon(weaponId) {
   if (weaponId === 'wpn_tumbler_m') return 'Prototype vault heist in Sedna Dark';
-  const def = WEAPON_BY_ID.get(weaponId);
+  const def = WEAPON_BY_ID.get(weaponId)?.name;
   if (!def) return null;
   if (def.salvageOnly) return 'Salvage find in Adventure wrecks';
   const price = Number(def.price);
@@ -202,7 +199,7 @@ export function adventureSourceClueForWeapon(weaponId) {
 /** One crisp Adventure line for a hull the Swarm run put the pilot inside. */
 export function adventureSourceClueForHull(hullId) {
   if (hullId === 'ship_saucer') return 'Clear Round 10 in Swarm. First hull free in Adventure.';
-  const def = HULL_BY_ID.get(hullId);
+  const def = SHIP_BY_ID.get(hullId);
   if (!def) return null;
   const price = Number(def.price);
   if (price > 0) return `Sold at Adventure shipyards (${price.toLocaleString('en-US')} cr)`;
@@ -226,7 +223,7 @@ export function swarmShopWindowEntries(crossover) {
   }
   for (const [defId, rec] of Object.entries(bag.seenHulls)) {
     if (hidden && defId === 'ship_saucer') continue;
-    const def = HULL_BY_ID.get(defId);
+    const def = SHIP_BY_ID.get(defId);
     out.push({
       kind: 'hull', defId,
       name: (def && def.name) || defId,

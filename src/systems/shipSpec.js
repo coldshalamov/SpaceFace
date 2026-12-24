@@ -6,6 +6,7 @@ import { isModelTruthCensusLoaded } from '../data/modelTruth.js';
 import { SAUCER_ID, SAUCER_WEAPON_SLOTS } from '../data/saucer.js';
 import { FLIGHT_TUNING } from '../data/flightTuning.js';
 import { buildSlotList, fits, sizeFits, mountClassOf, hardpointClassOf, mountRefusal } from '../data/rigShelves.js';
+import { defById } from '../data/fittings.js';
 import { TURRET_RING_OUTPUT, WEAPON_BY_ID, npcWeaponDef, usesOrdnance } from '../data/weapons.js';
 import { MODULE_BY_ID } from '../data/modules.js';
 import { BEAMS } from '../data/mining.js';
@@ -37,7 +38,7 @@ const BEAM_BY_ID = new Map(BEAMS.map((b) => [b.id, b]));
 export function isWeaponFitting(id) { return WEAPON_BY_ID.has(id); }
 
 // Any fittable def (weapon OR module) by id
-export function defById(id) { return MODULE_BY_ID.get(id) || WEAPON_BY_ID.get(id) || null; }
+export { defById };
 
 // Heads share the existing Massline input grammar and are mutually exclusive fittings. This fixed
 // priority is only a defensive read for manually-authored/old data; live fitting rejects multiples,

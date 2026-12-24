@@ -7,8 +7,7 @@
 // It writes no gameplay state; Codex records are durable before the event fires.
 import { cachedHudRect, cachedHudViewport, seatBelowColumn, visibleRects } from './hudAvoidRects.js';
 import { uniqueWreckById } from '../data/uniqueWrecks.js';
-import { MODULES } from '../data/modules.js';
-import { WEAPONS } from '../data/weapons.js';
+import { FITTING_BY_ID } from '../data/fittings.js';
 import { presentReceipt } from '../core/receiptPresenter.js';
 import { isSwarmGlass } from './swarmGlass.js';
 import { requestUiFrame } from './uiFrameClock.js';
@@ -19,7 +18,6 @@ const QUIET_SPEED = 30;
 const MOMENT_TTL_S = 4;
 const MOMENT_EXIT_MS = 500;
 
-const PART_NAME_BY_ID = new Map([...MODULES, ...WEAPONS].map((def) => [def.id, def.name]));
 
 function humanizeId(value) {
   const s = String(value || '').replace(/[_:.-]+/g, ' ').trim();
@@ -244,7 +242,7 @@ export function createDiscoveryPlate(ctx) {
   // surface (not the quiet Codex queue) with the giver's one line beneath, as soon as it can be seen.
   function onStoryPartGranted(p) {
     if (!p || !p.defId) return;
-    const name = PART_NAME_BY_ID.get(p.defId) || humanizeId(p.defId);
+    const name = FITTING_BY_ID.get(p.defId)?.name || humanizeId(p.defId);
     const lines = [p.line, p.note].filter(Boolean).map(String);
     waitingParts.push({ key: `part:${p.defId}`, title: name, lines, ttlS: 6 });
     showWaitingPart();

@@ -16,8 +16,8 @@
 //   3. applySandboxSetup(ctx, config) runs the writers in dependency-safe order.
 
 import { NEW_GAME } from '../../data/newGameDefaults.js';
-import { WEAPONS, WEAPON_BY_ID } from '../../data/weapons.js';
-import { MODULES } from '../../data/modules.js';
+import { FITTING_BY_ID } from '../../data/fittings.js';
+import { WEAPON_BY_ID } from '../../data/weapons.js';
 import { TECH_NODES } from '../../data/tech.js';
 import { SHIP_BY_ID } from '../../data/ships.js';
 import { FACTION_META } from '../../data/factions.js';
@@ -587,7 +587,7 @@ function grantAllModules(ctx) {
   const ships = sys(ctx, 'ships');
   if (!ships || typeof ships.grantModule !== 'function') return;
   const seen = new Set((ctx.state.player.moduleInventory || []).map((m) => m.defId));
-  for (const def of [...WEAPONS, ...MODULES]) {
+  for (const def of FITTING_BY_ID.values()) {
     // Skip uniques/salvage-only defs that aren't meant to sit in inventory.
     if (def.unique || def.salvageOnly || def.purchasable === false) continue;
     if (seen.has(def.id)) continue;
@@ -785,7 +785,7 @@ function findEmptySlotFor(ctx, def) {
 function grantAndEquip(ctx, defId) {
   const ships = sys(ctx, 'ships');
   if (!ships || typeof ships.grantModule !== 'function') return false;
-  const def = [...WEAPONS, ...MODULES].find((d) => d.id === defId);
+  const def = FITTING_BY_ID.get(defId);
   if (!def) return false;
   // Don't double-grant if already in inventory.
   const inv = ctx.state.player.moduleInventory || [];
@@ -814,7 +814,7 @@ function applyPhysicsLoadout(ctx, loadoutId) {
 
   for (const defId of loadout.itemIds) {
     if (Array.isArray(owned.fittings) && owned.fittings.includes(defId)) continue;
-    const def = [...WEAPONS, ...MODULES].find((item) => item.id === defId);
+    const def = FITTING_BY_ID.get(defId);
     if (!def) continue;
     const compatible = slots.filter((slot) => (
       slot.type === def.slotType && RANK[slot.size] >= RANK[def.size]
@@ -948,7 +948,7 @@ function equipMasslineHead(ctx, headDefId) {
   for (let i = 0; i < owned.fittings.length; i++) {
     const fid = owned.fittings[i];
     if (!fid) continue;
-    const fdef = [...WEAPONS, ...MODULES].find((d) => d.id === fid);
+    const fdef = FITTING_BY_ID.get(fid);
     if (fdef && fdef.mods && fdef.mods.masslineHeadId) {
       if (typeof ships.unfitModule === 'function') ships.unfitModule({ slotIndex: i });
     }
@@ -1548,7 +1548,7 @@ export function applySandboxSetup(ctx, config) {
 /** Give a specific weapon/module and equip it if a slot is free. For the per-item picker. */
 export function giveAndEquipItem(ctx, defId) {
   const ok = grantAndEquip(ctx, defId);
-  const def = [...WEAPONS, ...MODULES].find((d) => d.id === defId);
+  const def = FITTING_BY_ID.get(defId);
   toast(ctx, ok
     ? 'Equipped ' + ((def && def.name) || defId)
     : 'Granted ' + ((def && def.name) || defId) + ' to inventory (no free slot)');

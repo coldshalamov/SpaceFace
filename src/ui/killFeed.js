@@ -6,9 +6,9 @@ import { ensureStyle } from './kit/style.js';
 import { boxOf, rightOf } from './hudSeat.js';
 import { afterLayout, writeHudPlacement } from './hudAvoidRects.js';
 import { ENEMY_KIND_WORD_BY_ID, ENEMY_NAME_BY_ID } from '../data/enemies.js';
-import { SHIPS } from '../data/ships.js';
+import { SHIP_BY_ID } from '../data/ships.js';
 import { SWARM_PHYSICAL_CAUSE_WORDS } from '../data/swarmJuice.js';
-import { WEAPONS } from '../data/weapons.js';
+import { WEAPON_BY_ID } from '../data/weapons.js';
 import { IRON_MAW } from '../data/encounters/capital-boss/iron-maw.js';
 import { isIronMawEntity } from '../data/ironMawIdentity.js';
 import { compactKillCausality, haulKillTag } from '../combat/killCausality.js';
@@ -18,10 +18,6 @@ import { requestUiFrame } from './uiFrameClock.js';
 import { isSwarmHudActive } from './swarmGlass.js';
 import { openingQuiet } from '../onboarding/openingQuiet.js';
 
-const SHIP_NAME_BY_ID = new Map();
-for (const row of (Array.isArray(SHIPS) ? SHIPS : [])) {
-  if (row && row.id && row.name) SHIP_NAME_BY_ID.set(row.id, row.name);
-}
 
 // Bodies a kill feed never names: rocks, salvage, debris, munitions.
 const NON_COMBAT_TYPES = new Set(['asteroid', 'pickup', 'debris', 'projectile', 'mine', 'rock', 'cargo', 'canister']);
@@ -62,13 +58,13 @@ export function resolveKillVictimName(payload, state) {
     if (named) return named;
     const enemyId = d.enemyId || d.enemyTypeId || payload.victimClass;
     if (enemyId && ENEMY_NAME_BY_ID.has(enemyId)) return ENEMY_NAME_BY_ID.get(enemyId);
-    const shipId = d.shipId || d.defId;
-    if (shipId && SHIP_NAME_BY_ID.has(shipId)) return SHIP_NAME_BY_ID.get(shipId);
+    const name = SHIP_BY_ID.get(d.shipId || d.defId)?.name;
+    if (name) return name;
   }
   const victimClass = payload.victimClass || (entity && entity.data && entity.data.enemyId) || null;
   if (victimClass && ENEMY_NAME_BY_ID.has(victimClass)) return ENEMY_NAME_BY_ID.get(victimClass);
-  const shipClass = payload.shipId || (entity && entity.data && entity.data.defId) || null;
-  if (shipClass && SHIP_NAME_BY_ID.has(shipClass)) return SHIP_NAME_BY_ID.get(shipClass);
+  const shipName = SHIP_BY_ID.get(payload.shipId || entity?.data?.defId)?.name;
+  if (shipName) return shipName;
   if (type && (type === 'ship' || type === 'boss' || type === 'base' || type === 'drone')) {
     const fallback = titleCaseWords(payload.victimClass || type);
     return fallback || null;
@@ -104,7 +100,6 @@ const CAUSE_LABELS = Object.freeze({
 
 const UNKNOWN_CAUSE = 'Unknown';
 
-const WEAPON_IDS = new Set(WEAPONS.map((weapon) => weapon.id));
 
 /**
  * The kill's origin names a weapon: the lethal damage packet was authored by a gun. A Swarm effect
@@ -116,7 +111,7 @@ function weaponAuthored(payload) {
   const origin = payload.provenance;
   if (!origin || typeof origin !== 'object' || origin.kind !== 'weapon') return false;
   const id = origin.weaponId ?? origin.id;
-  return id == null || WEAPON_IDS.has(id);
+  return id == null || WEAPON_BY_ID.has(id);
 }
 
 /**

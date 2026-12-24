@@ -2,8 +2,7 @@
 // Pure module: validation, normalization, and stable digest INPUT. No bus, registry, DOM, or I/O.
 
 import { SHIP_BY_ID } from '../data/ships.js';
-import { WEAPONS } from '../data/weapons.js';
-import { MODULES } from '../data/modules.js';
+import { FITTING_BY_ID } from '../data/fittings.js';
 import { ENEMY_TYPES } from '../data/enemies.js';
 import {
   COMBAT_LAB_STARTER_PACKAGES,
@@ -14,7 +13,6 @@ import { buildSlotList, fits } from '../data/rigShelves.js';
 
 export const COMBAT_LAB_SETUP_SCHEMA = 'spaceface.combatLabSetup.v1';
 
-const DEF_BY_ID = new Map([...WEAPONS, ...MODULES].map((def) => [def.id, def]));
 const ENEMY_IDS = new Set(ENEMY_TYPES.map((enemy) => enemy.id));
 const ENEMY_PACKAGE_BY_ID = new Map(COMBAT_LAB_ENEMY_PACKAGES.map((pkg) => [pkg.id, pkg]));
 const ARENA_BY_ID = new Map(COMBAT_LAB_ARENAS.map((arena) => [arena.id, arena]));
@@ -79,7 +77,7 @@ function salvageLoadout(rawLoadout, shipDef) {
     const defId = entry.defId;
     if (!Number.isInteger(slotIndex) || slotIndex < 0 || slotIndex >= slots.length) continue;
     if (typeof defId !== 'string') continue;
-    const def = DEF_BY_ID.get(defId);
+    const def = FITTING_BY_ID.get(defId);
     if (!def) continue;
     if (!fits(slots[slotIndex], def)) continue;
     candidates.push({ slotIndex, defId });
@@ -187,11 +185,11 @@ function validateInner(input) {
       } else {
         seen.add(entry.slotIndex);
       }
-      if (typeof entry.defId !== 'string' || !DEF_BY_ID.has(entry.defId)) {
+      if (typeof entry.defId !== 'string' || !FITTING_BY_ID.has(entry.defId)) {
         issues.push(issue(`${path}.defId`, 'unknown defId'));
       } else if (slots) {
         const slot = slots[entry.slotIndex];
-        const def = DEF_BY_ID.get(entry.defId);
+        const def = FITTING_BY_ID.get(entry.defId);
         if (!slot || !fits(slot, def)) {
           issues.push(issue(`${path}.defId`, 'defId cannot legally occupy this slot on this hull'));
         }

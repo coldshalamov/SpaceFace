@@ -17,13 +17,10 @@
 // not duplicate (instance take/mint, active-hull recompute, ship id, refusal sentence —
 // `_takeFittedInstance` is also used by fit/unfit paths that stay in ships.js).
 import { SHIP_BY_ID } from '../data/ships.js';
-import { MODULE_BY_ID } from '../data/modules.js';
-import { WEAPON_BY_ID } from '../data/weapons.js';
+import { defById } from '../data/fittings.js';
 import { buildSlotList, fits } from '../data/rigShelves.js';
 
 
-// any fittable def (weapon OR module) by id
-function defById(id) { return MODULE_BY_ID.get(id) || WEAPON_BY_ID.get(id) || null; }
 
 /**
  * Validate each owned hull's fittings against the hull's current slot list.
