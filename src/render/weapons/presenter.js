@@ -869,7 +869,8 @@ export class WeaponVfxPresenter {
         _ribbonLookAt,
         from,
       );
-      const ribbon = !entity.terminal && recipeUsesRibbonWake(recipe);
+      const threaded = entity.goldThread === true || entity.data?.goldThread === true;
+      const ribbon = !entity.terminal && (threaded || recipeUsesRibbonWake(recipe));
       const sampleRow = seatProjectile(sample, count++, entity.id);
       const generation = entity.occupantGeneration ?? 0;
       const worldEpoch = entity.worldEpoch ?? 0;
@@ -883,6 +884,9 @@ export class WeaponVfxPresenter {
         this.ribbons.release(entity.id);
         sampleRow.firerRadius = undefined;
       }
+      // Leave the old wake to fade where it was cut. Only the continuing shot sews gold.
+      if (sampleRow.threaded !== threaded && sampleRow.threaded != null) this.ribbons.release(entity.id);
+      sampleRow.threaded = threaded;
       sampleRow.entity = entity;
       sampleRow.life = generation;
       sampleRow.worldEpoch = worldEpoch;
@@ -938,7 +942,7 @@ export class WeaponVfxPresenter {
         if (onFrame) {
           this.ribbons.detachReleased(entity.id, generation, worldEpoch);
           if (!this.ribbons.byEntity.has(entity.id)) {
-            flightColorsForEntity(recipe, entity, this._flightColors);
+            if (!threaded) flightColorsForEntity(recipe, entity, this._flightColors);
             const ribbon = this._ribbonSpec;
             ribbon.entityId = entity.id;
             ribbon.occupantGeneration = generation;
@@ -949,14 +953,14 @@ export class WeaponVfxPresenter {
             // length on the linger, brightness on the cross-section.
             const amplify = entity.ownerId === (state && state.playerId)
               ? exceptionalSpeed : 0;
-            ribbon.width = recipe.flight.ribbonWidth * Math.min(1.15, 1 + amplify * 0.15);
-            ribbon.linger = recipe.flight.ribbonLinger * Math.min(1.4, 1 + amplify * 0.4);
+            ribbon.width = threaded ? 0.82 : recipe.flight.ribbonWidth * Math.min(1.15, 1 + amplify * 0.15);
+            ribbon.linger = threaded ? 0.16 : recipe.flight.ribbonLinger * Math.min(1.4, 1 + amplify * 0.4);
             // Authored wake cross-section. Without this the pool falls back to a width-derived
             // guess, which is right for ten of the twelve families but cannot tell a motor's
             // vapour sheet from a plasma braid, so missile and torpedo wakes read as plasma.
             ribbon.profile = recipe.flight.ribbonProfile;
-            ribbon.colorHead = this._flightColors.core;
-            ribbon.colorTail = this._flightColors.sheath;
+            ribbon.colorHead = threaded ? 0xffed86 : this._flightColors.core;
+            ribbon.colorTail = threaded ? 0xff880d : this._flightColors.sheath;
             this.ribbons.spawn(ribbon);
           }
           this.ribbons.pushHead(entity.id, currLocal.x, y, currLocal.z);
@@ -992,10 +996,10 @@ export class WeaponVfxPresenter {
       let vz = Number.isFinite(rawVz) ? rawVz : 0;
       let speed = Math.hypot(vx, vz);
       if (speed < 1e-5) { vx = 1; vz = 0; speed = 1; }
-      flightColorsForEntity(recipe, entity, this._flightColors);
-      hexColor(this._flightColors.core, _color);
+      if (!threaded) flightColorsForEntity(recipe, entity, this._flightColors);
+      hexColor(threaded ? '#fff8d6' : this._flightColors.core, _color);
       const cr = _color.r; const cg = _color.g; const cb = _color.b;
-      hexColor(this._flightColors.sheath, _color);
+      hexColor(threaded ? '#ffae18' : this._flightColors.sheath, _color);
       const dist = camPos
         ? Math.hypot(camPos.x - currLocal.x, camPos.y - y, camPos.z - currLocal.z)
         : 80;
