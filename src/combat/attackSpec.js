@@ -124,8 +124,9 @@ function weaponView(input) {
 
 export function normalizeModifierStacks(modifiers) {
   const issues = [];
+  if (!Array.isArray(modifiers) || !modifiers.length) return { stacks: [], issues };
   const ranks = new Map();
-  const list = Array.isArray(modifiers) ? modifiers : [];
+  const list = modifiers;
   for (let i = 0; i < list.length; i++) {
     const entry = list[i];
     let id = null;
@@ -153,8 +154,7 @@ export function normalizeModifierStacks(modifiers) {
     const next = Math.min(trait.maxRank, (ranks.get(id) || 0) + rank);
     ranks.set(id, next);
   }
-  const stacks = [...ranks.entries()]
-    .map(([id, rank]) => [id, rank])
+  const stacks = [...ranks]
     .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return { stacks, issues };
 }

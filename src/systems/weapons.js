@@ -968,8 +968,8 @@ export const weapons = {
         && mothlightAllowsFire(state, e);
       if (e.physicsSleeping === true && !firing) continue;
       // NPC aim = its intent aimAngle (already a lead/intercept angle from ai.js). fall back to nose.
-      const aimAngle = (intent && intent.aimAngle != null) ? intent.aimAngle : e.rot;
-      this._serviceShip(e, firing, false, dt, state, aimAngle, null);
+      const aim = intent?.aimAngle ?? (firing ? e.rot : null);
+      this._serviceShip(e, firing, false, dt, state, aim, null);
     }
   },
 
@@ -1001,7 +1001,7 @@ export const weapons = {
     if (ws) {
       const intent = e.data.intent;
       const idleTurret = !isPlayer && !intent?.fire;
-      const idleAim = Number.isFinite(intent?.aimAngle) ? intent.aimAngle : e.rot;
+      const idleAim = intent?.aimAngle;
       const now = state.simTime || 0;
       let firstSeeker = ws.length;
       let dissipMult, needsVent = isPlayer;
@@ -1451,14 +1451,9 @@ export const weapons = {
       bag.gunnerSpinHeldS = firing ? (bag.gunnerSpinHeldS || 0) + dt : 0;
     }
     if (isPlayer) e.data._triggerHeld = !!firing;
-    const cap = typeof e.cap === 'number' ? e.cap : (e.data.derived && e.data.derived.cap) || 0;
-    let capLeft = cap;
-    if (aimAngle == null) aimAngle = e.rot;
-    const combatRuntime = combatRuntimeOf(state, e);
-    // Wave B / fh2-refvid-01 §4 (B4): the ionized 50% shot-swallow is gone from player guns.
-    // Ionization still impairs thrust and cap regen (combatDefs CONTROL_EFFECTS keep the
-    // thrust scale); it no longer eats player shots. NPC mounts keep the misfire law.
-    const misfireChance = !firing || isPlayer ? 0 : weaponMisfireChance(combatRuntime, state.tick);
+    // Most banks on an idle hull need no service after cooldown. Read
+    // combat status, aim and charge only when a mount actually needs them.
+    let capLeft, combatRuntime, misfireChance;
     let disabledMounts = 0;
     let liveMounts = 0;
     for (const w of ws) {
@@ -1467,6 +1462,13 @@ export const weapons = {
       // Trigger-up work is limited to ending persistent rays and seeding the
       // occasional rack's saved phase. Beam releases are owned by the sets.
       if (!firing && !def.emergentPrimitive && !(w.occasional === true && !Number.isFinite(w._occPhase))) continue;
+      if (capLeft === undefined) {
+        capLeft = typeof e.cap === 'number' ? e.cap : e.data.derived?.cap || 0;
+        aimAngle ??= e.rot;
+        combatRuntime = combatRuntimeOf(state, e);
+        // Ionization still affects NPC firing. Player guns never swallow shots.
+        misfireChance = firing && !isPlayer ? weaponMisfireChance(combatRuntime, state.tick) : 0;
+      }
       if (weaponBankDisabled(w.subsystemId || 'subsystem_weapon', combatRuntime)) {
         disabledMounts += 1;
         if (def.emergentPrimitive) clearEmergentRay(state, e.id);
@@ -1504,7 +1506,7 @@ export const weapons = {
       }
     }
     // write the drained capacitor back (cap pool is ours to spend; regen is combat's, §0.6 note)
-    if (typeof e.cap === 'number') e.cap = capLeft;
+    if (capLeft !== undefined && typeof e.cap === 'number') e.cap = capLeft;
     if (isPlayer && firing && disabledMounts > 0 && liveMounts === 0) this._noteGunsOut();
   },
 
@@ -2110,7 +2112,7 @@ export const weapons = {
   _attackSpecFor(w, def, state, entity) {
     if (!this._attackSpecCache) this._attackSpecCache = new Map();
     if (!this._attackMetrics) this._attackMetrics = emptyAttackMetrics();
-    const modifiers = collectAttackModifiers(state, entity, def || w);
+    const stacks = collectAttackModifiers(state, entity, def || w);
     // A01-05 — a forged gun injects its pierce rank on the player's own ledger
     // record (Wrecking Ball passes through up to two bodies). The trait stack is
     // re-normalized inside compileAttackSpec, so a plain pair appends cleanly.
@@ -2121,11 +2123,13 @@ export const weapons = {
     // ride the ordinary bank-shot trait stack; speed and impulse scale the weapon view.
     const forgeTraits = isPlayerGun && swarmForgeRecord(state, forgeDefId)
       ? swarmForgeTraits(forgeDefId) : null;
-    let stacks = forgePierce > 0 ? [...modifiers, ['mod_piercing_core', forgePierce]] : modifiers;
-    if (forgeTraits && forgeTraits.extraBounces > 0) {
-      stacks = [...stacks, ['mod_bank_shot', forgeTraits.extraBounces]];
+    if (forgePierce > 0) stacks.push(['mod_piercing_core', forgePierce]);
+    if (forgeTraits?.extraBounces > 0) stacks.push(['mod_bank_shot', forgeTraits.extraBounces]);
+    let key = (def?.id || w.defId) + (forgeTraits ? '|forged|' : '|plain|');
+    for (let i = 0; i < stacks.length; i++) {
+      const row = stacks[i];
+      key += (i ? ',' : '') + row[0] + ':' + row[1];
     }
-    const key = `${def && def.id || w.defId}|${forgeTraits ? 'forged' : 'plain'}|${stacks.map((row) => `${row[0]}:${row[1]}`).join(',')}`;
     let compiled = this._attackSpecCache.get(key);
     if (compiled) {
       this._attackMetrics.cacheHits += 1;
@@ -3225,7 +3229,8 @@ export const weapons = {
     const arc = w.gimbalArc != null ? w.gimbalArc
       : (def && def.turretArcDeg ? def.turretArcDeg * RAD : Math.PI);
     const half = Math.max(0, arc) / 2;
-    const hull = Number.isFinite(e && e.rot) ? e.rot : 0;
+    const bearingRaw = e?.rot;
+    const hull = Number.isFinite(bearingRaw) ? bearingRaw : 0;
     const solve = Number.isFinite(aimAngle) ? aimAngle : hull;
     let bearing = Number.isFinite(w._turretAngle) ? w._turretAngle : hull;
     const maxStep = TURRET_SLEW_RAD_S * (Number.isFinite(dt) && dt > 0 ? dt : 1 / 60);
@@ -4105,7 +4110,7 @@ export function beamDamagePacket(w, def, damage, damageType, dt) {
 export function buildWeaponDamagePacket(w, def, damage, damageType, pos = null, knockScale = 1) {
   const authoredStatuses = Array.isArray(w && w.statuses)
     ? w.statuses
-    : (Array.isArray(def && def.statuses) ? def.statuses : []);
+    : (Array.isArray(def && def.statuses) ? def.statuses : null);
   const effective = {
     dmg: w.dmg != null ? w.dmg : def.dmg,
     impulsePerHit: w.impulsePerHit != null ? w.impulsePerHit : def.impulsePerHit,
@@ -4126,17 +4131,19 @@ export function buildWeaponDamagePacket(w, def, damage, damageType, pos = null, 
     shieldBypass: w.shieldBypass != null ? w.shieldBypass : def.shieldBypass,
     // Status applications are authored on the fitted weapon definition and cloned into every
     // projectile/beam packet. The damage router remains the sole status scheduler.
-    statuses: authoredStatuses.map((status) => ({ ...status })),
+    statuses: authoredStatuses?.length ? authoredStatuses.map((status) => ({ ...status })) : [],
     impulse: impulseIdentity ? { magnitude: impulseIdentity.magnitude } : null,
     tumbleTorque: impulseIdentity ? impulseIdentity.tumbleTorque : 0,
-    source: {
-      kind: 'weapon',
-      weaponId: w.defId || def.id || null,
-      impulseProvenance: impulseIdentity && impulseIdentity.provenance || null,
-      ...(Number.isFinite(w.environmentImpulsePerHit ?? def.environmentImpulsePerHit)
-        ? { environmentImpulse: (w.environmentImpulsePerHit ?? def.environmentImpulsePerHit) * (effective.dmg > 0 ? damage / effective.dmg : 1) } : null),
-    },
   });
+  // This source is born on the packet. Passing it through the general
+  // caller-owned source option would immediately clone it a second time.
+  const source = packet.source = {
+    kind: 'weapon',
+    weaponId: w.defId || def.id || null,
+    impulseProvenance: impulseIdentity?.provenance || null,
+  };
+  const env = w.environmentImpulsePerHit ?? def.environmentImpulsePerHit;
+  if (Number.isFinite(env)) source.environmentImpulse = env * (effective.dmg > 0 ? damage / effective.dmg : 1);
   return packet;
 }
 

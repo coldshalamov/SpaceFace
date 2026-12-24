@@ -1,5 +1,5 @@
 // Shared deterministic attack readers used by presentation and simulation.
-import { compileAttackSpec, attackModifiersFromRun, normalizeModifierStacks } from './attackSpec.js';
+import { compileAttackSpec, normalizeModifierStacks } from './attackSpec.js';
 import { ATTACK_TRAIT_BY_ID } from '../data/attackTraits.js';
 import { defById } from '../data/fittings.js';
 import { WEAPON_BY_ID } from '../data/weapons.js';
@@ -37,15 +37,22 @@ function traitsFromDef(def, bag) {
  * Trait stacks from a long-lived fit. Never reads state.run.
  */
 export function attackModifiersFromFit(entity, weapon) {
+  const bag = fittedTraits(entity, weapon);
+  return bag.length ? normalizeModifierStacks(bag).stacks : bag;
+}
+
+function fittedTraits(entity, weapon) {
   const bag = [];
+  const weaponId = weapon && (weapon.id || weapon.defId);
+  let anyFit = false, weaponFitted = false;
   const fittings = entity && entity.data && Array.isArray(entity.data.fittings)
     ? entity.data.fittings
-    : (Array.isArray(entity && entity.fittings) ? entity.fittings : []);
-  const seen = new Set();
-  for (let i = 0; i < fittings.length; i++) {
+    : (Array.isArray(entity && entity.fittings) ? entity.fittings : null);
+  for (let i = 0; fittings && i < fittings.length; i++) {
     const id = fittings[i];
     if (typeof id !== 'string' || !id) continue;
-    seen.add(id);
+    anyFit = true;
+    if (id === weaponId) weaponFitted = true;
     const def = defById(id);
     if (ATTACK_TRAIT_BY_ID[id]) {
       const rank = def && Number.isInteger(def.attackTraitRank) ? def.attackTraitRank : 1;
@@ -54,13 +61,12 @@ export function attackModifiersFromFit(entity, weapon) {
     }
     traitsFromDef(def, bag);
   }
-  const weaponId = weapon && (weapon.id || weapon.defId);
-  if (typeof weaponId === 'string' && !seen.has(weaponId)) {
+  if (typeof weaponId === 'string' && !weaponFitted) {
     traitsFromDef(WEAPON_BY_ID.get(weaponId) || (weapon && weapon.attackTraits ? weapon : null), bag);
-  } else if (!weaponId && weapon && Array.isArray(weapon.attackTraits) && !seen.size) {
+  } else if (!weaponId && weapon && Array.isArray(weapon.attackTraits) && !anyFit) {
     traitsFromDef(weapon, bag);
   }
-  return normalizeModifierStacks(bag).stacks;
+  return bag;
 }
 
 const PRIMITIVE_BY_TRAIT = new Map(Object.entries(SWARM_RANK_TRAITS).map(([id, trait]) => [trait, id]));
@@ -96,23 +102,19 @@ export function adventureRigQuote(pilot, fittings, slot, def) {
  * the Adventure fitted record never leaks into a Swarm run's pilot.
  */
 export function collectAttackModifiers(state, entity, weapon) {
-  const fitted = attackModifiersFromFit(entity, weapon);
-  if (!isSurvivalRunLive(state && state.run)) {
-    if (!entity || !state || entity.id !== state.playerId) return fitted;
-    const fromFitted = adventureFittedAttackStacks(state.player && state.player.pilot);
-    if (fromFitted.length === 0) return fitted;
-    return normalizeModifierStacks([...fitted, ...fromFitted]).stacks;
+  // All contributions are positive ranks with a per-trait ceiling. Apply
+  // that ceiling and the stable trait order once to the complete stack.
+  const bag = fittedTraits(entity, weapon);
+  const player = entity && state && entity.id === state.playerId;
+  const swarm = isSurvivalRunLive(state?.run);
+  if (swarm && Array.isArray(state.run.modifiers)) {
+    for (const modifier of state.run.modifiers) bag.push(modifier);
   }
-  const fromRun = attackModifiersFromRun(state.run);
-  // Swarm's ranked level-up cards (+1 Shot, Bounce, Pierce, Flame): the run's picks are the
-  // player's own stacks, fed into this same compiler. A hostile never reads them.
-  const ranked = entity && state && entity.id === state.playerId ? swarmRankAttackStacks(state.run) : null;
-  if (fromRun.length === 0 && (!ranked || ranked.length === 0)) return fitted;
-  const merged = [];
-  for (let i = 0; i < fitted.length; i++) merged.push(fitted[i]);
-  for (let i = 0; i < fromRun.length; i++) merged.push(fromRun[i]);
-  if (ranked) for (let i = 0; i < ranked.length; i++) merged.push(ranked[i]);
-  return normalizeModifierStacks(merged).stacks;
+  if (player) {
+    const ranked = swarm ? swarmRankAttackStacks(state.run) : adventureFittedAttackStacks(state.player?.pilot);
+    for (const stack of ranked) bag.push(stack);
+  }
+  return bag.length ? normalizeModifierStacks(bag).stacks : bag;
 }
 
 export function compileFittedAttackSpec(state, entity, weaponId) {

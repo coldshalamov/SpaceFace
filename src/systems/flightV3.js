@@ -1524,8 +1524,8 @@ function travelDriveCooldownInput(drive) {
 }
 
 // One result per occupant. Separate synchronous input packets keep pilot
-// modifiers out of the NPC solver. NPCs borrow their live motion directly.
-const _npcLoad = { mass: 1, inertia: 1 };
+// modifiers out of the NPC solver. Only velocity is borrowed from the live hull.
+const _npcBody = { vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1 };
 const _craftResults = new WeakMap();
 const _stepBody = { pos: null, vel: null, rot: 0, angVel: 0, mass: 1, inertia: 1, radius: 0 };
 const _envFieldDefault = { x: 1, z: 0 };
@@ -1621,7 +1621,7 @@ function applyRoll(entity, body, state, roll) {
   if (roll.lockBreakDue) breakHomingLocks(state, entity, state.simTime);
 }
 
-function finishDrive(entity, input, result, profile, dt, boosting, forwardSpeed) {
+function finishDrive(entity, input, result, profile, dt, boosting, motion = entity) {
   result.runtime.previousBoost = !!input.boost;
   (entity.flags ||= {}).boosting = boosting;
   result.telemetry.mode = input.assistMode;
@@ -1637,13 +1637,17 @@ function finishDrive(entity, input, result, profile, dt, boosting, forwardSpeed)
   if (Number.isFinite(entity.energy)) entity.energy = Math.max(0, entity.energy + energy);
   if (Number.isFinite(entity.heat)) entity.heat = Math.max(0, entity.heat + heat);
   if (Number.isFinite(entity.fuel)) entity.fuel = Math.max(0, entity.fuel + fuel);
-  updateBank(entity, dt, profile, forwardSpeed);
+  updateBank(entity, dt, profile, motion, motion === entity ? undefined : result.telemetry.forwardSpeed);
 }
 
 function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
   const profile = resolvePropulsionProfile(entity, state);
   const runtime = propulsionRuntime(entity, profile);
-  const input = npcDriveInput(entity, raw, runtime, state, pass, dt);
+  // Aim, drive and bank read the same angular columns unless a roll
+  // publishes events. Keep the full (unwrapped) heading for the bank.
+  const body = _npcBody;
+  body.rot = entity.rot;
+  const input = npcDriveInput(entity, raw, runtime, state, pass, dt, body.rot);
   const slot = driveSlot(entity, state, false, runtime);
   // A committed diver aims at the well until the field takes over.
   const run = state.run;
@@ -1658,17 +1662,20 @@ function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
     const wellDz = dive.cz - entity.pos.z;
     if (Math.hypot(wellDx, wellDz) > dive.radius * SWARM_DIVE_GRIP_FRAC) {
       const diveBearing = Math.atan2(wellDz, wellDx);
-      const diveErr = wrapAngle(diveBearing - entity.rot);
+      const diveErr = wrapAngle(diveBearing - body.rot);
       input.turn = clamp(diveErr * SWARM_DIVE_TURN_GAIN, -1, 1);
       if (input.throttle < SWARM_DIVE_THROTTLE_FLOOR) input.throttle = SWARM_DIVE_THROTTLE_FLOOR;
       input.brake = false;
     }
   }
-  const load = craftLoadInto(entity, profile, _npcLoad);
+  craftLoadInto(entity, profile, body);
+  body.vel = entity.vel;
+  body.angVel = entity.angVel;
   // All ships in the pass see the same sector and hazard. Include the
   // sail field in the shared packet even if the first hull is a tug.
   const environment = pass ? (pass.environment ??= flightEnvironment(state)) : flightEnvironment(state, profile);
-  const result = stepCraftDrive(slot, dt, entity, load, input, profile, environment, writeControl);
+  const result = stepCraftDrive(slot, dt, body, body, input, profile, environment, writeControl);
+  body.vel = null;
   if (writeControl) {
     const command = helmFor(result, input, slot.drive, helmControlScaleFromCombat(state, entity.id), 'npc-flight-v3');
     writePhysicsControl(entity, command);
@@ -1679,12 +1686,12 @@ function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
   const rolling = triggerDir || entity._breakRoll?.active;
   if (rolling) {
     const roll = stepBreakRoll(entity, null, dt, state, { bus: host.bus, gesture: false, triggerDir });
-    applyRoll(entity, load, state, roll);
+    applyRoll(entity, body, state, roll);
   }
   // Rolls can break locks, and synchronous listeners can change the roster.
   if (pass && (rolling || result.events.length)) pass.source = pass.environment = pass.assist = null;
   // A roll can notify listeners and change the pose before banking.
-  finishDrive(entity, input, result, profile, dt, !!input.boost, rolling ? undefined : result.telemetry.forwardSpeed);
+  finishDrive(entity, input, result, profile, dt, !!input.boost, rolling ? entity : body);
   emitPropulsionEvents(host.bus, entity, result.events);
 }
 
@@ -1702,13 +1709,13 @@ function npcAxis(current, command, maxDelta) {
   return Math.abs(delta) <= maxDelta ? target : start + Math.sign(delta) * maxDelta;
 }
 
-function npcDriveInput(entity, raw = NEUTRAL_INPUT, runtime, state, pass, dt) {
+function npcDriveInput(entity, raw = NEUTRAL_INPUT, runtime, state, pass, dt, heading) {
   const o = _stepInputNpc;
   const slew = pass ? pass.slew : npcInputSlew(dt);
   o.throttle = runtime.cmdThrottle = npcAxis(runtime.cmdThrottle, raw.moveZ ?? raw.throttle, slew);
   o.strafe = runtime.cmdStrafe = npcAxis(runtime.cmdStrafe, raw.moveX ?? raw.strafe, slew);
   const turn = Number.isFinite(raw.aimAngle)
-    ? wrapAngle(raw.aimAngle - finite(entity.rot)) / 0.62 : finite(raw.turnIntent ?? raw.turn);
+    ? wrapAngle(raw.aimAngle - finite(heading)) / 0.62 : finite(raw.turnIntent ?? raw.turn);
   o.turn = clamp(turn, -1, 1);
   o.boost = !!raw.boost;
   o.boostReleased = !o.boost && !!runtime.previousBoost;
@@ -2582,11 +2589,11 @@ function emitPropulsionEvents(bus, entity, events) {
   for (const event of events) bus.emit(event.type, { ...event, shipId: entity.id });
 }
 
-function updateBank(entity, dt, profile, forwardSpeed) {
-  const wy = finite(entity.angVel);
+function updateBank(entity, dt, profile, motion, forwardSpeed) {
+  const wy = finite(motion.angVel);
   if (!wy) return settleBank(entity, dt);
   const bankMax = positive(profile.bankMax, DEFAULT_BANK_MAX);
-  const rot = finite(entity.rot);
+  const rot = finite(motion.rot);
   // The kernel wraps yaw into (-pi, pi]. Preserve raw-angle trig outside that range.
   if (forwardSpeed === undefined || rot <= -Math.PI || rot > Math.PI) {
     forwardSpeed = finite(entity.vel?.x) * Math.cos(rot) + finite(entity.vel?.z) * Math.sin(rot);

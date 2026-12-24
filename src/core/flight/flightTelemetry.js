@@ -24,6 +24,7 @@ export function computeFlightTelemetry({ body, profile, control = null, target =
   // full main thrust with the hull turned around is still main thrust, never retro.
   const thrustHeading = control && control.telemetry && control.telemetry.thrustHeading;
   const drive = Number.isFinite(thrustHeading) ? localAxes(thrustHeading) : axes;
+  const acceleration = vec(control?.telemetry?.acceleration);
   const result = {
     speed,
     forwardSpeed,
@@ -33,15 +34,11 @@ export function computeFlightTelemetry({ body, profile, control = null, target =
     velocityUnit: speed > EPS ? { x: b.vel.x / speed, z: b.vel.z / speed } : { x: axes.fx, z: axes.fz },
     noseUnit: { x: axes.fx, z: axes.fz },
     rightUnit: { x: axes.rx, z: axes.rz },
-    acceleration: control && control.telemetry && control.telemetry.acceleration
-      ? vec(control.telemetry.acceleration)
-      : { x: 0, z: 0 },
-    actuators: computeActuatorDemand(
-      control,
-      drive,
-      { forward: b.vel.x * drive.fx + b.vel.z * drive.fz, lateral: b.vel.x * drive.rx + b.vel.z * drive.rz },
-      control && control.authority,
-    ),
+    acceleration,
+    actuators: computeActuatorDemand(control, drive, acceleration,
+      drive === axes ? forwardSpeed : b.vel.x * drive.fx + b.vel.z * drive.fz,
+      drive === axes ? lateralSpeed : b.vel.x * drive.rx + b.vel.z * drive.rz,
+      control?.authority),
     braking,
     projectedStop: braking.projectedStop,
     precisionEnvelopeRatio: ratio(speed, positive(p.precisionSpeed, INF)),
@@ -146,8 +143,7 @@ export function computeSweptHullAdvisory(body, profile = {}, contacts = [], opti
   const forwardSpeed = b.vel.x * axes.fx + b.vel.z * axes.fz;
   const lateralSpeed = b.vel.x * axes.rx + b.vel.z * axes.rz;
   const heading = speed > EPS ? Math.atan2(b.vel.z, b.vel.x) : b.rot;
-  const braking = brakingForMotion(b, profile, speed, axes, heading);
-  const stopDistance = Math.min(braking.directDistance, braking.flipBurnDistance);
+  const stopDistance = brakingForMotion(b, profile, speed, axes, heading, true);
   const advisory = {
     active: false,
     sliding: Math.abs(lateralSpeed) >= slideMinLateralWU,
@@ -232,8 +228,9 @@ export function estimateBrakingSolution(body, profile = {}) {
   return brakingForMotion(b, profile, Math.hypot(b.vel.x, b.vel.z));
 }
 
-function brakingForMotion(b, profile, speed, axes, heading) {
+function brakingForMotion(b, profile, speed, axes, heading, distanceOnly = false) {
   if (speed <= EPS) {
+    if (distanceOnly) return 0;
     return {
       speed: 0,
       directAccel: 0,
@@ -248,13 +245,6 @@ function brakingForMotion(b, profile, speed, axes, heading) {
     };
   }
 
-  axes ??= localAxes(b.rot);
-  const stopDir = { x: -b.vel.x / speed, z: -b.vel.z / speed };
-  const stopLocal = {
-    forward: stopDir.x * axes.fx + stopDir.z * axes.fz,
-    lateral: stopDir.x * axes.rx + stopDir.z * axes.rz,
-  };
-
   const family = String(profile.family || 'reaction');
   let directAccel;
   let flipBurnAccel;
@@ -262,22 +252,23 @@ function brakingForMotion(b, profile, speed, axes, heading) {
   if (family === 'gravimetric') {
     directAccel = positive(profile.maxBrakeAccel, positive(profile.maxAccel, 80));
     flipBurnAccel = directAccel;
-  } else if (family === 'pulse_plate') {
-    directAccel = directionalEnvelopeAccel(stopLocal, {
-      forward: positive(profile.rcsForwardAccel, 10),
-      reverse: positive(profile.rcsReverseAccel, 8),
-      strafe: positive(profile.rcsStrafeAccel, 6),
-    });
-    const maxCharge = positive(profile.maxChargeS, 2);
-    const maxDv = positive(profile.maxImpulseDv, 200);
-    flipBurnAccel = maxDv / Math.max(maxCharge + positive(profile.pulseCooldownS, 0.3), 0.1);
   } else {
-    directAccel = directionalEnvelopeAccel(stopLocal, {
-      forward: positive(profile.mainAccel, 40),
-      reverse: positive(profile.reverseAccel, positive(profile.mainAccel, 40) * 0.55),
-      strafe: positive(profile.strafeAccel, positive(profile.mainAccel, 40) * 0.45),
-    });
-    flipBurnAccel = positive(profile.mainAccel, 40);
+    // The hull sweep only needs a distance. Keep intermediate directions local.
+    axes ??= localAxes(b.rot);
+    const x = -b.vel.x / speed, z = -b.vel.z / speed;
+    const f = x * axes.fx + z * axes.fz;
+    const l = x * axes.rx + z * axes.rz;
+    if (family === 'pulse_plate') {
+      directAccel = directionalEnvelopeAccel(f, l, positive(profile.rcsForwardAccel, 10),
+        positive(profile.rcsReverseAccel, 8), positive(profile.rcsStrafeAccel, 6));
+      const maxCharge = positive(profile.maxChargeS, 2);
+      const maxDv = positive(profile.maxImpulseDv, 200);
+      flipBurnAccel = maxDv / Math.max(maxCharge + positive(profile.pulseCooldownS, 0.3), 0.1);
+    } else {
+      flipBurnAccel = positive(profile.mainAccel, 40);
+      directAccel = directionalEnvelopeAccel(f, l, flipBurnAccel,
+        positive(profile.reverseAccel, flipBurnAccel * 0.55), positive(profile.strafeAccel, flipBurnAccel * 0.45));
+    }
   }
 
   const desiredFlipHeading = (heading ?? Math.atan2(b.vel.z, b.vel.x)) + Math.PI;
@@ -289,31 +280,27 @@ function brakingForMotion(b, profile, speed, axes, heading) {
     positive(profile.maxYawRate, 2.5) * COAST_HELM_YAW_MULT,
     positive(profile.yawAccel, 8) * COAST_HELM_YAW_MULT
   );
-  const directTime = directAccel > EPS ? speed / directAccel : INF;
   const directDistance = directAccel > EPS ? speed * speed / (2 * directAccel) : INF;
-  const flipBurnTime = flipBurnAccel > EPS ? turnTime + speed / flipBurnAccel : INF;
   // During the turn the ship roughly coasts. This deliberately errs long rather than
   // selling the pilot a fantasy stop marker.
   const flipBurnDistance = flipBurnAccel > EPS
     ? speed * turnTime + speed * speed / (2 * flipBurnAccel)
     : INF;
-  const bestMode = directDistance <= flipBurnDistance ? 'direct-counterthrust' : 'flip-and-burn';
   const bestDistance = Math.min(directDistance, flipBurnDistance);
-  const unit = { x: b.vel.x / speed, z: b.vel.z / speed };
-
+  if (distanceOnly) return bestDistance;
   return {
     speed,
     directAccel,
-    directTimeS: directTime,
+    directTimeS: directAccel > EPS ? speed / directAccel : INF,
     directDistance,
     flipTurnTimeS: turnTime,
     flipBurnAccel,
-    flipBurnTimeS: flipBurnTime,
+    flipBurnTimeS: flipBurnAccel > EPS ? turnTime + speed / flipBurnAccel : INF,
     flipBurnDistance,
-    bestMode,
+    bestMode: directDistance <= flipBurnDistance ? 'direct-counterthrust' : 'flip-and-burn',
     projectedStop: {
-      x: b.pos.x + unit.x * bestDistance,
-      z: b.pos.z + unit.z * bestDistance,
+      x: b.pos.x + (b.vel.x / speed) * bestDistance,
+      z: b.pos.z + (b.vel.z / speed) * bestDistance,
     },
   };
 }
@@ -405,9 +392,8 @@ function restoreCatalogRequest(value, authority, positiveKey, negativeKey) {
   return value / scale;
 }
 
-function computeActuatorDemand(control, axes, localVelocity, authority) {
+function computeActuatorDemand(control, axes, world, forwardSpeed, lateralSpeed, authority) {
   const t = control && control.telemetry && typeof control.telemetry === 'object' ? control.telemetry : null;
-  const world = t ? vec(t.acceleration) : { x: 0, z: 0 };
   const forward = world.x * axes.fx + world.z * axes.fz;
   const lateral = world.x * axes.rx + world.z * axes.rz;
   const yaw = finite(t && t.angularAcceleration);
@@ -426,8 +412,7 @@ function computeActuatorDemand(control, axes, localVelocity, authority) {
   // pulse-plate (auto flip-burn) publish enough to answer it, so it stays false elsewhere
   // rather than being faked. Neither reads an input key: both are physics outputs, which is the
   // whole point of moving this off the renderer's guesswork.
-  const braking = forward * finite(localVelocity && localVelocity.forward)
-    + lateral * finite(localVelocity && localVelocity.lateral) < -EPS;
+  const braking = forward * finite(forwardSpeed) + lateral * finite(lateralSpeed) < -EPS;
   const pilotBrake = reason === 'pilot-brake' || publishedDriveState === 'flip-burn';
   const governorEngaged = !!(governor && governor.engaged);
   const overspeed = !!(governor && governor.overspeed);
@@ -495,15 +480,10 @@ function computeActuatorDemand(control, axes, localVelocity, authority) {
   };
 }
 
-function directionalEnvelopeAccel(localDirection, limits) {
-  let max = INF;
-  const f = finite(localDirection.forward);
-  const l = finite(localDirection.lateral);
-  if (Math.abs(f) > EPS) {
-    const available = f >= 0 ? positive(limits.forward, 0) : positive(limits.reverse, 0);
-    max = Math.min(max, available / Math.abs(f));
-  }
-  if (Math.abs(l) > EPS) max = Math.min(max, positive(limits.strafe, 0) / Math.abs(l));
+function directionalEnvelopeAccel(forward, lateral, main, reverse, strafe) {
+  const f = finite(forward), l = finite(lateral);
+  let max = Math.abs(f) > EPS ? (f >= 0 ? main : reverse) / Math.abs(f) : INF;
+  if (Math.abs(l) > EPS) max = Math.min(max, strafe / Math.abs(l));
   return Number.isFinite(max) ? Math.max(0, max) : 0;
 }
 
