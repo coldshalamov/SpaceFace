@@ -27,10 +27,10 @@ import { heliosArrivalFraming } from '../src/runtime/adventureArrival.js';
 import { representativeCombatActorRecipe, representativeCombatRecipeForEntity } from '../src/runtime/representativeCombatActors.js';
 import * as lifecycleHelpers from '../src/core/sectorEnterDefer.js';
 import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from '../src/render/openingLoadPolicy.js';
-import { collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/residencyManager.js';
+import { withSubjectUploadLease, collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectUnresidentInstancedDrawablesSteps } from '../src/render/residencyManager.js';
 import { currentResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/residencyManager.js';
 import { textureUploadLeased } from '../src/render/imageSourceDedupe.js';
-import { retainPackageGeometryCpu, retainPresentedTextureLeases } from '../src/render/packageCpuDetach.js';
+import { registerBankTexture, detachBankTexture, isBankTextureDetached } from '../src/render/textureBank.js';
 import { createOpeningLoadingAdmission, createSlicedYield, observePipelineAdmission, prepareMobileOpeningFirstPicture, publishRequirementReadiness, renderWorkProgressMark, waitForOpeningFirstPicture } from '../src/render/pipelineReadiness.js';
 import { createCatalogStationRestore } from '../src/save/catalogStationRestore.js';
 import { createBus } from '../src/core/eventBus.js';
@@ -62,7 +62,6 @@ let cookNode, pipelineNode, enterNode, guardNode, preflightNode, gpuNode, compil
 const rendererMethodNodes = new Map();
 const cookStretchNodes = new Map();
 const ownerActiveAdmissionMatches = [];
-let geometryLeaseNode;
 let adventureEntryTrafficNode;
 let requiredOpeningNode;
 function containsOwnedExactTouch(node) {
@@ -83,7 +82,6 @@ function walk(node) {
   if (node.type === 'FunctionDeclaration' && node.id?.name === 'appearanceAdmissionHasUnreadyPipeline') unreadyPipelineNode = node;
   if (node.type === 'FunctionDeclaration' && node.id?.name === 'isAdventureEntryTraffic') adventureEntryTrafficNode = node;
   if (node.type === 'VariableDeclarator' && node.id?.name === 'admitSubjectPipelines') admitSubjectNode = node.init;
-  if (node.type === 'VariableDeclarator' && node.id?.name === 'withSubjectUploadLease') geometryLeaseNode = node.init;
   if (node.type === 'ObjectMethod' && ['_admitAdventureFlightStock', '_touchPostRoute'].includes(node.key?.name)) {
     rendererMethodNodes.set(node.key.name, node);
   }
@@ -151,16 +149,12 @@ function bindRendererOwnerMethods(owner) {
   owner._shadowDepthEnabled = rendererMethods._shadowDepthEnabled.bind(owner);
   owner.prepareOpeningFirstPicture = rendererMethods.prepareOpeningFirstPicture.bind(owner);
 }
-const withSubjectUploadLease = new Function('retainPackageGeometryCpu', 'collectStartupGeometries', 'retainPresentedTextureLeases',
-  `return (${source.slice(geometryLeaseNode.start, geometryLeaseNode.end)});`)(retainPackageGeometryCpu, collectStartupGeometries, retainPresentedTextureLeases);
-
 test('paced admission retains shared texture bytes until the last draw settles even on cancellation', async () => {
   const map = new THREE.Texture();
-  const root = new THREE.Group();
-  await withSubjectUploadLease(root, async hold => {
-    hold([map]);
-    await assert.rejects(withSubjectUploadLease(root, async holdSecond => {
-      holdSecond([map]);
+  const root = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial({ map }));
+  const opts = { renderer: {}, yieldToMain: nextTurn };
+  await withSubjectUploadLease(root, opts, async () => {
+    await assert.rejects(withSubjectUploadLease(root, opts, async () => {
       await nextTurn();
       assert.ok(textureUploadLeased(map));
       throw new Error('superseded');
@@ -235,8 +229,7 @@ test('a failed table cannot publish a subject before a successful context restor
     flightPrograms: async () => { if (!ready) throw Error('lost context'); },
     preparePipelineSubjectResidency: async () => { calls.push('residency'); return { skipped: false }; },
     markSubjectPipelinesPending: (_subject, pending) => { subject.userData.pipelinesPending = pending; },
-    reattachDetachedSubjectTextures: async () => {}, reattachDetachedSubjectGeometries: async () => {},
-    refillPresentedCompressedUploads: async () => {}, collectStartupTextures: () => [],
+    admissionPaceYield: nextTurn,
     submitExactSubjectTouch: async () => { calls.push('touch'); return { drawnLeafIds: ['leaf'] }; },
     markAuthoredGeologyFallbackAdmitted: () => {},
     rememberOpeningPreparedLeaves: (root, drawnIds) => {
@@ -276,6 +269,19 @@ test('a keep-GPU restart gives required opening roots the strict deadline lane a
 function queuedTouchFixture({ detached = false, failTouch = false, serialPacer = true } = {}) {
   const scene = new THREE.Scene(), root = new THREE.Group(); root.visible = false; scene.add(root);
   const leaf = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 2);
+  if (detached) {
+    const makeTexture = () => {
+      const t = new THREE.Texture({ width: 4, height: 4 });
+      t.mipmaps = [{ width: 4, height: 4, data: new Uint8Array(8) }];
+      t.needsUpdate = true;
+      return t;
+    };
+    const map = leaf.material.map = makeTexture();
+    const entry = registerBankTexture(map, { detachable: true, restore: {
+      key: 'test', run: () => ({ donors: new Map([[entry.contentKey, makeTexture()]]) }),
+    } });
+    assert.equal(detachBankTexture(map), true);
+  }
   leaf.visible = false; leaf.count = 0; leaf.geometry.setDrawRange(0, 0); root.add(leaf);
   const jobs = [], draws = [], warnings = [];
   const owner = { scene };
@@ -293,15 +299,15 @@ function queuedTouchFixture({ detached = false, failTouch = false, serialPacer =
     touchExactTargetSubject(subject) {
       assert.equal(root.visible, true); assert.equal(leaf.visible, true);
       assert.equal(leaf.count, 1); assert.ok(leaf.geometry.drawRange.count > 0);
+      if (detached) {
+        assert.equal(isBankTextureDetached(leaf.material.map), false);
+        assert.equal(textureUploadLeased(leaf.material.map), true);
+      }
       draws.push(subject);
       if (failTouch) throw new Error('injected-native-touch-failure');
       return { skipped: false };
     },
-    detachedSubjectUploadsPendingAsync: async () => detached ? [{}] : [],
-    detachedSubjectGeometriesPendingAsync: async () => [],
-    rehydrateDetachedTextures: async () => {}, rehydrateDetachedGeometries: async () => {},
     admissionPaceYield: async () => {},
-    refillPresentedCompressedUploads: async () => {}, collectStartupTextures: () => [],
     rememberOpeningPreparedLeaves() {}, laneWarn: (...args) => warnings.push(args), emptyCompressedTextureIdentity: () => null,
     retryPendingExactTouch,
   };

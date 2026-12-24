@@ -8313,6 +8313,51 @@ export function* collectStartupTexturesSteps(subjects, sliceEvery = 256, leavesO
   return resources.textures;
 }
 
+// Hold CPU payloads through the queued draw. A resident subject needs one walk.
+// Decoding can replace parts while we wait, so only refills need a fresh inventory.
+export async function withSubjectUploadLease(subjects, options, draw) {
+  const { renderer, yieldToMain, requiredExactPrograms } = options;
+  const releases = [];
+  const collect = async () => {
+    const it = collectStartupAdmissionResourcesSteps(subjects);
+    try {
+      for (;;) {
+        const step = it.next();
+        if (step.done) {
+          const { geometries, textures } = step.value;
+          releases.push(retainPackageGeometryCpu(geometries));
+          releases.push(retainPresentedTextureLeases(textures));
+          return step.value;
+        }
+        await yieldToMain();
+      }
+    } finally { it.return(); }
+  };
+  try {
+    let resources = await collect();
+    const pending = resources.textures.filter(t => bankTextureUploadPending(t, renderer.properties));
+    const needsGeometry = g => detachedGeometryUploadPending(g, renderer);
+    if (requiredExactPrograms && (pending.length || resources.geometries.some(needsGeometry))) {
+      return { skipped: true, reason: 'exact-prepared-upload-mismatch' };
+    }
+    if (pending.length) {
+      const receipt = await refillBankTextures(pending, { yieldToMain });
+      assertBankTextureRefillReady(pending, receipt);
+      resources = await collect();
+    }
+    const geometries = resources.geometries.filter(needsGeometry);
+    if (geometries.length) {
+      const receipt = await rehydrateDetachedGeometries(geometries, { yieldToMain });
+      assertPackageGeometryRefillReady(geometries, receipt);
+      resources = await collect();
+    }
+    await refillPresentedCompressedUploads(resources.textures, renderer);
+    return await draw();
+  } finally {
+    for (const release of releases) release();
+  }
+}
+
 /** Collect either or both CPU mirror sets in scene order, without creating drawable facades. */
 export function* collectStartupAdmissionResourcesSteps(subjects, options = {}, sliceEvery = 256) {
   const { includeTextures = true, includeGeometries = true, skipTextures, leavesOnly } = options;

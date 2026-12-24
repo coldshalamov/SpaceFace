@@ -582,7 +582,7 @@ import { isKeepGpuOpeningFoundryTap, openingLoadPolicy } from './openingLoadPoli
 import {
   collectStartupAdmissionResourcesSteps, collectStartupGeometries, collectStartupGeometriesSteps,
   collectStartupGeometryDrawables, collectOpeningResidencySubjects, collectStartupTextures,
-  collectStartupTexturesSteps, hasUnresidentGeometry, prepareStartupGeometryResidency,
+  withSubjectUploadLease, hasUnresidentGeometry, prepareStartupGeometryResidency,
   captureGpuResidencyPass, retryPendingExactTouch, prepareStartupGpuResidency, textureGpuResident,
 } from './residencyManager.js';
 import {
@@ -8955,46 +8955,6 @@ export const render = {
       this._touchDrawableCensus = { scene: targetScene, generation, drawables };
       return { scene: targetScene, drawables };
     };
-    // A package texture whose CPU mirror was released after its proven upload still reaches
-    // three's uploader when the next bind re-enters it — a moved version, a different
-    // upload-cache key on the shared dedupe Source, or a properties record recreated after
-    // dispose — and uploadTexture reads mipmaps[0] on the emptied array (D150). Re-attach just
-    // those payloads before the draw: the forced upload then lands real bytes behind the
-    // admission's own latch instead of throwing mid-touch and pushing the residual links into
-    // a presented bloom frame. Still-stamped detached textures keep their release; the next
-    // residency pass re-detaches whatever this restored.
-    const detachedSubjectUploadsPending = (subjects) => collectStartupTextures(subjects)
-      .filter((texture) => detachedTextureUploadPending(texture, renderer.properties));
-    // Async twin for the cohort path: the collect's traverse over a subject
-    // array pays O(roots×nodes) inside the admission task — pace it through
-    // the Steps twin under the admission yield contract.
-    const detachedSubjectUploadsPendingAsync = async (subjects) => {
-      if (typeof collectStartupTexturesSteps !== 'function') {
-        return detachedSubjectUploadsPending(subjects);
-      }
-      const it = collectStartupTexturesSteps(subjects);
-      for (;;) {
-        let step;
-        try {
-          step = it.next();
-        } catch (driveError) {
-          closeCookStepsIter(it);
-          noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'startupTextureCollect');
-          laneWarn(typeof state !== 'undefined' ? state : this?.state, 'startupTextureCollect', '[render] startup-texture collect drive failed; running the sync twin', driveError);
-          return runCookSyncTwin('startup-texture collect',
-            () => detachedSubjectUploadsPending(subjects), []);
-        }
-        if (step.done) {
-          return step.value.filter((texture) => detachedTextureUploadPending(texture, renderer.properties));
-        }
-        await admissionPaceYield();
-      }
-    };
-    const reattachDetachedSubjectTextures = async (subjects) => {
-      const pending = await detachedSubjectUploadsPendingAsync(subjects);
-      if (pending.length === 0) return null;
-      return rehydrateDetachedTextures(pending, { yieldToMain: admissionPaceYield });
-    };
     // Geometry twin: a cpu-detached package geometry whose next bind on THIS renderer would
     // re-upload emptied attribute arrays (died records, moved version, or a context that never
     // uploaded post-detach state) throws inside the touch's draw — refill those manifests first.
@@ -9027,22 +8987,6 @@ export const render = {
       if (pending.length === 0) return null;
       const receipt = await rehydrateDetachedGeometries(pending, { yieldToMain: admissionPaceYield });
       return assertPackageGeometryRefillReady(pending, receipt);
-    };
-    // A paced draw can wait behind another upload that releases shared CPU
-    // bytes. Hold geometry throughout and textures from refill through rebind.
-    const withSubjectUploadLease = async (subjects, work) => {
-      const releaseGeometry = retainPackageGeometryCpu(collectStartupGeometries(subjects));
-      let releaseTextures;
-      const holdTextures = textures => {
-        releaseTextures = retainPresentedTextureLeases(textures);
-        return textures;
-      };
-      try {
-        return await work(holdTextures);
-      } finally {
-        releaseTextures?.();
-        releaseGeometry();
-      }
     };
     // Shader readiness belongs to the context. Only shadow policy and
     // resources depend on a particular subject, including streamed actors.
@@ -9682,34 +9626,8 @@ export const render = {
               && admissionOptions.isActive(subject) !== true) {
             throw ownerInactiveTouchError();
           }
-          return withSubjectUploadLease(subject, async holdTextures => {
-            beginLeg('exact-target');
-            // A cpu-detached package texture this draw would force-upload reads an emptied mip
-            // chain inside uploadTexture and throws — the touch exists to keep exactly that work
-            // out of the presented pass, so re-attach those payloads first (D150).
-            try {
-              await reattachDetachedSubjectTextures(subject);
-            } catch (error) {
-              exactTargetReady = false;
-              laneWarn(this, 'admissionTouch', '[render] admission touch texture reattach failed', error);
-            }
-            try {
-              await reattachDetachedSubjectGeometries(subject);
-            } catch (error) {
-              exactTargetReady = false;
-              laneWarn(this, 'admissionTouch', '[render] admission touch geometry reattach failed', error,
-                error?.geometryRefill || null);
-              // Do not render this newly admitted subject against a detached or incompatible CPU
-              // geometry buffer. The caller must keep its previous authored body/fallback and
-              // surface the typed package/ordinal/attribute-shape receipt instead.
-              throw error;
-            }
-            try {
-              await refillPresentedCompressedUploads(holdTextures(collectStartupTextures(subject)), renderer);
-            } catch (error) {
-              exactTargetReady = false;
-              laneWarn(this, 'admissionTouch', '[render] admission touch compressed refill failed', error);
-            }
+          beginLeg('exact-target');
+          return withSubjectUploadLease(subject, { renderer, yieldToMain: admissionPaceYield }, async () => {
             // compile() resolves under the armed admission state; the presented pass can still
             // ask the driver for a different program key (shadow-gate drift, env binding, target
             // color space). Draw the admitted subject once on the exact post target under live
@@ -9959,65 +9877,14 @@ export const render = {
         const attached = gpuPass.attachSubject(subject, life, result);
         return admissionOptions.actor ? { ...result, attached } : result;
       };
-      // The seam runs inside a paced admission leg, so the pending scan rides the
-      // Steps twin — the sync collect paid an atomic O(roots×nodes) texture
-      // traverse inside this publish seam. A cpu-detached package texture this
-      // draw would force-upload reads emptied mipmaps inside the draw and throws
-      // (D150) — for that subject only, re-attach the payloads first and run the
-      // identical reveal+touch in the continuation.
-      return withSubjectUploadLease(subject, holdTextures => detachedSubjectUploadsPendingAsync(subject)
-        .catch((error) => {
-          laneWarn(this, 'admissionTouch', '[render] exact-target pending-texture scan failed', error);
-          return null;
-        })
-        .then(async (detachedPendingUpload) => {
-          if (detachedPendingUpload === null) return { skipped: true, reason: 'scan-failed' };
-          let detachedPendingGeometry = [];
-          try {
-            detachedPendingGeometry = await detachedSubjectGeometriesPendingAsync(subject);
-          } catch (error) {
-            laneWarn(this, 'admissionTouch', '[render] exact-target pending-geometry scan failed', error);
-          }
-          if (admissionOptions.requiredExactPrograms && (detachedPendingGeometry.length || detachedPendingUpload.length)) {
-            return { skipped: true, reason: 'exact-prepared-upload-mismatch' };
-          }
-          if (detachedPendingGeometry.length > 0) {
-            try {
-              const receipt = await rehydrateDetachedGeometries(detachedPendingGeometry, { yieldToMain: admissionPaceYield });
-              assertPackageGeometryRefillReady(detachedPendingGeometry, receipt);
-            } catch (error) {
-              laneWarn(this, 'admissionTouch', '[render] exact-target touch geometry reattach failed', error,
-                error?.geometryRefill || null);
-              throw error;
-            }
-          }
-          if (detachedPendingUpload.length > 0) {
-            try {
-              await rehydrateDetachedTextures(detachedPendingUpload, { yieldToMain: admissionPaceYield });
-            } catch (error) {
-              laneWarn(this, 'admissionTouch', '[render] exact-target touch texture reattach failed', error);
-            }
-          }
-          // The boundary itself can still be hidden ('authored-prepared' substrates are), so the
-          // reveal must cover ancestors as well as the subject subtree — a hidden ancestor makes
-          // the draw a silent no-op and leaves the exact variant cold for the presented pass.
-          try {
-            await refillPresentedCompressedUploads(holdTextures(collectStartupTextures(subject)), renderer);
-          } catch (error) {
-            laneWarn(this, 'admissionTouch', '[render] exact-target compressed refill failed', error);
-          }
-          try {
-            return await submitTouch();
-          } catch (error) {
-            if (isOwnerInactiveTouchError(error)) {
-              return { skipped: true, reason: 'owner-inactive' };
-            }
-            // The whole seam is async now, so mirror the detached branch's
-            // anti-unhandled-rejection contract instead of propagating.
-            laneWarn(this, 'admissionTouch', '[render] exact-target admission touch failed', error, emptyCompressedTextureIdentity(subject));
-            return { skipped: true, reason: 'touch-failed' };
-          }
-        }));
+      return withSubjectUploadLease(subject, {
+        renderer, yieldToMain: admissionPaceYield, requiredExactPrograms: admissionOptions.requiredExactPrograms,
+      }, submitTouch).catch(error => {
+        if (isOwnerInactiveTouchError(error)) return { skipped: true, reason: 'owner-inactive' };
+        if (error?.geometryRefill) throw error;
+        laneWarn(this, 'admissionTouch', '[render] exact-target admission touch failed', error, emptyCompressedTextureIdentity(subject));
+        return { skipped: true, reason: 'touch-failed' };
+      });
     };
     // The restore drain re-enters the public touch so the queued subject gets the same
     // reveal/park/cull treatment — and re-queues itself if a second loss lands mid-drain.
