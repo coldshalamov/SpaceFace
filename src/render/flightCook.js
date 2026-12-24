@@ -402,29 +402,42 @@ export function createFlightCook(owner, {
       // sibling whose representative did not draw or whose receipt attach
       // fails falls back to its own touch next round, and a failed variant
       // never attaches: ready() is false until its fallback row links.
-      let pendingDraws = draws;
-      while (pendingDraws.length) {
+      // Layout identity belongs to this submission, not a particular 16-leaf slice.
+      // Keep only successful rows across yields. A missed attachment gets a real draw.
+      const touchedRows = new Set();
+      let cursor = 0, retry = [];
+      while (cursor < draws.length || retry.length) {
         assertAttempt();
-        const slice = pendingDraws.slice(0, 16);
-        pendingDraws = pendingDraws.slice(16);
+        const slice = retry;
+        retry = [];
+        while (slice.length < 16 && cursor < draws.length) slice.push(draws[cursor++]);
         if (gpuPass && slice.some(draw => !lives.get(draw).current())) {
           invalidateFit();
           throw new Error('Opening fitting changed');
         }
         const representatives = [];
         const siblings = [];
-        const representativeByRow = new Map();
+        const pendingRows = new Set();
         if (gpuPass) {
           for (const draw of slice) {
             const row = gpuPass.entry(draw)?.row;
-            if (row && representativeByRow.has(row)) {
+            if (row && touchedRows.has(row) && gpuPass.attach(draw, lives.get(draw))) {
+              requirement?.completeUnit(`leaf:${leafIdByDraw.get(draw)}`, { contextEpoch: receiptEpoch });
+              continue;
+            }
+            if (row && pendingRows.has(row)) {
               siblings.push(draw);
               continue;
             }
-            if (row) representativeByRow.set(row, draw);
+            if (row) pendingRows.add(row);
             representatives.push(draw);
           }
         } else representatives.push(...slice);
+        if (!representatives.length) {
+          await pace();
+          assertAttempt();
+          continue;
+        }
         // Subscribe BEFORE enqueueing the touch work (B3): the deferred promise
         // is adopted by the real touch below, so no completion or rejection can
         // land before its subscription exists. A retryable rejection stays with
@@ -462,29 +475,27 @@ export function createFlightCook(owner, {
           else if (touch.contextLost) error.code = 'GPU_CONTEXT_LOST';
           throw error;
         }
-        let drawn = null;
         if (gpuPass) {
-          drawn = new Set(touch.drawnLeafIds);
+          const drawn = new Set(touch.drawnLeafIds);
           if (!drawn.size && !touch.excluded) throw new Error('Opening touch did not submit a color draw');
           for (const draw of representatives) {
-            if (drawn.has(draw.uuid) && !gpuPass.attach(draw, lives.get(draw))) {
+            if (!drawn.has(draw.uuid)) continue;
+            if (!gpuPass.attach(draw, lives.get(draw))) {
               invalidateFit();
               throw new Error('Opening draw lost its fitted GPU residency: ' + draw.uuid);
             }
+            const row = gpuPass.entry(draw)?.row;
+            if (row) touchedRows.add(row);
           }
         }
         result.touched += touch.drawnLeafIds?.length || 0;
         if (siblings.length) {
           assertAttempt();
-          const deferred = [];
           for (const draw of siblings) {
-            const representative = representativeByRow.get(gpuPass.entry(draw)?.row);
-            if (representative && drawn.has(representative.uuid)
-                && gpuPass.attach(draw, lives.get(draw))) {
+            if (touchedRows.has(gpuPass.entry(draw)?.row) && gpuPass.attach(draw, lives.get(draw))) {
               requirement?.completeUnit(`leaf:${leafIdByDraw.get(draw)}`, { contextEpoch: receiptEpoch });
-            } else deferred.push(draw);
+            } else retry.push(draw);
           }
-          if (deferred.length) pendingDraws = deferred.concat(pendingDraws);
         }
         await pace();
         assertAttempt();
