@@ -7,9 +7,9 @@ import { init, parse } from 'es-module-lexer';
 import { scanEvents, systemLocations } from '../build-code-index.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-function matches(term, paths) {
+function matches(terms, paths) {
   try {
-    return execFileSync('git', ['grep', '--threads=2', '--untracked', '-IlzF', '-e', term, '--', ...paths],
+    return execFileSync('git', ['grep', '--threads=2', '--untracked', '-IlzF', ...terms.flatMap(t => ['-e', t]), '--', ...paths],
       { cwd: root, encoding: 'utf8', windowsHide: true }).split('\0').filter(Boolean);
   } catch (error) {
     if (error.status === 1) return [];
@@ -21,7 +21,7 @@ export async function locate(query) {
   const name = posix.normalize(query.trim().replaceAll('\\', '/'));
   if (/^[\w-]+:[\w-]+$/.test(name)) {
     const result = { event: name, emits: [], listens: [], otherReferences: [] };
-    for (const file of matches(name, ['src/*.js'])) {
+    for (const file of matches([name], ['src/*.js'])) {
       const source = readFileSync(join(root, file), 'utf8');
       const { emits, subs } = scanEvents(source);
       const sites = new Set([...emits, ...subs].filter(s => s.event === name).map(s => s.line));
@@ -34,8 +34,7 @@ export async function locate(query) {
     return result;
   }
 
-  const owner = systemLocations.find(d => [d.id, d.registryName, ...d.aliases].includes(name));
-  const file = owner?.file || name;
+  const file = sourceFor(name);
   if (!/^src\/.+\.js$/.test(file) || !existsSync(join(root, file))) {
     return { query, suggestions: systemLocations.filter(d => d.file.toLowerCase().includes(name.toLowerCase()))
       .slice(0, 12).map(d => d.id) };
@@ -43,55 +42,70 @@ export async function locate(query) {
   const systems = systemLocations.filter(d => d.file === file).map(({ id, binding, lane, order, update }) => ({
     id, entry: binding.exportName, lane, step: order || undefined, clock: update?.clock, modes: update?.modes,
   }));
-  const callers = [], tests = [], unparsed = [];
+  const { callers, tests, unparsed } = (await incoming([file], true)).get(file);
+  return { file, systems, callers, tests, ...(unparsed.length ? { unparsed } : {}) };
+}
+
+const sourceFor = name => systemLocations.find(d => [d.id, d.registryName, ...d.aliases].includes(name))?.file || name;
+const isTest = path => /^test\/.+\.(?:test|spec)\.mjs$/.test(path);
+
+// One search per batch, then resolve each import against its own directory.
+// Explicit test paths don't need this scan at all.
+async function incoming(files, includeCallers = false) {
+  const results = new Map(files.map(file => [file, { callers: [], tests: [], unparsed: [] }]));
+  if (!results.size) return results;
+  const paths = ['test/*.test.mjs', 'test/*.spec.mjs'];
+  if (includeCallers) paths.push('src/*.js');
   await init;
-  for (const path of matches(posix.basename(file), ['src/*.js', 'test/*.test.mjs'])) {
-    if (path === file) continue;
+  const names = new Set(files.map(file => posix.basename(file)));
+  for (const path of matches([...names], paths)) {
     const source = readFileSync(join(root, path), 'utf8');
     let imports;
-    try { [imports] = parse(source); } catch { unparsed.push(path); continue; }
-    const edge = imports.find(({ specifier: n }) => {
-      if (!n || !/^[./]/.test(n)) return false;
-      const ref = n.split(/[?#]/, 1)[0];
-      return (ref.startsWith('/') ? ref.slice(1) : posix.join(posix.dirname(path), ref)) === file;
-    });
-    if (!edge) continue;
-    if (path.startsWith('test/')) tests.push(path);
-    else callers.push(path + ':' + source.slice(0, edge.start).split('\n').length);
+    try { [imports] = parse(source); } catch {
+      for (const [file, result] of results) if (source.includes(posix.basename(file))) result.unparsed.push(path);
+      continue;
+    }
+    const seen = new Set([path]);
+    for (const { specifier, start } of imports) {
+      if (!specifier || !/^[./]/.test(specifier)) continue;
+      const ref = specifier.split(/[?#]/, 1)[0];
+      const file = ref.startsWith('/') ? ref.slice(1) : posix.join(posix.dirname(path), ref);
+      const result = results.get(file);
+      if (!result || seen.has(file)) continue;
+      seen.add(file);
+      if (isTest(path)) result.tests.push(path);
+      else result.callers.push(path + ':' + source.slice(0, start).split('\n').length);
+    }
   }
-  return { file, systems, callers, tests, ...(unparsed.length ? { unparsed } : {}) };
+  return results;
 }
 
 /** Same isolated runner as --own. Explicit test paths always win over discovery. */
 export async function focusedTestArgs(args) {
-  const files = new Set(), tests = new Set(), inferred = new Set();
+  const files = new Set(), tests = new Set();
   const normalize = name => name.toLowerCase().replace(/[^a-z0-9]/g, '');
-  const inputs = args.map(arg => posix.normalize(arg.replaceAll('\\', '/')));
-  const explicit = inputs.some(arg => arg.startsWith('test/') && arg.endsWith('.test.mjs'));
-  for (const arg of inputs) {
-    if (/^(src|scripts|test)\/[^,]+$/.test(arg) && existsSync(join(root, arg))) {
-      files.add(arg);
-      if (arg.startsWith('test/') && arg.endsWith('.test.mjs')) tests.add(arg);
-      if (explicit || !arg.startsWith('src/') || !arg.endsWith('.js')) continue;
+  for (const arg of args) {
+    const file = sourceFor(posix.normalize(arg.replaceAll('\\', '/')));
+    if (!/^(src|scripts|test)\/[^,]+$/.test(file) || !existsSync(join(root, file))) {
+      throw new Error('No source or test for ' + arg + '. Try npm run sf -- where ' + arg);
     }
-    const result = await locate(arg);
-    if (!result.file) throw new Error('No source or test for ' + arg + '. Try npm run sf -- where ' + arg);
-    files.add(result.file);
-    if (explicit) continue;
-    const stem = normalize(posix.basename(result.file, '.js')).replace(/v\d+$/, '');
-    // Prefer tests named for the owner over incidental integration imports.
+    files.add(file);
+    if (isTest(file)) tests.add(file);
+  }
+  const infer = tests.size ? [] : [...files].filter(f => f.startsWith('src/') && f.endsWith('.js'));
+  for (const [file, { tests: direct }] of await incoming(infer)) {
+    const stem = normalize(posix.basename(file, '.js')).replace(/v\d+$/, '');
     const score = p => {
-      const name = normalize(posix.basename(p, '.test.mjs'));
+      const name = normalize(posix.basename(p).replace(/\.(test|spec)\.mjs$/, ''));
       return name === stem ? 0 : name.startsWith(stem) ? 1 : name.includes(stem) ? 2 : 3;
     };
-    const matches = result.tests.sort((a, b) => score(a) - score(b) || a.length - b.length);
-    if (!matches.length) throw new Error('No direct test imports ' + result.file + '. Supply a test path.');
-    const sample = matches.filter(test => score(test) === score(matches[0])).slice(0, 3);
-    for (const test of sample) inferred.add(test);
-    if (matches.length > sample.length) console.log(result.file + ': sampling ' + sample.length + ' of ' + matches.length + ' direct tests. See sf where ' + arg + ' --all for the rest.');
+    direct.sort((a, b) => score(a) - score(b) || a.length - b.length);
+    if (!direct.length) throw new Error('No direct test imports ' + file + '. Supply a test path.');
+    const sample = direct.filter(test => score(test) === score(direct[0])).slice(0, 3);
+    for (const test of sample) tests.add(test);
+    if (direct.length > sample.length) console.log(file + ': sampling ' + sample.length + ' of ' + direct.length + ' direct tests. See sf where ' + file + ' --all for the rest.');
   }
-  const selected = explicit ? tests : inferred;
-  if (!selected.size) throw new Error('Usage: npm test -- <system | src/path.js | test/name.test.mjs> [...paths]');
-  for (const test of selected) files.add(test);
-  return ['--own=' + [...files].join(','), '--', 'node', '--test', '--test-concurrency=1', ...selected];
+  if (!tests.size) throw new Error('Usage: npm test -- <system | src/path.js | test/name.test.mjs> [...paths]');
+  for (const test of tests) files.add(test);
+  return ['--own=' + [...files].join(','), '--', 'node', '--test', '--test-concurrency=1', ...tests];
 }
