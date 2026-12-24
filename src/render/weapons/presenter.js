@@ -292,7 +292,8 @@ export class WeaponVfxPresenter {
     // discharge pool can keep every muzzle and contact strip at a readable on-screen thickness.
     this._pxCamera = null;
     this._pxViewportHeight = 1000;
-    this._scorchPoseCallback = (slot) => this._resolveScorchPose(slot);
+    this._scorchAnchors = new WeakMap();
+    this._scorchPoseCallback = (slot) => this._resolveScorchPose(slot, this.scorches.updateSerial);
     this._graph = null;
     this._disposed = false;
     this._nearMissAcc = 0;
@@ -1229,21 +1230,34 @@ export class WeaponVfxPresenter {
   }
 
   /** Hull-local mark. A missing anchor returns null so the local offset is never drawn as a world card. */
-  _worldFromTargetLocal(slot) {
-    const mesh = slot.targetId != null ? this._mesh(slot.targetId) : null;
-    const out = this._scorchPoseScratch;
+  _worldFromTargetLocal(slot, mesh = this._mesh(slot.targetId), serial = 0) {
     if (!mesh) return null;
+    const out = this._scorchPoseScratch;
     const anchor = markAnchor(mesh);
-    _offset.set(slot.localX, slot.localY, slot.localZ);
-    anchor.localToWorld(_offset);
-    anchor.getWorldQuaternion(_worldQuat);
-    _axis.set(slot.nx, slot.ny, slot.nz).applyQuaternion(_worldQuat);
+    // getWorldQuaternion also updates matrixWorld. All scars on this hull
+    // share that transform within this synchronous pool update only.
+    let rotation = _worldQuat;
+    if (serial) {
+      let cached = this._scorchAnchors.get(anchor);
+      if (!cached) {
+        cached = { serial: 0, rotation: new THREE.Quaternion() };
+        this._scorchAnchors.set(anchor, cached);
+      }
+      if (cached.serial !== serial) {
+        anchor.getWorldQuaternion(cached.rotation);
+        cached.serial = serial;
+      }
+      rotation = cached.rotation;
+    } else anchor.getWorldQuaternion(rotation);
+    _offset.set(slot.localX, slot.localY, slot.localZ).applyMatrix4(anchor.matrixWorld);
+    _axis.set(slot.nx, slot.ny, slot.nz).applyQuaternion(rotation);
+    out.anchor = anchor;
     out.x = _offset.x; out.y = _offset.y; out.z = _offset.z;
     out.nx = _axis.x; out.ny = _axis.y; out.nz = _axis.z;
     if (slot.skidX !== 0 || slot.skidY !== 0 || slot.skidZ !== 0) {
       // The skid rides the hull: rotate it with the same quaternion as the seat normal
       // (inf-scar-skid) so a scarred hull turning away still shows the hit's true bearing.
-      _axis.set(slot.skidX, slot.skidY, slot.skidZ).applyQuaternion(_worldQuat);
+      _axis.set(slot.skidX, slot.skidY, slot.skidZ).applyQuaternion(rotation);
       out.skidX = _axis.x; out.skidY = _axis.y; out.skidZ = _axis.z;
     } else {
       out.skidX = 0; out.skidY = 0; out.skidZ = 0;
@@ -1297,9 +1311,8 @@ export class WeaponVfxPresenter {
         return out;
       }
       const anchor = markAnchor(mesh);
-      _offset.set(slot.x, slot.y, slot.z);
-      anchor.localToWorld(_offset);
       anchor.getWorldQuaternion(_worldQuat);
+      _offset.set(slot.x, slot.y, slot.z).applyMatrix4(anchor.matrixWorld);
       _axis.set(nx, ny, nz).applyQuaternion(_worldQuat);
       out.x = _offset.x; out.y = _offset.y; out.z = _offset.z;
       out.ax = _axis.x; out.ay = _axis.y; out.az = _axis.z;
@@ -1328,7 +1341,7 @@ export class WeaponVfxPresenter {
     return out;
   }
 
-  _resolveScorchPose(slot) {
+  _resolveScorchPose(slot, serial = 0) {
     if (!slot.attached || slot.targetId == null) {
       const out = this._scorchPoseScratch;
       out.anchor = null; out.surfaceRadius = 0;
@@ -1345,13 +1358,12 @@ export class WeaponVfxPresenter {
       const drop = !slot.persistent && (foreign || this._markEntityGone(slot.targetId));
       return drop ? false : null;
     }
-    const pose = this._worldFromTargetLocal(slot);
-    pose.anchor = markAnchor(mesh);
+    const pose = this._worldFromTargetLocal(slot, mesh, serial);
     pose.surfaceRadius = 0;
     if (slot.surfaceSplash) {
       const target = this.state?.entities?.get?.(slot.targetId);
       if (target?.type === 'asteroid' && Number.isFinite(target.radius) && target.radius > 0) {
-        mesh.getWorldPosition(_receiverCentre);
+        _receiverCentre.setFromMatrixPosition(mesh.matrixWorld);
         pose.surfaceX = _receiverCentre.x;
         pose.surfaceY = _receiverCentre.y;
         pose.surfaceZ = _receiverCentre.z;
