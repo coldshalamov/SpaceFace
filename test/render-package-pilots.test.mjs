@@ -330,6 +330,35 @@ test('retail Three keeps warm vertex bindings and rebinds changed buffers', () =
   renderer.dispose();
 });
 
+test('retail Three refreshes shared environment rotations on Euler edits and cube handedness changes', () => {
+  const canvas = createEventCanvas();
+  const renderer = new RetailTHREE.WebGLRenderer({ canvas, context: createDeterministicWebGl2Context(canvas) });
+  const geometry = new RetailTHREE.PlaneGeometry();
+  const scene = new RetailTHREE.Scene(), camera = new RetailTHREE.PerspectiveCamera();
+  const cube = new RetailTHREE.CubeTexture();
+  const materials = [new RetailTHREE.MeshBasicMaterial({ envMap: cube }), new RetailTHREE.MeshPhongMaterial({ envMap: cube })];
+  for (const material of materials) scene.add(new RetailTHREE.Mesh(geometry, material));
+  camera.position.z = 3;
+  const flip = new RetailTHREE.Matrix3().set(-1,0,0, 0,1,0, 0,0,1);
+  try {
+    for (const [order, rendered] of [['XYZ', false], ['ZYX', false], ['ZYX', true]]) {
+      cube.isRenderTargetTexture = rendered;
+      for (const material of materials) material.envMapRotation.set(0.2, 0.3, -0.5, order);
+      renderer.render(scene, camera);
+      for (const material of materials) {
+        const basis = new RetailTHREE.Matrix4().makeRotationFromEuler(material.envMapRotation);
+        const expected = new RetailTHREE.Matrix3().setFromMatrix4(basis).transpose();
+        if (!rendered) expected.premultiply(flip);
+        const uniforms = renderer.properties.get(material).uniforms;
+        assert.deepEqual(uniforms.envMapRotation.value.elements, expected.elements);
+      }
+    }
+  } finally {
+    for (const material of materials) material.dispose();
+    geometry.dispose(); cube.dispose(); renderer.dispose();
+  }
+});
+
 test('retail Three keeps clip-depth ordering for meshes, instance bounds and sprites', () => {
   const canvas = createEventCanvas();
   const renderer = new RetailTHREE.WebGLRenderer({ canvas, context: createDeterministicWebGl2Context(canvas) });

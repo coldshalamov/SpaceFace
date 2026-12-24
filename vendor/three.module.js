@@ -23,6 +23,8 @@
  *  - updateMatrixWorld frozen-subtree skip and transform-signature memo (PERF-59, PERF-138);
  *    Object3D._sfPresentedMatrixPass and spacefaceUnfreezeStaticAncestors wrapping add/attach.
  *    Callers: src/render/staticChildMatrices.js and the userData.sfMatrixFrozen owners.
+ *  - Mesh draws reuse the active material record, compare geometry variants once
+ *    and reuse the last environment rotation across the lit surface family.
  * Program readiness
  *  - exported spacefaceSelectedProgramDeferred: setProgram defers an unlinked program while
  *    renderer.__sfUnreadyDrawGuardDepth > 0, through renderer.__sfDeferSelectedProgram.
@@ -8177,7 +8179,7 @@ function isPackedRGFormat( format ) {
 
 }
 
-function WebGLPrograms( renderer, environments, extensions, capabilities, bindingStates, clipping, idleProgramLimit ) {
+function WebGLPrograms( renderer, extensions, capabilities, bindingStates, clipping, idleProgramLimit ) {
 
 	const _programLayers = new Layers();
 	const _customShaders = new WebGLShaderCache();
@@ -8224,14 +8226,10 @@ function WebGLPrograms( renderer, environments, extensions, capabilities, bindin
 
 	}
 
-	function getParameters( material, lights, shadows, scene, object, lightProbeGrids ) {
+	function getParameters( material, lights, shadows, scene, object, lightProbeGrids, envMap ) {
 
 		const fog = scene.fog;
 		const geometry = object.geometry;
-		const environment = ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) ? scene.environment : null;
-
-		const usePMREM = material.isMeshStandardMaterial || ( material.isMeshLambertMaterial && ! material.envMap ) || ( material.isMeshPhongMaterial && ! material.envMap );
-		const envMap = environments.get( material.envMap || environment, usePMREM );
 		const envMapCubeUVHeight = ( !! envMap ) && ( envMap.mapping === CubeUVReflectionMapping ) ? envMap.image.height : null;
 
 		const shaderID = shaderIDs[ material.type ];
@@ -15973,7 +15971,7 @@ const _m = /*@__PURE__*/ new Matrix3();
 
 _m.set( -1, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0 );
 
-function WebGLMaterials( renderer, properties ) {
+function WebGLMaterials( renderer ) {
 
 	const textureUpdateMatrix = Texture.prototype.updateMatrix;
 	const identityUV = new Matrix3();
@@ -16015,45 +16013,29 @@ function WebGLMaterials( renderer, properties ) {
 
 	}
 
-	function refreshMaterialUniforms( uniforms, material, pixelRatio, height, transmissionRenderTarget, flight ) {
+	// SpaceFace: the caller already owns this renderer's live material record.
+	function refreshMaterialUniforms( properties, material, pixelRatio, height, transmissionRenderTarget, flight ) {
+
+		const uniforms = properties.uniforms;
 
 		if ( material.isNodeMaterial ) {
 
 			material.uniformsNeedUpdate = false;
 
-		} else if ( material.isMeshBasicMaterial ) {
+		} else if ( material.isMeshBasicMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) {
 
-			refreshUniformsCommon( uniforms, material, flight );
-
-		} else if ( material.isMeshLambertMaterial ) {
-
-			refreshUniformsCommon( uniforms, material, flight );
-
-			if ( material.envMap ) {
-
-				uniforms.envMapIntensity.value = material.envMapIntensity;
-
-			}
+			refreshUniformsCommon( uniforms, material, properties, flight );
+			if ( material.isMeshPhongMaterial ) refreshUniformsPhong( uniforms, material );
+			if ( ! material.isMeshBasicMaterial && material.envMap ) uniforms.envMapIntensity.value = material.envMapIntensity;
 
 		} else if ( material.isMeshToonMaterial ) {
 
-			refreshUniformsCommon( uniforms, material );
+			refreshUniformsCommon( uniforms, material, properties );
 			refreshUniformsToon( uniforms, material );
-
-		} else if ( material.isMeshPhongMaterial ) {
-
-			refreshUniformsCommon( uniforms, material, flight );
-			refreshUniformsPhong( uniforms, material );
-
-			if ( material.envMap ) {
-
-				uniforms.envMapIntensity.value = material.envMapIntensity;
-
-			}
 
 		} else if ( material.isMeshStandardMaterial ) {
 
-			refreshUniformsCommon( uniforms, material, flight );
+			refreshUniformsCommon( uniforms, material, properties, flight );
 			refreshUniformsStandard( uniforms, material, flight );
 
 			if ( material.isMeshPhysicalMaterial ) {
@@ -16064,21 +16046,13 @@ function WebGLMaterials( renderer, properties ) {
 
 		} else if ( material.isMeshMatcapMaterial ) {
 
-			refreshUniformsCommon( uniforms, material );
+			refreshUniformsCommon( uniforms, material, properties );
 			refreshUniformsMatcap( uniforms, material );
 
-		} else if ( material.isMeshDepthMaterial ) {
+		} else if ( material.isMeshDepthMaterial || material.isMeshDistanceMaterial || material.isMeshNormalMaterial ) {
 
-			refreshUniformsCommon( uniforms, material );
-
-		} else if ( material.isMeshDistanceMaterial ) {
-
-			refreshUniformsCommon( uniforms, material );
-			refreshUniformsDistance( uniforms, material );
-
-		} else if ( material.isMeshNormalMaterial ) {
-
-			refreshUniformsCommon( uniforms, material );
+			refreshUniformsCommon( uniforms, material, properties );
+			if ( material.isMeshDistanceMaterial ) refreshUniformsDistance( uniforms, properties.light );
 
 		} else if ( material.isLineBasicMaterial ) {
 
@@ -16111,7 +16085,12 @@ function WebGLMaterials( renderer, properties ) {
 
 	}
 
-	function refreshUniformsCommon( uniforms, material, flight ) {
+	// Most lit draws share one environment. Compare the live Euler angles and
+	// order as well as cube handedness, so in-place edits cannot leave stale UVs.
+	const rotation = new Matrix3();
+	let lastX, lastY, lastZ, lastOrder, lastFlip;
+
+	function refreshUniformsCommon( uniforms, material, materialProperties, flight ) {
 
 		// SfFlightMaterial already took these values directly from the material.
 		if ( ! flight ) {
@@ -16204,24 +16183,24 @@ function WebGLMaterials( renderer, properties ) {
 
 		}
 
-		const materialProperties = properties.get( material );
-
 		const envMap = materialProperties.envMap;
-		const envMapRotation = materialProperties.envMapRotation;
-
 		if ( envMap ) {
 
 			uniforms.envMap.value = envMap;
+			const euler = materialProperties.envMapRotation;
+			const flip = envMap.isCubeTexture === true && envMap.isRenderTargetTexture === false;
+			if ( lastX !== euler.x || lastY !== euler.y || lastZ !== euler.z || lastOrder !== euler.order || lastFlip !== flip ) {
 
-			// note: since the matrix is orthonormal, we can use the more-efficient transpose() in lieu of invert()
-			uniforms.envMapRotation.value.setFromMatrix4( _m1.makeRotationFromEuler( envMapRotation ) ).transpose();
-
-
-			if ( envMap.isCubeTexture && envMap.isRenderTargetTexture === false ) {
-
-				uniforms.envMapRotation.value.premultiply( _m );
+				rotation.setFromMatrix4( _m1.makeRotationFromEuler( euler ) ).transpose();
+				if ( flip ) rotation.premultiply( _m );
+				lastX = euler.x;
+				lastY = euler.y;
+				lastZ = euler.z;
+				lastOrder = euler.order;
+				lastFlip = flip;
 
 			}
+			uniforms.envMapRotation.value.copy( rotation );
 
 			uniforms.reflectivity.value = material.reflectivity;
 			// A shared physical shader also serves Standard, which has no
@@ -16567,9 +16546,7 @@ function WebGLMaterials( renderer, properties ) {
 
 	}
 
-	function refreshUniformsDistance( uniforms, material ) {
-
-		const light = properties.get( material ).light;
+	function refreshUniformsDistance( uniforms, light ) {
 
 		uniforms.referencePosition.value.setFromMatrixPosition( light.matrixWorld );
 		uniforms.nearDistance.value = light.shadow.camera.near;
@@ -17754,8 +17731,8 @@ class WebGLRenderer {
 			const morphtargets = new WebGLMorphtargets( gl, capabilities, textures );
 			const clipping = new WebGLClipping( properties );
 			const idleProgramLimit = Math.max( 0, Math.min( 64, Math.floor( parameters.idleProgramLimit ) || 0 ) );
-			const programCache = new WebGLPrograms( _this, environments, extensions, capabilities, bindingStates, clipping, idleProgramLimit );
-			const materials = new WebGLMaterials( _this, properties );
+			const programCache = new WebGLPrograms( _this, extensions, capabilities, bindingStates, clipping, idleProgramLimit );
+			const materials = new WebGLMaterials( _this );
 			const renderLists = new WebGLRenderLists();
 			const renderStates = new WebGLRenderStates( extensions );
 			const background = new WebGLBackground( _this, environments, state, objects, _alpha, premultipliedAlpha );
@@ -20148,7 +20125,23 @@ class WebGLRenderer {
 
 		}
 
-		function getProgram( material, scene, object, materialProperties = properties.get( material ), admitProgram ) {
+		// Resolve the environment once per draw, including when a new variant
+		// needs both a shader key and the corresponding sampler binding.
+		function surfaceEnvironment( material, scene ) {
+
+			return ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial )
+				? scene.environment : null;
+
+		}
+
+		function surfaceMap( material, environment ) {
+
+			const usePMREM = material.isMeshStandardMaterial || ( ! material.envMap && ( material.isMeshLambertMaterial || material.isMeshPhongMaterial ) );
+			return environments.get( material.envMap || environment, usePMREM );
+
+		}
+
+		function getProgram( material, scene, object, materialProperties = properties.get( material ), admitProgram, environment, envMap ) {
 
 			if ( scene.isScene !== true ) scene = _emptyScene; // scene could be a Mesh, Line, Points, ...
 
@@ -20157,7 +20150,14 @@ class WebGLRenderer {
 
 			const lightsStateVersion = lights.state.version;
 
-			const parameters = programCache.getParameters( material, lights.state, shadowsArray, scene, object, currentRenderState.state.lightProbeGridArray );
+			if ( envMap === undefined ) {
+
+				// Explicit compile has no preceding draw selection.
+				environment = surfaceEnvironment( material, scene );
+				envMap = surfaceMap( material, environment );
+
+			}
+			const parameters = programCache.getParameters( material, lights.state, shadowsArray, scene, object, currentRenderState.state.lightProbeGridArray, envMap );
 			_this.spacefaceProgramFactory?.select( parameters );
 			const programCacheKey = programCache.getProgramCacheKey( parameters );
 
@@ -20179,11 +20179,9 @@ class WebGLRenderer {
 
 			// always update environment and fog - changing these trigger an getProgram call, but it's possible that the program doesn't change
 
-			materialProperties.environment = ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) ? scene.environment : null;
+			materialProperties.environment = environment;
 			materialProperties.fog = scene.fog;
-
-			const usePMREM = material.isMeshStandardMaterial || ( material.isMeshLambertMaterial && ! material.envMap ) || ( material.isMeshPhongMaterial && ! material.envMap );
-			materialProperties.envMap = environments.get( material.envMap || materialProperties.environment, usePMREM );
+			materialProperties.envMap = envMap;
 			materialProperties.envMapRotation = ( materialProperties.environment !== null && material.envMap === null ) ? scene.environmentRotation : material.envMapRotation;
 
 			if ( programs === undefined ) {
@@ -20223,7 +20221,7 @@ class WebGLRenderer {
 
 				if ( materialProperties.currentProgram === program && materialProperties.lightsStateVersion === lightsStateVersion ) {
 
-					updateCommonMaterialProperties( material, parameters );
+					updateCommonMaterialProperties( materialProperties, parameters );
 
 					return program;
 
@@ -20262,7 +20260,7 @@ class WebGLRenderer {
 
 			}
 
-			updateCommonMaterialProperties( material, parameters );
+			updateCommonMaterialProperties( materialProperties, parameters );
 
 			// store the light setup it was created for
 
@@ -20346,9 +20344,7 @@ class WebGLRenderer {
 
 		}
 
-		function updateCommonMaterialProperties( material, parameters ) {
-
-			const materialProperties = properties.get( material );
+		function updateCommonMaterialProperties( materialProperties, parameters ) {
 
 			materialProperties.outputColorSpace = parameters.outputColorSpace;
 			materialProperties.batching = parameters.batching;
@@ -20426,13 +20422,38 @@ class WebGLRenderer {
 			uniforms.setValue( _gl, 'modelViewMatrix', object.modelViewMatrix );
 			uniforms.setValue( _gl, 'normalMatrix', object.normalMatrix );
 			uniforms.setValue( _gl, 'modelMatrix', object.matrixWorld );
+			const flags = uniforms.map.sfVertexFeatureFlags;
+			if ( flags === undefined ) return;
 			const colorAttribute = geometry && geometry.attributes && geometry.attributes.color;
-			uniforms.setValue( _gl, 'sfVertexFeatureFlags', _sfVertexFeatureFlags.set(
+			flags.setValue( _gl, _sfVertexFeatureFlags.set(
 				object.isInstancedMesh === true ? 1 : 0,
 				object.isInstancedMesh === true && object.instanceColor !== null ? 1 : 0,
 				material.vertexColors === true && colorAttribute !== undefined ? 1 : 0,
 				material.vertexColors === true && colorAttribute !== undefined && colorAttribute.itemSize === 4 ? 1 : 0,
 			) );
+
+		}
+
+		// SpaceFace: canonical programs switch colour and instancing with live
+		// uniform flags. Other programs still select the exact linked layout.
+		function vertexInputsChanged( bound, material, object, geometry ) {
+
+			const instanced = object.isInstancedMesh === true;
+			const batched = object.isBatchedMesh === true;
+			if ( bound.currentProgram?.spacefaceCanonicalVertexFeatures !== true && (
+				bound.instancing !== instanced ||
+				bound.instancingColor !== ( instanced && object.instanceColor !== null ) ||
+				bound.vertexAlphas !== ( material.vertexColors === true && geometry.attributes.color?.itemSize === 4 )
+			) ) return true;
+
+			const morph = geometry.morphAttributes;
+			return bound.batching !== batched ||
+				( batched && bound.batchingColor !== ( object._colorsTexture !== null ) ) ||
+				( instanced && bound.instancingMorph !== ( object.morphTexture !== null ) ) ||
+				bound.skinning !== ( object.isSkinnedMesh === true ) ||
+				bound.vertexTangents !== ( !! geometry.attributes.tangent && ( !! material.normalMap || material.anisotropy > 0 ) ) ||
+				bound.morphTargets !== !! morph.position || bound.morphNormals !== !! morph.normal || bound.morphColors !== !! morph.color ||
+				bound.morphTargetsCount !== ( ( morph.position || morph.normal || morph.color )?.length ?? 0 );
 
 		}
 
@@ -20443,30 +20464,11 @@ class WebGLRenderer {
 			textures.resetTextureUnits();
 
 			const fog = scene.fog;
-			const environment = ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) ? scene.environment : null;
+			const environment = surfaceEnvironment( material, scene );
 			const colorSpace = ( _currentRenderTarget === null ) ? _this.outputColorSpace : ( _currentRenderTarget.isXRRenderTarget === true ? _currentRenderTarget.texture.colorSpace : ColorManagement.workingColorSpace );
-			const usePMREM = material.isMeshStandardMaterial || ( material.isMeshLambertMaterial && ! material.envMap ) || ( material.isMeshPhongMaterial && ! material.envMap );
-			const envMap = environments.get( material.envMap || environment, usePMREM );
-			const vertexAlphas = material.vertexColors === true && !! geometry.attributes.color && geometry.attributes.color.itemSize === 4;
-			const vertexTangents = !! geometry.attributes.tangent && ( !! material.normalMap || material.anisotropy > 0 );
-			const morphTargets = !! geometry.morphAttributes.position;
-			const morphNormals = !! geometry.morphAttributes.normal;
-			const morphColors = !! geometry.morphAttributes.color;
-
-			let toneMapping = NoToneMapping;
-
-			if ( material.toneMapped ) {
-
-				if ( _currentRenderTarget === null || _currentRenderTarget.isXRRenderTarget === true ) {
-
-					toneMapping = _this.toneMapping;
-
-				}
-
-			}
-
-			const morphAttribute = geometry.morphAttributes.position || geometry.morphAttributes.normal || geometry.morphAttributes.color;
-			const morphTargetsCount = ( morphAttribute !== undefined ) ? morphAttribute.length : 0;
+			const envMap = surfaceMap( material, environment );
+			const toneMapping = material.toneMapped && ( _currentRenderTarget === null || _currentRenderTarget.isXRRenderTarget === true )
+				? _this.toneMapping : NoToneMapping;
 
 			const materialProperties = properties.get( material );
 			const lights = currentRenderState.state.lights;
@@ -20490,133 +20492,32 @@ class WebGLRenderer {
 
 			//
 
-			let needsProgramChange = false;
+			let needsProgramChange = material.version !== materialProperties.__version ||
+				programCache.abandonedPrograms?.has( materialProperties.currentProgram ) === true;
 
-			if ( material.version === materialProperties.__version &&
-				! programCache.abandonedPrograms?.has( materialProperties.currentProgram ) ) {
+			if ( needsProgramChange ) {
 
-				if ( materialProperties.needsLights && ( materialProperties.lightsStateVersion !== lights.state.version ) ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.outputColorSpace !== colorSpace ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isBatchedMesh && materialProperties.batching === false ) {
-
-					needsProgramChange = true;
-
-				} else if ( ! object.isBatchedMesh && materialProperties.batching === true ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isBatchedMesh && materialProperties.batchingColor === true && object._colorsTexture === null ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isBatchedMesh && materialProperties.batchingColor === false && object._colorsTexture !== null ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && object.isInstancedMesh && materialProperties.instancing === false ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && ! object.isInstancedMesh && materialProperties.instancing === true ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && object.isInstancedMesh && object.instanceColor !== null && materialProperties.instancingColor === false ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && object.isInstancedMesh && object.instanceColor === null && materialProperties.instancingColor === true ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && ! object.isInstancedMesh && materialProperties.instancingColor === true ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.currentProgram?.spacefaceCanonicalVertexFeatures !== true && materialProperties.vertexAlphas !== vertexAlphas ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isSkinnedMesh && materialProperties.skinning === false ) {
-
-					needsProgramChange = true;
-
-				} else if ( ! object.isSkinnedMesh && materialProperties.skinning === true ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isInstancedMesh && materialProperties.instancingMorph === true && object.morphTexture === null ) {
-
-					needsProgramChange = true;
-
-				} else if ( object.isInstancedMesh && materialProperties.instancingMorph === false && object.morphTexture !== null ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.envMap !== envMap ) {
-
-					needsProgramChange = true;
-
-				} else if ( material.fog === true && materialProperties.fog !== fog ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.numClippingPlanes !== undefined &&
-					( materialProperties.numClippingPlanes !== clipping.numPlanes ||
-					materialProperties.numIntersection !== clipping.numIntersection ) ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.vertexTangents !== vertexTangents ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.morphTargets !== morphTargets ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.morphNormals !== morphNormals ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.morphColors !== morphColors ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.toneMapping !== toneMapping ) {
-
-					needsProgramChange = true;
-
-				} else if ( materialProperties.morphTargetsCount !== morphTargetsCount ) {
-
-					needsProgramChange = true;
-
-				} else if ( !! materialProperties.lightProbeGrid !== ( currentRenderState.state.lightProbeGridArray.length > 0 ) ) {
-
-					needsProgramChange = true;
-
-				}
+				if ( ! admitProgram ) materialProperties.__version = material.version;
 
 			} else {
 
-				needsProgramChange = true;
-				if ( ! admitProgram ) materialProperties.__version = material.version;
+				needsProgramChange = ( materialProperties.needsLights && materialProperties.lightsStateVersion !== lights.state.version ) ||
+					materialProperties.outputColorSpace !== colorSpace || materialProperties.toneMapping !== toneMapping ||
+					materialProperties.envMap !== envMap || ( material.fog === true && materialProperties.fog !== fog ) ||
+					( materialProperties.numClippingPlanes !== undefined && (
+						materialProperties.numClippingPlanes !== clipping.numPlanes ||
+						materialProperties.numIntersection !== clipping.numIntersection
+					) ) ||
+					!! materialProperties.lightProbeGrid !== ( currentRenderState.state.lightProbeGridArray.length > 0 ) ||
+					vertexInputsChanged( materialProperties, material, object, geometry );
 
 			}
-
-			//
 
 			let program = materialProperties.currentProgram;
 
 			if ( needsProgramChange === true ) {
 
-				program = getProgram( material, scene, object, materialProperties, admitProgram );
+				program = getProgram( material, scene, object, materialProperties, admitProgram, environment, envMap );
 				if ( program === null ) return null;
 
 				// notify the node builder that the program has changed so uniforms and update nodes can
@@ -20817,7 +20718,7 @@ class WebGLRenderer {
 
 			}
 
-			if ( ( material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) && material.envMap === null && scene.environment !== null ) {
+			if ( material.envMap === null && environment !== null ) {
 
 				m_uniforms.envMapIntensity.value = scene.environmentIntensity;
 
@@ -20854,7 +20755,7 @@ class WebGLRenderer {
 					object.onBeforeRender === stockObjectBeforeRender && object.onAfterRender === stockObjectAfterRender &&
 					material.onBeforeCompile === stockMaterialBeforeCompile && material.onBeforeRender === stockMaterialBeforeRender &&
 					material.customProgramCacheKey === stockMaterialProgramCacheKey;
-				materials.refreshMaterialUniforms( m_uniforms, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget[ camera.id ], flight );
+				materials.refreshMaterialUniforms( materialProperties, material, _pixelRatio, _height, currentRenderState.state.transmissionRenderTarget[ camera.id ], flight );
 
 				// light probe volume
 
