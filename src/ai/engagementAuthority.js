@@ -428,6 +428,18 @@ export function isAuthorizedAmbientPredationRelation(state, self, target) {
   return Number.isFinite(dx) && Number.isFinite(dz) && dx * dx + dz * dz <= leash * leash;
 }
 
+// During a synchronous sensor gather, two ordinary members of this team
+// cannot be hostile. Any side with an exception still needs the pair oracle.
+// Final weapons authorization always reads the live relation independently.
+export function unopposedTeam(entity) {
+  const data = entity.data, ai = data?.ai;
+  if (entity.id == null || data?.strangeLit || data?.onboardingRaidWing
+      || data?.predationRole === 'raider' || ai?.zoneId === CERES_ACTIVITY_AMBUSH_ZONE_ID
+      || ai?.securityTargetId != null || ai?.retaliationTargetId != null
+      || ai?.factionPresenceDoctrine?.firstFire) return null;
+  return entity.team;
+}
+
 /** Fresh hostility oracle for tactical perception and final execution authority. */
 export function isHostileForAI(state, self, other) {
   if (!self || !other || self.team == null || other.team == null) return false;

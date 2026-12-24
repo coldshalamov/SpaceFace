@@ -1,4 +1,4 @@
-import { gunnerPressed } from '../combatDoctrine.js';
+import { CombatDoctrineId, gunnerPressed } from '../combatDoctrine.js';
 
 // Borrow the sensor owner's ephemeral batch. It carries ship, tether,
 // objective and hazard contacts together. No contact object may escape this
@@ -22,7 +22,7 @@ export function sensorRow() {
   return {
     candidates, contacts: [], contactRecords: [],
     frame: { revision: 0, self: null, events: null }, dressingBatch: null,
-    request: { id: null, x: 0, z: 0, r: 0, horizon: 0, wing: null, out: candidates },
+    request: { targetsOnly: false, id: null, x: 0, z: 0, r: 0, horizon: 0, wing: null, out: candidates },
     requestActive: false, sensorFraction: 1,
   };
 }
@@ -97,6 +97,7 @@ class SensorWing {
     this.z = [];
     this.radius = [];
     this.cloaked = [];
+    this.neutralTeam = [];
     this.kind = [];
     this.base = [];
     this.indices = [];
@@ -204,7 +205,18 @@ export function samplePilotFrames(brain, sensors, tick, squadIds, namedIds) {
   if (namedIds) for (const id of namedIds) ids.push(id);
   if (squadIds) for (const id of squadIds) ids.push(id);
   if (!ids.length || !sensors?.liveFramesFor) return null;
-  const frames = sensors.liveFramesFor(ids, tick, namedIds?.size ? { ephemeral: true, namedIds } : EPHEMERAL);
+  // At most twelve doctrine turns. The pack motor observes its own incoming
+  // rounds and obstacles. Escorts still need wards and pursuit needs cover.
+  // Every named pilot and every subsequent squad slot uses the full picture.
+  let targetMask = 0;
+  for (let i = 0; i < count; i++) {
+    const actor = records.get(ids[i]);
+    const doctrine = actor.arch.doctrineId;
+    if (doctrine && doctrine !== CombatDoctrineId.ESCORT_SCREEN && doctrine !== CombatDoctrineId.PACK_PURSUIT
+        && !actor.entity.data?.nemesis && !namedIds?.has(ids[i])) targetMask |= 1 << i;
+  }
+  const frames = sensors.liveFramesFor(ids, tick, targetMask || namedIds?.size
+    ? { ephemeral: true, namedIds, targetMask } : EPHEMERAL);
   for (let i = 0; i < count; i++) {
     const r = records.get(ids[i]);
     r.frame = frames.get(r.id);

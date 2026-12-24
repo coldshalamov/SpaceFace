@@ -25,7 +25,7 @@ import { CombatDoctrineId, normalizeCombatDoctrineId } from '../ai/combatDoctrin
 import { mountFollowsAimAngle } from '../ai/fireDiscipline.js';
 import { normalizeFactionBehaviorProfile, sameFactionBehaviorProfile, sameStringList } from '../ai/factionBehavior.js';
 import { copySensorContactFields, POOLED_SENSOR_CONTACT } from '../ai/perception.js';
-import { authorizeAIEngagement, isHostileForAI, isOffensiveActionDef, playerGripsFighter } from '../ai/engagementAuthority.js';
+import { authorizeAIEngagement, isHostileForAI, isOffensiveActionDef, playerGripsFighter, unopposedTeam } from '../ai/engagementAuthority.js';
 import { isDynamicPhysicsBodyEntity, writePhysicsControl, writeOwnedPhysicsControl, cancelOwnedPhysicsControl, ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { composeEntityDriveAuthority, driveAuthorityUnavailable } from '../core/flight/driveAuthority.js';
 import { capitalBossOrder } from '../ai/capitalBossOrders.js';
@@ -550,8 +550,10 @@ export const aiPorts = {
       freeze, this, row, hazardRange);
     appendAttachmentContacts(state, entity, range, confidenceScale, attachmentIndex.all,
       freeze, contacts, row?.dressingBatch);
-    appendWellObstacles(state, entity, hazardRange, contacts, freeze);
-    appendDressingObstacles(state, entity, hazardRange, contacts, attachmentIndex, freeze, row);
+    if (!row?.request.targetsOnly) {
+      appendWellObstacles(state, entity, hazardRange, contacts, freeze);
+      appendDressingObstacles(state, entity, hazardRange, contacts, attachmentIndex, freeze, row);
+    }
     if (row === this._namedSensor || row?.named) {
       // Match the public frame's stable observation order without constructing
       // a second frozen copy, pilot loadout, capabilities or recent events.
@@ -590,6 +592,8 @@ export const aiPorts = {
     const state = this.state;
     const index = state.entityIndex;
     try {
+      const targetMask = options?.targetMask | 0;
+      if (ids.length === 1) entries[0].request.targetsOnly = !!(targetMask & 1);
       if (ids.length > 1) {
         const hasTracks = state.massline2?.cloakTracks?.size;
         if (hasTracks) {
@@ -609,6 +613,7 @@ export const aiPorts = {
           if (!entity?.alive) continue;
           const entry = entries[i];
           const request = entry.request;
+          request.targetsOnly = i < 32 && !!(targetMask & (1 << i));
           const runtime = combatRuntimeFor(state, entity.id);
           entry.sensorFraction = subsystemFraction(runtime, 'subsystem_sensor');
           request.id = ids[i];
@@ -1367,10 +1372,7 @@ function cloakTrackLedger(state) {
 }
 
 /** Record the live fix for a cloak-capable contact — the seed the ghost fades from. */
-function noteCloakTrackSeen(state, self, other, confidence, now) {
-  const selfId = self && self.id;
-  const targetId = other && other.id;
-  if (selfId == null || targetId == null) return;
+function observerTracks(state, selfId, now) {
   const ledger = cloakTrackLedger(state);
   let tracks = ledger.get(selfId);
   if (!tracks) {
@@ -1378,6 +1380,11 @@ function noteCloakTrackSeen(state, self, other, confidence, now) {
     tracks = new Map();
     ledger.set(selfId, tracks);
   }
+  return tracks;
+}
+
+function noteCloakTrackSeen(tracks, other, confidence, now) {
+  const targetId = other.id;
   let track = tracks.get(targetId);
   if (!track) {
     if (tracks.size >= CLOAK_TRACK_TARGET_CAP) pruneCloakTrackMap(tracks, now);
@@ -1514,6 +1521,9 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   const fadeRadius = wing && dressingBatch.localFades ? paddedSensorRadius(range, stepSpatialCellSize(state)) : Infinity;
   const fadeSq = fadeRadius * fadeRadius;
   const rows = cacheOwner._contactRows;
+  const targetsOnly = row?.request.targetsOnly;
+  const neutralTeam = wing && unopposedTeam(self);
+  let seenTracks;
   for (let i = 0; i < (wing ? wing.indices.length : candidates.length); i++) {
     const ci = wing ? wing.indices[i] : i;
     const other = candidates[ci];
@@ -1537,11 +1547,13 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
           i = candidates.indexOf(other);
         } else i = ci;
         invalidateSensorBatch(dressingBatch);
+        seenTracks = null;
         wing = null;
       }
       continue;
     }
-    if (outOfRange) continue;
+    if (outOfRange || (targetsOnly && kind !== ContactKind.SHIP
+        && !(kind === ContactKind.OBJECTIVE && other.data?.swarmFortify?.schemaVersion === 1))) continue;
     // Inert hazards beyond the avoidance horizon cannot steer this tick: the obstacle sweep
     // only looks a little over one second ahead and the thrown-body reflex window is 1.1 s.
     // Keeping the near ring means cover and grab-scale bodies still read, while the far 82 %
@@ -1553,7 +1565,16 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
         continue;
       }
     }
-    const hostile = isHostileForAI(state, self, other);
+    const confidence = confidenceFor(Math.sqrt(distanceSq), range, confidenceScale);
+    // Even a friendly contact can go dark or become hostile on the next tick.
+    // Keep every observation in the cloak ledger before reducing the attack view.
+    if (kind === ContactKind.SHIP && self.id != null && other.id != null) {
+      seenTracks ??= observerTracks(state, self.id, cloakNow);
+      noteCloakTrackSeen(seenTracks, other, confidence, cloakNow);
+    }
+    const hostile = !(wing && neutralTeam != null && neutralTeam === wing.neutralTeam[ci])
+      && isHostileForAI(state, self, other);
+    if (targetsOnly && !hostile) continue;
     let base = wing && wing.base[ci];
     if (!base) {
       const row = rows.get(other);
@@ -1562,13 +1583,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
       else base = cacheOwner._contactBaseFor(other, attachmentIndex, kind, row || null);
       if (wing) wing.base[ci] = base;
     }
-    const confidence = confidenceFor(Math.sqrt(distanceSq), range, confidenceScale);
     writeContact(out, records, base, other, confidence, hostile);
-    // Keep the per-observer last fix for every live SHIP contact — any ship may go dark next
-    // tick (an NPC's data.cloak only exists from the moment its producer engages it), and the
-    // fade ledger needs the fix that was current at that moment. A never-seen target has no
-    // ghost; hazards, pickups and rounds can never cloak, so they never eat a ledger row.
-    if (kind === ContactKind.SHIP) noteCloakTrackSeen(state, self, other, confidence, cloakNow);
   }
   // The spatial footprint can no longer contain a ship that has moved away. Its
   // established fix still fades even after the live hull leaves the broad phase.
@@ -2083,8 +2098,9 @@ function groupBounds(box) {
 // confidence in entityContacts, exactly as an individual query would.
 function gatherGroup(state, batch, wing, bounds, members) {
   const center = { x: bounds.x, z: bounds.z };
-  let reach = 0;
+  let reach = 0, targetsOnly = true;
   for (const r of members) {
+    if (!r.targetsOnly) targetsOnly = false;
     const distance = Math.hypot(r.x - center.x, r.z - center.z);
     reach = Math.max(reach, distance + r.r);
     wing.reach = Math.max(wing.reach, distance + r.horizon);
@@ -2111,6 +2127,8 @@ function gatherGroup(state, batch, wing, bounds, members) {
   // rocks outside every pilot's steering horizon before the observer loop.
   for (let i = 0; i < bodies.length; i++) {
     const body = bodies[i];
+    if (targetsOnly && body.type !== 'ship' && body.type !== 'drone'
+        && body.data?.swarmFortify?.schemaVersion !== 1) continue;
     const kind = body.alive && contactKindFor(body);
     if (!kind) continue;
     const x = finite(body.pos?.x), z = finite(body.pos?.z);
@@ -2126,6 +2144,7 @@ function gatherGroup(state, batch, wing, bounds, members) {
     wing.x[i] = x;
     wing.z[i] = z;
     wing.cloaked[i] = cloaked;
+    wing.neutralTeam[i] = unopposedTeam(body);
     wing.kind[i] = kind;
   }
   if (!ordered && wing.indices.length > 1) {
