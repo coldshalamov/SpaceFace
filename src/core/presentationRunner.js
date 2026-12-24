@@ -10,7 +10,7 @@ import { opaqueSortStats, opaqueSwitchCounts } from '../render/opaqueStateSort.j
 import { createRuntimeWitness, createInertRuntimeWitness, collectRuntimeWitnessSample } from './runtimeWitness.js';
 import { LOOP_FIXED_DT } from './simulationRunner.js';
 import { mustRescheduleAfterFrame } from './frameLiveness.js';
-import { collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked } from '../world/presentationSources.js';
+import { collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked } from '../world/journalEntities.js';
 import { normalizeFrameCap, resolveFrameCap } from './videoSettingsDefaults.js';
 import { readWorldRunState, shouldSkipFlightDraw, shouldSkipFullTickSystems } from './presentationFreeze.js';
 import { createCommittedCombatPictureHost } from '../runtime/committedCombatFrame.js';

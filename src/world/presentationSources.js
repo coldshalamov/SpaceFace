@@ -20,7 +20,11 @@ import {
   TABLE_DECODE_RUNWAY_SECONDS,
   TABLE_PROMOTE_HORIZON_SECONDS,
 } from '../render/tabletopPolicy.js';
-import { projectileSkipsVisualFactoryMesh } from '../data/vfxProfiles.js';
+import { collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked } from './journalEntities.js';
+export {
+  entityIsJournaled, entityIsPresented,
+  collectJournalPresentationEntities, collectJournalPresentationEntitiesChunked,
+} from './journalEntities.js';
 import { itineraryPositionInto } from './worldCatchup.js';
 import { ENEMY_BY_ID } from '../data/enemies.js';
 
@@ -97,90 +101,6 @@ export function resolveWorldPresentationEntity(state, id) {
   const far = getFarActor(state, id);
   if (far && far.alive !== false) return far;
   return live && live.alive !== false ? live : null;
-}
-
-// Single source for journal writer-side eligibility — every lane that produces journal
-// records (main runner, whole-sim worker) must share this predicate or a mesh-less lane
-// journals a spawn the collect set can never republish (the once-per-tick rebuild storm
-// class). Mirrors pushAlive's mesh test; `alive` is per-record data, not eligibility.
-function isTargetableWorldSiteSensor(e) {
-  const data = e?.data;
-  return e?.type === 'wreck' && e._noMesh === true && data?.role === 'world_site_component'
-    && data.worldSiteTargetable === true && data.worldSiteProxy?.bodyType === 'sensor'
-    && typeof data.worldSiteId === 'string' && typeof data.worldSiteComponentId === 'string';
-}
-
-export function entityIsJournaled(e) {
-  return !!(e && (e._noMesh !== true || isTargetableWorldSiteSensor(e))
-    && !(e.type === 'projectile' && projectileSkipsVisualFactoryMesh(e)));
-}
-
-// Industrial-disaster site bodies are `_noMesh` natives: the ordinary journal never ships them, their own
-// feature packet (`industrialDisasters:poses`, workerAdapter) carries the pose and the view draws them.
-function isIndustrialDisasterBody(e) {
-  return e?._noMesh === true && e.data?.industrialDisasterSiteId != null;
-}
-
-/** The ONE answer to "does the main thread draw this body": the ordinary journal ships it, or the
- * industrial-disaster packet does. The Line (tetherGameplay) takes only bodies this accepts, so F never
- * latches a body the pilot cannot see (a Foundry hall wall, a setpiece collider). */
-export function entityIsPresented(e) {
-  return entityIsJournaled(e) || isIndustrialDisasterBody(e);
-}
-
-function pushAlive(out, row) {
-  if (!row || row.alive === false || !entityIsJournaled(row)) return;
-  out.push(row);
-}
-
-// Chunked twin: yields per row so the sector cook can drive the journal walk across
-// its slice clock. Row order (therefore `out` contents) is identical to the sync drain.
-export function* collectJournalPresentationEntitiesChunked(state, out = []) {
-  out.length = 0;
-  // Snapshot the walked arrays at mint: a suspended walk resumes after providers
-  // splice/swap-pop these same arrays, and a live-index cursor silently skips the
-  // row moved under it (or drops it from the committed set entirely). Dead refs
-  // still filter through pushAlive's alive check at push time.
-  const list = state && state.entityList ? state.entityList.slice() : null;
-  if (list) {
-    for (let i = 0; i < list.length; i++) { pushAlive(out, list[i]); yield; }
-  }
-  const dressing = state && state.world && state.world.dressing;
-  const rows = dressing && Array.isArray(dressing.rows) ? dressing.rows.slice() : null;
-  if (rows) {
-    for (let i = 0; i < rows.length; i++) { pushAlive(out, rows[i]); yield; }
-  }
-  // Rows appended while the walk was suspended do not only sit past the snapshot
-  // tail: a destroy's swap-pop plus a later spawn leaves the live list no longer
-  // than the snapshot while the newcomer hides inside it. Sweep every disturbed
-  // position (identity mismatch or beyond the snapshot span) in both walked
-  // arrays; the Set dedupe keeps each committed row exactly-once.
-  yield* appendArrivals(state?.entityList, list, out);
-  yield* appendArrivals(dressing?.rows, rows, out);
-  return out;
-}
-
-function* appendArrivals(live, snapshot, out) {
-  if (!live || !snapshot) return;
-  let seen, scanned = 0;
-  for (let i = 0; i < live.length; i++) {
-    const row = live[i];
-    if (row !== snapshot[i] && !(seen ??= new Set(snapshot)).has(row)) {
-      seen.add(row);
-      pushAlive(out, row);
-      yield;
-    } else if (++scanned % 64 === 0) yield;
-  }
-}
-
-// A synchronous read cannot yield to a spawn or removal. Walk each source
-// directly without snapshots, membership sets or per-row iterator results.
-export function collectJournalPresentationEntities(state, out = []) {
-  out.length = 0;
-  const list = state?.entityList, rows = state?.world?.dressing?.rows;
-  if (list) for (let i = 0; i < list.length; i++) pushAlive(out, list[i]);
-  if (Array.isArray(rows)) for (let i = 0; i < rows.length; i++) pushAlive(out, rows[i]);
-  return out;
 }
 
 /** Same prefetch horizon `isEntityRenderRelevant` uses for ledger rows. */
