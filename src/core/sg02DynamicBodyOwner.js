@@ -671,34 +671,32 @@ export class Sg02DynamicBodyOwner {
       }
       if (!spec || !(spec.radius > 0) || !spec.dynamic) continue;
       if (!live) liveCount++;
-      dynamicLive.add(id);
       dynamicCount++;
       const reconciled = this._syncRecord(entity, spec, id, requireDynamicMints);
       if (reconciled?.spec.dynamic !== true) {
+        dynamicLive.add(id);
         matchedDynamicRoster = false;
         if (requireDynamicMints) (requiredMissing ??= []).push(entity);
       } else {
         const row = reconciled._row;
         byInput[index] = row;
-        if (reconciled === record) table.stamp[row] = serial;
+        // A mint owns a row too. One spawn must not force a second hash
+        // lookup for every subsequent body in this activity list.
+        table.stamp[row] = serial;
       }
     }
-    // The ordinary activity roster already visited every live dynamic handle.
-    // A changed roster uses the ordered sweep. Static bodies are handled by the static version.
-    if (!matchedDynamicRoster || liveCount !== this.dynamicRecords.size) {
-      for (const [id, rec] of this.records) {
-        if (rec.spec.dynamic && !this._dynamicLiveThisPass(id, rec)) {
-          if (!this._removeAbsentRecord(id, rec)) {
-            this._mintBudget = this._removeBudget = null;
-            return false;
-          }
-        }
-      }
+    const departures = this.dynamicRecords.size - liveCount;
+    if ((!matchedDynamicRoster || departures !== 0)
+        && !this._removeAbsentDynamics(matchedDynamicRoster && !dynamicLive.size && departures === 1)) {
+      this._mintBudget = this._removeBudget = null;
+      return false;
     }
     this._clearPosePendingRows();
     this._diagnostics.rosterObjectVisits = rosterObjectVisits;
     if (sphOn) { sph.record('body.roster', nowNs() - sphT); sphT = nowNs(); }
-    resumeSuspendedAttachments(this, { has: (id) => this._dynamicLiveThisPass(id) }, this._liveStaticEntityIds);
+    if (this._pendingNativeRebuilds.size || this._suspendedAttachments.size) {
+      resumeSuspendedAttachments(this, { has: (id) => this._dynamicLiveThisPass(id) }, this._liveStaticEntityIds);
+    }
     // An entity that died or left the dynamic layer while waiting for its mint is no
     // longer a pending impulse target.
     for (const id of this._deferredMintEntities.keys()) {
@@ -717,6 +715,27 @@ export class Sg02DynamicBodyOwner {
     // Only an unexplained missing record remains fatal here; owner/world mutation fences above
     // still return false because they can corrupt shared native state.
     if (requiredMissing?.some(entity => this._pendingNativeRebuilds.get(entity.id)?.entity !== entity)) return false;
+  }
+
+  _removeAbsentDynamics(single) {
+    // With one departure and every input bound, there is no removal order
+    // to recover. Search just the active roster, skipping all fixed scenery.
+    if (single) {
+      const table = this._bodyTable;
+      for (const rec of this.dynamicRecords) {
+        const row = rec._row;
+        if (table.stamp[row] === this._syncSerial) continue;
+        const id = table.ids[row];
+        if (table.owns(row, rec) && this.records.get(id) === rec) return this._removeAbsentRecord(id, rec);
+        break;
+      }
+    }
+    // Orchard can replace a record in place, so multiple removals must
+    // follow the canonical map, even when the dynamic set was reordered.
+    for (const [id, rec] of this.records) {
+      if (rec.spec.dynamic && !this._dynamicLiveThisPass(id, rec) && !this._removeAbsentRecord(id, rec)) return false;
+    }
+    return true;
   }
 
   // Validate the binding once. Roster shuffles, live motion and CCD changes
@@ -1474,7 +1493,9 @@ export class Sg02DynamicBodyOwner {
       }
     }
     const selected = Math.min(chips.length, SG02_PUBLISH_BODIES_PER_TICK);
-    for (let i = 0; i < selected; i++) {
+    // Under budget every chip publishes. Only a crowded roster needs a
+    // second pass to mark this tick's selection before the ordered writeback.
+    if (selected < chips.length) for (let i = 0; i < selected; i++) {
       const row = chips[(start + i) % chips.length]._row;
       stepFlags[row] &= ~STEP_DEFER_TELEMETRY;
     }
@@ -1595,7 +1616,8 @@ export class Sg02DynamicBodyOwner {
 
   _publishBodyRow(rec, row) {
     this._syncEntityFromKinematics(rec, row);
-    if (this._bodyTable.stepFlags[row] & STEP_DEFER_TELEMETRY) {
+    if ((this._bodyTable.stepFlags[row] & STEP_DEFER_TELEMETRY)
+        && this._publishChipRoster.length > SG02_PUBLISH_BODIES_PER_TICK) {
       if (rec.entity.physicsSleeping === true) stampIslandSleep(this, rec, false);
       return 0;
     }
@@ -1734,52 +1756,39 @@ export class Sg02DynamicBodyOwner {
     if (!sampledMotion) {
       this._batchIO.readRow(this.world, table.handle, row, pred, BODY_LINVEL | (useAngularSample ? 0 : BODY_ANGVEL));
     }
-    let vx = pred[o + PLANAR_VX], vz = pred[o + PLANAR_VZ];
+    let vx = finite(pred[o + PLANAR_VX]), vz = finite(pred[o + PLANAR_VZ]);
     const wx = useAngularSample ? rec._preStepAngvelX : pred[o + PLANAR_WX];
-    let wy = useAngularSample ? rec._preStepAngvelY : pred[o + PLANAR_WY];
+    const wy = useAngularSample ? rec._preStepAngvelY : pred[o + PLANAR_WY];
     const wz = useAngularSample ? rec._preStepAngvelZ : pred[o + PLANAR_WZ];
     const dt = this.fixedDt;
-    const yawClampedByWrite = !Number.isFinite(wy) || Math.abs(wy) > SANE_MAX_YAW_RATE;
-    if (yawClampedByWrite || !Number.isFinite(wx) || !Number.isFinite(wz)
-        || Math.abs(wx) > 1e-9 || Math.abs(wz) > 1e-9) {
+    // Positive bounds reject NaN as well as infinities.
+    const yawClampedByWrite = !(Math.abs(wy) <= SANE_MAX_YAW_RATE);
+    const wyBody = yawClampedByWrite ? boundedYawRate(wy) : wy;
+    if (yawClampedByWrite || !(Math.abs(wx) <= 1e-9 && Math.abs(wz) <= 1e-9)) {
       _vecWriteScratch.x = 0;
-      _vecWriteScratch.y = boundedYawRate(wy);
+      _vecWriteScratch.y = wyBody + 0;
       _vecWriteScratch.z = 0;
       setBodyAngvel(rec.body, _vecWriteScratch, true);
       cachePreStepAngular(rec, 0, _vecWriteScratch.y, 0);
     }
-    const wyBody = yawClampedByWrite ? boundedYawRate(wy) : wy;
-    let wyUndamped;
-    if (rec._hadCommand || rec._forceTotalsDirty) {
+    // The controls and the spring ledger are reset together. A neutral helm
+    // and an impulse-only command already have the complete native velocities.
+    let wyPredicted = -wyBody;
+    if (rec._forceTotalsDirty) {
       const mass = positive(rec.effectiveMass, rec.spec.mass);
-      vx = finite(vx) + rec.controlForce.x / mass * dt;
-      vz = finite(vz) + rec.controlForce.z / mass * dt;
-      wyUndamped = -wyBody + rec.controlTorque.y / positive(rec.effectiveInertiaY, rec.spec.inertiaY) * dt;
-    } else {
-      // Coasting bodies have no control vectors. Retain the signed-zero result of adding zero.
-      vx = finite(vx) + 0;
-      vz = finite(vz) + 0;
-      wyUndamped = -wyBody + 0;
-    }
+      vx += rec.controlForce.x / mass * dt;
+      vz += rec.controlForce.z / mass * dt;
+      wyPredicted += rec.controlTorque.y / positive(rec.effectiveInertiaY, rec.spec.inertiaY) * dt;
+    } else wyPredicted += 0; // Preserve signed zero from adding neutral torque.
     const damping = contactAngularDamping(rec);
-    let wyPredicted = damping > 0 ? wyUndamped / (1 + damping * dt) : wyUndamped;
-    // PQ-137.11 C, the safety net. The player branch of contactResponse.applyStructuralGive restores this
-    // prediction wholesale and returns, so the player used to be the one hull in the game with no
-    // absolute yaw ceiling — measured at 13.51 rad/s in the Helios rope cell, and earlier at
-    // 160 rad/s off a starter pulse. Every other body passes SANE_MAX_YAW_RATE; so does the player
-    // now. Applied HERE, before the pose is integrated, so the restored rotation and the restored
-    // rate are the same motion. The player's own commanded yaw peaks near 3 rad/s, so this ceiling
-    // never touches steering; it only catches something that spun the hull.
+    if (damping > 0) wyPredicted /= 1 + damping * dt;
+    // Structural give can restore this no-contact pose wholesale. Bound the
+    // pilot's rate before integration so restored heading and spin agree.
     if (table.stepFlags[row] & STEP_PLAYER) {
-      rec._playerYawCeilingApplied = yawClampedByWrite
-        || Math.abs(wyPredicted) > SANE_MAX_YAW_RATE;
-      if (Math.abs(wyPredicted) > SANE_MAX_YAW_RATE) wyPredicted = clamp(wyPredicted, -SANE_MAX_YAW_RATE, SANE_MAX_YAW_RATE);
+      const over = Math.abs(wyPredicted) > SANE_MAX_YAW_RATE;
+      rec._playerYawCeilingApplied = yawClampedByWrite || over;
+      if (over) wyPredicted = clamp(wyPredicted, -SANE_MAX_YAW_RATE, SANE_MAX_YAW_RATE);
     }
-    // Rapier can integrate a contact-generated angular response into the pose before the
-    // post-step structural-give pass clamps that response's angular velocity. Keep the pose a
-    // no-contact prediction so a glancing station/rock contact cannot leave a one-frame heading
-    // kick behind after its spin has been removed. A trusted mirror avoids a second quaternion
-    // wrapper in this owner-controlled phase; dirty/rebound records take the native fallback.
     let baseYaw;
     if (rec._preStepYawCaptureOpen === true && rec._preStepYawValid === true) {
       baseYaw = rec._preStepYaw;
@@ -1788,18 +1797,18 @@ export class Sg02DynamicBodyOwner {
       cachePreStepYaw(rec, baseYaw);
     }
     const yaw = wrapAngle(baseYaw + wyPredicted * dt);
-    let px = (table.flags[row] & ROW_FLAG_POSE_KNOWN) !== 0 ? table.poseX[row] : NaN;
-    let pz = (table.flags[row] & ROW_FLAG_POSE_KNOWN) !== 0 ? table.poseZ[row] : NaN;
-    if (!Number.isFinite(px) || !Number.isFinite(pz)) {
+    let px = table.poseX[row], pz = table.poseZ[row];
+    if (!(table.flags[row] & ROW_FLAG_POSE_KNOWN) || !Number.isFinite(px) || !Number.isFinite(pz)) {
       const p = bodyTranslation(rec.body);
       px = Math.fround(p.x);
       pz = Math.fround(p.z);
       table.setPose(row, px, pz);
     }
-    table.setPrediction(row, px + vx * dt, pz + vz * dt, vx, vz, yaw, wyPredicted);
+    const dx = vx * dt, dz = vz * dt;
+    table.setPrediction(row, px + dx, pz + dz, vx, vz, yaw, wyPredicted);
     if (rec._skippedSleepKinematics && rec.spec.ccd) this.contactResponse.gateWakeCcd(rec, vx, 0, vz);
     if (table.hasRestingRows && (this._restoredSleep || rec.ccdEnabled || rec._hadCommand || rec._lines?.size)) {
-      wakeSweptContacts(this, rec, vx * dt, vz * dt);
+      wakeSweptContacts(this, rec, dx, dz);
     }
     // No later pre-step owner path consumes this cache. Closing it also prevents a public
     // applyTorqueImpulse call after prediction from being mistaken for a command-pass sample.
@@ -3066,6 +3075,12 @@ export class Sg02DynamicBodyOwner {
       rec.maxSpeed = positive(control.maxSpeed, Infinity);
       rec._tumbling = control.mode === 'tumbling';
     }
+    // The ordinary helm has no immediate impulses. Keep both loops out of
+    // the control path, including their journal and floor-throw machinery.
+    if (command.impulses?.length || command.torqueImpulses?.length) this._applyCommandImpulses(rec, command);
+  }
+
+  _applyCommandImpulses(rec, command) {
     for (const impulse of command.impulses || []) {
       const before = journalFor() ? bodyLinvel(rec.body) : null;
       const push = planeForceInto(impulse, _planeForceScratch);
@@ -3166,11 +3181,10 @@ export class Sg02DynamicBodyOwner {
     const entity = rec.entity;
     const pos = entity.pos || (entity.pos = { x: 0, z: 0 });
     const vel = entity.vel || (entity.vel = { x: 0, z: 0 });
-    _kinGlobalScratch.x = table.kinX[row];
-    _kinGlobalScratch.z = table.kinZ[row];
-    const global = frameToGlobal(_kinGlobalScratch, this._frameOrigin, this._globalScratch);
-    const gx = global.x;
-    const gz = global.z;
+    // The frame origin is normalized on admission and rebase. Translate
+    // straight from the solver columns to both publication targets.
+    const gx = finite(table.kinX[row]) + this._frameOrigin.x;
+    const gz = finite(table.kinZ[row]) + this._frameOrigin.z;
     const vx = table.kinVx[row];
     const vz = table.kinVz[row];
     const yaw = table.kinYaw[row];
@@ -3236,7 +3250,6 @@ function worldPoint(source, fallback = zero3()) {
 // synchronously, so a shared literal is consumed before the next write touches it.
 const _planeForceScratch = { x: 0, y: 0, z: 0 };
 const _bodyPoseScratch = { x: 0, z: 0 };
-const _kinGlobalScratch = { x: 0, z: 0 };
 
 function planeForceInto(value, out) {
   out.x = finite(value && value.x);
