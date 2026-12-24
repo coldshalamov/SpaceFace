@@ -7,7 +7,7 @@ import { createHullSchematic } from '../../orrery/hullSchematic.js';
 import { createBlackFlagRegistry } from '../../blackFlagRegistry.js';
 import { rollTo } from '../../orrery/text.js';
 import { createSpring } from '../../orrery/motion.js';
-import { svg as orrSvg, arcD as orrArcD, ticksD as orrTicksD, polar as orrPolar } from '../../orrery/svg.js';
+import { svg as orrSvg, arcD as orrArcD, polar as orrPolar } from '../../orrery/svg.js';
 import { syncScrollExtent } from '../../orrery/scrollExtent.js';
 import { dressLampKey } from '../../orrery/lampKey.js';
 import { hullPosterUrl } from '../../hullPosters.js';
@@ -64,8 +64,7 @@ import {
   stationShopOffer,
 } from '../../../systems/ships.js';
 import { impoundLotBoard } from '../../../systems/impoundLot.js';
-import { historyWearDead } from '../../../systems/historyWear.js';
-import { livingHullTrinkets } from '../../../core/livingHull.js';
+
 import { laneCommandSink, nextLaneToken } from '../../../core/simLaneCommands.js';
 import { reservedCargoQuantity } from '../../../systems/cargo.js';
 import { sableVennServiceAvailable } from '../../../data/sableVenn.js';
@@ -86,8 +85,7 @@ import { MODULES } from '../../../data/modules.js';
 import { BOMB_DEFS, BOMB_IDS, BOMB_RACK } from '../../../data/bombs.js';
 import { TURRET_RING_OUTPUT, WEAPONS } from '../../../data/weapons.js';
 import { escapeHtml } from '../../comms.js';
-import { CAL_DAY_S } from '../../../data/worldCalendar.js';
-import { GRAFFITI } from '../../../data/narrative.js';
+
 import { entitySpanHtml } from '../../entityResolver.js';
 import { confirm, isConfirmOpen } from '../../confirm.js';
 import { describeOutfittingSpendConfirm, focusNamedStationControl, isOutfittingSpendDanger, statedHullStillViewed, statedModulePurchaseStillMatches } from '../../outfittingSpendConfirm.js';
@@ -115,7 +113,7 @@ import {
   sanitizePresetSelectionMap,
   applyPresetRejection,
 } from '../../ship/loadoutPresets.js';
-import { roleLabelFor, shipSheetSentence, shipStatDelta, shipStatSheet } from '../../ship/shipStats.js';
+import { roleLabelFor, shipSheetSentence, shipStatDelta, shipStatSheet, shipStatSheetFromDerived } from '../../ship/shipStats.js';
 import { bindShipSheet, ensureShipSheetStyles, shipSheetHtml } from '../../ship/shipSheet.js';
 import { compareParts, intentDiffersFromSlot, partFacts, sortIdsByIntent } from '../../ship/partFacts.js';
 import { fitHullInk, layoutHullCallouts, pointsBox, separateBeads } from '../../ship/calloutLayout.js';
@@ -1358,7 +1356,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   // Shipworks must restore the player's own hull there.
   let blockedPreviewActive = false;
   let activeBandModel = null;
-  let ghostBandModel = null;
   let ghostNote = '';
   let activePresetRailModel = null;
   let presetSelectionByHull = {};
@@ -1965,34 +1962,18 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     ).join('');
   }
 
-  // special-500 batch 18 — the hull margin notes: the four counter legs that read as dressing
-  // rows on THE SHIP's condition band. Each is a plain-named story flag written once by the
-  // counter leg that owns the moment; a hull without the stamp shows nothing here.
-  //   SP2-007  hull_held_15     — "BULKHEAD 3 LOG — SHE HELD TOGETHER. WE DIDN'T." (GRAFFITI
-  //                              corpus; the handwriting is not the player's)
-  //   SPX-B-02 rack_mark_done   — the launch rack's scored line: "rack mark, {date}"
-  //   SP2-120  rubric_signed    — the stencil "HM-11 ✕ [callsign]", dated the first sighting
-  //   SP2-035  wren_buoy_found  — the hull note the buoy tag files: "she pulls left"
-  function hullMarginNotesFor(state) {
-    const flags = state && state.story && state.story.flags;
-    if (!flags || typeof flags !== 'object') return [];
-    const notes = [];
-    if (flags.hull_held_15 != null) {
-      notes.push({ id: 'bulkhead_log', label: 'BULKHEAD 3 LOG', value: GRAFFITI.GANG_SHE_HELD });
+  // Live hull, candidate part and preset all need these readings. A temporary
+  // fitting never changes the hull's condition, scars, name or available actions.
+  function fitReadings(def, fittings, derived) {
+    const slots = slotsFor(def);
+    const poweredSlotIndices = [];
+    let stockDrive = true;
+    for (let i = 0; i < fittings.length; i++) {
+      const fitted = fittings[i] && FITTABLE_BY_ID.get(fittings[i]);
+      if (fitted && fitted.slotType === 'engine') stockDrive = false;
+      if (i < slots.length && slotHasContinuousDraw(fitted)) poweredSlotIndices.push(i);
     }
-    const scar = flags.first_hull_damage;
-    if (flags.rack_mark_done != null && scar && Number.isFinite(Number(scar.day))) {
-      notes.push({ id: 'rack_mark', label: 'Rack mark', value: `rack mark, day ${Math.max(0, Math.floor(Number(scar.day)))}` });
-    }
-    const signed = flags.rubric_signed;
-    if (signed && typeof signed === 'object' && Number.isFinite(Number(signed.firstSighting))) {
-      const day = Math.max(0, Math.floor(Number(signed.firstSighting) / CAL_DAY_S));
-      notes.push({ id: 'rubric_stencil', label: 'HM-11 \u2715', value: `stencil dated day ${day}` });
-    }
-    if (flags.wren_buoy_found != null) {
-      notes.push({ id: 'wren_buoy', label: 'Hull notes', value: '"she pulls left"' });
-    }
-    return notes;
+    return { slots, derived, poweredSlotIndices, stockDrive, sheet: shipStatSheetFromDerived(def, fittings, derived) };
   }
 
   function deriveBandModel(previewCtx) {
@@ -2020,61 +2001,25 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       livingHull: viewedLivingHullForModel(),
       simTime: finite(ctx.state && ctx.state.simTime, 0),
     });
-    // PULSE-HISTORY — the hull's keepsake shelf plus the memorial array the ledger filed. Fleet
-    // view only: the catalog preview has no history of its own to read.
-    const history = mode === 'fleet'
-      ? { trinkets: livingHullTrinkets(viewedLivingHullForModel()), dead: historyWearDead(ctx.state) }
-      : null;
-    // special-500 batch 18 — the hull's own margin notes (counter-family readers). Each row
-    // reads one plain-named story flag its counter leg wrote; an unstamped hull shows none.
-    const hullNotes = mode === 'fleet' ? hullMarginNotesFor(ctx.state) : null;
-    const availability = shipworksActionAvailability(ctx.state);
-    const slots = buildSlotList(def);
-    const fittedDefs = fittings.map((id) => id && FITTABLE_BY_ID.get(id)).filter(Boolean);
-    const poweredSlotIndices = [];
-    slots.forEach((slot, index) => {
-      const fitted = fittings[index] && FITTABLE_BY_ID.get(fittings[index]);
-      if (slotHasContinuousDraw(fitted)) poweredSlotIndices.push(index);
-    });
+    const readings = fitReadings(def, fittings, derived);
     // FB-057: the crest says the hull's real name — an owner-given word outranks the banked one;
     // a catalog preview keeps the class name.
     const ownedShip = mode === 'fleet' ? viewedShip() : null;
     const hullName = mode === 'fleet' && ownedShip
       ? hullNameForOwnedShip(ownedShip, viewIdx, ctx.state && ctx.state.meta && ctx.state.meta.seed)
       : def.name;
-    // P1 — THE SHIP SHEET. One pure model, read here and nowhere re-derived: the six 1–10 stats,
-    // the build word from their shape, and the engineering block the Details door hides.
-    const sheet = shipStatSheet({ shipId: def.id, fittings, player });
-    // One classifier: the build word is the shape of the six stats, never a second pass over the
-    // module ids (the old classifyBuildIdentity read). A per-run scan badge stays in
-    // systems/buildIdentity.js for the scanner; the ship sheet does not use it.
-    const identity = sheet
-      ? { id: sheet.identity.id, label: sheet.identity.label, summary: sheet.identity.gloss, synergyNotes: [] }
-      : null;
     return {
+      ...readings,
       def,
       fittings,
-      player,
-      derived,
-      stockDrive: !fittings.some((id) => {
-        const fitted = id && FITTABLE_BY_ID.get(id);
-        return !!(fitted && fitted.slotType === 'engine');
-      }),
       capability,
       condition,
       scars,
-      history,
-      slots,
-      fittedDefs,
-      poweredSlotIndices,
-      availability,
+      availability: shipworksActionAvailability(ctx.state),
       ownedShip,
       hullIndex: mode === 'fleet' ? viewIdx : null,
       hullName,
-      identity,
-      sheet,
-      sheetSentence: shipSheetSentence(sheet),
-      hullNotes,
+      sheetSentence: shipSheetSentence(readings.sheet),
     };
   }
 
@@ -2149,7 +2094,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     }
     currentPowerHeadroom = finite(model.derived.capRegen, 0) - finite(model.derived.continuousDrain, 0);
     currentPowerCapMax = Math.max(1, finite(model.derived.capMax, 0));
-    currentPowerSlotIndices = model.poweredSlotIndices.slice();
+    currentPowerSlotIndices = model.poweredSlotIndices;
   }
 
   function renderCrest(model) {
@@ -2305,7 +2250,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       setSelectedPresetIdForHull(model.def.id, null, { remember: false });
       activePresetRailModel = derivePresetRailModel(model);
     }
-    const conditionVerb = titleCaseWords(model.condition ? model.condition.verb : 'DOCKED');
     const selectedPreset = activePresetRailModel && activePresetRailModel.selectedPreset
       ? activePresetRailModel.selectedPreset
       : null;
@@ -2398,63 +2342,59 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
 
   // The hull's systems round the dial: each slot type once, how many of its slots are fitted, and
   // whether a stock drive stands in for an empty engine slot (the drawing counts it as fitted).
-  function circuitSystems(def, fittings) {
-    const slots = buildSlotList(def);
-    const fits = fittings || [];
-    const stockDrive = !!(activeBandModel && activeBandModel.stockDrive);
-    const selType = selectedSlot >= 0 && slots[selectedSlot] ? slots[selectedSlot].type : null;
-    const out = [];
-    for (const type of ['weapon', 'shield', 'engine', 'cargo', 'mining', 'utility', 'thruster']) {
-      const available = slots.filter((slot) => slot.type === type).length;
-      if (!available) continue;
-      const fitted = slots.reduce((n, slot, i) => n + (slot.type === type && fits[i] ? 1 : 0), 0);
-      out.push({ type, label: SLOT_LABEL[type] || type, fitted, available, stock: type === 'engine' && fitted === 0 && stockDrive, selected: type === selType });
+  function circuitSystems(slots, fittings = []) {
+    const selected = slots[selectedSlot]?.type;
+    const systems = [];
+    let group;
+    // Canonical fitting order already groups each system. Keep that order on
+    // the dial, its legend and the flow table, including unused systems.
+    for (const { type, index } of slots) {
+      if (group?.type !== type) {
+        group = { type, label: SLOT_LABEL[type] || type, fitted: 0, available: 0,
+          stock: type === 'engine' && !!activeBandModel?.stockDrive, selected: type === selected };
+        systems.push(group);
+      }
+      group.available++;
+      if (fittings?.[index]) { group.fitted++; group.stock = false; }
     }
-    return out;
+    return systems;
   }
 
-  // Wave 2 S4/S6: the rail row and the dial segment follow the hull's chosen slot (the Hand
-  // itself is the amber bead + arm on the hull; rail and dial answer in bone). Choosing a
-  // slot does not re-render the side, so this syncs the side's DOM in place.
-  function selectedSystemType() {
-    if (selectedSlot < 0) return null;
+  function syncSystemSelection() {
     const ship = viewedShip();
     const def = ship && SHIP_BY_ID.get(ship.defId);
-    if (!def) return null;
-    const slots = buildSlotList(def);
-    return slots[selectedSlot] ? slots[selectedSlot].type : null;
-  }
-  function syncSystemSelection() {
-    const type = selectedSystemType();
+    const type = def && slotsFor(def)[selectedSlot]?.type;
     if (sideEl) {
       for (const row of sideEl.querySelectorAll('.sx-sw-flow[data-system-type]')) {
         row.classList.toggle('is-selected', !!type && row.getAttribute('data-system-type') === type);
       }
     }
-    const ship = viewedShip();
-    const def = ship && SHIP_BY_ID.get(ship.defId);
     if (def) syncPowerGhost(def, null);
   }
 
   // The circuit's ghost arc: what the fittings being previewed would draw from the core.
-  function circuitDraws(def, fittings) {
+  function circuitDraws(fittings, systems = []) {
     const draws = new Map();
+    for (const sys of systems) draws.set(sys.type, 0);
+    let equipped = 0;
     for (const f of fittings || []) {
       const d = f && FITTABLE_BY_ID.get(f);
       if (!d) continue;
+      equipped++;
       const draw = Number(d.energyDraw) || (d.continuous ? Number(d.energyCost) || 0 : 0);
       draws.set(d.slotType, (draws.get(d.slotType) || 0) + draw);
     }
-    return [...draws.entries()];
+    return { draws, equipped };
   }
   function syncPowerGhost(def, afterFittings) {
-    const core = sideEl && sideEl.querySelector('.sx-sw-circuit__core');
+    const dial = sideEl?.querySelector('.sx-sw-circuit__core .orr-power');
     const s = viewedShip();
-    if (!core || !def || !s) return;
-    const dial = core.querySelector('.orr-power');
-    const html = powerDialSvg({ cap: def.energyCap || 0, draws: circuitDraws(def, s.fittings), ghost: afterFittings ? circuitDraws(def, afterFittings) : null,
-      systems: circuitSystems(def, afterFittings || s.fittings) });
-    if (dial) dial.outerHTML = html;
+    if (!dial || !def || !s) return;
+    dial.outerHTML = powerDialSvg({
+      cap: def.energyCap || 0, draws: [...circuitDraws(s.fittings).draws],
+      ghost: afterFittings ? [...circuitDraws(afterFittings).draws] : null,
+      systems: circuitSystems(slotsFor(def), afterFittings || s.fittings),
+    });
   }
 
   function restoreCurrentPreview() {
@@ -2462,70 +2402,42 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (!explodeLockSeat) explodeSeat(false);
     for (const n of jigHost ? jigHost.querySelectorAll('.orr-sw-node.is-preview') : []) n.classList.remove('is-preview');
     { const s = viewedShip(); const def = s ? SHIP_BY_ID.get(s.defId) : null; if (def) syncPowerGhost(def, null); }
-    ghostActive = false;
-    ghostSource = null;
-    ghostBandModel = null;
     ghostNote = '';
-    const ctxPrev = currentPreviewContext();
-    if (!ctxPrev) {
-      nameplateEl.innerHTML = '';
-      statsEl.innerHTML = '';
-      scarfieldEl.innerHTML = '';
-      return;
-    }
-    previewShip(ctxPrev.defId, ctxPrev.fittings, ctxPrev.isPlayer, null, ctxPrev.appearance);
-    activeBandModel = deriveBandModel(ctxPrev);
-    renderCrest(activeBandModel);
-    renderApron(activeBandModel);
-    stampStatsProvenance(activeBandModel);
-    syncPowerBand(activeBandModel);
-    renderScarCallouts(activeBandModel);
-    if (activePresetRailModel && activePresetRailModel.selectedPreset) {
-      applyPresetGhost(activePresetRailModel.selectedPreset);
-      return;
-    }
-    scheduleSpatialProjection();
+    renderCenter(false);
   }
 
   // ---------- object-centric system projection ----------
-  let spatialAnchors = new Map();
-  // Per slot index: its type and its place among slots of that type, for the poster's marks.
-  let spatialSlotMeta = new Map();
+  // Hardpoints, keyboard controls and the dock schematic share the canonical
+  // fitting index. The DOM references live exactly as long as the slot buttons.
+  let spatialSlots = [];
   let scarAnchors = new Map();
 
-  function typeOrdinal(slots, slotIndex) {
-    const type = slots[slotIndex] && slots[slotIndex].type;
-    return slots.slice(0, slotIndex).filter((s) => s.type === type).length;
+  function slotsFor(def) {
+    return activeBandModel?.def === def ? activeBandModel.slots : buildSlotList(def);
   }
 
-  function localSlotAnchor(def, slots, slotIndex) {
-    const slot = slots[slotIndex];
-    if (!def || !slot) return { x: 0, y: 0, z: 0, authored: false };
+  function localSlotAnchor(def, slot, ordinal, count, mounts) {
     const visuals = def.visuals || {};
     const radius = Math.max(5, Number(def.collisionRadius) || 12);
-    const ordinal = typeOrdinal(slots, slotIndex);
     let pos = null;
     let authored = false;
-    const weaponMounts = modelTruthMountFractions(def.id, 'SOCKET_Weapon_');
-    const engineMounts = modelTruthMountFractions(def.id, 'SOCKET_Engine_');
-    if (slot.type === 'weapon' && weaponMounts[ordinal]) {
-      pos = weaponMounts[ordinal].pos;
+    if (slot.type === 'weapon' && mounts[ordinal]) {
+      pos = mounts[ordinal].pos;
       authored = true;
-    } else if (slot.type === 'engine' && engineMounts.length) {
-      if (slots.filter((s) => s.type === 'engine').length > 1 && engineMounts[ordinal]) {
-        pos = engineMounts[ordinal].pos;
+    } else if (slot.type === 'engine' && mounts.length) {
+      if (count > 1 && mounts[ordinal]) {
+        pos = mounts[ordinal].pos;
       } else {
-        const sum = engineMounts.reduce((a, m) => [a[0] + m.pos[0], a[1] + m.pos[1], a[2] + m.pos[2]], [0, 0, 0]);
-        pos = sum.map((n) => n / engineMounts.length);
+        const sum = mounts.reduce((a, m) => [a[0] + m.pos[0], a[1] + m.pos[1], a[2] + m.pos[2]], [0, 0, 0]);
+        pos = sum.map((n) => n / mounts.length);
       }
       authored = true;
     } else if (slot.type === 'mining') {
-      const miningMounts = modelTruthMountFractions(def.id, 'SOCKET_Mining_');
-      if (miningMounts[ordinal] || miningMounts[0]) {
-        pos = (miningMounts[ordinal] || miningMounts[0]).pos;
+      if (mounts[ordinal] || mounts[0]) {
+        pos = (mounts[ordinal] || mounts[0]).pos;
         authored = true;
       } else if (visuals.drill) {
-        const spread = (ordinal - (slots.filter((s) => s.type === 'mining').length - 1) / 2) * .18;
+        const spread = (ordinal - (count - 1) / 2) * .18;
         pos = [visuals.drill[0], visuals.drill[1] - .04, visuals.drill[2] + spread];
         authored = true;
       }
@@ -2536,7 +2448,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       // Shield and cargo are abstract ship systems when the authored hull has no literal socket.
       // Keep the distinction explicit in data attributes and copy; these are honest schematic
       // anchors, not invented physical hardpoints.
-      const count = slots.filter((s) => s.type === slot.type).length;
       const spread = (ordinal - (count - 1) / 2) * .28;
       if (slot.type === 'shield') pos = [0.02, .36, spread];
       else if (slot.type === 'cargo') pos = [-.12 + ordinal * .08, -.28, spread];
@@ -2903,10 +2814,12 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   const SOCKET_MARKS_SHORT = [['weapon', 258], ['shield', 244], ['engine', 230], ['cargo', 216], ['mining', 144], ['utility', 130], ['thruster', 116]];
   function drawSaleRing(g) {
     if (!g) {
+      if (!saleRing && !saleLightRun && !bezelTurn && saleView === 'reset') return;
       if (saleRing) { saleRing.remove(); saleRing = null; }
       saleZoomKey = '';
       saleLightKey = '';
       saleGeo = null;
+      bezel = null;
       abortSaleLightRun(saleLightRun, false);
       const wasSale = stageEl.classList.contains('has-salering');
       stageEl.classList.remove('has-salering', 'has-viewmarks', 'has-sockets', 'is-turning');
@@ -3034,7 +2947,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     stageEl.classList.toggle('has-sockets', !!def);
     stageEl.classList.add('has-salering');
     saleGeo = g;
-    saleOpen = open;
     // the live render is framed to the dial's own square (the canvas stands on the ring in For Sale) at
     // zoom 1, then fitted by its reach over the whole turn about its own turn axis
     const zoomKey = `${buyId}|${Math.round(g.R)}`;
@@ -3055,6 +2967,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     // the view words are marks on the bezel; with no live preview they still turn the ring and the render
     const cam = el.querySelector('.sx-sw__camera');
     stageEl.classList.toggle('has-viewmarks', !!cam);
+    bezel = buildBezel(g, cam, open);
     drawBezel();
   }
 
@@ -3068,7 +2981,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   const VIEW_ORDER = ['left', 'reset', 'right'];
   const TURN_LIMIT = 84;
   let saleGeo = null;
-  let saleOpen = [];
+  let bezel = null;
   let bezelTurn = 0;
   let saleView = 'reset';
   let saleTurnHull = '';
@@ -3170,72 +3083,84 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   // view words riding inside the band, upright along it. The current view is light, not a fill: its word lit
   // on the band, the stretch it stands in closed by two lit end ticks (the other words stay at the socket
   // words' level). The scale opens where the fixed plate holds the caption and the sockets.
-  function drawBezel() {
-    const g = saleGeo;
-    if (!saleRing || !g) return;
-    let bez = saleRing.querySelector(':scope > .sx-sw__bezel');
-    if (!bez) { bez = orrSvg('g', { class: 'sx-sw__bezel' }); saleRing.appendChild(bez); }
-    bez.textContent = '';
-    const f = (n) => Math.round(n * 100) / 100;
+  // Only the sockets and caption stand still. The notches, end marks and gaps
+  // under the camera words all ride the bezel, so build their geometry once.
+  function buildBezel(g, cam, open) {
+    const group = orrSvg('g', { class: 'sx-sw__bezel' });
+    saleRing.appendChild(group);
+    const path = kind => group.appendChild(orrSvg('path', { class: 'sx-sw__bezel-' + kind }));
     const bw = bezelWidth(g);
-    const rMid = g.R - bw / 2;
-    const inArc = (a, [a0, a1]) => { const x = norm360(a - a0); return x <= norm360(a1 - a0); };
-    const cam0 = el.querySelector('.sx-sw__camera');
-    const wordArcs = cam0 ? [...cam0.querySelectorAll('[data-camera]')].map((b) => {
-      const a = norm360((VIEW_BASE[b.getAttribute('data-camera')] ?? 0) + bezelTurn);
-      // the word's stretch and 4px past its end ticks stay clear of the scale
-      const half = (((viewWord(b.getAttribute('data-camera')).w + 14) / 2 + 4) / rMid) * (180 / Math.PI);
-      return [a - half, a + half];
-    }) : [];
-    const shut = (a) => saleOpen.some((arc) => inArc(a, arc)) || wordArcs.some((arc) => inArc(a, arc));
-    let notch = ''; let major = '';
-    for (let i = 0; i < 72; i++) {
-      const a = norm360(i * 5 + bezelTurn);
-      if (shut(a)) continue;
-      const isMajor = i % 6 === 0;
-      const [x0, y0] = orrPolar(g.hx, g.hy, g.R - bw + (isMajor ? 0.75 : 1.5), a);
-      const [x1, y1] = orrPolar(g.hx, g.hy, g.R - (isMajor ? 0.75 : 1.5), a);
-      const seg = `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)} `;
-      if (isMajor) major += seg; else notch += seg;
+    const radius = g.R - bw / 2;
+    function tick(a, pad) {
+      const p = orrPolar(g.hx, g.hy, g.R - bw + pad, a);
+      const q = orrPolar(g.hx, g.hy, g.R - pad, a);
+      return 'M ' + p.join(' ') + ' L ' + q.join(' ') + ' ';
     }
-    if (notch) bez.appendChild(orrSvg('path', { d: notch.trim(), class: 'sx-sw__bezel-notch' }));
-    if (major) bez.appendChild(orrSvg('path', { d: major.trim(), class: 'sx-sw__bezel-major' }));
-    const cam = el.querySelector('.sx-sw__camera');
-    if (!cam) return;
-    const current = nearestView(bezelTurn);
-    // a word that turns down into the plate's sector fades under it (the plate holds the sockets and the caption)
-    const plateFade = (a) => {
-      const x = norm360(a);
-      const into = Math.min(x - 100, 260 - x);
-      return into <= 0 ? 1 : Math.max(0, 1 - into / 14);
-    };
-    for (const b of cam.querySelectorAll('[data-camera]')) {
-      const key = b.getAttribute('data-camera');
-      const a = norm360((VIEW_BASE[key] ?? 0) + bezelTurn);
-      const vis = plateFade(a);
-      const on = key === current;
-      b.classList.toggle('is-current', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      b.style.opacity = vis >= 1 ? '' : vis.toFixed(2);
-      b.style.pointerEvents = vis < 0.5 ? 'none' : '';
+    const words = [];
+    for (const button of cam?.querySelectorAll('[data-camera]') || []) {
+      const key = button.getAttribute('data-camera');
+      const a = VIEW_BASE[key] ?? 0;
       const { w, h } = viewWord(key);
-      if (on && vis > 0) {
-        const half = (((w + 14) / 2) / rMid) * (180 / Math.PI);
-        let ends = '';
-        for (const e of [a - half, a + half]) {
-          const [x0, y0] = orrPolar(g.hx, g.hy, g.R - bw + 0.75, e); const [x1, y1] = orrPolar(g.hx, g.hy, g.R - 0.75, e);
-          ends += `M ${f(x0)} ${f(y0)} L ${f(x1)} ${f(y1)} `;
-        }
-        const endPath = orrSvg('path', { d: ends.trim(), class: 'sx-sw__bezel-end' });
-        if (vis < 1) endPath.style.opacity = vis.toFixed(2);
-        bez.appendChild(endPath);
+      const half = ((w / 2 + 7) / radius) * (180 / Math.PI);
+      words.push({ button, key, a, w, h, gap: half + 4 / radius * (180 / Math.PI),
+        ends: tick(a - half, .75) + tick(a + half, .75) });
+    }
+    const ticks = [];
+    for (let a = 0; a < 360; a += 5) {
+      if (words.some(word => Math.abs(norm360(a - word.a + 180) - 180) <= word.gap)) continue;
+      const major = a % 30 === 0;
+      ticks.push({ a, major, d: tick(a, major ? .75 : 1.5) });
+    }
+    const gaps = open.map(([from, to]) => ({ from, span: norm360(to - from) }));
+    return { group, radius, words, ticks, gaps, notch: path('notch'), major: path('major'), ends: path('end') };
+  }
+
+  function drawBezel() {
+    if (!bezel) return;
+    const { group, radius, ticks, gaps, words, ends } = bezel;
+    const { hx, hy } = saleGeo;
+    group.setAttribute('transform', 'rotate(' + bezelTurn + ' ' + hx + ' ' + hy + ')');
+    // Swap a path only when a tick actually crosses a fixed cutout.
+    let changed = false;
+    for (const tick of ticks) {
+      const a = norm360(tick.a + bezelTurn);
+      let hidden = false;
+      for (const gap of gaps) {
+        if (norm360(a - gap.from) <= gap.span) { hidden = true; break; }
       }
-      // the word rides the band's middle, turned along it and never upside down
-      const [px, py] = orrPolar(g.hx, g.hy, rMid, a);
+      if (tick.hidden !== hidden) { tick.hidden = hidden; changed = true; }
+    }
+    if (changed) {
+      let notch = '', major = '';
+      for (const tick of ticks) {
+        if (tick.hidden) continue;
+        if (tick.major) major += tick.d; else notch += tick.d;
+      }
+      bezel.notch.setAttribute('d', notch);
+      bezel.major.setAttribute('d', major);
+    }
+    const current = nearestView(bezelTurn);
+    for (const { button, key, a: base, w, h, ends: marks } of words) {
+      const a = norm360(base + bezelTurn);
+      // Fade words under the fixed plate. Only the upper half keeps its normal orientation.
+      const vis = Math.max(0, Math.min(1, 1 - Math.min(a - 100, 260 - a) / 14));
+      const on = key === current;
+      button.classList.toggle('is-current', on);
+      button.setAttribute('aria-pressed', on ? 'true' : 'false');
+      button.style.opacity = vis >= 1 ? '' : vis.toFixed(2);
+      button.style.pointerEvents = vis < .5 ? 'none' : '';
+      if (on) {
+        if (bezel.current !== current) {
+          ends.setAttribute('d', marks);
+          bezel.current = current;
+        }
+        ends.style.opacity = button.style.opacity;
+      }
+      const [px, py] = orrPolar(hx, hy, radius, a);
       const rot = a > 90 && a < 270 ? a - 180 : a;
-      b.style.left = `${Math.round(px - w / 2)}px`;
-      b.style.top = `${Math.round(py - h / 2)}px`;
-      b.style.setProperty('--vw-rot', `rotate(${rot.toFixed(1)}deg)`);
+      button.style.left = Math.round(px - w / 2) + 'px';
+      button.style.top = Math.round(py - h / 2) + 'px';
+      button.style.setProperty('--vw-rot', 'rotate(' + rot.toFixed(1) + 'deg)');
     }
   }
   // the grip: a disc over the ring and the hull in it (the words stay above it and keep their clicks)
@@ -3348,7 +3273,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   // socket's own shape, dashed)
   function explodePart() {
     const s = viewedShip(); const def = s ? SHIP_BY_ID.get(s.defId) : null;
-    const slot = def ? buildSlotList(def)[explodeSlot] : null;
+    const slot = def ? slotsFor(def)[explodeSlot] : null;
     const type = (slot && slot.type) || 'utility';
     const id = (explodeSeated && explodeModule) || ((s && s.fittings) || [])[explodeSlot] || '';
     const mod = id ? FITTABLE_BY_ID.get(id) : null;
@@ -3713,7 +3638,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     });
     return jig;
   }
-  function syncJig(def, slots, fittings, shipName) {
+  function syncJig(def) {
     // the panel composes for the drawing before it lays out (the stage needs the column's height)
     el.classList.toggle('orr-sw--jig', host === 'dock' && !!(def && hullPosterUrl(def.id, 'top')));
     if (host !== 'dock') { if (jigHost) jigHost.hidden = true; return; }
@@ -3721,8 +3646,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (!j || !jigHost) return;
     jigHost.hidden = false;
     const existing = new Map([...jigHost.querySelectorAll('.orr-sw-node[data-slot]')].map((n) => [n.getAttribute('data-slot'), n]));
-    const nodes = (def ? slots : []).map((slot, i) => {
-      const fitted = fittings[i] && FITTABLE_BY_ID.get(fittings[i]);
+    const nodes = spatialSlots.map(({ slot, fitted, stockDrive, label, slotName, isRing }, i) => {
       let node = existing.get(String(i));
       if (!node) {
         node = document.createElement('div');
@@ -3732,15 +3656,12 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         jigHost.appendChild(node);
       }
       existing.delete(String(i));
-      const slotName = SLOT_LABEL[slot.type] || slot.type;
-      const ring = hardpointClassOf(slot) === 'ring' ? ' · ring' : '';
-      const stockDrive = !fitted && slot.type === 'engine' && activeBandModel && activeBandModel.stockDrive;
-      const name = fitted ? fitted.name : slotName;
+      const ring = isRing ? ' · ring' : '';
       // Plain words (R18): a slot with no part reads "Open", never "EMPTY". The size letter stays
       // (S/M/L, the yard's own part sizes) so the callout fits its plate.
       const state = fitted ? `${slotName} · ${slot.size || ''}${ring}`
         : (stockDrive ? `Stock · ${slot.size || ''}` : `Open · ${slot.size || ''}${ring}`);
-      const html = `<span class="orr-sw-node__body"><b class="orr-sw-node__name">${escapeHtml(name)}</b>`
+      const html = `<span class="orr-sw-node__body"><b class="orr-sw-node__name">${escapeHtml(label)}</b>`
         + `<span class="orr-sw-node__state">${escapeHtml(state)}</span></span>`;
       node.classList.toggle('is-stock', !!stockDrive);
       if (node.innerHTML !== html) node.innerHTML = html;
@@ -3749,46 +3670,44 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       return { el: node, slotType: slot.type, state: fitted || stockDrive ? 'fitted' : 'open', num: String(i + 1).padStart(2, '0') };
     });
     for (const stale of existing.values()) stale.remove();
-    const fittedCount = nodes.filter((n) => n.state === 'fitted').length;
     j.setHull(def ? def.id : null);
-    // Nothing is printed on the hull diagram itself: the ship's name lives on its nameplate.
-    void fittedCount;
     j.setNodes(nodes, { engraving: '' });
     j.light(selectedSlot >= 0 && selectedSlot < nodes.length ? selectedSlot : -1, { swing: false });
   }
 
   function renderSpatialSlots() {
-    spatialAnchors = new Map();
-    spatialSlotMeta = new Map();
-    if (mode !== 'fleet') { slotfieldEl.innerHTML = ''; syncJig(null, [], [], ''); return; }
-    const ship = viewedShip();
+    const ship = mode === 'fleet' && viewedShip();
     const def = ship && SHIP_BY_ID.get(ship.defId);
-    if (!def) { slotfieldEl.innerHTML = ''; syncJig(null, [], [], ''); return; }
-    const slots = buildSlotList(def);
-    const fittings = ship.fittings || [];
-    slotfieldEl.innerHTML = slots.map((slot, i) => {
-      const fitted = fittings[i] && FITTABLE_BY_ID.get(fittings[i]);
-      const anchor = localSlotAnchor(def, slots, i);
-      spatialAnchors.set(i, anchor);
-      spatialSlotMeta.set(i, {
-        type: slot.type,
-        ordinal: typeOrdinal(slots, i),
-        count: slots.filter((s) => s.type === slot.type).length,
-      });
-      // An unfitted slot is named for the SLOT, not for a part called "Empty Cargo". The old label
-      // ("Empty " + type) read as installed hardware whose name happened to start with "Empty",
-      // which is why an open bay looked like a component of the ship. Name the mount, then state
-      // that it is open.
-      const slotName = SLOT_LABEL[slot.type] || slot.type;
-      const label = fitted ? fitted.name : slotName;
-      // The stock drive is installed hardware, not an open bay: the same `activeBandModel.stockDrive`
-      // the side table and the fitted count read must also own this callout, or THE SHIP says
-      // "OPEN / M" over a hull it counts as 1/7 fitted.
-      const stockDrive = !fitted && slot.type === 'engine' && activeBandModel && activeBandModel.stockDrive;
+    if (!def) {
+      spatialSlots = [];
+      slotfieldEl.innerHTML = '';
+      syncJig(null);
+      return;
+    }
+    // buildSlotList groups each kind in order. Read its authored sockets once
+    // per group instead of querying every socket family for every button.
+    const sockets = { weapon: 'SOCKET_Weapon_', engine: 'SOCKET_Engine_', mining: 'SOCKET_Mining_' };
+    let ordinal = 0, mounts;
+    spatialSlots = slotsFor(def).map((slot, i, slots) => {
+      const type = slot.type;
+      if (!i || slots[i - 1].type !== type) {
+        ordinal = 0;
+        mounts = sockets[type] && modelTruthMountFractions(def.id, sockets[type]);
+      }
+      const count = def.slots[type].length;
+      const anchor = localSlotAnchor(def, slot, ordinal, count, mounts);
+      const id = ship.fittings?.[i];
+      const fitted = id && FITTABLE_BY_ID.get(id);
+      const stockDrive = !fitted && type === 'engine' && activeBandModel?.stockDrive;
+      const slotName = SLOT_LABEL[type] || type;
+      return { slot, anchor, ordinal: ordinal++, count, fitted, stockDrive, slotName,
+        label: fitted ? fitted.name : slotName, isRing: hardpointClassOf(slot) === 'ring' };
+    });
+    slotfieldEl.innerHTML = spatialSlots.map(({ slot, anchor, fitted, stockDrive, slotName, label, isRing }, i) => {
       const selected = i === selectedSlot ? ' is-selected' : '';
       const kind = anchor.authored ? 'PHYSICAL' : 'SYSTEM';
       // PQ-176.02: a turret ring is a different kind of mount; the pin says so before the chooser does.
-      const ring = hardpointClassOf(slot) === 'ring' ? ' / RING' : '';
+      const ring = isRing ? ' / RING' : '';
       const sub = fitted || stockDrive ? `${stockDrive ? 'STOCK' : kind} / ${slot.size || ''}${ring}` : `OPEN / ${slot.size || ''}${ring}`;
       const aria = fitted
         ? `${slotName} ${i + 1}: ${label}. Open compatible modules.`
@@ -3801,10 +3720,13 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         `<span class="sx-hardpoint__copy"><b>${escapeHtml(label)}</b><em>${escapeHtml(sub)}</em></span>` +
       `</button>`;
     }).join('');
-    syncJig(def, slots, fittings,
-      // one name for the hull on this screen: the crest resolves the owned record's canon or
-      // hand-typed word, so the dial's caption and engraving say what the nameplate says
-      (hullNameForOwnedShip(ship, viewIdx, ctx.state && ctx.state.meta && ctx.state.meta.seed)) || ship.name);
+    slotfieldEl.querySelectorAll('[data-spatial-slot]').forEach((node, i) => {
+      const row = spatialSlots[i];
+      row.node = node;
+      row.copy = node.querySelector('.sx-hardpoint__copy');
+      row.leader = node.querySelector('.sx-hardpoint__leader path');
+    });
+    syncJig(def);
     scheduleSpatialProjection();
   }
 
@@ -4078,11 +4000,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const focusLine = el.querySelector('.sx-sw__focusline');
     if (focusLine && selectedSlot < 0) focusLine.classList.remove('is-on');
 
-    const nodes = [...slotfieldEl.querySelectorAll('[data-spatial-slot]')];
     // The copy is white-space:nowrap -- its size is text-driven and position-independent, so
     // measure it now: a planning width would push a 60 px card into columns it never enters.
-    const cards = nodes.map((node) => {
-      const copyEl = node.querySelector('.sx-hardpoint__copy');
+    const cards = spatialSlots.map(({ copy: copyEl }) => {
       const r = copyEl ? copyEl.getBoundingClientRect() : null;
       // An inline copy containing block lines can have a zero-width element box even while
       // its text paints normally. Measure the painted lines rather than reserving 200px per
@@ -4162,18 +4082,20 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     // a keep-out the live-path solver treats the bead spread as the hull (often edge-to-edge)
     // and parks Utility/Drive/Cargo past the stage's overflow:hidden clip.
     const narrowStage = stageRect.width < 520 || isPhoneLayout();
+    const buying = el.classList.contains('sx-sw--buying');
+    const ringG = buying ? stageRingGeo() : null;
     if (posterOn) {
       // Short dock stages (~162px at 960×540): leave a wider label band so Utility/Drive/Cargo
       // sit in clear columns beside the hull, not on its silhouette. Narrow phone stages need
       // the same extra reserve even when the stage is tall.
-      const reserveX = nodes.length
+      const reserveX = cards.length
         ? Math.max(...cards.map((c) => c.w)) + (poster.view() === 'top' ? 16 : host === 'flight' && compactFlightNameplate.matches
           ? 80 : (host === 'dock' && shortStage && narrowStage && !isPhoneLayout() ? 30
             : (shortStage || narrowStage ? 52 : 32)))
         : 0;
       const fitArgs = { ink: poster.ink(), imageAspect: poster.aspect(), reserveX, reserveY: 8 };
-      let fit = fitHullInk({ region, ...fitArgs });
-      if (nameplateZone && fit.inkRect.left < nameplateZone.right && fit.inkRect.right > nameplateZone.left
+      let fit = ringG ? null : fitHullInk({ region, ...fitArgs });
+      if (fit && nameplateZone && fit.inkRect.left < nameplateZone.right && fit.inkRect.right > nameplateZone.left
           && fit.inkRect.top < nameplateZone.bottom && fit.inkRect.bottom > nameplateZone.top) {
         // Wave 2 r2 SH1: the band under the nameplate must hold a hull, not a postage
         // stamp. At <=1366 widths the prose runs nearly the full stage height, and the
@@ -4187,7 +4109,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           fit = fitHullInk({ region: { ...region, top: bandTop }, ...fitArgs });
         }
       }
-      const ringG = el.classList.contains('sx-sw--buying') ? stageRingGeo() : null;
       if (ringG) {
         // the hull for sale sits inside the stage ring by its own ink: its long side at four fifths of the
         // dial, the ink box's corners inside the ring, the ink centred on the ring's centre
@@ -4204,14 +4125,13 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         fit = { imgRect: { left, top, width: w, height: h }, inkRect: { left: left + ink.x0 * w, top: top + ink.y0 * h, right: left + ink.x1 * w, bottom: top + ink.y1 * h } };
       }
       poster.place(fit.imgRect);
-      drawSaleRing(ringG);
       // Compact flight labels need enough air around the poster's actual ink, not just its
       // projected beads: a narrow left column otherwise prints across the hull silhouette.
       const keepPad = host === 'flight' && compactFlightNameplate.matches
         ? 36 : (shortStage || narrowStage ? 18 : 6);
       keepOut = { left: fit.inkRect.left - keepPad, top: fit.inkRect.top, right: fit.inkRect.right + keepPad, bottom: fit.inkRect.bottom };
       heart = { x: (fit.inkRect.left + fit.inkRect.right) / 2, y: (fit.inkRect.top + fit.inkRect.bottom) / 2 };
-    } else if (narrowStage && nodes.length) {
+    } else if (narrowStage && cards.length) {
       // Live path on a phone-width stage: invent the same side gutters the poster fit would leave,
       // so callout cards stay on-glass instead of overhanging the keep-out past the clip.
       const colW = Math.max(64, ...cards.map((c) => c.w));
@@ -4225,10 +4145,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       heart = { x: (keepOut.left + keepOut.right) / 2, y: (keepOut.top + keepOut.bottom) / 2 };
     }
 
-    if (!el.classList.contains('sx-sw--buying')) drawSaleRing(null);
-    else if (!posterOn) drawSaleRing(stageRingGeo());
-    const ringNow = stageRingGeo();
-    seatVerbs(ringNow);
+    drawSaleRing(ringG);
+    seatVerbs(buying ? ringG : stageRingGeo());
     // the verb row just took its seat at the stage's foot: a card the solver leaves on it reads as
     // print under glass, so its box joins the chrome the columns must stand clear of
     { const verbsRack = el.querySelector('.sx-sw-verbs');
@@ -4238,35 +4156,35 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (explodeSlot >= 0) placeExplode();
 
     const pointOf = (index) => {
-      if (livePath) {
-        const local = spatialAnchors.get(index);
-        const projected = local && mount.projectLocalPoint(local);
-        return projected ? { x: projected.x - stageRect.left, y: projected.y - stageRect.top } : null;
-      }
-      const meta = spatialSlotMeta.get(index);
-      return meta ? poster.pointFor(meta.type, meta.ordinal, meta.count) : null;
+      const row = spatialSlots[index];
+      if (!row) return null;
+      if (!livePath) return poster.pointFor(row.slot.type, row.ordinal, row.count);
+      const projected = mount.projectLocalPoint(row.anchor);
+      return projected ? { x: projected.x - stageRect.left, y: projected.y - stageRect.top } : null;
     };
 
     const cx = heart ? heart.x : stageRect.width * 0.5;
     const cy = heart ? heart.y : stageRect.height * 0.5;
     const projectedSlots = [];
-    nodes.forEach((node, order) => {
-      const index = Number(node.getAttribute('data-spatial-slot'));
+    spatialSlots.forEach((row, index) => {
+      const { node, anchor } = row;
+      if (!node) return;
       const p = pointOf(index);
       // A bead with nowhere to go yet (the render's marks still arriving) waits unseen rather
       // than piling on the slotfield's origin.
       node.style.visibility = p ? '' : 'hidden';
-      if (!p) return;
-      projectedSlots.push({
+      if (!p) { row.point = null; return; }
+      row.point = {
         node,
         index,
-        order,
+        order: index,
         x: Math.max(24, Math.min(stageRect.width - 24, p.x)),
         y: Math.max(24, Math.min(stageRect.height - 24, p.y)),
-        local: spatialAnchors.get(index),
-        cardW: cards[order].w,
-        cardH: cards[order].h,
-      });
+        local: anchor,
+        cardW: cards[index].w,
+        cardH: cards[index].h,
+      };
+      projectedSlots.push(row.point);
     });
 
     if (projectedSlots.length) {
@@ -4291,8 +4209,6 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         gap: narrowStage ? 16 : (shortStage ? 36 : 28),
       });
 
-      let selectedBead = null;
-      const labelRects = [];
       layout.forEach((res) => {
         const { item, isLeft, calloutX, calloutY, leaderD, zIndex } = res;
         const { node, index, x, y } = item;
@@ -4302,19 +4218,13 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         node.classList.toggle('is-callout-left', isLeft);
         node.style.setProperty('--callout-x', `${calloutX}px`);
         node.style.setProperty('--callout-y', `${calloutY}px`);
-        labelRects.push({
-          left: res.visualCardLeft, top: res.visualCardTop,
-          right: res.visualCardRight, bottom: res.visualCardBottom,
-        });
-
-        const leaderPath = node.querySelector('.sx-hardpoint__leader path');
+        const leaderPath = spatialSlots[index].leader;
         if (leaderPath) {
           if (leaderD) leaderPath.setAttribute('d', leaderD);
           else leaderPath.removeAttribute('d');
         }
 
         if (index === selectedSlot) {
-          selectedBead = { x, y };
           const dx = x - cx;
           const dy = y - cy;
           if (focusLine) {
@@ -4344,10 +4254,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         node.style.zIndex = String(70 - order);
       });
     }
-    syncPowerBeamProjection(stageRect, (index) => {
-      const hit = projectedSlots.find((p) => p.index === index);
-      return hit ? { x: hit.x, y: hit.y } : pointOf(index);
-    }, heart);
+    syncPowerBeamProjection(stageRect, index => spatialSlots[index]?.point || pointOf(index), heart);
   }
 
   // ---------- left rail ----------
@@ -4465,10 +4372,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
   }
 
   // ---------- center: preview + stats ----------
-  function renderCenter() {
+  function renderCenter(rebuildSlots = true) {
     ghostActive = false;
     ghostSource = null;
-    ghostBandModel = null;
     const previewCtx = currentPreviewContext();
     if (!previewCtx) {
       nameplateEl.innerHTML = '';
@@ -4484,8 +4390,10 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     stampStatsProvenance(activeBandModel);
     syncPowerBand(activeBandModel);
     renderScarCallouts(activeBandModel);
-    renderSpatialSlots();
-    if (activePresetRailModel && activePresetRailModel.selectedPreset) applyPresetGhost(activePresetRailModel.selectedPreset);
+    // Ending a preview leaves the chooser's focus targets mounted.
+    if (rebuildSlots) renderSpatialSlots();
+    if (activePresetRailModel?.selectedPreset) applyPresetGhost(activePresetRailModel.selectedPreset);
+    else if (!rebuildSlots) scheduleSpatialProjection();
   }
 
   // ---------- right: slots (fleet) or spec+buy (buy) ----------
@@ -4585,23 +4493,15 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const s = viewedShip();
     const def = s ? SHIP_BY_ID.get(s.defId) : null;
     if (!def) { sideEl.innerHTML = ''; return; }
-    const slots = buildSlotList(def);
+    const slots = slotsFor(def);
     const fittings = s.fittings || [];
-    const equippedDefs = fittings.map((id) => id && FITTABLE_BY_ID.get(id)).filter(Boolean);
-    // One role label on every Shipyard plate: Fleet rail, left Ship Sheet, center crest, and right circuit.
     const sideClass = describeHullRole(def.id)?.roleLabel || roleLabelFor(def.role);
-    const sideWord = '';
-    const systemDraw = new Map();
-    for (const t of ['weapon', 'shield', 'engine', 'cargo', 'mining', 'utility', 'thruster']) systemDraw.set(t, 0);
-    for (const d of equippedDefs) {
-      const draw = Number(d.energyDraw) || (d.continuous ? Number(d.energyCost) || 0 : 0);
-      systemDraw.set(d.slotType, (systemDraw.get(d.slotType) || 0) + draw);
-    }
-    const totalDraw = [...systemDraw.values()].reduce((a, b) => a + b, 0);
-    // the stock drive is the hull's drive: counted with the fitted systems, as the drawing counts it
-    const stockDriveCounted = slots.some((slot, i) => slot.type === 'engine' && !fittings[i])
-      && !!(activeBandModel && activeBandModel.stockDrive);
-    const flows = [...systemDraw.entries()].filter(([type]) => slots.some((slot) => slot.type === type));
+    const systems = circuitSystems(slots, fittings);
+    const { draws, equipped } = circuitDraws(fittings, systems);
+    const totalDraw = [...draws.values()].reduce((a, b) => a + b, 0);
+    const stockDriveCounted = !!activeBandModel?.stockDrive
+      && systems.some(sys => sys.type === 'engine' && sys.fitted < sys.available);
+    const flows = systems.map(({ type }) => [type, draws.get(type)]);
     const activeIndex = Number(ctx.state.player && ctx.state.player.activeShipIndex) || 0;
     const inspectedIndex = owned().indexOf(s);
     const availability = shipworksActionAvailability(ctx.state);
@@ -4679,11 +4579,10 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const activeControl = host === 'flight' ? '' : inspectedIndex !== activeIndex
       ? `<li><button type="button" ${stationControlAttrs('make-active')} class="k-word k-word--emph sx-sw-circuit__activate" data-activate-ship="${inspectedIndex}" ${availability.hullEnabled ? '' : 'disabled'} aria-label="${escapeHtml(availability.hullEnabled ? 'Make active. ' + switchCargo : availability.hullLabel)}">${availability.hullEnabled ? 'Make active' : escapeHtml(availability.hullLabel)}</button></li>`
       : `<li><span class="k-word k-word--emph k-38 sx-sw-circuit__active">Active flight hull</span></li>`;
-    const systems = circuitSystems(def, fittings);
     sideEl.innerHTML =
       `<div class="sx-sw-circuit">` +
-        `<h3 class="k-t-sub sx-sw-circuit__identity">${escapeHtml(sideClass)}${escapeHtml(sideWord)}` +
-          `<span class="k-t-fine k-38 sx-sw-circuit__sub">${equippedDefs.length + (stockDriveCounted ? 1 : 0)}/${slots.length} systems fitted</span></h3>` +
+        `<h3 class="k-t-sub sx-sw-circuit__identity">${escapeHtml(sideClass)}` +
+          `<span class="k-t-fine k-38 sx-sw-circuit__sub">${equipped + (stockDriveCounted ? 1 : 0)}/${slots.length} systems fitted</span></h3>` +
         // ORRERY: the core as a dial -- its capacity the arc, each system's draw lit along it.
         // No capacity or draw number is printed: those are Details readings.
         `<div class="k-hero sx-sw-circuit__core">${powerDialSvg({ cap: def.energyCap || 0, draws: flows, systems })}</div>` +
@@ -4694,15 +4593,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           return `<li class="${lit ? 'is-lit' : 'is-empty'}${sys.selected ? ' is-selected' : ''}">${escapeHtml(sys.label)}` +
             `<span class="k-38">${sys.stock ? 'stock' : `${sys.fitted}/${sys.available}`}</span></li>`;
         }).join('')}</ul>` +
-        `<ul class="k-rows sx-sw-circuit__flows">${flows.map(([type, draw]) => {
-          const available = slots.filter((slot) => slot.type === type).length;
-          const fitted = slots.reduce((n, slot, i) => n + (slot.type === type && fittings[i] ? 1 : 0), 0);
+        `<ul class="k-rows sx-sw-circuit__flows">${systems.map(({ type, label, available, fitted, stock, selected }) => {
+          const draw = draws.get(type);
           const strength = Math.max(.12, Math.min(1, totalDraw > 0 ? draw / totalDraw : .12));
-          // a hull flying its stock drive has a drive: the table says so, as the drawing does
-          const stock = type === 'engine' && fitted === 0 && activeBandModel && activeBandModel.stockDrive;
-          const chosen = selectedSlot >= 0 && slots[selectedSlot] && slots[selectedSlot].type === type;
-          return `<li class="k-row k-row--static sx-sw-flow${chosen ? ' is-selected' : ''}" style="--flow:${strength}" data-system-type="${escapeHtml(type)}">` +
-            `<span class="k-row__name k-62 sx-sw-flow__copy">${escapeHtml(SLOT_LABEL[type] || type)}<span class="k-row__sub">${stock ? 'stock' : `${fitted}/${available} fitted`}</span></span>` +
+          return `<li class="k-row k-row--static sx-sw-flow${selected ? ' is-selected' : ''}" style="--flow:${strength}" data-system-type="${escapeHtml(type)}">` +
+            `<span class="k-row__name k-62 sx-sw-flow__copy">${escapeHtml(label)}<span class="k-row__sub">${stock ? 'stock' : `${fitted}/${available} fitted`}</span></span>` +
           `</li>`;
         }).join('')}</ul>` +
         (switchCargo ? `<p class="k-sentence sx-sw-circuit__hold-note">${escapeHtml(switchCargo)}</p>` : '') +
@@ -4817,12 +4712,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
 
   // The six-stat reading of a candidate, from the same model the sheet above mounts. A row never
   // prints a raw engineering number; it prints the tenths move the player will see on the bars.
-  function sheetDeltaChipsHtml(liveSheet, hullDef, fittings, slotIndex, candidate) {
-    if (!liveSheet || !hullDef || !candidate) return '';
-    const prospective = Array.isArray(fittings) ? fittings.slice() : [];
-    prospective[slotIndex] = candidate.id;
-    const after = shipStatSheet({ shipId: hullDef.id, fittings: prospective, player: ctx.state.player });
-    if (!after) return '';
+  function sheetDeltaChipsHtml(liveSheet, after) {
+    if (!liveSheet || !after) return '';
     const rows = shipStatDelta(liveSheet, after)
       .filter((row) => row.delta !== 0)
       .sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta))
@@ -4872,15 +4763,8 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     return out.join('');
   }
 
-  function moduleRiskChipsHtml(shipDef, fittings, slotIndex, candidate) {
-    if (!shipDef || !candidate) return '';
-    const prospective = Array.isArray(fittings) ? fittings.slice() : [];
-    prospective[slotIndex] = candidate.id;
-    const risks = moduleRiskStrip(prospective, {
-      shipId: shipDef.id,
-      fittings: prospective,
-      player: ctx.state.player,
-    }).risks || [];
+  function moduleRiskChipsHtml(shipId, prospective, derived) {
+    const { risks } = moduleRiskStrip(prospective, { shipId, fittings: prospective, derived });
     return risks.slice(0, 3).map((risk) =>
       `<span class="sx-modrow__chip">Risk: ${escapeHtml(risk.label)}</span>`).join('');
   }
@@ -4944,7 +4828,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       setSelectedPresetIdForHull(def.id, null, { remember: true });
       restoreCurrentPreview();
     }
-    const slots = buildSlotList(def); const slot = slots[slotIndex];
+    const slots = slotsFor(def); const slot = slots[slotIndex];
     if (!slot) { if (ctx.bus) ctx.bus.emit('audio:cue', { id: 'ui_deny' }); return; }
     if (!opts.silent) emitUiCue(UI_SWITCH_DETENT_CUE);
     if (!opts.reprice) explodeOut(slotIndex);
@@ -5004,13 +4888,28 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         holdRefusedByDef.set(key, row);
       }
     }
-    const sableTrialButton = d => sableVennServiceAvailable(ctx.state)
-      ? `<button type="button" ${stationControlAttrs('sable-demo')} class="k-word k-word--fine" data-sable-demo="${escapeHtml(d.id)}" data-sable-slot="${slotIndex}" aria-label="Sable Venn: demonstrate ${escapeHtml((partFacts(d.id) || {}).name || d.name)}">${stationControlLabel('sable-demo')}</button>` : '';
-    const holdRowHtml = ({ d, count, instanceId, instText, mountBlock, provMark }) => {
-      const headConflict = findMasslineHeadConflict(fittings, slotIndex, d);
+    // Provenance gives individual copies their own rows, but the fitting, its stats and
+    // its blockers are the same as the shop copy. Keep that work local to this render.
+    const heldFits = new Map();
+    function compareFit(d) {
+      if (heldFits.has(d.id)) return heldFits.get(d.id);
       const prospective = fittings.slice();
       prospective[slotIndex] = d.id;
-      const budgetBlocker = outfitBudgetBlocker(def, prospective);
+      const derived = getDerivedStats(def.id, prospective, ctx.state.player);
+      return {
+        prospective, derived,
+        chips: sheetDeltaChipsHtml(liveSheet, shipStatSheetFromDerived(def, prospective, derived)),
+        budgetBlocker: outfitBudgetBlocker(def, prospective),
+        headConflict: findMasslineHeadConflict(fittings, slotIndex, d),
+      };
+    }
+    const hasSableService = sableVennServiceAvailable(ctx.state);
+    const sableTrialButton = d => hasSableService
+      ? `<button type="button" ${stationControlAttrs('sable-demo')} class="k-word k-word--fine" data-sable-demo="${escapeHtml(d.id)}" data-sable-slot="${slotIndex}" aria-label="Sable Venn: demonstrate ${escapeHtml((partFacts(d.id) || {}).name || d.name)}">${stationControlLabel('sable-demo')}</button>` : '';
+    const holdRowHtml = ({ d, count, instanceId, instText, mountBlock, provMark }) => {
+      const fit = compareFit(d);
+      heldFits.set(d.id, fit);
+      const { headConflict, budgetBlocker, chips } = fit;
       // The backend's isUnlocked gate — a held research-locked module must refuse in words,
       // not click through to a toast. A standing exclusive refuses the same way: the rep
       // mirror of the research stop (rep ≥ minRep opens it, nothing else does).
@@ -5044,7 +4943,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
         `<li data-rig-word="${escapeHtml(blockedText || (availability.outfitEnabled ? 'Owned · Fit free' : availability.outfitLabel))}" class="k-row sx-modrow sx-modrow--hold${blocked ? ' is-locked' : ''}"${headConflict ? '' : ` data-preview-module="${escapeHtml(d.id)}" data-preview-slot="${slotIndex}"`} tabindex="0">` +
           `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${iconHtml}<span class="sx-modrow__name">${entitySpanHtml('module:' + d.id, escapeHtml(facts ? facts.name : d.name))}</span></span>` +
             `<span class="k-row__sub sx-modrow__role">${metaFallback}</span>` +
-            `<span class="k-row__sub sx-modrow__metrics">${sheetDeltaChipsHtml(liveSheet, def, fittings, slotIndex, d)}</span>` +
+            `<span class="k-row__sub sx-modrow__metrics">${chips}</span>` +
             `<span class="sx-modrow__long">${readingHtml([
               ['copy', facts ? facts.sentence : ''],
               ['figures', facts && facts.weaponFigures ? facts.weaponFigures.summary : ''],
@@ -5070,8 +4969,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const firstBuyDefId = firstBuyLineHeadDefId(ctx.state.player || {},
       compat.map((d) => ({ d, purchase: purchaseByDefId.get(d.id) })));
     const activeGoal = host === 'dock' ? resolveShopGoal(ctx.state, shopStationId) : null;
+    const fittedDef = fittedId ? FITTABLE_BY_ID.get(fittedId) : null;
+    const replacedName = fittedDef ? (partFacts(fittedDef.id)?.name || fittedDef.name) : null;
+    const viewingActiveHull = viewIdx === ((ctx.state.player && ctx.state.player.activeShipIndex) || 0);
     const list = intentGroupedHtml(compat, (d) => {
-      const headConflict = findMasslineHeadConflict(fittings, slotIndex, d);
+      const { headConflict, budgetBlocker: selectedBudgetBlocker, chips, prospective, derived } = compareFit(d);
       const equipped = d.id === fittedId;
       // NXI-127 — the fitted occupancy's instance record names THIS unit (recovered/worn) so the
       // selected instance does not read as a generic pristine catalog unit.
@@ -5082,35 +4984,28 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
       const equippedMark = equipped
         ? ((normalizeModuleProvenance((s.fittedInstances || {})[slotIndex], d) || {}).mark || null)
         : null;
-      const fittedDef = fittedId ? FITTABLE_BY_ID.get(fittedId) : null;
-      const chips = sheetDeltaChipsHtml(liveSheet, def, fittings, slotIndex, d);
       const rank = !equipped && adventureRigQuote(ctx.state.player?.pilot, fittings, slotIndex, d);
       const offer = purchaseByDefId.get(d.id);
       const purchase = rank && rank.after <= rank.before && offer.unlocked
         ? { ...offer, disabled: true, state: 'locked', label: rank.text, title: 'This slot already gives you that rank or better.' }
         : offer;
-      const selectedFittings = fittings.slice();
-      selectedFittings[slotIndex] = d.id;
-      const selectedBudgetBlocker = outfitBudgetBlocker(def, selectedFittings);
       const selectedFit = !equipped && !purchase.disabled && !headConflict && !selectedBudgetBlocker;
-      const riskChips = moduleRiskChipsHtml(def, fittings, slotIndex, d);
+      const riskChips = moduleRiskChipsHtml(def.id, prospective, derived);
       // P2 — the ladder is Mk I/II/III and the role says what the part is. The intent lives in the
       // group heading above the row, not as a repeated middot on every line.
       const facts = partFacts(d.id);
       const metaFallback = partMetaHtml(facts, d.id);
       const ringNote = mountOutputFactor(d, slot) < 1 ? ` The ring aims it for you at ${ringPct} % output.` : '';
       const detailName = facts ? facts.name : d.name;
-      const fittedName = fittedDef ? ((partFacts(fittedDef.id) || {}).name || fittedDef.name) : null;
       const actionDetail = equipped ? 'Installed in this slot.'
         : purchase.disabled ? purchase.title
         : headConflict ? `Unfit ${headConflict.name} before installing another Massline head. This purchase goes to inventory.`
         : selectedBudgetBlocker ? `${selectedBudgetBlocker.text || 'This fitting exceeds the hull budget'}. This purchase goes to inventory.`
         : selectedFit && fittedId
-        ? `Buy ${detailName} and replace ${fittedName || 'the fitted module'}; the removed module goes to inventory.${ringNote}`
+        ? `Buy ${detailName} and replace ${replacedName || 'the fitted module'}; the removed module goes to inventory.${ringNote}`
         : selectedFit
           ? `Buy ${detailName} and fit it to this ${slot.type} ${slot.size} slot.${ringNote}`
         : purchase.title;
-      const viewingActiveHull = viewIdx === ((ctx.state.player && ctx.state.player.activeShipIndex) || 0);
       const fitsOnceFunded = !equipped && purchase.state === 'funding' && !headConflict && !selectedBudgetBlocker;
       const jobImpact = (selectedFit || fitsOnceFunded) && viewingActiveHull
         ? outfittingJobImpact(ctx.state, d, fittedId || null, { stationId: shopStationId }) : '';
@@ -5182,9 +5077,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     payloadSocket = -1;
     paintOpen = false;
     // Exploded-view focus (feature 15): the selected bay lifts its plate and glows cyan on the
-    // 3D preview. spatialAnchors carries the same authored local point the DOM pin projects from.
+    // 3D preview. the slot carries the same authored local point the DOM pin projects from.
     if (mount && typeof mount.setExplodedFocus === 'function') {
-      mount.setExplodedFocus(spatialAnchors.get(slotIndex) || null);
+      mount.setExplodedFocus(spatialSlots[slotIndex]?.anchor || null);
     }
     chooserAnchor = anchorEl || slotfieldEl.querySelector(`[data-spatial-slot="${slotIndex}"]`);
     if (jig) { jigLit = slotIndex; jig.light(slotIndex); }
@@ -5457,6 +5352,19 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     dressChooser();
   }
 
+  function previewFit(def, fittings, appearance, moduleId = null, derived = null) {
+    ghostActive = true;
+    ghostSource = moduleId ? 'module' : 'preset';
+    previewShip(def.id, fittings, true, { mode: ghostSource, moduleId }, appearance || null);
+    const ghost = fitReadings(def, fittings, derived || getDerivedStats(def.id, fittings, ctx.state.player));
+    const sentence = moduleId && partFacts(moduleId)?.sentence;
+    ghostNote = sentence ? 'No change to the six — this part adds: ' + sentence : '';
+    if (activeBandModel) renderApron(activeBandModel, ghost);
+    stampStatsProvenance(ghost);
+    syncPowerBand(ghost);
+    return ghost;
+  }
+
   function applyModuleGhost(moduleId, slotIndex) {
     const s = viewedShip();
     const def = s ? SHIP_BY_ID.get(s.defId) : null;
@@ -5471,31 +5379,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     if (!ghost.ok || !Array.isArray(ghost.afterFittings)) return;
     const selection = `${moduleId}:${ghost.slotIndex}`;
     if (selection !== sableSelection) { clearSableDemo(); sableSelection = selection; }
-    ghostActive = true;
-    ghostSource = 'module';
-    explodeSeat(true, ghost.moduleId || moduleId);
-    previewShip(ghost.defId, ghost.afterFittings, true, {
-      mode: 'module',
-      moduleId: ghost.moduleId || moduleId,
-    }, viewedShip() && viewedShip().appearance || null);
-    ghostBandModel = deriveBandModel({
-      defId: ghost.defId,
-      fittings: ghost.afterFittings,
-      isPlayer: true,
-      player: ctx.state.player,
-      stock: false,
-    });
-    const moduleFacts = partFacts(ghost.moduleId || moduleId);
-    ghostNote = moduleFacts && moduleFacts.sentence
-      ? `No change to the six — this part adds: ${moduleFacts.sentence}`
-      : '';
-    if (activeBandModel) renderApron(activeBandModel, ghostBandModel);
-    if (ghostBandModel) {
-      stampStatsProvenance(ghostBandModel);
-      syncPowerBand(ghostBandModel);
-    }
+    const id = ghost.moduleId || moduleId;
+    explodeSeat(true, id);
+    const readings = previewFit(def, ghost.afterFittings, s.appearance, id, ghost.after);
     const ghostSlot = Number.isInteger(slotIndex) ? slotIndex : selectedSlot;
-    const moduleDef = FITTABLE_BY_ID.get(ghost.moduleId || moduleId);
+    const moduleDef = FITTABLE_BY_ID.get(id);
     const previewNode = jigHost && jigHost.querySelector(`.orr-sw-node[data-slot="${ghostSlot}"]`);
     if (previewNode && moduleDef) {
       previewNode.classList.add('is-preview');
@@ -5506,7 +5394,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     }
     syncPowerGhost(def, ghost.afterFittings);
     scheduleSpatialProjection();
-    return ghostBandModel;
+    return readings;
   }
 
   // ---- paint rack chooser ---------------------------------------------------------------------------------
@@ -5543,21 +5431,34 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     });
   }
 
-  function paintSwatchChip(hex) {
-    // Fully inline: the chip answers from the catalog row itself and adds no stylesheet surface.
-    // A round draw of the paint (a dab of the colour itself), never a bordered square — straight
-    // edges are for scales and the Lamp Key's cut; the edge is the ink token at rest strength.
-    // The stock row (no hex) reads as a dashed empty circle: an unset swatch, not a box.
-    const bg = hex ? escapeHtml(hex) : 'transparent';
-    const edge = hex ? 'solid' : 'dashed';
-    return `<span aria-hidden="true" style="display:inline-block;flex:0 0 auto;width:13px;height:13px;margin-right:9px;border-radius:50%;border:1px ${edge} color-mix(in srgb, var(--dp-ink) 55%, transparent);background:${bg};"></span>`;
-  }
+  // Each swatch family controls one field. Render and apply from the same
+  // catalog so a row can only change the property that identifies it as worn.
+  const paintGroups = [
+    { kind: 'hull', title: 'Coat', rows: SHIP_HULL_PAINTS, field: 'hullColor', value: 'hex', action: 'Paint', worn: 'Wearing' },
+    { kind: 'accent', title: 'Trim', rows: SHIP_ACCENT_PAINTS, field: 'accentColor', value: 'hex', action: 'Trim', worn: 'Wearing' },
+    { kind: 'finish', title: 'Finish', rows: SHIP_FINISH_STOCK, field: 'finish', value: 'id', action: 'Cure', worn: 'Cured' },
+    { kind: 'wear', title: 'Wear', rows: SHIP_WEAR_STOCK, field: 'wear', value: 'wear', action: 'Work', worn: 'At this wear' },
+    { kind: 'decal', title: 'Markings', rows: SHIP_DECAL_STOCK, field: 'decalId', value: 'decalId', action: 'Mark', worn: 'On the deck' },
+  ];
 
-  function paintGroupHtml(kicker, rows) {
-    return (
-      `<p class="k-caps sx-chooser__kicker">${escapeHtml(kicker)}</p>` +
-      `<ul class="k-rows sx-chooser__list">${rows.join('')}</ul>`
-    );
+  function paintGroupHtml({ kind, title, rows, field, value, action, worn }, current, disabled) {
+    const primary = kind === 'hull' ? ' k-word--primary' : '';
+    const buttons = rows.map(row => {
+      const on = value === 'hex' ? (current[field] || null) === (row.hex || null)
+        : value === 'wear' ? Math.abs(current.wear - row.wear) < .001
+        : current[field] === row[value];
+      const id = escapeHtml(row.id);
+      return (
+        `<li class="k-row sx-modrow${on ? ' is-eq' : ''}" data-paint-row="${id}" tabindex="0">` +
+          `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${paintOptionThumbHtml(kind, row, current)}` +
+            `<span class="sx-modrow__name">${escapeHtml(row.name)}</span></span>` +
+            `<span class="k-row__sub sx-modrow__meta">${escapeHtml(row.sentence)}</span></span>` +
+          `<span class="k-row__num sx-modrow__act"><button type="button" ${stationControlAttrs('paint')} class="k-word k-word--fine${primary} sx-modrow__buy" data-paint-${kind}="${id}"${disabled}>${on ? worn : action}</button></span>` +
+        `</li>`
+      );
+    });
+    return `<p class="k-caps sx-chooser__kicker">${title}</p>` +
+      `<ul class="k-rows sx-chooser__list">${buttons.join('')}</ul>`;
   }
 
   function renderPaintChooser() {
@@ -5568,68 +5469,9 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     const availability = shipworksActionAvailability(ctx.state);
     const outfit = availability.hullEnabled;
     const current = currentPaintedAppearance();
-    const dis = () => (outfit ? '' : ` disabled aria-label="${escapeHtml(availability.hullLabel)}"`);
-    const mark = (on) => (on ? ' is-eq' : '');
-
-    const hullRows = SHIP_HULL_PAINTS.map((p) => {
-      const on = (current.hullColor || null) === (p.hex || null);
-      return (
-        `<li class="k-row sx-modrow${mark(on)}" data-paint-row="${escapeHtml(p.id)}" tabindex="0">` +
-          `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${paintOptionThumbHtml('hull', p, current)}` +
-            `<span class="sx-modrow__name">${escapeHtml(p.name)}</span></span>` +
-            `<span class="k-row__sub sx-modrow__meta">${escapeHtml(p.sentence)}</span></span>` +
-          `<span class="k-row__num sx-modrow__act"><button type="button" ${stationControlAttrs('paint')} class="k-word k-word--fine k-word--primary sx-modrow__buy" data-paint-hull="${escapeHtml(p.id)}"${dis()}>${on ? 'Wearing' : 'Paint'}</button></span>` +
-        `</li>`
-      );
-    });
-    const accentRows = SHIP_ACCENT_PAINTS.map((p) => {
-      const on = (current.accentColor || null) === (p.hex || null);
-      return (
-        `<li class="k-row sx-modrow${mark(on)}" data-paint-row="${escapeHtml(p.id)}" tabindex="0">` +
-          `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${paintOptionThumbHtml('accent', p, current)}` +
-            `<span class="sx-modrow__name">${escapeHtml(p.name)}</span></span>` +
-            `<span class="k-row__sub sx-modrow__meta">${escapeHtml(p.sentence)}</span></span>` +
-          `<span class="k-row__num sx-modrow__act"><button type="button" ${stationControlAttrs('paint')} class="k-word k-word--fine sx-modrow__buy" data-paint-accent="${escapeHtml(p.id)}"${dis()}>${on ? 'Wearing' : 'Trim'}</button></span>` +
-        `</li>`
-      );
-    });
-    const finishRows = SHIP_FINISH_STOCK.map((f) => {
-      const on = current.finish === f.id;
-      return (
-        `<li class="k-row sx-modrow${mark(on)}" data-paint-row="${escapeHtml(f.id)}" tabindex="0">` +
-          `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${paintOptionThumbHtml('finish', f, current)}` +
-            `<span class="sx-modrow__name">${escapeHtml(f.name)}</span></span>` +
-            `<span class="k-row__sub sx-modrow__meta">${escapeHtml(f.sentence)}</span></span>` +
-          `<span class="k-row__num sx-modrow__act"><button type="button" ${stationControlAttrs('paint')} class="k-word k-word--fine sx-modrow__buy" data-paint-finish="${escapeHtml(f.id)}"${dis()}>${on ? 'Cured' : 'Cure'}</button></span>` +
-        `</li>`
-      );
-    });
-    const wearRows = SHIP_WEAR_STOCK.map((w) => {
-      const on = Math.abs(current.wear - w.wear) < 0.001;
-      return (
-        `<li class="k-row sx-modrow${mark(on)}" data-paint-row="${escapeHtml(w.id)}" tabindex="0">` +
-          `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${paintOptionThumbHtml('wear', w, current)}` +
-            `<span class="sx-modrow__name">${escapeHtml(w.name)}</span></span>` +
-            `<span class="k-row__sub sx-modrow__meta">${escapeHtml(w.sentence)}</span></span>` +
-          `<span class="k-row__num sx-modrow__act"><button type="button" ${stationControlAttrs('paint')} class="k-word k-word--fine sx-modrow__buy" data-paint-wear="${escapeHtml(w.id)}"${dis()}>${on ? 'At this wear' : 'Work'}</button></span>` +
-        `</li>`
-      );
-    });
-    const decalRows = SHIP_DECAL_STOCK.map((d) => {
-      const on = current.decalId === d.decalId;
-      return (
-        `<li class="k-row sx-modrow${mark(on)}" data-paint-row="${escapeHtml(d.id)}" tabindex="0">` +
-          `<span class="k-row__name sx-modrow__body"><span class="sx-modrow__head">${paintOptionThumbHtml('decal', d, current)}` +
-            `<span class="sx-modrow__name">${escapeHtml(d.name)}</span></span>` +
-            `<span class="k-row__sub sx-modrow__meta">${escapeHtml(d.sentence)}</span></span>` +
-          `<span class="k-row__num sx-modrow__act"><button type="button" ${stationControlAttrs('paint')} class="k-word k-word--fine sx-modrow__buy" data-paint-decal="${escapeHtml(d.id)}"${dis()}>${on ? 'On the deck' : 'Mark'}</button></span>` +
-        `</li>`
-      );
-    });
-
+    const disabled = outfit ? '' : ` disabled aria-label="${escapeHtml(availability.hullLabel)}"`;
     // The rack names the hull the crest names — the owned record's word, not the class.
-    const viewed = viewedShip();
-    const hullLabel = (viewed && hullNameForOwnedShip(viewed, viewIdx, ctx.state && ctx.state.meta && ctx.state.meta.seed)) || def.name || def.id;
+    const hullLabel = hullNameForOwnedShip(ship, viewIdx, ctx.state?.meta?.seed) || def.name || def.id;
     chooserEl.innerHTML =
       `<div class="sx-chooser__panel" role="region" aria-label="Paint rack for the ${escapeHtml(hullLabel)}">` +
         `<header class="sx-chooser__head">` +
@@ -5638,11 +5480,7 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
           `<h3 class="k-t-sub">The yard mixes while you dock</h3>` +
         `</header>` +
         (outfit ? '' : `<p class="k-sentence sx-muted">${escapeHtml(availability.hullLabel)}</p>`) +
-        paintGroupHtml('Coat', hullRows) +
-        paintGroupHtml('Trim', accentRows) +
-        paintGroupHtml('Finish', finishRows) +
-        paintGroupHtml('Wear', wearRows) +
-        paintGroupHtml('Markings', decalRows) +
+        paintGroups.map(group => paintGroupHtml(group, current, disabled)).join('') +
         `<p class="k-sentence sx-muted">Berth work, no charge — the finish is painted into the hull record and flies with you.</p>` +
       `</div>`;
     dressChooser();
@@ -5650,29 +5488,11 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
 
   /** One swatch intent: patch the viewed hull's current appearance with the chosen row and emit
    * the live seam. Returns true when an intent went out. */
-  function emitPaintIntent(kind, rowId) {
-    const ship = viewedShip();
-    if (!ship) return false;
+  function emitPaintIntent(group, rowId) {
     const current = currentPaintedAppearance();
-    let patch = null;
-    if (kind === 'hull') {
-      const row = shipPaintRow(SHIP_HULL_PAINTS, rowId);
-      if (row) patch = { hullColor: row.hex };
-    } else if (kind === 'accent') {
-      const row = shipPaintRow(SHIP_ACCENT_PAINTS, rowId);
-      if (row) patch = { accentColor: row.hex };
-    } else if (kind === 'finish') {
-      const row = shipPaintRow(SHIP_FINISH_STOCK, rowId);
-      if (row) patch = { finish: row.id };
-    } else if (kind === 'wear') {
-      const row = shipPaintRow(SHIP_WEAR_STOCK, rowId);
-      if (row) patch = { wear: row.wear };
-    } else if (kind === 'decal') {
-      const row = shipPaintRow(SHIP_DECAL_STOCK, rowId);
-      if (row) patch = { decalId: row.decalId };
-    }
-    if (!patch) return false;
-    if (!ctx.bus) return false;
+    const row = shipPaintRow(group.rows, rowId);
+    if (!current || !row || !ctx.bus) return false;
+    const patch = { [group.field]: row[group.value] };
     ctx.bus.emit('ui:setShipAppearance', {
       shipIndex: viewIdx,
       appearance: buildPaintAppearance(current, patch),
@@ -5681,29 +5501,25 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     return true;
   }
 
+  function handlePaintClick(target) {
+    for (const group of paintGroups) {
+      const attr = `data-paint-${group.kind}`;
+      const node = target.closest(`[${attr}]`);
+      if (!node) continue;
+      const id = node.getAttribute(attr);
+      if (node.disabled || !emitPaintIntent(group, id)) return;
+      // A synchronous appearanceSaved already replaced the buttons.
+      if (chooserEl.contains(node)) refreshPaintedPreview();
+      chooserEl.querySelector(`[${attr}="${id}"]`)?.focus?.({ preventScroll: true });
+      return;
+    }
+  }
+
   function applyPresetGhost(preset) {
     const s = viewedShip();
     const def = s ? SHIP_BY_ID.get(s.defId) : null;
     if (!def || !preset || !Array.isArray(preset.fittings)) return;
-    ghostActive = true;
-    ghostSource = 'preset';
-    previewShip(def.id, preset.fittings, true, {
-      mode: 'preset',
-      moduleId: null,
-    }, s.appearance || null);
-    ghostBandModel = deriveBandModel({
-      defId: def.id,
-      fittings: preset.fittings,
-      isPlayer: true,
-      player: ctx.state.player,
-      stock: false,
-    });
-    ghostNote = '';
-    if (activeBandModel) renderApron(activeBandModel, ghostBandModel);
-    if (ghostBandModel) {
-      stampStatsProvenance(ghostBandModel);
-      syncPowerBand(ghostBandModel);
-    }
+    previewFit(def, preset.fittings, s.appearance);
     scheduleSpatialProjection();
   }
 
@@ -6347,66 +6163,20 @@ export function createShipStage(ctx, { host: initialHost = 'dock' } = {}) {
     // Ordnance verbs (PQ-205.03): every click is an intent to the bombs system — the rack
     // owner applies it, the economy owner moves the credits. The chooser stays open and
     // re-reads state so stock counts and socket contents repaint in place.
-    const payloadBuy = ev.target.closest('[data-payload-buy]');
-    if (payloadBuy) {
-      if (!payloadBuy.disabled && ctx.bus) {
-        ctx.bus.emit('ui:buyPayload', { payloadId: payloadBuy.getAttribute('data-payload-buy'), units: 1 });
-        ctx.bus.emit('audio:cue', { id: UI_SWITCH_DETENT_CUE });
-        renderPayloadChooser();
-        renderSide();
-      }
+    const payload = ev.target.closest('[data-payload-buy], [data-payload-fit], [data-payload-sell], [data-payload-unfit]');
+    if (payload) {
+      if (payload.disabled || !ctx.bus) return;
+      const { payloadBuy, payloadFit, payloadSell, payloadUnfit } = payload.dataset;
+      if (payloadBuy != null) ctx.bus.emit('ui:buyPayload', { payloadId: payloadBuy, units: 1 });
+      else if (payloadFit != null) ctx.bus.emit('ui:fitPayload', { socketIndex: payloadSocket, payloadId: payloadFit });
+      else if (payloadSell != null) ctx.bus.emit('ui:sellPayload', { payloadId: payloadSell, units: 1 });
+      else ctx.bus.emit('ui:unfitPayload', { socketIndex: Number(payloadUnfit) });
+      ctx.bus.emit('audio:cue', { id: UI_SWITCH_DETENT_CUE });
+      renderPayloadChooser();
+      renderSide();
       return;
     }
-    const payloadFit = ev.target.closest('[data-payload-fit]');
-    if (payloadFit) {
-      if (!payloadFit.disabled && ctx.bus) {
-        ctx.bus.emit('ui:fitPayload', { socketIndex: payloadSocket, payloadId: payloadFit.getAttribute('data-payload-fit') });
-        ctx.bus.emit('audio:cue', { id: UI_SWITCH_DETENT_CUE });
-        renderPayloadChooser();
-        renderSide();
-      }
-      return;
-    }
-    const payloadSell = ev.target.closest('[data-payload-sell]');
-    if (payloadSell) {
-      if (!payloadSell.disabled && ctx.bus) {
-        ctx.bus.emit('ui:sellPayload', { payloadId: payloadSell.getAttribute('data-payload-sell'), units: 1 });
-        ctx.bus.emit('audio:cue', { id: UI_SWITCH_DETENT_CUE });
-        renderPayloadChooser();
-        renderSide();
-      }
-      return;
-    }
-    const payloadUnfit = ev.target.closest('[data-payload-unfit]');
-    if (payloadUnfit) {
-      if (!payloadUnfit.disabled && ctx.bus) {
-        ctx.bus.emit('ui:unfitPayload', { socketIndex: Number(payloadUnfit.getAttribute('data-payload-unfit')) });
-        ctx.bus.emit('audio:cue', { id: UI_SWITCH_DETENT_CUE });
-        renderPayloadChooser();
-        renderSide();
-      }
-      return;
-    }
-    // Paint rack: one swatch, one intent. The chooser stays open and re-reads the appearance so
-    // the "Wearing" marks and the stage hull repaint in place (ship:appearanceSaved below).
-    const paintIntent = (node, kind) => {
-      if (node.disabled || !emitPaintIntent(kind, node.getAttribute(`data-paint-${kind}`))) return;
-      // refreshPaintedPreview repaints both the rack marks and the stage; the focus restore has
-      // to come after it — the re-render replaced the button under the pointer/keys.
-      refreshPaintedPreview();
-      const again = chooserEl.querySelector(`[data-paint-${kind}="${node.getAttribute(`data-paint-${kind}`)}"]`);
-      if (again && typeof again.focus === 'function') again.focus({ preventScroll: true });
-    };
-    const paintHull = ev.target.closest('[data-paint-hull]');
-    if (paintHull) { paintIntent(paintHull, 'hull'); return; }
-    const paintAccent = ev.target.closest('[data-paint-accent]');
-    if (paintAccent) { paintIntent(paintAccent, 'accent'); return; }
-    const paintFinish = ev.target.closest('[data-paint-finish]');
-    if (paintFinish) { paintIntent(paintFinish, 'finish'); return; }
-    const paintWear = ev.target.closest('[data-paint-wear]');
-    if (paintWear) { paintIntent(paintWear, 'wear'); return; }
-    const paintDecal = ev.target.closest('[data-paint-decal]');
-    if (paintDecal) { paintIntent(paintDecal, 'decal'); return; }
+    if (paintOpen) return handlePaintClick(ev.target);
     const bf = ev.target.closest('[data-buyfit]');
     if (bf && !bf.disabled && shipworksActionAvailability(ctx.state).outfitEnabled) {
       if (buyConfirmBusy || isConfirmOpen()) return;

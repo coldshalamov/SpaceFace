@@ -302,7 +302,11 @@ export function shipStatSheet(input = {}) {
   const shipDef = SHIP_BY_ID.get(shipId);
   if (!shipDef) return null;
   const fit = Array.isArray(fittings) ? fittings : [];
-  const derived = getDerivedStats(shipId, fit, player);
+  return shipStatSheetFromDerived(shipDef, fit, getDerivedStats(shipId, fit, player));
+}
+
+// A fitting preview already has this exact fit's engineering reading for its gauges.
+export function shipStatSheetFromDerived(shipDef, fit, derived) {
   if (!derived) return null;
   const towRating = hasTowRating(derived);
   const liveTow = Math.max(0, towClassMassFor(derived));

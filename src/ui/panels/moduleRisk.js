@@ -90,12 +90,12 @@ export function moduleRiskGlyphs(moduleOrId) {
 
 export function moduleRiskStrip(moduleIds = [], options = {}) {
   const shipId = options.shipId || 'ship_kestrel';
-  const requestedModules = (moduleIds || []).map(moduleById).filter(Boolean);
-  const fittings = Array.isArray(options.fittings)
-    ? options.fittings.slice()
-    : fittingsFromDefaultModules(shipId, requestedModules.map((moduleDef) => moduleDef.id));
+  // Shipworks supplies the same fit and reading it used for the stat deltas.
+  const explicit = Array.isArray(options.fittings);
+  const fittings = explicit ? options.fittings
+    : fittingsFromDefaultModules(shipId, (moduleIds || []).map(moduleById).filter(Boolean).map((def) => def.id));
   const modules = fittings.map(moduleById).filter(Boolean);
-  const derived = getDerivedStats(shipId, fittings, options.player || null);
+  const derived = (explicit && options.derived) || getDerivedStats(shipId, fittings, options.player || null);
   const shipDef = SHIP_BY_ID.get(shipId) || SHIP_BY_ID.get('ship_kestrel');
   const baseMass = finite(shipDef && shipDef.mass, 1);
   const massRatio = baseMass > 0 ? finite(derived.mass, baseMass) / baseMass : 1;
