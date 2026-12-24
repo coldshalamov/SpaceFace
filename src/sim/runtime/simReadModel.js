@@ -523,7 +523,7 @@ export function applyWeaponVfxProjectiles(readModel, projectileInfos) {
 
 const dressingSourceIdentities = new WeakMap();
 
-export function applySpawnInfos(readModel, spawnInfos, state = null, worldGeneration = null, notePoseChanged = null) {
+export function applySpawnInfos(readModel, spawnInfos, state = null, worldGeneration = null, notePoseChanged = null, copy = canonicalClone) {
   for (const info of spawnInfos || []) {
     if (!info || !Number.isSafeInteger(info.entityId)) continue;
     const row = {
@@ -548,7 +548,7 @@ export function applySpawnInfos(readModel, spawnInfos, state = null, worldGenera
       ...(info.fixedBody === true ? { fixedBody: true } : {}),
       ...(Number.isFinite(info.bodyMassT) && info.bodyMassT > 0 ? { bodyMassT: info.bodyMassT } : {}),
       data: info.data && typeof info.data === 'object'
-        ? canonicalClone(info.data)
+        ? copy(info.data)
         : {
           callsign: info.callsign,
           name: info.name,
@@ -558,39 +558,13 @@ export function applySpawnInfos(readModel, spawnInfos, state = null, worldGenera
       activity: { presentationTier: info.presentationTier || 0 },
     };
     // The authored frame body is presentation identity, never a native owner or motor.
-    if (info.physicsBody) row.physicsBody = canonicalClone(info.physicsBody);
+    if (info.physicsBody) row.physicsBody = copy(info.physicsBody);
     // Stage-8 vitals: per-entity scalar fields the renderer/UI read off the live
     // entity (hull, shield, fuel, and friends). Shipped on spawn and refreshed by
     // the vitals diff channel; absent fields stay undefined rather than 0.
     if (info.vitals && typeof info.vitals === 'object'
         && creatureVisualVitalsMatch(row, info.vitals, info.occupantGeneration)) {
-      foldNemesisHullVitals(row, info.vitals);
-      const copiedVitals = canonicalClone(info.vitals);
-      delete copiedVitals.ruckusVisualPose;
-      delete copiedVitals.phaseBlink;
-      if (Object.hasOwn(info.vitals, 'ecologyVisualLife') || Object.hasOwn(info.vitals, 'machineVisualLife')) {
-        for (const key of CREATURE_VISUAL_VITAL_KEYS) delete copiedVitals[key];
-      }
-      Object.assign(row, copiedVitals);
-      foldBoostVitals(row, info.vitals);
-      foldMachineVitals(row, info.vitals);
-      foldMachineVisualVitals(row, info.vitals);
-      foldMineVitals(row, info.vitals);
-      foldSwarmSpecialistPresentation(row, info.vitals);
-      foldRiderTell(row, info.vitals, info.occupantGeneration);
-      foldScanLabel(row, info.vitals);
-      foldRuckusVisualPose(row, info.vitals, info.occupantGeneration);
-      foldPhaseBlink(row, info.vitals);
-      foldEcologyVitals(row, info.vitals);
-      foldFaunaVisualVitals(row, info.vitals);
-      foldCountermeasureVitals(row, info.vitals);
-      foldAiState(row, info.vitals);
-      foldSeekerVitals(row, info.vitals, info.occupantGeneration);
-      foldPallasSeamVitals(row, info.vitals);
-      foldHeliosCuttingVitals(row, info.vitals, info.occupantGeneration);
-      foldLanternWardVitals(row, info.vitals, info.occupantGeneration);
-      foldNinthMouthLightVitals(row, info.vitals, info.occupantGeneration);
-      for (const key of NINTH_MOUTH_LIGHT_VITAL_KEYS) delete row[key];
+      applyVitalFields(row, copy(info.vitals), null, worldGeneration, null, info.occupantGeneration);
     }
     // A re-delivered spawn (init replay, rebuild) must not mint a fresh row
     // object: the render realm holds entity refs across the hop (admission
@@ -834,83 +808,89 @@ export function applyEntityVitals(readModel, vitals, state = null, worldGenerati
     if (!row) continue;
     if (!seekerVitalsMatch(row, fields)) continue;
     if (!creatureVisualVitalsMatch(row, fields)) continue;
-    // One key pass: plain scalars (hull, shield, pose...) assign directly; the
-    // cached kind of each present key ORs its fold family into foldMask, so
-    // the fold chain below runs only the families this patch carries.
-    // Nemesis decode compares against the row's previous JSON, so it runs before assignment.
-    if (fields.nemesisLivingHullJson !== undefined) foldNemesisHullVitals(row, fields);
-    let foldMask = 0;
-    let poseChanged = false;
-    for (const key in fields) {
-      let kind = VITAL_KEY_KIND.get(key);
-      if (kind === undefined) {
-        kind = classifyVitalKey(key);
-        VITAL_KEY_KIND.set(key, kind);
-      }
-      if ((kind & 3) !== 0) {
-        foldMask |= kind & VITAL_FOLD_ALL;
-        if ((kind & 3) === 2) continue;
-      }
-      const v = fields[key];
-      if (notePoseChanged && !poseChanged && (kind & VITAL_POSE) && !Object.is(row[key], v)) {
-        poseChanged = true;
-      }
-      if (v === undefined) delete row[key];
-      else row[key] = v;
-    }
-    if (!foldMask) {
-      if (poseChanged) notePoseChanged(row);
-      continue;
-    }
-    if (foldMask & VITAL_FOLD_BOOST) foldBoostVitals(row, fields);
-    if (foldMask & VITAL_FOLD_MACHINE) foldMachineVitals(row, fields);
-    if (foldMask & VITAL_FOLD_MACHINE_VISUAL) foldMachineVisualVitals(row, fields);
-    if (foldMask & VITAL_FOLD_MINE) foldMineVitals(row, fields);
-    if (foldMask & VITAL_FOLD_SWARM_SPECIALIST) foldSwarmSpecialistPresentation(row, fields);
-    if (foldMask & VITAL_FOLD_SWARM_RIDER) foldRiderTell(row, fields);
-    if (foldMask & VITAL_FOLD_DATA_SCAN) foldScanLabel(row, fields);
-    if (foldMask & VITAL_FOLD_RUCKUS) foldRuckusVisualPose(row, fields);
-    if (foldMask & VITAL_FOLD_PHASE_BLINK) foldPhaseBlink(row, fields);
-    if (foldMask & VITAL_FOLD_ECOLOGY) foldEcologyVitals(row, fields);
-    if (foldMask & VITAL_FOLD_ECOLOGY_VISUAL) foldFaunaVisualVitals(row, fields);
-    if (foldMask & VITAL_FOLD_CM) foldCountermeasureVitals(row, fields);
-    if (foldMask & VITAL_FOLD_AI) foldAiState(row, fields);
-    if (foldMask & VITAL_FOLD_SEEKER) foldSeekerVitals(row, fields);
-    if (foldMask & VITAL_FOLD_PALLAS) foldPallasSeamVitals(row, fields);
-    if (foldMask & VITAL_FOLD_HELIOS) foldHeliosCuttingVitals(row, fields);
-    if (foldMask & VITAL_FOLD_LANTERN) foldLanternWardVitals(row, fields);
-    if (foldMask & VITAL_FOLD_NINTH) foldNinthMouthLightVitals(row, fields);
-    if (foldMask & VITAL_FOLD_ORCHARD_POD) foldOrchardPodVitals(row, fields);
-    if ((foldMask & VITAL_FOLD_CERES_CRADLE) && state && Object.hasOwn(fields, 'ceresCradlePublic')) {
-      const update = fields.ceresCradlePublic;
-      if (update && Object.hasOwn(update, 'layout') && row.data) {
-        row.data.ceresWorkfleetCradleLayout = update.layout;
-        if (row.data.itinerary?.ceresWorkfleet) row.data.itinerary.ceresWorkfleet.cradleLayout = update.itineraryLayout;
-      }
-      bindCeresCradlePublicLayout(row, state, update?.receipt ?? null, worldGeneration);
-    }
-    if ((foldMask & VITAL_FOLD_CERES_WORKFLEET) && state && fields.ceresWorkfleetPublic && Object.hasOwn(fields.ceresWorkfleetPublic, 'playerOwned') && row.data) {
-      const update = fields.ceresWorkfleetPublic;
-      row.playerOwned = update.playerOwned === true;
-      row.data.playerOwned = update.dataPlayerOwned === true;
-      row.data.controlLease = update.controlled === true;
-      row.data.disabled = update.disabled === true;
-    }
-    // Vitals ship velocity as flat vx/vz while presentation readers (HUD speed
-    // tape, playable checks) consume the nested `vel` vector the live entity
-    // carries — refold so both views stay coherent.
-    if ((foldMask & VITAL_FOLD_VELOCITY) && (fields.vx !== undefined || fields.vz !== undefined)) {
-      if (notePoseChanged && !poseChanged) {
-        poseChanged = !row.vel || typeof row.vel !== 'object'
-          || (fields.vx !== undefined && !Object.is(row.vel.x, fields.vx))
-          || (fields.vz !== undefined && !Object.is(row.vel.z, fields.vz));
-      }
-      if (!row.vel || typeof row.vel !== 'object') row.vel = { x: 0, y: 0, z: 0 };
-      if (fields.vx !== undefined) row.vel.x = fields.vx;
-      if (fields.vz !== undefined) row.vel.z = fields.vz;
-    }
-    if (poseChanged) notePoseChanged(row);
+    applyVitalFields(row, fields, state, worldGeneration, notePoseChanged);
   }
+}
+
+// Spawns and later deltas use the same key dispatch, including the per-life
+// presentation fields that must never be left as properties on the row.
+function applyVitalFields(row, fields, state, worldGeneration, notePoseChanged, life = row.occupantGeneration) {
+  // One key pass: plain scalars (hull, shield, pose...) assign directly; the
+  // cached kind of each present key ORs its fold family into foldMask, so
+  // the fold chain below runs only the families this patch carries.
+  // Nemesis decode compares against the row's previous JSON, so it runs before assignment.
+  if (fields.nemesisLivingHullJson !== undefined) foldNemesisHullVitals(row, fields);
+  let foldMask = 0;
+  let poseChanged = false;
+  for (const key in fields) {
+    let kind = VITAL_KEY_KIND.get(key);
+    if (kind === undefined) {
+      kind = classifyVitalKey(key);
+      VITAL_KEY_KIND.set(key, kind);
+    }
+    if ((kind & 3) !== 0) {
+      foldMask |= kind & VITAL_FOLD_ALL;
+      if ((kind & 3) === 2) continue;
+    }
+    const v = fields[key];
+    if (notePoseChanged && !poseChanged && (kind & VITAL_POSE) && !Object.is(row[key], v)) {
+      poseChanged = true;
+    }
+    if (v === undefined) delete row[key];
+    else row[key] = v;
+  }
+  if (!foldMask) {
+    if (poseChanged) notePoseChanged(row);
+    return;
+  }
+  if (foldMask & VITAL_FOLD_BOOST) foldBoostVitals(row, fields);
+  if (foldMask & VITAL_FOLD_MACHINE) foldMachineVitals(row, fields);
+  if (foldMask & VITAL_FOLD_MACHINE_VISUAL) foldMachineVisualVitals(row, fields);
+  if (foldMask & VITAL_FOLD_MINE) foldMineVitals(row, fields);
+  if (foldMask & VITAL_FOLD_SWARM_SPECIALIST) foldSwarmSpecialistPresentation(row, fields);
+  if (foldMask & VITAL_FOLD_SWARM_RIDER) foldRiderTell(row, fields, life);
+  if (foldMask & VITAL_FOLD_DATA_SCAN) foldScanLabel(row, fields);
+  if (foldMask & VITAL_FOLD_RUCKUS) foldRuckusVisualPose(row, fields, life);
+  if (foldMask & VITAL_FOLD_PHASE_BLINK) foldPhaseBlink(row, fields);
+  if (foldMask & VITAL_FOLD_ECOLOGY) foldEcologyVitals(row, fields);
+  if (foldMask & VITAL_FOLD_ECOLOGY_VISUAL) foldFaunaVisualVitals(row, fields);
+  if (foldMask & VITAL_FOLD_CM) foldCountermeasureVitals(row, fields);
+  if (foldMask & VITAL_FOLD_AI) foldAiState(row, fields);
+  if (foldMask & VITAL_FOLD_SEEKER) foldSeekerVitals(row, fields, life);
+  if (foldMask & VITAL_FOLD_PALLAS) foldPallasSeamVitals(row, fields);
+  if (foldMask & VITAL_FOLD_HELIOS) foldHeliosCuttingVitals(row, fields, life);
+  if (foldMask & VITAL_FOLD_LANTERN) foldLanternWardVitals(row, fields, life);
+  if (foldMask & VITAL_FOLD_NINTH) foldNinthMouthLightVitals(row, fields, life);
+  if (foldMask & VITAL_FOLD_ORCHARD_POD) foldOrchardPodVitals(row, fields);
+  if ((foldMask & VITAL_FOLD_CERES_CRADLE) && state && Object.hasOwn(fields, 'ceresCradlePublic')) {
+    const update = fields.ceresCradlePublic;
+    if (update && Object.hasOwn(update, 'layout') && row.data) {
+      row.data.ceresWorkfleetCradleLayout = update.layout;
+      if (row.data.itinerary?.ceresWorkfleet) row.data.itinerary.ceresWorkfleet.cradleLayout = update.itineraryLayout;
+    }
+    bindCeresCradlePublicLayout(row, state, update?.receipt ?? null, worldGeneration);
+  }
+  if ((foldMask & VITAL_FOLD_CERES_WORKFLEET) && state && fields.ceresWorkfleetPublic && Object.hasOwn(fields.ceresWorkfleetPublic, 'playerOwned') && row.data) {
+    const update = fields.ceresWorkfleetPublic;
+    row.playerOwned = update.playerOwned === true;
+    row.data.playerOwned = update.dataPlayerOwned === true;
+    row.data.controlLease = update.controlled === true;
+    row.data.disabled = update.disabled === true;
+  }
+  // Vitals ship velocity as flat vx/vz while presentation readers (HUD speed
+  // tape, playable checks) consume the nested `vel` vector the live entity
+  // carries — refold so both views stay coherent.
+  if ((foldMask & VITAL_FOLD_VELOCITY) && (fields.vx !== undefined || fields.vz !== undefined)) {
+    if (notePoseChanged && !poseChanged) {
+      poseChanged = !row.vel || typeof row.vel !== 'object'
+        || (fields.vx !== undefined && !Object.is(row.vel.x, fields.vx))
+        || (fields.vz !== undefined && !Object.is(row.vel.z, fields.vz));
+    }
+    if (!row.vel || typeof row.vel !== 'object') row.vel = { x: 0, y: 0, z: 0 };
+    if (fields.vx !== undefined) row.vel.x = fields.vx;
+    if (fields.vz !== undefined) row.vel.z = fields.vz;
+  }
+  if (poseChanged) notePoseChanged(row);
 }
 
 // Reconstitute only the canonical public body and three bounded pod facts. This is

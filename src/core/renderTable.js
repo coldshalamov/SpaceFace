@@ -50,7 +50,10 @@ export const RENDER_TABLE_MAGIC = 0x52544232; // 'RTB2'
 export const RENDER_TABLE_VERSION = 10;
 export const RENDER_TABLE_SLOTS = 8;
 const HISTORY_TICKS = 4;
-export const RENDER_TABLE_DEFAULT_CAPACITY = 4096;
+// Doors open with a few hundred actors. The live overflow handshake grows rows
+// and each combat group independently. Keep the reader's four previous ticks
+// safe while the worker publishes the next group of steps.
+export const RENDER_TABLE_DEFAULT_CAPACITY = 1024;
 export const RENDER_ROW_STRIDE = 49;
 // Combat groups. Strides equal COMBAT_DRAW_BEAM / COMBAT_DRAW_ATTACHMENT / COMBAT_DRAW_ROW STRIDE in
 // runtime/combatDrawPacket.js (a test pins that); this module imports nothing so both realms load it.
@@ -59,7 +62,7 @@ export const RENDER_TETHER_STRIDE = 29;
 export const RENDER_PROJECTILE_STRIDE = 25;
 export const RENDER_BEAM_CAPACITY = 64;
 export const RENDER_TETHER_CAPACITY = 2;
-export const RENDER_PROJECTILE_CAPACITY = 4096;
+export const RENDER_PROJECTILE_CAPACITY = 1024;
 /** Group overflow bits (slot header cell 11). */
 export const RENDER_GROUP_OVERFLOW = Object.freeze({ BEAMS: 1, TETHER: 2, PROJECTILES: 4 });
 /** Row field offsets (f64 index within a row). */
@@ -102,6 +105,7 @@ export const RENDER_FLAG = Object.freeze({
   SLEEPING: 1 << 4,
   FREE_ATTITUDE: 1 << 5,
   FIXED: 1 << 6, COLLIDES: 1 << 7, PLAYER: 1 << 8, NO_INTERPOLATION: 1 << 9,
+  CLASSIFIED: 1 << 10, PINNED_EXACT: 1 << 11,
 });
 
 // A zero dial is meaningful, whereas an absent dial must not invent a hull
@@ -145,6 +149,7 @@ export function applyRenderVitals(row, rows, o) {
   if (mask & PRESENT.COLLIDES) row.collides = !!(flags & RENDER_FLAG.COLLIDES);
   if (mask & PRESENT.PLAYER) row.isPlayer = !!(flags & RENDER_FLAG.PLAYER);
   if (mask & PRESENT.SLEEPING) row.physicsSleeping = !!(flags & RENDER_FLAG.SLEEPING);
+  row.workerPinnedExact = flags & RENDER_FLAG.CLASSIFIED ? !!(flags & RENDER_FLAG.PINNED_EXACT) : undefined;
   row.fixedBody = !!(flags & RENDER_FLAG.FIXED);
   row.bodyMassT = rows[o + RENDER_ROW.BODY_MASS];
   row.alive = !!(flags & RENDER_FLAG.ALIVE);
@@ -524,6 +529,10 @@ export function createRenderTableWriter(descriptor, options = {}) {
     if (e.collides) flags |= RENDER_FLAG.COLLIDES;
     if (e.isPlayer) flags |= RENDER_FLAG.PLAYER;
     if (e.flags?.noInterp) flags |= RENDER_FLAG.NO_INTERPOLATION;
+    if (typeof e.activity?.pinnedExact === 'boolean') {
+      flags |= RENDER_FLAG.CLASSIFIED;
+      if (e.activity.pinnedExact) flags |= RENDER_FLAG.PINNED_EXACT;
+    }
     rows[o] = e.id;
     rows[o + RENDER_ROW.GENERATION] = generation;
     rows[o + RENDER_ROW.OCCUPANT] = Number.isSafeInteger(e.occupantGeneration) ? e.occupantGeneration : 0;

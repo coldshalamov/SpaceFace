@@ -16,6 +16,7 @@ export {
 import {
   ensureActivityClassified as classify,
   isActivityPresentationMirror,
+  mirroredRenderFrame,
   maintainPresentationActivity,
 } from '../world/activityRuntime.js';
 
@@ -39,28 +40,14 @@ export function publishActivityFrame(state) {
   return classifyFor(state);
 }
 
+export function getRenderActivityFrame(state) {
+  return mirroredRenderFrame(state) || getActivityFrame(state);
+}
+
 export function getActivityFrame(state) {
   const runtime = classifyFor(state);
   if (!runtime) return null;
-  const frame = runtime.frame || (runtime.frame = {
-    exactIds: runtime.exactIds,
-    nearIds: runtime.nearIds,
-    abstractIds: runtime.abstractIds,
-    dormantIds: runtime.dormantIds,
-    activeAiEntities: runtime.activeAiEntities,
-    activeTrafficEntities: runtime.activeTrafficEntities,
-    activityTransitionAiEntities: runtime.activityTransitionAiEntities,
-    renderGlassIds: runtime.glassIds,
-    renderRunwayIds: runtime.runwayIds,
-    exactDynamicEntities: runtime.physicsDynamics,
-    exactStaticCells: runtime.physicsStatics,
-    physicsReachWu: runtime.physicsReachWu,
-    counts: runtime.counts,
-    reasonsById: runtime.reasonsById,
-    changedIds: runtime.changedIds,
-    wakeEventsById: runtime.wakeEventsById,
-    wakeTokensById: runtime.wakeTokensById,
-  });
+  const frame = runtime.frame || (runtime.frame = {});
   frame.exactIds = runtime.exactIds;
   frame.nearIds = runtime.nearIds;
   frame.abstractIds = runtime.abstractIds;

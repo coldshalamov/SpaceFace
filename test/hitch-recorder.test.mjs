@@ -307,6 +307,7 @@ test('600 presented frames feed the player proof and the comparison CLI', async 
       sorter(draws);
       state.perfRuntime.recordPhase('renderPrepare', 2);
       state.perfRuntime.recordPhase('renderDraw', 4);
+      state.perfRuntime.recordPhase('renderPost', 1);
       state.perfRuntime.recordPhase('vfx', 1);
       state.perfRuntime.recordPhase('feel', 0.5);
       state.perfRuntime.recordPhase('ui', 1.5);
@@ -327,6 +328,7 @@ test('600 presented frames feed the player proof and the comparison CLI', async 
       return 1;
     },
     getFrameTruthSample(out) {
+      out.workerStepsMs = 3;
       out.simStepP99Ms = step.diagnostics({ sessionOnly: true }).simStepP99Ms;
       return out;
     },
@@ -352,6 +354,9 @@ test('600 presented frames feed the player proof and the comparison CLI', async 
     assert.equal(proof.frameTime.bins[45], 6);
     assert.deepEqual([proof.frameTime.p50Ms, proof.frameTime.p95Ms, proof.frameTime.p99Ms], [20, 30, 45]);
     assert.deepEqual(proof.cpuLanes, {
+      renderPostMs: { p50: 1, p95: 1, max: 1 }, workerStepsMs: { p50: 3, p95: 3, max: 3 },
+      callbackMs: { p50: 0, p95: 0, max: 0 },
+      idleOrGpuWaitMs: { p50: 20, p95: 30, max: 45 },
       renderPrepareMs: { p50: 2, p95: 2, max: 2 }, renderDrawMs: { p50: 4, p95: 4, max: 4 },
       vfxMs: { p50: 1, p95: 1, max: 1 }, feelMs: { p50: 0.5, p95: 0.5, max: 0.5 },
       uiMs: { p50: 1.5, p95: 1.5, max: 1.5 }, applyMs: { p50: null, p95: null, max: null },

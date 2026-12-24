@@ -1271,6 +1271,10 @@ function buildLane({
 
   const structuralPlayerReceipts = new WeakMap();
 
+  // The lean ring decoder and postMessage have already detached this payload
+  // from the worker. Let the facade own it. Local callers still clone by default.
+  const takeWireValue = value => value;
+
   function applyLaneSpawnInfos(infos, currentState, worldGeneration, admissionGeneration) {
     poseFacadePending = true;
     applySpawnInfos(readModel, infos, currentState, worldGeneration,
@@ -1283,7 +1287,7 @@ function buildLane({
           structuralPlayerReceipts.set(row, { revision: info.visualRevision, lifecycle: worldGeneration,
             admission: admissionGeneration, generation: row.occupantGeneration, data: row.data });
         }
-      } : null);
+      } : null, takeWireValue);
   }
 
   function coversStructuralHandback(row, visualRevision) {
@@ -2299,6 +2303,7 @@ function buildLane({
     const bounded = (value, max = 0xffffffff) => Number.isFinite(value)
       ? Math.max(0, Math.min(max, value)) : null;
     workerClockLastDiagnostics = {
+      workerHeapMiB: bounded(d.workerHeapMiB),
       active: d.active === true,
       scale: bounded(d.scale, 4),
       accumulator: bounded(d.accumulator, 1),
@@ -2905,6 +2910,7 @@ function buildLane({
   let compatibilityBarrierCommandSequence = 0;
   let workerClockLastCommandScale = null;
   let workerClockLastDiagnostics = null;
+  let lastHeartbeatAt = -Infinity;
 
 
   
@@ -3422,6 +3428,10 @@ function buildLane({
       const episode = openFreeze;
       const sampleId = episode && !episode.sampleRequested ? episode.motionSampleId : null;
       const sentAtMs = epochNowMs();
+      // The worker detects silence at one second. Keep five ordinary beats
+      // per second, but never delay a freeze's independent command receipt.
+      if (sampleId == null && sentAtMs >= lastHeartbeatAt && sentAtMs - lastHeartbeatAt < 200) return;
+      lastHeartbeatAt = sentAtMs;
       const beat = { kind: 'laneHeartbeat', sentAtMs, clockKind: heartbeatClockKind() };
       if (sampleId != null) beat.motionSampleId = sampleId;
       try {
@@ -3697,6 +3707,7 @@ function buildLane({
       const sample = out && typeof out === 'object' ? out : {};
       const work = workerLastReplyWork || null;
       sample.workerWorkMs = work ? work.workMs : null;
+      sample.workerHeapMiB = workerClockLastDiagnostics?.workerHeapMiB ?? null;
       sample.workerStepsMs = work ? work.stepsMs : null;
       sample.workerPackMs = work ? work.packMs : null;
       sample.applyMs = workerApplyMs;

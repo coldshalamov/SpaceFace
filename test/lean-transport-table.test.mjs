@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 
 import {
+  applyRenderVitals,
   RENDER_FLAG,
   RENDER_ROW,
   RENDER_ROW_STRIDE,
@@ -18,6 +19,8 @@ import {
   poseSpanAlpha,
   resolveExtrapolationAlpha,
 } from '../src/core/renderTable.js';
+import { getRenderActivityFrame, registerActivityPresentationMirror } from '../src/core/worldActivityManager.js';
+import { entityNeedsExactAudio } from '../src/audio/audioActiveSet.js';
 import { readDying } from '../src/combat/lifecycle.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +56,39 @@ function advance(state, writer, ticks = 1, move = 1) {
 }
 
 const rowField = (slot, row, field) => slot.rows[row * RENDER_ROW_STRIDE + field];
+
+test('a detached frame uses the local camera and worker sound pins, even between ticks', () => {
+  const table = createRenderTable({ capacity: 8, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const bodies = [ship(1, 0, 0, { isPlayer: true }), ship(2, 200, 0), ship(3, 8000, 0)];
+  const sim = makeState(bodies);
+  const mirror = makeState(structuredClone(bodies));
+  mirror.entityList = [...mirror.entities.values()];
+  mirror.camera = { zoom: 44, tilt: 60 };
+  registerActivityPresentationMirror(mirror.entities);
+  const remote = mirror.entities.get(3);
+  function publish(pinned) {
+    for (const e of bodies) e.activity = { pinnedExact: e.id === 3 && pinned };
+    advance(sim, writer, 1, 0);
+    const { rows, rowCount: count } = reader.latest({}).slot;
+    assert.equal(count, 3);
+    for (let i = 0; i < count; i++) {
+      const offset = i * RENDER_ROW_STRIDE;
+      assert.ok(applyRenderVitals(mirror.entities.get(rows[offset]), rows, offset));
+    }
+    return getRenderActivityFrame(mirror);
+  }
+  const frame = publish(true);
+  assert.equal(frame.renderGlassIds.has(2), false);
+  assert.ok(entityNeedsExactAudio(remote));
+  mirror.camera.zoom = 144;
+  assert.ok(getRenderActivityFrame(mirror).renderGlassIds.has(2));
+  assert.equal(mirror.activityRuntime, undefined, 'no physics or AI owner on the detached frame');
+  frame.renderRunwayIds.add(3);
+  assert.equal(publish(false).renderRunwayIds.has(3), false);
+  assert.equal(entityNeedsExactAudio(remote), false);
+});
 
 for (const shared of [false, true]) {
   test(`round trip writes every render field (${shared ? 'shared' : 'plain'} buffer)`, () => {

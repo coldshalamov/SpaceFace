@@ -1202,7 +1202,7 @@ function fillClassifyContext(runtime, pass, ctx, entity) {
  * extents, physics reach, and this pass's pin facts. Also publishes the extents on the runtime.
  * Shared by the authoritative pass (classifyWorld) and the lean presentation pass.
  */
-function readClassifyInputs(state, runtime, player, simTime) {
+function readGeometryInputs(state, runtime, player) {
   const cam = simCamera(state, runtime.cameraScratch);
   const speed = Math.max(TABLE_REFERENCE_SPEED_WU, finite(player && player.maxSpeed));
   const radius = finite(player && player.radius);
@@ -1225,6 +1225,55 @@ function readClassifyInputs(state, runtime, player, simTime) {
     runtime.runwayHalfZ = submit.halfZ;
   }
   if (inputs.changed) inputs.geometry = (inputs.geometry | 0) + 1;
+  return inputs;
+}
+
+// The worker already evaluated mission, combat and wake pins. The detached
+// renderer only owns camera-dependent visibility, including between sim ticks.
+const VIEW_FRAMES = new WeakMap();
+
+export function mirroredRenderFrame(state) {
+  if (!isActivityPresentationMirror(state)) return null;
+  const player = state.entities.get(state.playerId);
+  if (!player?.pos || player.workerPinnedExact == null) return null; // pre-publication / legacy transport
+  let view = VIEW_FRAMES.get(state);
+  if (!view) {
+    view = {
+      cameraScratch: {},
+      frame: { renderGlassIds: new ActivityIdSet(), renderRunwayIds: new ActivityIdSet() },
+    };
+    VIEW_FRAMES.set(state, view);
+  }
+  const { renderGlassIds, renderRunwayIds } = view.frame;
+  renderGlassIds.clear();
+  renderRunwayIds.clear();
+  const pass = readGeometryInputs(state, view, player);
+  pass.origin = player.pos;
+  const list = state.entityList;
+  for (let i = 0; i < list.length; i++) {
+    const entity = list[i];
+    if (!entity || entity.alive === false || isPlainBoundBullet(entity)) continue;
+    measureBody(pass, entity, entityPresenceRadius(entity));
+    const bands = activityBands(pass);
+    const activity = entity.activity || attachStamp(entity, {});
+    if (entity.workerPinnedExact != null) activity.pinnedExact = entity.workerPinnedExact;
+    if (bands & GLASS) {
+      renderGlassIds.add(entity.id);
+      activity.presentationTier = PRESENTATION_TIER.R0_GLASS;
+    } else if (bands & (SUBMIT | PREFETCH)) {
+      renderRunwayIds.add(entity.id);
+      activity.presentationTier = PRESENTATION_TIER.R1_RUNWAY;
+    } else {
+      const type = entity.type;
+      activity.presentationTier = type === 'ship' || type === 'drone' || type === 'station'
+        ? PRESENTATION_TIER.R2_METADATA : PRESENTATION_TIER.R3_UNLOADED;
+    }
+  }
+  return view.frame;
+}
+
+function readClassifyInputs(state, runtime, player, simTime) {
+  const inputs = readGeometryInputs(state, runtime, player);
   // A settled body already passed the same local checks as a freshly
   // classified one. Only a new frame of reference reopens the whole set.
   inputs.changed ||= inputs.time !== simTime || inputs.x !== player?.pos?.x || inputs.z !== player?.pos?.z;
@@ -1470,7 +1519,7 @@ function classifyWorld(state, runtime, owner) {
     rec.simTier = stamp.simTier;
     rec.presentationTier = stamp.presentationTier;
     rec.partition = partition;
-    rec.s3Mobile = leanS3Mobile(entity, stamp.simTier);
+    rec.s3Mobile = isDormantMobile(entity, stamp.simTier);
     rec.stamp = stamp;
     armSettle(pass, rec, entity, stamp, ctx.imminentCollision, scheduledWakeDue);
   }
@@ -1564,7 +1613,7 @@ function newActivityOwner() {
     // Monotonic admission stamp retained for diagnostics; walk and
     // candidate order follow the record map (seeded in tier+id order), never
     // this seq, so evaluation order matches the pre-journal owner exactly.
-    nextSeq: 0, passNo: 0,
+    nextSeq: 0, passNo: 0, seedVisits: 0, reseeds: 0,
     // Plain bound bullets the owner never records: the store lane owns their
     // flight, so classifying them would only re-evaluate every moving row.
     // Single ownership path: a body is in records XOR shotOnly, never both.
@@ -1633,7 +1682,7 @@ function removeTierId(list, id) {
 
 // Lane membership indexes. One writer family owns all three views of a lane (the published
 // array, its seed-compare mirror, and this Set): ownerLaneAdd/ownerLaneRemove during the
-// incremental sweep, classifyWorld at seed, leanMaterializeLists on the presentation lane.
+// incremental sweep and classifyWorld at seed.
 // Removals only mark the entity stale (per-lane occurrence counts); flushPendingLaneRemovals
 // compacts lane+mirror once at pass end. Adds push immediately, so a remove-then-re-add of
 // the same row in one publish lands at the lane end exactly as the old splice+push did, and
@@ -1730,63 +1779,43 @@ function flushPendingLaneRemovals(runtime) {
   }
 }
 
-// The worker keeps ordered arrays. Presentation accumulates sets until the
-// end of its pass. Both publish exactly the same tier and visibility changes.
-function changeMembership(runtime, rec, adding, lean) {
+function changeMembership(runtime, rec, adding) {
   const { id, entity, simTier, presentationTier, partition, s3Mobile } = rec;
   const delta = adding ? 1 : -1;
   countTier(runtime.counts, simTier, delta);
   countPresentation(runtime.counts, presentationTier, delta);
-  if (presentationTier === PRESENTATION_TIER.R0_GLASS) {
-    if (adding) runtime.glassIds.add(id);
-    else runtime.glassIds.delete(id);
-    if (lean) lean.glassCount += delta;
-  } else if (presentationTier === PRESENTATION_TIER.R1_RUNWAY) {
-    if (adding) runtime.runwayIds.add(id);
-    else runtime.runwayIds.delete(id);
-    if (lean) lean.runwayCount += delta;
+  const visibility = presentationTier === PRESENTATION_TIER.R0_GLASS ? runtime.glassIds
+    : presentationTier === PRESENTATION_TIER.R1_RUNWAY ? runtime.runwayIds : null;
+  if (visibility) {
+    if (adding) visibility.add(id);
+    else visibility.delete(id);
   }
-  if (!lean) {
-    const list = ownerTierList(runtime, simTier);
-    if (adding) insertTierId(list, id);
-    else removeTierId(list, id);
-    if (s3Mobile) runtime.s3MobileCount = Math.max(0, (runtime.s3MobileCount | 0) + delta);
-    if (adding) ownerLaneAdd(runtime, entity, partition);
-    else ownerLaneRemove(runtime, entity, partition);
-    return;
-  }
-  const bucket = leanTierSet(lean, simTier);
-  if (adding) bucket.add(id);
-  else bucket.delete(id);
-  lean.listsDirty = true;
-  if (s3Mobile) lean.s3Mobile += delta;
-  if (partition === 1 || partition === 2) {
-    const members = partition === 1 ? lean.statics : lean.dynamics;
-    if (adding) members.add(entity);
-    else members.delete(entity);
-    if (partition === 1) lean.staticsDirty = true;
-    else lean.dynamicsDirty = true;
-  }
+  const list = ownerTierList(runtime, simTier);
+  if (adding) insertTierId(list, id);
+  else removeTierId(list, id);
+  if (s3Mobile) runtime.s3MobileCount = Math.max(0, runtime.s3MobileCount + delta);
+  if (adding) ownerLaneAdd(runtime, entity, partition);
+  else ownerLaneRemove(runtime, entity, partition);
 }
 
-function ownerUnpublish(runtime, rec, lean = null) {
+function ownerUnpublish(runtime, rec) {
   if (rec.published !== true) return;
   rec.published = false;
-  changeMembership(runtime, rec, false, lean);
+  changeMembership(runtime, rec, false);
 }
 
-function ownerPublish(runtime, rec, entity, stamp, partition, lean = null) {
+function ownerPublish(runtime, rec, entity, stamp, partition) {
   const { simTier, presentationTier } = stamp;
-  const s3Mobile = leanS3Mobile(entity, simTier);
+  const s3Mobile = isDormantMobile(entity, simTier);
   if (rec.published === true && rec.simTier === simTier && rec.presentationTier === presentationTier
     && rec.partition === partition && rec.s3Mobile === s3Mobile) return;
-  ownerUnpublish(runtime, rec, lean);
+  ownerUnpublish(runtime, rec);
   rec.simTier = simTier;
   rec.presentationTier = presentationTier;
   rec.partition = partition;
   rec.s3Mobile = s3Mobile;
   rec.published = true;
-  changeMembership(runtime, rec, true, lean);
+  changeMembership(runtime, rec, true);
 }
 
 /** Forget a record: bucket out, maps out, and (unless the id already has a new occupant) its prune-sweep entries. */
@@ -1977,22 +2006,6 @@ function ownerRecDirty(runtime, pass, rec, entity, simTime, checkShared, shotsOn
     pass.retainedTraffic = !!data.trafficRole;
   }
   return rec.settled && bodyLocalBits(entity, data, runtime, ai, pass.currentSectorId) !== rec.localBits;
-}
-
-/**
- * Presentation-mirror invalidation: shared inputs only. Craft carrying an AI
- * record and traffic rows publish fresh motion every mirror pass, so they
- * never retain a stamp; physics-body identity is not the mirror's to judge.
- */
-function presentationBodyInvalidated(runtime, pass, rec, entity, simTime) {
-  const data = entity.data || EMPTY_FACT_BAG;
-  if (data.trafficRole) return true;
-  if (ownerAiRecord(entity, data) !== null) return true;
-  if (isDue(data.nextEventAtT, simTime)
-    || isDue(rec.wakeAtT, simTime) || simTime > rec.untilT) return true;
-  if (rec.settled && bodyLocalBits(entity, data, runtime, null, pass.currentSectorId) !== rec.localBits) return true;
-  const wake = data.worldRecordId && pass.recordBag?.[data.worldRecordId]?.nextEventAtT;
-  return settleSharedInvalidated(pass, rec, entity, simTime, wake);
 }
 
 /** SF_CLASSIFY_VERIFY: re-run the full evaluation (no writes) for a settled body and compare. */
@@ -2273,6 +2286,7 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   let journalUncovered = owner.journalUncoveredPending === true;
   owner.journalUncoveredPending = false;
   const pendingJournal = owner.journal.length ? owner.journal : EMPTY_OWNER_JOURNAL;
+  const firstArrival = owner.order.length;
   let shotsOnly = queued === 0;
   if (pendingJournal.length) owner.journal = [];
   // Every id any entry touched. After the drain, each touched id's CURRENT
@@ -2465,11 +2479,13 @@ function runActivityOwnerPass(state, runtime, owner, boundary) {
   const select = !sharedCheck && pendingJournal.length > 0;
   const records = select ? owner.candidates : owner.order;
   if (select) {
-    // A clean producer pass samples direct writes before evaluating any
-    // candidate. A full boundary walks the live order, including new arrivals.
+    // With no time, camera, pin or occupant changes, a pure shot append
+    // only introduces the new tail. Bound bullets have no records at all.
+    // Mixed passes still sample direct writes (including same-tick AI pins).
     records.length = 0;
-    stats.totalVisits += owner.records.size;
-    for (let i = 0; i < owner.order.length; i++) {
+    const first = shotsOnly && covered && !forceDiscovery && vacated ? firstArrival : 0;
+    stats.totalVisits += first ? owner.order.length - first : owner.records.size;
+    for (let i = first; i < owner.order.length; i++) {
       const rec = owner.order[i];
       if (!rec.listed) continue;
       if (rec.queued !== passNo) {
@@ -2521,6 +2537,8 @@ function seedActivityOwner(state, runtime, owner) {
   owner.lastListLength = (state.entityList || []).length;
   owner.lastTick = state.tick | 0;
   classifyWorld(state, runtime, owner);
+  owner.reseeds++;
+  owner.seedVisits += runtime.classifyVisits;
   // Tier lists keep ascending-id publication order; the record map is rebuilt
   // in that same tier+id order (the pre-journal owner's seed order) from
   // snapshots, never by walking a tier list that unpublishing splices (the
@@ -2763,98 +2781,16 @@ export function ensureActivityClassified(state) {
 }
 
 // ------------------------------------------------------------------------------------------------
-// The presentation mirror compares the same bands and wake facts as the worker.
-// Its craft and projectiles arrive with fresh motion every publication. Keep
-// evaluating those directly, and maintain tier lists and physics lanes by delta.
-
 /** True when `state` is the render lane's mirror of the worker's world (never the sim authority). */
 export function isActivityPresentationMirror(state) {
   return !!(state && state.entities && PRESENTATION_MIRRORS.has(state.entities));
 }
 
-function newLeanActivity() {
-  return {
-    ready: false,
-    tick: -1,
-    sectorId: undefined,
-    list: null,
-    listLength: -1,
-    passNo: 0,
-    // row object -> record; id -> the record currently holding that id.
-    records: new Map(),
-    owners: new Map(),
-    exact: new Set(),
-    near: new Set(),
-    abstract: new Set(),
-    dormant: new Set(),
-    statics: new Set(),
-    dynamics: new Set(),
-    listsDirty: true,
-    staticsDirty: true,
-    dynamicsDirty: true,
-    glassCount: 0,
-    runwayCount: 0,
-    s3Mobile: 0,
-    // The ids this pass's pin facts name, and what moved since last pass.
-    facts: new ActivityFactLedger(),
-    dirtyIds: new Set(),
-    stats: { passes: 0, reseeds: 0, evaluated: 0, settled: 0, spawns: 0, despawns: 0 },
-  };
-}
-
-function leanTierSet(lean, tier) {
-  if (tier === SIM_TIER.S0_EXACT) return lean.exact;
-  if (tier === SIM_TIER.S1_NEAR) return lean.near;
-  if (tier === SIM_TIER.S2_ABSTRACT) return lean.abstract;
-  return lean.dormant;
-}
-
 // Same rule as pushActivityIds: a dormant (or aggregate) body that can move itself.
-function leanS3Mobile(entity, tier) {
+function isDormantMobile(entity, tier) {
   if (tier === SIM_TIER.S0_EXACT || tier === SIM_TIER.S1_NEAR || tier === SIM_TIER.S2_ABSTRACT) return false;
   const type = entity.type;
   return type !== 'station' && type !== 'projectile' && dormantBodyCanMove(entity);
-}
-
-/** A row left (despawn, death, or its id went to a new occupant): forget it. */
-function leanRetire(lean, runtime, rec, idReused) {
-  ownerUnpublish(runtime, rec, lean);
-  lean.records.delete(rec.entity);
-  if (lean.owners.get(rec.id) === rec) lean.owners.delete(rec.id);
-  if (!idReused && !lean.owners.has(rec.id)) {
-    // The full scan's prune sweep: a dead id drops its record, reasons and first-sight mark.
-    runtime.activityRecordsById.delete(rec.id);
-    runtime.reasonsById.delete(rec.id);
-  }
-  lean.stats.despawns++;
-}
-
-function leanResetMembership(lean, runtime) {
-  lean.records.clear();
-  lean.owners.clear();
-  lean.exact.clear();
-  lean.near.clear();
-  lean.abstract.clear();
-  lean.dormant.clear();
-  lean.statics.clear();
-  lean.dynamics.clear();
-  lean.facts.clear();
-  lean.glassCount = 0;
-  lean.runwayCount = 0;
-  lean.s3Mobile = 0;
-  lean.listsDirty = true;
-  lean.staticsDirty = true;
-  lean.dynamicsDirty = true;
-  runtime.glassIds.clear();
-  runtime.runwayIds.clear();
-  const counts = runtime.counts;
-  counts.s0 = 0; counts.s1 = 0; counts.s2 = 0; counts.s3 = 0; counts.s4 = 0;
-  counts.r0 = 0; counts.r1 = 0; counts.r2 = 0; counts.r3 = 0;
-  counts.physics = 0;
-}
-
-function addId(set, id) {
-  if (id != null) set.add(id);
 }
 
 /**
@@ -2863,8 +2799,7 @@ function addId(set, id) {
  * entry moved need a fresh evaluation (an expiring damage pin is caught by its armed untilT).
  */
 function collectFacts(runtime, facts, playerId, ledger, stats) {
-  // Charge every fact-set/map entry the loops below iterate (owner passes and
-  // seed pass their stats; the lean lane passes none and stays unmeasured).
+  // Charge every fact-set/map entry the loops below iterate.
   if (stats) {
     stats.totalVisits = (stats.totalVisits | 0)
       + facts.tether.size + facts.aggro.size + facts.projectileThreat.size
@@ -2892,222 +2827,31 @@ function collectFacts(runtime, facts, playerId, ledger, stats) {
   if (runtime.tallyClearanceBody) ledger.add(runtime.tallyClearanceBody.id, 1 << 29);
 }
 
-function leanEvaluate(state, runtime, lean, pass, ctx, rec, entity, canWriteWorld) {
-  const entityType = entity.type;
-  const isCraft = entityType === 'ship' || entityType === 'drone';
-  runtime.classifyVisits++;
-  lean.stats.evaluated++;
-  const stamp = stampActivityBody(state, runtime, pass, ctx, entity, canWriteWorld);
-  const scheduledWakeDue = pass.scheduledWakeDue;
-  // Owner views are rebuilt every pass from bodies evaluated this pass. Every member is evaluated
-  // every pass: craft never reuse a stamp, and traffic bodies never settle.
-  const traffic = pass.retainedTraffic;
-  const ai = isCraft && pass.retainedAi;
-  if ((ai || traffic) && ownerViewNeedsWakeWithEdge(entity, state, scheduledWakeDue)) {
-    if (ai) runtime.activeAiEntities.push(entity);
-    if (traffic) runtime.activeTrafficEntities.push(entity);
-  }
-  let partition = entity._physicsPartition;
-  if (partition !== 0 && partition !== 1 && partition !== 2) partition = refreshPhysicsPartition(entity);
-  ownerPublish(runtime, rec, entity, stamp, partition, lean);
-  rec.stamp = stamp;
-  rec.type = entityType;
-  if (isCraft || traffic || entityType === 'projectile' || pass.retainedAi) rec.settled = false;
-  else armSettle(pass, rec, entity, stamp, ctx.imminentCollision, scheduledWakeDue);
-}
-
-// A complete mirror publication supersedes any deferred removals.
-function publishLane(source, list, membership, pending) {
-  list.length = 0;
-  membership.clear();
-  for (const body of source) {
-    list.push(body);
-    membership.add(body);
-  }
-  pending?.clear();
-}
-
-function leanMaterializeLists(runtime, lean) {
-  if (lean.listsDirty) {
-    lean.listsDirty = false;
-    const fill = (out, set) => {
-      out.length = 0;
-      for (const id of set) out.push(id);
-    };
-    fill(runtime.exactIds, lean.exact);
-    fill(runtime.nearIds, lean.near);
-    fill(runtime.abstractIds, lean.abstract);
-    fill(runtime.dormantIds, lean.dormant);
-  }
-  if (lean.staticsDirty) {
-    lean.staticsDirty = false;
-    publishLane(lean.statics, runtime.physicsStatics, staticLaneSet(runtime), runtime._pendingStaticRemovals);
-    runtime.physicsStaticVersion++;
-    runtime._staticMembershipDirty = false;
-  }
-  if (lean.dynamicsDirty) {
-    lean.dynamicsDirty = false;
-    publishLane(lean.dynamics, runtime.physicsDynamics, dynamicLaneSet(runtime), runtime._pendingDynamicRemovals);
-    runtime.physicsDynamicsVersion++;
-  }
-  runtime.counts.physics = lean.statics.size + lean.dynamics.size;
-  runtime.s3MobileCount = lean.s3Mobile;
-  // Presentation code may admit a promoted id into the published runway set between passes
-  // (presentationSources.admitPromotedToRunwayFrame). The full scan drops such ids on its next
-  // rebuild; the maintained sets drop them here, so membership stays exactly the classes.
-  if (runtime.runwayIds.size !== lean.runwayCount) {
-    for (const id of runtime.runwayIds) {
-      const owner = lean.owners.get(id);
-      if (!owner || owner.published !== true || owner.presentationTier !== PRESENTATION_TIER.R1_RUNWAY) {
-        runtime.runwayIds.delete(id);
-      }
-    }
-  }
-  if (runtime.glassIds.size !== lean.glassCount) {
-    for (const id of runtime.glassIds) {
-      const owner = lean.owners.get(id);
-      if (!owner || owner.published !== true || owner.presentationTier !== PRESENTATION_TIER.R0_GLASS) {
-        runtime.glassIds.delete(id);
-      }
-    }
-  }
-}
-
-function runLeanActivityPass(state, runtime, lean, reseed) {
-  const list = state.entityList || [];
-  const player = state.playerId != null && state.entities && typeof state.entities.get === 'function'
-    ? state.entities.get(state.playerId)
-    : null;
-  const origin = player && player.pos ? player.pos : { x: 0, z: 0 };
-  const simTime = Number.isFinite(state.simTime) ? state.simTime : (state.tick | 0) / 60;
-  const inputs = readClassifyInputs(state, runtime, player, simTime);
-  const collisionIds = authoritativeCollisionIds(state);
-  const pass = fillClassifyPass(state, runtime, player, origin, simTime, inputs, collisionIds);
-  const ctx = prepareClassifyContext(runtime, player, simTime, origin, inputs.reach, inputs.facts);
-  const canWriteWorld = !PRESENTATION_MIRRORS.has(state.entities);
-
-  // Per-pass outputs, exactly as every full pass clears them.
-  beginActivityOutputs(runtime);
-  runtime.classifyVisits = 0;
-
-  // Pass-wide state changes, named by id: a pin fact that appeared, vanished or changed for a body
-  // since last pass, owner reclassify requests, physics withdrawals, and the collision authority's
-  // imminent ids.
-  collectFacts(runtime, inputs.facts, pass.playerId, lean.facts);
-  const dirty = lean.dirtyIds;
-  dirty.clear();
-  lean.facts.markChanged(dirty);
-  for (const id of runtime.requestedReclassifyIds) dirty.add(id);
-  runtime.requestedReclassifyIds.clear();
-  if (runtime.physicsInterestWithdrawals?.size) {
-    for (const entity of runtime.physicsInterestWithdrawals) addId(dirty, entity && entity.id);
-  }
-  if (collisionIds) {
-    if (typeof collisionIds.forEach === 'function') collisionIds.forEach((id) => addId(dirty, id));
-  }
-
-  const passNo = ++lean.passNo;
-  const stats = lean.stats;
-  stats.passes++;
-  let seen = 0;
-  for (let i = 0; i < list.length; i++) {
-    const entity = list[i];
-    if (!entity || entity.alive === false) continue;
-    if (isPlainBoundBullet(entity)) continue;
-    let rec = lean.records.get(entity);
-    let evaluate = reseed;
-    if (rec === undefined) {
-      const prior = lean.owners.get(entity.id);
-      if (prior !== undefined && prior.entity !== entity) leanRetire(lean, runtime, prior, true);
-      rec = {
-        entity, id: entity.id, passNo: 0, stamp: null,
-        published: false, simTier: null, presentationTier: null, partition: 0, s3Mobile: false,
-        settled: false, bands: 0, t: 0, untilT: 0, wakeAtT: 0,
-        radius: 0, visual: 0, localBits: 0, type: null,
-        seen: null,
-      };
-      lean.records.set(entity, rec);
-      lean.owners.set(entity.id, rec);
-      stats.spawns++;
-      evaluate = true;
-    }
-    if (rec.passNo === passNo) continue; // the same row listed twice
-    rec.passNo = passNo;
-    seen++;
-    if (!evaluate && (dirty.has(rec.id)
-      || presentationBodyInvalidated(runtime, pass, rec, entity, simTime))) evaluate = true;
-    if (evaluate) leanEvaluate(state, runtime, lean, pass, ctx, rec, entity, canWriteWorld);
-    else stats.settled++;
-  }
-  runtime.physicsInterestWithdrawals?.clear();
-  if (reseed) {
-    // A reseed rebuilt every record: ids the full scan would prune (gone since the last pass)
-    // drop their activity record, reasons and first-sight mark here.
-    for (const id of runtime.activityRecordsById.keys()) {
-      if (lean.owners.has(id)) continue;
-      runtime.activityRecordsById.delete(id);
-      runtime.reasonsById.delete(id);
-    }
-  }
-  if (seen !== lean.records.size) {
-    for (const rec of lean.records.values()) {
-      if (rec.passNo !== passNo) leanRetire(lean, runtime, rec, false);
-    }
-  }
-  leanMaterializeLists(runtime, lean);
-}
-
-/**
- * The lean presentation pass: the render lane's maintained activity classification. Call only for
- * a presentation mirror (isActivityPresentationMirror); returns the same runtime shape as
- * ensureActivityClassified.
- */
+// For unclassified births and diagnostic callers, use the same owner as the
+// worker. Mirror registration prevents journal, catch-up and world writes.
 export function maintainPresentationActivity(state) {
-  if (!state || typeof state !== 'object') return null;
-  const runtime = ensureRuntime(state);
-  prunePhysicalInterests(state, runtime);
-  refreshTallyClearance(state, runtime);
-  const lean = runtime.lean || (runtime.lean = newLeanActivity());
-  const tick = state.tick | 0;
-  const list = state.entityList || [];
-  const leanOwned = runtime.classifyMode === 'lean' || runtime.classifyMode === 'lean-reseed';
-  if (lean.ready && leanOwned && runtime.classifiedTick === tick && lean.list === list
-    && lean.listLength === list.length && (runtime.requestedReclassifyIds?.size || 0) === 0
-    && (runtime.physicsInterestWithdrawals?.size || 0) === 0) {
-    return runtime;
+  const runtime = ensureActivityClassified(state);
+  if (!runtime || !isActivityPresentationMirror(state)) return runtime;
+  // Rendering can temporarily admit a promoted id. Expire it next publication.
+  if (runtime.runwayIds.size !== runtime.counts.r1 || runtime.glassIds.size !== runtime.counts.r0) {
+    const owners = runtime.owner.owners;
+    for (const id of runtime.runwayIds) {
+      if (owners.get(id)?.presentationTier !== PRESENTATION_TIER.R1_RUNWAY) runtime.runwayIds.delete(id);
+    }
+    for (const id of runtime.glassIds) {
+      if (owners.get(id)?.presentationTier !== PRESENTATION_TIER.R0_GLASS) runtime.glassIds.delete(id);
+    }
   }
-  const sectorId = state.world ? state.world.currentSectorId : undefined;
-  // Full re-evaluation only on load (first pass, restore reset, time running backwards, a pass
-  // another owner ran on this runtime) and on sector change.
-  const reseed = !lean.ready || !leanOwned || runtime.classifiedTick < 0 || tick < lean.tick
-    || lean.sectorId !== sectorId;
-  if (reseed) {
-    leanResetMembership(lean, runtime);
-    lean.stats.reseeds++;
-  }
-  runLeanActivityPass(state, runtime, lean, reseed);
-  runtime.classifyMode = reseed ? 'lean-reseed' : 'lean';
-  runtime.classifiedTick = tick;
-  runtime.classifiedMembership = entityIndexVersion(state);
-  runtime.classifiedClassifiableMembership = entityIndexClassifiableVersion(state);
-  runtime.classifiedStaticAuthority = entityIndexPhysicsStaticVersion(state);
-  runtime.lastEntityList = list;
-  runtime.lastLiveCount = list.length;
-  runtime.ready = true;
-  lean.ready = true;
-  lean.tick = tick;
-  lean.sectorId = sectorId;
-  lean.list = list;
-  lean.listLength = list.length;
-  publishScalars(state, runtime);
+  runtime.classifyMode = runtime.classifyMode === 'full' ? 'lean-reseed' : 'lean';
   return runtime;
 }
 
-/** Tests / bench: the lean pass's counters (passes, reseeds, evaluated, settled, spawns, despawns). */
 export function getLeanPresentationActivityStats(state) {
-  const runtime = state && RUNTIMES.get(state);
-  const lean = runtime && runtime.lean;
-  return lean ? { ...lean.stats, records: lean.records.size } : null;
+  const owner = RUNTIMES.get(state)?.owner;
+  if (!owner || !isActivityPresentationMirror(state)) return null;
+  const { stats } = owner;
+  return { ...stats, evaluated: stats.evaluated + owner.seedVisits, records: owner.records.size,
+    passes: owner.passNo + owner.reseeds, reseeds: owner.reseeds };
 }
 
 /**

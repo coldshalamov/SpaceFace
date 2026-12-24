@@ -827,6 +827,16 @@ const LOCAL_TIMER_MS = LOCAL_FIXED_DT * 1000;
 const LOCAL_MAX_CONSECUTIVE_TASK_WAKES = 4;
 // Presentation gaps are diagnostics. Clock control messages own deliberate pause and suspension.
 const LOCAL_PRESENTATION_GAP_MS = 1000;
+let lastHeapPoll = -Infinity;
+let workerHeapMiB = null;
+function sampleWorkerHeap(now) {
+  if (now - lastHeapPoll >= 1000) {
+    lastHeapPoll = now;
+    const bytes = globalThis.performance?.memory?.usedJSHeapSize;
+    workerHeapMiB = Number.isFinite(bytes) ? bytes / 1048576 : null;
+  }
+  return workerHeapMiB;
+}
 // PERF-02 lane accounting window. The clockDiagnostics scalars already diff
 // across any two reads; a completed window adds the distribution facts (per-step
 // worker cost, measured wake cadence) that bare counters cannot carry. Samples
@@ -1226,6 +1236,7 @@ async function runLocalClockTick(force = false, explicitSteps = 0, continueAdmis
   // Only detail turns transmit clock diagnostics. Do no copying or timing
   // reads for a hand-only turn.
   if (replyDetail) reply.clockDiagnostics = {
+    workerHeapMiB: sampleWorkerHeap(now),
     active: localClock.active,
     scale: localClock.scale,
     accumulator: fixedClock.accumulator,

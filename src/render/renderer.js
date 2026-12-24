@@ -749,7 +749,7 @@ import {
   tableTravelSpeed,
 } from './tabletopPolicy.js';
 import { PRESENTATION_TIER } from '../world/activityClassification.js';
-import { getActivityFrame } from '../core/worldActivityManager.js';
+import { getRenderActivityFrame } from '../core/worldActivityManager.js';
 import { warmPaths } from './load/warmPaths.js';
 import {
   cruciblePlayerShipExemplarSpec,
@@ -2435,7 +2435,7 @@ function tailFrameMembraneSync() {
 }
 function tailActivityFrame() {
   const state = this.state;
-  publishActivityFrame(this, getActivityFrame(state));
+  publishActivityFrame(this, getRenderActivityFrame(state));
   this._activityFrameTick = Number.isInteger(state.tick) ? state.tick : -1;
   this._activityFrameIndexVersion = entityIndexVersion(state);
   this._activityFrameListLen = state.entityList?.length ?? -1;
@@ -24888,7 +24888,8 @@ export const render = {
       try {
         const drawRenderer = this.renderer;
         this._gpuFrameOrigin = gpuOrigin;
-        if (gpuOrigin) gpu.openGpuFrame(gpuOrigin);
+        if (gpuOrigin) gpu.openGpuFrame(gpuOrigin, this.state.ui?.docked ? 'station'
+          : this.state.mode !== 'flight' ? 'other' : this.state.run?.kind === 'survival' ? 'swarm' : 'adventure');
         const gpuQueryBegan = gpuTimingPolicy === 'frame-total' && gpu.begin('drawPreparedFrame', gpuOrigin);
         let gpuFrameSubmitted = false;
         try {
