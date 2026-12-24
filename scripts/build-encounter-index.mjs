@@ -16,6 +16,10 @@ const PRESENTATION_FIELDS = Object.freeze([
   'zoneTypes', 'anchorPoiId',
 ]);
 
+const catalogs = new Map([
+  ['lived.generated.js', { name: 'lived', order: 372 }],
+  ['ambient.js', { name: 'ambient', order: 902 }],
+]);
 const files = authoredFiles();
 const rendered = renderIndex(files);
 const renderedPresentation = await renderPresentationIndex(files);
@@ -52,21 +56,21 @@ function normalizeEol(text) {
 
 function authoredFiles() {
   return readdirSync(DIR, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && (MODULE_RE.test(entry.name) || entry.name === 'lived.generated.js'))
+    .filter((entry) => entry.isFile() && (MODULE_RE.test(entry.name) || catalogs.has(entry.name)))
     .map((entry) => entry.name)
     // Numeric order first so a four-digit block (1200-1299) appends after 901 instead of renumbering.
     .sort((a, b) => order(a) - order(b) || a.localeCompare(b, 'en'));
 }
 
-// One catalog occupies the original contiguous range 372–566.
-function order(name) { return name === 'lived.generated.js' ? 372 : parseInt(name, 10); }
+function order(name) { return catalogs.get(name)?.order ?? parseInt(name, 10); }
 
 function renderIndex(files) {
   const imports = [], names = [];
   for (const file of files) {
-    if (file === 'lived.generated.js') {
-      imports.push("import lived from './lived.generated.js';");
-      names.push('  ...lived,');
+    const catalog = catalogs.get(file);
+    if (catalog) {
+      imports.push(`import ${catalog.name} from './${file}';`);
+      names.push(`  ...${catalog.name},`);
     } else {
       const id = order(file);
       if (id >= 372 && id <= 566) throw new Error(file + ' overlaps the lived encounter catalog');
@@ -79,15 +83,17 @@ function renderIndex(files) {
     `// Browser ESM cannot enumerate directories; this deterministic import graph is the scan result.\n` +
     `import { buildEncounterCatalog } from './catalog.js';\n` +
     `${imports.join('\n')}\n\n` +
-    `export const ENCOUNTER_MODULES = Object.freeze([\n${names.join('\n')}\n]);\n` +
+    `export const ENCOUNTER_MODULES = Object.freeze([\n${names.join('\n')}\n].sort((a, b) => a.encounterOrder - b.encounterOrder));\n` +
     `export const ENCOUNTERS = buildEncounterCatalog(ENCOUNTER_MODULES);\n`;
 }
 
 async function renderPresentationIndex(files) {
   const moduleUrls = files.map((file) => pathToFileURL(join(DIR, file)).href);
   const inputs = await Promise.all(moduleUrls.map((url) => import(url)));
-  const authoredModules = inputs.flatMap((mod, i) => files[i] === 'lived.generated.js' ? mod.default : mod);
-  const { NAMED_CAPTAINS } = await import(pathToFileURL(join(ROOT, 'src/data/encounters.js')).href);
+  // Dedicated runtime modules interleave with the ambient scenes.
+  const authoredModules = inputs.flatMap((mod, i) => catalogs.has(files[i]) ? mod.default : mod)
+    .sort((a, b) => a.encounterOrder - b.encounterOrder);
+  const { NAMED_CAPTAINS } = await import(pathToFileURL(join(ROOT, 'src/data/encounterIdentity.js')).href);
   const encounters = {};
   const selfRegisteredEncounterIds = [];
   for (const module of authoredModules) {

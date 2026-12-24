@@ -1,18 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { renderLivedVignettes } from '../scripts/build-lived-vignettes.mjs';
+import { ENCOUNTER_MODULES } from '../src/data/encounters/index.generated.js';
 
 const root = new URL('../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 
-test('pure emitter exactly preserves the specialized Struck Bell module', () => {
-  const output = renderLivedVignettes();
-  assert.equal(output.get('925-scene-struck-bell.js'), read('src/data/encounters/925-scene-struck-bell.js'));
+test('Struck Bell keeps its authored order and runtime in the production catalog', async () => {
+  const scene = await import('../src/data/encounters/925-scene-struck-bell.js');
+  const entry = ENCOUNTER_MODULES.filter(row => row.encounterOrder === 925);
+  assert.equal(entry.length, 1);
+  assert.equal(entry[0].default === scene.default, true);
+  assert.equal(entry[0].runtime === scene.runtime, true);
 });
 
-test('Struck Bell emission binds the dedicated runtime rather than free choice settlement', () => {
-  const source = renderLivedVignettes().get('925-scene-struck-bell.js');
+test('Struck Bell binds the dedicated runtime rather than free choice settlement', () => {
+  const source = read('src/data/encounters/925-scene-struck-bell.js');
   assert.match(source, /import \{ createStruckBellRuntime \} from '\.\.\/\.\.\/systems\/struckBellRuntime\.js';/);
   assert.match(source, /export const runtime = createStruckBellRuntime\(spec\);/);
   assert.ok(!source.includes('compileVignette'));

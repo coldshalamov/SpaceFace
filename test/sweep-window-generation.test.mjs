@@ -1,22 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { renderLivedVignettes } from '../scripts/build-lived-vignettes.mjs';
+import { ENCOUNTER_MODULES } from '../src/data/encounters/index.generated.js';
 
 const root = new URL('../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 
-test('pure emitter exactly preserves the specialized Sweep Window module', () => {
-  const output = renderLivedVignettes();
-  assert.equal(output.get('922-scene-sweep-window.js'), read('src/data/encounters/922-scene-sweep-window.js'));
+test('Sweep Window keeps its authored order and runtime in the production catalog', async () => {
+  const scene = await import('../src/data/encounters/922-scene-sweep-window.js');
+  const entry = ENCOUNTER_MODULES.filter(row => row.encounterOrder === 922);
+  assert.equal(entry.length, 1);
+  assert.equal(entry[0].default === scene.default, true);
+  assert.equal(entry[0].runtime === scene.runtime, true);
 });
 
-test('Sweep Window emission keeps its earned receipt and runtime binding', () => {
-  const source = renderLivedVignettes().get('922-scene-sweep-window.js');
+test('Sweep Window keeps its earned receipt and runtime binding', async () => {
+  const source = read('src/data/encounters/922-scene-sweep-window.js');
   assert.match(source, /import \{ createSweepWindowRuntime \} from '\.\.\/\.\.\/systems\/sweepWindowRuntime\.js';/);
   assert.match(source, /export const runtime = createSweepWindowRuntime\(spec\);/);
-  assert.equal(source.split('The runner reached the far marker on your count. Crossing filed.').length - 1, 2);
-  assert.ok(!source.includes('The sweep read an empty lane.'));
+  const scene = await import('../src/data/encounters/922-scene-sweep-window.js');
+  const earned = 'The runner reached the far marker on your count. Crossing filed.';
+  assert.equal(scene.default.receipts.a, earned);
+  assert.equal(scene.spec.phases.find(row => row.id === 'say_a').line, earned);
 });
 
 test('sweepWindowRuntime stays executable behind the lazy full-registry boot boundary', async () => {

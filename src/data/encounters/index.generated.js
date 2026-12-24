@@ -101,29 +101,10 @@ import * as encounter704 from './704-claim-jump.js';
 import * as encounter705 from './705-the-nest.js';
 import * as encounter706 from './706-breaker-derby.js';
 import * as encounter901 from './901-last-argument.js';
-import * as encounter902 from './902-scene-fare-dodger-chase.js';
-import * as encounter903 from './903-scene-claim-jump-run.js';
-import * as encounter904 from './904-scene-manifest-stop-and-search.js';
-import * as encounter905 from './905-scene-press-gang-tow.js';
-import * as encounter906 from './906-scene-paperless-dash.js';
-import * as encounter907 from './907-scene-yard-tow.js';
-import * as encounter908 from './908-scene-fresh-wreck-vultures.js';
-import * as encounter909 from './909-scene-funeral-column.js';
-import * as encounter910 from './910-scene-fog-edge-wait.js';
-import * as encounter911 from './911-scene-lane-racers.js';
-import * as encounter912 from './912-scene-mail-through-crossfire.js';
+import ambient from './ambient.js';
 import * as encounter913 from './913-scene-pilgrim-lamp-walk.js';
-import * as encounter914 from './914-scene-refuel-hookup.js';
-import * as encounter915 from './915-scene-rescue-drill.js';
 import * as encounter916 from './916-scene-archive-record-tail.js';
-import * as encounter917 from './917-scene-fissure-haul-out.js';
-import * as encounter918 from './918-scene-scorched-convoy.js';
-import * as encounter919 from './919-scene-no-weapons-brawl.js';
-import * as encounter920 from './920-scene-wake-draft.js';
-import * as encounter921 from './921-scene-compost-run.js';
 import * as encounter922 from './922-scene-sweep-window.js';
-import * as encounter923 from './923-scene-dead-drop-lift.js';
-import * as encounter924 from './924-scene-flock-pass.js';
 import * as encounter925 from './925-scene-struck-bell.js';
 import * as encounter926 from './926-interlude-unknown-vessel.js';
 import * as encounter927 from './927-interlude-the-hand.js';
@@ -284,29 +265,10 @@ export const ENCOUNTER_MODULES = Object.freeze([
   encounter705,
   encounter706,
   encounter901,
-  encounter902,
-  encounter903,
-  encounter904,
-  encounter905,
-  encounter906,
-  encounter907,
-  encounter908,
-  encounter909,
-  encounter910,
-  encounter911,
-  encounter912,
+  ...ambient,
   encounter913,
-  encounter914,
-  encounter915,
   encounter916,
-  encounter917,
-  encounter918,
-  encounter919,
-  encounter920,
-  encounter921,
   encounter922,
-  encounter923,
-  encounter924,
   encounter925,
   encounter926,
   encounter927,
@@ -365,5 +327,5 @@ export const ENCOUNTER_MODULES = Object.freeze([
   encounter8304,
   encounter8305,
   encounter8306,
-]);
+].sort((a, b) => a.encounterOrder - b.encounterOrder));
 export const ENCOUNTERS = buildEncounterCatalog(ENCOUNTER_MODULES);

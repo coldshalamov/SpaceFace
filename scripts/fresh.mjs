@@ -95,7 +95,7 @@ export const products = [
     }),
   product('encounters', ['src/data/encounters/index.generated.js', 'src/data/encounters/presentation.generated.js'],
     'scripts/build-encounter-index.mjs', {
-      inputs: ['scripts/build-encounter-index.mjs', 'src/data/livedVignette.js', 'src/data/encounters/*.js'],
+      inputs: ['scripts/build-encounter-index.mjs', 'src/data/livedVignette.js', 'src/data/ambientScenes.js', 'src/data/encounterIdentity.js', 'src/data/encounters/*.js'],
       seconds: 6,
     }),
   product('flavor', ['src/data/flavor/index.generated.js'], 'scripts/build-flavor-index.mjs', {

@@ -365,7 +365,10 @@ No single announcer module. The owners:
 
 For a local encounter with its own cast and choices, edit the story in
 [`scripts/build-lived-vignettes.mjs`](../scripts/build-lived-vignettes.mjs).
-Orders 372–566 share [one runtime](../src/data/livedVignette.js). Keep existing actor slots and phase IDs stable for saves.
+Orders 372–566 share [one runtime](../src/data/livedVignette.js).
+For the 24 ambient scenes, edit [the cast, dialogue and outcomes](../src/data/ambientScenes.js).
+Orders 913, 916, 922 and 925 also have dedicated mechanics in their numbered modules under `src/data/encounters/`.
+Keep existing orders, actor slots and phase IDs stable for saves.
 Run `node scripts/build-lived-vignettes.mjs --write`, then `node scripts/build-encounter-index.mjs`.
 Check the path from hail to settlement with `npm test -- test/encounter-lazy-vignette.test.mjs`.
 
