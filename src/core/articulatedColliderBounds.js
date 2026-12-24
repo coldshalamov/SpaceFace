@@ -8,6 +8,13 @@ export function articulatedColliderRadius(rec) {
   return rec.collectorSweepRadius ?? measureColliderRadius(rec);
 }
 
+// Invalidate the parked broad phase at the same edge as the exact shape
+// bound. Unbound construction records have no solver table yet.
+export function invalidateColliderRadius(rec) {
+  rec.collectorSweepRadius = null;
+  rec.kinematics?.table?.invalidateRestingShape(rec);
+}
+
 // Keep native shape access and iterator setup off the cached read path.
 function measureColliderRadius(rec) {
   let bound = 0;

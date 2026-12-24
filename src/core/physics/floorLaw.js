@@ -10,6 +10,7 @@ import { FLOOR_LAW_LOOSE_TYPES } from '../../data/arenaFloorLaw.js';
 import { HAUL } from '../../data/haul.js';
 import { resolveCraftProportions } from '../craftProportions.js';
 import { globalToFrame } from '../coordinates.js';
+import { invalidateColliderRadius } from '../articulatedColliderBounds.js';
 import { wakeSleepingBody } from './sleepPolicy.js';
 import {
   yawFromRow, stageYaw, positive, finite, _vecWriteScratch, closePreStepSamples, invalidatePreStepYaw,
@@ -217,7 +218,7 @@ export class FloorLaw {
 
   setRecordKeel(rec, on, material) {
     // Floor transitions change the collider set without replacing the craft.
-    rec.collectorSweepRadius = null;
+    invalidateColliderRadius(rec);
     const R = this.owner.RAPIER;
     if (on) {
       const collider = this.owner.world.createCollider(

@@ -103,8 +103,7 @@ export class PhysicsBodyTable {
     this._sweepReach = new Float64Array(0);
     this._restAt = new Int32Array(0);
     this._restCount = 0;
-    this._sweepTick = -1;
-    this._sweepCount = 0;
+    this._sleepGridDirty = true;
     this._sleepGrid = null;
     this._acceptActive = handle => {
       const row = this._restingHandles.get(handle);
@@ -341,30 +340,17 @@ export class PhysicsBodyTable {
   // False only when no resting body's bounding circle can reach the box, so a native contact or
   // sweep query around it could not name a sleeper. An unknown pose or shape answers true.
   restingNear(x, z, halfX, halfZ, sweepTick, sweep = null) {
-    // During prediction sleepers can wake, but no new body can fall asleep.
-    // Share a frozen row index among the sweeps in this solve. Occasional
-    // queries, support checks outside the solve and small sets stay linear.
+    // A parked body keeps its position and shape until an explicit write.
+    // Wakes leave harmless stale cells (filtered below), so a whole volley
+    // can share the same grid, even when one launch wakes several targets.
     let count = this._restCount;
     let index = null;
-    // Radius lookups in a dense volley used to cross from typed positions
-    // into the body record once per candidate per shot. Reuse each numeric
-    // value for this prediction pass only. Articulation and keel changes are
-    // evaluated afresh next tick, and support checks outside it stay live.
-    if (sweepTick !== undefined && sweepTick !== this._sweepTick) {
-      this._sweepTick = sweepTick;
-      // The parked roster usually survives many solves. Revalidate it
-      // immediately on the next sweep instead of scanning it three times.
-      this._sweepCount = this._sleepGrid?.count === count ? 3 : 0;
-      this._sweepReach.fill(0);
-    }
     if (count >= 32 && sweepTick !== undefined) {
-      if (++this._sweepCount === 4) this._indexSleepers();
-      if (this._sweepCount >= 4) {
-        index = this._sleepGrid;
-        if (!Number.isFinite(index.reach + halfX + halfZ + x + z)) return true;
-        const dx = halfX + index.reach, dz = halfZ + index.reach;
-        count = index.grid.queryBounds(x - dx, z - dz, x + dx, z + dz, index.hits);
-      }
+      if (this._sleepGridDirty) this._indexSleepers();
+      index = this._sleepGrid;
+      if (!Number.isFinite(index.reach + halfX + halfZ + x + z)) return true;
+      const dx = halfX + index.reach, dz = halfZ + index.reach;
+      count = index.grid.queryBounds(x - dx, z - dz, x + dx, z + dz, index.hits);
     }
     for (let i = 0; i < count; i++) {
       const row = index ? index.rows[index.hits[i]] : this._restRows[i];
@@ -396,30 +382,33 @@ export class PhysicsBodyTable {
         xs: new Float32Array(cap), zs: new Float32Array(cap),
       };
     }
-    let reach = 0, rebuild = index.count !== n;
+    let reach = 0;
     for (let i = 0; i < n; i++) {
       const row = this._restRows[i];
       const x = this.poseX[row], z = this.poseZ[row];
       if (!this.poseKnown(row) || !(Math.abs(x) <= CSR_COORD_LIMIT && Math.abs(z) <= CSR_COORD_LIMIT)) {
         index.reach = Infinity;
-        index.count = 0;
+        this._sleepGridDirty = false;
         return;
       }
       index.rows[i] = row;
-      if (index.xs[i] !== x || index.zs[i] !== z) {
-        index.xs[i] = x;
-        index.zs[i] = z;
-        rebuild = true;
-      }
+      index.xs[i] = x;
+      index.zs[i] = z;
       const r = this._sweepReach[row] || (this._sweepReach[row] = articulatedColliderRadius(this.records[row]));
       reach = Math.max(reach, r);
     }
     // Pad the broad query only. The same per-row bound still decides admission.
     index.reach = reach + 1e-4;
-    // Cells map positions to input offsets only. Even row replacement
-    // and shape changes need no grid build if those positions survived.
-    if (rebuild) index.grid.build(index.xs, index.zs, n);
-    index.count = n;
+    index.grid.build(index.xs, index.zs, n);
+    this._sleepGridDirty = false;
+  }
+
+  // Keel and articulated collider changes need not replace the body.
+  invalidateRestingShape(rec) {
+    const row = rec._row;
+    if (this.records[row] !== rec || !this.resting(row)) return;
+    this._sweepReach[row] = 0;
+    this._sleepGridDirty = true;
   }
 
   bindSleepingCommands(inbox) {
@@ -432,6 +421,8 @@ export class PhysicsBodyTable {
     this._commandWakes = inbox;
     if (inbox) watchSleepingCommands(this.entities[row], inbox);
     this.flags[row] |= ROW_FLAG_RESTING;
+    this._sweepReach[row] = 0;
+    this._sleepGridDirty = true;
     this._restingHandles.set(this.handle[row], row);
     this._restAt[row] = this._restCount;
     this._restRows[this._restCount++] = row;
@@ -444,6 +435,7 @@ export class PhysicsBodyTable {
     if (!this.resting(row)) return;
     if (this._commandWakes) unwatchSleepingCommands(this.entities[row], this._commandWakes);
     this.flags[row] &= ~ROW_FLAG_RESTING;
+    if (this._sleepGrid && !Number.isFinite(this._sleepGrid.reach)) this._sleepGridDirty = true;
     this._restingHandles.delete(this.handle[row]);
     const last = this._restRows[--this._restCount];
     this._restRows[this._restAt[row]] = last;
@@ -492,12 +484,17 @@ export class PhysicsBodyTable {
   // ---- pose mirror ----
 
   setPose(row, x, z) {
+    const flags = this.flags[row];
+    if (flags & ROW_FLAG_RESTING) this._sleepGridDirty = true;
     this.poseX[row] = x;
     this.poseZ[row] = z;
-    this.flags[row] |= ROW_FLAG_POSE_KNOWN;
+    this.flags[row] = flags | ROW_FLAG_POSE_KNOWN;
   }
 
-  forgetPose(row) { this.flags[row] &= ~ROW_FLAG_POSE_KNOWN; }
+  forgetPose(row) {
+    if (this.resting(row)) this._sleepGridDirty = true;
+    this.flags[row] &= ~ROW_FLAG_POSE_KNOWN;
+  }
 
   poseKnown(row) { return (this.flags[row] & ROW_FLAG_POSE_KNOWN) !== 0; }
 

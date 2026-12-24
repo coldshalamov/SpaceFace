@@ -8,7 +8,7 @@ import {
   sweepCeresWorkfleetPrimitive,
 } from '../data/ceresWorkfleetArticulation.js';
 import { planarProxyObbHalfHeight } from './planarProxyGeometry.js';
-import { articulatedColliderRadius } from './articulatedColliderBounds.js';
+import { articulatedColliderRadius, invalidateColliderRadius } from './articulatedColliderBounds.js';
 
 const movingByManifest=new WeakMap();
 function movingFor(rec,role){const manifest=rec.entity.physicsBody.collisionProxyManifest;let found=movingByManifest.get(manifest);if(!found){found=ceresWorkfleetMovingPrimitives(role,manifest);movingByManifest.set(manifest,found);}return found;}
@@ -34,7 +34,7 @@ export function syncCeresWorkfleetColliders(rec, refreshSpine, RAPIER) {
   }
   rec.ceresWorkfleetFraction = fraction;
   rec.ceresWorkfleetRole = role;
-  rec.collectorSweepRadius = null;
+  invalidateColliderRadius(rec);
   rec.body.wakeUp();
   return true;
 }

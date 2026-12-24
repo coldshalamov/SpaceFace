@@ -1,3 +1,4 @@
+import { invalidateColliderRadius } from './articulatedColliderBounds.js';
 import { coincidentSpineForCollider } from './physics/bodyRecord.js';
 // Latch-only physical paddle motor; native contacts and accepted angles have one writer.
 import {LATCH_GEOMETRY as G} from '../data/latchNineGeometry.js';
@@ -52,7 +53,7 @@ export function stepLatchNative(owner,rec,dt,pairsForm=()=>true,refreshSpine){
   const p=latchPaddlePose(i,to),collider=rec.colliders[G.staticSlabs.length+i];
   collider.setTranslationWrtParent({x:p.x*e.radius,y:0,z:p.z*e.radius});collider.setRotationWrtParent(qYaw(p.angleDeg*Math.PI/180));
   b.angles[i]=to;if(refreshSpine)rec.coincidentSpines[G.staticSlabs.length+i]=refreshSpine(collider);
-  rec.collectorSweepRadius=null;rec.body.wakeUp();changed=true;
+  invalidateColliderRadius(rec);rec.body.wakeUp();changed=true;
  }
  return changed;
 }
