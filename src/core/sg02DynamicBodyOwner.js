@@ -199,7 +199,7 @@ function nativeBodyFailureContract(entity) {
 }
 
 export async function createSg02DynamicBodyOwner(options = {}) {
-  const RAPIER = options.RAPIER || await loadRapierCompat();
+  const RAPIER = options.RAPIER || await loadRapierCompatRuntime();
   return new Sg02DynamicBodyOwner(RAPIER, options);
 }
 
@@ -980,17 +980,15 @@ export class Sg02DynamicBodyOwner {
       return queuePhysicsImpulse(rec.entity, input.impulse, input);
     }
     if (recordBelongsToPriorLife(rec, rec.entity)) return false;
-    const protectedImpulse = prepareExternalPhysicsImpulse(rec.entity, input.impulse, { ...input, isPlayerTarget: rec.entity.isPlayer === true }, this._simTick);
-    if (!protectedImpulse || Math.hypot(protectedImpulse.x, protectedImpulse.z) === 0) return false;
-    const impulse = planeForceInto(protectedImpulse, _planeForceScratch);
-    const evidenceBefore = journalFor() ? bodyLinvel(rec.body) : null;
-    // PQ-137.11 C. A hit may not spin the player's hull (owner ruling; the player is already
-    // excluded from tumble and hitstun in tumbleStates.js / collisionConsequences.js). An impulse
-    // applied at a point OFF the centre of mass IS an angular impulse: measured 2026-09-05, one
-    // `weapon_hit` point impulse took the player from 0 to -13.48 rad/s in the Helios rope cell and
-    // from +3.15 to -6.19 rad/s at Lagrange — the entire spin in both runs, from a single hit.
-    // The LINEAR impulse is passed through in full: nothing is scaled, damped or clamped. Only the
-    // torque arm is dropped, and only for the player.
+    // Native ownership decides which hull is the player. Other targets need
+    // only the finite planar vector, with no evidence or budget copy.
+    const value = rec.entity.isPlayer === true
+      ? prepareExternalPhysicsImpulse(rec.entity, input.impulse, input, this._simTick)
+      : input.impulse;
+    const impulse = planeForceInto(value, _planeForceScratch);
+    if (!impulse.x && !impulse.z) return false;
+    const evidenceBefore = Number.isFinite(input.tick) && journalFor() ? bodyLinvel(rec.body) : null;
+    // Drop only the player's torque arm. The linear impulse is unchanged.
     if (recordTakesOffCentreImpulse(rec) && input.point && typeof rec.body.applyImpulseAtPoint === 'function') {
       const maxTorque = Number.isFinite(input.maxTorque) ? Math.max(0, input.maxTorque) : null;
       // A supplied global hit already locates the point. Read the native center
@@ -1715,10 +1713,12 @@ export class Sg02DynamicBodyOwner {
         recoil.settled = true;
         active.delete(rec);
         if (rec.body.isKinematic()) {
-          const rest = globalToFrame({ x: recoil.rest.x, z: recoil.rest.z }, this._frameOrigin);
+          const rest = globalToFrame(recoil.rest, this._frameOrigin, _vecWriteScratch);
+          rest.y = 0;
           this._sweepPosesCurrent = false;
-          setBodyTranslation(rec.body, { x: rest.x, y: 0, z: rest.z }, true);
-          setBodyLinvel(rec.body, { x: 0, y: 0, z: 0 }, true);
+          setBodyTranslation(rec.body, rest, true);
+          rest.x = rest.z = 0;
+          setBodyLinvel(rec.body, rest, true);
         }
         if (rec.entity.pos) { rec.entity.pos.x = recoil.rest.x; rec.entity.pos.z = recoil.rest.z; }
         if (rec.entity.vel) { rec.entity.vel.x = 0; rec.entity.vel.z = 0; }
@@ -1726,8 +1726,12 @@ export class Sg02DynamicBodyOwner {
       }
       recoil.settled = false;
       if (!rec.body.isKinematic()) setBodyType(rec.body, this.RAPIER.RigidBodyType.KinematicPositionBased, true);
-      const p = globalToFrame({ x: recoil.rest.x + recoil.x, z: recoil.rest.z + recoil.z }, this._frameOrigin);
-      setBodyNextKinematicTranslation(rec.body, { x: p.x, y: 0, z: p.z });
+      const p = _vecWriteScratch;
+      p.x = recoil.rest.x + recoil.x;
+      p.y = 0;
+      p.z = recoil.rest.z + recoil.z;
+      globalToFrame(p, this._frameOrigin, p);
+      setBodyNextKinematicTranslation(rec.body, p);
       const table = this._bodyTable;
       if (table.hasRestingRows) wakeSweptContacts(this, rec, p.x - table.poseX[rec._row], p.z - table.poseZ[rec._row]);
       moved.push(rec);
@@ -3186,7 +3190,7 @@ export class Sg02DynamicBodyOwner {
       }
       // S1: impulse provenance — a queued impulse moved this body, so it reads as "thrown"
       // for the bowling-pin rule inside the provenance window. Cost is one int per impulse.
-      if (Math.hypot(finite(impulse.x), finite(impulse.z)) > 0) rec._impulseStampTick = this.tick;
+      if (finite(impulse.x) || finite(impulse.z)) rec._impulseStampTick = this.tick;
       if (before) observeAppliedImpulse(rec.entity, before, bodyLinvel(rec.body), impulse.provenance, impulse.tick ?? this.tick, impulse.kind);
     }
     for (const impulse of command.torqueImpulses || []) {
@@ -3307,10 +3311,6 @@ export class Sg02DynamicBodyOwner {
       af.x, af.y, af.z, at.x, at.y, at.z, this.mode,
     );
   }
-}
-
-async function loadRapierCompat() {
-  return loadRapierCompatRuntime();
 }
 
 function worldPoint(source, fallback = zero3()) {

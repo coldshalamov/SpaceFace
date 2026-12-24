@@ -359,14 +359,14 @@ function createBatchIO(X) {
     }
   }
 
-  function nextTranslation(world, handle, v) {
-    X.rawrigidbodyset_rbSetNextKinematicTranslation(rawBodySetPtr(world), handle, v.x, v.y, v.z);
+  function setVelocity(world, handle, v, wake, angular) {
+    setScratch(v.x, v.y, v.z);
+    const set = rawBodySetPtr(world);
+    if (angular) rbSetAngvel(set, handle, scratch, wake);
+    else rbSetLinvel(set, handle, scratch, wake);
   }
-  function nextRotation(world, handle, q) {
-    X.rawrigidbodyset_rbSetNextKinematicRotation(rawBodySetPtr(world), handle, q.x, q.y, q.z, q.w);
-  }
-  return Object.freeze({ readPlanar, readRow, writePlanar, addPlaneForce, addYawTorque, impulse, velocityAtPoint,
-    maxForceDirection, queryPair, sweepHits, translationInto, ballProbe, nextTranslation, nextRotation, direct, scratchPtr: scratch });
+  return Object.freeze({ readPlanar, readRow, readBodyAt, writePlanar, addPlaneForce, addYawTorque, impulse, velocityAtPoint,
+    maxForceDirection, queryPair, sweepHits, translationInto, ballProbe, setVelocity, direct, scratchPtr: scratch });
 }
 
 // Allocate one vector and one rotation, compare the payload read from memory against the raw
@@ -392,35 +392,35 @@ function layoutMatches(X, view, payload) {
 }
 
 // Single operations share the same raw boundary as the table passes.
-const singleHandle = new Float64Array(1);
 const singleData = new Float64Array(PLANAR_STRIDE);
 function singleIO(body) {
   const binding = BODY_SET.get(body.rawSet);
   if (!binding) throw new Error('rapierBodyIO: body has no registered world');
-  singleHandle[0] = body.handle;
   return binding;
 }
 function singleRead(body, mask, offset, rotation = false) {
   const { world, io } = singleIO(body);
-  io.readRow(world, singleHandle, 0, singleData, mask);
+  io.readBodyAt(rawBodySetPtr(world), body.handle, singleData, 0, mask);
   const value = { x: singleData[offset], y: singleData[offset + 1], z: singleData[offset + 2] };
   if (rotation) value.w = singleData[offset + 3];
   return value;
-}
-function singleWrite(body, value, mask, offset, wake, rotation = false) {
-  const { world, io } = singleIO(body);
-  singleData[offset] = value.x; singleData[offset + 1] = value.y; singleData[offset + 2] = value.z;
-  if (rotation) singleData[offset + 3] = value.w;
-  io.writePlanar(world, singleHandle, 1, singleData, mask, wake);
 }
 export function bodyTranslation(body) { return singleRead(body, BODY_TRANSLATION, PLANAR_TX); }
 export function bodyRotation(body) { return singleRead(body, BODY_ROTATION, PLANAR_QX, true); }
 export function bodyLinvel(body) { return singleRead(body, BODY_LINVEL, PLANAR_VX); }
 export function bodyAngvel(body) { return singleRead(body, BODY_ANGVEL, PLANAR_WX); }
-export function setBodyTranslation(body, v, wake) { singleWrite(body, v, BODY_TRANSLATION, PLANAR_TX, wake); }
-export function setBodyRotation(body, v, wake) { singleWrite(body, v, BODY_ROTATION, PLANAR_QX, wake, true); }
-export function setBodyLinvel(body, v, wake) { singleWrite(body, v, BODY_LINVEL, PLANAR_VX, wake); }
-export function setBodyAngvel(body, v, wake) { singleWrite(body, v, BODY_ANGVEL, PLANAR_WX, wake); }
+// Pose setters take scalars already. Velocity setters borrow the same
+// scratch vector as batch writes. Neither needs a synthetic one-row batch.
+export function setBodyTranslation(body, v, wake = true) { body.rawSet.rbSetTranslation(body.handle, v.x, v.y, v.z, wake); }
+export function setBodyRotation(body, q, wake = true) { body.rawSet.rbSetRotation(body.handle, q.x, q.y, q.z, q.w, wake); }
+export function setBodyLinvel(body, v, wake = true) {
+  const { world, io } = singleIO(body);
+  io.setVelocity(world, body.handle, v, wake, false);
+}
+export function setBodyAngvel(body, v, wake = true) {
+  const { world, io } = singleIO(body);
+  io.setVelocity(world, body.handle, v, wake, true);
+}
 export function applyBodyImpulse(body, impulse, wake, point = null) {
   const binding = BODY_SET.get(body.rawSet);
   if (binding) binding.io.impulse(binding.world, body.handle, impulse, wake, point);
@@ -432,8 +432,7 @@ export function bodyVelocityAtPoint(body, point, out) {
   return binding ? binding.io.velocityAtPoint(binding.world, body.handle, point, out) : body.velocityAtPoint(point);
 }
 export function setBodyNextKinematicTranslation(body, v) {
-  const { world, io } = singleIO(body);
-  io.nextTranslation(world, body.handle, v);
+  body.rawSet.rbSetNextKinematicTranslation(body.handle, v.x, v.y, v.z);
 }
 export function setBodyType(body, type, wake) { body.setBodyType(type, wake); }
 export function wakeBody(body) { body.wakeUp(); }
