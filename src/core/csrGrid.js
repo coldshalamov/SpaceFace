@@ -1,5 +1,6 @@
 // One stable counting sort for moving bodies, resident cover and the AI ship view.
 export const CSR_COORD_LIMIT = 1e8;
+const INVALID_CELL = -2147483648; // below any signed cell coordinate
 
 function finite(v, d = 0) { return Number.isFinite(v) ? v : d; }
 
@@ -36,8 +37,9 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
 
   function grow(next) {
     cap = Math.max(next, cap * 2);
-    const e = new Int32Array(cap); e.set(entries); entries = e;
-    const c = new Int32Array(cap); c.set(cellOf); cellOf = c;
+    // A grow only happens at build, which rewrites both columns completely.
+    entries = new Int32Array(cap);
+    cellOf = new Int32Array(cap);
   }
 
   function build(px, pz, count) {
@@ -55,12 +57,13 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     for (let i = 0; i < n; i++) {
       const x = px[i]; const z = pz[i];
       if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > CSR_COORD_LIMIT || Math.abs(z) > CSR_COORD_LIMIT) {
-        cellOf[i] = -1;
+        cellOf[i] = INVALID_CELL;
         continue;
       }
-      cellOf[i] = 0;
-      const cx = Math.floor(x / cell);
-      const cz = Math.floor(z / cell);
+      // Keep both cell coordinates until their relative key is known.
+      // Scatter rewrites entries after the counting pass has consumed them.
+      const cx = entries[i] = Math.floor(x / cell);
+      const cz = cellOf[i] = Math.floor(z / cell);
       if (cx < loX) loX = cx;
       if (cx > hiX) hiX = cx;
       if (cz < loZ) loZ = cz;
@@ -90,9 +93,9 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     }
     counts.fill(0, 0, cells);
     for (let i = 0; i < n; i++) {
-      if (cellOf[i] === -1) continue;
-      const cx = Math.floor(px[i] / cell) - minX;
-      const cz = Math.floor(pz[i] / cell) - minZ;
+      if (cellOf[i] === INVALID_CELL) continue;
+      const cx = entries[i] - minX;
+      const cz = cellOf[i] - minZ;
       const key = cz * width + cx;
       const c = sparse ? sparseSlot(key, true) : key;
       cellOf[i] = c;
@@ -103,14 +106,14 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     for (let c = 0; c < cells; c++) {
       starts[c] = sum;
       sum += counts[c];
+      counts[c] = starts[c];
     }
     starts[cells] = sum;
-    // counts becomes the write cursor; entries receive rows in stable input order.
-    counts.fill(0, 0, cells);
+    // counts now holds the next absolute write offset for each cell.
     for (let i = 0; i < n; i++) {
       const c = cellOf[i];
       if (c < 0) continue;
-      entries[starts[c] + counts[c]++] = i;
+      entries[counts[c]++] = i;
     }
   }
 
@@ -142,6 +145,9 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     // Adjacent dense cells occupy a single range in the counting sort.
     // Read two offsets per strip, including all empty cells between them.
     const span = right - left + 1;
+    if (left === 0 && top === 0 && span === width && bottom + 1 === height) {
+      return appendCells(0, out, 0, x, z, r2, sparse ? occupied : width * height);
+    }
     if (!sparse) {
       for (let cz = top; cz <= bottom && count < out.length; cz++) {
         count = appendCells(cz * width + left, out, count, x, z, r2, span);

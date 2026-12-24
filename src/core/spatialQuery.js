@@ -215,7 +215,7 @@ function buildGrid(state, snapshotMovers) {
     query.cover = createLayer();
     query.cover.members = new Set();
     query.spawned = new Set();
-    query.byOffset = [];
+    query.byOffset = { slots: [], words: new Int32Array(0) };
     query.request = {};
     // Pending perf counters; core flushes them into state.perfRuntime once per step.
     query.counts = { builds: 0, rebuilds: 0, coverRebuilds: 0, refits: 0, queries: 0, candidates: 0 };
@@ -384,15 +384,21 @@ function compareBodies(a, b) {
   return compareStableIds(a.id, b.id);
 }
 
-// A whole wing can see most of a wave. Scatter contiguous ids into reusable
-// slots instead of comparison sorting hundreds of contacts every fixed step.
-// Sparse sector ids, mixed keys and duplicates keep the stable general order.
-function orderBodies(out, slots) {
-  // Short projectile and steering queries usually have only two or three
-  // numeric ids. Insert in place without allocating a sort work array.
-  if (out.length <= 8) {
-    for (let i = 0; i < out.length; i++) if (!Number.isFinite(out[i].id)) return out.sort(compareBodies);
-    for (let i = 1; i < out.length; i++) {
+// Numeric ids dominate flight. A sparse span still only needs one occupancy
+// word per 32 ids. Non-numeric ids and duplicates retain the stable general sort.
+function orderBodies(out, scratch) {
+  const n = out.length;
+  let lo = Infinity, hi = -Infinity, sorted = true;
+  for (let i = 0; i < n; i++) {
+    const id = out[i].id;
+    if (!Number.isSafeInteger(id)) return out.sort(compareBodies);
+    if (id < lo) lo = id;
+    if (id < hi) sorted = false;
+    else hi = id;
+  }
+  if (sorted) return out;
+  if (n <= 20) {
+    for (let i = 1; i < n; i++) {
       const body = out[i];
       let j = i;
       while (j && out[j - 1].id > body.id) { out[j] = out[j - 1]; j--; }
@@ -400,27 +406,35 @@ function orderBodies(out, slots) {
     }
     return out;
   }
-  if (out.length < 48) return out.sort(compareBodies);
-  let lo = Infinity, hi = -Infinity;
-  for (let i = 0; i < out.length; i++) {
-    const id = out[i].id;
-    if (!Number.isSafeInteger(id)) return out.sort(compareBodies);
-    if (id < lo) lo = id;
-    if (id > hi) hi = id;
-    if (hi - lo > out.length * 4) return out.sort(compareBodies);
-  }
   const span = hi - lo + 1;
-  for (let i = 0; i < out.length; i++) {
+  if (span > n * 128 || span > 65536) return out.sort(compareBodies);
+  const wordCount = (span + 31) >>> 5;
+  if (scratch.words.length < wordCount) {
+    const capacity = Math.max(wordCount, scratch.words.length * 2, 8);
+    scratch.words = new Int32Array(capacity);
+    scratch.slots = new Array(capacity * 32).fill(null);
+  }
+  const { slots, words } = scratch;
+  for (let i = 0; i < n; i++) {
     const slot = out[i].id - lo;
     if (slots[slot]) {
       slots.fill(null, 0, span);
+      words.fill(0, 0, wordCount);
       return out.sort(compareBodies);
     }
     slots[slot] = out[i];
+    words[slot >>> 5] |= 1 << slot;
   }
-  for (let i = 0, j = 0; i < span; i++) {
-    if (slots[i]) out[j++] = slots[i];
-    slots[i] = null;
+  for (let w = 0, j = 0; w < wordCount; w++) {
+    let bits = words[w];
+    if (!bits) continue;
+    words[w] = 0;
+    do {
+      const slot = w * 32 + 31 - Math.clz32(bits & -bits);
+      out[j++] = slots[slot];
+      slots[slot] = null;
+      bits &= bits - 1;
+    } while (bits);
   }
   return out;
 }
@@ -457,20 +471,23 @@ function appendCandidate(body, dressing, request, out) {
 }
 
 function gatherLayer(query, layer, request, out) {
-  if (!layer.rows.length) return;
-  const { grid, rows, hits, exceptions, exceptional, originX, originZ } = layer;
   const { mask, radius, left, right, top, bottom } = request;
+  const cover = query.cover;
+  // Resident dressing is a suffix of cover. Entity-only queries can skip
+  // whole dressing-only sectors, including their oversized exception rows.
+  const limit = layer === cover && !(mask & DRESSING) ? cover.entityCount : layer.rows.length;
+  if (!limit) return;
+  const { grid, rows, hits, exceptions, exceptional, originX, originZ } = layer;
   if ((mask & COLLISION_RADIUS) && layer.skinsPending) fitPhysicalSkins(layer);
   const pad = radius + layer.displacement +
     (mask & SOLID ? layer.maxRadius : mask & FOOTPRINT ? layer.maxBodyRadius : 0);
   const count = grid.queryBounds(left - originX - pad, top - originZ - pad,
     right - originX + pad, bottom - originZ + pad, hits);
-  const cover = query.cover;
   const checkCover = layer !== cover && cover.roster !== query.binnedCover;
   const checkSpawns = layer !== cover && (query.spawned.size || query.shots.spawned.size);
   for (let i = 0; i < count + exceptions.length; i++) {
     const row = i < count ? hits[i] : exceptions[i - count];
-    if (i < count && (row >= rows.length || exceptional[row])) continue;
+    if (row >= limit || (i < count && exceptional[row])) continue;
     const body = rows[row];
     if (checkCover && cover.members.has(body)) continue;
     if (checkSpawns && (body.type === 'projectile' ? query.shots : query).spawned.has(body)) continue;
@@ -510,12 +527,6 @@ export function queryStepObstacles(state, pos, radius, out) {
 
 function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0) {
   const before = out.length;
-  gatherInto(query, pos, radius, out, mask, end, stepS);
-  query.counts.queries++;
-  query.counts.candidates += out.length - before;
-}
-
-function gatherInto(query, pos, radius, out, mask, end, stepS) {
   const request = query.request;
   request.mask = mask;
   request.radius = radius;
@@ -538,6 +549,8 @@ function gatherInto(query, pos, radius, out, mask, end, stepS) {
   if (includeShots) for (const body of query.shots.spawned) {
     if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
   }
+  query.counts.queries++;
+  query.counts.candidates += out.length - before;
 }
 
 // Nearby is a broad phase. Keep a body's authored footprint even when its

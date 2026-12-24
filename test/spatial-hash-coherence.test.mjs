@@ -251,6 +251,22 @@ test('step grid ordering stays stable across rebuild history', () => {
   assert.deepEqual(ids(q(state, 192, 32, 160)), [1, 2]);
 });
 
+test('numeric ordering spans empty words and survives same-tick duplicate IDs and slot reuse', () => {
+  const moving = Array.from({ length: 80 }, (_, i) => body(5000 - 63 * i, 5, 7));
+  const fixed = body(moving[26].id, 6, 7);
+  const state = stateFor(moving, [fixed]);
+  buildStepSpatialQuery(state);
+  const out = [];
+  const ordered = rows => [...rows].sort((a, b) => a.id - b.id);
+  const read = () => q(state, 0, 0, 20, out);
+  assert.deepEqual(read(), ordered([...moving, fixed]), 'equal ids preserve moving then fixed order');
+  fixed.alive = false;
+  assert.deepEqual(read(), ordered(moving), 'the duplicate fallback leaves no occupied slots');
+  moving[2].alive = false;
+  moving[12].pos.x = 50;
+  assert.deepEqual(read(), ordered(moving.filter(e => e.alive && e.pos.x < 20)));
+});
+
 test('overlapping queries stay exact per request; no superset leaks between radii', () => {
   const moving = body(1, 24, 20);
   const cargo = body('cargo', 23, 20);
