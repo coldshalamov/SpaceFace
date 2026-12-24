@@ -103,6 +103,18 @@ export function normalizeActivity(value, fallback = null) {
   return activity;
 }
 
+function forcedExit(ai) {
+  return !!ai && (ai.forceFlee === true || ai.fsm === 'flee');
+}
+
+// Steering needs the flight order alone. Read the same mutable kind directly
+// without constructing a complete order or normalizing its route and anchor.
+export function hasFleeOrder(ai) {
+  const activity = ai?.activity;
+  return forcedExit(ai) || (activity != null && typeof activity === 'object'
+    && String(activity.kind) === ActivityKind.FLEE);
+}
+
 /**
  * Resolve the activity the live tactical stack must obey. Morale and outcome systems can order an
  * immediate flight before the authored encounter activity record is rewritten; that transient
@@ -110,8 +122,7 @@ export function normalizeActivity(value, fallback = null) {
  */
 export function effectiveActivityForAI(ai) {
   const activity = normalizeActivity(ai && ai.activity);
-  const forcedFlee = !!(ai && (ai.forceFlee === true || ai.fsm === 'flee'));
-  if (!forcedFlee) return activity;
+  if (!forcedExit(ai)) return activity;
   return normalizeActivity({
     ...(activity || {}),
     kind: ActivityKind.FLEE,

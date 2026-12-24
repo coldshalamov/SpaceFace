@@ -41,13 +41,17 @@ export function favorOpenShoulder(rec, danger) {
  * 90° score (Fray's dot clamp); a positive width leaks a little interest to the sides so a masked
  * straight line still leaves a sensible detour. Max-combined, so terms never sum into overshoot.
  */
-export function writeInterest(map, dx, dz, weight, width = 0.15) {
-  if (!(weight > 0)) return;
+export function writeInterest(map, dx, dz, weight, width = 0.15, replace = false) {
+  if (!(weight > 0)) {
+    if (replace) clearMap(map);
+    return;
+  }
   for (let i = 0; i < CONTEXT_SLOTS; i++) {
     const dot = SLOT_X[i] * dx + SLOT_Z[i] * dz;
     const v = (dot > 0 ? dot : 0) * (1 - width) + ((dot + 1) * 0.5) * width;
     const w = v * weight;
-    if (w > map[i]) map[i] = w;
+    if (replace) map[i] = w > 0 ? w : 0;
+    else if (w > map[i]) map[i] = w;
   }
 }
 
@@ -113,10 +117,10 @@ export function chooseDirection(interest, danger, out, slack = 0.08) {
   // One read per slot per pass: the maps are rewritten by the caller only
   // between decisions, never during this call (no writes or callbacks here),
   // so the cached slot values below are the same bits the maps hold.
-  let minDanger = Infinity;
+  let minDanger = Infinity, safest = 0;
   for (let i = 0; i < CONTEXT_SLOTS; i++) {
     const di = danger[i];
-    if (di < minDanger) minDanger = di;
+    if (di < minDanger) { minDanger = di; safest = i; }
   }
   const cut = minDanger + slack;
   let best = -1;
@@ -131,12 +135,7 @@ export function chooseDirection(interest, danger, out, slack = 0.08) {
   }
   let ic = best >= 0 ? interest[best] : 0;
   if (best < 0 || !(ic > 1e-4)) {
-    let safest = 0;
-    let safestDanger = danger[0];
-    for (let i = 1; i < CONTEXT_SLOTS; i++) {
-      const di = danger[i];
-      if (di < safestDanger) { safest = i; safestDanger = di; }
-    }
+    const safestDanger = danger[safest];
     if (best < 0 || safestDanger + slack < bestDanger) {
       best = safest; bestDanger = safestDanger; ic = interest[best];
     }
