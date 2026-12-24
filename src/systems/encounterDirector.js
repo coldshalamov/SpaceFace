@@ -148,6 +148,7 @@ import {
   ambientJettisonUnderPressure,
   ambientPickupCollected,
   ambientRaiderDestroyed,
+  isAmbientPredationRaider,
   clearAmbientPredationBinding,
   releaseBoundRaiderForRetaliation,
   updateAmbientPredation,
@@ -349,6 +350,7 @@ export const encounterDirector = {
     this.helpers = ctx.helpers || (ctx.helpers = {});
     this.registry = ctx.registry || null;
     this._saveRestoring = false;
+    this._predationPorts = null;
     this._freightCustodyRebindPasses = 0;
     ensureDirectorState(this.state);
     // Serializer/rollback reads must not resolve encounters or mutate the live ledger.
@@ -551,7 +553,7 @@ export const encounterDirector = {
    * this seam only supplies the event surface and the physical cargo-pod spawn helper.
    */
   _ambientPredationCtx() {
-    return {
+    return this._predationPorts ??= {
       emit: (name, payload) => {
         // Ambient stalks publish encounter:ambientPredationTelegraph. The telegraph
         // path (authored motion and the rest of the convoy contract) listens for
@@ -564,8 +566,6 @@ export const encounterDirector = {
         }
         this.emit(name, payload);
       },
-      docked: isDocked(this.state),
-      firstHaulProtectionActive: firstHaulProtectionActive(this.state),
       spawnCargoPod: (s, spec) => spawnJettisonedCargoPod(s, spec, this.helpers),
       removeEntity: (id, opts) => (
         this.helpers && typeof this.helpers.removeEntity === 'function'
@@ -606,7 +606,12 @@ export const encounterDirector = {
     // Restore ordering is not guaranteed — never evaluate or sweep mid-rebuild.
     if (this._saveRestoring) return;
     try {
-      updateAmbientPredation(state, this._ambientPredationCtx());
+      // Only the pairing evaluator needs a snapshot of travel and mission state.
+      updateAmbientPredation(state, {
+        ...this._ambientPredationCtx(),
+        docked: isDocked(this.state),
+        firstHaulProtectionActive: firstHaulProtectionActive(this.state),
+      });
     } catch (err) {
       dedupWarn('encounterDirector/ambient-predation-tick', '[encounterDirector] ambient predation tick failed', err);
     }
@@ -624,7 +629,7 @@ export const encounterDirector = {
     const entities = this.state && this.state.entities;
     const entity = targetId != null && entities && typeof entities.get === 'function'
       ? entities.get(targetId) : null;
-    if (!entity || entity.alive === false) return false;
+    if (!entity || entity.alive === false || entity.data?.predationRole !== 'raider') return false;
     try {
       const ctx = this._ambientPredationCtx();
       if (accelerateBoundRaiderEscape(this.state, entity, attackerId, ctx)) return true;
@@ -2529,20 +2534,18 @@ export const encounterDirector = {
     if (!record || record.terminal) return this.clearOpenFreightCustody(record && record.custodyId);
     const envelope = buildPersistedFreightCustodyEnvelope(live, record, this.now());
     if (!envelope) return false;
-    const envelopes = normalizePersistedFreightCustodies(dir.stats.openFreightCustodies)
-      .filter((candidate) => candidate.custodyId !== envelope.custodyId);
-    envelopes.push(envelope);
-    dir.stats.openFreightCustodies = envelopes.slice(-FREIGHT_CUSTODY_SAVE_CAP);
+    dir.stats.openFreightCustodies = normalizePersistedFreightCustodies(dir.stats.openFreightCustodies, envelope);
     return true;
   },
 
   clearOpenFreightCustody(custodyId) {
     if (typeof custodyId !== 'string' || !custodyId) return false;
     const dir = ensureDirectorState(this.state);
-    const before = normalizePersistedFreightCustodies(dir.stats.openFreightCustodies);
-    const after = before.filter((candidate) => candidate.custodyId !== custodyId);
-    dir.stats.openFreightCustodies = after;
-    return after.length !== before.length;
+    const rows = normalizePersistedFreightCustodies(dir.stats.openFreightCustodies);
+    const index = rows.findIndex((row) => row.custodyId === custodyId);
+    if (index !== -1) rows.splice(index, 1);
+    dir.stats.openFreightCustodies = rows;
+    return index !== -1;
   },
 
   retireFreightPickup(entity, reason) {
@@ -2968,6 +2971,17 @@ export const encounterDirector = {
 
   // ═══ EVENT ROUTING ════════════════════════════════════════════════════════════════════════════
 
+  // Killed hulls can linger. Clear combat watches both on death and on
+  // removal, so recycled IDs never inherit the previous occupant's history.
+  _retireCombatActor(dir, id, entity) {
+    if (dir.pursuitWatch) delete dir.pursuitWatch[id];
+    if (entity?.alive === false && (entity.data?.ai?.stolenLoot || isAmbientPredationRaider(entity))) {
+      ambientRaiderDestroyed(this.state, entity, this._ambientPredationCtx());
+    }
+    if (dir.patrolIntervened) delete dir.patrolIntervened[id];
+    if (dir.playerDealtDamageAt) delete dir.playerDealtDamageAt[id];
+  },
+
   _onEntityGone(p) {
     const id = p && p.id;
     if (id == null) return;
@@ -2976,67 +2990,23 @@ export const encounterDirector = {
     const liveOccupant = this.state && this.state.entities && this.state.entities.get
       ? this.state.entities.get(id) : null;
     if (p.entity && liveOccupant && liveOccupant !== p.entity) return;
-    const dir = ensureDirectorState(this.state);
-    // Entity ids recycle through freeIds — a stale pursuit row would leak onto the next hull.
-    if (dir.pursuitWatch) delete dir.pursuitWatch[id];
-    // A KILLED ambient raider drops its secured loot as ordinary residue and frees the hauler.
-    // The payload's own entity ref is the identity authority here — entity:destroyed queues
-    // AFTER the map delete, so an id lookup comes back empty or (worse) finds a recycled
-    // occupant. Storage, not death: a far-shelf row shares the entity's ai bag by reference
-    // ('virtualize'), a demoted sector's durable record clones it before despawn
-    // (worldRecordId stamped at capture), and a save wipe is tearing the world down. On any of
-    // those, respilling dumps unreachable pods AND erases the stored ledger — the durable
-    // authority already conserves the cargo. Only a dead hull with no stored owner drops.
-    const goneRaider = (p && p.entity)
-      || (this.state.entities && this.state.entities.get ? this.state.entities.get(id) : null);
-    const stored = this._saveRestoring
-      || (p && p.reason === 'virtualize')
-      || !!(goneRaider && goneRaider.data && goneRaider.data.worldRecordId != null);
-    if (!stored && goneRaider && goneRaider.alive === false) {
-      ambientRaiderDestroyed(this.state, goneRaider, this._ambientPredationCtx());
-    }
-    if (dir.patrolIntervened) delete dir.patrolIntervened[id];
-    if (dir.playerDealtDamageAt) delete dir.playerDealtDamageAt[id];
-    // The active-spawn index answers the squad question in O(1) — every rec.ids push
-    // indexes, every removal drops, so a miss is provably absent. A stale-looking row
-    // (map hit, rec missing or ids lacking the entity) falls back to the original walk.
-    const squadId = dir.activeMembership ? dir.activeMembership[id] : null;
-    if (squadId != null) {
-      const rec = dir.active[squadId];
-      const idx = rec ? rec.ids.indexOf(id) : -1;
-      if (rec && idx !== -1) {
-        delete dir.activeMembership[id];
-        rec.ids.splice(idx, 1);
-        const budget = this.helpers && this.helpers.spawnBudget;
-        if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(squadId, 1);
-        if (!rec.ids.length) delete dir.active[squadId];
-      } else {
-        for (const sid of Object.keys(dir.active)) {
-          const row = dir.active[sid];
-          const rowIdx = row.ids.indexOf(id);
-          if (rowIdx === -1) continue;
-          delete dir.activeMembership[id];
-          row.ids.splice(rowIdx, 1);
-          const budget = this.helpers && this.helpers.spawnBudget;
-          if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(sid, 1);
-          if (!row.ids.length) delete dir.active[sid];
-          break;
-        }
-      }
-    }
+    const dir = encounterRoster(this.state);
+    // Shelving shares the AI bag and demotion snapshots it. Neither is a
+    // death, so leave secured freight with its durable owner on either path.
+    const entity = p.entity || liveOccupant;
+    const stored = this._saveRestoring || p.reason === 'virtualize' || entity?.data?.worldRecordId != null;
+    this._retireCombatActor(dir, id, stored ? null : entity);
+    releaseActiveMember(dir, id, this.helpers?.spawnBudget);
     // Cache wrecks resolve their salvage-signal encounter when stripped/destroyed. Rows
     // whose script probes a data key (cacheId/sourceId) are not covered by the id
     // membership map — when any such row exists (or the map answer looks stale), run
     // the original full walk verbatim.
-    const probeRows = Number.isFinite(dir.scriptProbeRows) ? dir.scriptProbeRows : 0;
-    const memberLiveId = dir.squadMembership ? dir.squadMembership[id] : null;
-    const memberLive = memberLiveId != null ? dir.live[memberLiveId] : null;
-    const memberHit = !!(memberLive && memberLive.ids.indexOf(id) !== -1);
-    if (probeRows > 0 || (memberLiveId != null && !memberHit)) {
+    const memberLive = indexedSquad(dir, id);
+    if (dir.scriptProbeRows > 0 || (dir.squadMembership[id] != null && !memberLive)) {
       for (const lid of Object.keys(dir.live)) {
         this._noteLiveGone(dir, dir.live[lid], id, p);
       }
-    } else if (memberHit) {
+    } else if (memberLive) {
       this._noteLiveGone(dir, memberLive, id, p);
     }
   },
@@ -3066,17 +3036,8 @@ export const encounterDirector = {
 
   _onEntityKilled(p) {
     if (!p || p.id == null) return;
-    const dir = ensureDirectorState(this.state);
-    // Killed hulls may linger as wreck entities — drop pursuit bookkeeping at death, not at
-    // removal, so a recycled id never inherits a resolved row.
-    if (dir.pursuitWatch) delete dir.pursuitWatch[p.id];
-    const killedRaider = (this.state.entities && this.state.entities.get
-      ? this.state.entities.get(p.id) : null) || p.entity || null;
-    if (killedRaider && killedRaider.alive === false) {
-      ambientRaiderDestroyed(this.state, killedRaider, this._ambientPredationCtx());
-    }
-    if (dir.patrolIntervened) delete dir.patrolIntervened[p.id];
-    if (dir.playerDealtDamageAt) delete dir.playerDealtDamageAt[p.id];
+    const dir = encounterRoster(this.state);
+    this._retireCombatActor(dir, p.id, this.state.entities?.get?.(p.id) || p.entity);
     const byPlayer = p.killerId != null && p.killerId === this.state.playerId;
     const externalCaptainId = dir.externalNamed && dir.externalNamed[p.id];
     if (externalCaptainId) {
@@ -3118,34 +3079,16 @@ export const encounterDirector = {
         named.kills = (named.kills || 0) + 1;
       }
     }
-    let handled = null;
-    // squadMembership answers the squad question in O(1); the walk below stays as the cold path
-    // for rows minted before the index (or lost to a stale save).
-    const memberLiveId = dir.squadMembership[p.id];
-    const memberLive = memberLiveId != null ? dir.live[memberLiveId] : null;
-    if (memberLive && memberLive.roles && memberLive.roles[p.id] !== undefined
-      && memberLive.ids.includes(p.id)) {
-      handled = memberLive;
-      this._scriptEvent(memberLive, 'squadKill', {
-        id: p.id, role: memberLive.roles[p.id], byPlayer, killerId: p.killerId,
+    const handled = squadForEvent(dir, p.id, true);
+    if (handled) {
+      this._scriptEvent(handled, 'squadKill', {
+        id: p.id, role: handled.roles[p.id], byPlayer, killerId: p.killerId,
         pos: p.pos ? { x: p.pos.x, z: p.pos.z } : null,
       });
-    } else {
-      for (const lid of Object.keys(dir.live)) {
-        const live = dir.live[lid];
-        const role = live.roles[p.id];
-        if (role !== undefined && live.ids.includes(p.id)) {
-          handled = live;
-          this._scriptEvent(live, 'squadKill', {
-            id: p.id, role, byPlayer, killerId: p.killerId,
-            pos: p.pos ? { x: p.pos.x, z: p.pos.z } : null,
-          });
-          break;
-        }
-      }
+      this._onRaidEscortDown(handled, p);
+      return;
     }
-    if (handled) this._onRaidEscortDown(handled, p);
-    if (handled || !byPlayer) return;
+    if (!byPlayer) return;
     // A player kill OUTSIDE any encounter squad, near a convoy → potential guard credit.
     for (const lid of Object.keys(dir.live)) {
       const live = dir.live[lid];
@@ -3197,7 +3140,7 @@ export const encounterDirector = {
 
   _onCombatDamage(p) {
     if (!p || p.attackerId == null) return;
-    const dir = ensureDirectorState(this.state);
+    const dir = encounterRoster(this.state);
     const now = this.now();
     // A raider still holding stolen freight sheds some of it under fire — pursuit pressure
     // knocks loot loose piecemeal (ambient ledger or the bound raid's secured one alike). Only a
@@ -3220,23 +3163,10 @@ export const encounterDirector = {
       // bookkeeping so the retaliation fields exist when scripts/authority read — or, while the
       // raider still holds its take, the SF-055 wounded-cargo escape accelerates off the shooter.
       this._releasePredationRaiderForRetaliation(p.targetId, p.attackerId);
-      // squadMembership answers the squad question in O(1) — the same contract the kill/gone
-      // routes use. A miss or stale row (script-pushed roster ids are never indexed) falls
-      // back to the original walk verbatim.
-      const memberLiveId = p.targetId != null && dir.squadMembership ? dir.squadMembership[p.targetId] : null;
-      const memberLive = memberLiveId != null ? dir.live[memberLiveId] : null;
-      if (memberLive && memberLive.ids.includes(p.targetId)) {
-        memberLive.lastPlayerExchangeAt = now;   // the player is fighting this encounter
-        this._scriptEvent(memberLive, 'playerHitSquad', p);
-        return;
-      }
-      for (const lid of Object.keys(dir.live)) {
-        const live = dir.live[lid];
-        if (p.targetId != null && live.ids.includes(p.targetId)) {
-          live.lastPlayerExchangeAt = now;   // the player is fighting this encounter
-          this._scriptEvent(live, 'playerHitSquad', p);
-          return;
-        }
+      const live = squadForEvent(dir, p.targetId);
+      if (live) {
+        live.lastPlayerExchangeAt = now;
+        this._scriptEvent(live, 'playerHitSquad', p);
       }
       return;
     }
@@ -3245,9 +3175,8 @@ export const encounterDirector = {
     if (p.targetId != null && p.targetId === this.state.playerId) {
       // Indexed attacker: its one owning encounter is the stamp target. A miss or stale row
       // keeps the original stamp-every-container walk below.
-      const attackerLiveId = dir.squadMembership ? dir.squadMembership[p.attackerId] : null;
-      const attackerLive = attackerLiveId != null ? dir.live[attackerLiveId] : null;
-      if (attackerLive && attackerLive.ids.includes(p.attackerId)) {
+      const attackerLive = indexedSquad(dir, p.attackerId);
+      if (attackerLive) {
         attackerLive.lastPlayerExchangeAt = now;
       } else {
         for (const lid of Object.keys(dir.live)) {
@@ -3260,7 +3189,7 @@ export const encounterDirector = {
   },
 
   _watchHarassDamage(p) {
-    const dir = ensureDirectorState(this.state);
+    const dir = encounterRoster(this.state);
     const watch = dir.harassWatch || (dir.harassWatch = {});
     const key = String(p.attackerId);
     const now = this.now();
@@ -3276,8 +3205,9 @@ export const encounterDirector = {
       row = watch[key] = { attackerId: p.attackerId, firstAt: now, lastAt: now, total: 0, ring: [] };
     }
     row.lastAt = now;
-    row.total += Math.max(0, Number(p.amount) || 0);
-    row.ring.push({ t: now, amt: Math.max(0, Number(p.amount) || 0) });
+    const amt = Math.max(0, Number(p.amount) || 0);
+    row.total += amt;
+    row.ring.push({ t: now, amt });
     while (row.ring.length && now - row.ring[0].t > HARASS_TTK_WINDOW_S * 2) row.ring.shift();
   },
 
@@ -3410,31 +3340,19 @@ export const encounterDirector = {
       if (ent.type !== 'ship' && ent.type !== 'drone') continue;
       if (ent.team === 0 || ent.team === 2) continue;
 
-      const ai = ent.data && ent.data.ai;
-      const combat = ent.data && ent.data.combat;
-      const isTargetingPlayer = (combat && combat.targetId === state.playerId)
-        || (ai && ai.targetId === state.playerId);
-      const isHostile = isTargetingPlayer || isHostileForAI(state, ent, player);
-      if (!isHostile) continue;
-
       const pos = ent.pos || { x: 0, z: 0 };
-      const dx = pos.x - ppos.x;
-      const dz = pos.z - ppos.z;
-      const d2 = dx * dx + dz * dz;
-
-      if (d2 > PURSUIT_RADIUS_SQ) {
-        if (watch[ent.id]) delete watch[ent.id];
-        continue;
-      }
-
-      // Check if player dealt damage to this hostile recently
-      const lastPlayerDmg = dir.playerDealtDamageAt && dir.playerDealtDamageAt[ent.id];
-      if (lastPlayerDmg != null && now - lastPlayerDmg < 45) {
-        if (watch[ent.id]) watch[ent.id].firstAt = now;
-        continue;
-      }
-
+      const dx = pos.x - ppos.x, dz = pos.z - ppos.z;
+      const outside = dx * dx + dz * dz > PURSUIT_RADIUS_SQ;
+      const lastDamage = dir.playerDealtDamageAt?.[ent.id];
+      const trading = lastDamage != null && now - lastDamage < 45;
       let row = watch[ent.id];
+      // An existing hostile's clock needs clearing or resetting. A distant
+      // stranger or an active exchange cannot open a new clock at all.
+      if (!row && (outside || trading)) continue;
+      if (ent.data?.combat?.targetId !== state.playerId && ent.data?.ai?.targetId !== state.playerId
+          && !isHostileForAI(state, ent, player)) continue;
+      if (outside) { delete watch[ent.id]; continue; }
+      if (trading) { row.firstAt = now; continue; }
       if (!row) {
         row = watch[ent.id] = {
           hostileId: ent.id,
@@ -3453,7 +3371,8 @@ export const encounterDirector = {
 
     pursuitRows.length = 0;
     // Prune stale tracking rows
-    for (const id of Object.keys(watch)) {
+    for (const id in watch) {
+      if (!Object.hasOwn(watch, id)) continue;
       const row = watch[id];
       const ent = entities.get(row.hostileId);
       if (!ent || ent.alive === false || now - row.lastAt > 30) {
@@ -3602,7 +3521,7 @@ export const encounterDirector = {
   },
 
   _routeToScript(scriptName, eventName, payload) {
-    const dir = ensureDirectorState(this.state);
+    const dir = encounterRoster(this.state);
     for (const lid of Object.keys(dir.live)) {
       const live = dir.live[lid];
       if (live.script === scriptName) this._scriptEvent(live, eventName, payload);
@@ -3610,7 +3529,7 @@ export const encounterDirector = {
   },
 
   _routeToSelfRegistered(eventName, payload) {
-    const dir = ensureDirectorState(this.state);
+    const dir = encounterRoster(this.state);
     for (const live of Object.values(dir.live)) {
       if (SELF_REGISTERED_RUNTIME_BY_ID.has(live.shapeId)) this._scriptEvent(live, eventName, payload);
     }
@@ -3828,7 +3747,7 @@ export const encounterDirector = {
   },
 
   _springCeresActivityAmbushOnPrey() {
-    const dir = ensureDirectorState(this.state);
+    const dir = encounterRoster(this.state);
     const live = dir.live[CERES_ACTIVITY_AMBUSH_ENCOUNTER_ID];
     if (!live || live.phase !== 'offer') return;
     if (!(live.data && live.data.ceresActivityAmbush === true)) return;
@@ -4683,69 +4602,36 @@ function freightPickupPhysicalSpec(commodityId, qty) {
 
 function buildPersistedFreightCustodyEnvelope(live, record, savedAt = null) {
   if (!live || !live.data || !record) return null;
-  const data = live.data;
-  const predation = live.plan && live.plan.predation || {};
+  // The normalizer picks every persisted field explicitly. The transient
+  // encounter can be read directly without another partial copy of its schema.
   return normalizePersistedFreightCustodyEnvelope({
     version: FREIGHT_CUSTODY_SAVE_VERSION,
     custodyId: record.custodyId,
     encounterId: live.id,
     savedAt,
-    live: {
-      shapeId: live.shapeId,
-      script: live.script,
-      sectorId: live.sectorId,
-      zoneId: live.zoneId,
-      zoneName: live.zoneName,
-      factionId: live.factionId,
-      squadId: live.squadId,
-      anchor: live.anchor,
-      zoneRadius: live.zoneRadius,
-      phase: live.phase,
-      startedAt: live.startedAt,
-      deadlineAt: live.deadlineAt,
-      vars: live.vars,
-      plan: {
-        variantKind: live.plan && live.plan.variantKind,
-        predation,
-      },
-      data: {
-        end: data.end,
-        destId: data.destId,
-        destName: data.destName,
-        cargoId: data.cargoId,
-        perHauler: data.perHauler,
-        initialHaulerCount: data.initialHaulerCount,
-        initialCargoUnits: data.initialCargoUnits,
-        freightManifest: data.freightManifest,
-        robbed: data.robbed,
-        lossKillerId: data.lossKillerId,
-        guardKills: data.guardKills,
-        noticed: data.noticed,
-        freightCarrierRecovered: data.freightCarrierRecovered,
-        freightCarrierArrived: data.freightCarrierArrived,
-        predationStatus: data.predationStatus,
-        predationEndReason: data.predationEndReason,
-        predationTargetIdentityKey: data.predationTargetIdentityKey,
-        predationRaiderIdentityKey: data.predationRaiderIdentityKey,
-        convoyStance: data.convoyStance,
-        offerDeadlineAt: data.offerDeadlineAt,
-      },
-    },
+    live,
     record,
   });
 }
 
-function normalizePersistedFreightCustodies(value) {
-  if (!Array.isArray(value)) return [];
+function normalizePersistedFreightCustodies(value, replacement = null) {
+  if (!Array.isArray(value) || !value.length) return replacement ? [replacement] : [];
   const out = [];
   const seen = new Set();
-  for (const raw of value.slice(-FREIGHT_CUSTODY_SAVE_CAP * 2)) {
+  // An ensured ledger already fits the cap. Skip the outgoing envelope
+  // before rebuilding its entire manifest and every loose pod.
+  if (replacement) seen.add(replacement.custodyId);
+  for (let i = Math.max(0, value.length - FREIGHT_CUSTODY_SAVE_CAP * 2); i < value.length; i++) {
+    const raw = value[i];
+    const id = boundedFreightString(raw?.custodyId);
+    if (!id || seen.has(id)) continue;
     const envelope = normalizePersistedFreightCustodyEnvelope(raw);
-    if (!envelope || seen.has(envelope.custodyId)) continue;
-    seen.add(envelope.custodyId);
+    if (!envelope) continue;
+    seen.add(id);
     out.push(envelope);
   }
-  return out.slice(-FREIGHT_CUSTODY_SAVE_CAP);
+  if (replacement) out.push(replacement);
+  return out.length > FREIGHT_CUSTODY_SAVE_CAP ? out.slice(-FREIGHT_CUSTODY_SAVE_CAP) : out;
 }
 
 function normalizePersistedFreightCustodyEnvelope(raw) {
@@ -4762,44 +4648,6 @@ function normalizePersistedFreightCustodyEnvelope(raw) {
     || boundedFreightString(recordRaw.encounterId) !== encounterId
     || recordRaw.terminal === true) return null;
 
-  const pods = [];
-  const rawPods = Array.isArray(recordRaw.pods) ? recordRaw.pods : [];
-  if (rawPods.length > FREIGHT_CUSTODY_POD_SAVE_CAP) return null;
-  const podIdentities = new Set();
-  for (const rawPod of rawPods) {
-    if (!rawPod || typeof rawPod !== 'object') return null;
-    const podIdentity = boundedFreightString(rawPod.podIdentity);
-    const status = boundedFreightString(rawPod.status);
-    const qty = nonnegativeFreightInt(rawPod.qty);
-    if (!podIdentity || podIdentities.has(podIdentity) || qty <= 0
-      || !['live', 'player_collected', 'raider_secured', 'lost'].includes(status)) return null;
-    podIdentities.add(podIdentity);
-    pods.push({
-      podIdentity,
-      entityId: rawPod.entityId == null ? null : rawPod.entityId,
-      podIndex: nonnegativeFreightInt(rawPod.podIndex),
-      instanceSeq: nonnegativeFreightInt(rawPod.instanceSeq),
-      qty,
-      status,
-      cause: boundedFreightString(rawPod.cause),
-      custodySourceKind: boundedFreightString(rawPod.custodySourceKind),
-      sourceCustodianStableId: boundedFreightString(rawPod.sourceCustodianStableId),
-    });
-  }
-
-  const initialQty = nonnegativeFreightInt(recordRaw.initialQty);
-  const carrierQty = nonnegativeFreightInt(recordRaw.carrierQty);
-  const playerCollectedQty = nonnegativeFreightInt(recordRaw.playerCollectedQty);
-  const raiderSecuredQty = nonnegativeFreightInt(recordRaw.raiderSecuredQty);
-  const stationRecoveredQty = nonnegativeFreightInt(recordRaw.stationRecoveredQty);
-  const deliveredQty = nonnegativeFreightInt(recordRaw.deliveredQty);
-  const lostQty = nonnegativeFreightInt(recordRaw.lostQty);
-  const livePodQty = pods.reduce((sum, pod) => sum + (pod.status === 'live' ? pod.qty : 0), 0);
-  const securedPodQty = pods.reduce((sum, pod) => sum + (pod.status === 'raider_secured' ? pod.qty : 0), 0);
-  if (initialQty <= 0 || raiderSecuredQty !== securedPodQty
-    || carrierQty + livePodQty + playerCollectedQty + raiderSecuredQty
-      + stationRecoveredQty + deliveredQty + lostQty !== initialQty) return null;
-
   const manifestId = boundedFreightString(recordRaw.manifestId);
   const freighterKey = boundedFreightString(recordRaw.freighterKey);
   const commodityId = boundedFreightString(recordRaw.commodityId);
@@ -4813,18 +4661,53 @@ function normalizePersistedFreightCustodyEnvelope(raw) {
   const legalOwnerStableId = boundedFreightString(recordRaw.legalOwnerStableId)
     || (legalOwnerKind === 'civilian' ? freighterKey : null);
   const legalOwnerFactionId = boundedFreightString(recordRaw.legalOwnerFactionId);
-  for (const pod of pods) {
-    if (pod.custodySourceKind == null) {
-      pod.custodySourceKind = inferFreightPodCustodySource(pod.cause, legalOwnerKind);
-    } else if (!['lawful_carrier', 'hostile_raider', 'other_carrier'].includes(pod.custodySourceKind)) {
-      pod.custodySourceKind = 'other_carrier'; // malformed provenance can never create a crime
+
+  let livePodQty = 0, securedPodQty = 0;
+  const pods = [];
+  const rawPods = Array.isArray(recordRaw.pods) ? recordRaw.pods : [];
+  if (rawPods.length > FREIGHT_CUSTODY_POD_SAVE_CAP) return null;
+  const podIdentities = new Set();
+  for (const rawPod of rawPods) {
+    if (!rawPod || typeof rawPod !== 'object') return null;
+    const podIdentity = boundedFreightString(rawPod.podIdentity);
+    const status = boundedFreightString(rawPod.status);
+    const qty = nonnegativeFreightInt(rawPod.qty);
+    if (!podIdentity || podIdentities.has(podIdentity) || qty <= 0
+      || !['live', 'player_collected', 'raider_secured', 'lost'].includes(status)) return null;
+    podIdentities.add(podIdentity);
+    if (status === 'live') livePodQty += qty;
+    if (status === 'raider_secured') securedPodQty += qty;
+    const cause = boundedFreightString(rawPod.cause);
+    let custodySourceKind = boundedFreightString(rawPod.custodySourceKind);
+    if (custodySourceKind == null) custodySourceKind = inferFreightPodCustodySource(cause, legalOwnerKind);
+    else if (!['lawful_carrier', 'hostile_raider', 'other_carrier'].includes(custodySourceKind)) {
+      custodySourceKind = 'other_carrier'; // malformed provenance cannot create a crime
     }
-    if (!pod.sourceCustodianStableId) {
-      pod.sourceCustodianStableId = pod.custodySourceKind === 'hostile_raider'
-        ? raiderIdentityKey
-        : carrierIdentityKey;
-    }
+    pods.push({
+      podIdentity,
+      entityId: rawPod.entityId == null ? null : rawPod.entityId,
+      podIndex: nonnegativeFreightInt(rawPod.podIndex),
+      instanceSeq: nonnegativeFreightInt(rawPod.instanceSeq),
+      qty,
+      status,
+      cause,
+      custodySourceKind,
+      sourceCustodianStableId: boundedFreightString(rawPod.sourceCustodianStableId)
+        || (custodySourceKind === 'hostile_raider' ? raiderIdentityKey : carrierIdentityKey),
+    });
   }
+
+  const initialQty = nonnegativeFreightInt(recordRaw.initialQty);
+  const carrierQty = nonnegativeFreightInt(recordRaw.carrierQty);
+  const playerCollectedQty = nonnegativeFreightInt(recordRaw.playerCollectedQty);
+  const raiderSecuredQty = nonnegativeFreightInt(recordRaw.raiderSecuredQty);
+  const stationRecoveredQty = nonnegativeFreightInt(recordRaw.stationRecoveredQty);
+  const deliveredQty = nonnegativeFreightInt(recordRaw.deliveredQty);
+  const lostQty = nonnegativeFreightInt(recordRaw.lostQty);
+  if (initialQty <= 0 || raiderSecuredQty !== securedPodQty
+    || carrierQty + livePodQty + playerCollectedQty + raiderSecuredQty
+      + stationRecoveredQty + deliveredQty + lostQty !== initialQty) return null;
+
   const predationRaw = liveRaw.plan && liveRaw.plan.predation && typeof liveRaw.plan.predation === 'object'
     ? liveRaw.plan.predation
     : {};
@@ -5178,7 +5061,7 @@ function persistedFreightCarrierBinding(entity) {
 // The map holds plain ids rather than live refs: it serializes like any other director row, and a
 // recycled entity id cannot claim a stale row because every drop compares before deleting.
 function indexSquadMember(dir, live, id) {
-  if (!dir.squadMembership || typeof dir.squadMembership !== 'object' || Array.isArray(dir.squadMembership)) {
+  if (!isDirectorMap(dir.squadMembership)) {
     dir.squadMembership = {};
   }
   dir.squadMembership[id] = live.id;
@@ -5200,7 +5083,7 @@ function dropLiveSquadMembership(dir, live) {
 // entityId -> squadId for the active-spawn ledger: the same coverage contract as
 // squadMembership, only for dir.active rec.ids (every push indexes, every removal drops).
 function indexActiveMember(dir, live, id) {
-  if (!dir.activeMembership || typeof dir.activeMembership !== 'object' || Array.isArray(dir.activeMembership)) {
+  if (!isDirectorMap(dir.activeMembership)) {
     dir.activeMembership = {};
   }
   dir.activeMembership[id] = live.squadId;
@@ -5295,16 +5178,73 @@ function stampLivePropsDespawn(state, live, now, afterS, overwrite) {
   }
 }
 
+function isDirectorMap(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+// Damage and removal can arrive hundreds of times between calendar updates.
+// These routes only need the live indexes. The director clock and save/load
+// boundaries repair durable ledgers, as does the first event on a fresh run.
+function encounterRoster(state) {
+  const dir = state.encounterDirector;
+  return Number.isFinite(dir?._lastUpdateNow) && Number.isFinite(dir.scriptProbeRows)
+    && isDirectorMap(dir.squadMembership) && isDirectorMap(dir.activeMembership)
+    && isDirectorMap(dir.active) && isDirectorMap(dir.live)
+    && isDirectorMap(dir.named) && isDirectorMap(dir.externalNamed)
+    ? dir : ensureDirectorState(state);
+}
+
+function indexedSquad(dir, id) {
+  const key = dir.squadMembership[id];
+  const live = key != null && dir.live[key];
+  return live && live.ids.includes(id) ? live : null;
+}
+
+// Scripts may attach an actor directly. Preserve first-match order on
+// an index miss, with a role required only for a squad kill.
+function squadForEvent(dir, id, needsRole = false) {
+  if (id == null) return null;
+  const indexed = indexedSquad(dir, id);
+  if (indexed && (!needsRole || indexed.roles?.[id] !== undefined)) return indexed;
+  for (const lid in dir.live) {
+    if (!Object.hasOwn(dir.live, lid)) continue;
+    const live = dir.live[lid];
+    if (needsRole && live.roles?.[id] === undefined) continue;
+    if (live.ids.includes(id)) return live;
+  }
+  return null;
+}
+
+function releaseActiveMember(dir, id, budget) {
+  let squadId = dir.activeMembership[id];
+  if (squadId == null) return;
+  let row = dir.active[squadId];
+  let index = row ? row.ids.indexOf(id) : -1;
+  if (index === -1) {
+    // A stale index can point at a disbanded or reassigned squad.
+    for (const key of Object.keys(dir.active)) {
+      row = dir.active[key];
+      index = row.ids.indexOf(id);
+      if (index !== -1) { squadId = key; break; }
+    }
+    if (index === -1) return;
+  }
+  delete dir.activeMembership[id];
+  row.ids.splice(index, 1);
+  if (typeof budget?.releaseSome === 'function') budget.releaseSome(squadId, 1);
+  if (!row.ids.length) delete dir.active[squadId];
+}
+
 function ensureDirectorState(state) {
-  if (!state.encounterDirector || typeof state.encounterDirector !== 'object' || Array.isArray(state.encounterDirector)) {
+  if (!isDirectorMap(state.encounterDirector)) {
     state.encounterDirector = freshState();
   }
   const d = state.encounterDirector;
   if (!Array.isArray(d.pending)) d.pending = [];
-  if (!d.active || typeof d.active !== 'object' || Array.isArray(d.active)) d.active = {};
-  if (!d.live || typeof d.live !== 'object' || Array.isArray(d.live)) d.live = {};
-  if (!d.squadMembership || typeof d.squadMembership !== 'object' || Array.isArray(d.squadMembership)) d.squadMembership = {};
-  if (!d.activeMembership || typeof d.activeMembership !== 'object' || Array.isArray(d.activeMembership)) {
+  if (!isDirectorMap(d.active)) d.active = {};
+  if (!isDirectorMap(d.live)) d.live = {};
+  if (!isDirectorMap(d.squadMembership)) d.squadMembership = {};
+  if (!isDirectorMap(d.activeMembership)) {
     const map = {};
     for (const squadId of Object.keys(d.active)) {
       const rec = d.active[squadId];
@@ -5332,14 +5272,14 @@ function ensureDirectorState(state) {
   if (d.noise.tow !== undefined && !Number.isFinite(d.noise.tow)) d.noise.tow = 0;
   // C11/C12 durable ledgers are created lazily; a malformed one is dropped, never trusted.
   if (d.stats && d.stats.deniableClauses != null
-    && (typeof d.stats.deniableClauses !== 'object' || Array.isArray(d.stats.deniableClauses))) {
+    && !isDirectorMap(d.stats.deniableClauses)) {
     delete d.stats.deniableClauses;
   }
   // C11 follow-ups: the fence-aftermath ring is lazy too. A malformed ledger is dropped; a sound
   // one is re-sanitized (bad rows vanish, an emptied ledger removes its key entirely).
   if (d.stats && d.stats.deniableAftermath != null) {
     const am = d.stats.deniableAftermath;
-    if (typeof am !== 'object' || Array.isArray(am) || !Array.isArray(am.seeds)) {
+    if (!isDirectorMap(am) || !Array.isArray(am.seeds)) {
       delete d.stats.deniableAftermath;
     } else {
       const rows = am.seeds.map(sanitizeDeniableSeed).filter(Boolean);
@@ -5354,16 +5294,19 @@ function ensureDirectorState(state) {
     else delete d.stats.fences;
   }
   if (d.stats && d.stats.scarcityRumored != null
-    && (typeof d.stats.scarcityRumored !== 'object' || Array.isArray(d.stats.scarcityRumored))) {
+    && !isDirectorMap(d.stats.scarcityRumored)) {
     delete d.stats.scarcityRumored;
   }
   if (!Array.isArray(d.window)) d.window = [];
   if (!d.cooldowns || typeof d.cooldowns !== 'object') d.cooldowns = {};
-  if (!d.named || typeof d.named !== 'object' || Array.isArray(d.named)) d.named = {};
-  if (!d.externalNamed || typeof d.externalNamed !== 'object' || Array.isArray(d.externalNamed)) d.externalNamed = {};
+  if (!isDirectorMap(d.named)) d.named = {};
+  if (!isDirectorMap(d.externalNamed)) d.externalNamed = {};
   if (!Array.isArray(d.receipts)) d.receipts = [];
   if (!d.stats || typeof d.stats !== 'object') d.stats = { fired: 0, resolved: 0, fizzled: 0 };
-  d.stats.appliedFreightLossIds = normalizeAppliedFreightLossIds(d.stats.appliedFreightLossIds, 64);
+  // Reuse an empty ledger on quiet reads.
+  if (!Array.isArray(d.stats.appliedFreightLossIds) || d.stats.appliedFreightLossIds.length) {
+    d.stats.appliedFreightLossIds = normalizeAppliedFreightLossIds(d.stats.appliedFreightLossIds, 64);
+  }
   if (!Array.isArray(d.stats.openFreightCustodies)) d.stats.openFreightCustodies = [];
   if (d.stats.openFreightCustodies.length > FREIGHT_CUSTODY_SAVE_CAP) {
     d.stats.openFreightCustodies = d.stats.openFreightCustodies.slice(-FREIGHT_CUSTODY_SAVE_CAP);
@@ -5377,7 +5320,7 @@ function ensureDirectorState(state) {
   if (!Number.isFinite(d.lastAmbientAt)) d.lastAmbientAt = -1e9;
   if (!Number.isFinite(d.lastMajorAt)) d.lastMajorAt = -1e9;
   if (!Number.isFinite(d.lastEndAt)) d.lastEndAt = -1e9;
-  if (!d.ambientPredation || typeof d.ambientPredation !== 'object' || Array.isArray(d.ambientPredation)) {
+  if (!isDirectorMap(d.ambientPredation)) {
     d.ambientPredation = { nextEvalAt: -Infinity, seq: 0 };
   }
   if (!Number.isFinite(d.ambientPredation.nextEvalAt)) d.ambientPredation.nextEvalAt = -Infinity;
@@ -5392,23 +5335,17 @@ function ensureDirectorState(state) {
   if (!Number.isFinite(d._lastUpdateNow)) {
     d._lastUpdateNow = Number.isFinite(state.simTime) ? state.simTime : 0;
   }
-  if (d.sessionRhythm != null && (typeof d.sessionRhythm !== 'object' || Array.isArray(d.sessionRhythm)
+  if (d.sessionRhythm != null && (!isDirectorMap(d.sessionRhythm)
     || !SESSION_RHYTHM_PHASES.includes(d.sessionRhythm.phase))) {
     d.sessionRhythm = null;
   }
   if (!Array.isArray(d.escalationSeeds)) d.escalationSeeds = [];
   const savedLedger = Array.isArray(d.stats.escalationLedger) ? d.stats.escalationLedger : null;
   if (d.escalationSeeds.length === 0 && savedLedger && savedLedger.length) {
-    d.escalationSeeds = savedLedger.map(sanitizeEscalationSeed).filter(Boolean);
+    d.escalationSeeds = escalationRows(savedLedger);
   }
-  // Perf: sanitize once and persist the same sanitized rows. ensureDirectorState runs several
-  // times per director pass, and persistEscalationLedger used to re-run the identical
-  // map/filter/slice over the array this line had just sanitized (sanitize is idempotent, so
-  // the rows it produced were content-equal — only the second allocation tree was wasted).
-  const sanitizedSeeds = d.escalationSeeds.map(sanitizeEscalationSeed).filter(Boolean)
-    .slice(-ESCALATION_SEED_CAP);
-  d.escalationSeeds = sanitizedSeeds;
-  if (sanitizedSeeds.length) d.stats.escalationLedger = sanitizedSeeds.slice();
+  if (d.escalationSeeds.length) d.escalationSeeds = escalationRows(d.escalationSeeds, ESCALATION_SEED_CAP);
+  if (d.escalationSeeds.length) d.stats.escalationLedger = d.escalationSeeds.slice();
   else delete d.stats.escalationLedger;
   ensureNamed(d);
   return d;
@@ -5421,7 +5358,7 @@ function ensureDirectorState(state) {
 // is the lane's own presentation spacing, so dust fills only legacy-idle pumps.
 function dustSeenMap(dir) {
   if (!dir.stats || typeof dir.stats !== 'object') dir.stats = {};
-  if (!dir.stats.dustSeen || typeof dir.stats.dustSeen !== 'object' || Array.isArray(dir.stats.dustSeen)) {
+  if (!isDirectorMap(dir.stats.dustSeen)) {
     dir.stats.dustSeen = {};
   }
   return dir.stats.dustSeen;
@@ -5429,7 +5366,7 @@ function dustSeenMap(dir) {
 
 function dustRotationMap(dir) {
   if (!dir.stats || typeof dir.stats !== 'object') dir.stats = {};
-  if (!dir.stats.dustRotation || typeof dir.stats.dustRotation !== 'object' || Array.isArray(dir.stats.dustRotation)) {
+  if (!isDirectorMap(dir.stats.dustRotation)) {
     dir.stats.dustRotation = {};
   }
   return dir.stats.dustRotation;
@@ -5854,17 +5791,24 @@ function sanitizeEscalationSeed(raw) {
   };
 }
 
+function escalationRows(source, cap = Infinity) {
+  const rows = [];
+  for (const seed of source) {
+    const row = sanitizeEscalationSeed(seed);
+    if (row) rows.push(row);
+  }
+  return rows.length > cap ? rows.slice(-cap) : rows;
+}
+
 function persistEscalationLedger(dir) {
-  if (!dir || !dir.stats) return;
-  const rows = (dir.escalationSeeds || []).map(sanitizeEscalationSeed).filter(Boolean)
-    .slice(-ESCALATION_SEED_CAP);
-  if (rows.length) dir.stats.escalationLedger = rows;
+  if (!dir?.stats) return;
+  const rows = dir.escalationSeeds?.length && escalationRows(dir.escalationSeeds, ESCALATION_SEED_CAP);
+  if (rows?.length) dir.stats.escalationLedger = rows;
   else delete dir.stats.escalationLedger;
 }
 
 export function publicEscalationSeed(seed) {
-  const row = sanitizeEscalationSeed(seed);
-  return row ? { ...row, place: { ...row.place } } : null;
+  return sanitizeEscalationSeed(seed);
 }
 
 export function escalationSeedsOf(stateOrDir) {
@@ -5878,21 +5822,12 @@ export function escalationSeedsOf(stateOrDir) {
       && Array.isArray(stateOrDir.encounterDirector.stats.escalationLedger)
       && stateOrDir.encounterDirector.stats.escalationLedger)
     || [];
-  const rows = direct || nested || stats;
-  return rows.map(sanitizeEscalationSeed).filter(Boolean);
+  return escalationRows(direct || nested || stats);
 }
 
 export function citedEscalationSeeds(stateOrDir) {
-  return escalationSeedsOf(stateOrDir).filter((seed) => (
-    seed
-    && seed.playerAct !== false
-    && ESCALATION_CAUSES.includes(seed.cause)
-    && ESCALATION_BEATS.includes(seed.beat)
-    && seed.place
-    && Number.isFinite(seed.place.x)
-    && Number.isFinite(seed.place.z)
-    && seed.delayS > 0
-  ));
+  // The shared read already checked the cause, beat, location and delay.
+  return escalationSeedsOf(stateOrDir).filter((seed) => seed.playerAct !== false);
 }
 
 export function seedEscalationFromAct(dir, state, cause, payload) {
@@ -5904,14 +5839,12 @@ export function seedEscalationFromAct(dir, state, cause, payload) {
   const beat = beatForCause(cause, act);
   if (!beat) return null;
   const causeId = escalationCauseId(cause, act);
-  const openNeed = host.escalationSeeds.find((row) => (
-    row && row.causeId === causeId && row.arrived !== true && row.resolved !== true
-  ));
-  if (openNeed) return openNeed;
-  const priorNeedCount = host.escalationSeeds.reduce(
-    (count, row) => count + (row && row.causeId === causeId ? 1 : 0),
-    0,
-  );
+  let priorNeedCount = 0;
+  for (const row of host.escalationSeeds) {
+    if (!row || row.causeId !== causeId) continue;
+    if (row.arrived !== true && row.resolved !== true) return row;
+    priorNeedCount++;
+  }
 
   const now = Number.isFinite(state && state.simTime) ? state.simTime : 0;
   const sectorId = escalationText(act.sectorId)
