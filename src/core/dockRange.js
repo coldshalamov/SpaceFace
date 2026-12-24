@@ -70,16 +70,17 @@ export function resolveDockRange(state, out = {}, options = null) {
   }
 
   if (player && player.alive) {
-    // The published stations lane covers every row accepted below (gates and dockless
-    // stations included — the dockStations lane excludes both), but only while core's
-    // freshness stamp proves it still describes entityList. A marked index that cannot
-    // prove that (foreign push/splice, rebuild pending) takes the exact entityList walk
-    // instead of serving a stale lane; an unmarked hand-built lane keeps its contract.
+    // Swarm walls are stations too. Only a fresh core index can rule out
+    // every gate and named berth without visiting the walls one by one.
     const index = state.entityIndex;
-    const stations = (index && Array.isArray(index.stations)
-      && (!entityIndexMarked(index) || entityIndexFresh(state)))
-      ? index.stations
-      : state.entityList;
+    let stations = state.entityList;
+    if (Array.isArray(index?.stations)) {
+      if (!entityIndexMarked(index)) stations = index.stations;
+      else if (entityIndexFresh(state)) {
+        stations = index.byStationId?.size === 0 && index.gates?.length === 0
+          ? index.gates : index.stations;
+      }
+    }
     let scratch;
     for (const st of stations) {
       if (!st.alive || st.type !== 'station') continue;
