@@ -106,58 +106,59 @@ const KIND_CODES = Object.freeze({
   [PRESENTATION_JOURNAL_KINDS.VISUAL]: 4,
 });
 
-// Only synchronous lean publication lends scratch. Ready and explicit tick
-// replies own exact-size buffers that can be retained or transferred at once.
-function journalColumns(count, scratch) {
-  if (scratch?.kinds?.length >= count) return scratch;
-  const capacity = scratch ? Math.max(count, 16, (scratch.kinds?.length ?? 0) * 2) : count;
-  const columns = scratch ?? {};
-  columns.scalars = new Float64Array(capacity * JOURNAL_SCALAR_STRIDE);
-  columns.kinds = new Uint8Array(capacity);
-  columns.typeIndex = new Uint16Array(capacity);
-  return columns;
-}
-
-function packJournalRange(journal, start, end, scratch, columns = null, refreshVisualEntityId = null, visualEntities = null) {
+// Explicit ticks and startup cross the worker boundary as complete packs.
+// Clocked play feeds the lean publisher while visiting the same records once.
+function packJournalRange(journal, start, end, scratch, publisher = null, refreshVisualEntityId = null, visualEntities = null, lifecycle = 0) {
   const count = Math.max(0, end - start);
-  const { scalars, kinds, typeIndex } = journalColumns(count, columns);
-  const typeTable = [];
   const spawnEntityIds = [];
-  const pack = { count, scalars, kinds, typeIndex, typeTable, spawnEntityIds, start, end };
+  const leanFacts = publisher?.begin?.(count, lifecycle);
+  const pack = leanFacts ? { count, start, end, spawnEntityIds, leanFacts } : {
+    count, start, end, spawnEntityIds, typeTable: [],
+    scalars: new Float64Array(count * JOURNAL_SCALAR_STRIDE),
+    kinds: new Uint8Array(count), typeIndex: new Uint16Array(count),
+  };
   if (!count) return pack;
-  const typeIds = new Map();
+  const typeIds = leanFacts ? null : new Map();
   let refreshVisualEntity = false;
   let refreshWeaponPadIds = null;
   let i = 0;
   journal.visitRange(start, end, scratch, (record) => {
-    const o = i * JOURNAL_SCALAR_STRIDE;
-    scalars[o] = record.tick;
-    scalars[o + 1] = record.sequence;
-    scalars[o + 2] = record.entityId;
-    scalars[o + 3] = record.generation;
-    scalars[o + 4] = record.revision;
-    scalars[o + 5] = record.x;
-    scalars[o + 6] = record.y;
-    scalars[o + 7] = record.z;
-    scalars[o + 8] = record.prevX;
-    scalars[o + 9] = record.prevY;
-    scalars[o + 10] = record.prevZ;
-    scalars[o + 11] = record.rot;
-    scalars[o + 12] = record.bank;
-    scalars[o + 13] = record.pitch;
-    scalars[o + 14] = record.prevRot;
-    scalars[o + 15] = record.prevBank;
-    scalars[o + 16] = record.prevPitch;
-    scalars[o + 17] = record.visualRevision;
-    kinds[i] = KIND_CODES[record.kind] || 0;
-    const typeKey = typeof record.entityType === 'string' ? record.entityType : '';
-    let idx = typeIds.get(typeKey);
-    if (idx === undefined) {
-      idx = typeTable.length;
-      typeTable.push(typeKey);
-      typeIds.set(typeKey, idx);
+    const kind = KIND_CODES[record.kind] || 0;
+    if (leanFacts) {
+      if (record.kind === PRESENTATION_JOURNAL_KINDS.TRANSFORM) return;
+      leanFacts.append(kind, record.entityId, record.tick, record.generation, record.entityType, record.visualRevision);
+    } else {
+      const { scalars, kinds, typeIndex, typeTable } = pack;
+      const o = i * JOURNAL_SCALAR_STRIDE;
+      scalars[o] = record.tick;
+      scalars[o + 1] = record.sequence;
+      scalars[o + 2] = record.entityId;
+      scalars[o + 3] = record.generation;
+      scalars[o + 4] = record.revision;
+      scalars[o + 5] = record.x;
+      scalars[o + 6] = record.y;
+      scalars[o + 7] = record.z;
+      scalars[o + 8] = record.prevX;
+      scalars[o + 9] = record.prevY;
+      scalars[o + 10] = record.prevZ;
+      scalars[o + 11] = record.rot;
+      scalars[o + 12] = record.bank;
+      scalars[o + 13] = record.pitch;
+      scalars[o + 14] = record.prevRot;
+      scalars[o + 15] = record.prevBank;
+      scalars[o + 16] = record.prevPitch;
+      scalars[o + 17] = record.visualRevision;
+      kinds[i] = kind;
+      const typeKey = typeof record.entityType === 'string' ? record.entityType : '';
+      let idx = typeIds.get(typeKey);
+      if (idx === undefined) {
+        idx = typeTable.length;
+        typeTable.push(typeKey);
+        typeIds.set(typeKey, idx);
+      }
+      typeIndex[i] = idx;
+      i++;
     }
-    typeIndex[i] = idx;
     if (record.kind === PRESENTATION_JOURNAL_KINDS.SPAWN) spawnEntityIds.push(record.entityId);
     if (record.kind === PRESENTATION_JOURNAL_KINDS.VISUAL) {
       if (record.entityId === refreshVisualEntityId) refreshVisualEntity = true;
@@ -169,8 +170,7 @@ function packJournalRange(journal, start, end, scratch, columns = null, refreshV
         }
       }
     }
-    i++;
-  });
+  }, !leanFacts);
   // The local clock retains entity info with the journal. Refresh the existing player
   // occupant after a fit or hull change so the HUD and model see the new loadout while paused.
   if (refreshVisualEntity && !spawnEntityIds.includes(refreshVisualEntityId)) spawnEntityIds.push(refreshVisualEntityId);
@@ -3674,7 +3674,7 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
     let pack;
     try {
       pack = packJournalRange(journal, journalStart, journalEnd, scratch, journalScratch,
-        state.playerId, state.entities);
+        state.playerId, state.entities, host.lifecycleGeneration);
     } catch (error) {
       const diag = journal.getDiagnostics ? journal.getDiagnostics() : {};
       throw new Error(`journal pack failed for (${journalStart}, ${journalEnd}] tick=${msg.tick}: ${error.message} ` +

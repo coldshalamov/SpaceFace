@@ -46,7 +46,7 @@ export function createPresentationJournalRecord() {
   };
 }
 
-function copyRecord(target, source) {
+function copyRecord(target, source, includePose = true) {
   if (!target || typeof target !== 'object') {
     throw new TypeError('PresentationJournal requires a caller-owned record');
   }
@@ -57,6 +57,8 @@ function copyRecord(target, source) {
   target.generation = source.generation;
   target.revision = source.revision;
   target.entityType = source.entityType;
+  target.visualRevision = source.visualRevision;
+  if (!includePose) return target;
   target.x = source.x;
   target.y = source.y;
   target.z = source.z;
@@ -69,7 +71,6 @@ function copyRecord(target, source) {
   target.prevRot = source.prevRot;
   target.prevBank = source.prevBank;
   target.prevPitch = source.prevPitch;
-  target.visualRevision = source.visualRevision;
   return target;
 }
 
@@ -539,11 +540,11 @@ export function createPresentationJournal(capacity = DEFAULT_RECORD_CAPACITY, op
     );
   }
 
-  function copySequence(sequence, target) {
+  function copySequence(sequence, target, includePose = true) {
     assertOpen();
     const slot = retainedSlot(sequence);
     if (!slot) return false;
-    copyRecord(target, slot);
+    copyRecord(target, slot, includePose);
     return true;
   }
 
@@ -558,7 +559,7 @@ export function createPresentationJournal(capacity = DEFAULT_RECORD_CAPACITY, op
     return startExclusive + 1 >= oldestSequence && endInclusive <= newestSequence;
   }
 
-  function visitRange(startExclusive, endInclusive, target, visitor) {
+  function visitRange(startExclusive, endInclusive, target, visitor, includePose = true) {
     assertOpen();
     if (typeof visitor !== 'function') {
       throw new TypeError('PresentationJournal visitRange requires a visitor');
@@ -568,7 +569,8 @@ export function createPresentationJournal(capacity = DEFAULT_RECORD_CAPACITY, op
     }
     let visited = 0;
     for (let sequence = startExclusive + 1; sequence <= endInclusive; sequence++) {
-      if (!copySequence(sequence, target)) {
+      // Live transport already owns poses in its render ring.
+      if (!copySequence(sequence, target, includePose)) {
         throw new Error(`PresentationJournal record ${sequence} is not retained`);
       }
       visitor(target);

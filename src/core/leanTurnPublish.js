@@ -16,57 +16,57 @@ const JOURNAL_KIND_DESTROY = 2;
 const JOURNAL_KIND_VISUAL = 4;
 const JOURNAL_SCALAR_STRIDE = 18;
 
-// Journal facts one turn's pack carries for the lean reader: retirements in order, visual changes
-// in order, the scalar offset of each id's last birth (journal generation at offset + 3, birth
-// tick at offset, resolved from the same synchronous pack by the consumer), the rebuild roster,
-// and ids whose last record is a retirement (their spawn info would resurrect a body the same
-// turn already retired). TRANSFORM records are not carried: the render table holds every pose.
-// Each family stays null until its first matching kind, so a spawn burst allocates no visual
-// columns and a visual-only pack allocates no structural maps; Map.set keeps first-birth
-// insertion order while the stored offset always names the last birth.
-function journalTypeAt(typeTable, typeIndex, i) {
-  const type = typeTable[typeIndex?.[i]];
-  return typeof type === 'string' ? type : '';
+// Live turns feed these facts directly from the journal. Explicit tick and
+// startup replies keep the full wire pack, decoded here by the same collector.
+// Retirements and visual changes retain emission order. Each id's first birth
+// determines rebuild order, its last birth determines generation and tick.
+class LeanJournalFacts {
+  constructor(lifecycle, scalars) {
+    this.lifecycle = lifecycle;
+    this.scalars = scalars;
+    this.retired = this.visual = this.births = this.dead = null;
+  }
+
+  append(kind, id, tick, generation, type, revision) {
+    if (kind === JOURNAL_KIND_SPAWN) {
+      const births = this.births ??= new Map();
+      let offset = births.get(id);
+      if (offset === undefined) {
+        offset = births.size * 2;
+        births.set(id, offset);
+      }
+      this.scalars[offset] = tick;
+      this.scalars[offset + 1] = generation;
+      this.dead?.delete(id);
+      return;
+    }
+    let column;
+    if (kind === JOURNAL_KIND_DESTROY) {
+      (this.dead ??= new Set()).add(id);
+      column = this.retired ??= { lifecycleGeneration: this.lifecycle, ids: [], generations: [], types: [], ticks: [] };
+    } else if (kind === JOURNAL_KIND_VISUAL) {
+      column = this.visual ??= {
+        lifecycleGeneration: this.lifecycle, ids: [], generations: [], visualRevisions: [], types: [], ticks: [],
+      };
+      column.visualRevisions.push(revision);
+    } else return; // the render table already carries every transform
+    column.ids.push(id);
+    column.generations.push(generation);
+    column.types.push(typeof type === 'string' ? type : '');
+    column.ticks.push(tick);
+  }
 }
-const NO_JOURNAL = Object.freeze({ retired: null, visual: null, births: null, lastStructural: null });
-function leanJournalFacts(pack, lifecycle = 0) {
+
+const NO_JOURNAL = Object.freeze({});
+function leanJournalFacts(pack, lifecycle) {
+  if (pack?.leanFacts) return pack.leanFacts;
   if (!pack || !Number.isSafeInteger(pack.count) || pack.count <= 0
       || !ArrayBuffer.isView(pack.scalars) || !ArrayBuffer.isView(pack.kinds)) return NO_JOURNAL;
-  const facts = { retired: null, visual: null, births: null, lastStructural: null };
-  const { scalars, kinds, typeIndex } = pack;
-  const typeTable = Array.isArray(pack.typeTable) ? pack.typeTable : [];
+  const facts = new LeanJournalFacts(lifecycle, []);
+  const { scalars, kinds, typeIndex, typeTable } = pack;
   for (let i = 0; i < pack.count; i++) {
-    const kind = kinds[i];
-    if (kind === JOURNAL_KIND_VISUAL) {
-      // Appearance changes (ship:appearanceChanged, snare cores, swarm-floor pad states, ...): the
-      // legacy publisher stored visualRevision and marked the body VISUAL-dirty from these.
-      const o = i * JOURNAL_SCALAR_STRIDE;
-      const visual = (facts.visual ??= {
-        lifecycleGeneration: lifecycle, ids: [], generations: [], visualRevisions: [], types: [], ticks: [],
-      });
-      visual.ids.push(scalars[o + 2]);
-      visual.generations.push(scalars[o + 3]);
-      visual.visualRevisions.push(scalars[o + 17]);
-      visual.types.push(journalTypeAt(typeTable, typeIndex, i));
-      visual.ticks.push(scalars[o]);
-      continue;
-    }
-    if (kind !== JOURNAL_KIND_SPAWN && kind !== JOURNAL_KIND_DESTROY) continue;
     const o = i * JOURNAL_SCALAR_STRIDE;
-    const id = scalars[o + 2];
-    (facts.lastStructural ??= new Map()).set(id, kind);
-    if (kind === JOURNAL_KIND_SPAWN) {
-      // Offset zero (first row) is a valid birth; consumers test undefined, never truthiness.
-      (facts.births ??= new Map()).set(id, o);
-    } else {
-      const retired = (facts.retired ??= {
-        lifecycleGeneration: lifecycle, ids: [], generations: [], types: [], ticks: [],
-      });
-      retired.ids.push(id);
-      retired.generations.push(scalars[o + 3]);
-      retired.types.push(journalTypeAt(typeTable, typeIndex, i));
-      retired.ticks.push(scalars[o]);
-    }
+    facts.append(kinds[i], scalars[o + 2], scalars[o], scalars[o + 3], typeTable?.[typeIndex?.[i]], scalars[o + 17]);
   }
   return facts;
 }
@@ -95,16 +95,13 @@ export function writeLeanTurnRecords(producer, reply, { boundaries = null, durab
   const lifecycle = Number.isSafeInteger(reply?.lifecycleGeneration) ? reply.lifecycleGeneration : 0;
   const pack = reply?.pack;
   const facts = leanJournalFacts(pack, lifecycle);
-  // Birth offsets index this same synchronous pack (its columns are borrowed only until publish
-  // has encoded them); generation is scalars[offset + 3], birth tick is scalars[offset].
-  const packScalars = ArrayBuffer.isView(pack?.scalars) ? pack.scalars : null;
   if (durableSequence > 0) producer.writeBusEvent(LEAN_RECORD.DURABLE, endTick, { sequence: durableSequence, phase: 'open' });
   if (reply?.journalFullRebuild === true) {
     const ids = [];
     const generations = [];
     for (const [id, birthOffset] of facts.births ?? []) {
       ids.push(id);
-      generations.push(packScalars ? packScalars[birthOffset + 3] : null);
+      generations.push(facts.scalars[birthOffset + 1]);
     }
     producer.writeBusEvent(LEAN_RECORD.JOURNAL_REBUILD, endTick, {
       lifecycleGeneration: lifecycle,
@@ -120,15 +117,15 @@ export function writeLeanTurnRecords(producer, reply, { boundaries = null, durab
     const admissionGeneration = Number.isSafeInteger(reply.admissionGeneration) ? reply.admissionGeneration : null;
     for (const info of reply.spawnInfos) {
       const id = info?.entityId;
-      if (facts.lastStructural?.get(id) === JOURNAL_KIND_DESTROY) { skippedSpawns++; continue; }
+      if (facts.dead?.has(id)) { skippedSpawns++; continue; }
       const birthOffset = facts.births?.get(id);
-      const hasBirth = birthOffset !== undefined && packScalars !== null;
-      producer.writeRecord(EVENT_KIND.SPAWN, hasBirth ? packScalars[birthOffset] : endTick, leanPayload(info, {
+      const hasBirth = birthOffset !== undefined;
+      producer.writeRecord(EVENT_KIND.SPAWN, hasBirth ? facts.scalars[birthOffset] : endTick, leanPayload(info, {
         lg: lifecycle,
         ag: admissionGeneration,
         // null: no birth in this pack, so this refreshes the live body's info (the player after a
         // fit or hull change, a weapon pad whose offer changed); it is not a new life.
-        jg: hasBirth ? packScalars[birthOffset + 3] : null,
+        jg: hasBirth ? facts.scalars[birthOffset + 1] : null,
       }));
     }
   }
@@ -315,9 +312,17 @@ export function createLeanTurnPublisher(producer) {
     if (spill) message.spill = spill;
     return message;
   }
-  // Projection borrows these columns only until publish has encoded pack.count
-  // rows. Neither the durable message nor a delayed spill retains their views.
-  return { publish, boundaries, stats, producer, journalScratch: {} };
+  // Only the birth stamps are borrowed, until writeLeanTurnRecords encodes
+  // them. The envelopes, retirement and visual arrays belong to this reply.
+  const journalScratch = {
+    scalars: new Float64Array(32),
+    begin(count, lifecycle) {
+      if (!count) return NO_JOURNAL;
+      if (this.scalars.length < count * 2) this.scalars = new Float64Array(Math.max(count * 2, this.scalars.length * 2));
+      return new LeanJournalFacts(lifecycle, this.scalars);
+    },
+  };
+  return { publish, boundaries, stats, producer, journalScratch };
 }
 
 export { LEAN_DURABLE_KIND };
