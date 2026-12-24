@@ -48,7 +48,7 @@ import { RECORD_KIND, stableRecordId } from '../world/worldRecords.js';
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 import { combatReceiptWindow } from '../combat/traceReceipts.js';
 import { automaticMasslineBreakAllowed } from '../combat/attachments.js';
-import { isRecovering, isTumbling } from '../combat/tumbleStatus.js';
+import { isRecovering, isTumbling, TUMBLE_STATUS_ID } from '../combat/tumbleStatus.js';
 import { playerFixFor } from '../ai/playerAwareness.js';
 import { turretPhaseEdges as turretPhaseEdgesFor, turretLossCount } from '../combat/turretSubsystems.js';
 import {
@@ -899,7 +899,7 @@ export const aiPorts = {
     let list = cache.get(id);
     if (!list) {
       list = recentSensorEvents(this._receiptWindow, tick, id);
-      cache.set(id, list);
+      if (list !== EMPTY_ATTACHMENTS) cache.set(id, list);
     }
     if (freeze === identity) return list;
     const out = new Array(list.length);
@@ -1218,6 +1218,13 @@ function steeringPlanarRadius(entity) {
   return value;
 }
 
+// Both sensor views already have the combat row. Only an active or
+// pending status can require the canonical tumble read.
+function sensorTumbling(state, entity, runtime) {
+  return !!(runtime?.statuses?.[TUMBLE_STATUS_ID] || runtime?.pendingStatuses?.length)
+    && isTumbling(state, entity);
+}
+
 function sensorSelf(state, entity, runtime, capabilities, attachmentIndex, freeze, cacheOwner) {
   const ai = entity.data && entity.data.ai || {};
   const heatMax = positive(runtime && runtime.heatMax, 100);
@@ -1257,7 +1264,7 @@ function sensorSelf(state, entity, runtime, capabilities, attachmentIndex, freez
     disabled,
     // INF-021: the helm reads decontrol off the same frame as everything else, so a yanked
     // ship relents instead of thrusting through its own tumble.
-    tumbling: isTumbling(state, entity),
+    tumbling: sensorTumbling(state, entity, runtime),
     // INF-027: post-tumble stabilization reads off the same frame, so tactics can tell a
     // recovering helm (disrupted thrust, silent guns) from a fully re-engaged one.
     recovering: isRecovering(state, entity),
@@ -1420,8 +1427,7 @@ function emitCloakFadeContact(state, self, other, kind, now, attachmentIndex, fr
   const selfId = self && self.id;
   const targetId = other && other.id;
   if (selfId == null || targetId == null) return;
-  const ledger = state.massline2 && state.massline2.cloakTracks;
-  const track = ledger && ledger.get(selfId) && ledger.get(selfId).get(targetId);
+  const track = state.massline2?.cloakTracks?.get(selfId)?.get(targetId);
   // No stored fix (never actually seen, e.g. cloaked before first detection) or already faded:
   // the contact is simply absent — no ghost appears out of thin air.
   if (!track || !Number.isFinite(track.seenAt) || track.lost) return;
@@ -1487,8 +1493,7 @@ function writeContact(out, records, base, target, confidence, hostile, index = o
 }
 
 function hasActiveCloakRuntime(state, other) {
-  const runtime = cloakRuntimeFor(state, other);
-  return !!runtime && runtime.active === true;
+  return cloakRuntimeFor(state, other)?.active === true;
 }
 
 function invalidateSensorBatch(batch) {
@@ -1542,22 +1547,12 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   const candidates = wing ? row.request.out : observerCandidates(state, self, range,
     targetsOnly, checkFades, cacheOwner._sensorCandidateScratch);
   const rangeSq = range * range;
-  // Massline cloak: a cloaked ship OUTSIDE
-  // its live detection radius is never made a fresh contact, so the brain genuinely
-  // cannot select or fire on it — honest gating at the single perception seam, no downstream
-  // special cases; inside the ring it is an ordinary contact again. And going dark is a verb,
-  // not teleportation: an observer who HAD the contact keeps a fading dead-reckoned ghost for a
-  // couple of seconds (visible:false, confidence bleeding to the floor) before losing it — the
-  // ship exits the picture the way a sensor actually loses a hull. Symmetric for the player
-  // (state.massline2.cloak) and any cloaked NPC (entity.data.cloak) via the shared gate.
+  // An established fix outside the detection ring becomes a fading ghost.
+  // Targeting sees the last observed trajectory, never the hidden live pose.
   const cloakNow = cloakTimeS(state);
   const selfX = finite(self.pos && self.pos.x);
   const selfZ = finite(self.pos && self.pos.z);
-  // A wing shares contact classification. Range, cloak, allegiance and memory
-  // remain observer-specific. A synchronous fade listener can change a body's
-  // role, so invalidate both groups before processing any more contacts.
-  // Smaller sectors originally delivered ghosts outside each observer's
-  // padded footprint at the tail, in track order. Keep their old slots.
+  // Smaller sectors deliver ghosts beyond the padded footprint last, in track order.
   const fadeRadius = wing && dressingBatch.localFades ? paddedSensorRadius(range, stepSpatialCellSize(state)) : Infinity;
   const fadeSq = fadeRadius * fadeRadius;
   const rows = cacheOwner._contactRows;
@@ -1589,17 +1584,13 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
           i = candidates.indexOf(other);
         } else i = ci;
         invalidateSensorBatch(dressingBatch);
-        seenTracks = null;
-        wing = null;
+        seenTracks = wing = null;
       }
       continue;
     }
     if (outOfRange || (targetsOnly && kind !== ContactKind.SHIP
         && !(kind === ContactKind.OBJECTIVE && other.data?.swarmFortify?.schemaVersion === 1))) continue;
-    // Inert hazards beyond the avoidance horizon cannot steer this tick: the obstacle sweep
-    // only looks a little over one second ahead and the thrown-body reflex window is 1.1 s.
-    // Keeping the near ring means cover and grab-scale bodies still read, while the far 82 %
-    // of contacts (walls, rocks, pods, wrecks) no longer build a contact record per hull.
+    // A wing's coarse horizon still needs this observer's exact clearance.
     if (kind === ContactKind.HAZARD) {
       const hazardRadius = hazardRange + (sighting ? sighting.radius : positive(other.radius, 0));
       if (distanceSq > hazardRadius * hazardRadius) {
@@ -1870,7 +1861,7 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
   contact.targetId = combat ? combat.targetId : null;
   contact.ownerId = (slot >= 0 ? store.owner[slot] : other.ownerId) ?? null;
   contact.disabled = disabled;
-  contact.tumbling = !!runtime && isTumbling(state, other);
+  contact.tumbling = !!runtime && sensorTumbling(state, other, runtime);
   contact.tethered = tethered;
   contact.objectiveValue = type === 'pickup' ? 0.7 : Math.max(0, finite(data?.objectiveValue));
   contact.fortifyTarget = data?.swarmFortify?.schemaVersion === 1;
@@ -1951,8 +1942,8 @@ const EVENT_READS = new WeakMap();
 function recentSensorEvents(receipts, tick, id) {
   const events = id == null ? null : receipts?.byTarget.get(id)?.events;
   if (!events) return EMPTY_ATTACHMENTS;
-  const out = [];
-  for (let i = events.length - 1; i >= 0 && out.length < 12; i--) {
+  let out = null;
+  for (let i = events.length - 1; i >= 0; i--) {
     const event = events[i];
     if (event.seq < receipts.first) break;
     if (event.seq >= receipts.next) continue;
@@ -1969,9 +1960,10 @@ function recentSensorEvents(receipts, tick, id) {
       read = Object.freeze({ type, sourceId, targetId: event.targetId, magnitude, tags: Object.freeze([tag]) });
       EVENT_READS.set(event, read);
     }
-    out.push(read);
+    (out ??= []).push(read);
+    if (out.length === 12) break;
   }
-  return out.reverse();
+  return out ? out.reverse() : EMPTY_ATTACHMENTS;
 }
 
 function normalizeManeuverRequest(request, fallbackTick) {
@@ -2088,11 +2080,7 @@ function groupBounds(box) {
     radius: Math.hypot(box.maxX - box.minX, box.maxZ - box.minZ) * 0.5 };
 }
 
-// A circumscribed circle around the padded cell squares covers over four
-// times the live area of a compact wing. Enclose just its sensor discs.
-// The broad query is the only shared step: bodies come back in body id order
-// and every observer then applies its own range, cloak, hazard reach and
-// confidence in entityContacts, exactly as an individual query would.
+// Enclose only live sensor discs. Each observer tests its own exact radius.
 function gatherGroup(state, batch, wing, center, members) {
   let reach = 0, targetPilots = 0;
   // The circumscribed group query can contain large empty corners and distant
@@ -2165,12 +2153,7 @@ function gatherGroup(state, batch, wing, center, members) {
   }
 }
 
-// SIM-32: bin observer requests by their current step-grid cell, traverse
-// occupied cells in first-observer order and gather once per group. A cell
-// bin merges into the first earlier group whose shared disc covers less
-// area than two separate discs, so a compact wing still takes one query and
-// a split wing takes one per cluster instead of one union disc over the gap.
-// Requests are never reordered: frames scatter back into the original slots.
+// Merge nearby observer cells without reordering the pilot turns.
 function querySensorBatch(state, requests, batch, owner) {
   const cell = stepSpatialCellSize(state);
   for (const request of requests) {
@@ -2274,21 +2257,23 @@ function fleetFactionBehavior(state, entity, ai) {
   const profile = normalizeFactionBehaviorProfile(ai && ai.factionPresenceDoctrine);
   if (!profile) return null;
   if (normalizeCombatDoctrineId(ai && ai.combatDoctrineId) !== CombatDoctrineId.PACK_PURSUIT) return profile;
-  const preferredRange = packOrbitRingFor(state, entity, ai);
-  if (preferredRange === profile.preferredRange) return profile;
-  // One resolved profile per entity while its faction profile and ring band hold: the sensor
-  // frame is rebuilt every tick, and a fresh frozen object per hull per tick is pure garbage.
-  const cached = entity ? PACK_RING_PROFILES.get(entity) : null;
-  if (cached && cached.profile === profile && cached.range === preferredRange) return cached.value;
-  const value = normalizeFactionBehaviorProfile({ ...profile, preferredRange });
-  if (entity) PACK_RING_PROFILES.set(entity, { profile, range: preferredRange, value });
+  // The ring is fixed by the seed, pilot id and last-stand order. Check
+  // those inputs before rebuilding two hash strings for every observation.
+  const seed = Number(state?.meta?.seed) || 1;
+  const id = entity.id;
+  const lastStand = ai?.swarmLastStand === true;
+  const cached = PACK_RING_PROFILES.get(entity);
+  if (cached && cached.profile === profile && cached.id === id
+      && cached.seed === seed && cached.lastStand === lastStand) return cached.value;
+  const preferredRange = packOrbitRingFor(seed, id, lastStand);
+  const value = preferredRange === profile.preferredRange ? profile
+    : normalizeFactionBehaviorProfile({ ...profile, preferredRange });
+  PACK_RING_PROFILES.set(entity, { profile, id, seed, lastStand, value });
   return value;
 }
 
-function packOrbitRingFor(state, entity, ai) {
-  const seed = Number(state && state.meta && state.meta.seed) || 1;
-  const entityId = entity ? entity.id : 'anonymous';
-  if (ai && ai.swarmLastStand === true) {
+function packOrbitRingFor(seed, entityId, lastStand) {
+  if (lastStand) {
     return PACK_ORBIT_RANGE_WU * (1 + PACK_ORBIT_RING_OFFSETS[0]);
   }
   const ring = Math.min(PACK_ORBIT_RING_OFFSETS.length - 1,
@@ -2309,16 +2294,11 @@ function sensorRangeFor(entity, runtime, sensorFraction = subsystemFraction(runt
   return base * (sensorOnline ? 1 : 0.25) * clamp(0.35 + sensorFraction * 0.65, 0.2, 1);
 }
 
-// The distance at which a hazard can still change this hull's motion this tick. The maneuver
-// obstacle sweep reaches `max(110, speed * 1.25)` ahead; a thrown body enters the reflex window
-// at 1.1 s. 1.5 s of closing speed plus the hull radius and a near pad therefore keeps every
-// body that can matter (walls in the next half-second, rocks to dodge or use as cover, crates
-// within grab range) while dropping the far inert field. Ships, shots and objectives are not
-// hazards and keep the full sensor range.
+// Preserve the steering horizon for the 1.25 s sweep and 1.1 s thrown-body reflex.
 function hazardObservationRange(observer, sensorRange) {
-  const speed = Math.hypot(finite(observer && observer.vel && observer.vel.x),
-    finite(observer && observer.vel && observer.vel.z));
-  const radius = positive(observer && observer.radius, 0);
+  const vel = observer?.vel;
+  const speed = Math.hypot(finite(vel?.x), finite(vel?.z));
+  const radius = positive(observer?.radius, 0);
   return Math.min(sensorRange, speed * HAZARD_HORIZON_SECONDS + radius + HAZARD_NEAR_WU);
 }
 

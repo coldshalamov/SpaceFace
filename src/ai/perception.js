@@ -93,17 +93,15 @@ export class PerceptionMemory {
     for (const contact of normalized.contacts) {
       const key = contactKey(contact);
       let record = memory.contacts.get(key);
-      if (!record) {
-        record = { ...contact, firstSeenTick: normalized.tick };
+      const fresh = !record;
+      if (fresh) record = {};
+      // The same fixed layout handles first sightings and refreshes. Keep
+      // extension fields on public and attachment contacts.
+      if (contact[POOLED_SENSOR_CONTACT]) copySensorContactFields(record, contact);
+      else Object.assign(record, contact);
+      if (fresh) {
+        record.firstSeenTick = normalized.tick;
         memory.contacts.set(key, record);
-      } else {
-        // Scratch rows are immediately reused by the next sensor frame. Preserve the owned
-        // memory record and use fixed fields only for rows produced by that canonical pool.
-        if (contact[POOLED_SENSOR_CONTACT]) {
-          copySensorContactFields(record, contact);
-        } else {
-          Object.assign(record, contact);
-        }
       }
       seen?.add(record);
       record.lastSeenTick = normalized.tick;
@@ -328,44 +326,25 @@ export function aggregatePerceivedTelemetry(perceptions, freeze = Object.freeze,
   });
 }
 
-// Every observe keys every contact (16 hulls x ~140 contacts per think in a Swarm round). The key
-// is a pure function of (kind, id), so it is built once per pair and reused: the same string, so
-// the same Map row, without two string builds and a fresh hash per contact per think. Bounded:
-// entity ids recycle below a few thousand, and the table is dropped if it ever grows past that.
-const CONTACT_KEY_CACHE_LIMIT = 8192;
-const CONTACT_KEY_DENSE_LIMIT = 4096;
-const contactKeysByKind = new Map();
-const contactKeysDenseByKind = new Map();
-let contactKeyCount = 0;
+// Numeric hull ids recycle. Keep just the last kind at each id. A different
+// kind gets a new string without disturbing any observer's existing Map key.
+const DENSE_KEYS = new Array(4096);
+const OTHER_KEYS = new Map();
 
-function contactKey(contact) {
-  const kind = contact.kind;
-  const id = contact.id;
-  if ((typeof id !== 'number' && typeof id !== 'string') || typeof kind !== 'string') {
+function contactKey({ kind, id }) {
+  if (typeof kind !== 'string' || (typeof id !== 'number' && typeof id !== 'string')) {
     return `${kind}|${stableId(id)}`;
   }
-  const dense = typeof id === 'number' && id >= 0 && id < CONTACT_KEY_DENSE_LIMIT && (id | 0) === id;
-  const cache = dense ? contactKeysDenseByKind : contactKeysByKind;
-  let rows = cache.get(kind);
-  if (rows) {
-    const hit = dense ? rows[id] : rows.get(id);
-    if (hit !== undefined) return hit;
+  const dense = Number.isInteger(id) && id >= 0 && id < DENSE_KEYS.length;
+  const row = dense ? DENSE_KEYS[id] : OTHER_KEYS.get(id);
+  if (row?.kind === kind) return row.key;
+  const entry = { kind, key: `${kind}|${stableId(id)}` };
+  if (dense) DENSE_KEYS[id] = entry;
+  else {
+    if (OTHER_KEYS.size === 4096) OTHER_KEYS.clear();
+    OTHER_KEYS.set(id, entry);
   }
-  if (contactKeyCount >= CONTACT_KEY_CACHE_LIMIT) {
-    contactKeysByKind.clear();
-    contactKeysDenseByKind.clear();
-    contactKeyCount = 0;
-    rows = null;
-  }
-  if (!rows) {
-    rows = dense ? new Array(CONTACT_KEY_DENSE_LIMIT) : new Map();
-    cache.set(kind, rows);
-  }
-  const key = `${kind}|${stableId(id)}`;
-  if (dense) rows[id] = key;
-  else rows.set(id, key);
-  contactKeyCount++;
-  return key;
+  return entry.key;
 }
 
 /** Body token a lock or missile must match. A reused entity id with a new token is not the old target. */
