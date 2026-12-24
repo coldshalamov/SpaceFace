@@ -19,9 +19,9 @@ import {
 } from './physicsBodyTable.js';
 import {
   BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION,
-  PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_QW, PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
+  PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ,
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
-  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
+  setBodyTranslation, setBodyYaw, setBodyLinvel, setBodyAngvel,
   applyBodyImpulse, setBodyNextKinematicTranslation, setBodyType,
   wakeBody, sleepBody, writeRow, querySolverPair,
 } from './rapierBodyIO.js';
@@ -68,7 +68,7 @@ import {
   STEP_TUMBLING, STEP_HELM_LOCKED, STEP_SAUCER, STEP_DEFER_TELEMETRY, SNAPSHOT_SCALARS, boundedYawRate,
   recordBelongsToPriorLife, resetBodyForces, velocityAtPointInto, writeEntityVelFromBody,
   recordTakesOffCentreImpulse, floorBodyPointAtHeight, yawFromQuat, zero3, positive, clamp, finite,
-  SANE_MAX_YAW_RATE, _vecWriteScratch, _quatWriteScratch, quatFromYawInto, cachePreStepAngular,
+  SANE_MAX_YAW_RATE, _vecWriteScratch, stageYaw, cachePreStepAngular,
   openPreStepSamples, closePreStepSamples, invalidatePreStepYaw, vector3,
   quatFromYaw, compareIds, wrapAngle, coincidentSpineForCollider, spineFromShape, floorBodyInertia,
 } from './physics/bodyRecord.js';
@@ -787,7 +787,7 @@ export class Sg02DynamicBodyOwner {
     const table = this._bodyTable;
     const yaw = finite(entity.rot);
     if (yaw !== table.kinYaw[kinRow] && !this._bodyPlugins.custody.ownsRoot(entity)) {
-      setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
+      setBodyYaw(rec.body, yaw);
       invalidatePreStepYaw(rec);
       table.kinYaw[kinRow] = yaw;
       rec.snapshot[SNAPSHOT_SCALARS].yaw = yaw;
@@ -1772,7 +1772,7 @@ export class Sg02DynamicBodyOwner {
     setBodyTranslation(rec.body, _vecWriteScratch, true);
     this._setBodyPose(rec, x, z);
     table.markPostDirty(row, POST_P_DIRTY);
-    setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
+    setBodyYaw(rec.body, yaw);
     invalidatePreStepYaw(rec);
     _vecWriteScratch.x = vx;
     _vecWriteScratch.y = rec.depthBox != null ? rec.entity.vel.y : 0;
@@ -2018,7 +2018,7 @@ export class Sg02DynamicBodyOwner {
         body = pooled.body;
         colliders = pooled.colliders;
         setBodyTranslation(body, { x: posX, y: 0, z: posZ }, true);
-        setBodyRotation(body, quatFromYaw(finite(entity.rot)), true);
+        setBodyYaw(body, finite(entity.rot));
         setBodyLinvel(body, { x: vel.x, y: 0, z: vel.z }, true);
         setBodyAngvel(body, { x: 0, y: -yawRate, z: 0 }, true);
         body.setEnabled(true);
@@ -3016,11 +3016,7 @@ export class Sg02DynamicBodyOwner {
     staged[o + PLANAR_VY] = keepHeight ? finite(staged[o + PLANAR_VY]) : 0;
     staged[o + PLANAR_VZ] = vz;
     if (!floorBody) {
-      const q = quatFromYawInto(yaw, _quatWriteScratch);
-      staged[o + PLANAR_QX] = q.x;
-      staged[o + PLANAR_QY] = q.y;
-      staged[o + PLANAR_QZ] = q.z;
-      staged[o + PLANAR_QW] = q.w;
+      stageYaw(staged, o, yaw);
       staged[o + PLANAR_WX] = 0;
       staged[o + PLANAR_WY] = -wy;
       staged[o + PLANAR_WZ] = 0;
@@ -3226,7 +3222,7 @@ export class Sg02DynamicBodyOwner {
     setBodyTranslation(rec.body, _vecWriteScratch, true);
     this._setBodyPose(rec, px, pz);
     this._markPostDirty(rec, POST_P_DIRTY);
-    setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
+    setBodyYaw(rec.body, yaw);
     invalidatePreStepYaw(rec);
     _vecWriteScratch.x = vx;
     _vecWriteScratch.y = 0;

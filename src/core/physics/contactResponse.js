@@ -3,8 +3,8 @@ import {
   POST_STRIDE, POST_P_DIRTY, POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ, ROSTER_CCD,
 } from '../physicsBodyTable.js';
 import {
-  BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY,
-  PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, querySolverPair, bodyTranslation, setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel,
+  BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY,
+  PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, querySolverPair, bodyTranslation, setBodyTranslation, setBodyYaw, setBodyLinvel, setBodyAngvel,
 } from '../rapierBodyIO.js';
 import { ColumnVec3 } from '../transformTable.js';
 import { PHYSICS_MATERIALS } from '../../data/physicsMaterials.js';
@@ -12,9 +12,9 @@ import { oneFeelContact } from '../../data/swarmFeelProfile.js';
 import { frameToGlobal } from '../coordinates.js';
 import { resolveGovernedCombatSpeed } from '../flight/propulsionCatalog.js';
 import {
-  STEP_PLAYER, STEP_FLOOR, STEP_PREDICTED, STEP_TUMBLING, STEP_HELM_LOCKED, effectiveMass, yawFromQuat,
-  positive, clamp, finite, SANE_MAX_YAW_RATE, _vecWriteScratch, _quatWriteScratch, _quatReadScratch,
-  quatFromYawInto, invalidatePreStepYaw, vector3, compareIds, wrapAngle, floorBodyInertia,
+  STEP_PLAYER, STEP_FLOOR, STEP_PREDICTED, STEP_TUMBLING, STEP_HELM_LOCKED, effectiveMass, yawFromRow,
+  positive, clamp, finite, SANE_MAX_YAW_RATE, _vecWriteScratch,
+  invalidatePreStepYaw, vector3, compareIds, wrapAngle, floorBodyInertia,
 } from './bodyRecord.js';
 
 // Contact-force receipts are gameplay signals, not solver inputs. A zero threshold makes every
@@ -678,11 +678,7 @@ export class ContactResponse {
     // of only the second. Measured here and nowhere else: after the yaw restore below the evidence
     // is gone. Nothing on this path changes what the rule does.
     const wRawY = post[ov + PLANAR_WY];
-    _quatReadScratch.x = post[ov + PLANAR_QX];
-    _quatReadScratch.y = post[ov + PLANAR_QY];
-    _quatReadScratch.z = post[ov + PLANAR_QZ];
-    _quatReadScratch.w = post[ov + PLANAR_QW];
-    const solverYaw = wrapAngle(yawFromQuat(_quatReadScratch));
+    const solverYaw = wrapAngle(yawFromRow(post, ov));
     const solverHeadingKickRad = Number.isFinite(e.yaw) ? wrapAngle(solverYaw - e.yaw) : 0;
     const solverYawRateKick = -finite(wRawY) - finite(e.wy);
     const expectedSpeedForCourse = Math.hypot(e.vx, e.vz);
@@ -852,7 +848,7 @@ export class ContactResponse {
     }
 
     const yaw = Number.isFinite(e.yaw) ? e.yaw : 0;
-    setBodyRotation(rec.body, quatFromYawInto(yaw, _quatWriteScratch), true);
+    setBodyYaw(rec.body, yaw);
     invalidatePreStepYaw(rec);
     table.markPostDirty(row, POST_Q_DIRTY);
     this.writeContactSpin(rec, row, finite(e.wy));
@@ -1016,7 +1012,7 @@ export class ContactResponse {
       touched = true;
     }
     if (contactYaw && Number.isFinite(e.yaw)) {
-      setBodyRotation(rec.body, quatFromYawInto(e.yaw, _quatWriteScratch), true);
+      setBodyYaw(rec.body, e.yaw);
       invalidatePreStepYaw(rec);
       table.markPostDirty(row, POST_Q_DIRTY);
       touched = true;

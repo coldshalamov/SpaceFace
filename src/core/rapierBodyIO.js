@@ -413,6 +413,9 @@ export function bodyAngvel(body) { return singleRead(body, BODY_ANGVEL, PLANAR_W
 // scratch vector as batch writes. Neither needs a synthetic one-row batch.
 export function setBodyTranslation(body, v, wake = true) { body.rawSet.rbSetTranslation(body.handle, v.x, v.y, v.z, wake); }
 export function setBodyRotation(body, q, wake = true) { body.rawSet.rbSetRotation(body.handle, q.x, q.y, q.z, q.w, wake); }
+export function setBodyYaw(body, yaw) {
+  body.rawSet.rbSetRotation(body.handle, 0, -Math.sin(yaw / 2), 0, Math.cos(yaw / 2), true);
+}
 export function setBodyLinvel(body, v, wake = true) {
   const { world, io } = singleIO(body);
   io.setVelocity(world, body.handle, v, wake, false);

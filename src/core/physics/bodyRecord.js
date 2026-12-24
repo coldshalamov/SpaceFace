@@ -1,5 +1,5 @@
 // Body record layout and native operations shared by the owner, springs and sleep policy.
-import { bodyTranslation, bodyLinvel, bodyVelocityAtPoint } from '../rapierBodyIO.js';
+import { PLANAR_QX, PLANAR_QY, PLANAR_QZ, PLANAR_QW, bodyTranslation, bodyLinvel, bodyVelocityAtPoint } from '../rapierBodyIO.js';
 import { occupantGenerationOf } from '../entity.js';
 
 export const SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION = 1;
@@ -81,8 +81,20 @@ export function floorBodyPointAtHeight(rec, point, height) {
   return _floorPointScratch;
 }
 
-export function yawFromQuat(q) {
-  return -Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.z * q.z));
+function heading(x, y, z, w) {
+  return -Math.atan2(2 * (w * y + x * z), 1 - 2 * (y * y + z * z));
+}
+
+export function yawFromQuat(q) { return heading(q.x, q.y, q.z, q.w); }
+
+export function yawFromRow(data, o) {
+  return heading(data[o + PLANAR_QX], data[o + PLANAR_QY], data[o + PLANAR_QZ], data[o + PLANAR_QW]);
+}
+
+export function stageYaw(data, o, yaw) {
+  data[o + PLANAR_QX] = data[o + PLANAR_QZ] = 0;
+  data[o + PLANAR_QY] = -Math.sin(yaw / 2);
+  data[o + PLANAR_QW] = Math.cos(yaw / 2);
 }
 
 export function zero3() {
@@ -104,16 +116,6 @@ export function finite(value, fallback = 0) {
 export const SANE_MAX_YAW_RATE = 6.0;   // absolute yaw-rate ceiling, above every legit tether clamp
 
 export const _vecWriteScratch = { x: 0, y: 0, z: 0 };
-export const _quatWriteScratch = { x: 0, y: 0, z: 0, w: 1 };
-export const _quatReadScratch = { x: 0, y: 0, z: 0, w: 1 };
-
-export function quatFromYawInto(yaw, out) {
-  out.x = 0;
-  out.y = -Math.sin(yaw / 2);
-  out.z = 0;
-  out.w = Math.cos(yaw / 2);
-  return out;
-}
 
 export function cachePreStepAngular(rec, x, y, z) {
   if (!rec || rec._preStepAngularCaptureOpen !== true) return;

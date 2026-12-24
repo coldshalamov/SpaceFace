@@ -8,10 +8,10 @@ import { globalToFrame } from '../coordinates.js';
 import { POST_P_DIRTY, POST_V_DIRTY } from '../physicsBodyTable.js';
 import {
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel,
-  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel, sleepBody,
+  setBodyTranslation, setBodyRotation, setBodyYaw, setBodyLinvel, setBodyAngvel, sleepBody,
 } from '../rapierBodyIO.js';
 import { restoreAttachmentRecords, cloneSpringState, normalizeLocalAnchor } from './attachmentSprings.js';
-import { SNAPSHOT_SCALARS, boundedYawRate, finite, invalidatePreStepYaw, quatFromYawInto, _quatWriteScratch } from './bodyRecord.js';
+import { SNAPSHOT_SCALARS, boundedYawRate, finite, invalidatePreStepYaw } from './bodyRecord.js';
 
 // The save envelope's physics section: schema 5 is exportBodyRecords(); load rebuilds Rapier from entities.
 export const SG02_BODY_RECORDS_SCHEMA_VERSION = 5;
@@ -235,7 +235,7 @@ function restoreBodyRecords(owner, restore, originalContracts, entities) {
       const currentY = floorBody ? finite(bodyTranslation(rec.body).y) : 0;
       const currentVy = floorBody ? finite(bodyLinvel(rec.body).y) : 0;
       setBodyTranslation(rec.body, { x: local.x, y: currentY, z: local.z }, true);
-      if (!floorBody) setBodyRotation(rec.body, quatFromYawInto(saved.yaw, _quatWriteScratch), true);
+      if (!floorBody) setBodyYaw(rec.body, saved.yaw);
       invalidatePreStepYaw(rec);
       setBodyLinvel(rec.body, { x: saved.vx, y: currentVy, z: saved.vz }, true);
       if (!floorBody) setBodyAngvel(rec.body, { x: 0, y: -wy, z: 0 }, true);

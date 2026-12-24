@@ -12,8 +12,7 @@ import { resolveCraftProportions } from '../craftProportions.js';
 import { globalToFrame } from '../coordinates.js';
 import { wakeSleepingBody } from './sleepPolicy.js';
 import {
-  yawFromQuat, zero3, positive, finite, _vecWriteScratch, _quatWriteScratch,
-  _quatReadScratch, quatFromYawInto, closePreStepSamples, invalidatePreStepYaw,
+  yawFromRow, stageYaw, zero3, positive, finite, _vecWriteScratch, closePreStepSamples, invalidatePreStepYaw,
   markPreStepYawAuthoritative, quatFromYaw, wrapAngle, coincidentSpineForCollider, floorBodyHalfExtents,
 } from './bodyRecord.js';
 import {
@@ -358,10 +357,7 @@ export class FloorLaw {
     const vx = finite(pred[o + PLANAR_VX]) + rec.controlForce.x / mass * dt;
     const vz = finite(pred[o + PLANAR_VZ]) + rec.controlForce.z / mass * dt;
     const wy = -finite(pred[o + PLANAR_WY]);
-    const q = _quatReadScratch;
-    q.x = pred[o + PLANAR_QX]; q.y = pred[o + PLANAR_QY];
-    q.z = pred[o + PLANAR_QZ]; q.w = pred[o + PLANAR_QW];
-    const yaw = wrapAngle(yawFromQuat(q) + wy * dt);
+    const yaw = wrapAngle(yawFromRow(pred, o) + wy * dt);
     const vy = pred[o + PLANAR_VY];
     table.setPrediction(row, finite(px) + vx * dt, finite(pz) + vz * dt, vx, vz, yaw, wy);
     if (rec._skippedSleepKinematics && rec.spec.ccd) owner.contactResponse.gateWakeCcd(rec, vx, vy, vz);
@@ -390,11 +386,6 @@ export class FloorLaw {
       const struck = !flight.released && rec._hadContactTick === this.owner.tick;
       if (struck || flight.remaining <= 0 || --flight.ticks <= 0) endFloorThrow(rec);
     }
-    const q = _quatReadScratch;
-    q.x = post[o + PLANAR_QX];
-    q.y = post[o + PLANAR_QY];
-    q.z = post[o + PLANAR_QZ];
-    q.w = post[o + PLANAR_QW];
     const wX = post[o + PLANAR_WX];
     const wY = post[o + PLANAR_WY];
     const wZ = post[o + PLANAR_WZ];
@@ -439,7 +430,7 @@ export class FloorLaw {
     }
     table.setPose(row, pX, pZ);
     invalidatePreStepYaw(rec);
-    table.setKinematics(row, finite(pX), finite(pZ), vx, vz, wrapAngle(yawFromQuat(q)), -finite(wY) || 0);
+    table.setKinematics(row, finite(pX), finite(pZ), vx, vz, wrapAngle(yawFromRow(post, o)), -finite(wY) || 0);
     const entity = rec.entity;
     if (entity) {
       const y = py;
@@ -448,7 +439,8 @@ export class FloorLaw {
       // Read by ploughFlight.js: a throw breaks ships for as long as it flies.
       if (rec._floorThrow?.released) entity._levelTick = this.owner._simTick;
       const quat = entity.quat || (entity.quat = { x: 0, y: 0, z: 0, w: 1 });
-      quat.x = q.x; quat.y = q.y; quat.z = q.z; quat.w = q.w;
+      quat.x = post[o + PLANAR_QX]; quat.y = post[o + PLANAR_QY];
+      quat.z = post[o + PLANAR_QZ]; quat.w = post[o + PLANAR_QW];
       // A landing: the body was falling hard and the floor stopped it this step.
       const prevVy = finite(rec._floorPrevVy);
       if (law && prevVy < -law.landingMinSpeed && vy > prevVy * 0.4) {
@@ -517,26 +509,11 @@ export class FloorLaw {
       && entType !== 'ship' && entType !== 'drone'
       && table.kinKnown(row) && entity.rot === table.kinYaw[row]
       && !rec._legacyReels;
-    let qX = 0;
-    let qY = 0;
-    let qZ = 0;
-    let yaw;
-    if (skipQuatRead) {
-      yaw = rec._preStepYaw;
-    } else {
-      if ((flags & (POST_HAS | POST_Q_READ | POST_Q_DIRTY)) !== (POST_HAS | POST_Q_READ)) {
-        this.owner._readBodyRow(row, BODY_ROTATION);
-      }
-      const q = _quatReadScratch;
-      qX = q.x = post[o + PLANAR_QX];
-      qY = q.y = post[o + PLANAR_QY];
-      qZ = q.z = post[o + PLANAR_QZ];
-      q.w = post[o + PLANAR_QW];
-      yaw = wrapAngle(yawFromQuat(q));
+    if (!skipQuatRead && (flags & (POST_HAS | POST_Q_READ | POST_Q_DIRTY)) !== (POST_HAS | POST_Q_READ)) {
+      this.owner._readBodyRow(row, BODY_ROTATION);
     }
-    const qW = _quatReadScratch.w;
+    const yaw = skipQuatRead ? rec._preStepYaw : wrapAngle(yawFromRow(post, o));
     let mask = 0;
-    let rotationRewritten = false;
     const x = finite(pX);
     const z = finite(pZ);
     const vx = finite(vX);
@@ -560,15 +537,11 @@ export class FloorLaw {
       staged[o + PLANAR_VZ] = vz;
       mask |= BODY_LINVEL;
     }
-    if (!skipQuatRead && (Math.abs(finite(qX)) > 1e-9 || Math.abs(finite(qZ)) > 1e-9 || !Number.isFinite(qY) || !Number.isFinite(qW))) {
-      const q = quatFromYawInto(yaw, _quatWriteScratch);
-      staged[o + PLANAR_QX] = q.x;
-      staged[o + PLANAR_QY] = q.y;
-      staged[o + PLANAR_QZ] = q.z;
-      staged[o + PLANAR_QW] = q.w;
+    if (!skipQuatRead && (Math.abs(finite(post[o + PLANAR_QX])) > 1e-9 || Math.abs(finite(post[o + PLANAR_QZ])) > 1e-9
+      || !Number.isFinite(post[o + PLANAR_QY]) || !Number.isFinite(post[o + PLANAR_QW]))) {
+      stageYaw(staged, o, yaw);
       mask |= BODY_ROTATION;
       invalidatePreStepYaw(rec);
-      rotationRewritten = true;
     }
     if (Math.abs(finite(wX)) > 1e-9 || Math.abs(finite(wZ)) > 1e-9 || wY !== -wy) {
       staged[o + PLANAR_WX] = 0;
@@ -577,7 +550,7 @@ export class FloorLaw {
       mask |= BODY_ANGVEL;
     }
     table.setKinematics(row, x, z, vx, vz, yaw, wy);
-    if (!rotationRewritten) markPreStepYawAuthoritative(rec, yaw);
+    if (!(mask & BODY_ROTATION)) markPreStepYawAuthoritative(rec, yaw);
     return mask;
   }
 }
