@@ -534,9 +534,19 @@ function transactionalIndexedDb() {
         },
         delete(key) { stats.deletes += 1; tx._ops.push(() => rows.delete(key)); },
         clear() { tx._ops.push(() => rows.clear()); },
-        getAll() {
-          const req = { onsuccess: null, onerror: null, result: null };
-          const deliver = () => { req.result = [...rows.values()]; req.onsuccess?.(); };
+        get(key) {
+          const req = {};
+          queueMicrotask(() => { req.result = rows.get(key); req.onsuccess(); });
+          return req;
+        },
+        openCursor() {
+          const req = {};
+          const values = rows.values();
+          const deliver = () => {
+            const { value, done } = values.next();
+            req.result = done ? null : { value, continue: () => queueMicrotask(deliver) };
+            req.onsuccess();
+          };
           if (getAllHeld) heldGetAll.push(deliver);
           else queueMicrotask(deliver);
           return req;
@@ -805,6 +815,28 @@ test('ST08: hydration seeds the ledger once from the snapshot (decode failures i
 // real hydrateCanvasTextures + installHydratedTextures (the helper visualFactory
 // calls with its _tex/_storedTex maps) against a fake createImageBitmap that
 // records every decode and every bitmap close.
+
+test('prefetch prioritizes shared maps and stays inside its decoded pixel budget', async t => {
+  const db = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
+  const bitmap = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  t.after(() => st09RestoreGlobals(db, bitmap));
+  const store = await import('../src/render/canvasTextureStore.js?prefetch-limit');
+  const fake = transactionalIndexedDb();
+  const decoded = [];
+  for (const [i, key] of ['noise:shared', 'palette:old', 'palette:recent', 'oversized'].entries()) {
+    const entry = st09Row(store, key, i, new Blob([key]));
+    entry.meta.rgba = key === 'oversized' ? 4096 : 256;
+    fake.rows.set(key, entry);
+  }
+  Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: fake.factory });
+  globalThis.createImageBitmap = async blob => {
+    decoded.push(await blob.text());
+    return st09Bitmap();
+  };
+  const loaded = await store.hydrateCanvasTextures(null, 512);
+  assert.deepEqual(decoded.sort(), ['noise:shared', 'palette:recent']);
+  assert.equal(loaded.size, 2);
+});
 
 function st09Bitmap() {
   return { width: 8, height: 8, closeCalls: 0, close() { this.closeCalls += 1; } };

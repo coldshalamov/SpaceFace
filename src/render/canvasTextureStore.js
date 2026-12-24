@@ -368,21 +368,24 @@ async function prefetch(db, records, out, shouldHydrate, budget) {
     while (next < records.length && budget > 0) {
       const entry = records[next++];
       if (entry.rgba > budget) continue;
+      // Reserve before yielding: the other decoder must see the pending pixels.
+      budget -= entry.rgba;
       try {
         if (shouldHydrate?.(entry.key) === false) continue;
         const record = await readTexture(db, entry);
         if (record?.v !== CANVAS_TEXTURE_STORE_VERSION || record.key !== entry.key) continue;
         const texture = await textureFromRecord(record);
-        const bytes = texture.image.width * texture.image.height * 4;
-        if (bytes > budget) {
+        const bytes = (texture.image.width * texture.image.height * 4) || entry.rgba;
+        if (bytes > budget + entry.rgba) {
           closeHydratedBitmap(texture.image);
           texture.dispose();
-          budget = 0;
+          budget = -entry.rgba;
         } else {
           budget -= bytes;
           out.set(entry.key, texture);
         }
       } catch { /* one corrupt row never blocks the set or uncounts stored bytes */ }
+      finally { budget += entry.rgba; }
     }
   }
   await Promise.all([decode(), decode()]);
