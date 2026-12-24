@@ -78,6 +78,10 @@ export const FRONTIER_LIVE_TAG = registerEntityTag('frontierLive', (e) => !!(e &
     || e.data?.frontierRaider === true)));
 const frontierLiveRows = [];
 const constructionRows = [];
+// Module identity is assigned at spawn. Whether it is snapped, in range or
+// belongs to a particular mission stays a live decision at the frame.
+const MODULE_TAG = registerEntityTag('homesteadModule', e => typeof e?.data?.homesteadModule === 'string');
+const moduleRows = [];
 const raidRows = [];
 
 const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
@@ -1272,8 +1276,11 @@ export const frontierHomesteads = {
         && attempt.siteId === fd.frontierSite
         && attempt.frameGen === (frame.occupantGeneration ?? null);
       if (missionFrame && !boundAttempt) continue;
-      // Snap: an unsnapped module inside range locks to the next open slot.
-      for (const e of state.entityList) {
+      // Keep entity-list priority among pods competing for the same slot.
+      const roster = state.entityList;
+      let candidates = queryTagged(state, MODULE_TAG, moduleRows);
+      for (let i = 0; i < candidates.length; i++) {
+        const e = candidates[i];
         if (!e || e.alive === false || e.data?.snapped === true) continue;
         if (typeof e.data?.homesteadModule !== 'string') continue;
         if (missionFrame) {
@@ -1298,7 +1305,14 @@ export const frontierHomesteads = {
           dx: Math.cos(a) * (frame.radius + e.radius + 4),
           dz: Math.sin(a) * (frame.radius + e.radius + 4),
         };
-        const snappedNow = Object.keys(fd.slots).length;
+        // A snap listener can spawn or remove modules synchronously. Continue
+        // from the original live cursor after the first callback, just as an
+        // array iterator would. No whole-roster walk while awaiting deliveries.
+        if (candidates !== roster) {
+          i = roster.indexOf(e);
+          candidates = roster;
+        }
+        const snappedNow = idx + 1;
         this.bus.emit('frontier:moduleSnapped', {
           frameId: frame.id, moduleId: e.id, kind,
           count: snappedNow, tick: state.tick,
@@ -2545,6 +2559,7 @@ export const frontierHomesteads = {
   _tickWeldHeads(state, dt) {
     const rows = queryTagged(state, FRONTIER_LIVE_TAG, constructionRows);
     if (!rows.length) return;
+    let welded = false;
     for (const holder of rows) {
       if (!holder || holder.alive === false || holder.data?.lineHeadId !== FRONTIER_WELD_HEAD.id) continue;
       const tether = holder.tether || (holder.id === state.playerId ? state.player?.tether : null);
@@ -2569,6 +2584,7 @@ export const frontierHomesteads = {
       hd.weldTargetId = joint.id;
       hd.weldT = (Number(hd.weldT) || 0) + dt;
       if (hd.weldT >= FRONTIER_WELD_HEAD.weldTimeS) {
+        welded = true;
         hd.weldedTo = joint.id;
         syncEntityTags(state, held);
         // The bond binds THIS occupant: entity ids recycle, so a bare id could
@@ -2584,8 +2600,9 @@ export const frontierHomesteads = {
         if (holder.id === state.playerId) this._verifyLeads(state, 'hands', null, 'welded');
       }
     }
-    // Include bodies welded and re-tagged above before they ride the joint.
-    for (const e of queryTagged(state, FRONTIER_LIVE_TAG, constructionRows)) {
+    // The only membership changes above come from finished welds.
+    if (welded) queryTagged(state, FRONTIER_LIVE_TAG, rows);
+    for (const e of rows) {
       if (!e || e.alive === false || e.data?.weldedTo == null) continue;
       const joint = state.entities.get(e.data.weldedTo);
       // A recycled joint id is a different body — the recorded occupant
