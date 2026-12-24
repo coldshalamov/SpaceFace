@@ -57,7 +57,7 @@ export function charonVfxIsolationPageOperation({ action, token, deadline, obser
         const live = Math.min(limits.samplesPerTrail, capacity, Math.max(0, trail?._live | 0));
         let read = 0, breaks = 0, maxSameSegmentWU = 0, maxCrossSegmentWU = 0, prior = null;
         for (let j = 0; j < live && Date.now() < until; j++) {
-          const k = (((trail._head | 0) + j) % capacity + capacity) % capacity * 4;
+          const k = (((trail._head | 0) + j) % capacity + capacity) % capacity * (trail._sampleStride || 4);
           const p = [trail._path?.[k], trail._path?.[k+1], trail._path?.[k+2], trail._state?.[k+3]];
           if (!p.every(Number.isFinite)) { prior = null; continue; }
           if (prior) {

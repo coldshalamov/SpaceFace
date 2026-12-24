@@ -16837,7 +16837,20 @@ function WebGLUniformsGroups( gl, info, capabilities, state ) {
 			if ( updateList[ uniformsGroup.id ] !== uniformsGroup.sfPackedVersion ) {
 
 				gl.bindBuffer( gl.UNIFORM_BUFFER, buffer );
-				gl.bufferSubData( gl.UNIFORM_BUFFER, 0, uniformsGroup.sfPackedData );
+				// SpaceFace DriveHistory publishes a newest-first, wrapping ring.
+				// A new context or a missed version needs a complete snapshot.
+				const { sfPackedData: data, sfPackedStart: start, sfPackedCount: count, sfPackedLimit: limit } = uniformsGroup;
+				if ( count > 0 && updateList[ uniformsGroup.id ] === uniformsGroup.sfPackedVersion - 1 ) {
+
+					const first = Math.min( count, limit - start );
+					gl.bufferSubData( gl.UNIFORM_BUFFER, start * data.BYTES_PER_ELEMENT, data, start, first );
+					if ( first < count ) gl.bufferSubData( gl.UNIFORM_BUFFER, 0, data, 0, count - first );
+
+				} else {
+
+					gl.bufferSubData( gl.UNIFORM_BUFFER, 0, data );
+
+				}
 				updateList[ uniformsGroup.id ] = uniformsGroup.sfPackedVersion;
 
 			}
