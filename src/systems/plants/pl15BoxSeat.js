@@ -1,3 +1,5 @@
+import { eventOnly } from '../plantSupport.js';
+
 // PL-15 Box seat — the Foundry rim has a high window with the best view in the house.
 // Put a thrown enemy through it and Kiln bills you for the glass.
 // Invariants: deterministic (state.simTime); event-driven; session state on `this`.
@@ -53,7 +55,7 @@ export const pl15BoxSeat = {
     on('run:ended', () => { this._hits = 0; this._perVictim.clear(); });
   },
 
-  update() { /* event-driven */ },
+  update: eventOnly,
 
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();

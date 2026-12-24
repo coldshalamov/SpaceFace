@@ -21,7 +21,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
-import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_345_CUP_EVENT = 'plants:pl345:cup';
 export const PL_345_GREEDY_EVENT = 'plants:pl345:greedy';
@@ -48,10 +47,7 @@ export const KETTLE_WINDOW_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: the cupped hull — capped, never over max. */
 export function cuppedHull(hull, hullMax, amount = KETTLE_WINDOW_TUNING.cupHull) {
@@ -70,40 +66,21 @@ export const pl345KettleWindow = {
   name: 'plantsPl345',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._windowId = null;
     this._knocks = new Map();       // hullKey -> { day, count, greedyDay } (bounded)
     this._lastKnockAt = new Map();  // hullKey -> simTime of last counted knock (bounded)
     this._cooledUntil = new Map();  // hullKey -> simTime (bounded)
     this._toldCoolAt = new Map();
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._knocks.clear();
     this._cooledUntil.clear();
     this._toldCoolAt.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
@@ -123,10 +100,6 @@ export const pl345KettleWindow = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, KETTLE_WINDOW_TUNING.stationId, true);
-  },
 
   _ensureWindow(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
@@ -166,16 +139,8 @@ export const pl345KettleWindow = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== KETTLE_WINDOW_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(KETTLE_WINDOW_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const pos = this._ensureWindow(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;

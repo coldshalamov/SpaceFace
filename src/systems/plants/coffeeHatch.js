@@ -26,7 +26,6 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { setPhysicalObstacleCarrier } from '../../core/physicalObstacleQuery.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_274_MUG_EVENT = 'plants:pl274:mug';
 export const PL_274_REFILL_EVENT = 'plants:pl274:refill';
@@ -79,11 +78,7 @@ export function createCoffeeHatch() {
   return {
     name: 'plantsPl274',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._hatchId = null;
       this._mug = null;
       this._mugFor = null;         // hull id the mug rides
@@ -93,16 +88,8 @@ export function createCoffeeHatch() {
       this._refillAt = null;
       this._lastMorning = null;
       this._tosses = new Map();    // hullId -> count, capped ledger
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('physics:impact', (p = {}) => this._onImpact(p));
+      const on = encounter.bindVisit(this);
       on('dock:range', (p) => this._onDock(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,
@@ -247,12 +234,8 @@ export function createCoffeeHatch() {
       this._emit(PL_274_TOSS_EVENT, { hullId: s.playerId, tosses: count, t: now });
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== COFFEE_HATCH_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, COFFEE_HATCH_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(COFFEE_HATCH_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = COFFEE_HATCH_TUNING;
       this._ensureHatch(station);

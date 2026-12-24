@@ -1,3 +1,5 @@
+import { plantStationById, syncPlantAnchor } from './plantEntityViews.js';
+
 // Shared by encounter definitions in both modes. Methods run on the individual plant;
 // state, entity ownership and subscriptions always stay on that instance.
 export function finite(value, fallback = 0) {
@@ -217,3 +219,87 @@ export function playerPosition() {
 export function entityOf(s, id) {
   return id != null && typeof s?.entities?.get === 'function' ? s.entities.get(id) : null;
 }
+
+// Station scenes keep their own physical props and decisions. Travel and load
+// retire those props immediately, including when the plant's slot is asleep.
+export function beginVisit(plant, ctx) {
+  plant.destroy();
+  plant.state = ctx.state;
+  plant.bus = ctx.bus;
+  plant.helpers = ctx.helpers || {};
+  plant._unsubs = [];
+  plant._visiting = false;
+}
+
+export function bindVisit(plant, { keepBodies = false, resetOnLoad = false } = {}) {
+  const on = (event, fn) => {
+    const off = plant.bus?.on?.(event, fn);
+    if (typeof off === 'function') plant._unsubs.push(off);
+  };
+  const options = keepBodies ? { removeEntities: false } : undefined;
+  const reset = () => { plant._visiting = false; plant._resetSession(options); };
+  on('sector:exit', () => { plant._visiting = false; plant._drop(); });
+  on('save:loaded', resetOnLoad ? reset : () => { plant._visiting = false; plant._drop(options); });
+  on('game:new', reset);
+  on('game:newGame', reset);
+  if (plant._onImpact) on('physics:impact', (payload = {}) => {
+    if (plant.sectors.includes(plant.state?.world?.currentSectorId)) plant._onImpact(payload);
+  });
+  return on;
+}
+
+export function destroyOutpost() {
+  if (this._unsubs) {
+    unsubscribe(this);
+    this._drop();
+    this._clearLedger?.();
+  }
+  this.state = this.bus = null;
+  this.helpers = {};
+}
+
+function visitStation(state) {
+  return plantStationById(state, this.stationId, this.portOnly);
+}
+
+function visitTurn(dt, state) {
+  const s = state || this.state;
+  if (!s || (s.mode !== 'flight' && (!this.outpost || s.mode))) return;
+  if (s.world?.currentSectorId !== this.sectors[0]) {
+    // Standalone callers may change sectors without emitting sector:exit.
+    if (this._visiting) this._leaveVisit();
+    return;
+  }
+  let step = dt;
+  if (this.outpost) {
+    this._acc += finite(dt);
+    if (this._acc < 1) return;
+    step = this._acc;
+    this._acc = 0;
+  }
+  let station = this._station(s);
+  if (this.outpost) station = syncPlantAnchor(this, station);
+  if (!station?.pos) {
+    if (!this.outpost) this._drop();
+    return;
+  }
+  this._visiting = true;
+  this._visit(s, station, step);
+}
+
+function leaveVisit() {
+  this._visiting = false;
+  this._drop();
+}
+
+export function stationVisit(tuning, { portOnly = false, outpost = false } = {}) {
+  return {
+    sectors: Object.freeze([tuning.sectorId]), stationId: tuning.stationId,
+    portOnly: portOnly || outpost, outpost,
+    _station: visitStation, _leaveVisit: leaveVisit, update: visitTurn,
+  };
+}
+
+// Standalone plant harnesses use an update method. The hub leaves these
+// encounters subscribed but never schedules an empty turn.
+export function eventOnly() {}

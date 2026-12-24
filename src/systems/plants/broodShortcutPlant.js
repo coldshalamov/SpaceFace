@@ -60,7 +60,7 @@ export const broodShortcutPlant = {
     on('run:ended', () => this._reset('run_ended'));
   },
 
-  update() { /* event-driven */ },
+  update: encounter.eventOnly,
 
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();

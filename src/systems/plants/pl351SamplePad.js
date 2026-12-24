@@ -26,7 +26,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { spawnJettisonedCargoPod } from '../lootShards.js';
-import { plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
 
 export const PL_351_TAKEN_EVENT = 'plants:pl351:taken';
 export const PL_351_CLEARED_EVENT = 'plants:pl351:cleared';
@@ -58,10 +57,7 @@ export const SAMPLE_PAD_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: the day's mislabeled samples — the label lies, the commodity does not. */
 export function samplesForDay(dayIndex, count, tuning = SAMPLE_PAD_TUNING) {
@@ -89,11 +85,7 @@ export const pl351SamplePad = {
   name: 'plantsPl351',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._padId = null;
     this._crateIds = [];
@@ -102,37 +94,19 @@ export const pl351SamplePad = {
     this._bareUntil = new Map();    // hullKey -> simTime (bounded)
     this._mislabelUntil = new Map();// hullKey -> simTime (bounded)
     this._toldClearAt = new Map();
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._takes.clear();
     this._bareUntil.clear();
     this._mislabelUntil.clear();
     this._toldClearAt.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._takes.clear();
-    this._bareUntil.clear();
-    this._mislabelUntil.clear();
-    this._toldClearAt.clear();
+    this._clearLedger();
     this._drop();
   },
 
@@ -150,10 +124,6 @@ export const pl351SamplePad = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, SAMPLE_PAD_TUNING.stationId, true);
-  },
 
   _padPosition(stationPos) {
     const h = hash32('plantsPl351pad', SAMPLE_PAD_TUNING.sectorId);
@@ -227,16 +197,8 @@ export const pl351SamplePad = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== SAMPLE_PAD_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(SAMPLE_PAD_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const pos = this._ensurePad(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;

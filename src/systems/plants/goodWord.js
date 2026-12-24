@@ -27,7 +27,6 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_290_FAVOR_EVENT = 'plants:pl290:favor';
 export const PL_290_BERTH_EVENT = 'plants:pl290:berth';
@@ -92,11 +91,7 @@ export function createGoodWord() {
   return {
     name: 'plantsPl290',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._dockhandId = null;
       this._lineId = null;
       this._strapId = null;
@@ -114,15 +109,7 @@ export function createGoodWord() {
       this._coldTakes = new Map();  // hull@station -> count, capped social memory
       this._fillerIds = [];         // hulls parked into berths once the word stops
       this._wordCold = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('physics:impact', (p = {}) => this._onImpact(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -294,12 +281,8 @@ export function createGoodWord() {
       }
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== GOOD_WORD_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, GOOD_WORD_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(GOOD_WORD_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = GOOD_WORD_TUNING;
       this._ensureDock(station, now);

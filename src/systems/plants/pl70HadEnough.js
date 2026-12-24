@@ -6,7 +6,7 @@
 // state.run.telemetry.pl70ScarfSurvivor.
 
 import { hash32 } from '../../core/rng.js';
-import { queryLane } from '../../core/entityQuery.js';
+import { entityIndexFresh, queryLane } from '../../core/entityQuery.js';
 import { activeFoundryHall, isFoundryHallRun, swarmArenaCenter } from '../foundryHallRuntime.js';
 
 export const PL70_ESCAPED_EVENT = 'plants:pl70:escaped';
@@ -21,9 +21,7 @@ export const PL70_TUNING = Object.freeze({
   steerRate: 3.2,
 });
 
-// The ships lane in list order: the old full-list filter's set and order (type 'ship', live).
 const shipScratch = [];
-const hostileScratch = [];
 
 const SCARF_NAMES = Object.freeze(['Patch', 'Soot', 'Tins', 'Brim', 'Rivet']);
 
@@ -67,14 +65,16 @@ export const pl70HadEnough = {
     const anchor = swarmArenaCenter(state);
     const now = Number.isFinite(state.simTime) ? state.simTime : 0;
     const wave = Number(state.run.wave) || 0;
-    const ships = queryLane(state, 'ships', shipScratch);
-    const hostiles = hostileScratch;
-    hostiles.length = 0;
-    for (let i = 0; i < ships.length; i++) {
-      const e = ships[i];
-      if (e.team === 2 && !(e.data && e.data.pl70Scarf === true)) hostiles.push(e);
+    // Only uniqueness matters. Stop at the second candidate and keep the
+    // result from before the boss-wave callback, which can change the fleet.
+    const ships = (entityIndexFresh(state) && state.entityIndex.ships) || queryLane(state, 'ships', shipScratch);
+    let last = null;
+    for (const e of ships) {
+      if (!e || e.alive === false || e.type !== 'ship' || e.team !== 2 || e.data?.pl70Scarf === true) continue;
+      if (last) { last = null; break; }
+      last = e;
     }
-    ships.length = 0;
+    shipScratch.length = 0;
 
     // ── The return: boss wave after an escape, the scarf comes back with the wave. ──
     const telemetry = state.run.telemetry;
@@ -98,8 +98,7 @@ export const pl70HadEnough = {
     }
 
     // ── The break-off: exactly one living hostile, small and wounded — it runs. ──
-    if (hostiles.length !== 1) return;
-    const last = hostiles[0];
+    if (!last) return;
     if (!last.data) last.data = {};
     const alreadyFleeing = last.data.pl70Fleeing === true;
     if (!alreadyFleeing && !smallWoundedHostile(last, now)) return;

@@ -22,7 +22,6 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
 import { queuePhysicsImpulse } from '../../core/physicsAuthority.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_203_NAME_EVENT = 'plants:pl203:named';
 export const PL_203_LEARNED_EVENT = 'plants:pl203:learned';
@@ -72,11 +71,7 @@ export function createPl203TheTour() {
   return {
     name: 'plantsPl203',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._growthIds = [];
       this._tenderId = null;
       this._wayIndex = 0;
@@ -84,15 +79,7 @@ export function createPl203TheTour() {
       this._lessons = new Map();      // growthIndex -> kind, learned by following
       this._lastGripAt = -Infinity;
       this._lastWallAt = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('physics:impact', (p = {}) => this._onImpact(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -239,12 +226,8 @@ export function createPl203TheTour() {
       this.bus?.emit(PL_203_WALL_EVENT, { growthIndex: index, learned: this._lessons.has(index), t: now });
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== THE_TOUR_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, THE_TOUR_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(THE_TOUR_TUNING),
+    _visit(s, station, dt) {
       const t = THE_TOUR_TUNING;
       const now = this._now();
       this._ensureGrowths(station.pos);

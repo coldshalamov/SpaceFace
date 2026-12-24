@@ -68,9 +68,7 @@ export function createPl260FiftiethVisit() {
       this._lastBillAt = -Infinity;
     },
 
-    update(dt) {
-      // Event-driven: the receipts above carry this plant; the family shape keeps the hook.
-    },
+    update: encounter.eventOnly,
 
     _now: encounter.simulationTime,
 

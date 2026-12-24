@@ -58,7 +58,7 @@ export const nightlyGhostPlant = {
     on('run:ended', () => this._onRunEnd());
   },
 
-  update() { /* event-driven */ },
+  update: encounter.eventOnly,
 
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();

@@ -119,7 +119,5 @@ export const pl192AgainMaybe = {
     }
   },
 
-  update() {
-    // Event-driven plant: entry/exit/kills carry everything. No per-frame work.
-  },
+  update: encounter.eventOnly,
 };

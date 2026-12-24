@@ -58,7 +58,7 @@ export const oneShotShortPlant = {
     on('save:loaded', () => this._reset('save_loaded'));
   },
 
-  update() { /* event-driven */ },
+  update: encounter.eventOnly,
 
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();

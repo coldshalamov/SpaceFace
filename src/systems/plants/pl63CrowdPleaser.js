@@ -1,3 +1,5 @@
+import { eventOnly } from '../plantSupport.js';
+
 // PL-63 Crowd-pleaser — three player-caused collision kills inside two seconds and the house
 // lights flash while bonus Scrap rains on the floor.
 // Invariants: deterministic (state.simTime); bonus scrap through 'loot:drop', never a write;
@@ -37,7 +39,7 @@ export const pl63CrowdPleaser = {
     on('run:ended', () => { this._kills.length = 0; });
   },
 
-  update() { /* event-driven */ },
+  update: eventOnly,
 
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();

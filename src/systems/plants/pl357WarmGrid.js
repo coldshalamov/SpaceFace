@@ -60,9 +60,7 @@ export function createPl357WarmGrid() {
       if (this._streaks) this._streaks.clear();
     },
 
-    update(dt) {
-      // Event-driven: the receipts above carry this plant; the family shape keeps the hook.
-    },
+    update: encounter.eventOnly,
 
     _now: encounter.simulationTime,
     _stationById: encounter.stationById,

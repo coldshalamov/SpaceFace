@@ -29,7 +29,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
-import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PL_352_SEEN_EVENT = 'plants:pl352:seen';
 export const PL_352_CHALKED_EVENT = 'plants:pl352:chalked';
@@ -57,10 +57,7 @@ export const CHALKED_NAME_TUNING = Object.freeze({
   memoryCap: 8,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: the week key a simTime falls in (the keykeeper's chalk calendar). */
 export function chalkWeekFor(now, tuning = CHALKED_NAME_TUNING) {
@@ -96,11 +93,7 @@ export const pl352ChalkedName = {
   name: 'plantsPl352',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._postId = null;
     this._postIdWeek = -1;
@@ -113,37 +106,19 @@ export const pl352ChalkedName = {
     this._patchWeek = -1;
     this._nominateHold = 0;
     this._shipScratch = [];
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._seen.clear();
     this._helpHold.clear();
     this._seenWeek.clear();
     this._nomineeUntil.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._seen.clear();
-    this._helpHold.clear();
-    this._seenWeek.clear();
-    this._nomineeUntil.clear();
+    this._clearLedger();
     this._chalkedWeek = -1;
     this._chalkedHull = null;
     this._patchWeek = -1;
@@ -161,10 +136,6 @@ export const pl352ChalkedName = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, CHALKED_NAME_TUNING.stationId, true);
-  },
 
   _ensurePost(s, station, now, week) {
     const spawn = this.helpers?.spawnEntity;
@@ -213,17 +184,8 @@ export const pl352ChalkedName = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== CHALKED_NAME_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    const step = this._acc;
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(CHALKED_NAME_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const now = this._now(s);
     const t = CHALKED_NAME_TUNING;
     const week = chalkWeekFor(now, t);

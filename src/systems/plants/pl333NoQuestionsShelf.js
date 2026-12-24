@@ -58,10 +58,7 @@ export const SHELF_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: the useful thing the shelf stocks for a day, and the rumor price asked of no one. */
 export function giftForDay(dayIndex, tuning = SHELF_TUNING) {
@@ -87,11 +84,7 @@ export const pl333NoQuestionsShelf = {
   name: 'plantsPl333',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._shelfId = null;
     this._crateId = null;
@@ -99,35 +92,18 @@ export const pl333NoQuestionsShelf = {
     this._lastGiftDay = -1;
     this._freeloaders = new Map();   // hullKey -> dry-until simTime (bounded)
     this._toldDryAt = new Map();     // hullKey -> last dry line simTime (bounded)
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
-    // Read-only receipt watch: reselling the gift at Yune's own counter.
+    const on = encounter.bindVisit(this);
     on('economy:tradeCompleted', (p) => this._onTrade(p));
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._freeloaders.clear();
     this._toldDryAt.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._freeloaders.clear();
-    this._toldDryAt.clear();
+    this._clearLedger();
     this._drop();
   },
 

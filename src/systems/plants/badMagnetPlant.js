@@ -78,7 +78,7 @@ export const badMagnetPlant = {
     on('save:loaded', () => this._reset());
   },
 
-  update() { /* event-driven; no polling needed */ },
+  update: encounter.eventOnly,
 
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();

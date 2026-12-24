@@ -1,3 +1,5 @@
+import { eventOnly } from '../plantSupport.js';
+
 // PL-140 Glass pays — "Calve a shard on the Pulse and Mr. Glass buys it off your rope on
 // the spot. Miss the pulse and it is glitter — he buys glitter by the handful, cheap."
 // What the player can do: "Calve big; calve wrong; or ring a shard off the rift wall and
@@ -78,7 +80,7 @@ export const glassPaysPlant = {
     on('game:newGame', () => this._cooldowns.clear());
   },
 
-  update() { /* event-driven; the Pulse is read at judgment time */ },
+  update: eventOnly,
 
   destroy() {
     if (!this._unsubs) { this.state = null; this.bus = null; return; }

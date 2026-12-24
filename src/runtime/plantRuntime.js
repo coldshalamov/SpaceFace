@@ -1,5 +1,6 @@
 // One scheduled system owns the selected children. A same-realm tool can
 // fork the definition, but cannot steal another live runtime's listeners.
+import { eventOnly } from '../systems/plantSupport.js';
 import { isRacingCorridorSession } from '../world/racingCorridor.js';
 import { isSwarmRun } from '../core/runState.js';
 import { ROADSIDE_PLANTS } from '../data/roadsideJobs.js';
@@ -219,7 +220,7 @@ export const plantLifecycle = {
         CHILD_OWNERS.set(plant, this);
         this._boundPlants.push(plant);
         if (roadside) this._roadside.push({ plant, plantContext, bodies: roadside });
-        if (typeof plant.update === 'function') {
+        if (typeof plant.update === 'function' && plant.update !== eventOnly) {
           if (door !== 'swarm') this._plantsByDoor.flight.push(plant);
           if (door !== 'flight') this._plantsByDoor.swarm.push(plant);
         }
@@ -319,6 +320,15 @@ export const plantLifecycle = {
     } else {
       const span = dt * Math.max(1, gap);
       for (let i = 0; i < STRIDE; i++) owed[i] += span;
+    }
+    // Some tool hosts replace the sector directly without a sector:exit.
+    // Retire their old props once instead of dispatching every away plant.
+    if (last.sector !== sectorId && last.world) {
+      for (const plant of this._plantsByDoor.flight) {
+        if (plant._visiting && !plant.sectors.includes(sectorId)) {
+          safeRun(plant.name, () => plant._leaveVisit());
+        }
+      }
     }
     last.world = world;
     last.sector = sectorId;

@@ -1,3 +1,5 @@
+import { eventOnly } from '../plantSupport.js';
+
 // PL-168 Ruth's knock — "Any wreck in the garden's reach: bump it once before you Line
 // it, and something knocks back, once."
 // What the player can do: "Knock, always; or skip it, and the growth holds your line one
@@ -69,7 +71,7 @@ export const ruthsKnockPlant = {
     on('sector:exit', () => { this._knocks = new Map(); this._heldOnce = new Set(); });
   },
 
-  update() { /* event-driven: knocks and Lines are facts, not sweeps */ },
+  update: eventOnly,
 
   destroy() {
     if (!this._unsubs) { this.state = null; this.bus = null; return; }

@@ -92,9 +92,7 @@ export function createPl356ParadeBerth() {
       this._owned.length = 0;
     },
 
-    update(dt) {
-      // Event-driven: the receipts above carry this plant; the family shape keeps the hook.
-    },
+    update: encounter.eventOnly,
 
     _now: encounter.simulationTime,
 

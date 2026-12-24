@@ -25,7 +25,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_280_OPEN_EVENT = 'plants:pl280:open';
 export const PL_280_SERVED_EVENT = 'plants:pl280:served';
@@ -90,11 +89,7 @@ export function createWindowWarmer() {
   return {
     name: 'plantsPl280',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._windowId = null;
       this._windowPoint = null;
       this._servedNight = -1;
@@ -102,15 +97,8 @@ export function createWindowWarmer() {
       this._lateNights = new Map(); // hull@station -> Set of nights, capped
       this._closedForGood = !!(this.state?.story?.flags?.plantsPl280ClosedForGood);
       this._lastNight = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.bindVisit(this, { resetOnLoad: true });
       on('dock:range', (p) => this._onDock(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._resetSession());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,
@@ -209,12 +197,8 @@ export function createWindowWarmer() {
       if (warmerOpenAt(now, t)) this._serveLate(p.shipId, now);
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== WINDOW_WARMER_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, WINDOW_WARMER_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(WINDOW_WARMER_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = WINDOW_WARMER_TUNING;
       this._ensureWindow(station, now);

@@ -55,10 +55,7 @@ export const FIXED_ROPE_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: the rope path mouth-to-cough, through the iris. */
 export function knotPositions(tuning = FIXED_ROPE_TUNING) {
@@ -92,11 +89,7 @@ export const pl346FixedRope = {
   name: 'plantsPl346',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._knotIds = [];
     this._frayDay = -1;
@@ -104,37 +97,19 @@ export const pl346FixedRope = {
     this._menders = new Map();     // hullKey -> simTime mended at (bounded)
     this._toldCutAt = new Map();
     this._podScratch = [];
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._cutUntil.clear();
     this._menders.clear();
     this._toldCutAt.clear();
     this._saidHold = null;
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._cutUntil.clear();
-    this._menders.clear();
-    this._toldCutAt.clear();
-    this._saidHold = null;   // a new game restarts simTime: no stale beat may silence the line
+    this._clearLedger();   // a new game restarts simTime: no stale beat may silence the line
     this._drop();
   },
 

@@ -30,7 +30,6 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_285_COVERED_EVENT = 'plants:pl285:covered';
 export const PL_285_DODGED_EVENT = 'plants:pl285:dodged';
@@ -86,11 +85,7 @@ export function createFarePool() {
   return {
     name: 'plantsPl285',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._boxId = null;
       this._boxPoint = null;
       this._skifferId = null;
@@ -100,17 +95,10 @@ export function createFarePool() {
       this._covered = false;
       this._forgot = false;
       this._rescueDone = false;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
+      const on = encounter.bindVisit(this);
       on('tether:attached', (p = {}) => this._onTether(p));
       on('tether:broken', (p = {}) => this._onTetherBroken(p));
       on('entity:killed', (p = {}) => this._onKilled(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
     },
 
     destroy: encounter.destroySession,
@@ -236,12 +224,8 @@ export function createFarePool() {
       if (this._covered) this._emit(PL_285_RESCUE_DUE_EVENT, { hullId: s.playerId, note: RESCUE_DUE_NOTE });
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== FARE_POOL_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, FARE_POOL_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(FARE_POOL_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = FARE_POOL_TUNING;
       const day = Math.floor(now / Math.max(1, t.dayLengthS));

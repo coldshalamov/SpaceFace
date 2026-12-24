@@ -86,7 +86,7 @@ export const freeForgePlant = {
     on('run:ended', () => this._reset());
   },
 
-  update() { /* event-driven; the ledger only moves on drops and purchases */ },
+  update: encounter.eventOnly,
 
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();

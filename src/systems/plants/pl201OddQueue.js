@@ -19,7 +19,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_201_JOIN_EVENT = 'plants:pl201:joined';
 export const PL_201_ADVANCE_EVENT = 'plants:pl201:advanced';
@@ -62,11 +61,7 @@ export function createPl201OddQueue() {
   return {
     name: 'plantsPl201',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._berthId = null;
       this._hullIds = [];         // tail hulls, index 0 nearest the berth
       this._holdSince = null;
@@ -75,15 +70,7 @@ export function createPl201OddQueue() {
       this._joined = false;
       this._advancedForJoin = false;
       this._lastBumpAt = -Infinity;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('physics:impact', (p = {}) => this._onImpact(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -180,12 +167,8 @@ export function createPl201OddQueue() {
       this.bus?.emit(PL_201_BUMPED_EVENT, { hullId: hit.id, t: now });
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== ODD_QUEUE_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, ODD_QUEUE_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(ODD_QUEUE_TUNING),
+    _visit(s, station, dt) {
       const t = ODD_QUEUE_TUNING;
       const now = this._now();
       this._ensure(station.pos);

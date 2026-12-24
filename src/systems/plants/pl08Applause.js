@@ -1,3 +1,5 @@
+import { eventOnly } from '../plantSupport.js';
+
 // PL-08 Applause — a player-attributed thrown kill near a station flashes the dock lamps twice.
 // Invariants: deterministic (state.simTime only); event-driven; single-writer via bus events.
 
@@ -27,7 +29,7 @@ export const pl08Applause = {
     on('entity:killed', (p) => this._onKilled(p));
   },
 
-  update() { /* event-driven */ },
+  update: eventOnly,
 
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();

@@ -23,7 +23,7 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { queryLane } from '../../core/entityQuery.js';
-import { plantOwnsBody, plantStationById, syncPlantAnchor } from '../plantEntityViews.js';
+import { plantOwnsBody } from '../plantEntityViews.js';
 
 export const PL_337_CUP_EVENT = 'plants:pl337:cup';
 export const PL_337_PAID_EVENT = 'plants:pl337:paid';
@@ -51,10 +51,7 @@ export const HONOR_URN_TUNING = Object.freeze({
   memoryCap: 6,
 });
 
-const finite = (v, f = 0) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : f;
-};
+const { finite } = encounter;
 
 /** Pure: honor state for a hull — how many unpaid takes it is carrying. */
 export function unpaidTakes(ledger, hullKey) {
@@ -73,11 +70,7 @@ export const pl337HonorUrn = {
   name: 'plantsPl337',
 
   init(ctx) {
-    this.destroy();
-    this.state = ctx.state;
-    this.bus = ctx.bus;
-    this.helpers = ctx.helpers || {};
-    this._unsubs = [];
+    encounter.beginVisit(this, ctx);
     this._acc = 0;
     this._urnId = null;
     this._ledger = new Map();     // hullKey -> { takes, firstTakeAt } (bounded)
@@ -85,35 +78,18 @@ export const pl337HonorUrn = {
     this._toldDryAt = new Map();  // hullKey -> simTime (bounded)
     this._lastCupAt = -Infinity;
     this._podScratch = [];
-    const on = (event, fn) => {
-      const off = this.bus?.on?.(event, fn);
-      if (typeof off === 'function') this._unsubs.push(off);
-    };
-    on('sector:exit', () => this._drop());
-    on('save:loaded', () => this._drop());
-    on('game:new', () => this._resetSession());
-    on('game:newGame', () => this._resetSession());
+    encounter.bindVisit(this);
   },
 
-  destroy() {
-    if (!this._unsubs) { this.state = null; this.bus = null; this.helpers = {}; return; }
-    for (const off of this._unsubs) {
-      try { off(); } catch (err) { /* cleanup must not throw */ }
-    }
-    this._unsubs = [];
-    this._drop();
+  destroy: encounter.destroyOutpost,
+  _clearLedger() {
     this._ledger.clear();
     this._dryUntil.clear();
     this._toldDryAt.clear();
-    this.state = null;
-    this.bus = null;
-    this.helpers = {};
   },
 
   _resetSession() {
-    this._ledger.clear();
-    this._dryUntil.clear();
-    this._toldDryAt.clear();
+    this._clearLedger();
     this._drop();
   },
 
@@ -127,10 +103,6 @@ export const pl337HonorUrn = {
 
   _now: encounter.timeOf,
   _hullKey: encounter.hullKey,
-
-  _station(s) {
-    return plantStationById(s, HONOR_URN_TUNING.stationId, true);
-  },
 
   _ensureUrn(s, station, now) {
     const spawn = this.helpers?.spawnEntity;
@@ -168,16 +140,8 @@ export const pl337HonorUrn = {
   _voice: encounter.voiceTraffic,
   _popup: encounter.trafficPopup,
 
-  update(dt, state) {
-    const s = state || this.state;
-    if (!s || (s.mode && s.mode !== 'flight')) return;
-    if (s.world?.currentSectorId !== HONOR_URN_TUNING.sectorId) { this._drop(); return; }
-    this._acc += finite(dt);
-    if (this._acc < 1) return;                 // 1 Hz — no per-frame work
-    this._acc = 0;
-
-    const station = syncPlantAnchor(this, this._station(s));
-    if (!station?.pos) return;
+  ...encounter.stationVisit(HONOR_URN_TUNING, { outpost: true }),
+  _visit(s, station, step) {
     const pos = this._ensureUrn(s, station, this._now(s));
     const player = typeof s.entities?.get === 'function' ? s.entities.get(s.playerId) : null;
     if (!pos || !player || player.alive === false || !player.pos) return;

@@ -77,9 +77,7 @@ export function createPl261OpenTank() {
       if (this._takenAt) this._takenAt.clear();
     },
 
-    update(dt) {
-      // Event-driven: the receipts above carry this plant; the family shape keeps the hook.
-    },
+    update: encounter.eventOnly,
 
     _now: encounter.simulationTime,
 

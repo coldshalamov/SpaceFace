@@ -27,7 +27,6 @@ import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
 import { makeShipEntitySpec } from '../ships.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_291_TASTE_EVENT = 'plants:pl291:taste';
 export const PL_291_EATEN_EVENT = 'plants:pl291:eaten';
@@ -77,11 +76,7 @@ export function createTheSampler() {
   return {
     name: 'plantsPl291',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._stallId = null;
       this._stallPoint = null;
       this._queueIds = [];
@@ -93,14 +88,7 @@ export function createTheSampler() {
       this._rushedDays = new Map(); // hull -> Set of days, capped
       this._queueDay = -1;
       this._queueWaitStart = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -195,12 +183,8 @@ export function createTheSampler() {
       this._queueWaitStart = now;
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== THE_SAMPLER_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, THE_SAMPLER_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(THE_SAMPLER_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = THE_SAMPLER_TUNING;
       this._ensureStall(station);

@@ -1,3 +1,5 @@
+import { eventOnly } from '../plantSupport.js';
+
 // PL-10 The getaway (+ PL-53 feed) — cross a sector gate latched to a freight string and the
 // Static knows; do it wanted and the search loses your trail.
 // Invariants: deterministic; event-driven; heat stays single-writer — the plant emits
@@ -30,7 +32,7 @@ export const pl10Getaway = {
     on('sector:enter', (p) => this._onSectorEnter(p));
   },
 
-  update() { /* event-driven */ },
+  update: eventOnly,
 
   destroy() {
     for (const off of this._unsubs || []) if (typeof off === 'function') off();

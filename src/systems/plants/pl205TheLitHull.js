@@ -19,7 +19,6 @@
 
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_205_LIGHT_MOVED_EVENT = 'plants:pl205:lightMoved';
 export const PL_205_DARK_EVENT = 'plants:pl205:dark';
@@ -55,25 +54,13 @@ export function createPl205TheLitHull() {
   return {
     name: 'plantsPl205',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._hullId = null;
       this._parkSince = null;
       this._movedThisVisit = false;
       this._inVisit = false;
       this._darkUntil = null;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('physics:impact', (p = {}) => this._onImpact(p));
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop({ removeEntities: false }));
-      on('game:new', () => this._resetSession({ removeEntities: false }));
-      on('game:newGame', () => this._resetSession({ removeEntities: false }));
+      encounter.bindVisit(this, { keepBodies: true });
     },
 
     destroy: encounter.destroySession,
@@ -144,12 +131,8 @@ export function createPl205TheLitHull() {
       this.bus?.emit(PL_205_DARK_EVENT, { t: now });
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== LIT_HULL_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, LIT_HULL_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(LIT_HULL_TUNING),
+    _visit(s, station, dt) {
       const t = LIT_HULL_TUNING;
       const now = this._now();
       this._ensure(station.pos);

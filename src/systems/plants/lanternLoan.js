@@ -25,7 +25,6 @@
 import * as encounter from '../plantSupport.js';
 import { hash32 } from '../../core/rng.js';
 import { BUBBLE_MULTIPLIERS } from '../../data/stationBubbles.js';
-import { plantStationById as stationOf } from '../plantEntityViews.js';
 
 export const PL_288_TAKE_EVENT = 'plants:pl288:take';
 export const PL_288_LIT_EVENT = 'plants:pl288:lit';
@@ -76,11 +75,7 @@ export function createLanternLoan() {
   return {
     name: 'plantsPl288',
     init(ctx) {
-      this.destroy();
-      this.state = ctx.state;
-      this.bus = ctx.bus;
-      this.helpers = ctx.helpers || {};
-      this._unsubs = [];
+      encounter.beginVisit(this, ctx);
       this._hookId = null;
       this._lanternId = null;
       this._hookPoint = null;
@@ -88,14 +83,7 @@ export function createLanternLoan() {
       this._takeDay = -1;
       this._dry = false;
       this._dryDay = -1;
-      const on = (event, fn) => {
-        const off = this.bus?.on?.(event, fn);
-        if (typeof off === 'function') this._unsubs.push(off);
-      };
-      on('sector:exit', () => this._drop());
-      on('save:loaded', () => this._drop());
-      on('game:new', () => this._resetSession());
-      on('game:newGame', () => this._resetSession());
+      encounter.bindVisit(this);
     },
 
     destroy: encounter.destroySession,
@@ -178,12 +166,8 @@ export function createLanternLoan() {
       }
     },
 
-    update(dt, state) {
-      const s = state || this.state;
-      if (!s || s.mode !== 'flight') return;
-      if (s.world?.currentSectorId !== LANTERN_LOAN_TUNING.sectorId) { this._drop(); return; }
-      const station = stationOf(s, LANTERN_LOAN_TUNING.stationId);
-      if (!station?.pos) { this._drop(); return; }
+    ...encounter.stationVisit(LANTERN_LOAN_TUNING),
+    _visit(s, station, dt) {
       const now = this._now();
       const t = LANTERN_LOAN_TUNING;
       this._ensureHook(station);
