@@ -1006,6 +1006,60 @@ function publishActivityFrame(owner, frame) {
 // ignores reasonless entries so this cannot become a silent allow-list.
 const OPENING_LATE_ADMISSION_EXEMPTIONS = Object.freeze([]);
 
+// Publication and attachment discovery share the same owner and pacing.
+// Keep the first suspension for cancellation and queued attachment work,
+// then group cheap generator steps into the ordinary loading census slice.
+async function driveOpeningPicture(owner, publish, assertOwnerCurrent) {
+  assertOwnerCurrent();
+  if (publish && owner._openingPublishDegradeEpoch === serviceFaultEpoch(owner.state)
+      && owner._openingPublishDegradeVerdict !== undefined) return owner._openingPublishDegradeVerdict;
+
+  const pause = createSlicedYield(yieldToBrowser, { sliceMs: OPENING_CENSUS_SLICE_MS });
+  for (let attempt = 0; ; attempt++) {
+    assertOwnerCurrent();
+    let steps = publish ? owner._publishOpeningFirstPictureSteps() : owner._openingFirstPictureUpgradePromisesSteps();
+    try {
+      for (;;) {
+        assertOwnerCurrent();
+        let step;
+        try {
+          step = steps.next();
+        } catch (error) {
+          closeCookStepsIter(steps);
+          steps = null;
+          assertOwnerCurrent();
+          if (publish) {
+            noteLaneFault(owner.state, 'openingFirstPicture', attempt > 0);
+            laneWarn(owner, 'openingPublish', attempt
+              ? '[boot] opening publication failed twice, retrying synchronously'
+              : '[boot] retrying interrupted opening publication', error);
+          } else {
+            stormWarn('boot-upgrade-promise-walk', attempt
+              ? '[boot] skipping failed opening attachment wait'
+              : '[boot] retrying interrupted attachment walk', error);
+          }
+          assertOwnerCurrent();
+          if (!attempt) break;
+          if (!publish) return [];
+          const verdict = runCookSyncTwin('opening-first-picture-publish', () => owner._publishOpeningFirstPicture(), true);
+          assertOwnerCurrent();
+          owner._openingPublishDegradeEpoch = serviceFaultEpoch(owner.state);
+          owner._openingPublishDegradeVerdict = verdict;
+          return verdict;
+        }
+        assertOwnerCurrent();
+        if (step.done) {
+          steps = null;
+          return step.value;
+        }
+        if (!pause.yields || pause.due()) await pause(true);
+      }
+    } finally {
+      closeCookStepsIter(steps);
+    }
+  }
+}
+
 function openingSubmissionCamera(camera) {
   if (!camera || !camera.projectionMatrix || !camera.matrixWorldInverse) return null;
   try {
@@ -21280,9 +21334,6 @@ export const render = {
     };
     assertOwnerCurrent();
     const renderState = ownerRenderState;
-    const generation = ownerGeneration;
-    const world = ownerWorld;
-    const serial = ownerEnterSerial;
     if (getLoadSession(this).picture.prepared && getLoadSession(renderState)?.holds.graphPublicationFrozen) return true;
     const started = typeof performance !== 'undefined' && typeof performance.now === 'function'
       ? performance.now()
@@ -21350,204 +21401,71 @@ export const render = {
         if (auxGrowthTimeout !== null) clearTimeout(auxGrowthTimeout);
       }
       assertOwnerCurrent();
-      // Each settle pass's leg chain (entity sync, forced compose, pool/shadow
-      // band, second compose) runs one atomic span — drive the stepped twin so
-      // the legs pace between browser beats like the upgrade-promises walk.
-      // A torn step used to reject the whole settle loop and fail the boot:
-      // re-mint once (every leg is idempotent across the 8-pass envelope), then
-      // degrade to the sync twin — degraded-but-alive over dead boot.
-      const drivePublishFirstPicture = async () => {
-        assertOwnerCurrent();
-        // Degrade memo per service epoch: a persistently sick publish leg used
-        // to re-pay the stepped prefix + the atomic sync twin on every one of
-        // the ≤8 settle passes. Once the twin has answered for this epoch,
-        // later passes reuse its verdict instead of re-driving.
-        if (this._openingPublishDegradeEpoch === serviceFaultEpoch(this.state)
-            && this._openingPublishDegradeVerdict !== undefined) {
-          return this._openingPublishDegradeVerdict;
-        }
-        for (let attempt = 0; attempt < 2; attempt += 1) {
-          assertOwnerCurrent();
-          let iter = this._publishOpeningFirstPictureSteps();
-          try {
-            for (;;) {
-              let publishStep;
-              try {
-                assertOwnerCurrent();
-                publishStep = iter.next();
-              } catch (publishError) {
-                closeCookStepsIter(iter);
-                iter = null;
-                assertOwnerCurrent();
-                noteLaneFault(this.state, 'openingFirstPicture', attempt > 0);
-                assertOwnerCurrent();
-                if (attempt === 0) {
-                  laneWarn(this, 'openingPublish',
-                    '[boot] opening first-picture publish step faulted; re-minting', publishError);
-                  break;
-                }
-                laneWarn(this, 'openingPublish',
-                  '[boot] opening first-picture publish step faulted twice; degrading to sync twin', publishError);
-                assertOwnerCurrent();
-                const degradedVerdict = runCookSyncTwin('opening-first-picture-publish',
-                  () => this._publishOpeningFirstPicture(), true);
-                assertOwnerCurrent();
-                this._openingPublishDegradeEpoch = serviceFaultEpoch(this.state);
-                this._openingPublishDegradeVerdict = degradedVerdict;
-                return degradedVerdict;
-              }
-              if (publishStep.done) {
-                assertOwnerCurrent();
-                iter = null;
-                return publishStep.value;
-              }
-              await yieldToBrowser();
-              assertOwnerCurrent();
-            }
-          } finally {
-            closeCookStepsIter(iter);
-            iter = null;
-          }
-        }
-        assertOwnerCurrent();
-        return false;
-      };
       for (let pass = 0; pass < 8; pass++) {
-        preparationPass = pass; preparationStage = 'publish';
-        const published = await drivePublishFirstPicture();
-        assertOwnerCurrent();
-        if (!published) {
-          throw new Error('opening first-picture render publication unavailable');
-        }
-        // Pace the unresolved attachment checks over the last
-        // loading stretch between presenter beats. The same re-mint-once belt
-        // applies; a walk that faults twice skips the settle wait ([] answers
-        // "no pending upgrades") instead of failing the boot.
-        const driveUpgradePromises = async () => {
+        preparationPass = pass;
+        // Confirm an empty wait set against a fresh publication. An attachment
+        // can replace a fallback between the first publication and its census.
+        let pending;
+        for (let scan = 0; scan < 2; scan++) {
+          const final = scan === 1;
+          if (final) this._openingPublishDegradeVerdict = undefined;
+          preparationStage = final ? 'final-publish' : 'publish';
+          const published = await driveOpeningPicture(this, true, assertOwnerCurrent);
           assertOwnerCurrent();
-          for (let attempt = 0; attempt < 2; attempt += 1) {
-            assertOwnerCurrent();
-            let iter = this._openingFirstPictureUpgradePromisesSteps();
-            try {
-              for (;;) {
-                let driveStep;
-                try {
-                  assertOwnerCurrent();
-                  driveStep = iter.next();
-                } catch (upgradeError) {
-                  closeCookStepsIter(iter);
-                  iter = null;
-                  assertOwnerCurrent();
-                  if (attempt === 0) {
-                    stormWarn('boot-upgrade-promise-walk', '[boot] opening upgrade-promise walk faulted; re-minting', upgradeError);
-                    break;
-                  }
-                  console.warn('[boot] opening upgrade-promise walk faulted twice; skipping the settle wait', upgradeError);
-                  assertOwnerCurrent();
-                  return [];
-                }
-                if (driveStep.done) {
-                  assertOwnerCurrent();
-                  iter = null;
-                  return driveStep.value;
-                }
-                await yieldToBrowser();
-                assertOwnerCurrent();
-              }
-            } finally {
-              closeCookStepsIter(iter);
-              iter = null;
-            }
-          }
+          if (!published) throw new Error(final
+            ? 'opening first-picture final publication unavailable'
+            : 'opening first-picture render publication unavailable');
+          preparationStage = final ? 'final-upgrade-walk' : 'upgrade-walk';
+          pending = await driveOpeningPicture(this, false, assertOwnerCurrent);
           assertOwnerCurrent();
-          return [];
-        };
-        preparationStage = 'upgrade-walk';
-        const pending = await driveUpgradePromises();
-        pendingCount = pending?.length ?? null;
-        preparationPendingEvidence = (this._openingFirstPicturePendingEvidence || []).slice();
-        assertOwnerCurrent();
-        if (pending === null) throw new Error('opening first-picture camera unavailable');
-        if (pending.length === 0) {
-          // Re-publish once after the final boundary settles so the exact census sees the committed
-          // authored leaves rather than the pre-swap fallback children. This is a post-settle
-          // capture, not a settle retry: a degrade verdict memoized on an earlier transient fault
-          // must not answer for it — the presented frame would freeze on the pre-swap children for
-          // the epoch's lifetime.
-          assertOwnerCurrent();
-          this._openingPublishDegradeVerdict = undefined;
-          preparationStage = 'final-publish';
-          const republished = await drivePublishFirstPicture();
-          assertOwnerCurrent();
-          if (!republished) {
-            throw new Error('opening first-picture final publication unavailable');
-          }
-          preparationStage = 'final-upgrade-walk';
-          const late = await driveUpgradePromises();
-          pendingCount = late?.length ?? null;
+          pendingCount = pending?.length ?? null;
           preparationPendingEvidence = (this._openingFirstPicturePendingEvidence || []).slice();
-          assertOwnerCurrent();
-          if (late === null) throw new Error('opening first-picture camera unavailable');
-          if (late.length === 0) {
-            // A Swarm census is provisional. Parking the queue here would
-            // leave the subsequent roster and boundary drains waiting on
-            // the very jobs they must finish before the first flight.
-            if (!preparedHandoffCohort && !survivalRunHoldsArena(this.state)) {
-              preparationStage = 'authored-boundary-cohort';
-              preparedHandoffCohort = true;
-              // The queue head can be the very ship whose wait has expired.
-              // Keep its ordinary publication owner and seal the resident graph.
-              const cohort = getLoadSession(this).opening.loadingAdmission?.hasResidentShips
-                ? { prepared: false, source: 'resident-ship' }
-                : await prepareFirstQueuedAuthoredBoundaryForOpening(this.scene);
-              assertOwnerCurrent();
-              if (this.state && this.state.render) {
-                this.state.render.openingAuthoredBoundaryCohort = cohort;
-              }
-              // A prepared boundary may add an exact first-picture root. Re-publish once before
-              // freezing the graph so Continue captures its final material and geometry identity.
-              if (cohort && cohort.prepared === true) continue;
-            }
-            if (!auxGrowthReady) {
-              // The aux pool only has to be settled before the census freezes the graph — a growth
-              // that committed mid-publish is captured by re-running the loop once.
-              await waitForShipAuxPoolGrowth(this._shipAuxPool);
-              auxGrowthReady = true;
-              assertOwnerCurrent();
-              continue;
-            }
-            // A survival arena is mounted content, not a curated first picture: freezing the
-            // publication gate here parks every boundary job that finishes its admission between
-            // now and the ~20 s first-flight latch — the cook drains can never reach idle on
-            // gate-parked jobs, and the queued commits burst into the round as late mounts.
-            // Keep only the VFX hold; the cook's boundary settle is the real barrier.
-            if (survivalRunHoldsArena(this.state)) {
-              assertOwnerCurrent();
-              if (this.state && this.state.render) getLoadSession(this.state).holds.vfxFrozen = true;
-            } else {
-              preparationStage = 'loading-admission-drain';
-              await getLoadSession(this).opening.loadingAdmission?.drain();
-              assertOwnerCurrent();
-              freezeOpeningGraphPublication(this);
-            }
-            // Same source-dirty gate: an already-baked env of the current source needs no
-            // re-convolve before freezing the picture.
-            if (this._envMap == null || resolveIblSource({
-              foundryTexture: this._foundryEnvTexture,
-              background: this.scene && this.scene.background,
-            }) !== this._envMapSource) this._bakeEnv();
-            assertOwnerCurrent();
-            getLoadSession(this).picture.envFrozen = true;
-            getLoadSession(this).holds.deferMeshStreaming = true;
-            getLoadSession(this).picture.prepared = true;
-            succeeded = true;
-            return true;
-          }
-          pending.push(...late);
+          if (pending === null) throw new Error('opening first-picture camera unavailable');
+          if (pending.length) break;
         }
-        preparationStage = 'upgrade-settle';
-        await Promise.all(pending);
+        if (pending.length) {
+          preparationStage = 'upgrade-settle';
+          await Promise.all(pending);
+          assertOwnerCurrent();
+          continue;
+        }
+        if (!preparedHandoffCohort && !survivalRunHoldsArena(this.state)) {
+          preparationStage = 'authored-boundary-cohort';
+          preparedHandoffCohort = true;
+          const cohort = getLoadSession(this).opening.loadingAdmission?.hasResidentShips
+            ? { prepared: false, source: 'resident-ship' }
+            : await prepareFirstQueuedAuthoredBoundaryForOpening(this.scene);
+          assertOwnerCurrent();
+          renderState.openingAuthoredBoundaryCohort = cohort;
+          // Capture the newly admitted geometry before freezing Continue.
+          if (cohort?.prepared === true) continue;
+        }
+        if (!auxGrowthReady) {
+          await waitForShipAuxPoolGrowth(this._shipAuxPool);
+          auxGrowthReady = true;
+          assertOwnerCurrent();
+          continue;
+        }
+        if (survivalRunHoldsArena(this.state)) {
+          // Swarm's roster drain needs to publish more hulls before release.
+          getLoadSession(this.state).holds.vfxFrozen = true;
+        } else {
+          preparationStage = 'loading-admission-drain';
+          await getLoadSession(this).opening.loadingAdmission?.drain();
+          assertOwnerCurrent();
+          freezeOpeningGraphPublication(this);
+        }
+        if (this._envMap == null || resolveIblSource({
+          foundryTexture: this._foundryEnvTexture,
+          background: this.scene && this.scene.background,
+        }) !== this._envMapSource) this._bakeEnv();
         assertOwnerCurrent();
+        const load = getLoadSession(this);
+        load.picture.envFrozen = true;
+        load.holds.deferMeshStreaming = true;
+        load.picture.prepared = true;
+        succeeded = true;
+        return true;
       }
       throw new Error('opening first-picture boundary did not settle');
     } catch (error) {
