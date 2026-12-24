@@ -1,3 +1,4 @@
+import { tumbleVfxLooksActive } from '../inactiveVfxPlan.js';
 import { projectHullSocket } from '../instanceLayer/poseOffsets.js';
 import { sampleHullDisplacement } from '../hullDustWake.js';
 import { BODY_SOCKET_ROLES as RCS } from '../thruster/bodySockets.js';
@@ -183,6 +184,98 @@ function emitRecoveryPair(owner, entity, body, helpers, tumble, r, scale, local)
       (4 + power * 4) * scale, power, !reduced && Math.hypot(tip.dx, tip.dz) > 0.15);
   }
   return true;
+}
+
+// Shared by the damage and tumble budgets. Ties stay in encounter order.
+// Keep indices, not hulls, so a quiet emitter never retains a departed ship.
+export class NearestEmitters {
+  constructor(limit) {
+    this.distances = new Float64Array(limit);
+    this.indices = new Uint32Array(limit);
+    this.count = 0;
+  }
+
+  // Return the displaced index, the rejected candidate itself, or -1 if
+  // there was room for the new arrival.
+  offer(index, distance) {
+    const { distances, indices } = this;
+    let at = this.count;
+    let dropped = -1;
+    if (at === indices.length) {
+      at--;
+      if (!(distance < distances[at])) return index;
+      dropped = indices[at];
+    } else this.count++;
+    while (at && distances[at - 1] > distance) {
+      distances[at] = distances[at - 1];
+      indices[at] = indices[at - 1];
+      at--;
+    }
+    distances[at] = distance;
+    indices[at] = index;
+    return dropped;
+  }
+}
+
+const TUMBLE_TRAIL_EMITTER_CAP = 12;
+
+// Classify each hull once. Admitting a nearer tumble can evict an earlier
+// one, but cannot change the order of sparks and thrown trails in the pools.
+export function collectManeuverEmitters(owner, candidates, dt) {
+  const pending = owner._maneuverEmitters ??= [];
+  const near = owner._maneuverRank ??= new NearestEmitters(TUMBLE_TRAIL_EMITTER_CAP);
+  const cd = owner._tumbleVfxCd, turns = owner._tumbleTrailCd;
+  const camera = owner.state.render?.camera?.position;
+  const hasCamera = Number.isFinite(camera?.x) && Number.isFinite(camera?.z);
+  near.count = 0;
+  let count = 0;
+  for (const e of candidates) {
+    if (!e) continue;
+    const usable = e.alive && e.pos && !e.flags?.docked;
+    const player = e.id === owner.state.playerId;
+    const tumble = e.presentation?.tumble;
+    const thrown = e.presentation?.thrownTrail;
+    if (!usable || player || !tumbleVfxLooksActive(tumble, thrown)) {
+      if (cd.size) {
+        if (e.id != null || player) cd.delete(e.id);
+        cd.delete(e);
+      }
+      if ((!usable || !player) && turns?.size) turns.delete(e.id);
+      continue;
+    }
+    if (thrown?.active === true) {
+      if (turns?.size) turns.delete(e.id);
+      const period = 1 / Math.max(4, thrown.cadenceHz || 0);
+      const previous = cd.get(e);
+      const age = (previous || 0) + dt;
+      if (previous !== undefined && age < period) {
+        cd.set(e, age);
+        continue;
+      }
+      cd.set(e, previous === undefined ? 0 : age % period);
+    } else {
+      if (cd.size) cd.delete(e);
+      if (!tumble?.recovering && tumble?.mode !== 'tumbling') {
+        if (turns?.size) turns.delete(e.id);
+        continue;
+      }
+      const dx = hasCamera ? e.pos.x - camera.x : 0;
+      const dz = hasCamera ? e.pos.z - camera.z : 0;
+      const slot = count;
+      const dropped = near.offer(slot, dx * dx + dz * dz);
+      if (dropped === slot) {
+        if (turns?.size) turns.delete(e.id);
+        continue;
+      }
+      if (dropped >= 0) {
+        if (turns?.size) turns.delete(pending[dropped].id);
+        pending[dropped] = null;
+      }
+    }
+    pending[count++] = e;
+  }
+  pending.length = count;
+  return pending;
 }
 
 // A lap gives one brief cold vent and one spray of hot filings. Track the

@@ -355,7 +355,6 @@ import {
   writeMasslineCenterline,
 } from './masslineCableSurface.js';
 import { createMasslineRopeMaterial, createMasslineRopeSurface, writeMasslineRope } from './masslineRope.js';
-import { tumbleVfxLooksActive } from './inactiveVfxPlan.js';
 import {
   createMasslineReleaseArcPlan,
   resolveMasslineReleaseArcPlan,
@@ -507,7 +506,7 @@ const _struckSpot = { x: 0, z: 0, r: 0, tone: 0 };
 import { resolveLineShieldSustain, resolveLatchShieldBite } from './vfx/lineShieldBite.js';
 import { BeaconLampLayer } from './beaconLampLife.js';
 import {
-  emitTumbleTrail,
+  collectManeuverEmitters, NearestEmitters, emitTumbleTrail,
   recoveryDriveOnline,
   presentShipBoost,
   presentShipDash,
@@ -867,8 +866,6 @@ const SHIP_MANEUVER_VFX_HELPERS = Object.freeze({
   isReduced: (owner) => owner._isReduced(),
 });
 const TRAIL_NOZZLE_CLEARANCE = 0.35;
-// Tumbling-hull smoke/spark trail runs on at most this many hulls per frame, nearest the camera.
-const TUMBLE_TRAIL_EMITTER_CAP = 12;
 // G18-04 (EC-G18 §3) — the engine-feel garnish: the ignition cough and the turn puffs.
 const IGNITION_COUGH_LIFE_S = 0.4;      // the packet's single short puff behind the ship
 const TURN_PUFF_PERIOD_S = 0.25;        // at most 4 side-thruster puffs a second
@@ -13867,104 +13864,23 @@ export const vfx = {
       return;
     }
     const now = worldNowFor(this.state);
-    const list = shipPitchCandidates(this.state);
     const cd = this._tumbleVfxCd;
     const frameDt = Math.max(0, dt || 0);
-    // Nearest-camera cap: only 12 tumbling hulls shed the smoke/spark trail at once. Insertion
-    // selection over the candidate list; retained arrays, no per-frame allocation.
-    const trailNear = this._tumbleTrailNear || (this._tumbleTrailNear = []);
-    const trailNearDist = this._tumbleTrailNearDist || (this._tumbleTrailNearDist = []);
-    const trailNearSet = this._tumbleTrailNearSet || (this._tumbleTrailNearSet = new Set());
-    trailNearSet.clear();
-    {
-      const camPos = this.state.render && this.state.render.camera && this.state.render.camera.position;
-      const hasCam = camPos && Number.isFinite(camPos.x) && Number.isFinite(camPos.z);
-      let nearN = 0;
-      for (const cand of list) {
-        if (!cand || !cand.alive || !cand.pos || (cand.flags && cand.flags.docked)) continue;
-        if (cand.id === this.state.playerId) continue;
-        const ct = cand.presentation && cand.presentation.tumble;
-        if (!ct || (!ct.recovering && ct.mode !== 'tumbling') || cand.presentation.thrownTrail?.active) continue;
-        const dx = hasCam ? cand.pos.x - camPos.x : 0;
-        const dz = hasCam ? cand.pos.z - camPos.z : 0;
-        const d = dx * dx + dz * dz;
-        if (nearN < TUMBLE_TRAIL_EMITTER_CAP) {
-          let at = nearN++;
-          while (at > 0 && trailNearDist[at - 1] > d) {
-            trailNear[at] = trailNear[at - 1];
-            trailNearDist[at] = trailNearDist[at - 1];
-            at--;
-          }
-          trailNear[at] = cand;
-          trailNearDist[at] = d;
-        } else if (d < trailNearDist[nearN - 1]) {
-          let at = nearN - 1;
-          while (at > 0 && trailNearDist[at - 1] > d) {
-            trailNear[at] = trailNear[at - 1];
-            trailNearDist[at] = trailNearDist[at - 1];
-            at--;
-          }
-          trailNear[at] = cand;
-          trailNearDist[at] = d;
-        }
-      }
-      for (let k = 0; k < nearN; k++) trailNearSet.add(trailNear[k]);
-    }
-    let anyActive = false;
-    // Cadence books are only touched when they hold something: a calm sector walks its hulls
-    // with no map traffic at all.
-    for (const e of list) {
+    const emitters = collectManeuverEmitters(this, shipPitchCandidates(this.state), frameDt);
+    const anyActive = emitters.length > 0;
+    for (let i = 0; i < emitters.length; i++) {
+      const e = emitters[i];
+      emitters[i] = null;
       if (!e) continue;
-      if (!e.alive || !e.pos || (e.flags && e.flags.docked)) {
-        if (cd.size) {
-          if (e.id != null) cd.delete(e.id);
-          cd.delete(e);
-        }
-        this._dropTumbleTrailCd(e.id);
-        continue;
+      const body = drawnBody(this.state, e.id, _trailDrawnBody) || e;
+      const thrown = e.presentation.thrownTrail;
+      if (thrown?.active === true) {
+        this._spawnThrownTail(body.pos || e.pos, thrown);
+      } else {
+        const rec = globalShipMicroMotion.peekRecord(e.id);
+        const local = rec && rec.generation === e.occupantGeneration ? rec.localPose : null;
+        emitTumbleTrail(this, e, frameDt, SHIP_MANEUVER_VFX_HELPERS, body, local, now);
       }
-      if (e.id === this.state.playerId) {
-        if (cd.size) {
-          cd.delete(e.id);
-          cd.delete(e);
-        }
-        continue;
-      }
-      const tumble = e.presentation && e.presentation.tumble;
-      const thrownTrail = e.presentation && e.presentation.thrownTrail;
-      if (!tumbleVfxLooksActive(tumble, thrownTrail)) {
-        if (cd.size) {
-          if (e.id != null) cd.delete(e.id);
-          cd.delete(e);
-        }
-        this._dropTumbleTrailCd(e.id);
-        continue;
-      }
-      const thrownActive = thrownTrail?.active === true;
-      if (!thrownActive) {
-        if (cd.size) cd.delete(e);
-        // A drifting hull (no thrash, no recovery) sheds nothing here; only a hull that can
-        // emit keeps the walk awake.
-        if (tumble && (tumble.recovering || tumble.mode === 'tumbling')) anyActive = true;
-        if (trailNearSet.has(e)) {
-          const body = drawnBody(this.state, e.id, _trailDrawnBody) || e;
-          const rec = globalShipMicroMotion.peekRecord(e.id);
-          const local = rec && rec.generation === e.occupantGeneration ? rec.localPose : null;
-          emitTumbleTrail(this, e, frameDt, SHIP_MANEUVER_VFX_HELPERS, body, local, now);
-        } else this._dropTumbleTrailCd(e.id);
-        continue;
-      }
-      anyActive = true;
-      this._dropTumbleTrailCd(e.id);
-      const period = 1 / Math.max(4, thrownTrail.cadenceHz || 0);
-      const age = (cd.get(e) || 0) + frameDt;
-      if (cd.has(e) && age < period) {
-        cd.set(e, age);
-        continue;
-      }
-      cd.set(e, cd.has(e) ? age % period : 0);
-      const poseEnt = drawnBody(this.state, e.id, _trailDrawnBody) || e;
-      this._spawnThrownTail(poseEnt.pos || e.pos, thrownTrail);
     }
     // Bound map growth: drop ids for dead entities occasionally.
     if (cd.size > 48) {
@@ -13980,12 +13896,6 @@ export const vfx = {
     } else {
       this._tumbleBodyQuietEmpty = false;
     }
-  },
-
-  // emitTumbleTrail mints the trail cadence book lazily, so read it live and skip an empty one.
-  _dropTumbleTrailCd(id) {
-    const trailCd = this._tumbleTrailCd;
-    if (trailCd && trailCd.size) trailCd.delete(id);
   },
 
   // Approximate commanded throttle for the plume: forward input, forward speed, or boost blend.
@@ -14986,14 +14896,11 @@ export const vfx = {
   _refreshDamageEmitRanking(candidates, camX, camZ, fromTrailTick = false) {
     const allowed = this._damageEmitAllowedIds || (this._damageEmitAllowedIds = new Set());
     allowed.clear();
-    if (!candidates || !candidates.length) {
-      this._damageEmitRankFrame = this._trailFrameIndex;
-      this._damageEmitRankFromTrail = fromTrailTick;
-      return allowed;
-    }
-    const dists = this._damageRankDists || (this._damageRankDists = new Float64Array(DAMAGE_EMIT_CAP));
-    const ids = this._damageRankIds || (this._damageRankIds = new Array(DAMAGE_EMIT_CAP));
-    let count = 0;
+    this._damageEmitRankFrame = this._trailFrameIndex;
+    this._damageEmitRankFromTrail = fromTrailTick;
+    if (!candidates?.length) return allowed;
+    const rank = this._damageRank ??= new NearestEmitters(DAMAGE_EMIT_CAP);
+    rank.count = 0;
     for (let i = 0; i < candidates.length; i++) {
       const item = candidates[i];
       const e = item && item.entity ? item.entity : item;
@@ -15003,21 +14910,12 @@ export const vfx = {
       if (!(bodyDamageTier(e.hull, e.hullMax) > 0)) continue;
       const dx = e.pos.x - camX;
       const dz = e.pos.z - camZ;
-      const d2 = dx * dx + dz * dz;
-      let pos = count;
-      while (pos > 0 && dists[pos - 1] > d2) pos -= 1;
-      if (pos >= DAMAGE_EMIT_CAP) continue;
-      if (count < DAMAGE_EMIT_CAP) count += 1;
-      for (let j = count - 1; j > pos; j--) {
-        dists[j] = dists[j - 1];
-        ids[j] = ids[j - 1];
-      }
-      dists[pos] = d2;
-      ids[pos] = e.id;
+      rank.offer(i, dx * dx + dz * dz);
     }
-    for (let i = 0; i < count; i++) allowed.add(ids[i]);
-    this._damageEmitRankFrame = this._trailFrameIndex;
-    this._damageEmitRankFromTrail = fromTrailTick;
+    for (let i = 0; i < rank.count; i++) {
+      const item = candidates[rank.indices[i]];
+      allowed.add((item.entity || item).id);
+    }
     return allowed;
   },
 
