@@ -24,7 +24,7 @@ import {
 import { missionConditionById } from '../data/missionConditions.js';
 import { SECTORS, STATION_BY_ID, SECTOR_BY_ID } from '../data/sectors.js';
 import { stationBerthRefusal } from '../data/frontierRumors.js';
-import { forecastTransitFor, sectorSignalFor } from '../systems/sectorSim.js';
+import { forecastTransitFor, sectorSignalFor } from '../systems/sectorForecast.js';
 import { authoredTenderHaul } from '../missions/tenderHaul.js';
 import { slotFitFor, unitsPerSlotFor } from '../systems/cargo.js';
 import { slotCountForCargoCap, slotUnitsFit } from '../data/cargoSlots.js';

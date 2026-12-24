@@ -6,7 +6,7 @@ import {
   economyStockTargetForRole,
   priceMult,
 } from '../../systems/economy.js';
-import { sectorSignalFor, effectiveDangerTierFor } from '../../systems/sectorSim.js';
+import { sectorSignalFor, effectiveDangerTierFor } from '../../systems/sectorForecast.js';
 import { getDerivedStats } from '../../systems/shipSpec.js';
 import { shipworksStationAccess } from '../../systems/shipworksAccess.js';
 import { SHIPS } from '../../data/ships.js';

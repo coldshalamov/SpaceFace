@@ -36,7 +36,7 @@ import {
 import { massSeedLaunchPlan, massSeedPick } from '../systems/massSeed.js';
 import { swarmFieldRadiusScale } from '../systems/playerModifiers.js';
 import { chargeThrowPlan } from './impulseChargeReadModel.js';
-import { blastShoveEligible, bombDropPlan, ordnanceClassVerdict, proximityTriggerEligible } from '../systems/bombs.js';
+import { blastShoveEligible, bombDropPlan, ordnanceClassVerdict, proximityTriggerEligible } from '../systems/bombRules.js';
 import { FURNACE_MITE_KEYS, localFurnaceWorksite } from '../missions/furnaceWorksite.js';
 import {
   chargeCombo, chargeLoad, chargeHostEligible, pilotPowerReachScale, previewPowerDepthScale, visiblePowerTargets,

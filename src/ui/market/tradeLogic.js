@@ -15,7 +15,7 @@ import { summarizeDemandDrivers } from '../demandDriverSummary.js';
 import { quoteProvenance } from '../marketIntelligence.js';
 import { laneSetNavWaypoint } from '../../core/simLaneCommands.js';
 import { SECTORS } from '../../data/sectors.js';
-import { effectiveSectorFor } from '../../systems/sectorSim.js';
+import { effectiveSectorFor } from '../../systems/sectorForecast.js';
 import { isUnsellableCargo, sellableCargoQuantity, slotFitFor } from '../../systems/cargo.js';
 import { formatCount } from '../numberFormat.js';
 

@@ -1,5 +1,10 @@
+import {
+  blastShoveEligible, bombDropPlan, proximityTriggerEligible, DAMAGE_TYPES,
+  faunaBlastEligible, craft,
+} from './bombRules.js';
+export { ordnanceClassVerdict, bombDropPlan, proximityTriggerEligible, blastShoveEligible } from './bombRules.js';
 import { queryPhysicalBodies, deliverPhysicalImpulseDetailed, deliverPhysicalImpulse, deliverPhysicalAcceleration, schedulePhysicalBlast } from '../combat/physicalEffects.js';
-import { environmentResponse, isEnvironmentalBody, isAnchoredPhysicalBody } from '../core/physicalResponse.js';
+import { environmentResponse, isEnvironmentalBody } from '../core/physicalResponse.js';
 import { addEnvironmentHeat } from './environmentMaterials.js';
 import { entityIndexLane, entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
 import { entityListPosition } from '../core/entityQuery.js';
@@ -42,92 +47,19 @@ import { bumpCollidesFlipEpoch, entityIndexLaneVersion } from '../world/livingWo
 import { counted } from '../core/numberFormat.js';
 import { counterLine } from '../data/counterLines.js';
 
-
 export const BOMB_TYPE = 'bomb';
 export const BOMB_SHOVE_CAP = 8;
 // Sweep disc the live projectile path tests. Larger than the visual capsule so a combat-zoom
 // shot can actually hit the thing; the mesh keeps BOMB_VISUAL_RADIUS via data.visualRadius.
 export const BOMB_PROXY_RADIUS = 4.2;
 export const BOMB_VISUAL_RADIUS = 1.4;
-const DAMAGE_TYPES = new Set(['ship', 'drone', 'station']);
+
 // SF-041 (PB-ORD-C): a placed mine rides the movable family — a blast SHOVES it (real impulse
 // through physicsAuthority) but never damages or triggers it: the mines owner keeps the arm,
 // trigger and shootable-hull law. Displacement preserves the mine's owner/arm/eligibility
 // because those ride the entity's own data.
 const LOOSE_TYPES = new Set(['asteroid', 'wreck', 'pickup', 'payload', 'mine']);
-// SFQ-B035 fauna eligibility, explicit on every axis a blast or bomb field touches (the target
-// predicates used to omit fauna entirely — silence, not a decision):
-//   damage  — YES, blast and field crush alike. Fauna are killable world actors (hull,
-//             entity:killed -> the ecology's rupture/panic/harvest listeners). A blast that
-//             kills a station kills a grazer; a well that crushes a ship crushes the fauna in it.
-//   statuses— NO, deliberately craft-only, blast riders and field re-application alike (goo
-//             wallow, ionized subsystems, pinned massScale, tumbling helm): every bomb status is
-//             a craft-control verb; scheduling one on a fauna runtime the ecology drive never
-//             reads would be the silent no-op the packet forbids. Organisms take the damage,
-//             never the rider.
-//   motion  — only with a real dynamic physics body (physics species: ram, glassback): the
-//             blast shove, the singularity pull and goo drag all ride blastShoveEligible, so a
-//             body that can be blasted can also be pulled into the well it stands in. Kinematic
-//             fauna are motion-owned by the ecology drive; physicsAuthority would refuse them
-//             anyway, so the predicate says so up front.
-//   hitstun — none. _publishHitstun's ship/drone type gate exempts EVERY fauna, dynamic body
-//             or not; the shove gate only decides who is moved. Entry spin stays craft law.
-//   fuze    — craft only (unchanged, _findTriggerVictim): a drifting grazer must not cook the
-//             player's own bay.
-const faunaBlastEligible = (e) => e?.type === 'fauna';
 
-/**
- * SFQ-B032 — one verdict for every class the packet names. Machine is an explicit
- * no: precursor machines are scripted, physicsBody false, and authored to ignore
- * stray fire. Silence (not in the scan, not in a predicate) was the hole.
- * Blast damage does not team-filter — the packet sets ignoreFriendlyFire — so an
- * ally hull and the owner's own hull are damage-eligible. Proximity fuze is not:
- * the owner and the bomb's team never cook the bay.
- */
-export function ordnanceClassVerdict(entity) {
-  if (!entity || typeof entity !== 'object') {
-    return { class: 'none', damage: false, shove: false, status: false, trigger: false, reason: 'missing' };
-  }
-  if (entity.type === 'machine') {
-    return { class: 'machine', damage: false, shove: false, status: false, trigger: false, reason: 'scripted_kinematic' };
-  }
-  const cls = entity.type === 'ship' || entity.type === 'drone' ? 'craft'
-    : entity.type === 'station' ? 'station'
-    : entity.type === 'wreck' ? 'wreck'
-    : entity.type === 'pickup' ? 'pickup'
-    : entity.type === 'fauna' ? 'fauna'
-    : entity.type === 'asteroid' ? 'asteroid'
-    : entity.type || 'other';
-  return {
-    class: cls,
-    damage: DAMAGE_TYPES.has(entity.type) || faunaBlastEligible(entity),
-    shove: blastShoveEligible(entity),
-    status: DAMAGE_TYPES.has(entity.type),
-    trigger: craft(entity),
-    reason: null,
-  };
-}
-
-/**
- * Where a drift bomb is released and how it starts moving: behind the hull along the flight
- * heading (the nose when nearly still), at ship velocity. The drop and the held-key preview
- * (row 493) both read it.
- */
-export function bombDropPlan(owner) {
-  const vx = Number(owner.vel?.x) || 0, vz = Number(owner.vel?.z) || 0;
-  const heading = Math.hypot(vx, vz) > 12 ? Math.atan2(vz, vx) : owner.rot || 0;
-  const standoff = Math.max(0, owner.radius || 6) + BOMB_DRIFT.dropStandoffWu;
-  const pos = { x: owner.pos.x - Math.cos(heading) * standoff, z: owner.pos.z - Math.sin(heading) * standoff };
-  return { pos, vx, vz, heading };
-}
-
-/** Fuze law: craft only, never the dropper, never the bomb's own team. */
-export function proximityTriggerEligible(victim, bomb, ownerId) {
-  if (!victim || victim.alive === false || !craft(victim)) return false;
-  if (ownerId != null && victim.id === ownerId) return false;
-  if (bomb && bomb.team != null && victim.team != null && victim.team === bomb.team) return false;
-  return true;
-}
 // Same rule hullBurst applies to its tells: either accessibility flag drops the wave's
 // own cue to the reduced variant downstream.
 function flashReduced(state) {
@@ -140,11 +72,10 @@ function flashReduced(state) {
 // (substanceFor falls through falsy authored values to the dynamic default), so the authored
 // no-body contract is the first gate and the substance's dynamic flag the second.
 const faunaShoveEligible = (e) => faunaBlastEligible(e) && e?.physicsBody !== false && isDynamicPhysicsBodyEntity(e);
-export const blastShoveEligible = (e) => !e?.flags?.docked && e?.physicsBody !== false && (isDynamicPhysicsBodyEntity(e) || isAnchoredPhysicalBody(e));
+
 const EMPTY = Object.freeze([]);
 const simNow = state => Number.isFinite(state?.simTime) ? state.simTime : (state?.tick || 0) / 60;
 
-const craft = e => e?.type === 'ship' || e?.type === 'drone';
 const movable = e => e?.physicsBody !== false && (craft(e) || (LOOSE_TYPES.has(e?.type) && isDynamicPhysicsBodyEntity(e)));
 function massOf(e, fallback = 1) {
   const mass = Number(e?.physicsBody?.mass ?? e?.mass);

@@ -10,7 +10,7 @@ import {
 } from '../data/economyDemandProfiles.js';
 import { conflictPairsForSector } from '../data/conflictZones.js';
 import { thresholdGate } from '../data/economyContractTemplates.js';
-import { sectorSignalFor } from '../systems/sectorSim.js';
+import { sectorSignalFor } from '../systems/sectorForecast.js';
 import { sectorDepletionPressure } from '../systems/fieldDepletion.js';
 
 export { DEMAND_MULTIPLIER_BOUNDS } from '../data/economyDemandProfiles.js';

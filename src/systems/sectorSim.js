@@ -10,18 +10,20 @@
 //   • embodiment recipes -> sectorsim:embodiment intents for world C2 rematerialize (no live entities)
 //
 // No agent population is simulated. Complexity is O((V + E) * factions) per coarse field step.
-import { SECTORS, SECTOR_BY_ID, SORTED_SECTOR_IDS, dangerIndex, dangerTier } from '../data/sectors.js';
+import { clamp } from '../core/math.js';
+import {
+  forecastTransitFor, sectorSignalFor, resolvePlayerEntity, effectiveSectorFor,
+  projectNodeToSector,
+} from './sectorForecast.js';
+export { effectiveSectorFor, effectiveDangerTierFor, sectorSignalFor, forecastTransitFor } from './sectorForecast.js';
+import { SECTORS, SECTOR_BY_ID, SORTED_SECTOR_IDS, dangerIndex } from '../data/sectors.js';
 import { createImpactHit } from '../combat/damage.js';
 import { replayWorldConsequences } from '../story/endings/worldAfter.js';
 import { FACTION_META, FACTION_BY_ID } from '../data/factions.js';
 import { hash32, mulberry32 } from '../core/rng.js';
 import { dedupError } from '../core/warnDedup.js';
 import {
-  SECTOR_FIELD_VERSION,
-  buildSectorGraph,
-  createSectorField,
-  stepSectorField,
-  readSectorField,
+  SECTOR_FIELD_VERSION, buildSectorGraph, createSectorField, stepSectorField,
   sectorFieldDigest,
 } from './dangerModel.js';
 import {
@@ -48,7 +50,6 @@ const FACTION_IDS = FACTION_META.map((f) => f.id).sort();
 const STATION_TO_SECTOR = new Map();
 for (const sector of SECTORS) for (const station of (sector.stations || [])) STATION_TO_SECTOR.set(station.id, sector.id);
 
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const DAY_SECONDS = 600;                 // core time contract
 const MODEL_STEP_SECONDS = 60;           // accumulate at 60 Hz; integrate the graph once per sim-minute
 const MARKET_CADENCE_DAYS = 0.25;        // stock intents are batched; no event-bus spray every frame
@@ -57,8 +58,7 @@ const OFFLINE_CAP_SEC = 14400;
 const OFFLINE_EFF = 0.6;
 /** Max simulated days a single offline catch-up may integrate (cap wall→days mapping). */
 const OFFLINE_CAP_DAYS = Math.max(1, Math.floor((OFFLINE_CAP_SEC * OFFLINE_EFF) / DAY_SECONDS));
-const SECURITY_MIN = 0.02, SECURITY_MAX = 0.99;
-const DENSITY_MIN = 0, DENSITY_MAX = 0.80;
+
 const MAX_IMPULSES = 256;
 // One field impulse may not move danger by more than this. Mining noise and every other
 // caller share the clamp in injectImpulse — a louder ask is cut down, never stored raw.
@@ -1123,110 +1123,12 @@ export const sectorSim = {
 
 export default sectorSim;
 
-/**
- * Read-only projection consumed by world.js. The field is authoritative; legacy `drift` is only the
- * save/back-compat mirror. Returning a new object keeps authored data immutable.
- */
-export function effectiveSectorFor(state, sectorId) {
-  const base = SECTOR_BY_ID.get(sectorId);
-  if (!base) return null;
-  const fieldNode = state && state.sectorSim && state.sectorSim.field
-    && state.sectorSim.field.nodes && state.sectorSim.field.nodes[sectorId];
-  if (fieldNode) return { ...base, ...projectNodeToSector(base, fieldNode) };
-  const rec = state && state.sectorSim && state.sectorSim.sectors && state.sectorSim.sectors[sectorId];
-  return rec && rec.drift ? { ...base, security: rec.drift.security, enemyDensity: rec.drift.enemyDensity } : base;
-}
-
 export function effectiveDangerFor(state, sectorId) {
   const node = state && state.sectorSim && state.sectorSim.field
     && state.sectorSim.field.nodes && state.sectorSim.field.nodes[sectorId];
   if (node && Number.isFinite(node.danger)) return clamp(node.danger, 0, 1);
   const sector = effectiveSectorFor(state, sectorId);
   return sector ? dangerIndex(sector) : 0;
-}
-
-export function effectiveDangerTierFor(state, sectorId) {
-  const sector = effectiveSectorFor(state, sectorId);
-  return sector ? dangerTier(sector) : 0;
-}
-
-/** Stable legibility contract: every modeled quantity and its causal/trend metadata in one packet. */
-export function sectorSignalFor(state, sectorId) {
-  const base = SECTOR_BY_ID.get(sectorId);
-  if (!base) return null;
-  const field = state && state.sectorSim && state.sectorSim.field;
-  const read = readSectorField(field, sectorId);
-  const runtimeOwner = state && state.world && state.world.sectors && state.world.sectors[sectorId]
-    && state.world.sectors[sectorId].owner;
-  const ownerId = runtimeOwner || base.factionId || null;
-  if (!read) {
-    return {
-      sectorId, ownerId,
-      danger: dangerIndex(base),
-      pricePressure: 0,
-      influence: ownerId ? { [ownerId]: 1 } : {},
-      dominantFactionId: ownerId,
-      dominantInfluence: ownerId ? 1 : 0,
-      contestMargin: ownerId ? 1 : 0,
-      trend: { danger: 0, pricePressure: 0, influence: 0 },
-      driver: { danger: 'structural_baseline', pricePressure: 'market_balance', influence: 'territorial_anchor' },
-      encounterLoad: 0.65 + 1.35 * dangerIndex(base),
-      marketFlowUnitsPerDay: 0,
-    };
-  }
-  const lanePressure = clamp(read.pricePressure + (read.danger - dangerIndex(base)) * 0.18 + (read.danger - 0.45) * 0.035, -1, 1);
-  return {
-    sectorId, ownerId,
-    ...read,
-    encounterLoad: 0.65 + 1.35 * read.danger,
-    marketFlowUnitsPerDay: -Math.round(lanePressure * 72),
-  };
-}
-
-/**
- * Pure forecast shared by the UI and the actual jump-arrival resolver. A faster ship spends less time
- * exposed; a thicker shield/armor/hull stack has a larger survival margin. No hidden UI-only math.
- */
-export function forecastTransitFor(state, sectorId, opts = {}) {
-  const via = opts.via === 'drive' ? 'drive' : 'gate';
-  const destination = sectorSignalFor(state, sectorId);
-  const source = opts.fromSectorId ? sectorSignalFor(state, opts.fromSectorId) : null;
-  const danger = clamp(Math.max(destination ? destination.danger : 0, source ? source.danger * 0.72 : 0), 0, 1);
-  const player = resolvePlayerEntity(state);
-  const maxSpeed = Math.max(0, Number(player && player.maxSpeed) || Number(state && state.player && state.player.maxSpeed) || 100);
-  const threatSpeed = 78 + danger * 122;
-  const speedRatio = maxSpeed / Math.max(1, threatSpeed);
-  const speedMitigation = clamp((speedRatio - 0.42) * 0.58, 0, 0.72);
-  const routeFactor = via === 'drive' ? 1 : 0.30;
-  const incidentChance = clamp((danger - 0.10) * 1.08 * routeFactor * (1 - speedMitigation), 0, 0.92);
-  const expectedDamage = Math.max(0, Math.round((16 + danger * 92) * routeFactor * (1 - speedMitigation * 0.55)));
-  const effectiveHp = Math.max(0,
-    (Number(player && player.shield) || 0)
-    + (Number(player && player.armorHp) || 0)
-    + (Number(player && player.hull) || 0));
-  return {
-    sectorId, via, danger, maxSpeed, threatSpeed,
-    speedMitigation, incidentChance, expectedDamage,
-    effectiveHp, survivalMargin: effectiveHp - expectedDamage,
-  };
-}
-
-function projectNodeToSector(base, node) {
-  const desiredDanger = clamp(Number(node.danger) || dangerIndex(base), 0, 1);
-  const invert = 1 - (desiredDanger - 0.05 - 0.22 * (base.tier || 0)) / 0.25;
-  // Blend the exact inverse with baseline-relative drift. The inverse preserves danger semantics in
-  // low tiers; the delta term stays useful where high-tier dangerIndex is structurally saturated.
-  const delta = desiredDanger - dangerIndex(base);
-  const security = clamp(Number.isFinite(invert) ? invert : (base.security - delta * 0.70), SECURITY_MIN, SECURITY_MAX);
-  const density = clamp((base.enemyDensity || 0) + delta * 0.82 + Math.max(0, node.pricePressure || 0) * 0.05, DENSITY_MIN, DENSITY_MAX);
-  return { security, enemyDensity: density };
-}
-
-function resolvePlayerEntity(state) {
-  if (!state) return null;
-  if (state.entities && typeof state.entities.get === 'function') return state.entities.get(state.playerId) || null;
-  if (Array.isArray(state.entityList)) return state.entityList.find((e) => e && e.id === state.playerId) || null;
-  return null;
 }
 
 function pressureBand(v) { return v > 0.18 ? 1 : v < -0.18 ? -1 : 0; }

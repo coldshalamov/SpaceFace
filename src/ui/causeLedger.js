@@ -22,7 +22,7 @@
 // imported read-only or not at all. Budget: spawn:none · voice:none · draw:+1 guarded tooltip div.
 
 import { CAUSE_PHRASES, CAUSE_AXES, DIRECTION_WORDS, TREND_EPSILON } from '../data/causePhrases.js';
-import { sectorSignalFor } from '../systems/sectorSim.js';
+import { sectorSignalFor } from '../systems/sectorForecast.js';
 import { SECTORS, SECTOR_BY_ID } from '../data/sectors.js';
 import { FACTION_BY_ID } from '../data/factions.js';
 import { showWhyTip, hideWhyTip } from './whyReveal.js';

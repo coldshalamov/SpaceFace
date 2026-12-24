@@ -37,7 +37,7 @@ import { circuitFor, circuitRoundFor } from '../systems/survivalCircuit.js';
 import {
   deathCauseText,
   telegraphWord,
-} from '../systems/survivalResults.js';
+} from '../systems/swarmDeathText.js';
 import { runXpForLevel } from '../core/runState.js';
 import { styleMultiplier } from '../systems/stuntCombo.js';
 import { SWARM_CHAIN_WARN_S, SWARM_CHAIN_WINDOW_S } from '../systems/swarmChain.js';
