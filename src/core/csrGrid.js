@@ -117,12 +117,19 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     }
   }
 
-  // Results are written straight to the caller's row buffer. No per-radius
-  // interval arrays or visitor closures in steering, fields or projectile sweeps.
-  function appendCells(c, out, count, x, z, r2, span = 1) {
+  // A live spatial query consumes the counting sort in place. Export just
+  // the nonempty intervals, merging adjacent strips without changing order.
+  // Radius and stand-alone queries still receive individual row numbers.
+  function appendCells(c, out, count, x, z, r2, ranges, span = 1) {
     if (c === undefined) return count;
-    const end = starts[c + span];
-    for (let k = starts[c]; k < end && count < out.length; k++) {
+    const begin = starts[c], end = starts[c + span];
+    if (ranges) {
+      if (begin === end) return count;
+      if (count && out[count - 1] === begin) out[count - 1] = end;
+      else { out[count++] = begin; out[count++] = end; }
+      return count;
+    }
+    for (let k = begin; k < end && count < out.length; k++) {
       const row = entries[k];
       if (r2 !== undefined) {
         const dx = xs[row] - x, dz = zs[row] - z;
@@ -133,7 +140,7 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     return count;
   }
 
-  function query(x0, z0, x1, z1, out, x, z, radius) {
+  function query(x0, z0, x1, z1, out, x, z, radius, ranges = false) {
     if (!width || !out) return 0;
     const left = Math.max(0, Math.floor(x0 / cell) - minX);
     const right = Math.min(width - 1, Math.floor(x1 / cell) - minX);
@@ -146,11 +153,11 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     // Read two offsets per strip, including all empty cells between them.
     const span = right - left + 1;
     if (left === 0 && top === 0 && span === width && bottom + 1 === height) {
-      return appendCells(0, out, 0, x, z, r2, sparse ? occupied : width * height);
+      return appendCells(0, out, 0, x, z, r2, ranges, sparse ? occupied : width * height);
     }
     if (!sparse) {
       for (let cz = top; cz <= bottom && count < out.length; cz++) {
-        count = appendCells(cz * width + left, out, count, x, z, r2, span);
+        count = appendCells(cz * width + left, out, count, x, z, r2, ranges, span);
       }
       return count;
     }
@@ -159,7 +166,7 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
         const key = keys[slot];
         const cx = key % width, cz = Math.floor(key / width);
         if (cx >= left && cx <= right && cz >= top && cz <= bottom) {
-          count = appendCells(slot, out, count, x, z, r2);
+          count = appendCells(slot, out, count, x, z, r2, ranges);
           if (count === out.length) break;
         }
       }
@@ -168,7 +175,7 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     for (let cz = top; cz <= bottom; cz++) {
       for (let cx = left; cx <= right; cx++) {
         const key = cz * width + cx;
-        count = appendCells(sparseSlot(key), out, count, x, z, r2);
+        count = appendCells(sparseSlot(key), out, count, x, z, r2, ranges);
         if (count === out.length) return count;
       }
     }
@@ -182,6 +189,12 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
 
   function queryBounds(x0, z0, x1, z1, out) {
     return query(x0, z0, x1, z1, out);
+  }
+
+  // Write [begin,end) pairs into reusable scratch (at most one per row).
+  // The indices address sortedRows, which belongs to this build only.
+  function queryRanges(x0, z0, x1, z1, out) {
+    return query(x0, z0, x1, z1, out, undefined, undefined, undefined, true);
   }
 
   // Membership in the last counting sort, independent of the caller's live
@@ -258,6 +271,8 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     containsRow,
     queryRadius,
     queryBounds,
+    queryRanges,
+    get sortedRows() { return entries; },
     walkSegment,
     get width() { return width; },
     get height() { return height; },

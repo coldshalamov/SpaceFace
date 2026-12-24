@@ -343,14 +343,22 @@ function cleanupUnboundFlightRows(store, ctx) {
 /** Fly the live ordered projectile span and publish the result to each entity. */
 export function flyProjectiles(list, ctx) {
   const store = resolveFlightStore(list, ctx);
-  const { steps, substeps, h, ox, oz } = ctx;
+  const { steps, substeps, h, ox, oz, inputs } = ctx;
   // Bound bullets are freed at despawn. Only legacy special ordnance can vanish
   // without releasing its row, so clean only the tracked unbound set.
   const seen = ++store.epoch;
   store.ox = ox; store.oz = oz;
   cleanupUnboundFlightRows(store, ctx);
+  const lane = Array.isArray(list) ? list : null;
+  const useOrdered = store.adopted && !(store.active.length === 0 && lane && lane.length > 0);
+  // The owned inbox and the numeric kernel never replace a projectile.
+  // A callback, custom kernel or excluded ordnance keeps the validating walk.
+  let preparedSpan = useOrdered && inputs && !ctx.fly;
   const prepare = (e, boundSlot) => {
-    if (!e || !e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) return;
+    if (!e || !e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) {
+      preparedSpan = false;
+      return;
+    }
     const pos = e.pos, vel = e.vel;
     const lx = (+pos.x || 0) - ox, lz = (+pos.z || 0) - oz;
     let slot = boundSlot >= 0 ? boundSlot : e._slot;
@@ -385,8 +393,8 @@ export function flyProjectiles(list, ctx) {
         store.vx[slot] = fr(gx); store.vz[slot] = fr(gz);
       }
     }
-    const command = ctx.consumeCommand(e);
-    const cont = ctx.consumeContinuation(e);
+    const command = inputs ? ctx.consumeCommand(e, inputs) : ctx.consumeCommand(e);
+    const cont = inputs ? inputs.continuation : ctx.consumeContinuation(e);
     if (cont) {
       store.x[slot] = fr(lx); store.z[slot] = fr(lz);
       store.vx[slot] = fr(+cont.velocity.x || 0); store.vz[slot] = fr(+cont.velocity.z || 0);
@@ -400,27 +408,36 @@ export function flyProjectiles(list, ctx) {
         store.vx[slot] = fr(x + fr(fr(+impulse.x || 0) * invMass));
         store.vz[slot] = fr(z + fr(fr(+impulse.z || 0) * invMass));
         if (e.data?.stuntProjectile && ctx.observeImpulse) {
+          preparedSpan = false;
           ctx.observeImpulse(e, { x, z }, { x: store.vx[slot], z: store.vz[slot] },
             impulse.provenance, impulse.tick ?? ctx.state.tick, impulse.kind, ctx.state);
         }
       }
     }
   };
-  const lane = Array.isArray(list) ? list : null;
-  const useOrdered = store.adopted && !(store.active.length === 0 && lane && lane.length > 0);
   if (useOrdered) store.visitOrdered(prepare);
   else if (lane) for (const e of lane) prepare(e, -1);
   if (!store.high) return;
   store.ensureColumns(store.high);
   if (store.lane) store.lane.run(store.high, steps, substeps, h);
   else (ctx.fly || flyBatch)(store.x, store.z, store.vx, store.vz, store.high, steps, substeps, h);
+  if (preparedSpan) {
+    // The first visit already checked life and slot ownership in spawn order.
+    // Its final compaction can remove tombstones but never reorder survivors.
+    for (const e of store.active) if (e) publishFlight(store, e, e._slot, ox, oz);
+    return;
+  }
   const writeBack = (e, boundSlot) => {
     if (!e || !e.alive || e.type !== 'projectile' || e.physicsBody === false || !e.vel) return;
     const slot = boundSlot >= 0 ? boundSlot : e._slot;
     if (slot == null || store.entities[slot] !== e) return;
-    e.pos.x = store.x[slot] + ox; e.pos.z = store.z[slot] + oz;
-    e.vel.x = store.vx[slot]; e.vel.z = store.vz[slot]; e.rot = store.rot[slot];
+    publishFlight(store, e, slot, ox, oz);
   };
   if (useOrdered) store.visitOrdered(writeBack);
   else if (lane) for (const e of lane) writeBack(e, -1);
+}
+
+function publishFlight(store, e, slot, ox, oz) {
+  e.pos.x = store.x[slot] + ox; e.pos.z = store.z[slot] + oz;
+  e.vel.x = store.vx[slot]; e.vel.z = store.vz[slot]; e.rot = store.rot[slot];
 }

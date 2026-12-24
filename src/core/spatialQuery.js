@@ -12,7 +12,7 @@ const MAX_RELOCATED_ROWS = 8;
 
 // Select a domain before ordering the results. Decorations participate in solid
 // sweeps only, never in entity queries (including field and mine membership).
-const CRAFT = 1, MASS = 2, OTHER = 4, DRESSING = 8;
+const CRAFT = 1, MASS = 2, OTHER = 4, DRESSING = 8, PICKUP = 512;
 const ENTITIES = CRAFT | MASS | OTHER;
 const SOLID = 16, FOOTPRINT = 32, COLLIDABLE = 64, EXCLUDE_BOLTS = 128, COLLISION_RADIUS = 256;
 export const STEP_MASK = Object.freeze({
@@ -112,7 +112,7 @@ function beginBins(layer, origin, moving) {
 
 function binBody(layer, body, px, pz) {
   const row = layer.count++;
-  if (row === layer.hits.length) {
+  if (row === layer.x.length) {
     const capacity = Math.max(row * 2, 128);
     const x = new Float64Array(capacity), z = new Float64Array(capacity);
     const exceptional = new Uint8Array(capacity);
@@ -122,7 +122,7 @@ function binBody(layer, body, px, pz) {
     layer.x = x;
     layer.z = z;
     layer.exceptional = exceptional;
-    layer.hits = new Int32Array(capacity);
+    layer.hits = new Int32Array(capacity * 2); // [begin, end) per nonempty strip
     layer.rebuild = true;
   }
   layer.rows[row] = body;
@@ -449,7 +449,7 @@ function appendCandidate(body, dressing, request, out) {
   } else if ((mask & ENTITIES) !== ENTITIES) {
     const type = body.type;
     const group = type === 'ship' || type === 'drone' ? CRAFT
-      : type === 'asteroid' || type === 'wreck' ? MASS : OTHER;
+      : type === 'asteroid' || type === 'wreck' ? MASS : type === 'pickup' ? PICKUP | OTHER : OTHER;
     if (!(mask & group)) return;
   }
   const reach = radius + (mask & COLLISION_RADIUS ? outerRadius(body, body.radius || 0)
@@ -481,17 +481,25 @@ function gatherLayer(query, layer, request, out) {
   if ((mask & COLLISION_RADIUS) && layer.skinsPending) fitPhysicalSkins(layer);
   const pad = radius + layer.displacement +
     (mask & SOLID ? layer.maxRadius : mask & FOOTPRINT ? layer.maxBodyRadius : 0);
-  const count = grid.queryBounds(left - originX - pad, top - originZ - pad,
+  const count = grid.queryRanges(left - originX - pad, top - originZ - pad,
     right - originX + pad, bottom - originZ + pad, hits);
   const checkCover = layer !== cover && cover.roster !== query.binnedCover;
-  const checkSpawns = layer !== cover && (query.spawned.size || query.shots.spawned.size);
-  for (let i = 0; i < count + exceptions.length; i++) {
-    const row = i < count ? hits[i] : exceptions[i - count];
-    if (row >= limit || (i < count && exceptional[row])) continue;
-    const body = rows[row];
-    if (checkCover && cover.members.has(body)) continue;
-    if (checkSpawns && (body.type === 'projectile' ? query.shots : query).spawned.has(body)) continue;
-    appendCandidate(body, layer === cover && row >= cover.entityCount, request, out);
+  const checkSpawns = layer !== cover && (query.spawned.size || (request.includeShots && query.shots.spawned.size));
+  // Read the matching runs directly, then visit displaced and oversized
+  // rows exactly once at the end. No per-neighbour copying into scratch.
+  const sorted = grid.sortedRows;
+  for (let i = 0; i <= count; i += 2) {
+    const regular = i < count;
+    const source = regular ? sorted : exceptions;
+    const end = regular ? hits[i + 1] : exceptions.length;
+    for (let k = regular ? hits[i] : 0; k < end; k++) {
+      const row = source[k];
+      if (row >= limit || (regular && exceptional[row])) continue;
+      const body = rows[row];
+      if (checkCover && cover.members.has(body)) continue;
+      if (checkSpawns && (body.type === 'projectile' ? query.shots : query).spawned.has(body)) continue;
+      appendCandidate(body, layer === cover && row >= cover.entityCount, request, out);
+    }
   }
 }
 
@@ -518,6 +526,13 @@ export function gatherStepNeighbors(state, pos, radius, out) {
   return out;
 }
 
+// Pickup contention follows the collector/pod lane, not spatial id order.
+// Skip the shot layer and leave ranking to the owner after its live checks.
+export function gatherPickupPartners(state, source, byCollector, out) {
+  collectStepCandidates(state, source.pos, source.radius || 0, out, (byCollector ? PICKUP : CRAFT) | FOOTPRINT);
+  return out;
+}
+
 // Hulls have their own reciprocal steering grid. Keep moving obstacles (including
 // new arrivals) ahead of fixed cover on equal gaps, then break ties by stable id.
 export function queryStepObstacles(state, pos, radius, out) {
@@ -539,10 +554,10 @@ function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0) 
   request.right = end ? Math.max(x, end.x) : x;
   request.top = end ? Math.min(z, end.z) : z;
   request.bottom = end ? Math.max(z, end.z) : z;
+  const includeShots = request.includeShots = (mask & OTHER) && !(mask & SOLID);
   gatherLayer(query, query, request, out);
-  const includeShots = (mask & OTHER) && !(mask & SOLID);
   if (includeShots) gatherLayer(query, query.shots, request, out);
-  if (mask & (MASS | OTHER | DRESSING)) gatherLayer(query, query.cover, request, out);
+  if (mask & (MASS | OTHER | PICKUP | DRESSING)) gatherLayer(query, query.cover, request, out);
   for (const body of query.spawned) {
     if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
   }

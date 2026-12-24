@@ -20,7 +20,7 @@ import {
   SG02_BODY_RECORDS_SCHEMA_VERSION,
 } from './sg02DynamicBodyOwner.js';
 import {
-  hasStepSpatialQuery, queryNearbyEntities, queryStepCandidates, queryStepColliders, STEP_MASK, syncStepSpatialQuery,
+  hasStepSpatialQuery, gatherPickupPartners, queryStepColliders, syncStepSpatialQuery,
 } from './spatialQuery.js';
 import {
   clearPickupAcceptanceRetry,
@@ -44,7 +44,7 @@ import {
   proxyScaleFor,
   resolveCollisionProxyManifest,
 } from '../data/collisionProxyManifests.js';
-import { queuePhysicsImpulse, consumePhysicsCommand, consumeProjectileContinuation, resolvePhysicsBodySpec, physicsBodyNativeReady, PHYSICS_NATIVE_BODY_FAILED_REASON } from './physicsAuthority.js';
+import { queuePhysicsImpulse, consumePhysicsCommand, resolvePhysicsBodySpec, physicsBodyNativeReady, PHYSICS_NATIVE_BODY_FAILED_REASON } from './physicsAuthority.js';
 import { isAnchoredPhysicalBody, anchoredRecoilKey } from './physicalResponse.js';
 import { restoredCatalogStationAnchor } from '../save/catalogStationRestore.js';
 import { rapierRuntimeBlocked, rapierRuntimeBlockedRemainingMs } from './rapierCompatRuntime.js';
@@ -80,7 +80,6 @@ const projectileFlightDefaults = {
   steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null, store: null,
   consumeCommand: consumePhysicsCommand,
   observeImpulse: observeAppliedImpulse,
-  consumeContinuation: consumeProjectileContinuation,
   massOf(e) { const spec = resolvePhysicsBodySpec(e); return spec && spec.mass > 0 ? spec.mass : 1; },
 };
 
@@ -242,7 +241,7 @@ export const physics = {
     this._prevPosScratch = { x: 0, z: 0 };
     this._projectileSweepLimitScratch = { x: 0, z: 0, expired: false };
     this._projectileSweepEnd = { x: 0, z: 0 };
-    this._projectileFlightCtx = { ...projectileFlightDefaults };
+    this._projectileFlightCtx = { ...projectileFlightDefaults, inputs: { continuation: null, receipt: null } };
     this._projectileVisited = [];
     this._broodSweepRequestScratch = { from: { x: 0, z: 0 }, to: { x: 0, z: 0 }, radius: 0, projectile: null };
     this._broodHitScratch = { ok: false, wave: 0, kind: '', slot: -1, life: 0, t: Infinity, x: 0, z: 0 };
@@ -865,14 +864,12 @@ export const physics = {
     const targets = byCollector ? pickups : collectors;
     const sourceLive = byCollector ? isPickupCollector : isLivePickup;
     const targetLive = byCollector ? isLivePickup : isPickupCollector;
-    const craftOnly = !byCollector && hasStepSpatialQuery(state);
+    const spatial = hasStepSpatialQuery(state);
     const out = this._scratch ||= [];
     let compareOrder;
     for (const source of sources) {
       if (!sourceLive(source)) continue;
-      const nearby = craftOnly
-        ? queryStepCandidates(state, source.pos, source.radius || 0, out, STEP_MASK.CRAFT | STEP_MASK.FOOTPRINT)
-        : queryNearbyEntities(state, source.pos, source.radius || 0, out, targets);
+      const nearby = spatial ? gatherPickupPartners(state, source, byCollector, out) : targets;
       this._diag.pickupSpatialQueries++;
       if (nearby === out) {
         let count = 0;
