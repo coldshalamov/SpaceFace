@@ -44,6 +44,9 @@ function createContext(uniforms = [{ name: 'map', type: 0x8b5e, size: 1 }]) {
     getParameter(value) {
       switch (names.get(value)) {
         case 'VERSION': return 'WebGL 2.0 stub';
+        case 'UNPACK_ROW_LENGTH':
+        case 'UNPACK_SKIP_PIXELS':
+        case 'UNPACK_SKIP_ROWS': return 0;
         case 'ALIASED_LINE_WIDTH_RANGE': return [1, 1];
         default: return 16;
       }
@@ -74,6 +77,47 @@ function createContext(uniforms = [{ name: 'map', type: 0x8b5e, size: 1 }]) {
   });
   return { canvas, context, draws };
 }
+
+test('adjacent crowd palette rows upload in one rectangle, with sparse float offsets and byte fallback', () => {
+  const { canvas, context } = createContext();
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  const writes = [], skips = [];
+  context.texSubImage2D = (...args) => writes.push([...args.slice(2, 6), args[9]]);
+  context.pixelStorei = (key, value) => {
+    if (key === context.UNPACK_SKIP_PIXELS || key === context.UNPACK_SKIP_ROWS) skips.push(value);
+  };
+  function submit(texture) {
+    texture.needsUpdate = true;
+    renderer.initTexture(texture);
+  }
+  const palette = new THREE.DataTexture(new Float32Array(8 * 8 * 4), 8, 8, THREE.RGBAFormat, THREE.FloatType);
+  submit(palette);
+  writes.length = 0;
+  palette.addUpdateRange(32 * 6 + 8, 12);
+  palette.addUpdateRange(32, 32);
+  palette.addUpdateRange(64, 16);
+  palette.addUpdateRange(80, 16);
+  palette.addUpdateRange(96, 32);
+  submit(palette);
+  assert.deepEqual(writes, [[0, 1, 8, 3, 32], [2, 6, 3, 1, 200]]);
+  assert.deepEqual(palette.updateRanges, []);
+  writes.length = skips.length = 0;
+  palette.addUpdateRange(4, 4);
+  palette.addUpdateRange(100, 4);
+  submit(palette);
+  assert.deepEqual(writes, [[1, 0, 1, 1, 4], [1, 3, 1, 1, 100]]);
+  assert.deepEqual(skips, [], 'typed offsets avoid per-row driver state changes');
+  const bytes = new THREE.DataTexture(new Uint8Array(8 * 8 * 4), 8, 8);
+  submit(bytes);
+  writes.length = 0;
+  bytes.addUpdateRange(76, 8);
+  submit(bytes);
+  assert.deepEqual(writes, [[3, 2, 2, 1, undefined]]);
+  assert.deepEqual(skips, [3, 2, 0, 0]);
+  palette.dispose();
+  bytes.dispose();
+  renderer.dispose();
+});
 
 test('after the first observation, only the unlinked variant misses the draw, including a lazy nested mount', async () => {
   const { canvas, context, draws } = createContext();

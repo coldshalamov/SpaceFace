@@ -12811,112 +12811,110 @@ function WebGLTextures( _gl, extensions, state, properties, capabilities, utils,
 
 	}
 
-	function getRow( index, rowLength, componentStride ) {
-
-		return Math.floor( Math.floor( index / componentStride ) / rowLength );
-
-	}
-
+	// SpaceFace: combine neighbouring palette/pose rows into rectangles.
+	// WebGL 2's typed-array srcOffset is in elements, not bytes. Float RGBA
+	// rows are naturally aligned. Keep unpack skips for other storage types.
 	function updateTexture( texture, image, glFormat, glType ) {
 
-		const componentStride = 4; // only RGBA supported
+		const ranges = texture.updateRanges;
 
-		const updateRanges = texture.updateRanges;
-
-		if ( updateRanges.length === 0 ) {
+		if ( ranges.length === 0 ) {
 
 			state.texSubImage2D( _gl.TEXTURE_2D, 0, 0, 0, image.width, image.height, glFormat, glType, image.data );
+			return;
+
+		}
+
+		const stride = 4; // Three only supports RGBA ranges
+		const row = image.width * stride;
+		let count = 1;
+
+		// Merge overlapping intervals on each scanline in place. The game's
+		// writers already publish sorted disjoint ranges.
+		for ( let i = 1; i < ranges.length; i ++ ) {
+
+			if ( ranges[ i ].start < ranges[ i - 1 ].start ) {
+
+				ranges.sort( ( a, b ) => a.start - b.start );
+				break;
+
+			}
+
+		}
+
+		for ( let i = 1; i < ranges.length; i ++ ) {
+
+			const previous = ranges[ count - 1 ];
+			const range = ranges[ i ];
+			const end = range.start + range.count;
+
+			if ( range.start <= previous.start + previous.count + 1 &&
+				Math.floor( previous.start / row ) === Math.floor( ( end - 1 ) / row ) ) {
+
+				previous.count = Math.max( previous.count, end - previous.start );
+
+			} else {
+
+				ranges[ count ++ ] = range;
+
+			}
+
+		}
+
+		const rowLength = state.getParameter( _gl.UNPACK_ROW_LENGTH );
+		const skipPixels = state.getParameter( _gl.UNPACK_SKIP_PIXELS );
+		const skipRows = state.getParameter( _gl.UNPACK_SKIP_ROWS );
+		const direct = glFormat === _gl.RGBA && glType === _gl.FLOAT && ! texture.flipY;
+		if ( direct ) {
+
+			state.pixelStorei( _gl.UNPACK_ROW_LENGTH, 0 );
+			state.pixelStorei( _gl.UNPACK_SKIP_PIXELS, 0 );
+			state.pixelStorei( _gl.UNPACK_SKIP_ROWS, 0 );
 
 		} else {
 
-			// Before applying update ranges, we merge any adjacent / overlapping
-			// ranges to reduce load on `gl.texSubImage2D`. Empirically, this has led
-			// to performance improvements for applications which make heavy use of
-			// update ranges. Likely due to GPU command overhead.
-			//
-			// Note that to reduce garbage collection between frames, we merge the
-			// update ranges in-place. This is safe because this method will clear the
-			// update ranges once updated.
-
-			updateRanges.sort( ( a, b ) => a.start - b.start );
-
-			// To merge the update ranges in-place, we work from left to right in the
-			// existing updateRanges array, merging ranges. This may result in a final
-			// array which is smaller than the original. This index tracks the last
-			// index representing a merged range, any data after this index can be
-			// trimmed once the merge algorithm is completed.
-			let mergeIndex = 0;
-
-			for ( let i = 1; i < updateRanges.length; i ++ ) {
-
-				const previousRange = updateRanges[ mergeIndex ];
-				const range = updateRanges[ i ];
-
-				// Only merge if in the same row and overlapping/adjacent
-				const previousEnd = previousRange.start + previousRange.count;
-				const currentRow = getRow( range.start, image.width, componentStride );
-				const previousRow = getRow( previousRange.start, image.width, componentStride );
-
-				// We add one here to merge adjacent ranges. This is safe because ranges
-				// operate over positive integers.
-				if (
-					range.start <= previousEnd + 1 &&
-					currentRow === previousRow &&
-					getRow( range.start + range.count - 1, image.width, componentStride ) === currentRow // ensure range doesn't spill
-				) {
-
-					previousRange.count = Math.max(
-						previousRange.count,
-						range.start + range.count - previousRange.start
-					);
-
-				} else {
-
-					++ mergeIndex;
-					updateRanges[ mergeIndex ] = range;
-
-				}
-
-
-			}
-
-			// Trim the array to only contain the merged ranges.
-			updateRanges.length = mergeIndex + 1;
-
-			const currentUnpackRowLen = state.getParameter( _gl.UNPACK_ROW_LENGTH );
-			const currentUnpackSkipPixels = state.getParameter( _gl.UNPACK_SKIP_PIXELS );
-			const currentUnpackSkipRows = state.getParameter( _gl.UNPACK_SKIP_ROWS );
-
 			state.pixelStorei( _gl.UNPACK_ROW_LENGTH, image.width );
 
-			for ( let i = 0, l = updateRanges.length; i < l; i ++ ) {
+		}
 
-				const range = updateRanges[ i ];
+		for ( let i = 0; i < count; i ++ ) {
 
-				const pixelStart = Math.floor( range.start / componentStride );
-				const pixelCount = Math.ceil( range.count / componentStride );
+			const range = ranges[ i ];
+			const pixel = Math.floor( range.start / stride );
+			const x = pixel % image.width;
+			const y = Math.floor( pixel / image.width );
+			const width = Math.ceil( range.count / stride );
 
-				const x = pixelStart % image.width;
-				const y = Math.floor( pixelStart / image.width );
+			if ( direct ) {
 
-				// Assumes update ranges refer to contiguous memory
-				const width = pixelCount;
-				const height = 1;
+				let height = 1;
+				if ( width === image.width ) {
+
+					while ( i + 1 < count && ranges[ i + 1 ].start === range.start + height * row &&
+						ranges[ i + 1 ].count === row ) {
+
+						i ++;
+						height ++;
+
+					}
+
+				}
+				state.texSubImage2D( _gl.TEXTURE_2D, 0, x, y, width, height, glFormat, glType, image.data, pixel * stride );
+
+			} else {
 
 				state.pixelStorei( _gl.UNPACK_SKIP_PIXELS, x );
 				state.pixelStorei( _gl.UNPACK_SKIP_ROWS, y );
-
-				state.texSubImage2D( _gl.TEXTURE_2D, 0, x, y, width, height, glFormat, glType, image.data );
+				state.texSubImage2D( _gl.TEXTURE_2D, 0, x, y, width, 1, glFormat, glType, image.data );
 
 			}
 
-			texture.clearUpdateRanges();
-
-			state.pixelStorei( _gl.UNPACK_ROW_LENGTH, currentUnpackRowLen );
-			state.pixelStorei( _gl.UNPACK_SKIP_PIXELS, currentUnpackSkipPixels );
-			state.pixelStorei( _gl.UNPACK_SKIP_ROWS, currentUnpackSkipRows );
-
 		}
+
+		texture.clearUpdateRanges();
+		state.pixelStorei( _gl.UNPACK_ROW_LENGTH, rowLength );
+		state.pixelStorei( _gl.UNPACK_SKIP_PIXELS, skipPixels );
+		state.pixelStorei( _gl.UNPACK_SKIP_ROWS, skipRows );
 
 	}
 
