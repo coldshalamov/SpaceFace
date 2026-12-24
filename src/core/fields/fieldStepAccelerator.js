@@ -1,10 +1,9 @@
 // Shared spatial membership, cached body profiles, and zero-allocation force pass
 // for src/systems/fields.js. Keeps field priority and force arithmetic in the kernel.
 
-import { queryStepRadius } from '../spatialQuery.js';
-import { nowNs } from '../simStepProfiler.js';
+import { gatherStepRadius, orderStepBodies, queryStepRadius } from '../spatialQuery.js';
 import { FIELD_KINDS, FIELD_COUPLING, FIELD_MAX_ACCEL } from '../../data/fields.js';
-import { fieldContainsPoint, fieldAffectsBody, sampleFieldAcceleration } from './fieldKernel.js';
+import { fieldContainsPoint, sampleFieldAcceleration } from './fieldKernel.js';
 import { FIELD_EMITTER_TYPE } from './fieldReadModel.js';
 import { isAnchoredPhysicalBody, isPhysicalMissionBody } from '../physicalResponse.js';
 import { isDynamicPhysicsBodyEntity, resolvePhysicsBodySpec } from '../physicsAuthority.js';
@@ -94,11 +93,15 @@ function compareSlotsByDist(a, b) {
   return (a.sortDistSq - b.sortDistSq) || compareEntityIds(a.id, b.id);
 }
 
-export function queryFieldBodies(state, center, radius, out) {
-  queryStepRadius(state, center, radius, out);
-  // Use the partition published for this tick. A post-classification birth
-  // invalidates the roster version, but the other bodies retain their stamps.
-  if (state.activityRuntime?.classifiedTick !== (state.tick | 0)) return out;
+export function queryFieldBodies(state, center, radius, out, open = false) {
+  // Numeric lanes can reject dormant terrain before sorting. Mixed keys keep
+  // the original candidate order through ties, even when some are removed.
+  const numeric = state.entityIndex?._numericSpatialIds === true;
+  if (numeric) gatherStepRadius(state, center, radius, out, open);
+  else queryStepRadius(state, center, radius, out);
+  // A birth can invalidate the roster after classification. Existing bodies
+  // still carry this tick's partition stamps.
+  if (state.activityRuntime?.classifiedTick !== (state.tick | 0)) return numeric ? orderStepBodies(state, out) : out;
   let write = 0;
   for (let i = 0; i < out.length; i++) {
     const body = out[i];
@@ -110,7 +113,7 @@ export function queryFieldBodies(state, center, radius, out) {
     }
   }
   out.length = write;
-  return out;
+  return numeric ? orderStepBodies(state, out) : out;
 }
 
 function commodityMaterialCategory(id) {
@@ -401,11 +404,15 @@ function sampleSimpleRadialInto(fm, posX, posZ, velSample, couple, out, receipts
       }
     }
   }
-  const mag = Math.hypot(sx, sz);
-  if (mag > FIELD_MAX_ACCEL) {
-    const k = FIELD_MAX_ACCEL / mag;
-    sx *= k;
-    sz *= k;
+  // Only strong samples can need normalization. Keep the original hypot
+  // at the cap, including a margin for the squared comparison's rounding.
+  if (sx * sx + sz * sz >= FIELD_MAX_ACCEL * FIELD_MAX_ACCEL * 0.999999) {
+    const mag = Math.hypot(sx, sz);
+    if (mag > FIELD_MAX_ACCEL) {
+      const k = FIELD_MAX_ACCEL / mag;
+      sx *= k;
+      sz *= k;
+    }
   }
   if (receipts) {
     const row = receipts.entries[0] || (receipts.entries[0] = {});
@@ -426,6 +433,7 @@ export function createFieldStepAccelerator() {
   const rawScratch = [];
   const compactScratch = [];
   const unionSlots = [];
+  const unionProfiles = [];
   const perFieldSlots = [];
   const fieldMetas = [];
 
@@ -629,6 +637,7 @@ export function createFieldStepAccelerator() {
     rawScratch.length = 0;
     compactScratch.length = 0;
     unionSlots.length = 0;
+    unionProfiles.length = 0;
     perFieldSlots.length = 0;
   }
 
@@ -794,7 +803,6 @@ export function createFieldStepAccelerator() {
   // gather for an earlier field can promote a rock (removing its compact
   // record), and that promotion must be visible to later fields' checks.
   function hasCompactRockInField(state, fm) {
-    compactScratch.length = 0;
     queryAsteroidField(state, fm.field.center, fm.env, compactScratch);
     return compactScratch.length > 0;
   }
@@ -817,14 +825,8 @@ export function createFieldStepAccelerator() {
     }
   }
 
-  // Per-field gather over the selected source: the shared union list when
-  // the union gate passed, else a fresh per-field rawScratch query (the old
-  // path for widely separated fields). After selection both run the old
-  // sequence: fresh pos reads per field (a body moved mid-pass keeps old
-  // semantics), the union-only envelope reject against the CURRENT center
-  // (<= env*env; fm snapshot centers feed only the radial test below), pin
-  // note, slot resolve, maxAffected sort. Raw clears after its loop;
-  // unionSlots is shared and clears only at pass end.
+  // The live center sets the broadphase. Only an unchanged simple radial
+  // field can let that query do the exact narrow test as well.
   function gatherFieldCandidates(sys, state, fm, useUnion, outSlots) {
     outSlots.length = 0;
     const field = fm.field;
@@ -835,42 +837,42 @@ export function createFieldStepAccelerator() {
     const isRadialSimple = fm.isRadialSimple;
     const isPin = fm.isPin;
 
-    let candidates;
-    let ccx;
-    let ccz;
-    let env2;
-    if (useUnion) {
-      const center = field.center;
-      // The per-field broadphase returned nothing for a non-finite center
-      // (collectStepCandidates finite-pose gate); replicate exactly.
-      if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.z)) return;
-      ccx = center.x;
-      ccz = center.z;
-      env2 = env * env;
-      candidates = unionSlots;
-    } else {
-      candidates = queryFieldBodies(state, field.center, env, rawScratch);
-    }
-
-    // A stationary radial narrow test already rejects the envelope boundary.
-    const checkEnvelope = useUnion && (!isRadialSimple || ccx !== fcx || ccz !== fcz);
+    const center = field.center;
+    if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.z)) return;
+    const ccx = center.x, ccz = center.z;
+    const sameDisc = isRadialSimple && ccx === fcx && ccz === fcz;
+    const exact = !useUnion && sameDisc && state.entityIndex?._numericSpatialIds === true;
+    const candidates = useUnion ? unionSlots : queryFieldBodies(state, center, env, rawScratch, exact);
+    const rank = candidates.length > fm.maxAffected;
+    const checkEnvelope = useUnion && !sameDisc;
+    const env2 = env * env;
     for (let i = 0, len = candidates.length; i < len; i++) {
       const e = candidates[i];
-      const ex = e.pos.x;
-      const ez = e.pos.z;
-      if (checkEnvelope) {
-        const bdx = ex - ccx;
-        const bdz = ez - ccz;
-        if (!(bdx * bdx + bdz * bdz <= env2)) continue;
+      let distSq = 0;
+      if (!exact || rank) {
+        const ex = e.pos.x;
+        const ez = e.pos.z;
+        if (checkEnvelope) {
+          const bdx = ex - ccx;
+          const bdz = ez - ccz;
+          if (!(bdx * bdx + bdz * bdz <= env2)) continue;
+        }
+        if (isRadialSimple || rank) {
+          const dx = ex - fcx, dz = ez - fcz;
+          distSq = dx * dx + dz * dz;
+        }
+        if (isRadialSimple ? !(distSq < R2) : !fieldContainsPoint(field, ex, ez)) continue;
       }
-      const dx = ex - fcx;
-      const dz = ez - fcz;
-      const distSq = dx * dx + dz * dz;
-      if (isRadialSimple ? !(distSq < R2) : !fieldContainsPoint(field, ex, ez)) continue;
       if (isPin) sys._noteFamilyPin(field, e, true);
-      const slot = resolveSlot(e);
+      // Union rows retain one profile only inside this synchronous gather.
+      // Poses, field tests and pin effects stay live for each field.
+      let slot = useUnion && unionProfiles[i];
+      if (!slot || slot.entity !== e || slot.gen !== e.occupantGeneration || slot.type === 'fx') {
+        slot = resolveSlot(e);
+        if (useUnion) unionProfiles[i] = slot;
+      }
       if (!slot.forceable) continue;
-      slot.sortDistSq = distSq;
+      if (rank) slot.sortDistSq = distSq;
       outSlots.push(slot);
     }
     if (!useUnion) rawScratch.length = 0;
@@ -932,6 +934,7 @@ export function createFieldStepAccelerator() {
         queries++;
         if (hasCompactRocks && hasCompactRockInField(state, fm)) {
           gatherDelegateField(sys, state, fm, perFieldSlots);
+          unionProfiles.length = 0;
           unionUsable = null;
         } else {
           unionUsable ??= buildUnionCandidates(state, fieldCount);
@@ -949,7 +952,9 @@ export function createFieldStepAccelerator() {
           // A held haul belongs to the Rope: the pilot's own fields leave its core alone.
           if (heldHaulId != null && e.id === heldHaulId && field.ownerId === state.playerId) continue;
           if (isMatSel && fieldExcludesMaterialFast(field, e)) {
+            // Presentation listeners may replace or edit a body before the next field.
             sys._noteInertFieldPass(e, field, state);
+            unionProfiles.length = 0;
             continue;
           }
           if (hasFilters) {
@@ -966,6 +971,7 @@ export function createFieldStepAccelerator() {
       // Release union candidate refs with the pass, matching rawScratch's
       // per-gather clearing: a skipped step must never expose stale candidates.
       unionSlots.length = 0;
+      unionProfiles.length = 0;
     }
 
     if (hasAnyCombo) {
@@ -1045,6 +1051,16 @@ export function createFieldStepAccelerator() {
         if (massStateField) sys._refreshMassState(state, e, massStateField);
       }
 
+      // Ambient drift never moves a loose floor body. Preserve membership
+      // and mass pins above. A punch front can still emit its own contact.
+      const ambientTerrain = slot.passiveEnv && !conveyorRuleset && slot.isAmbientTerrain;
+      const playerHandledTerrain = ambientTerrain && (
+        (tetheredId != null && slot.id === tetheredId)
+        || (playerId != null && readRecentImpulseProvenance(e, tick)?.actorId === playerId)
+      );
+      const floorLawAmbient = ambientTerrain && isFloorLawBody(e);
+      if (floorLawAmbient && !hasAnyPressureFront) continue;
+
       // Dynamic per-tick body properties (combat status, hitchMass, boost, primed).
       const runtime = combatEntities ? combatEntities[slot.id] : null;
       const fieldResponse = runtime && runtime.multipliers && runtime.multipliers.fieldCoupling;
@@ -1068,14 +1084,6 @@ export function createFieldStepAccelerator() {
       if (slot.isShipOrDrone && slot.id !== playerId) {
         primed = isPrimedLightFast(chargesSys, hasChargesIsPrimed, hasChargesArmedOn, chargesList, chargesListLen, state, e);
       }
-
-      const ambientTerrain = slot.passiveEnv && !conveyorRuleset && slot.isAmbientTerrain;
-      const playerHandledTerrain = ambientTerrain && (
-        (tetheredId != null && slot.id === tetheredId)
-        || (playerId != null && readRecentImpulseProvenance(e, tick)?.actorId === playerId)
-      );
-
-      const floorLawAmbient = ambientTerrain && isFloorLawBody(e);
 
       const velSample = ((slot.isShipOrDrone && !primed)
         || (ambientTerrain && !playerHandledTerrain && slot.envHasDamping))

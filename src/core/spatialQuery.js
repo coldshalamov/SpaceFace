@@ -9,11 +9,16 @@ const NO_BODIES = Object.freeze([]);
 // Each changed slot joins the existing per-query exception list until the
 // next counting sort. Bound that extra work even in a dense projectile wave.
 const MAX_RELOCATED_ROWS = 8;
+// Sensor padding, strike reach and wing grouping use a 160-unit sector.
+// Physical bins can be finer without shrinking those gameplay distances.
+const SPATIAL_SECTOR = 160;
+const SWARM_BIN = SPATIAL_SECTOR / 2;
 
 // Select a domain before ordering the results. Decorations participate in solid
 // sweeps only, never in entity queries (including field and mine membership).
 const CRAFT = 1, MASS = 2, OTHER = 4, DRESSING = 8, PICKUP = 512;
 const ENTITIES = CRAFT | MASS | OTHER;
+const OPEN_RADIUS = 1024;
 const SOLID = 16, FOOTPRINT = 32, COLLIDABLE = 64, EXCLUDE_BOLTS = 128, COLLISION_RADIUS = 256;
 export const STEP_MASK = Object.freeze({
   ENTITIES, CRAFT, MASS, FOOTPRINT,
@@ -98,7 +103,8 @@ function includeRelocatedRows(layer) {
   }
 }
 
-function beginBins(layer, origin, moving) {
+function beginBins(layer, origin, moving, size = SPATIAL_SECTOR) {
+  if (layer.grid.cellSize !== size) layer.grid = createCsrGrid({ cellSize: size });
   // Cover is already revision-gated. Moving slots can keep their cell across
   // ticks even if the body occupying a slot changed. Refit live poses, radii
   // and membership in the same walk, without a second roster comparison.
@@ -220,7 +226,7 @@ function buildGrid(state, snapshotMovers) {
     // Pending perf counters; core flushes them into state.perfRuntime once per step.
     query.counts = { builds: 0, rebuilds: 0, coverRebuilds: 0, refits: 0, queries: 0, candidates: 0 };
     query.byListPosition = (a, b) => entityListPosition(query.source, a) - entityListPosition(query.source, b);
-    query.byLayer = (a, b) => query.cover.members.has(a) - query.cover.members.has(b) || compareBodies(a, b);
+    query.obstacleCover = [];
     // Only the reconciled, disjoint mover/shot/passive lanes take this path.
     // A foreign or incomplete roster goes through binLayer's cover check.
     query.admitPose = (body, x, z) => {
@@ -250,8 +256,12 @@ function buildGrid(state, snapshotMovers) {
       && index.movables.length + index.spatialPassive.length + query.cover.members.size
         + projectileStoreFor(state).boundCount === query.source.length) {
     query.deferSkins = query.shots.deferSkins = true;
-    beginBins(query, origin, true);
-    beginBins(query.shots, origin, true);
+    // Short sweeps dominate packed Swarm fights. Quarter the area of each
+    // visited cell there. Only disjoint numeric lanes allow a different
+    // traversal order. Mixed-key ties retain the source grid above.
+    const size = state.run?.ruleset === 'swarm' ? SWARM_BIN : SPATIAL_SECTOR;
+    beginBins(query, origin, true, size);
+    beginBins(query.shots, origin, true, size);
     snapshotMovers(state, query.admitPose);
     for (const body of index.spatialPassive) {
       if (body?.pos && body.alive !== false) query.admitPose(body, body.pos.x, body.pos.z);
@@ -275,8 +285,8 @@ export function hasStepSpatialQuery(state) {
   return currentGrid(state)?.published === true;
 }
 
-export function stepSpatialCellSize(state) {
-  return (currentGrid(state) ?? stepSpatialQuery(state)).grid.cellSize;
+export function stepSpatialCellSize() {
+  return SPATIAL_SECTOR;
 }
 
 function stepSpatialQuery(state) {
@@ -439,6 +449,12 @@ function orderBodies(out, scratch) {
   return out;
 }
 
+// Order a narrowed query without re-gathering the rejected candidates.
+export function orderStepBodies(state, out) {
+  if (out.length > 1) orderBodies(out, (currentGrid(state) ?? stepSpatialQuery(state)).byOffset);
+  return out;
+}
+
 function appendCandidate(body, dressing, request, out) {
   const { mask, x, z, radius, stepS } = request;
   const pos = body.pos;
@@ -464,7 +480,8 @@ function appendCandidate(body, dressing, request, out) {
     if (pz < request.top - reach - travelZ || pz > request.bottom + reach + travelZ) return;
   } else {
     const dx = pos.x - x, dz = pos.z - z;
-    if (!(dx * dx + dz * dz <= reach * reach)) return;
+    const d2 = dx * dx + dz * dz;
+    if (mask & OPEN_RADIUS ? !(d2 < reach * reach) : !(d2 <= reach * reach)) return;
   }
   if ((mask & EXCLUDE_BOLTS) && body.type === 'projectile' && isPlainBoundBullet(body)) return;
   out.push(body);
@@ -506,11 +523,11 @@ function gatherLayer(query, layer, request, out) {
 // A point queries a disc. A segment queries its padded box, leaving the exact
 // time of contact to the proxy or mine owner. Select the order after gathering
 // so a steering query doesn't have to sort its neighbours twice.
-function collectStepCandidates(state, pos, radius, out, mask, end, stepS) {
+function collectStepCandidates(state, pos, radius, out, mask, end, stepS, splitCover = false) {
   out.length = 0;
   if (!pos || !hasFinitePose(pos) || !(radius >= 0) || (end && !hasFinitePose(end))) return;
   const query = stepSpatialQuery(state);
-  gatherCandidates(query, pos, radius, out, mask, end, stepS);
+  gatherCandidates(query, pos, radius, out, mask, end, stepS, splitCover ? query.obstacleCover : out);
   return query;
 }
 
@@ -536,11 +553,19 @@ export function gatherPickupPartners(state, source, byCollector, out) {
 // Hulls have their own reciprocal steering grid. Keep moving obstacles (including
 // new arrivals) ahead of fixed cover on equal gaps, then break ties by stable id.
 export function queryStepObstacles(state, pos, radius, out) {
-  const query = collectStepCandidates(state, pos, radius, out, (MASS | OTHER) | SOLID | FOOTPRINT);
-  return out.length > 1 ? out.sort(query.byLayer) : out;
+  const query = collectStepCandidates(state, pos, radius, out, (MASS | OTHER) | SOLID | FOOTPRINT, null, 0, true);
+  if (!query) return out;
+  // The grid already separates fixed and moving obstacles. Preserve that
+  // split instead of asking the cover Set twice on every sort comparison.
+  const fixed = query.obstacleCover;
+  if (out.length > 1) orderBodies(out, query.byOffset);
+  if (fixed.length > 1) orderBodies(fixed, query.byOffset);
+  for (let i = 0; i < fixed.length; i++) out.push(fixed[i]);
+  fixed.length = 0;
+  return out;
 }
 
-function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0) {
+function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0, coverOut = out) {
   const before = out.length;
   const request = query.request;
   request.mask = mask;
@@ -557,7 +582,7 @@ function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0) 
   const includeShots = request.includeShots = (mask & OTHER) && !(mask & SOLID);
   gatherLayer(query, query, request, out);
   if (includeShots) gatherLayer(query, query.shots, request, out);
-  if (mask & (MASS | OTHER | PICKUP | DRESSING)) gatherLayer(query, query.cover, request, out);
+  if (mask & (MASS | OTHER | PICKUP | DRESSING)) gatherLayer(query, query.cover, request, coverOut);
   for (const body of query.spawned) {
     if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
   }
@@ -565,7 +590,7 @@ function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0) 
     if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
   }
   query.counts.queries++;
-  query.counts.candidates += out.length - before;
+  query.counts.candidates += out.length - before + (coverOut !== out ? coverOut.length : 0);
 }
 
 // Nearby is a broad phase. Keep a body's authored footprint even when its
@@ -600,8 +625,8 @@ export function queryCollidableCenters(state, pos, radius, out = []) {
 }
 
 // Callers with a narrower contact set can order only the surviving rows.
-export function gatherStepRadius(state, pos, radius, out) {
-  collectStepCandidates(state, pos, radius, out, ENTITIES);
+export function gatherStepRadius(state, pos, radius, out, open = false) {
+  collectStepCandidates(state, pos, radius, out, open ? ENTITIES | OPEN_RADIUS : ENTITIES);
   return out;
 }
 
