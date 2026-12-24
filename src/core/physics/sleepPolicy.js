@@ -224,6 +224,7 @@ function canTouch(a, b) {
 const restoredSleepRows = [];
 const still = { x: 0, y: 0, z: 0 };
 const delta = { ...still }, center = { ...still }, half = { ...still };
+const path = { x: 0, z: 0, dx: 0, dz: 0, length2: 0, radius: 0, slack: 0, accepted: -1 };
 
 // Hold only the world-local index and scratch. Both follow the native
 // world when a staged owner transfers its bodies to a restored owner.
@@ -254,7 +255,18 @@ export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
   half.x = radius + Math.abs(dx) * 0.5;
   half.y = radius + Math.abs(dy) * 0.5;
   half.z = radius + Math.abs(dz) * 0.5;
-  if (!owner._restoredSleep && !table.restingNear(center.x, center.z, half.x + 0.25, half.z + 0.25, owner.tick)) return;
+  // Apply the same conservative segment test before entering the native
+  // broad phase. A recoil or fast diagonal can overlap many boxes at their
+  // corners without ever reaching a sleeping body. Keep native visit order.
+  const length2 = dx * dx + dz * dz;
+  const sweep = length2 > 0 && table.poseKnown(row) ? path : null;
+  if (sweep) {
+    sweep.x = table.poseX[row]; sweep.z = table.poseZ[row];
+    sweep.dx = dx; sweep.dz = dz; sweep.length2 = length2; sweep.radius = radius;
+    sweep.slack = (Math.abs(sweep.x) + Math.abs(sweep.z) + Math.abs(dx) + Math.abs(dz)) * 1e-6;
+    sweep.accepted = -1;
+  }
+  if (!owner._restoredSleep && !table.restingNear(center.x, center.z, half.x + 0.25, half.z + 0.25, owner.tick, sweep)) return;
   delta.x = dx; delta.y = dy; delta.z = dz;
   const candidates = owner._sweepCandidates ??= [];
   candidates.length = 0;
@@ -275,21 +287,11 @@ export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
   }
   if (!candidates.length) return;
   const sweepHits = owner._batchIO?.sweepHits;
-  const x = table.poseX[row], z = table.poseZ[row];
-  const length2 = dx * dx + dz * dz;
   for (const target of candidates) {
     const other = target._row;
     if (!table.resting(other)) continue;
-    // The broad phase includes fat boxes and corners the sweep never reaches.
-    // Reject only outside both full compound bounds plus f32 travel slack.
-    if (length2 > 0 && table.poseKnown(row) && table.poseKnown(other)) {
-      const rx = table.poseX[other] - x, rz = table.poseZ[other] - z;
-      const t = Math.min(1, Math.max(0, (rx * dx + rz * dz) / length2));
-      const sx = rx - dx * t, sz = rz - dz * t;
-      const reach = radius + articulatedColliderRadius(target) + 0.25
-        + (Math.abs(x) + Math.abs(z) + Math.abs(dx) + Math.abs(dz)) * 1e-6;
-      if (sx * sx + sz * sz > reach * reach) continue;
-    }
+    if (sweep && other !== sweep.accepted && table.poseKnown(other)
+      && !table.reachableBySweep(other, sweep, articulatedColliderRadius(target))) continue;
     // Velocities and wakes do not change collider positions. Flush just once
     // until the next explicit pose write, preserving sweep and wake order.
     if (!owner._sweepPosesCurrent) {

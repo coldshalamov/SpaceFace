@@ -1290,7 +1290,7 @@ export class Sg02DynamicBodyOwner {
         if (player || held) {
           deferred[deferredCount++] = row;
         } else if ((asleep && !pierce)
-          || ((command || continuation || pierce) && sleepingRecordSkipsCpu(this, rec, false))) {
+          || (!command && (continuation || pierce) && sleepingRecordSkipsCpu(this, rec, false))) {
           invalidatePreStepYaw(rec);
           closePreStepSamples(rec);
         } else {
@@ -1365,7 +1365,9 @@ export class Sg02DynamicBodyOwner {
     const stepReceipts = (this._eventQueue && this.contactResponse.captureContactImpacts()) || [];
     if (sphOn && this._eventQueue) { sph.record('sg02.contacts', nowNs() - sphT); sphT = nowNs(); }
     this._restoredSleep = null;
-    for (const receipt of stepReceipts) {
+    // The force drain already saw both native owners. Ordinary contacts
+    // need no second roster walk. Independent receipt sources stay exact.
+    if (stepReceipts !== this._impactReceipts || this.contactResponse.hasBounceContact) for (const receipt of stepReceipts) {
       const a = this.records.get(receipt.aId), b = this.records.get(receipt.bId);
       if (!a || !b || !(a._carryBounceMaterial || b._carryBounceMaterial)) continue;
       // Compound manifolds have already merged. A sliding contact may alternate
@@ -1511,32 +1513,29 @@ export class Sg02DynamicBodyOwner {
     for (let i = 0; i < count; i++) {
       const row = rosterRows[i];
       const rec = records[row];
-      outMasks[i] = 0;
+      let mask = 0;
       // Preserve the solver's sleep verdict before any give write can wake a body.
       rec._postStepSleepSkip = sleepingRecordSkipsCpu(this, rec, true);
       if (rec._postStepSleepSkip) {
         invalidatePreStepYaw(rec);
-        outPending[pendingCount++] = i;
-        continue;
-      }
-      this._diagnostics.awakeBodies++;
-      this._readPostStepKinematics(rec, row, (stepFlags[row] & STEP_PLAYER) !== 0);
-      const give = this.contactResponse.needsStructuralGive(table, row, stepReceipts.length > 0);
-      if (give) giveRows[giveCount++] = row;
-      // Contact evidence reads the corrected solver pose before plane enforcement. Floor and
-      // reeled bodies have their own ordered native writes. Ordinary rows need neither barrier.
-      if (give || rec._hadContactTick === this.tick || (stepFlags[row] & STEP_FLOOR) || rec._legacyReels > 0) {
-        outPending[pendingCount++] = i;
-        continue;
-      }
-      rec._skippedSleepKinematics = false;
-      const mask = this.floorPhysics.planeRow(rec, row) | this.contactResponse.clampSpeed(rec, row);
-      if (mask === 0) {
-        publishedSleeping += this._publishBodyRow(rec, row);
       } else {
-        outMasks[i] = mask;
-        outPending[pendingCount++] = i;
+        this._diagnostics.awakeBodies++;
+        this._readPostStepKinematics(rec, row, (stepFlags[row] & STEP_PLAYER) !== 0);
+        const give = this.contactResponse.needsStructuralGive(table, row, stepReceipts.length > 0);
+        if (give) giveRows[giveCount++] = row;
+        // Contact evidence reads corrected motion before plane enforcement.
+        // Only a contact, floor body, reel or native write needs that barrier.
+        if (!give && rec._hadContactTick !== this.tick && !(stepFlags[row] & STEP_FLOOR) && !(rec._legacyReels > 0)) {
+          rec._skippedSleepKinematics = false;
+          mask = this.floorPhysics.planeRow(rec, row) | this.contactResponse.clampSpeed(rec, row);
+          if (mask === 0) {
+            publishedSleeping += this._publishBodyRow(rec, row);
+            continue;
+          }
+        }
       }
+      outPending[pendingCount] = row;
+      outMasks[pendingCount++] = mask;
     }
     // A give can repair native state, which the contact journal samples before plane enforcement.
     // Walk only the candidates, in solver order, after the immutable solver readback.
@@ -1560,14 +1559,13 @@ export class Sg02DynamicBodyOwner {
 
     this.contactResponse.clearStep();
 
-    // Pending indices are in roster order. Compact both writes and publication
+    // Pending rows are in roster order. Compact both writes and publication
     // into the consumed prefix, without walking every clean body again.
     let dirtyCount = 0, publishCount = 0;
     for (let pending = 0; pending < pendingCount; pending++) {
-      const i = outPending[pending];
-      const row = rosterRows[i];
+      const row = outPending[pending];
       const rec = records[row];
-      let mask = outMasks[i];
+      let mask = outMasks[pending];
       if (!mask) {
         rec._skippedSleepKinematics = rec._postStepSleepSkip === true;
         if (rec._skippedSleepKinematics) {

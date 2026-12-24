@@ -1154,6 +1154,7 @@ export class ContactResponse {
     merged.clear();
     const receipts = this.owner._impactReceipts;
     receipts.length = 0;
+    this.hasBounceContact = false;
     this.owner._eventQueue.drainContactForceEvents((event) => {
       const ownedA = this.owner._colliderOwners.get(event.collider1());
       const ownedB = this.owner._colliderOwners.get(event.collider2());
@@ -1162,6 +1163,7 @@ export class ContactResponse {
       const recB = ownedB.rec;
       const rawImpulse = Math.max(0, finite(event.totalForceMagnitude())) * this.owner.fixedDt;
       if (!(rawImpulse > 0)) return;
+      if (recA._carryBounceMaterial || recB._carryBounceMaterial) this.hasBounceContact = true;
       // Scalar running min; identical to Math.min(...dynamicCaps) including NaN propagation.
       let cap = Infinity;
       const direction = readDirection ? readDirection(event, vector) : event.maxForceDirection();

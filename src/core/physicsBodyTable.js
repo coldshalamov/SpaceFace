@@ -334,9 +334,19 @@ export class PhysicsBodyTable {
   get hasRestingRows() { return this._restingHandles.size !== 0; }
   restingRows() { return this._restingHandles.values(); }
 
+  // A compound's enclosing disc can only touch along the closest point on
+  // the segment. Unknown poses and non-finite bounds go to the native cast.
+  reachableBySweep(row, sweep, radius) {
+    const rx = this.poseX[row] - sweep.x, rz = this.poseZ[row] - sweep.z;
+    const t = Math.min(1, Math.max(0, (rx * sweep.dx + rz * sweep.dz) / sweep.length2));
+    const sx = rx - sweep.dx * t, sz = rz - sweep.dz * t;
+    const reach = sweep.radius + radius + 0.25 + sweep.slack;
+    return !(sx * sx + sz * sz > reach * reach);
+  }
+
   // False only when no resting body's bounding circle can reach the box, so a native contact or
   // sweep query around it could not name a sleeper. An unknown pose or shape answers true.
-  restingNear(x, z, halfX, halfZ, sweepTick) {
+  restingNear(x, z, halfX, halfZ, sweepTick, sweep = null) {
     // During prediction sleepers can wake, but no new body can fall asleep.
     // Share a frozen row index among the sweeps in this solve. Occasional
     // queries, support checks outside the solve and small sets stay linear.
@@ -368,7 +378,12 @@ export class PhysicsBodyTable {
       if (!this.poseKnown(row)) return true;
       const reach = sweepTick === undefined ? articulatedColliderRadius(this.records[row])
         : this._sweepReach[row] || (this._sweepReach[row] = articulatedColliderRadius(this.records[row]));
-      if (!(Math.abs(this.poseX[row] - x) > halfX + reach || Math.abs(this.poseZ[row] - z) > halfZ + reach)) return true;
+      if (Math.abs(this.poseX[row] - x) > halfX + reach || Math.abs(this.poseZ[row] - z) > halfZ + reach) continue;
+      if (sweep) {
+        if (!this.reachableBySweep(row, sweep, reach)) continue;
+        sweep.accepted = row;
+      }
+      return true;
     }
     return false;
   }
