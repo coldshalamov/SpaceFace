@@ -160,7 +160,7 @@ export const plantLifecycle = {
           return;
         }
         if (channel.all.length > 0) invokeList(channel.all, payload, evName);
-        if (isRacingCorridorSession(ctx.state)) return;
+        if ((!channel.flight.length && !channel.swarm.length) || isRacingCorridorSession(ctx.state)) return;
         const doorList = liveDoorFor(ctx.state) === 'swarm' ? channel.swarm : channel.flight;
         if (doorList.length > 0) invokeList(doorList, payload, evName);
       };
@@ -188,9 +188,7 @@ export const plantLifecycle = {
           }, options);
         }
         const channel = ensureChannel(event);
-        const bucket = RESET_EVENTS.has(event) || door === 'all'
-          ? channel.all
-          : (door === 'swarm' ? channel.swarm : channel.flight);
+        const bucket = RESET_EVENTS.has(event) ? channel.all : channel[door];
         const record = { fn: listener, name: plantName };
         bucket.push(record);
         return () => removeFromBucket(event, channel, bucket, record);
@@ -198,18 +196,19 @@ export const plantLifecycle = {
       return plantBus;
     };
 
+    // Removal is gated per world, not per plant. Give each plant an
+    // independent overlay so roadside spawns and local overrides stay local.
+    const helpers = Object.create(ctx.helpers || null);
+    for (const method of ['removeEntity', 'despawnEntity']) {
+      const base = ctx.helpers?.[method];
+      if (typeof base === 'function') {
+        helpers[method] = (...args) => !this._suppressPlantEntityRemoval && base.apply(ctx.helpers, args);
+      }
+    }
     for (const plant of this.children) {
       if (typeof plant.init !== 'function' || CHILD_OWNERS.has(plant)) continue;
       const door = plantDoorOf(plant);
-      const plantHelpers = Object.create(ctx.helpers || null);
-      for (const method of ['removeEntity', 'despawnEntity']) {
-        const base = ctx.helpers && ctx.helpers[method];
-        if (typeof base === 'function') {
-          plantHelpers[method] = (...args) => (
-            this._suppressPlantEntityRemoval ? false : base.apply(ctx.helpers, args)
-          );
-        }
-      }
+      const plantHelpers = Object.create(helpers);
       const roadside = ROADSIDE_PLANTS.has(plant.name) ? [] : null;
       if (roadside && ctx.helpers?.spawnEntity) {
         plantHelpers.spawnEntity = (...args) => {
