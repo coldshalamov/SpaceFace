@@ -111,9 +111,13 @@ export function emitIncomingMassCue(state, bus) {
   const playerR = planarBodyRadius(player, 16);
   let threat = null;
   for (const body of rows) {
-    if (body === player || !body || !body.alive || body.collides === false || !body.pos || !body.vel
-      || !_sameOccupant(state, body)
-      || !(body.vel.x * body.vel.x + body.vel.z * body.vel.z >= INCOMING_MASS_MIN_SPEED_SQ)) continue;
+    // Most of the Foundry is stationary. Reject it before following the
+    // occupant map, while still admitting freshly thrown and tumbling hulls.
+    const v = body?.vel;
+    if (!v || body === player) continue;
+    const x = v.x, z = v.z;
+    if (!(x * x + z * z >= INCOMING_MASS_MIN_SPEED_SQ)
+        || !body.alive || body.collides === false || !body.pos || !_sameOccupant(state, body)) continue;
     const type = body.type;
     if (type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') continue;
     const ship = type === 'ship' || type === 'drone';

@@ -81,35 +81,35 @@ const startTick=linear?root.tick:torque.tick,first=history?.frames?.find(f=>f.ti
 const width=Math.max(0,2*(entity.radius??0)),displacement=linear?distance(root.pos,entity.pos):0,turn=angular?Math.min(torque.ownedDegrees,Math.abs(Math.atan2(Math.sin((entity.rot||0)-torque.rot),Math.cos((entity.rot||0)-torque.rot)))*180/Math.PI):0;
 if(!(width>0&&(displacement>=width||turn>=20)))return null;
 return {solutionTick:startTick,surfaceDisplacement:displacement,surfaceTurn:turn,surfaceWidth:width,surfaceLife:life.id,surfaceId:entity.id,rootId:root?.id??null,priorPos:point(first.pos),priorRot:first.rot};}
-function qualifiesSurfaceSample(entity, origin) {
-  return entity?.alive && entity.collides && valid(entity.pos) && materialSurface(entity)
-    && distance(entity.pos, origin) <= SURFACE_SAMPLE_RADIUS;
+// Keep only the oldest eight reflectors, preserving query order for ties.
+// Both the grid and the cold fallback fill the caller's scratch array.
+function nearbyReflectors(state, origin) {
+  const hits = queryNearbyEntities(state, origin, SURFACE_SAMPLE_RADIUS, surfaceCandidates);
+  let n = 0;
+  for (let i = 0; i < hits.length; i++) {
+    const e = hits[i];
+    if (!e?.alive || !e.collides || !valid(e.pos) || !materialSurface(e)) continue;
+    const generation = e.occupantGeneration || 0;
+    if (n === LIMITS.surfaces && generation >= (hits[n - 1].occupantGeneration || 0)) continue;
+    if (!(distance(e.pos, origin) <= SURFACE_SAMPLE_RADIUS)) continue;
+    let at = Math.min(n, LIMITS.surfaces - 1);
+    while (at > 0 && (hits[at - 1].occupantGeneration || 0) > generation) {
+      hits[at] = hits[at - 1];
+      at--;
+    }
+    hits[at] = e;
+    if (n < LIMITS.surfaces) n++;
+  }
+  hits.length = n;
+  return hits;
 }
 export function sampleProjectileEvidence(state,bus){const record=own(state);if(!record||state.mode!=='flight'||record.lastTick===state.tick)return;record.lastTick=state.tick;
 const player=state.entities.get(state.playerId);if(player?.alive&&valid(player.pos)&&valid(player.vel)){const life=bodyLife(player,state);record.playerHistory.push({tick:state.tick,lifeId:life.id,pos:point(player.pos),velocity:point(player.vel)});if(record.playerHistory.length>121)record.playerHistory.shift();
-  const origin = player.pos;
-  const surfaceHits = queryNearbyEntities(state, origin, SURFACE_SAMPLE_RADIUS, surfaceCandidates);
-  const fromHash = surfaceHits === surfaceCandidates;
-  if (fromHash) {
-    // The hash returns bucket order. Compact to eligible reflectors, then restore insertion
-    // order for the cap using the generation stamped on each canonical insert.
-    let length = 0;
-    for (const entity of surfaceHits) {
-      if (qualifiesSurfaceSample(entity, origin)) surfaceHits[length++] = entity;
-    }
-    surfaceHits.length = length;
-    surfaceHits.sort((a, b) => (a.occupantGeneration || 0) - (b.occupantGeneration || 0));
-  }
-  // A cold hash falls back to the live entity list, which already has insertion order.
-  let count = 0;
-  for (const entity of surfaceHits) {
-    if (count >= LIMITS.surfaces) break;
-    if (!fromHash && !qualifiesSurfaceSample(entity, origin)) continue;
+  for (const entity of nearbyReflectors(state, player.pos)) {
     const life = bodyLife(entity, state);
     const row = record.surfaceHistory[life.id] ||= { id: entity.id, lifeId: life.id, frames: [] };
     row.frames.push({ tick: state.tick, pos: point(entity.pos), rot: entity.rot || 0 });
     if (row.frames.length > LIMITS.history) row.frames.shift();
-    count++;
   }
 }
 for(const [id,row] of Object.entries(record.surfaceHistory))if(state.tick-(row.frames.at(-1)?.tick??-Infinity)>120)delete record.surfaceHistory[id];

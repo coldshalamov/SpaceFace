@@ -59,9 +59,9 @@ function nearBodyCandidatesFor(state) {
   return cache.list;
 }
 function hostileThreat(state,e,player,ownerId) {
-  const owner=ownerId!=null?state.entities.get(ownerId):e;
-  if(!owner||!isHostileForAI(state,owner,player))return false;
-  return e.type==='projectile'||e.data?.ai?.activity?.targetId===player.id||e.data?.combat?.targetId===player.id;
+  if (e.type !== 'projectile' && e.data?.ai?.activity?.targetId !== player.id
+      && e.data?.combat?.targetId !== player.id) return false;
+  return isHostileForAI(state, ownerId != null ? state.entities.get(ownerId) : e, player);
 }
 export class StuntFlightObserver {
   constructor(){this.tracks=new Map();this.history=[];this.lastTick=-1;this.lastDamageTick=-Infinity;this.lastContactTick=-Infinity;}
@@ -118,6 +118,7 @@ export class StuntFlightObserver {
     j.pressure={incomingInterception:incoming,tick};
     const controlled=Math.abs(state.input?.turn??0)+Math.abs(state.input?.throttle??0)+Math.abs(state.input?.strafe??0)>0.01
       ||state.input?.brake===true||state.input?.boost===true;
+    let gapFrame;
     for(const [key,track] of this.tracks) {
       if(tick-track.tick>300){this.tracks.delete(key);continue;}
       if(track.completed)continue;
@@ -137,7 +138,12 @@ export class StuntFlightObserver {
         root.nodes.push({kind:'launch_retained',tick,entityId:player.id,lifeId:life.id,deltaV:Math.hypot(root.dv.x,root.dv.z),
           exitSpeed,retainedSpeed:speed,retainedTicks:tick-root.tick});
       }
-      this._gap(state,player,life,root,track,previous,this._gapOldFrame(state));
+      if (!root.needle && previous && this.lastContactTick < track.tick) {
+        // Every threat observes the same crossing. Keep the lookup lazy on quiet flights.
+        if (gapFrame === undefined) gapFrame = Math.hypot(pvx,pvz) >= 1.25*u
+          ? this._gapOldFrame(state) ?? null : null;
+        if (gapFrame) this._gap(state,player,life,root,track,previous,gapFrame,turn);
+      }
       const escaped=distance(player.pos,track.playerPos)>=3*L&&track.maxSeparation-track.initialSeparation>=2*L
         &&tick-root.tick>=60&&this.lastDamageTick<root.tick&&this.lastContactTick<root.tick&&track.minClearance>0;
       if(!escaped)continue;
@@ -176,13 +182,13 @@ export class StuntFlightObserver {
     return results;
   }
   _gapOldFrame(state) {
-    // The reference frame depends only on the tick, so it is resolved once per update instead of
-    // once per tracked threat (the history scan was running up to 12x per tick).
+    // On a continuous flight this is exactly 31 frames back. Gaps and
+    // restored histories still select the earliest qualifying old tick.
+    const frame = this.history.at(-31);
+    if (frame?.tick === state.tick - 31) return frame;
     return this.history.find(f=>f.tick<=state.tick-30&&f.tick>=state.tick-31);
   }
-  _gap(state,player,life,root,track,previous,old) {
-    if(root.needle||!previous||this.lastContactTick>=track.tick||Math.hypot(player.vel.x,player.vel.z)<1.25*life.cruise)return;
-    if(!old)return;
+  _gap(state,player,life,root,track,previous,old,turn) {
     const diameter=2*life.radius,candidates=previous.bodies;
     // The pair loop below used to re-fetch BOTH entities, re-key bodyLife twice and linear-scan
     // the old frame for EVERY pair — O(n^2) entity/journal work per tick, named by the PQ-210.01
@@ -217,9 +223,9 @@ export class StuntFlightObserver {
         const side=(player.pos.x-a.pos.x)*z-(player.pos.z-a.pos.z)*x;
         const oldSide=(previous.pos.x-candidates[i].pos.x)*(candidates[k].pos.z-candidates[i].pos.z)
           -(previous.pos.z-candidates[i].pos.z)*(candidates[k].pos.x-candidates[i].pos.x);
-        if(along<=0||along>=1||side*oldSide>0||angleBetween(track.playerVel,player.vel)<20)continue;
-        const hit=e=>interceptSeconds({x:e.pos.x-track.playerPos.x,z:e.pos.z-track.playerPos.z},
-          {x:e.vel.x-track.playerVel.x,z:e.vel.z-track.playerVel.z},life.radius+(e.radius??0))<=3;
+        if(along<=0||along>=1||side*oldSide>0||turn<20)continue;
+        const hit=e=>interceptSecondsScalar(e.pos.x-track.playerPos.x,e.pos.z-track.playerPos.z,
+          e.vel.x-track.playerVel.x,e.vel.z-track.playerVel.z,life.radius+(e.radius??0))<=3;
         if(!hit(aa)&&!hit(bb))continue;
         root.needle={tick:state.tick,boundaryIds:[a.id,b.id],boundaryLifeIds:[bodyLife(a,state).id,bodyLife(b,state).id],width:gap,priorWidth:prior,speed:Math.hypot(player.vel.x,player.vel.z)};
         root.nodes.push({kind:'needle_crossing',entityId:player.id,...root.needle});return;

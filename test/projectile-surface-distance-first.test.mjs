@@ -113,3 +113,19 @@ test('the spatial path orders only live reflectors and preserves its eight-surfa
   assert.deepEqual(Object.values(history()).filter(row => row.frames.at(-1).tick === 501).map(row => row.id),
     [408, 407, 406, 405, 404, 403, 2, 402]);
 });
+
+test('reflector cap admits the oldest eight and keeps equal generations in encounter order', () => {
+  const state = harness();
+  const plate = state.entities.get(2);
+  plate.occupantGeneration = 15;
+  for (const [i, generation] of [17, 9, 8, 7, 6, 5, 4, 4, 3, 2, 8].entries()) {
+    const e = { ...plate, id: 10000 + i, occupantGeneration: generation };
+    state.entities.set(e.id, e);
+    state.entityList.push(e);
+  }
+  const before = state.entityList.slice();
+  sampleProjectileEvidence(state, null);
+  const history = Object.values(journalFor(state).projectiles.surfaceHistory);
+  assert.deepEqual(history.map(row => row.id), [10009, 10008, 10006, 10007, 10005, 10004, 10003, 10002]);
+  assert.deepEqual(state.entityList, before);
+});
