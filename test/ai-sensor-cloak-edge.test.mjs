@@ -7,6 +7,19 @@ import { samplePilotFrames } from '../src/ai/core/worldView.js';
 import { selectDoctrineTarget } from '../src/ai/combatDoctrine.js';
 import { engageEntityCloak } from '../src/systems/cloak.js';
 
+test('carried pilot turns stay ahead of new arrivals and overflow keeps roster order', () => {
+  const rows = Array.from({ length: 16 }, (_, i) => ({
+    id: i, entity: { hull: 100, shield: 0 }, lastHull: 100, lastShield: 0,
+    pendingThink: i >= 11, thinkSlot: 0, arch: { doctrineId: 'interceptor_flyby' },
+  }));
+  const brain = { doctrineRows: rows, sensorIds: [], lastStats: {}, records: new Map(rows.map(r => [r.id, r])) };
+  const sensors = { liveFramesFor: ids => new Map(ids.map(id => [id, { id }])) };
+  const turn = tick => [...samplePilotFrames(brain, sensors, tick).keys()];
+  assert.deepEqual(turn(0), [11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6]);
+  rows[0].entity.hull -= 1;
+  assert.deepEqual(turn(1), [7, 8, 9, 10, 0]);
+});
+
 test('fighter targeting retains cloak fixes and same-team threats while escort and squad see cover', t => {
   const sim = createSimulation({ seed: 37, systems: [aiPorts] });
   t.after(() => sim.dispose());

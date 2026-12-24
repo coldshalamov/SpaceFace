@@ -22,7 +22,7 @@ export function sensorRow() {
   return {
     candidates, contacts: [], contactRecords: [],
     frame: { revision: 0, self: null, events: null }, dressingBatch: null,
-    request: { targetsOnly: false, id: null, x: 0, z: 0, r: 0, horizon: 0, wing: null, out: candidates },
+    request: { targetsOnly: false, id: null, entity: null, x: 0, z: 0, r: 0, horizon: 0, wing: null, out: candidates },
     requestActive: false, sensorFraction: 1,
   };
 }
@@ -111,6 +111,7 @@ class SensorWing {
     entry.cloaked = cloaked;
     entry.radius = radius;
     entry.neutralTeam = team;
+    entry.vx = entry.threat = undefined;
     this.sightings.push(entry);
   }
 
@@ -173,6 +174,7 @@ export class SensorRows {
       if (shared.length && !Object.isFrozen(shared)) shared.length = 0;
       entry.request.out = entry.candidates;
       entry.request.wing = null;
+      entry.request.entity = null;
       entry.candidates.length = 0;
       entry.requestActive = false;
     }
@@ -193,23 +195,25 @@ export class SensorRows {
 export function samplePilotFrames(brain, sensors, tick, squadIds, namedIds) {
   const { doctrineRows: rows, sensorIds: ids, records } = brain;
   ids.length = 0;
-  // Admission slots never depend on recycled entity IDs. Service carried
-  // work before new requests in the same stable row order.
+  // One roster walk. Fill carried slots immediately and queue only the
+  // first fresh requests that could still fit, in the same stable order.
+  const fresh = brain.freshPilotIds ??= [];
+  fresh.length = 0;
+  const phase = tick % SENSOR_PERIOD;
   for (const r of rows) {
     r.frame = null;
-    if (r.pendingThink && ids.length < THINKS_PER_TICK) ids.push(r.id);
-  }
-  for (const r of rows) {
     const e = r.entity;
     const hurt = e.hull < r.lastHull || e.shield < r.lastShield;
     r.lastHull = e.hull;
     r.lastShield = e.shield;
-    // Closing under a charged Lancer's nose beats the shot even between its normal turns.
-    // Reuse the bounded observation queue, so only the doctrine can release or abort a shot.
-    if (r.pendingThink || (!hurt && tick % SENSOR_PERIOD !== r.thinkSlot && !pressedOnPost(r))) continue;
-    r.pendingThink = true;
-    if (ids.length < THINKS_PER_TICK) ids.push(r.id);
+    if (r.pendingThink) {
+      if (ids.length < THINKS_PER_TICK) ids.push(r.id);
+    } else if (hurt || phase === r.thinkSlot || pressedOnPost(r)) {
+      r.pendingThink = true;
+      if (ids.length + fresh.length < THINKS_PER_TICK) fresh.push(r.id);
+    }
   }
+  for (let i = 0; i < fresh.length && ids.length < THINKS_PER_TICK; i++) ids.push(fresh[i]);
   const count = brain.lastStats.sensorRows = ids.length;
   if (namedIds) for (const id of namedIds) ids.push(id);
   if (squadIds) for (const id of squadIds) ids.push(id);

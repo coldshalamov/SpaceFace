@@ -537,11 +537,11 @@ export const aiPorts = {
     const state = this.state;
     const live = row !== null;
     const freeze = live ? identity : Object.freeze;
-    const entity = getEntity(state, entityId);
-    if (!entity || !entity.alive) return normalizeSensorFrame(null, entityId, tick);
-    // Keep the very range used to submit this query. A synchronous fade
-    // listener can damage the next pilot, in which case sample that pilot again.
+    // Keep the observer and range used to submit this query. A synchronous
+    // fade listener may replace or damage the next pilot, invalidating both.
     const prepared = row?.requestActive && !row.dressingBatch?.dirty;
+    const entity = prepared ? row.request.entity : getEntity(state, entityId);
+    if (!entity || !entity.alive) return normalizeSensorFrame(null, entityId, tick);
     const runtime = prepared ? null : combatRuntimeFor(state, entity.id);
     const sensorFraction = prepared ? row.sensorFraction : subsystemFraction(runtime, 'subsystem_sensor');
     const range = prepared ? row.request.r : sensorRangeFor(entity, runtime, sensorFraction);
@@ -613,6 +613,7 @@ export const aiPorts = {
           const runtime = combatRuntimeFor(state, entity.id);
           entry.sensorFraction = subsystemFraction(runtime, 'subsystem_sensor');
           request.id = ids[i];
+          request.entity = entity;
           request.x = entity.pos.x;
           request.z = entity.pos.z;
           request.r = sensorRangeFor(entity, runtime, entry.sensorFraction);
@@ -847,7 +848,7 @@ export const aiPorts = {
 
   // One projection per physical occupant, refreshed once on its first sighting
   // this tick. Each observer still gets a distinct confidence, hostility and fix.
-  _contactBaseFor(entity, attachmentIndex, kind, row = this._contactRows.get(entity)) {
+  _contactBaseFor(entity, attachmentIndex, kind, row = this._contactRows.get(entity), sighting = null) {
     const state = this.state;
     if (!row || row.generation !== entity.occupantGeneration || row.base.id !== entity.id) {
       row = { generation: entity.occupantGeneration, base: null };
@@ -858,7 +859,7 @@ export const aiPorts = {
     } else if (entity.id === state.playerId) this._diag.contactBaseMiss++;
     else this._diag.contactBaseHit++;
     row.base = buildContactBase(state, entity, combatRuntimeFor(state, entity.id),
-      attachmentIndex, kind, identity, row);
+      attachmentIndex, kind, identity, row, sighting);
     row.tick = state.tick;
     return row.base;
   },
@@ -1385,7 +1386,7 @@ function observerTracks(state, selfId, now) {
   return tracks;
 }
 
-function noteCloakTrackSeen(tracks, targetId, x, z, vel, confidence, now) {
+function noteCloakTrackSeen(tracks, targetId, x, z, vx, vz, confidence, now) {
   let track = tracks.get(targetId);
   if (!track) {
     if (tracks.size >= CLOAK_TRACK_TARGET_CAP) pruneCloakTrackMap(tracks, now);
@@ -1398,8 +1399,8 @@ function noteCloakTrackSeen(tracks, targetId, x, z, vel, confidence, now) {
   }
   track.x = x;
   track.z = z;
-  track.vx = finite(vel?.x);
-  track.vz = finite(vel?.z);
+  track.vx = vx;
+  track.vz = vz;
   track.conf = Number.isFinite(confidence) ? confidence : 1;
   track.seenAt = now;
   track.hideStart = -1;
@@ -1473,8 +1474,8 @@ function pruneCloakTrackLedger(ledger, now) {
 }
 
 // Entity observations own their slots. Tether contacts are appended separately.
-function writeContact(out, records, base, target, confidence, hostile, index = out.length) {
-  const threat = hostile ? threatFor(target) : 0;
+function writeContact(out, records, base, target, confidence, hostile, index = out.length, sighting = null) {
+  const threat = !hostile ? 0 : sighting ? (sighting.threat ??= threatFor(target)) : threatFor(target);
   const contact = records
     ? records[index] ??= Object.defineProperty({}, POOLED_SENSOR_CONTACT, { value: true })
     : {};
@@ -1578,7 +1579,16 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     // Keep every observation in the cloak ledger before reducing the attack view.
     if (kind === ContactKind.SHIP && self.id != null && other.id != null) {
       seenTracks ??= observerTracks(state, self.id, cloakNow);
-      noteCloakTrackSeen(seenTracks, other.id, x, z, other.vel, confidence, cloakNow);
+      // A packed velocity can cross the transform accessor for every pilot.
+      // Sample it on first use. Only the observer's memory survives the turn.
+      let vx = sighting?.vx, vz = sighting?.vz;
+      if (vx === undefined) {
+        const vel = other.vel;
+        vx = finite(vel?.x);
+        vz = finite(vel?.z);
+        if (sighting) { sighting.vx = vx; sighting.vz = vz; }
+      }
+      noteCloakTrackSeen(seenTracks, other.id, x, z, vx, vz, confidence, cloakNow);
     }
     const hostile = sighting
       ? projectedHostility(state, self, other, neutralTeam, sighting.neutralTeam)
@@ -1589,10 +1599,10 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
       const row = rows.get(other);
       if (row && row.tick === state.tick && row.generation === other.occupantGeneration
           && row.base.id === other.id && row.base.kind === kind) base = row.base;
-      else base = cacheOwner._contactBaseFor(other, attachmentIndex, kind, row || null);
+      else base = cacheOwner._contactBaseFor(other, attachmentIndex, kind, row || null, sighting);
       if (sighting) sighting.base = base;
     }
-    writeContact(out, records, base, other, confidence, hostile);
+    writeContact(out, records, base, other, confidence, hostile, out.length, sighting);
   }
   // The spatial footprint can no longer contain a ship that has moved away. Its
   // established fix still fades even after the live hull leaves the broad phase.
@@ -1787,12 +1797,11 @@ function appendDressingObstacles(state, observer, range, contacts, attachmentInd
   }
 }
 
-function contactVector(previous, value, freeze) {
-  const x = finite(value && value.x), z = finite(value && value.z);
+function contactVector(previous, x, z, freeze) {
   return previous && previous.x === x && previous.z === z ? previous : freeze({ x, z });
 }
 
-function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, row = null) {
+function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, row = null, sighting = null) {
   const contact = row?.base || { alive: true, valid: true, visible: true, exposed: false, ownedBySelf: false };
   const store = kind === ContactKind.PROJECTILE ? projectileStoreFor(state) : null;
   const slot = store ? store.boundSlot(other) : -1;
@@ -1816,8 +1825,14 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
   }
   // Vectors escape into perception memory. Replace a moving fix, never edit
   // coordinates already observed by a pilot whose next turn has not arrived.
-  contact.pos = contactVector(contact.pos, other.pos, freeze);
-  contact.vel = contactVector(contact.vel, other.vel, freeze);
+  const pos = sighting || other.pos;
+  contact.pos = contactVector(contact.pos, finite(pos?.x), finite(pos?.z), freeze);
+  if (sighting?.vx !== undefined) {
+    contact.vel = contactVector(contact.vel, sighting.vx, sighting.vz, freeze);
+  } else {
+    const vel = other.vel;
+    contact.vel = contactVector(contact.vel, finite(vel?.x), finite(vel?.z), freeze);
+  }
   contact.id = other.id;
   contact.kind = kind;
   contact.team = (slot >= 0 ? store.team[slot] : other.team) ?? null;

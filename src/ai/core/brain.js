@@ -1358,14 +1358,16 @@ export class AICoreBrain {
     // Accumulate flight sums alongside the grid before sorting decisions by id.
     for (let i = 0; i < n; i++) {
       const e = ships[i];
-      const ok = e && e.alive !== false && e.pos;
-      const x = ok ? e.pos.x : 1e9, z = ok ? e.pos.z : 1e9;
+      const pos = e && e.alive !== false && e.pos;
+      const vel = pos && e.vel;
+      const x = pos ? pos.x : 1e9, z = pos ? pos.z : 1e9;
       this.px[i] = x; this.pz[i] = z;
       // CSR orders numeric rows, not identities. A same-cell swap or a new
       // occupant keeps that exact order. Test the rounded columns it sorts.
       if (!rebuild && !this.shipGrid.containsRow(i, this.px[i], this.pz[i])) rebuild = true;
-      this.vx[i] = ok && e.vel ? e.vel.x : 0; this.vz[i] = ok && e.vel ? e.vel.z : 0;
-      this.rad[i] = ok ? finite(e.radius, 12) : 0;
+      this.vx[i] = vel ? vel.x : 0; this.vz[i] = vel ? vel.z : 0;
+      const radius = finite(e?.radius, 12);
+      this.rad[i] = pos ? radius : 0;
       this.mate[i] = e?.data?.ai?.coreOwned === true ? 1 : 0;
       if (e === player) this.playerRow = i;
       this.dodgers[i] = null;
@@ -1382,7 +1384,7 @@ export class AICoreBrain {
         rec.incoming.length = 0;
         // Include the actual coordinate rounding error of the Float32 grid.
         const pad = Math.max(Math.abs(this.px[i] - x), Math.abs(this.pz[i] - z));
-        this.maxDodgeRadius = Math.max(this.maxDodgeRadius, finite(e.radius, 12) + pad);
+        this.maxDodgeRadius = Math.max(this.maxDodgeRadius, radius + pad);
       }
       const ai = e.data.ai;
       const raider = rec.arch.attack === 'flyby';
@@ -1455,13 +1457,15 @@ export class AICoreBrain {
     const scratch = this.neighborScratch;
     const rows = entityIndexLane(state, 'physicsBodies') || EMPTY;
     for (let row = 0; row < rows.length; row++) {
-      const b = rows[row], v = b?.vel;
+      const b = rows[row], type = b?.type;
+      // Ordinary rounds are never dodgeable loads. Avoid reading their
+      // packed velocity through the entity facade on every combat tick.
+      if (!b || type === 'projectile' || type === 'pickup' || type === 'fieldEmitter') continue;
+      const v = b.vel;
       if (!v) continue;
       const vx = v.x, vz = v.z;
       if (vx * vx + vz * vz < BODY_SPEED_MIN * BODY_SPEED_MIN
-          || b.alive === false || !b.pos || b.collides === false) continue;
-      const type = b.type;
-      if (type === 'projectile' || type === 'pickup' || type === 'fieldEmitter'
+          || b.alive === false || b.collides === false || !b.pos
           || (type === 'ship' && !isTumbling(state, b))) continue;
       const x = b.pos.x, z = b.pos.z;
       const dx = vx * DODGE_LOOKAHEAD, dz = vz * DODGE_LOOKAHEAD;
