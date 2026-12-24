@@ -126,61 +126,33 @@ export function cachePreStepAngular(rec, x, y, z) {
   rec._preStepAngularValid = true;
 }
 
-export function closePreStepAngular(rec) {
-  if (!rec) return;
-  rec._preStepAngularCaptureOpen = false;
-  rec._preStepAngularValid = false;
-}
-
-export function openPreStepYaw(rec, publishedYaw) {
-  if (!rec) return;
+// Open one sampling interval per active row. Floor motion always reads the
+// complete native attitude. The first solve and a wake also need a fresh yaw.
+export function openPreStepSamples(rec, table, row) {
+  rec._preStepAngularCaptureOpen = true;
+  if (!rec._preStepYawTrusted || rec.floorBody) return;
   rec._preStepYawCaptureOpen = true;
-  rec._preStepYawValid = false;
-  // A sleeping body can be written by a native caller between owner turns. Its mirrored yaw is
-  // therefore never a safe source when the previous turn skipped kinematics or the record was
-  // explicitly marked dirty by an owner-side setRotation/rebind.
-  if (rec._preStepYawDirty === true
-      || rec._preStepYawTrusted !== true
-      || rec._postStepSleepSkip === true
-      || rec._skippedSleepKinematics === true
-      || rec.entity?.physicsSleeping === true) return;
-  const yaw = publishedYaw;
-  if (Number.isFinite(yaw)) {
-    rec._preStepYaw = yaw;
-    rec._preStepYawValid = true;
-  } else {
-    rec._preStepYawDirty = true;
-  }
-}
-
-export function cachePreStepYaw(rec, yaw) {
-  if (!rec || rec._preStepYawCaptureOpen !== true || !Number.isFinite(yaw)) return;
-  // yawFromQuat() has already crossed Rapier's f32 quaternion boundary. Keep its JS value as-is;
-  // Math.fround here would introduce a second quantization and could move fractional headings.
+  if (rec._postStepSleepSkip || rec._skippedSleepKinematics || rec.entity.physicsSleeping === true) return;
+  const yaw = table.kinYaw[row];
+  if (!table.kinKnown(row) || !Number.isFinite(yaw)) return invalidatePreStepYaw(rec);
   rec._preStepYaw = yaw;
   rec._preStepYawValid = true;
-  rec._preStepYawDirty = false;
 }
 
-export function closePreStepYaw(rec) {
+export function closePreStepSamples(rec) {
   if (!rec) return;
-  rec._preStepYawCaptureOpen = false;
-  rec._preStepYawValid = false;
+  rec._preStepAngularCaptureOpen = rec._preStepAngularValid = false;
+  rec._preStepYawCaptureOpen = rec._preStepYawValid = false;
 }
 
 export function invalidatePreStepYaw(rec) {
-  if (!rec) return;
-  rec._preStepYawValid = false;
-  rec._preStepYawTrusted = false;
-  rec._preStepYawDirty = true;
+  if (rec) rec._preStepYawValid = rec._preStepYawTrusted = false;
 }
 
 export function markPreStepYawAuthoritative(rec, yaw) {
   if (!rec || !Number.isFinite(yaw)) return;
   rec._preStepYaw = yaw;
   rec._preStepYawTrusted = true;
-  rec._preStepYawDirty = false;
-  rec._preStepYawValid = false;
 }
 
 export function vector3(source) {

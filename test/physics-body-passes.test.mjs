@@ -97,3 +97,31 @@ test('a warmed roster validates recycled rows once in activity order and preserv
   }
 });
 
+
+test('solver writeback follows each live motion view and cannot move a recycled slot', async () => {
+  const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
+  const transforms = createEntityTransforms();
+  const body = rock(transforms, 1, 8, 0);
+  try {
+    owner.syncFromEntityLayers([], [body], 0, null, unbudgeted);
+    const rec = owner.records.get(body.id);
+    const slot = ColumnVec3.slotOf(body.pos);
+    const oldVelocity = body.vel;
+    transforms.freeSlot(slot);
+    const next = rock(transforms, 2, 100, 200);
+    assert.equal(ColumnVec3.slotOf(next.pos), slot);
+    const other = rock(transforms, 3, 50, 150);
+    const liveSlot = ColumnVec3.slotOf(other.pos);
+    body.pos = other.pos;
+    body.pos.y = 17;
+    body.vel.y = 21;
+    owner._bodyTable.setKinematics(rec._row, 11, 12, 3, 4, 0, 0);
+    owner._syncEntityFromKinematics(rec, rec._row);
+    assert.deepEqual({ ...body.pos }, { x: 11, y: 17, z: 12 });
+    assert.deepEqual({ ...oldVelocity }, { x: 3, y: 21, z: 4 });
+    assert.equal(transforms.poseWriteback[liveSlot], 1);
+    assert.deepEqual({ ...next.pos }, { x: 100, y: 0, z: 200 });
+    assert.deepEqual({ ...next.vel }, { x: 5, y: 0, z: 0 });
+    assert.equal(transforms.poseWriteback[slot], 0);
+  } finally { owner.dispose(); }
+});

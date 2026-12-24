@@ -13,7 +13,7 @@ import { globalToFrame } from '../coordinates.js';
 import { wakeSleepingBody } from './sleepPolicy.js';
 import {
   yawFromQuat, zero3, positive, finite, _vecWriteScratch, _quatWriteScratch,
-  _quatReadScratch, quatFromYawInto, closePreStepAngular, closePreStepYaw, invalidatePreStepYaw,
+  _quatReadScratch, quatFromYawInto, closePreStepSamples, invalidatePreStepYaw,
   markPreStepYawAuthoritative, quatFromYaw, wrapAngle, coincidentSpineForCollider, floorBodyHalfExtents,
 } from './bodyRecord.js';
 import {
@@ -365,8 +365,7 @@ export class FloorLaw {
     const vy = pred[o + PLANAR_VY];
     table.setPrediction(row, finite(px) + vx * dt, finite(pz) + vz * dt, vx, vz, yaw, wy);
     if (rec._skippedSleepKinematics && rec.spec.ccd) owner.contactResponse.gateWakeCcd(rec, vx, vy, vz);
-    closePreStepAngular(rec);
-    closePreStepYaw(rec);
+    closePreStepSamples(rec);
     return vy;
   }
 
@@ -511,7 +510,6 @@ export class FloorLaw {
     const entType = entity ? entity.type : null;
     const skipQuatRead = (flags & (POST_HAS | POST_Q_READ | POST_Q_DIRTY | POST_W_DIRTY)) === POST_HAS
       && current && rec._preStepYawTrusted === true
-      && rec._preStepYawDirty !== true
       && rec._hadContactTick !== this.owner.tick
       && wX === 0 && wY === 0 && wZ === 0
       && table.pred[o + PLANAR_WY] === 0

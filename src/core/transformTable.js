@@ -302,6 +302,32 @@ export class ColumnVec3 {
   /** The table this view belongs to, or null for anything that is not a ColumnVec3. */
   static tableOf(v) { return v instanceof ColumnVec3 ? v.#T : null; }
   static slotOf(v) { return v instanceof ColumnVec3 ? v.#s : -1; }
+  static atSlot(v, table, slot) {
+    return v instanceof ColumnVec3 && v.#T === table && v.#s === slot;
+  }
+
+  // The solver publishes planar motion without feeding its own pose log.
+  // Either view can be independently replaced or retired. Resolve its live
+  // slot exactly once and leave the altitude components untouched.
+  static publishPlanar(pos, vel, x, z, vx, vz) {
+    if (pos instanceof ColumnVec3 && pos.#T) {
+      const table = pos.#T, s = pos.#s;
+      table.pos.x[s] = x;
+      table.pos.z[s] = z;
+      table.notePoseWriteback(s);
+    } else {
+      pos.x = x;
+      pos.z = z;
+    }
+    if (vel instanceof ColumnVec3 && vel.#T) {
+      const columns = vel.#T.vel, s = vel.#s;
+      columns.x[s] = vx;
+      columns.z[s] = vz;
+    } else {
+      vel.x = vx;
+      vel.z = vz;
+    }
+  }
 
   /**
    * The slot is being handed back: this view keeps its last values in private storage of its own

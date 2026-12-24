@@ -67,7 +67,7 @@ import {
   recordBelongsToPriorLife, resetBodyForces, velocityAtPointInto, writeEntityVelFromBody,
   recordTakesOffCentreImpulse, floorBodyPointAtHeight, yawFromQuat, zero3, positive, clamp, finite,
   SANE_MAX_YAW_RATE, _vecWriteScratch, _quatWriteScratch, quatFromYawInto, cachePreStepAngular,
-  closePreStepAngular, openPreStepYaw, cachePreStepYaw, closePreStepYaw, invalidatePreStepYaw, vector3,
+  openPreStepSamples, closePreStepSamples, invalidatePreStepYaw, vector3,
   quatFromYaw, compareIds, wrapAngle, coincidentSpineForCollider, spineFromShape, floorBodyInertia,
 } from './physics/bodyRecord.js';
 import {
@@ -339,7 +339,7 @@ export class Sg02DynamicBodyOwner {
       const entity = entities && typeof entities.get === 'function' ? entities.get(id) : null;
       if (!entity || entity.alive === false || entity.physicsBody === false) return;
       const pos = entity.pos;
-      if (ColumnVec3.tableOf(pos) !== transforms || ColumnVec3.slotOf(pos) !== slot) {
+      if (!ColumnVec3.atSlot(pos, transforms, slot)) {
         this._poseReseed = true;
         return;
       }
@@ -377,15 +377,11 @@ export class Sg02DynamicBodyOwner {
     pending.length = 0;
   }
 
-  // True when the entity's pose lives in this owner's world transform table at a live slot bound
-  // to this entity id. Untracked positions keep the reference compare path.
-  _isTrackedWorldPose(entity) {
-    const world = this._poseWorld;
-    if (!world || !entity) return false;
-    const pos = entity.pos;
-    if (ColumnVec3.tableOf(pos) !== world) return false;
-    const slot = ColumnVec3.slotOf(pos);
-    return slot >= 0 && world.isLive(slot) && world.entityIds[slot] === entity.id;
+  // A retired or independently rebound view must take the live comparison.
+  _isTrackedWorldPose(entity, row, id) {
+    const world = this._poseWorld, slot = this._bodyTable.slot[row];
+    return world && slot >= 0 && ColumnVec3.atSlot(entity.pos, world, slot)
+      && world.isLive(slot) && world.entityIds[slot] === id;
   }
 
   /** A scripted teleport of a live body (physics' world:playerRelocated seam): push the entity's
@@ -781,7 +777,7 @@ export class Sg02DynamicBodyOwner {
       if (pendingPose) table.posePending[row] = 0;
       this._maybeResyncBodyPose(rec, entity, row, true);
     } else if (reseed || pendingPose || flags?.noInterp
-      || !table.poseKnown(row) || !this._isTrackedWorldPose(entity)) {
+      || !table.poseKnown(row) || !this._isTrackedWorldPose(entity, row, id)) {
       if (pendingPose) { table.posePending[row] = 0; this._worldPoseResynced++; }
       this._maybeResyncBodyPose(rec, entity, row, true);
     }
@@ -1230,13 +1226,8 @@ export class Sg02DynamicBodyOwner {
           | (player ? STEP_SAUCER : 0)
           | (rec.floorBody === true ? STEP_FLOOR : 0)
           | (helm ? STEP_HELM_LOCKED : 0);
-        // This cache covers only the command-to-prediction interval. Any direct external torque
-        // write before this owner turn remains safe: the first command/impulse path rereads the
-        // body when the cache is invalid, then subsequent owner writes update that sample.
-        rec._preStepAngularCaptureOpen = true;
-        rec._preStepAngularValid = false;
         opened = i + 1;
-        openPreStepYaw(rec, table.kinKnown(row) ? table.kinYaw[row] : undefined);
+        openPreStepSamples(rec, table, row);
         this._bodyPlugins.stepRecord(this, rec, collisionPairsForm);
 
         const hook = (activeCarry && carry.pierce > 0) || (entity?._haulScrap && this._simTick <= entity._haulScrap.until)
@@ -1313,9 +1304,8 @@ export class Sg02DynamicBodyOwner {
           deferred[deferredCount++] = row;
         } else if ((asleep && !pierce)
           || ((command || continuation || pierce) && sleepingRecordSkipsCpu(this, rec, false))) {
-          closePreStepAngular(rec);
           invalidatePreStepYaw(rec);
-          closePreStepYaw(rec);
+          closePreStepSamples(rec);
         } else {
           this._captureExpectedKinematics(rec, row, sampledMotion);
           table.stepFlags[row] |= STEP_PREDICTED | (rec._tumbling === true ? STEP_TUMBLING : 0);
@@ -1341,9 +1331,8 @@ export class Sg02DynamicBodyOwner {
         // The work between the two passes can wake a body. Only reuse the first
         // native awake result, and only for the same body before the solve.
         if (sleepingRecordSkipsCpu(this, rec, false)) {
-          closePreStepAngular(rec);
           invalidatePreStepYaw(rec);
-          closePreStepYaw(rec);
+          closePreStepSamples(rec);
           continue;
         }
         // The override was the final native write. Its f32 velocity and the
@@ -1364,8 +1353,7 @@ export class Sg02DynamicBodyOwner {
       // A failed command or prediction must close every pre-solve sample it opened.
       for (let i = 0; i < opened; i++) {
         const rec = table.records[rows[i]];
-        closePreStepAngular(rec);
-        closePreStepYaw(rec);
+        closePreStepSamples(rec);
       }
       throw error;
     }
@@ -1542,7 +1530,6 @@ export class Sg02DynamicBodyOwner {
       rec._postStepSleepSkip = sleepingRecordSkipsCpu(this, rec, true);
       if (rec._postStepSleepSkip) {
         invalidatePreStepYaw(rec);
-        closePreStepYaw(rec);
         outPending[pendingCount++] = i;
         continue;
       }
@@ -1839,7 +1826,8 @@ export class Sg02DynamicBodyOwner {
       baseYaw = rec._preStepYaw;
     } else {
       baseYaw = yawFromQuat(bodyRotation(rec.body));
-      cachePreStepYaw(rec, baseYaw);
+      // A wake can replace the previous yaw even without subsequent spin.
+      if (rec._preStepYawCaptureOpen && Number.isFinite(baseYaw)) rec._preStepYaw = baseYaw;
     }
     const yaw = wrapAngle(baseYaw + wyPredicted * dt);
     let px = table.poseX[row], pz = table.poseZ[row];
@@ -1857,8 +1845,7 @@ export class Sg02DynamicBodyOwner {
     }
     // No later pre-step owner path consumes this cache. Closing it also prevents a public
     // applyTorqueImpulse call after prediction from being mistaken for a command-pass sample.
-    closePreStepAngular(rec);
-    closePreStepYaw(rec);
+    closePreStepSamples(rec);
   }
 
   _readBodyRow(row, mask) {
@@ -2178,7 +2165,6 @@ export class Sg02DynamicBodyOwner {
       _preStepYawCaptureOpen: false,
       _preStepYawValid: false,
       _preStepYawTrusted: false,
-      _preStepYawDirty: true,
       _preStepYaw: 0,
       proxyId: proxyManifest ? proxyManifest.id : null,
       poolKey,
@@ -2792,7 +2778,6 @@ export class Sg02DynamicBodyOwner {
     table.rosterLife[row] = life;
     table.rosterProxyId[row] = rec.proxyId;
     const pos = entity.pos;
-    table.rosterPos[row] = pos;
     table.slot[row] = ColumnVec3.tableOf(pos) ? ColumnVec3.slotOf(pos) : -1;
     table.rosterFlags[row] = (rec.ccdEnabled ? ROSTER_CCD : 0)
       | (rec.floorBody === true ? ROSTER_FLOOR : 0)
@@ -3245,25 +3230,7 @@ export class Sg02DynamicBodyOwner {
     const vz = table.kinVz[row];
     const yaw = table.kinYaw[row];
     const wy = table.kinWy[row];
-    const posColumns = ColumnVec3.tableOf(pos);
-    if (posColumns !== null) {
-      const slot = pos === table.rosterPos[row] ? table.slot[row] : ColumnVec3.slotOf(pos);
-      posColumns.pos.x[slot] = gx;
-      posColumns.pos.z[slot] = gz;
-      posColumns.notePoseWriteback(slot);
-    } else {
-      pos.x = gx;
-      pos.z = gz;
-    }
-    const velColumns = ColumnVec3.tableOf(vel);
-    if (velColumns !== null) {
-      const slot = ColumnVec3.slotOf(vel);
-      velColumns.vel.x[slot] = vx;
-      velColumns.vel.z[slot] = vz;
-    } else {
-      vel.x = vx;
-      vel.z = vz;
-    }
+    ColumnVec3.publishPlanar(pos, vel, gx, gz, vx, vz);
     entity.rot = yaw;
     entity.angVel = wy;
     const snapshotRecord = rec.snapshot;
