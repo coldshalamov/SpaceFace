@@ -7,6 +7,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { WeaponVfxPresenter } from '../src/render/weapons/presenter.js';
+import { WeaponRibbonPool } from '../src/render/weapons/ribbonPool.js';
 
 function straightWorldLine(n, from, step) {
   const pts = [];
@@ -142,4 +143,41 @@ test('a cut rejects subsequent samples and stationary heads stop publishing afte
     pool.update(.2,null);
     assert.equal(pool.byEntity.has(1),false);
   } finally { presenter.dispose(); }
+});
+
+test('a short wake clears the previous silhouette even across a missed draw and a pool reset', () => {
+  const pool = new WeaponRibbonPool(null, { capacity: 2 });
+  const stream = pool.stream;
+  const gpu = stream.array.slice();
+  const ring = pool.sectionVertices * stream.stride;
+  const draw = () => {
+    for (const { start, count } of stream.updateRanges) {
+      gpu.set(stream.array.subarray(start, start + count), start);
+    }
+    stream.clearUpdateRanges();
+    stream.onUploadCallback();
+  };
+  try {
+    pool.spawn({ entityId: 1, x: 0, y: 0, z: 0 });
+    pool.pushHead(1, 42, 0, 0);
+    pool.update(.016, null);
+    draw();
+    assert.ok(gpu[12 * ring + 6] > 0, 'the original long wake reaches the far rings');
+    pool.clear();
+    pool.spawn({ entityId: 2, x: 1, y: 0, z: 0 });
+    pool.update(.016, null);
+    // Skip one draw, then move the same wake. Its pending erasure must survive.
+    pool.pushHead(2, 1.5, 0, 0);
+    pool.update(.016, null);
+    draw();
+    for (let i = 6; i < pool.segments * ring; i += stream.stride) {
+      assert.equal(gpu[i], stream.array[i], 'no stale visible vertices');
+    }
+    pool.pushHead(2, 2, 0, 0);
+    pool.update(.016, null);
+    assert.deepEqual(stream.updateRanges, [{ start: 0, count: 3 * ring }],
+      'only two open rings and their endcap need to move');
+    draw();
+    assert.equal(gpu[2 * ring], stream.array[2 * ring], 'endcap follows the last ring');
+  } finally { pool.dispose(); }
 });

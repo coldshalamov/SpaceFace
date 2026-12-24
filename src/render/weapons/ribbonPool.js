@@ -220,6 +220,9 @@ export class WeaponRibbonPool {
     this._cHead = new THREE.Color();
     this._cTail = new THREE.Color();
     this.drawSlots = new Int32Array(this.capacity);
+    // Indexed by packed draw slot, not history slot. Survives clear() and
+    // release so a shorter successor also erases the prior GPU silhouette.
+    this._drawSections = new Uint32Array(this.capacity);
     this.drawSlots.fill(-1);
     this.uploadedBytesLastFrame = 0;
     this._fovDeg = CHASE_CAMERA_FOV_DEG;
@@ -263,7 +266,7 @@ export class WeaponRibbonPool {
     const prev = this.entityIds[slot];
     if (prev >= 0 && prev !== entityId) this.byEntity.delete(prev);
     // Quiet settled flight: update's early-out trusts live; waking a dead slot must
-    // raise it here because _writeVertices only recounts on frames that run.
+    // raise it here because update only recounts on frames that run.
     const wasAlive = !!this.alive[slot];
     this.alive[slot] = 1;
     if (!wasAlive) this.live += 1;
@@ -354,38 +357,13 @@ export class WeaponRibbonPool {
     const reducedFlash = id === 'reduced-flash' || id === 'reduced-motion-and-flash';
     const elapsed = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
     this.material.uniforms.uModulation.value = reducedFlash ? 0 : 1;
-    // Quiet path: capacity linger walk + _writeVertices when live===0 was pure CPU;
+    // Quiet path: skip the slot walk when live===0;
     // mesh already visible=false and slots cleared after the frame that retired the last wake.
     if (!(this.live > 0)) {
       // Nothing is published on a quiet frame; say so, or the diagnostic keeps the last live frame's bytes.
       this.uploadedBytesLastFrame = 0;
       return;
     }
-    for (let i = 0; i < this.capacity; i++) {
-      if (!this.alive[i]) continue;
-      if (elapsed && !this.lingerAge[i] && this.histLen[i] > 1) {
-        this.age[i] += elapsed;
-        this.dirty[i] = 1;
-        const base = i * this.segments;
-        while (this.histLen[i] > 1 && this.age[i] - this.sampleAge[base + this.histLen[i] - 1] > Math.max(.12, this.linger[i])) {
-          this.histLen[i]--;
-        }
-        if (this.histLen[i] === 1) this.residual[i] = 0;
-      }
-      if (this.lingerAge[i] > 0) {
-        this.lingerAge[i] += dt;
-        if (this.lingerAge[i] >= this.linger[i]) {
-          const id = this.entityIds[i];
-          if (id >= 0) this.byEntity.delete(id);
-          this.alive[i] = 0;
-          this.entityIds[i] = -1;
-        }
-      }
-    }
-    this._writeVertices(cameraPos, reducedMotion);
-  }
-
-  _writeVertices(cameraPos, reducedMotion) {
     const seg = this.segments;
     const { array: data, stride, version, updateRanges } = this.stream;
     const camX = cameraPos ? cameraPos.x : 0;
@@ -401,18 +379,47 @@ export class WeaponRibbonPool {
     this._cx = camX; this._cy = camY; this._cz = camZ;
     this._lastHeight = this._viewportHeight; this._lastFov = this._fovDeg;
     this._lastBudget = budgetActive; this._lastReduced = reducedMotion;
+    const floorHeight = Math.max(1, Number(this._viewportHeight) || CHASE_CAMERA_VIEWPORT_HEIGHT);
+    const floorPixels = RIBBON_MIN_PIXELS / floorHeight;
+    const floorTan = tanHalfFov(this._fovDeg);
     let live = 0;
+    let runStart = -1, runEnd = 0;
     for (let i = 0; i < this.capacity; i++) {
       if (!this.alive[i]) { this.drawSlots[i] = -1; continue; }
+      // Age before admission: even a budget-hidden wake must retire on time.
+      const base = i * seg;
+      const lifetime = Math.max(.12, this.linger[i]);
+      if (elapsed && !this.lingerAge[i] && this.histLen[i] > 1) {
+        this.age[i] += elapsed;
+        this.dirty[i] = 1;
+        while (this.histLen[i] > 1 && this.age[i] - this.sampleAge[base + this.histLen[i] - 1] > lifetime) {
+          this.histLen[i]--;
+        }
+        if (this.histLen[i] === 1) this.residual[i] = 0;
+      }
+      if (this.lingerAge[i] > 0) {
+        this.lingerAge[i] += dt;
+        if (this.lingerAge[i] >= this.linger[i]) {
+          const id = this.entityIds[i];
+          if (id >= 0) this.byEntity.delete(id);
+          this.alive[i] = 0;
+          this.entityIds[i] = this.drawSlots[i] = -1;
+          continue;
+        }
+      }
       if (live >= maxDrawn) { this.drawSlots[i] = -1; continue; }
       // History slots stay stable for entity lookup; only GPU vertices pack into a live prefix.
       // A lone late-ring wake must not submit the geometry of 255 empty neighbours.
       const drawSlot = live++;
-      if (!changed && !this.dirty[i] && !this.lingerAge[i] && this.drawSlots[i] === drawSlot) continue;
+      if (!changed && !this.dirty[i] && !this.lingerAge[i] && this.drawSlots[i] === drawSlot) {
+        if (runStart >= 0) this._vertices.mark(runStart, runEnd - runStart);
+        runStart = -1;
+        continue;
+      }
       this.dirty[i] = 0;
       this.drawSlots[i] = drawSlot;
       const vb = drawSlot * seg * SECTION;
-      this._vertices.mark(vb, seg * SECTION);
+      let sections = seg;
       // Termination: a released wake unravels from the head backwards, because the round that
       // was feeding it is gone. It never fades as one uniform sheet.
       const releaseT = this.lingerAge[i] > 0
@@ -422,11 +429,6 @@ export class WeaponRibbonPool {
       const width = this.width[i];
       const profileId = this.profile[i];
       const movingSection = profileId === RIBBON_PROFILE.BRAID || profileId === RIBBON_PROFILE.FORK;
-      // These inputs are constant across this wake's history. Keep the original
-      // floor expression's product order below; reassociation can change Float32 output.
-      const floorHeight = Math.max(1, Number(this._viewportHeight) || CHASE_CAMERA_VIEWPORT_HEIGHT);
-      const floorPixels = RIBBON_MIN_PIXELS / floorHeight;
-      const floorTan = tanHalfFov(this._fovDeg);
       const volumeGain = profileId === RIBBON_PROFILE.BRAID ? 4.0
         : profileId === RIBBON_PROFILE.FORK ? 3.2 : profileId === RIBBON_PROFILE.SHEET ? 2.4 : 1;
       const volumeWidth = width * volumeGain;
@@ -434,7 +436,7 @@ export class WeaponRibbonPool {
       const age = reducedMotion ? 0 : this.age[i];
       const phase = this.phase[i];
       const transportAge = age * 5.0;
-      const hb = i * seg * 3;
+      const hb = base * 3;
       const i3 = i * 3;
       const hr = this.colHead[i3]; const hg = this.colHead[i3 + 1]; const hbCol = this.colHead[i3 + 2];
       const tr = this.colTail[i3]; const tg = this.colTail[i3 + 1]; const tb = this.colTail[i3 + 2];
@@ -446,6 +448,7 @@ export class WeaponRibbonPool {
       for (let s = 0; s < seg; s++) {
         if (s >= usable || arc > visibleArcLimit) {
           // Collapse the remaining unused/beyond-arc tail in place without per-segment trig/hypot.
+          sections = s;
           const tailStart = vb + s * SECTION;
           const tailEnd = vb + seg * SECTION;
           for (let v = tailStart * stride; v < tailEnd * stride; v += stride) {
@@ -479,9 +482,8 @@ export class WeaponRibbonPool {
         nx /= nm; ny /= nm; nz /= nm;
 
         const u = usable === 1 ? 1 : Math.min(1, arc / visibleArcLimit);
-        const hidden = s >= usable || arc > visibleArcLimit;
-        const lifetime = Math.max(.12, this.linger[i]);
-        const remaining = 1 - (this.age[i] - this.sampleAge[i * seg + s]) / lifetime;
+        const hidden = arc > visibleArcLimit;
+        const remaining = 1 - (this.age[i] - this.sampleAge[base + s]) / lifetime;
         const taper = hidden ? 0 : (1 - u) * (1 - u * 0.35) * Math.min(1, Math.max(0, remaining * 4));
         const floorW = floorPixels * (2 * Math.max(0.01, dist) * floorTan);
         // Special energy has a body; ballistic and starter wakes keep their terse silhouettes.
@@ -517,13 +519,25 @@ export class WeaponRibbonPool {
           data[v + 12] = phase; data[v + 13] = age;
         }
       }
+      // Include the first collapsed ring: it caps the last visible triangles.
+      // Beyond that, each ring is a single point with zero alpha, so only
+      // formerly open rings need to collapse on the GPU.
+      const capped = Math.min(seg, sections + 1);
+      // Bridge neighbouring dirty slots, keeping a volley to one driver call.
+      if (runStart < 0) runStart = vb;
+      runEnd = vb + Math.max(capped, this._drawSections[drawSlot]) * SECTION;
+      this._drawSections[drawSlot] = sections;
     }
-    // A retiring slot is already outside the draw range. Its next occupant
-    // rewrites the entire section, so clearing its CPU alpha needs no upload.
+    if (runStart >= 0) this._vertices.mark(runStart, runEnd - runStart);
+    // Retired rows are outside the draw range. Their next occupant clears
+    // any old GPU silhouette, so retiring CPU alpha needs no upload.
     const slotStride = seg * SECTION * stride;
     for (let v = live * slotStride + 6; v < previousLive * slotStride; v += stride) data[v] = 0;
     this.live = live;
-    this.geometry.setDrawRange(0, live * (seg - 1) * (SECTION - 1) * 6);
+    // The fixed index strip can stop at the last endcap. Earlier slots keep
+    // their full stride so the whole volley stays a single indexed draw.
+    const skipped = live ? Math.max(0, seg - 1 - this._drawSections[live - 1]) : 0;
+    this.geometry.setDrawRange(0, (live * (seg - 1) - skipped) * (SECTION - 1) * 6);
     this.mesh.visible = live > 0;
     this._vertices.flush();
     this.uploadedBytesLastFrame = 0;

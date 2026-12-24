@@ -52,8 +52,16 @@ function ribbonWitness(profile, view) {
     }
     const index = pool.geometry.index.array;
     hash.update(Buffer.from(index.buffer, index.byteOffset, index.byteLength));
+    // The historical witness submitted the full final slot. Prove every
+    // index omitted today references zero coverage before replaying that
+    // submission count into the unchanged byte and topology witness.
+    const full = pool.live * (pool.segments - 1) * (pool.sectionVertices - 1) * 6;
+    const { start, count } = pool.geometry.drawRange;
+    assert.equal(start, 0);
+    assert.ok(count >= 0 && count <= full && count % 6 === 0);
+    for (let i = count; i < full; i++) assert.equal(data.alpha[index[i]], 0);
     hash.update(JSON.stringify({ live: pool.live, visible: pool.mesh.visible,
-      drawRange: pool.geometry.drawRange, modulation: pool.material.uniforms.uModulation.value,
+      drawRange: { start, count: full }, modulation: pool.material.uniforms.uModulation.value,
       uploadedBytes, byEntity: [...pool.byEntity],
       attributes: attributes.map(attribute => ({ version: attribute.version, ranges: attribute.updateRanges })) }));
   };

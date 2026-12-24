@@ -173,14 +173,16 @@ test('sparse wake histories submit only live volume geometry and preserve identi
     pool.pushHead(11, 5, 0, 0);
     pool.pushHead(12, 5, 0, 8);
     pool.update(0.016, { x: 0, y: 60, z: 140 });
-    const oneWakeIndices = (pool.segments - 1) * (pool.sectionVertices - 1) * 6;
-    assert.equal(pool.geometry.drawRange.count, 2 * oneWakeIndices);
+    const strip = (pool.sectionVertices - 1) * 6;
+    const oneWakeIndices = (pool.segments - 1) * strip;
+    assert.equal(pool.geometry.drawRange.count, oneWakeIndices + 2 * strip,
+      'the last draw slot ends after two rings and their cap');
     pool.release(11);
     pool.update(0.1, { x: 0, y: 60, z: 140 });
     assert.equal(pool.byEntity.get(12), retained, 'history identity is not repacked');
     assert.equal(pool.drawSlots[first], -1);
     assert.equal(pool.drawSlots[retained], 0, 'GPU output closes the retired slot');
-    assert.equal(pool.geometry.drawRange.count, oneWakeIndices);
+    assert.equal(pool.geometry.drawRange.count, 2 * strip, 'the sole survivor also ends at its cap');
     assert.ok(pool.geometry.attributes.aAlpha.getX(0) > 0);
     assert.equal(pool.hist[retained * pool.segments * 3 + 2], 8);
   } finally { pool.dispose(); }
