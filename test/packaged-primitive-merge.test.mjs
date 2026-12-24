@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
-import { instantiatePackagedPrimitives } from '../src/render/visualFactory.js';
+import { instantiatePackagedPrimitives } from '../src/render/packagedPrimitives.js';
 
 function box() { const g = new THREE.BoxGeometry(1, 1, 1); g.clearGroups(); return g; }
 

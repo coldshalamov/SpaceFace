@@ -1,3 +1,8 @@
+import { foundryFreightMaterial, buildFoundryBillet } from './foundryBillet.js';
+export { buildFoundryBillet } from './foundryBillet.js';
+import { disposeSharedVisualResources, sharedMaterials, noDispose, getGeometry, getMaterial } from './visualResources.js';
+import { instantiatePackagedPrimitivesSteps } from './packagedPrimitives.js';
+export { instantiatePackagedPrimitives, instantiatePackagedPrimitivesSteps } from './packagedPrimitives.js';
 import { wholeHulkVisualForEntity } from '../data/wholeShipVisualIdentity.js';
 import { isIntactMawWorksiteBody } from '../missions/mawWorksite.js';
 import { buildSiteBankPlateVisual, buildSwarmFortifyVisual } from './swarmFortifyVisuals.js';
@@ -15,7 +20,7 @@ import { isTallyThreeAssessor } from './tallyThreeVisuals.js';
 import { isBorrowedVoiceRing } from '../data/borrowedVoiceBody.js';
 import { isCeresWorkfleetPlace, ceresWorkfleetPlaceFile } from './ceresWorkfleetVisuals.js';
 import { CERES_SHIPBREAK_FILES, isCeresShipbreakSection } from './ceresShipbreakVisuals.js';
-import { LAST_SHIFT, lastShiftBodyKey } from '../data/lastShift.js';
+import { lastShiftBodyKey } from '../data/lastShift.js';
 import { worldPhase } from './worldFrame.js';
 import { resolveTetherCableView } from './masslinePresentation.js';
 // Builds Three.js meshes for entities from primitives, deterministic procedural maps, and visual
@@ -36,7 +41,7 @@ import { resolveTetherCableView } from './masslinePresentation.js';
 //   Asteroids use a small pool of seeded displacement variants per type (deterministic, bounded)
 //   rather than a unique geometry per rock.
 import * as THREE from 'three';
-import { STEEL, layBoxOnSheet, wearSteelSheet } from './arenaSets/foundrySteelSheet.js';
+import { STEEL, layBoxOnSheet } from './arenaSets/foundrySteelSheet.js';
 import { addWorkLamp, foundryThreeValuePost, machinedBoxGeometry, arenaMaterials } from './arenaFinish.js';
 import { linkObjectProgramsWhileHidden } from './shaderLinkReporter.js';
 import { buildMorrowVisual } from './characters/morrowModel.js';
@@ -104,7 +109,7 @@ import {
   isPowerChargeEntity,
   isScrapPickupEntity,
 } from '../core/pickupKind.js';
-import { PICKUP_ROLE, buildPickupRoleGeometry, pickupRoleForEntity } from './vfx/fragmentFamilies.js';
+import { PICKUP_ROLE, pickupRoleForEntity } from './vfx/fragmentFamilies.js';
 import { FACTION_PERSONALITY_BY_ID } from '../data/factions.js';
 import { configureMaterialLibrary } from './materialLibrary.js';
 import { yieldToBrowser, yieldToNextPresent } from './residencyManager.js';
@@ -115,16 +120,10 @@ import { applyProjectedDetailLod, attachStationHlod, isFarDetailSurface } from '
 import { attachLodState } from './lod.js';
 import { loadAuthoredPart } from './assetLoader.js';
 import {
-  isFlightStaticPackageObject,
-  isFlightStaticRenderPackageEligible,
-  materializeFlightStaticPackagePrimitivesSteps,
+  isFlightStaticPackageObject, isFlightStaticRenderPackageEligible,
   disposeDetachedPackagedGroupSteps,
 } from './renderPackageLoader.js';
-import {
-  isPackageGeometryDetached,
-  preparePackageGeometryForBinding,
-  retainPackageGeometryCpu,
-} from './packageCpuDetach.js';
+import { preparePackageGeometryForBinding } from './packageCpuDetach.js';
 import { attachAuthoredMotionDriver, bindInstanceMotion, bindInstanceMotionSteps } from './authoredMotion.js';
 import { createReadyPackagedBodyCache, readyBodyMaterialSource } from './readyPackagedBodies.js';
 import { WRECK_PACKAGED_FILES, WRECK_PART_FILES } from './bodyAdmissionFamilies.js';
@@ -186,7 +185,7 @@ export function setEnvMapForShips(env) {
   // Materials minted before a relight keep the previous PMREM render-target texture — which the
   // bake then disposes, leaving stale/black reflections on the next mount. Re-point every cached
   // env-mapped material; scene-attached materials are swept separately by replaceSceneEnvMap.
-  for (const material of _mat.values()) {
+  for (const material of sharedMaterials.values()) {
     if (material && material.envMap && material.envMap !== env) {
       material.envMap = env;
       material.needsUpdate = true;
@@ -327,8 +326,6 @@ function slotOffset(slots, type) {
 // Cache singleton (shared across all factory instances for max GPU resource reuse)
 // ---------------------------------------------------------------------------------------------
 const _tex = new Map();
-const _geo = new Map();
-const _mat = new Map();
 const _pendingVolatileMaterials = new Set();
 
 // One counter for every build() throw that sank to the generic fallback. Play never logs it;
@@ -364,7 +361,6 @@ hydrateCanvasTextures((key) => prefetchActive && !_tex.has(key) && !_storedTex.h
   if (!prefetchActive) releaseCanvasPrefetch();
 }).catch(() => { /* an unreadable store behaves like an empty one */ });
 
-function noDispose(obj) { obj.dispose = () => {}; return obj; }
 
 // Cosmetic clock (seconds) for self-animation, read inside onBeforeRender by spinning gems,
 // blinking nav lights and engine flicker. The live renderer pushes the WorldFrame's moment each
@@ -477,22 +473,6 @@ configureMaterialLibrary({
   hullNormal: (opts) => makeHullNormalMap(opts),
   decal: (opts) => makeDecalSheet(opts),
 });
-function getGeometry(key, build) {
-  let g = _geo.get(key);
-  if (!g) { g = noDispose(build()); _geo.set(key, g); }
-  return g;
-}
-function getMaterial(key, build) {
-  let m = _mat.get(key);
-  if (!m) {
-    m = noDispose(build());
-    // Procedural rocks, worksite fittings and faction-built hulls share the same illustrated
-    // lighting as release models. Their own geology/texture hooks are already installed here.
-    installIllustratedSurface(m);
-    _mat.set(key, m);
-  }
-  return m;
-}
 
 // Merge safe opaque child meshes under the same parent/material. This keeps the authored primitive
 // look intact while turning many repeated hull plates, vents, spars, and caps into a few draw calls.
@@ -1021,7 +1001,7 @@ function engineGlow(pal, x, z, scale) {
 //   • cargo pod stacks, shield emitter ring, sensor/utility masts, nav blinkers
 // Tier (Mk.I/II/III, from the sum of fitted module tiers) scales armor plating, greeble, fin arrays
 // and secondary structures so an upgraded ship visibly reads as upgraded. Geometry is cached by key
-// (family+section+tier) so the bounded _geo/_mat/_tex caches stay bounded; the per-entity Object3D
+// (family+section+tier) so the shared resource caches stay bounded; the per-entity Object3D
 // graph is what the renderer disposes on rebuild. Build never publishes a placeholder on failure.
 //
 // Nose is +X. `g` is the bankable hull group (rolled by the renderer); `outer` holds position/yaw.
@@ -2916,7 +2896,7 @@ function astMaterial(typeId, def, tint, variantIdx = 0, substance = null, envMat
   // sampling and shader inputs within the lifetime of the texture owner.
   const local = commonSurfaceReady && ownedSurface;
   if (!local && !tpFamily) return getMaterial(key, buildMaterial);
-  const pool = local ? ownedSurface.materials : _mat;
+  const pool = local ? ownedSurface.materials : sharedMaterials;
   const known = pool.get(key);
   if (known) return known;
   const source = buildMaterial();
@@ -3164,57 +3144,6 @@ function buildAsteroid(e, ownedRockSurface) {
   return g;
 }
 
-/** The one steel every loose Foundry load wears, off the hall's worn sheet. */
-const foundryFreightMaterial = () => getMaterial('foundrytoy:freight-steel', () => stampSharedMaterialRole(wearSteelSheet(
-  new THREE.MeshStandardMaterial({
-    color: 0xe0dcd4, roughness: 1, metalness: 0, envMapIntensity: 0, // a closed hall has no sky to shine on its sides
-  })), SHARED_MATERIAL_ROLE.STATION));
-
-/**
- * The Foundry crane's steel billet (src/data/foundryArenaPlan.js FOUNDRY_BILLET): a square-section
- * ingot exactly on its floor collider's box (sg02's rock box, half extents 0.78 x 0.8 x 0.86 of the
- * radius), worn bolted steel with a clamp boss and banks of hot vents on the cheeks. The
- * Foundry set hangs the same build (same shared geometry and materials) on the crane's trolley when a
- * round clear takes the live load off the clamp, so the trolley carries it home without a blink.
- */
-export function buildFoundryBillet(e) {
-  const R = Math.max(6, Number(e.radius) || 40);
-  const g = new THREE.Group();
-  const hx = 0.78 * R, hy = 0.8 * R, hz = 0.86 * R;
-  const body = new THREE.Mesh(getGeometry('foundry:billet:' + R,
-    () => layBoxOnSheet(new THREE.BoxGeometry(2 * hx, 2 * hy, 2 * hz), STEEL.hub, STEEL.tooth)), foundryFreightMaterial());
-  body.castShadow = true;
-  body.receiveShadow = true;
-  g.add(body);
-  // Pairs of recessed slots in the clamp cheeks. A dark lip falls away to
-  // red heat with a few white pinches. The steel between them stays cold.
-  const vents = getGeometry('foundry:billet-vents:' + R, () => {
-    const positions = [], colors = [], indices = [];
-    for (const side of [-1, 1]) for (const end of [-1, 1]) {
-      for (let slot = 0; slot < 4; slot++) {
-        const x = side * .8 * hx;
-        const z = end * (.43 + slot * .125) * hz;
-        for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
-          const k = positions.length / 3;
-          const heat = (1 - Math.abs(i) * .5) * (1 - .5 * Math.abs(j)) * (.6 + .36 * Math.sin(slot * 5 + side * end));
-          positions.push(x + i * .072 * hx + j * .016 * hx, hy + .12, z + j * .026 * hz);
-          colors.push(.003 + heat, .004 + heat ** 2, .006 + heat ** 3);
-          if (i > -2 && j > -2) indices.push(k - 6, k - 1, k, k, k - 5, k - 6);
-        }
-      }
-    }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    geo.setIndex(indices);
-    return geo;
-  });
-  g.add(new THREE.Mesh(vents, getMaterial('foundry:vent-heat',
-    () => new THREE.MeshBasicMaterial({ color: foundryCoreColor(), vertexColors: true }))));
-  g.userData.kind = 'prop';
-  g.userData.roomToy = 'billet';
-  return g;
-}
 
 /** Kiln's loose freight. The same spray tag reads from above and from either end. */
 export function buildFoundrySpillCrate(e) {
@@ -5090,211 +5019,6 @@ export function combatSpawnableExemplarSpecs(idPrefix = 'survival-roster-prewarm
   ];
 }
 
-function isLod0Primitive(primitive) {
-  const lod = primitive && primitive.tags && primitive.tags.lod;
-  if (lod && String(lod).toLowerCase() !== 'lod0') return false;
-  const name = String(primitive && primitive.name || '');
-  if (/LOD[12][_-]/i.test(name)) return false;
-  return true;
-}
-
-export function instantiatePackagedPrimitives(record, parent, options = {}) {
-  const it = instantiatePackagedPrimitivesSteps(record, parent, options);
-  for (;;) { const step = it.next(); if (step.done) return step.value; }
-}
-
-// Stepped twin of the flat-primitive mint above: a hulk record's hundreds of
-// primitives pace at strides inside a commit leg instead of minting atomically.
-// Warmth passes set includeAllLods: a dedicated lod1/lod2 file's primitives carry
-// the non-lod0 tag themselves, and filtering them would warm an empty holder.
-// The flat-primitive mount replays the same decoded package the instance route
-// exposes, so the boundary stamp belongs here too: the opening census's
-// productionBoundary walk finds `spacefaceRenderPackage` on descendants (D157) —
-// it runs first so a suspended walk still leaves the provenance visible to any
-// intervening census.
-export function* instantiatePackagedPrimitivesSteps(record, parent, options = {}, tmp = new THREE.Matrix4()) {
-  const includeAllLods = options && options.includeAllLods === true;
-  if (parent && record?.renderPackage?.packageBounds) {
-    parent.userData.packageBounds = record.renderPackage.packageBounds;
-    parent.userData.tierBounds = includeAllLods ? null : record.renderPackage.tierBounds;
-  }
-  if (parent && parent.userData && !parent.userData.spacefaceRenderPackage) {
-    const pkg = record && record.renderPackage || null;
-    const assetId = (pkg && pkg.assetId) || (record && record.assetId) || null;
-    if (assetId) {
-      parent.userData.spacefaceRenderPackage = {
-        assetId,
-        contentHash: (pkg && pkg.contentHash) || null,
-      };
-    }
-  }
-  if (isFlightStaticRenderPackageEligible(record)) {
-    const materialized = yield* materializeFlightStaticPackagePrimitivesSteps(record, parent, {
-      includeAllLods,
-    });
-    if (materialized) return;
-  }
-  const primitives = (record && record.primitives) || [];
-  // Same-material opaque leaves collapse into one mesh (shared cached geometry per record):
-  // a hulk fragment is ~50 leaves over ~12 materials. The flat route bakes every transform
-  // and binds no pivots, so nothing addresses a leaf by name.
-  const mergeable = includeAllLods ? null : new Map();
-  const sourceGeometries = primitives.map((primitive) => primitive && primitive.geometry).filter(Boolean);
-  const detachedSource = sourceGeometries.some(isPackageGeometryDetached);
-  const releaseSourceCpu = retainPackageGeometryCpu(sourceGeometries);
-  try {
-    for (let i = 0; i < primitives.length; i++) {
-      if (i > 0 && (i % 128) === 0) yield;
-      const primitive = primitives[i];
-      if (!primitive || !primitive.geometry || !primitive.material) continue;
-      if (!includeAllLods && !isLod0Primitive(primitive)) continue;
-      if (primitive.matrix && primitive.matrix.isMatrix4) tmp.copy(primitive.matrix);
-      else if (Array.isArray(primitive.matrix) && primitive.matrix.length === 16) tmp.fromArray(primitive.matrix);
-      else tmp.identity();
-      // A mirrored leaf relies on three flipping the front face from the mesh matrix; baked vertices would not.
-      // A detached source has no CPU arrays to bake: keep the leaf on its shared geometry so the
-      // residency restore path refills it before any draw.
-      if (mergeable && !detachedSource && tmp.determinant() > 0 && isMergeablePackagedPrimitive(primitive)) {
-        let list = mergeable.get(primitive.material);
-        if (!list) { list = []; mergeable.set(primitive.material, list); }
-        list.push({ primitive, matrix: tmp.clone() });
-        continue;
-      }
-      const mesh = new THREE.Mesh(primitive.geometry, primitive.material);
-      mesh.name = primitive.name || 'PackagedPrimitive';
-      mesh.applyMatrix4(tmp);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      parent.add(mesh);
-    }
-    if (!mergeable) return;
-    for (const [material, list] of mergeable) {
-      yield;
-      const merged = list.length > 1 && !detachedSource ? mergedPackagedGeometry(record, material, list) : null;
-      if (merged) {
-        const mesh = new THREE.Mesh(merged, material);
-        mesh.name = `${list[0].primitive.name || 'PackagedPrimitive'}+${list.length}`;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        parent.add(mesh);
-        continue;
-      }
-      for (const { primitive, matrix } of list) {
-        const mesh = new THREE.Mesh(primitive.geometry, primitive.material);
-        mesh.name = primitive.name || 'PackagedPrimitive';
-        mesh.applyMatrix4(matrix);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        parent.add(mesh);
-      }
-    }
-  } finally {
-    releaseSourceCpu();
-  }
-}
-
-function isMergeablePackagedPrimitive(primitive) {
-  const material = primitive.material, geometry = primitive.geometry;
-  if (Array.isArray(material) || !geometry.isBufferGeometry || !geometry.getAttribute('position')) return false;
-  if (material.transparent === true || material.depthWrite === false || material.blending !== THREE.NormalBlending
-      || (material.transmission || 0) > 0) return false;
-  if (geometry.groups.length > 0 || geometry.drawRange.start !== 0 || geometry.drawRange.count !== Infinity) return false;
-  if (geometry.getAttribute('skinIndex') || (geometry.morphAttributes && geometry.morphAttributes.position)) return false;
-  if (/collision/i.test(String(primitive.name || ''))) return false;
-  return true;
-}
-
-// Cached per decoded record + material so every wreck of one file shares a single GPU upload.
-// A bounded LRU really disposes the oldest; a disposed entry still drawn just re-uploads.
-const _packagedMergeCache = new WeakMap();
-const _packagedMergeLru = [];
-const PACKAGED_MERGE_LRU_MAX = 96;
-
-function mergedPackagedGeometry(record, material, list) {
-  if (!record || typeof record !== 'object') return null;
-  let byMaterial = _packagedMergeCache.get(record);
-  if (!byMaterial) { byMaterial = new Map(); _packagedMergeCache.set(record, byMaterial); }
-  const sig = `${list.length}:${list.map((item) => item.primitive.name).join('|')}`;
-  let entry = byMaterial.get(material);
-  if (entry && entry.sig === sig) return entry.geometry;
-  const geometry = mergePackagedLeafGeometries(list);
-  if (!geometry) return null;
-  geometry.userData = { ...(geometry.userData || {}), spacefaceSharedAsset: true };
-  const realDispose = geometry.dispose.bind(geometry);
-  geometry.dispose = () => {};
-  entry = { sig, geometry, realDispose };
-  byMaterial.set(material, entry);
-  _packagedMergeLru.push(entry);
-  if (_packagedMergeLru.length > PACKAGED_MERGE_LRU_MAX) {
-    const old = _packagedMergeLru.shift();
-    try { old.realDispose(); } catch (_) { /* best effort */ }
-  }
-  return geometry;
-}
-
-const _mergeV = new THREE.Vector3();
-const _mergeN = new THREE.Vector3();
-const _mergeNormalMatrix = new THREE.Matrix3();
-
-// Bakes each leaf's matrix into float vertex data. Reads through getX() so quantized
-// (normalized Int16/Int8) glTF attributes decode instead of clamping.
-function mergePackagedLeafGeometries(list) {
-  const first = list[0].primitive.geometry;
-  const names = Object.keys(first.attributes).sort();
-  const indexed = !!first.index;
-  let vertexTotal = 0, indexTotal = 0;
-  for (const { primitive } of list) {
-    const g = primitive.geometry;
-    const other = Object.keys(g.attributes).sort();
-    if (other.length !== names.length || other.some((n, i) => n !== names[i]) || !!g.index !== indexed) return null;
-    for (const n of names) {
-      const a = g.attributes[n];
-      if (a.isInterleavedBufferAttribute === true || a.itemSize !== first.attributes[n].itemSize) return null;
-    }
-    vertexTotal += g.attributes.position.count;
-    if (indexed) indexTotal += g.index.count;
-  }
-  if (vertexTotal > 4000000) return null;
-  const out = {};
-  for (const n of names) out[n] = new Float32Array(vertexTotal * first.attributes[n].itemSize);
-  const index = indexed ? new Uint32Array(indexTotal) : null;
-  let vOffset = 0, iOffset = 0;
-  for (const { primitive, matrix } of list) {
-    const g = primitive.geometry;
-    const count = g.attributes.position.count;
-    _mergeNormalMatrix.getNormalMatrix(matrix);
-    for (const n of names) {
-      const a = g.attributes[n], size = a.itemSize, dst = out[n];
-      for (let v = 0; v < count; v++) {
-        const o = (vOffset + v) * size;
-        if (n === 'position') {
-          _mergeV.set(a.getX(v), a.getY(v), a.getZ(v)).applyMatrix4(matrix);
-          dst[o] = _mergeV.x; dst[o + 1] = _mergeV.y; dst[o + 2] = _mergeV.z;
-        } else if (n === 'normal') {
-          _mergeN.set(a.getX(v), a.getY(v), a.getZ(v)).applyMatrix3(_mergeNormalMatrix).normalize();
-          dst[o] = _mergeN.x; dst[o + 1] = _mergeN.y; dst[o + 2] = _mergeN.z;
-        } else if (n === 'tangent' && size === 4) {
-          _mergeN.set(a.getX(v), a.getY(v), a.getZ(v)).transformDirection(matrix);
-          dst[o] = _mergeN.x; dst[o + 1] = _mergeN.y; dst[o + 2] = _mergeN.z; dst[o + 3] = a.getW(v);
-        } else {
-          for (let c = 0; c < size; c++) dst[o + c] = c === 0 ? a.getX(v) : c === 1 ? a.getY(v) : c === 2 ? a.getZ(v) : a.getW(v);
-        }
-      }
-    }
-    if (indexed) {
-      const src = g.index;
-      for (let k = 0; k < src.count; k++) index[iOffset + k] = src.getX(k) + vOffset;
-      iOffset += src.count;
-    }
-    vOffset += count;
-  }
-  const merged = new THREE.BufferGeometry();
-  for (const n of names) merged.setAttribute(n, new THREE.BufferAttribute(out[n], first.attributes[n].itemSize));
-  if (index) merged.setIndex(new THREE.BufferAttribute(index, 1));
-  merged.computeBoundingBox();
-  merged.computeBoundingSphere();
-  return merged;
-}
 
 export function fitPackagedGroup(group, targetRadius) {
   if (!group) return;
@@ -8803,19 +8527,9 @@ function buildPayload(e) {
 // WebGL context restore: the module-level caches hold CPU-side geometry/material/texture
 // descriptors, but externally loaded images and any GPU upload handles may be stale. Clear them
 // so the next build() re-creates fresh Three objects against the restored context.
-function disposeMapValues(map) {
-  for (const obj of map.values()) {
-    if (!obj) continue;
-    try { if (typeof obj.dispose === 'function') obj.dispose(); } catch (_) { /* ignore */ }
-  }
-  map.clear();
-}
-
 export function invalidateVisualFactoryCaches() {
   _pendingVolatileMaterials.clear();
-  disposeMapValues(_tex);
-  disposeMapValues(_geo);
-  disposeMapValues(_mat);
+  disposeSharedVisualResources(_tex);
   SHIP_ENV_MAP = null;
 }
 

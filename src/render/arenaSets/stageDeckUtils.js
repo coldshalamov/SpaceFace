@@ -6,10 +6,19 @@ import { staticMaterialKey, mergeStaticChunkGeometries } from './staticDeckGeome
 import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../residencyManager.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
-import { instantiatePackagedPrimitives } from '../visualFactory.js';
+import { instantiatePackagedPrimitives, recordAtLod } from '../packagedPrimitives.js';
 import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { FOUNDRY_WORN_STEEL_TEXTURE } from './foundryStoredLightMaterial.js';
-import { recordAtLod } from './foundrySet.js';
+import { rockBodyIdsFor } from '../../data/swarmArenaLadder.js';
+
+export function preloadThemedRocks({ arenaId, renderer, isActive, signal, loadPart = loadAuthoredPart, owner = `arena-stage-set:${arenaId}` }) {
+  if (!renderer) return Promise.resolve();
+  const root = isReleaseAssetMode() ? RELEASE_PROP_ROOT : PROP_ROOT;
+  return Promise.all(rockBodyIdsFor(arenaId).map((id) => Promise.resolve(loadPart(`${root}place_${id}.glb`, {
+    renderer, slot: 'place', optional: true, signal,
+    residencyOwner: owner, isResidencyOwnerActive: isActive,
+  })).catch(() => null))).then(() => undefined);
+}
 
 export const PROP_ROOT = 'assets/ships/parts/places/';
 export const RELEASE_PROP_ROOT = 'assets/ships/release/parts/places/';

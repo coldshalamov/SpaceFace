@@ -26,7 +26,9 @@ import { machinedBoxGeometry } from '../arenaFinish.js';
 import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../residencyManager.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
-import { buildFoundryBillet, instantiatePackagedPrimitives } from '../visualFactory.js';
+import { buildFoundryBillet } from '../foundryBillet.js';
+export { recordAtLod } from '../packagedPrimitives.js';
+import { instantiatePackagedPrimitives, recordAtLod } from '../packagedPrimitives.js';
 import { rehydrateDetachedGeometries, retainPackageGeometryCpu } from '../packageCpuDetach.js';
 import { createFoundryStartPressMotion } from './foundryStartPressMotion.js';
 import {
@@ -51,7 +53,7 @@ import { createFoundryTallyBoard, tallyBoardPulseAt } from './foundryTallyBoard.
 import { foundryBackdropForRound } from '../../data/swarmArenaLadder.js';
 import { FOUNDRY_LIVE_PRESS_IDS, FOUNDRY_STENCIL_TEXTURE_PATH, buildFoundryStencilGeometry, foundryStencilRows, createFoundryBackdrop,
   foundryRamFootprint, bindFoundryRamPaint, machineFootprints } from './foundryStencils.js';
-import { circuitSignageRows } from './spaceArenaKit.js';
+import { circuitSignageRows } from './circuitSignage.js';
 import { foundryMachinePhase } from '../../data/foundryMachineCycle.js';
 import { crusherPhase } from '../../data/arenaModuleLibrary.js';
 import { FOUNDRY_ESCAPEMENT, foundryEscapementTurn } from '../../data/environmentalMachinery.js';
@@ -64,7 +66,7 @@ import { nocturneForScene } from '../nocturne/bridge.js';
 import { disposeSubtree } from '../disposeSubtree.js';
 import { visitStandInBatchMeshes } from '../standInBatch.js';
 import { markWideReceiver } from '../opaqueStateSort.js';
-import { preloadThemedRocks } from './spaceStageSet.js';
+import { preloadThemedRocks } from './stageDeckUtils.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
 export const FOUNDRY_DECK_LIGHT_RESPONSE = 1.9;
@@ -955,7 +957,6 @@ function buildMachinery(root, steel, simpleBox, fixtures) {
 const SET_PIECE_LOD = 'lod1';
 const STATIC_PROP_LOD = 'lod2';
 
-
 /**
  * Every authored prop the set mounts: [glb stem, placements, mesh name, lod, instanced]. One table for
  * the set and for scripts/engine/triangle-budget.mjs, so the budget counts what is really mounted.
@@ -978,40 +979,6 @@ export function foundryPropJobs() {
     ['place_cargo_pod_standard', CONVEYORS.flatMap(belt => Array.from({ length: CRATES_PER_BELT }, () =>
       ({ x: belt.x, z: 0, y: FOUNDRY_DECK_Y + 1, yaw: belt.yaw, fit: 12 }))), 'Foundry cargo', STATIC_PROP_LOD],
   ];
-}
-
-function primitiveLod(primitive) {
-  const tag = primitive && primitive.tags && primitive.tags.lod;
-  if (tag) return String(tag).toLowerCase();
-  const match = /LOD([012])[_-]/i.exec(String(primitive && primitive.name || ''));
-  return match ? `lod${match[1]}` : null;
-}
-
-// One derived record per (source record, lod): the merged-geometry cache in visualFactory is keyed
-// by record identity, so re-entering the Foundry reuses the merged buffers instead of minting new ones.
-const lodRecords = new WeakMap();
-
-/** The record re-expressed at one authored LOD (presented as lod0 so the merge path applies). */
-export function recordAtLod(record, lod = SET_PIECE_LOD) {
-  const primitives = record && Array.isArray(record.primitives) ? record.primitives : null;
-  if (!primitives || !primitives.some((p) => primitiveLod(p) === lod)) return record;
-  let byLod = lodRecords.get(record);
-  if (!byLod) lodRecords.set(record, byLod = new Map());
-  if (byLod.has(lod)) return byLod.get(lod);
-  const picked = [];
-  for (const primitive of primitives) {
-    const level = primitiveLod(primitive);
-    if (level === null) { picked.push(primitive); continue; }
-    if (level !== lod) continue;
-    picked.push({
-      ...primitive,
-      name: String(primitive.name || '').replace(/LOD[012]([_-])/i, 'LOD0$1'),
-      tags: { ...(primitive.tags || {}), lod: 'lod0' },
-    });
-  }
-  const derived = { ...record, primitives: picked };
-  byLod.set(lod, derived);
-  return derived;
 }
 
 function recordAtPreferredLod(record, preferredLod = STATIC_PROP_LOD) {
@@ -2510,7 +2477,6 @@ function* createFoundrySetSteps(scene, {
     },
   };
 }
-
 
 export function createFoundrySet(scene, options = {}) {
   const steps = createFoundrySetSteps(scene, options);
