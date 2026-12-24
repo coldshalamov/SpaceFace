@@ -1,7 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stepPropulsion, createPropulsionRuntime } from '../src/core/flight/propulsionKernel.js';
+import { stepPropulsion, stepWithDriveInput, createPropulsionRuntime } from '../src/core/flight/propulsionKernel.js';
 import { PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
+
+test('bounded NPC controls match full normalization across drive families and helm owners', () => {
+  const body = { pos: { x: 1, z: 2 }, vel: { x: 48, z: -4 }, rot: 0.4, mass: 13, inertia: 18 };
+  const environment = { particulateDensity: 0.8, fieldDirection: { x: -7, z: 12 }, fieldStrength: 3 };
+  const out = {};
+  for (const profile of Object.values(PROPULSION_PROFILES)) {
+    for (const maneuverOwned of [true, false]) {
+      for (const assistMode of ['assisted', 'drift', 'newtonian']) {
+        for (const throttle of [1, 0.35, 0, -1]) {
+          const input = { throttle, strafe: 0.4, turn: -0.7, boost: throttle === 1, boostPressed: false,
+            boostReleased: false, brake: throttle < 0, manualReverse: false, poweredBoost: false, assistMode };
+          const args = { dt: 1 / 60, body, profile, environment, maneuverOwned, input };
+          assert.deepEqual(stepWithDriveInput({ ...args, out }, input), stepPropulsion(args), profile.id);
+        }
+      }
+    }
+  }
+});
 
 test('craft result is reused and remains isolated while alternating flight steps', () => {
   const profile = PROPULSION_PROFILES.drive_reaction_m;

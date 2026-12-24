@@ -40,7 +40,7 @@ import { COLLISION_CONSEQUENCE_LIMITS, readRecentImpulseProvenance } from '../co
 import { heftOf } from '../combat/hullTricks.js';
 import { DRIVE_FAMILIES, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { applyFeelEnvelope, hullIdFromEntity } from '../data/flightFeelEnvelopes.js';
-import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsionKernel.js';
+import { createPropulsionRuntime, stepPropulsion, stepWithDriveInput } from '../core/flight/propulsionKernel.js';
 import { computeFlightTelemetry, computeSweptHullAdvisory, SWEPT_HULL_DEFAULTS } from '../core/flight/flightTelemetry.js';
 import { orbitDriveHeadroom, orbitSwingThrottleScale, stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
 export { stepAnchorRelativeOrbitAssist } from '../core/flight/orbitAssist.js';
@@ -670,6 +670,7 @@ export const flightV3 = {
     // the pilot (NPC aim is not this record's business). Inside the grip the ordinary closing
     // intent resumes and the field's own acceleration shapes the slingshot. swarmElites owns
     // the record's life under the same run gates as the ride and cover; flight only reads it.
+    const run = state.run;
     const dive = entity.data?.swarmDive;
     if (!isPlayer && dive && dive.life === (entity.occupantGeneration ?? null)
       && state.entities?.get(entity.id) === entity && state.tick < dive.until
@@ -903,7 +904,7 @@ export const flightV3 = {
     _stepArgs.input = input;
     _stepArgs.profile = profile;
     _stepArgs.runtime = runtime;
-    _stepArgs.environment = resolveFlightEnvironmentInto(entity, state, _stepEnv);
+    _stepArgs.environment = resolveFlightEnvironmentInto(entity, state, _stepEnv, profile.family);
     // Composed once above, including for the dash. Applied once in the kernel.
     // Recorded on the command so physics does not scale the force again.
     _stepArgs.authority = driveAuthority;
@@ -915,7 +916,9 @@ export const flightV3 = {
     _stepArgs.maneuverOwned = !writeControl;
     resultSlot.runtime = runtime;
     _stepArgs.out = resultSlot;
-    const result = stepPropulsion(_stepArgs);
+    const result = isPlayer || input.rendezvous
+      ? stepPropulsion(_stepArgs)
+      : stepWithDriveInput(_stepArgs, input);
     const cryoScale = helmControlScaleFromCombat(state, entity.id);
     if (saucer) {
       const automatic = !!(autopilot?.active);
@@ -1759,6 +1762,10 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   o.boostReleased = !o.boost && previousBoost;
   o.brake = !gridHeld && !!(raw.brake || raw.fullStop || raw.flipBurn);
   o.assistMode = resolveAssistMode(entity, state, raw);
+  if (!isPlayer) {
+    o.rendezvous = raw.rendezvous || undefined;
+    return o;
+  }
   // Reset every key downstream code may have written last tick: autopilot/orbit-assist
   // substitution and the massline/travelDrive/vectoring blocks above write optional keys onto
   // the packet, so a reused scratch must drop them before they can leak into the next craft.
@@ -1774,8 +1781,7 @@ function normalizeCraftInput(entity, raw = {}, runtime, state, isPlayer, dt = SG
   o.thrustHeading = undefined;
   o.orbitDrive = null;
   o.poweredBoost = false;
-  // Job guidance uses the existing bounded moving-frame controller, never a pose writer.
-  o.rendezvous = !isPlayer && raw.rendezvous ? raw.rendezvous : undefined;
+  o.rendezvous = undefined;
   o.manualReverse = false;
   o.physicsEarnedMomentum = undefined;
   o.earnedMomentumDecayTauS = undefined;
@@ -2675,12 +2681,13 @@ function bodySnapshotInto(entity, profile, out) {
   return o;
 }
 
-function resolveFlightEnvironmentInto(entity, state, out) {
+function resolveFlightEnvironmentInto(entity, state, out, family) {
   const sector = state.world && state.world.currentSector;
   const hazard = state.flightEnvironment || {};
   const o = out || {};
   o.particulateDensity = Math.max(0, finite(hazard.particulateDensity, sector && sector.particulateDensity || 0));
   o.dragCoefficient = Math.max(0, finite(hazard.dragCoefficient, 0.00002));
+  if (family !== DRIVE_FAMILIES.SAIL) return o;
   // Copy x/z rather than hand the shared hazard/sector object through — the scratch packet must
   // not let a live state object be mutated-or-retained through an alias. The kernel re-normalizes.
   const dir = hazard.fieldDirection || (sector && sector.fieldDirection) || _envFieldDefault;

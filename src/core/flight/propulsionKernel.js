@@ -216,12 +216,17 @@ function scaleTranslationLimits(limits) {
 }
 
 export function stepPropulsion(args = {}) {
+  return stepWithDriveInput(args, normalizeInput(args.input, _packetInput, _packetInputSubs));
+}
+
+// FlightV3 already bounds the NPC stick and sets assist and boost edges.
+// Player overrides and moving-frame orders still enter through stepPropulsion.
+export function stepWithDriveInput(args, input) {
   const dt = clamp(finite(args.dt, 0), 0, 0.25);
   const body = normalizeBody(args.body, _packetBody);
-  const input = normalizeInput(args.input, _packetInput, _packetInputSubs);
   const profile = normalizeProfile(args.profile || {});
   const runtime = normalizeRuntime(args.runtime, profile, _packetRuntime);
-  const environment = normalizeEnvironment(args.environment, _packetEnv, _packetEnvSubs);
+  const environment = args.environment || EMPTY_ENV;
 
   stepAuthority = channelAuthorityIsFull(args.authority) ? null : args.authority;
   stepResult = args.out || {};
@@ -268,13 +273,14 @@ export function previewCounterThrust(bodyLike, profileLike, assistMode = 'assist
   const profile = normalizeProfile(profileLike || {});
   const mode = normalizeAssistMode(assistMode);
   const axes = body.axes;
-  const assist = reactionAssistAcceleration(body, axes, {
+  const assist = reactionAssistAcceleration(body, {
     throttle: 0,
     strafe: 0,
     brake: true,
     assistMode: mode,
   }, profile, true);
-  return scale2(assist.accel, clamp(finite(scale, 1), 0, 1));
+  const world = localToWorld(assist.local, axes);
+  return scale2(world, clamp(finite(scale, 1), 0, 1), world);
 }
 
 /**
@@ -335,7 +341,10 @@ export function previewBrakeStop(bodyLike, profileLike, assistMode = 'assisted')
  * solver refuses to integrate — and by the absolute engineering bound.
  */
 export function resolveTravelCeiling(profileLike) {
-  const profile = normalizeProfile(profileLike || {});
+  return travelCeiling(normalizeProfile(profileLike || {}));
+}
+
+function travelCeiling(profile) {
   const base = positive(profile.combatSpeed, positive(profile.maxSpeed, 150));
   const mult = positive(TRAVEL_CEILING_FAMILY_MULT[profile.family], TRAVEL_CEILING_FAMILY_MULT[DRIVE_FAMILIES.REACTION]);
   const authored = positive(profile.travelCeiling, 0);
@@ -392,7 +401,7 @@ function normalizeTravelDrive(raw, out = null) {
 function advanceTravelDrive(drive, profile, baseCap, forwardSpeed, dt, out = null) {
   const ceiling = drive.ceiling > 0
     ? Math.min(drive.ceiling, TRAVEL_CEILING_ABSOLUTE_WU_S)
-    : resolveTravelCeiling(profile);
+    : travelCeiling(profile);
   const engaged = drive.state === 'engaged';
   const step = Math.max(0, finite(dt, 0));
 
@@ -520,7 +529,7 @@ function stepReaction(hull, input, profile, runtime, environment, dt) {
   const orbit = input.orbitDrive;
   const governor = orbit ? null : applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt);
 
-  const assist = reactionAssistAcceleration(body, axes, input, profile, false,
+  const assist = reactionAssistAcceleration(body, input, profile, false,
     input.brake || boostMult === 1 ? controlLimits : null);
   const combined = _reactionCombined;
   combined.forward = clamp(finite(manualLocal.forward + assist.local.forward, 0), -controlLimits.reverse, controlLimits.forward);
@@ -651,10 +660,13 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   // translation the governor expresses no opinion at all, so a cap that is not applied is
   // indistinguishable from no cap, and the coasting ship is carried by the existing
   // earned-momentum decay instead.
-  const burn = advanceTravelDrive(normalizeTravelDrive(input.travelDrive, _govTravelDrive), profile, baseCap, speed, dt, _travelBurn);
+  const drive = input.travelDrive;
+  const burn = drive && (drive.state !== 'off' || drive.cap || drive.disrupted || drive.ceiling)
+    ? advanceTravelDrive(drive, profile, baseCap, speed, dt, _travelBurn)
+    : null;
   // `input.physicsEarnedMomentum` is the tether/self-sling tag. A disengaged travel burn reports
   // the same contract on `burn` so leftover cruise is a falling ceiling, not a thrust target.
-  const travelEarned = burn.physicsEarnedMomentum;
+  const travelEarned = burn?.physicsEarnedMomentum ?? false;
   const physicsEarned = (!!input.physicsEarnedMomentum || travelEarned) && speed > baseCap;
   const decayTauS = travelEarned
     ? TRAVEL_DISENGAGE_DECAY_TAU_S
@@ -667,7 +679,7 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   // earned velocity; RC-4 still floors commanded reverse at coast.
   const cap = travelEarned
     ? Math.max(baseCap, Math.min(earnedCap, burn.cap > 0 ? burn.cap : earnedCap))
-    : Math.max(baseCap, earnedCap, burn.cap);
+    : Math.max(baseCap, earnedCap, burn?.cap ?? 0);
   // A positive-forward command must still be allowed to reverse motion carried opposite the
   // nose. Comparing only scalar speed makes the exact cap a dead equilibrium for a ship travelling
   // backward: `err` becomes zero, the governor removes all forward thrust, and the ship can never
@@ -701,7 +713,7 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   // BOUNDED share of reverse authority and spends the excess toward the ceiling at the same
   // ~6 s pace the disengaged ramp decays — confiscation-free (no single second erases most of
   // the speed), and inert whenever the drive is off (burn is null, floor stays 0).
-  const disruptedBurn = burn.disrupted;
+  const disruptedBurn = burn?.disrupted ?? false;
   const brakeFloor = disruptedBurn
     ? -positive(limits && limits.reverse, 0) * DISRUPTION_SPEND_AUTHORITY_FRACTION
     : 0;
@@ -714,26 +726,21 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
     engaged = governed < manualLocal.forward - EPS;
     manualLocal.forward = governed;
   }
-  const telemetry = {
-    cap,
-    baseCap,
-    engaged,
-    overspeed: err < 0,
-    // A decaying travel cap records why the ship is above its ordinary cap. The velocity itself
-    // is preserved until the pilot brakes or an actual environmental force acts on it.
-    physicsEarned: physicsEarned || travelEarned,
-  };
-  telemetry.travel = {
-    state: burn.state,
-    // Carried ramp state: the input owner feeds this straight back as `travelDrive.cap`.
-    cap: burn.cap,
-    ceiling: burn.ceiling,
-    ramping: burn.ramping,
-    // Disengage fades the thrust ceiling while earned velocity keeps coasting.
-    earned: burn.physicsEarnedMomentum,
-    // D8: a disrupted beacon spends overspeed toward the falling ceiling (environmental force).
-    disrupted: disruptedBurn,
-  };
+  // The result belongs to this craft. A reverse governor has no travel fields.
+  const previous = stepResult.telemetry.governor;
+  const telemetry = previous?.travel ? previous : { travel: {} };
+  telemetry.cap = cap;
+  telemetry.baseCap = baseCap;
+  telemetry.engaged = engaged;
+  telemetry.overspeed = err < 0;
+  telemetry.physicsEarned = physicsEarned || travelEarned;
+  const travel = telemetry.travel;
+  travel.state = burn?.state ?? 'off';
+  travel.cap = burn?.cap ?? 0;
+  travel.ceiling = burn?.ceiling ?? travelCeiling(profile);
+  travel.ramping = burn?.ramping ?? false;
+  travel.earned = travelEarned;
+  travel.disrupted = disruptedBurn;
   return telemetry;
 }
 
@@ -911,7 +918,7 @@ function stepPulsePlate(body, input, profile, runtime, environment, dt) {
   // the heaviest barge the fastest ship there is; the plate's own pulses are still free of it.
   const governor = manualReverseCap(manualInput, rcsProfile) > 0 || (manualLocal.forward > 0 && !manualInput.brake)
     ? applySpeedGovernor(manualLocal, manualInput, limits, localVelocity, rcsProfile, dt) : null;
-  const assist = reactionAssistAcceleration(body, axes, manualInput, rcsProfile, false);
+  const assist = reactionAssistAcceleration(body, manualInput, rcsProfile, false);
   clampLocalInto(manualLocal.forward + assist.local.forward, manualLocal.lateral + assist.local.lateral, limits, _localClampScratch);
   localToWorld(_localClampScratch, axes, _worldVecScratch);
   environmentalDragAcceleration(body, environment, _envVecScratch);
@@ -1004,7 +1011,7 @@ function stepTorch(body, input, profile, runtime, environment, dt) {
   const limits = reactionLimits(effective, effective.boostAccelMult);
   const controlLimits = input.brake ? reactionBrakeLimits(effective) : limits;
   const localVelocity = body.localVelocity;
-  const assist = reactionAssistAcceleration(body, axes, input, effective, false);
+  const assist = reactionAssistAcceleration(body, input, effective, false);
   const manualLocal = manualThrustLocal(input, limits, effective);
   const governor = applySpeedGovernor(manualLocal, input, limits, localVelocity, effective, dt);
   clampLocalInto(manualLocal.forward + assist.local.forward, manualLocal.lateral + assist.local.lateral, controlLimits, _localClampScratch);
@@ -1058,7 +1065,10 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
       : positive(profile.collapseS, 0.9))
   );
   const axes = body.axes;
-  const fieldDir = normalize2(environment.fieldDirection, FIELD_DIRECTION_DEFAULT);
+  // Only sails read the field direction. Preserve the two normalization
+  // stages used by the original packet and sail trim for replay parity.
+  const fieldDir = normalize2Into(environment.fieldDirection, FIELD_DIRECTION_DEFAULT, {});
+  normalize2Into(fieldDir, FIELD_DIRECTION_DEFAULT, fieldDir);
   const fieldStrength = Math.max(0, finite(environment.fieldStrength, 0));
   const alignment = Math.max(0, finite(axes.fx) * finite(fieldDir.x) + finite(axes.fz) * finite(fieldDir.z));
   const sailAccel = input.brake ? 0
@@ -1106,9 +1116,9 @@ function stepFieldSail(body, input, profile, runtime, environment, dt) {
   return makeResult(body, profile, input, nextRuntime, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, profile), demand, transitionEvents(runtime, nextRuntime, input, profile));
 }
 
-const _assistScratch = { accel: { x: 0, z: 0 }, local: { forward: 0, lateral: 0 }, reason: '' };
+const _assistScratch = { local: { forward: 0, lateral: 0 }, reason: '' };
 const _assistLimits = { forward: 0, reverse: 0, strafe: 0 };
-function reactionAssistAcceleration(body, axes, input, profile, forceBrake, available = null) {
+function reactionAssistAcceleration(body, input, profile, forceBrake, available = null) {
   const mode = input.assistMode;
   const settings = profile.assist || {};
   const deadInput = positive(settings.deadInput, 0.025);
@@ -1134,7 +1144,6 @@ function reactionAssistAcceleration(body, axes, input, profile, forceBrake, avai
   let reason = 'none';
 
   if (mode === 'newtonian' && !forceBrake && !input.brake) {
-    _assistScratch.accel.x = _assistScratch.accel.z = 0;
     _assistScratch.local.forward = _assistScratch.local.lateral = 0;
     _assistScratch.reason = reason; return _assistScratch;
   }
@@ -1183,7 +1192,6 @@ function reactionAssistAcceleration(body, axes, input, profile, forceBrake, avai
   const local = _assistScratch.local;
   local.forward = clamp(finite(forward, 0), -limits.reverse, limits.forward);
   local.lateral = clamp(finite(lateral, 0), -limits.strafe, limits.strafe);
-  localToWorld(local, axes, _assistScratch.accel);
   _assistScratch.reason = reason;
   return _assistScratch;
 }
@@ -1645,7 +1653,7 @@ function makeResult(body, profile, input, runtime, acceleration, angularAccelera
   // input state and the drive's static ceiling, so the readout stays truthful rather than absent.
   t.travelDrive = advanced ? advanced.state : drive ? drive.state : 'off';
   t.travelCap = advanced ? advanced.cap : Math.max(0, finite(drive?.cap, 0));
-  t.travelCeiling = advanced ? advanced.ceiling : resolveTravelCeiling(profile);
+  t.travelCeiling = advanced ? advanced.ceiling : travelCeiling(profile);
   return result;
 }
 
@@ -1685,12 +1693,7 @@ const _packetRuntime = {
   heat: 0, energySpent: 0, fuelSpent: 0, boosting: false, chargeS: 0,
   pulseCooldownS: 0, autoFlipBurn: false, spool: 0, deployed: 0,
 };
-const _packetEnvDir = { x: 1, z: 0 };
-const _packetEnvSubs = { fieldDirection: _packetEnvDir };
-const _packetEnv = { particulateDensity: 0, dragCoefficient: 0.00002, fieldDirection: _packetEnvDir, fieldStrength: 0 };
-// Governor-local scratch: normalizeTravelDrive/advanceTravelDrive run once per governed tick and
-// both results are consumed (or field-copied into telemetry) inside the same call.
-const _govTravelDrive = { state: 'off', cap: 0, ceiling: 0, rampRate: 0, rampMult: 1, disrupted: false };
+const EMPTY_ENV = Object.freeze({});
 const _travelBurn = { state: 'off', cap: 0, ceiling: 0, ramping: false, physicsEarnedMomentum: false, disrupted: false };
 // Shared fallback for the env field direction — normalize paths read it, never mutate it.
 const FIELD_DIRECTION_DEFAULT = Object.freeze({ x: 1, z: 0 });
@@ -1780,19 +1783,6 @@ function normalizeInput(input = {}, out = null, subs = null) {
 
 function nonNegative(value, fallback) { return Number.isFinite(value) && value >= 0 ? value : fallback; }
 
-function normalizeEnvironment(environment = {}, out = null, subs = null) {
-  const o = out || {};
-  o.particulateDensity = Math.max(0, finite(environment.particulateDensity, 0));
-  o.dragCoefficient = Math.max(0, finite(environment.dragCoefficient, 0.00002));
-  o.fieldDirection = normalize2Into(
-    environment.fieldDirection,
-    FIELD_DIRECTION_DEFAULT,
-    (subs && subs.fieldDirection) || {},
-  );
-  o.fieldStrength = Math.max(0, finite(environment.fieldStrength, 0));
-  return o;
-}
-
 function normalizeAssistMode(mode) {
   return FLIGHT_ASSIST_MODES.includes(mode) ? mode : 'assisted';
 }
@@ -1809,7 +1799,6 @@ function localToWorld(local, axes, out = {}) {
   return out;
 }
 
-function zero2() { return { x: 0, z: 0 }; }
 function add2(a, b, out = {}) {
   out.x = finite(a && a.x) + finite(b && b.x);
   out.z = finite(a && a.z) + finite(b && b.z);
@@ -1823,13 +1812,6 @@ function scale2(v, s, out = {}) {
 }
 function dot2(a, b) { return finite(a && a.x) * finite(b && b.x) + finite(a && a.z) * finite(b && b.z); }
 function length2(v) { return Math.hypot(finite(v && v.x), finite(v && v.z)); }
-
-function normalize2(v, fallback = zero2()) {
-  const x = finite(v && v.x, fallback.x);
-  const z = finite(v && v.z, fallback.z);
-  const len = Math.hypot(x, z);
-  return len > EPS ? { x: x / len, z: z / len } : { x: fallback.x, z: fallback.z };
-}
 
 function normalize2Into(v, fallback, out) {
   const x = finite(v && v.x, fallback.x);
