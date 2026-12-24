@@ -21,6 +21,7 @@ export const GRAVITY_MARK_STATUS_ID = 'status_gravity_marked';
 // FIELD_COUPLING.markedMult / markedCap in src/data/fields.js must stay in lockstep.
 export const GRAVITY_MARK_FIELD_COUPLING = 3;
 export const MOMENTUM_SINK_STATUS_ID = 'status_momentum_sink';
+export const MOMENTUM_SINK_FRAME_KIND = 'attacker_velocity';
 export const MOMENTUM_SINK_WEAPON_ID = 'wpn_momentum_sink_s';
 export const INERTIAL_SHUNT_WEAPON_ID = 'wpn_inertial_shunt_s';
 export const PINNED_STATUS_ID = 'status_pinned';

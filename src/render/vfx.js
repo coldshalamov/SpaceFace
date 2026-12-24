@@ -81,7 +81,6 @@ import { indexedShipLikeScan, indexedTypeScan, entityIndexLaneVersion, entityInd
 import { resolveFractureProgress, resolveVeinFracturePattern } from './asteroidMotionPresentation.js';
 import { resolveFunnelMoteStream, spiralMoteWithinDraw } from './pickupMotionPresentation.js';
 import { notePresentationFrame } from './worldFrame.js';
-import { MOMENTUM_SINK_FRAME_KIND } from '../combat/momentumSink.js';
 import { MOMENTUM_SINK_STATUS_ID } from '../data/combatDefs.js';
 import {
   partIdFromSlotUrls,
@@ -470,13 +469,7 @@ import {
   shouldEmitEngineWash,
 } from './engineWash.js';
 import { pitchPresentationEpoch, shipPitchCandidates } from './shipPitchPresentation.js';
-import {
-  MOMENTUM_SINK_VFX_COLORS,
-  MOMENTUM_SINK_VFX_HZ,
-  MOMENTUM_SINK_VFX_TARGET_CAPACITY,
-  createMomentumSinkVfxPlanScratch,
-  resolveMomentumSinkVfxPlan,
-} from './momentumSinkVfx.js';
+import { MOMENTUM_SINK_VFX_HZ, MomentumSinkTargets } from './momentumSinkVfx.js';
 import {
   DEFAULT_VFX_ADMISSION_PRIORITY,
   deriveVfxAdmissionMetadata,
@@ -1739,30 +1732,9 @@ export const vfx = {
     this._cadenceRibbon = 0;
     this._ribbonTrailsEnabledLast = null;
     this._cadenceMomentumSink = 0;
-    this._momentumSinkPlanScratch = createMomentumSinkVfxPlanScratch();
-    this._momentumSinkInputScratch = {
-      targetPosition: null,
-      targetVelocity: null,
-      frameVelocity: null,
-      frameReady: false,
-      radius: 0,
-      motionReduce: false,
-      flashReduce: false,
-      playerCaused: false,
-      targetRelevant: false,
-    };
-    this._momentumSinkCandidates = new Array(MOMENTUM_SINK_VFX_TARGET_CAPACITY);
-    this._momentumSinkCandidateStatuses = new Array(MOMENTUM_SINK_VFX_TARGET_CAPACITY);
-    this._momentumSinkCandidatePriorities = new Float64Array(MOMENTUM_SINK_VFX_TARGET_CAPACITY);
-    this._momentumSinkCandidateCount = 0;
-    // Quiet settled flight: empty MOMENTUM_SINK bag still paid for-in over
-    // combat.entities + status probes every 12 Hz cadence. Latch after first
-    // empty collect when statusNextPendingSeq is trustworthy; wake on seq bump.
-    // Soft-GPU fps not claimed.
+    this._momentumSinks = new MomentumSinkTargets();
     this._momentumSinkQuietEmpty = false;
     this._momentumSinkQuietSeq = -1;
-    this._momentumSinkParticleStart = new THREE.Color(MOMENTUM_SINK_VFX_COLORS.particleStart);
-    this._momentumSinkParticleEnd = new THREE.Color(MOMENTUM_SINK_VFX_COLORS.particleEnd);
     this._lootMagnetLive = 0;
     // Quiet settled flight: empty pickups+payloads buckets still paid player
     // resolve + dual indexedTypeScan every tick. Latch after first empty-bucket
@@ -2254,16 +2226,12 @@ export const vfx = {
     this._rcsAxes = null;
     this._retroSockets = null;
     this._retroSocketView = null;
-    this._momentumSinkPlanScratch = null;
-    this._momentumSinkInputScratch = null;
+    this._momentumSinks = null;
     this._trailStreakColor = null;
     this._activeSprites = null;
     this._activeSpritePos = null;
     this._smokeOrder = null;
     this._freeSprites = null;
-    this._momentumSinkCandidates = null;
-    this._momentumSinkCandidateStatuses = null;
-    this._momentumSinkCandidatePriorities = null;
     this._ribbonTrails = null;
     this._ribbonBatch = null;
     this._beamDamageCueNext = null;
@@ -2928,7 +2896,7 @@ export const vfx = {
       records.set(p, record);
       if (presentation) records.set(presentation, record);
     });
-    add('entity:killed', committedImpact((p) => { clearTumbleCadenceFor(p); this._forgetMomentumSinkEntity(p); this._onKilled(p); this._onChainEntityKilled(p); }), { committedPresentation: true });
+    add('entity:killed', committedImpact((p) => { clearTumbleCadenceFor(p); this._momentumSinks?.forget(p); this._onKilled(p); this._onChainEntityKilled(p); }), { committedPresentation: true });
     // Packet 08: the kill's successor hull fails for a window, then ruptures once. The sim owns
     // the schedule; presentation only holds the already-queued death explosion for it.
     add('dyingHull:begin', (p) => this._onDyingHullBegin(p), { presentation: true });
@@ -2936,7 +2904,7 @@ export const vfx = {
     add('dyingHull:lost', (p) => this._onDyingHullLost(p), { presentation: true });
     add('entity:destroyed', (p) => {
       clearTumbleCadenceFor(p);
-      this._forgetMomentumSinkEntity(p);
+      this._momentumSinks?.forget(p);
       this._onDestroyed(p);
     }, { presentation: true });
     add('entity:spawned', (p) => { this._onChainEntitySpawned(p); this._offerWreckHandoff(p); });
@@ -11676,149 +11644,9 @@ export const vfx = {
   // -------------------------------------------------------------------------
   _resetMomentumSinkPresentation() {
     this._cadenceMomentumSink = 0;
-    this._momentumSinkCandidateCount = 0;
+    this._momentumSinks?.clear();
     this._momentumSinkQuietEmpty = false;
     this._momentumSinkQuietSeq = -1;
-    const candidates = this._momentumSinkCandidates;
-    const statuses = this._momentumSinkCandidateStatuses;
-    if (candidates && statuses) {
-      for (let i = 0; i < MOMENTUM_SINK_VFX_TARGET_CAPACITY; i++) {
-        candidates[i] = null;
-        statuses[i] = null;
-      }
-    }
-    const input = this._momentumSinkInputScratch;
-    if (input) {
-      input.targetPosition = null;
-      input.targetVelocity = null;
-      input.frameVelocity = null;
-      input.frameReady = false;
-    }
-  },
-
-  _forgetMomentumSinkEntity(payload) {
-    const id = payload && (payload.id ?? payload.entityId ?? payload.targetId);
-    if (id == null || this._momentumSinkCandidateCount <= 0) return false;
-    const candidates = this._momentumSinkCandidates;
-    const statuses = this._momentumSinkCandidateStatuses;
-    const priorities = this._momentumSinkCandidatePriorities;
-    const count = this._momentumSinkCandidateCount;
-    let write = 0;
-    let removed = false;
-    for (let read = 0; read < count; read++) {
-      const entity = candidates[read];
-      if (entity && entity.id === id) {
-        removed = true;
-        continue;
-      }
-      if (write !== read) {
-        candidates[write] = entity;
-        statuses[write] = statuses[read];
-        priorities[write] = priorities[read];
-      }
-      write++;
-    }
-    for (let index = write; index < count; index++) {
-      candidates[index] = null;
-      statuses[index] = null;
-      priorities[index] = 0;
-    }
-    this._momentumSinkCandidateCount = write;
-    return removed;
-  },
-
-  _momentumSinkStatusFor(entity) {
-    const state = this.state;
-    if (!state || state.mode !== 'flight' || !entity || entity.alive !== true || entity.id == null) {
-      return null;
-    }
-    const pos = entity.pos;
-    const vel = entity.vel;
-    if (!pos || !vel
-      || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)
-      || !Number.isFinite(vel.x) || !Number.isFinite(vel.z)) return null;
-    if (!Number.isInteger(state.tick)) return null;
-    const runtimes = state.combat && state.combat.entities;
-    const runtime = runtimes && runtimes[String(entity.id)];
-    const active = runtime && runtime.statuses && runtime.statuses[MOMENTUM_SINK_STATUS_ID];
-    const data = active && active.data;
-    const frame = data && data.frameVelocity;
-    if (!active || !Number.isFinite(active.expiresTick) || !(active.expiresTick > state.tick)
-      || !data || typeof data !== 'object'
-      || data.frameKind !== MOMENTUM_SINK_FRAME_KIND || data.frameReady !== true
-      || !frame || typeof frame !== 'object'
-      || !Number.isFinite(frame.x) || !Number.isFinite(frame.z)) return null;
-    return active;
-  },
-
-  _writeMomentumSinkInput(entity, active) {
-    const input = this._momentumSinkInputScratch;
-    const data = active.data;
-    const playerState = this.state.player;
-    input.targetPosition = entity.pos;
-    input.targetVelocity = entity.vel;
-    input.frameVelocity = data.frameVelocity;
-    input.frameReady = data.frameReady === true;
-    input.radius = entity.radius;
-    input.motionReduce = !!(this.state.settings && this.state.settings.video
-      && this.state.settings.video.motionReduce);
-    input.flashReduce = !!(
-      (this.state.settings && this.state.settings.video && this.state.settings.video.flashReduce)
-      || (this.state.settings && this.state.settings.accessibility
-        && this.state.settings.accessibility.flashReduce)
-    );
-    input.playerCaused = active.attackerId === this.state.playerId;
-    input.targetRelevant = !!playerState && entity.id === playerState.targetId;
-    return input;
-  },
-
-  _collectMomentumSinkCandidates() {
-    const state = this.state;
-    const runtimes = state && state.combat && state.combat.entities;
-    if (!runtimes || typeof runtimes !== 'object') {
-      this._momentumSinkCandidateCount = 0;
-      return 0;
-    }
-    const entities = state.entities;
-    const getEntity = entities && typeof entities.get === 'function'
-      ? (id) => entities.get(id) || entities.get(Number(id))
-      : null;
-    if (!getEntity) {
-      this._momentumSinkCandidateCount = 0;
-      return 0;
-    }
-    const candidates = this._momentumSinkCandidates;
-    const statuses = this._momentumSinkCandidateStatuses;
-    const priorities = this._momentumSinkCandidatePriorities;
-    const plan = this._momentumSinkPlanScratch;
-    let count = 0;
-    for (const id in runtimes) {
-      const rt = runtimes[id];
-      if (!rt || !rt.statuses || !rt.statuses[MOMENTUM_SINK_STATUS_ID]) continue;
-      const entity = getEntity(id);
-      const active = this._momentumSinkStatusFor(entity);
-      if (!active) continue;
-      resolveMomentumSinkVfxPlan(plan, this._writeMomentumSinkInput(entity, active));
-      if (!plan.active) continue;
-      const priority = plan.admissionPriority;
-      let insertAt = 0;
-      // Strict greater-than preserves entity-list order for equal-priority candidates.
-      while (insertAt < count && priority <= priorities[insertAt]) insertAt++;
-      if (count >= MOMENTUM_SINK_VFX_TARGET_CAPACITY
-        && insertAt >= MOMENTUM_SINK_VFX_TARGET_CAPACITY) continue;
-      const nextCount = Math.min(count + 1, MOMENTUM_SINK_VFX_TARGET_CAPACITY);
-      for (let index = nextCount - 1; index > insertAt; index--) {
-        candidates[index] = candidates[index - 1];
-        statuses[index] = statuses[index - 1];
-        priorities[index] = priorities[index - 1];
-      }
-      candidates[insertAt] = entity;
-      statuses[insertAt] = active;
-      priorities[insertAt] = priority;
-      count = nextCount;
-    }
-    this._momentumSinkCandidateCount = count;
-    return count;
   },
 
   _ensureStatusMatterVfx() {
@@ -11842,26 +11670,19 @@ export const vfx = {
       && pendingSeq === this._momentumSinkQuietSeq) {
       return 0;
     }
-    const count = this._collectMomentumSinkCandidates();
+    const sinks = this._momentumSinks;
+    const count = sinks.collect(this.state);
     let emittedTargets = 0;
-    for (let index = 0; index < count; index++) {
-      const entity = this._momentumSinkCandidates[index];
-      const active = this._momentumSinkCandidateStatuses[index];
-      const plan = resolveMomentumSinkVfxPlan(
-        this._momentumSinkPlanScratch,
-        this._writeMomentumSinkInput(entity, active),
-      );
-      if (plan.active && this._ensureStatusMatterVfx()?.touchMomentum(entity, active, plan, this.state)) emittedTargets++;
-      // Do not retain removed world entities or restored status records between cadence pulls.
-      this._momentumSinkCandidates[index] = null;
-      this._momentumSinkCandidateStatuses[index] = null;
+    try {
+      const matter = count ? this._ensureStatusMatterVfx() : null;
+      for (let i = 0; i < sinks.count; i++) {
+        const row = sinks.rows[i];
+        if (matter?.touchMomentum(row.entity, row.status, row, this.state)) emittedTargets++;
+      }
+    } finally {
+      // No presentation seat may retain a body or combat record across restores.
+      sinks.clear();
     }
-    this._momentumSinkCandidateCount = 0;
-    const input = this._momentumSinkInputScratch;
-    input.targetPosition = null;
-    input.targetVelocity = null;
-    input.frameVelocity = null;
-    input.frameReady = false;
     if (count === 0 && pendingSeq != null) {
       this._momentumSinkQuietEmpty = true;
       this._momentumSinkQuietSeq = pendingSeq;
