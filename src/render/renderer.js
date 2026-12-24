@@ -148,7 +148,6 @@ import { rendererCoordinates } from './rendererCoordinates.js';
 import * as parallaxLayers from './parallaxLayers.js';
 import * as farPlaneLife from './farPlaneLife.js';
 import {
-  easeSectorTransition,
   SECTOR_VISUAL_TRANSITION_SECONDS,
 } from './sectorVisualTransition.js';
 import {
@@ -180,7 +179,7 @@ import {
   scenePipelineReadinessBatchOpen,
   warmScenePipelinesForRenderTarget,
 } from './pipelineReadiness.js';
-import { resolveAuthoredSectorPost, resolveEffectiveSectorPost } from './post/postPresentation.js';
+import { createSectorPostTransition, rendererSectorPost } from './rendererSectorPost.js';
 import { SpaceRenderGraph } from './post/spaceRenderGraph.js';
 import { createDrawCensus, isDrawCensusQueryArmed } from './frameStats.js';
 import {
@@ -376,7 +375,6 @@ import {
 } from './precompile.js';
 import {
   detectGpu,
-  DEFAULT_QUALITY_PRESET,
   softwareRendererEmergencyProfile,
   exposedWithVideoBrightness,
   normalizeWorldResolution,
@@ -1176,13 +1174,6 @@ function isDebugRuntime() {
 const SF_DEBUG = isDebugRuntime();
 
 const RUNTIME_MESH_BUILD_BUDGET = 8;
-// detectGpu's INTEGRATED_RE misses two real-world shapes that then classify as 'discrete':
-// AMD's integrated branding ("AMD Radeon(TM) Graphics" — the (TM) suffix is AMD's iGPU
-// convention) and unidentified wrappers ("WebKit WebGL"). The MSAA eligibility screen refuses
-// both instead of reclassifying the game-wide tier — detectGpu's verdict also drives
-// pixel-ratio caps and dyn-res floors, which this unit must not retune.
-const POST_MSAA_UNSAFE_RENDERER_RE = /\(tm\)|webkit webgl/i;
-
 // entityVisualCullRadius + drawnCullRadiusForMesh live in ./visualCullRadius.js so the
 // partsLibrary glass mirror measures the same envelope the renderer does.
 export { entityVisualCullRadius };
@@ -6673,7 +6664,6 @@ export function disposeRendererOwnedResources(owner, options = {}) {
   owner._sectorPaletteTarget = null;
   owner._sectorLightingTarget = null;
   owner._sectorPost = null;
-  owner._sectorPostTarget = null;
   owner._sectorPostTransition = null;
   owner._keyLight = null;
   owner._activeShadowCamera = null;
@@ -7863,7 +7853,6 @@ export const render = {
             // call onResize(), whose space-background rebuild disposed the complete old-context graph
             // after the NEW context was active. Canvas dimensions/settings did not change, so retain
             // the full-quality background graph and let THREE re-upload it like every other root.
-            this._invalidatePostOptionsCache();
             this._syncPostOptions(true);
             if (this._assetResidency) {
               const rosterKeys = [];
@@ -8305,45 +8294,7 @@ export const render = {
     this._sectorPaletteTarget = corePalette;
     this._sectorLightingTarget = null; // no authored rig applied yet; see _beginSectorPaletteTransition
     this._sectorPost = null;           // authored per-sector grade; see setSectorPostProfile
-    this._sectorPostTarget = null;
-    this._sectorPostApplied = false;
-    this._sectorPostTransition = {
-      active: false,
-      elapsed: SECTOR_VISUAL_TRANSITION_SECONDS,
-      targetProfile: null,
-      startExposure: 1,
-      targetExposure: 1,
-      startBloomStrength: 0,
-      targetBloomStrength: 0,
-      startBloomThreshold: 1,
-      targetBloomThreshold: 1,
-      startNorm: null,
-      targetNorm: null,
-      options: {
-        bloom: true,
-        bloomStrength: 0,
-        strength: 0,
-        threshold: 1,
-        bloomThreshold: 1,
-        exposure: 1,
-        acesToneMapping: true,
-        grade: 0,
-        vignette: 0,
-        toe: 0,
-        grain: 0,
-      },
-      graphOptions: {
-        bloom: true,
-        bloomStrength: 0,
-        bloomThreshold: 1,
-        exposure: 1,
-        acesToneMapping: true,
-        grade: 0,
-        vignette: 0,
-        toe: 0,
-        grain: 0,
-      },
-    };
+    this._sectorPostTransition = createSectorPostTransition();
     state.render.sectorPalette = corePalette;
     this._keyLight = key; // retained while disabled so current→max→current can reconcile live
     this._shadowSettingOn = shadowsOn;
@@ -16949,245 +16900,7 @@ export const render = {
     schedule(() => { void step(); }, 0);
   },
 
-  _normalizePostVideo(vd = {}) {
-    return resolveEffectiveSectorPost(vd);
-  },
-
-  // Budget quality presets are sized for integrated-class silicon: they shed the optional
-  // full-screen post terms (geometry MSAA, film grain) that the medium/high picture carries.
-  _budgetPostQualityPreset() {
-    const video = (this.state && this.state.settings && this.state.settings.video) || {};
-    const preset = typeof video.qualityPreset === 'string'
-      ? video.qualityPreset
-      : DEFAULT_QUALITY_PRESET;
-    // low/integrated/igpu60 are budgeted FOR integrated-class silicon.
-    return preset === 'low' || preset === 'integrated' || preset === 'igpu60';
-  },
-
-  // Only High on eligible discrete hardware requests MSAA. The target owner proves the
-  // framebuffer and keeps FXAA if that proof fails.
-  _resolvePostSceneSamples() {
-    if (this.state?.settings?.video?.qualityPreset !== 'high') return 0;
-    const gpu = this.state && this.state.render && this.state.render.gpu;
-    // SwiftShader/llvmpipe (or an undetected tier) never pays the multisample resolve.
-    if (!gpu || gpu.software === true || gpu.tier !== 'discrete') return 0;
-    // Second screen for detectGpu's known integrated/unknown shapes that leak into the
-    // 'discrete' class (see POST_MSAA_UNSAFE_RENDERER_RE above).
-    if (POST_MSAA_UNSAFE_RENDERER_RE.test(gpu.renderer || '')) return 0;
-    return 4;
-  },
-
-  _resolvePostPackedHdr() {
-    const tier = this.state?.render?.gpu?.tier;
-    const preset = this.state?.settings?.video?.qualityPreset;
-    return (tier === 'integrated' || tier === 'software') && preset !== 'high' ? 'all' : 'off';
-  },
-
-  _postOptionsSignature(norm, video = {}, sceneSamples = 0) {
-    return [
-      norm.bloom === false ? 0 : 1,
-      norm.bloomStrength.toFixed(4),
-      norm.bloomThreshold.toFixed(4),
-      // Brightness-adjusted exposure: a brightness-only change must miss the cache or the slider is a no-op.
-      exposedWithVideoBrightness(norm.exposure, video).toFixed(4),
-      norm.acesToneMapping ? 1 : 0,
-      // Must participate in the cache key, or a sector that changes the grade is a silent no-op.
-      typeof norm.grade === 'number' ? norm.grade.toFixed(4) : '',
-      typeof norm.vignette === 'number' ? norm.vignette.toFixed(4) : '',
-      typeof norm.toe === 'number' ? norm.toe.toFixed(4) : '',
-      typeof norm.grain === 'number' ? norm.grain.toFixed(4) : '',
-      norm.postFx === false ? 0 : 1,
-      norm.sharpen === true ? 1 : 0,
-      Number.isFinite(norm.bloomLevels) ? (norm.bloomLevels | 0) : 2,
-      // Preset switches can move MSAA without touching bloomLevels (medium→igpu60 keeps 2), so
-      // the resolved sample count must participate or the cache would serve the stale routing.
-      Number.isFinite(sceneSamples) ? (sceneSamples | 0) : 0,
-      video.qualityPreset,
-      video.ao === false ? 0 : 1,
-    ].join('|');
-  },
-
-  _invalidatePostOptionsCache() {
-    this._postOptionsSig = null;
-  },
-
-  // The authored per-sector grade (sectorVisualProfiles `post`) MODULATES the player's video
-  // settings rather than replacing them: the slider still means what the player set, the sector
-  // decides how much bloom that sector's material palette can carry and where its black floor sits.
-  // These fields existed in five sector profiles with zero consumers before this.
-  _applySectorPost(norm, postProfile = this._sectorPost) {
-    return resolveAuthoredSectorPost(norm, postProfile, this._budgetPostQualityPreset());
-  },
-
-  setSectorPostProfile(post) {
-    const next = post || null;
-    if (this._sectorPostApplied && next === this._sectorPostTarget) return;
-    const wasApplied = this._sectorPostApplied;
-    const video = (this.state && this.state.settings && this.state.settings.video) || {};
-    const videoNorm = this._normalizePostVideo(video);
-    const activeTransition = this._sectorPostTransition && this._sectorPostTransition.active
-      ? this._sectorPostTransition.options
-      : null;
-    const startNorm = activeTransition
-      ? {
-        bloom: activeTransition.bloom,
-        bloomStrength: activeTransition.bloomStrength,
-        bloomThreshold: activeTransition.bloomThreshold,
-        exposure: activeTransition.exposure,
-        acesToneMapping: activeTransition.acesToneMapping,
-        grade: activeTransition.grade,
-        vignette: activeTransition.vignette,
-        toe: activeTransition.toe,
-        grain: activeTransition.grain,
-      }
-      : this._applySectorPost(videoNorm, this._sectorPost);
-    const targetNorm = this._applySectorPost(videoNorm, next);
-    this._sectorPostTarget = next;
-    this._sectorPostApplied = true;
-
-    // Boot/reset happens behind the loading screen. Apply its first authored profile directly so
-    // the first playable frame is already correct; live flight uses the same 1.5s seam as lighting.
-    if (!wasApplied || this.state.mode === 'loading') {
-      this._sectorPost = next;
-      this._sectorPostTransition.active = false;
-      this._sectorPostTransition.elapsed = SECTOR_VISUAL_TRANSITION_SECONDS;
-      this._invalidatePostOptionsCache();
-      this._syncPostOptions();
-      return;
-    }
-
-    const transition = this._sectorPostTransition;
-    // The current profile remains authoritative until the first interpolated frame is ready.
-    // This prevents the event handler itself from changing exposure/bloom on the crossing frame.
-    this._invalidatePostOptionsCache();
-    this._syncPostOptions();
-    transition.startNorm = startNorm;
-    transition.targetNorm = targetNorm;
-    transition.targetProfile = next;
-    transition.startExposure = startNorm.exposure;
-    transition.targetExposure = targetNorm.exposure;
-    transition.startBloomStrength = startNorm.bloomStrength;
-    transition.targetBloomStrength = targetNorm.bloomStrength;
-    transition.startBloomThreshold = startNorm.bloomThreshold;
-    transition.targetBloomThreshold = targetNorm.bloomThreshold;
-    transition.elapsed = 0;
-    transition.active = true;
-  },
-
-  _applySectorPostTransitionOptions(options) {
-    if (!options) return;
-    const transitionVideo = (this.state && this.state.settings && this.state.settings.video) || {};
-    const transitionExposure = exposedWithVideoBrightness(options.exposure, transitionVideo);
-    this._nocturne?.setExposureBase(transitionExposure);
-    options.exposure = transitionExposure;
-    if (this.renderer) {
-      this.renderer.toneMappingExposure = transitionExposure;
-    }
-    if (this._renderGraph) {
-      const graphOptions = this._sectorPostTransition.graphOptions;
-      graphOptions.bloom = options.bloom !== false;
-      graphOptions.bloomStrength = options.bloomStrength;
-      graphOptions.bloomThreshold = options.bloomThreshold;
-      graphOptions.exposure = options.exposure;
-      graphOptions.acesToneMapping = options.acesToneMapping;
-      graphOptions.grade = options.grade;
-      graphOptions.vignette = options.vignette;
-      graphOptions.toe = options.toe;
-      graphOptions.grain = options.grain;
-      this._renderGraph.setOptions(graphOptions);
-    }
-  },
-
-  _updateSectorPostTransition(frameDt) {
-    const transition = this._sectorPostTransition;
-    if (!transition || !transition.active) return;
-    // Do not switch the destination's final post settings before its GPU
-    // pictures and prepared traffic have taken ownership of the crossing.
-    if (this._crossingStock && this._crossingStock.sectorId === this.state.world?.currentSectorId) return;
-    transition.elapsed = Math.min(
-      SECTOR_VISUAL_TRANSITION_SECONDS,
-      transition.elapsed + (Number.isFinite(frameDt) ? Math.max(0, frameDt) : 0),
-    );
-    const rawT = SECTOR_VISUAL_TRANSITION_SECONDS > 0
-      ? transition.elapsed / SECTOR_VISUAL_TRANSITION_SECONDS
-      : 1;
-    const t = easeSectorTransition(rawT);
-    const start = transition.startNorm;
-    const target = transition.targetNorm;
-    const options = transition.options;
-    options.bloom = t < 1 ? start.bloom : target.bloom;
-    options.bloomStrength = transition.startBloomStrength
-      + (transition.targetBloomStrength - transition.startBloomStrength) * t;
-    options.strength = options.bloomStrength;
-    options.bloomThreshold = transition.startBloomThreshold
-      + (transition.targetBloomThreshold - transition.startBloomThreshold) * t;
-    options.threshold = options.bloomThreshold;
-    options.exposure = transition.startExposure
-      + (transition.targetExposure - transition.startExposure) * t;
-    options.acesToneMapping = t < 1 ? start.acesToneMapping : target.acesToneMapping;
-    options.grade = start.grade + (target.grade - start.grade) * t;
-    options.vignette = start.vignette + (target.vignette - start.vignette) * t;
-    options.toe = start.toe + (target.toe - start.toe) * t;
-    options.grain = start.grain + (target.grain - start.grain) * t;
-    this._applySectorPostTransitionOptions(options);
-
-    if (rawT >= 1) {
-      transition.active = false;
-      this._sectorPost = transition.targetProfile;
-      this._invalidatePostOptionsCache();
-      this._syncPostOptions();
-    }
-  },
-
-  _syncPostOptions(force = false) {
-    const vd = (this.state && this.state.settings && this.state.settings.video) || {};
-    const norm = this._applySectorPost(this._normalizePostVideo(vd));
-    const sceneSamples = this._resolvePostSceneSamples();
-    const packedHdr = this._resolvePostPackedHdr();
-    const compactBloom = !!this._foundrySet && vd.qualityPreset === 'low';
-    const sig = this._postOptionsSignature(norm, vd, sceneSamples)
-      + (compactBloom ? '|compact-bloom' : '')
-      + `|hdr-${packedHdr}`;
-    if (!force && this._postOptionsSig === sig) return;
-    this._postOptionsSig = sig;
-    const displayExposure = exposedWithVideoBrightness(norm.exposure, vd);
-    this._nocturne?.setExposureBase(displayExposure);
-    const postOpts = {
-      bloom: norm.bloom,
-      bloomStrength: norm.bloomStrength,
-      strength: norm.bloomStrength,
-      threshold: norm.bloomThreshold,
-      bloomThreshold: norm.bloomThreshold,
-      exposure: displayExposure,
-      acesToneMapping: norm.acesToneMapping,
-      bloomLevels: norm.bloomLevels,
-      compactBloom,
-      packedHdr,
-      sharpen: norm.sharpen === true,
-      grade: norm.grade,
-      vignette: norm.vignette,
-      toe: norm.toe,
-      grain: norm.grain ?? 0,
-      sceneSamples,
-    };
-    // Native presentation is reserved for a degraded post-processor fallback. Keep Three's exposure
-    // and tone mapper aligned so that exceptional route still degrades predictably.
-    if (this.renderer) {
-      this.renderer.toneMappingExposure = displayExposure;
-    }
-    if (this._renderGraph) {
-      const graphOpts = {
-        ...postOpts,
-        qualityPreset: vd.qualityPreset,
-        ao: vd.qualityPreset === 'high' && vd.ao !== false,
-        grain: norm.grain ?? 0,
-        // The graph's FXAA present gate mirrors bloom's: MSAA-eligible (High/discrete)
-        // routes skip FXAA because the scene samples already anti-alias the edges.
-        sceneSamples,
-      };
-      this._renderGraph.setOptions(graphOpts);
-    }
-  },
+  ...rendererSectorPost,
 
   _notePicturePresent(presentationFrame) {
     const renderState = this.state && this.state.render;
@@ -24277,40 +23990,17 @@ export const render = {
     return false;
   },
 
-  _worldGraphOptions(sectorPost = this._sectorPost) {
-    const video = this.state.settings.video || {};
-    const post = this._applySectorPost(this._normalizePostVideo(video), sectorPost);
-    return {
-      enabled: true,
-      ao: video.qualityPreset === 'high' && video.ao !== false,
-      qualityPreset: video.qualityPreset,
-      packedHdr: this._resolvePostPackedHdr(),
-      bloomLevels: post.bloomLevels,
-      compactBloom: !!this._foundrySet && video.qualityPreset === 'low',
-      sharpen: post.sharpen === true,
-      bloom: post.bloom !== false,
-      renderScale: this._frameExtent?.renderScale ?? 1,
-      bloomStrength: post.bloomStrength,
-      bloomThreshold: post.bloomThreshold,
-      exposure: post.exposure,
-      acesToneMapping: post.acesToneMapping,
-      grade: post.grade,
-      vignette: post.vignette,
-      toe: post.toe,
-      grain: post.grain ?? 0,
-      sceneSamples: this._resolvePostSceneSamples(),
-    };
-  },
-
   // Allocate the single flight post graph for this renderer generation.
   _ensureRenderGraph() {
     if (this._renderGraph) return true;
     if (this._renderGraphUnavailable) return false;
     try {
       const extent = this._frameExtent;
+      const options = this._worldGraphOptions();
       this._renderGraph = new SpaceRenderGraph(this.renderer, {
-        sceneSamples: this._resolvePostSceneSamples(),
-        ...this._worldGraphOptions(),
+        enabled: true,
+        renderScale: extent?.renderScale ?? 1,
+        ...options,
         drawCensus: this._drawCensus,
         readSlowTimeMask: this._readSlowTimeMask,
       });
@@ -24326,7 +24016,7 @@ export const render = {
       this.state.render.renderGraph = this._renderGraph;
       this.state.render.renderGraphUnavailable = false;
       this._renderGraphFallbackReason = null;
-      this._syncPostOptions(true);
+      this._syncPostOptions(true, options);
       this._nocturne?.attachPost(this._renderGraph);
       return true;
     } catch (err) {
