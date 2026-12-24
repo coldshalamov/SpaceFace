@@ -205,6 +205,31 @@ function createBatchIO(X) {
     return hit !== 0;
   }
 
+  function translationInto(world, handle, out) {
+    return readVectorInto(rbTranslation(rawBodySetPtr(world), handle) >>> 0, out);
+  }
+
+  // One immutable shape and rotation for a whole fracture search. This is the
+  // same signed separation test as Collider.contactShape, without materializing
+  // a pair of witness points and normals at each blocked position.
+  function ballProbe(world, radius) {
+    const set = world.colliders?.raw?.__wbg_ptr;
+    if (!set || !X.rawshape_ball || !X.rawcolliderset_coContactShape || !X.rawshapecontact_distance
+      || !X.__wbg_rawshapecontact_free || !X.__wbg_rawshape_free) return null;
+    const shape = X.rawshape_ball(radius) >>> 0;
+    const rotation = X.rawrotation_new(0, 0, 0, 1) >>> 0;
+    return {
+      touches(collider, at) {
+        setScratch(at.x, at.y, at.z);
+        const hit = X.rawcolliderset_coContactShape(set, collider.handle, shape, scratch, rotation, 0) >>> 0;
+        if (!hit) return false;
+        try { return X.rawshapecontact_distance(hit) <= 0; }
+        finally { X.__wbg_rawshapecontact_free(hit, 0); }
+      },
+      free() { rotFree(rotation, 0); X.__wbg_rawshape_free(shape, 0); },
+    };
+  }
+
   function velocityAtPoint(world, handle, at, out) {
     setScratch(at.x, at.y, at.z);
     const p = X.rawrigidbodyset_rbVelocityAtPoint(rawBodySetPtr(world), handle, scratch) >>> 0;
@@ -341,7 +366,7 @@ function createBatchIO(X) {
     X.rawrigidbodyset_rbSetNextKinematicRotation(rawBodySetPtr(world), handle, q.x, q.y, q.z, q.w);
   }
   return Object.freeze({ readPlanar, readRow, writePlanar, addPlaneForce, addYawTorque, impulse, velocityAtPoint,
-    maxForceDirection, queryPair, sweepHits, nextTranslation, nextRotation, direct, scratchPtr: scratch });
+    maxForceDirection, queryPair, sweepHits, translationInto, ballProbe, nextTranslation, nextRotation, direct, scratchPtr: scratch });
 }
 
 // Allocate one vector and one rotation, compare the payload read from memory against the raw

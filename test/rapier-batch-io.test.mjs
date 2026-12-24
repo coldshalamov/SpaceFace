@@ -373,3 +373,20 @@ test('swept wake predicate agrees with full Rapier casts on a hit, a miss and a 
     }
   } finally { world.free(); }
 });
+
+test('fracture probe keeps exact native separation with one reusable shape', () => {
+  const { world, bodies } = buildWorld(7, 12);
+  const io = rapierBatchIOFor(world), probe = io.ballProbe(world, 1.75);
+  const shape = new R.Ball(1.75), rotation = { x: 0, y: 0, z: 0, w: 1 };
+  try {
+    for (const body of bodies) {
+      const c = body.collider(0);
+      const pos = io.translationInto(world, body.handle, {});
+      assert.deepEqual(pos, { ...body.translation() });
+      for (const offset of [0, 1.75, 2.5, 8]) {
+        const at = { ...pos, x: pos.x + offset };
+        assert.equal(probe.touches(c, at), c.contactShape(shape, at, rotation, 0)?.distance <= 0);
+      }
+    }
+  } finally { probe.free(); world.free(); }
+});

@@ -12,22 +12,27 @@ export function articulatedColliderRadius(rec) {
 function measureColliderRadius(rec) {
   let bound = 0;
   for (const collider of rec.colliders) {
-    const shape = collider.shape;
-    let radius = Infinity;
-    if (shape.halfExtents) {
-      const h = shape.halfExtents;
-      radius = Math.hypot(h.x, h.y, h.z);
-    } else if (Number.isFinite(shape.radius)) {
-      radius = shape.radius + (Number.isFinite(shape.halfHeight) ? shape.halfHeight : 0);
-    } else if (shape.vertices?.length >= 3) {
-      radius = 0;
-      for (let i = 0; i + 2 < shape.vertices.length; i += 3) {
-        radius = Math.max(radius, Math.hypot(shape.vertices[i], shape.vertices[i + 1], shape.vertices[i + 2]));
-      }
-    }
-    radius += Number.isFinite(shape.borderRadius) ? shape.borderRadius : 0;
-    const offset = collider.translationWrtParent();
-    bound = Math.max(bound, Math.hypot(offset.x, offset.y, offset.z) + radius);
+    bound = Math.max(bound, colliderOuterReach(collider, collider.shape));
   }
   return (rec.collectorSweepRadius = bound + 1e-4);
+}
+
+// A destructive edit may change native dimensions before its JS shape cache
+// refreshes. The clearance caller supplies a fresh shape in that case.
+export function colliderOuterReach(collider, shape) {
+  let radius = Infinity;
+  if (shape.halfExtents) {
+    const h = shape.halfExtents;
+    radius = Math.hypot(h.x, h.y, h.z);
+  } else if (Number.isFinite(shape.radius)) {
+    radius = shape.radius + (Number.isFinite(shape.halfHeight) ? shape.halfHeight : 0);
+  } else if (shape.vertices?.length >= 3) {
+    radius = 0;
+    for (let i = 0; i + 2 < shape.vertices.length; i += 3) {
+      radius = Math.max(radius, Math.hypot(shape.vertices[i], shape.vertices[i + 1], shape.vertices[i + 2]));
+    }
+  }
+  radius += Number.isFinite(shape.borderRadius) ? shape.borderRadius : 0;
+  const offset = collider.translationWrtParent();
+  return Math.hypot(offset.x, offset.y, offset.z) + radius;
 }
