@@ -87,8 +87,7 @@ export function hasSurfaceRow(leaf) {
 const packRgb = (r, g, b) => Math.round(r * 255) * 65536 + Math.round(g * 255) * 256 + Math.round(b * 255);
 const PLAIN_ACCENT = packRgb(1, 1, 1);
 const accentRows = new WeakMap();
-function accentRgb(source) {
-  const layout = source.userData.spacefaceHullLayout;
+function accentRgb(layout) {
   if (!layout) return PLAIN_ACCENT;
   const text = layout.accent || '#ffffff';
   let hit = accentRows.get(layout);
@@ -112,11 +111,13 @@ export function writeSurface(values, slot, row) {
   const b = light.b * gain + (hit?.b || 0);
   const rim = row.leaf.userData.powerPlowRim || 0;
   const frost = row.actor.root.userData.cryoFrost || 0;
-  const accent = accentRgb(m);
-  const phase = surfacePhase(m, row.actor.id);
-  const wear = m.userData.spacefaceHullWear?.strength || 0;
+  const data = m.userData;
+  const layout = data.spacefaceHullLayout;
+  const accent = accentRgb(layout);
+  const phase = (data.spacefaceLampChannel ? lampPhase(row, m, data) : null) ?? layout?.strength ?? 0;
+  const wear = data.spacefaceHullWear?.strength || 0;
   const seam = hit?.seam || 0;
-  const kind = (m.userData.spacefaceHullLayout?.kind || 0) + seam;
+  const kind = (layout?.kind || 0) + seam;
   const seamX = seam ? hit.seamX : 0;
   const seamZ = seam ? hit.seamZ : 0;
   const strike = hit?.power > 0 ? packStrike(hit.tone, hit.reach, hit.power) : 0;
@@ -166,22 +167,14 @@ export function setSurfaceFlash(leaf, flash) {
   return true;
 }
 
-// Lamp phase and deck layout belong to disjoint material families. The phase
-// rides the instance finish row (vBodyFinish.w) so rows whose source trim
-// materials share one carrier still keep their own phase and lamp channel.
-// Memoised per source material, validated on every input the value depends
-// on (phase key, lamp channel, layout object and its strength): a recompile
-// of the same actor reuses the phase instead of rehashing the same binding.
-const surfacePhases = new WeakMap();
-export function surfacePhase(source, actorId) {
-  const layout = source?.userData?.spacefaceHullLayout;
-  const phaseKey = source?.userData?.spacefaceSharedAsset ? actorId : source?.uuid;
-  const channel = source?.userData?.spacefaceLampChannel;
-  const strength = layout?.strength;
-  const hit = source ? surfacePhases.get(source) : undefined;
-  if (hit && hit.phaseKey === phaseKey && hit.channel === channel
-      && hit.layout === layout && hit.strength === strength) return hit.value;
-  const value = instanceLampPhase(source, phaseKey) ?? strength ?? 0;
-  if (source) surfacePhases.set(source, { phaseKey, channel, layout, strength, value });
-  return value;
+// A shared trim has one material but a different phase per actor. Keep it
+// with the seat so adjacent ships never evict each other's lamp timings.
+function lampPhase(row, source, data) {
+  const key = data.spacefaceSharedAsset ? row.actor.id ?? source.uuid : source.uuid;
+  if (row.lampChannel !== data.spacefaceLampChannel || row.lampKey !== key) {
+    row.lampChannel = data.spacefaceLampChannel;
+    row.lampKey = key;
+    row.lampPhase = instanceLampPhase(source, key);
+  }
+  return row.lampPhase;
 }

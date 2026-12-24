@@ -1293,7 +1293,7 @@ const SHIP_AUX_SHIELD_COLOR = 1;
 const SHIP_AUX_SHIELD_FLASH = 2;
 const SHIP_AUX_SHIELD_BASE = 3;
 const SHIP_AUX_SHIELD_HIT0 = 4;
-const SHIELD_HIT_SCRATCH = new Float32Array(SHIELD_HIT_SLOTS * 4);
+const EMPTY_SHIELD_HITS = new Float32Array(SHIELD_HIT_SLOTS * 4);
 const SHIP_AUX_NAV_MATRIX = 0;
 const SHIP_AUX_NAV_COLOR = 1;
 const SHIP_AUX_NAV_GEOMETRY = new THREE.SphereGeometry(0.025, 8, 6);
@@ -6875,7 +6875,8 @@ export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && 
       if (sceneTruthArmed) bubble.userData.sceneTruthShieldInstance = -1;
       const uniforms = bubble.material && bubble.material.uniforms;
       const flash = uniforms && uniforms.uFlash ? uniforms.uFlash.value || 0 : 0;
-      if (shouldPresentShieldBubble(entity.shield, flash, hasShieldContact(entity.id))) {
+      const contacts = readShieldContacts(entity.id);
+      if (shouldPresentShieldBubble(entity.shield, flash, !!contacts)) {
         if (pool.deferGrowth !== true) {
           ensureShieldAuxCapacity(pool.shield, shieldCount + 1, pool.scene, shieldCount);
         }
@@ -6904,8 +6905,7 @@ export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && 
             baseAttr, shieldIndex, uniforms && uniforms.uBase ? uniforms.uBase.value || 0.0 : 0.0,
             pool.shield.dynamicBufferOwner, SHIP_AUX_SHIELD_BASE,
           )) shieldBaseDirty = true;
-          const hits = readShieldContacts(entity.id, SHIELD_HIT_SCRATCH) || SHIELD_HIT_SCRATCH;
-          if (!hits) SHIELD_HIT_SCRATCH.fill(0);
+          const hits = contacts || EMPTY_SHIELD_HITS;
           for (let hit = 0; hit < SHIELD_HIT_SLOTS; hit++) {
             const hitAttr = shieldAttrs.hits[hit];
             const o = hit * 4;
@@ -6922,9 +6922,9 @@ export function syncShipAuxPools(pool, frameOrEntities, meshes, state = pool && 
     const sources = getPooledNavLightSources(root);
     for (const source of sources) {
       source.visible = false;
-      source.updateWorldMatrix(true, false);
       const sourceCount = Math.max(0, source.count || 0);
       if (!sourceCount) continue;
+      source.updateWorldMatrix(true, false);
       if (pool.deferGrowth !== true) {
         ensureNavLightAuxCapacity(pool.nav, navCount + sourceCount, pool.scene, navCount);
       }
@@ -6994,7 +6994,10 @@ function writeInstanceMatrixIfChanged(mesh, index, matrix, dynamicBufferOwner = 
   if (!target || !source) return false;
   const offset = index * 16;
   for (let i = 0; i < 16; i++) {
-    if (Math.abs(target[offset + i] - source[i]) > epsilon) {
+    // At travel distances a static translation can round by much more
+    // than epsilon. Only publish a change the float32 carrier can store.
+    const previous = target[offset + i];
+    if (Math.abs(previous - source[i]) > epsilon && previous !== Math.fround(source[i])) {
       assertDynamicBufferOwnerWritable(dynamicBufferOwner);
       markDynamicBufferItems(dynamicBufferOwner, bindingIndex, index);
       mesh.setMatrixAt(index, matrix);

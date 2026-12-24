@@ -7,10 +7,13 @@ import {
   unregisterDynamicBufferOwner,
 } from '../src/render/dynamicBufferRanges.js';
 import { createShipAuxPool, syncShipAuxPools } from '../src/render/renderer.js';
+import { addShieldContact, clearShieldContacts } from '../src/render/weapons/shieldContacts.js';
 
 function createShipFixture(id) {
   const root = new THREE.Group();
-  root.position.set(id * 3, 0, id * -2);
+  // Deliberately between two representable carrier translations: repeating
+  // this same world pose must not request a matrix upload every frame.
+  root.position.set(id * 300 + 0.1, 0, id * -200 - 0.1);
 
   const bubbleGeometry = new THREE.SphereGeometry(1, 6, 4);
   const bubbleMaterial = new THREE.ShaderMaterial({
@@ -24,6 +27,7 @@ function createShipFixture(id) {
   bubble.position.set(0.5, 0, 0.25);
   root.add(bubble);
   root.userData.shieldBubble = bubble;
+  addShieldContact(id, 1, 0, 0, 1);
 
   const navGeometry = new THREE.SphereGeometry(0.025, 4, 3);
   const navMaterial = new THREE.MeshStandardMaterial({
@@ -51,6 +55,7 @@ function createShipFixture(id) {
     bubble,
     nav,
     dispose() {
+      clearShieldContacts(id);
       bubbleGeometry.dispose();
       bubbleMaterial.dispose();
       navGeometry.dispose();

@@ -402,6 +402,10 @@ function drawable(row) {
       || !row.source.visible || row.source.transparent || row.source.transmission > 0
       || leaf.userData.spacefaceInstanceProxy || (!adopted && leaf.userData.asteroidInstanceAdopted)
       || leaf.userData.pipelinesPending || leaf.userData.geometryPending) return false;
+  // A hidden branch needs no pose, pulse or winding test. On re-entry the
+  // new seat forces a fresh matrix and finish even if the actor stood still.
+  const { parents, state } = actor.root.sfBody;
+  if (row.node !== 0 && (row.ordered || (state[parents[row.node]] & BODY_HIDDEN))) return false;
   // The flight matrix walk defers invisible leaves, including those hidden
   // by a carrier. Sample any turn first and finish only the deferred leaf.
   // Its parent already has the current world pose.
@@ -410,10 +414,7 @@ function drawable(row) {
   // Three chooses the winding once per draw. Mirrored or singular pieces
   // retain their own draw, including the frame a fracture changes parent.
   row.poseChanged = crowdPoseChanged(row);
-  if (row.poseChanged && !(leaf.matrixWorld.determinant() > 0)) return false;
-  // The matrix pass already knows what is hidden above each part.
-  const { parents, state } = actor.root.sfBody;
-  return row.node === 0 || (!row.ordered && (state[parents[row.node]] & BODY_HIDDEN) === 0);
+  return !row.poseChanged || leaf.matrixWorld.determinant() > 0;
 }
 
 const absent = Symbol('absent');
