@@ -2187,9 +2187,6 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         ...(killer ? { killerOccupantGeneration: killer.occupantGeneration ?? null } : {}),
       };
     }
-    if (COMMITTED_IMPACT_CUE_EVENTS.has(type)) {
-      receipt = snapshotCombatImpactCue(host.state, type, receipt);
-    }
     if (type === 'ai:telegraph' || (type === 'ai:doctrinePhase'
         && receipt?.doctrineId === 'detonator_run' && receipt?.phase === 'breakaway')) {
       receipt = snapshotDoctrineTell(host.state, receipt);
@@ -2216,6 +2213,11 @@ export function createSimHost({ onAsyncSaveReady, onOperationSlice, onStep, onFl
         host.unbridgeable.typed += projected.hits.typed;
       }
       return;
+    }
+    if (COMMITTED_IMPACT_CUE_EVENTS.has(type)) {
+      // Stamp aim offsets and the non-enumerable exit witness on the owned
+      // wire copy while the original contact and occupant are still live.
+      receipt = snapshotCombatImpactCue(host.state, type, receipt, projected.flat);
     }
     const event = {
       t: type,

@@ -58,9 +58,11 @@ function copyDamagePacket(packet) {
  * presentation records are immutable and intentionally retain their identity
  * for render-side receipt bookkeeping.
  */
-export function snapshotCombatImpactCue(state, kind, payload) {
+export function snapshotCombatImpactCue(state, kind, payload, projected = null) {
   if (!payload || typeof payload !== 'object') return payload;
-  const snapshot = {
+  // The worker bridge already copied every enumerable field, including the
+  // packet and all coordinates. Local listeners still need their own copy.
+  const snapshot = projected ?? {
     ...payload,
     pos: copyVector(payload.pos),
     approach: copyVector(payload.approach),
@@ -70,7 +72,7 @@ export function snapshotCombatImpactCue(state, kind, payload) {
   };
   const entryPoseExit = (payload.exitPoint ?? payload.receipt?.exitPoint)?.entryPoseExit;
   if (entryPoseExit) snapshot.entryPoseExit = entryPoseExit;
-  if (kind === 'projectile:hit') {
+  if (!projected && kind === 'projectile:hit') {
     if (payload.impulse) snapshot.impulse = copyVector(payload.impulse);
     if (payload.damagePacket) snapshot.damagePacket = copyDamagePacket(payload.damagePacket);
     if (payload.packet) snapshot.packet = copyDamagePacket(payload.packet);

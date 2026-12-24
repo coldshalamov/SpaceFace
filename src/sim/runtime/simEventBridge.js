@@ -172,58 +172,72 @@ function projectSurvivalWavePlan(raw) {
   };
 }
 
+// Build a diagnostic path only when a leaf rejects. A normal hit carries
+// many nested numbers and never needs a path string for any of them.
 export function flattenEventPayload(value, depth = 0, hits = null, path = '') {
+  const flat = flattenValue(value, depth, hits);
+  if (flat === REJECT && hits) hits.path = (path + (hits.path || '')).replace(/^\./, '') || '(root)';
+  return flat;
+}
+
+function flattenValue(value, depth, hits) {
   if (value === null || value === undefined) return value;
   const t = typeof value;
   if (t === 'number') return Number.isFinite(value) ? value : 0;
   if (t === 'string' || t === 'boolean' || t === 'bigint') return value;
+  if (t !== 'object') {
+    if (hits) { hits.typed++; hits.ctor = `typeof:${t}`; }
+    return REJECT;
+  }
+  return flattenObject(value, depth, hits);
+}
+
+function flattenObject(value, depth, hits) {
   if (isSimObjectRef(value)) return {
     entityRef: value.id,
     ...(Number.isSafeInteger(value.occupantGeneration) ? { occupantGeneration: value.occupantGeneration } : {}),
   };
-  if (t === 'object' && depth >= EVENT_BRIDGE_DEPTH) {
-    if (hits) { hits.depth += 1; hits.path = hits.path || path || '(root)'; }
+  if (depth >= EVENT_BRIDGE_DEPTH) {
+    if (hits) hits.depth++;
     return REJECT;
   }
   if (Array.isArray(value)) {
     const out = new Array(value.length);
     for (let i = 0; i < value.length; i++) {
-      const flat = flattenEventPayload(value[i], depth + 1, hits, `${path}[${i}]`);
-      if (flat === REJECT) return REJECT;
+      const flat = flattenValue(value[i], depth + 1, hits);
+      if (flat === REJECT) {
+        if (hits) hits.path = `[${i}]${hits.path || ''}`;
+        return REJECT;
+      }
       out[i] = flat;
     }
     return out;
   }
-  if (t === 'object') {
-    if (!isPlainObject(value)) {
-      // Vector-like leaf (THREE.Vector2/3/4 and friends): a non-plain object
-      // whose only keys are numeric x/y/z/w — project to plain coords. The
-      // semantic is a point/quat, which is cloneable.
-      const keys = Object.keys(value);
-      const veclike = keys.length >= 2 && keys.length <= 4
-        && keys.every((k) => (k === 'x' || k === 'y' || k === 'z' || k === 'w') && Number.isFinite(value[k]));
-      if (veclike) {
-        const v = {};
-        for (const k of keys) v[k] = value[k];
-        return v;
-      }
-      if (hits) {
-        hits.typed += 1;
-        hits.path = hits.path || path || '(root)';
-        hits.ctor = value.constructor && value.constructor.name || '(anonymous)';
-      }
+  if (!isPlainObject(value)) {
+    // Renderer and simulation vectors both expose their coordinates as own keys.
+    const keys = Object.keys(value);
+    if (keys.length >= 2 && keys.length <= 4
+        && keys.every(k => (k === 'x' || k === 'y' || k === 'z' || k === 'w') && Number.isFinite(value[k]))) {
+      const vector = {};
+      for (const k of keys) vector[k] = value[k];
+      return vector;
+    }
+    if (hits) {
+      hits.typed++;
+      hits.ctor = value.constructor && value.constructor.name || '(anonymous)';
+    }
+    return REJECT;
+  }
+  const out = {};
+  for (const key of Object.keys(value)) {
+    const flat = flattenValue(value[key], depth + 1, hits);
+    if (flat === REJECT) {
+      if (hits) hits.path = '.' + key + (hits.path || '');
       return REJECT;
     }
-    const out = {};
-    for (const key of Object.keys(value)) {
-      const flat = flattenEventPayload(value[key], depth + 1, hits, path ? `${path}.${key}` : key);
-      if (flat === REJECT) return REJECT;
-      out[key] = flat;
-    }
-    return out;
+    out[key] = flat;
   }
-  if (hits) { hits.typed += 1; hits.path = hits.path || path || '(root)'; hits.ctor = `typeof:${t}`; }
-  return REJECT;
+  return out;
 }
 
 // Per-type adapters for payloads outside the generic projection's shape.
