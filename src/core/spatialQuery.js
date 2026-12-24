@@ -628,20 +628,14 @@ function liveEntityForId(state, id) {
   return entity && entity.alive ? entity : null;
 }
 
-function candidateMatches(
-  entity,
-  entityType,
-  team,
-  eligible = null,
-  eligibleForRequest = null,
-  request = null,
-  state = null,
-) {
-  return !!(entity && entity.pos
-    && (entityType == null || entity.type === entityType)
-    && (team == null || entity.team === team)
-    && (!eligible || eligible(entity))
-    && (!eligibleForRequest || eligibleForRequest(entity, request, state)));
+function candidateMatches(entity, entityType, team) {
+  return entity?.pos && (entityType == null || entity.type === entityType)
+    && (team == null || entity.team === team);
+}
+
+function eligibleCandidate(entity, eligible, eligibleForRequest, request, state) {
+  return (!eligible || eligible(entity))
+    && (!eligibleForRequest || eligibleForRequest(entity, request, state));
 }
 
 function considerNearest(state, request, id, entityType, team, eligible, eligibleForRequest, diagnostics = null) {
@@ -651,7 +645,7 @@ function considerNearest(state, request, id, entityType, team, eligible, eligibl
 
   const entity = liveEntityForId(state, id);
   if (entity && !entity.collides && diagnostics) diagnostics.exceptionalCandidates++;
-  if (!candidateMatches(entity, entityType, team, eligible, eligibleForRequest, request, state)) return;
+  if (!candidateMatches(entity, entityType, team)) return;
   const dx = entity.pos.x - request.x;
   const dz = entity.pos.z - request.z;
   const distanceSq = dx * dx + dz * dz;
@@ -659,6 +653,8 @@ function considerNearest(state, request, id, entityType, team, eligible, eligibl
     request.resultId != null && distanceSq === request.bestDistanceSq
       && compareStableIds(id, request.resultId) < 0
   )) {
+    // Only a potential winner needs the observer's full hostility decision.
+    if (!eligibleCandidate(entity, eligible, eligibleForRequest, request, state)) return;
     request.bestDistanceSq = distanceSq;
     request.resultId = id;
   }
@@ -684,7 +680,8 @@ export function findNearestEntityIdFullScan(state, request, options = {}) {
   for (let index = 0; index < source.length; index++) {
     const sourceEntity = source[index];
     const entity = liveEntityForId(state, sourceEntity && sourceEntity.id);
-    if (!candidateMatches(entity, entityType, team, eligible, eligibleForRequest, request, state)
+    if (!candidateMatches(entity, entityType, team)
+      || !eligibleCandidate(entity, eligible, eligibleForRequest, request, state)
       || entity.id === request.sourceEntityId) continue;
     const dx = entity.pos.x - x;
     const dz = entity.pos.z - z;
@@ -705,7 +702,8 @@ export function findNearestEntityIdFullScan(state, request, options = {}) {
  * candidate arrays, and dedupe sets grow to a high-water mark and are then reused. Candidate object
  * references are cleared before execute() returns; callers retain only scalar request/result IDs.
  * `eligible` is a shared candidate gate; optional `eligibleForRequest(candidate, request, state)`
- * handles observer-specific filtering before nearest/tie selection. Do not retain the pooled request.
+ * handles observer-specific filtering before accepting a winner. Both must be pure predicates.
+ * Out-of-range and already outranked candidates may skip them. Do not retain the pooled request.
  */
 export function createNearestEntityQueryService(initialState, options = {}) {
   let state = initialState;

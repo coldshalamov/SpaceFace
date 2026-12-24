@@ -4669,7 +4669,7 @@ export const npcJobsRuntime = {
       // Threat → flee interrupt / clear → resume (kernel-owned; we only drive the hull). The
       // civilian flee reflex writes job phase, so it must not fight the controller either.
       if (!claimedBeforeAdvance && threatRequest && threatRequest.sourceEntityId === entity.id) {
-        this._reconcileThreatResult(entry, this._threatResultWithWantedPlayer(threatRequest));
+        this._reconcileThreatResult(entry, this._threatResultWithWantedPlayer(threatRequest), entity, jobId);
       }
 
       // Materialized advance: one tick of dt. lastAdvanceSimT tracks global time for re-entry math.
@@ -5859,10 +5859,10 @@ export const npcJobsRuntime = {
       if (hull && hull.pos) {
         const radiusSq = RESUME_RADIUS * RESUME_RADIUS;
         for (const candidate of this._threatCandidates()) {
-          if (!this._isJobThreat(candidate, hull) || !candidate.pos || candidate.id === hull.id) continue;
+          if (!candidate.pos || candidate.id === hull.id) continue;
           const dx = candidate.pos.x - hull.pos.x;
           const dz = candidate.pos.z - hull.pos.z;
-          if (dx * dx + dz * dz <= radiusSq) {
+          if (dx * dx + dz * dz <= radiusSq && this._isJobThreat(candidate, hull)) {
             entry.threatId = candidate.id;
             return false;
           }
@@ -6515,11 +6515,10 @@ export const npcJobsRuntime = {
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
       if (!e || e.alive === false || e.type !== 'ship' || e.team !== 1) continue;
-      if (!eligibleActiveHostile(e)) continue;
       if (!e.pos) continue;
       const dx = e.pos.x - pos.x;
       const dz = e.pos.z - pos.z;
-      if (dx * dx + dz * dz <= YARD_DISPATCH_HOT_WU * YARD_DISPATCH_HOT_WU) { list.length = 0; return true; }
+      if (dx * dx + dz * dz <= YARD_DISPATCH_HOT_WU * YARD_DISPATCH_HOT_WU && eligibleActiveHostile(e)) { list.length = 0; return true; }
     }
     list.length = 0;
     return false;
@@ -6930,17 +6929,13 @@ export const npcJobsRuntime = {
     } catch { /* advisory only */ }
   },
 
-  _reconcileThreatResult(entry, resultId) {
+  _reconcileThreatResult(entry, resultId, observer, jobId) {
     const job = entry.job;
     if (!job || job.corrupt || job.phase === NPC_JOB_PHASE.COMPLETE) return;
     const nearest = resultId != null && this.state.entities
       ? this.state.entities.get(resultId)
       : null;
-    const observer = entry.entityId != null && this.state.entities
-      ? this.state.entities.get(entry.entityId) : null;
-    const liveHostile = this._isJobThreat(nearest, observer)
-      ? nearest
-      : null;
+    const liveHostile = nearest && this._isJobThreat(nearest, observer) ? nearest : null;
     const now = finite(this.state && this.state.simTime, 0);
     const violenceActive = Number.isFinite(entry.violenceUntilSimT) && now < entry.violenceUntilSimT;
     if (job.phase === NPC_JOB_PHASE.FLEE) {
@@ -6960,9 +6955,7 @@ export const npcJobsRuntime = {
       entry.routeHold = null;
       resume(job);
       // INF-073: the threat is gone and the worker returns — acknowledge the rescue once.
-      for (const [jobId, candidate] of Object.entries(this._byId())) {
-        if (candidate === entry) { this._noteResumed(entry, jobId, 'threat_clear'); break; }
-      }
+      this._noteResumed(entry, jobId, 'threat_clear');
       entry.threatId = null;
       this._clearViolenceStamp(entry);
       return;
@@ -6983,38 +6976,27 @@ export const npcJobsRuntime = {
     return !!(observer && observer.team === 2 && entity.team === 1 && eligibleActiveHostile(entity));
   },
 
-  /**
-   * Live ship candidates for the threat scans, rebuilt at most once per tick per
-   * index version. `_isJobThreat` only ever returns true for ships, so walking
-   * the full `entities.values()` (rocks, wrecks, payloads) per call multiplied
-   * the resume/threat checks by an order of magnitude for nothing.
-   */
+  // Keep list-order ties. A deleted/recycled map slot can still appear in
+  // the broadphase lane, so only retain exact live occupants.
   _threatCandidates() {
-    const state = this.state;
-    const index = state && state.entityIndex;
-    const entities = state && state.entities;
-    const indexVersion = index && Number.isFinite(index.version) ? index.version : null;
-    const tick = Number.isSafeInteger(state && state.tick) ? state.tick : null;
-    const cache = this._threatCandidateCache;
-    if (cache && cache.tick === tick && cache.indexVersion === indexVersion) return cache.list;
-    const indexed = entityIndexReady(state)
-      && (Array.isArray(index.ships) || Array.isArray(index.shipLike));
-    const order = Array.isArray(state.entityList) ? 'list' : 'map';
-    const source = queryLane(state, 'ships', this._threatShipScratch || (this._threatShipScratch = []), order);
-    const list = [];
-    for (let i = 0; i < source.length; i++) {
-      const entity = source[i];
+    const state = this.state, index = state.entityIndex, entities = state.entities;
+    const version = entityIndexReady(state) && Number.isFinite(index.version) ? index.version : null;
+    const cache = this._threatCandidateCache || (this._threatCandidateCache = { list: [] });
+    if (version != null && cache.index === index && cache.version === version
+      && cache.entities === entities && cache.tick === state.tick) return cache.list;
+    const list = queryLane(state, 'ships', cache.list, Array.isArray(state.entityList) ? 'list' : 'map');
+    let count = 0;
+    for (let i = 0; i < list.length; i++) {
+      const entity = list[i];
       if (!entity || entity.alive === false || entity.type !== 'ship') continue;
-      // The index lanes track entityList, which a raw `entities.delete()` does not prune:
-      // the removed ship can linger here with `alive` still true where the old map scan
-      // could not see it. Membership must come from the map, not the lane row.
       if (entities && typeof entities.get === 'function' && entities.get(entity.id) !== entity) continue;
-      list.push(entity);
+      list[count++] = entity;
     }
-    source.length = 0;
-    // Without an index version there is no cheap membership signal — keep the
-    // legacy fresh-scan semantics rather than hide a mid-tick spawn or map delete.
-    if (indexed && indexVersion != null) this._threatCandidateCache = { tick, indexVersion, list };
+    list.length = count;
+    cache.index = index;
+    cache.version = version;
+    cache.entities = entities;
+    cache.tick = state.tick;
     return list;
   },
 
@@ -7035,56 +7017,35 @@ export const npcJobsRuntime = {
     const hull = entry.entityId != null && this.state.entities
       ? this.state.entities.get(entry.entityId)
       : null;
-    const docked = this._stopContestedBy(wp.pos, hull);
-    if (docked) return docked;
-    // The dock is clear but the lane to it may not be: a hostile sitting on the leg this
-    // hull must transit is the same ambush with a longer fuse. Resuming anyway is sailing
-    // straight into the corridor the pirates already hold — the prior stop is the fallback.
-    if (hull && hull.pos) return this._legContestedBy(hull.pos, wp.pos, hull);
-    return null;
+    return this._stopContestedBy(wp.pos, hull, hull?.pos);
   },
 
-  /**
-   * The nearest live job threat lying within the route-guard band of the leg a hull would
-   * resume along, or null when the corridor is clear. Guard-ring semantics match the dock
-   * check: a pirate within the ring of the transit line IS the trap, wherever on it it sits.
-   */
-  _legContestedBy(from, to, observer = null) {
-    if (!from || !to || !this.state.entities) return null;
-    const lx = to.x - from.x;
-    const lz = to.z - from.z;
+  // Rank both hazards in one pass. A hostile at the stop always wins
+  // over one along the incoming leg. An exact tie keeps the last hull
+  // in list order, as in the original two inclusive distance scans.
+  _stopContestedBy(stop, observer = null, from = null) {
+    if (!stop || !this.state.entities) return null;
+    const lx = from ? stop.x - from.x : 0, lz = from ? stop.z - from.z : 0;
     const len2 = lx * lx + lz * lz;
-    let best = null;
-    let bestD2 = ROUTE_GUARD_WU * ROUTE_GUARD_WU;
+    let docked = null, enRoute = null;
+    let dockD2 = ROUTE_GUARD_WU * ROUTE_GUARD_WU, legD2 = dockD2;
     for (const entity of this._threatCandidates()) {
-      if (!this._isJobThreat(entity, observer) || !entity.pos) continue;
+      const pos = entity.pos;
+      if (!pos) continue;
+      const dx = pos.x - stop.x, dz = pos.z - stop.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 <= dockD2) {
+        if (this._isJobThreat(entity, observer)) { dockD2 = d2; docked = entity; }
+        continue;
+      }
+      if (docked || !from) continue;
       const t = len2 > 1e-9
-        ? Math.max(0, Math.min(1,
-            ((entity.pos.x - from.x) * lx + (entity.pos.z - from.z) * lz) / len2))
-        : 0;
-      const px = from.x + lx * t;
-      const pz = from.z + lz * t;
-      const dx = entity.pos.x - px;
-      const dz = entity.pos.z - pz;
-      const d2 = dx * dx + dz * dz;
-      if (d2 <= bestD2) { bestD2 = d2; best = entity; }
+        ? clamp(((pos.x - from.x) * lx + (pos.z - from.z) * lz) / len2, 0, 1) : 0;
+      const rx = pos.x - (from.x + lx * t), rz = pos.z - (from.z + lz * t);
+      const along = rx * rx + rz * rz;
+      if (along <= legD2 && this._isJobThreat(entity, observer)) { legD2 = along; enRoute = entity; }
     }
-    return best;
-  },
-
-  /** The nearest live job threat within the route-guard ring of a stop, or null when clear. */
-  _stopContestedBy(pos, observer = null) {
-    if (!pos || !this.state.entities) return null;
-    let best = null;
-    let bestD2 = ROUTE_GUARD_WU * ROUTE_GUARD_WU;
-    for (const entity of this._threatCandidates()) {
-      if (!this._isJobThreat(entity, observer) || !entity.pos) continue;
-      const dx = entity.pos.x - pos.x;
-      const dz = entity.pos.z - pos.z;
-      const d2 = dx * dx + dz * dz;
-      if (d2 <= bestD2) { bestD2 = d2; best = entity; }
-    }
-    return best;
+    return docked || enRoute;
   },
 
   /**
