@@ -25,7 +25,9 @@ import {
   computeNearMissLampFlash,
   createShipAuxPool,
   syncShipAuxPools,
+  tickShieldShellClock,
 } from '../src/render/renderer.js';
+import { beginWorldFrame, resetWorldFrame } from '../src/render/worldFrame.js';
 
 function makeCivilian(id = 'civ_hauler_1', { x = 0, z = 30, role = 'hauler', team = 2, radius = 6 } = {}) {
   return {
@@ -324,7 +326,8 @@ test('near-miss lamp presentation: two flashes, respecting reduced flash, and cl
   assert.equal(recycled.has('civ_flash_2'), false, 'stale latch pruned');
 });
 
-test('aux nav pool sync modulates drawn nav-light intensity on near-miss flash', () => {
+test('aux nav pool sync modulates drawn nav-light intensity on near-miss flash', t => {
+  t.after(resetWorldFrame);
   const root = new THREE.Group();
   const navSource = new THREE.InstancedMesh(
     new THREE.BoxGeometry(0.2, 0.2, 0.2),
@@ -353,12 +356,13 @@ test('aux nav pool sync modulates drawn nav-light intensity on near-miss flash',
     },
   };
   const meshes = new Map([['civ_nav_1', root]]);
-  const state = {
-    simTime: 100.1, // inside pulse 1
-    settings: { video: { flashReduce: false } },
-  };
+  function draw(presentedS, flashReduce = false) {
+    beginWorldFrame({ presentedS });
+    tickShieldShellClock(pool, { settings: { video: { flashReduce } } });
+    syncShipAuxPools(pool, [entity], meshes);
+  }
 
-  syncShipAuxPools(pool, [entity], meshes, state);
+  draw(100.1);
   assert.equal(pool.nav.mesh.visible, true);
   assert.equal(pool.nav.mesh.count, 2);
 
@@ -367,22 +371,18 @@ test('aux nav pool sync modulates drawn nav-light intensity on near-miss flash',
   assert.ok(rFlash > 0.8, 'drawn nav light color is boosted during near-miss flash');
 
   // At gap time (elapsed 0.3 s):
-  state.simTime = 100.3;
-  syncShipAuxPools(pool, [entity], meshes, state);
+  draw(100.3);
   const rGap = pool.nav.mesh.instanceColor.getX(0);
   assert.ok(rFlash > rGap * 3.5, 'pulse 1 is more than 3.5x resting gap intensity');
   assert.ok(rGap < rFlash, 'drawn nav light returns to lower resting intensity between pulses');
 
   // At pulse 2 time (elapsed 0.5 s):
-  state.simTime = 100.5;
-  syncShipAuxPools(pool, [entity], meshes, state);
+  draw(100.5);
   const rFlash2 = pool.nav.mesh.instanceColor.getX(0);
   assert.ok(rFlash2 > 0.8, 'pulse 2 boosts drawn nav light color');
 
   // Reduced flash:
-  state.simTime = 100.1;
-  state.settings.video.flashReduce = true;
-  syncShipAuxPools(pool, [entity], meshes, state);
+  draw(100.1, true);
   const rReduced = pool.nav.mesh.instanceColor.getX(0);
   assert.ok(rReduced < rFlash, 'reduced flash produces lower radiance than standard flash');
   assert.ok(rReduced > rGap, 'reduced flash still indicates the event');

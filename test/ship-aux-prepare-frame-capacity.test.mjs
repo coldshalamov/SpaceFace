@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { addShieldContact, clearShieldContacts } from '../src/render/weapons/shieldContacts.js';
 
 import {
   createShipAuxPool,
@@ -45,7 +46,8 @@ function shipFixture(id) {
   };
 }
 
-test('production aux pools pre-size at opening and replace overflow only after post-paint admission', async () => {
+test('production aux pools pre-size at opening and replace overflow only after post-paint admission', async t => {
+  t.after(clearShieldContacts);
   const scene = new THREE.Scene();
   const timeline = [];
   let releasePostPaint;
@@ -64,6 +66,8 @@ test('production aux pools pre-size at opening and replace overflow only after p
     },
   });
   const fixtures = Array.from({ length: 72 }, (_, index) => shipFixture(index + 1));
+  // Only shields with an active hit consume a pool slot.
+  for (const { entity } of fixtures) addShieldContact(entity.id, 1, 0, 0, 1);
   const meshes = new Map(fixtures.map(({ entity, root }) => [entity.id, root]));
   const opening = fixtures.slice(0, 40).map(({ entity }) => entity);
 
