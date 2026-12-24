@@ -23,13 +23,13 @@
 // card exists, and the owner can peek at the next round to refuse a re-roll that would not.
 
 import { mulberry32 } from '../core/rng.js';
-import { MODULES } from './modules.js';
+import { FITTING_BY_ID } from './fittings.js';
 import { SHIP_BY_ID } from './ships.js';
 import { SWARM_DRAFT_OFFERS } from './swarmDraft.js';
 import { isSwarmRelevantDef, swarmCatalogOffers, swarmCategoryFor, swarmFightReason } from './swarmCatalog.js';
 import { SWARM_RULESET } from './swarmMode.js';
-import { WEAPONS, WEAPON_BY_ID } from './weapons.js';
-import { buildSlotList, fits } from './rigShelves.js';
+import { WEAPON_BY_ID } from './weapons.js';
+import { buildSlotList, fits, swarmRigShelf, SWARM_OPENING_GUN_LINES } from './rigShelves.js';
 import { outfitBudgetForFittings } from '../systems/shipSpec.js';
 
 export const SURVIVAL_DRAFT_CHOICES = 3;
@@ -59,13 +59,6 @@ export function swarmSellPrice(defId) {
   const price = swarmPurchasePrice(defId);
   return price == null ? null : Math.floor(price / 2);
 }
-
-// Weapons AND modules, so fits and names resolve for gear from either table. The arc's pool is
-// weapons only and reads the same map; a module id it never names simply never comes out of it.
-const FITTING_BY_ID = new Map([
-  ...WEAPONS.map((def) => [def.id, def]),
-  ...MODULES.map((def) => [def.id, def]),
-]);
 
 /** A fitting as the player reads it: its authored name, never its id. */
 export function fittingName(defId) {
@@ -167,10 +160,17 @@ export const SURVIVAL_DRAFT_OFFERS = freezeDeep([
   },
 ]);
 
+let authoredSwarm, fullSwarm;
+function draftPool(ruleset, authoredOnly = false) {
+  if (ruleset !== SWARM_RULESET) return SURVIVAL_DRAFT_OFFERS;
+  authoredSwarm ??= SURVIVAL_DRAFT_OFFERS.concat(SWARM_DRAFT_OFFERS);
+  if (authoredOnly) return authoredSwarm;
+  // Generated cards depend only on the catalog. Keep authored-first order for the seeded draw.
+  return fullSwarm ??= authoredSwarm.concat(swarmCatalogOffers(new Set(authoredSwarm.map(card => card.defId))));
+}
+
 export function draftCatalogFor(ruleset = SWARM_RULESET) {
-  return ruleset === SWARM_RULESET
-    ? SURVIVAL_DRAFT_OFFERS.concat(SWARM_DRAFT_OFFERS)
-    : SURVIVAL_DRAFT_OFFERS.slice();
+  return draftPool(ruleset, true).slice();
 }
 
 function isOneLineBlurb(blurb) {
@@ -390,27 +390,28 @@ function offerDraftInner(input) {
   if (!shipDef) {
     return { ok: false, reason: 'unknown_hull', offers: [], rerollCount, eligibleCount: 0 };
   }
+  const eligible = eligibleOffers(src, shipDef, hullId, wave, draftPool(src.ruleset, src.pool === 'authored'));
+
+  // Seeded Fisher-Yates over the eligible set, then take the head. Deterministic in the eligible
+  // ORDER (catalog order), not in iteration accidents. Round 0 is the free draw; each paid round
+  // re-shuffles the same pool and pushes everything already shown to the back.
+  const seen = new Set();
+  const additionsFirst = src.ruleset === SWARM_RULESET;
+  let offers = [];
+  for (let round = 0; round <= rerollCount; round++) {
+    offers = drawRound(eligible, seen, seed, wave, pickCount, round, count, additionsFirst);
+    for (const entry of offers) seen.add(entry.id);
+  }
+  return { ok: true, reason: null, offers, rerollCount, eligibleCount: eligible.length };
+}
+
+// Both the fixed opening shelf and the seeded draft use these exact eligibility checks.
+function eligibleOffers(src, shipDef, hullId, wave, pool) {
   const slots = buildSlotList(shipDef);
 
   const fittings = Array.isArray(src.fittings) ? src.fittings.slice() : [];
   while (fittings.length < slots.length) fittings.push(null);
   const owned = currentDefIds(fittings);
-
-  // THE SWARM POOL IS THE WHOLE SHELF. The arc's fourteen weapons fill a three-slot hull in three
-  // picks; an endless run needs somewhere to keep growing, so it also draws from the support
-  // modules that land in the utility, shield and engine slots the weapon pool can
-  // never reach — and past the authored set, every purchasable fitting in the game rides the
-  // generated catalog, because a sandbox where half the shelf is invisible is not a sandbox.
-  // `fits` still decides where a card can land, so a hull without those slots simply
-  // never sees those cards.
-  const authoredPool = src.ruleset === SWARM_RULESET
-    ? SURVIVAL_DRAFT_OFFERS.concat(SWARM_DRAFT_OFFERS)
-    : SURVIVAL_DRAFT_OFFERS;
-  // S11 — `pool: 'authored'` deals only the written verb/number cards; the generated catalog
-  // stays stocked for the same input without the option, so its draw is byte-identical.
-  const pool = src.ruleset === SWARM_RULESET && src.pool !== 'authored'
-    ? authoredPool.concat(swarmCatalogOffers(new Set(authoredPool.map((offer) => offer.defId))))
-    : authoredPool;
 
   const excluded = new Set(Array.isArray(src.excludeDefIds) ? src.excludeDefIds : []);
   const eligible = [];
@@ -452,16 +453,22 @@ function offerDraftInner(input) {
       replaces: target.replaces,
     });
   }
+  return eligible;
+}
 
-  // Seeded Fisher-Yates over the eligible set, then take the head. Deterministic in the eligible
-  // ORDER (catalog order), not in iteration accidents. Round 0 is the free draw; each paid round
-  // re-shuffles the same pool and pushes everything already shown to the back.
-  const seen = new Set();
-  const additionsFirst = src.ruleset === SWARM_RULESET;
-  let offers = [];
-  for (let round = 0; round <= rerollCount; round++) {
-    offers = drawRound(eligible, seen, seed, wave, pickCount, round, count, additionsFirst);
-    for (const entry of offers) seen.add(entry.id);
+let openingPool;
+const openingByHull = new Map();
+
+/** The opening shelf lists all fitting starters in door order. It never deals a random hand. */
+export function swarmOpeningGuns(hullId) {
+  const shipDef = SHIP_BY_ID.get(hullId);
+  if (!shipDef || hullId === 'ship_saucer') return [];
+  let guns = openingByHull.get(hullId);
+  if (!guns) {
+    openingPool ??= draftPool(SWARM_RULESET).filter(card => Object.hasOwn(SWARM_OPENING_GUN_LINES, card.defId));
+    const offers = eligibleOffers({ ruleset: SWARM_RULESET }, shipDef, hullId, 0, openingPool);
+    guns = swarmRigShelf(offers);
+    openingByHull.set(hullId, guns);
   }
-  return { ok: true, reason: null, offers, rerollCount, eligibleCount: eligible.length };
+  return guns.map(gun => ({ ...gun }));
 }
