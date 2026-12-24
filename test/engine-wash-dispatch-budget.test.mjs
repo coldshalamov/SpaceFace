@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { vfx } from '../src/render/vfx.js';
+import { buildPresentedSockets, createPresentedSockets } from '../src/render/vfx/presentedSockets.js';
 import { indexedShipLikeScan, indexedTypeScan } from '../src/world/livingWorldViews.js';
 import { npcPropulsionVisible } from '../src/render/npcPropulsionOwnership.js';
 import { engineWashSlot, shouldEmitEngineWash, resolveEngineWashContact, engineWashEmitPayload, ENGINE_WASH_SURFACE_KINDS, ENGINE_WASH_RANGE_WU } from '../src/render/engineWash.js';
@@ -112,7 +113,14 @@ function facts(f) {
 function pair(options) { return { old: fixture(options), candidate: fixture(options) }; }
 function step(p) {
   const beforeOld = facts(p.old), beforeCandidate = facts(p.candidate);
-  const oldResult = original.call(p.old.owner), candidateResult = vfx._updateEngineWash.call(p.candidate.owner);
+  const oldResult = original.call(p.old.owner);
+  const { owner, state, stats, ships } = p.candidate;
+  const before = stats.drive;
+  const table = buildPresentedSockets(owner.table ??= createPresentedSockets(), owner, state);
+  owner._ensurePresentedSockets = () => table;
+  assert.equal(stats.drive - before, ships.length, 'one projection per ship for the entire frame');
+  const candidateResult = vfx._updateEngineWash.call(owner);
+  assert.equal(stats.drive - before, ships.length, 'wash cannot trigger another drive read');
   assert.equal(candidateResult, oldResult);
   assert.deepEqual(p.candidate.emitted, p.old.emitted, 'ordered actual owner gas emission stream is identical');
   assert.deepEqual([...p.candidate.owner._engineWashSlots], [...p.old.owner._engineWashSlots]);
@@ -162,7 +170,7 @@ test('zero drive and hidden/docked NPCs retain the current propulsion admission 
   assert.equal(step(p).candidateResult, false);
   assert.equal(p.candidate.emitted.length, 0);
   assert.equal(p.candidate.stats.surfaceReads, 0);
-  assert.equal(p.candidate.stats.drive, p.old.stats.drive);
+  assert.equal(p.candidate.stats.drive, p.candidate.ships.length);
 });
 
 test('a missed-contact ship can move back inside and wash during the same slot', () => {
@@ -177,7 +185,7 @@ test('a missed-contact ship can move back inside and wash during the same slot',
 test('the original first-eight ceiling and slot-book reset are preserved before eligibility rejection', () => {
   const p = pair({ drives: Array(9).fill(1), presetSlots: Array.from({ length: 8 }, (_, i) => [i + 1, 0]) });
   assert.equal(step(p).candidateResult, false, 'a ninth ship does not replace a spent candidate');
-  assert.equal(p.candidate.stats.drive, 8);
+  assert.equal(p.candidate.stats.drive, 9, 'all nine ships supply the fleet, only eight can wash');
   assert.equal(p.candidate.stats.surfaceReads, 0);
   for (const f of Object.values(p)) for (let i = 0; i < 49; i++) f.owner._engineWashSlots.set(1000 + i, 0);
   assert.equal(step(p).candidateResult, true, 'bounded book reset rearms the same first eight');

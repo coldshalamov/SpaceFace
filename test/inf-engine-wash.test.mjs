@@ -6,7 +6,7 @@
 // downrange along the exhaust, strength follows the throttle and the height above the skin, and
 // the tint names the surface. The contact law is pure and headless; the vfx adapter only walks.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { buildPresentedSockets, createPresentedSockets } from '../src/render/vfx/presentedSockets.js';
 import test from 'node:test';
 import { vfx } from '../src/render/vfx.js';
 import { buildVfxWakeTable } from '../src/render/vfx/vfxWakeRegistry.js';
@@ -116,16 +116,24 @@ test('the phase hash is stable per id and varies across ids', () => {
   assert.notEqual(engineWashPhase('tug-7'), engineWashPhase('tug-8'));
 });
 
-test('the live owner is wired: the adapter walks the same drive read the nozzles use', () => {
-  const vfx = readFileSync(new URL('../src/render/vfx.js', import.meta.url), 'utf8');
-  const sockets = readFileSync(new URL('../src/render/vfx/presentedSockets.js', import.meta.url), 'utf8');
-  assert.match(sockets, /const drive = host\._engineDriveFor\(e, row\.drive\);[\s\S]*row\.driveValue = drive\.drive/);
-  assert.match(vfx, /const drive = row\.driveValue;/);
-  assert.match(vfx, /drives\[candidates\.length\] = drive;/,
-    'the wash copies each drive scalar before the shared scratch is refilled');
-  assert.match(vfx, /gas\.emitFractureDust\(\{[\s\S]*?occluderRadius: surfR \* 0\.9/,);
-  assert.match(vfx, /indexedTypeScan\(state, bucketName\)/,
-    'surfaces come from the entity index buckets, not a second spatial pass');
+test('wash reads the same frame as the bell, even if throttle changes before dispatch', () => {
+  const tug = { ...ship, id: 1, type: 'ship', alive: true, _flightFrame: { throttle: 1 } };
+  const surface = { ...asternRock, id: 2, type: 'asteroid', alive: true };
+  const state = { playerId: 1, entities: new Map([[1, tug]]), entityList: [tug], simTime: 0,
+    entityIndex: { __spacefaceEntityIndexV1: true, ready: true, version: 1,
+      shipLike: [tug], asteroids: [surface], stations: [], wrecks: [] } };
+  const hits = [];
+  const host = { state, _actuatorsFor: () => null, _rcsScaleFor: () => 1,
+    _engineDriveFor: vfx._engineDriveFor, _gas: { emitFractureDust: hit => hits.push(hit) } };
+  const table = buildPresentedSockets(createPresentedSockets(), host, state);
+  host._ensurePresentedSockets = () => table;
+  tug._flightFrame.throttle = 0;
+  assert.equal(vfx._updateEngineWash.call(host), true);
+  assert.equal(hits[0].occluderRadius, surface.radius * 0.9);
+  assert.equal(hits[0].severity, resolveEngineWashContact(tug, table.rows[0].drive.drive, surface).severity);
+  state.simTime = 1;
+  buildPresentedSockets(table, host, state);
+  assert.equal(vfx._updateEngineWash.call(host), false);
 });
 
 test('the registered wash follows the presented burn and surface and stops on departure', () => {

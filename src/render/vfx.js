@@ -463,10 +463,10 @@ import {
 import { HELIOS_STATION_ID } from '../runtime/adventureArrival.js';
 import {
   ENGINE_WASH_RANGE_WU,
-  ENGINE_WASH_SURFACE_KINDS,
+  prepareEngineWashEmitter,
   engineWashEmitPayload,
   engineWashSlot,
-  resolveEngineWashContact,
+  writeEngineWashHit,
   shouldEmitEngineWash,
 } from './engineWash.js';
 import { pitchPresentationEpoch, shipPitchCandidates } from './shipPitchPresentation.js';
@@ -615,6 +615,7 @@ export function resetNpcJobContactScratch(slot) {
 }
 
 const EMPTY_VIDEO_SETTINGS = Object.freeze({});
+const ENGINE_WASH_BUCKETS = ['asteroids', 'stations', 'wrecks'];
 
 // The active player family also appears in the full fleet roster.
 function warmPlumeSystems(energy) {
@@ -8663,7 +8664,7 @@ export const vfx = {
   // -------------------------------------------------------------------------
   // Engine wash (inf-engine-wash): a burning main drive stirring the dust off a surface it
   // hangs over. The contact law lives in engineWash.js (pure, headless-tested); this adapter
-  // owns the walk: thrusting ships against the rock/station/wreck buckets, nearest surface
+  // owns the walk: thrusting ships against the rock/station/wreck buckets, first contact
   // wins, quantized sim-time slots gate the emission, and the pooled gas dust family carries
   // the breath. Deterministic: no rng, no wall time, seeds hashed off ship id + slot.
   // -------------------------------------------------------------------------
@@ -8803,86 +8804,70 @@ export const vfx = {
     const gas = this._suppressBreakupGas ? null : this._gas;
     const state = this.state;
     if (!gas || !state || !state.entities || !state.entities.get) return false;
-    const now = Number.isFinite(worldNowFor(state)) ? worldNowFor(state) : 0;
-    const slot = engineWashSlot(now);
-    // Candidates: ships whose plume is actually working, read from the frame's presented socket
-    // table (one drive read per hull was already taken there; no second ship scan here).
-    const table = typeof this._ensurePresentedSockets === 'function'
-      ? this._ensurePresentedSockets()
-      : buildPresentedSockets(createPresentedSockets(), this, state, 0);
-    const rows = table.rows;
-    const candidates = this._engineWashCandidates || (this._engineWashCandidates = []);
-    const drives = this._engineWashDrives || (this._engineWashDrives = new Float64Array(8));
-    candidates.length = 0;
-    for (let i = 0; i < rows.length; i++) {
+    const slot = engineWashSlot(worldNowFor(state));
+    const rows = this._ensurePresentedSockets().rows;
+    const slots = this._engineWashSlots ??= new Map();
+    const emitters = this._engineWashEmitters ??= [];
+    let candidates = 0, count = 0;
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < rows.length && candidates < 8; i++) {
       const row = rows[i];
-      const e = row && row.entity;
-      if (!e || (e.type !== 'ship' && e.type !== 'drone') || e.alive === false || !row.alive
-        || !e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
-      if (e.id === state.playerId) {
-        if ((state.ui && state.ui.docked === true) || e.flags?.docked) continue;
-      } else if (e.flags?.docked || !(row.propulsionVisible ??= npcPropulsionVisible(state, e, this._scene))) continue;
-      const drive = row.driveValue;
-      if (!(drive > 0.3)) continue; // below the resolver's own floor: skip the surface walk too
-      drives[candidates.length] = drive;
-      candidates.push(e);
-      if (candidates.length >= 8) break;
+      const e = row?.entity;
+      if (!row?.alive || !e || e.alive === false || e.flags?.docked || !(row.driveValue > 0.3)
+          || !Number.isFinite(e.pos?.x) || !Number.isFinite(e.pos?.z)) continue;
+      if (e.id === state.playerId ? state.ui?.docked === true
+        : !(row.propulsionVisible ??= npcPropulsionVisible(state, e, this._scene))) continue;
+      // The first eight working drives own the slots, including spent ones.
+      if (!candidates && slots.size > 48) slots.clear();
+      const id = e.id ?? candidates;
+      candidates++;
+      if (slots.get(id) === slot || !shouldEmitEngineWash(row.driveValue, slot, id)) continue;
+      const emitter = prepareEngineWashEmitter(e, row.driveValue, emitters[count] ??= {});
+      emitter.id = id;
+      const range = ENGINE_WASH_RANGE_WU + e.radius * 2;
+      emitter.rangeSq = range * range;
+      minX = Math.min(minX, emitter.ex);
+      minZ = Math.min(minZ, emitter.ez);
+      maxX = Math.max(maxX, emitter.ex);
+      maxZ = Math.max(maxZ, emitter.ez);
+      count++;
     }
-    if (candidates.length === 0) return false;
-    const slots = this._engineWashSlots || (this._engineWashSlots = new Map());
-    if (slots.size > 48) slots.clear(); // bounded: an id churn burst resets the cadence book
-    const active = this._engineWashActive || (this._engineWashActive = new Uint8Array(8));
-    let activeCount = 0;
-    for (let c = 0; c < candidates.length; c++) {
-      const shipId = candidates[c].id != null ? candidates[c].id : c;
-      active[c] = slots.get(shipId) !== slot && shouldEmitEngineWash(drives[c], slot, shipId) ? 1 : 0;
-      activeCount += active[c];
-    }
-    // Keep the original first-eight admission order. A ship that already washed must not
-    // be replaced by a ninth ship, but it no longer needs another surface walk this slot.
-    if (activeCount === 0) return false;
-    const surfaces = this._engineWashSurface || (this._engineWashSurface = { pos: { x: 0, z: 0 }, radius: 0, kind: 'rock' });
-    const contact = this._engineWashContact || (this._engineWashContact = {});
-    const payload = this._engineWashPayload || (this._engineWashPayload = {});
+    if (!count) return false;
+    const contact = this._engineWashContact ??= {};
+    const payload = this._engineWashPayload ??= {};
     let emitted = 0;
-    // One pass per surface bucket per frame: each thrusting ship tests the surfaces in range.
-    // Squared-distance rejects keep the common frame (ship far from everything) at a few hypots.
-    for (const bucketName of ['asteroids', 'stations', 'wrecks']) {
+    // Reject distant surfaces once for the whole group. A possible contact
+    // still gets the exact individual distance test in original bucket order.
+    for (const bucketName of ENGINE_WASH_BUCKETS) {
       const bucket = indexedTypeScan(state, bucketName);
       if (!Array.isArray(bucket)) continue;
       for (let i = 0; i < bucket.length; i++) {
         const surf = bucket[i];
-        if (!surf || surf.alive === false || !surf.pos
-          || !Number.isFinite(surf.pos.x) || !Number.isFinite(surf.pos.z)) continue;
-        const kind = surf.type === 'station' ? 'station'
-          : surf.type === 'wreck' ? 'wreck' : 'rock';
-        if (!ENGINE_WASH_SURFACE_KINDS.includes(kind)) continue;
+        if (!surf || surf.alive === false || !surf.pos) continue;
+        const x = surf.pos.x;
+        if (!Number.isFinite(x) || minX - x > ENGINE_WASH_RANGE_WU || x - maxX > ENGINE_WASH_RANGE_WU) continue;
+        const z = surf.pos.z;
+        if (!Number.isFinite(z) || minZ - z > ENGINE_WASH_RANGE_WU || z - maxZ > ENGINE_WASH_RANGE_WU) continue;
+        const kind = surf.type === 'station' ? 'station' : surf.type === 'wreck' ? 'wreck' : 'rock';
         const surfR = Math.max(2, Number(surf.radius) || 10);
-        for (let c = 0; c < candidates.length; c++) {
-          if (!active[c]) continue;
-          const ship = candidates[c];
-          const drive = drives[c];
-          const dx = surf.pos.x - ship.pos.x, dz = surf.pos.z - ship.pos.z;
-          const range = ENGINE_WASH_RANGE_WU + ship.radius * 2;
-          if (dx * dx + dz * dz > range * range) continue;
-          surfaces.pos.x = surf.pos.x; surfaces.pos.z = surf.pos.z;
-          surfaces.radius = surfR; surfaces.kind = kind;
-          const wash = resolveEngineWashContact(ship, drive, surfaces, contact);
-          if (!wash.hit) continue;
-          const shipId = ship.id != null ? ship.id : c;
-          slots.set(shipId, slot);
-          active[c] = 0;
-          activeCount--;
-          engineWashEmitPayload(wash, shipId, slot, payload);
+        for (let c = 0; c < count; c++) {
+          const emitter = emitters[c];
+          if (emitter.id == null) continue;
+          const dx = x - emitter.x, dz = z - emitter.z;
+          if (dx * dx + dz * dz > emitter.rangeSq) continue;
+          if (!writeEngineWashHit(emitter, x, z, Number.isFinite(surfR) ? surfR : 10, kind, contact)) continue;
+          slots.set(emitter.id, slot);
+          engineWashEmitPayload(contact, emitter.id, slot, payload);
+          emitter.id = null;
           gas.emitFractureDust({
             ...payload,
-            occluderX: surf.pos.x,
+            occluderX: x,
             occluderY: 0,
-            occluderZ: surf.pos.z,
+            occluderZ: z,
             occluderRadius: surfR * 0.9,
           });
           emitted += 1;
-          if (activeCount === 0) return true;
+          if (emitted === count) return true;
         }
       }
     }
