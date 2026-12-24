@@ -631,6 +631,12 @@ export function createSurfaceMaterial(source, role) {
       .replaceAll('sfFrost', 'vBodyFinish.y');
   };
   registerGeometryPreservingShaderHook(material.onBeforeCompile, hook);
+  // The carrier reads paint from the seat. It adds no aliases of stock
+  // material uniforms, so it can keep the illustrated pass bindings.
+  if (hook.sfFlightBeforeRender === material.onBeforeRender) Object.defineProperties(material.onBeforeCompile, {
+    sfFlightBeforeRender: { value: material.onBeforeRender },
+    sfPassUniforms: { value: hook.sfPassUniforms },
+  });
   material.customProgramCacheKey = () => key + '|sf-body-surface-v5|' + (material.envMap ? 'authored' : 'scene');
   material.needsUpdate = true;
   return material;

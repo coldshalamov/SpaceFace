@@ -24259,6 +24259,7 @@ export const render = {
     const player = presentedPlayer(this.state);
     const mounted = this._meshes?.get?.(this.state.playerId);
     this._cryoFrost = updateCryoFrost(this.state, mounted, this._cryoFrost, this._presentationFrameDt);
+    if (this.scene) this.scene.sfFrostActive = this._cryoFrost > 0;
     // A restored player can arrive after the opening hull was admitted.
     // Repair only the current occupant's binding, before the first chase pose.
     if (player && player.alive !== false && player._noMesh !== true && mounted

@@ -541,6 +541,39 @@ test('DriveHistory uploads only adjacent new samples and recovers after missed d
   draw(32, 32);
 });
 
+test('illustrated paints reuse numeric pass data until a private hook or a new picture intervenes', t => {
+  const { canvas, context } = createContext([
+    { name: 'sfNocturneProbeCenter[0]', type: 0x8b51, size: 4 },
+    { name: 'sfPlowRim', type: 0x1406, size: 1 },
+  ]);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  t.after(() => renderer.dispose());
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  camera.position.z = 5;
+  const geometry = new THREE.PlaneGeometry();
+  const bodies = [0, 1, 2].map(i => {
+    const paint = new MeshStandardMaterial();
+    installIllustratedSurface(paint);
+    const mesh = new THREE.Mesh(geometry, paint);
+    mesh.renderOrder = i;
+    mesh.userData.powerPlowRim = i / 4;
+    scene.add(mesh);
+    return mesh;
+  });
+  let probes = 0;
+  const rims = [];
+  context.uniform3fv = name => { if (name === 'sfNocturneProbeCenter[0]') probes++; };
+  context.uniform1f = (name, value) => { if (name === 'sfPlowRim') rims.push(value); };
+  renderer.render(scene, camera);
+  assert.equal(probes, 1);
+  assert.deepEqual(rims, [0, 0.25, 0.5]);
+  renderer.render(scene, camera);
+  assert.equal(probes, 2, 'each pass resubmits the current camera data');
+  bodies[1].material.onBeforeRender = () => {};
+  renderer.render(scene, camera);
+  assert.equal(probes, 5, 'a private intervening draw restores both complete bindings');
+});
+
 test('ships that share one paint each draw with their own lit edge, plates drawn as one included', () => {
   const { canvas, context } = createContext([{ name: 'sfPlowRim', type: 0x1406, size: 1 }]);
   let sent = 0;

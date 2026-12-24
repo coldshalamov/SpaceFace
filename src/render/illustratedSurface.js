@@ -11,8 +11,8 @@ import { HULL_LAYOUT_GLSL } from './illustratedHullLayout.js';
 import { STENCIL_GLSL, stencilFallbackTexture } from './illustratedStencils.js';
 import { WEAR_GLSL } from './illustratedWear.js';
 import { LOOK_SURFACE_UNIFORMS } from './look.js';
-import { installNocturneProbeShader } from './nocturne/probes.js';
-import { SHADE_REGION_GAIN_GLSL, installShadeRegionShader } from './nocturne/shadeRegions.js';
+import { installNocturneProbeShader, NOCTURNE_PROBE_UNIFORMS } from './nocturne/probes.js';
+import { SHADE_REGION_GAIN_GLSL, SHADE_REGION_UNIFORMS, installShadeRegionShader } from './nocturne/shadeRegions.js';
 import { isKnownGeometryPreservingShaderHook, registerGeometryPreservingShaderHook } from './shaderPoseProvenance.js';
 import { PLOW_RIM_COLOR_UNIFORM, PLOW_RIM_GAIN, PLOW_RIM_POWER } from './forceLanguage/plowRim.js';
 // Hostile hulls read against black space: a linear albedo floor on the paint and a warm
@@ -33,6 +33,11 @@ const TAG = 'spacefaceIllustratedSurfaceHook';
 const LIGHT_NEEDLE = '#include <lights_fragment_end>';
 const OUTPUT_NEEDLE = 'vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;';
 const rimOnlyRenderHooks = new WeakSet();
+// All values are numeric and owned by the pass. Samplers and per-object
+// uniforms must always go through the ordinary draw bindings.
+const PASS_UNIFORMS = Object.freeze({
+  ...LOOK_SURFACE_UNIFORMS, ...NOCTURNE_PROBE_UNIFORMS, ...SHADE_REGION_UNIFORMS,
+});
 // Values the draw hook writes for each ship. The renderer sends these on every draw: two ships that
 // share one paint are otherwise drawn with the first one's.
 const PER_SHIP_UNIFORMS = Object.freeze(['sfPlowRim', 'sfFrost']);
@@ -723,7 +728,7 @@ export function installIllustratedSurface(material) {
     installShadeRegionShader(shader);
   }
   Object.assign(illustratedSurfaceShader, previousHook);
-  registerGeometryPreservingShaderHook(illustratedSurfaceShader, previousHook);
+  const known = registerGeometryPreservingShaderHook(illustratedSurfaceShader, previousHook);
   illustratedSurfaceShader[TAG] = ILLUSTRATED_SURFACE_KEY;
   material.onBeforeCompile = illustratedSurfaceShader;
   material.onBeforeRender = function illustratedPlowRimBeforeRender(renderer, scene, camera, geometry, object, group) {
@@ -731,11 +736,21 @@ export function installIllustratedSurface(material) {
     // A rigid group's one draw stands in for its parts and wears their mark.
     let hull = object?.sfMarkedBy || object;
     plowRimUniform.value = Number(hull?.userData?.powerPlowRim) || 0;
+    if (scene?.sfFrostActive === false) {
+      frostUniform.value = 0;
+      return;
+    }
     while (hull && hull.userData?.cryoFrost === undefined) hull = hull.parent;
     frostUniform.value = Number(hull?.userData?.cryoFrost) || 0;
   };
   material.onBeforeRender.sfObjectUniforms = PER_SHIP_UNIFORMS;
   if (rimOnly) rimOnlyRenderHooks.add(material.onBeforeRender);
+  // Pair the actual compile and draw hooks. A replacement or an unknown
+  // predecessor keeps Three's full refresh, even if it copied userData.
+  if (rimOnly && known) Object.defineProperties(illustratedSurfaceShader, {
+    sfFlightBeforeRender: { value: material.onBeforeRender },
+    sfPassUniforms: { value: PASS_UNIFORMS },
+  });
   const familyKey = canonicalizeSurfaceProgramFamilyKey(previousKey, ILLUSTRATED_SURFACE_KEY);
   material.customProgramCacheKey = () => familyKey;
   material.userData.spacefaceIllustratedSurface = ILLUSTRATED_SURFACE_KEY;
