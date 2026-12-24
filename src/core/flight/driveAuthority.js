@@ -34,14 +34,14 @@ export function combatDriveScale(runtime) {
   if (drive.effectiveDisabled === true) return DAMAGED_DRIVE_AUTHORITY_FLOOR;
   const max = Number(drive.maxHealth);
   const health = Number(drive.health);
-  if (!(max > 0) || !Number.isFinite(health)) return 1;
+  if (health === max || !(max > 0) || !Number.isFinite(health)) return 1;
   return Math.max(DAMAGED_DRIVE_AUTHORITY_FLOOR, clamp01(health / max, 1));
 }
 
 function thrustersAreUndamaged(thrusters) {
   for (let i = 0; i < thrusters.length; i += 1) {
-    const thruster = thrusters[i];
-    if (thruster && clamp01(thruster.health, 1) < 1) return false;
+    const health = thrusters[i]?.health;
+    if (health !== 1 && clamp01(health, 1) < 1) return false;
   }
   return true;
 }
@@ -119,7 +119,8 @@ export function composePlayerDriveAuthority(thrusters, runtime, tick = null, out
 
 /** True when every channel is at full authority. Undefined authority is full. */
 export function channelAuthorityIsFull(authority) {
-  if (!authority) return true;
+  if (!authority || (authority.forward === 1 && authority.reverse === 1
+    && authority.strafe === 1 && authority.yaw === 1)) return true;
   return clamp01(authority.forward, 1) >= 1
     && clamp01(authority.reverse, 1) >= 1
     && clamp01(authority.strafe, 1) >= 1

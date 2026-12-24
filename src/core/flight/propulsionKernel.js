@@ -216,25 +216,30 @@ function scaleTranslationLimits(limits) {
 }
 
 export function stepPropulsion(args = {}) {
-  return stepWithDriveInput(args, normalizeInput(args.input, _packetInput, _packetInputSubs));
+  const input = normalizeInput(args.input, _packetInput, _packetInputSubs);
+  return runDrive(args.dt, normalizeBody(args.body, _packetBody), input, args.profile || {},
+    args.runtime, args.environment || EMPTY_SETTINGS, args.authority, args.out || {}, args.maneuverOwned === true);
 }
 
-// FlightV3 already bounds the NPC stick and sets assist and boost edges.
-// Player overrides and moving-frame orders still enter through stepPropulsion.
-export function stepWithDriveInput(args, input) {
-  const dt = clamp(finite(args.dt, 0), 0, 0.25);
-  const body = normalizeBody(args.body, _packetBody);
-  const profile = normalizeProfile(args.profile || {});
-  const environment = args.environment || EMPTY_SETTINGS;
+// Live craft own a retained result and runtime. The motion source is the live
+// NPC or the pilot's captured pose. Load includes tow and hull mass modifiers.
+export function stepCraftDrive(slot, dt, motion, load, input, profile, environment, writeControl) {
+  if (slot.player || input.rendezvous) input = normalizeInput(input, _packetInput, _packetInputSubs);
+  const body = normalizeBody(motion, _packetBody, motion.rot, load);
+  return runDrive(dt, body, input, profile, slot.runtime, environment, slot.drive, slot, !writeControl);
+}
 
-  stepAuthority = channelAuthorityIsFull(args.authority) ? null : args.authority;
-  stepResult = args.out || {};
-  stepManeuverOwned = args.maneuverOwned === true;
+function runDrive(dt, body, input, profile, source, environment, authority, out, maneuverOwned) {
+  dt = clamp(finite(dt, 0), 0, 0.25);
+  profile = normalizeProfile(profile);
+  stepAuthority = channelAuthorityIsFull(authority) ? null : authority;
+  stepResult = out;
+  stepManeuverOwned = maneuverOwned;
   try {
     // Input edges were captured before entry. Normalize directly into the
     // retained runtime (or fresh output for a standalone solve) once. Each
     // drive then only changes its own clocks and the shared resource ledger.
-    const runtime = normalizeRuntime(args.runtime, profile, stepResult.runtime);
+    const runtime = normalizeRuntime(source, profile, stepResult.runtime);
     stepResult.runtime = runtime;
     const layout = !(dt > 0) ? 'idle-step' : input.rendezvous ? 'rendezvous' : profile.family;
     if (stepResult.telemetry?.[SAMPLE_LAYOUT] !== layout) {
@@ -629,7 +634,8 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   if (input.assistMode !== 'assisted' || (input.throttle <= 0 && input.strafe === 0)) return null;
   const settings = profile.assist || EMPTY_SETTINGS;
   const deadInput = positive(settings.deadInput, 0.025);
-  const commandFraction = clamp(Math.hypot(Math.max(0, input.throttle), input.strafe), 0, 1);
+  const forward = Math.max(0, input.throttle);
+  const commandFraction = Math.min(1, input.strafe === 0 ? forward : Math.hypot(forward, input.strafe));
   if (!(commandFraction > deadInput)) return null;
   const governedSpeed = positive(profile.combatSpeed, 0);
   if (!(governedSpeed > 0)) return null;
@@ -642,47 +648,24 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   const reserve = input.poweredBoost && input.boost
     ? rated * .48 / (1 + Math.pow(Math.max(0, speed / rated - .7) * 2, 2)) : 0;
   const baseCap = reserve ? Math.max(rated, speed + reserve) : rated;
-  const step = Math.max(0, finite(dt, 0));
-  // Travel drive (D5). A third axis, orthogonal to the assist regime and to who is holding the
-  // stick: it raises the *cap* along a ramp and never touches thruster authority, so assisted /
-  // drift / newtonian keep their existing meanings and `route-follower + assisted + engaged` is
-  // simply autopilot cruise. The governor is shaped here, never bypassed.
-  //
-  // Note the ramp cap is only consulted while there is a positive translation command — this
-  // function has already returned null otherwise. That is correct rather than a gap: with no
-  // translation the governor expresses no opinion at all, so a cap that is not applied is
-  // indistinguishable from no cap, and the coasting ship is carried by the existing
-  // earned-momentum decay instead.
+  // A burn raises the speed cap. After it drops, carry the leftover speed
+  // as a decaying ceiling, just as for momentum earned from a sling.
   const drive = input.travelDrive;
   const burn = drive && (drive.state !== 'off' || drive.cap || drive.disrupted || drive.ceiling)
     ? advanceTravelDrive(drive, profile, baseCap, speed, dt, _travelBurn)
     : null;
-  // `input.physicsEarnedMomentum` is the tether/self-sling tag. A disengaged travel burn reports
-  // the same contract on `burn` so leftover cruise is a falling ceiling, not a thrust target.
   const travelEarned = burn?.physicsEarnedMomentum ?? false;
   const physicsEarned = (!!input.physicsEarnedMomentum || travelEarned) && speed > baseCap;
-  const decayTauS = travelEarned
-    ? TRAVEL_DISENGAGE_DECAY_TAU_S
-    : positive(input.earnedMomentumDecayTauS, 6);
-  const earnedCap = physicsEarned
-    ? speed * Math.exp(-step / decayTauS)
-    : baseCap;
-  // Engaged burns raise the cap. Once the burn is down, leftover boosted `burn.cap` is only a
-  // falling ceiling: throttle stops pushing at the old travel target. The ship keeps its
-  // earned velocity; RC-4 still floors commanded reverse at coast.
-  const cap = travelEarned
-    ? Math.max(baseCap, Math.min(earnedCap, burn.cap > 0 ? burn.cap : earnedCap))
-    : Math.max(baseCap, earnedCap, burn?.cap ?? 0);
-  // A positive-forward command must still be allowed to reverse motion carried opposite the
-  // nose. Comparing only scalar speed makes the exact cap a dead equilibrium for a ship travelling
-  // backward: `err` becomes zero, the governor removes all forward thrust, and the ship can never
-  // cross through zero. Reverse travel is not speed spent against the cap — forward thrust is
-  // counter-thrust against that motion — so give it enough error to cancel the backward component.
-  // Without vectoring, the main drive itself must bend a commanded turn. At cruise a scalar
-  // speed error used to remove that drive as soon as the hull left its momentum vector; it only
-  // came back after the nose crossed 90 degrees, as a full retro-burn. Use the forward deficit
-  // while still inside the cap, leaving total speed to the physics owner's thrust-only bound.
-  // Above the cap retain the scalar coast law: turning cannot replenish earned overspeed.
+  let cap = baseCap;
+  if (physicsEarned || burn) {
+    const tau = travelEarned ? TRAVEL_DISENGAGE_DECAY_TAU_S : positive(input.earnedMomentumDecayTauS, 6);
+    const earnedCap = physicsEarned ? speed * Math.exp(-dt / tau) : baseCap;
+    cap = travelEarned
+      ? Math.max(baseCap, Math.min(earnedCap, burn.cap > 0 ? burn.cap : earnedCap))
+      : Math.max(baseCap, earnedCap, burn?.cap ?? 0);
+  }
+  // At cruise, unvectored steering can replace missing forward velocity.
+  // Above the cap use scalar speed, except to cancel backwards motion.
   const forwardDeficit = input.unvectoredCruiseSteering && !input.velocityVectoring && speed <= cap + EPS
     ? cap - localVelocity.forward
     : cap - speed;
@@ -690,22 +673,8 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
     ? Math.max(cap, -localVelocity.forward)
     : forwardDeficit;
   const responseS = positive(settings.governorResponseS, 0.9);
-  // The governor bounds what THRUST may produce. It never spends speed the pilot earned: above
-  // the cap the forward command floors at coast (0), never at reverse thrust, unless it is
-  // counter-thrust against local reverse motion. History: the shipped governor braked at
-  // overspeedBrakeFraction of reverse authority whenever the throttle was held above the cap, so
-  // pressing FORWARD after a slingshot slowed the ship down — the exact confiscation
-  // design/VISION.md forbids. RC-4 (`boostNeverBrakes`) had lifted the floor to coast while
-  // boosting only; the rule is now unconditional. Spending forward-travel speed above the cap is
-  // the pilot brake's job (reactionAssistAcceleration keeps full brake authority).
-  //
-  // D8 exception — the disrupted beacon. A dead lane segment is an authored environmental
-  // force, and the coast law itself reserves that case: earned velocity coasts "until the pilot
-  // brakes or an actual environmental force acts on it". While the drive block carries
-  // `disrupted`, the falling travel ceiling is that force: the servo floors below coast at a
-  // BOUNDED share of reverse authority and spends the excess toward the ceiling at the same
-  // ~6 s pace the disengaged ramp decays — confiscation-free (no single second erases most of
-  // the speed), and inert whenever the drive is off (burn is null, floor stays 0).
+  // Throttle alone never brakes earned speed. A disrupted travel lane is
+  // the one environmental exception, with bounded reverse authority.
   const disruptedBurn = burn?.disrupted ?? false;
   const brakeFloor = disruptedBurn
     ? -positive(limits && limits.reverse, 0) * DISRUPTION_SPEND_AUTHORITY_FRACTION
@@ -1556,18 +1525,16 @@ function makeResult(body, profile, input, runtime, acceleration, angularAccelera
   const resourceDelta = result.resourceDelta || (result.resourceDelta = {});
   const t = result.telemetry;
   const accelerationOut = t.acceleration;
-  // SIM-34: a maneuver-owned hull's force/torque are discarded at the authority membrane,
-  // so the assembly past each family's demand calculation is skipped here and the retained
-  // vectors are zeroed — never left stale from a previous writing tick on the same slot.
-  // acceleration/angularAcceleration telemetry below stay identical either way: those are
-  // the observable fields (nozzle presentation reads them), these vectors are not.
-  if (stepManeuverOwned) {
-    force.x = 0; force.y = 0; force.z = 0;
-    torque.x = 0; torque.y = 0; torque.z = 0;
-  } else {
-    force.x = finite(acceleration.x, 0) * body.mass; force.y = 0; force.z = finite(acceleration.z, 0) * body.mass;
-    torque.x = 0; torque.y = finite(angularAcceleration, 0) * body.inertia; torque.z = 0;
-  }
+  accelerationOut.x = finite(acceleration.x, 0);
+  accelerationOut.z = finite(acceleration.z, 0);
+  t.angularAcceleration = finite(angularAcceleration, 0);
+  // AI-owned helms still publish nozzle telemetry and pay the drive costs.
+  force.x = stepManeuverOwned ? 0 : accelerationOut.x * body.mass;
+  force.y = 0;
+  force.z = stepManeuverOwned ? 0 : accelerationOut.z * body.mass;
+  torque.x = 0;
+  torque.y = stepManeuverOwned ? 0 : t.angularAcceleration * body.inertia;
+  torque.z = 0;
   result.schemaVersion = PROPULSION_RUNTIME_SCHEMA_VERSION;
   result.driveId = profile.id; result.family = profile.family; result.impulse = impulse;
   result.maxSpeed = finiteOrInfinity(maxSpeed);
@@ -1575,8 +1542,7 @@ function makeResult(body, profile, input, runtime, acceleration, angularAccelera
   resourceDelta.heat = Math.max(0, finite(demand && demand.heat, 0));
   resourceDelta.fuel = -Math.max(0, finite(demand && demand.fuel, 0));
   t.family = profile.family; t.driveId = profile.id; t.assistMode = input.assistMode;
-  accelerationOut.x = finite(acceleration.x, 0); accelerationOut.z = finite(acceleration.z, 0);
-  t.angularAcceleration = finite(angularAcceleration, 0); t.force = force; t.torque = torque;
+  t.force = force; t.torque = torque;
   t.speed = body.speed;
   t.forwardSpeed = body.localVelocity.forward;
   t.lateralSpeed = body.localVelocity.lateral;
@@ -1642,8 +1608,8 @@ function normalizeRuntime(runtime, profile, out = null) {
   return o;
 }
 
-function normalizeBody(body = {}, out = null, heading = body.rot) {
-  const mass = positive(body.mass, 1);
+function normalizeBody(body = {}, out = null, heading = body.rot, load = body) {
+  const mass = positive(load.mass, 1);
   const o = out || {};
   const vel = o.vel || (o.vel = {});
   vel.x = finite(body.vel?.x);
@@ -1659,7 +1625,7 @@ function normalizeBody(body = {}, out = null, heading = body.rot) {
   o.speed = length2(vel);
   o.angVel = finite(body.angVel, 0);
   o.mass = mass;
-  o.inertia = positive(body.inertia, Math.max(1, mass));
+  o.inertia = positive(load.inertia, Math.max(1, mass));
   return o;
 }
 
@@ -1681,18 +1647,10 @@ function normalizeInput(input = {}, out = null, subs = null) {
   o.earnedMomentumAssistScale = clamp(finite(input.earnedMomentumAssistScale, 1), 0, 1);
   o.coastAssistScale = clamp(finite(input.coastAssistScale, 1), 0, 1);
   o.assistMode = normalizeAssistMode(input.assistMode || input.flightMode);
-  // Travel-drive axis (D5). Normalized unconditionally because this object is rebuilt from
-  // scratch and an un-listed key would be dropped before the governor ever saw it. Purely
-  // internal: `makeResult` emits nothing from the normalized input except `assistMode`, and
-  // the drive rides the input packet rather than the serialized runtime, so it adds nothing to
-  // the saved propulsion state and cannot reach a save file.
+  // Travel lives on the input and telemetry, outside the saved runtime.
   o.travelDrive = normalizeTravelDrive(input.travelDrive, subs && subs.travelDrive);
-  // Velocity-vectoring opt-in (VELOCITY_VECTORING_DEFAULTS). Listed here for the same reason as
-  // travelDrive: this object is rebuilt from scratch, so an unlisted key never reaches the step.
   o.velocityVectoring = normalizeVelocityVectoring(input.velocityVectoring, subs && subs.velocityVectoring);
   o.unvectoredCruiseSteering = input.unvectoredCruiseSteering === true;
-  // OVH-07 Orbit-Fire: listed so the rebuilt packet keeps it — an unlisted key is dropped here
-  // before assistedTurnBound ever reads it.
   o.anchoredOrbit = input.anchoredOrbit === true;
   // Aim-steered (pad twin-stick): thrust never slows the turn (listed here so the rebuilt
   // packet keeps it).
@@ -1756,6 +1714,7 @@ function clampMagnitude(v, max, out = {}) {
 }
 
 function wrapAngle(value) {
+  if (Number.isFinite(value) && value > -Math.PI && value <= Math.PI) return value;
   let v = finite(value, 0) % TAU;
   if (v <= -Math.PI) v += TAU;
   if (v > Math.PI) v -= TAU;

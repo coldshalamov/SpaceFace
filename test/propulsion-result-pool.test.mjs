@@ -1,11 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stepPropulsion, stepWithDriveInput, createPropulsionRuntime } from '../src/core/flight/propulsionKernel.js';
+import { stepPropulsion, stepCraftDrive, createPropulsionRuntime } from '../src/core/flight/propulsionKernel.js';
 import { PROPULSION_PROFILES } from '../src/core/flight/propulsionCatalog.js';
 
 test('bounded NPC controls match full normalization across drive families and helm owners', () => {
   const body = { pos: { x: 1, z: 2 }, vel: { x: 48, z: -4 }, rot: 0.4, mass: 13, inertia: 18 };
   const environment = { particulateDensity: 0.8, fieldDirection: { x: -7, z: 12 }, fieldStrength: 3 };
+  // Borrow the motion from a hull whose unmodified load differs from the solver load.
+  const motion = { ...body, mass: 8, inertia: 10 };
   const out = {};
   for (const profile of Object.values(PROPULSION_PROFILES)) {
     for (const maneuverOwned of [true, false]) {
@@ -14,7 +16,9 @@ test('bounded NPC controls match full normalization across drive families and he
           const input = { throttle, strafe: 0.4, turn: -0.7, boost: throttle === 1, boostPressed: false,
             boostReleased: false, brake: throttle < 0, manualReverse: false, poweredBoost: false, assistMode };
           const args = { dt: 1 / 60, body, profile, environment, maneuverOwned, input };
-          assert.deepEqual(stepWithDriveInput({ ...args, out }, input), stepPropulsion(args), profile.id);
+          out.runtime = createPropulsionRuntime(profile);
+          const live = stepCraftDrive(out, args.dt, motion, body, input, profile, environment, !maneuverOwned);
+          assert.deepEqual(live, stepPropulsion(args), profile.id);
         }
       }
     }
