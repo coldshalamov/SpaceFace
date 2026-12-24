@@ -32,11 +32,7 @@ import { busFaultSummary } from '../core/eventBus.js';
 import { waitForBootInput } from '../core/bootScheduler.js';
 import { afterPresent as yieldAfterPresent, createAfterPresentDispatcher,
   yieldForLoadWork as yieldToBrowser } from '../core/pacedSlice.js';
-import { ceresWorkfleetRole, isCeresWorkfleetPlace } from './ceresWorkfleetVisuals.js';
-import { isCeresShipbreakSection, CERES_SHIPBREAK_FILES } from './ceresShipbreakVisuals.js';
-import { CERES_WORKFLEET_CONTRACT } from '../data/ceresWorkfleet.js';
-import { ASTEROIDS } from '../data/mining.js';
-import { rockSubstanceForSlot, ROCK_PLACE_SUBSTANCES, ROCK_SIZE_CLASSES } from '../data/rockSubstances.js';
+import { ceresWorkfleetRole } from './ceresWorkfleetVisuals.js';
 import { createAsyncAdmission } from './asyncAdmission.js';
 import { publishSceneTruthPlayStep } from './sceneTruthHook.js';
 // Render system: owns the WebGLRenderer, scene, lights, camera, starfield, and the entity→mesh
@@ -164,7 +160,14 @@ import {
   resolveIblSource,
 } from './foundryEnvironment.js';
 import { wreckIsHauled } from './haulPresentation.js';
-import { releaseCanvasPrefetch, asteroidLeafResources, asteroidPoolWarmResources, buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory, hulkExemplarSpecsForShips, instantiatePackagedPrimitives, optimizeStaticBatchesForRoot, setEnvMapForShips, setFactoryEventBus, setFactoryPresentationNow, staticMergeGeometryCacheStats, updateHulkEmber, upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile, wreckVisualExemplarSpecs } from './visualFactory.js';
+import {
+  releaseCanvasPrefetch, asteroidLeafResources, asteroidPoolWarmResources,
+  buildAsteroidLeafWarmGroup, combatSpawnableExemplarSpecs, createVisualFactory,
+  hulkExemplarSpecsForShips, instantiatePackagedPrimitives, setEnvMapForShips, setFactoryEventBus,
+  setFactoryPresentationNow, staticMergeGeometryCacheStats, updateHulkEmber,
+  upgradeBareRockMaterials, upgradeFamilylessRockMaterials, wreckPackagedFile,
+  wreckVisualExemplarSpecs,
+} from './visualFactory.js';
 import { createOpeningStandInWarmSubject, installVisualOverrides, materializeBoundaryResolvingMarker, releaseAdmissionStandInFallback, resolvingMarkerFallbackCount, setBoundaryStandInResolver, setStandInUploadRenderer, upgradeAdmissionStandIn } from './visualOverrides.js';
 import {
   beginScenePipelineReadinessBatch,
@@ -187,78 +190,33 @@ export { createSectorPaletteRig };
 import { SpaceRenderGraph } from './post/spaceRenderGraph.js';
 import { createDrawCensus, isDrawCensusQueryArmed } from './frameStats.js';
 import {
-  authoredCompositionFingerprintForEntity,
-  authoredCriticalVisualReadiness,
-  isAuthoredPartLibraryUsable,
-  authoredPrewarmRequestsForEntities,
-  collectAuthoredInstancePoolRoots,
-  pendingAuthoredInstancePoolPromotions,
-  collectPreparedAuthoredCompileRoots,
-  disposePreparedAuthoredBoundary,
-  getAuthoredInstancePoolDiagnostics,
-  dumpAuthoredInstancePoolState,
-  asteroidFirstFlightCookKey,
-  authoredReadmissionStatus,
-  boundaryLiveEntity,
-  collectFirstFlightCookEntities,
-  collectFirstFlightCookEntitiesSteps,
-  describeAuthoredUpgradeQueue,
-  inspectAuthoredBoundaryRegistrations,
-  FIRST_FLIGHT_ROCK_COOK_CAP,
-  firstFlightRockCookRadiusWu,
-  isFirstFlightCookEntity,
-  isAdventureEntryGate,
-  isInitialAuthoredCompositionEntity,
-  isStartupPackagedContactEntity,
-  preloadAuthoredAssetsForEntity,
-  preloadAuthoredPartLibrary,
-  cancelAuthoredUpgradeQueue,
-  pumpAuthoredUpgradeQueue,
-  releaseOwnerInstances,
-  poolStaticPropLeaves,
-  syncHostileRetroIdleHotPool,
-  prepareFirstQueuedAuthoredBoundaryForOpening,
-  prepareAuthoredInstancePoolsForContextLoss,
-  collectFlightRootTemplateContextLossRoots,
-  getFlightRootTemplateCacheDiagnostics,
-  publishPreparedAuthoredBoundary,
-  resumeAuthoredUpgradeQueueAfterOpening,
-  resumeAuthoredUpgradeQueueForLoadingHulls,
-  holdAuthoredUpgradeQueueForFirstFlight,
-  waitForAuthoredUpgradeQueueIdle,
-  waitForOpeningCompositionSettled,
-  retryAuthoredPartLibrary,
-  retryFailedAuthoredAdmission,
-  authoredAdmissionRetriableStatus,
-  AUTHORED_ADMISSION_RETRY_MAX,
-  authoredInstanceWorkDue,
-  syncAuthoredInstancePools,
-  warmRenderPackageShipPool,
-  poolWitnessPalettesForState,
-  swarmRosterShipExemplarSpecs,
-  createFoundryFlightPreparationEntity,
-  reconcileFoundryFlightBoundaries,
-  stageFoundryFlightBoundary,
-  takeFoundryFlightBoundary,
-  parkFoundryFlightBoundary,
-  releaseClaimedFoundryFlightBoundary,
-  releaseParkedFlightStockTextures,
-  clearFoundryFlightBoundaries,
-  clearStaleFlightStockReserve,
-  hasMenuWarmFlightStock,
-  disposeRejectedFoundryFlightBoundary,
-  shipPoolWarmSubjects,
-  buildPlacePropRootSteps,
-  disposeDetachedObject,
-  disposeDetachedObjectSteps,
-  residentAuthoredRecordForFile,
-  residentWholeShipStandInRecord,
-  resolvePlaceFileForEntity,
-  PQ_193_05_GATE_PACKAGED_FILE,
-  PART_LIBRARY_CONTRACT,
-  queuePacedDetachedTeardown,
-  bindAuthoredPartsRuntime,
-  exactTargetSkipBackedByInstancePool,
+  authoredCompositionFingerprintForEntity, authoredCriticalVisualReadiness,
+  isAuthoredPartLibraryUsable, authoredPrewarmRequestsForEntities,
+  collectAuthoredInstancePoolRoots, pendingAuthoredInstancePoolPromotions,
+  collectPreparedAuthoredCompileRoots, disposePreparedAuthoredBoundary,
+  getAuthoredInstancePoolDiagnostics, dumpAuthoredInstancePoolState, asteroidFirstFlightCookKey,
+  authoredReadmissionStatus, boundaryLiveEntity, collectFirstFlightCookEntities,
+  collectFirstFlightCookEntitiesSteps, describeAuthoredUpgradeQueue,
+  inspectAuthoredBoundaryRegistrations, FIRST_FLIGHT_ROCK_COOK_CAP, firstFlightRockCookRadiusWu,
+  isFirstFlightCookEntity, isAdventureEntryGate, isInitialAuthoredCompositionEntity,
+  isStartupPackagedContactEntity, preloadAuthoredAssetsForEntity, preloadAuthoredPartLibrary,
+  cancelAuthoredUpgradeQueue, pumpAuthoredUpgradeQueue, releaseOwnerInstances,
+  poolStaticPropLeaves, syncHostileRetroIdleHotPool, prepareFirstQueuedAuthoredBoundaryForOpening,
+  prepareAuthoredInstancePoolsForContextLoss, collectFlightRootTemplateContextLossRoots,
+  getFlightRootTemplateCacheDiagnostics, publishPreparedAuthoredBoundary,
+  resumeAuthoredUpgradeQueueAfterOpening, resumeAuthoredUpgradeQueueForLoadingHulls,
+  holdAuthoredUpgradeQueueForFirstFlight, waitForAuthoredUpgradeQueueIdle,
+  waitForOpeningCompositionSettled, retryAuthoredPartLibrary, retryFailedAuthoredAdmission,
+  authoredAdmissionRetriableStatus, AUTHORED_ADMISSION_RETRY_MAX, authoredInstanceWorkDue,
+  syncAuthoredInstancePools, warmRenderPackageShipPool, poolWitnessPalettesForState,
+  swarmRosterShipExemplarSpecs, createFoundryFlightPreparationEntity,
+  reconcileFoundryFlightBoundaries, stageFoundryFlightBoundary, takeFoundryFlightBoundary,
+  parkFoundryFlightBoundary, releaseClaimedFoundryFlightBoundary, releaseParkedFlightStockTextures,
+  clearFoundryFlightBoundaries, clearStaleFlightStockReserve, hasMenuWarmFlightStock,
+  disposeRejectedFoundryFlightBoundary, shipPoolWarmSubjects, disposeDetachedObject,
+  residentAuthoredRecordForFile, residentWholeShipStandInRecord, resolvePlaceFileForEntity,
+  PQ_193_05_GATE_PACKAGED_FILE, PART_LIBRARY_CONTRACT, queuePacedDetachedTeardown,
+  bindAuthoredPartsRuntime, exactTargetSkipBackedByInstancePool,
 } from './partsLibrary.js';
 import {
   entityIsMissionCritical, PRESENTATION_ADMISSION, setPresentationAdmission,
@@ -592,6 +550,7 @@ import {
 import {
   currentResidencyContextGeneration, geometryGpuResident, invalidateResidencyContextGeneration,
 } from './gpuResidency.js';
+import { warmOpeningPlaces } from './openingPlaces.js';
 import { createResidencyPlanTable } from './residency/planTable.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { whenStartupPictureRetired, startupPictureRetired } from '../core/bootShellPacing.js';
@@ -10687,19 +10646,14 @@ export const render = {
           const preparedOpeningRoots = collectPreparedAuthoredCompileRoots(scene);
           const openingWarm = [];
           {
-              const attachedToScene = (candidate) => {
-                for (let node = candidate; node; node = node.parent) {
-                  if (node === scene) return true;
-                }
-                return false;
-              };
               const admittedOpeningRoots = new Set(immediatePoolRoots);
               if (openingPlayerPlasmaRoot) admittedOpeningRoots.add(openingPlayerPlasmaRoot);
-              // A root's admission compiles its whole subtree — a flagged descendant of an
-              // already-admitted cohort member adds no program.
-              const admissionCovered = (candidate) => {
+              // An admitted ancestor already compiles the subtree. A detached
+              // root would compile a different material without the live environment.
+              const needsAdmission = candidate => {
                 for (let node = candidate; node; node = node.parent) {
-                  if (admittedOpeningRoots.has(node)) return true;
+                  if (admittedOpeningRoots.has(node)) return false;
+                  if (node === scene) return true;
                 }
                 return false;
               };
@@ -10716,7 +10670,7 @@ export const render = {
               // when warmup parks the ribbons and other effect samples.
               for (const effectRoot of collectedEffectRoots) {
                 if (recookStale()) break;
-                if (admissionCovered(effectRoot) || !attachedToScene(effectRoot)) continue;
+                if (!needsAdmission(effectRoot)) continue;
                 openingWarm.push(admitSubjectPipelines(effectRoot, {
                   openingRequired: true, urgent: true, joinOutstanding: true,
                   isActive: openingWarmActive,
@@ -10737,7 +10691,6 @@ export const render = {
                   isActive: openingWarmActive,
                 }));
               }
-              const firstFlightBuiltRoots = [];
               {
                 const widenScan = makeHoldExemptScanContext(state);
                 const withinApproach = departureReach(state, getLoadSession(state).roster.liveSectorFirstFlightIds);
@@ -10746,45 +10699,32 @@ export const render = {
                 // streaming hold drains anyway. Enrol them by the same predicate.
                 const widenFrame = state.render && state.render.activityFrame;
                 const widenGlassIds = widenFrame && widenFrame.renderGlassIds;
-                const holdExempt = (entity) => isHoldExemptMeshBuildCore(entity, state,
-                  widenGlassIds,
-                  (e) => entityIsOnReadableGlassScan(e, state, widenScan),
-                  () => widenScan && widenScan.env);
-                const immediateEntities = [];
+                const readable = e => entityIsOnReadableGlassScan(e, state, widenScan);
+                const environment = () => widenScan?.env;
+                const immediateEntities = [], immediateIds = new Set();
                 for (const entity of state.entityList || []) {
-                  if (!entity || entity.id == null || entity.alive === false) continue;
+                  if (entity?.id == null || entity.alive === false) continue;
                   if (actorIds.has(entity.id) || this._meshes.get(entity.id)) continue;
-                  if (!withinApproach(entity) && !holdExempt(entity)) continue;
+                  if (!withinApproach(entity) &&
+                      !isHoldExemptMeshBuildCore(entity, state, widenGlassIds, readable, environment)) continue;
                   immediateEntities.push(entity);
+                  immediateIds.add(entity.id);
                 }
-                if (immediateEntities.length > 0 && !recookStale()) {
-                  // Optional lane: a window spent by the required lanes must degrade
-                  // to the ordinary first-flight queue, not fail the opening.
+                if (immediateEntities.length && !recookStale()) {
+                  // The drain admits only stamped entities while the opening scene is live.
+                  const roster = getLoadSession(state).roster;
+                  const allowed = roster.liveSectorFirstFlightIds ??= new Set();
+                  for (const id of immediateIds) allowed.add(id);
                   try {
-                  const immediateIds = new Set(immediateEntities.map((entity) => entity.id));
-                  // Membership like the actor lane: under liveSectorGpuAdmission the
-                  // drain's per-row isEntityRenderRelevant re-check refuses anything not
-                  // in this set — un-stamped immediate rows were drained and skipped.
-                  const firstFlightIds = getLoadSession(state).roster.liveSectorFirstFlightIds || new Set();
-                  for (const id of immediateIds) firstFlightIds.add(id);
-                  getLoadSession(state).roster.liveSectorFirstFlightIds = firstFlightIds;
-                  await stageOpeningMeshes(this, immediateEntities, immediateIds, enqueueMissingMeshBuildsSteps,
-                    assertExactActive, yieldToBrowser);
-                  for (const id of immediateIds) {
-                    const root = this._meshes.get(id);
-                    if (root) firstFlightBuiltRoots.push({ id, root });
-                  }
-                  } catch (enqueueError) {
-                    if (!recookStale()) throw enqueueError;
+                    await stageOpeningMeshes(this, immediateEntities, immediateIds, enqueueMissingMeshBuildsSteps,
+                      assertExactActive, yieldToBrowser);
+                  } catch (error) {
+                    if (!recookStale()) throw error;
                   }
                 }
               }
-              // The mount path already self-admits every built root
-              // (compileObjectPipelines + queueOrRequestAuthoredUpgrade on _meshes.set),
-              // so the collected roots only feed the specimen-warm census below —
-              // awaiting the serial upgrade lane here measured ~31 s of dead queue
-              // wait (exact.current-sector 40064 ms against a 40 s window).
-              // Detached specimens warm the object and material variants the first flight uses.
+              // Mounted actors already have an admission. Warm only the detached
+              // instance variants here so their first live bucket can reuse the link.
               if (this._asteroidInstancePool && openingWarmActive()
                   && typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
                 const leafWarmRoots = [];
@@ -10835,262 +10775,9 @@ export const render = {
                     stormWarn('openingSpawnWarm', '[render] opening spawn-family warm failed', spawnWarmError);
                   }));
               }
-              // Deferred-mount place props — ceres freighters, shipbreak sections,
-              // lane dressing — mount inside the first flight seconds by design;
-              // their authored records already sit in the sector's settled decode
-              // set long before that. Compose each unbuilt place entity's authored
-              // subtree detached and compile it: sharedMaterialFor mints the live
-              // material clones from the same cache the mount will read, so the
-              // specimen's programs are the live variants and the link lands
-              // behind the shell instead of inside the +0.3 s build.
-              if (openingWarmActive()
-                  && typeof buildPlacePropRootSteps === 'function'
-                  && typeof state.render.compileObjectPipelines === 'function') {
-                openingWarm.push((async () => {
-                  // The +0.3 s mounts are ledger-row entities — ceres freighters and
-                  // shipbreak sections reach the build queue by id, never through
-                  // entityList. Census from the deferred build queue itself (the
-                  // mount-order truth) plus the entity map, resolving every id to
-                  // the full row the mount will use.
-                  const reachable = departureReach(state, getLoadSession(state).roster.liveSectorFirstFlightIds);
-                  const fileForEntity = new Map();
-                  const offerPlace = entity => {
-                    if (!entity || entity.id == null || entity.alive === false
-                      || this._meshes.has(entity.id) || !reachable(entity)) return;
-                    let placeFile = null;
-                    try { placeFile = resolvePlaceFileForEntity(entity); } catch (_) { placeFile = null; }
-                    if (!placeFile || fileForEntity.has(placeFile)) return;
-                    // The measured offenders sort first — ceres mounts are the +0.3 s
-                    // builds — so a truncated window still spends itself on them.
-                    const ceres = isCeresWorkfleetPlace(entity) || isCeresShipbreakSection(entity);
-                    fileForEntity.set(placeFile, { entity, ceres });
-                  };
-                  const queue = this._meshBuildQueue;
-                  for (let i = this._meshBuildQueueHead | 0; i < (queue?.length || 0); i++) {
-                    offerPlace(state.entities?.get?.(queue[i]));
-                  }
-                  for (const entity of state.entities?.values?.() || []) offerPlace(entity);
-                  // The measured offenders do not exist at cook time: the ceres
-                  // freighter/wreck rows materialize at the loading→flight seam and
-                  // mount ~0.3 s later, so no entity census can ever reach them. The
-                  // file set they draw from is static data though — warm it with
-                  // synthetic rows carrying the exact placeId/role/record fields the
-                  // build predicates read.
-                  const explicit = [];
-                  // Sections first: the wreck offender resolves through
-                  // isCeresShipbreakSection, whose placeId is never the site root —
-                  // order the three structural sections ahead of it.
-                  // Synthetic rows cover the Ceres loading seam only. Other
-                  // sectors still prepare any real rows selected by the census.
-                  const enteringCeres = state.world?.currentSectorId === CERES_WORKFLEET_CONTRACT.sectorId;
-                  const shipbreakPlaceIds = Object.keys(enteringCeres ? CERES_SHIPBREAK_FILES : {})
-                    .sort((a, b) => (a === 'place_ceres_second_measure' ? 1 : 0)
-                      - (b === 'place_ceres_second_measure' ? 1 : 0));
-                  for (const placeId of shipbreakPlaceIds) {
-                    explicit.push([CERES_SHIPBREAK_FILES[placeId], {
-                      entity: { id: `warm:${placeId}`, type: 'wreck',
-                        data: { placeId, worldSiteStructural: true } },
-                      ceres: true,
-                    }]);
-                  }
-                  for (const role of enteringCeres ? ['cradle', 'cutterHead'] : []) {
-                    const asset = CERES_WORKFLEET_CONTRACT && CERES_WORKFLEET_CONTRACT.assets
-                      && CERES_WORKFLEET_CONTRACT.assets[role];
-                    if (!asset || !asset.file) continue;
-                    explicit.push([asset.file, {
-                      // ceresWorkfleetHardware stamps team 2 + faction_free on the
-                      // live rows; paletteFor resolves the faction branch and its
-                      // decalId — a different shared material than the civilian
-                      // fallback, which is exactly the variant that linked late.
-                      entity: { id: `warm:${role}`, type: 'wreck', team: 2,
-                        factionId: 'faction_free',
-                        data: {
-                          ceresWorkfleetRole: role,
-                          worldRecordId: CERES_WORKFLEET_CONTRACT.identities
-                            && CERES_WORKFLEET_CONTRACT.identities[role],
-                          placeId: asset.id,
-                        } },
-                      ceres: true,
-                    }]);
-                  }
-                  const explicitFiles = new Set(explicit.map(([file]) => file));
-                  // The measured late COLLISION_HULL links were authored-geology
-                  // rocks (boundary placeId 'place_rock_silicate_pebble'): each
-                  // rock-typed field's index-0 scatter body wears
-                  // place_rock_<substance>_<sizeClass>. The substance is a pure
-                  // (seed, fieldId) hash; only the size class rides the spawn rng,
-                  // so cover every class the def's sizeRange can reach. The rocks
-                  // materialize at the loading→flight seam, unreachable by census.
-                  const geoSector = (state.world && state.world.sectors
-                      && state.world.sectors[state.world.currentSectorId])
-                    || (state.world && state.world.currentSector) || null;
-                  const geoSeed = state.meta && state.meta.seed;
-                  for (const fdef of (geoSector && geoSector.fields) || []) {
-                    const def = fdef && ASTEROIDS.find((a) => a && a.id === fdef.type);
-                    if (!def || !def.authoredPlaceId) continue;
-                    const substance = rockSubstanceForSlot(geoSeed, fdef.id, 0);
-                    if (!ROCK_PLACE_SUBSTANCES.includes(substance)) continue;
-                    const [szLo, szHi] = def.sizeRange || [6, 14];
-                    const classes = new Set();
-                    // authoredRockPlaceId: r<14 pebble, r<24 boulder, else monolith.
-                    if (szLo < 14) classes.add('pebble');
-                    if (szLo < 24 && szHi >= 14) classes.add('boulder');
-                    if (szHi >= 24) classes.add('monolith');
-                    for (const sizeClass of classes) {
-                      const placeId = `place_rock_${substance}_${sizeClass}`;
-                      const file = `places/${placeId}.glb`;
-                      if (explicitFiles.has(file)) continue;
-                      explicitFiles.add(file);
-                      explicit.push([file, {
-                        entity: { id: `warm:geo:${placeId}`, type: 'asteroid',
-                          radius: ROCK_SIZE_CLASSES[sizeClass].radius,
-                          placeTargetRadius: ROCK_SIZE_CLASSES[sizeClass].radius,
-                          data: { authoredGeologySkin: true, placeId,
-                            placeTargetRadius: ROCK_SIZE_CLASSES[sizeClass].radius } },
-                        ceres: true,
-                      }]);
-                    }
-                  }
-                  const entries = explicit.concat(
-                    [...fileForEntity.entries()]
-                      .filter(([file]) => !explicitFiles.has(file))
-                      .sort((a, b) => (b[1].ceres === true ? 1 : 0) - (a[1].ceres === true ? 1 : 0)),
-                  ).slice(0, 22);
-                  // Kick every decode up front — the mounts pay the same GLB decode at
-                  // +0.3 s regardless, and overlapped fetches leave only the compile.
-                  const decodes = new Map();
-                  for (const [placeFile] of entries) {
-                    decodes.set(placeFile, Promise.resolve()
-                      .then(() => residentAuthoredRecordForFile(placeFile, { renderer: this.renderer })
-                        || loadAuthoredPart(
-                          `assets/ships/release/parts/${placeFile}`,
-                          { renderer: this.renderer, slot: 'place', optional: true }))
-                      .catch(() => null));
-                  }
-                  // Issue gate is the settle predicate, not the mint budget: the
-                  // builds are browser-yield paced, and a compile still queued when
-                  // the shell lifts is rejected by entryInactive rather than linked
-                  // inside a presented pass — overshoot can only spend leftover
-                  // loading legs, never push a link into flight.
-                  const compileFlights = [];
-                  for (const [placeFile, entry] of entries) {
-                    if (!openingWarmActive()) break;
-                    const entity = entry.entity;
-                    const record = await decodes.get(placeFile);
-                    if (!record) {
-                      continue;
-                    }
-                    const specimen = new THREE.Group();
-                    specimen.name = 'SF_PlacePropSpecimenWarm';
-                    let root = null;
-                    // Mirror upgradePlaceBoundary: shared package geometries lose
-                    // their CPU attributes between mounts (detach/retire), and a
-                    // compile over a detached attribute set mints a variant the
-                    // +0.3 s mount never draws — the missing-uv flag bit that kept
-                    // this family late. Refill first, release after the build.
-                    const sourceGeometries = [record].filter(Boolean)
-                      .flatMap((source) => (source.primitives || []).map((primitive) => primitive.geometry));
-                    const releaseSpecimenCpu = retainPackageGeometryCpu(sourceGeometries);
-                    try {
-                      await rehydrateDetachedGeometries(sourceGeometries);
-                    } catch (_) { /* a refill failure still yields the detached-state build */ }
-                    const steps = buildPlacePropRootSteps(entity, record, this.scene, specimen,
-                      { layoutEntity: entity });
-                    try {
-                      for (;;) {
-                        const step = steps.next();
-                        if (step.done) {
-                          // The generator returns {root, authoredParts, authoredSlots} —
-                          // the compile subject is the object tree inside it.
-                          root = (step.value && step.value.root) || null;
-                          break;
-                        }
-                        if (!openingWarmActive()) break;
-                        await yieldToBrowser();
-                      }
-                    } catch (_) { /* specimen build failure leaves the family unwarmed */ }
-                    finally {
-                      try { steps.return?.(); } catch (_) { /* generator teardown is best-effort */ }
-                      try { releaseSpecimenCpu(); } catch (_) { /* CPU release is best-effort */ }
-                    }
-                    if (root && root.isObject3D !== true) root = null;
-                    if (root && root !== specimen && !root.parent) specimen.add(root);
-                    const warmRoot = root && root.parent === specimen ? specimen : (root || specimen);
-                    // The mount path runs optimizeStaticBatchesForRoot on the placed
-                    // tree: rigid opaque leaves merge into batch meshes whose
-                    // normalized geometry drops conflicting attributes (tangent
-                    // among them). A specimen that skips the merge mints the
-                    // per-mesh variant (vertexTangents on) while the live draw goes
-                    // through the merged batch (vertexTangents off) — one packed
-                    // flag apart, still late. Merge before compile so the specimen
-                    // links the exact programs the mount draws. Runs while the
-                    // specimen is still at origin so baked transforms stay
-                    // root-relative exactly like the live boundary's merge.
-                    try { optimizeStaticBatchesForRoot(warmRoot); } catch (_) { /* merge is best-effort for warm purposes */ }
-                    // Production boundaries canonicalize their surface keys when the real mesh
-                    // publishes. The specimen is not that mesh, so stamp the same canonical keys
-                    // here; otherwise it diligently compiles a raw-hook program the live boundary
-                    // can never reuse.
-                    try { canonicalizeObjectSurfaceProgramKeys(warmRoot); } catch (_) { /* key canonicalization is best-effort */ }
-                    // Place parts can join authored instance chunks after the direct boundary
-                    // mount. Warm the count-zero instanced spelling of every exact leaf pair too;
-                    // the direct compile below alone leaves USE_INSTANCING cold (LOD0_Stone).
-                    if (typeof this._runKeyedAsteroidSpecimenWarm === 'function') {
-                      const placePairs = [];
-                      const seenPlacePairs = new Set();
-                      warmRoot.traverse((object) => {
-                        if (!object || !object.isMesh || !object.geometry || !object.material
-                            || Array.isArray(object.material)) return;
-                        const pairKey = `${object.geometry.uuid}:${object.material.uuid}`;
-                        if (seenPlacePairs.has(pairKey)) return;
-                        seenPlacePairs.add(pairKey);
-                        placePairs.push({
-                          geometry: object.geometry,
-                          material: object.material,
-                          castShadow: object.castShadow === true,
-                          receiveShadow: object.receiveShadow === true,
-                        });
-                      });
-                      compileFlights.push(Promise.resolve(this._runKeyedAsteroidSpecimenWarm(placePairs, {
-                        isActive: openingWarmActive,
-                        compileActive: openingWarmActive,
-                      })).catch(() => { /* instanced specimen warm is best-effort */ }));
-                    }
-                    // Two compile-time state catches a detached twin cannot fake:
-                    // renderer.compile walks traverseVisible, so authored COLLISION_HULLs
-                    // and dormant LOD alternates (visible:false) stay cold; and a root
-                    // outside the scene resolves no scene.environment, minting a
-                    // non-env variant the live mount never draws. Mount the specimen far
-                    // under the frustum for the compile so both resolve exactly like the
-                    // +0.3 s mount's own link — zero rasterized pixels, same programs.
-                    warmRoot.traverse((node) => {
-                      if (node && node.visible === false) node.visible = true;
-                    });
-                    specimen.position.set(0, -1e9, 0);
-                    specimen.updateMatrixWorld(true);
-                    this.scene.add(specimen);
-                    // The paced lane serializes the links itself — queue every
-                    // specimen back-to-back so issue order (offenders first) is the
-                    // link order, instead of serializing build N+1 behind link N.
-                    compileFlights.push(Promise.resolve(state.render.compileObjectPipelines(warmRoot, {
-                      explicit: true,
-                      joinOutstanding: true,
-                      openingRequired: state.mode === 'loading',
-                      debugBy: 'place-prop-specimen',
-                      isActive: openingWarmActive,
-                    })).catch(() => { /* specimen compile is best-effort */ })
-                      .finally(() => {
-                        try { this.scene.remove(specimen); } catch (_) { /* detach is best-effort */ }
-                        try {
-                          if (!queuePacedDetachedTeardown(specimen, disposeDetachedObjectSteps(specimen, state))) {
-                            disposeDetachedObject(specimen, state);
-                          }
-                        } catch (_) { /* specimen teardown is best-effort */ }
-                      }));
-                  }
-                  await Promise.allSettled(compileFlights);
-                })().catch((placeWarmError) => {
-                  stormWarn('openingPlacePropWarm', '[render] opening place-prop specimen warm failed', placeWarmError);
+              if (openingWarmActive() && typeof state.render.compileObjectPipelines === 'function') {
+                openingWarm.push(warmOpeningPlaces(this, state, openingWarmActive).catch(error => {
+                  stormWarn('openingPlacePropWarm', '[render] opening place-prop specimen warm failed', error);
                 }));
               }
           }
