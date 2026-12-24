@@ -285,6 +285,7 @@ test('Lasso sweeps ships inside a full orbit into the load, once per cooldown', 
   await scene(LASSO);
   const trick = h.registry.get('survivalArena')._cardTricks;
   const p = pilot(), load = hull(140), inside = hull(45, 35), outside = hull(45, 175);
+  await h.send(1); // The new bodies must be registered in physics before the swing.
   const old = state.player.tether;
   state.player.tether = { active: true, targetId: load.id, phase: 'loaded', restLength: 140 };
   try {
@@ -297,6 +298,8 @@ test('Lasso sweeps ships inside a full orbit into the load, once per cooldown', 
   } finally { state.player.tether = old; }
   assert.equal(words.filter(row => row.id === LASSO).length, 1);
   await h.send(2);
+  const { validateRunState } = await import('../src/core/runState.js');
+  assert.deepEqual(validateRunState(state.run).issues, []);
   assert.ok(inside.vel.x > 100 && inside.vel.z < -30, JSON.stringify(inside.vel));
   assert.ok(speed(outside) < 5 && speed(load) < 5);
 });
