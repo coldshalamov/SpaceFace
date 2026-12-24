@@ -4,7 +4,6 @@
 import * as THREE from 'three';
 import { getLoadSession, noteLoadTimerExpired, writeBootMark } from './core/loadSession.js';
 import { resolveWorkerIntent } from './runtime/simWorkerChannel.js';
-import { newGameDoor } from './core/newGameBoot.js';
 import { listCampaignSlots } from './save/saveSlots.js';
 import { adoptTitleState, createGameState } from './core/gameState.js';
 import { clearEntityRuntime } from './core/entity.js';
@@ -48,11 +47,11 @@ import { acquireSaveTabLock } from './runtime/tabLock.js';
 import { installStartupJournal } from './core/startupJournal.js';
 import { laneCommandSink, laneInputWrite, laneRemoveEntity, laneRpc, laneSetMode, laneWriteSetting } from './core/simLaneCommands.js';
 import {
+  newGameDoor,
   resolveNewGamePlusOverlay,
   resetCombatInputMode,
-  runNewGameSimBoot,
   resetRunUiState,
-} from './core/newGameBoot.js';
+} from './core/newGameUi.js';
 import {
   GameStartReadinessError,
   describeGameStartFailure,
@@ -1327,6 +1326,7 @@ async function startNewGame(state, helpers, bus, registry, runTransitionGuard, t
         }
         return;
       }
+      const { runNewGameSimBoot } = await import('./core/newGameBoot.js');
       const bootResult = await runNewGameSimBoot({
         state, helpers, bus, registry, opts: opts || {}, newGamePlus,
         isCurrent,
@@ -2135,6 +2135,7 @@ export function adoptPageSimulation(options, { waiting, failed, replaced } = {})
     get readyOk() { return lane.runner.worldReady; },
     accept(intent) {
       if (lane.runner.initDoor && lane.runner.initDoor !== intent.door) {
+        bootMark('worker-respawn-door-switch', lane.runner.initDoor + '→' + intent.door);
         pageSimHost.dispose();
         if (!adopt()) throw new Error('Could not switch simulation door');
         replaced?.();
