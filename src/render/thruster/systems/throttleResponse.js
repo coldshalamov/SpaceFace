@@ -575,11 +575,11 @@ export function sampleImpulseEnvelope(age, timing) {
  *
  * `born` is the envelope's own attack (one curve, not a parallel one). Writes into and returns `out`.
  */
-export function sampleImpulseBody(age, timing, out) {
+export function sampleImpulseBody(age, timing, out, envelope) {
   const a = timing.attack || 0.03;
   const s = timing.sustain || 0.05;
   const r = timing.release || 0.12;
-  out.born = age <= 0 ? 0 : sampleImpulseEnvelope(Math.min(age, a), timing);
+  out.born = age <= 0 ? 0 : age < a ? (envelope ?? sampleImpulseEnvelope(age, timing)) : 1;
   const u = (age - a - s) / Math.max(1e-6, r);
   let taper = 1;
   if (u > IMPULSE_TAPER_START) {

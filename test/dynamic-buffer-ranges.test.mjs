@@ -1064,13 +1064,9 @@ test('signed RCS layers publish only the live impulse prefix', () => {
     scene,
   });
   scene.add(rcs.group);
-  const attributesFor = (batch) => [
-    batch.attrs.instOffset,
-    batch.attrs.instAxis,
-    batch.attrs.instParams,
-    batch.attrs.instDynamics,
-    batch.attrs.instColor,
-    batch.attrs.instWarmth,
+  const layout = [
+    ['instanceOffset', 0, 3], ['instanceAxisScale', 3, 4], ['instanceParams', 7, 4],
+    ['instanceDynamics', 11, 4], ['instanceColor', 15, 3], ['instanceWarmth', 18, 1],
   ];
 
   assert.equal(rcs.fire([0, 0, 0], [0, 0, 1], 1), 0);
@@ -1080,34 +1076,42 @@ test('signed RCS layers publish only the live impulse prefix', () => {
   const activeBatches = rcs.layerBatches.filter((batch) => batch.writeCount > 0 && batch.mesh.visible);
   assert.ok(activeBatches.length >= 2, 'one signed pulse retains layered RCS feedback');
   for (const batch of activeBatches) {
-    for (const attribute of attributesFor(batch)) {
-      assert.deepEqual(attribute.updateRanges, [{ start: 0, count: attribute.array.length }]);
-      acknowledgeUpdate(attribute);
+    assert.equal(batch.dynamicBufferOwner.bindings.length, 1);
+    assert.equal(batch.dynamicBufferOwner.bindings[0].attribute, batch.backing);
+    assert.equal(batch.backing.stride, 19);
+    for (const [name, offset, size] of layout) {
+      const attr = batch.mesh.geometry.getAttribute(name);
+      assert.equal(attr.data, batch.backing, name);
+      assert.equal(attr.offset, offset, name);
+      assert.equal(attr.itemSize, size, name);
     }
+    const slot = rcs.pool.slots.find((s) => s.alive && s.layerIndex === batch.layerIndex);
+    assert.deepEqual(batch.backing.array.slice(0, 19), new Float32Array([
+      ...slot.offset, ...slot.axis, slot.length, slot.width, slot.envelope, slot.phase, slot.pulse,
+      rcs.recipe.identity.flowCharacter.baseFlow, 0.5, 0.9, 1, ...slot.color, slot.warmth,
+    ]));
+    assert.deepEqual(batch.backing.updateRanges, [{ start: 0, count: batch.backing.array.length }]);
+    acknowledgeUpdate(batch.backing);
   }
   coordinator.disarm(epoch);
 
   const requestedBefore = coordinator.getDiagnostics().owners
     .reduce((sum, owner) => sum + owner.requestedUploadBytes, 0);
   rcs.update(1 / 60, {});
-  assert.equal(activeBatches.flatMap(attributesFor)
-    .reduce((sum, attribute) => sum + attribute.updateRanges.length, 0), 0,
-  'RCS writes stay private until the renderer publication point');
+  assert.ok(activeBatches.every((batch) => batch.backing.updateRanges.length === 0),
+    'RCS writes stay private until the renderer publication point');
 
   epoch = coordinator.arm();
   scene.onBeforeRender({}, scene, camera, null);
   let expectedBytes = 0;
   let fullBytes = 0;
   for (const batch of activeBatches) {
-    for (const attribute of attributesFor(batch)) {
-      assert.deepEqual(attribute.updateRanges, [{
-        start: 0,
-        count: batch.writeCount * attribute.itemSize,
-      }]);
-      expectedBytes += batch.writeCount * attribute.itemSize * Float32Array.BYTES_PER_ELEMENT;
-      fullBytes += attribute.array.byteLength;
-      acknowledgeUpdate(attribute);
-    }
+    const { backing, writeCount } = batch;
+    const count = writeCount * backing.stride;
+    assert.deepEqual(backing.updateRanges, [{ start: 0, count }]);
+    expectedBytes += count * Float32Array.BYTES_PER_ELEMENT;
+    fullBytes += backing.array.byteLength;
+    acknowledgeUpdate(backing);
   }
   const requestedAfter = coordinator.getDiagnostics().owners
     .reduce((sum, owner) => sum + owner.requestedUploadBytes, 0);

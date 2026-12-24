@@ -1,44 +1,5 @@
-// R022 (rcsImpulse trace sites) — fallback prefix-range publish, no shadow compare.
-//
-// Derivation (rcsImpulse.js after the range conversion):
-//   - Sole writer is update()'s write loop (:656-691): per batch it packs slots at
-//     w = writeCount++ (:660/:691), so every frame's writes are the contiguous prefix
-//     [0, writeCount) of every attribute — item w at w*itemSize, no gaps <= capacity.
-//     `if (batch.dynamics)` (:678) guards the one optional array; marks at :688-690 are
-//     no-ops without an owner (dynamicBufferRanges.js markDynamicBufferItems :1095).
-//   - Owner parity: on the ordinary route commitDynamicBufferOwner sets
-//     activeComponents = activeCount*itemSize (:1133) and the coordinator publishes
-//     exactly those component ranges + one version bump (publishBinding :350-375).
-//     The fallback mirrors that unconditionally — clear, addUpdateRange(0,
-//     writeCount*itemSize), needsUpdate — per attribute, never comparing values.
-//   - Vendor (three 0.186.1, package.json): BufferAttribute version starts 0 and
-//     needsUpdate increments it (three.core.js :17051/:17069-17073); addUpdateRange
-//     pushes {start,count} (:17095-17099), clearUpdateRanges empties (:17104-17108).
-//     WebGLAttributes.update (three.module.js :265-283): cache miss -> createBuffer
-//     full bufferData of the current array (:66-75, ranges ignored, full array is
-//     correct anyway); stale version -> updateBuffer, which bufferSubData's each
-//     range (:203-204) then clears them (:208), or the whole array when no ranges
-//     (:148-151). Backend size is fixed per attribute object (tier buffers), so the
-//     :273-275 resize throw cannot fire here.
-//   - Seams the range form absorbs: shrink/regrow — the range follows writeCount
-//     every frame and the undrawn tail is invisible (mesh.count = writeCount), while
-//     regrowth rewrites the whole prefix before publishing; tier swap — fresh
-//     attribute objects start version 0 with no ranges and publish on first update;
-//     NaN/-0 — written verbatim into the prefix and uploaded as-is, no compare to
-//     go fail-open or sign-blind; quiet-empty frames skip publish with count 0 and
-//     the group invisible, and the next fire (activeSlotCount > 0) leaves quiet.
-//   - Bind-after-fallback window: a fallback publish leaves its range staged until
-//     a draw clears it, and registerDynamicBufferOwner throws on pre-existing
-//     ranges (requireDefaultUploadCallback, dynamicBufferRanges.js :139-141), so
-//     bindDynamicBuffers clears every tier's attributes before registering — a
-//     dormant tier's staged range would otherwise throw on swap-back via
-//     replaceDynamicBufferAttribute (same check, :1154). Clearing is safe because
-//     replace force-fulls the whole array (:1168, captureRanges :317-320).
-//
-// Honest seam: headless with real THREE attributes but no WebGLRenderer/draw, so
-// version + updateRanges are the publish contract observed here; the GL upload
-// itself is derived from the vendor lines above, not executed.
-
+// RCS direct-draw and coordinator publication through real Three.js instance
+// buffers. Inspect upload ranges, versions and row contents before a GL draw.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
@@ -47,8 +8,7 @@ import { RcsImpulseSystem } from '../src/render/thruster/systems/rcsImpulse.js';
 import { createDynamicBufferCoordinator } from '../src/render/dynamicBufferRanges.js';
 
 const DT = 1 / 60;
-const KEYS = ['instOffset', 'instAxis', 'instParams', 'instDynamics', 'instColor', 'instWarmth'];
-const ITEM_SIZES = { instOffset: 3, instAxis: 4, instParams: 4, instDynamics: 4, instColor: 3, instWarmth: 1 };
+const STRIDE = 19;
 
 function makeSystem(t) {
   // No scene/coordinator: exercises the no-owner fallback branch under test.
@@ -63,25 +23,20 @@ function rangesOf(attr) {
   return attr.updateRanges.map((r) => ({ start: r.start, count: r.count }));
 }
 
-// Every attribute at `version`, staged range exactly [{0, writeCount*itemSize}]
-// (or none at count 0), and draw state following writeCount.
 function assertPublish(batch, version) {
-  assert.equal(batch.mesh.count, batch.writeCount, `${batch.role}: mesh.count == writeCount`);
-  assert.equal(batch.mesh.visible, batch.writeCount > 0, `${batch.role}: visible == writeCount>0`);
-  for (const key of KEYS) {
-    const attr = batch.attrs[key];
-    assert.equal(attr.version, version, `${batch.role}:${key} version`);
-    assert.deepEqual(rangesOf(attr),
-      batch.writeCount > 0 ? [{ start: 0, count: batch.writeCount * ITEM_SIZES[key] }] : [],
-      `${batch.role}:${key} ranges`);
-  }
+  const { backing, mesh, writeCount, role } = batch;
+  assert.equal(mesh.count, writeCount, `${role}: draw count`);
+  assert.equal(mesh.visible, writeCount > 0, `${role}: visibility`);
+  assert.equal(backing.version, version, `${role}: one version per layer`);
+  assert.deepEqual(rangesOf(backing),
+    writeCount > 0 ? [{ start: 0, count: writeCount * STRIDE }] : [], `${role}: ranges`);
 }
 
 function firedBatch(sys) {
   return sys.layerBatches.find((b) => b.writeCount > 0);
 }
 
-test('R022 live publish: per-attribute [{0,count*size}] + version+1, CPU slot bytes landed', (t) => {
+test('R022 live publish: a single dense prefix per layer carries all authored jet channels', (t) => {
   const sys = makeSystem(t);
   sys.fire([3, 1, 0], [1, 0, 0], 1);
   sys.update(DT, {});
@@ -164,7 +119,7 @@ test('R022 count-0: no ranges, no bump; stale staged range cleared on empty publ
   sys.reset();
   for (const batch of sys.layerBatches) {
     assert.equal(batch.mesh.count, 0, `${batch.role}: reset zeroes count`);
-    assert.equal(batch.attrs.instOffset.updateRanges.length, 1, `${batch.role}: live range still staged after reset`);
+    assert.equal(batch.backing.updateRanges.length, 1, `${batch.role}: live range still staged after reset`);
   }
   // Empty publish: clears the staged range, adds none, bumps nothing.
   sys.update(DT, {});
@@ -180,12 +135,10 @@ test('R022 foreign range: replaced exactly by the prefix range on next publish',
   sys.update(DT, {});
   for (const batch of sys.layerBatches) assertPublish(batch, 1);
 
-  // A departed owner (or any foreign writer) stages a stray tail range per attribute.
+  // A departed owner stages a stray tail range.
   for (const batch of sys.layerBatches) {
-    for (const key of KEYS) {
-      batch.attrs[key].addUpdateRange(5 * ITEM_SIZES[key], ITEM_SIZES[key]);
-      assert.equal(batch.attrs[key].updateRanges.length, 2, `${batch.role}:${key}: foreign range staged`);
-    }
+    batch.backing.addUpdateRange(5 * STRIDE, STRIDE);
+    assert.equal(batch.backing.updateRanges.length, 2, `${batch.role}: foreign range staged`);
   }
   sys.update(0, {});
   for (const batch of sys.layerBatches) assertPublish(batch, 2);
@@ -200,10 +153,8 @@ test('R022 tier swap: ranges publish on the new tier attributes, retired tier un
   sys.setQualityTier('low');
   for (const batch of sys.layerBatches) {
     assert.equal(batch.attrs, batch.tierBuffers.low.attrs, `${batch.role}: low attrs installed`);
-    for (const key of KEYS) {
-      assert.equal(batch.attrs[key].version, 0, `${batch.role}:${key}: fresh low attribute at version 0`);
-      assert.deepEqual(rangesOf(batch.attrs[key]), [], `${batch.role}:${key}: fresh low attribute has no ranges`);
-    }
+    assert.equal(batch.backing.version, 0, `${batch.role}: fresh low tier at version 0`);
+    assert.deepEqual(rangesOf(batch.backing), [], `${batch.role}: fresh low tier has no ranges`);
   }
   sys.update(0, { reducedMotion: true });
   for (const batch of sys.layerBatches) {
@@ -212,12 +163,10 @@ test('R022 tier swap: ranges publish on the new tier attributes, retired tier un
     // stores Math.fround(0.336) = 0.33599999547004666, not the double literal.
     assert.equal(batch.dynamics[0], Math.fround(sys.recipe.identity.flowCharacter.baseFlow * 0.08),
       `${batch.role}: dynamics[0] carries the reduced baseFlow`);
-    for (const key of KEYS) {
-      const high = batch.tierBuffers.high.attrs[key];
-      assert.equal(high.version, 1, `${batch.role}:${key}: retired high attribute untouched`);
-      assert.deepEqual(rangesOf(high), [{ start: 0, count: ITEM_SIZES[key] }],
-        `${batch.role}:${key}: retired high range left as staged`);
-    }
+    const high = batch.tierBuffers.high.backing;
+    assert.equal(high.version, 1, `${batch.role}: retired high tier untouched`);
+    assert.deepEqual(rangesOf(high), [{ start: 0, count: STRIDE }],
+      `${batch.role}: retired high range left as staged`);
   }
   sys.update(0, { reducedMotion: true });
   for (const batch of sys.layerBatches) assertPublish(batch, 2);
@@ -227,9 +176,7 @@ test('R022 tier swap: ranges publish on the new tier attributes, retired tier un
   sys.update(0, {});
   for (const batch of sys.layerBatches) {
     assertPublish(batch, 2);
-    for (const key of KEYS) {
-      assert.equal(batch.tierBuffers.low.attrs[key].version, 2, `${batch.role}:${key}: retired low attribute untouched`);
-    }
+    assert.equal(batch.tierBuffers.low.backing.version, 2, `${batch.role}: retired low tier untouched`);
   }
 });
 
@@ -248,9 +195,7 @@ test('R022 bind after fallback publish: does not throw, ranges cleared, owner pa
   assert.equal(bound, sys.layerBatches.length, 'every batch bound');
   for (const batch of sys.layerBatches) {
     assert.ok(batch.dynamicBufferOwner, `${batch.role}: owner registered`);
-    for (const key of KEYS) {
-      assert.deepEqual(rangesOf(batch.attrs[key]), [], `${batch.role}:${key}: staged range cleared at bind`);
-    }
+    assert.deepEqual(rangesOf(batch.backing), [], `${batch.role}: staged range cleared at bind`);
   }
 
   // Owner path: update commits count and stages privately — no fallback bump/range.
@@ -258,10 +203,8 @@ test('R022 bind after fallback publish: does not throw, ranges cleared, owner pa
   for (const batch of sys.layerBatches) {
     assert.equal(batch.writeCount, 1, `${batch.role}: jet still packed`);
     assert.equal(batch.mesh.count, 1, `${batch.role}: owner commit sets count`);
-    for (const key of KEYS) {
-      assert.equal(batch.attrs[key].version, 1, `${batch.role}:${key}: no fallback bump under owner`);
-      assert.deepEqual(rangesOf(batch.attrs[key]), [], `${batch.role}:${key}: no public range under owner`);
-    }
+    assert.equal(batch.backing.version, 1, `${batch.role}: no fallback bump under owner`);
+    assert.deepEqual(rangesOf(batch.backing), [], `${batch.role}: no public range under owner`);
   }
 });
 
@@ -276,11 +219,8 @@ test('R022 bind clears dormant tiers: publish-high -> swap-low -> bind -> swap-h
   sys.setQualityTier('low');
   for (const batch of sys.layerBatches) {
     assert.equal(batch.attrs, batch.tierBuffers.low.attrs, `${batch.role}: low attrs installed`);
-    for (const key of KEYS) {
-      assert.deepEqual(rangesOf(batch.tierBuffers.high.attrs[key]),
-        [{ start: 0, count: ITEM_SIZES[key] }],
-        `${batch.role}:${key}: dormant high range still staged before bind`);
-    }
+    assert.deepEqual(rangesOf(batch.tierBuffers.high.backing),
+      [{ start: 0, count: STRIDE }], `${batch.role}: dormant high range still staged before bind`);
   }
 
   const scene = new THREE.Scene();
@@ -293,10 +233,8 @@ test('R022 bind clears dormant tiers: publish-high -> swap-low -> bind -> swap-h
   for (const batch of sys.layerBatches) {
     assert.ok(batch.dynamicBufferOwner, `${batch.role}: owner registered`);
     for (const tier of ['high', 'medium', 'low']) {
-      for (const key of KEYS) {
-        assert.deepEqual(rangesOf(batch.tierBuffers[tier].attrs[key]), [],
-          `${batch.role}:${tier}:${key}: ranges empty after bind`);
-      }
+      assert.deepEqual(rangesOf(batch.tierBuffers[tier].backing), [],
+        `${batch.role}:${tier}: ranges empty after bind`);
     }
   }
 
@@ -322,10 +260,7 @@ test('R022 capacity-count range: a full batch publishes [{0, capacity*size}]', (
     assert.equal(batch.capacity, capacity, `${batch.role}: capacity`);
     assert.equal(batch.writeCount, capacity, `${batch.role}: packed to capacity`);
     assertPublish(batch, 1);
-    for (const key of KEYS) {
-      assert.deepEqual(rangesOf(batch.attrs[key]),
-        [{ start: 0, count: capacity * ITEM_SIZES[key] }],
-        `${batch.role}:${key}: full-capacity prefix range`);
-    }
+    assert.deepEqual(rangesOf(batch.backing), [{ start: 0, count: capacity * STRIDE }],
+      `${batch.role}: full-capacity prefix range`);
   }
 });

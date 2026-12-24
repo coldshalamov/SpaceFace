@@ -13735,12 +13735,7 @@ export const vfx = {
         const famRcs = families[i].rcs;
         if (!famRcs || famRcs === playerRcsSystem) continue;
         const pool = famRcs.pool;
-        let hasLive = !!(pool && pool.activeImpulseCount > 0) || !!(famRcs.group && famRcs.group.visible);
-        if (!hasLive && pool && pool.impulses) {
-          for (let k = 0; k < pool.impulses.length; k++) {
-            if (pool.impulses[k].alive) { hasLive = true; break; }
-          }
-        }
+        const hasLive = pool?.activeImpulseCount > 0 || famRcs.group?.visible;
         if (hasLive) famRcs.update(dt, a11y);
       }
     }
