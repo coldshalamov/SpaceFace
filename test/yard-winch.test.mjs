@@ -141,7 +141,7 @@ test('a drifting mined chunk reels into the powered lane at full mass with a sin
   assert.equal(site.ledger[0].text, 'Hook took 22 Iron Ore.');
   assert.deepEqual(reels.map(e => e.on), [true, false]);
   assert.deepEqual(takes, [{ siteId: site.id, machineId, goodId: 'cmdty_ore_iron', qty: 22,
-    position: { x: hook.pos.x, z: hook.pos.z } }]);
+    bearing: hook.rot, loadId: chunk.id, position: { x: hook.pos.x, z: hook.pos.z } }]);
   assert.equal(hook.data.yardWinch.reelTargetId, null);
 });
 

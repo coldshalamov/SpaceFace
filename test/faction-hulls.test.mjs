@@ -69,6 +69,7 @@ const BASELINE_ENEMY_BODY = Object.freeze({
 // Scissorwake was added after the pre-S6 snapshot. Keep its current authored hull contract
 // explicit here instead of inventing a historical baseline row for that newer enemy.
 const POST_BASELINE_ENEMY_BODY = Object.freeze({
+  tether_control_raider: { file: 'wholeships/ashline_rig_hook.glb', assetId: 'SF_WHOLESHIP_ASHLINE_RIG_HOOK' },
   mine_layer_jackal: { file: 'wholeships/swarm_jackal.glb', assetId: 'SF_SWARM_JACKAL' },
   field_anchor_controller: { file: 'wholeships/swarm_anchor.glb', assetId: 'SF_SWARM_ANCHOR' },
   scissorwake: { file: 'wholeships/scissorwake.glb', assetId: 'SF_SHIP_SCISSORWAKE' },
@@ -220,7 +221,15 @@ test('rig hostiles wear the Quiet paint only under faction_quiet; miner barges w
   for (const faction of [undefined, ...FACTIONS]) {
     assert.equal(enemyVisual('mine_layer_jackal', faction).file, 'wholeships/swarm_jackal.glb', `mine_layer_jackal (${faction || 'unflagged'}) wears the Swarm jackal, not the Rig`);
   }
-  for (const id of ['reaver_pirate', 'tether_control_raider']) {
+  const hook = POST_BASELINE_ENEMY_BODY.tether_control_raider;
+  requirePublished(hook.file);
+  for (const faction of [undefined, ...FACTIONS]) {
+    const visual = enemyVisual('tether_control_raider', faction);
+    assert.equal(visual.file, hook.file);
+    assert.equal(visual.assetId, hook.assetId);
+  }
+  {
+    const id = 'reaver_pirate';
     assert.equal(enemyVisual(id, 'faction_quiet').file, BODIES.ashline_rig_quiet.file, `${id} fielded by the Quiet`);
     assert.equal(enemyVisual(id, 'faction_quiet').assetId, BODIES.ashline_rig_quiet.assetId);
     for (const faction of FACTIONS.filter((f) => f !== 'faction_quiet')) {
