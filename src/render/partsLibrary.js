@@ -15005,7 +15005,7 @@ function* createFlightTemplateRootSteps(sourceRoot, cookedRoot = null) {
           object.geometry = geometry;
         }
       }
-      if (object.material) object.material = cloneFlightTemplateMaterials(object.material, materials);
+      if (object.material) object.material = flightTemplatePaint(object.material, materials, object.userData.spacefaceTags, false);
       const kids = object.children || EMPTY_ARRAY;
       for (let i = kids.length - 1; i >= 0; i--) sanitizeStack.push(kids[i]);
     }
@@ -15021,31 +15021,21 @@ function* createFlightTemplateRootSteps(sourceRoot, cookedRoot = null) {
   }
 }
 
-function cloneFlightTemplateMaterials(material, materials) {
-  if (Array.isArray(material)) return material.map((entry) => cloneFlightTemplateMaterials(entry, materials));
+// The authored material registry already keys paint by finish, tint, wear,
+// stencil and hostile trim. Keep that exact immutable identity through both
+// clone stages. Private drivers and per-hull lamp phases still get a clone.
+function flightTemplatePaint(material, materials, tags, instance) {
+  if (Array.isArray(material)) return material.map(entry => flightTemplatePaint(entry, materials, tags, instance));
   if (!material || typeof material.clone !== 'function') return material;
+  const data = material.userData;
+  if (data?.spacefaceSharedAsset && !data.spacefaceLampChannel && (!tags || !materialNeedsShipLocalMutation(tags))
+      && sharedMaterialVariants.get(data.spacefaceBatchKey) === material) return material;
   let cloned = materials.get(material);
   if (!cloned) {
     cloned = cloneMaterialPreservingShaderHooks(material);
     cloned.userData = {
       ...(cloned.userData || {}),
-      spacefaceFlightTemplateMaterial: true,
-      spacefaceSharedAsset: false,
-    };
-    materials.set(material, cloned);
-  }
-  return cloned;
-}
-
-function cloneFlightInstanceMaterials(material, materials) {
-  if (Array.isArray(material)) return material.map((entry) => cloneFlightInstanceMaterials(entry, materials));
-  if (!material || typeof material.clone !== 'function') return material;
-  let cloned = materials.get(material);
-  if (!cloned) {
-    cloned = cloneMaterialPreservingShaderHooks(material);
-    cloned.userData = {
-      ...(cloned.userData || {}),
-      spacefaceFlightTemplateInstanceMaterial: true,
+      [instance ? 'spacefaceFlightTemplateInstanceMaterial' : 'spacefaceFlightTemplateMaterial']: true,
       spacefaceSharedAsset: false,
     };
     materials.set(material, cloned);
@@ -15539,7 +15529,7 @@ function* createFlightTemplateRootInstanceSteps(templateRoot, sliceEvery = 128) 
       object.onBeforeRender = THREE.Object3D.prototype.onBeforeRender;
       object.onAfterRender = THREE.Object3D.prototype.onAfterRender;
       object.userData = sanitizeFlightTemplateUserData(object.userData);
-      if (object.material) object.material = cloneFlightInstanceMaterials(object.material, materials);
+      if (object.material) object.material = flightTemplatePaint(object.material, materials, object.userData.spacefaceTags, true);
       const children = object.children;
       if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
@@ -15824,7 +15814,9 @@ export function runFlightRootTemplateCacheProbe(onPhase = null) {
   const sharedGeometry = new THREE.BoxGeometry(0.5, 0.5, 0.5);
   sharedGeometry.userData.spacefaceSharedAsset = true;
   sharedGeometry.dispose = () => {};
-  const sharedMesh = new THREE.Mesh(sharedGeometry, new THREE.MeshStandardMaterial({ color: 0x445566 }));
+  const sharedPaint = sharedMaterialFor(new THREE.MeshStandardMaterial({ color: 0x445566 }), {},
+    { hull: '#445566', accent: '#A0C4FF', thruster: '#88AAFF', dark: '#1A3A8F' });
+  const sharedMesh = new THREE.Mesh(sharedGeometry, sharedPaint);
   sharedMesh.name = 'Probe_SharedBake';
   hull.add(sharedMesh);
   const entry = createFlightRootTemplateEntry({
@@ -15855,7 +15847,8 @@ export function runFlightRootTemplateCacheProbe(onPhase = null) {
     distinctRoots: !!first && !!second && first.root !== second.root,
     sharedGeometry: !!firstMesh && !!secondMesh && firstMesh.geometry === secondMesh.geometry,
     distinctMaterials: !!firstMesh && !!secondMesh && firstMesh.material !== secondMesh.material,
-    sharedBakeAliased: !!firstShared && firstShared.geometry === sharedGeometry,
+    sharedBakeAliased: !!firstShared && firstShared.geometry === sharedGeometry
+      && firstShared.material === sharedPaint && second?.root.getObjectByName('Probe_SharedBake')?.material === sharedPaint,
     reboundHooks: !!first && typeof first.root.userData.updateLod === 'function'
       && typeof first.root.userData.updateDamageState === 'function',
   };
