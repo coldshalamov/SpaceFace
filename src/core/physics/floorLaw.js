@@ -1,7 +1,7 @@
 // Arena floor, loose-body motion and the planar publication pass share the native body table.
-import { POST_HAS, POST_P_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ } from '../physicsBodyTable.js';
+import { POST_HAS, POST_P_DIRTY, POST_V_DIRTY, POST_W_DIRTY, POST_Q_DIRTY, POST_Q_READ } from '../physicsBodyTable.js';
 import {
-  BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ,
+  BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ,
   PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, writeRow,
   bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel, setBodyTranslation, setBodyLinvel, setBodyAngvel,
   applyBodyImpulse,
@@ -483,15 +483,24 @@ export class FloorLaw {
     const table = this.owner._bodyTable;
     const post = table.post;
     const staged = table.staged;
-    const o = this.owner._postPose(rec, row);
+    const o = row * PLANAR_STRIDE;
+    // Ordinary rows still contain the complete solver read. A give or a tow
+    // can dirty several fields. Refresh only those fields in one trip.
+    const flags = table.postFlags[row];
+    const current = rec._postStepReadTick === this.owner.tick;
+    if (!current || (flags & (POST_HAS | POST_P_DIRTY | POST_V_DIRTY | POST_W_DIRTY)) !== POST_HAS) {
+      const mask = !(flags & POST_HAS) ? BODY_TRANSLATION | BODY_LINVEL | BODY_ANGVEL
+        : (!current || (flags & POST_P_DIRTY) ? BODY_TRANSLATION : 0)
+          | (flags & POST_V_DIRTY ? BODY_LINVEL : 0)
+          | (flags & POST_W_DIRTY ? BODY_ANGVEL : 0);
+      this.owner._readBodyRow(row, mask);
+    }
     const pX = post[o + PLANAR_TX];
     const pY = post[o + PLANAR_TY];
     const pZ = post[o + PLANAR_TZ];
-    this.owner._postLinvel(row);
     const vX = post[o + PLANAR_VX];
     const vY = post[o + PLANAR_VY];
     const vZ = post[o + PLANAR_VZ];
-    this.owner._postAngvel(row);
     const wX = post[o + PLANAR_WX];
     const wY = post[o + PLANAR_WY];
     const wZ = post[o + PLANAR_WZ];
@@ -499,11 +508,10 @@ export class FloorLaw {
     // and no contact this step did not rotate inside world.step(); skip the quaternion read.
     const entity = rec.entity;
     const entType = entity ? entity.type : null;
-    const skipQuatRead = rec._preStepYawTrusted === true
+    const skipQuatRead = (flags & (POST_HAS | POST_Q_READ | POST_Q_DIRTY | POST_W_DIRTY)) === POST_HAS
+      && current && rec._preStepYawTrusted === true
       && rec._preStepYawDirty !== true
       && rec._hadContactTick !== this.owner.tick
-      && rec._postStepReadTick === this.owner.tick
-      && (table.postFlags[row] & (POST_HAS | POST_Q_READ | POST_Q_DIRTY | POST_W_DIRTY)) === POST_HAS
       && wX === 0 && wY === 0 && wZ === 0
       && table.pred[o + PLANAR_WY] === 0
       && rec.controlTorque.y === 0 && rec.appliedTorque.y === 0
@@ -517,7 +525,9 @@ export class FloorLaw {
     if (skipQuatRead) {
       yaw = rec._preStepYaw;
     } else {
-      this.owner._postRotation(row);
+      if ((flags & (POST_HAS | POST_Q_READ | POST_Q_DIRTY)) !== (POST_HAS | POST_Q_READ)) {
+        this.owner._readBodyRow(row, BODY_ROTATION);
+      }
       const q = _quatReadScratch;
       qX = q.x = post[o + PLANAR_QX];
       qY = q.y = post[o + PLANAR_QY];

@@ -92,7 +92,7 @@ export { SG02_DYNAMIC_BODY_OWNER_QUANTUM } from './sg02NativeWorldLifecycle.js';
 const POSE_RESYNC_EPS2 = 1e-4;
 // Post-solve readback masks (rapierBodyIO.js): every awake body, and the player with its rotation.
 const POST_READ_BODY = BODY_TRANSLATION | BODY_LINVEL | BODY_ANGVEL;
-const POST_READ_PLAYER = POST_READ_BODY | BODY_ROTATION;
+const POST_READ_FULL = POST_READ_BODY | BODY_ROTATION;
 const KIN_VIEW_FIELD = Object.freeze({ kinX: 'x', kinZ: 'z', kinVx: 'vx', kinVz: 'vz', kinYaw: 'yaw', kinWy: 'wy' });
 // Read-only contact observations are issued by this owner, never by gameplay proximity tests.
 const ISSUED_SOLID_CONTACTS = new WeakMap();
@@ -1207,7 +1207,10 @@ export class Sg02DynamicBodyOwner {
         const player = entity?.isPlayer;
         // Classify once in the existing roster walk. Preserve the solver order
         // separately from the id-sorted telemetry rotation, updating only changed slots.
-        const chip = publishSlicedBody(rec);
+        const type = entity.type;
+        const helm = HELM_LOCKED_TYPES.has(type);
+        const chip = entity.data?.collisionTearOff === true || (!player && !helm
+          && type !== 'station' && type !== 'rock' && type !== 'asteroid' && type !== 'wreck');
         if (chip) {
           if (candidates[chipCount] !== rec) {
             candidates[chipCount] = rec;
@@ -1219,7 +1222,7 @@ export class Sg02DynamicBodyOwner {
           | (chip ? STEP_DEFER_TELEMETRY : 0)
           | (player ? STEP_SAUCER : 0)
           | (rec.floorBody === true ? STEP_FLOOR : 0)
-          | (HELM_LOCKED_TYPES.has(entity?.type) ? STEP_HELM_LOCKED : 0);
+          | (helm ? STEP_HELM_LOCKED : 0);
         // This cache covers only the command-to-prediction interval. Any direct external torque
         // write before this owner turn remains safe: the first command/impulse path rereads the
         // body when the cache is invalid, then subsequent owner writes update that sample.
@@ -1253,12 +1256,19 @@ export class Sg02DynamicBodyOwner {
         const ownedReceipt = inputs.receipt;
         rec._hadCommand = !!command;
         const asleep = !command && !continuation && sleepingRecordSkipsCpu(this, rec, false);
+        let sampledLinear = false;
         if (!asleep) {
           if (rec._forcesDirty === true) resetBodyForces(rec.body);
           rec._forcesDirty = false;
-          this.contactResponse.applyBodyResponse(rec, command && command.bodyResponse);
+          if (command?.bodyResponse || rec.bodyResponseMassScale !== 1 || rec.bodyResponseInertiaScale !== 1) {
+            this.contactResponse.applyBodyResponse(rec, command?.bodyResponse);
+          }
           if (command) {
-            this._applyCommand(rec, command, row);
+            // Forces change velocity only at the solve. Reuse the same native
+            // sample unless an immediate write or a tow can intervene.
+            sampledLinear = !!command.control && !player && !held && !rec.floorBody
+              && !continuation && rec._pendingPierceScale == null && !command.impulses?.length;
+            this._applyCommand(rec, command, row, sampledLinear);
             // A receipt belongs to this exact native record/body. The future tick prevents
             // presentation if world.step fails before the force was actually integrated.
             rec._ownedControlReceipt = ownedReceipt;
@@ -1293,7 +1303,7 @@ export class Sg02DynamicBodyOwner {
           invalidatePreStepYaw(rec);
           closePreStepYaw(rec);
         } else {
-          this._captureExpectedKinematics(rec, row);
+          this._captureExpectedKinematics(rec, row, sampledLinear);
           table.stepFlags[row] |= STEP_PREDICTED | (rec._tumbling === true ? STEP_TUMBLING : 0);
         }
       }
@@ -1724,7 +1734,7 @@ export class Sg02DynamicBodyOwner {
     table.setKinematics(row, x, z, vx, vz, yaw, wy);
   }
 
-  _captureExpectedKinematics(rec, row = this._ensureRow(rec)) {
+  _captureExpectedKinematics(rec, row = this._ensureRow(rec), sampledLinear = false) {
     if (rec.floorBody === true) {
       this.floorPhysics.captureFloorExpected(rec, row);
       if (this._bodyTable.hasRestingRows && (this._restoredSleep || rec.ccdEnabled || rec._hadCommand || rec._floorCarried || rec._floorThrow?.released)) {
@@ -1740,7 +1750,9 @@ export class Sg02DynamicBodyOwner {
     const o = row * POST_STRIDE;
     const useAngularSample = rec._preStepAngularCaptureOpen === true && rec._preStepAngularValid === true;
     const pred = table.pred;
-    this._batchIO.readRow(this.world, table.handle, row, pred, BODY_LINVEL | (useAngularSample ? 0 : BODY_ANGVEL));
+    if (!sampledLinear || !useAngularSample) {
+      this._batchIO.readRow(this.world, table.handle, row, pred, BODY_LINVEL | (useAngularSample ? 0 : BODY_ANGVEL));
+    }
     let vx = pred[o + PLANAR_VX], vz = pred[o + PLANAR_VZ];
     const wx = useAngularSample ? rec._preStepAngvelX : pred[o + PLANAR_WX];
     let wy = useAngularSample ? rec._preStepAngvelY : pred[o + PLANAR_WY];
@@ -1812,12 +1824,15 @@ export class Sg02DynamicBodyOwner {
     this._batchIO.readRow(this.world, table.handle, row, table.post, mask);
   }
 
-  // The player needs the solver quaternion for give. Other planar rows can defer rotation
-  // until the plane kernel knows whether their previous yaw still describes the body.
+  // Craft always consume the quaternion, as do spinning planar bodies. Fetch it
+  // beside the vectors when known, deferring only rows that may reuse a still yaw.
   _readPostStepKinematics(rec, row = this._ensureRow(rec), player = rec.entity?.isPlayer === true) {
+    const table = this._bodyTable;
+    const rotation = player || (table.stepFlags[row] & STEP_HELM_LOCKED)
+      || table.pred[row * POST_STRIDE + PLANAR_WY] !== 0;
     rec._postStepReadTick = this.tick;
-    this._readBodyRow(row, player ? POST_READ_PLAYER : POST_READ_BODY);
-    this._bodyTable.postFlags[row] = player ? POST_HAS | POST_Q_READ : POST_HAS;
+    this._readBodyRow(row, rotation ? POST_READ_FULL : POST_READ_BODY);
+    table.postFlags[row] = rotation ? POST_HAS | POST_Q_READ : POST_HAS;
     return row;
   }
 
@@ -3073,16 +3088,14 @@ export class Sg02DynamicBodyOwner {
     diag.syncStaticVersion = staticVersion;
   }
 
-  _applyCommand(rec, command, row) {
-    if (command.control) {
-      const force = planeForceInto(command.control.force, _planeForceScratch);
-      const torque = yawTorqueInto(command.control.torque, _yawTorqueScratch);
-      rec.body.addForce(force, true);
-      // Read the solver's current angular velocity into this body's prediction
-      // row, without resolving a second world or allocating a temporary vector.
+  _applyCommand(rec, command, row, sampleLinear) {
+    const control = command.control;
+    if (control) {
+      const fx = finite(control.force?.x), fz = finite(control.force?.z);
       const { handle, pred } = this._bodyTable;
+      if (fx !== 0 || fz !== 0) this._batchIO.addPlaneForce(this.world, handle[row], fx, fz);
       const o = row * POST_STRIDE;
-      this._batchIO.readRow(this.world, handle, row, pred, BODY_ANGVEL);
+      this._batchIO.readRow(this.world, handle, row, pred, sampleLinear ? BODY_ANGVEL | BODY_LINVEL : BODY_ANGVEL);
       const wy = pred[o + PLANAR_WY];
       cachePreStepAngular(rec, pred[o + PLANAR_WX], wy, pred[o + PLANAR_WZ]);
       const currentGameWy = boundedYawRate(-wy);
@@ -3093,19 +3106,16 @@ export class Sg02DynamicBodyOwner {
         throw new RangeError(
           `SG-02 cannot bound control yaw torque: inertiaY=${inertiaY}, fixedDt=${this.fixedDt}`);
       }
-      torque.y = clamp(torque.y, minTorque, maxTorque);
-      if (torque.y !== 0) {
-        torque.y = -torque.y;
-        rec.body.addTorque(torque, true);
-        torque.y = -torque.y;
-      }
-      rec._forceTotalsDirty = rec._forcesDirty = true;
-      add3Into(rec.appliedForce, force);
-      add3Into(rec.appliedTorque, torque);
-      add3Into(rec.controlForce, force);     // continuous-only tracker for the structural-give
-      add3Into(rec.controlTorque, torque);   // baseline (impulses mutate velocity immediately)
-      rec.maxSpeed = positive(command.control.maxSpeed, Infinity);
-      rec._tumbling = command.control.mode === 'tumbling';
+      const ty = clamp(finite(control.torque?.y), minTorque, maxTorque);
+      if (ty !== 0) this._batchIO.addYawTorque(this.world, handle[row], -ty);
+      // This is the sole continuous control per step. Spring impulses
+      // accumulate into appliedForce later, leaving the prediction untouched.
+      rec._forceTotalsDirty = rec._forcesDirty = fx !== 0 || fz !== 0 || ty !== 0;
+      rec.appliedForce.x = rec.controlForce.x = fx;
+      rec.appliedForce.z = rec.controlForce.z = fz;
+      rec.appliedTorque.y = rec.controlTorque.y = ty;
+      rec.maxSpeed = positive(control.maxSpeed, Infinity);
+      rec._tumbling = control.mode === 'tumbling';
     }
     for (const impulse of command.impulses || []) {
       const before = journalFor() ? bodyLinvel(rec.body) : null;
@@ -3295,7 +3305,6 @@ function worldPoint(source, fallback = zero3()) {
 // Write-side scratches for the 60 Hz command/spring passes. Rapier setters copy fields into WASM
 // synchronously, so a shared literal is consumed before the next write touches it.
 const _planeForceScratch = { x: 0, y: 0, z: 0 };
-const _yawTorqueScratch = { x: 0, y: 0, z: 0 };
 const _bodyPoseScratch = { x: 0, z: 0 };
 const _kinGlobalScratch = { x: 0, z: 0 };
 
@@ -3303,13 +3312,6 @@ function planeForceInto(value, out) {
   out.x = finite(value && value.x);
   out.y = 0;
   out.z = finite(value && value.z);
-  return out;
-}
-
-function yawTorqueInto(value, out) {
-  out.x = 0;
-  out.y = finite(value && value.y);
-  out.z = 0;
   return out;
 }
 
@@ -3351,13 +3353,6 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
   // returns early without a journal, so only pay the read when a journal exists.
   if (journalFor()) observeAppliedSurfaceTorque(rec.entity, -current, -bodyAngvel(rec.body).y, evidence);
   return true;
-}
-
-function add3Into(a, b) {
-  a.x += b.x;
-  a.y += b.y;
-  a.z += b.z;
-  return a;
 }
 
 function setZero3(value) {
@@ -3471,12 +3466,6 @@ export {
 } from './craftProportions.js';
 
 export const SG02_PUBLISH_BODIES_PER_TICK = 64;
-
-function publishSlicedBody(rec) {
-  const entity = rec.entity;
-  if (entity?.data?.collisionTearOff === true) return true;
-  return entity && !entity.isPlayer && !['ship', 'drone', 'station', 'rock', 'asteroid', 'wreck'].includes(entity.type);
-}
 
 // Lantern Ward's lamp seats in the cradle's open center well by construction. The cradle's
 // conservative body centre is concentric with the lamp, but its collision rails intentionally

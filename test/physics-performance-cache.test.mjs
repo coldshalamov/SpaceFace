@@ -255,11 +255,12 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
       reads++;
       return nativeAngvel(...args);
     };
-    let commandReads = 0, solverReads = 0;
+    let commandReads = 0, solverReads = 0, rowReads = 0;
     const io = owner._batchIO;
     owner._batchIO = {
       ...io,
       readRow(world, handles, row, data, mask) {
+        if (handles[row] === rec.body.handle) rowReads++;
         if (handles[row] === rec.body.handle && (mask & BODY_ANGVEL)) {
           if (data === owner._bodyTable.pred) commandReads++;
           else solverReads++;
@@ -285,6 +286,7 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
     assert.equal(reads, 0);
     assert.equal(commandReads, 8);
     assert.equal(solverReads, 8);
+    assert.equal(rowReads, 16, 'one input and one output row per ordinary steering tick');
   } finally {
     owner.dispose();
   }
@@ -298,11 +300,14 @@ test('zero yaw commands skip the native torque write without changing sleep or t
     const body = owner.records.get(actor.id).body;
     body.sleep();
     assert.equal(body.isSleeping(), true);
-    const nativeAddTorque = body.addTorque.bind(body);
+    const io = owner._batchIO;
     const yawWrites = [];
-    body.addTorque = (torque, wake) => {
-      yawWrites.push(torque.y);
-      return nativeAddTorque(torque, wake);
+    owner._batchIO = {
+      ...io,
+      addYawTorque(world, handle, y) {
+        yawWrites.push(y);
+        io.addYawTorque(world, handle, y);
+      },
     };
 
     const step = (tick, thrust, yaw) => {
@@ -414,6 +419,11 @@ test('pre-step angular cache preserves control and torque snapshots', async () =
     const actors = [ship(1), ship(1)];
     optimized.syncFromEntities([actors[0]]);
     fallback.syncFromEntities([actors[1]]);
+    fallback._batchIO = {
+      ...fallback._batchIO,
+      addPlaneForce(world, handle, x, z) { world.getRigidBody(handle).addForce({ x, y: 0, z }, true); },
+      addYawTorque(world, handle, y) { world.getRigidBody(handle).addTorque({ x: 0, y, z: 0 }, true); },
+    };
     const capture = fallback._captureExpectedKinematics.bind(fallback);
     fallback._captureExpectedKinematics = rec => {
       // Force the old native-read path for the reference owner while leaving all solver and
@@ -431,6 +441,9 @@ test('pre-step angular cache preserves control and torque snapshots', async () =
       };
       writePhysicsControl(actors[0], control);
       writePhysicsControl(actors[1], control);
+      if (tick % 5 === 1) {
+        for (const actor of actors) queuePhysicsImpulse(actor, { x: 1.25, z: -0.5 });
+      }
       if (tick % 4 === 0) {
         queuePhysicsTorqueImpulse(actors[0], { y: 20 });
         queuePhysicsTorqueImpulse(actors[1], { y: 20 });

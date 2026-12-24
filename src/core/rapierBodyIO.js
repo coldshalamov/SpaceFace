@@ -52,6 +52,7 @@ export const RAW_BOX_PAYLOAD_BYTE_OFFSET = 4;
 
 const REQUIRED_EXPORTS = [
   'memory',
+  'rawrigidbodyset_rbAddForce', 'rawrigidbodyset_rbAddTorque',
   'rawrigidbodyset_rbTranslation', 'rawrigidbodyset_rbRotation',
   'rawrigidbodyset_rbLinvel', 'rawrigidbodyset_rbAngvel',
   'rawrigidbodyset_rbSetTranslation', 'rawrigidbodyset_rbSetRotation',
@@ -126,6 +127,8 @@ function rawBodySetPtr(world) {
 
 function createBatchIO(X) {
   const memory = X.memory;
+  const rbAddForce = X.rawrigidbodyset_rbAddForce;
+  const rbAddTorque = X.rawrigidbodyset_rbAddTorque;
   const rbTranslation = X.rawrigidbodyset_rbTranslation;
   const rbRotation = X.rawrigidbodyset_rbRotation;
   const rbLinvel = X.rawrigidbodyset_rbLinvel;
@@ -152,6 +155,18 @@ function createBatchIO(X) {
   const setScratch = direct
     ? (x, y, z) => { const f = view(); f[scratchAt] = x; f[scratchAt + 1] = y; f[scratchAt + 2] = z; }
     : (x, y, z) => { X.rawvector_set_x(scratch, x); X.rawvector_set_y(scratch, y); X.rawvector_set_z(scratch, z); };
+
+  // Like the velocity setters, the control calls borrow a RawVector synchronously.
+  // Keep the same f32 boundary without allocating a vector and registry entry per axis.
+  function addPlaneForce(world, handle, x, z) {
+    setScratch(x, 0, z);
+    rbAddForce(rawBodySetPtr(world), handle, scratch, true);
+  }
+
+  function addYawTorque(world, handle, y) {
+    setScratch(0, y, 0);
+    rbAddTorque(rawBodySetPtr(world), handle, scratch, true);
+  }
 
   function readVec(ptr, out, o) {
     if (direct) {
@@ -228,7 +243,7 @@ function createBatchIO(X) {
   function nextRotation(world, handle, q) {
     X.rawrigidbodyset_rbSetNextKinematicRotation(rawBodySetPtr(world), handle, q.x, q.y, q.z, q.w);
   }
-  return Object.freeze({ readPlanar, readRow, writePlanar, nextTranslation, nextRotation, direct, scratchPtr: scratch });
+  return Object.freeze({ readPlanar, readRow, writePlanar, addPlaneForce, addYawTorque, nextTranslation, nextRotation, direct, scratchPtr: scratch });
 }
 
 // Allocate one vector and one rotation, compare the payload read from memory against the raw
