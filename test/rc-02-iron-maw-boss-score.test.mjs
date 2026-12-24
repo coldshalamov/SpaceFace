@@ -600,21 +600,23 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       const openedRecovery = fight.recovery;
       const previousRecoveryDuration = openedRecovery?.durationTicks;
       if (lethal) boss.hull = boss.hullMax * 0.25;
+      const hullBefore = boss.hull;
       const incomingSpeed = 160;
-      // The body starts on the far rim of the mouth (96 + 40 ahead), the same
-      // 'already at the lip' place 110 was for the old 70/40 mouth, so the lethal row swallows before the act change.
-      const startAhead = IRON_MAW.swarmMouth.centerAhead + IRON_MAW.swarmMouth.radius;
+      // Let go two ticks before it touches the far rim, so it is known as a throw when the jaw has it.
+      // The lethal row starts at the lip: a Maw this hurt changes act, and shuts, on the next tick.
+      const startAhead = IRON_MAW.swarmMouth.centerAhead + IRON_MAW.swarmMouth.radius
+        + (lethal ? 0 : body.radius + 2 * incomingSpeed * DT);
       Object.assign(body.pos, { x: boss.pos.x + startAhead * forwardX, z: boss.pos.z + startAhead * forwardZ });
       Object.assign(body.vel, { x: -incomingSpeed * forwardX, z: -incomingSpeed * forwardZ });
       Object.assign(player.pos, { x: body.pos.x + 126 * forwardZ, z: body.pos.z - 126 * forwardX });
-      state.input.aimWorld = { x: mouth.x, z: mouth.z };
-      state.input.actions.throwTap = true;
-      thrower.update(DT, state);
-      state.input.actions.throwTap = false;
+      // The Rope only lets go: F again, and what was on it keeps the speed it had.
+      const incoming = { x: body.vel.x, z: body.vel.z };
+      state.input.actions.tetherFire = true;
+      tether.update(DT, state);
+      state.input.actions.tetherFire = false;
       assert.equal(release?.payloadId, body.id);
-      assert.equal(release.mode, 'snap');
-      assert.equal(release.prediction.onSolution, true);
-      assert.equal(release.aimSynthetic, true, 'the shared jaw geometry drives throw prediction');
+      assert.equal(release.mode, 'release');
+      assert.deepEqual({ x: body.vel.x, z: body.vel.z }, incoming, 'letting go adds nothing to the body');
       assert.equal(blasts.length, 0, 'release alone never spends the Dart');
       assert.doesNotThrow(() => {
         for (let i = 0; i < 100 && body.alive; i++) step(true);
@@ -626,7 +628,10 @@ test('the shared jaw consumes ordinary throws, spent Darts, and live Darts acros
       const meals = swallows.filter(event => event.bodyId === body.id);
       assert.equal(meals.length, 1);
       assert.equal(meals[0].credit, 'full', 'a body released from the player\'s Line is the full feed');
-      assert.ok(Math.abs(meals[0].damage - boss.hullMax * (lethal ? 0.25 : (liveDart ? 0.25 : 0.10) * 3)) < 1e-8);
+      // Thrown food pays three times over, and one blow finishes no more than the part it is in, to a whole point of hull.
+      const part = IRON_MAW.swarmMouth.parts.find(({ endsAt }) => hullBefore > endsAt * boss.hullMax);
+      const paid = Math.min((liveDart ? 0.25 : 0.10) * 3 * boss.hullMax, hullBefore - part.endsAt * boss.hullMax);
+      assert.ok(Math.abs(meals[0].damage - paid) < 1, `the meal took ${meals[0].damage}, not ${paid}`);
       if (lethal) {
         step(true);
         assert.equal(swallows.filter(event => event.bodyId === meals[0].bodyId).length, 1);
