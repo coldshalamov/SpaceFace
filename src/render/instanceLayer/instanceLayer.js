@@ -416,14 +416,31 @@ export const ASTEROID_INSTANCE_TYPE_ID = 'ast_common_rock';
 export const ASTEROID_INSTANCE_VARIANT_COUNT = 5;
 const INITIAL_CAPACITY = 64;
 const INSTANCE_MATRIX_BYTES = 64;
-const _viewProjection = new THREE.Matrix4();
-const _shadowProjection = new THREE.Matrix4();
-const _viewFrustum = new THREE.Frustum();
-const _shadowFrustum = new THREE.Frustum();
-const _worldSphere = new THREE.Sphere();
+// A camera sweep doesn't move the rocks, and a moving camera doesn't
+// necessarily move the shadow box. Give each exact frustum its own stamp.
+const projection = new THREE.Matrix4();
+class RockFrustum extends THREE.Frustum {
+  projection = new THREE.Matrix4();
+  version = 0;
+
+  prepare(camera) {
+    if (!camera?.projectionMatrix || !camera.matrixWorldInverse) return false;
+    // cameraStateChanged already updated Three's view and inverse together.
+    if (!camera.isCamera) camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+    projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    if (!this.version || !this.projection.equals(projection)) {
+      this.projection.copy(projection);
+      this.setFromProjectionMatrix(projection);
+      this.version++;
+    }
+    return true;
+  }
+}
+const view = new RockFrustum();
+const shadow = new RockFrustum();
 const rockPoseStamp = Symbol('rock pose');
 const rockMotionPending = Symbol('rock motion pending');
-const rockPoseChanged = Symbol('rock pose changed');
+const rockWorldVersion = Symbol('rock world version');
 let rockPosePass = 0;
 // Non-serialised back pointer. Cloning a scene must never clone a bucket or
 // accidentally inherit another rock's pick identity.
@@ -642,7 +659,7 @@ function adoptPoolLeaf(pool, entity, ownerRoot, leaf, detail) {
   const hadRecords = bucket.records.length > 0;
   const record = { entityId: entity.id, generation: entity.occupantGeneration, ownerRoot, leaf,
     bucket, slot: -1, bridgeSlot: -1, detail: detail === true, active: true, inShadow: true,
-    appearanceQueue: pool.appearanceQueue, frost: 0, poseFrame: -1 };
+    appearanceQueue: pool.appearanceQueue, frost: 0, poseFrame: -1, bounds: null };
   if (!detail) pool.unbasedDetailOwners.delete(entity.id);
   else if (!pool.byEntity.has(entity.id)) pool.unbasedDetailOwners.add(entity.id);
   if (!detail || !ownerRoot[ROCK_APPEARANCE]) ownerRoot[ROCK_APPEARANCE] = record;
@@ -1146,8 +1163,8 @@ export function syncAsteroidInstancePool(pool, options = {}) {
 
   // The render table feeds the rock poses (presented()); the pool writes the root pose itself.
   pool._presentedFeed = typeof options.presented === 'function' && options.origin ? options : null;
-  const viewFrustumReady = prepareFrustum(options.camera, _viewProjection, _viewFrustum);
-  const shadowFrustumReady = prepareFrustum(options.shadowCamera, _shadowProjection, _shadowFrustum);
+  const viewFrustumReady = view.prepare(options.camera);
+  const shadowFrustumReady = shadow.prepare(options.shadowCamera);
   rockPosePass++;
   if (invalidateWorld) pool._worldInvalidatedAt = rockPosePass;
   stats.submitted = 0;
@@ -1265,10 +1282,12 @@ function syncRockWorld(pool, record, root) {
   const last = root[rockPoseStamp];
   if (last === rockPosePass) return;
   const moved = poseRootFromTable(pool._presentedFeed, record);
-  root[rockPoseChanged] = moved || root[rockMotionPending] || last == null || last < pool._worldInvalidatedAt;
+  if (moved || root[rockMotionPending] || last == null || last < pool._worldInvalidatedAt) {
+    root.updateWorldMatrix(true, true);
+    root[rockWorldVersion] = rockPosePass;
+    root[rockMotionPending] = false;
+  }
   root[rockPoseStamp] = rockPosePass;
-  root[rockMotionPending] = false;
-  if (root[rockPoseChanged]) root.updateWorldMatrix(true, true);
 }
 
 function poseRootFromTable(feed, record) {
@@ -1372,8 +1391,25 @@ function flushRockAppearance(pool) {
   }
 }
 
-// Both the camera sweep and individual motion use this same submission
-// test. An outgoing batch covers only its own rows until admission settles.
+// A detail may sleep through several root turns before coming back into
+// view. Compare its last solved world version, not just this frame's dirty
+// flag. Refit a changed local sphere even without a transform change.
+function rockBounds(record, local) {
+  const version = record.ownerRoot[rockWorldVersion];
+  const { x, y, z } = local.center;
+  const b = record.bounds ??= {
+    sphere: new THREE.Sphere(), world: -1, x: 0, y: 0, z: 0, radius: 0,
+    view: 0, shadow: 0, visible: false, casts: false,
+  };
+  if (b.world !== version || x !== b.x || y !== b.y || z !== b.z || local.radius !== b.radius) {
+    b.sphere.copy(local).applyMatrix4(record.leaf.matrixWorld);
+    b.world = version;
+    b.x = x; b.y = y; b.z = z; b.radius = local.radius;
+    b.view = b.shadow = 0;
+  }
+  return b;
+}
+
 function classifyRock(pool, record, bridge, viewReady, shadowReady) {
   const { ownerRoot: root, leaf } = record;
   if (!root || !leaf || record.active === false) return false;
@@ -1387,10 +1423,20 @@ function classifyRock(pool, record, bridge, viewReady, shadowReady) {
     if (!geometry?.attributes?.position) return false;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     if (!geometry.boundingSphere) return false;
-    _worldSphere.copy(geometry.boundingSphere).applyMatrix4(leaf.matrixWorld);
-    const casts = shadowReady && _shadowFrustum.intersectsSphere(_worldSphere);
-    if (!casts && !(viewReady && _viewFrustum.intersectsSphere(_worldSphere))) return false;
-    inShadow = !shadowReady || casts;
+    const b = rockBounds(record, geometry.boundingSphere);
+    if (shadowReady && b.shadow !== shadow.version) {
+      b.casts = shadow.intersectsSphere(b.sphere);
+      b.shadow = shadow.version;
+    }
+    if (!shadowReady || !b.casts) {
+      if (!viewReady) return false;
+      if (b.view !== view.version) {
+        b.visible = view.intersectsSphere(b.sphere);
+        b.view = view.version;
+      }
+      if (!b.visible) return false;
+    }
+    inShadow = !shadowReady || b.casts;
   } else if (root.userData.asteroidInstanceViewCulled) return false;
   pool.stats.matrixEvaluations++;
   record.inShadow = inShadow;
@@ -1534,7 +1580,7 @@ function syncPoolBucket(pool, bucket, viewFrustumReady, shadowFrustumReady, glob
     const seated = previous >= 0 && slots[previous] === record;
     const slot = !reclassify && seated ? previous : submitted++;
     const retained = seated && slot === previous;
-    if (reclassify && retained && !record.ownerRoot[rockPoseChanged]) continue;
+    if (reclassify && retained && record.ownerRoot[rockWorldVersion] !== rockPosePass) continue;
     if (writeRockMatrix(matrixArray, dynamicBufferOwner, slot, record, !reclassify && !retained)) {
       matrixDirty = true;
       if (record.inShadow) shadowDirty = true;
@@ -1959,15 +2005,6 @@ function nextPowerOfTwo(value) {
   let result = 1;
   while (result < value) result *= 2;
   return result;
-}
-
-function prepareFrustum(camera, projection, frustum) {
-  if (!camera || !camera.projectionMatrix || !camera.matrixWorldInverse) return false;
-  // cameraStateChanged already refreshed Three's view and inverse together.
-  if (!camera.isCamera) camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
-  projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-  frustum.setFromProjectionMatrix(projection);
-  return true;
 }
 
 // Chase follow damping moves the camera every frame by <<1 WU. Exact matrix equality
