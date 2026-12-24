@@ -1742,41 +1742,32 @@ export const physics = {
 
   _bestProjectileTarget(proj, start, end, list, bestTarget, honorAuthored, padReject = -1, orbitHolder = null,
       radius = projectileRadius(proj) || 0, ownerId = proj.ownerId, visited = EMPTY_SWEEP_LIST) {
-    if (!list || list.length === 0) return bestTarget;
+    // Entry times are nonnegative and ties stay with the first ordered
+    // target. A starting overlap also settles the later promotion list.
+    if (!list?.length || (bestTarget && this._bestSegmentHitScratch.t === 0)) return bestTarget;
     const hit = this._segmentHitScratch;
     const bestHit = this._bestSegmentHitScratch;
     for (let i = 0; i < list.length; i++) {
       const tgt = list[i];
       if (!tgt || !tgt.alive || tgt === proj || !tgt.collides || tgt.type === 'projectile' || !physicsBodyNativeReady(tgt)) continue;
-      if (padReject >= 0 && !segmentCircleHitInto(null, start, end, tgt.pos, radius + (tgt.radius || 0) + padReject)) continue;
       if (ownerId === tgt.id && !opticSplinterHitsOwner(proj)) continue;
       if (visited.length && visited.includes(tgt)) continue;
-      // A kinematic bomb proxy stands in for its owner's own ordnance: the owner's fire
-      // passes through it (PQ-205.02) exactly as if it had hit the owner ship itself.
       if (tgt.type === 'bomb' && tgt.data && tgt.data.ownerId === ownerId) continue;
-      // fh2-u-plate-orbit fix (D1): a plate HELD IN ORBIT (the telekinesis stamp) is a
-      // projectile-blocking body for HOSTILE rounds only — the smallest admission change in
-      // this sweep, keyed on the flag, so no other body's behaviour moves. Enemy rounds meet
-      // the plate through this ordinary hit path whatever the type masks say (a seam wreck's
-      // WRECK mask and a boss plate's debris type both sit outside a round's mask); the
-      // holder's own rounds and same-team fire pass through by team, exactly as a shooter's
-      // own ordnance passes its owner above.
-      const orbitGate = orbitHolder && tgt.data && tgt.data.orbitHeld === true
-        && tgt.data.orbitHeldBy === orbitHolder.id
-        && (tgt.type === 'wreck' || tgt.type === 'debris');
-      const orbitBlocks = orbitGate && ownerId !== orbitHolder.id
-        && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
-      // The pilot's haul is a shield the same way, on the Rope or in flight, whatever its core is made
-      // of. The pilot's own side shoots through the pile and meets only a living ship in the middle.
+      if (padReject >= 0 && !segmentCircleHitInto(null, start, end, tgt.pos, radius + (tgt.radius || 0) + padReject)) continue;
+      // An orbiting plate or a haul blocks hostile rounds even when its
+      // underlying mask excludes them. Friendly rounds see the core alone.
       const isHaul = tgt._haul === 'core';
-      const haulBlocks = isHaul && orbitHolder && ownerId !== orbitHolder.id
+      const held = orbitHolder && (isHaul || ((tgt.type === 'wreck' || tgt.type === 'debris')
+        && tgt.data?.orbitHeld === true && tgt.data.orbitHeldBy === orbitHolder.id));
+      const blocks = held && ownerId !== orbitHolder.id
         && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
-      if (!orbitBlocks && !haulBlocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
-      if (!(isHaul && !haulBlocks ? segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0))
+      if (!blocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
+      if (!(isHaul && !blocks ? segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0))
         : projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02))) continue;
       if (!bestTarget || hit.t < bestHit.t) {
         bestTarget = tgt;
         copySegmentHit(bestHit, hit);
+        if (hit.t === 0) break;
       }
     }
     return bestTarget;
@@ -2184,11 +2175,12 @@ function penetratingReceipt(proj, target, payload, owner) {
   const speed = Math.hypot(dx, dz);
   if (!(speed > 1e-6) || !Number.isFinite(speed) || (isFloorLawBody(target) && !owner)) return receipt;
   const radius = proj.radius || 0;
+  const exitHull = resolveCollisionProxyManifest(target);
   const reach = Math.hypot(pos.x - target.pos.x, pos.z - target.pos.z)
-    + projectileProxyRadius(target, resolveCollisionProxyManifest(target)) + radius + 1;
+    + projectileProxyRadius(target, exitHull) + radius + 1;
   const outside = { x: pos.x + dx * reach / speed, z: pos.z + dz * reach / speed };
   const far = {};
-  if (!projectileHullHit(far, proj, target, outside, pos, radius, owner, true)) return receipt;
+  if (!projectileHullHit(far, proj, target, outside, pos, radius, owner, exitHull)) return receipt;
   const dt = ((far.x - pos.x) * dx + (far.z - pos.z) * dz) / (speed * speed);
   if (!(dt > 0) || !Number.isFinite(dt) || (Number.isFinite(proj.ttl) && proj.ttl > 0 && dt > proj.ttl)) return receipt;
   const exitPoint = { x: pos.x + v.x * dt, z: pos.z + v.z * dt };
@@ -2207,7 +2199,7 @@ function penetratingReceipt(proj, target, payload, owner) {
   // bolt-radius clearance. Keep the live exit on a radius-only graze.
   const surface = {};
   const entryPoseExit = !radius ? far
-    : projectileHullHit(surface, proj, target, outside, pos, 0, owner, true) ? surface : null;
+    : projectileHullHit(surface, proj, target, outside, pos, 0, owner, exitHull) ? surface : null;
   return createSurfaceContactReceipt({ ...receipt, exitPoint, entryPoseExit });
 }
 
@@ -2612,11 +2604,11 @@ function projectileSweepLimitInto(out, projectile, start, end) {
 // A point test for an ongoing crossing must use exactly the same solid
 // as the entry sweep. Shields and authored optic receivers use the sphere.
 // A proxy's broad circle can contain open mouths and corridors.
-function projectileHullHit(hit, proj, tgt, start, end, radius, owner, hullExit = false) {
+function projectileHullHit(hit, proj, tgt, start, end, radius, owner, exitHull) {
   if (isFloorLawBody(tgt) && owner) return owner.sweepFloorBody(hit, tgt, start, end, radius);
   // The shield of a living ship in a haul covers that ship, not the wrecks stuck to it.
-  const manifest = (!hullExit && tgt.shield > 0 && tgt._haul !== 'core') || authoredOpticReceiver(tgt, proj)
-    ? null : resolveCollisionProxyManifest(tgt);
+  const manifest = (exitHull === undefined && tgt.shield > 0 && tgt._haul !== 'core') || authoredOpticReceiver(tgt, proj)
+    ? null : exitHull === undefined ? resolveCollisionProxyManifest(tgt) : exitHull;
   return segmentCircleHitInto(manifest ? null : hit, start, end, tgt.pos, radius + projectileProxyRadius(tgt, manifest))
     && (!manifest || sweepCollisionProxyInto(hit, tgt, manifest, start, end, radius));
 }

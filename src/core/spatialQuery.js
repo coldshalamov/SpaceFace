@@ -499,7 +499,7 @@ function gatherLayer(query, layer, request, out) {
   const pad = radius + layer.displacement +
     (mask & SOLID ? layer.maxRadius : mask & FOOTPRINT ? layer.maxBodyRadius : 0);
   const count = grid.queryRanges(left - originX - pad, top - originZ - pad,
-    right - originX + pad, bottom - originZ + pad, hits);
+    right - originX + pad, bottom - originZ + pad, hits, true);
   const checkCover = layer !== cover && cover.roster !== query.binnedCover;
   const checkSpawns = layer !== cover && (query.spawned.size || (request.includeShots && query.shots.spawned.size));
   // Read the matching runs directly, then visit displaced and oversized

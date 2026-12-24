@@ -7,7 +7,7 @@ import {
   BODY_ALL, BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE,
   RAW_BOX_PAYLOAD_BYTE_OFFSET, bindRapierBatchIO, rapierBatchIOAvailable, rapierBatchIOFor,
   readPlanar, writePlanar, bodyTranslation, bodyRotation, bodyLinvel, bodyAngvel, querySolverPair,
-  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel, applyBodyImpulse, bodyVelocityAtPoint,
+  setBodyTranslation, setBodyRotation, setBodyLinvel, setBodyAngvel, applyBodyImpulse, bodyVelocityAtPoint, castProjectileBall,
 } from '../src/core/rapierBodyIO.js';
 
 const R = await loadRapierCompatRuntime();
@@ -357,6 +357,23 @@ test('borrowed contact vectors match the public event and manifold without consu
     });
     assert.deepEqual(out, expectedPoint);
   } finally { queue.free(); world.free(); }
+});
+
+test('floor projectile casts match Rapier time and normal through misses, overlap and radius changes', () => {
+  const still = { x: 0, y: 0, z: 0 }, identity = { ...still, w: 1 };
+  const world = new R.World(still);
+  try {
+    const collider = world.createCollider(R.ColliderDesc.roundCuboid(2, 3, 4, 0.25));
+    const out = {};
+    for (const [x, y, z, dx, dz, radius] of [
+      [-8, 0, 2, 12, 0, 0.5], [-8, 8, 2, 12, 0, 0.5], [0, 0, 0, 1, 3, 0.5],
+      [-7, 1, -8, 10, 8, 2.75], [2, 0, 8, 0, -6, 0], [6, 2, 0, -4, -3, 0.5],
+    ]) {
+      const hit = collider.castShape(still, new R.Ball(radius), { x, y, z }, identity, { x: dx, y: 0, z: dz }, 0, 1, true);
+      assert.equal(castProjectileBall(R, collider, x, y, z, dx, dz, radius, out), !!hit);
+      if (hit) assert.deepEqual([out.t, out.nx, out.nz], [hit.time_of_impact, hit.normal2.x, hit.normal2.z]);
+    }
+  } finally { world.free(); }
 });
 
 test('swept wake predicate agrees with full Rapier casts on a hit, a miss and a short sweep', () => {

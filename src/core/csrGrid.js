@@ -19,6 +19,7 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
   let slots = new Int32Array(0);
   let occupied = 0;
   let sparse = false;
+  let rangeOut = null, rangeLeft, rangeRight, rangeTop, rangeBottom, rangeCount;
 
   function sparseSlot(key, insert = false) {
     const mask = slots.length - 1;
@@ -43,6 +44,7 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
   }
 
   function build(px, pz, count) {
+    rangeOut = null;
     xs = px; zs = pz;
     n = Math.max(0, count | 0);
     occupied = 0;
@@ -140,12 +142,20 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     return count;
   }
 
-  function query(x0, z0, x1, z1, out, x, z, radius, ranges = false) {
+  function query(x0, z0, x1, z1, out, x, z, radius, ranges = false, reuse = false) {
     if (!width || !out) return 0;
     const left = Math.max(0, Math.floor(x0 / cell) - minX);
     const right = Math.min(width - 1, Math.floor(x1 / cell) - minX);
     const top = Math.max(0, Math.floor(z0 / cell) - minZ);
     const bottom = Math.min(height - 1, Math.floor(z1 / cell) - minZ);
+    if (ranges) {
+      // A volley often covers the very same grid cells. Reuse only the
+      // counting-sort intervals, never the live bodies or their hit tests.
+      if (reuse && out === rangeOut && left === rangeLeft && right === rangeRight
+        && top === rangeTop && bottom === rangeBottom) return rangeCount;
+      rangeOut = reuse ? out : null;
+      rangeLeft = left; rangeRight = right; rangeTop = top; rangeBottom = bottom;
+    }
     if (left > right || top > bottom) return 0;
     const r2 = radius === undefined ? undefined : radius * radius;
     let count = 0;
@@ -193,8 +203,10 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
 
   // Write [begin,end) pairs into reusable scratch (at most one per row).
   // The indices address sortedRows, which belongs to this build only.
-  function queryRanges(x0, z0, x1, z1, out) {
-    return query(x0, z0, x1, z1, out, undefined, undefined, undefined, true);
+  // Reuse requires an exclusive buffer, unchanged between these calls.
+  function queryRanges(x0, z0, x1, z1, out, reuse = false) {
+    rangeCount = query(x0, z0, x1, z1, out, undefined, undefined, undefined, true, reuse);
+    return rangeCount;
   }
 
   // Membership in the last counting sort, independent of the caller's live

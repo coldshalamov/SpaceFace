@@ -4,7 +4,7 @@ import {
   BODY_ALL, BODY_ANGVEL, BODY_LINVEL, BODY_ROTATION, BODY_TRANSLATION, PLANAR_STRIDE, PLANAR_QW, PLANAR_QX, PLANAR_QY, PLANAR_QZ,
   PLANAR_TX, PLANAR_TY, PLANAR_TZ, PLANAR_VX, PLANAR_VY, PLANAR_VZ, PLANAR_WX, PLANAR_WY, PLANAR_WZ, writeRow,
   bodyTranslation, bodyLinvel, bodyAngvel, setBodyTranslation, setBodyLinvel, setBodyAngvel,
-  applyBodyImpulse,
+  applyBodyImpulse, castProjectileBall,
 } from '../rapierBodyIO.js';
 import { FLOOR_LAW_LOOSE_TYPES } from '../../data/arenaFloorLaw.js';
 import { HAUL } from '../../data/haul.js';
@@ -12,7 +12,7 @@ import { resolveCraftProportions } from '../craftProportions.js';
 import { globalToFrame } from '../coordinates.js';
 import { wakeSleepingBody } from './sleepPolicy.js';
 import {
-  yawFromRow, stageYaw, zero3, positive, finite, _vecWriteScratch, closePreStepSamples, invalidatePreStepYaw,
+  yawFromRow, stageYaw, positive, finite, _vecWriteScratch, closePreStepSamples, invalidatePreStepYaw,
   markPreStepYawAuthoritative, quatFromYaw, wrapAngle, coincidentSpineForCollider, floorBodyHalfExtents,
 } from './bodyRecord.js';
 import {
@@ -169,29 +169,24 @@ export class FloorLaw {
   sweepFloorBody(out, entity, start, end, radius) {
     const rec = this.owner.records.get(entity.id);
     if (!rec?.floorBody || rec.entity !== entity || !this.owner._floorLaw) return false;
-    const cast = this.owner._floorShot || (this.owner._floorShot = {
-      ball: new this.owner.RAPIER.Ball(radius), start: zero3(), delta: zero3(),
-      still: zero3(), identity: { x: 0, y: 0, z: 0, w: 1 },
-    });
-    cast.ball.radius = radius;
-    cast.start.x = start.x - this.owner._frameOrigin.x;
-    cast.start.y = this.owner._floorLaw.hoverY;
-    cast.start.z = start.z - this.owner._frameOrigin.z;
-    const dx = cast.delta.x = end.x - start.x;
-    const dz = cast.delta.z = end.z - start.z;
-    const hit = rec.collider.castShape(cast.still, cast.ball, cast.start, cast.identity, cast.delta, 0, 1, true);
-    if (!hit) return false;
+    const origin = this.owner._frameOrigin;
+    const dx = end.x - start.x, dz = end.z - start.z;
+    if (!castProjectileBall(this.owner.RAPIER, rec.collider, start.x - origin.x,
+      this.owner._floorLaw.hoverY, start.z - origin.z, dx, dz, radius, out)) return false;
     out.hit = true;
-    out.t = hit.time_of_impact;
     out.x = start.x + dx * out.t;
     out.z = start.z + dz * out.t;
     // The second shape is unrotated. Its inward normal is the surface normal
     // in world space. A vertical graze has no planar bank direction.
-    const n = hit.normal2;
-    const length = Math.hypot(n.x, n.z);
-    const travel = Math.hypot(dx, dz) || 1;
-    out.nx = length > 1e-6 ? -n.x / length : -dx / travel;
-    out.nz = length > 1e-6 ? -n.z / length : -dz / travel;
+    const length = Math.hypot(out.nx, out.nz);
+    if (length > 1e-6) {
+      out.nx = -out.nx / length;
+      out.nz = -out.nz / length;
+    } else {
+      const travel = Math.hypot(dx, dz) || 1;
+      out.nx = -dx / travel;
+      out.nz = -dz / travel;
+    }
     return true;
   }
 

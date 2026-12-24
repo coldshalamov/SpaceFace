@@ -22,6 +22,25 @@ import { rookReceivingBeamClear } from '../src/systems/rookReceivingBrake.js';
 import { APERTURE_PLUG } from '../src/data/environmentalMachinery.js';
 import { environmentalMachinery } from '../src/systems/environmentalMachinery.js';
 
+test('shared sweep ranges survive overlap and miss but never a new grid build', () => {
+  const grid = createCsrGrid({ cellSize: 10 });
+  const out = new Int32Array(10);
+  const range = x => {
+    const count = grid.queryRanges(x, 0, x + 4, 5, out, true);
+    return [...out.subarray(0, count)];
+  };
+  for (const far of [30, 90000]) {
+    grid.build([1, 2, far], [1, 2, 3], 3);
+    assert.deepEqual(range(0), [0, 2]);
+    assert.deepEqual(range(1), [0, 2]);
+    assert.deepEqual(range(-20), []);
+    assert.deepEqual(range(2), [0, 2]);
+    grid.build([1, 11, far], [1, 2, 3], 3);
+    assert.deepEqual(range(2), [0, 1]);
+    assert.deepEqual(range(10), [1, 2]);
+  }
+});
+
 test('CSR radius queries match a seeded brute-force scan', () => {
   const rng = mulberry32(1365);
   const count = 256;

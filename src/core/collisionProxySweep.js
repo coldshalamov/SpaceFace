@@ -134,8 +134,11 @@ export function sweepCollisionProxyInto(out, entity, manifest, start, end, radiu
     const ox = lx - clamp(lx, -f.hx, f.hx), oz = lz - clamp(lz, -f.hz, f.hz);
     nx = ox * f.c - oz * f.s; nz = ox * f.s + oz * f.c;
   }
-  if (!(Math.hypot(nx, nz) > 0)) { nx = start.x - end.x; nz = start.z - end.z; }
-  const length = Math.hypot(nx, nz) || 1;
+  let length = Math.hypot(nx, nz);
+  if (!(length > 0)) {
+    nx = start.x - end.x; nz = start.z - end.z;
+    length = Math.hypot(nx, nz) || 1;
+  }
   out.nx = nx / length; out.nz = nz / length;
   return true;
 }

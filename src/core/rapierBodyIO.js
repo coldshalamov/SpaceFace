@@ -135,6 +135,42 @@ export function querySolverPair(world, a, b, out = null) {
   return solved;
 }
 
+// Collider.castShape builds five input wrappers and materializes both witnesses
+// and normals. Projectiles need just the time and second normal. Keep the
+// immutable inputs and current ball per pinned runtime, never a world handle.
+const BALL_CASTS = new WeakMap();
+
+export function castProjectileBall(R, collider, x, y, z, dx, dz, radius, out) {
+  let cast = BALL_CASTS.get(R);
+  if (!cast) {
+    const zero = { x: 0, y: 0, z: 0 };
+    cast = {
+      start: R.VectorOps.intoRaw(zero), delta: R.VectorOps.intoRaw(zero), still: R.VectorOps.intoRaw(zero),
+      identity: R.RotationOps.intoRaw({ x: 0, y: 0, z: 0, w: 1 }),
+      ball: null, radius: null,
+    };
+    BALL_CASTS.set(R, cast);
+  }
+  if (!cast.ball || cast.radius !== radius) {
+    const shape = new R.Ball(radius).intoRaw();
+    cast.ball?.free();
+    cast.ball = shape;
+    cast.radius = radius;
+  }
+  cast.start.x = x; cast.start.y = y; cast.start.z = z;
+  cast.delta.x = dx; cast.delta.z = dz;
+  const hit = collider.colliderSet.raw.coCastShape(collider.handle, cast.still, cast.ball,
+    cast.start, cast.identity, cast.delta, 0, 1, true);
+  if (!hit) return false;
+  try {
+    out.t = hit.time_of_impact();
+    const normal = hit.normal2();
+    try { out.nx = normal.x; out.nz = normal.z; }
+    finally { normal.free(); }
+    return true;
+  } finally { hit.free(); }
+}
+
 function copyFinitePoint(out, x, y, z) {
   if (Number.isFinite(x)) out.x = x;
   if (Number.isFinite(y)) out.y = y;
