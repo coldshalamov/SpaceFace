@@ -31,7 +31,7 @@ import { localizeText } from '../localization/sourceText.js';
 // PQ-014 / SF-15 / W06 integration ("natural NPC miner/hauler/patrol jobs").
 //
 // WHAT THIS IS: the SINGLE WRITER of state.npcJobs. It never edits the kernel (src/systems/npcJobs.js
-// stays untouched); it only CALLS the kernel's pure functions — createJob / advance / isTruncated /
+// stays untouched); it only CALLS the kernel's pure functions — createJob / advanceJobClock /
 // interrupt / resume / virtualize / materialize / describeMaterialization / serializeJob / restoreJob
 // — and owns the bag of live + virtual jobs and their link to real entities.
 //
@@ -66,8 +66,7 @@ import { localizeText } from '../localization/sourceText.js';
 import {
   createJob,
   convoyPhaseIntent,
-  advance,
-  isTruncated,
+  advanceJobClock,
   interrupt,
   resume,
   virtualize,
@@ -4778,7 +4777,7 @@ export const npcJobsRuntime = {
       if (step > 0 && !(prospecting && (claimedBeforeAdvance || entry.towAssist))
         && !sweeperTarget && !approachingSeam && !holdingForArrival && !waitingForPhysicalArrival && !entry.berthHold && !braced && !cuttingCourtesy && !sharedCut && !pendingHeliosFace
         && entry.job.phase !== NPC_JOB_PHASE.COMPLETE) {
-        advance(entry.job, cinderglassTarget ? cinderglassJobTrafficDt(entry.job, cinderglassTarget, step)
+        advanceJobClock(entry.job, cinderglassTarget ? cinderglassJobTrafficDt(entry.job, cinderglassTarget, step)
           : tallyAdvanceDt(entry.job, tallyTarget, salvorTarget ? Math.min(step, 0.1) : step), this._sink);
       }
 
@@ -7241,11 +7240,11 @@ export const npcJobsRuntime = {
     if (elapsed > 0 && entry.job.payload?.role !== 'sweeper' && !entry.job.payload?.prospectorField
         && !isTallyPassageJob(entry.job) && !entry.job.payload?.salvageIntakeWait && !entry.job.payload?.requirePhysicalArrival
         && entry.job.phase !== NPC_JOB_PHASE.COMPLETE) {
-      let out = advance(entry.job, elapsed);
-      let guard = 0;
-      while (out.length && isTruncated(out[out.length - 1]) && guard++ < 100000) {
-        const t = out[out.length - 1];
-        out = advance(entry.job, finite(t.remainingDt, 0));
+      let remaining = elapsed;
+      while (remaining > 0) {
+        const next = advanceJobClock(entry.job, remaining);
+        if (next >= remaining) break; // impossible to make progress on a corrupt job
+        remaining = next;
       }
     }
     entry.lastAdvanceSimT = simT;
