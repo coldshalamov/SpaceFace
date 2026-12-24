@@ -248,6 +248,7 @@ function createEntitySlot() {
     },
     affectedPass: 0,
     affectedIndex: -1,
+    firstMeta: null, energiser: null, passiveEnv: false, envHasDamping: false, envHasCone: false,
     sortDistSq: 0,
     fbPass: 0,
     fbTick: -1,
@@ -285,7 +286,6 @@ function createFieldMeta() {
     hasFilters: false,
     energisesShip: false,
     energisesOther: false,
-    hasOwner: false,
     evidenceRow: null,
   };
 }
@@ -428,13 +428,10 @@ export function createFieldStepAccelerator() {
   const unionSlots = [];
   const perFieldSlots = [];
   const fieldMetas = [];
-  const fieldMetaByField = new Map();
 
   // Flat affected arrays: zero Map/Iterator/destructuring churn per step.
-  const affectedEntities = [];
   const affectedSlots = [];
   const affectedFields = [];
-  const affectedFieldMetas = [];
   let affectedCount = 0;
   let affectedPass = 0;
 
@@ -443,19 +440,10 @@ export function createFieldStepAccelerator() {
   const resultScratch = { queries: 0, affected: 0, accelSum: 0 };
   const metaSummaryScratch = {
     count: 0,
-    minFx: Infinity,
-    maxFx: -Infinity,
-    minFz: Infinity,
-    maxFz: -Infinity,
-    hasAnyWell: false,
     hasClusterWell: false,
     hasTumbleField: false,
     hasBoundaryField: false,
-    hasAnyPinField: false,
-    hasAnyEnergisingField: false,
-    hasAnyOwnerField: false,
     hasAnyActiveWellDelta: false,
-    hasAnyThermal: false,
   };
   const membershipOutScratch = { queries: 0, phT: 0 };
 
@@ -614,10 +602,10 @@ export function createFieldStepAccelerator() {
 
   function clearAffected() {
     for (let i = 0; i < affectedCount; i++) {
-      affectedEntities[i] = null;
+      affectedSlots[i].energiser = null;
+      affectedSlots[i].firstMeta = null;
       affectedSlots[i] = null;
       affectedFields[i].length = 0;
-      affectedFieldMetas[i].length = 0;
     }
     affectedCount = 0;
     affectedPass++;
@@ -642,32 +630,30 @@ export function createFieldStepAccelerator() {
     compactScratch.length = 0;
     unionSlots.length = 0;
     perFieldSlots.length = 0;
-    fieldMetaByField.clear();
   }
 
   function admitToAffected(slot, entity, fm, affectedIds, sys) {
-    let mf;
-    let mm;
+    // Fold the force flags into the admission. The ordered field list remains
+    // authoritative for sampling, contacts and feedback, including overlaps.
     if (slot.affectedPass !== affectedPass) {
       const idx = affectedCount++;
       slot.affectedPass = affectedPass;
       slot.affectedIndex = idx;
-      affectedEntities[idx] = entity;
       affectedSlots[idx] = slot;
-      mf = affectedFields[idx];
-      if (!mf) mf = affectedFields[idx] = [];
-      else mf.length = 0;
-      mm = affectedFieldMetas[idx];
-      if (!mm) mm = affectedFieldMetas[idx] = [];
-      else mm.length = 0;
+      affectedFields[idx] ??= [];
       affectedIds.add(entity.id);
+      slot.firstMeta = fm;
+      slot.passiveEnv = fm.passiveEnv;
+      slot.envHasDamping = fm.hasDamping;
+      slot.envHasCone = fm.isCone;
+      slot.energiser = null;
     } else {
-      const idx = slot.affectedIndex;
-      mf = affectedFields[idx];
-      mm = affectedFieldMetas[idx];
+      slot.passiveEnv &&= fm.passiveEnv;
+      slot.envHasDamping ||= fm.hasDamping;
+      slot.envHasCone ||= fm.isCone;
     }
-    mf.push(fm.field);
-    mm.push(fm);
+    affectedFields[slot.affectedIndex].push(fm.field);
+    if (!slot.energiser && (slot.isShipOrDrone ? fm.energisesShip : fm.energisesOther)) slot.energiser = fm.field;
     if (fm.isPin) sys._considerMassState(fm.field, entity);
   }
 
@@ -684,49 +670,37 @@ export function createFieldStepAccelerator() {
     },
     clear() { clearAffected(); },
     *keys() {
-      for (let i = 0; i < affectedCount; i++) yield affectedEntities[i];
+      for (let i = 0; i < affectedCount; i++) yield affectedSlots[i].entity;
     },
     *values() {
       for (let i = 0; i < affectedCount; i++) yield affectedFields[i];
     },
     *entries() {
-      for (let i = 0; i < affectedCount; i++) yield [affectedEntities[i], affectedFields[i]];
+      for (let i = 0; i < affectedCount; i++) yield [affectedSlots[i].entity, affectedFields[i]];
     },
     [Symbol.iterator]() { return this.entries(); },
     forEach(cb, thisArg) {
       for (let i = 0; i < affectedCount; i++) {
-        cb.call(thisArg, affectedFields[i], affectedEntities[i], this);
+        cb.call(thisArg, affectedFields[i], affectedSlots[i].entity, this);
       }
     },
   };
 
   function prepareFieldMetas(sys, fieldsList, playerId, tick) {
     let count = 0;
-    let minFx = Infinity;
-    let maxFx = -Infinity;
-    let minFz = Infinity;
-    let maxFz = -Infinity;
-    let hasAnyWell = false;
     let hasClusterWell = false;
     let hasTumbleField = false;
     let hasBoundaryField = false;
-    let hasAnyPinField = false;
-    let hasAnyEnergisingField = false;
-    let hasAnyOwnerField = false;
     let hasAnyActiveWellDelta = false;
-    let hasAnyThermal = false;
 
     const swarmRun = !!(sys.state && sys.state.run && sys.state.run.kind === 'survival' && sys.state.run.ruleset === 'swarm');
     const evidenceRows = sys._evidenceRows;
-    fieldMetaByField.clear();
 
     for (let i = 0, len = fieldsList.length; i < len; i++) {
       const f = fieldsList[i];
-      if (!f) continue;
-      if (f.thermal) { hasAnyThermal = true; continue; }
+      if (!f || f.thermal) continue;
       const kind = f.kind;
       if (kind === FIELD_KINDS.WELL) {
-        hasAnyWell = true;
         if (f.tag == null && f.strength > 0) hasClusterWell = true;
         const playerOwned = playerId != null && f.ownerId != null && f.ownerId === playerId;
         if (((playerOwned || !swarmRun) && f.wellConsequences?.exitHitstun !== false)
@@ -771,7 +745,6 @@ export function createFieldStepAccelerator() {
         && (kind === FIELD_KINDS.WELL || kind === FIELD_KINDS.REPULSOR);
       fm.isPin = f.tag == null && f.ownerId != null
         && (kind === FIELD_KINDS.WELL || kind === FIELD_KINDS.REPULSOR);
-      if (fm.isPin) hasAnyPinField = true;
       fm.isMaterialSelective = kind === FIELD_KINDS.PLANE || kind === FIELD_KINDS.BOUNDARY;
       fm.passiveEnv = kind !== FIELD_KINDS.LANE
         && (f.ownerId != null ? (playerId == null || f.ownerId !== playerId) : f.tag === 'environmental');
@@ -780,9 +753,6 @@ export function createFieldStepAccelerator() {
       fm.hasFilters = !!f.filters;
       fm.energisesShip = fieldEnergisesBodyFast(f, true, playerId);
       fm.energisesOther = fieldEnergisesBodyFast(f, false, playerId);
-      if (fm.energisesShip || fm.energisesOther) hasAnyEnergisingField = true;
-      fm.hasOwner = f.ownerId != null;
-      if (fm.hasOwner) hasAnyOwnerField = true;
 
       // Refresh per-field evidence row once per tick (instead of WeakMap.get per body).
       let row = evidenceRows.get(f);
@@ -809,28 +779,13 @@ export function createFieldStepAccelerator() {
       pf.z = f.center.z;
       pf.radius = f.radius;
       fm.evidenceRow = row;
-      fieldMetaByField.set(f, fm);
-
-      if (cx - env < minFx) minFx = cx - env;
-      if (cx + env > maxFx) maxFx = cx + env;
-      if (cz - env < minFz) minFz = cz - env;
-      if (cz + env > maxFz) maxFz = cz + env;
     }
 
     metaSummaryScratch.count = count;
-    metaSummaryScratch.minFx = minFx;
-    metaSummaryScratch.maxFx = maxFx;
-    metaSummaryScratch.minFz = minFz;
-    metaSummaryScratch.maxFz = maxFz;
-    metaSummaryScratch.hasAnyWell = hasAnyWell;
     metaSummaryScratch.hasClusterWell = hasClusterWell;
     metaSummaryScratch.hasTumbleField = hasTumbleField;
     metaSummaryScratch.hasBoundaryField = hasBoundaryField;
-    metaSummaryScratch.hasAnyPinField = hasAnyPinField;
-    metaSummaryScratch.hasAnyEnergisingField = hasAnyEnergisingField;
-    metaSummaryScratch.hasAnyOwnerField = hasAnyOwnerField;
     metaSummaryScratch.hasAnyActiveWellDelta = hasAnyActiveWellDelta;
-    metaSummaryScratch.hasAnyThermal = hasAnyThermal;
     return metaSummaryScratch;
   }
 
@@ -897,11 +852,13 @@ export function createFieldStepAccelerator() {
       candidates = queryFieldBodies(state, field.center, env, rawScratch);
     }
 
+    // A stationary radial narrow test already rejects the envelope boundary.
+    const checkEnvelope = useUnion && (!isRadialSimple || ccx !== fcx || ccz !== fcz);
     for (let i = 0, len = candidates.length; i < len; i++) {
       const e = candidates[i];
       const ex = e.pos.x;
       const ez = e.pos.z;
-      if (useUnion) {
+      if (checkEnvelope) {
         const bdx = ex - ccx;
         const bdz = ez - ccz;
         if (!(bdx * bdx + bdz * bdz <= env2)) continue;
@@ -921,52 +878,43 @@ export function createFieldStepAccelerator() {
     if (outSlots.length > fm.maxAffected) outSlots.sort(compareSlotsByDist);
   }
 
-  // Fused union broadphase: one spatial query covering every field envelope,
-  // into the existing unionSlots scratch (previously only reset() touched it).
-  // Bounds come from CURRENT field centers at membership time plus the
-  // prepare-time fm.env radii — the per-field broadphase read field.center at
-  // gather time, so a center moved between prepareFieldMetas and this pass
-  // keeps the old candidate set. The union disc (bounds circumcircle) is used
-  // only when it is no larger than the summed per-field discs; widely
-  // separated fields keep their cheaper per-field queries. `force` rebuilds
-  // after an intervening delegate gather without re-deciding the gate.
-  function buildUnionCandidates(state, fieldsList, force) {
-    let minX = Infinity;
-    let maxX = -Infinity;
-    let minZ = Infinity;
-    let maxZ = -Infinity;
-    let sumEnv2 = 0;
-    let fmCount = 0;
-    for (let i = 0, len = fieldsList.length; i < len; i++) {
-      const field = fieldsList[i];
-      if (!field || field.thermal) continue;
-      const fm = fieldMetaByField.get(field);
-      if (!fm) continue;
-      const c = field.center;
-      if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.z)) continue;
-      fmCount++;
-      if (c.x - fm.env < minX) minX = c.x - fm.env;
-      if (c.x + fm.env > maxX) maxX = c.x + fm.env;
-      if (c.z - fm.env < minZ) minZ = c.z - fm.env;
-      if (c.z + fm.env > maxZ) maxZ = c.z + fm.env;
-      sumEnv2 += fm.env * fm.env;
+  // Enclose discs directly. The circumcircle of their bounding box used to
+  // double the query area for coincident fields and reject nearby pairs.
+  // Use current centers, including any movement since prepareFieldMetas.
+  function buildUnionCandidates(state, fieldCount) {
+    if (fieldCount < 2) return false;
+    let x = 0, z = 0, radius = 0, sumEnv2 = 0;
+    for (let i = 0; i < fieldCount; i++) {
+      const fm = fieldMetas[i];
+      const c = fm.field.center;
+      if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.z)) return false;
+      const r = fm.env;
+      sumEnv2 += r * r;
+      const dx = c.x - x, dz = c.z - z;
+      const distance = Math.hypot(dx, dz);
+      if (distance + r <= radius) continue;
+      if (i === 0 || distance + radius <= r) {
+        x = c.x;
+        z = c.z;
+        radius = r;
+      } else {
+        const next = (distance + radius + r) / 2;
+        const shift = (next - radius) / distance;
+        x += dx * shift;
+        z += dz * shift;
+        radius = next;
+      }
     }
-    if (fmCount < 2) return false;
-    const halfW = (maxX - minX) / 2;
-    const halfH = (maxZ - minZ) / 2;
-    const radius = Math.hypot(halfW, halfH);
-    if (!force && !(radius * radius <= sumEnv2)) return false;
-    unionCenterScratch.x = (minX + maxX) / 2;
-    unionCenterScratch.z = (minZ + maxZ) / 2;
-    // Epsilon covers float rounding of the circumcircle so a body exactly on
-    // a field envelope at a bounds corner is never lost; the per-field
-    // envelope reject in gatherFieldCandidates restores exact candidate sets.
+    if (!(radius * radius <= sumEnv2)) return false;
+    unionCenterScratch.x = x;
+    unionCenterScratch.z = z;
+    // Widen only the broadphase. The live per-field envelope stays exact.
     const unionRadius = radius * (1 + 1e-9) + 1e-9;
     queryFieldBodies(state, unionCenterScratch, unionRadius, unionSlots);
     return true;
   }
 
-  function runMembershipPass(sys, state, rt, fieldsList, metaSummary, affectedIds, hasAnyCombo, ph, phOn, phT, constrainedIds, heldHaulId = null) {
+  function runMembershipPass(sys, state, rt, _fieldsList, metaSummary, affectedIds, hasAnyCombo, ph, phOn, phT, constrainedIds, heldHaulId = null) {
     const fieldCount = metaSummary.count;
     const af = state.world && state.world.asteroidField;
     const hasCompactRocks = !!(af && Array.isArray(af.rocks) && af.rocks.length > 0);
@@ -977,28 +925,16 @@ export function createFieldStepAccelerator() {
       // between raw fields invalidates the union snapshot, since promotion
       // spawns are visible to later per-field queries). Widely separated
       // fields keep per-field queries. Admits stay in field order either way.
-      let unionChecked = false;
-      let unionUsable = false;
-      let unionDirty = true;
-      for (let i = 0, len = fieldsList.length; i < len; i++) {
-        const field = fieldsList[i];
-        if (!field || field.thermal) continue;
-        const fm = fieldMetaByField.get(field);
-        if (!fm) continue;
+      let unionUsable = null;
+      for (let i = 0; i < fieldCount; i++) {
+        const fm = fieldMetas[i];
+        const field = fm.field;
         queries++;
         if (hasCompactRocks && hasCompactRockInField(state, fm)) {
           gatherDelegateField(sys, state, fm, perFieldSlots);
-          unionDirty = true;
+          unionUsable = null;
         } else {
-          if (!unionChecked) {
-            unionUsable = buildUnionCandidates(state, fieldsList, false);
-            unionChecked = true;
-            unionDirty = false;
-          } else if (unionUsable && unionDirty) {
-            unionSlots.length = 0;
-            unionUsable = buildUnionCandidates(state, fieldsList, true);
-            unionDirty = false;
-          }
+          unionUsable ??= buildUnionCandidates(state, fieldCount);
           gatherFieldCandidates(sys, state, fm, unionUsable, perFieldSlots);
         }
         let fieldAffected = 0;
@@ -1034,7 +970,7 @@ export function createFieldStepAccelerator() {
 
     if (hasAnyCombo) {
       for (let i = 0; i < affectedCount; i++) {
-        sys._noteFieldComboTouches(state, rt, affectedEntities[i], affectedFields[i]);
+        sys._noteFieldComboTouches(state, rt, affectedSlots[i].entity, affectedFields[i]);
       }
     }
 
@@ -1044,6 +980,10 @@ export function createFieldStepAccelerator() {
   }
 
   function runForcePass(sys, state, rt, fieldsList, metaSummary, dt, now, pass) {
+    if (!affectedCount) {
+      resultScratch.affected = resultScratch.accelSum = 0;
+      return resultScratch;
+    }
     const playerId = state.playerId;
     const playerTether = state.player && state.player.tether;
     const tetheredId = playerTether && playerTether.active ? playerTether.targetId : null;
@@ -1076,8 +1016,6 @@ export function createFieldStepAccelerator() {
     const hasClusterWell = metaSummary.hasClusterWell;
     const hasClusterWatch = hasClusterWell || !!(rt.cluster && rt.cluster.actionTick != null);
     const hasBoundaryField = metaSummary.hasBoundaryField;
-    const hasAnyEnergisingField = metaSummary.hasAnyEnergisingField;
-    const hasAnyOwnerField = metaSummary.hasAnyOwnerField;
 
     const combatEntities = state.combat && state.combat.entities ? state.combat.entities : null;
     const chargesSys = sys.registry && typeof sys.registry.get === 'function' ? sys.registry.get('impulseCharges') : null;
@@ -1096,10 +1034,10 @@ export function createFieldStepAccelerator() {
     let accelSum = 0;
 
     for (let i = 0; i < affectedCount; i++) {
-      const e = affectedEntities[i];
       const slot = affectedSlots[i];
+      const e = slot.entity;
       const mf = affectedFields[i];
-      const mm = affectedFieldMetas[i];
+      const first = slot.firstMeta;
       const mfLen = mf.length;
 
       if (hasMassStates) {
@@ -1131,28 +1069,7 @@ export function createFieldStepAccelerator() {
         primed = isPrimedLightFast(chargesSys, hasChargesIsPrimed, hasChargesArmedOn, chargesList, chargesListLen, state, e);
       }
 
-      // Passive environmental / ambient terrain classification.
-      let passiveEnv;
-      let envHasDamping;
-      let envHasCone;
-      if (mfLen === 1) {
-        const fm0 = mm[0];
-        passiveEnv = fm0.passiveEnv;
-        envHasDamping = fm0.hasDamping;
-        envHasCone = fm0.isCone;
-      } else {
-        passiveEnv = true;
-        envHasDamping = false;
-        envHasCone = false;
-        for (let fi = 0; fi < mfLen; fi++) {
-          const fm = mm[fi];
-          if (!fm.passiveEnv) passiveEnv = false;
-          if (fm.hasDamping) envHasDamping = true;
-          if (fm.isCone) envHasCone = true;
-        }
-      }
-
-      const ambientTerrain = passiveEnv && !conveyorRuleset && slot.isAmbientTerrain;
+      const ambientTerrain = slot.passiveEnv && !conveyorRuleset && slot.isAmbientTerrain;
       const playerHandledTerrain = ambientTerrain && (
         (tetheredId != null && slot.id === tetheredId)
         || (playerId != null && readRecentImpulseProvenance(e, tick)?.actorId === playerId)
@@ -1161,15 +1078,15 @@ export function createFieldStepAccelerator() {
       const floorLawAmbient = ambientTerrain && isFloorLawBody(e);
 
       const velSample = ((slot.isShipOrDrone && !primed)
-        || (ambientTerrain && !playerHandledTerrain && envHasDamping))
+        || (ambientTerrain && !playerHandledTerrain && slot.envHasDamping))
         ? e.vel : null;
 
       // Sample acceleration: fast inlined path for single simple radial field, kernel otherwise.
       let profile = null;
-      if (mfLen === 1 && mm[0].isSimpleWellOrRepulsor && !(mm[0].field.innerDamping > 0)
-        && !(mm[0].lockStrength > 0 && hitchedTo != null)) {
+      if (mfLen === 1 && first.isSimpleWellOrRepulsor && !(first.field.innerDamping > 0)
+        && !(first.lockStrength > 0 && hitchedTo != null)) {
         const couple = computeCouple(slot, profileMass, hitchMass, fieldResponseMult, boosting);
-        sampleSimpleRadialInto(mm[0], e.pos.x, e.pos.z, velSample, couple, accel, sys._wellContributions);
+        sampleSimpleRadialInto(first, e.pos.x, e.pos.z, velSample, couple, accel, sys._wellContributions);
       } else {
         profile = syncProfileForComplexPath(
           slot, e, state, profileMass, fieldResponseMult, boosting, hitchedTo,
@@ -1201,7 +1118,7 @@ export function createFieldStepAccelerator() {
       if (ambientTerrain && !playerHandledTerrain && (ax !== 0 || az !== 0)) {
         const amag = Math.hypot(ax, az);
         if (amag > 1e-6) {
-          const driftCap = envHasCone ? AMBIENT_TERRAIN_CONE_DRIFT_CAP_WU_S : AMBIENT_TERRAIN_DRIFT_CAP_WU_S;
+          const driftCap = slot.envHasCone ? AMBIENT_TERRAIN_CONE_DRIFT_CAP_WU_S : AMBIENT_TERRAIN_DRIFT_CAP_WU_S;
           const vx = finite(e.vel && e.vel.x);
           const vz = finite(e.vel && e.vel.z);
           const ux = ax / amag;
@@ -1230,7 +1147,7 @@ export function createFieldStepAccelerator() {
 
       let evidence;
       if (mfLen === 1) {
-        evidence = mm[0].evidenceRow;
+        evidence = first.evidenceRow;
       } else {
         evidenceAmbiguous.tick = tick;
         evidence = evidenceAmbiguous;
@@ -1265,20 +1182,12 @@ export function createFieldStepAccelerator() {
         }
       }
 
-      if (hasAnyEnergisingField && data && slot.id !== playerId) {
-        const isShip = slot.isShipOrDrone;
-        for (let fi = 0; fi < mfLen; fi++) {
-          const fm = mm[fi];
-          if (isShip ? fm.energisesShip : fm.energisesOther) {
-            const f = fm.field;
-            data.energisedUntil = energisedUntil;
-            data.energisedHop = 0;
-            data.energisedBy = f.ownerId != null ? f.ownerId : null;
-            if (playerId != null && f.ownerId === playerId) {
-              refreshAssistChainRoot(e, playerId, 'power_field', now, tickInt);
-            }
-            break;
-          }
+      if (slot.energiser && data && slot.id !== playerId) {
+        data.energisedUntil = energisedUntil;
+        data.energisedHop = 0;
+        data.energisedBy = slot.energiser.ownerId ?? null;
+        if (playerId != null && slot.energiser.ownerId === playerId) {
+          refreshAssistChainRoot(e, playerId, 'power_field', now, tickInt);
         }
       }
 
@@ -1307,7 +1216,7 @@ export function createFieldStepAccelerator() {
       feedback.generation = slot.gen;
       feedback.fields = fbFields;
 
-      if (hasAnyOwnerField && evidence.provenance && evidence.provenance.actorId != null) {
+      if (evidence.provenance && evidence.provenance.actorId != null) {
         recordImpulseProvenance(e, {
           ...evidence.provenance,
           magnitude: Math.hypot(impX, impZ),
