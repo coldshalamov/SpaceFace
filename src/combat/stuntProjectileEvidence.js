@@ -25,7 +25,10 @@ function same(a, b) {
   return (a.x === b.x && a.z === b.z) || distance(a, b) <= 1e-4 * Math.max(1, length(a), length(b));
 }
 const clone=v=>structuredClone(v);
-const materialSurface=e=>surfaceResponseFor(e.surfaceMaterial??e.surfaceKind??e.data?.surfaceMaterial??e.data?.surfaceKind)===SURFACE_RESPONSE.reflect;
+function materialSurface(e) {
+  const material = e.surfaceMaterial ?? e.surfaceKind ?? e.data?.surfaceMaterial ?? e.data?.surfaceKind;
+  return material != null && surfaceResponseFor(material) === SURFACE_RESPONSE.reflect;
+}
 function own(state){const j=journalFor(state);if(!j)return null;STATES.set(j,state);return j.projectiles||=( {revision:2,shots:{},contacts:{},playerHistory:[],surfaceHistory:{},surfaceTorques:{},lastTick:-1} );}
 export function observeAppliedSurfaceTorque(entity,before,after,evidence){const state=STATES.get(journalFor());if(!state||!entity||state.entities.get(entity.id)!==entity||!materialSurface(entity)||!Number.isFinite(before)||!Number.isFinite(after)||before===after)return;
 const record=own(state),life=bodyLife(entity,state);record.surfaceTorques||={};
@@ -96,13 +99,16 @@ return {solutionTick:startTick,surfaceDisplacement:displacement,surfaceTurn:turn
 function nearbyReflectors(state, origin) {
   const spatial = hasStepSpatialQuery(state);
   const hits = surfaceCandidates;
-  const bodies = spatial ? gatherStepNeighbors(state, origin, SURFACE_SAMPLE_RADIUS, hits, true)
+  // Sample centres. Expanding every cell by the largest station's radius
+  // fetched distant cover only to discard it again. Leave a rounding margin
+  // around the squared-distance cut and keep the exact hypot boundary below.
+  const bodies = spatial ? gatherStepNeighbors(state, origin, SURFACE_SAMPLE_RADIUS + 1e-9, hits)
     : state.entityList || [];
   let count = 0;
   for (let i = 0; i < bodies.length; i++) {
     const e = bodies[i];
-    if (!e?.alive || !e.collides || !valid(e.pos) || !materialSurface(e)) continue;
-    if (distance(e.pos, origin) <= SURFACE_SAMPLE_RADIUS) hits[count++] = e;
+    if (!spatial && (!e?.alive || !e.collides || !valid(e.pos))) continue;
+    if (materialSurface(e) && distance(e.pos, origin) <= SURFACE_SAMPLE_RADIUS) hits[count++] = e;
   }
   hits.length = count;
   // Equal generations use spatial id order or the cold roster order.
