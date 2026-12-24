@@ -530,6 +530,14 @@ test('wreck fractures, private paint, glass and occupant reuse follow the bound 
   const version = carrier.instanceMatrix.version;
   assert.equal(draw().calls, 5);
   assert.equal(carrier.instanceMatrix.version, version, 'stationary crowd poses stay resident');
+  const { root, body, joint } = salvage[0];
+  const projected = () => root.sfBody.draws.map(i => root.sfBody.nodes[i]);
+  assert.equal(projected().includes(body), false, 'the carrier removes the borrowed source from projection');
+  assert.ok(projected().includes(joint.children[1]), 'sorted glass remains direct');
+  body.layers.mask = 1;
+  assert.ok(projected()[0] === body && root.sfBody.orders[0] === joint, 'a cover restores original order and group');
+  body.layers.mask = 0;
+  assert.equal(projected().includes(body), false);
   salvage[0].joint.rotation.y = 0.85;
   salvage[1].body.material = steel.clone();
   salvage[1].body.material.color.setHex(0x702020);
@@ -846,6 +854,7 @@ test('only admitted rows borrow layers and a failed resize hands an unavailable 
   resident.castShadow = false;
   const direct = draw();
   assert.equal(direct.calls, 17);
+  assert.equal(first.parent.sfBody.draws.length, 1, 'loss of admission restores the direct submission list');
   assert.deepEqual(direct.parts, pending.parts);
   assert.deepEqual(draw(), direct);
   assert.deepEqual(writes, [0, 9], 'loss of the shadow gate returns the original mask once');

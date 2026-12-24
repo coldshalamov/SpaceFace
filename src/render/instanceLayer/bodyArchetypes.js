@@ -466,6 +466,31 @@ function clearDirectFinish(row, keepEdits = false) {
   row.privateFinish = row.original = null;
 }
 
+// Three projects the body's flat list on every world pass. A carrier has
+// already taken these draws, so remove their layer tests as well. Keep
+// traversal order and the original group for the instant a direct draw
+// (including a temporary cover) needs the leaf back. The transform table
+// and picking hierarchy never lose the node.
+function directProjection(row, loan, direct) {
+  const body = row.actor.body;
+  if (!body?.lists) return;
+  const { draws, orders } = body;
+  if (direct) {
+    if (loan.order === undefined) return;
+    let i = draws.length;
+    while (i && draws[i - 1] > row.node) --i;
+    draws.splice(i, 0, row.node);
+    orders.splice(i, 0, loan.order);
+    loan.order = undefined;
+  } else if (loan.order === undefined) {
+    const i = draws.indexOf(row.node);
+    if (i === -1) return;
+    loan.order = orders[i];
+    draws.splice(i, 1);
+    orders.splice(i, 1);
+  }
+}
+
 // Only the written prefix owns its sources. The loan is also the admission
 // bit, so a second unseat cannot hand the sources back twice.
 function transitionSlot(row, admitted) {
@@ -502,12 +527,14 @@ function transitionSlot(row, admitted) {
           state.external = hidden || changed;
           if (descriptor.set) descriptor.set.call(this, value);
           else descriptor.value = value;
+          directProjection(row, state, this.mask !== 0);
         };
         if (!descriptor.set) descriptor.value = state.writtenMask;
         Object.defineProperty(layers, 'mask', {
           configurable: true, enumerable: descriptor.enumerable,
           get: descriptor.get || (() => descriptor.value), set: state.setMask,
         });
+        if (layers.mask === 0) directProjection(row, state, false);
       }
     }
     return;
@@ -518,6 +545,7 @@ function transitionSlot(row, admitted) {
   if (!row.adopt) {
     const layers = leaf.layers;
     if (loan.descriptor) {
+      directProjection(row, loan, true);
       if (Object.getOwnPropertyDescriptor(layers, 'mask')?.set !== loan.setMask) return;
       Object.defineProperty(layers, 'mask', loan.descriptor);
     }
@@ -1043,6 +1071,11 @@ export function createCrowdDraw(scene, { onMeshCreated, byteCeiling = GOVERNOR_R
         body = actor.root.sfBody;
         if (bodyPass.scene !== scene || body.serial !== bodyPass.serial) updateBodyTable(body, false);
       }
+      // A still-hidden tier with no carrier seat cannot draw. Validate
+      // its bindings on re-entry. Shared resource witnesses still cover
+      // their visible siblings, and flash and handoff owners stay live.
+      if ((body.state[row.node] & BODY_HIDDEN) && row.index < 0
+          && !row.resources && !row.flash && !row.privateFinish) continue;
       if (!checked && bindingChanged(row)) {
         // One rebuild per actor per present. If a driver invalidates the
         // replacement too, leave the original graph live until it settles.
