@@ -363,6 +363,18 @@ function compareBodies(a, b) {
 // slots instead of comparison sorting hundreds of contacts every fixed step.
 // Sparse sector ids, mixed keys and duplicates keep the stable general order.
 function orderBodies(out, slots) {
+  // Short projectile and steering queries usually have only two or three
+  // numeric ids. Insert in place without allocating a sort work array.
+  if (out.length <= 8) {
+    for (let i = 0; i < out.length; i++) if (!Number.isFinite(out[i].id)) return out.sort(compareBodies);
+    for (let i = 1; i < out.length; i++) {
+      const body = out[i];
+      let j = i;
+      while (j && out[j - 1].id > body.id) { out[j] = out[j - 1]; j--; }
+      out[j] = body;
+    }
+    return out;
+  }
   if (out.length < 48) return out.sort(compareBodies);
   let lo = Infinity, hi = -Infinity;
   for (let i = 0; i < out.length; i++) {
@@ -524,6 +536,12 @@ export function queryCollidableCenters(state, pos, radius, out = []) {
   for (const body of entityIndexLane(state, 'collidables') || state.entityList || NO_BODIES) {
     if (body) appendCandidate(body, false, request, out);
   }
+  return out;
+}
+
+// Callers with a narrower contact set can order only the surviving rows.
+export function gatherStepRadius(state, pos, radius, out) {
+  collectStepCandidates(state, pos, radius, out, ENTITIES);
   return out;
 }
 

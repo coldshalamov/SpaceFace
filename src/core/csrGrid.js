@@ -116,9 +116,9 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
 
   // Results are written straight to the caller's row buffer. No per-radius
   // interval arrays or visitor closures in steering, fields or projectile sweeps.
-  function appendCell(c, out, count, x, z, r2) {
+  function appendCells(c, out, count, x, z, r2, span = 1) {
     if (c === undefined) return count;
-    const end = starts[c + 1];
+    const end = starts[c + span];
     for (let k = starts[c]; k < end && count < out.length; k++) {
       const row = entries[k];
       if (r2 !== undefined) {
@@ -139,12 +139,21 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     if (left > right || top > bottom) return 0;
     const r2 = radius === undefined ? undefined : radius * radius;
     let count = 0;
-    if (sparse && (right - left + 1) * (bottom - top + 1) > occupied * 3) {
+    // Adjacent dense cells occupy a single range in the counting sort.
+    // Read two offsets per strip, including all empty cells between them.
+    const span = right - left + 1;
+    if (!sparse) {
+      for (let cz = top; cz <= bottom && count < out.length; cz++) {
+        count = appendCells(cz * width + left, out, count, x, z, r2, span);
+      }
+      return count;
+    }
+    if (span * (bottom - top + 1) > occupied * 3) {
       for (let slot = 0; slot < occupied; slot++) {
         const key = keys[slot];
         const cx = key % width, cz = Math.floor(key / width);
         if (cx >= left && cx <= right && cz >= top && cz <= bottom) {
-          count = appendCell(slot, out, count, x, z, r2);
+          count = appendCells(slot, out, count, x, z, r2);
           if (count === out.length) break;
         }
       }
@@ -153,7 +162,7 @@ export function createCsrGrid({ cellSize = 160, capacity = 128 } = {}) {
     for (let cz = top; cz <= bottom; cz++) {
       for (let cx = left; cx <= right; cx++) {
         const key = cz * width + cx;
-        count = appendCell(sparse ? sparseSlot(key) : key, out, count, x, z, r2);
+        count = appendCells(sparseSlot(key), out, count, x, z, r2);
         if (count === out.length) return count;
       }
     }

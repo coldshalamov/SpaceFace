@@ -419,9 +419,9 @@ export function queryAsteroidField(state, pos, radius, out = []) {
   return queryAsteroidFieldCorridor(state, pos.x, pos.z, radius, out);
 }
 
-export function queryAsteroidFieldCorridor(state, x, z, r, out = [], cellCache = null) {
+export function queryAsteroidFieldCorridor(state, x, z, r, out = []) {
   return queryGridDisc(state?.world?.asteroidField?.grid, ASTEROID_FIELD_CELL,
-    finite(x), finite(z), r, out, collectBucketInRadius, cellCache);
+    finite(x), finite(z), r, out, collectBucketInRadius);
 }
 
 function collectBucketInRadius(bucket, x, z, r, out) {

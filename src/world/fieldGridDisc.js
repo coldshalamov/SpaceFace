@@ -6,19 +6,9 @@ export const CELL_KEY_STRIDE = CELL_KEY_OFFSET * 2;
 const keys = [];
 const ascending = (a, b) => a - b;
 
-function bucketFor(grid, key, cache) {
-  if (!cache) return grid.get(key);
-  const cached = cache.get(key);
-  if (cached?.length) return cached;
-  // Promotion can empty a bucket and a later hit can create a new one at the same key.
-  const bucket = grid.get(key);
-  if (bucket?.length) cache.set(key, bucket);
-  return bucket;
-}
-
 // Collectors are synchronous and preserve bucket order. For ordinary corridors
 // the cell walk is already ordered. Sort only for a disc larger than the grid.
-export function queryGridDisc(grid, cellSize, x, z, r, out, collect, cache) {
+export function queryGridDisc(grid, cellSize, x, z, r, out, collect) {
   out.length = 0;
   if (!grid?.size || !(r > 0) || !Number.isFinite(r)) return out;
   const minC = Math.floor((x - r) / cellSize), maxC = Math.floor((x + r) / cellSize);
@@ -29,7 +19,7 @@ export function queryGridDisc(grid, cellSize, x, z, r, out, collect, cache) {
     for (let cx = minC; cx <= maxC; cx++) {
       const base = (cx + CELL_KEY_OFFSET) * CELL_KEY_STRIDE + CELL_KEY_OFFSET;
       for (let cz = minR; cz <= maxR; cz++) {
-        const bucket = bucketFor(grid, base + cz, cache);
+        const bucket = grid.get(base + cz);
         if (bucket) collect(bucket, x, z, r, out);
       }
     }
@@ -42,7 +32,7 @@ export function queryGridDisc(grid, cellSize, x, z, r, out, collect, cache) {
     }
     if (keys.length > 1) keys.sort(ascending);
     for (let i = 0; i < keys.length; i++) {
-      const bucket = bucketFor(grid, keys[i], cache);
+      const bucket = grid.get(keys[i]);
       if (bucket) collect(bucket, x, z, r, out);
     }
     keys.length = 0;

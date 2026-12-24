@@ -1497,13 +1497,7 @@ export const physics = {
     const hasDormant = state.world?.asteroidField?.grid?.size > 0 || state.world?.farActors?.grid?.size > 0;
     const prepared = this._sweepStateByProj ??= new Map();
     prepared.clear();
-    this._sweepRockCells?.clear();
-    this._sweepActorCells?.clear();
     if (!profile && (useOrdered ? store.active.length : projectiles.length) === 0) return;
-    if (hasDormant) {
-      this._sweepRockCells ??= new Map();
-      this._sweepActorCells ??= new Map();
-    }
     // Before the first promotion or listener, a direct read is the volley-start
     // snapshot. Only a hit can change the field under the remaining shots.
     let frozen = false, current = null;
@@ -1846,6 +1840,7 @@ export const physics = {
     for (let i = 0; i < list.length; i++) {
       const tgt = list[i];
       if (!tgt || !tgt.alive || tgt === proj || !tgt.collides || tgt.type === 'projectile' || !physicsBodyNativeReady(tgt)) continue;
+      if (padReject >= 0 && !segmentCircleHitInto(null, start, end, tgt.pos, radius + (tgt.radius || 0) + padReject)) continue;
       if (ownerId === tgt.id && !opticSplinterHitsOwner(proj)) continue;
       if (visited.length && visited.includes(tgt)) continue;
       // A kinematic bomb proxy stands in for its owner's own ordnance: the owner's fire
@@ -1869,7 +1864,6 @@ export const physics = {
       const haulBlocks = isHaul && orbitHolder && ownerId !== orbitHolder.id
         && (proj.data?.attackSource?.team ?? proj.team) !== orbitHolder.team;
       if (!orbitBlocks && !haulBlocks && !canCollide(proj, tgt, honorAuthored) && !canCollide(tgt, proj, honorAuthored)) continue;
-      if (padReject >= 0 && !segmentCircleHitInto(null, start, end, tgt.pos, radius + (tgt.radius || 0) + padReject)) continue;
       if (!(isHaul && !haulBlocks ? segmentCircleHitInto(hit, start, end, tgt.pos, radius + (tgt.radius || 0))
         : projectileHullHit(hit, proj, tgt, start, end, radius, this._sg02))) continue;
       if (!bestTarget || hit.t < bestHit.t) {
@@ -1884,8 +1878,8 @@ export const physics = {
     row.ax = start.x; row.az = start.z; row.bx = end.x; row.bz = end.z; row.radius = radius;
     const reach = Math.hypot(end.x - start.x, end.z - start.z) * 0.5 + radius + 120;
     const x = (start.x + end.x) * 0.5, z = (start.z + end.z) * 0.5;
-    queryAsteroidFieldCorridor(state, x, z, reach, row.rocks, this._sweepRockCells);
-    queryFarActorCorridor(state, x, z, reach, row.actors, this._sweepActorCells);
+    queryAsteroidFieldCorridor(state, x, z, reach, row.rocks);
+    queryFarActorCorridor(state, x, z, reach, row.actors);
   },
 
   _admitProjectileSweepBodies(state, row, start, end, radius, freezeRemainder) {
@@ -2796,6 +2790,11 @@ function segmentCircleHitInto(out, start, end, center, radius) {
   }
 
   const b = 2 * (relX * dx + relZ * dz);
+  // The segment starts outside. A receding centre cannot enter the disc.
+  if (b >= 0) {
+    if (out) out.hit = false;
+    return false;
+  }
   const c = startDist2 - r2;
   const disc = b * b - 4 * len2 * c;
   if (disc < 0) {

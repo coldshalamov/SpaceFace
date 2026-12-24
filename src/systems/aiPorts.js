@@ -33,7 +33,7 @@ import { clearAITrigger, recheckStagedAIFiringIntent } from './aiFireIntent.js';
 import { resolvePilotHelm } from '../ai/core/helm.js';
 import { resolveFlightProfile } from '../core/flightDynamics.js';
 import { resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
-import { queryStepRadius, stepSpatialCellSize } from '../core/spatialQuery.js';
+import { gatherStepRadius, queryStepRadius, stepSpatialCellSize } from '../core/spatialQuery.js';
 import { projectileStoreFor } from '../core/projectileFlight.js';
 import { steerManeuverRequest } from '../ai/steeringMotor.js';
 import { cloakHidesEntityFrom, cloakRuntimeFor, cloakTimeS } from './cloak.js';
@@ -1530,9 +1530,14 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
       && cloakHidesEntityFrom(state, self, other)) {
       const dispatched = emitCloakFadeContact(state, self, other, kind, cloakNow, attachmentIndex, freeze, out, records, cacheOwner);
       if (dispatched && dressingBatch) {
+        // A newly engaged cloak can appear without an entry in activeCloaks.
+        // Resume after this body in id order even on the compact query path.
+        if (wing && !dressingBatch.activeCloaks.length) {
+          candidates.sort(compareSensorBodyIds);
+          i = candidates.indexOf(other);
+        } else i = ci;
         invalidateSensorBatch(dressingBatch);
         wing = null;
-        i = ci;
       }
       continue;
     }
@@ -2087,7 +2092,12 @@ function gatherGroup(state, batch, wing, bounds, members) {
     reach = Math.max(reach, distance + r.r);
     wing.reach = Math.max(wing.reach, distance + r.horizon);
   }
-  const bodies = queryStepRadius(state, center, reach + 1e-6, members[0].out);
+  // Most of the Foundry's fixed cover is outside every pilot's avoidance
+  // horizon. Sort the admitted indices only. A cloak fade can run listeners
+  // mid-query, so retain the complete ordered candidate list for that path.
+  const ordered = batch.activeCloaks.length !== 0;
+  const query = ordered ? queryStepRadius : gatherStepRadius;
+  const bodies = query(state, center, reach + 1e-6, members[0].out);
   // Preserve the original body order for an established fix even when a
   // cloaked hull has since left this group's live sensor discs. A cloak
   // inside any member's padded disc lies inside this group's bounds.
@@ -2120,6 +2130,9 @@ function gatherGroup(state, batch, wing, bounds, members) {
     wing.z[i] = z;
     wing.cloaked[i] = cloaked;
     wing.kind[i] = kind;
+  }
+  if (!ordered && wing.indices.length > 1) {
+    wing.indices.sort((a, b) => compareSensorBodyIds(bodies[a], bodies[b]));
   }
 }
 

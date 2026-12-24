@@ -1035,10 +1035,10 @@ function collectFarBucket(bucket, x, z, r, out) {
   for (let i = 0; i < bucket.length; i++) pushFarInRadius(out, bucket[i], x, z, r2);
 }
 
-export function queryFarActorCorridor(state, x, z, r, out = [], cellCache = null) {
+export function queryFarActorCorridor(state, x, z, r, out = []) {
   const table = state?.world?.farActors;
   const grid = Array.isArray(table?.rows) && table.rows.length ? table.grid : null;
-  return queryGridDisc(grid, FAR_ACTOR_CELL, finite(x), finite(z), r, out, collectFarBucket, cellCache);
+  return queryGridDisc(grid, FAR_ACTOR_CELL, finite(x), finite(z), r, out, collectFarBucket);
 }
 
 export function promoteFarActor(state, id, helpers, expectedIdentity = null) {
