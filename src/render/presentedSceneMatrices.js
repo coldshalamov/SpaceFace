@@ -147,55 +147,35 @@ function flushPlacements(scene, roster, force) {
 
 // Instance carriers have fixed transforms. On a graft only its owning chunk
 // moves into the dynamic list. Detaching it must let that chunk settle again.
-function watchCarrier(mesh) {
-  mesh.addEventListener('childadded', onGraft);
-  mesh.addEventListener('childremoved', onGraft);
-}
-function forgetCarrier(roster, mesh) {
-  mesh.removeEventListener('childadded', onGraft);
-  mesh.removeEventListener('childremoved', onGraft);
-  roster.grafts.delete(mesh);
-}
-function mountLayerChild(roster, mesh) {
-  if (mesh.userData.instanceLayerKey != null && mesh.matrixAutoUpdate === false) {
-    watchCarrier(mesh);
-    if (!mesh.children.length) return;
-  }
-  roster.grafts.add(mesh);
-}
-function onGraft({ target, child, type }) {
+function onGraft({ target }) {
   invalidateVisualBounds(target);
-  const root = target.parent?.userData?.worldInstanceLayer ? target.parent : target;
-  const roster = rosters.get(root.parent);
-  if (!roster?.fixed.has(root)) return;
-  if (target.userData.worldInstanceLayer) {
-    if (type === 'childremoved') forgetCarrier(roster, child);
-    else {
-      child.updateMatrixWorld(true);
-      mountLayerChild(roster, child);
-    }
-  } else if (target.children.length) {
+  const roster = rosters.get(target.parent);
+  if (!roster?.fixed.has(target)) return;
+  if (target.children.length) {
     target.matrixWorldNeedsUpdate = true;
     roster.grafts.add(target);
   } else roster.grafts.delete(target);
 }
+
 function mount(roster, root) {
   if (root.isLight) roster.lights.add(root);
   const data = root.userData;
+  // Crowd ranges attach directly to the scene. Repeated geometry and
+  // multi-draw fittings both animate through their per-instance buffers.
   const carrier = root.matrixAutoUpdate === false && (
-    (root.isInstancedMesh && (data.spacefaceInstancePool || data.asteroidInstancePool
-      || data.creditChipInstances || data.pickupInstances)) || data.worldInstanceLayer);
+    (root.isInstancedMesh && (data.spacefaceInstancePool || data.asteroidInstancePool))
+    || ((root.isInstancedMesh || root.isBatchedMesh) && data.instanceLayerKey != null));
   if (!carrier) {
     if (!parkPlacement(roster, root)) roster.moving.add(root);
     return;
   }
   roster.fixed.add(root);
   root.updateMatrixWorld(true);
-  watchCarrier(root);
-  if (data.worldInstanceLayer) {
-    for (const child of root.children) mountLayerChild(roster, child);
-  } else if (root.children.length) roster.grafts.add(root);
+  root.addEventListener('childadded', onGraft);
+  root.addEventListener('childremoved', onGraft);
+  if (root.children.length) roster.grafts.add(root);
 }
+
 function createRoster(scene) {
   const roster = {
     moving: new Set(), lights: new Set(), fixed: new Set(), grafts: new Set(),
@@ -222,10 +202,9 @@ function createRoster(scene) {
       releasePlacement(roster, child);
     }
     if (!roster.fixed.delete(child)) return;
-    forgetCarrier(roster, child);
-    if (child.userData.worldInstanceLayer) {
-      for (const mesh of child.children) forgetCarrier(roster, mesh);
-    }
+    child.removeEventListener('childadded', onGraft);
+    child.removeEventListener('childremoved', onGraft);
+    roster.grafts.delete(child);
   };
   scene.addEventListener('childadded', roster.added);
   scene.addEventListener('childremoved', roster.removed);
