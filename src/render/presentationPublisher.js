@@ -320,7 +320,8 @@ export function createPresentationPublisher(world, state, options = {}) {
   }
 
   function applyRecord(record, rebuiltIds = null) {
-    const entity = entityForId(state, record.entityId);
+    const entity = record.kind === PRESENTATION_JOURNAL_KINDS.DESTROY
+      ? null : entityForId(state, record.entityId);
     if ((record.kind === PRESENTATION_JOURNAL_KINDS.SPAWN || record.kind === PRESENTATION_JOURNAL_KINDS.DESTROY)
       && typeof window !== 'undefined' && window.__SF_LIFE_FORENSICS__) {
       const log = window.__SF_LIFE_FORENSICS__;
@@ -357,6 +358,32 @@ export function createPresentationPublisher(world, state, options = {}) {
       default:
         throw new Error(`unknown presentation journal kind: ${record.kind}`);
     }
+  }
+
+  const pendingNow = () => globalThis.performance?.now() ?? Date.now();
+
+  // The reader may yield only during loading. Use one cursor for both
+  // the initial slice and later presents, reporting just this slice's work.
+  function applyPaced(record) {
+    applyRecord(record, pendingVisit.rebuiltIds);
+    pendingVisit.last = record.sequence;
+    result.applied++;
+    diagnostics.appliedRecords++;
+  }
+
+  function drainVisit(atomic) {
+    const start = atomic ? 0 : pendingNow();
+    const visit = pendingVisit;
+    do {
+      if (visit.iter.next().done) {
+        pendingVisit = null;
+        diagnostics.lastError = null;
+        break;
+      }
+    } while (atomic || pendingNow() - start < 4);
+    diagnostics.lastAppliedSequence = lastAppliedSequence = pendingVisit ? visit.last : visit.end;
+    initialized = true;
+    return !pendingVisit;
   }
 
   function consume(presentationFrame = null, consumeOptions = null) {
@@ -435,8 +462,6 @@ export function createPresentationPublisher(world, state, options = {}) {
       initialized = true;
     }
 
-    const pendingNow = () => (typeof performance !== 'undefined'
-      && typeof performance.now === 'function' ? performance.now() : Date.now());
     if (pendingClearIter) {
       const clearStart = pendingNow();
       let clearStep = null;
@@ -457,33 +482,12 @@ export function createPresentationPublisher(world, state, options = {}) {
       }
     }
     if (pendingVisit) {
-      const visitStart = pendingNow();
-      let visitStep = null;
       try {
-        for (;;) {
-          visitStep = pendingVisit.iter.next();
-          if (visitStep.done || (!atomic && pendingNow() - visitStart >= 4)) break;
-        }
+        if (!drainVisit(atomic)) return result;
       } catch (error) {
         pendingVisit = null;
         diagnostics.applyFailures++;
-        const message = error && error.message ? error.message : String(error);
-        return fallbackFromState(journal, `presentation-apply-failed:${message}`, frameEnd, presentationFrame, atomic);
-      }
-      const visitDelta = pendingVisit.applied - pendingVisit.reported;
-      pendingVisit.reported = pendingVisit.applied;
-      result.applied += visitDelta;
-      diagnostics.appliedRecords += visitDelta;
-      if (visitStep && visitStep.done === true) {
-        lastAppliedSequence = pendingVisit.end;
-        diagnostics.lastAppliedSequence = lastAppliedSequence;
-        diagnostics.lastError = null;
-        pendingVisit = null;
-      } else {
-        lastAppliedSequence = pendingVisit.lastSeq;
-        diagnostics.lastAppliedSequence = lastAppliedSequence;
-        initialized = true;
-        return result;
+        return fallbackFromState(journal, `presentation-apply-failed:${error?.message || error}`, frameEnd, presentationFrame, atomic);
       }
     }
 
@@ -505,45 +509,19 @@ export function createPresentationPublisher(world, state, options = {}) {
     }
 
     try {
-      if (typeof journal.visitRangeSteps === 'function') {
-        let visitApplied = 0;
-        let visitLastSeq = lastAppliedSequence;
-        pendingVisit = {
-          end: frameEnd,
-          reported: 0,
-          get applied() { return visitApplied; },
-          get lastSeq() { return visitLastSeq; },
-          iter: journal.visitRangeSteps(start, frameEnd, scratch, (record) => {
-            applyRecord(record, rebuiltIds);
-            visitApplied++;
-            visitLastSeq = record.sequence;
-          }),
-        };
-        const visitStart = pendingNow();
-        let visitStep = null;
-        for (;;) {
-          visitStep = pendingVisit.iter.next();
-          if (visitStep.done || (!atomic && pendingNow() - visitStart >= 4)) break;
-        }
-        result.applied += pendingVisit.applied;
-        pendingVisit.reported = pendingVisit.applied;
-        diagnostics.appliedRecords += pendingVisit.applied;
-        if (visitStep && visitStep.done === true) {
-          lastAppliedSequence = frameEnd;
-          diagnostics.lastAppliedSequence = lastAppliedSequence;
-          diagnostics.lastError = null;
-          pendingVisit = null;
-        } else {
-          lastAppliedSequence = pendingVisit.lastSeq;
-          diagnostics.lastAppliedSequence = lastAppliedSequence;
-          initialized = true;
-          return result;
-        }
+      // Live flight requires a complete picture. Take the journal's synchronous
+      // single-packet path without a generator, segment copy or per-visit closure.
+      if (typeof journal.visitRangeSteps === 'function'
+          && (!journal.visitRange || (!atomic && frameEnd - start >= 256))) {
+        pendingVisit = { end: frameEnd, last: start, rebuiltIds,
+          iter: journal.visitRangeSteps(start, frameEnd, scratch, applyPaced) };
+        if (!drainVisit(atomic)) return result;
       } else {
-        result.applied = journal.visitRange(start, frameEnd, scratch, (record) => applyRecord(record, rebuiltIds));
-        lastAppliedSequence = frameEnd;
-        diagnostics.lastAppliedSequence = lastAppliedSequence;
-        diagnostics.appliedRecords += result.applied;
+        const applied = journal.visitRange(start, frameEnd, scratch,
+          rebuiltIds ? record => applyRecord(record, rebuiltIds) : applyRecord);
+        result.applied += applied;
+        diagnostics.appliedRecords += applied;
+        diagnostics.lastAppliedSequence = lastAppliedSequence = frameEnd;
         diagnostics.lastError = null;
       }
       if (rebuiltIds) {
@@ -555,6 +533,7 @@ export function createPresentationPublisher(world, state, options = {}) {
       initialized = true;
       return result;
     } catch (error) {
+      pendingVisit = null;
       diagnostics.applyFailures++;
       const message = error && error.message ? error.message : String(error);
       return fallbackFromState(journal, `presentation-apply-failed:${message}`, frameEnd, presentationFrame, atomic);
