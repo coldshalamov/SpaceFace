@@ -247,7 +247,6 @@ export const physics = {
     this._broodHitScratch = { ok: false, wave: 0, kind: '', slot: -1, life: 0, t: Infinity, x: 0, z: 0 };
     this._segmentHitScratch = createSegmentHitRecord();
     this._bestSegmentHitScratch = createSegmentHitRecord();
-    this._nearMissClosestScratch = { x: 0, z: 0, distance: 0 };
     this._nearMissEmitted = new WeakSet();
     this._sg02FreshImpactEndpoints = [];
     this._impactContactWorld = null;
@@ -1543,8 +1542,13 @@ export const physics = {
             break;
           }
         }
-        if (bestTarget || broodCandidate) freezeRemainder();
-        const vx = proj.vel?.x, vz = proj.vel?.z;
+        // Only hits can bank. Leave the velocity facade untouched on misses.
+        let vx, vz;
+        if (bestTarget || broodCandidate) {
+          freezeRemainder();
+          vx = proj.vel?.x;
+          vz = proj.vel?.z;
+        }
         let receipt = null, struck = null, publishStart = 0;
         if (broodCandidate && (!bestTarget || broodCandidate.t < this._bestSegmentHitScratch.t)) {
           if (profile) publishStart = nowNs();
@@ -1813,13 +1817,21 @@ export const physics = {
   },
 
   _considerProjectileNearMiss(proj, start, end, state, beforeEmit) {
-    if (!this.bus || this._nearMissEmitted.has(proj)) return;
-    const player = state && state.entities && state.entities.get(state.playerId);
+    if (!this.bus) return;
+    const player = state?.entities?.get(state.playerId);
     if (!player || !player.alive || !player.pos || proj.ownerId === player.id) return;
     if (proj.team != null && player.team != null && proj.team === player.team) return;
+    if (this._nearMissEmitted.has(proj)) return;
     const hitRadius = (projectileRadius(proj) || 0) + (player.radius || 0);
-    const closest = closestPointOnSegmentInto(this._nearMissClosestScratch, start, end, player.pos);
-    if (closest.distance <= hitRadius || closest.distance > hitRadius + PLAYER_PROJECTILE_NEAR_MISS_MARGIN) return;
+    const outer = hitRadius + PLAYER_PROJECTILE_NEAR_MISS_MARGIN;
+    const dx = end.x - start.x, dz = end.z - start.z;
+    const len2 = dx * dx + dz * dz;
+    const px = player.pos.x, pz = player.pos.z;
+    const t = len2 > 1e-9 ? clamp01(((px - start.x) * dx + (pz - start.z) * dz) / len2) : 0;
+    const x = start.x + dx * t, z = start.z + dz * t;
+    if (Math.abs(x - px) > outer || Math.abs(z - pz) > outer) return;
+    const distance = Math.hypot(x - px, z - pz);
+    if (distance <= hitRadius || distance > outer) return;
     beforeEmit?.();
     this._nearMissEmitted.add(proj);
     const pd = proj.data || {};
@@ -1829,26 +1841,24 @@ export const physics = {
     const pvz = Number(proj.vel && proj.vel.z) || 0;
     const plvx = Number(player.vel && player.vel.x) || 0;
     const plvz = Number(player.vel && player.vel.z) || 0;
+    // A zero-length birth segment uses the actual velocity for the cue.
+    const length = Math.hypot(dx, dz);
+    let direction = null;
+    if (length > 1e-9) direction = { x: dx / length, z: dz / length };
+    else {
+      const speed = Math.hypot(pvx, pvz);
+      if (speed > 1e-9) direction = { x: pvx / speed, z: pvz / speed };
+    }
     this.bus.emit('projectile:nearMiss', {
       projectileId: proj.id,
       ownerId: proj.ownerId == null ? null : proj.ownerId,
       targetId: player.id,
       weaponId: pd.weaponId || null,
       damageType: pd.damageType || 'kinetic',
-      distance: closest.distance,
+      distance,
       speed: Math.hypot(pvx - plvx, pvz - plvz),
-      pos: { x: closest.x, z: closest.z },
-      // A freshly spawned or stationary round sweeps a zero-length segment; its velocity is the
-      // truthful cue direction, and a dead stop reports none rather than a zero vector the schema
-      // rejects.
-      direction: (() => {
-        const seg = segmentDirection(start, end);
-        if (seg.x !== 0 || seg.z !== 0) return seg;
-        const vx = Number(proj.vel && proj.vel.x) || 0;
-        const vz = Number(proj.vel && proj.vel.z) || 0;
-        const vl = Math.hypot(vx, vz);
-        return vl > 1e-9 ? { x: vx / vl, z: vz / vl } : null;
-      })(),
+      pos: { x, z },
+      direction,
       tick: Number.isFinite(state.tick) ? state.tick | 0 : 0,
     });
     this._diag.nearMissReceipts++;
@@ -2534,26 +2544,6 @@ function projectileSegmentInto(start, end, e, dt, store, boundSlot) {
     start.z = end.z - ((e.vel && e.vel.z) || 0) * dt;
   }
   return -1;
-}
-
-function closestPointOnSegmentInto(out, start, end, point) {
-  const dx = end.x - start.x;
-  const dz = end.z - start.z;
-  const len2 = dx * dx + dz * dz;
-  const t = len2 > 1e-9
-    ? clamp01(((point.x - start.x) * dx + (point.z - start.z) * dz) / len2)
-    : 0;
-  out.x = start.x + dx * t;
-  out.z = start.z + dz * t;
-  out.distance = Math.hypot(out.x - point.x, out.z - point.z);
-  return out;
-}
-
-function segmentDirection(start, end) {
-  const dx = end.x - start.x;
-  const dz = end.z - start.z;
-  const length = Math.hypot(dx, dz);
-  return length > 1e-9 ? { x: dx / length, z: dz / length } : { x: 0, z: 0 };
 }
 
 function projectileSweepLimitInto(out, projectile, start, end) {
