@@ -1059,7 +1059,7 @@ function presentedBodyFlags(mesh, packed, entity, id, playerId) {
   return packed;
 }
 
-function submitPresentedBody(state, mesh, entity, id, posed, flags, onGlass) {
+function submitPresentedBody(state, mesh, entity, id, posed, flags, onGlass, radii, slot) {
   const isPlayer = !!(flags & PRESENTATION_FLAGS.PLAYER);
   const concealed = !isPlayer && entityRidesConcealed(entity, state);
   if (mesh.userData && (mesh.userData.presentationConcealed === true) !== concealed) {
@@ -1075,7 +1075,11 @@ function submitPresentedBody(state, mesh, entity, id, posed, flags, onGlass) {
   options.snapshotMissing = !posed;
   options.alreadyDrawn = !posed && bodyDrawn(id, life);
   options.onLiveGlass = onGlass;
-  options.contactHorizon = !onGlass && entityInsideNearSolidDeadlineBand(entity, state, mesh);
+  // The marker or a hull adjustment can change the fitted envelope while
+  // posing. Rigid root motion alone leaves local extents unchanged.
+  const data = mesh.userData;
+  options.contactHorizon = !onGlass && entityInsideNearSolidDeadlineBand(entity, state, mesh, null,
+    data?.resolvingMarker || data?.hull || data?.fieldPromotionPose ? null : radii, slot);
   const wantsVisible = shouldSubmitEntityMesh(options);
   // The only denials here are deliberate hides and unpresented lives.
   const changed = applyEntityMeshVisibility(mesh, wantsVisible);
@@ -4659,6 +4663,14 @@ function entityIsOnDeadlineGlass(entity, state) {
   )) === TABLE_BAND.GLASS;
 }
 
+// A fitted radius can require checking ten components of every fitted
+// part. Contact collection, view selection and submission share one read
+// per rigid body, only for the duration of a synchronous sweep.
+function sweepRadius(entity, mesh, radii, slot) {
+  if (!radii || !mesh) return entityVisualCullRadius(entity, mesh || entity.mesh);
+  return radii[slot] || (radii[slot] = entityVisualCullRadius(entity, mesh));
+}
+
 /**
  * Predictive pre-admission (E6). A body that will be on the glass inside the 2 s horizon is
  * admission-urgent even when its current position is still outside the glass rectangle:
@@ -4666,7 +4678,8 @@ function entityIsOnDeadlineGlass(entity, state) {
  * existing approach-aware time-to-glass query (relative velocity, ledger rows, camera lead) so
  * there is one predictor, not two.
  */
-export function entityInsideNearSolidDeadlineBand(entity, state, root = null, knownPlayer = null) {
+export function entityInsideNearSolidDeadlineBand(entity, state, root = null, knownPlayer = null,
+  radii = null, slot = -1) {
   if (!entity || entity.alive === false || entity.collides === false || !state
       || !STREAM_CENSUS_SOLID_TYPES.has(entity.type)) return false;
   const player = knownPlayer || playerEntityForRenderState(state);
@@ -4680,7 +4693,7 @@ export function entityInsideNearSolidDeadlineBand(entity, state, root = null, kn
   if (!Number.isFinite(distance)) return false;
   // Every ship in a Swarm hall is inside this disc: answer before measuring its drawn envelope.
   if (distance <= STREAM_CENSUS_CONTACT_WU) return true;
-  const radius = Math.max(0, Number(entityVisualCullRadius(entity, root || entity.mesh)) || Number(entity.radius) || 0);
+  const radius = Math.max(0, Number(sweepRadius(entity, root, radii, slot)) || Number(entity.radius) || 0);
   if (distance <= radius) return true;
   const relVx = (Number(player.vel && player.vel.x) || 0) - (Number(entity.vel && entity.vel.x) || 0);
   const relVz = (Number(player.vel && player.vel.z) || 0) - (Number(entity.vel && entity.vel.z) || 0);
@@ -4702,7 +4715,7 @@ export function entityInsideNearSolidDeadlineBand(entity, state, root = null, kn
  * so membership is computed here and handed to the query, which stays the only owner of
  * the visible set.
  */
-function collectContactHorizonIds(owner, world) {
+function collectContactHorizonIds(owner, world, radii) {
   const state = owner.state;
   const target = owner._contactHorizonIds ||= new Set();
   target.clear();
@@ -4742,7 +4755,7 @@ function collectContactHorizonIds(owner, world) {
   for (let i = 0; i < candidates.length; i++) {
     const slot = candidates[i], entity = world.entityRefs[slot];
     if (!entity || entity.id === state.playerId) continue;
-    if (entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot], player)) target.add(entity.id);
+    if (entityInsideNearSolidDeadlineBand(entity, state, world.meshRefs[slot], player, radii, slot)) target.add(entity.id);
   }
   return target;
 }
@@ -22018,7 +22031,13 @@ export const render = {
     queryOptions.playerId = framePlayer?.id ?? this.state.playerId;
     // A solid inside the contact band is owed a submitted drawable even when the camera
     // rectangle cannot contain it; the query must see those ids or the submit rule never runs.
-    queryOptions.contactIds = collectContactHorizonIds(this, world);
+    let radii = null;
+    if (!paced && world.capacity > 0) {
+      radii = this._sweepRadii;
+      if (!radii || radii.length < world.capacity) radii = this._sweepRadii = new Float64Array(world.capacity);
+      else radii.fill(0);
+    }
+    queryOptions.contactIds = collectContactHorizonIds(this, world, radii);
     const query = this._presentationQueries.query(queryOptions);
     const bandDt = worldFrame.jumped ? 0 : presFrameDt;
     const bandCamVX = bandDt > 0 ? query.cameraDeltaX / bandDt : 0;
@@ -22137,7 +22156,7 @@ export const render = {
           continue;
         }
         const cullRadius = (entity && entity.alive !== false)
-          ? entityVisualCullRadius(entity, mesh)
+          ? sweepRadius(entity, mesh, radii, slot)
           : 0;
         const actor = entity && entity.alive !== false
           ? refreshEntityViewSlot(this, world, slot, entity, mesh, cullRadius, retainPacketView) : null;
@@ -22147,7 +22166,7 @@ export const render = {
           ? this._keepFieldPromotionPose(slot, mesh, entity, applied) || applied : applied;
         const flags = presentedBodyFlags(mesh, packedFlags, entity, entityId, this.state.playerId);
         const onFrustum = isOnLiveCameraView(liveViewFrustum, rockPosition || mesh.position, cullRadius);
-        submitPresentedBody(this.state, mesh, entity, entityId, posed, flags, onFrustum);
+        submitPresentedBody(this.state, mesh, entity, entityId, posed, flags, onFrustum, radii, slot);
         const wantsVisible = mesh.visible !== false;
         if (entity) {
           classifyRenderEntity(this._entityFrame, entity, mesh, !onFrustum && !_submitVisibilityOptions.contactHorizon);
@@ -22226,6 +22245,7 @@ export const render = {
         // join the cross-owner instance pool once.
         if (this.scene && (userData.authoredAssetState === 'authored' || userData.broodRemainKind)) {
           if (userData.staticPropPooled !== true && userData.staticPropPoolChecked !== true) {
+            if (radii) radii[slot] = 0;
             tryPresentedCall(this, 'static-prop-pool', () => {
               const pooled = poolStaticPropLeaves(this.scene, mesh);
               if (pooled === 0) userData.staticPropPoolChecked = true;
@@ -22233,10 +22253,11 @@ export const render = {
           }
         }
         if (this.scene && userData.retroIdleHotItems && userData.retroIdleHotPooled !== true) {
+          if (radii) radii[slot] = 0;
           syncHostileRetroIdleHotPool(this.scene, mesh, true);
         }
         if (this.collisionDebug && this.collisionDebug.on) userData.__lastEntity = entity;
-        const viewRadius = entity ? entityVisualCullRadius(entity, mesh) : 0;
+        const viewRadius = entity ? sweepRadius(entity, mesh, radii, slot) : 0;
         const actor = entity ? refreshEntityViewSlot(this, world, slot, entity, mesh, viewRadius, retainPacketView) : null;
         const dirty = world.dirtyMasks[slot];
         const flags = presentedBodyFlags(mesh, packedFlags, entity, entityId, this.state.playerId);
@@ -22355,12 +22376,16 @@ export const render = {
                 && userData.wholeShipLodActiveLevel !== desiredLod
                 && performance.now() >= (userData.wholeShipLodRetryAfter || 0))) {
             userData.updateLod(desiredLod);
+            if (radii) radii[slot] = 0;
             userData._appliedLodLevel = desiredLod;
           }
           lodLevel = shipFamily ? (userData.wholeShipLodActiveLevel || 'lod0') : desiredLod;
         }
         // Keeper masks remain correctness at every LOD and decorative sleep cadence.
-        if (entity && userData.updateCeresCradleLayout) userData.updateCeresCradleLayout(entity, this.state);
+        if (entity && userData.updateCeresCradleLayout) {
+          userData.updateCeresCradleLayout(entity, this.state);
+          if (radii) radii[slot] = 0;
+        }
         // Local shadow-map caster membership: only nearby LOD0 (and the player) enter the
         // directional depth pass. Far / low-LOD roots keep receiveShadow + contact shadows.
         // 'place' covers the landmark casters (hub, refinery, wreck cathedral) — the same
@@ -22433,7 +22458,7 @@ export const render = {
           userData.onGlassPendingSince = null;
         }
         const visibilityChanged = submitPresentedBody(this.state, mesh, entity, entityId, posed,
-          flags, onLiveGlass);
+          flags, onLiveGlass, radii, slot);
         const wantsVisible = mesh.visible !== false;
         const contactHorizon = _submitVisibilityOptions.contactHorizon;
         // Live-geometry admission, submitted roots only: this arm runs after the

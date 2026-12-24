@@ -27,7 +27,7 @@ test('only closing envelopes reaching the glass within a middle period run every
   assert.deepEqual([1, 2, 3, 4].map(t => shouldRunEntityClosures(receding, t, 0)), [false, false, false, true]);
 });
 
-test('the renderer promotes a boosting ship ahead of the next drive update and subtracts camera motion', () => {
+function flightView() {
   const scene = new THREE.Scene();
   const ship = {
     id: 2, type: 'ship', alive: true, pos: { x: 84, y: 0, z: 0 }, vel: { x: -600, z: 0 },
@@ -35,8 +35,6 @@ test('the renderer promotes a boosting ship ahead of the next drive update and s
   };
   const mesh = new THREE.Group();
   scene.add(mesh);
-  let driveUpdates = 0;
-  mesh.userData.updateDriveState = () => driveUpdates++;
   const world = createPresentationWorld();
   const handle = world.allocateEntity(ship, 1);
   world.bindMesh(handle, mesh, ship, ship.radius);
@@ -53,6 +51,13 @@ test('the renderer promotes a boosting ship ahead of the next drive update and s
     _entityViewDiagnostics: {},
     _hlodDiagnostics: {}, _syncShadowCasterPolicyChecked: () => null,
   });
+  return { view, ship, mesh, world, bounds, handle };
+}
+
+test('the renderer promotes a boosting ship ahead of the next drive update and subtracts camera motion', () => {
+  const { view, ship, mesh, world, bounds, handle } = flightView();
+  let driveUpdates = 0;
+  mesh.userData.updateDriveState = () => driveUpdates++;
   view.syncEntityViews(1);
   assert.equal(mesh.position.x, 84);
   assert.equal(mesh.userData.sfRowFaultedEpoch, undefined);
@@ -67,4 +72,24 @@ test('the renderer promotes a boosting ship ahead of the next drive update and s
   assert.equal(driveUpdates, 1, 'discontinuous ships do not predict a crossing');
   view.syncEntityViews(1);
   assert.equal(driveUpdates, 2, 'a non-promoted ship retains its scheduled fourth tick');
+});
+
+test('approach, view and submission share a rigid envelope and remeasure a changed detail tier', () => {
+  const { view, ship, mesh, bounds } = flightView();
+  view.state.playerId = 1;
+  view.state.entities.set(1, { id: 1, pos: { x: -700, z: 0 }, vel: { x: 400, z: 0 } });
+  ship.type = 'structure';
+  ship.vel.x = 0;
+  bounds.x = -700; // outside the camera, but reachable in under two seconds
+  let reads = 0;
+  mesh.userData.visualBounds = { get size() { reads++; return [12, 8, 8]; } };
+  view.syncEntityViews(1);
+  assert.equal(view._presentationQueryOptions.contactIds.has(ship.id), true);
+  assert.equal(mesh.visible, true);
+  assert.equal(reads, 1);
+  mesh.userData.lod = { level: 'lod0', resolve: () => 'lod0' };
+  mesh.userData.updateLod = () => {};
+  view.syncEntityViews(1);
+  assert.equal(reads, 3, 'a new frame and a tier change each require a fresh measurement');
+  assert.equal(mesh.userData.sfRowFaultedEpoch, undefined);
 });
