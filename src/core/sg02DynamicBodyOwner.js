@@ -214,6 +214,7 @@ export function createSg02CombatPhysicsPort(owner) {
     createAttachment(input, targetToAdmit) { return owner.createAttachment(input, targetToAdmit); },
     setAttachmentReel(input) { return owner.setAttachmentReel(input); },
     cutAttachment(input) { return owner.cutAttachment(input); },
+    hasAttachment(id) { return owner.attachments?.has(id) ?? false; },
     getAttachmentTelemetry(input) { return owner.getAttachmentTelemetry(input); },
     sampleSolidContacts(entityId, options) { return owner.sampleSolidContacts(entityId, options); },
   });

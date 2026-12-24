@@ -243,7 +243,7 @@ export function createCombatKernel(ctx, options = {}) {
     repairCombatHulls: (repairs, source) => repairHulls(repairs, source),
     prepareRepairCombatHulls: (repairs, source) => prepareRepairHulls(repairs, source),
     getCombatCapabilities: (entityId) => capabilities(entityId),
-    reconcileCombatPhysicsAttachments: () => reconcilePhysicsAttachments(),
+    reconcileCombatPhysicsAttachments: () => attachments.reconcilePhysics(true),
     describeCombatPhysicsAttachment: (attachmentId) => attachments.physicsContract(attachmentId),
     requestShipjackPulse,
     requestShipjackShutdown,

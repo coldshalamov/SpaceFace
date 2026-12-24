@@ -491,8 +491,7 @@ export function createAttachmentService(context) {
     return activeOnly ? activeCache : orderedCache;
   }
 
-  // Telemetry probed by reconcilePhysics is reused by updateTelemetryAndBreak so a
-  // healthy attachment pays one physics query per tick, not two.
+  // Share the solved sample with the load envelope and tether presentation.
   const tickTelemetry = new Map();
   let telemetryTick = -1;
 
@@ -816,7 +815,7 @@ export function createAttachmentService(context) {
     return broken;
   }
 
-  function reconcilePhysics() {
+  function reconcilePhysics(beforeSolve = false) {
     if (orderedAttachments(true).length === 0) {
       tickTelemetry.clear();
       return { recreated: 0, pending: 0 };
@@ -830,10 +829,17 @@ export function createAttachmentService(context) {
     telemetryTick = state.tick;
     let recreated = 0;
     let pending = 0;
+    // Only player lines have readers between reconciliation and the solve.
+    // NPC lines still need a live joint now, but sample their load after it
+    // has actually changed. Older ports retain the telemetry lookup.
+    const probe = beforeSolve === true && typeof physics.hasAttachment === 'function';
+    const pilot = state.playerId;
     for (const attachment of orderedAttachments(true)) {
       if (!attachment || attachment.state !== 'active') continue;
       let telemetry = null;
       try {
+        if (probe && attachment.ownerId !== pilot && attachment.targetId !== pilot
+          && attachment.controllerId !== pilot && physics.hasAttachment(attachment.id)) continue;
         telemetry = physics.getAttachmentTelemetry({
           attachmentId: attachment.id,
           physicsHandle: attachment.physicsHandle,

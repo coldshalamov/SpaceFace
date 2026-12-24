@@ -138,8 +138,30 @@ async function realService() {
   ensureCombatState(state);
   const physics = { createAttachment: () => ({ id: 'j' }), cutAttachment: () => true, getAttachmentTelemetry: () => ({ tension: 0, impulse: 0, yank: 0 }), setAttachmentReel: () => true };
   const service = createAttachmentService({ state, catalog: createCombatCatalog({ attachments: [def] }), helpers: { combatPhysics: physics }, bus: { emit() {} } });
-  return { state, service };
+  return { state, service, physics };
 }
+
+test('before solving, probe NPC joint presence but keep the player line sample', async () => {
+  const { state, service, physics } = await realService();
+  const pilot = service.create({ defId: 'attachment_massline', ownerId: 1, targetId: 2 }).attachment;
+  const tow = service.create({ defId: 'attachment_massline', ownerId: 4, targetId: 3 }).attachment;
+  const joints = new Set([pilot.id, tow.id]), reads = [];
+  physics.hasAttachment = id => joints.has(id);
+  physics.getAttachmentTelemetry = ({ attachmentId }) => {
+    reads.push(attachmentId);
+    return joints.has(attachmentId) ? { tension: 3, impulse: 1, yank: 0 } : null;
+  };
+  service.reconcilePhysics(true);
+  assert.deepEqual(reads, [pilot.id]);
+  assert.equal(service.solvedTelemetry(pilot.id).tension, 3);
+  service.reconcilePhysics();
+  service.updateTelemetryAndBreak();
+  assert.deepEqual(reads, [pilot.id, pilot.id, tow.id]);
+  assert.equal(tow.lastTension, 3);
+  state.tick++;
+  joints.delete(tow.id);
+  assert.equal(service.reconcilePhysics(true).recreated, 1, 'a missing joint is rebuilt before motion');
+});
 
 test('rebind and transfer keep the cached rope rating and plating set correct', async () => {
   const { state, service } = await realService();

@@ -2133,6 +2133,7 @@ function createDeferredSg02CombatPhysicsPort(host) {
       return owner()?.sweepFloorBody(out, entity, start, end, radius) ?? false;
     },
     sampleSolidContacts(entityId, options) { return owner()?.sampleSolidContacts(entityId, options) ?? []; },
+    hasAttachment(id) { return owner()?.attachments?.has(id) ?? false; },
     getAttachmentTelemetry(input) { return owner()?.getAttachmentTelemetry(input) ?? null; },
   });
 }
