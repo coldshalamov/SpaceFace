@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { staticMaterialKey, mergeStaticChunkGeometries } from './staticDeckGeometry.js';
+import { assembleDeckProps, coalesceMaterialBuckets, mergeStaticChunkGeometries } from './staticDeckGeometry.js';
 import { createStaticWorldCells } from '../staticWorldCells.js';
 import { ANISOTROPY_MAX } from '../canvasTextureStore.js';
 import { foundryPlateShape } from '../../data/foundryPlate.js';
@@ -15,7 +15,6 @@ import { hash32 } from '../../core/rng.js';
 import { DISC_BLACKOUT_S } from '../../data/saucer.js';
 import { gpuParticlePoolForScene, setSceneParticleFloor } from '../vfx/gpuParticlePool.js';
 import { createHallShafts } from '../post/hallShafts.js';
-import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import {
   FOUNDRY_GRATE_TOP_Y, FOUNDRY_HEARTH_LANES, FOUNDRY_LEVEL_PLAN, FOUNDRY_PRESS_BED_GAPS, LEVEL_COLORS, buildFoundryLevelRows,
   foundryOccupancyBoxes,
@@ -66,7 +65,9 @@ import { nocturneForScene } from '../nocturne/bridge.js';
 import { disposeSubtree } from '../disposeSubtree.js';
 import { visitStandInBatchMeshes } from '../standInBatch.js';
 import { markWideReceiver } from '../opaqueStateSort.js';
-import { preloadThemedRocks } from './stageDeckUtils.js';
+import { freezeStaticMatrix, mountStaticChunksMerged, preloadThemedRocks, useDeckShadowFilter } from './stageDeckUtils.js';
+
+export { demoteStaticMaterialForIntegrated } from './staticDeckGeometry.js';
 
 export const FOUNDRY_PAINT_LIGHT_RESPONSE = 0.35;
 export const FOUNDRY_DECK_LIGHT_RESPONSE = 1.9;
@@ -455,32 +456,6 @@ function doorTop(door) {
   return FOUNDRY_WALL_TOP_Y[side ? side.top : 'north'] ?? 44;
 }
 
-// The horizontal deck occupies almost the entire screen. Its fixed, tightly fitted
-// map needs one bilinear hardware comparison per fragment. The stock five-tap filter
-// remains on the ships, rocks and authored prop materials.
-function useDeckShadowFilter(material) {
-  material.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', `
-      #if defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF )
-        #define getShadow getDefaultShadow
-      #endif
-      #include <shadowmap_pars_fragment>
-      #if defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF )
-        #undef getShadow
-        float getShadow( sampler2DShadow map, vec2 size, float intensity,
-            float bias, float radius, vec4 coord ) {
-          if (intensity <= 0.0) return 1.0;
-          vec3 sampleCoord = coord.xyz / coord.w;
-          sampleCoord.z += bias;
-          if (any(lessThan(sampleCoord.xy, vec2(0.0))) ||
-              any(greaterThan(sampleCoord, vec3(1.0)))) return 1.0;
-          return mix(1.0, texture(map, sampleCoord), intensity);
-        }
-      #endif
-    `);
-  };
-}
-
 export function isFoundrySetEntry(event, arenaId, runKind = null) {
   return arenaId === FOUNDRY_ARENA_ID
     && (event === 'swarm:arenaEntered' || (event === 'sector:enter' && runKind === 'survival'));
@@ -498,12 +473,6 @@ function useLampTint(material, tint) {
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= foundryLampTint;');
   };
   material.customProgramCacheKey = () => 'foundry-lamp-tint-v1';
-}
-
-function freezeStaticMatrix(object) {
-  object.updateMatrix();
-  object.matrixAutoUpdate = false;
-  return object;
 }
 
 /**
@@ -986,152 +955,16 @@ function recordAtPreferredLod(record, preferredLod = STATIC_PROP_LOD) {
   return picked !== record ? picked : recordAtLod(record, SET_PIECE_LOD);
 }
 
-// The integrated/software tier draws the hall's authored props on Lambert (one light response,
-// no PBR IBL) instead of Standard. Lambert shades the same normal and AO maps as Standard, so
-// the authored surface detail — the racks' ribs and fasteners, the pods' panel seams — survives
-// the demotion; only roughness and metalness go, and these props are painted steel whose read is
-// their normal/colour detail, not a highlight.
-export function demoteStaticMaterialForIntegrated(material, own) {
-  if (!material || !material.isMeshStandardMaterial || material.transparent || material.alphaTest > 0
-      || material.userData?.spacefaceLampBusChannel || material.userData?.lampBus) {
-    return material;
-  }
-  const next = own(new THREE.MeshLambertMaterial({
-    color: material.color ? material.color.clone() : new THREE.Color(0xffffff),
-    map: material.map || null,
-    normalMap: material.normalMap || null,
-    aoMap: material.aoMap || null,
-    aoMapIntensity: Number.isFinite(material.aoMapIntensity) ? material.aoMapIntensity : 1,
-    emissive: material.emissive ? material.emissive.clone() : new THREE.Color(0x000000),
-    emissiveMap: material.emissiveMap || null,
-    emissiveIntensity: Number.isFinite(material.emissiveIntensity) ? material.emissiveIntensity : 1,
-    vertexColors: !!material.vertexColors,
-    side: material.side,
-    flatShading: !!material.flatShading,
-    fog: material.fog !== false,
-    dithering: !!material.dithering,
-    name: material.name || '',
-  }));
-  if (next.normalMap && material.normalScale && material.normalScale.isVector2) {
-    next.normalScale.copy(material.normalScale);
-  }
-  if (material.userData) next.userData = { ...material.userData };
-  return next;
-}
-
-function coalesceMaterialBuckets(chunks, own, keepSingleInFallback = false, integratedTier = false) {
-  const buckets = new Map();
-  const fallback = [];
-  const demoted = integratedTier ? new Map() : null;
-  const demote = (material) => {
-    if (!integratedTier || !material) return material;
-    let cached = demoted.get(material);
-    if (!cached) {
-      cached = demoteStaticMaterialForIntegrated(material, own);
-      demoted.set(material, cached);
-    }
-    return cached;
-  };
-  const mergePostDemote = integratedTier;
-  for (const chunk of chunks) {
-    const mat = mergePostDemote ? demote(chunk.material) : chunk.material;
-    const key = staticMaterialKey(mat);
-    if (!key || !chunk.geometry?.isBufferGeometry) {
-      fallback.push(integratedTier ? { ...chunk, material: demote(chunk.material) } : chunk);
-      continue;
-    }
-    let bucket = buckets.get(key);
-    if (!bucket) { bucket = []; buckets.set(key, bucket); }
-    bucket.push(mergePostDemote ? { ...chunk, material: mat } : chunk);
-  }
-  const merged = [];
-  for (const bucket of buckets.values()) {
-    const baseMaterial = bucket[0].material;
-    const baseColorHex = baseMaterial.color ? baseMaterial.color.getHex() : 0xffffff;
-    const hasDistinctColors = bucket.some((c) => (c.material.color ? c.material.color.getHex() : 0xffffff) !== baseColorHex);
-    const hasAnyVertexColors = bucket.some((c) => !!c.geometry.getAttribute('color'));
-    const bakeVertexColors = hasDistinctColors || hasAnyVertexColors;
-    if (keepSingleInFallback && bucket.length === 1 && !bakeVertexColors) {
-      const single = bucket[0];
-      fallback.push(integratedTier ? { ...single, material: demote(single.material) } : single);
-      continue;
-    }
-    const mergedGeometry = mergeStaticChunkGeometries(bucket, bakeVertexColors);
-    if (!mergedGeometry) {
-      for (const item of bucket) fallback.push(integratedTier ? { ...item, material: demote(item.material) } : item);
-      continue;
-    }
-    own(mergedGeometry);
-    let material = baseMaterial;
-    if (bakeVertexColors && typeof baseMaterial.clone === 'function') {
-      material = own(cloneMaterialPreservingShaderHooks(baseMaterial));
-      if (material.color) material.color.setHex(0xffffff);
-      material.vertexColors = true;
-      material.needsUpdate = true;
-    }
-    material = demote(material);
-    merged.push({ name: bucket[0].name, geometry: mergedGeometry, material });
-  }
-  return { merged, fallback };
-}
-
-function mountStaticChunksMerged(root, chunks, own, integratedTier = false) {
-  const { merged, fallback } = coalesceMaterialBuckets(chunks, own, false, integratedTier);
-  for (const item of merged) {
-    const mesh = new THREE.Mesh(item.geometry, item.material);
-    mesh.name = 'Foundry static props';
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    freezeStaticMatrix(mesh);
-    root.add(mesh);
-  }
-  for (const item of fallback) {
-    const mesh = new THREE.Mesh(item.geometry, item.material);
-    mesh.name = item.name || 'Foundry static prop';
-    mesh.applyMatrix4(item.matrix);
-    mesh.castShadow = false;
-    mesh.receiveShadow = true;
-    freezeStaticMatrix(mesh);
-    root.add(mesh);
-  }
-}
-
 function mountPart(root, record, placements, name, batches, own, staticChunks = null, preferredLod = STATIC_PROP_LOD, integratedTier = false) {
   const model = new THREE.Group();
   model.name = name;
   const mountedRecord = recordAtPreferredLod(record, preferredLod);
   instantiatePackagedPrimitives(mountedRecord, model);
-  const bounds = new THREE.Box3().setFromObject(model);
-  if (bounds.isEmpty()) return false;
-  const centre = bounds.getCenter(new THREE.Vector3());
-  centre.y = bounds.min.y;
-  const size = bounds.getSize(new THREE.Vector3());
-  const pose = new THREE.Object3D();
-  const anchor = new THREE.Vector3();
-  const matrix = new THREE.Matrix4();
   const moving = name === 'Foundry cargo';
-  const poses = placements.map(({ x, y = FOUNDRY_DECK_Y, z, yaw = 0, fit, height }) => {
-    const scale = fit / Math.max(size.x, size.y, size.z);
-    pose.scale.set(scale, height && size.y > 0 ? height / size.y : scale, scale);
-    pose.rotation.y = yaw;
-    pose.position.set(x, y, z).sub(anchor.copy(centre).multiply(pose.scale).applyQuaternion(pose.quaternion));
-    pose.updateMatrix();
-    return pose.matrix.clone();
-  });
-  if (!moving && staticChunks) {
-    for (const mesh of model.children) {
-      mesh.updateMatrix();
-      for (const poseMatrix of poses) {
-        staticChunks.push({
-          name,
-          geometry: mesh.geometry,
-          material: mesh.material,
-          matrix: new THREE.Matrix4().multiplyMatrices(poseMatrix, mesh.matrix),
-        });
-      }
-    }
-    return model.children.length > 0 && poses.length > 0;
-  }
+  const poses = assembleDeckProps(model, placements, moving ? null : staticChunks, FOUNDRY_DECK_Y);
+  if (!poses.length || !model.children.length) return false;
+  if (!moving && staticChunks) return true;
+  const matrix = new THREE.Matrix4();
   const localChunks = model.children.map((mesh) => {
     mesh.updateMatrix();
     return {
@@ -1141,12 +974,8 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
       matrix: mesh.matrix.clone(),
     };
   });
-  const { merged, fallback } = coalesceMaterialBuckets(localChunks, own, true, integratedTier);
-  const entries = [
-    ...merged.map((item) => ({ ...item, primitive: null })),
-    ...fallback.map((item) => ({ ...item, primitive: item.matrix })),
-  ];
-  for (const { geometry, material, primitive } of entries) {
+  const entries = coalesceMaterialBuckets(localChunks, own, { integratedTier, keepSingle: true });
+  for (const { geometry, material, matrix: primitive = null } of entries) {
     const batch = own(new THREE.InstancedMesh(geometry, material, placements.length));
     batch.name = name;
     batch.receiveShadow = true;
@@ -1162,7 +991,7 @@ function mountPart(root, record, placements, name, batches, own, staticChunks = 
     freezeStaticMatrix(batch);
     root.add(batch);
   }
-  return entries.length > 0 && placements.length > 0;
+  return entries.length > 0;
 }
 
 // The static placements are fixed for this module. The same four release files feed every
@@ -1841,7 +1670,9 @@ function* createFoundrySetSteps(scene, {
         && mountPart(root, record, placements, name, cargo, own, instanced ? null : staticChunks, preferredLod, cheapMat);
       if (requireAuthoredProps && !mounted) throw new Error(`${name} did not mount authored geometry`);
     }
-    if (staticChunks.length > 0) mountStaticChunksMerged(root, staticChunks, own, cheapMat);
+    if (staticChunks.length > 0) {
+      mountStaticChunksMerged(root, staticChunks, own, 'Foundry static prop', { integratedTier: cheapMat });
+    }
   }
   const propsReady = renderer ? mountProps() : Promise.resolve();
   // The hall's slag and scrap rocks are resident with its props, so none pops in at the reveal.

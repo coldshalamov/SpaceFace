@@ -1,13 +1,12 @@
 // Shared deck geometry, material/shadow helpers, and authored LOD1 static-prop mounting for
-// non-Foundry Swarm arena stages (src/render/arenaSets/arenaStageSet.js).
+// the Foundry and other Swarm arena stages.
 // Pure presentation: zero collisions, zero sim writes, zero runtime THREE.PointLight mutations.
 import * as THREE from 'three';
-import { staticMaterialKey, mergeStaticChunkGeometries } from './staticDeckGeometry.js';
+import { assembleDeckProps, coalesceMaterialBuckets } from './staticDeckGeometry.js';
 import { loadAuthoredPart } from '../assetLoader.js';
 import { getAssetResidency } from '../residencyManager.js';
 import { isReleaseAssetMode } from '../releaseMode.js';
 import { instantiatePackagedPrimitives, recordAtLod } from '../packagedPrimitives.js';
-import { cloneMaterialPreservingShaderHooks } from '../materialClone.js';
 import { FOUNDRY_WORN_STEEL_TEXTURE } from './foundryStoredLightMaterial.js';
 import { rockBodyIdsFor } from '../../data/swarmArenaLadder.js';
 
@@ -85,12 +84,11 @@ export function loadSharedDeckTexture(customLoader = null) {
   return _sharedDeckTexPromise;
 }
 
-/**
- * Single-tap bilinear hardware shadow comparison for broad horizontal arena decks.
- * Stable customProgramCacheKey ensures precompiled programs match live decks 1:1.
- */
-export function applyDeckShadowFilter(material) {
-  material.onBeforeCompile = (shader) => {
+// The horizontal deck occupies almost the entire screen. Its fixed, tightly fitted
+// map needs one bilinear hardware comparison per fragment. The stock five-tap filter
+// remains on the ships, rocks and authored prop materials.
+export function useDeckShadowFilter(material) {
+  material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <shadowmap_pars_fragment>', `
       #if defined( USE_SHADOWMAP ) && defined( SHADOWMAP_TYPE_PCF )
         #define getShadow getDefaultShadow
@@ -110,6 +108,20 @@ export function applyDeckShadowFilter(material) {
       #endif
     `);
   };
+}
+
+export function freezeStaticMatrix(object) {
+  object.updateMatrix();
+  object.matrixAutoUpdate = false;
+  return object;
+}
+
+/**
+ * Single-tap bilinear hardware shadow comparison for broad horizontal arena decks.
+ * Stable customProgramCacheKey ensures precompiled programs match live decks 1:1.
+ */
+export function applyDeckShadowFilter(material) {
+  useDeckShadowFilter(material);
   material.customProgramCacheKey = () => STAGE_DECK_SHADOW_CACHE_KEY;
   return material;
 }
@@ -118,12 +130,6 @@ export function applyDeckShadowFilter(material) {
 export function settleStandardMaterial(material) {
   material.customProgramCacheKey = () => '';
   return material;
-}
-
-export function freezeStaticMatrix(object) {
-  object.updateMatrix();
-  object.matrixAutoUpdate = false;
-  return object;
 }
 
 /** Shared UV-less unit box (matches Foundry simpleBox + precompile). */
@@ -269,87 +275,13 @@ export function buildInstancedBlocks(parent, name, geometry, material, rows, {
   return batch;
 }
 
-// ---------------------------------------------------------------------------
-// Authored LOD1 static-prop mounting (mirrors foundrySet.js merge-by-material).
-// ---------------------------------------------------------------------------
-
-function demoteForIntegrated(material, own) {
-  if (!material || !material.isMeshStandardMaterial || material.transparent || material.alphaTest > 0
-      || material.userData?.spacefaceLampBusChannel || material.userData?.lampBus) {
-    return material;
-  }
-  const next = own(new THREE.MeshLambertMaterial({
-    color: material.color ? material.color.clone() : new THREE.Color(0xffffff),
-    map: material.map || null,
-    emissive: material.emissive ? material.emissive.clone() : new THREE.Color(0x000000),
-    emissiveMap: material.emissiveMap || null,
-    emissiveIntensity: Number.isFinite(material.emissiveIntensity) ? material.emissiveIntensity : 1,
-    vertexColors: !!material.vertexColors,
-    side: material.side,
-    flatShading: !!material.flatShading,
-    fog: material.fog !== false,
-    dithering: !!material.dithering,
-    name: material.name || '',
-  }));
-  if (material.userData) next.userData = { ...material.userData };
-  return next;
-}
-
-function mountStaticChunks(parent, chunks, own, cheapMat = false) {
-  const buckets = new Map();
-  const fallback = [];
-  const demoted = cheapMat ? new Map() : null;
-  const demote = (m) => {
-    if (!cheapMat || !m) return m;
-    let c = demoted.get(m);
-    if (!c) { c = demoteForIntegrated(m, own); demoted.set(m, c); }
-    return c;
-  };
-  for (const chunk of chunks) {
-    const mat = cheapMat ? demote(chunk.material) : chunk.material;
-    const key = staticMaterialKey(mat);
-    if (!key || !chunk.geometry?.isBufferGeometry) {
-      fallback.push(cheapMat ? { ...chunk, material: mat } : chunk);
-      continue;
-    }
-    let b = buckets.get(key);
-    if (!b) { b = []; buckets.set(key, b); }
-    b.push(cheapMat ? { ...chunk, material: mat } : chunk);
-  }
-  for (const bucket of buckets.values()) {
-    const baseMaterial = bucket[0].material;
-    const baseHex = baseMaterial.color ? baseMaterial.color.getHex() : 0xffffff;
-    const hasDistinctColors = bucket.some((c) => (c.material.color ? c.material.color.getHex() : 0xffffff) !== baseHex);
-    const hasVertexColors = bucket.some((c) => !!c.geometry.getAttribute('color'));
-    const bakeVertexColors = hasDistinctColors || hasVertexColors;
-    const mergedGeo = mergeStaticChunkGeometries(bucket, bakeVertexColors, false, 1_500_000);
-    if (!mergedGeo) {
-      for (const item of bucket) fallback.push(item);
-      continue;
-    }
-    own(mergedGeo);
-    let material = baseMaterial;
-    if (bakeVertexColors && typeof baseMaterial.clone === 'function') {
-      material = own(cloneMaterialPreservingShaderHooks(baseMaterial));
-      if (material.color) material.color.setHex(0xffffff);
-      material.vertexColors = true;
-      material.needsUpdate = true;
-    }
-    const m = new THREE.Mesh(mergedGeo, material);
-    m.name = 'arena-stage-authored-props';
-    m.castShadow = false;
-    m.receiveShadow = true;
-    freezeStaticMatrix(m);
-    parent.add(m);
-  }
-  for (const item of fallback) {
-    const m = new THREE.Mesh(item.geometry, item.material);
-    m.name = item.name || 'arena-stage-authored-prop';
-    m.applyMatrix4(item.matrix);
-    m.castShadow = false;
-    m.receiveShadow = true;
-    freezeStaticMatrix(m);
-    parent.add(m);
+export function mountStaticChunksMerged(root, chunks, own, name, options) {
+  for (const item of coalesceMaterialBuckets(chunks, own, options)) {
+    const mesh = new THREE.Mesh(item.geometry, item.material);
+    mesh.name = item.matrix ? item.name || name : name + 's';
+    if (item.matrix) mesh.applyMatrix4(item.matrix);
+    mesh.receiveShadow = true;
+    root.add(freezeStaticMatrix(mesh));
   }
 }
 
@@ -378,48 +310,19 @@ export function loadArenaAuthoredProps({
   })).then((loaded) => {
     if (!isActive()) return;
     const staticChunks = [];
-    const pose = new THREE.Object3D();
-    const anchor = new THREE.Vector3();
     for (const { record, placements, name } of loaded) {
       if (!record?.primitives?.length || !placements?.length) continue;
       const model = new THREE.Group();
       model.name = name;
       const mountedRecord = recordAtLod(record, STATIC_PROP_LOD);
       instantiatePackagedPrimitives(mountedRecord, model);
-      const bounds = new THREE.Box3().setFromObject(model);
-      if (bounds.isEmpty()) continue;
-      const centre = bounds.getCenter(new THREE.Vector3());
-      centre.y = bounds.min.y;
-      const size = bounds.getSize(new THREE.Vector3());
-      const maxDim = Math.max(size.x, size.y, size.z, 1e-4);
-      const poses = placements.map(({ x, y = 0, z, yaw = 0, fit = 48, maxHeight = 42, height = null }) => {
-        let scale = fit / maxDim;
-        let sy = height && size.y > 0 ? height / size.y : scale;
-        if (size.y * sy > maxHeight && size.y > 0) {
-          const clampRatio = maxHeight / (size.y * sy);
-          sy *= clampRatio;
-          if (!height) scale *= clampRatio;
-        }
-        pose.scale.set(scale, sy, scale);
-        pose.rotation.set(0, yaw, 0);
-        pose.position.set(x, y, z).sub(anchor.copy(centre).multiply(pose.scale).applyQuaternion(pose.quaternion));
-        pose.updateMatrix();
-        return pose.matrix.clone();
-      });
-      for (const child of model.children) {
-        if (!child.geometry || !child.material) continue;
-        child.updateMatrix();
-        for (const poseMatrix of poses) {
-          staticChunks.push({
-            name,
-            geometry: child.geometry,
-            material: child.material,
-            matrix: new THREE.Matrix4().multiplyMatrices(poseMatrix, child.matrix),
-          });
-        }
-      }
+      assembleDeckProps(model, placements, staticChunks, 0, 42);
     }
-    if (staticChunks.length > 0) mountStaticChunks(parent, staticChunks, own, cheapMat);
+    if (staticChunks.length > 0) {
+      mountStaticChunksMerged(parent, staticChunks, own, 'arena-stage-authored-prop', {
+        integratedTier: cheapMat, retainSurfaceMaps: false, vertexLimit: 1_500_000,
+      });
+    }
   });
 }
 
