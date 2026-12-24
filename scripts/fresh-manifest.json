@@ -10,8 +10,8 @@
    "outputs": "565d4e8b9f8c39665466f98e34d817041dee189333dda97ed56c66d8a6eff313"
   },
   "system-bindings": {
-   "inputs": "890c83ae734f346b90ec6ab56405f46bf5519ed8fd3822e3c1e01bdfb452af4a",
-   "outputs": "28bbaa179b8dd33685f40eb921f5ed9b59fc666da39740fe3a3b3d9d92e7ba45"
+   "inputs": "52e7802b20067ead42d838b625758cabb7fd9956de0f7765d3fd12bc66b95815",
+   "outputs": "bf44ed23ff4877facf2ead7e3c12dee620b66a64139fb0f6772df1fad966a451"
   },
   "world-site-bindings": {
    "inputs": "a29bbfa82f351b23633d0f5fda45378341400b3a010f03637adb478a107bf0fb",
@@ -22,8 +22,8 @@
    "outputs": "8665f151b0ae4f00ffd108e7c7fe251cfb2f5111de4aa340c8172fb4f9786c26"
   },
   "archetypes": {
-   "inputs": "75d0424f41d37a2effb437f39488e5e4a0b3f74586333f0a6d04a4c0dc92b98645d39e1df017cfbd2434296145d3a4a82466791db5aed58896d7e37489f8b0af",
-   "outputs": "0f86d120c3d625e15c5e950af2cfe835b9542ca6fcae5a15f2de6e83882b6836"
+   "inputs": "bf374656defbe6ab21384de5b7e10b9d0ab341a11ff18ea3e02c4a8b084ffe1840710caa109be09a7237fc05297f3d7c18dd5d869a731deccdb29e5918a6ca2a",
+   "outputs": "3d78f5f8c7e19be218005a339f3e9a671361349f93a630bf44f76d3194259047"
   },
   "encounters": {
    "inputs": "7504f22476244680f59f8ba1fdc16b8d19c6db4cd35f315af589311b1548411e",
@@ -62,7 +62,7 @@
    "outputs": "590bf65bb07d822ecb9a7877908f525f82dc7c8bb6d06f8b41630adbea17d946"
   },
   "game-graph": {
-   "inputs": "3d8865dad986dcd496d4372aa1a7c6825743b47d3a1b963b77493a3e371b7954",
+   "inputs": "b0c1b8bb4233690d9a2e71f4eab800cdf797080a14a07210e65e3afa9efa3bee",
    "outputs": "39a0a9ce35b93c31c5638434b80fceafada0fa7f14d9eb6b9ccd05a2d81b8c85"
   },
   "modulepreload": {
@@ -74,12 +74,12 @@
    "outputs": "c58fc9edf3c1d09a605caa47a572241ea23e98dd2ef472f3f964061c7782023c"
   },
   "module-map": {
-   "inputs": "d7734f00c7f4cb96774b96e3e4715bcbf3444fcd9c5066720e39d4f751e90c8a",
+   "inputs": "16fc4e87a24bfaacbb40671501279102f2ef69d81de24e24792caf37045014f7",
    "outputs": "723caa369c1d98d50d68b437c971be54308d0220be0e04efc6805f2ca5ff73ce"
   },
   "code-index": {
-   "inputs": "ccadc7eb226cce964bf261b664a101201802d4e2cbe6d6f1d3a8aa1277a6bbb7",
-   "outputs": "0751e6bd4774e406be9e0f9adfa137d8098ecb1a8ec978e617a0d67c5b3b0689"
+   "inputs": "f58f526254716e5a43fec209578ccfbe7f334938102305a3d9f0710b9c08a719",
+   "outputs": "f324f88ec26cc3ef7f9d33eca4f33e1adb58f89f419c4b1ef3f52de8192a8c28"
   },
   "foundry-light-bake": {
    "inputs": "e345b8b42f1cf4f7b8a990152c1139b5dff4ad6ddddc4654c51a379e37a30a42",
