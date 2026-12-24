@@ -14,7 +14,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { ObjectiveKind } from '../src/ai/contracts.js';
 import { normalizeActivity } from '../src/ai/doctrine.js';
 import {
   OPTIC_RAY_RANGE,
@@ -28,6 +27,7 @@ import { makeEntity } from '../src/core/entity.js';
 import { physics } from '../src/core/physics.js';
 import { applyAIFiringIntent } from '../src/systems/aiFireIntent.js';
 import { planOpticBankShot } from '../src/ai/fireDiscipline.js';
+import { firingDecision } from './helpers/pilotFireDecision.mjs';
 
 const SEED = 4242;
 const ENERGY = [{ defId: 'wpn_pulse_laser_s', projSpeed: 320 }];
@@ -120,21 +120,6 @@ function flightState() {
 function install(state, entities) {
   state.entities = new Map(entities.map((entity) => [entity.id, entity]));
   state.entityList = entities.slice();
-}
-
-function firingDecision(entityId, targetId) {
-  return {
-    entityId,
-    directive: {
-      objective: {
-        kind: ObjectiveKind.FOCUS,
-        targetId,
-        reason: 'combat_doctrine:interceptor_flyby:strike',
-      },
-    },
-    action: { actionId: 'action_burst' },
-    combatDoctrine: { fireWindow: true },
-  };
 }
 
 /**

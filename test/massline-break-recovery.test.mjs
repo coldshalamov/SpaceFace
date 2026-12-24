@@ -13,8 +13,7 @@ import { beginWorldFrame } from '../src/render/worldFrame.js';
 import { runRenderUpdatePhase } from '../src/core/renderUpdatePhase.js';
 import { vfx } from '../src/render/vfx.js';
 import { isAttachable, tetherGameplay } from '../src/systems/tetherGameplay.js';
-
-const DT = 1 / 60;
+import { DT, stubCombatPhysics } from './helpers/masslinePhysics.mjs';
 
 function stepTether(h) {
   buildStepSpatialQuery(h.state);
@@ -50,28 +49,6 @@ function playerShip() {
     mass: 16,
     maxSpeed: 218,
     flags: {},
-  };
-}
-
-function stubCombatPhysics() {
-  const joints = new Map();
-  return {
-    createAttachment(input) {
-      const handle = {
-        id: input.attachmentId,
-        attachmentId: input.attachmentId,
-        ownerId: input.ownerId,
-        targetId: input.targetId,
-      };
-      joints.set(input.attachmentId, handle);
-      return handle;
-    },
-    cutAttachment(input) {
-      joints.delete(input.attachmentId);
-      return true;
-    },
-    setAttachmentReel() { return true; },
-    getAttachmentTelemetry() { return null; },
   };
 }
 

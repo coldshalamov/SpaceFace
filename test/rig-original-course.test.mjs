@@ -1,48 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSimulation } from '../src/core/sim.js';
-import { createSg02DynamicBodyOwner, createSg02CombatPhysicsPort } from '../src/core/sg02DynamicBodyOwner.js';
-import { queuePhysicsImpulse, queuePhysicsTorqueImpulse } from '../src/core/physicsAuthority.js';
-import { economy } from '../src/systems/economy.js';
-import { createRigPhysicsAdapter } from '../src/features/rigWorkshop/physics.js';
 import { createRigWorkshopSystem } from '../src/features/rigWorkshop/runtime.js';
-import { createWorkshopJobs, rigJobAvailability } from '../src/features/rigWorkshop/jobs.js';
+import { createWorkshopJobs } from '../src/features/rigWorkshop/jobs.js';
 import { captureRigWorkshop, restoreRigWorkshop } from '../src/features/rigWorkshop/persistence.js';
-
-const DT = 1 / 60;
-const clone = (value) => JSON.parse(JSON.stringify(value));
-
-async function nativeFixture() {
-  const native = await createSg02DynamicBodyOwner();
-  const helpers = { combatPhysics: createSg02CombatPhysicsPort(native) };
-  const sim = createSimulation({ seed: 8202, systems: [economy], helpers, updateOrder: [] });
-  const { state, bus } = sim;
-  state.mode = 'flight'; state.world.currentSectorId = 'sector_ceres_belt';
-  state.player.credits = 1000;
-  const player = sim.spawn({ type: 'ship', team: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 },
-    radius: 8, mass: 100, hull: 1000, hullMax: 1000, collides: true,
-    physicsBody: { schemaVersion: 1, dynamic: true, shape: 'ball', radius: 8, mass: 100,
-      inertiaY: 3000, ccd: true, revision: 0, useMeasuredSkin: false }, data: {} });
-  state.playerId = player.id;
-  const w = state.rigWorkshop = { version: 1, ownerId: 'pilot:8202',
-    bench: { pos: { x: 0, z: 0 }, sectorId: state.world.currentSectorId }, rigs: [], stock: 8, jobs: {}, receipts: [] };
-  const physics = createRigPhysicsAdapter(sim.registry.ctx);
-  const events = [];
-  bus.on('economy:grantCredits', (payload) => events.push(payload));
-  const step = (ticks = 1) => {
-    for (let i = 0; i < ticks; i++) {
-      sim.step(DT);
-      native.syncFromEntities(state.entityList);
-      physics.update(DT, state.rigWorkshop);
-      physics.kernel.prePhysics(DT);
-      native.step(DT);
-      physics.kernel.postPhysics();
-    }
-  };
-  return { native, sim, state, bus, get w() { return state.rigWorkshop; }, player, physics, events, step,
-    close() { physics.dispose(); native.dispose(); sim.dispose(); } };
-}
-
+import { clone, nativeFixture } from './helpers/rigWorkshopFixture.mjs';
 
 test('ordinary guide menu chooses a lighter original and reads its current position', async () => {
   const h = await nativeFixture(); let system;
@@ -99,7 +60,6 @@ test('selected course refuses paid, secured, replaced, missing and off-sector or
     assert.equal(courses.length, 1);
   } finally { h.close(); }
 });
-
 
 test('cold restored work order courses select the restored original without reminting or paying', async () => {
   const h = await nativeFixture(), cold = await nativeFixture(); let system;
