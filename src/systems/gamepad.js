@@ -7,7 +7,7 @@ import {
   worldFeelHaptic,
   worldFeelTick,
 } from '../presentation/worldFeel.js';
-import { POWER_VERBS, POWER_VERB_ALIASES, savedCodesForPower } from './powerVerbs.js';
+import { POWER_VERBS, POWER_VERB_ALIASES, savedCodesForPower } from '../data/powerVerbBindings.js';
 // CONTROLLER-1: the throw-kill rumble uses the same "you threw what hit them" tag set the law
 // card reads, so a Line kill is never guessed from a second vocabulary.
 import { isThrownMassTag } from '../combat/killCausality.js';
@@ -76,6 +76,9 @@ const STD = {
   dRight: 15,
   home: 16,
 };
+const BUTTON_NAMES = Object.keys(STD);
+const buttonBit = name => Object.hasOwn(STD, name) ? 1 << STD[name] : 0;
+const firstButton = bits => BUTTON_NAMES[31 - Math.clz32(bits & -bits)];
 
 /**
  * A chord binding is '<modifier>+<button>' — both names standard buttons, modifier first. It is
@@ -837,25 +840,28 @@ export function laneFrameChanged(a, b, deadzone = DEFAULT_DEADZONE) {
     if (!next?.connected) continue;
     // Active-device arbitration also uses a left-stick threshold crossing.
     if (stickOutOf(prior, deadzone) !== stickOutOf(next, deadzone)) return true;
-    for (const name in STD) if (buttonDown(prior, name) !== buttonDown(next, name)) return true;
+    if (buttonMask(prior) !== buttonMask(next)) return true;
   }
   return false;
 }
 
-function buttonDown(pad, name) {
-  const idx = STD[name];
-  if (idx == null || !pad || !pad.buttons) return false;
-  const b = pad.buttons[idx];
-  if (!b) return false;
-  const value = typeof b.value === 'number' ? b.value : (b.pressed ? 1 : 0);
-  return !!(b.pressed || value > 0.5);
+// Standard buttons fit one word. Read a physical slot once for arbitration, raw capture,
+// inheritance, chords and actions. Analogue pressure stays on the sampled pad.
+function buttonMask(pad) {
+  const buttons = pad.buttons;
+  let bits = 0;
+  if (buttons) for (let i = 0; i < BUTTON_NAMES.length; i++) {
+    const b = buttons[i];
+    if (b && (b.pressed || (typeof b.value === 'number' && b.value > 0.5))) bits |= 1 << i;
+  }
+  return bits;
 }
 
 function stickOutOf(pad, dz) {
   if (!pad) return false;
   const axes = pad.axes || [];
   // Left stick is the movement takeover. The right stick is aim and must not acquire the helm.
-  return applyRadialDeadzone(axes[0] || 0, axes[1] || 0, dz).magnitude > 0;
+  return Math.hypot(Number(axes[0]) || 0, Number(axes[1]) || 0) > deadzoneInner(dz);
 }
 
 function blankSlot() {
@@ -865,19 +871,8 @@ function blankSlot() {
     id: '',
     stickOut: false,
     fresh: true,
-    buttons: Object.create(null),
+    buttons: 0,
   };
-}
-
-function inheritedHold(pad, names, inherited) {
-  if (!inherited || !pad || !names) return false;
-  let any = false;
-  for (const name of names) {
-    if (!buttonDown(pad, name)) continue;
-    any = true;
-    if (!inherited[name]) return false;
-  }
-  return any;
 }
 
 /**
@@ -902,7 +897,7 @@ function selectActivePad(gp, list, dz) {
       slot.stickOut = false;
       slot.fresh = true;
       slot.id = '';
-      slot.buttons = Object.create(null);
+      slot.buttons = 0;
       if (gp._active && gp._active.index === i) lost = true;
     }
   }
@@ -920,22 +915,13 @@ function selectActivePad(gp, list, dz) {
       slot.id = id;
       slot.fresh = true;
       slot.stickOut = false;
-      slot.buttons = Object.create(null);
+      slot.buttons = 0;
     }
     const out = stickOutOf(pad, dz);
-    let edgeName = null;
-    if (!slot.fresh) {
-      for (const name in STD) {
-        if (buttonDown(pad, name) && !slot.buttons[name]) {
-          edgeName = name;
-          break;
-        }
-      }
-    }
-    const stickEdge = !!(out && !slot.stickOut && !slot.fresh);
-    const nextButtons = Object.create(null);
-    for (const name in STD) nextButtons[name] = buttonDown(pad, name);
-    slot.buttons = nextButtons;
+    const buttons = buttonMask(pad);
+    const pressed = buttons & ~slot.buttons;
+    const stickEdge = out && !slot.stickOut;
+    slot.buttons = buttons;
     slot.stickOut = out;
     const wasFresh = slot.fresh;
     slot.fresh = false;
@@ -943,8 +929,8 @@ function selectActivePad(gp, list, dz) {
       && gp._active.index === i
       && gp._active.generation === slot.generation
       && gp._active.id === id);
-    if (!lost && !isActive && !wasFresh && (stickEdge || edgeName) && !gesture) {
-      gesture = { index: i, pad, id, generation: slot.generation, edgeName };
+    if (!lost && !isActive && !wasFresh && (stickEdge || pressed) && !gesture) {
+      gesture = { index: i, pad, id, generation: slot.generation, edge: pressed & -pressed };
     }
   }
   if (lost) {
@@ -953,11 +939,11 @@ function selectActivePad(gp, list, dz) {
     gp._sawDisconnect = true;
     gp._armStickEdge = false;
     gp._sampledStickOut = false;
-    gp._inheritedButtons = null;
+    gp._inheritedButtons = 0;
     return null;
   }
   if (gesture) {
-    beginPadGesture(gp, gesture.pad, gesture.edgeName, dz);
+    beginPadGesture(gp, slots[gesture.index], gesture.edge);
     gp._active = { index: gesture.index, id: gesture.id, generation: gesture.generation };
     return gesture.pad;
   }
@@ -974,7 +960,7 @@ function selectActivePad(gp, list, dz) {
     gp._sawDisconnect = true;
     gp._armStickEdge = false;
     gp._sampledStickOut = false;
-    gp._inheritedButtons = null;
+    gp._inheritedButtons = 0;
     return null;
   }
   if (!gp._sawDisconnect) {
@@ -993,44 +979,97 @@ function selectActivePad(gp, list, dz) {
   return null;
 }
 
-function beginPadGesture(gp, pad, edgeName, dz) {
-  const inherited = Object.create(null);
-  const prevButtons = gp._prevButtons || (gp._prevButtons = {});
-  for (const name in STD) {
-    const down = buttonDown(pad, name);
-    if (down && name !== edgeName) inherited[name] = true;
-    prevButtons[name] = !!(down && name !== edgeName);
-  }
-  gp._inheritedButtons = inherited;
-  const prev = gp._prev || (gp._prev = {});
-  for (const key in prev) prev[key] = false;
-  // A live chord's hold does not ride the swap; a deliberate re-press on the new pad re-arms it.
+// No pending chord, remap gesture or solo press follows a controller across a swap.
+function resetButtonHistory(gp) {
+  gp._prev = {};
+  gp._prevButtons = 0;
   gp._chordHeld = Object.create(null);
-  gp._chordConsumed = Object.create(null);
-  gp._chordModUsed = Object.create(null);
+  gp._chordConsumed = gp._chordModUsed = gp._captureSpent = 0;
   gp._soloDeferred = Object.create(null);
-  if (Array.isArray(gp._pressQueue)) gp._pressQueue.length = 0;
-  // NXI-004: a half-formed remap gesture is cached input from the losing generation — a
-  // modifier still pending here must not chord with the new pad's presses under it.
-  if (gp._captureGesture) gp._captureGesture.length = 0;
-  gp._captureSpent = null;
+  gp._pressQueue.length = gp._captureGesture.length = 0;
+}
+
+function beginPadGesture(gp, slot, edge) {
+  resetButtonHistory(gp);
+  // On takeover only the first new button in standard order can fire.
+  gp._inheritedButtons = gp._prevButtons = slot.buttons & ~edge;
   gp._suppressEdgesOnce = false;
   gp._sawDisconnect = false;
   gp.helmGestureEdge = true;
   gp._armStickEdge = true;
-  gp._sampledStickOut = stickOutOf(pad, dz);
+  gp._sampledStickOut = slot.stickOut;
 }
 
-function readButton(pad, name) {
-  const idx = STD[name];
-  if (idx == null || !pad || !pad.buttons) return null;
-  const b = pad.buttons[idx];
-  if (!b) return null;
-  const value = typeof b.value === 'number' ? b.value : (b.pressed ? 1 : 0);
-  return {
-    pressed: !!(b.pressed || value > 0.5),
-    value,
-  };
+// Compile names once per settings edit. Preserve action order and binding order (the first
+// held modifier determines which solo verb to defer). The physical buttons share one mask.
+function compilePadBindings(settings, source) {
+  const map = resolveGamepadBindings(settings);
+  const bindings = [];
+  const chords = Object.create(null);
+  let modifiers = 0;
+  for (const action in map) {
+    const buttons = [];
+    const shifted = [];
+    let mask = 0;
+    for (const name of map[action]) {
+      const pair = parseGamepadChord(name);
+      if (pair) {
+        const mod = buttonBit(pair[0]);
+        modifiers |= mod;
+        chords[name] = { name, mod, key: buttonBit(pair[1]), cast: map.telekinesis.includes(name) };
+        shifted.push(name);
+      } else {
+        buttons.push(STD[name]);
+        mask |= buttonBit(name);
+      }
+    }
+    bindings.push({ action, buttons, mask, shifted, defer: CHORD_DEFERRED_SOLO_ACTIONS.has(action) });
+  }
+  return { map, bindings, modifiers, chords: Object.values(chords), source };
+}
+
+function queueButton(gp, name) {
+  if (gp._pressQueue.length < 8) gp._pressQueue.push(name);
+  gp.lastButton = name;
+}
+
+// Settings takes a solo button on release or the first completed chord. Outside capture
+// each press, including an unbound one, enters the raw queue in standard button order.
+function captureButtonEdges(gp, down, previous, capture) {
+  const pending = gp._captureGesture;
+  if (capture !== gp._wasCapture) {
+    gp._wasCapture = capture;
+    gp._chordModUsed = 0;
+    gp._soloDeferred = {};
+    if (!capture) {
+      pending.length = 0;
+      gp._captureSpent = 0;
+    }
+  }
+  let changed = capture ? down ^ previous : down & ~previous;
+  while (changed) {
+    const bit = changed & -changed;
+    changed ^= bit;
+    const name = firstButton(bit);
+    if (!capture) {
+      queueButton(gp, name);
+    } else if (!(down & bit)) {
+      if (pending[0] === name) {
+        pending.length = 0;
+        queueButton(gp, name);
+      }
+      gp._captureSpent &= ~bit;
+    } else if (!(gp._captureSpent & bit)) {
+      const other = down & ~(gp._captureSpent | bit);
+      const mod = pending.length ? pending.shift() : other ? firstButton(other) : null;
+      if (mod) {
+        gp._captureSpent |= buttonBit(mod) | bit;
+        queueButton(gp, `${mod}+${name}`);
+      } else {
+        pending.push(name);
+      }
+    }
+  }
 }
 
 const ignoreHapticFailure = () => {};
@@ -1422,7 +1461,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     _sawDisconnect: false,
     _armStickEdge: false,
     _sampledStickOut: false,
-    _inheritedButtons: null,
+    _inheritedButtons: 0,
     /** Diagnostic only — do not use for aim/helm selection. */
     lastActiveMs: 0,
 
@@ -1450,7 +1489,8 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     // layer may act on a button the player is in the middle of binding.
     captureMode: false,
     lastButton: null,
-    _prevButtons: {},
+    _prevButtons: 0,
+    _captureGesture: [],
     _pressQueue: [],
     _mapCache: { source: undefined, map: ACTION_MAP },
 
@@ -1477,7 +1517,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
      *  same snapshot the chord layer reads. A modifier query, not a verb: LB-held is how the
      *  stick flick reads its shift gate without spending a chord action on it. */
     modifierHeld(name) {
-      return !!(this._downNow && this._downNow[name] === true);
+      return !!(this._downNow & buttonBit(name));
     },
 
     /** Spend a chord modifier's solo verb for the rest of this hold: the same mark a completed
@@ -1486,8 +1526,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
      *  lands after this reducer runs, so the slicer writes the mark here and a plain LB tap
      *  (no flick, no chord) still fires its solo on release. The mark clears with the bumper. */
     spendModifier(name) {
-      const modUsed = this._chordModUsed || (this._chordModUsed = Object.create(null));
-      modUsed[name] = true;
+      this._chordModUsed |= buttonBit(name);
     },
 
     _laneSamples: [],
@@ -1570,7 +1609,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         if (this._active && cfg.enabled !== false) {
           const pad = latest.pads[this._active.index];
           if (pad) {
-            beginPadGesture(this, pad, null, cfg.deadzone ?? DEFAULT_DEADZONE);
+            beginPadGesture(this, this._slots[this._active.index], 0);
             this.helmGestureEdge = false;
             this._resetLaneActions();
           }
@@ -1594,14 +1633,14 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
           this._laneMasslineHeld = false;
         }
         gesture ||= this.helmGestureEdge;
-        const edges = Object.keys(this.actions).filter(action => this.actions[action].pressed || this.actions[action].released);
-        if (!edges.length) continue;
+        const edges = this._sampleEdges;
+        if (!edges) continue;
         if (this._laneGroups.length >= GAMEPAD_LANE_TRANSITION_LIMIT) {
           this.cancelLaneTransitions();
           return false;
         }
         this._laneGroups.push({
-          edges: edges.map(action => ({ action, pressed: this.actions[action].pressed, released: this.actions[action].released })),
+          edges,
           tetherAttachment: sample.tetherAttachment,
           sampledAtMs: finalSample.sampledAtMs ?? null,
         });
@@ -1618,32 +1657,39 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       this.helmGestureEdge ||= gesture;
       // Held state and axes come from the newest physical sample. Discrete verbs
       // receive at most one ordered sample group on each due simulation tick.
-      this._resetLaneActions(false);
-      const group = this._laneGroups.shift();
-      this._laneTransitionGroup = group ?? null;
-      for (const edge of group?.edges ?? []) {
-        const action = this.actions[edge.action];
-        if (!action) continue;
-        action.pressed = edge.pressed;
-        action.released = edge.released;
-        if (edge.action === 'massline') {
-          this._laneMasslineHeld = edge.pressed;
-          this._laneMasslineTransition = { pressed: edge.pressed, tetherAttachment: group.tetherAttachment,
-            sampledAtMs: group.sampledAtMs };
+      const group = this._laneTransitionGroup = this._laneGroups.shift() ?? null;
+      if (this._sampleEdges !== (group?.edges ?? null)) {
+        // Multiple physical samples arrived in one tick. Replace just their discrete edges,
+        // preserving the newest held levels and pressure, and all previously published records.
+        const actions = { ...this.actions };
+        if (this._sampleEdges) for (const { action } of this._sampleEdges) {
+          actions[action] = { ...actions[action], pressed: false, released: false };
         }
+        if (group) for (const { action, pressed, released } of group.edges) {
+          actions[action] = { ...actions[action], pressed, released };
+        }
+        this.actions = actions;
+      }
+      if (!group) return;
+      for (const edge of group.edges) {
+        if (edge.action !== 'massline') continue;
+        this._laneMasslineHeld = edge.pressed;
+        this._laneMasslineTransition = { pressed: edge.pressed, tetherAttachment: group.tetherAttachment,
+          sampledAtMs: group.sampledAtMs };
       }
     },
 
-    _resetLaneActions(resetHeld = true) {
-      for (const action in this.actions) {
-        const sample = this.actions[action];
-        if (resetHeld) { sample.held = false; sample.value = 0; }
-        sample.pressed = false;
-        sample.released = false;
+    _resetLaneActions() {
+      this._sampleEdges = null;
+      const actions = {};
+      for (const action in this._mapCache.map) {
+        actions[action] = { held: false, pressed: false, released: false, value: 0 };
       }
+      this.actions = actions;
     },
 
     _tickSample(/* dt */ _dt, tickState, inputHost, snapshot, haptics = true) {
+      this._sampleEdges = null;
       // Prefer live state passed from input.update so tick stamps stay authoritative.
       const live = tickState || state;
       const cfg =
@@ -1767,243 +1813,92 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
       if (this._armStickEdge && stickOut && !this._sampledStickOut) this.helmGestureEdge = true;
       this._sampledStickOut = stickOut;
       this._armStickEdge = true;
-      if (this._inheritedButtons) {
-        for (const name in this._inheritedButtons) {
-          if (!buttonDown(pad, name)) delete this._inheritedButtons[name];
-        }
-      }
+      const down = this._downNow = this._slots[this._active.index].buttons;
+      const previous = this._prevButtons;
+      this._prevButtons = down;
+      this._inheritedButtons &= down;
 
-      // PQ-164.01: resolved binding map, rebuilt only when the stored override object changes.
-      // The chord index rides the same cache so a remap swaps the shifted layer with it. The
-      // chords check matters on a stock profile: `source` initializes to `undefined`, the same
-      // value an override-free `cfg.bindings` reports, so without it the index would stay
-      // unbuilt and the whole shifted layer silent.
-      const customBindings = cfg.bindings;
-      if (this._mapCache.source !== customBindings || !this._mapCache.chords) {
-        this._mapCache.source = customBindings;
-        this._mapCache.map = resolveGamepadBindings(live && live.settings);
-        const chords = {};
-        const chordMods = {};
-        for (const action in this._mapCache.map) {
-          for (const n of this._mapCache.map[action]) {
-            const parts = parseGamepadChord(n);
-            if (parts) {
-              chords[n] = { mod: parts[0], key: parts[1] };
-              chordMods[parts[0]] = true;
-            }
-          }
-        }
-        this._mapCache.chords = chords;
-        this._mapCache.mods = chordMods;
-        this._chordConsumed = {};
-        this._chordModUsed = {};
+      const remapped = this._mapCache.source !== cfg.bindings || !this._mapCache.bindings;
+      if (remapped) {
+        this._mapCache = compilePadBindings(live?.settings, cfg.bindings);
+        this._chordConsumed = this._chordModUsed = 0;
         this._soloDeferred = {};
       }
-      const actionMap = this._mapCache.map;
-      const chordDefs = this._mapCache.chords || (this._mapCache.chords = {});
-      const chordMods = this._mapCache.mods || (this._mapCache.mods = {});
+      const { bindings, modifiers, chords } = this._mapCache;
 
-      // Sample every standard button once — the press queue, the chord layer and the action
-      // loop all read the same snapshot this tick.
-      const downNow = this._downNow || (this._downNow = Object.create(null));
-      for (const name in STD) downNow[name] = buttonDown(pad, name);
-
-      // FB-003 chord layer. A chord completes when its KEY edges while its MODIFIER is held —
-      // press order matters: key-first means the solo verb was already live and stays live.
-      // While a chorded key is held its solo binding is suppressed for the hold (consumed), so
-      // "LB + D-pad up" is a scan ping and never an auto-target; releasing the key re-arms the
-      // solo for the next press. prevButtons still holds last tick's snapshot here.
-      const prevButtons = this._prevButtons;
-      const chordHeld = this._chordHeld || (this._chordHeld = Object.create(null));
-      const consumed = this._chordConsumed || (this._chordConsumed = Object.create(null));
-      // A chord completing spends its modifier's solo verb too. That solo press is deferred
-      // until the modifier comes up (see the action loop), and this mark is what keeps the
-      // release quiet. It lives through the release tick and clears once the bumper is up.
-      const modUsed = this._chordModUsed || (this._chordModUsed = Object.create(null));
-      for (const name in chordDefs) {
-        const c = chordDefs[name];
-        const complete = downNow[c.mod] && downNow[c.key] && !prevButtons[c.key];
-        if (downNow[c.mod] && downNow[c.key]) {
-          chordHeld[name] = complete || chordHeld[name] === true;
-        } else {
-          chordHeld[name] = false;
-        }
+      // The key must edge under a held modifier. A key pressed first keeps its solo verb.
+      // Completed chords consume the key through release, and a cast consumes both hands.
+      this._chordConsumed &= down;
+      for (const { name, mod, key, cast } of chords) {
+        const both = !!(down & mod) && !!(down & key);
+        const complete = both && !(previous & key);
+        this._chordHeld[name] = complete || (both && this._chordHeld[name] === true);
         if (complete) {
-          consumed[c.key] = true;
-          // A cast uses both hands of its binding through their individual ups, even
-          // if remapped over another held verb.
-          if (actionMap.telekinesis?.includes(name)) consumed[c.mod] = true;
-          modUsed[c.mod] = true;
+          this._chordConsumed |= cast ? key | mod : key;
+          this._chordModUsed |= mod;
         }
       }
-      for (const key in consumed) {
-        if (!downNow[key]) delete consumed[key];
-      }
-
-      // Raw button edges for the remap capture — recorded for every standard button, bound or
-      // not, so an unbound button can still be offered to the capture handler. In captureMode the
-      // press becomes a GESTURE (FB-003): a lone button commits on release, while an edge landing
-      // on a held button completes a '<modifier>+<button>' chord — without this the modifier's
-      // own edge would always reach the capture handler before the key it is meant to shift.
       const capture = this.captureMode === true;
-      const gesture = capture
-        ? (this._captureGesture || (this._captureGesture = []))
-        : null;
-      const spent = capture
-        ? (this._captureSpent || (this._captureSpent = Object.create(null)))
-        : null;
-      if (!capture && this._captureGesture) {
-        this._captureGesture.length = 0;
-        this._captureSpent = null;
-      }
-      if (capture !== this._wasCapture) {
-        // Entering or leaving a remap capture is a context change: no deferred solo verb or
-        // spent chord mark may cross it (NXI-004).
-        this._wasCapture = capture;
-        for (const mod in modUsed) delete modUsed[mod];
-        const deferred = this._soloDeferred;
-        if (deferred) for (const action in deferred) delete deferred[action];
-      }
-      for (const name in STD) {
-        const pressed = downNow[name];
-        const was = prevButtons[name];
-        if (!capture) {
-          if (pressed && !was) {
-            if (this._pressQueue.length < 8) this._pressQueue.push(name);
-            this.lastButton = name;
-          }
-        } else if (pressed && !was) {
-          if (!spent[name]) {
-            if (gesture.length > 0) {
-              const mod = gesture.shift();
-              const chord = `${mod}+${name}`;
-              spent[mod] = true;
-              spent[name] = true;
-              if (this._pressQueue.length < 8) this._pressQueue.push(chord);
-              this.lastButton = chord;
-            } else {
-              // Another unspent button already down is the chord's modifier — press order is
-              // the truth a gesture capture commits to.
-              let mod = null;
-              for (const other in STD) {
-                if (other !== name && downNow[other] && !spent[other]) { mod = other; break; }
-              }
-              if (mod) {
-                const chord = `${mod}+${name}`;
-                spent[mod] = true;
-                spent[name] = true;
-                if (this._pressQueue.length < 8) this._pressQueue.push(chord);
-                this.lastButton = chord;
-              } else {
-                gesture.push(name);
-              }
-            }
-          }
-        } else if (!pressed && was) {
-          if (gesture.length && gesture[0] === name) {
-            gesture.length = 0;
-            if (this._pressQueue.length < 8) this._pressQueue.push(name);
-            this.lastButton = name;
-          }
-          delete spent[name];
-        }
-        prevButtons[name] = pressed;
-      }
+      captureButtonEdges(this, down, previous, capture);
 
-      let activity =
-        Math.abs(this.axes.leftX) > 0.001 ||
-        Math.abs(this.axes.leftY) > 0.001 ||
-        Math.abs(this.axes.rightX) > 0.001 ||
-        Math.abs(this.axes.rightY) > 0.001;
-
-      const actions = {};
-      const prev = this._prev;
-      const soloDeferred = this._soloDeferred || (this._soloDeferred = Object.create(null));
-      for (const action in actionMap) {
-        const names = actionMap[action];
-        let held = false;
+      let activity = Math.abs(this.axes.leftX) > 0.001 || Math.abs(this.axes.leftY) > 0.001
+        || Math.abs(this.axes.rightX) > 0.001 || Math.abs(this.axes.rightY) > 0.001;
+      let anyPress = false;
+      const available = down & ~this._chordConsumed;
+      const solo = this._soloDeferred;
+      // Keep the last published records on a steady hold. Copy on change so readers of a
+      // previous sample don't see a later tick's action. Remaps restore declaration order.
+      let actions = remapped ? {} : this.actions;
+      for (const { action, buttons, mask, shifted, defer } of bindings) {
+        const raw = down & mask;
+        const inherited = raw && !(raw & ~this._inheritedButtons);
+        const active = available & mask;
+        let direct = !!(active & ~modifiers);
         let value = 0;
-        // A deferred solo verb whose only held source is a chord modifier waits for the release:
-        // only then is it known whether that hold became a chord. Every other solo verb keeps
-        // its press edge, and any direct source (a remapped second button, or a chord binding
-        // itself) keeps the button's own edge.
-        let heldModifier = null;
-        let heldDirect = false;
-        for (const n of names) {
-          if (consumed[n]) continue; // this button is held inside a live chord — solo stays quiet
-          if (chordDefs[n]) {
-            // A chord binding reports held while the completed chord is held.
-            if (chordHeld[n]) {
-              held = true;
-              heldDirect = true;
-            }
-            continue;
-          }
-          const btn = readButton(pad, n);
-          if (!btn) continue;
-          if (btn.pressed) {
-            held = true;
-            if (chordMods[n]) {
-              if (heldModifier === null) heldModifier = n;
-            } else heldDirect = true;
-          }
-          if (btn.value > value) value = btn.value;
+        for (const name of shifted) if (this._chordHeld[name]) direct = true;
+        for (const i of buttons) {
+          if (this._chordConsumed & (1 << i)) continue;
+          const b = pad.buttons?.[i];
+          const pressure = typeof b?.value === 'number' ? b.value : b?.pressed ? 1 : 0;
+          if (pressure > value) value = pressure;
         }
-        const was = !!prev[action];
-        const deferred = !capture && held && !heldDirect && heldModifier !== null
-          && CHORD_DEFERRED_SOLO_ACTIONS.has(action);
-        if (inheritedHold(pad, names, this._inheritedButtons)) {
-          // A trigger already down on the acquiring pad is not activity and not a press.
-          actions[action] = { held: false, pressed: false, released: false, value: 0 };
-          prev[action] = false;
-          delete soloDeferred[action];
+        const held = !inherited && (!!active || direct);
+        const was = !!this._prev[action];
+        this._prev[action] = held;
+        let pressed = false;
+        let released = false;
+        // A modifier-only telekinesis tap commits on release unless a chord or stick
+        // flick spent the hold. A second direct source still fires on its own edge.
+        if (!capture && defer && held && !direct) {
+          for (const i of buttons) if (active & (1 << i)) { solo[action] = 1 << i; break; }
         } else {
-          if (held) activity = true;
-          let pressed;
-          let released;
-          if (deferred) {
-            // Hold the verb but do not fire it yet: a chord key may land before the bumper is up.
-            soloDeferred[action] = heldModifier;
-            pressed = false;
-            released = false;
-          } else if (!capture && !held && was && soloDeferred[action] != null) {
-            // The modifier came up after holding the verb. A tap fires now, unless a chord key
-            // was pressed under that hold — then the chord owns the bumper and the solo stays quiet.
-            const mod = soloDeferred[action];
-            delete soloDeferred[action];
-            pressed = modUsed[mod] !== true;
-            released = pressed;
-          } else if (!capture && held && soloDeferred[action] != null) {
-            // A second binding of a multi-button verb went down while the modifier held the
-            // action: the button's own edge is the press.
-            delete soloDeferred[action];
-            pressed = !this._suppressEdgesOnce;
-            released = false;
-          } else {
-            delete soloDeferred[action];
-            pressed = held && !was && !this._suppressEdgesOnce;
-            released = !held && was;
+          const pending = solo[action];
+          if (pending) delete solo[action];
+          if (!inherited) {
+            if (!capture && !held && was && pending) {
+              pressed = released = !(this._chordModUsed & pending);
+            } else {
+              pressed = held && (!was || (!capture && !!pending)) && !this._suppressEdgesOnce;
+              released = !held && was;
+            }
           }
-          actions[action] = { held, pressed, released, value };
-          prev[action] = held;
         }
-      }
-      // A modifier's spent mark covers exactly its own hold. The release tick above has now read
-      // it, so clear it as the bumper comes up; a fresh press starts unspent.
-      for (const mod in chordMods) {
-        if (!downNow[mod]) delete modUsed[mod];
-      }
-      if (this.captureMode) {
-        // Remap capture: edges still reach the queue above, but every action reports inert so
-        // neither the sim merge nor the UI layer acts on a button mid-bind.
-        const inert = {};
-        for (const action in actions) {
-          inert[action] = { held: false, pressed: false, released: false, value: 0 };
+        activity ||= held;
+        anyPress ||= pressed;
+        const expose = !capture && !inherited;
+        const sample = actions[action];
+        if (!expose) value = 0;
+        if (this._laneFrame && expose && (pressed || released)) {
+          (this._sampleEdges ??= []).push({ action, pressed, released });
         }
-        this.actions = inert;
-      } else {
-        this.actions = actions;
+        if (sample && sample.held === (expose && held) && sample.pressed === (expose && pressed)
+          && sample.released === (expose && released) && sample.value === value) continue;
+        if (actions === this.actions) actions = { ...actions };
+        actions[action] = { held: expose && held, pressed: expose && pressed, released: expose && released, value };
       }
+      this.actions = actions;
+      // Deferred solos read the spent mark on release before it is cleared.
+      this._chordModUsed &= down;
       // INF-098: the reconnect-frame edge suppression is consumed here — exactly one frame.
       this._suppressEdgesOnce = false;
 
@@ -2012,16 +1907,7 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
         // shared sequence on new activity edges (not continuous hold re-stamps).
         const tick = live && Number.isFinite(live.tick) ? (live.tick | 0) : 0;
         this.lastActiveTick = tick;
-        let edge = !this._wasActive;
-        if (!edge) {
-          for (const action in actions) {
-            if (actions[action] && actions[action].pressed) {
-              edge = true;
-              break;
-            }
-          }
-        }
-        if (edge) {
+        if (!this._wasActive || anyPress) {
           if (inputHost && typeof inputHost._bumpActivityStamp === 'function') {
             const stamp = inputHost._bumpActivityStamp(live);
             this.lastActiveTick = stamp.tick;
@@ -2204,39 +2090,15 @@ export function createGamepad(ctx, { connectionEvents = true, laneHaptics = fals
     _resetState() {
       this.holdGeneration++;
       this.rawPad = null;
-      this._downNow = null;
+      this._downNow = 0;
       this.axes.leftX = 0;
       this.axes.leftY = 0;
       this.axes.rightX = 0;
       this.axes.rightY = 0;
       this.axes.l2 = 0;
       this.axes.r2 = 0;
-      const actions = this.actions || (this.actions = {});
-      for (const action in ACTION_MAP) {
-        const sample = actions[action];
-        if (sample) {
-          sample.held = false;
-          sample.pressed = false;
-          sample.released = false;
-          sample.value = 0;
-        } else {
-          actions[action] = { held: false, pressed: false, released: false, value: 0 };
-        }
-      }
-      const prev = this._prev || (this._prev = {});
-      for (const key in prev) delete prev[key];
-      const prevButtons = this._prevButtons || (this._prevButtons = {});
-      for (const key in prevButtons) delete prevButtons[key];
-      this._chordHeld = Object.create(null);
-      this._chordConsumed = Object.create(null);
-      this._chordModUsed = Object.create(null);
-      this._soloDeferred = Object.create(null);
-      if (Array.isArray(this._pressQueue)) this._pressQueue.length = 0;
-      else this._pressQueue = [];
-      // NXI-004: same rejection inside a remap capture — a pending modifier or spent mark
-      // sampled from the lost connection must not survive into the next device's sample.
-      if (this._captureGesture) this._captureGesture.length = 0;
-      this._captureSpent = null;
+      this._resetLaneActions();
+      resetButtonHistory(this);
       pulseTicks = 0;
       pulseGapTicks = 0;
       pulseSpec = null;
