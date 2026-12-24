@@ -255,12 +255,15 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
       reads++;
       return nativeAngvel(...args);
     };
-    let rawReads = 0;
+    let commandReads = 0, solverReads = 0;
     const io = owner._batchIO;
     owner._batchIO = {
       ...io,
       readRow(world, handles, row, data, mask) {
-        if (handles[row] === rec.body.handle && (mask & BODY_ANGVEL)) rawReads++;
+        if (handles[row] === rec.body.handle && (mask & BODY_ANGVEL)) {
+          if (data === owner._bodyTable.pred) commandReads++;
+          else solverReads++;
+        }
         io.readRow(world, handles, row, data, mask);
       },
     };
@@ -280,7 +283,8 @@ test('pre-step angular sampling removes duplicate Rapier getter work', async () 
     // The command and post-solve reads now cross the raw boundary, never the class getter.
     // The queued impulse and expected kinematics capture consume the retained pre-step sample.
     assert.equal(reads, 0);
-    assert.equal(rawReads, 8);
+    assert.equal(commandReads, 8);
+    assert.equal(solverReads, 8);
   } finally {
     owner.dispose();
   }

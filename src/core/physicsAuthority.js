@@ -140,29 +140,25 @@ export function physicsBodyNativeReady(entity) {
 // the measured thruster authority as sections of a single body identity, so ensure/resolve/
 // measure validate the same body+life key in one probe instead of three parallel caches
 // with three invalidation rules. Life is part of the key: a pooled entity keeps its JS
-// identity across occupant generations (see queuedForLife), and every sibling owner in
+// identity across occupant generations (see inputsForLife), and every sibling owner in
 // this file — and sg02's roster binding — already refuses to serve a prior life's state.
 const BODY_SYNC_CACHE = new WeakMap();
-// Retained-command bookkeeping lives in side-channel maps so the consumed command object keeps
-// exactly its published shape ({schemaVersion, control, impulses, torqueImpulses, bodyResponse})
-// for consumers and for key-enumerating diagnostics.
-const CONSUMED_COMMANDS = new WeakSet();
-// Optional opaque ownership for opt-in controllers. Public command shape stays unchanged.
-const PENDING_OWNED_CONTROLS = new WeakMap();
-const OWNED_CONTROL_RECEIPTS = new WeakMap();
-const CONTROL_RECORDS = new WeakMap();       // entity -> reusable control record
-const BODY_RESPONSE_RECORDS = new WeakMap(); // entity -> reusable {massScale,inertiaScale}
-// Retained projectile-continuation bookkeeping lives in side-channel maps so the queued
-// physics command keeps exactly its published 5-key shape and transient bounce rewrites stay
-// out of saves, replays, and renderer-facing entity graphs.
-const PROJECTILE_CONTINUATIONS = new WeakMap(); // entity -> reusable continuation record
-const CONSUMED_CONTINUATIONS = new WeakSet();
+// One private inbox per occupant. The two lanes consume independently, but the
+// native step drains both with a single lookup. Nothing extra on the public command.
+function inputsForLife(entity) {
+  const slot = COMMANDS.get(entity);
+  return slot && slot.life === entity.occupantGeneration ? slot : null;
+}
 
-// A pooled entity can keep its JS identity across occupant generations.
-// Keep the stamp outside the public command and continuation payloads.
-function queuedForLife(entries, entity) {
-  const entry = entries.get(entity);
-  return entry && entry.life === entity.occupantGeneration ? entry.value : null;
+function inputsForWrite(entity) {
+  signalCommand(entity);
+  let slot = inputsForLife(entity);
+  if (!slot) {
+    slot = { life: entity.occupantGeneration, command: null, pending: false,
+      control: null, response: null, receipt: null, issuedBody: null, continuation: null, turning: false };
+    COMMANDS.set(entity, slot);
+  }
+  return slot;
 }
 
 // A resting native row is absent from the command pass. Arm just that entity
@@ -172,10 +168,8 @@ const SLEEPING_COMMANDS = new WeakMap();
 export function watchSleepingCommands(entity, inbox) {
   SLEEPING_COMMANDS.set(entity, inbox);
   // A command can precede registration, notably during a paced native rebuild.
-  const command = queuedForLife(COMMANDS, entity);
-  const continuation = queuedForLife(PROJECTILE_CONTINUATIONS, entity);
-  if ((command && !CONSUMED_COMMANDS.has(command))
-    || (continuation && !CONSUMED_CONTINUATIONS.has(continuation))) signalCommand(entity);
+  const slot = inputsForLife(entity);
+  if (slot?.pending || slot?.turning) signalCommand(entity);
 }
 
 export function unwatchSleepingCommands(entity, inbox) {
@@ -228,28 +222,24 @@ const DEFAULT_THRUSTERS = Object.freeze([
 /** Replace the continuous force/torque command for this tick. */
 export function writePhysicsControl(entity, control = {}) {
   if (!entity || typeof entity !== 'object') return null;
-  PENDING_OWNED_CONTROLS.delete(entity);
-  const command = commandFor(entity);
-  let value = CONTROL_RECORDS.get(entity);
-  if (!value) {
-    value = {
-      schemaVersion: PHYSICS_COMMAND_SCHEMA_VERSION,
-      mode: 'uncontrolled',
-      force: { x: 0, y: 0, z: 0 },
-      torque: { x: 0, y: 0, z: 0 },
-      authority: { forward: 1, reverse: 1, strafe: 1, yaw: 1 },
-      source: 'unknown',
-      maxSpeed: Infinity,
-    };
-    CONTROL_RECORDS.set(entity, value);
-  }
+  const slot = commandFor(entity);
+  slot.receipt = slot.issuedBody = null;
+  const value = slot.control ??= {
+    schemaVersion: PHYSICS_COMMAND_SCHEMA_VERSION,
+    mode: 'uncontrolled',
+    force: { x: 0, y: 0, z: 0 },
+    torque: { x: 0, y: 0, z: 0 },
+    authority: { forward: 1, reverse: 1, strafe: 1, yaw: 1 },
+    source: 'unknown',
+    maxSpeed: Infinity,
+  };
   value.mode = String(control.mode || 'uncontrolled');
   vector3Into(value.force, control.force);
   vector3Into(value.torque, control.torque);
   normalizeAuthorityInto(value.authority, control.authority);
   value.source = String(control.source || 'unknown');
   value.maxSpeed = positive(control.maxSpeed, Infinity);
-  command.control = value;
+  slot.command.control = value;
   return value;
 }
 
@@ -260,41 +250,22 @@ export function writePhysicsControl(entity, control = {}) {
 export function writeOwnedPhysicsControl(entity, control = {}) {
   const value = writePhysicsControl(entity, control);
   if (!value) return null;
-  const receipt = Object.freeze({});
-  OWNED_CONTROL_RECEIPTS.set(receipt, {
-    entity, life: entity.occupantGeneration, bodySpec: entity.physicsBody,
-    command: queuedForLife(COMMANDS, entity), control: value,
-  });
-  PENDING_OWNED_CONTROLS.set(entity, receipt);
-  return receipt;
+  const slot = inputsForLife(entity);
+  slot.issuedBody = entity.physicsBody;
+  return (slot.receipt = Object.freeze({}));
 }
 
-function ownedControlRecord(entity, receipt, command) {
-  const issued = receipt && OWNED_CONTROL_RECEIPTS.get(receipt);
-  return issued && issued.entity === entity && issued.life === entity.occupantGeneration
-    && issued.bodySpec === entity.physicsBody && issued.command === command
-    && issued.control === command?.control && PENDING_OWNED_CONTROLS.get(entity) === receipt
-    ? issued : null;
+function ownsControl(slot, entity) {
+  return slot.receipt !== null && slot.issuedBody === entity.physicsBody
+    && slot.control === slot.command.control;
 }
 
 /** Cancel only this still-pending exact submission. Other controls and impulses survive. */
 export function cancelOwnedPhysicsControl(entity, receipt) {
-  const command = queuedForLife(COMMANDS, entity);
-  if (!command || CONSUMED_COMMANDS.has(command) || !ownedControlRecord(entity, receipt, command)) return false;
-  command.control = null;
-  PENDING_OWNED_CONTROLS.delete(entity);
+  const slot = inputsForLife(entity);
+  if (!slot?.pending || slot.receipt !== receipt || !ownsControl(slot, entity)) return false;
+  slot.command.control = slot.receipt = slot.issuedBody = null;
   return true;
-}
-
-/** Native owner only: capture exact ownership while consuming this command, once.
- * The native owner publishes it only after successfully applying and stepping the control.
- * A generic consume, a source label, or matching force numbers is not a native witness.
- */
-export function takeConsumedPhysicsControlReceipt(entity, command) {
-  const receipt = entity && PENDING_OWNED_CONTROLS.get(entity);
-  if (!command || !CONSUMED_COMMANDS.has(command) || !ownedControlRecord(entity, receipt, command)) return null;
-  PENDING_OWNED_CONTROLS.delete(entity);
-  return receipt;
 }
 
 /** Queue a world-space linear impulse. The physics owner applies it on its next tick.
@@ -324,8 +295,7 @@ export function queuePhysicsImpulse(entity, impulse, evidence = null) {
     previous.x += prepared.x / body.mass; previous.z += prepared.z / body.mass;
     return true;
   }
-  const command = commandFor(entity);
-  command.impulses.push(pooledVector3(prepared, evidence, true));
+  commandFor(entity).command.impulses.push(pooledVector3(prepared, evidence, true));
   return true;
 }
 
@@ -333,16 +303,16 @@ export function queuePhysicsImpulse(entity, impulse, evidence = null) {
 export function queuePhysicsTorqueImpulse(entity, impulse, evidence = null) {
   if (!entity || typeof entity !== 'object') return false;
   if (evidence?.externalEffect && (entity.isPlayer === true || evidence.isPlayerTarget)) return false;
-  const command = commandFor(entity);
-  command.torqueImpulses.push(pooledVector3(impulse, evidence));
+  commandFor(entity).command.torqueImpulses.push(pooledVector3(impulse, evidence));
   return true;
 }
 
 // Multiple contacts can reach the same hull before the physics step. Read their
 // queued moment without consuming the command, including impulses from a shunt.
 export function pendingYawImpulse(entity) {
-  const command = queuedForLife(COMMANDS, entity);
-  if (!command || CONSUMED_COMMANDS.has(command)) return 0;
+  const slot = inputsForLife(entity);
+  if (!slot?.pending) return 0;
+  const command = slot.command;
   let total = 0;
   for (const impulse of command.torqueImpulses) total += impulse.y;
   return total;
@@ -364,20 +334,12 @@ export function queueProjectileContinuation(entity, continuation = {}) {
   const vz = velocity ? Number(velocity.z) : NaN;
   const yaw = Number(continuation.yaw);
   if (!Number.isFinite(vx) || !Number.isFinite(vz) || !Number.isFinite(yaw)) return false;
-  signalCommand(entity);
-  let record = queuedForLife(PROJECTILE_CONTINUATIONS, entity);
-  if (!record) {
-    record = {
-      schemaVersion: PHYSICS_COMMAND_SCHEMA_VERSION,
-      velocity: { x: 0, z: 0 },
-      yaw: 0,
-      tick: 0,
-      offset: { x: 0, z: 0 },
-    };
-    PROJECTILE_CONTINUATIONS.set(entity, { life: entity.occupantGeneration, value: record });
-  } else {
-    CONSUMED_CONTINUATIONS.delete(record);
-  }
+  const slot = inputsForWrite(entity);
+  slot.turning = true;
+  const record = slot.continuation ??= {
+    schemaVersion: PHYSICS_COMMAND_SCHEMA_VERSION,
+    velocity: { x: 0, z: 0 }, yaw: 0, tick: 0, offset: { x: 0, z: 0 },
+  };
   const speed = Math.hypot(vx, vz);
   record.velocity.x = vx;
   record.velocity.z = vz;
@@ -413,32 +375,30 @@ export function queueProjectileContinuation(entity, continuation = {}) {
  * re-arms the retained record in place.
  */
 export function consumeProjectileContinuation(entity) {
-  if (!entity || typeof entity !== 'object') return null;
-  const record = queuedForLife(PROJECTILE_CONTINUATIONS, entity);
-  if (!record || CONSUMED_CONTINUATIONS.has(record)) return null;
-  CONSUMED_CONTINUATIONS.add(record);
-  return record;
+  const slot = inputsForLife(entity);
+  if (!slot?.turning) return null;
+  slot.turning = false;
+  return slot.continuation;
 }
 
-/**
- * Physics-only: atomically consume all commands written before this system's turn. The record
- * is retained (marked consumed, not deleted) so next tick's writes reuse the same command
- * object and arrays; consumers must read the returned contents before the next write cycle.
- */
-export function consumePhysicsCommand(entity) {
-  const command = queuedForLife(COMMANDS, entity);
-  if (!command || CONSUMED_COMMANDS.has(command)) return null;
-  CONSUMED_COMMANDS.add(command);
-  return command;
+/** A public drain takes only the command. The native step supplies scratch
+ * storage to take the bounce and the one-shot control witness at the same time. */
+export function consumePhysicsCommand(entity, native = null) {
+  const slot = inputsForLife(entity);
+  if (native) {
+    native.continuation = slot?.turning ? slot.continuation : null;
+    if (native.continuation) slot.turning = false;
+    native.receipt = slot?.pending && ownsControl(slot, entity) ? slot.receipt : null;
+  }
+  if (!slot?.pending) return null;
+  slot.pending = false;
+  slot.receipt = slot.issuedBody = null;
+  return slot.command;
 }
 
 export function clearPhysicsAuthority(entity) {
   if (!entity || typeof entity !== 'object') return;
   COMMANDS.delete(entity);
-  CONTROL_RECORDS.delete(entity);
-  PENDING_OWNED_CONTROLS.delete(entity);
-  BODY_RESPONSE_RECORDS.delete(entity);
-  PROJECTILE_CONTINUATIONS.delete(entity);
   TELEMETRY.delete(entity);
   BODY_SYNC_CACHE.delete(entity);
 }
@@ -878,14 +838,9 @@ function normalizeContactOverride(contact) {
  */
 export function writePhysicsBodyResponse(entity, response = {}) {
   if (!entity || typeof entity !== 'object') return null;
-  const command = commandFor(entity);
-  let value = BODY_RESPONSE_RECORDS.get(entity);
-  if (!value) {
-    value = { massScale: 1, inertiaScale: 1 };
-    BODY_RESPONSE_RECORDS.set(entity, value);
-  }
-  command.bodyResponse = normalizePhysicsBodyResponseInto(value, response);
-  return value;
+  const slot = commandFor(entity);
+  const responseOut = slot.response ??= { massScale: 1, inertiaScale: 1 };
+  return (slot.command.bodyResponse = normalizePhysicsBodyResponseInto(responseOut, response));
 }
 
 export function normalizePhysicsBodyResponse(response = {}) {
@@ -903,32 +858,20 @@ function normalizePhysicsBodyResponseInto(out, response = {}) {
 }
 
 function commandFor(entity) {
-  signalCommand(entity);
-  let command = queuedForLife(COMMANDS, entity);
+  const slot = inputsForWrite(entity);
+  if (slot.pending) return slot;
+  slot.pending = true;
+  const command = slot.command;
   if (!command) {
-    command = {
-      schemaVersion: PHYSICS_COMMAND_SCHEMA_VERSION,
-      control: null,
-      impulses: [],
-      torqueImpulses: [],
-      bodyResponse: null,
-    };
-    COMMANDS.set(entity, { life: entity.occupantGeneration, value: command });
-    return command;
+    slot.command = { schemaVersion: PHYSICS_COMMAND_SCHEMA_VERSION, control: null,
+      impulses: [], torqueImpulses: [], bodyResponse: null };
+  } else {
+    // Only touch arrays that actually carried impulses last turn.
+    while (command.impulses.length) VECTOR_POOL.push(command.impulses.pop());
+    while (command.torqueImpulses.length) VECTOR_POOL.push(command.torqueImpulses.pop());
+    command.control = command.bodyResponse = null;
   }
-  if (CONSUMED_COMMANDS.has(command)) {
-    // The physics owner finished reading the previous cycle's contents. Re-arm the retained
-    // record in place: arrays are emptied by length truncation and the queued vector objects
-    // return to the pool, so a held stale reference cannot shadow fresh writes.
-    CONSUMED_COMMANDS.delete(command);
-    for (let i = 0; i < command.impulses.length; i++) VECTOR_POOL.push(command.impulses[i]);
-    command.impulses.length = 0;
-    for (let i = 0; i < command.torqueImpulses.length; i++) VECTOR_POOL.push(command.torqueImpulses[i]);
-    command.torqueImpulses.length = 0;
-    command.control = null;
-    command.bodyResponse = null;
-  }
-  return command;
+  return slot;
 }
 
 function pooledVector3(source, evidence, forceProtected = false) {

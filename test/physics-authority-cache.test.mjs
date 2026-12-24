@@ -7,6 +7,9 @@ import {
   measureThrusterAuthority,
   resolvePhysicsBodySpec,
   syncDerivedPhysicsMass,
+  writePhysicsControl, writeOwnedPhysicsControl, cancelOwnedPhysicsControl, writePhysicsBodyResponse,
+  queuePhysicsImpulse, consumePhysicsCommand, queueProjectileContinuation, consumeProjectileContinuation,
+  watchSleepingCommands,
 } from '../src/core/physicsAuthority.js';
 
 function ship(overrides = {}) {
@@ -32,6 +35,41 @@ test('normalized physics bodies and resolved specs are identity-stable while unc
   const authority = measureThrusterAuthority(entity);
   assert.equal(measureThrusterAuthority(entity), authority,
     'unchanged body identity and revision must preserve measured thruster authority');
+});
+
+test('a native drain takes the exact control, impulses and bounce once, even after sleep and recycling', () => {
+  const entity = ship({ occupantGeneration: 1 });
+  const wakes = new Set(), native = {};
+  const turn = { velocity: { x: 23, z: -5 }, yaw: 0 };
+  watchSleepingCommands(entity, wakes);
+  const stale = writeOwnedPhysicsControl(entity);
+  writePhysicsControl(entity);
+  assert.equal(cancelOwnedPhysicsControl(entity, stale), false);
+  const receipt = writeOwnedPhysicsControl(entity, { mode: 'turn' });
+  queuePhysicsImpulse(entity, { x: 4 });
+  writePhysicsBodyResponse(entity, { massScale: 2 });
+  queueProjectileContinuation(entity, turn);
+  assert.ok(wakes.has(entity));
+  const cmd = consumePhysicsCommand(entity, native);
+  assert.equal(native.receipt, receipt);
+  assert.equal(cmd.control.mode, 'turn');
+  assert.equal(cmd.impulses[0].x, 4);
+  assert.equal(cmd.bodyResponse.massScale, 2);
+  assert.deepEqual(native.continuation.velocity, turn.velocity);
+  assert.equal(consumePhysicsCommand(entity, native), null);
+  assert.deepEqual(native, { continuation: null, receipt: null });
+  assert.equal(consumeProjectileContinuation(entity), null);
+  const cancelled = writeOwnedPhysicsControl(entity);
+  assert.equal(cancelOwnedPhysicsControl(entity, cancelled), true);
+  queueProjectileContinuation(entity, turn);
+  assert.equal(consumePhysicsCommand(entity), cmd);
+  assert.ok(!cmd.control && !cmd.bodyResponse && !cmd.impulses.length);
+  assert.deepEqual(consumeProjectileContinuation(entity).velocity, turn.velocity);
+  writeOwnedPhysicsControl(entity);
+  queueProjectileContinuation(entity, turn);
+  entity.occupantGeneration++;
+  assert.equal(consumePhysicsCommand(entity, native), null);
+  assert.deepEqual(native, { continuation: null, receipt: null });
 });
 
 test('body replacement and revision changes invalidate only the affected caches', () => {
