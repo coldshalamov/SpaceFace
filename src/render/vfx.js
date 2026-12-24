@@ -457,7 +457,6 @@ import {
   berthFloodPreset,
   createBerthSplatGeometry,
   createBerthSplatTexture,
-  selectBerthFixtures,
   StationBerthLightLayer,
   writeBerthSplatGeometry,
 } from './stationBerthLights.js';
@@ -1502,8 +1501,11 @@ function cuePart(record, start, count) {
   return part;
 }
 
-function publishCue(record, vertices, dirty, opacity) {
+function publishCue(record, vertices, dirty, opacity, recolor = true) {
   const { mesh, dynamicBufferOwner: owner } = record;
+  mesh.material.opacity = opacity;
+  mesh.visible = true;
+  if (!dirty && !recolor) return;
   if (owner && !owner.invalid) {
     if (dirty) markDynamicBufferItems(owner, 0, 0, vertices);
     markDynamicBufferItems(owner, 1, 0, vertices);
@@ -1512,8 +1514,6 @@ function publishCue(record, vertices, dirty, opacity) {
     if (dirty) mesh.geometry.attributes.position.needsUpdate = true;
     mesh.geometry.attributes.color.needsUpdate = true;
   }
-  mesh.material.opacity = opacity;
-  mesh.visible = true;
 }
 
 // Preserve the writer's exact hue, edge falloff and relative intensities.
@@ -2230,9 +2230,7 @@ export const vfx = {
     this._berthLayer = null;
     this._berthEnvelopes?.clear?.();
     this._berthEnvelopes = null;
-    this._berthFixtureReads = null;
     this._berthLitScratch = null;
-    this._berthRevision = null;
     disposeVfxRoot(this._salvageLamp && this._salvageLamp.mesh, disposeState);
 
     const planetSkim = this._planetSkim;
@@ -2798,7 +2796,6 @@ export const vfx = {
         this._combatContactVfx?.clear();
         this._emergentPayloads?.clear();
         this._berthLayer?.clear();
-        this._berthRevision = null;
         this._hideBerthSplat();
         if (this.state?.render) this.state.render.stationApron = null;
         this.releaseAllEffectLights();
@@ -8318,8 +8315,7 @@ export const vfx = {
         recolor = true;
       }
     }
-    if (recolor) publishCue(sz, sz.scratch.indexCount / 6 * 4, dirty, Math.min(.62, .5 * accessibility.flashOpacityScale));
-    else sz.mesh.material.opacity = Math.min(.62, .5 * accessibility.flashOpacityScale);
+    publishCue(sz, sz.scratch.indexCount / 6 * 4, dirty, Math.min(.62, .5 * accessibility.flashOpacityScale), recolor);
     return true;
   },
 
@@ -8421,14 +8417,12 @@ export const vfx = {
   // is held at a berth.
   // -------------------------------------------------------------------------
   _updateBerthLights() {
-    return this._syncStationBerthLights(frameClock(this.state).wallT,
-      resolveVfxAccessibilityProfile(this.state?.settings).flashOpacityScale);
+    return this._syncStationBerthLights(frameClock(this.state).wallT);
   },
 
   _berthSplat: null,
   _berthLayer: null,
   _berthEnvelopes: null,
-  _berthFixtureReads: null,
   _berthLastNow: 0,
   _berthLocalScratch: null,
 
@@ -8452,25 +8446,7 @@ export const vfx = {
     const pp = this._playerPos();
     layer.census(indexedTypeScan(this.state, 'stations'), t, pp);
     if (this.state.render) this.state.render.stationApron = layer.nearestApron(pp);
-    // A census can graft a new exterior onto the same entity. Keep the
-    // measured anchors until a root transform or the fixture set changes.
-    const fixtures = this._berthFixtureReads || (this._berthFixtureReads = []);
-    const revision = [];
-    let untracked = false;
-    for (const slot of layer.slots.values()) {
-      const root = slot.root;
-      root.updateWorldMatrix?.(true, false);
-      if (!root.matrixWorld) untracked = true;
-      else revision.push(root, slot.parts, slot.stationId, ...root.matrixWorld.elements);
-      for (const fixture of (slot.byBerth.size ? slot.byBerth.values() : slot.masts)) {
-        revision.push(fixture.node, fixture.berth, fixture.local?.x, fixture.local?.y, fixture.local?.z, fixture.mount);
-      }
-    }
-    const prev = this._berthRevision;
-    if (untracked || !prev || prev.length !== revision.length || revision.some((v, i) => v !== prev[i])) {
-      layer.readFixtures(fixtures);
-      this._berthRevision = revision;
-    }
+    const fixtures = layer.currentFixtures();
     const envelopes = this._berthEnvelopes || (this._berthEnvelopes = new Map());
     if (!this._scene) {
       this._hideBerthSplat();
@@ -8485,9 +8461,10 @@ export const vfx = {
       return false;
     }
     const accessibility = resolveVfxAccessibilityProfile(this.state.settings);
+    gain ??= accessibility.flashOpacityScale;
     const scratchLocal = this._berthLocalScratch || (this._berthLocalScratch = { x: 0, z: 0 });
     const pl = this._toLocalXZ(pp.x, pp.z, scratchLocal);
-    const selected = selectBerthFixtures(fixtures, pl.x, pl.z, BERTH_FLOOD_MAX_LIVE);
+    const selected = layer.nearestFixtures(pl.x, pl.z);
     let arrivalAge = Infinity;
     const arrival = this.state.render?.heliosArrival;
     if (arrival && arrival.enterEpoch === this.state.world?.enterSerial) {
@@ -8520,8 +8497,8 @@ export const vfx = {
       }
     }
 
-    const lit = this._berthLitScratch || (this._berthLitScratch = []);
-    lit.length = 0;
+    const pools = this._berthLitScratch ??= [];
+    pools.length = 0;
     // A fixed key/fill pairing keeps the same lamp dominant through a
     // flyby. Ease down under real pool pressure before ramping back up.
     const pool = sceneLightPool(this._scene);
@@ -8562,9 +8539,10 @@ export const vfx = {
       lamp.distance = preset.distance;
       lamp.intensity = peak * EVENT_LIGHT_GAIN;
       live += 1;
-      if (level > 0.02) {
+      if (level > 0.02 && fixture.poolRadius !== 0 && strength * gain *
+          (fixture.ownerClass === 'yard' || fixture.ownerClass === 'outlaw' ? .38 : 1) > .005) {
         fixture.level = strength;
-        lit.push(fixture);
+        pools.push(fixture);
       }
     }
 
@@ -8572,11 +8550,10 @@ export const vfx = {
     if (bs) {
       // Fixture nodes are already in the render frame. Compare against the
       // reprojected anchor so a shifted station root leaves the strip intact.
-      const pools = lit.filter(f => f.poolRadius !== 0 && f.level * gain *
-        (f.ownerClass === 'yard' || f.ownerClass === 'outlaw' ? .38 : 1) > .005);
       if (!pools.length) this._hideBerthSplat();
       else {
-        const fields = [];
+        const fields = bs.spareKey ??= [];
+        fields.length = 0;
         // Distance ties can flip during a rebase. Keep selected fixtures in stable strip order.
         pools.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
         const anchor = bs.mesh.position;
@@ -8586,13 +8563,22 @@ export const vfx = {
         if (Math.abs(anchor.x - x) > 1e-7 || Math.abs(anchor.z - z) > 1e-7) bs.key = null;
         const dirty = cueChanged(this, bs, fields, x, z, true);
         if (dirty) {
+          bs.spareKey = null; // cueChanged retained fields as the new key.
           writeBerthSplatGeometry(bs.scratch, pools.map(f => ({ ...f, level: 1,
             poolX: (f.poolX ?? f.x) - x, poolZ: (f.poolZ ?? f.z) - z })));
           bs.tint = bs.scratch.colors.slice(0, pools.length * 12);
           bs.mesh.geometry.setDrawRange(0, bs.scratch.indexCount);
         }
-        for (let i = 0; i < pools.length; i++) scaleTint(bs, i * 12, i * 12 + 12, pools[i].level * gain);
-        publishCue(bs, pools.length * 4, dirty, Math.min(.85, gain));
+        const levels = bs.levels ??= [];
+        let recolor = dirty;
+        for (let i = 0; i < pools.length; i++) {
+          const level = pools[i].level * gain;
+          if (!dirty && levels[i] === level) continue;
+          levels[i] = level;
+          scaleTint(bs, i * 12, i * 12 + 12, level);
+          recolor = true;
+        }
+        publishCue(bs, pools.length * 4, dirty, Math.min(.85, gain), recolor);
       }
     }
     return live > 0 || envelopes.size > 0;
