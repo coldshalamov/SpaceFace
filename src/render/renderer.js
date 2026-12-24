@@ -1457,8 +1457,7 @@ function clearRendererMeshLatches(state) {
  * bounded drain always spends the build budget on the nearest deadline first.
  */
 export function enqueueMissingMeshBuilds(entityList, meshes, queuedIds, queue, shouldQueue = null, isUrgent = null, urgencyOf = null) {
-  const it = enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, queue, shouldQueue, isUrgent, urgencyOf);
-  while (!it.next().done) { /* inline drain — identical order */ }
+  return finishRenderSteps(enqueueMissingMeshBuildsSteps(entityList, meshes, queuedIds, queue, shouldQueue, isUrgent, urgencyOf));
 }
 
 // Keep buckets local: a second build can run while this pass is parked.
@@ -1975,8 +1974,7 @@ export function reattachResidentGpuMeshes(owner) {
     owner.state?.render?.loadSession?.opening.requestMeshes?.();
     return 0;
   }
-  const it = reattachResidentGpuMeshesSteps(owner);
-  for (;;) { const step = it.next(); if (step.done) return step.value; }
+  return finishRenderSteps(reattachResidentGpuMeshesSteps(owner));
 }
 
 // Arm the stepped sweep for the paced pump instead of exhausting it inline —
@@ -2148,6 +2146,14 @@ const DESPAWN_DISPOSE_BUDGET_MS = 2;
 // drains the lane runs its bounded min-item slice anyway — same aging contract
 // the glTF compile drain and the depth arm already carry.
 const DESPAWN_DISPOSE_LEDGER_MAX_SKIPS = 2;
+
+// Keep one cursor through every yield. Restarting a chunked walk here can
+// spin on its first batch forever during synchronous recovery.
+function finishRenderSteps(iterator) {
+  let step;
+  do { step = iterator.next(); } while (!step.done);
+  return step.value;
+}
 
 // The sync twin a degraded drive falls back to can throw on the same pathology
 // that killed the stepped walk — it is the pre-Steps code, not new logic. Log
@@ -3200,7 +3206,7 @@ export function serviceRenderMeshResidency(owner, frameDt) {
         const it = reattachResidentGpuMeshesSteps(owner);
         it._remap = st.mode === 'loading' && st.sessionEntityIdRemap instanceof Map
           ? st.sessionEntityIdRemap : null;
-        for (;;) { if (it.next().done) break; }
+        finishRenderSteps(it);
       });
       const twinElapsed = now() - twinStart;
       if (twinElapsed > 0) noteForcedFrameSpend(twinElapsed);
@@ -3902,7 +3908,7 @@ function driveHoldExemptDegrade(owner, state, sliceMs) {
           owner._meshBuildQueue,
           evaluator,
           null, null);
-        for (;;) { if (kickDecodeRunwayAssetsSteps(owner, entities).next().done) break; }
+        finishRenderSteps(kickDecodeRunwayAssetsSteps(owner, entities));
         owner._holdExemptRepartition = true;
         return built;
       }, 0);
@@ -6232,7 +6238,6 @@ function disposeContactShadowPool(pool, scene, disposeGpu) {
   pool.mesh = null;
   pool.capacity = 0;
   pool.records?.clear?.();
-  pool.seen?.clear?.();
   pool.scene = null;
   return true;
 }
@@ -10156,12 +10161,7 @@ export const render = {
       captureLiveSectorCookStale: () => captureLiveSectorCookStale(),
       get openingCohort() { return openingCohort; },
     });
-    state.render.captureOpeningSubmissionPlan = () => {
-      const iterator = state.render.captureOpeningSubmissionPlanSteps();
-      let step = iterator.next();
-      while (!step.done) step = iterator.next();
-      return step.value;
-    };
+    state.render.captureOpeningSubmissionPlan = () => finishRenderSteps(state.render.captureOpeningSubmissionPlanSteps());
     // A context has just one program fence. The CPU/GPU resource tracker
     // still captures its own owners for publication and cancellation.
     const captureFlightTable = () => ({
@@ -16368,10 +16368,7 @@ export const render = {
   },
 
   _publishArrivalRoster(exactSectorId) {
-    const iterator = this._publishArrivalRosterSteps(exactSectorId);
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(this._publishArrivalRosterSteps(exactSectorId));
   },
 
   // Stepped twin: the roster census, the 24-mesh program census, and the
@@ -16450,10 +16447,7 @@ export const render = {
   },
 
   _reserveArrivalAsteroidCapacity(entities) {
-    const iterator = this._reserveArrivalAsteroidCapacitySteps(entities);
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(this._reserveArrivalAsteroidCapacitySteps(entities));
   },
 
   // Stepped twin: the field.rocks and entityList tallies yield per batchRows
@@ -17485,10 +17479,7 @@ export const render = {
   _pruneMotionTrackerRecords(presentationList) {
     const steps = typeof this._pruneMotionTrackerRecordsSteps === 'function'
       ? this._pruneMotionTrackerRecordsSteps : render._pruneMotionTrackerRecordsSteps;
-    const iterator = steps.call(this, presentationList);
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(steps.call(this, presentationList));
   },
 
   // Stepped twin: the claimed-set census loops and each registry prune land a
@@ -17553,10 +17544,7 @@ export const render = {
   _releaseDetachedBoundaryOwners() {
     const steps = typeof this._releaseDetachedBoundaryOwnersSteps === 'function'
       ? this._releaseDetachedBoundaryOwnersSteps : render._releaseDetachedBoundaryOwnersSteps;
-    const iterator = steps.call(this);
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(steps.call(this));
   },
 
   // Stepped twin: the claimed-set census segments and each owner teardown land
@@ -18092,11 +18080,7 @@ export const render = {
     // sync method still get the real staged body with their own fields.
     abandonResidencyPoll(this);
     abandonReconcile(this);
-    const it = render._reconcileMeshesSteps.call(this, options);
-    for (;;) {
-      const step = it.next();
-      if (step.done) return step.value;
-    }
+    return finishRenderSteps(render._reconcileMeshesSteps.call(this, options));
   },
 
   *_reconcileMeshesSteps(options = {}) {
@@ -18158,7 +18142,7 @@ export const render = {
     // and verdicts to one atomic pass. Module-bound lookup so fixture owners
     // without the staged twin still execute the real body.
     abandonResidencyPoll(this);
-    for (const _ of render._reconcileMeshResidencySteps.call(this)) { /* inline */ }
+    finishRenderSteps(render._reconcileMeshResidencySteps.call(this));
     return this._meshResidencySweep;
   },
 
@@ -18265,10 +18249,7 @@ export const render = {
    * non-exempt slips through the hold.
    */
   _drainProtectedFirstFlightBuilds(skipSweptDiscovery = false) {
-    const iterator = this._drainProtectedFirstFlightBuildsSteps(skipSweptDiscovery);
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(this._drainProtectedFirstFlightBuildsSteps(skipSweptDiscovery));
   },
 
   // Stepped twin: the repartition eval yields per 256 tail rows and the budgeted
@@ -18337,9 +18318,7 @@ export const render = {
     const iterator = steps.call(this, buildBudget, options);
     this._drainBuildSeen = 0;
     try {
-      let step = iterator.next();
-      while (!step.done) step = iterator.next();
-      return step.value;
+      return finishRenderSteps(iterator);
     } catch (drainError) {
       // Row builds are already quarantined per-row (_meshBuildLastError /
       // _noMesh); a throw here is the generator skeleton itself — letting it
@@ -19854,10 +19833,8 @@ export const render = {
     // Drive belt: a machinery-level fault outside the row quarantine (query
     // mint, drains, publish tail) must not reach the presented-frame caller —
     // the last-painted picture stands instead of a PRESENTATION STALLED.
-    let step;
     try {
-      step = iter.next();
-      while (!step.done) step = iter.next();
+      return finishRenderSteps(iter);
     } catch (syncError) {
       closeCookStepsIter(iter);
       const epoch = serviceFaultEpoch(this.state);
@@ -19870,7 +19847,6 @@ export const render = {
       }
       return undefined;
     }
-    return step.value;
   },
 
   // Stepped twin: same pass, yields at 128-row strides inside the two counted
@@ -21044,10 +21020,7 @@ export const render = {
    * the final activity/visibility decision, and refreshes matrices for exact camera admission.
    */
   _publishOpeningFirstPicture() {
-    const iter = this._publishOpeningFirstPictureSteps();
-    let step = iter.next();
-    while (!step.done) step = iter.next();
-    return step.value;
+    return finishRenderSteps(this._publishOpeningFirstPictureSteps());
   },
 
 
@@ -21185,10 +21158,7 @@ export const render = {
   },
 
   _openingFirstPictureUpgradePromises() {
-    const iterator = this._openingFirstPictureUpgradePromisesSteps();
-    let step = iterator.next();
-    while (!step.done) step = iterator.next();
-    return step.value;
+    return finishRenderSteps(this._openingFirstPictureUpgradePromisesSteps());
   },
 
   // Only unresolved boundaries need the light's view of their attachment.
