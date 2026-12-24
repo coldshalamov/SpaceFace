@@ -52,3 +52,37 @@ test('shared and recycled transfers bracket the same four ticks through bursts, 
   step(21, true);
   assert.equal(b.bracket(0).slotA.tick, 21);
 });
+
+test('compact transfers align variable recipes and acquisition data before rows and shots', () => {
+  const ship = { id: 7, pos: { x: 0, z: 0 } };
+  const state = { entities: new Map([[7, ship]]) };
+  const recipes = [null, Uint8Array.of(31), Uint8Array.of(81, 82, 83, 84, 85, 86, 87, 88, 89)];
+  const writer = createRenderTableWriter(createRenderTable({ transfer: true, capacity: 1 }), {
+    actors: {
+      begin() {}, writeActor() { return true; }, confirmPublication() {},
+      playerRecipe() { return { playerRecipeKey: 1, playerRecipeBytes: recipes[state.tick] }; },
+    },
+    acquisition({ tick }, views) {
+      views.acquisition.fill(tick, 0, 3);
+      return { acquisitionLength: 3 };
+    },
+    groups: { projectiles({ tick }, view) { view.rows[0] = 100 + tick; return { rowCount: 1 }; } },
+  });
+  for (const tick of [1, 2]) {
+    state.tick = ship.pos.x = tick;
+    writer.writeTick(state, tick, tick * SIM_DT, 0, null, null, null, { epoch: 1 });
+  }
+  const reader = createRenderTableReader(null, { transfer: true });
+  const buffer = writer.takeTransfer();
+  assert.ok(buffer.byteLength < 8192, 'both frames fit inside one former blob reservation');
+  assert.equal(reader.acceptTransfer(buffer.slice(0, 128)), false);
+  assert.equal(reader.acceptTransfer(buffer), true);
+  new Uint8Array(buffer).fill(0);
+  const { slotA, slotB } = reader.bracket(1.5 * SIM_DT);
+  for (const slot of [slotA, slotB]) {
+    assert.deepEqual(slot.combat.playerRecipeBytes, recipes[slot.tick]);
+    assert.deepEqual(slot.combat.acquisitionBytes, new Uint8Array(3).fill(slot.tick));
+    assert.equal(slot.rows[slot.combat.layout.X], slot.tick);
+    assert.equal(slot.projectiles[0], 100 + slot.tick);
+  }
+});

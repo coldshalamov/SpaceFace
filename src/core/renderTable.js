@@ -226,6 +226,16 @@ const S_DEADLINE_MS = S_RATE + 1;
 const S_BYTES = S_DEADLINE_MS + 1;
 const BLOB_BYTES = 4096;
 const SLOT_HEADER_F64 = S_BYTES + BLOB_BYTES * 2 / 8;
+
+// Shared slots reserve both blobs for random access. Private transfers pack
+// just their live prefixes, each aligned so rows can still copy in one set.
+// A negative link -(next + 1) distinguishes these from fixed-header packets.
+function packedHeaderSize(data, base) {
+  return data[base + S_COMBAT] > 0
+    ? S_BYTES + Math.ceil(data[base + S_RECIPE_LENGTH] / 8) + Math.ceil(data[base + S_ACQUISITION_LENGTH] / 8)
+    : S_BYTES;
+}
+
 const BEAMS_F64 = RENDER_BEAM_CAPACITY * RENDER_BEAM_STRIDE;
 const TETHER_F64 = RENDER_TETHER_CAPACITY * RENDER_TETHER_STRIDE;
 const PROJECTILES_F64 = RENDER_PROJECTILE_CAPACITY * RENDER_PROJECTILE_STRIDE;
@@ -418,11 +428,9 @@ export function createRenderTableWriter(descriptor, options = {}) {
       },
     });
   }
-  // Membership of the last published roster (ids + generations), private to the writer.
-  let prevIds = new Float64Array(0);
-  let prevGens = new Float64Array(0);
-  let prevOccupants = new Float64Array(0);
-  let prevArchetypes = new Float64Array(0);
+  // The writer owns the ring. Until this next slot is complete the previous
+  // one already holds the ordered id, life and archetype for each body.
+  let previousRows = 0;
   let prevCount = -1;
   let membership = 0;
   let epochPending = tableWasWritten(header, slots, slotCount, stride);
@@ -444,66 +452,42 @@ export function createRenderTableWriter(descriptor, options = {}) {
     return bit;
   }
 
-  /**
-   * Fill the combat groups of one slot; returns { bits, projectileOver }.
-   * Requested counts raise the saved maxima even when they overflow a cap, so
-   * an expansion candidate can be sized before it is activated.
-   */
+  // Every group reports the true request so a held frame can size its
+  // replacement. Only projectiles have a usable prefix for sealed restores.
+  const groups = [
+    ['beams', table.beamCapacity, 'maxBeams', S_BEAM_COUNT, H_BEAM_DROPS, RENDER_GROUP_OVERFLOW.BEAMS],
+    ['tether', table.tetherCapacity, 'maxTether', S_TETHER_COUNT, H_TETHER_DROPS, RENDER_GROUP_OVERFLOW.TETHER],
+    ['projectiles', table.projectileCapacity, 'maxProjectiles', S_PROJECTILE_COUNT, H_PROJECTILE_DROPS, RENDER_GROUP_OVERFLOW.PROJECTILES],
+  ];
   function writeGroups(state, slot, base) {
-    let bits = 0;
-    let beams = 0;
-    let tether = 0;
-    let projectiles = 0;
-    let projectileOver = false;
-    if (groupFill) {
-      const views = groupViews[slot];
-      if (groupFill.beams) {
+    const views = groupViews[slot];
+    let bits = 0, projectileOver = false;
+    for (let i = 0; i < groups.length; i++) {
+      const [key, capacity, maximum, countAt, drops, bit] = groups[i];
+      let count = 0;
+      if (groupFill?.[key]) {
         try {
-          const n = groupFill.beams(state, views.beams);
-          if (Number.isFinite(n) && n > stats.maxBeams) stats.maxBeams = n;
-          if (n > table.beamCapacity) bits |= dropGroup(H_BEAM_DROPS, RENDER_GROUP_OVERFLOW.BEAMS);
-          else beams = n > 0 ? n : 0;
+          const n = key === 'projectiles' ? groupFill.projectiles(state, views.projectiles).rowCount
+            : key === 'tether' ? groupFill.tether(state, views.tether, 0) : groupFill.beams(state, views.beams);
+          if (Number.isFinite(n) && n > stats[maximum]) stats[maximum] = n;
+          if (n > capacity) {
+            if (key === 'projectiles') {
+              projectileOver = true;
+              count = capacity;
+            }
+            bits |= dropGroup(drops, key === 'projectiles' ? 0 : bit);
+          } else if (n > 0) count = n;
         } catch {
-          stats.groupErrors++; bits |= dropGroup(H_BEAM_DROPS, RENDER_GROUP_OVERFLOW.BEAMS);
-          // A throw hides the true count: raise the saved maximum past the cap so
-          // the expansion candidate is strictly larger, never the same size again.
-          if (stats.maxBeams <= table.beamCapacity) stats.maxBeams = table.beamCapacity + 1;
+          stats.groupErrors++;
+          bits |= dropGroup(drops, bit);
+          // A throw hides the real count. Require a larger candidate.
+          if (stats[maximum] <= capacity) stats[maximum] = capacity + 1;
         }
       }
-      if (groupFill.tether) {
-        try {
-          const n = groupFill.tether(state, views.tether, 0);
-          if (Number.isFinite(n) && n > stats.maxTether) stats.maxTether = n;
-          if (n > table.tetherCapacity) bits |= dropGroup(H_TETHER_DROPS, RENDER_GROUP_OVERFLOW.TETHER);
-          else tether = n > 0 ? n : 0;
-        } catch {
-          stats.groupErrors++; bits |= dropGroup(H_TETHER_DROPS, RENDER_GROUP_OVERFLOW.TETHER);
-          if (stats.maxTether <= table.tetherCapacity) stats.maxTether = table.tetherCapacity + 1;
-        }
-      }
-      if (groupFill.projectiles) {
-        try {
-          const n = groupFill.projectiles(state, views.projectiles).rowCount;
-          if (Number.isFinite(n) && n > stats.maxProjectiles) stats.maxProjectiles = n;
-          if (n > table.projectileCapacity) {
-            dropGroup(H_PROJECTILE_DROPS, 0);
-            projectileOver = true;
-            projectiles = table.projectileCapacity;
-          } else projectiles = n > 0 ? n : 0;
-        } catch {
-          stats.groupErrors++; bits |= dropGroup(H_PROJECTILE_DROPS, RENDER_GROUP_OVERFLOW.PROJECTILES);
-          if (stats.maxProjectiles <= table.projectileCapacity) stats.maxProjectiles = table.projectileCapacity + 1;
-        }
-      }
+      slots[base + countAt] = stats[key] = count;
     }
-    slots[base + S_BEAM_COUNT] = beams;
-    slots[base + S_TETHER_COUNT] = tether;
-    slots[base + S_PROJECTILE_COUNT] = projectiles;
     slots[base + S_GROUP_OVERFLOW] = bits;
-    stats.beams = beams;
-    stats.tether = tether;
-    stats.projectiles = projectiles;
-    return { bits, projectileOver };
+    return bits !== 0 || projectileOver;
   }
 
   function bumpEpoch() {
@@ -664,12 +648,6 @@ export function createRenderTableWriter(descriptor, options = {}) {
       const live = roster && typeof state.entities?.get === 'function' ? state.entities : null;
       const list = restore ? restoredLives(state)
         : roster || (state.entities instanceof Map ? state.entities.values() : (state.entityList || []));
-      if (prevIds.length < capacity && prevCount < 0) {
-        prevIds = new Float64Array(capacity);
-        prevGens = new Float64Array(capacity);
-        prevOccupants = new Float64Array(capacity);
-        prevArchetypes = new Float64Array(capacity);
-      }
       for (const e of list) {
         if (!e || !Number.isSafeInteger(e.id) || e.id <= 0 || (live && live.get(e.id) !== e)) continue;
         if (include && !include(e)) continue;
@@ -688,25 +666,27 @@ export function createRenderTableWriter(descriptor, options = {}) {
         if (untracked && !represented) continue;
         options.vitals?.visit(state, e);
         const occupant = slots[offset + RENDER_ROW.OCCUPANT];
-        if (!changed && (count >= prevCount || prevIds[count] !== e.id || prevGens[count] !== generation
-          || prevOccupants[count] !== occupant || prevArchetypes[count] !== archetype)) changed = true;
-        prevOccupants[count] = occupant;
-        prevIds[count] = e.id;
-        prevGens[count] = generation;
-        prevArchetypes[count] = archetype;
+        if (!changed) {
+          const prior = previousRows + count * RENDER_ROW_STRIDE;
+          changed = count >= prevCount || slots[prior] !== e.id
+            || slots[prior + RENDER_ROW.GENERATION] !== generation
+            || slots[prior + RENDER_ROW.OCCUPANT] !== occupant
+            || slots[prior + RENDER_ROW.ARCHETYPE] !== archetype;
+        }
         count++;
       }
       if (count !== prevCount) changed = true;
       if (changed) membership = (membership + 1) & INT32_MAX;
+      previousRows = rowBase;
       prevCount = count;
       if (count + dropped > stats.maxRows) stats.maxRows = count + dropped;
-      const groupOutcome = writeGroups(state, slot, base);
+      const groupOverflow = writeGroups(state, slot, base);
       // Essential overflow (partial roster, a whole dropped beam/tether group, or
       // projectiles past the cap) holds the accepted frame: this slot is never
       // released as newest, so poses/vitals/shots/beams/lines stay the last good
       // adjacent pair until a larger candidate descriptor rebuilds completely.
       // A sealed restore picture is exempt: it names the player first by design.
-      heldTick = !restore && (dropped > 0 || groupOutcome.bits !== 0 || groupOutcome.projectileOver);
+      heldTick = !restore && (dropped > 0 || groupOverflow);
       slots[base + S_TICK] = tickN;
       slots[base + S_SIM_TIME] = finiteOr(simTime, finiteOr(state.simTime));
       slots[base + S_DEADLINE_MS] = finiteOr(deadlineMs);
@@ -792,18 +772,26 @@ export function createRenderTableWriter(descriptor, options = {}) {
   }
 
   function packedSize(base) {
-    return SLOT_HEADER_F64 + slots[base + S_ROW_COUNT] * RENDER_ROW_STRIDE
+    return packedHeaderSize(slots, base) + slots[base + S_ROW_COUNT] * RENDER_ROW_STRIDE
       + slots[base + S_BEAM_COUNT] * RENDER_BEAM_STRIDE
       + slots[base + S_TETHER_COUNT] * RENDER_TETHER_STRIDE
       + slots[base + S_PROJECTILE_COUNT] * RENDER_PROJECTILE_STRIDE;
   }
 
   function packSlot(data, offset, base) {
-    const bodies = SLOT_HEADER_F64 + slots[base + S_ROW_COUNT] * RENDER_ROW_STRIDE;
+    const header = packedHeaderSize(slots, base);
+    const prefix = S_BYTES + (slots[base + S_COMBAT] > 0 ? Math.ceil(slots[base + S_RECIPE_LENGTH] / 8) : 0);
+    data.set(slots.subarray(base, base + prefix), offset);
+    if (header > prefix) {
+      const start = base + S_BYTES + BLOB_BYTES / 8;
+      data.set(slots.subarray(start, start + header - prefix), offset + prefix);
+    }
+    offset += header;
+    const bodies = slots[base + S_ROW_COUNT] * RENDER_ROW_STRIDE;
     const beams = slots[base + S_BEAM_COUNT] * RENDER_BEAM_STRIDE;
     const tether = slots[base + S_TETHER_COUNT] * RENDER_TETHER_STRIDE;
     const shots = slots[base + S_PROJECTILE_COUNT] * RENDER_PROJECTILE_STRIDE;
-    data.set(slots.subarray(base, base + bodies), offset);
+    data.set(slots.subarray(base + SLOT_HEADER_F64, base + SLOT_HEADER_F64 + bodies), offset);
     const groups = base + SLOT_HEADER_F64 + capacity * RENDER_ROW_STRIDE;
     offset += bodies;
     if (beams) data.set(slots.subarray(groups, groups + beams), offset);
@@ -849,14 +837,14 @@ export function createRenderTableWriter(descriptor, options = {}) {
         cells += packedSize(at);
       }
       const bytes = cells * 8;
-      const buffer = recycled?.byteLength >= bytes ? recycled : new ArrayBuffer(Math.ceil(bytes / 16384) * 16384);
+      const buffer = recycled?.byteLength >= bytes ? recycled : new ArrayBuffer(Math.ceil(bytes / 4096) * 4096);
       const data = new Float64Array(buffer);
       let offset = 0;
       for (let i = 0; i < count; i++) {
         const at = transferBases[i];
         packSlot(data, offset, at);
         const next = offset + packedSize(at);
-        data[offset + S_TRANSFER_PREVIOUS] = next < cells ? next : 0;
+        data[offset + S_TRANSFER_PREVIOUS] = next < cells ? -next - 1 : -1;
         offset = next;
       }
       lastTransferred = publish;
@@ -1048,7 +1036,9 @@ export function createRenderTableReader(descriptor, options = {}) {
     const rowCount = Math.max(0, Math.min(slots[base + S_ROW_COUNT] | 0, table.capacity));
     const n = rowCount * RENDER_ROW_STRIDE;
     if (entry.rows.length < n) entry.rows = new Float64Array(Math.max(n, entry.rows.length * 2));
-    entry.rows.set(slots.subarray(base + SLOT_HEADER_F64, base + SLOT_HEADER_F64 + n));
+    const compact = packed && slots[base + S_TRANSFER_PREVIOUS] < 0;
+    const rowBase = base + (compact ? packedHeaderSize(slots, base) : SLOT_HEADER_F64);
+    entry.rows.set(slots.subarray(rowBase, rowBase + n));
     entry.tick = slots[base + S_TICK];
     entry.simTime = slots[base + S_SIM_TIME];
     entry.rate = slots[base + S_RATE];
@@ -1072,7 +1062,7 @@ export function createRenderTableReader(descriptor, options = {}) {
     for (let k = 0; k < RENDER_PLAYER_FIELDS.length; k++) {
       entry.player[RENDER_PLAYER_FIELDS[k]] = slots[base + S_PLAYER_BASE + k];
     }
-    const groupBase = base + SLOT_HEADER_F64 + (packed ? rowCount : table.capacity) * RENDER_ROW_STRIDE;
+    const groupBase = rowBase + (packed ? rowCount : table.capacity) * RENDER_ROW_STRIDE;
     entry.groupOverflow = slots[base + S_GROUP_OVERFLOW] | 0;
     entry.beamCount = Math.max(0, Math.min(slots[base + S_BEAM_COUNT] | 0, table.beamCapacity));
     entry.tetherCount = Math.max(0, Math.min(slots[base + S_TETHER_COUNT] | 0, table.tetherCapacity));
@@ -1099,7 +1089,10 @@ export function createRenderTableReader(descriptor, options = {}) {
       frame.playerRecipeBytes = length ? new Uint8Array(slots.buffer, bytes, length).slice() : null;
       const size = Math.min(BLOB_BYTES, Math.max(0, slots[base + S_ACQUISITION_LENGTH] | 0));
       frame.acquisitionBytes = size ? entry.acquisition.subarray(0, size) : null;
-      if (size) frame.acquisitionBytes.set(new Uint8Array(slots.buffer, bytes + BLOB_BYTES, size));
+      if (size) {
+        const offset = bytes + (compact ? Math.ceil(length / 8) * 8 : BLOB_BYTES);
+        frame.acquisitionBytes.set(new Uint8Array(slots.buffer, offset, size));
+      }
       frame.acquisitionRevision = slots[base + S_ACQUISITION_REV];
       frame.acquisitionSourceGeneration = slots[base + S_ACQUISITION_SRC];
       entry.combat = frame;
@@ -1116,7 +1109,13 @@ export function createRenderTableReader(descriptor, options = {}) {
     const tether = data[offset + S_TETHER_COUNT], shots = data[offset + S_PROJECTILE_COUNT];
     if (!validCount(rows, table.capacity) || !validCount(beams, table.beamCapacity)
         || !validCount(tether, table.tetherCapacity) || !validCount(shots, table.projectileCapacity)) return 0;
-    const end = offset + SLOT_HEADER_F64 + rows * RENDER_ROW_STRIDE + beams * RENDER_BEAM_STRIDE
+    const link = data[offset + S_TRANSFER_PREVIOUS];
+    if (!Number.isSafeInteger(link)) return 0;
+    if (link < 0 && data[offset + S_COMBAT] > 0
+      && (!validCount(data[offset + S_RECIPE_LENGTH], BLOB_BYTES)
+        || !validCount(data[offset + S_ACQUISITION_LENGTH], BLOB_BYTES))) return 0;
+    const header = link < 0 ? packedHeaderSize(data, offset) : SLOT_HEADER_F64;
+    const end = offset + header + rows * RENDER_ROW_STRIDE + beams * RENDER_BEAM_STRIDE
       + tether * RENDER_TETHER_STRIDE + shots * RENDER_PROJECTILE_STRIDE;
     return end <= data.length ? end : 0;
   }
@@ -1134,7 +1133,8 @@ export function createRenderTableReader(descriptor, options = {}) {
       const end = validTransfer(data, offset);
       if (!end || count === HISTORY_TICKS || data[offset + S_PUBLISH] !== ((publish - count) & PUBLISH_MASK)) return false;
       candidates[count++] = offset;
-      offset = data[offset + S_TRANSFER_PREVIOUS];
+      const link = data[offset + S_TRANSFER_PREVIOUS];
+      offset = link < 0 ? -link - 1 : link;
       if (offset !== 0 && offset !== end) return false;
     } while (offset);
     for (let i = 0; i < count; i++) {
