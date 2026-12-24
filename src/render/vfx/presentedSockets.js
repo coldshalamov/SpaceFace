@@ -10,6 +10,8 @@
 
 import { indexedShipLikeScan, indexedShipLikeOrEntitiesScan } from '../../world/livingWorldViews.js';
 import { getEngineProfileBase } from '../vfxProfiles.js';
+import { isCeresWorkfleetPropulsion } from '../ceresWorkfleetVisuals.js';
+import { TABLE_TRAIL_TIER } from '../tabletopPolicy.js';
 import { resolvePropulsionProfile } from '../../core/flight/propulsionCatalog.js';
 import { projectHullSocket } from '../instanceLayer/poseOffsets.js';
 import {
@@ -18,6 +20,7 @@ import {
 } from '../thruster/bodySockets.js';
 
 const PLUME_SOCKET_CAPACITY = 4;
+const COLD_DRIVE = Object.freeze({ drive: 0, throttle: 0, speed: 0, boost: 0, reverse: 0, retroOnly: false });
 const RCS_ROLE_KEYS = Object.freeze([
   BODY_SOCKET_ROLES.RCS_BOW_PORT,
   BODY_SOCKET_ROLES.RCS_BOW_STARBOARD,
@@ -81,7 +84,11 @@ function newRow(host) {
     radius: 0,
     throttle: 0,
     driveValue: 0,
-    drive: {
+    trailTier: null,
+    propulsionVisible: undefined,
+    drive: null,
+    driveScratch: {
+      pull: { active: false, pullX: 0, pullZ: 0, strength: 0, source: 'none' },
       fightingPull: false, drive: 0, throttle: 0, speed: 0, speedDrive: 0, boost: 0,
       cruise: 0, reverse: 0, retroOnly: false, brake: 0, simTime: 0, hullFrac: 1,
       paceStretch: 1, trailScale: 1, dashFired: false,
@@ -119,6 +126,7 @@ export function createPresentedSockets() {
     anyThrusting: false,
     anyTrailWork: false,
     anyPlayerShip: false,
+    damagedHulls: [],
     damageRows: [],
     damageCount: 0,
     builds: 0,
@@ -129,6 +137,7 @@ export function createPresentedSockets() {
       table.anyThrusting = false;
       table.anyTrailWork = false;
       table.anyPlayerShip = false;
+      table.damagedHulls.length = 0;
       table.damageRows.length = 0;
       table.damageCount = 0;
       for (const row of byId.values()) {
@@ -316,7 +325,8 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
   const rows = table.rows;
   const buildSerial = table.builds;
   let membershipChanged = false;
-  rows.length = 0;
+  const context = host._inVfxFrame && host._trailContextScratch ? host._trailContext() : null;
+  let count = 0, damaged = 0;
 
   const list = state.entityList ? indexedShipLikeScan(state) : indexedShipLikeOrEntitiesScan(state);
   for (const e of list) {
@@ -324,7 +334,10 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
     const id = e.id != null ? e.id : null;
     if (id == null) continue;
     const life = e.occupantGeneration ?? 0;
-    let row = table.byId.get(id);
+    // Reuse the ordered prefix when membership is stable. The map remains
+    // authoritative for a displaced row, a birth or a reordering.
+    let row = rows[count];
+    if (row?.id !== id) row = table.byId.get(id);
     if (!row) {
       row = table.spare.pop() || newRow(host);
       row.id = id;
@@ -334,7 +347,6 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
     if (row.entity !== e || row.life !== life) {
       row.entity = e;
       row.life = life;
-      row.damage.length = 0;
       row.look = null;
       membershipChanged = true;
     }
@@ -347,7 +359,23 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
     row.z = e.pos && Number.isFinite(e.pos.z) ? e.pos.z : 0;
     row.rot = Number.isFinite(e.rot) ? e.rot : 0;
     row.radius = Number.isFinite(e.radius) ? e.radius : 0;
-    const drive = host._engineDriveFor(e, row.drive);
+    rows[count++] = row;
+    row.damaged = !!(e.hullMax && Number.isFinite(e.hull) && e.hull < e.hullMax);
+    if (row.damaged) table.damagedHulls[damaged++] = row;
+    row.propulsionVisible = undefined;
+    row.trailTier = context ? host._trailTierFor(e, context) : null;
+    // Keep the damage and lifetime row even when there is no propulsion
+    // consumer. A mounted off-table hull can still cast engine wash. A
+    // pending dash must be consumed in the same order as a normal frame.
+    if (row.trailTier === TABLE_TRAIL_TIER.SKIP && !e.mesh && !host._plumeDashPending) {
+      row.drive = COLD_DRIVE;
+      row.throttle = row.driveValue = 0;
+      row.activity = row.trailWork = false;
+      row.propulsionVisible = false;
+      row.look = row.profileId = row.engineHex = null;
+      continue;
+    }
+    const drive = host._engineDriveFor(e, row.driveScratch);
     row.drive = drive;
     row.driveValue = drive.drive || 0;
     row.throttle = drive.throttle || 0;
@@ -372,28 +400,29 @@ export function buildPresentedSockets(table, host, state, dt = 0) {
         || (actuators && (actuators.main || 0) > 0.03)) activity = true;
     }
     row.activity = activity;
-    row.damaged = !!(e.hullMax && Number.isFinite(e.hull) && e.hull < e.hullMax);
     const braking = !!(drive.retroOnly || (drive.reverse || 0) > 0.05);
     row.trailWork = drive.drive >= 0.055 || braking
       || (row.damaged && e.hullMax > 0 && Number.isFinite(e.hull));
-    table.anyThrusting = table.anyThrusting || activity;
+    if (!table.anyThrusting && activity && !isCeresWorkfleetPropulsion(e)) table.anyThrusting = true;
     table.anyTrailWork = table.anyTrailWork || row.trailWork;
     if (row.player) table.anyPlayerShip = true;
-
-    rows.push(row);
   }
-  table.count = rows.length;
+  table.count = rows.length = count;
+  table.damagedHulls.length = damaged;
 
-  // Retire rows that were not live this frame. Their objects stay in the pool for reuse.
-  for (const [id, row] of table.byId) {
-    if (row.seen === buildSerial) continue;
-    row.alive = false;
-    row.entity = null;
-    row.look = null;
-    row.damage.length = 0;
-    table.byId.delete(id);
-    table.spare.push(row);
-    membershipChanged = true;
+  // The map contains the union of the previous and current unique ids.
+  // Only a retirement can leave it larger than the dense live prefix.
+  if (table.byId.size > count) {
+    for (const row of table.byId.values()) {
+      if (row.seen === buildSerial) continue;
+      row.alive = false;
+      row.entity = null;
+      row.look = null;
+      row.damage.length = 0;
+      table.byId.delete(row.id);
+      table.spare.push(row);
+      membershipChanged = true;
+    }
   }
   if (membershipChanged) table.memberEpoch++;
 

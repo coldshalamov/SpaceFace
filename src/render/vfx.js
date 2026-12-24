@@ -1309,36 +1309,6 @@ function hasFittedSubsystem(subsystems) {
   return false;
 }
 
-// One drive row per hull per drawn frame (vfx._engineDriveFor). Trails, the plume fleet, the
-// engine wash, ribbons and the feel puffs all read a hull's drive in the same frame; they share
-// this row instead of re-deriving it from the flight frame five times over.
-function newEngineDriveRow() {
-  return {
-    frame: 0, fightingPull: false, drive: 0, throttle: 0, speed: 0, speedDrive: 0, boost: 0,
-    cruise: 0, reverse: 0, retroOnly: false, brake: 0, simTime: 0, hullFrac: 1,
-    paceStretch: 1, trailScale: 1,
-  };
-}
-
-function copyEngineDriveRow(src, dst) {
-  dst.fightingPull = src.fightingPull;
-  dst.drive = src.drive;
-  dst.throttle = src.throttle;
-  dst.speed = src.speed;
-  dst.speedDrive = src.speedDrive;
-  dst.boost = src.boost;
-  dst.cruise = src.cruise;
-  dst.reverse = src.reverse;
-  dst.retroOnly = src.retroOnly;
-  dst.brake = src.brake;
-  dst.simTime = src.simTime;
-  dst.hullFrac = src.hullFrac;
-  dst.driveSubsystem = src.driveSubsystem;
-  dst.paceStretch = src.paceStretch;
-  dst.trailScale = src.trailScale;
-  return dst;
-}
-
 function emptyTrailBudgetDiag() {
   return {
     trailCandidates: 0,
@@ -1689,7 +1659,6 @@ export const vfx = {
     this._ambientFixtureClock = 0;
     this._subs = [];
     this._presentedSockets = createPresentedSockets();
-    this._presentedDamageRows = [];
     this._damageVentingTimer = 0;
     this._inVfxFrame = false;
     this._trailCacheDirty = true;
@@ -2401,7 +2370,6 @@ export const vfx = {
     this._statusAttachedCd?.clear?.();
     this._presentedSockets?.clear?.();
     this._presentedSockets = null;
-    this._presentedDamageRows = null;
     this._spr = null;
     this._doctrineTells = null;
     this._stationSideEventSlots = null;
@@ -3996,23 +3964,20 @@ export const vfx = {
     }
     this._damageVentingTimer = (this._damageVentingTimer || 0) + dt;
     if (this._damageVentingTimer < 0.14) {
-      this._presentedDamageRows.length = 0;
       table.damageRows.length = 0;
       table.damageCount = 0;
       return;
     }
     this._damageVentingTimer = 0;
     const rows = this._damagedPortVfx.collect(this.state, this._damagedPortVfxRows);
-    this._presentedDamageRows.length = 0;
+    table.damageRows.length = 0;
     for (let i = 0; i < rows.length; i++) {
       const entry = rows[i];
       const shipRow = table.byId.get(entry.entityId);
       if (!shipRow || !shipRow.alive || !shipRow.entity || shipRow.entity.alive === false) continue;
       shipRow.damage.push(entry);
-      this._presentedDamageRows.push(entry);
+      table.damageRows.push(entry);
     }
-    table.damageRows.length = 0;
-    for (let i = 0; i < this._presentedDamageRows.length; i++) table.damageRows.push(this._presentedDamageRows[i]);
     table.damageCount = table.damageRows.length;
   },
 
@@ -9409,7 +9374,7 @@ export const vfx = {
         || !e.pos || !Number.isFinite(e.pos.x) || !Number.isFinite(e.pos.z)) continue;
       if (e.id === state.playerId) {
         if ((state.ui && state.ui.docked === true) || e.flags?.docked) continue;
-      } else if (e.flags?.docked || !npcPropulsionVisible(state, e, this._scene)) continue;
+      } else if (e.flags?.docked || !(row.propulsionVisible ??= npcPropulsionVisible(state, e, this._scene))) continue;
       const drive = row.driveValue;
       if (!(drive > 0.3)) continue; // below the resolver's own floor: skip the surface walk too
       drives[candidates.length] = drive;
@@ -11738,14 +11703,11 @@ export const vfx = {
     const wakeRegistry = this._wakeRegistry;
     if (wakeRegistry) this._npcJobGenAtFrameStart = this._npcJobSignatureGen;
     beginPresentedAnchorFrame();
-    // Opens this frame's shared hull drive rows (_engineDriveFor); closed again before the draw.
-    this._driveFrame = this._driveFrameSeq = (this._driveFrameSeq | 0) + 1;
     this._inVfxFrame = true;
     try {
       this._updateFrame(frameDt);
     } finally {
       this._inVfxFrame = false;
-      this._driveFrame = 0;
       endPresentedAnchorFrame();
     }
     // Lean: post-frame updaters (the npc-job live intake) — every frame, held frames included,
@@ -11889,13 +11851,7 @@ export const vfx = {
     this._syncCryoPlumeLight();
     // Telekinesis presentation: one property read while idle; outside the wake registry because it
     // owns its own idle latch and must also zero the slow-time grey when the mode changes.
-    const pinStakesBefore = this._powerFx?.activeStakes?.size || 0;
     this._updatePowerFx(dt);
-    // A pin stake strains the pinned hull's drive (pinEngineDrive): when stakes exist, the drive
-    // rows read after this point are derived again from the stakes powerFx just updated.
-    if (pinStakesBefore > 0 || this._powerFx?.activeStakes?.size > 0) {
-      this._driveFrame = this._driveFrameSeq = this._driveFrameSeq + 1;
-    }
     this._updateShipMarkers();
     if (this._gyreRelevant() || this._gyreSnareFx) this._updateGyreSnare(dt);
     this._updateProBuildPresentations();
@@ -12859,20 +12815,7 @@ export const vfx = {
     if (pilot?.alive && !pilot.flags?.docked && pilot.vel
       && pilot.vel.x * pilot.vel.x + pilot.vel.z * pilot.vel.z > 1) return true;
     const table = this._presentedSockets;
-    if (table && table.anyThrusting) {
-      // A hull whose only activity is Ceres workfleet propulsion is excluded from generic energy.
-      let anyGeneric = false;
-      const rows = table.rows;
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        if (!row || !row.activity || !row.entity || row.entity.alive === false) continue;
-        if (row.entity.type !== 'ship' && row.entity.type !== 'drone') continue;
-        if (isCeresWorkfleetPropulsion(row.entity)) continue;
-        anyGeneric = true;
-        break;
-      }
-      if (anyGeneric) return true;
-    }
+    if (table?.anyThrusting) return true;
     if (ceresWorkfleetPropulsionAwake(this.state) || latchNinePropulsionAwake(this.state)) return true;
     const energy = this._energy;
     return !!(energy && (
@@ -13685,8 +13628,8 @@ export const vfx = {
         if (!e || !e.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
         if (!hero && (player?.id === e.id || e.flags?.docked)) continue;
         if (fleet.hadEntity(e.id) !== retain || fleet.hasEntity(e.id)) continue;
-        if (!hero && (!npcPropulsionVisible(this.state, e, this._scene)
-          || this._resolveTrailTier(e, ctx, screenChecks) === TRAIL_TIER.SKIP)) continue;
+        if (!hero && (!(row.propulsionVisible ??= npcPropulsionVisible(this.state, e, this._scene))
+          || this._resolveTrailTier(e, ctx, screenChecks, row) === TRAIL_TIER.SKIP)) continue;
         const profileId = row.profileId;
         const ship = retain
           ? fleet.retainShip(e.id, profileId, hero, e.occupantGeneration)
@@ -13927,7 +13870,7 @@ export const vfx = {
    * CX-086: Least-squares commanded-force thruster allocation for any ship (player or enemy).
    * Presentation-only, allocation-free (writes into `out`).
    */
-  _allocateShipThrusters(e, actuatorsOverride = null, out = this._thrusterAllocScratch) {
+  _allocateShipThrusters(e, actuatorsOverride = null, out = this._thrusterAllocScratch, framePull = null) {
     if (!e || !e.pos) return null;
     const pose = this._rcsPoseScratch;
     pose.x = Number.isFinite(e.pos.x) ? e.pos.x : 0;
@@ -13935,13 +13878,16 @@ export const vfx = {
     pose.rot = Number.isFinite(e.rot) ? e.rot : 0;
     pose.radius = Number.isFinite(e.radius) && e.radius > 0 ? e.radius : 6;
     const actuators = actuatorsOverride !== null ? actuatorsOverride : this._actuatorsFor(e);
-    const scale = this._rcsScaleFor(e._flightFrame);
-    const pull = detectExternalPull(
+    const pull = framePull ?? detectExternalPull(
       this.state,
       e,
       this._powerFx && this._powerFx.activeStakes,
       this._thrusterPullScratch,
     );
+    // A worker hull with no applied force and no external pull has a
+    // zero wrench. Its observed-motion puffs are a separate effect.
+    if (!actuators && !pull.active && e.id !== this.state.playerId) return null;
+    const scale = this._rcsScaleFor(e._flightFrame);
     const wrench = buildCommandedWrench(
       actuators,
       scale,
@@ -13956,6 +13902,31 @@ export const vfx = {
     return allocateThrusters(layout, wrench, pose, out);
   },
 
+  // Player and NPC manoeuvring jets use the same presented sockets and
+  // allocator fallback. Main drive and bow jets have sustained emitters.
+  _fireControlJets(system, row, alloc, tint) {
+    let fired = 0;
+    for (let i = 0; i < alloc.litCount && fired < this._rcsOrigins.length; i++) {
+      const jet = alloc.firings[i];
+      if (!(jet.intensity > THRUSTER_DEADBAND) || jet.role === THRUSTER_ROLES.MAIN
+        || jet.role === THRUSTER_ROLES.RETRO_PORT || jet.role === THRUSTER_ROLES.RETRO_STARBOARD) continue;
+      const origin = this._rcsOrigins[fired];
+      const axis = this._rcsAxes[fired];
+      const pose = row?.rcs[jet.role];
+      if (pose?.present) {
+        origin[0] = pose.x; origin[1] = pose.y; origin[2] = pose.z;
+        axis[0] = pose.ax; axis[1] = pose.ay; axis[2] = pose.az;
+      } else {
+        const local = this._toLocalXZ(jet.x, jet.z, this._spawnLocalXZ);
+        origin[0] = local.x; origin[1] = 0; origin[2] = local.z;
+        axis[0] = jet.dirX; axis[1] = 0; axis[2] = jet.dirZ;
+      }
+      system.fire(origin, axis, jet.intensity, tint);
+      fired++;
+    }
+    return fired;
+  },
+
   _updateProductionRcs(player, dt, a11y) {
     const energy = this._energy;
     if (!energy) return;
@@ -13966,7 +13937,8 @@ export const vfx = {
       this._energy?.rcsSystem?.reset();
     } else {
       const acts = this._actuatorsFor(player);
-      const alloc = player ? this._allocateShipThrusters(player, acts) : null;
+      const playerRow = player && this._presentedRowFor(player);
+      const alloc = player ? this._allocateShipThrusters(player, acts, this._thrusterAllocScratch, playerRow?.drive?.pull) : null;
       // Retro is a sustained bow jet and does not need the impulse RCS system. Lighting it only
       // after playerRcsSystem() resolved is how reverse demand could sit at 55 while the jets stayed dark.
       this._updateRetroVolume(player, acts, dt, a11y, alloc);
@@ -13979,34 +13951,12 @@ export const vfx = {
         // player can be absent between death and respawn while the family system still reports
         // actuators for it (_actuatorsFor treats a null entity as the player) — no pose, no firing.
         if (alloc && player && energy.rcsCooldown <= 0 && alloc.rcsPeak > THRUSTER_DEADBAND) {
-          const playerRow = this._presentedRowFor(player);
-          let fired = 0;
-          for (let i = 0; i < alloc.litCount && fired < this._rcsOrigins.length; i++) {
-            const jet = alloc.firings[i];
-            if (!(jet.intensity > THRUSTER_DEADBAND)) continue;
-            // Main and bow retro are sustained jets drawn by PlasmaStream / PlayerRetroJets.
-            if (jet.role === THRUSTER_ROLES.MAIN
-              || jet.role === THRUSTER_ROLES.RETRO_PORT
-              || jet.role === THRUSTER_ROLES.RETRO_STARBOARD) continue;
-            const origin = this._rcsOrigins[fired];
-            const axis = this._rcsAxes[fired];
-            const pose = playerRow ? playerRow.rcs[jet.role] : null;
-            if (pose && pose.present) {
-              origin[0] = pose.x; origin[1] = pose.y; origin[2] = pose.z;
-              axis[0] = pose.ax; axis[1] = pose.ay; axis[2] = pose.az;
-            } else {
-              const local = this._toLocalXZ(jet.x, jet.z, this._spawnLocalXZ);
-              origin[0] = local.x; origin[1] = 0; origin[2] = local.z;
-              axis[0] = jet.dirX; axis[1] = 0; axis[2] = jet.dirZ;
-            }
-            rcsSystem.fire(origin, axis, jet.intensity);
-            fired++;
-          }
+          const fired = this._fireControlJets(rcsSystem, playerRow, alloc);
           if (fired > 0) energy.rcsCooldown = Math.max(a11y.reducedMotion ? 0.18 : 0.11, rcsSystem.pulseInterval || 0);
         }
       }
     }
-    this._updateEnemyAllocatedThrusters(player, dt, a11y, playerRcsSystem);
+    this._updateEnemyAllocatedThrusters(player, dt, a11y);
     // Update every active family RCS pool ONCE per frame after both player and enemy firings
     // have been queued, so newly fired impulses appear on the same frame with zero double-step.
     if (playerRcsSystem) playerRcsSystem.update(dt, a11y);
@@ -14032,7 +13982,7 @@ export const vfx = {
    * enemy intent reads visually (e.g. a Lancer's bow thrusters firing as it brakes to line up,
    * corner RCS quads firing into turns, and engines straining against wells/tow/Pin).
    */
-  _updateEnemyAllocatedThrusters(player, dt, a11y, alreadyUpdatedRcs) {
+  _updateEnemyAllocatedThrusters(player, dt, a11y) {
     const energy = this._energy;
     const fleet = energy && energy.fleet;
     const table = this._ensurePresentedSockets();
@@ -14050,11 +14000,11 @@ export const vfx = {
       if (!e || !row.alive || !e.alive || e.type !== 'ship' || isCeresWorkfleetPropulsion(e)) continue;
       if (player && e.id === player.id) continue;
       if (e.flags && e.flags.docked) continue;
-      if (!npcPropulsionVisible(this.state, e, this._scene)) continue;
-      const tier = this._resolveTrailTier(e, ctx, screenChecks);
+      if (!(row.propulsionVisible ??= npcPropulsionVisible(this.state, e, this._scene))) continue;
+      const tier = this._resolveTrailTier(e, ctx, screenChecks, row);
       if (tier === TRAIL_TIER.SKIP) continue;
 
-      const alloc = this._allocateShipThrusters(e);
+      const alloc = this._allocateShipThrusters(e, null, this._thrusterAllocScratch, row.drive?.pull);
       if (!alloc || alloc.litCount === 0) continue;
 
       // Enemy bow retro jets: visible for EVERY braking or pull-fighting enemy hull (including
@@ -14080,28 +14030,7 @@ export const vfx = {
           const famRcs = typeof fleet.familyRcs === 'function' ? fleet.familyRcs(profileId) : null;
           if (famRcs) {
             // A hostile's control jets burn the same warm trim as its drive (fh2-x-read-the-enemy-2).
-            const tint = row.look ? row.look.factionRgb : null;
-            let fired = 0;
-            for (let j = 0; j < alloc.litCount && fired < this._rcsOrigins.length; j++) {
-              const f = alloc.firings[j];
-              if (!(f.intensity > THRUSTER_DEADBAND)) continue;
-              if (f.role === THRUSTER_ROLES.MAIN
-                || f.role === THRUSTER_ROLES.RETRO_PORT
-                || f.role === THRUSTER_ROLES.RETRO_STARBOARD) continue;
-              const origin = this._rcsOrigins[fired];
-              const axis = this._rcsAxes[fired];
-              const pose = row.rcs[f.role];
-              if (pose && pose.present) {
-                origin[0] = pose.x; origin[1] = pose.y; origin[2] = pose.z;
-                axis[0] = pose.ax; axis[1] = pose.ay; axis[2] = pose.az;
-              } else {
-                const local = this._toLocalXZ(f.x, f.z, this._spawnLocalXZ);
-                origin[0] = local.x; origin[1] = 0; origin[2] = local.z;
-                axis[0] = f.dirX; axis[1] = 0; axis[2] = f.dirZ;
-              }
-              famRcs.fire(origin, axis, f.intensity, tint);
-              fired++;
-            }
+            const fired = this._fireControlJets(famRcs, row, alloc, row.look?.factionRgb ?? null);
             if (fired > 0) cds.set(e.id, Math.max(rcsInterval, famRcs.pulseInterval || 0));
           }
         } else {
@@ -14476,176 +14405,159 @@ export const vfx = {
       out.trailScale = 1;
       return out;
     }
-    // Inside a drawn frame the hull's drive row is derived once and shared (newEngineDriveRow).
-    // The dash latch and the tumble stutter stay per call: the first reader consumes the latch.
-    const driveFrame = this._driveFrame > 0 ? this._driveFrame : 0;
-    let row = null;
-    let shared = false;
-    if (driveFrame > 0 && typeof e === 'object') {
-      const rows = this._driveRows || (this._driveRows = new WeakMap());
-      row = rows.get(e);
-      if (row && row.frame === driveFrame) {
-        copyEngineDriveRow(row, out);
-        shared = true;
-      } else if (!row) rows.set(e, (row = newEngineDriveRow()));
+    // The socket table owns the per-frame drive row. Event-only reads
+    // outside the table resolve against the latest hull and pin stakes.
+    const frame = e._flightFrame || {};
+    const vx = e.vel && Number.isFinite(e.vel.x) ? e.vel.x : 0;
+    const vz = e.vel && Number.isFinite(e.vel.z) ? e.vel.z : 0;
+    const speed = Math.hypot(vx, vz);
+    const maxFromEntity = Number.isFinite(e.maxSpeed) ? e.maxSpeed : 0;
+    const maxFromFrame = Number.isFinite(frame.maxSpeed) ? frame.maxSpeed : 0;
+    const maxSpeed = Math.max(1, maxFromEntity || maxFromFrame || 120);
+    // Commanded throttle truth, wherever this row carries it: the flight frame in-page,
+    // the render-table copy on a worker facade (presentationThrottle), the vitals row
+    // remote audio reads (remoteEngineThrottle), or the slewed command itself. A worker
+    // facade row has no _flightFrame, so without these the resolver below fell back to
+    // glide speed — a coasting NPC glowed and a low-speed burn lagged. Known includes 0:
+    // a coasting ship must read dark, not speed-lit.
+    let throttle = 0;
+    let commandKnown = false;
+    if (Number.isFinite(frame.throttle)) { throttle = Math.max(0, Math.min(1.15, frame.throttle)); commandKnown = true; }
+    else if (Number.isFinite(frame.commandedThrottle)) { throttle = Math.max(0, Math.min(1.15, frame.commandedThrottle)); commandKnown = true; }
+    else if (Number.isFinite(e.presentationThrottle)) { throttle = Math.max(0, Math.min(1.15, e.presentationThrottle)); commandKnown = true; }
+    else if (Number.isFinite(e.remoteEngineThrottle)) { throttle = Math.max(0, Math.min(1.15, e.remoteEngineThrottle)); commandKnown = true; }
+    else {
+      const cmd = e.data && e.data.propulsionRuntime && e.data.propulsionRuntime.cmdThrottle;
+      if (Number.isFinite(cmd)) { throttle = Math.max(0, Math.min(1.15, cmd)); commandKnown = true; }
     }
-    if (!shared) {
-      const frame = e._flightFrame || {};
-      const vx = e.vel && Number.isFinite(e.vel.x) ? e.vel.x : 0;
-      const vz = e.vel && Number.isFinite(e.vel.z) ? e.vel.z : 0;
-      const speed = Math.hypot(vx, vz);
-      const maxFromEntity = Number.isFinite(e.maxSpeed) ? e.maxSpeed : 0;
-      const maxFromFrame = Number.isFinite(frame.maxSpeed) ? frame.maxSpeed : 0;
-      const maxSpeed = Math.max(1, maxFromEntity || maxFromFrame || 120);
-      // Commanded throttle truth, wherever this row carries it: the flight frame in-page,
-      // the render-table copy on a worker facade (presentationThrottle), the vitals row
-      // remote audio reads (remoteEngineThrottle), or the slewed command itself. A worker
-      // facade row has no _flightFrame, so without these the resolver below fell back to
-      // glide speed — a coasting NPC glowed and a low-speed burn lagged. Known includes 0:
-      // a coasting ship must read dark, not speed-lit.
-      let throttle = 0;
-      let commandKnown = false;
-      if (Number.isFinite(frame.throttle)) { throttle = Math.max(0, Math.min(1.15, frame.throttle)); commandKnown = true; }
-      else if (Number.isFinite(frame.commandedThrottle)) { throttle = Math.max(0, Math.min(1.15, frame.commandedThrottle)); commandKnown = true; }
-      else if (Number.isFinite(e.presentationThrottle)) { throttle = Math.max(0, Math.min(1.15, e.presentationThrottle)); commandKnown = true; }
-      else if (Number.isFinite(e.remoteEngineThrottle)) { throttle = Math.max(0, Math.min(1.15, e.remoteEngineThrottle)); commandKnown = true; }
-      else {
-        const cmd = e.data && e.data.propulsionRuntime && e.data.propulsionRuntime.cmdThrottle;
-        if (Number.isFinite(cmd)) { throttle = Math.max(0, Math.min(1.15, cmd)); commandKnown = true; }
+    // Pilot forward command (player only). Kept separate from physics main so a speed governor
+    // that zeros applied force after boost cannot extinguish nozzle VFX while W is still held.
+    let pilotForward = 0;
+    if (e.id === this.state.playerId) {
+      const inp = this.state.input;
+      if (inp && Number.isFinite(inp.moveZ) && inp.moveZ > 0) {
+        pilotForward = Math.min(1.15, inp.moveZ);
+        throttle = Math.max(throttle, pilotForward);
       }
-      // Pilot forward command (player only). Kept separate from physics main so a speed governor
-      // that zeros applied force after boost cannot extinguish nozzle VFX while W is still held.
-      let pilotForward = 0;
-      if (e.id === this.state.playerId) {
-        const inp = this.state.input;
-        if (inp && Number.isFinite(inp.moveZ) && inp.moveZ > 0) {
-          pilotForward = Math.min(1.15, inp.moveZ);
-          throttle = Math.max(throttle, pilotForward);
-        }
-        // A locked burn is full forward thrust whatever the stick is doing.
-        if (Number.isFinite(e.boost?._burnDir)) pilotForward = throttle = 1;
-      }
-      // Prefer actual main force when the drive is producing it (assist/autopilot included).
-      // When physics main is zero but the pilot still commands forward, keep pilot throttle so
-      // post-boost / at-ceiling coast does not blank the thruster until the player turns.
-      const actuators = this._actuatorsFor(e);
-      const md = mainDriveDemand(
-        actuators,
-        this._rcsScaleFor(frame),
-        this._mainDriveDemandScratch,
-      );
-      const reverse = md ? Math.max(0, md.reverse || 0) : Math.max(0, actuators && actuators.reverse || 0);
-      // A velocity-vectoring carve swings the velocity ahead of the nose, so the net acceleration
-      // (pure centripetal, speed held) projects backwards onto the hull axis and reads as retro
-      // demand. With the pilot holding forward that is not a brake: the main jet blanked for the
-      // whole of every thrusting turn. Only the pilot's own brake darkens the bell while W is held.
-      const pilotHoldsDrive = pilotForward > 0.05 && !(actuators && actuators.pilotBrake);
-      const retroOnly = !!(md && md.retroOnly) && !pilotHoldsDrive;
-      if (pilotForward > 0.05) commandKnown = true;
-      if (md) {
-        if (retroOnly || (reverse > 0.05 && !pilotHoldsDrive)) {
-          throttle = md.main;
-        } else if (md.main > 0.001) {
-          // Applied truth refines a known command but never erases it: at the governed
-          // ceiling applied force falls to ~0 while the ship is still burning at full
-          // throttle, and the plume must follow the burn, not the net force.
-          throttle = commandKnown ? Math.max(throttle, md.main) : md.main;
-        } else if (pilotForward > 0.05) {
-          throttle = Math.max(throttle, pilotForward);
-        } else {
-          throttle = commandKnown ? Math.max(throttle, md.main) : md.main;
-        }
-      }
-      const cf = Math.cos(e.rot || 0);
-      const sf = Math.sin(e.rot || 0);
-      const forwardSpeed = Number.isFinite(frame.forwardSpeed) ? frame.forwardSpeed : (vx * cf + vz * sf);
-      let forwardDrive = Math.min(1.1, Math.max(0, forwardSpeed) / Math.max(35, maxSpeed * 0.75));
-      let speedDrive = Math.min(1, speed / Math.max(40, maxSpeed * 0.75));
-      // A ship on its retros has a cold main nozzle. Any leftover speed-derived glow still draws the
-      // 17 WU cruise jet (driveLengthFloor) and reads as thrusting into the brake. The bow pair is
-      // the brake picture; the main bell goes dark.
-      if (retroOnly) { forwardDrive = 0; speedDrive = 0; }
-      let boost = e.flags && e.flags.boosting ? 1 : 0;
-      const cruising = e.id === this.state.playerId
-        && this.state.player
-        && this.state.player.cruise
-        && this.state.player.cruise.phase === 'cruising';
-      const cruise = cruising ? 1 : 0;
-      // Brake continuum: residual forward heat while reverse/no throttle at speed.
-      // Never mark brake while the pilot is still commanding forward thrust.
-      let brake = 0;
-      if (retroOnly || reverse > 0.05) brake = Math.min(1, 0.35 + speedDrive * 0.65);
-      else if (pilotForward <= 0.05 && throttle < 0.08 && speedDrive > 0.2) {
-        brake = Math.min(1, speedDrive * 0.55);
-      }
-      // Glide speed may only stand in for a burn when the row carries no throttle truth
-      // at all. With a known command (including a coasting 0) the plume follows the burn:
-      // speed terms would keep a coasting ship lit and lag a low-speed burn's start.
-      const speedStandIn = commandKnown ? throttle : Math.max(forwardDrive * 0.85, speedDrive * 0.40);
-      let drive = Math.min(1.35, Math.max(throttle, speedStandIn) + boost * 0.45);
-      if (retroOnly) drive = 0;
-      // Floor: while the pilot is commanding forward thrust, never let residual drive fall into the
-      // idle/sleep band that blanks nozzle VFX (then only reappears when turning re-wakes the path).
-      if (pilotForward > 0.05 && !retroOnly) {
-        drive = Math.max(drive, Math.min(1.15, pilotForward * 0.9 + boost * 0.2));
-        brake = 0;
-      }
-      // Dead thruster look when presentation marks drive-disabled / tumbling thrash fade-out.
-      // boost must be `let` — deadThruster path multiplies it in place for the out.boost write.
-      const tumblePres = e.presentation && e.presentation.tumble;
-      if (tumblePres && Number.isFinite(tumblePres.deadThruster) && tumblePres.deadThruster > 0.05) {
-        const kill = Math.max(0, Math.min(1, tumblePres.deadThruster));
-        drive *= (1 - kill * 0.92);
-        boost *= (1 - kill);
-      }
-      drive = pinEngineDrive(this.state, e, drive, this._powerFx?.activeStakes);
-      let fightingPull = false;
-      const extPull = detectExternalPull(
-        this.state,
-        e,
-        this._powerFx && this._powerFx.activeStakes,
-        this._thrusterPullScratch,
-      );
-      if (extPull.active && extPull.strength > 0.08) {
-        const fightFwd = -extPull.pullX * cf - extPull.pullZ * sf;
-        if (fightFwd > 0.15 || extPull.source === 'pin') {
-          const strain = Math.min(1.35, 0.85 + extPull.strength * 0.42);
-          drive = Math.max(drive, strain);
-          throttle = Math.max(throttle, Math.min(1.15, strain));
-          if (extPull.strength > 0.55) boost = Math.max(boost, 0.55);
-          fightingPull = true;
-        }
-      }
-      out.fightingPull = fightingPull;
-      out.drive = drive;
-      out.throttle = throttle;
-      out.speed = speed;
-      out.speedDrive = speedDrive;
-      out.boost = boost;
-      out.cruise = cruise;
-      out.reverse = pilotHoldsDrive ? 0 : reverse;
-      out.retroOnly = retroOnly;
-      out.brake = brake;
-      out.simTime = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : 0;
-      // The dying tell (inf-dying-drive): the same hull truth the smoke trail reads. A hull
-      // without hull fields (set dressing, props) reads intact and never gutters.
-      if (Number.isFinite(e.hullMax) && e.hullMax > 0 && Number.isFinite(e.hull)) {
-        out.hullFrac = Math.max(0, Math.min(1, e.hull / e.hullMax));
+      // A locked burn is full forward thrust whatever the stick is doing.
+      if (Number.isFinite(e.boost?._burnDir)) pilotForward = throttle = 1;
+    }
+    // Prefer actual main force when the drive is producing it (assist/autopilot included).
+    // When physics main is zero but the pilot still commands forward, keep pilot throttle so
+    // post-boost / at-ceiling coast does not blank the thruster until the player turns.
+    const actuators = this._actuatorsFor(e);
+    const md = mainDriveDemand(
+      actuators,
+      this._rcsScaleFor(frame),
+      this._mainDriveDemandScratch,
+    );
+    const reverse = md ? Math.max(0, md.reverse || 0) : Math.max(0, actuators && actuators.reverse || 0);
+    // A velocity-vectoring carve swings the velocity ahead of the nose, so the net acceleration
+    // (pure centripetal, speed held) projects backwards onto the hull axis and reads as retro
+    // demand. With the pilot holding forward that is not a brake: the main jet blanked for the
+    // whole of every thrusting turn. Only the pilot's own brake darkens the bell while W is held.
+    const pilotHoldsDrive = pilotForward > 0.05 && !(actuators && actuators.pilotBrake);
+    const retroOnly = !!(md && md.retroOnly) && !pilotHoldsDrive;
+    if (pilotForward > 0.05) commandKnown = true;
+    if (md) {
+      if (retroOnly || (reverse > 0.05 && !pilotHoldsDrive)) {
+        throttle = md.main;
+      } else if (md.main > 0.001) {
+        // Applied truth refines a known command but never erases it: at the governed
+        // ceiling applied force falls to ~0 while the ship is still burning at full
+        // throttle, and the plume must follow the burn, not the net force.
+        throttle = commandKnown ? Math.max(throttle, md.main) : md.main;
+      } else if (pilotForward > 0.05) {
+        throttle = Math.max(throttle, pilotForward);
       } else {
-        out.hullFrac = 1;
-      }
-      out.driveSubsystem = this.state.combat?.entities?.[String(e.id)]?.subsystems?.subsystem_drive ?? null;
-      out.paceStretch = 1;
-      // God-rank engine trail (fh2-feel-swarm-curve-25): the player's trail cap scales with
-      // total held ranks (x1 -> x2.5 at GOD_RANK_TOTAL); every other hull stays authored.
-      out.trailScale = e.id === this.state.playerId
-        ? godRankShipParams(swarmRankTotal(this.state && this.state.run)).trailScale
-        : 1;
-      if (row) {
-        copyEngineDriveRow(out, row);
-        row.frame = driveFrame;
+        throttle = commandKnown ? Math.max(throttle, md.main) : md.main;
       }
     }
+    const cf = Math.cos(e.rot || 0);
+    const sf = Math.sin(e.rot || 0);
+    const forwardSpeed = Number.isFinite(frame.forwardSpeed) ? frame.forwardSpeed : (vx * cf + vz * sf);
+    let forwardDrive = Math.min(1.1, Math.max(0, forwardSpeed) / Math.max(35, maxSpeed * 0.75));
+    let speedDrive = Math.min(1, speed / Math.max(40, maxSpeed * 0.75));
+    // A ship on its retros has a cold main nozzle. Any leftover speed-derived glow still draws the
+    // 17 WU cruise jet (driveLengthFloor) and reads as thrusting into the brake. The bow pair is
+    // the brake picture; the main bell goes dark.
+    if (retroOnly) { forwardDrive = 0; speedDrive = 0; }
+    let boost = e.flags && e.flags.boosting ? 1 : 0;
+    const cruising = e.id === this.state.playerId
+      && this.state.player
+      && this.state.player.cruise
+      && this.state.player.cruise.phase === 'cruising';
+    const cruise = cruising ? 1 : 0;
+    // Brake continuum: residual forward heat while reverse/no throttle at speed.
+    // Never mark brake while the pilot is still commanding forward thrust.
+    let brake = 0;
+    if (retroOnly || reverse > 0.05) brake = Math.min(1, 0.35 + speedDrive * 0.65);
+    else if (pilotForward <= 0.05 && throttle < 0.08 && speedDrive > 0.2) {
+      brake = Math.min(1, speedDrive * 0.55);
+    }
+    // Glide speed may only stand in for a burn when the row carries no throttle truth
+    // at all. With a known command (including a coasting 0) the plume follows the burn:
+    // speed terms would keep a coasting ship lit and lag a low-speed burn's start.
+    const speedStandIn = commandKnown ? throttle : Math.max(forwardDrive * 0.85, speedDrive * 0.40);
+    let drive = Math.min(1.35, Math.max(throttle, speedStandIn) + boost * 0.45);
+    if (retroOnly) drive = 0;
+    // Floor: while the pilot is commanding forward thrust, never let residual drive fall into the
+    // idle/sleep band that blanks nozzle VFX (then only reappears when turning re-wakes the path).
+    if (pilotForward > 0.05 && !retroOnly) {
+      drive = Math.max(drive, Math.min(1.15, pilotForward * 0.9 + boost * 0.2));
+      brake = 0;
+    }
+    // Dead thruster look when presentation marks drive-disabled / tumbling thrash fade-out.
+    // boost must be `let` — deadThruster path multiplies it in place for the out.boost write.
+    const tumblePres = e.presentation && e.presentation.tumble;
+    if (tumblePres && Number.isFinite(tumblePres.deadThruster) && tumblePres.deadThruster > 0.05) {
+      const kill = Math.max(0, Math.min(1, tumblePres.deadThruster));
+      drive *= (1 - kill * 0.92);
+      boost *= (1 - kill);
+    }
+    drive = pinEngineDrive(this.state, e, drive, this._powerFx?.activeStakes);
+    let fightingPull = false;
+    const extPull = detectExternalPull(
+      this.state,
+      e,
+      this._powerFx && this._powerFx.activeStakes,
+      out.pull ?? this._thrusterPullScratch,
+    );
+    if (extPull.active && extPull.strength > 0.08) {
+      const fightFwd = -extPull.pullX * cf - extPull.pullZ * sf;
+      if (fightFwd > 0.15 || extPull.source === 'pin') {
+        const strain = Math.min(1.35, 0.85 + extPull.strength * 0.42);
+        drive = Math.max(drive, strain);
+        throttle = Math.max(throttle, Math.min(1.15, strain));
+        if (extPull.strength > 0.55) boost = Math.max(boost, 0.55);
+        fightingPull = true;
+      }
+    }
+    out.fightingPull = fightingPull;
+    out.drive = drive;
+    out.throttle = throttle;
+    out.speed = speed;
+    out.speedDrive = speedDrive;
+    out.boost = boost;
+    out.cruise = cruise;
+    out.reverse = pilotHoldsDrive ? 0 : reverse;
+    out.retroOnly = retroOnly;
+    out.brake = brake;
+    out.simTime = Number.isFinite(worldNowFor(this.state)) ? worldNowFor(this.state) : 0;
+    // The dying tell (inf-dying-drive): the same hull truth the smoke trail reads. A hull
+    // without hull fields (set dressing, props) reads intact and never gutters.
+    if (Number.isFinite(e.hullMax) && e.hullMax > 0 && Number.isFinite(e.hull)) {
+      out.hullFrac = Math.max(0, Math.min(1, e.hull / e.hullMax));
+    } else {
+      out.hullFrac = 1;
+    }
+    out.driveSubsystem = this.state.combat?.entities?.[String(e.id)]?.subsystems?.subsystem_drive ?? null;
+    out.paceStretch = 1;
+    // God-rank engine trail (fh2-feel-swarm-curve-25): the player's trail cap scales with
+    // total held ranks (x1 -> x2.5 at GOD_RANK_TOTAL); every other hull stays authored.
+    out.trailScale = e.id === this.state.playerId
+      ? godRankShipParams(swarmRankTotal(this.state && this.state.run)).trailScale
+      : 1;
     out.dashFired = !!this._plumeDashPending;
     this._plumeDashPending = false;
     // Tumbling hulls stutter their plume: a 14 Hz, 50 % duty dash-flash on the existing plume
@@ -15157,6 +15069,8 @@ export const vfx = {
   _trailContext() {
     // Preallocated at VFX init — mutate in place, never allocate.
     const ctx = this._trailContextScratch;
+    if (this._inVfxFrame && ctx.frame === this._vfxFrameSeq) return ctx;
+    ctx.frame = this._inVfxFrame ? this._vfxFrameSeq : -1;
     const state = this.state;
     const player = state.entities.get(state.playerId);
     const playerPos = player && player.pos ? player.pos : this._zeroPos;
@@ -15249,8 +15163,8 @@ export const vfx = {
       && scratch.z >= -1 && scratch.z <= 1;
   },
 
-  _resolveTrailTier(e, ctx, screenChecks) {
-    let tier = this._trailTierFor(e, ctx);
+  _resolveTrailTier(e, ctx, screenChecks, row) {
+    const tier = row?.trailTier ?? this._trailTierFor(e, ctx);
     if (tier !== 'screen-check') return tier;
     if (screenChecks.remaining <= 0) return TRAIL_TIER.REDUCED;
     screenChecks.remaining--;
@@ -15621,7 +15535,7 @@ export const vfx = {
     const ctx = this._trailContext();
     // Damage-emission budget for this tick: only the DAMAGE_EMIT_CAP damaged hulls nearest the
     // camera may smoke/spark/burn (see _damageEmitAllows); the rest stay silent this tick.
-    this._refreshDamageEmitRanking(list, ctx.cameraX, ctx.cameraZ, true);
+    this._refreshDamageEmitRanking(table.damagedHulls, ctx.cameraX, ctx.cameraZ, true);
     const screenChecks = this._trailScreenChecks();
     let reducedEmitted = 0;
     let anyBusy = false;
@@ -15635,7 +15549,7 @@ export const vfx = {
 
       // A hull beyond the table's draw range trails nothing and smokes nothing: reject it before
       // its drive is read, so a sector full of distant traffic costs one range test per hull.
-      const tier = this._resolveTrailTier(e, ctx, screenChecks);
+      const tier = this._resolveTrailTier(e, ctx, screenChecks, row);
       if (tier === TRAIL_TIER.SKIP) {
         this._trailBudgetDiag.trailEmittersSkipped++;
         continue;
@@ -15903,7 +15817,7 @@ export const vfx = {
         this._retireRibbonTrail(e.id, !isPlayer);
         continue;
       }
-      const tier = this._resolveTrailTier(e, ctx, screenChecks);
+      const tier = this._resolveTrailTier(e, ctx, screenChecks, row);
       if (tier === TRAIL_TIER.SKIP) {
         this._retireRibbonTrail(e.id, !isPlayer);
         continue;
@@ -16080,7 +15994,7 @@ export const vfx = {
       const player = this.state.entities.get(this.state.playerId);
       if (player && player.pos) { camX = player.pos.x || 0; camZ = player.pos.z || 0; }
     }
-    return this._refreshDamageEmitRanking(table.rows, camX, camZ).has(e.id);
+    return this._refreshDamageEmitRanking(table.damagedHulls, camX, camZ).has(e.id);
   },
 
   _emitDamageSmoke(e, frac, dt) {
