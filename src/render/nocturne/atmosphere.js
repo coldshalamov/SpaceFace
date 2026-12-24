@@ -188,21 +188,33 @@ const FRAGMENT = /* glsl */`
     return (1.0 - g * g) * (1.0 / 12.5663706144) * inversesqrt(d) / d;
   }
   vec3 scatterLight(int j, vec3 p, vec3 viewDirection, float g, float visibility) {
-    vec3 toLight = uLightPosition[j].xyz - p;
-    float d2 = dot(toLight, toLight);
-    vec3 L = toLight * inversesqrt(max(d2, 1e-8));
+    // Directional lights have no range or cone. For local lights a zero
+    // quartic fade or cone means no contribution, before the decay power
+    // and phase function. This runs for every light at every occupied step.
     float kind = uLightPosition[j].w;
-    float range = uLightShape[j].x;
-    float r2 = range > 0.0 ? d2 / (range * range) : 0.0;
-    float fade = max(1.0 - r2 * r2, 0.0);
-    // Limit irradiance inside the lamp's 12 WU body. Work in squared
-    // distances through the quartic range cutoff and inverse power law.
-    float attenuation = fade * fade * pow(max(d2, 144.0), -0.5 * uLightShape[j].y);
-    float cone = uLightDirection[j].w;
-    float angle = dot(-L, uLightDirection[j].xyz);
-    attenuation *= kind < 0.5 ? 1.0 : smoothstep(cone, max(cone + 0.00001, uLightShape[j].z), angle);
-    L = kind > 1.5 ? -uLightDirection[j].xyz : L;
-    attenuation = kind > 1.5 ? 1.0 : attenuation;
+    vec3 L;
+    float attenuation = 1.0;
+    if (kind > 1.5) {
+      L = -uLightDirection[j].xyz;
+    } else {
+      vec3 toLight = uLightPosition[j].xyz - p;
+      float d2 = dot(toLight, toLight);
+      float range = uLightShape[j].x;
+      float r2 = range > 0.0 ? d2 / (range * range) : 0.0;
+      float fade = max(1.0 - r2 * r2, 0.0);
+      if (fade == 0.0) return vec3(0.0);
+      L = toLight * inversesqrt(max(d2, 1e-8));
+      float spot = 1.0;
+      if (kind > 0.5) {
+        float cone = uLightDirection[j].w;
+        float angle = dot(-L, uLightDirection[j].xyz);
+        spot = smoothstep(cone, max(cone + 0.00001, uLightShape[j].z), angle);
+        if (spot == 0.0) return vec3(0.0);
+      }
+      // Preserve the 12 WU lamp core and order of the attenuation factors.
+      attenuation = fade * fade * pow(max(d2, 144.0), -0.5 * uLightShape[j].y);
+      attenuation *= spot;
+    }
     if (j == uShadowLight) attenuation *= visibility;
     return uLightColor[j].rgb * (uLightColor[j].a * attenuation * phaseHG(dot(L, -viewDirection), g));
   }
