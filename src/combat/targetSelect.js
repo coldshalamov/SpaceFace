@@ -21,7 +21,7 @@ import { SCANNER_CONTACT_RANGE } from '../systems/scannerReadModel.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
 import { presentationAllowsPlayerFacingAction, presentationAllowsTargetLock } from '../core/presentationAdmission.js';
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
-import { isPirateDisengaged } from '../systems/pirateDisengage.js';
+import { isPirateDisengaged } from '../ai/doctrine.js';
 import { bindSelection, concealedFromPlayer, selectionIsRecycled } from './targetIdentity.js';
 import { MASSIVE_ANCHOR_MIN_MASS } from './masslineTargetScoring.js';
 import { targetAssistScale } from './autoTargetMode.js';
@@ -55,12 +55,10 @@ function inRange(player, e) {
 export function isSelectableHostile(state, player, e) {
   if (!player || !player.pos || !e || e === player || e.alive === false || !e.pos) return false;
   if (e.type !== 'ship' && e.type !== 'drone') return false;
-  if (!verbAcceptsType('target', e.type)) return false;
+  if (!inRange(player, e) || !verbAcceptsType('target', e.type)) return false;
   if (!isHostileForAI(state, e, player)) return false;
   if (!presentationAllowsTargetLock(e, state)) return false;
-  if (isPirateDisengaged(e)) return false;
-  if (concealedFromPlayer(state, e)) return false;
-  return inRange(player, e);
+  return !isPirateDisengaged(e) && !concealedFromPlayer(state, e);
 }
 
 /** A free rock, wreck, pickup or cargo body the Line could throw. Never a landmark, station or gate. */
@@ -117,8 +115,10 @@ export function collectSelectable(state, kind) {
 
 function compareRows(a, b) {
   if (a.d !== b.d) return a.d - b.d;
-  const ai = a.e.id;
-  const bi = b.e.id;
+  return compareIds(a.e.id, b.e.id);
+}
+
+function compareIds(ai, bi) {
   if (Number.isFinite(ai) && Number.isFinite(bi)) return ai - bi;
   const as = String(ai);
   const bs = String(bi);
@@ -135,7 +135,8 @@ function liveCycle(cycle, kind, now) {
 }
 
 function matchesLife(e, wanted) {
-  return !wanted || !generationOf(e) || generationOf(e) === wanted;
+  const current = wanted && generationOf(e);
+  return !current || current === wanted;
 }
 
 function pressContacts(state, kind, pointer) {
@@ -149,6 +150,16 @@ function generationOf(e) {
   return g == null || g === '' ? 0 : finite(g);
 }
 
+function startCycle(rows, kind, index, now) {
+  const ids = [];
+  const gens = [];
+  for (const { e } of rows) {
+    ids.push(e.id);
+    gens.push(generationOf(e));
+  }
+  return { id: ids[index], kind, cycle: { kind, ids, gens, index, until: now + SELECT_CYCLE_WINDOW_S } };
+}
+
 /**
  * Freeze the order, never the eligibility. Drop departures and replaced hull identities, and
  * append newcomers in rank order. If the current pick left or was replaced by a reused id,
@@ -156,17 +167,12 @@ function generationOf(e) {
  */
 function walkCycle(k, cycle, now, rows) {
   const byId = new Map();
-  for (let i = 0; i < rows.length; i++) byId.set(rows[i].e.id, rows[i].e);
+  for (const { e } of rows) byId.set(e.id, generationOf(e));
   const prevGens = Array.isArray(cycle.gens) ? cycle.gens : null;
   const matchesSlot = (id, slot) => {
-    const e = byId.get(id);
-    if (!e) return false;
-    const wantGen = prevGens ? prevGens[slot] : 0;
-    if (wantGen != null && wantGen !== 0) {
-      const liveGen = generationOf(e);
-      if (liveGen !== 0 && liveGen !== wantGen) return false;
-    }
-    return true;
+    const live = byId.get(id);
+    const wanted = prevGens?.[slot];
+    return live != null && (wanted == null || wanted === 0 || live === 0 || live === wanted);
   };
   const current = cycle.ids[cycle.index];
   if (!matchesSlot(current, cycle.index)) return null;
@@ -175,14 +181,14 @@ function walkCycle(k, cycle, now, rows) {
   for (let i = 0; i < cycle.ids.length; i++) {
     const id = cycle.ids[i];
     if (!matchesSlot(id, i)) continue;
-    const e = byId.get(id);
+    const live = byId.get(id);
     byId.delete(id);
     ids.push(id);
-    gens.push(generationOf(e));
+    gens.push(live);
   }
-  for (const [id, e] of byId) {
+  for (const [id, gen] of byId) {
     ids.push(id);
-    gens.push(generationOf(e));
+    gens.push(gen);
   }
   const index = (ids.indexOf(current) + 1) % ids.length;
   return { id: ids[index], kind: k, cycle: { kind: k, ids, gens, index, until: now + SELECT_CYCLE_WINDOW_S } };
@@ -259,9 +265,7 @@ export function selectTab(state, pointer, cycle, seen = null, seenGenerations = 
     if (walked) return walked;
   }
   if (!rows.length) return { id: null, kind: 'hostile', cycle: null };
-  const ids = rows.map((row) => row.e.id);
-  const gens = rows.map((row) => generationOf(row.e));
-  return { id: ids[0], kind: 'hostile', cycle: { kind: 'hostile', ids, gens, index: 0, until: now + SELECT_CYCLE_WINDOW_S } };
+  return startCycle(rows, 'hostile', 0, now);
 }
 
 /**
@@ -302,59 +306,42 @@ export function selectNext(state, kind, pointer, cycle, coneDeg) {
   const k = kind === 'object' ? 'object' : 'hostile';
   const player = playerOf(state);
   if (!player || !player.pos) return { id: null, kind: k, cycle: null };
-  return selectNextFromRows(state, k, pointer, cycle, coneDeg, pressContacts(state, k, pointer));
-}
-
-/**
- * Score rows already gathered for this decision (pressContacts). Gathering stays separate so
- * applyEdge's Shift-Tab step-off scores the one gather twice instead of enumerating the roster
- * again. Rows are entity refs read live; they are never kept for a later decision — every
- * public entry gathers fresh, so a death or revival between decisions is always seen.
- * `player` must already be validated by the caller.
- */
-function selectNextFromRows(state, k, pointer, cycle, coneDeg, rows) {
-  const player = playerOf(state);
+  const rows = pressContacts(state, k, pointer);
   const now = simNow(state);
   if (liveCycle(cycle, k, now)) {
     const walked = walkCycle(k, cycle, now, rows);
     if (walked) return walked;
   }
   if (!rows.length) return { id: null, kind: k, cycle: null };
-  const hasPointer = !!(pointer && Number.isFinite(pointer.x) && Number.isFinite(pointer.z));
-  const ax = hasPointer ? pointer.x : player.pos.x;
-  const az = hasPointer ? pointer.z : player.pos.z;
-  // Cone narrowing (pad flick): only bodies inside the cone compete; none inside keeps the
-  // unrestricted nearest-the-pointer pick below as the fallback.
-  const coneCos = (hasPointer && Number.isFinite(coneDeg) && coneDeg > 0)
-    ? Math.cos((coneDeg / 2) * Math.PI / 180) : null;
-  let pdx = 0;
-  let pdz = 0;
-  let plen = 0;
-  if (coneCos != null) {
-    pdx = ax - player.pos.x;
-    pdz = az - player.pos.z;
-    plen = Math.hypot(pdx, pdz);
-    if (!(plen > 1e-9)) { pdx = 0; pdz = 0; }
+  const aim = aimOrShip(pointer, player);
+  return startCycle(rows, k, nearestToAim(rows, player, aim, coneDeg), now);
+}
+
+function aimOrShip(pointer, player) {
+  return Number.isFinite(pointer?.x) && Number.isFinite(pointer.z) ? pointer : player.pos;
+}
+
+// Sorted rows break equal costs by ship distance then id. A pad flick prefers any
+// in-cone target, keeping the unrestricted winner in case the cone is empty.
+function nearestToAim(rows, player, aim, coneDeg) {
+  const px = aim.x - player.pos.x;
+  const pz = aim.z - player.pos.z;
+  const len = Number.isFinite(coneDeg) && coneDeg > 0 ? Math.hypot(px, pz) : 0;
+  const coneCos = len > 1e-9 ? Math.cos((coneDeg / 2) * Math.PI / 180) : null;
+  let best = -1, inCone = -1;
+  let bestCost = Infinity, coneCost = Infinity;
+  for (let i = 0; i < rows.length; i++) {
+    const { e, d } = rows[i];
+    const cost = Math.max(0, Math.hypot(e.pos.x - aim.x, e.pos.z - aim.z) - Math.max(0, finite(e.radius)));
+    if (cost < bestCost) { bestCost = cost; best = i; }
+    if (coneCos == null || !(d > 1e-9) || !(cost < coneCost)) continue;
+    const dx = e.pos.x - player.pos.x;
+    const dz = e.pos.z - player.pos.z;
+    if ((dx * px + dz * pz) / (d * len) < coneCos) continue;
+    coneCost = cost;
+    inCone = i;
   }
-  let best = -1;
-  let bestCost = Infinity;
-  for (let pass = 0; pass < 2 && best < 0; pass++) {
-    for (let i = 0; i < rows.length; i++) {
-      const e = rows[i].e;
-      if (pass === 0 && coneCos != null && plen > 1e-9) {
-        const dx = e.pos.x - player.pos.x;
-        const dz = e.pos.z - player.pos.z;
-        const len = Math.hypot(dx, dz);
-        if (!(len > 1e-9) || (dx * pdx + dz * pdz) / (len * plen) < coneCos) continue;
-      }
-      const cost = Math.max(0, Math.hypot(e.pos.x - ax, e.pos.z - az) - Math.max(0, finite(e.radius)));
-      if (cost < bestCost) { bestCost = cost; best = i; }
-    }
-    if (best < 0) bestCost = Infinity;
-  }
-  const ids = rows.map((row) => row.e.id);
-  const gens = rows.map((row) => generationOf(row.e));
-  return { id: ids[best], kind: k, cycle: { kind: k, ids, gens, index: best, until: now + SELECT_CYCLE_WINDOW_S } };
+  return inCone >= 0 ? inCone : best;
 }
 
 /**
@@ -370,25 +357,12 @@ export function handoffAfterKill(state, deadId, pointerWorld) {
   if (!player || !player.pos) return null;
   const rows = collectSelectable(state, 'hostile').filter(({ e }) => e.id !== deadId);
   if (!rows.length) return null;
-  const hasPointer = !!(pointerWorld && Number.isFinite(pointerWorld.x) && Number.isFinite(pointerWorld.z));
-  const px = hasPointer ? pointerWorld.x : player.pos.x;
-  const pz = hasPointer ? pointerWorld.z : player.pos.z;
-  let best = -1;
-  let bestCost = Infinity;
-  for (let i = 0; i < rows.length; i++) {
-    const e = rows[i].e;
-    const cost = Math.max(0, Math.hypot(e.pos.x - px, e.pos.z - pz) - Math.max(0, finite(e.radius)));
-    if (cost < bestCost) { bestCost = cost; best = i; }
-  }
-  if (best < 0) return null;
-  const e = rows[best].e;
-  if (!e || !e.pos) return null;
-  if (bodyDistance(player, e) > HANDOFF_PLAYER_RANGE_WU) return null;
-  if (Math.hypot(e.pos.x - px, e.pos.z - pz) > HANDOFF_POINTER_RANGE_WU) return null;
-  const now = simNow(state);
-  const ids = rows.map((row) => row.e.id);
-  const gens = rows.map((row) => generationOf(row.e));
-  return { id: e.id, kind: 'hostile', cycle: { kind: 'hostile', ids, gens, index: best, until: now + SELECT_CYCLE_WINDOW_S } };
+  const aim = aimOrShip(pointerWorld, player);
+  const best = nearestToAim(rows, player, aim);
+  if (best < 0 || rows[best].d > HANDOFF_PLAYER_RANGE_WU) return null;
+  const pos = rows[best].e.pos;
+  if (Math.hypot(pos.x - aim.x, pos.z - aim.z) > HANDOFF_POINTER_RANGE_WU) return null;
+  return startCycle(rows, 'hostile', best, simNow(state));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -514,7 +488,7 @@ export function selectionMadeByPlayerEdge(state) {
   return !!memo && memo.lockedByEdge === true && memo.id != null && memo.id === state?.player?.targetId;
 }
 
-function applyEdge(state, memo, player, edge, onHostileLock, onNoneInReach) {
+function applyEdge(state, memo, edge, onHostileLock, onNoneInReach) {
   const inp = state.input;
   const kind = edge && edge.kind;
   if (kind === 'pick') {
@@ -539,26 +513,19 @@ function applyEdge(state, memo, player, edge, onHostileLock, onNoneInReach) {
     // What the pilot could see when the key went down (stamped by the input system).
     const seen = Array.isArray(edge.seen) ? edge.seen : null;
     const seenGenerations = Array.isArray(edge.seenGenerations) ? edge.seenGenerations : null;
-    // One gather for this edge's decision: a Shift-Tab step-off below re-scores the same rows
-    // instead of enumerating the roster a second time. Nothing mutates between the two picks
-    // (both are pure reads; the write lands after), so the reused rows answer identically.
-    let decisionRows = null;
-    const next = (from) => {
-      if (want === 'hostile') return selectTab(state, pointer, from, seen, seenGenerations);
-      if (decisionRows === null) decisionRows = pressContacts(state, want, pointer);
-      return selectNextFromRows(state, want, pointer, from, null, decisionRows);
-    };
-    let pick = coneDeg != null ? selectNext(state, want, pointer, null, coneDeg) : next(cycle);
+    const pick = kind === 'tab' && coneDeg == null
+      ? selectTab(state, pointer, cycle, seen, seenGenerations)
+      : selectNext(state, want, pointer, coneDeg == null ? cycle : null, coneDeg);
     if (pick.id == null) {
       // Nothing of that kind in reach: the lock stays as it is, and the HUD says so.
       onNoneInReach?.(want);
       return;
     }
     if (kind === 'shiftTab' && !walking && coneDeg == null && pick.id === state.player.targetId) {
-      // Step off the pick's own cycle: the next body in the frozen walk, or the same id when it is
-      // the only one.
-      const stepped = next(pick.cycle);
-      if (stepped.id != null) pick = stepped;
+      // This fresh cycle already contains every eligible body in frozen order.
+      const fresh = pick.cycle;
+      fresh.index = (fresh.index + 1) % fresh.ids.length;
+      pick.id = fresh.ids[fresh.index];
     }
     writeSelection(state, memo, pick.id, pick.kind, pick.cycle);
     if (kind === 'tab' && pick.id != null) onHostileLock?.();
@@ -597,7 +564,7 @@ export function tickSelection(state, onHostileLock, onNoneInReach) {
 
   const edges = inp && inp.selectEdges;
   if (Array.isArray(edges) && edges.length) {
-    for (let i = 0; i < edges.length; i++) applyEdge(state, memo, player, edges[i], onHostileLock, onNoneInReach);
+    for (let i = 0; i < edges.length; i++) applyEdge(state, memo, edges[i], onHostileLock, onNoneInReach);
   }
 
   // An expired cycle is dropped so the next Tab starts fresh from the threat order.
@@ -671,10 +638,22 @@ export function tickSelection(state, onHostileLock, onNoneInReach) {
   }
 }
 
+// Stick aim and the lock lesson need one contact, never the whole Tab cycle.
+export function nearestSelectableHostile(state, player = playerOf(state)) {
+  if (!player?.pos) return null;
+  let best = null, distance = Infinity;
+  for (const e of entityRows(state, 'hostile')) {
+    if (!isSelectableHostile(state, player, e)) continue;
+    const d = bodyDistance(player, e);
+    if (!best || d < distance || (d === distance && compareIds(e.id, best.id) < 0)) {
+      best = e;
+      distance = d;
+    }
+  }
+  return best;
+}
+
 function advanceHostile(state, memo, player) {
-  const rows = collectSelectable(state, 'hostile');
-  if (!rows.length) return;
-  const e = rows[0].e;
-  writeSelection(state, memo, e.id, 'hostile', null);
-  void player;
+  const e = nearestSelectableHostile(state, player);
+  if (e) writeSelection(state, memo, e.id, 'hostile', null);
 }

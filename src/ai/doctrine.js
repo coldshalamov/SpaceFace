@@ -87,6 +87,18 @@ export function normalizeActivity(value, fallback = null) {
   return activity;
 }
 
+export function isPirateDisengaged(entity) {
+  const data = entity?.data;
+  if (!data) return false;
+  const ai = data.ai;
+  if (ai?.pirateDisengaged === true || ai?.fsm === 'surrender') return true;
+  const pd = data.pirateDisengage;
+  if (pd && (pd.phase === 'flee' || pd.phase === 'surrender')) return true;
+  // Wing morale temporarily orders the surviving pack to flee when its leader dies.
+  // They remain hostile on the scope and resume pursuit when the scatter expires.
+  return ai?.fsm === 'flee' && !(data.runCohort === 'survival' && data.morale === 'scattered');
+}
+
 function forcedExit(ai) {
   return !!ai && (ai.forceFlee === true || ai.fsm === 'flee');
 }

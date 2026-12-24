@@ -813,16 +813,6 @@ function decisionBark(rec, entity, seed) {
   return barkFor(factionId, 'flee', hash32(seed == null ? 0 : seed, rec.squadId, 'pirateDisengageFlee'));
 }
 
-export function isPirateDisengaged(entity) {
-  const data = entity?.data;
-  if (!data) return false;
-  const ai = data.ai;
-  if (ai?.pirateDisengaged === true || ai?.fsm === 'surrender') return true;
-  const pd = data.pirateDisengage;
-  if (pd && (pd.phase === 'flee' || pd.phase === 'surrender')) return true;
-  // Wing morale temporarily orders the surviving pack to flee when its leader dies.
-  // They remain hostile on the scope and resume pursuit when the scatter expires.
-  return ai?.fsm === 'flee' && !(data.runCohort === 'survival' && data.morale === 'scattered');
-}
+export { isPirateDisengaged } from '../ai/doctrine.js';
 
 export default pirateDisengage;

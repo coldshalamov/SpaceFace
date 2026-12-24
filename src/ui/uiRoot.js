@@ -37,7 +37,6 @@ import {
 import { verbAcceptsType } from '../data/interactionDescriptorCatalog.js';
 import { listSelectableComponents, nextComponentSelection } from '../systems/interactionDescriptors.js';
 import { isUiCommandTarget, shouldNeutralizeFlightInput } from '../data/inputCapturePredicates.js';
-import { isPirateDisengaged } from '../systems/pirateDisengage.js';
 import { isMapScreenId, openGalaxyMap } from './mapAuthority.js';
 import { installSandboxGameStartedHook } from './sandbox/sandboxSetup.js';
 import { completeRacingLaunch, noteRacingNewGame } from './racingLaunch.js';

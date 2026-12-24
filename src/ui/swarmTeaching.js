@@ -80,7 +80,7 @@ import { FOUNDRY_ARENA_ID } from '../data/swarmArenaLayout.js';
 import { HAZARD_SPOTS_BY_ARENA, hazardTotemKind } from '../data/hazardTotems.js';
 import { getPromptDevice, getGamepadGlyphSet } from './bindings.js';
 import { gamepadGlyphForName } from '../systems/gamepad.js';
-import { selectNext } from '../combat/targetSelect.js';
+import { nearestSelectableHostile } from '../combat/targetSelect.js';
 import { telekinesisStage, telekinesisStagePrompt, verbChip, verbChipKey } from './controlPrompts.js';
 import { reducedMotion, settle } from './kit/motion.js';
 import { injectOrrery } from './orrery/tokens.js';
@@ -1492,9 +1492,7 @@ export function mountSwarmTeaching({ bus = null, state = null, helpers = null, t
       if (!e || e.code !== 'Tab' || e.shiftKey || e.repeat) return;
       const alreadyLocked = !!(state?.player?.targetId != null && state.player.targetKind !== 'object');
       const playerEntity = state?.playerId != null ? state?.entities?.get?.(state.playerId) : null;
-      const predicted = !alreadyLocked && playerEntity?.pos
-        ? selectNext(state, 'hostile', null, state.player?.selectCycle)?.id != null : false;
-      if (!alreadyLocked && !predicted) return;
+      if (!alreadyLocked && nearestSelectableHostile(state, playerEntity)?.id == null) return;
       retireMechanics([SWARM_TEACH_MECHANIC.lock, SWARM_TEACH_MECHANIC.power('target')]);
       lessonDone('lock');
     };
