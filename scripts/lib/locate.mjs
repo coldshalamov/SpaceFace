@@ -107,5 +107,5 @@ export async function focusedTestArgs(args) {
   }
   if (!tests.size) throw new Error('Usage: npm test -- <system | src/path.js | test/name.test.mjs> [...paths]');
   for (const test of tests) files.add(test);
-  return ['--own=' + [...files].join(','), '--', 'node', '--test', '--test-concurrency=1', ...tests];
+  return ['--own=' + [...files].join(','), '--', 'node', '--import=./scripts/test-kit/register.mjs', '--test', '--test-concurrency=1', ...tests];
 }
