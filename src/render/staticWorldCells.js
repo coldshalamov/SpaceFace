@@ -33,10 +33,9 @@ function createRowStream(attribute) {
   return { authored, copy, flush };
 }
 
-// Fixed, unpickable decoration only. Each carrier is an identity child of the root,
-// with frozen rows and no per-instance attributes beyond pose and optional colour.
-// Keep one Three draw per carrier across *all* visible cells. Moving attachments,
-// pickable bodies and casters stay with their original (possibly off-view) owners.
+// One draw per unpickable carrier across all visible cells. Each mesh is
+// an identity child of the root. Casters can matter off camera, so skip them.
+// A detached row leaves its cell but keeps its authored slot and finish.
 export function createStaticWorldCells(root, meshes) {
   const blocks = [];
   const batches = [];
@@ -48,9 +47,12 @@ export function createStaticWorldCells(root, meshes) {
     if (mesh.castShadow || !mesh.count) continue;
     const count = mesh.count;
     const batch = {
-      mesh, dirty: false, bounds: new THREE.Box3(),
+      mesh, dirty: false, bounds: new THREE.Box3(), groups: [],
       matrices: createRowStream(mesh.instanceMatrix),
       colors: mesh.instanceColor && createRowStream(mesh.instanceColor),
+      details: Object.values(mesh.geometry.attributes)
+        .filter(a => a.isInstancedBufferAttribute && a.meshPerAttribute === 1)
+        .map(createRowStream),
       residentRows: new Uint32Array(count), active: new Uint32Array(Math.ceil(count / 32)),
     };
     batches.push(batch);
@@ -75,6 +77,7 @@ export function createStaticWorldCells(root, meshes) {
       if (run?.batch !== batch) {
         run = { batch, rows: [] };
         cell.runs.push(run);
+        batch.groups.push(run.rows);
       }
       run.rows.push(i);
       batch.active[i >>> 5] |= 1 << (i & 31);
@@ -136,18 +139,41 @@ export function createStaticWorldCells(root, meshes) {
     pack(batch);
   }
 
+  // The collapse animation addresses physical parts by authored row,
+  // never by the current draw slot. Include loose pieces even after they
+  // fly outside their original cell. Reattaching restores cell culling.
+  function movingRows(mesh) {
+    const batch = batches.find(b => b.mesh === mesh);
+    const loose = batch.loose = new Uint32Array(batch.active.length);
+    mesh.frustumCulled = false; // its original sphere excludes loose pieces
+    return {
+      array: batch.matrices.authored,
+      changed(start, end, moving) {
+        for (let i = start; i < end; i++) {
+          if (moving) loose[i >>> 5] |= 1 << (i & 31);
+          else loose[i >>> 5] &= ~(1 << (i & 31));
+        }
+        batch.posesChanged = true;
+      },
+      flush() {
+        if (batch.posesChanged) pack(batch);
+      },
+    };
+  }
+
   function pack(batch) {
-    const { mesh, active, residentRows, matrices, colors } = batch;
+    const { mesh, active, residentRows, matrices, colors, details, loose } = batch;
     batch.dirty = false;
     let count = 0;
     // Visit set bits in ascending authored order so coplanar paint keeps its order.
     for (let word = 0; word < active.length; word++) {
-      for (let bits = active[word]; bits; bits &= bits - 1) {
+      for (let bits = active[word] | (loose ? loose[word] : 0); bits; bits &= bits - 1) {
         const i = word * 32 + 31 - Math.clz32(bits & -bits);
-        if (batch.hidden?.[i]) continue;
+        if (batch.hidden?.[i] && !(loose?.[word] & (1 << (i & 31)))) continue;
         const moved = residentRows[count] !== i;
+        if (moved || batch.posesChanged || count >= mesh.count) matrices.copy(count, i);
         if (moved) {
-          matrices.copy(count, i);
+          for (let j = 0; j < details.length; j++) details[j].copy(count, i);
           residentRows[count] = i;
         }
         // A spare slot can still hold the right pose but a pre-bake colour.
@@ -157,6 +183,8 @@ export function createStaticWorldCells(root, meshes) {
     }
     matrices.flush();
     colors?.flush();
+    for (const detail of details) detail.flush();
+    batch.posesChanged = false;
     mesh.count = count;
     // The presented matrix walk defers hidden children. A cut can reveal one
     // after a rebase, between that walk and native frustum testing.
@@ -196,5 +224,7 @@ export function createStaticWorldCells(root, meshes) {
     if (changed) for (const batch of batches) if (batch.dirty) pack(batch);
     return changed;
   }
-  return { publish, refreshColors, refreshBounds, setHiddenRows };
+  // Share the spatial partition with local visibility tests (camera cutaways).
+  const rowGroups = mesh => batches.find(batch => batch.mesh === mesh).groups;
+  return { publish, refreshColors, refreshBounds, setHiddenRows, movingRows, rowGroups };
 }

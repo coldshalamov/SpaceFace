@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { Box3, Frustum, Matrix4, OrthographicCamera, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { Box3, BoxGeometry, Frustum, InstancedMesh, Matrix4, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { foundryBreachId } from '../src/data/foundryHall.js';
+import { createFoundryBreaches } from '../src/render/arenaSets/foundryBreach.js';
 import { buildFoundryLevelRows } from '../src/render/arenaSets/foundryLevelArchitecture.js';
 import { createFoundrySet } from '../src/render/arenaSets/foundrySet.js';
+import { createStaticWorldCells } from '../src/render/staticWorldCells.js';
 
 test('fixed steel and fixtures keep every visible face on a translated hall, with no spare draws', t => {
   const scene = new Scene();
@@ -10,11 +13,13 @@ test('fixed steel and fixtures keep every visible face on a translated hall, wit
   t.after(() => foundry.dispose());
   scene.position.set(4500, 25, -2000);
   scene.updateMatrixWorld(true);
-  const targets = ['Foundry steel plating', 'Foundry work-lamp lenses'].map(name => {
+  const targets = ['Foundry steel plating', 'Foundry work-lamp lenses',
+    'Foundry machinery and trusses', 'Foundry press frames'].map(name => {
     const mesh = foundry.root.getObjectByName(name);
     assert.equal(mesh.castShadow, false);
     assert.ok(mesh.count > 0);
-    return { mesh, count: mesh.count, matrices: mesh.instanceMatrix.array.slice(), colors: mesh.instanceColor?.array.slice() };
+    return { mesh, count: mesh.count, matrices: mesh.instanceMatrix.array.slice(), colors: mesh.instanceColor?.array.slice(),
+      islands: mesh.geometry.attributes.foundryIsland?.array.slice() };
   });
   const deck = targets[0].mesh;
   assert.equal(deck.receiveShadow, true);
@@ -31,13 +36,22 @@ test('fixed steel and fixtures keep every visible face on a translated hall, wit
     foundry.applyStaticSectorVisibility(view);
     assert.ok(target.mesh.count > 0, target.mesh.name);
     assert.ok(deck.count < targets[0].count / 2, 'a play-sized frustum excludes the distant deck');
+    assert.ok(targets[2].mesh.count < targets[2].count / 2, 'the same view excludes distant machinery');
     frustum.setFromProjectionMatrix(projection.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
-    for (const { mesh, matrices, colors, count } of targets) {
+    for (const { mesh, matrices, colors, islands, count } of targets) {
       const version = mesh.instanceMatrix.version;
       const active = new Set();
+      let source = 0;
       for (let i = 0; i < mesh.count; i++) {
         mesh.getMatrixAt(i, matrix);
         active.add(matrix.elements.join(','));
+        // Every drawn row keeps its relative order, tint and atlas region.
+        while (source < count && !matrix.equals(projection.fromArray(matrices, source * 16))) source++;
+        assert.ok(source < count, mesh.name);
+        if (colors) assert.deepEqual(mesh.instanceColor.array.subarray(i * 3, i * 3 + 3), colors.subarray(source * 3, source * 3 + 3));
+        if (islands) assert.deepEqual(mesh.geometry.attributes.foundryIsland.array.subarray(i * 4, i * 4 + 4),
+          islands.subarray(source * 4, source * 4 + 4));
+        source++;
       }
       for (let i = 0; i < count; i++) {
         matrix.fromArray(matrices, i * 16);
@@ -50,11 +64,46 @@ test('fixed steel and fixtures keep every visible face on a translated hall, wit
     }
   }
   foundry.applyStaticSectorVisibility(null);
-  for (const { mesh, count, matrices, colors } of targets) {
+  for (const { mesh, count, matrices, colors, islands } of targets) {
     assert.equal(mesh.count, count);
     assert.deepEqual(mesh.instanceMatrix.array, matrices);
     if (colors) assert.deepEqual(mesh.instanceColor.array, colors);
+    if (islands) assert.deepEqual(mesh.geometry.attributes.foundryIsland.array, islands);
   }
+});
+
+test('a sheared wall follows its bodies across cells, then returns to its original draw slots', () => {
+  const scene = new Scene();
+  const rows = Array.from({ length: 12 }, (_, i) => [i === 0 ? 0 : i === 11 ? 10 : 3000, 0, 0, 1, 1, 1, 0, 0]);
+  const mesh = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), rows.length);
+  scene.add(mesh);
+  const matrix = new Matrix4();
+  rows.forEach(([x], i) => mesh.setMatrixAt(i, matrix.makeTranslation(x, 0, 0)));
+  const initial = mesh.instanceMatrix.array.slice();
+  const cells = createStaticWorldCells(scene, [mesh]);
+  const breaches = createFoundryBreaches(mesh, rows, [
+    { start: 1, end: 11, piece: { id: 'wall', breach: { radius: 4 } } },
+  ], cells.movingRows(mesh));
+  const view = new PerspectiveCamera(50, 1, 1, 120);
+  view.position.set(0, 30, 60);
+  view.lookAt(0, 0, 0);
+  cells.publish(view);
+  assert.equal(mesh.count, 2);
+  function frame(roomSolidId, x) {
+    breaches.begin();
+    breaches.observe({ data: { roomSolidId, foundryHallPiece: true }, pos: { x, y: 0, z: 0 } });
+    breaches.frame(1 / 60, { x: 0, z: 0 });
+    mesh.getMatrixAt(1, matrix);
+    return matrix.elements[12];
+  }
+  assert.equal(frame('survival-room-w0-wall', 3000), 10);
+  assert.equal(frame(foundryBreachId('wall', -1), 5), 5);
+  assert.equal(mesh.count, 12);
+  assert.equal(frame(foundryBreachId('wall', -1), 8), 8, 'the body moves even when the camera is still');
+  assert.equal(frame('survival-room-w0-wall', 3000), 10);
+  assert.equal(mesh.count, 2);
+  cells.publish(null);
+  assert.deepEqual(mesh.instanceMatrix.array, initial);
 });
 
 test('Foundry packs visible floor paint in one draw and restores the full authored order', () => {

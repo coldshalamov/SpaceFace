@@ -705,7 +705,8 @@ test('the level anchors the set at its centre; round plates stand on foundations
   walls.getMatrixAt(0, matrix);
   assert.deepEqual(matrix.elements, authoredFoundation.elements);
   const level = set.root.getObjectByName('Foundry machinery and trusses');
-  assert.ok(level && level.count > 1000, 'the whole level is one instanced draw');
+  assert.ok(level && level.instanceMatrix.count > 1000, 'the whole level is one instanced draw');
+  assert.ok(level.count < level.instanceMatrix.count, 'offscreen machines stay out of the draw');
   const workLenses = set.root.getObjectByName('Foundry work-lamp lenses');
   const bankLenses = set.root.getObjectByName('Foundry bank marker lenses');
   assert.equal(workLenses.instanceColor, null);

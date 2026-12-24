@@ -746,24 +746,25 @@ export function foundryProceduralMeshes() {
   }));
 }
 
-// Cut away the procedural wall/machine instances that cross the camera→player ray. Instanced
-// rows share one material, so alpha fade is unavailable; a near-zero-scale instance is the narrowest
-// cutaway this row batch supports. Rows reappear only through the wider exit corridor, avoiding
-// edge flicker while the camera swings.
-export function createMachinerySightlineCutaway(mesh, rows) {
+// Cut away procedural rows crossing the camera→player ray. Packed batches
+// omit them entirely; fixed-slot machinery keeps its near-zero-scale pose.
+// Check newly intersecting cells and previously cut cells (wider exit corridor).
+export function createMachinerySightlineCutaway(mesh, rows, cells = null) {
   const matrices = mesh.instanceMatrix;
-  const authored = matrices.array.slice();
+  const authored = cells ? null : matrices.array.slice();
   const hidden = new Uint8Array(rows.length);
-  const preparedRows = rows.map((row, index) => {
-    const radius = Math.hypot(row[3] * 0.5, row[5] * 0.5) + FOUNDRY_SIGHTLINE_ROW_TEST.exit.padWu;
-    return {
-      index,
-      row,
-      minX: row[0] - radius,
-      maxX: row[0] + radius,
-      minZ: row[2] - radius,
-      maxZ: row[2] + radius,
-    };
+  const radii = new Float64Array(rows.length);
+  const groups = (cells ? cells.rowGroups(mesh) : [[...rows.keys()]]).map(indices => {
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    for (const i of indices) {
+      const [x, , z, w, , d] = rows[i];
+      const r = radii[i] = Math.hypot(w * 0.5, d * 0.5) + FOUNDRY_SIGHTLINE_ROW_TEST.exit.padWu;
+      minX = Math.min(minX, x - r);
+      minZ = Math.min(minZ, z - r);
+      maxX = Math.max(maxX, x + r);
+      maxZ = Math.max(maxZ, z + r);
+    }
+    return { minX, minZ, maxX, maxZ, indices, cut: false };
   });
   const inverse = new THREE.Matrix4();
   const tiny = new THREE.Matrix4().makeScale(0.0001, 0.0001, 0.0001);
@@ -774,10 +775,12 @@ export function createMachinerySightlineCutaway(mesh, rows) {
   let hiddenCount = 0;
   // Per-row cut flags, readable by anything painted on a row (the wall tag hides with its wall).
   mesh.userData.sightlineHidden = hidden;
+  mesh.userData.sightlineCutawayCount = 0;
   matrices.setUsage(THREE.DynamicDrawUsage);
 
   return (camera, focusWorld) => {
     const useCamera = !!(camera && focusWorld);
+    if (!useCamera && !hiddenCount) return false;
     if (useCamera) {
       camera.getWorldPosition(cameraWorld);
       inverse.copy(mesh.matrixWorld).invert();
@@ -790,30 +793,36 @@ export function createMachinerySightlineCutaway(mesh, rows) {
     const minZ = useCamera ? Math.min(cameraLocal.z, focusLocal.z) : 0;
     const maxZ = useCamera ? Math.max(cameraLocal.z, focusLocal.z) : 0;
     let changed = false;
-    for (let n = 0; n < preparedRows.length; n++) {
-      const prepared = preparedRows[n];
-      const i = prepared.index;
-      if (mesh.userData.shearedRows?.[i]) {
-        if (hidden[i]) { hidden[i] = 0; hiddenCount--; }
-        continue;
+    const sheared = mesh.userData.shearedRows;
+    for (const group of groups) {
+      const near = useCamera && group.maxX >= minX && group.minX <= maxX
+        && group.maxZ >= minZ && group.minZ <= maxZ;
+      if (!near && !group.cut) continue;
+      group.cut = false;
+      for (const i of group.indices) {
+        const wasHidden = hidden[i] === 1;
+        const test = wasHidden ? FOUNDRY_SIGHTLINE_ROW_TEST.exit : FOUNDRY_SIGHTLINE_ROW_TEST.enter;
+        const row = rows[i], r = radii[i];
+        const cut = near && !sheared?.[i]
+          && row[0] + r >= minX && row[0] - r <= maxX
+          && row[2] + r >= minZ && row[2] - r <= maxZ
+          && foundryRowBlocksSightline(row, cameraLocal, focusLocal, test);
+        if (cut) group.cut = true;
+        if (cut === wasHidden) continue;
+        hidden[i] = cut ? 1 : 0;
+        hiddenCount += cut ? 1 : -1;
+        changed = true;
+        if (cells || sheared?.[i]) continue;
+        const target = cut ? tiny.elements : authored;
+        const offset = cut ? 0 : i * matrices.itemSize;
+        for (let j = 0; j < matrices.itemSize; j++) matrices.array[i * matrices.itemSize + j] = target[offset + j];
+        matrices.addUpdateRange(i * matrices.itemSize, matrices.itemSize);
       }
-      const wasHidden = hidden[i] === 1;
-      const test = wasHidden ? FOUNDRY_SIGHTLINE_ROW_TEST.exit : FOUNDRY_SIGHTLINE_ROW_TEST.enter;
-      const inCorridorBounds = useCamera
-        && prepared.maxX >= minX && prepared.minX <= maxX
-        && prepared.maxZ >= minZ && prepared.minZ <= maxZ;
-      const blocksSightline = inCorridorBounds
-        && foundryRowBlocksSightline(prepared.row, cameraLocal, focusLocal, test);
-      if (blocksSightline === wasHidden) continue;
-      hidden[i] = blocksSightline ? 1 : 0;
-      hiddenCount += blocksSightline ? 1 : -1;
-      const target = blocksSightline ? tiny.elements : authored;
-      const offset = blocksSightline ? 0 : i * matrices.itemSize;
-      for (let j = 0; j < matrices.itemSize; j++) matrices.array[i * matrices.itemSize + j] = target[offset + j];
-      matrices.addUpdateRange(i * matrices.itemSize, matrices.itemSize);
-      changed = true;
     }
-    if (changed) matrices.needsUpdate = true;
+    if (changed) {
+      if (cells) cells.setHiddenRows(mesh, hidden);
+      else matrices.needsUpdate = true;
+    }
     mesh.userData.sightlineCutawayCount = hiddenCount;
     return changed;
   };
@@ -1382,8 +1391,6 @@ function* createFoundrySetSteps(scene, {
   fixtures.paint = paint;
   yield 'materials';
   const { machinery, gateRoof, lenses, rows: machineryRows } = buildMachinery(root, steel, machineBox, fixtures);
-  const breaches = createFoundryBreaches(machinery, machineryRows, LEVEL_ROWS.breaches);
-  const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows);
   yield 'machinery';
   const paintMesh = blocks(root, 'Foundry floor paint', paintMark, paint, LEVEL_ROWS.paint);
   // The die beds and smelter grates: one static draw of real slat faces, hidden until the slat strip lands.
@@ -1447,7 +1454,6 @@ function* createFoundrySetSteps(scene, {
   const stencilReady = loadSetTexture
     ? loadSetTexture(FOUNDRY_STENCIL_TEXTURE_PATH).then(applyStencilTexture, () => {})
     : Promise.resolve();
-  let staticRows = createStaticWorldCells(root, [tiles, paintMesh, lenses]);
   // Architecture appends a housing for every lens in lamp order. Live
   // presses have their own warning bank, outside this packed work-light draw.
   const lampSeats = LEVEL_ROWS.lamps.map((row, i) => LIVE_PRESS_LAMP_ROWS.includes(row)
@@ -1637,7 +1643,10 @@ function* createFoundrySetSteps(scene, {
   const publishRamCutaway = createMovingRowSightlineCutaway(ramMesh, ramRows.length);
   // Static industrial press superstructure (yokes, collars, bolsters, slide guide channels).
   const frameMesh = own(steelBlocks(root, 'Foundry press frames', simpleBox, steel, PRESS_FRAME_ROWS, true, false));
-  const publishFrameCutaway = createMachinerySightlineCutaway(frameMesh, PRESS_FRAME_ROWS);
+  let staticRows = createStaticWorldCells(root, [tiles, paintMesh, lenses, machinery, frameMesh]);
+  const breaches = createFoundryBreaches(machinery, machineryRows, LEVEL_ROWS.breaches, staticRows.movingRows(machinery));
+  const publishMachinerySightlineCutaway = createMachinerySightlineCutaway(machinery, machineryRows, staticRows);
+  const publishFrameCutaway = createMachinerySightlineCutaway(frameMesh, PRESS_FRAME_ROWS, staticRows);
   // Moving 3D forged toothed jaws aligned with every live press's bed gaps, driven by each press's dropWu.
   const jawRows = LIVE_PRESS_LAYOUT.map(({ press }) => {
     const { x, z } = foundryRamFootprint(press);
