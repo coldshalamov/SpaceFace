@@ -23,11 +23,13 @@
 // own wreck pod, and pods the player is towing (the pirate hovers, hold-fire, until the tow ends or
 // the errand lapses — it cannot cut a tether it does not own).
 
-import { hash32 } from '../core/rng.js';
-import { podHuntBarkFor } from '../data/barks.js';
+import { finite } from './contracts.js';
+import {
+  contactRange, distanceSquared, dropPlayerTarget, entityById, fleeFrom, restorePosture, say, seekPod, snapshotPosture,
+} from './pirateErrand.js';
 import { indexedShipLikeScan } from '../world/livingWorldViews.js';
 import { isActiveCombatant } from '../systems/pirateDisengage.js';
-import { ActivityKind, RulesOfEngagement, setEntityDoctrine } from './doctrine.js';
+import { RulesOfEngagement } from './doctrine.js';
 
 import { POD_HUNT } from '../data/aiBehaviours.js';
 export { POD_HUNT };
@@ -36,24 +38,9 @@ export { POD_HUNT };
 const BARK_BREAK = 'pirate_pod_hunt_break';
 const BARK_CAPTURE = 'pirate_pod_hunt_capture';
 
-function entityById(state, id) {
-  if (id == null || !state || !state.entities || typeof state.entities.get !== 'function') return null;
-  return state.entities.get(id) || null;
-}
-
-function finite(n, fallback = 0) {
-  return Number.isFinite(n) ? n : fallback;
-}
-
 function hullFraction(entity) {
   const max = Math.max(1, Number(entity && entity.hullMax) || 1);
   return Math.max(0, Math.min(1, (Number(entity && entity.hull) || 0) / max));
-}
-
-function d2(a, b) {
-  const dx = finite(a && a.x) - finite(b && b.x);
-  const dz = finite(a && a.z) - finite(b && b.z);
-  return dx * dx + dz * dz;
 }
 
 /** The errand book, READ without creating (keeps the quiet default route allocation-free). */
@@ -69,19 +56,6 @@ function ensureHunt(own) {
   if (!h.cooldown || typeof h.cooldown !== 'object') h.cooldown = {};
   if (!h.seen || typeof h.seen !== 'object') h.seen = {};
   return h;
-}
-
-/** Speak one catalogued bark key in the hunter's own faction voice. Silent on an unknown key. */
-function say(ctx, { id, key, kind, factionId, hunterId }) {
-  const seed = ctx.state.meta && ctx.state.meta.seed;
-  const text = podHuntBarkFor(key, factionId, hash32(seed == null ? 0 : seed, hunterId, key));
-  if (!text) return;
-  const voice = ctx.helpers && ctx.helpers.voice;
-  if (voice && typeof voice.say === 'function') {
-    voice.say({ channel: 'bark', text, kind, ttl: 4, id, key, factionId: factionId || 'faction_reach' });
-  } else if (ctx.bus && typeof ctx.bus.emit === 'function') {
-    ctx.bus.emit('toast', { text, kind, ttl: 4 });
-  }
 }
 
 function liveCausalRec(ctx, podId) {
@@ -142,7 +116,7 @@ function nearestHunterFor(pod, hunters, podFactionId) {
   for (let i = 0; i < hunters.length; i++) {
     const e = hunters[i];
     if (podFactionId && e.factionId === podFactionId) continue; // no ransom on your own crew
-    const dist = d2(e.pos, pod.pos);
+    const dist = distanceSquared(e.pos, pod.pos);
     if (dist > reach2) continue;
     if (dist < bestD2 || (dist === bestD2 && best && e.id < best.id)) {
       best = e;
@@ -167,21 +141,12 @@ function claim(ctx, hunter, pod, now) {
     deadlineAt: now + POD_HUNT.errandDeadlineS,
     lastHull: finite(hunter.hull),
     lastRefreshTick: tick,
-    snapshot: {
-      activity: ai.activity || null,
-      roe: ai.roe == null ? null : ai.roe,
-      forcePlayerTarget: ai.forcePlayerTarget === true,
-      huntPlayer: ai.huntPlayer === true,
-    },
+    snapshot: snapshotPosture(ai),
   };
   h.errands[hunter.id] = rec;
   h.byPod[pod.id] = hunter.id;
   ai.podHunt = { podId: pod.id, phase: 'seek', since: now };
-  // Aggro drops: the player is no longer this hull's business until the errand ends.
-  ai.forcePlayerTarget = false;
-  ai.huntPlayer = false;
-  if (combat.targetId === state.playerId) combat.targetId = null;
-  if (combat.lockTarget === state.playerId) combat.lockTarget = null;
+  dropPlayerTarget(ai, combat, state.playerId);
   assertSeekDoctrine(state, hunter, pod, rec);
   // The fire bit belongs to the SG-03 pipeline, not src/ai: with hold_fire now stamped the
   // host clears this tick's already-written intent through the sanctioned disarm sweep.
@@ -205,26 +170,8 @@ function claim(ctx, hunter, pod, now) {
   return rec;
 }
 
-function contactRange(hunter, pod) {
-  return Math.max(1, finite(hunter.radius) + finite(pod.radius) - 4) + POD_HUNT.contactPadWu;
-}
-
 function assertSeekDoctrine(state, hunter, pod, rec) {
-  const ai = hunter.data.ai;
-  setEntityDoctrine(hunter, {
-    activity: {
-      kind: ActivityKind.TRANSIT,
-      reason: 'pod_hunt:capture',
-      anchor: { x: pod.pos.x, z: pod.pos.z },
-      leashRadius: POD_HUNT.seekRadiusWu * 2,
-      preferredRange: contactRange(hunter, pod),
-      startedTick: state.tick | 0,
-      targetId: pod.id,
-    },
-    roe: RulesOfEngagement.HOLD_FIRE,
-  });
-  ai.forcePlayerTarget = false;
-  ai.huntPlayer = false;
+  seekPod(state, hunter, pod, POD_HUNT, 'pod_hunt:capture');
   rec.lastRefreshTick = state.tick | 0;
 }
 
@@ -247,14 +194,6 @@ function endErrand(ctx, rec, { restore = true, cooldownS = POD_HUNT.cooldownS, r
       entityId: rec.podId, hunterId: rec.hunterId, reason, t: now,
     });
   }
-}
-
-function restorePosture(ai, snap) {
-  const s = snap || {};
-  if (s.activity) ai.activity = s.activity; else delete ai.activity;
-  if (s.roe != null) ai.roe = s.roe; else delete ai.roe;
-  if (s.forcePlayerTarget) ai.forcePlayerTarget = true;
-  if (s.huntPlayer) ai.huntPlayer = true;
 }
 
 /** Pick the nearest eligible hunter for one pod (the shared dispatch path for event + scan). */
@@ -296,33 +235,11 @@ function startLeaving(ctx, rec, hunter, pod) {
   const ai = hunter.data.ai;
   const now = finite(state.simTime);
   const player = entityById(state, state.playerId);
-  let dx = hunter.pos.x - finite(player && player.pos && player.pos.x, pod.pos.x);
-  let dz = hunter.pos.z - finite(player && player.pos && player.pos.z, pod.pos.z);
-  let len = Math.hypot(dx, dz);
-  if (!(len > 0.001)) {
-    dx = Math.cos(finite(hunter.rot));
-    dz = Math.sin(finite(hunter.rot));
-    len = 1;
-  }
-  const tick = state.tick | 0;
   rec.phase = 'leave';
   rec.leaveUntil = now + POD_HUNT.leaveS;
   ai.podHunt = { podId: rec.podId, phase: 'leave', since: now };
-  setEntityDoctrine(hunter, {
-    activity: {
-      kind: ActivityKind.FLEE,
-      reason: 'pod_hunt:leave',
-      anchor: {
-        x: hunter.pos.x + (dx / len) * POD_HUNT.leaveRadiusWu,
-        z: hunter.pos.z + (dz / len) * POD_HUNT.leaveRadiusWu,
-      },
-      leashRadius: POD_HUNT.leaveRadiusWu * 1.5,
-      startedTick: tick,
-      deadlineTick: tick + Math.ceil(POD_HUNT.leaveS * 60),
-      targetId: null,
-    },
-    roe: RulesOfEngagement.HOLD_FIRE,
-  });
+  fleeFrom(state, hunter, POD_HUNT, 'pod_hunt:leave',
+    finite(player?.pos?.x, pod.pos.x), finite(player?.pos?.z, pod.pos.z));
 }
 
 function tickErrand(ctx, rec, tick, now) {
@@ -377,8 +294,8 @@ function tickErrand(ctx, rec, tick, now) {
   }
   rec.lastHull = hull;
 
-  const reach = contactRange(hunter, pod);
-  if (d2(hunter.pos, pod.pos) <= reach * reach && !ctx.playerLatchedTo(pod.id)) {
+  const reach = contactRange(hunter, pod, POD_HUNT);
+  if (distanceSquared(hunter.pos, pod.pos) <= reach * reach && !ctx.playerLatchedTo(pod.id)) {
     const podRec = liveCausalRec(ctx, pod.id);
     const captured = ctx.capture(podRec, pod, {
       reason: 'pirate_capture',
