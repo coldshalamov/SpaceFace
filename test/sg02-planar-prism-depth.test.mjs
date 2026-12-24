@@ -95,6 +95,18 @@ test('Hornet extrusion preserves every current outline vertex and legacy native 
  }
  assert.equal(expected.length, projected(oldColliders).length, 'same number of distinct projected vertices');
  assert.deepEqual(projected(current.colliders), expected.sort(), 'every authored projected point survives merging');
- for(const b of current.colliders){const a=oldColliders[0];assert.equal(a.shapeType(),b.shapeType());assert.equal(a.collisionGroups(),b.collisionGroups());assert.equal(a.solverGroups(),b.solverGroups());assert.equal(a.density(),b.density());assert.deepEqual(a.translationWrtParent(),b.translationWrtParent());assert.deepEqual(a.rotationWrtParent(),b.rotationWrtParent());}
+ // The chip group came after this snapshot. Craft now also accept
+ // collision tear-offs. Preserve every membership bit and every other filter.
+ const chipFilter = 0x0080;
+ const a = oldColliders[0];
+ assert.equal(a.collisionGroups() & chipFilter, 0);
+ for (const b of current.colliders) {
+   assert.equal(b.shapeType(), a.shapeType());
+   assert.equal(b.collisionGroups(), a.collisionGroups() | chipFilter);
+   assert.equal(b.solverGroups(), a.solverGroups());
+   assert.equal(b.density(), a.density());
+   assert.deepEqual(b.translationWrtParent(), a.translationWrtParent());
+   assert.deepEqual(b.rotationWrtParent(), a.rotationWrtParent());
+ }
  assert.equal(previous.mass(),current.body.mass());assert.deepEqual(previous.principalInertia(),current.body.principalInertia());old.free();owner.dispose();
 });
