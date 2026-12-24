@@ -44,7 +44,7 @@
 
 import {
   ledgerNumber as num, intOr, str, isObj, markPaid, trimClosed,
-  boundKeyedLedger, capRows, ledgerRows, normalizeRecords,
+  boundKeyedLedger, capRows, hasKeys, ledgerRows, normalizeRecords,
 } from './factionLedger.js';
 import { faction as HELIX } from '../data/factions/helix.js';
 import { hash32 } from '../core/rng.js';
@@ -84,7 +84,6 @@ export const HELIX_TAG = registerEntityTag('helixLien', (e) => {
   const d = e.data;
   return !!(d && (d.lienDrone === true || d.helixAudit === true || d.lienStuck != null));
 });
-const stuckRows = [];
 const droneRows = [];
 const huntRows = [];
 const deskRows = [];
@@ -700,7 +699,7 @@ export const factionHelix = {
       pack.push(e);
     }
     if (packRows === helixPackScratch) helixPackScratch.length = 0;
-    if (!packs) return;
+    if (!packs) return false;
 
     for (const [packId, members] of packs) {
       if (hx.droppedPacks[packId] || members.length < 2) continue;
@@ -744,6 +743,7 @@ export const factionHelix = {
       });
       this._onFlagsDropped(state, hx, packId, breaker, members);
     }
+    return true;
   },
 
   /** The docket reads an unmasking: a verdict, a precedent, a verified notice. */
@@ -762,9 +762,12 @@ export const factionHelix = {
     // Stale stamps first: a lienStuck naming a dead or absent drone is dead
     // paperwork — the mass frees and the hull can be liened again. A scrape that
     // kills the stuck drone inside the dwell lands here too.
-    const stamped = helixTagged(state, entities, stuckRows);
-    for (let si = 0; si < stamped.length; si++) {
-      const ship = stamped[si];
+    // Removing a stale stamp cannot add a drone. Both passes can use the
+    // same ordered snapshot, checking the current stamps on each body.
+    const drones = helixTagged(state, entities, droneRows);
+    if (!drones.length) return false;
+    for (let si = 0; si < drones.length; si++) {
+      const ship = drones[si];
       const sd = ship && ship.data;
       if (!ship || ship.alive === false || !sd || sd.lienStuck == null) continue;
       const drone = ent(state, sd.lienStuck);
@@ -776,12 +779,10 @@ export const factionHelix = {
       delete sd.lienMassT;
       syncEntityTags(state, ship);
     }
-    if (stamped === stuckRows) stuckRows.length = 0;
 
     // Candidate hulls for the hunt, read once per pass (alive, stamps and poses stay read per
     // row, so a hull stuck or a drone spent earlier in the pass reads as the walk did).
     let hunt = null;
-    const drones = helixTagged(state, entities, droneRows);
     for (let di = 0; di < drones.length; di++) {
       const drone = drones[di];
       if (!drone || drone.alive === false || !drone.pos) continue;
@@ -851,6 +852,7 @@ export const factionHelix = {
     }
     if (drones === droneRows) droneRows.length = 0;
     if (hunt === huntRows) huntRows.length = 0;
+    return true;
   },
 
   /**
@@ -1886,15 +1888,22 @@ export const factionHelix = {
     const hx = ensureHelixState(state);
     const step = Math.max(0, num(dt, 1 / 60));
     const entities = entityListOf(state);
-    if ((scans?.packs ?? step) > 0) this._tickPacks(state, hx, entities, now);
-    this._tickLienDrones(state, hx, entities, now);
-    const deskStep = (scans?.desks ?? step);
-    if (deskStep > 0) this._tickDesks(state, hx, entities, now, deskStep);
-    this._tickNotices(state, hx, entities, now, step);
-    this._tickFines(state, hx, now);
-    this._tickAudits(state, hx, entities, now, step);
-    this._tickWarrants(state, hx, entities, now, step);
-    this._tickServiceOffer(state, hx);
+    const packs = (scans?.packs ?? step) > 0 && this._tickPacks(state, hx, entities, now);
+    const tagged = this._tickLienDrones(state, hx, entities, now);
+    const deskStep = scans?.desks ?? step;
+    // Desk discovery uses the same tags as liens. With no bodies, timers or
+    // open paperwork, only the variance clock can move. Keep the service edge
+    // live for a just-removed counter and re-read after pack/lien callbacks.
+    if (tagged || packs || hasKeys(hx.desks) || (deskStep > 0 && now >= hx.nextDeskAt)
+        || hx.notices.length || hx.fines.length || hx.assessors.length
+        || hx.warrants.length || hx.writCrew.length || this._svcSig != null) {
+      if (deskStep > 0) this._tickDesks(state, hx, entities, now, deskStep);
+      this._tickNotices(state, hx, entities, now, step);
+      this._tickFines(state, hx, now);
+      this._tickAudits(state, hx, entities, now, step);
+      this._tickWarrants(state, hx, entities, now, step);
+      this._tickServiceOffer(state);
+    }
     if (hx.variance > 0) hx.variance = Math.max(0, hx.variance - HELIX_VARIANCE.decayPerS * step);
   },
 

@@ -315,6 +315,34 @@ const ARCHIVE_KEYS = new Set(['redaction', 'copiedLogs', 'droneCopies', 'seq', '
 const ERRAND_KINDS = new Set(['deliver', 'recover', 'read']);
 const MARK_KINDS = new Set(['page_drone', 'courier', 'censor', 'reading_room', 'lost_folio', 'archivist']);
 
+// Normalize stamps without materializing the key list twice every turn.
+// Only a book over its cap needs a sorted snapshot for eviction.
+function archiveRecords(value, max, normalize) {
+  const records = _obj(value);
+  let count = 0;
+  for (const key in records) {
+    if (!Object.hasOwn(records, key)) continue;
+    records[key] = normalize(records[key]);
+    count++;
+  }
+  return count > max ? _capKeyed(records, max) : records;
+}
+
+function liveCourier(value) {
+  const row = _keepKeys(_obj(value), TRAFFIC_LIVE_KEYS);
+  row.name = _str(row.name, 'SKIFF');
+  row.destId = Number.isInteger(row.destId) ? row.destId : null;
+  row.destGen = Number.isInteger(row.destGen) ? row.destGen : null;
+  row.hailed = row.hailed === true;
+  return row;
+}
+
+function countOpenMarks(a) {
+  let open = 0;
+  for (const m of a.marks) if (m.forgiven !== true) open++;
+  return open;
+}
+
 /**
  * Fresh serializable Archive record: the redaction field, copied logs, the writ
  * ledger — plus the stacks: accessions, deeds, the desk, the errand board, the
@@ -402,12 +430,8 @@ export function ensureArchiveState(state) {
   a.accessions = _capArr(cleanAcc, STACKS.accessionRows);
 
   // Once-only latches: citations and distinct index reads, keyed by name.
-  const cited = _obj(a.cited);
-  for (const k of Object.keys(cited)) cited[k] = _num(cited[k], 0);
-  a.cited = _capKeyed(cited, STACKS.citedKeys);
-  const indexed = _obj(a.indexed);
-  for (const k of Object.keys(indexed)) indexed[k] = _num(indexed[k], 0);
-  a.indexed = _capKeyed(indexed, STACKS.indexedKeys);
+  a.cited = archiveRecords(a.cited, STACKS.citedKeys, _num);
+  a.indexed = archiveRecords(a.indexed, STACKS.indexedKeys, _num);
 
   // The desk: folio buyback clock, the standing suppression offer, counters.
   const desk = _keepKeys(_obj(a.desk), DESK_KEYS);
@@ -477,9 +501,7 @@ export function ensureArchiveState(state) {
   a.marks = _capArr(cleanMarks, STACKS.markRows);
   a.annotatedUntil = _num(a.annotatedUntil, 0);
   a.expungedUntil = _num(a.expungedUntil, 0);
-  const circulated = _obj(a.circulated);
-  for (const k of Object.keys(circulated)) circulated[k] = _int(circulated[k]);
-  a.circulated = _capKeyed(circulated, STACKS.circulateKeys);
+  a.circulated = archiveRecords(a.circulated, STACKS.circulateKeys, _int);
 
   // The bounded casts — courier skiffs and the field hulls share one visit bag.
   const traffic = _keepKeys(_obj(a.traffic), TRAFFIC_KEYS);
@@ -489,16 +511,7 @@ export function ensureArchiveState(state) {
   traffic.censorSent = _int(traffic.censorSent);
   traffic.droneSent = _int(traffic.droneSent);
   traffic.nextFieldAt = _num(traffic.nextFieldAt, -1);
-  const live = _obj(traffic.live);
-  for (const k of Object.keys(live)) {
-    const row = _keepKeys(_obj(live[k]), TRAFFIC_LIVE_KEYS);
-    row.name = _str(row.name, 'SKIFF');
-    row.destId = Number.isInteger(row.destId) ? row.destId : null;
-    row.destGen = Number.isInteger(row.destGen) ? row.destGen : null;
-    row.hailed = row.hailed === true;
-    live[k] = row;
-  }
-  traffic.live = _capKeyed(live, STACKS.liveRows);
+  traffic.live = archiveRecords(traffic.live, STACKS.liveRows, liveCourier);
   a.traffic = traffic;
 
   return a;
@@ -523,10 +536,13 @@ export function redactionBlackout(state) {
  * the record — every field is a copied scalar.
  */
 export function archiveStanding(state) {
-  const a = ensureArchiveState(state);
+  return standingFor(state, ensureArchiveState(state));
+}
+
+function standingFor(state, a) {
   const simTime = _num(state && state.simTime, 0);
   const tier = archiveTierFor(a.deeds);
-  const openMarks = a.marks.filter((m) => m.forgiven !== true).length;
+  const openMarks = countOpenMarks(a);
   return {
     tier: tier.tier, id: tier.id, label: tier.label, payMult: tier.payMult,
     deeds: a.deeds,
@@ -555,7 +571,7 @@ export function archiveStanding(state) {
 export function archiveBoard(state) {
   const a = ensureArchiveState(state);
   return {
-    standing: archiveStanding(state),
+    standing: standingFor(state, a),
     accessions: a.accessions.map((r) => ({ ...r })),
     errands: a.errands.open.map((r) => ({ ...r })),
     marks: a.marks.map((r) => ({ ...r })),
@@ -767,21 +783,6 @@ export const archiveRedaction = {
     this.bus.emit('faction:repDelta', { factionId: FACTION_ID, delta: d, reason });
   },
 
-  /** The open black-file marks — forgiven rows are history, not trouble. */
-  _openMarks(state) {
-    return ensureArchiveState(state).marks.filter((m) => m.forgiven !== true);
-  },
-
-  /** The Archive's present opinion of the pilot: annotated and/or expunged. */
-  _blackFile(state) {
-    const a = ensureArchiveState(state);
-    return {
-      annotated: state.simTime < a.annotatedUntil,
-      expunged: state.simTime < a.expungedUntil,
-      open: this._openMarks(state).length,
-    };
-  },
-
   // ═══════════════════════════════════════════════════════════════════════════
   // Redaction (E-29) — annotated pilots are pulsed faster and held darker
   // ═══════════════════════════════════════════════════════════════════════════
@@ -947,8 +948,8 @@ export const archiveRedaction = {
   _tickPageDrones(state, dt, a = ensureArchiveState(state)) {
     const player = state.entities.get(state.playerId);
     if (!player || player.alive === false) return;
-    const file = this._blackFile(state);
-    const copyTime = file.annotated
+    const expunged = state.simTime < a.expungedUntil;
+    const copyTime = state.simTime < a.annotatedUntil
       ? ARCHIVE_PAGE_DRONES.copyTimeS * ARCHIVE_BLACK_FILE.annotatedCopyMult
       : ARCHIVE_PAGE_DRONES.copyTimeS;
     const rows = queryTagged(state, ARCHIVE_TAG, droneRows);
@@ -957,7 +958,7 @@ export const archiveRedaction = {
       if (!e || e.alive === false || !e.data?.pageDrone) continue;
       const d = Math.sqrt(dist2(e.pos, player.pos)) || 1;
       // Expunged: the Archive has no use for your story — the drones leave.
-      if (file.expunged && !e.data.departing) {
+      if (expunged && !e.data.departing) {
         e.data.departing = true;
         if (e.data.expungeNoted !== true) {
           e.data.expungeNoted = true;
@@ -1098,7 +1099,7 @@ export const archiveRedaction = {
   // ═══════════════════════════════════════════════════════════════════════════
 
   _tickDesk(state, desks, a = ensureArchiveState(state)) {
-    const file = this._blackFile(state);
+    const expunged = state.simTime < a.expungedUntil;
     const player = this._player(state);
     const desk = this._deskInRange(state, desks);
     if (desk && !this._deskHinted) {
@@ -1106,7 +1107,7 @@ export const archiveRedaction = {
       this._log(state, STACK_BARKS.deskOpen, 'Brother Index');
     }
     // The expunged get refused — the desk speaks the refusal on a gap clock.
-    if (desk && file.expunged) {
+    if (desk && expunged) {
       if (state.simTime - a.desk.refusedAt >= ARCHIVE_DESK.refuseBarkGapS) {
         a.desk.refusedAt = state.simTime;
         this.bus.emit('archive:deskRefused', { entityId: desk.e.id, tick: state.tick });
@@ -1291,7 +1292,7 @@ export const archiveRedaction = {
     this._log(state, STACK_BARKS.penance);
     // If the expunge is now under-subscribed, the file reopens with the payment.
     if (state.simTime < a.expungedUntil
-        && this._openMarks(state).length < ARCHIVE_BLACK_FILE.expungeAt) {
+        && countOpenMarks(ensureArchiveState(state)) < ARCHIVE_BLACK_FILE.expungeAt) {
       a.expungedUntil = state.simTime;
       // The penance speaks its own amnesty — clear the transition latch before
       // the emit, or the next _tickMarks reads the same reopening as a lapse
@@ -1618,7 +1619,7 @@ export const archiveRedaction = {
     this.bus.emit('archive:annotated', { until: a.annotatedUntil, tick: state.tick });
     this._log(state, STACK_BARKS.marked);
     // The expunge: too many open marks and the stacks close entirely.
-    const open = this._openMarks(state).length;
+    const open = countOpenMarks(ensureArchiveState(state));
     if (open >= ARCHIVE_BLACK_FILE.expungeAt && state.simTime >= a.expungedUntil) {
       a.expungedUntil = state.simTime + ARCHIVE_BLACK_FILE.expungedS;
       this.bus.emit('archive:expunged', { until: a.expungedUntil, openMarks: open, tick: state.tick });
@@ -1638,12 +1639,13 @@ export const archiveRedaction = {
     }
     const expunged = state.simTime < a.expungedUntil;
     if (this._expungedWas === true && !expunged && a.expungedUntil > 0) {
-      if (this._openMarks(state).length >= ARCHIVE_BLACK_FILE.expungeAt) {
+      const openMarks = countOpenMarks(ensureArchiveState(state));
+      if (openMarks >= ARCHIVE_BLACK_FILE.expungeAt) {
         // The marks still stand — the file stays shut. No amnesty, no bark,
         // just the door staying closed until the last note forgives out.
         a.expungedUntil = state.simTime + ARCHIVE_BLACK_FILE.expungedS;
         this.bus.emit('archive:expunged', {
-          until: a.expungedUntil, openMarks: this._openMarks(state).length, tick: state.tick,
+          until: a.expungedUntil, openMarks, tick: state.tick,
         });
       } else {
         this.bus.emit('archive:amnesty', { cause: 'lapse', tick: state.tick });
@@ -1847,12 +1849,12 @@ export const archiveRedaction = {
     }
     rows.length = 0;
     if (ARCHIVE_FIELD.sectors.indexOf(sectorId) < 0 || !player) return;
-    const file = this._blackFile(state);
+    const expunged = state.simTime < a.expungedUntil;
     const wantCensor = liveCensors < ARCHIVE_FIELD.censorLiveMax
       && tr.censorSent < ARCHIVE_FIELD.censorsPerSector;
     // The drones will not even record the expunged — none rise while the file
     // is shut, and the ones already out turn for home on the copy ear's own rule.
-    const wantDrone = !file.expunged && liveDrones < ARCHIVE_FIELD.droneLiveMax
+    const wantDrone = !expunged && liveDrones < ARCHIVE_FIELD.droneLiveMax
       && tr.droneSent < ARCHIVE_FIELD.dronesPerSector;
     if (!wantCensor && !wantDrone) return;
     if (tr.nextFieldAt < 0) tr.nextFieldAt = state.simTime + ARCHIVE_FIELD.firstSpawnS;

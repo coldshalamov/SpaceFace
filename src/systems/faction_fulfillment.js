@@ -21,7 +21,7 @@ import {
   fulfillmentOrderLabel,
 } from '../data/factions/fulfillment.js';
 import { removeCargo } from './cargo.js';
-import { queryTagged, registerEntityTag } from '../core/entityQuery.js';
+import { queryLane, queryTagged, registerEntityTag } from '../core/entityQuery.js';
 
 import { queuePlayerImpulse } from './plants/playerImpulse.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
@@ -34,6 +34,15 @@ export const FULFILLMENT_TRAIN_TAG = registerEntityTag('fulfillmentTrain', e => 
 });
 const transportRows = [], liveTrainRows = [], deliveryRows = [];
 const liveTrainIds = new Set();
+const routes = Object.values(FULFILLMENT_ROUTES.routes);
+
+function looseOrderOneCrate(state) {
+  for (const e of queryTagged(state, FULFILLMENT_TRAIN_TAG, deliveryRows)) {
+    if (e.data.orderCrateSeq === FULFILLMENT_ORDER_ONE.seq) return e;
+  }
+  return null;
+}
+
 const FACTION_ID = 'faction_fulfillment';
 const dist2 = (a, b) => { const dx = a.x - b.x, dz = a.z - b.z; return dx * dx + dz * dz; };
 const speedOf = (e) => Math.hypot(e.vel?.x || 0, e.vel?.z || 0);
@@ -439,16 +448,18 @@ export const fulfillmentRoutes = {
     const O = FULFILLMENT_ORDER_ONE;
     const order = ensureFulfillmentState(state).orders[O.seq];
     if (!order || order.status !== 'open') return;
-    let crate = null;
+    // A derailment this turn may have spilled the crate. Only a loose crate
+    // needs a destination lookup in the (much larger) station lane.
+    const crate = looseOrderOneCrate(state);
+    if (!crate?.pos) return;
     let station = null;
-    // Derailment in this turn can have just spilled the addressed crate.
-    for (const e of queryTagged(state, FULFILLMENT_TRAIN_TAG, deliveryRows, 'list', 'stations')) {
-      if (!e || e.alive === false || !e.data) continue;
-      if (!crate && e.data.orderCrateSeq === O.seq) crate = e;
-      else if (!station && e.type === 'station' && e.data.stationId === O.destinationStationId) station = e;
-      if (crate && station) break;
+    for (const e of queryLane(state, 'stations', deliveryRows, 'list')) {
+      if (e !== crate && e.data?.stationId === O.destinationStationId) {
+        station = e;
+        break;
+      }
     }
-    if (!crate || !station || !crate.pos || !station.pos) return;
+    if (!station?.pos) return;
     const hullR = Number(station.radius) > 0 ? Number(station.radius) : 0;
     const dockR = Number(station.data.dockRadius) > 0 ? Number(station.data.dockRadius) : 0;
     const limit = Math.max(hullR, dockR) + (Number(crate.radius) || 0) + O.deliverySlackWU;
@@ -489,7 +500,7 @@ export const fulfillmentRoutes = {
     const sectorId = state.world && state.world.currentSectorId;
     if (!sectorId) return;
     const now = Number(state.simTime) || 0;
-    for (const route of Object.values(FULFILLMENT_ROUTES.routes)) {
+    for (const route of routes) {
       if (route.sectorId !== sectorId) continue;
       if (liveTrains.some((e) => e.data.routeId === route.id)) continue;
       const due = Number(f.nextSpawnAt[route.id]);
@@ -513,10 +524,7 @@ export const fulfillmentRoutes = {
     const order = ensureFulfillmentState(state).orders[FULFILLMENT_ORDER_ONE.seq];
     if (!order || order.status !== 'open') return false;
     if (liveTrains.some((t) => t.data.orderCrate)) return false;
-    for (const e of queryTagged(state, FULFILLMENT_TRAIN_TAG, deliveryRows)) {
-      if (e.data.orderCrateSeq === FULFILLMENT_ORDER_ONE.seq) return false;
-    }
-    return true;
+    return !looseOrderOneCrate(state);
   },
 
   update(dt, state) {

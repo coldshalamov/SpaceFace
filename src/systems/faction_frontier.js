@@ -67,7 +67,7 @@ import { sectorGlobalOrigin } from '../data/sectorCoordinates.js';
 import { counted } from '../core/numberFormat.js';
 import { queryAsteroidField } from '../world/asteroidField.js';
 import { COMMODITIES } from '../data/commodities.js';
-import { queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
+import { entityListPosition, queryTagged, registerEntityTag, syncEntityTags } from '../core/entityQuery.js';
 
 // Dormant-arena gate: any live body carrying a frontier marker. Spawn literals stamp
 // homesteadFrame / frontierRaider; ships.js (syncs) stamps lineHeadId; this file re-tags after it
@@ -81,6 +81,14 @@ const constructionRows = [];
 // Module identity is assigned at spawn. Whether it is snapped, in range or
 // belongs to a particular mission stays a live decision at the frame.
 const MODULE_TAG = registerEntityTag('homesteadModule', e => typeof e?.data?.homesteadModule === 'string');
+// Only spawn/type identity belongs in the index. A wreck can gain or lose
+// protection or a mission owner at any time, so check those at the claim.
+function salvageBody(e) {
+  return e.type === 'wreck' || e.type === 'derelict'
+    || e.data?.derelict === true || e.data?.salvageClaimable === true || e.data?.frontierClaim === true;
+}
+const SALVAGE_TAG = registerEntityTag('frontierSalvage', salvageBody);
+const disputeRows = [];
 const moduleRows = [];
 const raidRows = [];
 
@@ -297,6 +305,19 @@ const VALID_CALL = (r) => isObj(r) && typeof r.id === 'string' && r.steadId != n
 const VALID_VENDETTA = (r) => isObj(r) && typeof r.id === 'string' && r.targetId != null;
 const VALID_JUSTICE = (r) => isObj(r) && typeof r.id === 'string' && typeof r.kind === 'string';
 
+const VALID_SUPPLY = r => isObj(r) && r.homesteadId != null;
+
+// A damaged save must not wedge a board slot with a far-future deadline.
+// Deadlines are bounded by the same window the writer used at posting.
+function boardRows(rows, valid, cap, latest) {
+  const kept = dropMalformed(rows, valid);
+  if (latest != null) {
+    for (const r of kept) if (r.state === 'open') r.expiresAt = Math.min(num(r.expiresAt), latest);
+  }
+  if (kept.length > cap) kept.splice(0, kept.length - cap);
+  return kept;
+}
+
 /** Fresh serializable Frontier record: homesteads, supply runs, and the board. */
 export function ensureFrontierState(state) {
   if (!isObj(state.frontier)) {
@@ -326,30 +347,21 @@ export function ensureFrontierState(state) {
   f.raidsSpawned = intOr(f.raidsSpawned);
   f.nextDebtAt = num(f.nextDebtAt);
   const now = num(state.simTime);
-  // Drop malformed rows outright — a corrupt row must not sink the tick.
-  f.homesteads = dropMalformed(f.homesteads, (r) => isObj(r) && r.entityId != null);
-  for (const rec of f.homesteads) normalizeSteadRec(rec, now);
-  // One live rec per entity id — a second non-gone row on the same id can only be
-  // corruption (a recycled id's stale rec is already marked gone), and it would
-  // double every per-stead beat on the shared body.
-  if (f.homesteads.length > 1) {
-    const seen = new Set();
-    let dupes = false;
-    for (const r of f.homesteads) {
-      if (r.gone === true) continue;
-      if (seen.has(r.entityId)) { dupes = true; break; }
-      seen.add(r.entityId);
+  // Keep one live row per id. Retain graves (ids are recycled), and preserve
+  // the array itself on the ordinary clean path through a nested board read.
+  let kept = null;
+  const seen = f.homesteads.length > 1 ? new Set() : null;
+  for (let i = 0; i < f.homesteads.length; i++) {
+    const rec = f.homesteads[i];
+    if (!isObj(rec) || rec.entityId == null || (rec.gone !== true && seen?.has(rec.entityId))) {
+      kept ??= f.homesteads.slice(0, i);
+      continue;
     }
-    if (dupes) {
-      const keep = new Set();
-      f.homesteads = f.homesteads.filter((r) => {
-        if (r.gone === true) return true;
-        if (keep.has(r.entityId)) return false;
-        keep.add(r.entityId);
-        return true;
-      });
-    }
+    normalizeSteadRec(rec, now);
+    if (rec.gone !== true) seen?.add(rec.entityId);
+    if (kept) kept.push(rec);
   }
+  if (kept) f.homesteads = kept;
   // Writers cap the ledger at MAX_STEADS; a hostile bag can carry any size. Gone
   // rows are chart history — evict the oldest graves first, then the oldest recs.
   if (f.homesteads.length > MAX_STEADS * 8) {
@@ -383,41 +395,23 @@ export function ensureFrontierState(state) {
     siteKeys.sort((a, b) => f.sites[a].plantedAt - f.sites[b].plantedAt);
     for (const sid of siteKeys.slice(0, siteKeys.length - 8)) delete f.sites[sid];
   }
-  // Board deadlines are latched at post-time + ttl — a further value is corruption
-  // and would wedge a wire slot (leads), a marker slot (debts), a claim slot
-  // (disputes), or a bounty slot (vendettas) forever.
-  const clampRows = (rows, horizonS) => {
-    for (const r of rows) {
-      if (r.state === 'open') r.expiresAt = Math.min(num(r.expiresAt), now + horizonS);
-    }
-  };
-  f.supplyRuns = dropMalformed(f.supplyRuns, (r) => isObj(r) && r.homesteadId != null);
-  if (f.supplyRuns.length > 32) f.supplyRuns.splice(0, f.supplyRuns.length - 32);
+  f.supplyRuns = boardRows(f.supplyRuns, VALID_SUPPLY, 32);
   f.nextDebtAt = Math.min(f.nextDebtAt, now + FRONTIER_MUTUAL_AID.offerPeriodS);
-  f.leads = dropMalformed(f.leads, VALID_LEAD);
-  f.debts = dropMalformed(f.debts, VALID_DEBT);
-  f.disputes = dropMalformed(f.disputes, VALID_DISPUTE);
-  f.calls = dropMalformed(f.calls, VALID_CALL);
-  f.vendettas = dropMalformed(f.vendettas, VALID_VENDETTA);
-  f.justice = dropMalformed(f.justice, VALID_JUSTICE);
-  clampRows(f.leads, FRONTIER_BOARD.leadTtlS);
-  clampRows(f.debts, FRONTIER_MUTUAL_AID.markerTtlS);
-  clampRows(f.disputes, FRONTIER_SALVAGE_CLAIMS.windowS);
-  clampRows(f.vendettas, FRONTIER_JUSTICE.vendettaWindowS);
-  // Writers keep every ledger bounded; a hostile bag can carry any size — cap the
-  // totals so per-tick scans stay flat. Oldest rows evict first.
-  if (f.leads.length > 96) f.leads.splice(0, f.leads.length - 96);
-  if (f.debts.length > 64) f.debts.splice(0, f.debts.length - 64);
-  if (f.disputes.length > 64) f.disputes.splice(0, f.disputes.length - 64);
-  if (f.calls.length > 96) f.calls.splice(0, f.calls.length - 96);
-  if (f.vendettas.length > 64) f.vendettas.splice(0, f.vendettas.length - 64);
-  if (f.justice.length > 64) f.justice.splice(0, f.justice.length - 64);
+  f.leads = boardRows(f.leads, VALID_LEAD, 96, now + FRONTIER_BOARD.leadTtlS);
+  f.debts = boardRows(f.debts, VALID_DEBT, 64, now + FRONTIER_MUTUAL_AID.markerTtlS);
+  f.disputes = boardRows(f.disputes, VALID_DISPUTE, 64, now + FRONTIER_SALVAGE_CLAIMS.windowS);
+  f.calls = boardRows(f.calls, VALID_CALL, 96);
+  f.vendettas = boardRows(f.vendettas, VALID_VENDETTA, 64, now + FRONTIER_JUSTICE.vendettaWindowS);
+  f.justice = boardRows(f.justice, VALID_JUSTICE, 64);
   return f;
 }
 
 /** The player's frontier standing: current tier row plus the deed count behind it. */
 export function frontierJobTier(state) {
-  const f = ensureFrontierState(state);
+  return jobTier(ensureFrontierState(state));
+}
+
+function jobTier(f) {
   const row = frontierTierFor(f.deeds);
   return { tier: row.tier, id: row.id, label: row.label, payMult: row.payMult, deeds: f.deeds };
 }
@@ -426,7 +420,7 @@ export function frontierJobTier(state) {
 export function frontierBoard(state) {
   const f = ensureFrontierState(state);
   return {
-    tier: frontierJobTier(state),
+    tier: jobTier(f),
     deeds: f.deeds,
     raidsSpawned: f.raidsSpawned,
     supplyRuns: f.supplyRuns.map((r) => ({ ...r })),
@@ -462,8 +456,7 @@ function isClaimableWreck(e) {
       || d.persistent === true || d.missionPinned === true
       || d.missionId != null || d.missionTag != null
       || d.missionTargetSlot != null || d.wreckMissionId != null) return false;
-  return e.type === 'wreck' || e.type === 'derelict'
-    || d.derelict === true || d.salvageClaimable === true || d.frontierClaim === true;
+  return salvageBody(e);
 }
 
 function isShip(e) { return !!e && e.type === 'ship'; }
@@ -1453,8 +1446,8 @@ export const frontierHomesteads = {
     });
   },
 
-  _steadRec(state, entityId) {
-    const f = ensureFrontierState(state);
+  _steadRec(state, entityId, board) {
+    const f = board && state.frontier === board ? board : ensureFrontierState(state);
     // Skip gone rows: a recycled entity id can raise a second rec on the same
     // number, and every caller wants the live stead — the dead one's verdict
     // is already written.
@@ -1476,9 +1469,9 @@ export const frontierHomesteads = {
     return ent;
   },
 
-  _liveSteads(state) {
+  _liveSteads(state, board) {
     if (state.frontier?.homesteads?.length === 0) return [];
-    const f = ensureFrontierState(state);
+    const f = board && state.frontier === board ? board : ensureFrontierState(state);
     const out = [];
     for (const rec of f.homesteads) {
       const ent = this._steadEnt(state, rec);
@@ -1631,11 +1624,8 @@ export const frontierHomesteads = {
     let foodDwelt = false;
     for (const rec of f.homesteads) {
       if (rec.gone === true) continue;
-      const ent = state.entities.get(rec.entityId);
-      const sameBody = ent && ent.alive !== false
-        && ent.data?.homestead === true
-        && (rec.gen == null || ent.occupantGeneration === rec.gen);
-      if (!sameBody) {
+      const ent = this._steadEnt(state, rec);
+      if (!ent) {
         // A stead can fall without a kill event (despawn, sector cull) — and a
         // recycled id is not the stead at all. The board writes the verdict once.
         this._markSteadGone(state, rec, null, false);
@@ -1812,7 +1802,7 @@ export const frontierHomesteads = {
 
   // ── Mutual aid: carried markers between the stead that has and the one that doesn't
   _tickDebts(state, f = ensureFrontierState(state)) {
-    const steads = this._liveSteads(state);
+    const steads = this._liveSteads(state, f);
     // Post: a stranded stead owes; a provisioned one carries it. The board pairs them.
     const openDebts = f.debts.filter((d) => d.state === 'open');
     if (openDebts.length < FRONTIER_MUTUAL_AID.maxOpen
@@ -1831,7 +1821,7 @@ export const frontierHomesteads = {
     // list — a lapse garbage-collects closed rows and must not skip siblings.
     for (const debt of [...f.debts]) {
       if (debt.state !== 'open') continue;
-      const debtorRec = this._steadRec(state, debt.debtorId);
+      const debtorRec = this._steadRec(state, debt.debtorId, f);
       const debtorEnt = debtorRec && this._steadEnt(state, debtorRec);
       if (!debtorEnt) { this._lapseDebt(state, debt, 'stead_lost'); continue; }
       const marker = state.entities.get(debt.markerId);
@@ -1955,12 +1945,14 @@ export const frontierHomesteads = {
 
   // ── Salvage-rights disputes: contested derelicts on a stead's claim ring ──────
   _tickDisputes(state, f = ensureFrontierState(state)) {
-    const steads = this._liveSteads(state);
+    const steads = this._liveSteads(state, f);
     const openCount = () => f.disputes.reduce((n, d) => n + (d.state === 'open' ? 1 : 0), 0);
     // Post: a claimable wreck on a stead's ring becomes contested ground.
     if (steads.length && openCount() < FRONTIER_SALVAGE_CLAIMS.maxOpen) {
-      for (const w of state.entityList) {
-        if (openCount() >= FRONTIER_SALVAGE_CLAIMS.maxOpen) break;
+      const list = state.entityList;
+      let candidates = queryTagged(state, SALVAGE_TAG, disputeRows);
+      for (let i = 0; i < candidates.length; i++) {
+        const w = candidates[i];
         if (!isClaimableWreck(w)) continue;
         // A truthy primitive data bag throws on the tag write below (strict
         // mode): heal it to a real object before the dispute stamp lands.
@@ -1998,12 +1990,20 @@ export const frontierHomesteads = {
           wd.persistenceOwner = 'frontierClaim';
         }
         f.disputes.push(dispute);
+        // A listener can change the roster or claims. Resume the original
+        // list walk at its next slot after the first event, even on swap-pop.
+        if (candidates !== list) {
+          i = entityListPosition(list, w);
+          candidates = list;
+        }
         this.bus.emit('frontier:disputePosted', {
           disputeId: id, wreckId: w.id, steadIds: [...dispute.steadIds],
           steadNames: [...dispute.steadNames], pos: { x: w.pos.x, z: w.pos.z }, tick: state.tick,
         });
         this._log(state, `Salvage rights filed — ${dispute.steadNames.join(' and ')} claim a drifting hulk against the drift.`);
+        if (openCount() >= FRONTIER_SALVAGE_CLAIMS.maxOpen) break;
       }
+      disputeRows.length = 0;
     }
     // Resolve each open dispute. Snapshot — a close garbage-collects closed
     // rows and must not skip the siblings behind them.
@@ -2024,7 +2024,7 @@ export const frontierHomesteads = {
       if (d.twoRingsSaid !== true && d.steadIds.length >= 2 && this._playerHandled(state, w)) {
         let near = 0;
         for (const sid of d.steadIds) {
-          const ent = this._steadEnt(state, this._steadRec(state, sid));
+          const ent = this._steadEnt(state, this._steadRec(state, sid, f));
           if (ent && dist2(w.pos, ent.pos)
               <= (FRONTIER_SALVAGE_CLAIMS.settleRadius + (Number(ent.radius) || 0)) ** 2) near++;
         }
@@ -2040,12 +2040,13 @@ export const frontierHomesteads = {
       let settled = false;
       let inside = false;
       for (const sid of d.steadIds) {
-        const rec = this._steadRec(state, sid);
+        const rec = this._steadRec(state, sid, f);
         const ent = this._steadEnt(state, rec);
         if (!rec || !ent) continue;
-        if (!inside && dist2(w.pos, ent.pos) <= FRONTIER_SALVAGE_CLAIMS.claimRadius ** 2) inside = true;
+        const d2 = dist2(w.pos, ent.pos);
+        if (d2 <= FRONTIER_SALVAGE_CLAIMS.claimRadius ** 2) inside = true;
         const reach = FRONTIER_SALVAGE_CLAIMS.settleRadius + (Number(ent.radius) || 0);
-        if (dist2(w.pos, ent.pos) > reach * reach) continue;
+        if (d2 > reach * reach) continue;
         if (!this._playerHandled(state, w)) continue; // it has to be the player's haul
         this._settleDispute(state, d, rec, w);
         settled = true;
@@ -2199,7 +2200,7 @@ export const frontierHomesteads = {
       if (lane && this._isRaiderThreat(state, e)) threats.push(e);
       if (d?.frontierRaider !== true) continue;
       liveRaiders += 1;
-      const rec = this._steadRec(state, d.raidSteadId);
+      const rec = this._steadRec(state, d.raidSteadId, f);
       const stead = this._steadEnt(state, rec);
       if (!stead) {
         // Orphaned by the stead falling — the crew slips back to the rocks.
@@ -2672,9 +2673,9 @@ export const frontierHomesteads = {
     this._tickRaising(state, dt, f);
     this._tickHomesteads(state, dt, f);
     this._tickWeldHeads(state, dt);
-    this._tickLeads(state, f);
-    this._tickDebts(state, f);
-    this._tickDisputes(state, f);
+    if (f.homesteads.length || f.leads.length) this._tickLeads(state, f);
+    if (f.homesteads.length || f.debts.length) this._tickDebts(state, f);
+    if (f.homesteads.length || f.disputes.length) this._tickDisputes(state, f);
     this._tickRaids(state, dt, f);
     this._tickVendettas(state, f);
     // Board events dirtied the wanted tag set — reconcile once, on the
