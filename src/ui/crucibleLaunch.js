@@ -16,7 +16,7 @@ import { swarmRigShelf } from '../data/rigShelves.js';
 import { normalizeThreatIds } from '../data/swarmThreats.js';
 import { SWARM_CROSSOVER_CATALOG, swarmCrossoverEarned, saucerRevealed, saucerFlightAvailable } from '../data/swarmCrossover.js';
 import { SHIPS } from '../data/ships.js';
-import { buildSlotList } from '../systems/ships.js';
+import { buildSlotList } from '../data/rigShelves.js';
 import { applyWeaponsColdLoadout } from '../systems/survivalMutators.js';
 import { buildSandboxLaunchConfig, requestSandboxGame } from './sandbox/sandboxSetup.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';

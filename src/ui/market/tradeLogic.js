@@ -8,7 +8,7 @@
 import { planTradeLoad } from '../../economy/tradePlanning.js';
 import { COMMODITY_BY_ID } from '../../data/commodities.js';
 import { economyBaseEqForSize, economySpotPriceForRole } from '../../systems/economyReadModel.js';
-import { massLoadFactor } from '../../systems/ships.js';
+import { massLoadFactor } from '../../systems/shipSpec.js';
 import { stationSurchargeWaiverActive } from '../../systems/factions.js';
 import { escapeHtml } from '../comms.js';
 import { summarizeDemandDrivers } from '../demandDriverSummary.js';

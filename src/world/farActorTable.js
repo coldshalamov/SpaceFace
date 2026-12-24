@@ -8,7 +8,7 @@ import { MORROW } from '../data/morrow.js';
 import { BORROWED_SUN } from '../data/borrowedSun.js';
 import { WORLD_SITE_MANIFESTS } from '../data/worldSiteManifests.js';
 import { PLANET_SITE } from '../data/planets.js';
-import { makeShipEntitySpec } from '../systems/ships.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 import { convoyPhaseIntent } from '../systems/npcJobs.js';
 import { isRoutineConvoy } from './convoyResidency.js';
 // Far ships and wrecks beyond the combat table. They stay as compact records and

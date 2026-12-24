@@ -18,7 +18,8 @@
 
 import { NEW_GAME_STARTERS } from '../data/newGameDefaults.js';
 import { SHIPS } from '../data/ships.js';
-import { buildSlotList, fittingsFromDefaultModules } from '../systems/ships.js';
+import { buildSlotList } from '../data/rigShelves.js';
+import { fittingsFromDefaultModules } from '../systems/shipSpec.js';
 import { shipStatSheet } from './ship/shipStats.js';
 import { starterAirCard } from './starterAirCard.js';
 import { SWARM_DEFAULT_GUN_ID, crucibleHullChoices, swarmOpeningGuns } from './crucibleLaunch.js';

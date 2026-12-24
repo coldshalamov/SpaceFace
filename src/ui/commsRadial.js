@@ -17,7 +17,7 @@ import { hailRegistrySlot } from '../data/shipRegistry.js';
 import { MODULES } from '../data/modules.js';
 import { SHIPS } from '../data/ships.js';
 import { NEW_GAME } from '../data/newGameDefaults.js';
-import { buildSlotList, fits } from '../systems/ships.js';
+import { buildSlotList, fits } from '../data/rigShelves.js';
 import { isUiInteractionFenced } from './input.js';
 import { hailFallbackAvailability, selectHailTarget } from './hailTarget.js';
 import { icon as stationIcon } from './station/icons.js';

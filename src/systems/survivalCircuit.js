@@ -16,7 +16,8 @@ import { MODULES } from '../data/modules.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { SWARM_ROOM_LEGENDARIES } from '../data/swarmDraft.js';
-import { buildSlotList, fits, outfitBudgetBlocker } from './ships.js';
+import { buildSlotList, fits } from '../data/rigShelves.js';
+import { outfitBudgetBlocker } from './shipSpec.js';
 
 export { SURVIVAL_LIVE_CIRCUIT_ARENAS };
 

@@ -20,7 +20,7 @@
 import { ATTACHMENT_DEFS } from '../data/combatDefs.js';
 import { MODULES } from '../data/modules.js';
 import { SHIPS } from '../data/ships.js';
-import { HULL_DRIVE_ACCEL_MASS_EXPONENT, massLoadFactor } from './ships.js';
+import { HULL_DRIVE_ACCEL_MASS_EXPONENT, massLoadFactor } from './shipSpec.js';
 import { PLAYER_TRANSLATION_RESPONSIVENESS, resolvePropulsionProfile } from '../core/flight/propulsionCatalog.js';
 import { createPropulsionRuntime, stepPropulsion } from '../core/flight/propulsionKernel.js';
 import {

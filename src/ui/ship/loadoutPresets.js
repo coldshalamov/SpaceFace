@@ -1,7 +1,7 @@
 import { SHIPS } from '../../data/ships.js';
 import { describeHullRole } from '../../data/shipRoleLattice.js';
 import { hash32 } from '../../core/rng.js';
-import { getDerivedStats } from '../../systems/ships.js';
+import { getDerivedStats } from '../../systems/shipSpec.js';
 import { capabilityDefinitions } from './shipBandModels.js';
 import { counted } from '../numberFormat.js';
 

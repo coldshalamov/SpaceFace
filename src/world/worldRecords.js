@@ -29,7 +29,7 @@ import { SECTORS } from '../data/sectors.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { SHIPS } from '../data/ships.js';
 import { PLANET_SITE } from '../data/planets.js';
-import { makeShipEntitySpec } from '../systems/ships.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 
 export const WORLD_RECORDS_SCHEMA_ID = 'spaceface.worldRecords.v1';
 export const WORLD_RECORDS_SCHEMA_VERSION = 3;

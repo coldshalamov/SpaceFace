@@ -30,7 +30,7 @@
 
 import { SHIPS } from '../../data/ships.js';
 import { WEAPONS } from '../../data/weapons.js';
-import { buildWeaponList, getDerivedStats } from '../../systems/ships.js';
+import { buildWeaponList, getDerivedStats } from '../../systems/shipSpec.js';
 import {
   forwardAccelFor,
   governedFightSpeedFor,

@@ -29,7 +29,8 @@ import { SWARM_DRAFT_OFFERS } from './swarmDraft.js';
 import { isSwarmRelevantDef, swarmCatalogOffers, swarmCategoryFor, swarmFightReason } from './swarmCatalog.js';
 import { SWARM_RULESET } from './swarmMode.js';
 import { WEAPONS } from './weapons.js';
-import { buildSlotList, fits, outfitBudgetForFittings } from '../systems/ships.js';
+import { buildSlotList, fits } from './rigShelves.js';
+import { outfitBudgetForFittings } from '../systems/shipSpec.js';
 
 export const SURVIVAL_DRAFT_CHOICES = 3;
 

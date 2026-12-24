@@ -1,6 +1,6 @@
 // The three ordinary work craft keep their canonical ship hardware across
 // sector demotion and Continue. These are spawn recipes, never motion writers.
-import { makeShipEntitySpec } from '../systems/ships.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 import { LANTERN_WARD_ID, LANTERN_WARD_SECTOR, lanternWardPoint } from '../data/lanternWardLayout.js';
 import { LANTERN_WARD_RECORD_IDS as IDS } from '../data/lanternWardHardware.js';
 

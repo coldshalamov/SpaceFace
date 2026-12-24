@@ -4,7 +4,7 @@
 // represented in shipped data/derived stats; it does not create drawbacks.
 import { MODULES } from '../../data/modules.js';
 import { SHIPS } from '../../data/ships.js';
-import { fittingsFromDefaultModules, getDerivedStats } from '../../systems/ships.js';
+import { fittingsFromDefaultModules, getDerivedStats } from '../../systems/shipSpec.js';
 
 export const HEAVY_MODULE_MASS = 10;
 export const HEAVY_BUILD_MASS_RATIO = 1.2;

@@ -9,7 +9,7 @@ import { swarmStakeFor, swarmStakeYield } from '../../data/swarmStakes.js';
 import { gamepadGlyphForAction, getPromptDevice, onPromptControlsChanged } from '../bindings.js';
 import { SWARM_BOSS_EVERY, SWARM_REFIT_EVERY } from '../../data/swarmMode.js';
 import { applyWeaponsColdLoadout } from '../../systems/survivalMutators.js';
-import { buildSlotList } from '../../systems/ships.js';
+import { buildSlotList } from '../../data/rigShelves.js';
 import { hullPosterUrl } from '../hullPosters.js';
 import { equipmentSvg } from './equipmentGlyphs.js';
 import { itemThumbElement } from '../icons/itemThumbnails.js';

@@ -14,11 +14,8 @@
 import { SHIPS } from '../../data/ships.js';
 import { MODULES } from '../../data/modules.js';
 import { WEAPONS } from '../../data/weapons.js';
-import {
-  buildSlotList,
-  fits,
-  getDerivedStats,
-} from '../../systems/ships.js';
+import { buildSlotList, fits } from '../../data/rigShelves.js';
+import { getDerivedStats } from '../../systems/shipSpec.js';
 import {
   forwardAccelFor,
   governedFightSpeedFor,

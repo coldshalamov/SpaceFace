@@ -40,7 +40,7 @@ import { richSeamOpportunityForEntity } from '../systems/fieldDepletion.js';
 import { DEED_KINDS, notorietyIn, pickDeedToTell } from '../systems/deedRecord.js';
 import { deedLine } from './deedPhrases.js';
 import { LAWFUL_STATION_FACTIONS } from './factions/index.js';
-import { buildSlotList, fits } from '../systems/ships.js';
+import { buildSlotList, fits } from './rigShelves.js';
 import { SECTORS } from './sectors.js';
 import {
   VARIANCE_ADJUSTMENT_BERTH,

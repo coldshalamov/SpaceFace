@@ -1,6 +1,6 @@
 import { TOWLINE_TABLE as C, TOWLINE_MEMBERS, towlineActorId, towlineCleanupId, towlineReceiptId,
   freshTowlineTable, normalizeTowlineTable, validTowlineReceipt } from '../data/towlineTable.js';
-import { makeShipEntitySpec } from './ships.js';
+import { makeShipEntitySpec } from './shipSpec.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { attachmentBindsOccupant } from '../combat/attachments.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';

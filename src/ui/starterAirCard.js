@@ -1,6 +1,6 @@
 // §22 F10 — the three starters say what they are for, in the numbers the sim already derives.
 
-import { fittingsFromDefaultModules, getDerivedStats } from '../systems/ships.js';
+import { fittingsFromDefaultModules, getDerivedStats } from '../systems/shipSpec.js';
 import { shipStatSheet } from './ship/shipStats.js';
 
 const ROLE = Object.freeze({

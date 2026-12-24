@@ -7,7 +7,7 @@ import { MODULES } from '../../data/modules.js';
 import { arsenalSentence } from '../../data/arsenalIdentity.js';
 import { WEAPONS, usesOrdnance } from '../../data/weapons.js';
 import { SHIPS } from '../../data/ships.js';
-import { buildWeaponList, getDerivedStats } from '../../systems/ships.js';
+import { buildWeaponList, getDerivedStats } from '../../systems/shipSpec.js';
 
 const MODULE_BY_ID = new Map(MODULES.map((moduleDef) => [moduleDef.id, moduleDef]));
 const WEAPON_BY_ID = new Map(WEAPONS.map((weaponDef) => [weaponDef.id, weaponDef]));

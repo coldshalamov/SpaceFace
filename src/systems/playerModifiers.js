@@ -24,7 +24,7 @@
 // than fought. Every clock is sim time; the ledger is the only write.
 
 import { liveSwarmRun } from '../core/runState.js';
-import { buildSlotList } from './ships.js';
+import { buildSlotList } from '../data/rigShelves.js';
 import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import {

@@ -14,7 +14,7 @@ import { occupantGenerationOf } from '../core/entity.js';
 import { STORMSHIFT_COLLECTOR_COLLISION } from '../data/stormshiftCollectorCollision.js';
 import { STORMSHIFT_RECEIVER_COLLISION } from '../data/stormshiftReceiverCollision.js';
 import { PLANET_SITE } from '../data/planets.js';
-import { makeShipEntitySpec } from './ships.js';
+import { makeShipEntitySpec } from './shipSpec.js';
 import { stableRecordId, RECORD_KIND } from '../world/worldRecords.js';
 import { entityIndexReady } from '../core/entityIndexRead.js';
 import { indexedWorldRecordEntity, indexedShipLikeScan } from '../world/livingWorldViews.js';

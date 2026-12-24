@@ -1,4 +1,4 @@
-import { makeShipEntitySpec } from '../../systems/ships.js';
+import { makeShipEntitySpec } from '../../systems/shipSpec.js';
 import { getCombatKernel } from '../../combat/kernel.js';
 import { attachmentBindsOccupant } from '../../combat/attachments.js';
 import { physicsBodyNativeReady, writePhysicsControl, syncDerivedPhysicsMass } from '../../core/physicsAuthority.js';

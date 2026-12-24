@@ -5,7 +5,8 @@
 // fitting UI can render later.
 import { MODULES } from '../../data/modules.js';
 import { SHIPS } from '../../data/ships.js';
-import { buildSlotList, fits, getDerivedStats } from '../../systems/ships.js';
+import { buildSlotList, fits } from '../../data/rigShelves.js';
+import { getDerivedStats } from '../../systems/shipSpec.js';
 import { estimateBrakingSolution } from '../../core/flight/flightTelemetry.js';
 import { resolvePropulsionProfile } from '../../core/flight/propulsionCatalog.js';
 import { governedFightSpeedFor, travelSpeedFor, yawResponseFor } from '../../systems/shipCapabilities.js';

@@ -12,7 +12,7 @@ import { mothlightFlightModel } from '../data/mothlight.js';
 import { palletJackPhysicalBody } from '../data/palletJackBody.js';
 import { palletJackFlightModel } from '../data/palletJack.js';
 import { scissorwakePhysicalBody } from '../data/scissorwakeBody.js';
-import { makeShipEntitySpec, fittingsFromWeapons } from './ships.js';
+import { makeShipEntitySpec, fittingsFromWeapons } from './shipSpec.js';
 import { hash32 } from '../core/rng.js';
 import { applyLastArgumentSpawnSpec } from '../data/lastArgumentBody.js';
 import { applyIronKrakenSpawnSpec } from '../data/ironKraken.js';

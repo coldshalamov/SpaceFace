@@ -5,7 +5,7 @@ import { Masks, occupantGenerationOf } from '../../core/entity.js';
 import { queuePhysicsImpulse, queuePhysicsTorqueImpulse, resolvePhysicsBodySpec } from '../../core/physicsAuthority.js';
 import { PINNED_STATUS_ID } from '../../data/combatDefs.js';
 import { isMassSeedTetherEligible } from '../../systems/massSeed.js';
-import { makeShipEntitySpec } from '../../systems/ships.js';
+import { makeShipEntitySpec } from '../../systems/shipSpec.js';
 import { createTowjawController } from './controller.js';
 import { TOWJAW, TOWJAW_MECHANISMS } from './catalog.js';
 import { armorIntercept, encounterLayout, finite, limitVector, mechanismPosition, pointInAttack, validPoint } from './geometry.js';

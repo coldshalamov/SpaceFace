@@ -14,7 +14,7 @@ import { hasStepSpatialQuery, queryStepCandidates, STEP_MASK } from '../core/spa
 import { BOMB_CHARGE_CHOICE, BOMB_DEFS, BOMB_DRIFT, BOMB_RACK, BOMB_STARTER_KIT, bombDef, resolvedBombDef } from '../data/bombs.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { powerContact, powerOutcome, playerImpulseCharges } from './powerVerbs.js';
-import { shipworksStationAccess } from './ships.js';
+import { shipworksStationAccess } from './shipworksAccess.js';
 import { swarmFieldCooldownScale, swarmFieldRadiusScale } from './playerModifiers.js';
 import {
   PILOT_ECHO_DELAY_S,

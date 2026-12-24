@@ -9,7 +9,7 @@ import { masslineCounterByHead } from '../../data/masslineCounters.js';
 import { WEAK_POINTS_BY_CLASS } from '../../data/weakPoints.js';
 import { ATTACHMENT_DEFS } from '../../data/combatDefs.js';
 import { getPropulsionProfile } from '../../core/flight/propulsionCatalog.js';
-import { getDerivedStats } from '../../systems/ships.js';
+import { getDerivedStats } from '../../systems/shipSpec.js';
 import { SPECIALIST_PLANS } from '../../ai/specialistPlans.js';
 import {
   ELASTIC_WHIP_MAX_STRETCH_RATIO,

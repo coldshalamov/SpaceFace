@@ -10,7 +10,7 @@ import {
   COMBAT_LAB_ENEMY_PACKAGES,
   COMBAT_LAB_ARENAS,
 } from '../data/combatLabSetups.js';
-import { buildSlotList, fits } from '../systems/ships.js';
+import { buildSlotList, fits } from '../data/rigShelves.js';
 
 export const COMBAT_LAB_SETUP_SCHEMA = 'spaceface.combatLabSetup.v1';
 

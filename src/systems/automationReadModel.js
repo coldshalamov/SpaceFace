@@ -2,7 +2,7 @@
 // Screens read these projections and selectors without importing the simulation owner.
 import { AUTO_BALANCE, DRONES } from '../data/automation.js';
 import { TECH_NODES } from '../data/tech.js';
-import { droneBayCompatibleSlotCount, droneBayCountForFittings } from './ships.js';
+import { droneBayCompatibleSlotCount, droneBayCountForFittings } from './shipSpec.js';
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const AUTOMATION_RECORD_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,95}$/;

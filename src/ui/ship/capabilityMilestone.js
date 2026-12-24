@@ -11,7 +11,7 @@
 // diffs the live fit against it. One slot, one consumption — a stale stamp can never attach to
 // a later unrelated fit. No persistent field: this never touches the save.
 
-import { getDerivedStats } from '../../systems/ships.js';
+import { getDerivedStats } from '../../systems/shipSpec.js';
 import { capabilityDefinitions } from './shipBandModels.js';
 
 export const FIT_CAPABILITY_EXPECTATION_KEY = 'fitCapabilityExpectation';

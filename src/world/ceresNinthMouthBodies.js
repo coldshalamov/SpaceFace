@@ -1,6 +1,6 @@
 // Pure finite-original recipes. World records, not the rescue job, own bodies.
 import { CERES_NINTH_MOUTH as CUT, ninthMouthSpecs, worldPoint } from '../data/ceresNinthMouth.js';
-import { makeShipEntitySpec } from '../systems/ships.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 import { ensurePhysicsBodySpec } from '../core/physicsAuthority.js';
 import { SECTORS } from '../data/sectors.js';
 export const NINTH_MOUTH_ROLES = Object.freeze([...CUT.definitions.map(d => d.role), 'barge']);

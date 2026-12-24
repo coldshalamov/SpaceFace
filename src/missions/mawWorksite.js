@@ -1,4 +1,4 @@
-import { makeShipEntitySpec } from '../systems/ships.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 import { sectorLocalToGlobalForSector } from '../data/sectorCoordinates.js';
 import { lineRelationWord, linePlayerMassT, lineHandlingAdvice } from '../ui/lineRelation.js';
 // A finite Ceres worksite owned by missions, using existing massline bodies and visuals.

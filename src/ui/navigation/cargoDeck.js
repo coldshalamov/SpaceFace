@@ -7,7 +7,8 @@ import {
   priceMult,
 } from '../../systems/economy.js';
 import { sectorSignalFor, effectiveDangerTierFor } from '../../systems/sectorSim.js';
-import { getDerivedStats, shipworksStationAccess } from '../../systems/ships.js';
+import { getDerivedStats } from '../../systems/shipSpec.js';
+import { shipworksStationAccess } from '../../systems/shipworksAccess.js';
 import { SHIPS } from '../../data/ships.js';
 import { stationInfoFor } from '../../systems/missionShared.js';
 import { rankTradeRoutes } from '../chart/chartWorldModel.js';

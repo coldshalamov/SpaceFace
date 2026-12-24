@@ -17,7 +17,8 @@ import {
 import { spawnJettisonedCargoPod, volatileThrowSpeedScale } from './lootShards.js';
 import { KESSLER_SCALE } from '../data/kessler.js';
 import { kesslerPadPosition } from './kesslerScaleWorksite.js';
-import { getDerivedStats, shipworksStationAccess } from './ships.js';
+import { getDerivedStats } from './shipSpec.js';
+import { shipworksStationAccess } from './shipworksAccess.js';
 import { TALLY_THREE, tallyThreeBody, tallyThreeSource, tallyThreeFingerprint } from '../data/tallyThree.js';
 import { salvageBaySaleAllowsIllicit } from '../economy/stationMarketProfile.js';
 import { isBlackFlagAdventure } from '../shipjack/model.js';

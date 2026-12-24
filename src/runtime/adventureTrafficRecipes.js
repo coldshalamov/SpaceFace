@@ -2,7 +2,7 @@ import { HELIOS_ACTIVITY_POCKETS, HELIOS_ACTIVITY_SECTOR_ID } from '../data/sect
 import { SECTOR_BY_ID } from '../data/sectors.js';
 import { claimJumperSpec } from '../onboarding/claimJumper.js';
 import { FLEET_BY_FACTION, TRAFFIC_ROLES } from '../data/trafficPresentationReads.js';
-import { makeShipEntitySpec } from '../systems/ships.js';
+import { makeShipEntitySpec } from '../systems/shipSpec.js';
 
 export const FIRST_ADVENTURE_TRAFFIC_KEY = 1_140_000_000;
 const helios = SECTOR_BY_ID.get(HELIOS_ACTIVITY_SECTOR_ID);

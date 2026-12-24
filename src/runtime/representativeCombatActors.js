@@ -25,7 +25,7 @@ import { bossPackagesFor, SWARM_BOSS_ROTATION, SWARM_ROSTER, SWARM_RULESET } fro
 import { WEAPONS } from '../data/weapons.js';
 import { makeEnemySpawnSpec } from '../systems/enemySpawnSpec.js';
 import { ARENA_ROOM_OWNER, planFoundryFurniture } from '../data/foundryArenaPlan.js';
-import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/ships.js';
+import { fittingsFromDefaultModules, makeShipEntitySpec } from '../systems/shipSpec.js';
 import { isWeaponDrawKey } from '../data/vfxProfiles.js';
 import { promotedFieldRockSourceLife } from '../world/asteroidField.js';
 

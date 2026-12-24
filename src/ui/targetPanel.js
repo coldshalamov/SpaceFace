@@ -71,7 +71,7 @@ import { crackerRunWorkLoadRead, isCrackerRunWorkLoad } from './crackerRunGuidan
 import { isSwarmGlass } from './swarmGlass.js';
 import { isAdventureFlight } from './attentionGlass.js';
 import { shipStatSheet } from './ship/shipStats.js';
-import { fittingsFromDefaultModules } from '../systems/ships.js';
+import { fittingsFromDefaultModules } from '../systems/shipSpec.js';
 import { pluralWord } from './numberFormat.js';
 
 

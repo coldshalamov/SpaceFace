@@ -5,7 +5,7 @@ import { SAUCER_ID, SAUCER_WEAPON_SLOTS } from '../data/saucer.js';
 import { SHIPS } from '../data/ships.js';
 import { userContentCandidates } from '../data/userContent.js';
 import { SHIPPED_WEAPONS } from '../data/weapons.js';
-import { buildSlotList, fits } from '../systems/ships.js';
+import { buildSlotList, fits } from '../data/rigShelves.js';
 
 export const FIRST_ADVENTURE_PLAYER_RECIPE_KEY = 1_500_000_000;
 const LAST_ADVENTURE_PLAYER_RECIPE_KEY = FIRST_ADVENTURE_PLAYER_RECIPE_KEY + 65_535;

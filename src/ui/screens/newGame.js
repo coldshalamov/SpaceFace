@@ -15,7 +15,7 @@ import {
 import { SHIPS } from '../../data/ships.js';
 import { describeHullRole } from '../../data/shipRoleLattice.js';
 import { WEAPONS } from '../../data/weapons.js';
-import { fittingsFromDefaultModules } from '../../systems/ships.js';
+import { fittingsFromDefaultModules } from '../../systems/shipSpec.js';
 import { taughtLatchKey } from '../../onboarding/verbSpeech.js';
 import { starterAirCard } from '../starterAirCard.js';
 import { bindShipSheet, ensureShipSheetStyles, shipSheetHtml } from '../ship/shipSheet.js';
