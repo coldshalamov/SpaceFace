@@ -5,6 +5,27 @@ import { getSimStepProfiler, nowNs } from './simStepProfiler.js';
 import { advanceCollisionProxyResolveEpoch } from '../data/collisionProxyManifests.js';
 import { bindSystemIdleProbe } from '../runtime/authoritativeSystemManifest.js';
 
+function stepEntry(system, clock) {
+  return { system, clock, idle: bindSystemIdleProbe(system), update: null, name: system.name };
+}
+
+// Only installed on the sim's private prototype forks. Keep one live method
+// slot across every mode and phase, including init and late diagnostic wraps.
+// Focused hosts can pass their own unmodified system arrays to the stepper.
+export function compileSimUpdate(system, clock) {
+  const row = stepEntry(system, clock);
+  const method = Object.getOwnPropertyDescriptor(system.definition, 'update');
+  if (typeof method?.value === 'function' && !Object.hasOwn(system, 'update')) {
+    row.update = method.value;
+    Object.defineProperty(system, 'update', {
+      configurable: true,
+      get() { return row.update; },
+      set(fn) { row.update = fn; },
+    });
+  }
+  return row;
+}
+
 export function createAuthoritativeStepper({
   state,
   input = null,
@@ -21,28 +42,11 @@ export function createAuthoritativeStepper({
   const profiler = getSimStepProfiler();
   const keepaliveRequest = { state, input, getSystem, dt: 0, wallDt: 0, onInvoke: null };
   const systemNames = postInputPartitions?.all.map(system => system.name) || [];
-  // Owners the manifest lets sleep (SYSTEM_IDLE) and own a probe for.
-  // Queue membership is fixed by the scheduler. Bind clocks and idle probes once,
-  // but look up update on the live owner so a reinitialised system still takes over.
-  // The bound probe makes one admission decision per scheduled turn; that
-  // admission travels to update() so the owner never probes its ledger twice.
-  const entries = new Map();
-  const queues = new WeakMap();
-  for (const system of postInputPartitions?.all || []) {
-    entries.set(system, {
-      system,
-      clock: postInputPartitions.clockFor?.(system),
-      idle: bindSystemIdleProbe(system),
-    });
-  }
-  function stepQueue() {
-    const queue = updateQueueForThisStep(postInputPartitions, state);
-    let rows = queues.get(queue);
-    if (!rows) {
-      rows = queue.map(system => entries.get(system));
-      queues.set(queue, rows);
+  const rawEntries = postInputPartitions?.compiled ? null : new Map();
+  if (rawEntries) {
+    for (const system of postInputPartitions?.all || []) {
+      rawEntries.set(system, stepEntry(system, postInputPartitions.clockFor?.(system)));
     }
-    return rows;
   }
   const hasDispatchMode = typeof bus?.setDispatchMode === 'function';
 
@@ -88,17 +92,18 @@ export function createAuthoritativeStepper({
     let measured = null;
     try {
       for (let i = 0; i < queue.length; i++) {
-        const { system, clock, idle } = queue[i];
+        const row = rawEntries ? rawEntries.get(queue[i]) : queue[i];
+        const { system, clock, idle } = row;
         const turn = clock && postInputPartitions.prepareUpdate(system, dt, state, clock);
-        if (rec) { rec.begin(); measured = system; }
-        const admitted = idle ? idle(state) : true;
-        if (admitted) {
-          rec?.count(system.name);
-          const stepDt = turn?.dt ?? dt;
-          if (idle) system.update(stepDt, state, turn?.work, admitted);
-          else system.update(stepDt, state, turn?.work);
+        if (rec) { rec.begin(); measured = row; }
+        // Admission and the method slot are live until this owner's turn.
+        if (!idle || idle(state)) {
+          rec?.count(row.name);
+          const update = row.update ?? system.update;
+          if (idle) update.call(system, turn?.dt ?? dt, state, turn?.work, true);
+          else update.call(system, turn?.dt ?? dt, state, turn?.work);
         }
-        if (rec) { measured = null; rec.end(system.name); }
+        if (rec) { measured = null; rec.end(row.name); }
       }
     } finally {
       if (measured) rec.end(measured.name);
@@ -180,7 +185,7 @@ export function createAuthoritativeStepper({
       try { postInputPartitions.drainStep(dt, state); }
       finally { rec?.end('core.tickDrains'); }
 
-      runQueue(stepQueue(), dt, rec);
+      runQueue(updateQueueForThisStep(postInputPartitions, state), dt, rec);
 
       if (deferred) bus?.drainStepDeferred?.();
       if (core?.lifetimeSweep) {

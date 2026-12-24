@@ -1,7 +1,7 @@
 // X01 — step scheduling. The live route is: host init builds the update
 // partitions once (partitionUpdateSystems), the authoritative stepper picks
-// one pre-built queue array per tick (updateQueueForThisStep) and reuses its
-// per-system rows keyed on that array's identity, and liveFlightStep commits
+// one pre-built queue of live dispatch rows per tick (updateQueueForThisStep),
+// and liveFlightStep commits
 // exactly one step per wake. These tests pin, with counts derived from the
 // scheduling contract (not from the implementation):
 //   - registration resolves each system's schedule facts once, and queue
@@ -105,6 +105,40 @@ test('stepper honours a replaced queue array: membership drop and order flip app
   log.length = 0;
   stepper.step(SIM_DT);
   assert.deepEqual(log, ['physics', 'weapons', 'mining'], 'other phase queues are untouched by the swap');
+});
+
+test('private dispatch rows honor init hooks, warm wrappers and same-tick activation', () => {
+  const log = [];
+  let awake = false;
+  const actor = {
+    name: 'docket',
+    hasWork() { return awake; },
+    init() {
+      this.update = function (dt, state, work, admitted) {
+        assert.equal(this, sim.registry.get('docket'));
+        assert.equal(admitted, true);
+        log.push('actor');
+      };
+    },
+    update() { assert.fail('stale update method'); },
+  };
+  const sim = createSimulation({
+    systems: [{ name: 'physics', update() { awake = !awake; } }, actor],
+    runtimeConfig: { profileId: 'production' },
+  });
+  try {
+    sim.state.mode = 'flight';
+    sim.runTicks(2);
+    const owner = sim.registry.get('docket');
+    const live = owner.update;
+    owner.update = function (...args) { log.push('wrapped'); return live.apply(this, args); };
+    sim.runTicks(2);
+    owner.update = live;
+    sim.runTicks(1);
+    assert.deepEqual(log, ['actor', 'wrapped', 'actor', 'actor']);
+  } finally {
+    sim.dispose();
+  }
 });
 
 test('ordinary tick order, calendar due tick, and pause/resume through the live sim', () => {

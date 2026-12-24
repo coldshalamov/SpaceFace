@@ -128,7 +128,7 @@ export function shouldSkipSystemThisStep(systemName, state) {
  *
  * Pre-partitions mode-scoped queues for instant O(1) step dispatch with zero garbage.
  */
-export function partitionUpdateSystems(systems, { state = null, bus = null } = {}) {
+export function partitionUpdateSystems(systems, { state = null, bus = null, compile = null } = {}) {
   const tickDrains = [];
   const clocks = new Map();
   const infos = [];
@@ -140,13 +140,16 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     const period = systemCadenceTicks(name);
     const calendar = clock === SYSTEM_CLOCK.CALENDAR;
     const phase = calendar ? calendarCohortTickMod(name) : period > 1 ? systemCadencePhase(name) : 0;
-    infos.push({ system, name, clock, period, phase });
     const timed = calendar || period > 1;
     const scans = systemScans(name);
     if (timed || scans) clocks.set(system, {
       timed, dt: 0, scans, period, work: scans ? Object.create(null) : undefined,
       pending: scans?.map(() => 0), epoch: null, lastTick: -1,
     });
+    // Runtime partitions hold dispatch rows directly. Policy consumers that
+    // request ordinary system arrays still see the original owner identities.
+    const entry = compile ? compile(system, clocks.get(system)) : system;
+    infos.push({ entry, name, clock, period, phase });
   }
 
   // One ordered pass per scope for both normal and extra ticks. A calendar
@@ -155,17 +158,17 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
     const all = [], table = [], combat = [], calendar = [], tableCalendar = [];
     const tickQueues = Array.from({ length: CALENDAR_CLOCK_PERIOD_TICKS }, () => []);
     const catchupTickQueues = tickQueues.map(() => []);
-    for (const { system, name, clock, period, phase } of infos) {
+    for (const { entry, name, clock, period, phase } of infos) {
       if (mode !== SIM_MODE.UNSCOPED && !systemRunsInMode(name, mode)) continue;
       const extra = runsOnExtraStep(clock, mode, period);
-      all.push(system);
-      if (clock === SYSTEM_CLOCK.TABLE) table.push(system);
-      if (extra) tableCalendar.push(system);
-      (clock === SYSTEM_CLOCK.CALENDAR ? calendar : combat).push(system);
+      all.push(entry);
+      if (clock === SYSTEM_CLOCK.TABLE) table.push(entry);
+      if (extra) tableCalendar.push(entry);
+      (clock === SYSTEM_CLOCK.CALENDAR ? calendar : combat).push(entry);
       const stride = clock === SYSTEM_CLOCK.CALENDAR ? CALENDAR_CLOCK_PERIOD_TICKS : period;
       for (let m = phase; m < CALENDAR_CLOCK_PERIOD_TICKS; m += stride) {
-        tickQueues[m].push(system);
-        if (extra) catchupTickQueues[m].push(system);
+        tickQueues[m].push(entry);
+        if (extra) catchupTickQueues[m].push(entry);
       }
     }
     return { all, table, combat, calendar, tableCalendar, tickQueues, catchupTickQueues };
@@ -275,6 +278,7 @@ export function partitionUpdateSystems(systems, { state = null, bus = null } = {
   }
   return {
     ...base,
+    compiled: !!compile,
     tickDrains,
     tickQueues: phased ? base.tickQueues : null,
     catchupTickQueues: phased ? base.catchupTickQueues : null,
