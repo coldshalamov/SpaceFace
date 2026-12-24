@@ -280,7 +280,22 @@ const SUSTAINED_HARM_EVENT_CAP = 16;
 const HIGH_SEC_WARRANT_MIN_SECURITY = 0.6;
 const HIGH_SEC_WARRANT_EXPOSURE_S = 45;
 const HIGH_SEC_WARRANT_EXPOSURE_SPREAD_S = 60;
-const HIGH_SEC_WARRANT_MIN_DISTANCE = 900;
+const WANTED_ARRIVAL_MIN_DISTANCE = 900;
+
+// All three launch from reserve. The mission tag follows the hull through
+// interception and retirement, including when an entity ID is recycled.
+const BOUNTY_PATROL = {
+  tag: 'wanted_warrant', trigger: 'wanted_bounty', approach: 'hunter_inbound',
+  retry: 'wantedWarrantRetryTick', deferred: 'law:wantedWarrantDeferred',
+};
+const COVERAGE_PATROL = {
+  tag: 'highsec_warrant', trigger: 'wanted_coverage', approach: 'patrol_inbound',
+  retry: 'highSecWarrantRetryTick', deferred: 'law:highSecWarrantDeferred',
+};
+const SWEEP_PATROL = {
+  tag: 'wanted_sweep', trigger: 'wanted_bounty', approach: 'sweep_inbound',
+  retry: 'retryTick', deferred: 'law:wantedSweepDeferred',
+};
 
 export const lawSecurity = {
   name: 'lawSecurity',
@@ -3798,9 +3813,10 @@ export const lawSecurity = {
   // bounty warrant hunter, the sweep pair and the high-security coverage hunter stay
   // holstered. Only the full rung (third offence and after) posts them, exactly as the
   // standing bounty band does today. No count (nil ledger) never holds: standing response.
-  _ladderHoldsSpawnedHunters(state) {
-    const ladder = authorityOffenceLadder(effectiveLawSecurity(state),
-      state && state.player ? state.player.heatOffenceCount : null);
+  _ladderHoldsSpawnedHunters(state, security = effectiveLawSecurity(state)) {
+    const count = state.player?.heatOffenceCount;
+    if (count == null) return false;
+    const ladder = authorityOffenceLadder(security, count);
     return ladder.applies && ladder.rung !== OFFENCE_LADDER_RUNG.FULL;
   },
 
@@ -4643,156 +4659,202 @@ export const lawSecurity = {
   _syncWantedResponses(state, dt) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
     const own = ensureState(state);
-    if (!own.wantedWarrant && !own.highSecWarrant && !own.wantedCheckpoint
-        && !own.wantedImpound && !(this._rcChaseEnabled && own.wantedSweep)
-        && !isPlayerWanted(state) && wantedTierFor(state.player?.heat) === WANTED_TIER.NONE) {
-      ensureRegionalSector(state, currentSectorId(state));
+    let tier = wantedTierFor(state.player?.heat);
+    const checkBounty = tier === WANTED_TIER.BOUNTY || own.wantedWarrant;
+    const liveBounty = checkBounty && this._syncWantedWarrant(state, own, tier);
+    if (liveBounty && !own.highSecWarrant && !own.wantedCheckpoint && !own.wantedImpound) {
+      // A verified hunter already passed the offence ladder. No events fired,
+      // so the same decision covers the sweep and pauses coverage exposure.
       own.highSecWantedS = 0;
+      if (this._rcChaseEnabled) this._syncWantedSweep(state, own);
       return;
     }
-    this._syncWantedWarrant(state, own);
-    this._syncHighSecWarrant(state, dt);
-    this._syncWantedCheckpoint(state);
-    this._syncWantedImpound(state);
-    if (this._rcChaseEnabled) this._syncWantedSweep(state);
+
+    // A release, post or deferral can change heat synchronously. Only enter
+    // a tier that has work, and re-read after each possible event boundary.
+    const wanted = isPlayerWanted(state);
+    if (!checkBounty && !wanted) ensureRegionalSector(state, currentSectorId(state));
+    if (checkBounty || own.highSecWarrant || wanted) {
+      this._syncHighSecWarrant(state, dt, checkBounty ? null : own, wanted);
+      tier = wantedTierFor(state.player?.heat);
+    } else own.highSecWantedS = 0;
+    if (tier === WANTED_TIER.NETS || state.lawSecurity?.wantedCheckpoint) {
+      this._syncWantedCheckpoint(state, tier);
+      tier = wantedTierFor(state.player?.heat);
+    }
+    if (tier === WANTED_TIER.IMPOUND || state.lawSecurity?.wantedImpound) {
+      this._syncWantedImpound(state, tier);
+      tier = wantedTierFor(state.player?.heat);
+    }
+    if (this._rcChaseEnabled && (tier === WANTED_TIER.BOUNTY || state.lawSecurity?.wantedSweep)) {
+      this._syncWantedSweep(state);
+    }
   },
 
-  _syncWantedWarrant(state, prepared) {
+  _syncWantedWarrant(state, prepared, tier = wantedTierFor(state?.player?.heat)) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
     const own = prepared || ensureState(state);
-    const tier = wantedTierFor(state.player && state.player.heat);
-    const warrant = own.wantedWarrant && typeof own.wantedWarrant === 'object'
-      ? own.wantedWarrant
-      : null;
-    const hunter = warrant ? entityById(state, warrant.hunterId) : null;
-    // Tag-verified (the high-sec warrant's rule): a recycled id is a stranger's hull, never the hunter.
-    const liveHunter = !!(hunter && hunter.alive !== false
-      && hunter.data && hunter.data.missionTag === 'wanted_warrant');
-
-    // OUTLAW-HOUR rung 1/2: hail (+fine) or the one incident patrol is the whole response;
-    // a posted hunter stands down and none posts until the full rung.
-    if (this._ladderHoldsSpawnedHunters(state)) {
-      if (warrant) this._releaseWantedWarrant(state, warrant, liveHunter ? hunter : null);
+    const warrant = own.wantedWarrant;
+    const hunter = liveWarrantHunter(state, warrant, BOUNTY_PATROL);
+    // A release listener can read the region before coverage runs.
+    if (tier !== WANTED_TIER.BOUNTY) ensureRegionalSector(state, currentSectorId(state));
+    if (tier !== WANTED_TIER.BOUNTY || this._ladderHoldsSpawnedHunters(state)) {
+      if (warrant) this._releaseWantedWarrant(state, warrant, hunter);
       return;
     }
-
-    if (tier !== WANTED_TIER.BOUNTY) {
-      if (warrant) this._releaseWantedWarrant(state, warrant, liveHunter ? hunter : null);
-      return;
+    if (hunter) return true;
+    // A posted contract survives its hunter. Keep the sponsor without
+    // pointing at a recycled civilian hull or posting again in this band.
+    if (warrant) {
+      warrant.hunterId = null;
+      if (warrant.postedAt != null) return;
     }
-    // A posted contract survives its hunter. Keep the sponsor and existing
-    // one-post-per-band rule without pointing at a recycled civilian hull.
-    if (warrant && !liveHunter) warrant.hunterId = null;
-    if (warrant && (liveHunter || warrant.postedAt != null)) return;
     if (Number.isInteger(own.wantedWarrantRetryTick) && (state.tick | 0) < own.wantedWarrantRetryTick) return;
     this._postWantedWarrant(state);
   },
 
-  _postWantedWarrant(state) {
-    const player = entityById(state, state.playerId);
-    if (!player || player.alive === false || !player.pos) return;
-    const own = ensureState(state);
-    const zone = state.player && state.player.heatZone;
-    const seed = state.meta && state.meta.seed || 1;
-    const contractId = `wanted-warrant:${seed}`;
-    const anchor = zone && zone.active && zone.center ? zone.center : player.pos;
+  _dispatchWantedShip(state, player, ledger, role, id, incidentId = id) {
+    const zone = state.player?.heatZone;
     const arrival = reserveArrivalPoint({
-      anchor,
+      anchor: zone?.active && zone.center ? zone.center : player.pos,
       aggressorPos: player.pos,
-      jurisdictionRadius: zone && Number.isFinite(zone.radius) ? zone.radius : 1700,
-      seed,
-      incidentId: contractId,
+      jurisdictionRadius: Number.isFinite(zone?.radius) ? zone.radius : 1700,
+      seed: state.meta?.seed || 1,
+      incidentId,
     });
-    if (distance2(arrival, player.pos) < 900 * 900) return;
+    const sweep = role === SWEEP_PATROL;
+    const coverage = role === COVERAGE_PATROL;
+    if (distance2(arrival, player.pos) < WANTED_ARRIVAL_MIN_DISTANCE * WANTED_ARRIVAL_MIN_DISTANCE) {
+      if (coverage) ledger.highSecWantedS = 0;
+      if (sweep) ledger.retryTick = (state.tick | 0) + WANTED_SWEEP_RETRY_TICKS;
+      return;
+    }
 
-    const budget = this.helpers && this.helpers.spawnBudget;
-    const requester = `law:${contractId}`;
-    const grant = budget && typeof budget.request === 'function' ? budget.request(1, requester) : 1;
+    const budget = this.helpers.spawnBudget;
+    const requester = `law:${id}`;
+    const retryTicks = sweep ? WANTED_SWEEP_RETRY_TICKS : 15;
+    const grant = typeof budget?.request === 'function' ? budget.request(1, requester) : 1;
     if (grant < 1) {
-      own.wantedWarrantRetryTick = (state.tick | 0) + 15;
-      this._emit('law:wantedWarrantDeferred', {
-        contractId, reason: 'spawn_cap', requested: 1, granted: grant,
+      ledger[role.retry] = (state.tick | 0) + retryTicks;
+      this._emit(role.deferred, {
+        [sweep ? 'sweepId' : 'contractId']: id, reason: 'spawn_cap', requested: 1, granted: grant,
       });
       return;
     }
 
-    const huntSpec = makePlayerWarrantHunterSpec({
-      contractId,
-      playerId: state.playerId,
-      pos: arrival,
-      factionId: 'faction_scn',
+    const hunt = sweep ? null : makePlayerWarrantHunterSpec({
+      contractId: id, playerId: state.playerId, pos: arrival, factionId: 'faction_scn',
     });
     const hull = makeEnemySpawnSpec('patrol_lawman', 3, arrival, {
       factionId: 'faction_scn',
-      motive: 'wanted_warrant',
-      engagementTrigger: 'wanted_bounty',
-      zoneId: 'wanted_warrant',
-      approachTelegraph: 'hunter_inbound',
+      motive: role.tag,
+      engagementTrigger: role.trigger,
+      zoneId: role.tag,
+      approachTelegraph: role.approach,
       startedTick: state.tick,
     });
-    hull.team = huntSpec.team;
+    hull.team = sweep ? 1 : hunt.team;
     hull.pos = { x: arrival.x, z: arrival.z };
     hull.vel = { x: 0, z: 0 };
     hull.rot = Math.atan2(player.pos.z - arrival.z, player.pos.x - arrival.x);
-    const baseAi = hull.data && hull.data.ai ? { ...hull.data.ai } : {};
-    hull.data = { ...(hull.data || {}), ...(huntSpec.data || {}) };
-    hull.data.ai = { ...baseAi, ...(huntSpec.data?.ai || {}) };
-    hull.data.missionTag = 'wanted_warrant';
-    hull.data.missionPinned = true;
-    const ai = hull.data.ai;
-    ai.motive = 'wanted_warrant';
-    ai.engagementTrigger = 'wanted_bounty';
-    ai.zoneId = 'wanted_warrant';
-    ai.approachTelegraph = 'hunter_inbound';
+    if (hunt) {
+      const base = hull.data;
+      hull.data = { ...base, ...hunt.data };
+      hull.data.ai = { ...base?.ai, ...hunt.data?.ai };
+    }
+    const data = hull.data || (hull.data = {});
+    data.missionTag = role.tag;
+    data.missionPinned = true;
+    if (sweep) {
+      data.sweepId = id;
+      data.wantedSweepUnit = true; // never retask a search ship into the responder pool
+    }
+
+    const ai = data.ai || (data.ai = {});
+    ai.motive = role.tag;
+    ai.engagementTrigger = role.trigger;
+    ai.zoneId = role.tag;
+    ai.approachTelegraph = role.approach;
     ai.combatDoctrineId = 'interceptor_flyby';
-    ai.noFireResponseWindowS = 1.5;
+    if (!sweep) ai.noFireResponseWindowS = 1.5;
     ai.spawnContext = BOUNTY_HUNTER_PLAYER_CONTEXT;
     ai.forcePlayerTarget = true;
     ai.hostileTeams = [0];
-    ai.lawful = false;
+    ai.lawful = role !== BOUNTY_PATROL;
+    if (coverage) ai.securityTargetId = state.playerId;
     ai.roe = 'weapons_free';
     ai.passive = false;
-    // Reserve arrival is ≥ 2000 wu; default sensors are 1600. The hunter has to see the
-    // contract target from the arrival point or it sits there instead of flying in.
+    // Default sensors cannot see the player from reserve.
     ai.sensorRange = 8000;
     hull.sensorRange = 8000;
     ai.activity = normalizeActivity({
       kind: ActivityKind.ATTACK_RUN,
-      reason: `wanted_warrant:${contractId}`,
+      reason: `${role.tag}:${id}`,
       anchor: { x: player.pos.x, z: player.pos.z },
       leashRadius: 9000,
       startedTick: state.tick | 0,
       targetId: state.playerId,
-      encounterId: contractId,
+      encounterId: id,
     });
-    const combat = hull.data.combat || (hull.data.combat = {});
+    const combat = data.combat || (data.combat = {});
     combat.targetId = state.playerId;
-    const intent = hull.data.intent || (hull.data.intent = {});
+    const intent = data.intent || (data.intent = {});
     intent.targetId = state.playerId;
-    intent.mode = 'bounty_player';
+    intent.mode = sweep ? 'sweep_player' : 'bounty_player';
 
-    if (typeof this.helpers.spawnEntity !== 'function') {
-      own.wantedWarrantRetryTick = (state.tick | 0) + 15;
-      if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(requester, 1);
-      return;
-    }
-    this._admitSpawnPos(hull);
+    const canSpawn = typeof this.helpers.spawnEntity === 'function';
+    if (canSpawn) this._admitSpawnPos(hull);
     let spawned;
     try {
-      spawned = this.helpers.spawnEntity(hull);
-    } catch (error) {
-      own.wantedWarrantRetryTick = (state.tick | 0) + 15;
-      if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(requester, 1);
-      throw error;
+      if (canSpawn) spawned = this.helpers.spawnEntity(hull);
+    } finally {
+      if (!spawned) {
+        ledger[role.retry] = (state.tick | 0) + retryTicks;
+        if (typeof budget?.releaseSome === 'function') budget.releaseSome(requester, 1);
+      }
     }
-    if (!spawned) {
-      own.wantedWarrantRetryTick = (state.tick | 0) + 15;
-      if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(requester, 1);
+    if (!spawned) return;
+    if (typeof budget?.bindEntity === 'function') budget.bindEntity(spawned.id, requester);
+    return { spawned, arrival };
+  },
+
+  _postWantedWarrant(state, role = BOUNTY_PATROL) {
+    const player = entityById(state, state.playerId);
+    if (!player || player.alive === false || !player.pos) return;
+    const own = ensureState(state);
+    const coverage = role === COVERAGE_PATROL;
+    if (coverage && Number.isInteger(own.highSecWarrantRetryTick)
+        && (state.tick | 0) < own.highSecWarrantRetryTick) return;
+    const seed = state.meta?.seed || 1;
+    const sectorId = coverage ? currentSectorId(state) : null;
+    const epoch = own.highSecWarrantEpoch | 0;
+    const contractId = coverage ? `highsec-warrant:${seed}:${sectorId}:${epoch}` : `wanted-warrant:${seed}`;
+    const result = this._dispatchWantedShip(state, player, own, role, contractId);
+    if (!result) return;
+    const { spawned, arrival } = result;
+    delete own[role.retry];
+    if (coverage) {
+      own.highSecWarrant = {
+        contractId,
+        hunterId: spawned.id,
+        targetId: state.playerId,
+        tier: wantedTierFor(state.player && state.player.heat),
+        postedAt: state.simTime || 0,
+        arrival: { x: arrival.x, z: arrival.z },
+        sectorId,
+        epoch,
+      };
+      this._emit('law:highSecWarrantPosted', {
+        contractId, hunterId: spawned.id, targetId: state.playerId,
+        sectorId, epoch, tier: own.highSecWarrant.tier,
+      });
+      this._lawResponse('warrant_posted', {
+        contractId, hunterId: spawned.id, targetId: state.playerId,
+        tier: own.highSecWarrant.tier, band: 'highsec', sectorId,
+      });
       return;
     }
-    if (budget && typeof budget.bindEntity === 'function') budget.bindEntity(spawned.id, requester);
 
-    delete own.wantedWarrantRetryTick;
     // RC-CHASE Sponsor: every bounty warrant names the lawful station that backs it. Paying the
     // sponsor at its own dock settles the warrant — the hunter cast stops with the tier.
     const sponsor = nearestLawfulStation(state, player.pos);
@@ -4824,36 +4886,39 @@ export const lawSecurity = {
     });
   },
 
-  _releaseWantedWarrant(state, warrant, hunter) {
+  _releaseWantedWarrant(state, warrant, hunter, role = BOUNTY_PATROL) {
     const own = ensureState(state);
-    if (hunter && hunter.alive !== false) {
-      if (hunter.data && hunter.data.bountyHunt) {
-        hunter.data.bountyHunt.pursuing = false;
-        hunter.data.bountyHunt.targetId = null;
+    const coverage = role === COVERAGE_PATROL;
+    const data = hunter && hunter.alive !== false && hunter.data;
+    if (data) {
+      if (data.bountyHunt) {
+        data.bountyHunt.pursuing = false;
+        data.bountyHunt.targetId = null;
       }
-      if (hunter.data) {
-        hunter.data.wantedWarrant = false;
-        hunter.data.missionPinned = false;
-        hunter.data.contractTargetId = null;
-        if (hunter.data.missionTag === 'wanted_warrant') hunter.data.missionTag = null;
-      }
-      const ai = hunter.data && hunter.data.ai;
-      if (ai) {
-        ai.forcePlayerTarget = false;
-        ai.passive = true;
+      data.wantedWarrant = false;
+      data.missionPinned = false;
+      data.contractTargetId = null;
+      if (data.missionTag === role.tag) data.missionTag = null;
+      if (data.ai) {
+        data.ai.forcePlayerTarget = false;
+        if (coverage) data.ai.securityTargetId = null;
+        data.ai.passive = true;
       }
     }
-    own.wantedWarrant = null;
-    this._emit('law:wantedWarrantReleased', {
+    if (coverage) own.highSecWarrant = null;
+    else own.wantedWarrant = null;
+    this._emit(coverage ? 'law:highSecWarrantReleased' : 'law:wantedWarrantReleased', {
       contractId: warrant && warrant.contractId,
       hunterId: warrant && warrant.hunterId,
       targetId: warrant && warrant.targetId,
     });
-    this._lawResponse('warrant_released', {
+    const response = {
       contractId: warrant && warrant.contractId,
       hunterId: warrant && warrant.hunterId,
       targetId: warrant && warrant.targetId,
-    });
+    };
+    if (coverage) response.band = 'highsec';
+    this._lawResponse('warrant_released', response);
   },
 
   // ── RC-CHASE (row 462) — the Witness Run, the Sweep, and the Sponsor ────────────────────────
@@ -5169,16 +5234,16 @@ export const lawSecurity = {
     }
   },
 
-  _syncWantedSweep(state) {
+  _syncWantedSweep(state, confirmedBounty) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
-    const own = ensureState(state);
-    const tier = wantedTierFor(state.player && state.player.heat);
+    const own = confirmedBounty || ensureState(state);
+    const tier = confirmedBounty ? WANTED_TIER.BOUNTY : wantedTierFor(state.player?.heat);
     if (tier !== WANTED_TIER.BOUNTY || isRunSealed(state)) {
       if (own.wantedSweep) this._releaseWantedSweep(state, tier !== WANTED_TIER.BOUNTY ? 'tier_changed' : 'run_sealed');
       return;
     }
     // OUTLAW-HOUR rung 1/2: no sweep pair behind a hail or a single patrol.
-    if (this._ladderHoldsSpawnedHunters(state)) {
+    if (!confirmedBounty && this._ladderHoldsSpawnedHunters(state)) {
       if (own.wantedSweep) this._releaseWantedSweep(state, 'ladder_hold');
       return;
     }
@@ -5214,100 +5279,10 @@ export const lawSecurity = {
   _postWantedSweepShip(state, sweep, ordinal) {
     const player = entityById(state, state.playerId);
     if (!player || player.alive === false || !player.pos) return;
-    const own = ensureState(state);
-    const zone = state.player && state.player.heatZone;
-    const seed = state.meta && state.meta.seed || 1;
-    const anchor = zone && zone.active && zone.center ? zone.center : player.pos;
-    const arrival = reserveArrivalPoint({
-      anchor,
-      aggressorPos: player.pos,
-      jurisdictionRadius: zone && Number.isFinite(zone.radius) ? zone.radius : 1700,
-      seed,
-      incidentId: `${sweep.sweepId}:${ordinal}`,
-    });
-    if (distance2(arrival, player.pos) < 900 * 900) {
-      sweep.retryTick = (state.tick | 0) + WANTED_SWEEP_RETRY_TICKS;
-      return;
-    }
-    const budget = this.helpers && this.helpers.spawnBudget;
-    const requester = `law:${sweep.sweepId}`;
-    const grant = budget && typeof budget.request === 'function' ? budget.request(1, requester) : 1;
-    if (grant < 1) {
-      sweep.retryTick = (state.tick | 0) + WANTED_SWEEP_RETRY_TICKS;
-      this._emit('law:wantedSweepDeferred', {
-        sweepId: sweep.sweepId, reason: 'spawn_cap', requested: 1, granted: grant,
-      });
-      return;
-    }
-    const hull = makeEnemySpawnSpec('patrol_lawman', 3, arrival, {
-      factionId: 'faction_scn',
-      motive: 'wanted_sweep',
-      engagementTrigger: 'wanted_bounty',
-      zoneId: 'wanted_sweep',
-      approachTelegraph: 'sweep_inbound',
-      startedTick: state.tick,
-    });
-    hull.team = 1;
-    hull.pos = { x: arrival.x, z: arrival.z };
-    hull.vel = { x: 0, z: 0 };
-    hull.rot = Math.atan2(player.pos.z - arrival.z, player.pos.x - arrival.x);
-    const data = hull.data || (hull.data = {});
-    data.missionTag = 'wanted_sweep';
-    data.missionPinned = true;
-    data.sweepId = sweep.sweepId;
-    // Lawful but committed: the sweep is the bounty search. Its own tag keeps the ordinary
-    // responder pool from retasking it into wreck holds and distress frames.
-    data.wantedSweepUnit = true;
-    const ai = data.ai || (data.ai = {});
-    ai.motive = 'wanted_sweep';
-    ai.engagementTrigger = 'wanted_bounty';
-    ai.zoneId = 'wanted_sweep';
-    ai.approachTelegraph = 'sweep_inbound';
-    ai.combatDoctrineId = 'interceptor_flyby';
-    ai.spawnContext = BOUNTY_HUNTER_PLAYER_CONTEXT;
-    ai.forcePlayerTarget = true;
-    ai.hostileTeams = [0];
-    ai.lawful = true;
-    ai.roe = 'weapons_free';
-    ai.passive = false;
-    // A sweeper's job is to find and hold eyes on the suspect — sensor reach well past the
-    // reserve-arrival band, matching the warrant hunter's solution to the same problem.
-    ai.sensorRange = 8000;
-    hull.sensorRange = 8000;
-    ai.activity = normalizeActivity({
-      kind: ActivityKind.ATTACK_RUN,
-      reason: `wanted_sweep:${sweep.sweepId}`,
-      anchor: { x: player.pos.x, z: player.pos.z },
-      leashRadius: 9000,
-      startedTick: state.tick | 0,
-      targetId: state.playerId,
-      encounterId: sweep.sweepId,
-    });
-    const combat = data.combat || (data.combat = {});
-    combat.targetId = state.playerId;
-    const intent = data.intent || (data.intent = {});
-    intent.targetId = state.playerId;
-    intent.mode = 'sweep_player';
-    if (typeof this.helpers.spawnEntity !== 'function') {
-      sweep.retryTick = (state.tick | 0) + WANTED_SWEEP_RETRY_TICKS;
-      if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(requester, 1);
-      return;
-    }
-    this._admitSpawnPos(hull);
-    let spawned;
-    try {
-      spawned = this.helpers.spawnEntity(hull);
-    } catch (error) {
-      sweep.retryTick = (state.tick | 0) + WANTED_SWEEP_RETRY_TICKS;
-      if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(requester, 1);
-      throw error;
-    }
-    if (!spawned) {
-      sweep.retryTick = (state.tick | 0) + WANTED_SWEEP_RETRY_TICKS;
-      if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(requester, 1);
-      return;
-    }
-    if (budget && typeof budget.bindEntity === 'function') budget.bindEntity(spawned.id, requester);
+    const result = this._dispatchWantedShip(state, player, sweep, SWEEP_PATROL,
+      sweep.sweepId, `${sweep.sweepId}:${ordinal}`);
+    if (!result) return;
+    const { spawned, arrival } = result;
     sweep.retryTick = null;
     sweep.ships.push(spawned.id);
     this._emit('law:wantedSweepPosted', {
@@ -5531,237 +5506,41 @@ export const lawSecurity = {
   // closes the warrant and restarts the clock rarer (next epoch reseeds the threshold), so a
   // wanted pilot who keeps killing responders is answering a slow drip of law, not a flood.
 
-  _syncHighSecWarrant(state, dt) {
+  _syncHighSecWarrant(state, dt, prepared, wanted = isPlayerWanted(state)) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
-    const own = ensureState(state);
-    const warrant = own.highSecWarrant && typeof own.highSecWarrant === 'object'
-      ? own.highSecWarrant
-      : null;
-    const hunter = warrant ? entityById(state, warrant.hunterId) : null;
-    // Entity ids recycle across culls and save/load: a live body at the old id only counts as the
-    // warrant's hunter when it still carries the warrant's mission tag. Anything else is treated
-    // as a dead responder so the warrant closes instead of pinning a stranger's hull.
-    const liveHunter = !!(hunter && hunter.alive !== false
-      && hunter.data && hunter.data.missionTag === 'highsec_warrant');
-    const wanted = isPlayerWanted(state);
-
-    if (!wanted) {
-      if (warrant) this._releaseHighSecWarrant(state, warrant, liveHunter ? hunter : null);
+    const own = prepared || ensureState(state);
+    const warrant = own.highSecWarrant;
+    const hunter = liveWarrantHunter(state, warrant, COVERAGE_PATROL);
+    let security = wanted ? effectiveLawSecurity(state) : 0;
+    if (!wanted || this._ladderHoldsSpawnedHunters(state, security)) {
+      if (warrant) this._releaseWantedWarrant(state, warrant, hunter, COVERAGE_PATROL);
       own.highSecWantedS = 0;
       return;
     }
-
-    // OUTLAW-HOUR rung 1/2: the exposure clock does not run behind a hail or one patrol;
-    // a posted coverage hunter stands down until the full rung.
-    if (this._ladderHoldsSpawnedHunters(state)) {
-      if (warrant) this._releaseHighSecWarrant(state, warrant, liveHunter ? hunter : null);
-      own.highSecWantedS = 0;
-      return;
-    }
-
+    if (hunter) return;
     if (warrant) {
-      if (liveHunter) return; // the lawful response is already inbound
-      // Hunter destroyed or culled: the warrant closes on the record and a NEW epoch reseeds
-      // the exposure clock — never an instant repost.
-      this._releaseHighSecWarrant(state, warrant, null);
+      // A destroyed coverage hunter begins a new seeded exposure, never
+      // an instant repost. Release listeners can also change the sector.
+      this._releaseWantedWarrant(state, warrant, null, COVERAGE_PATROL);
       own.highSecWarrantEpoch = (own.highSecWarrantEpoch | 0) + 1;
       own.highSecWantedS = 0;
+      security = effectiveLawSecurity(state);
     }
-
-    // A bounty-band hunter already flying IS the lawful response; the coverage clock pauses
-    // rather than stacking a second pursuer on top of it.
-    const bountyWarrant = own.wantedWarrant && typeof own.wantedWarrant === 'object'
-      ? own.wantedWarrant
-      : null;
-    const bountyHunter = bountyWarrant ? entityById(state, bountyWarrant.hunterId) : null;
-    if (bountyHunter && bountyHunter.alive !== false
-      && bountyHunter.data && bountyHunter.data.missionTag === 'wanted_warrant') {
+    if (liveWarrantHunter(state, own.wantedWarrant, BOUNTY_PATROL)
+        || security < HIGH_SEC_WARRANT_MIN_SECURITY) {
       own.highSecWantedS = 0;
       return;
     }
 
-    if (effectiveLawSecurity(state) < HIGH_SEC_WARRANT_MIN_SECURITY) {
-      own.highSecWantedS = 0;
-      return;
-    }
-
-    own.highSecWantedS = (Number.isFinite(own.highSecWantedS) ? own.highSecWantedS : 0)
-      + Math.max(0, Number(dt) || 0);
+    own.highSecWantedS += Math.max(0, Number(dt) || 0);
+    if (own.highSecWantedS < HIGH_SEC_WARRANT_EXPOSURE_S) return;
     const epoch = own.highSecWarrantEpoch | 0;
     const seed = state.meta && state.meta.seed || 1;
     const sectorId = currentSectorId(state);
     const thresholdS = HIGH_SEC_WARRANT_EXPOSURE_S
       + (hash32(seed, sectorId, epoch, 'highsec_warrant') % (HIGH_SEC_WARRANT_EXPOSURE_SPREAD_S * 1000)) / 1000;
     if (own.highSecWantedS < thresholdS) return;
-    this._postHighSecWarrant(state);
-  },
-
-  _postHighSecWarrant(state) {
-    const player = entityById(state, state.playerId);
-    if (!player || player.alive === false || !player.pos) return;
-    const own = ensureState(state);
-    if (Number.isInteger(own.highSecWarrantRetryTick) && (state.tick | 0) < own.highSecWarrantRetryTick) return;
-    const zone = state.player && state.player.heatZone;
-    const seed = state.meta && state.meta.seed || 1;
-    const sectorId = currentSectorId(state);
-    const epoch = own.highSecWarrantEpoch | 0;
-    const contractId = `highsec-warrant:${seed}:${sectorId}:${epoch}`;
-    const anchor = zone && zone.active && zone.center ? zone.center : player.pos;
-    const arrival = reserveArrivalPoint({
-      anchor,
-      aggressorPos: player.pos,
-      jurisdictionRadius: zone && Number.isFinite(zone.radius) ? zone.radius : 1700,
-      seed,
-      incidentId: contractId,
-    });
-    if (distance2(arrival, player.pos) < HIGH_SEC_WARRANT_MIN_DISTANCE * HIGH_SEC_WARRANT_MIN_DISTANCE) {
-      // Reserve arrival landed too close to be a fair response — same rule as the bounty band:
-      // no retry storm, the exposure clock just starts over.
-      own.highSecWantedS = 0;
-      return;
-    }
-
-    const budget = this.helpers && this.helpers.spawnBudget;
-    const requester = `law:${contractId}`;
-    const grant = budget && typeof budget.request === 'function' ? budget.request(1, requester) : 1;
-    if (grant < 1) {
-      own.highSecWarrantRetryTick = (state.tick | 0) + 15;
-      this._emit('law:highSecWarrantDeferred', {
-        contractId, reason: 'spawn_cap', requested: 1, granted: grant,
-      });
-      return;
-    }
-
-    const huntSpec = makePlayerWarrantHunterSpec({
-      contractId,
-      playerId: state.playerId,
-      pos: arrival,
-      factionId: 'faction_scn',
-    });
-    const hull = makeEnemySpawnSpec('patrol_lawman', 3, arrival, {
-      factionId: 'faction_scn',
-      motive: 'highsec_warrant',
-      engagementTrigger: 'wanted_coverage',
-      zoneId: 'highsec_warrant',
-      approachTelegraph: 'patrol_inbound',
-      startedTick: state.tick,
-    });
-    hull.team = huntSpec.team;
-    hull.pos = { x: arrival.x, z: arrival.z };
-    hull.vel = { x: 0, z: 0 };
-    hull.rot = Math.atan2(player.pos.z - arrival.z, player.pos.x - arrival.x);
-    const baseAi = hull.data && hull.data.ai ? { ...hull.data.ai } : {};
-    hull.data = { ...(hull.data || {}), ...(huntSpec.data || {}) };
-    hull.data.ai = { ...baseAi, ...(huntSpec.data?.ai || {}) };
-    hull.data.missionTag = 'highsec_warrant';
-    hull.data.missionPinned = true;
-    const ai = hull.data.ai;
-    ai.motive = 'highsec_warrant';
-    ai.engagementTrigger = 'wanted_coverage';
-    ai.zoneId = 'highsec_warrant';
-    ai.approachTelegraph = 'patrol_inbound';
-    ai.combatDoctrineId = 'interceptor_flyby';
-    ai.noFireResponseWindowS = 1.5;
-    ai.spawnContext = BOUNTY_HUNTER_PLAYER_CONTEXT;
-    ai.forcePlayerTarget = true;
-    ai.hostileTeams = [0];
-    // A lawful coverage patrol, not a freelance hunter: it fires through the canonical lawful
-    // gate (securityTargetId) so contacts and advisories read it as law, not bounty muscle.
-    ai.lawful = true;
-    ai.securityTargetId = state.playerId;
-    ai.roe = 'weapons_free';
-    ai.passive = false;
-    ai.sensorRange = 8000;
-    hull.sensorRange = 8000;
-    ai.activity = normalizeActivity({
-      kind: ActivityKind.ATTACK_RUN,
-      reason: `highsec_warrant:${contractId}`,
-      anchor: { x: player.pos.x, z: player.pos.z },
-      leashRadius: 9000,
-      startedTick: state.tick | 0,
-      targetId: state.playerId,
-      encounterId: contractId,
-    });
-    const combat = hull.data.combat || (hull.data.combat = {});
-    combat.targetId = state.playerId;
-    const intent = hull.data.intent || (hull.data.intent = {});
-    intent.targetId = state.playerId;
-    intent.mode = 'bounty_player';
-
-    if (typeof this.helpers.spawnEntity !== 'function') {
-      own.highSecWarrantRetryTick = (state.tick | 0) + 15;
-      if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(requester, 1);
-      return;
-    }
-    this._admitSpawnPos(hull);
-    let spawned;
-    try {
-      spawned = this.helpers.spawnEntity(hull);
-    } catch (error) {
-      own.highSecWarrantRetryTick = (state.tick | 0) + 15;
-      if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(requester, 1);
-      throw error;
-    }
-    if (!spawned) {
-      own.highSecWarrantRetryTick = (state.tick | 0) + 15;
-      if (budget && typeof budget.releaseSome === 'function') budget.releaseSome(requester, 1);
-      return;
-    }
-    if (budget && typeof budget.bindEntity === 'function') budget.bindEntity(spawned.id, requester);
-
-    delete own.highSecWarrantRetryTick;
-    own.highSecWarrant = {
-      contractId,
-      hunterId: spawned.id,
-      targetId: state.playerId,
-      tier: wantedTierFor(state.player && state.player.heat),
-      postedAt: state.simTime || 0,
-      arrival: { x: arrival.x, z: arrival.z },
-      sectorId,
-      epoch,
-    };
-    this._emit('law:highSecWarrantPosted', {
-      contractId, hunterId: spawned.id, targetId: state.playerId,
-      sectorId, epoch, tier: own.highSecWarrant.tier,
-    });
-    this._lawResponse('warrant_posted', {
-      contractId, hunterId: spawned.id, targetId: state.playerId,
-      tier: own.highSecWarrant.tier, band: 'highsec', sectorId,
-    });
-  },
-
-  _releaseHighSecWarrant(state, warrant, hunter) {
-    const own = ensureState(state);
-    if (hunter && hunter.alive !== false) {
-      if (hunter.data && hunter.data.bountyHunt) {
-        hunter.data.bountyHunt.pursuing = false;
-        hunter.data.bountyHunt.targetId = null;
-      }
-      if (hunter.data) {
-        hunter.data.wantedWarrant = false;
-        hunter.data.missionPinned = false;
-        hunter.data.contractTargetId = null;
-        if (hunter.data.missionTag === 'highsec_warrant') hunter.data.missionTag = null;
-      }
-      const ai = hunter.data && hunter.data.ai;
-      if (ai) {
-        ai.forcePlayerTarget = false;
-        ai.securityTargetId = null;
-        ai.passive = true;
-      }
-    }
-    own.highSecWarrant = null;
-    this._emit('law:highSecWarrantReleased', {
-      contractId: warrant && warrant.contractId,
-      hunterId: warrant && warrant.hunterId,
-      targetId: warrant && warrant.targetId,
-    });
-    this._lawResponse('warrant_released', {
-      contractId: warrant && warrant.contractId,
-      hunterId: warrant && warrant.hunterId,
-      targetId: warrant && warrant.targetId,
-      band: 'highsec',
-    });
+    this._postWantedWarrant(state, COVERAGE_PATROL);
   },
 
   // ── inf-patrol-challenge — the standing-heat challenge ───────────────────────────────────
@@ -5770,7 +5549,6 @@ export const lawSecurity = {
   // never challenges a hull the incident or custody flow already owns. Deterministic: no RNG
   // on the acquire path; the copy pick is a seed+id hash (same law as every registry mint).
   _updateHeatChallengeWatch(state) {
-    const own = ensureState(state);
     const player = state.player;
     const tier = wantedTierFor(player && player.heat);
     if (tier === WANTED_TIER.NONE) {
@@ -5782,6 +5560,7 @@ export const lawSecurity = {
       this._releaseAllHeatChallenges(state, 'no_hull');
       return;
     }
+    const own = ensureState(state);
     // A tier change is a new sheet: the episode advances, so the standing stamp re-names it.
     if (own.heatChallengeEpisodeTier !== tier) {
       own.heatChallengeEpisodeTier = tier;
@@ -5876,14 +5655,15 @@ export const lawSecurity = {
     const own = state && state.lawSecurity;
     const map = own && own.heatChallenges;
     if (!map || typeof map !== 'object') return;
-    // for-in, not Object.keys — this runs every flight tick while the sheet is clear and
-    // the map object persists, so the old form minted an empty array per tick forever.
+    // A clear sheet still advances the episode, but its empty map can stay.
+    let reset = Array.isArray(map);
     for (const key in map) {
+      reset = true;
       const stamp = map[key];
       const hull = incidentOccupant(state, stamp?.patrolId, stamp?.patrolGeneration);
-      if (hull && hull.data && hull.data.heatChallenge === map[key]) delete hull.data.heatChallenge;
+      if (hull?.data && hull.data.heatChallenge === stamp) delete hull.data.heatChallenge;
     }
-    own.heatChallenges = {};
+    if (reset) own.heatChallenges = {};
     if (reason === 'sheet_clear') {
       // The sheet fell: the next rise is a new episode, not a continuation.
       own.heatChallengeEpisodeTier = null;
@@ -5911,10 +5691,9 @@ export const lawSecurity = {
     lawSeatScratch.length = 0;
   },
 
-  _syncWantedCheckpoint(state) {
+  _syncWantedCheckpoint(state, tier = wantedTierFor(state?.player?.heat)) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
     const own = ensureState(state);
-    const tier = wantedTierFor(state.player && state.player.heat);
     const checkpoint = own.wantedCheckpoint && typeof own.wantedCheckpoint === 'object'
       ? own.wantedCheckpoint
       : null;
@@ -6185,10 +5964,9 @@ export const lawSecurity = {
   // PQ-151.03 — impound-band yard. A berth sits on the lane ahead of the player
   // (never on their nose). A clerk staffs it from a reserve arrival. Pay at the
   // clerk, work the shift in the yard, or cut the lock. No teleport police.
-  _syncWantedImpound(state) {
+  _syncWantedImpound(state, tier = wantedTierFor(state?.player?.heat)) {
     if (!state || (state.mode && state.mode !== 'flight')) return;
     const own = ensureState(state);
-    const tier = wantedTierFor(state.player && state.player.heat);
     const pound = own.wantedImpound && typeof own.wantedImpound === 'object'
       ? own.wantedImpound
       : null;
@@ -7842,6 +7620,12 @@ function freshState() {
     highSecWarrantRetryTick: null,
     openingRockCollateral: {},
   };
+}
+
+// A live ID alone is insufficient after cull, save/load or sector transfer.
+function liveWarrantHunter(state, warrant, role) {
+  const hunter = warrant && entityById(state, warrant.hunterId);
+  return hunter && hunter.alive !== false && hunter.data?.missionTag === role.tag ? hunter : null;
 }
 
 function ensureState(state) {
