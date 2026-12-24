@@ -107,7 +107,7 @@ import {
 } from '../data/combatDefs.js';
 import { causalKindsFromSpec, collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 import { compactLineageRecord, createLineage } from '../combat/attackLineage.js';
-import { emitVolley, tryBounce } from '../combat/attackPropagation.js';
+import { emitProjectileRoots, tryBounce } from '../combat/attackPropagation.js';
 import { appendProjectileStatuses } from '../combat/attackPayload.js';
 import { handlePayloadSectorTransition } from '../combat/industrialBeam.js';
 import { getCombatKernel } from '../combat/kernel.js';
@@ -199,14 +199,18 @@ const DEBRIS_ORBIT_ROCK_TYPES = new Set(['asteroid', 'debris', 'wreck', 'rock', 
  * only raises rootCount through fitted traits; an armory gun whose card PROMISES a fan carries
  * that promise on its def, and the emit loop spends the same lineage proc budget either way.
  */
-function armoryVolleySpecView(spec, def) {
-  const volley = def && def.volley;
+function armoryVolleySpecView(compiled, def) {
+  const spec = compiled.spec, volley = def?.volley;
   if (!spec || !volley) return spec;
   const count = Number.isInteger(volley.count) ? volley.count : 0;
   if (count <= 1) return spec;
-  const emitter = { ...(spec.emitter || {}), rootCount: count };
-  if (Number.isFinite(volley.spreadDeg)) emitter.spreadDeg = volley.spreadDeg;
-  return { ...spec, emitter };
+  const spread = Number.isFinite(volley.spreadDeg) ? volley.spreadDeg : spec.emitter?.spreadDeg;
+  const current = compiled.armoryView?.emitter;
+  if (current?.rootCount === count && Object.is(current.spreadDeg, spread)) return compiled.armoryView;
+  const emitter = { ...spec.emitter, rootCount: count };
+  if (Number.isFinite(volley.spreadDeg)) emitter.spreadDeg = spread;
+  compiled.armoryView = Object.freeze({ ...spec, emitter: Object.freeze(emitter) });
+  return compiled.armoryView;
 }
 const NPC_FIRE_PLAYER_RADAR_RANGE = 4000;
 
@@ -2133,7 +2137,7 @@ export const weapons = {
     let compiled = this._attackSpecCache.get(key);
     if (compiled) {
       this._attackMetrics.cacheHits += 1;
-      return armoryVolleySpecView(compiled.spec, def);
+      return armoryVolleySpecView(compiled, def);
     }
     const mergedView = mergeWeaponView(w, def);
     if (forgeTraits && mergedView) {
@@ -2147,7 +2151,7 @@ export const weapons = {
     compiled = compileAttackSpec({ weapon: mergedView, modifiers: stacks });
     this._attackSpecCache.set(key, compiled);
     this._attackMetrics.specsCompiled += 1;
-    return armoryVolleySpecView(compiled && compiled.spec, def);
+    return armoryVolleySpecView(compiled, def);
   },
 
   _emitProjectileVolley(e, w, def, dir, tgt, isMissile, state, spec) {
@@ -2176,25 +2180,26 @@ export const weapons = {
       sourceWeaponSlot: Number.isInteger(w.slotIndex) ? w.slotIndex : 0,
       createdTick: tick,
     });
-    const volley = emitVolley(spec, lineage);
-    const parallel = spec.emitter?.laneWu > 0 && volley.emitted.length > 1;
+    const roots = emitProjectileRoots(spec, lineage);
+    const suppressed = lineage.budget.suppressed;
+    const parallel = spec.emitter?.laneWu > 0 && roots.length > 1;
     const muzzle = parallel ? this._muzzle(e, w, dir) : null;
     if (parallel) {
-      const count = volley.emitted.length;
+      const count = roots.length;
       this.ctx?.registry?.get('physics')?.clipParallelVolley?.(
-        state, e, muzzle, dir, modelTruthBoltRadius(e), volley.emitted);
-      this._attackMetrics.rootsSuppressed += count - volley.emitted.length;
+        state, e, muzzle, dir, modelTruthBoltRadius(e), roots);
+      this._attackMetrics.rootsSuppressed += count - roots.length;
     }
     const payloadScale = spec.costs && Number.isFinite(spec.costs.payloadScale) ? spec.costs.payloadScale : 1;
     const record = compactLineageRecord(lineage);
     this._attackMetrics.volleys += 1;
-    this._attackMetrics.rootsEmitted += volley.emitted.length;
-    this._attackMetrics.rootsSuppressed += volley.suppressed.length;
+    this._attackMetrics.rootsEmitted += roots.length;
+    this._attackMetrics.rootsSuppressed += suppressed;
     // SEED-SW-19 (swarmSeekers): a missile volley deals its roots across the hostile field —
     // the locked target first, then the remaining candidates in id order, so each small
     // missile leaves tracking a distinct hull when the room offers enough of them.
     let seekTargets = null;
-    if (def && def.swarmSeekers === true && isMissile && volley.emitted.length > 0) {
+    if (def && def.swarmSeekers === true && isMissile && roots.length > 0) {
       const scratch = this._attackQueryScratch || (this._attackQueryScratch = []);
       const range = w.range != null ? w.range : def.range || 600;
       const candidates = collectAttackCandidates(state, e.pos, range, scratch, e.id, e.team);
@@ -2218,27 +2223,27 @@ export const weapons = {
     // Reserving N retires exactly the oldest the interleaved reserve(1)s would
     // have; the per-spawn reserve stays as the safety net.
     const echoShots0 = (w._echoShots || 0);
-    const echoExtra = echoOwned && volley.emitted.length
-      ? Math.floor((echoShots0 + volley.emitted.length) / 5) - Math.floor(echoShots0 / 5)
+    const echoExtra = echoOwned && roots.length
+      ? Math.floor((echoShots0 + roots.length) / 5) - Math.floor(echoShots0 / 5)
       : 0;
     // Drum reserves its single bonus seat up front on the discharge that earns it (peeked from
     // the per-mount counter; the counter itself advances once, after the volley below).
-    const drumExtra = drumOwned && volley.emitted.length > 0 && ((w._drumShots || 0) + 1) % 5 === 0 ? 1 : 0;
-    if (volley.emitted.length + echoExtra + drumExtra > 0) {
-      reserveProjectileCapacity(state, volley.emitted.length + echoExtra + drumExtra, e);
+    const drumExtra = drumOwned && roots.length > 0 && ((w._drumShots || 0) + 1) % 5 === 0 ? 1 : 0;
+    if (roots.length + echoExtra + drumExtra > 0) {
+      reserveProjectileCapacity(state, roots.length + echoExtra + drumExtra, e);
     }
     let first = true;
     let drumRoot = null;
     let drumSpawnOpts = null;
     let drumOffAbs = Infinity;
     let drumLatAbs = Infinity;
-    for (const root of volley.emitted) {
+    for (const root of roots) {
       const spawnOpts = {
         muzzle,
         payloadScale,
         attackRuntime: record,
         spec,
-        // emitVolley already paid the family budget. Siblings share that
+        // The volley already paid the family budget. Siblings share that
         // ceiling, but each owns its path and can hit the same wide hull.
         liveRuntime: parallel && !first ? { ...lineage, remaining: { ...lineage.remaining }, visitedTargets: new Map() } : lineage,
       };
@@ -2269,7 +2274,7 @@ export const weapons = {
         drumLatAbs = latAbs;
       }
     }
-    if (drumOwned && volley.emitted.length) {
+    if (drumOwned && roots.length) {
       w._drumShots = (w._drumShots || 0) + 1;
       if (drumRoot) {
         // The central round must not spend its twin's hit or ricochet allowance.

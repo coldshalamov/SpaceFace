@@ -69,30 +69,52 @@ export function describeVolley(spec) {
  */
 export function emitVolley(spec, lineage) {
   const planned = describeVolley(spec);
-  const emitted = [];
   const suppressed = [];
+  planned.emitted = fundRoots(planned.roots, lineage, suppressed);
+  planned.suppressed = suppressed;
+  planned.heatScale = spec && spec.costs ? spec.costs.heatScale : 1;
+  return planned;
+}
+
+// The live weapon only needs the surviving roots. Cache the geometry on
+// immutable emitters, never the budget decisions or the clipped launch list.
+const livePatterns = new WeakMap();
+export function emitProjectileRoots(spec, lineage) {
+  const emitter = spec?.emitter;
+  let roots = livePatterns.get(emitter);
+  if (!roots) {
+    roots = describeVolley(spec).roots;
+    if (emitter && typeof emitter === 'object' && Object.isFrozen(emitter)) {
+      for (const root of roots) Object.freeze(root);
+      livePatterns.set(emitter, Object.freeze(roots));
+    }
+  }
+  return roots.length === 1 ? roots : fundRoots(roots, lineage);
+}
+
+function fundRoots(roots, lineage, suppressed) {
+  const emitted = [];
   const cap = lineage && lineage.budget && lineage.budget.constraints
     ? lineage.budget.constraints.activeFamilyCap
     : Infinity;
-  for (let i = 0; i < planned.roots.length; i++) {
-    const root = planned.roots[i];
+  for (let i = 0; i < roots.length; i++) {
     if (i > 0) {
       if (lineage && lineage.budget && lineage.budget.familySize >= cap) {
         lineage.budget.suppressed += 1;
         lineage.budget.suppressReasons.push('active_family_cap');
-        suppressed.push({ index: i, reason: 'active_family_cap' });
+        suppressed?.push({ index: i, reason: 'active_family_cap' });
         continue;
       }
       const paid = tryConsumeProc(lineage, PROC_COSTS.rootSibling, 'root_sibling');
       if (!paid.ok) {
-        suppressed.push({ index: i, reason: paid.reason });
+        suppressed?.push({ index: i, reason: paid.reason });
         continue;
       }
       if (lineage && lineage.budget) lineage.budget.familySize += 1;
     }
-    emitted.push(root);
+    emitted.push(roots[i]);
   }
-  return { ...planned, emitted, suppressed, heatScale: spec && spec.costs ? spec.costs.heatScale : 1 };
+  return emitted;
 }
 
 /**
