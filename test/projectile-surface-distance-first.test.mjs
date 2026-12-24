@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bindStuntEvidence, bodyLife, journalFor } from '../src/combat/stuntEvidence.js';
+import { ensureEntityIndex } from '../src/core/entityIndex.js';
 import { releaseProjectileStore } from '../src/core/projectileFlight.js';
 import { observeProjectileEmission, restoreProjectileEvidence, sampleProjectileEvidence, serializeProjectileEvidence } from '../src/combat/stuntProjectileEvidence.js';
 import { primeCoreRows } from './helpers/primeCoreRows.js';
@@ -139,10 +140,40 @@ test('the eight oldest reflectors break spatial ties by id across physical secto
     state.entities.set(id, surface);
     state.entityList.push(surface);
   }
-  primeCoreRows(state);
-  sampleProjectileEvidence(state, null);
-  const history = Object.values(journalFor(state).projectiles.surfaceHistory);
-  assert.deepEqual(history.map(row => row.id), [2, 211, 212, 213, 214, 215, 216, 217]);
+  ensureEntityIndex(state);
+  try {
+    primeCoreRows(state);
+    sampleProjectileEvidence(state, null);
+    const history = Object.values(journalFor(state).projectiles.surfaceHistory);
+    assert.deepEqual(history.map(row => row.id), [2, 211, 212, 213, 214, 215, 216, 217]);
+    state.entities.get(211).surfaceMaterial = 'rock';
+    state.entities.get(212).collides = false;
+    state.entities.get(213).pos.x = 601;
+    state.tick++;
+    primeCoreRows(state);
+    sampleProjectileEvidence(state, null);
+    const latest = Object.values(journalFor(state).projectiles.surfaceHistory)
+      .filter(row => row.frames.at(-1).tick === state.tick);
+    assert.deepEqual(latest.map(row => row.id), [2, 214, 215, 216, 217, 218, 219, 220]);
+  } finally { releaseProjectileStore(state); }
+});
+
+test('volley shots keep separate manoeuvre evidence and follow a same-tick heading change', () => {
+  const state = harness(), player = state.entities.get(state.playerId);
+  const fire = id => observeProjectileEmission(state, {
+    id, type: 'projectile', alive: true, pos: { ...player.pos }, vel: { x: 100, z: 0 },
+  }, player);
+  try {
+    sampleProjectileEvidence(state, null);
+    player.pos.x += 32;
+    player.vel = { x: 0, z: 10 };
+    const a = fire(300), b = fire(301);
+    assert.equal(a.flight.playerDisplacement, 32);
+    assert.deepEqual(a.flight, b.flight);
+    assert.notEqual(a.flight, b.flight);
+    player.vel = { x: 10, z: 0 };
+    assert.equal(fire(302).flight, null);
+  } finally { releaseProjectileStore(state); }
 });
 
 test('projectile history keeps order and capacity across retirement and restored arrivals', () => {

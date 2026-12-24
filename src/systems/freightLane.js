@@ -392,57 +392,72 @@ export function createFreightLaneDirector(ctx) {
     }
   }
 
-  // The five adjacent containers normally cross empty track. One footprint
-  // query over their actual poses covers every member's point query, even
-  // when the train bows off its rail. The extra 4 covers radius fallbacks.
-  function _stringCandidates(state, members) {
-    if (members.length < 2 || !hasStepSpatialQuery(state)) return null;
+  function _impactRadius(e, rec, published) {
+    // Only the published path historically required colliders.
+    if (!e || e.alive === false || !e.pos || (published && !e.collides)) return 0;
+    const data = e.data;
+    if (data && (data.freightString === rec.id || data.freightCrushedBy === rec.id
+        || (armed.arenaId === CRYO_ARENA_ID && data.swarmFreightRider))) return 0;
+    const radius = Number.isFinite(e.radius) ? e.radius : finite(e.physicsBody?.radius, 4);
+    return contactReach + Math.max(2, radius);
+  }
+
+  function _touches(mx, mz, pos, radius) {
+    const dx = finite(pos.x) - mx;
+    if (dx * dx > radius * radius) return false;
+    const dz = finite(pos.z) - mz;
+    return dx * dx + dz * dz <= radius * radius;
+  }
+
+  // Process the string tail first. Before the first contact, cut or exit the
+  // servo writes only force. Classify each rail candidate once and find the
+  // first member that could cause an effect, skipping all earlier point queries.
+  function _firstContact(state, rec) {
+    const { members } = rec;
+    if (members.length < 2 || !hasStepSpatialQuery(state)) return members.length;
     let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
     for (const member of members) {
       if (!member || member.alive === false) continue;
       const pos = member.pos;
-      if (!Number.isFinite(pos?.x) || !Number.isFinite(pos.z)) return null;
+      if (!Number.isFinite(pos?.x) || !Number.isFinite(pos.z)) return members.length;
       left = Math.min(left, pos.x);
       right = Math.max(right, pos.x);
       top = Math.min(top, pos.z);
       bottom = Math.max(bottom, pos.z);
     }
-    if (left > right) return null;
+    if (left > right) return -1;
     railStart.x = left; railStart.z = top;
     railEnd.x = right; railEnd.z = bottom;
-    return queryStepCandidates(state, railStart, contactReach + 4, contactScratch, contactMask, railEnd);
+    // Four covers the radius fallback even when the proxy has no radius.
+    const candidates = queryStepCandidates(state, railStart, contactReach + 4, contactScratch, contactMask, railEnd);
+    let first = -1;
+    for (const e of candidates) {
+      const radius = _impactRadius(e, rec, true);
+      if (!radius) continue;
+      for (let i = members.length - 1; i > first; i--) {
+        const m = members[i];
+        if (m && m !== e && m.alive !== false && _touches(m.pos.x, m.pos.z, e.pos, radius)) {
+          first = i;
+          if (first === members.length - 1) return first;
+          break;
+        }
+      }
+    }
+    return first;
   }
 
-  function _contactSweep(state, rec, member, group = null) {
-    const mx = finite(member.pos && member.pos.x);
-    const mz = finite(member.pos && member.pos.z);
-    const published = !!group || hasStepSpatialQuery(state);
-    const entities = group || (published
+  // A contact can synchronously move, kill or spawn bodies. From the first
+  // effect on, take each member's own ordered point snapshot before crushing.
+  function _contactSweep(state, rec, member) {
+    const mx = finite(member.pos?.x), mz = finite(member.pos?.z);
+    const published = hasStepSpatialQuery(state);
+    const entities = published
       ? queryStepCandidates(state, member.pos, contactReach + 4, contactScratch, contactMask)
-      : typeof state.entities?.values === 'function' ? state.entities.values() : state.entityList || []);
+      : typeof state.entities?.values === 'function' ? state.entities.values() : state.entityList || [];
     for (const e of entities) {
-      if (!e || e === member || e.alive === false || !e.pos) continue;
-      // The old published hash only ever held live colliders; the grid
-      // also sees noncolliders, so the published path admits colliders
-      // only. The cold roster path keeps its original admission.
-      if (published && !e.collides) continue;
-      if (e.data && e.data.freightString != null && e.data.freightString === rec.id) continue;
-      if (armed.arenaId === CRYO_ARENA_ID && e.data?.swarmFreightRider) continue;
-      const er = Math.max(2, finite(e.radius, finite(e.physicsBody && e.physicsBody.radius, 4)));
-      if (e.data?.freightCrushedBy === rec.id) continue;
-      const rr = contactReach + er;
-      const dx = finite(e.pos.x) - mx;
-      if (dx * dx > rr * rr) continue;
-      const dz = finite(e.pos.z) - mz;
-      if (dx * dx + dz * dz > rr * rr) continue;
-      if (group) {
-        // Contacts can synchronously move, kill and spawn bodies. Re-gather
-        // just this member before the first effect so even its later victims
-        // see the original candidate snapshot. Drop the group for the rest.
-        _contactSweep(state, rec, member);
-        return true;
-      }
-      _crushEntity(state, member, e, rec);
+      if (e === member) continue;
+      const radius = _impactRadius(e, rec, published);
+      if (radius && _touches(mx, mz, e.pos, radius)) _crushEntity(state, member, e, rec);
     }
   }
 
@@ -542,20 +557,20 @@ export function createFreightLaneDirector(ctx) {
     // Tick live strings.
     for (let s = strings.length - 1; s >= 0; s--) {
       const rec = strings[s];
-      let group = _stringCandidates(st, rec.members);
+      let firstContact = _firstContact(st, rec);
       for (let i = rec.members.length - 1; i >= 0; i--) {
         const member = rec.members[i];
         if (!member || member.alive === false) { rec.members.splice(i, 1); continue; }
         member.__freightRec = rec;
-        if (_lineTensionCut(st, rec, member)) { group = null; continue; }
+        if (_lineTensionCut(st, rec, member)) { firstContact = i; continue; }
         _driveMember(st, member, t);
-        if (_contactSweep(st, rec, member, group)) group = null;
+        if (i <= firstContact) _contactSweep(st, rec, member);
         // Lane-end exit — east for a forward string, west for a reversed one.
         const exits = rec.dir === -1
           ? finite(member.pos && member.pos.x) <= lane.x0
           : finite(member.pos && member.pos.x) >= lane.x1;
         if (exits) {
-          group = null;
+          firstContact = i;
           const reason = rec.dir === -1 ? 'freight_west_exit' : 'freight_east_exit';
           _cutLines(member, reason);
           member.alive = false;

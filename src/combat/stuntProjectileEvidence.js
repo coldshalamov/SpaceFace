@@ -3,16 +3,17 @@
 import { journalFor, bodyLife, angleBetween, EVIDENCE_REVISION, EVIDENCE_LIMITS } from './stuntEvidence.js';
 import { isHostileForAI } from '../ai/hostility.js';
 import { gatherStepNeighbors, hasStepSpatialQuery, orderStepBodies } from '../core/spatialQuery.js';
-import { projectileAtContact, projectileStoreFor } from '../core/projectileFlight.js';
+import { isPlainBoundBullet, projectileAtContact, projectileStoreFor } from '../core/projectileFlight.js';
 import { isSurfaceContactReceipt, surfaceResponseFor, SURFACE_RESPONSE } from '../core/surfaceContact.js';
 import { witnessLineOfSight } from './stuntWitnesses.js';
 import { readTumbleStatus } from './tumbleStatus.js';
-import { COMBAT_ACTIVE_TAG, queryTagged } from '../core/entityQuery.js';
+import { COMBAT_ACTIVE_TAG, entityIndexFresh, queryTagged, queryTagMembers, registerEntityTag } from '../core/entityQuery.js';
 const LIMITS={shots:64,contacts:32,surfaces:8,history:121};
 const reflectionTargetScratch=[];
 const SURFACE_SAMPLE_RADIUS = 600;
-// Scratch for the spatial-hash surface query — material-surface candidates near the player
-// are the domain, and every per-candidate gate still re-runs below.
+// Surface materials are authored at spawn. The live pose, collision flag and
+// response are still checked at sample time, even for a moved or spent plate.
+const REFLECTOR_TAG = registerEntityTag('projectileReflector', materialSurface);
 const surfaceCandidates=[];
 const STATES=new WeakMap();
 const point=p=>({x:p.x,z:p.z});
@@ -87,7 +88,27 @@ const root={id:`root:${++j.sequence}`,actorId:state.playerId,sourceId:body.id,so
 weaponId:body.data?.weaponId??null,pos:point(body.pos),before:point(before),after:point(after),dv:{x:after.x-before.x,z:after.z-before.z},reference:{mass:life.mass,hull:life.hull,cruise:life.cruise,radius:life.radius,length:life.length},playerMass:player.dryMass,playerLength:player.length,encounterId:player.encounterId??shot.encounterId,
 sceneReferenceMass:j.referenceMass,referenceMomentum:.2*j.referenceMass*j.referenceCruise,nodes:[],terminals:[],truncated:false};
 j.roots.set(root.id,root);j.bodies.set(life.id,{rootId:root.id,lastTick:tick,edges:0,useful:point(root.dv),other:{x:0,z:0},origin:{pos:point(body.pos),before:point(before),tick}});addNode(j,root,emissionNode(shot));return root;}
+// A volley and its echoes share one manoeuvre. Synchronous fire listeners
+// may move the pilot or append a frame, so a tick alone is not a cache key.
+const flightByHistory = new WeakMap();
 function flightSolution(state, history, player, life) {
+  if (!history.length) return null;
+  const frame = history[history.length - 1];
+  const { pos, vel } = player;
+  let memo = flightByHistory.get(history);
+  if (!memo) flightByHistory.set(history, memo = {});
+  if (memo.frame !== frame || memo.tick !== state.tick || memo.life !== life.id
+      || memo.x !== pos.x || memo.z !== pos.z || memo.vx !== vel.x || memo.vz !== vel.z) {
+    memo.frame = frame;
+    memo.tick = state.tick;
+    memo.life = life.id;
+    memo.x = pos.x; memo.z = pos.z;
+    memo.vx = vel.x; memo.vz = vel.z;
+    memo.solution = findFlightSolution(state, history, player, life);
+  }
+  return memo.solution && { ...memo.solution };
+}
+function findFlightSolution(state, history, player, life) {
   const position = player.pos, velocity = player.vel, vx = velocity.x, vz = velocity.z;
   for (let i = 0; i < history.length; ++i) {
     const frame = history[i];
@@ -125,26 +146,28 @@ function surfaceSolution(state, entity, life, record) {
   return { solutionTick: startTick, surfaceDisplacement: displacement, surfaceTurn: turn, surfaceWidth: width,
     surfaceLife: life.id, surfaceId: entity.id, rootId: root?.id ?? null, priorPos: point(first.pos), priorRot: first.rot };
 }
-// Keep only the oldest eight reflectors, preserving query order for ties.
-// Both the grid and the cold fallback fill the caller's scratch array.
+// Cover and hulls can outnumber reflective plates by hundreds to one. Use
+// the material lane when published, keeping the unindexed grid and cold
+// roster's distinct admission and tie rules for direct callers.
 function nearbyReflectors(state, origin) {
   const spatial = hasStepSpatialQuery(state);
   const hits = surfaceCandidates;
-  // Sample centres. Expanding every cell by the largest station's radius
-  // fetched distant cover only to discard it again. Leave a rounding margin
-  // around the squared-distance cut and keep the exact hypot boundary below.
-  const bodies = spatial ? gatherStepNeighbors(state, origin, SURFACE_SAMPLE_RADIUS + 1e-9, hits)
-    : state.entityList || [];
+  let bodies;
+  if (!spatial) bodies = state.entityList || [];
+  else if (entityIndexFresh(state)) bodies = queryTagMembers(state, REFLECTOR_TAG, hits);
+  else bodies = gatherStepNeighbors(state, origin, SURFACE_SAMPLE_RADIUS + 1e-9, hits);
   let count = 0;
-  for (let i = 0; i < bodies.length; i++) {
-    const e = bodies[i];
-    if (!spatial && (!e?.alive || !e.collides || !valid(e.pos))) continue;
-    if (materialSurface(e) && distance(e.pos, origin) <= SURFACE_SAMPLE_RADIUS) hits[count++] = e;
+  for (const e of bodies) {
+    if (!e?.alive || !e.collides || !materialSurface(e) || !valid(e.pos)) continue;
+    if (spatial && e.type === 'projectile' && isPlainBoundBullet(e)) continue;
+    const dx = e.pos.x - origin.x, dz = e.pos.z - origin.z;
+    if (Math.abs(dx) <= SURFACE_SAMPLE_RADIUS && Math.abs(dz) <= SURFACE_SAMPLE_RADIUS
+        && Math.hypot(dx, dz) <= SURFACE_SAMPLE_RADIUS) hits[count++] = e;
   }
   hits.length = count;
+  if (count <= 1) return hits;
   // Equal generations use spatial id order or the cold roster order.
-  // Never sort the opaque fleet just to rank a few reflective plates.
-  if (spatial && count > 1) orderStepBodies(state, hits);
+  if (spatial) orderStepBodies(state, hits);
   let n = 0;
   for (let i = 0; i < count; i++) {
     const e = hits[i];

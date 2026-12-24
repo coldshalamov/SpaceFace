@@ -2,6 +2,7 @@ import { solveLeadAngle } from '../combat/leadAngle.js';
 import { solveMountLead } from '../combat/aimAssist.js';
 import { lockedBody } from '../combat/aimPoint.js';
 import { tetheredGunTarget } from '../combat/autoTargetMode.js';
+import { entityIndexFresh, registerEntityTag } from '../core/entityQuery.js';
 import { selectionIsRecycled } from '../combat/targetIdentity.js';
 import {
   entityIndexLane, entityIndexObject, entityIndexReady, entityIndexVersion,
@@ -107,7 +108,7 @@ import {
 import { causalKindsFromSpec, collectAttackModifiers } from '../combat/adventureAttackReaders.js';
 import { compactLineageRecord, createLineage } from '../combat/attackLineage.js';
 import { emitVolley, tryBounce } from '../combat/attackPropagation.js';
-import { resolvePayload } from '../combat/attackPayload.js';
+import { appendProjectileStatuses } from '../combat/attackPayload.js';
 import { handlePayloadSectorTransition } from '../combat/industrialBeam.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import {
@@ -392,6 +393,18 @@ function bearingFrom(origin, point, fallback) {
 
 /** Membership / idle rescan while latched (0.5 s @ 60 Hz). */
 const WEAPONS_NPC_QUIET_RESCAN_TICKS = 30;
+
+// These three kinds are stamped at spawn. A room full of ordinary bolts
+// needs no guidance or special-flight scan. Once a special exists, walk
+// the original lane: a dead mortar still lands and callbacks may splice it.
+const ORDNANCE_TAG = registerEntityTag('weaponOrdnance', e => e.type === 'projectile'
+  && (e.data?.kind === 'missile' || !!e.data?.mortar || !!e.data?.returnArc));
+const NO_ORDNANCE = [];
+function ordnanceLane(state) {
+  const index = state.entityIndex;
+  if (index?.byTag?.get?.(ORDNANCE_TAG)?.size === 0 && entityIndexFresh(state)) return NO_ORDNANCE;
+  return index?.projectiles || state.entityList;
+}
 
 function readyProjectilesBucket(state) {
   return !!entityIndexLane(state, 'projectiles');
@@ -1238,7 +1251,7 @@ export const weapons = {
   // --- homing projectile steering (physics.integrate only does pos += vel*dt) ---
   _steerHoming(dt, state) {
     let specials = false;
-    const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList;
+    const projectiles = ordnanceLane(state);
     for (const p of projectiles) {
       if (p.type !== 'projectile') continue;
       const d = p.data;
@@ -1307,23 +1320,15 @@ export const weapons = {
       // Fuel: burn for MISSILE_FUEL_S, then the motor dies and the missile coasts (no guidance).
       d.fuelS = (d.fuelS || 0) + dt;
       const motorOn = d.fuelS < MISSILE_FUEL_S;
-      if (!motorOn) {
-        guiding = false;
-      } else if (guiding) {
+      if (!motorOn) guiding = false;
+      if (guiding) {
         // Seeker line-of-sight: hold the solution only while the target stays in the forward cone
         // and within seeker range. Break line of sight (juke behind it) and it flies straight.
-        const toT = Math.atan2(aim.z - p.pos.z, aim.x - p.pos.x);
-        const off = Math.abs(wrapAngle(toT - cur));
         const dx = aim.x - p.pos.x, dz = aim.z - p.pos.z;
+        const diff = wrapAngle(Math.atan2(dz, dx) - cur);
         const inRange = (dx * dx + dz * dz) <= MISSILE_SEEKER_RANGE * MISSILE_SEEKER_RANGE;
-        if (off > MISSILE_SEEKER_CONE || !inRange) guiding = false;
-      }
-
-      if (guiding) {
-        const desired = Math.atan2(aim.z - p.pos.z, aim.x - p.pos.x);
-        const diff = wrapAngle(desired - cur);
-        const step = Math.max(-turnRate * dt, Math.min(turnRate * dt, diff));
-        cur = wrapAngle(cur + step);
+        if (Math.abs(diff) > MISSILE_SEEKER_CONE || !inRange) guiding = false;
+        else cur = wrapAngle(cur + Math.max(-turnRate * dt, Math.min(turnRate * dt, diff)));
       }
       // A dumb round names its cause: once per player-owned round, the first tick
       // guidance is gone, say why (burnout / cone / range / cloak / decoy) so the
@@ -2272,20 +2277,30 @@ export const weapons = {
   },
 
   _spawnProjectile(e, w, def, dir, tgt, isMissile, state, opts) {
+    // A capped shot contributes its full scaled damage to the youngest
+    // matching row. There is no new launch, flight budget or hit packet.
+    const playerShot = state && e.id === state.playerId;
+    const payloadScale = Number.isFinite(opts?.payloadScale) ? opts.payloadScale : 1;
+    const feederScale = playerShot ? swarmChainDamageScale(state) : 1;
+    const forgeScale = swarmWeaponDamageScale(state, e, w.defId);
+    const damage = ((w.dmg ?? def.dmg) || 0) * payloadScale * feederScale * forgeScale;
+    const damageType = w.damageType || def.damageType || 'kinetic';
+    if (!isMissile && playerShot && foldShotIntoYoungestPlayerRow(state, e.id, w.defId, damage, damageType)) return;
+
     // The one effective speed: mount projSpeed (Accelerator already folded in by ships.js for
     // player fits) times the Overclock dividend while it runs — the same value every lead
     // solver above was handed. Missiles keep their authored acceleration model (no dividend).
     const projSpeed = effectiveProjectileSpeed(state, e, w, def, { isMissile, fallback: 300 });
     const projSpeedMin = w.projSpeedMin != null ? w.projSpeedMin : def.projSpeedMin;
     const range = w.range != null ? w.range : def.range || 600;
-    const cf = Math.cos(dir), sf = Math.sin(dir);
-    const r = e.radius || 1;
+    const lateralWu = Number.isFinite(opts?.lateralWu) ? opts.lateralWu : 0;
+    const cf = isMissile || lateralWu ? Math.cos(dir) : 0;
+    const sf = isMissile || lateralWu ? Math.sin(dir) : 0;
 
     // launch speed: missiles start slow and accelerate to projSpeed; bullets launch at projSpeed
     const launchSpeed = isMissile && projSpeedMin != null ? projSpeedMin : projSpeed;
     const muzzle = opts?.muzzle ? { ...opts.muzzle } : this._muzzle(e, w, dir);
     // Side-by-side bolts (+1 Shot): slide the muzzle across the line of fire, never along it.
-    const lateralWu = opts && Number.isFinite(opts.lateralWu) ? opts.lateralWu : 0;
     if (lateralWu !== 0) {
       muzzle.x -= sf * lateralWu;
       muzzle.z += cf * lateralWu;
@@ -2303,23 +2318,11 @@ export const weapons = {
     const flight = projectileFlightPlan(range, worldSpeed);
     const ttl = flight.ttl;
 
-    const payloadScale = opts && Number.isFinite(opts.payloadScale) ? opts.payloadScale : 1;
-    // Chain Feeder: the run's legendary feeds the live kill chain into the packet.
-    // Player guns only — NPC fire never reads the player's chain.
-    const feederScale = state && e.id === state.playerId ? swarmChainDamageScale(state) : 1;
-    // A01-05 — a forged gun stamps its ×1.4 damage and ×1.35 knock into the same
-    // packet the base gun builds; the impulse lives in the packet, not the hit.
-    const forgeScale = swarmWeaponDamageScale(state, e, w.defId);
     const knockScale = swarmWeaponImpulseScale(state, e, w.defId);
-    const wForPacket = knockScale !== 1
-      ? { ...w, impulsePerHit: (w.impulsePerHit != null ? w.impulsePerHit : def.impulsePerHit || 0) * knockScale }
-      : w;
-    const damage = ((w.dmg != null ? w.dmg : def.dmg) || 0) * payloadScale * feederScale * forgeScale;
-    const damageType = w.damageType || def.damageType || 'kinetic';
     const data = {
       damage,
       damageType,
-      damagePacket: buildWeaponDamagePacket(wForPacket, def, damage, damageType),
+      damagePacket: buildWeaponDamagePacket(w, def, damage, damageType, null, knockScale),
       ownerId: e.id,
       weaponId: w.defId,
       kind: isMissile ? 'missile' : 'bullet',
@@ -2349,21 +2352,7 @@ export const weapons = {
     if (def && def.returnArc && typeof def.returnArc === 'object') {
       data.returnArc = { ...def.returnArc, phase: 'out' };
     }
-    if (opts && opts.spec) {
-      const resolved = resolvePayload(opts.spec, {
-        generation: opts.liveRuntime && Number.isInteger(opts.liveRuntime.generation)
-          ? opts.liveRuntime.generation : 0,
-        hasBounced: !!(opts.liveRuntime && opts.liveRuntime.hasBounced),
-      });
-      if (resolved.statuses && resolved.statuses.length) {
-        const packet = data.damagePacket;
-        if (!Array.isArray(packet.statuses)) packet.statuses = [];
-        for (let i = 0; i < resolved.statuses.length; i++) {
-          const status = resolved.statuses[i];
-          packet.statuses.push({ id: status.id, stacks: status.stacks });
-        }
-      }
-    }
+    if (opts?.spec) appendProjectileStatuses(opts.spec, data.damagePacket.statuses);
     if (isMissile) {
       const seekTarget = opts && opts.seekTargetId != null && state && state.entities
         && typeof state.entities.get === 'function'
@@ -2387,14 +2376,6 @@ export const weapons = {
       if (def.splashRadius != null) data.splashRadius = def.splashRadius;
       const splashDmg = Number.isFinite(w.splashDmg) ? w.splashDmg : def.splashDmg;
       if (splashDmg != null) data.splashDmg = splashDmg;
-    }
-
-    // Hundreds of bolts, capped at spawn (fh2-feel-swarm-curve-13): when the player's live
-    // projectile rows are at the fold cap, this shot joins the youngest row of the same weapon
-    // instead of spawning a body, so the screen can fill with shots and the frame rate holds.
-    if (!isMissile && state && e.id === state.playerId
-      && foldShotIntoYoungestPlayerRow(state, e.id, w.defId, damage, damageType)) {
-      return;
     }
 
     reserveProjectileCapacity(state, 1, e);
@@ -2864,7 +2845,7 @@ export const weapons = {
   _tickMortarShots(dt, state) {
     if (!this._mortarShots) this._mortarShots = new Map();
     const shots = this._mortarShots;
-    const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList;
+    const projectiles = ordnanceLane(state);
     for (let i = 0; i < projectiles.length; i++) {
       const p = projectiles[i];
       if (!p || p.type !== 'projectile' || !p.data || !p.data.mortar) continue;
@@ -3144,7 +3125,7 @@ export const weapons = {
   // Pierce on the spec is what lets each pass land on a different body.
   _tickReturnArc(dt, state) {
     void dt;
-    const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList;
+    const projectiles = ordnanceLane(state);
     for (let i = 0; i < projectiles.length; i++) {
       const p = projectiles[i];
       if (!p || p.type !== 'projectile' || !p.data || !p.data.returnArc) continue;
@@ -4120,7 +4101,7 @@ export function beamDamagePacket(w, def, damage, damageType, dt) {
   return packet;
 }
 
-export function buildWeaponDamagePacket(w, def, damage, damageType, pos = null) {
+export function buildWeaponDamagePacket(w, def, damage, damageType, pos = null, knockScale = 1) {
   const authoredStatuses = Array.isArray(w && w.statuses)
     ? w.statuses
     : (Array.isArray(def && def.statuses) ? def.statuses : []);
@@ -4131,6 +4112,7 @@ export function buildWeaponDamagePacket(w, def, damage, damageType, pos = null) 
     impulseProvenance: w.impulseProvenance || def.impulseProvenance,
     pureImpulse: (w.pureImpulse ?? def.pureImpulse) === true,   // 03 §10 the Tumbler: no damage, full kick
   };
+  if (knockScale !== 1) effective.impulsePerHit = (effective.impulsePerHit || 0) * knockScale;
   const impulseIdentity = resolveWeaponImpulseForHit(effective, damage);
   const packet = scalarHitToDamagePacket({
     damage,
