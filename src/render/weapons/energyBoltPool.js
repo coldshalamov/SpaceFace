@@ -534,9 +534,8 @@ export class EnergyBoltPool {
     this.mesh.renderOrder = 21;
     this.mesh.matrixAutoUpdate = false;
     this.mesh.userData.spacefaceWeaponBoltPool = true;
-    const identity = new THREE.Matrix4();
-    for (let i = 0; i < this.capacity; i++) this.mesh.setMatrixAt(i, identity);
-    this.mesh.instanceMatrix.needsUpdate = true;
+    // InstancedMesh initializes the unused transforms to identity. Only the
+    // packed endpoint stream varies across these instances.
 
     this.entityIds = new Int32Array(this.capacity);
     this.entityIds.fill(-1);
@@ -563,10 +562,8 @@ export class EnergyBoltPool {
     this._sortDepth = new Float64Array(this.capacity);
     this._sortOrder = new Uint32Array(this.capacity);
     this._sortOrderScratch = new Uint32Array(this.capacity);
-    this._sortDestinations = new Uint32Array(this.capacity);
-    this._sortAttributeScratch = new Float32Array(this.stream.array.length);
-    this._sortEntityScratch = new Int32Array(this.capacity);
-    this._sortGenerationScratch = new Float64Array(this.capacity);
+    this._sortDestinations = null;
+    this._sortRow = new Float32Array(BOLT_STRIDE);
     this._remapEntity = (index, id) => this.byEntity.set(id, this._sortDestinations[index]);
     this.dynamicBufferOwner = scene ? registerDynamicBufferOwner(scene, {
       id: 'weapon-energy-bolts',
@@ -712,11 +709,12 @@ export class EnergyBoltPool {
       const cx = pos.getX(i), cy = pos.getY(i), cz = pos.getZ(i);
       let dx = cx - prev.getX(i), dy = cy - prev.getY(i), dz = cz - prev.getZ(i);
       let swept = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      let axisLen = swept;
       if (swept < 0.08) {
         dx = axis.getX(i); dy = axis.getY(i); dz = axis.getZ(i);
+        axisLen = Math.sqrt(dx * dx + dy * dy + dz * dz);
         swept = 0;
       }
-      const axisLen = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (axisLen > 1e-5) { dx /= axisLen; dy /= axisLen; dz /= axisLen; } else { dx = 1; dy = 0; dz = 0; }
       const ex = eyeX - cx, ey = eyeY - cy, ez = eyeZ - cz;
       const worldPerPx = Math.sqrt(ex * ex + ey * ey + ez * ez) * worldPerPxPerDist;
@@ -745,24 +743,32 @@ export class EnergyBoltPool {
       order = scratch;
       scratch = swap;
     }
-    for (let i = 0; i < count; i++) {
-      this._sortDestinations[order[i]] = i;
-      this._sortEntityScratch[i] = this.entityIds[order[i]];
-      this._sortGenerationScratch[i] = this.occupantGenerations[order[i]];
-    }
-    for (let i = 0; i < count; i++) this.entityIds[i] = this._sortEntityScratch[i];
-    for (let i = 0; i < count; i++) this.occupantGenerations[i] = this._sortGenerationScratch[i];
-    // Preserve the original map keys, including callers that use string entity IDs.
+    // The spare sort buffer is the inverse permutation for map keys
+    // (which may be strings). Rotate each cycle through one saved row.
+    this._sortDestinations = scratch;
+    const data = this.stream.array, row = this._sortRow;
+    const ids = this.entityIds, lives = this.occupantGenerations;
+    for (let i = 0; i < count; i++) scratch[order[i]] = i;
     this.byEntity.forEach(this._remapEntity);
-    const values = this._sortAttributeScratch;
-    const data = this.stream.array;
-    for (let i = 0; i < count; ++i) {
-      const source = order[i] * BOLT_STRIDE;
-      const dest = i * BOLT_STRIDE;
-      for (let c = 0; c < BOLT_STRIDE; ++c) values[dest + c] = data[source + c];
+    for (let first = 0; first < count; first++) {
+      if (order[first] === first) continue;
+      const id = ids[first], life = lives[first];
+      for (let c = 0; c < BOLT_STRIDE; c++) row[c] = data[first * BOLT_STRIDE + c];
+      let dest = first;
+      while (order[dest] !== first) {
+        const source = order[dest];
+        ids[dest] = ids[source];
+        lives[dest] = lives[source];
+        const read = source * BOLT_STRIDE;
+        data.copyWithin(dest * BOLT_STRIDE, read, read + BOLT_STRIDE);
+        order[dest] = dest;
+        dest = source;
+      }
+      ids[dest] = id;
+      lives[dest] = life;
+      data.set(row, dest * BOLT_STRIDE);
+      order[dest] = dest;
     }
-    for (let i = 0; i < count * BOLT_STRIDE; ++i) data[i] = values[i];
-    // instanceMatrix is deliberately identical for every slot; the shader uses the attributes above.
     return true;
   }
 
