@@ -26,22 +26,30 @@ function pushAlive(out, row) {
   out.push(row);
 }
 
-// Chunked twin: yields per row so the sector cook can drive the journal walk across
-// its slice clock. Row order (therefore `out` contents) is identical to the sync drain.
-export function* collectJournalPresentationEntitiesChunked(state, out = []) {
+// The sector cook observes every row. Recovery can check the clock in small
+// batches while keeping the same ordering and the same arrival reconciliation.
+export function* collectJournalPresentationEntitiesChunked(state, out = [], batchSize = 1) {
   out.length = 0;
+  const batch = Math.max(1, batchSize | 0);
+  let remaining = batch;
   // Snapshot the walked arrays at mint: a suspended walk resumes after providers
   // splice/swap-pop these same arrays, and a live-index cursor silently skips the
   // row moved under it (or drops it from the committed set entirely). Dead refs
   // still filter through pushAlive's alive check at push time.
   const list = state?.entityList?.slice();
   if (list) {
-    for (let i = 0; i < list.length; i++) { pushAlive(out, list[i]); yield; }
+    for (let i = 0; i < list.length; i++) {
+      pushAlive(out, list[i]);
+      if (--remaining === 0) { remaining = batch; yield; }
+    }
   }
   const dressing = state?.world?.dressing;
   const rows = Array.isArray(dressing?.rows) ? dressing.rows.slice() : null;
   if (rows) {
-    for (let i = 0; i < rows.length; i++) { pushAlive(out, rows[i]); yield; }
+    for (let i = 0; i < rows.length; i++) {
+      pushAlive(out, rows[i]);
+      if (--remaining === 0) { remaining = batch; yield; }
+    }
   }
   // Rows appended while the walk was suspended do not only sit past the snapshot
   // tail: a destroy's swap-pop plus a later spawn leaves the live list no longer
