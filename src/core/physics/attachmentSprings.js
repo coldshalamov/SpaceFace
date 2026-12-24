@@ -115,7 +115,7 @@ export function createAttachment(bodyOwner, input = {}, targetToAdmit = null) {
     spring: normalizeSpring(input.spring || (input.break && input.break.spring), input.defId, input.break),
     forceScale: clamp(finite(input.forceScale, 1), 0, 4),
     reelRevision: Math.max(0, Math.trunc(finite(input.reelRevision))),
-    springState: normalizeSpringState(input.springState),
+    springState: cloneSpringState(input.springState),
     springScratch: createSpringScratch(),
     createdTick: Math.max(0, Math.trunc(finite(input.tick))),
   };
@@ -184,7 +184,7 @@ export function getAttachmentTelemetry(bodyOwner, input = {}) {
   const relativeVelocityZ = targetVelocity.z - ownerVelocity.z;
   const relativeSpeed = relativeVelocityX * nx + relativeVelocityZ * nz;
   const stretch = Math.max(0, distance - attachment.restLength);
-  const springState = attachment.springState || createSpringState();
+  const springState = attachment.springState || cloneSpringState();
   const yank = finite(springState.lastYank || 0, 0);
   const spring = attachment.spring || normalizeSpring(null, attachment.defId, attachment.break);
   const frameCoupler = usesFrameCoupler(spring);
@@ -240,15 +240,35 @@ export function getAttachmentTelemetry(bodyOwner, input = {}) {
   });
 }
 
-export function parkRecordAttachments(bodyOwner, rec, preserveSpring = false) {
+function suspendLine(owner, line, entity, preserveSpring) {
+  owner._suspendedAttachments.set(line.id, {
+    attachment: line, withdrawn: new Set([entity]), preserveSpring,
+    owner: line.ownerEntity, ownerLife: line.ownerLife,
+    target: line.targetEntity, targetLife: line.targetLife,
+  });
+}
+
+export function parkRecordAttachments(owner, rec, preserveSpring = false) {
   if (!rec._lines) return;
-  for (const attachment of rec._lines) {
-    bodyOwner._suspendedAttachments.set(attachment.id, {
-      attachment, withdrawn: new Set([rec.entity]), preserveSpring,
-      owner: attachment.ownerEntity, ownerLife: attachment.ownerLife,
-      target: attachment.targetEntity, targetLife: attachment.targetLife,
-    });
-    unlinkAttachment(bodyOwner, attachment);
+  for (const line of rec._lines) {
+    suspendLine(owner, line, rec.entity, preserveSpring);
+    unlinkAttachment(owner, line);
+  }
+}
+
+// A shape revision keeps the line and all earned spring state. A changed
+// endpoint life must go through the same suspended-line checks as withdrawal.
+export function rebindReplacedLines(owner, lines, previous, next) {
+  for (const line of lines) {
+    if (line.owner === previous) line.owner = next;
+    if (line.target === previous) line.target = next;
+    if (line.owner.entity === line.ownerEntity && line.target.entity === line.targetEntity
+        && line.ownerEntity.occupantGeneration === line.ownerLife
+        && line.targetEntity.occupantGeneration === line.targetLife) {
+      try { linkAttachment(owner, line); continue; }
+      catch { /* Preserve the lease for the next successful admission. */ }
+    }
+    suspendLine(owner, line, next.entity, true);
   }
 }
 
@@ -378,7 +398,7 @@ export function applyAttachmentSprings(bodyOwner) {
 }
 
 function applyAttachmentSpring(bodyOwner, attachment) {
-  const state = attachment.springState || (attachment.springState = createSpringState());
+  const state = attachment.springState || (attachment.springState = cloneSpringState());
   const scratch = attachment.springScratch || (attachment.springScratch = createSpringScratch());
   const spring = attachment.spring || (attachment.spring = normalizeSpring(null, attachment.defId, attachment.break));
   let restLength = positive(attachment.restLength, 0);
@@ -386,8 +406,6 @@ function applyAttachmentSpring(bodyOwner, attachment) {
   let stretch = Math.max(0, distance - restLength);
 
   const maxStretchRatio = positive(spring.maxStretchRatio, MAX_STRETCH_RATIO);
-  const reelSafeStretchRatio = positive(spring.reelSafeStretchRatio,
-    Math.min(REEL_SAFE_STRETCH_RATIO, Math.max(0.05, maxStretchRatio - 0.04)));
 
   if (state.reelSlip && restLength > 0 && stretch > restLength * maxStretchRatio * REEL_SLIP_RELENGTH_RATIO) {
     // Only pay out line when stretch is right at the break edge (a violently fleeing capital that
@@ -628,7 +646,7 @@ function applyFrameCoupler(bodyOwner, attachment, state, scratch, geometry) {
 // Remaining ½ k s² is spent as a closing impulse along the line. Magnitude is the stored
 // energy, not a separate weapon table. Load-break zeroes the quantity without this dump.
 function spendElasticWhipStoredEnergy(attachment) {
-  const state = attachment.springState || (attachment.springState = createSpringState());
+  const state = attachment.springState || (attachment.springState = cloneSpringState());
   const energy = Math.max(0, finite(state.lastStoredEnergy, 0));
   if (!(energy > 0)) return 0;
   lineGeometry(attachment);
@@ -703,65 +721,26 @@ function usesElasticWhipSpring(spring) {
   return !!(spring && spring.K >= 240 && spring.K <= 280 && spring.zeta > 0 && spring.zeta < 0.4);
 }
 
-function createSpringState() {
-  return {
-    slackS: CAPTURE_SLACK_S,
-    captureT: 0,
-    captureActive: false,
-    wasTaut: false,
-    reelSlip: false,
-    phase: 'slack',
-    breakRequested: false,
-    lastStretch: 0,
-    lastRelativeSpeed: 0,
-    lastFrameErrorSpeed: 0,
-    lastYank: 0,
-    lastTension: 0,
-    lastImpulse: 0,
-    lastStoredEnergy: 0,
-    lastSpentEnergy: 0,
-  };
-}
-
-function normalizeSpringState(value = null) {
-  const state = createSpringState();
-  if (!value || typeof value !== 'object') return state;
-  state.slackS = Math.max(0, finite(value.slackS, state.slackS));
-  state.captureT = Math.max(0, finite(value.captureT, state.captureT));
-  state.captureActive = !!value.captureActive;
-  state.wasTaut = !!value.wasTaut;
-  state.reelSlip = !!value.reelSlip;
-  state.phase = typeof value.phase === 'string' && value.phase ? value.phase : state.phase;
-  state.breakRequested = !!value.breakRequested;
-  state.lastStretch = Math.max(0, finite(value.lastStretch));
-  state.lastRelativeSpeed = finite(value.lastRelativeSpeed);
-  state.lastFrameErrorSpeed = Math.max(0, finite(value.lastFrameErrorSpeed));
-  state.lastYank = finite(value.lastYank);
-  state.lastTension = Math.max(0, finite(value.lastTension));
-  state.lastImpulse = Math.max(0, finite(value.lastImpulse));
-  state.lastStoredEnergy = Math.max(0, finite(value.lastStoredEnergy));
-  state.lastSpentEnergy = Math.max(0, finite(value.lastSpentEnergy));
-  return state;
-}
-
+// All fields are scalar. A normalized record is already an independent snapshot
+// for the live spring, a save, or a frozen telemetry sample.
 export function cloneSpringState(value = null) {
-  const state = normalizeSpringState(value);
+  const s = value && typeof value === 'object' ? value : null;
   return {
-    slackS: state.slackS,
-    captureT: state.captureT,
-    captureActive: state.captureActive,
-    wasTaut: state.wasTaut,
-    reelSlip: state.reelSlip,
-    phase: state.phase,
-    breakRequested: state.breakRequested,
-    lastStretch: state.lastStretch,
-    lastRelativeSpeed: state.lastRelativeSpeed,
-    lastFrameErrorSpeed: state.lastFrameErrorSpeed,
-    lastYank: state.lastYank,
-    lastTension: state.lastTension,
-    lastImpulse: state.lastImpulse,
-    lastStoredEnergy: state.lastStoredEnergy,
-    lastSpentEnergy: state.lastSpentEnergy,
+    slackS: Math.max(0, finite(s?.slackS, CAPTURE_SLACK_S)),
+    captureT: Math.max(0, finite(s?.captureT)),
+    captureActive: !!s?.captureActive,
+    wasTaut: !!s?.wasTaut,
+    reelSlip: !!s?.reelSlip,
+    phase: typeof s?.phase === 'string' && s.phase ? s.phase : 'slack',
+    breakRequested: !!s?.breakRequested,
+    lastStretch: Math.max(0, finite(s?.lastStretch)),
+    lastRelativeSpeed: finite(s?.lastRelativeSpeed),
+    lastFrameErrorSpeed: Math.max(0, finite(s?.lastFrameErrorSpeed)),
+    lastYank: finite(s?.lastYank),
+    lastTension: Math.max(0, finite(s?.lastTension)),
+    lastImpulse: Math.max(0, finite(s?.lastImpulse)),
+    lastStoredEnergy: Math.max(0, finite(s?.lastStoredEnergy)),
+    lastSpentEnergy: Math.max(0, finite(s?.lastSpentEnergy)),
   };
 }
 
@@ -783,10 +762,11 @@ function safeReelRestLength(attachment, requested, dt = SG02_DYNAMIC_BODY_OWNER_
   const maxStretchRatio = positive(spring && spring.maxStretchRatio, MAX_STRETCH_RATIO);
   const reelSafeStretchRatio = positive(spring && spring.reelSafeStretchRatio,
     Math.min(REEL_SAFE_STRETCH_RATIO, Math.max(0.05, maxStretchRatio - 0.04)));
-  const state = attachment.springState;
-  const activeReel = !!(state && state.reelSlip);
   const scratch = attachment.springScratch || (attachment.springScratch = createSpringScratch());
   const { source, target, distance } = lineGeometry(attachment);
+  // Active winch shortening only needs the break edge. Read native socket
+  // velocities for the passive opening-speed guard only.
+  if (attachment.springState?.reelSlip) return Math.max(requested, distance / (1 + maxStretchRatio));
   const dx = target.x - source.x;
   const dz = target.z - source.z;
   const invD = distance > 1e-9 ? 1 / distance : 0;
@@ -795,14 +775,6 @@ function safeReelRestLength(attachment, requested, dt = SG02_DYNAMIC_BODY_OWNER_
   const openingSpeed = invD > 0
     ? Math.max(0, (scratch.velocityB.x - scratch.velocityA.x) * dx * invD + (scratch.velocityB.z - scratch.velocityA.z) * dz * invD)
     : 0;
-  // Active winch: shorten steadily against tension. Only the snap-break edge may veto a shorten —
-  // the softer reelSafeStretch guard made haul-in impossible whenever the line was loaded and the
-  // target was opening distance (the player "never got closer"). Passive / non-reel paths keep the
-  // opening-speed guard so yanks still cannot snap the line through an accidental shorten.
-  if (activeReel) {
-    const minByBreakEdge = distance / (1 + maxStretchRatio);
-    return Math.max(requested, minByBreakEdge);
-  }
   const spanForGuard = distance + openingSpeed * Math.max(0, finite(dt));
   const minByGuard = spanForGuard / (1 + reelSafeStretchRatio);
   return Math.max(requested, minByGuard);

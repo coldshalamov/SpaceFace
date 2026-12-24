@@ -54,7 +54,7 @@ import { SIM_TIER } from '../world/activityClassification.js';
 import { dressingDirtyYawRowsForLayer } from '../world/solidDressing.js';
 import {
   createAttachment, setAttachmentReel, cutAttachment, getAttachmentTelemetry, applyAttachmentSprings,
-  linkAttachment, unlinkAttachment, parkRecordAttachments, resumeSuspendedAttachments, localAnchorFromWorld,
+  rebindReplacedLines, unlinkAttachment, parkRecordAttachments, resumeSuspendedAttachments, localAnchorFromWorld,
 } from './physics/attachmentSprings.js';
 import {
   mayRapierIslandSleep, checkRestingInputs, refreshBodySleepPolicy, sleepingRecordSkipsCpu,
@@ -64,7 +64,7 @@ import {
 import {
   SG02_DYNAMIC_BODY_OWNER_SCHEMA_VERSION, SG02_DYNAMIC_BODY_OWNER_DT, STEP_PLAYER, STEP_FLOOR, STEP_PREDICTED,
   STEP_TUMBLING, STEP_HELM_LOCKED, STEP_SAUCER, STEP_DEFER_TELEMETRY, SNAPSHOT_SCALARS, boundedYawRate,
-  recordBelongsToPriorLife, resetBodyForces, effectiveMass, velocityAtPointInto, writeEntityVelFromBody,
+  recordBelongsToPriorLife, resetBodyForces, velocityAtPointInto, writeEntityVelFromBody,
   recordTakesOffCentreImpulse, floorBodyPointAtHeight, yawFromQuat, zero3, positive, clamp, finite,
   SANE_MAX_YAW_RATE, _vecWriteScratch, _quatWriteScratch, quatFromYawInto, cachePreStepAngular,
   closePreStepAngular, openPreStepYaw, cachePreStepYaw, closePreStepYaw, invalidatePreStepYaw, vector3,
@@ -1683,7 +1683,13 @@ export class Sg02DynamicBodyOwner {
     return moved;
   }
 
-  _addStaticRecord(rec) {
+  _registerRecord(id, rec) {
+    this._deferredMintEntities.delete(id);
+    this.records.set(id, rec);
+    if (rec.spec.dynamic) {
+      this.dynamicRecords.add(rec);
+      return;
+    }
     // A mount owns one collider, never the shared room transform. A late
     // spring write to that body would teleport every wall to this piece.
     if (rec.mount) return;
@@ -2528,10 +2534,7 @@ export class Sg02DynamicBodyOwner {
       pending.lastAttemptSerial=this._syncSerial;pending.attempts++;
       try {
         const next=this._createRecord(entity,spec);
-        this._deferredMintEntities.delete(id);
-        this.records.set(id,next);
-        if(next.spec.dynamic)this.dynamicRecords.add(next);
-        else this._addStaticRecord(next);
+        this._registerRecord(id, next);
         this.contactResponse.applyCcdGate(next,entity);
         clearPhysicsBodyNativeFailure(entity,this,pending.failureReceipt);
         this._pendingNativeRebuilds.delete(id);
@@ -2633,6 +2636,12 @@ export class Sg02DynamicBodyOwner {
 
   _syncBodyPlugins(rec) { this._bodyPlugins.sync(this, rec); }
 
+  _retainRecord(rec, entity) {
+    if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
+    rec.entity = entity;
+    return rec;
+  }
+
   // `id` is the caller's single read of entity.id (the lean sync pass); other callers omit it.
   _syncRecord(entity, spec, id = entity.id, requiredMint = false) {
     const authoredBody = entity.physicsBody;
@@ -2665,112 +2674,62 @@ export class Sg02DynamicBodyOwner {
       if (isNativeModuleTrap(error)) throw error;
       if (rec) {
         if (rec.entity === entity) parkRecordAttachments(this, rec, true);
-        if (this._removeRecord(entity.id, rec) === false) {
-          if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
-          rec.entity = entity;
-          return rec;
-        }
+        if (this._removeRecord(id, rec) === false) return this._retainRecord(rec, entity);
       }
       this._queueNativeRebuildFailure(entity, error, spec, { preEngine: true });
       return null;
     }
-    if (!recordMatchesSpec(rec, spec) || (rec && rec.proxyId !== proxyId)) {
-      if (rec && rec.proxyId === proxyId && massPropertiesOnlyChanged(rec, spec) && this._updateMassPropertiesInPlace(rec, spec)) {
-        this._bodyTable.activate(rec._row);
-        if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
-        rec.entity = entity;
-        this._captureRosterBinding(rec, entity, authoredBody);
+    if (rec && rec.proxyId === proxyId) {
+      const unchanged = recordMatchesSpec(rec, spec);
+      if (unchanged || (massPropertiesOnlyChanged(rec, spec) && this._updateMassPropertiesInPlace(rec, spec))) {
+        if (!unchanged || (rec.spec.dynamic && rec.entity !== entity)) this._bodyTable.activate(rec._row);
+        this._retainRecord(rec, entity);
+        // A mass edit updates the native row before the plugin reads its new binding.
+        if (!unchanged) this._captureRosterBinding(rec, entity, authoredBody);
         this._syncBodyPlugins(rec);
-        if (preserveRebound) this._reboundEntityIds.delete(entity.id);
+        if (unchanged) this._captureRosterBinding(rec, entity, authoredBody);
+        if (this._bodyTable.resting(rec._row)) checkRestingInputs(this._bodyTable, rec._row, entity);
+        if (preserveRebound) this._reboundEntityIds.delete(id);
         else this._maybeResyncBodyPose(rec, entity);
         this.contactResponse.applyCcdGate(rec, entity);
         return rec;
       }
-      this._reboundEntityIds.delete(entity.id);
-      if (rec && rec.entity === entity && rec._lines?.size) {
-        const held = Array.from(rec._lines);
-        // A real shape/body-mode revision is an atomic native handover, not a cut or
-        // suspension. Build first, excluding the old body from coincident admission;
-        // keep the same line objects and earned spring state throughout the swap.
-        let next;
-        try {next = this._createRecord(entity, spec, rec);} catch (error) {
-          if (!isIsolatedNativeAllocationFailure(error)) throw error;
-          parkRecordAttachments(this, rec,true);
-          this._removeRecord(entity.id,rec);
-          this._queueNativeRebuildFailure(entity,error,spec);
-          return null;
-        }
-        for (const attachment of held) {
-          unlinkAttachment(this, attachment);
-        }
-        this._removeRecord(entity.id, rec);
-        this._deferredMintEntities.delete(entity.id);
-        this.records.set(entity.id, next);
-        if (next.spec.dynamic) this.dynamicRecords.add(next);
-        else this._addStaticRecord(next);
-        for (const attachment of held) {
-          if (attachment.owner === rec) attachment.owner = next;
-          if (attachment.target === rec) attachment.target = next;
-          try {
-            if (attachment.owner.entity!==attachment.ownerEntity || attachment.target.entity!==attachment.targetEntity
-              || attachment.ownerEntity.occupantGeneration!==attachment.ownerLife
-              || attachment.targetEntity.occupantGeneration!==attachment.targetLife) throw new Error('attachment life changed');
-            linkAttachment(this, attachment);
-          } catch {
-            this._suspendedAttachments.set(attachment.id, {
-              attachment, withdrawn: new Set([entity]), preserveSpring:true,
-              owner:attachment.ownerEntity, ownerLife:attachment.ownerLife,
-              target:attachment.targetEntity, targetLife:attachment.targetLife,
-            });
-          }
-        }
-        this.contactResponse.applyCcdGate(next, entity);
-        this._captureRosterBinding(next, entity, authoredBody);
-        return next;
-      }
-      if (rec && this._removeRecord(entity.id, rec) === false) {
-        // A live attachment holds the old body; keep the existing record so its replacement
-        // would not orphan a body that stays in the world. The spec change retries each sync.
-        if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
-        rec.entity = entity;
-        return rec;
-      }
-      let next;
-      try {next = this._createRecord(entity, spec, null, { budgeted: !requiredMint, replacing });} catch (error) {
-        if (!isIsolatedNativeAllocationFailure(error)) throw error;
-        this._queueNativeRebuildFailure(entity,error,spec);
-        return null;
-      }
-      if (next === BODY_MINT_DEFERRED) {
-        // Over this pass's native mint budget: the entity is logically alive and retries
-        // with a fresh budget next sync. Any predecessor record was already retired above.
-        if (spec.dynamic) this._deferredMintEntities.set(entity.id, entity);
-        else this._deferredStaticLayer = true;
-        return null;
-      }
-      this._deferredMintEntities.delete(entity.id);
-      this.records.set(entity.id, next);
-      if (next.spec.dynamic) this.dynamicRecords.add(next);
-      else this._addStaticRecord(next);
-      this.contactResponse.applyCcdGate(next, entity);
-      this._bodyPlugins.resident(this, next);
-      this._captureRosterBinding(next, entity, authoredBody);
-      return next;
     }
-    if (!rec.spec.dynamic) this._noteStaticRecoilBinding(rec, entity);
-    else if (rec.entity !== entity) this._bodyTable.activate(rec._row);
-    rec.entity = entity;
-    this._syncBodyPlugins(rec);
-    this._captureRosterBinding(rec, entity, authoredBody);
-    this._syncRecordMotion(rec, entity, id, preserveRebound, entity.type);
-    return rec;
-  }
 
-  _syncRecordMotion(rec, entity, id, preserveRebound, type) {
-    if (this._bodyTable.resting(rec._row)) checkRestingInputs(this._bodyTable, rec._row, entity);
-    if (preserveRebound) this._reboundEntityIds.delete(id);
-    else this._maybeResyncBodyPose(rec, entity);
-    this.contactResponse.applyCcdGate(rec, entity, type);
+    this._reboundEntityIds.delete(id);
+    // A tethered replacement must exist before its predecessor retires. Every
+    // other body can release its slot first and use the ordinary mint budget.
+    const held = rec?.entity === entity && rec._lines?.size ? Array.from(rec._lines) : null;
+    if (rec && !held && this._removeRecord(id, rec) === false) return this._retainRecord(rec, entity);
+
+    let next;
+    try {
+      next = held ? this._createRecord(entity, spec, rec)
+        : this._createRecord(entity, spec, null, { budgeted: !requiredMint, replacing });
+    } catch (error) {
+      if (!isIsolatedNativeAllocationFailure(error)) throw error;
+      if (held) {
+        parkRecordAttachments(this, rec, true);
+        this._removeRecord(id, rec);
+      }
+      this._queueNativeRebuildFailure(entity, error, spec);
+      return null;
+    }
+    if (next === BODY_MINT_DEFERRED) {
+      if (spec.dynamic) this._deferredMintEntities.set(id, entity);
+      else this._deferredStaticLayer = true;
+      return null;
+    }
+    if (held) {
+      for (const line of held) unlinkAttachment(this, line);
+      this._removeRecord(id, rec);
+    }
+    this._registerRecord(id, next);
+    if (held) rebindReplacedLines(this, held, rec, next);
+    this.contactResponse.applyCcdGate(next, entity);
+    if (!held) this._bodyPlugins.resident(this, next);
+    this._captureRosterBinding(next, entity, authoredBody);
+    return next;
   }
 
   _captureRosterBinding(rec, entity, body) {
