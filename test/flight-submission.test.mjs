@@ -821,6 +821,53 @@ test('settled opaque runs keep each pose and break on hooks, shadow changes, lay
   renderer.dispose();
 });
 
+test('different solid paints share shadow setup without losing sides, custom depth or poses', t => {
+  const { canvas, context } = createContext([{ name: 'modelMatrix', type: 0x8b5c, size: 1 }]);
+  const renderer = new THREE.WebGLRenderer({ canvas, context });
+  t.after(() => renderer.dispose());
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  const sun = new THREE.DirectionalLight();
+  camera.position.z = sun.position.z = 5;
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(16, 16);
+  scene.add(sun);
+  const geometry = new THREE.PlaneGeometry(.2, .2);
+  const custom = new THREE.MeshDepthMaterial();
+  let hooks = 0;
+  for (let i = 0; i < 12; i++) {
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial());
+    mesh.castShadow = true;
+    mesh.position.x = i / 8;
+    if (i === 4) mesh.material.shadowSide = THREE.FrontSide;
+    if (i === 6) mesh.onBeforeShadow = () => { hooks++; };
+    if (i === 8) mesh.customDepthMaterial = custom;
+    if (i === 9) mesh.scale.x = -1;
+    scene.add(mesh);
+  }
+  const draws = [];
+  const setMaterial = renderer.state.setMaterial;
+  let bindings = 0, depth, side, flipped, x;
+  renderer.state.setMaterial = (material, clockwise) => {
+    depth = material.isMeshDepthMaterial && material;
+    if (depth) { bindings++; side = depth.side; flipped = clockwise; }
+    setMaterial(material, clockwise);
+  };
+  context.uniformMatrix4fv = (_, transpose, data) => { x = data[12]; };
+  context.drawElements = () => { if (depth) draws.push([x, side, flipped, depth === custom]); };
+  renderer.render(scene, camera);
+  const regular = draws.splice(0);
+  assert.equal(regular.length, 12);
+  assert.equal(bindings, 12);
+  bindings = 0;
+  renderer.__sfRawFlightScene = scene;
+  renderer.render(scene, camera);
+  assert.deepEqual(draws, regular);
+  assert.equal(bindings, 8);
+  assert.equal(hooks, 2);
+});
+
 test('a matrix uniform tracks its uploaded precision through in-place edits and replacement', () => {
   const { canvas, context } = createContext([{ name: 'basis', type: 0x8b5c, size: 1 }]);
   const writes = [];

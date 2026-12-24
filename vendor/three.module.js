@@ -10049,7 +10049,7 @@ const _projScreenMatrix = /*@__PURE__*/ new Matrix4();
 const _lightPositionWorld = /*@__PURE__*/ new Vector3();
 const _lookTarget = /*@__PURE__*/ new Vector3();
 
-function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
+function WebGLShadowMap( renderer, objects, capabilities, disposeListeners, canReuseFlightDraw ) {
 
 	disposeListeners.materials.add( onMaterialDispose );
 
@@ -10577,15 +10577,18 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 
 		if ( scene.visible === false ) return;
 
+		// SpaceFace: ordinary opaque solids share one depth material, even
+		// when each hull wears a different paint. Scope reuse to this light.
+		const run = ! exactTargetDrawables && ! light.isPointLight && canReuseFlightDraw( scene ) ? {} : null;
 		eachShadowCaster( scene, ( object ) => {
 
-			renderShadowCaster( object, camera, shadowCamera, light, type );
+			renderShadowCaster( object, camera, shadowCamera, light, type, run );
 
 		}, exactTargetDrawables );
 
 	}
 
-	function renderShadowCaster( object, camera, shadowCamera, light, type ) {
+	function renderShadowCaster( object, camera, shadowCamera, light, type, run ) {
 
 		const visible = object.layers.test( camera.layers );
 
@@ -10601,41 +10604,46 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 				if ( Array.isArray( material ) ) {
 
 					const groups = geometry.groups;
+					for ( let i = 0, n = groups.length; i < n; i ++ ) {
 
-					for ( let k = 0, kl = groups.length; k < kl; k ++ ) {
-
-						const group = groups[ k ];
-						const groupMaterial = material[ group.materialIndex ];
-
-						if ( groupMaterial && groupMaterial.visible ) {
-
-							const depthMaterial = getDepthMaterial( object, groupMaterial, light, type );
-
-							object.onBeforeShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, group );
-
-							renderer.renderBufferDirect( shadowCamera, null, geometry, depthMaterial, object, group );
-
-							object.onAfterShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, group );
-
-						}
+						const group = groups[ i ];
+						const part = material[ group.materialIndex ];
+						if ( part && part.visible ) drawShadowPart( object, camera, shadowCamera, light, type, geometry, part, group, run );
 
 					}
 
 				} else if ( material.visible ) {
 
-					const depthMaterial = getDepthMaterial( object, material, light, type );
-
-					object.onBeforeShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, null );
-
-					renderer.renderBufferDirect( shadowCamera, null, geometry, depthMaterial, object, null );
-
-					object.onAfterShadow( renderer, object, camera, shadowCamera, geometry, depthMaterial, null );
+					drawShadowPart( object, camera, shadowCamera, light, type, geometry, material, null, run );
 
 				}
 
 			}
 
 		}
+
+	}
+
+	function drawShadowPart( object, camera, shadowCamera, light, type, geometry, material, group, run ) {
+
+		const depth = getDepthMaterial( object, material, light, type );
+		const shared = run && depth === _depthMaterial && ! depth.alphaTest && ! depth.displacementMap && ! depth.wireframe &&
+			object.onBeforeShadow === stockBeforeShadow && object.onAfterShadow === stockAfterShadow &&
+			sfRigidGeometry( object, geometry );
+		if ( run && ( ! shared || run.side !== depth.side ) ) run.material = null;
+
+		object.onBeforeShadow( renderer, object, camera, shadowCamera, geometry, depth, group );
+		if ( shared ) {
+
+			run.side = depth.side;
+			renderer.renderBufferDirect( shadowCamera, null, geometry, depth, object, group, undefined, run );
+
+		} else {
+
+			renderer.renderBufferDirect( shadowCamera, null, geometry, depth, object, group );
+
+		}
+		object.onAfterShadow( renderer, object, camera, shadowCamera, geometry, depth, group );
 
 	}
 
@@ -10668,12 +10676,22 @@ function WebGLShadowMap( renderer, objects, capabilities, disposeListeners ) {
 }
 
 // Capture the standard hooks before optional game instrumentation installs wrappers.
+const stockBeforeShadow = Object3D.prototype.onBeforeShadow;
+const stockAfterShadow = Object3D.prototype.onAfterShadow;
 const stockObjectBeforeRender = Object3D.prototype.onBeforeRender;
 const stockBatchBeforeRender = BatchedMesh.prototype.onBeforeRender;
 const stockObjectAfterRender = Object3D.prototype.onAfterRender;
 const stockMaterialBeforeRender = Material.prototype.onBeforeRender;
 const stockMaterialBeforeCompile = Material.prototype.onBeforeCompile;
 const stockMaterialProgramCacheKey = Material.prototype.customProgramCacheKey;
+
+function sfRigidGeometry( object, geometry ) {
+
+	return object.isMesh && ! object.isBatchedMesh && ! object.isSkinnedMesh && ! object.morphTexture &&
+		! geometry.morphAttributes.position && ! geometry.morphAttributes.normal && ! geometry.morphAttributes.color &&
+		! ( geometry.index && Object.hasOwn( geometry.index, 'onUploadCallback' ) );
+
+}
 
 function WebGLState( gl, extensions ) {
 
@@ -17814,7 +17832,7 @@ class WebGLRenderer {
 			const renderLists = new WebGLRenderLists();
 			const renderStates = new WebGLRenderStates( extensions );
 			const background = new WebGLBackground( _this, environments, state, objects, _alpha, premultipliedAlpha );
-			const shadowMap = new WebGLShadowMap( _this, objects, capabilities, disposeListeners );
+			const shadowMap = new WebGLShadowMap( _this, objects, capabilities, disposeListeners, canReuseFlightDraw );
 			const uniformsGroups = new WebGLUniformsGroups( gl, info, capabilities, state );
 
 			const bufferRenderer = new WebGLBufferRenderer( gl, extensions, info );
@@ -20092,25 +20110,30 @@ class WebGLRenderer {
 		// SpaceFace: the settled flight list is sorted by material. Illustrated
 		// paints attest the exact hook that only changes named object uniforms.
 		// Private hooks, object textures and local lighting break the run.
+		function canReuseFlightDraw( scene ) {
+
+			return _this.__sfRawFlightScene === scene && _this.renderBufferDirect === sfNativeDraw &&
+				! _this.__sfUnreadyDrawGuardDepth && ! _this.__sfExactTargetTouch && ! _clippingEnabled &&
+				currentRenderState && ! currentRenderState.state.lightProbeGridArray.length;
+
+		}
+
 		function sfStockDraw( object, material, geometry ) {
 
-			return object.isMesh && ! object.isBatchedMesh && ! object.isSkinnedMesh && ! object.morphTexture &&
+			return sfRigidGeometry( object, geometry ) &&
 				! material.transparent && ! material.transmission && ! material.wireframe && ! material.uniformsGroups &&
 				( material.isMeshBasicMaterial || material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial ) &&
-				! geometry.morphAttributes.position && ! geometry.morphAttributes.normal && ! geometry.morphAttributes.color &&
 				object.onBeforeRender === stockObjectBeforeRender && object.onAfterRender === stockObjectAfterRender &&
 				( material.onBeforeCompile.sfFlightBeforeRender === material.onBeforeRender ||
 					( material.onBeforeCompile === stockMaterialBeforeCompile && material.onBeforeRender === stockMaterialBeforeRender &&
-						material.customProgramCacheKey === stockMaterialProgramCacheKey ) ) &&
-				! ( geometry.index && Object.hasOwn( geometry.index, 'onUploadCallback' ) );
+						material.customProgramCacheKey === stockMaterialProgramCacheKey ) );
 
 		}
 
 		function renderObjects( renderList, scene, camera ) {
 
 			const overrideMaterial = scene.isScene === true ? scene.overrideMaterial : null;
-			const run = _this.__sfRawFlightScene === scene && ! overrideMaterial && ! _clippingEnabled &&
-				! currentRenderState.state.lightProbeGridArray.length && renderList === currentRenderList.opaque ? {} : null;
+			const run = ! overrideMaterial && renderList === currentRenderList.opaque && canReuseFlightDraw( scene ) ? {} : null;
 
 			for ( let i = 0, l = renderList.length; i < l; i ++ ) {
 
