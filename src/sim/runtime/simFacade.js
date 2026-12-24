@@ -1321,7 +1321,7 @@ function isContainer(value) {
 }
 
 export function deepAssignInPlace(target, source, touched) {
-  if (target === source) return target;
+  if (Object.is(target, source)) return target;
   if (!isContainer(target) || !isContainer(source)) return source;
   if (touched) {
     if (touched.has(target)) return source;
@@ -1420,7 +1420,7 @@ export function applyDomainPathUpdate(domains, u, touched) {
   const last = u.segs[u.segs.length - 1];
   if (u.removed) {
     // Combat-table deltas preserve the identities of all surviving row objects.
-    const rows = node[last];
+    const rows = node[last] ??= {};
     for (const id of u.removed) delete rows[id];
     for (const id of Object.keys(u.v)) rows[id] = deepAssignInPlace(rows[id], u.v[id], touched);
   } else {

@@ -156,6 +156,17 @@ test('combat table sends one roster, then preserves retained rows across correct
   assert.deepEqual(Object.keys(delta.v), ['3', '51']);
   assert.ok(delta.bytes < initial.bytes / 4);
   assert.equal(roster[3], retained);
+  assert.equal(publish(), undefined);
+  assert.equal(publish(), undefined);
+  rows[3].statuses.ion.until = 11;
+  assert.deepEqual(Object.keys(publish().v), ['3']);
+  rows[3].heat = -0;
+  rows[3].statuses.ion = { sequence: [1, 2] };
+  publish();
+  assert.equal(publish(), undefined);
+  rows[3].heat = 0;
+  rows[3].statuses.ion.sequence[0] = 4;
+  assert.deepEqual(Object.keys(publish().v), ['3']);
   rows[3] = { heat: 9, occupantGeneration: 3 };
   publish();
   assert.equal(publish(true).removed, undefined);

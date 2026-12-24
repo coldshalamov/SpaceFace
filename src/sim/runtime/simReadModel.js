@@ -1045,6 +1045,37 @@ function scheduleDomainPath(metadata, node) {
   metadata.scheduledBytes = node.bytes;
 }
 
+// After a row survives an update unchanged, compare its actual fields first.
+// Keep the snapshot private: neither live writes nor an in-place mirror merge
+// can modify it. Changing rows never build snapshots. Unusual shapes (including
+// cycles) fall back to the canonical signer, as do key order changes.
+function rememberCombatValue(value, depth = 0) {
+  if (value === null || typeof value !== 'object') return value;
+  if (depth > 10) throw new RangeError('Non-tree combat record');
+  if (Array.isArray(value)) return Array.from(value, v => rememberCombatValue(v, depth + 1));
+  if (!isCanonicalObject(value)) throw new TypeError('Non-record combat value');
+  const keys = Object.keys(value);
+  return { keys, fields: keys.map(k => rememberCombatValue(value[k], depth + 1)) };
+}
+
+function sameCombatValue(value, saved) {
+  if (Object.is(value, saved)) return true;
+  if (!value || !saved || typeof value !== 'object' || typeof saved !== 'object') return false;
+  if (Array.isArray(value)) {
+    if (!Array.isArray(saved) || value.length !== saved.length) return false;
+    for (let i = 0; i < value.length; i++) if (!sameCombatValue(value[i], saved[i])) return false;
+    return true;
+  }
+  if (!saved.fields || !isCanonicalObject(value)) return false;
+  const keys = Object.keys(value);
+  if (keys.length !== saved.keys.length) return false;
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    if (key !== saved.keys[i] || !sameCombatValue(value[key], saved.fields[i])) return false;
+  }
+  return true;
+}
+
 export function createDomainDiffer(options = {}) {
   // Stage-6 instrumentation gate (item F3): the probe slot table + digest sets
   // exist only for --probe domains runs. Production ticks pass probe:false and
@@ -1161,12 +1192,25 @@ export function createDomainDiffer(options = {}) {
     const ids = Object.keys(rows);
     for (const id of ids) {
       const row = rows[id];
-      const { h1, h2, h3, len } = hashDomainValue(row, hashScratch);
       const old = prior.get(id);
+      if (old?.saved) {
+        try {
+          if (sameCombatValue(row, old.saved)) {
+            bytes += (bytes === 4 ? 0 : 1) + old.keySize + old.len;
+            continue;
+          }
+        } catch { old.saved = null; } // a throwing getter still uses canonical semantics
+      }
+      const { h1, h2, h3, len } = hashDomainValue(row, hashScratch);
       const keySize = old?.keySize ?? JSON.stringify(id).length + 1;
       bytes += (bytes === 4 ? 0 : 1) + keySize + len;
-      if (old && old.h1 === h1 && old.h2 === h2 && old.h3 === h3 && old.len === len) continue;
-      prior.set(id, { h1, h2, h3, len, keySize });
+      if (old && old.h1 === h1 && old.h2 === h2 && old.h3 === h3 && old.len === len) {
+        if (old.saved !== null && row && typeof row === 'object') {
+          try { old.saved = rememberCombatValue(row); } catch { old.saved = null; }
+        }
+        continue;
+      }
+      prior.set(id, { h1, h2, h3, len, keySize, saved: undefined });
       if (fresh) continue;
       patch ??= { segs: node.segs, v: {}, removed: [], bytes: 4 };
       patch.v[id] = cloneDomainValue(row, cloneScratch);
