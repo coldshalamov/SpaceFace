@@ -196,11 +196,9 @@ test('startup geometry census keeps every live instanced buffer owner sharing on
 });
 
 test('opening geometry admission uses the shared startup proxy pass', () => {
-  const start = RENDERER_SOURCE.indexOf('state.render.prepareOpeningGpuResources = async');
-  const end = RENDERER_SOURCE.indexOf('// Collision/socket/landing debug toggle', start);
-  assert.ok(start >= 0 && end > start, 'the opening GPU resource boundary must remain present');
-  const openingAdmission = RENDERER_SOURCE.slice(start, end);
-  assert.match(openingAdmission, /openingAdmissionSubjects\([\s\S]*?plan\.pooledResourceSubjects[\s\S]*?collectOpeningResidencySubjects\(/,
+  assert.match(RENDERER_SOURCE, /state\.render\.prepareOpeningGpuResources = createOpeningGpuPreparation\(/);
+  const openingAdmission = readFileSync(new URL('../src/render/openingGpuResources.js', import.meta.url), 'utf8');
+  assert.match(openingAdmission, /plan\.pooledResourceSubjects[\s\S]*?openingAdmissionSubjects\([\s\S]*?spacefaceOpeningImmediateFirstUse[\s\S]*?collectOpeningResidencySubjects\(/,
     'the required residency pass includes the opening-owned zero-count pools under the authored policy');
   assert.match(openingAdmission, /prepareStartupGpuResidency\(renderer, openingResidencySubjects/);
   assert.doesNotMatch(openingAdmission, /includeGeometry:\s*false/,
@@ -208,7 +206,7 @@ test('opening geometry admission uses the shared startup proxy pass', () => {
   assert.doesNotMatch(openingAdmission, /result\.geometries\s*=\s*await admitOpeningUnitsAcrossSlices/,
     'OPENING cannot substitute geometry-deduped production-object touches for proxy admission');
   assert.equal(
-    (openingAdmission.match(/createOpeningSubmissionReceipt(?:Steps)?\(/g) || []).length,
+    (openingAdmission.match(/await captureResidentReceipt\(/g) || []).length,
     1,
     'the admission-time GPU baseline must not be reset after yielding toward handoff',
   );

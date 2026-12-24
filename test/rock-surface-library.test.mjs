@@ -283,8 +283,9 @@ test('opening GPU admission waits for the rock maps, and rocks that went out bar
   assert.match(source, /import \{ preloadRockSurfaceLibrary \} from '\.\/rockSurfaceLibrary\.js'/);
   assert.match(source, /this\.rockSurfaceLibraryReady = preloadRockSurfaceLibrary\(renderer\)/);
   assert.match(source, /state\.render\.rockSurfaceLibraryReady = this\.rockSurfaceLibraryReady/);
-  assert.match(source, /prepareOpeningGpuResources = async \(options = \{\}\) => \{[\s\S]{0,1200}?await Promise\.race\(\[\s*this\.rockSurfaceLibraryReady/,
-    'the loading presenter waits for common-rock maps up to its opening budget before first publication');
+  const resources = readFileSync(new URL('../src/render/openingGpuResources.js', import.meta.url), 'utf8');
+  assert.match(resources, /await waitForOpeningLibraries\(owner, state\.render\)[\s\S]*?seatReadyRockSurfaceTextures\(\)/);
+  assert.match(resources, /owner\.rockSurfaceLibraryReady[\s\S]*?raceDeadline\(Promise\.resolve\(surfaces\)/);
   assert.match(source, /upgradeBareRockMaterials/, 'the renderer imports the bare-rock re-skin');
   const readyCallback = source.match(/this\.rockSurfaceLibraryReady\.then\((?:async\s+)?\(\) => \{([\s\S]*?)\n\s*\}\)\.catch/);
   assert.ok(readyCallback, 'rock publication owns a completion callback');

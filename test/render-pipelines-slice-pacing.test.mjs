@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 // The binding layouts read the expanded Three shader chunks. Use the player's build even when
 // running this file directly with node --test.
 import '../scripts/test-kit/register.mjs';
@@ -226,20 +225,20 @@ test('the opening plan capture still checks its owner before every census leg', 
     'the seventh leg retired the owner and no eighth leg ran, though the slice had spent far less than 6 ms');
 });
 
-test('the residency receipt shares a frame across its census legs instead of yielding per leg', () => {
-  // The receipt walker is driven inside the renderer, so this reads its source the way
-  // startup-geometry-residency.test.mjs reads the same admission.
-  const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-  const start = source.indexOf('state.render.prepareOpeningGpuResources = async');
-  const end = source.indexOf('// Collision/socket/landing debug toggle', start);
-  assert.ok(start >= 0 && end > start, 'the opening GPU resource boundary must remain present');
-  const openingAdmission = source.slice(start, end);
-  const receipt = openingAdmission.indexOf('const receiptIter = createOpeningSubmissionReceiptSteps(');
-  assert.ok(receipt >= 0, 'the receipt walker must be driven from the opening admission');
-  const loop = openingAdmission.slice(receipt, openingAdmission.indexOf("'opening.receipt'", receipt));
-  assert.match(loop, /await receiptYield\(\);/, 'the receipt legs wait on the shared-frame slice clock');
-  assert.doesNotMatch(loop, /await yieldToBrowser\(\)/, 'no leg pays a whole frame on its own');
-  assert.match(openingAdmission.slice(receipt - 500, receipt),
-    /const receiptYield = createSlicedYield\(yieldToBrowser, \{\s*sliceMs: OPENING_CENSUS_SLICE_MS,/,
-    'the receipt rides the opening census slice');
+test('the GPU plan and receipt runner spends the slice and closes a superseded census', async t => {
+  const { createOpeningCensusRunner } = await import('../src/render/openingGpuResources.js');
+  let clock = 0, visited = 0, closed = 0;
+  const waits = [];
+  t.mock.method(performance, 'now', () => clock);
+  const run = createOpeningCensusRunner({ mode: 'loading' }, () => visited === 200,
+    async () => waits.push(visited));
+  function* census() {
+    try {
+      for (; ;) { ++visited; clock += 0.07; yield; }
+    } finally { ++closed; }
+  }
+  await run('openingReceipt', census(), () => assert.fail('a cancelled census cannot retry'));
+  assert.deepEqual(waits, [86, 172]);
+  assert.equal(visited, 200);
+  assert.equal(closed, 1);
 });

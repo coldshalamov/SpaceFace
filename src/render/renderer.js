@@ -141,6 +141,7 @@ const _liveViewProjView = typeof THREE !== 'undefined' ? new THREE.Matrix4() : n
 import { createSpaceBackground } from './spaceBackground.js';
 import { prepareOpeningSkyFields } from './openingSkyPrepare.js';
 import { rendererCoordinates } from './rendererCoordinates.js';
+import { captureResidentReceipt, createOpeningGpuPreparation } from './openingGpuResources.js';
 import * as parallaxLayers from './parallaxLayers.js';
 import * as farPlaneLife from './farPlaneLife.js';
 import {
@@ -581,12 +582,10 @@ import {
   shouldSkipPendingOpeningRoot,
   openingPreparationContext,
   resolveTouchDrawableSession,
-  openingAdmissionSubjects,
 } from './runtime/openingAdmissionPlanning.js';
 import {
   openingPlanIsCurrent, releaseOpeningPlan,
   createOpeningSubmissionReceipt,
-  createOpeningSubmissionReceiptSteps,
   openingSubmissionUnboundSubjects,
   validateOpeningSubmissionReceipt,
 } from './openingSubmissionPlan.js';
@@ -11908,72 +11907,18 @@ export const render = {
       // post-submit gate compares a stale plan against the live scene and reports every authored
       // hull (and every grown pool mesh, e.g. ContactShadow_Pool) as an uncaptured admission.
       if (finalOpening?.settled === true && getLoadSession(state).picture.receipt) {
-        // Pace the recapture's census legs across the settle's slice clock — the
-        // atomic build used to donate one multi-census window right at release.
-        const settledPlanIter = buildOpeningSubmissionPlanSteps.call(this);
-        let settledPlan = null;
-        let settledPlanSegStart = prepareNow();
-        for (;;) {
-          if (cookStale()) return cookSuperseded;
-          let settledPlanStep;
-          try {
-            settledPlanStep = settledPlanIter.next();
-          } catch (driveError) {
-            // A throwing plan build abandons the recapture — the receipt keeps
-            // its pre-settle stamp (the same state the gate ran on before this
-            // recapture existed) instead of taking the whole cook down.
-            closeCookStepsIter(settledPlanIter);
-            stormWarn('settled-plan-rebuild-drive-failed-keeping-the-pr', '[render] settled plan rebuild drive failed; keeping the pre-settle receipt', driveError);
-            break;
-          }
-          if (settledPlanStep.done) {
-            settledPlan = settledPlanStep.value;
-            break;
-          }
-          if (prepareNow() - settledPlanSegStart >= 4) {
-            settledPlanSegStart = prepareNow();
-            await yieldLiveSectorGpu();
-          }
-        }
+        const pause = createSlicedYield(yieldLiveSectorGpu, { sliceMs: 4 });
+        const run = createSectorStepRunner(state, cookStale, pause);
+        const settledPlan = await run('settledPlan', buildOpeningSubmissionPlanSteps.call(this));
+        if (cookStale()) return cookSuperseded;
         if (settledPlan?.complete && openingPlanIsCurrent(settledPlan)) {
           stampProducerReceipt(settledPlan);
-          getLoadSession(state).picture.plan = settledPlan;
-          const settledRoute = POST_PROCESS_ROUTE.GRAPH;
-          const settledPostMaterials = this._renderGraph?.openingProgramMaterials() || [];
-          const settledReceiptIter = createOpeningSubmissionReceiptSteps(renderer, settledPlan, {
-            scene,
-            programMaterials: settledPostMaterials,
-            shadowProgramKeys: getLoadSession(this).picture.shadowAdmission?.programCacheKeys,
-            shadowProgramBindingFailures: getLoadSession(this).picture.shadowAdmission?.programBindingFailures,
-          });
-          let settledReceiptSegStart = prepareNow();
-          for (;;) {
-            if (cookStale()) return cookSuperseded;
-            let settledReceiptStep;
-            try {
-              settledReceiptStep = settledReceiptIter.next();
-            } catch (driveError) {
-              closeCookStepsIter(settledReceiptIter);
-              noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'settledReceiptDrive');
-              laneWarn(typeof state !== 'undefined' ? state : this?.state, 'settledReceiptDrive', '[render] settled receipt drive failed; running the sync twin', driveError);
-              getLoadSession(state).picture.receipt = runCookSyncTwin('settled receipt',
-                () => createOpeningSubmissionReceipt(renderer, settledPlan, {
-                  scene,
-                  programMaterials: settledPostMaterials,
-                  shadowProgramKeys: getLoadSession(this).picture.shadowAdmission?.programCacheKeys,
-                  shadowProgramBindingFailures: getLoadSession(this).picture.shadowAdmission?.programBindingFailures,
-                }), getLoadSession(state).picture.receipt);
-              break;
-            }
-            if (settledReceiptStep.done) {
-              getLoadSession(state).picture.receipt = settledReceiptStep.value;
-              break;
-            }
-            if (prepareNow() - settledReceiptSegStart >= 4) {
-              settledReceiptSegStart = prepareNow();
-              await yieldLiveSectorGpu();
-            }
-          }
+          const picture = getLoadSession(state).picture;
+          picture.plan = settledPlan;
+          const materials = this._renderGraph?.openingProgramMaterials() || [];
+          const receipt = await captureResidentReceipt(state, run, renderer, settledPlan, scene, materials);
+          if (cookStale()) return cookSuperseded;
+          picture.receipt = receipt;
         }
       }
       // Backstop for the park after the post-opening pass: nothing that runs before the first
@@ -12096,307 +12041,11 @@ export const render = {
       }
       return result;
     };
-    state.render.prepareOpeningGpuResources = async (options = {}) => {
-      // Flight admission waits behind the loading presenter, so every subsequently streamed common
-      // rock receives its final PBR maps on its first and only visual publication. The opening plan
-      // requires bound PBR maps so parallax layers and rock instances capture matching pipeline keys.
-      const openingStale = captureLiveSectorCookStale();
-      const openingActive = () => !openingStale() && (!options.isActive || options.isActive());
-      const assertOpeningActive = () => {
-        if (!openingActive()) {
-          throw new Error('opening GPU residency owner became inactive');
-        }
-      };
-      assertOpeningActive();
-      const rockWaitStarted = performance.now();
-      let rockTimedOut = false;
-      if (this.rockSurfaceLibraryReady && options.required !== true) {
-        await Promise.race([
-          this.rockSurfaceLibraryReady,
-          // The rock maps must be decoded before flight: a decode landing later re-skins every live
-          // rock mid-fight (upgradeBareRockMaterials -> recompile + pool rebind). The decode
-          // is the only thing this waits on, so the cap is a hang guard, not the expected cost.
-          new Promise((resolve) => setTimeout(() => { rockTimedOut = true; resolve(); }, 12000)),
-        ]);
-      }
-      recordOpeningCookStep(state.render, 'opening.rockSurfaceLibrary', rockWaitStarted,
-        this.rockSurfaceLibraryReady ? (rockTimedOut ? 'timeout' : 'resolved') : 'skipped');
-      // The asteroid warm groups below build their materials from the decoded families, so the final
-      // programs compile behind the shell instead of on a first sighting in flight (same 4 s cap).
-      if (this.rockFamilyLibraryReady && options.required !== true) {
-        await Promise.race([this.rockFamilyLibraryReady, new Promise((resolve) => setTimeout(resolve, 4000))]);
-      }
-      if (this.creatureSkinLibraryReady && options.required !== true) {
-        await Promise.race([this.creatureSkinLibraryReady, new Promise((resolve) => setTimeout(resolve, 4000))]);
-      }
-      parallaxLayers.seatReadyRockSurfaceTextures();
-      const openingNow = renderClockMs;
-      let openingStepStarted = openingNow();
-      const restoreLivingHullWarmup = options.required !== true && this._livingHullPresentation
-        ? this._livingHullPresentation.beginGpuWarmup()
-        : null;
-      try {
-        openingStepStarted = openingNow();
-        if (this._firstPresentGpuAdmission && options.required !== true) {
-          const admissionOutcome = await Promise.race([
-            Promise.resolve(this._firstPresentGpuAdmission).then(() => 'resolved'),
-            new Promise((resolve) => setTimeout(() => resolve('timeout'), 8000)),
-          ]);
-          recordOpeningCookStep(state.render, 'opening.firstPresentAdmission', openingStepStarted, admissionOutcome);
-        } else {
-          recordOpeningCookStep(state.render, 'opening.firstPresentAdmission', openingStepStarted, 'skipped');
-        }
-        // On runners without KHR_parallel_shader_compile the pipeline warmup publishes the exact
-        // merged-graph plan concurrently (waitForWarmup is fire-and-forget there). Checking once
-        // here snapshots the pre-publication census — usually incomplete — and skips residency and
-        // the receipt entirely. Give the published plan a bounded window first; on KHR runners the
-        // warmup never runs, so self-build immediately.
-        let plan = getLoadSession(state).picture.plan;
-        // Soft-GPU / no-KHR: a prior miss showed waiting here just renamed cost into
-        // drainWait+residency (~2.5 s wall). Do not poll — use a plan already published
-        // by the concurrent warmup if present, otherwise self-build below.
-        if (!plan && openingLoadPolicy({
-          shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render && state.render.gpu, renderer }),
-          mode: state.mode,
-        }).serialLinkRoute) {
-          const planWaitStarted = openingNow();
-      if (this.planetDetailLibraryReady) {
-        await Promise.race([this.planetDetailLibraryReady, new Promise((resolve) => setTimeout(resolve, 4000))]);
-      }
-          recordOpeningCookStep(state.render, 'opening.planWait', planWaitStarted, 'skipped', {
-            budgetMs: 0,
-            reason: 'soft-gpu-self-build',
-          });
-          plan = getLoadSession(state).picture.plan || null;
-        }
-        if (!plan) {
-          const planIter = buildOpeningSubmissionPlanSteps.call(this);
-          for (;;) {
-            let planStep;
-            try {
-              planStep = planIter.next();
-            } catch (driveError) {
-              // A throwing plan build degrades to plan-incomplete — the
-              // documented refuse path below already enters flight and keeps
-              // admitting behind the first picture.
-              closeCookStepsIter(planIter);
-              stormWarn('opening-plan-drive-failed-degrading-to-plan-inco', '[render] opening plan drive failed; degrading to plan-incomplete', driveError);
-              break;
-            }
-            if (planStep.done) {
-              plan = planStep.value;
-              break;
-            }
-            await yieldToBrowser();
-          }
-          if (plan) stampProducerReceipt(plan);
-        }
-        if (!plan || plan.complete !== true
-          || !plan.firstPlayablePipelineSet
-          || plan.firstPlayablePipelineSet.complete !== true) {
-          // Refusing here left New Game on gpu-resources until the 90s playable
-          // gate fired. Enter flight and keep admitting behind the first picture.
-          const failRole = Array.isArray(plan && plan.blockingReasons)
-            ? plan.blockingReasons.find((entry) => entry && (
-              entry.role === 'productionBoundary'
-              || entry.role === 'producerResourceIdentityCensus'
-              || entry.role === 'firstPlayablePipelineSet'
-              || (entry.reason && String(entry.reason).includes('no-currently-instantiated'))
-            ))
-            : null;
-          recordOpeningCookStep(state.render, 'opening.plan', openingNow(), 'skipped', {
-            reason: 'opening-plan-incomplete',
-            fail: failRole
-              ? `${failRole.role || ''}:${String(failRole.reason || '').slice(0, 48)}`
-              : (plan && plan.firstPlayablePipelineSet && plan.firstPlayablePipelineSet.reason)
-                || 'unknown',
-            drawLeaves: plan && Array.isArray(plan.drawLeaves) ? plan.drawLeaves.length : 0,
-          });
-          return { skipped: true, reason: 'opening-plan-incomplete' };
-        }
-        openingStepStarted = openingNow();
-        const resourcePolicy = openingLoadPolicy({
-          shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render && state.render.gpu, renderer }),
-          mode: state.mode,
-        });
-        const softGpuOpening = resourcePolicy.serialLinkRoute;
-        // Soft-GPU cannot hide texture uploads behind parallel compile; keep residency
-        // bounded so this stage yields back to the loading/flight event loop sooner.
-        // Also pass deadlineMs into the uploader — Promise.race alone misses sync initTexture
-        // bursts that starve the timer until well past the budget.
-        const residencyBudgetMs = resourcePolicy.residencyBudgetMs;
-        // Zero-count/current-wave pools are declared by the same opening plan, but are not
-        // visible compile leaves. Admit their exact buffers here so they cannot fall through a
-        // budget-skippable cook and become first-flight uploads. Reuse the opening owner’s
-        // attachment and mobile first-picture policy; dormant mobile pools retain on-use admission.
-        // I1: required residency awaits only immediate-first-use pooled
-        // subjects; other pooled dressing keeps its speculative/on-use lane
-        // and can neither delay nor fail the required picture (any platform).
-        const pooledForRequiredResidency = options.required === true
-          ? (Array.isArray(plan.pooledResourceSubjects) ? plan.pooledResourceSubjects : [])
-            .filter((draw) => draw?.userData?.spacefaceOpeningImmediateFirstUse === true)
-          : (Array.isArray(plan.pooledResourceSubjects) ? plan.pooledResourceSubjects : []);
-        const openingResidencyLeaves = openingAdmissionSubjects(
-          Array.isArray(plan.residencySubjects) ? plan.residencySubjects : [],
-          pooledForRequiredResidency,
-          scene,
-          { mobileFirstPicture: isMobileRenderContext() && !survivalRunHoldsArena(state) },
-        );
-        const openingResidencySubjects = collectOpeningResidencySubjects({
-          residencySubjects: openingResidencyLeaves,
-          textureRefs: plan.textureRefs,
-        });
-        const residency = prepareStartupGpuResidency(renderer, openingResidencySubjects, {
-          geometryBatchDrawables: resourcePolicy.geometryBatchDrawables,
-          ...resourcePolicy.textureBatch,
-          // Same sliced cadence as the end-of-cook census: per-item task hops
-          // cost more than the small uploads themselves on a contended host.
-          yieldToMain: createSlicedYield(yieldToBrowser, {
-            sliceMs: 16,
-            shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-            debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-          }),
-          includeEmpty: true,
-          includeGeometry: true, leavesOnly: true,
-          // Required admission has just touched the exact opening targets on this context.
-          adoptCurrentTextureUploads: options.required === true,
-          isActive: openingActive,
-          beforeSubmit: assertOpeningActive,
-          onBlockingSlice: recordAuthoredAdmissionBlockingSlice,
-          textures: plan.textureRefs,
-          deadlineMs: options.required !== true && softGpuOpening ? residencyBudgetMs : undefined,
-        });
-        const result = options.required === true ? await residency : await Promise.race([
-          residency,
-          new Promise((resolve) => setTimeout(() => resolve({
-            skipped: true,
-            reason: 'loading-budget',
-            textures: 0,
-          }), residencyBudgetMs)),
-        ]);
-        assertOpeningActive();
-        const residencyOutcome = result && (
-          result.reason === 'loading-budget'
-          || result.reason === 'loading-deadline'
-          || result.reason === 'loading-deadline-partial'
-        ) ? 'timeout' : 'resolved';
-        recordOpeningCookStep(state.render, 'opening.residency', openingStepStarted, residencyOutcome, {
-          subjects: Array.isArray(plan.residencySubjects) ? plan.residencySubjects.length : undefined,
-          textureRefs: Array.isArray(plan.textureRefs) ? plan.textureRefs.length : undefined,
-          textures: result ? result.textures : undefined,
-          reason: result && result.reason || undefined,
-        });
-        // Soft-GPU partial deadline must continue to receipt. Only abandon when residency
-        // itself refused the whole stage (legacy loading-budget skip without partial work).
-        if (result && result.skipped === true && result.partial !== true
-            && result.reason !== 'loading-deadline-partial') {
-          result.openingSubmissionPlan = plan;
-          return result;
-        }
-        result.openingSubmissionPlan = plan;
-        result.openingCompositionRoots = plan.roots.length;
-        result.vfxRoots = plan.roots.filter((root) => root.role === 'vfx').length;
-        result.vfxTextures = plan.textures.length;
-        openingStepStarted = openingNow();
-        const postRoute = POST_PROCESS_ROUTE.GRAPH;
-        let openingPostMaterials = [];
-        if (this._renderGraph && typeof this._renderGraph.prepareResources === 'function') {
-          const graph = this._renderGraph;
-          const graphContext = state.contextRestoreSeq;
-          result.post = await graph.prepareResources({
-            yieldToMain: yieldToBrowser,
-            camera: cam.obj,
-            isActive: () => this._renderGraph === graph && state.contextRestoreSeq === graphContext
-              && !openingStale() && (!options.isActive || options.isActive()),
-          });
-          assertOpeningActive();
-          openingPostMaterials = graph.openingProgramMaterials();
-        }
-        recordOpeningCookStep(state.render, 'opening.postResources', openingStepStarted, 'resolved', {
-          route: postRoute,
-        });
-        // Finish the one context table before recording the live binding snapshot.
-        const tableStart = openingNow();
-        const programs = await flightPrograms();
-        recordOpeningCookStep(state.render, 'opening.programTable', tableStart, 'resolved', {
-          programs: programs.size,
-        });
-        // The exact-plan drain links the pooled drawables' shadowed variants and uploads their
-        // buffers concurrently with this stage. Freezing the receipt mid-drain omits those keys
-        // from the baseline census, so the same admissions would read as uncaptured at the first
-        // presented frame. Give the published drain a bounded window to settle before the census;
-        // on KHR runners the warmup never runs, so the handle stays unset and this skips.
-        const drainWaitStarted = openingNow();
-        // Soft-GPU: the concurrent exact-plan drain still runs; awaiting it here was the
-        // dominant prepareOpeningGpuResources wall after planWait was removed (~1.9 s).
-        // Freeze the receipt with whatever is already resident and let mid-flight admission
-        // cover the rest — same fire-and-forget policy as waitForOpeningGpuResources.
-        if (openingLoadPolicy({
-          shouldAwaitGpuCook: shouldAwaitOpeningGpuCook({ gpu: state.render && state.render.gpu, renderer }),
-          mode: state.mode,
-        }).serialLinkRoute) {
-          recordOpeningCookStep(state.render, 'opening.drainWait', drainWaitStarted, 'skipped', {
-            budgetMs: 0,
-            reason: 'soft-gpu-no-await',
-          });
-        }
-        // The first visible frame is the only submission. Capture its resource baseline now that
-        // exact leaves, textures, and post targets are admitted; drawPreparedFrame validates that
-        // no program/geometry/texture appears outside this frozen plan.
-        openingStepStarted = openingNow();
-        // Pace the driver binding checks under the same admission clock.
-        // Small legs share one presented frame (OPENING_CENSUS_SLICE_MS); a presented
-        // flight frame keeps its budget through the same gate as the residency upload above.
-        const receiptFallback = createOpeningSubmissionReceipt;
-        const receiptYield = createSlicedYield(yieldToBrowser, {
-          sliceMs: OPENING_CENSUS_SLICE_MS,
-          shouldYield: () => state.mode === 'flight' && pacedFrameSpend() >= PACED_FRAME_BUDGET_MS,
-          debit: notePacedFrameSpend, debitGate: () => state.mode === 'flight',
-        });
-        const receiptIter = createOpeningSubmissionReceiptSteps(renderer, plan, {
-          scene,
-          programMaterials: openingPostMaterials,
-          shadowProgramKeys: getLoadSession(this).picture.shadowAdmission?.programCacheKeys,
-          shadowProgramBindingFailures: getLoadSession(this).picture.shadowAdmission?.programBindingFailures,
-        });
-        for (;;) {
-          if (options.required === true) assertOpeningActive();
-          let receiptStep;
-          try {
-            receiptStep = receiptIter.next();
-          } catch (driveError) {
-            closeCookStepsIter(receiptIter);
-            stormWarn('opening-receipt-drive-failed-running-the-sync-tw', '[render] opening receipt drive failed; running the sync twin', driveError);
-            if (!openingStale()) {
-              getLoadSession(state).picture.receipt = runCookSyncTwin('opening receipt',
-                () => receiptFallback(renderer, plan, {
-                  scene,
-                  programMaterials: openingPostMaterials,
-                  shadowProgramKeys: getLoadSession(this).picture.shadowAdmission?.programCacheKeys,
-                  shadowProgramBindingFailures: getLoadSession(this).picture.shadowAdmission?.programBindingFailures,
-                }), getLoadSession(state).picture.receipt);
-            }
-            break;
-          }
-          if (receiptStep.done) {
-            // A prepare superseded mid-receipt must not stamp the dead scene's
-            // census over the live baseline the first-draw gate validates.
-            if (!openingStale()) {
-              getLoadSession(state).picture.receipt = receiptStep.value;
-            }
-            break;
-          }
-          await receiptYield();
-        }
-        recordOpeningCookStep(state.render, 'opening.receipt', openingStepStarted, 'resolved');
-        if (!openingStale()) {
-          state.render.startupGpuResidency = result;
-        }
-        return result;
-      } finally {
-        if (typeof restoreLivingHullWarmup === 'function') restoreLivingHullWarmup();
-      }
-    };
+    state.render.prepareOpeningGpuResources = createOpeningGpuPreparation(this, {
+      state, scene, renderer, cam, captureLiveSectorCookStale, buildOpeningSubmissionPlanSteps,
+      stampProducerReceipt, recordAuthoredAdmissionBlockingSlice, flightPrograms,
+      postRoute: POST_PROCESS_ROUTE.GRAPH,
+    });
     // Collision/socket/landing debug toggle (spec §12.5), bound to F7 in ui/input.js. Capture the
     // render-system `this` once so the handle closures resolve the live collisionDebug regardless of
     // how they're invoked (method `this` would otherwise bind to the debug handle object itself).

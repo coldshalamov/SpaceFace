@@ -48,6 +48,10 @@ export function createSectorStepRunner(state, stale, pause, due = pause.due) {
           steps = null;
           if (stale()) break;
           noteLaneFault(state, lane);
+          if (!sync) {
+            laneWarn(state, lane, '[render] keeping the previous opening plan', error);
+            return partial;
+          }
           laneWarn(state, lane, '[render] sliced work failed, retrying synchronously', error);
           try { return sync(); }
           catch (cause) {
