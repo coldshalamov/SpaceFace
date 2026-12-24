@@ -983,11 +983,14 @@ export class Sg02DynamicBodyOwner {
     // The LINEAR impulse is passed through in full: nothing is scaled, damped or clamped. Only the
     // torque arm is dropped, and only for the player.
     if (recordTakesOffCentreImpulse(rec) && input.point && typeof rec.body.applyImpulseAtPoint === 'function') {
-      const localPoint = floorBodyPointAtHeight(rec,
-        this._globalPointToFrameLocal(input.point, bodyTranslation(rec.body), _vecWriteScratch));
       const maxTorque = Number.isFinite(input.maxTorque) ? Math.max(0, input.maxTorque) : null;
+      // A supplied global hit already locates the point. Read the native center
+      // only to cap its lever arm, set a floor height or fill a missing point.
+      const point = input.point;
+      const trans = maxTorque != null || rec.floorBody || typeof point !== 'object' || (point.x == null && point.z == null)
+        ? bodyTranslation(rec.body) : null;
+      const localPoint = floorBodyPointAtHeight(rec, this._globalPointToFrameLocal(point, trans, _vecWriteScratch), trans?.y);
       if (maxTorque != null) {
-        const trans = bodyTranslation(rec.body);
         const rx = localPoint.x - trans.x;
         const rz = localPoint.z - trans.z;
         const torqueY = rx * impulse.z - rz * impulse.x;
@@ -1328,7 +1331,15 @@ export class Sg02DynamicBodyOwner {
           closePreStepYaw(rec);
           continue;
         }
-        this._captureExpectedKinematics(rec, row);
+        // The override was the final native write. Its f32 velocity and the
+        // current angular sample together replace the full prediction read.
+        const sampled = !!command && rec._preStepAngularValid && !rec.floorBody;
+        if (sampled) {
+          const o = row * POST_STRIDE;
+          table.pred[o + PLANAR_VX] = Math.fround(command.x);
+          table.pred[o + PLANAR_VZ] = Math.fround(command.z);
+        }
+        this._captureExpectedKinematics(rec, row, sampled);
         table.stepFlags[row] |= STEP_PREDICTED | (rec._tumbling === true ? STEP_TUMBLING : 0);
       }
 
@@ -3286,14 +3297,14 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
   const impulseY = finite(value && value.y);
   if (impulseY === 0) return true;
   const inertiaY = positive(rec.effectiveInertiaY, rec.spec.inertiaY);
-  let current;
+  let current, angular;
   if (rec._preStepAngularCaptureOpen === true && rec._preStepAngularValid === true) {
     // A command's continuous-torque clamp already sampled this body for the current pre-step
     // interval. Queued yaw impulses are ordered after that clamp, so consume the retained scalar
     // and update it below instead of allocating another Rapier vector wrapper.
     current = finite(rec._preStepAngvelY);
   } else {
-    const angular = rec.body.angvel && bodyAngvel(rec.body);
+    angular = rec.body.angvel && bodyAngvel(rec.body);
     current = finite(angular && angular.y);
     cachePreStepAngular(rec, angular && angular.x, angular && angular.y, angular && angular.z);
   }
@@ -3305,9 +3316,9 @@ function applyYawTorqueImpulse(rec, value, evidence = null) {
   let keepX = 0;
   let keepZ = 0;
   if (rec.floorBody === true) {
-    const full = bodyAngvel(rec.body);
-    keepX = finite(full && full.x);
-    keepZ = finite(full && full.z);
+    angular ??= bodyAngvel(rec.body);
+    keepX = finite(angular.x);
+    keepZ = finite(angular.z);
   }
   _vecWriteScratch.x = keepX;
   const nextY = current - impulseY / inertiaY;

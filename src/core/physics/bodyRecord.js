@@ -73,10 +73,10 @@ export function recordTakesOffCentreImpulse(rec) {
 // Foundry: wrecks climbing to y 1270). Take the point at the body's own height: a hit spins it
 // about the vertical exactly as it does in open space; the bounded floor lift is its up-kick.
 const _floorPointScratch = { x: 0, y: 0, z: 0 };
-export function floorBodyPointAtHeight(rec, point) {
+export function floorBodyPointAtHeight(rec, point, height) {
   if (!point || !rec || rec.floorBody !== true || !rec.body) return point;
   _floorPointScratch.x = finite(point.x);
-  _floorPointScratch.y = finite(bodyTranslation(rec.body).y);
+  _floorPointScratch.y = finite(height ?? bodyTranslation(rec.body).y);
   _floorPointScratch.z = finite(point.z);
   return _floorPointScratch;
 }

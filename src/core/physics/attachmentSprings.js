@@ -789,7 +789,8 @@ function applyImpulseAtPoint(rec, impulse, point) {
   if (!rec || !rec.spec || !rec.spec.dynamic || !rec.body) return;
   const offCentre = recordTakesOffCentreImpulse(rec);
   if (offCentre && typeof rec.body.applyImpulseAtPoint === 'function') {
-    applyBodyImpulse(rec.body, impulse, true, floorBodyPointAtHeight(rec, point));
+    // lineGeometry already anchored the socket at this body's current height.
+    applyBodyImpulse(rec.body, impulse, true, floorBodyPointAtHeight(rec, point, point.y));
     return;
   }
   if (!offCentre) {
