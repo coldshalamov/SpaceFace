@@ -49,7 +49,7 @@ export function createLatchNineRuntime({ presenceResolver = resolveLatchNinePres
       this.bus = ctx.bus;
       this._service = createLatchNineService();
       this._arrivalVerifier=createLatchArrivalVerifier(this.state);
-      this._tenderOwner = createLatchTenderOwner(ctx,{promoted,memory:()=>this._service.serialize()});
+      this._tenderOwner = createLatchTenderOwner(ctx,{ promoted, destroyed: () => this._service.destroyed });
       this._cookProvider=()=>this._tenderOwner?.sync();
       (ctx.helpers.sectorCookProviders||(ctx.helpers.sectorCookProviders=[])).push(this._cookProvider);
       this.helpers=ctx.helpers;

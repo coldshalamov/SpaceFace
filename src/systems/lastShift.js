@@ -3,7 +3,7 @@ import { LAST_SHIFT as C, LAST_SHIFT_POS, LAST_SHIFT_LEGACY_POS, LAST_SHIFT_CLUE
   lastShiftBodyKey, lastShiftFactIds, lastShiftReport, freshLastShiftRecord } from '../data/lastShift.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../data/collisionProxyManifests.js';
-import { resolveDockRange } from '../core/dockRange.js';
+import { resolveDockRange, resolveEntityDockRange } from '../core/dockRange.js';
 import { attachmentBindsOccupant } from '../combat/attachments.js';
 import { refreshEntityPhysicsIndex } from '../core/coreSystem.js';
 import { refreshPhysicsPartition, requestActivityReclassify } from '../world/activityRuntime.js';
@@ -444,7 +444,7 @@ export const lastShift = {
     if (this._row.recorderReturn) return { ok: false, reason: 'already_returned' };
     const recorder = this._find('recorder'), player = this.state.entities.get(this.state.playerId);
     if (!recorder || recorder.data.persistenceOwner !== C.persistenceOwner || !player?.alive) return { ok: false, reason: 'recorder_missing' };
-    const receiver = resolveDockRange(this.state), recorderReceiver = resolveDockRange({ ...this.state, playerId: recorder.id });
+    const receiver = resolveDockRange(this.state), recorderReceiver = resolveEntityDockRange(this.state, recorder.id);
     if (!receiver.station || recorderReceiver.station !== receiver.station) return { ok: false, reason: 'receiver_range' };
     const attachments = getCombatKernel(this.ctx).attachments;
     const line = attachments.listForEntity(player.id).find(a => a.state === 'active'

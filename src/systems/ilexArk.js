@@ -7,7 +7,7 @@ import { ManeuverKind } from '../ai/contracts.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { scalarHitToDamagePacket } from '../combat/damage.js';
 import { attachmentBindsOccupant } from '../combat/attachments.js';
-import { resolveDockRange } from '../core/dockRange.js';
+import { resolveSlowReceiver } from '../core/dockRange.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor } from '../data/collisionProxyManifests.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { entityIndexMarked, entityIndexVersion } from '../core/entityIndexRead.js';
@@ -223,8 +223,7 @@ _nearbyOriginal(player){
   for(const id of ILEX_VAULT_IDS)if(this._row.vaults[id].status==='drifting')consider(this._find(id));
   return nearest;
 },
-_receiver(e){if(!e?.alive||Math.hypot(e.vel.x,e.vel.z)>C.receiverSpeed)return null;
-  const r=resolveDockRange({...this.state,playerId:e.id});return r.stationId===C.stationId?r.station:null;},
+_receiver(e){return resolveSlowReceiver(this.state,e,C);},
 _towGate(){const player=this._player(),receiver=this._receiver(player);if(!receiver)return {ok:false,reason:'pilot_outside_slow_receiver'};
   const attachments=getCombatKernel(this.ctx).attachments;
   for(const id of ILEX_VAULT_IDS){if(this._row.vaults[id].status!=='drifting')continue;const e=this._find(id);if(!e||this._receiver(e)!==receiver)continue;

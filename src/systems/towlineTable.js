@@ -4,7 +4,7 @@ import { makeShipEntitySpec } from './ships.js';
 import { getCombatKernel } from '../combat/kernel.js';
 import { attachmentBindsOccupant } from '../combat/attachments.js';
 import { entityLocalPointToWorld } from '../combat/geometry.js';
-import { resolveDockRange } from '../core/dockRange.js';
+import { resolveSlowReceiver } from '../core/dockRange.js';
 import { resolveCollisionProxyManifest, resolveDockAnchor, proxyOuterRadiusWu, hullEnvelopeWu, effectiveCorridorBearingDeg } from '../data/collisionProxyManifests.js';
 import { physicsBodyNativeReady } from '../core/physicsAuthority.js';
 import { towlineCrewBody, towlineCrewRadius, towlineCrewVisualRadius, towlineCleanupBody, towlineCleanupRadius } from '../data/towlineTableBodies.js';
@@ -66,8 +66,7 @@ _line(a,b){if(!a?.alive||!b?.alive)return null;const attachments=getCombatKernel
     ||!this.helpers.combatPhysics?.getAttachmentTelemetry?.({attachmentId:line.id,physicsHandle:line.physicsHandle})))return null;
   return line;
 },
-_receiver(e){if(!e?.alive||Math.hypot(e.vel.x,e.vel.z)>C.receiverSpeed)return null;
-  const r=resolveDockRange({...this.state,playerId:e.id});return r.stationId===C.stationId?r.station:null;},
+_receiver(e){return resolveSlowReceiver(this.state,e,C);},
 _berth(station,id,kind){const manifest=resolveCollisionProxyManifest(station),outer=manifest?proxyOuterRadiusWu(manifest,station):station.radius;
   const index=TOWLINE_MEMBERS.findIndex(m=>m.id===id),d=outer+(kind==='cleanup'?330:430),
     base=(station.rot||0)+(manifest?effectiveCorridorBearingDeg(manifest,station)*Math.PI/180:0)+Math.PI/2+index*.34;

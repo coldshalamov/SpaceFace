@@ -49,7 +49,18 @@ export function dockApproachFor(manifest, station, player, out = {}, band = 1, r
 }
 
 export function resolveDockRange(state, out = {}, options = null) {
-  const player = state.entities.get(state.playerId);
+  return resolveEntityDockRange(state, state.playerId, out, options);
+}
+
+// Cargo and NPCs use the same berths as the player, with their own pose.
+export function resolveSlowReceiver(state, entity, { stationId, receiverSpeed }) {
+  if (!entity?.alive || Math.hypot(entity.vel.x, entity.vel.z) > receiverSpeed) return null;
+  const range = resolveEntityDockRange(state, entity.id);
+  return range.stationId === stationId ? range.station : null;
+}
+
+export function resolveEntityDockRange(state, entityId, out = {}, options = null) {
+  const player = state.entities.get(entityId);
   let nextStationId = null;
   let nextStation = null;
   let nextDist = Infinity;
