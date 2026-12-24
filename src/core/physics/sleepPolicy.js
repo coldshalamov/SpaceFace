@@ -157,14 +157,14 @@ function supported(owner, rec) {
   const floor = owner._floorStatic?.collider;
   if (floor && rec.collider.contactCollider(floor, 0.02)) return true;
   const table = owner._bodyTable, row = rec._row;
-  const radius = articulatedColliderRadius(rec);
+  const radius = articulatedColliderRadius(rec), groups = contactGroups(rec.collider);
   for (const other of owner.records.values()) {
     if (rec === other) continue;
     const reach = radius + articulatedColliderRadius(other);
     if (Math.abs(table.poseX[row] - table.poseX[other._row]) > reach
       || Math.abs(table.poseZ[row] - table.poseZ[other._row]) > reach) continue;
     for (const collider of other.colliders) {
-      if (!canTouch(rec.collider, collider)) continue;
+      if (!canTouch(groups, contactGroups(collider))) continue;
       const contact = rec.collider.contactCollider(collider, 0.02);
       if (contact && contact.normal1.y < 0) return true;
     }
@@ -216,15 +216,42 @@ export function wakeLoads(owner, rec) {
   }
 }
 
-function canTouch(a, b) {
-  const ga = a.collisionGroups(), gb = b.collisionGroups();
-  return (ga >>> 16 & gb) !== 0 && (gb >>> 16 & ga) !== 0 && !a.isSensor() && !b.isSensor();
+function contactGroups(collider) {
+  return collider.isSensor() ? 0 : collider.collisionGroups();
 }
+
+function canTouch(a, b) {
+  return (a >>> 16 & b) !== 0 && (b >>> 16 & a) !== 0;
+}
+
+const moverGroups = [], partnerGroups = [];
 
 const restoredSleepRows = [];
 const still = { x: 0, y: 0, z: 0 };
 const delta = { ...still }, center = { ...still }, half = { ...still };
-const path = { x: 0, z: 0, dx: 0, dz: 0, length2: 0, radius: 0, slack: 0, accepted: -1 };
+const path = { x: 0, z: 0, dx: 0, dz: 0, length2: 0, radius: 0, slack: 0, accepted: -1, single: false };
+
+// A settled ball, capsule or deck box contains a sphere at its centre.
+// If that sphere's AABB overlaps the sweep on every axis, the native
+// broad phase will include this one possible resting partner. Keep
+// the native query for compounds, shifted frames and uncertain extents.
+function singleSweepPartner(owner, sweep) {
+  if (!sweep?.single || owner._reprojectTick === owner.tick) return null;
+  const table = owner._bodyTable, row = sweep.accepted, target = table.records[row];
+  if (target.colliders.length !== 1 || target.depthBox != null || (!target.floorBody && target.proxyId)) return null;
+  const spine = target.coincidentSpines?.[0];
+  if (!spine || spine.ox !== 0 || spine.oz !== 0) return null;
+  const shape = target.collider.shape;
+  const h = shape.halfExtents;
+  const inner = h ? Math.min(h.x, h.y, h.z) : shape.radius;
+  if (!Number.isFinite(inner)) return null;
+  const margin = inner - 0.25 - sweep.slack;
+  const y = target.floorBody ? target.entity.pos?.y : 0;
+  return Math.abs(table.poseX[row] - center.x) < half.x + margin
+    && Math.abs(table.poseZ[row] - center.z) < half.z + margin
+    && Math.abs(y - center.y) < half.y + margin && target.collider.isEnabled()
+    ? target : null;
+}
 
 // Hold only the world-local index and scratch. Both follow the native
 // world when a staged owner transfers its bodies to a restored owner.
@@ -265,12 +292,15 @@ export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
     sweep.dx = dx; sweep.dz = dz; sweep.length2 = length2; sweep.radius = radius;
     sweep.slack = (Math.abs(sweep.x) + Math.abs(sweep.z) + Math.abs(dx) + Math.abs(dz)) * 1e-6;
     sweep.accepted = -1;
+    sweep.single = false;
   }
   if (!owner._restoredSleep && !table.restingNear(center.x, center.z, half.x + 0.25, half.z + 0.25, owner.tick, sweep)) return;
   delta.x = dx; delta.y = dy; delta.z = dz;
   const candidates = owner._sweepCandidates ??= [];
   candidates.length = 0;
-  if (owner._restoredSleep) {
+  const sole = singleSweepPartner(owner, sweep);
+  if (sole) candidates.push(sole);
+  else if (owner._restoredSleep) {
     const near = queryRestoredSleepGrid(owner._restoredSleep, center.x, center.z, Math.max(half.x, half.z), restoredSleepRows);
     for (const row of near) {
       if (table.resting(row)) candidates.push(table.records[row]);
@@ -286,7 +316,10 @@ export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
     } else world.collidersWithAabbIntersectingAabb(center, half, collider => collect(collider.handle));
   }
   if (!candidates.length) return;
+  // The cast doesn't edit masks. Read each native collider's filters once
+  // per sweep, even when a compound tests all pairs against another hull.
   const sweepHits = owner._batchIO?.sweepHits;
+  moverGroups.length = 0;
   for (const target of candidates) {
     const other = target._row;
     if (!table.resting(other)) continue;
@@ -298,11 +331,17 @@ export function wakeSweptContacts(owner, rec, dx, dz, floorVy) {
       owner.world.propagateModifiedBodyPositionsToColliders();
       owner._sweepPosesCurrent = true;
     }
-    outer: for (const a of rec.colliders) for (const b of target.colliders) {
-      if (!canTouch(a, b)) continue;
-      if (sweepHits ? sweepHits(a, delta, b, still) : a.castCollider(delta, b, still, 0, 1, false)) {
-        wakeSleepingBody(owner, target);
-        break outer;
+    partnerGroups.length = 0;
+    outer: for (let i = 0; i < rec.colliders.length; i++) {
+      const a = rec.colliders[i], mask = moverGroups[i] ??= contactGroups(a);
+      if (!mask) continue;
+      for (let j = 0; j < target.colliders.length; j++) {
+        const b = target.colliders[j];
+        if (!canTouch(mask, partnerGroups[j] ??= contactGroups(b))) continue;
+        if (sweepHits ? sweepHits(a, delta, b, still) : a.castCollider(delta, b, still, 0, 1, false)) {
+          wakeSleepingBody(owner, target);
+          break outer;
+        }
       }
     }
   }

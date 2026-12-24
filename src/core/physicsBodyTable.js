@@ -373,13 +373,16 @@ export class PhysicsBodyTable {
       const reach = sweepTick === undefined ? articulatedColliderRadius(this.records[row])
         : this._sweepReach[row] || (this._sweepReach[row] = articulatedColliderRadius(this.records[row]));
       if (Math.abs(this.poseX[row] - x) > halfX + reach || Math.abs(this.poseZ[row] - z) > halfZ + reach) continue;
-      if (sweep) {
-        if (!this.reachableBySweep(row, sweep, reach)) continue;
-        sweep.accepted = row;
-      }
-      return true;
+      if (!sweep) return true;
+      if (!this.reachableBySweep(row, sweep, reach)) continue;
+      // Two possible partners need Rapier's visitation order. Only a
+      // complete scan can certify that a single partner is sufficient.
+      if (sweep.accepted >= 0) return true;
+      sweep.accepted = row;
     }
-    return false;
+    if (!sweep || sweep.accepted < 0) return false;
+    sweep.single = true;
+    return true;
   }
 
   _indexSleepers() {

@@ -3034,6 +3034,8 @@ export class Sg02DynamicBodyOwner {
   }
 
   _reprojectAllBodiesToFrame() {
+    // The parked-body positions move now, Rapier's broad phase at world.step.
+    this._reprojectTick = this.tick;
     const room = this._fixedRoom;
     room?.bands.clear();
     if (room) setBodyTranslation(room.body, {
