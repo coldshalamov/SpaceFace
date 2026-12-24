@@ -65,7 +65,7 @@ import { isPalletJackEntity, PALLET_JACK_RADIUS } from '../data/palletJackBody.j
 import { isMothlightTender, isMothlightLamp, MOTHLIGHT_RADIUS } from '../data/mothlightBody.js';
 import { recordCeresWorkfleetAuthoredSource, recordLatchAuthoredSource } from '../core/machineryPresentation.js';
 import { dedupWarn, noteLaneFault } from '../core/warnDedup.js';
-import { hasUnresidentGeometry, rootTextureFault } from './residencyManager.js';
+import { createDrawableResidencyCheck, rootTextureFault } from './residencyManager.js';
 import { installCeresCradleLayoutGuard, installCeresCradleLayoutGuardSteps } from './ceresCradleLayoutVisuals.js';
 import { ceresWorkfleetRole, isCeresWorkfleetPlace, ceresWorkfleetPlaceFile, ceresWorkfleetPlaceTransform, CERES_BREAKER_ASSET, CERES_BREAKER_FILE, CERES_BREAKER_NORMALIZED_SCALE } from './ceresWorkfleetVisuals.js';
 import { normalizeCeresWorkfleetPackageNodes } from './ceresWorkfleetPackageNodes.js';
@@ -9420,7 +9420,7 @@ function reportAuthoredPipelinePhase(observer, phase) {
 // A kind that already flew this run has its programs linked and its buffers and pictures uploaded.
 // Asking the card is one walk of the root, where a second preparation costs seconds of a fight.
 function bodyIsOnCard(root, renderer) {
-  return canonicalProgramsLinked(root) && !hasUnresidentGeometry(root) && !rootTextureFault(root, renderer);
+  return canonicalProgramsLinked(root, createDrawableResidencyCheck(renderer));
 }
 
 const POLICY_WALK_SLICE_MS = 2;

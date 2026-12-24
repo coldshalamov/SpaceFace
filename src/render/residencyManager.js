@@ -1877,6 +1877,28 @@ export function collectMaterialTextures(material, out) {
   return out;
 }
 
+function drawableTextureFault(object, renderer, checked = null) {
+  const materials = object?.material;
+  if (!materials) return null;
+  const array = Array.isArray(materials);
+  const count = array ? materials.length : 1;
+  for (let i = 0; i < count; i++) {
+    const material = array ? materials[i] : materials;
+    if (checked?.has(material)) continue;
+    const fault = materialTextureFault(material, renderer);
+    if (fault) return { object, material, ...fault };
+    checked?.add(material);
+  }
+  return null;
+}
+
+// Only share results within one synchronous authored-body walk. A texture
+// can be replaced or detached between two checks of the same hull.
+export function createDrawableResidencyCheck(renderer) {
+  const checked = new Set();
+  return object => !unresidentGeometry(object, false) && !drawableTextureFault(object, renderer, checked);
+}
+
 /**
  * First unready map anywhere under one scene subtree, as
  * { object, material, slot, texture, reason }, or null when every drawable's maps are ready.
@@ -1888,15 +1910,8 @@ export function rootTextureFault(root, renderer) {
   const stack = [root];
   while (stack.length > 0) {
     const node = stack.pop();
-    const materials = node && node.material
-      ? (Array.isArray(node.material) ? node.material : [node.material])
-      : null;
-    if (materials) {
-      for (let i = 0; i < materials.length; i++) {
-        const fault = materialTextureFault(materials[i], renderer);
-        if (fault) return { object: node, material: materials[i], ...fault };
-      }
-    }
+    const fault = drawableTextureFault(node, renderer);
+    if (fault) return fault;
     const children = node && node.children;
     if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
   }
@@ -8453,6 +8468,31 @@ export function* collectUnresidentInstancedDrawablesSteps(subjects, sliceEvery =
   return drawables;
 }
 
+const INCLUDE_EMPTY_GEOMETRY = { includeEmpty: true };
+
+function unresidentGeometry(object, allowPendingInstanceUpdates) {
+  // Match the admission census: hidden authored fallback geometry is never
+  // uploaded, while alternate quality geometries can become live on any frame.
+  if (!drawableHasWork(object, INCLUDE_EMPTY_GEOMETRY)) return false;
+  // A capacity-0 InstancedMesh has no instance bytes for the driver proxy to upload
+  // (`uploadable:false`); counting it unready made fail-open the only exit. Growth is
+  // covered by the manager's capacity proof when the pool activates.
+  if (object.isInstancedMesh === true
+      && !(Number(object.instanceMatrix && object.instanceMatrix.count) > 0)) return false;
+  // A capacity/version the instance proof has never covered still uploads at bind even
+  // when the shared vertex geometry is stamped.
+  const instanceReason = instanceResidencyReason(object);
+  // A detached package pool prepares capacity before activation writes its first live pose.
+  // Its provisional matrices can change while the upload queue settles.
+  if (instanceReason && !(allowPendingInstanceUpdates && instanceReason === 'instanced-version'
+      && object.parent == null && object.count === 0
+      && object.userData?.spacefacePackageAdmissionPending === true)) return true;
+  if (!geometryGpuResident(object.geometry)) return true;
+  const tiers = object.userData?.spacefaceQualityTierGeometries;
+  return Array.isArray(tiers) && tiers.some((geometry) => geometry
+    && !geometryGpuResident(geometry));
+}
+
 /**
  * Whether any drawable under root holds geometry the residency lane has never uploaded.
  * Shared cached geometries carry the stamp from their first admission, so live-built
@@ -8461,30 +8501,7 @@ export function* collectUnresidentInstancedDrawablesSteps(subjects, sliceEvery =
  */
 export function hasUnresidentGeometry(root, { allowPendingInstanceUpdates = false } = {}) {
   if (!root) return false;
-  const options = { includeEmpty: true };
-  const unresident = (object) => {
-    // Match the admission census: hidden authored fallback geometry is never
-    // uploaded, while alternate quality geometries can become live on any frame.
-    if (!drawableHasWork(object, options)) return false;
-    // A capacity-0 InstancedMesh has no instance bytes for the driver proxy to upload
-    // (`uploadable:false`); counting it unready made fail-open the only exit. Growth is
-    // covered by the manager's capacity proof when the pool activates.
-    if (object.isInstancedMesh === true
-        && !(Number(object.instanceMatrix && object.instanceMatrix.count) > 0)) return false;
-    // A capacity/version the instance proof has never covered still uploads at bind even
-    // when the shared vertex geometry is stamped.
-    const instanceReason = instanceResidencyReason(object);
-    // A detached package pool prepares capacity before activation writes its first live pose.
-    // Its provisional matrices can change while the upload queue settles.
-    if (instanceReason && !(allowPendingInstanceUpdates && instanceReason === 'instanced-version'
-        && object.parent == null && object.count === 0
-        && object.userData?.spacefacePackageAdmissionPending === true)) return true;
-    if (!geometryGpuResident(object.geometry)) return true;
-    const tiers = object.userData?.spacefaceQualityTierGeometries;
-    return Array.isArray(tiers) && tiers.some((geometry) => geometry
-      && !geometryGpuResident(geometry));
-  };
-  if (typeof root.traverse !== 'function') return unresident(root);
+  if (typeof root.traverse !== 'function') return unresidentGeometry(root, allowPendingInstanceUpdates);
   // traverse() cannot early-exit, so a live consult visited every descendant
   // before answering. Explicit-stack DFS stops at the first unresident
   // geometry — an all-resident subtree still walks in full.
@@ -8492,7 +8509,7 @@ export function hasUnresidentGeometry(root, { allowPendingInstanceUpdates = fals
   while (stack.length > 0) {
     const object = stack.pop();
     if (!object) continue;
-    if (unresident(object)) return true;
+    if (unresidentGeometry(object, allowPendingInstanceUpdates)) return true;
     const children = object.children;
     if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
   }

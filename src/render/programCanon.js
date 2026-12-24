@@ -427,22 +427,32 @@ export function canonicalProgramSpecimenSignature(material, object) {
 
 const linkedSignatures = new Set();
 
-const visitRootMaterialSignatures = (root, visit) => {
-  if (!root || typeof root.traverse !== 'function') return;
+// A material array is a list of draws. A single material is the usual
+// case and needs no wrapper array. On a miss, skip the rest of the proofs.
+function visitRootMaterialSignatures(root, visit, ready = null) {
+  if (!root || typeof root.traverse !== 'function') return false;
+  let valid = true;
+  let sawAny = false;
   root.traverse((object) => {
-    if (!object) return;
-    const materials = Array.isArray(object.material)
-      ? object.material
-      : (object.material ? [object.material] : []);
-    for (const material of materials) {
+    if (!object || !valid) return;
+    const materials = object.material;
+    const array = Array.isArray(materials);
+    const count = array ? materials.length : materials ? 1 : 0;
+    for (let i = 0; i < count; i++) {
       let signature;
-      try { signature = canonicalProgramSpecimenSignature(material, object); } catch (_) {
-        signature = null;
+      try { signature = canonicalProgramSpecimenSignature(array ? materials[i] : materials, object); }
+      catch { signature = null; }
+      sawAny = true;
+      if (visit(signature) === false) {
+        valid = false;
+        return;
       }
-      visit(signature);
     }
+    // Geometry-only leaves also participate in a full residency check.
+    if (ready && !ready(object)) valid = false;
   });
-};
+  return valid && sawAny;
+}
 
 /** Mark every program signature under `root` as linked. Call only after the root's compile
  * resolved — marking early would let a sibling boundary skip its pacing on programs the
@@ -457,14 +467,8 @@ export function noteCanonicalProgramsLinked(root) {
 
 /** True when every (material, object) leaf under `root` resolves a signature that a prior
  * authored compile already linked. Unexpressed axes retain ordinary pacing. */
-export function canonicalProgramsLinked(root) {
-  let all = true;
-  let sawAny = false;
-  visitRootMaterialSignatures(root, (signature) => {
-    if (!signature || !linkedSignatures.has(signature)) { all = false; return; }
-    sawAny = true;
-  });
-  return all && sawAny;
+export function canonicalProgramsLinked(root, ready = null) {
+  return visitRootMaterialSignatures(root, signature => !!signature && linkedSignatures.has(signature), ready);
 }
 
 // ---------------------------------------------------------------------------
