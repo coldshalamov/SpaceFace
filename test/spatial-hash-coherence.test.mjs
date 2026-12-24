@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   buildStepSpatialQuery,
+  syncStepSpatialQuery,
   flushStepSpatialCounters,
   queryStepCandidates,
   recordStepSpatialSpawn,
@@ -41,6 +42,31 @@ function publish(state, statics) {
 function q(state, x, z, r, out = []) {
   return queryStepCandidates(state, { x, z }, r, out, STEP_MASK.ENTITIES | STEP_MASK.FOOTPRINT);
 }
+
+test('a physical effect reaches extended skins after ordinary sensors, a refit and a teleport', () => {
+  const giant = body(8, 700, 0), near = body(2, 60, 0), plain = body(5, 3, 0);
+  giant.physicsBody = { radius: 700 };
+  near.physicsBody = { radius: 61 };
+  const state = stateFor([giant, near, plain]);
+  Object.assign(state.entityIndex, { _numericSpatialIds: true, _sourceList: state.entityList,
+    _sourceLength: state.entityList.length, movables: state.entityList, spatialPassive: [] });
+  buildStepSpatialQuery(state, (world, admit) => {
+    for (const e of world.entityList) admit(e, e.pos.x, e.pos.z);
+  });
+  const seen = () => queryStepCandidates(state, { x: 0, z: 0 }, 0, [],
+    STEP_MASK.ENTITIES | STEP_MASK.COLLISION_FOOTPRINT).map(e => e.id);
+  assert.deepEqual(ids(q(state, 0, 0, 0)), [5]);
+  assert.deepEqual(seen(), [2, 5, 8]);
+  assert.deepEqual(ids(q(state, 0, 0, 0)), [5]);
+  near.physicsBody.radius = 4;
+  giant.pos.x = -630;
+  syncStepSpatialQuery(state);
+  assert.deepEqual(seen(), [5, 8]);
+  giant.physicsBody.radius = 6;
+  plain.physicsBody = { radius: 50 };
+  syncStepSpatialQuery(state);
+  assert.deepEqual(seen(), [5]);
+});
 
 test('step grid sees a static-layer replacement even when the dynamic owner never moved', () => {
   const ship = body(1, 0, 0);

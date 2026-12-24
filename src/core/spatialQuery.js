@@ -26,13 +26,14 @@ function createLayer() {
     grid: createCsrGrid(), rows: [], exceptions: [], relocated: [], exceptional: new Uint8Array(0),
     x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0),
     originX: 0, originZ: 0, maxRadius: 0, maxBodyRadius: 0, displacement: 0,
-    count: 0, rebuild: false, gridBuilds: 0,
+    count: 0, rebuild: false, gridBuilds: 0, skinsPending: false, deferSkins: false,
   };
 }
 
 function resetBounds(layer) {
   layer.exceptions.length = 0;
   layer.maxRadius = layer.maxBodyRadius = layer.displacement = 0;
+  layer.skinsPending = layer.deferSkins;
 }
 
 function hasFinitePose(pos) {
@@ -54,8 +55,9 @@ function outerRadius(body, radius) {
 // binning and the appropriate radius. A teleport or a giant station must not
 // turn every local gather into a sector walk, so visit those rows separately.
 function boundRow(layer, row, body, displacement) {
-  const radius = Number.isFinite(body.radius) && body.radius > 0 ? body.radius : 0;
-  const outer = outerRadius(body, radius);
+  const authored = body.radius;
+  const radius = Number.isFinite(authored) && authored > 0 ? authored : 0;
+  const outer = layer.skinsPending ? radius : outerRadius(body, radius);
   const size = layer.grid.cellSize;
   if (displacement > size || outer > size ||
       Math.abs(layer.x[row]) > CSR_COORD_LIMIT || Math.abs(layer.z[row]) > CSR_COORD_LIMIT) {
@@ -67,6 +69,24 @@ function boundRow(layer, row, body, displacement) {
   if (displacement > layer.displacement) layer.displacement = displacement;
   if (outer > layer.maxBodyRadius) layer.maxBodyRadius = outer;
   if (radius > layer.maxRadius && isSweepCollider(body)) layer.maxRadius = radius;
+}
+
+// Ordinary motion, weapons and sensors need only the authored radius. Fit
+// physical skins once on demand for powers and effects, after any refit.
+// Only reconciled numeric lanes defer this work. Mixed-id ties preserve the
+// original exception order, and resident cover is fitted once at publication.
+function fitPhysicalSkins(layer) {
+  const { rows, exceptional, exceptions, grid } = layer;
+  for (let i = 0; i < rows.length; i++) {
+    if (exceptional[i]) continue;
+    const radius = rows[i].physicsBody?.radius;
+    if (!Number.isFinite(radius) || radius <= layer.maxBodyRadius) continue;
+    if (radius > grid.cellSize) {
+      exceptional[i] = 1;
+      exceptions.push(i);
+    } else layer.maxBodyRadius = radius;
+  }
+  layer.skinsPending = false;
 }
 
 function includeRelocatedRows(layer) {
@@ -201,8 +221,10 @@ function buildGrid(state, snapshotMovers) {
     query.counts = { builds: 0, rebuilds: 0, coverRebuilds: 0, refits: 0, queries: 0, candidates: 0 };
     query.byListPosition = (a, b) => entityListPosition(query.source, a) - entityListPosition(query.source, b);
     query.byLayer = (a, b) => query.cover.members.has(a) - query.cover.members.has(b) || compareBodies(a, b);
+    // Only the reconciled, disjoint mover/shot/passive lanes take this path.
+    // A foreign or incomplete roster goes through binLayer's cover check.
     query.admitPose = (body, x, z) => {
-      if (Number.isFinite(x) && Number.isFinite(z) && !query.cover.members.has(body)) {
+      if (Number.isFinite(x) && Number.isFinite(z)) {
         binBody(body.type === 'projectile' ? query.shots : query, body, x, z);
       }
     };
@@ -227,6 +249,7 @@ function buildGrid(state, snapshotMovers) {
       && index._sourceList === query.source && index._sourceLength === query.source.length
       && index.movables.length + index.spatialPassive.length + query.cover.members.size
         + projectileStoreFor(state).boundCount === query.source.length) {
+    query.deferSkins = query.shots.deferSkins = true;
     beginBins(query, origin, true);
     beginBins(query.shots, origin, true);
     snapshotMovers(state, query.admitPose);
@@ -236,6 +259,7 @@ function buildGrid(state, snapshotMovers) {
     finishBins(query);
     finishBins(query.shots);
   } else {
+    query.deferSkins = query.shots.deferSkins = false;
     binLayer(query, query.source, origin, query.cover.members);
     if (snapshotMovers) snapshotMovers(state);
   }
@@ -343,12 +367,13 @@ function refitBounds(query, stepS) {
   resetBounds(query);
   const { rows, x, z, originX, originZ } = query;
   for (let row = 0; row < rows.length; row++) {
-    const body = rows[row];
-    if (body.alive === false || !body.pos) continue;
-    const dx = body.pos.x - originX - x[row], dz = body.pos.z - originZ - z[row];
+    const body = rows[row], pos = body.pos;
+    if (body.alive === false || !pos) continue;
+    const dx = pos.x - originX - x[row], dz = pos.z - originZ - z[row];
     let displacement = Math.max(Math.abs(dx), Math.abs(dz));
-    if (stepS && body.vel && body.type !== 'projectile') {
-      displacement += stepS * Math.max(Math.abs(body.vel.x || 0), Math.abs(body.vel.z || 0));
+    const vel = stepS && body.vel;
+    if (vel && body.type !== 'projectile') {
+      displacement += stepS * Math.max(Math.abs(vel.x || 0), Math.abs(vel.z || 0));
     }
     boundRow(query, row, body, displacement);
   }
@@ -402,26 +427,32 @@ function orderBodies(out, slots) {
 
 function appendCandidate(body, dressing, request, out) {
   const { mask, x, z, radius, stepS } = request;
-  if (body.alive === false || !body.pos || ((mask & SOLID) && !isSweepCollider(body))) return;
+  const pos = body.pos;
+  if (body.alive === false || !pos || ((mask & SOLID) && !isSweepCollider(body))) return;
   if ((mask & COLLIDABLE) && (!body.alive || !body.collides)) return;
-  const type = body.type;
-  if ((mask & EXCLUDE_BOLTS) && type === 'projectile' && isPlainBoundBullet(body)) return;
-  const group = dressing ? DRESSING : type === 'ship' || type === 'drone' ? CRAFT
-    : type === 'asteroid' || type === 'wreck' ? MASS : OTHER;
-  if (!(mask & group)) return;
+  if (dressing) {
+    if (!(mask & DRESSING)) return;
+  } else if ((mask & ENTITIES) !== ENTITIES) {
+    const type = body.type;
+    const group = type === 'ship' || type === 'drone' ? CRAFT
+      : type === 'asteroid' || type === 'wreck' ? MASS : OTHER;
+    if (!(mask & group)) return;
+  }
   const reach = radius + (mask & COLLISION_RADIUS ? outerRadius(body, body.radius || 0)
     : (mask & (SOLID | FOOTPRINT)) ? body.radius || 0 : 0);
   if (request.box) {
-    const travelX = stepS && body.vel ? Math.abs(body.vel.x || 0) * stepS : 0;
-    const travelZ = stepS && body.vel ? Math.abs(body.vel.z || 0) * stepS : 0;
-    const px = body.pos.x;
+    const vel = stepS && body.vel;
+    const travelX = vel ? Math.abs(vel.x || 0) * stepS : 0;
+    const px = pos.x;
     if (px < request.left - reach - travelX || px > request.right + reach + travelX) return;
-    const pz = body.pos.z;
+    const travelZ = vel ? Math.abs(vel.z || 0) * stepS : 0;
+    const pz = pos.z;
     if (pz < request.top - reach - travelZ || pz > request.bottom + reach + travelZ) return;
   } else {
-    const dx = body.pos.x - x, dz = body.pos.z - z;
+    const dx = pos.x - x, dz = pos.z - z;
     if (!(dx * dx + dz * dz <= reach * reach)) return;
   }
+  if ((mask & EXCLUDE_BOLTS) && body.type === 'projectile' && isPlainBoundBullet(body)) return;
   out.push(body);
 }
 
@@ -429,6 +460,7 @@ function gatherLayer(query, layer, request, out) {
   if (!layer.rows.length) return;
   const { grid, rows, hits, exceptions, exceptional, originX, originZ } = layer;
   const { mask, radius, left, right, top, bottom } = request;
+  if ((mask & COLLISION_RADIUS) && layer.skinsPending) fitPhysicalSkins(layer);
   const pad = radius + layer.displacement +
     (mask & SOLID ? layer.maxRadius : mask & FOOTPRINT ? layer.maxBodyRadius : 0);
   const count = grid.queryBounds(left - originX - pad, top - originZ - pad,
