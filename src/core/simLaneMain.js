@@ -32,7 +32,7 @@ import {
   configureDomainMirroring,
   createDomainMirroringProfile,
   DOMAIN_MIRROR_KEYS,
-} from '../sim/runtime/simReadModel.js';
+} from '../sim/runtime/simFacade.js';
 import {
   createSimCommandRing,
   pushLaneCommand,

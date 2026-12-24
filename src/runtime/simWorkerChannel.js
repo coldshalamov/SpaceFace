@@ -2,7 +2,7 @@
 import { runtimeAssetUrl, freshWorkerUrl, runtimeWorkerUrl } from '../core/runtimeWorkerUrls.js';
 import { compilePhysicsAsset, PHYSICS_ASSETS, PHYSICS_BUILD } from '../core/physicsModules.js';
 import { writeBootMark } from '../core/loadSession.js';
-import { stageRunProjection } from '../sim/runtime/simReadModel.js';
+import { stageRunProjection } from '../sim/runtime/simFacade.js';
 import { createRenderTable } from '../core/renderTable.js';
 import { createSimEventRingBuffer } from '../core/simEventRing.js';
 

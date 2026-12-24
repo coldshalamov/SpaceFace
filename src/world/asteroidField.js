@@ -1,7 +1,10 @@
 import { finite } from '../core/math.js';
 import { recordNativeFieldLife, recordFieldPromotion } from './fieldRockIdentity.js';
 export { fieldRockPresentationLife, nativeFieldRockLife, promotedFieldRockSourceLife, isPromotedFieldRock } from './fieldRockIdentity.js';
-import { CELL_KEY_OFFSET, CELL_KEY_STRIDE, queryGridDisc, queryGridDiscSteps } from './fieldGridDisc.js';
+import {
+  CELL_KEY_OFFSET, CELL_KEY_STRIDE, ASTEROID_FIELD_CELL, asteroidCellKey,
+  queryGridDisc, queryGridDiscSteps,
+} from './fieldGridDisc.js';
 import { entityListPosition } from '../core/entityQuery.js';
 // Compact asteroid field. Dormant rocks are not GameState combat entities.
 // Promote into entityList for mine / ram / tether, NPC mining picks, and a
@@ -29,7 +32,7 @@ export const ASTEROID_FIELD_SCHEMA = 'spaceface.asteroidField.v1';
 // the remaining intersections to the next covering sweep.
 export const PROJECTILE_FIELD_PROMOTION_LIMIT = 8;
 const fieldCollisionBounds = new WeakMap();
-export const ASTEROID_FIELD_CELL = 220;
+export { ASTEROID_FIELD_CELL };
 const CANONICAL_OPTIC_STRUCTURES = new Set(OPTIC_STRUCTURES.map(spec => spec.id));
 
 export function ensureAsteroidField(state) {
@@ -87,14 +90,9 @@ export function shouldKeepLiveAsteroid(options = {}) {
   return false;
 }
 
-function cellKey(x, z) {
-  return (Math.floor(x / ASTEROID_FIELD_CELL) + CELL_KEY_OFFSET) * CELL_KEY_STRIDE
-    + (Math.floor(z / ASTEROID_FIELD_CELL) + CELL_KEY_OFFSET);
-}
-
 function gridAdd(field, rec) {
   noteFieldCollisionRadius(field, rec);
-  const key = cellKey(finite(rec.pos && rec.pos.x), finite(rec.pos && rec.pos.z));
+  const key = asteroidCellKey(finite(rec.pos && rec.pos.x), finite(rec.pos && rec.pos.z));
   rec._cell = key;
   let bucket = field.grid.get(key);
   if (!bucket) {
@@ -246,7 +244,7 @@ export function applyAsteroidFieldPresentationDelta(state, upserts = [], removal
       field.rocks.push(row);
     }
     const x = finite(update.x), z = finite(update.z);
-    const nextCell = cellKey(x, z);
+    const nextCell = asteroidCellKey(x, z);
     const changedCell = row._cell !== nextCell;
     if (changedCell) gridRemove(field, row);
     row.fieldRockLife = Number.isSafeInteger(update.fieldRockLife) && update.fieldRockLife > 0

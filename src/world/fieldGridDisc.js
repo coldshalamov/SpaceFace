@@ -2,6 +2,12 @@
 // room for +/- 1,048,576 cells, well beyond the authored world.
 export const CELL_KEY_OFFSET = 1048576;
 export const CELL_KEY_STRIDE = CELL_KEY_OFFSET * 2;
+export const ASTEROID_FIELD_CELL = 220;
+
+export function asteroidCellKey(x, z) {
+  return (Math.floor(x / ASTEROID_FIELD_CELL) + CELL_KEY_OFFSET) * CELL_KEY_STRIDE
+    + (Math.floor(z / ASTEROID_FIELD_CELL) + CELL_KEY_OFFSET);
+}
 
 // The synchronous collision path borrows this scratch. A suspended streaming
 // query owns its bounds and keys so it can resume after any number of shots.

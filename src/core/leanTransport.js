@@ -31,7 +31,7 @@ import { EVENT_KIND } from './simEventRing.js';
 import { RENDER_ROW, RENDER_ROW_STRIDE } from './renderTable.js';
 import { LEAN_RECORD, restoreLeanPayload } from './simGameplayFactChannel.js';
 import { PRESENTATION_JOURNAL_KINDS } from './presentationJournal.js';
-import { applyFacadeHotFields } from '../sim/runtime/simReadModel.js';
+import { applyFacadeHotFields } from '../sim/runtime/simFacade.js';
 
 /** Wall budget per presented frame for the ring drain (ms) when no tick is waiting to be heard. */
 export const LEAN_FRAME_BUDGET_MS = 0.3;
