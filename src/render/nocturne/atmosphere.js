@@ -232,7 +232,9 @@ const FRAGMENT = /* glsl */`
         if (spot == 0.0) return vec3(0.0);
       }
       // Preserve the 12 WU lamp core and order of the attenuation factors.
-      attenuation = fade * fade * pow(max(d2, 144.0), -0.5 * uLightShape[j].y);
+      float core = max(d2, 144.0);
+      float decay = uLightShape[j].y;
+      attenuation = fade * fade * (decay == 2.0 ? 1.0 / core : pow(core, -0.5 * decay));
       attenuation *= spot;
     }
     // The shadowed spot is always pinned in slot zero. Only its surviving
@@ -240,11 +242,29 @@ const FRAGMENT = /* glsl */`
     if (j == 0 && uShadowLight == 0) attenuation *= shadowVisibility(p);
     return uLightColor[j].rgb * (uLightColor[j].a * attenuation * phaseHG(dot(L, -viewDirection), g));
   }
-  vec3 illumination(vec3 p, vec3 viewDirection, float g) {
+  // Reject a finite light once for the entire visible ray segment. Use
+  // the nearest point, including both caps, with slack for world-space
+  // rounding. The original per-sample fade still owns the cutoff.
+  int lightsAlongRay(vec3 ro, vec3 rd, float enter, float leave) {
+    int mask = 0;
+    for (int j = 0; j < ${NOCTURNE_SCATTER_LIGHT_CAP}; ++j) {
+      if (j >= uLightCount) break;
+      vec3 v = uLightPosition[j].xyz - ro;
+      float range = uLightShape[j].x;
+      if (range > 0.0 && uLightPosition[j].w < 1.5) {
+        vec3 nearest = v - rd * clamp(dot(v, rd), enter, leave);
+        float pad = 0.01 + 0.00001 * (max(max(abs(ro.x), abs(ro.y)), abs(ro.z)) + leave);
+        if (dot(nearest, nearest) > (range + pad) * (range + pad)) continue;
+      }
+      mask |= 1 << j;
+    }
+    return mask;
+  }
+  vec3 illumination(int mask, vec3 p, vec3 viewDirection, float g) {
     vec3 light = vec3(0.0);
     // Constant indices let ANGLE reuse uniform-only light terms across the march.
     ${Array.from({ length: NOCTURNE_SCATTER_LIGHT_CAP }, (_, j) =>
-      `if (uLightCount > ${j}) light += scatterLight(${j}, p, viewDirection, g);`
+      `if ((mask & ${1 << j}) != 0) light += scatterLight(${j}, p, viewDirection, g);`
     ).join('\n    ')}
     return light;
   }
@@ -274,19 +294,24 @@ const FRAGMENT = /* glsl */`
       outScatter = vec4(0.0, 0.0, 0.0, 1.0);
       return;
     }
+    int lights = lightsAlongRay(ro, rd, enter, leave);
     float stepSize = (leave - enter) / float(uSteps);
     // Spatially scrambled, deterministic eight-frame sequence. History is invalidated on source
     // changes; the jitter does not mutate simulation RNG or require noise textures.
     float jitter = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + uFrame * 0.61803398875);
     vec3 scattering = vec3(0.0);
     float transmittance = 1.0, weightedDistance = 0.0, totalWeight = 0.0;
+    bool oneMedium = uMediumCount == 1;
     for (int s = 0; s < ${MAX_STEPS}; s++) {
       if (s >= uSteps || transmittance < 0.008) break;
       float distance = enter + (float(s) + jitter) * stepSize;
       vec3 p = ro + rd * distance;
-      float dust = 0.6 + 0.4 * sin(p.x * 0.093 + sin(p.z * 0.051)) * sin(p.y * 0.077 + p.z * 0.043);
-      float extinction = 0.0, g = 0.0;
-      vec3 albedo = vec3(0.0);
+      float dust = 1.0;
+      if (!oneMedium || uMediumRadii[0].w > 0.0) {
+        dust = 0.6 + 0.4 * sin(p.x * 0.093 + sin(p.z * 0.051)) * sin(p.y * 0.077 + p.z * 0.043);
+      }
+      float extinction = 0.0;
+      vec4 pigment = vec4(0.0);
       for (int i = 0; i < ${NOCTURNE_MEDIA_CAP}; i++) {
         if (i >= uMediumCount) break;
         vec3 normalized = (p - uMediumCenter[i].xyz) / uMediumRadii[i].xyz;
@@ -295,15 +320,16 @@ const FRAGMENT = /* glsl */`
         float noise = mix(1.0, dust, uMediumRadii[i].w);
         float density = uMediumCenter[i].w * envelope * noise;
         extinction += density;
-        albedo += uMediumAlbedo[i].rgb * density;
-        g += uMediumAlbedo[i].a * density;
+        if (!oneMedium && lights != 0) pigment += uMediumAlbedo[i] * density;
       }
       if (extinction <= 0.0000001) continue;
-      albedo /= extinction;
-      g /= extinction;
       float stepTransmittance = exp(-extinction * stepSize);
       float weight = transmittance * (1.0 - stepTransmittance);
-      scattering += illumination(p, rd, g) * albedo * weight;
+      // Empty light sets still absorb and accumulate depth for reprojection.
+      if (lights != 0) {
+        vec4 medium = oneMedium ? uMediumAlbedo[0] : pigment / extinction;
+        scattering += illumination(lights, p, rd, medium.a) * medium.rgb * weight;
+      }
       weightedDistance += distance * weight;
       totalWeight += weight;
       transmittance *= stepTransmittance;
@@ -315,17 +341,20 @@ const FRAGMENT = /* glsl */`
       vec4 projected = uPreviousViewProjection * vec4(representative, 1.0);
       vec2 uv = projected.xy / max(projected.w, 0.000001) * 0.5 + 0.5;
       if (projected.w > 0.0 && all(greaterThan(uv, vec2(0.002))) && all(lessThan(uv, vec2(0.998)))) {
-        vec2 previous = texture(tHistoryDepth, uv).rg;
+        vec2 previous = textureLod(tHistoryDepth, uv, 0.0).rg;
         float previousDepth = exp2(previous.x) - 1.0;
         float expectedDepth = max(0.0, -(uPreviousView * vec4(surface, 1.0)).z);
         bool matchingSky = sky == (previous.y > 0.5);
-        float valid = matchingSky && (sky || abs(previousDepth - expectedDepth) < max(1.0, expectedDepth * 0.025)) ? 1.0 : 0.0;
-        vec4 old = texture(tHistory, uv);
+        if (!matchingSky || (!sky && abs(previousDepth - expectedDepth) >= max(1.0, expectedDepth * 0.025))) {
+          outScatter = result;
+          return;
+        }
+        vec4 old = textureLod(tHistory, uv, 0.0);
         // Radiance/transmittance clamp limits stale illumination at disocclusion boundaries even
         // when a thin occluder is below the depth-history resolution.
         old.rgb = clamp(old.rgb, scattering * 0.6, scattering * 1.4 + vec3(0.00005));
         old.a = clamp(old.a, transmittance - 0.04, transmittance + 0.04);
-        result = mix(result, old, uHistory * valid);
+        result = mix(result, old, uHistory);
       }
     }
     outScatter = result;
