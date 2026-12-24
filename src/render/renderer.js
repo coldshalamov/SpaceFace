@@ -456,7 +456,6 @@ import {
   bindEnvironmentToStandardMaterialsSteps,
   collectFirstFlightEffectRoots,
   collectInstancePoolCompileRoots,
-  collectInstancePoolCompileRootsAndSubjectsSteps,
 } from './residencyManager.js';
 import {
   collectOpeningEffectSubjects,
@@ -1058,6 +1057,45 @@ async function driveOpeningPicture(owner, publish, assertOwnerCurrent) {
       closeCookStepsIter(steps);
     }
   }
+}
+
+// Late rock decodes change leaf materials and the chunks that instance them.
+// The asteroid registry includes dormant draws and both sides of a resize.
+// A hull or station pool elsewhere in the scene has no rock state to refresh.
+function rockDecodeAdmission(owner, scene) {
+  const { state, renderer } = owner;
+  const active = () => !!owner._meshes && owner.scene === scene && owner.renderer === renderer
+    && owner.state === state && !owner._contextLost;
+  const pause = createSlicedYield(yieldToBrowser, { sliceMs: OPENING_CENSUS_SLICE_MS });
+  async function compile(roots) {
+    if (typeof state.render?.compileObjectPipelines !== 'function') return;
+    for (const root of roots) {
+      if (!active()) return;
+      try {
+        observePipelineAdmission(state.render.compileObjectPipelines(root, { explicit: true }));
+      } catch (_) { /* a refused optional warm leaves normal admission armed */ }
+      // Outside loading let the render loop service each admission before the next.
+      if (state.mode !== 'loading' || pause.due()) await pause(true);
+    }
+  }
+  async function compilePools(shadowRoots, stagingName, commonOnly = false) {
+    if (!active()) return;
+    // The common atlas replaces only the five variant materials. The family
+    // warm builds the complete leaf group including keyed ores and details.
+    const chunks = collectAsteroidInstancePoolRoots(owner._asteroidInstancePool)
+      .filter(mesh => !commonOnly || mesh.userData.asteroidInstanceVariant != null);
+    await compile(chunks);
+    // Outside flight the color admission doesn't link the depth variant.
+    if (!active() || !owner._shadowDepthEnabled() || !(chunks.length || shadowRoots.length)) return;
+    await driveCompileShadowDepthPipelines({
+      state, renderer, isActive: active,
+      light: owner._shadowDepthLight(), camera: owner.cam?.obj,
+      subjects: shadowRoots.concat(chunks), forceEnable: true, shadowsActive: true,
+      THREE, captureObjectHome, restoreObjectHome, lightingScene: scene,
+      lightSigFor: () => owner._depthCollectLightSig(scene), stagingName,
+    }, yieldToBrowser);
+  }
+  return { active, pause, compile, compilePools };
 }
 
 function openingSubmissionCamera(camera) {
@@ -8106,164 +8144,38 @@ export const render = {
     this.creatureSkinLibraryReady = preloadCreatureSkinLibrary(renderer);
     // Planet-site relief tiles decode only when a site needs them; other modes pay no catalog cost.
     this.planetDetailLibraryReady = preloadPlanetDetailLibrary(renderer, { onDemand: true });
-    // The opening only waits 4 s for these maps (prepareOpeningGpuResources races them against a
-    // timeout), and the onboarding rescue rock spawns the moment flight starts. On a slow decode
-    // that rock used to publish the bare white material and keep it for the session. When the
-    // library lands, every rock that went out bare is re-skinned in place.
-    if (this.rockSurfaceLibraryReady && typeof this.rockSurfaceLibraryReady.then === 'function') {
-      const liveScene = scene;
-      this.rockSurfaceLibraryReady.then(async () => {
-        // A torn-down renderer has no mesh map and a different scene; do nothing then.
-        if (!this._meshes || this.scene !== liveScene) return;
-        // Re-checked at each leg boundary: a dispose mid-continuation would
-        // otherwise keep paying censuses and compiles against the dead scene.
-        const stillLive = () => !!(this._meshes && this.scene === liveScene);
-        let count = 0;
-        // The reskin + compile work below used to run inside one microtask — a
-        // decode resolving mid-flight paid every walk and per-root compile in a
-        // single frame. Each leg now yields to the browser on the same cadence
-        // the paced drains use, so its cost lands across a few frames instead.
-        let reskinVisited = 0;
-        // Prewarm roots first: the interned PBR materials they swap to are the
-        // same set the live reskin below assigns — linking them before any live
-        // mesh holds them means no presented frame inside this continuation
-        // draws a rock whose material never compiled.
-        for (const root of this._rosterPrewarmRoots || []) {
-          count += upgradeBareRockMaterials(root);
-          if (++reskinVisited % 32 === 0) await yieldToBrowser();
-        }
-        if (!stillLive()) return;
-        if (count > 0
-            && state && state.render && typeof state.render.compileObjectPipelines === 'function') {
-          for (const root of this._rosterPrewarmRoots || []) {
-            try { state.render.compileObjectPipelines(root, { explicit: true }); } catch (_) { /* best effort */ }
-            await yieldToBrowser();
-          }
-        }
-        if (!stillLive()) return;
-        const reskinnedLive = [];
-        for (const mesh of this._meshes.values()) {
-          const swapped = upgradeBareRockMaterials(mesh);
-          count += swapped;
-          if (swapped > 0) reskinnedLive.push(mesh);
-          if (++reskinVisited % 32 === 0) await yieldToBrowser();
-        }
-        if (!stillLive()) return;
-        parallaxLayers.seatReadyRockSurfaceTextures();
-        if (state && state.render && typeof state.render.compileObjectPipelines === 'function') {
-          for (const group of parallaxLayers.activeGroups()) {
-            try { state.render.compileObjectPipelines(group, { explicit: true }); } catch (_) { /* best effort */ }
-            await yieldToBrowser();
-          }
-        }
-        if (!stillLive()) return;
-        // Pool chunks warmed while leaves were bare bind the bare material; empty buckets may
-        // rebind to the real leaf pair so the first registration matches.
-        try {
-          warmAsteroidInstanceVariants(this._asteroidInstancePool,
-            [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant)));
-        } catch (_) { /* pool warm is best-effort */ }
-        // Re-skin swapped material objects — the new PBR materials have never compiled. Behind
-        // the shell this is a batch compile; in flight it is the same admission a cold draw
-        // would have paid, just earlier and deduped.
-        if (count > 0
-            && state && state.render && typeof state.render.compileObjectPipelines === 'function') {
-          if (!stillLive()) return;
-          // Prewarm-only reskins compile above; live roots that swapped under
-          // this continuation still hold the interned materials — link them too
-          // so the compile gate covers the whole swapped set.
-          for (const root of reskinnedLive) {
-            try { state.render.compileObjectPipelines(root, { explicit: true }); } catch (_) { /* best effort */ }
-            await yieldToBrowser();
-          }
-          // warmAsteroidInstanceVariants rebound pool chunks onto the PBR leaf materials — the
-          // instanced depth variant is a different program from the leaf exemplar's plain-mesh
-          // one, so a pool chunk rebound after the cook's depth pass still links cold on the
-          // first shadow refresh (the +48 s Asteroid_* depth residual). Recompile the pool
-          // roots' color+depth on the same admission.
-          let poolCompileRoots = null;
-          try {
-            if (typeof collectInstancePoolCompileRootsAndSubjectsSteps === 'function') {
-              // The ~21k-node pool census rides the chunked twin under the
-              // same yield cadence — the sync walk used to pay it twice in this
-              // microtask alone (recompile loop + depth-subject list below).
-              const censusIter = collectInstancePoolCompileRootsAndSubjectsSteps(liveScene, 256);
-              for (;;) {
-                let censusStep;
-                try {
-                  censusStep = censusIter.next();
-                } catch (driveError) {
-                  closeCookStepsIter(censusIter);
-                  noteLaneFault(typeof state !== 'undefined' ? state : this?.state, 'poolCompileCensus');
-                  laneWarn(typeof state !== 'undefined' ? state : this?.state, 'poolCompileCensus', '[render] pool compile census drive failed; running the sync twin', driveError);
-                  poolCompileRoots = runCookSyncTwin('pool compile census',
-                    () => collectInstancePoolCompileRoots(liveScene), []);
-                  break;
-                }
-                if (censusStep.done) {
-                  poolCompileRoots = censusStep.value ? censusStep.value.roots : [];
-                  break;
-                }
-                if (!stillLive()) return;
-                await yieldToBrowser();
-              }
-            } else {
-              poolCompileRoots = collectInstancePoolCompileRoots(liveScene);
-            }
-            for (const poolRoot of poolCompileRoots) {
-              try { state.render.compileObjectPipelines(poolRoot, { explicit: true }); } catch (_) { /* best effort */ }
-              await yieldToBrowser();
-            }
-          } catch (_) { /* pool recompile is best-effort */ }
-          // The color recompile above routes through compileObjectPipelines, whose depth arm
-          // (admitFlightShadowDepth) no-ops outside flight — so a reskin that lands after the
-          // cook's scene-wide depth pass re-skins materials whose PBR depth variant was never
-          // linked, and the first live shadow draw pays it (the Asteroid_313 mapUv NOVEL). One
-          // batched pass over the prewarm + pool roots links those variants in any mode.
-          try {
-            if (!stillLive()) return;
-            // Parked (detached) roots included: compileShadowDepthPipelines handles
-            // off-graph subjects through captureObjectHome/restoreObjectHome, and a
-            // reskin landing post-park would otherwise leave their PBR depth variants
-            // cold for the first live shadow draw.
-            const depthSubjects = (this._rosterPrewarmRoots || [])
-              .concat(poolCompileRoots || collectInstancePoolCompileRoots(liveScene))
-              .filter((root) => root);
-            if (depthSubjects.length > 0) {
-              await driveCompileShadowDepthPipelines({
-                state: this.state,
-                renderer,
-                light: this._shadowDepthLight(),
-                camera: this.cam && this.cam.obj,
-                subjects: depthSubjects,
-                forceEnable: this._shadowDepthEnabled(),
-                shadowsActive: this._shadowDepthEnabled(),
-                THREE,
-                captureObjectHome,
-                restoreObjectHome,
-                lightingScene: this.scene,
-                lightSigFor: () => this._depthCollectLightSig(this.scene),
-                stagingName: 'SF_RockReskinShadowDepth',
-              }, yieldToBrowser);
-            }
-          } catch (_) { /* depth recompile is best-effort */ }
-        }
-        if (count > 0) console.info(`[render] rock surface library ready; re-skinned ${count} bare rock mesh(es)`);
-      }).catch(() => {});
-    }
-    // The generated rock families (metallic/crystalline/exotic) have the same decode race
-    // without a reskin seam: the opening warm mints the leaf/pool matrix with whatever the
-    // family library has decoded by then, and a decode landing afterwards leaves every
-    // generated-family program — leaf mesh, keyed pool bucket, and shadow-depth variant —
-    // cold for the first live rock of that kind (the in-flight Asteroid_* links). Rebuild
-    // the matrix once the library lands and run the same paced color+depth compile; the
-    // specimen registry dedupes anything the opening already covered, so an early decode
-    // makes this a cheap no-op.
-    if (this.rockFamilyLibraryReady && typeof this.rockFamilyLibraryReady.then === 'function') {
-      const liveScene = scene;
-      this.rockFamilyLibraryReady.then(() => this._runRockFamilyDecodeRewarm(liveScene))
-        .catch(() => {});
-    }
+    // Decode can finish after the opening deadline. Swap and link the shared
+    // prewarm materials first, then repair any rocks already on screen.
+    this.rockSurfaceLibraryReady.then(async () => {
+      const warm = rockDecodeAdmission(this, scene);
+      if (!warm.active()) return;
+      const prewarm = [];
+      for (const root of this._rosterPrewarmRoots || []) {
+        if (upgradeBareRockMaterials(root) > 0) prewarm.push(root);
+        if (warm.pause.due()) await warm.pause(true);
+        if (!warm.active()) return;
+      }
+      await warm.compile(prewarm);
+      if (!warm.active()) return;
+      const live = [];
+      for (const mesh of this._meshes.values()) {
+        const swapped = upgradeBareRockMaterials(mesh);
+        if (swapped > 0) live.push(mesh);
+        if (warm.pause.due()) await warm.pause(true);
+        if (!warm.active()) return;
+      }
+      parallaxLayers.seatReadyRockSurfaceTextures();
+      await warm.compile(parallaxLayers.activeGroups());
+      if (!warm.active()) return;
+      try {
+        warmAsteroidInstanceVariants(this._asteroidInstancePool,
+          [0, 1, 2, 3, 4].map((variant) => asteroidLeafResources('ast_common_rock', variant)));
+      } catch (_) { /* pool warm is best-effort */ }
+      if (!prewarm.length && !live.length) return;
+      await warm.compile(live);
+      await warm.compilePools(prewarm, 'SF_RockReskinShadowDepth', true);
+    }).catch(() => {});
+    this.rockFamilyLibraryReady.then(() => this._runRockFamilyDecodeRewarm(scene)).catch(() => {});
     this._sectorPaletteRig = createSectorPaletteRig(scene, ambient, key, rim, fill, hemisphere);
     this._sectorPaletteRig.palette = corePalette;
     this._sectorPost = null;           // authored per-sector grade; see setSectorPostProfile
@@ -20763,85 +20675,41 @@ export const render = {
     return syncAuthoredInstancePools(this.scene, options);
   },
 
-  // One paced color+depth recompile of the whole asteroid material matrix after the rock
-  // family library lands. Mirrors the bare-rock reskin legs: the rebuilt leaf group is a
-  // compile-only pin (its materials stay interned), the keyed pool buckets rebind to the
-  // decoded (geometry, material) pairs, and the depth pass covers the shadow variants the
-  // color admission's flight-gated arm cannot reach outside flight.
+  // Family maps can also finish after a rock shipped with its procedural tint.
+  // Link the repaired meshes and the exact generated family before retiring
+  // the temporary leaf group. Its materials remain interned.
   async _runRockFamilyDecodeRewarm(liveScene) {
-    const state = this.state;
-    if (!this._meshes || this.scene !== liveScene) return;
-    const stillLive = () => !!(this._meshes && this.scene === liveScene);
-    const compile = state && state.render && state.render.compileObjectPipelines;
-    if (typeof compile !== 'function') return;
-    // A rock built before the family maps decoded keeps the procedural tint/noise material: a
-    // flatter surface AND a program this warm group never links (the group builds after decode).
-    // Re-skin live and prewarm roots onto the decoded family here, paced like the other reskin
-    // legs, so the first live draw is the family program and already compiled.
-    const familyReskinnedRoots = [];
-    let familyReskinVisited = 0;
-    try {
-      for (const mesh of this._meshes.values()) {
-        if (!stillLive()) return;
-        if (upgradeFamilylessRockMaterials(mesh) > 0) familyReskinnedRoots.push(mesh);
-        if (++familyReskinVisited % 32 === 0) await yieldToBrowser();
+    const warm = rockDecodeAdmission(this, liveScene);
+    if (!warm.active() || typeof this.state.render?.compileObjectPipelines !== 'function') return;
+    const changed = [];
+    for (const roots of [this._meshes.values(), this._rosterPrewarmRoots || []]) {
+      for (const mesh of roots) {
+        try {
+          if (upgradeFamilylessRockMaterials(mesh) > 0) changed.push(mesh);
+        } catch (_) { /* a failed reskin must not strand the other families */ }
+        if (warm.pause.due()) await warm.pause(true);
+        if (!warm.active()) return;
       }
-      for (const root of this._rosterPrewarmRoots || []) {
-        if (!stillLive()) return;
-        if (upgradeFamilylessRockMaterials(root) > 0) familyReskinnedRoots.push(root);
-        if (++familyReskinVisited % 32 === 0) await yieldToBrowser();
-      }
-    } catch (_) { /* family reskin is best-effort */ }
-    for (const root of familyReskinnedRoots) {
-      if (!stillLive()) return;
-      try { compile.call(state.render, root, { explicit: true }); } catch (_) { /* best effort */ }
-      await yieldToBrowser();
     }
-    if (!stillLive()) return;
+    await warm.compile(changed);
+    if (!warm.active()) return;
     const warmRoot = buildAsteroidLeafWarmGroup();
     warmRoot.visible = false;
     liveScene.add(warmRoot);
     this._noteShadowMeshAdded?.(warmRoot);
     try {
-      try { compile.call(state.render, warmRoot, { explicit: true }); } catch (_) { /* best effort */ }
-      await yieldToBrowser();
-      if (!stillLive()) return;
-      // Rebind the keyed pool buckets to the decoded (geometry, material) pairs so the
-      // instanced family programs link here instead of on the first live registration.
+      await warm.compile([warmRoot]);
+      // Give the detached-leaf admission its first turn before the temporary
+      // group can leave the scene, even if no shadow or instance pass runs.
+      if (this.state?.mode === 'loading') await warm.pause(true);
+      if (!warm.active()) return;
       try {
         warmAsteroidInstanceKeys(this._asteroidInstancePool, asteroidPoolWarmResources());
       } catch (_) { /* pool warm is best-effort */ }
-      let poolCompileRoots = null;
-      try { poolCompileRoots = collectInstancePoolCompileRoots(liveScene); } catch (_) { /* best effort */ }
-      for (const poolRoot of poolCompileRoots || []) {
-        try { compile.call(state.render, poolRoot, { explicit: true }); } catch (_) { /* best effort */ }
-        await yieldToBrowser();
-      }
-      if (!stillLive()) return;
-      try {
-        await driveCompileShadowDepthPipelines({
-          state: this.state,
-          renderer: this.renderer,
-          light: this._shadowDepthLight(),
-          camera: this.cam && this.cam.obj,
-          subjects: [warmRoot].concat(poolCompileRoots || []),
-          forceEnable: this._shadowDepthEnabled(),
-          shadowsActive: this._shadowDepthEnabled(),
-          THREE,
-          captureObjectHome,
-          restoreObjectHome,
-          lightingScene: this.scene,
-          lightSigFor: () => this._depthCollectLightSig(this.scene),
-          stagingName: 'SF_RockFamilyShadowDepth',
-        }, yieldToBrowser);
-      } catch (_) { /* depth recompile is best-effort */ }
+      await warm.compilePools([warmRoot], 'SF_RockFamilyShadowDepth');
     } finally {
-      // The group only pins programs: materials stay interned in the shared factory
-      // cache and the specimen registry, so the meshes themselves can leave the scene.
-      try {
-        if (warmRoot.parent === liveScene) liveScene.remove(warmRoot);
-        this._noteShadowMeshRemoved?.(warmRoot);
-      } catch (_) { /* best effort */ }
+      if (warmRoot.parent === liveScene) liveScene.remove(warmRoot);
+      if (warm.active()) this._noteShadowMeshRemoved?.(warmRoot);
     }
   },
 
