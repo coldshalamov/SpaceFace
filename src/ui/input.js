@@ -161,12 +161,21 @@ function isPadFocusable(el, root) {
   return true;
 }
 
+const PAD_FOCUS_SELECTOR = 'summary, button, [href], input, select, textarea, [role="tab"], [role="button"], [role="menuitem"], [tabindex]:not([tabindex="-1"])';
+
 /** Visible pad-reachable controls inside a screen root, including roving-tabindex widgets. */
 export function listGamepadFocusables(root) {
   if (!root || root.inert || typeof root.querySelectorAll !== 'function') return [];
-  return Array.from(root.querySelectorAll(
-    'summary, button, [href], input, select, textarea, [role="tab"], [role="button"], [role="menuitem"], [tabindex]:not([tabindex="-1"])'
-  )).filter((el) => isPadFocusable(el, root));
+  return Array.from(root.querySelectorAll(PAD_FOCUS_SELECTOR)).filter(el => isPadFocusable(el, root));
+}
+
+// Chart panning only asks whether the current focus owns the stick. Walk its ancestors
+// instead of collecting and inspecting every control under the chart on every frame.
+function padFocusInside(root) {
+  const el = document.activeElement;
+  if (!el || !root || root.inert || el === root) return false;
+  if (!el.matches || !root.contains) return listGamepadFocusables(root).includes(el);
+  return root.contains(el) && el.matches(PAD_FOCUS_SELECTOR) && isPadFocusable(el, root);
 }
 
 // ---- pad-driven native value controls --------------------------------------------------------
@@ -280,6 +289,27 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     initialDelay: 0.36,
     repeatDelay: 0.12,
   };
+  const directions = ['up', 'down', 'left', 'right'];
+  const navNow = {};
+  function resetPadNavigation() {
+    _nav.up = _nav.down = _nav.left = _nav.right = false;
+    _nav.holdT = _nav.repeatT = 0;
+  }
+  // A dialog takes fresh edges. Menus and vertical radio scrolling also accept repeats.
+  // Their shared clock preserves the timing and direction order of diagonal holds.
+  function directionStep(dir, repeatDt = null) {
+    const first = !_nav[dir];
+    const down = _nav[dir] = navNow[dir];
+    if (!down || repeatDt === null) return down && first;
+    if (first) {
+      _nav.holdT = _nav.repeatT = 0;
+      return true;
+    }
+    _nav.holdT += repeatDt;
+    if (_nav.holdT < _nav.initialDelay + _nav.repeatT) return false;
+    _nav.repeatT += _nav.repeatDelay;
+    return true;
+  }
   // Modal pad-verb tracker (D30): raw X/Y edges + held-for duration for screens that declare
   // `onPadButton` — screen UI like the raw d-pad read, independent of the flight action map.
   const _padVerb = {
@@ -309,8 +339,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   function cancelPadHolds() {
     cancelPadVerbs();
     feedFocusedHold(globalThis.document?.activeElement, null, 0);
-    _nav.up = _nav.down = _nav.left = _nav.right = false;
-    _nav.holdT = _nav.repeatT = _padScroll.t = 0;
+    resetPadNavigation();
+    _padScroll.t = 0;
     _padScroll.last = null;
     captureCommsReplayPad(null, true);
     publishGamepad(null);
@@ -1522,10 +1552,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     return true;
   }
 
-  function focusableInside(root) {
-    return listGamepadFocusables(root);
-  }
-
   function activeScreenEl() {
     const screensRoot = document.getElementById('screens');
     if (!screensRoot) return null;
@@ -1573,7 +1599,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     return clickStationTab(tabs[next]);
   }
 
-  function moveFocus(dir, root = activeScreenEl(), items = focusableInside(root)) {
+  function moveFocus(dir, root = activeScreenEl(), items = listGamepadFocusables(root)) {
     if (!items.length) return;
     const active = document.activeElement;
     document.documentElement.classList.add('sf-gamepad-focus');
@@ -1618,7 +1644,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         // The change handler may rebuild the pane (Language, hardware preset). Keep the pad's place
         // instead of letting the next press fall back to the first control on the screen.
         if (root && typeof root.contains === 'function' && !root.contains(active)) {
-          const fresh = focusableInside(root);
+          const fresh = listGamepadFocusables(root);
           const keep = fresh[Math.min(slot, fresh.length - 1)];
           if (keep) { try { keep.focus(); } catch (e) {} }
         }
@@ -1661,7 +1687,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (_padScroll.t < (_padScroll.last ? PAD_SCROLL_INTERVAL_S : 0)) return false;
     _padScroll.t = 0;
     _padScroll.last = 1;
-    const host = padScrollHost(root);
+    const host = padScrollHost(root ?? activeScreenEl());
     if (!host) return false;
     const before = host.scrollTop;
     host.scrollTop = before + (amount > 0 ? PAD_SCROLL_STEP_PX : -PAD_SCROLL_STEP_PX);
@@ -1739,12 +1765,12 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
   }
 
   function handleGamepadUi(dt) {
-    if (!gp?.isConnected() || getGamepadConfig().enabled === false) {
+    const cfg = gp?.isConnected() ? getGamepadConfig() : null;
+    if (!cfg || cfg.enabled === false) {
       cancelPadVerbs();
       if (gp?.deviceLostThisFrame) feedFocusedHold(document.activeElement, null, 0);
       return;
     }
-    const cfg = getGamepadConfig();
     // PQ-164.01: while Settings captures a pad rebind, buttons route to the capture handler and
     // nowhere else — gamepad.js keeps gp.actions inert under captureMode, so the sim merge and
     // the UI navigation below both stay quiet for the duration.
@@ -1753,9 +1779,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (captureHandler) {
       cancelPadVerbs();
       const presses = typeof gp.drainButtonPresses === 'function' ? gp.drainButtonPresses() : [];
-      _nav.up = _nav.down = _nav.left = _nav.right = false;
-      _nav.holdT = 0;
-      _nav.repeatT = 0;
+      resetPadNavigation();
       for (const name of presses) {
         try { captureHandler(name); } catch (e) { dedupError('uiInput.pad-capture', '[uiInput] pad capture error:', e); }
       }
@@ -1764,9 +1788,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (typeof gp.drainButtonPresses === 'function') gp.drainButtonPresses();
     if (isUiInteractionFenced(state)) {
       cancelPadVerbs();
-      _nav.up = _nav.down = _nav.left = _nav.right = false;
-      _nav.holdT = 0;
-      _nav.repeatT = 0;
+      resetPadNavigation();
       return;
     }
 
@@ -1778,49 +1800,45 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     // D-pad move — the same class the ring is keyed on. A keyboard user on a pad-connected
     // machine never sees it because the prompt device is the arbiter.
     if (modalOpen && getPromptDevice() === 'gamepad') {
-      document.documentElement.classList.add('sf-gamepad-focus');
+      const focus = document.documentElement.classList;
+      if (!focus.contains?.('sf-gamepad-focus')) focus.add('sf-gamepad-focus');
     }
 
-    // Navigation: D-pad or left stick. Use a simple repeat timer.
-    const dz = typeof cfg.deadzone === 'number' ? cfg.deadzone : 0.12;
-    const navNow = {
-      up: gp.axes.leftY < -dz,
-      down: gp.axes.leftY > dz,
-      left: gp.axes.leftX < -dz,
-      right: gp.axes.leftX > dz,
-    };
-    // The same slot that won the helm drives D-pad, chart and screen verbs.
     const rawPad = gp.rawPad;
     if (!rawPad) cancelPadVerbs();
-    if (rawPad) {
-      if (rawPad.buttons[12] && rawPad.buttons[12].pressed) navNow.up = true;
-      if (rawPad.buttons[13] && rawPad.buttons[13].pressed) navNow.down = true;
-      if (rawPad.buttons[14] && rawPad.buttons[14].pressed) navNow.left = true;
-      if (rawPad.buttons[15] && rawPad.buttons[15].pressed) navNow.right = true;
+    // The launch and runtime failure presenters both mount inside the boot overlay.
+    const confirming = isConfirmOpen();
+    const launchFailed = !confirming && document.getElementById?.('boot-overlay')?.querySelector?.('.sf-launch-failed');
+    const dossier = !confirming && ctx.entityLinks?.padDialog;
+    const find = !confirming && ctx.globalFind?.padDialog;
+    const popup = !confirming && (launchFailed || dossier || find || ctx.registry?.get?.('ui')?.comms?.padDialog);
+    const promptDeck = getPromptDeck();
+    // Ordinary flight has no navigation owner. Leave the pilot's stick with the helm.
+    if (modalOpen || confirming || popup || state.ui?.commsBacklogOpen || state.ui?.cargoPanelOpen || promptDeck?.size) {
+      const dz = typeof cfg.deadzone === 'number' ? cfg.deadzone : 0.12;
+      const buttons = rawPad?.buttons;
+      navNow.up = gp.axes.leftY < -dz || !!buttons?.[12]?.pressed;
+      navNow.down = gp.axes.leftY > dz || !!buttons?.[13]?.pressed;
+      navNow.left = gp.axes.leftX < -dz || !!buttons?.[14]?.pressed;
+      navNow.right = gp.axes.leftX > dz || !!buttons?.[15]?.pressed;
     }
 
     // A shared confirm owns the whole pad grammar while it is up: A clicks the focused
     // key, B cancels, and D-pad/stick moves focus between Cancel and the verb — a danger
     // dialog defaults to Cancel, so without nav a pad could never accept one.
-    if (isConfirmOpen()) {
+    if (confirming) {
       cancelPadVerbs();
       if (gp.actions.cancel?.pressed) { confirmGamepadCancel(); return; }
       const holding = feedFocusedHold(document.activeElement, gp.actions.accept, dt);
       if (!holding && gp.actions.accept?.pressed) confirmGamepadAccept();
-      for (const d of ['up', 'down', 'left', 'right']) {
-        if (navNow[d] && !_nav[d]) confirmGamepadNav(d);
-        _nav[d] = navNow[d];
+      for (const d of directions) {
+        if (directionStep(d)) confirmGamepadNav(d);
       }
       return;
     }
 
     // A popup owns Back and navigation ahead of the screen (or flight)
     // underneath it. Use the same focus graph as screens and native buttons.
-    const dossier = ctx.entityLinks?.padDialog;
-    const find = ctx.globalFind?.padDialog;
-    // A failed launch covers everything, so its two buttons come before any other popup.
-    const launchFailed = document.querySelector('.sf-launch-failed');
-    const popup = launchFailed || dossier || find || ctx.registry?.get?.('ui')?.comms?.padDialog;
     if (popup) {
       cancelPadVerbs();
       if (gp.actions.cancel?.pressed) {
@@ -1830,9 +1848,8 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         return;
       }
       if (gp.actions.accept?.pressed) { activateFocused(popup); return; }
-      for (const dir of ['up', 'down', 'left', 'right']) {
-        if (navNow[dir] && !_nav[dir]) moveFocus(dir, popup);
-        _nav[dir] = navNow[dir];
+      for (const dir of directions) {
+        if (directionStep(dir)) moveFocus(dir, popup);
       }
       if (gp.axes.rightY) scrollFocusedPane(gp.axes.rightY, popup, dt);
       return;
@@ -1849,9 +1866,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
     if (!modalOpen && state.ui?.commsBacklogOpen) {
       if (gp.actions.cancel?.pressed) {
         bus.emit('ui:closeComms');
-        _nav.up = _nav.down = _nav.left = _nav.right = false;
-        _nav.holdT = 0;
-        _nav.repeatT = 0;
+        resetPadNavigation();
         return;
       }
       const backlogEl = document.querySelector('#sf-comm-backlog');
@@ -1860,26 +1875,11 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         bus.emit('ui:confirm', {});
       }
       const backlogList = backlogEl?.querySelector?.('.sf-comm-backlog__list');
-      for (const dir of ['up', 'down', 'left', 'right']) {
-        if (!navNow[dir]) {
-          _nav[dir] = false;
-          continue;
-        }
-        const edge = !_nav[dir];
-        _nav[dir] = true;
-        if (dir === 'up' || dir === 'down') {
-          let step = edge;
-          if (!edge) {
-            _nav.holdT += dt;
-            if (_nav.holdT >= _nav.initialDelay + _nav.repeatT) {
-              _nav.repeatT += _nav.repeatDelay;
-              step = true;
-            }
-          } else {
-            _nav.holdT = 0;
-            _nav.repeatT = 0;
-          }
-          if (step && backlogList) {
+      for (const dir of directions) {
+        const vertical = dir === 'up' || dir === 'down';
+        if (!directionStep(dir, vertical ? dt : null)) continue;
+        if (vertical) {
+          if (backlogList) {
             const beforeTop = backlogList.scrollTop;
             backlogList.scrollTop = beforeTop + (dir === 'down' ? PAD_SCROLL_STEP_PX : -PAD_SCROLL_STEP_PX);
             if (backlogList.scrollTop !== beforeTop) {
@@ -1887,7 +1887,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
               bus.emit('audio:cue', { id: 'hover' });
             }
           }
-        } else if (edge) {
+        } else {
           moveFocus(dir, backlogEl);
           bus.emit('ui:navigate', {});
           bus.emit('audio:cue', { id: 'hover' });
@@ -1896,7 +1896,6 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       return;
     }
 
-    const promptDeck = getPromptDeck();
     const cargoPanel = !modalOpen && state.ui?.cargoPanelOpen
       ? document.querySelector('#hud .sf-bag.is-open, #hud .sf-cargo-panel.open') : null;
     if (cargoPanel) {
@@ -1915,23 +1914,21 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
         activateFocused(root);
         bus.emit('ui:confirm', {});
       }
-      for (const dir of ['up', 'down', 'left', 'right']) {
-        if (navNow[dir] && !_nav[dir]) {
-          moveFocus(dir, root, [...focusableInside(cargoPanel), ...focusableInside(deck)]);
+      for (const dir of directions) {
+        if (directionStep(dir)) {
+          moveFocus(dir, root, [...listGamepadFocusables(cargoPanel), ...listGamepadFocusables(deck)]);
           bus.emit('ui:navigate', {});
           bus.emit('audio:cue', { id: 'hover' });
         }
-        _nav[dir] = navNow[dir];
       }
       return;
     }
     if (!modalOpen && promptDeck && promptDeck.size > 0 && promptDeck.gamepadCapture(gp.actions)) {
       let deckNav = false;
-      for (const d of ['up', 'down', 'left', 'right']) {
-        if ((d === 'up' || d === 'down') && navNow[d] && !_nav[d]) {
+      for (const d of directions) {
+        if (directionStep(d) && (d === 'up' || d === 'down')) {
           deckNav = promptDeck.gamepadNav(d) || deckNav;
         }
-        _nav[d] = navNow[d];
       }
       if (deckNav) bus.emit('audio:cue', { id: 'hover' });
       return;
@@ -1960,8 +1957,7 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       }
 
       if (def && typeof def.onChartPad === 'function' && rawPad) {
-        const root = activeScreenEl();
-        const focused = focusableInside(root).includes(document.activeElement);
+        const focused = padFocusInside(activeScreenEl());
         if (def.onChartPad(rawPad, dt, ctx, focused)) return;
       }
 
@@ -2019,29 +2015,16 @@ export function createUiInput(ctx, screenManager, shipScreenRequest = {}) {
       }
 
       // CONTROLLER-1: the right stick scrolls the focused pane (right stick down = read on).
-      if (scrollFocusedPane(gp.axes.rightY, activeScreenEl(), dt)) {
+      if (scrollFocusedPane(gp.axes.rightY, null, dt)) {
         bus.emit('ui:navigate', {});
       }
 
       // Direction repeat handling.
       let moved = false;
-      for (const d of ['up', 'down', 'left', 'right']) {
-        if (navNow[d]) {
-          if (!_nav[d]) {
-            moveFocus(d);
-            moved = true;
-            _nav.holdT = 0;
-            _nav.repeatT = 0;
-          } else {
-            _nav.holdT += dt;
-            if (_nav.holdT >= _nav.initialDelay + _nav.repeatT) {
-              _nav.repeatT += _nav.repeatDelay;
-              moveFocus(d);
-              moved = true;
-            }
-          }
-        }
-        _nav[d] = navNow[d];
+      for (const d of directions) {
+        if (!directionStep(d, dt)) continue;
+        moveFocus(d);
+        moved = true;
       }
       if (moved) {
         bus.emit('ui:navigate', {});
