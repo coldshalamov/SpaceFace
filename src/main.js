@@ -32,7 +32,7 @@ import { installLiveClipDirector, uninstallLiveClipDirector } from './ui/clipCap
 import { listUserMods, hasUserContent, userContentDirLabel } from './data/userContent.js';
 import { createTelemetry } from './systems/telemetry.js';
 import { installAchievements, mergeAchievementBags } from './systems/achievements.js';
-import { mergeCrucibleProfiles } from './systems/survivalRecords.js';
+import { mergeCrucibleProfiles } from './systems/crucibleProfile.js';
 import { applyDevSectorJump } from './systems/devSectorJump.js';
 import { createDeterministicEventTrace } from './core/eventTrace.js';
 import { afterPresent, PACED_FRAME_BUDGET_MS } from './core/pacedSlice.js';

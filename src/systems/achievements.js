@@ -27,9 +27,9 @@ import {
   masteryFeatById,
 } from '../data/achievements.js';
 import { playerProfile } from '../save/store/playerProfile.js';
-import { loadCrucibleMeta, recordKey } from './survivalRecords.js';
+import { loadCrucibleMeta, recordKey } from './crucibleProfile.js';
 import { isOnboardingTeaching } from '../core/onboardingReadModel.js';
-import { SWARM_RULESET } from '../data/swarmMode.js';
+import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import STORAGE_KEYS from '../save/storageKeys.json' with { type: 'json' };
 
 export const ACHIEVEMENTS_FMT = 'spaceface-achievements';
@@ -744,9 +744,14 @@ export function seedBagFromTelemetryCareer(bag, career) {
  * a beat whenever the score is strictly above the best this key held before this run settled.
  */
 export function applyCrucibleResult(bag, result) {
+  return countCrucibleResult(bag, result, false);
+}
+
+function countCrucibleResult(bag, result, captureBest) {
   const moved = [];
   if (!bag || !asObject(result)) return moved;
   const key = recordKey(result);
+  if (captureBest) rememberBestForKey(bag, key);
   const score = cleanCount(result.score);
   if (!asObject(bag.crucibleBestByRunKey)) bag.crucibleBestByRunKey = {};
   const beforeByKey = bag.crucibleBestByRunKey;
@@ -779,7 +784,10 @@ export function applyCrucibleResult(bag, result) {
  */
 export function rememberPreRunBest(bag, result) {
   if (!bag || !asObject(result)) return bag;
-  const key = recordKey(result);
+  return rememberBestForKey(bag, recordKey(result));
+}
+
+function rememberBestForKey(bag, key) {
   if (!asObject(bag.crucibleBestByRunKey)) bag.crucibleBestByRunKey = {};
   bag.crucibleBestByRunKey[key] = cleanCount(bag.crucibleBestByKey[key]);
   return bag;
@@ -1316,8 +1324,7 @@ export function installAchievements({
     // profile — which is why the pre-run value has to be captured HERE, before the refresh, and
     // why it is keyed separately (see applyCrucibleResult). Capturing after the refresh compared
     // every run against a best that already included it, and crucibleBests never moved.
-    rememberPreRunBest(bag, result);
-    applyCrucibleResult(bag, result);
+    countCrucibleResult(bag, result, true);
     refreshCrucible();
     const fresh = evaluate('run:resultsReady');
     if (!fresh.length) saveNow();

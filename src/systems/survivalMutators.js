@@ -8,6 +8,7 @@
 // Not a registered tick. survivalRun stamps the compiled list onto run.arenaMutators.
 
 import {
+  normalizeMutators,
   CRUCIBLE_REEF_LAYOUT_ID,
   CRUCIBLE_SLALOM_WELL_COUNT,
   CRUCIBLE_WEEKLY_ROTATION,
@@ -21,6 +22,8 @@ import { offerDraft } from '../data/survivalDraft.js';
 import { SWARM_RULESET } from '../data/swarmRuleset.js';
 import { swarmRulesetFor } from '../data/swarmLadder.js';
 import { planWave } from './survivalWavePlanner.js';
+
+export { normalizeMutators };
 
 const PLANNER_SET = new Set(SURVIVAL_PLANNER_MUTATORS);
 const PHYSICS_SET = new Set(SURVIVAL_PHYSICS_VERBS);
@@ -53,21 +56,6 @@ function readGhostHash(value) {
 
 function readWeeklyMutatorId(value) {
   return typeof value === 'string' && WEEKLY_SET.has(value) ? value : null;
-}
-
-/** Sorted unique mutator ids. Unknown ids are kept (the planner ignores them; records still label them). */
-export function normalizeMutators(mutators) {
-  if (!Array.isArray(mutators)) return [];
-  const seen = new Set();
-  const out = [];
-  for (const item of mutators) {
-    const id = typeof item === 'string' ? item : (item && isNonEmptyString(item.id) ? item.id : null);
-    if (!id || seen.has(id)) continue;
-    seen.add(id);
-    out.push(id);
-  }
-  out.sort();
-  return out;
 }
 
 /**
