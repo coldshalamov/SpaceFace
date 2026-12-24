@@ -163,6 +163,7 @@ export const aiPorts = {
     this._recentEventCacheTick = -1;
     this._recentEventsByTarget = new Map();
     this._sensorCandidateScratch = [];
+    this._singleSighting = { x: 0, z: 0, vx: undefined, vz: undefined };
     this._routeSensor = sensorRow();
     this._namedSensor = sensorRow();
     this._sensorRows = new SensorRows();
@@ -1561,9 +1562,16 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
     if (!other || other === self || !other.alive) continue;
     const kind = sighting ? sighting.kind : contactKindFor(other);
     if (!kind) continue;
-    const pose = sighting || other.pos;
-    const x = sighting ? sighting.x : finite(pose?.x);
-    const z = sighting ? sighting.z : finite(pose?.z);
+    // A lone observer has no wing to hold motion. Use one borrowed sample
+    // for range, the cloak ledger and the immutable fix sent to memory.
+    const sample = sighting || cacheOwner._singleSighting;
+    if (!sighting) {
+      const pos = other.pos;
+      sample.x = finite(pos?.x);
+      sample.z = finite(pos?.z);
+      sample.vx = undefined;
+    }
+    const { x, z } = sample;
     const dx = selfX - x, dz = selfZ - z;
     const distanceSq = dx * dx + dz * dz;
     const outOfRange = distanceSq > rangeSq;
@@ -1601,14 +1609,12 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
       seenTracks ??= observerTracks(state, self.id, cloakNow);
       // A packed velocity can cross the transform accessor for every pilot.
       // Sample it on first use. Only the observer's memory survives the turn.
-      let vx = sighting?.vx, vz = sighting?.vz;
-      if (vx === undefined) {
+      if (sample.vx === undefined) {
         const vel = other.vel;
-        vx = finite(vel?.x);
-        vz = finite(vel?.z);
-        if (sighting) { sighting.vx = vx; sighting.vz = vz; }
+        sample.vx = finite(vel?.x);
+        sample.vz = finite(vel?.z);
       }
-      noteCloakTrackSeen(seenTracks, other.id, x, z, vx, vz, confidence, cloakNow);
+      noteCloakTrackSeen(seenTracks, other.id, x, z, sample.vx, sample.vz, confidence, cloakNow);
     }
     const hostile = sighting
       ? projectedHostility(state, self, other, neutralTeam, sighting.neutralTeam)
@@ -1619,7 +1625,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
       const row = rows.get(other);
       if (row && row.tick === state.tick && row.generation === other.occupantGeneration
           && row.base.id === other.id && row.base.kind === kind) base = row.base;
-      else base = cacheOwner._contactBaseFor(other, attachmentIndex, kind, row || null, sighting);
+      else base = cacheOwner._contactBaseFor(other, attachmentIndex, kind, row || null, sample);
       if (sighting) sighting.base = base;
     }
     writeContact(out, records, base, other, confidence, hostile, out.length, sighting);
