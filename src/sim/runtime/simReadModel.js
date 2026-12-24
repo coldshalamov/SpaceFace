@@ -1362,6 +1362,7 @@ function domainCadenceFor(rootKey) {
 //     it does not delay the first mint or structural deletion.
 //   staggerCold: defaults true; explicit false restores the aligned
 //     DOMAIN_COLD_OFFSET burst for historical diagnostic comparisons.
+let domainConfigRevision = 0;
 const activeDomainConfig = {
   expandPaths: [], leafViews: [], staggerCold: true, combatTraceProjection: false,
 };
@@ -1410,6 +1411,7 @@ export function createDomainMirroringProfile(name = 'station') {
 }
 
 export function configureDomainMirroring(config = {}) {
+  domainConfigRevision++;
   activeDomainConfig.expandPaths = Array.isArray(config.expandPaths) ? config.expandPaths : [];
   activeDomainConfig.leafViews = Array.isArray(config.leafViews) ? config.leafViews : [];
   activeDomainConfig.staggerCold = config.staggerCold !== false;
@@ -2176,13 +2178,15 @@ function writeCanonical(value, ctx) {
   const fields = Object.keys(value);
   const n = fields.length;
   let keys = fields, tokens = null;
-  // Adjacent records usually share a schema. Bound the cache to one small
-  // shape per width and verify every field before reusing a sorted key order.
-  // It holds strings only, never an owner object or a previous field value.
+  // Different shapes of the same width recur across replies. Use a bounded
+  // table keyed by width and leading field, then verify every key in order.
+  // A collision misses the cache, never changes the emitted token stream.
   if (n > 0 && n <= 48) {
-    const shape = ctx.shapes[n];
+    const first = fields[0];
+    const slot = (n * 131 + first.length * 37 + first.charCodeAt(0)) & 511;
+    const shape = ctx.shapes[slot];
     let i = 0;
-    if (shape) while (i < n && fields[i] === shape.fields[i]) i++;
+    if (shape && shape.fields.length === n) while (i < n && fields[i] === shape.fields[i]) i++;
     if (i === n) {
       if (!shape.tokens) {
         shape.keys = fields.sort();
@@ -2191,9 +2195,8 @@ function writeCanonical(value, ctx) {
       keys = shape.keys;
       tokens = shape.tokens;
     } else {
-      // Compile only after a repeat. Dynamic dictionaries still take the
-      // ordinary canonical path without allocating escaped tokens.
-      ctx.shapes[n] = { fields: fields.slice(), keys: null, tokens: null };
+      // Do not compile escaped tokens for one-off dynamic dictionaries.
+      ctx.shapes[slot] = { fields: fields.slice(), keys: null, tokens: null };
     }
   }
   if (!tokens) {
@@ -2427,8 +2430,9 @@ function domainPathMetadata(path, segs) {
     isNpcJobsById: isNpcJobsByIdPath(segs),
     isRunSpawnedThreat: root === 'run' && segs[1] === 'spawnedThreat',
     cadence: domainCadenceFor(root === 'run' && segs.length === 2 ? path : root),
-    builtinLeafView: builtinDomainLeafViewFor(segs),
-    builtinExpandDepth: builtinExpandDepthFor(segs),
+    configRevision: -1,
+    expand: false,
+    leafRule: null,
   };
 }
 
@@ -2459,7 +2463,6 @@ export function createDomainDiffer(options = {}) {
   let probeGen = 0;
 
   function assignProbeSlot(node, path) {
-    if (!probeEnabled) return;
     const slot = freeSlots.length ? freeSlots.pop() : probeSlots.length;
     probeSlots[slot] = path;
     node.probeSlot = slot;
@@ -2495,7 +2498,12 @@ export function createDomainDiffer(options = {}) {
       leaf: true,
       kids: null,
       digest: null,
-      signature: null,
+      urgentSign: false,
+      _enumMark: 0,
+      _enumSeen: 0,
+      ownerSnapshotSource: undefined,
+      combatTraceWatermark: null,
+      combatTraceEventRefs: null,
       signedScalar: NO_SIGNED_SCALAR,
       bytes: 0,
       h1: 0,
@@ -2509,10 +2517,6 @@ export function createDomainDiffer(options = {}) {
       // hot walk does not repeatedly classify the same path.
       ...domainPathMetadata(path, segs),
     };
-    if (node.isCombatTrace) {
-      node.combatTraceWatermark = null;
-      node.combatTraceEventRefs = null;
-    }
     paths.set(path, node);
     return node;
   }
@@ -2546,14 +2550,19 @@ export function createDomainDiffer(options = {}) {
     const segs = walkSegs;
     const aliased = segs !== node.segs;
     const metadata = staticMetadataFor(node, segs);
+    // Profiles are installed at boot, or replaced explicitly for diagnostics.
+    // Resolve each wire path once per profile, including its aliased spelling.
+    if (metadata.configRevision !== domainConfigRevision) {
+      metadata.expand = segs.length - 1 < expandDepthFor(segs);
+      metadata.leafRule = builtinDomainLeafViewFor(segs) || (metadata.isCombatTrace && activeDomainConfig.combatTraceProjection
+        ? COMBAT_TRACE_PRESENTATION_RULE : configuredDomainLeafViewFor(segs));
+      metadata.configRevision = domainConfigRevision;
+    }
     // These owners publish detached immutable snapshots only at settlement. A fresh result
     // or stock/hold receipt must arrive before its event opens a screen, even for a cold leaf.
     const freshOwnerSnapshot = metadata.ownerSnapshot && node.ownerSnapshotSource !== v;
     if (metadata.ownerSnapshot) node.ownerSnapshotSource = v;
-    const depth = metadata.builtinExpandDepth;
-    if (depth !== null && (segs.length - 1 < depth
-        || (activeDomainConfig.expandPaths.length && segs.length - 1 < expandDepthFor(segs, depth)))
-        && isCanonicalObject(v)) {
+    if (metadata.expand && isCanonicalObject(v)) {
       if (node.leaf) {
         releaseProbeSlot(node); // leaf -> container
         if (metadata.isCombatAttachments) {
@@ -2565,7 +2574,6 @@ export function createDomainDiffer(options = {}) {
           // The last scalar signature no longer describes the published container. Invalidate
           // it even for an empty dictionary, so null -> {} -> null publishes the second null.
           node.lastSign = -1;
-          node.signature = null;
           node.digest = null;
           node.h1 = 0;
           node.h2 = 0;
@@ -2651,8 +2659,7 @@ export function createDomainDiffer(options = {}) {
     }
     node.leaf = true;
     const isCombatTrace = metadata.isCombatTrace;
-    const leafRule = metadata.builtinLeafView || (isCombatTrace && activeDomainConfig.combatTraceProjection
-      ? COMBAT_TRACE_PRESENTATION_RULE : configuredDomainLeafViewFor(segs));
+    const leafRule = metadata.leafRule;
     // Do not retain a replaced live trace/event array until its next cold slot.
     // The replacement still follows the normal cadence, but dropping the old
     // references here keeps reset/load graphs collectible immediately.
@@ -2753,36 +2760,31 @@ export function createDomainDiffer(options = {}) {
       node.lastSign = tick;
       return;
     }
-    const pv = projectDomainLeaf(leafRule, v, state);
+    const pv = leafRule ? projectDomainLeaf(leafRule, v, state) : v;
     // Mutable containers still need the complete canonical walk. Identical scalar values
     // already have the exact wire text, including NaN and signed zero; mutable objects
     // use a streaming 96-bit hash + exact UTF-16 byte length to skip giant string joins
     // whenever nothing changed.
     const type = typeof pv;
     const scalar = pv === null || (type !== 'object' && type !== 'function') ? pv : NO_SIGNED_SCALAR;
-    let sigLen, h1, h2, h3, changed;
-    if (scalar !== NO_SIGNED_SCALAR && node.lastSign >= 0 && Object.is(scalar, node.signedScalar)) {
-      sigLen = node.bytes;
-      h1 = node.h1;
-      h2 = node.h2;
-      h3 = node.h3;
-      changed = false;
-    } else {
-      hashDomainValue(pv, hashScratch);
-      sigLen = hashScratch.len;
-      h1 = hashScratch.h1;
-      h2 = hashScratch.h2;
-      h3 = hashScratch.h3;
-      changed = node.lastSign < 0 || sigLen !== node.bytes
-        || h1 !== node.h1 || h2 !== node.h2 || h3 !== node.h3;
+    if (scalar !== NO_SIGNED_SCALAR && node.lastSign >= 0 && Object.is(scalar, node.signedScalar)
+        && !isCombatTrace && !marketLiveSourceChanged && !circuitGhostChanged && (!probeEnabled || node.probeSlot != null)) {
+      stats.signedBytes += node.bytes;
+      node.lastSign = tick;
+      node.urgentSign = false;
+      return;
     }
+    hashDomainValue(pv, hashScratch);
+    const sigLen = hashScratch.len;
+    const changed = node.lastSign < 0 || sigLen !== node.bytes
+      || hashScratch.h1 !== node.h1 || hashScratch.h2 !== node.h2 || hashScratch.h3 !== node.h3;
     stats.signedBytes += sigLen;
     node.urgentSign = false;
     node.lastSign = tick;
     node.bytes = sigLen;
-    node.h1 = h1;
-    node.h2 = h2;
-    node.h3 = h3;
+    node.h1 = hashScratch.h1;
+    node.h2 = hashScratch.h2;
+    node.h3 = hashScratch.h3;
     node.signedScalar = scalar;
     if (leafRule && leafRule.project === 'marketLive') node.marketLiveSource = v;
     if (path === 'counterweightCircuitGhost') node.circuitGhostSource = v;
@@ -2798,12 +2800,13 @@ export function createDomainDiffer(options = {}) {
       node.combatTraceEventRefs = null;
     }
     node.combatTraceWatermark = currentCombatTraceWatermark;
-    const freshSlot = node.probeSlot == null;
-    if (freshSlot) assignProbeSlot(node, path);
+    if (probeEnabled) {
+      const fresh = node.probeSlot == null;
+      if (fresh) assignProbeSlot(node, path);
+      if (changed || (fresh && node.digest == null)) node.digest = domainSigDigest(canonicalSignature(pv, sigScratch));
+      if (changed || fresh) node.probeChanged = true;
+    }
     if (changed) {
-      node.signature = null;
-      node.digest = probeEnabled ? domainSigDigest(canonicalSignature(pv, sigScratch)) : null;
-      node.probeChanged = true;
       // One clone graph per diff pass (the map is cleared at publication):
       // a live subtree shipped under two paths in this pass — the missions
       // leaf and missions.active, say — is cloned once and shared between
@@ -2816,11 +2819,6 @@ export function createDomainDiffer(options = {}) {
       if (sigLen > DOMAIN_SHIP_CAP_BYTES && stats.oversize.length < 32) {
         stats.oversize.push({ path, bytes: sigLen, tick });
       }
-    } else if (freshSlot) {
-      if (probeEnabled && node.digest == null) {
-        node.digest = domainSigDigest(canonicalSignature(pv, sigScratch));
-      }
-      node.probeChanged = true; // runner needs this digest for the new slot
     }
   }
 

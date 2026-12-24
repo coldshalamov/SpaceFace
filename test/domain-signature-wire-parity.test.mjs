@@ -71,6 +71,21 @@ test('repeated cable shapes keep canonical field order, cycles and per-reply ali
   assert.equal(renamed[0].bytes, canonicalSignature(byId.a).length);
 });
 
+test('a live differ refreshes cached path rules when the mirror profile changes', t => {
+  configureDomainMirroring({});
+  t.after(() => configureDomainMirroring({}));
+  const differ = createDomainDiffer();
+  const state = { player: { cargo: { ore: 9, fuel: 2 } } };
+  const cargo = tick => differ.diff(state, tick).updates.find(u => u.segs.join('.') === 'player.cargo');
+  assert.deepEqual(cargo(0).v, state.player.cargo);
+  configureDomainMirroring({ leafViews: [{ segs: ['player', 'cargo'], leafSegs: 2, drop: ['fuel'] }] });
+  assert.deepEqual(cargo(1).v, { ore: 9 });
+  state.player.cargo.fuel = 8;
+  assert.equal(cargo(2), undefined);
+  configureDomainMirroring({});
+  assert.deepEqual(cargo(3).v, { ore: 9, fuel: 8 });
+});
+
 test('a due scalar leaf retains exact signature bytes and publishes signed zero and kind changes', () => {
   configureDomainMirroring({});
   const differ = createDomainDiffer({ probe: true });
