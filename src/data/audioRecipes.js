@@ -7,6 +7,7 @@
 //   'tanh'     — analog saturation (amounts authored against the QoL curve)
 // Amounts are not interchangeable across curves.
 
+import { ARRIVAL_SAMPLE_SHARE } from './sectorArrivalCues.js';
 import { MORROW_AUDIO_RECIPES } from './morrow.js';
 import { VESPER_AUDIO_RECIPES } from './vesper.js';
 import { BRACKET_AUDIO_RECIPES } from './bracket.js';
@@ -5589,66 +5590,11 @@ export const SAMPLE_BINDINGS = {
 
   // sector arrival identities (WF-13): each sector's arrival chord carries its own designed body,
   // rooted on the sector bed tone (see the recipe block above and SECTOR_ARRIVAL_CUES below).
-  sfx_arrival_helios_prime: { id: 'arrival_helios_prime', share: 0.58 },
-  sfx_arrival_tethys_junction: { id: 'arrival_tethys_junction', share: 0.58 },
-  sfx_arrival_ceres_belt: { id: 'arrival_ceres_belt', share: 0.6 },
-  sfx_arrival_vesta_forge: { id: 'arrival_vesta_forge', share: 0.6 },
-  sfx_arrival_charon_expanse: { id: 'arrival_charon_expanse', share: 0.6 },
-  sfx_arrival_pallas_drift: { id: 'arrival_pallas_drift', share: 0.55 },
-  sfx_arrival_io_reach: { id: 'arrival_io_reach', share: 0.55 },
-  sfx_arrival_sker_haven: { id: 'arrival_sker_haven', share: 0.55 },
-  sfx_arrival_veil_nebula: { id: 'arrival_veil_nebula', share: 0.58 },
-  sfx_arrival_ashfall_reach: { id: 'arrival_ashfall_reach', share: 0.58 },
-  sfx_arrival_nyx_march: { id: 'arrival_nyx_march', share: 0.55 },
-  sfx_arrival_hyperion_cut: { id: 'arrival_hyperion_cut', share: 0.6 },
-  sfx_arrival_kepler_scar: { id: 'arrival_kepler_scar', share: 0.55 },
-  sfx_arrival_orcus_shadow: { id: 'arrival_orcus_shadow', share: 0.58 },
-  sfx_arrival_rhea_cinder: { id: 'arrival_rhea_cinder', share: 0.6 },
-  sfx_arrival_haumea_rift: { id: 'arrival_haumea_rift', share: 0.55 },
-  sfx_arrival_eris_margin: { id: 'arrival_eris_margin', share: 0.55 },
-  sfx_arrival_phoebe_echo: { id: 'arrival_phoebe_echo', share: 0.58 },
-  sfx_arrival_nereid_shoal: { id: 'arrival_nereid_shoal', share: 0.55 },
-  sfx_arrival_proteus_well: { id: 'arrival_proteus_well', share: 0.55 },
-  sfx_arrival_triton_wake: { id: 'arrival_triton_wake', share: 0.58 },
-  sfx_arrival_eunomia_gulf: { id: 'arrival_eunomia_gulf', share: 0.55 },
-  sfx_arrival_sedna_dark: { id: 'arrival_sedna_dark', share: 0.58 },
-  sfx_arrival_dione_lane: { id: 'arrival_dione_lane', share: 0.58 },
-  sfx_arrival_the_bolus: { id: 'arrival_the_bolus', share: 0.58 },
+  ...Object.fromEntries(Object.entries(ARRIVAL_SAMPLE_SHARE).map(([id, share]) =>
+    ['sfx_arrival_' + id, { id: 'arrival_' + id, share }])),
 };
 
-// WF-13 — sector arrival identity table. The presentation adapter reads this when the
-// 'travel.arrival.sector_identity' cue arrives: cue.targetId is the sector id, and the mapped
-// recipe (a live RECIPES id, so it resolves directly through AUDIO_RECIPE_BY_ID without touching
-// the audio system's cue map) plays instead of the one shared identity voice. An unknown sector
-// falls back to the original static mapping — the shared voice stays the honest default.
-// Every key must be a live sector id (src/data/sectors.js) with a bed (SECTOR_BEDS).
-export const SECTOR_ARRIVAL_CUES = Object.freeze({
-  sector_helios_prime: 'sfx_arrival_helios_prime',
-  sector_tethys_junction: 'sfx_arrival_tethys_junction',
-  sector_ceres_belt: 'sfx_arrival_ceres_belt',
-  sector_vesta_forge: 'sfx_arrival_vesta_forge',
-  sector_charon_expanse: 'sfx_arrival_charon_expanse',
-  sector_pallas_drift: 'sfx_arrival_pallas_drift',
-  sector_io_reach: 'sfx_arrival_io_reach',
-  sector_sker_haven: 'sfx_arrival_sker_haven',
-  sector_veil_nebula: 'sfx_arrival_veil_nebula',
-  sector_ashfall_reach: 'sfx_arrival_ashfall_reach',
-  sector_nyx_march: 'sfx_arrival_nyx_march',
-  sector_hyperion_cut: 'sfx_arrival_hyperion_cut',
-  sector_kepler_scar: 'sfx_arrival_kepler_scar',
-  sector_orcus_shadow: 'sfx_arrival_orcus_shadow',
-  sector_rhea_cinder: 'sfx_arrival_rhea_cinder',
-  sector_haumea_rift: 'sfx_arrival_haumea_rift',
-  sector_eris_margin: 'sfx_arrival_eris_margin',
-  sector_phoebe_echo: 'sfx_arrival_phoebe_echo',
-  sector_nereid_shoal: 'sfx_arrival_nereid_shoal',
-  sector_proteus_well: 'sfx_arrival_proteus_well',
-  sector_triton_wake: 'sfx_arrival_triton_wake',
-  sector_eunomia_gulf: 'sfx_arrival_eunomia_gulf',
-  sector_sedna_dark: 'sfx_arrival_sedna_dark',
-  sector_dione_lane: 'sfx_arrival_dione_lane',
-  sector_the_bolus: 'sfx_arrival_the_bolus',
-});
+export { SECTOR_ARRIVAL_CUES } from './sectorArrivalCues.js';
 
 // PQ-158.01 — the impact ladder: material (hull/rock/station) x force (light/medium/heavy).
 // A collision keeps its PQ-139.01 recipe and pitch/gain law; the ladder only decides WHICH
