@@ -577,7 +577,7 @@ export const core = {
       entities.set(id, e);
       noteEntityMapAdd(entities, e, hadKey);
       state.entityList.push(e);
-      recordStepSpatialSpawn(state, e);
+      recordStepSpatialSpawn(state, e, true);
       noteEntityListPush(state.entityList, e);
       appendEntityIndex(index, e);
       markEntityIndexSourceSynced(index, state.entityList);
@@ -659,7 +659,7 @@ export const core = {
           // membership reflects post-callback values, not the prepared snapshot.
           syncEntityTagsInIndex(index,entity);
           bindBoltColumns(entity, state.tick, projectileStoreFor(state));
-          recordStepSpatialSpawn(state,entity);
+          recordStepSpatialSpawn(state, entity, true);
           // Query side tables (list position, Map sequence) follow the published push/set.
           if(list[list.length-1]===entity)noteEntityListPush(list,entity);
           noteEntityMapAdd(entities,entity,false);

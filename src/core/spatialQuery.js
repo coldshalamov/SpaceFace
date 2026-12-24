@@ -31,14 +31,14 @@ function createLayer() {
     grid: createCsrGrid(), rows: [], exceptions: [], relocated: [], exceptional: new Uint8Array(0),
     x: new Float64Array(0), z: new Float64Array(0), hits: new Int32Array(0),
     originX: 0, originZ: 0, maxRadius: 0, maxBodyRadius: 0, displacement: 0,
-    count: 0, rebuild: false, gridBuilds: 0, skinsPending: false, deferSkins: false,
+    count: 0, rebuild: false, gridBuilds: 0, skinsPending: false, numericLane: false,
   };
 }
 
 function resetBounds(layer) {
   layer.exceptions.length = 0;
   layer.maxRadius = layer.maxBodyRadius = layer.displacement = 0;
-  layer.skinsPending = layer.deferSkins;
+  layer.skinsPending = layer.numericLane;
 }
 
 function hasFinitePose(pos) {
@@ -167,11 +167,17 @@ function binLayer(layer, source, origin, exclude) {
   if (shots) finishBins(shots);
 }
 
-function addSupplement(query, body) {
+function addSupplement(query, body, fresh = false) {
   const shot = body.type === 'projectile';
-  const previous = shot ? query.spawned : query.shots.spawned;
-  if (previous.size) previous.delete(body);
-  (shot ? query.shots : query).spawned.add(body);
+  const current = shot ? query.shots.spawned : query.spawned;
+  // Spawn observers also report births already published by core. A new
+  // object has no old grid slot, even if it recycled a previous occupant's ID.
+  if (!fresh) {
+    if (current.has(body)) return;
+    const previous = shot ? query.spawned : query.shots.spawned;
+    if (!previous.delete(body)) query.mayOverlap = true;
+  }
+  current.add(body);
 }
 
 // Core publishes spatialStaticVersion on repair removal, reclassification
@@ -242,6 +248,7 @@ function buildGrid(state, snapshotMovers) {
   query.source = state.entityList || NO_BODIES;
   query.spawned.clear();
   query.shots.spawned.clear();
+  query.mayOverlap = false;
   refreshCover(query, state, false);
   // Moving bins exclude fixed cover at build time. Recheck membership only
   // if cover is replaced between the build and a query in this same tick.
@@ -255,7 +262,7 @@ function buildGrid(state, snapshotMovers) {
       && index._sourceList === query.source && index._sourceLength === query.source.length
       && index.movables.length + index.spatialPassive.length + query.cover.members.size
         + projectileStoreFor(state).boundCount === query.source.length) {
-    query.deferSkins = query.shots.deferSkins = true;
+    query.numericLane = query.shots.numericLane = true;
     // Short sweeps dominate packed Swarm fights. Quarter the area of each
     // visited cell there. Only disjoint numeric lanes allow a different
     // traversal order. Mixed-key ties retain the source grid above.
@@ -269,7 +276,7 @@ function buildGrid(state, snapshotMovers) {
     finishBins(query);
     finishBins(query.shots);
   } else {
-    query.deferSkins = query.shots.deferSkins = false;
+    query.numericLane = query.shots.numericLane = false;
     binLayer(query, query.source, origin, query.cover.members);
     if (snapshotMovers) snapshotMovers(state);
   }
@@ -338,9 +345,9 @@ export function queryRestoredSleepGrid(index, x, z, radius, out) {
   }
 }
 
-export function recordStepSpatialSpawn(state, body) {
+export function recordStepSpatialSpawn(state, body, fresh = false) {
   const query = currentGrid(state);
-  if (query) addSupplement(query, body);
+  if (query) addSupplement(query, body, fresh);
 }
 
 // Moves this step's grid work into the perf runtime (Combat Lab, perf reports). Counting is a
@@ -501,7 +508,7 @@ function gatherLayer(query, layer, request, out) {
   const count = grid.queryRanges(left - originX - pad, top - originZ - pad,
     right - originX + pad, bottom - originZ + pad, hits, true);
   const checkCover = layer !== cover && cover.roster !== query.binnedCover;
-  const checkSpawns = layer !== cover && (query.spawned.size || (request.includeShots && query.shots.spawned.size));
+  const checkSpawns = layer !== cover && query.mayOverlap;
   // Read the matching runs directly, then visit displaced and oversized
   // rows exactly once at the end. No per-neighbour copying into scratch.
   const sorted = grid.sortedRows;
@@ -606,15 +613,16 @@ function gatherCandidates(query, pos, radius, out, mask, end = null, stepS = 0, 
   request.right = end ? Math.max(x, end.x) : x;
   request.top = end ? Math.min(z, end.z) : z;
   request.bottom = end ? Math.max(z, end.z) : z;
-  const includeShots = request.includeShots = (mask & OTHER) && !(mask & SOLID);
+  const includeShots = (mask & OTHER) && !(mask & SOLID);
   gatherLayer(query, query, request, out);
   if (includeShots) gatherLayer(query, query.shots, request, out);
   if (mask & (MASS | OTHER | PICKUP | DRESSING)) gatherLayer(query, query.cover, request, coverOut);
-  for (const body of query.spawned) {
-    if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
+  const checkCover = query.mayOverlap || query.cover.roster !== query.binnedCover;
+  if (query.spawned.size) for (const body of query.spawned) {
+    if (!checkCover || !query.cover.members.has(body)) appendCandidate(body, false, request, out);
   }
-  if (includeShots) for (const body of query.shots.spawned) {
-    if (!query.cover.members.has(body)) appendCandidate(body, false, request, out);
+  if (includeShots && query.shots.spawned.size) for (const body of query.shots.spawned) {
+    if (!checkCover || !query.cover.members.has(body)) appendCandidate(body, false, request, out);
   }
   query.counts.queries++;
   query.counts.candidates += out.length - before + (coverOut !== out ? coverOut.length : 0);
@@ -705,28 +713,6 @@ function eligibleCandidate(entity, eligible, eligibleForRequest, request, state)
     && (!eligibleForRequest || eligibleForRequest(entity, request, state));
 }
 
-function considerNearest(state, request, id, entityType, team, eligible, eligibleForRequest, diagnostics = null) {
-  if (id == null || id === request.sourceEntityId || request.seenIds.has(id)) return;
-  request.seenIds.add(id);
-  if (diagnostics) diagnostics.queryCandidates++;
-
-  const entity = liveEntityForId(state, id);
-  if (entity && !entity.collides && diagnostics) diagnostics.exceptionalCandidates++;
-  if (!candidateMatches(entity, entityType, team)) return;
-  const dx = entity.pos.x - request.x;
-  const dz = entity.pos.z - request.z;
-  const distanceSq = dx * dx + dz * dz;
-  if (distanceSq < request.bestDistanceSq || (
-    request.resultId != null && distanceSq === request.bestDistanceSq
-      && compareStableIds(id, request.resultId) < 0
-  )) {
-    // Only a potential winner needs the observer's full hostility decision.
-    if (!eligibleCandidate(entity, eligible, eligibleForRequest, request, state)) return;
-    request.bestDistanceSq = distanceSq;
-    request.resultId = id;
-  }
-}
-
 /**
  * Deterministic full-domain oracle for the nearest-query contract. It resolves every candidate
  * through the authoritative entity map and orders exact ties by stable entity ID.
@@ -765,9 +751,9 @@ export function findNearestEntityIdFullScan(state, request, options = {}) {
 }
 
 /**
- * Resolve a batch of nearest-entity requests against the current step grid. Request objects,
- * candidate arrays, and dedupe sets grow to a high-water mark and are then reused. Candidate object
- * references are cleared before execute() returns; callers retain only scalar request/result IDs.
+ * Resolve a batch against the current step grid. Requests are pooled. Their candidate array
+ * and dedupe set are shared scratch, released before execute() returns. Only scalar request
+ * and result IDs survive the batch.
  * `eligible` is a shared candidate gate; optional `eligibleForRequest(candidate, request, state)`
  * handles observer-specific filtering before accepting a winner. Both must be pure predicates.
  * Out-of-range and already outranked candidates may skip them. Do not retain the pooled request.
@@ -783,6 +769,7 @@ export function createNearestEntityQueryService(initialState, options = {}) {
   const rejectShadowMismatch = options.rejectShadowMismatch !== false;
   const requests = [];
   const requestPool = [];
+  const candidates = [], seenIds = new Set();
   const mask = entityType === 'ship' || entityType === 'drone' ? CRAFT : ENTITIES;
   // An external, non-stepping owner can publish a birth before updating its fallback lane.
   const fallbackSpawns = new Set();
@@ -812,10 +799,11 @@ export function createNearestEntityQueryService(initialState, options = {}) {
   }
 
   function begin() {
+    // A predicate may have thrown before execute released the scratch.
+    if (candidates.length) candidates.length = 0;
+    if (seenIds.size) seenIds.clear();
     for (let index = 0; index < requests.length; index++) {
       const request = requests[index];
-      request.out.length = 0;
-      request.seenIds.clear();
       request.requestId = null;
       request.sourceEntityId = null;
       request.resultId = null;
@@ -838,8 +826,8 @@ export function createNearestEntityQueryService(initialState, options = {}) {
         z: 0,
         r: 0,
         radiusSq: 0,
-        out: [],
-        seenIds: new Set(),
+        out: candidates,
+        seenIds,
         resultId: null,
         bestDistanceSq: 0,
       };
@@ -856,8 +844,6 @@ export function createNearestEntityQueryService(initialState, options = {}) {
     entry.z = Number.isFinite(nextZ) ? nextZ : 0;
     entry.r = Number.isFinite(nextX) && Number.isFinite(nextZ) ? nextRadius : 0;
     entry.radiusSq = entry.r * entry.r;
-    entry.out.length = 0;
-    entry.seenIds.clear();
     entry.resultId = null;
     entry.bestDistanceSq = entry.radiusSq;
     requests.push(entry);
@@ -892,6 +878,91 @@ export function createNearestEntityQueryService(initialState, options = {}) {
     return state && Array.isArray(state.entityList) ? state.entityList : [];
   }
 
+  function consider(entry, id, entity, distanceSq) {
+    if (id === entry.sourceEntityId) return;
+    diagnostics.queryCandidates++;
+    if (entity && !entity.collides) diagnostics.exceptionalCandidates++;
+    if (!candidateMatches(entity, entityType, team)) return;
+    if (distanceSq === undefined) {
+      const dx = entity.pos.x - entry.x, dz = entity.pos.z - entry.z;
+      distanceSq = dx * dx + dz * dz;
+    }
+    if (distanceSq < entry.bestDistanceSq || (
+      entry.resultId != null && distanceSq === entry.bestDistanceSq
+        && compareStableIds(id, entry.resultId) < 0
+    )) {
+      // Only a potential winner needs the observer's full hostility decision.
+      if (!eligibleCandidate(entity, eligible, eligibleForRequest, entry, state)) return;
+      entry.bestDistanceSq = distanceSq;
+      entry.resultId = id;
+    }
+  }
+
+  // The unindexed source and its late arrivals are common to the whole batch.
+  function considerFallback(id) {
+    if (id == null || seenIds.has(id)) return;
+    seenIds.add(id);
+    const entity = liveEntityForId(state, id);
+    for (const entry of requests) consider(entry, id, entity);
+  }
+
+  // Several haulers often ask about the same small fleet. One walk over the
+  // numeric moving lane resolves each craft once, then tests each pilot's
+  // own radius. Preserve the spatial route for sparse, mixed or changing rosters.
+  function scanFleet(grid) {
+    // These cutovers only select the cheaper traversal. Neither path limits results.
+    if (mask !== CRAFT || requests.length < 3 || !grid.numericLane || grid.spawned.size
+      || grid.cover.roster !== grid.binnedCover || grid.rows.length > requests.length * 32
+      || !(state.entityIndex?.shipLike?.length <= 64)) return false;
+    for (let i = 0; i < grid.rows.length; i++) {
+      const body = grid.rows[i];
+      if ((body.type !== 'ship' && body.type !== 'drone') || body.alive === false || !body.pos) continue;
+      const id = body.id;
+      // A raw teleport before synchronization may still be in a distant
+      // bucket. Use the original cell search until that pose is refitted.
+      if (!Number.isFinite(id) || seenIds.has(id) || liveEntityForId(state, id) !== body
+        || (!grid.exceptional[i] && (Math.abs(body.pos.x - grid.originX - grid.x[i]) > grid.displacement
+          || Math.abs(body.pos.z - grid.originZ - grid.z[i]) > grid.displacement))) {
+        candidates.length = 0;
+        seenIds.clear();
+        return false;
+      }
+      seenIds.add(id);
+      candidates.push(body);
+    }
+    seenIds.clear();
+    for (const entry of requests) {
+      if (!entry.r) continue;
+      grid.counts.queries++;
+      for (const entity of candidates) {
+        const dx = entity.pos.x - entry.x, dz = entity.pos.z - entry.z;
+        const distanceSq = dx * dx + dz * dz;
+        if (!(distanceSq <= entry.radiusSq)) continue;
+        grid.counts.candidates++;
+        consider(entry, entity.id, entity, distanceSq);
+      }
+    }
+    return true;
+  }
+
+  function scanCells(grid) {
+    for (const entry of requests) {
+      if (!entry.r) continue;
+      candidates.length = 0;
+      seenIds.clear();
+      gatherCandidates(grid, entry, entry.r, candidates, mask);
+      // Numeric ties have a total order. With mixed keys, 7 and '7' compare
+      // equal, so replay the oracle's list order across cells and layers.
+      if (candidates.length > 1 && candidates.some(hasNonNumericId)) candidates.sort(grid.byListPosition);
+      for (const candidate of candidates) {
+        const id = candidate.id;
+        if (id == null || id === entry.sourceEntityId || seenIds.has(id)) continue;
+        seenIds.add(id);
+        consider(entry, id, liveEntityForId(state, id));
+      }
+    }
+  }
+
   function execute() {
     const requestCount = requests.length;
     diagnostics.lastBatchRequests = requestCount;
@@ -908,39 +979,16 @@ export function createNearestEntityQueryService(initialState, options = {}) {
     if (grid?.published) {
       diagnostics.spatialBatches++;
       refreshCover(grid, state, true);
-      for (const entry of requests) {
-        if (!entry.r) continue;
-        const candidates = entry.out;
-        gatherCandidates(grid, entry, entry.r, candidates, mask);
-        // Numeric ties have a total order. With mixed keys, 7 and '7' compare
-        // equal, so replay the oracle's list order across cells and layers.
-        if (candidates.length > 1 && candidates.some(hasNonNumericId)) candidates.sort(grid.byListPosition);
-        for (const candidate of candidates) {
-          considerNearest(
-            state, entry, candidate.id, entityType, team, eligible, eligibleForRequest, diagnostics,
-          );
-        }
-      }
+      if (!scanFleet(grid)) scanCells(grid);
     } else {
       diagnostics.fallbackBatches++;
-      const source = fallbackSource();
-      for (let candidateIndex = 0; candidateIndex < source.length; candidateIndex++) {
-        const candidate = source[candidateIndex];
-        const id = candidate && candidate.id;
-        for (let requestIndex = 0; requestIndex < requestCount; requestIndex++) {
-          considerNearest(
-            state, requests[requestIndex], id, entityType, team, eligible, eligibleForRequest, diagnostics,
-          );
-        }
-      }
-      for (const id of fallbackSpawns) {
-        for (const entry of requests) {
-          considerNearest(state, entry, id, entityType, team, eligible, eligibleForRequest, diagnostics);
-        }
-      }
+      for (const candidate of fallbackSource()) considerFallback(candidate?.id);
+      for (const id of fallbackSpawns) considerFallback(id);
       diagnostics.spawnSupplements += fallbackSpawns.size;
     }
     fallbackSpawns.clear();
+    candidates.length = 0;
+    seenIds.clear();
 
     let mismatch = null;
     for (let requestIndex = 0; requestIndex < requestCount; requestIndex++) {
@@ -956,8 +1004,6 @@ export function createNearestEntityQueryService(initialState, options = {}) {
           }
         }
       }
-      entry.out.length = 0;
-      entry.seenIds.clear();
     }
 
     diagnostics.lastBatchCandidates = diagnostics.queryCandidates - candidatesBefore;

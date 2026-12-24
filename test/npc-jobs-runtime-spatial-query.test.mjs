@@ -109,6 +109,29 @@ test('a courier finds the nearest eligible dock through core publication, remova
   assert.equal(service.getDiagnostics().spatialBatches, 4);
 });
 
+test('a fleet batch keeps each pilot’s radius and tie order across same-tick hull replacement', t => {
+  const sim = createSimulation({ seed: 133, systems: [] });
+  t.after(() => sim.dispose());
+  sim.state.mode = 'flight';
+  const pilots = [-200, 0, 200].map((x, i) => sim.spawn(entity(101 + i, x, 0)));
+  sim.spawn(entity(9, -100, 0, { team: 1 }));
+  const low = sim.spawn(entity(3, 100, 0, { team: 1, collides: false }));
+  sim.step();
+  const service = createHostileService(sim.state, { shadow: true });
+  function targets() {
+    service.begin();
+    for (const pilot of pilots) service.request(pilot.id, pilot.id, pilot.pos.x, 0, 160);
+    service.request('boundary', pilots[1].id, 0, 0, 100);
+    return service.execute().map(row => row.resultId);
+  }
+  assert.deepEqual(targets(), [9, 3, 3, null]);
+  sim.helpers.removeEntity(low.id, { immediate: true });
+  const replacement = sim.spawn(entity(3, 500, 0, { team: 1 }));
+  assert.equal(replacement.id, low.id);
+  assert.deepEqual(targets(), [9, 9, null, null]);
+  assert.equal(service.getDiagnostics().shadowChecks, 8);
+});
+
 test('mixed numeric and string dock IDs tie in list order even when cell order is reversed', () => {
   const owner = entity(100, 0, 0);
   const a = entity('7', 80, 0, { type: 'station', collides: false });
