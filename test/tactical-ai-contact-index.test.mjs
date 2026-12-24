@@ -90,6 +90,36 @@ test('a dense wing shares a hull fix while each observer keeps its own sight and
   assert.ok(a.tags.includes('armed'));
 });
 
+test('attack pilots in a mixed wing keep the ordered standalone targets and cloak fades', t => {
+  const sim = createSimulation({ seed: 47, systems: [aiPorts], updateOrder: [] });
+  t.after(() => sim.dispose());
+  const { state, helpers: { aiSensors } } = sim;
+  const spawn = (type, team, x, data) => sim.spawn({ type, team, pos: { x, z: 0 }, radius: 10, data });
+  const pilots = [0, 10, 20].map(x => spawn('ship', 1, x, { ai: { sensorRange: 800, forcePlayerTarget: true } }).id);
+  const player = spawn('ship', 0, 90);
+  state.playerId = player.id;
+  const rock = spawn('asteroid', 0, 120);
+  const drone = spawn('drone', 0, 150);
+  spawn('pickup', 0, 170);
+  const post = spawn('station', 0, 200, { swarmFortify: { schemaVersion: 1 } });
+  const read = () => aiSensors.liveFramesFor(pilots, state.tick, { targetMask: 5 });
+  for (const cloaked of [false, true]) {
+    if (cloaked) {
+      state.tick++;
+      engageEntityCloak(drone, 25, state.simTime);
+    }
+    const mixed = read();
+    assert.ok(mixed.get(pilots[1]).contacts.some(c => c.id === rock.id));
+    for (const id of [pilots[0], pilots[2]]) {
+      const actual = mixed.get(id).contacts;
+      const solo = aiSensors.liveFramesFor([id], state.tick, { targetMask: 1 });
+      assert.deepEqual(actual, solo.get(id).contacts);
+      assert.deepEqual(actual.map(c => c.id), [player.id, drone.id, post.id]);
+      assert.equal(actual[1].visible, !cloaked);
+    }
+  }
+});
+
 test('a small patrol shares the gather and keeps its own braking distance and ghost order', t => {
   const sim = createSimulation({ seed: 47, systems: [aiPorts] });
   t.after(() => sim.dispose());

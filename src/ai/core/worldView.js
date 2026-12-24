@@ -96,6 +96,7 @@ class SensorWing {
   constructor() {
     this.pool = [];
     this.sightings = [];
+    this.targets = [];
     this.center = null;
     this.obstacles = [];
     this.reach = 0;
@@ -117,7 +118,7 @@ class SensorWing {
 
   clear() {
     for (const entry of this.sightings) entry.base = null;
-    this.sightings.length = this.obstacles.length = 0;
+    this.sightings.length = this.targets.length = this.obstacles.length = 0;
     this.center = null;
     this.reach = 0;
   }

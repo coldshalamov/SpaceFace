@@ -573,7 +573,9 @@ export const aiPorts = {
       }
     }
     frame.tick = tick;
-    frame.self = sensorSelf(state, entity, this._capabilitiesFor(entity, tick), attachmentIndex, freeze, this);
+    // Fade handlers can change the combat record. Sample it once after contacts.
+    const selfRuntime = combatRuntimeFor(state, entity.id);
+    frame.self = sensorSelf(state, entity, selfRuntime, this._capabilitiesFor(entity, tick, selfRuntime), attachmentIndex, freeze, this);
     frame.contacts = contacts;
     frame.events = this._recentEventsFor(entity, tick, freeze);
     return live ? frame : normalizeSensorFrame(frame, entityId, tick);
@@ -791,7 +793,7 @@ export const aiPorts = {
     return freeze(roster);
   },
 
-  _capabilitiesFor(entity, tickOverride = null) {
+  _capabilitiesFor(entity, tickOverride = null, runtime = undefined) {
     const state = this.state;
     const tick = Number.isInteger(tickOverride) ? tickOverride : (Number.isInteger(state && state.tick) ? state.tick : -1);
     // Roster validation, self and contact construction share one result. Cache by
@@ -799,7 +801,7 @@ export const aiPorts = {
     // affect capabilities, including in-place subsystem damage and refits.
     const previous = this._capabilityCache.get(entity);
     if (previous?.tick === tick) return previous.value;
-    const runtime = combatRuntimeFor(state, entity.id);
+    if (runtime === undefined) runtime = combatRuntimeFor(state, entity.id);
     const base = runtime?.capabilities;
     const data = entity.data;
     const ai = data?.ai;
@@ -1216,15 +1218,14 @@ function steeringPlanarRadius(entity) {
   return value;
 }
 
-function sensorSelf(state, entity, capabilities, attachmentIndex, freeze, cacheOwner) {
-  const runtime = combatRuntimeFor(state, entity.id);
+function sensorSelf(state, entity, runtime, capabilities, attachmentIndex, freeze, cacheOwner) {
   const ai = entity.data && entity.data.ai || {};
   const heatMax = positive(runtime && runtime.heatMax, 100);
   const subsystemFractionView = cacheOwner._subsystemFractionsFor(entity, runtime);
   const activity = effectiveActivityForAI(ai);
   const tethered = attachmentIndex.byEntity.has(entity.id);
   const disabled = isDisabled(runtime, entity);
-  const bands = writeOperationalBands({}, state, entity, tethered, disabled);
+  const bands = writeOperationalBands(cacheOwner._selfBands ??= {}, state, entity, tethered, disabled);
   const ramAuthorized = explicitRamAuthorization(entity, ai, activity, bands)
     || acePassAuthorization(state, entity, ai, activity);
   const specialistKind = isSwarmSpecialistRun(state) && entity.data?.runCohort === 'survival'
@@ -1497,6 +1498,37 @@ function invalidateSensorBatch(batch) {
   batch.sensorWings.length = 0;
 }
 
+function contactIndex(contacts, id) {
+  for (let i = 0; i < contacts.length; i++) if (contacts[i].id === id) return i;
+  return -1;
+}
+
+// A reported fix overrides only pose and visibility. Project the target itself
+// instead of cloning every component and reading every transform accessor.
+function writeShipReport(state, self, target, fix, attachmentIndex, freeze, out, records) {
+  const hostile = isHostileForAI(state, self, target);
+  const pose = fix && { x: fix.x, z: fix.z, vx: 0, vz: 0 };
+  const base = buildContactBase(state, target, combatRuntimeFor(state, target.id),
+    attachmentIndex, ContactKind.SHIP, freeze, null, pose);
+  const track = writeContact(out, records, base, target, fix ? REPORTED_TRACK_CONFIDENCE : 1, hostile);
+  if (fix) track.visible = false;
+}
+
+function targetCandidate(body) {
+  return body.type === 'ship' || body.type === 'drone' || body.data?.swarmFortify?.schemaVersion === 1;
+}
+
+function observerCandidates(state, self, range, targetsOnly, checkFades, out) {
+  // A live fade may emit and reclassify later bodies, so keep their full order.
+  if (checkFades) return queryStepRadius(state, self.pos, paddedSensorRadius(range, stepSpatialCellSize(state)), out);
+  if (!targetsOnly) return queryStepRadius(state, self.pos, range, out);
+  gatherStepRadius(state, self.pos, range, out);
+  let count = 0;
+  for (const body of out) if (targetCandidate(body)) out[count++] = body;
+  out.length = count;
+  return orderStepBodies(state, out);
+}
+
 function entityContacts(state, self, range, confidenceScale, attachmentIndex, freeze, cacheOwner, row, hazardRange) {
   const out = row?.contacts || [];
   out.length = 0;
@@ -1506,9 +1538,9 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   // A populated ledger is normal even with no cloaks. Only an established
   // ghost can make the padded annulus visible to an individual observer.
   const checkFades = wing ? dressingBatch.activeCloaks.length !== 0 : hasTrackedCloak(state, self.id);
-  const candidates = wing ? row.request.out : queryStepRadius(state, self.pos,
-    checkFades ? paddedSensorRadius(range, stepSpatialCellSize(state)) : range,
-    cacheOwner._sensorCandidateScratch);
+  const targetsOnly = row?.request.targetsOnly;
+  const candidates = wing ? row.request.out : observerCandidates(state, self, range,
+    targetsOnly, checkFades, cacheOwner._sensorCandidateScratch);
   const rangeSq = range * range;
   // Massline cloak: a cloaked ship OUTSIDE
   // its live detection radius is never made a fresh contact, so the brain genuinely
@@ -1529,11 +1561,11 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   const fadeRadius = wing && dressingBatch.localFades ? paddedSensorRadius(range, stepSpatialCellSize(state)) : Infinity;
   const fadeSq = fadeRadius * fadeRadius;
   const rows = cacheOwner._contactRows;
-  const targetsOnly = row?.request.targetsOnly;
+  const sightings = wing && (targetsOnly && wing.targets.length ? wing.targets : wing.sightings);
   const neutralTeam = wing && unopposedTeam(self);
   let seenTracks;
-  for (let i = 0; i < (wing ? wing.sightings.length : candidates.length); i++) {
-    const sighting = wing ? wing.sightings[i] : null;
+  for (let i = 0; i < (wing ? sightings.length : candidates.length); i++) {
+    const sighting = wing ? sightings[i] : null;
     const ci = sighting ? sighting.index : i;
     const other = candidates[ci];
     if (!other || other === self || !other.alive) continue;
@@ -1636,36 +1668,25 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   // at the last known position — the hull flies there and searches; fire still needs a sighting.
   if (pilot?.alive) {
     const fix = playerFixFor(state, self, PILOT_FIX_SCRATCH);
-    let existing = -1;
-    for (let i = 0; i < out.length; i++) if (out[i] && out[i].id === pilot.id) { existing = i; break; }
+    const existing = contactIndex(out, pilot.id);
     if (fix.seen && (existing < 0 || out[existing].visible === false)) {
       const hostile = isHostileForAI(state, self, pilot);
       const base = cacheOwner._contactBaseFor(pilot, attachmentIndex, ContactKind.SHIP);
       writeContact(out, records, base, pilot, 1, hostile, existing < 0 ? out.length : existing);
     } else if (!fix.seen && existing < 0) {
-      const reported = { ...pilot, pos: { x: fix.x, z: fix.z }, vel: { x: 0, z: 0 } };
-      const hostile = isHostileForAI(state, self, pilot);
-      const base = buildContactBase(state, reported, combatRuntimeFor(state, pilot.id),
-        attachmentIndex, 'ship', freeze);
-      writeContact(out, records, base, reported, REPORTED_TRACK_CONFIDENCE, hostile).visible = false;
+      writeShipReport(state, self, pilot, fix, attachmentIndex, freeze, out, records);
     }
   }
   // A dispatch snapshot is a last known position. A live sighting always wins.
   const selfAi = (self.data && self.data.ai) || self.ai || {};
   const securityTargetId = selfAi.securityTargetId;
   const offender = securityTargetId != null ? getEntity(state, securityTargetId) : null;
-  if (offender && offender.alive && !out.some(c => c.id === offender.id)
+  if (offender && offender.alive && contactIndex(out, offender.id) < 0
     && !cloakHidesPlayerFrom(state, self, offender)) {
     const snap = selfAi.securityTargetPos;
-    const reported = snap && Number.isFinite(Number(snap.x)) && Number.isFinite(Number(snap.z))
-      ? { ...offender, pos: { x: Number(snap.x), z: Number(snap.z) }, vel: { x: 0, z: 0 } }
-      : offender;
-    const hostile = isHostileForAI(state, self, offender);
-    const base = buildContactBase(state, reported, combatRuntimeFor(state, offender.id),
-      attachmentIndex, 'ship', freeze);
-    const confidence = reported === offender ? 1 : REPORTED_TRACK_CONFIDENCE;
-    const track = writeContact(out, records, base, reported, confidence, hostile);
-    if (reported !== offender) track.visible = false;
+    const fix = snap && Number.isFinite(Number(snap.x)) && Number.isFinite(Number(snap.z))
+      ? { x: Number(snap.x), z: Number(snap.z) } : null;
+    writeShipReport(state, self, offender, fix, attachmentIndex, freeze, out, records);
   }
   // A distant assignment tells a squad where to go. Fire still needs a sighting.
   const assignedTargetId = authoritativeAssignmentTargetId(selfAi.activity);
@@ -1675,7 +1696,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   const fortifyObjective = assignedKind === ContactKind.OBJECTIVE
     && assigned?.data?.swarmFortify?.schemaVersion === 1;
   if (assigned && assigned.alive && (assignedKind === ContactKind.SHIP || fortifyObjective)
-    && !out.some(c => c.id === assigned.id) && !cloakHidesPlayerFrom(state, self, assigned)) {
+    && contactIndex(out, assigned.id) < 0 && !cloakHidesPlayerFrom(state, self, assigned)) {
     const hostile = isHostileForAI(state, self, assigned);
     const base = cacheOwner._contactBaseFor(assigned, attachmentIndex, assignedKind);
     writeContact(out, records, base, assigned, REPORTED_TRACK_CONFIDENCE, hostile).visible = false;
@@ -1683,7 +1704,7 @@ function entityContacts(state, self, range, confidenceScale, attachmentIndex, fr
   // Only a warm, in-range lure emits a signature.
   const towedLure = towedLureContactFor(state, self, state.player && state.player.tether);
   if (towedLure && towedLure.alive !== false && towedLure.pos
-    && !out.some(c => c.id === towedLure.id)) {
+    && contactIndex(out, towedLure.id) < 0) {
     const dxl = finite(self.pos && self.pos.x) - finite(towedLure.pos && towedLure.pos.x);
     const dzl = finite(self.pos && self.pos.z) - finite(towedLure.pos && towedLure.pos.z);
     const lureDistanceSq = dxl * dxl + dzl * dzl;
@@ -1808,20 +1829,23 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
   const slot = store ? store.boundSlot(other) : -1;
   const data = other.data;
   const capabilities = runtime?.capabilities;
-  const armed = !!(Array.isArray(data?.weapons) && data.weapons.length);
+  const weapons = data?.weapons;
+  const armed = !!(Array.isArray(weapons) && weapons.length);
+  const id = other.id, type = other.type, mass = other.mass;
+  const solid = other.collides, faction = other.factionId;
   const disabled = isDisabled(runtime, other);
-  const tethered = attachmentIndex.byEntity.has(other.id);
+  const tethered = attachmentIndex.byEntity.has(id);
   // Only tag sets need capability enumeration and sorting. Changing the aim,
   // damage or velocity cannot invalidate the hull's faction and equipment.
   if (!row?.base || row.capabilities !== capabilities || row.armed !== armed
-      || row.collides !== other.collides || row.faction !== other.factionId
-      || contact.disabled !== disabled || other.id === state.playerId) {
-    contact.tags = tagsFor(other, runtime, Object.freeze);
+      || row.collides !== solid || row.faction !== faction
+      || contact.disabled !== disabled || id === state.playerId) {
+    contact.tags = tagsFor(solid, armed, faction, capabilities);
     if (row) {
       row.capabilities = capabilities;
       row.armed = armed;
-      row.collides = other.collides;
-      row.faction = other.factionId;
+      row.collides = solid;
+      row.faction = faction;
     }
   }
   // Vectors escape into perception memory. Replace a moving fix, never edit
@@ -1834,26 +1858,27 @@ function buildContactBase(state, other, runtime, attachmentIndex, kind, freeze, 
     const vel = other.vel;
     contact.vel = contactVector(contact.vel, finite(vel?.x), finite(vel?.z), freeze);
   }
-  contact.id = other.id;
+  contact.id = id;
   contact.kind = kind;
   contact.team = (slot >= 0 ? store.team[slot] : other.team) ?? null;
   const role = data?.scenarioRole || data?.role || data?.archetype;
-  contact.classification = role ? String(role) : other.type === 'ship' && other.factionId
-    ? other.factionId + '_ship' : String(other.type || 'unknown');
+  contact.classification = role ? String(role) : type === 'ship' && faction
+    ? faction + '_ship' : String(type || 'unknown');
   contact.radius = positive(slot >= 0 ? store.radius[slot] : other.radius, 0);
   contact.planarRadius = slot >= 0 ? contact.radius : steeringPlanarRadius(other);
-  contact.targetId = data?.combat ? data.combat.targetId : null;
+  const combat = data?.combat;
+  contact.targetId = combat ? combat.targetId : null;
   contact.ownerId = (slot >= 0 ? store.owner[slot] : other.ownerId) ?? null;
   contact.disabled = disabled;
   contact.tumbling = !!runtime && isTumbling(state, other);
   contact.tethered = tethered;
-  contact.objectiveValue = other.type === 'pickup' ? 0.7 : Math.max(0, finite(data?.objectiveValue));
+  contact.objectiveValue = type === 'pickup' ? 0.7 : Math.max(0, finite(data?.objectiveValue));
   contact.fortifyTarget = data?.swarmFortify?.schemaVersion === 1;
-  if (!row?.base || row.mass !== other.mass) {
-    contact.massClass = Math.max(1, Math.round(Math.log2(positive(other.mass, 1) + 1)));
-    if (row) row.mass = other.mass;
+  if (!row?.base || row.mass !== mass) {
+    contact.massClass = Math.max(1, Math.round(Math.log2(positive(mass, 1) + 1)));
+    if (row) row.mass = mass;
   }
-  return writeOperationalBands(contact, state, other, tethered, disabled, data);
+  return writeOperationalBands(contact, state, other, tethered, disabled, data, mass);
 }
 
 function appendAttachmentContacts(state, self, range, confidenceScale, attachments, freeze, out, batch) {
@@ -2021,12 +2046,9 @@ function subsystemFractions(runtime) {
   return out ?? EMPTY_SUBSYSTEM_FRACTIONS;
 }
 
-function tagsFor(entity, runtime, freeze = Object.freeze) {
-  const capabilities = runtime && runtime.capabilities;
-  if (!capabilities && entity && entity.collides === true && !entity.factionId) return SOLID_TAGS;
-  const solid = entity.collides;
-  const armed = entity.data && Array.isArray(entity.data.weapons) && entity.data.weapons.length;
-  const faction = entity.factionId ? String(entity.factionId) : null;
+function tagsFor(solid, armed, factionId, capabilities) {
+  if (!capabilities && solid === true && !factionId) return SOLID_TAGS;
+  const faction = factionId ? String(factionId) : null;
   const tags = [];
   if (solid) tags.push('solid');
   if (armed) tags.push('armed');
@@ -2042,7 +2064,7 @@ function tagsFor(entity, runtime, freeze = Object.freeze) {
       }
     }
   }
-  return freeze(tags.sort());
+  return Object.freeze(tags.sort());
 }
 
 function paddedSensorRadius(range, cell) {
@@ -2072,20 +2094,27 @@ function groupBounds(box) {
 // and every observer then applies its own range, cloak, hazard reach and
 // confidence in entityContacts, exactly as an individual query would.
 function gatherGroup(state, batch, wing, center, members) {
-  let reach = 0, targetsOnly = true;
+  let reach = 0, targetPilots = 0;
+  // The circumscribed group query can contain large empty corners and distant
+  // scenery. Reject bodies outside all sensor extents before projecting them.
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
   for (const r of members) {
+    const pad = r.r + 1e-6;
+    left = Math.min(left, r.x - pad);
+    right = Math.max(right, r.x + pad);
+    top = Math.min(top, r.z - pad);
+    bottom = Math.max(bottom, r.z + pad);
     const distance = Math.hypot(r.x - center.x, r.z - center.z);
     reach = Math.max(reach, distance + r.r);
     // A target-only pilot never steers on cover. Its long sensor range
     // must not expand the obstacle search for the rest of a split wing.
-    if (!r.targetsOnly) {
-      targetsOnly = false;
-      wing.reach = Math.max(wing.reach, distance + r.horizon);
-    }
+    if (r.targetsOnly) targetPilots++;
+    else wing.reach = Math.max(wing.reach, distance + r.horizon);
   }
   // Most of the Foundry's fixed cover is outside every pilot's avoidance
   // horizon. Sort the admitted sightings only. A cloak fade can run listeners
   // mid-query, so retain the complete ordered candidate list for that path.
+  const targetsOnly = targetPilots === members.length;
   const ordered = batch.activeCloaks.length !== 0;
   const query = ordered ? queryStepRadius : gatherStepRadius;
   const bodies = query(state, center, reach + 1e-6, members[0].out);
@@ -2105,12 +2134,14 @@ function gatherGroup(state, batch, wing, center, members) {
   // rocks outside every pilot's steering horizon before the observer loop.
   for (let i = 0; i < bodies.length; i++) {
     const body = bodies[i];
-    if (targetsOnly && body.type !== 'ship' && body.type !== 'drone'
-        && body.data?.swarmFortify?.schemaVersion !== 1) continue;
-    const kind = body.alive && contactKindFor(body);
-    if (!kind) continue;
-    const x = finite(body.pos?.x), z = finite(body.pos?.z);
+    if (targetsOnly && !targetCandidate(body)) continue;
+    if (!body.alive) continue;
+    const pos = body.pos;
+    const x = finite(pos?.x), z = finite(pos?.z);
     const cloaked = hasActiveCloakRuntime(state, body);
+    if (!cloaked && (x < left || x > right || z < top || z > bottom)) continue;
+    const kind = contactKindFor(body);
+    if (!kind) continue;
     let radius = 0;
     if (kind === ContactKind.HAZARD) {
       radius = positive(body.radius, 0);
@@ -2121,6 +2152,17 @@ function gatherGroup(state, batch, wing, center, members) {
     wing.admit(i, body.id, kind, x, z, cloaked, radius, unopposedTeam(body));
   }
   if (!ordered) orderStepBodies(state, wing.sightings);
+  // Mixed wings still need every obstacle for navigation. Give the attack
+  // pilots just the ordered ships, fortifications and potential fade events.
+  // Both lists point to the very same motion samples and contact bases.
+  if (targetPilots && !targetsOnly) {
+    for (const entry of wing.sightings) {
+      if (entry.cloaked || entry.kind === ContactKind.SHIP
+          || (entry.kind === ContactKind.OBJECTIVE && bodies[entry.index].data?.swarmFortify?.schemaVersion === 1)) {
+        wing.targets.push(entry);
+      }
+    }
+  }
 }
 
 // SIM-32: bin observer requests by their current step-grid cell, traverse
@@ -2192,10 +2234,10 @@ function matchesRosterMember(snap, entity, ai, owner, tick, pass) {
   return true;
 }
 
-function writeOperationalBands(out, state, entity, tethered, disabled, data = entity.data) {
+function writeOperationalBands(out, state, entity, tethered, disabled, data = entity.data, bodyMass = entity.mass) {
   const derivedMass = entity.id === state.playerId ? data?.derived?.operationalMass : null;
   const mass = Number.isFinite(derivedMass) ? Math.max(1, derivedMass)
-    : positive(entity.mass, 0) || positive(entity.physicsBody?.mass, 1);
+    : positive(bodyMass, 0) || positive(entity.physicsBody?.mass, 1);
   const maxSpeed = positive(entity.maxSpeed, 0) || positive(entity.flightModel?.maxSpeed, 0);
   const turnRate = positive(entity.turnRate, 0) || positive(entity.flightModel?.maxYawRate, 0);
   const cargoMass = finite(data?.cargoMass, finite(data?.derived?.cargoMass));
@@ -2286,18 +2328,20 @@ function subsystemFraction(runtime, id) {
 }
 
 function contactKindFor(entity) {
-  if (entity.type === 'ship' || entity.type === 'drone') return ContactKind.SHIP;
-  if (entity.type === 'projectile') return ContactKind.PROJECTILE;
-  if (entity.data?.swarmFortify?.schemaVersion === 1) return ContactKind.OBJECTIVE;
-  if (entity.type === 'asteroid' || entity.type === 'station' || entity.type === 'wreck'
-      || entity.type === 'masslineSnare' || entity.type === 'masslineSnareAnchor') return ContactKind.HAZARD;
+  const type = entity.type;
+  if (type === 'ship' || type === 'drone') return ContactKind.SHIP;
+  if (type === 'projectile') return ContactKind.PROJECTILE;
+  const data = entity.data;
+  if (data?.swarmFortify?.schemaVersion === 1) return ContactKind.OBJECTIVE;
+  if (type === 'asteroid' || type === 'station' || type === 'wreck'
+      || type === 'masslineSnare' || type === 'masslineSnareAnchor') return ContactKind.HAZARD;
   // Deliberately jettisoned freight uses a payload body; it remains a sensed cargo objective.
-  if (entity.type === 'pickup' || (entity.type === 'payload'
-    && entity.data?.kind === 'cargo' && typeof entity.data?.commodityId === 'string'
-    && Number(entity.data?.amount) > 0)) return ContactKind.OBJECTIVE;
+  if (type === 'pickup' || (type === 'payload'
+    && data?.kind === 'cargo' && typeof data?.commodityId === 'string'
+    && Number(data?.amount) > 0)) return ContactKind.OBJECTIVE;
   // Non-cargo payloads are still physical freight/assembly obstacles. Keep them
   // out of objective/attack selection while exposing solid bodies to navigation.
-  if (entity.type === 'payload' && entity.collides === true && entity.physicsBody !== false) {
+  if (type === 'payload' && entity.collides === true && entity.physicsBody !== false) {
     const spec = entity.physicsBody;
     const material = spec?.material || 'payload';
     const ghost = spec?.contact?.ghost ?? PHYSICS_MATERIALS[material]?.ghost;
