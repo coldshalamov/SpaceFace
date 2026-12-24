@@ -394,31 +394,21 @@ function shadowCastExcluded(ud) {
     || ud?.sharedContactShadow === true || ud?.authoredReadableFallbackLayer === true;
 }
 
-/**
- * Can a withheld member still mint (or regain) a current depth mark under the
- * given root? A member that is detached without an unbind — its ancestor walk
- * never reaches the withheld root — or structurally signature-incapable (not
- * a drawable kind, a never-cast userData marker, or no castable material: the
- * same verdicts collectPotentialShadowCastSubjects applies) can never mint
- * one, so a withheld-set member prune drops it rather than letting a corpse
- * veto a rescue/restore for the whole root. A live-but-unmarked member is NOT
- * dead — it must still veto. A member that regains capability re-joins
- * through the next subtree collect's union-add.
- */
+// One caster predicate for newly mounted, staged and withheld meshes. Record
+// before checking geometry so reparenting mid-slice cannot change the first verdict.
+function potentialCaster(mesh, seen) {
+  if (!mesh || !(mesh.isMesh === true || mesh.isSkinnedMesh === true || mesh.isInstancedMesh === true)) return false;
+  if (seen) {
+    if (seen.has(mesh)) return false;
+    seen.add(mesh);
+  }
+  if (('geometry' in mesh && mesh.geometry == null) || shadowCastExcluded(mesh.userData)) return false;
+  const m = mesh.material;
+  return Array.isArray(m) ? m.some(materialCanCastShadow) : materialCanCastShadow(m);
+}
+
 export function withheldDepthCasterProvablyDead(mesh, root) {
-  if (!mesh) return true;
-  const drawable = mesh.isMesh === true
-    || mesh.isSkinnedMesh === true
-    || mesh.isInstancedMesh === true;
-  if (!drawable) return true;
-  // Same verdict collectPotentialShadowCastSubjects applies: a stub with no
-  // geometry can never draw — and the collect can never re-offer it — so a
-  // live reading vetoes the rescue forever (geometryPending rebuild-bridge
-  // parks, GL dispose drains clearing mesh.geometry).
-  if ('geometry' in mesh && mesh.geometry == null) return true;
-  if (shadowCastExcluded(mesh.userData)) return true;
-  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-  if (!materials.some(materialCanCastShadow)) return true;
+  if (!potentialCaster(mesh)) return true;
   for (let p = mesh; p; p = p.parent) {
     if (p === root) return false;
     // An invisible intermediate ancestor masks this member out of every pass
@@ -433,47 +423,11 @@ export function withheldDepthCasterProvablyDead(mesh, root) {
   return true;
 }
 
-// Exported for the settings OFF→ON path: a flag-only whole-scene enumeration
-// that skips the signature-string mints + staged-set probes
-// collectUnstagedShadowCasters pays per caster — the arm's per-slice recollect
-// re-derives the genuinely-unstaged set anyway.
+// The synchronous driver consumes the same traversal without suspending.
 export function collectPotentialShadowCastSubjects(roots, nodeBudget = null) {
-  const list = Array.isArray(roots) ? roots : [roots];
-  const casting = [];
-  const seen = new Set();
-  const visit = (object) => {
-    // Traverse cost, not caster count: one fat packaged subtree could pay an
-    // unbounded walk inside the presented frame, so callers pass a shared
-    // {remaining} budget the walk debits per visited node.
-    if (nodeBudget && (nodeBudget.remaining -= 1) < 0) throw _walkBudgetAbort;
-    if (!object || seen.has(object)) return;
-    const drawable = object.isMesh === true
-      || object.isSkinnedMesh === true
-      || object.isInstancedMesh === true;
-    if (!drawable) return;
-    seen.add(object);
-    // Geometry-less stubs can never draw — revealSubjectForCompile hides them, the pass
-    // skips them, and marking them would only pin an unstaged entry that re-collects
-    // under every later delta. A mesh that gains geometry later collects then.
-    if ('geometry' in object && object.geometry == null) return;
-    if (shadowCastExcluded(object.userData)) return;
-    const materials = Array.isArray(object.material) ? object.material : [object.material];
-    if (!materials.some(materialCanCastShadow)) return;
-    casting.push(object);
-  };
-  for (const root of list) {
-    if (!root) continue;
-    visit(root);
-    if (typeof root.traverse === 'function') root.traverse(visit);
-  }
-  return casting;
+  return collectPotentialShadowCastSubjectsSteps(roots, nodeBudget, Infinity).next().value;
 }
 
-// Stepped twin of the visit() predicate above: an explicit-stack DFS in the same
-// pre-order traverse() order (children pushed reversed so the leftmost pops
-// next), identical drawable/geometry/userData/material verdicts and nodeBudget
-// debit — the boot cook's depth ceremony drives this instead of paying one
-// atomic subtree census per pass.
 export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = null, yieldEvery = 512, leavesOnly = false) {
   const list = Array.isArray(roots) ? roots : [roots];
   const casting = [];
@@ -484,29 +438,25 @@ export function* collectPotentialShadowCastSubjectsSteps(roots, nodeBudget = nul
   for (const root of list) {
     if (!root) continue;
     if (coverage && coverage.covered.has(root)) continue;
+    // A custom traversal-only root has no child list to step through.
+    if (!leavesOnly && !root.children && typeof root.traverse === 'function') {
+      root.traverse(object => {
+        if (nodeBudget && --nodeBudget.remaining < 0) throw _walkBudgetAbort;
+        if (potentialCaster(object, seen)) casting.push(object);
+      });
+      continue;
+    }
     const stack = [root];
     while (stack.length > 0) {
       const object = stack.pop();
       if (coverage && coverage.listed.has(object)) coverage.covered.add(object);
-      if (nodeBudget && (nodeBudget.remaining -= 1) < 0) throw _walkBudgetAbort;
-      // Only drawable identities enter seen. Keep their dedupe across overlapping
-      // roots and reparenting between slices without querying the set for groups.
-      if (object && (object.isMesh === true || object.isSkinnedMesh === true || object.isInstancedMesh === true)
-          && !seen.has(object)) {
-        seen.add(object);
-        if (!('geometry' in object && object.geometry == null)) {
-          if (!shadowCastExcluded(object.userData)) {
-            const material = object.material;
-            const canCast = Array.isArray(material) ? material.some(materialCanCastShadow) : materialCanCastShadow(material);
-            if (canCast) casting.push(object);
-          }
-        }
-      }
+      if (nodeBudget && --nodeBudget.remaining < 0) throw _walkBudgetAbort;
+      if (potentialCaster(object, seen)) casting.push(object);
       const children = !leavesOnly && object && object.children;
       if (children) {
         for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
       }
-      if (++visited % every === 0) yield;
+      if (++visited === every) { visited = 0; yield; }
     }
   }
   return casting;
@@ -649,10 +599,14 @@ export function casterDepthMarkCurrent(caster, lightSig, camera = null) {
   if (mark.k !== kind) return false;
   const morphCount = mark.ma ? Object.keys(mark.ma).length : 0;
   if (mark.mn !== morphCount) return false;
-  const materials = Array.isArray(caster.material) ? caster.material : [caster.material];
+  const materials = caster.material;
+  if (!Array.isArray(materials)) {
+    if (!depthMaterialVisible(materials)) return mark.a.length === 0;
+    return mark.a.length === 2 && mark.a[0] === materials.uuid && mark.a[1] === casterDepthVariant(materials);
+  }
   let i = 0;
   for (const material of materials) {
-    if (!material || !material.uuid || material.visible === false) continue;
+    if (!depthMaterialVisible(material)) continue;
     if (i + 1 >= mark.a.length
         || mark.a[i] !== material.uuid
         || mark.a[i + 1] !== casterDepthVariant(material)) return false;
@@ -709,6 +663,11 @@ export function isUnstagedCollectOverCover(value) {
   return value === UNSTAGED_COLLECT_OVER_COVER;
 }
 const _walkBudgetAbort = new Error('sf-shadow-collect-node-budget');
+const END_OF_SUBTREE = Symbol('end-of-subtree');
+
+function depthMaterialVisible(material) {
+  return !!material?.uuid && material.visible !== false;
+}
 
 export function collectUnstagedShadowCastersFlag(roots, lightSig, nodeBudget = null, camera = null) {
   let casting;
@@ -719,81 +678,55 @@ export function collectUnstagedShadowCastersFlag(roots, lightSig, nodeBudget = n
     throw error;
   }
   if (casting === UNSTAGED_COLLECT_OVER_COVER || casting.length === 0) return casting;
-  const unstaged = [];
+  let count = 0;
   for (const caster of casting) {
-    // A caster that cannot mint a signature (no material uuid, or every material
-    // invisible) also cannot draw — identical to the signatures.length===0 skip in
-    // the signature collect.
-    const materials = Array.isArray(caster.material) ? caster.material : [caster.material];
-    let capable = false;
-    for (const material of materials) {
-      if (material && material.uuid && material.visible !== false) { capable = true; break; }
-    }
-    if (!capable) continue;
-    if (!casterDepthMarkCurrent(caster, lightSig, camera)) unstaged.push(caster);
+    const m = caster.material;
+    if (!(Array.isArray(m) ? m.some(depthMaterialVisible) : depthMaterialVisible(m))) continue;
+    if (!casterDepthMarkCurrent(caster, lightSig, camera)) casting[count++] = caster;
   }
-  return unstaged;
+  casting.length = count;
+  return casting;
 }
 
-export function lightCensusSignature(lightingScene) {
-  if (!lightingScene || typeof lightingScene.traverse !== 'function') return 'l0|f0';
-  // Key what the program key actually bakes: the RENDERED light set's per-type
-  // counts (plus castShadow and layers mask per light), and fog kind. A light
-  // under an invisible subtree never reaches projectObject — counting it would
-  // re-mint the session for no real key drift; a same-count type swap (dir→point)
-  // changes real keys while a bare l<n> count stays still — cold links in
-  // presented frames. Sorted so traverse order can't mint spurious sigs.
-  const counts = new Map();
-  lightingScene.traverse((object) => {
-    if (!object || object.isLight !== true) return;
-    for (let node = object; node; node = node.parent) {
-      if (node.visible === false) return;
-    }
-    const layersMask = object.layers && Number.isFinite(object.layers.mask)
-      ? object.layers.mask : 1;
-    const key = `${object.type || 'Light'}:${layersMask}:${object.castShadow === true ? 1 : 0}`;
-    counts.set(key, (counts.get(key) || 0) + 1);
-  });
-  const parts = [...counts.entries()].map(([k, n]) => `${k}x${n}`).sort();
-  const fog = lightingScene.fog;
-  const fogKey = fog ? (fog.isFogExp2 === true ? 'fx' : 'fs') : 'f0';
-  return `${fogKey}|${parts.join('|')}`;
+// Only light-bearing branches can change the signature. The same index feeds
+// Three's projection walk. Its add/remove hooks account for reparenting.
+export function lightCensusSignature(scene) {
+  if (typeof scene?.traverse !== 'function') return 'l0|f0';
+  return lightCensusSignatureSteps(scene, Infinity).next().value;
 }
 
-// Stepped twin of lightCensusSignature: explicit-stack DFS emitting an
-// identical signature — the count map is order-insensitive (sorted at mint), so
-// any traversal order yields the same string. Ancestor visibility rides the
-// stack entries (a light under an invisible subtree doesn't reach
-// projectObject, same as the sync ancestor walk). The epoch-memoized reader
-// drives this across presented beats instead of paying the atomic scene
-// traverse inside whichever leg asked first.
-export function* lightCensusSignatureSteps(lightingScene, yieldEvery = 512) {
+function countLight(counts, light) {
+  const mask = Number.isFinite(light.layers?.mask) ? light.layers.mask : 1;
+  const key = `${light.type || 'Light'}:${mask}:${light.castShadow === true ? 1 : 0}`;
+  counts.set(key, (counts.get(key) || 0) + 1);
+}
+
+export function* lightCensusSignatureSteps(scene, yieldEvery = 512) {
   const counts = new Map();
   const every = Math.max(1, Math.floor(Number(yieldEvery) || 1));
   let visited = 0;
-  const stack = [[lightingScene, true]];
-  while (stack.length > 0) {
-    const entry = stack.pop();
-    const object = entry && entry[0];
-    const ancestorVisible = entry[1];
-    if (!object) continue;
-    const nodeVisible = ancestorVisible && object.visible !== false;
-    if (object.isLight === true && nodeVisible) {
-      const layersMask = object.layers && Number.isFinite(object.layers.mask)
-        ? object.layers.mask : 1;
-      const key = `${object.type || 'Light'}:${layersMask}:${object.castShadow === true ? 1 : 0}`;
-      counts.set(key, (counts.get(key) || 0) + 1);
+  if (scene && !scene.children && typeof scene.traverse === 'function') {
+    scene.traverse(object => {
+      if (object?.isLight !== true) return;
+      for (let node = object; node; node = node.parent) if (node.visible === false) return;
+      countLight(counts, object);
+    });
+  } else {
+    const stack = [scene];
+    while (stack.length) {
+      const node = stack.pop();
+      if (node && node.visible !== false && node.hasLightsOrLod?.() !== false) {
+        if (node.isLight === true) countLight(counts, node);
+        const children = node.children;
+        if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+      }
+      if (++visited === every) { visited = 0; yield; }
     }
-    const children = object.children;
-    if (children) {
-      for (let i = children.length - 1; i >= 0; i -= 1) stack.push([children[i], nodeVisible]);
-    }
-    if (++visited % every === 0) yield;
   }
-  const parts = [...counts.entries()].map(([k, n]) => `${k}x${n}`).sort();
-  const fog = lightingScene && lightingScene.fog;
-  const fogKey = fog ? (fog.isFogExp2 === true ? 'fx' : 'fs') : 'f0';
-  return `${fogKey}|${parts.join('|')}`;
+  const parts = [];
+  for (const [key, n] of counts) parts.push(`${key}x${n}`);
+  const fog = scene?.fog;
+  return `${fog ? (fog.isFogExp2 ? 'fx' : 'fs') : 'f0'}|${parts.sort().join('|')}`;
 }
 
 // Seq-memoized census readers (renderer._shadowCensusForFrame) fold this into
@@ -871,21 +804,24 @@ export function collectUnstagedShadowCasters(renderer, subjects, lightingScene, 
   const staged = stagedDepthSignaturesFor(renderer);
   if (!staged || staged.size === 0) return casting;
   const lightSig = typeof lightSigOverride === 'string' ? lightSigOverride : lightCensusSignature(lightingScene);
-  const unstaged = [];
+  let count = 0;
   for (const caster of casting) {
-    // Settled membership first: a generation-current mark proves this exact
-    // discriminant set staged, so the mint + staged-set probe below is spent
-    // only on casters with no current certificate (new, mutated, or restaging
-    // after a context loss). A miss falls through to the identical mint path.
-    if (casterDepthMarkSettled(caster, lightSig, camera)) continue;
-    const signatures = casterDepthSignatures(caster, lightSig);
-    if (signatures.length === 0) continue;
-    if (signatures.some((signature) => !staged.has(signature))) {
+    if (needsShadowStage(caster, staged, lightSig, camera)) casting[count++] = caster;
+  }
+  casting.length = count;
+  return casting;
+}
+
+function needsShadowStage(caster, staged, lightSig, camera) {
+  if (!staged?.size) return true;
+  if (casterDepthMarkSettled(caster, lightSig, camera)) return false;
+  for (const key of casterDepthSignatures(caster, lightSig)) {
+    if (!staged.has(key)) {
       noteCollectDepthVerdict(caster, lightSig);
-      unstaged.push(caster);
+      return true;
     }
   }
-  return unstaged;
+  return false;
 }
 
 /**
@@ -935,59 +871,30 @@ export function* collectUnstagedShadowCastersBulkSteps(roots, pendingSet, render
   let visited = 0;
   const stack = [];
   for (let i = forest.length - 1; i >= 0; i -= 1) {
-    stack.push([forest[i], 'enter']);
+    stack.push(forest[i]);
   }
+  // An exit marker is only needed for pending roots. Ordinary nodes occupy
+  // one stack slot and allocate no tuple. Only complete subtrees can retire.
+  const exit = END_OF_SUBTREE;
   while (stack.length > 0) {
-    const entry = stack.pop();
-    const object = entry[0];
-    if (entry[1] === 'exit') {
-      if (pendingSet.has(object)) completedRoots.add(object);
+    const object = stack.pop();
+    if (object === exit) {
+      const root = stack.pop();
+      if (pendingSet.has(root)) completedRoots.add(root);
       continue;
     }
     if (object) {
-      if (pendingSet.has(object)) stack.push([object, 'exit']);
-      const drawable = object.isMesh === true
-        || object.isSkinnedMesh === true
-        || object.isInstancedMesh === true;
-      if (drawable && !seen.has(object)) {
-        seen.add(object);
-        // Identical verdict chain to collectPotentialShadowCastSubjectsSteps.
-        if (!('geometry' in object && object.geometry == null)) {
-          if (!shadowCastExcluded(object.userData)) {
-            const materials = Array.isArray(object.material) ? object.material : [object.material];
-            if (materials.some(materialCanCastShadow)) {
-              let unstagedMesh = false;
-              if (!staged || staged.size === 0) {
-                unstagedMesh = true;
-              } else if (casterDepthMarkSettled(object, lightSig, camera)) {
-                // Settled membership (see collectUnstagedShadowCasters): the
-                // generation-current mark proves staged; skip the mint+probe.
-                unstagedMesh = false;
-              } else {
-                const signatures = casterDepthSignatures(object, lightSig);
-                unstagedMesh = signatures.length > 0
-                  && signatures.some((signature) => !staged.has(signature));
-                if (unstagedMesh) noteCollectDepthVerdict(object, lightSig);
-              }
-              if (unstagedMesh) {
-                // The climb visits every pending ancestor — a mesh inside nested pending
-                // roots joins each root's set, the same union two per-root collects mint.
-                for (let p = object; p; p = p.parent) {
-                  if (pendingSet.has(p)) {
-                    let set = unstagedByRoot.get(p);
-                    if (!set) unstagedByRoot.set(p, (set = []));
-                    set.push(object);
-                  }
-                }
-              }
-            }
-          }
+      if (pendingSet.has(object)) stack.push(object, exit);
+      if (potentialCaster(object, seen) && needsShadowStage(object, staged, lightSig, camera)) {
+        for (let p = object; p; p = p.parent) {
+          if (!pendingSet.has(p)) continue;
+          let pending = unstagedByRoot.get(p);
+          if (!pending) unstagedByRoot.set(p, (pending = []));
+          pending.push(object);
         }
       }
       const children = object.children;
-      if (children) {
-        for (let i = children.length - 1; i >= 0; i -= 1) stack.push([children[i], 'enter']);
-      }
+      if (children) for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
     }
     if (nodeBudget && (nodeBudget.remaining -= 1) < 0) {
       return { unstagedByRoot, completedRoots, partial: true };
