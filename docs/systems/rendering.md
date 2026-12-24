@@ -1,5 +1,11 @@
 # Rendering
 
+## Where to change the first frame
+
+- `renderer.js` connects the live scene, camera and loading session. Change which roots and pools appear in `openingScenePlan.js`. GPU preparation and final capture consume the same generator.
+- `openingPlanCapture.js` retries a changed selection and rejects a superseded world before publishing the plan. Read the current cohort at publication because reopening a room can replace it. Test this through `createOpeningCapture` in `test/again-second-opening.test.mjs`.
+- `arenaSets/staticDeckGeometry.js` owns material compatibility, transforms, winding and UV copies. The deck builders choose the material and vertex cap. Only projected Foundry steel can omit authored UVs and tangents.
+
 ## Cooked places
 
 [The archetype cook](../../scripts/build-archetype-table.mjs) writes the level

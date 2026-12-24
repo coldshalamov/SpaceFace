@@ -1,3 +1,4 @@
+import { createOpeningCapture } from '../src/render/openingPlanCapture.js';
 import { prepareOpeningActors, stageOpeningMeshes } from '../src/render/openingAdmission.js';
 import { departureReach } from '../src/render/runtime/residencyAdmissionQueries.js';
 import { adventureGateRecipe } from '../src/runtime/adventureGateRecipes.js';
@@ -57,7 +58,7 @@ const source = readFileSync(process.env.ENTRY_SOURCE_RENDERER || new URL('../src
 const ast = parse(source, { sourceType: 'module' });
 let onSectorEnteredNode;
 let subjectCompileFacadeNode;
-let cookNode, pipelineNode, enterNode, guardNode, preflightNode, gpuNode, compileNode, openingCaptureNode, loadingNode, pictureNode, ownerInactiveTouchNode, ownerInactiveTouchCheckNode, ownerActiveAdmissionNode, touchSubmitNode, touchFacadeNode, groupTouchNode, admitSubjectNode, unreadyPipelineNode;
+let cookNode, pipelineNode, enterNode, guardNode, preflightNode, gpuNode, compileNode, loadingNode, pictureNode, ownerInactiveTouchNode, ownerInactiveTouchCheckNode, ownerActiveAdmissionNode, touchSubmitNode, touchFacadeNode, groupTouchNode, admitSubjectNode, unreadyPipelineNode;
 const rendererMethodNodes = new Map();
 const cookStretchNodes = new Map();
 const ownerActiveAdmissionMatches = [];
@@ -96,7 +97,6 @@ function walk(node) {
   if (node.type === 'VariableDeclarator' && node.id?.name === 'captureLiveSectorCookStale') guardNode = node.init;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'prepareLiveSectorBeforeFlight') preflightNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'cookLiveSceneGpu') gpuNode = node.right;
-  if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'captureOpeningSubmissionPlanSteps') openingCaptureNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'beginOpeningLoadingAdmission') loadingNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'isRequiredOpeningEntity') requiredOpeningNode = node.right;
   if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'prepareOpeningFirstPicture') pictureNode = node.right;
@@ -132,7 +132,6 @@ const enterCode = source.slice(enterNode.start, enterNode.end);
 const preflightCode = source.slice(preflightNode.start, preflightNode.end);
 const gpuCode = source.slice(gpuNode.start, gpuNode.end);
 const guardCode = guardNode ? source.slice(guardNode.start, guardNode.end) : null;
-const openingCaptureCode = source.slice(openingCaptureNode.start, openingCaptureNode.end);
 const loadingCode = source.slice(loadingNode.start, loadingNode.end);
 const pictureCode = source.slice(pictureNode.start, pictureNode.end);
 const touchSubmitCode = source.slice(touchSubmitNode.start, touchSubmitNode.end);
@@ -610,7 +609,7 @@ test('opening plan capture uses the renderer owner when invoked through the rend
   const owner = { _meshes: new Map([[1, { name: 'player' }]]) };
   const state = { render: {} };
   const plan = { complete: true, compileSubjects: [...owner._meshes.values()] };
-  const capture = evaluate(openingCaptureCode, owner, {
+  const capture = createOpeningCapture(owner, {
     state,
     captureLiveSectorCookStale: () => () => false,
     *buildOpeningSubmissionPlanSteps() {
@@ -646,7 +645,7 @@ test('opening capture retains bounded incomplete or stale identity diagnostics',
       resourceIdentitySets: { geometryBufferIds: ['new'] },
       blockingReasons: [{ rootId: 'player', role: 'player', reason: 'no-leaves' },
         { role: 'productionBoundary', reason: 'missing-or-unverified-blocking-content-hash' }] };
-    const capture = evaluate(openingCaptureCode, owner, {
+    const capture = createOpeningCapture(owner, {
       state, captureLiveSectorCookStale: () => () => captureBecameStale,
       *buildOpeningSubmissionPlanSteps(onCandidate) {
         onCandidate(root, { role: 'opening-entity-root', entityId: 42 },
@@ -718,7 +717,7 @@ function openingCaptureFixture(root, { censusBeforeYield = false } = {}) {
   const owner = { state, _meshes: new Map([[42, root]]), _liveSectorCookGeneration: 7 };
   const stamped = [], cohortCaptures = [], selected = [], plans = [];
   let captureStale = false;
-  const capture = evaluate(openingCaptureCode, owner, {
+  const capture = createOpeningCapture(owner, {
     state,
     scene,
     cam: { obj: camera },

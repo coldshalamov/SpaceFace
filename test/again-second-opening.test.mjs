@@ -1,11 +1,10 @@
 // Again opens the same room a second time. Both openings run the renderer's own capture
-// (state.render.captureOpeningSubmissionPlanSteps, sliced from renderer.js) into the strict gate the
+// (state.render.captureOpeningSubmissionPlanSteps, imported directly) into the strict gate the
 // keep-GPU recook calls (prepareMobileOpeningFirstPicture). Only the GPU drain and residency owners
 // are stand-ins: this proves the readiness owner's contract for a second opening, not a live scene.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { createOpeningCapture } from '../src/render/openingPlanCapture.js';
 import * as THREE from 'three';
 import { getLoadSession } from '../src/core/loadSession.js';
 import { createFloorMarksSystem, FLOOR_MARK_KIND } from '../src/render/floorMarks.js';
@@ -17,36 +16,6 @@ import {
   createOpeningSubmissionPlan,
   openingProgramSubjectKey,
 } from '../src/render/openingSubmissionPlan.js';
-
-// The renderer slice reads the load session through this global, as the renderer module scope does.
-globalThis.getLoadSession = getLoadSession;
-const require = createRequire(import.meta.url);
-const { parse } = require(require.resolve('@babel/parser', { paths: [process.env.SPACEFACE_DEPS_ROOT || process.cwd()] }));
-const source = readFileSync(new URL('../src/render/renderer.js', import.meta.url), 'utf8');
-
-function findCapture(node) {
-  if (!node || typeof node !== 'object') return null;
-  if (node.type === 'AssignmentExpression' && node.left?.property?.name === 'captureOpeningSubmissionPlanSteps') {
-    return node.right;
-  }
-  for (const value of Object.values(node)) {
-    const found = Array.isArray(value) ? value.map(findCapture).find(Boolean)
-      : value?.type ? findCapture(value) : null;
-    if (found) return found;
-  }
-  return null;
-}
-const captureNode = findCapture(parse(source, { sourceType: 'module' }));
-assert.ok(captureNode, 'expected the renderer\'s captureOpeningSubmissionPlanSteps owner');
-const captureCode = source.slice(captureNode.start, captureNode.end);
-
-function evaluate(code, owner, values) {
-  const env = new Proxy(values, {
-    has: (target, key) => key in target || key in globalThis,
-    get: (target, key) => (key === Symbol.unscopables ? undefined : key in target ? target[key] : globalThis[key]),
-  });
-  return new Function('env', 'with (env) { return (' + code + '); }').call(owner, env);
-}
 
 function againOpeningFixture({ floor = false } = {}) {
   const scene = new THREE.Scene();
@@ -61,10 +30,16 @@ function againOpeningFixture({ floor = false } = {}) {
     prepareOpeningFirstPicture: async () => true,
     drainOpeningSubmissionPlan: async (plan, options) => {
       assert.equal(options.strict, true);
+      // Mirror flightCook's GPU completion units for this admission attempt.
+      const requirement = options.originatingRequirement;
+      const epoch = { contextEpoch: state.contextRestoreSeq };
+      for (const leaf of plan.drawLeaves) requirement.completeUnit('leaf:' + leaf.id, epoch);
+      requirement.completeUnit('shadow', epoch);
       return { ok: true, materials: plan.materials.length };
     },
     prepareOpeningGpuResources: async () => ({ ok: true, openingSubmissionPlan: getLoadSession(render).picture.plan }),
   });
+  let afterCensus;
   let hash = 0;
   const place = (id, type, defId, name, { hidden = false } = {}) => {
     const root = new THREE.Group(); root.name = name;
@@ -78,7 +53,7 @@ function againOpeningFixture({ floor = false } = {}) {
     return root;
   };
   const retire = (id) => { owner._meshes.get(id)?.removeFromParent(); owner._meshes.delete(id); state.entities.delete(id); };
-  render.captureOpeningSubmissionPlanSteps = evaluate(captureCode, owner, {
+  render.captureOpeningSubmissionPlanSteps = createOpeningCapture(owner, {
     state, scene, cam: { obj: camera },
     captureLiveSectorCookStale: () => {
       const serial = state.world.enterSerial;
@@ -99,7 +74,12 @@ function againOpeningFixture({ floor = false } = {}) {
       for (const candidate of candidates) onCandidate(candidate.root, candidate, camera);
       const combined = combineOpeningProducerCensuses(candidates.map(({ root }) => (
         createOpeningProducerCensus(root, { includeOffscreen: true }))));
-      yield; // As in the sliced producer walk, an earlier root can change before the final capture.
+      // A small census can finish within one browser time slice. Mutate at the
+      // generator boundary once, independently of the machine's wall clock.
+      yield;
+      const change = afterCensus;
+      afterCensus = null;
+      change?.();
       return createOpeningSubmissionPlan({
         candidates, scene, camera, includeOffscreen: true,
         pooledResourceSubjects: marks?.getCompileSubjects(),
@@ -111,7 +91,10 @@ function againOpeningFixture({ floor = false } = {}) {
   });
   // Again: the next run enters the same sector under a new world serial and admission generation.
   const again = () => { state.world.enterSerial++; render.admissionRunGeneration++; };
-  const open = (yieldToMain = async () => {}) => prepareMobileOpeningFirstPicture(render, { state, strict: true, yieldToMain });
+  const open = (change) => {
+    afterCensus = change;
+    return prepareMobileOpeningFirstPicture(render, { state, strict: true, yieldToMain: async () => {} });
+  };
   return { state, render, place, retire, again, open, marks };
 }
 

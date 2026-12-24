@@ -87,6 +87,8 @@ export {
   makeHoldExemptMeshBuildEvaluator,
 };
 import { isOrchardFrame } from '../data/anvilOrchardIdentity.js';
+import { createOpeningCapture } from './openingPlanCapture.js';
+import { buildScenePlan, stampOpeningReceipt } from './openingScenePlan.js';
 import { createFlightCook } from './flightCook.js';
 import { flightProgramFactory, FLIGHT_PROGRAM_BUDGET } from './programTable.js';
 import { installShaderLinkReporter, rebindShaderLinkReporter, reportLinkFailure } from './shaderLinkReporter.js';
@@ -377,7 +379,6 @@ import {
   createProgramCensus,
   invalidatePrecompileState,
   manifestProofContextFor,
-  ensureOpeningGeneratedScenarioPropPackage,
   syncVisiblePointLightBudget,
   syncVisiblePointLightBudgetSteps,
 } from './precompile.js';
@@ -665,7 +666,6 @@ import {
 } from './textureBank.js';
 import { sharedImageSourceUsers } from './imageSourceDedupe.js';
 import {
-  collectOpeningEntityRootCandidatesSteps,
   shouldSkipPendingOpeningRoot,
   openingPreparationContext,
   resolveTouchDrawableSession,
@@ -673,7 +673,6 @@ import {
 } from './runtime/openingAdmissionPlanning.js';
 import {
   openingPlanIsCurrent, releaseOpeningPlan,
-  createOpeningSubmissionPlan,
   createOpeningSubmissionReceipt,
   createOpeningSubmissionReceiptSteps,
   openingSubmissionUnboundSubjects,
@@ -11684,148 +11683,10 @@ export const render = {
       return Object.assign({ entityId, entity: !!entity }, liveAdmissionUrgencyTerms(entity, root));
     };
     // The loading cast and the broad cook share the same fitted attachments.
-    const buildOpeningSubmissionPlanSteps = function* (onCandidate = null) {
-      // prepareFrame() selects the final entity poses without rendering while the loading shell is
-      // visible. Refresh world matrices once so frustum/layer admission observes those exact poses,
-      // not the transform cache from the previous scene attachment.
-      yield* updateMatrixWorldSteps(scene, true);
-      const submissionCamera = openingSubmissionCamera(cam.obj);
-      const candidates = [];
-      const seenRoots = new Set();
-      const addCandidate = (root, metadata = {}) => {
-        if (!root || seenRoots.has(root)) return false;
-        seenRoots.add(root);
-        candidates.push({ root, ...metadata });
-        if (onCandidate) onCandidate(root, metadata, submissionCamera);
-        return true;
-      };
-
-      const playerMesh = this._meshes.get(state.playerId);
-      addCandidate(playerMesh, {
-        role: 'player',
-        startupRole: 'player-flight-package',
-        blocking: true,
-        reason: 'player-control-and-first-picture-identity',
-        includeOffscreen: true,
-      });
-      // The loading shell freezes the backdrop clocks. Reconcile the new room's visibility
-      // before capturing leaves so Adventure can restore the sky after a Foundry run.
-      const skySuppressed = this.spaceBg?.syncBackdropVisibility() === true;
-      if (!skySuppressed) {
-        addCandidate(this.spaceBg?.group, {
-          role: 'firstFrameBackground',
-          startupRole: 'background-composite',
-          blocking: true,
-          reason: 'first-picture-background-layer',
-          includeOffscreen: true,
-        });
-      }
-      parallaxLayers.syncBackdropVisibility();
-
-      // Parallax layers are production scene roots, not speculative VFX. Near speed motes normally
-      // remain dormant, but Continue can restore nonzero motion; admit them when their real draw
-      // range is already active instead of relying on the New Game zero-speed assumption.
-      parallaxLayers.seatReadyRockSurfaceTextures();
-      const derivedPoolRoots = this._collectOpeningDerivedPoolRoots();
-      const frame = yield* openingRoster().refreshSteps();
-      if (!frame.current()) return null;
-      const vfxRoots = new Set([...(state.render.collectVfxGpuResidencyRoots?.() || []), ...frame.effects]);
-      for (const child of scene.children || []) {
-        if (!child || !(
-          child.name === 'Parallax_FarDust'
-          || child.name === 'Parallax_MidDebris'
-          || child.name === 'Parallax_NearSpeedMotes'
-        )) continue;
-        if (frame.visible(child, submissionCamera).length === 0) continue;
-        addCandidate(child, {
-          role: 'firstFrameBackground',
-          startupRole: child.name,
-          blocking: true,
-          reason: `first-picture-${child.name}`,
-          includeOffscreen: true,
-        });
-      }
-
-      // A light can see a different sibling on an otherwise camera-visible
-      // ship. Both passes select from the same attachment.
-      const shadowSubmissionCamera = this._shadowDepthEnabled()
-        ? openingSubmissionCamera(this._activeShadowCamera) : null;
-      const admission = getLoadSession(state).opening.loadingAdmission;
-      for (const candidate of yield* collectOpeningEntityRootCandidatesSteps(this._meshes, state.entities, {
-        playerId: state.playerId, scene, frame, admission, camera: submissionCamera, shadowCamera: shadowSubmissionCamera,
-      })) addCandidate(candidate.root, candidate);
-
-      // These renderer-owned pools are real first-picture draw roots once the final entity frame
-      // populates them. They are not entity children and therefore cannot be discovered by the
-      // entity-root census above.
-      for (const root of derivedPoolRoots) {
-        if (!frame.visible(root, submissionCamera, false, shadowSubmissionCamera).length) continue;
-        addCandidate(root, {
-          role: 'firstFrameDerivedPool',
-          startupRole: root.userData && root.userData.shipAuxPool || 'contact-shadow-pool',
-          blocking: true,
-          reason: 'renderer-owned-first-picture-pool',
-        });
-      }
-
-      yield;
-      for (const root of vfxRoots) {
-        // Pool roots with count=0 or visible=false are intentionally absent. A material that has
-        // not been instantiated in the first picture cannot hold startup GPU admission.
-        if (!root || seenRoots.has(root)) continue;
-        const leaves = frame.visible(root, submissionCamera, false, shadowSubmissionCamera);
-        if (leaves.length === 0) continue;
-        addCandidate(root, {
-          role: 'vfx',
-          startupRole: 'first-picture-vfx',
-          blocking: true,
-          reason: 'currently-instantiated-first-picture-vfx',
-        });
-      }
-
-      const textures = [];
-      if (scene.background && scene.background.isTexture === true) textures.push(scene.background);
-      if (scene.environment && scene.environment.isTexture === true) textures.push(scene.environment);
-      // Pool-owned resources exist at full capacity while their draw range is still empty, so the
-      // leaf census cannot name them — yet their buffers upload during cook.layers and the first
-      // emission submits that same geometry inside the measured frame. Declare every drawable the
-      // pools/first-flight effect roots already own so the receipt's allowed set covers the 0->N
-      // growth without weakening the gate for objects that do not exist yet.
-      const pooledResourceSubjects = frame.select([...derivedPoolRoots, ...vfxRoots])
-        .filter(draw => draw.geometry);
-      yield;
-      const openingRoute = POST_PROCESS_ROUTE.GRAPH;
-      let propPackageVisited = 0;
-      for (const candidate of candidates) {
-        if ((++propPackageVisited % 8) === 0) yield;
-        ensureOpeningGeneratedScenarioPropPackage(candidate.root);
-      }
-      if (!frame.current()) return null;
-      const readiness = authoredCriticalVisualReadiness(state);
-      return createOpeningSubmissionPlan({
-        candidates, frame, shadowCamera: shadowSubmissionCamera,
-        prepareDraw: draw => bindOpeningEnvironment(draw, this._envMap || scene.environment),
-        camera: submissionCamera,
-        scene,
-        textures,
-        flightReady: readiness && readiness.flightReady,
-        route: openingRoute,
-        bloomActive: true,
-        shadows: this._shadowDepthEnabled(),
-        pooledResourceSubjects,
-      });
-    };
-    // Producer receipts commit with the plan: a superseded plan's census fields never reach
-    // state.render, so a torn build cannot overwrite the live world's receipt.
-    const stampProducerReceipt = (plan) => {
-      const producerCensus = plan && plan.producerCensus;
-      if (!producerCensus) return;
-      getLoadSession(state).picture.hashes = producerCensus.requiredContentHashes;
-      getLoadSession(state).picture.hashesVerified = producerCensus.contentHashesVerified === true;
-      getLoadSession(state).picture.globalProgramKeys = producerCensus.globalProgramKeys;
-      getLoadSession(state).picture.openingProgramKeys = producerCensus.openingProgramKeys;
-      getLoadSession(state).picture.resourceIdentitySets = producerCensus.resourceIdentitySets;
-    };
+    const buildOpeningSubmissionPlanSteps = buildScenePlan.bind(null, this, {
+      state, scene, cam, openingRoster, openingSubmissionCamera, route: POST_PROCESS_ROUTE.GRAPH,
+    });
+    const stampProducerReceipt = plan => stampOpeningReceipt(state, plan);
     state.render.prepareOpeningFirstPicture = (options) => (
       this.prepareOpeningFirstPicture(options)
     );
@@ -11845,208 +11706,11 @@ export const render = {
       stagingName: 'SF_OpeningShadowPipelineAdmission',
     }, yieldToBrowser);
     state.render.pendingPoolPromotions = () => pendingAuthoredInstancePoolPromotions(this.scene);
-    state.render.captureOpeningSubmissionPlanSteps = () => (function* () {
-      // The census legs span browser yields — a world flip inside the window
-      // would otherwise commit rows minted under two epochs into the new
-      // world's plan + cohort (entity:${id} identities collide across worlds).
-      const captureStale = captureLiveSectorCookStale();
-      const captureWorld = state.world;
-      const captureRender = state.render;
-      const expected = {
-        enterSerial: captureWorld?.enterSerial ?? null,
-        sectorId: captureWorld?.currentSectorId ?? null,
-        cookGeneration: this._liveSectorCookGeneration ?? null,
-      };
-      captureRender.openingPlanCaptureFailure = null;
-      const selectedRoots = new Map();
-      const cameraState = () => {
-        const camera = cam?.obj;
-        const matrix = (value) => value?.elements ? Array.from(value.elements).slice(0, 16) : null;
-        return { projection: matrix(camera?.projectionMatrix), worldInverse: matrix(camera?.matrixWorldInverse),
-          layerMask: camera?.layers?.mask ?? null };
-      };
-      const captureCandidate = (root, metadata, camera) => {
-        if (metadata?.role !== 'opening-entity-root' && metadata?.role !== 'tableStationShell') return;
-        const entityId = metadata.entityId ?? null;
-        const data = root.userData || {};
-        const key = data.openingSubmissionId != null ? String(data.openingSubmissionId)
-          : data.entityId != null ? `entity:${data.entityId}`
-            : data.sfEntityId != null ? `entity:${data.sfEntityId}`
-              : root.uuid ? `uuid:${root.uuid}` : root.id != null ? `id:${root.id}` : null;
-        if (key) selectedRoots.set(key, { root, entityId, camera, cameraAtSelection: cameraState(),
-          includeOffscreen: metadata.includeOffscreen === true });
-      };
-      let plan;
-      let retriedProgramCensus = false;
-      // Re-select from the index if a new actor, pool or fitting arrived
-      // across a yield. Rebuilding the plan retains every unchanged owner.
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (captureStale()) break;
-        selectedRoots.clear();
-        plan = yield* buildOpeningSubmissionPlanSteps.call(this, captureCandidate);
-        if (captureStale()) break;
-        if (plan && !openingPlanIsCurrent(plan)) {
-          plan = null;
-          yield;
-          continue;
-        }
-        const changedSelectedRoot = Array.isArray(plan?.roots) && plan.roots.some((root) => (
-          root?.blocking === true && root.drawLeafCount === 0 && selectedRoots.has(root.id)
-        ));
-        const programCensusDrift = plan?.firstPlayablePipelineSet?.complete === true
-          && plan.uncoveredProgramLeaf?.reason === 'missing-opening-program-key';
-        if (attempt === 2 || (programCensusDrift ? retriedProgramCensus : !changedSelectedRoot)) break;
-        if (programCensusDrift) retriedProgramCensus = true;
-        yield;
-      }
-      if (captureStale()) {
-        captureRender.openingPlanCaptureFailure = {
-          reason: 'stale-capture', expected,
-          actual: {
-            enterSerial: state.world?.enterSerial ?? null,
-            sectorId: state.world?.currentSectorId ?? null,
-            cookGeneration: this._liveSectorCookGeneration ?? null,
-            sameWorld: state.world === captureWorld,
-            sameRender: state.render === captureRender,
-            sameState: this.state === state,
-            rendererActive: rendererGenerationIsActive(),
-          },
-        };
-        return null;
-      }
-      if (!plan || plan.complete !== true || plan.firstPlayablePipelineSet?.complete !== true) {
-        const emptyRoots = (Array.isArray(plan?.roots) ? plan.roots : [])
-          .filter((root) => root?.blocking === true && root.drawLeafCount === 0);
-        const describeEmptyRoot = (descriptor) => {
-          const selection = selectedRoots.get(descriptor.id);
-          const root = selection?.root;
-          const entityId = selection?.entityId ?? null;
-          const entity = entityId != null ? state.entities?.get?.(entityId) : null;
-          const current = entityId != null ? this._meshes?.get?.(entityId) : null;
-          const camera = selection?.camera;
-          const descendants = [];
-          const pending = root ? [{ object: root, hiddenAncestor: false }] : [];
-          let visited = 0;
-          while (pending.length && visited < 256 && descendants.length < 12) {
-            const { object, hiddenAncestor } = pending.pop(); visited += 1;
-            const hidden = hiddenAncestor || object.visible === false;
-            const drawable = object.isMesh || object.isSkinnedMesh || object.isPoints || object.isLine || object.isSprite;
-            if (drawable || object === root || object.isLOD || object.isBatchedMesh) {
-              let inFrustum = null;
-              try { if (camera?.frustum?.intersectsObject) inFrustum = camera.frustum.intersectsObject(object); } catch (_) {}
-              const materials = Array.isArray(object.material) ? object.material : [object.material].filter(Boolean);
-              const range = object.geometry?.drawRange;
-              const layerMatch = camera?.layers?.test && object.layers ? camera.layers.test(object.layers) : null;
-              const exclusions = [];
-              if (hidden) exclusions.push('hidden');
-              if (!drawable) exclusions.push('not-drawable');
-              if ((object.isInstancedMesh || object.isPoints || object.isLine || object.isSprite)
-                  && Number.isFinite(Number(object.count)) && Number(object.count) <= 0) exclusions.push('empty-instance-count');
-              if (range && Number.isFinite(Number(range.count)) && Number(range.count) <= 0) exclusions.push('empty-draw-range');
-              if (object.userData?.authoredResolvingMarker === true) exclusions.push('resolving-marker');
-              if (layerMatch === false) exclusions.push('camera-layer');
-              if (!selection?.includeOffscreen && object.frustumCulled !== false && inFrustum === false) exclusions.push('outside-frustum');
-              descendants.push({
-                uuid: String(object.uuid || '').slice(0, 100) || null,
-                name: String(object.name || '').slice(0, 120) || null,
-                type: String(object.type || '').slice(0, 80) || null,
-                visible: object.visible !== false, hiddenAncestor,
-                parentUuid: object.parent?.uuid || null,
-                layerMask: object.layers?.mask ?? null, cameraLayerMask: camera?.layers?.mask ?? null,
-                layerMatch, exclusions,
-                inFrustum, frustumCulled: object.frustumCulled !== false,
-                resolvingMarker: object.userData?.authoredResolvingMarker === true,
-                instanceCount: Number.isFinite(object.count) ? object.count : null,
-                drawRangeCount: Number.isFinite(range?.count) ? range.count : null,
-                geometryUuid: object.geometry?.uuid || null,
-                materials: materials.slice(0, 4).map((material) => ({
-                  name: String(material?.name || '').slice(0, 100) || null,
-                  type: String(material?.type || '').slice(0, 80) || null,
-                  visible: material?.visible !== false,
-                })),
-                batched: object.isBatchedMesh === true,
-                lod: String(object.userData?.lod?.level ?? '').slice(0, 80) || null,
-              });
-            }
-            for (let i = (object.children?.length || 0) - 1; i >= 0; i--) {
-              pending.push({ object: object.children[i], hiddenAncestor: hidden });
-            }
-          }
-          return {
-            rootId: String(descriptor.id || '').slice(0, 160) || null,
-            name: String(descriptor.name || '').slice(0, 160) || null,
-            role: String(descriptor.role || '').slice(0, 120) || null,
-            entityId, entityType: entity?.type || null, entityAlive: entity?.alive ?? null,
-            defId: entity?.data?.defId || entity?.defId || null,
-            selectedRootFound: !!root, selectedStillCurrent: root ? current === root : null,
-            currentRootUuid: current?.uuid || null, rootParentIsScene: root ? root.parent === scene : null,
-            cameraAtSelection: selection?.cameraAtSelection || null, cameraAtFailure: cameraState(),
-            censusFrustum: camera?.frustum?.planes?.map((plane) => [plane.normal.x, plane.normal.y, plane.normal.z, plane.constant]) || null,
-            includeOffscreen: selection?.includeOffscreen === true,
-            authoredState: root?.userData?.authoredAssetState || null,
-            descendants, visited, truncated: pending.length > 0,
-          };
-        };
-        const failureReasons = (Array.isArray(plan?.blockingReasons) ? plan.blockingReasons : [])
-          .filter((row) => ['productionBoundary', 'producerResourceIdentityCensus', 'firstPlayablePipelineSet'].includes(row?.role));
-        const unverifiedRoots = (Array.isArray(plan?.roots) ? plan.roots : []).filter((root) => (
-          root?.blocking === true && (!root.productionBoundary?.contentHash
-            || root.productionBoundary.contentHashVerified !== true)
-        ));
-        const resourceDifferences = {};
-        for (const key of ['geometryBufferIds', 'blockingTextureIds', 'shadowResourceIds']) {
-          const producer = new Set(plan?.producerResourceIdentitySets?.[key] || []);
-          const captured = new Set(plan?.resourceIdentitySets?.[key] || []);
-          const producerOnly = [...producer].filter((id) => !captured.has(id));
-          const capturedOnly = [...captured].filter((id) => !producer.has(id));
-          resourceDifferences[key] = {
-            producerCount: producer.size, capturedCount: captured.size,
-            producerOnlyCount: producerOnly.length, capturedOnlyCount: capturedOnly.length,
-            producerOnly: producerOnly.slice(0, 12).map((id) => String(id).slice(0, 160)),
-            capturedOnly: capturedOnly.slice(0, 12).map((id) => String(id).slice(0, 160)),
-          };
-        }
-        captureRender.openingPlanCaptureFailure = {
-          reason: 'incomplete-plan',
-          complete: plan?.complete === true,
-          drawLeafCount: Array.isArray(plan?.drawLeaves) ? plan.drawLeaves.length : null,
-          uncoveredProgramLeaf: plan?.uncoveredProgramLeaf ?? null,
-          emptyBlockingRootCount: emptyRoots.length,
-          emptyBlockingRoots: emptyRoots.slice(0, 12).map(describeEmptyRoot),
-          unverifiedBlockingRootCount: unverifiedRoots.length,
-          unverifiedBlockingRoots: unverifiedRoots.slice(0, 12).map((root) => ({
-            rootId: String(root.id || '').slice(0, 160) || null,
-            name: String(root.name || '').slice(0, 160) || null,
-            role: String(root.role || '').slice(0, 120) || null,
-          })),
-          failureReasons: failureReasons.slice(0, 12).map((row) => ({
-            role: String(row.role || '').slice(0, 120) || null,
-            reason: String(row.reason || '').slice(0, 160) || null,
-          })),
-          failureReasonCount: failureReasons.length,
-          resourceIdentityCensusMatches: plan?.resourceIdentityCensusMatches ?? null,
-          producerResourceCensusPresent: !!plan?.producerResourceIdentitySets,
-          resourceDifferences,
-          firstPlayableComplete: plan?.firstPlayablePipelineSet?.complete === true,
-          firstPlayableReason: String(plan?.firstPlayablePipelineSet?.reason || '').slice(0, 160) || null,
-          blockingReasons: (Array.isArray(plan?.blockingReasons) ? plan.blockingReasons : []).slice(0, 12)
-            .map((row) => ({ rootId: String(row?.rootId || '').slice(0, 160) || null,
-              role: String(row?.role || '').slice(0, 120) || null,
-              reason: String(row?.reason || '').slice(0, 160) || null })),
-          blockingReasonCount: Array.isArray(plan?.blockingReasons) ? plan.blockingReasons.length : 0,
-          requiredHashCount: Array.isArray(plan?.firstPlayablePipelineSet?.requiredContentHashes)
-            ? plan.firstPlayablePipelineSet.requiredContentHashes.length : 0,
-        };
-      }
-      if (!plan || plan.uncoveredProgramLeaf) return plan;
-      stampProducerReceipt(plan);
-      getLoadSession(state).picture.plan = plan;
-      const identities = (plan.compileSubjects || []).map((subject) => openingSubjectIdentity(subject))
-        .filter(Boolean);
-      openingCohort.capture(identities);
-      getLoadSession(state).picture.admissionCohort = openingCohort.snapshot();
-      return plan;
-    }).call(this);
+    state.render.captureOpeningSubmissionPlanSteps = createOpeningCapture(this, {
+      state, scene, cam, buildOpeningSubmissionPlanSteps, stampProducerReceipt, rendererGenerationIsActive,
+      captureLiveSectorCookStale: () => captureLiveSectorCookStale(),
+      get openingCohort() { return openingCohort; },
+    });
     state.render.captureOpeningSubmissionPlan = () => {
       const iterator = state.render.captureOpeningSubmissionPlanSteps();
       let step = iterator.next();
