@@ -48,6 +48,7 @@ test('opt-in worker URL serves the current bundle for GET and HEAD with exact id
   const bundle = Buffer.from('bundled-source-worker-bytes');
   const digest = createHash('sha256').update(bundle).digest('hex');
   let calls = 0;
+  let stale = false;
   t.after(() => rm(root, { recursive: true, force: true }));
   const base = await listenServer(t, {
     root,
@@ -56,14 +57,14 @@ test('opt-in worker URL serves the current bundle for GET and HEAD with exact id
     devSimWorkerBundleProvider: {
       async getBundle() {
         calls += 1;
-        return { bytes: bundle, digest };
+        return { bytes: bundle, digest, stale };
       },
     },
   });
 
   const get = await fetch(`${base}${WORKER_PATH}?worker=module`);
   assert.equal(get.status, 200);
-  assert.equal(get.headers.get('cache-control'), 'no-store');
+  assert.equal(get.headers.get('cache-control'), 'private, no-cache, must-revalidate');
   assert.equal(get.headers.get('content-type'), 'text/javascript; charset=utf-8');
   assert.equal(get.headers.get('content-length'), String(bundle.length));
   assert.equal(get.headers.get('etag'), `"sf-dev-sim-${digest}"`);
@@ -72,11 +73,26 @@ test('opt-in worker URL serves the current bundle for GET and HEAD with exact id
 
   const head = await fetch(`${base}${WORKER_PATH}`, { method: 'HEAD' });
   assert.equal(head.status, 200);
-  assert.equal(head.headers.get('cache-control'), 'no-store');
+  assert.equal(head.headers.get('cache-control'), 'private, no-cache, must-revalidate');
   assert.equal(head.headers.get('content-length'), String(bundle.length));
   assert.equal(head.headers.get('x-spaceface-dev-sim-worker-digest'), digest);
   assert.equal((await head.arrayBuffer()).byteLength, 0);
-  assert.equal(calls, 2);
+  const reload = etag => fetch(base + WORKER_PATH, { headers: { 'If-None-Match': etag } });
+  const etag = get.headers.get('etag');
+  const hit = await reload(etag);
+  assert.equal(hit.status, 304);
+  assert.equal(hit.headers.get('etag'), etag);
+  assert.equal((await hit.arrayBuffer()).byteLength, 0);
+  const miss = await reload('"older"');
+  assert.equal(miss.status, 200);
+  assert.deepEqual(Buffer.from(await miss.arrayBuffer()), bundle);
+
+  stale = true;
+  const fallback = await reload(etag);
+  assert.equal(fallback.status, 200);
+  assert.equal(fallback.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(Buffer.from(await fallback.arrayBuffer()), bundle);
+  assert.equal(calls, 5, 'every request revalidates with the provider');
 });
 
 test('default, source-overlay, and immutable routes bypass the dev bundle provider', async (t) => {

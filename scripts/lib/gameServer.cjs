@@ -1060,9 +1060,9 @@ function createGameServer(opts) {
       }
 
       // The opt-in development bundle occupies only the canonical sim-worker URL. It is
-      // generated from current source in memory; overlays and immutable/pinned routes above
-      // retain their exact bytes. A failed current build is an explicit error, never a stale or
-      // retail fallback.
+      // rebuilt or verified by the provider on every request. A reload can
+      // reuse its bytes only after that check. A transient editing fallback
+      // must never validate or populate the client's cache.
       if (devSimWorkerBundleProvider
           && decodedPath === '/src/core/wholeSimBrowserWorker.js'
           && (method === 'GET' || method === 'HEAD')) {
@@ -1091,11 +1091,16 @@ function createGameServer(opts) {
           ...staticHeaders,
           ...(staticHeadersByPath['src/core/wholeSimBrowserWorker.js'] || {}),
           'Content-Type': 'text/javascript; charset=utf-8',
-          'Cache-Control': 'no-store',
-          'Content-Length': bundle.bytes.length,
+          'Cache-Control': bundle.stale ? 'no-store' : 'private, no-cache, must-revalidate',
           'ETag': `"sf-dev-sim-${digest}"`,
           'X-SpaceFace-Dev-Sim-Worker-Digest': digest,
         };
+        if (!bundle.stale && ifNoneMatchSatisfied(requestHeaders['if-none-match'] || requestHeaders['If-None-Match'], headers.ETag)) {
+          res.writeHead(304, headers);
+          res.end();
+          return;
+        }
+        headers['Content-Length'] = bundle.bytes.length;
         res.writeHead(200, headers);
         if (method === 'HEAD') res.end();
         else res.end(bundle.bytes);
