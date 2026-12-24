@@ -572,6 +572,11 @@ function refreshClassifiedAsteroidDirty(pool, records, includeRenderDirty) {
   }
 }
 
+function sameRockSample(row, frame, presented, root) {
+  return frame > 0 && row?.poseFrame === frame && row.ownerRoot === root
+    && row.poseReader === presented && row.poseLife === root.userData?.presentationOccupantGeneration;
+}
+
 function primaryTableRecord(pool, entityId, baseRecord) {
   if (baseRecord) return baseRecord;
   const details = pool.byDetailOwner.get(entityId);
@@ -771,6 +776,7 @@ function detachRockLeaf(record) {
     delete record.ownerRoot[ROCK_APPEARANCE];
   }
   record.active = false;
+  record.poseReader = null;
   record.slot = -1;
   const { leaf } = record;
   if (!leaf) return;
@@ -1220,29 +1226,30 @@ const _rockBlend = { x: 0, z: 0, yaw: 0 };
  * its pose (not registered, or no table row). The presentation pass classifies view and band from this,
  * not from the root transform, so a hidden rock wakes when its table pose enters view.
  */
-export function readAsteroidTablePosition(pool, presented, origin, entityId, y, out, frame) {
+export function readAsteroidTablePosition(pool, presented, origin, entityId, y, out, frame, drawnRoot = null) {
   if (!pool || pool.disposed || typeof presented !== 'function' || !origin) return null;
-  const record = pool.byEntity.get(entityId)?.record;
-  if (!record && !pool.byDetailOwner.has(entityId)) return null;
-  const pose = presented(entityId, _rockPose);
+  const sampled = primaryTableRecord(pool, entityId, pool.byEntity.get(entityId)?.record);
+  if (!sampled) return null;
+  // The colour observer reads the same admitted life and moment the pool
+  // just submitted. Always resample during view selection, after a handoff,
+  // on a different reader or outside a numbered frame.
+  const reuse = drawnRoot && sameRockSample(sampled, frame, presented, drawnRoot);
+  const pose = reuse ? sampled : presented(entityId, _rockPose);
   if (!pose) {
     // The mesh can move independently until this row returns, even at the same table pose.
-    const sampled = primaryTableRecord(pool, entityId, record);
-    if (sampled) sampled.poseFrame = -1;
+    sampled.poseFrame = -1;
     return null;
   }
-  // Store the raw sample on the existing member for this one frame. Classification
-  // already resolved the displayed pose. Submission applies the current origin.
-  if (frame > 0) {
-    const sampled = record || primaryTableRecord(pool, entityId, null);
-    if (sampled) {
-      const moved = sampled.poseFrame <= 0
-        || sampled.x !== pose.x || sampled.z !== pose.z || sampled.rot !== pose.rot;
-      sampled.poseFrame = frame;
-      sampled.x = pose.x; sampled.z = pose.z; sampled.rot = pose.rot;
-      if (moved) markOwnerRecordsDirty(pool, entityId, sampled);
-    }
+  if (!reuse && frame > 0) {
+    const moved = sampled.poseFrame <= 0
+      || sampled.x !== pose.x || sampled.z !== pose.z || sampled.rot !== pose.rot;
+    sampled.poseFrame = frame;
+    sampled.poseReader = presented;
+    sampled.poseLife = sampled.ownerRoot.userData?.presentationOccupantGeneration;
+    sampled.x = pose.x; sampled.z = pose.z; sampled.rot = pose.rot;
+    if (moved) markOwnerRecordsDirty(pool, entityId, sampled);
   }
+  // The floating origin and height can change after the raw sample.
   out.set(pose.x - (Number.isFinite(origin.x) ? origin.x : 0), y, pose.z - (Number.isFinite(origin.z) ? origin.z : 0));
   return out;
 }
@@ -1265,7 +1272,7 @@ function poseRootFromTable(feed, record) {
   if (!feed) return false;
   const {entityId, ownerRoot: root} = record;
   const primary = record.detail ? root[ROCK_APPEARANCE] : record;
-  const pose = feed.poseFrame > 0 && primary?.poseFrame === feed.poseFrame
+  const pose = sameRockSample(primary, feed.poseFrame, feed.presented, root)
     ? primary : feed.presented(entityId, _rockPose);
   if (!pose) return false;
   const origin = feed.origin;

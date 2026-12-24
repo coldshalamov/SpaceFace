@@ -68,6 +68,43 @@ test('rock roots are posed from the render table at the presented moment', () =>
   }
 });
 
+test('rock selection, instance submission and colour observation share only the same frame and life', () => {
+  const { pool, make, camera } = setup();
+  try {
+    const entity = rock(5, 100, 40), root = make(entity, -999, -999);
+    const origin = { x: 80, z: 20 }, scratch = new THREE.Vector3();
+    root.userData.presentationOccupantGeneration = entity.occupantGeneration;
+    let calls = 0;
+    const presented = (id, out) => {
+      calls++;
+      out.x = entity.pos.x;
+      out.z = entity.pos.z;
+      out.rot = entity.rot;
+      return out;
+    };
+    const position = (frame, observed = null, reader = presented) => readAsteroidTablePosition(
+      pool, reader, origin, entity.id, 3, scratch, frame, observed,
+    );
+    assert.deepEqual(position(1).toArray(), [20, 3, 20]);
+    syncAsteroidInstancePool(pool, { camera, records: [entity], recordsDirty: true, origin, presented, poseFrame: 1 });
+    origin.x = 90;
+    assert.deepEqual(position(1, root).toArray(), [10, 3, 20]);
+    assert.equal(calls, 1, 'a rebase uses the raw sample without asking for the same pose again');
+    entity.pos.x = 110;
+    assert.equal(position(1).x, 20, 'a new selection always samples the producer');
+    entity.pos.x = 120;
+    root.userData.presentationOccupantGeneration++;
+    assert.equal(position(1, root).x, 30, 'a reused root cannot inherit its previous life');
+    entity.pos.x = 130;
+    assert.equal(position(2, root).x, 40);
+    entity.pos.x = 140;
+    assert.equal(position(2, root, (id, out) => presented(id, out)).x, 50);
+    assert.equal(calls, 5);
+  } finally {
+    disposeAsteroidInstancePool(pool);
+  }
+});
+
 test('a rock presented() cannot resolve (not a live entity) keeps its mesh pose', () => {
   const { display, publish } = displayFixture();
   const { pool, make, camera } = setup();

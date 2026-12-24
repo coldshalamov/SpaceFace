@@ -420,7 +420,7 @@ export function createFlightVisibility(owner, counters) {
     const drawn = submitted(mesh) || submitted(owner._rebuildBridges?.get(entity.id)?.mesh)
       || (entity.type === 'asteroid' && tableRoots.has(entity.id));
     if (!drawn && !counts) return;
-    const pos = (data.asteroidInstanceBody && owner._rockTablePosition?.(entity.id, mesh)) || mesh.position;
+    const pos = (data.asteroidInstanceBody && owner._rockTablePosition?.(entity.id, mesh, drawn)) || mesh.position;
     const location = project(pos, entity.radius || 1);
     if (location < 0) {
       if (!counts) return;

@@ -19316,13 +19316,13 @@ export const render = {
   },
 
   // Where the render table draws a pool-owned rock (frame-local), or null when the pool does not own it.
-  _rockTablePosition(entityId, mesh) {
+  _rockTablePosition(entityId, mesh, submitted = false) {
     const frameRecord = this.state && this.state.render && this.state.render.frameRecord;
     const origin = this._frameMembrane && this._frameMembrane.origin;
     if (!frameRecord || !origin) return null;
     const out = this._rockTablePositionScratch || (this._rockTablePositionScratch = new THREE.Vector3());
     return readAsteroidTablePosition(this._asteroidInstancePool, frameRecord.presented, origin,
-      entityId, mesh.position.y, out, frameRecord.frame);
+      entityId, mesh.position.y, out, frameRecord.frame, submitted ? mesh : null);
   },
 
   _applyPresentationPose(slot, mesh, alpha, currentOnly = false,
