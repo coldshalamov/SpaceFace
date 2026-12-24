@@ -170,6 +170,25 @@ function createBatchIO(X) {
   function velocityAtPoint(world, handle, at, out) {
     setScratch(at.x, at.y, at.z);
     const p = X.rawrigidbodyset_rbVelocityAtPoint(rawBodySetPtr(world), handle, scratch) >>> 0;
+    return readVectorInto(p, out);
+  }
+
+  // Contact callbacks borrow the event/manifold. Only the vector returned by
+  // its accessor is owned here and must be freed, just like a body getter.
+  function maxForceDirection(event, out) {
+    const ptr = event.raw?.__wbg_ptr;
+    if (!ptr || !X.rawcontactforceevent_max_force_direction) return event.maxForceDirection();
+    return readVectorInto(X.rawcontactforceevent_max_force_direction(ptr) >>> 0, out);
+  }
+
+  function solverContactPoint(manifold, out) {
+    const ptr = manifold.raw?.__wbg_ptr;
+    if (!ptr || !X.rawcontactmanifold_solver_contact_point) return manifold.solverContactPoint(0);
+    const p = X.rawcontactmanifold_solver_contact_point(ptr, 0) >>> 0;
+    return p ? readVectorInto(p, out) : undefined;
+  }
+
+  function readVectorInto(p, out) {
     readVec(p, singleData, 0);
     out.x = singleData[0]; out.y = singleData[1]; out.z = singleData[2];
     return out;
@@ -262,7 +281,8 @@ function createBatchIO(X) {
   function nextRotation(world, handle, q) {
     X.rawrigidbodyset_rbSetNextKinematicRotation(rawBodySetPtr(world), handle, q.x, q.y, q.z, q.w);
   }
-  return Object.freeze({ readPlanar, readRow, writePlanar, addPlaneForce, addYawTorque, impulse, velocityAtPoint, nextTranslation, nextRotation, direct, scratchPtr: scratch });
+  return Object.freeze({ readPlanar, readRow, writePlanar, addPlaneForce, addYawTorque, impulse, velocityAtPoint,
+    maxForceDirection, solverContactPoint, nextTranslation, nextRotation, direct, scratchPtr: scratch });
 }
 
 // Allocate one vector and one rotation, compare the payload read from memory against the raw

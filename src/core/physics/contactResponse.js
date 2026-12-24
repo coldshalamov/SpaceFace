@@ -280,11 +280,13 @@ export function configureContactEvents(R, colliderDesc, material) {
   return colliderDesc;
 }
 
-export function normalizePlanarDirection(value) {
+export function normalizePlanarDirection(value, out = {}) {
   const x = finite(value && value.x);
   const z = finite(value && value.z);
   const length = Math.hypot(x, z);
-  return length > 1e-9 ? { x: x / length, z: z / length } : { x: 1, z: 0 };
+  if (length > 1e-9) { out.x = x / length; out.z = z / length; }
+  else { out.x = 1; out.z = 0; }
+  return out;
 }
 
 export class ContactResponse {
@@ -1143,6 +1145,8 @@ export class ContactResponse {
   captureContactImpacts() {
     if (!this.owner._eventQueue || typeof this.owner._eventQueue.drainContactForceEvents !== 'function') return [];
     const drain = {};
+    const vector = this.owner._impactVectorScratch;
+    const readDirection = this.owner._batchIO?.maxForceDirection;
     // Retained nested-map merge keyed by raw entity ids. A compound pair can emit many
     // collider events, but only its final accepted event contributes the receipt position.
     // Keep that event's ordered colliders and read their manifold after the merge.
@@ -1164,7 +1168,7 @@ export class ContactResponse {
       if (!(rawImpulse > 0)) return;
       // Scalar running min; identical to Math.min(...dynamicCaps) including NaN propagation.
       let cap = Infinity;
-      const direction = event.maxForceDirection();
+      const direction = readDirection ? readDirection(event, vector) : event.maxForceDirection();
       const aFirst = compareIds(recA.entity.id, recB.entity.id) <= 0;
       const a = aFirst ? recA : recB;
       const b = aFirst ? recB : recA;
@@ -1180,10 +1184,11 @@ export class ContactResponse {
       const bVz = factsB.vz;
       const nABx = factsB.kinX - factsA.kinX;
       const nABz = factsB.kinZ - factsA.kinZ;
-      const rawNormal = normalizePlanarDirection(direction);
-      const normal = rawNormal.x * nABx + rawNormal.z * nABz < 0
-        ? { x: -rawNormal.x, z: -rawNormal.z }
-        : rawNormal;
+      const normal = normalizePlanarDirection(direction, vector);
+      if (normal.x * nABx + normal.z * nABz < 0) {
+        normal.x = -normal.x;
+        normal.z = -normal.z;
+      }
       // S1/P2: the pair's real impact speed — the same inputs the receipt reports below.
       // The receipt normal is normalized once here; closing and causal attribution share
       // the components (each wrapper used to re-derive the same length per event). The
@@ -1263,13 +1268,17 @@ export class ContactResponse {
       // The row stays private until this drain ends. Reuse its receipt for compound
       // contacts, keeping the prior strongest normal independent of the latest normal.
       receipt.impulse = impulse;
-      if (!keepClosingContact) receipt.normal = normal;
+      if (!keepClosingContact) {
+        const saved = receipt.normal ??= {};
+        saved.x = normal.x;
+        saved.z = normal.z;
+      }
       receipt.causalActorId = causalActorId;
       if (!keepClosingContact) receipt.preSolveClosingSpeed = pairClosing;
       if (isPlayerReceipt) {
         // Compound pairs may report several force events in one step. Keep the normal beside
         // the largest closing measurement for the player braking classifier as well.
-        if (!keepClosingContact) receipt.preSolveClosingNormal = normal;
+        if (!keepClosingContact) receipt.preSolveClosingNormal = receipt.normal;
         receipt.appliedPlayerDeltaV = 0;
         // Filled by distributeAppliedPlayerDeltaV. Present from birth so a reader can tell
         // "the rule reported nothing" from "the field does not exist on this build".

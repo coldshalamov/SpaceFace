@@ -56,7 +56,6 @@ export function initializeSg02NativeWorld(owner, RAPIER, options, createRecord) 
     posX: 0, posZ: 0, ladderEnd: 0, entity: null, exclude: null,
     dynamic: false, member: 0, filter: 0, hit: false, partners: [],
   };
-  owner._notePartnerOf = (other) => owner._notePartner(other);
   owner._activeAnchoredRecoilRecords = new Set();
   owner._anchoredRecoilRosterDirty = true;
   owner._anchoredImpulseRevision = -1;
@@ -130,15 +129,16 @@ export function initializeSg02NativeWorld(owner, RAPIER, options, createRecord) 
   // fresh Map per a-id bucket per tick.
   owner._impactByBPool = [];
   owner._impactReceipts = [];
-  owner._impactStamp = 0;
   owner._contactPointScratch = { x: 0, z: 0 };
-  owner._impactNormalScratch = { x: 1, z: 0 };
+  owner._impactVectorScratch = { x: 1, y: 0, z: 0 };
   owner._playerFixedBrakingScratch = { x: 0, z: 0 };
   // Bound once so the per-event contactPair callback does not allocate a closure per event.
   // Reads/writes _contactPointScratch; last manifold wins, same as the inline closure did.
   owner._contactManifoldCb = (manifold) => {
     if (manifold.numSolverContacts() < 1) return;
-    const point = manifold.solverContactPoint(0);
+    const point = owner._batchIO?.solverContactPoint
+      ? owner._batchIO.solverContactPoint(manifold, owner._impactVectorScratch)
+      : manifold.solverContactPoint(0);
     const s = owner._contactPointScratch;
     s.solved = true;
     s.x = finite(point && point.x, s.x);

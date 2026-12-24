@@ -2264,12 +2264,12 @@ export class Sg02DynamicBodyOwner {
       if (!query.indexed) this._indexMovePartners(query);
       const b = Math.floor(posZ / 64) & 63;
       const bands = query.bands;
-      bands[(b - 1) & 63].forEach(this._notePartnerOf);
-      bands[b].forEach(this._notePartnerOf);
-      bands[(b + 1) & 63].forEach(this._notePartnerOf);
-      bands[64].forEach(this._notePartnerOf);
-    } else if (query.dynamic) this.records.forEach(this._notePartnerOf);
-    else this.dynamicRecords.forEach(this._notePartnerOf);
+      bands[(b - 1) & 63].forEach(this._notePartner, this);
+      bands[b].forEach(this._notePartner, this);
+      bands[(b + 1) & 63].forEach(this._notePartner, this);
+      bands[64].forEach(this._notePartner, this);
+    } else if (query.dynamic) this.records.forEach(this._notePartner, this);
+    else this.dynamicRecords.forEach(this._notePartner, this);
     query.entity = query.exclude = null;
     if (!query.hit) { partners.length = 0; return posX; }
     partners.sort((a, b) => (a.x - a.reach) - (b.x - b.reach));

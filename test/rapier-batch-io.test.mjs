@@ -330,3 +330,29 @@ test('single body reads and writes match the class boundary', () => {
     }
   } finally { a.world.free(); b.world.free(); }
 });
+
+test('borrowed contact vectors match the public event and manifold without consuming them', () => {
+  const world = new R.World({ x: 0, y: 0, z: 0 });
+  const queue = new R.EventQueue(true);
+  try {
+    const io = rapierBatchIOFor(world), out = {};
+    const mover = world.createRigidBody(R.RigidBodyDesc.dynamic().setTranslation(-1.8, 0.3, -0.4).setLinvel(7, 0, 1));
+    const a = world.createCollider(R.ColliderDesc.ball(1).setActiveEvents(R.ActiveEvents.CONTACT_FORCE_EVENTS), mover);
+    const b = world.createCollider(R.ColliderDesc.ball(1), world.createRigidBody(R.RigidBodyDesc.fixed()));
+    world.step(queue);
+    let direction, expectedDirection, point, expectedPoint;
+    queue.drainContactForceEvents((event) => {
+      direction = io.maxForceDirection(event, out);
+      expectedDirection = { ...event.maxForceDirection() };
+    });
+    assert.equal(direction, out);
+    assert.deepEqual(direction, expectedDirection);
+    world.contactPair(a, b, (manifold) => {
+      if (!manifold.numSolverContacts()) return;
+      point = io.solverContactPoint(manifold, out);
+      expectedPoint = { ...manifold.solverContactPoint(0) };
+    });
+    assert.equal(point, out);
+    assert.deepEqual(point, expectedPoint);
+  } finally { queue.free(); world.free(); }
+});
