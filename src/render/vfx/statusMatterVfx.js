@@ -15,7 +15,7 @@ import { presentedAlpha } from '../presentedFrameRecord.js';
 import { SweptSurfaceBatch } from '../forceLanguage/sweptSurfaceBatch.js';
 import { ActionPrimitiveComposer } from './actionPrimitives.js';
 import { ForceParticleFlow } from './forceParticleFlow.js';
-import { queryAsteroidField } from '../../world/asteroidField.js';
+import { ASTEROID_FIELD_CELL, queryGridDisc } from '../../world/fieldGridDisc.js';
 import { worldNowFor } from '../worldFrame.js';
 import { visitAuthoredInstancePoolOwnerSlots } from '../partsLibrary.js';
 import { setRockFrost } from '../forceLanguage/plowRim.js';
@@ -148,27 +148,58 @@ function clearDetails(s){
   d.overlays.clear();
 }
 
-// Read only the nearby compact grid plus already materialized bodies, once per admission
-// cadence. No new environment scan runs in the per-frame geometry loop.
-const HEATED_MATERIAL_TYPES=new Set(['asteroid','wreck','prop','payload','cargo_pod','pickup']);
-// Same predicates as before, cheapest first (type, then range, then the heat read), and no
-// closure or type array allocated per call: most entities fail on their type.
-function admitHeatedMaterial(body,pos,out){
-  if(!body||!HEATED_MATERIAL_TYPES.has(body.type)||!valid(body.pos)||body.alive===false)return;
-  if(Math.hypot(body.pos.x-pos.x,body.pos.z-pos.z)>650+finite(body.radius))return;
-  if(body.data?.materialCondition?.reacted||materialHeat(body)<.5)return;
-  if(out.includes(body))return;
-  out.push(body);
+const HEAT_RADIUS = 650;
+const HEATED_MATERIAL_TYPES = new Set(['asteroid', 'wreck', 'prop', 'payload', 'cargo_pod', 'pickup']);
+const heatDistances = new Float64Array(STATUS_CAP);
+
+function heated(body) {
+  return body && body.alive !== false && HEATED_MATERIAL_TYPES.has(body.type)
+    && !body.data?.materialCondition?.reacted && materialHeat(body) >= .5 && valid(body.pos);
 }
-export function collectHeatedMaterialBodies(state,out,rocks){
-  out.length=0;
-  const player=getEntity(state,state.playerId),pos=player?.pos;
-  if(!valid(pos))return out;
-  const list=state.entityList||[];
-  for(let i=0;i<list.length;i++)admitHeatedMaterial(list[i],pos,out);
-  queryAsteroidField(state,pos,650,rocks);for(let i=0;i<rocks.length;i++)admitHeatedMaterial(rocks[i],pos,out);
-  out.sort((a,b)=>Math.hypot(a.pos.x-pos.x,a.pos.z-pos.z)-Math.hypot(b.pos.x-pos.x,b.pos.z-pos.z));
-  out.length=Math.min(STATUS_CAP,out.length);return out;
+
+// The grid contains mostly cold, dormant rocks. Only stage hot ones and
+// retain the field's squared reach test and exclusion of promoted bodies.
+function heatedRocks(bucket, x, z, radius, rocks) {
+  for (let i = 0; i < bucket.length; i++) {
+    const rock = bucket[i];
+    if (rock?.liveEntityId != null || !heated(rock)) continue;
+    const dx = rock.pos.x - x, dz = rock.pos.z - z;
+    const reach = radius + finite(rock.radius);
+    if (dx * dx + dz * dz <= reach * reach) rocks.push(rock);
+  }
+}
+
+// This synchronous selection also keeps the exact hypot cutoff and stable
+// order for ties (live entities first, then grid order). No retained bodies.
+function admitHeatedMaterial(body, pos, out) {
+  const distance = Math.hypot(body.pos.x - pos.x, body.pos.z - pos.z);
+  if (distance > HEAT_RADIUS + finite(body.radius)
+      || (out.length === STATUS_CAP && distance >= heatDistances[STATUS_CAP - 1])
+      || out.includes(body)) return;
+  let i = Math.min(out.length, STATUS_CAP - 1);
+  while (i && distance < heatDistances[i - 1]) {
+    heatDistances[i] = heatDistances[i - 1];
+    out[i] = out[i - 1];
+    i--;
+  }
+  heatDistances[i] = distance;
+  out[i] = body;
+}
+
+export function collectHeatedMaterialBodies(state, out, rocks) {
+  out.length = 0;
+  const pos = getEntity(state, state.playerId)?.pos;
+  if (!valid(pos)) return out;
+  const list = state.entityList;
+  if (list) {
+    for (let i = 0; i < list.length; i++) {
+      if (heated(list[i])) admitHeatedMaterial(list[i], pos, out);
+    }
+  }
+  queryGridDisc(state.world?.asteroidField?.grid, ASTEROID_FIELD_CELL, pos.x, pos.z, HEAT_RADIUS, rocks, heatedRocks);
+  for (let i = 0; i < rocks.length; i++) admitHeatedMaterial(rocks[i], pos, out);
+  rocks.length = 0;
+  return out;
 }
 
 export class StatusMatterVfx {
