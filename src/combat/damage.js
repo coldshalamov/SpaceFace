@@ -200,15 +200,9 @@ export function createDamageRouter(context, statusService, options = {}) {
   // hostility. Non-AI/local-only targets have no durable record and use this object-lifetime fallback.
   const playerDamageTruthByTarget = new WeakMap();
 
-  // Reusable scratch channel objects for routeDamage. The buffers are dead before the combat:damage
-  // emit (a listener may route a nested hit, e.g. a volatile rupture — the emit payload is pooled
-  // per dispatch depth for that), so six stable slots cover the full
-  // coexisting lifetime of the transient channel buffers: penetratingRaw, postShieldRaw, postFlatRaw,
-  // terminalRaw, subsystemInput, hullInput. (hullByChannel is intentionally still allocated — it is
-  // returned in the result object.) This removes ~6 small-object allocations per projectile hit,
-  // which is the dominant per-hit GC pressure during firefights. Arithmetic is unchanged: the *Into
-  // helpers produce byte-identical channel values in the same iteration order.
-  const ROUTE_SCRATCH = [{}, {}, {}, {}, {}, {}];
+  // Penetration rejoins the hit after armor. That frees this buffer for subsystem weights.
+  // Neither use crosses an event dispatch. Only the hit's own hullByChannel escapes.
+  const splitChannels = {};
 
   function routeDamage(input) {
     const initialTargetId = input && input.targetId;
@@ -499,50 +493,51 @@ export function createDamageRouter(context, statusService, options = {}) {
     // Shield bypass (EMP/disable verb, spec §9): a fraction of the damage couples through the
     // shield directly to armor/hull/subsystems. 1.0 = shields ignored entirely.
     const shieldBypass = structural ? 1 : (shieldOnly || (isPlayerTarget && (target.shield || 0) > 0)) ? 0 : clamp01(Number(packet.shieldBypass) || 0);
-    // Scratch slots: [0]=penetratingRaw, [1]=postShieldRaw, [2]=postFlatRaw, [3]=terminalRaw,
-    // [4]=subsystemInput (positive share only), [5]=hullInput. Zeroed across the active channel
-    // order before each use; a zero subsystem share leaves [4]/[5] untouched and reads [3].
-    const penetratingRaw = emptyChannelsInto(model.channelOrder, ROUTE_SCRATCH[0]);
-    const postShieldRaw = emptyChannelsInto(model.channelOrder, ROUTE_SCRATCH[1]);
-    let shieldDamage = 0;
+    // Follow one result through the layers. Every channel is written in model order,
+    // so there is no need to zero or copy a record between shield, armor and hull.
+    const hullByChannel = {};
+    let shield = target.shield, shieldDamage = 0;
 
     // W1: a packet may author bonus shield burn (Sunlance forge form) — the shield pool
     // loses more hp per raw point and the overflow conversion stays consistent.
     const packetShieldMult = Number.isFinite(packet.shieldMult) && packet.shieldMult > 0 ? packet.shieldMult : 1;
     for (const channel of model.channelOrder) {
       const raw = packet.channels[channel] || 0;
-      penetratingRaw[channel] = raw * penetration;
+      splitChannels[channel] = raw * penetration;
       // The bypassed fraction skips the shield pool entirely.
       const bypassed = raw * shieldBypass;
-      const normal = (raw - penetratingRaw[channel] - bypassed);
+      const normal = raw - splitChannels[channel] - bypassed;
       const multiplier = positiveMultiplier(model.shieldMultipliers[channel]) * packetShieldMult;
       const potentialHp = normal * multiplier;
-      const absorbedHp = Math.min(Math.max(0, target.shield || 0), potentialHp);
-      target.shield = Math.max(0, (target.shield || 0) - absorbedHp);
+      const absorbedHp = Math.min(Math.max(0, shield || 0), potentialHp);
+      shield = Math.max(0, (shield || 0) - absorbedHp);
       shieldDamage += absorbedHp;
       const consumedRaw = multiplier > 0 ? absorbedHp / multiplier : 0;
       // Shield-only drains discard overflow; bypassed EMP damage otherwise passes onward.
-      postShieldRaw[channel] = shieldOnly ? 0 : Math.max(0, normal - consumedRaw) + bypassed;
+      hullByChannel[channel] = shieldOnly ? 0 : Math.max(0, normal - consumedRaw) + bypassed;
     }
 
-    const shieldBroke = before.shield > 0 && target.shield <= 0;
+    target.shield = shield;
+    const shieldBroke = before.shield > 0 && shield <= 0;
     // Flat armor is a per-packet deduction. A continuous source (beam) splits its damage into one
     // packet per tick, so it carries armorFlatScale (< 1) and pays the flat once per armor window
     // instead of once per tick. Absent = 1 (projectiles, rams, fields).
     const armorFlat = structural ? 0 : Math.max(0, Number(target.armorFlat) || 0) * (packet.armorFlatScale == null ? 1 : packet.armorFlatScale);
-    const postFlatRaw = applyArmorFlatInto(postShieldRaw, armorFlat, model.channelOrder, ROUTE_SCRATCH[2]);
-    const terminalRaw = emptyChannelsInto(model.channelOrder, ROUTE_SCRATCH[3]);
-    let armorDamage = 0;
+    const total = armorFlat > 0 ? sumChannels(hullByChannel) : 0;
+    const afterFlat = total > 0 ? Math.max(0, total - Math.min(total, armorFlat)) / total : 1;
+    let armor = target.armorHp, armorDamage = 0;
     for (const channel of model.channelOrder) {
-      const raw = postFlatRaw[channel] || 0;
+      const raw = (hullByChannel[channel] || 0) * afterFlat || 0;
       const multiplier = positiveMultiplier(model.armorMultipliers[channel]);
       const potentialHp = raw * multiplier;
-      const absorbedHp = structural ? 0 : Math.min(Math.max(0, target.armorHp || 0), potentialHp);
-      target.armorHp = Math.max(0, (target.armorHp || 0) - absorbedHp);
+      const absorbedHp = structural ? 0 : Math.min(Math.max(0, armor || 0), potentialHp);
+      armor = Math.max(0, (armor || 0) - absorbedHp);
       armorDamage += absorbedHp;
       const consumedRaw = multiplier > 0 ? absorbedHp / multiplier : 0;
-      terminalRaw[channel] = Math.max(0, raw - consumedRaw) + penetratingRaw[channel];
+      hullByChannel[channel] = Math.max(0, raw - consumedRaw) + splitChannels[channel];
     }
+
+    target.armorHp = armor;
 
     // PQ-015 component targeting: when the local player has sub-selected a serviceable combat
     // subsystem on their CURRENT target, their weapon hits concentrate on it (focus fire) by seeding
@@ -559,25 +554,27 @@ export function createDamageRouter(context, statusService, options = {}) {
     const subsystemId = selectedSubsystemId && plateCover && plateCover[selectedSubsystemId]
       ? null : selectedSubsystemId;
     const subsystemShare = subsystemId ? clamp01(packet.subsystemShare == null ? model.subsystemShare : packet.subsystemShare) : 0;
-    // Zero share skips the ROUTE_SCRATCH[4] fill and sum entirely: the read-only hull loop
-    // below reads terminalRaw directly instead of the identical unit-scale copy, so stale
-    // scratch from a prior positive-share hit can never leak into a zero-share hit. Positive
-    // share keeps the hull copy because subsystem overflow mutates it via addProportional.
-    const subsystemInput = subsystemShare > 0
-      ? scaleChannelsInto(terminalRaw, subsystemShare, model.channelOrder, ROUTE_SCRATCH[4])
-      : null;
-    const hullInput = subsystemShare > 0
-      ? scaleChannelsInto(terminalRaw, 1 - subsystemShare, model.channelOrder, ROUTE_SCRATCH[5])
-      : terminalRaw;
-    const subsystemInputTotal = subsystemShare > 0 ? sumChannels(subsystemInput) : 0;
     let subsystemResult = null;
     let subsystemDamage = 0;
-    if (subsystemId && subsystemInputTotal > 0) {
-      context.currentAttackerId = input && input.attackerId;
-      subsystemResult = damageSubsystem(context, target, runtime, subsystemId, subsystemInputTotal, subsystemInput, penetration);
-      context.currentAttackerId = null;
-      subsystemDamage = subsystemResult.applied;
-      if (subsystemResult.overflow > 0) addProportional(hullInput, subsystemInput, subsystemResult.overflow, model.channelOrder, subsystemInputTotal);
+    if (subsystemShare > 0) {
+      for (const channel of model.channelOrder) {
+        const amount = hullByChannel[channel] || 0;
+        splitChannels[channel] = Math.max(0, amount * subsystemShare);
+        hullByChannel[channel] = Math.max(0, amount * (1 - subsystemShare));
+      }
+      const subsystemTotal = sumChannels(splitChannels);
+      if (subsystemTotal > 0) {
+        context.currentAttackerId = input && input.attackerId;
+        subsystemResult = damageSubsystem(context, target, runtime, subsystemId, subsystemTotal, splitChannels, penetration);
+        context.currentAttackerId = null;
+        subsystemDamage = subsystemResult.applied;
+        if (subsystemResult.overflow > 0) {
+          for (const channel of model.channelOrder) {
+            hullByChannel[channel] = (hullByChannel[channel] || 0)
+              + subsystemResult.overflow * ((splitChannels[channel] || 0) / subsystemTotal);
+          }
+        }
+      }
     }
 
     const damageReduction = structural ? 1 : clamp(Number(target.data && target.data.derived && target.data.derived.damageReductionMult) || 1, 0, 1);
@@ -597,9 +594,8 @@ export function createDamageRouter(context, statusService, options = {}) {
       ? pilotGunHullScale(state, target, origin)
       : 1;
     let hullDamage = 0;
-    const hullByChannel = emptyChannels(model.channelOrder);
     for (const channel of model.channelOrder) {
-      const applied = (hullInput[channel] || 0) * positiveMultiplier(model.hullMultipliers[channel]) * damageReduction * ramTaken * pilotTaken * pilotDealt;
+      const applied = (hullByChannel[channel] || 0) * positiveMultiplier(model.hullMultipliers[channel]) * damageReduction * ramTaken * pilotTaken * pilotDealt;
       hullByChannel[channel] = applied;
       hullDamage += applied;
     }
@@ -1234,7 +1230,7 @@ function wakeStatusAttachedLoop(state) {
 }
 
 export function normalizeDamagePacket(packet = {}, channelOrder = ['kinetic', 'thermal', 'ion', 'plasma', 'phase']) {
-  const channels = emptyChannels(channelOrder);
+  const channels = {};
   for (const channel of channelOrder) channels[channel] = finiteNonNegative(packet.channels && packet.channels[channel]);
   // pen + bypass > 1 would drive the shield-routed share negative: the shield gains hp and the
   // packet delivers more than its raw total. Cap penetration so the sum stays within [0,1].
@@ -1246,7 +1242,7 @@ export function normalizeDamagePacket(packet = {}, channelOrder = ['kinetic', 't
     impulse: normalizeImpulse(packet.impulse),
     tumbleTorque: finiteNonNegative(packet.tumbleTorque),
     heat: finiteNonNegative(packet.heat),
-    statuses: Array.isArray(packet.statuses) ? packet.statuses
+    statuses: Array.isArray(packet.statuses) && packet.statuses.length ? packet.statuses
       .filter((status) => status && typeof status.id === 'string')
       .map((status) => ({ id: status.id, stacks: Math.max(1, Math.floor(status.stacks || 1)), durationTicks: integerOrUndefined(status.durationTicks) })) : [],
     hit: normalizeHit(packet.hit),
@@ -1300,47 +1296,6 @@ export function scalarHitToDamagePacket({ damage = 0, damageType = 'kinetic', po
     subsystemShare: subsystemShare == null ? null : clamp01(Number(subsystemShare) || 0),
     shieldBypass: clamp01(Number(shieldBypass) || 0),
   };
-}
-
-// Allocation-free variants of the channel helpers above. The damage router is called once per
-// projectile hit and previously allocated ~6 transient channel objects per call (postShieldRaw,
-// penetratingRaw, postFlatRaw, terminalRaw, subsystemInput, hullInput). These *Into helpers write
-// into a caller-provided target object that is zeroed across the active channel order first, so the
-// arithmetic is byte-identical to the allocating versions (same values, same iteration order). The
-// caller owns a small pool of stable scratch channel objects (see ROUTE_SCRATCH below) so no per-hit
-// garbage is produced.
-function emptyChannelsInto(order, target) {
-  for (const channel of order) target[channel] = 0;
-  return target;
-}
-
-function scaleChannelsInto(channels, scale, order, target) {
-  for (const channel of order) target[channel] = Math.max(0, (channels[channel] || 0) * scale);
-  return target;
-}
-
-// Replicates applyArmorFlat's arithmetic but writes into `target` instead of allocating. When there
-// is no flat armor to apply, the result is a copy of the input channels (same as the allocating
-// path's `{ ...channels }`), realized here by copying each channel value into the target.
-function applyArmorFlatInto(channels, flat, order, target) {
-  const total = sumChannels(channels);
-  if (!(total > 0) || !(flat > 0)) {
-    for (const channel of order) target[channel] = channels[channel] || 0;
-    return target;
-  }
-  const remaining = Math.max(0, total - Math.min(total, flat));
-  return scaleChannelsInto(channels, remaining / total, order, target);
-}
-
-function addProportional(target, weights, amount, order, knownTotal) {
-  const total = knownTotal == null ? sumChannels(weights) : knownTotal;
-  if (!(amount > 0)) return target;
-  if (!(total > 0)) {
-    target.kinetic = (target.kinetic || 0) + amount;
-    return target;
-  }
-  for (const channel of order) target[channel] = (target[channel] || 0) + amount * ((weights[channel] || 0) / total);
-  return target;
 }
 
 function resolveImpulseVector(target, attacker, impulse, hit) {
