@@ -1942,7 +1942,7 @@ export function materialTextureSlots(material) {
 }
 
 // A refit can exchange a populated sampler without changing the shader layout.
-function sampledSlotsCurrent(material, slots) {
+export function sampledSlotsCurrent(material, slots) {
   for (const { slot, texture } of slots) {
     const live = slot.startsWith('uniform:') ? material.uniforms?.[slot.slice(8)]?.value : material[slot];
     if (live !== texture) return false;
@@ -1950,7 +1950,7 @@ function sampledSlotsCurrent(material, slots) {
   return true;
 }
 
-function materialTextureRoster(material) {
+export function materialTextureRoster(material) {
   if (!material || material.isMaterial !== true) return EMPTY_ROSTER;
   const cached = slotLists.get(material);
   if (cached && cached.version === material.version && cached.map === material.map

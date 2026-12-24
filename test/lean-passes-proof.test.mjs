@@ -54,6 +54,40 @@ function body(material) {
 
 const scene = { traverse() {} };
 
+test('shared material groups keep independent bindings and validate every packed texture slot', () => {
+  const { renderer, link } = harness();
+  const guard = createUnreadyDrawableGuard(renderer);
+  const texture = () => {
+    const t = new THREE.Texture({ width: 2, height: 2, complete: true });
+    t.needsUpdate = true;
+    Object.assign(renderer.properties.get(t), { __version: t.version, __webglTexture: {} });
+    return t;
+  };
+  const orm = texture();
+  const material = new THREE.MeshStandardMaterial({ aoMap: orm, metalnessMap: orm, roughnessMap: orm });
+  const mesh = body(material);
+  mesh.geometry.addGroup(0, 1, 0);
+  mesh.geometry.addGroup(1, 2, 0);
+  link(material);
+  assert.ok(proveDrawable(mesh, { renderer }).proven);
+  const frame = () => {
+    for (const group of mesh.geometry.groups) {
+      assert.equal(renderer.renderBufferDirect(null, scene, mesh.geometry, material, mesh, group), 'drawn');
+    }
+    return renderer.__sfBindingScans;
+  };
+  guard.hide(scene);
+  try {
+    assert.equal(frame(), 2);
+    assert.equal(frame(), 2);
+    material.roughnessMap = texture();
+    assert.equal(frame(), 4);
+    assert.equal(frame(), 4);
+    orm.dispose();
+    assert.equal(frame(), 6);
+  } finally { guard.restore(); }
+});
+
 test('a retiring mesh only sends its own users back through the full guard', () => {
   for (const key of ['geometry', 'material']) {
     const { renderer, residency, link } = harness();

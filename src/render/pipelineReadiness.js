@@ -4196,9 +4196,7 @@ function installUnreadyDrawGuard(renderer) {
   // a later material is not ready) must name the look actually on screen. A body that swaps
   // A -> B -> A (hit flash, state swap) draws A plainly again; an identity compare keeps the record
   // on A so an unready C later falls back to A, not B.
-  function recordLeanPresentedMaterial(scene, geometry, material, object, group) {
-    if (!scene || scene.overrideMaterial || scene.userData?.spacefaceFullscreenPass === true
-        || renderer.__sfGraphNormalPass === true) return;
+  function recordPresentedMaterial(geometry, material, object, group) {
     if (object.__sfPresentedMaterialGeometry !== geometry) {
       object.__sfPresentedMaterialGeometry = geometry;
       object.__sfPresentedMaterial = null;
@@ -4207,8 +4205,8 @@ function installUnreadyDrawGuard(renderer) {
     if (group) {
       const groups = (object.__sfPresentedGroupMaterials ??= new WeakMap());
       if (groups.get(group) !== material) groups.set(group, material);
-    } else if (object.__sfPresentedMaterial !== material) {
-      object.__sfPresentedMaterial = material;
+    } else {
+      if (object.__sfPresentedMaterial !== material) object.__sfPresentedMaterial = material;
       if (object.parent?.userData?.asteroidInstanceBody === object) {
         object.__sfPresentedMaterialContext = currentResidencyContextGeneration();
       }
@@ -4251,30 +4249,30 @@ function installUnreadyDrawGuard(renderer) {
     // answered all of them once and its stamp is still exact for this draw.
     const submission = presented && object && material && !renderer.__sfExactTargetTouch;
     if (submission && drawGuardGl?.isContextLost?.()) return undefined;
-    const kind = submission ? leanPassKind(renderer) : 0;
-    const binding = submission && submittedDrawBinding(renderer, object, geometry, material, scene, group, kind);
+    const target = submission ? renderer.getRenderTarget?.() ?? null : null;
+    const kind = leanPassKind(renderer, target);
+    const entry = leanOn && submission && object.__sfLeanProven
+      ? leanDrawProven(renderer, object, geometry, material, kind) : null;
+    const binding = submission && submittedDrawBinding(renderer, object, geometry, material, scene, group, kind, target, entry);
+    const presentedColor = presented && !!scene && !scene.overrideMaterial && scene.userData?.spacefaceFullscreenPass !== true
+      && renderer.__sfGraphNormalPass !== true && !renderer.__sfExactTargetTouch;
     let leanClean = false;
-    if (leanOn && presented && object && material && !renderer.__sfExactTargetTouch) {
-      if (object.__sfLeanProven) {
-        const entry = leanDrawProven(renderer, object, geometry, material, kind);
-        if (entry && binding && binding.program === entry.variants[kind] && !presentedGeometryBlocked(renderer, geometry)) {
-          noteLeanDraw();
-          const leanResult = admitExactTouchProgram
-            ? inner.call(this, camera, scene, geometry, material, object, group, admitExactTouchProgram)
-            : inner.call(this, camera, scene, geometry, material, object, group);
-          // Like the guard: only a draw that was actually submitted records presentation.
-          if (leanResult !== false) {
-            if (entry.booked[kind] !== true) bookLeanEntry(entry, kind, geometry, material, object);
-            recordLeanPresentedMaterial(scene, geometry, material, object, group);
-          }
-          return leanResult;
+    if (leanOn && submission) {
+      if (entry && binding && binding.program === entry.variants[kind] && !presentedGeometryBlocked(renderer, geometry)) {
+        noteLeanDraw();
+        const leanResult = admitExactTouchProgram
+          ? inner.call(this, camera, scene, geometry, material, object, group, admitExactTouchProgram)
+          : inner.call(this, camera, scene, geometry, material, object, group);
+        // Like the guard: only a draw that was actually submitted records presentation.
+        if (leanResult !== false) {
+          if (entry.booked[kind] !== true) bookLeanEntry(entry, kind, geometry, material, object);
+          if (presentedColor) recordPresentedMaterial(geometry, material, object, group);
         }
+        return leanResult;
       }
       noteGuardedDraw();
       leanClean = true;
     }
-    const presentedColor = presented && !!scene && !scene.overrideMaterial && scene.userData?.spacefaceFullscreenPass !== true
-      && renderer.__sfGraphNormalPass !== true && !renderer.__sfExactTargetTouch;
     const residency = renderer.__sfResidencyManager;
     const gated = presented && !!residency && !renderer.__sfExactTargetTouch;
     if (gated && residency.admitGeometry(object, geometry) === false) {
@@ -4349,7 +4347,7 @@ function installUnreadyDrawGuard(renderer) {
         const fallback = presentedFallbackMaterial(object, geometry, group, material, textureProps);
         // A map-only refit may reuse the same material object. Keep the old
         // uploaded map for this draw only, without reverting the pending refit.
-        const oldMap = textureFault.slot === 'map' && !fallback && previousDrawMap(object, material, kind);
+        const oldMap = textureFault.slot === 'map' && !fallback && previousDrawMap(object, material, kind, group);
         if (oldMap && oldMap !== material.map && object.__sfPresentedMaterialGeometry === geometry
             && (group ? object.__sfPresentedGroupMaterials?.get(group) : object.__sfPresentedMaterial) === material
             && Object.getOwnPropertyDescriptor(material, 'map')?.writable) {
@@ -4512,19 +4510,7 @@ function installUnreadyDrawGuard(renderer) {
       : inner.call(this, camera, scene, geometry, material, object, group);
     // Keep the last successful color material for the same geometry and draw group.
     if (result !== false && presentedColor && object && material) {
-      if (object.__sfPresentedMaterialGeometry !== geometry) {
-        object.__sfPresentedMaterialGeometry = geometry;
-        object.__sfPresentedMaterial = null;
-        object.__sfPresentedGroupMaterials = null;
-      }
-      if (group) {
-        (object.__sfPresentedGroupMaterials ??= new WeakMap()).set(group, material);
-      } else {
-        object.__sfPresentedMaterial = material;
-        if (object.parent?.userData?.asteroidInstanceBody === object) {
-          object.__sfPresentedMaterialContext = currentResidencyContextGeneration();
-        }
-      }
+      recordPresentedMaterial(geometry, material, object, group);
     }
     // The draw just uploaded any missing buffers; record the residency proof so the next
     // frame takes the cheap path and the held-drawable counters see the body as ready.
