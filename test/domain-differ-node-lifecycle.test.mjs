@@ -5,29 +5,25 @@ import {
   applyDomainPathUpdate,
   configureDomainMirroring,
   createDomainDiffer,
+  DOMAIN_CADENCE,
   createDomainProbeChecker,
 } from '../src/sim/runtime/simReadModel.js';
 
 const DOMAIN_ENUM_TICKS = 10;
 
-test('shared-store status reaches the next reply without the save metadata cadence', () => {
-  const state = { save: { sharedStoreStatus: { syncPending: true, mirrorHealthy: false } } };
+test('active save slot changes and clears reach the facade on the save cadence', () => {
+  const state = { save: { currentSlot: 'slot-1' } };
   const differ = createDomainDiffer();
   const mirror = new Map();
-  const apply = (tick) => {
-    const result = differ.diff(state, tick);
-    for (const update of result.updates) applyDomainPathUpdate(mirror, update, new WeakSet());
-    return result;
-  };
-  apply(0);
-  state.save.sharedStoreStatus = { syncPending: false, mirrorHealthy: true };
-  const settled = apply(1);
-  assert.ok(settled.updates.some((update) => update.segs[0] === 'save.sharedStoreStatus'));
-  assert.deepEqual(mirror.get('save.sharedStoreStatus'), { syncPending: false, mirrorHealthy: true });
-  state.save.sharedStoreStatus.mirrorHealthy = false;
-  apply(2);
-  assert.equal(mirror.get('save.sharedStoreStatus').mirrorHealthy, false,
-    'in-place health changes also publish on the next reply');
+  let tick = 0;
+  for (const slot of ['slot-1', 'slot-2', null]) {
+    state.save.currentSlot = slot;
+    // Each path has its own staggered slot within this window.
+    for (let i = 0; i < DOMAIN_CADENCE.save; i++) {
+      for (const u of differ.diff(state, tick++).updates) applyDomainPathUpdate(mirror, u, new WeakSet());
+    }
+    assert.equal(mirror.get('save.currentSlot'), slot);
+  }
 });
 
 test('a collapsed nested path can expand off its previous enumeration slot', (t) => {
@@ -267,7 +263,7 @@ test('expanded profiles keep station projections atomic through docking and depa
   for (let tick = 1; tick <= 10; tick++) publish(tick);
   assert.deepEqual(mirror.get(paths[0]).player.summary, { count: 1,
     head: { type: 'repair', status: 'active', total: 18, applied: 3 },
-    hasRepair: true, hasRefuel: false, repairHull: 15, repairArmor: 0 });
+    hasRepair: true, hasRefuel: false, refuelBooked: 0, repairHull: 15, repairArmor: 0 });
   assert.deepEqual(mirror.get(paths[0]).stations, { [helios]: { waitingClients: 1, busyCrews: 2 } });
   assert.deepEqual(mirror.get(paths[1]), { [helios]: { factionId: 'faction_scn', services: ['market'] } });
   assert.deepEqual(mirror.get(paths[2]), { [slipId]: { slipId, filedAtStations: { [helios]: { outcome: 'accepted' } } } });
@@ -337,3 +333,4 @@ test('expanded profiles preserve atomic boss presentation and probe parity throu
   state.capitalBossEncounters = null;publish(4);
   assert.deepEqual(mirror.get('capitalBossEncounters'), { fights: {} });
 });
+
