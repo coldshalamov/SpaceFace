@@ -8,6 +8,7 @@ import {
   markDynamicBufferItems,
   registerDynamicBufferOwner,
 } from './dynamicBufferRanges.js';
+import { sampleEqualSpacingPath } from './thruster/systems/pathSampler.js';
 
 // Shared by the hull ribbon and both streak programs.
 const TRAIL_GLSL_LIB = /* glsl */`
@@ -738,7 +739,7 @@ function createRibbonLane(sink) {
     normals[(vi + 1) * 3 + 2] = normalZ * sinB;
   };
 
-  const appendHistory = (x, z, rot) => {
+  const commitHistory = (x, z, rot) => {
     // Any committed sample cancels retirement: the hull is earning history again.
     retireAt = -1;
     pts[historyHead * 3] = x;
@@ -746,6 +747,9 @@ function createRibbonLane(sink) {
     pts[historyHead * 3 + 2] = rot;
     historyHead = (historyHead + 1) % nSeg;
     if (historyCount < nSeg - 1) historyCount++;
+    committedX = x;
+    committedZ = z;
+    committedRot = rot;
   };
 
   const seedLive = (x, z, rot, owner) => {
@@ -788,10 +792,7 @@ function createRibbonLane(sink) {
         seedLive(x, z, rot, null);
         return true;
       }
-      appendHistory(liveX, liveZ, liveRot);
-      committedX = liveX;
-      committedZ = liveZ;
-      committedRot = liveRot;
+      commitHistory(liveX, liveZ, liveRot);
       liveX = x;
       liveZ = z;
       liveRot = rot;
@@ -847,55 +848,12 @@ function createRibbonLane(sink) {
         // snap still places committed within one spacing of live so the first ribbon chord cannot
         // open into the visible skip/detach behind the ship.
         const maxInserts = Math.min(RIBBON_TRAIL_INTERPOLATION_CAP, Math.max(1, nSeg - 1));
-        const startX = committedX;
-        const startZ = committedZ;
-        const startRot = committedRot;
-        let deltaRot = rot - startRot;
-        if (deltaRot > Math.PI) deltaRot -= Math.PI * 2;
-        else if (deltaRot < -Math.PI) deltaRot += Math.PI * 2;
-        const totalDist = distance;
-        let inserts = 0;
-        while (inserts < maxInserts) {
-          const remX = x - committedX;
-          const remZ = z - committedZ;
-          const remaining = Math.hypot(remX, remZ);
-          if (!(remaining > spacing)) break;
-          const inv = spacing / remaining;
-          const ix = committedX + remX * inv;
-          const iz = committedZ + remZ * inv;
-          const traveled = Math.hypot(ix - startX, iz - startZ);
-          const pathT = totalDist > 0 ? Math.min(1, traveled / totalDist) : 1;
-          const ir = startRot + deltaRot * pathT;
-          appendHistory(ix, iz, ir);
-          committedX = ix;
-          committedZ = iz;
-          committedRot = ir;
-          inserts++;
-        }
-        // Budget-exhausted snap: keep live→history[1] ≤ spacing even when detail is lost.
-        const remX = x - committedX;
-        const remZ = z - committedZ;
-        const remaining = Math.hypot(remX, remZ);
-        if (remaining > spacing + 1e-6) {
-          const snapT = 1 - spacing / remaining;
-          const sx = committedX + remX * snapT;
-          const sz = committedZ + remZ * snapT;
-          const traveled = Math.hypot(sx - startX, sz - startZ);
-          const pathT = totalDist > 0 ? Math.min(1, traveled / totalDist) : 1;
-          const sr = startRot + deltaRot * pathT;
-          appendHistory(sx, sz, sr);
-          committedX = sx;
-          committedZ = sz;
-          committedRot = sr;
-        }
+        sampleEqualSpacingPath(committedX, committedZ, committedRot, x, z, rot, spacing, distance, maxInserts, commitHistory);
         sampleElapsed = 0;
       } else if (sampleElapsed >= period) {
         // Slow movement still earns temporal history; commit the previous display-frame pose so the
         // separately-owned live head always remains the newest point.
-        appendHistory(liveX, liveZ, liveRot);
-        committedX = liveX;
-        committedZ = liveZ;
-        committedRot = liveRot;
+        commitHistory(liveX, liveZ, liveRot);
         sampleElapsed %= period;
       }
 
