@@ -41,18 +41,6 @@ function clampCellIndex(value) {
   return value;
 }
 const EMPTY_OBJECT = Object.freeze({});
-// Cleared shape of a retained visibility-cache entry: NaN never === a live key
-// field, so a cleared entry can never satisfy exactVisible's hit test.
-const VIS_CACHE_CLEARED = Object.freeze({
-  doomed: NaN, alive: NaN, bound: NaN, entityId: NaN, generation: NaN,
-  flags: NaN, posBad: NaN, contact: NaN,
-  x: NaN, z: NaN, radius: NaN,
-  boundsX: NaN, boundsZ: NaN, halfX: NaN, halfZ: NaN,
-  originX: NaN, originZ: NaN, playerId: NaN, held: NaN,
-  motionEpoch: -1, motionX: NaN, motionZ: NaN,
-  result: false,
-});
-
 // Quiet syncEntityViews → refreshVisibleEntity: when the entity ref and all pose /
 // metadata scalars already match the slot, skip re-assigns and dirty bookkeeping.
 // Bench-only toggle restores the always-write path for A/B microbench.
@@ -241,13 +229,16 @@ export function createPresentationWorld(options = {}) {
     // A slot is owed exactly one check when its owner changes. It leaves on
     // bind, retirement or consumption, even across a suspended publication.
     pendingMeshBindings: new Set(),
-    // Retained exactVisible memo entries, one per slot (verdict fields are
-    // written by presentationQueries). Allocated with capacity below and
-    // cleared in place on retire/alloc, so sweeps never mint entry objects.
-    visCache: [],
+    // Hidden movers need the start of their swept segment, never another
+    // copy of the camera, mesh, flags and full visibility key per body.
+    entryMotionEpoch: new Float64Array(0),
+    entryMotionX: new Float64Array(0),
+    entryMotionZ: new Float64Array(0),
+    discoveryCells: [],
     diagnostics,
     cellSize,
     get activeCount() { return activeCount; },
+    get layoutVersion() { return diagnostics.allocations + diagnostics.retirements; },
     get boundCount() { return boundCount; },
     get freeCount() { return freeCount; },
     get maxRadius() {
@@ -304,19 +295,13 @@ export function createPresentationWorld(options = {}) {
     world.entityRefs = growRefs(world.entityRefs, capacity);
     world.boundEntityRefs = growRefs(world.boundEntityRefs, capacity);
     world.meshRefs = growRefs(world.meshRefs, capacity);
-    const previousVisCacheLength = world.visCache.length;
-    world.visCache = growRefs(world.visCache, capacity);
-    for (let index = previousVisCacheLength; index < capacity; index++) {
-      if (!world.visCache[index]) world.visCache[index] = { ...VIS_CACHE_CLEARED };
-    }
+    world.entryMotionEpoch = growTyped(world.entryMotionEpoch, Float64Array, capacity);
+    world.entryMotionX = growTyped(world.entryMotionX, Float64Array, capacity);
+    world.entryMotionZ = growTyped(world.entryMotionZ, Float64Array, capacity);
+    world.discoveryCells = growRefs(world.discoveryCells, capacity);
     world.capacity = capacity;
     diagnostics.capacity = capacity;
     diagnostics.growths++;
-  }
-
-  function clearVisCacheEntry(slot) {
-    const entry = world.visCache[slot];
-    if (entry) Object.assign(entry, VIS_CACHE_CLEARED);
   }
 
   // Journal and shared-pose writes can span several sim steps per query.
@@ -334,9 +319,8 @@ export function createPresentationWorld(options = {}) {
   }
 
   function cancelEntryMotion(slot) {
-    const entry = world.visCache[slot];
-    entry.motionEpoch = pendingMotion.epoch;
-    entry.motionX = entry.motionZ = NaN;
+    world.entryMotionEpoch[slot] = pendingMotion.epoch;
+    world.entryMotionX[slot] = world.entryMotionZ[slot] = NaN;
   }
 
   function typeCode(name) {
@@ -454,11 +438,10 @@ export function createPresentationWorld(options = {}) {
     // Stopping owes one final pose even when no scalar needs rewriting.
     if (!changed && PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP) return before !== next || turned === true;
     if (moved && world.meshRefs[slot] && !world.visible[slot]) {
-      const entry = world.visCache[slot];
-      if (entry.motionEpoch !== pendingMotion.epoch) {
-        entry.motionEpoch = pendingMotion.epoch;
-        entry.motionX = world.x[slot];
-        entry.motionZ = world.z[slot];
+      if (world.entryMotionEpoch[slot] !== pendingMotion.epoch) {
+        world.entryMotionEpoch[slot] = pendingMotion.epoch;
+        world.entryMotionX[slot] = world.x[slot];
+        world.entryMotionZ[slot] = world.z[slot];
         pendingMotion.slots.push(slot);
       }
     }
@@ -623,8 +606,6 @@ export function createPresentationWorld(options = {}) {
 
     const slot = freeCount > 0 ? world.freeSlots[--freeCount] : nextSlot++;
     ensureCapacity(slot + 1);
-    // Slot (re)use: the retained entry starts cleared for the new occupant.
-    clearVisCacheEntry(slot);
     world.alive[slot] = 1;
     world.visible[slot] = 0;
     world.slotGenerations[slot] = nextGeneration(world.slotGenerations[slot]);
@@ -713,7 +694,8 @@ export function createPresentationWorld(options = {}) {
     if (world.meshRefs[slot]) boundCount = Math.max(0, boundCount - 1);
     world.pendingMeshBindings.delete(slot);
     world.alive[slot] = 0;
-    clearVisCacheEntry(slot);
+    world.entryMotionEpoch[slot] = 0;
+    world.discoveryCells[slot] = null;
     world.visible[slot] = 0;
     world.doomed[slot] = 0;
     writeDirtyMask(slot, PRESENTATION_DIRTY.NONE);
@@ -782,15 +764,16 @@ export function createPresentationWorld(options = {}) {
   // One binding per local slot. RTB2 membership identifies the *ordered*
   // roster. Its offsets survive pose-only ticks, but not local slot reuse,
   // a different worker or an epoch change. No second retirement walk.
-  let poseOwner, poseEpoch, poseMembership, poseAllocations, poseRetirements;
+  let poseOwner, poseEpoch, poseMembership, poseLayout;
   const poseSlots = [];
   function applySharedPoseTable(snapshot, retireMissing = true, owner = null) {
     const { rows, count, overflow, journalEnd, omittedCount = 0, stride = POSE_ROW_STRIDE } = snapshot;
     const retire = retireMissing && !overflow;
     const offset = world.poseOffsets;
-    if (!owner || !Number.isSafeInteger(snapshot.membership) || omittedCount
-      || poseOwner !== owner || poseEpoch !== snapshot.epoch || poseMembership !== snapshot.membership
-      || poseAllocations !== diagnostics.allocations || poseRetirements !== diagnostics.retirements) {
+    const retained = owner && Number.isSafeInteger(snapshot.membership) && !omittedCount;
+    const sparse = retained && count < activeCount;
+    if (!retained || poseOwner !== owner || poseEpoch !== snapshot.epoch || poseMembership !== snapshot.membership
+      || poseLayout !== world.layoutVersion) {
       offset.fill(0, 0, nextSlot);
       for (let i = 0, o = 0; i < count; i++, o += stride) {
         const slot = byId.get(rows[o + POSE_ROW.ID]);
@@ -805,12 +788,11 @@ export function createPresentationWorld(options = {}) {
       poseOwner = omittedCount ? null : owner;
       poseEpoch = snapshot.epoch;
       poseMembership = snapshot.membership;
-      poseAllocations = diagnostics.allocations;
-      poseRetirements = diagnostics.retirements;
+      poseLayout = world.layoutVersion;
       // A field or scenery row with neither a packet nor a journal birth can
       // never move or retire through this table. Compact once in active order.
       poseSlots.length = 0;
-      if (count < activeCount) {
+      if (sparse) {
         for (let s = 0; s < activeCount; s++) {
           const slot = world.activeSlots[s];
           if (offset[slot] || world.spawnSequences[slot] > 0) poseSlots.push(slot);
@@ -818,8 +800,8 @@ export function createPresentationWorld(options = {}) {
       }
     }
 
-    const slots = count < activeCount ? poseSlots : world.activeSlots;
-    const size = slots === poseSlots ? slots.length : activeCount;
+    const slots = sparse ? poseSlots : world.activeSlots;
+    const size = sparse ? slots.length : activeCount;
     let applied = 0, hidden = 0;
     for (let s = 0; s < size; s++) {
       const slot = slots[s];
@@ -884,7 +866,7 @@ export function createPresentationWorld(options = {}) {
     if (slot !== undefined && canRetainOccupant(entity)) {
       world.sourceGenerations[slot] = sourceGeneration(record);
       world.spawnSequences[slot] = record.sequence || 0;
-      poseAllocations = -1; // A retained slot can acquire journal coverage.
+      poseLayout = -1; // A retained slot can acquire journal coverage.
       world.revisions[slot] = 0;
       world.visualRevisions[slot] = 0;
       applyVisual(record, entity);
@@ -911,6 +893,7 @@ export function createPresentationWorld(options = {}) {
     if (world.meshRefs[slot] !== mesh || world.boundEntityRefs[slot] !== boundEntity) {
       if (!world.meshRefs[slot]) boundCount++;
       world.meshRefs[slot] = mesh;
+      world.discoveryCells[slot] = null;
       // A feed refresh can replace the current row while the mesh still has
       // its previous owner. An explicit bind also transfers a retained mesh.
       world.boundEntityRefs[slot] = boundEntity;

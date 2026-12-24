@@ -2446,16 +2446,13 @@ function enqueueInboundMeshes(owner, world) {
   for (let i = 0; i < dirtyCount; i++) {
     const slot = dirtySlots[i];
     if (world.meshRefs[slot] || world.doomed[slot]) continue;
-    const entry = world.visCache[slot];
+    const entry = world.discoveryCells[slot] ||= {};
     const x = Math.floor(world.x[slot] / RESIDENCY_DISCOVERY_STEP);
     const z = Math.floor(world.z[slot] / RESIDENCY_DISCOVERY_STEP);
-    if (entry.activityX === x && entry.activityZ === z
-        && entry.activityGeneration === world.slotGenerations[slot]
-        && entry.activityRevision === world.visualRevisions[slot]) continue;
-    entry.activityX = x;
-    entry.activityZ = z;
-    entry.activityGeneration = world.slotGenerations[slot];
-    entry.activityRevision = world.visualRevisions[slot];
+    if (entry.x === x && entry.z === z && entry.revision === world.visualRevisions[slot]) continue;
+    entry.x = x;
+    entry.z = z;
+    entry.revision = world.visualRevisions[slot];
     const id = world.entityIds[slot];
     if (owner._meshBuildQueuedIds.has(id)) continue;
     const mounted = owner._meshes.get(id);
