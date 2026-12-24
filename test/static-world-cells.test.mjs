@@ -162,7 +162,9 @@ test('Cryo submits the final view of the lowered deck through a pan, cut and hid
     matrix: mesh.instanceMatrix.array.slice(), color: mesh.instanceColor?.array.slice(),
   }));
   assert.ok(fixed[0].material.userData.sfWideReceiver);
-  assert.ok(stage.root.getObjectByName('arena-stage-foundation-cryo_drift').material.userData.sfWideReceiver);
+  const slab = stage.root.getObjectByName('arena-stage-foundation-cryo_drift').material.userData;
+  assert.ok(slab.sfWideReceiver && slab.sfWideUnderlay, 'the full slab sorts behind every deck plate');
+  assert.equal(fixed[0].material.userData.sfWideUnderlay, false);
   const draw = view => owner._renderPostRoute(POST_PROCESS_ROUTE.GRAPH, scene, view);
   function aim(x, z) {
     owner._advanceFoundrySet(1 / 60);
