@@ -126,6 +126,17 @@ test('predictPlayerCutOff rejects passes that do not qualify as cutting off', ()
   assert.equal(predictPlayerCutOff(farPlayer, hauler), null, 'pass too far ahead does not cut off');
 });
 
+function chaseFixture(bus, simTime) {
+  const hauler = makeHauler('h1', { x: 0, z: 0, rot: 0, vx: 20, vz: 0 });
+  const rec = { role: 'hauler' };
+  const player = makePlayer({ x: 35, z: -30, vx: 20, vz: 120 });
+  const state = { mode: 'flight', simTime, playerId: player.id,
+    entities: new Map([[player.id, player], [hauler.id, hauler]]) };
+  const host = { bus, state, ...tailgaterOps };
+  host._initTailgater();
+  return { host, hauler, rec, player, state };
+}
+
 test('on cut-off, hauler follows player for twenty seconds with horn down', () => {
   const bus = createBus();
   const events = [];
@@ -134,21 +145,7 @@ test('on cut-off, hauler follows player for twenty seconds with horn down', () =
   bus.on(TAILGATER_END_EVENT, (p) => events.push({ type: 'end', p }));
   bus.on('audio:cue', (p) => events.push({ type: 'audio', p }));
 
-  const host = {
-    bus,
-    ...tailgaterOps,
-  };
-  host._initTailgater();
-
-  const hauler = makeHauler('h1', { x: 0, z: 0, rot: 0, vx: 20, vz: 0 });
-  const rec = { role: 'hauler' };
-  const player = makePlayer({ x: 35, z: -30, vx: 20, vz: 120 });
-
-  const state = {
-    mode: 'flight',
-    simTime: 10.0,
-    playerId: player.id,
-  };
+  const { host, hauler, rec, player, state } = chaseFixture(bus, 10);
 
   // Step 1: trigger cut-off at t = 10.0
   const reacting = host._reactTailgater(hauler, rec, [], state, player);
@@ -197,16 +194,7 @@ test('outrunning the hauler (> 350 wu) breaks pursuit early', () => {
   const events = [];
   bus.on(TAILGATER_END_EVENT, (p) => events.push(p));
 
-  const host = {
-    bus,
-    ...tailgaterOps,
-  };
-  host._initTailgater();
-
-  const hauler = makeHauler('h1', { x: 0, z: 0, rot: 0, vx: 20, vz: 0 });
-  const rec = { role: 'hauler' };
-  const player = makePlayer({ x: 35, z: -30, vx: 20, vz: 120 });
-  const state = { mode: 'flight', simTime: 100.0, playerId: player.id };
+  const { host, hauler, rec, player, state } = chaseFixture(bus, 100);
 
   // Trigger cut-off
   assert.equal(host._reactTailgater(hauler, rec, [], state, player), true);
