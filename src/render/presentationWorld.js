@@ -49,7 +49,7 @@ const VIS_CACHE_CLEARED = Object.freeze({
   x: NaN, z: NaN, radius: NaN,
   boundsX: NaN, boundsZ: NaN, halfX: NaN, halfZ: NaN,
   originX: NaN, originZ: NaN, playerId: NaN, held: NaN,
-  turning: false, motionEpoch: -1, motionX: NaN, motionZ: NaN,
+  motionEpoch: -1, motionX: NaN, motionZ: NaN,
   result: false,
 });
 
@@ -177,6 +177,10 @@ export function createPresentationWorld(options = {}) {
   // dirtySlots is a dense parallel list (length == dirtyCount) so pose-dirty
   // retain walks only dirty rows instead of scanning every active slot's mask.
   let dirtyCount = 0;
+  // The render table owns interpolation endpoints. The local grid needs
+  // the current pose and which channels still require sampling on display.
+  const MOVING = 1, TURNING = 2;
+  let motion = new Uint8Array(0);
   let dirtySlots = new Uint32Array(0);
   let dirtyPositions = new Int32Array(0);
   // Monotonic stamp the diff-apply uses to mark rows seen this call — replaces
@@ -214,15 +218,9 @@ export function createPresentationWorld(options = {}) {
     allocatedAt: new Float64Array(0),
     poseOffsets: new Int32Array(0),
     radii: new Float64Array(0),
-    prevX: new Float64Array(0),
-    prevY: new Float64Array(0),
-    prevZ: new Float64Array(0),
     x: new Float64Array(0),
     y: new Float64Array(0),
     z: new Float64Array(0),
-    prevRot: new Float64Array(0),
-    prevBank: new Float64Array(0),
-    prevPitch: new Float64Array(0),
     rot: new Float64Array(0),
     bank: new Float64Array(0),
     pitch: new Float64Array(0),
@@ -284,17 +282,12 @@ export function createPresentationWorld(options = {}) {
     world.doomed = growTyped(world.doomed, Uint8Array, capacity);
     world.allocatedAt = growTyped(world.allocatedAt, Float64Array, capacity);
     world.poseOffsets = growTyped(world.poseOffsets, Int32Array, capacity);
+    motion = growTyped(motion, Uint8Array, capacity);
     dirtyPositions = growTyped(dirtyPositions, Int32Array, capacity, INVALID_INDEX);
     world.radii = growTyped(world.radii, Float64Array, capacity);
-    world.prevX = growTyped(world.prevX, Float64Array, capacity);
-    world.prevY = growTyped(world.prevY, Float64Array, capacity);
-    world.prevZ = growTyped(world.prevZ, Float64Array, capacity);
     world.x = growTyped(world.x, Float64Array, capacity);
     world.y = growTyped(world.y, Float64Array, capacity);
     world.z = growTyped(world.z, Float64Array, capacity);
-    world.prevRot = growTyped(world.prevRot, Float64Array, capacity);
-    world.prevBank = growTyped(world.prevBank, Float64Array, capacity);
-    world.prevPitch = growTyped(world.prevPitch, Float64Array, capacity);
     world.rot = growTyped(world.rot, Float64Array, capacity);
     world.bank = growTyped(world.bank, Float64Array, capacity);
     world.pitch = growTyped(world.pitch, Float64Array, capacity);
@@ -448,31 +441,19 @@ export function createPresentationWorld(options = {}) {
     diagnostics.spatialMoves++;
   }
 
-  function writePoseScalars(
-    slot,
-    nextX,
-    nextY,
-    nextZ,
-    nextPrevX,
-    nextPrevY,
-    nextPrevZ,
-    nextRot,
-    nextBank,
-    nextPitch,
-    nextPrevRot,
-    nextPrevBank,
-    nextPrevPitch,
-  ) {
-    const changed = world.x[slot] !== nextX || world.y[slot] !== nextY || world.z[slot] !== nextZ
-      || world.prevX[slot] !== nextPrevX || world.prevY[slot] !== nextPrevY
-      || world.prevZ[slot] !== nextPrevZ || world.rot[slot] !== nextRot
-      || world.bank[slot] !== nextBank || world.pitch[slot] !== nextPitch
-      || world.prevRot[slot] !== nextPrevRot || world.prevBank[slot] !== nextPrevBank
-      || world.prevPitch[slot] !== nextPrevPitch;
-    // The benchmark toggle can force writes even when the pose matches.
-    if (PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP && !changed) return false;
-    const gridChanged = world.x[slot] !== nextX || world.z[slot] !== nextZ;
-    if (gridChanged && world.meshRefs[slot] && !world.visible[slot]) {
+  function writePoseScalars(slot, x, y, z, rot, bank, pitch, moving, turned) {
+    const moved = x !== world.x[slot] || z !== world.z[slot];
+    const changed = moved || y !== world.y[slot] || rot !== world.rot[slot]
+      || bank !== world.bank[slot] || pitch !== world.pitch[slot];
+    // Worker poses advance from the last accepted endpoint. A structural
+    // update supplies motion explicitly but leaves worker turn history alone.
+    const before = motion[slot];
+    const next = ((moving ?? changed) ? MOVING : 0)
+      | (turned === undefined ? before & TURNING : turned ? TURNING : 0);
+    if (before !== next) motion[slot] = next;
+    // Stopping owes one final pose even when no scalar needs rewriting.
+    if (!changed && PRESENTATION_WORLD_UNCHANGED_REFRESH_SKIP) return before !== next || turned === true;
+    if (moved && world.meshRefs[slot] && !world.visible[slot]) {
       const entry = world.visCache[slot];
       if (entry.motionEpoch !== pendingMotion.epoch) {
         entry.motionEpoch = pendingMotion.epoch;
@@ -481,105 +462,40 @@ export function createPresentationWorld(options = {}) {
         pendingMotion.slots.push(slot);
       }
     }
-    world.prevX[slot] = nextPrevX;
-    world.prevY[slot] = nextPrevY;
-    world.prevZ[slot] = nextPrevZ;
-    world.x[slot] = nextX;
-    world.y[slot] = nextY;
-    world.z[slot] = nextZ;
-    world.prevRot[slot] = nextPrevRot;
-    world.prevBank[slot] = nextPrevBank;
-    world.prevPitch[slot] = nextPrevPitch;
-    world.rot[slot] = nextRot;
-    world.bank[slot] = nextBank;
-    world.pitch[slot] = nextPitch;
-    if (gridChanged && world.alive[slot]) insertIntoGrid(slot);
+    world.x[slot] = x; world.y[slot] = y; world.z[slot] = z;
+    world.rot[slot] = rot; world.bank[slot] = bank; world.pitch[slot] = pitch;
+    if (moved && world.alive[slot]) insertIntoGrid(slot);
     return true;
   }
 
-  function writePoseValues(slot, source) {
-    // A source that names its attitude (an entity-built record) writes it; journal transforms
-    // leave it to the pose table, which re-asserts every free body's attitude each frame.
-    let attitudeChanged = false;
-    if (source && source.quat !== undefined) {
-      const q = source.quat;
-      attitudeChanged = q ? writeAttitude(slot, finite(q.x), finite(q.y), finite(q.z), finite(q.w))
-        : writeAttitude(slot, 0, 0, 0, 0);
-    }
-    const nextX = finite(source && source.x);
-    const nextY = finite(source && source.y);
-    const nextZ = finite(source && source.z);
-    const nextPrevX = Number.isFinite(source && source.prevX) ? source.prevX : nextX;
-    const nextPrevY = Number.isFinite(source && source.prevY) ? source.prevY : nextY;
-    const nextPrevZ = Number.isFinite(source && source.prevZ) ? source.prevZ : nextZ;
-    const nextRot = finite(source && source.rot);
-    const nextBank = finite(source && source.bank);
-    const nextPitch = finite(source && source.pitch);
-    const nextPrevRot = Number.isFinite(source && source.prevRot) ? source.prevRot : nextRot;
-    const nextPrevBank = Number.isFinite(source && source.prevBank) ? source.prevBank : nextBank;
-    const nextPrevPitch = Number.isFinite(source && source.prevPitch) ? source.prevPitch : nextPitch;
-    return writePoseScalars(
-      slot,
-      nextX,
-      nextY,
-      nextZ,
-      nextPrevX,
-      nextPrevY,
-      nextPrevZ,
-      nextRot,
-      nextBank,
-      nextPitch,
-      nextPrevRot,
-      nextPrevBank,
-      nextPrevPitch,
-    ) || attitudeChanged;
+  function writePoseValues(slot, source, live = false) {
+    // A journal transform without a quaternion leaves attitude to the pose table.
+    const q = source.quat;
+    const turned = (live || q !== undefined)
+      && writeAttitude(slot, q?.x, q?.y, q?.z, q?.w);
+    const pos = live ? source.pos || EMPTY_OBJECT : source;
+    const prev = live ? source.prevPos || pos : source;
+    const x = finite(pos.x), y = finite(pos.y), z = finite(pos.z);
+    const rot = finite(source.rot), bank = finite(source.bank), pitch = finite(source.pitch);
+    const moving = differs(live ? prev.x : prev.prevX, x) || differs(live ? prev.y : prev.prevY, y)
+      || differs(live ? prev.z : prev.prevZ, z) || differs(source.prevRot, rot)
+      || differs(source.prevBank, bank) || differs(source.prevPitch, pitch);
+    return writePoseScalars(slot, x, y, z, rot, bank, pitch, moving) || turned;
+  }
+
+  function differs(previous, current) {
+    return Number.isFinite(previous) && previous !== current;
   }
 
   // A free body's attitude. Returns true when it changed (the packed row and the transform dirty).
-  function writeAttitude(slot, qx, qy, qz, qw) {
+  function writeAttitude(slot, qx = 0, qy = 0, qz = 0, qw = 0) {
     const a = world.attitude;
     const o = slot * 4;
+    if (a[o] === qx && a[o + 1] === qy && a[o + 2] === qz && a[o + 3] === qw) return false;
     qx = finite(qx); qy = finite(qy); qz = finite(qz); qw = finite(qw);
     if (a[o] === qx && a[o + 1] === qy && a[o + 2] === qz && a[o + 3] === qw) return false;
     a[o] = qx; a[o + 1] = qy; a[o + 2] = qz; a[o + 3] = qw;
     return true;
-  }
-
-  function writeEntityAttitude(slot, entity) {
-    const q = entity && entity.quat;
-    return q ? writeAttitude(slot, finite(q.x), finite(q.y), finite(q.z), finite(q.w))
-      : writeAttitude(slot, 0, 0, 0, 0);
-  }
-
-  function writeEntityPose(slot, entity) {
-    const attitudeChanged = writeEntityAttitude(slot, entity);
-    const value = entity && typeof entity === 'object' ? entity : EMPTY_OBJECT;
-    const pos = value.pos && typeof value.pos === 'object' ? value.pos : EMPTY_OBJECT;
-    const prevPos = value.prevPos && typeof value.prevPos === 'object' ? value.prevPos : pos;
-    const nextX = finite(pos.x);
-    const nextY = finite(pos.y);
-    const nextZ = finite(pos.z);
-    const nextPrevX = Number.isFinite(prevPos.x) ? prevPos.x : nextX;
-    const nextPrevY = Number.isFinite(prevPos.y) ? prevPos.y : nextY;
-    const nextPrevZ = Number.isFinite(prevPos.z) ? prevPos.z : nextZ;
-    const nextRot = finite(value.rot);
-    const nextBank = finite(value.bank);
-    const nextPitch = finite(value.pitch);
-    return writePoseScalars(
-      slot,
-      nextX,
-      nextY,
-      nextZ,
-      nextPrevX,
-      nextPrevY,
-      nextPrevZ,
-      nextRot,
-      nextBank,
-      nextPitch,
-      Number.isFinite(value.prevRot) ? value.prevRot : nextRot,
-      Number.isFinite(value.prevBank) ? value.prevBank : nextBank,
-      Number.isFinite(value.prevPitch) ? value.prevPitch : nextPitch,
-    ) || attitudeChanged;
   }
 
   function refreshMetadata(slot, entity, visualRadius = null, poseUnchanged = false) {
@@ -597,7 +513,8 @@ export function createPresentationWorld(options = {}) {
       }
       world.entityRefs[slot] = entity;
     }
-    const nextType = typeCode(entity.type);
+    const currentType = world.typeCodes[slot];
+    const nextType = typeNames[currentType] === entity.type ? currentType : typeCode(entity.type);
     if (world.typeCodes[slot] !== nextType) {
       if (typeNames[world.typeCodes[slot]] === 'asteroid' || typeNames[nextType] === 'asteroid') {
         asteroidDirty = true;
@@ -695,7 +612,7 @@ export function createPresentationWorld(options = {}) {
     return slot;
   }
 
-  function allocateRecord(record, entity = null) {
+  function allocateRecord(record, entity = null, live = false) {
     ensureAlive();
     const entityId = sourceEntityId(record);
     if (entityId === 0) throw new TypeError('PresentationWorld allocation requires a positive entity ID');
@@ -723,6 +640,7 @@ export function createPresentationWorld(options = {}) {
       : 0;
     world.entityIds[slot] = entityId;
     world.poseOffsets[slot] = 0;
+    motion[slot] = 0;
     world.typeCodes[slot] = typeCode(record && record.entityType || entity && entity.type);
     world.flags[slot] = PRESENTATION_FLAGS.NONE;
     world.doomed[slot] = 0;
@@ -749,7 +667,7 @@ export function createPresentationWorld(options = {}) {
     world.cellNext[slot] = INVALID_INDEX;
     world.activePositions[slot] = INVALID_INDEX;
     world.specialPositions[slot] = INVALID_INDEX;
-    writePoseValues(slot, record);
+    writePoseValues(slot, live ? entity : record, live);
     refreshMetadata(slot, entity);
     addActive(slot);
     insertIntoGrid(slot);
@@ -763,28 +681,9 @@ export function createPresentationWorld(options = {}) {
 
   function allocateEntity(entity, generation = 0) {
     if (!entity || entity.alive === false) return null;
-    const pos = entity.pos || EMPTY_OBJECT;
-    const prevPos = entity.prevPos || pos;
     return allocateRecord({
-      entityId: entity.id,
-      generation,
-      revision: 0,
-      entityType: entity.type,
-      x: pos.x,
-      y: pos.y,
-      z: pos.z,
-      prevX: prevPos.x,
-      prevY: prevPos.y,
-      prevZ: prevPos.z,
-      rot: entity.rot,
-      bank: entity.bank,
-      pitch: entity.pitch,
-      prevRot: entity.prevRot,
-      prevBank: entity.prevBank,
-      prevPitch: entity.prevPitch,
-      quat: entity.quat || null,
-      visualRevision: entity.presentationVisualRevision,
-    }, entity);
+      entityId: entity.id, generation, visualRevision: entity.presentationVisualRevision,
+    }, entity, true);
   }
 
   function handleForSlot(slot, target = null) {
@@ -867,15 +766,12 @@ export function createPresentationWorld(options = {}) {
     return slot;
   }
 
-  function writeSharedPose(slot, x, y, z, rot, bank, pitch, qx = 0, qy = 0, qz = 0, qw = 0) {
-    const turned = writeAttitude(slot, qx, qy, qz, qw);
-    // A quaternion can turn in place. Keep sampling that pair and write
-    // the final orientation once when consecutive endpoints agree again.
-    const entry = world.visCache[slot];
-    const lastTurn = entry.turning;
-    entry.turning = turned;
-    const changed = writePoseScalars(slot, x, y, z, world.x[slot], world.y[slot], world.z[slot],
-      rot, bank, pitch, world.rot[slot], world.bank[slot], world.pitch[slot]) || turned || lastTurn;
+  function writeSharedPose(slot, rows, o) {
+    const turned = writeAttitude(slot, rows[o + POSE_ROW.QX], rows[o + POSE_ROW.QY],
+      rows[o + POSE_ROW.QZ], rows[o + POSE_ROW.QW]);
+    const changed = writePoseScalars(slot, rows[o + POSE_ROW.X], rows[o + POSE_ROW.Y],
+      rows[o + POSE_ROW.Z], rows[o + POSE_ROW.ROT], rows[o + POSE_ROW.BANK], rows[o + POSE_ROW.PITCH],
+      undefined, turned);
     if (changed) {
       markDirtyBits(slot, PRESENTATION_DIRTY.TRANSFORM);
       if (typeNames[world.typeCodes[slot]] === 'asteroid') asteroidDirty = true;
@@ -886,14 +782,15 @@ export function createPresentationWorld(options = {}) {
   // One binding per local slot. RTB2 membership identifies the *ordered*
   // roster. Its offsets survive pose-only ticks, but not local slot reuse,
   // a different worker or an epoch change. No second retirement walk.
-  let poseOwner, poseEpoch, poseMembership, poseAllocations;
+  let poseOwner, poseEpoch, poseMembership, poseAllocations, poseRetirements;
+  const poseSlots = [];
   function applySharedPoseTable(snapshot, retireMissing = true, owner = null) {
     const { rows, count, overflow, journalEnd, omittedCount = 0, stride = POSE_ROW_STRIDE } = snapshot;
     const retire = retireMissing && !overflow;
     const offset = world.poseOffsets;
     if (!owner || !Number.isSafeInteger(snapshot.membership) || omittedCount
       || poseOwner !== owner || poseEpoch !== snapshot.epoch || poseMembership !== snapshot.membership
-      || poseAllocations !== diagnostics.allocations) {
+      || poseAllocations !== diagnostics.allocations || poseRetirements !== diagnostics.retirements) {
       offset.fill(0, 0, nextSlot);
       for (let i = 0, o = 0; i < count; i++, o += stride) {
         const slot = byId.get(rows[o + POSE_ROW.ID]);
@@ -909,11 +806,23 @@ export function createPresentationWorld(options = {}) {
       poseEpoch = snapshot.epoch;
       poseMembership = snapshot.membership;
       poseAllocations = diagnostics.allocations;
+      poseRetirements = diagnostics.retirements;
+      // A field or scenery row with neither a packet nor a journal birth can
+      // never move or retire through this table. Compact once in active order.
+      poseSlots.length = 0;
+      if (count < activeCount) {
+        for (let s = 0; s < activeCount; s++) {
+          const slot = world.activeSlots[s];
+          if (offset[slot] || world.spawnSequences[slot] > 0) poseSlots.push(slot);
+        }
+      }
     }
 
+    const slots = count < activeCount ? poseSlots : world.activeSlots;
+    const size = slots === poseSlots ? slots.length : activeCount;
     let applied = 0, hidden = 0;
-    for (let s = 0; s < activeCount; s++) {
-      const slot = world.activeSlots[s];
+    for (let s = 0; s < size; s++) {
+      const slot = slots[s];
       const cell = offset[slot];
       const occupantGen = world.occupantGenerations[slot];
       if (cell > 0) {
@@ -925,9 +834,7 @@ export function createPresentationWorld(options = {}) {
         // Journal rebuilds remint source generations. Exact life wins.
         const matches = exact ? occupant === occupantGen
           : generation === sourceGen || (sourceGen === 0 && occupantGen === occupant);
-        if (matches && writeSharedPose(slot, rows[o + POSE_ROW.X], rows[o + POSE_ROW.Y],
-          rows[o + POSE_ROW.Z], rows[o + POSE_ROW.ROT], rows[o + POSE_ROW.BANK], rows[o + POSE_ROW.PITCH],
-          rows[o + POSE_ROW.QX], rows[o + POSE_ROW.QY], rows[o + POSE_ROW.QZ], rows[o + POSE_ROW.QW])) applied++;
+        if (matches && writeSharedPose(slot, rows, o)) applied++;
         if (exact ? occupant <= occupantGen : generation <= sourceGen) continue;
       } else if (cell < 0 && !(occupantGen > 0 && rows[-cell] > occupantGen)) continue;
       if (!retire || world.doomed[slot] === 1) continue;
@@ -977,6 +884,7 @@ export function createPresentationWorld(options = {}) {
     if (slot !== undefined && canRetainOccupant(entity)) {
       world.sourceGenerations[slot] = sourceGeneration(record);
       world.spawnSequences[slot] = record.sequence || 0;
+      poseAllocations = -1; // A retained slot can acquire journal coverage.
       world.revisions[slot] = 0;
       world.visualRevisions[slot] = 0;
       applyVisual(record, entity);
@@ -1047,7 +955,7 @@ export function createPresentationWorld(options = {}) {
     }
     // writePoseScalars and writeAttitude already compare before storing. A
     // separate preflight would resolve every moving transform and flag twice.
-    const changed = writeEntityPose(slot, entity);
+    const changed = writePoseValues(slot, entity, true);
     refreshMetadata(slot, entity, visualRadius, !changed);
     if (changed) {
       markDirtyBits(slot, PRESENTATION_DIRTY.TRANSFORM);
@@ -1394,10 +1302,7 @@ export function createPresentationWorld(options = {}) {
   }
 
   function poseHasDelta(slot) {
-    return world.prevX[slot] !== world.x[slot] || world.prevY[slot] !== world.y[slot]
-      || world.prevZ[slot] !== world.z[slot] || world.prevRot[slot] !== world.rot[slot]
-      || world.prevBank[slot] !== world.bank[slot] || world.prevPitch[slot] !== world.pitch[slot]
-      || world.visCache[slot].turning;
+    return motion[slot] !== 0;
   }
 
   function clearDirty(slot, mask = PRESENTATION_DIRTY.ALL) {

@@ -1138,15 +1138,13 @@ export function getSyncEntityLodRetainForBench() {
   return SYNC_ENTITY_LOD_RETAIN !== false;
 }
 
-// Packet reconciliation already refreshes each represented actor before view sync.
-// Leave the original second refresh under a live A/B switch.
+// Packet reconciliation already refreshed a represented actor before this
+// sweep. Reuse that identity for its pose instead of asking the ledger twice.
 function refreshEntityViewSlot(owner, world, slot, entity, mesh, visualRadius, retainPacketView) {
-  if (retainPacketView && world.radii[slot] === visualRadius
-      && mesh.userData?.combatActorEpoch != null
-      && mesh.userData.combatActorEpoch === owner.state.render?.combatActors?.epoch
-      && representativeActorForId(owner.state, entity.id) === entity) return;
-  world.refreshVisibleEntity(slot, entity, visualRadius,
-    mesh.userData?.combatActorEpoch == null ? owner._snapshotFence?.reader : null);
+  const epoch = mesh.userData?.combatActorEpoch;
+  if (retainPacketView && epoch != null && epoch === owner.state.render?.combatActors?.epoch
+      && world.radii[slot] === visualRadius && representativeActorForId(owner.state, entity.id) === entity) return entity;
+  world.refreshVisibleEntity(slot, entity, visualRadius, epoch == null ? owner._snapshotFence?.reader : null);
 }
 
 // rfx shadowCadence: drifting/tumbling asteroid instance uploads re-arm the directional shadow
@@ -8129,6 +8127,61 @@ export function applyWarmFreighterDressingPose(mesh, row, frameMembrane) {
     if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
   }
   return changed;
+}
+
+// The frame membrane rebases already-mounted roots. Only new or explicitly
+// moved table rows need another local pose, even when membership churns.
+function syncTablePoses(owner, table, rows, origin, last) {
+  if (!Array.isArray(rows)) {
+    last.table = null;
+    return 0;
+  }
+  const version = Number.isFinite(table.version) ? table.version : 0;
+  if (last.table === table && last.version === version && last.origin === origin && last.count === rows.length) return 0;
+  let posed = 0;
+  const dirty = table.dirtyPoseIds;
+  if (dirty instanceof Set) {
+    for (const id of dirty) if (poseTableRow(owner, table.byId?.get(id))) posed++;
+    dirty.clear();
+  } else {
+    for (let i = 0; i < rows.length; i++) if (poseTableRow(owner, rows[i])) posed++;
+  }
+  last.table = table;
+  last.version = version;
+  last.origin = origin;
+  last.count = rows.length;
+  return posed;
+}
+
+function poseTableRow(owner, row) {
+  if (!row || row.alive === false || !row.pos) return false;
+  // The reliable table can still contain the predecessor after packet promotion.
+  if (row.fieldResident === true && representativeActorForId(owner.state, row.id)) return false;
+  const mesh = owner._meshes && owner._meshes.get(row.id);
+  if (!mesh) return false;
+  const previousX = mesh.position.x;
+  const previousY = mesh.position.y;
+  const previousZ = mesh.position.z;
+  const previousRotationY = mesh.rotation.y;
+  const warm = row.data?.warmFreighterHostMarkerId && row.data?.warmFreighterVisualPose;
+  if (warm) applyWarmFreighterDressingPose(mesh, row, owner._frameMembrane);
+  else {
+    const local = owner._frameMembrane.toLocal(row.pos, _meshLocalXZ);
+    mesh.position.set(local.x, 0, local.z);
+    const yaw = -(row.rot || 0);
+    if (mesh.rotation.y !== yaw) mesh.rotation.y = yaw;
+  }
+  // A table row under a sightline duck keeps its sink through this re-pose — the
+  // occluder pass already ran this frame and will not write again until next frame.
+  const occEntry = owner._cameraOccluderState && owner._cameraOccluderState.entries.get(row.id);
+  if (occEntry && occEntry.applied !== 0) mesh.position.y -= occEntry.applied;
+  if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
+  if (mesh.userData?.asteroidInstanceBody
+      && (previousX !== mesh.position.x || previousY !== mesh.position.y
+        || previousZ !== mesh.position.z || previousRotationY !== mesh.rotation.y)) {
+    invalidateAsteroidInstancePool(owner._asteroidInstancePool, row.id);
+  }
+  return true;
 }
 
 // A loading cook owns detached material examples until its existing color
@@ -21940,12 +21993,12 @@ export const render = {
   },
 
   _applyPresentationPose(slot, mesh, alpha, currentOnly = false,
-    selectedSnapshot, selectedAlpha) {
+    selectedSnapshot, selectedAlpha, packetActor) {
     if (!mesh || !mesh.position) return false;
     const world = this._presentationWorld;
     const origin = this._frameMembrane && this._frameMembrane.origin;
     if (!world || !origin) return false;
-    const actor = representativeActorForId(this.state, world.entityIds[slot]);
+    const actor = packetActor || representativeActorForId(this.state, world.entityIds[slot]);
     if (actor && actor === world.entityRefs[slot]) {
       const applied = applyRepresentativeActorPose(mesh, actor, origin);
       if (applied) mesh.userData.sfPoseWriteSeq = this._viewSyncSeq || 0;
@@ -21996,13 +22049,14 @@ export const render = {
     return true;
   },
 
-  _hasCompletedPresentationPose(slot, entityId, selectedSnapshot) {
+  _hasCompletedPresentationPose(slot, entityId, selectedSnapshot, packetActor) {
     const world = this._presentationWorld;
-    const actor = representativeActorForId(this.state, entityId);
-    if (actor && actor === world?.entityRefs[slot]) return true;
+    if (!world || world.entityIds[slot] !== entityId) return false;
+    if (packetActor && packetActor === world.entityRefs[slot]) return true;
     const snapshot = selectedSnapshot === undefined ? this._snapshotFence?.latestSnapshot() : selectedSnapshot;
-    if (!world || !snapshot || world.entityIds[slot] !== entityId) return false;
-    return snapshotHasEntityGeneration(snapshot, entityId, world.slotGenerations?.[slot], slot);
+    if (snapshotHasEntityGeneration(snapshot, entityId, world.slotGenerations?.[slot], slot)) return true;
+    const actor = representativeActorForId(this.state, entityId);
+    return !!actor && actor === world.entityRefs[slot];
   },
 
   _rememberFieldPromotionPose(mesh, id, life, lifecycle) {
@@ -22266,11 +22320,10 @@ export const render = {
         const cullRadius = (entity && entity.alive !== false)
           ? entityVisualCullRadius(entity, mesh)
           : 0;
-        if (entity && entity.alive !== false) {
-          refreshEntityViewSlot(this, world, slot, entity, mesh, cullRadius, retainPacketView);
-        }
+        const actor = entity && entity.alive !== false
+          ? refreshEntityViewSlot(this, world, slot, entity, mesh, cullRadius, retainPacketView) : null;
         const rockPosition = mesh.userData?.asteroidInstanceBody ? this._rockTablePosition(entityId, mesh) : null;
-        const applied = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, true, selectedSnapshot);
+        const applied = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, true, selectedSnapshot, 1, actor);
         const posed = mesh.userData?.fieldPromotionPose
           ? this._keepFieldPromotionPose(slot, mesh, entity, applied) || applied : applied;
         const isPlayer = !!(packedFlags & PRESENTATION_FLAGS.PLAYER) || entityId === this.state.playerId;
@@ -22366,12 +22419,8 @@ export const render = {
           syncHostileRetroIdleHotPool(this.scene, mesh, true);
         }
         if (this.collisionDebug && this.collisionDebug.on) userData.__lastEntity = entity;
-        const viewRadius = (entity && entity.alive !== false)
-          ? entityVisualCullRadius(entity, mesh)
-          : 0;
-        if (entity && entity.alive !== false) {
-          refreshEntityViewSlot(this, world, slot, entity, mesh, viewRadius, retainPacketView);
-        }
+        const viewRadius = entity ? entityVisualCullRadius(entity, mesh) : 0;
+        const actor = entity ? refreshEntityViewSlot(this, world, slot, entity, mesh, viewRadius, retainPacketView) : null;
         const dirty = world.dirtyMasks[slot];
         // An additive motion callback needs the hull's base bank again
         // even when the ship is parked. Other roots use the pose delta.
@@ -22395,13 +22444,13 @@ export const render = {
         if ((dirty & (PRESENTATION_DIRTY.TRANSFORM | PRESENTATION_DIRTY.BINDING
           | PRESENTATION_DIRTY.VISIBILITY)) !== 0 || world.poseHasDelta(slot)
             || (userData.hull && userData.updateAuthoredMotion)) {
-          posed = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedAlpha);
+          posed = !!rockPosition || this._applyPresentationPose(slot, mesh, alpha, false, selectedSnapshot, selectedAlpha, actor);
           poseApplied = !!posed;
           transformed++;
         } else {
           // The writer already checks the occupant when it applies a pose. Clean roots still
           // need a current-generation pose in the completed fence before they can submit.
-          posed = !!rockPosition || this._hasCompletedPresentationPose(slot, entityId, selectedSnapshot);
+          posed = !!rockPosition || this._hasCompletedPresentationPose(slot, entityId, selectedSnapshot, actor);
         }
         if (userData.fieldPromotionPose) posed = this._keepFieldPromotionPose(slot, mesh, entity, posed) || posed;
         // Table-row motion arrives on the bounded aux channel, not the ordinary
@@ -23400,93 +23449,12 @@ export const render = {
   },
 
   _syncWorldPresentationTableMeshes() {
-    const field = this.state && this.state.world && this.state.world.asteroidField;
-    const dressing = this.state && this.state.world && this.state.world.dressing;
-    const originSeq = (this.state.world && this.state.world.frameOriginSeq) | 0;
-    const fieldVersion = field && Number.isFinite(field.version) ? field.version : 0;
-    const fieldCount = field && Array.isArray(field.rocks) ? field.rocks.length : 0;
-    // Same gate the field rows use: dressingTable.version bumps on add/drop, frameOriginSeq on
-    // an origin shift, so a steady-state frame skips the per-row toLocal writes entirely.
-    const dressingVersion = dressing && Number.isFinite(dressing.version) ? dressing.version : 0;
-    const dressingCount = dressing && Array.isArray(dressing.rows) ? dressing.rows.length : 0;
-    const fieldStale = !!(field && Array.isArray(field.rocks))
-      && (this._worldFieldPoseOriginSeq !== originSeq
-        || this._worldFieldPoseVersion !== fieldVersion
-        || this._worldFieldPoseCount !== fieldCount);
-    const dressingStale = !!(dressing && Array.isArray(dressing.rows))
-      && (this._worldDressingPoseOriginSeq !== originSeq
-        || this._worldDressingPoseVersion !== dressingVersion
-        || this._worldDressingPoseCount !== dressingCount);
-    // Steady state is the common frame: skip before the poseRow closure is even created.
-    if (!fieldStale && !dressingStale) return 0;
-    let posedField = 0;
-    const poseRow = (row) => {
-      if (!row || row.alive === false || !row.pos) return false;
-      // The reliable table can still contain the predecessor after packet promotion.
-      if (row.fieldResident === true && representativeActorForId(this.state, row.id)) return false;
-      const mesh = this._meshes && this._meshes.get(row.id);
-      if (!mesh) return false;
-      const previousX = mesh.position.x;
-      const previousY = mesh.position.y;
-      const previousZ = mesh.position.z;
-      const previousRotationY = mesh.rotation.y;
-      const warm = row.data?.warmFreighterHostMarkerId && row.data?.warmFreighterVisualPose;
-      if (warm) applyWarmFreighterDressingPose(mesh, row, this._frameMembrane);
-      else {
-        const local = this._frameMembrane.toLocal(row.pos, _meshLocalXZ);
-        mesh.position.set(local.x, 0, local.z);
-        mesh.rotation.y = -(row.rot || 0);
-      }
-      // A table row under a sightline duck keeps its sink through this re-pose — the
-      // occluder pass already ran this frame and will not write again until next frame.
-      const occEntry = this._cameraOccluderState && this._cameraOccluderState.entries.get(row.id);
-      if (occEntry && occEntry.applied !== 0) mesh.position.y -= occEntry.applied;
-      if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
-      if (mesh.userData?.asteroidInstanceBody
-          && (previousX !== mesh.position.x || previousY !== mesh.position.y
-            || previousZ !== mesh.position.z || previousRotationY !== mesh.rotation.y)) {
-        invalidateAsteroidInstancePool(this._asteroidInstancePool, row.id);
-      }
-      return true;
-    };
-    if (fieldStale) {
-      const fieldDirty = field.dirtyPoseIds;
-      if (!(fieldDirty instanceof Set)) {
-        // A table without the dirty journal (pre-journal schema) can't prove which rows
-        // moved — full walk. Origin rebases no longer widen it: _applyFrameOriginRebase
-        // already adds the same (dx,dz) to every mounted mesh earlier in this frame.
-        for (let i = 0; i < field.rocks.length; i++) {
-          if (poseRow(field.rocks[i])) posedField++;
-        }
-      } else {
-        // Membership churn bumps version without moving a single live row's pose — walk only
-        // the ids the table journaled (inserts + in-place pose writes). Removed rows miss byId.
-        for (const id of fieldDirty) {
-          const row = field.byId ? field.byId.get(id) : null;
-          if (row && poseRow(row)) posedField++;
-        }
-      }
-      if (fieldDirty instanceof Set) fieldDirty.clear();
-      this._worldFieldPoseOriginSeq = originSeq;
-      this._worldFieldPoseVersion = fieldVersion;
-      this._worldFieldPoseCount = fieldCount;
-    }
-    if (dressingStale) {
-      const dressingDirty = dressing.dirtyPoseIds;
-      if (!(dressingDirty instanceof Set)) {
-        for (let i = 0; i < dressing.rows.length; i++) poseRow(dressing.rows[i]);
-      } else {
-        for (const id of dressingDirty) {
-          const row = dressing.byId ? dressing.byId.get(id) : null;
-          if (row) poseRow(row);
-        }
-      }
-      if (dressingDirty instanceof Set) dressingDirty.clear();
-      this._worldDressingPoseOriginSeq = originSeq;
-      this._worldDressingPoseVersion = dressingVersion;
-      this._worldDressingPoseCount = dressingCount;
-    }
-    return posedField;
+    const world = this.state?.world;
+    const origin = world?.frameOriginSeq | 0;
+    const field = world?.asteroidField, dressing = world?.dressing;
+    const posed = syncTablePoses(this, field, field?.rocks, origin, this._fieldPoses ??= {});
+    syncTablePoses(this, dressing, dressing?.rows, origin, this._dressingPoses ??= {});
+    return posed;
   },
 
   /**

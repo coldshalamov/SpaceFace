@@ -5,6 +5,7 @@ import { createPresentationJournal } from '../src/core/presentationJournal.js';
 import { createRenderTable, createRenderTableReader, createRenderTableWriter } from '../src/core/renderTable.js';
 import { applyAsteroidFieldPresentationDelta } from '../src/world/asteroidField.js';
 import { createPresentationPublisher } from '../src/render/presentationPublisher.js';
+import { createDisplaySample } from '../src/render/snapshotFence.js';
 import { createPresentationQueries } from '../src/render/presentationQueries.js';
 import {
   createPresentationWorld,
@@ -99,6 +100,37 @@ test('PresentationWorld reuses dense slots without accepting stale handles', () 
   assert.equal(world.isHandleValid(firstHandle), false);
   assert.equal(world.isHandleValid(replacementHandle), true);
   assert.equal(world.activeCount, 1);
+});
+
+test('worker endpoints own interpolation while static placements and a settled ship stay clean', () => {
+  const world = createPresentationWorld();
+  const table = createRenderTable({ capacity: 4, shared: false });
+  const writer = createRenderTableWriter(table);
+  const reader = createRenderTableReader(table);
+  const display = createDisplaySample();
+  const ship = { ...entity(3), occupantGeneration: 27 };
+  const slot = world.allocateEntity(ship).slot;
+  const rock = world.allocateEntity(entity(7, { type: 'asteroid', x: 91 })).slot;
+  function send(tick, x) {
+    ship.pos.x = x;
+    writer.writeTick(stateFor([ship]), tick, tick / 60, tick);
+    const { snapshot } = reader.read(tick);
+    const applied = world.applySharedPoseTable(snapshot, true, reader);
+    display.publish(world, snapshot.simTime, 1, { active: true, tableReader: reader, snapshot });
+    return applied;
+  }
+  send(1, 10);
+  assert.equal(send(2, 22), 1);
+  assert.equal(world.poseHasDelta(slot), true);
+  display.sample(1.5 / 60);
+  assert.ok(Math.abs(display.presentedPose(3).x - 16) < 1e-5);
+  assert.equal(send(3, 22), 1, 'one final sample at rest');
+  assert.equal(world.poseHasDelta(slot), false);
+  assert.equal(send(4, 22), 0);
+  assert.equal(world.x[rock], 91);
+  assert.equal(world.doomed[rock], 0);
+  display.dispose();
+  world.dispose();
 });
 
 test('live pose bindings follow reordered rows, late births, remints and reused local slots', () => {
@@ -220,7 +252,7 @@ test('stepped clear does not retire a same-id replacement minted while it is pau
   assert.deepEqual(special, [replacementHandle.slot], 'special-force membership stays intact');
 });
 
-test('PresentationWorld retains previous/current pose and settles interpolation from live state', () => {
+test('PresentationWorld signals active and settled interpolation from live state', () => {
   const world = createPresentationWorld({ capacity: 16 });
   const ship = entity(1, {
     x: 20,
@@ -235,9 +267,7 @@ test('PresentationWorld retains previous/current pose and settles interpolation 
   const handle = world.allocateEntity(ship, 1);
   const slot = handle.slot;
 
-  assert.equal(world.prevX[slot], 16);
   assert.equal(world.x[slot], 20);
-  assert.equal(world.prevRot[slot], 0.5);
   assert.equal(world.rot[slot], 0.8);
   assert.equal(world.poseHasDelta(slot), true);
 
@@ -286,7 +316,7 @@ test('PresentationPublisher applies journal ranges idempotently and rebuilds gen
   frame.journalEnd = 3;
   assert.equal(publisher.consume(frame).applied, 1);
   const firstSlot = world.getSlotForEntityId(first.id);
-  assert.equal(world.prevX[firstSlot], 2);
+  assert.equal(world.poseHasDelta(firstSlot), true);
   assert.equal(world.x[firstSlot], 6);
 
   journal.recordDestroy(3, second);

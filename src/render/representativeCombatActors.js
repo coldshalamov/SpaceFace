@@ -3,6 +3,7 @@
 import { representativeCombatRecipeForEntity } from '../runtime/representativeCombatActors.js';
 import { RESIDENCY_HELD } from './residencyManager.js';
 import { clearEntityMeshReference } from './entityMeshReference.js';
+import { applyPlanarBodyTurn } from './snapshotFence.js';
 
 const ledgers = new WeakMap();
 // Recipe membership per structural life: the recipe selector reads only spawn-time identity
@@ -33,11 +34,12 @@ function structuralHandbackTarget(state, actor) {
 
 export function representativeActorForId(state, id) {
   const view = state?.render?.combatActors;
-  const actor = view?.active === true ? view.entities.get(id) : null;
+  if (view?.active !== true) return null;
+  const actor = view.entities.get(id);
   if (actor && view.owns(id, actor.occupantGeneration)) return actor;
   const ledger = ledgers.get(state);
   const previous = ledger?.epoch === view?.epoch ? ledger?.bound.get(id) : null;
-  if (view?.active === true && previous && view.handedBack?.(id, previous.occupantGeneration, previous.birthTick)
+  if (previous && view.handedBack?.(id, previous.occupantGeneration, previous.birthTick)
       && !structuralHandbackTarget(state, previous)) return previous;
   return null;
 }
@@ -177,19 +179,12 @@ export function syncRepresentativeCombatActors(state, owner) {
 export function applyRepresentativeActorPose(mesh, actor, origin) {
   if (!mesh || !actor?.pos || !origin) return false;
   mesh.position.set(actor.pos.x - origin.x, (actor.pos.y || 0) - (origin.y || 0), actor.pos.z - origin.z);
-  mesh.rotation.y = -(actor.rot || 0);
   if (actor.type === 'asteroid' && actor.data?.swarmArenaDebris && actor.data.substance === 'ice'
       && mesh.userData.authoredGeologySkin === true && mesh.userData.placeTargetRadius > 0
       && actor.radius > 0 && Number.isFinite(actor.radius)) {
     const seatingScale = mesh.userData.swarmIceSeatingScale ??= mesh.scale.clone();
     mesh.scale.copy(seatingScale).multiplyScalar(actor.radius / mesh.userData.placeTargetRadius);
   }
-  if (mesh.matrixAutoUpdate === false) mesh.updateMatrix();
-  const hull = mesh.userData?.hull;
-  if (hull) {
-    hull.rotation.x = actor.bank || 0;
-    hull.rotation.z = actor.pitch || 0;
-    if (hull.matrixAutoUpdate === false) hull.updateMatrix();
-  }
+  applyPlanarBodyTurn(mesh, actor.rot || 0, actor.bank || 0, actor.pitch || 0);
   return true;
 }
