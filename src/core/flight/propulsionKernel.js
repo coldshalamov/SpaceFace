@@ -31,7 +31,7 @@
 
 import { ORBIT_ON_LINE_ACCEL_MULT, orbitDriveHeadroom } from './orbitAssist.js';
 import { channelAuthorityIsFull } from './driveAuthority.js';
-import { DRIVE_FAMILIES, normalizeProfile } from './propulsionCatalog.js';
+import { DRIVE_FAMILIES, normalizeProfile, PROPULSION_PROFILES } from './propulsionCatalog.js';
 
 export const PROPULSION_RUNTIME_SCHEMA_VERSION = 1;
 export const FLIGHT_ASSIST_MODES = Object.freeze(['assisted', 'drift', 'newtonian']);
@@ -226,12 +226,27 @@ export function stepPropulsion(args = {}) {
 export function stepCraftDrive(slot, dt, motion, load, input, profile, environment, writeControl) {
   if (slot.player || input.rendezvous) input = normalizeInput(input, _packetInput, _packetInputSubs);
   const body = normalizeBody(motion, _packetBody, motion.rot, load);
-  return runDrive(dt, body, input, profile, slot.runtime, environment, slot.drive, slot, !writeControl);
+  return runDrive(dt, body, input, profile, slot.runtime, environment, slot.drive, slot, !writeControl,
+    REACTION_PRESETS.get(profile));
 }
 
-function runDrive(dt, body, input, profile, source, environment, authority, out, maneuverOwned) {
+// Catalog descriptors are frozen. Custom drives and refits keep the ordinary
+// normalization path, even when their IDs match one of these drives.
+const REACTION_PRESETS = new Map();
+for (const profile of Object.values(PROPULSION_PROFILES)) {
+  if (profile.family !== DRIVE_FAMILIES.REACTION) continue;
+  const boost = positive(profile.boostAccelMult, 1);
+  REACTION_PRESETS.set(profile, {
+    boost, ceiling: travelCeiling(profile),
+    cruise: reactionLimitsUnscaled(profile, 1),
+    boosted: reactionLimitsUnscaled(profile, boost),
+    brake: unscaledBrakeLimits(profile, {}),
+  });
+}
+
+function runDrive(dt, body, input, profile, source, environment, authority, out, maneuverOwned, preset) {
   dt = clamp(finite(dt, 0), 0, 0.25);
-  profile = normalizeProfile(profile);
+  if (!preset) profile = normalizeProfile(profile);
   stepAuthority = channelAuthorityIsFull(authority) ? null : authority;
   stepResult = out;
   stepManeuverOwned = maneuverOwned;
@@ -263,7 +278,7 @@ function runDrive(dt, body, input, profile, source, environment, authority, out,
         return stepFieldSail(body, input, profile, runtime, environment, dt);
       case DRIVE_FAMILIES.REACTION:
       default:
-        return stepReaction(body, input, profile, runtime, environment, dt);
+        return stepReaction(body, input, profile, runtime, environment, dt, preset);
     }
   } finally {
     stepAuthority = null;
@@ -539,23 +554,25 @@ function thrustYaw(body, input, profile, dt, effective, limits, governor, accel,
   return yaw;
 }
 
-function stepReaction(hull, input, profile, runtime, environment, dt) {
+function stepReaction(hull, input, profile, runtime, environment, dt, preset) {
   // A locked thrust line (input.thrustHeading): governor, assists and vectoring all work in the
   // line's frame, so the ship commits to it while yaw stays the pilot's.
   const locked = input.thrustHeading != null;
   const body = locked ? normalizeBody(hull, _thrustFrame, input.thrustHeading) : hull;
   const axes = body.axes;
-  const boostMult = input.boost ? positive(profile.boostAccelMult, 1) : 1;
-  const limits = reactionLimits(profile, boostMult);
-  const controlLimits = input.brake ? reactionBrakeLimits(profile) : limits;
+  // Damage and status scaling write to scratch, never the shared preset.
+  const full = stepAuthority ? null : preset;
+  const boostMult = input.boost ? preset?.boost ?? positive(profile.boostAccelMult, 1) : 1;
+  const limits = full ? (input.boost ? full.boosted : full.cruise) : reactionLimits(profile, boostMult);
+  const controlLimits = input.brake ? (full ? full.brake : reactionBrakeLimits(profile)) : limits;
   const localVelocity = body.localVelocity;
 
   const manualLocal = manualThrustLocal(input, limits, profile, stepResult.telemetry.manualLocal);
   const orbit = input.orbitDrive;
-  const governor = orbit ? null : applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt);
+  const governor = orbit ? null : applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt, preset);
 
   const assist = reactionAssistAcceleration(body, input, profile, false,
-    input.brake || boostMult === 1 ? controlLimits : null);
+    input.brake || boostMult === 1 ? controlLimits : full?.cruise);
   const combined = _reactionCombined;
   combined.forward = clamp(finite(manualLocal.forward + assist.local.forward, 0), -controlLimits.reverse, controlLimits.forward);
   combined.lateral = clamp(finite(manualLocal.lateral + assist.local.lateral, 0), -controlLimits.strafe, controlLimits.strafe);
@@ -600,7 +617,7 @@ function stepReaction(hull, input, profile, runtime, environment, dt) {
   if (locked) telemetry.thrustHeading = body.rot;
   else if (telemetry.thrustHeading !== undefined) delete telemetry.thrustHeading;
 
-  return makeResult(hull, profile, input, runtime, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, profile), demand, dt);
+  return makeResult(hull, profile, input, runtime, accel, yaw.angularAcceleration, null, controlMadeSpeedLimit(governor, profile), demand, dt, null, preset);
 }
 
 // Assisted-mode speed governor: any positive translation command is a speed command toward
@@ -616,7 +633,7 @@ function stepReaction(hull, input, profile, runtime, environment, dt) {
 // the cap the forward command floors at coast (0), never reverse. Drift/newtonian: untouched.
 // Mutates manualLocal.forward in place and returns telemetry (null when the governor has no
 // opinion this tick).
-function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt) {
+function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, dt, preset) {
   const reverseCap = manualReverseCap(input, profile);
   if (reverseCap > 0) {
     const speed = Math.hypot(localVelocity.forward, localVelocity.lateral);
@@ -699,7 +716,7 @@ function applySpeedGovernor(manualLocal, input, limits, localVelocity, profile, 
   const travel = telemetry.travel;
   travel.state = burn?.state ?? 'off';
   travel.cap = burn?.cap ?? 0;
-  travel.ceiling = burn?.ceiling ?? travelCeiling(profile);
+  travel.ceiling = burn?.ceiling ?? preset?.ceiling ?? travelCeiling(profile);
   travel.ramping = burn?.ramping ?? false;
   travel.earned = travelEarned;
   travel.disrupted = disruptedBurn;
@@ -1449,7 +1466,11 @@ function manualThrustLocal(input, limits, profile, out = {}) {
 }
 
 function reactionBrakeLimits(profile) {
-  const base = reactionLimitsUnscaled(profile, 1, _brakeLimits);
+  return scaleTranslationLimits(unscaledBrakeLimits(profile, _brakeLimits));
+}
+
+function unscaledBrakeLimits(profile, out) {
+  const base = reactionLimitsUnscaled(profile, 1, out);
   const assist = profile.assist || {};
   // base.forward is exactly positive(mainAccel, 40) * 1 just written above.
   const main = base.forward;
@@ -1458,7 +1479,7 @@ function reactionBrakeLimits(profile) {
   base.forward = Math.max(base.forward, brake);
   base.reverse = brake;
   base.strafe = lateral;
-  return scaleTranslationLimits(base);
+  return base;
 }
 
 function clampLocalInto(forward, lateral, limits, out) {
@@ -1517,7 +1538,7 @@ function writeAssist(telemetry, local) {
   saved.lateral = local.lateral;
 }
 
-function makeResult(body, profile, input, runtime, acceleration, angularAcceleration, impulse, maxSpeed, demand, dt, pulseEvent = null) {
+function makeResult(body, profile, input, runtime, acceleration, angularAcceleration, impulse, maxSpeed, demand, dt, pulseEvent = null, preset) {
   settleDrive(runtime, input, profile, demand, dt, pulseEvent);
   const result = stepResult;
   const force = result.force || (result.force = {});
@@ -1553,7 +1574,7 @@ function makeResult(body, profile, input, runtime, acceleration, angularAccelera
   // input state and the drive's static ceiling, so the readout stays truthful rather than absent.
   t.travelDrive = advanced ? advanced.state : drive ? drive.state : 'off';
   t.travelCap = advanced ? advanced.cap : Math.max(0, finite(drive?.cap, 0));
-  t.travelCeiling = advanced ? advanced.ceiling : travelCeiling(profile);
+  t.travelCeiling = advanced ? advanced.ceiling : preset?.ceiling ?? travelCeiling(profile);
   return result;
 }
 

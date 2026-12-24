@@ -309,24 +309,38 @@ export function stepBreakRoll(entity, rawInput, dt, state, opts = {}) {
  * missiles locks them — sideways away from the incoming round. Returns the break direction,
  * or 0 when no break is owed. Marks the one use on return.
  */
-export function tryRushBreakDir(state, entity, playerId) {
+export function tryRushBreakDir(state, entity, playerId, pass = null) {
   if (!state || !entity || entity.alive === false || playerId == null) return 0;
   // Job first: most fighters are not Rushers and must not gain a break-roll bag (or a
   // projectile scan) for the check.
   if (enemyTellJobFor(entity.data) !== 'rush') return 0;
   const bag = ensureBreakRoll(entity);
   if (bag.rushUsed) return 0;
-  const projectiles = (state.entityIndex && state.entityIndex.projectiles) || state.entityList || [];
+  const projectiles = state.entityIndex?.projectiles || state.entityList || [];
+  // Every rusher asks about the same pilot. Narrow the projectile roster once
+  // per uninterrupted flight pass, preserving the first valid lock in order.
+  const missiles = pass ? pass.missiles : [];
+  if (!pass || pass.source !== projectiles || pass.count !== projectiles.length || pass.owner !== playerId) {
+    missiles.length = 0;
+    for (const p of projectiles) {
+      if (p?.type === 'projectile' && p.alive && p.data?.kind === 'missile'
+        && (p.data.ownerId ?? p.ownerId) === playerId) missiles.push(p);
+    }
+    if (pass) {
+      pass.source = projectiles;
+      pass.count = projectiles.length;
+      pass.owner = playerId;
+    }
+  }
   let threat = null;
-  for (const p of projectiles) {
-    if (!p || p.type !== 'projectile' || !p.alive) continue;
+  for (const p of missiles) {
     const d = p.data;
-    if (!d || d.kind !== 'missile' || d.targetId !== entity.id) continue;
+    if (d.targetId !== entity.id) continue;
     // A stale round still naming a dead occupant's id is not a lock on this hull.
     if (d.targetGeneration != null && entity.occupantGeneration != null
       && d.targetGeneration !== entity.occupantGeneration) continue;
-    const ownerId = d.ownerId != null ? d.ownerId : p.ownerId;
-    if (ownerId === playerId) { threat = p; break; }
+    threat = p;
+    break;
   }
   if (!threat) return 0;
   bag.rushUsed = true;
@@ -559,6 +573,8 @@ export const flightV3 = {
       this._clearSwingCommit();
     }
 
+    const pass = this._npcFlightPass ??= { missiles: [] };
+    pass.source = pass.environment = null;
     for (const entity of flightCraftCandidates(state)) {
       if (!entity || entity.id === state.playerId || entity.alive === false) continue;
       if (entity.type !== 'ship' && entity.type !== 'drone') continue;
@@ -568,14 +584,21 @@ export const flightV3 = {
       if (entity.data && (entity.data.wakeHaulerOf || entity.data.ridingContainerId != null)) continue;
       // Abstract/dormant/aggregate stay under catch-up unless a wake carries intent.
       if (!entityNeedsFlightStep(entity)) continue;
-      const ceresControl=consumeCeresBreakerControl(entity,state);
-      if(ceresControl){writePhysicsControl(entity,ceresControl);publishCeresWorkfleetActuation(entity,ceresControl,state.tick,state);continue;}
+      const ceresControl = consumeCeresBreakerControl(entity, state);
+      if (ceresControl) {
+        writePhysicsControl(entity, ceresControl);
+        publishCeresWorkfleetActuation(entity, ceresControl, state.tick, state);
+        pass.source = pass.environment = null;
+        continue;
+      }
       if (!npcFlightNeedsCommand(entity)) continue;
       const helm = npcFlightHelmOwner(entity, state, this.helpers);
       // A gripped or dead hull keeps its momentum: no authorised drive computes or writes.
       if (helm === 'none') continue;
-      stepNpcDrive(this, entity, entity.data?.intent || NEUTRAL_INPUT, dt, state, helm === 'intent');
+      stepNpcDrive(this, entity, entity.data?.intent || NEUTRAL_INPUT, dt, state, helm === 'intent', pass);
     }
+    pass.source = null;
+    pass.missiles.length = 0;
 
     this._diag.tickMs = Math.max(0, perfNow() - t0);
     if (player) this._publishPlayerDiagnostics(player, state);
@@ -1632,7 +1655,7 @@ function finishDrive(entity, input, result, profile, dt, boosting, forwardSpeed)
   updateBank(entity, dt, profile, forwardSpeed);
 }
 
-function stepNpcDrive(host, entity, raw, dt, state, writeControl) {
+function stepNpcDrive(host, entity, raw, dt, state, writeControl, pass = null) {
   const profile = resolvePropulsionProfile(entity, state);
   const runtime = propulsionRuntime(entity, profile);
   const input = normalizeCraftInput(entity, raw, runtime, state, false, dt);
@@ -1657,19 +1680,24 @@ function stepNpcDrive(host, entity, raw, dt, state, writeControl) {
     }
   }
   const load = craftLoadInto(entity, profile, _npcLoad);
-  const result = stepCraftDrive(slot, dt, entity, load, input, profile, flightEnvironment(state, profile), writeControl);
+  // All ships in the pass see the same sector and hazard. Include the
+  // sail field in the shared packet even if the first hull is a tug.
+  const environment = pass ? (pass.environment ??= flightEnvironment(state)) : flightEnvironment(state, profile);
+  const result = stepCraftDrive(slot, dt, entity, load, input, profile, environment, writeControl);
   if (writeControl) {
     const command = helmFor(result, input, slot.drive, helmControlScaleFromCombat(state, entity.id), 'npc-flight-v3');
     writePhysicsControl(entity, command);
     if (command.impulse) queuePhysicsImpulse(entity, command.impulse);
   }
   // Rush rolls use the additive impulse queue even under a maneuver helm.
-  const triggerDir = tryRushBreakDir(state, entity, state.playerId);
+  const triggerDir = tryRushBreakDir(state, entity, state.playerId, pass);
   const rolling = triggerDir || entity._breakRoll?.active;
   if (rolling) {
     const roll = stepBreakRoll(entity, null, dt, state, { bus: host.bus, gesture: false, triggerDir });
     applyRoll(entity, load, state, roll);
   }
+  // Rolls can break locks, and synchronous listeners can change the roster.
+  if (pass && (rolling || result.events.length)) pass.source = pass.environment = null;
   // A roll can notify listeners and change the pose before banking.
   finishDrive(entity, input, result, profile, dt, !!input.boost, rolling ? undefined : result.telemetry.forwardSpeed);
   emitPropulsionEvents(host.bus, entity, result.events);
@@ -2623,7 +2651,7 @@ function flightEnvironment(state, profile) {
   const hazard = state.flightEnvironment;
   o.particulateDensity = Math.max(0, finite(hazard?.particulateDensity, sector && sector.particulateDensity || 0));
   o.dragCoefficient = Math.max(0, finite(hazard?.dragCoefficient, 0.00002));
-  if (profile.family !== DRIVE_FAMILIES.SAIL) return o;
+  if (profile && profile.family !== DRIVE_FAMILIES.SAIL) return o;
   // Copy x/z rather than hand the shared hazard/sector object through — the scratch packet must
   // not let a live state object be mutated-or-retained through an alias. The kernel re-normalizes.
   const dir = hazard?.fieldDirection || (sector && sector.fieldDirection) || _envFieldDefault;

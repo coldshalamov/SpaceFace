@@ -572,14 +572,19 @@ function hydrateDerivedRuntimeProfile(profile) {
   return hydrated;
 }
 
+// Only the role match is static. Unknown roles still select by live mass.
+const ROLE_MATCHES = new Map();
 function inferProfile(entity) {
   const role = entity?.flightClass || entity?.data?.role || entity?.data?.flightClass;
   if (role) {
-    const text = String(role).toLowerCase();
-    for (let i = 0; i < ROLE_PROFILES.length; i++) {
-      const pair = ROLE_PROFILES[i];
-      if (text.includes(pair[0])) return pair[1];
+    const key = String(role);
+    let match = ROLE_MATCHES.get(key);
+    if (match === undefined) {
+      const text = key.toLowerCase();
+      match = ROLE_PROFILES.find(([needle]) => text.includes(needle))?.[1] ?? null;
+      if (ROLE_MATCHES.size < 128) ROLE_MATCHES.set(key, match);
     }
+    if (match) return match;
   }
   const mass = finitePositive(entity && entity.mass, 18);
   if (mass < 24) return PROPULSION_PROFILES.drive_reaction_s;
