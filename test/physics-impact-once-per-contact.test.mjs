@@ -6,7 +6,7 @@ import { makeEntity } from '../src/core/entity.js';
 import { writePhysicsControl } from '../src/core/physicsAuthority.js';
 import { physics } from '../src/core/physics.js';
 import { collisionConsequences } from '../src/systems/collisionConsequences.js';
-import { createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
+import { Sg02DynamicBodyOwner, createSg02DynamicBodyOwner } from '../src/core/sg02DynamicBodyOwner.js';
 
 function ship(id, x, chip = false) {
   return makeEntity({ id, type: 'ship', alive: true, radius: 6, mass: 24,
@@ -14,6 +14,30 @@ function ship(id, x, chip = false) {
     data: chip ? { collisionTearOff: true } : {},
     physicsBody: { schemaVersion: 1, radius: 6, mass: 24, inertiaY: 48, dynamic: true, revision: 0 } });
 }
+
+test('quiet compound contact rechecks its piece and follows a slide to the next one', () => {
+  const a = { entity: { id: 1 }, colliders: [{ handle: 1 }] };
+  const b = { entity: { id: 2 }, colliders: [{ handle: 2 }, { handle: 3 }] };
+  let hit = 2, gathers = 0;
+  const owner = {
+    _impactMergeRows: new Map(),
+    _colliderOwners: new Map(b.colliders.map(collider => [collider.handle, { rec: b, collider }])),
+    world: {
+      narrowPhase: { contactPairsWith(_handle, visit) { gathers++; visit(2); visit(3); } },
+      contactPair(_a, other, visit) { visit({ numSolverContacts: () => +(hit === other.handle) }); },
+    },
+  };
+  const episode = {};
+  const touching = () => Sg02DynamicBodyOwner.prototype.hasSolverContact.call(owner, a, b, episode);
+  assert.equal(touching(), true);
+  assert.equal(touching(), true);
+  assert.equal(gathers, 1);
+  hit = 3;
+  assert.equal(touching(), true);
+  assert.equal(episode.colliderB, b.colliders[1]);
+  hit = 0;
+  assert.equal(touching(), false);
+});
 
 test('live contacts and hard re-hits reach collision consequences', async () => {
   const a = ship(1, -20), b = ship(2, 0), chip = ship(3, 80, true), target = ship(4, 100);

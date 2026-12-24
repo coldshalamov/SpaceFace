@@ -1104,7 +1104,7 @@ export const physics = {
     const contacts = this._impactContacts || (this._impactContacts = new Map());
     for (const pair of contacts.values()) {
       const a = owner.records?.get(pair.aId), b = owner.records?.get(pair.bId);
-      if (a !== pair.a || b !== pair.b || !owner.hasSolverContact(a, b)) contacts.delete(pair.key);
+      if (a !== pair.a || b !== pair.b || !owner.hasSolverContact(a, b, pair)) contacts.delete(pair.key);
     }
     if (!fresh.length) {
       if (impactProfile) impactProfile.emitted = 0;
@@ -1144,7 +1144,10 @@ export const physics = {
           endpoints[i * 2], endpoints[i * 2 + 1], key)) {
           emitted++;
           const ra = owner.records?.get(receipt.aId), rb = owner.records?.get(receipt.bId);
-          if (ra && rb) contacts.set(key, { key, aId: receipt.aId, bId: receipt.bId, a: ra, b: rb, closingSpeed, tick: state.tick });
+          if (ra && rb && (prior?.a !== ra || prior.b !== rb)) {
+            contacts.set(key, { key, aId: receipt.aId, bId: receipt.bId, a: ra, b: rb, closingSpeed,
+              tick: state.tick, colliderA: null, colliderB: null });
+          }
         }
       }
     } finally { if (captured) endpoints.length = 0; }

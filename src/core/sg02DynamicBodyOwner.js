@@ -755,8 +755,7 @@ export class Sg02DynamicBodyOwner {
     if (table.resting(row)) checkRestingInputs(table, row, entity);
     const spec = table.rosterSpec[row];
     const proxyId = table.cachedProxyId(row, entity, body, spec, type);
-    const resolvedId = proxyId !== undefined ? proxyId
-      : excludesImplicitRosterProxy(entity, body, type) ? null : proxyIdForEntity(entity, spec);
+    const resolvedId = proxyId !== undefined ? proxyId : proxyIdForEntity(entity, spec);
     if (resolvedId !== table.rosterProxyId[row]) return false;
     const rowFlags = table.rosterFlags[row];
     if ((body.collisionProxyManifest != null || (rowFlags & ROSTER_WORKFLEET))
@@ -1079,25 +1078,45 @@ export class Sg02DynamicBodyOwner {
   // Force and solver contacts are different. A successful manifold read while
   // locating this step's impact proves contact. Zero-force resting pairs and
   // fallback points still need the native narrow phase to distinguish separation.
-  hasSolverContact(a, b) {
+  hasSolverContact(a, b, episode = null) {
     const row = this._impactMergeRows.get(a.entity.id)?.get(b.entity.id);
     if (row?.solved && row.receipt.tick === this.tick &&
         ((row.ownedA.rec === a && row.ownedB.rec === b) ||
-         (row.ownedA.rec === b && row.ownedB.rec === a))) return true;
-    // A direct lookup beats a neighborhood query for simple hulls. For a ship
-    // against a compound station, visit only neighbors of the smaller shape.
+         (row.ownedA.rec === b && row.ownedB.rec === a))) {
+      if (episode) {
+        episode.colliderA = (row.ownedA.rec === a ? row.ownedA : row.ownedB).collider;
+        episode.colliderB = (row.ownedA.rec === b ? row.ownedA : row.ownedB).collider;
+      }
+      return true;
+    }
     if (a.colliders.length === 1 && b.colliders.length === 1) {
       return querySolverPair(this.world, a.colliders[0], b.colliders[0]);
     }
-    let touching = false;
+    // A resting hull typically stays on the same piece. Ask Rapier about
+    // that piece first, still checking for separation on every quiet tick.
+    if (episode?.colliderA && a.colliders.includes(episode.colliderA) && b.colliders.includes(episode.colliderB)
+      && querySolverPair(this.world, episode.colliderA, episode.colliderB)) return true;
+
+    // A slide can transfer to a different piece without breaking contact.
+    // The narrow phase already returns handles in native order.
     const source = a.colliders.length <= b.colliders.length ? a : b;
     const target = source === a ? b : a;
+    const narrow = this.world.narrowPhase;
+    let touching = false;
     for (const collider of source.colliders) {
-      this.world.contactPairsWith(collider, other => {
-        if (!touching && this._colliderOwners.get(other.handle)?.rec === target) {
-          touching = querySolverPair(this.world, collider, other);
+      const visit = handle => {
+        if (touching) return;
+        const other = this._colliderOwners.get(handle);
+        if (other?.rec !== target || !querySolverPair(this.world, collider, other.collider)) return;
+        touching = true;
+        if (episode) {
+          episode.colliderA = source === a ? collider : other.collider;
+          episode.colliderB = source === b ? collider : other.collider;
         }
-      });
+      };
+      if (narrow?.contactPairsWith && !Object.hasOwn(this.world, 'contactPairsWith')) {
+        narrow.contactPairsWith(collider.handle, visit);
+      } else this.world.contactPairsWith(collider, other => visit(other.handle));
       if (touching) break;
     }
     return touching;
@@ -3372,11 +3391,6 @@ function createBodySnapshot(quantum, id, x, z, yaw, vx, vz, wy, revision) {
   Object.defineProperty(snapshot, SNAPSHOT_SCALARS, { value: { quantum, x, z, yaw, vx, vz, wy } });
   snapshot.revision = revision;
   return snapshot;
-}
-
-function excludesImplicitRosterProxy(entity, body, type) {
-  return (type === 'pickup' || type === 'sensor' || type === 'projectile')
-    && body.collisionProxyManifest == null && entity.data?.collisionProxy == null;
 }
 
 function recordMatchesSpec(rec, spec) {

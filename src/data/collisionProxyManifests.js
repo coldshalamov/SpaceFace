@@ -332,6 +332,7 @@ function captureProxyFingerprint(entity) {
     roomOwner: data?.roomOwner,
     roomKind: data?.roomKind,
     compoundSkin: data?.compoundSkin,
+    capitalBodyId: data?.capitalBodyId,
     defId: data?.defId,
     typeId: data?.typeId,
     silhouette: data?.silhouette,
@@ -371,6 +372,7 @@ function proxyFingerprintMatches(entity, fp) {
     && fp.roomOwner === data.roomOwner
     && fp.roomKind === data.roomKind
     && fp.compoundSkin === data.compoundSkin
+    && fp.capitalBodyId === data.capitalBodyId
     && fp.defId === data.defId
     && fp.typeId === data.typeId
     && fp.silhouette === data.silhouette
@@ -426,7 +428,16 @@ function proxyFingerprintMatchesStatic(entity, fp) {
 // that epoch so the full resolve cannot reuse a stale same-step manifest.
 export function cachedDynamicProxyId(entity, body, type) {
   const slot = entity._collisionProxyResolve;
-  if (!slot?.fastDynamicKind) return undefined;
+  if (!slot?.fastDynamicKind) {
+    // Dynamic scenery outside the skin census (e.g. a navigation beacon)
+    // has no implicit collider to resolve. Read the opt-ins directly, without
+    // comparing every station, loot and room field on a null manifest.
+    if (slot) slot.epoch = -1;
+    if (type !== 'station' && !body?.collisionProxyManifest && !entity.data?.collisionProxy
+      && (type === 'pickup' || type === 'sensor' || type === 'projectile' || type === 'fx'
+        || (body?.dynamic === true && !isCompoundSkinDynamicEligible(entity)))) return null;
+    return undefined;
+  }
   if (!proxyFingerprintMatchesFastDynamic(entity, slot.fp, slot.fastDynamicKind, body, type)) {
     slot.epoch = -1;
     return undefined;
@@ -451,6 +462,7 @@ function proxyFingerprintMatchesFastDynamic(entity, fp, fastDynamicKind, rawBody
   const data = rawData && typeof rawData === 'object' ? rawData : null;
   if (!data) return fastDynamicKind === 3 && fp.id === entity.id;
   if (fp.proxy !== data.collisionProxy
+    || fp.capitalBodyId !== data.capitalBodyId
     || fp.defId !== data.defId) return false;
   if (fastDynamicKind === 1) return true;
   if (fp.placeId !== data.placeId) return false;
@@ -512,6 +524,7 @@ export function resolveCollisionProxyManifest(entity) {
           && fp.revision === (body ? body.revision : rawBody)
           && fp.shape === (body ? body.shape : undefined)
           && fp.manifest === (body ? body.collisionProxyManifest : undefined)
+          && fp.capitalBodyId === (data ? data.capitalBodyId : undefined)
           && fp.defId === (data ? data.defId : undefined)
           && fp.proxy === (data ? data.collisionProxy : undefined)) {
           return slot.manifest;

@@ -405,6 +405,32 @@ test('a roster check invalidates the shared worker cache on same-step authoring 
   } finally { owner.dispose(); }
 });
 
+test('local scenery bypasses empty proxy fingerprints but rechecks live opt-ins', () => {
+  const table = new PhysicsBodyTable();
+  const entity = craft(1, 0, { type: 'beacon' });
+  const row = table.alloc({}, entity, 0, 0);
+  const spec = table.rosterSpec[row] = { dynamic: true };
+  const select = () => table.cachedProxyId(row, entity, entity.physicsBody, spec);
+  advanceCollisionProxyResolveEpoch();
+  assert.equal(resolveCollisionProxyManifest(entity), null);
+  assert.equal(select(), null);
+  entity.data.compoundSkin = true;
+  assert.equal(select(), undefined);
+  assert.ok(resolveCollisionProxyManifest(entity)?.id.startsWith('skin:'));
+  entity.data.compoundSkin = false;
+  assert.equal(select(), null);
+  assert.equal(resolveCollisionProxyManifest(entity), null);
+  entity.data.capitalBodyId = 'iron_maw';
+  assert.equal(select(), undefined);
+  assert.ok(resolveCollisionProxyManifest(entity)?.id.startsWith('skin:'));
+  delete entity.data.capitalBodyId;
+  entity.data.collisionProxy = 'station_ring_hub';
+  assert.equal(select(), undefined);
+  delete entity.data.collisionProxy;
+  entity.physicsBody.collisionProxyManifest = { id: 'authored' };
+  assert.equal(select(), undefined);
+});
+
 test('owner: a mint that grows the table mid-pass keeps every later bound body live', async () => {
   const owner = await createSg02DynamicBodyOwner({ publishTelemetry: false });
   try {
