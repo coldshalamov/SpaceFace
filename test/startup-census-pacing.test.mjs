@@ -122,6 +122,11 @@ test('opening admission finds the same ordered texture and geometry mirrors in o
     assert.equal(fused.value.textures.at(-1), uniformTexture, 'empty geometry does not remove texture or shader uniforms');
     assert.equal(fused.yields, Math.floor(SUBJECTS / STRIDE));
     assert.equal(textures.yields + geometries.yields, fused.yields * 2);
+    childReads = 0;
+    const shadow = drive(collectStartupAdmissionResourcesSteps(roots, { includeEmpty: true, leavesOnly: true }), clock);
+    assert.equal(childReads, 0, 'preselected shadow leaves do not rescan their descendants');
+    assert.deepEqual(shadow.value.textures, textures.value);
+    assert.deepEqual(shadow.value.geometries, [...geometries.value, empty.geometry]);
   });
 });
 

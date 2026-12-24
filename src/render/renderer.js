@@ -810,53 +810,27 @@ export async function driveCompileShadowDepthPipelines(depthOpts, yieldStep) {
       }
       if (precollected) depthOpts.precollectedCasting = precollected;
     }
-    const textureRoots = depthOpts
-      ? depthOpts.precollectedCasting || depthOpts.subjects : [];
-    let shadowTextures = [];
-    if (typeof collectStartupTexturesSteps === 'function') {
-      const textureIter = collectStartupTexturesSteps(textureRoots, 256, depthOpts?.leavesOnly);
+    // Casters share a texture and geometry lease. Walk the same roots once, including
+    // empty pools whose backing buffers can become active on the first presented frame.
+    const resources = collectStartupAdmissionResourcesSteps(
+      depthOpts?.precollectedCasting || depthOpts?.subjects || [],
+      { includeEmpty: true, leavesOnly: depthOpts?.leavesOnly },
+    );
+    let shadow;
+    try {
       for (;;) {
-        if (contextChanged()) {
-          closeCookStepsIter(textureIter);
-          return abortedForContext();
-        }
-        let textureStep;
-        try {
-          textureStep = textureIter.next();
-        } catch (textureCollectError) {
-          closeCookStepsIter(textureIter);
-          throw textureCollectError;
-        }
-        if (textureStep.done) {
-          shadowTextures = textureStep.value;
-          break;
-        }
-        try {
-          await pace();
-        } catch (error) {
-          closeCookStepsIter(textureIter);
-          throw error;
-        }
-        if (contextChanged()) {
-          closeCookStepsIter(textureIter);
-          return abortedForContext();
-        }
+        if (contextChanged()) return abortedForContext();
+        const step = resources.next();
+        if (step.done) { shadow = step.value; break; }
+        await pace();
       }
-    } else if (textureRoots) {
-      shadowTextures = collectStartupTextures(textureRoots);
-    }
-    const geometryIter = collectStartupGeometriesSteps(textureRoots, { includeEmpty: true });
-    let shadowGeometries = [];
-    for (;;) {
-      if (contextChanged()) { closeCookStepsIter(geometryIter); return abortedForContext(); }
-      const step = geometryIter.next();
-      if (step.done) { shadowGeometries = step.value; break; }
-      try { await pace(); } catch (error) { closeCookStepsIter(geometryIter); throw error; }
+    } finally {
+      closeCookStepsIter(resources);
     }
     textureLease = await prepareShadowDepthTextureLease({
       renderer: depthOpts && depthOpts.renderer,
-      textures: shadowTextures,
-      geometries: shadowGeometries,
+      textures: shadow.textures,
+      geometries: shadow.geometries,
       state,
       expectedGeneration: startingGeneration,
       isActive: depthOpts && depthOpts.isActive,

@@ -8309,24 +8309,18 @@ export function collectStartupTextures(subjects) {
  * instead of paying the whole traverse inside one task.
  */
 export function* collectStartupTexturesSteps(subjects, sliceEvery = 256, leavesOnly = false) {
-  const resources = yield* collectStartupResourcesSteps(subjects, sliceEvery, true, false, null, leavesOnly);
+  const resources = yield* collectStartupAdmissionResourcesSteps(subjects, { includeGeometries: false, leavesOnly }, sliceEvery);
   return resources.textures;
 }
 
-/** The exact opening touch needs both CPU mirror sets, but no geometry draw facades. */
-export function* collectStartupAdmissionResourcesSteps(subjects, { includeTextures = true } = {}, sliceEvery = 256) {
-  return yield* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, true);
-}
-
-function* collectStartupResourcesSteps(subjects, sliceEvery, includeTextures, includeGeometries, skipTextures = null, leavesOnly = false) {
+/** Collect either or both CPU mirror sets in scene order, without creating drawable facades. */
+export function* collectStartupAdmissionResourcesSteps(subjects, options = {}, sliceEvery = 256) {
+  const { includeTextures = true, includeGeometries = true, skipTextures, leavesOnly } = options;
   const textures = includeTextures ? new Set() : null;
   const seenMaterials = includeTextures ? new Set() : null;
   const geometries = includeGeometries ? new Set() : null;
-  const seenDrawables = includeGeometries ? new Set() : null;
-  const geometryOptions = {};
   const collectGeometry = includeGeometries ? (object) => {
-    if (!drawableHasWork(object, geometryOptions) || seenDrawables.has(object)) return;
-    seenDrawables.add(object);
+    if (!drawableHasWork(object, options)) return;
     geometries.add(object.geometry);
     const tiers = object.userData?.spacefaceQualityTierGeometries;
     if (Array.isArray(tiers)) for (const geometry of tiers) if (geometry) geometries.add(geometry);
@@ -8504,18 +8498,8 @@ export function collectStartupGeometries(subjects, options = {}) {
 
 /** Stepped twin of collectStartupGeometries — same set, paced collect. */
 export function* collectStartupGeometriesSteps(subjects, options = {}, sliceEvery = 256) {
-  const it = collectStartupGeometryDrawablesSteps(subjects, options, sliceEvery);
-  let drawables;
-  for (;;) {
-    const step = it.next();
-    if (step.done) { drawables = step.value; break; }
-    yield;
-  }
-  const geometries = new Set();
-  for (const drawable of drawables) {
-    if (drawable && drawable.geometry) geometries.add(drawable.geometry);
-  }
-  return [...geometries];
+  const resources = yield* collectStartupAdmissionResourcesSteps(subjects, { ...options, includeTextures: false }, sliceEvery);
+  return resources.geometries;
 }
 
 /**
@@ -9343,7 +9327,7 @@ export async function prepareStartupGpuResidency(renderer, subjects, options = {
     }
     : null;
   if (skipProvenTextures) {
-    const collectIt = collectStartupResourcesSteps(subjects, 256, true, false, skipProvenTextures);
+    const collectIt = collectStartupAdmissionResourcesSteps(subjects, { includeGeometries: false, skipTextures: skipProvenTextures });
     for (;;) {
       const collectStep = collectIt.next();
       if (collectStep.done) { textures = collectStep.value.textures; break; }
@@ -9852,8 +9836,7 @@ export async function warmWorksOpeningPrograms(options = {}) {
           await yieldToMain();
         }
       };
-      const textures = await collect(collectStartupTexturesSteps(scene));
-      const geometries = await collect(collectStartupGeometriesSteps(scene, { includeEmpty: true }));
+      const { textures, geometries } = await collect(collectStartupAdmissionResourcesSteps(scene, { includeEmpty: true }));
       shadowLease = await prepareShadowDepthTextureLease({ renderer,
         textures, geometries,
         state: options.state, isActive: options.isActive, yieldToMain });
