@@ -4,7 +4,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import {
   freezeHiddenSubtreeMatrices, freezeStaticChildMatrices, freezeStaticTransformRoot,
-  isStaticPlacement, shouldFreezeStaticChild,
+  BODY_HIDDEN, createBodyTable, isStaticPlacement, shouldFreezeStaticChild, updateBodyTable,
 } from '../src/render/staticChildMatrices.js';
 
 test('only a placement freeze can park a whole rigid tree', () => {
@@ -68,4 +68,32 @@ test('world-site fixture mounts are tagged so place freeze cannot stop their pul
   const { readFile } = await import('node:fs/promises');
   const source = await readFile(new URL('../src/render/worldSitePresentation.js', import.meta.url), 'utf8');
   assert.match(source, /userData\.animated = true/);
+});
+
+test('a hidden mount skips its whole branch, keeps its sibling live and returns at its latest pose', () => {
+  const root = new THREE.Group(), mount = new THREE.Group(), fitting = new THREE.Group();
+  const lamp = new THREE.Mesh(), tip = new THREE.Mesh(), sister = new THREE.Mesh();
+  root.add(mount, sister);
+  mount.add(fitting, tip);
+  fitting.add(lamp);
+  const body = createBodyTable([root, mount, fitting, lamp, tip, sister], [0, 0, 1, 2, 1, 0]);
+  root.position.x = 2;
+  updateBodyTable(body, true);
+  mount.visible = false;
+  root.position.x = 7;
+  lamp.position.x = 3;
+  updateBodyTable(body, false);
+  assert.equal(sister.matrixWorld.elements[12], 7);
+  assert.equal(lamp.matrixWorld.elements[12], 2);
+  for (const i of [1, 2, 3, 4]) assert.ok(body.state[i] & BODY_HIDDEN);
+  mount.visible = true;
+  fitting.visible = false;
+  updateBodyTable(body, false);
+  assert.equal(tip.matrixWorld.elements[12], 7);
+  assert.equal(body.state[4] & BODY_HIDDEN, 0);
+  assert.ok(body.state[3] & BODY_HIDDEN);
+  fitting.visible = true;
+  updateBodyTable(body, false);
+  assert.equal(lamp.matrixWorld.elements[12], 10);
+  assert.equal(body.state[3] & BODY_HIDDEN, 0);
 });
