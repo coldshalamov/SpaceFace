@@ -62,6 +62,7 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
   const pictureAges = new Float64Array(submissions.length);
   let count = 0;
   let pictureCount = 0;
+  let firstSimTime, lastSimTime;
   let overflow = false;
   let detached = false;
   let witnessReplaced = false;
@@ -91,6 +92,8 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
     if (matureSwarm) interruption ??= continuityFault();
     if (drawRender !== render || state.mode !== 'flight') return;
     if (count >= submissions.length) { overflow = true; return; }
+    if (!count) firstSimTime = state.simTime;
+    lastSimTime = state.simTime;
     submissions[count++] = at;
     // The renderer calls this before the picture receipt is stamped. Read the
     // packet this frame selected, since a later arrival can already be newer.
@@ -150,6 +153,9 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
         scripts: row.scripts?.slice(0, 3) ?? [] }))
       .sort((a, b) => b.overlapMs - a.overlapMs).slice(0, 5);
 
+    const drawSpanMs = submissions[count - 1] - submissions[0];
+    const pace = drawSpanMs > 0 && Number.isFinite(lastSimTime) && Number.isFinite(firstSimTime)
+      ? 1000 * (lastSimTime - firstSimTime) / drawSpanMs : null;
     const endSettings = settings();
     const fixed720Balanced = [startSettings, endSettings].every(sample => sample.resolution === 720
       && sample.qualityPreset === 'medium' && sample.qualityMode === 'manual'
@@ -166,6 +172,7 @@ export function observePlayerFlightCadence({ durationMs = null } = {}) {
       ...(matureSwarm ? { startRound, endRound: state.run?.wave ?? null, arenaId, interruption } : {}),
       timeOriginMs: window.performance.timeOrigin, startSettings, endSettings, sameFlight, fixed720Balanced,
       overflow, witnessReplaced,
+      pace, gpu: render.gpu?.renderer ?? null, software: render.gpu?.software ?? null,
       submits: count, intervalMs: quantiles(intervalMs),
       pictureAgeAtSubmitMs: quantiles(Array.from(pictureAges.subarray(0, pictureCount))),
       leadingWaitMs: count > 0 ? submissions[0] - startedAtMs : measuredMs,

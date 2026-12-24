@@ -60,6 +60,7 @@ const { values } = parseArgs({ args, options: {
   'swarm-menu-cycles': { type: 'string' },
   'swarm-arena': { type: 'string' },
   'flight-cadence': { type: 'string' },
+  'flight-fire': { type: 'boolean' },
   'input-latency-rate': { type: 'string' },
   'input-latency-samples': { type: 'string' },
   'frame-ledger': { type: 'boolean' },
@@ -84,6 +85,7 @@ if (values.help) {
   console.log('  --route-only --swarm-menu-cycles=3 retires each run, goes to the Menu, opens the Swarm door and launches round 1 again.');
   console.log('  --route-only --swarm-arena=lagrange_crucible|cryo_drift selects that arena through Play, then records flight and Run Over.');
   console.log('  Add --swarm-launch-only to capture just the selected arena reveal.');
+  console.log('  Add --flight-fire to the 20-second cadence check to fly and fire in both openings.');
   console.log('  --route-only --flight-cadence adds source flight intervals to the two-door report.');
   console.log('  For a repeated trusted input-to-world-submission sample, use scripts/measure-input-latency.mjs.');
   console.log('  --route-only --chromium-hardware --flight-cadence=120 records one 120-second native Swarm window.');
@@ -127,6 +129,8 @@ if (cadenceSeconds !== undefined && cadenceSeconds !== '20' && cadenceSeconds !=
 const flightCadence = cadenceSeconds !== undefined;
 const cadenceBudgetMs = flightCadence ? Number(cadenceSeconds) * 1000 : null;
 const matureSwarmCadence = cadenceSeconds === '120';
+const flightFire = values['flight-fire'] === true;
+if (flightFire && cadenceSeconds !== '20') throw new Error('--flight-fire needs --flight-cadence=20');
 const frameLedger = values['frame-ledger'] === true;
 const sfx = values.sfx?.[0] ?? null;
 if (values.sfx && (values.sfx.length !== 1 || !['hud0', 'post0', 'shadow0', 'world0', 'lights1', 'footage0'].includes(sfx))) {
@@ -669,9 +673,9 @@ async function checkLiveFootage(phase, disable = false) {
   }
 }
 
-async function engageSwarm() {
+async function engageFlight() {
   const opening = await page.evaluate(readFlightState);
-  if (!opening.player) throw new Error('Swarm player absent at combat activation');
+  if (!opening.player) throw new Error('Player absent at combat activation');
   await page.mouse.move(viewport.width / 2 + 8, viewport.height / 2 + 2);
   await page.keyboard.down('KeyW');
   try {
@@ -1087,7 +1091,7 @@ async function runSwarmJourneyRecovery() {
 async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   await observeFlightOpening(door, beforeLaunch);
   if (door === 'SWARM_AGAIN') await recordSecondEntryFreshness();
-  if (matureSwarmCadence) await engageSwarm();
+  if (matureSwarmCadence || flightFire) await engageFlight();
   const start = await page.evaluate(readFlightState);
   if (door === 'SWARM' || door === 'ADVENTURE') {
     recordUiObservation(door.toLowerCase() + '-reveal', await page.evaluate(readPlayerJourneyUiState));
@@ -1116,8 +1120,10 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
           return frameScaleAt(window.SF?.state, { width: window.innerWidth, height: window.innerHeight });
         })).catch(() => null);
     }
+    if (flightFire) await page.mouse.down({ button: 'left' });
     await captureCadence(door, wait, frameLedgerEvidence);
   } finally {
+    if (flightFire) await page.mouse.up({ button: 'left' }).catch(() => {});
     if (frameVariant) {
       const restore = await withPlaywrightDeadline(5000, () => new Error('Frame ablation restoration did not respond'),
         () => page.evaluate(setFrameCostAblation, null)).catch(error => ({
@@ -1145,10 +1151,10 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
   }
   const before = await page.evaluate(readFlightState);
   if (door === 'ADVENTURE' && openingEvidence?.[door]) {
-    openingEvidence[door].beforeFirstInput = { simTime: before.time, player: before.player,
+    openingEvidence[door][flightFire ? 'afterFire' : 'beforeFirstInput'] = { simTime: before.time, player: before.player,
       firstPlayer: start.player, firstNeighbours: start.neighbours, neighbours: before.neighbours,
       initialIncident: start.incident, incident: before.incident };
-    if (before.incident) trace('Adventure before first input ' + JSON.stringify(before.incident));
+    if (before.incident && !flightFire) trace('Adventure before first input ' + JSON.stringify(before.incident));
   }
   if (noLiveFootage) await checkLiveFootage(door);
   const pictureErrors = [];
@@ -1193,7 +1199,7 @@ async function checkFlight(door, beforeFrame, afterFrame, beforeLaunch) {
       after = thrust.after;
     }
     if (door === 'ADVENTURE' && openingEvidence?.[door]) {
-      openingEvidence[door].firstBurn = { simTime: after.time, player: after.player, neighbours: after.neighbours };
+      openingEvidence[door][flightFire ? 'afterFireBurn' : 'firstBurn'] = { simTime: after.time, player: after.player, neighbours: after.neighbours };
     }
     second = await flightPicture(afterFrame);
   } finally {
@@ -2189,7 +2195,7 @@ function writeReport(ok) {
     ok, runtime, chromiumSoftware, chromiumHardware, desktopGraphics, webRoot, sourceRoot,
     hostDigest: releaseHost?.hostDigest,
     frames, resolutionEvidence, openingEvidence, flightCadenceEvidence, liveFootageAblation, results, failureState,
-    flightCadencePlan: flightCadence ? { requestedMs: cadenceBudgetMs, probeBudgetMs, frameLedger,
+    flightCadencePlan: flightCadence ? { requestedMs: cadenceBudgetMs, probeBudgetMs, frameLedger, ...(flightFire ? { flightFire } : {}),
       baselineEligible: matureSwarmCadence && !ablation && ok } : undefined,
     ablation: sfx === 'footage0' ? { variant: sfx, activation: liveFootageAblation, restore: { status: 'disposable-page' } } : ablation,
     ...(swarmAgainOnly ? { swarmAgainEvidence: swarmAgainEvidence ?? null } : {}),

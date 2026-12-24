@@ -6,6 +6,7 @@ Find the first file to open before running anything. The lookup uses the current
 | Question | Command |
 |---|---|
 | Run my chosen tests with just my edits | `npm test -- src/core/gameState.js test/activity-quiet-walls.test.mjs` |
+| Compare Swarm and Adventure flight against a commit | `npm run flight -- HEAD` measures 20 seconds under fire in each opening, with both sources frozen. Check frame gaps and simulation pace beside draws per second. |
 | Compare the same worker fight against a commit | `npm run fight -- --source-baseline=HEAD` with local edits, or add `--scene=adventure` |
 | Pick a few direct tests from the live imports | `npm test -- flight` or `npm test -- src/render/compilePresentSlice.js` |
 | Who owns flight, when does it update, and in which modes? | `node scripts/sf.mjs where flight` |

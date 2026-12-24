@@ -41,11 +41,14 @@ test('cadence uses accepted world submissions and retained work from one bounded
   const f = stubPage(t);
   assert.equal(observePlayerFlightCadence({ durationMs: 100 }).status, 'armed');
   const witness = window.__SF_WORLD_DRAW_WITNESS__;
+  f.state.simTime = 0;
   f.at(1005); witness(f.render);
   f.at(1009); witness({});
   f.at(1020); f.frame.committedPicture.admissionGeneration = 2; witness(f.render);
   f.frame.committedPicture.admissionGeneration = 1;
+  f.state.simTime = 0.060;
   f.at(1080); witness(f.render);
+  f.state.simTime = 20;
   f.at(1110); witness(f.render);
   assert.equal(window.__SF_WORLD_DRAW_WITNESS__, undefined);
   const result = observePlayerFlightCadence();
@@ -53,6 +56,7 @@ test('cadence uses accepted world submissions and retained work from one bounded
   assert.equal(result.endedAtMs, 1100);
   assert.equal(result.fixed720Balanced, true);
   assert.equal(result.submits, 3);
+  assert.equal(result.pace, 0.8, 'only accepted submissions inside the window set the pace');
   assert.deepEqual(result.intervalMs, { count: 2, p50: 15, p95: 60, p99: 60, max: 60 });
   assert.deepEqual(result.pictureAgeAtSubmitMs, { count: 2, p50: 75, p95: 150, p99: 150, max: 150 });
   assert.equal(result.leadingWaitMs, 5);

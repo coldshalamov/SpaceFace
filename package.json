@@ -9,6 +9,7 @@
   },
   "scripts": {
     "test": "node scripts/test-kit/own-tree.mjs --focused",
+    "flight": "node scripts/compare-flight.mjs",
     "fight": "node scripts/fleet/game-lock.mjs run -- node scripts/bench-sim-fight.mjs --scene=swarm12 --warm=300 --steps=520 --crowd=0 --hash",
     "test:fast": "node scripts/test-kit/ownerCases.mjs fast",
     "test:route": "node scripts/test-kit/ownerCases.mjs route",
