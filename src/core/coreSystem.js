@@ -1830,16 +1830,7 @@ function removeEntityIndex(index, e) {
     index.version++;
     return;
   }
-  if ((m & IDX_M_COLLIDABLE) && removeFromIndexArray(index.collidables, e)) bumpLaneVersion(index, 'collidables');
-  const removedSpatialStatic = (m & IDX_M_SPATIAL_STATIC) ? removeFromIndexArray(index.spatialStatics, e) : false;
-  if ((m & IDX_M_SPATIAL_DYNAMIC) && removeFromIndexArray(index.spatialDynamics, e)) index.spatialDynamicsVersion++;
-  if (m & IDX_M_PHYSICS) removeFromIndexArray(index.physicsBodies, e);
-  const removedPhysicsStatic = (m & IDX_M_PHYSICS_STATIC) ? removeFromIndexArray(index.physicsStatics, e) : false;
-  if (m & IDX_M_PHYSICS_DYNAMIC) removeFromIndexArray(index.physicsDynamics, e);
-  if (m & IDX_M_MOVABLE) removeFromIndexArray(index.movables, e);
-  if (m & IDX_M_SPATIAL_PASSIVE) removeFromIndexArray(index.spatialPassive, e);
-  if (m & IDX_M_RADAR_CONTACT) removeFromIndexArray(index.radarContacts, e);
-  if (m & IDX_M_RADAR_ASTEROID) removeFromIndexArray(index.radarAsteroids, e);
+  removePhysicalRows(index, m, e, removeFromIndexArray);
   removeTypedLaneMembership(index, e, m);
   const countedWorldRecordId = releaseIndexKeys(index, e);
   if (countedWorldRecordId != null) {
@@ -1854,8 +1845,6 @@ function removeEntityIndex(index, e) {
       }
     }
   }
-  if (removedSpatialStatic) index.spatialStaticVersion++;
-  if (removedPhysicsStatic) index.physicsStaticVersion++;
   index.version++;
   if (stampedType !== 'projectile') index.classifiableVersion++;
 }
@@ -1957,65 +1946,73 @@ function unindexSlotMember(map, key, e) {
 }
 
 function removeFromIndexArray(list, e) {
-  if (!Array.isArray(list)) return;
-  const i = list.indexOf(e);
-  if (i >= 0) {
-    list.splice(i, 1);
-    return true;
-  }
-  return false;
+  const at = Array.isArray(list) ? list.indexOf(e) : -1;
+  if (at < 0) return 0;
+  list.splice(at, 1);
+  return 1;
 }
 
-// Inverse of appendTypedLaneMembership for the removal paths — unconditional indexOf splices
-// mean the live e.type is irrelevant here; only the counter-only lanes and the byStationId
-// remap need the type the entity was actually indexed under (its _indexType stamp).
-function removeTypedLaneMembership(index, e, m = IDX_MASK_ALL) {
+// Single retirements splice one record, batch retirements compact survivors.
+// The lane mask and version rules are identical for both.
+function removeVersionedRows(index, lane, removed, remove) {
+  const count = remove(index[lane], removed);
+  if (count || remove === removeCorpsesFromIndexArray) {
+    index.laneVersions[lane] = (index.laneVersions[lane] || 0) + count;
+  }
+}
+
+function removePhysicalRows(index, mask, removed, remove) {
+  if (mask & IDX_M_COLLIDABLE) removeVersionedRows(index, 'collidables', removed, remove);
+  if (mask & IDX_M_SPATIAL_STATIC) index.spatialStaticVersion += remove(index.spatialStatics, removed);
+  if (mask & IDX_M_SPATIAL_DYNAMIC) index.spatialDynamicsVersion += remove(index.spatialDynamics, removed);
+  if (mask & IDX_M_PHYSICS) remove(index.physicsBodies, removed);
+  if (mask & IDX_M_PHYSICS_STATIC) index.physicsStaticVersion += remove(index.physicsStatics, removed);
+  if (mask & IDX_M_PHYSICS_DYNAMIC) remove(index.physicsDynamics, removed);
+  if (mask & IDX_M_MOVABLE) remove(index.movables, removed);
+  if (mask & IDX_M_SPATIAL_PASSIVE) remove(index.spatialPassive, removed);
+  if (mask & IDX_M_RADAR_CONTACT) remove(index.radarContacts, removed);
+  if (mask & IDX_M_RADAR_ASTEROID) remove(index.radarAsteroids, removed);
+}
+
+function removeTypedRows(index, mask, removed, remove) {
+  if (mask & IDX_M_SHIP) remove(index.ships, removed);
+  if (mask & IDX_M_DRONE) remove(index.drones, removed);
+  if (mask & (IDX_M_SHIP | IDX_M_DRONE)) removeVersionedRows(index, 'shipLike', removed, remove);
+  if (mask & IDX_M_PROJECTILE) removeVersionedRows(index, 'projectiles', removed, remove);
+  if (mask & IDX_M_PICKUP) removeVersionedRows(index, 'pickups', removed, remove);
+  if (mask & IDX_M_PAYLOAD) removeVersionedRows(index, 'payloads', removed, remove);
+  if (mask & IDX_M_CONTAINER) remove(index.containers, removed);
+  if (mask & IDX_M_STATION) {
+    removeVersionedRows(index, 'stations', removed, remove);
+    remove(index.dockStations, removed);
+    remove(index.gates, removed);
+  }
+  if (mask & IDX_M_ASTEROID) removeVersionedRows(index, 'asteroids', removed, remove);
+  if (mask & IDX_M_FAUNA) removeVersionedRows(index, 'fauna', removed, remove);
+  if (mask & (IDX_M_ASTEROID | IDX_M_WRECK)) remove(index.mineables, removed);
+  if (mask & IDX_M_WRECK) removeVersionedRows(index, 'wrecks', removed, remove);
+  if (mask & IDX_M_FX) remove(index.fx, removed);
+  if (mask & IDX_M_MINE) remove(index.mines, removed);
+  if (mask & IDX_M_VECTOR_MINE) remove(index.vectorMines, removed);
+  if (mask & IDX_M_SNARE) remove(index.snares, removed);
+  if (mask & IDX_M_CHARGE) remove(index.charges, removed);
+  if (mask & IDX_M_BOMB) removeVersionedRows(index, 'bombs', removed, remove);
+  if (mask & (IDX_M_STATION | IDX_M_ASTEROID)) remove(index.statics, removed);
+  if (mask & (IDX_M_SHIP | IDX_M_DRONE | IDX_M_STATION | IDX_M_MINE | IDX_M_DAMAGEABLE_MISC)) {
+    remove(index.damageables, removed);
+  }
+  if (mask & IDX_M_SHIP) {
+    remove(index.aiShips, removed);
+    remove(index.weaponShips, removed);
+  }
+}
+
+function removeTypedLaneMembership(index, e, mask = ENTITY_INDEX_MASK.get(e) ?? IDX_MASK_ALL) {
   const stamped = e._indexType !== undefined ? e._indexType : e.type;
   removeEntityTypeMember(index, e, stamped);
-  if (m & IDX_M_SHIP) {
-    removeFromIndexArray(index.ships, e);
-    if (removeFromIndexArray(index.shipLike, e)) bumpLaneVersion(index, 'shipLike');
-    removeFromIndexArray(index.damageables, e);
-    removeFromIndexArray(index.aiShips, e);
-    removeFromIndexArray(index.weaponShips, e);
-  }
-  if (m & IDX_M_DRONE) {
-    removeFromIndexArray(index.drones, e);
-    if (removeFromIndexArray(index.shipLike, e)) bumpLaneVersion(index, 'shipLike');
-    removeFromIndexArray(index.damageables, e);
-  }
-  if ((m & IDX_M_PROJECTILE) && removeFromIndexArray(index.projectiles, e)) bumpLaneVersion(index, 'projectiles');
-  if ((m & IDX_M_PICKUP) && removeFromIndexArray(index.pickups, e)) bumpLaneVersion(index, 'pickups');
-  if ((m & IDX_M_PAYLOAD) && removeFromIndexArray(index.payloads, e)) bumpLaneVersion(index, 'payloads');
-  if ((m & IDX_M_CONTAINER) && stamped === 'container') removeFromIndexArray(index.containers, e);
-  if (m & IDX_M_STATION) {
-    if (removeFromIndexArray(index.stations, e)) bumpLaneVersion(index, 'stations');
-    removeFromIndexArray(index.dockStations, e);
-    removeFromIndexArray(index.gates, e);
-    removeFromIndexArray(index.statics, e);
-    removeFromIndexArray(index.damageables, e);
-  }
-  if (m & IDX_M_ASTEROID) {
-    if (removeFromIndexArray(index.asteroids, e)) bumpLaneVersion(index, 'asteroids');
-    removeFromIndexArray(index.statics, e);
-    removeFromIndexArray(index.mineables, e);
-  }
-  if ((m & IDX_M_FAUNA) && removeFromIndexArray(index.fauna, e)) bumpLaneVersion(index, 'fauna');
+  if (stamped !== 'container') mask &= ~IDX_M_CONTAINER;
+  removeTypedRows(index, mask, e, removeFromIndexArray);
   if (stamped === 'freighter') bumpLaneVersion(index, 'freighters');
-  if (m & IDX_M_WRECK) {
-    if (removeFromIndexArray(index.wrecks, e)) bumpLaneVersion(index, 'wrecks');
-    removeFromIndexArray(index.mineables, e);
-  }
-  if (m & IDX_M_FX) removeFromIndexArray(index.fx, e);
-  if (m & IDX_M_MINE) {
-    removeFromIndexArray(index.mines, e);
-    removeFromIndexArray(index.damageables, e);
-  }
-  if (m & IDX_M_VECTOR_MINE) removeFromIndexArray(index.vectorMines, e);
-  if (m & IDX_M_SNARE) removeFromIndexArray(index.snares, e);
-  if (m & IDX_M_CHARGE) removeFromIndexArray(index.charges, e);
-  if ((m & IDX_M_BOMB) && removeFromIndexArray(index.bombs, e)) bumpLaneVersion(index, 'bombs');
-  if (m & IDX_M_DAMAGEABLE_MISC) removeFromIndexArray(index.damageables, e);
   if (stamped === 'station') releaseStation(index, e);
 }
 
@@ -2284,74 +2281,8 @@ function removeEntitiesFromIndex(index, corpses) {
     if (vacated != null) (vacatedWorldRecordIds ??= new Set()).add(vacated);
   }
   if (indexed === 0) return;
-  if (unionMask & IDX_M_COLLIDABLE) {
-    index.laneVersions.collidables = (index.laneVersions.collidables || 0)
-      + removeCorpsesFromIndexArray(index.collidables, removed);
-  }
-  if (unionMask & IDX_M_SPATIAL_STATIC) index.spatialStaticVersion += removeCorpsesFromIndexArray(index.spatialStatics, removed);
-  if (unionMask & IDX_M_SPATIAL_DYNAMIC) index.spatialDynamicsVersion += removeCorpsesFromIndexArray(index.spatialDynamics, removed);
-  if (unionMask & IDX_M_PHYSICS) removeCorpsesFromIndexArray(index.physicsBodies, removed);
-  if (unionMask & IDX_M_PHYSICS_STATIC) index.physicsStaticVersion += removeCorpsesFromIndexArray(index.physicsStatics, removed);
-  if (unionMask & IDX_M_PHYSICS_DYNAMIC) removeCorpsesFromIndexArray(index.physicsDynamics, removed);
-  if (unionMask & IDX_M_MOVABLE) removeCorpsesFromIndexArray(index.movables, removed);
-  if (unionMask & IDX_M_SPATIAL_PASSIVE) removeCorpsesFromIndexArray(index.spatialPassive, removed);
-  if (unionMask & IDX_M_RADAR_CONTACT) removeCorpsesFromIndexArray(index.radarContacts, removed);
-  if (unionMask & IDX_M_RADAR_ASTEROID) removeCorpsesFromIndexArray(index.radarAsteroids, removed);
-  if (unionMask & IDX_M_SHIP) removeCorpsesFromIndexArray(index.ships, removed);
-  if (unionMask & IDX_M_DRONE) removeCorpsesFromIndexArray(index.drones, removed);
-  if (unionMask & (IDX_M_SHIP | IDX_M_DRONE)) {
-    index.laneVersions.shipLike = (index.laneVersions.shipLike || 0)
-      + removeCorpsesFromIndexArray(index.shipLike, removed);
-  }
-  if (unionMask & IDX_M_PROJECTILE) {
-    index.laneVersions.projectiles = (index.laneVersions.projectiles || 0)
-      + removeCorpsesFromIndexArray(index.projectiles, removed);
-  }
-  if (unionMask & IDX_M_PICKUP) {
-    index.laneVersions.pickups = (index.laneVersions.pickups || 0)
-      + removeCorpsesFromIndexArray(index.pickups, removed);
-  }
-  if (unionMask & IDX_M_PAYLOAD) {
-    index.laneVersions.payloads = (index.laneVersions.payloads || 0)
-      + removeCorpsesFromIndexArray(index.payloads, removed);
-  }
-  if (unionMask & IDX_M_CONTAINER) removeCorpsesFromIndexArray(index.containers, removed);
-  if (unionMask & IDX_M_STATION) {
-    index.laneVersions.stations = (index.laneVersions.stations || 0)
-      + removeCorpsesFromIndexArray(index.stations, removed);
-    removeCorpsesFromIndexArray(index.dockStations, removed);
-    removeCorpsesFromIndexArray(index.gates, removed);
-  }
-  if (unionMask & IDX_M_ASTEROID) {
-    index.laneVersions.asteroids = (index.laneVersions.asteroids || 0)
-      + removeCorpsesFromIndexArray(index.asteroids, removed);
-  }
-  if (unionMask & IDX_M_FAUNA) {
-    index.laneVersions.fauna = (index.laneVersions.fauna || 0)
-      + removeCorpsesFromIndexArray(index.fauna, removed);
-  }
-  if (unionMask & (IDX_M_ASTEROID | IDX_M_WRECK)) removeCorpsesFromIndexArray(index.mineables, removed);
-  if (unionMask & IDX_M_WRECK) {
-    index.laneVersions.wrecks = (index.laneVersions.wrecks || 0)
-      + removeCorpsesFromIndexArray(index.wrecks, removed);
-  }
-  if (unionMask & IDX_M_FX) removeCorpsesFromIndexArray(index.fx, removed);
-  if (unionMask & IDX_M_MINE) removeCorpsesFromIndexArray(index.mines, removed);
-  if (unionMask & IDX_M_VECTOR_MINE) removeCorpsesFromIndexArray(index.vectorMines, removed);
-  if (unionMask & IDX_M_SNARE) removeCorpsesFromIndexArray(index.snares, removed);
-  if (unionMask & IDX_M_CHARGE) removeCorpsesFromIndexArray(index.charges, removed);
-  if (unionMask & IDX_M_BOMB) {
-    index.laneVersions.bombs = (index.laneVersions.bombs || 0)
-      + removeCorpsesFromIndexArray(index.bombs, removed);
-  }
-  if (unionMask & (IDX_M_STATION | IDX_M_ASTEROID)) removeCorpsesFromIndexArray(index.statics, removed);
-  if (unionMask & (IDX_M_SHIP | IDX_M_DRONE | IDX_M_STATION | IDX_M_MINE | IDX_M_DAMAGEABLE_MISC)) {
-    removeCorpsesFromIndexArray(index.damageables, removed);
-  }
-  if (unionMask & IDX_M_SHIP) {
-    removeCorpsesFromIndexArray(index.aiShips, removed);
-    removeCorpsesFromIndexArray(index.weaponShips, removed);
-  }
+  removePhysicalRows(index, unionMask, removed, removeCorpsesFromIndexArray);
+  removeTypedRows(index, unionMask, removed, removeCorpsesFromIndexArray);
   // Rebind only after the old stations have left the ordered array. A single
   // roster walk repairs all world-record keys vacated by this batch.
   if (departingStations) for (const station of departingStations) releaseStation(index, station);
