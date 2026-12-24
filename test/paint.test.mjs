@@ -53,3 +53,22 @@ test('open space has no floor to paint: the burst hangs instead', async () => {
   assert.equal(paint.root.children.filter((m) => m.visible).length, 1, 'the drops are still in the air');
   paint.dispose();
 });
+
+test('hits, slams and pickups each leave their own paint, and the player\'s own ship never bleeds', async () => {
+  const { createPaintSystem } = await import('../src/render/paint.js');
+  const r = rig(), paint = createPaintSystem(r.scene, { renderer: r.renderer });
+  r.state.entities.set(1, { id: 1, type: 'ship', pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 12, data: {} });
+  paint.bindBus(r.bus, r.state);
+  const deck = { active: true, hallCenter: { x: 0, z: 0 }, floorY: -24, frameOrigin: null };
+  const settle = () => { const was = r.drawn.length; for (let i = 0; i < 200; i++) paint.update(1 / 60, deck); return r.drawn.length - was; };
+  settle();
+  r.heard.get('combat:damage')({ targetId: 1, attackerId: 7, hullDamage: 40, pos: { x: 0, z: 0 } });
+  assert.equal(settle(), 0);
+  r.heard.get('combat:damage')({ targetId: 7, attackerId: 1, hullDamage: 40, pos: { x: 40, z: 0 } });
+  assert.ok(settle() > 0, 'a hit chips paint');
+  r.heard.get('combat:collisionConsequence')({ targetId: 7, pos: { x: 40, z: 0 }, normal: { x: -1, z: 0 }, exchangedMomentum: 8000 });
+  assert.ok(settle() > 0, 'a slam leaves its shape');
+  r.heard.get('haul:grew')({ memberId: 7, x: 40, z: 0, radius: 14 });
+  assert.ok(settle() > 0, 'a pickup marks the deck');
+  paint.dispose();
+});

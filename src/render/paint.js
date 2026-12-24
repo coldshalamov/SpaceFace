@@ -491,6 +491,48 @@ export function createPaintSystem(scene, { renderer = null } = {}) {
     burst(at.x, at.z, aimed ? k.dx : 0, aimed ? k.dz : 0, Math.min(1, speed / 420), Math.max(8, Math.min(70, k.r)), k.ink);
   }
 
+  // A hit chips paint off the ship: a few drops off the struck side, more for a heavier blow. A round full
+  // of guns is held to a few chips a frame.
+  let chips = 0;
+  function onHit(p) {
+    if (!active || !p || chips >= 5) return;
+    const id = p.targetId, hurt = fin(p.hullDamage) + fin(p.armorDamage) * 0.6;
+    if (hurt <= 0 || id === state?.playerId) return;
+    const e = entity(id), at = p.pos || e?.pos;
+    if (!at || !e?.pos || !/ship|drone|freighter|brood/.test(e.type)) return;
+    chips++;
+    const by = entity(p.attackerId ?? p.sourceId)?.pos, ink = canFor(e), hard = Math.min(1, hurt / 60);
+    const dx = by ? e.pos.x - by.x : at.x - e.pos.x, dz = by ? e.pos.z - by.z : at.z - e.pos.z, a = Math.atan2(dz, dx);
+    if (hard > 0.25) draw(TOON.slash, at.x, 14, at.z, 18 + 34 * hard, -a, 0.13, ink);
+    for (let i = 0, n = 2 + Math.round(5 * hard); i < n; i++) {
+      const t = a + spread() * 0.8, v = 60 + rand() * 200;
+      throwGlob(at.x, 6, at.z, Math.cos(t) * v, 40 + rand() * 90, Math.sin(t) * v, 1.3 + rand() * 2 * (0.5 + hard), ink, true);
+    }
+  }
+
+  // Thrown into something solid: it leaves its shape on the floor at the foot of what it hit.
+  function onSlam(p) {
+    if (!active || !p || p.targetId === state?.playerId) return;
+    const e = entity(p.targetId), at = p.pos || e?.pos, blow = Math.min(1, fin(p.exchangedMomentum) / 9000);
+    if (!at || !e || blow < 0.12 || !/ship|drone|freighter|wreck/.test(e.type)) return;
+    const n = p.normal, ink = canFor(e), a = n ? Math.atan2(fin(n.z), fin(n.x)) : rand() * TAU, size = fin(e.radius, 14);
+    draw(TOON.star, at.x, 18, at.z, size * 1.2 + 30 * blow, rand() * TAU, 0.2, ink);
+    put(STAMP.splat, at.x, at.z, size * 1.6 + 14 * blow, size * 1.4 + 12 * blow, rand() * TAU, rand() * 9, 1, ink);
+    for (let i = 0; i < 4 + 8 * blow; i++) {
+      const t = a + spread() * 1.4, v = 60 + rand() * 240 * (0.4 + blow);
+      throwGlob(at.x, 8, at.z, Math.cos(t) * v, 60 + rand() * 120, Math.sin(t) * v, 1.5 + rand() * 3, ink, true);
+    }
+  }
+
+  // Another wreck clangs onto the lump.
+  function onGrew(p) {
+    if (!active || !p) return;
+    const ink = canFor(entity(p.memberId)), r = fin(p.radius, 12);
+    draw(TOON.star, p.x, 20, p.z, r * 1.5 + 12, rand() * TAU, 0.18, ink);
+    for (let i = 0; i < 3; i++) draw(TOON.puff, p.x + spread() * r, 12, p.z + spread() * r, r * 0.6 + 4, rand() * TAU, 0.35, ink);
+    put(STAMP.splat, p.x, p.z, r * 1.5 + 6, r * 1.3 + 6, rand() * TAU, rand() * 9, 0.9, ink);
+  }
+
   function onBurst(p) {
     if (!active || !p) return;
     const x = fin(p.x, p.pos?.x), z = fin(p.z, p.pos?.z), n = fin(p.count, 1);
@@ -516,6 +558,9 @@ export function createPaintSystem(scene, { renderer = null } = {}) {
     const sub = (n, f, o) => { const off = bus.on(n, f, o); if (typeof off === 'function') unsubs.push(off); };
     sub('entity:killed', onKilled, { committedPresentation: true });
     sub('haul:burst', onBurst);
+    sub('haul:grew', onGrew);
+    sub('combat:damage', onHit, { committedPresentation: true });
+    sub('combat:collisionConsequence', onSlam);
     sub('massline:throw', (p) => { const e = entity(p?.payloadId ?? p?.targetId); if (e) trailFor(e.id, canFor(e), now + 2.4, Math.max(6, Math.min(26, fin(e.radius, 12) * 0.8))); });
     sub('tether:released', (p) => { const e = entity(p?.targetId ?? p?.payloadId); if (e) trailFor(e.id, canFor(e), now + 2.2, Math.max(6, Math.min(26, fin(e.radius, 12) * 0.8))); });
     // Between rounds the room wears a little: old paint thins and breaks up under the new.
@@ -578,6 +623,7 @@ export function createPaintSystem(scene, { renderer = null } = {}) {
     if (on !== active) { active = on; root.visible = on; }
     if (deckOn !== floor) { floor = deckOn; deck.visible = deckOn; globMat.uniforms.uG.value = deckOn ? GRAVITY : 0; globMat.uniforms.uDrag.value = deckOn ? 0 : 1.9; globUntil = 0; clear(); }
     if (!on) return;
+    chips = 0;
     now += dt > 0 ? Math.min(dt, 0.1) : 0;
     uNow.value = now;
     const o = ctx.frameOrigin, ox = fin(o?.x), oz = fin(o?.z);
