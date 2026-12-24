@@ -120,6 +120,26 @@ function affectedRows(acc) {
   return rows;
 }
 
+test('two overlapping groups separated by a remote well keep their own ordered bodies', () => {
+  const t = boot();
+  try {
+    const near = spawnBolt(t, { x: 10, z: 0 });
+    const far = spawnBolt(t, { x: 4001, z: 0 });
+    const wall = t.sim.spawn({ type: 'station', pos: { x: 0, z: 0 }, radius: 4, collides: true,
+      physicsBody: { schemaVersion: 1, mass: 500, dynamic: false, anchorRecoil: false }, data: {} });
+    for (const [id, x] of [['a', 0], ['b', 1], ['c', 2000], ['d', 4000], ['e', 4020]]) {
+      plant(t.sys, { id, kind: FIELD_KINDS.WELL, center: { x, z: 0 }, ownerId: t.player.id,
+        sourceId: t.player.id, radius: 120, strength: 80, falloff: 1, maxAffected: 1 });
+    }
+    buildStepSpatialQuery(t.state);
+    directMembership(t);
+    assert.deepEqual(affectedRows(t.sys._fieldStepAccelerator), [
+      { id: near.id, fields: ['a', 'b'] }, { id: far.id, fields: ['d', 'e'] },
+    ]);
+    assert.equal(t.sys._affected.has(wall), false);
+  } finally { t.sim.dispose(); }
+});
+
 test('passive fields keep floor membership without pinning loose bodies as driven', () => {
   const t = boot();
   try {

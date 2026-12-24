@@ -856,6 +856,10 @@ export function createFieldStepAccelerator() {
         if (isRadialSimple ? !(distSq < R2) : !fieldContainsPoint(field, ex, ez)) continue;
       }
       if (isPin) sys._noteFamilyPin(field, e, true);
+      // Welded walls still count for pin reads and material crossing
+      // events. They can never take a force or spend a force slot.
+      if (!fm.isMaterialSelective && e.type === 'station'
+          && e.physicsBody?.dynamic === false && e.physicsBody.anchorRecoil === false) continue;
       // Union rows retain one profile only inside this synchronous gather.
       // Poses, field tests and pin effects stay live for each field.
       let slot = useUnion && unionProfiles[i];
@@ -872,40 +876,50 @@ export function createFieldStepAccelerator() {
     if (outSlots.length > fm.maxAffected) outSlots.sort(compareSlotsByDist);
   }
 
-  // Enclose discs directly. The circumcircle of their bounding box used to
-  // double the query area for coincident fields and reject nearby pairs.
-  // Use current centers, including any movement since prepareFieldMetas.
-  function buildUnionCandidates(state, fieldCount) {
-    if (fieldCount < 2) return false;
-    let x = 0, z = 0, radius = 0, sumEnv2 = 0;
-    for (let i = 0; i < fieldCount; i++) {
-      const fm = fieldMetas[i];
-      const c = fm.field.center;
-      if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.z)) return false;
-      const r = fm.env;
-      sumEnv2 += r * r;
-      const dx = c.x - x, dz = c.z - z;
+  // Grow one consecutive group while its enclosing disc costs no more
+  // area than separate queries. An unrelated distant field ends this group
+  // without breaking the shared gather on either side. Return the first
+  // unused index, or start for a single-field query.
+  function gatherOverlap(state, start, count) {
+    // Sorting mixed ids uses numeric comparisons within numbers and lexical
+    // comparisons otherwise. Preserve the original whole-pass candidate set.
+    const whole = state.entityIndex?._numericSpatialIds !== true;
+    if (whole) start = 0;
+    if (start + 1 >= count) return -1;
+    const first = fieldMetas[start], center = first.field.center;
+    if (!center || !Number.isFinite(center.x) || !Number.isFinite(center.z)) return whole ? -1 : start;
+    let x = center.x, z = center.z, radius = first.env, area = radius * radius;
+    let end = start + 1;
+    for (; end < count; end++) {
+      const fm = fieldMetas[end], c = fm.field.center;
+      if (!c || !Number.isFinite(c.x) || !Number.isFinite(c.z)) {
+        if (whole) return -1;
+        break;
+      }
+      const r = fm.env, dx = c.x - x, dz = c.z - z;
+      area += r * r;
       const distance = Math.hypot(dx, dz);
       if (distance + r <= radius) continue;
-      if (i === 0 || distance + radius <= r) {
+      if (distance + radius <= r) {
         x = c.x;
         z = c.z;
         radius = r;
       } else {
         const next = (distance + radius + r) / 2;
+        if (!whole && !(next * next <= area)) break;
         const shift = (next - radius) / distance;
         x += dx * shift;
         z += dz * shift;
         radius = next;
       }
     }
-    if (!(radius * radius <= sumEnv2)) return false;
+    if (whole && !(radius * radius <= area)) return -1;
+    if (end === start + 1) return start;
     unionCenterScratch.x = x;
     unionCenterScratch.z = z;
-    // Widen only the broadphase. The live per-field envelope stays exact.
-    const unionRadius = radius * (1 + 1e-9) + 1e-9;
-    queryFieldBodies(state, unionCenterScratch, unionRadius, unionSlots);
-    return true;
+    // Only the broadphase widens. Field boundaries use live exact tests.
+    queryFieldBodies(state, unionCenterScratch, radius * (1 + 1e-9) + 1e-9, unionSlots);
+    return end;
   }
 
   function runMembershipPass(sys, state, rt, _fieldsList, metaSummary, affectedIds, hasAnyCombo, ph, phOn, phT, constrainedIds, heldHaulId = null) {
@@ -914,23 +928,21 @@ export function createFieldStepAccelerator() {
     const hasCompactRocks = !!(af && Array.isArray(af.rocks) && af.rocks.length > 0);
     let queries = 0;
     {
-      // Overlapping fields share one union broadphase query; compact-rock
-      // delegate fields keep their exact interleaved gather (a delegate
-      // between raw fields invalidates the union snapshot, since promotion
-      // spawns are visible to later per-field queries). Widely separated
-      // fields keep per-field queries. Admits stay in field order either way.
-      let unionUsable = null;
+      let end = 0;
       for (let i = 0; i < fieldCount; i++) {
         const fm = fieldMetas[i];
         const field = fm.field;
         queries++;
         if (hasCompactRocks && hasCompactRockInField(state, fm)) {
+          // A promotion can spawn bodies for the very next field.
           gatherDelegateField(sys, state, fm, perFieldSlots);
-          unionProfiles.length = 0;
-          unionUsable = null;
+          end = 0;
         } else {
-          unionUsable ??= buildUnionCandidates(state, fieldCount);
-          gatherFieldCandidates(sys, state, fm, unionUsable, perFieldSlots);
+          if (end >= 0 && i >= end) {
+            unionProfiles.length = 0;
+            end = gatherOverlap(state, i, fieldCount);
+          }
+          gatherFieldCandidates(sys, state, fm, i < end, perFieldSlots);
         }
         let fieldAffected = 0;
         const maxAffected = fm.maxAffected;
