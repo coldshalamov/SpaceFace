@@ -75,9 +75,11 @@ import { dressingStaticLayerFor } from '../world/solidDressing.js';
 import { getDressingRow } from '../world/dressingTable.js';
 import { flyProjectiles, projectileStoreFor, projectileStoreOf, projectileRadius, projectileDamage, stampHitBolt } from './projectileFlight.js';
 import { preloadLaneCore } from './crowdCore/loader.js';
+import { observeAppliedImpulse } from '../combat/stuntEvidence.js';
 const projectileFlightDefaults = {
   steps: 1, substeps: 6, h: 0, ox: 0, oz: 0, fly: null, store: null,
   consumeCommand: consumePhysicsCommand,
+  observeImpulse: observeAppliedImpulse,
   consumeContinuation: consumeProjectileContinuation,
   massOf(e) { const spec = resolvePhysicsBodySpec(e); return spec && spec.mass > 0 ? spec.mass : 1; },
 };
@@ -2205,7 +2207,18 @@ function createDeferredSg02CombatPhysicsPort(host) {
   return Object.freeze({
     applyImpulse(input) {
       const runtime = owner();
-      return runtime ? runtime.applyImpulse(input) : false;
+      if (!runtime) return false;
+      // A bolt has no Rapier handle. Deliver combat pushes through the same
+      // command queue as field impulses, before its next swept flight segment.
+      const target = host.state?.entities?.get(input?.entityId);
+      if (target?.type === 'projectile') {
+        const impulse = input.impulse;
+        if (!target.alive || target.physicsBody === false || !target.vel
+          || !(finiteOrZero(impulse?.x) || finiteOrZero(impulse?.z))) return false;
+        return queuePhysicsImpulse(target, impulse, input.kind || !input.reason
+          ? input : { ...input, kind: input.reason });
+      }
+      return runtime.applyImpulse(input);
     },
     settlePassiveBody(input) {
       const runtime = owner();

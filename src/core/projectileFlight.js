@@ -386,18 +386,24 @@ export function flyProjectiles(list, ctx) {
       }
     }
     const command = ctx.consumeCommand(e);
-    if (command && command.impulses && command.impulses.length) {
-      const invMass = fr(1 / fr(ctx.massOf(e)));
-      for (const impulse of command.impulses) {
-        store.vx[slot] = fr(store.vx[slot] + fr(fr(+impulse.x || 0) * invMass));
-        store.vz[slot] = fr(store.vz[slot] + fr(fr(+impulse.z || 0) * invMass));
-      }
-    }
     const cont = ctx.consumeContinuation(e);
     if (cont) {
       store.x[slot] = fr(lx); store.z[slot] = fr(lz);
       store.vx[slot] = fr(+cont.velocity.x || 0); store.vz[slot] = fr(+cont.velocity.z || 0);
       store.rot[slot] = quantizedYaw(wrapAngle(cont.yaw));
+    } else if (command?.impulses?.length) {
+      // A continuation supersedes queued pushes. Only credit a redirect that
+      // reached the actual f32 flight columns before collision resolution.
+      const invMass = fr(1 / fr(ctx.massOf(e)));
+      for (const impulse of command.impulses) {
+        const x = store.vx[slot], z = store.vz[slot];
+        store.vx[slot] = fr(x + fr(fr(+impulse.x || 0) * invMass));
+        store.vz[slot] = fr(z + fr(fr(+impulse.z || 0) * invMass));
+        if (e.data?.stuntProjectile && ctx.observeImpulse) {
+          ctx.observeImpulse(e, { x, z }, { x: store.vx[slot], z: store.vz[slot] },
+            impulse.provenance, impulse.tick ?? ctx.state.tick, impulse.kind, ctx.state);
+        }
+      }
     }
   };
   const lane = Array.isArray(list) ? list : null;
