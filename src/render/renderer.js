@@ -144,7 +144,7 @@ const _liveViewProjView = typeof THREE !== 'undefined' ? new THREE.Matrix4() : n
 
 import { createSpaceBackground } from './spaceBackground.js';
 import { prepareOpeningSkyFields } from './openingSkyPrepare.js';
-import { createFlightPlaneProjection } from './flightPlaneProjection.js';
+import { rendererCoordinates } from './rendererCoordinates.js';
 import * as parallaxLayers from './parallaxLayers.js';
 import * as farPlaneLife from './farPlaneLife.js';
 import {
@@ -442,7 +442,6 @@ import { releaseFoundryBodyTint } from './arenaSets/foundrySet.js';
 import { joinStandInBatch, leaveStandInBatch, syncStandInBatches } from './standInBatch.js';
 import { arenaStageRunForEntry } from './arenaSets/arenaStageSet.js';
 import { tickLampBus } from './lampBus.js';
-import { SHIPS } from '../data/ships.js';
 import { WEAPONS } from '../data/weapons.js';
 import { SWARM_RULESET } from '../data/swarmMode.js';
 import {
@@ -935,34 +934,6 @@ export async function driveCompileShadowDepthPipelines(depthOpts, yieldStep) {
 // publishes it instead of slicing an array that holds nothing.
 const EMPTY_ON_GLASS_PENDING_IDS = Object.freeze([]);
 const _cullLocalXZ = { x: 0, z: 0 };
-const _w2sLocalXZ = { x: 0, z: 0 };
-// worldToScreen camera-space scratch: one Vector3, reused per call, never retained.
-const _w2sCamSpace = new THREE.Vector3();
-const _rayGlobalXZ = { x: 0, z: 0 };
-const _rayLocalXZ = { x: 0, z: 0 };
-
-function writePlaneXZ(out, x, z) {
-  if (out && typeof out === 'object') {
-    out.x = x;
-    out.z = z;
-    return out;
-  }
-  return { x, z };
-}
-
-function writeScreenProjection(out, x, y, onScreen, behind = false) {
-  if (out && typeof out === 'object') {
-    out.x = x;
-    out.y = y;
-    out.onScreen = onScreen;
-    // Behind the camera the w<0 perspective divide MIRRORS x/y — consumers deriving an edge
-    // direction from the raw signs land on the opposite screen edge without this flag.
-    out.behind = behind;
-    return out;
-  }
-  return { x, y, onScreen, behind };
-}
-const _socketGlobalXZ = { x: 0, z: 0 };
 const _worldSiteA11y = { reducedMotion: false, reducedFlash: false };
 // syncEntityViews per-entity option scratches. Every callee reads the fields synchronously and
 // none retains the object. All fields a callee can
@@ -1151,8 +1122,6 @@ function describeOpeningInstancedPbrLeaves(scene, plan) {
   return rows.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-const SHIP_BY_ID = new Map(SHIPS.map((ship) => [ship.id, ship]));
-
 export { arenaSectorForEntry };
 
 const SECTOR_PALETTE_LERP_SECONDS = 1.5;
@@ -1206,10 +1175,6 @@ function isDebugRuntime() {
 }
 const SF_DEBUG = isDebugRuntime();
 
-const SOCKET_WORLD_POS = new THREE.Vector3();
-const SOCKET_WORLD_QUAT = new THREE.Quaternion();
-const SOCKET_WORLD_SCALE = new THREE.Vector3();
-const SOCKET_FORWARD = new THREE.Vector3();
 const RUNTIME_MESH_BUILD_BUDGET = 8;
 // detectGpu's INTEGRATED_RE misses two real-world shapes that then classify as 'discrete':
 // AMD's integrated branding ("AMD Radeon(TM) Graphics" — the (TM) suffix is AMD's iGPU
@@ -5972,8 +5937,6 @@ export function prepareActiveShadowCamera(renderer, keyLight, receiverCount) {
   shadow.updateMatrices(keyLight);
   return shadow.camera || null;
 }
-const projectFlightPlane = createFlightPlaneProjection();
-const _pt = new THREE.Vector3();
 const _drawSize = new THREE.Vector2();
 const _logicalDrawSize = new THREE.Vector2();
 const _displayRect = new THREE.Vector4();
@@ -23786,192 +23749,7 @@ export const render = {
     shadowPolicyRootOf,
   }),
 
-  // Projection reads camera.matrixWorldInverse, and THREE.Camera#updateMatrixWorld rebuilds that
-  // inverse (a decompose plus a 4x4 invert) on EVERY call, dirty or not. The chase camera is posed
-  // once per frame by cam.follow() in prepareFrame, yet the flight HUD projects ~7 points per frame
-  // (selected-target marker, reticle centre + edge, the lead-pip pair, the projected-stop pair, the
-  // waypoint marker) and every one of them redid the inverse for a camera that had not moved.
-  //
-  // The guard deliberately does NOT hang off a frame-lifecycle flag: worldToScreen is exposed through
-  // ctx.helpers and is also called from input paths outside the render frame, where a "already
-  // refreshed this frame" flag can go stale and silently project against a wrong camera. Instead it is
-  // self-validating — cache the decomposed transform and refresh only when it demonstrably differs.
-  // Ten float compares replace the compose + inverse.
-  //
-  // COVERED: camera translation/rotation/scale (cam.follow, shake, reprojectFrame), a swapped camera
-  // object, reparenting (parent identity — a new parent changes matrixWorld with the local transform
-  // untouched, and Object3D#add does not flag the child), THREE's own dirty flag (updateMatrix /
-  // applyMatrix4 / add / attach / remove), the r184 `pivot` offset (composes into `matrix` without
-  // touching position/quaternion/scale), and hand-driven matrix modes — matrixAutoUpdate:false or
-  // matrixWorldAutoUpdate:false both fall back to the unconditional refresh this replaced, so those
-  // paths behave exactly as before. NaN coordinates fail every compare and therefore force a refresh.
-  //
-  // NEEDS NOTHING HERE: projectionMatrix is not part of matrixWorldInverse. Vector3#project reads it
-  // live, updateMatrixWorld never writes it, and every FOV/near mutation site already calls
-  // updateProjectionMatrix() — so an FOV slider or a resize is handled upstream, not by this guard.
-  //
-  // NOT COVERED, AND WAS NOT BEFORE: a moving ANCESTOR of the camera. updateMatrixWorld() walks down
-  // to children and never up to parents, so the previous unconditional call was equally blind to it.
-  //
-  // ONE DELIBERATE BEHAVIOR CHANGE: the old unconditional call also recomposed cam.matrix from P/Q/S
-  // every projection, clobbering a hand-written cam.matrix; on a cache hit that write now survives.
-  // Nothing writes cam.matrix directly (camera.js/cameraDirector.js/feel.js drive the camera only via
-  // position/lookAt), and renderer.render() recomposes it from P/Q/S each frame anyway, so this cannot
-  // change any projection here.
-  _syncProjectionCamera() {
-    const cam = this.cam && this.cam.obj;
-    if (!cam || !cam.position || !cam.quaternion || !cam.scale) return null;
-    const pos = cam.position;
-    const quat = cam.quaternion;
-    const scale = cam.scale;
-    const cache = this._w2sCamCache;
-    if (
-      cache
-      && cache.cam === cam
-      && cache.parent === cam.parent
-      && cam.matrixWorldNeedsUpdate === false
-      && cam.matrixAutoUpdate !== false
-      && cam.matrixWorldAutoUpdate !== false
-      && (cam.pivot === null || cam.pivot === undefined)
-      && cache.px === pos.x && cache.py === pos.y && cache.pz === pos.z
-      && cache.qx === quat.x && cache.qy === quat.y && cache.qz === quat.z && cache.qw === quat.w
-      && cache.sx === scale.x && cache.sy === scale.y && cache.sz === scale.z
-    ) return cam;
-    cam.updateMatrixWorld();
-    const next = cache || (this._w2sCamCache = {
-      cam: null, parent: null,
-      px: 0, py: 0, pz: 0,
-      qx: 0, qy: 0, qz: 0, qw: 0,
-      sx: 0, sy: 0, sz: 0,
-    });
-    next.cam = cam;
-    next.parent = cam.parent;
-    next.px = pos.x; next.py = pos.y; next.pz = pos.z;
-    next.qx = quat.x; next.qy = quat.y; next.qz = quat.z; next.qw = quat.w;
-    next.sx = scale.x; next.sy = scale.y; next.sz = scale.z;
-    return cam;
-  },
-
-  // Accepts authoritative galactic-global XZ (and optional y); projects the frame-local point.
-  // `out` is optional: hot per-frame callers may pass a reused { x, y, onScreen } record to avoid the
-  // allocation; it is written in place and returned. Omitting it allocates, exactly as before.
-  worldToScreen(v, out) {
-    const cam = this._syncProjectionCamera();
-    if (!cam) return writeScreenProjection(out, 0, 0, false);
-    if (!v || !Number.isFinite(Number(v.x)) || !Number.isFinite(Number(v.z))) {
-      return writeScreenProjection(out, 0, 0, false);
-    }
-    const membrane = this._frameMembrane;
-    const local = membrane
-      ? membrane.toLocal(v, _w2sLocalXZ)
-      : { x: v.x, z: v.z };
-    const yWorld = Number.isFinite(v.y) ? v.y : 0;
-    _pt.set(local.x, yWorld, local.z);
-    // Camera-space depth decides "behind" BEFORE the perspective divide mirrors the coordinates.
-    _w2sCamSpace.copy(_pt).applyMatrix4(cam.matrixWorldInverse);
-    const behind = _w2sCamSpace.z > 0;
-    _pt.project(cam);
-    if (!Number.isFinite(_pt.x) || !Number.isFinite(_pt.y) || !Number.isFinite(_pt.z)) {
-      return writeScreenProjection(out, 0, 0, false, behind);
-    }
-    const { width, height } = this._projectionViewport || this._syncProjectionViewport();
-    const x = (_pt.x * 0.5 + 0.5) * width;
-    const y = (-_pt.y * 0.5 + 0.5) * height;
-    const onScreen = !behind && _pt.z < 1 && Math.abs(_pt.x) <= 1 && Math.abs(_pt.y) <= 1;
-    return writeScreenProjection(out, x, y, onScreen, behind);
-  },
-
-  // Plane pick returns authoritative galactic-global XZ (input systems keep global aimWorld).
-  // `out` is an optional caller-owned {x,z} scratch; results are consumed synchronously so a
-  // retained object is safe (membrane path already returns the shared _rayGlobalXZ scratch).
-  raycastToPlane(ndc, out) {
-    const cam = this._syncProjectionCamera();
-    const hit = projectFlightPlane(cam, ndc, null, _rayLocalXZ);
-    if (!hit) return writePlaneXZ(out, 0, 0);
-    const membrane = this._frameMembrane;
-    if (!membrane) return writePlaneXZ(out, hit.x, hit.z);
-    const g = membrane.toGlobal(hit, _rayGlobalXZ);
-    return out ? writePlaneXZ(out, g.x, g.z) : g;
-  },
-
-  // Unit screen axes flattened onto flight's XZ plane. The real camera yaw carries the
-  // transition and turn lag; the ship nose alone would jump controls ahead of the picture.
-  screenToWorldDirection(axes, out) {
-    const cam = this._syncProjectionCamera();
-    if (!cam || !axes || !Number.isFinite(axes.x) || !Number.isFinite(axes.y)) return null;
-    const m = cam.matrixWorld.elements;
-    const length = Math.hypot(m[8], m[10]);
-    if (length < 1e-8) return null;
-    const forwardX = -m[8] / length, forwardZ = -m[10] / length;
-    return writePlaneXZ(out, -forwardZ * axes.x + forwardX * axes.y,
-      forwardX * axes.x + forwardZ * axes.y);
-  },
-
-  // World XZ of a named attachment socket on an entity's mesh, or null if the entity has no mesh or no
-  // such socket. Used by VFX to originate weapon/mining/engine effects from authored hardware (spec
-  // §9.9) instead of the entity center. Failure returns null so callers fall back to the payload origin.
-  socketWorldPos(entityId, socketName) {
-    const pose = this.socketWorldPose(entityId, socketName);
-    return pose ? { x: pose.x, z: pose.z } : null;
-  },
-
-  // Authored composition metadata for VFX profile resolution (engine/weapon part IDs, ship def).
-  entityMeshMeta(entityId) {
-    const m = this._meshes.get(entityId);
-    const e = this.state.entities && this.state.entities.get(entityId);
-    if (!m && !e) return null;
-    const ud = (m && m.userData) || {};
-    const contract = ud.authoredRenderContract || ud.renderContract || null;
-    const slots = ud.authoredSlots || (contract && contract.authoredSlots) || null;
-    const shipDef = e && e.data && e.data.defId ? SHIP_BY_ID.get(e.data.defId) : null;
-    return {
-      slots,
-      defId: e && e.data && e.data.defId || null,
-      driveId: shipDef && shipDef.driveId || null,
-      factionId: e && (e.factionId || (e.data && e.data.factionId)) || null,
-      authoredState: ud.authoredAssetState || null,
-    };
-  },
-
-  socketWorldPose(entityId, socketName) {
-    const m = this._meshes.get(entityId);
-    if (!m) return null;
-    let cache = m.userData.__socketCache;
-    if (!cache) cache = m.userData.__socketCache = new Map();
-    let socket = cache.get(socketName);
-    if (socket === undefined) {
-      socket = null;
-      m.traverse((o) => { if (!socket && o.userData && o.userData.spacefaceSocket && o.name === socketName) socket = o; });
-      cache.set(socketName, socket);
-    }
-    if (!socket) return null;
-    socket.updateWorldMatrix(true, false);
-    socket.matrixWorld.decompose(SOCKET_WORLD_POS, SOCKET_WORLD_QUAT, SOCKET_WORLD_SCALE);
-    const authoredForward = socket.userData && socket.userData.forward || [1, 0, 0];
-    const authoredForwardX = Array.isArray(authoredForward) ? authoredForward[0] : authoredForward.x;
-    const authoredForwardY = Array.isArray(authoredForward) ? authoredForward[1] : authoredForward.y;
-    const authoredForwardZ = Array.isArray(authoredForward) ? authoredForward[2] : authoredForward.z;
-    SOCKET_FORWARD.set(
-      Number.isFinite(authoredForwardX) ? authoredForwardX : 1,
-      Number.isFinite(authoredForwardY) ? authoredForwardY : 0,
-      Number.isFinite(authoredForwardZ) ? authoredForwardZ : 0,
-    );
-    if (SOCKET_FORWARD.lengthSq() < 1e-8) SOCKET_FORWARD.set(1, 0, 0);
-    SOCKET_FORWARD.normalize().applyQuaternion(SOCKET_WORLD_QUAT).normalize();
-    // Mesh matrix is frame-local; external helpers speak galactic-global XZ.
-    const membrane = this._frameMembrane;
-    const globalXZ = membrane
-      ? membrane.toGlobal({ x: SOCKET_WORLD_POS.x, z: SOCKET_WORLD_POS.z }, _socketGlobalXZ)
-      : { x: SOCKET_WORLD_POS.x, z: SOCKET_WORLD_POS.z };
-    return {
-      x: globalXZ.x,
-      y: SOCKET_WORLD_POS.y,
-      z: globalXZ.z,
-      forwardX: SOCKET_FORWARD.x,
-      forwardY: SOCKET_FORWARD.y,
-      forwardZ: SOCKET_FORWARD.z,
-    };
-  },
+  ...rendererCoordinates,
 
   _getPostDiagnostics() {
     const activePath = this._lastRenderPath || 'renderGraph';
@@ -24497,16 +24275,6 @@ export const render = {
     });
     this._orientationResizePending = pending;
     return false;
-  },
-
-  // The live CSS box of the canvas, read on resize edges only. Standalone
-  // projectors may use it before init. Never read the host per point.
-  _syncProjectionViewport() {
-    const box = this._projectionViewport || (this._projectionViewport = { width: 0, height: 0 });
-    const width = globalThis.window?.innerWidth, height = globalThis.window?.innerHeight;
-    // A minimised window reports zero. Keep the last real box.
-    if (width > 0 && height > 0) { box.width = width; box.height = height; }
-    return box;
   },
 
   _worldGraphOptions(sectorPost = this._sectorPost) {
