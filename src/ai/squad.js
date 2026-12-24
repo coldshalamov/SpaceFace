@@ -8,6 +8,8 @@ import {
   distance2,
   hashUnit,
   saturate,
+  compareIdKeys,
+  resultFreezer,
   stableId,
   wrapAngle,
 } from './contracts.js';
@@ -36,7 +38,7 @@ export class SquadCommander {
     this.seed = seed >>> 0;
     this.trace = trace;
     this.config = Object.freeze({ ...DEFAULTS, ...config });
-    this.freeze = config.freezeResults === false ? identity : Object.freeze;
+    this.freeze = resultFreezer(config.freezeResults);
     this.squads = new Map();
     // Survives unregisterSquad. A roster rebuild drops the squad object and
     // would otherwise accept the next body that reuses the leader id.
@@ -369,7 +371,7 @@ export class SquadCommander {
       return squad ? freezeSquad(squad) : null;
     }
     const out = {};
-    for (const id of [...this.squads.keys()].sort(idSort)) out[String(id)] = freezeSquad(this.squads.get(id));
+    for (const id of [...this.squads.keys()].sort(compareIdKeys)) out[String(id)] = freezeSquad(this.squads.get(id));
     return Object.freeze(out);
   }
 }
@@ -637,7 +639,7 @@ function prepareSeats(squad) {
   // Preserve the normal role/id order within each disable priority group.
   const gunners = members.filter(m => assignmentRoleRank(roles.get(m.id)) < 3);
   gunners.sort((a, b) => assignmentRoleRank(roles.get(a.id)) - assignmentRoleRank(roles.get(b.id))
-    || stableId(a.id).localeCompare(stableId(b.id)));
+    || compareIdKeys(a.id, b.id));
   const disablersFirst = gunners.slice().sort((a, b) =>
     Number(b.capabilities.includes('disable')) - Number(a.capabilities.includes('disable')));
   let capabilities = 0;
@@ -724,7 +726,7 @@ function allocateCombatTargets(squad, tactic, focus, targetSwitchMargin = 0.08) 
       const softDelta = softnessRank(a) - softnessRank(b);
       if (softDelta !== 0) return softDelta;
     }
-    return b.priority - a.priority || stableId(a.id).localeCompare(stableId(b.id));
+    return b.priority - a.priority || compareIdKeys(a.id, b.id);
   });
 
   const assignments = squad.targetAssignmentsScratch;
@@ -1107,12 +1109,4 @@ function freezeSquad(squad) {
 function slewAngle(current, target, maxStep) {
   const delta = wrapAngle(target - current);
   return wrapAngle(current + clamp(delta, -maxStep, maxStep));
-}
-
-function idSort(a, b) {
-  return stableId(a).localeCompare(stableId(b));
-}
-
-function identity(value) {
-  return value;
 }

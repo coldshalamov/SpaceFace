@@ -1,4 +1,4 @@
-import { ContactKind, TraceLayer, distance2, normalizeSensorFrame, saturate, stableId } from './contracts.js';
+import { ContactKind, TraceLayer, distance2, normalizeSensorFrame, saturate, stableId, resultFreezer } from './contracts.js';
 
 // Reports, squad orders and doctrines all ask for ships, tethers and objectives.
 // Publish that ordered view alongside a live snapshot. Copies, restored or
@@ -52,7 +52,7 @@ export class PerceptionMemory {
     this.memoryTicks = memoryTicks;
     this.confidenceFloor = confidenceFloor;
     this.trace = trace;
-    this.freeze = freezeResults === false ? identity : Object.freeze;
+    this.freeze = resultFreezer(freezeResults);
     this.freezeResults = this.freeze === Object.freeze;
     this.byEntity = new Map();
     this.seenScratch = new Set();
@@ -406,8 +406,4 @@ export function suppressDefeatedLock(contacts, lineage) {
 function idSort(a, b) {
   const ak = stableId(a), bk = stableId(b);
   return ak < bk ? -1 : (ak > bk ? 1 : 0);
-}
-
-function identity(value) {
-  return value;
 }

@@ -1,4 +1,8 @@
 import {
+  ActivityKind,
+  RulesOfEngagement,
+  normalizeActivityKind,
+  normalizeRoe,
   ManeuverKind,
   ObjectiveKind,
   distance2,
@@ -8,29 +12,8 @@ import {
   stableId,
 } from './contracts.js';
 
-export const ActivityKind = Object.freeze({
-  LOITER: 'loiter',
-  PATROL_ROUTE: 'patrol_route',
-  TRANSIT: 'transit',
-  SCAN_APPROACH: 'scan_approach',
-  HAIL_HOLD: 'hail_hold',
-  ATTACK_RUN: 'attack_run',
-  REPOSITION: 'reposition',
-  SCREEN: 'screen',
-  DISENGAGE: 'disengage',
-  RETURN_TO_ANCHOR: 'return_to_anchor',
-  FLEE: 'flee',
-});
+export { ActivityKind, RulesOfEngagement, normalizeRoe };
 
-export const RulesOfEngagement = Object.freeze({
-  HOLD_FIRE: 'hold_fire',
-  DEFENSIVE: 'defensive',
-  LAWFUL_WANTED_ONLY: 'lawful_wanted_only',
-  WEAPONS_FREE: 'weapons_free',
-});
-
-const ACTIVITY_VALUES = new Set(Object.values(ActivityKind));
-const ROE_VALUES = new Set(Object.values(RulesOfEngagement));
 const OFFENSIVE_ACTIVITY_VALUES = new Set([
   ActivityKind.ATTACK_RUN,
   ActivityKind.REPOSITION,
@@ -69,7 +52,7 @@ export function normalizeActivity(value, fallback = null) {
     && cached.encounterId === src.encounterId) {
     return cached.out;
   }
-  const kind = ACTIVITY_VALUES.has(String(src.kind)) ? String(src.kind) : ActivityKind.LOITER;
+  const kind = normalizeActivityKind(src.kind);
   const activity = Object.freeze({
     kind,
     reason: String(src.reason || kind),
@@ -156,11 +139,6 @@ export function authoritativeAssignmentTargetId(activity) {
   if (!activity || typeof activity !== 'object') return null;
   if (activity.kind !== ActivityKind.ATTACK_RUN || activity.targetId == null) return null;
   return isAuthoritativeAssignmentReason(activity.reason) ? activity.targetId : null;
-}
-
-export function normalizeRoe(value, fallback = RulesOfEngagement.WEAPONS_FREE) {
-  const text = String(value || fallback);
-  return ROE_VALUES.has(text) ? text : fallback;
 }
 
 export function activityForEncounterSpawn(live, ship = {}, options = {}) {

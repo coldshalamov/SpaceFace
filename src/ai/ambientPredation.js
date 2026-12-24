@@ -35,7 +35,7 @@ import {
   setEntityDoctrine,
 } from './doctrine.js';
 import { normalizeCombatDoctrineId } from './combatDoctrine.js';
-import { stableId } from './contracts.js';
+import { compareEntityIds } from './contracts.js';
 import {
   AMBIENT_OBJECTIVE_KIND,
   AMBIENT_PREDATION_MOTIVE,
@@ -315,7 +315,7 @@ function tickAmbientRecovery(state, raider, victim, objective, raidId, now, tick
   for (const pod of inFlight) {
     const d2 = separated2(raider.pos, pod.pos);
     if (nearest === null || d2 < nearestD2
-      || (d2 === nearestD2 && compareStableIds(pod.id, nearest.id) < 0)) {
+      || (d2 === nearestD2 && compareEntityIds(pod.id, nearest.id) < 0)) {
       nearest = pod;
       nearestD2 = d2;
     }
@@ -886,8 +886,8 @@ export function evaluateAmbientPairing(state, ambient, ctx = {}) {
     const worth = manifestWorth(victim.data.cargoManifest);
     const toughness = Math.max(0, Number(victim.hull) || 0) + 0.5 * Math.max(0, Number(victim.shield) || 0);
     return { victim, score: worth.value + worth.qty * 10 - toughness * 0.25 };
-  }).sort((a, b) => (b.score - a.score) || compareStableIds(a.victim.id, b.victim.id));
-  raiders.sort((a, b) => compareStableIds(a.id, b.id));
+  }).sort((a, b) => (b.score - a.score) || compareEntityIds(a.victim.id, b.victim.id));
+  raiders.sort((a, b) => compareEntityIds(a.id, b.id));
 
   const pairRadius2 = AMBIENT_PREDATION.pairRadiusWu * AMBIENT_PREDATION.pairRadiusWu;
   const bound = [];
@@ -900,7 +900,7 @@ export function evaluateAmbientPairing(state, ambient, ctx = {}) {
       if (usedRaiders.has(raider.id)) continue;
       const d2 = separated2(raider.pos, victim.pos);
       if (d2 > pairRadius2) continue;
-      if (best == null || d2 < bestD2 || (d2 === bestD2 && compareStableIds(raider.id, best.id) < 0)) {
+      if (best == null || d2 < bestD2 || (d2 === bestD2 && compareEntityIds(raider.id, best.id) < 0)) {
         best = raider;
         bestD2 = d2;
       }
@@ -1145,7 +1145,7 @@ function spilledPodIdsFor(state, victim) {
     if (data.ownerId === victim.id || entity.ownerId === victim.id) out.push(entity.id);
     if (out.length >= AMBIENT_PREDATION.securedCargoCap * 2) break;
   }
-  out.sort(compareStableIds);
+  out.sort(compareEntityIds);
   return out;
 }
 
@@ -1249,13 +1249,6 @@ function separated2(a, b) {
   const dx = a.x - b.x;
   const dz = a.z - b.z;
   return dx * dx + dz * dz;
-}
-
-function compareStableIds(a, b) {
-  const an = Number(a);
-  const bn = Number(b);
-  if (Number.isFinite(an) && Number.isFinite(bn) && an !== bn) return an - bn;
-  return stableId(a).localeCompare(stableId(b));
 }
 
 function emit(ctx, name, payload) {

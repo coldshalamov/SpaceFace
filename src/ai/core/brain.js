@@ -27,7 +27,7 @@
 //
 // Planning only: motion leaves as normalized thruster requests through the maneuver port.
 
-import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit, TraceLayer, assertAIPorts, stableId } from '../contracts.js';
+import { AI_CONTRACT_VERSION, ManeuverKind, wrapAngle, hashUnit, TraceLayer, assertAIPorts, stableId, resultFreezer } from '../contracts.js';
 import { createCsrGrid } from '../../core/csrGrid.js';
 import { queryStepObstacles, stepSpatialCellSize } from '../../core/spatialQuery.js';
 import { SIM_DT } from '../../core/clock.js';
@@ -779,7 +779,7 @@ export class AICoreBrain {
       phaseStart = nowNs();
     }
 
-    const freeze = this.freezeResults ? Object.freeze : identity;
+    const freeze = resultFreezer(this.freezeResults);
     if (this.lastDirectorResult == null || this._ownerDue(tick, this.lastDirectorTick, 1)) {
       const reports = this.pilotReports;
       reports.length = 0;
@@ -2644,7 +2644,7 @@ function steeringRadius(b) {
 function normalizeRoster(value, freezeResults = true) {
   if (!Array.isArray(value)) throw new TypeError('ports.roster.listSquads() must return an array');
   if (value[NORMALIZED_ROSTER_FLAG] === true) return value;
-  const freeze = freezeResults ? Object.freeze : identity;
+  const freeze = resultFreezer(freezeResults);
   const squads = value.map((squad, squadIndex) => {
     if (!squad || squad.id == null) throw new TypeError(`squad ${squadIndex} requires id`);
     if (!Array.isArray(squad.members) || squad.members.length === 0) throw new TypeError(`squad ${squad.id} requires members`);
@@ -2684,10 +2684,6 @@ function normalizeRoster(value, freezeResults = true) {
 
 function finitePositive(value, fallback) {
   return Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-function identity(value) {
-  return value;
 }
 
 function sortRosterRows(rows, decisions = false, keys = null) {

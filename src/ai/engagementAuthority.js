@@ -17,7 +17,7 @@ import {
 } from '../data/sectorCoordinates.js';
 import { isPlayerWanted } from '../systems/heat.js';
 import { isHostileToPlayer } from '../systems/scannerReadModel.js';
-import { ObjectiveKind, distance2, stableId } from './contracts.js';
+import { ObjectiveKind, distance2, compareEntityIds } from './contracts.js';
 import { resolveCapitalOpening } from '../combat/subsystems.js';
 import { playerTetherLink } from '../combat/attachments.js';
 
@@ -782,7 +782,7 @@ function reconcileOwnership(state, runtime) {
     }
     ids.push(actorId);
   }
-  for (const ids of candidatesByTarget.values()) ids.sort(compareStableIds);
+  for (const ids of candidatesByTarget.values()) ids.sort(compareEntityIds);
 
   // Deleting the entry currently being visited is safe for a Map iterator: it advances to the
   // next surviving entry, and no entry is added during this pass, so no key clone is needed.
@@ -922,7 +922,7 @@ function entityById(state, id) {
 
 function ownershipSnapshot(runtime) {
   const rows = [...runtime.byTarget.entries()]
-    .sort((a, b) => compareStableIds(a[0], b[0]))
+    .sort((a, b) => compareEntityIds(a[0], b[0]))
     .map(([targetId, value]) => ownershipTargetSnapshot(targetId, value));
   return Object.freeze(rows);
 }
@@ -934,13 +934,6 @@ function ownershipTargetSnapshot(targetId, value) {
     owners: Object.freeze(value.owners.slice()),
     waiting: Object.freeze(value.waiting.slice()),
   });
-}
-
-function compareStableIds(a, b) {
-  const an = Number(a);
-  const bn = Number(b);
-  if (Number.isFinite(an) && Number.isFinite(bn) && an !== bn) return an - bn;
-  return stableId(a).localeCompare(stableId(b));
 }
 
 function nonEmpty(value) {

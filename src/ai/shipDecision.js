@@ -5,7 +5,8 @@ import {
   distance2,
   normalizeActionDef,
   saturate,
-  stableId,
+  compareIdKeys,
+  resultFreezer,
   wrapAngle,
 } from './contracts.js';
 import { applyDoctrineToSelection } from './doctrine.js';
@@ -26,7 +27,7 @@ export class ShipUtilitySelector {
   constructor({ trace = null, config = {} } = {}) {
     this.trace = trace;
     this.config = Object.freeze({ ...DEFAULTS, ...config });
-    this.freeze = config.freezeResults === false ? identity : Object.freeze;
+    this.freeze = resultFreezer(config.freezeResults);
   }
 
   select({ tick, entityId, perception, directive, actionDefs, current = null, combatDoctrine = null }) {
@@ -74,7 +75,7 @@ export class ShipUtilitySelector {
       switchMargin: this.config.switchMargin,
     }, null, directive));
     if (candidates) {
-      candidates.sort((a, b) => b.utility - a.utility || stableId(a.actionId).localeCompare(stableId(b.actionId)));
+      candidates.sort((a, b) => b.utility - a.utility || compareIdKeys(a.actionId, b.actionId));
       selected = candidates[0];
     }
     const selectedActionDef = selected ? selected.__spacefaceActionDef || null : null;
@@ -119,7 +120,7 @@ export class BehaviorExecutor {
     this.actionPort = actionPort;
     this.trace = trace;
     this.config = Object.freeze({ ...DEFAULTS, ...config });
-    this.freeze = config.freezeResults === false ? identity : Object.freeze;
+    this.freeze = resultFreezer(config.freezeResults);
     this.traceTransitionsOnly = isBehaviorOnlyTrace(trace);
     this.byEntity = new Map();
   }
@@ -316,7 +317,7 @@ export class BehaviorExecutor {
   inspect(entityId = null) {
     if (entityId != null) return freezeState(this.byEntity.get(entityId));
     const out = {};
-    for (const id of [...this.byEntity.keys()].sort(idSort)) out[String(id)] = freezeState(this.byEntity.get(id));
+    for (const id of [...this.byEntity.keys()].sort(compareIdKeys)) out[String(id)] = freezeState(this.byEntity.get(id));
     return Object.freeze(out);
   }
 }
@@ -513,7 +514,7 @@ function shouldEmitBehaviorTrace(transitionsOnly, state, output) {
 
 function candidateBetter(candidate, current) {
   if (candidate.utility !== current.utility) return candidate.utility > current.utility;
-  return stableId(candidate.actionId).localeCompare(stableId(current.actionId)) < 0;
+  return compareIdKeys(candidate.actionId, current.actionId) < 0;
 }
 
 function preparedActionDefs(actionDefs) {
@@ -629,12 +630,4 @@ function blockedContextFor(selected, directive) {
 
 function freezeState(state) {
   return state ? Object.freeze({ ...state }) : null;
-}
-
-function idSort(a, b) {
-  return stableId(a).localeCompare(stableId(b));
-}
-
-function identity(value) {
-  return value;
 }
