@@ -112,7 +112,7 @@ const CONTRACT_SLOTS = new Set([
   'ceres_refinery_tender',
 ]);
 
-function roleOf(entry, entity) {
+export function occupationalRole(entity, entry) {
   const data = entity && entity.data;
   const payload = entry && entry.job && entry.job.payload;
   if (data && typeof data.trafficRole === 'string' && data.trafficRole) return data.trafficRole;
@@ -140,7 +140,7 @@ export function laneContractOwns(entry, entity, simT) {
   if (data && data.towAttachmentId != null && data.towAttachmentId !== '') return true;
   const slot = data && data.activityActorSlotId;
   if (typeof slot === 'string' && CONTRACT_SLOTS.has(slot)) return true;
-  if (entry.job.kind === 'hauler' && roleOf(entry, entity) === 'tug') {
+  if (entry.job.kind === 'hauler' && occupationalRole(entity, entry) === 'tug') {
     const booked = (data && data.towTargetId != null && data.towTargetId !== '')
       ? data.towTargetId
       : (entry.job.payload && entry.job.payload.towTargetId != null
@@ -154,16 +154,8 @@ export function laneContractOwns(entry, entity, simT) {
   return false;
 }
 
-function eligible(entry, entity, simT) {
-  if (!entry || !entry.job || entry.job.corrupt) return false;
-  if (entry.entityId == null || !entity || entity.alive === false || !entity.pos) return false;
-  if (laneContractOwns(entry, entity, simT)) return false;
-  return true;
-}
-
-function nearPlayer(state, entity) {
-  const player = state.playerId != null && state.entities ? state.entities.get(state.playerId) : null;
-  if (!player || player.alive === false || !player.pos) return false;
+function nearPlayer(player, entity) {
+  if (!player || player.alive === false || !player.pos || !entity || entity.alive === false || !entity.pos) return false;
   const dx = entity.pos.x - player.pos.x;
   const dz = entity.pos.z - player.pos.z;
   return dx * dx + dz * dz <= PLAYER_RANGE * PLAYER_RANGE;
@@ -307,20 +299,21 @@ export function armLaneErrands(runtime, simT) {
   if (!runtime || runtime.state?.mode !== 'flight') return;
   const seed = (runtime.state.meta && runtime.state.meta.seed) || 1;
   const window = Math.floor(simT / WINDOW_S);
-  const byId = runtime._byId();
-  const ids = runtime._jobIdList?.(byId) || Object.keys(byId);
+  const roster = runtime._ensureGoneIndex?.();
+  const byId = roster?.byId || runtime._byId();
+  const ids = roster?.nearIds || runtime._jobIdList?.(byId) || Object.keys(byId);
+  const { entities, playerId } = runtime.state;
+  const player = playerId != null ? entities?.get(playerId) : null;
   let gossip;
   for (const jobId of ids) {
     const entry = byId[jobId];
     if (!entry || (!entry.errand && (entry.entityId == null || entry.errandWindow === window))) continue;
-    const entity = entry.entityId != null && runtime.state.entities
-      ? runtime.state.entities.get(entry.entityId) : null;
+    const entity = entry.entityId != null ? entities?.get(entry.entityId) : null;
     if (entry.errand && (simT >= entry.errand.until || laneContractOwns(entry, entity, simT))) {
       entry.errand = null;
     }
-    if (entry.errand) continue;
-    if (!eligible(entry, entity, simT) || !nearPlayer(runtime.state, entity)) continue;
-    if (entry.errandWindow === window) continue;
+    if (entry.errand || entry.errandWindow === window || !nearPlayer(player, entity)
+      || laneContractOwns(entry, entity, simT)) continue;
     const recordId = entry.worldRecordId || entry.job.id || jobId;
     const gate = hash32(seed, recordId, window, 'lane-errand-gate');
     if (gate % 2 !== 0) {

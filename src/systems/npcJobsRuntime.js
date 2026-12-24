@@ -83,10 +83,10 @@ import {
 } from './npcJobs.js';
 import { hash32 } from '../core/rng.js';
 import { captainDetourRoute } from './captainMemory.js';
-import { armLaneErrands, applyLaneErrandIntent } from './laneErrands.js';
+import { armLaneErrands, applyLaneErrandIntent, occupationalRole } from './laneErrands.js';
 import { tickLivedVignettes } from './livedWorldDirector.js';
 import { syncEntityActivitySlotMembership, syncEntitySectorMembership } from '../core/entityIndex.js';
-import { takeNearWorkSlice, NEAR_WORK_TOKEN_BUDGET } from '../core/activityScheduler.js';
+import { advanceNearWorkCursor, NEAR_WORK_TOKEN_BUDGET } from '../core/activityScheduler.js';
 import { createNearestEntityQueryService } from '../core/spatialQuery.js';
 import { normalizeRoe, RulesOfEngagement } from '../ai/doctrine.js';
 import { isHostileForAI } from '../ai/engagementAuthority.js';
@@ -478,13 +478,9 @@ function isPriorityCourierTransitJob(job, entity) {
     && itinerary.legSeq === marker.legSeq;
 }
 
-function ceresActivitySlot(slotId) {
-  for (const pocket of CERES_ACTIVITY_POCKETS) {
-    for (const slot of pocket.actorSlots) {
-      if (slot && slot.id === slotId) return slot;
-    }
-  }
-  return null;
+function ceresSeed(state) {
+  const seed = state?.meta?.seed;
+  return (Number.isFinite(seed) ? seed : 1) >>> 0 || 1;
 }
 
 function ceresActivityActorDescriptor(slotId) {
@@ -507,6 +503,7 @@ function ceresActivityActorDescriptor(slotId) {
 // `durable` + `factionPresence.yardTender` marker pair. Neither family borrows the other's flags:
 // stamping traffic's cast markers onto a factionPresence hull would hand it to traffic's release,
 // capture and law-responder scans as well, which is a second owner, not a target relationship.
+const EMPTY_CERES_STOPS = Object.freeze([]);
 const CERES_TARGET_OWNERSHIP = Object.freeze({
   TRAFFIC_CAST: 'traffic_cast',
   FACTION_PRESENCE: 'faction_presence',
@@ -614,8 +611,8 @@ const CERES_REAL_TARGET_SPECS = Object.freeze([
   }),
 ]);
 
-const CERES_ESCORT_SLOT = ceresActivitySlot(CERES_ESCORT_SLOT_ID);
-const CERES_ESCORT_WARD_SLOT = ceresActivitySlot(CERES_ESCORT_WARD_SLOT_ID);
+const CERES_ESCORT_SLOT = ceresActivityActorDescriptor(CERES_ESCORT_SLOT_ID)?.slot ?? null;
+const CERES_ESCORT_WARD_SLOT = ceresActivityActorDescriptor(CERES_ESCORT_WARD_SLOT_ID)?.slot ?? null;
 
 function clamp(value, low, high) {
   return Math.max(low, Math.min(high, value));
@@ -723,14 +720,16 @@ function finiteSalvageQuantity(pool) {
   return Math.floor(total);
 }
 
-function occupationalRole(entity, entry) {
-  const data = entity && entity.data;
-  const payload = entry && entry.job && entry.job.payload;
-  if (data && typeof data.trafficRole === 'string' && data.trafficRole) return data.trafficRole;
-  if (data && typeof data.role === 'string' && data.role) return data.role;
-  if (payload && typeof payload.role === 'string' && payload.role) return payload.role;
-  if (payload && typeof payload.freightRole === 'string' && payload.freightRole) return payload.freightRole;
-  return '';
+// _jobIdList replaces its Object.keys snapshot on membership changes.
+// Sensor order is lexical, while steering stays in the original insertion order.
+const threatOrders = new WeakMap();
+function orderedThreatIds(ids) {
+  let order = threatOrders.get(ids);
+  if (!order) {
+    order = ids.slice().sort();
+    threatOrders.set(ids, order);
+  }
+  return order;
 }
 
 /** World-voice label for a job kind — shared by the crew-response toasts. */
@@ -1093,7 +1092,7 @@ export const npcJobsRuntime = {
     this._sharedCutCleanup = installHeliosSharedCut(this);
     this._ensureState();
     this._resetCeresEscortAuthority();
-    this._resetCeresRealTargetAuthority();
+    this._ceresRealTargetAuthority = null;
     this._pendingMinerFieldRetargets = new Map();
     this._heaveToLease = null;
     this._fieldRetargetScanAccum = 0;
@@ -1610,8 +1609,7 @@ export const npcJobsRuntime = {
   // relationship are still the exact live objects admitted by assign/relink. Any duplicate durable
   // identity makes the slot ambiguous for the rest of that residency.
   _resetCeresEscortAuthority() {
-    const rawSeed = this.state && this.state.meta && this.state.meta.seed;
-    const seed = (Number.isFinite(rawSeed) ? rawSeed : 1) >>> 0 || 1;
+    const seed = ceresSeed(this.state);
     const makeSlot = (slot, kind) => {
       const worldRecordId = slot
         ? stableRecordId(seed, CERES_ACTIVITY_SECTOR_ID, RECORD_KIND.CONVOY, slot.worldRecordSlotId)
@@ -1638,8 +1636,7 @@ export const npcJobsRuntime = {
   },
 
   _ensureCeresEscortAuthority() {
-    const rawSeed = this.state && this.state.meta && this.state.meta.seed;
-    const seed = (Number.isFinite(rawSeed) ? rawSeed : 1) >>> 0 || 1;
+    const seed = ceresSeed(this.state);
     const authority = this._ceresEscortAuthority;
     return authority && authority.seed === seed ? authority : this._resetCeresEscortAuthority();
   },
@@ -1652,85 +1649,42 @@ export const npcJobsRuntime = {
   },
 
   // ── transient exact-Ceres real-target authority ─────────────────────────────────────────────
-  // Five fixed relationships are admitted. Each retains exact object identities only; nothing in
-  // this cache is serialized. Entity scans happen only while binding/rebinding at lifecycle seams,
-  // never in the steady `_drive` tick.
-  _resetCeresRealTargetAuthority() {
-    const rawSeed = this.state && this.state.meta && this.state.meta.seed;
-    const seed = (Number.isFinite(rawSeed) ? rawSeed : 1) >>> 0 || 1;
-    this._ceresRealTargetAuthority = {
-      seed,
-      bindings: CERES_REAL_TARGET_SPECS.map((spec) => {
-        const candidate = ceresActivityActorDescriptor(spec.actorSlotId);
-        const descriptor = candidate
-          && candidate.slot.worldRecordSlotId === spec.worldRecordSlotId
-          && candidate.slot.jobKind === spec.jobKind
-          && candidate.slot.route && candidate.slot.route.id === spec.routeId
-          ? candidate
-          : null;
-        const worldRecordId = descriptor
-          ? stableRecordId(seed, CERES_ACTIVITY_SECTOR_ID, spec.recordKind,
-              descriptor.slot.worldRecordSlotId)
-          : null;
-        return {
-          spec,
-          descriptor,
-          worldRecordId,
-          jobId: worldRecordId ? `job:${worldRecordId}` : null,
-          entryRef: null,
-          jobRef: null,
-          routeRef: null,
-          routeWaypointRefs: null,
-          canonicalRoutePositions: null,
-          canonicalSpeed: null,
-          waypointRef: null,
-          actorRef: null,
-          actorDataRef: null,
-          actorGeneration: null,
-          terminalEntryRef: null,
-          terminalJobRef: null,
-          terminalActorRef: null,
-          terminalActorDataRef: null,
-          targetRef: null,
-          targetDataRef: null,
-          targetMatches: 0,
-          ambiguous: false,
-          actorAmbiguous: false,
-          actorAmbiguousRefs: null,
-          targetAmbiguous: false,
-          targetAmbiguousRefs: null,
-        };
-      }),
-    };
-    const authority = this._ceresRealTargetAuthority;
-    authority.tender = authority.bindings.find(row => row.spec.actorSlotId === 'ceres_refinery_tender');
-    return authority;
-  },
-
+  // Group the six authored stops by their four workers once per residency.
+  // A worker owns a shared route, but each stop can lose its own target.
   _ensureCeresRealTargetAuthority() {
-    const rawSeed = this.state && this.state.meta && this.state.meta.seed;
-    const seed = (Number.isFinite(rawSeed) ? rawSeed : 1) >>> 0 || 1;
-    const authority = this._ceresRealTargetAuthority;
-    return authority && authority.seed === seed
-      ? authority
-      : this._resetCeresRealTargetAuthority();
+    const seed = ceresSeed(this.state);
+    const prior = this._ceresRealTargetAuthority;
+    if (prior?.seed === seed) return prior;
+    const authority = { seed, bindings: [], byJob: new Map(), byActor: new Map(), active: false };
+    for (const spec of CERES_REAL_TARGET_SPECS) {
+      const candidate = ceresActivityActorDescriptor(spec.actorSlotId);
+      const slot = candidate?.slot;
+      const descriptor = slot && slot.worldRecordSlotId === spec.worldRecordSlotId
+        && slot.jobKind === spec.jobKind && slot.route?.id === spec.routeId ? candidate : null;
+      const worldRecordId = descriptor
+        ? stableRecordId(seed, CERES_ACTIVITY_SECTOR_ID, spec.recordKind, slot.worldRecordSlotId) : null;
+      const jobId = worldRecordId ? 'job:' + worldRecordId : null;
+      const binding = { spec, descriptor, worldRecordId, jobId };
+      this._clearCeresRealTargetBinding(binding, true);
+      authority.bindings.push(binding);
+      let stops = authority.byJob.get(jobId);
+      if (!stops) {
+        stops = [];
+        authority.byJob.set(jobId, stops);
+        authority.byActor.set(worldRecordId, binding);
+      }
+      stops.push(binding);
+      if (spec.actorSlotId === 'ceres_refinery_tender') authority.tender = binding;
+    }
+    return this._ceresRealTargetAuthority = authority;
   },
 
   _ceresRealTargetActorBinding(worldRecordId) {
-    const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.worldRecordId === worldRecordId) return binding;
-    }
-    return null;
+    return this._ensureCeresRealTargetAuthority().byActor.get(worldRecordId) ?? null;
   },
 
   _ceresRealTargetJobBinding(jobId) {
-    if (!jobId) return null;
-    const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.jobId === jobId) return binding;
-    }
-    return null;
+    return jobId ? this._ensureCeresRealTargetAuthority().byJob.get(jobId)?.[0] ?? null : null;
   },
 
   _hasUniqueCeresRealTargetActor(entity, worldRecordId) {
@@ -1760,6 +1714,7 @@ export const npcJobsRuntime = {
 
   _markCeresRealTargetActorAmbiguous(worldRecordId, candidates = null) {
     const authority = this._ensureCeresRealTargetAuthority();
+    authority.active = true;
     const contenderRefs = candidates || this._collectCeresRealTargetActorCandidates(worldRecordId);
     for (const binding of authority.bindings) {
       if (binding.worldRecordId === worldRecordId) {
@@ -1828,7 +1783,7 @@ export const npcJobsRuntime = {
     return false;
   },
 
-  _isCanonicalCeresRealTargetRoute(binding, route, speed) {
+  _isCanonicalCeresRealTargetRoute(binding, route, speed, retain = false) {
     const descriptor = binding && binding.descriptor;
     const slot = descriptor && descriptor.slot;
     const pocket = descriptor && descriptor.pocket;
@@ -1841,11 +1796,8 @@ export const npcJobsRuntime = {
       || !Number.isFinite(slot.route.durationS) || slot.route.durationS <= 0
       || !Array.isArray(marks) || marks.length !== 2
       || !Array.isArray(route) || route.length !== marks.length) return false;
-    let x0 = 0;
-    let z0 = 0;
-    let x1 = 0;
-    let z1 = 0;
-    let ownsTuple = false;
+    let waypointRef = null;
+    const positions = retain ? [] : null;
     for (let index = 0; index < marks.length; index++) {
       const mark = marks[index];
       const waypoint = route[index];
@@ -1857,19 +1809,20 @@ export const npcJobsRuntime = {
         z: pocket.activityAnchor.localPos.z + mark.offset.z,
       }, CERES_ACTIVITY_SECTOR_ID);
       if (waypoint.pos.x !== expected.x || waypoint.pos.z !== expected.z) return false;
-      if (index === 0) {
-        x0 = expected.x;
-        z0 = expected.z;
-      } else {
-        x1 = expected.x;
-        z1 = expected.z;
-      }
-      if (waypoint.id === binding.spec.waypointId
-        && waypoint.targetRef === binding.spec.targetRef) ownsTuple = true;
+      if (retain) positions.push(expected);
+      if (waypoint.id === binding.spec.waypointId && waypoint.targetRef === binding.spec.targetRef) waypointRef = waypoint;
     }
-    const canonicalSpeed = Math.hypot(x1 - x0, z1 - z0) / slot.route.durationS;
-    return ownsTuple && Number.isFinite(canonicalSpeed) && canonicalSpeed > 0
-      && speed === canonicalSpeed;
+    const from = route[0].pos, to = route[1].pos;
+    const canonicalSpeed = Math.hypot(to.x - from.x, to.z - from.z) / slot.route.durationS;
+    if (!waypointRef || !Number.isFinite(canonicalSpeed) || canonicalSpeed <= 0 || speed !== canonicalSpeed) return false;
+    if (retain) {
+      binding.routeRef = route;
+      binding.routeWaypointRefs = [route[0], route[1]];
+      binding.canonicalRoutePositions = positions;
+      binding.canonicalSpeed = canonicalSpeed;
+      binding.waypointRef = waypointRef;
+    }
+    return true;
   },
 
   _isCanonicalCeresRealTargetSpec(binding, spec) {
@@ -1896,12 +1849,16 @@ export const npcJobsRuntime = {
       && this._isExactCeresRealTargetActor(binding, entity, requireMaterialized);
   },
 
-  _hasExactCeresRealTargetRetainedActor(binding, entry, entity) {
+  _sameCeresRealTargetActor(binding, entry, entity) {
     return !!binding && !!entry && !!entry.job && !!entity && !!entity.data
       && binding.entryRef === entry
       && binding.jobRef === entry.job
       && binding.actorRef === entity
-      && binding.actorDataRef === entity.data
+      && binding.actorDataRef === entity.data;
+  },
+
+  _hasExactCeresRealTargetRetainedActor(binding, entry, entity) {
+    return this._sameCeresRealTargetActor(binding, entry, entity)
       && this._hasExactCeresRealTargetEntryIdentity(binding, entry, entity, true);
   },
 
@@ -1949,8 +1906,7 @@ export const npcJobsRuntime = {
   _hasRetainedCeresRealTargetMaterializedActor(jobId, entry, entity) {
     if (!jobId || !entry || !entity) return false;
     const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== jobId) continue;
+    for (const binding of authority.byJob.get(jobId) || EMPTY_CERES_STOPS) {
       if (this._hasExactCeresRealTargetTerminalIdentity(binding, entry, entity)
         || this._hasExactCeresRealTargetRetainedActor(binding, entry, entity)) return true;
     }
@@ -1976,58 +1932,6 @@ export const npcJobsRuntime = {
     return this._isCanonicalCeresRealTargetRoute(binding, entry.job.route, entry.job.speed);
   },
 
-  _hasCanonicalCeresRealTargetRoute(binding, entry, entity) {
-    const descriptor = binding && binding.descriptor;
-    const slot = descriptor && descriptor.slot;
-    const pocket = descriptor && descriptor.pocket;
-    const job = entry && entry.job;
-    const marks = slot && slot.route && slot.route.marks;
-    const route = job && job.route;
-    if (!binding || !entry || !entity || !slot || !pocket || !job
-      || !this._isCanonicalCeresRealTargetEntry(binding, entry, entity, true)
-      || !slot.route || !Number.isFinite(slot.route.durationS) || slot.route.durationS <= 0
-      || !Array.isArray(marks) || marks.length !== 2
-      || !Array.isArray(route) || route.length !== marks.length
-      || !Number.isInteger(job.routeIndex) || job.routeIndex < 0 || job.routeIndex >= route.length
-      ) return false;
-    let waypointRef = null;
-    const routeWaypointRefs = [];
-    const canonicalRoutePositions = [];
-    for (let index = 0; index < marks.length; index++) {
-      const mark = marks[index];
-      const waypoint = route[index];
-      if (!mark || !waypoint || waypoint.id !== mark.id || waypoint.label !== mark.id
-        || waypoint.targetRef !== mark.targetRef || !waypoint.pos
-        || !Number.isFinite(waypoint.pos.x) || !Number.isFinite(waypoint.pos.z)) return false;
-      const expected = sectorLocalToGlobalForSector({
-        x: pocket.activityAnchor.localPos.x + mark.offset.x,
-        z: pocket.activityAnchor.localPos.z + mark.offset.z,
-      }, CERES_ACTIVITY_SECTOR_ID);
-      if (waypoint.pos.x !== expected.x || waypoint.pos.z !== expected.z) return false;
-      routeWaypointRefs.push(waypoint);
-      canonicalRoutePositions.push(expected);
-      if (waypoint.id === binding.spec.waypointId
-        && waypoint.targetRef === binding.spec.targetRef) waypointRef = waypoint;
-    }
-    const canonicalSpeed = Math.hypot(
-      canonicalRoutePositions[1].x - canonicalRoutePositions[0].x,
-      canonicalRoutePositions[1].z - canonicalRoutePositions[0].z,
-    ) / slot.route.durationS;
-    if (!waypointRef || !Number.isFinite(canonicalSpeed) || canonicalSpeed <= 0
-      || job.speed !== canonicalSpeed) return false;
-    binding.entryRef = entry;
-    binding.jobRef = job;
-    binding.routeRef = route;
-    binding.routeWaypointRefs = routeWaypointRefs;
-    binding.canonicalRoutePositions = canonicalRoutePositions;
-    binding.canonicalSpeed = canonicalSpeed;
-    binding.waypointRef = waypointRef;
-    binding.actorRef = entity;
-    binding.actorDataRef = entity.data;
-    binding.actorGeneration = entity.occupantGeneration;
-    return true;
-  },
-
   _isCeresRealTargetCandidate(binding, entity) {
     if (!binding || !entity || entity.alive === false || entity.type !== binding.spec.entityType
       || !entity.data || !entity.pos
@@ -2040,21 +1944,23 @@ export const npcJobsRuntime = {
 
   _refreshCeresRealTargetsForEntry(entry, entity) {
     const authority = this._ensureCeresRealTargetAuthority();
+    const byId = this._byId();
     let actorBinding = null;
-    for (const binding of authority.bindings) {
-      if (this._byId()[binding.jobId] === entry) {
+    for (const binding of authority.byActor.values()) {
+      if (byId[binding.jobId] === entry) {
         actorBinding = binding;
         break;
       }
     }
     if (!actorBinding) return false;
+    authority.active = true;
     const uniqueActor = this._hasUniqueCeresRealTargetActor(entity, actorBinding.worldRecordId);
     const actorContenderRefs = !uniqueActor
       ? this._collectCeresRealTargetActorCandidates(actorBinding.worldRecordId)
       : null;
     let ownsBinding = false;
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== actorBinding.jobId) continue;
+    const stops = authority.byJob.get(actorBinding.jobId);
+    for (const binding of stops) {
       const retainTerminalAuthority = this._hasExactCeresRealTargetTerminalIdentity(
         binding,
         binding.terminalEntryRef,
@@ -2075,17 +1981,25 @@ export const npcJobsRuntime = {
         binding.terminalJobRef = entry.job;
         binding.terminalActorRef = entity;
         binding.terminalActorDataRef = entity.data;
+        const job = entry.job;
+        if (!Number.isInteger(job.routeIndex) || job.routeIndex < 0 || job.routeIndex >= 2
+            || !this._isCanonicalCeresRealTargetRoute(binding, job.route, job.speed, true)) continue;
+        binding.entryRef = entry;
+        binding.jobRef = job;
+        binding.actorRef = entity;
+        binding.actorDataRef = entity.data;
+        binding.actorGeneration = entity.occupantGeneration;
+        ownsBinding = true;
       } else {
         binding.terminalEntryRef = null;
         binding.terminalJobRef = null;
         binding.terminalActorRef = null;
         binding.terminalActorDataRef = null;
       }
-      if (this._hasCanonicalCeresRealTargetRoute(binding, entry, entity)) ownsBinding = true;
     }
     if (!ownsBinding || this.state.world?.currentSectorId !== CERES_ACTIVITY_SECTOR_ID) return false;
     forEachCeresRealTargetBody(this.state, (candidate) => {
-      for (const binding of authority.bindings) {
+      for (const binding of stops) {
         if (binding.entryRef !== entry || !this._isCeresRealTargetCandidate(binding, candidate)) continue;
         binding.targetMatches++;
         if (binding.targetMatches === 1) {
@@ -2109,8 +2023,7 @@ export const npcJobsRuntime = {
   _clearCeresRealTargetTerminalAuthorityForJob(jobId) {
     if (!jobId) return;
     const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== jobId) continue;
+    for (const binding of authority.byJob.get(jobId) || EMPTY_CERES_STOPS) {
       binding.terminalEntryRef = null;
       binding.terminalJobRef = null;
       binding.terminalActorRef = null;
@@ -2124,8 +2037,6 @@ export const npcJobsRuntime = {
       && binding.terminalJobRef === entry.job
       && binding.terminalActorRef === entity
       && binding.terminalActorDataRef === entity.data
-      && this._byId()[binding.jobId] === entry
-      && entry.job.id === binding.jobId
       && this._hasExactCeresRealTargetEntryIdentity(binding, entry, entity, true);
   },
 
@@ -2174,8 +2085,7 @@ export const npcJobsRuntime = {
   _clearCeresRealTargetsForJob(jobId, clearTerminalAuthority = false) {
     if (!jobId) return;
     const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== jobId) continue;
+    for (const binding of authority.byJob.get(jobId) || EMPTY_CERES_STOPS) {
       this._clearCeresRealTargetBinding(binding, clearTerminalAuthority);
     }
   },
@@ -2195,8 +2105,7 @@ export const npcJobsRuntime = {
   _hasRetainedCeresRealTargetReleaseActor(jobId, entry, entity) {
     if (!jobId || !entry || !entry.job || !entity || !entity.data) return false;
     const authority = this._ensureCeresRealTargetAuthority();
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== jobId) continue;
+    for (const binding of authority.byJob.get(jobId) || EMPTY_CERES_STOPS) {
       if (this._hasExactCeresRealTargetTerminalIdentity(binding, entry, entity)) return true;
     }
     return false;
@@ -2232,6 +2141,9 @@ export const npcJobsRuntime = {
     const id = payload && (payload.id != null ? payload.id : payload.entityId);
     const explicitEntity = payload && payload.entity;
     const mappedEntity = id != null && this.state.entities ? this.state.entities.get(id) : null;
+    // Until a worker binds or an ambiguity is observed there are no retained
+    // identities to revoke. Ordinary projectile deaths never activate Ceres.
+    if (!this._ceresRealTargetAuthority?.active && !explicitEntity && (!mappedEntity || mappedEntity.alive !== false)) return;
     const authority = this._ensureCeresRealTargetAuthority();
     if (id != null) {
       // Core recycles the numeric id before flushing its destruction event. An earlier listener may
@@ -2401,11 +2313,13 @@ export const npcJobsRuntime = {
     const byTowTarget = new Map();
     // Job kinds are fixed at commission. Reuse the ordered ids, but always
     // read current leases, hulls and route fields from the live bag.
-    const assists = [], salvors = [], miners = [], tenders = [], prey = [];
+    const nearIds = [], assists = [], salvors = [], miners = [], tenders = [], prey = [];
     for (const jobId of this._jobIdList(byId)) {
       const entry = byId[jobId];
       if (!entry) continue;
       if (entry.entityId != null && !byEntity.has(entry.entityId)) byEntity.set(entry.entityId, { jobId, entry });
+      // Include just-shelved errands so lane cleanup still consumes them.
+      if (entry.entityId != null || entry.errand) nearIds.push(jobId);
       if (entry.towAssist) assists.push(jobId);
       const kind = entry.job?.kind;
       if (kind === NPC_JOB_KIND.SALVOR) salvors.push(jobId);
@@ -2418,7 +2332,7 @@ export const npcJobsRuntime = {
         bucket.push({ jobId, entry });
       }
     }
-    this._goneIndex = { byId, byEntity, byTowTarget, assists, salvors, miners, tenders, prey };
+    this._goneIndex = { byId, byEntity, byTowTarget, nearIds, assists, salvors, miners, tenders, prey };
     this._goneIndexDirty = false;
     return this._goneIndex;
   },
@@ -2451,7 +2365,7 @@ export const npcJobsRuntime = {
     this._fieldRetargetScanAccum = 0;
     this._shortRunNewsAt = {};
     this._resetCeresEscortAuthority();
-    this._resetCeresRealTargetAuthority();
+    this._ceresRealTargetAuthority = null;
     this._threatQueries?.reset();
     this._lastThreatQueryTick = null;
     this._threatQueryDirty = true;
@@ -4571,11 +4485,12 @@ export const npcJobsRuntime = {
     if (shouldQueryThreats) {
       // Civilian flight remains a 60 Hz writer. Only its coarse threat sensor is sampled at 15 Hz,
       // on the deterministic fixed-step clock; entity churn bypasses the cadence above.
-      const threatIds = currentSector === CERES_ACTIVITY_SECTOR_ID || ids.length <= NEAR_WORK_TOKEN_BUDGET
-        ? ids
-        : takeNearWorkSlice(this.state, 'npcJobs', ids, (id) => id);
-      for (let index = 0; index < threatIds.length; index++) {
-        const jobId = threatIds[index];
+      const rotating = currentSector !== CERES_ACTIVITY_SECTOR_ID && ids.length > NEAR_WORK_TOKEN_BUDGET;
+      const threatIds = rotating ? orderedThreatIds(ids) : ids;
+      const count = rotating ? NEAR_WORK_TOKEN_BUDGET : ids.length;
+      const start = rotating ? advanceNearWorkCursor(this.state, 'npcJobs', ids.length, count) : 0;
+      for (let index = 0; index < count; index++) {
+        const jobId = threatIds[(start + index) % threatIds.length];
         const entry = byId[jobId];
         if (!entry || !entry.job || entry.entityId == null) continue;
         const entity = this.state.entities && this.state.entities.get(entry.entityId);
@@ -4593,13 +4508,15 @@ export const npcJobsRuntime = {
         request.observer = entity;
       }
       threatRequests = threatQueries.execute();
-      for (const request of threatRequests) request.observer = null;
       // A budgeted slice is in rotating stable-id order. Deliver those results
       // by job id while preserving insertion order for all flight writers.
-      if (threatIds !== ids) {
+      if (rotating) {
         rotated = this._rotatedThreats || (this._rotatedThreats = new Map());
         rotated.clear();
-        for (const request of threatRequests) rotated.set(request.requestId, request);
+      }
+      for (const request of threatRequests) {
+        request.observer = null;
+        if (rotated) rotated.set(request.requestId, request);
       }
       this._lastThreatQueryTick = Number.isFinite(tick) ? tick : null;
       this._threatQueryDirty = false;
@@ -4894,9 +4811,10 @@ export const npcJobsRuntime = {
   _currentCeresRealTargetBinding(entry, entity) {
     if (this.state.world?.currentSectorId !== CERES_ACTIVITY_SECTOR_ID) return null;
     const authority = this._ensureCeresRealTargetAuthority();
+    const byId = this._byId();
     let observedJobId = null;
     for (const binding of authority.bindings) {
-      if (this._byId()[binding.jobId] === entry
+      if (byId[binding.jobId] === entry
         || binding.entryRef === entry || binding.terminalEntryRef === entry
         || binding.actorRef === entity || binding.terminalActorRef === entity) {
         observedJobId = binding.jobId;
@@ -4912,8 +4830,8 @@ export const npcJobsRuntime = {
     // entry, job, or data replacement consumes both movement and terminal authority.
     if (!observedJobId) return null;
     let retainedMovement = false;
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== observedJobId) continue;
+    const stops = authority.byJob.get(observedJobId);
+    for (const binding of stops) {
       const hasTerminalAuthority = !!(binding.terminalEntryRef || binding.terminalJobRef
         || binding.terminalActorRef || binding.terminalActorDataRef);
       if (hasTerminalAuthority
@@ -4923,8 +4841,9 @@ export const npcJobsRuntime = {
       }
       if (!this._hasCeresRealTargetMovementAuthority(binding)) continue;
       retainedMovement = true;
-      if (!hasTerminalAuthority
-        || !this._hasExactCeresRealTargetRetainedActor(binding, entry, entity)) {
+      // The terminal check above already proved live ownership. Movement
+      // must still hold the same exact references.
+      if (!hasTerminalAuthority || !this._sameCeresRealTargetActor(binding, entry, entity)) {
         this._clearCeresRealTargetsForJob(observedJobId, true);
         return null;
       }
@@ -4938,8 +4857,8 @@ export const npcJobsRuntime = {
     const job = entry && entry.job;
     const waypoint = this._ceresRealTargetWaypoint(job);
     if (!waypoint) return null;
-    for (const binding of authority.bindings) {
-      if (binding.jobId !== observedJobId || binding.entryRef !== entry
+    for (const binding of stops) {
+      if (binding.entryRef !== entry
         || binding.jobRef !== job || binding.actorRef !== entity
         || binding.actorDataRef !== entity.data || binding.routeRef !== job.route
         || job.phase === NPC_JOB_PHASE.COMPLETE || binding.waypointRef !== waypoint
@@ -5651,8 +5570,8 @@ export const npcJobsRuntime = {
     // Only our own rank matters. Count the hulls ahead in the same
     // (wait time, job id) order, retaining the physical occupier's priority.
     let occupied = false, rank = 0;
-    const byId = this._byId();
-    for (const otherId of this._jobIdList(byId)) {
+    const { byId, nearIds } = this._ensureGoneIndex();
+    for (const otherId of nearIds) {
       if (otherId === job.id) continue;
       const other = byId[otherId];
       if (!other || !other.job || other.job.corrupt || other.entityId == null) continue;
@@ -6565,8 +6484,8 @@ export const npcJobsRuntime = {
     const now = finite(this.state.simTime, 0);
     if (now < this._crewScanNextT) return;
     this._crewScanNextT = now + CREW_RESPONSE_SCAN_S;
-    const byId = this._byId();
-    for (const jobId of this._jobIdList(byId)) {
+    const { byId, nearIds } = this._ensureGoneIndex();
+    for (const jobId of nearIds) {
       const entry = byId[jobId];
       if (!entry || entry.entityId == null || entry.sectorId !== this.state.world?.currentSectorId
         || entry.control || entry.job?.corrupt || entry.job?.phase === NPC_JOB_PHASE.COMPLETE
@@ -7129,7 +7048,7 @@ export const npcJobsRuntime = {
     }
     if (sectorId === CERES_ACTIVITY_SECTOR_ID) {
       this._resetCeresEscortAuthority();
-      this._resetCeresRealTargetAuthority();
+      this._ceresRealTargetAuthority = null;
     }
   },
 
@@ -7418,7 +7337,7 @@ export const npcJobsRuntime = {
     // below is authoritative; clear every live marker owned by this runtime before replacing it,
     // then save:loaded will re-link only jobs that actually exist in the incoming envelope.
     this._resetCeresEscortAuthority();
-    this._resetCeresRealTargetAuthority();
+    this._ceresRealTargetAuthority = null;
     // Session-transient, same law as aftermathWrecks.lastAmbientNewsAt: a rewind to an earlier
     // save must not inherit a future timestamp that would suppress freight_short news for hours.
     this._shortRunNewsAt = {};
