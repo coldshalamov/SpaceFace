@@ -31,33 +31,118 @@ const threatShipScratch = [];
 // The first 32 neighbours in Map order include bodies awaiting removal. Live
 // spatial queries omit those bodies. Walk once, without rebuilding a parallel
 // roster on each shot spawn, and reject distant cover on its first axis.
-function witnessFrame(state, playerId, px, pz, pvx, pvz, radius) {
-  const nearSq = radius * radius, bodies = [];
+const HISTORY_LENGTH = 121;
+function witnessFrame(state, playerId, px, pz, pvx, pvz, radius, frame) {
+  frame ??= { tick: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, bodies: [] };
+  frame.tick = state.tick;
+  frame.pos.x = px;
+  frame.pos.z = pz;
+  frame.vel.x = pvx;
+  frame.vel.z = pvz;
+  const nearSq = radius * radius, bodies = frame.bodies;
+  let count = 0;
   for (const e of state.entities.values()) {
     if (!e || e.collides === false || !e.pos || e.id === playerId) continue;
     const pos = e.pos, x = pos.x, dx = x - px;
     if (dx * dx >= nearSq) continue;
     const z = pos.z, dz = z - pz;
     if (dx * dx + dz * dz >= nearSq || !e.vel) continue;
-    bodies.push({ id: e.id, pos: { x, z }, vel: pt(e.vel), radius: e.radius ?? 0 });
-    if (bodies.length === 32) break;
+    const body = bodies[count] ??= { id: 0, pos: { x: 0, z: 0 }, vel: { x: 0, z: 0 }, radius: 0 };
+    body.id = e.id;
+    body.pos.x = x;
+    body.pos.z = z;
+    body.vel.x = e.vel.x;
+    body.vel.z = e.vel.z;
+    body.radius = e.radius ?? 0;
+    if (++count === 32) break;
   }
-  return { tick: state.tick, pos: { x: px, z: pz }, vel: { x: pvx, z: pvz }, bodies };
+  bodies.length = count;
+  return frame;
+}
+
+// First observation of a body assigns a serializable life number. The original
+// ordered pair walk touches 0..n-2, and the last row only if some earlier
+// boundary is free. Preserve that order even when a turn cannot earn a needle.
+function freeBoundary(row, state, bodies) {
+  if (row.lifeId === undefined) {
+    row.lifeId = bodyLife(row.e, state)?.id ?? null;
+    row.free = !bodies.has(row.lifeId);
+  }
+  return row.free;
+}
+
+function touchBoundaries(frame, state, bodies) {
+  if (frame.touched) return;
+  const rows = frame.rows;
+  let count = rows.length - 1;
+  for (let i = 0; i < count; i++) {
+    if (freeBoundary(rows[i], state, bodies)) count = rows.length;
+  }
+  frame.touched = true;
+}
+
+function wouldHit(body, track, radius) {
+  return interceptSecondsScalar(body.pos.x - track.playerPos.x, body.pos.z - track.playerPos.z,
+    body.vel.x - track.playerVel.x, body.vel.z - track.playerVel.z, radius + (body.radius ?? 0)) <= 3;
+}
+
+// All threats share the same two physical frames. Advance the ordered search
+// only as far as each threat needs so an early success never claims extra lives.
+function* crossingPairs(frame, state, player, life, bodies) {
+  const { rows, previous, old } = frame;
+  const diameter = 2 * life.radius;
+  const oldById = new Map();
+  for (const body of old.bodies) oldById.set(body.id, body);
+  for (const row of rows) {
+    const e = row.e;
+    row.old = oldById.get(e.id);
+    row.moving = row.old && !(distance(e.vel, player.vel) < 0.1 * life.cruise);
+  }
+  for (let i = 0; i < rows.length - 1; i++) {
+    const ra = rows[i], a = ra.e;
+    if (!freeBoundary(ra, state, bodies)) continue;
+    const px = player.pos.x - a.pos.x, pz = player.pos.z - a.pos.z;
+    const prevX = previous.pos.x - ra.prev.x, prevZ = previous.pos.z - ra.prev.z;
+    for (let k = i + 1; k < rows.length; k++) {
+      const rb = rows[k], b = rb.e;
+      if (!freeBoundary(rb, state, bodies) || !ra.moving || !rb.moving) continue;
+      const x = b.pos.x - a.pos.x, z = b.pos.z - a.pos.z;
+      const side = px * z - pz * x;
+      const oldSide = prevX * (rb.prev.z - ra.prev.z) - prevZ * (rb.prev.x - ra.prev.x);
+      if (side * oldSide > 0) continue;
+      const along = (px * x + pz * z) / (x * x + z * z);
+      if (along <= 0 || along >= 1) continue;
+      const width = distance(a.pos, b.pos) - (a.radius ?? 0) - (b.radius ?? 0);
+      if (width < 1.1 * diameter || width > 1.6 * diameter) continue;
+      const priorWidth = distance(ra.old.pos, rb.old.pos) - ra.old.radius - rb.old.radius;
+      if (Math.abs(priorWidth - width) < 0.2 * diameter) continue;
+      yield { ra, rb, width, priorWidth };
+    }
+  }
+  frame.touched = true;
 }
 
 export class StuntFlightObserver {
-  constructor(){this.tracks=new Map();this.history=[];this.lastTick=-1;this.lastDamageTick=-Infinity;this.lastContactTick=-Infinity;}
+  constructor() {
+    this.tracks = new Map();
+    this.history = [];
+    this._borrowedFrames = 0;
+    this.lastTick = -1;
+    this.lastDamageTick = this.lastContactTick = -Infinity;
+    this._ownerHostility = new Map();
+  }
   damage(tick){this.lastDamageTick=Math.max(this.lastDamageTick,tick);}
   contact(tick){this.lastContactTick=Math.max(this.lastContactTick,tick);}
-  update(state) {
-    const tick=state.tick,player=state.entities?.get(state.playerId),j=journalFor(state);
+  update(state, j = journalFor(state)) {
+    const tick = state.tick, player = state.entities?.get(state.playerId);
     if(!j||!player?.pos||!player.vel||player.alive===false||tick<=this.lastTick)return [];
     this.lastTick=tick;
     const life=bodyLife(player,state),u=life.cruise,L=life.length,pr=life.radius;
     let incoming=false;const results=[];
     const previous=this.history.at(-1);
-    // No open tracks + no live projectiles → history is only needle-gap input, which needs
-    // open tracks. Ships keep the shared index query; projectiles use the store's ordered span.
+    // Threat order determines both life numbers and which twelve tracks are admitted.
+    const owners = this._ownerHostility;
+    owners.clear();
     const ships = queryLane(state, 'shipLike', threatShipScratch, 'map');
     const tracksEmpty = this.tracks.size === 0;
     const store = orderedProjectileStoreFor(state);
@@ -72,13 +157,25 @@ export class StuntFlightObserver {
       const dx=(flown ? store.x[slot]+store.ox : e.pos.x)-px;
       const dz=(flown ? store.z[slot]+store.oz : e.pos.z)-pz;
       if(dx*dx+dz*dz>THREAT_SCAN_RANGE_SQ)return;
-      if (!isHostileForAI(state, ownerId != null ? state.entities.get(ownerId) : e, player)) return;
+      if (ownerId == null) {
+        if (!isHostileForAI(state, e, player)) return;
+      } else {
+        // A burst shares one owner and one hostility decision within this scan.
+        let hostile = owners.get(ownerId);
+        if (hostile === undefined) {
+          hostile = !!isHostileForAI(state, state.entities.get(ownerId), player);
+          owners.set(ownerId, hostile);
+        }
+        if (!hostile) return;
+      }
+      const tl = bodyLife(e, state);
+      let track = this.tracks.get(tl.id);
+      if (incoming && !track && this.tracks.size >= 12) return;
       const radius=pr+(slot>=0 ? store.radius[slot] : e.radius??0);
       const rvx=(flown ? store.vx[slot] : e.vel.x)-pvx;
       const rvz=(flown ? store.vz[slot] : e.vel.z)-pvz;
-      const t=interceptSecondsScalar(dx,dz,rvx,rvz,radius);
-      if(t<=2)incoming=true;
-      const tl=bodyLife(e,state);let track=this.tracks.get(tl.id);
+      const t = incoming && track ? Infinity : interceptSecondsScalar(dx, dz, rvx, rvz, radius);
+      if (t <= 2) incoming = true;
       if(!track&&t>=.2&&t<=1.2&&this.tracks.size<12) {
         track={id:`threat:${tl.id}:${tick}`,lifeId:tl.id,entityId:e.id,ownerId:ownerId??e.id,tick,intercept:t,
           playerPos:pt(player.pos),playerVel:pt(player.vel),threatPos:pt(e.pos),threatVel:pt(e.vel),radius,
@@ -92,8 +189,10 @@ export class StuntFlightObserver {
         const d=vx*vx+vz*vz,tau=d>0?Math.max(0,Math.min(1,-(ax*vx+az*vz)/d)):0;
         const clearance=Math.hypot(ax+tau*vx,az+tau*vz)-radius;
         if(clearance<track.minClearance){track.minClearance=clearance;track.relativeSpeed=Math.hypot(rvx,rvz);}
-      }
-      track.lastRelative={x:dx,z:dz};track.lastSeen=tick;
+        track.lastRelative.x = dx;
+        track.lastRelative.z = dz;
+      } else track.lastRelative = { x: dx, z: dz };
+      track.lastSeen = tick;
       track.maxSeparation=Math.max(track.maxSeparation,Math.hypot(dx,dz));
     };
     for (let i = 0; i < ships.length; i++) scanThreat(ships[i]);
@@ -102,7 +201,7 @@ export class StuntFlightObserver {
     j.pressure={incomingInterception:incoming,tick};
     const controlled=Math.abs(state.input?.turn??0)+Math.abs(state.input?.throttle??0)+Math.abs(state.input?.strafe??0)>0.01
       ||state.input?.brake===true||state.input?.boost===true;
-    let gapRows;
+    let gapRows, playerSpeed;
     for(const [key,track] of this.tracks) {
       if(tick-track.tick>300){this.tracks.delete(key);continue;}
       if(track.completed)continue;
@@ -120,17 +219,18 @@ export class StuntFlightObserver {
       }
       if(!root||tick-root.tick>180)continue;
       if(root.kind==='impulse_charge'&&tick-root.tick>=45&&!root.nodes.some(n=>n.kind==='launch_retained')) {
-        const speed=Math.hypot(player.vel.x,player.vel.z),exitSpeed=Math.hypot(root.after.x,root.after.z);
+        playerSpeed ??= Math.hypot(pvx, pvz);
+        const exitSpeed = Math.hypot(root.after.x, root.after.z);
         root.nodes.push({kind:'launch_retained',tick,entityId:player.id,lifeId:life.id,deltaV:Math.hypot(root.dv.x,root.dv.z),
-          exitSpeed,retainedSpeed:speed,retainedTicks:tick-root.tick});
+          exitSpeed,retainedSpeed:playerSpeed,retainedTicks:tick-root.tick});
       }
       if (!root.needle && previous && this.lastContactTick < track.tick) {
         // Every threat observes the same crossing. Keep the lookup lazy on quiet flights.
-        if (gapRows === undefined) gapRows = Math.hypot(pvx,pvz) >= 1.25*u
+        if (gapRows === undefined) gapRows = (playerSpeed ??= Math.hypot(pvx, pvz)) >= 1.25*u
           ? this._gapRows(state, playerId, previous) : null;
-        if (gapRows) {
+        if (gapRows && (!gapRows.done || gapRows.pairs.length)) {
           turn ??= angleBetween(track.playerVel, player.vel);
-          this._gap(state,player,life,root,track,previous,gapRows,turn);
+          this._gap(state, player, life, root, track, gapRows, turn, j.bodies, playerSpeed);
         }
       }
       if (!(tick-root.tick>=60 && this.lastDamageTick<root.tick && this.lastContactTick<root.tick
@@ -152,8 +252,17 @@ export class StuntFlightObserver {
     }
     // Discovery may have opened a track on an otherwise quiet tick.
     if (!quietNoAmmo || this.tracks.size) {
-      this.history.push(witnessFrame(state, playerId, px, pz, pvx, pvz, L * 8));
-      if (this.history.length > 121) this.history.shift();
+      // Refill an expired frame only after every crossing has consumed the
+      // old history. Restored rows can belong to a caller's save object.
+      let expired;
+      if (this.history.length === HISTORY_LENGTH) {
+        expired = this.history.shift();
+        if (this._borrowedFrames) {
+          this._borrowedFrames--;
+          expired = undefined;
+        }
+      }
+      this.history.push(witnessFrame(state, playerId, px, pz, pvx, pvz, L * 8, expired));
     }
     return results;
   }
@@ -165,42 +274,41 @@ export class StuntFlightObserver {
     const old = frame?.tick === state.tick - 31 ? frame
       : this.history.find(f=>f.tick<=state.tick-30&&f.tick>=state.tick-31);
     if (!old) return null;
-    const oldById = new Map(), rows = [];
-    for (const body of old.bodies) oldById.set(body.id, body);
+    const rows = [];
     for (const body of previous.bodies) {
       const e = state.entities.get(body.id);
       if (e?.pos && e.vel && e.alive !== false && e.ownerId !== playerId)
-        rows.push({ e, prev: body.pos, old: oldById.get(e.id), lifeId: undefined });
+        rows.push({ e, prev: body.pos, lifeId: undefined, free: false, old: null, moving: false });
     }
-    return rows.length > 1 ? rows : null;
+    return rows.length > 1 ? { rows, previous, old, touched: false, pairs: [], search: null, done: false } : null;
   }
-  _gap(state,player,life,root,track,previous,rows,turn) {
-    const diameter=2*life.radius, bodies=journalFor(state).bodies;
-    // First use of a life allocates a serialized sequence number. Keep the
-    // pair order and short circuit even for a turn too small to cross.
-    for (let i=0;i<rows.length-1;i++) {
-      const ra=rows[i],a=ra.e,aa=ra.old;
-      if (bodies.has(ra.lifeId ??= bodyLife(a,state)?.id ?? null)) continue;
-      for (let k=i+1;k<rows.length;k++) {
-        const rb=rows[k],b=rb.e,bb=rb.old;
-        if (bodies.has(rb.lifeId ??= bodyLife(b,state)?.id ?? null) || !aa || !bb || turn<20) continue;
-        const gap=distance(a.pos,b.pos)-(a.radius??0)-(b.radius??0),prior=distance(aa.pos,bb.pos)-aa.radius-bb.radius;
-        if(gap<1.1*diameter||gap>1.6*diameter||Math.abs(prior-gap)<.2*diameter)continue;
-        if(distance(a.vel,player.vel)<.1*life.cruise||distance(b.vel,player.vel)<.1*life.cruise)continue;
-        const x=b.pos.x-a.pos.x,z=b.pos.z-a.pos.z,len2=x*x+z*z;
-        const along=((player.pos.x-a.pos.x)*x+(player.pos.z-a.pos.z)*z)/len2;
-        const side=(player.pos.x-a.pos.x)*z-(player.pos.z-a.pos.z)*x;
-        const oldSide=(previous.pos.x-ra.prev.x)*(rb.prev.z-ra.prev.z)
-          -(previous.pos.z-ra.prev.z)*(rb.prev.x-ra.prev.x);
-        if(along<=0||along>=1||side*oldSide>0)continue;
-        const hit=e=>interceptSecondsScalar(e.pos.x-track.playerPos.x,e.pos.z-track.playerPos.z,
-          e.vel.x-track.playerVel.x,e.vel.z-track.playerVel.z,life.radius+(e.radius??0))<=3;
-        if(!hit(aa)&&!hit(bb))continue;
-        root.needle={tick:state.tick,boundaryIds:[a.id,b.id],boundaryLifeIds:[ra.lifeId,rb.lifeId],width:gap,priorWidth:prior,speed:Math.hypot(player.vel.x,player.vel.z)};
-        root.nodes.push({kind:'needle_crossing',entityId:player.id,...root.needle});return;
+
+  _gap(state, player, life, root, track, frame, turn, bodies, speed) {
+    if (turn < 20) return touchBoundaries(frame, state, bodies);
+    for (let i = 0; ; i++) {
+      if (i === frame.pairs.length) {
+        if (frame.done) return;
+        frame.search ??= crossingPairs(frame, state, player, life, bodies);
+        const next = frame.search.next();
+        if (next.done) { frame.done = true; return; }
+        frame.pairs.push(next.value);
       }
+      const { ra, rb, width, priorWidth } = frame.pairs[i];
+      if (!wouldHit(ra.old, track, life.radius) && !wouldHit(rb.old, track, life.radius)) continue;
+      root.needle = { tick: state.tick, boundaryIds: [ra.e.id, rb.e.id],
+        boundaryLifeIds: [ra.lifeId, rb.lifeId], width, priorWidth, speed };
+      root.nodes.push({ kind: 'needle_crossing', entityId: player.id, ...root.needle });
+      return;
     }
   }
   serialize(){return {revision:2,tracks:[...this.tracks],history:this.history,lastTick:this.lastTick,lastDamageTick:Number.isFinite(this.lastDamageTick)?this.lastDamageTick:null,lastContactTick:Number.isFinite(this.lastContactTick)?this.lastContactTick:null};}
-  restore(raw){if(raw?.revision!==2)return;this.tracks=new Map((raw.tracks??[]).slice(0,12));this.history=(raw.history??[]).slice(-121);this.lastTick=raw.lastTick??-1;this.lastDamageTick=raw.lastDamageTick??-Infinity;this.lastContactTick=raw.lastContactTick??-Infinity;}
+  restore(raw) {
+    if (raw?.revision !== 2) return;
+    this.tracks = new Map((raw.tracks ?? []).slice(0, 12));
+    this.history = (raw.history ?? []).slice(-HISTORY_LENGTH);
+    this._borrowedFrames = this.history.length;
+    this.lastTick = raw.lastTick ?? -1;
+    this.lastDamageTick = raw.lastDamageTick ?? -Infinity;
+    this.lastContactTick = raw.lastContactTick ?? -Infinity;
+  }
 }

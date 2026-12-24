@@ -298,8 +298,10 @@ export const stuntGrammar={
     // The per-tick sweep's `lives` pass is unbounded (PQ-210.01 Crucible CPU profile); sweep it
     // every 30th sim tick. Roots/bodies/contacts/constraints stay per-tick, and the serialize
     // path prunes at cadence 1 before it reads, so nothing observable moves.
-    pruneEvidence(state,state.tick,30);closeFieldIntervals(state,state.tick);updateTwinBridles(state,state.tick);
-    for(const receipt of this.flight.update(state)) {
+    pruneEvidence(state, state.tick, 30);
+    if (j?.roots.size) closeFieldIntervals(state, state.tick);
+    if (j?.bridles?.size) updateTwinBridles(state, state.tick);
+    for(const receipt of this.flight.update(state, j)) {
       if(receipt.escape.closeShave&&!receipt.stuntEvidence.root.needle) {
         recordBridge(st.combo,{kind:'close_shave',tick:receipt.tick,threatEpisodeId:receipt.escape.threatEpisodeId,preventedInterception:true});
         this.bus?.emit('stunt:bridge',{trickId:'near_miss',name:'Close Shave',role:'bridge',actorId:state.playerId,
@@ -308,18 +310,30 @@ export const stuntGrammar={
       this._event('stunt:escapeConsequence',receipt);
     }
     st.pressure=j?.pressure;
-    if(st.contracts.harm.length)st.contracts.harm=st.contracts.harm.filter(h=>state.tick-h.tick<=480);
+    const harm = st.contracts.harm;
+    let retained = 0;
+    for (let i = 0; i < harm.length; i++) {
+      if (state.tick - harm[i].tick <= 480) harm[retained++] = harm[i];
+    }
+    if (retained < harm.length) harm.length = retained;
     if(!st.combo.activeCount)return;
     // Until trajectory pressure has been observed, missing threat information cannot mean quiet.
-    let loaded=false,pending=-1;
+    let loaded = false, pending = -1, player;
     for(const c of j?.constraints.values()??[])if(c.attached&&c.loadedTicks>0) {
       loaded=true;
       const target=state.entities.get(c.targetId),root=j.roots.get(c.rootId);
       if(target?.alive!==false&&root)recordBridge(st.combo,{kind:'loaded_constraint',tick:state.tick,setupId:root.id,
-        liveHostile:isHostileForAI(state,target,state.entities.get(state.playerId)),
+        liveHostile:isHostileForAI(state,target,player ??= state.entities.get(state.playerId)),
         displacementLengths:c.displacement/root.reference.length,usefulDeltaVCruise:Math.hypot(root.dv.x,root.dv.z)/root.reference.cruise});
     }
-    for(const r of j?.roots.values()??[])if(!this.detector.incidents.has(r.id))pending=Math.max(pending,r.tick+480);
+    // bankIfQuiet only compares the outstanding horizon with this tick. It
+    // clamps to the active acts' deadlines and never stores the horizon.
+    for (const root of j?.roots.values() ?? []) {
+      if (root.tick + 480 > state.tick && !this.detector.incidents.has(root.id)) {
+        pending = root.tick + 480;
+        break;
+      }
+    }
     const before=(st.combo.nextBankId??1)-1;
     bankIfQuiet(st.combo,state.tick,{incomingInterception:st.pressure?.incomingInterception??true,loadedManipulation:loaded,pendingUntilTick:pending});
     this._publishBanks(before);
