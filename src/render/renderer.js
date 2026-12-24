@@ -3,7 +3,6 @@ import { leanFlightAdmission } from './residencyManager.js';
 
 import { nowMs, sourceSampleSeconds } from '../core/clock.js';
 import { getWorldFrame, noteWorldLayer, worldPhase, worldTime } from './worldFrame.js';
-import { exposedWithVideoBrightness } from './brightness.js';
 import { createHiddenSubtreeLifecycleMethods } from './runtime/hiddenSubtreeLifecycle.js';
 import { assertCompleteAppearanceAdmission, captureFittedLife, createAppearanceHolds } from './appearanceAdmissionReceipt.js';
 import { createSectorArchetypeBank, wireSectorLoaderTriggers } from './sectorArchetypeBank.js';
@@ -385,8 +384,9 @@ import {
   detectGpu,
   DEFAULT_QUALITY_PRESET,
   softwareRendererEmergencyProfile,
-} from './adaptiveQuality.js';
-import { normalizeWorldResolution } from './worldResolution.js';
+  exposedWithVideoBrightness,
+  normalizeWorldResolution,
+} from '../core/videoSettingsDefaults.js';
 import { frameExtent } from './frameView.js';
 import { publishHudViewport } from '../ui/hudGeometry.js';
 import { publishWorldRaster } from './worldRaster.js';
@@ -10003,7 +10003,7 @@ export const render = {
     // Hardware acceleration OFF (CPU WebGL: SwiftShader/llvmpipe): no in-game setting makes that
     // fast — apply the software-only emergency profile and tell the player exactly how to fix it.
     // Runtime-only (NOT persisted into settings.video) so it recovers on a hardware context after
-    // relaunch. The profile is authored in adaptiveQuality.js (MACH-04) and only exists when
+    // relaunch. The profile is authored in videoSettingsDefaults.js (MACH-04) and only exists when
     // gpu.software === true; every other tier keeps bloom.
     const softwareEmergency = softwareRendererEmergencyProfile(gpu);
     if (softwareEmergency) {
