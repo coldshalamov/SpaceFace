@@ -313,7 +313,7 @@ function authoredProxyManifest(entity) {
 // Only cache selectors with a known dependency set. The native roster, LOS
 // and sweeps read the same key. An in-place hull or material edit must be
 // visible even if a different system already queried this body this tick.
-const BY_DEF = 1, BY_PLACE = 2, BY_FALLBACK = 3, BY_TYPE = 4;
+const BY_DEF = 1, BY_PLACE = 2, BY_FALLBACK = 3, BY_TYPE = 4, BY_GEOMETRY = 5;
 
 function cacheSelection(entity, body, data, type, manifest, previous) {
   const revision = body?.revision, prior = previous?.fp;
@@ -338,6 +338,11 @@ function cacheSelection(entity, body, data, type, manifest, previous) {
     slot.placeId = data?.placeId;
     slot.isGate = data?.isGate;
     slot.isWormhole = data?.isWormhole;
+  } else if (hasAuthoredSkinOverride(entity)) {
+    // Explicit geometry (notably a wreck's capsule) never consults the
+    // model census. Only the body, authored stamp or declared proxy can
+    // change the answer. Articulation is checked separately by the owner.
+    slot.fastDynamicKind = BY_GEOMETRY;
   } else {
     // Compare only through the winning selector in modelTruthRowForEntity.
     // Boss/capital dressing and a working Mule outrank even a known def.
@@ -375,7 +380,12 @@ function cacheSelection(entity, body, data, type, manifest, previous) {
 function selectionMatches(slot, entity, body, data, type, binding, authored) {
   const fp = slot.fp;
   if (binding !== fp && (fp.body !== body || fp.type !== type || fp.revision !== body?.revision)) return false;
-  if (slot.data !== data || slot.collides !== entity.collides || slot.authored !== authored
+  if (slot.data !== data) return false;
+  // A shape override with no declared proxy stays unskinned irrespective
+  // of material or hull identity. Recheck the live opt-out on every read.
+  if (slot.fastDynamicKind === BY_GEOMETRY && slot.manifest === null && !authored
+      && !data?.collisionProxy && hasAuthoredSkinOverride(entity)) return true;
+  if (slot.collides !== entity.collides || slot.authored !== authored
     || (authored && slot.authoredId !== authored.id)
     || slot.material !== body?.material || slot.measuredSkin !== body?.useMeasuredSkin
     || slot.shape !== body?.shape || slot.dynamic !== body?.dynamic || slot.proxy !== data?.collisionProxy) return false;
@@ -386,6 +396,7 @@ function selectionMatches(slot, entity, body, data, type, binding, authored) {
       && slot.placeId === data?.placeId && slot.isGate === data?.isGate && slot.isWormhole === data?.isWormhole;
   }
   const kind = slot.fastDynamicKind;
+  if (kind === BY_GEOMETRY) return true;
   if (!data) return kind === BY_FALLBACK && slot.id === entity.id;
   if (slot.defId !== data.defId || slot.capitalBodyId !== data.capitalBodyId
     || slot.dressing !== (data.bossDressing?.kind ?? data.bossDressing)) return false;
