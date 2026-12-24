@@ -75,10 +75,15 @@ weaponId:body.data?.weaponId??null,pos:point(body.pos),before:point(before),afte
 sceneReferenceMass:j.referenceMass,referenceMomentum:.2*j.referenceMass*j.referenceCruise,nodes:[],terminals:[],truncated:false};
 j.roots.set(root.id,root);j.bodies.set(life.id,{rootId:root.id,lastTick:tick,edges:0,useful:point(root.dv),other:{x:0,z:0},origin:{pos:point(body.pos),before:point(before),tick}});addNode(j,root,emissionNode(shot));return root;}
 function flightSolution(state, history, player, life) {
-  const position = player.pos, velocity = player.vel;
+  const position = player.pos, velocity = player.vel, vx = velocity.x, vz = velocity.z;
   for (let i = 0; i < history.length; ++i) {
     const frame = history[i];
     if (frame.lifeId !== life.id || state.tick - frame.tick > 120 || state.tick < frame.tick) continue;
+    // |cross| / dot is tan(turn) for a forward heading. Straight flight
+    // rejects up to 121 rows per round before either distance or acos.
+    // 0.4 is below tan(25°), leaving the actual threshold to angleBetween.
+    const { x, z } = frame.velocity ?? {};
+    if (Math.abs(x * vz - z * vx) < 0.4 * (x * vx + z * vz)) continue;
     const displacement = distance(frame.pos, position);
     if (!(displacement >= life.length)) continue;
     const turn = angleBetween(frame.velocity, velocity);
@@ -86,14 +91,27 @@ function flightSolution(state, history, player, life) {
   }
   return null;
 }
-function surfaceSolution(state,entity,history){const j=journalFor(state),life=bodyLife(entity,state),influence=j?.bodies.get(life?.id),root=influence&&j.roots.get(influence.rootId);
-const linear=recent(root,state.tick)&&root.actorId===state.playerId&&state.tick-root.tick<=120;
-const torque=own(state)?.surfaceTorques?.[life?.id],angular=torque&&state.tick-torque.tick<=120&&torque.ownedDegrees>=20;
-if(!linear&&!angular)return null;
-const startTick=linear?root.tick:torque.tick,first=history?.frames?.find(f=>f.tick>=startTick&&state.tick-f.tick<=120);if(!first)return null;
-const width=Math.max(0,2*(entity.radius??0)),displacement=linear?distance(root.pos,entity.pos):0,turn=angular?Math.min(torque.ownedDegrees,Math.abs(Math.atan2(Math.sin((entity.rot||0)-torque.rot),Math.cos((entity.rot||0)-torque.rot)))*180/Math.PI):0;
-if(!(width>0&&(displacement>=width||turn>=20)))return null;
-return {solutionTick:startTick,surfaceDisplacement:displacement,surfaceTurn:turn,surfaceWidth:width,surfaceLife:life.id,surfaceId:entity.id,rootId:root?.id??null,priorPos:point(first.pos),priorRot:first.rot};}
+function surfaceSolution(state, entity, life, record) {
+  const j = journalFor(state), influence = j.bodies.get(life.id);
+  const root = influence && j.roots.get(influence.rootId);
+  const linear = recent(root, state.tick) && root.actorId === state.playerId && state.tick - root.tick <= 120;
+  const torque = record.surfaceTorques?.[life.id];
+  const angular = torque && state.tick - torque.tick <= 120 && torque.ownedDegrees >= 20;
+  if (!linear && !angular) return null;
+  const startTick = linear ? root.tick : torque.tick;
+  const first = record.surfaceHistory[life.id]?.frames?.find(f => f.tick >= startTick && state.tick - f.tick <= 120);
+  if (!first) return null;
+  const width = Math.max(0, 2 * (entity.radius ?? 0));
+  const displacement = linear ? distance(root.pos, entity.pos) : 0;
+  let turn = 0;
+  if (angular) {
+    const angle = (entity.rot || 0) - torque.rot;
+    turn = Math.min(torque.ownedDegrees, Math.abs(Math.atan2(Math.sin(angle), Math.cos(angle))) * 180 / Math.PI);
+  }
+  if (!(width > 0 && (displacement >= width || turn >= 20))) return null;
+  return { solutionTick: startTick, surfaceDisplacement: displacement, surfaceTurn: turn, surfaceWidth: width,
+    surfaceLife: life.id, surfaceId: entity.id, rootId: root?.id ?? null, priorPos: point(first.pos), priorRot: first.rot };
+}
 // Keep only the oldest eight reflectors, preserving query order for ties.
 // Both the grid and the cold fallback fill the caller's scratch array.
 function nearbyReflectors(state, origin) {
@@ -234,8 +252,9 @@ export function observeProjectileEmission(state, projectile, owner, { parent = n
   const surfaces = {};
   for (const id in record.surfaceHistory) {
     const row = record.surfaceHistory[id], entity = state.entities.get(row.id);
-    if (!entity || bodyLife(entity, state)?.id !== id) continue;
-    const solution = surfaceSolution(state, entity, row);
+    const surfaceLife = entity && bodyLife(entity, state);
+    if (surfaceLife?.id !== id) continue;
+    const solution = surfaceSolution(state, entity, surfaceLife, record);
     if (solution) surfaces[id] = solution;
   }
   const shot = {
@@ -281,7 +300,7 @@ const effective=s=>s&&((s.surfaceDisplacement>=s.surfaceWidth&&s.surfaceWidth>0)
 const solution=effective(savedSolution)?savedSolution:shot.flight;
 let root=shot.rootId&&j.roots.get(shot.rootId);
 if(!root&&shot.ownerHostile&&angle>=60){
-  const moved=surfaceSolution(state,surface,own(state).surfaceHistory[surfaceLife.id]);
+  const moved=surfaceSolution(state,surface,surfaceLife,own(state));
   const radius=(surface.radius||0)+(body.radius||0);
   const oldMiss=moved&&approach(shot.pos,shot.velocity,{pos:moved.priorPos,vel:{x:0,z:0}},radius).clearance>=.25*radius;
   if(effective(moved)&&state.tick-moved.solutionTick<=60&&oldMiss){
