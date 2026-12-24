@@ -175,7 +175,7 @@ export function createAlerts(ctx) {
     if (!node) return;
     const { el } = node;
     // Per-record chrome the base shape does not carry (the dock key chip) and any state pinned
-    // on the element — suppressEntrance's inline animation-name, [hidden], dock data attrs —
+    // on the element — inline animation-name, [hidden], dock data attrs —
     // must not ride the next record's card.
     for (const child of Array.from(el.children)) {
       if (child !== node.lens && child !== node.txt) el.removeChild(child);
@@ -291,18 +291,6 @@ export function createAlerts(ctx) {
     scheduleLaneSeat();
   }
 
-  function suppressEntrance(el) {
-    // A hidden→shown toggle restarts CSS animations, and the entrance fade lives on the base
-    // .sf-alert class (not a class we can re-add selectively), so pin animation-name inline to
-    // everything except sf-alert-in: the danger throb survives, and reduced-motion / skin
-    // animation:none stays truthful because the list is read from the live computed style.
-    // Suppression is sticky per element — only a record's FIRST show ever fades in.
-    const names = String(getComputedStyle(el).animationName || '')
-      .split(',').map((s) => s.trim())
-      .filter((n) => n && n !== 'none' && n !== 'sf-alert-in');
-    el.style.animationName = names.length ? names.join(', ') : 'none';
-  }
-
   function render() {
     if (!root) return;
     // Hosts without Stage use the same priority and insertion order.
@@ -318,7 +306,7 @@ export function createAlerts(ctx) {
       if (rec._txt.textContent !== rec.text) rec._txt.textContent = rec.text;
       if (rec === winner) {
         // A pill that has been on screen before must not replay its entrance on re-show.
-        if (rec.wasShown && el.hidden) suppressEntrance(el);
+        if (rec.wasShown && el.hidden) el.style.animationName = 'none';
         if (el.hidden) el.hidden = false;
         rec.wasShown = true;
       } else if (!el.hidden) {
@@ -461,8 +449,13 @@ export function createAlerts(ctx) {
     const blocker = row && row.childElementCount ? boxOf(row.getBoundingClientRect()) : null;
     const next = laneDrop(visibleLaneBox(), blocker, laneSeatDrop);
     if (next === laneSeatDrop) return;
-    laneSeatDrop = next;
-    root.style.transform = next > 0 ? `translateY(${next}px)` : '';
+    const target = root;
+    const apply = () => {
+      if (root !== target || target.isConnected === false) return;
+      laneSeatDrop = next;
+      root.style.transform = next > 0 ? `translateY(${next}px)` : '';
+    };
+    if (!afterLayout(target.ownerDocument, apply, { writes: true })) apply();
   }
   function scheduleLaneSeat() {
     if (laneSeatQueued) return;

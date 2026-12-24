@@ -27,7 +27,6 @@
 // This owner also publishes the camera frame insets from the default avoid plate set (src/core/frameInsets.js)
 // whenever those rectangles or the cached viewport change; no other module measures the page for them.
 
-import { requestUiFrame } from './uiFrameClock.js';
 import { setFrameInsets } from '../core/frameInsets.js';
 
 // One canvas and flight HUD per window. Either may mount first. A standalone
@@ -207,8 +206,7 @@ export function createHudGeometry({
     return { rect, scrollHeight: Number(el.scrollHeight) || 0, style: measureStyle(el) };
   }
 
-  // Reads happen only where the layout is already clean: inside the ResizeObserver callback, or in the
-  // task queued after a paint. Returns true when anything changed.
+  // Read inside the resize observer or at the start of a frame, before any writes.
   function read(el) {
     const next = measure(el);
     if (!next) return false;
@@ -394,15 +392,12 @@ export function createHudGeometry({
     publishRows(buildSetRows(set));
   }
 
-  const later = defer || ((fn) => {
-    if (win && typeof win.requestAnimationFrame === 'function') requestUiFrame(() => setTimeout(fn, 0));
-    else setTimeout(fn, 0);
-  });
+  // Flight supplies its next pre-write read phase. Standalone hosts with no
+  // frame driver can still ask for an asynchronous refresh or inject a clock.
+  const later = defer || (fn => setTimeout(fn, 0));
 
-  /** Re-read registered plates in a task queued after the next paint (layout is clean there).
-   *  With `onlyDirty`, just the plates a placer touched since their last read (its own writes moved
-   *  them); a full refresh stays for window resize, where everything may have moved. Selector sets
-   *  marked for re-resolution are resolved here too, on the same clean-layout edge. */
+  // Ordinary writes dirty only the touched plates. A viewport resize can move
+  // every plate. Re-resolve invalidated selector sets in the same read phase.
   function refresh(onlyDirty = false) {
     if (!onlyDirty) refreshWantsFull = true;
     if (destroyed || refreshQueued) return;

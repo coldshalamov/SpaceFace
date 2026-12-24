@@ -2145,9 +2145,12 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
   const hudUnsubscribers = [];
   // The one owner of measured HUD geometry (hudGeometry.js): every placer below reads rectangles, content
   // heights and the few computed-style words from its cache, which is filled where the browser has already
-  // laid out (ResizeObserver callback, a task after paint). Nothing in a frame or a placement flush asks
+  // laid out (ResizeObserver or the next pre-write read phase). Nothing in a frame or a placement flush asks
   // the DOM where a plate is. A real change re-seats the lanes once through onChange.
-  const geometry = createHudGeometry({ avoidSelectors: AVOID_SELECTORS, onChange: applyMeasuredHudGeometry });
+  const geometry = createHudGeometry({
+    avoidSelectors: AVOID_SELECTORS, onChange: applyMeasuredHudGeometry,
+    defer(read) { if (!afterLayout(document, read)) setTimeout(read, 0); },
+  });
   // Consume the boxes the observer just published. Requesting another survey here used to
   // re-query every avoid selector and read every plate again after each caption or panel resize.
   function applyMeasuredHudGeometry() {
@@ -6424,7 +6427,8 @@ export function createHud(ctx, alerts, { adventure: startAdventure = true } = {}
       responsiveOverlayObstacles._cache = null;
     }
   }
-  function invalidateTransientOverlayGeometry() {
+  function invalidateTransientOverlayGeometry(node, rect) {
+    if (node && rect) geometry.note(node, rect);
     // A fixed callout appearing/moving cannot change the structural HUD plates. Keep their
     // settled boxes, but place new text/alerts in the same pre-paint turn as before.
     externalCaptionsStale = true;
