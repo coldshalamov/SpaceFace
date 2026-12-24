@@ -77,7 +77,7 @@ import { presentationOwnerAdmissionForWorldRecord } from '../core/presentationAd
 import { WORLD_SITE_MANIFESTS, worldSiteManifestById } from '../data/worldSiteManifests.js';
 import {
   createWorldSiteRecord, normalizeWorldSiteRecord, applyWorldSiteOperation,
-  applyWorldSiteFailure, operationForWorldSiteComponent, projectWorldSite, retainCeresWorkfleetPayload,
+  applyWorldSiteFailure, operationForWorldSiteComponent, projectWorldSite, projectWorldSiteTraffic, retainCeresWorkfleetPayload,
 } from './worldSiteKernel.js';
 import {
   syncWorldSiteMaterialization, removeWorldSiteMaterialization, captureWorldSitePayloadState,
@@ -1272,7 +1272,9 @@ export const asteroidSites = {
     this.state.sites = next;
     yield 'sites-assigned';
     this._normalize(next);
-    this._ensureWorldSiteRecords();
+    // The chunk loop has already rebuilt and validated every authored record.
+    // An absent save section alone needs the fresh-game defaults at this tick.
+    if (!data || typeof data !== 'object') this._ensureWorldSiteRecords();
     this._rt = new Map();
     this._surveyByAsteroid = new Map();
     this._repairSweepWanted = true;
@@ -1450,7 +1452,7 @@ export const asteroidSites = {
       const record = sites.worldById[siteId];
       const manifest = record && worldSiteManifestById(record.manifestId);
       if (!manifest || record.sectorId !== sectorId || !manifest.trafficHook) continue;
-      hooks.push(projectWorldSite(manifest, record).traffic);
+      hooks.push(projectWorldSiteTraffic(manifest, record));
     }
     return Object.freeze(hooks);
   },
@@ -1460,19 +1462,17 @@ export const asteroidSites = {
     if (!sites || !sites.worldById) return;
     const tick = Math.max(0, Math.trunc(Number(deferredEnterTick(this.state)) || 0));
     const captureTicks = this._worldPayloadCaptureTicks || (this._worldPayloadCaptureTicks = new Map());
+    let batch;
     for (const siteId of sites.worldOrder || []) {
-      const manifest = worldSiteManifestById(siteId);
-      const record = sites.worldById[siteId];
-      if (!manifest || !record || sectorId && record.sectorId !== sectorId) continue;
       const lastTick = captureTicks.get(siteId);
       if (!force && lastTick != null && tick >= lastTick
         && tick - lastTick < WORLD_SITE_PAYLOAD_CAPTURE_TICKS) continue;
+      const record = sites.worldById[siteId];
+      if (!record || (sectorId && record.sectorId !== sectorId)) continue;
+      const manifest = worldSiteManifestById(siteId);
+      if (!manifest) continue;
       const captured = captureWorldSitePayloadState({
-        state: this.state,
-        manifest,
-        record,
-        tick,
-        force,
+        state: this.state, manifest, record, tick, force, batch: batch ??= {},
       });
       captureTicks.set(siteId, tick);
       if (captured.changed) sites.worldById[siteId] = captured.record;
