@@ -2703,35 +2703,42 @@ export const traffic = {
   },
 
   _materializeCeresActivityCast(sector) {
+    this._materializeTrafficCast(sector, CERES_ACTIVITY_SECTOR_ID, CERES_ACTIVITY_CAST, true);
+  },
+
+  _materializeAuthoredActivityCast(sector, pockets) {
+    // A detached traffic fork has no world owner to persist an authored shift.
+    if (!sector || !Array.isArray(pockets) || !pockets.length || !this.helpers?.spawnEntity || !this._registry) return 0;
+    const cast = pockets.flatMap(pocket => pocket.actorSlots.map(slot => ({ pocket, slot, service: false })));
+    return this._materializeTrafficCast(sector, sector.id, cast, false);
+  },
+
+  // One durable slot and roster merge for every sector. Ceres additionally
+  // repairs returning hulls and owns the staged service and law response.
+  _materializeTrafficCast(sector, sectorId, cast, ceres) {
     this._ensureState();
-    const seed = (this.state.meta && this.state.meta.seed) || 1;
-    const records = this.state.world && this.state.world.records && this.state.world.records.byId
-      ? this.state.world.records.byId
-      : {};
+    const seed = this.state.meta?.seed || 1;
+    const records = this.state.world?.records?.byId || {};
     const prior = this.state.traffic.freighters || [];
     const authored = [];
-    const authoredSlotIds = new Set(CERES_ACTIVITY_CAST.map(({ slot }) => slot.id));
-    const leftoverDisrupted = this._leftoverDisruptedStationIds();
-
-    for (const entry of CERES_ACTIVITY_CAST) {
+    const authoredSlotIds = new Set();
+    const leftoverDisrupted = ceres && this._leftoverDisruptedStationIds();
+    let spawned = 0;
+    for (const entry of cast) {
       const { pocket, slot, service } = entry;
-      const recordId = stableRecordId(
-        seed,
-        CERES_ACTIVITY_SECTOR_ID,
-        RECORD_KIND.CONVOY,
-        slot.worldRecordSlotId,
-      );
+      authoredSlotIds.add(slot.id);
+      const recordId = stableRecordId(seed, sectorId, RECORD_KIND.CONVOY, slot.worldRecordSlotId);
       let entity = entityWithWorldRecord(this.state, recordId);
       // Decide refill before durable-record exits: after a live kill world already owns a
       // destroyed convoy record, so the fresh-spawn branch below is never reached. Keep adopting
       // living hulls; disruption prevents replacements, not ships already on the approach.
-      if (this._leftoverSlotRefillsDisruptedApproach(entry, leftoverDisrupted) && !entity) {
+      if (ceres && this._leftoverSlotRefillsDisruptedApproach(entry, leftoverDisrupted) && !entity) {
         this._releaseCeresActivityJob(recordId);
         continue;
       }
       const record = records[recordId] || null;
       if (terminalWorldRecord(record)) {
-        this._releaseCeresActivityJob(recordId);
+        if (ceres) this._releaseCeresActivityJob(recordId);
         continue;
       }
 
@@ -2749,9 +2756,10 @@ export const traffic = {
           };
       const pos = service
         ? { x: CINDER_SLUICE_TRAFFIC_STAGING_POS.x, z: CINDER_SLUICE_TRAFFIC_STAGING_POS.z }
-        : sectorLocalToGlobalForSector(localPos, CERES_ACTIVITY_SECTOR_ID);
+        : sectorLocalToGlobalForSector(localPos, sectorId);
+      if (!ceres && (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z))) continue;
       const lawful = slot.lawful === true || lawPresenceRole(role);
-      const authoredLawResponseWasp = CERES_LAW_RESPONSE_SLOT_IDS.has(slot.id);
+      const authoredLawResponseWasp = ceres && CERES_LAW_RESPONSE_SLOT_IDS.has(slot.id);
       const aiSpec = {
         archetype: def.archetype,
         passive: slot.passive !== false,
@@ -2763,12 +2771,12 @@ export const traffic = {
       };
       const canonicalSpec = makeShipEntitySpec(def.ship, {
         team: def.team,
-        factionId: (sector && sector.factionId) || 'faction_free',
+        factionId: (!ceres && slot.factionId) || sector?.factionId || 'faction_free',
         pos,
         ai: aiSpec,
         ...(authoredLawResponseWasp ? { fittings: CERES_LAW_RESPONSE_WASP_FITTINGS } : {}),
       });
-      canonicalSpec.homeSectorId = CERES_ACTIVITY_SECTOR_ID;
+      canonicalSpec.homeSectorId = sectorId;
 
       const wasFresh = !entity;
       if (wasFresh) {
@@ -2776,18 +2784,18 @@ export const traffic = {
         entity = this.helpers.spawnEntity(canonicalSpec);
       }
       if (!entity) continue;
-      if (wasFresh) {
-        // spawnEntity(makeShipEntitySpec(...)) already installed the canonical static, derived,
-        // fitting, weapon, combat, AI, cap, and boost graph. Recopying that entire fresh graph made
-        // first Ceres entry pay the restore/repair path twice; fresh bodies need only durable identity.
-        this._stampCeresActivityEntity(entity, canonicalSpec.data, entry, recordId);
-      } else {
-        this._rehydrateCeresActivityEntity(entity, canonicalSpec, entry, recordId);
+      if (wasFresh) spawned++;
+      if (ceres) {
+        if (wasFresh) this._stampAuthoredActivityEntity(entity, canonicalSpec.data, entry, sectorId, recordId, true);
+        else this._rehydrateCeresActivityEntity(entity, canonicalSpec, entry, recordId);
+        if (!service) this._assignCeresActivityJob(entity, entry);
+      } else if (!ownsWinnowRecoveryHull(this.state, entity) && !ownsCharonSupplyHull(this.state, entity)) {
+        this._stampAuthoredActivityEntity(entity, canonicalSpec.data, entry, sectorId, recordId);
+        this._initializeTethysShipment(entity, entry, wasFresh, record);
+        this._assignActivityJob(entity, entry);
       }
-      if (!service) this._assignCeresActivityJob(entity, entry);
 
-      let trafficRecord = prior.find((candidate) => candidate && candidate.id === entity.id);
-      if (!trafficRecord) trafficRecord = {};
+      const trafficRecord = prior.find(candidate => candidate && candidate.id === entity.id) || {};
       trafficRecord.id = entity.id;
       trafficRecord.role = role;
       trafficRecord.targetId = null;
@@ -2799,8 +2807,10 @@ export const traffic = {
         : (trafficRecord.dockSeq | 0);
       trafficRecord.manifest = entity.data && entity.data.cargoManifest || trafficRecord.manifest || null;
       trafficRecord.activityActorSlotId = slot.id;
-      trafficRecord.ceresActivityCast = true;
-      trafficRecord.ceresActivityJobOwned = !service;
+      if (ceres) {
+        trafficRecord.ceresActivityCast = true;
+        trafficRecord.ceresActivityJobOwned = !service;
+      } else trafficRecord.authoredActivityCast = true;
       trafficRecord.worldRecordId = recordId;
       authored.push(trafficRecord);
     }
@@ -2816,6 +2826,7 @@ export const traffic = {
       .map((record) => record && record.id)
       .filter((id) => liveEntity(this.state, id));
     this._active = [...new Set(this._retainLiveOwnedIds(liveIds))];
+    return spawned;
   },
 
   _rehydrateCeresActivityEntity(entity, canonicalSpec, entry, recordId) {
@@ -2869,30 +2880,7 @@ export const traffic = {
     });
     if (!data.combat) data.combat = { ...canonicalData.combat };
     data.ai = { ...(data.ai || {}), ...(canonicalData.ai || {}) };
-    this._stampCeresActivityEntity(entity, canonicalData, entry, recordId);
-  },
-
-  _stampCeresActivityEntity(entity, canonicalData, entry, recordId) {
-    const data = entity.data || (entity.data = {});
-    data.factionId = canonicalData.factionId;
-    data.team = canonicalData.team;
-    data.trafficRole = entry.slot.presentationRole || 'hauler';
-    data.trafficLabel = (TRAFFIC_ROLES[data.trafficRole] || TRAFFIC_ROLES.hauler).label;
-    data.role = data.trafficRole;
-    data.worldRecordId = recordId;
-    data.identityKey = entry.slot.worldRecordSlotId;
-    data.durable = true;
-    if (!Number.isFinite(data.recordCreatedTick)) data.recordCreatedTick = deferredEnterTick(this.state) | 0;
-    data.activityActorSlotId = entry.slot.id;
-    data.ceresActivityCast = true;
-    data.ceresActivityJobOwned = !entry.service;
-    if (!entry.service) data.intent = null;
-    entity.homeSectorId = CERES_ACTIVITY_SECTOR_ID;
-    data.homeSectorId = CERES_ACTIVITY_SECTOR_ID;
-    data.sectorId = CERES_ACTIVITY_SECTOR_ID;
-    this._indexWorldRecordId(entity);
-    syncEntityActivitySlotMembership(this.state && this.state.entityIndex, entity);
-    syncEntitySectorMembership(this.state && this.state.entityIndex, entity);
+    this._stampAuthoredActivityEntity(entity, canonicalData, entry, CERES_ACTIVITY_SECTOR_ID, recordId, true);
   },
 
   _captureCeresActivityCast() {
@@ -2908,126 +2896,11 @@ export const traffic = {
     return captured;
   },
 
-  /**
-   * CV-DAY: authored activity pockets for a sector other than Ceres. Same descriptor-to-body
-   * translation the Ceres cast uses - authored spawn inside the pocket's immediate band, durable
-   * identity under the sector's own slot namespace, and an npcJobs route built from the pocket's
-   * measured marks - minus Ceres's causal choreography, which is Ceres's fiction and not the rule.
-   * The chain is present with no accept: you arrive and the shift is already under way.
-   */
-  _materializeAuthoredActivityCast(sector, pockets) {
-    if (!sector || !Array.isArray(pockets) || pockets.length === 0) return 0;
-    if (!this.helpers || !this.helpers.spawnEntity) return 0;
-    // The authored shift is durable world content: every slot mints a stable worldRecordId and is
-    // custodied by the registry's world/jobs owners across sector residency. A detached fork has
-    // no composed runtime to custody it — minting the shift there would additive-spawn a second
-    // full roster over the ambient records the fork is testing, and durable hulls no owner could
-    // capture. Ambient fill owns the enter in that context.
-    if (!this._registry) return 0;
-    this._ensureState();
-    const sectorId = sector.id;
-    const seed = (this.state.meta && this.state.meta.seed) || 1;
-    const prior = this.state.traffic.freighters || [];
-    const records = this.state.world && this.state.world.records && this.state.world.records.byId
-      ? this.state.world.records.byId
-      : {};
-    const authored = [];
-    const authoredSlotIds = new Set();
-    let spawned = 0;
-
-    for (const pocketEntry of pockets) {
-      for (const slot of pocketEntry.actorSlots) {
-        authoredSlotIds.add(slot.id);
-        const entry = { pocket: pocketEntry, slot, service: false };
-        const recordId = stableRecordId(
-          seed,
-          sectorId,
-          RECORD_KIND.CONVOY,
-          slot.worldRecordSlotId,
-        );
-        let entity = entityWithWorldRecord(this.state, recordId);
-        const record = records[recordId] || null;
-        if (terminalWorldRecord(record)) continue;
-        // An active durable record without a live body belongs to world residency. Never
-        // additive-spawn over it; the world owner rematerializes it when the sector reaches FULL.
-        if (record && !entity) continue;
-
-        const role = slot.presentationRole || 'hauler';
-        const def = TRAFFIC_ROLES[role] || TRAFFIC_ROLES.hauler;
-        const localPos = {
-          x: pocketEntry.activityAnchor.localPos.x + slot.spawnOffset.x,
-          z: pocketEntry.activityAnchor.localPos.z + slot.spawnOffset.z,
-        };
-        const pos = sectorLocalToGlobalForSector(localPos, sectorId);
-        if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) continue;
-        const lawful = slot.lawful === true || lawPresenceRole(role);
-        const aiSpec = {
-          archetype: def.archetype,
-          passive: slot.passive !== false,
-          spawnContext: lawful ? 'patrol' : 'convoy_civilian',
-          ...(lawful ? { lawful: true } : {}),
-        };
-        const canonicalSpec = makeShipEntitySpec(def.ship, {
-          team: def.team,
-          // An authored allegiance (a Concord picket in Free Frontier space) beats the sector's colours.
-          factionId: slot.factionId || (sector && sector.factionId) || 'faction_free',
-          pos,
-          ai: aiSpec,
-        });
-        canonicalSpec.homeSectorId = sectorId;
-
-        const wasFresh = !entity;
-        if (wasFresh) {
-          this._resolveSpawnClearance(canonicalSpec);
-          entity = this.helpers.spawnEntity(canonicalSpec);
-        }
-        if (!entity) continue;
-        if (wasFresh) spawned += 1;
-        if (!ownsWinnowRecoveryHull(this.state, entity) && !ownsCharonSupplyHull(this.state, entity)) {
-          this._stampAuthoredActivityEntity(entity, canonicalSpec.data, entry, sectorId, recordId);
-          this._initializeTethysShipment(entity, entry, wasFresh, record);
-          this._assignActivityJob(entity, entry);
-        }
-
-        let trafficRecord = prior.find((candidate) => candidate && candidate.id === entity.id);
-        if (!trafficRecord) trafficRecord = {};
-        trafficRecord.id = entity.id;
-        trafficRecord.role = role;
-        trafficRecord.targetId = null;
-        trafficRecord.waitT = Number.isFinite(trafficRecord.waitT) ? trafficRecord.waitT : 0;
-        trafficRecord.nextTradeT = Number.POSITIVE_INFINITY;
-        trafficRecord.orbitPhase = Number.isFinite(trafficRecord.orbitPhase) ? trafficRecord.orbitPhase : 0;
-        trafficRecord.dockSeq = Number.isFinite(entity.data && entity.data.freightDockSeq)
-          ? entity.data.freightDockSeq | 0
-          : (trafficRecord.dockSeq | 0);
-        trafficRecord.manifest = (entity.data && entity.data.cargoManifest) || trafficRecord.manifest || null;
-        trafficRecord.activityActorSlotId = slot.id;
-        trafficRecord.authoredActivityCast = true;
-        trafficRecord.worldRecordId = recordId;
-        authored.push(trafficRecord);
-      }
-    }
-
-    // Keep the ambient population the authored cast displaced: anything not one of our slots stays.
-    const legacy = prior.filter((record) => {
-      const entity = record && liveEntity(this.state, record.id);
-      const slotId = (record && record.activityActorSlotId)
-        || (entity && entity.data && entity.data.activityActorSlotId);
-      return !authoredSlotIds.has(slotId);
-    });
-    this.state.traffic.freighters = [...legacy, ...authored];
-    const liveIds = this.state.traffic.freighters
-      .map((record) => record && record.id)
-      .filter((id) => liveEntity(this.state, id));
-    this._active = [...new Set(this._retainLiveOwnedIds(liveIds))];
-    return spawned;
-  },
-
-  _stampAuthoredActivityEntity(entity, canonicalData, entry, sectorId, recordId) {
+  _stampAuthoredActivityEntity(entity, canonicalData, entry, sectorId, recordId, ceres = false) {
     const data = entity.data || (entity.data = {});
     data.factionId = canonicalData.factionId;
     // A restored hull still wearing an old record's sector colours is re-stamped to its authored allegiance.
-    if (entry.slot.factionId) entity.factionId = entry.slot.factionId;
+    if (!ceres && entry.slot.factionId) entity.factionId = entry.slot.factionId;
     data.team = canonicalData.team;
     data.trafficRole = entry.slot.presentationRole || 'hauler';
     data.trafficLabel = (TRAFFIC_ROLES[data.trafficRole] || TRAFFIC_ROLES.hauler).label;
@@ -3037,9 +2910,14 @@ export const traffic = {
     data.durable = true;
     if (!Number.isFinite(data.recordCreatedTick)) data.recordCreatedTick = deferredEnterTick(this.state) | 0;
     data.activityActorSlotId = entry.slot.id;
-    data.authoredActivityCast = true;
-    data.authoredActivityJobOwned = true;
-    data.intent = null;
+    if (ceres) {
+      data.ceresActivityCast = true;
+      data.ceresActivityJobOwned = !entry.service;
+    } else {
+      data.authoredActivityCast = true;
+      data.authoredActivityJobOwned = true;
+    }
+    if (!ceres || !entry.service) data.intent = null;
     entity.homeSectorId = sectorId;
     data.homeSectorId = sectorId;
     data.sectorId = sectorId;
@@ -3106,22 +2984,7 @@ export const traffic = {
       carriers ??= sortedHookCarriers(this.state);
       const chosen = hookCarrier(carriers, hook, 'worldSiteTrafficHookId');
       if (!chosen) continue;
-      chosen.rec.worldSiteRoute = {
-        hookId: hook.id,
-        siteId: hook.siteId,
-        stationId: hook.stationId,
-        siteWorldRecordId: rootWorldRecordId,
-        endpoint: 'site',
-        label: hook.label,
-        hazardPolicy: hook.hazardPolicy || null,
-        stagingPos: hook.stagingPos && Number.isFinite(hook.stagingPos.x) && Number.isFinite(hook.stagingPos.z)
-          ? { x: hook.stagingPos.x, z: hook.stagingPos.z }
-          : null,
-      };
-      chosen.rec.targetId = root.id;
-      const data = chosen.entity.data || (chosen.entity.data = {});
-      data.worldSiteTrafficHookId = hook.id;
-      data.trafficLabel = hook.label || data.trafficLabel;
+      assignWorldSiteRoute(chosen, hook, rootWorldRecordId, root);
       assigned += 1;
     }
     return assigned;
@@ -3158,21 +3021,7 @@ export const traffic = {
     }
     if (!chosen || !root || !station) return 0;
     if (chosen.rec.worldSiteRoute && chosen.rec.worldSiteRoute.hookId === hook.id) return 0;
-    chosen.rec.worldSiteRoute = {
-      hookId: hook.id,
-      siteId: hook.siteId,
-      stationId: hook.stationId,
-      siteWorldRecordId: rootWorldRecordId,
-      endpoint: 'site',
-      label: hook.label,
-      hazardPolicy: hook.hazardPolicy || null,
-      stagingPos: hook.stagingPos && Number.isFinite(hook.stagingPos.x) && Number.isFinite(hook.stagingPos.z)
-        ? { x: hook.stagingPos.x, z: hook.stagingPos.z }
-        : null,
-    };
-    chosen.rec.targetId = root.id;
-    chosen.entity.data.worldSiteTrafficHookId = hook.id;
-    chosen.entity.data.trafficLabel = hook.label || chosen.entity.data.trafficLabel;
+    assignWorldSiteRoute(chosen, hook, rootWorldRecordId, root);
     return 1;
   },
 
@@ -5243,6 +5092,25 @@ function needsPriorityCourier(owner, roster) {
     if (Object.hasOwn(records, id) && isPriorityCourierItinerary(records[id].itinerary)) return false;
   }
   return true;
+}
+
+function assignWorldSiteRoute(chosen, hook, rootWorldRecordId, root) {
+  chosen.rec.worldSiteRoute = {
+    hookId: hook.id,
+    siteId: hook.siteId,
+    stationId: hook.stationId,
+    siteWorldRecordId: rootWorldRecordId,
+    endpoint: 'site',
+    label: hook.label,
+    hazardPolicy: hook.hazardPolicy || null,
+    stagingPos: hook.stagingPos && Number.isFinite(hook.stagingPos.x) && Number.isFinite(hook.stagingPos.z)
+      ? { x: hook.stagingPos.x, z: hook.stagingPos.z }
+      : null,
+  };
+  chosen.rec.targetId = root.id;
+  const data = chosen.entity.data || (chosen.entity.data = {});
+  data.worldSiteTrafficHookId = hook.id;
+  data.trafficLabel = hook.label || data.trafficLabel;
 }
 
 // The order is fixed for one hook batch. Roles and claims stay live so the first
