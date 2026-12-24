@@ -23,17 +23,6 @@ export function createContactSlots(world) {
   };
 }
 
-// Quiet settled retain: when presentationWorld.dirtyCount is 0, layout/maxRadius are
-// unchanged, and the cull rectangle + origin + playerId are bit-identical, the visible
-// set cannot change — skip spatial collect / sort / exactVisible / hidden diff.
-// Soft-GPU fps not claimed.
-//
-// Pose-dirty retain: TRANSFORM-only dirties on already-visible roots cannot admit
-// newcomers (those are not in the prior visible set). Re-exactVisible the dirty slots;
-// hide any that left the cull; skip spatial collect when the retain key still matches.
-// BINDING/VISUAL/VISIBILITY dirties and dirties outside the prior visible set fail open.
-// Both retains are the shipped path.
-
 function finite(value) {
   return Number.isFinite(value) ? value : 0;
 }
@@ -53,10 +42,9 @@ export function createPresentationQueries(world) {
   const entryCandidates = [];
   let motionEpoch = -1;
   let sweepAdmitted = false;
-  let visibleSlots = [];
-  let visibleGenerations = [];
-  let nextVisibleSlots = [];
-  let nextVisibleGenerations = [];
+  const coverage = { revision: -1 };
+  const visibleSlots = [];
+  const visibleGenerations = [];
   const newlyVisibleSlots = [];
   const newlyVisibleGenerations = [];
   const hiddenSlots = [];
@@ -67,6 +55,7 @@ export function createPresentationQueries(world) {
   let marks = new Int32Array(world.capacity);
   let epoch = 0;
   const originScratch = { x: 0, z: 0 };
+  let paddedHalfX, paddedHalfZ;
   const compareEntityId = (left, right) => world.entityIds[left] - world.entityIds[right];
 
   const result = {
@@ -119,12 +108,9 @@ export function createPresentationQueries(world) {
     // sit on that edge and the unpadded test flipped them hidden/visible every bounce
     // (player-truth popping). Newcomers still use the exact rectangle, so a far body
     // cannot pop into the set by borrowing someone else's pad.
-    let halfX = bounds.halfX;
-    let halfZ = bounds.halfZ;
-    if (world.visible && world.visible[slot] === 1) {
-      halfX += Math.max(48, bounds.halfX * 0.18);
-      halfZ += Math.max(48, bounds.halfZ * 0.18);
-    }
+    const held = world.visible[slot] === 1;
+    const halfX = held ? paddedHalfX : bounds.halfX;
+    const halfZ = held ? paddedHalfZ : bounds.halfZ;
     const dx = world.x[slot] - origin.x - bounds.x;
     const dz = world.z[slot] - origin.z - bounds.z;
     if (Math.abs(dx) <= halfX + radius && Math.abs(dz) <= halfZ + radius) return true;
@@ -186,8 +172,6 @@ export function createPresentationQueries(world) {
   }
 
   function publish(boundCount) {
-    result.visibleSlots = visibleSlots;
-    result.visibleGenerations = visibleGenerations;
     result.candidateCount = candidateSlots.length;
     result.visibleCount = visibleSlots.length;
     result.newlyVisibleCount = newlyVisibleSlots.length;
@@ -202,6 +186,39 @@ export function createPresentationQueries(world) {
     return result;
   }
 
+  function orderCandidates(contacts, playerId, layoutVersion) {
+    world.collectSpecialSlots(collected);
+    for (let i = 0; i < entryCandidates.length; i++) collected.push(entryCandidates[i]);
+    retainedContacts.length = 0;
+    if (contacts) {
+      for (let i = 0; i < contacts.slots.length; i++) {
+        retainedContacts.push(contacts.ids[i]);
+        collected.push(contacts.slots[i]);
+      }
+    }
+    const playerSlot = Number.isSafeInteger(playerId) ? world.getSlotForEntityId(playerId) : INVALID_SLOT;
+    if (playerSlot >= 0) collected.push(playerSlot);
+
+    // Panning across the same grid cells changes the rectangle verdicts,
+    // not the stable ID order. Exact membership plus an unchanged layout
+    // lets the sweep reuse that order even if a grid chain was relinked.
+    let same = epoch > 1 && retainCache.primed && retainCache.layoutVersion === layoutVersion;
+    let count = 0;
+    for (let i = 0; i < collected.length; i++) {
+      const slot = collected[i];
+      if (!Number.isInteger(slot) || slot < 0 || slot >= world.capacity
+          || marks[slot] === epoch || world.meshRefs[slot] == null) continue;
+      if (Math.abs(marks[slot]) !== epoch - 1) same = false;
+      marks[slot] = epoch;
+      collected[count++] = slot;
+    }
+    if (!same || candidateSlots.length !== count) {
+      candidateSlots.length = count;
+      for (let i = 0; i < count; i++) candidateSlots[i] = collected[i];
+      candidateSlots.sort(compareEntityId);
+    }
+  }
+
   function query(options = {}) {
     ensureCapacity();
     const bounds = options.bounds || ZERO_BOUNDS;
@@ -214,6 +231,8 @@ export function createPresentationQueries(world) {
     const boundsZ = finite(bounds.z);
     const halfX = Math.max(0, finite(bounds.halfX));
     const halfZ = Math.max(0, finite(bounds.halfZ));
+    paddedHalfX = bounds.halfX + Math.max(48, bounds.halfX * 0.18);
+    paddedHalfZ = bounds.halfZ + Math.max(48, bounds.halfZ * 0.18);
     const centerX = boundsX + origin.x;
     const centerZ = boundsZ + origin.z;
     const continuous = retainCache.primed && options.discontinuous !== true;
@@ -255,7 +274,8 @@ export function createPresentationQueries(world) {
     const layoutVersion = Number.isFinite(world.layoutVersion) ? world.layoutVersion : -1;
     const maxRadius = Number.isFinite(world.maxRadius) ? world.maxRadius : 0;
     const boundCount = world.boundCount | 0;
-    const retainKeyMatches = retainCache.primed && !expireSweep && entryCandidates.length === 0
+    const sameExtras = retainCache.primed && retainCache.playerId === playerId && sameContacts(contacts?.ids);
+    const retainKeyMatches = sameExtras && !expireSweep && entryCandidates.length === 0
         && retainCache.layoutVersion === layoutVersion
         && retainCache.maxRadius === maxRadius
         && retainCache.boundCount === boundCount
@@ -264,9 +284,7 @@ export function createPresentationQueries(world) {
         && retainCache.halfX === halfX
         && retainCache.halfZ === halfZ
         && retainCache.originX === origin.x
-        && retainCache.originZ === origin.z
-        && retainCache.playerId === playerId
-        && sameContacts(contacts?.ids);
+        && retainCache.originZ === origin.z;
 
     if (retainKeyMatches) {
       // No layout change and only motion inside the previous view: test
@@ -306,51 +324,26 @@ export function createPresentationQueries(world) {
     }
     epoch++;
     collected.length = 0;
-    nextVisibleSlots.length = 0;
-    nextVisibleGenerations.length = 0;
-    world.collectSpatialBounds(
+    // Retain only the broad phase. Crossing a cell edge or changing which
+    // roots are bound/special requires a new collection. A swept entry is
+    // valid for one frame only and must never seed a reusable list.
+    if (!sameExtras || entryCandidates.length) coverage.revision = -1;
+    if (world.collectSpatialBounds(
       centerX - halfX - maxRadius, centerX + halfX + maxRadius,
       centerZ - halfZ - maxRadius, centerZ + halfZ + maxRadius,
-      collected,
-    );
-    world.collectSpecialSlots(collected);
-    for (let i = 0; i < entryCandidates.length; i++) collected.push(entryCandidates[i]);
-    retainedContacts.length = 0;
-    if (contacts) {
-      for (let i = 0; i < contacts.slots.length; i++) {
-        retainedContacts.push(contacts.ids[i]);
-        collected.push(contacts.slots[i]);
-      }
-    }
-    const playerSlot = Number.isSafeInteger(playerId) ? world.getSlotForEntityId(playerId) : INVALID_SLOT;
-    if (playerSlot >= 0) collected.push(playerSlot);
+      collected, entryCandidates.length ? null : coverage,
+    ) !== null) orderCandidates(contacts, playerId, layoutVersion);
 
-    // Panning across the same grid cells changes the rectangle verdicts,
-    // not the stable ID order. Exact membership plus an unchanged layout
-    // lets the sweep reuse that order even if a grid chain was relinked.
-    let same = epoch > 1 && retainCache.primed && retainCache.layoutVersion === layoutVersion;
-    let count = 0;
-    for (let i = 0; i < collected.length; i++) {
-      const slot = collected[i];
-      if (!Number.isInteger(slot) || slot < 0 || slot >= world.capacity
-          || marks[slot] === epoch || world.meshRefs[slot] == null) continue;
-      if (Math.abs(marks[slot]) !== epoch - 1) same = false;
-      marks[slot] = epoch;
-      collected[count++] = slot;
-    }
-    if (!same || candidateSlots.length !== count) {
-      candidateSlots.length = count;
-      for (let i = 0; i < count; i++) candidateSlots[i] = collected[i];
-      candidateSlots.sort(compareEntityId);
-    }
-
-    for (let i = 0; i < count; i++) {
+    let visibleCount = 0;
+    for (let i = 0; i < candidateSlots.length; i++) {
       const slot = candidateSlots[i];
-      if (!exactVisible(slot, bounds, origin, playerId, contactMarks)) continue;
+      if (!exactVisible(slot, bounds, origin, playerId, contactMarks)) {
+        marks[slot] = epoch;
+        continue;
+      }
       const generation = world.slotGenerations[slot];
       marks[slot] = -epoch;
-      nextVisibleSlots.push(slot);
-      nextVisibleGenerations.push(generation);
+      visibleCount++;
       if (visibleLives[slot] !== generation) {
         visibleLives[slot] = generation;
         newlyVisibleSlots.push(slot);
@@ -359,17 +352,22 @@ export function createPresentationQueries(world) {
       }
     }
 
-    for (let i = 0; i < visibleSlots.length; i++) {
-      const slot = visibleSlots[i];
-      if (marks[slot] !== -epoch) hide(slot, visibleGenerations[i]);
+    // Stable ID order and a generation check for each admission prove
+    // that equal counts with no new life mean the same visible sequence.
+    // Only rebuild it on a transition, after reporting departures in order.
+    if (newlyVisibleSlots.length || visibleCount !== visibleSlots.length) {
+      for (let i = 0; i < visibleSlots.length; i++) {
+        const slot = visibleSlots[i];
+        if (marks[slot] !== -epoch) hide(slot, visibleGenerations[i]);
+      }
+      visibleSlots.length = visibleGenerations.length = 0;
+      for (let i = 0; i < candidateSlots.length; i++) {
+        const slot = candidateSlots[i];
+        if (marks[slot] !== -epoch) continue;
+        visibleSlots.push(slot);
+        visibleGenerations.push(visibleLives[slot]);
+      }
     }
-
-    const oldSlots = visibleSlots;
-    const oldGenerations = visibleGenerations;
-    visibleSlots = nextVisibleSlots;
-    visibleGenerations = nextVisibleGenerations;
-    nextVisibleSlots = oldSlots;
-    nextVisibleGenerations = oldGenerations;
 
     retainCache.primed = true;
     retainCache.layoutVersion = layoutVersion;
@@ -395,15 +393,11 @@ export function createPresentationQueries(world) {
     }
     visibleSlots.length = 0;
     visibleGenerations.length = 0;
-    nextVisibleSlots.length = 0;
-    nextVisibleGenerations.length = 0;
     candidateSlots.length = 0;
     newlyVisibleSlots.length = 0;
     newlyVisibleGenerations.length = 0;
     hiddenSlots.length = 0;
     hiddenGenerations.length = 0;
-    result.visibleSlots = visibleSlots;
-    result.visibleGenerations = visibleGenerations;
     return result;
   }
 

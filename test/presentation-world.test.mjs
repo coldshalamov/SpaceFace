@@ -430,6 +430,40 @@ test('PresentationQueries return deterministic visible handles and exact transit
   );
 });
 
+test('camera pans reuse the same grid coverage but reevaluate exact visibility', () => {
+  const world = createPresentationWorld({ cellSize: 128 });
+  const near = entity(5, { x: 48 }), far = entity(3, { x: 480 });
+  const other = entity(2, { x: 30 });
+  for (const row of [near, far, other]) world.allocateEntity(row, 1);
+  bind(world, near);
+  bind(world, far);
+  const queries = createPresentationQueries(world);
+  const sweep = (x, contactIds) => queries.query({ bounds: { x, z: 0, halfX: 40, halfZ: 40 }, contactIds })
+    .visibleSlots.map(s => world.entityIds[s]);
+  const collect = world.collectSpecialSlots;
+  let collections = 0;
+  world.collectSpecialSlots = out => { collections++; return collect(out); };
+  assert.deepEqual(sweep(0), []);
+  assert.deepEqual(sweep(5), [5]);
+  assert.equal(collections, 1, 'no second collection within the same cells');
+  world.unbindMesh(near.id);
+  bind(world, other);
+  assert.deepEqual(sweep(6), [2], 'same bound count, different slots');
+  assert.deepEqual(sweep(7, new Set([3])), [2, 3]);
+  assert.deepEqual(sweep(8), [2]);
+  far.flags.forceRender = true;
+  world.refreshVisibleEntity(world.getSlotForEntityId(3), far);
+  assert.deepEqual(sweep(9), [2, 3], 'out-of-grid force flag');
+  far.flags.forceRender = false;
+  world.refreshVisibleEntity(world.getSlotForEntityId(3), far);
+  assert.deepEqual(sweep(10), [2]);
+  far.pos.x = 120;
+  world.refreshVisibleEntity(world.getSlotForEntityId(3), far, 4);
+  assert.deepEqual(sweep(11), [2]);
+  world.refreshVisibleEntity(world.getSlotForEntityId(3), far, 70);
+  assert.deepEqual(sweep(12), [2, 3], 'an expanded radius reaches the camera inside the same cells');
+});
+
 test('PresentationQueries admit a contact-band body the camera rectangle excludes', () => {
   const world = createPresentationWorld({ capacity: 8, cellSize: 64 });
   const payload = entity(50, { type: 'payload', x: 500 });

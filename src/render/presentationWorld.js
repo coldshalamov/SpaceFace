@@ -151,6 +151,9 @@ export function createPresentationWorld(options = {}) {
   let boundCount = 0;
   let freeCount = 0;
   let specialCount = 0;
+  // Only bound rows can enter the sorted visibility query. Moving within
+  // one cell changes the exact test but leaves the candidate list intact.
+  let candidateRevision = 0;
   let maxRadius = 0;
   // Deferred recompute: a retire burst that kills the max-holder repeatedly used to
   // pay one O(activeCount) rescan per retire; the flag collapses a burst into one
@@ -375,6 +378,7 @@ export function createPresentationWorld(options = {}) {
       if (position >= 0) return;
       world.specialPositions[slot] = specialCount;
       world.specialSlots[specialCount++] = slot;
+      if (world.meshRefs[slot]) candidateRevision++;
       return;
     }
     if (position < 0 || position >= specialCount) return;
@@ -384,6 +388,7 @@ export function createPresentationWorld(options = {}) {
     world.specialPositions[lastSlot] = position;
     world.specialPositions[slot] = INVALID_INDEX;
     specialCount = lastPosition;
+    if (world.meshRefs[slot]) candidateRevision++;
   }
 
   function removeFromGrid(slot) {
@@ -424,6 +429,7 @@ export function createPresentationWorld(options = {}) {
     if (head !== undefined) world.cellPrev[head] = slot;
     column.set(cz, slot);
     diagnostics.spatialMoves++;
+    if (world.meshRefs[slot]) candidateRevision++;
   }
 
   function writePoseScalars(slot, x, y, z, rot, bank, pitch, moving, turned) {
@@ -699,7 +705,10 @@ export function createPresentationWorld(options = {}) {
     setSpecialMembership(slot, false);
     removeActive(slot);
     if (maxRadius > 0 && retiredRadius === maxRadius) maxRadiusDirty = true;
-    if (world.meshRefs[slot]) boundCount = Math.max(0, boundCount - 1);
+    if (world.meshRefs[slot]) {
+      candidateRevision++;
+      boundCount = Math.max(0, boundCount - 1);
+    }
     world.pendingMeshBindings.delete(slot);
     world.alive[slot] = 0;
     world.entryMotionEpoch[slot] = 0;
@@ -909,7 +918,10 @@ export function createPresentationWorld(options = {}) {
     if (slot < 0 || !mesh) return false;
     const boundEntity = entity || world.entityRefs[slot] || null;
     if (world.meshRefs[slot] !== mesh || world.boundEntityRefs[slot] !== boundEntity) {
-      if (!world.meshRefs[slot]) boundCount++;
+      if (!world.meshRefs[slot]) {
+        candidateRevision++;
+        boundCount++;
+      }
       world.meshRefs[slot] = mesh;
       world.discoveryCells[slot] = null;
       // A feed refresh can replace the current row while the mesh still has
@@ -937,6 +949,7 @@ export function createPresentationWorld(options = {}) {
     const slot = typeof source === 'object' ? slotForHandle(source) : byId.get(source);
     if (slot === undefined || slot < 0 || !world.meshRefs[slot]
       || mesh && world.meshRefs[slot] !== mesh) return false;
+    candidateRevision++;
     world.meshRefs[slot] = null;
     world.boundEntityRefs[slot] = null;
     world.visible[slot] = 0;
@@ -1267,12 +1280,23 @@ export function createPresentationWorld(options = {}) {
     }
   }
 
-  function collectSpatialBounds(minX, maxX, minZ, maxZ, target) {
+  // Ordinary callers append every slot. A visibility query can pass its
+  // current coverage to retain its bound, sorted slots on a null return.
+  function collectSpatialBounds(minX, maxX, minZ, maxZ, target, coverage = null) {
     if (!Array.isArray(target)) throw new TypeError('PresentationWorld candidate target must be an array');
     const minCellX = clampCellIndex(Math.floor(finite(minX) / cellSize));
     const maxCellX = clampCellIndex(Math.floor(finite(maxX) / cellSize));
     const minCellZ = clampCellIndex(Math.floor(finite(minZ) / cellSize));
     const maxCellZ = clampCellIndex(Math.floor(finite(maxZ) / cellSize));
+    if (coverage) {
+      if (coverage.revision === candidateRevision && coverage.x0 === minCellX && coverage.x1 === maxCellX
+          && coverage.z0 === minCellZ && coverage.z1 === maxCellZ) return null;
+      coverage.revision = candidateRevision;
+      coverage.x0 = minCellX;
+      coverage.x1 = maxCellX;
+      coverage.z0 = minCellZ;
+      coverage.z1 = maxCellZ;
+    }
     const span = maxCellX - minCellX + 1;
     if (span > gridColumns.size * 2) {
       for (const [cx, column] of gridColumns) {
