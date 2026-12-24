@@ -333,7 +333,7 @@ test('one live cook owns the load table and late attachments join their publishe
   assert.match(cook, /includeEmpty: true/);
   assert.match(cook, /restLiveFlightEffectsAfterCook/);
   // The GPU-residency stamp lives on the residency owner now, not the deleted bloom route.
-  const residency = await readFile(new URL('../src/render/residencyManager.js', import.meta.url), 'utf8');
+  const residency = await readFile(new URL('../src/render/gpuResidency.js', import.meta.url), 'utf8');
   assert.match(residency, /spacefaceGpuResident/);
   assert.doesNotMatch(renderer, /SF_LiveSectorShadowDepthAdmission/);
   // (/compileAsteroid/ pinned a local variable removed 2026-10-02 (834c18df0b); the asteroid pool wiring is

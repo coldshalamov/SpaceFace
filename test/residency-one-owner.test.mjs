@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile, access } from 'node:fs/promises';
+import { readFile, access } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import {
   admitOpeningUnitsAcrossSlices, createAssetResidencyRegistry, createLiveGeometryAdmissionQueue,
-  createResidencyManager, createSectorEnterMaterializer, createShadowDepthStagingSession, leanFlightAdmission, prepareStartupGpuResidency,
+  createResidencyManager, createSectorEnterMaterializer, prepareStartupGpuResidency,
 } from '../src/render/residencyManager.js';
+import { createShadowDepthStagingSession } from '../src/render/shadowAdmission.js';
+import { leanFlightAdmission } from '../src/render/contentManifest.js';
 
 test('residency and admission decisions have one render owner', async () => {
   for (const decision of [admitOpeningUnitsAcrossSlices, createAssetResidencyRegistry,
@@ -20,25 +22,15 @@ test('residency and admission decisions have one render owner', async () => {
   const removed = ['assetResidency', 'startupGpuResidency', 'openingGpuAdmission',
     'shadowDepthAdmission', 'liveGeometryAdmission', 'latePipelineAdmission'];
   for (const name of removed) await assert.rejects(access(path.join('src/render', `${name}.js`)));
-  const pending = ['src/render'];
-  while (pending.length) {
-    const dir = pending.pop();
-    for (const entry of await readdir(dir, { withFileTypes: true })) {
-      const file = path.join(dir, entry.name);
-      if (entry.isDirectory()) pending.push(file);
-      else if (entry.name.endsWith('.js')) {
-        const source = await readFile(file, 'utf8');
-        for (const name of removed) assert.ok(!source.includes(`${name}.js`), `${file} references ${name}`);
-        if (file.replaceAll('\\', '/') !== 'src/render/residencyManager.js') {
-          for (const name of ['admitOpeningUnitsAcrossSlices', 'createAssetResidencyRegistry',
-            'createLiveGeometryAdmissionQueue', 'createResidencyManager', 'createSectorEnterMaterializer', 'createShadowDepthStagingSession',
-            'leanFlightAdmission', 'prepareStartupGpuResidency']) {
-            assert.doesNotMatch(source, new RegExp(`export\\s+(?:async\\s+)?(?:function|const|class)\\s+${name}\\b`), `${file} exports ${name}`);
-          }
-        }
-      }
-    }
+  // Scene catalog and image decoding pull in the full presentation graph.
+  // Neither belongs in the low-level texture, shadow or context helpers.
+  for (const name of ['gpuResidency', 'shadowAdmission', 'textureBank']) {
+    const source = await readFile(`src/render/${name}.js`, 'utf8');
+    assert.doesNotMatch(source, /from ['"][^'"]*\/(?:residencyManager|contentManifest|openingImages)\.js['"]/, name);
   }
+  const manager = await import('../src/render/residencyManager.js');
+  assert.equal(manager.createShadowDepthStagingSession, createShadowDepthStagingSession);
+  assert.equal(manager.geometryGpuResident, (await import('../src/render/gpuResidency.js')).geometryGpuResident);
 });
 
 test('sector-enter materializer rejects a retired renderer before touching the arrival', async () => {

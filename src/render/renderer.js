@@ -12,7 +12,7 @@ export {
   syncShipAuxPools,
 } from './shipEffectPools.js';
 import { createSectorEnterMaterializer } from './residencyManager.js';
-import { leanFlightAdmission } from './residencyManager.js';
+import { leanFlightAdmission } from './contentManifest.js';
 
 import { nowMs, sourceSampleSeconds } from '../core/clock.js';
 import { getWorldFrame, noteWorldLayer, worldPhase, worldTime } from './worldFrame.js';
@@ -509,18 +509,11 @@ import {
   OPENING_WARM_TOUCH_TIMEOUT_MS,
 } from './openingEffectWarm.js';
 import {
-  armAdmissionShadows,
-  collectPotentialShadowCastSubjectsSteps,
-  collectUnstagedShadowCastersFlag,
-  compileShadowDepthPipelines,
-  compileShadowDepthPipelinesSteps,
-  disposeAdmissionShadowResources,
-  lightCensusSignature,
-  noteShadowCensusLightMutation,
-  prepareShadowDepthTextureLease,
-  shadowCensusEpoch,
-  isUnstagedCollectOverCover,
-} from './residencyManager.js';
+  armAdmissionShadows, collectPotentialShadowCastSubjectsSteps, collectUnstagedShadowCastersFlag,
+  compileShadowDepthPipelines, compileShadowDepthPipelinesSteps, disposeAdmissionShadowResources,
+  lightCensusSignature, noteShadowCensusLightMutation, prepareShadowDepthTextureLease,
+  shadowCensusEpoch, isUnstagedCollectOverCover,
+} from './shadowAdmission.js';
 import { preloadRockSurfaceLibrary } from './rockSurfaceLibrary.js';
 import { preloadRockFamilyLibrary } from './rockFamilyLibrary.js';
 import { preloadRockTriplanarLibrary, scheduleRockTriplanarRetry } from './rockTriplanar.js';
@@ -616,15 +609,12 @@ import {
   textureGpuResident,
 } from './residencyManager.js';
 import {
-  createResidencyManager,
-  currentResidencyContextGeneration,
-  geometryGpuResident,
-  invalidateResidencyContextGeneration,
-  leanResidencyServiceDue,
-  RESIDENCY_HELD,
-  FLIGHT_KEEP_SECONDS,
+  createResidencyManager, leanResidencyServiceDue, RESIDENCY_HELD, FLIGHT_KEEP_SECONDS,
   RESIDENCY_LOOKAHEAD_S,
 } from './residencyManager.js';
+import {
+  currentResidencyContextGeneration, geometryGpuResident, invalidateResidencyContextGeneration,
+} from './gpuResidency.js';
 import { createResidencyPlanTable } from './residency/planTable.js';
 import { makeGpuQueuePacer } from './gpuQueuePace.js';
 import { whenStartupPictureRetired, startupPictureRetired } from '../core/bootShellPacing.js';

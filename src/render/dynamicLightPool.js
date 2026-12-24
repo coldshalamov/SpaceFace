@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { NocturneRegistry } from './nocturne/registry.js';
 import { NocturneDirector } from './nocturne/director.js';
 import { NOCTURNE_GPU_POINTS, eventPriorityClass, bindNocturneScene, unbindNocturneScene, nocturneForScene } from './nocturne/bridge.js';
-import { noteShadowCensusLightMutation } from './residencyManager.js';
+import { noteShadowCensusLightMutation } from './shadowAdmission.js';
 
 export const DYNAMIC_LIGHT_POOL_SIZE = NOCTURNE_GPU_POINTS;
 // Six logical VFX requests compete with weapons and fixtures for the two GPU seats.

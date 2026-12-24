@@ -18,7 +18,7 @@ import {
   setManifestLeanProbe,
   swarmRunEnemyIds,
 } from './contentManifest.js';
-import { currentResidencyContextGeneration } from './residencyManager.js';
+import { currentResidencyContextGeneration } from './gpuResidency.js';
 import { leanPassesEnabled } from './leanDrawProof.js';
 import { createVisualFactory } from './visualFactory.js';
 import { installVisualOverrides } from './visualOverrides.js';
@@ -50,7 +50,7 @@ import { waitForRockSurfaceLibraryReady } from './rockSurfaceLibrary.js';
 import { opticCellBodyMaterial } from './opticCellPresentation.js';
 import { compileScenePipelinesSafely } from './compilePipelinesSafely.js';
 import { compileScenePipelinesForRenderTarget } from './pipelineReadiness.js';
-import { noteShadowCensusLightMutation } from './residencyManager.js';
+import { noteShadowCensusLightMutation } from './shadowAdmission.js';
 import { nocturneForScene } from './nocturne/bridge.js';
 import { createBeaconLampPrecompileMesh } from './beaconLampLife.js';
 import { arenaMaterials } from './arenaFinish.js';

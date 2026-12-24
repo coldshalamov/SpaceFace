@@ -13,7 +13,8 @@
 // they change blending, UV sets, or the lighting model, not a near-duplicate define.
 
 import * as THREE from 'three';
-import { currentResidencyContextGeneration, protectSharedGpuResource } from './residencyManager.js';
+import { currentResidencyContextGeneration } from './gpuResidency.js';
+import { protectSharedGpuResource } from './residencyManager.js';
 import { openingProgramSubjectKey } from './openingSubmissionPlan.js';
 
 export const PROGRAM_CANON_VERSION = 1;

@@ -6,7 +6,8 @@
 
 import { playerFlightPackageBlocker } from './flightReadySet.js';
 import { beginBootWork } from '../core/bootWork.js';
-import { currentResidencyContextGeneration, isLiveFirstFlightEffect } from './residencyManager.js';
+import { currentResidencyContextGeneration } from './gpuResidency.js';
+import { isLiveFirstFlightEffect } from './residencyManager.js';
 import { getLoadSession } from '../core/loadSession.js';
 import { captureFittedLife } from './appearanceAdmissionReceipt.js';
 import { createOpeningResourceRoster } from './openingSubmissionPlan.js';

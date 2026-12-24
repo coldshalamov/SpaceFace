@@ -3,11 +3,12 @@ import { noteLaneFault, serviceFaultEpoch } from '../../core/warnDedup.js';
 import { shadowCastAxisDistance, shadowCasterBand, shadowCasterPolicyDirtySeq } from '../shadowCasterPolicy.js';
 import { noteShadowPolicyChanged } from '../shadowReceiverTally.js';
 import { armCallbackAfterPresent as scheduleAfterPresent } from '../compilePresentSlice.js';
-import { casterDepthMarkAnyCurrent, casterDepthMarkCurrent,
-  closeShadowDepthStagingSession as closeStagingSession,
-  collectUnstagedShadowCasters, collectUnstagedShadowCastersBulkSteps,
-  collectUnstagedShadowCastersFlag, isUnstagedCollectOverCover,
-  shadowCensusEpoch, withheldDepthCasterProvablyDead } from '../residencyManager.js';
+import {
+  casterDepthMarkAnyCurrent, casterDepthMarkCurrent,
+  closeShadowDepthStagingSession as closeStagingSession, collectUnstagedShadowCasters,
+  collectUnstagedShadowCastersBulkSteps, collectUnstagedShadowCastersFlag,
+  isUnstagedCollectOverCover, shadowCensusEpoch, withheldDepthCasterProvablyDead,
+} from '../shadowAdmission.js';
 import { forcedFrameSpend, FORCED_FRAME_BUDGET_MS, noteForcedFrameSpend,
   notePacedFrameSpend, pacedFrameSpend, PACED_FRAME_BUDGET_MS } from '../decodeTasks.js';
 import { yieldToBrowser } from '../residencyManager.js';

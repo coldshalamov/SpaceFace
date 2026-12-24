@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ANISOTROPY_MAX } from './canvasTextureStore.js';
-import { decodeOpeningImages } from './textureBank.js';
+import { decodeOpeningImages } from './openingImages.js';
 
 // Generated, seamless surface maps for the two creature-like bodies that were flat-coloured primitives: the
 // alien fauna (faunaVisuals.js `tissueMat`, every species body) and the Verge-Layer machines

@@ -8,7 +8,8 @@ import { flightBindings, useStockProgram } from './programTable.js';
 import { canonicalizeObjectSurfaceProgramKeys } from './illustratedSurface.js';
 import { materialTextureFault } from './residencyManager.js';
 import { wallNowMs as unreadyGuardNowMs } from '../core/wallNow.js';
-import { captureGpuResidencyPass, currentResidencyContextGeneration, touchSubjectOnExactTarget } from './residencyManager.js';
+import { captureGpuResidencyPass, touchSubjectOnExactTarget } from './residencyManager.js';
+import { currentResidencyContextGeneration } from './gpuResidency.js';
 import {
   LEAN_PASS_OFFSCREEN,
   leanDrawProven, previousDrawMap, publishDrawBinding, submittedDrawBinding,

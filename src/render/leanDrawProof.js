@@ -37,10 +37,8 @@
 // private, so the proof compares the version the material record was last bound with. A light
 // census change is therefore seen one draw late — the same exposure the full guard has today.
 import {
-  currentResidencyContextGeneration,
-  geometryGpuResident,
-  instanceDrawHoldReason,
-} from './residencyManager.js';
+  currentResidencyContextGeneration, geometryGpuResident, instanceDrawHoldReason,
+} from './gpuResidency.js';
 import { materialTextureFault, materialTextureRoster, sampledSlotsCurrent } from './residencyManager.js';
 import { detachedPresentedDrawBlocked, orientationDetachedHoldActive } from './packageCpuDetach.js';
 

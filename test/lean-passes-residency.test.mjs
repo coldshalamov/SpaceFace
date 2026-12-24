@@ -1,4 +1,4 @@
-import { leanFlightAdmission } from '../src/render/residencyManager.js';
+import { leanFlightAdmission } from '../src/render/contentManifest.js';
 // LEAN PASSES C2: everything a run can draw is proven behind the loading shell; in lean flight a
 // proven body owes no compile slice and no residency poll, and a miss is recorded (strict: thrown).
 import assert from 'node:assert/strict';
@@ -45,12 +45,9 @@ import {
   manifestProofPassesFor,
 } from '../src/render/precompile.js';
 import {
-  LEAN_RESIDENCY_HEARTBEAT_MS,
-  createResidencyManager,
-  invalidateResidencyContextGeneration,
-  leanResidencyServiceDue,
-  stampGeometryGpuResident,
+  LEAN_RESIDENCY_HEARTBEAT_MS, createResidencyManager, leanResidencyServiceDue,
 } from '../src/render/residencyManager.js';
+import { invalidateResidencyContextGeneration, stampGeometryGpuResident } from '../src/render/gpuResidency.js';
 import {
   LEAN_LINKED_COMPILE_RESULT,
   compileSubjectsAcrossPresents,
@@ -61,7 +58,7 @@ import {
   leanResidencyProofCurrent,
   prepareStartupGpuResidency,
 } from '../src/render/residencyManager.js';
-import { currentResidencyContextGeneration } from '../src/render/residencyManager.js';
+import { currentResidencyContextGeneration } from '../src/render/gpuResidency.js';
 
 const swarm = swarmContentManifest();
 const enemy = (id) => ({ type: 'ship', data: { lootTableId: id, defId: ENEMY_TYPES.find((e) => e.id === id)?.shipId } });

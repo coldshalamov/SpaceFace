@@ -1,12 +1,7 @@
+import { armAdmissionShadows } from './shadowAdmission.js';
 import {
-  armAdmissionShadows,
-  bindOpeningEnvironment,
-  captureGpuResidencyPass,
-  collectAdmissionUnitsPaced,
-  createSpeculativeQueue,
-  prepareStartupGpuResidency,
-  retryPendingExactTouch,
-  yieldToBrowser,
+  bindOpeningEnvironment, captureGpuResidencyPass, collectAdmissionUnitsPaced,
+  createSpeculativeQueue, prepareStartupGpuResidency, retryPendingExactTouch, yieldToBrowser,
 } from './residencyManager.js';
 import {
   retainedWormholePipeline,

@@ -2,7 +2,7 @@
 // cover detached preparation, but each new boundary still owes its own draw.
 import { openingPreparedLeafKey } from './runtime/openingAdmissionPlanning.js';
 import { authoredBoundaryPreparationSignature } from './runtime/residencyAdmissionQueries.js';
-import { currentResidencyContextGeneration, geometryGpuResident } from './residencyManager.js';
+import { currentResidencyContextGeneration, geometryGpuResident } from './gpuResidency.js';
 import { detachPackageGeometry, detachedGeometryUploadPending } from './packageCpuDetach.js';
 import { isBankTextureDetached as isPackageTextureDetached } from './textureBank.js';
 import { materialTextureFault } from './residencyManager.js';

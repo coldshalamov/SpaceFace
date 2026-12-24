@@ -93,7 +93,7 @@ import { SWARM_RULESET } from '../data/swarmMode.js';
 import { swarmRunEnemyIds } from './contentManifest.js';
 import { makeSwarmStockVisualSpec } from '../runtime/representativeCombatActors.js';
 import { ARENA_ROOM_OWNER, planFoundryFurniture } from '../data/foundryArenaPlan.js';
-import { currentResidencyContextGeneration } from './residencyManager.js';
+import { currentResidencyContextGeneration } from './gpuResidency.js';
 import { representativeActorForId } from './representativeCombatActors.js';
 import { adventureGateRecipeForEntity } from '../runtime/adventureGateRecipes.js';
 import { foundryGeologyStockRecipe } from '../runtime/foundryVisualReservePlan.js';

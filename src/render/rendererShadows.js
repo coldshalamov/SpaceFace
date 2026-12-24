@@ -18,15 +18,10 @@ import { prepareNocturneShadowCamera } from './nocturne/shadows.js';
 import { FOUNDRY_LIGHT } from '../data/lookMoods.js';
 import { countShadowReceivers } from './shadowReceiverTally.js';
 import {
-  casterDepthMarkCurrent,
-  collectPotentialShadowCastSubjectsSteps,
-  collectUnstagedShadowCastersFlag,
-  lightCensusSignature,
-  lightCensusSignatureSteps,
-  noteShadowCensusLightMutation,
-  shadowCensusEpoch,
+  casterDepthMarkCurrent, collectPotentialShadowCastSubjectsSteps, collectUnstagedShadowCastersFlag,
+  lightCensusSignature, lightCensusSignatureSteps, noteShadowCensusLightMutation, shadowCensusEpoch,
   isUnstagedCollectOverCover,
-} from './residencyManager.js';
+} from './shadowAdmission.js';
 import {
   forcedFrameSpend,
   FORCED_FRAME_BUDGET_MS,
